@@ -56,18 +56,19 @@ export function connectorAuthCard(match: InstalledConnector | undefined, result:
   };
 }
 
+function storedConnectorCard(row: InstalledConnector, result: ConnectResult | undefined): CardResolution {
+  if (row.status === 'needs_auth') return connectorAuthCard(row, result);
+  return {
+    state: row.status, installedId: row.id,
+    ...(row.reason === undefined ? {} : { reason: row.reason }),
+    ...(row.code === undefined ? {} : { code: row.code }),
+  };
+}
+
 // Prefer the persisted connection, while keeping a successful new connection visible before refresh.
 export function settledConnectorCard(match: InstalledConnector | undefined, result: ConnectResult | undefined): CardResolution {
   // Persisted availability takes precedence over a transient connection result.
-  if (match !== undefined) {
-    return match.status === 'needs_auth'
-      ? connectorAuthCard(match, result)
-      : {
-        state: match.status, installedId: match.id,
-        ...(match.reason === undefined ? {} : { reason: match.reason }),
-        ...(match.code === undefined ? {} : { code: match.code }),
-      };
-  }
+  if (match !== undefined) return storedConnectorCard(match, result);
   if (result === undefined) return { state: 'idle' };
   if (result.status === 'disabled') return { state: 'disabled', installedId: result.serverId };
   if (result.status === 'connected') return { state: 'connected' };
@@ -79,14 +80,18 @@ function resultForListing(id: string, installer: UseConnectorInstallerResult): C
   return installer.connectResults?.get(id) ?? (latest?.targetId === id ? latest.result : undefined);
 }
 
+// Disconnect is keyed by the installed connection, while connect is keyed by the listing.
+function isPending(installer: UseConnectorInstallerResult, listingId: string, rowId: string | undefined): boolean {
+  const pending = installer.pendingIds ?? new Set([installer.pendingId]);
+  return pending.has(listingId) || (rowId !== undefined && pending.has(rowId));
+}
+
 /** Resolves each card using only its own in-flight result or persisted connection identity. */
 export function resolveCard(listing: ConnectorListing, installer: UseConnectorInstallerResult): CardResolution {
   const result = resultForListing(listing.id, installer);
   const serverId = result?.serverId ?? installer.connectionIds?.get(listing.id);
   const match = findInstalled(listing, installer.installed, serverId);
-  const pending = installer.pendingIds ?? new Set([installer.pendingId]);
-  // Disconnect is keyed by the installed connection, while connect is keyed by the listing.
-  if (pending.has(listing.id) || (match !== undefined && pending.has(match.id))) return { state: 'connecting' };
+  if (isPending(installer, listing.id, match?.id)) return { state: 'connecting' };
   if (match !== undefined && installer.checkingIds?.has(match.id)) return { state: 'checking', installedId: match.id };
   return settledConnectorCard(match, result);
 }
@@ -131,8 +136,7 @@ export function resolveInstalled(
     : { listing: match, known: true, resumable: true };
   const results = [installer.urlConnect?.result, ...(installer.connectResults?.values() ?? [])];
   const settled = settledConnectorCard(row, results.find((result) => result?.serverId === row.id));
-  const pending = installer.pendingIds ?? new Set([installer.pendingId]);
-  const busy = pending.has(row.id) || pending.has(described.listing.id);
+  const busy = isPending(installer, described.listing.id, row.id);
   const checking = installer.checkingIds?.has(row.id) ? { state: 'checking' as const } : {};
   return { ...described, ...settled, ...checking, ...(busy ? { state: 'connecting' as const } : {}) };
 }

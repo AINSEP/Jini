@@ -1,5 +1,4 @@
-import { assertSafePublicUrl } from "@jini-ai/platform/asset-cache";
-import { createHttpClient, createNodeGuardedHttpPorts, EgressRefusedError, guardedFetch } from "@jini-ai/platform/http/guarded";
+import { isDeployedApiHostname } from "@jini-ai/core/net";
 
 /** Why a notification was not delivered. `message` never carries the webhook URL, which is a credential. */
 export class TextNotificationError extends Error {
@@ -16,7 +15,7 @@ const destinations: ReadonlyMap<string, { readonly path: RegExp; readonly field:
   ["discord.com", { path: /^\/api\/webhooks\/\d+\/[\w-]+$/, field: "content" }],
 ]);
 
-interface Destination { readonly url: URL; readonly field: string; readonly generic: boolean }
+interface Destination { readonly url: URL; readonly field: string }
 
 function parseUrl(value: string): URL {
   try {
@@ -36,12 +35,10 @@ function parseGenericDestination(url: URL): Destination {
   if (url.username || url.password || url.hash) {
     throw new TextNotificationError("unsupported-url-options", "Unsupported notification webhook URL options");
   }
-  try {
-    assertSafePublicUrl(url.href);
-  } catch {
+  if (!isDeployedApiHostname({ hostname: url.hostname })) {
     throw new TextNotificationError("address-refused", "Notification webhook address is not a public host");
   }
-  return { url, field: "text", generic: true };
+  return { url, field: "text" };
 }
 
 function parseDestination(value: string, allowAnyHttps: boolean): Destination {
@@ -57,54 +54,49 @@ function parseDestination(value: string, allowAnyHttps: boolean): Destination {
   if (url.username || url.password || url.search || url.hash) {
     throw new TextNotificationError("unsupported-url-options", "Unsupported notification webhook URL options");
   }
-  return { url, field: destination.field, generic: false };
+  return { url, field: destination.field };
 }
 
 const TIMEOUT_MS = 10_000;
-const MAX_RESPONSE_BYTES = 1_000_000;
 
-/** A host-chosen link can name anything, so the default transport for it resolves the name, refuses
- * non-public addresses and connects only to the checked one. */
-const guardedPost = (async (input: URL, init: RequestInit) => {
-  const client = createHttpClient({
-    ...createNodeGuardedHttpPorts({}),
-    userAgent: "jini-webhook",
-    policy: {
-      allowedSchemes: ["https"], denyPrivateAddresses: true, devHostAllowlist: [], maxRedirects: 0,
-      connectTimeoutMs: TIMEOUT_MS, maxResponseBytes: MAX_RESPONSE_BYTES, maxDecompressedBytes: MAX_RESPONSE_BYTES,
-    },
-  });
-  return guardedFetch({ client, url: input.href, timeoutMs: TIMEOUT_MS }, {
-    method: "POST",
-    headers: init.headers as Record<string, string>,
-    body: init.body as string,
-    redirect: "error",
-    totalDeadlineMs: TIMEOUT_MS,
-    ...(init.signal ? { signal: init.signal } : {}),
-  });
-}) as typeof globalThis.fetch;
+/** What a guarded transport says when it refuses an address, such as the platform package's `EgressRefusedError`. */
+function refusalMessage(error: unknown): string | undefined {
+  const message = error instanceof Error ? (error as { callerSafeMessage?: unknown }).callerSafeMessage : undefined;
+  return typeof message === "string" ? message : undefined;
+}
 
 function requestError(error: unknown): TextNotificationError {
   // `callerSafeMessage` names at most the host, never the path or query that hold the secret.
-  if (error instanceof EgressRefusedError) {
-    return new TextNotificationError("address-refused", `Notification webhook was refused: ${error.callerSafeMessage}`);
-  }
+  const refusal = refusalMessage(error);
+  if (refusal !== undefined) return new TextNotificationError("address-refused", `Notification webhook was refused: ${refusal}`);
   // Transport errors can expose the URL and its secret.
   return new TextNotificationError("request-failed", "Notification webhook request failed");
 }
 
 /**
+ * A host-chosen link can name anything, so `allowAnyHttps` needs a `fetch` that resolves the name,
+ * refuses non-public addresses and connects only to the checked one.
+ */
+export type TextNotificationOptions = { signal?: AbortSignal } & (
+  | { allowAnyHttps?: false; fetch?: typeof globalThis.fetch }
+  | { allowAnyHttps: true; fetch: typeof globalThis.fetch }
+);
+
+/**
  * Post plain message text using a supported incoming webhook's JSON format.
  *
  * Slack and Discord links are accepted by default. With `allowAnyHttps`, any other public https link
- * receives `{ "text": ... }`; a supplied `fetch` must then enforce its own egress rules.
+ * receives `{ "text": ... }` through the supplied `fetch`, which must enforce the host's egress rules.
+ * @throws TypeError when `allowAnyHttps` comes without a `fetch`.
  */
 export async function sendTextNotification(
   { url, text }: { url: string; text: string },
-  options: { fetch?: typeof globalThis.fetch; signal?: AbortSignal; allowAnyHttps?: boolean } = {},
+  options: TextNotificationOptions = {},
 ): Promise<void> {
+  // The plain global fetch would let a chosen name reach a private address.
+  if (options.allowAnyHttps && !options.fetch) throw new TypeError("sendTextNotification: allowAnyHttps needs a fetch that refuses private addresses");
   const destination = parseDestination(url, options.allowAnyHttps === true);
-  const post = options.fetch ?? (destination.generic ? guardedPost : globalThis.fetch);
+  const post = options.fetch ?? globalThis.fetch;
   let response: Response;
   try {
     response = await post(destination.url, {

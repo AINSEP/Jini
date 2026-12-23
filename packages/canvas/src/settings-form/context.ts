@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, type ComponentType } from 'react';
 import { readShape, type SchemaShape } from './schema-shape.js';
 import type { JsonSchema, SchemaBindingPort, SchemaForNode, SchemaPath, SchemaProblem, SchemaTranslate } from './types.js';
 
@@ -31,6 +31,9 @@ export interface FieldProps {
 }
 
 export interface ControlProps {
+  /** Draws a nested property. Handed in, because a group's fields and the group control contain each other. */
+  readonly Field: ComponentType<FieldProps>;
+  readonly translate: SchemaTranslate;
   readonly id: string;
   readonly field: FieldProps;
   readonly shape: SchemaShape;

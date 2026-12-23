@@ -71,6 +71,11 @@ export function createChartConfig(
   }));
 }
 
+/** Compact numbers get one decimal and exact ones as many as they have, unless the spec asks otherwise. */
+function fractionDigits({ precision, notation }: { precision: number | undefined; notation: 'standard' | 'compact' }): number {
+  return precision ?? (notation === 'compact' ? 1 : 20);
+}
+
 /**
  * Format chart numbers with Intl; preserve categorical strings without numeric coercion.
  * @param input The value supplied by an axis, tooltip, legend or donut total.
@@ -86,7 +91,7 @@ export function formatChartValue(
   if (typeof value !== 'number') return String(value);
   // A spec-supplied notation wins over the call site's default (compact ticks, standard tooltips).
   const effective = format?.notation ?? notation;
-  return new Intl.NumberFormat(format?.locale ?? 'en-US', { notation: effective, maximumFractionDigits: format?.precision ?? (effective === 'compact' ? 1 : 20) }).format(value);
+  return new Intl.NumberFormat(format?.locale ?? 'en-US', { notation: effective, maximumFractionDigits: fractionDigits({ precision: format?.precision, notation: effective }) }).format(value);
 }
 
 /** Recharts callback convention is positional; all formatting delegates to the shared owner. */

@@ -89,7 +89,7 @@ export function ToolCard({ use, result, runStreaming, runSucceeded, projectFileN
       <ToolTitleContext.Provider value={use.title}>
         <RetriedContext.Provider value={retried}>{content}</RetriedContext.Provider>
       </ToolTitleContext.Provider>
-      {onRetry && offersRetry({ result, runStreaming: card.runStreaming, retried }) ? <RetryCallButton callId={use.id} onRetry={onRetry} /> : null}
+      <RetryOffer callId={use.id} onRetry={onRetry} result={result} runStreaming={card.runStreaming} retried={retried} />
     </div>
   );
 }
@@ -97,6 +97,10 @@ export function ToolCard({ use, result, runStreaming, runSucceeded, projectFileN
 /** Not while the run is live (the assistant may still retry itself), nor once a later call succeeded. */
 function offersRetry({ result, runStreaming, retried }: { result: ToolResultEvent | undefined; runStreaming: boolean; retried: boolean }, _optional: Record<string, never> = {}): boolean {
   return result?.isError === true && !runStreaming && !retried;
+}
+
+function RetryOffer({ callId, onRetry, ...call }: { callId: string; onRetry: (() => void) | undefined } & Parameters<typeof offersRetry>[0]) {
+  return onRetry && offersRetry(call) ? <RetryCallButton callId={callId} onRetry={onRetry} /> : null;
 }
 
 /** Below the card, not in its head: the head is itself a button. */
@@ -493,6 +497,17 @@ function ErrorBadge({ result, useTHook = useT }: { result: ToolResultEvent } & {
   );
 }
 
+/** Only an interruption is known to have gone wrong; an unconfirmed outcome is not shown as a failure. */
+function UnsettledBadge({ interrupted, useTHook = useT }: { interrupted: boolean; useTHook?: typeof useT }) {
+  const t = useTHook();
+  const tone = interrupted ? 'op-status-error' : 'jini-op-status-unknown';
+  return (
+    <span className={`jini-op-status ${tone}`} title={interrupted ? t('Interrupted') : t('Outcome unknown')}>
+      <Icon name="close" size={14} />
+    </span>
+  );
+}
+
 function ResultBadge({ result, runStreaming, runSucceeded, useTHook = useT }: { result?: ToolResultEvent | undefined; runStreaming: boolean; runSucceeded: boolean } & { useTHook?: typeof useT }) {
   const t = useTHook();
   if (!result && runStreaming)
@@ -502,17 +517,8 @@ function ResultBadge({ result, runStreaming, runSucceeded, useTHook = useT }: { 
       </span>
     );
   // A successful run does not establish a result for each individual call.
-  if (!result || result.outcome === 'unknown') {
-    // Only an interruption is known to have gone wrong; an unconfirmed outcome is not shown as a failure.
-    const interrupted = !result && !runSucceeded;
-    const tone = interrupted ? 'op-status-error' : 'jini-op-status-unknown';
-    return (
-      <span className={`jini-op-status ${tone}`} title={interrupted ? t('Interrupted') : t('Outcome unknown')}>
-        <Icon name="close" size={14} />
-      </span>
-    );
-  }
-  if (result?.isError) return <ErrorBadge result={result} />;
+  if (!result || result.outcome === 'unknown') return <UnsettledBadge interrupted={!result && !runSucceeded} useTHook={useTHook} />;
+  if (result.isError) return <ErrorBadge result={result} />;
   return (
     <span className="jini-op-status jini-op-status-ok" title={t('Done')}>
       <Icon name="check" size={14} />

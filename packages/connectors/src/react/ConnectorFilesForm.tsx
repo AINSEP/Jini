@@ -17,10 +17,12 @@ function showFailure(cause: unknown): ConnectorError {
   return new ConnectorError({ code: 'CONNECTOR_FILE_WRITE_FAILED', message: 'Could not save the connector files to your folder' });
 }
 
-export function ConnectorFilesForm({ save, copy, onDone, errorText }: {
+export function ConnectorFilesForm({ save, copy, onDone, onSavingChange, errorText }: {
   save: SaveConnectorFiles;
   copy: Pick<ResolvedConnectorsCopy, keyof typeof defaultConnectorLabels>;
   onDone: () => void;
+  /** Tells the surrounding dialog when it must stay open. */
+  onSavingChange: (saving: boolean) => void;
   errorText?: ConnectorErrorText | undefined;
 }) {
   const [input, setInput] = useState('');
@@ -37,8 +39,12 @@ export function ConnectorFilesForm({ save, copy, onDone, errorText }: {
       setError(showFailure(cause));
     }
   };
+  const markSaving = (value: boolean) => {
+    setSaving(value);
+    onSavingChange(value);
+  };
   const saveInput = async () => {
-    setSaving(true);
+    markSaving(true);
     setError(undefined);
     try {
       await save(preview.map(({ server }) => server));
@@ -46,7 +52,7 @@ export function ConnectorFilesForm({ save, copy, onDone, errorText }: {
     } catch (cause) {
       setError(showFailure(cause));
     } finally {
-      setSaving(false);
+      markSaving(false);
     }
   };
 

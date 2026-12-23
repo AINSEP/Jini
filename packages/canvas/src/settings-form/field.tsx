@@ -4,7 +4,7 @@ import { resolveField, samePath, useSchemaForm, type ControlProps, type FieldPro
 import { BooleanControl, ChoiceControl, JsonControl, NumberControl, TextControl } from './controls.js';
 import { fitsShape, type SchemaKind, type SchemaShape } from './schema-shape.js';
 import { ListControl, ObjectControl } from './structured.js';
-import type { SchemaBinding, SchemaPath, SchemaProblem } from './types.js';
+import type { SchemaBinding, SchemaPath, SchemaProblem, SchemaTranslate } from './types.js';
 
 /** Recursive schemas stop here and become a JSON box. */
 const MAX_DEPTH = 8;
@@ -34,8 +34,7 @@ export function ProblemList({ id, problems }: { id: string; problems: readonly S
   return <span id={id} role="alert">{problems.map(problem => problem.message).join(' ')}</span>;
 }
 
-function EmptyToggle({ field }: { field: FieldProps }): ReactNode {
-  const { translate } = useSchemaForm();
+function EmptyToggle({ field, translate }: { field: FieldProps; translate: SchemaTranslate }): ReactNode {
   return <label><input type="checkbox" checked={field.value === null}
     aria-label={translate('No value for {field}').replace('{field}', field.label)}
     onChange={event => field.onChange(event.currentTarget.checked ? null : undefined, { path: field.path })} /> {translate('No value')}</label>;
@@ -68,8 +67,8 @@ function Body({ control, field }: { control: ControlProps; field: Described }): 
 }
 
 /** One property: its control or bound state, hint, problems, empty choice and data picker. */
-export function Field(props: FieldProps): ReactNode {
-  const context = useSchemaForm();
+export function Field({ useSchemaFormHook = useSchemaForm, ...props }: FieldProps & { useSchemaFormHook?: typeof useSchemaForm }): ReactNode {
+  const context = useSchemaFormHook();
   // The port may keep bindings outside React state, so a write re-reads it here.
   const [, setWrites] = useState(0);
   const { shape, root } = resolveField(context, props);
@@ -80,13 +79,13 @@ export function Field(props: FieldProps): ReactNode {
   const hint = typeof shape.schema['description'] === 'string' ? shape.schema['description'] : undefined;
   const described: Described = { id, kind, hint, problems };
   const control: ControlProps = {
-    id, field: { ...props, root }, shape, describedBy: describedBy(described), invalid: problems.length > 0,
+    Field, translate: context.translate, id, field: { ...props, root }, shape, describedBy: describedBy(described), invalid: problems.length > 0,
   };
   return <div>
     {bound ? <><span>{props.label}</span><ProblemList id={`${id}-problems`} problems={problems} /></> : <>
       <Body control={control} field={described} />
-      {shape.nullable && kind !== 'json' && <EmptyToggle field={props} />}
+      {shape.nullable && kind !== 'json' && <EmptyToggle field={props} translate={context.translate} />}
     </>}
-    {offered && <BindingPicker field={props} shape={shape} bound={bound} written={() => setWrites(count => count + 1)} />}
+    {offered && <BindingPicker port={context.bindings!} translate={context.translate} field={props} shape={shape} bound={bound} written={() => setWrites(count => count + 1)} />}
   </div>;
 }

@@ -77,7 +77,15 @@ export {
 } from "./ProvidersTabs.js";
 
 /** Tab ids are independent of tab LABELS, the same way panel ids are independent of nav labels
- *  throughout `panels.tsx`. */
+ *  throughout `panels.tsx`. `webhooks`/`mcp-server` are carried over unchanged from
+ *  `DeveloperApi.tsx`'s own `DEVELOPER_API_TAB_IDS` — see this file's header for why those two tabs
+ *  are here now. Order is the owner's explicit call (2026-09-10, second pass): External MCP first,
+ *  then the two absorbed tabs in their original relative order (MCP Server,
+ *  Webhooks) — defaults to External MCP for absent or unknown tab ids. "Always allow" (2026-09-28, owner
+ *  call) sits right after External MCP: it lists that tab's servers' tools the chat approval card no
+ *  longer asks about.
+ *
+ *  All of that is about the default tabs; a host's own `tabs` keep their order and open on their first. */
 export interface ProvidersProps {
   /** Controls the selected tab; `deps.onTabChange` reports clicks. Leave it out to let the screen keep its own. */
   tabId?: string | null;

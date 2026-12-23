@@ -113,8 +113,9 @@ function useFileDropzoneViewModel(props: FileDropzoneProps) {
   const [lightboxFile, setLightboxFile] = useState<File | null>(null);
   const useDropzone = props.useFileDropzone ?? useFileDropzone;
   const usePreviews = props.useFileDropzonePreviews ?? useFileDropzonePreviews;
-  const { onFiles, onZoneClick, onError, onProcessingStart, enablePaste = false, disabled = false } = props;
+  const { onFiles, onZoneClick, onError, onProcessingStart, enablePaste = false, disabled = false, passive = false } = props;
   const dropzone = useDropzone({ onFiles, onZoneClick, onError, onProcessingStart, enablePaste, disabled });
+  useFileDropzonePickerHandle({ pickerRef: props.pickerRef, openPicker: dropzone.openPicker, blocked: disabled || passive });
   const previews = usePreviews(props.files ?? NO_FILES);
   hooks.useGlobalKeydown({
     handler: (event) => { if (event.key === 'Escape') setLightboxFile(null); },
@@ -131,7 +132,6 @@ function useFileDropzonePickerHandle({ pickerRef, openPicker, blocked }: {
 export function FileDropzone({ useFileDropzoneViewModelHook = useFileDropzoneViewModel, ...props }: FileDropzoneProps): ReactElement {
   const { t, dropzone, previews, lightboxFile, setLightboxFile } = useFileDropzoneViewModelHook(props);
   const { label, prompt, helper, accept, directory, enablePaste = false, disabled = false, passive = false, names, onRemoveName, onBrowseFolder } = props;
-  useFileDropzonePickerHandle({ pickerRef: props.pickerRef, openPicker: dropzone.openPicker, blocked: disabled || passive });
   const canPaste = enablePaste && !disabled;
   const isSimpleVariant = names !== undefined;
   // The helper renders inside the zone for thumbnails, below staged names for the simple variant.

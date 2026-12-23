@@ -102,14 +102,18 @@ export function turnUsage({ events }: { events: readonly AgentEvent[] | undefine
   return total;
 }
 
-/** Add well-formed token and duration counts into `total`, in place. Token counts that can include
- * earlier replies already hold the counts before them, so they raise the total to at least that
- * figure instead of being added a second time; the total then carries the same mark. */
+function isCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+}
+
+/** Add an event's well-formed token and duration counts into `total`, in place. Token counts that can
+ * include earlier replies already hold the counts before them, so they raise the total to at least
+ * that figure instead of being added a second time; the total then carries the same mark. */
 function addCounts({ total, from }: { total: UsageEvent; from: UsageEvent }, _optional = {}): void {
   if (from.includesEarlierTurns) total.includesEarlierTurns = true;
   for (const field of ['inputTokens', 'outputTokens', 'durationMs'] as const) {
     const value = from[field];
-    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) continue;
+    if (!isCount(value)) continue;
     const overlaps = from.includesEarlierTurns && field !== 'durationMs';
     total[field] = overlaps ? Math.max(total[field] ?? 0, value) : (total[field] ?? 0) + value;
   }

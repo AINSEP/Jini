@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { VaultKind, VaultMetaParsers, VaultRecord, VaultRepoPort } from '@jini-ai/core/contracts/vault';
 import type { ExternalMcpOAuthService } from '@jini-ai/core/contracts/site/api-connections-hosted-mcp';
+import { discoverProtectedResourceMetadata } from '@jini-ai/oauth';
 import { InMemoryExternalMcpServerRepo } from '@jini-ai/mcp/federation/hosted';
 import type { HostedMcpStorePorts } from '@jini-ai/mcp/federation/hosted';
 import { createConnectorToolHandlers } from '../../tools/handlers.js';
@@ -201,6 +202,7 @@ function setup(options: SetupOptions = {}) {
     clock,
     ports,
     http: { fetchFn: options.fetchFn ?? initialized, guard: { assertSafeUrl: ({ raw }) => new URL(raw) } },
+    discoverResourceMetadata: discoverProtectedResourceMetadata,
     ...(oauth === null ? {} : { oauth }),
     ...(options.allowLocal === undefined ? {} : { allowLocal: options.allowLocal }),
     ...(options.localLaunch === undefined ? {} : { localLaunch: options.localLaunch }),
@@ -476,7 +478,7 @@ describe('createMcpFederationInstaller list and disconnect', () => {
   it('lists saved rows with their connector state', async () => {
     const { installer } = setup();
     await installer.connect({ listing: listing() });
-    await installer.connect({ listing: listing({ id: 'com.acme/oauth', name: 'com.acme/oauth', auth: 'oauth' }) });
+    await installer.connect({ listing: listing({ id: 'com.acme/oauth', name: 'com.acme/oauth', remoteUrl: 'https://oauth.example/sse', auth: 'oauth' }) });
     const rows = await installer.list();
     expect(rows).toEqual([
       expect.objectContaining({ id: DOCS_ID, title: 'Docs', transport: 'remote', status: 'connected' }),
@@ -680,6 +682,13 @@ describe('asking a server how it signs people in', () => {
     expect(await repo.listByWorkspaceId(WORKSPACE)).toEqual([]);
   });
 
+  it('reports a malformed document from a server that advertised its metadata', async () => {
+    const refused = answering(401, { 'www-authenticate': 'DPoP resource_metadata="https://mcp.example/meta"' });
+    const { installer, repo } = setup({ fetchFn: ({ url }) => url.endsWith('/meta') ? answeringJson({ ok: true })() : refused() });
+    await expect(installer.connect(pasted)).rejects.toMatchObject({ code: 'OAUTH_MALFORMED_RESPONSE' });
+    expect(await repo.listByWorkspaceId(WORKSPACE)).toEqual([]);
+  });
+
   it('saves nothing for an unreachable address', async () => {
     const { installer, repo } = setup({ fetchFn: async () => { throw new Error('ECONNREFUSED'); } });
     await expect(installer.connect(pasted)).rejects.toMatchObject({ code: 'CONNECTOR_UNREACHABLE' });
@@ -726,6 +735,7 @@ describe('a host-owned connector store', () => {
     const installer = createMcpFederationInstaller({
       store,
       http: { fetchFn: initialized, guard: { assertSafeUrl: ({ raw }) => new URL(raw) } },
+      discoverResourceMetadata: discoverProtectedResourceMetadata,
     });
 
     await expect(installer.connect({ listing: listing() })).resolves.toEqual({ status: 'connected', serverId: DOCS_ID });
@@ -743,6 +753,7 @@ it('reports what a connection check found without saving it', async () => {
   const installer = createMcpFederationInstaller({
     workspaceId: WORKSPACE, principalId: 'principal-1', repo, sealer: sealer as never, keyring, clock, ports,
     http: { fetchFn: initialized, guard: { assertSafeUrl: ({ raw }) => new URL(raw) } },
+    discoverResourceMetadata: discoverProtectedResourceMetadata,
     checkConnection: async () => ({ ok: false, failure: { kind: 'unreachable' } }),
   });
   await installer.connect({ listing: listing() });

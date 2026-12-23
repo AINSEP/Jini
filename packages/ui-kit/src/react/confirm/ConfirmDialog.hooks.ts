@@ -29,6 +29,10 @@ function actionLabel({ label, spec, fallback, explicit }: { label: string | unde
 function cancelAccessibleName({ context, cancelLabel }: { context: KitContextValue; cancelLabel: string }) {
   return context.confirmLabels?.cancelAccessibleName?.({ cancelLabel }) ?? `${cancelLabel} — no action taken`;
 }
+function failureNotice({ context, errorLabel }: { context: KitContextValue; errorLabel: ConfirmDialogProps['errorLabel'] }) {
+  return createElement('p', { className: 'jini-notice jini-notice-error', role: 'alert' },
+    errorLabel ?? context.confirmLabels?.error ?? 'The action failed. Please try again.');
+}
 /** Shared confirmation policy and execution; adapters may supply their existing agent-attribute port.
  * @example useConfirmController({ open, title, confirmLabel, onConfirm, onCancel }, { agent: agentAttrs })
  */
@@ -61,7 +65,7 @@ export function useConfirmController(required: ConfirmDialogProps, optional: { a
     finally { if (mounted.current) setExecuting(false); }
   }
   return { className: required.className, open: required.open, pending, title: required.title, body: required.body, consequence: plan.consequence,
-    error: error ? createElement('p', { className: 'jini-notice jini-notice-error', role: 'alert' }, required.errorLabel ?? context.confirmLabels?.error ?? 'The action failed. Please try again.') : null,
+    error: error ? failureNotice({ context, errorLabel: required.errorLabel }) : null,
     frameAttrs: Object.freeze({ ...confirmationFrameAttrs({ props: required, attrs: baseAttrs }), id: frameId, 'data-jini-part': 'confirm.dialog', role: 'alertdialog' as const,
       'aria-labelledby': titleId, 'aria-modal': true, 'aria-busy': pending }),
     titleAttrs: { id: titleId, 'data-jini-part': 'confirm.title' } as ConfirmController['titleAttrs'],

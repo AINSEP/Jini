@@ -308,13 +308,20 @@ class ClaudeStreamJsonSession implements LiveSession {
     return true;
   }
 
+  /** Handles the frames that steer the session. Any other frame is chat output and returns false. */
+  private acceptControl(frame: Frame): boolean {
+    switch (frame.type) {
+      case 'control_response': this.settleControl(frame); return true;
+      case 'control_request': this.handleControl(frame); return true;
+      case 'control_cancel_request': this.asking.get(String(frame.request_id))?.abort(); return true;
+      default: return false;
+    }
+  }
+
   private feed(line: string) {
     let frame: Frame;
     try { frame = JSON.parse(line); } catch { return; }
-    if (!frame || this.closing) return;
-    if (frame.type === 'control_response') return this.settleControl(frame);
-    if (frame.type === 'control_request') return this.handleControl(frame);
-    if (frame.type === 'control_cancel_request') return this.asking.get(String(frame.request_id))?.abort();
+    if (!frame || this.closing || this.acceptControl(frame)) return;
     if (frame.type === 'user' && !this.acceptReplay(frame)) return;
     if (typeof frame.session_id === 'string' && frame.session_id) this.sessionId = frame.session_id;
     this.route(frame, line + '\n');
@@ -447,19 +454,26 @@ class ClaudeStreamJsonSession implements LiveSession {
     return this.ports.launchError(`Claude Code refused ${what} for this chat: ${reply.error ?? 'no reason given'}. Send your message again; if it keeps failing, report this message with your Claude Code version.`, 'LIVE_CHAT_CONTROL_REFUSED');
   }
 
-  /**
-   * Install the owner-turn hook once, then replace the tool servers. Only the engine's own server is
-   * required: another server that fails to load is reported to the owner and left out.
-   * @returns true when accepted, or the refusal to report (the caller may retry with a fresh child).
-   */
-  private async acceptPolicy({ servers }: LiveBinding['launch'], runId: string): Promise<true | LiveChatLaunchError> {
+  /** @returns the refusal to report, or `undefined` once this session has the owner-turn hook. */
+  private async installOwnerTurnHook(): Promise<LiveChatLaunchError | undefined> {
     if (!this.initialized && !this.closing) {
       const timeout = this.personal ? { timeout: APPROVAL_HOOK_TIMEOUT_SECONDS } : {};
       const reply = await this.control({ subtype: 'initialize', hooks: { PreToolUse: [{ hookCallbackIds: ['owner-turn'], ...timeout }] } });
       this.initialized = reply.ok;
       if (!reply.ok) return this.refused('the permission hook', reply);
     }
-    if (!this.initialized || this.closing) return this.refused('the permission hook', { ok: false, error: 'the chat closed', errors: {} });
+    if (this.initialized && !this.closing) return undefined;
+    return this.refused('the permission hook', { ok: false, error: 'the chat closed', errors: {} });
+  }
+
+  /**
+   * Install the owner-turn hook once, then replace the tool servers. Only the engine's own server is
+   * required: another server that fails to load is reported to the owner and left out.
+   * @returns true when accepted, or the refusal to report (the caller may retry with a fresh child).
+   */
+  private async acceptPolicy({ servers }: LiveBinding['launch'], runId: string): Promise<true | LiveChatLaunchError> {
+    const hookRefusal = await this.installOwnerTurnHook();
+    if (hookRefusal) return hookRefusal;
     if (!Object.keys(servers).length) return true;
     const reply = await this.control({ subtype: 'mcp_set_servers', servers: normalizeMcpServers(servers) });
     if (!reply.ok) return this.refused('the tool servers', reply);

@@ -1,9 +1,8 @@
-import { formatErrorForLog } from "@jini-ai/core";
-import { kernelSessionPoolMax, tableExists } from "@jini-ai/db/kernel";
+import type { Logger } from "@jini-ai/core/primitives";
 
 import { migrateCommerceCatalog } from "../catalog/sql/migrations/index.js";
-import { migrateCommercePayments } from "../payments/ledger/sql/migrations/index.js";
-import type { CommerceModuleHost, CommerceModuleOptional } from "./types.js";
+import { migrateCommercePayments, type PaymentsMigrationKernel } from "../payments/ledger/sql/migrations/index.js";
+import type { CommerceModuleHost } from "./types.js";
 
 const POOL_TOO_SMALL = "Checkout is paused because payment settlement requires a PostgreSQL pool with at least 2 connections.";
 
@@ -20,13 +19,15 @@ function retryable(work: () => Promise<unknown>): { run(): Promise<void>; pendin
 }
 
 /** A store that was never enabled runs no store migration: boot only asks whether two tables exist. */
-export function createCommerceStorage({ host }: { host: CommerceModuleHost }) {
-  const { kernel, migrations } = host;
+export function createCommerceStorage<Kernel extends PaymentsMigrationKernel>(
+  { host }: { host: Pick<CommerceModuleHost<Kernel>, "kernel" | "database" | "migrations"> },
+) {
+  const { kernel, database, migrations } = host;
   const state = { closed: false, payments: false, catalog: false };
   const probe = retryable(async () => {
     const [payments, products] = await Promise.all([
-      tableExists({ kernel, table: "commerce_payments" }),
-      tableExists({ kernel, table: "commerce_products" }),
+      database.tableExists({ table: "commerce_payments" }),
+      database.tableExists({ table: "commerce_products" }),
     ]);
     state.payments = payments;
     state.catalog = products;
@@ -38,7 +39,7 @@ export function createCommerceStorage({ host }: { host: CommerceModuleHost }) {
     state.payments = true;
     state.catalog = true;
   });
-  const poolProblem = kernel.transport === "node-postgres" && (kernelSessionPoolMax({ kernel }) ?? 2) < 2 ? POOL_TOO_SMALL : null;
+  const poolProblem = kernel.transport === "node-postgres" && (database.sessionPoolMax() ?? 2) < 2 ? POOL_TOO_SMALL : null;
   return {
     state,
     poolProblem,
@@ -52,8 +53,7 @@ export function createCommerceStorage({ host }: { host: CommerceModuleHost }) {
 
 /** The host's on/off reading, with one warning for each outage. */
 export function createCommerceActivation(
-  required: Pick<CommerceModuleHost, "isEnabled"> & { warn: (message: string) => void },
-  optional: Pick<CommerceModuleOptional, "redaction"> = {},
+  required: Pick<CommerceModuleHost, "isEnabled"> & { logger: Logger },
 ): () => Promise<boolean> {
   let unreadable = false;
   return async () => {
@@ -63,7 +63,7 @@ export function createCommerceActivation(
       return active;
     } catch (error) {
       if (!unreadable) {
-        required.warn(`Commerce activation cannot be confirmed. Checkout is paused; existing payments continue draining. Re-enable Commerce through plugin settings once activation storage is available. Cause: ${formatErrorForLog({ error }, optional.redaction)}`);
+        required.logger.warn({ message: "Commerce activation cannot be confirmed. Checkout is paused; existing payments continue draining. Re-enable Commerce through plugin settings once activation storage is available." }, { error });
       }
       unreadable = true;
       return false;

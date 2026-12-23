@@ -105,12 +105,14 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
     });
   }
 
+  /** Only the currently dispatched owner's turn can receive a one-time approval. */
+  private isOwnerTurn(params: Frame | undefined) {
+    return this.owner && params?.threadId === this.threadId && params?.turnId === this.turnId && !!this.turnId;
+  }
+
   private respond(frame: Frame) {
-    const params = frame.params as Frame | undefined;
-    // Only the currently dispatched owner's turn can receive a one-time approval.
-    const ownerTurn = this.owner && params?.threadId === this.threadId && params?.turnId === this.turnId && !!this.turnId;
     // As with exec, interactive escalation is declined. Configured owner permissions apply directly.
-    const message = ownerTurn ? 'Interactive approval is unavailable (CODEX_LIVE_APPROVAL_DECLINED).'
+    const message = this.isOwnerTurn(frame.params as Frame | undefined) ? 'Interactive approval is unavailable (CODEX_LIVE_APPROVAL_DECLINED).'
       : 'No owner turn can authorize this request (CODEX_LIVE_OWNER_REQUIRED).';
     switch (frame.method) {
       case 'mcpServer/elicitation/request':
@@ -197,17 +199,25 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
   /** Asks for approvals when this Codex can; otherwise, or if it refuses, opens the thread as before. */
   private async openThread(resume: string | null | undefined, args: readonly string[], userAgent: unknown) {
     const asking = this.personal && codexCanAsk({ userAgent }) ? await this.askingParams() : undefined;
-    if (asking) {
-      try {
-        const result = await (resume ? this.resumeThread(resume, args, asking) : this.rpc('thread/start', asking));
-        this.asks = codexThreadAsks({ approvalPolicy: result.approvalPolicy });
-        return result;
-      } catch {
-        if (this.closeRequested) throw this.closedError();
-        this.ports.warn({ message: 'Codex refused the approval settings for personal tools. Starting without them (CODEX_LIVE_PERSONAL_APPROVAL_UNSUPPORTED).' });
-      }
+    const asked = asking && await this.openAskingThread(resume, args, asking);
+    return asked ?? this.startOrResume(resume, args, {});
+  }
+
+  /** `undefined` when Codex refuses the approval settings. */
+  private async openAskingThread(resume: string | null | undefined, args: readonly string[], asking: Frame) {
+    try {
+      const result = await this.startOrResume(resume, args, asking);
+      this.asks = codexThreadAsks({ approvalPolicy: result.approvalPolicy });
+      return result;
+    } catch {
+      if (this.closeRequested) throw this.closedError();
+      this.ports.warn({ message: 'Codex refused the approval settings for personal tools. Starting without them (CODEX_LIVE_PERSONAL_APPROVAL_UNSUPPORTED).' });
+      return undefined;
     }
-    return resume ? this.resumeThread(resume, args) : this.rpc('thread/start', {});
+  }
+
+  private startOrResume(resume: string | null | undefined, args: readonly string[], params: Frame) {
+    return resume ? this.resumeThread(resume, args, params) : this.rpc('thread/start', params);
   }
 
   private async askingParams() {
@@ -224,7 +234,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
     }
   }
 
-  private resumeThread(threadId: string, args: readonly string[], optional: Frame = {}) {
+  private resumeThread(threadId: string, args: readonly string[], optional: Frame) {
     const overrides = codexResumeOverrides({ args });
     // The launch translation already refuses such arguments; never resume without them.
     if (!overrides) throw new Error('Codex resume cannot apply the launch policy (CODEX_LIVE_RESUME_POLICY_UNSUPPORTED).');

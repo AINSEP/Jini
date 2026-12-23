@@ -68,7 +68,7 @@ test('a personal server whose name starts like the host server is still asked ab
   const approve = vi.fn(async () => ({ approved: true as const }));
   const { hook } = await openTurn({ approval: { approve } });
   await hook('mcp__host__x__send');
-  expect(approve.mock.calls[0]).toMatchObject([{ serverName: 'host__x', toolName: 'send' }]);
+  expect(approve).toHaveBeenCalledWith(expect.objectContaining({ serverName: 'host__x', toolName: 'send' }), expect.anything());
 });
 
 test('a silent approval port is answered with a refusal before Claude gives up on the hook', async () => {

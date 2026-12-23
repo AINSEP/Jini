@@ -134,7 +134,9 @@ describe('useConnectorInstaller', () => {
   it('never overlaps list reads for automatic re-reads, and reads once more afterwards', async () => {
     let release!: (rows: []) => void;
     const list = vi.fn().mockReturnValueOnce(new Promise<[]>((resolve) => { release = resolve; })).mockResolvedValue([]);
-    const { result } = renderHook(() => useConnectorInstaller({ installer: fakeInstaller({ list }) }));
+    // One port for every render: a new one means a new workspace and resets the hook.
+    const installer = fakeInstaller({ list });
+    const { result } = renderHook(() => useConnectorInstaller({ installer }));
     await waitFor(() => expect(list).toHaveBeenCalledTimes(1));
     act(() => { result.current.revalidate?.(); result.current.revalidate?.(); });
     await act(async () => undefined);

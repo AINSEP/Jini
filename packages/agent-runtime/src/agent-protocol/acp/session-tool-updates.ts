@@ -36,15 +36,8 @@ export function mirrorArtifactWriteToolEvent({
   update: UnknownRecord;
   toolCallId: string | null;
 }, _optional: Record<string, never> = {}): void {
-  // A call already announced as the agent's own tool stays with that mirror to its end.
-  if (!toolCallId || state.acpNativeToolCalls.get(toolCallId)?.started) return;
-  const isWriteCall = isAcpArtifactWriteLabel({ update }) || state.acpArtifactWriteToolCallIds.has(toolCallId);
-  if (!isWriteCall) return;
-  let st = state.acpArtifactRunEventState.get(toolCallId);
-  if (!st) {
-    st = { path: null, emitted: false };
-    state.acpArtifactRunEventState.set(toolCallId, st);
-  }
+  if (!toolCallId || !isMirroredWriteCall({ state, update, toolCallId })) return;
+  const st = artifactRunEventState({ state, toolCallId });
   if (!st.path) st.path = acpArtifactWritePath({ update });
   const failed = isAcpTerminalFailureStatus({ update });
   const shouldEmit = !st.emitted && (failed || isAcpCompletedStatus({ update }));
@@ -58,6 +51,21 @@ export function mirrorArtifactWriteToolEvent({
   } });
   effects.send({ event: 'agent', payload: { type: 'tool_result', toolUseId: toolCallId, isError: failed } });
   state.emittedConcreteToolEvent = true;
+}
+
+function isMirroredWriteCall({ state, update, toolCallId }: { state: AcpSessionState; update: UnknownRecord; toolCallId: string }): boolean {
+  // A call already announced as the agent's own tool stays with that mirror to its end.
+  if (state.acpNativeToolCalls.get(toolCallId)?.started) return false;
+  return isAcpArtifactWriteLabel({ update }) || state.acpArtifactWriteToolCallIds.has(toolCallId);
+}
+
+/** What is known so far about one write call, created on its first frame. */
+function artifactRunEventState({ state, toolCallId }: { state: AcpSessionState; toolCallId: string }) {
+  const known = state.acpArtifactRunEventState.get(toolCallId);
+  if (known) return known;
+  const created = { path: null, emitted: false };
+  state.acpArtifactRunEventState.set(toolCallId, created);
+  return created;
 }
 
 function artifactWriteFilePath({ path, toolCallId }: { path: string | null; toolCallId: string }, _optional: Record<string, never> = {}): string { return path ?? toolCallId; }

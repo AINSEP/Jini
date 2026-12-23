@@ -54,7 +54,7 @@ export function mapJsonChatSseFrame({ frame, directiveEventName, streamError, to
 }): FetchSseFrameResult {
   if (!frame.data) return {};
   const data: unknown = JSON.parse(frame.data);
-  const obj = typeof data === 'object' && data !== null ? data as Record<string, unknown> : {};
+  const obj = fieldsOf(data);
   switch (frame.event) {
     case 'text':
       if (typeof obj.delta !== 'string') throw new Error('Invalid text frame');
@@ -65,6 +65,11 @@ export function mapJsonChatSseFrame({ frame, directiveEventName, streamError, to
       if (frame.event === directiveEventName) return { event: { kind: 'ext', name: directiveEventName, data } };
       return toolEvents ? mapToolFrame(frame.event, obj) : {};
   }
+}
+
+/** A frame body that is not an object has no fields to read. */
+function fieldsOf(data: unknown): Record<string, unknown> {
+  return typeof data === 'object' && data !== null ? data as Record<string, unknown> : {};
 }
 
 function mapToolFrame(name: string | null, obj: Record<string, unknown>): FetchSseFrameResult {

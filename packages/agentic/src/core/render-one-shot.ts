@@ -1,4 +1,5 @@
 /** Internal one-shot render implementation, kept separate so its behavior can be tested locally. */
+import { sanitizeUntrustedText } from '@jini-ai/core/text';
 import type { SurfaceEmitter, SurfaceExchange, SurfaceExchangeStore, SurfaceMessage } from '@jini-ai/core';
 import type {
   createLabCatalog, parseAgentToRendererMessage, AgentToRendererMessage,
@@ -41,10 +42,16 @@ function renderAnswerOf({ ack }: { ack: SurfaceMessage }, _optional = {}): Rende
   return inbound.action?.name === RENDER_RECEIPT_ACTION ? receiptOf(inbound.action.context) : undefined;
 }
 
+/** The page wrote this text, and it goes to the model and the run record, so it is sanitized here. */
+function refusalTextOf({ error }: { error: { message?: unknown } | undefined }): string {
+  if (typeof error?.message !== 'string') return 'The browser rejected this surface.';
+  return sanitizeUntrustedText({ text: error.message }, { keepIdentifiers: true, maxLength: 2000 });
+}
+
 function refusalOf(error: { message?: unknown; code?: unknown } | undefined): RenderA2uiSurfaceOutcome {
   return {
     rendered: false, renderStatus: 'failed', reason: 'rejected-by-renderer',
-    detail: typeof error?.message === 'string' ? error.message : 'The browser rejected this surface.',
+    detail: refusalTextOf({ error }),
     ...(typeof error?.code === 'string' ? { code: error.code } : {}),
   };
 }

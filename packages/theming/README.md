@@ -74,6 +74,8 @@ left as it was.
 
    Take `backdrop` from `service.backdrop({ id })`, which is empty for a theme without pictures.
    For a theme of your own you can also give addresses the page can load, such as `/day.webp`.
+   The look's CSS also hands the theme's tokens to `shell.css`, which reads them as
+   `--jini-theming-<token name>`. If you render the attributes on a server, render `look.css` with them.
 4. For the pill navigation, give `AdminShell` `railDefaultCollapsed`.
 
 A theme pasted or imported on top of a built-in keeps that built-in's pictures and layout unless it

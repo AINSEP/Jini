@@ -74,14 +74,7 @@ export interface HostedMcpConnectionGatePorts extends ExternalMcpConnectionGateD
  */
 export function createHostedMcpConnectionGate(deps: HostedMcpConnectionGatePorts): (connectionId: string, call: FederatedCallTarget, context?: HostedMcpConnectionCallContext) => Promise<void | FederatedGateVerdict> {
   return async (connectionId, call, context = {}) => {
-    let record: ExternalMcpServerRecord | null;
-    try {
-      record = await deps.repo.findByServerId({ workspaceId: deps.workspaceId, serverId: connectionId });
-    } catch (error) {
-      // Keep unreadable-row details in host diagnostics; the model gets only the generic refusal.
-      deps.logUnreadableRow({ connectionId, error });
-      throw deps.revoked({ serverId: connectionId, label: null, remoteName: "", reason: "unverifiable" });
-    }
+    const record = await readConnectionRow({ deps, connectionId });
     await assertProvisioningPluginEnabled({ deps, record, context });
     const isPreset = call.origin?.kind === "preset";
     const refusal = isPreset ? null : rosterRefusalFor({ record, call });
@@ -95,6 +88,17 @@ export function createHostedMcpConnectionGate(deps: HostedMcpConnectionGatePorts
     // admitted-grants snapshot does not refuse a grant added since boot. A preset vouches for nothing.
     return isPreset ? undefined : "current-grants-checked";
   };
+}
+
+/** @throws The host's `unverifiable` refusal when the row cannot be read. */
+async function readConnectionRow({ deps, connectionId }: { deps: HostedMcpConnectionGatePorts; connectionId: string }): Promise<ExternalMcpServerRecord | null> {
+  try {
+    return await deps.repo.findByServerId({ workspaceId: deps.workspaceId, serverId: connectionId });
+  } catch (error) {
+    // Keep unreadable-row details in host diagnostics; the model gets only the generic refusal.
+    deps.logUnreadableRow({ connectionId, error });
+    throw deps.revoked({ serverId: connectionId, label: null, remoteName: "", reason: "unverifiable" });
+  }
 }
 
 /** Point an active plugin with missing source/tool/write grants back to its existing single card.

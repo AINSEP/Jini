@@ -5,6 +5,7 @@ import path from "node:path";
 import { describe, expect, test, vi } from "vitest";
 
 import type { KyselyKernel } from "@jini-ai/db/kernel";
+import { databasePort } from "./database-port.js";
 import { commerceSettlementLockKey, createCommerceHostWorker, type CommerceHostWorkerOptional, type CommerceHostWorkerRequired } from "../worker.js";
 
 const SCOPE = { workspaceId: "ws", siteId: "site" };
@@ -13,8 +14,9 @@ const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 function start(overrides: Partial<CommerceHostWorkerRequired> = {}, optional: CommerceHostWorkerOptional = {}) {
   const warnings: string[] = [];
   const lockDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "commerce-worker-"));
+  const kernel = { transport: "better-sqlite3" } as unknown as KyselyKernel<unknown>;
   const worker = createCommerceHostWorker({
-    kernel: { transport: "sqlite" } as unknown as KyselyKernel<unknown>,
+    kernel, database: databasePort(kernel),
     scope: SCOPE, owner: true, lockDirectory,
     active: async () => true, hasPending: async () => false, run: async () => {},
     warn: (message) => { warnings.push(message); },

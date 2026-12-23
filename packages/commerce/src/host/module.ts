@@ -1,7 +1,6 @@
-import { formatErrorForLog } from "@jini-ai/core";
-
 import { registerPaymentsWebhookRoute } from "../http/payments-webhook.js";
 import { createPaymentsOperator } from "../payments/kernel.js";
+import type { PaymentsMigrationKernel } from "../payments/ledger/sql/migrations/index.js";
 import { createCommerceBinding, type CommerceBindings } from "./binding.js";
 import { createCommerceCatalogReader } from "./catalog-reader.js";
 import { createCommerceParts, type CommerceParts } from "./parts.js";
@@ -17,9 +16,8 @@ type Worker = ReturnType<typeof createCommerceHostWorker>;
 /** The first database work: finds what an earlier run left and starts draining it. */
 async function warm(
   { parts, bindings, worker }: { parts: CommerceParts; bindings: CommerceBindings; worker: Worker },
-  optional: Pick<CommerceModuleOptional, "redaction">,
 ): Promise<void> {
-  const { storage, isActive, warn } = parts;
+  const { storage, isActive, logger } = parts;
   try {
     await storage.probe();
     if (await isActive()) await (await bindings.resolve())?.server.activate();
@@ -28,7 +26,7 @@ async function warm(
     await bindings.resolve();
     await worker.kick();
   } catch (error) {
-    warn(`Commerce is unavailable; the rest of the site remains online. Cause: ${formatErrorForLog({ error }, optional.redaction)}`);
+    logger.warn({ message: "Commerce is unavailable; the rest of the site remains online." }, { error });
   }
 }
 
@@ -40,7 +38,7 @@ function createLifecycle(
   let warming: Promise<void> | undefined;
   let closing: Promise<void> | undefined;
   const start = (): void => {
-    if (!closing) warming ??= warm(context, optional);
+    if (!closing) warming ??= warm(context);
   };
   if (optional.deferBackgroundWork) optional.deferBackgroundWork({ start });
   else start();
@@ -55,12 +53,14 @@ function createLifecycle(
 }
 
 /** Mounts the store as one module. It starts its own settlement worker; `close` stops it. */
-export function createCommerceModule(host: CommerceModuleHost, optional: CommerceModuleOptional = {}): CommerceModule {
+export function createCommerceModule<Kernel extends PaymentsMigrationKernel>(
+  host: CommerceModuleHost<Kernel>, optional: CommerceModuleOptional = {},
+): CommerceModule {
   const parts = createCommerceParts({ host }, optional);
   const kick = (): void => { void worker.kick(); };
   const bindings = createCommerceBinding({ parts, kick });
   const worker = createCommerceHostWorker({
-    kernel: host.kernel, scope: host.scope, ...host.worker,
+    kernel: host.kernel, database: host.database, scope: host.scope, ...host.worker,
     active: parts.isActive, warn: parts.warn,
     ...createSettlement({ parts, bindings }),
   }, {
@@ -69,7 +69,7 @@ export function createCommerceModule(host: CommerceModuleHost, optional: Commerc
     observability: optional.trackOperation && { trackOperation: optional.trackOperation },
   });
   const runtime = createCommerceRuntime({ parts, bindings, kick });
-  const catalog = createCommerceCatalogReader({ parts, bindings }, optional);
+  const catalog = createCommerceCatalogReader({ parts, bindings });
   return {
     runtime,
     toolRegistrations: createCommerceToolRegistrations({ parts, runtime, operator: createPaymentsOperator(bindings.payments.sharedDeps, { alerts: bindings.payments.alerts }) }),
@@ -79,7 +79,7 @@ export function createCommerceModule(host: CommerceModuleHost, optional: Commerc
     },
     registerStorefront: (router, web) => {
       registerCommerceStorefront({ router, web, workspaceId: host.scope.workspaceId, runtime, catalog,
-        ports: { newId: () => host.idGen.newId(), warn: parts.warn } }, optional);
+        ports: { newId: () => host.idGen.newId(), logger: parts.logger } }, optional);
     },
     close: createLifecycle({ parts, bindings, worker }, optional),
   };

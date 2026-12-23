@@ -8,7 +8,6 @@
  */
 
 import type { OAuthHttpPorts } from '@jini-ai/core/contracts/oauth';
-import { discoverProtectedResourceMetadata } from '@jini-ai/oauth';
 import { ConnectorError } from '../core/errors.js';
 
 const PROBE_TIMEOUT_MS = 10_000;
@@ -20,9 +19,19 @@ const INITIALIZE = JSON.stringify({
   params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'jini-connectors', version: '1' } },
 });
 
+/**
+ * Reads a server's OAuth protected-resource metadata, or `null` where it publishes none. Bind
+ * `discoverProtectedResourceMetadata` from `@jini-ai/oauth`. Its errors carry an `OAUTH_*` `code`.
+ */
+export type DiscoverResourceMetadata = (
+  required: OAuthHttpPorts & { readonly resourceUrl: string },
+  optional?: { readonly wwwAuthenticate?: string },
+) => Promise<object | null>;
+
 export interface ProbeConnectorAuthInput {
   readonly url: string;
   readonly http: OAuthHttpPorts;
+  readonly discoverResourceMetadata: DiscoverResourceMetadata;
   /** True only for a plain-http address the host's LAN policy has already approved. */
   readonly approvedPlainHttp: boolean;
 }
@@ -133,17 +142,42 @@ function isRedirect(response: Response): boolean {
 }
 
 async function publishesOAuthMetadata(input: ProbeConnectorAuthInput, wwwAuthenticate: string | null): Promise<boolean> {
-  const metadata = await discoverProtectedResourceMetadata(
-    { ...input.http, resourceUrl: input.url },
-    wwwAuthenticate === null ? {} : { wwwAuthenticate },
-  );
-  return metadata !== null;
+  try {
+    const metadata = await input.discoverResourceMetadata(
+      { ...input.http, resourceUrl: input.url },
+      wwwAuthenticate === null ? {} : { wwwAuthenticate },
+    );
+    return metadata !== null;
+  } catch (error) {
+    // An ordinary API can answer every path with its own JSON. Unless the server advertised its
+    // metadata, a malformed document only means that there is none.
+    const advertised = /\bresource_metadata\s*=/i.test(wwwAuthenticate ?? '');
+    if (!advertised && (error as { code?: unknown } | null)?.code === 'OAUTH_MALFORMED_RESPONSE') return false;
+    throw error;
+  }
+}
+
+function hasBearerChallenge(response: Response): boolean {
+  return response.status === 401 && /\bbearer\b/i.test(response.headers.get('www-authenticate') ?? '');
+}
+
+/** Reads sign-in from an answer that is not an MCP one; `reason` explains it in a refusal. */
+async function signInFromRefusal(
+  input: ProbeConnectorAuthInput,
+  { response, checkMetadata, reason }: { response: Response; checkMetadata: boolean; reason: string },
+): Promise<'oauth'> {
+  if (input.approvedPlainHttp) {
+    throw checkFailed(input.url, `answered HTTP ${response.status}; over plain http only a server without sign-in can be added${reason}`);
+  }
+  if (hasBearerChallenge(response)) return 'oauth';
+  if (checkMetadata && (await publishesOAuthMetadata(input, response.headers.get('www-authenticate')))) return 'oauth';
+  throw checkFailed(input.url, `answered HTTP ${response.status} and is not an MCP server this app can add${reason}`);
 }
 
 /**
  * @returns `oauth` when the server asks for sign-in, `none` when it answers without it.
  * @throws {ConnectorError} For an unreachable server or any other answer.
- * @throws {OAuthError} When the URL guard or metadata discovery refuses an address.
+ * @throws An error with an `OAUTH_*` code when the URL guard or metadata discovery refuses an address.
  */
 export async function probeConnectorAuth(input: ProbeConnectorAuthInput): Promise<'oauth' | 'none'> {
   if (!input.approvedPlainHttp) input.http.guard.assertSafeUrl({ raw: input.url, label: 'connector URL' });
@@ -154,12 +188,5 @@ export async function probeConnectorAuth(input: ProbeConnectorAuthInput): Promis
   }
   const { problem, checkMetadata } = await readAnswer(response);
   if (problem === null) return 'none';
-  const reason = problem === '' ? '' : ` (${problem})`;
-  if (input.approvedPlainHttp) {
-    throw checkFailed(input.url, `answered HTTP ${response.status}; over plain http only a server without sign-in can be added${reason}`);
-  }
-  const challenge = response.headers.get('www-authenticate');
-  if (response.status === 401 && challenge !== null && /\bbearer\b/i.test(challenge)) return 'oauth';
-  if (checkMetadata && (await publishesOAuthMetadata(input, challenge))) return 'oauth';
-  throw checkFailed(input.url, `answered HTTP ${response.status} and is not an MCP server this app can add${reason}`);
+  return signInFromRefusal(input, { response, checkMetadata, reason: problem === '' ? '' : ` (${problem})` });
 }

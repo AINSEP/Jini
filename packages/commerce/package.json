@@ -41,16 +41,10 @@
     "optionalPeerEntries": {
       "kysely": ["./repo", "./payments/ledger/sql", "./catalog/sql", "./host"],
       "express": ["./http", "./host"],
-      "@jini-ai/db": ["./host"],
-      "@jini-ai/cms": ["./host"],
-      "@jini-ai/http-kit": ["./host"],
       "react": ["./react"]
     },
     "optionalPeers": {
       "kysely": "opt-in: SQL storage adapters; import @jini-ai/commerce/repo, import @jini-ai/commerce/payments/ledger/sql, import @jini-ai/commerce/catalog/sql, import @jini-ai/commerce/host — SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries.",
-      "@jini-ai/db": "opt-in: the commerce host module; import @jini-ai/commerce/host — The commerce host module could not load @jini-ai/db. Install @jini-ai/db to enable this entry.",
-      "@jini-ai/cms": "opt-in: the commerce host module; import @jini-ai/commerce/host — The commerce host module could not load @jini-ai/cms. Install @jini-ai/cms to enable this entry.",
-      "@jini-ai/http-kit": "opt-in: the commerce host module; import @jini-ai/commerce/host — The commerce host module could not load @jini-ai/http-kit. Install @jini-ai/http-kit to enable this entry.",
       "express": "opt-in: express commerce routes; import @jini-ai/commerce/http, import @jini-ai/commerce/host — Express commerce routes could not load express. Install express to enable this feature, or check its installed version.",
       "react": "opt-in: react commerce ui; import @jini-ai/commerce/react — React commerce UI could not load react. Install react to enable this feature, or check its installed version."
     }
@@ -160,9 +154,6 @@
     "@jini-ai/core": "workspace:^"
   },
   "peerDependencies": {
-    "@jini-ai/db": "workspace:^",
-    "@jini-ai/cms": "workspace:^",
-    "@jini-ai/http-kit": "workspace:^",
     "kysely": "^0.29.6",
     "express": "^4.21.0 || ^5.0.0",
     "react": "^18.3.0 || ^19.0.0"
@@ -190,15 +181,6 @@
     "@vitest/coverage-v8": "^3.2.6"
   },
   "peerDependenciesMeta": {
-    "@jini-ai/db": {
-      "optional": true
-    },
-    "@jini-ai/cms": {
-      "optional": true
-    },
-    "@jini-ai/http-kit": {
-      "optional": true
-    },
     "kysely": {
       "optional": true
     },

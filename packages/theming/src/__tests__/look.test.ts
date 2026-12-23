@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { glassTheme } from '../glass.js';
 import { applyThemeLook, themeLook } from '../look.js';
@@ -9,6 +11,16 @@ describe('themeLook', () => {
   it('marks nothing for a theme without frame tokens, pictures or layout', () => {
     applyThemeLook(document.documentElement, themeLook({ sheets: [css] }));
     expect(document.documentElement.getAttributeNames().filter(name => name.startsWith('data-'))).toEqual([]);
+  });
+
+  it('hands shell.css every theme token it reads', () => {
+    const shell = readFileSync(join(import.meta.dirname, '../shell.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const names = (css: string, pattern: RegExp) => new Set([...css.matchAll(pattern)].map(match => match[1]!));
+    const own = names(shell, /(--jini-theming-[\w-]+)\s*:/g);
+    const read = [...names(shell, /var\((--jini-theming-[\w-]+)/g)].filter(name => !own.has(name));
+    const { css: look } = themeLook({ sheets: [], layout: { topbar: 'separate' } });
+    expect(read.sort()).toEqual([...names(look, /(--jini-theming-[\w-]+)\s*:/g)].sort());
+    for (const name of read) expect(look).toContain(`${name}: var(--${name.slice('--jini-theming-'.length)});`);
   });
 
   it('marks the frame, pictures and layout, then clears them on the next theme', () => {

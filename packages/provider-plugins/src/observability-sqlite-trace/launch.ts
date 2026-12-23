@@ -20,6 +20,8 @@ export interface LaunchOptions {
   appVersion?: string | undefined;
   /** Reads the computer's model name. Replaceable so a test starts no system command. */
   readComputerModel?: (() => Promise<string | undefined>) | undefined;
+  /** The folder Windows is installed in, from the host's own environment. @default 'C:\\Windows' */
+  windowsRoot?: string | undefined;
 }
 
 const HEARTBEAT_MS = 60_000;
@@ -76,9 +78,8 @@ function commandOutput(file: string, args: readonly string[]): Promise<string> {
   });
 }
 
-async function windowsModel(): Promise<string | undefined> {
-  const root = process.env.SystemRoot ?? 'C:\\Windows';
-  const output = await commandOutput(`${root}\\System32\\reg.exe`,
+async function windowsModel(windowsRoot = 'C:\\Windows'): Promise<string | undefined> {
+  const output = await commandOutput(`${windowsRoot}\\System32\\reg.exe`,
     ['query', 'HKLM\\HARDWARE\\DESCRIPTION\\System\\BIOS', '/v', 'SystemProductName']);
   return /SystemProductName\s+REG_SZ\s+(.+)/.exec(output)?.[1];
 }
@@ -89,16 +90,16 @@ async function linuxModel(): Promise<string> {
   catch { return await readFile('/proc/device-tree/model', 'utf8'); }
 }
 
-const MODEL_READERS: Partial<Record<NodeJS.Platform, () => Promise<string | undefined>>> = {
+const MODEL_READERS: Partial<Record<NodeJS.Platform, (windowsRoot?: string) => Promise<string | undefined>>> = {
   darwin: () => commandOutput('/usr/sbin/sysctl', ['-n', 'hw.model']),
   linux: linuxModel,
   win32: windowsModel,
 };
 
 /** The maker's model name, e.g. `MacBookPro18,3`. Undefined when it cannot be read cheaply; never throws. */
-export async function readComputerModel(): Promise<string | undefined> {
+export async function readComputerModel({ windowsRoot }: Pick<LaunchOptions, 'windowsRoot'> = {}): Promise<string | undefined> {
   try {
-    return label(await MODEL_READERS[os.platform()]?.()) ?? undefined;
+    return label(await MODEL_READERS[os.platform()]?.(windowsRoot)) ?? undefined;
   } catch {
     return undefined;
   }
@@ -175,7 +176,7 @@ export function createLaunchRecorder({ tags }: { tags: SqliteTraceTags }, option
       beat();
       timer = setInterval(beat, HEARTBEAT_MS);
       timer.unref();
-      void (options.readComputerModel ?? readComputerModel)().then(model => {
+      void (options.readComputerModel ?? (() => readComputerModel(options)))().then(model => {
         const name = label(model);
         if (name !== null) write(() => set('computer_model', name));
       }).catch(() => {});

@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { PdfSigningLibraryIdError } from '../src/pdf/signing/async-access.js';
 import { createPdfSigningPort } from '../src/pdf/signing/port.js';
+import type { PdfRef } from '../src/pdf/workspace.js';
 import { memorySigningHost, sourceId as id } from './fixtures/memory-signing-host.js';
 
 const field = { kind: 'signature', page: 1, x: 0.15, y: 0.45, width: 0.22, height: 0.055, required: true, signer: 'Sam Rivera' } as const;
@@ -97,6 +98,7 @@ test('a Library id that is not a UUID v4 is refused by name', async () => {
 test('the signing port works over the asynchronous service', async () => {
   const { first } = await prepared();
   const port = createPdfSigningPort(first);
-  await expect(port.applyBatch({ ref: id, revision: 1, marks: {} })).resolves.toMatchObject({ revision: 2 });
-  await expect(port.finishSigning({ ref: id, revision: 2 })).resolves.toMatchObject({ revision: 3, signedCopy: { signed: true } });
+  const ref = id as PdfRef;
+  await expect(port.applyBatch({ ref, revision: 1, marks: {} })).resolves.toMatchObject({ revision: 2 });
+  await expect(port.finishSigning({ ref, revision: 2 })).resolves.toMatchObject({ revision: 3, signedCopy: { signed: true } });
 });

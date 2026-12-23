@@ -1,6 +1,5 @@
 /** @file The "Add connector" dialog: one search box, then paste a URL (or a JSON definition). */
 
-import { Dialog } from '@jini-ai/ui-kit/react';
 import { useId, useState, type FormEvent } from 'react';
 import { marketplaceListings } from '../catalog/marketplace.js';
 import { CatalogResults, ConnectorGrid } from './ConnectorGrid.js';
@@ -10,9 +9,12 @@ import { FolderFailures, Marketplace, useFolderRows } from './Marketplace.js';
 import type { ConnectorsTabContext } from './tabs.js';
 
 /** Searches the host's catalog port, adding curated and folder listings when there are any. */
-function CatalogSearch({ context }: { context: ConnectorsTabContext }) {
+function CatalogSearch({ context, useFolderRowsHook = useFolderRows }: {
+  context: ConnectorsTabContext;
+  useFolderRowsHook?: typeof useFolderRows;
+}) {
   const { catalog, copy, curated, marketplace, errorText } = context;
-  const rows = useFolderRows(marketplace?.folder);
+  const rows = useFolderRowsHook(marketplace?.folder);
   const extra = curated.length > 0 || rows.length > 0;
   const listings = extra
     ? marketplaceListings({ curated, folder: rows, registry: catalog.listings, search: catalog.query })
@@ -120,12 +122,21 @@ export function AddConnector({ context, open, onOpenChange }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { copy, installer, saveConnectorFiles, errorText } = context;
+  const { copy, installer, saveConnectorFiles, errorText, components: { Dialog } } = context;
+  const [saving, setSaving] = useState(false);
   return (
     <>
       <button type="button" className="jini-connectors-add" onClick={() => onOpenChange(true)}>{copy.addConnectorAction}</button>
       {open ? (
-        <Dialog open title={copy.addConnectorAction} closeLabel={copy.closeAction} className="jini-connectors-dialog" onClose={() => onOpenChange(false)}>
+        <Dialog
+          open
+          title={copy.addConnectorAction}
+          closeLabel={copy.closeAction}
+          className="jini-connectors-dialog"
+          // Keep the result visible while a file write is outstanding.
+          pending={saving}
+          onClose={() => onOpenChange(false)}
+        >
           {/* A failed action is shown beside what was clicked; only a failed list read belongs up here. */}
           {installer.failureTargetId === undefined ? <InstallerAlert installer={installer} copy={copy} errorText={errorText} /> : null}
           {context.curatedProblems?.map((problem) => (
@@ -134,7 +145,10 @@ export function AddConnector({ context, open, onOpenChange }: {
           <ConnectorSearch context={context} />
           {saveConnectorFiles === undefined
             ? <ConnectorsUrlForm context={context} />
-            : <ConnectorFilesForm save={saveConnectorFiles} copy={copy} errorText={errorText} onDone={() => onOpenChange(false)} />}
+            : (
+              <ConnectorFilesForm save={saveConnectorFiles} copy={copy} errorText={errorText}
+                onSavingChange={setSaving} onDone={() => onOpenChange(false)} />
+            )}
         </Dialog>
       ) : null}
     </>

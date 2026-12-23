@@ -1,15 +1,23 @@
+import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 import { useEffect, useRef } from 'react';
 
 import type { ChatPaneControlProp, ChatPaneProps } from '../types.js';
 
-/** Replaced by the consumer's bundler; typed here because this package builds for the browser. */
-declare const process: { readonly env: { readonly NODE_ENV?: string } };
+interface BuildEnvironment { readonly NODE_ENV?: string }
 
-function isDevelopment(): boolean {
+/** Typed here because this package builds for the browser. */
+declare const process: { readonly env: BuildEnvironment };
+
+function isDevelopmentEnvironment({ env = process.env }: { env?: BuildEnvironment } = {}): boolean {
+  return env.NODE_ENV !== 'production';
+}
+
+function isDevelopment({ isDevMode }: Pick<ChatPaneProps, 'isDevMode'>): boolean {
+  if (isDevMode !== undefined) return isDevMode;
   try {
-    return process.env.NODE_ENV !== 'production';
+    return isDevelopmentEnvironment();
   } catch {
-    // A page served without a bundler has no `process`: stay quiet rather than break the pane.
+    // A browser page usually has no `process`: stay quiet rather than break the pane.
     return false;
   }
 }
@@ -33,19 +41,21 @@ function missingControls(props: ChatPaneProps): readonly ChatPaneControlProp[] {
  * One development-only warning per mount, naming every control prop that is missing: `ChatPane`
  * hides a control whose prop is absent, which otherwise gives no hint that anything is left to wire.
  */
-export function useMissingControlWarning({ props }: { readonly props: ChatPaneProps }, _optional: Record<string, never> = {}): void {
+export function useMissingControlWarning(
+  { props }: { readonly props: ChatPaneProps },
+  { logger = createConsoleLogger({ prefix: 'ChatPane:' }) }: { readonly logger?: Pick<Logger, 'warn'> } = {},
+): void {
   const mounted = useRef(props);
   // A ref, not the effect alone: StrictMode runs mount effects twice.
   const warned = useRef(false);
   useEffect(() => {
-    if (warned.current || !isDevelopment()) return;
+    if (warned.current || !isDevelopment(mounted.current)) return;
     warned.current = true;
     const missing = missingControls(mounted.current);
     if (missing.length === 0) return;
-    console.warn(
-      `ChatPane: ${missing.join(', ')} not passed, so the matching controls are hidden or empty. `
+    logger.warn({ message:
+      `${missing.join(', ')} not passed, so the matching controls are hidden or empty. `
       + 'Pass them (createDaemonChatPaneProps supplies the daemon defaults), '
-      + 'or list the ones left out on purpose in omittedControls.',
-    );
+      + 'or list the ones left out on purpose in omittedControls.' });
   }, []);
 }

@@ -107,7 +107,7 @@ Keywords: list connectors, installed integrations, connector status. Example req
 };
 
 /**
- * @returns The fixed catalog: find, connect, list.
+ * @returns The fixed catalog, find before connect.
  * @complexity O(1).
  */
 export function getConnectorsAgentToolCatalog(): ConnectorsToolDefinition[] {

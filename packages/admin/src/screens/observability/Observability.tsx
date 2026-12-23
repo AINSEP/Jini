@@ -298,7 +298,7 @@ function overviewTab({ props, controller, scope }: TabContext): SettingsDialogTa
   </>);
 }
 
-/** The owner-only live cache, shown only when the host's visibility hook allows it. */
+/** The owner-only Queries tab, present only when the host's visibility hook allows it. */
 function queriesSection({ props, controller, queriesTab }: TabContext) {
   if (!queriesTab.visible) return null;
   const { QueriesPanelComponent, QueryCachePanel } = props;

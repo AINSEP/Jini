@@ -29,7 +29,9 @@ export type IconName =
   | 'external-link'
   | 'retry'
   | 'pin'
-  | 'broom';
+  | 'broom'
+  | 'expand'
+  | 'collapse';
 
 interface IconProps extends Omit<SVGProps<SVGSVGElement>, 'name'> {
   name: IconName;
@@ -68,6 +70,9 @@ const ICON_GLYPHS: Record<IconName, ReactNode> = {
   /** A conversation row's pin toggle (ConversationList.tsx). Drawn as one closed head so a caller's
    *  `fill="currentColor"` turns the outline (unpinned) into the solid pin (pinned) with no second glyph. */
   pin: <><path d="M12 17v5" /><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" /></>,
+  /** The docked chat's size toggle (ChatDockHeader.tsx): arrows to the corners, then back in. */
+  expand: <><path d="M15 3h6v6" /><path d="m21 3-7 7" /><path d="M9 21H3v-6" /><path d="m3 21 7-7" /></>,
+  collapse: <><path d="M20 10h-6V4" /><path d="m14 10 7-7" /><path d="M4 14h6v6" /><path d="m3 21 7-7" /></>,
   /** "Clean up chats" in the chat settings (ChatCleanupPanel.tsx): a broom reads as tidying, not deleting. */
   broom: <><path d="m16 22-1-4" /><path d="M19 14a1 1 0 0 0 1-1v-1a2 2 0 0 0-2-2h-3a1 1 0 0 1-1-1V4a2 2 0 0 0-4 0v5a1 1 0 0 1-1 1H6a2 2 0 0 0-2 2v1a1 1 0 0 0 1 1" /><path d="M5 14h14l1.97 6.77A1 1 0 0 1 20 22H4a1 1 0 0 1-.97-1.23z" /><path d="m8 22 1-4" /></>,
 };

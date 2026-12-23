@@ -51,6 +51,24 @@ Repository `markFailed({ workspaceId, id, error, responseStatus, nextStatus, nex
 { deadAtIso })` keeps the optional terminal timestamp and stored records unchanged.
 Webhook validation/not-found/veto errors take `{ message }` plus optional `{ options }`.
 
+## Text notifications to any https link
+
+`sendTextNotification` posts to Slack and Discord webhooks on its own. `allowAnyHttps` admits other
+links, whose name can resolve to anything, so it needs a `fetch` that checks the address it connects
+to. This one resolves the name once and refuses private addresses and redirects:
+
+```ts
+import { createHttpClient, createNodeGuardedHttpPorts, guardedFetch } from "@jini-ai/platform/http/guarded";
+
+const client = createHttpClient({ ...createNodeGuardedHttpPorts({}), userAgent: "my-app", policy: {
+  allowedSchemes: ["https"], denyPrivateAddresses: true, devHostAllowlist: [], maxRedirects: 0,
+  connectTimeoutMs: 10_000, maxResponseBytes: 1_000_000, maxDecompressedBytes: 1_000_000,
+} });
+const fetch = (input, { method, headers, body, signal }) =>
+  guardedFetch({ client, url: String(input), timeoutMs: 10_000 }, { method, headers, body, signal, totalDeadlineMs: 10_000 });
+await sendTextNotification({ url, text }, { fetch, allowAnyHttps: true });
+```
+
 ## Wiring
 
 `./webhooks/sql` adapters are bound by the host's storage composition with host-owned table names:

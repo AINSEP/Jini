@@ -64,7 +64,7 @@ export function registerCommerceStorefront<TTheme extends object, TVisitor>(
     router: IRouter; web: CommerceStorefrontWeb<TTheme, TVisitor>; workspaceId: string;
     runtime: CommerceRuntime; catalog: CommerceCatalogReader; ports: FailurePorts;
   },
-  optional: Pick<CommerceModuleOptional, "reporter" | "redaction"> = {},
+  optional: Pick<CommerceModuleOptional, "reporter"> = {},
 ): void {
   const failures = commerceFailures({ web, ports }, optional);
   const storefront = express.Router();

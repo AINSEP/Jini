@@ -208,6 +208,11 @@ function isChatPaneUnavailable({ selectedAgent, apiModeConfigured }: { selectedA
   return selectedAgent === undefined && !apiModeConfigured;
 }
 
+/** The picker's own handle under the pane's, or none when the pane opted out of handles. */
+function runtimePickerHandle({ base }: { base: ReturnType<typeof useAgentHandle> }): string | false {
+  return base ? `${base}-runtime` : false;
+}
+
 function resolvePaneFileDrop({ p, surface, unavailable, pane, useFileDropHook = useChatPaneFileDrop }: {
   p: ResolvedChatPaneProps;
   surface: ReturnType<typeof useChatPaneSurface>;
@@ -232,9 +237,9 @@ function resolvePaneFileDrop({ p, surface, unavailable, pane, useFileDropHook = 
 export function ChatPane({ useAgentHandleHook = useAgentHandle, useTHook = useT, useChatPaneSurfaceHook = useChatPaneSurface,
   useChatPaneComposerPlaceholderHook = useChatPaneComposerPlaceholder, useChatPaneRuntimeInventoryHook = useChatPaneRuntimeInventory,
   useChatPaneTransportHook = useChatPaneTransport, useChatPaneHook = useChatPane, useComposerHandlePublisherHook = useComposerHandlePublisher,
-  useChatPaneAgentControlHook = useChatPaneAgentControl, useChatPaneFileDropHook,
+  useChatPaneAgentControlHook = useChatPaneAgentControl, useMissingControlWarningHook = useMissingControlWarning, useChatPaneFileDropHook,
   useChatPaneControlsHeightHook, useChatPaneSuggestionHook, useChatPaneNewTabLinksHook, useChatPaneTranscriptPropsHook, ...props }: ChatPaneProps) {
-  useMissingControlWarning({ props });
+  useMissingControlWarningHook({ props });
   const p = applyChatPaneDefaults(props);
   const transport = useChatPaneTransportHook(p);
   const base = useAgentHandleHook({ agentHandle: p.agentHandle });
@@ -261,7 +266,7 @@ export function ChatPane({ useAgentHandleHook = useAgentHandle, useTHook = useT,
   const fileDropSetup = resolvePaneFileDrop({ p, surface, unavailable, pane, useFileDropHook: useChatPaneFileDropHook });
   const fileDrop = fileDropSetup.useFileDropHook(fileDropSetup.input);
   const slots = buildChatPaneSlots({ surfaceSlots: surface.composerSlots, embed: surface.embed, renderRuntimePicker: () => (
-    <AgentRuntimePicker agentHandle={base ? `${base}-runtime` : false} agents={runtimeView.agents} value={pane.selection}
+    <AgentRuntimePicker agentHandle={runtimePickerHandle({ base })} agents={runtimeView.agents} value={pane.selection}
       onChange={pane.setSelection} {...definedProps({ source: { onRescan: runtimeView.rescanAgents } })}
       scanning={runtimeView.scanningAgents} daemonOnline={runtimeView.daemonOnline} placement={p.runtimePickerPlacement}
       executionMode={p.executionMode} apiModeAvailable={p.apiModeAvailable} {...definedProps({ source: {

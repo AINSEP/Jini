@@ -4,10 +4,10 @@
  * invents a label.
  */
 
-import { Switch } from '@jini-ai/ui-kit/react';
 import type { ReactNode } from 'react';
 import type { ConnectorListing, ConnectorsCopy } from '../ports/index.js';
 import { resolveCopy, sourceLabel, type ResolvedConnectorsCopy } from './copy.js';
+import type { ConnectorsKit } from './kit.js';
 
 export type ConnectorCardState = 'idle' | 'connecting' | 'connected' | 'needs_auth' | 'disabled' | 'offline' | 'error' | 'checking';
 
@@ -29,8 +29,10 @@ export interface ConnectorCardProps {
   readonly onDisconnect?: ((installedId: string) => void) | undefined;
   /** Whether to badge the publisher; off for a stored connection with no catalog entry. */
   readonly showTrust?: boolean | undefined;
-  /** Turns the stored connection on or off; the switch appears only with `installedId`. */
+  /** Turns the stored connection on or off; the switch appears only with `installedId` and `Switch`. */
   readonly onToggle?: ((installedId: string, enabled: boolean) => void) | undefined;
+  /** The host's switch, which the page passes from its `kit`. */
+  readonly Switch?: ConnectorsKit['Switch'] | undefined;
   /** Host-supplied actions, rendered after the built-in ones. */
   readonly actions?: ReactNode;
 }
@@ -145,15 +147,16 @@ function TrustBadge({ listing, copy }: { listing: ConnectorListing; copy: Connec
   );
 }
 
-function EnabledSwitch({ listing, copy, state, installedId, onToggle }: {
+function EnabledSwitch({ listing, copy, state, installedId, onToggle, Switch }: {
   listing: ConnectorListing;
   copy: ResolvedConnectorsCopy;
   state: ConnectorCardState;
   installedId: string | undefined;
   onToggle: ConnectorCardProps['onToggle'];
+  Switch: ConnectorCardProps['Switch'];
 }) {
   // There is nothing to switch until a connection is stored.
-  if (onToggle === undefined || installedId === undefined) return null;
+  if (Switch === undefined || onToggle === undefined || installedId === undefined) return null;
   return (
     <Switch
       label={copy.enabledLabel}
@@ -176,6 +179,7 @@ export function ConnectorCard({
   onConnect,
   onDisconnect,
   onToggle,
+  Switch,
   actions,
   reason,
   code,
@@ -194,7 +198,7 @@ export function ConnectorCard({
         <p className="jini-connectors-card__description">{listing.description}</p>
       )}
       <footer className="jini-connectors-card__actions">
-        <EnabledSwitch listing={listing} copy={labels} state={state} installedId={installedId} onToggle={onToggle} />
+        <EnabledSwitch listing={listing} copy={labels} state={state} installedId={installedId} onToggle={onToggle} Switch={Switch} />
         {cardActions({ listing, copy: labels, state, installedId, authUrl, onConnect, onDisconnect, reason, code, onRetry })}
         {actions}
       </footer>

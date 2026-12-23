@@ -12,7 +12,7 @@ function settle(action: Promise<unknown>): void {
 }
 
 function InstalledItem({ context, card, row }: { context: ConnectorsTabContext; card: InstalledCard; row: InstalledConnector }) {
-  const { installer, copy, cardActions, components: { Card } } = context;
+  const { installer, copy, cardActions, components: { Card, Switch } } = context;
   const { setEnabled, check } = installer;
   return (
     <Card
@@ -27,6 +27,7 @@ function InstalledItem({ context, card, row }: { context: ConnectorsTabContext; 
       showTrust={card.known}
       onConnect={card.resumable ? (listing) => settle(installer.connect({ listing })) : undefined}
       onDisconnect={(id) => settle(installer.disconnect(id))}
+      Switch={Switch}
       onToggle={setEnabled === undefined ? undefined : (id, enabled) => settle(setEnabled(id, enabled))}
       actions={cardActions?.(card.listing, row, { state: card.state, busy: card.state === 'connecting' })}
     />

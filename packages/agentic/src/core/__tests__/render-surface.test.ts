@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 import type { SurfaceEmission, SurfaceExchangeStore } from '@jini-ai/core';
-import { A2UI_DISPLAY_ONLY_PROPERTY, createLabCatalog, parseAgentToRendererMessage } from '@jini-ai/protocol/a2ui';
+import { A2UI_DISPLAY_ONLY_PROPERTY, createA2uiInterpreter, createLabCatalog, parseAgentToRendererMessage } from '@jini-ai/protocol/a2ui';
 import { createRenderUiToolRegistrations, renderA2uiSurface } from '../render-surface.js';
 
 // The host supplies the protocol collaborators; the helpers never import them.
@@ -55,7 +55,13 @@ describe('renderA2uiSurface', () => {
 
   test('a surface may not declare the receipt action, and a schema-invalid tree still closes', async () => {
     const forged = [{ id: 'root', component: 'Button', child: 'l', action: { event: { name: 'jini.surfaceMounted' } } }, { id: 'l', component: 'Text', text: 'x' }];
-    expect(parseAgentToRendererMessage({ raw: { version: 'v1.0', updateComponents: { surfaceId: 's', components: forged } } }).ok).toBe(false);
+    // The envelope parser reads components as opaque; the renderer checks them against its catalog.
+    const catalog = createLabCatalog({});
+    const renderer = createA2uiInterpreter({ catalog, clock: { nowMs: () => 0 }, ids: { next: () => 'id' } });
+    renderer.applyAgentMessage({ raw: { version: 'v1.0', createSurface: { surfaceId: 's', catalogId: catalog.catalogId } } });
+    const applied = renderer.applyAgentMessage({ raw: { version: 'v1.0', updateComponents: { surfaceId: 's', components: forged } } });
+    expect(JSON.stringify(applied.rendererMessages)).toContain('RESERVED_ACTION_NAME');
+    expect(renderer.getRoot({ surfaceId: 's' })).toBeUndefined();
     const empty = exchangesWith();
     const outcome = await renderA2uiSurface({ exchanges: empty.exchanges, emitSurface: async () => undefined, toolId: 't', principalId: 'p', components: [], ...renderProtocol }, { rejectionGraceMs: 5 });
     expect(outcome).toMatchObject({ rendered: false, reason: 'schema-rejected' });

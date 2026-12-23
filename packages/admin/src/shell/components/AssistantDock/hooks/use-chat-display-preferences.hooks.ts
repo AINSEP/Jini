@@ -125,6 +125,7 @@ export function useChatDisplayPreferences(
 ): ChatDisplayPreferencesController {
   const store = useMemo(() => ({
     load: () => port.load(),
+    // A reversal must undo the last requested write, even before its re-read (or React render).
     save: (change: { next: ChatDisplayPreferences; previous: ChatDisplayPreferences }) => port.save(change),
     subscribe: (required: { listener: () => void }) => port.subscribeToSettingsRefresh(required),
   }), [port]);

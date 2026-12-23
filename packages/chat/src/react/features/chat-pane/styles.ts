@@ -638,7 +638,7 @@ export const CHAT_PANE_STYLES = `
    one line. Only while a card is there: chips keep their look, the card takes a full row of its own
    and wraps, and its list scrolls under a head that stays in view. */
 .jini-chat-pane .jini-composer-leading:has(.op-todo) {
-  --jini-todo-list-max-height: none;
+  --jini-chat-todo-list-max-height: none;
   flex-wrap: wrap;
   align-items: flex-start;
   row-gap: 6px;

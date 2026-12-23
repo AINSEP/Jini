@@ -37,6 +37,14 @@ function auditFields({ fields }: PdfSigningDraft) {
   return fields.map(({ id, page, kind, signer, required, value }) => ({ id, page, kind, signer, required, at: value?.at }));
 }
 
+/** The last checks Jini can make: from here the host's transaction decides. */
+async function lastChecks({ access, id }: { access: AsyncAccess; id: string }, { batch, signal }: { batch: AsyncBatchFinish | undefined; signal: AbortSignal | undefined }) {
+  await batch?.authorize();
+  await batch?.checkSaved();
+  await access.sourcePdf(id);
+  signal?.throwIfAborted();
+}
+
 export function asyncFinisher(deps: Deps) {
   const { scope, store, access, api, changed } = deps;
   return async ({ id, revision, values, includeCertificate, chatId }: FinishInput, actor: 'user' | 'agent', signal?: AbortSignal,
@@ -54,11 +62,7 @@ export function asyncFinisher(deps: Deps) {
     const certificate = { id: operationId, sourceHash, finalizedAt: new Date().toISOString() };
     const bytes = await signedPdfBytes({ api, file, draft, values, includeCertificate, certificate });
     const name = signedPdfName(file.name);
-    // The last checks Jini can make: from here the host's transaction decides.
-    await batch?.authorize();
-    await batch?.checkSaved();
-    await access.sourcePdf(id);
-    signal?.throwIfAborted();
+    await lastChecks({ access, id }, { batch, signal });
     const published = await store.publish({
       ...scope, operationId, sourceId: id, sourceSha256: sourceHash, expectedRevision: revision, name, bytes, sha256: sha256(bytes), chatId, signal,
       signedDraft: (signedId) => ({ ...draft, revision: revision + 1, appearances: {}, signedCopy: { id: signedId, name, status: 'local', signed: true } }),

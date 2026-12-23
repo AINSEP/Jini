@@ -141,7 +141,7 @@ import { openAppTrace } from '@jini-ai/provider-plugins/observability-sqlite-tra
 const { port, aiTraceSink, dispose } = openAppTrace({ appName, dataDir, development });
 ```
 
-It takes the same options as `openDefaultLocalTrace`, plus `enabled` and `appVersion`, and
+It takes the same options as `openDefaultLocalTrace`, plus `enabled`, `appVersion` and `windowsRoot`, and
 always returns usable ports. It also returns `timings`, the reader for this file's
 [timings and launches](#which-reader-to-use); a trace that is off reads as empty, and its reports say `recording: false` so that a
 screen does not show "nothing measured" as "nothing slow".
@@ -151,7 +151,9 @@ screen does not show "nothing measured" as "nothing slow".
 - **Capture** is `full` in development and `metadata` otherwise; pass `capture` to choose.
 - **Launches**: each process start gets one row (see the table below) and every row written
   during it carries its `launch_id`. `dispose` records the clean stop. Pass `appVersion` so
-  timings can be compared between builds. `openDefaultLocalTrace` records no launches.
+  timings can be compared between builds. On a computer where Windows is not in `C:\Windows`, pass
+  `windowsRoot: process.env.SystemRoot` so the computer model can be read.
+  `openDefaultLocalTrace` records no launches.
 - **Limits** are 60 days and 250 MiB, oldest dropped first (`openDefaultLocalTrace` keeps
   seven days and 50 MiB). `retention` changes them and cannot remove them.
 - **Slow queries**: only database queries over 50 ms, and failed ones, get their own span.

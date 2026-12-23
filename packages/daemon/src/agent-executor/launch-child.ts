@@ -180,8 +180,8 @@ function asksOverAcp({ personalServers, prepared }: StagedLaunch, turn: LiveTurn
 /** A host that asked for approval cards is told when this launch can not show them. */
 async function reportUnaskedPersonalTools({ scope, staged, turn }: { scope: ExecutorScope; staged: StagedLaunch; turn: LiveTurn | undefined }) {
   if (!scope.options.personalToolApproval || turn?.personalToolApproval === 'supported' || asksOverAcp(staged, turn)) return;
-  const { runId } = staged.prepared.admitted.input;
-  await scope.lifecycle.emit({ runId, input: { event: 'agent', data: unaskedPersonalToolsStatus({ servers: staged.personalServers }) } });
+  const { input: { runId }, def } = staged.prepared.admitted;
+  await scope.lifecycle.emit({ runId, input: { event: 'agent', data: unaskedPersonalToolsStatus({ agentName: def.name, servers: staged.personalServers }) } });
 }
 
 function dispatchStagedPrompt({ scope, staged, child, turn, stdinHandle }: {

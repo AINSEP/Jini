@@ -49,6 +49,18 @@ export interface ConnectorsMenuItemProps {
   readonly icon?: ReactNode;
 }
 
+/** An offline or broken connection, with why, its code and Retry where the host can test it. */
+function brokenRow(row: InstalledConnector, props: ConnectorsMenuItemProps): ConnectorsMenuRow {
+  const id = `connector-${row.id}`;
+  const copy = resolveCopy(props.copy);
+  const status = row.status === 'offline' ? copy.offlineStatus : copy.errorStatus;
+  const why = row.reason === undefined ? status : `${status}: ${row.reason}`;
+  const label = `${row.title} (${row.code === undefined ? why : `${why} ${row.code}`})`;
+  const { onRetry } = props;
+  if (!onRetry) return { id, label, onSelect: props.onManage };
+  return { id, label: `${label} · ${copy.retryAction}`, onSelect: () => onRetry(row.id) };
+}
+
 // A connection that cannot be used right now says so in words, and has no switch.
 function statusRow(row: InstalledConnector, props: ConnectorsMenuItemProps): ConnectorsMenuRow | undefined {
   const id = `connector-${row.id}`;
@@ -58,13 +70,7 @@ function statusRow(row: InstalledConnector, props: ConnectorsMenuItemProps): Con
   }
   // A switch would read as "on" for a connection that cannot be used until someone signs in.
   if (row.status === 'needs_auth') return { id, label: `${row.title} (${copy.needsAuthStatus})`, onSelect: props.onManage };
-  if (row.status !== 'offline' && row.status !== 'error') return undefined;
-  const status = row.status === 'offline' ? copy.offlineStatus : copy.errorStatus;
-  const why = row.reason === undefined ? status : `${status}: ${row.reason}`;
-  const label = `${row.title} (${row.code === undefined ? why : `${why} ${row.code}`})`;
-  const { onRetry } = props;
-  if (!onRetry) return { id, label, onSelect: props.onManage };
-  return { id, label: `${label} · ${copy.retryAction}`, onSelect: () => onRetry(row.id) };
+  return row.status === 'offline' || row.status === 'error' ? brokenRow(row, props) : undefined;
 }
 
 function switchRow(row: InstalledConnector, props: ConnectorsMenuItemProps): ConnectorsMenuRow[] {

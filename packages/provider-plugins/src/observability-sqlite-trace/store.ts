@@ -132,6 +132,15 @@ function admitIdentifiers(report: FailureReporter) {
   };
 }
 
+/** No sampler unless the host asks for one; its failures go to the store's reporter unless it has its own. */
+function openSampler(sampling: ResourceSamplerOptions | undefined, { record, onFailure }: {
+  record: Parameters<typeof createResourceSampler>[0]['record']; onFailure: FailureReporter | undefined;
+}): ResourceSampler | undefined {
+  if (sampling === undefined) return undefined;
+  const reporter = sampling.onFailure ?? onFailure;
+  return createResourceSampler({ ...sampling, record, ...(reporter === undefined ? {} : { onFailure: reporter }) });
+}
+
 /** Opens on first use, writes in order through one queue, and closes once. A failed write is reported
  * through `onFailure` and never rejects into a run.
  */
@@ -167,13 +176,9 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     report,
     shutdown,
   });
-  const sampler: ResourceSampler | undefined = optional.resourceSampling === undefined ? undefined
-    : createResourceSampler({
-      ...optional.resourceSampling,
-      record: sample => queue.write(() => resourceSampleStatement({ input: sample, settings })),
-      ...(optional.resourceSampling.onFailure === undefined && optional.onFailure === undefined
-        ? {} : { onFailure: optional.resourceSampling.onFailure ?? optional.onFailure }),
-    });
+  const sampler = openSampler(optional.resourceSampling, {
+    record: sample => queue.write(() => resourceSampleStatement({ input: sample, settings })), onFailure: optional.onFailure,
+  });
   const recordEvent = admit(ids.event, event => {
     queue.writeGroup(() => {
       const row = aiTraceStatement({ event, settings });

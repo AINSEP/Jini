@@ -18,6 +18,7 @@
       "./react": "browser",
       "./react/native": "browser",
       "./react/native/styles.css": "browser",
+      "./react/native/dialog.css": "browser",
       "./react/testing": "browser"
     }
   },

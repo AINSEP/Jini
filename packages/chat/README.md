@@ -321,7 +321,7 @@ A `displaySections` item with `role: 'menuitem'` is drawn as a button that runs 
 ## Optional to-do card presentation
 
 Import `@jini-ai/chat/react/styles/todo-card.css` to style `TodoCard`: the toggle, the list, status
-marks and the done button. A long list scrolls inside the card; set `--jini-todo-list-max-height` on
+marks and the done button. A long list scrolls inside the card; set `--jini-chat-todo-list-max-height` on
 an ancestor to change where. Without the file, a collapsed card's list is hidden only by host CSS.
 
 `defaultExpanded` sets whether a card starts open. A polite live region announces a change of the

@@ -5,10 +5,18 @@ import { ConnectorError } from '../../core/errors.js';
 import { ConnectorCard } from '../ConnectorCard.js';
 import type { ConnectorServerFile } from '../../catalog/connector-file.js';
 import type { ConnectorFolderPort, ConnectorFolderRow, ConnectorListing, InstalledConnector } from '../../ports/index.js';
-import { connectorAuthCard, ConnectorsPage, settledConnectorCard } from '../ConnectorsPage.js';
+import { Dialog, Switch } from '@jini-ai/ui-kit/react';
+import { connectorAuthCard, ConnectorsPage as Page, settledConnectorCard, type ConnectorsPageProps } from '../ConnectorsPage.js';
 import { ConnectorUiProvider } from '../context.js';
 import { defaultConnectorsTabs } from '../default-tabs.js';
 import { copy, fakeCatalog, fakeInstaller, listing } from './fixtures.js';
+
+const kit = { Dialog, Switch };
+
+/** The page as a host mounts it, with the ui-kit parts it must supply. */
+function ConnectorsPage(props: ConnectorsPageProps) {
+  return <Page kit={kit} {...props} />;
+}
 
 afterEach(() => {
   cleanup();
@@ -217,6 +225,15 @@ describe('ConnectorsPage', () => {
     expect(screen.getByText(copy.errorState)).toBeDefined();
   });
 
+  it('takes the kit from the provider and names a missing one', () => {
+    const ports = { catalog: fakeCatalog(), installer: fakeInstaller(), copy };
+    render(<ConnectorUiProvider ports={{ ...ports, kit }}><Page /></ConnectorUiProvider>);
+    openAdd();
+    expect(addDialog()).toBeDefined();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(() => render(<Page {...ports} />)).toThrow(/pass kit/);
+  });
+
   it('names the missing copy', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     expect(() => render(<ConnectorsPage catalog={fakeCatalog()} installer={fakeInstaller()} />)).toThrow(/pass copy/);
@@ -284,14 +301,14 @@ function deferred<T>() {
 
 describe('workspace and action lifecycle', () => {
   const docs = listing();
-  const other = listing({ id: 'com.acme/other', title: 'Other' });
+  const other = listing({ id: 'com.acme/other', title: 'Other', remoteUrl: 'https://other.example/sse' });
   const catalog = fakeCatalog({ list: async () => ({ listings: [docs, other], nextCursor: null, dropped: 0, stale: false }) });
   const row: InstalledConnector = {
     id: docs.id, title: 'Docs', transport: 'remote', url: 'https://mcp.example/sse', auth: 'none', status: 'connected',
   };
 
   it.each([docs, other])('assigns disconnect only to the installed identity $id', async (item) => {
-    const installer = fakeInstaller({ list: async () => [{ ...row, id: item.id }] });
+    const installer = fakeInstaller({ list: async () => [{ ...row, id: item.id, url: item.remoteUrl! }] });
     page({ catalog, installer });
     const owner = await cardFor(item);
     const neighbor = await cardFor(item === docs ? other : docs);
@@ -335,8 +352,8 @@ describe('workspace and action lifecycle', () => {
   });
 
   it('clears workspace rows and sign-in links and ignores late results while the replacement loads', async () => {
-    const third = listing({ id: 'com.acme/third', title: 'Third' });
-    const fourth = listing({ id: 'com.acme/fourth', title: 'Fourth' });
+    const third = listing({ id: 'com.acme/third', title: 'Third', remoteUrl: 'https://third.example/sse' });
+    const fourth = listing({ id: 'com.acme/fourth', title: 'Fourth', remoteUrl: 'https://fourth.example/sse' });
     const workspaceCatalog = fakeCatalog({
       list: async () => ({ listings: [docs, other, third, fourth], nextCursor: null, dropped: 0, stale: false }),
     });
@@ -344,7 +361,7 @@ describe('workspace and action lifecycle', () => {
     const oldDisconnect = deferred<void>();
     const replacement = deferred<InstalledConnector[]>();
     const old = fakeInstaller({
-      list: async () => [row, { ...row, id: fourth.id, title: fourth.title }],
+      list: async () => [row, { ...row, id: fourth.id, title: fourth.title, url: fourth.remoteUrl! }],
       connect: vi.fn()
         .mockResolvedValueOnce({ status: 'needs_auth', serverId: other.id, authUrl: 'https://auth.example/settled' })
         .mockReturnValueOnce(oldConnect.promise),
@@ -471,7 +488,7 @@ it('searches the registry from the add dialog, ranks curated first, and reads li
       return () => { notify = () => {}; };
     },
   };
-  const curated = [listing({ id: 'com.notion/mcp', name: 'com.notion/mcp', title: 'Notion', source: 'curated' })];
+  const curated = [listing({ id: 'com.notion/mcp', name: 'com.notion/mcp', title: 'Notion', source: 'curated', remoteUrl: 'https://notion.example/mcp' })];
   render(<ConnectorsPage catalog={fakeCatalog()} installer={fakeInstaller()} copy={copy} marketplace={{ registry, folder }} curated={curated} />);
   fireEvent.click(screen.getByRole('button', { name: 'Add connector' }));
   expect(screen.getAllByRole('searchbox')).toHaveLength(1);
@@ -491,7 +508,8 @@ it('searches the registry from the add dialog, ranks curated first, and reads li
 });
 
 it('previews a pasted URL and saves the server file through the host', async () => {
-  const save = vi.fn(async (_servers: readonly ConnectorServerFile[]) => {});
+  const write = deferred<void>();
+  const save = vi.fn((_servers: readonly ConnectorServerFile[]) => write.promise);
   render(<ConnectorsPage catalog={fakeCatalog()} installer={fakeInstaller()} copy={copy} saveConnectorFiles={save} />);
   fireEvent.click(screen.getByRole('button', { name: 'Add connector' }));
   fireEvent.change(screen.getByLabelText('MCP URL or JSON configuration'), { target: { value: 'https://example.com/mcp' } });
@@ -499,6 +517,9 @@ it('previews a pasted URL and saves the server file through the host', async () 
   expect(screen.getByText('example.com · https://example.com/mcp')).toBeTruthy();
   expect(save).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Save to your folder' }));
+  // The write is still running, so its result must stay visible.
+  expect(screen.getByRole('button', { name: 'Close' })).toHaveProperty('disabled', true);
+  await act(async () => write.resolve());
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(save).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({
     name: 'example.com/mcp',

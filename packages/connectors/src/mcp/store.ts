@@ -144,7 +144,7 @@ function isAuthorized(record: ExternalMcpServerRecord): boolean {
   const mode = resolveExternalMcpAuthMode(record);
   if (mode === 'oauth') return resolveExternalMcpOAuthStatus(record) === 'connected';
   // A header-authenticated row saved before the host could supply a token is
-  // stored but not usable.
+  // stored but not usable; do not report it as connected.
   if (mode === 'static_env') return externalMcpRecordHasStaticAccessToken(record);
   return true;
 }
