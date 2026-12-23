@@ -32,8 +32,17 @@ export interface HeaderActionsMenuProps {
   groups: HeaderMenuAction[][];
   /** Accessible label for the trigger button and the popover menu. */
   label: string;
-  /** Content of the trigger button. The menu supplies its accessible label and behavior. */
-  trigger?: ReactNode;
+  /** Render a trigger with the supplied behavior, accessible label and disclosure state. */
+  renderTrigger?: (props: {
+    type: 'button';
+    className: string;
+    onClick: () => void;
+    'aria-haspopup': 'menu';
+    'aria-expanded': boolean;
+    'aria-label': string;
+    title: string;
+    'data-testid': string;
+  }) => ReactNode;
   /** Content of a menu item button. The menu supplies its semantics and behavior. */
   renderItem?: (item: HeaderMenuAction) => ReactNode;
   /** Custom hook override for dependency injection / testing. */
@@ -167,7 +176,7 @@ export function useHeaderActionsMenu(groups: HeaderMenuAction[][]): UseHeaderAct
 export function HeaderActionsMenu({
   groups,
   label,
-  trigger,
+  renderTrigger,
   renderItem,
   useHeaderActionsMenu: useHeaderActionsMenuHook = useHeaderActionsMenu,
 }: HeaderActionsMenuProps) {
@@ -175,20 +184,22 @@ export function HeaderActionsMenu({
 
   if (visibleGroups.length === 0) return null;
 
+  const triggerProps = {
+    type: 'button',
+    className: 'jini-header-actions-menu-trigger',
+    onClick: toggle,
+    'aria-haspopup': 'menu',
+    'aria-expanded': open,
+    'aria-label': label,
+    title: label,
+    'data-testid': 'header-actions-menu-trigger',
+  } as const;
+
   return (
     <div className="jini-header-actions-menu" ref={containerRef}>
-      <button
-        type="button"
-        className="jini-header-actions-menu-trigger"
-        onClick={toggle}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={label}
-        title={label}
-        data-testid="header-actions-menu-trigger"
-      >
-        {trigger ?? <Icon name="more-horizontal" size={16} />}
-      </button>
+      {renderTrigger ? renderTrigger(triggerProps) : (
+        <button {...triggerProps}><Icon name="more-horizontal" size={16} /></button>
+      )}
       {open ? (
         <div className="jini-header-actions-menu-popover" role="menu" aria-label={label}>
           {visibleGroups.map((group, groupIndex) => (
@@ -202,6 +213,7 @@ export function HeaderActionsMenu({
                   type="button"
                   role={headerMenuItemRole(item.active)}
                   aria-checked={headerMenuItemAriaChecked(item.active)}
+                  aria-label={renderItem ? item.label : undefined}
                   className="jini-header-actions-menu-item"
                   disabled={headerMenuItemDisabled(item)}
                   aria-busy={headerMenuItemBusy(item)}
