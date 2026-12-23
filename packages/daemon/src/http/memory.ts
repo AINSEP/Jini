@@ -452,6 +452,24 @@ function parseCreateEntry(request: RouteInputContext): Result<MemoryCreateInput>
 async function createMemoryEntry({ deps, input, replace }: { deps: MemoryRouteDeps; input: MemoryEntryInput; replace: boolean }): Promise<MemoryCreateOutcome> {
   const { notes, dataDir } = deps;
   if (notes.createEntry) return notes.createEntry({ dataDir, input }, { replace });
+  return queueLegacyCreate({ store: notes, run: () => createWithoutAtomicPort({ notes, dataDir, input, replace }) });
+}
+
+/** A legacy store's check and write are separate calls, so only one create per store may be between them. */
+function createStoreQueue() {
+  const tails = new WeakMap<MemoryNoteStore, Promise<unknown>>();
+  return <T>({ store, run }: { store: MemoryNoteStore; run: () => Promise<T> }): Promise<T> => {
+    const result = (tails.get(store) ?? Promise.resolve()).then(run);
+    tails.set(store, result.catch(() => undefined));
+    return result;
+  };
+}
+
+const queueLegacyCreate = createStoreQueue();
+
+async function createWithoutAtomicPort({ notes, dataDir, input, replace }: {
+  notes: MemoryNoteStore; dataDir: string; input: MemoryEntryInput; replace: boolean;
+}): Promise<MemoryCreateOutcome> {
   // A legacy store can still refuse a duplicate it already sees. Only its atomic port can arbitrate a concurrent write.
   const entries = await notes.listEntries({ dataDir });
   const existing = entries.find(note => note.type === input.type && note.name === input.name);
@@ -470,6 +488,11 @@ async function createLegacyMemoryEntry({ notes, dataDir, input, entries }: {
   const id = input.id ?? derivedId ?? `note_${randomUUID().replaceAll('-', '')}`;
   if (entries.some(entry => entry.id === id) || await notes.readEntry({ dataDir, id })) {
     return { kind: 'exists', reason: 'id-collision' };
+  }
+  // A legacy store's reads can answer "absent" when they failed. An id the index still links to is a note
+  // that could not be read, so writing to it could destroy that note.
+  if ((await notes.readIndex({ dataDir })).includes(`](${id}.md)`)) {
+    throw new Error(`memory store: the index lists note "${id}" but it could not be read; nothing was written`);
   }
   const entry = await notes.upsertEntry({ dataDir, input: derivedId === id ? input : { ...input, id } });
   return { kind: 'created', entry };

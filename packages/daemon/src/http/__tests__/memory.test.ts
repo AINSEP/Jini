@@ -678,6 +678,36 @@ describe('memoryRoutes — every route end to end on a route table', () => {
     expect(notes.upsertEntry).not.toHaveBeenCalled();
   });
 
+  it('gives only one of two concurrent legacy creates the name, keeping its body', async () => {
+    const saved = new Map<string, MemoryNoteEntry>();
+    const notes = makeNoteStore({
+      listEntries: vi.fn(async () => [...saved.values()]),
+      readEntry: vi.fn(async ({ id }: { dataDir: string; id: string }) => saved.get(id) ?? null),
+      upsertEntry: vi.fn(async ({ input }: Parameters<MemoryNoteStore['upsertEntry']>[0]) => {
+        const written = { ...entry, ...input, id: input.id ?? `${input.type}_${input.name}`, description: '' };
+        saved.set(written.id, written);
+        return written;
+      }),
+    });
+    const deps = makeDeps({ notes });
+    const create = (body: string) => send(deps, 'POST', '/api/memory', { name: 'n', type: 'user', body });
+    const answers = await Promise.all([create('first'), create('second')]);
+    expect(answers.map(answer => answer.status).sort()).toEqual([201, 409]);
+    expect(notes.upsertEntry).toHaveBeenCalledTimes(1);
+    expect(saved.get('user_n')?.body).toBe('first');
+  });
+
+  it('does not write over a note the index lists but a legacy store could not read', async () => {
+    const notes = makeNoteStore({
+      readIndex: vi.fn(async () => '- [Renamed](user_n.md)\n'),
+      listEntries: vi.fn(async () => []),
+      readEntry: vi.fn(async () => null),
+    });
+    const answer = await send(makeDeps({ notes }), 'POST', '/api/memory', { name: 'n', type: 'user', body: 'new' });
+    expect(answer.status).toBe(500);
+    expect(notes.upsertEntry).not.toHaveBeenCalled();
+  });
+
   it('serves entry CRUD end to end: create, read, update, delete, each forwarding the real parsed body to the note store', async () => {
     const notes = makeNoteStore();
     const deps = makeDeps({ notes });
