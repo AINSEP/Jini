@@ -21,6 +21,12 @@ test.each<[BinaryMediaMime, Uint8Array]>([
   ['image/webp', bytes('RIFF\0\0\0\0WEBP')],
   ['image/avif', ftyp('avif')],
   ['image/avif', ftyp('isom', 'avis', 'M4A ')],
+  ['image/heic', ftyp('heic', 'mif1')],
+  ['image/heic', ftyp('mif1', 'heic')],
+  ['image/tiff', bytes('II*\0')],
+  ['image/tiff', bytes('MM\0*')],
+  ['image/vnd.adobe.photoshop', bytes('8BPS\0\x01')],
+  ['image/vnd.adobe.photoshop', bytes('8BPS\0\x02')],
   ['audio/wav', bytes('RIFF\0\0\0\0WAVE')],
   ['audio/wav', bytes('RF64\xff\xff\xff\xffWAVE')],
   ['audio/wav', bytes('RIFX\0\0\0\0WAVE')],
@@ -43,6 +49,9 @@ test.each<[BinaryMediaMime, Uint8Array]>([
   ['video/mp4', ftyp('mp41')],
   ['video/mp4', ftyp('mp42')],
   ['video/mp4', ftyp('avc1')],
+  ['video/mp4', ftyp('iso5', 'iso5', 'iso6', 'dash')],
+  ['video/mp4', ftyp('iso6', 'iso6', 'msdh')],
+  ['video/mp4', ftyp('M4V ', 'M4V ', 'M4A ', 'mp42')],
   ['video/webm', ebml('webm')],
 ])('recognizes %s at the decisive byte and respects view offsets', (mime, fixture) => {
   const view = Uint8Array.of(8, ...fixture, 9).subarray(1, fixture.length + 1);
@@ -73,7 +82,7 @@ test('rejects unknown containers and malformed lengths or codec markers', () => 
   const badFooterTag = Uint8Array.of(...id3Footer, ...aac);
   badFooterTag[10] = 0;
   for (const body of [
-    ftyp('heic', 'mif1'), corruptFtyp, misalignedFtyp, ogg('theora'), shortLace, shortTable, continued, wrongVersion,
+    ftyp('mif1', 'msf1'), bytes('8BPS\0\x03'), bytes('II+\0'), corruptFtyp, misalignedFtyp, ogg('theora'), shortLace, shortTable, continued, wrongVersion,
     bytes('OggS' + '\0'.repeat(23)), ebml('matroska'), badEbml, duplicateDocType,
     Uint8Array.of(0x1a, 0x45, 0xdf, 0xa3, 0x81, 0x40), Uint8Array.of(0x1a, 0x45, 0xdf, 0xa3, 0x81, 0),
     id3, badFooter, badFooterTag, bytes('ID3\xff\0\0\0\0\0\0\xff\xfb\x90\0'),

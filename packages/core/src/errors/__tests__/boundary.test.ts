@@ -21,6 +21,41 @@ function failureOf<T>(result: OperationRunResult<T>) {
   return result;
 }
 
+describe('runOperation with the caller\'s signal', () => {
+  const run = async ({ thrown, abortWith }: { thrown: unknown; abortWith?: unknown }) => {
+    const { reporter, reports } = createRecordingReporter({ ids: [ID], iso: '2026-11-21T12:00:00.000Z' });
+    const end = vi.fn();
+    const controller = new AbortController();
+    const result = await runOperation({ deps: { observability: trackerWith(end), reporter }, ...base, signal: controller.signal,
+      work: async () => { if (abortWith !== undefined) controller.abort(abortWith); throw thrown; } });
+    return { result, reports, end };
+  };
+  const gone = new Error('client left');
+
+  test.each([
+    ['the abort reason itself', gone],
+    ['an AbortError', new DOMException('stopped', 'AbortError')],
+    ['an error caused by the abort reason', new Error('download stopped', { cause: gone })],
+  ])('ends cancelled and reports nothing for %s', async (_name, thrown) => {
+    const { result, reports, end } = await run({ thrown, abortWith: gone });
+    expect(result).toEqual({ ok: false, cancelled: true, verdict: { outcome: 'cancelled', failed: false } });
+    expect(reports).toHaveLength(0);
+    expect(end.mock.calls).toEqual([[{ outcome: 'cancelled', failed: false }]]);
+  });
+
+  test('still reports an unrelated failure after the caller left', async () => {
+    const { result, reports } = await run({ thrown: new Error('disk full'), abortWith: gone });
+    expect(failureOf(result).verdict).toEqual({ outcome: 'failed', failed: true });
+    expect(reports).toHaveLength(1);
+  });
+
+  test('still reports an abort inside the work while the caller waits', async () => {
+    const { result, reports } = await run({ thrown: new DOMException('stopped', 'AbortError') });
+    expect(failureOf(result).verdict).toEqual({ outcome: 'failed', failed: true });
+    expect(reports).toHaveLength(1);
+  });
+});
+
 describe('runOperation settles', () => {
   test('an incident is reported once, ends failed and returns safe words with the action and ID', async () => {
     const { reporter, reports } = createRecordingReporter({ ids: [ID], iso: '2026-11-21T12:00:00.000Z' });

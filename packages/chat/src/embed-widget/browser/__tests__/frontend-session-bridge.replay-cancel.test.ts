@@ -63,6 +63,25 @@ it('bridge-cancel: a cancelled frame for a queued action prevents its effect', a
   bridge.close();
 });
 
+it('bridge-cancel: a cancelled frame aborts the signal of a product executor that is already running', async () => {
+  let received: AbortSignal | undefined;
+  const executor = vi.fn((_id: string, _input: Record<string, unknown>, { signal }: { readonly signal: AbortSignal }) => {
+    received = signal;
+    return new Promise<unknown>((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+  });
+  const { bridge, frame, send } = pageBridge({ click: async () => {} }, { executors: { 'cms.': executor } });
+  frame({ type: 'attached', sessionId: 's', bindToken: 't' });
+  await bridge.ready;
+  frame({ type: 'invocation', invocationId: 'slow', capabilityId: 'cms.publish', input: {} });
+  await vi.waitFor(() => expect(executor).toHaveBeenCalledTimes(1));
+  expect(received?.aborted).toBe(false);
+  frame({ type: 'cancelled', invocationId: 'slow' });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(received?.aborted).toBe(true);
+  expect(send).not.toHaveBeenCalled();
+  bridge.close();
+});
+
 it('bridge-claims: an invocation for a capability this surface did not claim is refused without running or announcing it', async () => {
   const click = vi.fn(async () => {});
   const onInvocation = vi.fn();

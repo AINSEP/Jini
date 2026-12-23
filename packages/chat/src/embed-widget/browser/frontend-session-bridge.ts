@@ -64,8 +64,9 @@ export interface FrontendSessionBridgeOptions {
   /**
    * Product capabilities, keyed by id prefix (`'cms.'`). Each claims every capability under it.
    * This is how a consumer exposes verbs the engine has never heard of.
+   * `signal` aborts when the daemon cancels the call or the connection closes, so the work can stop too.
    */
-  readonly executors?: Readonly<Record<string, (capabilityId: string, input: Record<string, unknown>) => Promise<unknown>>>;
+  readonly executors?: Readonly<Record<string, (capabilityId: string, input: Record<string, unknown>, options: { readonly signal: AbortSignal }) => Promise<unknown>>>;
   /** Called for every invocation before it runs — the hook a product uses to show an activity trail. */
   readonly onInvocation?: (action: ChatPaneAgentToolAction) => void;
   /** Reported for failures that are nobody's tool call: stream errors, malformed frames. */

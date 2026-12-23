@@ -65,7 +65,7 @@ async function executeLocally(
   const entry = Object.entries(options.executors ?? {})
     .find(([prefix]) => action.capabilityId.startsWith(prefix));
   if (entry === undefined) throw new Error(`nothing on this page serves "${action.capabilityId}"`);
-  return entry[1](action.capabilityId, action.input);
+  return entry[1](action.capabilityId, action.input, { signal });
 }
 
 async function acknowledge(
