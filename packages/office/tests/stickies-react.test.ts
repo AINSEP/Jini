@@ -21,6 +21,7 @@ it.each([false, true, undefined])('offers To-do conversion unless the host has n
     useNotesRead: () => ({ value: { items: [note], total: 1, desktopAvailable: false } }),
     useTaskAction: () => ({ run: () => {}, busy: false, error: '' }),
     draftControl: (control: string) => ({ 'data-control': control }),
+    maxTextLength: 12,
     describeFailure: String,
     invoke: vi.fn(),
   } as unknown as StickyBoardUi;
@@ -30,6 +31,7 @@ it.each([false, true, undefined])('offers To-do conversion unless the host has n
     await act(async () => root.render(createElement(StickiesBoard, { ui })));
     expect(host.querySelector('button[aria-label="Convert sticky to To-do"]') !== null).toBe(tasksAvailable !== false);
     expect(host.querySelector('textarea')?.getAttribute('data-control')).toBe('text');
+    expect(host.querySelector('textarea')?.getAttribute('maxlength')).toBe('12');
   } finally {
     await act(async () => root.unmount());
     window.close();

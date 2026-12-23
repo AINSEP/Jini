@@ -20,6 +20,8 @@ export type StickyEditorUi = {
   useT: () => Translate;
   IconButton: ComponentType<ComponentPropsWithRef<'button'> & { label: string; icon: string }>;
   describeFailure: (error: unknown) => string;
+  /** Most characters the text box takes, to match the store's limit. No limit by default. */
+  maxTextLength?: number | undefined;
   draftControl?: (control: 'text' | 'discard', note: StickyNote, label: string) => Record<string, string | boolean>;
 };
 export type StickyReadUi = {
