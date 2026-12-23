@@ -25,6 +25,28 @@ describe('AppIdentity', () => {
     expect(save).toHaveBeenLastCalledWith({ identity: { name: 'New', iconUrl: '', webAddress: '' } });
   });
 
+  it('keeps edits after the newest of two retries loads', async () => {
+    const identity = { name: 'Current', iconUrl: '', webAddress: '' };
+    const slow = Promise.withResolvers<typeof identity>();
+    const fast = Promise.withResolvers<typeof identity>();
+    const load = vi.fn<AppIdentityPort['load']>()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockReturnValueOnce(slow.promise)
+      .mockReturnValueOnce(fast.promise);
+    const port: AppIdentityPort = { load, save: async () => {} };
+    render(<AppIdentity useAppIdentityHook={() => useAppIdentity({ port })} />);
+
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    await userEvent.click(retry);
+    await userEvent.click(retry);
+    await act(async () => fast.resolve(identity));
+    const name = await screen.findByLabelText('Name');
+    await userEvent.type(name, ' edited');
+    await act(async () => slow.resolve({ ...identity, name: 'Old' }));
+
+    expect(name).toHaveValue('Current edited');
+  });
+
   it('retries a failed load and keeps text typed while a save runs', async () => {
     const load = vi.fn<AppIdentityPort['load']>()
       .mockRejectedValueOnce(new Error('offline'))

@@ -25,17 +25,26 @@ export function useAppIdentity({ port }: { port: AppIdentityPort }, { t = sameKe
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
-  const mounted = useRef(true);
+  const loadGeneration = useRef(0);
   // The error stays up until a retry settles, so the retry button keeps focus.
-  const load = (): Promise<void> => port.load().then(
-    (identity) => { if (mounted.current) { setStored(identity); setDraft(identity); setLoadError(null); } },
-    (error: unknown) => { if (mounted.current) setLoadError(describeAppIdentityError({ error, fallbackCode: 'APP_IDENTITY_LOAD_FAILED' })); },
-  );
+  const load = (): Promise<void> => {
+    const generation = ++loadGeneration.current;
+    return port.load().then(
+      (identity) => {
+        if (generation !== loadGeneration.current) return;
+        setStored(identity);
+        setDraft(identity);
+        setLoadError(null);
+      },
+      (error: unknown) => {
+        if (generation === loadGeneration.current) setLoadError(describeAppIdentityError({ error, fallbackCode: 'APP_IDENTITY_LOAD_FAILED' }));
+      },
+    );
+  };
 
   useEffect(() => {
-    mounted.current = true;
     void load();
-    return () => { mounted.current = false; };
+    return () => { loadGeneration.current += 1; };
     // Once per mount: a host's inline port object must not reload over the person's edits.
   }, []);
 
