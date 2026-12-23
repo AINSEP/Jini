@@ -121,7 +121,7 @@ test("the other moved maps keep their ids and approval classes", () => {
     "menus_update_menu_tree edit/direct",
   ]);
   assert.deepEqual(approvalsOf(observability), [
-    "observability_send_test_error edit/direct",
+    "observability_run_self_test edit/direct",
     "observability_read_timings read/direct",
     "observability_read_slowest read/direct",
     "observability_clear_trace delete/plan",

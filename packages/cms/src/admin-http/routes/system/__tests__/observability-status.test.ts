@@ -3,8 +3,8 @@ import type { AuthorizeFn } from '@jini-ai/core/contracts/events';
 import { createNoopObservabilityPort, type ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { RouteRefusalError } from '@jini-ai/core/errors/route-refusal';
 import {
-  observabilityStatusRoute, observabilityTestErrorRoute,
-  type AdminObservabilityStatusRouteDeps, type AdminObservabilityTestErrorRouteDeps,
+  observabilityStatusRoute, observabilitySelfTestRoute,
+  type AdminObservabilityStatusRouteDeps, type AdminObservabilitySelfTestRouteDeps,
 } from '../observability-status.js';
 
 const RAW = { body: {}, query: {}, params: { workspaceId: 'ws' } };
@@ -31,16 +31,16 @@ function getStatus(deps: AdminObservabilityStatusRouteDeps, { deny = false }: { 
   return { asked, result: observabilityStatusRoute.handle({ input: parsed.value, deps, context: { id: 'owner' }, authorize }, {}) };
 }
 
-function postTestError(deps: AdminObservabilityTestErrorRouteDeps) {
-  const parsed = observabilityTestErrorRoute.parse(RAW);
+function postSelfTest(deps: AdminObservabilitySelfTestRouteDeps) {
+  const parsed = observabilitySelfTestRoute.parse(RAW);
   if (!parsed.ok) throw new Error('parse must be total');
-  return observabilityTestErrorRoute.handle({ input: parsed.value, deps, context: { id: 'owner' } }, {});
+  return observabilitySelfTestRoute.handle({ input: parsed.value, deps, context: { id: 'owner' } }, {});
 }
 
 describe('observabilityStatusRoute', () => {
   it('keeps the methods and byte-identical paths', () => {
     expect([observabilityStatusRoute.method, observabilityStatusRoute.path]).toEqual(['get', '/api/admin/v1/workspaces/:workspaceId/system/observability-status']);
-    expect([observabilityTestErrorRoute.method, observabilityTestErrorRoute.path]).toEqual(['post', '/api/admin/v1/workspaces/:workspaceId/system/observability/test-error']);
+    expect([observabilitySelfTestRoute.method, observabilitySelfTestRoute.path]).toEqual(['post', '/api/admin/v1/workspaces/:workspaceId/system/observability/self-test']);
   });
 
   it('authorizes system.read and reports a configured port under the injected service name', async () => {
@@ -54,14 +54,14 @@ describe('observabilityStatusRoute', () => {
     expect(await result).toEqual({ ok: true, value: { enabled: false, serviceName: null } });
   });
 
-  it('prefers the bound enabled probe and adds provider status and the test-error permission', async () => {
+  it('prefers the bound enabled probe and adds provider status and the self-test permission', async () => {
     const raw: Parameters<AuthorizeFn>[0][] = [];
     const { result } = getStatus(statusDeps({
       observability: createNoopObservabilityPort({}), observabilityEnabled: () => true,
-      telemetryStatus: () => [{ id: 'p' }], sendTelemetryTest: async () => { throw new Error('a read never sends'); },
+      telemetryStatus: () => [{ id: 'p' }], runSelfTest: async () => { throw new Error('a read never runs it'); },
       authorize: async (args) => { raw.push(args); return { allowed: false, reason: 'read-only' }; },
     }));
-    expect(await result).toEqual({ ok: true, value: { enabled: true, serviceName: 'svc', providers: [{ id: 'p' }], canSendTestError: false } });
+    expect(await result).toEqual({ ok: true, value: { enabled: true, serviceName: 'svc', providers: [{ id: 'p' }], canRunSelfTest: false } });
     expect(raw).toEqual([{ principalId: 'owner', permission: 'system.write', workspaceId: 'ws', entityType: 'observability' }]);
   });
 
@@ -73,25 +73,25 @@ describe('observabilityStatusRoute', () => {
   });
 });
 
-describe('observabilityTestErrorRoute', () => {
-  it('answers its own 403 copy when system.write is refused, before any send', async () => {
-    let sends = 0;
-    const error = await refusal(postTestError({ workspaceId: 'ws', authorize: async () => ({ allowed: false, reason: 'no' }), sendTelemetryTest: async () => { sends++; return {}; } }));
-    expect(error.response).toEqual({ status: 403, body: { error: 'not authorized to send a test error', code: 'FORBIDDEN' } });
-    expect(sends).toBe(0);
+describe('observabilitySelfTestRoute', () => {
+  it('answers its own 403 copy when system.write is refused, before any run', async () => {
+    let runs = 0;
+    const error = await refusal(postSelfTest({ workspaceId: 'ws', authorize: async () => ({ allowed: false, reason: 'no' }), runSelfTest: async () => { runs++; return {}; } }));
+    expect(error.response).toEqual({ status: 403, body: { error: 'not authorized to run the observability self-test', code: 'FORBIDDEN' } });
+    expect(runs).toBe(0);
   });
 
-  it('answers 503 when no sender is bound', async () => {
-    const error = await refusal(postTestError({ workspaceId: 'ws', authorize: async () => ({ allowed: true, reason: 'owner' }) }));
-    expect(error.response).toEqual({ status: 503, body: { error: 'telemetry test is unavailable' } });
+  it('answers 503 when no self-test is bound', async () => {
+    const error = await refusal(postSelfTest({ workspaceId: 'ws', authorize: async () => ({ allowed: true, reason: 'owner' }) }));
+    expect(error.response).toEqual({ status: 503, body: { error: 'observability self-test is unavailable' } });
   });
 
-  it('relays the bound sender result with an empty request', async () => {
-    const calls: unknown[] = [];
-    const result = await postTestError({ workspaceId: 'ws', authorize: async () => ({ allowed: true, reason: 'owner' }),
-      sendTelemetryTest: async (args) => { calls.push(args); return { delivered: 1 }; } });
-    expect(result).toEqual({ ok: true, value: { delivered: 1 } });
-    expect(calls).toEqual([{}]);
+  it('relays the bound self-test result', async () => {
+    let runs = 0;
+    const result = await postSelfTest({ workspaceId: 'ws', authorize: async () => ({ allowed: true, reason: 'owner' }),
+      runSelfTest: async () => { runs++; return { saved: 'pass' }; } });
+    expect(result).toEqual({ ok: true, value: { saved: 'pass' } });
+    expect(runs).toBe(1);
   });
 });
 
@@ -103,9 +103,9 @@ it('does not read provider status when the route authorizer is unwired', async (
   expect(reads).toBe(0);
 });
 
-it('cannot send a telemetry test error without an authenticated principal', async () => {
-  let sends = 0;
-  const deps = statusDeps({ sendTelemetryTest: async () => { sends++; return {}; } });
-  await expect(observabilityTestErrorRoute.handle({ input: {}, deps })).rejects.toThrow('observability route has no authenticated principal');
-  expect(sends).toBe(0);
+it('cannot run the self-test without an authenticated principal', async () => {
+  let runs = 0;
+  const deps = statusDeps({ runSelfTest: async () => { runs++; return {}; } });
+  await expect(observabilitySelfTestRoute.handle({ input: {}, deps })).rejects.toThrow('observability route has no authenticated principal');
+  expect(runs).toBe(0);
 });

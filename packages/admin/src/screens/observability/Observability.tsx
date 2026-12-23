@@ -61,13 +61,7 @@ function ObservabilityStatusCard({
   );
 }
 
-type AcceptedProvider = NonNullable<ObservabilityStatusController["testResult"]>["providers"][number];
 type ProviderExport = NonNullable<NonNullable<NonNullable<ObservabilityStatusController["status"]>["providers"]>[number]["lastExport"]>;
-
-/** `providerId (signal, signal)` for one provider that accepted the diagnostic locally. */
-function acceptedProviderText(provider: AcceptedProvider, t: Translate): string {
-  return `${provider.providerId} (${provider.signals.map(signal => t(signal)).join(", ")})`;
-}
 
 /** ` (ErrorClass, HTTP 503)` after a failed export; empty when there is no error class. */
 function exportFailureSuffix(lastExport: ProviderExport): string {
@@ -76,23 +70,34 @@ function exportFailureSuffix(lastExport: ProviderExport): string {
   return ` (${lastExport.errorClass}${status})`;
 }
 
+type SelfTestResult = NonNullable<ObservabilityStatusController["selfTestResult"]>;
+
+const CHECK_TEXT = { pass: "Passed", fail: "Failed", not_checked: "Not checked" } as const;
+const SELF_TEST_CHECKS = [
+  ["saved", "Error saved"], ["readBack", "Read back by its ID"],
+  ["secretMasked", "Made-up secret masked"], ["emailMasked", "Made-up email masked"],
+] as const;
+
+function SelfTestReport({ result, t }: { result: SelfTestResult; t: Translate }) {
+  return <div role="status">
+    <p>{t("Error ID")}: <code>{result.errorId}</code></p>
+    <ul>{SELF_TEST_CHECKS.map(([key, label]) => <li key={key}>{t(label)}: {t(CHECK_TEXT[result[key]])}</li>)}</ul>
+    <p>{t("Nothing was sent outside this server.")}</p>
+  </div>;
+}
+
 function ObservabilityDiagnostics({ controller }: { controller: ObservabilityStatusController }) {
   const { status, t } = controller;
   return <>
-    {status?.canSendTestError && controller.sendTestError ? (
-      <button type="button" className="jini-button" disabled={controller.sendingTestError}
-        onClick={() => { void controller.sendTestError?.(); }}
-        {...agentHandle({ handle: "observability-send-test-error" }, { role: "button", label: "Send test error" })}>
-        {t(controller.sendingTestError ? "Sending test error…" : "Send test error")}
+    {status?.canRunSelfTest && controller.runSelfTest ? (
+      <button type="button" className="jini-button" disabled={controller.runningSelfTest}
+        onClick={() => { void controller.runSelfTest?.(); }}
+        {...agentHandle({ handle: "observability-run-self-test" }, { role: "button", label: "Run self-test" })}>
+        {t(controller.runningSelfTest ? "Running self-test…" : "Run self-test")}
       </button>
     ) : null}
-    {controller.testError ? <p role="alert">{controller.testError}</p> : null}
-    {controller.testResult ? <p role="status">
-      {controller.testResult.providers.length
-        ? `${t("Accepted locally by")}: ${controller.testResult.providers.map(provider => acceptedProviderText(provider, t)).join("; ")}.`
-        : t("No provider accepted the diagnostic yet.")}
-      {" "}{t("Remote delivery is confirmed by export status and your provider. Analytics requires telemetry consent.")}
-    </p> : null}
+    {controller.selfTestError ? <p role="alert">{controller.selfTestError}</p> : null}
+    {controller.selfTestResult ? <SelfTestReport result={controller.selfTestResult} t={t} /> : null}
   </>;
 }
 

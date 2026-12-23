@@ -1,4 +1,4 @@
-import type { AdminObservabilityStatus, AdminTelemetryTestResult } from "../api/observability-api.types.js";
+import type { AdminObservabilitySelfTestResult, AdminObservabilityStatus } from "../api/observability-api.types.js";
 
 /**
  * @file What `use-observability-status.hooks.ts` needs from the outside world, as an interface
@@ -7,5 +7,5 @@ import type { AdminObservabilityStatus, AdminTelemetryTestResult } from "../api/
  */
 export interface ObservabilityStatusPort {
   getObservabilityStatus(): Promise<AdminObservabilityStatus>;
-  sendTestError?(): Promise<AdminTelemetryTestResult>;
+  runSelfTest?(): Promise<AdminObservabilitySelfTestResult>;
 }

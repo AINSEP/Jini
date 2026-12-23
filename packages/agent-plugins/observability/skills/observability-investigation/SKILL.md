@@ -71,8 +71,10 @@ State what you read, what it shows and what it does not show. Name the time rang
 
 ## Other tools
 
-- `observability_send_test_error` sends a harmless made-up error, to check that tracking works. Use
-  it only when the user asks to test.
+- `observability_run_self_test` saves a made-up error on this machine and checks that it can be read
+  back with its secret and email masked. It sends nothing outside, so it says nothing about an outside
+  provider. `not_checked` means no message text is saved, so masking was not proven. Use it only when
+  the user asks to test.
 - `observability_clear_trace` deletes recorded data and cannot be undone. The app asks the person to
   approve it. Never clear to "start fresh" unless they asked for it.
 

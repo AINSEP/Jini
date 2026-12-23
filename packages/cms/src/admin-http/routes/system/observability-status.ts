@@ -15,7 +15,7 @@ import { rejectRoute } from '@jini-ai/core/errors/route-refusal';
  * The selection itself is `server/runtime/composition/provider-plugins.ts`'s; this route only wires
  * that decision through the same workspace-id-404 -> authorize -> 403 shape every sibling route in
  * this directory uses (`module-status.ts`, `deployment-overview.ts`).
- * Now: the route also serves `POST .../system/observability/test-error`; the observability port,
+ * Now: the route also serves `POST .../system/observability/self-test`; the observability port,
  * the provider selection (the host composition root) and the 404 / `system.read` 403 are the host
  * ports'.
  */
@@ -24,7 +24,7 @@ import { rejectRoute } from '@jini-ai/core/errors/route-refusal';
 export interface ObservabilityPrincipal { id: string }
 
 /** What the GET route reads. `authorize` is the host's raw authorizer: the optional
- * `canSendTestError` probe needs its decision as a value, not as a refusal. */
+ * `canRunSelfTest` probe needs its decision as a value, not as a refusal. */
 export interface AdminObservabilityStatusRouteDeps {
   workspaceId: string;
   authorize: AuthorizeFn;
@@ -33,18 +33,19 @@ export interface AdminObservabilityStatusRouteDeps {
   serviceName: string;
   observabilityEnabled?: (() => boolean) | undefined;
   telemetryStatus?: ((required: Record<string, never>) => unknown) | undefined;
-  sendTelemetryTest?: ((required: Record<string, never>) => Promise<unknown>) | undefined;
+  /** Saves a made-up error on this machine and checks it, e.g. `observabilityServer.selfTest`. */
+  runSelfTest?: (() => Promise<unknown>) | undefined;
 }
 
-/** What the POST test-error route reads; it answers its own 403 copy, so it authorizes directly. */
-export type AdminObservabilityTestErrorRouteDeps = Pick<AdminObservabilityStatusRouteDeps, 'workspaceId' | 'authorize' | 'sendTelemetryTest'>;
+/** What the POST self-test route reads; it answers its own 403 copy, so it authorizes directly. */
+export type AdminObservabilitySelfTestRouteDeps = Pick<AdminObservabilityStatusRouteDeps, 'workspaceId' | 'authorize' | 'runSelfTest'>;
 
 /** The GET body; optional keys are absent (not `undefined`) when their collaborator is unwired. */
 export interface ObservabilityStatusBody {
   enabled: boolean;
   serviceName: string | null;
   providers?: unknown;
-  canSendTestError?: boolean;
+  canRunSelfTest?: boolean;
 }
 
 /** The authenticated principal; a spec mounted without an authenticate port fails closed. */
@@ -68,28 +69,28 @@ export const observabilityStatusRoute = defineJsonRoute<Record<string, never>, O
     // reports under. Never the collector endpoint, DSN or any credential: those live only in the
     // provider plugins' sealed key cards and must not be disclosed by this status route.
     const enabled = deps.observabilityEnabled?.() ?? !isNoopObservabilityPort(deps.observability);
-    const testAccess = deps.sendTelemetryTest ? await deps.authorize({ principalId: principal.id,
+    const testAccess = deps.runSelfTest ? await deps.authorize({ principalId: principal.id,
       permission: 'system.write', workspaceId: deps.workspaceId, entityType: 'observability' }) : undefined;
     return ok({ value: { enabled, serviceName: enabled ? deps.serviceName : null,
       ...(deps.telemetryStatus ? { providers: deps.telemetryStatus({}) } : {}),
-      ...(testAccess ? { canSendTestError: testAccess.allowed } : {}) } });
+      ...(testAccess ? { canRunSelfTest: testAccess.allowed } : {}) } });
   },
 });
 
-/** `POST .../system/observability/test-error`: `system.write`-gated fixed diagnostic send.
- * @complexity O(1) plus the injected authorizer and sender.
+/** `POST .../system/observability/self-test`: `system.write`-gated local check of error saving.
+ * @complexity O(1) plus the injected authorizer and self-test.
  */
-export const observabilityTestErrorRoute = defineJsonRoute<Record<string, never>, unknown, AdminObservabilityTestErrorRouteDeps, ObservabilityPrincipal>({
+export const observabilitySelfTestRoute = defineJsonRoute<Record<string, never>, unknown, AdminObservabilitySelfTestRouteDeps, ObservabilityPrincipal>({
   method: 'post',
-  path: '/api/admin/v1/workspaces/:workspaceId/system/observability/test-error',
+  path: '/api/admin/v1/workspaces/:workspaceId/system/observability/self-test',
   parse: () => ok({ value: {} }),
   handle: async ({ deps, context }) => {
     const principal = requirePrincipal(context);
     const access = await deps.authorize({ principalId: principal.id, permission: 'system.write',
       workspaceId: deps.workspaceId, entityType: 'observability' });
-    if (!access.allowed) rejectRoute({ status: 403, error: 'not authorized to send a test error', code: 'FORBIDDEN' });
-    if (!deps.sendTelemetryTest) rejectRoute({ status: 503, error: 'telemetry test is unavailable' });
-    // No submitted error text: only the fixed diagnostic bound by the composition root is sent.
-    return ok({ value: await deps.sendTelemetryTest({}) });
+    if (!access.allowed) rejectRoute({ status: 403, error: 'not authorized to run the observability self-test', code: 'FORBIDDEN' });
+    if (!deps.runSelfTest) rejectRoute({ status: 503, error: 'observability self-test is unavailable' });
+    // Takes no input: only the fixed made-up error is saved, and nothing is sent outside.
+    return ok({ value: await deps.runSelfTest() });
   },
 });

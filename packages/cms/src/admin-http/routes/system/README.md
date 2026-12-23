@@ -13,7 +13,7 @@ authorization at one boundary: [DR-002](../../../../../../docs/decisions/DR-002-
 |---|---|---|
 | `moduleStatusRoute` (`module-status`) | `AdminModuleStatusRouteDeps` (`getReadinessSnapshot`) | GET module-status, 503 on a failed critical module |
 | `assistantDaemonRestartRoute` (`assistant-daemon`) | `AdminAssistantDaemonDeps` (`restartAssistantDaemon`) | POST restart, 409 on refusal |
-| `observabilityStatusRoute`, `observabilityTestErrorRoute` (`observability-status`) | `AdminObservabilityStatusRouteDeps` / `AdminObservabilityTestErrorRouteDeps` (raw `authorize`, `observability`, `serviceName`, optional `observabilityEnabled`, `telemetryStatus`, `sendTelemetryTest`) | GET status (no endpoint/credential ever), POST test error (own 403/503 copy) |
+| `observabilityStatusRoute`, `observabilitySelfTestRoute` (`observability-status`) | `AdminObservabilityStatusRouteDeps` / `AdminObservabilitySelfTestRouteDeps` (raw `authorize`, `observability`, `serviceName`, optional `observabilityEnabled`, `telemetryStatus`, `runSelfTest`) | GET status (no endpoint/credential ever), POST self-test (local only, own 403/503 copy) |
 | `toolGapsRoute` (`tool-gaps`) | `AdminToolGapsRouteDeps` = core `ToolGapsToolDeps` | owner-only GET (own 403), 503 without an audit store |
 | `serverLogsRoute` (`server-logs`) | `AdminServerLogsRouteDeps` (`parseServerLogFilters`, `readServerLogs`, `isServerLogFilterError`) | GET filtered log buffer; filter errors answer 400 `VALIDATION_ERROR` after authorization |
 

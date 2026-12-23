@@ -5,61 +5,55 @@ import { buildObservabilityRegistrations, contributeObservabilityTools, createOb
 
 const context = (input: unknown, signal = new AbortController().signal): ToolExecutionContext => ({ executionId: "test", principal: { id: "admin" }, run: { id: "run" }, input, signal });
 const testErrorMessage = "Example test error — safe to ignore";
+const passed = { errorId: "ERR-1111-2222-3333-4444", saved: "pass", readBack: "pass", secretMasked: "pass", emailMasked: "pass" } as const;
 
-test("diagnostic tool requires admin permission, runs directly, and shares the injected action", async () => {
+test("the self-test tool requires admin permission, runs directly, and returns the injected result", async () => {
   const authorization: unknown[] = [];
-  const sent: unknown[] = [];
-  const result = { providers: [{ providerId: "errors", signals: ["error" as const] }] };
-  const [registration] = buildObservabilityRegistrations({ workspaceId: "site", testErrorMessage, authorize: async input => {
+  let ran = 0;
+  const [registration] = buildObservabilityRegistrations({ workspaceId: "site", authorize: async input => {
     authorization.push(input); return { allowed: true, reason: "matched" };
-  }, sendTelemetryTest: async input => { sent.push(input); return result; } });
-  assert.equal(registration!.descriptor.id, "observability_send_test_error");
+  }, runSelfTest: async () => { ran++; return passed; } });
+  assert.equal(registration!.descriptor.id, "observability_run_self_test");
   assert.deepEqual(registration!.descriptor.metadata?.approval, { class: "edit", confirmation: "direct" });
-  assert.deepEqual(await registration!.handler(context({})), result);
-  assert.deepEqual(sent, [{}]);
+  assert.deepEqual(await registration!.handler(context({})), passed);
+  assert.equal(ran, 1);
   assert.deepEqual(authorization, [{ principalId: "admin", workspaceId: "site", permission: "system.write", entityType: "observability" }]);
 });
 
-test("diagnostic tool refuses extra arguments and denied callers without sending", async () => {
-  let sent = 0;
-  const [registration] = buildObservabilityRegistrations({ workspaceId: "site", testErrorMessage, authorize: async () => ({ allowed: false, reason: "insufficient_permission" }),
-    sendTelemetryTest: async () => { sent++; return { providers: [] }; } });
-  await assert.rejects(() => registration!.handler(context({ error: "untrusted error" })), { message: "observability_send_test_error takes no arguments." });
+test("the self-test tool refuses extra arguments and denied callers without running", async () => {
+  let ran = 0;
+  const [registration] = buildObservabilityRegistrations({ workspaceId: "site", authorize: async () => ({ allowed: false, reason: "insufficient_permission" }),
+    runSelfTest: async () => { ran++; return passed; } });
+  await assert.rejects(() => registration!.handler(context({ error: "untrusted error" })), { message: "observability_run_self_test takes no arguments." });
   await assert.rejects(() => registration!.handler(context({})), { message: "OBSERVABILITY_FORBIDDEN: principal 'admin' is not authorized for 'system.write' (insufficient_permission)" });
-  assert.equal(sent, 0);
+  assert.equal(ran, 0);
 });
 
-test("omitted input is accepted; a missing action and an aborted run never send", async () => {
+test("omitted input is accepted; a missing action and an aborted run never run it", async () => {
   const allow = async () => ({ allowed: true, reason: "matched" });
-  const [unavailable] = buildObservabilityRegistrations({ workspaceId: "site", testErrorMessage, authorize: allow });
-  await assert.rejects(() => unavailable!.handler(context(undefined)), { message: "Telemetry test is unavailable on this server." });
-  let sent = 0;
-  const [registration] = buildObservabilityRegistrations({ workspaceId: "site", testErrorMessage, authorize: allow, sendTelemetryTest: async () => { sent++; return { providers: [] }; } });
+  const [unavailable] = buildObservabilityRegistrations({ workspaceId: "site", authorize: allow });
+  await assert.rejects(() => unavailable!.handler(context(undefined)), { message: "Observability self-test is unavailable on this server." });
+  let ran = 0;
+  const [registration] = buildObservabilityRegistrations({ workspaceId: "site", authorize: allow, runSelfTest: async () => { ran++; return passed; } });
   const aborted = new AbortController();
   aborted.abort(new Error("run cancelled"));
   await assert.rejects(() => registration!.handler(context(undefined, aborted.signal)), { message: "run cancelled" });
-  assert.equal(sent, 0);
-  assert.deepEqual(await registration!.handler(context(undefined)), { providers: [] });
+  assert.equal(ran, 0);
+  assert.deepEqual(await registration!.handler(context(undefined)), passed);
 });
 
-test("the description names the host-supplied test error message verbatim", () => {
+test("the description says nothing is sent outside and ignores a host test message", () => {
   const [entry] = createObservabilityAgentToolCatalog({ testErrorMessage });
-  assert.equal(entry!.description, `Send the fixed diagnostic 'Example test error — safe to ignore', one test span, one test metric, and one telemetry_test analytics event through this site's telemetry tracker.
-Use when: An admin wants to verify that configured observability and telemetry providers accept error, span, metric, and analytics signals locally.
-Don't use when: You want to read existing runtime errors or server output without emitting synthetic telemetry — use system_read_server_logs instead.
-Arguments: Takes no arguments; omit input or pass an empty object {}.
-Returns: { providers } listing each providerId and the array of signals ("error", "span", "analytics", "metric") accepted locally; local acceptance is not proof of remote delivery, and analytics still requires telemetry consent.
-Side effects: Emits synthetic diagnostic error, span, metric, and telemetry_test analytics events to configured trackers (no confirmation needed); does not alter site content or user records.
-Fails when: Input is not an object or contains any keys (ToolInputError), telemetry testing is not configured on this server (ToolInputError), the caller lacks admin system.write permission (OBSERVABILITY_FORBIDDEN), or the AbortSignal is aborted.
-Keywords: test telemetry, send test error, verify observability. Examples: "Send a test error to make sure our error tracking is working." / "Test whether our telemetry providers are receiving diagnostic events."`);
+  assert.match(entry!.description, /Nothing is sent outside: no exporter, analytics or metric\./);
+  assert.doesNotMatch(entry!.description, /Example test error/);
 });
 
-test("the contributor publishes the message it was given and the derived risk", () => {
+test("the contributor publishes the self-test tool and the derived risk", () => {
   const contributor = contributeObservabilityTools({ testErrorMessage: "Other host message" });
   assert.equal(contributor.domain, "observability");
   assert.equal(contributor.risk, observabilityDerivedRisk);
   const [registration] = contributor.build({ workspaceId: "site", authorize: async () => ({ allowed: true, reason: "matched" }) }, {});
-  assert.match(registration!.descriptor.description ?? "", /^Send the fixed diagnostic 'Other host message', one test span/);
+  assert.equal(registration!.descriptor.id, "observability_run_self_test");
 });
 
 test("the timing tools pass parsed filters to the reader and need system.read", async () => {

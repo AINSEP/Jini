@@ -10,6 +10,7 @@ import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import type { ObservabilitySelfTestCheck, ObservabilitySelfTestResult } from '../self-test-result.js';
 
 // Made up, and written as the masking rules that protect real values expect them.
+const MESSAGE = 'Observability self-test error.';
 const SECRET = 'jini-self-test-made-up-secret';
 const EMAIL = 'self-test@example.com';
 
@@ -21,7 +22,7 @@ export interface ObservabilitySelfTestDependencies {
 async function save({ reportError }: ObservabilitySelfTestDependencies, errorId: string): Promise<boolean> {
   try {
     return await reportError({
-      error: new Error(`Observability self-test error. password=${SECRET} contact ${EMAIL}`),
+      error: new Error(`${MESSAGE} password=${SECRET} contact ${EMAIL}`),
       context: { operation: 'observability.self_test', incidentId: errorId, selfTest: true, origin: 'server' },
     }) !== false;
   } catch {
@@ -40,9 +41,18 @@ async function lookUp({ readError }: ObservabilitySelfTestDependencies, errorId:
 
 const check = (passed: boolean): ObservabilitySelfTestCheck => passed ? 'pass' : 'fail';
 
+/** A pass has to prove the masking: the message text was saved and the made-up value is not in it. A
+ * store that keeps no message text answers `not_checked`. */
+function masked(row: ErrorOccurrenceRow | null, value: string): ObservabilitySelfTestCheck {
+  if (row === null) return 'fail';
+  const text = JSON.stringify(row);
+  if (text.includes(value)) return 'fail';
+  return text.includes(MESSAGE) ? 'pass' : 'not_checked';
+}
+
 /**
  * Saves the made-up error and reports what became of it.
- * @returns A pass or fail for each step; a failing store is an answer, not a throw.
+ * @returns A result for each step; a failing store is an answer, not a throw.
  */
 export async function runObservabilitySelfTest(
   required: ObservabilitySelfTestDependencies, _optional: Record<string, never> = {},
@@ -50,10 +60,9 @@ export async function runObservabilitySelfTest(
   const errorId = mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') });
   const saved = await save(required, errorId);
   const row = await lookUp(required, errorId);
-  const text = JSON.stringify(row);
   return {
     errorId, saved: check(saved), readBack: check(row !== null),
-    secretMasked: check(row !== null && !text.includes(SECRET)),
-    emailMasked: check(row !== null && !text.includes(EMAIL)),
+    secretMasked: masked(row, SECRET),
+    emailMasked: masked(row, EMAIL),
   };
 }

@@ -11,7 +11,7 @@ const logs = { entries: [], matched: 9, buffered: 27, truncated: true, capturing
 it("reads the current status client and requests a diagnostic without submitting a message", async () => {
   const api = {
     getObservabilityStatus: vi.fn(async (): Promise<AdminObservabilityStatus> => ({ enabled: false, serviceName: null })),
-    sendObservabilityTestError: vi.fn(async () => delivery),
+    runObservabilitySelfTest: vi.fn(async () => delivery),
   };
   const previous = api.getObservabilityStatus;
   const port = createObservabilityStatusPort({ api });
@@ -19,8 +19,8 @@ it("reads the current status client and requests a diagnostic without submitting
   await expect(port.getObservabilityStatus()).resolves.toEqual(status);
   expect(previous).not.toHaveBeenCalled();
   expect(api.getObservabilityStatus).toHaveBeenCalledExactlyOnceWith();
-  await expect(port.sendTestError?.()).resolves.toEqual(delivery);
-  expect(api.sendObservabilityTestError).toHaveBeenCalledExactlyOnceWith();
+  await expect(port.runSelfTest?.()).resolves.toEqual(delivery);
+  expect(api.runObservabilitySelfTest).toHaveBeenCalledExactlyOnceWith();
 });
 
 it("provides disabled-by-default fake status, seeded status and injected failures", async () => {
