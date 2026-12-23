@@ -31,7 +31,7 @@ describe('one trace', () => {
 
   it('opens from an error the log lines around it, said to be only that', async () => {
     const line = { seq: 1, at: '1970-01-01T00:00:01.000Z', level: 'error' as const, source: 'server' as const, message: 'pool closed' };
-    const readServerLogs = vi.fn(async (filters: { sinceIso?: string } = {}) => {
+    const readServerLogs = vi.fn(async (filters: { sinceIso?: string | undefined } = {}) => {
       const entries = filters.sinceIso === undefined ? [] : [line];
       return { entries, matched: entries.length, buffered: 1, truncated: false, capturing: true };
     });
