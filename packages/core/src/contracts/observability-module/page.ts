@@ -43,6 +43,7 @@ export interface ObservabilityPanelContext<Node> {
   readonly data: ObservabilityPageData;
   readonly slots: ObservabilityUiSlots<Node>;
   readonly openTab: (id: string) => void;
+  readonly locale?: string | undefined;
 }
 
 /** One block inside a tab. The module's own panels have the same shape as a host's. */
@@ -59,6 +60,8 @@ export interface ObservabilityTab<Node> {
   /** Older ids that still open this tab, so saved links keep working. */
   readonly formerIds?: readonly string[];
   readonly panels: readonly ObservabilityPanel<Node>[];
+  /** Shows one panel at a time, picked from a second row by `title`, instead of stacking them. */
+  readonly split?: boolean;
 }
 
 /** A tab from the host. An unknown or absent `before` puts it last. */
@@ -87,5 +90,11 @@ export interface ObservabilityPageOptions<Node> {
   /** Absent uses the module's own ranges. */
   readonly ranges?: readonly ObservabilityTimeRange[] | undefined;
   readonly defaultTab?: string | undefined;
+  /** The open tab, when the host keeps it (in the address, say). Pair it with `onTabChange`. A tab
+   * with a second row is addressed as `tab/sub`, such as `ai/tokens`. */
+  readonly activeTab?: string | undefined;
+  readonly onTabChange?: ((id: string) => void) | undefined;
+  /** For numbers and times. Absent is the reader's own locale. */
+  readonly locale?: string | undefined;
   readonly defaultRange?: string | undefined;
 }

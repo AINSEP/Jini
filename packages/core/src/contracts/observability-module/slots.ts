@@ -14,11 +14,34 @@ export interface ObservabilityFigure {
   readonly unit?: 'ms' | 'bytes' | 'percent' | 'count';
 }
 
+export interface ObservabilityColumn {
+  readonly label: string;
+  readonly unit?: ObservabilityFigure['unit'];
+  /** What the heading means, such as `P95`, for a tooltip and a screen reader. */
+  readonly hint?: string;
+  /** Kept on a narrow screen; the other cells show when a row is opened. */
+  readonly primary?: boolean;
+}
+
+export interface ObservabilityCellMark {
+  readonly tone?: 'warning' | 'problem';
+  /** 0 to 1: how this value compares with the largest in its column, drawn as a small bar. */
+  readonly share?: number;
+}
+
 export interface ObservabilityTableProps {
   readonly caption: string;
   readonly data: TableData;
   /** Translated heading and unit per `data.columns` entry, in the same order. */
-  readonly columns: readonly { readonly label: string; readonly unit?: ObservabilityFigure['unit'] }[];
+  readonly columns: readonly ObservabilityColumn[];
+  /** For number formatting. Absent is the reader's own locale. */
+  readonly locale?: string;
+  /** The column the rows are ordered by. The page orders them; the table only shows which. */
+  readonly sort?: { readonly column: number; readonly descending: boolean };
+  /** Present when the person can order the rows by a column. */
+  readonly onSort?: (column: number) => void;
+  /** Sets a cell apart. A colour alone never carries the meaning: the number is still there. */
+  readonly mark?: (rowIndex: number, columnIndex: number) => ObservabilityCellMark | undefined;
   /** Shown instead of rows. Says whether nothing happened or nothing was recorded. */
   readonly emptyText: string;
   /** Present when a row opens a detail view. */
