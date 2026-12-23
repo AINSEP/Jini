@@ -3,6 +3,7 @@ import type { ChildProcess, StdioOptions } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { CommandInvocation } from '@jini-ai/core/contracts/runtime';
+import { describeErrorForLog } from '@jini-ai/core';
 import { errorMessageOf } from '@jini-ai/core/primitives';
 import type { ProcessSpawnPort } from '../ports/process.js';
 import type { CreateAgentExecutorOptions, FailBeforeSpawn, McpBridgeDelivery, SpawnAgentChildProcessResult } from './contracts.js';
@@ -161,8 +162,22 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
       return failWarmLaunch({ scope, staged, error });
     }
   }
-  await reportUnaskedPersonalTools({ scope, staged, turn: warm?.turn });
+  try {
+    await reportUnaskedPersonalTools({ scope, staged, turn: warm?.turn });
+  } catch (error) {
+    // The turn already owns the live process, but no run input handler is attached yet.
+    await stopUndispatchedTurn({ scope, turn: warm?.turn });
+    return failWarmLaunch({ scope, staged, error });
+  }
   return dispatchChild({ scope, staged, warm, spawn, scratchSession });
+}
+
+async function stopUndispatchedTurn({ scope, turn }: { scope: ExecutorScope; turn: LiveTurn | undefined }) {
+  try {
+    await turn?.stop();
+  } catch (error) {
+    scope.logger.warn({ message: `Could not stop the undispatched turn: ${describeErrorForLog({ err: error })}` });
+  }
 }
 
 /** The chat's live process, or else one for this run alone when it has to ask before personal tools. */

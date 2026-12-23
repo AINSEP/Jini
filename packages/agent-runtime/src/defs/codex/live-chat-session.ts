@@ -272,7 +272,9 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
         ...(this.personal && this.asks && !this.unlistedPlugins ? { personalToolApproval: 'supported' as const } : {}),
         attach: (sink: LiveTurnSink<Platform>) => this.attach(sink),
         dispatch: (prompt: { prompt: string; imagePaths: readonly string[] }) => { void this.dispatch({ ...prompt, ownerMessageId }); },
-        complete: () => this.complete(0), peer() {}, stop: () => this.interrupt(),
+        complete: () => this.complete(0), peer() {},
+        // There is no protocol turn to interrupt until the daemon attaches its sink.
+        stop: () => this.sink ? this.interrupt() : this.stop(),
       } };
     } catch (error) {
       await this.stop();
