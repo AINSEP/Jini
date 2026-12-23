@@ -35,13 +35,20 @@ export function crashSummary({ errorType, errorCode, reason }: Pick<CrashRecord,
   return errorCode === null ? errorType : `${errorType} [${errorCode}]`;
 }
 
+/** A killed process takes with it what it had not yet written, and nothing can count that. */
+function errorMessage(record: CrashRecord): string {
+  if (record.message !== null) return record.message;
+  if (record.reason !== 'ended_unexpectedly') return crashSummary(record);
+  return `${crashSummary(record)}. Records it had not yet written when it ended are lost and are not counted.`;
+}
+
 /** A row already there keeps its text, unless it is only a placeholder. */
 function errorStatement(record: CrashRecord, stamped: boolean): Statement {
   return upsert({ table: 'errors', conflictOn: ERROR_KEY,
     updateWhere: 'errors.synthetic = 1 AND excluded.synthetic = 0', row: {
     synthetic: 0, ...record.tags, error_id: record.crashId, operation: 'process.crash', label: record.role,
     level: 'fatal', code: record.errorCode, trace_id: record.traceId,
-    message: record.message ?? crashSummary(record), stack: record.stack, occurred_at: record.at,
+    message: errorMessage(record), stack: record.stack, occurred_at: record.at,
     launch_id: stamped ? record.launchId ?? undefined : undefined,
   } });
 }

@@ -54,7 +54,8 @@ const observability = createObservabilityServer(
 // Record through `observability.recorder`. Call `await observability.close()` on the way out.
 ```
 
-`recording` is `false` when the store could not open; the app runs on. To have the "ended unexpectedly"
+`recording` is `false` until the store has opened, which happens just after start, and stays `false`
+when it could not; the app runs on. To have the "ended unexpectedly"
 notice tell processes apart, pass `processRole` to the store:
 `openStore: (required, options) => openDefaultLocalTrace(required, { ...options, processRole: 'main' })`.
 An app that exits without `close()`, including one restarted by killing it, gets a crash record.
@@ -156,6 +157,7 @@ mountObservabilityRoutes(
     clear: observability.clear,
     exportStatus: () => observability.exportStatus(),
     // How many records were recorded and then lost.
+    // Records still unwritten when a process was killed cannot be counted; the answer's `note` says so.
     losses: () => observability.readLosses(),
     // Takes what the browser part sends. `origin` refuses a POST from another origin.
     ingest: { observability: observability.recorder.observability, signals: observability.recorder },

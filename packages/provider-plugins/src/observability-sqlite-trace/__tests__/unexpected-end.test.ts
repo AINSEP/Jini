@@ -45,4 +45,7 @@ it('reports a launch that ended unexpectedly once, unless it saved a crash for i
   expect(await db.query({ sql: "SELECT launch_id FROM crashes WHERE reason = 'ended_unexpectedly' ORDER BY launch_id" }))
     .toEqual([{ launch_id: 'killed' }, { launch_id: 'saved-a-child' }]);
   expect(imported).toHaveBeenCalledTimes(2);
+  expect(await db.query({ sql: "SELECT message FROM errors WHERE error_id = 'ended-unexpectedly-killed'" })).toEqual([{
+    message: 'process_crash: ended_unexpectedly. Records it had not yet written when it ended are lost and are not counted.',
+  }]);
 });

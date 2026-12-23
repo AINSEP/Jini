@@ -225,6 +225,8 @@ function openLocalTrace(
       timings,
       signals: store.signals,
       droppedWrites: () => store.droppedWrites({}),
+      open: store.open,
+      opened: store.opened,
       observability: createSqliteTraceObservabilityPort({ store }, { recordDbQueries: settings.recordDbQueries }),
       aiTraceSink: createSqliteAiTraceSink({ store }),
       clear: (request: TraceClearRequest) => store.clear(request),

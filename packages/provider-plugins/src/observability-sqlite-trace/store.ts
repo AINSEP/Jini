@@ -301,7 +301,13 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
   launch?: LaunchOptions | undefined;
   /** Told once for each crash brought in from its waiting file. */
   onCrashImported?: CrashImported | undefined;
-} = {}): SqliteTraceStore & { readonly signals: ObservabilitySignalSink; readonly samplesResources?: true } {
+} = {}): SqliteTraceStore & {
+  readonly signals: ObservabilitySignalSink; readonly samplesResources?: true;
+  /** Opens the file now rather than with the first write; rejects when it cannot. */
+  open(): Promise<void>;
+  /** Whether the file has been opened. */
+  opened(): boolean;
+} {
   const capture = required.capture ?? 'full';
   const secrets = [...(required.exactSecrets ?? [])];
   const errorText = appliedErrorText({ errorText: required.errorText });
@@ -364,6 +370,8 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     flush: queue.flush,
     clear: request => queue.use(db => clearEverything(db, { request, path: required.path, report })),
     droppedWrites: queue.droppedWrites,
+    open: () => queue.use(async () => {}),
+    opened: queue.opened,
     close: () => {
       sampler?.stop();
       // Queued before the queue closes, so the drain writes it last.

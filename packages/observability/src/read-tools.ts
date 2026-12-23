@@ -260,7 +260,7 @@ const LOSSES: ToolText = {
 Use when: Figures look short, or the user asks whether anything went unrecorded.
 Don't use when: You want what an outside service missed (use observability_read_export_status).
 Arguments: Takes no arguments.
-Returns: { notSaved }.
+Returns: { notSaved, note }. note says what the count cannot include.
 Side effects: None; read-only.
 Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
 Keywords: lost records, dropped records, missing data, incomplete counts. Example requests: "did we lose any records?"`,

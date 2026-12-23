@@ -134,6 +134,10 @@ export interface ObservabilityStore {
   /** How many records this process made and then lost before saving them. Absent on a store that
    * does not count them. */
   readonly droppedWrites?: () => number;
+  /** Opens the store now rather than on first use. Rejects when it cannot. */
+  readonly open?: () => Promise<void>;
+  /** Whether the store has really opened. Absent on a store that is open once it is returned. */
+  readonly opened?: () => boolean;
   close(): Promise<void>;
 }
 
@@ -141,6 +145,8 @@ export interface ObservabilityStore {
  * service are on `ObservabilityExportStatus.dropped`. */
 export interface ObservabilityLosses {
   readonly notSaved: number;
+  /** What the count cannot include. */
+  readonly note?: string | undefined;
 }
 
 /** How much of an error is saved. `'type'` keeps its type, code and location and no message text;

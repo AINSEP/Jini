@@ -66,7 +66,7 @@ export interface ObservabilityRecorder extends ObservabilitySignalSink {
 }
 
 export interface ObservabilityServer {
-  /** `false` when the store could not open. The app runs on; nothing is saved. */
+  /** `false` until the store has really opened, and for good when it cannot. The app runs on. */
   readonly recording: boolean;
   readonly recorder: ObservabilityRecorder;
   readonly reader: ObservabilityReader;
@@ -102,12 +102,14 @@ function requireErrorText(store: ObservabilityStore, asked: StoredErrorText | un
   );
 }
 
+const UNCOUNTED = 'Records still waiting to be written when a process was killed are lost and are not counted.';
+
 /** The store counts what it could not save; this adds what was left out before reaching it. */
 function countLosses(store: ObservabilityStore | undefined) {
   let skipped = 0;
   return {
     countLost: ({ count }: { count: number }) => { skipped += count; },
-    readLosses: async (): Promise<ObservabilityLosses> => ({ notSaved: (store?.droppedWrites?.() ?? 0) + skipped }),
+    readLosses: async (): Promise<ObservabilityLosses> => ({ notSaved: (store?.droppedWrites?.() ?? 0) + skipped, note: UNCOUNTED }),
   };
 }
 
@@ -203,6 +205,14 @@ function watchFor(store: ObservabilityStore | undefined, options: ObservabilityS
   );
 }
 
+/** A store that opens its file later is asked to do it now, so that `recording` can tell the truth. */
+function openNow(store: ObservabilityStore | undefined): () => boolean {
+  if (store === undefined) return () => false;
+  // A store that cannot open reports that itself, on the first record it then loses.
+  void store.open?.().catch(() => {});
+  return () => store.opened?.() ?? true;
+}
+
 /**
  * Opens the store and starts watching the process.
  * @throws {ObservabilityErrorTextMismatch} The store does not apply the `errorText` that was asked for.
@@ -228,8 +238,9 @@ export function createObservabilityServer(
     throw error;
   }
   const losses = countLosses(store);
+  const recording = openNow(store);
   return {
-    recording: store !== undefined,
+    get recording() { return recording(); },
     recorder: recorderOver({ store, watch, sending }, losses),
     readLosses: losses.readLosses,
     ...storeAccess(store),

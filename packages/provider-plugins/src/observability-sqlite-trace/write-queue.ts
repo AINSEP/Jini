@@ -127,11 +127,12 @@ export function createWriteQueue(options: WriterOptions) {
   let inFlight = 0;
   let dropped = 0;
   let persisted = 0;
+  let reached = false;
 
   /** A queued batch and `use` can both be first; they must share one connection. */
   function connection(): Promise<SqliteTraceDatabase> {
     if (db) return Promise.resolve(db);
-    opening ??= options.connect().then(opened => db = opened).finally(() => { opening = undefined; });
+    opening ??= options.connect().then(opened => { reached = true; return db = opened; }).finally(() => { opening = undefined; });
     return opening;
   }
 
@@ -200,6 +201,7 @@ export function createWriteQueue(options: WriterOptions) {
     write: (create: () => Statement, incident = false) => enqueue(() => [create()], incident),
     writeGroup: enqueue,
     droppedWrites: () => dropped,
+    opened: () => reached,
     flush: barrier.flush,
     close: () => closing ??= Promise.resolve(active).then(() => using).then(async () => {
       if (db) {

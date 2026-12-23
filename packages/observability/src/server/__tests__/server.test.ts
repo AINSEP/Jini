@@ -58,6 +58,18 @@ describe('createObservabilityServer', () => {
     await server.close();
   });
 
+  it('opens the store at start and is recording only once it has opened', async () => {
+    let reached = false;
+    const open = vi.fn(async () => {});
+    const { store } = fakeStore({ open, opened: () => reached });
+    const server = createObservabilityServer({ ...app, openStore: () => store }, { host: fakeHost().host });
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(server.recording).toBe(false);
+    reached = true;
+    expect(server.recording).toBe(true);
+    await server.close();
+  });
+
   it('saves memory, processor use and freezes, and stops on close', async () => {
     const { store, signals, close } = fakeStore();
     const { host, works, clock, cancel } = fakeHost();
