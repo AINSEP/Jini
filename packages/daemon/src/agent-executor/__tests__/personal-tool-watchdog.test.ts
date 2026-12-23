@@ -37,11 +37,10 @@ it.each(['timeout', 'withdrawal', 'answer'] as const)('resumes slow-run notices 
 
 it('pauses the slow-run notice for a delete card until the wait ends', async () => {
   const lifecycle = { suspendSlowRunNotice: vi.fn(), resumeSlowRunNotice: vi.fn() };
-  let settle!: (answer: { approved: boolean }) => void;
-  const answer = new Promise<{ approved: boolean }>(resolve => { settle = resolve; });
-  const requestApproval = vi.fn(() => answer);
+  let settle!: (decision: { approved: boolean }) => void;
+  const requestApproval = vi.fn(() => new Promise<{ approved: boolean }>(resolve => { settle = resolve; }));
   const scope = { lifecycle, options: { nativeDeleteApproval: { requestApproval } } } as unknown as ExecutorScope;
-  const { staged } = sessionBinding({ scope, input: { runId: 'run', agentId: 'agent', prompt: 'Review requested changes', cwd: '.' },
+  const { staged } = sessionBinding({ scope, input: { runId: 'run', agentId: 'runner', prompt: 'Review files', cwd: '.' },
     launch: {} as Parameters<typeof sessionBinding>[0]['launch'],
     staged: { prepared: { resources: {} } } as Parameters<typeof sessionBinding>[0]['staged'] });
   const controller = new AbortController();

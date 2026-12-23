@@ -55,10 +55,11 @@ describe("host-supplied history", () => {
   });
 
   it("renders a sorted, safe history without newer URL or array methods", () => {
-    const runs = Object.assign([
+    const runs = [
       { target: "host", projectName: "Older", url: "https://example.test/live", reachable: true, status: "ready", publishedAt: "2026-01-01T00:00:00Z", triggeredBy: "admin_ui" },
       { target: "host", projectName: "Newer", url: "invalid", reachable: false, status: "started", publishedAt: "2026-01-02T00:00:00Z", triggeredBy: "agent_tool" },
-    ] as const, { toSorted: undefined });
+    ] as const;
+    Object.defineProperty(runs, "toSorted", { value: undefined });
     const parse = vi.spyOn(URL, "parse").mockImplementation(() => { throw new Error("URL.parse unavailable"); });
     try {
       const html = renderToStaticMarkup(<HistoryTab {...props} runs={runs} />);
