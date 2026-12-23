@@ -1,3 +1,4 @@
+import { createConsoleLogger } from '@jini-ai/core/primitives';
 import type { SqliteTraceDatabase, SqliteTraceRow, SqlValue } from './contract.js';
 import { Worker } from 'node:worker_threads';
 import type { DatabaseSync } from 'node:sqlite';
@@ -84,7 +85,7 @@ async function buildIndexOffThread({ path, resolveDriver, sql }: { path: string;
     });
   } catch {
     // This index accelerates lookup. Queries can still run and a later open can retry.
-    console.warn('Could not build the optional SQLite trace index.');
+    createConsoleLogger({ prefix: '' }).warn({ message: 'Could not build the optional SQLite trace index.' });
   }
 }
 
