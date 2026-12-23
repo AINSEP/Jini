@@ -24,6 +24,7 @@ export const PLUGINS_DICT_PART_15: Record<string, Record<string, string>> = {
     "Saved — leave blank to keep": "Збережено — залиште порожнім, щоб не змінювати",
     "failed to load plugin settings": "не вдалося завантажити налаштування плагіна",
     "failed to save plugin settings": "не вдалося зберегти налаштування плагіна",
+    "These settings were changed elsewhere, so nothing was saved. Your entries are kept, and the other fields now show the latest saved values. Check them, then save again.": "Ці налаштування змінено в іншому місці, тому нічого не збережено. Введені вами дані залишилися, а інші поля тепер показують останні збережені значення. Перевірте їх і збережіть ще раз.",
     "Custom…": "Власне значення…",
     "Custom {label}": "{label}: власне значення",
     // Agent Plugin compatibility, dependents and explicit update (2026-10-21).

@@ -4,8 +4,9 @@ import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
  * through `useSyncExternalStore`. Every rule and race guard — and the reasoning behind each — lives
  * in the controller (`../conversation-controller.ts`), not here.
  */
-import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { ChatMessage } from '../../../../core/messages.js';
+import { createChatQueueMemory } from '../../chat-pane/hooks/queue-memory.js';
 import { createConversationController } from '../conversation-controller.js';
 import type {
   ConversationLog,
@@ -33,6 +34,7 @@ export function useStoredConversations<S extends ConversationSummaryLike = Conve
   const controller = useMemo(() => createConversationController<S>({ bridge: store }, { ...(log ? { log } : {}), reporter }), [store, log, reporter]);
   const subscribe = useCallback((listener: () => void) => controller.subscribe({ listener }), [controller]);
   const state = useSyncExternalStore(subscribe, controller.getState);
+  const [queueMemory] = useState(createChatQueueMemory);
 
   useEffect(() => {
     void controller.refresh();
@@ -41,9 +43,12 @@ export function useStoredConversations<S extends ConversationSummaryLike = Conve
   const actions = useMemo(() => ({
     select: (id: string) => controller.select({ id }),
     create: controller.create,
-    remove: (id: string) => controller.remove({ id }),
+    remove: async (id: string) => {
+      await controller.remove({ id });
+      queueMemory.release({ conversationId: id });
+    },
     rename: (id: string, title: string) => controller.rename({ id, title }),
     onMessagesChange: (messages: ChatMessage[]) => controller.onMessagesChange({ messages }),
-  }), [controller]);
-  return { ...state, ...actions };
+  }), [controller, queueMemory]);
+  return { ...state, ...actions, queueMemory };
 }

@@ -118,3 +118,12 @@ it("an omitted route identifier is forwarded to the lookup as empty, not the str
   expect([response.status, await response.text()]).toEqual([404, "No post was selected"]);
   expect(log.renders).toEqual([]);
 });
+
+it("renders an unsaved byline and featured image over the saved row", async () => {
+  const { deps, log } = makeDeps();
+  await renderAuthorizedTemplatePreview({
+    deps, postId: "p1", rawTemplateChoice: undefined,
+    body: { author: "Sam Example", showAuthor: "true", featuredMediaId: "" },
+  });
+  expect(log.renders[0]?.post).toEqual({ id: "p1", author: "Sam Example", showAuthor: true, featuredMediaId: null });
+});

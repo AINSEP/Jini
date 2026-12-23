@@ -48,12 +48,17 @@ export interface KitChatPaneComposerSlots {
   footerLeadingAccessory?: ReactNode;
 }
 export type KitToolCallDisplay = 'show' | 'collapsed' | 'hidden';
+/** The chat library's holder for queued messages of chats not on screen; the dock only passes it along. */
+export interface KitChatQueueMemory {
+  readonly conversations: Map<string, unknown>;
+  release(input: { conversationId: string }): void;
+}
 /** The chat pane's props the admin dock passes (a structural subset of the chat library's own). */
 export interface KitChatPaneProps {
   transport: ChatTransport; sendingLabel?: string; nativeToolPolicy?: NativeToolPolicyInput; agents?: readonly ChatPaneAgent[];
   runtimeAccess?: ChatPaneRuntimeAccess; title?: string; initialMessages?: ChatMessage[];
   refreshSignal?: { loadMessages: () => Promise<ChatMessage[]>; visibility: EventTarget & { readonly visibilityState: string }; focus: EventTarget };
-  conversationId?: string | null; selection?: ChatPaneAgentSelection; onSelectionChange?: (selection: ChatPaneAgentSelection) => void;
+  conversationId?: string | null; queueMemory?: KitChatQueueMemory; selection?: ChatPaneAgentSelection; onSelectionChange?: (selection: ChatPaneAgentSelection) => void;
   runContext?: KitChatPaneRunContext; agentControl?: KitChatPaneAgentControlOptions; onMessagesChange?: (messages: ChatMessage[]) => void;
   subscribeToSurfaces?: (listener: (emission: SurfaceEmission) => void) => () => void;
   /** Forks the conversation from one transcript message. The pane supplies the session ID. */

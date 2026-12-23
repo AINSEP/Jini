@@ -463,23 +463,26 @@ describe('MessageRow', () => {
       expect(footer.compareDocumentPosition(screen.getByText('prompt unanswered')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
-    it.each(['max_tokens', 'aborted_streaming'])('does not label a %s reply Done when its run exited successfully', stopReason => {
+    it.each([
+      ['max_tokens', 'Reply length limit reached'],
+      ['aborted_streaming', 'Interrupted'],
+    ])('does not label a %s reply Done when its run exited successfully', (stopReason, label) => {
       const view = render(<MessageRow message={reply('cut-off', [
         { kind: 'text', text: 'Let me survey the CSS' }, { kind: 'usage', costUsd: 0.1, stopReason },
       ], 'succeeded')} />);
-      expect(view.container.querySelector('.jini-message-usage')).toHaveTextContent('Interrupted · $0.10');
+      expect(view.container.querySelector('.jini-message-usage')).toHaveTextContent(`${label} · $0.10`);
       expect(view.container.querySelector('.jini-message-usage-dot')).toBeNull();
     });
 
-    it.each([undefined, 0, 42])('renders a short interrupted reply with %s output tokens', outputTokens => {
+    it.each([undefined, 0, 42])('renders a short length-limited reply with %s output tokens', outputTokens => {
       render(<MessageRow message={reply('short-reply', [
         { kind: 'text', text: 'Partial reply' },
         { kind: 'usage', durationMs: 230, stopReason: 'max_tokens', ...(outputTokens === undefined ? {} : { outputTokens }) },
       ], 'succeeded')} />);
       const footer = outputTokens === undefined
         ? screen.getByRole('note')
-        : screen.getByRole('note', { name: 'Interrupted · ' + outputTokens + ' output tokens' });
-      expect(footer.textContent).toBe('Interrupted');
+        : screen.getByRole('note', { name: 'Reply length limit reached · ' + outputTokens + ' output tokens' });
+      expect(footer.textContent).toBe('Reply length limit reached');
     });
 
     it('labels a reply ending on an unanswered surface as waiting', () => {

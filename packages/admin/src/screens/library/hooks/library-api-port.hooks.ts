@@ -8,7 +8,7 @@ import type { LibraryPort } from "./library-port.hooks.js";
 export interface LibraryApiClient {
   listDocuments(): Promise<{ media: AdminMedia[] }>;
   uploadDocument(input: { filename: string; dataBase64: string }): Promise<{ media: AdminMedia }>;
-  updateMedia(target: { id: string }, patch: { title: string }): Promise<{ media: AdminMedia }>;
+  updateMedia(target: { id: string }, patch: { title: string; expectedVersion?: number }): Promise<{ media: AdminMedia }>;
   trashMedia(required: { id: string }, optional?: Record<string, never>): Promise<{ media: AdminMedia }>;
   readDocumentText(target: { id: string }): Promise<{ text: string; truncated: boolean }>;
   mediaOriginalUrl(required: { id: string }, optional?: Record<string, never>): string;
@@ -28,7 +28,7 @@ export function createApiLibraryPort({ client, fetchFn }: { client: LibraryApiCl
   return {
     listDocuments: () => client.listDocuments(),
     uploadDocument: (input, _optional = {}) => client.uploadDocument(input),
-    renameDocument: ({ target, input }, _optional = {}) => client.updateMedia(target, { title: input.title }),
+    renameDocument: ({ target, input }, _optional = {}) => client.updateMedia(target, input),
     trashDocument: ({ id }, _optional = {}) => client.trashMedia({ id }),
     readDocumentText: (target, _optional = {}) => client.readDocumentText(target),
     documentDownloadUrl: ({ id }, _optional = {}) => client.mediaOriginalUrl({ id }),

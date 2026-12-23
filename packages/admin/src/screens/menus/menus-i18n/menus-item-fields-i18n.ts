@@ -21,6 +21,9 @@ export const MENUS_ITEM_FIELDS_I18N: Record<string, Record<string, string>> = {
     "Move item down": "Bajar elemento",
     "Add child item": "Agregar elemento hijo",
     "Remove item": "Quitar elemento",
+    "Choose a parent": "Elegir un elemento padre",
+    "Move to parent": "Mover al padre",
+    "Move to top level": "Mover al nivel superior",
   },
   id: {
     "Route name": "Nama rute",
@@ -39,6 +42,9 @@ export const MENUS_ITEM_FIELDS_I18N: Record<string, Record<string, string>> = {
     "Move item down": "Pindahkan item ke bawah",
     "Add child item": "Tambah item anak",
     "Remove item": "Hapus item",
+    "Choose a parent": "Pilih induk",
+    "Move to parent": "Pindahkan ke induk",
+    "Move to top level": "Pindahkan ke level teratas",
   },
   de: {
     "Route name": "Routenname",
@@ -57,6 +63,9 @@ export const MENUS_ITEM_FIELDS_I18N: Record<string, Record<string, string>> = {
     "Move item down": "Element nach unten verschieben",
     "Add child item": "Unterelement hinzufügen",
     "Remove item": "Element entfernen",
+    "Choose a parent": "Übergeordnetes Element wählen",
+    "Move to parent": "Unter Element verschieben",
+    "Move to top level": "Auf die oberste Ebene verschieben",
   },
   "zh-CN": {
     "Route name": "路由名称",
@@ -75,6 +84,9 @@ export const MENUS_ITEM_FIELDS_I18N: Record<string, Record<string, string>> = {
     "Move item down": "下移项目",
     "Add child item": "添加子项目",
     "Remove item": "移除项目",
+    "Choose a parent": "选择父级项目",
+    "Move to parent": "移到父级下",
+    "Move to top level": "移到顶层",
   },
   "zh-TW": {
     "Route name": "路由名稱",
@@ -93,6 +105,9 @@ export const MENUS_ITEM_FIELDS_I18N: Record<string, Record<string, string>> = {
     "Move item down": "下移項目",
     "Add child item": "新增子項目",
     "Remove item": "移除項目",
+    "Choose a parent": "選擇父層項目",
+    "Move to parent": "移到父層下",
+    "Move to top level": "移到最上層",
   },
   "pt-BR": {
     "Route name": "Nome da rota",
@@ -111,6 +126,9 @@ export const MENUS_ITEM_FIELDS_I18N: Record<string, Record<string, string>> = {
     "Move item down": "Mover item para baixo",
     "Add child item": "Adicionar item filho",
     "Remove item": "Remover item",
+    "Choose a parent": "Escolher um item pai",
+    "Move to parent": "Mover para o pai",
+    "Move to top level": "Mover para o nível superior",
   },
   ru: {
     "Route name": "Название маршрута",
@@ -129,6 +147,9 @@ export const MENUS_ITEM_FIELDS_I18N: Record<string, Record<string, string>> = {
     "Move item down": "Переместить пункт вниз",
     "Add child item": "Добавить дочерний пункт",
     "Remove item": "Удалить пункт",
+    "Choose a parent": "Выберите родительский пункт",
+    "Move to parent": "Переместить в родительский",
+    "Move to top level": "Переместить на верхний уровень",
   },
   fa: {
     "Route name": "نام مسیر",
@@ -147,6 +168,9 @@ export const MENUS_ITEM_FIELDS_I18N: Record<string, Record<string, string>> = {
     "Move item down": "انتقال مورد به پایین",
     "Add child item": "افزودن مورد فرعی",
     "Remove item": "حذف مورد",
+    "Choose a parent": "انتخاب مورد والد",
+    "Move to parent": "انتقال زیر والد",
+    "Move to top level": "انتقال به بالاترین سطح",
   },
   ar: {
     "Route name": "اسم المسار",
@@ -165,6 +189,9 @@ export const MENUS_ITEM_FIELDS_I18N: Record<string, Record<string, string>> = {
     "Move item down": "نقل العنصر لأسفل",
     "Add child item": "إضافة عنصر فرعي",
     "Remove item": "إزالة العنصر",
+    "Choose a parent": "اختر العنصر الأصل",
+    "Move to parent": "نقل تحت الأصل",
+    "Move to top level": "نقل إلى المستوى الأعلى",
   },
   ja: {
     "Route name": "ルート名",
@@ -183,6 +210,9 @@ export const MENUS_ITEM_FIELDS_I18N: Record<string, Record<string, string>> = {
     "Move item down": "項目を下へ移動",
     "Add child item": "子項目を追加",
     "Remove item": "項目を削除",
+    "Choose a parent": "親項目を選択",
+    "Move to parent": "親の下へ移動",
+    "Move to top level": "最上位へ移動",
   },
   ko: {
     "Route name": "경로 이름",
@@ -201,6 +231,9 @@ export const MENUS_ITEM_FIELDS_I18N: Record<string, Record<string, string>> = {
     "Move item down": "항목을 아래로 이동",
     "Add child item": "하위 항목 추가",
     "Remove item": "항목 제거",
+    "Choose a parent": "상위 항목 선택",
+    "Move to parent": "상위 항목 아래로 이동",
+    "Move to top level": "최상위로 이동",
   },
   pl: {
     "Route name": "Nazwa trasy",
@@ -219,6 +252,9 @@ export const MENUS_ITEM_FIELDS_I18N: Record<string, Record<string, string>> = {
     "Move item down": "Przenieś pozycję w dół",
     "Add child item": "Dodaj pozycję podrzędną",
     "Remove item": "Usuń pozycję",
+    "Choose a parent": "Wybierz pozycję nadrzędną",
+    "Move to parent": "Przenieś pod pozycję nadrzędną",
+    "Move to top level": "Przenieś na najwyższy poziom",
   },
   hu: {
     "Route name": "Útvonal neve",
@@ -237,6 +273,9 @@ export const MENUS_ITEM_FIELDS_I18N: Record<string, Record<string, string>> = {
     "Move item down": "Elem mozgatása lefelé",
     "Add child item": "Alárendelt elem hozzáadása",
     "Remove item": "Elem eltávolítása",
+    "Choose a parent": "Szülőelem kiválasztása",
+    "Move to parent": "Áthelyezés a szülő alá",
+    "Move to top level": "Áthelyezés a legfelső szintre",
   },
   fr: {
     "Route name": "Nom de la route",
@@ -255,6 +294,9 @@ export const MENUS_ITEM_FIELDS_I18N: Record<string, Record<string, string>> = {
     "Move item down": "Descendre l’élément",
     "Add child item": "Ajouter un élément enfant",
     "Remove item": "Retirer l’élément",
+    "Choose a parent": "Choisir un élément parent",
+    "Move to parent": "Déplacer sous le parent",
+    "Move to top level": "Déplacer au premier niveau",
   },
   uk: {
     "Route name": "Назва маршруту",
@@ -273,6 +315,9 @@ export const MENUS_ITEM_FIELDS_I18N: Record<string, Record<string, string>> = {
     "Move item down": "Перемістити пункт вниз",
     "Add child item": "Додати дочірній пункт",
     "Remove item": "Видалити пункт",
+    "Choose a parent": "Виберіть батьківський пункт",
+    "Move to parent": "Перемістити під батьківський",
+    "Move to top level": "Перемістити на верхній рівень",
   },
   tr: {
     "Route name": "Rota adı",
@@ -291,6 +336,9 @@ export const MENUS_ITEM_FIELDS_I18N: Record<string, Record<string, string>> = {
     "Move item down": "Öğeyi aşağı taşı",
     "Add child item": "Alt öğe ekle",
     "Remove item": "Öğeyi kaldır",
+    "Choose a parent": "Üst öğe seçin",
+    "Move to parent": "Üst öğenin altına taşı",
+    "Move to top level": "En üst düzeye taşı",
   },
   th: {
     "Route name": "ชื่อเส้นทาง",
@@ -309,6 +357,9 @@ export const MENUS_ITEM_FIELDS_I18N: Record<string, Record<string, string>> = {
     "Move item down": "เลื่อนรายการลง",
     "Add child item": "เพิ่มรายการย่อย",
     "Remove item": "นำรายการออก",
+    "Choose a parent": "เลือกรายการหลัก",
+    "Move to parent": "ย้ายไปใต้รายการหลัก",
+    "Move to top level": "ย้ายไประดับบนสุด",
   },
   it: {
     "Route name": "Nome della rotta",
@@ -327,6 +378,9 @@ export const MENUS_ITEM_FIELDS_I18N: Record<string, Record<string, string>> = {
     "Move item down": "Sposta l’elemento in basso",
     "Add child item": "Aggiungi elemento figlio",
     "Remove item": "Rimuovi elemento",
+    "Choose a parent": "Scegli un elemento principale",
+    "Move to parent": "Sposta sotto l’elemento",
+    "Move to top level": "Sposta al primo livello",
   },
   hi: {
     "Route name": "रूट का नाम",
@@ -345,6 +399,9 @@ export const MENUS_ITEM_FIELDS_I18N: Record<string, Record<string, string>> = {
     "Move item down": "आइटम नीचे ले जाएँ",
     "Add child item": "चाइल्ड आइटम जोड़ें",
     "Remove item": "आइटम हटाएँ",
+    "Choose a parent": "पैरेंट आइटम चुनें",
+    "Move to parent": "पैरेंट के नीचे ले जाएँ",
+    "Move to top level": "शीर्ष स्तर पर ले जाएँ",
   },
   ur: {
     "Route name": "روٹ کا نام",
@@ -363,6 +420,9 @@ export const MENUS_ITEM_FIELDS_I18N: Record<string, Record<string, string>> = {
     "Move item down": "آئٹم نیچے منتقل کریں",
     "Add child item": "ذیلی آئٹم شامل کریں",
     "Remove item": "آئٹم ہٹائیں",
+    "Choose a parent": "بنیادی آئٹم منتخب کریں",
+    "Move to parent": "بنیادی آئٹم کے تحت منتقل کریں",
+    "Move to top level": "سب سے اوپری سطح پر منتقل کریں",
   },
   bn: {
     "Route name": "রুটের নাম",
@@ -381,5 +441,8 @@ export const MENUS_ITEM_FIELDS_I18N: Record<string, Record<string, string>> = {
     "Move item down": "আইটেম নিচে সরান",
     "Add child item": "উপ-আইটেম যোগ করুন",
     "Remove item": "আইটেম সরান",
+    "Choose a parent": "মূল আইটেম বেছে নিন",
+    "Move to parent": "মূল আইটেমের নিচে সরান",
+    "Move to top level": "শীর্ষ স্তরে সরান",
   },
 };

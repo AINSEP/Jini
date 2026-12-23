@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { __resetComposerDraftCacheForTests } from '../../../../hooks/composer-draft-cache.js';
 import { createFakeChatTransport } from '../../../../hooks/testing/fake-transport.js';
+import { createChatQueueMemory } from '../../hooks/queue-memory.js';
 import { useChatPane } from '../../hooks/useChatPane.hooks.js';
 import { useQueuedMessages, type UseQueuedMessagesOptions } from '../../hooks/useQueuedMessages.hooks.js';
 import { createRecordingReporter } from '@jini-ai/core/errors/testing';
@@ -107,6 +108,34 @@ describe('queued Send now', () => {
     await act(async () => { stop.resolve(); await sending; });
     expect(transport.calls).toHaveLength(1);
     expect(result.current.queuedMessages).toEqual([]);
+  });
+
+  it('gives waiting messages back to their own chat, with their files', async () => {
+    const { transport, result, rerender } = await queuedPane();
+    const waiting = result.current.queuedMessages;
+    act(() => rerender({ conversationId: 'chat-b' }));
+    expect(result.current.queuedMessages).toEqual([]);
+    act(() => rerender({ conversationId: 'chat-a' }));
+    expect(result.current.queuedMessages).toEqual(waiting);
+    expect(transport.calls).toHaveLength(1);
+  });
+
+  it('keeps a waiting message in host memory across a per-chat remount', async () => {
+    const transport = createFakeChatTransport();
+    const queueMemory = createChatQueueMemory();
+    const mount = (conversationId: string) => renderHook(() => useChatPane({ transport, agents, conversationId, queueMemory }));
+    const first = mount('chat-a');
+    act(() => first.result.current.composer.setDraft('original'));
+    await act(() => first.result.current.send());
+    act(() => first.result.current.composer.setDraft('waiting'));
+    await act(() => first.result.current.send());
+    first.unmount();
+    mount('chat-b').unmount();
+    expect(transport.calls).toHaveLength(1);
+    mount('chat-a');
+    await waitFor(() => expect(transport.calls).toHaveLength(2));
+    expect(transport.calls[1]!.input.conversationId).toBe('chat-a');
+    expect(transport.calls[1]!.input.history.at(-1)?.content).toBe('waiting');
   });
 
   it('removal while cancellation waits cannot send the removed input or remove its neighbor', async () => {
@@ -226,9 +255,34 @@ describe('queue coordination injection', () => {
     const transport = createFakeChatTransport();
     const { result } = renderHook(() => useChatPane({ transport, agents, useQueuedMessagesHook: injected }));
     expect(injected).toHaveBeenCalled();
-    expect(injected.mock.calls.at(-1)![0].stopCurrentReply).toBe(result.current.conversation.cancelAndWait);
+    // The pane hands the queue the unmarked Stop; the host gets a marked one (next test).
+    expect(injected.mock.calls.at(-1)![0].stopCurrentReply).not.toBe(result.current.conversation.cancelAndWait);
     expect(result.current.queuedMessageBusyId).toBeNull();
     expect(result.current.queuedMessageError).toBeNull();
+  });
+
+  it.each([
+    { caller: 'host', outcome: 'releases', runs: 2 },
+    { caller: 'queue', outcome: 'holds', runs: 1 },
+  ])('the $caller Stop $outcome a message submitted behind it', async ({ caller, runs }) => {
+    const injected = vi.fn((options: UseQueuedMessagesOptions) => useQueuedMessages(options));
+    const transport = createFakeChatTransport();
+    let confirm!: () => void;
+    transport.stopRun = vi.fn(() => new Promise<void>(resolve => { confirm = resolve; }));
+    const { result } = renderHook(() => useChatPane({ transport, agents, useQueuedMessagesHook: injected }));
+    act(() => result.current.composer.setDraft('start'));
+    await act(() => result.current.send());
+    const stop = caller === 'host'
+      ? result.current.conversation.cancelAndWait
+      : injected.mock.calls.at(-1)![0].stopCurrentReply;
+    let stopping!: Promise<void>;
+    act(() => { stopping = stop(); });
+    act(() => result.current.composer.setDraft('after the stop'));
+    await act(() => result.current.send());
+    await act(async () => { confirm(); await stopping; });
+    expect(transport.stopRun).toHaveBeenCalledOnce();
+    await waitFor(() => expect(transport.calls).toHaveLength(runs));
+    expect(result.current.queuedMessages).toHaveLength(2 - runs);
   });
 
   it('a removed failed selection cannot be sent by a stale callback in the same tick', async () => {

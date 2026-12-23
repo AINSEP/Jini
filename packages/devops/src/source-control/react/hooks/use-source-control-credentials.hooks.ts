@@ -52,6 +52,8 @@ export interface SourceControlCredentialRowState {
   readonly info: SourceControlProviderInfo;
   /** This provider's saved DEFAULT connection, if any — `undefined` means "not connected yet". */
   readonly saved: AdminSourceControlCredentialSummary | undefined;
+  /** A matching server-side publish credential, represented only by its save time. */
+  readonly reusable?: { readonly savedAt: string };
   readonly token: string;
   /** The host's other declared fields, keyed by field name. */
   readonly values: Readonly<Record<string, string>>;
@@ -76,6 +78,8 @@ export interface SourceControlCredentialsController {
    *  this file's header for the create-vs-update decision. A no-op when the row is not ready.
    *  Resolves either way — a failure is surfaced through that row's own `error`. */
   save: (providerId: AdminSourceControlProviderId) => Promise<void>;
+  /** Reuse a matching token on the server. Surface pending and error state on the affected row. */
+  reuse?: (providerId: AdminSourceControlProviderId) => Promise<void>;
 
   t: Translate;
 }

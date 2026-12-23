@@ -27,6 +27,7 @@ import { createContext, useContext, useId, useMemo, useState, type ReactNode } f
 import { COLLAPSED_DETAIL_MAX_CHARS, describeCollapsedToolCall, describeToolCallDetail, humanizeToolName, isDelegatedWrapperToolName, isTodoWriteToolName, parseTodoWriteInput, redactUserText, showSafely, toRenderProps } from '../../core/index.js';
 import { useT, useToolRendererRegistry } from '../hooks/context.js';
 import { useCopyToClipboard } from '../hooks/useCopyToClipboard.js';
+import { isDeclinedResultContent } from './declined-result.js';
 import type { ToolRendererRegistry } from '../tool-renderer-registry.js';
 import { Icon } from './Icon.js';
 import { SAFE_LINK_HREF } from './Markdown.js';
@@ -546,6 +547,12 @@ function ResultBadge({ result, runStreaming, runSucceeded, useTHook = useT }: { 
     );
   // A successful run does not establish a result for each individual call.
   if (!result || result.outcome === 'unknown') return <UnsettledBadge interrupted={!result && !runSucceeded} useTHook={useTHook} />;
+  // A refusal is the person's choice: it wins over success and over a batch's error flag.
+  if (isDeclinedResultContent({ content: result.content })) return (
+    <span className="jini-op-status jini-op-status-declined" title={t('Cancelled')}>
+      <Icon name="close" size={14} />
+    </span>
+  );
   if (result.isError) return <ErrorBadge result={result} />;
   return (
     <span className="jini-op-status jini-op-status-ok" title={t('Done')}>

@@ -157,6 +157,13 @@ it("exposes the default Queries panel only when allowed, preserving its read-onl
   expect(within(queries).getByText("Live cache overview. Interaction is disabled in production.")).toBeVisible();
 });
 
+it("does not promise query timings on the Database tab without trace reads", () => {
+  const { props } = setup();
+  render(<Observability {...props} tabId="database" useQueriesTabHook={() => ({ visible: true, readOnly: true })} />);
+  expect(screen.getByText("A live view of the app’s queries.")).toHaveClass("host-description");
+  expect(screen.queryByText("How long database queries take, slowest first.")).toBeNull();
+});
+
 it("passes readOnly and the page translator to a host-supplied Queries panel", () => {
   const { props } = setup({ t: (key) => `host:${key}` });
   render(<Observability {...props} tabId="queries" useQueriesTabHook={() => ({ visible: true, readOnly: false })}

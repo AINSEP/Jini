@@ -1216,6 +1216,7 @@
         "./shell/components/AssistantDock/DockCleanupHeader": "browser",
         "./shell/components/AssistantDock/assistant-dock-props": "browser",
         "./shell/components/AssistantDock/hooks/runtime-access.hooks": "browser",
+        "./shell/components/AssistantDock/hooks/agents-inventory.hooks": "browser",
         "./shell/components/AssistantDock/hooks/execution-config.hooks": "browser",
         "./shell/components/AssistantDock/hooks/execution-config-refresh": "browser",
         "./shell/lib/execution-settings-ledger": "core"

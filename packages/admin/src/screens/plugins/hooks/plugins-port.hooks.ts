@@ -29,5 +29,5 @@ export interface PluginsPort {
   /** `PLUGIN_PROVIDER_SETTINGS` read — the provider plugin's settings card (secrets never returned). */
   getProviderSettings(required: { id: string }, optional?: Record<string, never>): Promise<AdminPluginProviderSettings>;
   /** `PLUGIN_PROVIDER_SETTINGS` save; a blank secret keeps the saved one. */
-  saveProviderSettings(required: { id: string; values: Record<string, string> }, optional?: Record<string, never>): Promise<AdminPluginProviderSettings>;
+  saveProviderSettings(required: { id: string; values: Record<string, string>; revision?: string }, optional?: Record<string, never>): Promise<AdminPluginProviderSettings>;
 }

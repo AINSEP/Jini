@@ -159,7 +159,7 @@ export async function buildMetadataEdit(required: UpdateMediaMetadataRequired): 
   if (!existing) throw new MediaNotFoundError({ message: `media '${input.id}' was not found` });
   assertEntityLive({ entityType: "media", entityId: input.id, state: existing.status === "trashed" ? "trashed" : "live" });
   if (input.expectedVersion !== undefined && input.expectedVersion !== existing.version) {
-    throw new MediaVersionConflictError({ id: input.id });
+    throw new MediaVersionConflictError({ id: input.id }, { currentVersion: existing.version });
   }
   assertDocumentTitle(existing, input.title);
 

@@ -220,6 +220,8 @@ export interface SaveExternalMcpServerInput {
    * defined for it.
    */
   provisionedByPluginId?: string;
+  /** The catalog name the connection was added from. Omit to keep the saved value. */
+  catalogListingId?: string;
   /**
    * The principal performing this save, supplied by the host's authenticated request context. Used
    * ONLY to attribute a change to {@link writeAllowedToolNames} — see {@link

@@ -36,7 +36,7 @@ test("the provider's answer is passed through, for the lower-cased sender domain
 });
 
 function lookupFailure(message: string, providerId: string | null = "mailer", domain = "example.com") {
-  return { state: "unknown", providerId, ...(domain && { domain }), reason: `DOMAIN_CHECK_FAILED\n${message}`,
+  return { state: "unknown", providerId, ...(domain && { domain }), reason: `${message}\nDOMAIN_CHECK_FAILED`,
     failure: { code: "DOMAIN_CHECK_FAILED", vendorMessage: message } };
 }
 

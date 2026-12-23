@@ -166,9 +166,9 @@ export interface SecretRedactionOptions {
 // correlation ID uses uppercase hex and is meant to reach the model and be quoted to an
 // operator; delegated-tool-calls is the route segment named in delegated tool failures.
 // Matching the ENTIRE run keeps a secret glued onto either spelling redactable.
-const SECRET_LABELS = 'authorization|bearer|api[-_]?key|access[-_]?token|refresh[-_]?token|id[-_]?token|auth[-_]?token|client[-_]?secret|signing[-_]?secret|webhook[-_]?secret|password|passwd|pwd|secret|cookie';
+const SECRET_LABELS = 'authorization|bearer|api[-_]?key|access[-_]?token|refresh[-_]?token|id[-_]?token|auth[-_]?token|client[-_]?secret|signing[-_]?secret|webhook[-_]?secret|pgpassword|password|passwd|pwd|secret|cookie';
 // Keep historical URL categories and the bounded sanitizer's vocabulary stable.
-const SERIALIZED_SECRET_LABELS = `${SECRET_LABELS}|x[-_](?:goog[-_])?api[-_]?key|api key|token|set[-_]cookie|(?:private|access|secret)[-_]?key`;
+const SERIALIZED_SECRET_LABELS = `${SECRET_LABELS}|x[-_](?:goog[-_])?api[-_]?key|api key|token|set[-_]cookie|(?:private|access|secret)[-_]?key|secret[-_ ]?access[-_ ]?key`;
 export const EMPTY_QUOTED_ASSIGNMENT_RE = new RegExp(`\\b(?:${SERIALIZED_SECRET_LABELS})\\s*[:=]\\s*$`, 'i');
 export const LABELED_SECRET_RE = new RegExp(`\\b(${SECRET_LABELS})\\b\\s*[:=]\\s*\\S+`, 'gi');
 const MIN_OPAQUE_TOKEN_LENGTH = 20;
@@ -194,15 +194,25 @@ export function looksLikeKeySecret(value: string): boolean {
   return /^[A-Za-z0-9_+/-]{32,}={0,2}$/.test(value) && new Set(value).size >= 16;
 }
 const RUNTIME_SECRET_LABELS = `${SERIALIZED_SECRET_LABELS}|(?<![?&])key`;
-// Structured fields contain the name alone, with no surrounding prose or URL separators.
-export const STRUCTURED_SECRET_FIELD_RE = new RegExp(`^(?:${SERIALIZED_SECRET_LABELS})$`, 'i');
+// Structured fields contain the name alone, with no surrounding prose or URL separators. This finds
+// the label that such a name consists of or ends in; redaction-label-names judges where it starts.
+export const SECRET_FIELD_ENDING_RE = new RegExp(`(?:${SERIALIZED_SECRET_LABELS}|key)$`, 'gi');
+// A label may end a longer name, so there is no boundary test here: every match must be passed to
+// secretNamePosition. An opening quote is taken only when the same quote closes the label, so that
+// `"password=x` is still read from the label itself.
 export const MASK_AWARE_LABELED_SECRET_RE = new RegExp(
-  `(?<![\\w-])(["']?)(${RUNTIME_SECRET_LABELS})\\1\\s*[:=]\\s*`
+  `(?:(["'])(?=(?:${RUNTIME_SECRET_LABELS})\\1))?(${RUNTIME_SECRET_LABELS})(["']?)\\s*[:=]\\s*`
     + `(?!Bearer\\s+\\S)(?!${GENERATED_MARKER}[;&])((?!&)\\S)`,
   'gi',
 );
 // A label can name another label; resume at it instead of consuming `token:` and leaking its value.
 export const CHAINED_LABEL_RE = new RegExp(`(?:${RUNTIME_SECRET_LABELS})\\b["']?\\s*[:=]\\s*(?=\\S)`, 'iy');
+// The same for a longer name. It needs a gap or a quote after the separator: `a_token:b` with no
+// gap is one value, and resuming inside it would leave its front part readable. The bounded prefix
+// keeps one attempt constant-time.
+export const CHAINED_ENDING_RE = new RegExp(
+  `([\\w-]{1,64}?)(?:${RUNTIME_SECRET_LABELS})\\b["']?\\s*[:=](?=\\s+\\S|["'])`, 'iy',
+);
 // Provider failures also echo short bearer values. Exclude our own marker on subsequent passes.
 // The value is read in a lookahead so the scan resumes at it (`Bearer Bearer x` masks both),
 // as the earlier lookbehind form did, without a lookbehind test at every position.
@@ -221,6 +231,9 @@ export const CUSTOM_AUTH_HEADER_RE = new RegExp(
 );
 // Cookie pairs belong to one header value, including pairs after a semicolon and a space.
 export const COOKIE_HEADER_RE = /\bcookie\s*:\s*([^\r\n]+)/gi;
+// The same under a longer name (`session_cookie`), where the value must open with a `name=` pair so
+// that code and settings stay readable. Every match must be passed to secretNamePosition.
+export const LONGER_COOKIE_HEADER_RE = /cookie\s*:\s*([^\s=;,{}()[\]<>"'`]{1,128}=(?![=>])[^\r\n]*)/gi;
 export const PROVIDER_API_KEY_QUERY = /([?&]key=)([^&\s"']+)/gi;
 // URL userinfo and signed query values have explicit credential context; unlike opaque runs,
 // they are safe to recognize in the conservative policy. Keep scheme/host and query names

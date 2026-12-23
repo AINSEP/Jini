@@ -82,6 +82,8 @@ function hostErrorRefusal(
   if (host.kind === "upload") return uploadErrorRefusal(host);
   const { code } = host;
   if (code === "PUBLISH_FAILED") return publishFailure({ error }, { reporter });
+  // Not the file's fault: an installed package could not be read. The message names it, no path.
+  if (code === "IDENTITY_UNVERIFIABLE") return { status: 409, body: { code: `AGENT_PLUGIN_${code}`, error: host.message } };
   // Apart from the archive size limit, every other install refusal is the file's fault (400).
   return {
     status: code === "ARCHIVE_TOO_LARGE" ? 413 : 400,

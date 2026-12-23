@@ -81,3 +81,11 @@ describe('ByokProviderForm collapseAdvanced', () => {
     expect(screen.getByRole('textbox', { name: /Base URL/ })).toBeInTheDocument();
   });
 });
+
+describe('ByokProviderForm showMaxTokensField', () => {
+  it('hides only Max tokens when false, keeping Base URL', () => {
+    renderForm({ showMaxTokensField: false });
+    expect(screen.queryByRole('spinbutton', { name: /Max tokens/ })).toBeNull();
+    expect(screen.getByRole('textbox', { name: /Base URL/ })).toBeInTheDocument();
+  });
+});

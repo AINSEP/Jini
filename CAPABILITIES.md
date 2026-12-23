@@ -627,6 +627,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 | `@jini-ai/platform/shell` | Run direct executable arguments with a caller-supplied environment and bounded raw output, or buffer text commands. | `execFileBytes`, `execFileBuffered` |
 | `@jini-ai/platform` | Process supervision, PTYs, readiness and public URL/DNS guards. | `spawnBackgroundProcess`, `createTerminalService`, `assertSafePublicUrl`, `createValidatingLookup`, `spawnPipedProcess` |
 | `@jini-ai/platform/process` | Launch a child with immediately available stdout and stderr pipes for readiness checks. | `spawnPipedProcess` |
+| `@jini-ai/platform/open-browser` | Ask the desktop's registered browser to open an HTTP(S) URL from Node on macOS, Windows or Linux. | `openBrowser`, `OpenBrowserResult` |
 | `@jini-ai/platform/process/supervisor` | Run the supervisor as a separate Node script for bundled hosts. | Side-effect module |
 | `@jini-ai/platform` | Poll a fixed discovery endpoint and return the first bounded response body that satisfies caller readiness. | `waitForHttpText` |
 | `@jini-ai/platform/process` | Launch managed process groups with an optional supervisor script path, watch parent identity, and stop detached children and process trees on shutdown. | `launchChild`, `SupervisorStartupError`, `watchParentAndExit`, `watchParentDeath`, `stopAll`, `stopLaunchedChild`, `QUIT_SIGNALS`, `startOwnParentWatchdog`, `stopProcessTree`, `stopDetachedProcessTree`, `stopSpawnedChild` |

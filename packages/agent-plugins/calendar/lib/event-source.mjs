@@ -25,7 +25,8 @@ export function createCalendarEventSource({ store, onOmitted }) {
     async list({ start, end, timeZone, signal }) {
       const range = bounds({ start, end, timeZone });
       signal.throwIfAborted();
-      const events = await store.listByRange({ ...range, signal });
+      const onSkipped = () => onOmitted?.({ reason: 'INVALID_EVENT' });
+      const events = await store.listByRange({ ...range, signal, onSkipped });
       const result = [];
       for (const event of events) {
         signal.throwIfAborted();

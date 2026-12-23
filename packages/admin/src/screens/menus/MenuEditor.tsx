@@ -1,8 +1,11 @@
+import { useEffect, useRef } from "react";
+import { useMenuTreeDrag } from "./hooks/use-menu-tree-drag.hooks.js";
+import { getItemAtPath, parentChoices } from "./hooks/menu-tree.js";
 import { LoadFailure } from "../../react/components/LoadFailure.js";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import type { MenuEditorController } from "./hooks/use-menu-editor.hooks.js";
 import { MenuEditorHeader } from "./MenuEditorHeader.js";
-import { ItemRow, type MenuItemRowHooks } from "./MenuItemRow.js";
+import { ItemRow, type MenuItemRowHooks, type MenuRowMoves } from "./MenuItemRow.js";
 import { MenuModeTabs, type MenuTabStrip } from "./MenuModeTabs.js";
 
 /**
@@ -83,11 +86,45 @@ function MenuHtmlSource({ html, setHtml, t }: Pick<MenuEditorController, "html" 
   );
 }
 
+/** The row moves over the editor's tree; none while saving or for a controller without `moveTo`. */
+function menuRowMoves(editor: MenuEditorController, onMoved: (id: string) => void): MenuRowMoves | undefined {
+  const { items, moveTo, maxDepth, saving } = editor;
+  if (!moveTo || saving) return undefined;
+  const choices = (from: number[]) => parentChoices({ items, from }, { maxDepth });
+  const move = (from: number[], to: number[], position: "inside" | "after") => {
+    const moved = getItemAtPath(items, from);
+    moveTo({ from, to, position });
+    if (moved) onMoved(moved.id);
+  };
+  return {
+    parents: (from) => choices(from).map(({ item, path }) => ({
+      id: item.id,
+      name: `${"— ".repeat(path.length - 1)}${item.label?.trim() || path.map((index) => index + 1).join(".")}`,
+    })),
+    toParent: (from, parentId) => {
+      const parent = choices(from).find(({ item }) => item.id === parentId);
+      if (parent) move(from, parent.path, "inside");
+    },
+    toTopLevel: (from) => move(from, [items.length - 1], "after"),
+  };
+}
+
 /** The recursive item tree plus the root "+ Add item" button. */
-function MenuItemTree({ editor, rowHooks }: { editor: MenuEditorController; rowHooks: MenuItemRowHooks }) {
+function MenuItemTree({ editor, rowHooks, useMenuTreeDragHook = useMenuTreeDrag }: { editor: MenuEditorController; rowHooks: MenuItemRowHooks; useMenuTreeDragHook?: typeof useMenuTreeDrag }) {
   const { items, pageChoices, changeAt, removeAt, addChildAt, moveAt, addRootItem, t } = editor;
+  const drag = useMenuTreeDragHook({ editor });
+  const tree = useRef<HTMLDivElement>(null);
+  // A row moved to another parent is remounted, which would drop keyboard focus to the page.
+  const movedId = useRef<string | null>(null);
+  useEffect(() => {
+    if (movedId.current === null) return;
+    const rows = Array.from(tree.current?.querySelectorAll<HTMLElement>("[data-menu-item]") ?? []);
+    rows.find((row) => row.dataset.menuItem === movedId.current)?.querySelector("input")?.focus();
+    movedId.current = null;
+  }, [items]);
+  const moves = menuRowMoves(editor, (id) => { movedId.current = id; });
   return (
-    <div className="jini-menu-tree">
+    <div className="jini-menu-tree" ref={tree}>
       {items.map((item, i) => (
         <ItemRow
           key={item.id}
@@ -100,6 +137,9 @@ function MenuItemTree({ editor, rowHooks }: { editor: MenuEditorController; rowH
           t={t}
           pages={pageChoices}
           hooks={rowHooks}
+          drag={drag}
+          moves={moves}
+          maxDepth={editor.maxDepth}
         />
       ))}
       {/* Secondary, not bare/primary — Save in the header is this screen's one primary action;

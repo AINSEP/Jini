@@ -1,3 +1,4 @@
+import { chartValueAxisKey, formatChartColumn, type ChartSpec } from '@jini-ai/core/contracts/charts';
 /** Axis chrome shared by the bar and line charts: titles, and category labels sized to their band. */
 import { Text, useChartWidth, XAxis, type XAxisTickContentProps } from 'recharts';
 import { CHART_AXIS_PROPS, CHART_AXIS_TICK } from './chart-tokens.js';
@@ -120,10 +121,14 @@ export function CategoryXAxis({ categoryKey, labels, title, valueAxisWidth, sing
  * @complexity O(ticks x characters) time and O(ticks) space; no I/O.
  */
 export function valueAxisSpec(
-  { nice, format, title }: { readonly nice: { readonly ticks: number[]; readonly domain: [number, number] } | undefined; readonly format: ChartNumberFormat | undefined; readonly title: string | undefined },
+  { nice, format, title, columnSpec }: { readonly nice: { readonly ticks: number[]; readonly domain: [number, number] } | undefined; readonly format: ChartNumberFormat | undefined; readonly title: string | undefined; readonly columnSpec?: ChartSpec | undefined },
   _options: Record<string, never> = {},
 ): { readonly width: number; readonly props: object } {
-  const tickFormatter = createTickFormatter({ format });
+  const legacy = createTickFormatter({ format });
+  const key = columnSpec ? chartValueAxisKey({ spec: columnSpec }) : undefined;
+  const tickFormatter = (value: number) => key && columnSpec
+    ? formatChartColumn({ spec: columnSpec, key, value }) ?? legacy(value)
+    : legacy(value);
   const width = yAxisWidth({ tickTexts: (nice?.ticks ?? [0, 1000]).map(tickFormatter), hasTitle: title !== undefined });
   return { width, props: { width, tickMargin: VALUE_TICK_MARGIN, tickFormatter, ...nice, ...yAxisTitle({ label: title }) } };
 }

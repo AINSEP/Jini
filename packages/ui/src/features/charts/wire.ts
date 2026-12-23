@@ -2,7 +2,7 @@
 import { z } from 'zod/v3';
 import type { InteractiveComponentManifest } from '../interactive-ui/types.js';
 import { chartSpecSchema } from './contract.js';
-import { type ChartSpec } from '@jini-ai/core/contracts/charts';
+import { chartColumnValue, type ChartSpec, type ChartValue } from '@jini-ai/core/contracts/charts';
 
 /** Established wire order shared by the headless catalog and React adapter. */
 export const LEGACY_CHART_KINDS = ['bar', 'line', 'pie'] as const;
@@ -45,12 +45,20 @@ function isCategoryValue(value: unknown): boolean {
 
 /** Report the first bad row per key only, so a large table of strings yields one issue, not thousands. */
 function checkColumn(
-  { rows, key, accepts, expected, ctx }: {
-    rows: readonly Record<string, unknown>[]; key: string; accepts: (value: unknown) => boolean; expected: string; ctx: z.RefinementCtx;
+  { spec, key, accepts, expected, ctx }: {
+    spec: ChartSpec; key: string; accepts: (value: unknown) => boolean; expected: string; ctx: z.RefinementCtx;
   },
   _options: Record<string, never> = {},
 ): void {
-  const index = rows.findIndex((row) => !Object.hasOwn(row, key) || !accepts(row[key]));
+  const { data: rows } = spec;
+  const declared = spec.columns && Object.hasOwn(spec.columns, key);
+  const index = rows.findIndex(row => {
+    const value: ChartValue | undefined = Object.hasOwn(row, key) ? row[key] : undefined;
+    if (!declared) return value === undefined || !accepts(value);
+    if (value == null) return false;
+    const normalized = chartColumnValue({ spec, key, value });
+    return normalized == null || !accepts(normalized);
+  });
   if (index < 0) return;
   const problem = Object.hasOwn(rows[index]!, key) ? `is not ${expected}` : 'is missing';
   ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['data', index, key], message: `Row ${index} "${key}" ${problem}; every row needs it.` });
@@ -64,9 +72,9 @@ function checkSeriesShape(spec: z.infer<typeof chartSpecSchema>, ctx: z.Refineme
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['series'], message: `Series key "${duplicate}" is listed twice.` });
   }
   if (spec.categoryKey !== undefined) {
-    checkColumn({ rows: spec.data, key: spec.categoryKey, accepts: isCategoryValue, expected: 'a string or number', ctx });
+    checkColumn({ spec, key: spec.categoryKey, accepts: isCategoryValue, expected: 'a string or number', ctx });
   }
-  for (const key of new Set(keys)) checkColumn({ rows: spec.data, key, accepts: isSeriesValue, expected: 'a number or null', ctx });
+  for (const key of new Set(keys)) checkColumn({ spec, key, accepts: isSeriesValue, expected: 'a number or null', ctx });
 }
 
 /** `chart.spec` props: one neutral spec, any kind, one or more series. Stricter than the contract

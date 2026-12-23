@@ -327,6 +327,7 @@ export function createMcpFederationInstaller(deps: McpFederationInstallerDeps): 
     async list(): Promise<InstalledConnector[]> {
       return (await store.list()).map((row) => ({
         id: row.serverId,
+        ...(row.listingId === undefined ? {} : { listingId: row.listingId }),
         title: row.label ?? row.serverId,
         transport: row.transport === 'stdio' ? 'local' : 'remote',
         url: row.url,

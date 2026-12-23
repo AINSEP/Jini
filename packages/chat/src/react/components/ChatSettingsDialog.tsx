@@ -3,7 +3,7 @@ import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react
 import { TabBar } from '@jini-ai/ui/tab-strip';
 import { agentHandleProps } from '@jini-ai/core/agent-handles';
 import { closeLightboxDialog, InfoTip, openLightboxDialog } from '@jini-ai/ui/admin-widgets';
-import { useChatSettingsView, type ChatAlwaysOnPort, type ChatHistoryCompactionPort, type ChatMultipleAgentsPort, type ChatPermissionsPort, type ChatSettingsSection, type ChatStopOnExitPort } from './ChatSettingsDialog.hooks.js';
+import { useChatSettingsView, type ChatAlwaysOnPort, type ChatHistoryCompactionPort, type ChatMemoryPort, type ChatMultipleAgentsPort, type ChatPermissionsPort, type ChatSettingsSection, type ChatStopOnExitPort } from './ChatSettingsDialog.hooks.js';
 import { ChatSettingsSegmented } from './ChatSettingsSegmented.js';
 
 /** One switch row, with optional inline description and help beside the control and label.
@@ -52,6 +52,7 @@ export function ChatSettingsDialog({ useChatSettingsViewHook = useChatSettingsVi
   historyCompaction?: ChatHistoryCompactionPort;
   /** "Stop AI chat when you exit chat assistant" under Agent behavior; absent hides the switch. */
   stopOnExit?: ChatStopOnExitPort;
+  memory?: ChatMemoryPort;
   /** A host control after the display groups (the dock's chat cleanup); absent shows nothing extra. */
   displayExtra?: ReactNode;
   /** Base handle that makes the dialog's tabs addressable to agents, as `<base>-tab-<id>`. */
@@ -189,6 +190,7 @@ function renderBehavior(vm: ReturnType<typeof useChatSettingsView>) {
       {vm.alwaysOn && renderPortSwitch(vm.alwaysOn)}
       {vm.multipleAgents && renderPortSwitch(vm.multipleAgents)}
       {vm.stopOnExit && renderPortSwitch(vm.stopOnExit)}
+      {vm.memory && renderPortSwitch(vm.memory)}
       {renderMovedRows(vm)}
     </div>
     {vm.historyCompaction && renderHistoryCompaction(vm.historyCompaction)}
@@ -198,12 +200,13 @@ function renderBehavior(vm: ReturnType<typeof useChatSettingsView>) {
 /** A host setting saved through its own port, with that port's save error under it. */
 function renderPortSwitch(view: {
   label: string; checked: boolean; disabled: boolean; descriptionId: string; error: string | null;
-  description?: string; tooltip?: string; onCheckedChange: (input: { checked: boolean }) => void;
+  description?: string; tooltip?: string; busyLabel?: string | undefined; onCheckedChange: (input: { checked: boolean }) => void;
 }) {
   return <div>
     <SettingSwitch label={view.label} checked={view.checked} disabled={view.disabled}
       onChange={checked => view.onCheckedChange({ checked })}
       description={view.description} descriptionId={view.descriptionId} tooltip={view.tooltip} />
+    {view.busyLabel && <p role="status" className="jini-chat-settings-note">{view.busyLabel}</p>}
     {view.error && <p role="alert" className="jini-chat-settings-error">{view.error}</p>}
   </div>;
 }

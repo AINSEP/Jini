@@ -44,7 +44,8 @@ function MediaCardMetadata(props: { useMediaCardMetadataHook: typeof useMediaCar
  * loaded shape feeds two places: how the picture fits, and the "1440×900 · 0:38" part of the card's
  * second info row (owner design, 2026-11-01 — they were badges on the picture).
  */
-export function MediaCard({ item, showTrashCountdown, handle, onExpand, menu, t, useMediaPreviewHook, useMediaCardMetadataHook, kit, deps }: {
+export function MediaCard({ item, showTrashCountdown, handle, onExpand, menu, selection, t, useMediaPreviewHook, useMediaCardMetadataHook, kit, deps }: {
+  selection?: { checked: boolean; pending: boolean; toggle: () => void };
   useMediaPreviewHook: MediaProps["hooks"]["useMediaPreviewHook"]; useMediaCardMetadataHook: typeof useMediaCardMetadata;
   item: MediaGridPage["media"][number]; showTrashCountdown: boolean; handle: string | undefined; onExpand: () => void; menu: MediaCardMenuProps; t: (key: string) => string;
 } & Pick<MediaProps, "kit" | "deps">, _optional = {}) {
@@ -65,6 +66,9 @@ export function MediaCard({ item, showTrashCountdown, handle, onExpand, menu, t,
       </div>
       <div className="media-card-body">
         <div className="media-card-meta">
+          {selection && <input type="checkbox" checked={selection.checked} disabled={selection.pending}
+            aria-label={t("Select {title}").replace("{title}", () => deps.mediaFileName({ title: item.title, contentType: item.contentType }))}
+            onChange={selection.toggle} />}
           <MediaCardTitle kit={kit} mediaFileName={deps.mediaFileName} item={item} isPhone={menu.isPhone} onOpenDetails={menu.onOpenDetails} t={t} />
           {item.status !== "active" && <span className={`status status-${item.status}`}><ServerLabel value={item.status} /></span>}
           {/* Restore stays one visible click on the Trash tab; the irreversible delete stays in the menu. */}

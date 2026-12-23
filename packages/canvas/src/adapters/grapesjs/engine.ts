@@ -4,7 +4,7 @@ import { buildCanvasStyleConfig } from '../../html-editor/canvas-style.js';
 import { registerProtectedElementType } from '../../html-editor/protected-elements.js';
 import { disableActiveTextEditing, type InteractiveEditorOptions } from '../../html-editor/react/hooks/useInteractiveHtmlEditor.js';
 import type { HtmlEditorDependencies, HtmlEditorMountInput } from '../../html-editor/ports.js';
-import { parse5SourceRanges } from './source-ranges.js';
+import { parse5SourceRanges } from '../parse5/source-ranges.js';
 
 /** Bold/italic/link only. GrapesJS's other built-in RTE actions (underline, strikethrough, wrap) are
  *  omitted, not merely unconfigured, by naming exactly these three rather than leaving the default

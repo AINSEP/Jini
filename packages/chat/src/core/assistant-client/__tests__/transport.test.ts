@@ -371,6 +371,20 @@ describe('startRun guard and identity', () => {
     expect([ensure.mock.calls.length, h.accepted[0]?.conversationId]).toEqual([0, 'given']);
   });
 
+  it('keeps the conversation the turn was composed in without asking for one', async () => {
+    const h = harness();
+    const ensure = vi.fn(async () => 'adopted');
+    await h.transport({ ensureConversationId: ensure }).startRun({ ...input([user('q')]), conversationId: 'composed' }, recorder().handlers);
+    expect([ensure.mock.calls.length, h.accepted[0]?.conversationId]).toEqual([0, 'composed']);
+  });
+
+  it('dispatches nothing when the turn and its context name different conversations', async () => {
+    const h = harness();
+    await expect(h.transport().startRun({ ...input([user('q')], { context: { conversationId: 'b' } }), conversationId: 'a' }, recorder().handlers))
+      .rejects.toThrow('conversation "a" but its run context names conversation "b"');
+    expect(h.accepted).toEqual([]);
+  });
+
   it('sends the turn without a conversation when adoption resolves null', async () => {
     const h = harness();
     await h.transport({ ensureConversationId: async () => null }).startRun(input([user('q')]), recorder().handlers);

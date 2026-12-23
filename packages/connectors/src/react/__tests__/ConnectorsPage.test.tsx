@@ -8,6 +8,7 @@ import type { ConnectorFolderPort, ConnectorFolderRow, ConnectorListing, Install
 import { Dialog, Switch } from '@jini-ai/ui-kit/react';
 import { connectorAuthCard, ConnectorsPage as Page, settledConnectorCard, type ConnectorsPageProps } from '../ConnectorsPage.js';
 import { ConnectorUiProvider } from '../context.js';
+import { resolveInstalled } from '../card-resolution.js';
 import { defaultConnectorsTabs } from '../default-tabs.js';
 import { copy, fakeCatalog, fakeInstaller, listing } from './fixtures.js';
 
@@ -159,6 +160,44 @@ describe('ConnectorsPage', () => {
     await screen.findByText(copy.connectedStatus);
     fireEvent.click(screen.getByRole('button', { name: copy.disconnectAction }));
     await waitFor(() => expect(installer.disconnect).toHaveBeenCalledWith('docs-server'));
+  });
+
+  it('looks up a saved connector that is not on the loaded page, once, so its sign-in is a button', async () => {
+    const saved = listing({ id: 'com.acme/mail', title: 'Mail', remoteUrl: 'https://mail.example/sse', auth: 'oauth' });
+    const catalog = fakeCatalog({ find: vi.fn(async () => saved) });
+    const installer = fakeInstaller({
+      list: async () => [
+        { id: 'mail-server', listingId: saved.id, title: 'Mail', transport: 'remote', url: 'https://mail.example/sse', auth: 'oauth', status: 'needs_auth' },
+      ],
+    });
+    render(<ConnectorsPage catalog={catalog} installer={installer} copy={copy} />);
+    // The row alone already offers a button, so wait for the lookup to land before using it.
+    await waitFor(() => expect(catalog.find).toHaveBeenCalled());
+    await act(async () => undefined);
+    fireEvent.click(screen.getByRole('button', { name: copy.needsAuthStatus }));
+    expect(installer.connect).toHaveBeenCalledWith({ listing: saved });
+    expect(catalog.find).toHaveBeenCalledTimes(1);
+    expect(catalog.find).toHaveBeenCalledWith({ id: saved.id });
+  });
+
+  it('signs in an old saved row from its own address without asking the catalog for it', async () => {
+    const catalog = fakeCatalog({ find: vi.fn(async () => undefined) });
+    const row: InstalledConnector = {
+      id: 'mail-1a2b', title: 'Mail', transport: 'remote', url: 'https://mail.example/sse', auth: 'oauth', status: 'needs_auth',
+    };
+    const installer = fakeInstaller({ list: async () => [row] });
+    render(<ConnectorsPage catalog={catalog} installer={installer} copy={copy} />);
+    fireEvent.click(await screen.findByRole('button', { name: copy.needsAuthStatus }));
+    expect(installer.connect).toHaveBeenCalledWith({ listing: expect.objectContaining({ remoteUrl: row.url, auth: 'oauth' }) });
+    expect(catalog.find).not.toHaveBeenCalled();
+  });
+
+  it('offers no sign-in from the row when two saved rows share its address', () => {
+    const row: InstalledConnector = {
+      id: 'mail-1a2b', title: 'Mail', transport: 'remote', url: 'https://mail.example/sse', auth: 'oauth', status: 'needs_auth',
+    };
+    const installer = { installed: [row, { ...row, id: 'mail-admin' }] } as unknown as Parameters<typeof resolveInstalled>[2];
+    expect(resolveInstalled(row, [], installer).resumable).toBe(false);
   });
 
   it('keeps a same-title connection at a different URL off the card', async () => {

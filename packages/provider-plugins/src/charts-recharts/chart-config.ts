@@ -1,3 +1,4 @@
+import type { ChartSpec } from '@jini-ai/core/contracts/charts';
 import { CHART_SERIES_COLORS, seriesCue, type SeriesCue } from './chart-tokens.js';
 
 /**
@@ -32,6 +33,7 @@ export interface CartesianChartProps {
   readonly yAxisLabel?: string;
   /** Resolved value format (`axes.y.format ?? format`). */
   readonly format?: ChartNumberFormat;
+  readonly columnSpec?: ChartSpec | undefined;
 }
 
 export interface ChartSeries {

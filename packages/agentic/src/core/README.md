@@ -55,6 +55,8 @@ observed twice.
 
 For `page.navigate`, pass the same port to `resolvePageNavigation({ screen, input }, options)`
 and return the resolver's result from your host's `navigate` callback after committing the route.
+An entity route carries the query from the input and the lookup. The screen path's own query is added
+only when the entity opens on that same path.
 The lookup can return the canonical `entityId` when the requested ID is an alias.
 The resolver defers observation and the executor calls it after DOM settling and any scroll to a
 published control. An entity result always reports a selection outcome. Neither a route match nor

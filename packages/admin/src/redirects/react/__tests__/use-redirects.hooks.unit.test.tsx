@@ -329,13 +329,27 @@ describe("useRedirects — injected port (no fetch stub)", () => {
     await waitFor(() => expect(result.current.redirects).toEqual([RULE, second]));
 
     act(() => result.current.onToggleStatus(second));
-    await waitFor(() => expect(result.current.redirects).toEqual([RULE, { ...second, status: "disabled" }]));
-    expect(port.rules).toEqual([RULE, { ...second, status: "disabled" }]);
+    const disabled = { ...second, status: "disabled", version: 2 };
+    await waitFor(() => expect(result.current.redirects).toEqual([RULE, disabled]));
+    expect(port.rules).toEqual([RULE, disabled]);
     await waitFor(() => expect(result.current.saving).toBe(false));
 
     act(() => result.current.onToggleStatus(result.current.redirects![1]!));
-    await waitFor(() => expect(result.current.redirects).toEqual([RULE, second]));
-    expect(port.rules).toEqual([RULE, second]);
+    const enabled = { ...second, version: 3 };
+    await waitFor(() => expect(result.current.redirects).toEqual([RULE, enabled]));
+    expect(port.rules).toEqual([RULE, enabled]);
+  });
+
+  it("refuses to toggle a stale rule and reports the conflict", async () => {
+    const port = createFakeRedirectsPort({ redirects: [RULE] });
+    const { result } = renderHook(() => useRedirects(port, fakeT, fakeLocale), { wrapper });
+    await waitFor(() => expect(result.current.redirects).toEqual([RULE]));
+    await port.updateRedirect({ id: RULE.id }, { toTarget: "/newer" });
+
+    act(() => result.current.onToggleStatus(RULE));
+
+    await waitFor(() => expect(result.current.error?.message).toContain("Someone else changed this"));
+    expect(port.rules).toEqual([{ ...RULE, toTarget: "/newer", version: 2 }]);
   });
 
   it("confirmDelete removes only the confirmed second rule and reloads the list", async () => {

@@ -332,7 +332,9 @@ function timingTabs(context: TabContext): SettingsDialogTab[] {
     // Keyed by tab: the dialog renders only the active panel, unkeyed, so without it React would carry one tab's kind filter, sort and open row into the next.
     const table = read ? <SpeedPanel key={id} t={t} label={label} read={read} kinds={kinds} scope={scope} locale={locale} /> : null;
     const icon = id === "database" ? <QueriesIcon /> : <GaugeIcon />;
-    return [screenTab({ id, label, subtitle, icon, t }, <>{table}{extra}</>)];
+    // Without trace reads the Database tab has no timings to describe, only the queries panel.
+    const shown = read || id !== "database" ? subtitle : "A live view of the app’s queries.";
+    return [screenTab({ id, label, subtitle: shown, icon, t }, <>{table}{extra}</>)];
   });
 }
 

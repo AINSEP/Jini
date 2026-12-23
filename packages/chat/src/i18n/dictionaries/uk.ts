@@ -1,6 +1,12 @@
 import type { ChatDictionary } from './en.js';
 
 export const UK: ChatDictionary = {
+  "Approve: {target}": "Схвалити: {target}",
+  "Deny: {target}": "Відхилити: {target}",
+  "Could not send your decision for {target}.": "Не вдалося надіслати ваше рішення щодо {target}.",
+  "Reply length limit reached": "Досягнуто обмеження довжини відповіді",
+  "Use memory": "Використовувати пам’ять",
+  "Applies to the next message in this chat.": "Застосовується з наступного повідомлення в цьому чаті.",
   "(no return value)": "(немає поверненого значення)",
   "A confirmation is pending human response: \"{title}\". Buttons: {actions}.": "Підтвердження очікує на відповідь користувача: «{title}». Кнопки: {actions}.",
   "A newer message answered this": "На це відповіли в новішому повідомленні",

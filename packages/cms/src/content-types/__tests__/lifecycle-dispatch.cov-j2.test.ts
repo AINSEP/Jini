@@ -47,7 +47,7 @@ test("dispatching 'deprecate' flips active -> deprecated, records the principalK
   assert.equal(result.value.contentType.status, "deprecated");
   assert.equal(result.value.contentType.version, 6);
   assert.equal(h.repo.listRevisions()[0]?.principalKind, "agent");
-  assert.deepEqual(h.events, [{ name: "content_type.deprecated", payload: { workspaceId: "ws-1", key: "recipe" } }]);
+  assert.deepEqual(h.events, [{ name: "content_type.deprecated", actor: { id: "user-1", kind: "agent" }, payload: { workspaceId: "ws-1", key: "recipe" } }]);
   assert.deepEqual(h.teardowns, []);
 });
 
@@ -74,5 +74,5 @@ test("dispatching 'tombstone' flips deprecated -> tombstone, tears down indexes,
   assert.equal(result.value.contentType.status, "tombstone");
   assert.equal(result.value.contentType.tombstonedAt, NOW);
   assert.deepEqual(h.teardowns, [{ workspaceId: "ws-1", contentTypeKey: "recipe" }]);
-  assert.deepEqual(h.events, [{ name: "content_type.tombstoned", payload: { workspaceId: "ws-1", key: "recipe" } }]);
+  assert.deepEqual(h.events, [{ name: "content_type.tombstoned", actor: { id: "user-1", kind: "agent" }, payload: { workspaceId: "ws-1", key: "recipe" } }]);
 });

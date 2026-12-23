@@ -18,9 +18,9 @@
   admin failure channel).
 - `hooks/use-menus.hooks.ts` — `useMenus({ port, t, kit }, _optional = {})`: the host passes its
   menus port, a bound menus-dictionary translator and its `MenusHostKit`.
-- `hooks/use-menu-editor.hooks.ts` — `useMenuEditor({ menuId, dependencies: { port, navigate, t, kit, clipboard?, itemIdSource? } }, _optional = {})`:
+- `hooks/use-menu-editor.hooks.ts` — `useMenuEditor({ menuId, dependencies: { port, navigate, t, kit, clipboard?, itemIdSource?, maxDepth? } }, _optional = {})`:
   the host passes its menus port, its router `navigate`, a bound menus-dictionary translator and its
-  `MenusHostKit`; `clipboard`/`itemIdSource` default to the browser's. Data goes through the admin
+  `MenusHostKit`; `clipboard`/`itemIdSource` default to the browser's. `maxDepth` is the server's menu nesting limit, needed only when the host changed it (default `ADMIN_MENU_DEFAULT_MAX_DEPTH`). Data goes through the admin
   kit (`useCachedLoader`, `useFetchQuery`, `useFetchMutation`, `useDirtyGuard`), so the host mounts
   `AdminKitProvider`. Sub-hooks: `use-menu-editor-state.hooks.ts` (state + setters),
   `use-menu-editor-writes.hooks.ts` (Copy HTML embed, Save), `menu-tree.ts` (pure tree ops).

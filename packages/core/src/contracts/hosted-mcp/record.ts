@@ -33,6 +33,8 @@ export interface ExternalMcpServerRecord {
   /** The Agent Plugin id that auto-provisioned this row, or `null` for an operator-created one.
    * @agent-note Only the trusted plugin provisioner sets this on creation; subsequent saves preserve it and never clear it. */
   provisionedByPluginId: string | null;
+  /** The catalog name this connection was added from. A host that does not store it omits it. */
+  catalogListingId?: string | null | undefined;
   transport: string;
   /** How credentials are obtained. Independent of `transport` — see this file's header. */
   authMode: string;

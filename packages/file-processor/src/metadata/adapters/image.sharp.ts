@@ -13,3 +13,11 @@ export async function stripImageMetadata({ bytes }: { bytes: Uint8Array }, _opti
   if (pages > 1 && orientation && orientation !== 1) throw new Error('Cannot orient an animated image');
   return image.autoOrient().toFormat(format).toBuffer();
 }
+
+/** Decode every frame and discard the pixels, so damaged compressed picture data is reported.
+ * @throws If the codec is missing or cannot decode the image.
+ */
+export async function assertImageDecodes({ bytes }: { bytes: Uint8Array }, _optional = {}): Promise<void> {
+  const { default: sharp } = await loadEngine(() => import('sharp'), 'sharp');
+  await sharp(bytes, { animated: true, failOn: 'warning', limitInputPixels: 32_000_000 }).raw().toBuffer();
+}

@@ -1,3 +1,4 @@
+import { AGENT_TOOL_PRINCIPAL_KIND } from "@jini-ai/core";
 import { requireInputRecord, requireString, type ToolHandler } from "@jini-ai/core";
 import type { PageHtmlRegionPorts } from "@jini-ai/core/contracts/site/html-region-ports";
 import { adaptLegacyAuthorize, requireToolPermission } from "../core/index.js";
@@ -43,7 +44,7 @@ function planPageRegionReplacement({ host, current, id, handle, fragment }: {
       const handle = requireString({ input: input, key: "regionId" });
       const fragment = requirePageAuthoringHtml({ html: requireString({ input: input, key: "html" }) });
       const expectedVersion = requireExpectedVersion({ value: input.expectedVersion, readToolId: "pages_read_html" });
-      const store = routeDeps.pagesHtmlStore({ workspaceId: routeDeps.workspaceId, postId: id, actorId: ctx.principal.id });
+      const store = routeDeps.pagesHtmlStore({ workspaceId: routeDeps.workspaceId, postId: id, actorId: ctx.principal.id, actor: { id: ctx.principal.id, kind: AGENT_TOOL_PRINCIPAL_KIND } });
 
       // A region edit never converts a doc page: its target must already exist in stored HTML.
       const opening = await openPageRegion({ store, id, expectedVersion, missingReason:
@@ -87,7 +88,7 @@ function planPageRegionReplacement({ host, current, id, handle, fragment }: {
       const handle = requireString({ input: input, key: "regionId" });
       const { placement, targetHandle } = parseMovePlacement(input);
       const expectedVersion = requireExpectedVersion({ value: input.expectedVersion, readToolId: "pages_read_html" });
-      const store = routeDeps.pagesHtmlStore({ workspaceId: routeDeps.workspaceId, postId: id, actorId: ctx.principal.id });
+      const store = routeDeps.pagesHtmlStore({ workspaceId: routeDeps.workspaceId, postId: id, actorId: ctx.principal.id, actor: { id: ctx.principal.id, kind: AGENT_TOOL_PRINCIPAL_KIND } });
 
       const opening = await openPageRegion({ store, id, expectedVersion, missingReason:
         `'${id}' has no bespoke HTML body to move a region of. Either it is a post (posts are edited with ` +

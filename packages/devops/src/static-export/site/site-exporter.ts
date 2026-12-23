@@ -206,7 +206,7 @@ function finishExportReport({ report, outputDir, publicOrigin, publicUrl, basePa
 }) {
   // Jini's reference scan diagnoses retained broken links; it does not remove them. A dropped
   // reference must be backed by an actual removal. Download-only removals are recorded by static-copy.
-  const result = { ...report, ...(consentWarning ? { consentWarning } : {}), outputDir, droppedReferences: [], ...(publicOrigin ? { publicOrigin } : {}),
+  const result = { ...report, ...(consentWarning ? { consentWarning } : {}), outputDir, droppedReferences: [], droppedReferenceCount: 0, ...(publicOrigin ? { publicOrigin } : {}),
     ...ignoredBasePathNotice({ publicUrl, basePath, warning: report.basePathRewriteWarning }) };
   if (themeCount === 1) return result;
   const themePreview = themePreviewExportSize({ report, themeCount });

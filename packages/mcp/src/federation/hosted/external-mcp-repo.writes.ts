@@ -35,6 +35,8 @@ export function toRow({ record, pointers }: { record: ExternalMcpServerRecord; p
     args: record.args,
     // Leave the column out for old schemas unless this record has used a working directory.
     ...(record.cwd === undefined ? {} : { cwd: record.cwd }),
+    // Likewise: only a record that carries a catalog name needs the column.
+    ...(record.catalogListingId === undefined ? {} : { catalog_listing_id: record.catalogListingId }),
     allowed_tool_names: record.allowedToolNames,
     write_allowed_tool_names: record.writeAllowedToolNames,
     write_grants_updated_by_principal_id: record.writeGrantsUpdatedByPrincipalId,

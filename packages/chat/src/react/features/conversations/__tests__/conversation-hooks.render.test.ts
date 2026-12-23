@@ -303,13 +303,13 @@ test('useStoredConversations: returns the same shape as before, with actions tha
   const hook = renderConversations(t, bridge);
   await settle();
   const first = hook.current();
-  assert.deepEqual(Object.keys(first).sort(), ['activeId', 'conversations', 'create', 'initialMessages', 'onMessagesChange', 'paneKey', 'remove', 'rename', 'select']);
+  assert.deepEqual(Object.keys(first).sort(), ['activeId', 'conversations', 'create', 'initialMessages', 'onMessagesChange', 'paneKey', 'queueMemory', 'remove', 'rename', 'select']);
   act(() => first.select('a'));
   await settle();
   hook.rerender();
   const second = hook.current();
   assert.deepEqual([second.activeId, second.paneKey, second.initialMessages.map((m) => m.id)], ['a', 'a', ['a-m1']], 'controller state reaches the render');
-  for (const name of ['select', 'create', 'remove', 'rename', 'onMessagesChange'] as const) {
+  for (const name of ['select', 'create', 'remove', 'rename', 'onMessagesChange', 'queueMemory'] as const) {
     assert.equal(second[name], first[name], `${name} is stable`);
   }
 });

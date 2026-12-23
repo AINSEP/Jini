@@ -38,6 +38,8 @@ export interface ExportReport {
   /** Site-relative references missing from written HTML's output, deduped per page + URL (ignoring
    * queries/fragments and the export base path). At most 200 entries; a full list may be truncated at that cap. */
   droppedReferences: DroppedReference[];
+  /** Total unique dropped references, including those beyond the sample cap. Older reports may omit it. */
+  droppedReferenceCount?: number;
   basePath?: string;
   basePathRewriteWarning?: string;
 }

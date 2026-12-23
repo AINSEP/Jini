@@ -267,4 +267,5 @@ test('an unreadable saved authenticator refuses sign-in before verifying a code'
   expect(events).toEqual(['no-store', 'rate']);
   expect(verify).not.toHaveBeenCalled();
   expect(await f.sessions()).toEqual([]);
+  expect(f.pending().find(proof => proof.purpose === 'login')?.attempts).toBe(1);
 });

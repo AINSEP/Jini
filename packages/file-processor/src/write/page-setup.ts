@@ -87,7 +87,7 @@ function formatBody(parent: Ast.ParentNode, format: 'docx' | 'pdf'): void {
 }
 
 function region({ input, node, budget }: { input: string | undefined; node: Ast.Element | undefined; budget: WriteBudget }): string {
-  if (input !== undefined) return cleanDocxHtml({ source: input, maxBlocks: budget.maxBlocks });
+  if (input !== undefined) return cleanDocxHtml({ source: input, maxBlocks: budget.maxBlocks, externalLinks: true });
   return node ? serialize(node) : '';
 }
 
@@ -120,7 +120,8 @@ export function preparePagedHtml(
   checkInputSize(document, budget, format);
   const { html, page = {} } = document;
   // Conversion can fetch images. Allow only verified inline raster data, and strip active HTML and CSS.
-  const fragment = parseFragment(cleanDocxHtml({ source: html, maxBlocks: budget.maxBlocks, paged: true }));
+  // Links are not fetched, so web and mail links stay.
+  const fragment = parseFragment(cleanDocxHtml({ source: html, maxBlocks: budget.maxBlocks, paged: true, externalLinks: true }));
   const embedded = readSetup(fragment);
   const geometry = pageGeometry(page, embedded);
   formatBody(fragment, format);

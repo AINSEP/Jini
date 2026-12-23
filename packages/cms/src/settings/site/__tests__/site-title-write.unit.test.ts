@@ -26,7 +26,9 @@ function definition(namespace: string, key: string): SettingDefinitionRecord {
 }
 
 function fixture(extra: SettingDefinitionRecord[] = []) {
-  const repo = new InMemorySettingsRepo({ definitions: [definition("host.policy", "locked"), definition("core.comments", "provider"), ...extra] });
+  // The locked setting declares every scope, so a reset at any scope can reach it.
+  const locked = { ...definition("host.policy", "locked"), scopes: 7 };
+  const repo = new InMemorySettingsRepo({ definitions: [locked, definition("core.comments", "provider"), ...extra] });
   let next = 0;
   const deps = {
     repo, clock: { nowIso: () => NOW, nowMs: () => Date.parse(NOW) }, ids: { newId: () => `id-${(next += 1)}` },
@@ -173,4 +175,22 @@ test("namespace reset lists the partition by scope, falling back to the caller's
   await reset({ namespace: "ws.only", scope: "global", workspaceId: WS });
   await assert.rejects(refuseDedicatedSettingReset({ repo: f.repo, input: { namespace: "host.policy", scope: "global", workspaceId: WS }, writePolicies: f.writePolicies }),
     (error: unknown) => error instanceof ForbiddenError && error.message === "Use the host's dedicated path.");
+});
+
+test("a workspace reset is refused for a platform-defined dedicated key and nothing is written", async () => {
+  const ordinary = { ...definition("host.policy", "open"), workspaceId: WS, settingId: "host.policy.open.ws" };
+  const f = fixture([ordinary]);
+  await set({ deps: f.deps, input: { ...f.input, key: "open", value: "kept" }, writePolicies: f.writePolicies });
+  await assert.rejects(resetNamespace({ deps: f.deps, input: { ...f.input }, keysInNamespace: ["open", "locked"], writePolicies: f.writePolicies }), ForbiddenError);
+  assert.equal((await f.repo.getWorkspaceValue({ workspaceId: WS, settingId: ordinary.settingId }))?.valueJson, "kept");
+});
+
+test("a reset at a scope the dedicated setting does not have is allowed", async () => {
+  const f = fixture([{ ...definition("host.workspace", "locked"), scopes: 2 }]);
+  const writer: DedicatedSettingsWriter = { namespace: "host.workspace", key: "locked", permissionOverride: "host.manage", reason: "Workspace path only." };
+  const reset = (scope: "workspace" | "user") => refuseDedicatedSettingReset({
+    repo: f.repo, input: { namespace: "host.workspace", scope, workspaceId: WS }, writePolicies: { dedicatedWriters: [writer] },
+  });
+  await reset("user");
+  await assert.rejects(reset("workspace"), ForbiddenError);
 });

@@ -5,7 +5,7 @@ import {
   type VaultRepoPort,
 } from '@jini-ai/core/contracts/vault';
 import type { KeyAttachments, SiteGrantedVault } from '@jini-ai/core/contracts/site/project-key-attachments';
-export type AttachedVaultFailure = { kind: "list" } | { kind: "find" | "label"; error: unknown };
+export type AttachedVaultFailure = { kind: "list" | "find" | "label"; error: unknown };
 
 function createGrantedVaultFind({ vault, siteId, attachments, policy }: Parameters<typeof attachedOnlyVault>[0]): VaultRepoPort['find'] {
   return async (input, options) => {
@@ -33,8 +33,8 @@ export function attachedOnlyVault({ vault, siteId, attachments, policy }: {
   const find: VaultRepoPort['find'] = createGrantedVaultFind({ vault, siteId, attachments, policy });
   async function granted({ workspaceId }: { workspaceId: string }): Promise<VaultRecord[]> {
     const rows: VaultRecord[] = [];
-    for (const id of await attachments.keysFor({ siteId }).catch(() => {
-      policy.report({ kind: "list" });
+    for (const id of await attachments.keysFor({ siteId }).catch((error: unknown) => {
+      policy.report({ kind: "list", error });
       return [];
     })) {
       const row = await find({ workspaceId, id });

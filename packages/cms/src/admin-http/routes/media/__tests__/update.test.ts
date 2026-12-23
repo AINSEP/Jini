@@ -72,7 +72,7 @@ describe("mediaUpdateRoute", () => {
     });
     const captions = { assetId: track.id, srclang: "pt-BR", label: "Português" };
     expect(await run({ captions, expectedVersion: 3 }, deps)).toMatchObject({ value: { media: { captions, version: 4 } } });
-    expect(await refusalOf(() => run({ captions: null, expectedVersion: 3 }, deps))).toMatchObject({ status: 409 });
+    expect(await refusalOf(() => run({ captions: null, expectedVersion: 3 }, deps))).toMatchObject({ status: 409, body: { code: "VERSION_CONFLICT", currentVersion: 4 } });
     expect(await run({ captions: null, expectedVersion: 4 }, deps)).toMatchObject({ value: { media: { captions: null, version: 5 } } });
   });
 

@@ -124,7 +124,7 @@ test("the other moved maps keep their ids and approval classes", () => {
     "observability_run_self_test edit/direct",
     "observability_read_timings read/direct",
     "observability_read_slowest read/direct",
-    "observability_clear_trace delete/plan",
+    "observability_clear_trace delete/policy",
     "observability_read_examples read/direct",
     "observability_read_trace_spans read/direct",
     "observability_read_launches read/direct",

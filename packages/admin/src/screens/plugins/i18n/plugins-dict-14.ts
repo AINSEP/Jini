@@ -24,6 +24,7 @@ export const PLUGINS_DICT_PART_14: Record<string, Record<string, string>> = {
     "Saved — leave blank to keep": "Enregistré — laissez vide pour conserver",
     "failed to load plugin settings": "impossible de charger les paramètres du plugin",
     "failed to save plugin settings": "impossible d'enregistrer les paramètres du plugin",
+    "These settings were changed elsewhere, so nothing was saved. Your entries are kept, and the other fields now show the latest saved values. Check them, then save again.": "Ces paramètres ont été modifiés ailleurs, rien n'a donc été enregistré. Vos saisies sont conservées et les autres champs affichent désormais les dernières valeurs enregistrées. Vérifiez-les, puis enregistrez à nouveau.",
     "Custom…": "Personnalisé…",
     "Custom {label}": "{label} personnalisé",
     // Agent Plugin compatibility, dependents and explicit update (2026-10-21).

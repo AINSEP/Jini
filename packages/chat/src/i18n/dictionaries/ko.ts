@@ -1,6 +1,12 @@
 import type { ChatDictionary } from './en.js';
 
 export const KO: ChatDictionary = {
+  "Approve: {target}": "승인: {target}",
+  "Deny: {target}": "거부: {target}",
+  "Could not send your decision for {target}.": "{target}에 대한 결정을 보낼 수 없습니다.",
+  "Reply length limit reached": "답변이 길이 제한에 도달했습니다",
+  "Use memory": "메모리 사용",
+  "Applies to the next message in this chat.": "이 채팅의 다음 메시지부터 적용됩니다.",
   "(no return value)": "(반환값 없음)",
   "A confirmation is pending human response: \"{title}\". Buttons: {actions}.": "사용자 확인을 기다리는 중: “{title}”. 버튼: {actions}.",
   "A newer message answered this": "더 최근 메시지에서 답변했습니다",

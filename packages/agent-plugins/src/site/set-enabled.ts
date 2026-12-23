@@ -72,6 +72,8 @@ export async function setAgentPluginEnabled(input: SetAgentPluginEnabledInput & 
   readonly lifecycle?: Pick<ReturnType<typeof createAgentPluginLifecycle>, "setAgentPluginEnabled">;
   /** A system enable (a sign-in's connect defaults): same checks, but an operator's own "off" stays (Jini's conditional write). */
   readonly unlessOperatorDisabled?: boolean;
+  /** Skip cross-plugin dependency warnings when the caller does not show them. */
+  readonly includeDependencyWarnings?: boolean;
 } = {}): Promise<SetAgentPluginEnabledResult> {
   const { lifecycles, createLifecycle, bindProviderFacePorts, AgentPluginLinkedError } = input;
   // A provider plugin's assistant face has no switch of its own (`provider-plugin-link.ts`).
@@ -80,7 +82,11 @@ export async function setAgentPluginEnabled(input: SetAgentPluginEnabledInput & 
   if (providerPluginId !== undefined) {
     throw new AgentPluginLinkedError({ pluginId: input.pluginId, providerPluginId });
   }
-  const conditional = options.unlessOperatorDisabled ? { unlessOperatorDisabled: true } : {};
+  const { unlessOperatorDisabled, includeDependencyWarnings } = options;
+  const conditional = {
+    ...(unlessOperatorDisabled ? { unlessOperatorDisabled: true } : {}),
+    ...(includeDependencyWarnings === undefined ? {} : { includeDependencyWarnings }),
+  };
   let lifecycle = options.lifecycle ?? lifecycles.get(input.agentPluginLayout);
   if (!lifecycle) {
     const created = createLifecycle({ layout: input.agentPluginLayout });

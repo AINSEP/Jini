@@ -7,7 +7,7 @@ export interface MediaGridProps {
   readonly api: MediaCardProps['api'];
   readonly busy?: boolean;
   readonly folderDrag?: boolean;
-  readonly emptyLabel?: string;
+  readonly emptyLabel?: string | undefined;
 }
 export function useMediaGrid(props: MediaGridProps, _optional: Record<string, never> = {}) {
   const handles = mediaRowHandles({ media: props.actions.map(action => action.item) });

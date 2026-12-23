@@ -1,3 +1,4 @@
+import { fromThrown, type FailureRecord } from '@jini-ai/core/redaction';
 import { OAUTH_PROTOCOL_ERROR_CODES } from './protocol-error-codes.js';
 import type { DynamicClientRegistrationDeps, DynamicClientRegistrationInput } from '@jini-ai/core/contracts/oauth';
 export type { DynamicClientRegistrationDeps, DynamicClientRegistrationInput } from '@jini-ai/core/contracts/oauth';
@@ -15,6 +16,8 @@ import type { OAuthClientAuthMethod, RegisteredOAuthClient } from '@jini-ai/core
 import { createOAuthCustomFetch } from './guarded-transport.js';
 export type { RegisteredOAuthClient } from '@jini-ai/core/contracts/oauth';
 const DEFAULT_REGISTRATION_TIMEOUT_MS = 15000;
+const MAX_CLIENT_NAME_LENGTH = 100;
+const FALLBACK_CLIENT_NAME = 'OAuth client';
 const SUPPORTED_AUTH_METHODS: readonly OAuthClientAuthMethod[] = ["none", "client_secret_post", "client_secret_basic"];
 function readOptionalNumber(value: unknown): number | null {
     return typeof value === "number" && Number.isFinite(value) ? value : null;
@@ -47,26 +50,31 @@ export async function registerOAuthClientDynamically(requiredArgs: OAuthRequired
     }, { unreachable: {
         message: `could not reach the client registration endpoint at ${endpoint.host}`,
         operatorAction: 'Check network access to this server, then try connecting again. Nothing was retried automatically.' } });
+    let failure: FailureRecord | undefined;
     try {
         // This opaque issuer is transport metadata, never a trusted identity or discovery URL.
         const response = await dynamicClientRegistrationRequest({
             issuer: 'urn:jini:oauth:transport-only', registration_endpoint: endpoint.href,
         }, registrationMetadata({ input }), {
             ...(input.initialAccessToken === undefined ? {} : { initialAccessToken: input.initialAccessToken }),
-            [allowInsecureRequests]: endpoint.protocol === 'http:', [customFetch]: async (url, options) => adaptOAuthResponse({ response: await guardedFetch(url, options) }, {
-                successStatus: 201,
-                project(body) {
-                    // Some providers omit secret expiry; preserve facade compatibility before upstream validation.
-                    if (typeof body.client_secret === 'string' && body.client_secret_expires_at === undefined)
-                        body.client_secret_expires_at = 0;
-                },
-            }),
+            [allowInsecureRequests]: endpoint.protocol === 'http:', [customFetch]: async (url, options) => {
+                const response = await guardedFetch(url, options);
+                return adaptOAuthResponse({ response }, {
+                    successStatus: 201,
+                    project(body) {
+                        failure = providerReason({ body, status: response.status }, input);
+                        // Some providers omit secret expiry; preserve facade compatibility before upstream validation.
+                        if (typeof body.client_secret === 'string' && body.client_secret_expires_at === undefined)
+                            body.client_secret_expires_at = 0;
+                    },
+                });
+            },
         });
         const client = await processDynamicClientRegistrationResponse(response);
         return projectRegisteredClient({ client, input });
     } catch (error) {
         if (guardedFetch.failure) throw guardedFetch.failure.error;
-        throw registrationError({ error, status: guardedFetch.status }, optionalArgs);
+        throw registrationError({ error, status: guardedFetch.status, failure }, optionalArgs);
     }
 }
 
@@ -87,9 +95,25 @@ function projectRegisteredClient({ client, input }: {
     };
 }
 
+/** Some providers accept only letters, numbers, spaces and hyphens in a client name and refuse the
+ * whole registration otherwise. Only the name sent is reduced; the caller's label and the cache
+ * identity keep the original, so saved registrations are still found. */
+function registrationClientName({ displayName }: { displayName: string }): string {
+    const name = displayName.normalize('NFKD').replace(/\p{M}/gu, '')
+        .replace(/[^a-z0-9-]+/gi, ' ').trim().slice(0, MAX_CLIENT_NAME_LENGTH).trim();
+    return /[a-z0-9]/i.test(name) ? name : FALLBACK_CLIENT_NAME;
+}
+
+/** The provider's own words, masked and length-limited, for the diagnostic record only. */
+function providerReason({ body, status }: { body: Record<string, unknown>; status: number },
+    input: Pick<DynamicClientRegistrationInput, 'initialAccessToken'>): FailureRecord | undefined {
+    if (typeof body.error_description !== 'string') return undefined;
+    return fromThrown({ error: { status, message: body.error_description } }, { exactSecrets: [input.initialAccessToken] });
+}
+
 function registrationMetadata({ input }: { input: DynamicClientRegistrationDeps & DynamicClientRegistrationInput }) {
     return {
-        client_name: input.options.clientDisplayName, software_id: input.options.softwareId,
+        client_name: registrationClientName({ displayName: input.options.clientDisplayName }), software_id: input.options.softwareId,
         redirect_uris: [...input.options.redirectUris],
         grant_types: [...(input.grantTypes ?? ['authorization_code', 'refresh_token'])],
         response_types: [...(input.responseTypes ?? ['code'])],
@@ -98,23 +122,25 @@ function registrationMetadata({ input }: { input: DynamicClientRegistrationDeps 
     };
 }
 
-function registrationRejected({ status, bodyError }: { status: number | undefined; bodyError?: ResponseBodyError },
+function registrationRejected({ status, bodyError, failure }: {
+    status: number | undefined; bodyError?: ResponseBodyError; failure: FailureRecord | undefined;
+},
     optionalArgs: Pick<DynamicClientRegistrationInput, 'messages'> = {}): OAuthError {
     const recognized = bodyError !== undefined && OAUTH_PROTOCOL_ERROR_CODES.has(bodyError.error);
     return new OAuthError({
         code: 'OAUTH_PROVIDER_REJECTED',
         message: `the authorization server refused the client registration (HTTP ${status}${recognized ? `, ${bodyError.error}` : ''})`,
         operatorAction: (optionalArgs.messages ?? defaultOAuthMessages).registrationRejectedAction,
-    }, bodyError ? { providerErrorCode: recognized ? bodyError.error : 'invalid_provider_error' } : {});
+    }, { failure, ...(bodyError ? { providerErrorCode: recognized ? bodyError.error : 'invalid_provider_error' } : {}) });
 }
 
 /** Transport failure precedence remains in the caller; protocol failures retain facade text. */
-function registrationError({ error, status }: { error: unknown; status: number | undefined },
+function registrationError({ error, status, failure }: { error: unknown; status: number | undefined; failure: FailureRecord | undefined },
     optionalArgs: Pick<DynamicClientRegistrationInput, 'messages'> = {}): OAuthError {
     if (error instanceof OAuthError) return error;
-    if (error instanceof ResponseBodyError) return registrationRejected({ status, bodyError: error }, optionalArgs);
+    if (error instanceof ResponseBodyError) return registrationRejected({ status, bodyError: error, failure }, optionalArgs);
     if (error instanceof OperationProcessingError && error.code === RESPONSE_IS_NOT_CONFORM) {
-        return registrationRejected({ status }, optionalArgs);
+        return registrationRejected({ status, failure }, optionalArgs);
     }
     return malformedRegistrationError({ error });
 }

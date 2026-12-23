@@ -49,7 +49,7 @@ function InstalledEntry({ targeted, children }: { targeted: boolean; children: R
 
 export function InstalledList({ context, showFailures }: { context: ConnectorsTabContext; showFailures: boolean }) {
   const { installer, curated, catalog, copy, targetServerId, errorText } = context;
-  const listings = [...curated, ...catalog.listings];
+  const listings = [...curated, ...catalog.listings, ...(context.savedListings ?? [])];
   const cards = installer.installed.map((row) => ({ row, card: resolveInstalled(row, listings, installer) }));
   const failed = cards.find(({ row, card }) => failedOn(installer, row.id, card.listing.id))?.row.id;
   const alert = <InstallerAlert installer={installer} copy={copy} errorText={errorText} />;

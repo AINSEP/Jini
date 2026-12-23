@@ -1,5 +1,6 @@
 import { SECRET_SHAPE_PATTERNS } from './secret-shapes.js';
-import { PATTERNS, CATEGORY, CARD_CANDIDATE, API_KEY_HEADER, API_KEY_QUERY, SHORT_BEARER_RE, NON_BEARER_AUTH_RE, CUSTOM_AUTH_HEADER_RE, COOKIE_HEADER_RE, PROVIDER_API_KEY_QUERY, URL_CREDENTIALS_RE, HTTP_URL_PATH_RE, URL_PATH_CREDENTIAL_RE, SIGNED_QUERY_RE, URL_SECRET_PARAM_RE, LABELED_URL_PARAM_NAME_RE, OPAQUE_TOKEN_RE, NON_SECRET_TOKEN_RE, EPOCH_TIME_RE, NO_AREA_CODE_RE, ENCODED_URL_CREDENTIALS_RE, CLOSED_STRING_RE, BARE_DELIMITER_RE, COMPLETE_HOST_RE, COMPLETE_AUTHORITY_RE, USER_AND_PORT_RE, PORT_RE, HOST_PREFIX_RE, HOST_WITH_PORT_RE, isMaskedValue, type SecretRedactionPattern, type SecretRedactionOptions } from './redaction-patterns.js';
+import { PATTERNS, CATEGORY, CARD_CANDIDATE, API_KEY_HEADER, API_KEY_QUERY, SHORT_BEARER_RE, NON_BEARER_AUTH_RE, CUSTOM_AUTH_HEADER_RE, COOKIE_HEADER_RE, LONGER_COOKIE_HEADER_RE, PROVIDER_API_KEY_QUERY, URL_CREDENTIALS_RE, HTTP_URL_PATH_RE, URL_PATH_CREDENTIAL_RE, SIGNED_QUERY_RE, URL_SECRET_PARAM_RE, LABELED_URL_PARAM_NAME_RE, OPAQUE_TOKEN_RE, NON_SECRET_TOKEN_RE, EPOCH_TIME_RE, NO_AREA_CODE_RE, ENCODED_URL_CREDENTIALS_RE, CLOSED_STRING_RE, BARE_DELIMITER_RE, COMPLETE_HOST_RE, COMPLETE_AUTHORITY_RE, USER_AND_PORT_RE, PORT_RE, HOST_PREFIX_RE, HOST_WITH_PORT_RE, isMaskedValue, type SecretRedactionPattern, type SecretRedactionOptions } from './redaction-patterns.js';
+import { secretNamePosition } from './redaction-label-names.js';
 import { collectMatches, trailingValue, type Span, type AddSpan, type SpanPass } from './redaction-spans.js';
 import { collectLabeledSecrets, collectEmptyQuotedAssignments } from './redaction-labels.js';
 import { collectExactSecrets } from './redaction-exact-secrets.js';
@@ -246,7 +247,7 @@ function collectKeyedCredentials(pass: SpanPass & { hints: ReadonlySet<number> }
     },
   });
   collectMatches({ pass, regex: NON_BEARER_AUTH_RE, spanOf: trailingValue({ category: CATEGORY.labeledSecret, group: 1 }) });
-  collectMatches({ pass, regex: COOKIE_HEADER_RE, spanOf: trailingValue({ category: CATEGORY.labeledSecret, group: 1 }) });
+  collectCookieHeaders(pass);
   collectUrlSecretParams(pass);
 }
 
@@ -256,6 +257,16 @@ function withoutQuoteEscape({ text, value, start }: { text: string; value: strin
   let kept = value.length;
   while (value[kept - 1] === '\\') kept -= 1;
   return (value.length - kept) % 2 === 1 ? value.slice(0, kept) : value;
+}
+
+/** A cookie header's whole line is one value, under the plain name or a longer one. */
+function collectCookieHeaders(pass: SpanPass): void {
+  const spanOf = trailingValue({ category: CATEGORY.labeledSecret, group: 1 });
+  collectMatches({ pass, regex: COOKIE_HEADER_RE, spanOf });
+  collectMatches({
+    pass, regex: LONGER_COOKIE_HEADER_RE,
+    spanOf: (match, index) => secretNamePosition({ text: pass.text, index }) === 'ending' ? spanOf(match, index) : undefined,
+  });
 }
 
 /** Keep quotes and neighboring fields intact when masking a credential-named custom header. */

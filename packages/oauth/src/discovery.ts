@@ -217,6 +217,12 @@ function safeAdvertisedIssuers({ metadata, guard }: { metadata: DiscoveredProtec
     });
 }
 
+/** RFC 8414 section 2: a server that omits the field supports these two. A published list, even an
+ * empty or malformed one, is read as written. */
+function readGrantTypes({ value }: { value: unknown }): readonly string[] {
+    return value === undefined ? ['authorization_code', 'implicit'] : readStringArray({ value });
+}
+
 /** Narrow only after the caller has applied issuer policy to the unmodified document. */
 function projectAuthorizationServerMetadata({ document, requiredArgs }: {
     document: Record<string, unknown>; requiredArgs: OAuthDiscoveryDeps & { readonly issuer: string };
@@ -228,7 +234,7 @@ function projectAuthorizationServerMetadata({ document, requiredArgs }: {
         authorizationEndpoint: readDiscoveredEndpoint(document, 'authorization_endpoint', requiredArgs.guard),
         deviceAuthorizationEndpoint: readDiscoveredEndpoint(document, 'device_authorization_endpoint', requiredArgs.guard),
         registrationEndpoint: readDiscoveredEndpoint(document, 'registration_endpoint', requiredArgs.guard),
-        scopesSupported: readStringArray({ value: document.scopes_supported }), grantTypesSupported: readStringArray({ value: document.grant_types_supported }),
+        scopesSupported: readStringArray({ value: document.scopes_supported }), grantTypesSupported: readGrantTypes({ value: document.grant_types_supported }),
         codeChallengeMethodsSupported: readStringArray({ value: document.code_challenge_methods_supported }),
         tokenEndpointAuthMethodsSupported: readStringArray({ value: document.token_endpoint_auth_methods_supported }),
     };

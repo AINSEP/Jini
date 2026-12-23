@@ -106,6 +106,17 @@ describe("createMcpRosterChangeBus", () => {
     expect(bCalls).toBe(1);
   });
 
+  test("the error factory is told the cause, and a timeout apart from a listener failure", async () => {
+    const seen: { cause: unknown; timedOut: boolean }[] = [];
+    const bus = createMcpRosterChangeBus({ createLoweringError: (failure) => { seen.push(failure); return new FakeLoweringError(); }, defaultWaitMs: 10 });
+    const cause = new Error("cleanup failed");
+    bus.on({ key: "k", listener: () => { throw cause; } });
+    await expect(bus.notify({ lowered: { agentIds: ["claude"] } })).rejects.toBeInstanceOf(FakeLoweringError);
+    bus.on({ key: "k", listener: () => new Promise<void>(() => undefined) });
+    await expect(bus.notify({ lowered: { agentIds: ["claude"] } })).rejects.toBeInstanceOf(FakeLoweringError);
+    expect(seen).toEqual([{ cause, timedOut: false }, { cause: expect.any(Error), timedOut: true }]);
+  });
+
   test("reset clears every listener", async () => {
     const bus = newBus();
     let calls = 0;

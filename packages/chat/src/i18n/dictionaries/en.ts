@@ -1,5 +1,11 @@
 /** Chat-owned copy, including labels selected through rules and runtime state. */
 export const EN = {
+  "Approve: {target}": "Approve: {target}",
+  "Deny: {target}": "Deny: {target}",
+  "Could not send your decision for {target}.": "Could not send your decision for {target}.",
+  "Reply length limit reached": "Reply length limit reached",
+  "Use memory": "Use memory",
+  "Applies to the next message in this chat.": "Applies to the next message in this chat.",
   "(no return value)": "(no return value)",
   "A confirmation is pending human response: \"{title}\". Buttons: {actions}.": "A confirmation is pending human response: \"{title}\". Buttons: {actions}.",
   "A newer message answered this": "A newer message answered this",

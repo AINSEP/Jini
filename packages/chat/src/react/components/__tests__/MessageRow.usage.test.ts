@@ -10,7 +10,9 @@ afterEach(cleanup);
 it('lets terminal failure and pending answers take precedence over model stop reasons', () => {
   const usage: ChatUsageSummary = { kind: 'usage', stopReason: 'end_turn' };
   expect(usageEndLabel({ usage })).toBe('Done');
-  expect(usageEndLabel({ usage: { ...usage, stopReason: 'max_tokens' } })).toBe('Interrupted');
+  for (const stopReason of ['output_limit', 'max_tokens', 'max_output_tokens', 'length']) {
+    expect(usageEndLabel({ usage: { ...usage, stopReason } })).toBe('Reply length limit reached');
+  }
   expect(usageEndLabel({ usage: { ...usage, stopReason: 'error' } })).toBe('Failed');
   expect(usageEndLabel({ usage: { ...usage, stopReason: 'error' }, awaitingAnswer: true })).toBe('Waiting for your answer');
   expect(usageEndLabel({ usage, awaitingAnswer: true, message: { id: 'm', role: 'assistant', content: '', runStatus: 'failed' } })).toBe('Failed');

@@ -1,6 +1,6 @@
 import type { JsonValue } from "@jini-ai/core/primitives";
 import {
-  clear as clearSettingValue, resetNamespace as resetSettingNamespace, ForbiddenError, resolveDefinitionRaw, set as setSettingValue, ValueValidationFailedError,
+  clear as clearSettingValue, listNamespaceResetKeys, resetNamespace as resetSettingNamespace, ForbiddenError, resolveDefinitionRaw, set as setSettingValue, ValueValidationFailedError,
   type ClearValueRequired, type ResetNamespaceRequired, type SettingsRepoPort, type SetValueRequired, type SettingsValueWriteOptions,
 } from "@jini-ai/core/settings";
 
@@ -153,23 +153,25 @@ export async function refuseDedicatedSettingClear(required: {
 }
 
 /**
- * A namespace reset loops `clear` over every key its scope's partition lists for the namespace, alias
- * rows included, without this host's chokepoint, so the same keys are resolved here first and the
- * whole reset is refused before any write when one has a dedicated writer. The partition rule is the
- * CMS adapter's own (Jini `packages/core/src/settings/cms-adapter.ts`).
+ * A namespace reset loops `clear` without this host's chokepoint, so the keys it can touch are
+ * checked here first and the whole reset is refused before any write when one has a dedicated
+ * writer. The keys come from the same selection the CMS adapter's reset uses
+ * ({@link listNamespaceResetKeys}). Saved values are not consulted: a dedicated key is refused
+ * whether or not anything is stored for it. A setting without the requested scope is not in reach.
  *
- * @throws {ForbiddenError} When a key the reset would clear has a dedicated writer.
- * @complexity O(d) over the partition's definitions, plus one bounded alias resolution per namespace key.
+ * @throws {ForbiddenError} When a key the reset can touch has a dedicated writer.
+ * @complexity O(definitions + keys) repository reads.
  */
 export async function refuseDedicatedSettingReset(required: {
   repo: SettingsRepoPort; input: Pick<ResetNamespaceRequired["input"], "namespace" | "scope" | "workspaceId" | "authWorkspaceId">;
   writePolicies: SiteSettingsWritePolicies;
 }, _optional = {}): Promise<void> {
   const { repo, input, writePolicies } = required;
-  const workspaceId = input.scope === "global" ? null : input.workspaceId ?? input.authWorkspaceId ?? null;
-  const definitions = await repo.listActiveDefinitions({ workspaceId });
-  for (const definition of definitions.filter((d) => d.namespace === input.namespace)) {
-    await refuseDedicatedSettingClear({ repo, writePolicies, input: { namespace: definition.namespace, key: definition.key, scope: input.scope, workspaceId: workspaceId ?? undefined } });
+  const { namespace, scope } = input;
+  const workspaceId = input.workspaceId ?? input.authWorkspaceId ?? null;
+  for (const { definition } of await listNamespaceResetKeys({ repo, namespace, scope, workspaceId })) {
+    const writer = dedicatedWriter({ definition, writePolicies });
+    if (writer) throw new ForbiddenError(writer.reason);
   }
 }
 

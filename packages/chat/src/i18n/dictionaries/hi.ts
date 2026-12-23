@@ -1,6 +1,12 @@
 import type { ChatDictionary } from './en.js';
 
 export const HI: ChatDictionary = {
+  "Approve: {target}": "मंज़ूर करें: {target}",
+  "Deny: {target}": "अस्वीकार करें: {target}",
+  "Could not send your decision for {target}.": "{target} पर आपका निर्णय नहीं भेजा जा सका।",
+  "Reply length limit reached": "जवाब की लंबाई की सीमा पूरी हुई",
+  "Use memory": "मेमोरी का उपयोग करें",
+  "Applies to the next message in this chat.": "इस चैट के अगले संदेश से लागू होगा।",
   "(no return value)": "(कोई वापसी मान नहीं)",
   "A confirmation is pending human response: \"{title}\". Buttons: {actions}.": "पुष्टि के लिए उपयोगकर्ता के जवाब का इंतज़ार है: “{title}”। बटन: {actions}।",
   "A newer message answered this": "इसका जवाब एक नए संदेश में दिया गया",

@@ -100,8 +100,8 @@ export function createFakeRedirectsPort(options: { redirects?: LegacyRedirect[];
     async updateRedirect(target, patch = {}) {
       const index = rows.findIndex(row => row.id === target.id);
       const row = await memory().updateRedirect(target, patch);
-      // The original fake only changes supplied fields; retain that fixture contract verbatim.
-      const updated = { ...rows[index]!, ...patch, id: row.id } as LegacyRedirect;
+      // Keep fixture-only fields while exposing the version returned by the adapter.
+      const updated = { ...rows[index]!, ...row };
       rows[index] = updated; return { data: updated };
     },
     async tombstoneRedirect(id) {

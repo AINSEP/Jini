@@ -24,6 +24,7 @@ export const PLUGINS_DICT_PART_9: Record<string, Record<string, string>> = {
     "Saved — leave blank to keep": "محفوظ — اتركه فارغًا للإبقاء عليه",
     "failed to load plugin settings": "تعذّر تحميل إعدادات الإضافة",
     "failed to save plugin settings": "تعذّر حفظ إعدادات الإضافة",
+    "These settings were changed elsewhere, so nothing was saved. Your entries are kept, and the other fields now show the latest saved values. Check them, then save again.": "تم تغيير هذه الإعدادات في مكان آخر، لذلك لم يتم حفظ أي شيء. تم الاحتفاظ بما أدخلته، وتعرض الحقول الأخرى الآن أحدث القيم المحفوظة. راجعها ثم احفظ مرة أخرى.",
     "Custom…": "مخصص…",
     "Custom {label}": "{label} مخصص",
     // Agent Plugin compatibility, dependents and explicit update (2026-10-21).
