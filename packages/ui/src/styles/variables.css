@@ -249,6 +249,9 @@
   --jini-file-icon-shell: var(--jini-theme-file-icon-shell, oklch(64% 0.12 145));
   --jini-status-complete-ink-fallback: var(--jini-theme-status-complete-ink-fallback, oklch(99% 0 none));
   --jini-control-preview-ink: var(--jini-theme-control-preview-ink, #fff);
+  /* White with a dark edge stays visible on any chosen color. */
+  --jini-control-swatch-icon-ink: var(--jini-theme-control-swatch-icon-ink, #fff);
+  --jini-control-swatch-icon-edge: var(--jini-theme-control-swatch-icon-edge, #000);
   --jini-control-preview-bg: var(--jini-theme-control-preview-bg, rgba(17, 17, 17, 0.42));
   --jini-control-preview-bg-hover: var(--jini-theme-control-preview-bg-hover, rgba(17, 17, 17, 0.72));
   --jini-control-preview-tip-bg: var(--jini-theme-control-preview-tip-bg, rgba(17, 17, 17, 0.88));
