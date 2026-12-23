@@ -195,6 +195,7 @@ export function ConnectorCard({
         <h3 className="jini-connectors-card__title">{listing.title}</h3>
         <div className="jini-connectors-card__meta">
           {publisher && publisher !== listing.publisher ? <span className="jini-connectors-card__publisher">{publisher}</span> : null}
+          {listing.source === 'registry' && listing.publisher ? <span className="jini-connectors-card__publisher">{listing.publisher}</span> : null}
           {showTrust ? <TrustBadge listing={listing} copy={copy} /> : null}
           {showSource ? <span className="jini-connectors-card__source">{sourceLabel(listing.source, labels)}</span> : null}
         </div>

@@ -142,7 +142,7 @@ test.each([
   { policy: 'untrusted', args: ['-c', 'approval_policy="never"'], resume: true, decision: 'accept' },
   { policy: 'untrusted', decision: 'decline' },
 ])('keeps the owner policy for ordinary commands and the edit portion of a patch (%j)', async ({ decision, ...settings }) => {
-  const requestApproval = vi.fn(async () => ({ approved: true }));
+  const requestApproval = vi.fn<DeleteApprovalPort['requestApproval']>(async () => ({ approved: true }));
   const { turn, feed, sent } = await openSession(process.cwd(), { requestApproval }, settings);
   turn.attach({ stdout() {}, stderr() {}, fail() {}, finish: async () => {} });
   turn.dispatch!({ prompt: 'update files', imagePaths: [] });
@@ -172,5 +172,5 @@ test.each([
     await vi.waitFor(() => expect(sent).toContainEqual({ id, result: { decision: expected } }));
   }
   expect(requestApproval).toHaveBeenCalledOnce();
-  expect(requestApproval.mock.calls[0]).toMatchObject([{ mode: 'targets', targets: [{ requestedPath: expect.stringMatching(/obsolete\.txt$/) }] }]);
+  expect(requestApproval.mock.calls[0]?.[0]).toMatchObject({ mode: 'targets', targets: [{ requestedPath: expect.stringMatching(/obsolete\.txt$/) }] });
 });

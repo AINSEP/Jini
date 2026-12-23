@@ -77,6 +77,7 @@ function useRetryAndNewMessage({ state, controllers, composerState, send, queueA
   const { latestComposerRef, sendBlocker } = composerState;
   const { refusedSendRef, startingPromptRef, deliveringTypedAnswerRef, submittedComposerRef, setTypedAnswerNotice, guard } = state;
   const retrySend = useCallback(async () => {
+    if (queueActions.isBatchPaused()) return;
     const refused = refusedSendRef.current;
     if (refused === null || latestComposerRef.current.draft === refused.draft) {
       await send();
@@ -136,7 +137,8 @@ function useQueuedFlushEffect({ options, state, controllers, composerState, queu
       continueAfterAssistantId: recovery && interrupted ? last.id : undefined,
       restoreToDraft: !recovery && !options.queueStorage,
     });
-    void settled.then(() => release(), (error: unknown) => release({ error, pause: !recovery }));
+    // Both an automatic refusal and a refused Continue leave the batch held.
+    void settled.then(() => release(), (error: unknown) => release({ error, pause: true }));
   };
   const blocked = uploadsBlockFlush({ activeUploadCount, attachmentError });
   useEffect(() => {
@@ -239,7 +241,7 @@ function retryAction({ conversation, queueActions, id, state }: {
   if (messages.at(-1)?.id !== id || messages.at(-2)?.role !== 'user') return {};
   return { retryTurn: () => {
     if (state.startingPromptRef.current || state.deliveringTypedAnswerRef.current) return;
-    const release = queueActions.beginFlush();
+    const release = queueActions.beginFlush({ recover: true });
     if (!release) return;
     // Pending live input belongs to the interrupted run. A retry runs that turn on its own.
     state.queuedForLiveDeliveryRef.current = false;

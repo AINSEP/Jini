@@ -12,8 +12,14 @@ import { resolveSitePath } from "./site-path-policy.js";
 
 /** One publish-peer row as far as live-origin selection reads it; `sealed` is null for an unkeyed row. */
 export interface LivePeerRow { readonly baseUrl: string; readonly sealed: unknown }
+type KnownLiveAddress = string | { readonly url: string; readonly publishedAt?: string };
+
 /** The publish-history slice this file reads: distinct live URLs recorded for one workspace. */
-export interface LivePublishHistory { listLiveUrls(input: { workspaceId: string }): Promise<readonly string[]> }
+export interface LivePublishHistory {
+  listLiveUrls(input: { workspaceId: string }): Promise<readonly string[]>;
+  /** The latest successful publish timestamp for each distinct URL, when the host has it. */
+  listLiveUrlPublications?(input: { workspaceId: string }): Promise<readonly KnownLiveAddress[]>;
+}
 /** The peer-repository slice this file reads. */
 export interface LivePeerRepo { listByWorkspace(input: { workspaceId: string }): Promise<readonly LivePeerRow[]> }
 /**
@@ -38,7 +44,7 @@ export interface LiveOriginSourceDeps {
 export interface FetchLiveUrlDeps {
   /** Fresh workspace-scoped reads, never request Host or a caller-supplied arbitrary URL.
    * Each address includes any recorded base path. */
-  listKnownOrigins(): Promise<readonly string[]>;
+  listKnownOrigins(): Promise<readonly KnownLiveAddress[]>;
   /** The shared guarded client with redirects disabled and a raw 1 MB ceiling. */
   httpClient: LiveHttpClient;
   /** The host's reserved first path segments (its routing `RESERVED_SEGMENTS`), never fetched live. */
@@ -68,14 +74,16 @@ export async function listKnownLiveOrigins(deps: LiveOriginSourceDeps & LiveOrig
   const peers = await deps.publishContentPeerRepo?.listByWorkspace({ workspaceId: deps.workspaceId }) ?? [];
   const connected = deps.selectConnectedDestination({ rows: peers });
   const urls = peers.filter(peer => peer.sealed !== null || peer === connected).map(peer => peer.baseUrl);
-  const historyUrls = await deps.publishHistoryStore?.listLiveUrls({ workspaceId: deps.workspaceId }) ?? [];
+  const history = deps.publishHistoryStore;
+  const workspace = { workspaceId: deps.workspaceId };
+  const historyUrls = await (history?.listLiveUrlPublications?.(workspace) ?? history?.listLiveUrls(workspace)) ?? [];
   if (historyUrls.length > 200) throw new ToolInputError({ message: "fetch_live_url: more than 200 distinct live addresses are recorded. Review the publish history before fetching." });
-  urls.push(...historyUrls);
-  urls.push(...await configuredLiveOrigins(deps));
-  return [...new Set(urls.map((raw) => {
-    const address = liveAddress({ raw });
-    return address.origin + liveBasePath(address);
-  }))].sort();
+  const recorded = parseLiveAddresses([...urls, ...historyUrls, ...await configuredLiveOrigins(deps)]);
+  const latest = latestPublications(recorded);
+  return [...new Set(recorded.filter(({ address }) => {
+    const winner = latest.get(address.origin);
+    return !winner || liveBasePath(winner.address) === liveBasePath(address);
+  }).map(({ address }) => address.origin + liveBasePath(address)))].sort();
 }
 
 /** Reads only explicitly configured trust evidence; absent verification supplies no address. */
@@ -116,9 +124,30 @@ function selectOrigin({ known, requested }: { known: readonly string[]; requeste
   return origins[0]!;
 }
 
-function selectLiveAddress({ known, requested }: { known: readonly string[]; requested: string | undefined }): { origin: string; basePath: string } {
-  const addresses = known.map((raw) => liveAddress({ raw }));
+function parseLiveAddresses(known: readonly KnownLiveAddress[]) {
+  return known.map(entry => ({
+    address: liveAddress({ raw: typeof entry === "string" ? entry : entry.url }),
+    timestamp: typeof entry === "string" ? NaN : Date.parse(entry.publishedAt ?? ""),
+  }));
+}
+
+function latestPublications(addresses: ReturnType<typeof parseLiveAddresses>) {
+  const latest = new Map<string, (typeof addresses)[number]>();
+  for (const entry of addresses) {
+    const { address, timestamp } = entry;
+    if (Number.isFinite(timestamp) && timestamp > (latest.get(address.origin)?.timestamp ?? -Infinity)) {
+      latest.set(address.origin, entry);
+    }
+  }
+  return latest;
+}
+
+function selectLiveAddress({ known, requested }: { known: readonly KnownLiveAddress[]; requested: string | undefined }): { origin: string; basePath: string } {
+  const recorded = parseLiveAddresses(known);
+  const addresses = recorded.map(({ address }) => address);
   const origin = selectOrigin({ known: addresses.map((address) => address.origin), requested });
+  const latest = latestPublications(recorded).get(origin);
+  if (latest) return { origin, basePath: liveBasePath(latest.address) };
   // Origin-only evidence establishes trust without displacing a recorded publish directory.
   const paths = new Set(addresses.filter((address) => address.origin === origin).map(liveBasePath));
   paths.delete("");

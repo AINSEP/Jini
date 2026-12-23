@@ -22,6 +22,7 @@ export const USERS_TRANSLATIONS_D: Record<string, Record<string, string>> = {
     "New user": "नया उपयोगकर्ता",
 
     Username: "उपयोगकर्ता नाम",
+    "Use {min}–{max} characters.": "{min}–{max} वर्णों का उपयोग करें।",
     "Email (optional)": "ईमेल (वैकल्पिक)",
     Password: "पासवर्ड",
     "Create user": "उपयोगकर्ता बनाएं",
@@ -88,6 +89,7 @@ export const USERS_TRANSLATIONS_D: Record<string, Record<string, string>> = {
     "New user": "نیا صارف",
 
     Username: "صارف نام",
+    "Use {min}–{max} characters.": "{min} سے {max} حروف استعمال کریں۔",
     "Email (optional)": "ای میل (اختیاری)",
     Password: "پاس ورڈ",
     "Create user": "صارف بنائیں",
@@ -154,6 +156,7 @@ export const USERS_TRANSLATIONS_D: Record<string, Record<string, string>> = {
     "New user": "নতুন ব্যবহারকারী",
 
     Username: "ইউজারনেম",
+    "Use {min}–{max} characters.": "{min}–{max}টি অক্ষর ব্যবহার করুন।",
     "Email (optional)": "ইমেইল (ঐচ্ছিক)",
     ...translationEntry({ source: "Password", translated: "পাসওয়ার্ড" }),
     "Create user": "ব্যবহারকারী তৈরি করুন",

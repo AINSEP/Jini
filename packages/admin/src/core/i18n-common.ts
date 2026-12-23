@@ -323,9 +323,34 @@ const LEAVE_GUARD_I18N: Record<string, Record<string, string>> = {
   "zh-TW": {"You have unsaved changes. Leave without saving?": "有尚未儲存的變更。要不儲存就離開嗎？"},
 };
 
+const EDITOR_AND_WIDGET_I18N: Record<string, Record<string, string>> = {
+  "en": {"Lightweight widget (loads faster)": "Lightweight widget (loads faster)", "Full widget": "Full widget", "Could not save this file.": "Could not save this file."},
+  "es": {"Lightweight widget (loads faster)": "Widget ligero (carga más rápido)", "Full widget": "Widget completo", "Could not save this file.": "No se pudo guardar este archivo."},
+  "id": {"Lightweight widget (loads faster)": "Widget ringan (dimuat lebih cepat)", "Full widget": "Widget lengkap", "Could not save this file.": "File ini tidak dapat disimpan."},
+  "de": {"Lightweight widget (loads faster)": "Schlankes Widget (lädt schneller)", "Full widget": "Vollständiges Widget", "Could not save this file.": "Diese Datei konnte nicht gespeichert werden."},
+  "zh-CN": {"Lightweight widget (loads faster)": "轻量版小组件（加载更快）", "Full widget": "完整版小组件", "Could not save this file.": "无法保存此文件。"},
+  "zh-TW": {"Lightweight widget (loads faster)": "輕量版小工具（載入更快）", "Full widget": "完整版小工具", "Could not save this file.": "無法儲存此檔案。"},
+  "pt-BR": {"Lightweight widget (loads faster)": "Widget leve (carrega mais rápido)", "Full widget": "Widget completo", "Could not save this file.": "Não foi possível salvar este arquivo."},
+  "ru": {"Lightweight widget (loads faster)": "Облегчённый виджет (загружается быстрее)", "Full widget": "Полный виджет", "Could not save this file.": "Не удалось сохранить этот файл."},
+  "fa": {"Lightweight widget (loads faster)": "ابزارک سبک (بارگیری سریع‌تر)", "Full widget": "ابزارک کامل", "Could not save this file.": "این فایل ذخیره نشد."},
+  "ar": {"Lightweight widget (loads faster)": "أداة خفيفة (تُحمَّل بشكل أسرع)", "Full widget": "أداة كاملة", "Could not save this file.": "تعذّر حفظ هذا الملف."},
+  "ja": {"Lightweight widget (loads faster)": "軽量ウィジェット（読み込みが速い）", "Full widget": "フル機能ウィジェット", "Could not save this file.": "このファイルを保存できませんでした。"},
+  "ko": {"Lightweight widget (loads faster)": "경량 위젯(더 빠른 로딩)", "Full widget": "전체 기능 위젯", "Could not save this file.": "이 파일을 저장할 수 없습니다."},
+  "pl": {"Lightweight widget (loads faster)": "Lekki widżet (ładuje się szybciej)", "Full widget": "Pełny widżet", "Could not save this file.": "Nie udało się zapisać tego pliku."},
+  "hu": {"Lightweight widget (loads faster)": "Könnyű widget (gyorsabban betöltődik)", "Full widget": "Teljes widget", "Could not save this file.": "A fájlt nem sikerült menteni."},
+  "fr": {"Lightweight widget (loads faster)": "Widget allégé (chargement plus rapide)", "Full widget": "Widget complet", "Could not save this file.": "Impossible d’enregistrer ce fichier."},
+  "uk": {"Lightweight widget (loads faster)": "Полегшений віджет (завантажується швидше)", "Full widget": "Повнофункціональний віджет", "Could not save this file.": "Не вдалося зберегти цей файл."},
+  "tr": {"Lightweight widget (loads faster)": "Hafif widget (daha hızlı yüklenir)", "Full widget": "Tam özellikli widget", "Could not save this file.": "Bu dosya kaydedilemedi."},
+  "th": {"Lightweight widget (loads faster)": "วิดเจ็ตแบบเบา (โหลดเร็วขึ้น)", "Full widget": "วิดเจ็ตแบบเต็ม", "Could not save this file.": "บันทึกไฟล์นี้ไม่ได้"},
+  "it": {"Lightweight widget (loads faster)": "Widget leggero (caricamento più rapido)", "Full widget": "Widget completo", "Could not save this file.": "Impossibile salvare questo file."},
+  "hi": {"Lightweight widget (loads faster)": "हल्का विजेट (तेज़ी से लोड होता है)", "Full widget": "पूर्ण विजेट", "Could not save this file.": "यह फ़ाइल सहेजी नहीं जा सकी।"},
+  "ur": {"Lightweight widget (loads faster)": "ہلکا ویجٹ (تیزی سے لوڈ ہوتا ہے)", "Full widget": "مکمل ویجٹ", "Could not save this file.": "یہ فائل محفوظ نہیں ہو سکی۔"},
+  "bn": {"Lightweight widget (loads faster)": "হালকা উইজেট (দ্রুত লোড হয়)", "Full widget": "পূর্ণাঙ্গ উইজেট", "Could not save this file.": "এই ফাইলটি সংরক্ষণ করা যায়নি।"},
+};
+
 export const ADMIN_COMMON_I18N: Record<string, Record<string, string>> = Object.fromEntries(
   Object.entries(BASE_COMMON_I18N).map(([locale, values]) => {
     const builtIn = BUILT_IN_I18N[locale as keyof typeof BASE_COMMON_I18N];
-    return [locale, { ...values, "Built-in": builtIn, ...DRAFT_RECOVERY_I18N[locale], ...CODE_WRAP_I18N[locale], ...LEAVE_GUARD_I18N[locale], ...LOAD_FAILURE_I18N[locale], ...Object.entries(COMMON_EXTRA_I18N).find(([extraLocale]) => extraLocale === locale)?.[1] }];
+    return [locale, { ...values, "Built-in": builtIn, ...DRAFT_RECOVERY_I18N[locale], ...CODE_WRAP_I18N[locale], ...LEAVE_GUARD_I18N[locale], ...LOAD_FAILURE_I18N[locale], ...EDITOR_AND_WIDGET_I18N[locale], ...Object.entries(COMMON_EXTRA_I18N).find(([extraLocale]) => extraLocale === locale)?.[1] }];
   }),
 );

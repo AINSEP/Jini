@@ -71,22 +71,27 @@ const INDEX_WORKER = `
   build().catch(error => queueMicrotask(() => { throw error; }));
 `;
 
-function buildIndexOffThread(workerData: { path: string; driver: string; sql: string }): Promise<void> {
-  return new Promise((resolve, reject) => {
-    // SQLite still needs a write lock, but sorting existing spans does not occupy the host thread.
-    const worker = new Worker(INDEX_WORKER, { eval: true, workerData });
-    worker.once('error', reject);
-    worker.once('exit', code => {
-      if (code === 0) resolve();
-      else reject(new Error('SQLite index worker exited with code ' + code));
+async function buildIndexOffThread({ path, resolveDriver, sql }: { path: string; resolveDriver: () => string; sql: string }): Promise<void> {
+  try {
+    await new Promise<void>((resolve, reject) => {
+      // SQLite still needs a write lock, but sorting existing spans does not occupy the host thread.
+      const worker = new Worker(INDEX_WORKER, { eval: true, workerData: { path, driver: resolveDriver(), sql } });
+      worker.once('error', reject);
+      worker.once('exit', code => {
+        if (code === 0) resolve();
+        else reject(new Error('SQLite index worker exited with code ' + code));
+      });
     });
-  });
+  } catch {
+    // This index accelerates lookup. Queries can still run and a later open can retry.
+    console.warn('Could not build the optional SQLite trace index.');
+  }
 }
 
 export function adaptTraceDriver(db: TraceDriver, optional: { indexWorker?: { path: string; resolveDriver: () => string } } = {}) {
   const settings = optional.indexWorker;
   return {
-    ...(settings === undefined ? {} : { buildIndex: ({ sql }: { sql: string }) => buildIndexOffThread({ path: settings.path, driver: settings.resolveDriver(), sql }) }),
+    ...(settings === undefined ? {} : { buildIndex: ({ sql }: { sql: string }) => buildIndexOffThread({ ...settings, sql }) }),
     exec: ({ sql }) => { db.exec(sql); },
     run: ({ sql, params = [] }) => Number(db.prepare(sql).run(...params).changes),
     query: ({ sql, params = [] }) => db.prepare(sql).all(...params),

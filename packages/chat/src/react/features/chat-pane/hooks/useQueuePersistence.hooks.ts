@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { PaneEnvironment, PaneState } from './chat-pane-state.hooks.js';
-import { readQueue, reconcileRestoredQueueIds, writeQueue } from './queue-storage.js';
+import { deliveredQueueEntries, readQueue, reconcileRestoredQueueIds, removeDeliveredQueueEntries, savedQueueId, writeQueue } from './queue-storage.js';
 
 function pendingNames(state: PaneState) {
   const pending = new Map<string, string[]>();
@@ -23,12 +23,25 @@ function hydrateQueue(scope: QueueScope, { state, controllers }: PaneEnvironment
   if (restored === null) return;
   const { storedQueuedInputs, hydratedQueueRef, queuedConversationIdRef, setQueuedInputs } = state;
   const local = scope.hydratingFrom === storedQueuedInputs ? [] : storedQueuedInputs;
-  const reconciled = reconcileRestoredQueueIds(restored, controllers.conversation.messages, local);
+  const { inputs: reconciled, delivered } = reconcileRestoredQueueIds(restored, controllers.conversation.messages, local);
+  removeDeliveredQueueEntries(scope.storage, scope.id, delivered);
   scope.inputs = reconciled;
   scope.hydratingFrom = storedQueuedInputs;
   hydratedQueueRef.current = scope;
   queuedConversationIdRef.current = scope.id;
   setQueuedInputs(local.length ? [...reconciled, ...local] : reconciled);
+}
+
+function retireDelivered(scope: QueueScope, { state, controllers }: PaneEnvironment) {
+  const delivered = deliveredQueueEntries(state.storedQueuedInputs, controllers.conversation.messages);
+  if (!delivered.size) return false;
+  removeDeliveredQueueEntries(scope.storage, scope.id, delivered);
+  const unsent = (input: PaneState['storedQueuedInputs'][number]) => !input.restored || delivered.get(savedQueueId(input)) !== input.text;
+  // The transcript can load after the queue. Retire the matched snapshot without
+  // letting the next storage delta delete a concurrent edit to the same row.
+  scope.inputs = scope.inputs?.filter(unsent) ?? null;
+  state.setQueuedInputs(current => current.filter(unsent));
+  return true;
 }
 
 /** Run after the old conversation's cancellation effect. Never write its rows to the new key. */
@@ -52,6 +65,7 @@ export function useQueuePersistence(environment: PaneEnvironment, _optional = {}
       hydrateQueue(current, environment);
       return;
     }
+    if (retireDelivered(current, environment)) return;
     // Strict Mode can repeat the mount effect before the restored rows have committed.
     if (current.hydratingFrom === storedQueuedInputs || current.inputs === storedQueuedInputs) return;
     current.hydratingFrom = undefined;

@@ -18,6 +18,7 @@ import type {
 import { queuedActionsDisabled, usePaneActions } from './chat-pane-actions.hooks.js';
 import { usePanePrompt } from './chat-pane-prompt.hooks.js';
 import { usePaneComposerState, usePaneControllers, usePaneQueue, usePaneState } from './chat-pane-state.hooks.js';
+import { useQueueStorageOwner } from './queue-storage.js';
 import { usePaneTurns } from './chat-pane-turns.hooks.js';
 import type { UseChatPaneWorkingDirectoryResult } from './useChatPaneWorkingDirectory.hooks.js';
 import { useQueuePersistence } from './useQueuePersistence.hooks.js';
@@ -134,6 +135,7 @@ export interface UseChatPaneResult extends UseChatPaneWorkingDirectoryResult {
   /** Stops the current reply, then sends only this unsent local input. */
   sendQueuedMessageNow: (input: { id: string }, options?: {}) => Promise<void>;
   queuedMessageBusyId: string | null;
+  queuedBatchPaused?: boolean;
   queuedMessageError: Error | null;
   queuedMessageActionsDisabled: boolean;
   /** Drops only the named queued message. */
@@ -161,7 +163,9 @@ export interface UseChatPaneResult extends UseChatPaneWorkingDirectoryResult {
   reset: () => void;
 }
 
-export function useChatPane(options: UseChatPaneOptions, { useConversationHook = useConversation }: { useConversationHook?: typeof useConversation } = {}): UseChatPaneResult {
+export function useChatPane(required: UseChatPaneOptions, { useConversationHook = useConversation }: { useConversationHook?: typeof useConversation } = {}): UseChatPaneResult {
+  const queueStorage = useQueueStorageOwner(required.queueStorage);
+  const options = queueStorage ? { ...required, queueStorage } : required;
   const state = usePaneState(options);
   const observer = useChatObserver();
   const live = useRef<ObservedChatPane | null>(null);
@@ -204,6 +208,7 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     queuedMessages: visibleQueue.filter(input => input.liveMessageId === undefined),
     sendQueuedMessageNow: queueActions.sendNow,
     queuedMessageBusyId: queueActions.busyId,
+    queuedBatchPaused: queueActions.isBatchPaused(),
     queuedMessageError: queueActions.error,
     queuedMessageActionsDisabled: options.disabled === true || queuedActionsDisabled({ sendBlocker, activeUploadCount, attachmentError, queueActions }),
     typedAnswerNotice,

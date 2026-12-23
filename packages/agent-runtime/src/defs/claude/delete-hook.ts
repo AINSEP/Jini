@@ -32,7 +32,7 @@ export function observeDeletes(frame: Frame, turn: NativeDeleteTurn) {
   const entries = message.content.flatMap((block: Frame) => {
     if (block?.type !== 'tool_use' || typeof block.id !== 'string') return [];
     const op = operation(block.name, (block.input as Frame) ?? {}, turn.cwd ?? '');
-    return op ? [{ id: block.id, operation: op }] : [];
+    return op ? [{ id: block.id, operation: op, ...(op.kind === 'shell' ? { provisionalShellCwd: true as const } : {}) }] : [];
   });
   turn.observe(entries, message.id);
 }

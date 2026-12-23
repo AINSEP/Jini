@@ -550,3 +550,9 @@ For one release, `{ transport: 'gen-ui' }` in `AssistantTransportOptions` explic
 `useForkFromMessage` creates a conversation, saves its seed, and then selects it
 through host ports. Supply `summarize` to use a host model. AssistantDock uses the
 shared client's default fork handler when the host does not provide an override.
+
+### Browser queue storage
+
+Use `createBrowserChatQueueStorage({ prefix })` with the chat pane's optional `queueStorage`.
+The same prefix keeps the same queue when the host renders again. Hosts with several users
+in one browser must choose a distinct prefix for each user.

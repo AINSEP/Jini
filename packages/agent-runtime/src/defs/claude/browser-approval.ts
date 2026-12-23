@@ -55,37 +55,52 @@ function trackSite(tabs: Map<unknown, string>, step: Step) {
 
 // Match a whole extension footer, treating the page-chosen title as a JSON string
 // so a title cannot introduce another tab row or replace the address.
-const TAB_ROW = /^  • tabId (\d+): ("(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4}))*") \(("(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4}))*")\)$/u;
+const TAB_ROW = /^  • tabId (\d+): ("(?:[^"\\]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4}))*") \(("(?:[^"\\]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4}))*")\)$/u;
 
 function tabContext(content: unknown) {
   const block = Array.isArray(content) ? record(content.at(-1)) : {};
   if (block.type !== 'text' || typeof block.text !== 'string') return;
-  const [header, executed = '', list, ...rows] = block.text.split(/\r?\n/);
+  const [header, executed, list, ...rows] = block.text.split(/\r?\n/);
   if (header !== 'Tab Context:') return;
-  const { indent, id } = executedTab(executed);
-  if (id === undefined || list !== indent + '- Available tabs:') return;
-  const address = addressInRows(rows, id, indent);
-  if (address !== undefined) return { tabId: Number(id), origin: originOf(address) };
+  const match = /^( {3})?- Executed on tabId: (\d+)$/.exec(executed ?? '');
+  if (!match) return;
+  const [, indent = '', id] = match;
+  return addressForTab({ rows, list, indent, id: id! });
 }
 
-function executedTab(line: string): { indent: string; id: string | undefined } {
-  const [, indent = '', id] = /^( {3})?- Executed on tabId: (\d+)$/.exec(line) ?? [];
-  return { indent, id: Number.isSafeInteger(Number(id)) ? id : undefined };
+function addressForTab({ rows, list, indent, id }: { rows: string[]; list: string | undefined; indent: string; id: string }) {
+  const tabId = Number(id);
+  if (!Number.isSafeInteger(tabId) || list !== indent + '- Available tabs:') return;
+  const address = addressInRows(rows, id, indent);
+  if (address !== undefined) return { tabId, origin: originOf(address) };
+}
+
+function parseTabRow(row: string, indent: string) {
+  if (!row.startsWith(indent)) return;
+  const match = TAB_ROW.exec(row.slice(indent.length));
+  if (!match) return;
+  try {
+    // JSON rejects raw control characters in the page-chosen title.
+    JSON.parse(match[2]!);
+    return { id: match[1]!, address: JSON.parse(match[3]!) as string };
+  } catch { return; }
 }
 
 function addressInRows(rows: string[], id: string, indent: string) {
   let address: string | undefined;
   for (const row of rows) {
-    if (!row.startsWith(indent)) return;
-    const match = TAB_ROW.exec(row.slice(indent.length));
-    if (!match) return;
-    if (match[1] !== id) continue;
+    const tab = parseTabRow(row, indent);
+    if (!tab) return;
+    if (tab.id !== id) continue;
     if (address !== undefined) return;
-    // Both the title and the address were checked against the JSON string grammar.
-    JSON.parse(match[2]!);
-    address = JSON.parse(match[3]!) as string;
+    address = tab.address;
   }
   return address;
+}
+
+function matchesResultTab(steps: Step[], tabId: number) {
+  return steps.some(step => step.input.tabId == null || step.input.tabId === tabId)
+    && !steps.some(step => step.tool === 'tabs_close_mcp' && step.input.tabId === tabId);
 }
 
 /** A batch is one indivisible call. Mixed or unknown sites cannot earn a reusable grant. */
@@ -104,12 +119,6 @@ export function classifyBrowserCall(tool: string, input: Frame, current: Readonl
   const origin = sites.size === 1 ? [...sites][0] : undefined;
   if (policy === 'site' && !origin) policy = 'always';
   return { policy, origin, tabs };
-}
-
-/** The call addressed this tab, or named none, and did not close it. */
-function leavesTabOpen(callSteps: readonly Step[], tabId: number) {
-  return callSteps.some(step => step.input.tabId == null || step.input.tabId === tabId)
-    && !callSteps.some(step => step.tool === 'tabs_close_mcp' && step.input.tabId === tabId);
 }
 
 /** Owned by one bound turn, including its delegated calls. */
@@ -161,20 +170,20 @@ export class BrowserApprovals {
     }
   }
 
-  /** No later navigation or result has replaced what this call saw of the tab. */
-  private isCurrent(tabId: number, revision: number) {
-    return revision >= (this.navigation.get(tabId) ?? 0) && revision >= (this.lastResult.get(tabId) ?? 0);
-  }
-
   private observeResult(id: string, block: Frame) {
     const pending = this.awaiting.get(id);
     this.awaiting.delete(id);
     if (!pending || block.is_error === true || pending.revision < this.reset) return;
     const context = tabContext(block.content);
-    if (!context || !this.isCurrent(context.tabId, pending.revision) || !leavesTabOpen(pending.steps, context.tabId)) return;
+    if (!context || !this.resultIsCurrent(pending, context.tabId)) return;
     this.lastResult.set(context.tabId, pending.revision);
     if (context.origin) this.tabs.set(context.tabId, context.origin);
     else this.tabs.delete(context.tabId);
+  }
+
+  private resultIsCurrent(pending: { steps: Step[]; revision: number }, tabId: number) {
+    return pending.revision >= Math.max(this.navigation.get(tabId) ?? 0, this.lastResult.get(tabId) ?? 0)
+      && matchesResultTab(pending.steps, tabId);
   }
 
   async decide(call: PersonalHookCall, binding: PersonalToolBinding, context: PersonalToolContext,

@@ -22,6 +22,7 @@ export const USERS_TRANSLATIONS_C: Record<string, Record<string, string>> = {
     "New user": "Új felhasználó",
 
     Username: "Felhasználónév",
+    "Use {min}–{max} characters.": "Használj {min}–{max} karaktert.",
     "Email (optional)": "E-mail (nem kötelező)",
     Password: "Jelszó",
     "Create user": "Felhasználó létrehozása",
@@ -88,6 +89,7 @@ export const USERS_TRANSLATIONS_C: Record<string, Record<string, string>> = {
     "New user": "Nouvel utilisateur",
 
     Username: "Nom d'utilisateur",
+    "Use {min}–{max} characters.": "Utilisez entre {min} et {max} caractères.",
     "Email (optional)": "E-mail (facultatif)",
     Password: "Mot de passe",
     "Create user": "Créer un utilisateur",
@@ -154,6 +156,7 @@ export const USERS_TRANSLATIONS_C: Record<string, Record<string, string>> = {
     "New user": "Новий користувач",
 
     Username: "Ім'я користувача",
+    "Use {min}–{max} characters.": "Використовуйте від {min} до {max} символів.",
     "Email (optional)": "Ел. пошта (необов'язково)",
     Password: "Пароль",
     "Create user": "Створити користувача",
@@ -220,6 +223,7 @@ export const USERS_TRANSLATIONS_C: Record<string, Record<string, string>> = {
     "New user": "Yeni kullanıcı",
 
     Username: "Kullanıcı adı",
+    "Use {min}–{max} characters.": "{min}–{max} karakter kullanın.",
     "Email (optional)": "E-posta (isteğe bağlı)",
     Password: "Parola",
     "Create user": "Kullanıcı oluştur",
@@ -286,6 +290,7 @@ export const USERS_TRANSLATIONS_C: Record<string, Record<string, string>> = {
     "New user": "ผู้ใช้ใหม่",
 
     Username: "ชื่อผู้ใช้",
+    "Use {min}–{max} characters.": "ใช้ {min}–{max} อักขระ",
     "Email (optional)": "อีเมล (ไม่บังคับ)",
     Password: "รหัสผ่าน",
     "Create user": "สร้างผู้ใช้",
@@ -352,6 +357,7 @@ export const USERS_TRANSLATIONS_C: Record<string, Record<string, string>> = {
     "New user": "Nuovo utente",
 
     Username: "Nome utente",
+    "Use {min}–{max} characters.": "Usa da {min} a {max} caratteri.",
     "Email (optional)": "Email (facoltativa)",
     Password: "Password",
     "Create user": "Crea utente",

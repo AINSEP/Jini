@@ -15,10 +15,6 @@ function copy({ locale, key, count }: { locale: string; key: string; count: numb
   return approvalText({ locale, key: count === 1 ? key.replace(/s$/, '') : key }).replace('{count}', String(count));
 }
 
-function nameWords({ name }: { name: string }, _options = {}): string[] {
-  return name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-}
-
 function shownText({ value }: { value: unknown }, _options = {}): string {
   if (typeof value === 'boolean') return value ? 'On' : 'Off';
   return value === null || value === undefined ? '' : String(value);
@@ -70,14 +66,24 @@ function readableText({ html }: { html: string }, _options = {}): string {
     .split('\n').map((line) => line.trim()).filter(Boolean).join('\n');
 }
 
+function isHtmlBody(path: string, value: unknown): value is string {
+  // An explicitly named email body or HTML argument is meant to be read as
+  // prose. Generic message fields can contain markup the recipient needs verbatim.
+  const words = path.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase().split(/[^a-z0-9]+/);
+  return words.some(word => word === 'body' || word === 'html') && typeof value === 'string' && isHtml({ value });
+}
+
 /** An HTML message gets its words in the open, above the closed source. */
+function bodyRows(row: SurfaceDetail, path: string): SurfaceDetail[] {
+  if (!isHtmlBody(path, row.value)) return [row];
+  const readable = readableText({ html: row.value });
+  return readable ? [{ label: row.label, value: readable }, row] : [row];
+}
+
 function fieldRows({ field, labels, locale }: { field: Field; labels: Labels; locale: string }, _options = {}): SurfaceDetail[] {
   const { path, value } = field;
   const label = path ? surfaceDetailLabel({ key: path, path, labels }) : approvalText({ locale, key: 'Input' });
-  const name = path.split('.').filter((part) => !/^\d+$/.test(part)).pop() ?? '';
-  if (typeof value !== 'string' || !isHtml({ value }) || nameWords({ name }).pop() !== 'html') return [{ label, value }];
-  const readable = readableText({ html: value });
-  return [...(readable ? [{ label, value: readable }] : []), { label, value }];
+  return bodyRows({ label, value }, path);
 }
 
 /** A short value counts as shown only as a whole word, so `1` inside `100` does not count. */
@@ -99,15 +105,16 @@ function afterHostRows(
   { all, details, labels, locale }: { all: readonly Field[]; details: readonly SurfaceDetail[]; labels: Labels; locale: string },
   _options = {},
 ): SurfaceDetail[] {
+  const bodyValues = new Set(all.filter(field => isHtmlBody(field.path, field.value)).map(field => field.value));
   const texts = details.flatMap((detail) => detailTexts(detail.value));
   const isShown = (part: string): boolean => isLongText({ text: part })
     ? texts.some((text) => text.includes(part))
     : texts.some((text) => containsWord({ text, word: part }));
   const missing = all.filter((field) => !field.parts.every(isShown));
-  const long = missing.filter((field) => field.parts.some((text) => isLongText({ text })));
+  const long = missing.filter((field) => isHtmlBody(field.path, field.value) || field.parts.some((text) => isLongText({ text })));
   const names = missing.filter((field) => !long.includes(field)).map((field) => field.path || approvalText({ locale, key: 'Input' }));
   return [
-    ...details,
+    ...details.flatMap(detail => bodyRows(detail, bodyValues.has(detail.value) ? 'body' : detail.label)),
     ...long.flatMap((field) => fieldRows({ field, labels, locale })),
     ...(names.length ? [{ label: approvalText({ locale, key: 'Not shown above' }), value: names.join(', ') }] : []),
   ];

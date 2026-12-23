@@ -191,3 +191,47 @@ it('keeps the transcript and saved queue intact when a restored id collides and 
   expect(pane.transport.calls[0]?.input.history.map(input => input.id)).toEqual(['shared', 'reply', restored!.id]);
   expect(storage.read()).toBeNull();
 });
+
+it('drops restored inputs already in the transcript and keeps a collision with different text', () => {
+  const storage = memoryStorage([{ id: 'sent', text: 'already delivered' }, { id: 'collision', text: 'unsent text' }]);
+  const pane = open(storage, { initialMessages: [
+    { id: 'sent', role: 'user', content: 'already delivered' },
+    { id: 'collision', role: 'user', content: 'different text' },
+  ] });
+  expect(pane.result.current.queuedMessages.map(({ id, text }) => [id, text])).toEqual([
+    [expect.not.stringMatching(/^collision$/), 'unsent text'],
+  ]);
+  expect(JSON.parse(storage.read()!)).toEqual([{ id: 'collision', text: 'unsent text' }]);
+  expect(pane.transport.calls).toHaveLength(0);
+});
+
+it('retires a restored input when the transcript arrives after the queue', () => {
+  const storage = memoryStorage([{ id: 'sent', text: 'already delivered' }]);
+  const pane = open(storage);
+  expect(pane.result.current.queuedMessages).toHaveLength(1);
+  const message = { id: 'sent', role: 'user' as const, content: 'already delivered' };
+  act(() => pane.result.current.conversation.setMessages([{ ...message, inputPending: true }]));
+  expect(pane.result.current.queuedMessages).toHaveLength(1);
+  expect(storage.read()).not.toBeNull();
+  act(() => pane.result.current.conversation.setMessages([message]));
+  expect(pane.result.current.queuedMessages).toEqual([]);
+  expect(storage.read()).toBeNull();
+});
+
+it('keeps queued messages live when a browser storage adapter is recreated on render', async () => {
+  const transport = createFakeChatTransport();
+  const agents = [{ id: 'agent', name: 'Agent', available: true }];
+  const prefix = 'queue-inline:';
+  const pane = renderHook(() => useChatPane({
+    conversationId: 'queue-a', transport, agents, queueStorage: createBrowserChatQueueStorage({ prefix }),
+  }));
+  for (const text of ['start', 'next']) {
+    act(() => pane.result.current.composer.setDraft(text));
+    await act(() => pane.result.current.send());
+  }
+  expect(pane.result.current.queuedMessages).toMatchObject([{ text: 'next' }]);
+  expect(pane.result.current.queuedMessages[0]?.restored).toBeUndefined();
+  await act(async () => transport.finish());
+  expect(transport.calls.map(call => call.input.history.at(-1)?.content)).toEqual(['start', 'next']);
+  expect(createBrowserChatQueueStorage({ prefix }).read({ conversationId: 'queue-a' })).toBeNull();
+});

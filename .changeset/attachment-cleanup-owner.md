@@ -1,6 +1,6 @@
 ---
-'@jini-ai/core': patch
 '@jini-ai/daemon': patch
+'@jini-ai/core': patch
 ---
 
-Match the authenticated owner when removing unclaimed uploads.
+Allow guest cleanup of ownerless uploads on hosts that also support authenticated uploads. The disk store reports how many attachments it removed.

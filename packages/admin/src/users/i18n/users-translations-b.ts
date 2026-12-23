@@ -18,6 +18,7 @@ export const USERS_TRANSLATIONS_B: Record<string, Record<string, string>> = {
     "New user": "Новый пользователь",
 
     Username: "Имя пользователя",
+    "Use {min}–{max} characters.": "Используйте от {min} до {max} символов.",
     "Email (optional)": "Email (необязательно)",
     Password: "Пароль",
     "Create user": "Создать пользователя",
@@ -78,6 +79,7 @@ export const USERS_TRANSLATIONS_B: Record<string, Record<string, string>> = {
     "New user": "کاربر جدید",
 
     Username: "نام کاربری",
+    "Use {min}–{max} characters.": "از {min} تا {max} نویسه استفاده کنید.",
     "Email (optional)": "ایمیل (اختیاری)",
     Password: "رمز عبور",
     "Create user": "ایجاد کاربر",
@@ -138,6 +140,7 @@ export const USERS_TRANSLATIONS_B: Record<string, Record<string, string>> = {
     "New user": "مستخدم جديد",
 
     Username: "اسم المستخدم",
+    "Use {min}–{max} characters.": "استخدم من {min} إلى {max} حرفًا.",
     "Email (optional)": "البريد الإلكتروني (اختياري)",
     Password: "كلمة المرور",
     "Create user": "إنشاء مستخدم",
@@ -198,6 +201,7 @@ export const USERS_TRANSLATIONS_B: Record<string, Record<string, string>> = {
     "New user": "新規ユーザー",
 
     Username: "ユーザー名",
+    "Use {min}–{max} characters.": "{min}～{max}文字で入力してください。",
     "Email (optional)": "メールアドレス（任意）",
     Password: "パスワード",
     "Create user": "ユーザーを作成",
@@ -258,6 +262,7 @@ export const USERS_TRANSLATIONS_B: Record<string, Record<string, string>> = {
     "New user": "새 사용자",
 
     Username: "사용자 이름",
+    "Use {min}–{max} characters.": "{min}~{max}자를 입력하세요.",
     "Email (optional)": "이메일(선택 사항)",
     Password: "비밀번호",
     "Create user": "사용자 생성",
@@ -318,6 +323,7 @@ export const USERS_TRANSLATIONS_B: Record<string, Record<string, string>> = {
     "New user": "Nowy użytkownik",
 
     Username: "Nazwa użytkownika",
+    "Use {min}–{max} characters.": "Użyj od {min} do {max} znaków.",
     "Email (optional)": "E-mail (opcjonalnie)",
     Password: "Hasło",
     "Create user": "Utwórz użytkownika",

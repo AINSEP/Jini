@@ -6,6 +6,7 @@ import { expect, it, vi } from 'vitest';
 import * as traceLoader from '../load.js';
 import { enableTraceWal } from '../node-database.js';
 import { migrate } from '../schema.js';
+import { createSqliteObservabilityProvider, createSqliteTraceProvider } from '../index.js';
 
 it('keeps the WAL setup failure when closing also fails', async () => {
   const wal = new Error('cannot set WAL mode');
@@ -113,6 +114,49 @@ it('builds the lookup index inline for a new file and off thread for an existing
     expect(buildIndex).toHaveBeenCalledTimes(1);
   } finally {
     db.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it('keeps the trace database usable when the optional index worker fails', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'trace-index-'));
+  const db = traceLoader.openSqliteTraceDatabase({ path: join(root, 'trace.sqlite') });
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    await db.buildIndex!({ sql: 'CREATE INDEX optional_idx ON missing_table (trace_id)' });
+    expect(warn).toHaveBeenCalledExactlyOnceWith('Could not build the optional SQLite trace index.');
+    expect(db.query({ sql: 'SELECT 1 AS ready' })).toEqual([{ ready: 1 }]);
+  } finally {
+    warn.mockRestore();
+    db.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it('validates factory launch options and shares a launch until both providers close', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'trace-launch-'));
+  const path = join(root, 'trace.sqlite');
+  const open = traceLoader.openSqliteTraceDatabase;
+  const settings = { path, app: 'test', scenario: 'launch', commit: 'test' };
+  for (const factory of [createSqliteTraceProvider, createSqliteObservabilityProvider]) {
+    expect(() => factory(settings, { open, launch: { appVersion: 1 } })).toThrow(/launch.appVersion/);
+    expect(() => factory(settings, { open, launch: { windowsRoot: 'relative' } })).toThrow(/launch.windowsRoot/);
+  }
+  const options = { open, launch: { appVersion: '2.1.0' } };
+  const ai = createSqliteTraceProvider(settings, options);
+  const observability = createSqliteObservabilityProvider(settings, options);
+  let reader: DatabaseSync | undefined;
+  try {
+    // Dispose is queued behind each store's opening write.
+    await ai.dispose({});
+    reader = new DatabaseSync(path, { readOnly: true });
+    const launches = reader.prepare('SELECT app_version, stopped_at, active_connections FROM launches');
+    await vi.waitFor(() => expect(launches.all()).toEqual([{ app_version: '2.1.0', stopped_at: null, active_connections: 1 }]));
+    await observability.dispose({});
+    expect(launches.all()).toEqual([{ app_version: '2.1.0', stopped_at: expect.any(Number), active_connections: 0 }]);
+  } finally {
+    reader?.close();
+    await Promise.all([ai.dispose({}), observability.dispose({})]);
     await rm(root, { recursive: true, force: true });
   }
 });
