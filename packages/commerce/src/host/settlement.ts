@@ -49,22 +49,26 @@ async function hasPending({ parts }: { parts: CommerceParts }): Promise<boolean>
 }
 
 /** One settlement pass over the recorded work, whether or not the store is still enabled. */
-export function createSettlement({ parts, bindings }: { parts: CommerceParts; bindings: CommerceBindings }): Pick<CommerceHostWorkerRequired, "hasPending" | "run"> {
+export function createSettlement({ parts, bindings }: { parts: CommerceParts; bindings: CommerceBindings }): Pick<CommerceHostWorkerRequired, "hasPending" | "run" | "reportsWork"> {
   const { host, storage, isActive } = parts;
   const { sharedDeps, alerts } = bindings.payments;
   const inbox = createInboxWorker(sharedDeps, { alerts });
   const relay = createProjectionRelay({ parts, payments: bindings.payments });
   const operator = createPaymentsOperator(sharedDeps, { alerts });
   let lastReconcile = 0;
-  const reconcile = async (): Promise<void> => {
-    if (sharedDeps.now() - lastReconcile < RECONCILE_EVERY_MS) return;
+  const reconcile = async (): Promise<number> => {
+    if (sharedDeps.now() - lastReconcile < RECONCILE_EVERY_MS) return 0;
     lastReconcile = sharedDeps.now();
+    let scanned = 0;
     for (const mode of ["test", "live"] as const) {
-      await operator.reconcileUnknown({ olderThanMs: RECONCILE_EVERY_MS, limit: 10 }, { scope: { workspaceId: host.scope.workspaceId, mode } });
+      const report = await operator.reconcileUnknown({ olderThanMs: RECONCILE_EVERY_MS, limit: 10 }, { scope: { workspaceId: host.scope.workspaceId, mode } });
+      scanned += report.payments.scanned + report.refunds.scanned + report.attempts.scanned;
     }
+    return scanned;
   };
   return {
     hasPending: () => hasPending({ parts }),
+    reportsWork: true,
     run: async ({ setStage }) => {
       setStage("schema");
       if (await isActive()) await storage.ensureSchema();
@@ -72,15 +76,16 @@ export function createSettlement({ parts, bindings }: { parts: CommerceParts; bi
       setStage("binding");
       await bindings.resolve(); // Refreshes the drain selection even when no provider call follows.
       setStage("inbox");
-      await inbox.runOnce({ limit: BATCH });
+      const received = await inbox.runOnce({ limit: BATCH });
       setStage("projection");
-      const projected = storage.state.catalog ? await relay.runOnce({ limit: BATCH }) : { stopped: false };
+      const projected = storage.state.catalog ? await relay.runOnce({ limit: BATCH }) : { stopped: false, published: 0 };
       setStage("reconcile");
-      await reconcile();
+      const reconciled = await reconcile();
       if (projected.stopped) {
         setStage("projection");
         throw new Error("Durable order projection is delayed; its outbox message remains queued.");
       }
+      return received.seen + projected.published + reconciled > 0;
     },
   };
 }
