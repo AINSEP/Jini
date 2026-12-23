@@ -47,8 +47,8 @@ function makePlugin(overrides: Partial<AdminPluginDto> = {}): AdminPluginDto {
 }
 
 describe("pluginSubline", () => {
-  it("joins source · tier · status verbatim, untranslated", () => {
-    expect(pluginSubline(makePlugin({ source: "built-in", tier: "tier-1", status: "invalid" }))).toBe("built-in · tier-1 · invalid");
+  it("explains the plugin source, access and health", () => {
+    expect(pluginSubline(makePlugin({ source: "built-in", tier: "tier-1", status: "invalid" }))).toBe("Built in — ships with Acme · Runs no code · Invalid — see the errors below");
   });
 });
 

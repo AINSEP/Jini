@@ -10,7 +10,7 @@ import type { Translate } from "@jini-ai/core/text";
 import { actorLabel, coverageLine, entityTypeLabel, itemSubtitle, retentionLine } from "./rules.js";
 import type { TrashController } from "./hooks/use-trash.hooks.js";
 
-import { formatTimestamp, interpolate } from '@jini-ai/core/text';
+import { interpolate } from '@jini-ai/core/text';
 import { VIEWER_TIME_ZONE } from "../../shell/lib/viewer-time-zone.js";
 /**
  * @file The Trash screen — markup only. Every piece of state lives in `hooks/use-trash.hooks.ts`.
@@ -55,6 +55,7 @@ function trashColumns(props: {
   onToggleAll: () => void;
   handleForRow: (id: string) => string;
   actorUsernames: ReadonlyMap<string, string>;
+  formatDeletedDate: (iso: string) => string;
 }): DataTableColumn<AdminTrashItemDto>[] {
   const { translate } = props;
   return [
@@ -106,7 +107,7 @@ function trashColumns(props: {
       key: "deleted",
       cellClassName: "date-cell",
       header: translate("Deleted"),
-      cell: (item) => formatTimestamp({ iso: item.trashedAt }, { viewerTimeZone: VIEWER_TIME_ZONE }),
+      cell: (item) => props.formatDeletedDate(item.trashedAt),
     },
     {
       key: "actor",
@@ -171,7 +172,7 @@ function TrashToolbar(props: { controller: TrashController; selectedCount: numbe
 }
 
 /** Loading / empty / populated, as a flat if-chain rather than nested ternaries. */
-function TrashItemsView(props: { controller: TrashController; translate: Translate }) {
+function TrashItemsView(props: { controller: TrashController; translate: Translate; formatDeletedDate: (iso: string) => string }) {
   const { controller, translate } = props;
 
   if (!controller.items) return controller.error ? null : <div className="jini-notice">{translate("Loading the Trash…")}</div>;
@@ -205,6 +206,7 @@ function TrashItemsView(props: { controller: TrashController; translate: Transla
             return handle;
           },
           actorUsernames: controller.actorUsernames,
+          formatDeletedDate: props.formatDeletedDate,
         })}
       />
       {controller.nextCursor ? (
@@ -259,9 +261,16 @@ function TrashPurgeDialog(props: { controller: TrashController; selectedCount: n
 export interface TrashProps {
   useTrashHook: () => TrashController;
   translateAdminNavLabel: AdminNavLabelTranslator;
+  formatDate?: ((required: { iso: string; locale: string }) => string) | undefined;
 }
 
-export function Trash({ useTrashHook, translateAdminNavLabel }: TrashProps) {
+function formatTrashDate({ iso, locale }: { iso: string; locale: string }): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString(locale, { dateStyle: "medium", timeStyle: "short", timeZone: VIEWER_TIME_ZONE });
+}
+
+export function Trash({ useTrashHook, translateAdminNavLabel, formatDate = formatTrashDate }: TrashProps) {
   const controller = useTrashHook();
   const locale = controller.locale;
   const { t } = controller;
@@ -296,7 +305,7 @@ export function Trash({ useTrashHook, translateAdminNavLabel }: TrashProps) {
       {controller.notice ? <div className="jini-notice">{controller.notice}</div> : null}
 
       <TrashToolbar controller={controller} selectedCount={selectedCount} translate={translate} />
-      <TrashItemsView controller={controller} translate={translate} />
+      <TrashItemsView controller={controller} translate={translate} formatDeletedDate={(iso) => formatDate({ iso, locale })} />
       <TrashPurgeDialog controller={controller} selectedCount={selectedCount} translate={translate} />
     </div>
   );
