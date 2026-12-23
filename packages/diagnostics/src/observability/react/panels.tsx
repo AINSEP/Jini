@@ -6,6 +6,7 @@ import type { ErrorOrigin } from '@jini-ai/core/contracts/observability';
 import { aiModelColumns, crashColumns, errorColumns, tokenColumns } from './columns.js';
 import { JobCounts, JobRuns } from './job-panels.js';
 import type { PageTab } from './model.js';
+import { LatestErrors, OVERVIEW_READS, OverviewCounts, Slowest } from './overview-panels.js';
 import { Pages } from './page-panels.js';
 import { Freezes, Memory, Startup } from './process-panels.js';
 import { RowList, columnContext, timeQuery, type Context } from './row-list.js';
@@ -64,7 +65,15 @@ interface ModuleTab {
 export function moduleTabs({ data, translate }: { data: ObservabilityPageData; translate: (key: string) => string }): readonly PageTab<ReactNode>[] {
   const panel = (id: string, title: string, read: keyof ObservabilityPageData, Panel: ObservabilityPanel<ReactNode>['Panel']): ModulePanel =>
     ({ id, title: translate(title), read, Panel });
+  const areas = OVERVIEW_READS.filter(read => data[read] !== undefined);
+  // An overview of one area would only repeat that area's tab.
+  const overview = areas.length < 2 ? [] : [
+    panel('counts', 'Counts', areas[0]!, OverviewCounts),
+    panel('slowest', 'Slowest operations', 'readTimings', Slowest),
+    panel('errors', 'Latest errors', 'readErrorGroups', LatestErrors),
+  ];
   const tabs: readonly ModuleTab[] = [
+    { id: 'overview', label: translate('Overview'), panels: overview },
     { id: 'pages', label: translate('Pages'), panels: [panel('speed', 'Speed', 'readPagePaintTotals', Pages)] },
     { id: 'server', label: translate('Server'), panels: [panel('requests', 'Requests', 'readTimings', Requests)] },
     { id: 'database', label: translate('Database'), panels: [panel('queries', 'Queries', 'readTimings', Queries)] },

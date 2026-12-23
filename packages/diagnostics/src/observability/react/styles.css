@@ -116,6 +116,8 @@
 .jini-obs-cards h3 { color: var(--jini-obs-muted); font-size: 0.8125rem; font-weight: 500; }
 .jini-obs-cards .jini-obs-note { margin-inline: 0; }
 .jini-obs-card { padding-block: 0.75rem; }
+.jini-obs-card-failed { grid-column: 1 / -1; order: 1; }
+.jini-obs-heading { margin: 1rem 0 0; padding-inline: 0.75rem; font-size: 0.9375rem; font-weight: 600; }
 .jini-obs-card h3 { margin: 0; font-size: 1rem; }
 .jini-obs-figure { margin: 0.25rem 0 0; font-size: 1.5rem; font-variant-numeric: tabular-nums; }
 .jini-obs-card--warning .jini-obs-figure { color: var(--jini-warning, inherit); }

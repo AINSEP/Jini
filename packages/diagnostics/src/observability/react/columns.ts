@@ -69,6 +69,24 @@ export function timingColumns({ translate }: ColumnContext, words: TimingWords):
   ];
 }
 
+const KIND_WORDS: ReadonlyMap<string, string> = new Map([
+  ['http.request', 'Server request'], ['db.query', 'Database query'], ['http.outbound', 'Outside service'],
+  ['tool_call', 'Tool call'], ['turn', 'AI turn'], ['run', 'AI run'], ['agent.run', 'AI run'],
+]);
+
+export function slowestColumns({ translate }: ColumnContext): readonly ColumnSpec<TraceTimingRow>[] {
+  const calls = (row: TraceTimingRow) => row.count;
+  return [
+    { label: 'Name', primary: true, value: row => row.name },
+    { label: 'Kind', underName: true, value: row => translate(KIND_WORDS.get(row.kind) ?? row.kind) },
+    { label: 'Calls', unit: 'count', value: calls },
+    { label: 'Failed', unit: 'count', emphasis: 'failures', value: row => row.failed },
+    { label: 'Typical', unit: 'ms', hint: 'P50', measure: 'call', value: row => row.p50Ms },
+    { label: 'Slow', unit: 'ms', hint: 'P95', measure: 'call', emphasis: 'slow', primary: true, sortFirst: true,
+      ...slowEnd({ samples: calls, figure: row => row.p95Ms }, translate) },
+  ];
+}
+
 export function tokenColumns(): readonly ColumnSpec<AiTotalsRow>[] {
   return [
     { label: 'Model', primary: true, value: modelName },

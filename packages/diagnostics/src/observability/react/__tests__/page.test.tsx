@@ -165,4 +165,17 @@ describe('ObservabilityPage', () => {
     expect(screen.getByText('too few to tell')).toBeDefined();
     expect(screen.queryByText('999')).toBeNull();
   });
+
+  it('opens on an overview of the areas the reader has, marking cut counts and listing only comparable calls', async () => {
+    const operation = (name: string, count: number, p95Ms: number) => ({
+      kind: 'http.request', name, count, failed: 0, p50Ms: 1, p90Ms: p95Ms, p95Ms, p99Ms: p95Ms, maxMs: p95Ms, totalMs: 1, lastSeenAt: 1,
+    });
+    const rows = [operation('GET /often', 30, 900), operation('GET /once', 1, 99_000)];
+    const readTimings = async () => ({ rows, truncated: true });
+    render(<ObservabilityPage data={{ readTimings, readErrorGroups: answer([]) }} locale="en-US" />);
+    expect(tab('Overview')!.getAttribute('aria-selected')).toBe('true');
+    expect(await screen.findByText('GET /often')).toBeDefined();
+    expect(screen.queryByText('GET /once')).toBeNull();
+    expect(screen.getByText('of 31 At least this many.')).toBeDefined();
+  });
 });
