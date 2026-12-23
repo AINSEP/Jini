@@ -440,6 +440,12 @@ function versionConflictReply(whatChanged?: string) {
   return createApiError({ code: 'CONFLICT', message }, { details: { kind: 'conflict', message, action } });
 }
 
+function delegatedValidationError({ error, inputRecovery }: ToolExecutionResult) {
+  const message = error ?? 'invalid tool input';
+  if (inputRecovery !== undefined) return createApiError({ code: 'BAD_REQUEST', message }, { details: inputRecovery });
+  return delegatedVersionConflict(message) ?? createApiError({ code: 'BAD_REQUEST', message });
+}
+
 /** The `failed` arm of {@link toolExecutionResultToApiResult} — see its doc for the outcome mappings. */
 function failedResultToApiError(
   deps: DelegatedToolsHttpDeps,
@@ -449,11 +455,7 @@ function failedResultToApiError(
   if (result.errorKind === 'forbidden') {
     return createApiError({ code: 'FORBIDDEN', message: settledPermissionRefusal(result).error });
   }
-  if (result.errorKind === 'validation') {
-    const message = result.error ?? 'invalid tool input';
-    return (result.inputRecovery === undefined ? delegatedVersionConflict(message) : undefined)
-      ?? createApiError({ code: 'BAD_REQUEST', message }, result.inputRecovery === undefined ? {} : { details: result.inputRecovery });
-  }
+  if (result.errorKind === 'validation') return delegatedValidationError(result);
   if (result.error && deps.isModelSafeToolFailure?.({ result }) === true) {
     const errorId = recordedToolIncident({ result });
     return createApiError({ code: 'TOOL_EXECUTION_FAILED', message: result.error }, errorId === undefined ? {} : { requestId: errorId });

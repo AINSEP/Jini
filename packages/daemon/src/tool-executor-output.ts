@@ -114,11 +114,6 @@ export function createExecutionFailureResult(
       appendEvent(executionId, 'failed', error);
       return stampToolIncident({ result: { executionId, status: 'failed', errorKind: 'internal', error }, errorId: err.errorId });
     }
-    if (err instanceof RecordVersionConflictError) {
-      // The daemon projects its shared conflict copy without exposing the record ID or versions.
-      appendEvent(executionId, 'failed', VERSION_CONFLICT_CODE);
-      return { executionId, status: 'failed', errorKind: 'validation', error: `${VERSION_CONFLICT_CODE}:` };
-    }
     const errorKind = handlerErrorKind({ error: err });
     // A permission denial is final for these credentials. Guidance could invite an invalid retry.
     if (errorKind === 'forbidden') {
@@ -143,7 +138,9 @@ function legacyFailureResult(
   },
   { redact = false }: { redact?: boolean } = {},
 ): { result: ToolExecutionResult; auditDetail: string } {
-  const detail = err instanceof Error ? err.message : String(err);
+  // The daemon projects its shared conflict copy without exposing the record ID or versions.
+  const detail = err instanceof RecordVersionConflictError ? `${VERSION_CONFLICT_CODE}:`
+    : err instanceof Error ? err.message : String(err);
   const text = redact ? redactSecrets({ input: detail }) : detail;
   const notes = formatNormalizationNotes(normalizationNotes);
   const auditDetail = notes === undefined ? text : `${text}\n${notes}`;

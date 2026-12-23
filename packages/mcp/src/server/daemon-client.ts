@@ -202,9 +202,15 @@ function daemonHttpError({ resp, data }: { resp: Response; data: unknown }, opti
   if (receipt !== undefined && daemonResponseAuthenticated({ resp, options })) {
     return new RecordedDaemonHttpError(required, receipt);
   }
-  const commandRecovery = daemonCommandRecovery({ resp, code, details: envelope?.details });
-  const conflict = readDaemonConflict({ resp, code, details: envelope?.details }, options);
-  return new DaemonHttpError(required, { code, ...(commandRecovery ? { commandRecovery } : {}), ...(conflict ? { conflict } : {}) });
+  return new DaemonHttpError(required, { code, ...daemonRefusalDetails({ resp, code, details: envelope?.details }, options) });
+}
+
+function daemonRefusalDetails(
+  input: { resp: Response; code: string | undefined; details: unknown }, options: DaemonRequestOptions,
+) {
+  const commandRecovery = daemonCommandRecovery(input);
+  const conflict = readDaemonConflict(input, options);
+  return { ...(commandRecovery ? { commandRecovery } : {}), ...(conflict ? { conflict } : {}) };
 }
 
 function readDaemonConflict(

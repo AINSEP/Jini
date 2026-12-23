@@ -61,7 +61,7 @@ function indexedRow({ original, descriptor }: { original: SurfaceCommand; descri
   return { id, inputSchema, inputSignature: discoveryInputSignature({ inputSchema }), source: 'command',
     ...catalogProvenance(commandSource(original), metadata),
     description, ...(purpose === undefined ? {} : { purpose }), keywords, usageNotes: original.usageNotes ?? '',
-    ...(metadata?.search?.queries === undefined ? {} : { searchPhrases: metadata.search.queries }) };
+    searchPhrases: metadata?.search?.queries ?? [] };
 }
 
 function createDefaultIndex(rows: readonly ReturnType<typeof indexedRow>[], engine: ToolSearchEngine | undefined) {
