@@ -3,7 +3,7 @@ import type { AdminMenu, AdminMenuItem, AdminMenuMode } from "../api/menus-api.t
 import { menuHtmlStarter } from "../html-rules.js";
 import { pageItemsForSave, type MenuPageChoice } from "../page-link-rules.js";
 import type { MenusHostKit } from "../menus-host-kit.js";
-import { addChildAtPath, mapAtPath, moveAtPath, newItem, removeAtPath, type MenuItemIdSource } from "./menu-tree.js";
+import { addChildAtPath, mapAtPath, moveAtPath, moveToPath, newItem, removeAtPath, type MenuItemIdSource } from "./menu-tree.js";
 
 /**
  * @file The menu editor's working copy: every piece of `useState`/`useRef` state `useMenuEditor`
@@ -107,5 +107,8 @@ export function useMenuItemActions({ state, itemIdSource }: { state: MenuEditorS
   function addRootItem() {
     addChildAt({ path: [] });
   }
-  return { changeAt, removeAt, addChildAt, moveAt, addRootItem };
+  function moveTo(move: Omit<Parameters<typeof moveToPath>[0], "items">) {
+    setItems(items => moveToPath({ items, ...move }));
+  }
+  return { changeAt, removeAt, addChildAt, moveAt, addRootItem, moveTo };
 }

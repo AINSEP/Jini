@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import type { AdminMenuItem } from "../../api/menus-api.types.js";
-import { addChildAtPath, mapAtPath, moveAtPath, newItem, removeAtPath, type MenuItemIdSource } from "../menu-tree.js";
+import { addChildAtPath, mapAtPath, moveAtPath, moveToPath, newItem, removeAtPath, type MenuItemIdSource } from "../menu-tree.js";
 
 const item = (id: string): AdminMenuItem => ({ id, label: id, target: { kind: "url", href: `/${id}` } });
 const tree = (): AdminMenuItem[] => [
@@ -108,4 +108,15 @@ it("removes a nonexistent child from a leaf without deleting that leaf or its si
     { ...item("leaf"), children: [] }, item("sibling"),
   ]);
   expect(items).toEqual([item("leaf"), item("sibling")]);
+});
+
+it("moves subtrees across levels and refuses to move a parent into its descendants", () => {
+  const items = [item("first"), { ...item("parent"), children: [item("child")] }, item("last")];
+  const nested = moveToPath({ items, from: [0], to: [1], position: "inside" });
+  expect(nested).toEqual([{ ...item("parent"), children: [item("child"), item("first")] }, item("last")]);
+  expect(moveToPath({ items: nested, from: [0, 0], to: [1], position: "after" }))
+    .toEqual([{ ...item("parent"), children: [item("first")] }, item("last"), item("child")]);
+  expect(moveToPath({ items, from: [1], to: [1, 0], position: "inside" })).toBe(items);
+  expect(moveToPath({ items, from: [0], to: [2], position: "after" }).map(({ id }) => id))
+    .toEqual(["parent", "last", "first"]);
 });

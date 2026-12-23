@@ -1,3 +1,4 @@
+import { useMenuTreeDrag } from "./hooks/use-menu-tree-drag.hooks.js";
 import { LoadFailure } from "../../react/components/LoadFailure.js";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import type { MenuEditorController } from "./hooks/use-menu-editor.hooks.js";
@@ -86,6 +87,7 @@ function MenuHtmlSource({ html, setHtml, t }: Pick<MenuEditorController, "html" 
 /** The recursive item tree plus the root "+ Add item" button. */
 function MenuItemTree({ editor, rowHooks }: { editor: MenuEditorController; rowHooks: MenuItemRowHooks }) {
   const { items, pageChoices, changeAt, removeAt, addChildAt, moveAt, addRootItem, t } = editor;
+  const drag = useMenuTreeDrag({ editor });
   return (
     <div className="jini-menu-tree">
       {items.map((item, i) => (
@@ -100,6 +102,7 @@ function MenuItemTree({ editor, rowHooks }: { editor: MenuEditorController; rowH
           t={t}
           pages={pageChoices}
           hooks={rowHooks}
+          drag={drag}
         />
       ))}
       {/* Secondary, not bare/primary — Save in the header is this screen's one primary action;

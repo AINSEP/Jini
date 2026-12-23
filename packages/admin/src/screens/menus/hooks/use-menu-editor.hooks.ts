@@ -81,6 +81,7 @@ export interface MenuEditorController {
   changeAt: (required: { path: number[]; fn: (item: AdminMenuItem) => AdminMenuItem }, optional?: Record<string, never>) => void;
   removeAt: (required: { path: number[] }, optional?: Record<string, never>) => void;
   addChildAt: (required: { path: number[] }, optional?: Record<string, never>) => void;
+  moveTo?: (required: { from: number[]; to: number[]; position: "before" | "inside" | "after" }) => void;
   moveAt: (required: { path: number[]; direction: -1 | 1 }, optional?: Record<string, never>) => void;
   addRootItem: () => void;
   save: () => Promise<void>;

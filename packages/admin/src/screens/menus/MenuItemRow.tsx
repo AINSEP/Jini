@@ -1,3 +1,4 @@
+import type { useMenuTreeDrag } from "./hooks/use-menu-tree-drag.hooks.js";
 import { type MenuItemFieldProps, MenuItemAttrsFields, MenuItemTargetFields } from "./MenuItemFields.js";
 import type { useMenuItemRemove } from "./MenuEditor.hooks.js";
 import { MenuPageLinkFields } from "./MenuPageLinkFields.js";
@@ -18,6 +19,7 @@ export interface MenuItemRowHooks {
 }
 
 interface MenuItemRowProps extends MenuItemFieldProps {
+  drag?: ReturnType<typeof useMenuTreeDrag>;
   pages?: readonly MenuPageChoice[] | undefined;
   onRemove: (path: number[]) => void;
   onAddChild: (path: number[]) => void;
@@ -105,9 +107,11 @@ function ItemRowButtons({ item, path, onRemove, onAddChild, onMove, t, hooks }: 
 
 export function ItemRow(props: MenuItemRowProps) {
   const { item, path, onChange, t } = props;
+  const drag = props.drag?.(item.id, path);
   return (
     <div className="jini-menu-item-row" style={{ marginLeft: path.length * 20 }}>
-      <div className="jini-menu-item-fields">
+      <div className="jini-menu-item-fields" {...drag?.target}>
+        {drag && <span aria-hidden="true" style={{ cursor: "grab" }} {...drag.handle}>⠿</span>}
         <ItemRowFields {...props} />
         <ItemRowButtons {...props} />
       </div>

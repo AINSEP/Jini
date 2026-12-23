@@ -77,3 +77,29 @@ export function moveAtPath({ items, path, direction }: { items: AdminMenuItem[];
   if (parentPath.length === 0) return reordered;
   return mapAtPath({ items: items, path: parentPath, fn: (parent) => ({ ...parent, children: reordered }) });
 }
+
+type DropPosition = "before" | "inside" | "after";
+
+/** Move one subtree relative to a destination in the original tree. */
+export function moveToPath({ items, from, to, position }: {
+  items: AdminMenuItem[]; from: number[]; to: number[]; position: DropPosition;
+}): AdminMenuItem[] {
+  if (from.length === 0 || to.length === 0 || from.every((index, depth) => to[depth] === index)) return items;
+  const sourceIndex = from.at(-1)!;
+  const sourceParent = from.slice(0, -1);
+  const source = getChildrenAtPath({ items, path: sourceParent })[sourceIndex];
+  if (!source || !getChildrenAtPath({ items, path: to.slice(0, -1) })[to.at(-1)!]) return items;
+
+  const removed = removeAtPath({ items, path: from });
+  const target = [...to];
+  // Removing a sibling ahead of the target changes that part of its path by one.
+  if (sourceParent.every((index, depth) => target[depth] === index) && target[sourceParent.length]! > sourceIndex) {
+    target[sourceParent.length]!--;
+  }
+  if (position === "inside") return addChildAtPath({ items: removed, path: target, createItem: () => source });
+  const index = target.pop()! + Number(position === "after");
+  const insert = (siblings: AdminMenuItem[]) => [...siblings.slice(0, index), source, ...siblings.slice(index)];
+  return target.length === 0 ? insert(removed) : mapAtPath({
+    items: removed, path: target, fn: parent => ({ ...parent, children: insert(parent.children ?? []) }),
+  });
+}
