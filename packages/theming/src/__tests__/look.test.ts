@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { themeTokens } from '../contract.js';
 import { glassTheme } from '../glass.js';
 import { applyThemeLook, themeLook } from '../look.js';
 
@@ -20,6 +21,8 @@ describe('themeLook', () => {
     const read = [...names(shell, /var\((--jini-theming-[\w-]+)/g)].filter(name => !own.has(name));
     const { css: look } = themeLook({ sheets: [], layout: { topbar: 'separate' } });
     expect(read.sort()).toEqual([...names(look, /(--jini-theming-[\w-]+)\s*:/g)].sort());
+    const frame = themeTokens.filter(token => token.group === 'Frame').map(token => `--jini-theming-${token.name.slice(2)}`);
+    expect(read).toEqual(expect.arrayContaining(frame));
     for (const name of read) expect(look).toContain(`${name}: var(--${name.slice('--jini-theming-'.length)});`);
   });
 

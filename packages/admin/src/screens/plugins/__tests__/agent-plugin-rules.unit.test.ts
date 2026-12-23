@@ -112,14 +112,14 @@ describe("buildAgentPluginDisableConfirmCopy", () => {
   });
 
   it.each([
-    { locale: "en", body: "Its skills stop reaching the assistant on the next run. The package stays on disk and can be enabled again. You added this package. Turning it off keeps its files and memory." },
-    { locale: "es", body: "Sus habilidades dejarán de llegar al asistente en la próxima ejecución. El paquete permanece en el disco y puede activarse de nuevo. Tú añadiste este paquete. Al desactivarlo se conservan sus archivos y su memoria." },
-  ])("describes a reversible Downloaded turn-off in $locale without claiming removal from Installed", ({ locale, body }) => {
+    { locale: "en", title: "Turn off Notebook?", body: "Its skills stop reaching the assistant on the next run. The package stays on disk and can be enabled again. You added this package. Turning it off keeps its files and memory." },
+    { locale: "es", title: "¿Desactivar Notebook?", body: "Sus habilidades dejarán de llegar al asistente en la próxima ejecución. El paquete permanece en el disco y puede activarse de nuevo. Tú añadiste este paquete. Al desactivarlo se conservan sus archivos y su memoria." },
+  ])("describes a reversible Downloaded turn-off in $locale without claiming removal from Installed", ({ locale, title, body }) => {
     const { t } = createPluginsDictionary({ commonDictionary: {}, productName: "Acme" });
     const copy = buildAgentPluginDisableConfirmCopy({ name: "Notebook", variant: "remove", origin: "operator-installed" }, {
       translate: (key) => t({ locale, key }),
     });
-    expect(copy.title).toBe("Turn off Notebook?");
+    expect(copy.title).toBe(title);
     expect(copy.body).toBe(body);
   });
 

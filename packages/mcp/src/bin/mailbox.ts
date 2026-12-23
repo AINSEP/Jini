@@ -2,7 +2,8 @@ import { spawnSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { planAgentInstall } from '../agent-install/install.js';
-import { loadMailboxStore, mailboxTools } from '../server/mailbox.js';
+import { loadMailboxStore } from '../server/mailbox.js';
+import { mailboxTools } from '../server/mailbox-tools.js';
 import { createMcpToolServer, type McpToolServerOptions } from '../server/tool-server.js';
 
 export function mailboxInstallPlans({ entry }: { entry: string }) {

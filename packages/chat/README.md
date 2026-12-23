@@ -241,6 +241,13 @@ sizing rather than a live handshake, and jsdom dropped the client's `border: non
 The distribution excludes both removed directories' compiled output, including stale files left
 by a build over an existing `dist` directory.
 
+## A2UI surface cards
+
+Bind `surfaces.interactiveUi.DrawReportProvider` to `ChartDrawReportContext.Provider` from
+`@jini-ai/ui/charts/react` so charts can say whether they drew or fell back to a table. Without it,
+a surface with registry components sends no render receipt, and the agent is told the draw is
+unconfirmed.
+
 ## MCP UI renderer
 
 `McpUiSurfaceCard` delegates to `@jini-ai/ui/mcp-ui`, which uses `@mcp-ui/client` to render

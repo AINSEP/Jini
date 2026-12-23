@@ -33,4 +33,13 @@ describe('ChatPane missing-control warning', () => {
     renderWithChatSurfaces(<ChatPane transport={createFakeChatTransport()} />);
     expect(warnings()).toEqual([]);
   });
+
+  it('follows the host dev flag over the environment', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    renderWithChatSurfaces(<ChatPane transport={createFakeChatTransport()} isDevMode={false} />);
+    expect(warnings()).toEqual([]);
+    vi.stubEnv('NODE_ENV', 'production');
+    renderWithChatSurfaces(<ChatPane transport={createFakeChatTransport()} isDevMode />);
+    expect(warnings()).toHaveLength(1);
+  });
 });

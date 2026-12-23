@@ -59,13 +59,13 @@ describe("Authentication localized credential preview", () => {
       .toBe("ID de cliente de aplicación web OAuth 2.0 de Google Cloud Console.");
     expect(document.getElementById(secret.getAttribute("aria-describedby")!)?.textContent)
       .toBe("Secreto de cliente OAuth 2.0 vinculado al ID de cliente.");
-    expect(screen.getByRole("note").textContent).toBe("El inicio de sesión con Google aún no está disponible. Estos campos muestran lo que necesitarás; Example CMS no los guarda.");
+    expect(screen.getByRole("note").textContent).toBe("El inicio de sesión con Google aún no está disponible. Estos campos muestran lo que necesitarás; Acme no los guarda.");
     await user.type(secret, "should-not-be-retained");
     expect(secret.value).toBe("");
 
     await user.click(screen.getByRole("button", { name: "LinkedIn" }));
     expect(screen.getByLabelText(/^Secreto de cliente/).getAttribute("placeholder")).toBe("Introduce el secreto de cliente de LinkedIn");
-    expect(screen.getByRole("note").textContent).toBe("El inicio de sesión con LinkedIn aún no está disponible. Estos campos muestran lo que necesitarás; Example CMS no los guarda.");
+    expect(screen.getByRole("note").textContent).toBe("El inicio de sesión con LinkedIn aún no está disponible. Estos campos muestran lo que necesitarás; Acme no los guarda.");
   });
 
   it("falls back to English for an unsupported locale", async () => {
@@ -76,7 +76,7 @@ describe("Authentication localized credential preview", () => {
     await user.click(screen.getByRole("button", { name: "Facebook" }));
     expect(screen.getByLabelText(/^App ID/).matches(":disabled")).toBe(true);
     expect(screen.getByLabelText(/^App secret/).getAttribute("placeholder")).toBe("Enter Meta app secret");
-    expect(screen.getByRole("note").textContent).toBe("Facebook sign-in is not available yet. These fields show what you will need; Example CMS does not save them.");
+    expect(screen.getByRole("note").textContent).toBe("Facebook sign-in is not available yet. These fields show what you will need; Acme does not save them.");
   });
 
   it("spreads the boundary attributes returned by the injected useAdminThemeBoundaryHook onto the page", () => {

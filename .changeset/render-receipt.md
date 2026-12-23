@@ -14,5 +14,6 @@ A rendered visual is reported as drawn only when the renderer says so. Silence i
 What hosts must change:
 
 - Branch on `renderStatus` instead of `!rendered`, which is also true for `unconfirmed`.
+- Bind `ChartDrawReportContext.Provider` (`@jini-ai/ui/charts/react`) as `surfaces.interactiveUi.DrawReportProvider` for `@jini-ai/chat`. Without it, a surface with registry components such as charts stays `unconfirmed`, because the card cannot tell a drawn chart from its data table.
 - Deliver the `jini.surfaceMounted` action to the actions route. Never turn it into a chat message.
 - A custom surface renderer stays `unconfirmed` until it sends the receipt (`buildRenderReceiptMessage`).

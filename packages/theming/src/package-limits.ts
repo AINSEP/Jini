@@ -5,7 +5,7 @@ export const maxPackageFontBytes = 8_388_608;
 export const maxPackageTotalFontBytes = 33_554_432;
 export const maxPackageImageBytes = 2_097_152;
 
-/** Host budgets for a single theme package. Byte limits apply before decoding. */
+/** Host budgets for a single design-system package. Byte limits apply before decoding. */
 export interface ThemePackageLimits {
   readonly maxManifestBytes: number;
   readonly maxThemeCssBytes: number;

@@ -420,7 +420,9 @@ export type { SurfaceRecoveryInfo } from '../core/surface-recovery.js';
 // Hosts bind the rich-surface implementations (MCP-UI iframe host, interactive registry, WebMCP probe) once, at the React root.
 export { ChatSurfacesProvider, useChatSurfaces, McpUiHost } from './surfaces.js';
 export type {
+  ChatChartDrawOutcome,
   ChatSurfaces,
+  ExpectChartDraw,
   McpUiHostProps,
   ChatSurfaceComponentEntry,
   ChatSurfaceRegistry,

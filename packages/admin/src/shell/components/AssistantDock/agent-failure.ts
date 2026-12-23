@@ -212,7 +212,9 @@ function wrapFailureHandlers({ handlers }: { handlers: RunHandlers }, { agentId 
       // The durable final event array is authoritative, not a replay of the collected prefix.
       if (finalEvents.length > 0) events = finalEvents;
       const pending = errorEvent;
-      if (pending && !events.some(event => event.kind === "status" && event.label === pending.label)) {
+      // An error with no text and no code says nothing; the terminal notice or the fallback card speaks for it.
+      const saysSomething = pending !== undefined && (pending.label !== "" || pending.failure !== undefined);
+      if (saysSomething && !events.some(event => event.kind === "status" && event.label === pending.label)) {
         events = [...events, pending];
       }
       handlers.onDone(projectEvents({ events, failed, agentId }));

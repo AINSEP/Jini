@@ -27,7 +27,7 @@ describe('createWidgetRegionEditorController load', () => {
   it('shows the API error message when the read fails', async () => {
     const c = createWidgetRegionEditorController({ api: seeded(), regionKey: 'missing' });
     await c.load();
-    expect(c.getSnapshot()).toMatchObject({ error: 'fake widget region not found: missing', loading: false });
+    expect(c.getSnapshot()).toMatchObject({ error: 'fake widget region not found: missing (NOT_FOUND)', loading: false });
   });
 
   it('shows the translated fallback when the read fails with a non-error value', async () => {

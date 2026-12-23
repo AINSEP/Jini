@@ -1,6 +1,8 @@
 import { CHART_SERIES_COLORS, seriesCue, type SeriesCue } from './chart-tokens.js';
 
-/** Number display options from `ChartSpec.format` / `axes.y.format`; every field is optional. */
+/**
+ * Number display options from `ChartSpec.format` / `axes.y.format`; both fields are optional.
+ * So is every option in them. */
 export interface ChartNumberFormat {
   readonly locale?: string | undefined;
   readonly notation?: 'standard' | 'compact' | undefined;

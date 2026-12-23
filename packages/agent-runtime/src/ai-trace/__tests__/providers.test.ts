@@ -108,7 +108,7 @@ describe('Codex CLI (json-event-stream kind=codex)', () => {
 });
 
 describe('ACP agents (Gemini CLI / Codex / others over ACP) — real session-update handlers', () => {
-  it('model + usage; only artifact-write tool calls surface, and without result text', () => {
+  it('model + usage; native tool calls surface with their result, an artifact write without result text', () => {
     const trace = traceOf((observe) => {
       const effects = {
         send: ({ payload }: { payload: Record<string, unknown> }) => observe(payload),
@@ -131,9 +131,11 @@ describe('ACP agents (Gemini CLI / Codex / others over ACP) — real session-upd
       effects.finishCleanPrompt({ inputTokens: 300, outputTokens: 20, thoughtTokens: 7 });
     }, 'gemini-acp') as Awaited<ReturnType<typeof traceOf>>;
     expect(trace.turns[0]).toMatchObject({ model: 'gemini-2.5-pro', costUsd: null, usage: { inputTokens: 300, outputTokens: 20, reasoningTokens: 7 } });
-    // GAP (measured): the failed shell call never reaches the normalized stream — ACP mirrors only artifact writes.
-    expect(trace.tools.map((t) => t.toolCallId)).not.toContain('gemini-acp:turn:0:tool:shell-1');
-    for (const tool of trace.tools) expect(tool.output).toBeNull();
+    // Native calls are mirrored with their failure; ACP reports no result text for an artifact write.
+    const byId = new Map(trace.tools.map((tool) => [tool.toolCallId, tool]));
+    expect(byId.get('gemini-acp:turn:0:tool:shell-1')).toMatchObject({ name: 'Bash', isError: true, errorClass: 'input_validation', output: { chars: 20 } });
+    expect(byId.get('gemini-acp:turn:0:tool:w-1')).toMatchObject({ name: 'Write', isError: false, output: null });
+    expect(byId.size).toBe(2);
   });
 });
 
