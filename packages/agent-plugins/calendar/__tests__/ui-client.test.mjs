@@ -165,6 +165,32 @@ test('a reload keeps the open form, its text and focus, and saves against the re
   assert.match(find('[role="status"]').textContent, /event changed/i);
 });
 
+test('moving or retiming an event leaves its own time zone in place', async (t) => {
+  const { createCalendarStore } = await import('../lib/store.mjs');
+  const update = await import('../tools/update-event.mjs');
+  const store = createCalendarStore();
+  const event = await store.create({ event: {
+    title: 'Call', start: '2026-03-03T17:00:00.000Z', end: '2026-03-03T18:00:00.000Z', timeZone: 'Europe/Madrid',
+  } });
+  const tool = update.default.withWorkspace({ store, timeZone: 'America/Los_Angeles' });
+  const { action, find, fire } = await mount(t, async (name, input) => name === 'calendar_list_events'
+    ? { events: [await store.get({ id: event.id })] } : tool.invoke({ input }), 'America/Los_Angeles');
+  fire(action('select'), 'dragstart');
+  fire(find('[data-day="2026-03-04"]'), 'drop');
+  await setImmediate();
+  let saved = await store.get({ id: event.id });
+  assert.deepEqual([saved.start, saved.end, saved.timeZone],
+    ['2026-03-04T17:00:00.000Z', '2026-03-04T18:00:00.000Z', 'Europe/Madrid']);
+  action('select').click();
+  action('edit').click();
+  find('[name=end]').value = '2026-03-04T11:30';
+  fire(find('form'), 'submit');
+  await setImmediate();
+  saved = await store.get({ id: event.id });
+  assert.deepEqual([saved.start, saved.end, saved.timeZone],
+    ['2026-03-04T17:00:00.000Z', '2026-03-04T19:30:00.000Z', 'Europe/Madrid']);
+});
+
 test('delete needs an explicit confirmation and carries the selection revision', async (t) => {
   const { calls, action } = await mount(t);
   action('select').click();

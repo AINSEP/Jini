@@ -14,6 +14,34 @@ export function wallClock({ timeZone }) {
   return (instant) => clock.format(new Date(instant)).replace(' ', 'T');
 }
 
+const dayMs = 86_400_000;
+
+// The instant a wall time names in the zone of `wall`, refusing one that a clock change skips or repeats.
+function instantOf(local, wall) {
+  const naive = Date.parse(`${local}Z`);
+  const offset = (ms) => Date.parse(`${wall(ms)}Z`) - ms;
+  const offsets = new Set([-dayMs, 0, dayMs].map((delta) => offset(naive + delta)));
+  const matches = [...offsets].map((value) => naive - value).filter((ms) => ms + offset(ms) === naive);
+  if (matches.length === 1) return { instant: new Date(matches[0]).toISOString() };
+  return { error: matches.length ? 'TIME_AMBIGUOUS' : 'TIME_GAP' };
+}
+
+// An event with its own zone keeps it. Times typed or dropped here are wall times in the calendar's
+// zone, so they are sent as the instants they name, which need no zone. All-day dates stay as they are.
+export function keepZone({ patch, own, timeZone }) {
+  const times = ['start', 'end'].filter((key) => patch[key] !== undefined);
+  if (!own || own === timeZone || times.some((key) => patch[key].length === 10)) return patch;
+  const wall = wallClock({ timeZone });
+  const kept = { ...patch };
+  delete kept.timeZone;
+  for (const key of times) {
+    const { instant, error } = instantOf(patch[key], wall);
+    if (error) return { error };
+    kept[key] = instant;
+  }
+  return kept;
+}
+
 // Find the first instant of the requested day, including zones that skip midnight.
 function dayStart(date, wall) {
   let lower = Date.parse(date) - 86_400_000;

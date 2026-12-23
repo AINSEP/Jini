@@ -1,4 +1,4 @@
-import { readDraft, shiftDate, toggleAllDay } from './pickers.mjs';
+import { keepZone, readDraft, shiftDate, toggleAllDay } from './pickers.mjs';
 
 export function target({ event }) {
   return { eventId: event.id, etag: event.etag, currentTitle: event.title, currentStart: event.start };
@@ -128,6 +128,7 @@ function submit({ state, save, notify }, form) {
   if (draft.error) return notify(draft.error);
   if (state.mode === 'new') return save('calendar_create_event', draft);
   if (state.mode !== 'edit') return;
+  const { item, ref } = state.editing;
   // Preserve offsets, fractions and zone metadata on a text-only edit.
   const { start, end } = form.elements;
   if (start.value === start.defaultValue && end.value === end.defaultValue) {
@@ -135,7 +136,9 @@ function submit({ state, save, notify }, form) {
     delete draft.end;
     delete draft.timeZone;
   }
-  save('calendar_update_event', { ...state.editing.ref, ...draft });
+  const changes = keepZone({ patch: draft, own: item.timeZone, timeZone: state.timeZone });
+  if (changes.error) return notify(changes.error);
+  save('calendar_update_event', { ...ref, ...changes });
 }
 
 export function bindActions(context) {

@@ -1,5 +1,5 @@
 import { target } from './actions.mjs';
-import { shiftDate, wallClock } from './pickers.mjs';
+import { keepZone, shiftDate, wallClock } from './pickers.mjs';
 import { hourHeight } from './timeline.mjs';
 
 const hourMs = 3_600_000;
@@ -71,6 +71,8 @@ export function bindDrag({ listen, state, save, notify }) {
       patch.start = movedStart({ start, allDay: item.allDay, grab, day, hour });
     }
     if (!item.allDay) patch.timeZone = state.timeZone;
-    save('calendar_update_event', patch);
+    const changes = keepZone({ patch, own: item.timeZone, timeZone: state.timeZone });
+    if (changes.error) return notify(changes.error);
+    save('calendar_update_event', changes);
   });
 }
