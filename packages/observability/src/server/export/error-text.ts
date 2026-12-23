@@ -38,9 +38,11 @@ export function exportedThrownText(text: ExportErrorText, { error, exactSecrets 
 }
 
 /** A failed span's message and its causes', under the same rules. A span has no stack to carry them.
- * The recorder's bare labels are not messages. */
+ * The recorder's bare labels are not messages. `error` is the text itself, or an object holding it. */
 export function spanErrorMessage(text: ExportErrorText, { error }: { readonly error: unknown }): { errorMessage?: string } {
-  if (error === undefined || error === null || error === 'model_error' || error === 'run_error') return {};
-  const { message } = exportedThrownText(text, { error: thrownMessages({ error }) });
+  if (error === undefined || error === null) return {};
+  const said = thrownMessages({ error });
+  if (said === null || said === 'model_error' || said === 'run_error') return {};
+  const { message } = exportedThrownText(text, { error: said });
   return message === null ? {} : { errorMessage: message };
 }

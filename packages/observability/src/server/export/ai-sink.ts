@@ -74,7 +74,7 @@ function finish(runs: Runs, { sink, text }: AiSinkDependencies, event: AiTraceRu
   const run = runs.get(event.traceId);
   runs.delete(event.traceId);
   if (event.outcome !== 'failed' || sink.allowed() === undefined) return;
-  const message = spanErrorMessage(text, { error: event.error?.message });
+  const message = spanErrorMessage(text, { error: event.error });
   if (message.errorMessage === undefined || run?.reported.has(message.errorMessage) === true) return;
   sink.offer(spanRecord(sink.base(event.at), { ...runSpan(event, run?.started), ...message }));
 }
