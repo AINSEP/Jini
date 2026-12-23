@@ -7,7 +7,9 @@ const APP14 = 0xee;
 const APP15 = 0xef;
 const EOI = 0xd9;
 const SOS = 0xda;
-const COMMENT = 0xfe;
+/** JFIF up to and including the thumbnail's width and height. */
+const JFIF_HEADER = 14;
+const ADOBE_LENGTH = 12;
 
 function markerAt(bytes: Buffer, start: number): { marker: number; after: number } {
   if (bytes[start] !== 0xff) return malformed();
@@ -49,6 +51,13 @@ function keepSegment(marker: number, data: Buffer): boolean {
   return marker < APP0 || marker > APP15;
 }
 
+/** A thumbnail is a second copy of the picture, maybe from before a crop, so only the header stays. */
+function jfifSegment(data: Buffer, segment: Buffer): Buffer {
+  if (data.length !== JFIF_HEADER + 3 * data[12]! * data[13]!) return malformed();
+  if (data.length === JFIF_HEADER) return segment;
+  return Buffer.concat([Buffer.from([0xff, APP0, 0, JFIF_HEADER + 2]), data.subarray(0, 12), Buffer.alloc(2)]);
+}
+
 function segmentEnd(bytes: Buffer, marker: number, after: number): number {
   if (after + 2 > bytes.length || (marker >= 0xd0 && marker <= 0xd8) || marker === 1) return malformed();
   const length = bytes.readUInt16BE(after);
@@ -70,7 +79,10 @@ function jpegOutputSegment(marker: number, data: Buffer, buffer: Buffer, seen: {
     seen.exif = true;
     return jpegOrientation(data);
   }
-  return keepSegment(marker, data) ? buffer : undefined;
+  if (!keepSegment(marker, data)) return undefined;
+  if (marker === APP0) return jfifSegment(data, buffer);
+  if (marker === APP14 && data.length !== ADOBE_LENGTH) return malformed();
+  return buffer;
 }
 
 export function stripJpeg(bytes: Buffer): Buffer {

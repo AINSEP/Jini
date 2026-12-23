@@ -17,15 +17,33 @@ function pngChunk(bytes: Buffer, start: number) {
   return { type, size, end };
 }
 
-function pngOrientation(data: Buffer): Buffer | undefined {
-  const orientation = orientationOnly(data);
-  if (!orientation) return undefined;
-  const chunk = Buffer.alloc(orientation.length + 12);
-  chunk.writeUInt32BE(orientation.length);
-  chunk.write('eXIf', 4);
-  orientation.copy(chunk, 8);
+function buildChunk(type: string, data: Buffer): Buffer {
+  const chunk = Buffer.alloc(data.length + 12);
+  chunk.writeUInt32BE(data.length);
+  chunk.write(type, 4);
+  data.copy(chunk, 8);
   chunk.writeUInt32BE(crc32(chunk.subarray(4, -4)), chunk.length - 4);
   return chunk;
+}
+
+function pngOrientation(data: Buffer): Buffer | undefined {
+  const orientation = orientationOnly(data);
+  return orientation ? buildChunk('eXIf', orientation) : undefined;
+}
+
+/** The profile name is free text, so a neutral one replaces it. The compressed profile is copied. */
+function neutralProfile(data: Buffer): Buffer {
+  // A name of 1 to 79 bytes, a NUL, compression method 0, then the profile.
+  const nameEnd = data.indexOf(0);
+  if (nameEnd < 1 || nameEnd > 79 || data[nameEnd + 1] !== 0 || data.length <= nameEnd + 2) return malformed();
+  return buildChunk('iCCP', Buffer.concat([Buffer.from('icc\0'), data.subarray(nameEnd + 1)]));
+}
+
+interface PngSeen { exif: boolean; profile: boolean }
+
+function once(type: keyof PngSeen, seen: PngSeen): void {
+  if (seen[type]) malformed();
+  seen[type] = true;
 }
 
 function keepPngChunk(type: string): boolean {
@@ -35,11 +53,14 @@ function keepPngChunk(type: string): boolean {
   return false;
 }
 
-function pngOutputChunk(type: string, chunk: Buffer, seen: { exif: boolean }): Buffer | undefined {
+function pngOutputChunk(type: string, chunk: Buffer, seen: PngSeen): Buffer | undefined {
   if (type === 'eXIf') {
-    if (seen.exif) return malformed();
-    seen.exif = true;
+    once('exif', seen);
     return pngOrientation(chunk.subarray(8, -4));
+  }
+  if (type === 'iCCP') {
+    once('profile', seen);
+    return neutralProfile(chunk.subarray(8, -4));
   }
   return keepPngChunk(type) ? chunk : undefined;
 }
@@ -52,7 +73,7 @@ function assertPngEnd({ size, end, hasPixels, length }: {
 
 export function stripPng(bytes: Buffer): Buffer {
   const chunks = [bytes.subarray(0, 8)];
-  const seen = { exif: false };
+  const seen = { exif: false, profile: false };
   let hasPixels = false;
   for (let start = 8; start < bytes.length;) {
     const { type, size, end } = pngChunk(bytes, start);

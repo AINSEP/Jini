@@ -22,6 +22,19 @@ function imageEnd(bytes: Buffer, start: number): number {
   return subBlocksEnd(bytes, codeSize + 1);
 }
 
+/** A looping instruction is one three-byte block, id 1 and the repeat count, then the terminator. */
+function loopEnd(bytes: Buffer, start: number): number {
+  if (bytes[start] !== 3 || bytes[start + 1] !== 1 || bytes[start + 4] !== 0) return malformed();
+  return start + 5;
+}
+
+function applicationExtension(bytes: Buffer, data: number): { keep: boolean; end: number } {
+  const application = bytes.toString('latin1', data, data + 11);
+  if (application === 'NETSCAPE2.0' || application === 'ANIMEXTS1.0') return { keep: true, end: loopEnd(bytes, data + 11) };
+  // The colour profile is the one other application block that changes how the picture looks.
+  return { keep: application === 'ICCRGBG1012', end: subBlocksEnd(bytes, data + 11) };
+}
+
 function gifExtension(bytes: Buffer, start: number): { keep: boolean; end: number } {
   const label = bytes[start + 1];
   const headerSize = bytes[start + 2];
@@ -34,9 +47,7 @@ function gifExtension(bytes: Buffer, start: number): { keep: boolean; end: numbe
   // Plain Text is a GIF rendering block, unlike a comment. Its graphics control must stay with it.
   if (label === 0x01 && headerSize === 12) return { keep: true, end: subBlocksEnd(bytes, data + 12) };
   if (label !== 0xff || headerSize !== 11) return malformed();
-  const application = bytes.toString('latin1', data, data + 11);
-  const keep = ['NETSCAPE2.0', 'ANIMEXTS1.0', 'ICCRGBG1012'].includes(application);
-  return { keep, end: subBlocksEnd(bytes, data + 11) };
+  return applicationExtension(bytes, data);
 }
 
 function gifBlock(bytes: Buffer, start: number): { keep: boolean; end: number; image?: true } {
