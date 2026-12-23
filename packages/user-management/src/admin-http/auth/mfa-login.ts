@@ -42,10 +42,10 @@ export const mfaLoginRoute = defineJsonRoute<MfaLoginInput, unknown, MfaLoginRou
     // Every answer, refusals and failures included, is uncacheable: set before anything can throw.
     auth.noStore();
     try { return ok({ value: await mfaLogin({ input, deps, auth }) }); } catch (error) {
-      // Only classified refusals expose fixed text; any other failure (an injected
-      // collaborator's validation error can echo the proof) goes to the host's redacted envelope.
+      // Return fixed text for classified refusals. Other errors can contain proof material,
+      // so leave them to the host's redacted failure envelope.
       if (error instanceof MfaProofRefusedError) refuse({ status: 400, body: { error: MFA_PROOF_REFUSED_MESSAGE, code: 'MFA_REFUSED' } });
-      if (error instanceof MfaSecretUnavailableError) refuse({ status: 400, body: { error: new MfaSecretUnavailableError().message, code: 'MFA_SECRET_UNAVAILABLE' } });
+      if (error instanceof MfaSecretUnavailableError) refuse({ status: 400, body: { error: MfaSecretUnavailableError.publicMessage, code: 'MFA_SECRET_UNAVAILABLE' } });
       throw error;
     }
   },

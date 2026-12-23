@@ -40,7 +40,7 @@ export function Login({ onLogin, port, translate, productName, initialUsername, 
             autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </div>
         </>}
-        {error ? <div className="login-error" role="alert">{t(error)}</div> : null}
+        {error ? <div className="login-error" role="alert">{error}</div> : null}
         <button disabled={busy}>{submitLabel}</button>
         {mfa ? <button type="button" disabled={busy} onClick={mfa.cancel}>{t("Cancel")}</button> : null}
       </form>

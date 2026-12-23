@@ -42,8 +42,10 @@ export class MfaProofRefusedError extends IdentityValidationError {
 }
 /** The saved authenticator cannot be opened, so its code cannot be verified. */
 export class MfaSecretUnavailableError extends Error {
+  static readonly publicMessage = 'Your saved authenticator could not be read. You can still sign in with a recovery code or passkey.';
+
   constructor(_required: Record<string, never> = {}, optional: ErrorOptions = {}) {
-    super('Your saved authenticator could not be read. You can still sign in with a recovery code or passkey.', optional);
+    super(MfaSecretUnavailableError.publicMessage, optional);
   }
 }
 /** Raised when a referenced principal/user/role/policy is not found. */
