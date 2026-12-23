@@ -1557,7 +1557,7 @@
       "licenses/_sentry_server-utils/LICENSE": "sha256-f3df0b92efcd9d8cc0de5a36c151569a12a647d65b851abbb696ef7b13dee10b",
       "licenses/_sentry_server-utils/LICENSE-SOURCE": "sha256-dabf27713f74b53ed1b4f6412fa417dfa1b757da97f94ea243bbdb05503c168d",
       "licenses/_sentry_server-utils/package-license.json": "sha256-fc86dcf64159ae72833f6c8655f0841c714aed8b67a241e76ca00a2bfb0bd9b7",
-      "server/index.mjs": "sha256-2e314f726ff59f116755e6f05907bd8fb78546b0d141fb21c057d3fe586125d1"
+      "server/index.mjs": "sha256-9760ab8b456913a6eac14d9c6cbe2026e533d661853fce3bfde7d5e8ce6dc574"
     }
   },
   {
@@ -1580,7 +1580,7 @@
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
       "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-e72db37118aa6d857e3d06012ac7c95c8901bf3f74620f06c2ecdd6d579c2427",
-      "server/index.mjs": "sha256-aadaf29d3ac060923f27be0b2cb33cb71314feb0d3fa6ad3d9c0a629327b5cdd",
+      "server/index.mjs": "sha256-0cb60a9a32cc455e6521512a7d1d283e8ec10e0fa9d5e885253d3ab313bc8e98",
       "trace-run.mjs": "sha256-79fbd2d77f798621a8829a489a6d2757226e3c67ac5dfd36063a04043534cbc5"
     }
   },
@@ -1635,8 +1635,8 @@
       "slides/chunk-SQZWMIXK.bundle.mjs": "sha256-71e9c1cf64534cc04a517255e6ee77a7f5aaebbd098e56621761fe103d514dbd",
       "slides/chunk-UXKLK3NE.bundle.mjs": "sha256-7689367dc3563be988c7b4a2c32d8e7568cd4b724645f8b14da9b45c48cd856f",
       "slides/page.mjs": "sha256-2343f9122e45a9b5f53cbd6e4a0ab153a757813ea8dac66ed35a38ba853ab2b6",
-      "slides/slides.bundle.mjs": "sha256-697e2f89f01adc5654d85ec6f8824a6d2b9b81407ec45a68cabbc3c8f49bf425",
-      "slides/styles.css": "sha256-138da73f0aebd55c30d479fd6231c1eb42728490999a3e123e9161cee70f3bac",
+      "slides/slides.bundle.mjs": "sha256-5040244ccd68c40f007e1d206071d141dec9fd9b448e3e88930b22179c700aff",
+      "slides/styles.css": "sha256-2a43d33a200b2b734480459829e23b20284999e66c0088bbe0457a020976fd10",
       "spreadsheets/copy.mjs": "sha256-0bac1387bdd4b9a4e92a5e77949cd8fb419148f214a7dccff2a26bbe96d05a31",
       "spreadsheets/fragment.mjs": "sha256-03419f1ba4a0b4e4f3e51d4ffcdc274b5b9e126212485b3b28abff0e9a365bd8",
       "spreadsheets/grid.mjs": "sha256-b99ed6b2e40fb43d45e666d45166dd92252c148c0c9d553112f94070cad0570a",
@@ -1683,14 +1683,14 @@
       "tools/stickies-to-todo.mjs": "sha256-363ab6f39fbc0b13ac5706ce5b2c9d0a7237598b459b846ba0e16a24a54ddaec",
       "tools/stickies-unpin.mjs": "sha256-8ecb1e03ad55b2b05c94bc8d2082bd33da631040caaa0075c9edb3d7e7b1b581",
       "tools/stickies-update.mjs": "sha256-588bd6c09f47fa9f1f7accb98bfaa6e16c6fba3047fbf65c18ba18fea4619510",
-      "ui/copy.mjs": "sha256-0a2f2752123586b42ddfbd0114ca8444ef0a0925fc8fc84aadc55ec633128f5f",
-      "ui/file-controls.mjs": "sha256-5c806f7742bec8679ee19364a586d0765802e62ee1bdd87c4b80cdeb236ffdc1",
+      "ui/copy.mjs": "sha256-9dc735c44ecd58881fbe3e3414d094d8f301f38f87439f19745133e00ec4dba2",
+      "ui/file-controls.mjs": "sha256-fed2f923f67391bf314899e0b8c21d07387504d481ef78e978ecc730683d8268",
       "ui/file-list.mjs": "sha256-e6745191989fc8ade86b0744eb6cdea4969afd7de980b7584034a6137b2972ae",
-      "ui/file-row.mjs": "sha256-e144e6ce5b423fcd2e548ec16c49999a687332a05e36caf906ec64e6ecb737c9",
+      "ui/file-row.mjs": "sha256-498ca5bd1f54e335493c786ae6a5cc708fa2458581f7a252f07aafae9bc24a07",
       "ui/office-built.html": "sha256-e4aa62b8760efefbb8d11663db575cbdce951ce9d18f4d89b3239c8f87329c06",
       "ui/office.html": "sha256-3c839bf2d3bd8116dc851b469d5361ec391f8f2d4df9553bfa1f0128791f03d8",
       "ui/office.mjs": "sha256-687a2ae91225d8d5fc22470e0f28f3b81843966a6dcd236e2d3667302874f148",
-      "ui/styles.css": "sha256-ca651ad765c851f397df78743a53ad9a3a0af0ccfbc26eee8f99ab149cab5dc9"
+      "ui/styles.css": "sha256-06b7a8231c1e37c221a0fce5c9aa03129bd38d2546aeae75e577a002e4b5d750"
     }
   },
   {
@@ -2806,7 +2806,7 @@
       "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-e72db37118aa6d857e3d06012ac7c95c8901bf3f74620f06c2ecdd6d579c2427",
       "licenses/zod/LICENSE": "sha256-3f1189b28e3866e0d979968d466b78f813f76827cfdca1fbb124cc0a5c8841f8",
       "licenses/zod/package-license.json": "sha256-1f058089c31eda730028ccdafd8bb40f818b259dbd0c8f204f1eef44976c69fd",
-      "server/index.mjs": "sha256-5c1a904c26710114da5037e297be5b03bb67e0c0c6ac9625dc15fa89895fcf97"
+      "server/index.mjs": "sha256-6bbd4263f8e41ac256d7494fbcbbbd2ade8544654f2626accefa60ca4ad2964e"
     }
   }
 ]
