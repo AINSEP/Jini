@@ -1,5 +1,5 @@
 import { bindActions, editTarget } from './actions.mjs';
-import { refusal } from './copy.mjs';
+import { calendarText, refusal } from './copy.mjs';
 import { bindDrag } from './drag.mjs';
 import { renderCalendarFragment } from './fragment.mjs';
 import { calendarLocale, localeWeekStart, visibleRange, wallClock } from './pickers.mjs';
@@ -12,6 +12,7 @@ export function mountCalendar(
     locale = calendarLocale(),
     weekStart = localeWeekStart(locale),
     viewLabels,
+    messages,
     ...host
   } = {},
 ) {
@@ -20,7 +21,9 @@ export function mountCalendar(
   const pinned = Boolean(root.dataset.today);
   const today = root.dataset.today || wall(Date.now()).slice(0, 10);
   const view = ['day', 'week', 'month', 'list'].includes(root.dataset.view) ? root.dataset.view : 'month';
-  const state = { timeZone, locale, weekStart, viewLabels, today, date: today, selected: root.dataset.selected, view, events: [], hostEvents: [] };
+  const text = calendarText(locale, messages);
+  root.setAttribute('aria-label', text.calendar);
+  const state = { timeZone, locale, weekStart, viewLabels, messages, today, date: today, selected: root.dataset.selected, view, events: [], hostEvents: [] };
   const listeners = new root.ownerDocument.defaultView.AbortController();
   // The range whose opening scroll position has been set; redraws of it keep the reader's place.
   let shown;
@@ -77,10 +80,10 @@ export function mountCalendar(
   }
 
   function notify(code) {
-    root.querySelector('[role="status"]').textContent = refusal({ code });
+    root.querySelector('[role="status"]').textContent = refusal({ code }, text);
   }
 
-  const transport = requests({ root, listeners, state, invoke, host, render, notify });
+  const transport = requests({ root, listeners, state, invoke, host, render, notify, text });
 
   function listen(type, handler) {
     root.addEventListener(type, (event) => {
@@ -88,7 +91,7 @@ export function mountCalendar(
     }, { signal: listeners.signal });
   }
 
-  const context = { root, listen, state, host, render, notify, ...transport };
+  const context = { root, listen, state, host, render, notify, text, ...transport };
   bindActions(context);
   bindDrag(context);
   keepTime({ document: root.ownerDocument, signal: listeners.signal, tick });
@@ -145,12 +148,12 @@ async function listEvents(invoke, range) {
   }
 }
 
-async function listHostEvents({ hostEvents, hostEventsTimeoutMs = 10_000 }, range) {
+async function listHostEvents({ host: { hostEvents, hostEventsTimeoutMs = 10_000 }, range, text }) {
   // The grid waits for the host, so an unanswered request must not keep it loading forever.
   let timer;
   const late = new Promise((_, reject) => {
     timer = setTimeout(reject, hostEventsTimeoutMs, Object.assign(
-      new Error(`the host did not answer within ${hostEventsTimeoutMs / 1000} seconds`), { code: 'HOST_EVENTS_TIMEOUT' },
+      new Error(text.hostTimeout(hostEventsTimeoutMs / 1000)), { code: 'HOST_EVENTS_TIMEOUT' },
     ));
   });
   try {
@@ -163,12 +166,11 @@ async function listHostEvents({ hostEvents, hostEventsTimeoutMs = 10_000 }, rang
 }
 
 // The calendar's own events still show, and the host's reason stays readable.
-function reportHostFailure(root, { message, code }) {
-  root.querySelector('[role="status"]').textContent =
-    `Some events could not be loaded: ${message}${code ? ` (${code})` : ''}`;
+function reportHostFailure({ root, text, failure: { message, code } }) {
+  root.querySelector('[role="status"]').textContent = text.hostFailure(`${message}${code ? ` (${code})` : ''}`);
 }
 
-function requests({ root, listeners, state, invoke, host, render, notify }) {
+function requests({ root, listeners, state, invoke, host, render, notify, text }) {
   let revision = 0;
   let saving = false;
 
@@ -180,14 +182,14 @@ function requests({ root, listeners, state, invoke, host, render, notify }) {
     if (!isForm(state.mode)) state.mode = state.master = state.scope = undefined;
     Object.assign(state, { days, events: [], hostEvents: [], pending: true });
     render();
-    const [result, hosted] = await Promise.all([listEvents(invoke, range), listHostEvents(host, range)]);
+    const [result, hosted] = await Promise.all([listEvents(invoke, range), listHostEvents({ host, range, text })]);
     // Navigation can overtake an earlier response, even if the bridge cannot cancel it.
     if (request !== revision) return;
     state.pending = false;
     state.hostEvents = hosted.events;
     if (!result.error) state.events = result.events;
     render();
-    if (hosted.failure) reportHostFailure(root, hosted.failure);
+    if (hosted.failure) reportHostFailure({ root, text, failure: hosted.failure });
     if (result.error) notify(result.error);
   }
 

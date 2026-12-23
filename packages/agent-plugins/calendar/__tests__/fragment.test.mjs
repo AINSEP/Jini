@@ -193,6 +193,19 @@ test('host event background overrides normal and selected calendar rules', async
   assert.doesNotMatch(css, /:where\(/);
 });
 
+test('every text follows the display language and can be replaced', () => {
+  const events = [{ id: 'a', title: 'A', start: '2026-03-08T22:30:00Z', end: '2026-03-08T23:00:00Z', allDay: false }];
+  const render = (options) => JSDOM.fragment(renderCalendarFragment({ today, timeZone: 'UTC', view: 'list', events, ...options }));
+  const spanish = render({ locale: 'es-ES' });
+  assert.equal(spanish.querySelector('[data-action="today"]').textContent, 'Hoy');
+  assert.equal(spanish.querySelector('[data-action="prev"]').getAttribute('aria-label'), 'Mes anterior');
+  assert.doesNotMatch(spanish.querySelector('li h3').textContent, /2026-03-08/);
+  const american = render({ locale: 'en-US', messages: { today: 'Now', legend: (zone) => `Mine (${zone})` } });
+  assert.equal(american.querySelector('[data-action="today"]').textContent, 'Now');
+  assert.equal(american.querySelector('.jini-calendar__legend').textContent, 'Mine (UTC)');
+  assert.match(american.querySelector('li strong').textContent, /^10:30\sPM$/);
+});
+
 test('toolbar headings distinguish daily and weekly dates from month and list captions', () => {
   function heading(view, weekStart) {
     const html = renderCalendarFragment({ today, timeZone, view, locale: 'en-US', weekStart });

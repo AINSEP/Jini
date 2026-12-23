@@ -40,7 +40,7 @@ function movedStart({ start, allDay, grab, day, hour }) {
   return new Date(Date.parse(`${moved}Z`) + (hour - grab.hour) * hourMs).toISOString().slice(0, 19);
 }
 
-export function bindDrag({ listen, state, save, notify }) {
+export function bindDrag({ listen, state, save, notify, text }) {
   const wall = wallClock({ timeZone: state.timeZone });
   let source;
 
@@ -50,7 +50,7 @@ export function bindDrag({ listen, state, save, notify }) {
     if (!handle || state.mode === 'new' || state.mode === 'edit') return event.preventDefault();
     const { index, resize } = handle.dataset;
     source = { handle, item: state.events[index ?? resize], resizing: resize !== undefined, grab: grabPoint(event) };
-    event.dataTransfer?.setData('text/plain', 'Calendar event');
+    event.dataTransfer?.setData('text/plain', text.dragged);
   });
   listen('dragend', () => { source = undefined; });
   listen('dragover', (event) => {

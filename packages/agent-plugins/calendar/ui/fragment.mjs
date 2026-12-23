@@ -1,4 +1,4 @@
-import { empty, limit, loading, more } from './copy.mjs';
+import { calendarText } from './copy.mjs';
 import { calendarLocale, shiftDate, visibleRange, wallClock } from './pickers.mjs';
 import { daySpan, layoutDay } from './timeline.mjs';
 
@@ -7,20 +7,25 @@ function escape(value = '') {
   return String(value).replace(/[&<>"'=]/g, (char) => entities[char]);
 }
 
-function editor(day, event, scope) {
-  const { title, start = day + 'T09:00', end = day + 'T10:00', allDay, location, notes } = event ?? {};
+function editorHeading({ text, event, scope }) {
+  if (scope) return scope === 'series' ? text.editSeries : text.editOccurrence;
+  return event ? text.editEvent : text.newEvent;
+}
+
+function editor({ text, day, event, scope }) {
+  const { title: name, start = day + 'T09:00', end = day + 'T10:00', allDay, location, notes } = event ?? {};
   const type = allDay ? 'date' : 'datetime-local';
   const initial = (value) => escape(value.replace(/(T\d\d:\d\d):00$/, '$1'));
   return `<form class="jini-calendar__panel">
-    <h3>${scope ? 'Edit ' + escape(scope) : event ? 'Edit event' : 'New event'}</h3>
-    <label>Title<input name="title" required maxlength="160" value="${escape(title)}"></label>
-    <label><input type="checkbox" name="allDay" ${allDay ? 'checked' : ''}> All day</label>
-    <label>Start<input name="start" type="${type}" required value="${initial(start)}" step="any"></label>
-    <label>End (exclusive)<input name="end" type="${type}" required value="${initial(end)}" step="any"></label>
-    <label>Location<input name="location" maxlength="1024" value="${escape(location)}"></label>
-    <label>Notes<textarea name="notes" maxlength="8192">${escape(notes)}</textarea></label>
-    <div><button type="submit" class="jini-calendar__primary">Save</button>
-    <button type="button" data-action="cancel">Cancel</button></div>
+    <h3>${escape(editorHeading({ text, event, scope }))}</h3>
+    <label>${escape(text.title)}<input name="title" required maxlength="160" value="${escape(name)}"></label>
+    <label><input type="checkbox" name="allDay" ${allDay ? 'checked' : ''}> ${escape(text.allDay)}</label>
+    <label>${escape(text.start)}<input name="start" type="${type}" required value="${initial(start)}" step="any"></label>
+    <label>${escape(text.end)}<input name="end" type="${type}" required value="${initial(end)}" step="any"></label>
+    <label>${escape(text.location)}<input name="location" maxlength="1024" value="${escape(location)}"></label>
+    <label>${escape(text.notes)}<textarea name="notes" maxlength="8192">${escape(notes)}</textarea></label>
+    <div><button type="submit" class="jini-calendar__primary">${escape(text.save)}</button>
+    <button type="button" data-action="cancel">${escape(text.cancel)}</button></div>
   </form>`;
 }
 
@@ -35,16 +40,22 @@ function detailDates(event, locale, timeZone) {
   return event.allDay && end === event.start ? first : `${first} – ${format.format(new Date(end))}`;
 }
 
-function details(event, deleting, scope, locale, timeZone) {
+function deleteLabel({ text, scope }) {
+  if (scope === 'occurrence') return text.cancelOccurrence;
+  return scope === 'series' ? text.deleteSeries : text.deleteEvent;
+}
+
+function details({ text, event, mode, scope, locale, timeZone }) {
+  const deleting = mode === 'delete';
   return `<aside class="jini-calendar__panel">
     <h3>${escape(event.title)}</h3>
     <div>${escape(detailDates(event, locale, timeZone))}</div>
     <strong>${escape(event.location)}</strong>
     <div class="jini-calendar__notes">${escape(event.notes)}</div>
     ${deleting
-      ? `<button data-action="confirm-delete" type="button">${scope === 'occurrence' ? 'Cancel this occurrence' : scope === 'series' ? 'Permanently delete whole series' : 'Permanently delete event'}</button>`
-      : '<div><button data-action="edit" type="button">Edit</button> <button type="button" data-action="delete">Delete</button></div>'}
-    <button type="button" data-action="cancel">${deleting ? 'Cancel' : 'Close'}</button>
+      ? `<button data-action="confirm-delete" type="button">${escape(deleteLabel({ text, scope }))}</button>`
+      : `<div><button data-action="edit" type="button">${escape(text.edit)}</button> <button type="button" data-action="delete">${escape(text.delete)}</button></div>`}
+    <button type="button" data-action="cancel">${escape(deleting ? text.cancel : text.close)}</button>
   </aside>`;
 }
 
@@ -66,16 +77,18 @@ function placement(place) {
   return isShort(place) ? `${box} data-short` : box;
 }
 
-function entry(event, index, active, place) {
+const timeLabel = (text, event) => event.allDay ? text.allDay : text.clock(event.start);
+
+function entry({ text, event, index, active, place }) {
   const movable = !event.originalStart && !event.recurrence;
-  const time = event.allDay ? 'All day' : event.start.slice(11, 16);
+  const time = timeLabel(text, event);
   const title = escape(event.title);
   return `<div class="jini-calendar__entry"${placement(place)}>
     <button type="button" class="jini-calendar__event" data-action="select" data-index="${index}"
       draggable="${movable}" aria-pressed="${active}" title="${title}">
       ${card(time, title, place)}
     </button>
-    ${movable ? `<span class="jini-calendar__resize" title="Drag to change end day" draggable="true" data-resize="${index}">↔</span>` : ''}
+    ${movable ? `<span class="jini-calendar__resize" title="${escape(text.resize)}" draggable="true" data-resize="${index}">↔</span>` : ''}
   </div>`;
 }
 
@@ -96,8 +109,8 @@ function displayHostEvent(event, wall) {
 }
 
 // The host owns these: no drag, resize or selection, only a way to open one.
-function hostEntry(event, index, place) {
-  const time = event.allDay ? 'All day' : event.start.slice(11, 16);
+function hostEntry({ text, event, index, place }) {
+  const time = timeLabel(text, event);
   const title = escape(event.title);
   return `<div class="jini-calendar__entry"${placement(place)}>
     <button type="button" class="jini-calendar__event jini-calendar__host" data-action="host" data-host="${index}"
@@ -107,30 +120,32 @@ function hostEntry(event, index, place) {
   </div>`;
 }
 
-function dayChips({ entries, hosted, current, wall }) {
+function dayChips({ text, entries, hosted, current, wall }) {
   return [
-    ...entries.map((event, index) => ({ event, html: (place) => entry(event, index, current === event, place) })),
+    ...entries.map((event, index) => ({
+      event, html: (place) => entry({ text, event, index, active: current === event, place }),
+    })),
     ...hosted.map((item, index) => {
       const event = displayHostEvent(item, wall);
-      return { event, html: (place) => hostEntry(event, index, place) };
+      return { event, html: (place) => hostEntry({ text, event, index, place }) };
     }),
   ];
 }
 
-function panelContent({ mode, draftDate, date, current, scope, event, locale, timeZone }) {
+function panelContent({ text, mode, draftDate, date, current, scope, event, locale, timeZone }) {
   if (mode === 'choose') return `<aside class="jini-calendar__panel">
-    <h3>Apply change to</h3>
-    <button type="button" data-action="occurrence">This occurrence</button>
-    <button type="button" data-action="series">Whole series</button>
-    <button type="button" data-action="cancel">Cancel</button></aside>`;
-  if (mode === 'new' || mode === 'edit') return editor(draftDate ?? date, current, scope);
-  return event ? details(event, mode === 'delete', scope, locale, timeZone) : '';
+    <h3>${escape(text.applyTo)}</h3>
+    <button type="button" data-action="occurrence">${escape(text.occurrence)}</button>
+    <button type="button" data-action="series">${escape(text.series)}</button>
+    <button type="button" data-action="cancel">${escape(text.cancel)}</button></aside>`;
+  if (mode === 'new' || mode === 'edit') return editor({ text, day: draftDate ?? date, event: current, scope });
+  return event ? details({ text, event, mode, scope, locale, timeZone }) : '';
 }
 
-function statusText(pending, count, hosted) {
-  if (pending) return loading;
-  if (count === 200) return limit;
-  return count || hosted ? '' : empty;
+function statusText({ text, pending, count, hosted }) {
+  if (pending) return text.loading;
+  if (count === 200) return text.limit;
+  return count || hosted ? '' : text.empty;
 }
 
 function calendarHeading({ locale, view, days, date }) {
@@ -158,23 +173,25 @@ function navigationButton(action, label, icon) {
 }
 
 // Intl has no name for the list view, so only hosts can translate that one.
-function viewNames(locale, labels) {
+function viewNames({ text, locale, labels }) {
   const names = new Intl.DisplayNames(locale ? [locale] : [], { type: 'dateTimeField' });
-  return { day: names.of('day'), week: names.of('weekOfYear'), month: names.of('month'), list: 'list', ...labels };
+  return { day: names.of('day'), week: names.of('weekOfYear'), month: names.of('month'), list: text.list, ...labels };
 }
 
-function calendarToolbar({ view, heading, pending, names }) {
+const periodNames = { day: 'Day', week: 'Week', month: 'Month', list: 'Month' };
+
+function calendarToolbar({ text, view, heading, pending, names }) {
   // The list navigates by civil month, just like the month grid.
-  const period = view === 'list' ? 'month' : view;
+  const period = periodNames[view];
   return `<div class="jini-calendar__toolbar">
-      ${navigationButton('prev', `Previous ${period}`, '‹')}
-      ${navigationButton('next', `Next ${period}`, '›')}
-      <button type="button" data-action="today">Today</button>
+      ${navigationButton('prev', escape(text[`previous${period}`]), '‹')}
+      ${navigationButton('next', escape(text[`next${period}`]), '›')}
+      <button type="button" data-action="today">${escape(text.today)}</button>
       <h2>${escape(heading)}</h2>
-      <select aria-label="View" data-view="${escape(view)}">
+      <select aria-label="${escape(text.view)}" data-view="${escape(view)}">
         ${['day', 'week', 'month', 'list'].map((key) => `<option value="${key}" ${view === key ? 'selected' : ''}>${escape(names[key])}</option>`).join('')}
       </select>
-      <button type="button" data-action="new" ${pending ? 'disabled' : ''} class="jini-calendar__primary">+ New event</button>
+      <button type="button" data-action="new" ${pending ? 'disabled' : ''} class="jini-calendar__primary">${escape(text.addButton)}</button>
     </div>`;
 }
 
@@ -183,9 +200,9 @@ const monthLimit = 2;
 
 const markup = (chips) => chips.map(({ html }) => html()).join('');
 
-function monthChips(day, chips) {
+function monthChips({ text, day, chips }) {
   if (chips.length <= monthLimit) return markup(chips);
-  const label = escape(more(chips.length - monthLimit));
+  const label = escape(text.more(chips.length - monthLimit));
   return `${markup(chips.slice(0, monthLimit))}
     <button type="button" class="jini-calendar__more" data-action="day" data-date="${escape(day)}">${label}</button>`;
 }
@@ -215,8 +232,8 @@ function hourAxis(view, locale) {
     ${hours.map(hour => `<span class="jini-calendar__tick">${escape(format.format(Date.UTC(2000, 0, 1, hour)))}</span>`).join('')}</div></div>`;
 }
 
-function dayContent(view, day, chips) {
-  if (view === 'month') return monthChips(day, chips);
+function dayContent({ text, view, day, chips }) {
+  if (view === 'month') return monthChips({ text, day, chips });
   return hourSlots(day, chips);
 }
 
@@ -228,13 +245,15 @@ function dayContent(view, day, chips) {
  *   originalStart?: string, draftDate?: string, days?: string[],
  *   viewLabels?: import('../lib/types.js').CalendarDisplayOptions['viewLabels'],
  *   hostEvents?: import('../lib/types.js').CalendarHostEvent[],
+ *   messages?: import('../lib/types.js').CalendarDisplayOptions['messages'],
  * }} config
  */
 export function renderCalendarFragment({
   today, selected, view = 'month', events = [], timeZone, date = today, locale = calendarLocale(),
-  weekStart, pending, mode, scope, master, originalStart, draftDate, viewLabels, hostEvents = [],
+  weekStart, pending, mode, scope, master, originalStart, draftDate, viewLabels, hostEvents = [], messages,
   days = visibleRange({ date, view, timeZone, locale, weekStart }).days,
 }) {
+  const text = calendarText(locale, messages);
   const wall = wallClock({ timeZone });
   const entries = events.map((event) => displayEvent(event, wall));
   const selectedIndex = events.findIndex((event) =>
@@ -245,12 +264,15 @@ export function renderCalendarFragment({
   const heading = calendarHeading({ locale, view, days, date });
   const monthDay = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' });
   const dayNumber = new Intl.NumberFormat(locale, { useGrouping: false });
-  const all = dayChips({ entries, hosted: hostEvents, current, wall });
+  const all = dayChips({ text, entries, hosted: hostEvents, current, wall });
+  const listDay = new Intl.DateTimeFormat(locale, {
+    weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
+  });
   const cells = days.map((day) => {
     const chips = all.filter(({ event }) => event.start.slice(0, 10) <= day && event.last >= day);
     if (view === 'list') {
       const content = markup(chips);
-      return content ? `<li data-day="${escape(day)}"><h3>${escape(day)}</h3>${content}</li>` : '';
+      return content ? `<li data-day="${escape(day)}"><h3>${escape(listDay.format(new Date(day)))}</h3>${content}</li>` : '';
     }
     const outside = view === 'month' && day.slice(0, 7) !== date.slice(0, 7);
     // Adjacent dates use the same visual rhythm, with their month available on hover.
@@ -258,15 +280,16 @@ export function renderCalendarFragment({
     const number = escape(dayNumber.format(Number(day.slice(8))));
     return `<div class="jini-calendar__day" data-day="${escape(day)}" data-today="${today === day}"
       data-outside="${outside}">
-      <button type="button" data-action="new" ${pending ? 'disabled' : ''} data-date="${escape(day)}" aria-label="Add event on ${escape(day)}"${dateTitle}>
+      <button type="button" data-action="new" ${pending ? 'disabled' : ''} data-date="${escape(day)}" aria-label="${escape(text.addEventOn(day))}"${dateTitle}>
         ${weekdayLabel(day, weekday, weekdayNarrow)} <strong>${number}</strong><span class="jini-calendar__add" aria-hidden="true">+</span>
-      </button>${dayContent(view, day, chips)}</div>`;
+      </button>${dayContent({ text, view, day, chips })}</div>`;
   }).join('');
-  const panel = panelContent({ mode, draftDate, date, scope, event: events[selectedIndex], locale, timeZone,
+  const panel = panelContent({ text, mode, draftDate, date, scope, event: events[selectedIndex], locale, timeZone,
     current: master && mode === 'edit' ? displayEvent(master, wall) : current });
-  return `${calendarToolbar({ view, heading, pending, names: viewNames(locale, viewLabels) })}
-    <div class="jini-calendar__legend">Workspace calendar · ${escape(timeZone)}</div>
-    <div role="status">${statusText(pending, events.length, hostEvents.length)}</div>
+  const names = viewNames({ text, locale, labels: viewLabels });
+  return `${calendarToolbar({ text, view, heading, pending, names })}
+    <div class="jini-calendar__legend">${escape(text.legend(timeZone))}</div>
+    <div role="status">${escape(statusText({ text, pending, count: events.length, hosted: hostEvents.length }))}</div>
     <div class="jini-calendar__layout">
       ${view === 'list' ? `<ul class="jini-calendar__list">${cells}</ul>`
         : `<div class="jini-calendar__grid" data-view="${escape(view)}">${weekdayHeader(view, days, weekday, weekdayNarrow)}${hourAxis(view, locale)}${cells}</div>`}${panel}

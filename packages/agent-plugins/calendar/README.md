@@ -72,6 +72,10 @@ publishes no changes: refresh an open page afterwards.
    `placeTimeline(root)` from `ui/timeline.mjs` to position the timed events, which
    otherwise read as a list. Positions are set through the CSSOM, so a policy that
    refuses style attributes still works.
+   The page is in English or Spanish, following the language of `locale`, and
+   times and list dates are written that language's way. Pass `messages` to
+   replace any text, by the keys in `ui/copy.mjs`; keys that take a value (such
+   as `more` or `legend`) are functions.
    The view picker shows the locale's words for day, week and month; set
    `viewLabels` to replace any name, including `list`. A month cell with more than
    two events offers the rest in the day view.

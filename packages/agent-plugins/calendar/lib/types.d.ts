@@ -152,6 +152,11 @@ export interface CalendarDisplayOptions {
   weekStart?: CalendarWeekStart;
   /** Names in the view picker. Defaults to the locale's words for day, week and month, and "list". */
   viewLabels?: Partial<Record<CalendarView, string>>;
+  /**
+   * Replacements for any text on the page, by the keys of `ui/copy.mjs`. English and Spanish are built
+   * in and picked by the language of `locale`. Keys that take a value are functions.
+   */
+  messages?: Readonly<Record<string, string | ((value: never) => string)>>;
   /** Read-only events the host owns, for the visible range. Asked again on every navigation and refresh. */
   hostEvents?: (range: CalendarBounds) => CalendarHostEvent[] | Promise<CalendarHostEvent[]>;
   /** How long to wait for hostEvents before drawing without them. Defaults to 10000. */
