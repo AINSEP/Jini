@@ -197,9 +197,10 @@ it("republishes a menu whose markup was normalized without reporting a destinati
   await s.run({ report: { ...report, rows: [menuRow] } });
   const destination = await handler.inspect({ id: menu.id });
   expect((await repo.findById({ workspaceId: "ws", id: menu.id }))?.doc.html).toBe("<ul><li>Home</li></ul>");
-  expect(destination?.hash).not.toBe(menu.contentHash);
+  if (!destination) throw new Error("Expected the imported menu");
+  expect(destination.hash).not.toBe(menu.contentHash);
   const second = await s.run({ report: {
-    ...report, rows: [{ ...menuRow, outcome: "applied", destinationVersion: destination?.version }],
+    ...report, rows: [{ ...menuRow, outcome: "applied", destinationVersion: destination.version }],
   } });
   expect(second.report?.rows[0]?.outcome).toBe("applied");
 });

@@ -4,7 +4,7 @@ import { InMemoryChangeSetRepo } from "../../core/commands/repo.memory.js";
 import { createMediaAccessEvidence } from "../../media/site/access-evidence.js";
 import { applyPublishContentReport } from "../../publish/content/apply-report.js";
 import { InMemoryPublishContentBaselineRepo } from "../../publish/content/baseline-repo.js";
-import { InMemoryPublishContentRunRepo } from "../../publish/content/run-repo.js";
+import { getPublishContentRunStatus, InMemoryPublishContentRunRepo } from "../../publish/content/run-repo.js";
 import { InMemoryPublishContentBundleRepo, stageBundle } from "../../publish/transfer/index.js";
 import type { PublishContentReport } from "../../publish/content/plan-rows.js";
 import { contentHash } from "../../publish/content/content-hash.js";
@@ -183,8 +183,11 @@ test("publishes the same post again after permanent deletion with a new recorded
   const second = await publish();
 
   expect(await f.repo.findById(key)).toMatchObject({ title: "Incoming", version: 1 });
-  const firstItem = (await runRepo.findById({ workspaceId, id: first.runId }))?.items[0];
-  const secondItem = (await runRepo.findById({ workspaceId, id: second.runId }))?.items[0];
+  const readRun = (runId: string) => getPublishContentRunStatus({ repo: runRepo, input: { workspaceId, runId } });
+  const firstItem = (await readRun(first.runId))?.items[0];
+  const secondItem = (await readRun(second.runId))?.items[0];
+  expect(firstItem).toBeDefined();
+  expect(secondItem).toBeDefined();
   expect(secondItem?.idempotencyKey).not.toBe(firstItem?.idempotencyKey);
   expect(await f.changes.findByIdempotencyKey({ workspaceId, idempotencyKey: secondItem!.idempotencyKey }))
     .toMatchObject({ id: second.changeSetIds[0] });

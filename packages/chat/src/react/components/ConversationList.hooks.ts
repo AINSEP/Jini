@@ -94,8 +94,7 @@ function rowWalkStart({ list, from }: { list: HTMLElement; from: EventTarget | n
 }
 
 /** Up/Down walk the chat rows; Up from the first row returns to the search field. Null: not ours to handle. */
-function arrowTarget({ root, key, from }: { root: HTMLElement; key: string; from: EventTarget | null }): HTMLElement | null {
-  if (key !== 'ArrowDown' && key !== 'ArrowUp') return null;
+function arrowTarget({ root, key, from }: { root: HTMLElement; key: 'ArrowDown' | 'ArrowUp'; from: EventTarget | null }): HTMLElement | null {
   const list = root.querySelector<HTMLElement>(':scope > .jini-conv-menu > .jini-conv-list');
   if (!list || !from) return null;
   const search = root.querySelector<HTMLElement>(':scope > .jini-conv-menu > .jini-conv-search > input');
@@ -125,8 +124,10 @@ function useCloseConversationList({ open, rootRef, setOpen }: {
     }
     function onKeyDown(event: KeyboardEvent) {
       if (event.defaultPrevented) return;
-      if (event.key === 'Escape') setOpen(false);
-      const next = arrowTarget({ root, key: event.key, from: event.target });
+      const { key } = event;
+      if (key === 'Escape') setOpen(false);
+      if (key !== 'ArrowDown' && key !== 'ArrowUp') return;
+      const next = arrowTarget({ root, key, from: event.target });
       if (!next) return;
       event.preventDefault();
       next.focus();
