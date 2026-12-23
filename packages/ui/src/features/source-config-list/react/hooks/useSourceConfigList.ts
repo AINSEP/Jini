@@ -66,6 +66,8 @@ export interface SourceConfigListController<TSource extends SourceConfigItem> {
 
 const LOAD_FAILED_MESSAGE = 'Failed to load sources.';
 const REMOVE_FAILED_MESSAGE = 'Failed to remove the source.';
+/** The item card's own save failure sentence, so both read the same. */
+const UPDATE_FAILED_MESSAGE = 'Could not save changes.';
 
 type SetSources<TSource> = Dispatch<SetStateAction<TSource[]>>;
 type SetPendingKeys = Dispatch<SetStateAction<ReadonlySet<string>>>;
@@ -176,8 +178,9 @@ function useSourceMetadataMutations<TSource extends SourceConfigItem>({
 }
 
 /** Runs one port update and reports whether it was stored; a throw is reported, not rethrown. */
-async function applySourceUpdate<TSource extends SourceConfigItem>({ port, setSources, id, patch }: {
+async function applySourceUpdate<TSource extends SourceConfigItem>({ port, setSources, id, patch, failureCopy, fallback }: {
   port: SourceConfigPort<TSource>; setSources: SetSources<TSource>; id: string; patch: SourceUpdateInput;
+  failureCopy: FailureCopy; fallback: string;
 }): Promise<SourceUpdateResult> {
   try {
     const updated = await port.updateSource!(id, patch);
@@ -186,7 +189,7 @@ async function applySourceUpdate<TSource extends SourceConfigItem>({ port, setSo
     setSources((current) => updateSourceById({ list: current, id, patch: item as Partial<TSource> }));
     return updateError ? { ok: false, message: updateError } : { ok: true };
   } catch (error) {
-    return { ok: false, ...(error instanceof Error ? { message: error.message } : {}) };
+    return { ok: false, message: failureCopy({ error, fallback, step: 'Update source', operation: 'sources.update' }) };
   }
 }
 
@@ -197,7 +200,8 @@ function useSourceMutations<TSource extends SourceConfigItem>({
   setPendingKeys,
   setError,
   failureCopy,
-}: SourceMutationsDeps<TSource> & { setError: (message: string | null) => void; failureCopy: FailureCopy }) {
+  updateFallback,
+}: SourceMutationsDeps<TSource> & { setError: (message: string | null) => void; failureCopy: FailureCopy; updateFallback: string }) {
   const remove = useCallback(
     async (id: string) => {
       await runPending({
@@ -227,10 +231,10 @@ function useSourceMutations<TSource extends SourceConfigItem>({
         setPendingKeys,
         key: id,
         kind: 'update',
-        task: async () => applySourceUpdate({ port, setSources, id, patch }),
+        task: async () => applySourceUpdate({ port, setSources, id, patch, failureCopy, fallback: updateFallback }),
       });
     },
-    [port, setSources, setPendingKeys],
+    [port, setSources, setPendingKeys, failureCopy, updateFallback],
   );
 
   const metadata = useSourceMetadataMutations({ port, setSources, setPendingKeys });
@@ -261,6 +265,7 @@ export function useSourceConfigList<TSource extends SourceConfigItem>(
     setPendingKeys,
     setError,
     failureCopy,
+    updateFallback: t(UPDATE_FAILED_MESSAGE),
   });
 
   const addSourceToList = useCallback((source: TSource) => {

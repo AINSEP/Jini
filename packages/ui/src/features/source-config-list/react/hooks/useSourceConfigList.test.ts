@@ -59,6 +59,19 @@ describe('useSourceConfigList', () => {
     expect(result.current.sources).toEqual([SEED]);
   });
 
+  it.each([
+    ['the plain sentence for a raw exception', new Error('internal detail'), 'Could not save changes.'],
+    ["a host API error's own words", new AdminApiError({ message: 'This source is locked.', status: 409 }), 'This source is locked.'],
+  ])('reports a failed update with %s', async (_name, failure, message) => {
+    const port = fakePort({ fetchSources: vi.fn().mockResolvedValue([SEED]), updateSource: vi.fn().mockRejectedValue(failure) });
+    const { result } = renderHook(() => useSourceConfigList({ port }));
+    await waitFor(() => expect(result.current.sources).toEqual([SEED]));
+    await act(async () => {
+      await expect(result.current.update('a', { label: 'Renamed' })).resolves.toEqual({ ok: false, message });
+    });
+    expect(result.current.sources).toEqual([SEED]);
+  });
+
   it('reload() re-fetches and clears a prior error', async () => {
     const fetchSources = vi.fn().mockRejectedValueOnce(new Error('down')).mockResolvedValueOnce([SEED]);
     const port = fakePort({ fetchSources });
