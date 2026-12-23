@@ -6,8 +6,8 @@ import { useFetchQuery } from '../../../react/kit.js';
 import { nextSort, scopeKey, scopeQuery, speedErrorText, type TimingColumn, type TimingSortState, type TraceScope } from '../speed-rules.js';
 import type { TracePort } from '../trace-port.js';
 
-/** `recording: false` is how the timing routes say no trace store is wired; a reader may omit it. */
-export type SpeedReport = TraceTimingsReport & { recording?: boolean };
+/** `recording: false` means no trace is being recorded, so empty rows say nothing about speed. */
+export type SpeedReport = TraceTimingsReport;
 
 // The store's largest report, because sorting and the kind filter are applied here.
 const MAX_GROUPS = 500;

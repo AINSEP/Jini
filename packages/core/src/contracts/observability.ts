@@ -245,6 +245,8 @@ export interface TraceTimingsReport {
  rows: readonly TraceTimingRow[];
  /** True when the limit cut groups off, or the reader left out older rows to stay bounded. */
  truncated: boolean;
+ /** `false` from a reader over a trace that is off: the empty rows mean nothing was measured. */
+ recording?: boolean;
 }
 export interface TimedTraceSpan {
  spanId: string;
@@ -337,6 +339,8 @@ export interface TraceLaunches {
  /** Newest start first. */
  launches: readonly TraceLaunch[];
  truncated: boolean;
+ /** `false` from a reader over a trace that is off. */
+ recording?: boolean;
 }
 /** The reads a host hands to the timing tools; a trace store implements it over its own file. */
 export interface TraceTimingsReader {

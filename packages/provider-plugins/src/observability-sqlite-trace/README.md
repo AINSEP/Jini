@@ -143,7 +143,8 @@ const { port, aiTraceSink, dispose } = openAppTrace({ appName, dataDir, developm
 
 It takes the same options as `openDefaultLocalTrace`, plus `enabled` and `appVersion`, and
 always returns usable ports. It also returns `timings`, the reader for this file's
-[timings and launches](#which-reader-to-use); a trace that is off reads as empty.
+[timings and launches](#which-reader-to-use); a trace that is off reads as empty, and its reports say `recording: false` so that a
+screen does not show "nothing measured" as "nothing slow".
 
 - **On** when `development` is true. Off otherwise, unless `enabled: true`. Off means a
   disabled port, a discarding sink and no file. No environment variable is read.

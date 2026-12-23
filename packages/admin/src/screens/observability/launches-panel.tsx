@@ -26,6 +26,7 @@ export function LaunchesPanel({ t, locale, read, scope }: LaunchesPanelProps) {
 }
 
 function Launches({ t, locale, report }: { t: Translate; locale: string | undefined; report: TraceLaunches }) {
+  if (report.recording === false) return <p>{t('Speed recording is off.')}</p>;
   if (report.launches.length === 0) return <p>{t('No launches were recorded in this time window.')}</p>;
   return <>
     <div className="jini-observability-queries-scroll">

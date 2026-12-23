@@ -139,7 +139,7 @@ export interface AppTrace extends ObservabilityAdapter {
    * stays recorded. A trace that is off removes nothing; a file that cannot be written rejects. */
   clear(request?: TraceClearRequest): Promise<TraceClearResult>;
   /** Reads this trace through the writer's own SQLite library; use it rather than a second reader
-   * over the file. A trace that is off reads as empty. */
+   * over the file. A trace that is off reads as empty, with `recording: false` on reports. */
   timings: Required<TraceTimingsReader>;
 }
 
@@ -147,8 +147,8 @@ export interface AppTrace extends ObservabilityAdapter {
 function emptyTimings(): Required<TraceTimingsReader> {
   return {
     readTraceSpans: async () => ({ spans: [], truncated: false }),
-    readLaunches: async () => ({ launches: [], truncated: false }),
-    readTimings: async () => ({ rows: [], truncated: false }),
+    readLaunches: async () => ({ launches: [], truncated: false, recording: false }),
+    readTimings: async () => ({ rows: [], truncated: false, recording: false }),
     readSlowest: async () => [],
     readExamples: async () => [],
   };

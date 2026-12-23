@@ -10,7 +10,7 @@ import { rejectRoute } from '@jini-ai/core/errors/route-refusal';
  *
  * - `GET /api/admin/v1/workspaces/:workspaceId/system/timings` (`kind` as a comma-separated list,
  *   `since`, `sort`, `appVersion`, `arch`): one row per kind and name. `recording: false` when the
- *   host wired no trace store.
+ *   host wired no trace store, or wired one that is off (launches say so too).
  * - `GET .../system/timings/examples` (`kind`, `name`, `since`, `appVersion`, `arch`): that row's
  *   slowest examples.
  * - `GET .../system/timings/spans` (`traceId`): the steps of one trace.
@@ -131,7 +131,8 @@ export const timingLaunchesRoute = defineJsonRoute<TimingsInput, TraceLaunches, 
   handle: async ({ input, deps, authorize }) => {
     if (!authorize) throw new Error('timing launches route has no authorizer');
     await authorize({ permission: 'system.read', entityType: 'timings' });
-    const launches = await deps.timings?.readLaunches?.({ ...sinceFilter(input.query), ...launchFilter(input.query) });
+    if (!deps.timings) return ok({ value: { launches: [], truncated: false, recording: false } });
+    const launches = await deps.timings.readLaunches?.({ ...sinceFilter(input.query), ...launchFilter(input.query) });
     return ok({ value: launches ?? { launches: [], truncated: false } });
   },
 });

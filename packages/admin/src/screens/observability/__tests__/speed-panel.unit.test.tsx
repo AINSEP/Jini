@@ -2,6 +2,7 @@
 import { render, screen, within } from "../../../__tests__/fetch-query-support.js";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
+import { LaunchesPanel } from "../launches-panel.js";
 import { SpeedPanel } from "../speed-panel.js";
 import { INITIAL_SCOPE, sortRows, spanDepths, speedSince } from "../speed-rules.js";
 import { TraceScopeBar } from "../trace-scope-bar.js";
@@ -70,4 +71,10 @@ it("asks for everything for all time, and orders rows and steps", () => {
   expect(sortRows({ rows, sort: { column: "count", descending: true } }).map((item) => item.name)).toEqual(["b", "a"]);
   // A parent cycle must not hang the walk.
   expect([...spanDepths({ spans: [{ spanId: "x", parentSpanId: "y" }, { spanId: "y", parentSpanId: "x" }] })]).toEqual([["x", 1], ["y", 1]]);
+});
+
+it("says recording is off instead of reporting that no launches happened", async () => {
+  render(<LaunchesPanel t={t} locale="en" scope={INITIAL_SCOPE} read={async () => ({ launches: [], truncated: false, recording: false })} />);
+  expect(await screen.findByText("Speed recording is off.")).toBeVisible();
+  expect(screen.queryByText("No launches were recorded in this time window.")).toBeNull();
 });

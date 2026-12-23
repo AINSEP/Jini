@@ -48,7 +48,7 @@ it('reads an open app trace through the writer\'s own driver, including what is 
 
 it('reads a trace that is off as empty', async () => {
   const { timings } = openAppTrace({ appName: 'test', dataDir: '.', development: false });
-  expect(await timings.readTimings({})).toEqual({ rows: [], truncated: false });
+  expect(await timings.readTimings({})).toEqual({ rows: [], truncated: false, recording: false });
   expect(await timings.readSlowest({})).toEqual([]);
-  expect(await timings.readLaunches!({})).toEqual({ launches: [], truncated: false });
+  expect(await timings.readLaunches!({})).toEqual({ launches: [], truncated: false, recording: false });
 });
