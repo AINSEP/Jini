@@ -4,6 +4,7 @@ import { useId, useState, type FormEvent } from 'react';
 import { marketplaceListings } from '../catalog/marketplace.js';
 import { CatalogResults, ConnectorGrid } from './ConnectorGrid.js';
 import { ConnectorFailure, ConnectorFilesForm } from './ConnectorFilesForm.js';
+import { defaultConnectorLabels } from './copy.js';
 import { failedOn, InstallerAlert } from './InstallerAlert.js';
 import { FolderFailures, Marketplace, useFolderRows } from './Marketplace.js';
 import type { ConnectorsTabContext } from './tabs.js';
@@ -56,10 +57,25 @@ function ConnectorSearch({ context }: { context: ConnectorsTabContext }) {
   );
 }
 
-function UrlConnectStatus({ context }: { context: ConnectorsTabContext }) {
+function DisabledUrlStatus({ context, serverId }: { context: ConnectorsTabContext; serverId: string }) {
+  const { installer, copy, components: { Switch } } = context;
+  const enable = installer.setEnabled;
+  return (
+    <div className="jini-connectors-page__url-status">
+      <p role="status">{copy.disabledStatus ?? defaultConnectorLabels.disabledStatus}</p>
+      {enable === undefined
+        ? <a href={copy.settingsLink}>{copy.settingsLabel}</a>
+        : <Switch label={copy.enabledLabel} attrs={{ 'aria-label': copy.enabledLabel }} checked={false} disabled={installer.pendingIds?.has(serverId) ?? false}
+            onCheckedChange={({ checked }) => { void enable(serverId, checked).catch(() => undefined); }} />}
+    </div>
+  );
+}
+
+function UrlConnectStatus({ context, target }: { context: ConnectorsTabContext; target: string | undefined }) {
   const { installer, copy } = context;
   const pending = installer.urlConnect;
-  if (pending === undefined) return null;
+  if (pending === undefined || pending.targetId !== target) return null;
+  if (pending.result.status === 'disabled') return <DisabledUrlStatus context={context} serverId={pending.result.serverId} />;
   if (pending.result.status === 'connected') return <p role="status">{copy.connectedStatus}</p>;
   // Only a sign-in result can carry a link.
   const authUrl = pending.result.status === 'needs_auth' ? pending.result.authUrl : undefined;
@@ -80,9 +96,10 @@ function UrlConnectStatus({ context }: { context: ConnectorsTabContext }) {
 function ConnectorsUrlForm({ context }: { context: ConnectorsTabContext }) {
   const { installer, copy } = context;
   const [url, setUrl] = useState('');
-  const [submitted, setSubmitted] = useState<string>();
+  const [submitted, setSubmitted] = useState(installer.urlConnect?.targetId);
   const urlInputId = useId();
   const busy = installer.pendingIds?.has(url.trim()) ?? false;
+  const resultId = installer.urlConnect?.targetId === submitted ? installer.urlConnect?.result.serverId : undefined;
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     const trimmed = url.trim();
@@ -90,7 +107,7 @@ function ConnectorsUrlForm({ context }: { context: ConnectorsTabContext }) {
     if (trimmed === '' || busy) return;
     setSubmitted(trimmed);
     void installer.connect({ url: trimmed }).then(
-      () => setUrl(''),
+      () => setUrl((current) => current === url ? '' : current),
       () => undefined,
     );
   };
@@ -102,17 +119,21 @@ function ConnectorsUrlForm({ context }: { context: ConnectorsTabContext }) {
           id={urlInputId}
           className="jini-connectors-page__url-input"
           value={url}
-          onChange={(event) => setUrl(event.target.value)}
+          onChange={(event) => {
+            const next = event.target.value;
+            setUrl(next);
+            if (next.trim() !== submitted) setSubmitted(undefined);
+          }}
           placeholder={copy.urlPlaceholder}
         />
         <button type="submit" className="jini-connectors-page__url-submit" disabled={busy}>
           {busy ? copy.connectingAction : copy.connectAction}
         </button>
       </form>
-      {failedOn(installer, submitted, installer.urlConnect?.targetId)
+      {submitted !== undefined && failedOn(installer, submitted, resultId)
         ? <InstallerAlert installer={installer} copy={copy} errorText={context.errorText} />
         : null}
-      <UrlConnectStatus context={context} />
+      <UrlConnectStatus context={context} target={submitted} />
     </>
   );
 }

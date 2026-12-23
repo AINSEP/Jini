@@ -25,7 +25,7 @@ async function readStatus({ parts, bindings }: Pick<RuntimeContext, "parts" | "b
     const status = await current.server.status();
     const problem = status.active ? parts.storage.poolProblem ?? await current.problem() : null;
     const checkoutOrigin = new URL(current.config.publicOrigin).origin;
-    const webhookUrl = commerceWebhookUrl({ origin: checkoutOrigin, siteId: parts.host.scope.siteId, config: current.config });
+    const webhookUrl = commerceWebhookUrl({ origin: checkoutOrigin, siteId: parts.host.scope.siteId, config: current.config, prefix: parts.webhooks.publicPrefix });
     return { ...status, ...(problem ? { ready: false, reason: problem } : {}), webhookUrl, checkoutOrigin };
   } catch (error) {
     parts.logger.warn({ message: "Commerce configuration could not be read; checkout remains unavailable." }, { error });

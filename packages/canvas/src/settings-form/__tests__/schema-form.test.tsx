@@ -108,6 +108,22 @@ describe('problems', () => {
     need: { type: 'string' },
   }, ['need']);
 
+  it('links each field to its own label, hint and error when path spellings overlap', () => {
+    mount(object({
+      'a-b': { type: 'string', description: 'Flat hint' },
+      a: object({ b: { type: 'string', description: 'Nested hint' } }),
+    }), { 'a-b': 'flat', a: { b: 'nested' } }, {
+      validate: () => [{ path: ['a-b'], message: 'Flat error' }, { path: ['a', 'b'], message: 'Nested error' }],
+    });
+    const flat = screen.getByLabelText('a-b');
+    const nested = screen.getByLabelText('b');
+    expect(flat.id).not.toBe(nested.id);
+    expect(flat).toHaveValue('flat');
+    expect(nested).toHaveValue('nested');
+    expect(flat).toHaveAccessibleDescription('Flat hint Flat error');
+    expect(nested).toHaveAccessibleDescription('Nested hint Nested error');
+  });
+
   it('reports required, range, length and pattern problems', () => {
     expect(schemaProblems({ schema, value: { name: 'ABCD', size: 1 } }).map(problem => [problem.path[0], problem.code]))
       .toEqual([['name', 'max_length'], ['name', 'pattern'], ['size', 'minimum'], ['need', 'required']]);

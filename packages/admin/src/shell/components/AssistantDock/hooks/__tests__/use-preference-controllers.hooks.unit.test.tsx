@@ -37,6 +37,13 @@ function memoryPreferences<T>(initial: T) {
   };
 }
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((done, fail) => { resolve = done; reject = fail; });
+  return { promise, resolve, reject };
+}
+
 it("chains runtime edits against the latest request and adopts external changes after the save echo", async () => {
   const defaults = { preferSubagents: false, useClaudeInChrome: false, replyLength: "normal" } as const;
   const stored = { ...defaults, replyLength: "detailed" } as const;
@@ -143,4 +150,58 @@ it("shows what was stored when it differs from what was asked for", async () => 
   await act(async () => { result.current.update("off"); });
   await waitFor(() => expect(load.mock.calls.length).toBeGreaterThan(1));
   await waitFor(() => expect(result.current.mode).toBe("ask"));
+});
+
+it("starts a new namespace from its own value and ignores an earlier save completion", async () => {
+  const old = memoryPreferences<"auto" | "ask" | "off">("ask");
+  const current = memoryPreferences<"auto" | "ask" | "off">("auto");
+  const pending = deferred<void>();
+  old.save.mockReturnValueOnce(pending.promise);
+  const { result, rerender } = renderHook(({ key, port }) =>
+    useChatAgentPlugins({ ...port.query, namespace: key, port }),
+  { initialProps: { key: "old", port: old } });
+  await waitFor(() => expect(result.current.mode).toBe("ask"));
+  await act(async () => { result.current.update("off"); });
+  expect(result.current.mode).toBe("off");
+
+  rerender({ key: "current", port: current });
+  expect(result.current).toMatchObject({ mode: "auto", saveFailed: false });
+  await act(async () => { pending.reject(new Error("Unavailable")); });
+  expect(result.current).toMatchObject({ mode: "auto", saveFailed: false });
+});
+
+it.each([true, false])("orders overlapping preference saves (first fails: %s)", async (firstFails) => {
+  const memory = memoryPreferences<"auto" | "ask" | "off">("ask");
+  const first = deferred<void>();
+  const second = deferred<void>();
+  const staleRead = deferred<"ask">();
+  memory.save.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+  const { result } = renderHook(() => useChatAgentPlugins({ ...memory.query, namespace, port: memory }));
+  await waitFor(() => expect(result.current.mode).toBe("ask"));
+
+  await act(async () => {
+    result.current.update("auto");
+    result.current.update("off");
+  });
+  expect(result.current.mode).toBe("off");
+  expect(memory.save).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    if (firstFails) first.reject(new Error("First failed"));
+    else first.resolve();
+  });
+  expect(memory.save).toHaveBeenCalledTimes(2);
+  expect(result.current).toMatchObject({ mode: "off", saveFailed: false });
+
+  memory.load.mockReturnValueOnce(staleRead.promise);
+  await act(async () => { memory.changeElsewhere("ask"); });
+  await act(async () => {
+    if (firstFails) {
+      memory.load.mockResolvedValue("off");
+      second.resolve();
+    } else {
+      second.reject(new Error("Second failed"));
+    }
+  });
+  await act(async () => staleRead.resolve("ask"));
+  expect(result.current).toMatchObject({ mode: "off", saveFailed: !firstFails });
 });

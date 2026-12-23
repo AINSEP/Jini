@@ -8,7 +8,7 @@ import type { AppIdentityController } from '../AppIdentity.js';
 
 /** The host's storage for the app identity. */
 export interface AppIdentityPort {
-  load(): Promise<AppIdentity>;
+  load(options?: { signal?: AbortSignal }): Promise<AppIdentity>;
   /** Return the stored values when the host normalises them; otherwise the sent ones are kept. */
   save(required: { identity: AppIdentity }): Promise<AppIdentity | void>;
   /** Choose or upload an icon and return its address; `null` when cancelled. Omit for no button. */
@@ -25,17 +25,30 @@ export function useAppIdentity({ port }: { port: AppIdentityPort }, { t = sameKe
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
-  const mounted = useRef(true);
+  const pendingLoad = useRef<AbortController | null>(null);
   // The error stays up until a retry settles, so the retry button keeps focus.
-  const load = (): Promise<void> => port.load().then(
-    (identity) => { if (mounted.current) { setStored(identity); setDraft(identity); setLoadError(null); } },
-    (error: unknown) => { if (mounted.current) setLoadError(describeAppIdentityError({ error, fallbackCode: 'APP_IDENTITY_LOAD_FAILED' })); },
-  );
+  const load = (): Promise<void> => {
+    pendingLoad.current?.abort();
+    const controller = new AbortController();
+    pendingLoad.current = controller;
+    const { signal } = controller;
+    return port.load({ signal }).then(
+      (identity) => {
+        // Some hosts cannot cancel their transport, so ignore their eventual reply too.
+        if (signal.aborted) return;
+        setStored(identity);
+        setDraft(identity);
+        setLoadError(null);
+      },
+      (error: unknown) => {
+        if (!signal.aborted) setLoadError(describeAppIdentityError({ error, fallbackCode: 'APP_IDENTITY_LOAD_FAILED' }));
+      },
+    );
+  };
 
   useEffect(() => {
-    mounted.current = true;
     void load();
-    return () => { mounted.current = false; };
+    return () => { pendingLoad.current?.abort(); };
     // Once per mount: a host's inline port object must not reload over the person's edits.
   }, []);
 

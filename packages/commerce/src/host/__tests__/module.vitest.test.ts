@@ -51,14 +51,14 @@ function mount(overrides: Partial<Host> = {}, optional: CommerceModuleOptional =
   return { commerce, kernel, warnings };
 }
 
-async function postWebhook(commerce: ReturnType<typeof createCommerceModule>): Promise<{ status: number; body: unknown }> {
+async function postWebhook(commerce: ReturnType<typeof createCommerceModule>, options?: Parameters<typeof commerce.registerWebhooks>[1]): Promise<{ status: number; body: unknown }> {
   const app = express();
-  commerce.registerWebhooks(app);
+  commerce.registerWebhooks(app, options);
   const server = app.listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
   try {
     const { port } = server.address() as AddressInfo;
-    const response = await fetch(`http://127.0.0.1:${port}/api/payments/webhooks/site/stripe/test`, { method: "POST", body: "{}" });
+    const response = await fetch(`http://127.0.0.1:${port}${options?.prefix ?? "/api"}/payments/webhooks/site/stripe/test`, { method: "POST", body: "{}" });
     return { status: response.status, body: await response.json() };
   } finally {
     server.close();
@@ -96,6 +96,22 @@ describe("commerce module", () => {
       webhookUrl: "https://shop.example/api/payments/webhooks/site/stripe/test",
     });
     await commerce.close();
+  });
+
+  test.each([
+    [{ prefix: "/hooks" }, "/hooks"],
+    [{ prefix: "/hooks", publicPrefix: "/public" }, "/public"],
+  ] as const)("advertises the mounted or proxy prefix (%o)", async (options, advertised) => {
+    configuration.current = MERCHANT;
+    const { commerce } = mount({ isEnabled: async () => true });
+    try {
+      expect((await postWebhook(commerce, options)).status).not.toBe(404);
+      expect(await commerce.runtime.storefrontStatus()).toMatchObject({
+        webhookUrl: `https://shop.example${advertised}/payments/webhooks/site/stripe/test`,
+      });
+    } finally {
+      await commerce.close();
+    }
   });
 
   test("the module registers its four tools", async () => {

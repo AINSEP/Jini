@@ -26,11 +26,16 @@ async function sourceFile(access: AsyncAccess, id: string) {
   return file;
 }
 
+function matchingPublication(current: PdfSigningDraft, publishedId: string): PdfSigningDraft {
+  if (current.signedCopy?.id !== publishedId) throw staleDraft();
+  return current;
+}
+
 /** A retry whose first reply was lost: the draft has moved on because this very signing was published. */
 async function publishedDraft({ store, scope: { workspaceId } }: Deps, current: PdfSigningDraft, operationId: string) {
   const published = await store.findPublished({ workspaceId, operationId });
-  if (!published || current.signedCopy?.id !== requireLibraryId(published.id)) throw staleDraft();
-  return current;
+  if (!published) throw staleDraft();
+  return matchingPublication(current, requireLibraryId(published.id));
 }
 
 function auditFields({ fields }: PdfSigningDraft) {
@@ -68,8 +73,9 @@ export function asyncFinisher(deps: Deps) {
       signedDraft: (signedId) => ({ ...draft, revision: revision + 1, appearances: {}, signedCopy: { id: signedId, name, status: 'local', signed: true } }),
       audit: { certificateId: certificate.id, actor, finalizedAt: certificate.finalizedAt, fields: auditFields(draft) },
     });
-    requireLibraryId(published.id);
+    const publishedId = requireLibraryId(published.id);
     changed();
-    return access.draft(id);
+    // A concurrent edit can advance the draft as soon as the publication commits.
+    return matchingPublication(await access.draft(id), publishedId);
   };
 }

@@ -25,6 +25,33 @@ describe('AppIdentity', () => {
     expect(save).toHaveBeenLastCalledWith({ identity: { name: 'New', iconUrl: '', webAddress: '' } });
   });
 
+  it('keeps edits after the newest of two retries loads', async () => {
+    const identity = { name: 'Current', iconUrl: '', webAddress: '' };
+    let releaseSlow!: (value: typeof identity) => void;
+    let releaseFast!: (value: typeof identity) => void;
+    const slow = new Promise<typeof identity>((resolve) => { releaseSlow = resolve; });
+    const fast = new Promise<typeof identity>((resolve) => { releaseFast = resolve; });
+    const load = vi.fn<AppIdentityPort['load']>()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockReturnValueOnce(slow)
+      .mockReturnValueOnce(fast);
+    const port: AppIdentityPort = { load, save: async () => {} };
+    const { unmount } = render(<AppIdentity useAppIdentityHook={() => useAppIdentity({ port })} />);
+
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    await userEvent.click(retry);
+    await userEvent.click(retry);
+    expect(load.mock.calls[1]?.[0]?.signal?.aborted).toBe(true);
+    await act(async () => releaseFast(identity));
+    const name = await screen.findByLabelText('Name');
+    await userEvent.type(name, ' edited');
+    await act(async () => releaseSlow({ ...identity, name: 'Old' }));
+
+    expect(name).toHaveValue('Current edited');
+    unmount();
+    expect(load.mock.calls[2]?.[0]?.signal?.aborted).toBe(true);
+  });
+
   it('retries a failed load and keeps text typed while a save runs', async () => {
     const load = vi.fn<AppIdentityPort['load']>()
       .mockRejectedValueOnce(new Error('offline'))

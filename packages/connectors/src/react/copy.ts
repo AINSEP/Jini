@@ -2,7 +2,7 @@
 
 import type { ConnectorListing, ConnectorsCopy } from '../ports/index.js';
 
-export type ResolvedConnectorsCopy = Required<ConnectorsCopy>;
+export type ResolvedConnectorsCopy = Required<Omit<ConnectorsCopy, 'disabledStatus'>> & Pick<ConnectorsCopy, 'disabledStatus'>;
 
 export const defaultConnectorLabels = {
   retryAction: 'Retry',
@@ -13,6 +13,7 @@ export const defaultConnectorLabels = {
   manageConnectorsAction: 'Manage connectors',
   noneAddedState: 'No connectors added yet',
   enabledLabel: 'Enabled',
+  disabledStatus: 'Turned off',
   closeAction: 'Close',
   configInputLabel: 'MCP URL or JSON configuration',
   previewAction: 'Preview',

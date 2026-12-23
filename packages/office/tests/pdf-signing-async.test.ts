@@ -87,6 +87,24 @@ test('two concurrent retries that both reach publish get the same copy', async (
   expect(host.audits).toHaveLength(1);
 });
 
+test('finish refuses a newer draft that no longer refers to the published copy', async () => {
+  const { host, first } = await prepared();
+  const publish = host.store.publish;
+  host.store.publish = async (input) => {
+    const result = await publish(input);
+    const saved = input.signedDraft(result.id);
+    expect(await host.store.writeDraft({
+      workspaceId: input.workspaceId, id, expectedRevision: saved.revision,
+      draft: { revision: saved.revision + 1, fields: [], appearances: {} },
+    })).toBe(true);
+    return result;
+  };
+
+  await expect(first.finishBatch(sign, 'user', allow)).rejects.toThrow(stale);
+  expect(host.copies('north')).toBe(1);
+  expect((await first.state({ id })).draft.revision).toBe(3);
+});
+
 test('a Library id that is not a UUID v4 is refused by name', async () => {
   const { host, first } = await prepared();
   host.hooks.newId = () => 'file-42';

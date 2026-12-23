@@ -107,6 +107,19 @@ describe('ConnectorsPage', () => {
     await waitFor(() => expect(input.value).toBe(''));
   });
 
+  it('keeps a replacement URL and hides the result for the previous input', async () => {
+    const pending = deferred<{ status: 'connected'; serverId: string }>();
+    page({ installer: fakeInstaller({ connect: () => pending.promise }) });
+    const input = screen.getByLabelText(copy.pasteUrlLabel) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: 'https://first.example/mcp' } });
+    fireEvent.submit(input.closest('form')!);
+    fireEvent.change(input, { target: { value: 'https://second.example/mcp' } });
+    await act(async () => pending.resolve({ status: 'connected', serverId: 'first' }));
+
+    expect(input.value).toBe('https://second.example/mcp');
+    expect(within(addDialog()).queryByText(copy.connectedStatus)).toBeNull();
+  });
+
   it('shows the invalid-URL copy for a typed URL refusal', async () => {
     const installer = fakeInstaller({
       connect: vi.fn(async () => {
@@ -401,9 +414,10 @@ describe('workspace and action lifecycle', () => {
     try {
       const list = vi.fn().mockResolvedValue([row]);
       const error = new Error('private failure');
+      const action = vi.fn().mockRejectedValueOnce(error).mockResolvedValue({ status: 'connected', serverId: row.id });
       const installer = fakeInstaller(operation === 'list'
         ? { list: list.mockRejectedValueOnce(error) }
-        : { list: operation === 'connect' ? async () => [] : list, [operation]: vi.fn().mockRejectedValue(error) });
+        : { list: operation === 'connect' ? async () => [] : list, [operation]: action });
       page({ installer });
       const card = await cardFor(docs);
       if (operation !== 'list') {
@@ -414,6 +428,8 @@ describe('workspace and action lifecycle', () => {
       expect(alert.textContent).not.toContain('private failure');
       fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
       await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+      if (operation === 'list') expect(list).toHaveBeenCalledTimes(2);
+      else expect(action.mock.calls).toEqual([action.mock.calls[0], action.mock.calls[0]]);
       expect(unhandled).not.toHaveBeenCalled();
     } finally {
       window.removeEventListener('unhandledrejection', unhandled);
@@ -451,6 +467,25 @@ describe('connector sign-in resume', () => {
     expect(installer.connect).toHaveBeenCalledExactlyOnceWith({ listing: item });
     const link = await within(card).findByRole('link', { name: hostCopy.needsAuthStatus });
     expect(link.getAttribute('href')).toBe('https://auth.example/resumed');
+  });
+
+  it('offers to enable a disabled pasted connection before sign-in', async () => {
+    const endpoint = 'https://direct.example/mcp';
+    const saved: InstalledConnector = { id: 'direct', title: 'Direct', transport: 'remote', url: endpoint, auth: 'none', status: 'disabled' };
+    let row = saved;
+    const setEnabled = vi.fn(async () => { row = { ...saved, status: 'connected' }; });
+    const installer = fakeInstaller({ list: async () => [row], setEnabled,
+      connect: async () => ({ status: 'disabled', serverId: saved.id }) });
+    page({ installer });
+    const input = screen.getByLabelText(copy.pasteUrlLabel) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: endpoint } });
+    fireEvent.submit(input.closest('form')!);
+
+    expect(await within(addDialog()).findByText('Turned off')).toBeTruthy();
+    expect(within(addDialog()).queryByText(copy.needsAuthStatus)).toBeNull();
+    fireEvent.click(within(addDialog()).getByRole('switch', { name: 'Enabled' }));
+    await waitFor(() => expect(setEnabled).toHaveBeenCalledWith(saved.id, true));
+    expect(await within(addDialog()).findByText(copy.connectedStatus)).toBeTruthy();
   });
 
   it('resumes and completes a pasted URL flow without a catalog card', async () => {

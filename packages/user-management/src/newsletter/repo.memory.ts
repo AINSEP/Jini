@@ -69,6 +69,16 @@ export class InMemoryNewsletterCampaignRepo implements NewsletterCampaignRepoPor
     else this.campaigns.push(campaign);
   }
 
+  async finishSendingCampaign({ workspaceId, id, updatedAt }: { workspaceId: string; id: string; updatedAt: string }): Promise<CampaignRecord | null> {
+    const index = this.campaigns.findIndex((row) => row.workspaceId === workspaceId && row.id === id);
+    const current = this.campaigns[index];
+    if (current?.status !== "sending") return null;
+    // The read and write share one synchronous turn, even if the pending-delivery count yielded.
+    const finished: CampaignRecord = { ...current, status: "sent", updatedAt };
+    this.campaigns[index] = finished;
+    return finished;
+  }
+
   async appendRevision(revision: CampaignRevision): Promise<void> {
     this.revisions.push(revision);
   }
@@ -80,7 +90,7 @@ export class InMemoryNewsletterCampaignRepo implements NewsletterCampaignRepoPor
   }
 
   async transaction<T>({ fn }: { fn: () => Promise<T> }, _optional: Record<string, never> = {}): Promise<T> {
-    // In-process, single-threaded: mutations are already atomic — no-op, mirrors
+    // Individual writes are synchronous; this wrapper provides no isolation. It mirrors
     // `InMemorySettingsRepo.transaction`. A forced mid-transaction failure test (AC-08) therefore
     // proves the SQLite adapter's real transaction, not this one — see `repo.contract.test.ts`.
     return fn();

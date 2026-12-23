@@ -195,11 +195,16 @@ function useSourceMutations<TSource extends SourceConfigItem>({
         key: id,
         kind: 'remove',
         task: async () => {
-        const ok = await port.removeSource(id);
-        if (ok) setSources((current) => removeSourceById({ list: current, id }));
-        // A refused removal leaves the card in place, so say why nothing changed.
-        setError(ok ? null : REMOVE_FAILED_MESSAGE);
-      },
+          try {
+            const ok = await port.removeSource(id);
+            if (ok) setSources((current) => removeSourceById({ list: current, id }));
+            // A refused removal leaves the card in place, so say why nothing changed.
+            setError(ok ? null : REMOVE_FAILED_MESSAGE);
+          } catch (error) {
+            setError(REMOVE_FAILED_MESSAGE);
+            throw error;
+          }
+        },
       });
     },
     [port, setSources, setPendingKeys, setError],

@@ -18,8 +18,8 @@ export type ResolveBinding = () => Promise<CommerceBinding | null>;
 const MAX_ALERT_KEYS = 1000;
 
 /** URLs come from the owner-configured HTTPS origin, never from a request's Host or query. */
-export function commerceWebhookUrl({ origin, siteId, config }: { origin: string; siteId: string; config: CommerceConfiguration }): string {
-  return `${origin}/api/payments/webhooks/${encodeURIComponent(siteId)}/${config.providerId}/${config.mode}`;
+export function commerceWebhookUrl({ origin, siteId, config, prefix }: { origin: string; siteId: string; config: CommerceConfiguration; prefix: string }): string {
+  return `${origin}${prefix}/payments/webhooks/${encodeURIComponent(siteId)}/${config.providerId}/${config.mode}`;
 }
 
 function providerContexts(
@@ -35,7 +35,7 @@ function providerContexts(
     httpClient: host.httpClient,
     now: () => host.clock.nowMs(),
     urlsFor: () => ({
-      webhookUrl: commerceWebhookUrl({ origin, siteId: host.scope.siteId, config }),
+      webhookUrl: commerceWebhookUrl({ origin, siteId: host.scope.siteId, config, prefix: parts.webhooks.publicPrefix }),
       returnUrl: `${origin}/commerce/return${order}`,
       cancelUrl: `${origin}/commerce/cancel${order}`,
     }),

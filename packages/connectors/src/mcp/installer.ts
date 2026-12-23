@@ -33,9 +33,9 @@ interface McpFederationInstallerOptions {
    * Outbound HTTP and URL policy, the same pair the sign-in service uses. A server that does not
    * state its sign-in is asked through these before anything is saved.
    */
-  readonly http: OAuthHttpPorts;
+  readonly http?: OAuthHttpPorts | undefined;
   /** Bind `discoverProtectedResourceMetadata` from `@jini-ai/oauth`; that same question may need it. */
-  readonly discoverResourceMetadata: DiscoverResourceMetadata;
+  readonly discoverResourceMetadata?: DiscoverResourceMetadata | undefined;
   /** The host's LAN policy for plain-http addresses. Defaults to `ports.allowLanHttp`. */
   readonly allowLanHttp?: HostedMcpStorePorts['allowLanHttp'];
   /** The host's sign-in service, when OAuth connectors are offered. */
@@ -178,9 +178,15 @@ async function beginOAuth({ deps }: InstallerContext, { serverId }: { serverId: 
   return { status: 'needs_auth', serverId, authUrl: authUrlOf({ start }) };
 }
 
-function probe({ deps, allowLanHttp }: InstallerContext, url: string): Promise<'oauth' | 'none'> {
+async function probe({ deps, allowLanHttp }: InstallerContext, url: string): Promise<'oauth' | 'none'> {
   const approvedPlainHttp = new URL(url).protocol === 'http:' && allowLanHttp?.({ url }) === true;
   const { http, discoverResourceMetadata } = deps;
+  if (!http || !discoverResourceMetadata) {
+    throw new ConnectorError({
+      code: 'CONNECTOR_PROBE_UNCONFIGURED',
+      message: 'This host has not configured remote connector discovery.',
+    });
+  }
   return probeConnectorAuth({ url, http, discoverResourceMetadata, approvedPlainHttp }).catch((error: unknown) => {
     throw signInError(error);
   });
@@ -197,27 +203,36 @@ async function resolveAuth(
   return { ...listing, auth: await probe(context, listing.remoteUrl) };
 }
 
-async function resume(context: InstallerContext, existing: ConnectorStoreRow, target: InstallTarget): Promise<ConnectResult> {
-  const { deps, store, checks } = context;
-  // Refuse another endpoint before asking any server about it.
-  assertSameTarget(existing, target);
-  const { serverId } = target;
-  const listing = await resolveAuth(context, target.listing, existing);
-  if (isUpgradable(existing, listing)) {
-    await store.useOAuth(serverId);
-    return existing.enabled ? beginOAuth(context, { serverId }) : { status: 'disabled', serverId };
-  }
-  assertAuthMode(existing, { ...target, listing });
-  const rejected = existing.enabled && checks.rejected(serverId);
-  // The server refused the stored grant, so drop it: the row then reads as signed out until the new sign-in lands.
-  if (rejected && listing.auth === 'oauth' && deps.oauth !== undefined) {
+async function resumeSignIn(
+  context: InstallerContext, existing: ConnectorStoreRow, { serverId, auth }: { serverId: string; auth: ConnectorListing['auth'] },
+): Promise<ConnectResult> {
+  const { deps, checks } = context;
+  if (!existing.enabled) return { status: 'disabled', serverId };
+  const rejected = checks.rejected(serverId);
+  // The server refused the stored grant, so drop it: the row reads as signed out until the new sign-in lands.
+  if (rejected && auth === 'oauth' && deps.oauth !== undefined) {
     await deps.oauth.disconnect({ serverId });
     checks.forget(serverId);
     return beginOAuth(context, { serverId });
   }
   const status = rejected ? 'needs_auth' : connectionStatus(existing);
-  if (status === 'needs_auth' && listing.auth === 'oauth') return beginOAuth(context, { serverId });
+  if (status === 'needs_auth' && auth === 'oauth') return beginOAuth(context, { serverId });
   return { status, serverId };
+}
+
+async function resume(context: InstallerContext, existing: ConnectorStoreRow, target: InstallTarget): Promise<ConnectResult> {
+  // Refuse another endpoint before asking any server about it.
+  assertSameTarget(existing, target);
+  const { serverId } = target;
+  // A pasted address for a disabled row should offer enablement before it tries discovery.
+  if (!existing.enabled && target.listing.auth === 'unknown') return { status: 'disabled', serverId };
+  const listing = await resolveAuth(context, target.listing, existing);
+  if (isUpgradable(existing, listing)) {
+    await context.store.useOAuth(serverId);
+    return existing.enabled ? beginOAuth(context, { serverId }) : { status: 'disabled', serverId };
+  }
+  assertAuthMode(existing, { ...target, listing });
+  return resumeSignIn(context, existing, { serverId, auth: listing.auth });
 }
 
 async function save(context: InstallerContext, target: InstallTarget): Promise<ConnectResult> {
