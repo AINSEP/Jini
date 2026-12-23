@@ -30,6 +30,6 @@ export function assertRoutineEraseAllowed({ liveRoutineIds, activeRunIds }: Rout
   throw new ClientFacingError({ apiError: {
     code: 'CONFLICT',
     message: `Nothing was erased (${reasons.join('; ')}). Delete the routines, wait for their runs to finish, then erase again.`,
-    details: { reason: 'ROUTINE_ERASE_BLOCKED', liveRoutineIds, activeRunIds },
+    details: { reason: 'ROUTINE_ERASE_BLOCKED', liveRoutineIds: [...liveRoutineIds], activeRunIds: [...activeRunIds] },
   } });
 }

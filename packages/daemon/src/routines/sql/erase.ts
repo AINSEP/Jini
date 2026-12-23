@@ -33,7 +33,7 @@ export function prepareRoutineErase({ db, scope }: { db: SqliteDb; scope: string
       liveRoutineIds: routineIds.filter((id) => sql.live.get(scope, id)),
       activeRunIds: targets.filter((id) => sql.active.get(scope, id)),
     });
-    const changed = (statement: ReturnType<SqliteDb['prepare']>, ids: readonly string[]) =>
+    const changed = (statement: typeof sql.routine, ids: readonly string[]) =>
       ids.reduce((total, id) => total + Number(statement.run(scope, id).changes), 0);
     return {
       routines: changed(sql.routine, routineIds),
