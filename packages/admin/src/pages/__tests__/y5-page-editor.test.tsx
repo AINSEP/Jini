@@ -963,10 +963,10 @@ test("saving a source edit keeps the surrounding markup verbatim", async () => {
   fireEvent.click(await screen.findByRole("tab", { name: "HTML" }));
   const input = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Page HTML" });
   expect(input.value).toBe(source.replace("\r\n", "\n"));
-  fireEvent.click(screen.getByRole("button", { name: "Save", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
   fireEvent.click(await screen.findByRole("button", { name: "Save anyway" }));
   await waitFor(() => expect(binding.port.updatePageHtml).toHaveBeenCalledWith(expect.objectContaining({ html: source })));
-  await waitFor(() => expect(screen.getByRole("button", { name: "Save", exact: true })).toBeEnabled());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeEnabled());
   const edited = source.replace("Old", "New");
   fireEvent.change(input, { target: { value: input.value.replace("Old", "New") } });
   fireEvent.click(screen.getByRole("button", { name: "Save •" }));
