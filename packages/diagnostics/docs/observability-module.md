@@ -1,7 +1,7 @@
 # One observability module: proposed layout
 
-Status: proposal. Only the types exist, in `@jini-ai/core/contracts/observability-module`. No code has
-moved, and no function named in the example below has been written.
+Status: proposal. The types are in `@jini-ai/core/contracts/observability-module`. No code has moved,
+and no function named in the example below has been written.
 
 The aim is that an app adds observability once, from `@jini-ai/diagnostics`, and picks its own tabs,
 time ranges, labels and extra panels.
@@ -28,7 +28,7 @@ React becomes an optional peer of `./observability/react` only, the way `kysely`
 | Today | Proposed | Old entry point |
 |---|---|---|
 | `diagnostics/src/observability/*`, `server-logs/*`, `memory-growth.ts`, `stall-watchdog.ts` | stay; the server part uses them | unchanged |
-| `server/src/observability/{default,providers}.ts` | `observability/server/` | `@jini-ai/server/observability` re-exports. `server` already imports this package, so the rule is broken there today |
+| `server/src/observability/{default,providers}.ts` | `observability/server/` | stays, deprecated. `server` already imports this package, so the rule is broken there today |
 | `http-kit/src/browser-observability*.ts` | `observability/routes/browser-ingest.ts` | `@jini-ai/http-kit/observability`: see below |
 | `cms/src/admin-http/routes/system/{timings,observability-status,server-logs,browser-telemetry}` | `observability/routes/` | the four `@jini-ai/cms` entries: see below |
 | `ui/src/browser/page-timings.ts` | `observability/browser/` | `@jini-ai/ui/browser`: see below |
@@ -40,16 +40,12 @@ The local SQLite store stays because it already imports only core. The app passe
 server part, which is what the rule asks for. Moving it would also move a packaged plugin and its
 native driver, and gain nothing.
 
-### Re-exports break the rule
+### No re-exports
 
-If `http-kit`, `cms`, `ui` or `admin` re-exported from `diagnostics`, each would import another module.
-None of them does today outside tests. There are two ways out:
-
-1. **Leave the old files in place, marked deprecated, until every app has switched, then delete them.**
-   The rule holds throughout. The cost is two copies of some code for a while, and fixes made twice.
-2. **Re-export for a few releases.** One copy, but four new exceptions to the rule.
-
-This note recommends the first. `chat` also imports `diagnostics` today, for secret redaction. That is
+If `http-kit`, `cms`, `ui` or `admin` re-exported from `diagnostics`, each would import another module,
+and none of them does today outside tests. So the old files stay in place, unchanged, marked `@deprecated`
+once their replacement exists, and are deleted after every app has switched. The cost is two copies of some
+code for a while, and fixes made twice. `chat` also imports `diagnostics` today, for secret redaction. That is
 a separate exception this work does not fix.
 
 ## Existing apps
@@ -71,7 +67,7 @@ These later steps **would break or change** something, so each needs its own rel
 - **What the new server part keeps.** It always passes `capture: 'metadata'`, so prompts and results are
   not saved unless the app asks for `'full'`. The store's own default is `'full'`, and the existing entry
   points keep the defaults they have. An app that switches and wants full text must say so.
-- **Deleting the old entry points**, whichever way above is chosen.
+- **Deleting the old entry points**, once every app has switched.
 - **The new page uses app-supplied parts**, so an app that styles the admin page's class names will
   see different markup when it switches.
 - **Route addresses.** The CMS paths contain a workspace and the CMS permission names. Handlers here
@@ -162,10 +158,9 @@ The functions here are proposed names. The types are real.
 const observability = createObservabilityServer(
   { appName, dataDir, openStore: openDefaultLocalTrace },
   {
-    // Example values, not recommendations. `errorText` and `appVersion` need the store changes above.
-    // Without `prices`, a missing AI cost stays unknown.
+    // `errorText` and `appVersion` need the store changes above.
     // `capture` is left out, so it is 'metadata': no prompts or results are saved.
-    store: { errorText: 'type', appVersion },
+    store: { errorText: 'redacted', appVersion },
     exporter: createExporter,
     exportSettings: { enabled: false },
   },
@@ -213,7 +208,7 @@ The adapters in use today are handed the whole error, and choose for themselves 
 
 1. **Sentry** sends the message text, with secrets removed and cut short. It must send none.
 2. **OpenTelemetry** sends no message, but does send the agent's name, tokens and cost without asking. It
-   must follow `AiExportFields`.
+   must follow `AiExportFields` and send no cost.
 3. **Both** pass on an error's attributes. Known secrets are removed, but any other text a caller put there
    goes out. They need a closed list, like `ExportedMetricDimensions`.
 4. Best of all, both are handed an `ExportedError`, so they never see the error itself.
@@ -246,28 +241,25 @@ address with a user name, password, query string or fragment is refused.
 
 - Export records have no field for a message, prompt or contact, but a type cannot stop someone putting
   such text into a name. The code that builds them needs tests for that.
-- `AiTraceTotals.costUsd` and the agent-run `costUsd` do not say whether they are estimates. New rows use
-  `AiCost`, which always does. The old fields are unchanged.
+- The module reports tokens and no cost. The older `AiTraceTotals.costUsd` and agent-run `costUsd` are
+  unchanged, and the module does not read them.
 - Nothing in this repository records the largest item shown, the interaction delay or the layout shift of a page
   yet. `PagePaintSignal` is the place for them.
 - Approval waiting time is not measured yet either. The approval code knows which runs are waiting, but keeps no
   times. Until it does, `approvalWaitMs` is absent and a run that waited for a person looks slow.
-- All costs are in US dollars, as everywhere else in core. There is no currency field, because rows in two
-  currencies could then be added up wrongly.
 - The existing AI trace spells an outcome `cancelled`; jobs and agent runs use `canceled`. Both are kept.
+
+## Decisions
+
+1. No cost anywhere for now: nothing estimates it, stores it for the module, shows it or sends it. Tokens only.
+2. The error's message and code are saved on this computer. One function hides private details, called in one
+   place, just before saving. Exports never get error text.
+3. Exports carry the AI model, tool names and tokens, as far as the host's `AiExportFields` allows.
+4. Old entry points stay where they are, unchanged, and are marked `@deprecated` once their replacement
+   exists. Nothing is re-exported.
 
 ## Open questions
 
-For the owner. The types work either way, and none of these has been decided:
-
-1. Estimate a missing AI cost from a price list? Yes means passing `prices`; every estimate says so.
-2. Save the text of error messages? This is `errorText: 'redacted'` or `'type'`. Grouping is the same.
-3. Send the AI model, tool names, tokens and cost to an outside service? These are four separate switches in
-   `AiExportFields`, with no default.
-
-For the build:
-
-4. Keep old copies until apps switch (recommended above), or allow re-exports for a few releases?
 5. How long may a job wait or run before it is "stuck"? The type takes one limit for all jobs; real use may
    need one per job type.
 6. Should the draft types be published before the first part is built? Once released, changing them can

@@ -2,7 +2,7 @@
  * Draft, see `./index.ts`.
  *
  * Requests, database work, outside calls, operations, pages and errors already have a call on
- * `ObservabilityPort`; AI turns, tokens and cost already have events on `AiTraceSink`. Those are not
+ * `ObservabilityPort`; AI turns and tokens already have events on `AiTraceSink`. Those are not
  * repeated here. All times are epoch milliseconds and all durations are milliseconds. A value the
  * source cannot supply is `null`, never estimated. */
 

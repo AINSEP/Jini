@@ -8,12 +8,10 @@ import type { TableData } from '../table.js';
 /** A component taking `Props`. The page renders it as an element, so it may use hooks. */
 export type ObservabilitySlot<Props, Node> = (props: Props) => Node;
 
-/** A figure to show. A slot must mark an estimated one, and show `null` as "not known", not `0`. */
+/** A figure to show. A slot must show `null` as "not known", not `0`. */
 export interface ObservabilityFigure {
   readonly value: number | string | null;
-  readonly unit?: 'ms' | 'bytes' | 'usd' | 'percent' | 'count';
-  /** Always stated, so a page cannot forget to. */
-  readonly estimated: boolean;
+  readonly unit?: 'ms' | 'bytes' | 'percent' | 'count';
 }
 
 export interface ObservabilityTableProps {
@@ -21,8 +19,6 @@ export interface ObservabilityTableProps {
   readonly data: TableData;
   /** Translated heading and unit per `data.columns` entry, in the same order. */
   readonly columns: readonly { readonly label: string; readonly unit?: ObservabilityFigure['unit'] }[];
-  /** Cells holding an estimate, as row and column indexes into `data`. */
-  readonly estimatedCells?: readonly { readonly row: number; readonly column: number }[];
   /** Shown instead of rows. Says whether nothing happened or nothing was recorded. */
   readonly emptyText: string;
   /** Present when a row opens a detail view. */
@@ -39,8 +35,6 @@ export interface ObservabilityCardProps<Node> {
 
 export interface ObservabilityChartProps {
   readonly spec: ChartSpec;
-  /** Keys of `spec.series` that hold estimates. */
-  readonly estimatedSeries?: readonly string[];
   readonly emptyText: string;
 }
 

@@ -3,7 +3,6 @@
  * first call site is built. What an app records today stays on `ObservabilityPort`
  * (`../observability.js`) and `AiTraceSink` (`../ai-trace/index.js`); this folder only adds. */
 export type * from './signals.js';
-export type * from './cost.js';
 export type * from './fatal.js';
 export type * from './rows.js';
 export type * from './store.js';

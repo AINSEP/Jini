@@ -5,7 +5,6 @@
  * someone writing such text into a name, so the module that builds these records must take names
  * from code and route patterns, never from user input. */
 import type { AiTokenUsage } from '../ai-trace/index.js';
-import type { AiCost } from './cost.js';
 import type { ErrorOrigin } from './rows.js';
 import type { ObservabilityProcessRole } from './signals.js';
 
@@ -15,7 +14,6 @@ export interface AiExportFields {
   readonly model: boolean;
   readonly toolNames: boolean;
   readonly tokens: boolean;
-  readonly cost: boolean;
 }
 
 /** An absent field was not allowed by `AiExportFields`; `null` was allowed but is not known. */
@@ -24,8 +22,6 @@ export interface ExportedAiDetails {
   readonly model?: string | null;
   readonly toolName?: string | null;
   readonly usage?: AiTokenUsage | null;
-  /** Keeps its `source`, so an estimate still says so in the other service. */
-  readonly cost?: AiCost | null;
 }
 
 /** What every exported record carries. */
@@ -75,7 +71,7 @@ export interface ExportedMetricDimensions {
   readonly origin?: ErrorOrigin;
 }
 
-/** Token and cost metrics are sent only when `AiExportFields` allows them. */
+/** Token metrics are sent only when `AiExportFields` allows them. */
 export interface ExportedMetric extends ExportedRecordBase {
   readonly kind: 'metric';
   readonly name: string;

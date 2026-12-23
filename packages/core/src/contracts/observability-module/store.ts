@@ -5,7 +5,6 @@ import type { AiTraceSink } from '../ai-trace/index.js';
 import type {
   LocalTraceOpenOptions, ObservabilityPort, TraceClearRequest, TraceClearResult, TraceTimingsReader,
 } from '../observability.js';
-import type { AiPriceList } from './cost.js';
 import type { FatalCrashReporter } from './fatal.js';
 import type {
   AiRunRow, AiTotalsRow, AppStartupStepRow, ErrorGroupRow, ErrorOrigin, FreezeRow, JobRunRow, JobTotals,
@@ -98,7 +97,7 @@ export interface ObservabilityStore {
  * `'redacted'` also keeps the message with secrets removed. */
 export type StoredErrorText = 'type' | 'redacted';
 
-/** `errorText` and `prices` are choices the host makes out loud, so neither has a default here. */
+/** `errorText` is a choice the host makes out loud, so it has no default here. */
 export interface ObservabilityStoreOptions extends LocalTraceOpenOptions {
   /** The module's server part always passes this: `'metadata'`, unless the host asks for `'full'`,
    * which also keeps prompts and results. Openers called directly keep their own default. */
@@ -111,9 +110,6 @@ export interface ObservabilityStoreOptions extends LocalTraceOpenOptions {
   /** Absent keeps what the store does today. When given it wins over `capture`, so `'type'` keeps no
    * message text even in a `'full'` capture. */
   readonly errorText?: StoredErrorText | undefined;
-  /** With a list, a run without a reported cost reads back as an estimate from it. Without one it
-   * reads back as `null`. Applied when reading, so what is stored is only what was reported. */
-  readonly prices?: AiPriceList | undefined;
 }
 
 /** Opens a store, or returns `undefined` when it cannot, so a missing driver never stops the app. */

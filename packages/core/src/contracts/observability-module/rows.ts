@@ -2,7 +2,6 @@
  * Times are epoch milliseconds. `null` means "not known", so a page can say so. */
 import type { AiRunOutcome, AiTokenUsage } from '../ai-trace/index.js';
 import type { ErrorOrigin } from '../observability.js';
-import type { AiCost, AiCostTotals } from './cost.js';
 import type {
   AppStartupStepSignal, FreezeSignal, JobRunSignal, ObservabilityProcessRole, PagePaintSignal, ProcessCrashSignal,
   ResourceSampleSignal,
@@ -28,7 +27,6 @@ export interface AiRunRow extends AiIdentity {
   readonly endedAt: number | null;
   readonly outcome: AiRunOutcome | null;
   readonly usage: AiTokenUsage | null;
-  readonly cost: AiCost | null;
   readonly waitedMs: number | null;
   readonly firstReplyMs: number | null;
   /** The part of the run spent waiting for a person's approval. Absent or `null` when not recorded,
@@ -47,7 +45,6 @@ export interface AiTotalsRow extends AiIdentity {
   readonly runs: number;
   readonly failedRuns: number;
   readonly usage: AiTokenUsage;
-  readonly cost: AiCostTotals;
   readonly retries: number | null;
   readonly firstReplyP50Ms: number | null;
   readonly firstReplyP95Ms: number | null;
