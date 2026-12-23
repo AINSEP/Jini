@@ -2243,7 +2243,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/cms/react/posts/editor/notices/PostEditorNotices` | `PostEditorNotices` | browser | Tovu |
 | `@jini-ai/cms/react/posts/editor/notices/PostEditorSlugCollisionWarning` | `PostEditorSlugCollisionWarning` | browser | Tovu |
 | `@jini-ai/cms/react/posts/editor/preview/PostPreview` | `PostPreview` | browser | Tovu |
-| `@jini-ai/cms/react/posts/editor/preview/PostPreviewFrame` | `PostPreviewFrame` | browser | — |
+| `@jini-ai/cms/react/posts/editor/preview/PostPreviewFrame` | `PostPreviewFrame`, `PendingPostPreviewFields` | browser | — |
 | `@jini-ai/cms/react/posts/editor/view-bar/PostEditorViewBar` | `PostEditorViewBar` | browser | Tovu |
 | `@jini-ai/cms/react/posts/hooks/post-editor-messages` | `formatSaveSuccessMessage`, `formatOutsideChangeMessage`, `formatSaveErrorMessage`, `SaveStatusOverride`, `POST_NOT_LOADED_SAVE_REFUSED`, `reportPostLoadFailure` | universal | Tovu |
 | `@jini-ai/cms/react/posts/hooks/post-editor-save.rules` | `buildPostUpdatePatch`, `scheduleFieldsPatch`, `authorFieldsPatch`, `PostUpdatePatch`, `PostSaveWorkingCopy`, `savedPostFields`, `withEverPublished`, `keepNewerEdit` | universal | Tovu |
@@ -3151,7 +3151,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/devops/backup/site/share-zip` | `buildShareZip`, `buildStaticSiteZip`, `claimArchivePaths`, `ZipFolderFiles`, `ShareZipPlan`, `ShareZipHost` | node | Tovu |
 | `@jini-ai/devops/backup/site/sources` | `readPlannedFile`, `buildSiteBackupManifest`, `collectSiteBackupFiles`, `ReviewedFile`, `ReviewedFileHandle`, `ReviewedFileSystem`, `SiteBackupScope`, `SITE_BACKUP_SCOPES`, `SiteBackupInclude`, `SiteBackupHostLimit`, `SiteBackupLimits`, `SITE_BACKUP_DATABASE_PATH`, `SitePluginPackageListing`, `SiteBackupSourceDeps`, `SiteBackupSources`, `PlannedDiskFile`, `SkippedSiteBackupFile`, `CollectedSiteBackupFiles`, `SiteBackupWalkFileSystem`, `DatabaseSnapshotResult`, `captureDatabaseSnapshot`, `formatByteSize`, `skipOversizedFiles`, `SiteBackupLimitsResult`, `checkSiteBackupLimits`, `ReadPlannedFileResult`, `SiteBackupManifestIdentity`, `SiteBackupManifestInput` | node | Tovu, Jenzi |
 | `@jini-ai/devops/backup/site/static-copy` | `isStaticSitePath`, `readmeText`, `prepareStaticReport`, `ExportReport`, `StaticCopyHost`, `StaticSiteMetadata`, `StaticSiteCopy`, `StaticSitePorts`, `captureStaticSite`, `staticCopyLimitations` | node | Tovu |
-| `@jini-ai/devops/backup/site/static-download-html` | `downloadForms`, `downloadDocumentBase`, `SourceRange`, `HtmlAncestor`, `Element`, `Edit`, `DownloadHtmlSourceEdits` | universal | Tovu |
+| `@jini-ai/devops/backup/site/static-download-html` | `downloadForms`, `downloadDocumentBase`, `withoutExportPrefix`, `SourceRange`, `HtmlAncestor`, `Element`, `Edit`, `DownloadHtmlSourceEdits` | universal | Tovu |
 | `@jini-ai/devops/backup/site/static-download-landing` | `landingPages`, `staticLandingPage`, `LANDING_FILE`, `ExtractPlainText`, `LandingPage`, `LandingTheme`, `LandingPageInput`, `LandingRenderer` | universal | Tovu |
 | `@jini-ai/devops/backup/site/static-download-layout` | `staticDownloadLayout`, `StaticUrlLocation`, `StaticUrlParsing`, `StaticDownloadHost`, `StaticDownloadCopy` | node | Tovu |
 | `@jini-ai/devops/backup/site/static-export-selection` | `parseStaticExportInput`, `allocateStaticExportThemes`, `StaticExportInput`, `StaticExportTheme`, `StaticExportOptions`, `StaticExportSelectionPolicy`, `StaticExportAllocationPolicy` | universal | Tovu |
