@@ -15,7 +15,7 @@ test("retains published subpaths, installs HTML libraries, and keeps SQL opt-in"
     }
     // The web and email-template adapters now install their HTML parsing libraries as runtime dependencies.
     const htmlLibraries = {
-        parse5: "^7.3.0",
+        parse5: "8.1.1",
         "hast-util-from-parse5": "^8.0.3",
         "hast-util-to-mdast": "^10.1.2",
         "mdast-util-to-markdown": "2.1.2",
