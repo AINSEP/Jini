@@ -14,8 +14,8 @@ A process resource table (memory and CPU per process, grouped by owner), exporte
     `role`), the host's figure/warning/role wording; `classNames.visuallyHidden` is the host's
     screen-reader-only utility class, added beside `jini-resources-table__hidden`.
 - **Provides:** a stateless table. An unknown reading renders a dash spoken as `labels.unavailable`,
-  never a zero. Styling comes from the host stylesheet through the `jini-resources-table*`
-  classes (no stylesheet ships yet).
+  never a zero. Default styling is `@jini-ai/ui/styles/resource-table.css`; a host restyles through the `jini-resources-table*`
+  classes.
 - **Must never import:** host bridges/IPC, host hooks or wire contracts, product copy, `console`.
 
 ## Also in this folder (host-bound hooks)

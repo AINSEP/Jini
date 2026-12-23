@@ -52,3 +52,45 @@
   --jini-default-control-bg: var(--jini-bg-elevated);
   --jini-default-control-border: var(--jini-border-strong);
 }
+
+/* The names the admin screen and shell stylesheets read, as aliases of the shared tokens. Zero
+   specificity, so a host's own value wins in any load order. Every scheme scope re-declares them,
+   or a nested dark scope would inherit the root's light values. */
+:where(:root, [data-admin-theme], [data-color-scheme], [data-theme]) {
+  --jini-admin-fg: var(--jini-text);
+  --jini-admin-fg-2: var(--jini-text-secondary);
+  --jini-admin-muted: var(--jini-text-muted);
+  --jini-admin-faint: var(--jini-text-faint);
+  --jini-admin-primary: var(--jini-primary);
+  --jini-admin-accent: var(--jini-accent);
+  --jini-admin-link: var(--jini-link);
+  --jini-admin-border: var(--jini-border);
+  --jini-admin-border-strong: var(--jini-border-strong);
+  --jini-admin-surface: var(--jini-surface);
+  --jini-admin-surface-2: var(--jini-bg-subtle);
+  --jini-admin-surface-3: color-mix(in srgb, var(--jini-text) 8%, var(--jini-bg));
+  --jini-admin-danger: var(--jini-danger);
+  --jini-admin-danger-bg: var(--jini-danger-bg);
+  --jini-admin-ok: var(--jini-success);
+  --jini-admin-ok-bg: var(--jini-success-bg);
+  --jini-admin-warning: var(--jini-warning);
+  --jini-admin-warning-bg: var(--jini-warning-bg);
+  --jini-admin-focus-ring: var(--jini-accent);
+  --jini-admin-r-sm: var(--jini-radius-sm);
+  --jini-admin-r-md: var(--jini-radius-md);
+  --jini-admin-r-lg: var(--jini-radius-lg);
+  --jini-admin-shadow-sm: var(--jini-shadow-sm);
+  --jini-admin-space-1: var(--jini-space-1);
+  --jini-admin-space-2: var(--jini-space-2);
+  --jini-admin-space-3: var(--jini-space-3);
+  --jini-admin-space-4: var(--jini-space-4);
+  --jini-admin-space-5: var(--jini-space-5);
+  --jini-admin-font-display: var(--jini-font-display);
+  --jini-admin-font-mono: var(--jini-font-mono);
+  --jini-admin-text-2xs: var(--jini-font-size-2xs);
+  --jini-admin-text-xs: var(--jini-font-size-xs);
+  --jini-admin-text-sm: var(--jini-font-size-sm);
+  --jini-admin-text-base: var(--jini-font-size-base);
+  --jini-admin-form-measure: 40rem;
+  --jini-admin-row-text-min: 14rem;
+}

@@ -1,0 +1,110 @@
+/** L8: a `var(--jini-*)` read with no fallback needs a value a host is sure to have: one declared by
+ * the token sheet (`ui/styles/variables.css`), by the package's own CSS, or set by its own script.
+ * Anything else computes to nothing (no size, gap or fill) without any error. Unlike L7 this reads
+ * the whole package, because some stylesheets ship outside `src`.
+ * Reads inside a custom property are skipped: an alias left unset on purpose makes its readers'
+ * fallbacks apply, and a reader without one is reported here. */
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import type { SourcePackage } from './package-sources.js';
+import type { Finding } from './injection-debt.js';
+
+const RULE = 'L8-css-undefined';
+const TOKEN_SHEET = 'packages/ui/src/styles/variables.css';
+const SKIPPED = new Set(['__tests__', 'tests', 'e2e', 'fixtures', 'vendor', 'node_modules', 'dist', '.git']);
+const DECLARATION = /(^|[;{}])\s*(--[\w-]+)\s*:([^;{}]*)/g;
+/** `setProperty('--x'`, `= '--x'`, a `'--x':` style key, or a declaration inside a CSS string. */
+const SCRIPT_NAME = /(?:setProperty\(\s*|=\s*)['"`](--[\w-]+)|['"`](--[\w-]+)['"`](?:\s+as\s+\w+)?\]?\s*:|(--[\w-]+)\s*:/g;
+
+interface Declaration { name: string; value: string }
+interface VarRead { name: string; fallback: string | undefined; end: number }
+
+const readCss = (path: string): string => readFileSync(path, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+
+const declarationsOf = (css: string): Declaration[] =>
+  [...css.matchAll(DECLARATION)].map(match => ({ name: match[2]!, value: match[3]! }));
+
+function closingParen(text: string, open: number): number {
+  let depth = 0;
+  for (let index = open; index < text.length; index += 1) {
+    if (text[index] === '(') depth += 1;
+    else if (text[index] === ')' && (depth -= 1) === 0) return index;
+  }
+  return text.length;
+}
+
+/** The `var(` at `start`. A custom property name holds no comma, so the first one starts the fallback. */
+function varAt(text: string, start: number): VarRead {
+  const end = closingParen(text, start + 3);
+  const inner = text.slice(start + 4, end);
+  const comma = inner.indexOf(',');
+  if (comma < 0) return { name: inner.trim(), fallback: undefined, end };
+  return { name: inner.slice(0, comma).trim(), fallback: inner.slice(comma + 1), end };
+}
+
+function resolves(value: string, known: ReadonlySet<string>): boolean {
+  for (let start = value.indexOf('var('); start >= 0;) {
+    const { name, fallback, end } = varAt(value, start);
+    if (!known.has(name) && (fallback === undefined || !resolves(fallback, known))) return false;
+    start = value.indexOf('var(', end);
+  }
+  return true;
+}
+
+/** Fixed point: an alias counts only once everything it reads does. */
+function resolvableNames(declarations: readonly Declaration[], seed: readonly string[]): Set<string> {
+  const known = new Set(seed);
+  for (let before = -1; known.size > before;) {
+    before = known.size;
+    for (const { name, value } of declarations) if (resolves(value, known)) known.add(name);
+  }
+  return known;
+}
+
+function assetFiles(directory: string, nested: ReadonlySet<string>): string[] {
+  return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
+    const child = join(directory, entry.name);
+    if (entry.isDirectory()) return SKIPPED.has(entry.name) || nested.has(child) ? [] : assetFiles(child, nested);
+    return /\.(?:css|[cm]?[jt]sx?)$/.test(entry.name) && !/\.test\./.test(entry.name) ? [child] : [];
+  });
+}
+
+function scriptNames(files: readonly string[]): string[] {
+  return files.flatMap(file => [...readFileSync(file, 'utf8').matchAll(SCRIPT_NAME)]
+    .map(match => (match[1] ?? match[2] ?? match[3])!));
+}
+
+function undefinedReads(required: { css: string; file: string; known: ReadonlySet<string> }): Finding[] {
+  const rules = required.css.replace(DECLARATION, '$1');
+  return [...rules.matchAll(/(?<![\w-])var\(/g)]
+    .map(match => varAt(rules, match.index!))
+    .filter(({ name, fallback }) => fallback === undefined && name.startsWith('--jini-') && !required.known.has(name))
+    .map(({ name }) => ({
+      rule: RULE, file: required.file, spec: name, kind: 'css-var',
+      reason: `CSS reads ${name}, which nothing defines: add a fallback or declare it`,
+    }));
+}
+
+function packageFindings(required: { root: string; directory: string; nested: ReadonlySet<string>; tokens: readonly Declaration[] }): Finding[] {
+  const files = assetFiles(required.directory, required.nested);
+  const sheets = files.filter(file => file.endsWith('.css')).map(file => ({ file, css: readCss(file) }));
+  if (sheets.length === 0) return [];
+  const known = resolvableNames(
+    [...required.tokens, ...sheets.flatMap(sheet => declarationsOf(sheet.css))],
+    scriptNames(files.filter(file => !file.endsWith('.css'))),
+  );
+  return sheets.flatMap(sheet => undefinedReads({
+    css: sheet.css, file: relative(required.root, sheet.file).split('\\').join('/'), known,
+  }));
+}
+
+export function cssUndefinedFindings(
+  required: { root: string; packages: readonly SourcePackage[] },
+  _optional: Record<string, never> = {},
+): Finding[] {
+  const tokenSheet = join(required.root, TOKEN_SHEET);
+  if (!existsSync(tokenSheet)) return [];
+  const tokens = declarationsOf(readCss(tokenSheet));
+  const nested = new Set(required.packages.map(pkg => pkg.directory));
+  return required.packages.flatMap(pkg => packageFindings({ root: required.root, directory: pkg.directory, nested, tokens }));
+}

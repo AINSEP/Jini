@@ -28,12 +28,12 @@
 .jini-office-pdf-stage::after { content: ''; display: block; block-size: var(--jini-office-pdf-overlay-scroll-room, 0px); }
 .jini-office-pdf-pages {
   box-sizing: content-box;
-  inline-size: calc(max(1, var(--jini-office-pdf-scale)) * (100% - 2 * var(--jini-office-pdf-space-4, var(--jini-space-4, 16px))));
+  inline-size: calc(max(1, var(--jini-office-pdf-scale, 1)) * (100% - 2 * var(--jini-office-pdf-space-4, var(--jini-space-4, 16px))));
   padding: var(--jini-office-pdf-space-2, var(--jini-space-2, 8px)) var(--jini-office-pdf-space-4, var(--jini-space-4, 16px));
 }
 .jini-office-pdf-paper {
   position: relative; box-sizing: border-box;
-  inline-size: calc(min(1, var(--jini-office-pdf-scale)) * 100%); aspect-ratio: 8.5 / 11; margin-inline: auto;
+  inline-size: calc(min(1, var(--jini-office-pdf-scale, 1)) * 100%); aspect-ratio: 8.5 / 11; margin-inline: auto;
   background: var(--jini-office-pdf-paper, var(--jini-surface)); box-shadow: var(--jini-office-pdf-shadow-sm, var(--jini-shadow-sm));
 }
 .jini-office-pdf-paper + .jini-office-pdf-paper { margin-block-start: var(--jini-office-pdf-space-3, var(--jini-space-3, 12px)); }
@@ -57,13 +57,13 @@
 .jini-office-pdf-fields h3, .jini-office-pdf-fields h4 { margin: 0; }
 .jini-office-pdf-fields h4 { margin-block-end: var(--jini-office-pdf-space-1, var(--jini-space-1, 4px)); color: var(--jini-office-pdf-fg-2, var(--jini-text-muted)); font-size: var(--jini-office-pdf-text-sm, var(--jini-text-sm, .875rem)); }
 .jini-office-pdf-fields ul { display: grid; gap: var(--jini-office-pdf-space-1, var(--jini-space-1, 4px)); padding: 0; margin: 0; list-style: none; }
-.jini-office-pdf-fields .jini-office-sign-field-link[aria-pressed='true'] { background: var(--jini-office-pdf-selected-bg, var(--jini-selected-bg)); }
+.jini-office-pdf-fields .jini-office-sign-field-link[aria-pressed='true'] { background: var(--jini-office-pdf-selected-bg, var(--jini-selected-bg, var(--jini-accent-soft, var(--jini-bg-subtle, Highlight)))); }
 .jini-office-sign-panel-content { display: grid; gap: var(--jini-office-pdf-space-3, var(--jini-space-3, 12px)); justify-items: start; align-content: start; min-height: 0; }
 .jini-office-sign-workspace p, .jini-office-sign-dialog p { margin: 0; }
 .jini-office-sign-badge {
   display: inline-flex; align-items: center; min-width: 0; max-width: 100%; box-sizing: border-box;
   padding: var(--jini-office-pdf-space-0-5, var(--jini-space-0-5, 2px)) var(--jini-office-pdf-space-2, var(--jini-space-2, 8px)); border-radius: var(--jini-office-pdf-r-md, var(--jini-radius-md));
-  background: var(--jini-office-pdf-surface-2, var(--jini-surface-2, var(--jini-surface, Canvas))); color: var(--jini-office-pdf-fg-2, var(--jini-text-muted)); font-size: var(--jini-office-pdf-text-xs, var(--jini-text-xs, .75rem)); font-weight: var(--jini-office-pdf-weight-medium, var(--jini-weight-medium)); overflow-wrap: anywhere;
+  background: var(--jini-office-pdf-surface-2, var(--jini-surface-2, var(--jini-surface, Canvas))); color: var(--jini-office-pdf-fg-2, var(--jini-text-muted)); font-size: var(--jini-office-pdf-text-xs, var(--jini-text-xs, .75rem)); font-weight: var(--jini-office-pdf-weight-medium, var(--jini-weight-medium, var(--jini-font-weight-medium, 500))); overflow-wrap: anywhere;
 }
 .jini-office-sign-hint, .jini-office-sign-message { font-size: var(--jini-office-pdf-text-sm, var(--jini-text-sm, .875rem)); color: var(--jini-office-pdf-muted, var(--jini-text-muted)); overflow-wrap: anywhere; }
 .jini-office-sign-message[role="alert"] { color: var(--jini-office-pdf-danger, var(--jini-danger)); }
@@ -75,7 +75,7 @@
   width: 100%; min-width: 0; padding: 0; border: 1px solid var(--jini-office-pdf-border, var(--jini-border));
   border-radius: var(--jini-office-pdf-r-sm, var(--jini-radius-sm)); background: var(--jini-office-pdf-surface-2, var(--jini-surface-2, var(--jini-surface, Canvas))); color: var(--jini-office-pdf-fg-2, var(--jini-text-muted)); cursor: grab;
 }
-.jini-office-sign-palette-grid .jini-office-sign-palette-tab[aria-pressed="true"] { background: var(--jini-office-pdf-selected-bg, var(--jini-selected-bg)); color: var(--jini-office-pdf-fg, var(--jini-text)); border-color: var(--jini-office-pdf-accent, var(--jini-accent)); }
+.jini-office-sign-palette-grid .jini-office-sign-palette-tab[aria-pressed="true"] { background: var(--jini-office-pdf-selected-bg, var(--jini-selected-bg, var(--jini-accent-soft, var(--jini-bg-subtle, Highlight)))); color: var(--jini-office-pdf-fg, var(--jini-text)); border-color: var(--jini-office-pdf-accent, var(--jini-accent)); }
 .jini-office-sign-signer > label, label.jini-office-sign-signer { display: grid; gap: var(--jini-office-pdf-space-1, var(--jini-space-1, 4px)); font-size: var(--jini-office-pdf-text-sm, var(--jini-text-sm, .875rem)); }
 .jini-office-sign-field-list { margin: 0; padding: 0; list-style: none; gap: var(--jini-office-pdf-space-1, var(--jini-space-1, 4px)); }
 .jini-office-sign-field-link {
@@ -135,7 +135,7 @@
   display: grid; grid-template-columns: auto minmax(82px, .45fr) minmax(0, 1fr) minmax(0, .4fr);
   align-items: center; gap: var(--jini-office-pdf-space-2, var(--jini-space-2, 8px)); padding: var(--jini-office-pdf-space-1-5, var(--jini-space-1-5, 6px));
 }
-.jini-office-sign-fonts label:has(input:checked), .jini-office-sign-dialog [aria-pressed="true"] { background: var(--jini-office-pdf-surface-3, var(--jini-surface-3)); }
+.jini-office-sign-fonts label:has(input:checked), .jini-office-sign-dialog [aria-pressed="true"] { background: var(--jini-office-pdf-surface-3, var(--jini-surface-3, var(--jini-bg-subtle, ButtonFace))); }
 .jini-office-sign-fonts .jini-office-sign-script { font-size: clamp(18px, 4vw, 32px); overflow-wrap: anywhere; }
 .jini-office-sign-art canvas, .jini-office-sign-art img, .jini-office-sign-apply-preview {
   display: block; max-width: 100%; max-height: 150px; background: var(--jini-office-pdf-paper, var(--jini-surface)); color: var(--jini-office-pdf-paper-ink, var(--jini-text)); border: 1px solid var(--jini-office-pdf-border, var(--jini-border)); border-radius: var(--jini-office-pdf-r-xs, var(--jini-radius-xs));
@@ -147,7 +147,7 @@
 .jini-office-sign-review li button { flex-shrink: 0; }
 .jini-office-sign-review li > label { min-width: 0; overflow-wrap: anywhere; }
 .jini-office-sign-apply-preview { padding: var(--jini-office-pdf-space-2, var(--jini-space-2, 8px)); }
-.jini-office-sign-apply-preview .jini-office-sign-script { font-size: var(--jini-office-pdf-text-display, var(--jini-text-display)); overflow-wrap: anywhere; }
+.jini-office-sign-apply-preview .jini-office-sign-script { font-size: var(--jini-office-pdf-text-display, var(--jini-text-display, var(--jini-font-size-xl, 1.65rem))); overflow-wrap: anywhere; }
 .jini-office-sign-apply-preview .jini-office-sign-preview { display: block; max-width: 100%; max-height: 130px; }
 .jini-office-sign-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--jini-office-pdf-space-1-5, var(--jini-space-1-5, 6px)); min-width: 0; width: 100%; }
 .jini-office-sign-row > .jini-office-sign-badge { margin-inline-end: auto; }
@@ -170,7 +170,6 @@
 
 .jini-office-pdfs { min-height: 100%; display: grid; align-content: start; gap: var(--jini-office-pdf-space-3, var(--jini-space-3, 12px)); }
 .jini-office-pdfs-list { width: 100%; box-sizing: border-box; display: grid; gap: var(--jini-office-pdf-section-gap, var(--jini-section-gap, var(--jini-space-4, 1rem))); }
-.jini-office-pdfs-pick { width: var(--jini-office-pdf-control-size, var(--jini-control-size)); padding: 0; }
 .jini-office-pdfs-status { margin: 0; justify-self: start; white-space: normal; }
 
 .jini-office-pdfs-drop {
@@ -181,7 +180,7 @@
 }
 .jini-office-pdfs-drop strong { color: var(--jini-office-pdf-fg, var(--jini-text)); font-size: var(--jini-office-pdf-text-lg, var(--jini-text-lg, 1.125rem)); }
 .jini-office-pdfs-drop:hover:not(:disabled), .jini-office-pdfs-drop:focus-visible { border-color: var(--jini-office-pdf-accent, var(--jini-accent)); color: var(--jini-office-pdf-fg-2, var(--jini-text-muted)); }
-.jini-office-pdfs-drop[data-over='true'] { border-color: var(--jini-office-pdf-accent, var(--jini-accent)); background: var(--jini-office-pdf-selected-bg, var(--jini-selected-bg)); color: var(--jini-office-pdf-fg, var(--jini-text)); }
+.jini-office-pdfs-drop[data-over='true'] { border-color: var(--jini-office-pdf-accent, var(--jini-accent)); background: var(--jini-office-pdf-selected-bg, var(--jini-selected-bg, var(--jini-accent-soft, var(--jini-bg-subtle, Highlight)))); color: var(--jini-office-pdf-fg, var(--jini-text)); }
 .jini-office-pdfs-drop:disabled { cursor: progress; }
 
 .jini-office-pdfs-filters {
@@ -194,29 +193,29 @@
 .jini-office-pdfs-row { min-width: 0; display: flex; flex-wrap: wrap; gap: var(--jini-office-pdf-space-3, var(--jini-space-3, 12px)); align-items: center; padding: var(--jini-office-pdf-space-3, var(--jini-space-3, 12px)); color: var(--jini-office-pdf-danger, var(--jini-danger, firebrick)); }
 .jini-office-pdfs-row + .jini-office-pdfs-row { border-top: 1px solid var(--jini-office-pdf-border, var(--jini-border)); }
 .jini-office-pdfs-row-name { flex: 1 1 14rem; display: grid; min-width: 0; color: var(--jini-office-pdf-fg, var(--jini-text)); }
-.jini-office-pdfs-row-name a { font-weight: var(--jini-office-pdf-weight-semibold, var(--jini-weight-semibold)); color: var(--jini-office-pdf-fg, var(--jini-text)); text-decoration: none; overflow-wrap: anywhere; }
+.jini-office-pdfs-row-name a { font-weight: var(--jini-office-pdf-weight-semibold, var(--jini-weight-semibold, var(--jini-font-weight-semibold, 600))); color: var(--jini-office-pdf-fg, var(--jini-text)); text-decoration: none; overflow-wrap: anywhere; }
 .jini-office-pdfs-row-name a:hover { color: var(--jini-office-pdf-link, var(--jini-link)); text-decoration: underline; }
 .jini-office-pdfs-row-name h1 { margin: 0; font-size: var(--jini-office-pdf-text-xl, var(--jini-text-xl, 1.25rem)); overflow-wrap: anywhere; }
 .jini-office-pdfs-meta { color: var(--jini-office-pdf-muted, var(--jini-text-muted)); font-size: var(--jini-office-pdf-text-xs, var(--jini-text-xs, .75rem)); }
 .jini-office-pdfs-tools { display: flex; gap: var(--jini-office-pdf-space-1, var(--jini-space-1, 4px)); color: var(--jini-office-pdf-fg-2, var(--jini-text-muted)); }
-.jini-office-pdfs-tools [aria-pressed='true'] { color: var(--jini-office-pdf-accent-text, var(--jini-accent-text)); }
+.jini-office-pdfs-tools [aria-pressed='true'] { color: var(--jini-office-pdf-accent-text, var(--jini-accent-text, var(--jini-accent))); }
 
 .jini-office-pdfs-badges { display: flex; flex-wrap: wrap; gap: var(--jini-office-pdf-space-1, var(--jini-space-1, 4px)); }
 .jini-office-pdfs-badge {
   display: inline-flex; align-items: center; gap: var(--jini-office-pdf-space-1, var(--jini-space-1, 4px)); padding: var(--jini-office-pdf-space-0-5, var(--jini-space-0-5, 2px)) var(--jini-office-pdf-space-2, var(--jini-space-2, 8px));
-  border-radius: 999px; background: var(--jini-office-pdf-surface-2, var(--jini-surface-2, var(--jini-surface, Canvas))); color: var(--jini-office-pdf-fg-2, var(--jini-text-muted)); font-size: var(--jini-office-pdf-text-xs, var(--jini-text-xs, .75rem)); font-weight: var(--jini-office-pdf-weight-medium, var(--jini-weight-medium)); white-space: nowrap;
+  border-radius: 999px; background: var(--jini-office-pdf-surface-2, var(--jini-surface-2, var(--jini-surface, Canvas))); color: var(--jini-office-pdf-fg-2, var(--jini-text-muted)); font-size: var(--jini-office-pdf-text-xs, var(--jini-text-xs, .75rem)); font-weight: var(--jini-office-pdf-weight-medium, var(--jini-weight-medium, var(--jini-font-weight-medium, 500))); white-space: nowrap;
 }
-.jini-office-pdfs-badge[data-tone='success'] { background: var(--jini-office-pdf-success-soft, var(--jini-success-soft)); color: var(--jini-office-pdf-success, var(--jini-success)); }
-.jini-office-pdfs-badge[data-tone='warning'] { background: var(--jini-office-pdf-warning-soft, var(--jini-warning-soft)); color: var(--jini-office-pdf-warning, var(--jini-warning)); }
-.jini-office-pdfs-badge[data-tone='accent'] { background: var(--jini-office-pdf-selected-bg, var(--jini-selected-bg)); color: var(--jini-office-pdf-fg, var(--jini-text)); }
+.jini-office-pdfs-badge[data-tone='success'] { background: var(--jini-office-pdf-success-soft, var(--jini-success-soft, var(--jini-success-bg, transparent))); color: var(--jini-office-pdf-success, var(--jini-success)); }
+.jini-office-pdfs-badge[data-tone='warning'] { background: var(--jini-office-pdf-warning-soft, var(--jini-warning-soft, var(--jini-warning-bg, transparent))); color: var(--jini-office-pdf-warning, var(--jini-warning)); }
+.jini-office-pdfs-badge[data-tone='accent'] { background: var(--jini-office-pdf-selected-bg, var(--jini-selected-bg, var(--jini-accent-soft, var(--jini-bg-subtle, Highlight)))); color: var(--jini-office-pdf-fg, var(--jini-text)); }
 
 .jini-office-pdfs-open { display: grid; gap: var(--jini-office-pdf-space-3, var(--jini-space-3, 12px)); min-width: 0; }
 .jini-office-pdfs-open-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--jini-office-pdf-space-3, var(--jini-space-3, 12px)); padding-bottom: var(--jini-office-pdf-space-3, var(--jini-space-3, 12px)); border-bottom: 1px solid var(--jini-office-pdf-border, var(--jini-border)); }
 
 .jini-office-pdfs-form, .jini-office-pdfs-form label { display: grid; gap: var(--jini-office-pdf-space-2, var(--jini-space-2, 8px)); }
 .jini-office-pdfs-form footer { display: flex; justify-content: flex-end; gap: var(--jini-office-pdf-space-2, var(--jini-space-2, 8px)); margin-top: var(--jini-office-pdf-space-3, var(--jini-space-3, 12px)); }
-.jini-office-pdfs-form .is-danger { background: var(--jini-office-pdf-danger-fill, var(--jini-danger-fill)); border-color: var(--jini-office-pdf-danger-fill, var(--jini-danger-fill)); color: var(--jini-office-pdf-danger-fill-ink, var(--jini-danger-fill-ink)); }
-.jini-office-pdfs-form .is-danger:hover:not(:disabled) { background: var(--jini-office-pdf-danger-fill-hover, var(--jini-danger-fill-hover)); }
+.jini-office-pdfs-form .is-danger { background: var(--jini-office-pdf-danger-fill, var(--jini-danger-fill, var(--jini-danger, #b42318))); border-color: var(--jini-office-pdf-danger-fill, var(--jini-danger-fill, var(--jini-danger, #b42318))); color: var(--jini-office-pdf-danger-fill-ink, var(--jini-danger-fill-ink, var(--jini-bg, #fff))); }
+.jini-office-pdfs-form .is-danger:hover:not(:disabled) { background: var(--jini-office-pdf-danger-fill-hover, var(--jini-danger-fill-hover, color-mix(in srgb, var(--jini-danger, #b42318) 88%, var(--jini-text, CanvasText)))); }
 
 @font-face { font-family: 'Great Vibes'; src: url('./assets/signature-fonts/GreatVibes-Regular.ttf') format('truetype'); font-display: swap; }
 @font-face { font-family: Allura; src: url('./assets/signature-fonts/Allura-Regular.ttf') format('truetype'); font-display: swap; }

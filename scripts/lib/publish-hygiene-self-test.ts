@@ -185,6 +185,8 @@ function injectionSelfTest(required: { root: string }): string[] {
   write('packages/core/src/impure.ts', 'export const home = process.env.HOME;');
   write('packages/core/src/injected.ts', 'export const create = ({ fetch }: { fetch: (url: string) => unknown }) => ({ run: (url: string) => fetch(url) });');
   write('packages/ui/src/a.css', '.a { color: var(--unlisted-token); }');
+  write('packages/ui/src/styles/variables.css', ':root { --jini-set: 1px; --jini-unset: var(--jini-missing); }');
+  write('packages/ui/src/b.css', '.b { width: var(--jini-set); gap: var(--jini-unset); }');
   // The ratchet: a stale allowance fails, and so does any allowance the trusted base did not have.
   write('scripts/injection-debt.json', { entries: [{ rule: 'L5-injected-edge', file: 'packages/daemon/src/gone.ts', spec: '@jini-ai/platform', kind: 'import', count: 1, lane: 'T' }] });
   const found = checkPackageLayers({ repoRoot: required.root }, { warn: () => undefined, debtBase: () => [] });
@@ -201,5 +203,6 @@ function injectionSelfTest(required: { root: string }): string[] {
   try { importSites({ file: 'bad.mjs', source: 'export const = ;' }); } catch { parsed = false; }
   expect(!parsed, 'an unparsable file must fail closed, not report zero imports');
   expect(has('ui/src/a.css', 'L7-css-tokens'), 'an unlisted CSS token must fail L7');
+  expect(has('ui/src/b.css', 'L8-css-undefined'), 'a variable with no value and no fallback must fail L8');
   return failures;
 }

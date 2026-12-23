@@ -50,9 +50,10 @@ export interface ToastProps {
 }
 
 export const TOAST_DEFAULT_TTL = 4000;
-// Exit fade duration — kept in sync with the `.jini-toast.leaving` CSS
-// animation the host supplies. The fade plays inside the TTL window (it
-// begins at ttlMs - TOAST_EXIT_MS) so the toast unmounts at exactly ttlMs.
+// Exit fade duration — kept in sync with the `.jini-toast.leaving` exit
+// transition (`@jini-ai/ui/styles/toast.css`, or the host's own). The fade plays
+// inside the TTL window (it begins at ttlMs - TOAST_EXIT_MS) so the toast
+// unmounts at exactly ttlMs.
 export const TOAST_EXIT_MS = 160;
 
 // A leading status glyph makes the toast's outcome readable at a glance: a
@@ -211,7 +212,7 @@ function ToastDismissButton({ code, onDismiss }: { code: string | null | undefin
 /**
  * Pure render of a transient toast. All timing/state lives in
  * {@link useToastAutoDismiss}; all derivations in the module-level helpers.
- * Animation is owned entirely by CSS the host supplies (`.jini-toast`
+ * Animation is owned entirely by CSS: `@jini-ai/ui/styles/toast.css` or the host's own (`.jini-toast`
  * entrance keyframe on mount, `.leaving` exit keyframe on exit).
  */
 export function Toast({

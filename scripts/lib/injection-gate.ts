@@ -1,8 +1,9 @@
-/** Composes the injection rules (L5 base-only edges, L6 base purity, L7 CSS tokens) and the
+/** Composes the injection rules (L5 base-only edges, L6 base purity, L7 CSS tokens, L8 undefined CSS variables) and the
  * ratchet. `collectInjectionFindings` is every raw finding; `injectionViolations` is what the gate
  * reports after the debt baseline and the owner-approved exceptions are applied. */
 import { basePurityFindings } from './base-purity.js';
 import { cssTokenFindings, loadThemeTokens } from './css-tokens.js';
+import { cssUndefinedFindings } from './css-undefined.js';
 import {
   advisoryTestEdges, hostPresets, injectedEdgeFindings, manifestEdges, ownerOf, payloadEdges, productionEdges, runtimeAdapters, testEdges, type Edge, type EdgeScope,
 } from './injection-edges.js';
@@ -30,6 +31,7 @@ export function collectInjectionFindings(required: Scope, _optional: Record<stri
     ...injectedEdgeFindings({ edges, exceptions: loadExceptions({ root }), presets: hostPresets({ packages }), adapters: runtimeAdapters({ packages }) }),
     ...basePurityFindings({ root, packages }),
     ...cssTokenFindings({ root, packages, tokens: loadThemeTokens({ root }) }),
+    ...cssUndefinedFindings({ root, packages }),
   ];
 }
 

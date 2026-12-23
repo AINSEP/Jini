@@ -166,7 +166,7 @@
   border-radius: var(--jini-office-slides-r-md, var(--jini-radius-md, .375rem)); padding: var(--jini-office-slides-space-5, var(--jini-space-5, 1.25rem)); width: min(520px, calc(100% - 32px)); max-height: calc(100dvh - 32px);
   box-shadow: var(--jini-office-slides-shadow-md, var(--jini-shadow-md, none));
 }
-.jini-office-slide-modal::backdrop { background: var(--jini-office-slides-dialog-scrim, var(--jini-overlay-backdrop, rgb(0 0 0 / .5))); }
+.jini-office-slide-modal::backdrop { background: var(--jini-office-slides-dialog-scrim, var(--jini-overlay-bg, rgb(0 0 0 / .5))); }
 .jini-office-slide-modal h2, .jini-office-slide-modal h3 { margin: 0; font-family: var(--jini-office-font-heading, var(--jini-font-display, system-ui)); }
 .jini-office-slide-modal h2 { min-block-size: 2rem; padding-inline-end: 2.5rem; }
 .jini-office-slide-modal-close {
@@ -305,7 +305,7 @@
   padding: var(--jini-office-slides-space-5, var(--jini-space-5, 1.25rem)); width: min(520px, calc(100% - 32px)); max-height: calc(100dvh - 32px); box-shadow: var(--jini-office-slides-shadow-md, var(--jini-shadow-md, none));
 }
 .jini-office-slide-modal.jini-office-slide-tool-dialog.is-wide { width: min(680px, calc(100% - 32px)); }
-.jini-office-slide-modal.jini-office-slide-tool-dialog::backdrop { background: var(--jini-office-slides-dialog-scrim, var(--jini-overlay-backdrop, rgb(0 0 0 / .5))); }
+.jini-office-slide-modal.jini-office-slide-tool-dialog::backdrop { background: var(--jini-office-slides-dialog-scrim, var(--jini-overlay-bg, rgb(0 0 0 / .5))); }
 .jini-office-slide-modal.jini-office-slide-tool-dialog h2 { margin: 0 0 var(--jini-office-slides-space-4, var(--jini-space-4, 1.0rem)); font-family: var(--jini-office-font-heading, var(--jini-font-display, system-ui)); }
 .jini-office-slide-modal.jini-office-slide-tool-dialog form { display: grid; gap: var(--jini-office-slides-space-3, var(--jini-space-3, 0.75rem)); }
 .jini-office-slide-modal.jini-office-slide-tool-dialog label { display: grid; gap: 4px; color: var(--jini-office-slides-fg-2, var(--jini-text-secondary, CanvasText)); font-size: var(--jini-office-slides-text-sm, var(--jini-font-size-sm, .875rem)); font-weight: var(--jini-office-slides-weight-medium, var(--jini-font-weight-medium, 500)); }

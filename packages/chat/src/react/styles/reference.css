@@ -36,9 +36,9 @@
 
 /* ---- Approval cards (react/components/ApprovalCard.tsx) ---- */
 .jini-approval-card {
-  background: var(--jini-chat-approval-card-background, #fff);
-  color: var(--jini-chat-approval-card-color, #000);
-  border-inline-start: 2px solid var(--jini-chat-approval-card-accent, #eab308);
+  background: var(--jini-chat-approval-card-background, var(--jini-bg-panel, Canvas));
+  color: var(--jini-chat-approval-card-color, var(--jini-text, CanvasText));
+  border-inline-start: 2px solid var(--jini-chat-approval-card-accent, var(--jini-accent, Highlight));
   padding: var(--jini-chat-approval-card-padding, 0.75rem);
   min-width: 0;
 }
