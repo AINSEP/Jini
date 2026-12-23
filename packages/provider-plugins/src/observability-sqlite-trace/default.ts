@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { resolve, dirname, join } from 'node:path';
 import { noopAiTraceSink, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import {
   createNoopObservabilityPort, type LocalTraceOpenOptions, type ObservabilityAdapter,
@@ -92,7 +92,7 @@ function openLocalTrace(
           prepare: sql => db.prepare(sql),
           inTransaction: () => db.inTransaction,
           close: () => db.close(),
-        });
+        }, tracePath === ':memory:' ? {} : { indexWorker: { path: resolve(tracePath), driver: require.resolve('better-sqlite3') } });
       },
     }, { onFailure: ({ error }) => {
       // Store failures carry safe text: the operation and SQLite result code, no SQL or driver message.
