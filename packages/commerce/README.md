@@ -18,7 +18,7 @@ below. The host owns their DDL.
 | `@jini-ai/commerce/payments/client` | Browser `openCheckout`: safe redirect or injected client-action handler |
 | `@jini-ai/commerce/payments/ledger/sql` | Opt-in SQL ledger adapter and migrations (install `kysely` and `@jini-ai/db` in the host) |
 | `@jini-ai/commerce/payments/testkit` | Provider conformance cases and the deterministic LiPay fake |
-| `@jini-ai/commerce/host` | `createCommerceModule`: the store as one mounted module, plus the catalog migration (install `kysely`, `express` and `@jini-ai/db`; pass your migration runner and ledger table) |
+| `@jini-ai/commerce/host` | `createCommerceModule`: the store as one mounted module, plus the catalog migration (install `kysely`, `express`, `@jini-ai/db`, `@jini-ai/cms` and `@jini-ai/http-kit`; pass your migration runner and ledger table) |
 | `@jini-ai/commerce/http` | Explicit raw-body payment webhook registrar |
 | `@jini-ai/commerce/tools` | Explicit read-only status contributor |
 | `@jini-ai/commerce/react` | Unregistered, read-only Payments overview; locale injected as a prop |
