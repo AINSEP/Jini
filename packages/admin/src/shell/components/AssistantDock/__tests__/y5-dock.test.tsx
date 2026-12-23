@@ -460,7 +460,7 @@ test("the composed dock forwards the message fork callback when supplied", () =>
 });
 
 test.each([false, true])("the composed dock shares one cleanup between settings and switcher (binding overrides=%s)", (override) => {
-  const chatCleanup = { listHooks: {}, open: false, selectedIds: [], select: vi.fn(), togglePin: vi.fn(), visibleConversations: vi.fn() };
+  const chatCleanup = { listHooks: { useT: () => (key: string) => key, useConversationListView: vi.fn() }, open: false, selectedIds: [], select: vi.fn(), togglePin: vi.fn(), visibleConversations: vi.fn() };
   const useDockChatCleanup = vi.fn(() => chatCleanup);
   const defaultCleanup = vi.fn(() => chatCleanup);
   const useConfirmRequest = vi.fn(input.hooks.useConfirmRequest);
