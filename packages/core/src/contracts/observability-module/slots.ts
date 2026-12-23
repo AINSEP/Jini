@@ -21,10 +21,21 @@ export interface ObservabilityColumn {
   readonly hint?: string;
   /** Kept on a narrow screen; the other cells show when a row is opened. */
   readonly primary?: boolean;
+  /** Columns with the same `measure` show the same thing, such as a typical and a slow time, so a
+   * table shows them in one unit. */
+  readonly measure?: string;
+  /** Shown as a quiet line under the row's name on a narrow screen, where rows that differ only
+   * here would otherwise look the same. */
+  readonly underName?: boolean;
 }
 
 export interface ObservabilityCellMark {
-  readonly tone?: 'warning' | 'problem';
+  /** `muted` is for a cell that says why there is no figure. */
+  readonly tone?: 'warning' | 'problem' | 'muted';
+  /** More about this cell, for a tooltip. */
+  readonly hint?: string;
+  /** The same value, shorter, for a narrow screen. `hint` then holds the full one. */
+  readonly short?: string;
   /** 0 to 1: how this value compares with the largest in its column, drawn as a small bar. */
   readonly share?: number;
 }
@@ -34,6 +45,9 @@ export interface ObservabilityTableProps {
   readonly data: TableData;
   /** Translated heading and unit per `data.columns` entry, in the same order. */
   readonly columns: readonly ObservabilityColumn[];
+  /** One stable identity per row, in the same order, so that what a person opened stays with its row
+   * when the rows are ordered or read again. */
+  readonly rowKeys?: readonly string[];
   /** For number formatting. Absent is the reader's own locale. */
   readonly locale?: string;
   /** The column the rows are ordered by. The page orders them; the table only shows which. */

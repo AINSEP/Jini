@@ -25,9 +25,16 @@ function ofOrigin({ origins }: ErrorGroupsQuery, { tables }: ReadContext): Condi
   return tables.has('error_facts') ? oneOf('f.origin', origins) : { sql: '0', params: [] };
 }
 
+/** An error with no stored origin is none of the ones left out, so it stays. */
+function notOfOrigin({ excludeOrigins }: ErrorGroupsQuery, { tables }: ReadContext): Condition | undefined {
+  if (excludeOrigins === undefined || !tables.has('error_facts')) return undefined;
+  return { sql: 'f.origin IS NULL OR f.origin NOT IN (SELECT value FROM json_each(?))', params: [JSON.stringify(excludeOrigins)] };
+}
+
 function errorsNewestFirst(context: ReadContext, query: ErrorGroupsQuery): SqliteTraceRow[] {
   const where = all([
     within('e.occurred_at', query, context), ofVersion('e.launch_id', query, context), ofOrigin(query, context),
+    notOfOrigin(query, context),
   ]);
   const facts = factSql(context);
   // `errors.code` arrived in the same schema version as `resource_samples`; an older file read before

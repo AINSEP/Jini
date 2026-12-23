@@ -68,6 +68,48 @@ describe('ObservabilityPage', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
   });
 
+  it('orders models by the slow first reply until another column is picked', async () => {
+    const rows = [totals('quick', 30), { ...totals('slow', 30), firstReplyP95Ms: 900 }];
+    const { container } = render(<ObservabilityPage data={{ readAiTotals: answer(rows) }} />);
+    const heading = await screen.findByRole('columnheader', { name: /First reply, slow/ });
+    expect(heading.getAttribute('aria-sort')).toBe('descending');
+    expect(names(container)).toEqual(['slow', 'quick']);
+  });
+
+  it('shows the typical and slow time of one measure in one unit', async () => {
+    const row = { ...totals('model', 30), firstReplyP50Ms: 240, firstReplyP95Ms: 4_400 };
+    render(<ObservabilityPage data={{ readAiTotals: answer([row]) }} locale="en" />);
+    expect(await screen.findByText('4,400')).toBeDefined();
+    expect(screen.queryByText('4.4')).toBeNull();
+  });
+
+  it('keeps the same row open when the rows are ordered again', async () => {
+    const { container } = render(<ObservabilityPage data={{ readAiTotals: answer([totals('few', 30), totals('many', 500)]) }} />);
+    const [openFew] = await screen.findAllByRole('button', { name: 'Show all figures' });
+    fireEvent.click(openFew!);
+    fireEvent.click(screen.getByRole('button', { name: 'Runs' }));
+    expect(names(container)).toEqual(['many', 'few']);
+    const above = container.querySelector('.jini-obs-detail')!.previousElementSibling!;
+    expect(above.querySelector('.jini-obs-name > span')!.textContent).toBe('few');
+  });
+
+  it('asks for the server errors by leaving out the browser origins', async () => {
+    const group = {
+      groupId: 'g1', groupedBy: 'operation', origin: null, type: 'Error', code: null, location: null, message: 'no origin',
+      count: 1, firstSeenAt: 1_000, lastSeenAt: 1_000, lastTraceId: null, versions: [],
+    } as const;
+    const readErrorGroups = vi.fn(answer([group]));
+    render(<ObservabilityPage data={{ readErrorGroups }} activeTab="errors/server" />);
+    expect(await screen.findByText('Error: no origin')).toBeDefined();
+    expect(readErrorGroups).toHaveBeenCalledWith(expect.objectContaining({ excludeOrigins: ['page', 'window'] }));
+  });
+
+  it('refuses an answer without the key it is read from', async () => {
+    const data = createObservabilityClient({ fetch: async () => new Response('{}'), baseUrl: '/observability' });
+    await expect(data.readExamples!({ kind: 'tool_call', name: 'search' }))
+      .rejects.toMatchObject({ code: 'observability_bad_response', message: expect.stringContaining('"examples"') });
+  });
+
   it('shows a panel the host adds', () => {
     const addedPanels = [{ tab: 'errors', id: 'mine', title: 'Mine', Panel: () => <p>Host content</p> }];
     render(<ObservabilityPage data={{ readCrashes: answer([]) }} addedPanels={addedPanels} />);

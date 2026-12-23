@@ -26,7 +26,7 @@ export const READS: readonly ReadDefinition[] = [
   { id: 'launches', path: '/timings/launches', method: 'readLaunches', keys: LAUNCH },
   { id: 'ai_runs', path: '/ai/runs', method: 'readAiRuns', keys: AI },
   { id: 'ai_totals', path: '/ai/totals', method: 'readAiTotals', keys: AI },
-  { id: 'error_groups', path: '/errors', method: 'readErrorGroups', keys: [...RANGE, 'origins'] },
+  { id: 'error_groups', path: '/errors', method: 'readErrorGroups', keys: [...RANGE, 'origins', 'excludeOrigins'] },
   { id: 'crashes', path: '/crashes', method: 'readCrashes', keys: PROCESS },
   { id: 'resource_samples', path: '/resources/samples', method: 'readResourceSamples', keys: PROCESS },
   { id: 'resource_series', path: '/resources/series', method: 'readResourceSeries', keys: [...PROCESS, 'bucketMs'], required: ['bucketMs'] },

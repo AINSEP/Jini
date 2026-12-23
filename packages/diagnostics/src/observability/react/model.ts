@@ -95,6 +95,17 @@ export function columnScale({ unit, values }: { unit: ObservabilityColumn['unit'
   return unit === 'percent' ? { suffix: '%', divide: 1, digits: 1 } : PLAIN;
 }
 
+/** One scale for each column, shared by the columns of one measure so their figures compare. */
+export function columnScales({ columns, rows }: {
+  columns: readonly ObservabilityColumn[]; rows: readonly (readonly TableCell[])[];
+}): readonly ColumnScale[] {
+  const measures = columns.map((column, index) => column.measure ?? index);
+  return columns.map((column, index) => columnScale({
+    unit: column.unit,
+    values: rows.flatMap(row => row.filter((_, other) => measures[other] === measures[index])),
+  }));
+}
+
 /** `null` stays `null`, so a table can say "not known" instead of `0`. */
 export function formatCell({ value, scale, locale }: { value: TableCell; scale: ColumnScale; locale?: string | undefined }): string | null {
   if (value === null || typeof value !== 'number') return value === null ? null : String(value);
@@ -106,12 +117,25 @@ export function formatTime({ at, locale }: { at: number; locale?: string | undef
   return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(at);
 }
 
+/** The time alone for today, the date alone otherwise. */
+export function formatShortTime({ at, now, locale }: { at: number; now: number; locale?: string | undefined }): string {
+  const today = new Date(at).toDateString() === new Date(now).toDateString();
+  const parts: Intl.DateTimeFormatOptions = today ? { hour: '2-digit', minute: '2-digit' } : { month: 'short', day: 'numeric' };
+  return new Intl.DateTimeFormat(locale, parts).format(at);
+}
+
 export interface ColumnSpec<Row> extends ObservabilityColumn {
   readonly value: (row: Row) => TableCell;
   /** `failures` turns red above 0; `slow` draws a bar against the column's largest. */
   readonly emphasis?: 'failures' | 'slow';
   /** What to order by when the shown text does not order by itself, such as a time. */
   readonly order?: (row: Row) => number;
+  /** The rows are ordered by this column, largest first, until the person picks another. */
+  readonly sortFirst?: boolean;
+  /** Why the cell has no figure, when it has none for a reason worth saying. */
+  readonly muted?: (row: Row) => string | undefined;
+  /** A shorter text for a narrow screen. */
+  readonly short?: (row: Row) => string;
 }
 
 export interface Sort {
@@ -119,9 +143,19 @@ export interface Sort {
   readonly descending: boolean;
 }
 
-/** A second click turns the order round; a new column starts with the largest first. */
-export function nextSort(current: Sort | undefined, column: number): Sort {
-  return { column, descending: current?.column === column ? !current.descending : true };
+function isNumeric<Row>(spec: ColumnSpec<Row> | undefined): boolean {
+  return spec?.order !== undefined || spec?.unit !== undefined;
+}
+
+export function firstSort<Row>(specs: readonly ColumnSpec<Row>[]): Sort | undefined {
+  const column = specs.findIndex(spec => spec.sortFirst === true);
+  return column < 0 ? undefined : { column, descending: true };
+}
+
+/** A second click turns the order round. A new column starts with the largest first, or A to Z when
+ * it holds text. */
+export function nextSort<Row>(current: Sort | undefined, column: number, specs: readonly ColumnSpec<Row>[]): Sort {
+  return { column, descending: current?.column === column ? !current.descending : isNumeric(specs[column]) };
 }
 
 function compare(a: TableCell, b: TableCell): number {
@@ -138,39 +172,55 @@ function ordered(a: TableCell, b: TableCell, { numeric, descending }: { numeric:
 export function sortRows<Row>(rows: readonly Row[], spec: ColumnSpec<Row> | undefined, descending: boolean): readonly Row[] {
   if (spec === undefined) return rows;
   const key = spec.order ?? spec.value;
-  const numeric = spec.order !== undefined || spec.unit !== undefined;
+  const numeric = isNumeric(spec);
   return [...rows].sort((a, b) => ordered(key(a), key(b), { numeric, descending }));
 }
 
-function markOf<Row>(spec: ColumnSpec<Row>, value: TableCell, largest: number): ObservabilityCellMark | undefined {
+function emphasisMark<Row>(spec: ColumnSpec<Row>, value: TableCell, largest: number): ObservabilityCellMark | undefined {
   if (typeof value !== 'number' || value <= 0) return undefined;
   if (spec.emphasis === 'failures') return { tone: 'problem' };
   return spec.emphasis === 'slow' && largest > 0 ? { share: value / largest } : undefined;
 }
 
+function markOf<Row>(spec: ColumnSpec<Row>, { row, value, largest }: { row: Row; value: TableCell; largest: number }): ObservabilityCellMark | undefined {
+  const reason = spec.muted?.(row);
+  if (reason !== undefined) return { tone: 'muted', hint: reason };
+  if (spec.short !== undefined) return { short: spec.short(row), hint: String(value) };
+  return emphasisMark(spec, value, largest);
+}
+
 export interface TableView {
   readonly data: TableData;
   readonly columns: readonly ObservabilityColumn[];
+  readonly rowKeys?: readonly string[];
   readonly mark: (rowIndex: number, columnIndex: number) => ObservabilityCellMark | undefined;
+}
+
+function headingOf<Row>(spec: ColumnSpec<Row>, translate: Translate): ObservabilityColumn {
+  const { label, unit, hint, primary, measure, underName } = spec;
+  return {
+    label: translate(label),
+    ...(unit === undefined ? {} : { unit }),
+    ...(hint === undefined ? {} : { hint }),
+    ...(primary === undefined ? {} : { primary }),
+    ...(measure === undefined ? {} : { measure }),
+    ...(underName === undefined ? {} : { underName }),
+  };
 }
 
 /** Rows as the table takes them: headings translated, rows in the chosen order. */
 export function tableView<Row>(
   { rows, specs, translate, truncated }: { rows: readonly Row[]; specs: readonly ColumnSpec<Row>[]; translate: Translate; truncated: boolean },
-  { sort }: { sort?: Sort | undefined } = {},
+  { sort, rowKey }: { sort?: Sort | undefined; rowKey?: ((row: Row) => string) | undefined } = {},
 ): TableView {
-  const cells = sortRows(rows, sort === undefined ? undefined : specs[sort.column], sort?.descending ?? true)
-    .map(row => specs.map(spec => spec.value(row)));
+  const sorted = sortRows(rows, sort === undefined ? undefined : specs[sort.column], sort?.descending ?? true);
+  const cells = sorted.map(row => specs.map(spec => spec.value(row)));
   const largest = specs.map((_, column) => cells.reduce((most, row) => Math.max(most, Number(row[column]) || 0), 0));
   return {
     data: { schemaVersion: 1, truncated, rows: cells, columns: specs.map(spec => ({ name: spec.label, type: spec.unit === undefined ? 'string' : 'number' })) },
-    columns: specs.map(({ label, unit, hint, primary }) => ({
-      label: translate(label),
-      ...(unit === undefined ? {} : { unit }),
-      ...(hint === undefined ? {} : { hint }),
-      ...(primary === undefined ? {} : { primary }),
-    })),
-    mark: (rowIndex, column) => markOf(specs[column]!, cells[rowIndex]![column]!, largest[column]!),
+    columns: specs.map(spec => headingOf(spec, translate)),
+    ...(rowKey === undefined ? {} : { rowKeys: sorted.map(rowKey) }),
+    mark: (rowIndex, column) => markOf(specs[column]!, { row: sorted[rowIndex]!, value: cells[rowIndex]![column]!, largest: largest[column]! }),
   };
 }
 

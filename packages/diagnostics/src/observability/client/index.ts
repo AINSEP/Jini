@@ -69,8 +69,18 @@ function read({ fetch, baseUrl, definition }: { fetch: ObservabilityFetch; baseU
     const response = await send({ fetch, url: `${baseUrl}${definition.path}${queryString(query)}` });
     const body = await readJson({ response });
     if (!response.ok || typeof body !== 'object' || body === null) throw refusalOf({ body, status: response.status });
-    return definition.wrap === undefined ? body : (body as Record<string, unknown>)[definition.wrap];
+    return definition.wrap === undefined ? body : unwrap({ body, wrap: definition.wrap, status: response.status });
   };
+}
+
+/** An answer without its key would read as "not answered yet", and the page would wait for ever. */
+function unwrap({ body, wrap, status }: { body: object; wrap: string; status: number }): unknown {
+  const value = (body as Record<string, unknown>)[wrap];
+  if (value !== undefined && value !== null) return value;
+  throw new ObservabilityRequestError(
+    { code: 'observability_bad_response', message: `The server answered ${status} without the "${wrap}" key the page reads.` },
+    { status },
+  );
 }
 
 /**

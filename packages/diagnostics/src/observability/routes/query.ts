@@ -63,6 +63,7 @@ const PARSERS = {
   kinds: list,
   roles: list,
   origins: list,
+  excludeOrigins: list,
   states: choices(['queued', 'running', 'succeeded', 'failed', 'canceled', 'interrupted']),
   sort: choice(['count', 'failed', 'p50', 'p90', 'p95', 'p99', 'max', 'total', 'lastSeen']),
 } satisfies Record<string, Parse>;

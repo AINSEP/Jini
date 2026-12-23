@@ -121,6 +121,8 @@ describe('observability records', () => {
     expect((await reader.readErrorGroups({ since: 0 })).rows).toMatchObject([
       { count: 2, message: 'failed again', firstSeenAt: 1_000, lastSeenAt: 2_000, origin: null, location: null },
     ]);
+    // An error with no origin is none of the ones left out.
+    expect((await reader.readErrorGroups({ since: 0, excludeOrigins: ['page', 'window'] })).rows).toMatchObject([{ count: 2 }]);
     using trace = openTestTraceDatabase(path);
     await trace.db.run({
       sql: `INSERT INTO runs (app, scenario, "commit", trace_id, started_at) VALUES ('test', 'unit', 'abc', 't1', 1000)`,

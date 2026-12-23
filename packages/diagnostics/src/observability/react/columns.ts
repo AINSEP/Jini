@@ -3,7 +3,7 @@
 import type { AiTotalsRow, ErrorGroupRow, ErrorLocation, ProcessCrashRow } from '@jini-ai/core/contracts/observability-module';
 import type { TraceTimingRow } from '@jini-ai/core/contracts/observability';
 import type { Translate } from '@jini-ai/core/text/dictionary-translator';
-import { ENOUGH_SAMPLES, formatTime, type ColumnSpec } from './model.js';
+import { ENOUGH_SAMPLES, formatShortTime, formatTime, type ColumnSpec } from './model.js';
 
 export interface ColumnContext {
   readonly translate: Translate;
@@ -12,32 +12,53 @@ export interface ColumnContext {
 
 const modelName = (row: AiTotalsRow) => row.model ?? row.agentId;
 
+/** A slow-end figure, left out when there are too few samples for it to mean anything. */
+function slowEnd<Row>(
+  { samples, figure }: { samples: (row: Row) => number; figure: (row: Row) => number | null }, translate: Translate,
+): Pick<ColumnSpec<Row>, 'value' | 'muted'> {
+  const tooFew = (row: Row) => samples(row) < ENOUGH_SAMPLES;
+  return {
+    value: row => (tooFew(row) ? translate('too few to tell') : figure(row)),
+    muted: row => (tooFew(row) ? translate(`At least ${ENOUGH_SAMPLES} samples are needed.`) : undefined),
+  };
+}
+
+/** A time: short on a narrow screen, ordered by the moment itself. */
+function moment<Row>(at: (row: Row) => number, locale: string | undefined): Pick<ColumnSpec<Row>, 'value' | 'order' | 'short'> {
+  return {
+    value: row => formatTime({ at: at(row), locale }),
+    order: at,
+    short: row => formatShortTime({ at: at(row), now: Date.now(), locale }),
+  };
+}
+
 export function aiModelColumns({ translate }: ColumnContext): readonly ColumnSpec<AiTotalsRow>[] {
-  const slow = (value: (row: AiTotalsRow) => number | null) => (row: AiTotalsRow) =>
-    (row.runs < ENOUGH_SAMPLES ? translate('too few to tell') : value(row));
+  const runs = (row: AiTotalsRow) => row.runs;
   return [
     { label: 'Model', primary: true, value: modelName },
-    { label: 'Agent', value: row => row.agentId },
-    { label: 'Runs', unit: 'count', value: row => row.runs },
+    { label: 'Agent', underName: true, value: row => row.agentId },
+    { label: 'Runs', unit: 'count', value: runs },
     { label: 'Failed', unit: 'count', emphasis: 'failures', value: row => row.failedRuns },
-    { label: 'First reply, typical', unit: 'ms', hint: 'P50', primary: true, value: row => row.firstReplyP50Ms },
-    { label: 'First reply, slow', unit: 'ms', hint: 'P95', emphasis: 'slow', value: slow(row => row.firstReplyP95Ms) },
-    { label: 'Wait, typical', unit: 'ms', hint: 'P50', value: row => row.waitedP50Ms },
-    { label: 'Wait, slow', unit: 'ms', hint: 'P95', emphasis: 'slow', value: slow(row => row.waitedP95Ms) },
+    { label: 'First reply, typical', unit: 'ms', hint: 'P50', measure: 'first-reply', value: row => row.firstReplyP50Ms },
+    { label: 'First reply, slow', unit: 'ms', hint: 'P95', measure: 'first-reply', emphasis: 'slow', primary: true, sortFirst: true,
+      ...slowEnd({ samples: runs, figure: row => row.firstReplyP95Ms }, translate) },
+    { label: 'Wait, typical', unit: 'ms', hint: 'P50', measure: 'wait', value: row => row.waitedP50Ms },
+    { label: 'Wait, slow', unit: 'ms', hint: 'P95', measure: 'wait', emphasis: 'slow',
+      ...slowEnd({ samples: runs, figure: row => row.waitedP95Ms }, translate) },
     { label: 'Retries', unit: 'count', value: row => row.retries },
   ];
 }
 
 export function toolColumns({ translate }: ColumnContext): readonly ColumnSpec<TraceTimingRow>[] {
-  const slow = (value: (row: TraceTimingRow) => number) => (row: TraceTimingRow) =>
-    (row.count < ENOUGH_SAMPLES ? translate('too few to tell') : value(row));
+  const calls = (row: TraceTimingRow) => row.count;
   return [
     { label: 'Tool', primary: true, value: row => row.name },
-    { label: 'Calls', unit: 'count', value: row => row.count },
+    { label: 'Calls', unit: 'count', value: calls },
     { label: 'Failed', unit: 'count', emphasis: 'failures', value: row => row.failed },
-    { label: 'Typical', unit: 'ms', hint: 'P50', primary: true, value: row => row.p50Ms },
-    { label: 'Slow', unit: 'ms', hint: 'P95', emphasis: 'slow', value: slow(row => row.p95Ms) },
-    { label: 'Slowest 1%', unit: 'ms', hint: 'P99', value: slow(row => row.p99Ms) },
+    { label: 'Typical', unit: 'ms', hint: 'P50', measure: 'call', value: row => row.p50Ms },
+    { label: 'Slow', unit: 'ms', hint: 'P95', measure: 'call', emphasis: 'slow', primary: true, sortFirst: true,
+      ...slowEnd({ samples: calls, figure: row => row.p95Ms }, translate) },
+    { label: 'Slowest 1%', unit: 'ms', hint: 'P99', measure: 'call', ...slowEnd({ samples: calls, figure: row => row.p99Ms }, translate) },
     { label: 'Total time', unit: 'ms', value: row => row.totalMs },
   ];
 }
@@ -45,8 +66,8 @@ export function toolColumns({ translate }: ColumnContext): readonly ColumnSpec<T
 export function tokenColumns(): readonly ColumnSpec<AiTotalsRow>[] {
   return [
     { label: 'Model', primary: true, value: modelName },
-    { label: 'Agent', value: row => row.agentId },
-    { label: 'Input', unit: 'count', primary: true, value: row => row.usage.inputTokens },
+    { label: 'Agent', underName: true, value: row => row.agentId },
+    { label: 'Input', unit: 'count', primary: true, sortFirst: true, value: row => row.usage.inputTokens },
     { label: 'Output', unit: 'count', value: row => row.usage.outputTokens },
     { label: 'Read from cache', unit: 'count', value: row => row.usage.cacheReadTokens },
     { label: 'Written to cache', unit: 'count', value: row => row.usage.cacheWriteTokens },
@@ -72,8 +93,8 @@ export function errorColumns({ locale }: ColumnContext, { origin = false }: { or
     ...(origin ? [from] : []),
     { label: 'Version', value: row => row.versions[0]?.appVersion ?? null },
     { label: 'Times', unit: 'count', value: row => row.count },
-    { label: 'First seen', value: row => formatTime({ at: row.firstSeenAt, locale }), order: row => row.firstSeenAt },
-    { label: 'Last seen', primary: true, value: row => formatTime({ at: row.lastSeenAt, locale }), order: row => row.lastSeenAt },
+    { label: 'First seen', ...moment(row => row.firstSeenAt, locale) },
+    { label: 'Last seen', primary: true, sortFirst: true, ...moment(row => row.lastSeenAt, locale) },
   ];
 }
 
@@ -85,6 +106,6 @@ export function crashColumns({ translate, locale }: ColumnContext): readonly Col
     { label: 'Where', value: row => place(row.locations[0]) },
     { label: 'Last operation', value: row => row.lastOperation ?? null },
     { label: 'Version', value: row => row.appVersion },
-    { label: 'When', primary: true, value: row => formatTime({ at: row.at, locale }), order: row => row.at },
+    { label: 'When', primary: true, sortFirst: true, ...moment(row => row.at, locale) },
   ];
 }

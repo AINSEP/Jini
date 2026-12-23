@@ -28,6 +28,8 @@ export interface AiRunsQuery extends ObservabilityQuery {
 }
 export interface ErrorGroupsQuery extends ObservabilityQuery {
   readonly origins?: readonly ErrorOrigin[];
+  /** Leaves these origins out. An error with no origin stays. */
+  readonly excludeOrigins?: readonly ErrorOrigin[];
 }
 export interface ProcessQuery extends ObservabilityQuery {
   readonly roles?: readonly ObservabilityProcessRole[];
