@@ -418,7 +418,9 @@ function emitTurnError(s: StreamCtx, { event }: { event: ClaudeStreamEvent }): v
  * frame reported reaches the host only as an exit code. A stop the user asked for is not a failure.
  */
 function emitFailedResultError(s: StreamCtx, { obj, stopReason }: { obj: Record<string, unknown>; stopReason: string | null }): void {
-  if (s.turnErrorReported || obj.is_error !== true || stopReason?.startsWith('aborted') === true) return;
+  // Either field can say the user stopped: a turn stopped mid-tool keeps `stop_reason: 'tool_use'`.
+  const stopped = [stopReason, obj.terminal_reason].some((reason) => typeof reason === 'string' && reason.startsWith('aborted'));
+  if (s.turnErrorReported || obj.is_error !== true || stopped) return;
   const message = typeof obj.result === 'string' ? obj.result.trim() : '';
   if (!message) return;
   const code = classifyAgentServiceFailure({ text: message }) ?? 'AGENT_EXECUTION_FAILED';

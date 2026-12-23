@@ -1957,6 +1957,7 @@ describe('failed results and limit reset time', () => {
     const events = run([
       { type: 'result', subtype: 'success', is_error: false, result: 'done' },
       { type: 'result', is_error: true, terminal_reason: 'aborted_streaming', result: 'stopped' },
+      { type: 'result', is_error: true, stop_reason: 'tool_use', terminal_reason: 'aborted_tools', result: 'stopped' },
     ]);
     expect(errorsOf(events)).toEqual([]);
   });
