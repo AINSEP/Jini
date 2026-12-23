@@ -43,6 +43,9 @@ export function enableTraceWal(db: TraceConnection, { validateSchema = true }: {
     checkTraceFile(db);
     if (validateSchema) checkTraceSchema(db);
     db.exec('PRAGMA journal_mode = WAL');
+    // No sync on each commit: it ran on the app's thread. In WAL mode a killed process still loses
+    // nothing committed; only a power loss can lose the last commits.
+    db.exec('PRAGMA synchronous = NORMAL');
   } catch (error) {
     // Cleanup can also fail. Keep the original storage diagnosis first.
     try { db.close(); }

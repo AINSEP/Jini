@@ -26,7 +26,7 @@ it('bounds ordinary writes and reserves capacity for incident causes', async () 
   await store.close({});
 });
 
-it('rolls back the whole failed batch and commits a later batch', async () => {
+it('loses only a refused record, not its batch', async () => {
   using database = openTestTraceDatabase();
   const { db } = database;
   await migrate({ db });
@@ -39,19 +39,55 @@ it('rolls back the whole failed batch and commits a later batch', async () => {
   store.recordResourceSample(sample(1));
   store.recordResourceSample(sample(2));
   await store.flush({});
-  expect(await db.query({ sql: 'SELECT ts FROM resource_samples' })).toEqual([]);
+  expect(await db.query({ sql: 'SELECT ts FROM resource_samples' })).toEqual([{ ts: 1 }]);
   expect(failures).toHaveLength(1);
   expect(failures[0]).toMatchObject({
     kind: 'constraint', 'db.sqlite.error_code': 1811,
-    error: { code: 'sqlite_trace_batch_failed', message: 'SQLite trace could not commit a batch: a trace database constraint was violated (code 1811). The batch was dropped.' },
+    error: { code: 'sqlite_trace_record_failed', message: 'SQLite trace could not save a record: a trace database constraint was violated (code 1811). The record was dropped.' },
   });
   expect(failures[0]?.error).not.toHaveProperty('cause');
   expect(inspect(failures, { depth: null, showHidden: true })).not.toMatch(/rejected for rollback test|INSERT INTO|CREATE TRIGGER/);
-  expect(store.droppedWrites({})).toBe(2);
+  expect(store.droppedWrites({})).toBe(1);
   store.recordResourceSample(sample(3));
   await store.flush({});
-  expect(await db.query({ sql: 'SELECT ts FROM resource_samples' })).toEqual([{ ts: 3 }]);
-  expect(await db.query({ sql: 'SELECT value FROM trace_counters' })).toEqual([{ value: 2 }]);
+  expect(await db.query({ sql: 'SELECT ts FROM resource_samples ORDER BY ts' })).toEqual([{ ts: 1 }, { ts: 3 }]);
+  expect(await db.query({ sql: 'SELECT value FROM trace_counters' })).toEqual([{ value: 1 }]);
+  await store.close({});
+});
+
+it('saves a hundred good records beside one bad one', async () => {
+  using database = openTestTraceDatabase();
+  const { db } = database;
+  await migrate({ db });
+  const store = createSqliteTraceStore({ open: () => db, path: ':memory:', tags });
+  for (let i = 0; i < 100; i++) store.recordResourceSample(sample(i));
+  // A fraction is refused by the strict table's integer column.
+  store.recordResourceSample(sample(100.5));
+  await store.flush({});
+  expect(await db.query({ sql: 'SELECT count(*) AS count FROM resource_samples' })).toEqual([{ count: 100 }]);
+  expect(store.droppedWrites({})).toBe(1);
+  await store.close({});
+});
+
+it.each([{ disk: 'full', errcode: 13 }, { disk: 'read-only', errcode: 8 }])('drops the whole batch without retrying on a $disk disk', async ({ errcode }) => {
+  using database = openTestTraceDatabase();
+  const { db } = database;
+  await migrate({ db });
+  let inserts = 0;
+  const store = createSqliteTraceStore({
+    tags, path: ':memory:', open: () => ({
+      ...db,
+      async run(statement) {
+        if (!statement.sql.includes('resource_samples')) return db.run(statement);
+        inserts += 1;
+        throw Object.assign(new Error('refused'), { errcode });
+      },
+    }),
+  });
+  for (let i = 0; i < 3; i++) store.recordResourceSample(sample(i));
+  await store.flush({});
+  expect(inserts).toBe(1);
+  expect(store.droppedWrites({})).toBe(3);
   await store.close({});
 });
 

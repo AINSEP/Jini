@@ -15,6 +15,11 @@ export interface AiTraceRowSettings {
   errorText: TraceErrorText;
 }
 
+/** Time columns are integers in a strict table, and a host's clock may give fractions. */
+function whole<Time extends number | null>(ms: Time): Time {
+  return (ms === null ? null : Math.round(ms)) as Time;
+}
+
 function captured({ value, settings }: { value: AiCapturedText | null; settings: AiTraceRowSettings }): { chars: number | null; bytes: number | null; text: string | null } {
   if (value === null || settings.capture === 'off') return { chars: null, bytes: null, text: null };
   const text = settings.capture === 'full' && value.text !== undefined ? mask({ text: value.text, secrets: settings.secrets }) : null;
@@ -68,8 +73,8 @@ function runStart({ event, settings }: { event: AiTraceRunStarted; settings: AiT
   return upsert({ table: 'runs', conflictOn: RUN_KEY, row: {
     ...settings.tags, trace_id: event.traceId, run_id: event.runId, agent_id: event.agentId,
     provider: event.provider, model: reportedModel({ event, settings }), session_id: event.sessionId,
-    started_at: event.at, input_chars: input.chars, input_text: input.text,
-    tags: JSON.stringify(event.tags.map(text => mask({ text, secrets: settings.secrets }))),
+    started_at: whole(event.at), input_chars: input.chars, input_text: input.text,
+    tags: JSON.stringify((event.tags ?? []).map(text => mask({ text, secrets: settings.secrets }))),
     parent_trace_id: event.parentTrace?.traceId ?? null, parent_span_id: event.parentTrace?.spanId ?? null,
   } });
 }
@@ -85,13 +90,13 @@ function modelTurn({ event, settings }: { event: AiTraceModelTurn; settings: AiT
   const usage = event.usage ?? UNREPORTED_USAGE;
   return upsert({ table: 'turns', conflictOn: TURN_KEY, row: {
     ...settings.tags, trace_id: event.traceId, turn_id: event.turnId, turn_index: event.index,
-    started_at: event.startedAt, ended_at: event.endedAt, model: reportedModel({ event, settings }),
+    started_at: whole(event.startedAt), ended_at: whole(event.endedAt), model: reportedModel({ event, settings }),
     input_chars: input.chars, input_text: input.text, output_chars: output.chars, output_text: output.text,
     reasoning_chars: reasoning.chars, reasoning_text: reasoning.text,
     input_tokens: usage.inputTokens, output_tokens: usage.outputTokens,
     cache_read_tokens: usage.cacheReadTokens, cache_write_tokens: usage.cacheWriteTokens,
     reasoning_tokens: usage.reasoningTokens,
-    ttft_ms: event.ttftMs, first_event_ms: event.firstEventMs ?? null, stop_reason: event.stopReason === null ? null : mask({ text: event.stopReason, secrets: settings.secrets }),
+    ttft_ms: whole(event.ttftMs), first_event_ms: whole(event.firstEventMs ?? null), stop_reason: event.stopReason === null ? null : mask({ text: event.stopReason, secrets: settings.secrets }),
     error_message: messageText({ message: event.error, isOutput: event.errorIsOutput, label: 'model_error', settings }), error_code: errorCode({ code: event.errorCode, settings }),
     tool_call_count: event.toolCallCount ?? null,
   } });
@@ -117,7 +122,7 @@ function toolCall({ event, settings }: { event: AiTraceToolCall; settings: AiTra
     error_class: event.errorClass, failure_stage: event.failureStage ?? null,
     bridge_tool_use_id: event.bridgeToolUseId === undefined ? null : safeToolLink(event.bridgeToolUseId, settings),
     delegated_tool_use_id: event.delegatedToolUseId === undefined ? null : safeToolLink(event.delegatedToolUseId, settings),
-    started_at: event.startedAt, ended_at: event.endedAt,
+    started_at: whole(event.startedAt), ended_at: whole(event.endedAt),
   } });
 }
 
@@ -131,7 +136,7 @@ export function turnPayloadStatement({ payload, settings }: { payload: AiTracePa
 
 function runFinish({ event, settings }: { event: AiTraceRunFinished; settings: AiTraceRowSettings }): Statement {
   return upsert({ table: 'runs', conflictOn: RUN_KEY, row: {
-    ...settings.tags, trace_id: event.traceId, ended_at: event.at, outcome: event.outcome,
+    ...settings.tags, trace_id: event.traceId, ended_at: whole(event.at), outcome: event.outcome,
     error_message: messageText({
       message: event.error?.message ?? null, isOutput: event.error?.messageIsOutput, label: 'run_error', settings,
     }),

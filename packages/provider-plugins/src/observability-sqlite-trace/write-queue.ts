@@ -1,11 +1,14 @@
 import { setImmediate } from 'node:timers/promises';
 import { serializeTraceAccess, type SqliteTraceDatabase } from './contract.js';
 import type { Statement } from './statements.js';
-import { SqliteTraceFailure } from './failures.js';
+import { refusesOneRecord, SqliteTraceFailure } from './failures.js';
 
 const CAPACITY = 2_048;
 const INCIDENT_RESERVE = 128;
 const BATCH_SIZE = 128;
+/** A transaction takes no more records once it has run this long. The driver is synchronous, so the
+ * app's requests wait on its thread until the commit. */
+const SLICE_MS = 2;
 
 type CreateStatements = () => readonly Statement[];
 type FailureReporter = (input: { readonly error: unknown }) => void;
@@ -19,10 +22,16 @@ interface WriterOptions {
   shutdown(): void;
 }
 
-async function commitBatch(db: SqliteTraceDatabase, batch: readonly CreateStatements[], dropped: number) {
+/** Commits as many of the records as fit one slice, at least one, and returns how many. */
+async function commitBatch(db: SqliteTraceDatabase, batch: readonly CreateStatements[], dropped: number): Promise<number> {
+  let written = 0;
   await serializeTraceAccess(db, () => db.transaction({ work: async () => {
+    const startedAt = performance.now();
+    written = 0;
     for (const create of batch) {
       for (const statement of create()) await db.run(statement);
+      written += 1;
+      if (performance.now() - startedAt >= SLICE_MS) break;
     }
     // Persist overload losses with the same commit as the rows they accompany.
     if (dropped !== 0) await db.run({
@@ -31,6 +40,22 @@ async function commitBatch(db: SqliteTraceDatabase, batch: readonly CreateStatem
       params: [dropped],
     });
   } }));
+  return written;
+}
+
+/** One record of a batch was refused. The others must not be lost with it, so each gets its own
+ * transaction; returns how many were refused and why the first one was. */
+async function commitEach(options: WriterOptions, { opened, batch }: { opened: SqliteTraceDatabase; batch: readonly CreateStatements[] }) {
+  let refused = 0;
+  let cause: unknown;
+  for (const create of batch) {
+    await setImmediate();
+    await options.serialize(() => commitBatch(opened, [create], 0)).catch(error => {
+      refused += 1;
+      cause ??= error;
+    });
+  }
+  return { refused, cause };
 }
 
 export function createFlushWaiter() {
@@ -75,6 +100,22 @@ async function saveLosses(options: WriterOptions, { opened, count }: { opened: S
   await options.serialize(() => commitBatch(opened, [], count)).catch(() => {});
 }
 
+/** Counts what a failed write lost. Retrying automatically could spin on a broken disk, so only a
+ * refused record is retried: that is about the record, not the file. */
+async function lostRecords(options: WriterOptions, { opened, batch, cause }: {
+  opened: SqliteTraceDatabase | undefined; batch: readonly CreateStatements[]; cause: unknown;
+}): Promise<number> {
+  if (opened && refusesOneRecord(cause)) {
+    const result = await commitEach(options, { opened, batch });
+    if (result.refused !== 0) options.report({ error: new SqliteTraceFailure('record', result.cause, true) });
+    return result.refused;
+  }
+  // Connection setup has already classified the failing phase and removed driver details.
+  options.report({ error: cause instanceof SqliteTraceFailure ? cause : new SqliteTraceFailure('batch', cause, true) });
+  // Count the entire rolled-back batch.
+  return batch.length;
+}
+
 export function createWriteQueue(options: WriterOptions) {
   const pending: CreateStatements[] = [];
   const barrier = createFlushBarrier();
@@ -98,16 +139,20 @@ export function createWriteQueue(options: WriterOptions) {
     const batch = pending.splice(0, barrier.batchSize());
     inFlight = batch.length;
     const reportedDrops = dropped;
+    let committed = false;
     try {
       const opened = db ?? await connection();
-      await options.serialize(() => commitBatch(opened, batch, reportedDrops - persisted));
+      const written = await options.serialize(() => commitBatch(opened, batch, reportedDrops - persisted));
       persisted = reportedDrops;
+      committed = true;
+      // What did not fit the slice goes back to the front, still in order.
+      pending.unshift(...batch.splice(written));
       await options.afterCommit(opened);
     } catch (cause) {
-      // Count the entire rolled-back batch. Retrying automatically could spin on a broken disk.
-      dropped += batch.length;
-      // Connection setup has already classified the failing phase and removed driver details.
-      options.report({ error: cause instanceof SqliteTraceFailure ? cause : new SqliteTraceFailure('batch', cause, true) });
+      // Records that were committed must never be written again.
+      const lost = await lostRecords(options, { opened: committed ? undefined : db, batch, cause });
+      // Added after the wait: records refused at the door meanwhile are counted in `dropped` too.
+      dropped += lost;
     } finally {
       inFlight = 0;
       barrier.complete(batch.length);
@@ -116,7 +161,7 @@ export function createWriteQueue(options: WriterOptions) {
 
   async function drain() {
     while (pending.length !== 0) {
-      // Yield between batches even with a synchronous host driver.
+      // Yield between slices even with a synchronous host driver.
       await setImmediate();
       await writeBatch();
     }

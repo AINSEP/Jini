@@ -16,7 +16,7 @@ export interface SqliteTraceDiagnostic {
 }
 
 export type SqliteTraceFailureObservability = Pick<ObservabilityPort, 'trackOperation' | 'reportError'>;
-type Phase = 'open' | 'migration' | 'launch' | 'crash' | 'batch' | 'retention' | 'clear' | 'close';
+type Phase = 'open' | 'migration' | 'launch' | 'crash' | 'batch' | 'record' | 'retention' | 'clear' | 'close';
 
 const numericKinds: ReadonlyMap<number, SqliteTraceFailureKind> = new Map([
   [5, 'busy_locked'], [6, 'busy_locked'], [11, 'database_corrupt'],
@@ -42,6 +42,7 @@ const operations: Record<Phase, string> = {
   launch: 'record the launch',
   crash: 'import a saved crash',
   batch: 'commit a batch',
+  record: 'save a record',
   retention: 'apply retention',
   clear: 'clear the trace',
   close: 'close the database',
@@ -69,6 +70,19 @@ function resultKind(code: string | number): SqliteTraceFailureKind | undefined {
   return symbolicKinds.get(code.split('_')[1] ?? '');
 }
 
+/** Result codes that say one row is wrong, not the file or the disk: value too big (18), constraint
+ * (19), type mismatch (20) and a bind out of range (25). */
+const RECORD_CODES: ReadonlySet<number> = new Set([18, 19, 20, 25]);
+
+/** Whether a failed commit was one record's fault, so the rest of its batch can still be saved. */
+export function refusesOneRecord(error: unknown): boolean {
+  const primary: unknown = error instanceof AggregateError ? error.errors[0] : error;
+  // A driver's own binding errors, and a record that cannot be turned into rows.
+  if (primary instanceof TypeError || primary instanceof RangeError) return true;
+  const code = resultCode(error);
+  return typeof code === 'number' ? RECORD_CODES.has(code & 0xff) : /^SQLITE_(?:CONSTRAINT|MISMATCH|TOOBIG|RANGE)/.test(code);
+}
+
 export class SqliteTraceFailure extends Error implements SqliteTraceFailureFields {
   readonly code: `sqlite_trace_${Phase}_failed` | typeof NOT_A_TRACE_FILE;
   readonly kind: SqliteTraceFailureKind;
@@ -76,7 +90,7 @@ export class SqliteTraceFailure extends Error implements SqliteTraceFailureField
 
   constructor(phase: Phase, error: unknown, dropped = false) {
     const code = resultCode(error);
-    const dropNote = dropped ? ' The batch was dropped.' : '';
+    const dropNote = dropped ? ` The ${phase === 'record' ? 'record' : 'batch'} was dropped.` : '';
     // This refusal keeps its own code and says what to do, whichever phase met it.
     if (code === NOT_A_TRACE_FILE) {
       super(NOT_A_TRACE_FILE_TEXT + dropNote);
