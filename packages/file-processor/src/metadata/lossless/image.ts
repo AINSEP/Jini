@@ -1,4 +1,4 @@
-import { loadEngine } from '../../base/optional-engine.js';
+import { assertImageDecodes } from '../adapters/image.sharp.js';
 import { assertPngAnimation } from './apng.js';
 import { malformed } from './exif.js';
 import { stripGif } from './gif.js';
@@ -27,10 +27,9 @@ export async function stripImageMetadataLosslessly({ bytes }: { bytes: Uint8Arra
   // Snapshot before awaiting the decoder so the validated input and returned segments agree.
   const input = Buffer.from(bytes);
   const output = stripContainer(input);
-  const { default: sharp } = await loadEngine(() => import('sharp'), 'sharp');
   // Container checks alone cannot detect damaged compressed pixels. Decode for validation only;
   // the caller gets the original picture data from the container copier.
-  await sharp(input, { animated: true, failOn: 'warning', limitInputPixels: 32_000_000 }).raw().toBuffer();
+  await assertImageDecodes({ bytes: input });
   if (isPng(output)) await assertPngAnimation(output);
   return output;
 }
