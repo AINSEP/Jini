@@ -40,6 +40,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
   private owner = false;
   private threadApprovalPolicy: unknown;
   private launchApprovalPolicy: unknown;
+  private readOnly = false;
   private deletes: DeleteRequests | undefined;
   private personal: PersonalToolBinding | undefined;
   private asks = false;
@@ -139,7 +140,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
   }
 
   private async respondDelete(frame: Frame, deletes: DeleteRequests | undefined) {
-    const accepted = deletes && await deletes.approve(frame.method, frame.params as Frame, this.launchApprovalPolicy).catch(() => false);
+    const accepted = deletes && await deletes.approve(frame.method, frame.params as Frame, { launchPolicy: this.launchApprovalPolicy, readOnly: this.readOnly }).catch(() => false);
     if (this.closing) return;
     const open = this.owner && !this.cancelPending && this.deletes === deletes;
     // Plain acceptance decides only this call. Applying a proposed rule needs a different reply.
@@ -208,10 +209,11 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
     const thread = result?.thread as Frame | undefined;
     if (typeof thread?.id !== 'string') throw new Error('Codex app-server returned no thread ID (CODEX_LIVE_THREAD_ID_MISSING).');
     this.threadId = thread.id;
-    // Reassert the owner approval policy on every turn. Keep the thread's sandbox profile,
+    // Reassert the effective thread approval policy on every turn. Keep the thread's sandbox profile,
     // since app-server's legacy sandbox response cannot describe every permission profile.
     // The sandbox is set when the thread starts or resumes, so turns do not repeat it.
     this.threadApprovalPolicy = result.approvalPolicy;
+    this.readOnly = (result.sandbox as Frame | undefined)?.type === 'readOnly';
     return true;
   }
 
