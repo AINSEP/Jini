@@ -8,7 +8,8 @@ import {
 } from '@jini-ai/core/contracts/observability';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { createSqliteAiTraceSink } from './ai-trace-sink.js';
-import { defaultTraceRetention, readSqliteTraceConfiguration } from './configuration.js';
+import { defaultTraceRetention, readSqliteTraceConfiguration, type SqliteTraceSettings } from './configuration.js';
+import type { TraceErrorText } from './error-evidence.js';
 import type { LaunchOptions } from './launch.js';
 import { adaptTraceDriver, enableTraceWal } from './node-database.js';
 import { createSqliteTraceObservabilityPort } from './observability-port.js';
@@ -34,6 +35,16 @@ export interface DefaultSqliteTraceOptions extends Omit<LocalTraceOpenOptions, '
   /** `'failed'` keeps only failed database queries; a number also keeps those slower than that many
    * milliseconds. Request spans count every query either way. @default 'all' */
   recordDbQueries?: 'all' | 'failed' | number;
+  /** What a saved error keeps. Absent follows `capture`; given, it wins, so `'type'` keeps no message
+   * text even in a `full` capture. */
+  errorText?: TraceErrorText | undefined;
+  /** The user's home folder, hidden in stored error messages and stacks. */
+  homeDir?: string | undefined;
+  /** The application's own version. Given, this process start is recorded as a launch. */
+  appVersion?: string | undefined;
+  /** The folder Windows is installed in, `SystemRoot` in its environment; used to read the computer's model.
+   * @default 'C:\\Windows' */
+  windowsRoot?: string | undefined;
 }
 
 /** Open the optional driver and compose both local trace ports over one store. */
@@ -41,14 +52,21 @@ export function openDefaultLocalTrace(
   required: { appName: string; dataDir: string },
   options: DefaultSqliteTraceOptions = {},
 ) {
-  return openLocalTrace(required, options);
+  const { appVersion, windowsRoot } = options;
+  return openLocalTrace(required, options, appVersion === undefined ? undefined : { appVersion, windowsRoot });
+}
+
+/** An option the host left out stays out, so the store keeps its own behaviour. */
+function errorOptions({ errorText, homeDir }: DefaultSqliteTraceOptions, settings: SqliteTraceSettings) {
+  return { homeDir, ...(errorText === undefined ? {} : { errorText: settings.errorText }) };
 }
 
 function openLocalTrace(
   { appName, dataDir }: { appName: string; dataDir: string },
-  { path, retention, scenario, commit, onFailure, capture, recordDbQueries }: DefaultSqliteTraceOptions,
+  options: DefaultSqliteTraceOptions,
   launch?: Pick<LaunchOptions, 'appVersion' | 'windowsRoot'>,
 ) {
+  const { path, retention, scenario, commit, onFailure, capture, recordDbQueries, errorText } = options;
   // The host's reporter gets every failure; neither a throw nor a rejection from it may escape.
   const report = (error: Error) => {
     void new Promise(resolve => resolve(onFailure?.({ error }))).catch(() => {});
@@ -76,12 +94,13 @@ function openLocalTrace(
     // Validate overrides before retention can delete rows in an existing trace file.
     const settings = readSqliteTraceConfiguration({ settings: {
       path: path ?? join(dataDir, 'traces', `${encodeURIComponent(appName)}.sqlite`),
-      app: appName, scenario, commit, capture, recordDbQueries,
+      app: appName, scenario, commit, capture, recordDbQueries, errorText,
       ...(retention === false ? {} : { ...defaultTraceRetention, ...retention }),
     } });
     const store = createSqliteTraceStore({
       path: settings.path,
       capture: settings.capture,
+      ...errorOptions(options, settings),
       tags: { app: settings.app, scenario: settings.scenario, commit: settings.commit },
       ...(retention === false ? {} : { retention: settings.retention ?? defaultTraceRetention }),
       open: ({ path: tracePath }) => {
@@ -109,6 +128,7 @@ function openLocalTrace(
       beforeRead: () => store.flush({}),
     });
     return {
+      errorText: store.errorText,
       timings,
       observability: createSqliteTraceObservabilityPort({ store }, { recordDbQueries: settings.recordDbQueries }),
       aiTraceSink: createSqliteAiTraceSink({ store }),
@@ -129,11 +149,6 @@ export interface AppTraceOptions extends Omit<DefaultSqliteTraceOptions, 'retent
   retention?: Exclude<DefaultSqliteTraceOptions['retention'], false>;
   /** Turns tracing on or off regardless of `development`; a production build opts in with `true`. */
   enabled?: boolean;
-  /** The application's own version, kept on the launch record. */
-  appVersion?: string;
-  /** The folder Windows is installed in, `SystemRoot` in its environment; used to read the computer's model.
-   * @default 'C:\\Windows' */
-  windowsRoot?: string | undefined;
 }
 
 /** Both ports are always usable: when tracing is off or the file cannot be used they record nothing. */

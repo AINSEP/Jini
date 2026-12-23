@@ -4,6 +4,7 @@ import type {
   AiTraceRunFinished, AiTraceRunStarted, AiTraceToolCall, AiTokenUsage,
 } from '@jini-ai/core/contracts/ai-trace';
 import type { SqliteTraceTags } from './contract.js';
+import type { TraceErrorText } from './error-evidence.js';
 import { mask, maskErrorText } from './redaction.js';
 import { ERROR_KEY, RUN_KEY, TOOL_KEY, TURN_KEY, update, upsert, type Statement } from './statements.js';
 
@@ -12,6 +13,7 @@ export interface AiTraceRowSettings {
   secrets: readonly string[];
   homeDir?: string | undefined;
   capture: AiContentCapture;
+  errorText: TraceErrorText;
 }
 
 function captured({ value, settings }: { value: AiCapturedText | null; settings: AiTraceRowSettings }): { chars: number | null; bytes: number | null; text: string | null } {
@@ -22,7 +24,7 @@ function captured({ value, settings }: { value: AiCapturedText | null; settings:
 
 function errorText({ message, label, settings }: { message: string | null; label: string; settings: AiTraceRowSettings }): string | null {
   if (message === null) return null;
-  return settings.capture === 'full' ? maskErrorText({ text: message, secrets: settings.secrets, homeDir: settings.homeDir }) : label;
+  return settings.errorText === 'redacted' ? maskErrorText({ text: message, secrets: settings.secrets, homeDir: settings.homeDir }) : label;
 }
 
 function reportedModel({ event, settings }: { event: AiTraceRunStarted | AiTraceModelTurn; settings: AiTraceRowSettings }): string | null {

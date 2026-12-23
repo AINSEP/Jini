@@ -273,7 +273,7 @@ function errorReporter({ store, now, mint, scope }: {
       synthetic: context.synthetic,
       operation: context.operation, label: context.label, level: context.level,
       traceId: trace?.traceId, spanId: trace?.spanId,
-      ...errorEvidence({ error, keepMessage: store.capture === 'full' || store.errorText === 'redacted' }),
+      ...errorEvidence({ error, keepMessage: store.errorText === 'redacted' }),
       attributes: context.attributes,
       exactSecrets: context.exactSecrets,
       occurredAt: now(),

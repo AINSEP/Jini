@@ -63,3 +63,13 @@ it('keeps 60 days and 250 MiB for an app trace and leaves the local-trace defaul
   expect(app({ retention: { maxBytes: 1_048_576 } })).toEqual({ maxAgeMs: 5_184_000_000, maxBytes: 1_048_576 });
   expect(open({})[0].retention).toEqual({ maxAgeMs: 604_800_000, maxBytes: 52_428_800 });
 });
+
+it('records a launch only when given the app version', () => {
+  expect(open({})[1]).not.toHaveProperty('launch');
+  expect(open({ appVersion: '1.2.3' })[1]).toMatchObject({ launch: { appVersion: '1.2.3' } });
+});
+
+it('passes errorText and the home folder to the store, and leaves errorText out when not given', () => {
+  expect(open({})[0]).not.toHaveProperty('errorText');
+  expect(open({ errorText: 'type', homeDir: '/srv/people/dana' })[0]).toMatchObject({ errorText: 'type', homeDir: '/srv/people/dana' });
+});

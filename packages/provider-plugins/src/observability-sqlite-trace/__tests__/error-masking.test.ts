@@ -23,3 +23,16 @@ it('hides private details in a stored error message and stack', async () => {
   }]);
   await store.close({});
 });
+
+it('follows capture without errorText, and lets a given errorText win over full capture', async () => {
+  const open = () => { throw new Error('never opened'); };
+  const applied = async (options: Partial<Parameters<typeof createSqliteTraceStore>[0]>) => {
+    const store = createSqliteTraceStore({ open, path: ':memory:', tags, ...options });
+    await store.close({});
+    return store.errorText;
+  };
+  expect(await applied({})).toBe('redacted');
+  expect(await applied({ capture: 'metadata' })).toBe('type');
+  expect(await applied({ errorText: 'type' })).toBe('type');
+  expect(await applied({ capture: 'metadata', errorText: 'redacted' })).toBe('redacted');
+});

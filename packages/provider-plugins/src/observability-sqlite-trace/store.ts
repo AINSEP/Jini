@@ -21,7 +21,7 @@ import { createFailureDiagnostics, SqliteTraceFailure, type SqliteTraceDiagnosti
 
 export interface SqliteTraceStore {
   readonly capture: AiContentCapture;
-  /** What a reported error keeps when `capture` is not `full`. */
+  /** What a saved error keeps: its type and code locations, or also its masked message. */
   readonly errorText: TraceErrorText;
   readonly tags: SqliteTraceTags;
   recordAiTrace(required: { readonly event: AiTraceEvent }): void;
@@ -141,11 +141,23 @@ function openSampler(sampling: ResourceSamplerOptions | undefined, { record, onF
   return createResourceSampler({ ...sampling, record, ...(reporter === undefined ? {} : { onFailure: reporter }) });
 }
 
+/** Absent follows `capture`, as stores did before the option: only full capture keeps error messages. */
+function appliedErrorText({ errorText, capture }: { errorText: TraceErrorText | undefined; capture: AiContentCapture }): TraceErrorText {
+  return errorText ?? (capture === 'full' ? 'redacted' : 'type');
+}
+
+/** A structured failure is full of message text, so it needs full capture and a kept message. */
+function keepsFailure({ capture, errorText }: { capture: AiContentCapture; errorText: TraceErrorText }): boolean {
+  return capture === 'full' && errorText === 'redacted';
+}
+
 /** Opens on first use, writes in order through one queue, and closes once. A failed write is reported
  * through `onFailure` and never rejects into a run.
  */
 export function createSqliteTraceStore(required: DatabaseOptions & {
-  tags: SqliteTraceTags; capture?: AiContentCapture; errorText?: TraceErrorText; exactSecrets?: readonly string[];
+  tags: SqliteTraceTags; capture?: AiContentCapture; exactSecrets?: readonly string[];
+  /** Absent follows `capture`. Given, it wins over `capture`. */
+  errorText?: TraceErrorText | undefined;
   /** The user's home folder, hidden in stored error messages and stacks. */
   homeDir?: string | undefined;
 }, optional: {
@@ -157,7 +169,8 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
 } = {}): SqliteTraceStore {
   const capture = required.capture ?? 'full';
   const secrets = [...(required.exactSecrets ?? [])];
-  const settings = { tags: { ...required.tags }, capture, secrets, homeDir: required.homeDir };
+  const errorText = appliedErrorText({ errorText: required.errorText, capture });
+  const settings = { tags: { ...required.tags }, capture, errorText, secrets, homeDir: required.homeDir };
   const { report, shutdown } = createFailureDiagnostics(optional.onFailure, optional.failureObservability);
   const ids = createTraceIdentifiers(settings);
   const admit = admitIdentifiers(report);
@@ -185,7 +198,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     queue.writeGroup(() => {
       const row = aiTraceStatement({ event, settings });
       // Full capture persists the structured failure alongside its terminal row.
-      if (event.kind === 'run_finished' && event.outcome === 'failed' && settings.capture === 'full' && event.error?.failure) {
+      if (event.kind === 'run_finished' && event.outcome === 'failed' && keepsFailure(settings) && event.error?.failure) {
         return [row, failureStatement({ event, failure: event.error.failure, settings })];
       }
       // A model turn and its inferred run metadata must be admitted and committed together.
@@ -201,7 +214,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
   launch?.start(queue.write);
   return {
     capture,
-    errorText: required.errorText ?? 'type',
+    errorText,
     tags: settings.tags,
     recordAiTrace: ({ event }) => recordEvent(event),
     turnStarted: admit(ids.turn<{ traceId: string; turnId: string }>, input => sampler?.turnStarted(input)),

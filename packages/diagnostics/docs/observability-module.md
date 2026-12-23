@@ -60,10 +60,10 @@ Adding the types breaks nothing. The design keeps it that way:
 
 These later steps **would break or change** something, so each needs its own release note:
 
-- **Not saving message text.** The store can already write only the error's type, but
-  `openDefaultLocalTrace` and `openAppTrace` do not accept that setting, and a `full` capture overrides
-  it. Until they do, a requested `errorText: 'type'` would be **silently ignored and messages saved**.
-  So a store reports the setting it applies, and the server part must refuse to go on if they differ.
+- **Not saving message text.** `openDefaultLocalTrace` and `openAppTrace` take `errorText`; given, it wins
+  over `capture`, and absent, only a `full` capture keeps messages, as before. An older store ignores the
+  option and **saves messages anyway**, so a store reports the setting it applies, and the server part must
+  refuse to go on if they differ.
 - **What the new server part keeps.** It always passes `capture: 'metadata'`, so prompts and results are
   not saved unless the app asks for `'full'`. The store's own default is `'full'`, and the existing entry
   points keep the defaults they have. An app that switches and wants full text must say so.
@@ -85,8 +85,8 @@ error group needs (origin, type, file, function, group id).
 - Each new table carries its own launch id. Today's triggers fill it in for the old tables only.
 - Clearing and age limits must cover the new tables. An older version does not know them, so after a rollback
   their rows stay until the newer version runs again.
-- **The app's version** is stored with the launch. `openAppTrace` accepts it today; `openDefaultLocalTrace`
-  does not and records no launch, so its errors have no version. Both must take `appVersion`.
+- **The app's version** is stored with the launch. Both `openAppTrace` and `openDefaultLocalTrace` take
+  `appVersion`; `openDefaultLocalTrace` records a launch only when it is given.
 
 ## Grouping errors
 
@@ -158,7 +158,6 @@ The functions here are proposed names. The types are real.
 const observability = createObservabilityServer(
   { appName, dataDir, openStore: openDefaultLocalTrace },
   {
-    // `errorText` and `appVersion` need the store changes above.
     // `capture` is left out, so it is 'metadata': no prompts or results are saved.
     store: { errorText: 'redacted', appVersion },
     exporter: createExporter,

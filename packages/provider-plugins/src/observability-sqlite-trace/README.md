@@ -129,6 +129,11 @@ It returns `undefined` when the store cannot be opened.
 | `onFailure` | Receives `{ error }` for every storage failure; the console warns once |
 | `capture` | `full` (default) or `metadata` |
 | `recordDbQueries` | `all` (default), `failed`, or a number of milliseconds |
+| `errorText` | `type` keeps an error's type, code and location; `redacted` also keeps its masked message. Absent follows `capture`; given, it wins, so `type` keeps no message even in `full` |
+| `homeDir` | The user's home folder, hidden in stored error messages and stacks |
+| `appVersion`, `windowsRoot` | With `appVersion`, this process start is recorded as a launch |
+
+The result's `errorText` is what the store applies.
 
 **Bundled apps must declare `better-sqlite3` themselves.** The helper loads it with
 `createRequire` from its own location, so a bundler (esbuild and similar) neither inlines it nor
@@ -152,7 +157,7 @@ import { openAppTrace } from '@jini-ai/provider-plugins/observability-sqlite-tra
 const { port, aiTraceSink, dispose } = openAppTrace({ appName, dataDir, development });
 ```
 
-It takes the same options as `openDefaultLocalTrace`, plus `enabled`, `appVersion` and `windowsRoot`, and
+It takes the same options as `openDefaultLocalTrace`, plus `enabled`, and
 always returns usable ports. It also returns `timings`, the reader for this file's
 [timings and launches](#which-reader-to-use); a trace that is off reads as empty, and its reports say `recording: false` so that a
 screen does not show "nothing measured" as "nothing slow".
@@ -164,7 +169,7 @@ screen does not show "nothing measured" as "nothing slow".
   during it carries its `launch_id`. `dispose` records the clean stop. Pass `appVersion` so
   timings can be compared between builds. On a computer where Windows is not in `C:\Windows`, pass
   `windowsRoot: process.env.SystemRoot` so the computer model can be read.
-  `openDefaultLocalTrace` records no launches.
+  `openDefaultLocalTrace` records a launch only when given `appVersion`.
 - **Limits** are 60 days and 250 MiB, oldest dropped first (`openDefaultLocalTrace` keeps
   seven days and 50 MiB). `retention` changes them and cannot remove them.
 - **Slow queries**: only database queries over 50 ms, and failed ones, get their own span.
