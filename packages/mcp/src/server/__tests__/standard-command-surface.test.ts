@@ -391,13 +391,16 @@ it('returns the top registered matches up to the requested limit', async () => {
   expect(search.mock.calls.map(([, options]) => options?.limit)).toEqual([2]);
 });
 
-it('lists an unavailable command and explains its invalid schema', async () => {
+it('skips a quarantined search hit and explains its invalid schema on describe', async () => {
   const unavailable = { ...open, id: 'stories.unavailable', input: 'not an input schema' };
   const rows = [unavailable, open].map(({ id }) => ({ id, description: 'Ignored catalog text', score: 1, source: 'fts' }));
   const surface = mcp.createCommandSurface({ commands: [unavailable, open],
     catalog: { search: (_query, { limit = 10 } = {}) => rows.slice(0, limit), describe: () => null }, dispatch: vi.fn() });
   const result = await surface.call({ name: mcp.META_TOOLS.search, input: { query: 'story', limit: 1 } });
-  expect(JSON.parse(textOf(result))).toEqual([expect.objectContaining({ id: unavailable.id, unavailableReason: expect.stringContaining('input schema') })]);
+  expect(JSON.parse(textOf(result))).toEqual([expect.objectContaining({ id: open.id })]);
+  const description = await surface.call({ name: mcp.META_TOOLS.describe, input: { id: unavailable.id } });
+  expect(JSON.parse(textOf(description))).toMatchObject({ id: unavailable.id, unavailableReason: expect.stringContaining('input schema') });
+  expect(JSON.parse(textOf(description))).not.toHaveProperty('inputSchema');
 });
 
 it('normalizes a host legacy argument before validation and returns its repair note', async () => {
