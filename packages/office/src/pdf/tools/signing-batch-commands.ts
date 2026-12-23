@@ -6,7 +6,7 @@ import { command, jsonOutput, type CommandCaller } from './command.js';
 import type { PdfSigningCommands } from './command-ports.js';
 import { formReviewRows } from './form-review.js';
 import { requirePdfEntry } from '../core/pdf-library.js';
-import { blankCaption, resolveBlank } from './signing-placements.js';
+import { resolveBlank } from './signing-placements.js';
 import { applySavedSignature, fillAndSign, fillSigningFields } from './signing-schemas.js';
 
 export function publicDraft({ revision, signer, fields, signedCopy }: PdfSigningDraft) {
@@ -74,7 +74,7 @@ async function readBatch({ signing, library, requireAccess }: PdfSigningCommands
 }
 
 function batchValues(signing: PdfSigningCommands['signing'], input: ReturnType<typeof fillSigningFields.parse>) {
-  const placements = input.placements?.map((placement) => ({ ...resolveBlank(signing, input.id, placement), caption: blankCaption(signing, input.id, placement.blankId) }));
+  const placements = input.placements?.map((placement) => resolveBlank(signing, input.id, placement));
   return { values: input.values, placements };
 }
 
