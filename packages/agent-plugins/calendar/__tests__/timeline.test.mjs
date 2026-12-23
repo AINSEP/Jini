@@ -37,8 +37,13 @@ test('hours are compact, and a short card sets its line close enough to fit a qu
 });
 
 test('very short events keep a readable height without leaving the day', () => {
-  assert.deepEqual(span('2026-03-03T09:00:00', '2026-03-03T09:01:00'), { start: 540, end: 555 });
-  assert.deepEqual(span('2026-03-03T23:59:00', '2026-03-04T00:00:00'), { start: 1425, end: 1440 });
+  assert.deepEqual(span('2026-03-03T09:00:00', '2026-03-03T09:01:00'), { start: 540, end: 570 });
+  assert.deepEqual(span('2026-03-03T23:59:00', '2026-03-04T00:00:00'), { start: 1410, end: 1440 });
+});
+
+test('buttons are at least 24px tall, whatever their text size', async () => {
+  const css = await readFile(new URL('../ui/calendar.css', import.meta.url), 'utf8');
+  assert.match(css, /\.jini-calendar :is\(button, select\) \{[^}]*min-block-size: 1\.5rem;/);
 });
 
 test('a bad or missing end or length still gives a span that can be drawn', () => {
@@ -48,7 +53,7 @@ test('a bad or missing end or length still gives a span that can be drawn', () =
     { start: '2026-03-03T09:00:00', end: '2026-03-03T09:00:00' },
     { start: '2026-03-03T09:00:00', end: null },
     { start: '2026-03-03T09:00:00' },
-  ]) assert.deepEqual(daySpan(event, '2026-03-03'), { start: 540, end: 555 });
+  ]) assert.deepEqual(daySpan(event, '2026-03-03'), { start: 540, end: 570 });
 });
 
 test('an event across the repeated hour is drawn with its elapsed length', () => {
@@ -89,7 +94,7 @@ test('the fragment lays out calendar and host events together, in time order and
   }));
   const cards = [...fragment.querySelectorAll('.jini-calendar__timed > .jini-calendar__entry')];
   assert.deepEqual(cards.map(({ dataset }) => [dataset.start, dataset.end, dataset.column, dataset.columns]),
-    [['555', '690', '0', '2'], ['600', '615', '1', '2'], ['660', '720', '1', '2']]);
+    [['555', '690', '0', '2'], ['600', '630', '1', '2'], ['660', '720', '1', '2']]);
   assert.deepEqual(cards.map(card => card.querySelector('button').title), ['first', 'post', 'later']);
   assert.doesNotMatch(fragment.querySelector('.jini-calendar__timed').innerHTML, /\sstyle=/);
 });

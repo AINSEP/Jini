@@ -45,7 +45,7 @@
   letter-spacing: inherit;
   text-transform: none;
 }
-.jini-calendar :is(button, select) { cursor: pointer; }
+.jini-calendar :is(button, select) { cursor: pointer; min-block-size: 1.5rem; }
 .jini-calendar button:hover { border-color: var(--jini-calendar-accent); }
 .jini-calendar :focus-visible { outline: .125em solid var(--jini-calendar-accent); outline-offset: .125em; }
 .jini-calendar__toolbar, .jini-calendar__layout {
@@ -305,7 +305,7 @@
 .jini-calendar__timed > .jini-calendar__entry:not([data-short]) > button.jini-calendar__event { padding-block-start: .125rem; }
 /* Titles stay readable where the current-time line crosses them. */
 .jini-calendar__label { position: relative; z-index: 2; }
-/* A quarter hour is .75rem tall, so a short card's one line is set close and a little smaller. */
+/* A short card has little height, so its one line is set close and a little smaller. */
 .jini-calendar__timed > .jini-calendar__entry[data-short] > button.jini-calendar__event {
   justify-content: center;
   font-size: calc(var(--jini-font-size-xs, .75rem) * .9);
@@ -390,6 +390,7 @@
   padding: var(--jini-space-4, 1rem);
 }
 .jini-calendar__panel h3 { margin: 0; }
+.jini-calendar__panel label { min-block-size: 1.5rem; }
 .jini-calendar__panel :is(input:not([type="checkbox"]), textarea) {
   display: block;
   box-sizing: border-box;

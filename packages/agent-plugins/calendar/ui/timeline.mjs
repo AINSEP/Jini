@@ -1,8 +1,9 @@
 // Time layout for the day and week views. The fragment carries positions as data attributes and
 // this module applies them through the CSSOM, which a CSP that refuses style attributes allows.
 
-// Shorter events are drawn this long, so that their line of text stays readable.
-export const shortestMinutes = 15;
+// Shorter events are drawn this long: half an hour is 1.5rem (24px), tall enough to click. Events
+// whose drawn boxes would cover each other stand side by side.
+export const shortestMinutes = 30;
 const dayMinutes = 24 * 60;
 
 const minuteOf = (wall) => Number(wall.slice(11, 13)) * 60 + Number(wall.slice(14, 16));
