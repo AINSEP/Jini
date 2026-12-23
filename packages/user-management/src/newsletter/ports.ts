@@ -112,7 +112,7 @@ export interface NewsletterCampaignRepoPort {
    */
   saveCampaignRow(campaign: CampaignRecord): Promise<void>;
   /** For repositories without isolated transactions, atomically finish only a still-sending campaign. */
-  finishSendingCampaign?(campaign: CampaignRecord): Promise<boolean>;
+  finishSendingCampaign?(required: { workspaceId: UUID; id: UUID; updatedAt: string }): Promise<CampaignRecord | null>;
   /** Package-private by convention — call only from `campaign-write-service.ts`. */
   appendRevision(revision: CampaignRevision): Promise<void>;
   listRevisions(required: { workspaceId: UUID; campaignId: UUID }): Promise<CampaignRevision[]>;

@@ -34,17 +34,20 @@ describe('AppIdentity', () => {
       .mockReturnValueOnce(slow.promise)
       .mockReturnValueOnce(fast.promise);
     const port: AppIdentityPort = { load, save: async () => {} };
-    render(<AppIdentity useAppIdentityHook={() => useAppIdentity({ port })} />);
+    const { unmount } = render(<AppIdentity useAppIdentityHook={() => useAppIdentity({ port })} />);
 
     const retry = await screen.findByRole('button', { name: 'Try again' });
     await userEvent.click(retry);
     await userEvent.click(retry);
+    expect(load.mock.calls[1]?.[0]?.signal?.aborted).toBe(true);
     await act(async () => fast.resolve(identity));
     const name = await screen.findByLabelText('Name');
     await userEvent.type(name, ' edited');
     await act(async () => slow.resolve({ ...identity, name: 'Old' }));
 
     expect(name).toHaveValue('Current edited');
+    unmount();
+    expect(load.mock.calls[2]?.[0]?.signal?.aborted).toBe(true);
   });
 
   it('retries a failed load and keeps text typed while a save runs', async () => {

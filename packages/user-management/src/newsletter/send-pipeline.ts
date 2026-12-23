@@ -395,11 +395,10 @@ export async function completeIfDrained(required: {
 
     const now = deps.clock.nowIso();
     const updated: CampaignRecord = { ...campaign, status: "sent", updatedAt: now };
-    if (!deps.campaignRepo.finishSendingCampaign) {
-      await deps.campaignRepo.saveCampaignRow(updated);
-      return { campaign: updated };
+    if (deps.campaignRepo.finishSendingCampaign) {
+      return { campaign: await deps.campaignRepo.finishSendingCampaign(updated) };
     }
-    if (!await deps.campaignRepo.finishSendingCampaign(updated)) return { campaign: null };
+    await deps.campaignRepo.saveCampaignRow(updated);
     return { campaign: updated };
   } });
 }

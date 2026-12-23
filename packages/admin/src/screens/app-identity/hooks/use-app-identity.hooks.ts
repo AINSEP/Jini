@@ -8,7 +8,7 @@ import type { AppIdentityController } from '../AppIdentity.js';
 
 /** The host's storage for the app identity. */
 export interface AppIdentityPort {
-  load(): Promise<AppIdentity>;
+  load(options?: { signal?: AbortSignal }): Promise<AppIdentity>;
   /** Return the stored values when the host normalises them; otherwise the sent ones are kept. */
   save(required: { identity: AppIdentity }): Promise<AppIdentity | void>;
   /** Choose or upload an icon and return its address; `null` when cancelled. Omit for no button. */
@@ -25,26 +25,28 @@ export function useAppIdentity({ port }: { port: AppIdentityPort }, { t = sameKe
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
-  const loadGeneration = useRef(0);
+  const pendingLoad = useRef<AbortController | null>(null);
   // The error stays up until a retry settles, so the retry button keeps focus.
   const load = (): Promise<void> => {
-    const generation = ++loadGeneration.current;
-    return port.load().then(
+    pendingLoad.current?.abort();
+    const { signal } = pendingLoad.current = new AbortController();
+    return port.load({ signal }).then(
       (identity) => {
-        if (generation !== loadGeneration.current) return;
+        // Some hosts cannot cancel their transport, so ignore their eventual reply too.
+        if (signal.aborted) return;
         setStored(identity);
         setDraft(identity);
         setLoadError(null);
       },
       (error: unknown) => {
-        if (generation === loadGeneration.current) setLoadError(describeAppIdentityError({ error, fallbackCode: 'APP_IDENTITY_LOAD_FAILED' }));
+        if (!signal.aborted) setLoadError(describeAppIdentityError({ error, fallbackCode: 'APP_IDENTITY_LOAD_FAILED' }));
       },
     );
   };
 
   useEffect(() => {
     void load();
-    return () => { loadGeneration.current += 1; };
+    return () => { pendingLoad.current?.abort(); };
     // Once per mount: a host's inline port object must not reload over the person's edits.
   }, []);
 

@@ -69,13 +69,14 @@ export class InMemoryNewsletterCampaignRepo implements NewsletterCampaignRepoPor
     else this.campaigns.push(campaign);
   }
 
-  async finishSendingCampaign(campaign: CampaignRecord): Promise<boolean> {
-    const index = this.campaigns.findIndex((row) => row.workspaceId === campaign.workspaceId && row.id === campaign.id);
+  async finishSendingCampaign({ workspaceId, id, updatedAt }: { workspaceId: string; id: string; updatedAt: string }): Promise<CampaignRecord | null> {
+    const index = this.campaigns.findIndex((row) => row.workspaceId === workspaceId && row.id === id);
     const current = this.campaigns[index];
-    if (current?.status !== "sending") return false;
+    if (current?.status !== "sending") return null;
     // The read and write share one synchronous turn, even if the pending-delivery count yielded.
-    this.campaigns[index] = { ...current, status: "sent", updatedAt: campaign.updatedAt };
-    return true;
+    const finished: CampaignRecord = { ...current, status: "sent", updatedAt };
+    this.campaigns[index] = finished;
+    return finished;
   }
 
   async appendRevision(revision: CampaignRevision): Promise<void> {

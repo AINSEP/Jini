@@ -56,8 +56,10 @@ export function useSavedPreference<T>(
 ): { value: T; change: (edit: (previous: T) => T) => void; saveFailed: boolean } {
   const queryKey = useMemo(() => ["settings", namespace, name], [namespace, name]);
   const scope = useMemo(() => ({
-    active: false, requested: null as T | null, tail: Promise.resolve(), request: 0, savedAt: Number.POSITIVE_INFINITY,
+    active: false, requested: null as T | null, request: 0, savedAt: Number.POSITIVE_INFINITY,
   }), [queryKey]);
+  const queues = useRef(new Map<string, Promise<void>>());
+  const queueKey = JSON.stringify(queryKey);
   const reads = useRef(0);
   const fetchStored = useCallback(async () => {
     const startedAt = ++reads.current;
@@ -95,7 +97,8 @@ export function useSavedPreference<T>(
     setDraft({ scope, value: next });
     const isLatest = () => scope.active && request === scope.request;
     // Hosts diff consecutive requests. Queue those writes in the same order as the edits.
-    scope.tail = scope.tail.then(() => store.save({ next, previous })).then(
+    const queue = queues.current;
+    const tail = (queue.get(queueKey) ?? Promise.resolve()).then(() => store.save({ next, previous })).then(
       () => {
         if (!isLatest()) return;
         scope.savedAt = reads.current + 1;
@@ -106,7 +109,11 @@ export function useSavedPreference<T>(
         if (isLatest()) setFailedScope(scope);
       },
     );
-  }, [value, store, invalidate, queryKey, scope]);
+    queue.set(queueKey, tail);
+    void tail.finally(() => {
+      if (queue.get(queueKey) === tail) queue.delete(queueKey);
+    }).catch(() => undefined);
+  }, [value, store, invalidate, queryKey, queueKey, scope]);
 
   return { value, change, saveFailed };
 }
