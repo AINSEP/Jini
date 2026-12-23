@@ -1012,7 +1012,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/office/docs` | `default`, `createDocsPage` | universal | — |
 | `@jini-ai/agent-plugins/office/export` | `default` | universal | — |
 | `@jini-ai/agent-plugins/office/notes` | `default` | universal | — |
-| `@jini-ai/agent-plugins/office/pdf` | `default`, `loadPdfPage` | universal | — |
+| `@jini-ai/agent-plugins/office/pdf` | `default`, `loadPdfPage`, `loadPdfFile` | universal | — |
 | `@jini-ai/agent-plugins/office/slides` | `loadSlidesPage` | universal | — |
 | `@jini-ai/agent-plugins/office/spreadsheets` | `mountOfficeSpreadsheets`, `createSpreadsheetPageAdapter`, `default` | universal | unscanned |
 | `@jini-ai/agent-plugins/office/stickies` | `default` | universal | — |
