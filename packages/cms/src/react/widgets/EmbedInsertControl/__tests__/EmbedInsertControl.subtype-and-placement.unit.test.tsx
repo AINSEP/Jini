@@ -203,14 +203,16 @@ test("outside controls take focus while Escape and presses on the page return it
   trigger.blur();
   const outsidePress = new Event("pointerdown", { bubbles: true, cancelable: true });
   fireEvent(document.body, outsidePress);
+  // The body cannot take focus, so the press is cancelled and focus lands on Embed.
+  expect(outsidePress.defaultPrevented).toBe(true);
   expect(document.activeElement).toBe(trigger);
+  trigger.blur();
   const field = screen.getByRole("textbox", { name: "Other field" });
   const inputPress = new Event("pointerdown", { bubbles: true, cancelable: true });
   fireEvent(field, inputPress);
+  // Left uncancelled, so the browser's own pointer action can focus the input.
   expect(inputPress.defaultPrevented).toBe(false);
-  // The browser's pointer action focuses the input after an uncanceled press.
-  field.focus();
-  expect(field).toHaveFocus();
+  expect(trigger).not.toHaveFocus();
   fireEvent.keyDown(document, { key: "Escape" });
   expect(document.activeElement).toBe(trigger);
   expect(setOpen.mock.calls).toEqual([[false], [false], [false]]);
