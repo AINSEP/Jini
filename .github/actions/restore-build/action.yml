@@ -4,6 +4,9 @@ inputs:
   checksum:
     description: SHA-256 from the build job
     required: true
+  require-core-output:
+    description: Require a built core entry point
+    default: "true"
 runs:
   using: composite
   steps:
@@ -22,6 +25,7 @@ runs:
         path: ${{ runner.temp }}
     - shell: bash
       env:
+        REQUIRE_CORE_OUTPUT: ${{ inputs.require-core-output }}
         CHECKSUM: ${{ inputs.checksum }}
       run: |
         test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
@@ -29,4 +33,6 @@ runs:
         archive="$RUNNER_TEMP/workspace.tar.zst"
         printf '%s  %s\n' "$CHECKSUM" "$archive" | sha256sum --check --strict
         tar --zstd -xpf "$archive"
-        test -s packages/core/dist/index.js
+        if [[ "$REQUIRE_CORE_OUTPUT" != false ]]; then
+          test -s packages/core/dist/index.js
+        fi

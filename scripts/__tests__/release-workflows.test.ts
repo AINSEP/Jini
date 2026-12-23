@@ -40,3 +40,33 @@ it('generates the catalog after the workspace build and before saving the candid
   expect(candidate).toMatch(/packed-install:\n    needs: build[\s\S]*?uses: \.\/\.github\/actions\/restore-build[\s\S]*?run: pnpm check:packed-install/);
   expect(candidate).toContain('pnpm --filter @jini-ai/plugin-catalog run test');
 });
+
+function actionScript(name: string): string {
+  return releaseFile(`actions/${name}/action.yml`).split('run: |\n')[1]!.split(/^    - /m)[0]!;
+}
+
+it('allows missing core output in force mode while still requiring the commit and checksum', () => {
+  const publish = releaseFile('workflows/publish.yml');
+  expect(publish.match(/require-core-output: \$\{\{ inputs\.force != true \}\}/g)).toHaveLength(4);
+  const scratch = mkdtempSync(join(tmpdir(), 'release-build-test-'));
+  try {
+    const git = (args: string[]) => spawnSync('git', args, { cwd: scratch, encoding: 'utf8' });
+    expect(git(['init']).status).toBe(0);
+    expect(git(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '--allow-empty', '-m', 'fixture']).status).toBe(0);
+    const sha = git(['rev-parse', 'HEAD']).stdout.trim();
+    const output = join(scratch, 'output');
+    const run = (name: string, required: string, overrides: Record<string, string> = {}) => spawnSync(
+      'bash', ['-ec', actionScript(name)], { cwd: scratch, env: {
+        ...process.env, GITHUB_SHA: sha, GITHUB_OUTPUT: output, RUNNER_TEMP: scratch, REQUIRE_CORE_OUTPUT: required, ...overrides,
+      } },
+    );
+    expect(run('save-build', 'true').status).toBe(1);
+    expect(run('save-build', 'false', { GITHUB_SHA: 'wrong' }).status).toBe(1);
+    expect(run('save-build', 'false').status).toBe(0);
+    const CHECKSUM = readFileSync(output, 'utf8').trim().split('=')[1]!;
+    expect(run('restore-build', 'true', { CHECKSUM }).status).toBe(1);
+    expect(run('restore-build', 'false', { CHECKSUM }).status).toBe(0);
+    expect(run('restore-build', 'false', { CHECKSUM: '0'.repeat(64) }).status).toBe(1);
+    expect(run('restore-build', 'false', { CHECKSUM, GITHUB_SHA: 'wrong' }).status).toBe(1);
+  } finally { rmSync(scratch, { recursive: true, force: true }); }
+});

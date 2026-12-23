@@ -92,7 +92,11 @@ jobs:
       # tsconfig.base.json emits source maps for local debugging; published tarballs carry none.
       # Several packages' "files" do not exclude them, so drop them here (publish-pending.ts
       # refuses any tarball that still has one).
-      - run: find packages/*/dist -name '*.map' -delete
+      - run: |
+          shopt -s nullglob
+          for dist in packages/*/dist packages/*/*/dist; do
+            find "$dist" -name '*.map' -delete
+          done
 
       # Catalog generation validates completed manifests and integrity without loading vendor code.
       # Generates the release catalog that publish-pending checks, so it runs on every publish.
@@ -100,6 +104,8 @@ jobs:
         continue-on-error: ${{ inputs.force == true }}
       - id: save
         uses: ./.github/actions/save-build
+        with:
+          require-core-output: ${{ inputs.force != true }}
 
   checks:
     needs: [build, prepare]
@@ -115,6 +121,7 @@ jobs:
       - uses: ./.github/actions/restore-build
         with:
           checksum: ${{ needs.build.outputs.checksum }}
+          require-core-output: ${{ inputs.force != true }}
       - run: npm install -g npm@11
       - uses: ./.github/actions/restore-release-archives
         if: ${{ (matrix.check == 'packed-install' || matrix.check == 'packed-plugins') && inputs.force != true }}
@@ -154,6 +161,7 @@ jobs:
       - uses: ./.github/actions/restore-build
         with:
           checksum: ${{ needs.build.outputs.checksum }}
+          require-core-output: ${{ inputs.force != true }}
       - run: npm install -g npm@11
       - run: mkdir "$RUNNER_TEMP/archives"
       # The tag and manual filters are read as data by both phases.
@@ -188,6 +196,7 @@ jobs:
       - uses: ./.github/actions/restore-build
         with:
           checksum: ${{ needs.build.outputs.checksum }}
+          require-core-output: ${{ inputs.force != true }}
       - run: npm install -g npm@11
       - uses: ./.github/actions/restore-release-archives
         with:
