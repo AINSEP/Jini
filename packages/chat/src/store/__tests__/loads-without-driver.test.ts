@@ -1,7 +1,7 @@
 /** C1 packed consumers: plain Node resolution in disposable isolated installs, never bundler erasure. */
 import { parseNpmPackJson } from '../../../../../scripts/lib/npm-pack-json.js';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { constants, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 import { createRequire, isBuiltin } from 'node:module';
@@ -9,10 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { beforeAll, afterAll, expect, it } from 'vitest';
 const packageRoot=fileURLToPath(new URL('../../../',import.meta.url));
 const dbRoot=join(packageRoot,'../db');
-const dbRequire=createRequire(join(dbRoot,'package.json'));
 const localRequire=createRequire(join(packageRoot,'package.json'));
-let root:string;
-const dirs:Record<string,string>={};
 function copyPackage(name:string,source:string,dir:string){
  const dest=join(dir,'node_modules',name);mkdirSync(dirname(dest),{recursive:true});const root=realpathSync(source);cpSync(root,dest,{recursive:true,filter:path=>!relative(root,path).split(sep).includes('node_modules')});
 }
@@ -31,29 +28,40 @@ function copyRuntimeTree(name:string,source:string,dir:string,seen=new Set<strin
  }
 }
 function run(dir:string,source:string){return spawnSync(process.execPath,['--input-type=module','-e',source],{cwd:dir,encoding:'utf8'});}
+// Copy complete trees without filtering or resolving dependencies again. A filesystem
+// clone can share storage, but installing a driver must affect only its own consumer.
+function cloneInstall(source: string, destination: string) {
+ cpSync(source, destination, { recursive: true, mode: constants.COPYFILE_FICLONE });
+}
+
+function registerPackedConsumers() {
+let root:string;
+let dirs:Record<string,string>;
 beforeAll(()=>{
  root=mkdtempSync(join(tmpdir(),'chat-packed-'));
  const pack=parseNpmPackJson({ stdout: execFileSync('npm',['pack','--offline','--ignore-scripts','--json','--cache',join(root,'npm-cache'),'--pack-destination',root],{cwd:packageRoot,encoding:'utf8'}) }).filename;
- for(const name of ['store','neutral','sqlite','pglite','postgres']){
-  const dir=join(root,name);dirs[name]=dir;mkdirSync(dir,{recursive:true});writeFileSync(join(dir,'package.json'),JSON.stringify({type:'module'}));const dest=join(dir,'node_modules/@jini-ai/chat');mkdirSync(dest,{recursive:true});
-  execFileSync('tar',['-xzf',join(root,pack),'-C',dest,'--strip-components','1']);
-  // Optional peers are installed per entry: store is peer-free, while core and SQL redact via diagnostics.
-  // The neutral store's declarations import core's `list-page` types, so core is installed for every entry.
-  copyPackage('@jini-ai/core',join(packageRoot,'../core'),dir);
-  if(name!=='store'){
-   // 24d45ab9 added a declared tokenizer dependency; isolated installs need its runtime closure.
-   copyRuntimeTree('@jini-ai/diagnostics',join(packageRoot,'../diagnostics'),dir);
-  }
-  if(name==='neutral'){
-   // Core's A2UI activity projection owns this closure; SQL stores must not need it. Wave B moved
-   // the A2UI surface readers from @jini-ai/agentic/a2ui to @jini-ai/protocol/a2ui (now a required
-   // chat dependency), so core needs protocol and its zod, not agentic.
-   copyRuntimeTree('@jini-ai/protocol',join(packageRoot,'../protocol'),dir);
-  }else if(name!=='store'){
-   copyPackage('@jini-ai/db',dbRoot,dir);copyPackage('kysely',join(dbRoot,'node_modules/kysely'),dir);
-  }
- }
-},30_000);
+ const store = join(root, 'store');
+ const neutral = join(root, 'neutral');
+ const sqlite = join(root, 'sqlite');
+ dirs = { store, neutral, sqlite, pglite: join(root, 'pglite'), postgres: join(root, 'postgres') };
+ const dest = join(store, 'node_modules/@jini-ai/chat');
+ mkdirSync(dest, { recursive: true });
+ writeFileSync(join(store, 'package.json'), JSON.stringify({ type: 'module' }));
+ execFileSync('tar', ['-xzf', join(root, pack), '-C', dest, '--strip-components', '1']);
+ // The neutral store's declarations import core's list-page types, so every entry needs core.
+ copyPackage('@jini-ai/core', join(packageRoot, '../core'), store);
+
+ // Keep the store peer-free. Both core and SQL redact via diagnostics and need its tokenizer.
+ cloneInstall(store, neutral);
+ copyRuntimeTree('@jini-ai/diagnostics', join(packageRoot, '../diagnostics'), neutral);
+ // Only the core activity projection needs protocol and its dependencies. Fork SQL first.
+ cloneInstall(neutral, sqlite);
+ copyRuntimeTree('@jini-ai/protocol', join(packageRoot, '../protocol'), neutral);
+ copyPackage('@jini-ai/db', dbRoot, sqlite);
+ copyPackage('kysely', join(dbRoot, 'node_modules/kysely'), sqlite);
+ cloneInstall(sqlite, dirs.pglite!);
+ cloneInstall(sqlite, dirs.postgres!);
+},120_000);
 afterAll(()=>{if(root)rmSync(root,{recursive:true,force:true});});
 it('neutral store loads without any optional peer installed',()=>{
  const result=run(dirs.store!,`const {ChatStoreError}=await import('@jini-ai/chat/store');const error=new ChatStoreError({code:'conflict'});console.log(JSON.stringify([error.name,error.code]));`);
@@ -122,3 +130,6 @@ it.each(['node:fs', 'string_decoder'])('isolated runtime fixtures preserve built
  expect(result.stderr).toBe('');expect(result.status).toBe(0);expect(result.stdout.trim()).toBe('function');
  expect(existsSync(join(dirs.store!, 'node_modules', dependency))).toBe(false);
 });
+}
+
+registerPackedConsumers();
