@@ -273,12 +273,16 @@ export const contributeMediaPublish = (required: { createRepoPublishHandler: typ
       return legacyState;
     },
     requiredBlobs: ({ row }, _optional = {}) => [row.source.sha256],
-    // Other media this item names by a `/m/{key}/` URL in its own `htmlAttributes` — a video's
-    // `poster`, chiefly — travel with it, or the destination renders a poster URL that 404s.
-    references: ({ entity }, _optional = {}) =>
-      typeof entity.state.htmlAttributes === "string"
-        ? [...collectMediaUrlKeys({ text: entity.state.htmlAttributes })].map((key) => ({ entityType: "media", key }))
-        : [],
+    // Posters and caption tracks travel with their video so both resolve on the destination.
+    references: ({ entity }, _optional = {}) => {
+      const { htmlAttributes, captions } = entity.state;
+      const keys = typeof htmlAttributes === "string" ? collectMediaUrlKeys({ text: htmlAttributes }) : [];
+      const mediaKeys = new Set(keys);
+      if (captions && typeof captions === "object" && "assetId" in captions && typeof captions.assetId === "string") {
+        mediaKeys.add(captions.assetId);
+      }
+      return [...mediaKeys].map((key) => ({ entityType: "media", key }));
+    },
     // `media.slug` may be empty on pre-backfill rows; the factory skips an empty address.
     address: { field: "slug", holder: ({ ports: p, workspaceId, value: slug }, _optional = {}) => p.repo.findBySlug({ workspaceId, slug }) },
     // Also checked by the planner's `hasBlob` pass, but that depends on the caller wiring the probe;
