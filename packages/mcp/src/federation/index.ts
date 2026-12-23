@@ -4,6 +4,7 @@ export * from "./adapter.http.js";
 export * from "./config.js";
 export * from "./presets.js";
 export * from "./trust.js";
+export * from "./personal-tool-risk.js";
 export * from "./refusal-notice.js";
 export * from "./registrations.js";
 export * from "./bootstrap.js";

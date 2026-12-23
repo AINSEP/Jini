@@ -18,6 +18,11 @@ export {
 } from './command-lifecycle.js';
 export * from './tool-metadata.js';
 export { ApprovalChangedError, type ApprovalPrecondition, type ApprovalPreconditionPort } from './approval-precondition.js';
+export {
+  askPersonalToolApproval, PERSONAL_TOOL_APPROVAL_TIMEOUT_MS,
+  type PersonalToolAnnotations, type PersonalToolApprovalPort, type PersonalToolApprovalSupport,
+  type PersonalToolCall, type PersonalToolContext, type PersonalToolDecision,
+} from './personal-tool-approval.js';
 export { commandInputIssue, commandInputRecovery, commandIssueSummary, commandRecoveryText, commandValueAt, describeCommandInput, readCommandInputRecovery,
   type CommandInputIssue, type CommandInputRecovery } from './tool-command-contract.js';
 export * from './pack.js';
