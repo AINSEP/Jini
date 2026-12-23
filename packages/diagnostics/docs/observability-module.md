@@ -64,18 +64,44 @@ Adding the types breaks nothing. The design keeps it that way:
 
 These later steps **would break or change** something, so each needs its own release note:
 
-- **Saving the new signals needs trace file version 6.** The store is at version 5 and an older
-  version refuses a newer file, so an app that is rolled back stops recording until the file is
-  removed. Crash details, jobs, freezes, start-up steps, retries, waiting time and processor use have no columns now.
 - **Not saving message text.** The store can already write only the error's type, but
   `openDefaultLocalTrace` and `openAppTrace` do not accept that setting, and a `full` capture overrides
   it. Until they do, a requested `errorText: 'type'` would be **silently ignored and messages saved**.
   So a store reports the setting it applies, and the server part must refuse to go on if they differ.
+- **What the new server part keeps.** It always passes `capture: 'metadata'`, so prompts and results are
+  not saved unless the app asks for `'full'`. The store's own default is `'full'`, and the existing entry
+  points keep the defaults they have. An app that switches and wants full text must say so.
 - **Deleting the old entry points**, whichever way above is chosen.
 - **The new page uses app-supplied parts**, so an app that styles the admin page's class names will
   see different markup when it switches.
 - **Route addresses.** The CMS paths contain a workspace and the CMS permission names. Handlers here
   use short relative paths, and the CMS keeps its present addresses by adding its own prefix.
+
+## The trace file stays at version 5
+
+An older version of the store refuses a file above version 5, so raising the number would stop recording
+after a rollback. New data goes into new tables made with `CREATE TABLE IF NOT EXISTS`, the way `launches`
+was added: run timing and retries, jobs, freezes, start-up steps, page figures, crash details, and the facts an
+error group needs (origin, type, file, function, group id).
+
+- **No existing column changes.** Processor use needs one new nullable column on `resource_samples`, added
+  as `launch_id` was, or a small table beside it.
+- Each new table carries its own launch id. Today's triggers fill it in for the old tables only.
+- Clearing and age limits must cover the new tables. An older version does not know them, so after a rollback
+  their rows stay until the newer version runs again.
+- **The app's version** is stored with the launch. `openAppTrace` accepts it today; `openDefaultLocalTrace`
+  does not and records no launch, so its errors have no version. Both must take `appVersion`.
+
+## Grouping errors
+
+A group id is a hash of the error's type, file and function. It leaves out the line, which moves with every
+edit, so a group survives a new version. Renaming the function or moving the file starts a new group, and two
+faults of one type in one function share one.
+
+Minified code needs its source map to do this, and packaged desktop builds here strip maps by default. With no
+map, the app lists that origin in `minifiedOrigins`, and its errors are grouped by type, code and operation
+label. That is coarser but stable, and the row says so in `groupedBy`. If the app does not list it, nothing is
+lost, but every release starts new groups.
 
 ## Saving a crash
 
@@ -136,9 +162,10 @@ The functions here are proposed names. The types are real.
 const observability = createObservabilityServer(
   { appName, dataDir, openStore: openDefaultLocalTrace },
   {
-    // Example values, not recommendations. `errorText` needs the store change described above.
+    // Example values, not recommendations. `errorText` and `appVersion` need the store changes above.
     // Without `prices`, a missing AI cost stays unknown.
-    store: { errorText: 'type' },
+    // `capture` is left out, so it is 'metadata': no prompts or results are saved.
+    store: { errorText: 'type', appVersion },
     exporter: createExporter,
     exportSettings: { enabled: false },
   },
@@ -160,13 +187,43 @@ mountObservabilityRoutes({ host, reader: observability.reader });
 // Page
 <ObservabilityPage
   data={createObservabilityClient({ baseUrl: '/api/observability', fetch })}
-  slots={{ translate, Table: AppTable, Card: AppCard, Chart: AppChart }}
+  slots={{ translate, Table: AppTable, Card: AppCard, Chart: AppChart, confirm: askFirst }}
   tabs={['overview', 'ai', 'errors', 'jobs']}
   labels={{ ai: 'Assistant' }}
   ranges={[{ id: 'day', label: 'Last day', durationMs: 86_400_000 }]}
   addedPanels={[{ id: 'imports', tab: 'jobs', Panel: ImportsPanel }]}
 />
 ```
+
+## What the assistant can read
+
+One read-only tool per reader method, plus export status, so the assistant can see what the page shows. Each
+one uses the same reader and the same access check as the page, and is left out when the read is absent.
+
+- **Exist already:** `readTimings` is `observability_read_timings`, `readSlowest` is
+  `observability_read_slowest`, `readServerLogs` is `system_read_server_logs`, `readToolGaps` is `tool_gaps_list`.
+- **New,** each named `observability_read_` and then: `examples`, `trace_spans`, `launches`, `ai_runs`,
+  `ai_totals`, `error_groups`, `crashes`, `resource_samples`, `resource_series`, `freezes`, `jobs`, `job_totals`,
+  `startup_steps`, `page_paints`, `export_status`.
+
+## Required before export is offered
+
+"Names and numbers only" must be true of everything that sends, not only of the new `ObservabilityExporter`.
+The adapters in use today are handed the whole error, and choose for themselves what to send:
+
+1. **Sentry** sends the message text, with secrets removed and cut short. It must send none.
+2. **OpenTelemetry** sends no message, but does send the agent's name, tokens and cost without asking. It
+   must follow `AiExportFields`.
+3. **Both** pass on an error's attributes. Known secrets are removed, but any other text a caller put there
+   goes out. They need a closed list, like `ExportedMetricDimensions`.
+4. Best of all, both are handed an `ExportedError`, so they never see the error itself.
+5. **Native crash uploads** contain process memory. They cannot meet the rule and must not be offered under it.
+6. **The Langfuse adapter** sends prompts and replies when capture is full. It must stay a separate choice that
+   says so.
+7. Tests that put a secret, a prompt and an address into every input, and find none of them in what is sent.
+
+Secrets for these services are passed in through `resolveCredential`. Settings hold only their names, and an
+address with a user name, password, query string or fragment is refused.
 
 ## Where the rule is awkward
 
@@ -175,7 +232,7 @@ mountObservabilityRoutes({ host, reader: observability.reader });
 - **The sign-in check cannot be enforced.** Handlers trust the app to check `route.access`. A type can
   ask for it but not prove it, so the mounting code needs a test in each app.
 - **The admin page leans on the admin kit** for dialogs, data fetching, translations and CSS. This is the
-  largest piece of work: those uses must become the four slots or be written again here.
+  largest piece of work: those uses must become the slots or be written again here.
 - **Slots are generic.** Core has no React, so they are typed over `Node` and not over `ReactNode`.
 - **The error boundary** in `ui` wraps that package's own fallback, so the app must pass one in.
 - **The browser ingest route** uses Express and zod. It has to be rewritten over `ServerRoute`.
@@ -189,11 +246,14 @@ mountObservabilityRoutes({ host, reader: observability.reader });
 
 - Export records have no field for a message, prompt or contact, but a type cannot stop someone putting
   such text into a name. The code that builds them needs tests for that.
-- The OpenTelemetry and Sentry adapters in use today receive the whole error. The names-and-numbers rule
-  covers only the new `ObservabilityExporter`, until those adapters are given one.
 - `AiTraceTotals.costUsd` and the agent-run `costUsd` do not say whether they are estimates. New rows use
   `AiCost`, which always does. The old fields are unchanged.
-- Nothing in this repository records the largest item shown on a page yet. `PagePaintSignal` is the place for it.
+- Nothing in this repository records the largest item shown, the interaction delay or the layout shift of a page
+  yet. `PagePaintSignal` is the place for them.
+- Approval waiting time is not measured yet either. The approval code knows which runs are waiting, but keeps no
+  times. Until it does, `approvalWaitMs` is absent and a run that waited for a person looks slow.
+- All costs are in US dollars, as everywhere else in core. There is no currency field, because rows in two
+  currencies could then be added up wrongly.
 - The existing AI trace spells an outcome `cancelled`; jobs and agent runs use `canceled`. Both are kept.
 
 ## Open questions
