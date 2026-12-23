@@ -258,7 +258,7 @@ function useDockComposer({ props, renderers, execution, agent, transportState, h
    * `useComposerCapabilities`'s own doc (`AssistantDock.hooks.tsx`) for why it starts empty and how
    * a failed projection degrades.
    */
-  const { composerCapabilities } = useComposerCapabilitiesSeam({ override: useComposerCapabilitiesOverride });
+  const { composerCapabilities, composerCatalogFailure } = useComposerCapabilitiesSeam({ override: useComposerCapabilitiesOverride });
   /**
    * The composer's pinned-Agent-Plugin chips (2026-08-21) — see {@link useSelectedAgentPlugins}'s
    * own doc for why this is host state rather than part of `@jini-ai/chat`'s own composer state,
@@ -282,7 +282,7 @@ function useDockComposer({ props, renderers, execution, agent, transportState, h
   const { voiceInput, skillOnlySend, folderDrop, folderPicker } = useDockComposerInput({ onFolderDropCaptureReady, selectedSkills, discoveryDraft, skillInstall, hooks, deps });
 
   return {
-    composerCapabilities, selectedPluginRefIds, removePluginRef, selectedSkills, discoveryDraft, captureComposerClick,
+    composerCapabilities, composerCatalogFailure, selectedPluginRefIds, removePluginRef, selectedSkills, discoveryDraft, captureComposerClick,
     handleComposerDiscoverySelect, selectedPluginChips, voiceInput, skillOnlySend, folderDrop, folderPicker,
   };
 }

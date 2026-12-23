@@ -1,37 +1,76 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ComposerDiscoveryOutcome, ComposerDiscoverySelection } from "../../../../react/kit.js";
 import type { useAdminBootScope } from "../../../lib/admin-boot-scope.js";
 import { resolveComposerDiscoveryOutcome, type ResolveComposerDiscoveryOutcomeDeps } from "../../../../screens/plugins/resolve-composer-discovery-outcome.js";
-import { emptyComposerCapabilityProjection, projectComposerCapabilities, type ComposerCapabilityProjection, type ComposerCapabilitySource } from "../../../../screens/plugins/composer-capabilities.js";
+import { emptyComposerCapabilityProjection, projectComposerCapabilities, type ComposerCapability, type ComposerCapabilityProjection, type ComposerCapabilitySource } from "../../../../screens/plugins/composer-capabilities.js";
+
+type CatalogState = {
+  scope: ReturnType<typeof useAdminBootScope>["queryScope"];
+  projection: ComposerCapabilityProjection;
+  failure?: { error: unknown } | undefined;
+};
+type CatalogSetter = React.Dispatch<React.SetStateAction<CatalogState>>;
 
 function createComposerReload(
   { installed, state, queryScope, setCatalog, createBundledSource, reportFailure }: {
     installed: ReturnType<Parameters<typeof useComposerCapabilities>[0]["createInstalledSource"]>;
     createBundledSource: () => ComposerCapabilitySource;
     reportFailure: (error: unknown) => void;
-    state: { cancelled: boolean; generation: number; shown: string };
-    queryScope: ReturnType<typeof useAdminBootScope>["queryScope"];
-    setCatalog: React.Dispatch<React.SetStateAction<{ scope: ReturnType<typeof useAdminBootScope>["queryScope"]; projection: ComposerCapabilityProjection }>>;
+    state: { cancelled: boolean; generation: number };
+    queryScope: CatalogState["scope"];
+    setCatalog: CatalogSetter;
   },
-  _options: Record<string, never> = {},
 ) {
-  /** Reproject only current work; an unchanged catalog retains its React state identity. */
-  return (_required = {}, { force = false } = {}) => {
-    state.generation += 1;
-    const current = state.generation;
-    return projectComposerCapabilities({ sources: [createBundledSource(), { id: installed.id, list: () => installed.reload({}, { force }) }] })
-    .then((projection) => {
-      // An unchanged catalog keeps its state, so refreshes do not re-render the dock. JSON drops
-      // `resolve`; every source's binding is derived from the serialized fields (item id).
-      const next = JSON.stringify([...projection.byItemId.values()]);
-      if (state.cancelled || current !== state.generation || next === state.shown) return;
-      state.shown = next;
-      setCatalog({ scope: queryScope, projection });
-    })
-    .catch((error: unknown) => {
-      reportFailure(error);
+  const lastRows = new Map<string, readonly ComposerCapability[]>();
+  let shown = "";
+  /** Reproject only current work; a failed source keeps its last visible rows. */
+  return async (_required = {}, { force = false } = {}) => {
+    const current = ++state.generation;
+    const isCurrent = () => !state.cancelled && current === state.generation;
+    let failure: CatalogState["failure"];
+    const withFallback = (source: ComposerCapabilitySource): ComposerCapabilitySource => ({
+      id: source.id,
+      async list() {
+        try {
+          const rows = await source.list({ throwOnFailure: true });
+          if (isCurrent()) lastRows.set(source.id, rows);
+          return rows;
+        } catch (error) {
+          if (isCurrent()) {
+            reportFailure(error);
+            failure = { error };
+          }
+          return lastRows.get(source.id) ?? [];
+        }
+      },
     });
+    try {
+      const sources = [createBundledSource(), {
+        id: installed.id,
+        list: () => installed.reload({}, installed.supportsFailureReporting ? { force, throwOnFailure: true } : { force }),
+      }].map(withFallback);
+      const projection = await projectComposerCapabilities({ sources });
+      if (!isCurrent()) return;
+      // Binding functions are derived from each row's serializable fields.
+      const next = JSON.stringify([...projection.byItemId.values()]);
+      const changed = next !== shown;
+      shown = next;
+      setCatalog(previous => catalogAfterRead({ previous, queryScope, projection, failure, changed }));
+    } catch (error) {
+      if (!isCurrent()) return;
+      reportFailure(error);
+      setCatalog(previous => ({ ...previous, scope: queryScope, failure: { error } }));
+    }
   };
+}
+
+function catalogAfterRead({ previous, queryScope, projection, failure, changed }: {
+  previous: CatalogState; queryScope: CatalogState["scope"]; projection: ComposerCapabilityProjection;
+  failure: CatalogState["failure"]; changed: boolean;
+}): CatalogState {
+  if (changed || previous.scope !== queryScope) return { scope: queryScope, projection, failure };
+  if (previous.failure || failure) return { ...previous, failure };
+  return previous;
 }
 
 export function watchComposerCapabilities(
@@ -45,15 +84,16 @@ export function watchComposerCapabilities(
     skillsChangedEvent: string;
     getAssistantDockOpen: () => boolean;
     subscribeToAssistantDock: (listener: () => void) => () => void;
-    queryScope: ReturnType<typeof useAdminBootScope>["queryScope"]; setCatalog: React.Dispatch<React.SetStateAction<{ scope: ReturnType<typeof useAdminBootScope>["queryScope"]; projection: ComposerCapabilityProjection }>> },
-  _options: Record<string, never> = {},
+    queryScope: ReturnType<typeof useAdminBootScope>["queryScope"]; setCatalog: CatalogSetter },
+  { retryRef }: { retryRef?: { current: (() => Promise<void>) | undefined } } = {},
 ): () => void {
   // One source per authenticated boot scope and document (same-origin site/API, fixed workspace).
   // No module singleton can retain another user's installed capabilities.
   const installed = createInstalledSource();
-  const state = { cancelled: false, generation: 0, shown: "" };
+  const state = { cancelled: false, generation: 0 };
   let stopPolling = () => {};
   const reload = createComposerReload({ installed, state, queryScope, setCatalog, createBundledSource, reportFailure });
+  if (retryRef) retryRef.current = () => reload({}, { force: true });
   void reload();
   const refreshVisible = () => {
     if (document.visibilityState !== "hidden") void reload();
@@ -77,6 +117,7 @@ export function watchComposerCapabilities(
   document.addEventListener("visibilitychange", visibilityChanged);
   return () => {
     state.cancelled = true;
+    if (retryRef) retryRef.current = undefined;
     stopPolling();
     stopDockSubscription();
     window.removeEventListener(skillsChangedEvent, skillsChanged);
@@ -89,6 +130,7 @@ export interface UseComposerCapabilities {
   /** The composer's discovery catalog — see {@link useComposerCapabilities}'s own doc for what
    *  feeds it and why it starts empty. */
   composerCapabilities: ComposerCapabilityProjection;
+  composerCatalogFailure?: { error: unknown; retry: () => Promise<void> | undefined };
 }
 
 /**
@@ -118,7 +160,7 @@ export interface UseComposerCapabilities {
 export function useComposerCapabilities(
   { useBootScopeHook, createInstalledSource, createBundledSource, reportFailure, deps, window, document, skillsChangedEvent, getAssistantDockOpen, subscribeToAssistantDock }: {
     useBootScopeHook: typeof useAdminBootScope;
-    createInstalledSource: () => ComposerCapabilitySource & { reload(required: Record<string, never>, optional: { force: boolean }): ReturnType<ComposerCapabilitySource["list"]> };
+    createInstalledSource: () => ComposerCapabilitySource & { reload(required: Record<string, never>, optional: { force: boolean; throwOnFailure?: boolean }): ReturnType<ComposerCapabilitySource["list"]> };
     createBundledSource: () => ComposerCapabilitySource;
     deps: { startVisibleInterval: (required: { tick: () => void; periodMs: number }) => () => void };
     window: Pick<Window, "addEventListener" | "removeEventListener">;
@@ -131,14 +173,19 @@ export function useComposerCapabilities(
   _optional: Record<string, never> = {},
 ): UseComposerCapabilities {
   const { queryScope, checking } = useBootScopeHook();
-  const [catalog, setCatalog] = useState(() => ({ scope: queryScope, projection: emptyComposerCapabilityProjection() }));
+  const [catalog, setCatalog] = useState<CatalogState>(() => ({ scope: queryScope, projection: emptyComposerCapabilityProjection() }));
+  const retryRef = useRef<(() => Promise<void>) | undefined>(undefined);
 
   useEffect(() => {
     if (checking) return undefined;
-    return watchComposerCapabilities({ queryScope, setCatalog, createInstalledSource, createBundledSource, reportFailure, deps, window, document, skillsChangedEvent, getAssistantDockOpen, subscribeToAssistantDock });
+    return watchComposerCapabilities({ queryScope, setCatalog, createInstalledSource, createBundledSource, reportFailure, deps, window, document, skillsChangedEvent, getAssistantDockOpen, subscribeToAssistantDock }, { retryRef });
   }, [queryScope, checking, createInstalledSource, createBundledSource, reportFailure, deps, window, document, skillsChangedEvent, getAssistantDockOpen, subscribeToAssistantDock]);
 
-  return { composerCapabilities: catalog.scope === queryScope && !checking ? catalog.projection : emptyComposerCapabilityProjection() };
+  if (catalog.scope !== queryScope || checking) return { composerCapabilities: emptyComposerCapabilityProjection() };
+  return {
+    composerCapabilities: catalog.projection,
+    ...(catalog.failure ? { composerCatalogFailure: { error: catalog.failure.error, retry: () => retryRef.current?.() } } : {}),
+  };
 }
 
 /**

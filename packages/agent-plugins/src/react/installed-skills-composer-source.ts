@@ -5,7 +5,7 @@ interface ComposerCapability {
   readonly item: { id: string; label: string; description: string; kind: string; keywords: readonly string[]; insertText: string };
   readonly resolve: (required: { argument: string | null | undefined }, optional?: Record<string, never>) => { readonly kind: "installed-skill"; readonly toolId: string };
 }
-interface ComposerCapabilitySource { readonly id: string; list(): Promise<readonly ComposerCapability[]> }
+interface ComposerCapabilitySource { readonly id: string; readonly supportsFailureReporting?: true; list(options?: { throwOnFailure?: boolean }): Promise<readonly ComposerCapability[]> }
 
 /** Installed standalone skills use a conditional snapshot scoped to this source's lifetime.
  * Selection pins guidance behind a removable composer chip; dispatch adds it to the run prompt. */
@@ -96,18 +96,9 @@ function toCapability(summary: InstalledSkillSummary): ComposerCapability {
 /**
  * Builds a {@link ComposerCapabilitySource} backed by the installed-Skills route.
  *
- * Degrades to an empty list on ANY failure — non-2xx, network error, or a body that isn't the
- * expected `{skills: [...]}` shape — rather than throwing. Load-bearing, not defensive polish
- * (INV-001): `projectComposerCapabilities` awaits every source's `list()` through one
- * `Promise.all`, so a single REJECTING source takes the WHOLE projection down with it, including
- * the bundled catalog's always-available `/search` and `/mcp` rows. A workspace with zero
- * installed skills, an unauthorized session, or a route that 500s on a duplicate-frontmatter-name
- * conflict must cost this one capability — never the rest of the composer.
+ * Existing callers receive the last good list on failure. A composer that can surface a failure
+ * and keep other sources available can request the original rejection. Aborts are silent.
  *
- * @param _input - No required inputs; defaults preserve the existing no-argument callers.
- * @param options.request - Authenticated request port, replaceable for direct failure-path tests.
- * @returns A source whose list uses its cache; reload conditionally revalidates. Force supersedes
- * pending work but still sends the validator. Failures resolve to the last good list (else empty); aborts are silent.
  * @example createInstalledSkillsComposerCapabilitySource().list();
  * @complexity Cached reads O(1); revalidation O(n) time/space for n installed skills, one request.
  */
@@ -119,33 +110,41 @@ export function createInstalledSkillsComposerCapabilitySource(
     reportFailure: (message: string, error: unknown) => void;
   },
   _optional: Record<string, never> = {},
-): ComposerCapabilitySource & { reload: (_input?: Record<string, never>, options?: { force?: boolean }) => Promise<readonly ComposerCapability[]> } {
+): ComposerCapabilitySource & { reload: (_input?: Record<string, never>, options?: { force?: boolean; throwOnFailure?: boolean }) => Promise<readonly ComposerCapability[]> } {
   let cached: SkillsSnapshot | undefined;
-  let pending: Promise<readonly ComposerCapability[]> | undefined;
+  type Rows = readonly ComposerCapability[];
+  let pending: { read: Promise<Rows>; fallback?: Promise<Rows> } | undefined;
   let generation = 0;
-  /** Revalidate once per pending request; force prevents pre-event work from publishing a cache. */
-  const reload = (_required: Record<string, never> = {}, { force = false } = {}) => {
-    if (pending && !force) return pending;
-    generation += 1;
-    const current = generation;
-    pending = readSkillsSnapshot({ request, path, isNotModified, cached }).then(snapshot => {
+
+  const beginRead = () => {
+    const current = ++generation;
+    const read = readSkillsSnapshot({ request, path, isNotModified, cached }).then(snapshot => {
       if (current === generation) cached = snapshot;
       return snapshot.capabilities;
-    }).catch(error => {
-      // Leaving the page cancels the shared transport; it does not mean skill enumeration failed.
-      // Every failure costs this capability alone: Promise.all must retain the bundled catalog.
-      // A failed 60 s revalidation keeps the last good list rather than blanking typed skills.
-      if (!isAbortError({ error })) reportFailure(
+    }).catch((error: unknown) => {
+      if (isAbortError({ error })) return cached?.capabilities ?? [];
+      throw error;
+    }).finally(() => { if (current === generation) pending = undefined; });
+    return { read };
+  };
+
+  /** Revalidate once per pending request; force prevents pre-event work from publishing a cache. */
+  const reload = (_required: Record<string, never> = {}, { force = false, throwOnFailure = false } = {}) => {
+    if (force || !pending) pending = beginRead();
+    if (throwOnFailure) return pending.read;
+    pending.fallback ??= pending.read.catch((error: unknown) => {
+      reportFailure(
         "[installed-skills-composer-source] installed-skills enumeration failed; falling back to the bundled catalog only",
         error,
       );
       return cached?.capabilities ?? [];
-    }).finally(() => { if (current === generation) pending = undefined; });
-    return pending;
+    });
+    return pending.fallback;
   };
   return {
     id: "installed-skills",
-    list: () => cached ? Promise.resolve(cached.capabilities) : reload(),
+    supportsFailureReporting: true,
+    list: (options = {}) => cached ? Promise.resolve(cached.capabilities) : reload({}, options),
     reload,
   };
 }
