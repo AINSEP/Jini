@@ -1,10 +1,9 @@
 /** @file The app's processes: memory and processor use, the times they froze, and start-up. */
 import type { ResourceSeriesRow } from '@jini-ai/core/contracts/observability-module';
-import type { ChartSpec } from '@jini-ai/core/contracts/charts';
 import { freezeColumns, memoryColumns, startupColumns } from './columns-system.js';
 import { formatTime } from './model.js';
 import { RowList, columnContext, timeQuery, type Context } from './row-list.js';
-import { memoryByRole, memoryChart } from './series.js';
+import { memoryByRole, memoryChart, processorChart } from './series.js';
 import { useRead, type ReadState } from './use-read.js';
 
 const POINTS = 60;
@@ -17,14 +16,21 @@ function bucketMsFor({ since }: Context['scope']): number {
   return since === 0 ? DAY : Math.max(MINUTE, Math.round((Date.now() - since) / POINTS));
 }
 
-function MemoryChart({ state, context }: { state: ReadState<{ rows: readonly ResourceSeriesRow[] }>; context: Context }) {
+function ResourceCharts({ state, context }: { state: ReadState<{ rows: readonly ResourceSeriesRow[] }>; context: Context }) {
   const { translate, Chart } = context.slots;
   const rows = state.value?.rows ?? [];
   if (rows.length === 0) return null;
-  const spec: ChartSpec = memoryChart({
-    rows, title: translate('Memory over time'), time: translate('Time'), label: at => formatTime({ at, locale: context.locale }),
-  });
-  return <Chart spec={spec} emptyText={translate('No memory readings in this time range.')} />;
+  const input = { rows, time: translate('Time'), label: (at: number) => formatTime({ at, locale: context.locale }) };
+  // Not every store measures the processor; an empty chart would read as a quiet one.
+  const measured = rows.some(row => row.cpuCoresMax != null);
+  return (
+    <>
+      <Chart spec={memoryChart({ ...input, title: translate('Memory over time') })}
+        emptyText={translate('No memory readings in this time range.')} />
+      {measured ? <Chart spec={processorChart({ ...input, title: translate('Processor over time') })}
+        emptyText={translate('No processor readings in this time range.')} /> : null}
+    </>
+  );
 }
 
 export function Memory(context: Context) {
@@ -36,7 +42,7 @@ export function Memory(context: Context) {
     <>
       <RowList state={summary} context={context} specs={memoryColumns(columnContext(context))} rowKey={row => row.role}
         text={{ caption: 'Memory and processor use by process', empty: 'No memory readings in this time range.' }} />
-      <MemoryChart state={state} context={context} />
+      <ResourceCharts state={state} context={context} />
     </>
   );
 }

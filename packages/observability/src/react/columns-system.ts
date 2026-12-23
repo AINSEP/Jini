@@ -1,7 +1,9 @@
 /** @file The columns for page speed, jobs, memory, freezes and start-up. */
-import type { AppStartupStepRow, FreezeRow, JobRunRow, PagePaintTotalsRow } from '@jini-ai/core/contracts/observability-module';
+import type {
+  AppStartupStepRow, FreezeRow, JobRunRow, ObservabilityExportStatus, PagePaintTotalsRow,
+} from '@jini-ai/core/contracts/observability-module';
 import { moment, slowEnd, type ColumnContext } from './columns.js';
-import type { ColumnSpec } from './model.js';
+import { formatTime, type ColumnSpec } from './model.js';
 import type { MemoryRow } from './series.js';
 
 const failed = (bad: boolean) => (bad ? 'problem' as const : undefined);
@@ -77,5 +79,24 @@ export function startupColumns({ translate, locale }: ColumnContext): readonly C
     { label: 'Took', unit: 'ms', emphasis: 'slow', primary: true, sortFirst: true, value: row => row.durationMs },
     { label: 'Error', value: row => row.errorCode },
     { label: 'When', ...moment(row => row.startedAt, locale) },
+  ];
+}
+
+function sendError({ lastExport }: ObservabilityExportStatus): string | null {
+  const parts = [lastExport?.errorClass, lastExport?.statusCode].filter(part => part !== undefined);
+  return parts.length === 0 ? null : parts.join(' ');
+}
+
+export function exportColumns({ translate, locale }: ColumnContext): readonly ColumnSpec<ObservabilityExportStatus>[] {
+  const sentAt = ({ lastExport }: ObservabilityExportStatus) => (lastExport === null ? 0 : Date.parse(lastExport.at));
+  return [
+    { label: 'Service', primary: true, value: row => row.providerId },
+    { label: 'Export', underName: true, value: row => translate(row.enabled ? 'On' : 'Off') },
+    { label: 'Last send', primary: true, tone: row => failed(row.lastExport?.outcome === 'failed'),
+      value: row => (row.lastExport === null ? translate('Nothing sent yet') : translate(row.lastExport.outcome === 'ok' ? 'Sent' : 'Failed')) },
+    { label: 'When', order: sentAt, value: row => (row.lastExport === null ? null : formatTime({ at: sentAt(row), locale })) },
+    { label: 'Sent to', dropOrder: 1, value: row => row.lastExport?.host ?? null },
+    { label: 'Error', value: sendError },
+    { label: 'Dropped', unit: 'count', emphasis: 'failures', value: row => row.dropped },
   ];
 }

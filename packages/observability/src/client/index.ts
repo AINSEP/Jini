@@ -1,11 +1,14 @@
 /** @file What the observability page reads, fetched from the module's routes. The host passes `fetch`,
  * so its own sign-in, headers and base address apply. */
-import type { ObservabilityPageData, ObservabilityReader } from '@jini-ai/core/contracts/observability-module';
+import type { TraceClearResult } from '@jini-ai/core/contracts/observability';
+import type { ObservabilityExportStatus, ObservabilityPageData, ObservabilityReader } from '@jini-ai/core/contracts/observability-module';
 import { READS, type ReadDefinition } from '../routes/read-table.js';
 
 export type ObservabilityReadName = keyof ObservabilityReader;
 
-export type ObservabilityFetch = (url: string, init: { readonly method: string; readonly headers: Record<string, string> }) => Promise<Response>;
+export type ObservabilityFetch = (
+  url: string, init: { readonly method: string; readonly headers: Record<string, string>; readonly body?: string },
+) => Promise<Response>;
 
 /** A request that failed, with what a person needs to report it. */
 export class ObservabilityRequestError extends Error {
@@ -47,9 +50,13 @@ function refusalOf({ body, status }: { body: unknown; status: number }): Observa
   }, { errorId: textOf(error?.requestId), status });
 }
 
-async function send({ fetch, url }: { fetch: ObservabilityFetch; url: string }): Promise<Response> {
+/** A GET, or a POST of `body` as JSON. */
+async function send({ fetch, url, body }: { fetch: ObservabilityFetch; url: string; body?: object }): Promise<Response> {
+  const accept = { accept: 'application/json' };
   try {
-    return await fetch(url, { method: 'GET', headers: { accept: 'application/json' } });
+    return await fetch(url, body === undefined
+      ? { method: 'GET', headers: accept }
+      : { method: 'POST', headers: { ...accept, 'content-type': 'application/json' }, body: JSON.stringify(body) });
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     throw new ObservabilityRequestError({ code: 'observability_request_failed', message: `The request did not reach the server: ${reason}` }, { cause: error });
@@ -64,12 +71,34 @@ async function readJson({ response }: { response: Response }): Promise<unknown> 
   }
 }
 
-function read({ fetch, baseUrl, definition }: { fetch: ObservabilityFetch; baseUrl: string; definition: ReadDefinition }) {
+/** The body of an answer that went well; anything else is thrown. */
+async function answered({ response }: { response: Response }): Promise<object> {
+  const body = await readJson({ response });
+  if (!response.ok || typeof body !== 'object' || body === null) throw refusalOf({ body, status: response.status });
+  return body;
+}
+
+function read({ fetch, baseUrl, definition }: {
+  fetch: ObservabilityFetch; baseUrl: string; definition: Pick<ReadDefinition, 'path' | 'wrap'>;
+}) {
   return async (query: object = {}): Promise<unknown> => {
     const response = await send({ fetch, url: `${baseUrl}${definition.path}${queryString(query)}` });
-    const body = await readJson({ response });
-    if (!response.ok || typeof body !== 'object' || body === null) throw refusalOf({ body, status: response.status });
+    const body = await answered({ response });
     return definition.wrap === undefined ? body : unwrap({ body, wrap: definition.wrap, status: response.status });
+  };
+}
+
+/** What the server mounts only when the app asks for it, so the page is told the same. */
+function extras(
+  { fetch, baseUrl }: { fetch: ObservabilityFetch; baseUrl: string },
+  { clear, exportStatus }: { clear: boolean; exportStatus: boolean },
+): ObservabilityPageData {
+  const status = read({ fetch, baseUrl, definition: { path: '/export/status', wrap: 'exporters' } });
+  return {
+    ...(clear ? {
+      clearTrace: async () => await answered({ response: await send({ fetch, url: `${baseUrl}/clear`, body: {} }) }) as TraceClearResult,
+    } : {}),
+    ...(exportStatus ? { readExportStatus: async () => await status() as readonly ObservabilityExportStatus[] } : {}),
   };
 }
 
@@ -87,13 +116,17 @@ function unwrap({ body, wrap, status }: { body: object; wrap: string; status: nu
  * The page's `data` over HTTP. `baseUrl` is where the host mounted the routes.
  *
  * `reads` names what the server's reader has: a read left out gets no tab, instead of a tab whose
- * requests all answer 404. Absent offers every read.
+ * requests all answer 404. Absent offers every read. `clear` and `exportStatus` are `true` when the
+ * routes were mounted with them.
  */
 export function createObservabilityClient(
   { fetch, baseUrl }: { fetch: ObservabilityFetch; baseUrl: string },
-  { reads }: { reads?: readonly ObservabilityReadName[] | undefined } = {},
+  { reads, clear = false, exportStatus = false }: {
+    reads?: readonly ObservabilityReadName[] | undefined; clear?: boolean | undefined; exportStatus?: boolean | undefined;
+  } = {},
 ): ObservabilityPageData {
   const offered = READS.filter(({ method }) => reads === undefined || reads.includes(method));
   const root = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
-  return Object.fromEntries(offered.map(definition => [definition.method, read({ fetch, baseUrl: root, definition })])) as ObservabilityPageData;
+  const reading = Object.fromEntries(offered.map(definition => [definition.method, read({ fetch, baseUrl: root, definition })]));
+  return { ...reading as ObservabilityPageData, ...extras({ fetch, baseUrl: root }, { clear, exportStatus }) };
 }

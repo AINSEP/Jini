@@ -109,6 +109,8 @@
 
 .jini-obs-status,
 .jini-obs-note { margin: 0.5rem 0.75rem; color: var(--jini-obs-muted); font-size: 0.8125rem; }
+/* Away from Refresh, so that what cannot be undone is not pressed by mistake. */
+.jini-obs-actions { display: flex; flex-direction: column; align-items: flex-end; margin-block-start: 1.5rem; }
 .jini-obs-empty { margin: 0; padding: 2rem 0.75rem; color: var(--jini-obs-muted); }
 .jini-obs-failure { margin-block: 1rem; padding: 0.75rem 1rem; border-inline-start: 3px solid var(--jini-danger, currentColor); }
 .jini-obs-failure p { margin: 0 0 0.5rem; overflow-wrap: anywhere; }

@@ -2,6 +2,7 @@
  * and shows no status row; the host places it in its own frame. */
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import type { ObservabilityPageOptions, ObservabilityUiSlots } from '@jini-ai/core/contracts/observability-module';
+import { ClearRecorded } from './clear.js';
 import { LocaleContext, TranslateContext, pageSlots } from './kit.js';
 import { DEFAULT_RANGES, openTarget, resolveTabs, scopeOf } from './model.js';
 import { moduleTabs } from './panels.js';
@@ -77,6 +78,7 @@ export function ObservabilityPage(props: ObservabilityPageProps) {
         <div role="tabpanel" id={panelId} aria-labelledby={split ? `${ids}-part-${panel.id}` : `${ids}-tab-${tab.id}`} className="jini-obs-panel">
           {shown.map(entry => <entry.Panel key={`${tab.id}/${entry.id}`} {...context} />)}
         </div>
+        <ClearRecorded data={data} slots={slots} onCleared={time.refresh} />
       </div>
       </LocaleContext.Provider>
     </TranslateContext.Provider>

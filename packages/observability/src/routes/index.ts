@@ -4,7 +4,7 @@
  * `route.access` before `route.handler`; see `ObservabilityRouteHost`. */
 import type { TraceClearRequest, TraceClearResult } from '@jini-ai/core/contracts/observability';
 import type { OriginContext } from '@jini-ai/core/contracts/server';
-import type { ObservabilityReader, ObservabilityRouteHost } from '@jini-ai/core/contracts/observability-module';
+import type { ObservabilityExportStatus, ObservabilityReader, ObservabilityRouteHost } from '@jini-ai/core/contracts/observability-module';
 import { browserIngestRoute, type BrowserIngestOptions } from './browser-ingest.js';
 import { InvalidValue, fields, finite, optional } from './check.js';
 import { readRoutes } from './reads.js';
@@ -22,6 +22,8 @@ export interface ObservabilityRoutesDependencies {
 interface SharedRouteOptions {
   /** Absent mounts no clear route. */
   readonly clear?: ((request: TraceClearRequest) => Promise<TraceClearResult>) | undefined;
+  /** Absent mounts no export status route. */
+  readonly exportStatus?: (() => Promise<readonly ObservabilityExportStatus[]>) | undefined;
   readonly onError?: ObservabilityRouteFailure | undefined;
 }
 
@@ -56,13 +58,22 @@ function clearRoute(clear: NonNullable<ObservabilityRoutesOptions['clear']>): Ro
   };
 }
 
-/** Mounts a read route per read the reader has, plus clear and browser measurements when given. */
+function exportStatusRoute(exportStatus: NonNullable<ObservabilityRoutesOptions['exportStatus']>): RouteDefinition {
+  return {
+    id: 'export_status', path: '/export/status', method: 'GET', access: 'read',
+    answer: async () => ({ exporters: await exportStatus() }),
+  };
+}
+
+/** Mounts a read route per read the reader has, plus clear, export status and browser measurements
+ * when given. */
 export function mountObservabilityRoutes(required: ObservabilityRoutesDependencies, options: ObservabilityRoutesOptions = {}): void {
   const { host, reader } = required;
-  const { clear, ingest, onError, origin } = options;
+  const { clear, exportStatus, ingest, onError, origin } = options;
   const definitions = [
     ...readRoutes(reader),
     ...(clear === undefined ? [] : [clearRoute(clear)]),
+    ...(exportStatus === undefined ? [] : [exportStatusRoute(exportStatus)]),
     ...(ingest === undefined ? [] : [browserIngestRoute(ingest)]),
   ];
   for (const definition of definitions) host.mount(toRoute(definition, { onError, origin }));

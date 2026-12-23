@@ -252,3 +252,34 @@ describe('ObservabilityPage', () => {
     expect(screen.getByText('Show figures').closest('details')!.open).toBe(false);
   });
 });
+
+describe('ObservabilityPage clearing and export', () => {
+  it('shows the clear button only when the host can also ask first, and clears after a yes', async () => {
+    const clearTrace = vi.fn(async () => ({ removed: 3 }));
+    const data = { readErrorGroups: answer([]), clearTrace };
+    const button = () => screen.queryByRole('button', { name: 'Clear recorded data' });
+    render(<ObservabilityPage data={data} />);
+    expect(button()).toBeNull();
+    cleanup();
+    const confirm = vi.fn(async () => false);
+    render(<ObservabilityPage data={data} slots={{ confirm }} />);
+    fireEvent.click(button()!);
+    await waitFor(() => expect((button() as HTMLButtonElement).disabled).toBe(false));
+    expect(clearTrace).not.toHaveBeenCalled();
+    confirm.mockResolvedValue(true);
+    fireEvent.click(button()!);
+    expect(await screen.findByText('Recorded data was cleared.')).toBeDefined();
+    expect(clearTrace).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives export status its own tab, over the client only when asked for', async () => {
+    const lastExport = { outcome: 'failed', at: '2026-01-01T00:00:00.000Z', host: 'collector.invalid', statusCode: 503 };
+    const fetch = vi.fn(async () => Response.json({ exporters: [{ providerId: 'sentry', enabled: true, lastExport, dropped: 2 }] }));
+    expect(createObservabilityClient({ fetch, baseUrl: '/o' }, { reads: [] })).toEqual({});
+    const data = createObservabilityClient({ fetch, baseUrl: '/o' }, { reads: [], exportStatus: true });
+    render(<ObservabilityPage data={data} />);
+    expect(tab('Export')).not.toBeNull();
+    expect(await screen.findByText('collector.invalid')).toBeDefined();
+    expect(fetch).toHaveBeenCalledWith('/o/export/status', expect.objectContaining({ method: 'GET' }));
+  });
+});

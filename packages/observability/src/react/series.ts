@@ -42,21 +42,36 @@ export function memoryByRole(rows: readonly ResourceSeriesRow[]): readonly Memor
   });
 }
 
-/** Peak memory in MB over time, a line per role. */
-export function memoryChart({ rows, title, time, label }: {
-  rows: readonly ResourceSeriesRow[]; title: string; time: string; label: (at: number) => string;
-}): ChartSpec {
+interface SeriesInput {
+  readonly rows: readonly ResourceSeriesRow[];
+  readonly title: string;
+  readonly time: string;
+  readonly label: (at: number) => string;
+}
+
+/** One figure over time, a line per role. */
+function roleChart({ rows, title, time, label }: SeriesInput, { unit, figure }: { unit: string; figure: Value }): ChartSpec {
   const roles = [...new Set(rows.map(row => row.role))];
   const starts = [...new Set(rows.map(row => row.bucketStart))].sort((a, b) => a - b);
-  const megabytes = (row: ResourceSeriesRow | undefined) => (row?.rssMax == null ? null : Math.round(row.rssMax / 1e6));
+  const at = (role: string, start: number) => {
+    const row = rows.find(entry => entry.role === role && entry.bucketStart === start);
+    return row === undefined ? null : figure(row);
+  };
   return {
     kind: 'line',
     title,
     categoryKey: time,
-    series: roles.map(role => ({ key: role, label: `${role} (MB)` })),
-    data: starts.map(start => Object.fromEntries([
-      [time, label(start)],
-      ...roles.map(role => [role, megabytes(rows.find(row => row.role === role && row.bucketStart === start))]),
-    ])),
+    series: roles.map(role => ({ key: role, label: `${role} (${unit})` })),
+    data: starts.map(start => Object.fromEntries([[time, label(start)], ...roles.map(role => [role, at(role, start)])])),
   };
+}
+
+/** Peak memory in MB over time. */
+export function memoryChart(input: SeriesInput): ChartSpec {
+  return roleChart(input, { unit: 'MB', figure: row => (row.rssMax == null ? null : Math.round(row.rssMax / 1e6)) });
+}
+
+/** Peak processor use over time, in percent of one core. */
+export function processorChart(input: SeriesInput): ChartSpec {
+  return roleChart(input, { unit: '%', figure: row => (row.cpuCoresMax == null ? null : Math.round(row.cpuCoresMax * 100)) });
 }

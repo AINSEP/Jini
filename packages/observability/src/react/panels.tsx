@@ -9,6 +9,7 @@ import type { PageTab } from './model.js';
 import { LatestErrors, OVERVIEW_READS, OverviewCounts, Slowest } from './overview-panels.js';
 import { Pages } from './page-panels.js';
 import { ErrorList } from './error-panels.js';
+import { ExportStatus } from './export-panels.js';
 import { Freezes, Memory, Startup } from './process-panels.js';
 import { RowList, columnContext, timeQuery, type Context } from './row-list.js';
 import { OutsideCalls, Queries, Requests, Tools } from './timing-panels.js';
@@ -99,6 +100,7 @@ export function moduleTabs({ data, translate }: { data: ObservabilityPageData; t
       panel('freezes', 'Freezes', 'readFreezes', Freezes),
     ] },
     { id: 'startup', label: translate('Start-up'), panels: [panel('steps', 'Steps', 'readStartupSteps', Startup)] },
+    { id: 'export', label: translate('Export'), panels: [panel('status', 'Status', 'readExportStatus', ExportStatus)] },
   ];
   const offered = (read: keyof ObservabilityPageData) => data[read] !== undefined;
   return tabs.filter(tab => tab.needs?.some(offered) ?? true)
