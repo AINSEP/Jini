@@ -1,4 +1,4 @@
-.jini-office-note-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--jini-office-space-1-5, var(--jini-space-1-5)) var(--jini-office-space-3, var(--jini-space-3)); }
+.jini-office-note-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--jini-office-space-1-5, var(--jini-space-1-5, calc(var(--jini-space-3, 0.75rem) / 2))) var(--jini-office-space-3, var(--jini-space-3)); }
 .jini-office-note-list li span { flex-basis: 100%; }
 .jini-office-note-list li time { margin-inline-start: auto; }
 .jini-office-note-editor, .jini-office-note-fields { display: grid; gap: var(--jini-office-space-4, var(--jini-space-4)); }
@@ -7,9 +7,9 @@
 .jini-office-notes-page :is(.jini-office-note-fields, .jini-office-note-search, .jini-office-note-links) :is(input, select) { min-width: 0; }
 .jini-office-note-links {
   min-width: 0; margin: 0; padding: var(--jini-office-space-2, var(--jini-space-2)) var(--jini-office-space-3, var(--jini-space-3)) var(--jini-office-space-3, var(--jini-space-3));
-  border: 1px solid var(--jini-office-border, var(--jini-border)); border-radius: var(--jini-office-r-sm, var(--jini-r-sm));
+  border: 1px solid var(--jini-office-border, var(--jini-border)); border-radius: var(--jini-office-r-sm, var(--jini-r-sm, var(--jini-radius-sm, 6px)));
 }
-.jini-office-note-links legend { padding-inline: var(--jini-office-space-1, var(--jini-space-1)); color: var(--jini-office-muted, var(--jini-muted)); font-size: var(--jini-office-text-sm, var(--jini-text-sm)); }
+.jini-office-note-links legend { padding-inline: var(--jini-office-space-1, var(--jini-space-1)); color: var(--jini-office-muted, var(--jini-muted)); font-size: var(--jini-office-text-sm, var(--jini-text-sm, var(--jini-font-size-sm, 0.8125rem))); }
 .jini-office-note-links .jini-office-page-actions input { flex: 1 1 18rem; max-inline-size: 30rem; }
 .jini-office-note-links li { margin-block: var(--jini-office-space-1, var(--jini-space-1)); overflow-wrap: anywhere; }
 .jini-office-note-links li button { margin-inline-start: var(--jini-office-space-2, var(--jini-space-2)); }

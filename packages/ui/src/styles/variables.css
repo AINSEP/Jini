@@ -157,23 +157,37 @@
   --jini-panel-bg: var(--jini-theme-panel-bg, var(--jini-default-panel-bg)); /* Card/panel fill. */
   --jini-panel-border: var(--jini-theme-panel-border, var(--jini-default-panel-border)); /* Card/panel border color. */
   --jini-panel-shadow: var(--jini-theme-panel-shadow, var(--jini-default-panel-shadow)); /* Card/panel elevation. */
-  --jini-panel-backdrop: var(--jini-theme-panel-backdrop); /* Panel backdrop-filter. */
-  --jini-panel-texture: var(--jini-theme-panel-texture); /* Panel background-image layer. */
+  --jini-panel-backdrop: var(--jini-theme-panel-backdrop, none); /* Panel backdrop-filter. */
+  --jini-panel-texture: var(--jini-theme-panel-texture, none); /* Panel background-image layer. */
   --jini-rail-bg: var(--jini-theme-rail-bg, var(--jini-panel-bg)); /* Navigation rail fill. */
   --jini-rail-border: var(--jini-theme-rail-border, var(--jini-panel-border)); /* Navigation rail edge. */
   --jini-rail-shadow: var(--jini-theme-rail-shadow, none); /* Navigation rail elevation. */
   --jini-rail-backdrop: var(--jini-theme-rail-backdrop, var(--jini-panel-backdrop, none)); /* Rail frost layer. */
   --jini-overlay-bg: var(--jini-theme-overlay-bg, var(--jini-default-overlay-bg)); /* Modal scrim background. */
-  --jini-overlay-backdrop: var(--jini-theme-overlay-backdrop); /* Modal scrim backdrop-filter. */
+  --jini-overlay-backdrop: var(--jini-theme-overlay-backdrop, none); /* Modal scrim backdrop-filter. */
   --jini-overlay-shadow: var(--jini-theme-overlay-shadow, var(--jini-default-overlay-shadow)); /* Floating dialog elevation. */
   --jini-control-preview-backdrop: var(--jini-theme-control-preview-backdrop, blur(6px)); /* Preview action filter. */
   --jini-control-bg: var(--jini-theme-control-bg, var(--jini-default-control-bg)); /* Neutral input/control fill. */
   --jini-control-border: var(--jini-theme-control-border, var(--jini-default-control-border)); /* Neutral input/control border color. */
-  --jini-control-shadow: var(--jini-theme-control-shadow); /* Resting control shadow. */
-  --jini-control-shadow-hover: var(--jini-theme-control-shadow-hover); /* Hovered control shadow. */
-  --jini-control-shadow-pressed: var(--jini-theme-control-shadow-pressed); /* Pressed control shadow. */
-  --jini-control-shadow-inset: var(--jini-theme-control-shadow-inset); /* Inset control shadow. */
-  --jini-border-width: var(--jini-theme-border-width); /* Standard primitive border width. */
+  --jini-control-shadow: var(--jini-theme-control-shadow, none); /* Resting control shadow. */
+  --jini-control-shadow-hover: var(--jini-theme-control-shadow-hover, none); /* Hovered control shadow. */
+  --jini-control-shadow-pressed: var(--jini-theme-control-shadow-pressed, none); /* Pressed control shadow. */
+  --jini-control-shadow-inset: var(--jini-theme-control-shadow-inset, none); /* Inset control shadow. */
+  --jini-border-width: var(--jini-theme-border-width, 1px); /* Standard primitive border width. */
+}
+
+/* Material inputs for hosts that load no theme: without them every role above that names a
+   `--jini-default-*` input (panel fill, dialog scrim, ...) computes to nothing. `:where` keeps them
+   at zero specificity, so a theme's own values win in any load order. */
+:where(:root, [data-admin-theme], [data-color-scheme]) {
+  --jini-default-app-bg: var(--jini-bg);
+  --jini-default-panel-bg: var(--jini-bg-panel);
+  --jini-default-panel-border: var(--jini-border);
+  --jini-default-panel-shadow: var(--jini-shadow-sm);
+  --jini-default-overlay-bg: var(--jini-backdrop);
+  --jini-default-overlay-shadow: var(--jini-shadow-lg);
+  --jini-default-control-bg: var(--jini-bg-elevated);
+  --jini-default-control-border: var(--jini-border-strong);
 }
 
 /* Additive paint/elevation roles (ADR-069 step 2). New roles have exact compatibility
