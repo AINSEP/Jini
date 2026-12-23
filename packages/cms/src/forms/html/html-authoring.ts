@@ -68,12 +68,10 @@ function serializeAuthoredRequired({ fragment, html }: { fragment: DefaultTreeAd
   return output;
 }
 
-/** Forms saved before 2026-10-13 store native `type="url"` controls, served as-is on the public page.
- * Upgrade them on read so bare domains stop being blocked without an owner re-save; other markup is untouched. */
+/** Upgrade legacy native URL controls on read and store the same markup that was checked. */
 export function upgradeLegacyUrlControls({ html }: { html: string }, _optional: Record<string, never> = {}): string {
   const fragment = parseFragment(html, { sourceCodeLocationInfo: true });
   const legacy = elements({ nodes: fragment.childNodes }).filter((element) => element.tagName === "input" && attribute({ node: element, name: "type" })?.toLowerCase() === "url");
-  if (legacy.length === 0) return html;
   legacy.forEach(toUrlTextControl);
   return serializeAuthoredRequired({ fragment, html });
 }
@@ -245,7 +243,6 @@ export function deriveHtmlForm(
     if (existing) addGroupOption({ element, inputType, existing, name });
     else fields.set(name, describeControl({ element, inputType, name, labels }));
   }
-  // Re-serialization also discards ignored/dangling </form> tokens: they must never close our
-  // server-owned wrapper early. Raw-text script contents are preserved by the HTML serializer.
+  // Store the same markup that was checked.
   return { mode: "html", html: serializeAuthoredRequired({ fragment, html }), fields: [...fields.values()] };
 }
