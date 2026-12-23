@@ -36,6 +36,22 @@ test("a recorded publish directory is used for incoming pages and bounds redirec
   assert.equal(result.location, "/preview/site-other");
 });
 
+test.each(["/active", ""])("uses the latest published directory %j for one origin", async basePath => {
+  const recorded = await listKnownLiveOrigins({
+    workspaceId: "w", selectConnectedDestination,
+    publishHistoryStore: {
+      listLiveUrls: async () => [origin + "/retired", origin + basePath],
+      listLiveUrlPublications: async () => [
+        { url: origin + basePath, publishedAt: "2026-10-02T00:00:00Z" },
+        { url: origin + "/retired", publishedAt: "2026-10-01T00:00:00Z" },
+      ],
+    },
+  });
+  const { deps, calls } = fake(recorded);
+  await fetchLiveUrl({ deps, input: { path: "/about" } });
+  assert.equal(calls[0]?.url, origin + basePath + "/about");
+});
+
 test("redirects under a publish directory use the site-relative reserved segments", async () => {
   const { deps, calls } = fake([origin + "/preview/site"], [
     { status: 302, headers: { location: "/preview/site/reserved/details" }, bodyText: "" },
