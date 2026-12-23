@@ -43,6 +43,26 @@ describe('exact secrets in failure text', () => {
     expect(status.failure?.stderrTail).toBe('old [REDACTED:exact_secret] new [REDACTED:exact_secret]');
   });
 
+  it.each(['finish', 'emit'] as const)('retains held stderr after a rejected %s append', async (operation) => {
+    const inner = createInMemoryEventLog({});
+    const down = new Error('append failed');
+    const eventLog = { ...inner, append: vi.fn(inner.append) };
+    const lifecycle = createRunLifecycle({ eventLog }, { readExactSecrets: () => [SECRET] });
+    const { run } = await lifecycle.start({ contextRef: 'ctx' });
+    const emit = (chunk: string) => lifecycle.emit({ runId: run.id, input: { event: 'stderr', data: { chunk } } });
+    const finish = () => lifecycle.finish({ runId: run.id, status: 'failed', code: 1, signal: null, resumable: false });
+    await emit('diagnostic made-up');
+    eventLog.append.mockRejectedValueOnce(down);
+    if (operation === 'finish') {
+      await expect(finish()).rejects.toBe(down);
+    } else {
+      await expect(emit('-exact-value')).rejects.toBe(down);
+      await emit('-exact-value');
+    }
+    const status = await finish();
+    expect(status.failure?.stderrTail).toBe(operation === 'finish' ? 'diagnostic made-up' : 'diagnostic [REDACTED:exact_secret]');
+  });
+
   it('keeps a value masked after the host rotates it', async () => {
     let current = SECRET;
     const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) }, { readExactSecrets: () => [current] });

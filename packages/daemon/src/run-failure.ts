@@ -90,19 +90,18 @@ function stderrPiece(text: string, secrets: readonly string[] | undefined): Stde
 
 /**
  * One stderr chunk, ready to log. An end that could be the start of an exact secret is held on the
- * record for the next chunk, or for {@link takeHeldStderr} when the run ends.
+ * record for the next chunk, or for {@link heldStderrPiece} when the run ends.
  */
-export function safeStderrChunk(record: RunRecord, chunk: string): StderrPiece {
+export function safeStderrChunk(record: RunRecord, chunk: string): StderrPiece & { held: RunRecord['heldStderr'] } {
   const secrets = secretsOf(record);
   const previous = record.heldStderr;
   const text = (previous?.text ?? '') + chunk;
-  delete record.heldStderr;
-  if (secrets === undefined) return stderrPiece(text, secrets);
+  if (secrets === undefined) return { ...stderrPiece(text, secrets), held: undefined };
   // The host can rotate a value before the chunk that completes its spelling arrives.
   const candidates = mergeHeldSecrets(secrets, previous);
   const { ready, held } = splitAtPartialSecret({ text, secrets: candidates });
-  if (held !== '') record.heldStderr = { text: held, secrets: heldSecretCandidates(held, candidates) };
-  return stderrPiece(ready, candidates);
+  const next = held === '' ? undefined : { text: held, secrets: heldSecretCandidates(held, candidates) };
+  return { ...stderrPiece(ready, candidates), held: next };
 }
 
 function mergeHeldSecrets(secrets: readonly string[], held: RunRecord['heldStderr']): readonly string[] {
@@ -110,10 +109,9 @@ function mergeHeldSecrets(secrets: readonly string[], held: RunRecord['heldStder
 }
 
 /** What stderr is still held, ready to log, or `undefined` when nothing is. */
-export function takeHeldStderr(record: RunRecord): StderrPiece | undefined {
+export function heldStderrPiece(record: RunRecord): StderrPiece | undefined {
   const held = record.heldStderr;
   if (held === undefined) return undefined;
-  delete record.heldStderr;
   const secrets = secretsOf(record);
   return stderrPiece(held.text, secrets === undefined ? undefined : mergeHeldSecrets(secrets, held));
 }

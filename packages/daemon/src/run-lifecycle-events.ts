@@ -1,4 +1,4 @@
-import { runErrorPayload, safeStderrChunk, takeHeldStderr } from './run-failure.js';
+import { runErrorPayload, safeStderrChunk, heldStderrPiece } from './run-failure.js';
 import { keepTextEnd } from '@jini-ai/core/redaction';
 import { RUN_PROTOCOL_VERSION, isTerminalRunState } from '@jini-ai/protocol';
 import type { RunProtocolEvent } from '@jini-ai/protocol';
@@ -101,7 +101,12 @@ export function createRunEventWriter({ eventLog }: { eventLog: EventLog }) {
     const stderr = event === 'stderr' ? safeStderrChunk(record, (data as { chunk: string }).chunk) : undefined;
     if (stderr !== undefined) data = { chunk: stderr.shown };
     const entry = await eventLog.append({ runId, event, data });
-    if (stderr !== undefined) keepStderrTail(record, stderr.kept);
+    if (stderr !== undefined) {
+      // Commit the next hold with the append so a rejected chunk leaves the previous hold intact.
+      if (stderr.held === undefined) delete record.heldStderr;
+      else record.heldStderr = stderr.held;
+      keepStderrTail(record, stderr.kept);
+    }
     const runEvent = toRunEvent({ runId, entry });
     if (runEvent.kind === 'error' && runEvent.payload.failure) record.lastFailure = runEvent.payload.failure;
     notifySubscribers(record, runEvent);
@@ -115,9 +120,11 @@ function keepStderrTail(record: RunRecord, chunk: string): void {
 
 /** Logs the stderr still held back, before the run's 'end'. */
 export async function flushHeldStderr({ runId, record, eventLog }: { readonly runId: string; readonly record: RunRecord; readonly eventLog: EventLog }): Promise<void> {
-  const stderr = takeHeldStderr(record);
+  const stderr = heldStderrPiece(record);
   if (stderr === undefined) return;
   const entry = await eventLog.append({ runId, event: 'stderr', data: { chunk: stderr.shown } });
+  // A retried finish still needs this piece if the append failed.
+  delete record.heldStderr;
   keepStderrTail(record, stderr.kept);
   notifySubscribers(record, toRunEvent({ runId, entry }));
 }
