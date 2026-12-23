@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import type { EditorTranslate } from './presentation-types.js';
-import { documentImageId } from '../asset-ref.js';
+import { checkDocumentImageSize, documentImageData, documentImageId } from '../asset-ref.js';
 import { Image } from '@tiptap/extension-image';
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
 
@@ -15,6 +15,11 @@ export type EditorImageSource = {
   readLink?(url: string): Promise<Blob>;
   resolve(input: { id: string }): Promise<string | undefined>;
 };
+
+export async function embeddedImage(file: Blob) {
+  checkDocumentImageSize(file.size);
+  return documentImageData(new Uint8Array(await file.arrayBuffer()));
+}
 
 export const EditorTranslation = createContext<EditorTranslate>((key) => key);
 

@@ -6,7 +6,7 @@ import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/r
 import { TableKit } from '@tiptap/extension-table';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import StarterKit from '@tiptap/starter-kit';
-import { libraryImage, type EditorImageSource } from './images.js';
+import { embeddedImage, libraryImage, type EditorImageSource } from './images.js';
 import { safeLink, type EditorIcon } from './toolbar.js';
 import { SimpleMenus, SimpleToolbar } from './simple-controls.js';
 import { EditorCopy } from './copy.js';
@@ -98,29 +98,25 @@ function FindReplace({ editor, Glyph }: { editor: Editor; Glyph: EditorIcon }) {
   </ToolMenu>;
 }
 
-function ImageUpload({ editor, input }: { editor: Editor; input: React.RefObject<HTMLInputElement | null> }) {
+function ImageUpload({ editor, input, t }: { editor: Editor; t: EditorTranslate; input: React.RefObject<HTMLInputElement | null> }) {
   const [issue, report] = useState('');
-  const insert = (image?: File) => {
+  const insert = async (image?: File) => {
     if (!image) return;
-    if (!/^image\/(?:png|jpeg|gif|webp)$/u.test(image.type)) {
-      report('Choose a PNG, JPEG, GIF, or WebP image.');
-      return;
-    }
     const field = input.current;
     const isCurrent = () => field !== null && input.current === field && !editor.isDestroyed;
-    const reader = new FileReader();
-    reader.onload = () => {
+    try {
+      const src = await embeddedImage(image);
       if (!isCurrent()) return;
-      editor.chain().focus().setImage({ src: String(reader.result), alt: image.name }).run();
+      editor.chain().focus().setImage({ src, alt: image.name }).run();
       report('');
-    };
-    reader.onerror = () => { if (isCurrent()) report('Could not read the image.'); };
-    reader.readAsDataURL(image);
+    } catch (error) {
+      if (isCurrent()) report(error instanceof Error && 'code' in error ? error.message : 'Could not read the image.');
+    }
   };
   return <>
-    <input hidden ref={input} type="file" accept="image/png,image/jpeg,image/gif,image/webp" aria-label="Choose image"
-      onChange={(event) => { insert(event.currentTarget.files?.[0]); event.currentTarget.value = ''; }} />
-    {issue && <span role="alert">{issue}</span>}
+    <input hidden ref={input} type="file" accept="image/png,image/jpeg,image/gif,image/webp" aria-label={t('Choose image')}
+      onChange={(event) => { void insert(event.currentTarget.files?.[0]); event.currentTarget.value = ''; }} />
+    {issue && <span role="alert">{t(issue)}</span>}
   </>;
 }
 
@@ -207,7 +203,7 @@ export function WordProcessor({
           <PageTools editor={editor} Glyph={Glyph} zoom={zoom} setZoom={setZoom} spellcheck={spellcheck} setSpellcheck={setSpellcheck} />
         </>} />
       <SimpleMenus editor={editor} />
-      <ImageUpload editor={editor} input={upload} />
+      <ImageUpload editor={editor} input={upload} t={translate} />
     </>}
     <div className="jini-office-docs-word-canvas"><div className="jini-office-docs-word-zoom" style={{ "--jini-office-docs-zoom": zoom / 100 } as React.CSSProperties}><EditorContent className="jini-office-docs-editable" editor={editor} /></div></div>
     <footer className="jini-office-docs-word-status">
