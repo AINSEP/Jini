@@ -1,3 +1,4 @@
+import { approvalArgumentKind, redactApprovalInput } from "@jini-ai/core";
 import type { FederationMessages } from "../messages.js";
 import type { FederatedCallConfirmationOutcome, FederatedCallConfirmationRequest } from "../ports.js";
 import type {
@@ -16,12 +17,33 @@ function argumentDetail(name: string, value: unknown): FederatedConfirmationSpec
   return { label: name, value: JSON.stringify(value, null, 2) ?? String(value), format: "code" };
 }
 
+type ArgumentRow = FederatedConfirmationSpec["details"][number];
+
+// A service can wrap the message in a draft or pass a list of address objects.
+// Only unpack groups containing message fields. The disclosure retains their exact structure.
+function messageRows(path: string, value: unknown): ArgumentRow[] {
+  if (value !== null && typeof value === "object") {
+    return Object.entries(value).flatMap(([key, item]) => messageRows(`${path}.${key}`, item));
+  }
+  return approvalArgumentKind({ path }) ? [{ label: path, value: String(value) }] : [];
+}
+
+function argumentDetails(args: Readonly<Record<string, unknown>>, messages: FederationMessages) {
+  const shown = redactApprovalInput({ value: args, locale: "en" }) as Record<string, unknown>;
+  const rows = Object.entries(shown).flatMap(([name, value]) => {
+    const open = messageRows(name, value);
+    return open.length ? open : [argumentDetail(name, value)];
+  });
+  const disclosure = { label: messages.argumentsLabel, details: [{ label: messages.argumentsLabel, value: shown }] };
+  return { rows, disclosure };
+}
+
 /** Pure card data. The host supplies branding; the caller supplies already frozen call arguments. */
 export function buildFederatedCallConfirmSpec(
   { request, messages, errorCode }: { request: FederatedCallConfirmationRequest; messages: FederationMessages; errorCode: string },
   { offers = { offerChat: false, offerAlways: false } }: { offers?: FederatedCardOffers } = {},
 ): FederatedConfirmationSpec {
-  const argumentRows = Object.entries(request.arguments).map(([name, value]) => argumentDetail(name, value));
+  const { rows: argumentRows, disclosure } = argumentDetails(request.arguments, messages);
   const alternatives: NonNullable<FederatedConfirmationSpec["alternatives"]>[number][] = [];
   // Permanent deletion always needs this call's explicit answer, even if a host asks for scopes.
   if (!request.destructive && request.writeShapedInputs.length === 0) {
@@ -33,6 +55,7 @@ export function buildFederatedCallConfirmSpec(
     description: messages.confirmationDescription,
     details: [{ label: messages.serviceLabel, value: request.connectionLabel }, { label: messages.toolLabel, value: request.remoteName },
       ...(argumentRows.length ? argumentRows : [{ label: messages.argumentsLabel, value: messages.noArguments }])],
+    ...(argumentRows.length ? { detailDisclosure: disclosure } : {}),
     warning: messages.confirmationWarning({ request }),
     danger: request.destructive, confirmLabel: messages.confirmLabel, ...(alternatives.length ? { alternatives } : {}),
   };

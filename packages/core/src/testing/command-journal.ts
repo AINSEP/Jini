@@ -1,4 +1,5 @@
-import type { Actor, CommandCommit, CommandJournal, Preview } from '../command-lifecycle.js';
+import { validateCommandPreview } from '../command-lifecycle.js';
+import type { Actor, CommandCommit, CommandInverse, CommandJournal, Preview } from '../command-lifecycle.js';
 import type { ConformanceRunner } from '../contracts/server/conformance.js';
 
 /**
@@ -132,6 +133,7 @@ function registerUndoRace({ it, expect }: ConformanceRunner, make: () => Promise
     const before = await fixture.inspect();
     const one = await fixture.journal.previewUndo(fixture.apply.actor, 'undo-one', receiptId);
     const two = await fixture.journal.previewUndo(fixture.secondRun, 'undo-two', receiptId);
+    expect(two.trashLabels).toBe(undefined);
     expect(JSON.parse(two.inputJson)).toEqual({ receiptId });
     await fixture.approve(one);
     await fixture.approve(two);
@@ -175,15 +177,36 @@ function registerUndoRefusals({ it, expect }: ConformanceRunner, make: () => Pro
   });
 }
 
+type MakeFixture = (options?: { inverses?: readonly CommandInverse[] }) => Promise<CommandJournalFixture>;
+
+function registerTrashPreview({ it, expect }: ConformanceRunner, make: MakeFixture): void {
+  it('previews only eligible Trash labels after reopening, without inverse material', async () => {
+    const fixture = await make({ inverses: [{ trashLabel: 'Draft' }, { trashLabel: 'Skipped', undoable: false }] });
+    const receiptId = await applyWithReceipt(fixture);
+    const before = await fixture.inspect();
+    const journal = await fixture.reopen();
+    const preview = await journal.previewUndo(fixture.secondRun, 'undo-trash', receiptId);
+    expect(preview.trashLabels).toEqual(['Draft']);
+    expect(JSON.parse(preview.inputJson)).toEqual({ receiptId });
+    expect(preview).toEqual(validateCommandPreview(preview));
+    await fixture.approve(preview);
+    await refusal(() => journal.commit({ ...preview, trashLabels: ['Different'] }));
+    await journal.commit(preview);
+    const after = await fixture.inspect();
+    expect(after.values).toEqual([fixture.restoredValues[0], before.values[1]]);
+  });
+}
+
 /** Register the transaction and recovery acceptance cases for a host adapter. */
 export function commandJournalConformance(
   runner: ConformanceRunner,
-  { makeFixture }: { makeFixture(): Promise<CommandJournalFixture> },
+  { makeFixture }: { makeFixture: MakeFixture },
 ): void {
   runner.describe('Command journal adapter conformance', () => {
     registerConflictCases(runner, makeFixture);
     registerTransactionCases(runner, makeFixture);
     registerUndoRace(runner, makeFixture);
+    registerTrashPreview(runner, makeFixture);
     registerUndoRefusals(runner, makeFixture);
   });
 }

@@ -181,6 +181,7 @@ export function commandApproval(binding: Preview) {
     label: kind,
     value: `${id} (version ${version})`,
   }));
+  for (const value of binding.trashLabels ?? []) facts.push({ label: 'Moves to Trash', value });
   // A redacted target identifier would make the approval ambiguous.
   if (facts.some(({ label, value }) => redactValue({ value: label }) !== label || redactValue({ value }) !== value)) {
     throw new TypeError('Command targets cannot be represented in an approval.');
