@@ -69,3 +69,17 @@ export function writeQueue(storage: ChatQueueStoragePort, conversationId: string
     // Custom storage is best effort too. React still owns the live queue.
   }
 }
+
+/** Acceptance belongs to the dispatch scope even if its pane has switched or unmounted. */
+export function removeStoredQueueIds(storage: ChatQueueStoragePort, conversationId: string, ids: ReadonlySet<string>): void {
+  try {
+    const saved: unknown = JSON.parse(storage.read({ conversationId }) ?? 'null');
+    if (!Array.isArray(saved)) return;
+    const remaining = saved.filter(entry => !ids.has(entry?.id));
+    if (remaining.length !== saved.length) {
+      storage.write({ conversationId, value: remaining.length ? JSON.stringify(remaining) : null });
+    }
+  } catch {
+    // A failed read cannot prove which other inputs own this storage slot.
+  }
+}

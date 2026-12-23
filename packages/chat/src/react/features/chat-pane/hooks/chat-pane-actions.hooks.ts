@@ -6,6 +6,7 @@ import type { UseConversationResult } from '../../../hooks/useConversation.js';
 import { findAwaitedTypedAnswerId, isChatPaneQueueableBlocker, type ChatPaneSendBlocker } from '../rules.js';
 import type { DeliverMidRunMessage, DeliverTypedAnswer } from '../types.js';
 import { createChatLocalId } from './chat-pane-local-id.js';
+import { removeStoredQueueIds } from './queue-storage.js';
 import type { PanePrompt } from './chat-pane-prompt.hooks.js';
 import type { PaneEnvironment, QueuedChatInput } from './chat-pane-state.hooks.js';
 import { findMidRunTarget, type PaneTurns } from './chat-pane-turns.hooks.js';
@@ -116,43 +117,31 @@ function useCancelQueued({ state, queueActions, discardQueuedUploads }: PaneEnvi
 function useQueuedFlushEffect({ options, state, controllers, composerState, queue, cancelQueued, queueActions, sendGuardedPrompt, sendIntoRunningTurn }: PaneEnvironment
   & Pick<PanePrompt, 'queueActions' | 'sendGuardedPrompt'> & Pick<PaneTurns, 'sendIntoRunningTurn'> & Pick<UseChatPaneResult, 'cancelQueued'>, _optional = {}) {
   const { queuedTurn, automaticInputs: queuedInputs } = queue;
-  const { queuedForLiveDeliveryRef, queuedConversationIdRef, startingPromptRef, activeUploadCount, attachmentError, setQueuedInputs } = state;
+  const { queuedForLiveDeliveryRef, queuedConversationIdRef, startingPromptRef, activeUploadCount, attachmentError } = state;
   const { conversation } = controllers;
   const { sendBlocker } = composerState;
   const last = conversation.messages.findLast(message => message.role === 'assistant' && message.runStatus);
   const interrupted = last?.runStatus === 'failed' || last?.runStatus === 'canceled';
   // The click and the completion effect share the same synchronous reservation. Only the
   // completion effect may steer, and neither path can take a restored message.
-  const drain = (target: ReturnType<typeof queuedMidRunTarget>, continueAfterAssistantId?: string) => {
+  const drain = (target: ReturnType<typeof queuedMidRunTarget>, recovery = false) => {
     if (options.disabled || queuedTurn === null || startingPromptRef.current || queuedConversationIdRef.current !== options.conversationId) return;
-    const releaseFlush = queueActions.beginFlush();
-    if (releaseFlush === null) return;
+    const release = queueActions.beginFlush({ recover: recovery });
+    if (release === null) return;
     queuedForLiveDeliveryRef.current = false;
-    const inputs = queuedInputs;
-    const attachments = inputs.flatMap(input => input.attachments);
-    if (continueAfterAssistantId !== undefined) {
-      const ids = new Set(inputs.map(input => input.id));
-      const onTransportAccepted = () => {
-        if (queuedConversationIdRef.current === options.conversationId && state.queuedStorageRef.current === options.queueStorage) {
-          setQueuedInputs(current => current.filter(input => !ids.has(input.id)));
-        }
-      };
-      void sendGuardedPrompt({ redaction: queuedTurn, inputs, attachments, continueAfterAssistantId, onTransportAccepted })
-        .then(() => releaseFlush(), (error: unknown) => releaseFlush({ error }));
-      return;
-    }
-    setQueuedInputs(current => current.filter(input => input.restored));
-    if (target !== null) {
-      void sendIntoRunningTurn({ ...target, turn: queuedTurn, inputs, attachments }).finally(releaseFlush);
-      return;
-    }
-    void sendGuardedPrompt({ redaction: queuedTurn, inputs, attachments }).then(() => releaseFlush(), error => releaseFlush({ error }));
+    const settled = dispatchQueuedBatch({
+      options, state, target, turn: queuedTurn, inputs: queuedInputs, sendGuardedPrompt, sendIntoRunningTurn,
+      continueAfterAssistantId: recovery && interrupted ? last.id : undefined,
+      restoreToDraft: !recovery && !options.queueStorage,
+    });
+    void settled.then(() => release(), (error: unknown) => release({ error, pause: !recovery }));
   };
   const blocked = uploadsBlockFlush({ activeUploadCount, attachmentError });
   useEffect(() => {
     if (state.queuedStorageRef.current !== options.queueStorage) {
       cancelQueued();
       state.queuedStorageRef.current = options.queueStorage;
+      state.typedAnswerGenerationRef.current += 1;
       return;
     }
     if (queuedConversationIdRef.current !== options.conversationId && queue.queuedInputs.length) {
@@ -177,11 +166,41 @@ function useQueuedFlushEffect({ options, state, controllers, composerState, queu
     if (target === null && waitingForOutcome(last, sendBlocker)) return;
     drain(target);
   });
-  if (!interrupted || options.disabled || blocked || sendBlocker !== null || queueActions.isReserved()) return {};
+  if (options.disabled || blocked || sendBlocker !== null || queueActions.isReserved()) return {};
   return {
-    ...(queuedTurn ? { continueQueue: () => drain(null, last.id) } : {}),
-    ...retryAction({ conversation, queueActions, id: last.id, state, disabled: options.disabled === true }),
+    ...(queuedTurn && (interrupted || queueActions.error) ? { continueQueue: () => drain(null, true) } : {}),
+    ...(interrupted ? retryAction({ conversation, queueActions, id: last.id, state, disabled: options.disabled === true }) : {}),
   };
+}
+
+function dispatchQueuedBatch({ options, state, target, turn, inputs, sendGuardedPrompt, sendIntoRunningTurn,
+  continueAfterAssistantId, restoreToDraft }: Pick<PaneEnvironment, 'options' | 'state'>
+  & Pick<PanePrompt, 'sendGuardedPrompt'> & Pick<PaneTurns, 'sendIntoRunningTurn'> & {
+    target: ReturnType<typeof queuedMidRunTarget>;
+    turn: NonNullable<PaneEnvironment['queue']['queuedTurn']>;
+    inputs: QueuedChatInput[];
+    continueAfterAssistantId: string | undefined;
+    restoreToDraft: boolean;
+  }) {
+  const ids = new Set(inputs.map(input => input.id));
+  const attachments = inputs.flatMap(input => input.attachments);
+  const removeFromPane = () => {
+    if (state.queuedConversationIdRef.current === options.conversationId && state.queuedStorageRef.current === options.queueStorage) {
+      state.setQueuedInputs(current => current.filter(input => !ids.has(input.id)));
+    }
+  };
+  const retireFromStorage = () => {
+    if (options.queueStorage && options.conversationId) removeStoredQueueIds(options.queueStorage, options.conversationId, ids);
+  };
+  if (target !== null) {
+    return sendIntoRunningTurn({ ...target, turn, inputs, attachments, retireFromStorage,
+      ...(restoreToDraft ? { restoreToDraft: removeFromPane } : {}) });
+  }
+  return sendGuardedPrompt({ redaction: turn, inputs, attachments,
+    ...(continueAfterAssistantId === undefined ? {} : { continueAfterAssistantId }),
+    ...(restoreToDraft ? { onTransportRefused: removeFromPane } : {}),
+    onTransportAccepted: () => { retireFromStorage(); removeFromPane(); },
+  });
 }
 
 function waitingForOutcome(last: ChatMessage | undefined, blocker: ChatPaneSendBlocker | null) {

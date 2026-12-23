@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { createFakeChatTransport } from '../../../../hooks/testing/fake-transport.js';
 import { createBrowserChatQueueStorage, type ChatQueueStoragePort } from '../../hooks/queue-storage.js';
@@ -92,4 +92,28 @@ it('rehydrates when the storage owner changes under the same conversation id', a
   expect(second.read()).toBeNull();
   expect(first.read()).toBe(JSON.stringify([{ id: 'first', text: 'first owner' }]));
   expect(first.write).not.toHaveBeenCalled();
+});
+
+it('persists the reserved rows until the next run is accepted', async () => {
+  const storage = memoryStorage();
+  const pane = open(storage);
+  await pane.send('start');
+  await pane.send('first queued input');
+  await pane.send('second queued input');
+  const saved = storage.read();
+  expect(JSON.parse(saved!).map((input: { text: string }) => input.text)).toEqual(['first queued input', 'second queued input']);
+  const start = pane.transport.startRun;
+  let accept!: () => void;
+  const pending = new Promise<void>(resolve => { accept = resolve; });
+  pane.transport.startRun = vi.fn<typeof start>(async (...args) => {
+    await pending;
+    return start(...args);
+  });
+  act(() => pane.transport.finish());
+  await waitFor(() => expect(pane.transport.startRun).toHaveBeenCalledOnce());
+  expect(storage.read()).toBe(saved);
+  await act(async () => accept());
+  expect(pane.transport.calls.at(-1)?.input.history.at(-1)?.content).toBe('first queued input\n\nsecond queued input');
+  expect(pane.result.current.queuedMessages).toEqual([]);
+  expect(storage.read()).toBeNull();
 });

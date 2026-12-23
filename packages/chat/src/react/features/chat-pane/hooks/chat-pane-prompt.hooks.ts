@@ -12,6 +12,7 @@ import type { ChatPaneAttachmentUploadOptions, ChatPaneRunContext, ChatPaneRunCo
 import { createChatLocalId } from './chat-pane-local-id.js';
 import type { PaneEnvironment, QueuedChatInput } from './chat-pane-state.hooks.js';
 import type { UseChatPaneResult } from './useChatPane.hooks.js';
+import { removeStoredQueueIds } from './queue-storage.js';
 import { useQueuedMessages } from './useQueuedMessages.hooks.js';
 
 export interface PanePrompt {
@@ -209,8 +210,8 @@ function useGuardedPrompt({ options, state, controllers, composerState, recordAc
   const { latestComposerRef, sendBlocker } = composerState;
   const { composer, conversation, selection, workingDirectoryState } = controllers;
   return useCallback(async (
-    { redaction, inputs, continueAfterAssistantId, onTransportAccepted, origin: sentOrigin, attachments = composer.attachments, composerDraft, folders = turnFolders({ inputs }, { composerFolders: composer.folders }) }: {
-      redaction: UserTextRedaction; inputs?: AcceptedChatInput[]; continueAfterAssistantId?: string; onTransportAccepted?: () => void; origin?: ChatMessageOrigin; attachments?: ChatAttachment[]; composerDraft?: string; folders?: string[];
+    { redaction, inputs, continueAfterAssistantId, onTransportAccepted, onTransportRefused, origin: sentOrigin, attachments = composer.attachments, composerDraft, folders = turnFolders({ inputs }, { composerFolders: composer.folders }) }: {
+      redaction: UserTextRedaction; inputs?: AcceptedChatInput[]; continueAfterAssistantId?: string; onTransportAccepted?: () => void; onTransportRefused?: () => void; origin?: ChatMessageOrigin; attachments?: ChatAttachment[]; composerDraft?: string; folders?: string[];
     }, _options = {},
   ) => {
     const trimmed = redaction.text.trim();
@@ -242,7 +243,8 @@ function useGuardedPrompt({ options, state, controllers, composerState, recordAc
       } }));
       if (!mountedRef.current || generation !== typedAnswerGenerationRef.current) return;
       // A reserved batch still owns its files and text. The caller decides how to recover it.
-      if (!accepted && onTransportAccepted) throw new Error('Queued turn was not accepted.');
+      if (!accepted && onTransportAccepted) onTransportRefused?.();
+      if (!accepted && onTransportAccepted && !onTransportRefused) throw new Error('Queued turn was not accepted.');
       finishPromptSend({ accepted, inputs, redaction, origin, submittedDraft, attachments, composerDraft, folders });
     } finally { startingPromptRef.current = false; }
   }, [composer, conversation, options.onActivityChange, options.runContext, recordAcceptedInput, finishPromptSend,
@@ -284,13 +286,18 @@ function useSendQueuedInput({ options, state, controllers, composerState }: Pane
         ...definedProps({ source: {
           acceptedInputs: [outgoing], attachments: input.attachments, folders: input.folders,
           secretRedaction: outgoing.secretRedaction, agentId: selection.agentId, context,
-          onAccepted: () => { accepted = true; },
+          onAccepted: () => {
+            accepted = true;
+            if (options.queueStorage && options.conversationId) {
+              removeStoredQueueIds(options.queueStorage, options.conversationId, new Set([input.id]));
+            }
+          },
         } }),
         ...(input.restored ? { [preparedQueueText]: true } : {}),
       });
       if (!accepted) throw new Error('Queued message was not accepted. Retry Send now.');
     } finally { startingPromptRef.current = false; }
-  }, [conversation.sendMessage, guard.redact, options.onActivityChange, options.runContext, selection,
+  }, [conversation.sendMessage, guard.redact, options.conversationId, options.queueStorage, options.onActivityChange, options.runContext, selection,
     sendBlocker, workingDirectoryState.workingDirectory]);
 }
 
@@ -308,7 +315,7 @@ function usePaneQueueActions({ options, controllers, state, composerState, queue
     setQueuedInputs(inputs => inputs.filter(input => input.id !== id));
   }, [discardQueuedUploads]);
   const useQueuedMessagesHook = options.useQueuedMessagesHook ?? useQueuedMessages;
-  const queueActions = useQueuedMessagesHook({ inputs: queuedInputs, reporter: options.reporter, conversationId: options.conversationId,
+  const queueActions = useQueuedMessagesHook({ inputs: queuedInputs, reporter: options.reporter, conversationId: options.conversationId, storageOwner: options.queueStorage,
     ready: () => !options.disabled && activeUploadsRef.current.size === 0 && attachmentError === null
       && !startingPromptRef.current && !deliveringTypedAnswerRef.current
       && (sendBlocker === null || isChatPaneQueueableBlocker({ blocker: sendBlocker })),

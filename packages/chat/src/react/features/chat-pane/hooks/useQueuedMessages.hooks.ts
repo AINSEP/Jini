@@ -7,6 +7,7 @@ export interface UseQueuedMessagesOptions {
   inputs: readonly QueuedActionInput[];
   readonly reporter?: Pick<ErrorReporter, "record"> | undefined;
   conversationId: string | null | undefined;
+  storageOwner?: object | undefined;
   ready: () => boolean;
   stopCurrentReply: () => Promise<void>;
   sendInput: (required: { input: AcceptedChatInput }, options?: {}) => Promise<void>;
@@ -15,6 +16,7 @@ export interface UseQueuedMessagesOptions {
 interface Reservation {
   id: string | null;
   conversationId: string | null | undefined;
+  storageOwner: UseQueuedMessagesOptions['storageOwner'];
   canceled: boolean;
   failed: boolean;
 }
@@ -28,10 +30,14 @@ type QueueActionOwner = {
   removed: Set<string>;
 };
 
+function sameQueueScope(options: UseQueuedMessagesOptions, token: Reservation): boolean {
+  return options.conversationId === token.conversationId && options.storageOwner === token.storageOwner;
+}
+
 function selectedInput({ owner, token }: { owner: QueueActionOwner; token: Reservation }, _options = {}) {
   if (!owner.mounted || owner.reservation !== token || token.canceled) return undefined;
   if (token.id === null || owner.removed.has(token.id)) return undefined;
-  if (owner.current.conversationId !== token.conversationId) return undefined;
+  if (!sameQueueScope(owner.current, token)) return undefined;
   return owner.current.inputs.find(input => input.id === token.id && input.liveMessageId === undefined);
 }
 
@@ -74,8 +80,9 @@ async function sendReservedInput({ owner, token, setAction }: {
   }
 }
 
-function useQueueReservationLifetime({ owner, conversationId, setAction }: {
+function useQueueReservationLifetime({ owner, conversationId, storageOwner, setAction }: {
   owner: QueueActionOwner; conversationId: string | null | undefined;
+  storageOwner?: UseQueuedMessagesOptions['storageOwner'];
   setAction: (state: QueueActionState) => void;
 }, _options = {}) {
   useEffect(() => {
@@ -83,14 +90,19 @@ function useQueueReservationLifetime({ owner, conversationId, setAction }: {
     return () => { owner.mounted = false; owner.reservation = null; };
   }, [owner]);
   useEffect(() => {
-    if (owner.reservation?.conversationId === conversationId) return;
+    if (owner.reservation && sameQueueScope(owner.current, owner.reservation)) return;
+    owner.removed.clear();
     owner.reservation = null;
     setAction(EMPTY_ACTION);
-  }, [conversationId, owner, setAction]);
+  }, [conversationId, storageOwner, owner, setAction]);
   useEffect(() => {
     const retained = new Set(owner.current.inputs.map(input => input.id));
     for (const id of owner.removed) if (!retained.has(id)) owner.removed.delete(id);
   });
+}
+
+function blocksFlush(token: Reservation | null, recover: boolean): boolean {
+  return token !== null && !(recover && token.id === null && token.failed);
 }
 
 /** Ref reservations close the same-tick gap between a click and React's next commit. */
@@ -101,12 +113,12 @@ export function useQueuedMessages(options: UseQueuedMessagesOptions, {
   const ref = useRef<QueueActionOwner>({ current: options, reservation: null, mounted: true, removed: new Set() });
   const owner = ref.current;
   owner.current = options;
-  useQueueReservationLifetimeHook({ owner, conversationId: options.conversationId, setAction });
+  useQueueReservationLifetimeHook({ owner, conversationId: options.conversationId, storageOwner: options.storageOwner, setAction });
   const sendNow = useCallback(({ id }: { id: string }, _options = {}): Promise<void> => {
     if (!owner.mounted || !owner.current.ready() || (owner.reservation && !owner.reservation.failed)) return Promise.resolve();
     const input = owner.current.inputs.find(item => item.id === id && item.liveMessageId === undefined);
     if (!input || owner.removed.has(id)) return Promise.resolve();
-    const token: Reservation = { id, conversationId: owner.current.conversationId, canceled: false, failed: false };
+    const token: Reservation = { id, conversationId: owner.current.conversationId, storageOwner: owner.current.storageOwner, canceled: false, failed: false };
     owner.reservation = token;
     setAction({ busyId: id, error: null });
     return sendReservedInput({ owner, token, setAction });
@@ -126,20 +138,21 @@ export function useQueuedMessages(options: UseQueuedMessagesOptions, {
     owner.reservation = null;
     setAction(EMPTY_ACTION);
   }, [owner]);
-  const beginFlush = useCallback(() => {
+  const beginFlush = useCallback(({ recover = false }: { recover?: boolean } = {}) => {
     // A saved Continue or Retry callback belongs to the render that offered it.
-    if (!owner.mounted || owner.current !== options || owner.reservation !== null) return null;
+    if (!owner.mounted || owner.current !== options || blocksFlush(owner.reservation, recover)) return null;
     if (options.inputs.some(input => owner.removed.has(input.id))) return null;
-    const token: Reservation = { id: null, conversationId: owner.current.conversationId, canceled: false, failed: false };
+    const token: Reservation = { id: null, conversationId: owner.current.conversationId, storageOwner: owner.current.storageOwner, canceled: false, failed: false };
     owner.reservation = token;
-    return (failure?: { error: unknown }) => {
+    return (failure?: { error: unknown; pause?: boolean }) => {
       if (owner.reservation !== token) return;
-      owner.reservation = null;
+      token.failed = failure?.pause === true;
+      if (!token.failed) owner.reservation = null;
       if (owner.mounted) setAction(failure
         ? { busyId: null, error: queuedActionError(failure.error, owner.current.reporter) }
         : { ...EMPTY_ACTION });
     };
   }, [owner, options]);
   return { ...action, sendNow, remove, reset, beginFlush,
-    isReserved: () => owner.reservation !== null };
+    isReserved: () => blocksFlush(owner.reservation, true) };
 }
