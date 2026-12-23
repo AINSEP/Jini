@@ -487,6 +487,9 @@ importers:
       '@cfworker/json-schema':
         specifier: ^4.1.1
         version: 4.1.1
+      '@jini-ai/office':
+        specifier: workspace:^
+        version: link:../office
       es-module-lexer:
         specifier: ^1.7.0
         version: 1.7.0
@@ -518,9 +521,6 @@ importers:
       '@jini-ai/oauth':
         specifier: workspace:^
         version: link:../oauth
-      '@jini-ai/office':
-        specifier: workspace:^
-        version: link:../office
       '@jini-ai/platform':
         specifier: workspace:^
         version: link:../platform

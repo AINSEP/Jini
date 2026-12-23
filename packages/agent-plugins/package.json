@@ -856,6 +856,7 @@
     "yauzl": "^3.4.0",
     "semver": "^7.6.2",
     "@cfworker/json-schema": "^4.1.1",
+    "@jini-ai/office": "workspace:^",
     "es-module-lexer": "^1.7.0"
   },
   "devDependencies": {
@@ -888,8 +889,7 @@
     "imapflow": "^1.2.0",
     "mailparser": "^3.9.0",
     "nodemailer": "^10.6.2",
-    "better-sqlite3": "13.0.3",
-    "@jini-ai/office": "workspace:^"
+    "better-sqlite3": "13.0.3"
   },
   "peerDependencies": {
     "@e965/xlsx": "^0.20.3",
