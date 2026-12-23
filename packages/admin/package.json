@@ -627,6 +627,7 @@
       "./screens/menus/hooks/use-menu-editor.hooks": "browser",
       "./screens/menus/hooks/use-menu-editor-state.hooks": "browser",
       "./screens/menus/hooks/use-menu-editor-writes.hooks": "browser",
+      "./screens/themes/ThemeFileEditor": "browser",
       "./screens/menus/MenuEditor": "browser",
       "./screens/menus/menus-host-kit": "universal",
       "./screens/media/hooks/use-edit-media-modal.hooks": "browser",
@@ -4306,6 +4307,11 @@
       "types": "./dist/screens/menus/hooks/use-menu-editor-writes.hooks.d.ts",
       "import": "./dist/screens/menus/hooks/use-menu-editor-writes.hooks.js",
       "default": "./dist/screens/menus/hooks/use-menu-editor-writes.hooks.js"
+    },
+    "./screens/themes/ThemeFileEditor": {
+      "types": "./dist/screens/themes/ThemeFileEditor.d.ts",
+      "import": "./dist/screens/themes/ThemeFileEditor.js",
+      "default": "./dist/screens/themes/ThemeFileEditor.js"
     },
     "./screens/menus/MenuEditor": {
       "types": "./dist/screens/menus/MenuEditor.d.ts",

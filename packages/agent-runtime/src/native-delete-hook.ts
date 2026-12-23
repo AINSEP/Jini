@@ -1,7 +1,7 @@
 import { realpath } from 'node:fs/promises';
 import { isAbsolute, sep } from 'node:path';
 import { askDeleteApproval, assertDeleteFresh, DeleteApprovalError, resolveDeleteTarget, withinWorkspace,
-  type DeleteScope, type ResolvedDeleteTarget } from './delete-approval.js';
+  type DeleteApprovalProposal, type DeleteScope, type ResolvedDeleteTarget } from './delete-approval.js';
 import { classifyDeleteShell, type NativeDeleteHook, type NativeExecution, type NativeOperation } from './native-delete-policy.js';
 import { failure, type DeleteOutcome } from './delete-message.js';
 
@@ -33,29 +33,48 @@ async function runSeparate(scope: DeleteScope, targets: ResolvedDeleteTarget[], 
 async function shellTargets(operation: Shell, paths: string[], scope: DeleteScope) {
   const source = { kind: 'shell' as const, command: operation.command };
   return Promise.all(paths.map(async path => {
-    // Preserve .. for the resolver to reject instead of normalizing through a link.
+    // Preserve .. for the resolver instead of normalizing through a link.
     const requestedPath = isAbsolute(path) ? path : operation.cwd + sep + path;
     return resolveDeleteTarget({ requestedPath, source }, scope);
   }));
 }
 
-async function runShell(operation: Shell, scope: DeleteScope, execute: NativeExecution) {
-  const cwd = await realpath(operation.cwd);
-  if (!withinWorkspace(await realpath(scope.workspaceRoot), cwd)) throw new DeleteApprovalError('INVALID_PATH', cwd, 'Outside workspace');
-  operation = { ...operation, cwd };
+/** Resolve the exact same operands for an individual request and a whole assistant message. */
+export async function nativeProposal(operation: NativeOperation, scope: DeleteScope): Promise<DeleteApprovalProposal | undefined> {
+  return proposalFor(await canonicalOperation(operation), scope);
+}
+
+async function canonicalOperation(operation: NativeOperation): Promise<NativeOperation> {
+  return operation.kind === 'shell' ? { ...operation, cwd: await realpath(operation.cwd) } : operation;
+}
+
+async function proposalFor(operation: NativeOperation, scope: DeleteScope): Promise<DeleteApprovalProposal | undefined> {
+  if (operation.kind === 'native') {
+    if (!operation.paths.length) throw new DeleteApprovalError('INVALID_PATH', '', 'No targets');
+    const source = { kind: 'native' as const, tool: operation.tool };
+    const targets = await Promise.all(operation.paths.map(requestedPath => resolveDeleteTarget({ requestedPath, source }, scope)));
+    return { mode: 'targets', targets };
+  }
+  const plan = classifyDeleteShell(operation.command);
+  const { cwd } = operation;
+  if (!scope.allowExternalTargets && !withinWorkspace(await realpath(scope.workspaceRoot), cwd)) {
+    throw new DeleteApprovalError('INVALID_PATH', cwd, 'Outside workspace');
+  }
+  if (plan.mode === 'pass') return;
+  if (plan.mode === 'raw-command') return { mode: plan.mode, command: operation.command, cwd, reason: 'Cannot bound shell effects' };
+  const targets = await shellTargets(operation, plan.paths, scope);
+  // cp/mv to a directory select an implicit child. Following an output link can escape the root.
+  const indirect = targets.find(t => t.kind === 'symlink' || t.kind === 'dir');
+  if (plan.overwrite && indirect) throw new DeleteApprovalError('INVALID_PATH', indirect.realPath, 'Indirect overwrite');
+  return { mode: 'targets', targets };
+}
+
+async function runShell(operation: Shell, targets: ResolvedDeleteTarget[], scope: DeleteScope, execute: NativeExecution) {
   const plan = classifyDeleteShell(operation.command);
   if (plan.mode !== 'targets') {
-    if (plan.mode === 'raw-command') {
-      await askDeleteApproval({ mode: plan.mode, command: operation.command, cwd, reason: 'Cannot bound shell effects' }, scope);
-    }
     await launch(operation, [], scope, execute);
     return [];
   }
-  const targets = await shellTargets(operation, plan.paths, scope);
-  // cp/mv to a directory select an implicit child. Following an output link can escape the root.
-  const unsafe = targets.find(t => t.kind === 'symlink' || t.kind === 'dir');
-  if (plan.overwrite && unsafe) throw new DeleteApprovalError('INVALID_PATH', unsafe.realPath, 'Indirect overwrite');
-  await askDeleteApproval({ mode: 'targets', targets }, scope);
   if (plan.splitPrefix) {
     return runSeparate(scope, targets, execute, target => ({
       ...operation, command: plan.splitPrefix + " '" + target.realPath.replaceAll("'", "'\\''") + "'",
@@ -66,14 +85,31 @@ async function runShell(operation: Shell, scope: DeleteScope, execute: NativeExe
   return targets.map(t => ({ path: t.requestedPath, status: 'deleted' as const }));
 }
 
-export function createNativeDeleteHook(scope: DeleteScope): NativeDeleteHook {
-  return async (operation, execute) => {
+function checkShellDirectory(requested: Shell, canonical: Shell, scope: DeleteScope, execute: NativeExecution): NativeExecution {
+  return async (operation, targets) => {
+    // The live CLI releases its original call, so check the original directory spelling.
+    const current = await realpath(requested.cwd).catch(() => undefined);
+    if (current !== canonical.cwd) throw new DeleteApprovalError('CHANGED', requested.cwd, 'Working directory changed');
+    if (scope.signal.aborted) throw new DeleteApprovalError('CANCELLED', '', 'Turn ended');
+    await execute(operation, targets);
+  };
+}
+
+export function createNativeDeleteHook(scope: DeleteScope, { wholeCall = false }: { wholeCall?: boolean } = {}): NativeDeleteHook {
+  return async (requested, execute) => {
     try {
-      if (operation.kind === 'shell') return await runShell(operation, scope, execute);
-      if (!operation.paths.length) throw new DeleteApprovalError('INVALID_PATH', '', 'No targets');
-      const source = { kind: 'native' as const, tool: operation.tool };
-      const targets = await Promise.all(operation.paths.map(requestedPath => resolveDeleteTarget({ requestedPath, source }, scope)));
-      await askDeleteApproval({ mode: 'targets', targets }, scope);
+      const operation = await canonicalOperation(requested);
+      const release = requested.kind === 'shell' && operation.kind === 'shell'
+        ? checkShellDirectory(requested, operation, scope, execute) : execute;
+      const proposal = await proposalFor(operation, scope);
+      if (proposal) await askDeleteApproval(proposal, scope);
+      const targets = proposal?.mode === 'targets' ? [...proposal.targets] : [];
+      // A live protocol can only release the original call. Check the entire set first.
+      if (wholeCall) {
+        await launch(operation, targets, scope, release);
+        return [];
+      }
+      if (operation.kind === 'shell') return await runShell(operation, targets, scope, release);
       return await runSeparate(scope, targets, execute, target => ({ ...operation, paths: [target.realPath] }));
     } catch (error) {
       return [failure(error)];

@@ -1,7 +1,7 @@
 import { launchChild } from '@jini-ai/platform/process';
 import type { ChildProcess, StdioOptions } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
+import { resolveLiveChatCapability, type RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { CommandInvocation } from '@jini-ai/core/contracts/runtime';
 import { errorMessageOf } from '@jini-ai/core/primitives';
 import type { ProcessSpawnPort } from '../ports/process.js';
@@ -170,7 +170,19 @@ async function acquireLiveTurn(admission: Parameters<NonNullable<ExecutorScope['
   const { scope, staged: { prepared: { admitted: { input } } } } = admission;
   const warm = scope.warm!;
   const kept = input.liveChat || input.warmChat ? await warm.acquire(admission) : undefined;
-  return kept ?? (scope.options.personalToolApproval ? warm.singleTurn(admission) : undefined);
+  if (kept || (!scope.options.personalToolApproval && !scope.options.nativeDeleteApproval)) return kept;
+  const turn = await warm.singleTurn(admission);
+  if (!turn) requireNativeHook(scope, admission.staged);
+  return turn;
+}
+
+// A plain one-shot process cannot hold a native action for a card.
+function requireNativeHook(scope: ExecutorScope, staged: StagedLaunch) {
+  const { input, def } = staged.prepared.admitted;
+  const browser = scope.options.personalToolApproval && input.chromeIntegration && staged.invocation.args.includes('--chrome');
+  const { transport } = resolveLiveChatCapability({ def });
+  const deletes = scope.options.nativeDeleteApproval && ['claude-stream-json', 'codex-app-server'].includes(transport);
+  if (browser || deletes) throw new Error('Native approval requires a working tool hook.');
 }
 
 function asksOverAcp({ personalServers, prepared }: StagedLaunch, turn: LiveTurn | undefined) {

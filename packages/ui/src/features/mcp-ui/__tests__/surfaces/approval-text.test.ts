@@ -110,3 +110,25 @@ describe('message text on approval cards', () => {
     expect(body('@media screen {\n  .a:hover { color: red; }\n}').querySelector('.mcpui-detail-code')).not.toBeNull();
   });
 });
+
+it('keeps routing complete past both limits and wraps literal body text in a scrollable preview', () => {
+  const bcc = Array.from({ length: 30 }, (_, index) => `recipient${index}@example.org`);
+  const subject = '<b>Meeting</b>' + 's'.repeat(450);
+  const message = '<p>Hello</p>\n'.repeat(40);
+  const input = { ...Object.fromEntries(bcc.map((_, index) => [`key${index}`, index])), bcc, subject, message };
+  for (const details of [[], [{ label: 'Action', value: 'Send' }]]) {
+    const spec = toolApprovalConfirmation({ descriptor: { id: 'send' }, input, locale: 'en', details });
+    const doc = parse(renderConfirmationDocument({ title: spec.title, details: spec.details, detailDisclosure: spec.detailDisclosure!,
+      confirm: { label: 'Send', toolName: 't', params: {} } }));
+    const preview = doc.querySelector<HTMLElement>('.mcpui-detail-preview')!;
+    expect(preview.textContent).toBe(message);
+    expect(preview.style.overflowY).toBe('auto');
+    expect(preview.style.maxHeight).toBeTruthy();
+    expect(preview.querySelector('p')).toBeNull();
+    expect(preview.closest('details')?.querySelector('.mcpui-detail-full')?.textContent).toBe(message);
+    const open = visibleText(doc);
+    expect(open).toContain(bcc.join(', '));
+    expect(open).toContain(subject);
+    expect(open).toContain(message);
+  }
+});

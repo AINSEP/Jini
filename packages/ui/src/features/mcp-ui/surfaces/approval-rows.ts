@@ -1,20 +1,15 @@
 /** Which tool arguments an approval card shows without a click. Nobody should approve text they have not seen. */
 import type { SurfaceDetail } from '@jini-ai/core/contracts/cards';
 import { approvalText } from '@jini-ai/core/contracts/site/approval-i18n';
-import { redactValue } from '@jini-ai/core/redaction';
+import { approvalArgumentKind } from '@jini-ai/core';
 import { isHtml, surfaceDetailLabel } from './structured-details.js';
 
 const MAX_ROWS = 12;
-const MESSAGE_NAMES: ReadonlySet<string> = new Set(['body', 'html', 'message', 'content', 'text']);
 const ENTITIES: Readonly<Record<string, string>> = { '&nbsp;': ' ', '&amp;': '&', '&quot;': '"', '&#39;': "'" };
 
 type Labels = Readonly<Record<string, string>>;
 /** One argument: `parts` are the texts a person has to see for it to count as shown. */
 type Field = { path: string; value: unknown; parts: readonly string[] };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
 
 function copy({ locale, key, count }: { locale: string; key: string; count: number }, _options = {}): string {
   return approvalText({ locale, key: count === 1 ? key.replace(/s$/, '') : key }).replace('{count}', String(count));
@@ -22,32 +17,6 @@ function copy({ locale, key, count }: { locale: string; key: string; count: numb
 
 function nameWords({ name }: { name: string }, _options = {}): string[] {
   return name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-}
-
-/** Asks the core redactor about the name and its last words, so `smtpPassword` counts like `password`. */
-function isSecretName({ name }: { name: string }, _options = {}): boolean {
-  const words = nameWords({ name });
-  return [name, words.slice(-1).join('_'), words.slice(-2).join('_')].some((candidate) => {
-    const label = candidate.replace(/(secret|cookie|password)s$/i, '$1');
-    return Object.values(redactValue({ value: { [label]: 'x' } }) as object)[0] !== 'x';
-  });
-}
-
-/** Booleans and missing values say nothing about a secret, so they stay readable. */
-function isHideable(value: unknown): boolean {
-  return value !== null && value !== undefined && value !== '' && typeof value !== 'boolean';
-}
-
-/** A copy of the input, safe to display: values under secret-like names become their length.
- * @complexity O(n) in the input size. */
-export function hideSecrets({ value, locale, name = '' }: { value: unknown; locale: string; name?: string }, _options = {}): unknown {
-  if (name && isHideable(value) && isSecretName({ name })) {
-    const length = Array.from(typeof value === 'object' ? JSON.stringify(value) : String(value)).length;
-    return copy({ locale, key: 'Hidden value, {count} characters', count: length });
-  }
-  if (Array.isArray(value)) return value.map((item) => hideSecrets({ value: item, locale, name }));
-  if (!isRecord(value)) return value;
-  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, hideSecrets({ value: item, locale, name: key })]));
 }
 
 function shownText({ value }: { value: unknown }, _options = {}): string {
@@ -106,7 +75,7 @@ function fieldRows({ field, labels, locale }: { field: Field; labels: Labels; lo
   const { path, value } = field;
   const label = path ? surfaceDetailLabel({ key: path, path, labels }) : approvalText({ locale, key: 'Input' });
   const name = path.split('.').filter((part) => !/^\d+$/.test(part)).pop() ?? '';
-  if (typeof value !== 'string' || !isHtml({ value }) || !MESSAGE_NAMES.has(nameWords({ name }).pop() ?? '')) return [{ label, value }];
+  if (typeof value !== 'string' || !isHtml({ value }) || nameWords({ name }).pop() !== 'html') return [{ label, value }];
   const readable = readableText({ html: value });
   return [...(readable ? [{ label, value: readable }] : []), { label, value }];
 }
@@ -144,10 +113,14 @@ function afterHostRows(
   ];
 }
 
-/** Up to {@link MAX_ROWS} fields in input order; long texts are picked first so a message is not the one dropped. */
+/** The row budget only limits secondary arguments. A recipient must never disappear past the cutoff. */
 function pickFields({ all }: { all: readonly Field[] }, _options = {}): Field[] {
   const rank = (field: Field): number => Number(field.parts.some((text) => isLongText({ text })));
-  const picked = new Set([...all].sort((a, b) => rank(b) - rank(a)).slice(0, MAX_ROWS));
+  const picked = new Set(all.filter(field => approvalArgumentKind({ path: field.path })));
+  for (const field of [...all].sort((a, b) => rank(b) - rank(a))) {
+    if (picked.size >= MAX_ROWS) break;
+    picked.add(field);
+  }
   return all.filter((field) => picked.has(field));
 }
 
@@ -165,4 +138,31 @@ export function approvalRows(
     details: picked.flatMap((field) => fieldRows({ field, labels, locale })),
     ...(rest ? { more: copy({ locale, key: '{count} more fields', count: rest }) } : {}),
   };
+}
+
+type ApprovalRow = SurfaceDetail & { approvalKind?: 'header' | 'body' };
+
+/** Match by the original path even when schema titles are translated. Host summaries can
+ * mention a value in passing or fold it inside another row, so only whole rows count here. */
+export function confirmationRows({ details, input }: {
+  details: readonly SurfaceDetail[]; input: SurfaceDetail | undefined;
+}): ApprovalRow[] {
+  if (!input) return [...details];
+  const rows: ApprovalRow[] = details.map(detail => {
+    const kind = approvalArgumentKind({ path: detail.label });
+    return kind ? { ...detail, approvalKind: kind } : { ...detail };
+  });
+  // Generic approvals carry the redacted input and schema labels together.
+  // Federated rows already use the argument paths as labels.
+  if (!input.labels) return rows;
+  const byValue = new Map(rows.map(row => [JSON.stringify([row.label, row.value]), row]));
+  for (const { path, value } of fields({ value: input.value })) {
+    const approvalKind = approvalArgumentKind({ path });
+    if (!approvalKind || typeof value !== 'string') continue;
+    const label = surfaceDetailLabel({ key: path, path, labels: input.labels });
+    const match = byValue.get(JSON.stringify([label, value]));
+    if (match) match.approvalKind = approvalKind;
+    else rows.push({ label, value, approvalKind });
+  }
+  return rows;
 }

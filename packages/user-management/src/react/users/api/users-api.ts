@@ -22,7 +22,7 @@ export function createUsersApi({ request, workspaceId }: UsersApiDeps, _optional
         body: JSON.stringify({ ...input, ...options }),
       } }),
     // SPEC-006 0.6.0 (users/roles/policies CRUD-completion amendment).
-    updateUser: ({ principalId }: { principalId: string }, options: { email?: string; username?: string } = {}) =>
+    updateUser: ({ principalId }: { principalId: string }, options: { email?: string | undefined; username?: string | undefined; expectedVersion?: number | undefined } = {}) =>
       request<{ user: AdminIdentityUser }>({ path: `/workspaces/${workspaceId}/users/${encodeURIComponent(principalId)}` }, { init: {
         method: "PATCH",
         body: JSON.stringify(options),

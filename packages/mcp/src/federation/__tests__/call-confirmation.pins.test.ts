@@ -286,3 +286,33 @@ describe("remember", () => {
     expect(diagnostics).toEqual([{ toolId: "mcp__service__send", choice: "always", stage: "webhook", error: deliveryError }]);
   });
 });
+
+test("opens nested routing and message fields while retaining the redacted arguments", () => {
+  const draft = { toRecipients: [{ address: "first@example.org" }, { address: "last@example.org" }],
+    subject: "s".repeat(500), bodyText: "first\nlast", attachments: ["draft.pdf"], smtpPassword: "private", priority: 2 };
+  const spec = buildFederatedCallConfirmSpec({ request: { ...request, arguments: { draft } }, messages: defaultFederationMessages, errorCode: "E" });
+  expect(spec.details.slice(2)).toEqual([
+    { label: "draft.toRecipients.0.address", value: "first@example.org" },
+    { label: "draft.toRecipients.1.address", value: "last@example.org" },
+    { label: "draft.subject", value: draft.subject }, { label: "draft.bodyText", value: draft.bodyText },
+    { label: "draft.attachments.0", value: "draft.pdf" },
+    { label: "draft.smtpPassword", value: "Hidden value, 7 characters" },
+    { label: "draft.priority", value: "2" },
+  ]);
+  expect(spec.detailDisclosure?.details[0]?.value).toEqual({ draft: { ...draft, smtpPassword: "Hidden value, 7 characters" } });
+  expect(JSON.stringify(spec)).not.toContain("private");
+});
+
+test("shows a file-upload step next to a text step in the main approval rows", () => {
+  const file = "shared/reviews/quarterly-operations-summary-for-the-upcoming-meeting.pdf";
+  const upload = { action: "file_upload", paths: [file] };
+  const steps = [{ action: "type", text: "draft" }, upload];
+  const spec = buildFederatedCallConfirmSpec({ request: { ...request, arguments: { steps } },
+    messages: defaultFederationMessages, errorCode: "E" });
+  expect(spec.details.slice(2)).toEqual([
+    { label: "steps.0.action", value: "type" },
+    { label: "steps.0.text", value: "draft" },
+    { label: "steps.1.action", value: "file_upload" },
+    { label: "steps.1.paths.0", value: file },
+  ]);
+});

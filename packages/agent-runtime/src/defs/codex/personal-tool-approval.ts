@@ -116,14 +116,16 @@ function askPluginServers(overrides: Frame, config: Frame, servers: readonly Cod
  * The `thread/start` and `thread/resume` fields that make Codex ask. `config` is the `config/read`
  * result. Undefined when a name can not be written as a config path.
  */
-export function codexAskingThreadParams({ config, hostServerName, pluginServers = [] }: {
-  config: unknown; hostServerName: string; pluginServers?: readonly CodexPluginServer[];
+export function codexAskingThreadParams({ config, hostServerName, pluginServers = [], nativeDeletes = false }: {
+  config: unknown; hostServerName: string; pluginServers?: readonly CodexPluginServer[]; nativeDeletes?: boolean;
 }): Frame | undefined {
   const overrides: Frame = {};
   const read = table(config);
   const covered = askServers(overrides, read, hostServerName) && askApps(overrides, read)
     && askPluginServers(overrides, read, pluginServers);
-  return covered ? { approvalPolicy: ASKING_POLICY, approvalsReviewer: 'user', config: overrides } : undefined;
+  const approvalPolicy = nativeDeletes
+    ? { granular: { ...ASKING_POLICY.granular, sandbox_approval: true, rules: true } } : ASKING_POLICY;
+  return covered ? { approvalPolicy, approvalsReviewer: 'user', config: overrides } : undefined;
 }
 
 type Rpc = (method: string, params: Frame) => Promise<unknown>;

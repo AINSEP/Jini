@@ -16,6 +16,7 @@ export interface FederatedConfirmationSpec {
   readonly title: string;
   readonly description: string;
   readonly details: readonly { readonly label: string; readonly value: string; readonly format?: "code" }[];
+  readonly detailDisclosure?: { readonly label: string; readonly details: readonly { readonly label: string; readonly value: unknown }[] };
   readonly warning: string;
   readonly danger: boolean;
   readonly confirmLabel: string;

@@ -1,3 +1,4 @@
+import { RecordVersionConflictError } from "@jini-ai/core/optimistic-concurrency";
 import type {
   AdminUser,
   AdminIdentityUser,
@@ -137,7 +138,12 @@ function createFakeUserWriteMethods({ users, options, requireUser, replaceUser }
     async updateUser(target, opts) {
       if (options.updateUserError) throw options.updateUserError;
       const current = requireUser(target.principalId);
-      return { user: replaceUser({ ...current, ...opts, username: opts?.username ?? current.username }) };
+      const { expectedVersion, ...fields } = opts ?? {};
+      if (expectedVersion !== undefined && expectedVersion !== current.version) {
+        throw new RecordVersionConflictError({ recordKind: "user", recordId: target.principalId, expectedVersion, currentVersion: current.version ?? null });
+      }
+      const next = current.version === undefined ? {} : { version: current.version + 1 };
+      return { user: replaceUser({ ...current, ...fields, username: fields.username ?? current.username, ...next }) };
     },
     async disableUser({ principalId }) {
       if (options.toggleStatusError) throw options.toggleStatusError;
