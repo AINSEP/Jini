@@ -527,6 +527,8 @@ Each kind has its own table, made with the first signal of that kind, so the fil
 and a host that sends none gains none. An error report that carries its `origin` or thrown value also gets a
 row of grouping facts: origin, type, code, file, function and group id. The thrown value itself is not stored.
 `minifiedOrigins` groups those origins' errors by operation instead of by file and function.
+A group leaves out the line number, so two different errors of one type from the same function (or from small
+callbacks inside it) share a group and are counted as one.
 
 `timings` on an opened store, or `createTraceObservabilityReader({ path })` from the `reader` entry, reads
 AI runs and totals, error groups, crashes, resource samples and series, freezes, jobs and totals, start-up

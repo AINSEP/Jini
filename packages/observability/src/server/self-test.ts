@@ -19,14 +19,14 @@ export interface ObservabilitySelfTestDependencies {
   readonly readError: NonNullable<ObservabilityReader['readError']>;
 }
 
-async function save({ reportError }: ObservabilitySelfTestDependencies, errorId: string): Promise<boolean> {
+async function save({ reportError }: ObservabilitySelfTestDependencies, errorId: string): Promise<void> {
   try {
-    return await reportError({
+    await reportError({
       error: new Error(`${MESSAGE} password=${SECRET} contact ${EMAIL}`),
       context: { operation: 'observability.self_test', incidentId: errorId, selfTest: true, origin: 'server' },
-    }) !== false;
+    });
   } catch {
-    return false;
+    // The read below is the answer: admitting a record does not mean it was written.
   }
 }
 
@@ -44,7 +44,7 @@ const check = (passed: boolean): ObservabilitySelfTestCheck => passed ? 'pass' :
 /** A pass has to prove the masking: the message text was saved and the made-up value is not in it. A
  * store that keeps no message text answers `not_checked`. */
 function masked(row: ErrorOccurrenceRow | null, value: string): ObservabilitySelfTestCheck {
-  if (row === null) return 'fail';
+  if (row === null) return 'not_checked';
   const text = JSON.stringify(row);
   if (text.includes(value)) return 'fail';
   return text.includes(MESSAGE) ? 'pass' : 'not_checked';
@@ -58,10 +58,10 @@ export async function runObservabilitySelfTest(
   required: ObservabilitySelfTestDependencies, _optional: Record<string, never> = {},
 ): Promise<ObservabilitySelfTestResult> {
   const errorId = mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') });
-  const saved = await save(required, errorId);
+  await save(required, errorId);
   const row = await lookUp(required, errorId);
   return {
-    errorId, saved: check(saved), readBack: check(row !== null),
+    errorId, saved: row === null ? 'not_checked' : 'pass', readBack: check(row !== null),
     secretMasked: masked(row, SECRET),
     emailMasked: masked(row, EMAIL),
   };

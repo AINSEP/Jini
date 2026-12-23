@@ -21,7 +21,7 @@ interface AdminTelemetryDeliveryStatus {
   errorClass?: string;
   statusCode?: number;
 }
-/** `not_checked`: the server saves no error message text, so masking was not proven. */
+/** `not_checked`: there was nothing to check, e.g. no row came back or no message text is saved. */
 export type AdminSelfTestCheck = "pass" | "fail" | "not_checked";
 
 /** `POST .../system/observability/self-test`: what became of one made-up error saved on the server. */

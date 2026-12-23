@@ -1,17 +1,17 @@
 /** @file What a self-test of error saving answers. */
 
-/** `not_checked`: the saved row holds no message text, so there was nothing to prove masking on. */
+/** `not_checked`: there was nothing to check it on. No row could be read back, or the row holds no message text. */
 export type ObservabilitySelfTestCheck = 'pass' | 'fail' | 'not_checked';
 
 export interface ObservabilitySelfTestResult {
   /** The id the made-up error was saved under. */
   readonly errorId: string;
-  /** The store admitted the error. */
+  /** The error reached the store. `not_checked` when no row came back, so nothing shows that it did. */
   readonly saved: ObservabilitySelfTestCheck;
   /** It was found again by its id. */
   readonly readBack: ObservabilitySelfTestCheck;
-  /** The saved message does not hold the made-up secret. Fails when the row could not be read. */
+  /** The saved message does not hold the made-up secret. */
   readonly secretMasked: ObservabilitySelfTestCheck;
-  /** The saved message does not hold the made-up email. Fails when the row could not be read. */
+  /** The saved message does not hold the made-up email. */
   readonly emailMasked: ObservabilitySelfTestCheck;
 }

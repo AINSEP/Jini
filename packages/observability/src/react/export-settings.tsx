@@ -130,7 +130,7 @@ function useSave(onSave: ExportSettingsControl['onSave']) {
       await onSave(settings);
       setState({ busy: false, saved: true });
     } catch (error) {
-      setState({ busy: false, failure: failureOf(error) });
+      setState({ busy: false, failure: failureOf(error, 'observability_export_save_failed') });
     }
   };
   return { state, save, reset: () => setState({ busy: false }) };

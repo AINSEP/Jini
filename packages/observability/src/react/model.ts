@@ -262,13 +262,13 @@ export interface ReadFailure {
   readonly errorId?: string;
 }
 
-/** A failure in its own words, with the code and id a report needs. */
-export function failureOf(error: unknown): ReadFailure {
+/** A failure in its own words, with the code and id a report needs. `uncoded` is the code of one without its own. */
+export function failureOf(error: unknown, uncoded = 'observability_read_failed'): ReadFailure {
   const { code, errorId, requestId } = (error ?? {}) as { code?: unknown; errorId?: unknown; requestId?: unknown };
   const id = errorId ?? requestId;
   return {
     message: error instanceof Error ? error.message : String(error),
-    code: typeof code === 'string' && code !== '' ? code : 'observability_read_failed',
+    code: typeof code === 'string' && code !== '' ? code : uncoded,
     ...(typeof id === 'string' && id !== '' ? { errorId: id } : {}),
   };
 }

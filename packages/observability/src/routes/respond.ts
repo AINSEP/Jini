@@ -74,8 +74,8 @@ export function toRoute(definition: RouteDefinition, { onError, origin }: RouteP
       try {
         const refused = method === 'POST' && origin !== undefined ? sameOriginRefusal({ request, origin }) : undefined;
         if (refused) return refused;
-        // A page posts to the ingress all day; a fast, successful post is not worth a row of its own.
-        const headers: Record<string, string> = access === 'ingest' ? { [QUIET_REQUEST_HEADER]: '1' } : {};
+        // A page reads and posts to the ingress all day; a fast, successful one is not worth a row of its own.
+        const headers: Record<string, string> = access === 'write' ? {} : { [QUIET_REQUEST_HEADER]: '1' };
         return jsonResponse({ status: 200, body: await answer(request) }, { headers });
       } catch (error) {
         return failureAnswer({ error, route: definition, onError });

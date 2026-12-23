@@ -236,11 +236,13 @@ Errors thrown before it attaches, while the frame loads, are missed. A WebAssemb
 `openDefaultLocalTrace` uses `better-sqlite3` unless the host gives its own `open` and `openReader`:
 
 ```ts
+import type { ObservabilityStoreOpener } from '@jini-ai/core/contracts/observability-module';
+import { openDefaultLocalTrace } from '@jini-ai/provider-plugins/observability-sqlite-trace/default';
 import {
   openSqliteTraceDatabase, openSqliteTraceReadConnection,
 } from '@jini-ai/provider-plugins/observability-sqlite-trace/load';
 
-const openStore = (required, options) => openDefaultLocalTrace(required, {
+const openStore: ObservabilityStoreOpener = (required, options) => openDefaultLocalTrace(required, {
   ...options, open: openSqliteTraceDatabase, openReader: openSqliteTraceReadConnection,
 });
 ```

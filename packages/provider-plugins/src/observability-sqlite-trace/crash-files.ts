@@ -62,9 +62,19 @@ function writeThenRename(target: string, text: string): void {
   }
 }
 
+/** A recursive mkdir can answer ENOENT on a read-only disk; a plain one names the real cause. */
+function ensureDirectory(directory: string): void {
+  try {
+    mkdirSync(directory, { recursive: true, mode: 0o700 });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    mkdirSync(directory, { mode: 0o700 });
+  }
+}
+
 /** Written whole or not at all. */
 export function writeCrashFile({ directory, name, text }: { directory: string; name: string; text: string }): void {
-  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  ensureDirectory(directory);
   const waiting = names(directory).filter(entry => entry.endsWith('.json'));
   if (!waiting.includes(name) && waiting.length >= MAX_WAITING_CRASHES) throw new CrashLimitError();
   writeThenRename(join(directory, name), text);

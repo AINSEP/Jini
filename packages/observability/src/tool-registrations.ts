@@ -41,7 +41,7 @@ export function createObservabilityAgentToolCatalog(_required: ObservabilityCata
 Use when: An admin wants to verify that error saving and masking work on this server.
 Don't use when: You want to read existing runtime errors or server output — use system_read_server_logs instead. It does not test whether an outside telemetry provider receives anything.
 Arguments: Takes no arguments; omit input or pass an empty object {}.
-Returns: { errorId, saved, readBack, secretMasked, emailMasked }, each check "pass", "fail" or "not_checked". "not_checked" means the server saves no error message text, so masking was not proven.
+Returns: { errorId, saved, readBack, secretMasked, emailMasked }, each check "pass", "fail" or "not_checked". "not_checked" means there was nothing to check: no row came back (readBack is then "fail"), or the server saves no error message text, so masking was not proven.
 Side effects: Saves one marked error row on this server (no confirmation needed). The row is left out of error lists, counts, alerts and export. Nothing is sent outside: no exporter, analytics or metric.
 Fails when: Input is not an object or contains any keys (ToolInputError), the self-test is unavailable on this server (ToolInputError), the caller lacks admin system.write permission (OBSERVABILITY_FORBIDDEN), or the AbortSignal is aborted.
 Keywords: self-test, test error saving, verify observability. Examples: "Check that error tracking is working." / "Are secrets masked in saved errors?"`,
