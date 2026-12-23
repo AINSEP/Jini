@@ -1,6 +1,5 @@
 import type { TranslationDict } from '../types.js';
-import { SETTINGS_DIALOG_ES   'Could not save instructions.': "Could not save instructions.",
-} from './settings-dialog.es.js';
+import { SETTINGS_DIALOG_ES } from './settings-dialog.es.js';
 
 // Notification preferences use semantic IDs. Other settings keys are English copy.
 // Read-only: only consulted by `.get` while building the dictionary below.
