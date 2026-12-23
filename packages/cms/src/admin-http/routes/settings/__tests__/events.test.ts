@@ -192,3 +192,20 @@ it("rejects an overlapping poll and clears every timer once both feed grants are
   expect(clear.mock.calls).toEqual([[{ timer: 1_000 }], [{ timer: 25_000 }], [{ timer: 30_000 }]]);
   expect(work.size).toBe(0);
 });
+
+it("says whether a position is replayed, and gives a page without one a workspace-scoped id", async () => {
+  const readRevisions = vi.fn(async ({ sinceSeq }: { sinceSeq: number }) =>
+    [3, 7].filter((seq) => seq > sinceSeq).slice(0, 1).map((seq) => ({ seq } as SettingRevisionRecord)));
+  const connect = async (lastEventId: string | undefined) => {
+    const write = vi.fn<(required: { frame: string }) => void>();
+    await settingsEventsRoute.open({ workspaceId: "w", initialAccess: { settings: true, preview: false }, lastEventId, afterRevision: undefined, ports: {
+      writeHead: () => {}, write, end: () => {}, onClose: () => {}, schedule: ({ ms }) => ms, clear: () => {},
+      readHead: async () => 900, readRevisions, collect: async () => ({ namespaces: [], cursor: 0 }),
+      reauthorize: async () => ({ settings: true, preview: false }), previewTick: () => {}, report: () => {}, headFailureText: "unavailable",
+    } }, { announceResume: true });
+    return write.mock.calls.slice(1).map(([required]) => required.frame);
+  };
+  expect(await connect("7")).toEqual(['event: settings-resume\ndata: {"replayed":true}\n\n']);
+  expect(await connect(undefined)).toEqual(['id: 7\nevent: settings-resume\ndata: {"replayed":false}\n\n']);
+  expect(await connect("901")).toEqual(['id: 7\nevent: settings-resume\ndata: {"replayed":false}\n\n']);
+});
