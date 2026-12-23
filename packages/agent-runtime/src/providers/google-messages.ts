@@ -516,18 +516,20 @@ async function runSingleGoogleRequest(
   };
 
   let earlyEnd: GoogleTurnEndReason | undefined;
-  for await (const frame of decodeSseStream({ source: body })) {
-    const data = parseSseJsonRecord({ raw: frame.data });
-    // A malformed/empty keep-alive frame, or a non-object payload, carries nothing to process.
-    const outcome = data ? processGoogleFrame({ state, data, onEvent }, { deferUsage: true }) : null;
-    if (outcome?.action === 'end') {
-      earlyEnd = outcome.reason;
-      break;
+  try {
+    for await (const frame of decodeSseStream({ source: body })) {
+      const data = parseSseJsonRecord({ raw: frame.data });
+      // A malformed/empty keep-alive frame, or a non-object payload, carries nothing to process.
+      const outcome = data ? processGoogleFrame({ state, data, onEvent }, { deferUsage: true }) : null;
+      if (outcome?.action === 'end') {
+        earlyEnd = outcome.reason;
+        break;
+      }
     }
+  } finally {
+    // Publish one running total per request, even when the connection ends after a snapshot.
+    if (state.usage) onEvent({ type: 'usage', usage: state.usage });
   }
-
-  // Each stream reports running totals. Publish one snapshot per request, including tool rounds.
-  if (state.usage) onEvent({ type: 'usage', usage: state.usage });
   if (earlyEnd) emitEnd(earlyEnd);
   return { finishReason: state.finishReason, toolCalls: state.toolCalls, text: state.fullText };
 }
