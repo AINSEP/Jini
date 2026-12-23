@@ -267,7 +267,7 @@ async function handleNodeRequest(
   headers.set('content-length', String(Buffer.byteLength(parsed.text)));
   // Follow the listener's signal directly. Request signals follow their sources weakly,
   // so the intermediate Request may be collected while the handler is still running.
-  return handler(new Request(request, { body: parsed.text, headers, signal }));
+  return handler(new Request(request, { method: 'POST', body: parsed.text, headers, signal }));
 }
 
 function closeAfterUnreadPost(req: IncomingMessage, res: ServerResponse, bodyLimit: number | undefined): void {
