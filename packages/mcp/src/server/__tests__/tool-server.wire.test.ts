@@ -879,7 +879,15 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
     const titles = async () => (await client.listTools()).tools.map(tool => tool.annotations?.title);
     expect(await titles()).toEqual(expect.arrayContaining([retained.id, removed.id]));
     offline = true;
+<<<<<<< HEAD
     const reports = [{ connectionId: 'live', isPreset: false, report: { admitted: [{ toolId: retained.id }] } }] as unknown as Parameters<typeof refresh>[0];
+=======
+    const reports: Parameters<typeof refresh>[0] = [{ connectionId: 'live', isPreset: false, report: {
+      admitted: [{ toolId: retained.id, remoteName: 'retained', description: '', inputSchema: {},
+        writeAuthorized: false, writeShapedInputs: [], confirmation: 'none' }],
+      refused: [], allowlistedButAbsent: [], writeAllowedButNotAllowlisted: [],
+    } }];
+>>>>>>> origin/fix/review-0748
     await refresh(reports);
     expect(await titles()).toContain(retained.id);
     expect(await titles()).not.toContain(removed.id);
