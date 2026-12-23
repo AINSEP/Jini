@@ -54,7 +54,8 @@ describe('Google empty initial turn', () => {
     const calls: string[] = [];
     await runGoogleToolTurn({ ...required, onEvent: event => events.push(event) }, {
       baseUrl: 'http://127.0.0.1:1234', fetchImpl: responseFor({ frames: [
-        { candidates: [{ content: { parts: [{ text: 'Hello!' }, { functionCall: { name: 'lookup', args: {} } }] }, finishReason: 'MAX_TOKENS' }] },
+        { candidates: [{ content: { parts: [{ text: 'Hello!' }, { functionCall: { name: 'lookup', args: {} } }] } }] },
+        { candidates: [{ finishReason: 'MAX_TOKENS' }] },
         { usageMetadata: { totalTokenCount: 7 } },
       ] }),
       executeTool: async call => { calls.push(call.name); return { content: 'result' }; },
@@ -64,6 +65,7 @@ describe('Google empty initial turn', () => {
     expect(events.filter(event => event.type === 'text_delta')).toEqual([{ type: 'text_delta', delta: 'Hello!' }]);
     expect(events.at(-1)).toEqual({ type: 'end', reason: 'output_limit' });
     expect(calls).toEqual([]);
+    expect(events.filter(event => event.type === 'tool_use')).toEqual([]);
   });
 
   it('preserves tool-only turns whose host action is already the answer', async () => {

@@ -105,7 +105,7 @@ import { createTurnEndGuard, type TurnEndReason } from './turn-end-guard.js';
 import { createStrictToolRetry } from './openai-chat.js';
 import { type StrictToolRetryState } from './openai-chat-types.js';
 import type { ProviderToolSnapshotOptions, ProviderSchemaFallback } from './provider-tool-policy.js';
-import { toolLoopVerdict, providerToolLoopExitReason } from './tool-loop-verdict.js';
+import { emitPendingToolUseEvents, toolLoopVerdict, providerToolLoopExitReason } from './tool-loop-verdict.js';
 
 export interface GoogleTextPart {
   readonly text: string;
@@ -515,12 +515,16 @@ async function runSingleGoogleRequest(
     usage: null,
   };
 
+  // A later finish frame can invalidate parsed calls, so only forward them after the loop verdict.
+  const onFrameEvent = (event: GoogleTurnEvent) => {
+    if (event.type !== 'tool_use') onEvent(event);
+  };
   let earlyEnd: GoogleTurnEndReason | undefined;
   try {
     for await (const frame of decodeSseStream({ source: body })) {
       const data = parseSseJsonRecord({ raw: frame.data });
       // A malformed/empty keep-alive frame, or a non-object payload, carries nothing to process.
-      const outcome = data ? processGoogleFrame({ state, data, onEvent }, { deferUsage: true }) : null;
+      const outcome = data ? processGoogleFrame({ state, data, onEvent: onFrameEvent }, { deferUsage: true }) : null;
       if (outcome?.action === 'end') {
         earlyEnd = outcome.reason;
         break;
@@ -724,10 +728,13 @@ export async function runGoogleToolTurn(requiredArgs: Pick<GoogleTurnOptions, "a
 
     const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => turnExitReason(outcome, toolTurns) });
     if (verdict.stop || !executeTool) {
+      // Hosts without an executor still receive calls from a normally completed request.
+      if (!executeTool && verdict.emit === 'stop') emitPendingToolUseEvents({ toolCalls: outcome.toolCalls, onEvent: options.onEvent });
       if (verdict.emit) emitEnd(verdict.emit);
       break;
     }
     toolTurns += 1;
+    emitPendingToolUseEvents({ toolCalls: outcome.toolCalls, onEvent: options.onEvent });
 
     const modelParts = buildGoogleAssistantParts({ text: outcome.text, toolCalls: outcome.toolCalls });
     const { functionResponseParts, followUpParts } = await executeGoogleToolCalls({ executeTool: executeTool, calls: outcome.toolCalls, onEvent: options.onEvent });
