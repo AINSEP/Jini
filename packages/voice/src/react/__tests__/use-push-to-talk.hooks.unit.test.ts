@@ -197,6 +197,19 @@ describe("usePushToTalk recording lifecycle", () => {
     expect(onTranscript).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["NotAllowedError", "permission-denied", "[voice] Could not open the microphone: permission denied"],
+    ["NotReadableError", "open-failed", "[voice] Could not open the microphone"],
+  ])("logs a %s without its message and reports %s", async (name, micFailure, line) => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const capture = fakeCapture({ start: vi.fn().mockRejectedValue(new DOMException("private system message", name)) });
+    const { result } = await ready(capture);
+    act(result.current.startHold);
+    await waitFor(() => expect(result.current.micFailure).toBe(micFailure));
+    expect(logged).toHaveBeenCalledWith(line, { failureClass: expect.any(String) });
+    expect(JSON.stringify(logged.mock.calls)).not.toContain("private system message");
+  });
+
   it("shows a safe mic-denial indicator and can retry", async () => {
     const denied = fakeCapture({ start: vi.fn().mockRejectedValue(new DOMException("private system message", "NotAllowedError")) });
     const next = fakeCapture({ stopAndTranscribe: vi.fn().mockResolvedValue(transcript("retry worked")) });
