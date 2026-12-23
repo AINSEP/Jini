@@ -212,7 +212,7 @@ async function signInFromRefusal(
  * @throws An error with an `OAUTH_*` code when the URL guard or metadata discovery refuses an address.
  */
 export async function probeConnectorAuth(input: ProbeConnectorAuthInput): Promise<'oauth' | 'none'> {
-  if (!input.approvedPlainHttp) input.http.guard.assertSafeUrl({ raw: input.url, label: 'connector URL' });
+  input.http.guard.assertSafeUrl({ raw: input.url, label: 'connector URL' });
   const signal = AbortSignal.timeout(PROBE_TIMEOUT_MS);
   const response = await initialize(input, signal);
   if (isRedirect(response)) {

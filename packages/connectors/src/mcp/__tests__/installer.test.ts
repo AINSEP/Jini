@@ -179,7 +179,8 @@ interface SetupOptions {
   checkUrl?: McpFederationInstallerDeps['checkUrl'];
   redirectUri?: McpFederationInstallerDeps['redirectUri'];
   allowedToolNames?: readonly string[];
-  fetchFn?: McpFederationInstallerDeps['http']['fetchFn'];
+  fetchFn?: NonNullable<McpFederationInstallerDeps['http']>['fetchFn'];
+  omitDiscovery?: boolean;
 }
 
 const answering = (status: number, headers: Record<string, string> = { 'content-type': 'application/json' }) =>
@@ -203,8 +204,10 @@ function setup(options: SetupOptions = {}) {
     keyring,
     clock,
     ports,
-    http: { fetchFn: options.fetchFn ?? initialized, guard: { assertSafeUrl: ({ raw }) => new URL(raw) } },
-    discoverResourceMetadata: discoverProtectedResourceMetadata,
+    ...(options.omitDiscovery ? {} : {
+      http: { fetchFn: options.fetchFn ?? initialized, guard: { assertSafeUrl: ({ raw }) => new URL(raw) } },
+      discoverResourceMetadata: discoverProtectedResourceMetadata,
+    }),
     ...(options.checkConnection === undefined ? {} : { checkConnection: options.checkConnection }),
     ...(oauth === null ? {} : { oauth }),
     ...(options.allowLocal === undefined ? {} : { allowLocal: options.allowLocal }),
@@ -675,6 +678,13 @@ describe('hosted connector creation and resume', () => {
 
 describe('asking a server how it signs people in', () => {
   const pasted = { url: 'https://mcp.example/sse' };
+
+  it('allows declared modes without discovery ports and reports missing ports only when asked to probe', async () => {
+    const { installer } = setup({ omitDiscovery: true });
+    await expect(installer.connect({ listing: listing() })).resolves.toMatchObject({ status: 'connected' });
+    await expect(installer.connect(pasted)).rejects.toMatchObject({ code: 'CONNECTOR_PROBE_UNCONFIGURED' });
+    expect(await installer.list()).toHaveLength(1);
+  });
 
   it('starts sign-in for a pasted address that challenges', async () => {
     const { installer } = setup({ fetchFn: answering(401, { 'www-authenticate': 'Bearer realm="mcp"' }) });

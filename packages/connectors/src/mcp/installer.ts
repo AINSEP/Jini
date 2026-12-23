@@ -33,9 +33,9 @@ interface McpFederationInstallerOptions {
    * Outbound HTTP and URL policy, the same pair the sign-in service uses. A server that does not
    * state its sign-in is asked through these before anything is saved.
    */
-  readonly http: OAuthHttpPorts;
+  readonly http?: OAuthHttpPorts | undefined;
   /** Bind `discoverProtectedResourceMetadata` from `@jini-ai/oauth`; that same question may need it. */
-  readonly discoverResourceMetadata: DiscoverResourceMetadata;
+  readonly discoverResourceMetadata?: DiscoverResourceMetadata | undefined;
   /** The host's LAN policy for plain-http addresses. Defaults to `ports.allowLanHttp`. */
   readonly allowLanHttp?: HostedMcpStorePorts['allowLanHttp'];
   /** The host's sign-in service, when OAuth connectors are offered. */
@@ -178,9 +178,15 @@ async function beginOAuth({ deps }: InstallerContext, { serverId }: { serverId: 
   return { status: 'needs_auth', serverId, authUrl: authUrlOf({ start }) };
 }
 
-function probe({ deps, allowLanHttp }: InstallerContext, url: string): Promise<'oauth' | 'none'> {
+async function probe({ deps, allowLanHttp }: InstallerContext, url: string): Promise<'oauth' | 'none'> {
   const approvedPlainHttp = new URL(url).protocol === 'http:' && allowLanHttp?.({ url }) === true;
   const { http, discoverResourceMetadata } = deps;
+  if (!http || !discoverResourceMetadata) {
+    throw new ConnectorError({
+      code: 'CONNECTOR_PROBE_UNCONFIGURED',
+      message: 'This host has not configured remote connector discovery.',
+    });
+  }
   return probeConnectorAuth({ url, http, discoverResourceMetadata, approvedPlainHttp }).catch((error: unknown) => {
     throw signInError(error);
   });
