@@ -1,5 +1,7 @@
 ## 0.7.48
 
+- Tag new pagination cursors for the list that issued them and reject cursors tagged for another list. Existing untagged cursors can still resume pagination during an upgrade.
+
 - - `openAppTrace({ appName, dataDir, development })` opens a host's own SQLite trace file: on in
     development, off otherwise unless `enabled`, `metadata` capture outside development, database
     queries over 50 ms recorded one by one. It never throws.

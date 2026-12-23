@@ -1,5 +1,7 @@
 ## 0.7.48
 
+- Tag new pagination cursors for the list that issued them and reject cursors tagged for another list. Existing untagged cursors can still resume pagination during an upgrade.
+
 - Resume slow-run notices when personal tool approval times out, is withdrawn, or receives an answer.
 
 - Tools can look up names for the owner's confirmation card. A failed or slow lookup keeps the existing description and the approved input stays unchanged.

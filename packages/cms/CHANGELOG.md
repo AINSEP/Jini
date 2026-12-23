@@ -1,5 +1,7 @@
 ## 0.7.48
 
+- Tag new pagination cursors for the list that issued them and reject cursors tagged for another list. Existing untagged cursors can still resume pagination during an upgrade.
+
 - Plainer admin screens. The authentication intro and provider tabs say what signing in looks like today instead of developer notes. The form editor's provider and spam-protection notes are plain, translated and spaced. The own-key form no longer shows a red error before a key has been entered. Cookie consent lists a repeated finding once, with each file it was found in. A form submission shows the answers first and keeps its schema hash under "Technical details".
 
 - Store the same markup that was checked.
