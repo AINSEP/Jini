@@ -249,6 +249,9 @@ function ChatPaneControlNotices({ p, pane, surface, base, runtimeView, unavailab
       {pane.queuedMessageError && <div className="jini-chat-pane__error" role="alert">
         {t('Queued message could not be sent. Try Send now again.')} {pane.queuedMessageError.message}
       </div>}
+      {pane.conversation.retryError && <div className="jini-chat-pane__error" role="alert">
+        {t('Retry turn')}. {pane.conversation.retryError.message}
+      </div>}
       <ChatPaneStatusMessages
         chooseAgent={surface.embed ? undefined : { base }}
         unavailable={unavailable}

@@ -1580,6 +1580,25 @@ describe('ChatPane per-message queue', () => {
     expect(screen.getByRole('textbox')).toHaveValue('new draft');
   });
 
+  it('restores the original partial reply and reports a refused retry separately', async () => {
+    const transport = createFakeChatTransport();
+    transport.startRun = vi.fn<typeof transport.startRun>().mockRejectedValue(new Error('Replacement unavailable'));
+    const original: ChatMessage = {
+      id: 'interrupted-reply', role: 'assistant', content: 'Original partial reply', runStatus: 'canceled',
+      events: [{ kind: 'text', text: 'Original partial reply' }],
+    };
+    const messages: ChatMessage[] = [{ id: 'request', role: 'user', content: 'Original request' }, original];
+    const onMessagesChange = vi.fn<(messages: ChatMessage[]) => void>();
+    renderWithChatSurfaces(<ChatPane transport={transport} agents={agents}
+      initialMessages={messages} onMessagesChange={onMessagesChange} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Retry turn' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Replacement unavailable');
+    expect(screen.getByText('Original partial reply')).toBeInTheDocument();
+    expect(onMessagesChange).toHaveBeenLastCalledWith(messages);
+    expect(screen.getByRole('button', { name: 'Retry turn' })).toBeEnabled();
+    expect(transport.startRun).toHaveBeenCalledOnce();
+  });
+
   it('hides queue recovery controls while disabled and never starts another turn', async () => {
     const transport = createFakeChatTransport();
     const initialMessages: ChatMessage[] = [
