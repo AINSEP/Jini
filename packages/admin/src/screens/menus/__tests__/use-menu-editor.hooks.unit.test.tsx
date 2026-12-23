@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { publishContentRefresh } from "../../../shell/lib/content-refresh-bus.js";
 import { act, renderHook, waitFor } from "../../../__tests__/fetch-query-support.js";
 import { describe, expect, it, vi } from "vitest";
 import { useCachedLoader, useDirtyGuard, useFetchQuery } from "../../../react/kit.js";
@@ -315,4 +316,41 @@ it("does not save or copy while an existing menu has not been loaded yet", async
   expect(result.current.saving).toBe(false);
   await act(async () => finish({ menu: MENU }));
   expect(result.current.menu).toEqual(MENU);
+});
+
+it("refreshes a renamed menu by ID and returns to the list when it moves to Trash", async () => {
+  const port = createFakeMenusPort({ menus: [MENU] });
+  const navigate = vi.fn();
+  const dependencies = { port, navigate, t: (key: string) => key, kit: stubKit() };
+  const { result } = renderHook(() => useMenuEditor({ menuId: MENU.slug, dependencies }));
+  await waitFor(() => expect(result.current.menu).toEqual(MENU));
+  await port.updateMenuTree({ target: { id: MENU.id, expectedVersion: 1, items: [] }, options: { slug: "new", title: "New" } });
+  await act(async () => publishContentRefresh());
+  expect(result.current.title).toBe("New");
+  expect(result.current.menu?.version).toBe(2);
+  await port.trash({ id: MENU.id });
+  await act(async () => publishContentRefresh({ resources: ["menus"] }));
+  expect(navigate).toHaveBeenCalledWith("/menus", { replace: true });
+});
+
+it("keeps edits typed during a refresh and warns if the menu changes or disappears", async () => {
+  const port = createFakeMenusPort({ menus: [MENU] });
+  const navigate = vi.fn();
+  const missing = Object.assign(new Error("gone"), { status: 404 });
+  const kit = stubKit({ isApiError: (error): error is typeof missing => error === missing });
+  const dependencies = { port, navigate, t: (key: string) => key, kit };
+  const { result } = renderHook(() => useMenuEditor({ menuId: MENU.id, dependencies }));
+  await waitFor(() => expect(result.current.menu).toEqual(MENU));
+  let finish!: (value: { menu: typeof MENU }) => void;
+  port.getMenu = () => new Promise(resolve => { finish = resolve; });
+  act(() => publishContentRefresh());
+  act(() => result.current.setTitle({ next: "Draft" }));
+  await act(async () => finish({ menu: { ...MENU, version: 2, title: "Changed" } }));
+  expect(result.current.error).toContain("menu changed");
+  expect(result.current.menu?.version).toBe(1);
+  port.getMenu = vi.fn().mockRejectedValue(missing);
+  await act(async () => publishContentRefresh());
+  expect(result.current.error).toContain("no longer available");
+  expect(result.current.title).toBe("Draft");
+  expect(navigate).not.toHaveBeenCalled();
 });

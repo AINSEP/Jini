@@ -580,6 +580,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/admin/screens/taxonomy/taxonomy-i18n/taxonomy-merge-i18n` | `TAXONOMY_MERGE_I18N` | universal | — |
 | `@jini-ai/admin/screens/taxonomy/taxonomy-i18n/taxonomy-screen-i18n` | `TAXONOMY_SCREEN_I18N` | universal | — |
 | `@jini-ai/admin/screens/taxonomy/taxonomy-i18n/taxonomy-term-picker-i18n` | `TAXONOMY_TERM_PICKER_I18N`, `TAXONOMY_TERM_PICKER_ADD_I18N`, `TAXONOMY_TERM_PICKER_REVEAL_I18N` | universal | — |
+| `@jini-ai/admin/screens/themes/ThemeFileEditor` | `ThemeFileEditor` | browser | — |
 | `@jini-ai/admin/screens/trash/Trash` | `Trash`, `TrashProps` | browser | Tovu, Jenzi |
 | `@jini-ai/admin/screens/trash/api/trash-api` | `createTrashApi`, `TrashApiDeps` | universal | Tovu |
 | `@jini-ai/admin/screens/trash/hooks/trash-port.hooks` | `TrashPort` | universal | Tovu, Jenzi |

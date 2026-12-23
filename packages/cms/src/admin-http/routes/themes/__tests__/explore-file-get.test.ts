@@ -19,19 +19,19 @@ describe("themeFileGetRoute", () => {
 
   it("authorizes theme.set and reads the physical file through the injected reader", async () => {
     const { authorize, calls } = recordingAuthorize();
-    expect(await run(deps(), "pages/index.html", authorize)).toEqual({ ok: true, value: { path: "pages/index.html", content: "<!-- pages/index.html -->" } });
+    expect(await run(deps(), "pages/index.html", authorize)).toEqual({ ok: true, value: { path: "pages/index.html", content: "<!-- pages/index.html -->", hash: "d6e7e81e5545f72609c938ca5f88d110c891083c2afcf5f6ecf089104f5d92d5" } });
     expect(calls).toEqual([THEME_SET]);
   });
 
   it("answers an inherited template source read-only, without touching disk", async () => {
     let reads = 0;
     const d = deps(() => { reads += 1; return ""; });
-    expect(await run(d, "templates/base.liquid")).toEqual({ ok: true, value: { path: "templates/base.liquid", content: "{{ x }}", inherited: true, editable: false } });
+    expect(await run(d, "templates/base.liquid")).toEqual({ ok: true, value: { path: "templates/base.liquid", content: "{{ x }}", hash: "e52c737297f7dad622da7e58f5a16e7437f2716daccb4da859fc567ccd75c9a4", inherited: true, editable: false } });
     expect(reads).toBe(0);
     // An own-property check: a prototype key is not an inherited source.
-    expect(await run(d, "toString")).toEqual({ ok: true, value: { path: "toString", content: "" } });
+    expect(await run(d, "toString")).toEqual({ ok: true, value: { path: "toString", content: "", hash: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" } });
     const noInherited = { ...deps(), findTheme: () => ({ manifest: fakeTheme().manifest }) };
-    expect(await run(noInherited, "templates/base.liquid")).toEqual({ ok: true, value: { path: "templates/base.liquid", content: "<!-- templates/base.liquid -->" } });
+    expect(await run(noInherited, "templates/base.liquid")).toEqual({ ok: true, value: { path: "templates/base.liquid", content: "<!-- templates/base.liquid -->", hash: "fd98ebe9bd024821eb6224c317f1e4a0d71a9cdb123bdf71039e41ffca2bda91" } });
   });
 
   it("refuses an unknown theme 404, maps file errors and rethrows the rest", async () => {
