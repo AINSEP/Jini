@@ -19,6 +19,12 @@ describe("activateAssistantDaemon", () => {
     await expect(activateAssistantDaemon({ endpoint: "/host/activate" }, { request })).rejects.toThrow("Not ready\nDetails: HTTP 503; E1; d");
   });
 
+  it("keeps the server's next step and error ID", async () => {
+    const body = { error: "Port in use.", code: "E1", action: "Restart the site.", errorId: "ERR-1" };
+    const request = (() => Promise.resolve(Response.json(body, { status: 503 }))) as unknown as typeof fetch;
+    await expect(activateAssistantDaemon({ endpoint: "/host/activate" }, { request })).rejects.toThrow("Port in use. Restart the site.\nDetails: HTTP 503; E1; ERR-1");
+  });
+
   it("falls back to HTTP recovery guidance for a non-JSON refusal", async () => {
     const request = (() => Promise.resolve(new Response("<html>", { status: 502 }))) as unknown as typeof fetch;
     await expect(activateAssistantDaemon({ endpoint: "/host/activate" }, { request })).rejects.toThrow("returned HTTP 502");

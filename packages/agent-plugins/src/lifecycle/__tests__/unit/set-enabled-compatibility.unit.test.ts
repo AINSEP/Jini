@@ -44,6 +44,24 @@ async function withHarness(run: (h: { api: ReturnType<typeof createAgentPluginLi
 
 const toggle = (pluginId: string, enabled: boolean) => ({ workspaceId, pluginId, enabled, actor: 'operator:alice' });
 
+test('a toggle without dependency warnings reads only the target manifest', async () => {
+  await withHarness(async ({ context, install }) => {
+    await install('target');
+    await install('other');
+    const manifests: string[] = [];
+    const { readFile } = context.filesystem;
+    const module = createSetEnabledModule({ ...context, filesystem: { ...context.filesystem, readFile: (async (...args: Parameters<typeof readFile>) => {
+      const file = String(args[0]);
+      if (path.basename(file) === 'plugin.json') manifests.push(file);
+      return readFile(...args);
+    }) as typeof readFile } });
+    expect(await module.setAgentPluginEnabled(toggle('target', false), { includeDependencyWarnings: false }))
+      .toEqual({ pluginId: 'target', enabled: false });
+    expect(manifests).toHaveLength(1);
+    expect(manifests[0]?.split(path.sep)).toContain('target');
+  });
+});
+
 test('activation observers run only for committed transitions and cannot undo a toggle', async () => {
   await withHarness(async ({ api, context, workspaceRoot, install }) => {
     await install('observed');

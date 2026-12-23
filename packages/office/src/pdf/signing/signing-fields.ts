@@ -242,6 +242,18 @@ function planMarks({ draft, saved, marks, at, updates }: {
   }
 }
 
+/** Signing or finishing also dates the owner's empty "Date signed" boxes already on the page. */
+function planSigningDates({ fields, owned, finishing, updates, at, locale }: {
+  fields: PdfSigningField[]; owned: Owned; finishing: boolean | undefined; updates: SigningFieldUpdates; at: string; locale?: string | undefined;
+}) {
+  if (!finishing && ![...updates.values()].some(({ after }) => isMark(after.kind))) return;
+  const pending = (field: PdfSigningField) => field.kind === 'date' && !field.value && !updates.has(field.id)
+    && dateSignedLabel.test(field.label ?? 'Date signed') && owned(field);
+  for (const before of fields.filter(pending)) {
+    updates.set(before.id, { before, after: { ...before, value: fieldValue(before, localSigningDate(at), at, locale) } });
+  }
+}
+
 /** Build a single draft revision, without persisting a partial batch if any field fails validation. */
 export function planSigningBatch(current: PdfSigningDraft, saved: PdfSignatureAppearance | null, batch: SigningBatch, at: string, locale?: string): SigningBatchPlan {
   if (current.signedCopy) throw new CommandRefusal('INPUT', 'This signing draft has been finished.');
@@ -250,6 +262,8 @@ export function planSigningBatch(current: PdfSigningDraft, saved: PdfSignatureAp
   draft.fields = [...current.fields, ...placedFields({ current, batch, owned, at, locale })];
   const updates = planValues({ fields: current.fields, values: batch.values, owned: owned(draft.fields), at, locale });
   planMarks({ draft, saved, marks: batch.marks, at, updates });
+  // Only boxes that were already there: placedValue has decided about the ones this batch adds.
+  planSigningDates({ fields: current.fields, owned: owned(draft.fields), finishing: batch.finish, updates, at, locale });
   draft.fields = draft.fields.map((field) => updates.get(field.id)?.after ?? field);
   return { draft: withUsedAppearances(draft), updates, created: new Map(draft.fields.slice(current.fields.length).map((field) => [field.id, field])) };
 }

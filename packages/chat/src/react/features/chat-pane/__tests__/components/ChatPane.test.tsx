@@ -11,6 +11,7 @@ import { createFakeChatTransport } from '../../../../hooks/testing/fake-transpor
 import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { ChatPane } from '../../components/ChatPane.js';
+import { useChatPane, type UseChatPaneResult } from '../../hooks/useChatPane.hooks.js';
 import { createTypedAnswerPoster } from '../../create-typed-answer-poster.js';
 import { CHAT_PANE_STYLES } from '../../styles.js';
 import type { ChatPaneActivity, ChatPaneAgent, ChatPaneComposerHandle, ChatPaneRunContextInput, DeliverTypedAnswer } from '../../types.js';
@@ -1520,6 +1521,47 @@ describe('ChatPane accepted input recording', () => {
 
 // MOVE: Owner regression, 2026-10-20: preserve each submitted message and the screenshot's owner,
 // while delivery remains one paid run. Inspect rendered bubbles as well as the transport payload.
+describe('ChatPane queue behind a host Stop', () => {
+  async function stopWithHeldReply(_required: {}, { queuedBefore }: { queuedBefore?: string } = {}) {
+    const transport = createFakeChatTransport();
+    let confirm!: () => void;
+    const confirmed = new Promise<void>(resolve => { confirm = resolve; });
+    transport.stopRun = () => confirmed;
+    let pane!: UseChatPaneResult;
+    renderWithChatSurfaces(<ChatPane transport={transport} agents={agents} initialDraft="first turn"
+      useChatPaneHook={options => (pane = useChatPane(options))} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(transport.calls).toHaveLength(1));
+    const submit = (value: string) => {
+      fireEvent.change(screen.getByRole('textbox'), { target: { value } });
+      fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
+    };
+    if (queuedBefore !== undefined) submit(queuedBefore);
+    let stopping!: Promise<void>;
+    act(() => { stopping = pane.conversation.cancelAndWait(); });
+    submit('after the stop');
+    await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue(''));
+    expect(transport.calls).toHaveLength(1);
+    await act(async () => { confirm(); await stopping; });
+    return { transport };
+  }
+
+  it('sends a message submitted after the stop request once the reply stops', async () => {
+    const { transport } = await stopWithHeldReply({});
+    await waitFor(() => expect(transport.calls).toHaveLength(2));
+    expect(transport.calls[1]!.input.history.at(-1)?.content).toBe('after the stop');
+    expect(screen.queryByTestId('chat-pane-queued')).toBeNull();
+  });
+
+  it('holds the whole queue, in order, behind a message queued before the stop', async () => {
+    const { transport } = await stopWithHeldReply({}, { queuedBefore: 'before the stop' });
+    expect(screen.getAllByTestId('chat-pane-queued')).toHaveLength(2);
+    expect(transport.calls).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Continue queue' }));
+    expect(transport.calls[1]!.input.history.at(-1)?.content).toBe('before the stop\n\nafter the stop');
+  });
+});
+
 describe('ChatPane per-message queue', () => {
   async function queueOwnerMessages(_required: {}, { reporter, runContext }: { reporter?: Pick<ErrorReporter, 'record'>; runContext?: (input: ChatPaneRunContextInput) => Record<string, never> } = {}) {
     const transport = createFakeChatTransport();
@@ -1607,6 +1649,7 @@ describe('ChatPane per-message queue', () => {
     const onMessagesChange = vi.fn<(messages: ChatMessage[]) => void>();
     renderWithChatSurfaces(<ChatPane transport={transport} agents={agents}
       initialMessages={messages} onMessagesChange={onMessagesChange} />);
+    expect(screen.getByRole('button', { name: 'Retry turn' })).toHaveClass('jini-chat-recovery-action');
     await userEvent.click(screen.getByRole('button', { name: 'Retry turn' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Replacement unavailable');
     expect(screen.getByText('Original partial reply')).toBeInTheDocument();

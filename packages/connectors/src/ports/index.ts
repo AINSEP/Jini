@@ -69,6 +69,7 @@ export interface ConnectorScope {
 /**
  * The host-bound installation port: connect a listing or URL, list what is stored, disconnect one.
  * The trailing scope is passed only when the host gives one; an installer may ignore it.
+ * Connecting a listing whose address is already stored resumes that connection, not a second one.
  */
 export interface ConnectorInstaller {
   connect(request: { readonly listing: ConnectorListing } | { readonly url: string }, scope?: ConnectorScope): Promise<ConnectResult>;

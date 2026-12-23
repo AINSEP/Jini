@@ -78,3 +78,16 @@ test('aborted operations refuse before writing or reading', async () => {
   ]) await assert.rejects(call, { name: 'AbortError' });
   assert.deepEqual(await store.listByRange({ ...range, timeZone: 'America/Los_Angeles' }), [master]);
 });
+
+test('create publishes a change, and a failing subscriber does not fail the save', async () => {
+  const changes = [];
+  const failures = [];
+  const store = createCalendarStore({
+    publish(change) { changes.push(change); throw new Error('subscriber'); },
+    report: error => failures.push(error.message),
+  });
+  const created = await store.create({ event: day });
+  assert.deepEqual(changes, [{ type: 'calendar.event.changed', id: created.id, event: created }]);
+  assert.deepEqual(failures, ['subscriber']);
+  assert.deepEqual(await store.get({ id: created.id }), created);
+});

@@ -27,7 +27,7 @@ describe("SiteCard", () => {
     [".jini-site-card__placeholder", ["color: var(--jini-text-faint);"]],
     [".jini-site-card__details", ["color: var(--jini-text-faint);", "font-family: var(--jini-font-mono);"]],
     [".jini-site-card__status", ["color: var(--jini-text-faint);"]],
-    [".jini-site-card__status--running", ["color: var(--jini-accent);"]],
+    [".jini-site-card__status--running", ["color: var(--jini-accent-text);"]],
     [".jini-site-card__status--running .jini-site-card__status-dot", ["box-shadow: 0 0 0 3px var(--jini-accent-ring);"]],
     [".jini-site-card__status--busy, .jini-site-card__status--warning", ["color: var(--jini-warning);"]],
     [".jini-site-card__status--danger", ["color: var(--jini-danger);"]],
@@ -39,7 +39,7 @@ describe("SiteCard", () => {
     [".jini-site-list-toolbar__sort select", ["border: 1px solid var(--jini-border);", "border-radius: var(--jini-radius-sm);", "background-color: var(--jini-bg-panel);", "color: var(--jini-text);"]],
     [".jini-site-card__pin", ["border-radius: var(--jini-radius-sm);", "color: var(--jini-text-faint);"]],
     [".jini-site-card__pin:hover", ["background: var(--jini-bg-subtle);", "color: var(--jini-text);"]],
-    ['.jini-site-card__pin[aria-pressed="true"]', ["color: var(--jini-accent);"]],
+    ['.jini-site-card__pin[aria-pressed="true"]', ["color: var(--jini-accent-text);"]],
   ] as const)("themes %s through shared tokens", (selector, declarations) => {
     const css = readFileSync(`${__dirname}/../site-card.css`, "utf8");
     const rule = css.split(`${selector} {`)[1]!.split("}")[0];

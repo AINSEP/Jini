@@ -24,6 +24,7 @@ export const PLUGINS_DICT_PART_11: Record<string, Record<string, string>> = {
     "Saved — leave blank to keep": "저장됨 — 유지하려면 비워 두세요",
     "failed to load plugin settings": "플러그인 설정을 불러오지 못했습니다",
     "failed to save plugin settings": "플러그인 설정을 저장하지 못했습니다",
+    "These settings were changed elsewhere, so nothing was saved. Your entries are kept, and the other fields now show the latest saved values. Check them, then save again.": "이 설정이 다른 곳에서 변경되어 아무것도 저장되지 않았습니다. 입력한 내용은 유지되며 다른 항목에는 최신 저장 값이 표시됩니다. 확인한 후 다시 저장하세요.",
     "Custom…": "사용자 지정…",
     "Custom {label}": "사용자 지정 {label}",
     // Agent Plugin compatibility, dependents and explicit update (2026-10-21).

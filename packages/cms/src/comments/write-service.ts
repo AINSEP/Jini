@@ -7,7 +7,8 @@ import { nowIso as clockNowIso } from "@jini-ai/core/primitives";
  * the repo itself, one layer up.
  */
 import type { Clock as ClockPort, IdGenerator as IdGeneratorPort, UUID } from "@jini-ai/core/primitives";
-import type { OutboxPort } from "@jini-ai/core/contracts/events";
+import { checkedMutationActor } from "../core/mutation-actor.js";
+import type { MutationActor, OutboxPort } from "@jini-ai/core/contracts/events";
 import type { CommentHookRegistry } from "./hooks.js";
 import type { CommentEventName, CommentRepoPort } from "./ports.js";
 import type { CommentRecord, CommentStatus, ModerationAction, ModerationLogEntry } from "./types.js";
@@ -100,7 +101,7 @@ const EVENT_NAME_BY_ACTION: Partial<Record<ModerationAction, CommentEventName>> 
 // `Record<string, unknown>`-compatible index signature for a FRESH literal argument.
 async function emitEvent(
   deps: CommentWriteServiceDeps,
-  required: { workspaceId: UUID; name: CommentEventName; commentId: UUID; entryId: UUID; status: CommentStatus }
+  required: { workspaceId: UUID; name: CommentEventName; commentId: UUID; entryId: UUID; status: CommentStatus; actor?: MutationActor | undefined }
 ): Promise<void> {
   await deps.outbox.enqueue({
     id: deps.idGen.newId(),
@@ -108,6 +109,7 @@ async function emitEvent(
     occurredAt: clockNowIso({ clock: deps.clock }),
     aggregateId: required.commentId,
     workspaceId: required.workspaceId,
+    ...(required.actor ? { actorId: required.actor.id, actor: required.actor } : {}),
     payload: { commentId: required.commentId, entryId: required.entryId, status: required.status },
   });
 }
@@ -120,6 +122,7 @@ export interface CommentWriteService {
     action: ModerationAction;
     toStatus: CommentStatus;
     actorPrincipalId: UUID;
+    actor?: MutationActor;
     /** The assistant's AI marker on the Trash row's `actor.pluginId` (2026-09-21, trash T4c) —
      *  unset by every non-assistant caller (the admin moderation route), so a human's own moderation
      *  stays human-only. Held here only for the transition into `trash` ({@link syncRemovalIndex});
@@ -128,7 +131,7 @@ export interface CommentWriteService {
     note: string | null;
   }, optional?: Record<string, never>): Promise<ModerationResult>;
 
-  purge(required: { workspaceId: UUID; id: UUID; actorPrincipalId: UUID; note: string | null }, optional?: Record<string, never>): Promise<ModerationResult>;
+  purge(required: { workspaceId: UUID; id: UUID; actorPrincipalId: UUID; note: string | null; actor?: MutationActor }, optional?: Record<string, never>): Promise<ModerationResult>;
 }
 
 /**
@@ -188,10 +191,12 @@ async function syncRemovalIndex(
 function createCommentPurger(deps: CommentWriteServiceDeps): Pick<CommentWriteService, 'purge'> {
   return {
     async purge(required) {
+      const { actor: vouched, ...repoRequired } = required;
+      const actor = checkedMutationActor({ principalId: required.actorPrincipalId, actor: vouched });
       const at = clockNowIso({ clock: deps.clock });
       const before = await deps.repo.findById({ workspaceId: required.workspaceId, id: required.id });
       const result = await deps.runInTransaction(async () => {
-        const purged = await deps.repo.purge({ ...required, at });
+        const purged = await deps.repo.purge({ ...repoRequired, at });
         // The row is gone for good, so its index row would otherwise outlive it and offer the Trash
         // screen a "Restore" that can never succeed. Same both-or-neither transaction as the
         // moderation path above.
@@ -206,7 +211,7 @@ function createCommentPurger(deps: CommentWriteServiceDeps): Pick<CommentWriteSe
           name: "comments.purged",
           commentId: required.id,
           entryId: before.entryId,
-          status: before.status,
+          status: before.status, actor,
         });
       }
 
@@ -222,7 +227,8 @@ export function createCommentWriteService(deps: CommentWriteServiceDeps, _option
       // moderation log, which has no `actorPluginId` column — spreading it in would be an excess
       // property on a fresh object literal (a real `tsc` error, not just a lint nit). The Trash's
       // `actor.pluginId` is a SEPARATE concern, carried only as far as `syncRemovalIndex` below.
-      const { actorPluginId, ...repoRequired } = required;
+      const { actorPluginId, actor: vouched, ...repoRequired } = required;
+      const actor = checkedMutationActor({ principalId: required.actorPrincipalId, actor: vouched });
       const at = clockNowIso({ clock: deps.clock });
       const result = await deps.runInTransaction(async () => {
         const applied = await deps.repo.applyModeration({ ...repoRequired, at });
@@ -247,7 +253,7 @@ export function createCommentWriteService(deps: CommentWriteServiceDeps, _option
           name: eventName,
           commentId: required.id,
           entryId: result.record.entryId,
-          status: result.record.status,
+          status: result.record.status, actor,
         });
       }
 

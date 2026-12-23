@@ -9,7 +9,8 @@ import { useI18n } from '../hooks/context.js';
 function usageStopReasonLabel(reason: string | undefined): string {
   const value = reason ?? '';
   if (/error|fail/i.test(value)) return 'Failed';
-  return /abort|interrupt|cancel|max_tokens|max_tool_turns|length|tool_use/i.test(value) ? 'Interrupted' : 'Done';
+  if (/^(output_limit|max_tokens|max_output_tokens|length)$/i.test(value)) return 'Reply length limit reached';
+  return /abort|interrupt|cancel|max_tool_turns|tool_use/i.test(value) ? 'Interrupted' : 'Done';
 }
 
 function terminalUsageLabel(message: ChatMessage | undefined): string | undefined {
@@ -18,7 +19,7 @@ function terminalUsageLabel(message: ChatMessage | undefined): string | undefine
   if (message.runStatus === 'canceled') {
     return /stopped/i.test(terminalMessageNotice({ message }) ?? '') ? 'Stopped' : 'Canceled';
   }
-  if (message.runStatus === 'succeeded' && outputLimitNotice(message.events)) return 'Interrupted';
+  if (message.runStatus === 'succeeded' && outputLimitNotice(message.events) !== null) return 'Reply length limit reached';
   return undefined;
 }
 

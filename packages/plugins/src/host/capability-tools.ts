@@ -313,8 +313,10 @@ export interface PluginCapabilityTools<TPost extends PluginCapabilityPost, TDraf
   /** @agent-note Pure and synchronous; each registration is gate-wrapped, then approval-wrapped. */
   buildRegistrations(required: { sources: readonly PluginCapabilityToolSource[]; deps: PluginCapabilityToolDeps<TPost, TDraft>; applyApprovalPolicy: PluginCapabilityApprovalPort<TFamily> }, optional?: Record<string, never>): ToolRegistration[];
   /** @agent-note Loads, registers each field tool, then attaches executable contribution tools when a
-   *  contribution registry and a listable registry are present. */
-  registerEnabled(required: { registry: PluginCapabilityRegistryPort; deps: PluginCapabilityToolDeps<TPost, TDraft> & PluginCapabilitySourceDeps; applyApprovalPolicy: PluginCapabilityApprovalPort<TFamily> }, optional?: Record<string, never>): Promise<void>;
+   *  contribution registry and a listable registry are present. Resolves to that attachment: it stays
+   *  subscribed until disposed, so dispose it before registering again. Disposing removes only the
+   *  executable tools, not the field tools. */
+  registerEnabled(required: { registry: PluginCapabilityRegistryPort; deps: PluginCapabilityToolDeps<TPost, TDraft> & PluginCapabilitySourceDeps; applyApprovalPolicy: PluginCapabilityApprovalPort<TFamily> }, optional?: Record<string, never>): Promise<ReturnType<typeof attachPluginContributionTools> | void>;
 }
 
 /** The registry surface `registerEnabled` uses.
@@ -662,12 +664,12 @@ function executablePluginToolPorts<TPost extends PluginCapabilityPost, TDraft, T
 async function registerEnabledPluginCapabilityTools<TPost extends PluginCapabilityPost, TDraft, TFamily extends string>(host: PluginCapabilityToolsRequired<TPost, TDraft, TFamily>, 
   { registry, deps, applyApprovalPolicy }: { registry: PluginCapabilityRegistryPort; deps: PluginCapabilityToolDeps<TPost, TDraft> & PluginCapabilitySourceDeps; applyApprovalPolicy: PluginCapabilityApprovalPort<TFamily> },
   _optionalArgs: Record<string, never> = {},
-): Promise<void> {
+): Promise<ReturnType<typeof attachPluginContributionTools> | void> {
   const sources = await loadEnabledPluginCapabilityToolSources(host, deps);
   for (const registration of buildPluginCapabilityToolRegistrations(host, { sources, deps, applyApprovalPolicy })) {
     registry.register(registration);
   }
   if (deps.pluginContributions && (deps.executablePluginToolRegistry || (registry.has && registry.list))) {
-    attachPluginContributionTools({ ...executablePluginToolPorts(host, { deps, contributions: deps.pluginContributions }), registry: deps.executablePluginToolRegistry ?? registry as ToolRegistry });
+    return attachPluginContributionTools({ ...executablePluginToolPorts(host, { deps, contributions: deps.pluginContributions }), registry: deps.executablePluginToolRegistry ?? registry as ToolRegistry });
   }
 }

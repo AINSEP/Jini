@@ -69,6 +69,15 @@ describe('ExecutionTab', () => {
     expect(next.byok.apiKey).toBe(SYNTHETIC_API_KEY);
   });
 
+  it('names the key tab as the host asks and leaves the key field label alone', () => {
+    render(
+      <ExecutionTab config={config()} onConfigChange={vi.fn()} port={createFakeExecutionPort()} byokTabLabel="Cloud model" />,
+    );
+    expect(screen.getByRole('tab', { name: /Cloud model/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('tab', { name: /API key/ })).toBeNull();
+    expect(screen.getByLabelText(/^API key/)).toBeInTheDocument();
+  });
+
   it('renders protocol and gateway chip rows and adopts a preset on select', async () => {
     const onConfigChange = vi.fn();
     render(

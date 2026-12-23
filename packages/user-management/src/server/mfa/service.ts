@@ -79,13 +79,14 @@ function usableProof(proof: MfaPending | null, purpose: MfaPending['purpose'], n
   return proof !== null && proof.purpose === purpose && proof.expiresAt > nowMs && proof.attempts < 5;
 }
 
-async function openProofSecret(deps: OwnerMfaDeps, proof: MfaPending, sealedSecret: string): Promise<string> {
+/** Returns the failure instead of throwing it: this runs inside the transaction that spent the attempt. */
+async function openProofSecret(deps: OwnerMfaDeps, proof: MfaPending, sealedSecret: string): Promise<{ secret: string } | { failure: unknown }> {
   try {
-    return await deps.secrets.open({ ...proof, sealedSecret });
+    return { secret: await deps.secrets.open({ ...proof, sealedSecret }) };
   } catch (error) {
     // Enrollment has no saved authenticator to recover, so keep its original failure.
-    if (proof.purpose !== 'login') throw error;
-    throw new MfaSecretUnavailableError({}, { cause: error });
+    if (proof.purpose !== 'login') return { failure: error };
+    return { failure: new MfaSecretUnavailableError({}, { cause: error }) };
   }
 }
 
@@ -102,12 +103,13 @@ async function useProof<T>(required: Required<{ workspaceId: string; pendingToke
     const factor = purpose === 'login' ? await deps.store.factor(proof) : null;
     const sealedSecret = factor?.sealedSecret ?? proof.sealedSecret;
     if (!sealedSecret) return { ok: false as const };
-    const secret = await openProofSecret(deps, proof, sealedSecret);
-    const step = await deps.totp.verify({ secret, code: input.code, nowMs: deps.auth.clock.nowMs() });
+    const opened = await openProofSecret(deps, proof, sealedSecret);
+    if ('failure' in opened) return { ok: false as const, failure: opened.failure };
+    const step = await deps.totp.verify({ secret: opened.secret, code: input.code, nowMs: deps.auth.clock.nowMs() });
     if (step === null || (factor !== null && step <= factor.lastStep)) return { ok: false as const };
     return { ok: true as const, value: await complete(proof, step, { ...identity, factor }) };
   });
-  if (!result.ok) throw refused();
+  if (!result.ok) throw 'failure' in result ? result.failure : refused();
   return result.value;
 }
 

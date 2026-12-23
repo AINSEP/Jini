@@ -1,5 +1,5 @@
 /** Headless kinds and admission for the ECharts browser provider (multi-series, axis labels and number formats). */
-import type { ChartSpec, ChartValue } from '@jini-ai/core/contracts/charts';
+import { chartColumnValue, type ChartSpec, type ChartValue } from '@jini-ai/core/contracts/charts';
 
 export const ECHARTS_PROVIDER_ID = 'plugin.echarts';
 export const ECHARTS_KINDS = ['bar', 'line', 'area', 'pie', 'donut', 'scatter', 'stacked-bar'] as const;
@@ -31,17 +31,18 @@ function formatsSupported(spec: ChartSpec): boolean {
 }
 
 /** Every ring needs non-negative numbers and a positive total: an all-zero ring has no shares to draw.
- * ChartSpec shares category rows across series. A missing/null share means mismatched category coverage;
- * refuse it so the core table preserves the data instead of inventing zero shares or dropping categories.
+ * ChartSpec shares category rows across series. Keep the legacy refusal for a missing share unless
+ * that column declares how to draw missing data.
  * @complexity O(rows × series) time, O(rows) transient space; no I/O or mutation.
  */
 function partToWholeSupported({ spec }: { spec: ChartSpec }, _options: Record<string, never> = {}): boolean {
   return spec.series.every(({ key }) => {
-    const values = spec.data.map((row) => row[key]);
+    const values = spec.data.map((row) => chartColumnValue({ spec, key, value: row[key] }));
     return values.every((value) => {
       const candidate = { value };
+      if (value === null && spec.columns?.[key]?.missing === 'gap') return true;
       return isFiniteNumber(candidate) && candidate.value >= 0;
-    }) && values.some((value) => value !== 0);
+    }) && values.some((value) => typeof value === 'number' && value > 0);
   });
 }
 
@@ -49,9 +50,9 @@ function partToWholeSupported({ spec }: { spec: ChartSpec }, _options: Record<st
  * Scatter reads `categoryKey` as the numeric x of every point. */
 function axisSupported(spec: ChartSpec): boolean {
   const keys = spec.series.map(({ key }) => key);
-  const values = spec.data.flatMap((row) => keys.map((key) => row[key] ?? null));
+  const values = spec.data.flatMap((row) => keys.map((key) => chartColumnValue({ spec, key, value: row[key] }) ?? null));
   if (!values.every((value) => value === null || isFiniteNumber({ value })) || !values.some((value) => value !== null)) return false;
-  return spec.kind !== 'scatter' || spec.data.every((row) => isFiniteNumber({ value: row[spec.categoryKey!] }));
+  return spec.kind !== 'scatter' || spec.data.every((row) => isFiniteNumber({ value: chartColumnValue({ spec, key: spec.categoryKey!, value: row[spec.categoryKey!] }) }));
 }
 
 /** Do not claim specifications this artifact would render incompletely; the host then tries the next

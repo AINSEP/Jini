@@ -29,6 +29,8 @@ export interface ConnectorsTabContext {
   readonly installer: UseConnectorInstallerResult;
   readonly copy: ResolvedConnectorsCopy;
   readonly curated: readonly ConnectorListing[];
+  /** Listings looked up for stored connections that the loaded catalog page does not describe. */
+  readonly savedListings?: readonly ConnectorListing[] | undefined;
   /** Curated config rows that could not be read. */
   readonly curatedProblems?: readonly ConnectorError[] | undefined;
   readonly marketplace?: MarketplaceProps | undefined;

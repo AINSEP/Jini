@@ -172,7 +172,7 @@ if (granted) {
 ```tsx
 import { File, Paths } from "expo-file-system/next";
 
-function base64ToLocalUri(base64: string, filename?: string) {
+async function base64ToLocalUri(base64: string, filename?: string) {
   if (!filename) {
     const match = base64.match(/^data:(image\/[a-zA-Z]+);base64,/);
     const ext = match ? match[1].split("/")[1] : "jpg";
@@ -187,7 +187,10 @@ function base64ToLocalUri(base64: string, filename?: string) {
 
   const f = new File(Paths.cache, filename);
   f.create({ overwrite: true });
-  f.write(bytes);
+  // Since Expo 58 `write` returns a promise: without `await` the file may not be there yet.
+  await f.write(bytes);
   return f.uri;
 }
+
+await MediaLibrary.saveToLibraryAsync(await base64ToLocalUri(base64));
 ```

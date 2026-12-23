@@ -197,3 +197,5 @@ export function createSourceAnalysis(): CanvasSourceAnalyzer {
     return { nodes, problems };
   };
 }
+
+export { parse5SourceRanges } from './source-ranges.js';

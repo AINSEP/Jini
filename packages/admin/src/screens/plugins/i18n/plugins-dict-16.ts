@@ -24,6 +24,7 @@ export const PLUGINS_DICT_PART_16: Record<string, Record<string, string>> = {
     "Saved — leave blank to keep": "Kaydedildi — korumak için boş bırakın",
     "failed to load plugin settings": "eklenti ayarları yüklenemedi",
     "failed to save plugin settings": "eklenti ayarları kaydedilemedi",
+    "These settings were changed elsewhere, so nothing was saved. Your entries are kept, and the other fields now show the latest saved values. Check them, then save again.": "Bu ayarlar başka bir yerde değiştirildiği için hiçbir şey kaydedilmedi. Girdikleriniz korundu, diğer alanlar ise artık en son kaydedilen değerleri gösteriyor. Bunları kontrol edip yeniden kaydedin.",
     "Custom…": "Özel…",
     "Custom {label}": "Özel {label}",
     // Agent Plugin compatibility, dependents and explicit update (2026-10-21).

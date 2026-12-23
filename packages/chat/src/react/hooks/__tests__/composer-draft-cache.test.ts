@@ -7,6 +7,7 @@ import {
   MAX_CACHED_CONVERSATION_DRAFTS,
   readCachedAttachmentBatchId,
   readCachedDraft,
+  readCachedDraftProvenance,
   readCachedFolders,
   writeCachedAttachmentBatchId,
   writeCachedAttachments,
@@ -84,6 +85,14 @@ describe('composer-draft-cache durability across a reload', () => {
     writeCachedDraft({ conversationId: 'convo-a', draft: 'half a sentence the operator was still typing' });
     __resetComposerDraftCacheForTests({ keepStorage: true });
     expect(readCachedDraft({ conversationId: 'convo-a' })).toBe('half a sentence the operator was still typing');
+  });
+
+  it('restores the words after a reload but none of their typed marks', () => {
+    writeCachedDraft({ conversationId: 'convo-a', draft: '/review' }, { origin: 'composer', typed: '1111111' });
+    expect(readCachedDraftProvenance({ conversationId: 'convo-a' })).toBe('1111111');
+    __resetComposerDraftCacheForTests({ keepStorage: true });
+    expect(readCachedDraft({ conversationId: 'convo-a' })).toBe('/review');
+    expect(readCachedDraftProvenance({ conversationId: 'convo-a' })).toBe('');
   });
 
   it('keeps each conversation separate across a reload', () => {

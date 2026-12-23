@@ -1,6 +1,12 @@
 import type { ChatDictionary } from './en.js';
 
 export const JA: ChatDictionary = {
+  "Approve: {target}": "承認: {target}",
+  "Deny: {target}": "拒否: {target}",
+  "Could not send your decision for {target}.": "{target} に関する判断を送信できませんでした。",
+  "Reply length limit reached": "返信が長さの上限に達しました",
+  "Use memory": "メモリを使用する",
+  "Applies to the next message in this chat.": "このチャットの次のメッセージから適用されます。",
   "(no return value)": "(戻り値なし)",
   "A confirmation is pending human response: \"{title}\". Buttons: {actions}.": "確認への応答を待っています：「{title}」。ボタン：{actions}。",
   "A newer message answered this": "新しいメッセージで回答済みです",

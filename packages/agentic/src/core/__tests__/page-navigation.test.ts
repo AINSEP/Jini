@@ -46,6 +46,20 @@ describe('published navigation targets', () => {
     expect(await resolvePageNavigation({ screen: { ...plugins, path: '/addons/agent-plugins?tab=installed' }, input: {} })).toEqual({ path: '/addons/agent-plugins?tab=installed' });
     expect(lookupEntity).not.toHaveBeenCalled();
   });
+  it.each([
+    ['another path drops', '/pages/:slug', '/pages/home?view=grid&sort=name'],
+    ["the screen's own path keeps", '/pages', '/pages?tab=installed&view=grid&sort=name'],
+  ])('an entity on %s the screen query and carries the allowed input and lookup values', async (_case, routeTemplate, path) => {
+    const screen: AgentNavigationScreen = {
+      ...pages, path: '/pages?tab=installed', allowedQueryParams: { view: ['grid'], sort: ['name'] },
+      routeTemplates: [routeTemplate], entityTargets: [{ type: 'page', routeTemplate }],
+    };
+    const result = await resolvePageNavigation(
+      { screen, input: { entity: { type: 'page', id: 'id' }, query: { view: 'grid' } } },
+      { lookupEntity: async () => ({ params: { slug: 'home' }, query: { sort: 'name' } }) },
+    );
+    expect(result.path).toBe(path);
+  });
   it('refuses an entity navigation when the host gave no entity lookup', async () => {
     await expect(resolvePageNavigation({ screen: pages, input: { entity: { type: 'page', id: 'id' } } })).rejects.toThrow(new ToolInputError({ message: 'Entity lookup is unavailable' }));
   });

@@ -28,3 +28,25 @@ it('keeps the font, size and color of saved text when it is reopened', async () 
   expect(html).toMatch(/<span style="font-family: ?Georgia; ?font-size: ?18pt; ?color: ?red;?">Styled<\/span>/u);
   expect(html.match(/<span/gu)).toHaveLength(1);
 });
+
+it('refuses an image from a link that is over the size limit', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  const handle = createRef<WordProcessorHandle>();
+  const readLink = async () => new Blob([new Uint8Array(10 * 1024 * 1024 + 1)], { type: 'image/png' });
+  await act(async () => root.render(createElement(WordProcessor, {
+    html: '<p>Text</p>', label: 'Draft', handle, Glyph: () => null, onChange: vi.fn(), onSelection: vi.fn(),
+    imageSource: { images: [], resolve: async () => undefined, readLink },
+  })));
+  await vi.waitFor(() => expect(host.querySelector('button[aria-label="Image"]')).toBeTruthy());
+  await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Image"]')!.click());
+  const field = host.querySelector<HTMLInputElement>('input[type="url"]')!;
+  await act(async () => { field.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+  await vi.waitFor(() => expect([...host.querySelectorAll('[role="status"]')].map((node) => node.textContent))
+    .toContain('The image is larger than 10 MB. Choose a smaller one.'));
+  expect(handle.current!.read().html).not.toContain('<img');
+  await act(async () => root.unmount());
+  host.remove();
+});

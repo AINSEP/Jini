@@ -27,6 +27,7 @@ import { POSTS_LIST_SORT_I18N } from "./posts-list-sort-i18n.js";
 import { POSTS_TRASH_DIALOG_I18N } from "./posts-trash-dialog-i18n.js";
 import { POSTS_EDITOR_HEADER_I18N } from "./posts-editor-header-i18n.js";
 import { POSTS_SAVE_FEEDBACK_I18N } from "./posts-save-feedback-i18n.js";
+import { POSTS_SAVE_CONFLICT_I18N } from "./posts-save-conflict-i18n.js";
 import { POSTS_ERRORS_I18N } from "./posts-errors-i18n.js";
 import { POSTS_SETTINGS_DIALOG_I18N } from "./posts-settings-dialog-i18n.js";
 import { POSTS_TOOLBAR_MARKS_I18N } from "./posts-toolbar-marks-i18n.js";
@@ -57,7 +58,7 @@ export function createPostsDictionary(
     {
       overlays: [
         POSTS_LIST_SORT_I18N, POSTS_TRASH_DIALOG_I18N, POSTS_EDITOR_HEADER_I18N, POSTS_SAVE_FEEDBACK_I18N,
-        POSTS_ERRORS_I18N, POSTS_SETTINGS_DIALOG_I18N, POSTS_TOOLBAR_MARKS_I18N, POSTS_TOOLBAR_BLOCKS_I18N,
+        POSTS_SAVE_CONFLICT_I18N, POSTS_ERRORS_I18N, POSTS_SETTINGS_DIALOG_I18N, POSTS_TOOLBAR_MARKS_I18N, POSTS_TOOLBAR_BLOCKS_I18N,
         POSTS_TOOLBAR_STYLE_I18N, POSTS_URL_DIALOG_I18N, POSTS_SLUG_COLLISION_I18N, POSTS_TEMPLATE_PREVIEW_I18N,
         editorFailureDictionary, productEntries,
       ],

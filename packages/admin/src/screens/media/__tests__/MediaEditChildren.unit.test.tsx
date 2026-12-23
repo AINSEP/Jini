@@ -73,7 +73,7 @@ it("shows the recorded provider and model as read-only facts beside the creation
   fireEvent.change(dialog.getByRole("textbox", { name: "Title" }), { target: { value: "New title" } });
   fireEvent.click(dialog.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(onSaved.mock.calls).toEqual([[]]));
-  expect(updateMedia.mock.calls).toEqual([[{ id: item.id }, { title: "New title" }]]);
+  expect(updateMedia.mock.calls).toEqual([[{ id: item.id }, { title: "New title", expectedVersion: item.version }]]);
 });
 
 it.each([
@@ -141,7 +141,7 @@ it("reuses the dialog but reseeds the draft on an asset switch before saving to 
   await user.type(first.getByRole("textbox", { name: "Title" }), " proof");
   await user.click(first.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(onSaved.mock.calls).toEqual([[]]));
-  expect(updateMedia.mock.calls).toEqual([[{ id: "poster" }, { title: "Poster proof" }]]);
+  expect(updateMedia.mock.calls).toEqual([[{ id: "poster" }, { title: "Poster proof", expectedVersion: poster.version }]]);
   expect((await store.listMedia()).media.map(({ id, title }) => [id, title])).toEqual([
     ["cover", "Cover"], ["poster", "Poster proof"],
   ]);
@@ -180,7 +180,7 @@ it("wires each editable field to its own patch key and surfaces the server error
   await user.click(dialog.getByRole("button", { name: "Save" }));
   const patch = { title: "Spring cover", alt: "Two flowers", slug: "spring", caption: "Tulips", credit: "Photographer",
     width: 640, height: null, cssClass: "wide", htmlAttributes: 'custom="x"' };
-  expect(updateMedia.mock.calls).toEqual([[{ id: "cover" }, patch]]);
+  expect(updateMedia.mock.calls).toEqual([[{ id: "cover" }, { ...patch, expectedVersion: cover.version }]]);
   expect(dialog.getByRole("button", { name: "Saving…" })).toBeDisabled();
   expect(dialog.getByRole("button", { name: "Cancel" })).toBeDisabled();
   await act(async () => rejectFirst(new Error("Attribute rejected by server")));
@@ -193,7 +193,7 @@ it("wires each editable field to its own patch key and surfaces the server error
   await user.click(dialog.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(onSaved.mock.calls).toEqual([[]]));
   expect((await store.listMedia()).media.find(({ id }) => id === "cover")).toEqual({
-    ...cover, ...patch, htmlAttributes: 'title="Flowers"',
+    ...cover, ...patch, version: cover.version + 1, htmlAttributes: 'title="Flowers"',
   });
 });
 

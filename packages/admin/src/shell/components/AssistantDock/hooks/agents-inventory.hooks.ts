@@ -3,6 +3,8 @@ import { createAgentsRescanSignal, type AgentsRescanSignal } from "@jini-ai/core
 import { orFallback } from "@jini-ai/core/errors/idioms";
 import { createConsoleLogger } from "@jini-ai/core/primitives";
 import type { ChatPaneAgent } from "../../../../react/kit.js";
+import { readServerRefusal } from "../../../../core/transport/error-body.js";
+import { redactAgentFailure } from "../agent-failure.js";
 
 import type { AdminHttp } from "../../../lib/admin-http/request.js";
 import type { AdminHttpError, AdminHttpOptions } from "@jini-ai/core/admin-runtime";
@@ -104,8 +106,16 @@ function inventoryRequestOptions(
 ): AdminHttpOptions<AdminHttpError, string, string> {
   return {
     basePath: agentsUrl, requireJson: true, signal: AbortSignal.timeout(fetchTimeoutMs),
-    errorFactory: ({ error }) => new ApiError({ message: `${label} answered ${error.status}`, status: error.status }, { code: error.code, ...(error.body === undefined ? {} : { body: error.body }) }),
+    errorFactory: ({ error }) => new ApiError({ message: inventoryFailureMessage({ error, label }), status: error.status }, { code: error.code, ...(error.body === undefined ? {} : { body: error.body }) }),
   };
+}
+
+/** The server's own refusal (sentence, next step, error ID) when it sent one; else route and status. */
+function inventoryFailureMessage({ error, label }: { error: AdminHttpError; label: string }, _options: Record<string, never> = {}): string {
+  const refusal = readServerRefusal({ body: error.body });
+  if (!refusal) return `${label} answered ${error.status}`;
+  const { message, action, errorId } = refusal;
+  return redactAgentFailure({ text: [message, action, errorId && `Error ID: ${errorId}`].filter(Boolean).join(" ") });
 }
 
 export async function fetchAgents({ request, agentsUrl, fetchTimeoutMs, ApiError }: { request: AdminHttp<AdminHttpError, string, string>["authenticatedAdminRequest"]; agentsUrl: string; fetchTimeoutMs: number; ApiError: new (required: { message: string; status: number }, optional?: { code?: string | undefined; body?: Record<string, unknown> }) => AdminHttpError }, _optional: Record<string, never> = {}): Promise<ChatPaneAgent[]> {

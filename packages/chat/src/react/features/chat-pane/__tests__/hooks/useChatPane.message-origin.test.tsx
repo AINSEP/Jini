@@ -69,3 +69,61 @@ it.each([
   expect(result.current.composer.draft).toBe('queued');
   expect(result.current.composer.readDraftOrigin!()).toBe(origin);
 });
+
+it('sends a pasted command as composer input that claims nothing, alone or first in a joined send', async () => {
+  const transport = createFakeChatTransport();
+  const contexts: unknown[] = [];
+  const { result } = renderHook(() => useChatPane({
+    transport, agents, conversationId: 'pasted', runContext: input => { contexts.push(input); return {}; },
+  }));
+  act(() => result.current.composer.typeDraft!('/review this', { source: 'external' }));
+  await act(() => result.current.send());
+  expect(contexts.at(-1)).toMatchObject({ origin: 'composer', leadingCommandTyped: false, allTextOwn: false });
+  act(() => result.current.composer.typeDraft!('/review that', { source: 'external' }));
+  await act(() => result.current.send());
+  act(() => result.current.composer.typeDraft!('typed after'));
+  await act(() => result.current.send());
+  await act(async () => transport.finish());
+  expect(contexts.at(-1)).toMatchObject({
+    prompt: '/review that\n\ntyped after', origin: 'composer', leadingCommandTyped: false, allTextOwn: false,
+  });
+});
+
+it('keeps a typed command distinct from pasted text through queue storage and a joined send', async () => {
+  const transport = createFakeChatTransport();
+  const contexts: unknown[] = [];
+  const slot = new Map<string, string>();
+  const queueStorage = {
+    read: ({ conversationId }: { conversationId: string }) => slot.get(conversationId) ?? null,
+    write: ({ conversationId, value }: { conversationId: string; value: string | null }) => {
+      if (value === null) slot.delete(conversationId);
+      else slot.set(conversationId, value);
+    },
+  };
+  const open = () => renderHook(() => useChatPane({
+    transport, agents, conversationId: 'provenance', queueStorage,
+    runContext: input => { contexts.push(input); return {}; },
+  }));
+  const first = open();
+  act(() => first.result.current.composer.typeDraft!('start'));
+  await act(() => first.result.current.send());
+  act(() => {
+    first.result.current.composer.typeDraft!('/review ');
+    first.result.current.composer.typeDraft!('/review reference', { source: 'external', caret: 17, editStart: 8 });
+  });
+  await act(() => first.result.current.send());
+  act(() => first.result.current.composer.typeDraft!('follow up'));
+  await act(() => first.result.current.send());
+  const saved = slot.get('provenance')!;
+  expect(JSON.parse(saved)[0]).toMatchObject({ leadingCommandTyped: true });
+  await act(async () => transport.finish());
+  expect(contexts.at(-1)).toMatchObject({ prompt: '/review reference\n\nfollow up', leadingCommandTyped: true, allTextOwn: false });
+  first.unmount();
+
+  slot.set('provenance', saved);
+  const next = open();
+  const queued = next.result.current.queuedMessages[0]!;
+  await act(() => next.result.current.sendQueuedMessageNow({ id: queued.id }));
+  // Recovery from storage restores the words, never the claims.
+  expect(contexts.at(-1)).toMatchObject({ prompt: '/review reference', leadingCommandTyped: false, allTextOwn: false });
+});

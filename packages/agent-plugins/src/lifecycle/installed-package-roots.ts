@@ -22,6 +22,19 @@ export interface InstalledPackageRoot {
 export interface InstalledRootsFilter {
   readonly pluginId?: string | undefined;
   readonly include?: ((pluginId: string) => boolean) | undefined;
+  /** Throw when a store cannot be read ({@link isUnreadableFault}) instead of leaving it out, for a
+   * caller that needs the complete list. */
+  readonly strict?: boolean | undefined;
+}
+
+/** File system codes that say what is on disk; the same read would give the same answer again. */
+const SETTLED_DAMAGE_CODES: ReadonlySet<string> = new Set(['ENOENT', 'ENOTDIR', 'EISDIR', 'ELOOP', 'ENAMETOOLONG']);
+
+/** A file system fault (I/O, open-file limit, permissions) that hides what is on disk, as opposed
+ * to content that is known to be missing or malformed. */
+export function isUnreadableFault(error: unknown): boolean {
+  const code = typeof error === 'object' && error !== null && 'code' in error ? String((error as { code?: unknown }).code) : '';
+  return /^E[A-Z0-9]+$/.test(code) && !SETTLED_DAMAGE_CODES.has(code);
 }
 
 /** Enumerates contained installed revisions (of one plugin when `pluginId` is given, or of those
@@ -47,7 +60,7 @@ export async function listInstalledPackageRoots(
   const roots: InstalledPackageRoot[] = [];
   for (const folder of folders) {
     if (!folder.isDirectory() || !isPluginFolderName(folder.name) || !isWanted(folder.name, filter)) continue;
-    roots.push(...await listFolderRevisions({ effects, workspaceRoot, localId: folder.name }));
+    roots.push(...await listFolderRevisions({ effects, workspaceRoot, localId: folder.name, strict: filter.strict === true }));
   }
   return roots;
 }
@@ -65,25 +78,32 @@ interface RevisionEffects {
 
 /** One plugin folder's contained digest revisions; a folder with no owned package store has none. */
 async function listFolderRevisions(
-  { effects, workspaceRoot, localId }: { readonly effects: RevisionEffects; readonly workspaceRoot: string; readonly localId: string },
+  { effects, workspaceRoot, localId, strict }: { readonly effects: RevisionEffects; readonly workspaceRoot: string; readonly localId: string; readonly strict: boolean },
 ): Promise<InstalledPackageRoot[]> {
   const packagesDir = path.join(workspaceRoot, localId, 'package', 'sha256');
   let entries;
   try {
     await effects.assertOwnedPath({ workspaceRoot, entryPath: path.relative(workspaceRoot, packagesDir) });
     entries = await effects.readdir(packagesDir, { withFileTypes: true });
-  } catch { return []; }
+  } catch (error) { return leftOut(error, strict); }
   const roots: InstalledPackageRoot[] = [];
   for (const entry of entries) {
     if (!entry.isDirectory() || !INSTALLED_PLUGIN_DIGEST_PATTERN.test(entry.name)) continue;
     try {
       const packageRoot = await effects.assertContainedOnDisk(workspaceRoot, path.relative(workspaceRoot, path.join(packagesDir, entry.name)));
       roots.push({ localId, archiveDigest: entry.name, packageRoot });
-    } catch {
+    } catch (error) {
       // One corrupt package never hides another plugin. Memory-only folders are not installs.
+      leftOut(error, strict);
     }
   }
   return roots;
+}
+
+/** The empty answer for a store that is skipped; a strict caller gets an unreadable fault instead. */
+function leftOut(error: unknown, strict: boolean): never[] {
+  if (strict && isUnreadableFault(error)) throw error;
+  return [];
 }
 
 /** Only a genuinely missing store is empty; other filesystem faults propagate unchanged. */

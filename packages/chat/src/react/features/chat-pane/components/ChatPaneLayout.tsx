@@ -288,8 +288,8 @@ function recoveryActions({ pane, renderMessageActions, t }: Pick<ChatPaneTranscr
   return message => <>
     {renderMessageActions?.(message)}
     {message.id === latest?.id && <>
-      {retryTurn && <button type="button" onClick={retryTurn}>{t('Retry turn')}</button>}
-      {continueQueue && <button type="button" onClick={continueQueue}>{t('Continue queue')}</button>}
+      {retryTurn && <button type="button" className="jini-chat-recovery-action" onClick={retryTurn}>{t('Retry turn')}</button>}
+      {continueQueue && <button type="button" className="jini-chat-recovery-action" onClick={continueQueue}>{t('Continue queue')}</button>}
     </>}
   </>;
 }

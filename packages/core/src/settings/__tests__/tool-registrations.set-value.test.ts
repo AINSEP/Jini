@@ -108,7 +108,7 @@ test("confirmWrite receives the invoking transport's execution options (its emit
 
 test("declined confirmation and denied host rules cannot write", async () => {
   const f = fixture([definition({ namespace: "core.instructions", key: "custom" })], { confirmWrite: async () => false } as any);
-  await assert.rejects(() => f.call("settings_set_value", { namespace: "core.instructions", key: "custom", value: "x" }), { name: "ToolInputError", message: "settings_set_value: the human did not confirm the change. Nothing was changed." });
+  assert.deepEqual(await f.call("settings_set_value", { namespace: "core.instructions", key: "custom", value: "x" }), { executed: false, cancelled: true, note: "The user cancelled. Nothing was changed." });
   assert.deepEqual(await f.settingsRepo.listRevisions({ settingId: "setting-1" }), []);
   const denied = fixture(undefined, { extraDeniedSettings: [{ ...target, reason: "Host restriction" }] } as any);
   await assert.rejects(() => denied.call("settings_set_value", { ...target, value: "x" }), { name: "ToolInputError", message: "settings_set_value: 'core.presentation.timezone' can't be changed by the assistant: Host restriction. The owner can change it in Settings." });

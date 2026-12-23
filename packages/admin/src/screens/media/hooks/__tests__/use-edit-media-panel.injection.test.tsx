@@ -70,9 +70,9 @@ it("closes a no-op draft without writing, then persists explicit clears for CSS 
     result.current.setDescription(" ");
   });
   await act(() => result.current.save());
-  expect(updateMedia.mock.calls).toEqual([[{ id: item.id }, { cssClass: null, htmlAttributes: null }]]);
+  expect(updateMedia.mock.calls).toEqual([[{ id: item.id }, { cssClass: null, htmlAttributes: null, expectedVersion: item.version }]]);
   expect(onSaved.mock.calls).toEqual([[]]);
-  expect((await port.listMedia()).media).toEqual([{ ...item, cssClass: null, htmlAttributes: null }]);
+  expect((await port.listMedia()).media).toEqual([{ ...item, version: item.version + 1, cssClass: null, htmlAttributes: null }]);
 });
 
 it("offers only WebVTT assets and saves the selected track against the original version", async () => {
@@ -130,8 +130,8 @@ it("persists a nonblank description without trimming the operator's meaningful t
   const { result, port, item, updateMedia, onSaved, onCancel } = await setupPanel();
   act(() => result.current.setDescription("  Map of the north trail  "));
   await act(() => result.current.save());
-  expect(updateMedia.mock.calls).toEqual([[{ id: item.id }, { description: "  Map of the north trail  " }]]);
-  expect((await port.listMedia()).media).toEqual([{ ...item, description: "  Map of the north trail  " }]);
+  expect(updateMedia.mock.calls).toEqual([[{ id: item.id }, { description: "  Map of the north trail  ", expectedVersion: item.version }]]);
+  expect((await port.listMedia()).media).toEqual([{ ...item, version: item.version + 1, description: "  Map of the north trail  " }]);
   expect(result.current.description).toBe("  Map of the north trail  ");
   expect(onSaved.mock.calls).toEqual([[]]);
   expect(onCancel.mock.calls).toEqual([]);

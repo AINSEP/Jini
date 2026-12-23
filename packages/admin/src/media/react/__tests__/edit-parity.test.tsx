@@ -50,7 +50,7 @@ describe('legacy metadata fields and partial patches', () => {
     fireEvent.change(screen.getByLabelText('Slug'), { target: { value: 'new-slug' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(context.onSaved).toHaveBeenCalledTimes(1));
-    expect(context.update.mock.calls[0]?.[0]).toEqual({ id: context.item.id, patch: { slug: 'new-slug' } });
+    expect(context.update.mock.calls[0]?.[0]).toEqual({ id: context.item.id, patch: { expectedVersion: context.item.version, slug: 'new-slug' } });
     expect((await context.api.list({}))[0]?.title).toBe(context.item.title);
   });
   it('renaming only title never derives a new slug or sends untouched native-size fields', async () => {
@@ -59,7 +59,7 @@ describe('legacy metadata fields and partial patches', () => {
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Renamed title' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(context.onSaved).toHaveBeenCalledTimes(1));
-    expect(context.update.mock.calls[0]?.[0]).toEqual({ id: context.item.id, patch: { title: 'Renamed title' } });
+    expect(context.update.mock.calls[0]?.[0]).toEqual({ id: context.item.id, patch: { expectedVersion: context.item.version, title: 'Renamed title' } });
     expect((await context.api.list({}))[0]?.slug).toBe('saved-slug');
   });
   it('sends numeric dimensions and verbatim CSS/HTML values from their own fields', async () => {
@@ -73,7 +73,7 @@ describe('legacy metadata fields and partial patches', () => {
     fireEvent.change(screen.getByLabelText('HTML attributes (optional)'), { target: { value: 'data-motion="fade-in"' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(context.onSaved).toHaveBeenCalledTimes(1));
-    expect(context.update.mock.calls[0]?.[0]).toEqual({ id: context.item.id, patch: {
+    expect(context.update.mock.calls[0]?.[0]).toEqual({ id: context.item.id, patch: { expectedVersion: context.item.version,
       width: 320, height: 240, cssClass: 'hero wide', htmlAttributes: 'data-motion="fade-in"',
     } });
   });
@@ -84,11 +84,11 @@ describe('legacy metadata fields and partial patches', () => {
       fireEvent.change(screen.getByLabelText(label), { target: { value: label.includes('(px)') ? '' : '   ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(context.onSaved).toHaveBeenCalledTimes(1));
-    expect(context.update.mock.calls[0]?.[0]).toEqual({ id: context.item.id, patch: {
+    expect(context.update.mock.calls[0]?.[0]).toEqual({ id: context.item.id, patch: { expectedVersion: context.item.version,
       width: null, height: null, cssClass: null, htmlAttributes: null,
     } });
   });
-  it('retains a frozen edit baseline when the same asset prop advances after another operator edits alt', async () => {
+  it('keeps the local draft and refuses a stale save after another operator edits alt', async () => {
     // A live item prop is not the draft's baseline. Diffing against it would send stale,
     // untouched alt as a change and silently revert the other operator's committed write.
     const context = fixture();
@@ -99,9 +99,11 @@ describe('legacy metadata fields and partial patches', () => {
     view.rerender(<EditMediaPanel useEditMediaPanelHook={useEditMediaPanel} {...context} item={remote} />);
     expect(screen.getByLabelText('Title')).toHaveValue('Local title');
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(context.onSaved).toHaveBeenCalledTimes(1));
-    expect(context.update.mock.calls[0]?.[0]).toEqual({ id: context.item.id, patch: { title: 'Local title' } });
-    expect((await context.api.list({}))[0]?.alt).toBe('Remote alt');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Someone else changed this');
+    expect(context.onSaved).not.toHaveBeenCalled();
+    expect(context.update.mock.calls[0]?.[0]).toEqual({ id: context.item.id, patch: { expectedVersion: context.item.version, title: 'Local title' } });
+    expect(screen.getByLabelText('Title')).toHaveValue('Local title');
+    expect((await context.api.list({}))[0]).toEqual(remote);
   });
   it('reseeds the keyed form on an unsaved A-to-B edit switch and patches only the changed B field', async () => {
     // Key the form content, not a reused draft: two ordinary row clicks once wrote A's
@@ -121,7 +123,7 @@ describe('legacy metadata fields and partial patches', () => {
     fireEvent.change(document.querySelector<HTMLInputElement>('[data-agent-element="media-edit-alt"]')!, { target: { value: 'Edited B alt' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
-    expect(update.mock.calls[0]?.[0]).toEqual({ id: b.id, patch: { alt: 'Edited B alt' } });
+    expect(update.mock.calls[0]?.[0]).toEqual({ id: b.id, patch: { expectedVersion: b.version, alt: 'Edited B alt' } });
   });
 });
 
@@ -140,7 +142,7 @@ describe('legacy server-authoritative save failures', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('400: onerror is not allowed; nothing was written');
-    expect(context.update.mock.calls[0]?.[0]).toEqual({ id: context.item.id, patch: {
+    expect(context.update.mock.calls[0]?.[0]).toEqual({ id: context.item.id, patch: { expectedVersion: context.item.version,
       title: 'Dirty title', htmlAttributes: 'onerror="alert(1)"',
     } });
     expect(context.onSaved).not.toHaveBeenCalled();
@@ -203,7 +205,7 @@ describe('legacy public references and original handles', () => {
     expect(save?.tagName).toBe('BUTTON');
     fireEvent.click(save!);
     await waitFor(() => expect(context.onSaved).toHaveBeenCalledTimes(1));
-    expect(context.update.mock.calls[0]?.[0]).toEqual({ id: context.item.id, patch: {
+    expect(context.update.mock.calls[0]?.[0]).toEqual({ id: context.item.id, patch: { expectedVersion: context.item.version,
       title: 'Handle title', slug: 'handle-slug', alt: 'Handle alt', caption: 'Handle caption',
       credit: 'Handle credit', width: 320, height: 240, cssClass: 'handle-class', htmlAttributes: 'loading=lazy',
     } });

@@ -1,6 +1,12 @@
 import type { ChatDictionary } from './en.js';
 
 export const HU: ChatDictionary = {
+  "Approve: {target}": "Jóváhagyás: {target}",
+  "Deny: {target}": "Elutasítás: {target}",
+  "Could not send your decision for {target}.": "Nem sikerült elküldeni a(z) {target} ügyében hozott döntésedet.",
+  "Reply length limit reached": "A válasz elérte a megengedett hosszúságot",
+  "Use memory": "Memória használata",
+  "Applies to the next message in this chat.": "A beszélgetés következő üzenetétől érvényes.",
   "(no return value)": "(nincs visszatérési érték)",
   "A confirmation is pending human response: \"{title}\". Buttons: {actions}.": "Megerősítés vár felhasználói válaszra: „{title}”. Gombok: {actions}.",
   "A newer message answered this": "Egy újabb üzenet már válaszolt erre",

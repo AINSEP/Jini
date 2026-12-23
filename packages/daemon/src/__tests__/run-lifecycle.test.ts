@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { RunProtocolEvent } from '@jini-ai/protocol';
 import { createInMemoryEventLog } from '../event-log.js';
 import type { EventLog } from '../event-log.js';
@@ -1351,6 +1351,10 @@ describe('RunLifecycle — terminal run retention', () => {
 });
 
 it('keeps typed failure evidence on the error, terminal event and rehydrated run until resume', async () => {
+  // The live record and the event log each read the clock for startedAt. Hold the date still (timers
+  // stay real), or a millisecond tick between the two reads shows up after rehydrate.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  onTestFinished(() => { vi.useRealTimers(); });
   const { lifecycle, eventLog } = makeLifecycle();
   const { run: { id: runId } } = await lifecycle.start({ contextRef: 'chat' });
   const error = await lifecycle.emit({ runId, input: { event: 'error', data: {

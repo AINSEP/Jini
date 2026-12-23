@@ -3,6 +3,7 @@ import { checkCoordinates, checkLimit, checkSheetSize, type SheetLimits } from '
 import type { SheetCell, SheetDocument, SheetEdit, Worksheet } from './ports.js';
 import { applyNumberFormat, captureWorkbook } from './workbook.js';
 import type { WorkbookContent, SheetPatch, Matrix } from './model.js';
+import { assertVisible, mergedRanges, rowPastMerges } from './merges.js';
 import { applyLayout, layoutKeys, manageSheet, type FormatPatch } from './layout.js';
 
 export function emptyWorksheet(name: string): Worksheet {
@@ -89,11 +90,15 @@ function overwrite(tab: Worksheet, edits: SheetCell[]) {
   tab.cells = [...cells.values()];
 }
 
-function writeMatrix(tab: Worksheet, matrix: Matrix, start: { row: number; column: number }) {
-  overwrite(tab, matrix.flatMap((line, r) => line.map((entry, c) => ({
+type Place = { row: number; column: number; merges: ReturnType<typeof mergedRanges> };
+
+function writeMatrix(tab: Worksheet, matrix: Matrix, start: Place) {
+  const cells = matrix.flatMap((line, r) => line.map((entry, c) => ({
     row: start.row + r, column: start.column + c,
     ...(entry !== null && typeof entry === 'object' ? { value: null, formula: entry.formula } : { value: entry }),
-  }))));
+  })));
+  assertVisible(start.merges, cells);
+  overwrite(tab, cells);
 }
 
 function applyGridEdits(content: WorkbookContent, edits: SheetEdit[]) {
@@ -103,7 +108,11 @@ function applyGridEdits(content: WorkbookContent, edits: SheetEdit[]) {
     cells.push(cell);
     grouped.set(sheet, cells);
   }
-  for (const [sheet, cells] of grouped) overwrite(worksheet(content, sheet), cells);
+  for (const [sheet, cells] of grouped) {
+    const tab = worksheet(content, sheet);
+    assertVisible(mergedRanges(content.workbook.grid, tab.name), cells);
+    overwrite(tab, cells);
+  }
 }
 
 function applyCells(content: WorkbookContent, patch: Extract<SheetPatch, { op: 'sheet.edit' | 'sheet.set_range' | 'sheet.add_rows' }>) {
@@ -112,16 +121,20 @@ function applyCells(content: WorkbookContent, patch: Extract<SheetPatch, { op: '
     return;
   }
   const tab = worksheet(content, patch.sheet);
+  const merges = mergedRanges(content.workbook.grid, tab.name);
   if (patch.op === 'sheet.add_rows') {
-    writeMatrix(tab, patch.values, { row: tab.rows, column: 0 });
+    // A merge can reach below the last filled row.
+    const columns = Math.max(0, ...patch.values.map((line) => line.length));
+    const row = rowPastMerges(merges, tab.rows, { rows: patch.values.length, columns });
+    writeMatrix(tab, patch.values, { row, column: 0, merges });
     return;
   }
   const { start, end } = bounds(patch.range);
-  if (!patch.range.includes(':')) return writeMatrix(tab, patch.values, start);
+  if (!patch.range.includes(':')) return writeMatrix(tab, patch.values, { ...start, merges });
   if (patch.values.length !== end.row - start.row + 1 || patch.values.some((row) => row.length !== end.column - start.column + 1)) {
     throw new OfficeError('invalid-range', 'Supply one value per cell in the target range.');
   }
-  writeMatrix(tab, patch.values, start);
+  writeMatrix(tab, patch.values, { ...start, merges });
 }
 
 function addChart(content: WorkbookContent, { op: _op, ...chart }: Extract<SheetPatch, { op: 'sheet.add_chart' }>) {

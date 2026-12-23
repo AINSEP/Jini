@@ -34,6 +34,7 @@ it("translates the timing tabs and the Clear dialog", () => {
 it("translates metric receipts in every supported observability locale", () => {
   for (const locale of ["es", "id", "de", "zh-CN", "zh-TW", "pt-BR", "ru", "fa", "ar", "ja", "ko", "pl", "hu", "fr", "uk", "tr", "th", "it", "hi", "ur", "bn"]) {
     expect(t({ locale, key: "metric" })).not.toBe("metric");
+    expect(t({ locale, key: "A live view of the app’s queries." })).not.toBe("A live view of the app’s queries.");
   }
   expect(t({ locale: "en", key: "metric" })).toBe("metric");
   expect(t({ locale: "es", key: "metric" })).toBe("métrica");

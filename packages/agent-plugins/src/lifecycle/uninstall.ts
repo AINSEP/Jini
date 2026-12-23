@@ -198,8 +198,11 @@ async function uninstallAgentPlugin({ ports, required }: {
   required: UninstallAgentPluginRequired;
 }, optional: UninstallAgentPluginOptional = {}): Promise<UninstallAgentPluginResult> {
   const workspaceRoot = required.layout.forWorkspace({ workspaceId: required.workspaceId }).root;
-  return createPersistentStateModule(ports).withPluginLock({ workspaceRoot, pluginId: required.pluginId,
-    run: () => uninstallAgentPluginUnlocked({ ports, required }, optional) });
+  const persistent = createPersistentStateModule(ports);
+  // Lock order, as for an install: the workspace identity lock, then the plugin lock. An install
+  // reads every installed package under the former, so none may be staged or restored meanwhile.
+  return persistent.withIdentityLock({ workspaceRoot, run: () => persistent.withPluginLock({ workspaceRoot, pluginId: required.pluginId,
+    run: () => uninstallAgentPluginUnlocked({ ports, required }, optional) }) });
 }
 
 async function uninstallAgentPluginUnlocked({ ports, required }: {

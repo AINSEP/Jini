@@ -273,26 +273,36 @@ export function buildLocalCliContextRef(
 /**
  * The conversation id this run must carry, adopting one if the caller had none.
  *
- * @param input - `startRun`'s own input; `input.context.conversationId` wins whenever it is a
- *   non-empty string, so turn 2 onward never touches {@link ensureConversationId} and never issues a
- *   redundant `POST /conversations`.
+ * @param input - `startRun`'s own input. A non-empty `input.conversationId` (the conversation the
+ *   turn was composed in) or `input.context.conversationId` is used as it is, so turn 2 onward never
+ *   touches {@link ensureConversationId} and never issues a redundant `POST /conversations`.
  * @param ensureConversationId - `AssistantTransportOptions.ensureConversationId`, or
  *   `undefined` for a transport built without it (every test and any non-dock consumer).
  * @returns The id to put on the wire, or `undefined` to omit the key entirely — including when
  *   adoption failed. The `.catch` is load-bearing: `ensureConversationId`'s own contract promises
  *   `null` over a rejection, and this makes that promise safe to depend on even if a future
  *   implementation breaks it, rather than failing the user's turn over a lost session id.
+ * @throws Error when the two supplied ids name different conversations. A send that was delayed past
+ *   a chat switch can pair one chat's prompt with another chat's context; nothing is dispatched.
  * @complexity O(1) plus at most one conversation-creation round trip, on the first turn only.
  */
 async function resolveRunConversationId(
   input: StartRunInput,
   ensureConversationId: ((required: Record<string, never>, optional: Record<string, never>) => Promise<string | null>) | undefined,
 ): Promise<string | undefined> {
-  const fromContext = input.context?.["conversationId"];
-  if (typeof fromContext === "string" && fromContext.length > 0) return fromContext;
+  const supplied = nonEmptyId(input.conversationId);
+  const fromContext = nonEmptyId(input.context?.["conversationId"]);
+  if (supplied && fromContext && supplied !== fromContext) {
+    throw new Error(`Message not sent: it was written in conversation "${supplied}" but its run context names conversation "${fromContext}". Send it again from the conversation on screen.`);
+  }
+  const known = supplied ?? fromContext;
+  if (known) return known;
   if (!ensureConversationId) return undefined;
-  const adopted = await ensureConversationId({}, {}).catch(() => null);
-  return typeof adopted === "string" && adopted.length > 0 ? adopted : undefined;
+  return nonEmptyId(await ensureConversationId({}, {}).catch(() => null));
+}
+
+function nonEmptyId(value: unknown): string | undefined {
+  return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
 /**

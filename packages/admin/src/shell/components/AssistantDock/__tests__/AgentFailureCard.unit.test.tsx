@@ -156,6 +156,13 @@ describe("useAgentFailureCard persisted data", () => {
     const { result } = renderHook(() => useAgentFailureCard({ events, runStreaming: false, runSucceeded: false, useTHook }));
     expect(result.current).toMatchObject({ reason: "Error: quota exceeded", details: "Error: quota exceeded", agentId: "codex" });
   });
+
+  it("headlines a refused turn with the server's sentence, keeping the code in the details", () => {
+    const failure = { code: "VALIDATION_ERROR", status: 400, vendorMessage: "Pick another model." };
+    const events = [{ reason: failure.vendorMessage, details: "Pick another model.\nVALIDATION_ERROR · HTTP 400", failure }];
+    const { result } = renderHook(() => useAgentFailureCard({ events, runStreaming: false, runSucceeded: false, useTHook }));
+    expect(result.current).toMatchObject({ reason: "Pick another model.", details: "Pick another model.\nVALIDATION_ERROR · HTTP 400" });
+  });
 });
 
 describe("AgentFailureCard", () => {

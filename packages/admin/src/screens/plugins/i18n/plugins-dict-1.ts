@@ -34,6 +34,7 @@ export const PLUGINS_DICT_PART_1: Record<string, Record<string, string>> = {
     "Saved — leave blank to keep": "Guardado: déjalo en blanco para conservarlo",
     "failed to load plugin settings": "no se pudieron cargar los ajustes del plugin",
     "failed to save plugin settings": "no se pudieron guardar los ajustes del plugin",
+    "These settings were changed elsewhere, so nothing was saved. Your entries are kept, and the other fields now show the latest saved values. Check them, then save again.": "Estos ajustes se cambiaron en otro lugar, así que no se guardó nada. Lo que escribiste se conserva y los demás campos muestran ahora los últimos valores guardados. Revísalos y vuelve a guardar.",
     // Agent Plugin compatibility, dependents and explicit update (2026-10-21).
     "Not for this {productName} version": "No es para esta versión de {productName}",
     "Needs {capabilities}": "Necesita {capabilities}",

@@ -24,6 +24,7 @@ export const PLUGINS_DICT_PART_5: Record<string, Record<string, string>> = {
     "Saved — leave blank to keep": "已儲存 — 留空即保留",
     "failed to load plugin settings": "無法載入外掛設定",
     "failed to save plugin settings": "無法儲存外掛設定",
+    "These settings were changed elsewhere, so nothing was saved. Your entries are kept, and the other fields now show the latest saved values. Check them, then save again.": "這些設定已在其他地方變更，因此未儲存任何內容。您輸入的內容已保留，其他欄位現在顯示最新儲存的值。請確認後再次儲存。",
     "Custom…": "自訂…",
     "Custom {label}": "自訂{label}",
     // Agent Plugin compatibility, dependents and explicit update (2026-10-21).

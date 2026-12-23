@@ -1,6 +1,12 @@
 import type { ChatDictionary } from './en.js';
 
 export const PT_BR: ChatDictionary = {
+  "Approve: {target}": "Aprovar: {target}",
+  "Deny: {target}": "Recusar: {target}",
+  "Could not send your decision for {target}.": "Não foi possível enviar sua decisão sobre {target}.",
+  "Reply length limit reached": "A resposta atingiu o limite de tamanho",
+  "Use memory": "Usar memória",
+  "Applies to the next message in this chat.": "Aplica-se a partir da próxima mensagem neste chat.",
   "(no return value)": "(sem valor de retorno)",
   "A confirmation is pending human response: \"{title}\". Buttons: {actions}.": "Uma confirmação aguarda resposta humana: “{title}”. Botões: {actions}.",
   "A newer message answered this": "Uma mensagem mais recente respondeu a isto",

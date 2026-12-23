@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { createDocCommands, OfficeError, patchDocument } from '../src/docs.js';
 import type { DocCommandHost, DocPort, DocRef, DocSnapshot } from '../src/docs.js';
 
@@ -54,4 +54,21 @@ it.each([false, true])('saves and exports current text with suggestions enabled:
   });
   await expect(turn.export({ formats: ['docx', 'docx'] }, signal))
     .resolves.toEqual({ files: [published], revision: 2, pendingSuggestions: pending });
+});
+
+it('does not save or export typed text that is not the caller\'s to save', async () => {
+  const target = { ref: 'document' as DocRef };
+  const stored: DocSnapshot = { kind: 'Document', target, html: '<p>Report</p>', title: 'Report',
+    revision: 1, acceptedRevision: 1, pending: 0, canUndo: false };
+  const live = vi.fn(async () => ({ revision: 2, storedRevision: 1, dirty: true, html: '<p>Half a sentence</p>' }));
+  const write = vi.fn();
+  const commands = createDocCommands({
+    docs: { open: async () => stored, save: write, export: write } as unknown as DocPort,
+    resolve: () => target, live: () => live, ownsDraft: () => false, publish: write,
+  });
+  const signal = new AbortController().signal;
+  await expect(commands.save({}, signal)).rejects.toThrow('unsaved changes');
+  await expect(commands.export({ format: 'docx' }, signal)).rejects.toThrow('unsaved changes');
+  expect(write).not.toHaveBeenCalled();
+  expect(live).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'save' }), signal);
 });

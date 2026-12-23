@@ -219,7 +219,9 @@ export function mountScheduler({ root, invoke, rules }, { showRunLimits = true, 
   function renderRow(row) {
     const item = doc.createElement('li');
     const { id, revision: expectedRevision } = row;
-    item.append(textElement(doc, 'strong', row.name),
+    const name = textElement(doc, 'strong', row.name);
+    name.title = row.name;
+    item.append(name,
       textElement(doc, 'span', format(row.nextRunAt, context.timeZone, dates)),
       textElement(doc, 'span', t(row.lastRun?.status ?? 'No runs yet')),
       button(row.enabled ? 'Pause' : 'Resume', async () => {

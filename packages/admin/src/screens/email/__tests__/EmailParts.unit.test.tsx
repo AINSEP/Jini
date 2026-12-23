@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { EmailSenderTab } from "../EmailSenderTab.js";
@@ -93,6 +93,15 @@ it("email form spacing and provider loading paint survive the selector cutover",
   expect(providerCss).not.toMatch(/\.provider-settings-/);
   expect(providerCss).toContain("animation: provider-settings-spin");
   expect(providerCss).toContain("prefers-reduced-motion");
+});
+
+it("scopes every email selector to a class this folder renders", () => {
+  const folder = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+  const css = readFileSync(resolve(folder, "email.css"), "utf8");
+  const views = readdirSync(folder).filter((name) => name.endsWith(".tsx"));
+  const rendered = new Set(views.flatMap((name) => readFileSync(resolve(folder, name), "utf8").match(/jini-admin-email-[a-z-]+/g) ?? []));
+  const selected = css.match(/(?<=\.)jini-admin-email-[a-z-]+/g) ?? [];
+  expect(selected.filter((token) => !rendered.has(token))).toEqual([]);
 });
 
 it("keeps actions accessible with the section title hidden and omits an unsupported retry", async () => {

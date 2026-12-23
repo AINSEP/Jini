@@ -25,7 +25,7 @@ export function registerSlideReview({ registry, store, documents, markups, rende
   registry: SlideToolRegistry; store: DeckStore; documents: SlideDocuments; markups: SlideMarkups; renderer: SlideRenderer;
 }) {
   registry.register(command({ id: 'deck.preview', description: 'Render a sandboxed HTML document for a single slide in the Slides editor, optionally with unsaved draft fields.\nUse when: the Slides UI renders a live preview iframe for a slide at a known deck revision.\nDon\'t use when: visually inspecting a rendered slide as a PNG from chat — use deck.capture instead.\nArguments: deckPreview object with `id` (deck UUID), `revision` (current saved deck revision), `slideId`, and optional `draft` unsaved slide fields.\nReturns: sandboxed HTML string for the slide.\nSide effects: none (read-only).\nFails when: CommandRefusal(\'INPUT\') if revision is stale or slideId is unavailable.\nKeywords: preview slide, render slide html, slide editor iframe. Example requests: "render a preview of slide 2"; "preview my unsaved edits on this slide".',
-    input: deckPreview, output: z.string(), risk: 'read', apply: (input) => {
+    input: deckPreview, output: z.string(), uiOnly: true, risk: 'read', apply: (input) => {
       const { deck, index } = targetSlide(store, input);
       return documents(deck, index, input.draft);
     } }));

@@ -127,6 +127,11 @@ export interface ByokProviderFormProps {
    * missing, so a required-field problem is never hidden. Default `false` keeps the original order.
    */
   collapseAdvanced?: boolean;
+  /**
+   * `false` hides the Max tokens field, for a host whose save cannot carry the value (showing it would
+   * accept input and then drop it). Default shown.
+   */
+  showMaxTokensField?: boolean;
   /** Paint required-field errors after that field loses focus; validation gates stay immediate. */
   deferMissingFeedback?: boolean;
   /** Hooks the form calls; defaults to the real ones, a test hands in fakes. */
@@ -180,13 +185,14 @@ export function ByokProviderForm({
   agentHandle,
   apiKeyActions,
   collapseAdvanced = false,
+  showMaxTokensField,
   deferMissingFeedback = false,
   hooks = defaultByokProviderFormHooks,
 }: ByokProviderFormProps) {
   const { revealKey, setRevealKey, explicitCustomModel, setExplicitCustomModel, validation, patch } = hooks.useByokProviderForm({ config, onConfigChange, preset, apiKeyStoredExternally, deferMissingFeedback });
   const part: ByokFieldPartProps = { config, patch, preset, agentHandle, validation };
 
-  const connectionFields = <ByokConnectionFields {...part} onBaseUrlCommit={onBaseUrlCommit} />;
+  const connectionFields = renderConnectionFields({ part, onBaseUrlCommit, showMaxTokensField });
 
   return (
     <div className="jini-byok-card">
@@ -232,7 +238,6 @@ export function ByokProviderForm({
   );
 }
 
-/** Base URL (unless the preset has a fixed origin) and Max tokens, on one wrapping row. */
 /**
  * Enter commits the Base URL, except while an IME is composing (that Enter picks a candidate, not
  * the field's value). The committing Enter is default-prevented so it does not also submit an
@@ -246,8 +251,21 @@ function commitBaseUrlOnEnter({ event, onBaseUrlCommit }: {
   onBaseUrlCommit({ baseUrl: event.currentTarget.value });
 }
 
-function ByokConnectionFields({ config, patch, preset, agentHandle, validation, onBaseUrlCommit, useTHook = useT }: ByokFieldPartProps & {
+/** `null` when neither field would render, so no empty row or empty "Advanced" disclosure is left behind. */
+function renderConnectionFields({ part, onBaseUrlCommit, showMaxTokensField }: {
+  part: ByokFieldPartProps;
   onBaseUrlCommit: ByokProviderFormProps['onBaseUrlCommit'];
+  showMaxTokensField: boolean | undefined;
+}): ReactNode {
+  const showMaxTokens = showMaxTokensField !== false;
+  if (!showMaxTokens && !showsBaseUrlField({ preset: part.preset })) return null;
+  return <ByokConnectionFields {...part} onBaseUrlCommit={onBaseUrlCommit} showMaxTokens={showMaxTokens} />;
+}
+
+/** Base URL (unless the preset has a fixed origin) and Max tokens, on one wrapping row. */
+function ByokConnectionFields({ config, patch, preset, agentHandle, validation, onBaseUrlCommit, showMaxTokens, useTHook = useT }: ByokFieldPartProps & {
+  onBaseUrlCommit: ByokProviderFormProps['onBaseUrlCommit'];
+  showMaxTokens: boolean;
 }) {
   const t = useTHook();
   return (
@@ -286,21 +304,23 @@ function ByokConnectionFields({ config, patch, preset, agentHandle, validation, 
           </label>
         ) : null}
 
-        <label className="jini-field">
-          <span className="jini-field-label">{t('Max tokens (optional)')}</span>
-          <input
-            className="jini-input"
-            type="number"
-            min={1}
-            step={1}
-            value={config.maxTokens ?? ''}
-            onChange={(event) => patch({ maxTokens: parseMaxTokens({ raw: event.target.value }) })}
-            {...agentHandleProps({}, { base: agentHandle, ...({ action: 'max-tokens', role: 'field', label: t('Max tokens (optional)') }) })}
-          />
-          <span className="jini-field-hint">
-            {t('Cap on the response length. Leave blank to use the model default.')}
-          </span>
-        </label>
+        {showMaxTokens ? (
+          <label className="jini-field">
+            <span className="jini-field-label">{t('Max tokens (optional)')}</span>
+            <input
+              className="jini-input"
+              type="number"
+              min={1}
+              step={1}
+              value={config.maxTokens ?? ''}
+              onChange={(event) => patch({ maxTokens: parseMaxTokens({ raw: event.target.value }) })}
+              {...agentHandleProps({}, { base: agentHandle, ...({ action: 'max-tokens', role: 'field', label: t('Max tokens (optional)') }) })}
+            />
+            <span className="jini-field-hint">
+              {t('Cap on the response length. Leave blank to use the model default.')}
+            </span>
+          </label>
+        ) : null}
       </div>
     </>
   );
@@ -540,6 +560,7 @@ function ByokSlot({ className, children }: { className: string; children: ReactN
  *  is invalid or missing, so a required-field problem is never hidden. */
 function ByokAdvanced({ validation, children, useTHook = useT }: { validation: ByokFieldPartProps['validation']; children: ReactNode; useTHook?: typeof useT; }) {
   const t = useTHook();
+  if (!children) return null;
   return (
     <details className="jini-byok-advanced" open={validation.baseUrlInvalid || validation.missing.has('baseUrl') || undefined}>
       <summary>{t('Advanced')}</summary>

@@ -24,6 +24,7 @@ export const PLUGINS_DICT_PART_21: Record<string, Record<string, string>> = {
     "Saved — leave blank to keep": "সংরক্ষিত — রাখতে ফাঁকা রাখুন",
     "failed to load plugin settings": "প্লাগইন সেটিংস লোড করা যায়নি",
     "failed to save plugin settings": "প্লাগইন সেটিংস সংরক্ষণ করা যায়নি",
+    "These settings were changed elsewhere, so nothing was saved. Your entries are kept, and the other fields now show the latest saved values. Check them, then save again.": "এই সেটিংস অন্য কোথাও বদলানো হয়েছে, তাই কিছুই সংরক্ষণ করা হয়নি। আপনার লেখা তথ্য রাখা হয়েছে এবং অন্য ঘরগুলোতে এখন সর্বশেষ সংরক্ষিত মান দেখা যাচ্ছে। সেগুলো যাচাই করে আবার সংরক্ষণ করুন।",
     "Custom…": "কাস্টম…",
     "Custom {label}": "কাস্টম {label}",
     // Agent Plugin compatibility, dependents and explicit update (2026-10-21).

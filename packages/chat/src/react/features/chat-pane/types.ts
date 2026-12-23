@@ -1,5 +1,5 @@
 import type { ByokRuntimeSummary } from './byok-runtime-types.js';
-import type { ChatMessageOrigin } from '../../../core/message-origin.js';
+import type { ChatInputProvenance, ChatMessageOrigin } from '../../../core/message-origin.js';
 import type { ChatPaneTransportInput, useChatPaneTransport } from './hooks/useChatPaneTransport.hooks.js';
 import type { ChatPaneReadiness } from './readiness.js';
 import type { useQueuedMessages } from './hooks/useQueuedMessages.hooks.js';
@@ -188,7 +188,7 @@ export interface ChatPaneAgentControlOptions {
   webmcp?: boolean;
 }
 
-export interface ChatPaneRunContextInput {
+export interface ChatPaneRunContextInput extends ChatInputProvenance {
   prompt: string;
   selection: ChatPaneAgentSelection;
   workingDirectory: string | null;
@@ -339,6 +339,12 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   composerHistoryStorage?: ComposerHistoryStoragePort;
   /** Omit for a memory-only queue. Restored messages always require an explicit send. */
   queueStorage?: import('./hooks/queue-storage.js').ChatQueueStoragePort;
+  /**
+   * Keeps a queued message with its chat across switches when there is no `queueStorage`. A host that
+   * remounts the pane per chat creates one with `createChatQueueMemory` and holds it above the pane;
+   * omitted, the pane keeps its own, which covers only switches it stays mounted through.
+   */
+  queueMemory?: import('./hooks/queue-memory.js').ChatQueueMemory | undefined;
   /** Recall retention; defaults to 100. */
   composerHistoryCap?: number;
   /**

@@ -37,6 +37,19 @@ it('rejects stale screen edits while retaining independent sketch changes', asyn
   expect((await canvas.commands.readScreen({ ...board, screenId: 'detail' })).revision).toBe(0);
 });
 
+it('adds a note as long as the shared text limit allows', async () => {
+  const { dependencies } = designFixture();
+  const commands = createDesignCanvas(dependencies, {
+    designCommands: {
+      ids: { newId: () => 'long-note' },
+      authorize: async ({ boardId }) => ({ boardId, principal: dependencies.principal, run: { id: 'note-turn' } }),
+    },
+  }).commands;
+  const text = 'n'.repeat(1_000);
+  await expect(commands.mutate({ appId: 'app', boardId: 'demo', mutation: { command: 'sketch.add', kind: 'note', x: 0, y: 0, text } }))
+    .resolves.toMatchObject({ value: { text } });
+});
+
 it('arranges only selected records and retains a removed screen ID in Trash', async () => {
   const { dependencies, store } = designFixture();
   let allocated = 'copy';

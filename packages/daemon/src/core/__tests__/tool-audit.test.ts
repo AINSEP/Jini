@@ -180,4 +180,21 @@ describe('withToolCatalogAudit (characterization)', () => {
     expect(h.audited.describe({ id: 'missing' })).toBeNull();
     expect(h.events[0]).toMatchObject({ toolId: 'describe', phase: 'completed', executionId: null, detail: '{"id":"missing","found":false}' });
   });
+  it('forwards describe options and passes a start-up lookup through without recording it', () => {
+    const events: ToolAttemptEvent[] = [];
+    const seen: unknown[] = [];
+    const deps = {
+      sink: { append: async (event: ToolAttemptEvent) => { events.push(event); } }, now: () => 'T', newAttemptId: () => 'a1',
+      identity: { workspaceId: 'w', runId: 'r', principalId: 'p' }, searchToolId: 'search', describeToolId: 'describe',
+    };
+    const search = () => [];
+    const describeEntry = ({ id }: { id: string }, options?: unknown) => { seen.push(options); return { id }; };
+    const options = { visibleToolIds: new Set(['x']) };
+    const audited = withToolCatalogAudit({ ...deps, catalog: { search, describe: describeEntry, describeForStartup: describeEntry } });
+    audited.describe({ id: 'x' }, options);
+    expect(audited.describeForStartup?.({ id: 'x' }, options)).toEqual({ id: 'x' });
+    expect(seen).toEqual([options, options]);
+    expect(events).toHaveLength(1);
+    expect('describeForStartup' in withToolCatalogAudit({ ...deps, catalog: { search, describe: describeEntry } })).toBe(false);
+  });
 });

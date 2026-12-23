@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { ChartSpec } from '@jini-ai/core/contracts/charts';
 import { buildEChartsOption, CHART_SERIES_COLORS, chartTitle } from '../option.js';
 
-type Series = Record<string, unknown> & { type: string; name: string; data: unknown[] };
+type Series = Record<string, unknown> & {
+  type: string; name: string; data: unknown[]; tooltip?: { valueFormatter?: (value: unknown) => string };
+};
 type Axis = Record<string, unknown> & { axisLabel: { formatter?: (value: number) => string } };
 type Option = Record<string, unknown> & {
   series: Series[]; xAxis?: Axis; yAxis?: Axis; grid?: unknown;
@@ -192,4 +194,31 @@ describe('ChartSpec to ECharts option', () => {
   it('titles a chart from its series and category when the spec has no title', () => {
     expect(chartTitle({ spec: shares })).toBe('Posts by status');
   });
+});
+
+it('uses explicit currency and date meanings with missing points in a one-row series', () => {
+  const generated = option({
+    kind: 'line', categoryKey: 'day', series: [{ key: 'cost' }, { key: 'refund' }],
+    data: [{ day: '2026-02-03', cost: -12.5 }], format: { locale: 'en-US' },
+    columns: {
+      day: { meaning: { kind: 'date' } },
+      cost: { meaning: { kind: 'currency', code: 'USD' } },
+      refund: { meaning: { kind: 'currency', code: 'USD' }, missing: 'zero' },
+    },
+  });
+  expect(generated.xAxis?.data).toEqual(['Feb 3, 2026']);
+  expect(generated.series.map(series => series.data)).toEqual([[-12.5], [0]]);
+  expect(generated.yAxis?.axisLabel.formatter?.(-12.5)).toBe('-$12.50');
+  expect(generated.series[0]?.tooltip?.valueFormatter?.(-12.5)).toBe('-$12.50');
+});
+
+it('plots percent series declared on different scales on one scale', () => {
+  const generated = option({
+    kind: 'bar', categoryKey: 'month', series: [{ key: 'part' }, { key: 'share' }],
+    data: [{ month: 'Jan', part: 0.5, share: 50 }], format: { locale: 'en-US' },
+    columns: { part: { meaning: { kind: 'percent', scale: 'fraction' } }, share: { meaning: { kind: 'percent', scale: 'whole' } } },
+  });
+  expect(generated.series.map(series => series.data)).toEqual([[0.5], [0.5]]);
+  expect(generated.yAxis?.axisLabel.formatter?.(0.5)).toBe('50%');
+  expect(generated.series[1]?.tooltip?.valueFormatter?.(0.5)).toBe('50%');
 });

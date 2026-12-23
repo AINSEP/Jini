@@ -67,7 +67,7 @@ test("row codecs preserve absent ext, nullable theme override, scheduling and ac
   expect(revision.state_json).toBe(JSON.stringify(row));
   expect(revision.content_hash).toBe(hashJsonText(revision.state_json));
   expect(revision.actor_kind).toBe("agent");
-  expect(toRevisionRecord({ row: { ...revision, actor_kind: "agent" } as Parameters<typeof toRevisionRecord>[0]["row"] }).stateJson).toEqual(row);
+  expect(toRevisionRecord({ row: { ...revision, actor_kind: "agent" } as Parameters<typeof toRevisionRecord>[0]["row"] })).toMatchObject({ stateJson: row, actorKind: "agent" });
 });
 
 test("memory and SQL agree on saved rows, stable HTML keysets and revision/autosave CAS", async () => {
@@ -279,5 +279,18 @@ test("listMentioning keeps every row that could reference a key and drops the re
     const found = await f.repo.listMentioning({ workspaceId: "site", keys: ["my_photo"], ids: ["indexed"] });
     expect(found.map(post => post.id).sort()).toEqual(["encoded", "entity", "indexed", "literal"]);
     expect(await f.repo.listMentioning({ workspaceId: "other", keys: ["my_photo"], ids: ["indexed"] })).toEqual([]);
+  } finally { await f.kernel.close(); }
+});
+
+test("listMentioning on SQLite finds references held in the JSON columns", async () => {
+  const f = await fixture();
+  try {
+    const doc = (id: string, src: string) => ({ ...row, id, slug: id, bodyJson: { type: "doc", content: [{ type: "image", attrs: { src } }] } });
+    for (const record of [doc("literal", "/m/photo/original"), doc("seo", "/m/other/original"), doc("other", "/m/other/original")]) {
+      await f.repo.save(record);
+    }
+    await f.kernel.execute(sql`UPDATE posts SET seo_ext_json = ${'{"ogImage":"/m/photo/original"}'} WHERE id = 'seo'`);
+    const found = await f.repo.listMentioning({ workspaceId: "site", keys: ["photo"], ids: [] });
+    expect(found.map(post => post.id).sort()).toEqual(["literal", "seo"]);
   } finally { await f.kernel.close(); }
 });

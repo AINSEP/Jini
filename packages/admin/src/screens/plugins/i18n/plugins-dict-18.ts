@@ -24,6 +24,7 @@ export const PLUGINS_DICT_PART_18: Record<string, Record<string, string>> = {
     "Saved — leave blank to keep": "Salvato — lascia vuoto per mantenerlo",
     "failed to load plugin settings": "impossibile caricare le impostazioni del plugin",
     "failed to save plugin settings": "impossibile salvare le impostazioni del plugin",
+    "These settings were changed elsewhere, so nothing was saved. Your entries are kept, and the other fields now show the latest saved values. Check them, then save again.": "Queste impostazioni sono state modificate altrove, quindi non è stato salvato nulla. I tuoi dati restano nel modulo e gli altri campi mostrano ora gli ultimi valori salvati. Controllali, poi salva di nuovo.",
     "Custom…": "Personalizzato…",
     "Custom {label}": "{label} personalizzato",
     // Agent Plugin compatibility, dependents and explicit update (2026-10-21).

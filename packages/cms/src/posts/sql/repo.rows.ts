@@ -1,3 +1,4 @@
+import { RECORDED_ACTOR_KINDS, type RecordedActorKind } from "@jini-ai/core/contracts/events";
 import type { ColumnType, Generated, SqlBool, Insertable, Selectable } from "kysely";
 
 import { type JsonObject, resolveCreatorKind } from "@jini-ai/core/primitives";
@@ -244,6 +245,8 @@ export function toRevisionRecord({ row }: { row: PostRevisionRow }, _optional: R
     stateJson: JSON.parse(row.state_json) as PostRecord,
     contentHash: row.content_hash,
     actorId: row.actor_id,
+    ...(RECORDED_ACTOR_KINDS.includes(row.actor_kind as RecordedActorKind)
+      ? { actorKind: row.actor_kind as RecordedActorKind } : {}),
     delegatedByWorkspaceId: row.delegated_by_workspace_id,
     delegatedById: row.delegated_by_id,
     restoredFrom: row.restored_from,

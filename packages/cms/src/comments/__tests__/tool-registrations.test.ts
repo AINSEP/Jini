@@ -177,7 +177,7 @@ it.each([
     action === "trash" ? { ...acknowledgment, trashed: true, cancelled: false } : acknowledgment,
   );
   expect(applyModeration.mock.calls).toEqual([[{
-    workspaceId: "ws-1", id: "comment-8", expectedVersion: 3, actorPrincipalId: "p1", note: "reviewed", action, toStatus,
+    workspaceId: "ws-1", id: "comment-8", expectedVersion: 3, actorPrincipalId: "p1", actor: { id: "p1", kind: "agent" }, note: "reviewed", action, toStatus,
     ...(action === "trash" ? { actorPluginId: "assistant" } : {}),
   }]]);
   expect(calls.authorize).toEqual(action === "trash" ? [permission, permission] : [permission]);
@@ -197,7 +197,7 @@ it.each([
     .toEqual({ moderated: { commentId: "comment-8", toStatus } });
   expect(calls.authorize).toEqual(["comments.moderate"]);
   expect(applyModeration.mock.calls).toEqual([[{
-    workspaceId: "ws-1", id: "comment-8", expectedVersion: 3, actorPrincipalId: "p1", note: null, action, toStatus,
+    workspaceId: "ws-1", id: "comment-8", expectedVersion: 3, actorPrincipalId: "p1", actor: { id: "p1", kind: "agent" }, note: null, action, toStatus,
   }]]);
 });
 
@@ -220,7 +220,7 @@ it("returns actionable version conflicts and missing-comment refusals without ch
     "COMMENTS_VERSION_CONFLICT: comment 'comment-8' was modified concurrently (current version is 3)",
   );
   expect(applyModeration.mock.calls.at(-1)).toEqual([{
-    workspaceId: "ws-1", id: "comment-8", expectedVersion: 2, actorPrincipalId: "p1", actorPluginId: "assistant", note: null, action: "trash", toStatus: "trash",
+    workspaceId: "ws-1", id: "comment-8", expectedVersion: 2, actorPrincipalId: "p1", actor: { id: "p1", kind: "agent" }, actorPluginId: "assistant", note: null, action: "trash", toStatus: "trash",
   }]);
   expect(await commentRepo.findById({ workspaceId: "ws-1", id: "comment-8" })).toEqual(comment);
 });

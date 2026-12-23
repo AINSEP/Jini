@@ -5,6 +5,9 @@
  */
 export const MEDIA_HOOKS_I18N: Record<string, Record<string, string>> = {
   es: {
+    "Select {title}": "Seleccionar {title}",
+    "{count} selected": "{count} seleccionados",
+    "Move to Trash": "Mover a la papelera",
     // Hook-level notice/error strings (use-media.hooks.ts, use-edit-media-panel.hooks.ts) — these
     // never got translated during the JSX-only pass since they live in `.hooks.ts` files.
     "failed to load media": "no se pudo cargar el contenido multimedia",
@@ -15,6 +18,9 @@ export const MEDIA_HOOKS_I18N: Record<string, Record<string, string>> = {
     "This file type can't be uploaded here.": "Este tipo de archivo no se puede subir aquí.",
   },
   id: {
+    "Select {title}": "Pilih {title}",
+    "{count} selected": "{count} dipilih",
+    "Move to Trash": "Pindahkan ke Sampah",
     "failed to load media": "gagal memuat media",
     "upload failed": "gagal mengunggah",
     "delete failed": "gagal menghapus",
@@ -23,6 +29,9 @@ export const MEDIA_HOOKS_I18N: Record<string, Record<string, string>> = {
     "This file type can't be uploaded here.": "Jenis file ini tidak dapat diunggah di sini.",
   },
   de: {
+    "Select {title}": "{title} auswählen",
+    "{count} selected": "{count} ausgewählt",
+    "Move to Trash": "In den Papierkorb verschieben",
     "failed to load media": "Medien konnten nicht geladen werden",
     "upload failed": "Hochladen fehlgeschlagen",
     "delete failed": "Löschen fehlgeschlagen",
@@ -31,6 +40,9 @@ export const MEDIA_HOOKS_I18N: Record<string, Record<string, string>> = {
     "This file type can't be uploaded here.": "Dieser Dateityp kann hier nicht hochgeladen werden.",
   },
   "zh-CN": {
+    "Select {title}": "选择{title}",
+    "{count} selected": "已选择 {count} 项",
+    "Move to Trash": "移至回收站",
     "failed to load media": "媒体加载失败",
     "upload failed": "上传失败",
     "delete failed": "删除失败",
@@ -39,6 +51,9 @@ export const MEDIA_HOOKS_I18N: Record<string, Record<string, string>> = {
     "This file type can't be uploaded here.": "此类型的文件无法在此处上传。",
   },
   "zh-TW": {
+    "Select {title}": "選取{title}",
+    "{count} selected": "已選取 {count} 項",
+    "Move to Trash": "移至垃圾桶",
     "failed to load media": "媒體載入失敗",
     "upload failed": "上傳失敗",
     "delete failed": "刪除失敗",
@@ -47,6 +62,9 @@ export const MEDIA_HOOKS_I18N: Record<string, Record<string, string>> = {
     "This file type can't be uploaded here.": "此類型的檔案無法在此處上傳。",
   },
   "pt-BR": {
+    "Select {title}": "Selecionar {title}",
+    "{count} selected": "{count} selecionados",
+    "Move to Trash": "Mover para a lixeira",
     "failed to load media": "falha ao carregar mídia",
     "upload failed": "falha no envio",
     "delete failed": "falha ao excluir",
@@ -55,6 +73,9 @@ export const MEDIA_HOOKS_I18N: Record<string, Record<string, string>> = {
     "This file type can't be uploaded here.": "Este tipo de arquivo não pode ser enviado aqui.",
   },
   ru: {
+    "Select {title}": "Выбрать {title}",
+    "{count} selected": "Выбрано: {count}",
+    "Move to Trash": "Переместить в корзину",
     "failed to load media": "не удалось загрузить медиафайл",
     "upload failed": "не удалось загрузить",
     "delete failed": "не удалось удалить",
@@ -63,6 +84,9 @@ export const MEDIA_HOOKS_I18N: Record<string, Record<string, string>> = {
     "This file type can't be uploaded here.": "Файлы этого типа нельзя загрузить здесь.",
   },
   fa: {
+    "Select {title}": "انتخاب {title}",
+    "{count} selected": "{count} مورد انتخاب شده",
+    "Move to Trash": "انتقال به زباله‌دان",
     "failed to load media": "بارگذاری رسانه ناموفق بود",
     "upload failed": "بارگذاری ناموفق بود",
     "delete failed": "حذف ناموفق بود",
@@ -71,6 +95,9 @@ export const MEDIA_HOOKS_I18N: Record<string, Record<string, string>> = {
     "This file type can't be uploaded here.": "این نوع فایل را نمی‌توان اینجا بارگذاری کرد.",
   },
   ar: {
+    "Select {title}": "تحديد {title}",
+    "{count} selected": "تم تحديد {count}",
+    "Move to Trash": "نقل إلى سلة المهملات",
     "failed to load media": "تعذّر تحميل الوسائط",
     "upload failed": "فشل الرفع",
     "delete failed": "فشل الحذف",
@@ -79,6 +106,9 @@ export const MEDIA_HOOKS_I18N: Record<string, Record<string, string>> = {
     "This file type can't be uploaded here.": "لا يمكن رفع هذا النوع من الملفات هنا.",
   },
   ja: {
+    "Select {title}": "{title} を選択",
+    "{count} selected": "{count} 件選択中",
+    "Move to Trash": "ゴミ箱に移動",
     "failed to load media": "メディアを読み込めませんでした",
     "upload failed": "アップロードに失敗しました",
     "delete failed": "削除に失敗しました",
@@ -87,6 +117,9 @@ export const MEDIA_HOOKS_I18N: Record<string, Record<string, string>> = {
     "This file type can't be uploaded here.": "この種類のファイルはここではアップロードできません。",
   },
   ko: {
+    "Select {title}": "{title} 선택",
+    "{count} selected": "{count}개 선택됨",
+    "Move to Trash": "휴지통으로 이동",
     "failed to load media": "미디어를 불러오지 못했습니다",
     "upload failed": "업로드에 실패했습니다",
     "delete failed": "삭제에 실패했습니다",
@@ -95,6 +128,9 @@ export const MEDIA_HOOKS_I18N: Record<string, Record<string, string>> = {
     "This file type can't be uploaded here.": "이 형식의 파일은 여기에 업로드할 수 없습니다.",
   },
   pl: {
+    "Select {title}": "Wybierz {title}",
+    "{count} selected": "Wybrano: {count}",
+    "Move to Trash": "Przenieś do kosza",
     "failed to load media": "nie udało się wczytać multimediów",
     "upload failed": "przesyłanie nie powiodło się",
     "delete failed": "usuwanie nie powiodło się",
@@ -103,6 +139,9 @@ export const MEDIA_HOOKS_I18N: Record<string, Record<string, string>> = {
     "This file type can't be uploaded here.": "Tego typu pliku nie można tu przesłać.",
   },
   hu: {
+    "Select {title}": "{title} kiválasztása",
+    "{count} selected": "{count} kijelölve",
+    "Move to Trash": "Áthelyezés a kukába",
     "failed to load media": "nem sikerült betölteni a médiát",
     "upload failed": "a feltöltés sikertelen",
     "delete failed": "a törlés sikertelen",
@@ -111,6 +150,9 @@ export const MEDIA_HOOKS_I18N: Record<string, Record<string, string>> = {
     "This file type can't be uploaded here.": "Ez a fájltípus itt nem tölthető fel.",
   },
   fr: {
+    "Select {title}": "Sélectionner {title}",
+    "{count} selected": "{count} sélectionnés",
+    "Move to Trash": "Mettre à la corbeille",
     "failed to load media": "échec du chargement du média",
     "upload failed": "échec du téléversement",
     "delete failed": "échec de la suppression",
@@ -119,6 +161,9 @@ export const MEDIA_HOOKS_I18N: Record<string, Record<string, string>> = {
     "This file type can't be uploaded here.": "Ce type de fichier ne peut pas être téléversé ici.",
   },
   uk: {
+    "Select {title}": "Вибрати {title}",
+    "{count} selected": "Вибрано: {count}",
+    "Move to Trash": "Перемістити в кошик",
     "failed to load media": "не вдалося завантажити медіафайл",
     "upload failed": "не вдалося завантажити",
     "delete failed": "не вдалося видалити",
@@ -127,6 +172,9 @@ export const MEDIA_HOOKS_I18N: Record<string, Record<string, string>> = {
     "This file type can't be uploaded here.": "Файли цього типу не можна завантажити сюди.",
   },
   tr: {
+    "Select {title}": "{title} öğesini seç",
+    "{count} selected": "{count} öğe seçildi",
+    "Move to Trash": "Çöp Kutusuna taşı",
     "failed to load media": "medya yüklenemedi",
     "upload failed": "yükleme başarısız oldu",
     "delete failed": "silme başarısız oldu",
@@ -135,6 +183,9 @@ export const MEDIA_HOOKS_I18N: Record<string, Record<string, string>> = {
     "This file type can't be uploaded here.": "Bu dosya türü buraya yüklenemez.",
   },
   th: {
+    "Select {title}": "เลือก {title}",
+    "{count} selected": "เลือกแล้ว {count} รายการ",
+    "Move to Trash": "ย้ายไปที่ถังขยะ",
     "failed to load media": "โหลดสื่อไม่สำเร็จ",
     "upload failed": "อัปโหลดไม่สำเร็จ",
     "delete failed": "ลบไม่สำเร็จ",
@@ -143,6 +194,9 @@ export const MEDIA_HOOKS_I18N: Record<string, Record<string, string>> = {
     "This file type can't be uploaded here.": "ไม่สามารถอัปโหลดไฟล์ประเภทนี้ที่นี่ได้",
   },
   it: {
+    "Select {title}": "Seleziona {title}",
+    "{count} selected": "{count} selezionati",
+    "Move to Trash": "Sposta nel cestino",
     "failed to load media": "impossibile caricare il contenuto multimediale",
     "upload failed": "caricamento non riuscito",
     "delete failed": "eliminazione non riuscita",
@@ -151,6 +205,9 @@ export const MEDIA_HOOKS_I18N: Record<string, Record<string, string>> = {
     "This file type can't be uploaded here.": "Questo tipo di file non può essere caricato qui.",
   },
   hi: {
+    "Select {title}": "{title} चुनें",
+    "{count} selected": "{count} चुने गए",
+    "Move to Trash": "ट्रैश में भेजें",
     "failed to load media": "मीडिया लोड करना विफल रहा",
     "upload failed": "अपलोड विफल रहा",
     "delete failed": "हटाना विफल रहा",
@@ -159,6 +216,9 @@ export const MEDIA_HOOKS_I18N: Record<string, Record<string, string>> = {
     "This file type can't be uploaded here.": "इस प्रकार की फ़ाइल यहाँ अपलोड नहीं की जा सकती।",
   },
   ur: {
+    "Select {title}": "{title} منتخب کریں",
+    "{count} selected": "{count} منتخب",
+    "Move to Trash": "ردی میں منتقل کریں",
     "failed to load media": "میڈیا لوڈ کرنا ناکام ہوا",
     "upload failed": "اپ لوڈ ناکام ہوا",
     "delete failed": "حذف کرنا ناکام ہوا",
@@ -167,6 +227,9 @@ export const MEDIA_HOOKS_I18N: Record<string, Record<string, string>> = {
     "This file type can't be uploaded here.": "اس قسم کی فائل یہاں اپ لوڈ نہیں کی جا سکتی۔",
   },
   bn: {
+    "Select {title}": "{title} নির্বাচন করুন",
+    "{count} selected": "{count}টি নির্বাচিত",
+    "Move to Trash": "ট্র্যাশে সরান",
     "failed to load media": "মিডিয়া লোড করা ব্যর্থ হয়েছে",
     "upload failed": "আপলোড ব্যর্থ হয়েছে",
     "delete failed": "মুছে ফেলা ব্যর্থ হয়েছে",

@@ -37,7 +37,7 @@ export function readGridCell({ row, column, cell }: { row: number; column: numbe
     formula: cell.f || undefined };
 }
 
-function workbookGrid(grid?: string): Partial<IWorkbookData> {
+export function workbookGrid(grid?: string): Partial<IWorkbookData> {
   if (!grid) return {};
   try {
     const parsed = JSON.parse(grid) as Partial<IWorkbookData> | null;

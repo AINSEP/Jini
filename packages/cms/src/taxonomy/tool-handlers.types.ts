@@ -1,3 +1,4 @@
+import type { RecordedActorKind } from "@jini-ai/core/contracts/events";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 /**
  * @file The ports and deps the taxonomy agent-tool handlers are written against. Nothing here names
@@ -71,7 +72,7 @@ export interface TaxonomyPackageToolDeps {
   contentTargetPorts(): { contentLookup: ContentLookupPort; contentTypeTaxonomyPolicy: ContentTypeTaxonomyPolicyPort };
   collectionTermPolicy(): ContentTypeTaxonomyPolicyPort;
   authorizeContentEdit(required: { principalId: string; contentType: string }, optional?: Record<string, never>): Promise<void>;
-  mergeTermHooks(required: { fromTermId: string; intoTermId: string; actorId: string }, optional?: Record<string, never>): MergeHooks;
+  mergeTermHooks(required: { fromTermId: string; intoTermId: string; actorId: string; actorKind?: RecordedActorKind }, optional?: Record<string, never>): MergeHooks;
   mergeGateway: TaxonomyMergeGateway;
   /**
    * The merge's human confirmation: the host asks the human (wording, locale and transport are

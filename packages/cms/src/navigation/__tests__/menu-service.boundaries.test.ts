@@ -219,3 +219,9 @@ test("assignLocation keeps a location key the menu already holds without duplica
   assert.deepEqual(menu.locations, ["header"]);
   assert.equal(menu.version, 2);
 });
+
+test("an empty children list at the deepest level is not another level of nesting", () => {
+  const node = (id: string, children: NavItemNode[]): NavItemNode => ({ id, label: id, target: { kind: "url", href: "/" }, children });
+  validateAndCloneTree({ items: [node("a", [])] }, { maxDepth: 1 });
+  assert.throws(() => validateAndCloneTree({ items: [node("a", [node("b", [])])] }, { maxDepth: 1 }), MenuValidationError);
+});

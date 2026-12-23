@@ -42,3 +42,9 @@ test('legacy shared fields expand before the gated invocation, with item overrid
   expect(wrapped.descriptor.description).toContain('Canonical shape');
   expect(wrapped.descriptor.description).toContain('Legacy shared top-level fields');
 });
+
+test('an older declined item marked ok is not counted as completed', () => {
+  const declined = { index: 0, ok: true, result: { cancelled: true } };
+  expect(batchOutcomeFor({ output: { batch: true, results: [declined] } })).toBe('error');
+  expect(batchOutcomeFor({ output: { batch: true, results: [declined, { index: 1, ok: true, result: {} }] } })).toBe('partial_failure');
+});

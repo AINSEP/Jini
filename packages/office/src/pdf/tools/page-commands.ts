@@ -1,7 +1,8 @@
 import { CommandRefusal } from './command.js';
+import { statSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
-import { jsonOutput, command } from './command.js';
+import { jsonOutput, command, revisionBinding } from './command.js';
 import type { CommandCaller, DesktopRegistry } from './command.js';
 import { pdfFileIdPattern } from '../workspace.js';
 import type { PdfCatalog } from '../core/pdf-catalog.js';
@@ -59,11 +60,21 @@ export function registerPdfPageCommands({ registry, library, catalog, canAccess,
   registerPdfImport({ registry, library, catalog, readPdf, requireAccess });
 }
 
+function fileIdentity(file: string | undefined): string {
+  const stat = file ? statSync(file, { bigint: true, throwIfNoEntry: false }) : undefined;
+  return JSON.stringify(stat ? [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].map(String) : null);
+}
+
 function registerPdfImport({ registry, library, catalog, readPdf, requireAccess }: Pick<Ports, 'registry' | 'library' | 'catalog' | 'readPdf'> & {
   requireAccess: RequirePdf;
 }) {
   registry.register(command({ output: jsonOutput,
     id: 'pdf.import', input: importInput, risk: 'local-reversible',
+    riskFor: ({ path: file }, caller) => file && caller.actor !== 'user' ? 'external' : 'local-reversible',
+    // The approval covers one file as it is now, not whatever is at the path when the import runs.
+    approvalBinding: revisionBinding('1', 'pdf.import', importInput, ({ path: file }) => fileIdentity(file)),
+    approval: ({ path: file }) => ({ title: 'Import a PDF', confirmLabel: 'Import PDF',
+      detail: `Import ${file ?? 'this PDF'} into Office › PDFs and share it with the assistant.` }),
     description: 'Import a PDF onto the Office › PDFs page from a local `.pdf` file path or verify a chat `LIB:` attachment.\nUse when: bringing a user-specified `.pdf` file on disk into Office › PDFs, or confirming a chat-attached PDF is listed.\nDon\'t use when: importing non-PDF files (use files.import) or opening the native file picker dialog (use pdf.pick).\nArguments: provide exactly one of `path` (absolute path to a `.pdf` file on this computer) or `reference` (`LIB:<uuid>` chat attachment).\nReturns: `{ imported, note? }` with the PDF catalog description (and a note if the chat attachment was already listed).\nSide effects: for `path`, copies the PDF into Library, links it to the current chat, and shares it with the assistant (external risk with owner approval for agent callers); for `reference`, read-only verification. Does not modify the file on disk.\nFails when: CommandRefusal(\'INPUT\') if neither or both of path/reference are supplied, or path is not an absolute `.pdf` path; ToolInputError if reference is not accessible; PdfImportIncomplete if Library creation yields no entry; CommandApprovalError if declined/cancelled; CommandRefusal(\'CHANGED\') if the disk file changed before apply; CommandRefusal(\'BUSY\') during undo.\nKeywords: import pdf, add pdf from computer, upload pdf file. Example requests: "import /Users/me/Downloads/contract.pdf into PDFs"; "add this attached PDF to the PDFs page".',
     apply: async ({ path: file, reference }, caller) => {
       if (reference) {

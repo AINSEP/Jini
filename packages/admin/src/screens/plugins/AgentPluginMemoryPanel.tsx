@@ -1,7 +1,8 @@
 import type { AgentPluginMemoryController } from "./hooks/use-agent-plugin-memory.hooks.js";
 
-/** All state and requests live in the hook; this pane only renders its controller. */
-export function AgentPluginMemoryPanel({ controller: c }: { controller: AgentPluginMemoryController }) {
+/** All state and requests live in the hook; this pane only renders its controller.
+ *  `dirty` is left out: closing asks about unsaved text in the modal, not in the pane. */
+export function AgentPluginMemoryPanel({ controller: c }: { controller: Omit<AgentPluginMemoryController, "dirty"> }) {
   return <div className="card field-group">
     <p className="field-hint">{c.t("Notes load automatically when this plugin is used.")}</p>
     <div className="field">

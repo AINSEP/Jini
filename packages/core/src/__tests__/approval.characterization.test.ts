@@ -346,6 +346,24 @@ describe('applyApprovalPolicy', () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { confirmation: 'policy', asked: 'delete', classified: 'delete', gated: false, cards: 1 },
+    { confirmation: 'policy', asked: 'delete', classified: 'write', gated: false, cards: 1 },
+    { confirmation: 'policy', asked: 'publish', classified: 'delete', gated: true, cards: 0 },
+    { confirmation: 'plan', asked: 'delete', classified: 'delete', gated: true, cards: 1 },
+  ] as const)('keeps the executor gate unless a policy card replaces it (%o)', async ({ confirmation, asked, classified, gated, cards }) => {
+    const askHuman = vi.fn(async (): Promise<ApprovalAnswer> => ({ confirmed: true }));
+    const descriptor = { id: 'tool', requiresConfirmation: true, metadata: { approval: { class: 'delete' as const, confirmation } } };
+    const applied = applyApprovalPolicy({
+      registration: { ...registration(), descriptor }, classify: () => classified, asks: ({ class: name }) => name === asked,
+      describe: async () => 'Delete', askHuman, notConfirmed: () => 'declined',
+    }, { precondition: 'stateless' });
+    expect(applied.descriptor.requiresConfirmation === true).toBe(gated);
+    expect(descriptor.requiresConfirmation).toBe(true);
+    await applied.handler(context());
+    expect(askHuman).toHaveBeenCalledTimes(cards);
+  });
+
   it('runs an explicitly stateless command after acceptance', async () => {
     const askHuman = vi.fn(async (): Promise<ApprovalAnswer> => ({ confirmed: true }));
     const applied = applyApprovalPolicy({

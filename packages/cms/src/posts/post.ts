@@ -502,7 +502,7 @@ export const DEFAULT_BODY_JSON: JsonObject = { type: "doc", content: [] };
 /** {@link CreatePostInput.actorId}'s fallback — an omitted actor is attributed to the system
  *  rather than left blank, so `post_revisions.actor_id NOT NULL` never has a "whose write was
  *  this" gap. */
-export const SYSTEM_ACTOR_ID = "system";
+export { SYSTEM_ACTOR_ID } from "../core/mutation-actor.js";
 
 /**
  * Content-owned homepage — the literal root slug a `kind: "page"` row may claim so `GET /`

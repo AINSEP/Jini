@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import type { PaneEnvironment, PaneState } from './chat-pane-state.hooks.js';
 import { deliveredQueueEntries, readQueue, reconcileRestoredQueueIds, removeDeliveredQueueEntries, savedQueueId, writeQueue } from './queue-storage.js';
 
-function pendingNames(state: PaneState) {
+export function pendingNames(state: PaneState) {
   const pending = new Map<string, string[]>();
   for (const [controller, id] of state.queuedUploadOwnersRef.current) {
     const names = state.activeUploadsRef.current.get(controller) ?? [];

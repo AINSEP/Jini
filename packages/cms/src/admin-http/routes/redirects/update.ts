@@ -1,6 +1,10 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
-import { RedirectNotFoundError, updateRedirect, type RedirectsWriteDeps, type UpdateRedirectInput } from "../../../redirects/index.js";
+import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
+import { ToolInputError } from "@jini-ai/core/tool-input-errors";
+import { parseExpectedVersion } from "@jini-ai/core/optimistic-concurrency";
+
+import { RedirectConflictError, RedirectNotFoundError, RedirectValidationError, updateRedirect, type RedirectsWriteDeps, type UpdateRedirectInput } from "../../../redirects/index.js";
 import { toAdminRedirectResponse, type AdminRedirectResponse } from "../../http/redirects.js";
 import {
   authorizeRedirectsManage, redirectActorId, rejectRedirectError, REDIRECT_WRITE_ERROR_MAPPINGS,
@@ -29,8 +33,10 @@ interface RedirectUpdateInput { id: string; body: Record<string, unknown> }
  */
 function updateInputFrom({ workspaceId, input, actorId }: { workspaceId: string; input: RedirectUpdateInput; actorId: string }, _options: Record<string, never> = {}): UpdateRedirectInput {
   const body = input.body;
+  const expectedVersion = redirectExpectedVersion(body.expectedVersion);
   return {
     workspaceId,
+    expectedVersion,
     id: input.id,
     matchType: body.matchType as UpdateRedirectInput["matchType"],
     fromPattern: body.fromPattern as UpdateRedirectInput["fromPattern"],
@@ -41,6 +47,15 @@ function updateInputFrom({ workspaceId, input, actorId }: { workspaceId: string;
     priority: typeof body.priority === "number" ? body.priority : undefined,
     actorId,
   };
+}
+
+function redirectExpectedVersion(value: unknown): number | undefined {
+  try {
+    return parseExpectedVersion({ value });
+  } catch (err) {
+    if (!(err instanceof ToolInputError)) throw err;
+    throw new RedirectValidationError(err.message);
+  }
 }
 
 /**
@@ -58,6 +73,12 @@ export const redirectUpdateRoute = defineJsonRoute<RedirectUpdateInput, AdminRed
       const { record } = await updateRedirect({ deps: deps.redirectsWriteDeps, input: updateInputFrom({ workspaceId: deps.workspaceId, input, actorId }) });
       return ok({ value: toAdminRedirectResponse(record) });
     } catch (err) {
+      if (err instanceof RedirectConflictError && err.currentVersion !== undefined) {
+        throw new RouteRefusalError({
+          status: 409,
+          body: { code: "VERSION_CONFLICT", error: "This redirect changed after you read it. Review it and try again.", currentVersion: err.currentVersion },
+        });
+      }
       return rejectRedirectError({ err, mappings: REDIRECT_UPDATE_ERROR_MAPPINGS }, { reporter });
     }
   },

@@ -21,7 +21,7 @@ function fixture() {
   const registerAgentTools = () => registerSlidesTools({
     ...ports, registry: { ...registry, register }, policy: { authorize: () => 'allow' }, caller: () => ({ actor: 'agent' }),
   });
-  return { store, registry, register, hostTools, registerAgentTools };
+  return { store, ports, registry, register, hostTools, registerAgentTools };
 }
 
 it('registers whole-deck deletion for confirmation and checks the revision at execution', async () => {
@@ -51,4 +51,56 @@ it('preserves the native image command’s frontend scope in the registry', () =
   registerAgentTools();
   expect(registry.list({}).find(({ id }) => id === 'deck.image')?.metadata?.callerScope)
     .toBe('authenticated-frontend');
+});
+
+const libraryId = (n: number): `LIB:${string}` => `LIB:00000000-0000-4000-8000-00000000000${n}`;
+
+function agentRunner(register: ReturnType<typeof fixture>['register']) {
+  return (id: string, input: unknown) => register.mock.calls.find(([entry]) => entry.descriptor.id === id)![0].handler({
+    executionId: id, run: { id: 'run' }, principal: { id: 'user' }, signal: new AbortController().signal, input,
+  });
+}
+
+it('refuses a Library reference the caller may not add and keeps one already in the slide', async () => {
+  const { store, ports, register, registerAgentTools } = fixture();
+  const authorize = vi.fn(() => { throw new Error('Not shared with this chat.'); });
+  Object.assign(ports.assets, { authorize });
+  registerAgentTools();
+  const run = agentRunner(register);
+  const slide = { layout: 'image' as const, title: 'Photo', notes: '', image: { reference: libraryId(1), alt: '' } };
+  const deck = store.create({ title: 'Deck', slides: [slide] });
+  const target = { id: deck.id, slideId: deck.slides[0]!.id };
+  await run('deck.update_slide', { ...target, revision: deck.revision, patch: { title: 'New title' } });
+  expect(authorize).not.toHaveBeenCalled();
+  const revision = store.get(deck).revision;
+  const hidden = { ...slide, image: { reference: libraryId(2), alt: '' } };
+  for (const [id, input] of [
+    ['deck.add_slide', { id: deck.id, revision, slide: hidden }],
+    ['deck.update_slide', { ...target, revision, patch: { image: hidden.image } }],
+    ['deck.set_style', { id: deck.id, revision, style: { header: `<img src="${libraryId(2)}">` } }],
+    ['deck.create', { title: 'Other', slides: [hidden] }],
+  ] as const) await expect(run(id, input)).rejects.toThrow('Not shared with this chat.');
+  expect(store.get(deck).revision).toBe(revision);
+  expect(store.list()).toHaveLength(1);
+});
+
+it('keeps chart data and slide previews to the screen', async () => {
+  const { registry, ports, register, registerAgentTools } = fixture();
+  registerAgentTools();
+  for (const id of ['deck.chart', 'deck.preview']) {
+    expect(registry.list({}).find((tool) => tool.id === id)?.metadata?.callerScope).toBe('authenticated-frontend');
+  }
+  const source = { reference: libraryId(1), worksheet: 'Sheet1', range: 'A1:B2', headers: true };
+  await expect(agentRunner(register)('deck.chart', { source })).rejects.toThrow('only from the Slides page');
+  expect(ports.assets.chart).not.toHaveBeenCalled();
+});
+
+it('keeps the twenty latest versions of a deck for undo', () => {
+  const { store } = fixture();
+  let deck = store.create({ title: 'Version 0', slides: [{ layout: 'image', title: 'Photo', notes: '', image: { reference: libraryId(1), alt: '' } }] });
+  for (let n = 1; n <= 30; n += 1) deck = store.edit({ type: 'rename', id: deck.id, revision: deck.revision, title: `Version ${n}` });
+  let undone = 0;
+  for (; deck.canUndo; undone += 1) deck = store.edit({ type: 'undo', id: deck.id, revision: deck.revision });
+  expect(undone).toBe(20);
+  expect(deck.title).toBe('Version 10');
 });

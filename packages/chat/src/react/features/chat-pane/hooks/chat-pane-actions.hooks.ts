@@ -6,6 +6,7 @@ import type { UseConversationResult } from '../../../hooks/useConversation.js';
 import { findAwaitedTypedAnswerId, isChatPaneQueueableBlocker, type ChatPaneSendBlocker } from '../rules.js';
 import type { DeliverMidRunMessage, DeliverTypedAnswer } from '../types.js';
 import { createChatLocalId } from './chat-pane-local-id.js';
+import { beginQueueSend } from './queue-memory.js';
 import { hydratedQueueScope, removeStoredQueueIds, savedQueueId } from './queue-storage.js';
 import type { PanePrompt } from './chat-pane-prompt.hooks.js';
 import type { PaneEnvironment, QueuedChatInput } from './chat-pane-state.hooks.js';
@@ -41,9 +42,10 @@ function usePaneSend({ options, state, controllers, composerState, queueActions,
     setTypedAnswerNotice(null);
     guard.clearNotice();
     const origin = readComposerOrigin({ composer });
+    const provenance = composer.readDraftProvenance?.();
     // Until upload completes, an empty attachment list is not evidence of a text-only answer.
     if (uploadingWhileStreaming) {
-      await sendOrdinaryTurn(prompt, { origin });
+      await sendOrdinaryTurn(prompt, { origin, provenance });
       return;
     }
     const typedAnswer = unansweredTypedAnswerTarget({
@@ -54,10 +56,10 @@ function usePaneSend({ options, state, controllers, composerState, queueActions,
       answeredQuestionId: answeredQuestionIdRef.current,
     });
     if (typedAnswer !== null) {
-      await answerWaitingQuestion({ ...typedAnswer, text: prompt, origin });
+      await answerWaitingQuestion({ ...typedAnswer, text: prompt, origin, provenance });
       return;
     }
-    await sendOrdinaryTurn(prompt, { origin });
+    await sendOrdinaryTurn(prompt, { origin, provenance });
   }, [
     answerWaitingQuestion,
     composer,
@@ -86,7 +88,7 @@ function useRetryAndNewMessage({ state, controllers, composerState, send, queueA
     if (queueActions.isReserved() || sendBlocker !== null || startingPromptRef.current) return;
     const origin = joinMessageOrigins({ origins: [refused.origin,
       ...(latestComposerRef.current.draft ? [readComposerOrigin({ composer: latestComposerRef.current.composer })] : [])] });
-    await sendGuardedPrompt({ redaction: refused.redaction, origin, attachments: refused.attachments, composerDraft: refused.draft, folders: refused.folders });
+    await sendGuardedPrompt({ redaction: refused.redaction, origin, provenance: refused.provenance, attachments: refused.attachments, composerDraft: refused.draft, folders: refused.folders });
   }, [send, sendBlocker, sendGuardedPrompt, queueActions]);
 
   const sendAsNewMessage = useCallback(async () => {
@@ -94,7 +96,7 @@ function useRetryAndNewMessage({ state, controllers, composerState, send, queueA
     if (queueActions.isReserved() || !prompt || composerDeliveryBlocked({ delivering: deliveringTypedAnswerRef.current, starting: startingPromptRef.current, composer, submitted: submittedComposerRef.current })) return;
     setTypedAnswerNotice(null);
     guard.clearNotice();
-    await sendOrdinaryTurn(prompt, { origin: readComposerOrigin({ composer }) });
+    await sendOrdinaryTurn(prompt, { origin: readComposerOrigin({ composer }), provenance: composer.readDraftProvenance?.() });
   }, [composer, guard.clearNotice, sendOrdinaryTurn, queueActions]);
 
   // A send shortcut must honor the same mid-run delivery contract as the Send button.
@@ -123,6 +125,7 @@ function useQueuedFlushEffect({ options, state, controllers, composerState, queu
   const { sendBlocker } = composerState;
   const last = conversation.messages.findLast(message => message.role === 'assistant' && message.runStatus);
   const interrupted = interruptedReply(last);
+  const held = interrupted && !releasedByStop(last, queue.queuedInputs);
   // Upload-waiting sends can steer once the image arrives. Other queued turns wait for a fully
   // clear blocker. The click and the completion effect share the same synchronous reservation, taken
   // before awaiting so re-renders cannot send it twice. Only the completion effect may steer, and
@@ -151,7 +154,8 @@ function useQueuedFlushEffect({ options, state, controllers, composerState, queu
     if (queuedConversationIdRef.current !== options.conversationId && queue.queuedInputs.length) {
       // The conversation changed while this prompt waited behind a streaming run — sending it now
       // would post it into a conversation the user never saw it queued against. Drop it instead
-      // (same as `cancelQueued`) rather than misrouting it. A stored queue keeps its saved copy.
+      // (same as `cancelQueued`) rather than misrouting it. A stored queue keeps its saved copy,
+      // and an unstored one was parked in the queue memory before this ran.
       cancelQueued();
       return;
     }
@@ -159,7 +163,7 @@ function useQueuedFlushEffect({ options, state, controllers, composerState, queu
       queuedForLiveDeliveryRef.current = false;
       return;
     }
-    if (blocked || interrupted) return;
+    if (blocked || held) return;
     const target = queuedMidRunTarget({
       liveDelivery: queuedForLiveDeliveryRef.current,
       queuedInputs,
@@ -179,6 +183,12 @@ function useQueuedFlushEffect({ options, state, controllers, composerState, queu
 
 function interruptedReply(message: ChatMessage | undefined): message is ChatMessage {
   return message?.runStatus === 'failed' || message?.runStatus === 'canceled';
+}
+
+// A message submitted after the host asked to stop this reply was not waiting on its outcome. One
+// older row holds the whole queue, so nothing overtakes it.
+function releasedByStop(reply: ChatMessage, inputs: readonly QueuedChatInput[]) {
+  return reply.runStatus === 'canceled' && inputs.every(input => input.afterStopOf === reply.id);
 }
 
 function queueRecoveryActions({ options, blocked, sendBlocker, queueActions, queuedTurn, last, drain, conversation, state }:
@@ -215,18 +225,20 @@ function dispatchQueuedBatch({ options, state, target, turn, inputs, sendGuarded
     }
   };
   const saved = hydratedQueueScope(state, options);
+  const settle = beginQueueSend({ memory: options.queueMemory, conversationId: options.conversationId, ids });
   const retireFromStorage = () => {
+    settle({ accepted: true });
     if (saved) removeStoredQueueIds(saved.storage, saved.id, new Set(inputs.map(savedQueueId)));
   };
-  if (target !== null) {
-    return sendIntoRunningTurn({ ...target, turn, inputs, attachments, retireFromStorage,
-      ...(restoreToDraft ? { restoreToDraft: removeFromPane } : {}) });
-  }
-  return sendGuardedPrompt({ redaction: turn, inputs, attachments,
-    ...(continueAfterAssistantId === undefined ? {} : { continueAfterAssistantId }),
-    ...(restoreToDraft ? { onTransportRefused: removeFromPane } : {}),
-    onTransportAccepted: () => { retireFromStorage(); removeFromPane(); },
-  });
+  const sent = target !== null
+    ? sendIntoRunningTurn({ ...target, turn, inputs, attachments, retireFromStorage,
+      ...(restoreToDraft ? { restoreToDraft: removeFromPane } : {}) })
+    : sendGuardedPrompt({ redaction: turn, inputs, attachments,
+      ...(continueAfterAssistantId === undefined ? {} : { continueAfterAssistantId }),
+      ...(restoreToDraft ? { onTransportRefused: removeFromPane } : {}),
+      onTransportAccepted: () => { retireFromStorage(); removeFromPane(); },
+    });
+  return sent.finally(() => settle({ accepted: false }));
 }
 
 function waitingForOutcome(last: ChatMessage | undefined, blocker: ChatPaneSendBlocker | null) {

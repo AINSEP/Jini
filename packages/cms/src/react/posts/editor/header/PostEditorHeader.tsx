@@ -1,4 +1,5 @@
 import { agentHandle } from "@jini-ai/core/agent-handles";
+import { currentIso, isLiveAt } from "@jini-ai/core/scheduled-publish";
 import type { Translate } from "@jini-ai/core/text";
 import type { ComponentType } from "react";
 
@@ -8,9 +9,16 @@ interface PostTitleSlugProps {
   setTitle: (input: { next: string }) => void;
   slug: string;
   setSlug: (input: { value: string }) => void;
-  /** The saved identity — a local working copy has no live URL before first Save. */
-  post: { id: string; slug: string };
+  /** The saved record — a local working copy has no live URL before first Save, and a draft or a
+   *  not-yet-due scheduled row has no public page. Without `status` the link is always offered. */
+  post: { id: string; slug: string; status?: string; publishAt?: string | null };
   t: Translate;
+}
+
+/** True when the SAVED row has a public address that answers. */
+function hasPublicPage({ post }: Pick<PostTitleSlugProps, "post">): boolean {
+  if (!post.id || !post.slug) return false;
+  return post.status === undefined || isLiveAt({ record: { ...post, status: post.status }, nowIso: currentIso() });
 }
 
 /**
@@ -152,7 +160,7 @@ function PostEditorTitleSlugFields({
             {...agentHandle({ handle: "post-slug" }, { role: "field", label: "URL slug this post is published at" })}
           />
         </label>
-        {post.id && post.slug ? <a
+        {hasPublicPage({ post }) ? <a
           href={siteUrl({ path: `/${post.slug}` }, {})}
           target="_blank"
           rel="noreferrer"
