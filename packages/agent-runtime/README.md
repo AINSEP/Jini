@@ -105,7 +105,9 @@ PKCE providers pass `{ verifierBytes: 64 }` to the main OAuth API. Fixed-issuer 
   `createCliProbeCache({ initial, probe }, { expiresAt, retryAfterMs })`, injecting `initial` (the
   empty/placeholder snapshot), `probe` (its detection/inventory port) and optionally the catalog
   expiry reader and failure cooldown (e.g. `MODEL_CATALOG_TTL_MS`/`MODEL_NEGATIVE_TTL_MS`). HTTP
-  readers call `read({})`; Rescan calls `read({ force: true })`. The probe gets a second argument,
+  readers call `read({})`; Rescan calls `read({ force: true })`. A caller that must not act on older
+  data calls `fresh({})`: it resolves with a scan whose probe starts after the call, or rejects with
+  that scan's error, in both modes. The probe gets a second argument,
   a `CliProbeProgress` port: a probe that drives `collectSettledAgents({ stream, current, progress })`
   over `runtime.detectAgentsStream({}, { force })` publishes each agent as it settles, so readers are
   served the fast agents mid-scan and `isPending({ key: agentId })` is true only for the agents still
