@@ -8,6 +8,7 @@ import { decodeSseStream, type DecodedSseEvent } from '@jini-ai/core/primitives'
 import { omitKeys } from '@jini-ai/core/records';
 import { type OpenAiCompatibleRequestInit, type OpenAiStreamState, type OpenAiTurnEvent, type OpenAiCompatibleRequestOutcome } from './openai-chat-types.js';
 import { applyOpenAiStreamUsage, firstOpenAiChoice, handleOpenAiChoiceDelta, resolveOpenAiToolCalls } from './openai-chat-stream.js';
+import { watchStreamBreak, streamBreakMessage } from './stream-break.js';
 const DONE_SENTINEL = '[DONE]';
 
 type OpenAiFetchOutcome =
@@ -140,6 +141,19 @@ export async function runOpenAiCompatibleRequest(requiredArgs: Pick<OpenAiCompat
   return reduceOpenAiCompatibleStream({ init, body: fetchOutcome.body });
 }
 
+/**
+ * Why the reply is incomplete, or `null` when it can be acted on. A `[DONE]` with no finish reason
+ * counts as complete because some compatible servers send exactly that. A body that simply ends
+ * after the caller aborted is left to the abort.
+ */
+function openAiStreamFailure(
+  { init, cut, complete }: { init: OpenAiCompatibleRequestInit; cut: { readonly error: unknown } | null; complete: boolean },
+): string | null {
+  if (cut) return streamBreakMessage({ provider: init.providerLabel, error: cut.error });
+  if (complete || init.signal?.aborted) return null;
+  return `${init.providerLabel} stream ended before a finish reason`;
+}
+
 /** Interpret SSE only after the protected request has settled, including bounded retries. */
 async function reduceOpenAiCompatibleStream({ init, body }: { init: OpenAiCompatibleRequestInit; body: AsyncIterable<Uint8Array | string> }, _options = {}): Promise<OpenAiCompatibleRequestOutcome> {
   const { onEvent, hasEnded } = init;
@@ -153,7 +167,9 @@ async function reduceOpenAiCompatibleStream({ init, body }: { init: OpenAiCompat
     usage: null,
   };
 
-  for await (const frame of decodeSseStream({ source: body })) {
+  const watched = watchStreamBreak({ body }, { ...(init.signal ? { signal: init.signal } : {}) });
+  let sawDone = false;
+  for await (const frame of decodeSseStream({ source: watched.chunks })) {
     // No `hasEnded()` re-check at the top of this loop: the only in-loop call to `emitEnd`
     // (contamination, below) is immediately followed by `break`, and every other call site is a
     // pre-loop early `return` — traced across all five call sites in this function and
@@ -163,9 +179,16 @@ async function reduceOpenAiCompatibleStream({ init, body }: { init: OpenAiCompat
     // contaminating delta can arrive on a *later* chunk than the one that set `finish_reason`).
     const result = processOpenAiStreamFrame({ state: state, frame: frame, onEvent: onEvent });
     if (result === 'done' || result === 'contaminated') {
+      sawDone = result === 'done';
       if (result === 'contaminated') init.emitEnd('contaminated');
       break;
     }
+  }
+
+  const failure = hasEnded() ? null : openAiStreamFailure({ init, cut: watched.failure(), complete: sawDone || state.finishReason !== null });
+  if (failure !== null) {
+    onEvent({ type: 'error', message: redactSecrets({ input: failure }, { exactSecrets: init.redactSecretsList }) });
+    init.emitEnd('error');
   }
 
   const resolvedToolCalls = resolveOpenAiToolCalls({ pending: state.toolCalls });

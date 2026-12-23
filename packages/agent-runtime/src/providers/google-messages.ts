@@ -106,6 +106,7 @@ import { createStrictToolRetry } from './openai-chat.js';
 import { type StrictToolRetryState } from './openai-chat-types.js';
 import type { ProviderToolSnapshotOptions, ProviderSchemaFallback } from './provider-tool-policy.js';
 import { emitPendingToolUseEvents, toolLoopVerdict, providerToolLoopExitReason } from './tool-loop-verdict.js';
+import { watchStreamBreak, streamBreakMessage } from './stream-break.js';
 
 export interface GoogleTextPart {
   readonly text: string;
@@ -520,8 +521,9 @@ async function runSingleGoogleRequest(
     if (event.type !== 'tool_use') onEvent(event);
   };
   let earlyEnd: GoogleTurnEndReason | undefined;
+  const watched = watchStreamBreak({ body }, { ...(options.signal ? { signal: options.signal } : {}) });
   try {
-    for await (const frame of decodeSseStream({ source: body })) {
+    for await (const frame of decodeSseStream({ source: watched.chunks })) {
       const data = parseSseJsonRecord({ raw: frame.data });
       // A malformed/empty keep-alive frame, or a non-object payload, carries nothing to process.
       const outcome = data ? processGoogleFrame({ state, data, onEvent: onFrameEvent }, { deferUsage: true }) : null;
@@ -535,6 +537,11 @@ async function runSingleGoogleRequest(
     if (state.usage) onEvent({ type: 'usage', usage: state.usage });
   }
   if (earlyEnd) emitEnd(earlyEnd);
+  const cut = watched.failure();
+  if (cut && !earlyEnd) {
+    onEvent({ type: 'error', message: redactSecrets({ input: streamBreakMessage({ provider: 'Google', error: cut.error }) }, { exactSecrets: [options.apiKey] }) });
+    emitEnd('error');
+  }
   return { finishReason: state.finishReason, toolCalls: state.toolCalls, text: state.fullText };
 }
 

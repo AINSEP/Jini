@@ -86,6 +86,7 @@ import { type StrictToolRetryState } from './openai-chat-types.js';
 import type { ProviderToolSnapshotOptions, ProviderSchemaFallback } from './provider-tool-policy.js';
 import { trimCharsEnd } from '@jini-ai/core/text';
 import { toolLoopVerdict, providerToolLoopExitReason } from './tool-loop-verdict.js';
+import { watchStreamBreak, streamBreakMessage } from './stream-break.js';
 import { omitKeys } from '@jini-ai/core/records';
 
 export interface AnthropicTextBlockParam {
@@ -618,8 +619,9 @@ async function runSingleAnthropicRequest(
   };
 
   let earlyEnd: AnthropicTurnEndReason | undefined;
+  const watched = watchStreamBreak({ body }, { ...(options.signal ? { signal: options.signal } : {}) });
   try {
-    for await (const frame of decodeSseStream({ source: body })) {
+    for await (const frame of decodeSseStream({ source: watched.chunks })) {
       const outcome = handleFrame(frame);
       if (outcome?.action === 'end') {
         earlyEnd = outcome.reason;
@@ -631,6 +633,11 @@ async function runSingleAnthropicRequest(
     if (state.usage) onEvent({ type: 'usage', usage: state.usage });
   }
   if (earlyEnd) emitEnd(earlyEnd);
+  const cut = watched.failure();
+  if (cut && !earlyEnd) {
+    onEvent({ type: 'error', message: redactSecrets({ input: streamBreakMessage({ provider: 'Anthropic', error: cut.error }) }, { exactSecrets: [options.apiKey] }) });
+    emitEnd('error');
+  }
 
   return { stopReason: state.stopReason, toolCalls: state.toolCalls, text: state.fullText };
 }
