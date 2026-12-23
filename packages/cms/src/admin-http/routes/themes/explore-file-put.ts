@@ -1,3 +1,4 @@
+import { themeFileHash } from "./theme-file-hash.js";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
@@ -21,6 +22,8 @@ export interface ThemeFileWriteDeps {
 export interface ThemeFilePutRouteDeps extends ExploreThemeLookupDeps, ThemeFileErrorDeps, ThemeFileWriteDeps {
   /** The host's save gate for an `"editable"` path: generated/trash refusal, the group and extension rules. */
   isPutWritable(required: { theme: ExploreTheme; path: string; writeScope: ExploreWriteScope }): boolean;
+  /** Use the same reader as GET. Return null or undefined for a missing file. */
+  readThemeFile?(required: { theme: ExploreTheme; path: string }): string | null | undefined;
   /** Writes one file through the containment helper (refuses escapes and, unless asked, oversized files). */
   writeThemeFile(required: { theme: ExploreTheme; path: string; content: string; overwriteOversized: boolean }): void;
 }
@@ -31,7 +34,27 @@ export interface ThemeFilePutRouteDeps extends ExploreThemeLookupDeps, ThemeFile
  * included, keeps the writer's refusal to replace a file past the read limit. The admin editor never
  * sends it.
  */
-export interface ThemeFilePutInput { themeId: string; path: string; content: unknown; overwriteOversized: boolean }
+export interface ThemeFilePutInput { themeId: string; path: string; content: unknown; overwriteOversized: boolean; expectedHash?: string }
+
+function hashInput(value: unknown): { expectedHash?: string } {
+  if (value === undefined) return {};
+  if (typeof value !== "string" || !/^[a-f0-9]{64}$/.test(value)) {
+    rejectRoute({ status: 400, error: "expectedHash must be a lowercase SHA-256 digest", code: "INVALID_BODY" });
+  }
+  return { expectedHash: value };
+}
+
+function checkFileVersion({ deps, theme, input }: { deps: ThemeFilePutRouteDeps; theme: ExploreTheme; input: ThemeFilePutInput }): void {
+  if (input.expectedHash === undefined || !deps.readThemeFile) return;
+  try {
+    const content = deps.readThemeFile({ theme, path: input.path });
+    if (content != null && themeFileHash({ content }) === input.expectedHash) return;
+  } catch (error) {
+    const code = (error as { code?: unknown } | null)?.code;
+    if (code !== "ENOENT" && code !== "FILE_NOT_FOUND") throw error;
+  }
+  rejectRoute({ status: 409, code: "VERSION_CONFLICT", error: "This file changed or was removed. Reload it before saving." });
+}
 
 /**
  * Refuses a path PUT may not write: an inherited template source, a built theme's generated tree
@@ -57,12 +80,12 @@ function rejectUnwritable({ deps, theme, path }: { deps: ThemeFilePutRouteDeps; 
  * cannot be edited, so a copy always has something intact to reset to. `bytes` is the UTF-8 length
  * of what was written.
  */
-export const themeFilePutRoute = defineJsonRoute<ThemeFilePutInput, { path: string; bytes: number }, ThemeFilePutRouteDeps, ThemeExplorePrincipal>({
+export const themeFilePutRoute = defineJsonRoute<ThemeFilePutInput, { path: string; bytes: number; hash: string }, ThemeFilePutRouteDeps, ThemeExplorePrincipal>({
   method: "put",
   path: "/api/admin/v1/workspaces/:workspaceId/themes/:themeId/file",
   parse: (raw) => {
     const body = bodyRecord({ body: raw.body });
-    return ok({ value: { themeId: themeIdParam(raw.params), path: bodyStringField({ body: raw.body, field: "path" }), content: body.content, overwriteOversized: body.overwriteOversized === true } });
+    return ok({ value: { themeId: themeIdParam(raw.params), path: bodyStringField({ body: raw.body, field: "path" }), content: body.content, ...hashInput(body.expectedHash), overwriteOversized: body.overwriteOversized === true } });
   },
   handle: async ({ input, deps, authorize }) => {
     const theme = await findExploreTheme({ deps, themeId: input.themeId, authorize });
@@ -70,11 +93,12 @@ export const themeFilePutRoute = defineJsonRoute<ThemeFilePutInput, { path: stri
     if (typeof content !== "string") rejectRoute({ status: 400, error: "content must be a string", code: "INVALID_BODY" });
     try {
       rejectUnwritable({ deps, theme, path });
+      checkFileVersion({ deps, theme, input });
       deps.writeThemeFile({ theme, path, content, overwriteOversized: input.overwriteOversized });
       deps.reloadTheme({ themeId: theme.manifest.id });
     } catch (err) {
       return rejectThemeFileError({ err, deps });
     }
-    return ok({ value: { path, bytes: new TextEncoder().encode(content).length } });
+    return ok({ value: { path, bytes: new TextEncoder().encode(content).length, hash: themeFileHash({ content }) } });
   },
 });
