@@ -3,9 +3,9 @@ import type { Frame } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { classifyDeleteShell, type NativeOperation } from '../../native-delete-policy.js';
 import type { NativeDeleteTurn } from '../../native-delete-turn.js';
 
-function patchChangeKind({ kind, type }: Frame) {
-  if (kind !== null && typeof kind === 'object' && 'type' in kind) return kind.type ?? kind;
-  return kind ?? type;
+function patchChangeKind({ kind, type }: Frame): unknown {
+  const nested = typeof kind === 'object' && kind !== null && 'type' in kind ? kind.type : undefined;
+  return nested ?? kind ?? type;
 }
 
 function patchChanges(value: unknown) {
