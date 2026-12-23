@@ -20,9 +20,20 @@ import {
 export type SameOriginDestinationCheck = SitePathCheck | { kind: "unparseable" };
 
 /**
- * Checks reserved paths on the canonical host regardless of the target scheme and port.
- * An unparseable candidate is refused and a different host is left to the redirect oracle.
+ * Whether `candidate` is both on `canonical`'s host, regardless of scheme and port, AND lands on the
+ * admin application's own URL space. A different host (by construction, out of this rule's business,
+ * left to the redirect oracle) and an ordinary same-host path both answer `{ kind: "ok" }` — the
+ * distinction does not matter to a caller that only wants to know "must this be refused".
+ *
+ * @param required.candidate - The candidate URL string to classify (already oracle-approved by the caller).
+ * @param required.canonical - The workspace's verified canonical origin.
+ * @returns `{ kind: "unparseable" }` if `candidate` fails the oracle's own normalizer (including a
+ * non-empty userinfo component — fail closed rather than guessing which host it means); otherwise
+ * `{ kind: "ok" }` for a different host or ordinary same-host content, or the
+ * `checkSitePathname` refusal arm naming why a same-host candidate is reserved.
+ * @param required.reservedSegments - Host-owned, case-folded first path segments.
  * @complexity O(n) in the candidate length.
+ * @example checkSameOriginDestination({ candidate: "https://site.example/blog", canonical, reservedSegments }, {});
  */
 export function checkSameOriginDestination(
   { candidate, canonical, reservedSegments }: { candidate: string; canonical: VerifiedOrigin; reservedSegments: ReadonlySet<string> },

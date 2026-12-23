@@ -160,11 +160,11 @@ async function readOpenAiFrames(
 ): Promise<boolean> {
   for await (const frame of decodeSseStream({ source: chunks })) {
     // No `hasEnded()` re-check at the top of this loop: the only in-loop call to `emitEnd`
-    // (contamination, below) is immediately followed by `return`, and every other call site before
-    // it is a pre-loop early `return` — traced across the call sites in this file. `hasEnded()` is
-    // still consulted after this loop, to decide whether pending tool_use events should still be
-    // emitted (a contaminating delta can arrive on a *later* chunk than the one that set
-    // `finish_reason`).
+    // (contamination, below) is immediately followed by `return`, and every other call site is a
+    // pre-loop early `return` or runs after it — traced across all the call sites in this function,
+    // its caller and `requestOpenAiCompatibleStream`. `hasEnded()` is still consulted after this loop,
+    // to decide whether pending tool_use events should still be emitted (a contaminating delta can
+    // arrive on a *later* chunk than the one that set `finish_reason`).
     const result = processOpenAiStreamFrame({ state, frame, onEvent: init.onEvent });
     if (result === 'done') return true;
     if (result === 'contaminated') {
