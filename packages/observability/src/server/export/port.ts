@@ -78,7 +78,7 @@ function requestPort(port: ObservabilityPort, sink: ExportSink): Wrapped['trackR
   return (input, options) => {
     const tracker = port.trackRequest(input, options);
     const span = exported({ port, sink, tracker, skip: leavesNoRecord, settle: ({ statusCode, routePattern, attributes }) => ({
-      ...requestDatabaseWork(attributes),
+      ...requestDatabaseWork({ ...attributes }),
       operation: 'http.request',
       name: [method(input.method), safeRoute(routePattern)].filter(Boolean).join(' ') || 'http.request',
       outcome: String(Number(statusCode)), failed: statusCode >= 500, errorCode: null,
