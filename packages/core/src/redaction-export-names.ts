@@ -2,6 +2,7 @@
  * is left out whole, never cleaned up: a prompt, an address or a key cut into shape is still what it
  * was. One rule for every exporter and adapter. A request, a route pattern and a host have their own
  * functions, so that a caller says which it expects and no other value gets the wider shape. */
+import { isLoopbackPeerAddress } from './net/loopback.js';
 import { redactSecrets } from './redact.js';
 import { redactErrorText } from './redaction-error-text.js';
 
@@ -70,10 +71,12 @@ export function exportSafeRoute(value: unknown, options: ExportNameOptions = {})
   return fits ? value : undefined;
 }
 
-/** The host a request went to: a host name or a numbered address. */
+/** The host a request went to: a host name, or this computer's own numbered address. */
 export function exportSafeHost(value: unknown, options: ExportNameOptions = {}): string | undefined {
   if (typeof value !== 'string' || !NUMBERED_HOST.test(value)) return exportSafeName(value, options);
-  return redactSecrets({ input: value }, { exactSecrets: options.exactSecrets ?? [] }) === value ? value : undefined;
+  // Another machine's address can point at a person or a private network; this computer's own cannot.
+  if (!isLoopbackPeerAddress({ address: value })) return undefined;
+  return redactSecrets({ input: value }, { exactSecrets: options.exactSecrets ?? [], redactPii: false }) === value ? value : undefined;
 }
 
 /** A request method and then a route pattern or a host, such as `GET /runs/:id`. */

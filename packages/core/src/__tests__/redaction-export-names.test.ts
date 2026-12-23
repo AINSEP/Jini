@@ -11,7 +11,7 @@ it('lets names, routes and hosts from code leave, and drops paths, numbers and t
     expect(exportSafeRoute(route)).toBeUndefined();
 
   for (const request of ['GET /runs/:id', 'GET api.example.com', 'GET 127.0.0.1']) expect(exportSafeRequestName(request)).toBe(request);
-  for (const request of ['CALL 555-123-4567', 'GET /Users/someone/file.txt', 'DELETE all of it'])
+  for (const request of ['CALL 555-123-4567', 'GET /Users/someone/file.txt', 'DELETE all of it', 'GET 10.1.2.3'])
     expect(exportSafeRequestName(request)).toBeUndefined();
   expect(exportSafeHost('[::1]')).toBe('[::1]');
   expect(exportSafeHost('555-123-4567')).toBeUndefined();
