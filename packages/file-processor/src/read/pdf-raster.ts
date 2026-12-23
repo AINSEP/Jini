@@ -20,7 +20,7 @@ function rasterViewport(
 }
 
 async function rasterDocument(bytes: Uint8Array) {
-  const { createIsomorphicCanvasFactory, getResolvedPDFJS } = await loadEngine(() => import('unpdf'), 'unpdf');
+  const { createIsomorphicCanvasFactory, getResolvedPDFJS } = await loadUnpdf();
   const canvas = await loadEngine(() => import('@napi-rs/canvas'), '@napi-rs/canvas');
   const pdfjs = await getResolvedPDFJS();
   const CanvasFactory = await createIsomorphicCanvasFactory(async () => canvas);

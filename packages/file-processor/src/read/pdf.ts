@@ -1,13 +1,12 @@
 import type { getDocumentProxy, getResolvedPDFJS } from 'unpdf';
-import { loadEngine } from '../base/optional-engine.js';
 
 import { observed } from '@jini-ai/core/errors/idioms';
 import { FileProcessingError, type FileExtractor, type FileReadLimits } from '../base/contracts.js';
 import { nextPage, requireWithin } from '../base/limits.js';
 import { createPdfViewerReader } from './pdf-viewer.js';
+import { loadUnpdf } from './unpdf-engine.js';
 export { findPdfSignatureLines, type PdfSigningSuggestion } from './pdf-signature-lines.js';
 
-const loadUnpdf = () => loadEngine(() => import('unpdf'), 'unpdf');
 
 type Pdf = Awaited<ReturnType<typeof getDocumentProxy>>;
 

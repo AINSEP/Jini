@@ -21,6 +21,34 @@ interface UnpdfModule {
   getDocumentProxy(bytes: Uint8Array, options: Record<string, unknown>): Promise<PdfDocument>;
 }
 
+// Named through variables so an app without these optional packages still compiles.
+const UNPDF: string = 'unpdf';
+const PDFJS: string = 'pdfjs-dist/legacy/build/pdf.mjs';
+const PDFJS_WORKER: string = 'pdfjs-dist/legacy/build/pdf.worker.mjs';
+
+/** One pdf.js per process. unpdf bundles its own copy and `pdfjs-dist` (used by the PDF adapter in
+ * `@jini-ai/office`) is another; both find their worker on `globalThis.pdfjsWorker`, so whichever
+ * loaded second could not read a PDF. When the host has `pdfjs-dist`, unpdf uses it.
+ */
+async function loadUnpdfOnHostPdfJs(): Promise<UnpdfModule> {
+  const unpdf = await import(UNPDF) as UnpdfModule & { definePDFJSModule(load: () => Promise<unknown>): Promise<void> };
+  try {
+    // Loading the worker puts this version's handler on the global, over a bundled one loaded earlier.
+    await import(PDFJS_WORKER);
+  } catch (cause) {
+    // Without `pdfjs-dist` the bundled copy is the only one. Any other failure is a broken install.
+    if (isMissingPdfJs(cause)) return unpdf;
+    throw cause;
+  }
+  await unpdf.definePDFJSModule(() => import(PDFJS));
+  return unpdf;
+}
+
+function isMissingPdfJs(cause: unknown): boolean {
+  const code = (cause as { code?: unknown } | null)?.code;
+  return (code === 'ERR_MODULE_NOT_FOUND' || code === 'MODULE_NOT_FOUND') && String((cause as Error).message).includes("'pdfjs-dist'");
+}
+
 function spaceBefore(text: string, separator: string): string {
   // A literal space run already provides the separation inferred between PDF.js runs.
   return separator === ' ' && /^\s/u.test(text) ? '' : separator;
@@ -92,7 +120,7 @@ export function createUnpdfDocumentTextExtractor(_required: Record<string, never
   return { contentType: DOCUMENT_CONTENT_TYPES.pdf, async extract({ bytes, limits }, { signal }: { signal?: AbortSignal } = {}) {
     signal?.throwIfAborted();
     if (bytes.byteLength > MAX_DOCUMENT_BYTES) throw new MediaValidationError({ message: `document exceeds the ${MAX_DOCUMENT_BYTES / (1024 * 1024)} MiB limit` });
-    const sdk = await loadDocumentTextModule<UnpdfModule>({ name: 'unpdf', ...(loadModule ? { load: loadModule } : {}) });
+    const sdk = await loadDocumentTextModule<UnpdfModule>({ name: 'unpdf', load: loadModule ?? loadUnpdfOnHostPdfJs });
     try {
       // Copy: PDF.js can transfer/detach its input. Disable eval and external font/wasm fetches.
       const pdf = await sdk.getDocumentProxy(Uint8Array.from(bytes), { isEvalSupported: false,
