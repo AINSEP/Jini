@@ -49,12 +49,17 @@ export function runErrorPayload(data: RunErrorPayload, runId: string, secrets: r
   const failure = secrets === undefined ? withoutText(raw) : raw;
   const message = safeMessage(data.message, failure, secrets);
   const cause = processExitCause(data.cause);
-  const safePayload = { message, failure, ...(cause === undefined ? {} : { cause }) };
+  const { resetsAtMs } = data;
+  const safePayload = {
+    message, failure,
+    ...(cause === undefined ? {} : { cause }),
+    ...(typeof resetsAtMs === 'number' && Number.isFinite(resetsAtMs) ? { resetsAtMs } : {}),
+  };
   return data.error ? { ...safePayload, error: safeApiError(data.error, message, secrets) } : safePayload;
 }
 
 function safeApiError(error: NonNullable<RunErrorPayload['error']>, message: string, secrets: readonly string[] | undefined) {
-  const { retryable, requestId, resetsAtMs } = error;
+  const { retryable, requestId } = error;
   const exactSecrets = secrets ?? [];
   const typed = fromThrown({ error }, { exactSecrets });
   // Unreadable secrets: the vendor's text and its details stay out.
@@ -63,7 +68,6 @@ function safeApiError(error: NonNullable<RunErrorPayload['error']>, message: str
   return {
     code: typed.code, message: text ?? message,
     ...(retryable === undefined ? {} : { retryable }),
-    ...(typeof resetsAtMs === 'number' && Number.isFinite(resetsAtMs) ? { resetsAtMs } : {}),
     ...(requestId === undefined ? {} : { requestId: safeStderr(requestId, exactSecrets) }),
     ...(details === undefined ? {} : { details: redactValue({ value: details }, { redactPii: false, exactSecrets }) }),
   };

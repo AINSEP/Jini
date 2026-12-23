@@ -391,11 +391,11 @@ describe('RunLifecycle — emit', () => {
     const { run } = await lifecycle.start({ contextRef: 'ctx' });
     const errors: unknown[] = [];
     await lifecycle.stream({ runId: run.id, onEvent: (event) => {
-      if (event.kind === 'error') errors.push(event.payload.error);
+      if (event.kind === 'error') errors.push(event.payload);
     } });
     for (const resetsAtMs of [1234, Infinity]) {
-      const error = { code: 'RATE_LIMITED', message: 'Try again later', resetsAtMs };
-      await lifecycle.emit({ runId: run.id, input: { event: 'error', data: { message: error.message, error } } });
+      const error = { code: 'RATE_LIMITED', message: 'Try again later' };
+      await lifecycle.emit({ runId: run.id, input: { event: 'error', data: { message: error.message, error, resetsAtMs } } });
     }
     expect(errors[0]).toHaveProperty('resetsAtMs', 1234);
     expect(errors[1]).not.toHaveProperty('resetsAtMs');
