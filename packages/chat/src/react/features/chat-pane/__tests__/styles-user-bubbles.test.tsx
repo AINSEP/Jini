@@ -14,7 +14,7 @@ describe('sent user bubbles', () => {
     { label: 'short', text: 'short' },
     { label: 'long markdown/multiline', text: 'a long **markdown** message\n\nwith multiple lines '.repeat(20) },
   ])(
-    'uses the same black and white bubble for ordinary and mid-run $label messages', ({ text }) => {
+    'uses the same inverse theme bubble for ordinary and mid-run $label messages', ({ text }) => {
       registerMidRunUserMessageRenderer();
       const assistant: ChatMessage = {
         id: 'assistant', role: 'assistant', content: '', runId: 'run', runStatus: 'running',
@@ -33,8 +33,8 @@ describe('sent user bubbles', () => {
       // their applicability to both real renderer shapes rather than a fake variable resolver.
       const rules = Array.from(container.querySelector('style')!.sheet!.cssRules) as CSSStyleRule[];
       const rule = rules.find(rule => rule.selectorText === '.jini-chat-pane .jini-message-user .jini-message-content')!;
-      expect(rule.style.getPropertyValue('background')).toBe('var(--jini-chat-user-bubble, #1a1b1c)');
-      expect(rule.style.getPropertyValue('color')).toBe('var(--jini-chat-user-bubble-ink, #fff)');
+      expect(rule.style.getPropertyValue('background')).toBe('var(--jini-chat-user-bubble, var(--jini-chat-text))');
+      expect(rule.style.getPropertyValue('color')).toBe('var(--jini-chat-user-bubble-ink, var(--jini-chat-bg))');
       for (const bubble of bubbles) {
         expect(bubble.matches(rule.selectorText)).toBe(true);
       }
@@ -56,8 +56,8 @@ describe('sent user bubbles', () => {
     const bubble = container.querySelector('.jini-message-user .jini-message-content')!;
     const rule = rules.find(rule => rule.selectorText === '.jini-chat-pane .jini-message-user .jini-message-content')!;
     expect(bubble.matches(rule.selectorText)).toBe(true);
-    expect(rule.style.getPropertyValue('background')).toBe('var(--jini-chat-user-bubble, #1a1b1c)');
-    expect(rule.style.getPropertyValue('color')).toBe('var(--jini-chat-user-bubble-ink, #fff)');
+    expect(rule.style.getPropertyValue('background')).toBe('var(--jini-chat-user-bubble, var(--jini-chat-text))');
+    expect(rule.style.getPropertyValue('color')).toBe('var(--jini-chat-user-bubble-ink, var(--jini-chat-bg))');
   });
 
   it.each(['tools', 'text'] as const)('separates a mid-run bubble from preceding %s by the ordinary turn spacing', preceding => {

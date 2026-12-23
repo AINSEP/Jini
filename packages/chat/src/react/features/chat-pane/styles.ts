@@ -264,8 +264,8 @@ export const CHAT_PANE_STYLES = `
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   /* User bubbles share this style at every nesting depth, regardless of message length. */
-  background: var(--jini-chat-user-bubble, #1a1b1c);
-  color: var(--jini-chat-user-bubble-ink, #fff);
+  background: var(--jini-chat-user-bubble, var(--jini-chat-text));
+  color: var(--jini-chat-user-bubble-ink, var(--jini-chat-bg));
   border-radius: 12px 12px 3px 12px;
 }
 .jini-chat-pane .jini-message-user .jini-message-attachments {
@@ -375,24 +375,19 @@ export const CHAT_PANE_STYLES = `
 }
 .jini-chat-pane .jini-message-queue-action:disabled { opacity: .45; cursor: default; }
 /*
- * Per-message action row (MessageRow.tsx's 'CopyMessageButton', Icon.tsx's 'copy' glyph): quiet,
- * icon-only, always present rather than a hover-only reveal, so keyboard and touch users get the
- * same access a mouse hover would give. The assistant variant carries a thin left rail (its own
- * left border) to read as attached to the turn above it without repeating that message's own
- * chrome; the user variant skips the rail and instead mirrors its bubble's own right alignment.
- * Copy is the only live button today — 'jini-message-actions--assistant' is an intentional
- * extension seam, not the finished row; see that row's own call-site comment in MessageRow.tsx.
+ * Keep copy and fork visible for keyboard and touch users. Finished replies already end
+ * in a row of controls, so they need less space before the next message.
  */
+.jini-chat-pane .jini-message-assistant:has(> .jini-message-actions--assistant) {
+  margin-bottom: var(--jini-space-2, 8px);
+}
 .jini-chat-pane .jini-message-actions {
   display: flex;
   align-items: center;
   gap: 2px;
-  margin-top: 6px;
+  margin-top: var(--jini-space-1, 4px);
 }
-.jini-chat-pane .jini-message-actions--assistant {
-  padding-left: 8px;
-  border-left: 2px solid var(--jini-chat-border-soft);
-}
+.jini-chat-pane .jini-message-actions:empty { display: none; }
 .jini-chat-pane .jini-message-actions--user { justify-content: flex-end; }
 .jini-chat-pane .jini-message-notice { align-self: flex-end; font-size: 12px; color: var(--jini-chat-danger, #e5484d); }
 .jini-chat-pane .jini-message-action-btn {
@@ -402,13 +397,13 @@ export const CHAT_PANE_STYLES = `
   width: 24px;
   height: 24px;
   padding: 0;
-  color: var(--jini-chat-faint);
+  color: var(--jini-chat-text);
   background: none;
   border: 0;
   border-radius: 6px;
   cursor: pointer;
 }
-.jini-chat-pane .jini-message-action-btn:hover { color: var(--jini-chat-muted); background: var(--jini-chat-subtle); }
+.jini-chat-pane .jini-message-action-btn:hover { color: var(--jini-chat-text-strong); background: var(--jini-chat-subtle); }
 .jini-chat-pane .jini-message-action-btn:focus-visible { outline: 2px solid var(--jini-chat-accent); outline-offset: 1px; }
 .jini-chat-pane .jini-continue-notices { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .jini-chat-pane .jini-continue-notices__btn {
