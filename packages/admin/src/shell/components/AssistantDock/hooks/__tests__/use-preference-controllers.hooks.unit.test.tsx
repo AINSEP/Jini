@@ -163,3 +163,40 @@ it("starts a new namespace from its own value and ignores an earlier save comple
   await act(async () => { pending.reject(new Error("Unavailable")); });
   expect(result.current).toMatchObject({ mode: "auto", saveFailed: false });
 });
+
+
+it.each([true, false])("orders overlapping preference saves (first fails: %s)", async (firstFails) => {
+  const memory = memoryPreferences<"auto" | "ask" | "off">("ask");
+  const first = Promise.withResolvers<void>();
+  const second = Promise.withResolvers<void>();
+  const staleRead = Promise.withResolvers<"ask">();
+  memory.save.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+  const { result } = renderHook(() => useChatAgentPlugins({ ...memory.query, namespace, port: memory }));
+  await waitFor(() => expect(result.current.mode).toBe("ask"));
+
+  await act(async () => {
+    result.current.update("auto");
+    result.current.update("off");
+  });
+  expect(result.current.mode).toBe("off");
+  expect(memory.save).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    if (firstFails) first.reject(new Error("First failed"));
+    else first.resolve();
+  });
+  expect(memory.save).toHaveBeenCalledTimes(2);
+  expect(result.current).toMatchObject({ mode: "off", saveFailed: false });
+
+  memory.load.mockReturnValueOnce(staleRead.promise);
+  await act(async () => { memory.changeElsewhere("ask"); });
+  await act(async () => {
+    if (firstFails) {
+      memory.load.mockResolvedValue("off");
+      second.resolve();
+    } else {
+      second.reject(new Error("Second failed"));
+    }
+  });
+  await act(async () => staleRead.resolve("ask"));
+  expect(result.current).toMatchObject({ mode: "off", saveFailed: !firstFails });
+});

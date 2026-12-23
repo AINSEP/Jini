@@ -40,7 +40,7 @@ export interface SavedPreferenceStore<T> {
 
 /**
  * The optimistic-then-stored flow behind the dock's saved choices. A change shows at once and is
- * saved. Once every save has succeeded, the first read begun after that replaces the optimistic copy
+ * saved. When the latest save succeeds, the first read begun after it replaces the optimistic copy
  * whatever it says, so a store that adjusted the value, or a write made elsewhere, is not hidden.
  * A failed last save keeps the choice on screen.
  * @param input.name - The choice's name; with `namespace` it forms the query key.
@@ -56,7 +56,7 @@ export function useSavedPreference<T>(
 ): { value: T; change: (edit: (previous: T) => T) => void; saveFailed: boolean } {
   const queryKey = useMemo(() => ["settings", namespace, name], [namespace, name]);
   const scope = useMemo(() => ({
-    active: false, requested: null as T | null, pending: 0, savedAt: Number.POSITIVE_INFINITY,
+    active: false, requested: null as T | null, tail: Promise.resolve(), request: 0, savedAt: Number.POSITIVE_INFINITY,
   }), [queryKey]);
   const reads = useRef(0);
   const fetchStored = useCallback(async () => {
@@ -90,21 +90,20 @@ export function useSavedPreference<T>(
     const previous = scope.requested ?? value;
     const next = edit(previous);
     scope.requested = next;
-    scope.pending += 1;
+    const request = ++scope.request;
     scope.savedAt = Number.POSITIVE_INFINITY;
     setDraft({ scope, value: next });
-    store.save({ next, previous }).then(
+    const isLatest = () => scope.active && request === scope.request;
+    // Hosts diff consecutive requests. Queue those writes in the same order as the edits.
+    scope.tail = scope.tail.then(() => store.save({ next, previous })).then(
       () => {
-        if (!scope.active) return;
-        scope.pending -= 1;
-        if (scope.pending === 0) scope.savedAt = reads.current + 1;
+        if (!isLatest()) return;
+        scope.savedAt = reads.current + 1;
         setFailedScope(null);
         invalidate({ key: queryKey });
       },
       () => {
-        if (!scope.active) return;
-        scope.pending -= 1;
-        setFailedScope(scope);
+        if (isLatest()) setFailedScope(scope);
       },
     );
   }, [value, store, invalidate, queryKey, scope]);
