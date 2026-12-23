@@ -189,7 +189,7 @@ function reservedComponentAction(message: AgentToRendererMessage): ParseFailure 
   const index = components?.findIndex(declaresRenderReceipt);
   if (index === undefined || index < 0) return undefined;
   const path = `/${kind}/components/${index}/action/event/name`;
-  return { ok: false, code: 'VALIDATION_FAILED', message: `${kind}: this action name is reserved for render receipts at ${path}`, path };
+  return { ok: false, code: 'VALIDATION_FAILED', message: `${kind}: this action name is reserved for render receipts (RESERVED_ACTION_NAME) at ${path}`, path };
 }
 
 /**
