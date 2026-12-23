@@ -20,3 +20,9 @@ describe('nextStickToBottom', () => {
     expect(nextStickToBottom(box(300), { wasSticking: false, previousScrollTop: 100 })).toBe(false);
   });
 });
+
+it('keeps following after a row shrinks but stops for upward movement beyond that shrink', () => {
+  const previous = { wasSticking: true, previousScrollTop: 300, previousScrollHeight: 900 };
+  expect(nextStickToBottom({ scrollTop: 200, scrollHeight: 800, clientHeight: 300 }, previous)).toBe(true);
+  expect(nextStickToBottom({ scrollTop: 180, scrollHeight: 800, clientHeight: 300 }, previous)).toBe(false);
+});

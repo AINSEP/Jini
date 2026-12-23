@@ -24,15 +24,19 @@ export function hasOverflow(el: { scrollHeight: number; clientHeight: number }):
  * event) unsticks. A `scroll` event is dispatched a frame after the scroll that caused it, so the
  * event for an auto-scroll can arrive after more streamed rows already grew the content: the
  * position is unchanged but no longer at the bottom. Reading that as "the user scrolled away" is
- * what left a tool-heavy run's final reply below the fold (demo dry-run, 2026-10-05). Content growth
- * never lowers `scrollTop`; a user scrolling up always does.
+ * what left a tool-heavy run's final reply below the fold (demo dry-run, 2026-10-05).
+ * When a row above the viewport shrinks, browser scroll anchoring can lower the position by the
+ * lost height. Treat only motion beyond that adjustment as scrolling away.
  */
 export function nextStickToBottom(
   el: { scrollHeight: number; scrollTop: number; clientHeight: number },
-  { wasSticking, previousScrollTop }: { wasSticking: boolean; previousScrollTop: number },
+  { wasSticking, previousScrollTop, previousScrollHeight = el.scrollHeight }: {
+    wasSticking: boolean; previousScrollTop: number; previousScrollHeight?: number;
+  },
 ): boolean {
   if (isScrolledToBottom(el)) return true;
-  return el.scrollTop < previousScrollTop ? false : wasSticking;
+  const shrink = Math.max(0, previousScrollHeight - el.scrollHeight);
+  return wasSticking && el.scrollTop >= previousScrollTop - shrink;
 }
 
 /**
