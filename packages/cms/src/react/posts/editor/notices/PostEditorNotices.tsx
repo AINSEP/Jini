@@ -37,10 +37,11 @@ type PostVersionConflictBannerComponent = (props: {
  * then the stale-basis notice (a condition still true right now), then the rejected save (the most
  * recent thing the operator personally did), then the outside change awaiting a choice.
  */
-function usePostNoticeActions({ recoverableDraft, discardRecoveredDraft, saveOverwritingConflict }: {
+function usePostNoticeActions({ recoverableDraft, discardRecoveredDraft, saveOverwritingConflict, saving }: {
   recoverableDraft: StandingDraftAutosaveSnapshot | null;
   discardRecoveredDraft: () => Promise<void>;
   saveOverwritingConflict: () => Promise<void>;
+  saving: boolean | undefined;
 }) {
   const [discardFailure, setDiscardFailure] = useState<StandingDraftAutosaveSnapshot | null>(null);
   const [overwriting, setOverwriting] = useState(false);
@@ -54,7 +55,7 @@ function usePostNoticeActions({ recoverableDraft, discardRecoveredDraft, saveOve
       setDiscardFailure(recoverableDraft);
     }
   }
-  async function overwrite(saving: boolean) {
+  async function overwrite() {
     if (saving || pending.current) return;
     pending.current = true;
     setOverwriting(true);
@@ -65,7 +66,7 @@ function usePostNoticeActions({ recoverableDraft, discardRecoveredDraft, saveOve
       setOverwriting(false);
     }
   }
-  return { discard, overwrite, overwriting, discardFailed: discardFailure !== null && discardFailure === recoverableDraft };
+  return { discard, overwrite, saving: Boolean(saving) || overwriting, discardFailed: discardFailure !== null && discardFailure === recoverableDraft };
 }
 
 export function PostEditorNotices({
@@ -103,7 +104,7 @@ export function PostEditorNotices({
   dismissExternalChange: () => void;
   t: Translate;
 }, _optional = {}) {
-  const actions = usePostNoticeActions({ recoverableDraft, discardRecoveredDraft, saveOverwritingConflict });
+  const actions = usePostNoticeActions({ recoverableDraft, discardRecoveredDraft, saveOverwritingConflict, saving });
   return (
     <>
       {recoverableDraft ? (
@@ -122,8 +123,8 @@ export function PostEditorNotices({
         <PostVersionConflictBanner
           saveConflict={saveConflict}
           versionConflictMessage={conflict => postVersionConflictMessage(conflict, { t })}
-          saving={saving || actions.overwriting}
-          onSaveAnyway={() => void actions.overwrite(Boolean(saving))}
+          saving={actions.saving}
+          onSaveAnyway={() => void actions.overwrite()}
           onLoadLatest={() => void loadExternalChange()}
           onDismiss={() => { dismissSaveConflict(); dismissExternalChange(); }}
           t={t}
