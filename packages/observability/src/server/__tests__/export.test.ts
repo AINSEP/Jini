@@ -4,6 +4,7 @@ import type {
   ExportedRecord, ObservabilityExporterFactory, ObservabilityExportSettings, ObservabilityStore,
   ObservabilityStoreOptions,
 } from '@jini-ai/core/contracts/observability-module';
+import { createExportPipeline } from '../export/pipeline.js';
 import { createObservabilityServer, InvalidObservabilityExportTarget } from '../index.js';
 
 const BAD = [
@@ -124,6 +125,41 @@ describe('export', () => {
     await expect(server.exportStatus()).resolves.toEqual([
       expect.objectContaining({ providerId: 'test', dropped: 1, lastExport: expect.objectContaining({ outcome: 'failed', host: 'telemetry.example.test' }) }),
     ]);
+  });
+
+  it('on close waits for the batch being sent, then sends the rest, and ignores a replaced exporter', async () => {
+    const calls: { size: number; finish: () => void; fail: () => void }[] = [];
+    const pipeline = createExportPipeline({
+      exporter: () => ({
+        providerId: 'test', shutdown: async () => {},
+        export: batch => new Promise<void>((resolve, reject) => {
+          calls.push({ size: batch.length, finish: () => resolve(), fail: () => reject(new Error('down')) });
+        }),
+      }),
+      resolveCredential: async () => undefined, appVersion: null, role: null,
+    });
+    const offer = (count: number) => {
+      for (let i = 0; i < count; i += 1) pipeline.offer({ ...pipeline.base(), kind: 'metric', name: 'jobs', type: 'counter', value: 1, unit: '1' });
+    };
+
+    pipeline.apply(on());
+    offer(100);
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    pipeline.apply(on('https://other.example.test/v1'));
+    calls[0]!.fail();
+    await new Promise(resolve => setTimeout(resolve));
+    expect(pipeline.status()).toEqual([expect.objectContaining({ dropped: 0, lastExport: null })]);
+
+    offer(100);
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+    offer(50);
+    const closed = pipeline.close();
+    calls[1]!.finish();
+    await vi.waitFor(() => expect(calls).toHaveLength(3));
+    calls[2]!.finish();
+    await closed;
+    expect(calls.map(call => call.size)).toEqual([100, 100, 50]);
+    expect(pipeline.status()).toEqual([expect.objectContaining({ dropped: 0 })]);
   });
 
   it('keeps the secret off the wire and out of saved settings', async () => {

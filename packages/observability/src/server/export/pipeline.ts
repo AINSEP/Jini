@@ -49,7 +49,9 @@ interface State {
   lastExport: ObservabilityExportAttempt | null;
   dropped: number;
   timer: ReturnType<typeof setTimeout> | undefined;
-  sending: boolean;
+  /** The batch now with the service, so that closing can wait for it and count it if it is lost. */
+  sending: { readonly done: Promise<void>; readonly records: number } | undefined;
+  closing: boolean;
 }
 
 function within(work: Promise<void>, ms: number): Promise<void> {
@@ -63,31 +65,40 @@ function within(work: Promise<void>, ms: number): Promise<void> {
   });
 }
 
-/** One batch. A batch the service does not take is dropped and counted, not tried again. */
-async function sendBatch(state: State, active: Active, timeoutMs: number): Promise<void> {
-  const batch = state.queue.splice(0, BATCH_SIZE);
+/** One batch. A batch the service does not take is dropped and counted, not tried again. A result
+ * that arrives after the settings changed says nothing about the new ones, so it is ignored. */
+async function sendBatch(
+  state: State, active: Active, batch: readonly ExportedRecord[], timeoutMs: number,
+): Promise<void> {
   const attempt = { at: new Date().toISOString(), host: active.host };
   try {
     await within((async () => active.exporter.export(batch))(), timeoutMs);
-    state.lastExport = { outcome: 'ok', ...attempt };
+    if (state.active === active) state.lastExport = { outcome: 'ok', ...attempt };
   } catch (error) {
+    if (state.active !== active) return;
     state.dropped += batch.length;
     state.lastExport = { outcome: 'failed', ...attempt, ...describeTelemetryFailure({ error }) };
   }
 }
 
+async function sendNext(state: State, active: Active, timeoutMs: number): Promise<void> {
+  const batch = state.queue.splice(0, BATCH_SIZE);
+  const sending = { done: sendBatch(state, active, batch, timeoutMs), records: batch.length };
+  state.sending = sending;
+  await sending.done;
+  state.sending = undefined;
+}
+
 async function send(state: State): Promise<void> {
   state.timer = undefined;
   const { active } = state;
-  if (state.sending || active === undefined || state.queue.length === 0) return;
-  state.sending = true;
-  await sendBatch(state, active, SEND_TIMEOUT_MS);
-  state.sending = false;
+  if (state.sending !== undefined || active === undefined || state.queue.length === 0) return;
+  await sendNext(state, active, SEND_TIMEOUT_MS);
   schedule(state);
 }
 
 function schedule(state: State): void {
-  if (state.sending || state.queue.length === 0) return;
+  if (state.closing || state.sending !== undefined || state.queue.length === 0) return;
   const full = state.queue.length >= BATCH_SIZE;
   if (state.timer !== undefined && !full) return;
   clearTimeout(state.timer);
@@ -130,10 +141,25 @@ function apply(required: ExportPipelineDependencies, state: State, settings: Obs
   void retire(previous);
 }
 
+/** Waits for the batch already sent, then sends the rest, all inside one time limit. What does not
+ * get there is counted as dropped. */
+async function flush(state: State, active: Active): Promise<void> {
+  const deadline = Date.now() + CLOSE_TIMEOUT_MS;
+  const inFlight = state.sending;
+  if (inFlight !== undefined) {
+    await within(inFlight.done, CLOSE_TIMEOUT_MS).catch(() => { state.dropped += inFlight.records; });
+  }
+  while (state.sending === undefined && state.queue.length > 0 && Date.now() < deadline) {
+    await sendNext(state, active, deadline - Date.now());
+  }
+  state.dropped += state.queue.length;
+}
+
 async function close(state: State): Promise<void> {
   const { active } = state;
+  state.closing = true;
   clearTimeout(state.timer);
-  if (active !== undefined && !state.sending && state.queue.length > 0) await sendBatch(state, active, CLOSE_TIMEOUT_MS);
+  if (active !== undefined) await flush(state, active);
   state.active = undefined;
   state.queue = [];
   await retire(active);
@@ -142,7 +168,8 @@ async function close(state: State): Promise<void> {
 /** Starts off. `apply` turns it on. */
 export function createExportPipeline(required: ExportPipelineDependencies): ExportPipeline {
   const state: State = {
-    active: undefined, providerId: undefined, queue: [], lastExport: null, dropped: 0, timer: undefined, sending: false,
+    active: undefined, providerId: undefined, queue: [], lastExport: null, dropped: 0, timer: undefined, sending: undefined,
+    closing: false,
   };
   return {
     allowed: () => state.active?.aiFields,
