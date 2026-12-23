@@ -14,14 +14,15 @@ function quote({ name }: { name: string }): string {
   return `"${name.replaceAll('"', '""')}"`;
 }
 
-/** One row as an upsert; `undefined` fields are absent, never written as NULL. */
-export function upsert<Row extends Readonly<Record<string, unknown>>>({ table, conflictOn, row, updateWhere }: { table: string; conflictOn: readonly string[]; row: Row; updateWhere?: string }): Statement {
+/** One row as an upsert; `undefined` fields are absent, never written as NULL. `assign` gives a column
+ * updated on conflict its own SQL expression instead of the incoming value. */
+export function upsert<Row extends Readonly<Record<string, unknown>>>({ table, conflictOn, row, updateWhere, assign = {} }: { table: string; conflictOn: readonly string[]; row: Row; updateWhere?: string; assign?: Readonly<Record<string, string>> }): Statement {
   const columns = Object.keys(row).filter(column => row[column] !== undefined);
   const updates = columns.filter(column => !conflictOn.includes(column));
   const names = columns.map(column => quote({ name: column })).join(', ');
   // An expression index (resource_samples) needs SQLite's targetless ON CONFLICT.
   const conflict = conflictOn.length ? ' (' + conflictOn.map(column => quote({ name: column })).join(', ') + ')' : '';
-  const assignment = updates.map(column => `${quote({ name: column })} = excluded.${quote({ name: column })}`).join(', ');
+  const assignment = updates.map(column => `${quote({ name: column })} = ${assign[column] ?? `excluded.${quote({ name: column })}`}`).join(', ');
   const condition = updateWhere === undefined ? '' : ' WHERE ' + updateWhere;
   return {
     sql: `INSERT INTO ${quote({ name: table })} (${names}) VALUES (${columns.map(() => '?').join(', ')})`

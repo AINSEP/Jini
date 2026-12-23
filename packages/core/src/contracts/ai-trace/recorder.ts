@@ -1,5 +1,6 @@
 import { fromThrown, type FailureRecord } from '../../failure-record.js';
 import { keepTextStart } from '../../redaction-cut.js';
+import { isIncidentId, UNAVAILABLE_ERROR_ID } from '../../errors/reporter.js';
 /**
  * @module ai-trace/recorder
  *
@@ -17,11 +18,11 @@ import { keepTextStart } from '../../redaction-cut.js';
  * HTTP tool-turn produces one turn per call; CLIs that report once per run (Claude Code `result`) produce one turn per run with all its tool calls — the granularity the provider gave,
  * not a guess.
  */
-import { captureText, stringifyForCapture, utf8ByteLength, type CaptureTextOptions } from './capture.js';
+import { captureText, ERROR_TEXT_LIMIT, stringifyForCapture, utf8ByteLength, type CaptureTextOptions } from './capture.js';
 import { classifyToolError, readToolInputFailureStage } from './classify.js';
 import { addNullable, normalizeAiUsage } from './usage.js';
 import { reportError } from './sinks.js';
-import type { AiContentCapture, AiCostSource, AiRunOutcome, AiTokenUsage, AiToolErrorClass, AiTraceEvent, AiTraceRunStarted, AiTraceSink, AiTraceTotals } from './types.js';
+import type { AiCapturedText, AiContentCapture, AiCostSource, AiRunOutcome, AiTokenUsage, AiToolErrorClass, AiTraceEvent, AiTraceRunStarted, AiTraceSink, AiTraceTotals } from './types.js';
 
 type Totals = { -readonly [K in keyof AiTraceTotals]: AiTraceTotals[K] };
 
@@ -118,6 +119,8 @@ interface RecorderCtx {
   lastErrorCode: string | null;
   /** The last stream error's message is output (see `onError`), not something its source wrote. */
   lastErrorIsOutput?: boolean;
+  /** The incident id of the last stream error; cleared once the run is producing work again. */
+  lastErrorId?: string;
   // Set by the first `status: requesting`; streams without request boundaries keep usage-closes-turn.
   requestBounded: boolean;
   started: boolean;
@@ -129,9 +132,6 @@ type RunError = { message: string; code?: string | null } | null;
 function capture({ c, text }: { c: RecorderCtx; text: string | null | undefined }) {
   return captureText({ text }, c.captureOptions);
 }
-
-/** Longest error message kept without full capture: one can quote what it failed on. */
-const ERROR_TEXT_LIMIT = 512;
 
 /** Error text is not captured content: a destination that keeps it gets it masked at every capture
  * level. Pass only what a source said was an error message, never output. `null` when no
@@ -254,6 +254,14 @@ function safeCode(c: RecorderCtx, { code }: { code: string | null }): string | n
   return /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/.test(code) ? code : null;
 }
 
+/** Output is kept only as captured content, flagged; elsewhere the label stands in for it. */
+function turnError(c: RecorderCtx, { open, errorContent }: { open: NonNullable<RecorderCtx['turn']>; errorContent: AiCapturedText | null }): { error: string | null; errorIsOutput?: true } {
+  if (open.error === null) return { error: null };
+  const captured = errorContent?.text;
+  if (open.errorIsOutput !== true) return { error: captured ?? keptErrorText(c, { text: open.error }) ?? 'model_error' };
+  return captured === undefined ? { error: 'model_error' } : { error: captured, errorIsOutput: true };
+}
+
 function closeTurn(c: RecorderCtx): void {
   if (!c.turn) return;
   const open = c.turn;
@@ -261,7 +269,7 @@ function closeTurn(c: RecorderCtx): void {
   const usage = open.usage;
   const { costUsd, costSource } = resolveCost({ c, usage, reported: open.reportedCost });
   const errorContent = capture({ c, text: open.error });
-  record(c, { kind: 'model_turn', traceId: c.traceId, turnId: open.id, toolCallCount: open.toolCallCount, index: open.index, startedAt: open.startedAt, endedAt, model: c.model, input: open.index === 0 ? capture({ c, text: c.runInput }) : null, output: captureStreamed({ c, text: open.output, chars: open.outputChars }), reasoning: captureStreamed({ c, text: open.reasoning, chars: open.reasoningChars }), usage, costUsd, costSource, ttftMs: ttftOf(open), ...firstEventOf(open), stopReason: open.stopReason, error: open.error === null ? null : errorContent?.text ?? (open.errorIsOutput ? null : keptErrorText(c, { text: open.error })) ?? 'model_error', errorContent, errorCode: safeCode(c, { code: open.errorCode }) });
+  record(c, { kind: 'model_turn', traceId: c.traceId, turnId: open.id, toolCallCount: open.toolCallCount, index: open.index, startedAt: open.startedAt, endedAt, model: c.model, input: open.index === 0 ? capture({ c, text: c.runInput }) : null, output: captureStreamed({ c, text: open.output, chars: open.outputChars }), reasoning: captureStreamed({ c, text: open.reasoning, chars: open.reasoningChars }), usage, costUsd, costSource, ttftMs: ttftOf(open), ...firstEventOf(open), stopReason: open.stopReason, ...turnError(c, { open, errorContent }), errorContent, errorCode: safeCode(c, { code: open.errorCode }) });
   addToTotals({ c, usage, costUsd });
   c.turn = null;
   c.lastBoundary = endedAt;
@@ -413,11 +421,18 @@ function onEnd(c: RecorderCtx, event: AgentEvent): void {
   closeTurn(c);
 }
 
+/** The id comes from whoever emitted the event, so anything but a real incident id is dropped. */
+function rememberIncidentId(c: RecorderCtx, id: string | null): void {
+  if (id !== null && id !== UNAVAILABLE_ERROR_ID && isIncidentId(id)) c.lastErrorId = id;
+  else delete c.lastErrorId;
+}
+
 function onError(c: RecorderCtx, event: AgentEvent): void {
   if (event.failure) c.lastFailure = fromThrown({ error: event.failure }, { runId: c.runId });
   else delete c.lastFailure;
   c.lastError = str(event.message) ?? 'error';
   c.lastErrorCode = str(event.code);
+  rememberIncidentId(c, str(event.requestId));
   // Model output, a raw response body or process output: saved only under full capture.
   c.lastErrorIsOutput = event.messageIsOutput === true;
   const open = ensureTurn(c);
@@ -440,8 +455,12 @@ const eventHandlers: Readonly<Record<string, (c: RecorderCtx, event: AgentEvent)
   error: onError,
 };
 
+/** New model work after an error means the run got past it. */
+const RECOVERY_EVENTS: ReadonlySet<string> = new Set(['text_delta', 'thinking_delta', 'tool_use']);
+
 function observeEvent(c: RecorderCtx, event: AgentEvent): void {
   if (c.finished) return;
+  if (RECOVERY_EVENTS.has(String(event.type))) delete c.lastErrorId;
   eventHandlers[String(event.type)]?.(c, event);
 }
 
@@ -458,13 +477,15 @@ function runError(c: RecorderCtx, { outcome, error }: { outcome: AiRunOutcome; e
   const message = error?.message ?? (outcome === 'failed' ? c.lastError : null);
   if (!message) return null;
   const content = capture({ c, text: message });
-  return { message: content?.text ?? runMessageText(c, { message, error }) ?? 'run_error', code: safeCode(c, { code: error?.code ?? c.lastErrorCode }), content };
+  const isOutput = error?.message === undefined && c.lastErrorIsOutput === true;
+  return { ...runMessage(c, { message, isOutput, content }), code: safeCode(c, { code: error?.code ?? c.lastErrorCode }), content };
 }
 
-/** Below full capture: the message, unless it is the stream error that was marked as output. */
-function runMessageText(c: RecorderCtx, { message, error }: { message: string; error: RunError }): string | null {
-  const isOutput = error?.message === undefined && c.lastErrorIsOutput;
-  return isOutput ? null : keptErrorText(c, { text: message });
+/** As `turnError`, for the run's own message. */
+function runMessage(c: RecorderCtx, { message, isOutput, content }: { message: string; isOutput: boolean; content: AiCapturedText | null }): { message: string; messageIsOutput?: true } {
+  const captured = content?.text;
+  if (!isOutput) return { message: captured ?? keptErrorText(c, { text: message }) ?? 'run_error' };
+  return captured === undefined ? { message: 'run_error' } : { message: captured, messageIsOutput: true };
 }
 
 /** Keep the captured error and its redaction policy. An exit without a stream error
@@ -479,18 +500,35 @@ function terminalError(c: RecorderCtx, { outcome, error, fallbackErrorCode }: {
   return failure ? { ...failure, code } : { message: 'run_error', content: null, code };
 }
 
+/** A failure's own facts are kept at every capture level and its message like any error text.
+ * The stderr tail is process output, so it needs full capture. */
 function capturedFailure(c: RecorderCtx, evidence: FailureRecord | undefined): FailureRecord | undefined {
-  if (!evidence || c.captureOptions.mode !== 'full') return undefined;
+  if (!evidence) return undefined;
   const safe = fromThrown({ error: evidence }, { exactSecrets: c.options.exactSecrets, runId: c.runId });
   const { vendorMessage, stderrTail, ...metadata } = safe;
-  const message = capture({ c, text: vendorMessage })?.text;
-  const tail = capture({ c, text: stderrTail })?.text;
+  const full = c.captureOptions.mode === 'full';
+  const message = full ? capture({ c, text: vendorMessage })?.text : failureText(c, vendorMessage);
+  const tail = full ? capture({ c, text: stderrTail })?.text : undefined;
   return { ...metadata, ...(message && { vendorMessage: message }), ...(tail && { stderrTail: tail }) };
+}
+
+function failureText(c: RecorderCtx, vendorMessage: string | undefined): string | null {
+  // An output message is also in that failure's `vendorMessage`.
+  return c.lastErrorIsOutput === true ? null : keptErrorText(c, { text: vendorMessage });
+}
+
+/** The id names the stream error that ended the run, so a caller's own `error` takes none. */
+function withIncidentId(c: RecorderCtx, result: ReturnType<typeof traceError>, { outcome, error }: { outcome: AiRunOutcome; error: RunError }): ReturnType<typeof traceError> {
+  if (outcome !== 'failed' || error !== null || result === null || c.lastErrorId === undefined) return result;
+  return { ...result, errorId: c.lastErrorId };
 }
 
 function traceError(c: RecorderCtx, terminal: ReturnType<typeof terminalError>, evidence: FailureRecord | undefined) {
   if (!evidence) return terminal;
+  // An output message is also in the failure's `vendorMessage`, so the flag has to cover that too.
+  const quotesOutput = c.lastErrorIsOutput === true && evidence.vendorMessage !== undefined;
   return {
+    ...terminal, ...(quotesOutput && { messageIsOutput: true as const }),
     message: terminal?.message ?? evidence.vendorMessage ?? evidence.stderrTail ?? evidence.code,
     code: safeCode(c, { code: evidence.code }), content: terminal?.content ?? null, failure: evidence,
   };
@@ -514,7 +552,7 @@ function finishRun({ c, outcome }: { c: RecorderCtx; outcome: AiRunOutcome }, { 
   const terminal = terminalError(c, { outcome, error, fallbackErrorCode });
   const evidence = outcome === 'failed' ? capturedFailure(c, failure) : undefined;
   const explained = outcome === 'failed' ? withFailureText(c, terminal, failure) : terminal;
-  const result = traceError(c, explained, evidence);
+  const result = withIncidentId(c, traceError(c, explained, evidence), { outcome, error });
   record(c, { kind: 'run_finished', traceId: c.traceId, at: c.now(), outcome, error: result, totals: { ...c.totals } });
 }
 

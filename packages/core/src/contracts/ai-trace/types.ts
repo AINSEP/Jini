@@ -90,6 +90,8 @@ export interface AiTraceModelTurn {
    * mode, unless the destination sets `keepsErrorText`: it is then the masked message, at most 512
    * characters. A message marked as output (`messageIsOutput`) stays a label. */
   readonly errorContent?: AiCapturedText | null;
+  /** `error` quotes output, kept because capture is full. A narrower destination gets a label. */
+  readonly errorIsOutput?: true;
   readonly errorCode?: string | null;
   /** Calls requested by this generation, including tools still pending when the turn closes. */
   readonly toolCallCount?: number;
@@ -151,7 +153,14 @@ export interface AiTraceRunFinished {
   readonly traceId: string;
   readonly at: number;
   readonly outcome: AiRunOutcome;
-  readonly error: { readonly message: string; readonly code: string | null; readonly failure?: import('../../failure-record.js').FailureRecord; readonly content?: AiCapturedText | null } | null;
+  readonly error: {
+    readonly message: string; readonly code: string | null;
+    readonly failure?: import('../../failure-record.js').FailureRecord; readonly content?: AiCapturedText | null;
+    /** The incident id the error that ended the run was reported under, when it had one. */
+    readonly errorId?: string;
+    /** `message` quotes output, kept because capture is full. A narrower destination gets a label. */
+    readonly messageIsOutput?: true;
+  } | null;
   readonly totals: AiTraceTotals;
 }
 

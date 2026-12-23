@@ -50,13 +50,22 @@ function errorDetails({ details, masked }: { details: TraceErrorRecord['details'
   return json.length <= MAX_DETAILS_CHARS ? json : '{"truncated":true}';
 }
 
+// A failed run's placeholder holds the trace that opens the run's steps. The incident that replaces it
+// keeps that trace, with its own (a request's, say) beside it in the attributes.
+const RUN_TRACE_KEPT = {
+  trace_id: `CASE WHEN errors.operation = 'run.failure' AND errors.trace_id IS NOT NULL THEN errors.trace_id
+    ELSE COALESCE(excluded.trace_id, errors.trace_id) END`,
+  attributes: `CASE WHEN errors.operation = 'run.failure' AND excluded.trace_id <> errors.trace_id
+    THEN json_set(excluded.attributes, '$."incident.trace_id"', excluded.trace_id) ELSE excluded.attributes END`,
+};
+
 export function errorStatement({ input, settings }: { input: TraceErrorRecord; settings: RowSettings }): Statement {
   const secrets = [...settings.secrets, ...(input.exactSecrets ?? [])];
   // Every text of a saved error is masked alike; `operation` can be a route, which the folder rule would cut.
   const masked: Masked = text => maskErrorText({ text, secrets, homeDir: settings.homeDir });
   // Retry reports share an ID. Only an actual cause can upgrade a placeholder.
   return upsert({ table: 'errors', conflictOn: ERROR_KEY,
-    updateWhere: 'errors.synthetic = 1 AND excluded.synthetic = 0', row: {
+    updateWhere: 'errors.synthetic = 1 AND excluded.synthetic = 0', assign: RUN_TRACE_KEPT, row: {
     synthetic: input.synthetic ? 1 : 0,
     ...settings.tags, error_id: input.errorId, operation: mask({ text: input.operation, secrets }),
     label: optionalText(input.label, masked),

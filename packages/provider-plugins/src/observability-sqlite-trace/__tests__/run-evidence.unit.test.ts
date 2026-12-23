@@ -68,13 +68,11 @@ it.each(['full', 'metadata', 'off'] as const)('writes one correlated failure inc
   // The run keeps what failed, masked, at every capture level.
   expect(await db.query({ sql: 'SELECT error_message FROM runs' }))
     .toEqual([{ error_message: 'Refused [REDACTED:exact_secret]' }]);
-  if (capture !== 'full') {
-    expect(errors).toEqual([]);
-    expect(JSON.stringify(timeline)).not.toContain('stderr from process');
-    return;
-  }
+  // A failed run is listed as an error at every capture level; process output needs full capture.
   expect(errors).toHaveLength(1);
   expect(errors[0]?.operation).toBe('run.failure');
   expect(JSON.parse(String(errors[0]?.attributes))).toEqual({ code: 'DENIED', runId: 'run', status: 403,
-    vendorMessage: 'Refused [REDACTED:exact_secret]', stderrTail: 'stderr from process', exitCode: 17 });
+    vendorMessage: 'Refused [REDACTED:exact_secret]', exitCode: 17,
+    ...(capture === 'full' && { stderrTail: 'stderr from process' }) });
+  if (capture !== 'full') expect(JSON.stringify(timeline)).not.toContain('stderr from process');
 });

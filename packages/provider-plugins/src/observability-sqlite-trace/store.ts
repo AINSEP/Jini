@@ -8,7 +8,8 @@ import type { AiContentCapture, AiTraceEvent, AiTracePayloadSizes } from '@jini-
 import type { TraceClearRequest, TraceClearResult } from '@jini-ai/core/contracts/observability';
 import type { ErrorOrigin, FatalCrashReporter, ObservabilitySignalSink } from '@jini-ai/core/contracts/observability-module';
 import type { OpenSqliteTraceDatabase, ResourceSampleRecord, SqliteTraceDatabase, SqliteTraceTags, SpanEnd, SpanStart, TraceErrorRecord } from './contract.js';
-import { aiTraceStatement, failureStatement, fillRunModel, turnPayloadStatement, type AiTraceRowSettings } from './ai-trace-rows.js';
+import { aiTraceStatement, fillRunModel, turnPayloadStatement, type AiTraceRowSettings } from './ai-trace-rows.js';
+import { runFailureStatements } from './run-failure-rows.js';
 import { errorStatement, resourceSampleStatement, spanEndStatement, spanStartStatement } from './observability-rows.js';
 import { createResourceSampler, type ResourceSampler, type ResourceSamplerOptions } from './resource-sampler.js';
 import { createRetentionMaintenance, type TraceRetention } from './retention.js';
@@ -212,7 +213,7 @@ function openSampler(sampling: ResourceSamplerOptions | undefined, { record, onF
 }
 
 interface AiRecording {
-  queue: ReturnType<typeof createWriteQueue>; settings: AiTraceRowSettings; sampler: ResourceSampler | undefined;
+  queue: ReturnType<typeof createWriteQueue>; settings: AiTraceRowSettings & { launchId: string | null }; sampler: ResourceSampler | undefined;
 }
 
 /** Writes one AI event's rows, then tells the sampler about the run boundary it marks. */
@@ -220,10 +221,8 @@ function aiEventRecorder({ queue, settings, sampler }: AiRecording) {
   return (event: AiTraceEvent): void => {
     queue.writeGroup(() => {
       const row = aiTraceStatement({ event, settings });
-      // Full capture persists the structured failure alongside its terminal row.
-      if (event.kind === 'run_finished' && event.outcome === 'failed' && keepsFailure(settings) && event.error?.failure) {
-        return [row, failureStatement({ event, failure: event.error.failure, settings })];
-      }
+      // A failed run is also an error, listed beside the ones hosts report.
+      if (event.kind === 'run_finished' && event.outcome === 'failed') return [row, ...runFailureStatements({ event, settings })];
       // A model turn and its inferred run metadata must be admitted and committed together.
       return event.kind === 'model_turn' && typeof event.model === 'string' && event.model.trim()
         ? [row, fillRunModel({ event, settings })] : [row];
@@ -254,11 +253,6 @@ function aiRecordingPorts({ queue, settings, sampler, ids, admit, report }: AiRe
  * `capture` decides about prompts and replies only. */
 function appliedErrorText({ errorText }: { errorText: TraceErrorText | undefined }): TraceErrorText {
   return errorText ?? 'redacted';
-}
-
-/** A structured failure is full of message text, so it needs full capture and a kept message. */
-function keepsFailure({ capture, errorText }: { capture: AiContentCapture; errorText: TraceErrorText }): boolean {
-  return capture === 'full' && errorText === 'redacted';
 }
 
 /** Opens on first use, writes in order through one queue, and closes once. A failed write is reported
@@ -335,7 +329,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     capture,
     errorText,
     tags: settings.tags,
-    ...aiRecordingPorts({ queue, settings, sampler, ids, admit, report }),
+    ...aiRecordingPorts({ queue, settings: signalSettings, sampler, ids, admit, report }),
     recordSpan: admit(ids.span, input => queue.write(() => spanStartStatement({ input, settings }))),
     finishSpan: admit(ids.spanEnd, input => queue.write(() => spanEndStatement({ input, settings }))),
     recordError: input => writeError(input) ?? false,

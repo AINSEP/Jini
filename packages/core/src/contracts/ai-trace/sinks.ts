@@ -3,24 +3,55 @@
  * The two backend-free sinks: `noop` (tracing off costs one no-op call per event) and
  * `recording` (in-memory; tests, local debugging, and the swap-proof reference).
  */
+import type { FailureRecord } from '../../failure-record.js';
+import { keepTextStart } from '../../redaction-cut.js';
+import { ERROR_TEXT_LIMIT } from './capture.js';
 import type { AiCapturedText, AiContentCapture, AiTraceEvent, AiTracePayloadSizes, AiTraceSink } from './types.js';
 
 /** Preserve each destination's content policy when another sink opts into full capture.
  * No prompt, response, reasoning or tool result crosses a metadata-only boundary; error text does
  * only to a destination that keeps it. @complexity O(1); captured text is never copied. */
+/** One error message as a destination without full capture gets it. */
+function narrowText({ message, label, keep }: { message: string; label: string; keep: boolean }): string {
+  return keep ? keepTextStart({ text: message, max: ERROR_TEXT_LIMIT }) : label;
+}
+
+/** The failure's facts, with its message only where error text is kept and never its stderr. */
+function narrowFailure({ failure, keep }: { failure: FailureRecord; keep: boolean }): FailureRecord {
+  const { vendorMessage, stderrTail: _tail, ...facts } = failure;
+  return keep && vendorMessage !== undefined
+    ? { ...facts, vendorMessage: keepTextStart({ text: vendorMessage, max: ERROR_TEXT_LIMIT }) } : facts;
+}
+
+type RunError = NonNullable<Extract<AiTraceEvent, { kind: 'run_finished' }>['error']>;
+
+function narrowRunError({ error, keepsErrorText, content }: { error: RunError; keepsErrorText: boolean; content: AiCapturedText | null }): RunError {
+  const { message, messageIsOutput, failure, content: _full, ...rest } = error;
+  const keep = keepsErrorText && messageIsOutput !== true;
+  return { ...rest, message: narrowText({ message, label: 'run_error', keep }), content, ...(failure && { failure: narrowFailure({ failure, keep }) }) };
+}
+
+function narrowTurn({ event, keepsErrorText, text }: {
+  event: Extract<AiTraceEvent, { kind: 'model_turn' }>; keepsErrorText: boolean; text: (content: AiCapturedText | null | undefined) => AiCapturedText | null;
+}): AiTraceEvent {
+  const { errorIsOutput, ...turn } = event;
+  const keep = keepsErrorText && errorIsOutput !== true;
+  const error = turn.error === null ? null : narrowText({ message: turn.error, label: 'model_error', keep });
+  return { ...turn, input: text(event.input), output: text(event.output), reasoning: text(event.reasoning), errorContent: text(event.errorContent), error };
+}
+
 function eventForCapture({ event, mode, keepsErrorText }: { event: AiTraceEvent; mode: AiContentCapture; keepsErrorText: boolean }): AiTraceEvent {
   if (mode === 'full') return event;
-  const safeError = (message: string | null, label: string) => (keepsErrorText || message === null ? message : label);
   const text = (value: AiCapturedText | null | undefined) => mode === 'off' || !value ? null
     : { chars: value.chars, ...(value.bytes === undefined ? {} : { bytes: value.bytes }) };
   switch (event.kind) {
     case 'run_started': return { ...event, input: text(event.input) };
-    case 'model_turn': return { ...event, input: text(event.input), output: text(event.output), reasoning: text(event.reasoning), errorContent: text(event.errorContent), error: safeError(event.error, 'model_error') };
+    case 'model_turn': return narrowTurn({ event, keepsErrorText, text });
     case 'tool_call': {
       const { errorText, ...call } = event;
-      return { ...call, input: text(event.input), output: text(event.output), ...(keepsErrorText && errorText !== undefined ? { errorText } : {}) };
+      return { ...call, input: text(event.input), output: text(event.output), ...(keepsErrorText && errorText !== undefined ? { errorText: keepTextStart({ text: errorText, max: ERROR_TEXT_LIMIT }) } : {}) };
     }
-    case 'run_finished': return { ...event, error: event.error === null ? null : { code: event.error.code, message: keepsErrorText ? event.error.message : 'run_error', content: text(event.error.content) } };
+    case 'run_finished': return { ...event, error: event.error === null ? null : narrowRunError({ error: event.error, keepsErrorText, content: text(event.error.content) }) };
     default: {
       // Unreachable: every AiTraceEvent kind has a case above, and a new kind fails typecheck here.
       const unhandled: never = event;

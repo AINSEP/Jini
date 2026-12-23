@@ -310,6 +310,20 @@ failure stage, sizes, name and times, and its output is saved only under full ca
 
 A provider's message is written by the provider and can still quote part of a prompt.
 
+## Failed runs in the error list
+
+Every AI run that ends `failed` is a row of the error list at every capture level. Cancelled and
+interrupted runs are not.
+
+- **What the row keeps.** The failure's code, HTTP status, exit code, signal and run id, and its error
+  message under the rules above. With `errorText: 'type'` it keeps the type and code only. The stderr
+  tail needs full capture.
+- **One failure, one row.** When the error that ended the run was reported under an incident id, the run
+  writes a placeholder under that id and the reported error replaces it, whichever arrives first. The row
+  keeps the run's trace id, which opens the run's steps. A different trace id on the reported error is
+  kept in the `incident.trace_id` attribute. An error the run recovered from keeps its own row.
+- **Without an id** the row is `run.failure:<trace id>`, updated if the run is delivered again.
+
 ## What export sends
 
 An error goes with its type, code, message and stack. Message and stack pass through `redactErrorText`,

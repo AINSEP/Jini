@@ -27,13 +27,14 @@ const aiTraceEvent = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("model_turn"), traceId: id, turnId: id, index: z.number(), startedAt: z.number(), endedAt: z.number(), model: z.string().nullable(),
     input: captured, output: captured, reasoning: captured, usage: z.object({ inputTokens: nullableNumber, outputTokens: nullableNumber, cacheReadTokens: nullableNumber, cacheWriteTokens: nullableNumber, reasoningTokens: nullableNumber }).nullable(),
     costUsd: nullableNumber, costSource: z.enum(["provider", "estimated"]).nullable(), ttftMs: nullableNumber, firstEventMs: nullableNumber.optional(), stopReason: z.string().nullable(), error: z.string().nullable(),
-    errorContent: captured.optional(), errorCode: z.string().nullable().optional(), toolCallCount: z.number().optional() }),
+    errorContent: captured.optional(), errorCode: z.string().nullable().optional(), toolCallCount: z.number().optional(), errorIsOutput: z.literal(true).optional() }),
   z.object({ kind: z.literal("tool_call"), traceId: id, toolCallId: id, turnId: id, name: z.string(), input: captured, output: captured, isError: z.boolean(),
     errorClass: z.enum(["input_validation", "execution", "denied", "timeout"]).nullable(), failureStage: z.enum(["invalid_envelope", "invalid_command_arguments"]).optional(),
-    imageCount: z.number().optional(), imageBytes: z.number().optional(),
+    imageCount: z.number().optional(), imageBytes: z.number().optional(), errorText: z.string().max(1024).optional(),
     startedAt: z.number(), endedAt: nullableNumber }),
   z.object({ kind: z.literal("run_finished"), traceId: id, at: z.number(), outcome: z.enum(["succeeded", "failed", "cancelled"]),
-    error: z.object({ message: z.string(), code: z.string().nullable(), content: captured.optional(), failure: traceFailure.optional() }).nullable(),
+    error: z.object({ message: z.string(), code: z.string().nullable(), content: captured.optional(), failure: traceFailure.optional(),
+      errorId: z.string().max(64).optional(), messageIsOutput: z.literal(true).optional() }).nullable(),
     totals: z.object({ turns: z.number(), toolCalls: z.number(), toolErrors: z.number(), inputTokens: nullableNumber, outputTokens: nullableNumber, costUsd: nullableNumber }) }),
 ]);
 

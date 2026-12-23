@@ -1,4 +1,3 @@
-import { fromThrown, failureReason, type FailureRecord } from '@jini-ai/core/redaction';
 import type {
   AiCapturedText, AiContentCapture, AiTraceEvent, AiTraceModelTurn, AiTracePayloadSizes,
   AiTraceRunFinished, AiTraceRunStarted, AiTraceToolCall, AiTokenUsage,
@@ -6,7 +5,7 @@ import type {
 import type { SqliteTraceTags } from './contract.js';
 import type { TraceErrorText } from './error-evidence.js';
 import { mask, maskErrorText } from './redaction.js';
-import { ERROR_KEY, RUN_KEY, TOOL_KEY, TURN_KEY, update, upsert, type Statement } from './statements.js';
+import { RUN_KEY, TOOL_KEY, TURN_KEY, update, upsert, type Statement } from './statements.js';
 
 export interface AiTraceRowSettings {
   tags: SqliteTraceTags;
@@ -127,21 +126,6 @@ function runFinish({ event, settings }: { event: AiTraceRunFinished; settings: A
     error_message: errorText({ message: event.error?.message ?? null, label: 'run_error', settings }), error_code: errorCode({ code: event.error?.code, settings }),
     turns: event.totals.turns, tool_calls: event.totals.toolCalls, tool_errors: event.totals.toolErrors,
     input_tokens: event.totals.inputTokens, output_tokens: event.totals.outputTokens,
-  } });
-}
-
-// A deterministic incident ID makes a repeated terminal delivery an upsert. Using the existing
-// errors table keeps the full bounded fields queryable without changing the v1 schema.
-export function failureStatement({ event, failure, settings }: {
-  event: AiTraceRunFinished; failure: FailureRecord; settings: AiTraceRowSettings;
-}): Statement {
-  const safe = fromThrown({ error: failure }, { exactSecrets: settings.secrets });
-  const attributes = Object.fromEntries(Object.entries(safe).map(([key, value]) =>
-    [key, typeof value === 'string' ? maskErrorText({ text: value, secrets: settings.secrets, homeDir: settings.homeDir }) : value]));
-  return upsert({ table: 'errors', conflictOn: ERROR_KEY, row: {
-    ...settings.tags, error_id: `run.failure:${event.traceId}`, trace_id: event.traceId,
-    operation: 'run.failure', occurred_at: event.at, level: 'error',
-    message: maskErrorText({ text: failureReason({ failure: safe }), secrets: settings.secrets, homeDir: settings.homeDir }), attributes: JSON.stringify(attributes),
   } });
 }
 
