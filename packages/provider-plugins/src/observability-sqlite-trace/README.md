@@ -142,7 +142,8 @@ const { port, aiTraceSink, dispose } = openAppTrace({ appName, dataDir, developm
 ```
 
 It takes the same options as `openDefaultLocalTrace`, plus `enabled` and `appVersion`, and
-always returns usable ports.
+always returns usable ports. It also returns `timings`, the reader for this file's
+[timings and launches](#which-reader-to-use); a trace that is off reads as empty.
 
 - **On** when `development` is true. Off otherwise, unless `enabled: true`. Off means a
   disabled port, a discarding sink and no file. No environment variable is read.
@@ -430,6 +431,35 @@ result contains the stored incident cause.
 
 ## Timings
 
+### Which reader to use
+
+**Never open a trace with a second SQLite library in the process that writes it.** `better-sqlite3`
+and `node:sqlite` each carry their own copy of SQLite, and on macOS and Linux closing a file in one
+drops the locks the other holds on it, which can corrupt the file.
+
+| The process | Timing reports and launches |
+|---|---|
+| writes with `openAppTrace` or `openDefaultLocalTrace` | `trace.timings`, which includes what is still queued |
+| writes with its own `open(path)` driver | `createTraceTimingsReader({ path, open })` with the same library |
+| writes with `openSqliteTrace` (`node:sqlite`) | `createTraceTimingsReader({ path })` |
+| only reads, such as `trace-run.mjs` | `createTraceTimingsReader({ path })` |
+
+`open` returns a read-only connection and must be synchronous. Each read opens and closes its own:
+
+```ts
+import Database from 'better-sqlite3';
+
+const timings = createTraceTimingsReader({ path, open: ({ path }) => new Database(path, { readonly: true, timeout: 5000 }) });
+```
+
+The other readers (`readTraceTimeline`, `readTraceMemory`, `listSessionTraces`) and
+`pruneCompletedTraces` use the `db` they are given, so the same rule picks its library: in a process
+writing with `better-sqlite3`, pass a connection made with
+[the adapter below](#adapter-for-the-server-hosts-better-sqlite3-driver), not
+`openSqliteTraceDatabase`, which is `node:sqlite`.
+
+### Reports
+
 Run local tracing on in development, off in production unless the host chooses:
 [`openAppTrace`](#one-call-for-a-host-openapptrace) does that from a `development` flag. Jini reads
 no environment variable for this. When queries are filtered (`recordDbQueries`), `db.query` rows
@@ -448,11 +478,12 @@ const trace = await readTraceSpans({ path }, { traceId: examples[0]!.traceId!, l
 
 Each read covers the 24 hours before `until` (or now). Pass `since` for another start, `0` for all
 time. One percentile report ranks at most the newest 200,000 rows of its window and sets `truncated`
-when it left some out.
+when it left some out. The examples here read with `node:sqlite`; in the writing process use the
+reader named above.
 
 The same reports from a shell: `node trace-run.mjs <trace.sqlite> --timings` (or `--slowest`), with
 `--since` (`--since 0` for all time), `--until`, `--kind`, `--name`, `--limit`, `--sort` and `--json`. For the assistant, pass
-`createTraceTimingsReader({ path })` as `traceTimings` to the observability tools.
+that reader (`trace.timings` for `openAppTrace`) as `traceTimings` to the observability tools.
 
 All three row reads also take `appVersion` and `arch`, to compare builds or machines. They match
 the launch that wrote the row, so rows with no launch record are left out when either is given.

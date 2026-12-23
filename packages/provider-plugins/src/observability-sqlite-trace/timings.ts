@@ -3,9 +3,12 @@
  * with what ran under them. Both reads open the file read-only and let SQLite do the ranking, so a
  * large file is never loaded into the process. Every read covers one time window: the 24 hours
  * before `until` (or now) unless `since` says otherwise; `since: 0` reads everything.
+ *
+ * A process that also writes the file must read it through the writer's SQLite library (`open`).
+ * Two libraries do not share their lock bookkeeping, so one closing the file drops the other's
+ * locks and the file can be corrupted.
  */
 import { existsSync } from 'node:fs';
-import type { DatabaseSync } from 'node:sqlite';
 import type {
   OperationAttributes, SlowTrace, TimedTraceSpan, TraceLaunch, TraceLaunches, TraceLaunchesQuery, TraceLaunchFilter,
   TraceSpans, TraceSpansQuery, TraceTimingExample, TraceTimingExampleQuery, TraceTimingFilter,
@@ -28,8 +31,22 @@ const DEFAULT_WINDOW_MS = 24 * 60 * 60 * 1000;
 /** The most rows one percentile report ranks; older rows in the window are left out. */
 const MAX_SAMPLES = 200_000;
 
+/** One read-only connection. `better-sqlite3` and `node:sqlite` connections both fit as they are. */
+export interface TraceReadConnection {
+  exec(sql: string): unknown;
+  prepare(sql: string): { all(...params: SqlValue[]): readonly unknown[]; get(): unknown };
+  close(): unknown;
+}
+
+export type OpenTraceReadConnection = (required: { path: string }) => TraceReadConnection;
+
 export interface TraceTimingSource {
   path: string;
+  /** Opens the file read-only; each read closes what it opened. Give the writer's library when this
+   * process also writes the file. The default is `node:sqlite`. */
+  open?: OpenTraceReadConnection | undefined;
+  /** Awaited before each read, e.g. a writer's flush so what is queued is included. */
+  beforeRead?: (() => Promise<unknown>) | undefined;
   /** Epoch milliseconds, for the default window. */
   now?: () => number;
   maxSamples?: number;
@@ -128,16 +145,23 @@ function conditions({ kinds, nameContains }: TraceTimingFilter): { sql: string; 
 
 type Query = (sql: string, params?: readonly SqlValue[]) => SqliteTraceRow[];
 
-/** Runs `work` on one read snapshot, so a writing app cannot change the data between its queries. */
-async function withTraceFile<T>(path: string, work: (query: Query, shape: FileShape) => T): Promise<T> {
-  if (!existsSync(path)) throw new TraceTimingError('sqlite_trace_file_not_found', `Trace file not found: ${path}`);
+const openWithNodeSqlite: OpenTraceReadConnection = ({ path }) => {
   // Loaded here so that importing the reader's other functions does not load the SQLite module.
   const { DatabaseSync: Database } = process.getBuiltinModule('node:sqlite');
-  const sqlite: DatabaseSync = new Database(path, { readOnly: true });
+  return new Database(path, { readOnly: true });
+};
+
+/** Runs `work` on one read snapshot, so a writing app cannot change the data between its queries. */
+async function withTraceFile<T>(
+  { path, open = openWithNodeSqlite, beforeRead }: TraceTimingSource, work: (query: Query, shape: FileShape) => T,
+): Promise<T> {
+  await beforeRead?.();
+  if (!existsSync(path)) throw new TraceTimingError('sqlite_trace_file_not_found', `Trace file not found: ${path}`);
+  const sqlite = open({ path });
   try {
     sqlite.exec('PRAGMA busy_timeout = 5000; PRAGMA temp_store = FILE; BEGIN');
     checkTraceSchema(sqlite);
-    const query: Query = (sql, params = []) => sqlite.prepare(sql).all(...params);
+    const query: Query = (sql, params = []) => sqlite.prepare(sql).all(...params) as SqliteTraceRow[];
     const columns = query(`SELECT name FROM pragma_table_info('tool_calls')`).map(row => row.name);
     if (!columns.length) throw new TraceTimingError('sqlite_trace_not_a_trace_file', `File holds no trace tables: ${path}`);
     const hasLaunches = query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'launches'").length > 0;
@@ -164,7 +188,7 @@ function timingRow(row: SqliteTraceRow): TraceTimingRow {
  * @complexity O(n log n) in SQLite over the window's rows; at most `limit` rows reach the process.
  */
 export async function readTraceTimings(source: TraceTimingSource, query: TraceTimingsQuery = {}): Promise<TraceTimingsReport> {
-  const { path, now, maxSamples = MAX_SAMPLES } = source;
+  const { now, maxSamples = MAX_SAMPLES } = source;
   const limit = boundedLimit({ limit: query.limit, fallback: DEFAULT_GROUPS, max: MAX_GROUPS });
   const sort = SORT_COLUMNS.get(query.sort ?? 'p95');
   if (sort === undefined) {
@@ -172,7 +196,7 @@ export async function readTraceTimings(source: TraceTimingSource, query: TraceTi
   }
   const where = conditions(query);
   const window = windowOf(query, now);
-  const rows = await withTraceFile(path, (run, shape) => {
+  const rows = await withTraceFile(source, (run, shape) => {
     const launches = launchFilter(query, shape);
     return run(`WITH ${samples(shape, launches)}, recent AS (
       SELECT kind, name, started_at, duration, failed FROM samples ${where.sql} ORDER BY started_at DESC LIMIT ?
@@ -219,11 +243,11 @@ function descendants(query: Query, root: SqliteTraceRow): SqliteTraceRow[] {
  * The slowest finished spans, slowest first, each with the spans under it.
  * @complexity O(n log limit) in SQLite over the window, then one indexed tree walk per returned span.
  */
-export async function readSlowestTraces({ path, now }: TraceTimingSource, filter: TraceTimingFilter = {}): Promise<readonly SlowTrace[]> {
+export async function readSlowestTraces(source: TraceTimingSource, filter: TraceTimingFilter = {}): Promise<readonly SlowTrace[]> {
   const limit = boundedLimit({ limit: filter.limit, fallback: DEFAULT_SLOWEST, max: MAX_SLOWEST });
   const where = conditions(filter);
-  const window = windowOf(filter, now);
-  return withTraceFile(path, (query, shape) => {
+  const window = windowOf(filter, source.now);
+  return withTraceFile(source, (query, shape) => {
     const launches = launchFilter(filter, shape);
     const picked = launches.cte ? `WITH ${launches.cte.slice(0, -2)} ` : '';
     return query(`${picked}SELECT * FROM (SELECT ${SPAN_COLUMNS} FROM spans
@@ -262,11 +286,11 @@ function example(row: SqliteTraceRow): TraceTimingExample {
  * @complexity O(n log limit) in SQLite over the window's rows.
  */
 export async function readTraceTimingExamples(
-  { path, now }: TraceTimingSource, query: TraceTimingExampleQuery,
+  source: TraceTimingSource, query: TraceTimingExampleQuery,
 ): Promise<readonly TraceTimingExample[]> {
   const limit = boundedLimit({ limit: query.limit, fallback: DEFAULT_SLOWEST, max: MAX_SLOWEST });
-  const window = windowOf(query, now);
-  return withTraceFile(path, (run, shape) => {
+  const window = windowOf(query, source.now);
+  return withTraceFile(source, (run, shape) => {
     const launches = launchFilter(query, shape);
     return run(`WITH ${samples(shape, launches)}
       SELECT * FROM samples WHERE kind = ? AND name = ? ORDER BY duration DESC, started_at LIMIT ?`,
@@ -278,9 +302,9 @@ export async function readTraceTimingExamples(
  * The spans of one trace, oldest first. A trace id is exact, so no time window applies.
  * @complexity O(k log k) for the trace's k spans, by the trace-id index.
  */
-export async function readTraceSpans({ path }: TraceTimingSource, query: TraceSpansQuery): Promise<TraceSpans> {
+export async function readTraceSpans(source: TraceTimingSource, query: TraceSpansQuery): Promise<TraceSpans> {
   const limit = boundedLimit({ limit: query.limit, fallback: DEFAULT_TRACE_SPANS, max: MAX_TRACE_SPANS });
-  const rows = await withTraceFile(path, run => run(
+  const rows = await withTraceFile(source, run => run(
     `SELECT ${SPAN_COLUMNS} FROM spans WHERE trace_id = ? ORDER BY started_at, span_id LIMIT ?`, [query.traceId, limit + 1]));
   return { spans: rows.slice(0, limit).map(timedSpan), truncated: rows.length > limit };
 }
@@ -305,13 +329,14 @@ function launchRecord(row: SqliteTraceRow): Omit<TraceLaunch, 'status'> & { pid:
  * launch that has no clean stop.
  */
 export async function readTraceLaunches(
-  { path, now = Date.now, processProbe = probeProcess }: TraceTimingSource, query: TraceLaunchesQuery = {},
+  source: TraceTimingSource, query: TraceLaunchesQuery = {},
 ): Promise<TraceLaunches> {
+  const { now = Date.now, processProbe = probeProcess } = source;
   const limit = boundedLimit({ limit: query.limit, fallback: DEFAULT_LAUNCHES, max: MAX_LAUNCHES });
   const [since, until] = windowOf(query, now);
   const picked = launchConditions(query);
   const where = ['started_at <= ?', 'coalesce(stopped_at, last_seen_at) >= ?', ...picked.sql].join(' AND ');
-  const rows = await withTraceFile(path, (run, { hasLaunches }) => (hasLaunches
+  const rows = await withTraceFile(source, (run, { hasLaunches }) => (hasLaunches
     ? run(`SELECT * FROM launches WHERE ${where} ORDER BY started_at DESC, launch_id LIMIT ?`,
       [until, since, ...picked.params, limit + 1])
     : []));

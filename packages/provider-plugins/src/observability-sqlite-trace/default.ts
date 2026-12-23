@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { noopAiTraceSink, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import {
   createNoopObservabilityPort, type LocalTraceOpenOptions, type ObservabilityAdapter,
-  type TraceClearRequest, type TraceClearResult,
+  type TraceClearRequest, type TraceClearResult, type TraceTimingsReader,
 } from '@jini-ai/core/contracts/observability';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { createSqliteAiTraceSink } from './ai-trace-sink.js';
@@ -12,6 +12,7 @@ import { defaultTraceRetention, readSqliteTraceConfiguration } from './configura
 import { adaptTraceDriver, enableTraceWal } from './node-database.js';
 import { createSqliteTraceObservabilityPort } from './observability-port.js';
 import { createSqliteTraceStore } from './store.js';
+import { createTraceTimingsReader } from './timings.js';
 
 type BetterSqliteConnection = Omit<Parameters<typeof adaptTraceDriver>[0], 'inTransaction' | 'prepare'> & {
   readonly inTransaction: boolean;
@@ -19,7 +20,7 @@ type BetterSqliteConnection = Omit<Parameters<typeof adaptTraceDriver>[0], 'inTr
     get(): { user_version?: unknown } | undefined;
   };
 };
-type BetterSqlite = new (path: string, options: { timeout: number }) => BetterSqliteConnection;
+type BetterSqlite = new (path: string, options: { timeout: number; readonly?: boolean }) => BetterSqliteConnection;
 const require = createRequire(import.meta.url);
 
 /** The newer options are redeclared so the type also holds with an older `@jini-ai/core` peer. */
@@ -100,7 +101,14 @@ function openLocalTrace(
       warn(message);
       report(error);
     }, ...(launch === undefined ? {} : { launch }) });
+    const timings = createTraceTimingsReader({
+      path: settings.path,
+      // The writer's own library: another one closing the file would drop the writer's locks.
+      open: ({ path: tracePath }) => new Database(tracePath, { readonly: true, timeout: 5000 }),
+      beforeRead: () => store.flush(),
+    });
     return {
+      timings,
       observability: createSqliteTraceObservabilityPort({ store }, { recordDbQueries: settings.recordDbQueries }),
       aiTraceSink: createSqliteAiTraceSink({ store }),
       clear: (request: TraceClearRequest) => store.clear(request),
@@ -130,19 +138,34 @@ export interface AppTrace extends ObservabilityAdapter {
   /** Empties the trace file, or what is from before a time, and returns the space. The current launch
    * stays recorded. A trace that is off removes nothing; a file that cannot be written rejects. */
   clear(request?: TraceClearRequest): Promise<TraceClearResult>;
+  /** Reads this trace through the writer's own SQLite library; use it rather than a second reader
+   * over the file. A trace that is off reads as empty. */
+  timings: Required<TraceTimingsReader>;
+}
+
+/** A trace that is off holds nothing. */
+function emptyTimings(): Required<TraceTimingsReader> {
+  return {
+    readTraceSpans: async () => ({ spans: [], truncated: false }),
+    readLaunches: async () => ({ launches: [], truncated: false }),
+    readTimings: async () => ({ rows: [], truncated: false }),
+    readSlowest: async () => [],
+    readExamples: async () => [],
+  };
 }
 
 function appTraceOf(trace: ReturnType<typeof openDefaultLocalTrace>): AppTrace {
   if (!trace) {
     return {
       port: createNoopObservabilityPort({}), aiTraceSink: noopAiTraceSink,
-      clear: async () => ({ removed: 0 }), dispose: async () => {},
+      clear: async () => ({ removed: 0 }), dispose: async () => {}, timings: emptyTimings(),
     };
   }
   return {
     port: trace.observability,
     aiTraceSink: trace.aiTraceSink,
     clear: (request = {}) => trace.clear(request),
+    timings: trace.timings,
     // The port contract: dispose never throws. The store has already reported its own failures.
     dispose: async () => { try { await trace.close(); } catch { /* shutdown must go on */ } },
   };

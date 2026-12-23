@@ -361,5 +361,5 @@ export {
   createTraceTimingsReader, readSlowestTraces, readTraceLaunches, readTraceSpans, readTraceTimingExamples,
   readTraceTimings, TraceTimingError,
 } from './timings.js';
-export type { TraceTimingSource } from './timings.js';
+export type { OpenTraceReadConnection, TraceReadConnection, TraceTimingSource } from './timings.js';
 export type { ProcessProbe, ProcessState } from './launch-status.js';
