@@ -12,8 +12,8 @@ function editorHeading({ text, event, scope }) {
   return event ? text.editEvent : text.newEvent;
 }
 
-function editor({ text, day, event, scope }) {
-  const { title: name, start = day + 'T09:00', end = day + 'T10:00', allDay, location, notes } = event ?? {};
+function editor({ text, day, event, scope, draft }) {
+  const { title: name, start = day + 'T09:00', end = day + 'T10:00', allDay, location, notes } = event ?? draft ?? {};
   const type = allDay ? 'date' : 'datetime-local';
   const initial = (value) => escape(value.replace(/(T\d\d:\d\d):00$/, '$1'));
   return `<form class="jini-calendar__panel">
@@ -162,14 +162,14 @@ function sourceToggles({ text, sources, hidden }) {
     </div>`;
 }
 
-function panelContent({ text, mode, draftDate, date, current, scope, event, item, canOpen, locale, timeZone }) {
+function panelContent({ text, mode, draftDate, draft, date, current, scope, event, item, canOpen, locale, timeZone }) {
   if (mode === 'host') return hostDetails({ text, item, canOpen, locale, timeZone });
   if (mode === 'choose') return `<aside class="jini-calendar__panel">
     <h3>${escape(text.applyTo)}</h3>
     <button type="button" data-action="occurrence">${escape(text.occurrence)}</button>
     <button type="button" data-action="series">${escape(text.series)}</button>
     <button type="button" data-action="cancel">${escape(text.cancel)}</button></aside>`;
-  if (mode === 'new' || mode === 'edit') return editor({ text, day: draftDate ?? date, event: current, scope });
+  if (mode === 'new' || mode === 'edit') return editor({ text, day: draftDate ?? date, event: current, scope, draft });
   return event ? details({ text, event, mode, scope, locale, timeZone }) : '';
 }
 
@@ -248,9 +248,9 @@ function timedCards(day, chips) {
   return layoutDay(spans).map((place) => place.html(place)).join('');
 }
 
-function hourSlots(day, chips) {
+function hourSlots({ text, day, chips }) {
   return `<div class="jini-calendar__allday">${markup(chips.filter(chip => chip.event.allDay))}</div>
-    <div class="jini-calendar__timed">
+    <div class="jini-calendar__timed" tabindex="0" role="group" aria-label="${escape(text.chooseTime(day))}">
     ${hours.map(hour => `<div class="jini-calendar__hour" data-hour="${hour}"></div>`).join('')}
     ${timedCards(day, chips)}</div>`;
 }
@@ -265,7 +265,7 @@ function hourAxis(view, locale) {
 
 function dayContent({ text, view, day, chips }) {
   if (view === 'month') return monthChips({ text, day, chips });
-  return hourSlots(day, chips);
+  return hourSlots({ text, day, chips });
 }
 
 /**
@@ -274,6 +274,7 @@ function dayContent({ text, view, day, chips }) {
  *   events?: import('../lib/types.js').CalendarOccurrence[], date?: string, pending?: boolean,
  *   mode?: string, scope?: string, master?: import('../lib/types.js').CalendarEvent,
  *   originalStart?: string, draftDate?: string, days?: string[],
+ *   draft?: { start: string, end: string, allDay: boolean },
  *   viewLabels?: import('../lib/types.js').CalendarDisplayOptions['viewLabels'],
  *   hostEvents?: import('../lib/types.js').CalendarHostEvent[],
  *   hostSelected?: string, canOpenHost?: boolean, canMoveHost?: boolean,
@@ -283,7 +284,7 @@ function dayContent({ text, view, day, chips }) {
  */
 export function renderCalendarFragment({
   today, selected, view = 'month', events = [], timeZone, date = today, locale = calendarLocale(),
-  weekStart, pending, truncated, mode, scope, master, originalStart, draftDate, viewLabels, hostEvents = [], messages,
+  weekStart, pending, truncated, mode, scope, master, originalStart, draftDate, draft, viewLabels, hostEvents = [], messages,
   hostSelected, canOpenHost, canMoveHost, sources, hiddenSources,
   days = visibleRange({ date, view, timeZone, locale, weekStart }).days,
 }) {
@@ -319,7 +320,7 @@ export function renderCalendarFragment({
         ${weekdayLabel(day, weekday, weekdayNarrow)} <strong>${number}</strong><span class="jini-calendar__add" aria-hidden="true">+</span>
       </button>${dayContent({ text, view, day, chips })}</div>`;
   }).join('');
-  const panel = panelContent({ text, mode, draftDate, date, scope, event: events[selectedIndex], locale, timeZone,
+  const panel = panelContent({ text, mode, draftDate, draft, date, scope, event: events[selectedIndex], locale, timeZone,
     item: hostEvents.find(({ id }) => id === hostSelected), canOpen: canOpenHost,
     current: master && mode === 'edit' ? displayEvent(master, wall) : current });
   const names = viewNames({ text, locale, labels: viewLabels });

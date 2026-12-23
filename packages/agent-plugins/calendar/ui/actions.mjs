@@ -25,7 +25,13 @@ export function editTarget(state) {
 
 function reset(state) {
   state.scope = state.intent = state.master = undefined;
-  state.mode = state.selected = state.originalStart = state.hostSelected = undefined;
+  state.mode = state.selected = state.originalStart = state.hostSelected = state.draft = undefined;
+}
+
+// A new event, over the chosen days or times when there are any.
+export function openDraft(state, draft) {
+  reset(state);
+  Object.assign(state, { mode: 'new', draft, draftDate: draft?.start.slice(0, 10) ?? state.date });
 }
 
 function navigate({ state, refresh }, date) {
@@ -62,9 +68,8 @@ function openPanel(state, { action, date, index }) {
       break;
     }
     case 'new':
-      reset(state);
-      state.mode = 'new';
-      state.draftDate = date ?? state.date;
+      // A date is a whole day; the "Add event" button has none and starts with a timed hour.
+      openDraft(state, date && { allDay: true, start: date, end: shiftDate({ date, days: 1 }) });
       break;
     case 'cancel':
       reset(state);
@@ -270,7 +275,7 @@ export function bindActions(context) {
     if (event.key === 'Escape' && state.mode) {
       reset(state);
       render();
-    } else if (event.target.matches('button[data-action]') && ['Enter', ' '].includes(event.key)) {
+    } else if (!event.defaultPrevented && event.target.matches('button[data-action]') && ['Enter', ' '].includes(event.key)) {
       event.preventDefault();
       if (!event.repeat) event.target.click();
     }

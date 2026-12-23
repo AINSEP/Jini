@@ -1,78 +1,114 @@
-import { target } from './actions.mjs';
+import { isForm, openDraft, target } from './actions.mjs';
 import { instantOf, keepZone, shiftDate, wallClock } from './pickers.mjs';
 import { hourHeight } from './timeline.mjs';
 
-const hourMs = 3_600_000;
+// Times are chosen, moved and stretched in half hours.
+const slot = 30;
+const minuteMs = 60_000;
+const dayMinutes = 24 * 60;
+// Where the keyboard starts in a day's column.
+const morning = 9 * 60;
 
-// Cards cover the hour cells, so the hour comes from the pointer's height in the column. The compact
-// week list has no time scale: there a card stands for its own start hour.
-function hourAt(event) {
-  const timed = event.target.closest('.jini-calendar__timed');
+// The wall-clock time `minutes` after a day or a wall-clock time.
+const wallAt = (from, minutes) => new Date(Date.parse(from.length > 10 ? `${from}Z` : from) + minutes * minuteMs)
+  .toISOString().slice(0, 19);
+
+// Minutes from the top of a column to the pointer; nothing without a time scale.
+function minutesDown(timed, event) {
   const height = hourHeight(timed);
-  if (height > 0) return Math.floor((event.clientY - timed.getBoundingClientRect().top) / height);
+  if (height > 0) return (event.clientY - timed.getBoundingClientRect().top) / height * 60;
+}
+
+const toSlot = (minutes) => Math.min(dayMinutes - slot, Math.max(0, Math.floor(minutes / slot) * slot));
+
+// Cards cover the hour cells, so the time comes from the pointer's height in the column. The compact
+// week list has no time scale: there a card stands for its own start hour.
+function minuteAt(event) {
+  const exact = minutesDown(event.target.closest('.jini-calendar__timed'), event);
+  if (exact !== undefined) return toSlot(exact);
   const start = event.target.closest('[data-start]')?.dataset.start;
-  if (start !== undefined) return Math.floor(start / 60);
+  if (start !== undefined) return Math.floor(start / 60) * 60;
   const hour = event.target.closest('[data-hour]')?.dataset.hour;
-  return hour === undefined ? undefined : Number(hour);
+  return hour === undefined ? undefined : hour * 60;
 }
 
-// The day and hour under the pointer; the month view has no hours.
+// The day and time under the pointer; the month view has no times. `until` is where the half hour
+// under the pointer ends, for a dragged end.
 function dropCell(event) {
-  return { day: event.target.closest('[data-day]')?.dataset.day, hour: hourAt(event) };
+  const scaled = minutesDown(event.target.closest('.jini-calendar__timed'), event) !== undefined;
+  const minute = minuteAt(event);
+  return { day: event.target.closest('[data-day]')?.dataset.day, minute, until: scaled ? minute + slot : undefined };
 }
 
-// Where a card was picked up. The hour matters only on a time scale.
+// Where a card was picked up. The time matters only on a time scale.
 function grabPoint(event) {
   const card = event.target.closest('[data-start]');
   const scaled = card && hourHeight(card.parentElement) > 0;
-  return { day: event.target.closest('[data-day]')?.dataset.day, hour: scaled ? hourAt(event) : undefined };
+  return { day: event.target.closest('[data-day]')?.dataset.day, minute: scaled ? minuteAt(event) : undefined };
 }
 
 // A card can be picked up on any day or hour that it covers, so the event moves by the distance
 // dragged. Without a time scale at pick-up, a drop on a timed card names the hour itself.
-function movedStart({ start, allDay, grab, day, hour }) {
-  const days = (Date.parse(day) - Date.parse(grab.day)) / (24 * hourMs);
+function movedStart({ start, allDay, grab, day, minute }) {
+  const days = (Date.parse(day) - Date.parse(grab.day)) / (dayMinutes * minuteMs);
   const date = shiftDate({ date: start.slice(0, 10), days });
   if (allDay) return date;
   const moved = date + start.slice(10);
-  if (hour === undefined) return moved;
-  if (grab.hour === undefined) return `${date}T${String(hour).padStart(2, '0')}${start.slice(13)}`;
-  return new Date(Date.parse(`${moved}Z`) + (hour - grab.hour) * hourMs).toISOString().slice(0, 19);
+  if (minute === undefined) return moved;
+  if (grab.minute === undefined) return `${date}T${String(Math.floor(minute / 60)).padStart(2, '0')}${start.slice(13)}`;
+  return wallAt(moved, minute - grab.minute);
 }
 
-export function bindDrag({ listen, state, save, moveHost, notify, text }) {
+function draggedEnd({ item, day, until }, wall) {
+  if (item.allDay) return shiftDate({ date: day, days: 1 });
+  return until === undefined ? day + wall(item.end).slice(10) : wallAt(day, until);
+}
+
+// Alt and an arrow moves a card by half an hour or a day; with Shift, its end.
+const nudges = {
+  ArrowUp: { minutes: -slot }, ArrowDown: { minutes: slot },
+  ArrowLeft: { days: -1 }, ArrowRight: { days: 1 },
+};
+
+function nudged(value, { days = 0, minutes = 0 }, allDay) {
+  if (allDay) return shiftDate({ date: value, days });
+  return wallAt(value, days * dayMinutes + minutes);
+}
+
+function bindMove({ root, listen, state, save, moveHost, notify, text }) {
   const wall = wallClock({ timeZone: state.timeZone });
+  const local = (item, value) => item.allDay ? value : wall(value);
   let source;
 
-  function moveHosted({ item, grab, day, hour }) {
-    const start = item.allDay ? item.start : wall(item.start);
-    const moved = movedStart({ start, allDay: item.allDay, grab, day, hour });
-    const { instant, error } = item.allDay ? { instant: moved } : instantOf(moved, wall);
-    if (error) return notify(error);
-    if (moved !== start) moveHost(item.id, { start: instant });
+  function cardItem({ index, resize, host }) {
+    return host === undefined ? state.events[index ?? resize] : state.hostEvents[host];
   }
 
-  function moveOwn({ item, resizing, grab, day, hour }) {
-    const patch = target({ event: item });
-    const start = item.allDay ? item.start : wall(item.start);
-    if (resizing) {
-      patch.end = item.allDay ? shiftDate({ date: day, days: 1 }) : day + wall(item.end).slice(10);
-      if (patch.end <= start) return notify('INVALID_SPAN');
-    } else {
-      patch.start = movedStart({ start, allDay: item.allDay, grab, day, hour });
-    }
-    if (!item.allDay) patch.timeZone = state.timeZone;
-    const changes = keepZone({ patch, own: item.timeZone, timeZone: state.timeZone });
+  function moveHosted(item, start) {
+    const { instant, error } = item.allDay ? { instant: start } : instantOf(start, wall);
+    if (error) return notify(error);
+    if (start !== local(item, item.start)) return moveHost(item.id, { start: instant });
+  }
+
+  function moveOwn(item, patch) {
+    const change = { ...target({ event: item }), ...patch };
+    if (!item.allDay) change.timeZone = state.timeZone;
+    const changes = keepZone({ patch: change, own: item.timeZone, timeZone: state.timeZone });
     if (changes.error) return notify(changes.error);
-    save('calendar_update_event', changes);
+    return save('calendar_update_event', changes);
+  }
+
+  function apply({ item, hosted }, patch) {
+    if (patch.end !== undefined && patch.end <= local(item, item.start)) return notify('INVALID_SPAN');
+    return hosted ? moveHosted(item, patch.start) : moveOwn(item, patch);
   }
 
   // Keep the card in its original cell until the host confirms the update.
   listen('dragstart', (event) => {
     const handle = event.target.closest('[draggable="true"]');
-    if (!handle || state.mode === 'new' || state.mode === 'edit') return event.preventDefault();
-    const { index, resize, host } = handle.dataset;
-    const item = host === undefined ? state.events[index ?? resize] : state.hostEvents[host];
+    if (!handle || isForm(state.mode)) return event.preventDefault();
+    const { resize, host } = handle.dataset;
+    const item = cardItem(handle.dataset);
     source = { handle, item, hosted: host !== undefined, resizing: resize !== undefined, grab: grabPoint(event) };
     event.dataTransfer?.setData('text/plain', text.dragged);
   });
@@ -81,12 +117,179 @@ export function bindDrag({ listen, state, save, moveHost, notify, text }) {
     if (source && event.target.closest('[data-day]')) event.preventDefault();
   });
   listen('drop', (event) => {
-    const { day, hour } = dropCell(event);
-    if (!day || !source?.handle.isConnected) return;
+    const cell = dropCell(event);
+    if (!cell.day || !source?.handle.isConnected) return;
     event.preventDefault();
-    const dropped = { ...source, day, hour };
+    const dropped = { ...source, ...cell };
     source = undefined;
-    const move = dropped.hosted ? moveHosted : moveOwn;
-    move(dropped);
+    const { item, resizing } = dropped;
+    apply(dropped, resizing ? { end: draggedEnd(dropped, wall) }
+      : { start: movedStart({ ...dropped, start: local(item, item.start), allDay: item.allDay }) });
   });
+
+  // The same moves from the keyboard. The card keeps focus, so the keys can be repeated.
+  listen('keydown', async (event) => {
+    const step = event.altKey && nudges[event.key];
+    const card = step && event.target.closest('button[draggable="true"]');
+    if (!card || isForm(state.mode)) return;
+    event.preventDefault();
+    const { host } = card.dataset;
+    const item = cardItem(card.dataset);
+    const hosted = host !== undefined;
+    if (event.shiftKey && hosted) return;
+    const edge = event.shiftKey ? 'end' : 'start';
+    const value = local(item, item[edge]);
+    const next = nudged(value, step, item.allDay);
+    if (next === value) return;
+    await apply({ item, hosted }, { [edge]: next });
+    root.querySelector(hosted ? `[data-host="${host}"]` : '.jini-calendar__event[aria-pressed="true"]')?.focus();
+  });
+}
+
+// The range between two days, or between two half hours, in either order.
+function pickedSpan(one, other) {
+  const at = ({ day, minute = 0 }) => Date.parse(day) + minute * minuteMs;
+  const [from, to] = at(one) <= at(other) ? [one, other] : [other, one];
+  if (from.minute === undefined) return { allDay: true, start: from.day, end: shiftDate({ date: to.day, days: 1 }) };
+  return { allDay: false, start: wallAt(from.day, from.minute), end: wallAt(to.day, to.minute + slot) };
+}
+
+// The part of a timed range that falls in one day's column.
+function drawSlot(cell, span) {
+  const column = cell.querySelector('.jini-calendar__timed');
+  const within = (wall) => (Date.parse(`${wall}Z`) - Date.parse(cell.dataset.day)) / minuteMs;
+  const start = Math.max(0, within(span.start));
+  const end = Math.min(dayMinutes, within(span.end));
+  if (!column || end <= start) return;
+  const box = cell.ownerDocument.createElement('div');
+  box.className = 'jini-calendar__draft';
+  box.style.setProperty('--jini-calendar-start', String(start));
+  box.style.setProperty('--jini-calendar-end', String(end));
+  column.append(box);
+  box.scrollIntoView?.({ block: 'nearest' });
+}
+
+// Show the range being chosen, or nothing.
+function markPicked(root, span) {
+  for (const box of root.querySelectorAll('.jini-calendar__draft')) box.remove();
+  for (const cell of root.querySelectorAll('.jini-calendar__day')) {
+    delete cell.dataset.picked;
+    if (!span) continue;
+    if (!span.allDay) drawSlot(cell, span);
+    else if (cell.dataset.day >= span.start && cell.dataset.day < span.end) cell.dataset.picked = '';
+  }
+}
+
+// The day, and the half hour in a day's column, under the pointer.
+function spotAt(event) {
+  const day = event.target.closest('[data-day]')?.dataset.day;
+  if (!day) return;
+  const timed = event.target.closest('.jini-calendar__timed');
+  if (!timed) return { day };
+  const exact = minutesDown(timed, event);
+  if (exact !== undefined) return { day, minute: toSlot(exact) };
+}
+
+const alike = (one, other) => other !== undefined && (one.minute === undefined) === (other.minute === undefined);
+
+const typedIn = (root) => [...root.querySelectorAll('.jini-calendar__panel :is(input, textarea)')]
+  .some((control) => control.value !== control.defaultValue || control.checked !== control.defaultChecked);
+
+// A drag starts on empty space or a date, not on a card, and never over a form somebody has typed in.
+function pickable(event, { root, state }) {
+  if (event.button !== 0 || state.pending || (isForm(state.mode) && typedIn(root))) return false;
+  return !event.target.closest('.jini-calendar__entry, .jini-calendar__more, button:not([data-date])');
+}
+
+// A date button takes Shift and arrows; a day's column takes arrows, with Shift to stretch.
+function columnStep(cursor, day, { key, shiftKey }) {
+  const step = { ArrowUp: -slot, ArrowDown: slot }[key];
+  if (!step) return;
+  const first = { day, minute: morning };
+  if (!cursor) return { from: first, to: first };
+  const to = { day, minute: toSlot(cursor.to.minute + step) };
+  return { from: shiftKey ? cursor.from : to, to };
+}
+
+function dateStep(cursor, day, { key, shiftKey }) {
+  const days = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[key];
+  if (!days || !shiftKey) return;
+  const to = { day: shiftDate({ date: cursor?.to.day ?? day, days }) };
+  return { from: cursor?.from ?? { day }, to };
+}
+
+// What Enter opens: the chosen range, or in a column with none chosen, the morning slot.
+function chosen(cursor, column, day) {
+  if (cursor) return pickedSpan(cursor.from, cursor.to);
+  if (column) return pickedSpan({ day, minute: morning }, { day, minute: morning });
+}
+
+function bindPick({ root, listen, state, render, text }) {
+  let anchor;
+  let cursor;
+  const clear = () => {
+    anchor = cursor = undefined;
+    markPicked(root);
+  };
+  function open(span) {
+    clear();
+    openDraft(state, span);
+    render();
+    root.querySelector('.jini-calendar__panel input')?.focus();
+  }
+  function announce({ start, end, allDay }) {
+    const moment = (wall) => allDay ? wall : `${wall.slice(0, 10)} ${text.clock(wall)}`;
+    const status = root.querySelector('[role="status"]');
+    if (status) status.textContent = `${moment(start)} – ${moment(allDay ? nudged(end, { days: -1 }, true) : end)}`;
+  }
+
+  listen('pointerdown', (event) => {
+    anchor = pickable(event, { root, state }) ? spotAt(event) : undefined;
+  });
+  listen('pointermove', (event) => {
+    if (!anchor) return;
+    // The button was let go outside the calendar.
+    if (!event.buttons) return clear();
+    const spot = spotAt(event);
+    if (alike(anchor, spot)) markPicked(root, pickedSpan(anchor, spot));
+  });
+  listen('pointercancel', clear);
+  listen('pointerup', (event) => {
+    const from = anchor;
+    if (!from) return;
+    const to = spotAt(event);
+    clear();
+    if (!alike(from, to)) return;
+    // A date that was pressed and released in place is a click, which the button handles.
+    if (from.minute === undefined && from.day === to.day && event.target.closest('button')) return;
+    open(pickedSpan(from, to));
+  });
+
+  listen('keydown', (event) => {
+    const column = event.target.matches('.jini-calendar__timed');
+    if (!column && !event.target.matches('button[data-action="new"][data-date]')) return;
+    if (event.altKey || isForm(state.mode)) return;
+    if (event.key === 'Escape') return clear();
+    const day = event.target.closest('[data-day]').dataset.day;
+    const own = cursor?.element === event.target ? cursor : undefined;
+    if (event.key === 'Enter') {
+      const span = chosen(own, column, day);
+      if (!span) return;
+      event.preventDefault();
+      return open(span);
+    }
+    const next = (column ? columnStep : dateStep)(own, day, event);
+    if (!next) return;
+    event.preventDefault();
+    cursor = { element: event.target, ...next };
+    const span = pickedSpan(next.from, next.to);
+    markPicked(root, span);
+    announce(span);
+  });
+}
+
+/** Choosing, moving and stretching events directly, by pointer or keyboard. */
+export function bindDrag(context) {
+  bindMove(context);
+  bindPick(context);
 }

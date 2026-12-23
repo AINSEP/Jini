@@ -117,6 +117,11 @@ publishes no changes: refresh an open page afterwards.
    host items name theirs in `source`, and "workspace" is the calendar's own
    events. Save `hiddenSources` from `onChange` and pass it back, or call
    `setSourceVisible(id, visible)`.
+   Events are added by clicking a date (a whole day) or a time (half an hour),
+   or by dragging over several. A card is dragged to move it, or by its handle
+   to change its end, in half hours. From the keyboard: arrows on a day's column,
+   or Shift and arrows on a date, then Enter; Alt and arrows moves the focused
+   event, with Shift its end.
 5. Styling. Load `@jini-ai/ui/styles/plugin-layers.css` before any other stylesheet
    and put the host's bare element rules (`button { … }`, `input { … }`) in
    `@layer host-base { … }` so the calendar's own controls win over them. Unlayered

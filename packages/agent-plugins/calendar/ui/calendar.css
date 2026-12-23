@@ -206,6 +206,19 @@
 .jini-calendar__day[data-today="true"]:not([data-outside="true"]) { background: var(--jini-calendar-soft); }
 .jini-calendar__day[data-today="true"]:not([data-outside="true"]) > button { color: var(--jini-calendar-ink); }
 .jini-calendar__timed { position: relative; isolation: isolate; }
+.jini-calendar__timed:focus-visible { outline: .125rem solid var(--jini-calendar-accent); outline-offset: -.125rem; }
+/* The range being chosen for a new event. */
+.jini-calendar__day { user-select: none; }
+.jini-calendar__day[data-picked] { background: var(--jini-calendar-soft); }
+.jini-calendar__draft {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: calc(var(--jini-calendar-start, 0) / 60 * var(--jini-calendar-hour));
+  block-size: calc((var(--jini-calendar-end, 0) - var(--jini-calendar-start, 0)) / 60 * var(--jini-calendar-hour));
+  background: color-mix(in srgb, var(--jini-calendar-accent) 25%, transparent);
+  border-radius: var(--jini-radius-sm, .25rem);
+  pointer-events: none;
+}
 .jini-calendar__entry {
   position: relative;
   display: flex;
@@ -283,6 +296,19 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+/* On a time scale the end is dragged from the bottom of the card. */
+.jini-calendar__timed > .jini-calendar__entry[data-placed] > .jini-calendar__resize {
+  inset: auto 0 0;
+  inline-size: auto;
+  block-size: .5rem;
+  overflow: hidden;
+  font-size: .5rem;
+  line-height: 1;
+  cursor: ns-resize;
+}
+.jini-calendar__timed > .jini-calendar__entry[data-placed]:is(:hover, :focus-within) > button.jini-calendar__event:has(+ .jini-calendar__resize) {
+  padding-inline-end: var(--jini-space-1, .25rem);
 }
 .jini-calendar__timed > .jini-calendar__entry > button.jini-calendar__host:not([aria-pressed="true"]) { background: var(--jini-calendar-base); }
 .jini-calendar__now {

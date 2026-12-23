@@ -216,7 +216,7 @@ test('dragging a long event by its middle moves it by the hours dragged', async 
   const card = find('[data-action="select"]');
   fire(card, 'dragstart', 10.5 * 40);
   fire(find('[data-day="2026-03-04"] [data-hour="0"]'), 'drop', 14.2 * 40);
-  assert.equal(calls[1].input.start, '2026-03-04T13:00:00');
+  assert.equal(calls[1].input.start, '2026-03-04T12:30:00');
 });
 
 test('dropping onto a card takes the hour under the pointer', async (t) => {
@@ -282,4 +282,32 @@ test('a calendar mounted without a size measures its pinned rows and opens once 
   assert.equal(grid().scrollTop, 100);
   app.destroy();
   assert.equal(observed.stopped, true);
+});
+
+test('times are chosen, stretched and moved in half hours by pointer and keyboard', async (t) => {
+  const { find, calls, window } = await mount(t, { events: [meeting] });
+  const column = (day) => find(`[data-day="${day}"] .jini-calendar__timed`);
+  const pointer = (target, type, hours) => target.dispatchEvent(new window.MouseEvent(type,
+    { bubbles: true, cancelable: true, button: 0, buttons: 1, clientY: hours * 40 }));
+  const key = (target, name, extra) => target.dispatchEvent(new window.KeyboardEvent('keydown',
+    { key: name, bubbles: true, cancelable: true, ...extra }));
+  const times = () => ['start', 'end'].map((name) => find(`form [name="${name}"]`).value);
+  const cancel = () => find('form [data-action="cancel"]').click();
+
+  pointer(column('2026-03-04').querySelector('[data-hour="14"]'), 'pointerdown', 14.6);
+  pointer(column('2026-03-04').querySelector('[data-hour="14"]'), 'pointerup', 14.6);
+  assert.deepEqual(times(), ['2026-03-04T14:30', '2026-03-04T15:00']);
+  cancel();
+  pointer(column('2026-03-04').querySelector('[data-hour="16"]'), 'pointerdown', 16.1);
+  pointer(column('2026-03-04').querySelector('[data-hour="14"]'), 'pointerup', 14.1);
+  assert.deepEqual(times(), ['2026-03-04T14:00', '2026-03-04T16:30']);
+  cancel();
+  key(column('2026-03-05'), 'ArrowDown');
+  key(column('2026-03-05'), 'ArrowDown', { shiftKey: true });
+  assert.ok(column('2026-03-05').querySelector('.jini-calendar__draft'));
+  key(column('2026-03-05'), 'Enter');
+  assert.deepEqual(times(), ['2026-03-05T09:00', '2026-03-05T10:00']);
+  cancel();
+  key(find('[data-action="select"]'), 'ArrowDown', { altKey: true, shiftKey: true });
+  assert.equal(calls.at(-1).input.end, '2026-03-03T12:30:00');
 });

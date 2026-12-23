@@ -198,6 +198,8 @@ test('the editor defaults to one hour, rejects bad spans, and saves exclusive al
   const form = find('form');
   const { title, start, end, allDay } = form.elements;
   title.value = ' Planning ';
+  assert.deepEqual([allDay.checked, start.value, end.value], [true, '2026-03-04', '2026-03-05']);
+  allDay.click();
   assert.equal(start.value, '2026-03-04T09:00');
   assert.equal(end.value, '2026-03-04T10:00');
   for (const value of [start.value, '2026-03-03T10:00']) {
