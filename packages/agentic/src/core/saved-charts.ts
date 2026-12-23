@@ -275,18 +275,25 @@ function chartDescription(entry: ChartDiscovery): string {
   ].join('\n');
 }
 
-export function createSavedChartToolRegistrations({ charts, policy }: { charts: ReturnType<typeof createSavedCharts>; policy: ToolPolicy }): ToolRegistration[] {
+type SavedChartService = ReturnType<typeof createSavedCharts>;
+type ChartToolService = Omit<SavedChartService, 'features' | 'replace'> & {
+  features?: Partial<SavedChartService['features']>;
+  replace?: SavedChartService['replace'];
+};
+
+export function createSavedChartToolRegistrations({ charts, policy }: { charts: ChartToolService; policy: ToolPolicy }): ToolRegistration[] {
   const str = (description: string) => arg.string({ description }, { minLength: 1 });
   const id = str('ID of the saved chart or table.');
   const title = str('Title of the chart or table.');
   const folderId = { description: 'Saved folder id, or null for the top level.', anyOf: [str('Saved folder id.'), { type: 'null' }] };
   const metadata = { name: str('A separate name for the saved item.'), description: str('Description of the saved item.'), notes: str('Notes about the saved item.') };
-  const searchProperties = charts.features.search
+  const searchProperties = charts.features?.search
     ? { query: str('Search by words across title, name, description and notes.') } : {};
   const changeKinds = ['rename', 'duplicate', 'pin', 'trash', 'restore'];
-  const replacementProperties = charts.features.replace
+  const canReplace = charts.features?.replace === true && typeof charts.replace === 'function';
+  const replacementProperties = canReplace
     ? { snapshot: { type: 'object', description: 'The replacement snapshot when change.kind is replace.' } } : {};
-  if (charts.features.replace) changeKinds.push('replace');
+  if (canReplace) changeKinds.push('replace');
   const useChartId = 'Use the ID of a chart or table returned by chart.list.';
   const make = (entry: ChartDiscovery, readOnly: boolean, properties: Record<string, unknown>, required: string[],
     example: { inputExample: Readonly<Record<string, JsonValue>>; usageNotes?: string },
@@ -345,9 +352,10 @@ export function createSavedChartToolRegistrations({ charts, policy }: { charts: 
       }, (args, scope, mutation) => {
         const key = { scope, id: text(args.id, 'id'), expectedRevision: text(args.expectedRevision, 'expectedRevision') };
         const change = fields(args.change);
-        return change.kind === 'replace'
-          ? charts.replace({ ...key, snapshot: change.snapshot }, mutation)
-          : charts.change({ ...key, change: parseChange(change) }, mutation);
+        if (change.kind !== 'replace') return charts.change({ ...key, change: parseChange(change) }, mutation);
+        // Direct registry callers can bypass the schema's capability check.
+        if (!canReplace || !charts.replace) return invalid('This chart store does not support replacing data.');
+        return charts.replace({ ...key, snapshot: change.snapshot }, mutation);
       }),
   ];
 }

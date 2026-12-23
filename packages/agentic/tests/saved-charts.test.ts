@@ -93,6 +93,21 @@ it('publishes an example validated by each saved-chart tool schema', () => {
   }
 });
 
+it('registers legacy chart services without advertising unsupported actions', () => {
+  const { features: _features, replace: _replace, ...charts } = fixture();
+  const tools = createSavedChartToolRegistrations({ charts, policy: { authorize: () => 'allow' } });
+  const list = tools.find(({ descriptor }) => descriptor.id === 'chart.list')!;
+  const change = tools.find(({ descriptor }) => descriptor.id === 'chart.change')!;
+  expect(list.descriptor.inputSchema).toMatchObject({ properties: expect.not.objectContaining({ query: expect.anything() }) });
+  expect(change.descriptor.inputSchema).toMatchObject({
+    properties: { change: { properties: { kind: { enum: ['rename', 'duplicate', 'pin', 'trash', 'restore'] } } } },
+  });
+  expect(() => change.handler({
+    principal: { id: 'owner' }, run: { id: 'run' }, executionId: 'call', signal: new AbortController().signal,
+    input: { id: 'chart', expectedRevision: '1', change: { kind: 'replace' } },
+  })).toThrow('This chart store does not support replacing data.');
+});
+
 it('cannot open a chart in a model-supplied foreign scope', async () => {
   const charts = fixture();
   const chart = await charts.save({ scope: 'foreign', title: 'Private', snapshot: {
