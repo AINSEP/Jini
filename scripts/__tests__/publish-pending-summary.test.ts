@@ -16,6 +16,7 @@ vi.mock('../lib/pack-jini-packages.js', async importOriginal => ({
   ...await importOriginal<typeof import('../lib/pack-jini-packages.js')>(),
   discoverJiniPackages: release.registry,
 }));
+import { publishOrder } from '../lib/pack-jini-packages.js';
 import { formatPublishError, main, publicationLevels } from '../publish-pending.js';
 
 let scratch: string; let summary: string;
@@ -165,4 +166,13 @@ it('drains a failed level and resumes from registry state without repeating succ
   await main();
   expect(attempts.sort()).toEqual([...names, 'b'].sort());
   expect(readFileSync(summary, 'utf8')).toContain('skipped: already on npm');
+});
+
+it('orders both payload distributions before publishing their catalog', () => {
+  const catalog = '@jini-ai/plugin-catalog';
+  const agents = '@jini-ai/agent-plugins';
+  const providers = '@jini-ai/provider-plugins';
+  const registry = new Map([catalog, agents, providers].map(name => [name, { dir: scratch, pkg: { name } }]));
+  expect(publishOrder({ registry, names: [catalog] })).toEqual([agents, providers, catalog]);
+  expect(publicationLevels(registry, [catalog, agents, providers])).toEqual([[agents, providers], [catalog]]);
 });

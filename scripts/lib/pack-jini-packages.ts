@@ -152,7 +152,12 @@ export function publicationDependencies(registry: ReadonlyMap<string, JiniPackag
   const { pkg } = registry.get(name)!;
   const peers = pkg.peerDependencies as Record<string, string> | undefined;
   const optional = pkg.optionalDependencies as Record<string, string> | undefined;
-  return Object.keys({ ...pkg.dependencies, ...optional, ...peers }).filter(dep => registry.has(dep));
+  const dependencies = Object.keys({ ...pkg.dependencies, ...optional, ...peers }).filter(dep => registry.has(dep));
+  // Catalog consumers need the payload versions it lists to be available when the catalog appears.
+  if (name === '@jini-ai/plugin-catalog') {
+    return [...new Set([...dependencies, '@jini-ai/agent-plugins', '@jini-ai/provider-plugins'])];
+  }
+  return dependencies;
 }
 
 /**
