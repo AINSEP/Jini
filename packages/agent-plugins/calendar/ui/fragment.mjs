@@ -98,7 +98,7 @@ function entry({ text, event, index, active, place }) {
   const time = timeLabel(text, event);
   const title = escape(event.title);
   return `<div class="jini-calendar__entry"${placement(place)}>
-    <button type="button" class="jini-calendar__event" data-action="select" data-index="${index}"
+    <button type="button" class="jini-calendar__event" data-action="select" data-index="${index}" data-source="workspace"
       draggable="${movable}" aria-pressed="${active}" title="${title}">
       ${card(time, title, place)}
     </button>
@@ -126,25 +126,40 @@ function displayHostEvent(event, wall) {
 function hostEntry({ text, event, index, active, movable, place }) {
   const time = timeLabel(text, event);
   const title = escape(event.title);
+  const source = event.source ? ` data-source="${escape(event.source)}"` : '';
   return `<div class="jini-calendar__entry"${placement(place)}>
-    <button type="button" class="jini-calendar__event jini-calendar__host" data-action="host" data-host="${index}"
+    <button type="button" class="jini-calendar__event jini-calendar__host" data-action="host" data-host="${index}"${source}
       draggable="${movable}"${active ? ' aria-pressed="true"' : ''} title="${title}">
       ${card(time, title, place)}
     </button>
   </div>`;
 }
 
-function dayChips({ text, entries, hosted, current, pressed, canMove, wall }) {
+function dayChips({ text, entries, hosted, current, pressed, canMove, wall, hidden }) {
   return [
     ...entries.map((event, index) => ({
-      event, html: (place) => entry({ text, event, index, active: current === event, place }),
+      event, source: 'workspace', html: (place) => entry({ text, event, index, active: current === event, place }),
     })),
     ...hosted.map((item, index) => {
       const event = displayHostEvent(item, wall);
       const flags = { active: item.id === pressed, movable: Boolean(item.movable && canMove) };
-      return { event, html: (place) => hostEntry({ text, event, index, place, ...flags }) };
+      return { event, source: item.source, html: (place) => hostEntry({ text, event, index, place, ...flags }) };
     }),
-  ];
+  ].filter(({ source }) => !hidden.has(source));
+}
+
+// The calendar's own events are the "workspace" source; a host entry with that id renames or colours it.
+export function calendarSources({ sources = [], text }) {
+  const own = { id: 'workspace', name: text.workspace, ...sources.find(({ id }) => id === 'workspace') };
+  return [own, ...sources.filter(({ id }) => id !== 'workspace')];
+}
+
+function sourceToggles({ text, sources, hidden }) {
+  if (!sources?.length) return '';
+  const toggle = ({ id, name }) => `<button type="button" data-action="source" data-source="${escape(id)}" aria-pressed="${!hidden.has(id)}">${escape(name)}</button>`;
+  return `<div class="jini-calendar__sources" role="group" aria-label="${escape(text.show)}">
+      ${calendarSources({ sources, text }).map(toggle).join('')}
+    </div>`;
 }
 
 function panelContent({ text, mode, draftDate, date, current, scope, event, item, canOpen, locale, timeZone }) {
@@ -262,13 +277,14 @@ function dayContent({ text, view, day, chips }) {
  *   viewLabels?: import('../lib/types.js').CalendarDisplayOptions['viewLabels'],
  *   hostEvents?: import('../lib/types.js').CalendarHostEvent[],
  *   hostSelected?: string, canOpenHost?: boolean, canMoveHost?: boolean,
+ *   sources?: import('../lib/types.js').CalendarSource[], hiddenSources?: string[],
  *   messages?: import('../lib/types.js').CalendarDisplayOptions['messages'],
  * }} config
  */
 export function renderCalendarFragment({
   today, selected, view = 'month', events = [], timeZone, date = today, locale = calendarLocale(),
   weekStart, pending, truncated, mode, scope, master, originalStart, draftDate, viewLabels, hostEvents = [], messages,
-  hostSelected, canOpenHost, canMoveHost,
+  hostSelected, canOpenHost, canMoveHost, sources, hiddenSources,
   days = visibleRange({ date, view, timeZone, locale, weekStart }).days,
 }) {
   const text = calendarText(locale, messages);
@@ -282,7 +298,8 @@ export function renderCalendarFragment({
   const heading = calendarHeading({ locale, view, days, date });
   const monthDay = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' });
   const dayNumber = new Intl.NumberFormat(locale, { useGrouping: false });
-  const all = dayChips({ text, entries, hosted: hostEvents, current, pressed: hostSelected, canMove: canMoveHost, wall });
+  const hidden = new Set(hiddenSources);
+  const all = dayChips({ text, entries, hosted: hostEvents, current, pressed: hostSelected, canMove: canMoveHost, wall, hidden });
   const listDay = new Intl.DateTimeFormat(locale, {
     weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
   });
@@ -308,6 +325,7 @@ export function renderCalendarFragment({
   const names = viewNames({ text, locale, labels: viewLabels });
   return `${calendarToolbar({ text, view, heading, pending, names })}
     <div class="jini-calendar__legend">${escape(text.legend(timeZone))}</div>
+    ${sourceToggles({ text, sources, hidden })}
     <div role="status">${escape(statusText({ text, pending, truncated, count: events.length, hosted: hostEvents.length }))}</div>
     <div class="jini-calendar__layout">
       ${view === 'list' ? `<ul class="jini-calendar__list">${cells}</ul>`

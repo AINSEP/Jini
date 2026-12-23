@@ -339,6 +339,11 @@
   box-sizing: border-box;
   width: 100%;
 }
+.jini-calendar__sources { display: flex; flex-wrap: wrap; gap: var(--jini-space-1, .25rem); }
+.jini-calendar__sources button::before { content: '● '; color: var(--jini-calendar-source, var(--jini-calendar-accent)); }
+.jini-calendar__sources button[aria-pressed="false"] { opacity: .55; }
+.jini-calendar__sources button[aria-pressed="false"]::before { content: '○ '; }
+.jini-calendar__entry > button[data-colored] { border-inline-start: .1875rem solid var(--jini-calendar-source); }
 .jini-calendar__notes { white-space: pre-wrap; }
 .jini-calendar__note { color: var(--jini-calendar-muted); }
 @container (max-width: 54rem) {

@@ -52,6 +52,21 @@ export function bindDrag({ listen, state, save, moveHost, notify, text }) {
     if (moved !== start) moveHost(item.id, { start: instant });
   }
 
+  function moveOwn({ item, resizing, grab, day, hour }) {
+    const patch = target({ event: item });
+    const start = item.allDay ? item.start : wall(item.start);
+    if (resizing) {
+      patch.end = item.allDay ? shiftDate({ date: day, days: 1 }) : day + wall(item.end).slice(10);
+      if (patch.end <= start) return notify('INVALID_SPAN');
+    } else {
+      patch.start = movedStart({ start, allDay: item.allDay, grab, day, hour });
+    }
+    if (!item.allDay) patch.timeZone = state.timeZone;
+    const changes = keepZone({ patch, own: item.timeZone, timeZone: state.timeZone });
+    if (changes.error) return notify(changes.error);
+    save('calendar_update_event', changes);
+  }
+
   // Keep the card in its original cell until the host confirms the update.
   listen('dragstart', (event) => {
     const handle = event.target.closest('[draggable="true"]');
@@ -69,20 +84,9 @@ export function bindDrag({ listen, state, save, moveHost, notify, text }) {
     const { day, hour } = dropCell(event);
     if (!day || !source?.handle.isConnected) return;
     event.preventDefault();
-    const { item, hosted, resizing, grab } = source;
+    const dropped = { ...source, day, hour };
     source = undefined;
-    if (hosted) return moveHosted({ item, grab, day, hour });
-    const patch = target({ event: item });
-    const start = item.allDay ? item.start : wall(item.start);
-    if (resizing) {
-      patch.end = item.allDay ? shiftDate({ date: day, days: 1 }) : day + wall(item.end).slice(10);
-      if (patch.end <= start) return notify('INVALID_SPAN');
-    } else {
-      patch.start = movedStart({ start, allDay: item.allDay, grab, day, hour });
-    }
-    if (!item.allDay) patch.timeZone = state.timeZone;
-    const changes = keepZone({ patch, own: item.timeZone, timeZone: state.timeZone });
-    if (changes.error) return notify(changes.error);
-    save('calendar_update_event', changes);
+    const move = dropped.hosted ? moveHosted : moveOwn;
+    move(dropped);
   });
 }

@@ -1,3 +1,4 @@
+import { calendarSources } from './fragment.mjs';
 import { keepZone, readDraft, shiftDate, toggleAllDay } from './pickers.mjs';
 
 export function target({ event }) {
@@ -93,9 +94,18 @@ export const isForm = (mode) => mode === 'new' || mode === 'edit';
 export const views = ['day', 'week', 'month', 'list'];
 
 /** @returns {import('../lib/types.js').CalendarPageState} */
-export function pageState({ view, date, range, selected, originalStart, hostSelected }) {
+export function pageState({ view, date, range, selected, originalStart, hostSelected, hiddenSources }) {
   const event = selected ? { eventId: selected, ...(originalStart && { originalStart }) } : undefined;
-  return { view, date, range, selection: hostSelected ? { hostId: hostSelected } : event };
+  return { view, date, range, selection: hostSelected ? { hostId: hostSelected } : event, hiddenSources };
+}
+
+function showSource({ state, id, visible }) {
+  if (![{ id: 'workspace' }, ...(state.sources ?? [])].some((source) => source.id === id)) return false;
+  const others = state.hiddenSources.filter((hidden) => hidden !== id);
+  state.hiddenSources = visible ? others : [...others, id];
+  // A hidden event does not stay open.
+  if (!visible && !isForm(state.mode)) reset(state);
+  return true;
 }
 
 function selectEvent(state, { eventId, originalStart }) {
@@ -137,6 +147,11 @@ export function controller({ state, render, refresh, saving }) {
     previous: () => step(-1),
     next: () => step(1),
     today: () => show({ date: state.today }),
+    async setSourceVisible(id, visible) {
+      if (saving() || !showSource({ state, id, visible })) return false;
+      render();
+      return true;
+    },
     async select(selection) {
       if (saving() || isForm(state.mode) || !applySelection(state, selection)) return false;
       render();
@@ -150,8 +165,21 @@ function cardId(state, { index, host }) {
   if (host !== undefined) return state.hostEvents[host]?.id;
 }
 
-// The host's own attributes go on every control, and on the cards.
-export function decorate({ root, state, attributes }) {
+// A source's colour is set here because a page's security policy refuses style attributes.
+function paint({ root, state, text }) {
+  const colors = new Map(calendarSources({ sources: state.sources, text }).map(({ id, color }) => [id, color]));
+  for (const element of root.querySelectorAll('[data-source]')) {
+    const color = colors.get(element.dataset.source);
+    if (!color) continue;
+    element.style.setProperty('--jini-calendar-source', color);
+    element.dataset.colored = '';
+  }
+}
+
+// What the drawn markup cannot carry: source colours, then the host's own attributes on every
+// control and card.
+export function decorate({ root, state, attributes, text }) {
+  paint({ root, state, text });
   if (!attributes) return;
   for (const element of root.querySelectorAll('[data-action], select[data-view]')) {
     const { action: control = 'view', date } = element.dataset;
@@ -170,28 +198,39 @@ function activeButton(root, element, mode) {
   return button;
 }
 
+function changePanel({ root, state, render }, button) {
+  if (!openPanel(state, button.dataset)) return;
+  render();
+  root.querySelector('.jini-calendar__panel :is(input, button)')?.focus();
+}
+
+// The actions that do more than change the panel.
+const commands = {
+  series(context, button) {
+    if (context.state.intent === 'edit') return context.editSeries();
+    openPanel(context.state, button.dataset);
+    context.render();
+  },
+  'confirm-delete': ({ state, save }) => save('calendar_delete_event', writeTarget(state)),
+  'host-open': ({ state, host }) => host.openHostEvent?.(state.hostSelected),
+  source({ root, state, render }, button) {
+    const id = button.dataset.source;
+    showSource({ state, id, visible: state.hiddenSources.includes(id) });
+    render();
+    [...root.querySelectorAll('[data-action="source"]')].find((toggle) => toggle.dataset.source === id)?.focus();
+  },
+};
+
 function activate(context, element) {
-  const { root, state, save, render } = context;
+  const { root, state } = context;
   const button = activeButton(root, element, state.mode);
   if (!button) return;
   const { action } = button.dataset;
   if (action === 'day') state.view = 'day';
   const destination = action === 'day' ? { date: button.dataset.date } : navigationTarget(state, action);
   if (destination) return navigate(context, destination.date);
-  switch (action) {
-    case 'series':
-      if (state.intent === 'edit') return context.editSeries();
-      openPanel(state, button.dataset);
-      return render();
-    case 'host-open':
-      return context.host.openHostEvent?.(state.hostSelected);
-    case 'confirm-delete':
-      return save('calendar_delete_event', writeTarget(state));
-    default:
-      if (!openPanel(state, button.dataset)) return;
-      render();
-      root.querySelector('.jini-calendar__panel :is(input, button)')?.focus();
-  }
+  const command = Object.hasOwn(commands, action) ? commands[action] : changePanel;
+  return command(context, button);
 }
 
 // An item with something to show opens in the panel; the others go straight to the host.

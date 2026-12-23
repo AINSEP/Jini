@@ -167,6 +167,10 @@ export interface CalendarDisplayOptions {
   onChange?: (state: CalendarPageState) => void;
   /** Extra attributes for a control or card. Asked for each of them at every draw. */
   attributes?: (part: CalendarPagePart) => Record<string, string> | undefined;
+  /** Kinds of event a person can show or hide. "workspace" names the calendar's own events. */
+  sources?: CalendarSource[];
+  /** Ids of the sources that start hidden; `onChange` reports the current ones to save. */
+  hiddenSources?: string[];
   /** Read-only events the host owns, for the visible range. Asked again on every navigation and refresh. */
   hostEvents?: (range: CalendarBounds) => CalendarHostEvent[] | Promise<CalendarHostEvent[]>;
   /** How long to wait for hostEvents before drawing without them. Defaults to 10000. */
@@ -196,9 +200,18 @@ export interface CalendarHostEvent {
   note?: string;
   /** Label of the panel button that calls `openHostEvent`. Defaults to "Open". */
   actionLabel?: string;
+  /** The id of this item's entry in `sources`. */
+  source?: string;
 }
 export type CalendarSelection = { eventId: string; originalStart?: string } | { hostId: string };
+export interface CalendarSource {
+  id: string;
+  name: string;
+  /** A CSS colour. */
+  color?: string;
+}
 export interface CalendarPageState {
+  hiddenSources: string[];
   view: CalendarView;
   date: string;
   range: CalendarBounds;
@@ -224,6 +237,7 @@ export interface CalendarPageController {
   previous(): Promise<boolean>;
   next(): Promise<boolean>;
   today(): Promise<boolean>;
+  setSourceVisible(id: string, visible: boolean): Promise<boolean>;
   /** Selects a shown event, or clears the selection when called with nothing. */
   select(selection?: CalendarSelection): Promise<boolean>;
 }

@@ -113,6 +113,10 @@ publishes no changes: refresh an open page afterwards.
    selection; pass them back as `view`, `date` and `selection` to return to the
    same place. `attributes(part)` adds the host's own attributes to controls and
    cards.
+   `sources` (`{ id, name, color? }`) adds a button per kind to show or hide it;
+   host items name theirs in `source`, and "workspace" is the calendar's own
+   events. Save `hiddenSources` from `onChange` and pass it back, or call
+   `setSourceVisible(id, visible)`.
 5. Styling. Load `@jini-ai/ui/styles/plugin-layers.css` before any other stylesheet
    and put the host's bare element rules (`button { … }`, `input { … }`) in
    `@layer host-base { … }` so the calendar's own controls win over them. Unlayered

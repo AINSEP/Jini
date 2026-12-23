@@ -20,6 +20,8 @@ export function mountCalendar(
     selection,
     onChange,
     attributes,
+    sources,
+    hiddenSources = [],
     ...host
   } = {},
 ) {
@@ -29,7 +31,7 @@ export function mountCalendar(
   const today = root.dataset.today || wall(Date.now()).slice(0, 10);
   const text = calendarText(locale, messages);
   root.setAttribute('aria-label', text.calendar);
-  const state = { timeZone, locale, weekStart, viewLabels, messages, today, ...startingPlace({ root, today, date, view }), selected: root.dataset.selected, events: [], hostEvents: [],
+  const state = { timeZone, locale, weekStart, viewLabels, messages, today, ...startingPlace({ root, today, date, view }), selected: root.dataset.selected, events: [], hostEvents: [], sources, hiddenSources,
     canOpenHost: Boolean(host.openHostEvent), canMoveHost: Boolean(host.moveHostEvent) };
   const listeners = new root.ownerDocument.defaultView.AbortController();
   // The range whose opening scroll position has been set; redraws of it keep the reader's place.
@@ -47,7 +49,7 @@ export function mountCalendar(
     const offset = previous && { top: previous.scrollTop, left: previous.scrollLeft };
     root.innerHTML = renderCalendarFragment(state);
     restoreForm();
-    decorate({ root, state, attributes });
+    decorate({ root, state, attributes, text });
     report(state);
     const now = wall(Date.now());
     placeTimeline(root);

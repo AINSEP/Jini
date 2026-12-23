@@ -144,6 +144,26 @@ test('a host can drive the page, follow it and mark its controls', async (t) => 
   assert.equal(app.state().range.start, '2026-03-02T00:00:00.000Z');
 });
 
+test('sources are coloured, hidden on request and reported for saving', async (t) => {
+  const changes = [];
+  const { app, find, root } = await mount(t, undefined, 'UTC', {
+    sources: [{ id: 'jobs', name: 'Jobs', color: 'teal' }],
+    hiddenSources: ['workspace'],
+    hostEvents: () => [{ id: 'job', title: 'Job', start: '2026-03-03T11:00:00Z', source: 'jobs' }],
+    onChange: (state) => changes.push(state.hiddenSources),
+  });
+  const shown = () => [...root.querySelectorAll('.jini-calendar__event')].map((card) => card.dataset.source);
+  assert.deepEqual(shown(), ['jobs']);
+  assert.equal(find('[data-host]').style.getPropertyValue('--jini-calendar-source'), 'teal');
+  find('[data-action="source"][data-source="workspace"]').click();
+  assert.deepEqual(shown().sort(), ['jobs', 'workspace']);
+  assert.equal(await app.setSourceVisible('jobs', false), true);
+  assert.equal(await app.setSourceVisible('other', false), false);
+  assert.deepEqual(shown(), ['workspace']);
+  await setImmediate();
+  assert.deepEqual(changes, [['workspace'], [], ['jobs']]);
+});
+
 test('drag cancellation leaves position unchanged and a drop updates by etag', async (t) => {
   const { action, find, calls, fire } = await mount(t);
   const entry = action('select');
