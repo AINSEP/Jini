@@ -59,6 +59,16 @@ function straddleStart(text: string, needle: string, cut: number): number {
   return at !== -1 && at < cut ? at : cut;
 }
 
+function secretSpellings(secret: string): readonly string[] {
+  return [secret, JSON.stringify(secret).slice(1, -1)];
+}
+
+/** Keeps only values that still have a complete or partial spelling in the held text. */
+export function heldSecretCandidates(text: string, secrets: readonly string[]): readonly string[] {
+  return secrets.filter((secret) => secretSpellings(secret).some((needle) =>
+    text.includes(needle) || partialStart(text, needle) < text.length));
+}
+
 /**
  * Splits off only the end of a chunk that could be the first part of a secret continued in the next
  * one. A secret already complete stays on one side of the split, so it is masked in one piece.
@@ -69,7 +79,7 @@ export function splitAtPartialSecret(
   { text, secrets }: { readonly text: string; readonly secrets: readonly string[] },
 ): { ready: string; held: string } {
   // Redaction also masks the JSON-escaped spelling, so a split one is held too.
-  const needles = secrets.flatMap((secret) => [secret, JSON.stringify(secret).slice(1, -1)]);
+  const needles = secrets.flatMap(secretSpellings);
   let cut = Math.min(text.length, ...needles.map((needle) => partialStart(text, needle)));
   for (;;) {
     const earlier = Math.min(cut, ...needles.map((needle) => straddleStart(text, needle, cut)));

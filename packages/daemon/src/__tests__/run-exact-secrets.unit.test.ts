@@ -33,6 +33,16 @@ describe('exact secrets in failure text', () => {
     expect(log).toContain('made-up');
   });
 
+  it('masks a held split value together with its replacement after rotation', async () => {
+    let current = SECRET;
+    const next = 'replacement-value';
+    const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) }, { readExactSecrets: () => [current] });
+    const { status, log } = await failedRun(lifecycle, ['old made-up-exa', `ct-value new ${next}`], () => { current = next; });
+    expect(log).not.toContain(SECRET);
+    expect(log).not.toContain(next);
+    expect(status.failure?.stderrTail).toBe('old [REDACTED:exact_secret] new [REDACTED:exact_secret]');
+  });
+
   it('keeps a value masked after the host rotates it', async () => {
     let current = SECRET;
     const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) }, { readExactSecrets: () => [current] });

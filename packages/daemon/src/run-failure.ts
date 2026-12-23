@@ -4,7 +4,7 @@ import { failureReason, fromChildExit, fromThrown, redactSecrets, redactValue, t
 import type { RunEndPayload, RunErrorPayload, RunProcessExitCause } from '@jini-ai/protocol';
 import type { RunRecord } from './run-lifecycle-registry.js';
 import type { FinishRunInput } from './run-lifecycle.js';
-import { SECRETS_UNREADABLE_NOTE, splitAtPartialSecret } from './run-exact-secrets.js';
+import { SECRETS_UNREADABLE_NOTE, heldSecretCandidates, splitAtPartialSecret } from './run-exact-secrets.js';
 
 export function processExitCause(value: unknown): RunProcessExitCause | undefined {
   const candidate = { value };
@@ -93,12 +93,19 @@ function stderrPiece(text: string, secrets: readonly string[] | undefined): Stde
  */
 export function safeStderrChunk(record: RunRecord, chunk: string): StderrPiece {
   const secrets = secretsOf(record);
-  const text = (record.heldStderr ?? '') + chunk;
+  const previous = record.heldStderr;
+  const text = (previous?.text ?? '') + chunk;
   delete record.heldStderr;
   if (secrets === undefined) return stderrPiece(text, secrets);
-  const { ready, held } = splitAtPartialSecret({ text, secrets });
-  if (held !== '') record.heldStderr = held;
-  return stderrPiece(ready, secrets);
+  // The host can rotate a value before the chunk that completes its spelling arrives.
+  const candidates = mergeHeldSecrets(secrets, previous);
+  const { ready, held } = splitAtPartialSecret({ text, secrets: candidates });
+  if (held !== '') record.heldStderr = { text: held, secrets: heldSecretCandidates(held, candidates) };
+  return stderrPiece(ready, candidates);
+}
+
+function mergeHeldSecrets(secrets: readonly string[], held: RunRecord['heldStderr']): readonly string[] {
+  return held ? [...new Set([...secrets, ...held.secrets])] : secrets;
 }
 
 /** What stderr is still held, ready to log, or `undefined` when nothing is. */
@@ -106,7 +113,8 @@ export function takeHeldStderr(record: RunRecord): StderrPiece | undefined {
   const held = record.heldStderr;
   if (held === undefined) return undefined;
   delete record.heldStderr;
-  return stderrPiece(held, secretsOf(record));
+  const secrets = secretsOf(record);
+  return stderrPiece(held.text, secrets === undefined ? undefined : mergeHeldSecrets(secrets, held));
 }
 
 /** The caller's own `reason` for `finish()`, masked like the rest; left out when the secrets cannot be read. */
