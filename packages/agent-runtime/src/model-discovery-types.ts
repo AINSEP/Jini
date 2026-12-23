@@ -10,6 +10,8 @@ export interface AgentDiscoveryConfiguration {
   args?: readonly string[];
   configuredSettings?: (input: ConfigProbeInput) => Promise<VerifiedModelSettings | undefined>;
   configuredProviders?: (input: ConfigProbeInput) => Promise<readonly ConfiguredModelProvider[] | undefined>;
+  /** Set when the listing names exactly the providers the CLI can use, as `provider/model` IDs. */
+  listingNamesProviders?: boolean;
   /** Listing budget requested by the definition, bounded by the outer discovery timeout. */
   timeoutMs?: number;
 }

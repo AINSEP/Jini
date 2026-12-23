@@ -74,8 +74,24 @@ describe('OpenCode discovery provenance', () => {
     const def = AGENT_DEFS.find(row => row.id === 'opencode')!;
     const catalog = await def.discoverModels!({ context }, { deps: fake.deps });
     expect(catalog.configuredDefaultModel).toEqual({ id: 'effective/selected', source: 'config-file' });
-    expect(catalog.configuredProviders).toEqual([{ id: 'effective', source: 'config-file' }]);
+    // `previous` is not declared in settings, but the CLI lists a model from it.
+    expect(catalog.configuredProviders).toEqual([{ id: 'effective', source: 'config-file' }, { id: 'previous', source: 'cli' }]);
     expect(catalog.recentModel).toEqual({ id: 'previous/used', source: 'history' });
+  });
+
+  it('adds a provider only the model list knows, and drops it when the listing fails', async () => {
+    const fake = fakeDeps();
+    let broken = false;
+    fake.deps.process.run = async ({ args }) => {
+      if (args[0] === 'models' && broken) throw new Error('listing failed');
+      return { stdout: args[0] === 'models' ? 'from-env/model\n' : '{}', stderr: '' };
+    };
+    const def = AGENT_DEFS.find(row => row.id === 'opencode')!;
+    const listed = await def.discoverModels!({ context }, { deps: fake.deps });
+    expect(listed.configuredProviders).toEqual([{ id: 'from-env', source: 'cli' }]);
+    broken = true;
+    const failed = await def.discoverModels!({ context }, { deps: fake.deps, force: true });
+    expect(failed.configuredProviders).toEqual([]);
   });
 
   it('reports merged provider IDs independently of recent model history', async () => {
@@ -94,7 +110,7 @@ describe('OpenCode discovery provenance', () => {
     const catalog = await def.discoverModels!({ context: scope }, { deps: fake.deps });
     expect(commands).toEqual([['debug', 'config'], ['models']]);
     expect(catalog.configuredProviders).toEqual([
-      { id: 'inline', source: 'config-file' }, { id: 'merged', source: 'config-file' },
+      { id: 'inline', source: 'config-file' }, { id: 'merged', source: 'config-file' }, { id: 'previous', source: 'cli' },
     ]);
     expect(catalog.recentModel).toEqual({ id: 'previous/used', source: 'history' });
     expect(catalog.configuredDefaultModel).toBeUndefined();
