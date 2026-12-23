@@ -48,7 +48,7 @@ function factsOf(run: AiRunRow, { slots: { translate }, locale }: Context): read
   return [
     ['Result', runResult(run, translate)], ['Error code', run.errorCode],
     ['Agent', run.agentId], ['Provider', run.provider], ['Model', run.model],
-    ['Took', time(runTook(run))], ['First reply', time(run.firstReplyMs)], ['Wait', time(run.waitedMs)],
+    ['Took', time(runTook(run))], ['First activity', time(run.firstActivityMs)], ['First text', time(run.firstReplyMs)], ['Wait', time(run.waitedMs)],
     ['Waiting for approval', time(run.approvalWaitMs)],
     ['Turns', count(run.turns)], ['Retries', count(run.retries)],
     ['Tool calls', count(run.toolCalls)], ['Failed tool calls', count(run.toolErrors)],

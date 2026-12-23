@@ -71,7 +71,7 @@ describe('ObservabilityPage', () => {
   it('orders models by the slow first reply until another column is picked', async () => {
     const rows = [totals('quick', 30), { ...totals('slow', 30), firstReplyP95Ms: 900 }];
     const { container } = render(<ObservabilityPage data={{ readAiTotals: answer(rows) }} />);
-    const heading = await screen.findByRole('columnheader', { name: /First reply, slow/ });
+    const heading = await screen.findByRole('columnheader', { name: /First text, slow/ });
     expect(heading.getAttribute('aria-sort')).toBe('descending');
     expect(names(container)).toEqual(['slow', 'quick']);
   });

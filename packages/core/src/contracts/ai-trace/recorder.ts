@@ -37,6 +37,7 @@ interface OpenTurn {
   reasoning: string;
   reasoningChars: number;
   firstTokenAt: number | null;
+  firstEventAt: number | null;
   ttftMs: number | null;
   stopReason: string | null;
   error: string | null;
@@ -177,7 +178,7 @@ function ensureTurn(c: RecorderCtx): OpenTurn {
   if (c.turn) return c.turn;
   const id = c.requestedTurnId ?? announceTurn(c);
   c.requestedTurnId = null;
-  c.turn = { toolCallCount: 0, id, index: c.totals.turns, startedAt: c.lastBoundary, output: '', outputChars: 0, reasoning: '', reasoningChars: 0, firstTokenAt: null, ttftMs: null, stopReason: null, error: null, errorCode: null, usage: null, reportedCost: null };
+  c.turn = { toolCallCount: 0, id, index: c.totals.turns, startedAt: c.lastBoundary, output: '', outputChars: 0, reasoning: '', reasoningChars: 0, firstTokenAt: null, firstEventAt: null, ttftMs: null, stopReason: null, error: null, errorCode: null, usage: null, reportedCost: null };
   return c.turn;
 }
 
@@ -210,6 +211,18 @@ function ttftOf(open: OpenTurn): number | null {
   return open.firstTokenAt === null ? null : open.firstTokenAt - open.startedAt;
 }
 
+/** No key at all when nothing arrived, so the field stays optional for every receiver. */
+function firstEventOf(open: OpenTurn): { firstEventMs?: number } {
+  return open.firstEventAt === null ? {} : { firstEventMs: open.firstEventAt - open.startedAt };
+}
+
+/** Marks the open turn's first sign of life; later events leave the first time in place. */
+function seeActivity(c: RecorderCtx): OpenTurn {
+  const open = ensureTurn(c);
+  open.firstEventAt ??= c.now();
+  return open;
+}
+
 /** Snapshots replace reported fields and retain omitted counters; they are never summed within a request. */
 function updateUsage(c: RecorderCtx, { event }: { event: AgentEvent }): void {
   const open = ensureTurn(c);
@@ -238,7 +251,7 @@ function closeTurn(c: RecorderCtx): void {
   const usage = open.usage;
   const { costUsd, costSource } = resolveCost({ c, usage, reported: open.reportedCost });
   const errorContent = capture({ c, text: open.error });
-  record(c, { kind: 'model_turn', traceId: c.traceId, turnId: open.id, toolCallCount: open.toolCallCount, index: open.index, startedAt: open.startedAt, endedAt, model: c.model, input: open.index === 0 ? capture({ c, text: c.runInput }) : null, output: captureStreamed({ c, text: open.output, chars: open.outputChars }), reasoning: captureStreamed({ c, text: open.reasoning, chars: open.reasoningChars }), usage, costUsd, costSource, ttftMs: ttftOf(open), stopReason: open.stopReason, error: open.error === null ? null : errorContent?.text ?? keptErrorText(c, { text: open.error }) ?? 'model_error', errorContent, errorCode: safeCode(c, { code: open.errorCode }) });
+  record(c, { kind: 'model_turn', traceId: c.traceId, turnId: open.id, toolCallCount: open.toolCallCount, index: open.index, startedAt: open.startedAt, endedAt, model: c.model, input: open.index === 0 ? capture({ c, text: c.runInput }) : null, output: captureStreamed({ c, text: open.output, chars: open.outputChars }), reasoning: captureStreamed({ c, text: open.reasoning, chars: open.reasoningChars }), usage, costUsd, costSource, ttftMs: ttftOf(open), ...firstEventOf(open), stopReason: open.stopReason, error: open.error === null ? null : errorContent?.text ?? keptErrorText(c, { text: open.error }) ?? 'model_error', errorContent, errorCode: safeCode(c, { code: open.errorCode }) });
   addToTotals({ c, usage, costUsd });
   c.turn = null;
   c.lastBoundary = endedAt;
@@ -327,10 +340,11 @@ function onTextDelta(c: RecorderCtx, event: AgentEvent): void {
   open.outputChars += delta.length;
   if (c.captureOptions.mode === 'full') open.output += delta;
   open.firstTokenAt ??= c.now();
+  open.firstEventAt ??= open.firstTokenAt;
 }
 
 function onThinkingDelta(c: RecorderCtx, event: AgentEvent): void {
-  const open = ensureTurn(c);
+  const open = seeActivity(c);
   const delta = typeof event.delta === 'string' ? event.delta : '';
   open.reasoningChars += delta.length;
   if (c.captureOptions.mode === 'full') open.reasoning += delta;
@@ -348,7 +362,7 @@ function toolLinks(c: RecorderCtx, event: AgentEvent, id: string): Pick<PendingT
 function onToolUse(c: RecorderCtx, event: AgentEvent): void {
   const id = str(event.id);
   if (!id) return;
-  const turnId = ensureTurn(c).id;
+  const turnId = seeActivity(c).id;
   const scopedId = `${turnId}:tool:${id}`;
   if (c.seenTools.has(scopedId)) return;
   c.seenTools.add(scopedId);
@@ -401,7 +415,9 @@ function onError(c: RecorderCtx, event: AgentEvent): void {
 const eventHandlers: Readonly<Record<string, (c: RecorderCtx, event: AgentEvent) => void>> = {
   status: onStatus,
   text_delta: onTextDelta,
+  thinking_start: seeActivity,
   thinking_delta: onThinkingDelta,
+  tool_input_delta: seeActivity,
   tool_use: onToolUse,
   tool_result: onToolResult,
   usage: onUsage,

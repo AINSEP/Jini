@@ -81,6 +81,9 @@ export interface AiTraceModelTurn {
   readonly costUsd: number | null;
   readonly costSource: AiCostSource | null;
   readonly ttftMs: number | null;
+  /** From the turn's start to its first thinking, text or tool event. A turn that thinks or calls a
+   * tool before it writes shows signs of life long before `ttftMs`. Absent when nothing arrived. */
+  readonly firstEventMs?: number | null;
   readonly stopReason: string | null;
   readonly error: string | null;
   /** `errorContent` follows the same capture policy as prompts. `error` is a safe label outside full

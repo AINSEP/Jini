@@ -21,7 +21,7 @@ export function aiRunColumns({ translate, locale }: ColumnContext): readonly Col
     { label: 'Result', underName: true, tone: row => (row.outcome === 'failed' ? 'problem' as const : undefined),
       value: row => runResult(row, translate) },
     { label: 'Took', unit: 'ms', measure: 'run', emphasis: 'slow', value: runTook },
-    { label: 'First reply', unit: 'ms', measure: 'run', dropOrder: 4, value: row => row.firstReplyMs },
+    { label: 'First text', unit: 'ms', measure: 'run', dropOrder: 4, value: row => row.firstReplyMs },
     { label: 'Wait', unit: 'ms', measure: 'run', dropOrder: 3, value: row => row.waitedMs },
     { label: 'Tool calls', unit: 'count', dropOrder: 2, value: row => row.toolCalls },
     { label: 'Failed tool calls', unit: 'count', emphasis: 'failures', dropOrder: 5, value: row => row.toolErrors },

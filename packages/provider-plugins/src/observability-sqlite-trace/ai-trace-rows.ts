@@ -83,7 +83,7 @@ function modelTurn({ event, settings }: { event: AiTraceModelTurn; settings: AiT
     input_tokens: usage.inputTokens, output_tokens: usage.outputTokens,
     cache_read_tokens: usage.cacheReadTokens, cache_write_tokens: usage.cacheWriteTokens,
     reasoning_tokens: usage.reasoningTokens,
-    ttft_ms: event.ttftMs, stop_reason: event.stopReason === null ? null : mask({ text: event.stopReason, secrets: settings.secrets }),
+    ttft_ms: event.ttftMs, first_event_ms: event.firstEventMs ?? null, stop_reason: event.stopReason === null ? null : mask({ text: event.stopReason, secrets: settings.secrets }),
     error_message: errorText({ message: event.error, label: 'model_error', settings }), error_code: errorCode({ code: event.errorCode, settings }),
     tool_call_count: event.toolCallCount ?? null,
   } });

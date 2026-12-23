@@ -189,6 +189,21 @@ async function ensureSpanTraceIndex(db: SqliteTraceDatabase): Promise<void> {
   }
 }
 
+async function lacksFirstEvent(db: SqliteTraceDatabase): Promise<boolean> {
+  const columns = await db.query({ sql: 'PRAGMA table_info(turns)' });
+  return !columns.some(column => column.name === 'first_event_ms');
+}
+
+// Additive and nullable, so it needs no schema version bump: older installed versions name the columns
+// they write and can still open the file.
+async function ensureTurnColumns(db: SqliteTraceDatabase): Promise<void> {
+  if (!(await lacksFirstEvent(db))) return;
+  await db.transaction({ work: async () => {
+    // Another process may have added it while this one waited for the write lock.
+    if (await lacksFirstEvent(db)) await db.exec({ sql: 'ALTER TABLE turns ADD COLUMN first_event_ms INTEGER' });
+  } });
+}
+
 /** Runs the versioned migrations once per file, inside one transaction. */
 export async function migrate({ db }: { db: SqliteTraceDatabase }): Promise<void> {
   // Per-connection, not stored: two provider instances may open the same file.
@@ -201,6 +216,7 @@ export async function migrate({ db }: { db: SqliteTraceDatabase }): Promise<void
     // A PRAGMA takes no parameters; the value is this module's own integer constant.
     await db.exec({ sql: `PRAGMA user_version = ${SCHEMA_VERSION}` });
   } });
+  await ensureTurnColumns(db);
   // Additive and idempotent for files already on v1 as well as fresh installs.
   // Also repairs the index on a v2 file created before the session lookup was added.
   await db.exec({ sql: `CREATE INDEX IF NOT EXISTS runs_by_session

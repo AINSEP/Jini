@@ -22,6 +22,15 @@ function timingSql({ tables }: ReadContext): { columns: string; join: string } {
     : { columns: 'NULL AS waited_ms, NULL AS first_reply_ms, NULL AS approval_wait_ms, NULL AS timed', join: '' };
 }
 
+const sinceStart = (value: string, only = '') => (
+  `(SELECT min(t.started_at + ${value}) FROM turns t WHERE ${sameRun('t')}${only}) - r.started_at`);
+
+/** A file last written by an older version has no first-event column, and a reader adds none. */
+function firstActivitySql({ query }: ReadContext): string {
+  const added = query("SELECT 1 FROM pragma_table_info('turns') WHERE name = 'first_event_ms'").length > 0;
+  return added ? sinceStart('t.first_event_ms') : 'NULL';
+}
+
 function runSql(context: ReadContext, where: string): string {
   const timing = timingSql(context);
   const retries = context.tables.has('run_retries') ? `(SELECT count(*) FROM run_retries x WHERE ${sameRun('x')})` : '0';
@@ -35,7 +44,9 @@ function runSql(context: ReadContext, where: string): string {
       ${ofTurns('sum(t.cache_read_tokens)')} AS cache_read_tokens,
       ${ofTurns('sum(t.cache_write_tokens)')} AS cache_write_tokens,
       ${ofTurns('sum(t.reasoning_tokens)')} AS reasoning_tokens,
-      ${timing.columns}, ${retries} AS retry_count
+      ${timing.columns}, ${retries} AS retry_count,
+      ${firstActivitySql(context)} AS first_activity_ms,
+      ${sinceStart('t.ttft_ms', ' AND t.output_chars > 0')} AS first_text_ms
     FROM runs r ${timing.join} WHERE ${where} ORDER BY r.started_at DESC LIMIT ?`;
 }
 
@@ -62,7 +73,10 @@ function runRow(row: SqliteTraceRow): AiRunRow {
     startedAt: Number(row.started_at), endedAt: numberOf(row.ended_at),
     outcome: OUTCOMES.find(outcome => outcome === row.outcome) ?? null,
     usage: usageOf(row),
-    waitedMs: numberOf(row.waited_ms), firstReplyMs: numberOf(row.first_reply_ms),
+    waitedMs: numberOf(row.waited_ms),
+    // What the host measured wins; without it the recorded turns say when text first arrived.
+    firstReplyMs: numberOf(row.first_reply_ms) ?? numberOf(row.first_text_ms),
+    firstActivityMs: numberOf(row.first_activity_ms),
     approvalWaitMs: numberOf(row.approval_wait_ms), retries: retriesOf(row),
     turns: Number(row.turns), toolCalls: Number(row.tool_calls), toolErrors: Number(row.tool_errors),
     errorCode: textOf(row.error_code),

@@ -29,6 +29,8 @@ export interface AiRunRow extends AiIdentity {
   readonly usage: AiTokenUsage | null;
   readonly waitedMs: number | null;
   readonly firstReplyMs: number | null;
+  /** From the run's start to its first thinking, text or tool event. Absent or `null` when unknown. */
+  readonly firstActivityMs?: number | null;
   /** The part of the run spent waiting for a person's approval. Absent or `null` when not recorded,
    * which a page must not show as `0`. */
   readonly approvalWaitMs?: number | null;
