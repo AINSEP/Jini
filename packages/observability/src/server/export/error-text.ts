@@ -22,10 +22,10 @@ export function groupIdOf(facts: GroupFacts): string {
 }
 
 /** The group the saved copy of a reported error is listed under. It needs no saved error text. */
-export function exportedGroupId(text: ExportErrorText, { error, operation, code, origin, exactSecrets = [] }: ReportedError & {
+export function exportedGroupId(text: ExportErrorText, { error, operation, code, origin, label, exactSecrets = [] }: ReportedError & {
   readonly exactSecrets?: readonly string[] | undefined;
 }): string {
-  return groupIdOf(errorGroupFacts({ error, operation, code, origin }, { ...text, exactSecrets: [...text.exactSecrets, ...exactSecrets] }));
+  return groupIdOf(errorGroupFacts({ error, operation, code, origin, label }, { ...text, exactSecrets: [...text.exactSecrets, ...exactSecrets] }));
 }
 
 export function exportedThrownText(text: ExportErrorText, { error, exactSecrets = [] }: {

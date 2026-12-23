@@ -50,6 +50,7 @@ import {
 import { createProviderTelemetryReporter, type ProviderTelemetryOptions } from "../telemetry-reporter.js";
 import { redactThrownText, thrownCauses, type RedactedThrownText } from '@jini-ai/core/redaction';
 import { trimCharsEnd } from '@jini-ai/core/text';
+import { reportedErrorType } from '@jini-ai/core/errors/group';
 import { exportAttributes, exportId, exportName, exportOperationName, type AllowedAiFields } from '../export-attributes.js';
 
 export interface SentryConfigEnabled {
@@ -128,7 +129,9 @@ function causeContext({ error, context }: ErrorReport): { causes?: { chain: stri
  * stay here. */
 function sanitizedException(report: ErrorReport, helpers: SentryProviderContext): { sanitized: Error; frames: SentryFrame[]; message: string | null } {
   const { error, context } = report;
-  const { type } = helpers.describeReportedError({ error });
+  const reported = reportedErrorType({ error }, { label: context.label, exactSecrets: context.exactSecrets });
+  // `Error` says nothing; an approved code or a class the host registered says more.
+  const type = reported === 'Error' ? helpers.describeReportedError({ error }).type : reported;
   const { message, stack } = maskedText(report);
   const frames = sanitizedFrames(stack ?? undefined);
   const sanitized = new Error(message ?? '');
@@ -169,9 +172,9 @@ function captureReport(report: ErrorReport, { helpers, aiFields }: Allowed): voi
     captureException(sanitized, details);
     return;
   }
-  const type = exportName(context.label, context);
   captureEvent({ ...details, exception: { values: [{
-    ...(type === undefined ? {} : { type }), value: message ?? incidentId,
+    // A report with no label gets no type here: the message and the incident id name it.
+    ...(context.label === undefined ? {} : { type: sanitized.name }), value: message ?? incidentId,
     ...(frames.length === 0 ? {} : { stacktrace: { frames } }),
   }] } });
 }

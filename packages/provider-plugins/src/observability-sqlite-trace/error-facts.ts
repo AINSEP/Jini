@@ -71,7 +71,7 @@ export function reportedErrorFacts(input: TraceErrorRecord, settings: ErrorFactS
     occurredAt: input.occurredAt, tags: settings.tags, launchId: settings.launchId,
     keepExisting: input.keepExisting,
     facts: errorGroupFacts(
-      { error: input.thrown, operation: input.operation, code: input.code, origin: input.origin },
+      { error: input.thrown, operation: input.operation, code: input.code, origin: input.origin, label: input.label },
       { exactSecrets, homeDir: settings.homeDir, appRoot: settings.appRoot, minifiedOrigins: settings.minifiedOrigins },
     ),
   });

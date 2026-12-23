@@ -4,6 +4,7 @@ import {
   leavesNoRecord, requestDatabaseWork, type ErrorReport, type ObservabilityPort, type TraceIds, type TrackerScope,
 } from '@jini-ai/core/contracts/observability';
 import type { AiExportFields } from '@jini-ai/core/contracts/observability-module';
+import { reportedErrorType } from '@jini-ai/core/errors/group';
 import { exportedGroupId, exportedThrownText, spanErrorMessage, type ExportErrorText } from './error-text.js';
 import { safeName, safeRoute } from './names.js';
 import type { ExportSink } from './pipeline.js';
@@ -150,8 +151,10 @@ function offerError({ port, sink, text }: ExportingPortDependencies, { error, co
   const trace = context.trace ?? port.activeTraceIds?.();
   sink.offer(errorRecord(sink.base(), {
     ...errorLabels(error), ...exportedThrownText(text, { error, exactSecrets: context.exactSecrets }),
+    type: reportedErrorType({ error }, { label: context.label, exactSecrets: context.exactSecrets }),
     groupId: exportedGroupId(text, {
-      error, operation: context.operation, origin: context.origin, exactSecrets: context.exactSecrets,
+      error, operation: context.operation, origin: context.origin, label: context.label,
+      exactSecrets: context.exactSecrets,
     }),
     origin: context.origin, traceId: trace?.traceId,
   }));

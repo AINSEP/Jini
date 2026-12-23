@@ -17,6 +17,9 @@ const AI: readonly (readonly [keyof AiExportFields, readonly string[]])[] = [
 ];
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
+// The engine's own error id. Its digit groups can pass for a card number, which would drop the one
+// value that finds the saved error, so only the secrets the host named apply to it.
+const ERROR_ID = /^ERR-[0-9A-F]{4}(?:-[0-9A-F]{4}){3}$/;
 
 export interface ExportFilter {
   readonly exactSecrets?: readonly string[] | undefined;
@@ -34,8 +37,10 @@ export function exportOperationName(value: unknown, filter: ExportFilter = {}): 
 
 /** A request, run or incident id. */
 export function exportId(value: unknown, filter: ExportFilter = {}): string | undefined {
-  return typeof value === 'string' && ID.test(value) && redactSecrets({ input: value }, { exactSecrets: filter.exactSecrets ?? [] }) === value
-    ? value : undefined;
+  if (typeof value !== 'string' || !ID.test(value)) return undefined;
+  const exactSecrets = filter.exactSecrets ?? [];
+  const masked = redactSecrets({ input: value }, ERROR_ID.test(value) ? { exactSecrets, policy: 'exact-only' } : { exactSecrets });
+  return masked === value ? value : undefined;
 }
 
 /** The attributes that hold something wider than a name, and the rule for each. */

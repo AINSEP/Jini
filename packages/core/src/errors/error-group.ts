@@ -5,6 +5,8 @@
  * one id.
  */
 import type { ErrorLocation, ErrorOrigin } from '../contracts/observability-module/index.js';
+import { describeErrorParts } from '../model-facing-tool-errors.js';
+import { exportSafeName } from '../redaction-export-names.js';
 import { redactErrorText, redactSecrets } from '../redaction.js';
 import { crashFacts } from './code-locations.js';
 
@@ -37,6 +39,31 @@ export interface ReportedError {
   /** A code the caller knows, in place of the one on the error. */
   readonly code?: string | undefined;
   readonly origin?: ErrorOrigin | undefined;
+  /** The type the reporter names the error by. */
+  readonly label?: string | undefined;
+}
+
+function nameOf(error: unknown): unknown {
+  try {
+    return (error as { name?: unknown } | null | undefined)?.name;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The one type a reported error reads as, in the saved copy and in every copy sent out: the
+ * reporter's label, else the error's own `name`, else its class. A label and a name can be assigned
+ * any text, so each is taken only when it is a safe name. `Error` is the name every error inherits,
+ * so the class is asked instead, which also names a registered subclass. Never throws.
+ */
+export function reportedErrorType({ error }: { readonly error: unknown }, { label, exactSecrets }: {
+  readonly label?: unknown;
+  readonly exactSecrets?: ReadonlyArray<string | undefined | null> | undefined;
+} = {}): string {
+  const name = exportSafeName(nameOf(error), { exactSecrets });
+  return exportSafeName(label, { exactSecrets }) ?? (name === 'Error' ? undefined : name)
+    ?? exportSafeName(describeErrorParts({ err: error }).label) ?? 'Error';
 }
 
 /** `sha256Hex` is the caller's, so that this package needs no platform of its own. */
@@ -78,12 +105,12 @@ function keptLocations({ found, origin, settings, text }: {
 
 /** The facts of one reported error, read from the raw value and masked. Never throws: `crashFacts`
  * reads a hostile value safely. */
-export function errorGroupFacts({ error, operation, code, origin }: ReportedError, settings: ErrorGroupSettings): GroupFacts {
+export function errorGroupFacts({ error, operation, code, origin, label }: ReportedError, settings: ErrorGroupSettings): GroupFacts {
   const text = textOf(settings);
   const found = crashFacts(error, settings.appRoot,
     value => redactSecrets({ input: value }, { exactSecrets: settings.exactSecrets }));
   return {
-    type: text(found.errorType),
+    type: text(error === undefined ? null : reportedErrorType({ error }, { label, exactSecrets: settings.exactSecrets })),
     code: text(code ?? found.errorCode),
     operation: text(operation, 256) ?? 'unknown',
     locations: keptLocations({ found: found.locations, origin, settings, text }),

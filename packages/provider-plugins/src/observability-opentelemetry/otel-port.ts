@@ -14,6 +14,7 @@ import {
  traceIdsFromTraceparent,
  type AgentRunStatus, type AgentRunTrackingOutcome, type FinishedOperation, type ObservabilityPort, type TraceIds,
 } from '@jini-ai/core/contracts/observability';
+import { reportedErrorType } from '@jini-ai/core/errors/group';
 import { redactThrownText } from '@jini-ai/core/redaction';
 import { exportAttributes, exportId, exportName, exportOperationName, type AllowedAiFields } from '../export-attributes.js';
 
@@ -242,10 +243,11 @@ type ErrorContext = Parameters<ObservabilityPort['reportError']>[0]['context'];
 /** The names a report puts on a span. */
 function reportedNames({ ctx, error, context }: { ctx: OtelCtx; error: unknown; context: ErrorContext }): { operation: string; type: string; incidentId: string | undefined } {
  const { exactSecrets } = context;
- const label = context.incidentId ? exportName(context.label, { exactSecrets }) : undefined;
+ const type = reportedErrorType({ error }, { label: context.label, exactSecrets });
  return {
   operation: exportOperationName(context.operation, { exactSecrets }) ?? 'unknown',
-  type: label ?? exportName(ctx.helpers.errorType({ error }), { exactSecrets }) ?? 'Error',
+  // `Error` says nothing; an approved code or a class the host registered says more.
+  type: type === 'Error' ? exportName(ctx.helpers.errorType({ error }), { exactSecrets }) ?? type : type,
   incidentId: exportId(context.incidentId, { exactSecrets }),
  };
 }
