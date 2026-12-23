@@ -8,17 +8,19 @@ const bearer = 'abc123'.repeat(4);
 
 describe('redactErrorText hides', () => {
   it.each([
-    { input: 'login failed: password=madeup-value', hidden: 'madeup-value' },
-    { input: `401 from provider, key ${key}`, hidden: key },
-    { input: `Authorization: Bearer ${bearer}`, hidden: bearer },
-    { input: 'connect postgres://app:madeup-pw@db.example.com/main', hidden: 'madeup-pw' },
-    { input: 'no user person@example.com', hidden: 'person@example.com' },
-    { input: 'call (415) 555-2671 back', hidden: '555-2671' },
-    { input: 'sms to 4155552671 failed', hidden: '4155552671' },
-    { input: 'sms to 2000000000 failed', hidden: '2000000000' },
-    { input: 'sms to +1700000000 failed', hidden: '1700000000' },
-  ])('$input', ({ input, hidden }) => {
-    expect(redactErrorText({ text: input })).not.toContain(hidden);
+    { input: 'login failed: password=madeup-value', hidden: 'madeup-value', expected: 'login failed: password=[REDACTED:labeled_secret]' },
+    { input: `401 from provider, key ${key}`, hidden: key, expected: '401 from provider, key [REDACTED:sk_key]' },
+    { input: `Authorization: Bearer ${bearer}`, hidden: bearer, expected: 'Authorization: Bearer [REDACTED:bearer_token]' },
+    { input: 'connect postgres://app:madeup-pw@db.example.com/main', hidden: 'madeup-pw', expected: 'connect postgres://[REDACTED:url_credentials]@db.example.com/main' },
+    { input: 'no user person@example.com', hidden: 'person@example.com', expected: 'no user [REDACTED:email]' },
+    { input: 'call (415) 555-2671 back', hidden: '555-2671', expected: 'call [REDACTED:phone] back' },
+    { input: 'sms to 4155552671 failed', hidden: '4155552671', expected: 'sms to [REDACTED:phone] failed' },
+    { input: 'sms to 2000000000 failed', hidden: '2000000000', expected: 'sms to [REDACTED:phone] failed' },
+    { input: 'sms to +1700000000 failed', hidden: '1700000000', expected: 'sms to +[REDACTED:phone] failed' },
+  ])('$input', ({ input, hidden, expected }) => {
+    const masked = redactErrorText({ text: input });
+    expect(masked).not.toContain(hidden);
+    expect(masked).toBe(expected);
   });
 
   it('a secret the host names', () => {
