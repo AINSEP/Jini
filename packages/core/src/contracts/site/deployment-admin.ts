@@ -128,7 +128,7 @@ export interface AdminStaticPublishConfig {
 /** Mirrors `StaticPublishOutcome` (same file) — the terminal result of one publish attempt, present
  *  on an {@link AdminPublishRunSnapshot} once `status` is `"completed"` or `"errored"`. */
 export type AdminStaticPublishOutcome =
-  | { ok: true; targetId: AdminStaticPublishTargetId; url: string; status: string; deploymentId?: string; basePath?: string }
+  | { ok: true; targetId: AdminStaticPublishTargetId; url: string; status: string; deploymentId?: string; basePath?: string; consentWarning?: string }
   | { ok: false; code: "INVALID_CONFIG" | "NO_CREDENTIALS_CONFIGURED" | "EXPORT_FAILED" | "PROVIDER_ERROR"; message: string };
 
 /** Mirrors `PublishRunStatus` in the host's route. */
