@@ -11,13 +11,20 @@
 import { parseExactOrigin } from '../../http-url.js';
 
 /** True only for a browser request whose `Origin` is exactly this server's host.
+ *
+ * Covered: the `Origin` host and port against `Host`, and `Sec-Fetch-Site` when sent. The scheme is
+ * checked only when `expectedScheme` (`"http"` or `"https"`, no colon) is given. TLS often ends at a
+ * proxy, so without it an `http` page on this host and port passes if it sends no fetch metadata.
+ * Pass the scheme the browser used, not the one of the proxy-to-server hop.
  * @complexity O(1). */
 export function isSameOriginBrowserWrite(
   required: { readonly origin: string | undefined; readonly host: string | undefined; readonly fetchSite: string | undefined },
-  _optional: Record<string, never> = {},
+  optional: { readonly expectedScheme?: string | undefined } = {},
 ): boolean {
   const { origin, host, fetchSite } = required;
   if (!origin || !host) return false;
   if (fetchSite !== undefined && fetchSite !== "same-origin") return false;
-  return parseExactOrigin({ value: origin })?.host === host;
+  const parsed = parseExactOrigin({ value: origin });
+  if (optional.expectedScheme !== undefined && parsed?.protocol !== `${optional.expectedScheme}:`) return false;
+  return parsed?.host === host;
 }
