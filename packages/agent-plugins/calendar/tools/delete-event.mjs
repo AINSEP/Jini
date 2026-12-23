@@ -9,8 +9,11 @@ export default calendarTool(
     if (input.scope === 'occurrence') {
       const exception = { kind: 'cancelled', originalStart: input.occurrenceStart };
       await store.addException({ ...ref, exception });
-    } else await store.delete(ref);
-    return { deleted: true };
+      return { deleted: true };
+    }
+    // A store with a Trash says how to restore what was just removed.
+    const removed = await store.delete(ref);
+    return { deleted: true, ...(removed?.etag ? { etag: removed.etag, deletedAt: removed.deletedAt } : {}) };
   },
   ({ input }) => describeWrite('Delete', input)
 );

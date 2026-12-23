@@ -14,7 +14,9 @@ function search(input, zone, nowMs) {
 export default calendarTool(async ({ store, input, signal, zone, nowMs = Date.now }) => {
   const { range, limit, query } = search(input, zone, nowMs);
   const events = [];
-  for (const event of await store.listByRange({ ...range, signal })) {
+  const skipped = [];
+  const onSkipped = ({ id }) => skipped.push(id);
+  for (const event of await store.listByRange({ ...range, signal, onSkipped })) {
     for (const row of expandOccurrences({ event, range, signal })) {
       const matches = [row.title, row.location, row.notes].some(value => value?.toLowerCase().includes(query));
       if (matches) events.push(row);
@@ -28,5 +30,5 @@ export default calendarTool(async ({ store, input, signal, zone, nowMs = Date.no
     return days.get(row.start);
   }
   events.sort((a, b) => startMs(a) - startMs(b));
-  return { events: events.slice(0, limit) };
+  return { events: events.slice(0, limit), ...(skipped.length ? { skipped } : {}) };
 });
