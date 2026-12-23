@@ -113,7 +113,7 @@ function describePageLoadError({ error, t }: { error: unknown; t: (key: string) 
 }
 
 export function usePageEditorHydration(input: ReturnType<typeof usePageEditorWorkspace>, _optional = {}): void {
-  const { routeSlug, deps, navigate, t, locale, initial, hydratedRoute, setPage, setError, setTitle, setSlug, setStatus, setTemplateChoice, setSavedTemplateChoice, setAvailableTemplates, setActiveThemeId, setActiveThemeApiVersion, setActiveThemeTier, setHtml, setSavedHtml, loadAttempt } = input;
+  const { routeSlug, deps, navigate, t, locale, initial, hydratedRoute, setPage, setError, setLoadError, setTitle, setSlug, setStatus, setTemplateChoice, setSavedTemplateChoice, setAvailableTemplates, setActiveThemeId, setActiveThemeApiVersion, setActiveThemeTier, setHtml, setSavedHtml, loadAttempt } = input;
 
   const { editorTemplateOptions, pageEditableHtml, slugRedirectPath } = deps;
 
@@ -133,6 +133,7 @@ export function usePageEditorHydration(input: ReturnType<typeof usePageEditorWor
     // Reopening must hydrate from this mount's settled read, never the retained cache snapshot.
     // Once hydrated, background invalidations must not replace the operator's local draft.
     setError(null);
+    setLoadError(undefined);
     initial.load()
       .then(([{ post }, { activeThemeTemplates, activeThemeId: themeId, activeThemeApiVersion: themeApiVersion, activeThemeTier: themeTier }]) => {
         if (cancelled) return;
@@ -149,7 +150,9 @@ export function usePageEditorHydration(input: ReturnType<typeof usePageEditorWor
         if (canonicalPath) navigate(canonicalPath, { replace: true });
       })
       .catch((error: unknown) => {
-        if (!cancelled) setError(describePageLoadError({ error, t: (key) => t({ locale, key }) }));
+        if (cancelled) return;
+        setLoadError(error);
+        setError(describePageLoadError({ error, t: (key) => t({ locale, key }) }));
       });
     return () => {
       cancelled = true;

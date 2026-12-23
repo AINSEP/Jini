@@ -35,19 +35,24 @@ function pageAddressFollowsTitle(page: AdminPost | null, edited: boolean, slug: 
   return (page.everPublished === false || /^untitled(?:-\d+)?$/.test(page.slug)) && isAutomaticPostSlug(page);
 }
 
-export function usePageEditorWorkspace(input: ReturnType<typeof usePageEditorLoad>, _optional = {}) {
-  const { deps, port } = input;
-  const { useDevicePreviewDevice, useSettlementGeneration, useStandingDraftAutosave, useWiredInteractiveEditorFlush } = deps.hooks;
-
-  const [page, setPage] = useState<AdminPost | null>(null);
+function usePageTrashState(page: AdminPost | null) {
   const [trashedPageId, setTrashedPageId] = useState<string | null>(null);
   const blockedPageId = useRef<string | null>(null);
   const markPageTrashed = (id: string) => {
     blockedPageId.current = id;
     setTrashedPageId(id);
   };
-  const inTrash = page !== null && page.id === trashedPageId;
+  return { blockedPageId, markPageTrashed, inTrash: page !== null && page.id === trashedPageId };
+}
+
+export function usePageEditorWorkspace(input: ReturnType<typeof usePageEditorLoad>, _optional = {}) {
+  const { deps, port } = input;
+  const { useDevicePreviewDevice, useSettlementGeneration, useStandingDraftAutosave, useWiredInteractiveEditorFlush } = deps.hooks;
+
+  const [page, setPage] = useState<AdminPost | null>(null);
+  const { inTrash, markPageTrashed, blockedPageId } = usePageTrashState(page);
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<unknown>();
   const [message, setMessage] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [storedSlug, setSlug] = useState("");
@@ -108,7 +113,7 @@ export function usePageEditorWorkspace(input: ReturnType<typeof usePageEditorLoa
   // `page` rather than `routeSlug`: the recovery check needs the row's REAL id (routeSlug can be a
   // stale/legacy bookmark), and must not run at all before the id is known.
   const autosave = useStandingDraftAutosave({ port, entryId: page?.id ?? null, enabled: page !== null && !inTrash, serverUpdatedAt: page?.updatedAt });
-  return { ...input, page, setPage, inTrash, markPageTrashed, blockedPageId, error, setError, message, setMessage, title, setTitle, slug, setSlug, editSlug, followsTitle, status, setStatus, templateChoice, setTemplateChoice, savedTemplateChoice, setSavedTemplateChoice, availableTemplates, setAvailableTemplates, activeThemeId, setActiveThemeId, activeThemeApiVersion, setActiveThemeApiVersion, activeThemeTier, setActiveThemeTier, showTemplateModal, setShowTemplateModal, html, setHtml, savedHtml, setSavedHtml, view, setView, interactiveEditorRef, flushInteractiveEdits, setHtmlFromCanvas, device, setDevice, previewExpanded, setPreviewExpanded, saving, setSaving, saveSettlement, setSaveSettlement, confirmingDelete, setConfirmingDelete, confirmingUnchangedSave, setConfirmingUnchangedSave, deleting, setDeleting, saveConflict, setSaveConflict, settlement, autosave };
+  return { ...input, page, setPage, inTrash, markPageTrashed, blockedPageId, error, setError, loadError, setLoadError, message, setMessage, title, setTitle, slug, setSlug, editSlug, followsTitle, status, setStatus, templateChoice, setTemplateChoice, savedTemplateChoice, setSavedTemplateChoice, availableTemplates, setAvailableTemplates, activeThemeId, setActiveThemeId, activeThemeApiVersion, setActiveThemeApiVersion, activeThemeTier, setActiveThemeTier, showTemplateModal, setShowTemplateModal, html, setHtml, savedHtml, setSavedHtml, view, setView, interactiveEditorRef, flushInteractiveEdits, setHtmlFromCanvas, device, setDevice, previewExpanded, setPreviewExpanded, saving, setSaving, saveSettlement, setSaveSettlement, confirmingDelete, setConfirmingDelete, confirmingUnchangedSave, setConfirmingUnchangedSave, deleting, setDeleting, saveConflict, setSaveConflict, settlement, autosave };
 }
 
 export function usePageEditorHtmlWorkspace(input: ReturnType<typeof usePageEditorWorkspace>, _optional = {}) {
@@ -259,6 +264,7 @@ export function pageEditorWorkspaceView(input: ReturnType<typeof usePageEditorFl
     reload,
     page,
     inTrash: input.inTrash,
+    loadError: input.loadError,
     error,
     message,
     title,

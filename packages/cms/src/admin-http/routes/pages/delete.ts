@@ -8,9 +8,19 @@ import {
 /** The deps this route reads. Callbacks taking the host's prior record are methods (the host's record type is wider). */
 interface PageDeleteRouteDeps extends ContentWriteBaseDeps, PageLookupDeps {
   /** The host's soft delete (the same trash marker as a post's). */
-  trashEntry: (required: { workspaceId: string; id: string; actorId: string; kind?: "page" }) => Promise<{ post: ContentEntry }>;
+  trashEntry: (required: { workspaceId: string; id: string; actorId: string }) => Promise<{ post: ContentEntry }>;
   restoreEntry(required: { prior: ContentEntry; actorId: string }): Promise<void>;
   postErrors: { isNotFound: ContentErrorTest; isConflict: ContentErrorTest };
+}
+
+/** The row may disappear between the route's kind check and the store's own read. */
+function describePageRemoval(error: unknown, pageId: string): string {
+  const message = (error as Error).message;
+  const post = `post '${pageId}'`;
+  if (message === `${post} was not found` || message === `${post} changed while it was being deleted`) {
+    return `page '${pageId}'${message.slice(post.length)}`;
+  }
+  return message;
 }
 
 /**
@@ -33,14 +43,14 @@ export const pageDeleteRoute = defineJsonRoute<{ pageId: string; idempotencyKey:
           prior = await findPageOrNotFound({ deps, pageId });
           return { deletedAt: null };
         },
-        execute: () => deps.trashEntry({ workspaceId: deps.workspaceId, id: pageId, actorId, kind: "page" }),
+        execute: () => deps.trashEntry({ workspaceId: deps.workspaceId, id: pageId, actorId }),
         // The gateway completes captureInverse before executing or rolling back the mutation.
         rollback: () => deps.restoreEntry({ prior, actorId }),
       } });
       await deps.drainOutbox();
       return ok({ value: deps.toAdminPostResponse({ post: result.post }) });
     } catch (err) {
-      return rejectContentWriteError({ err, rungs: contentDeleteRungs({ errors: deps.postErrors }) });
+      return rejectContentWriteError({ err, rungs: contentDeleteRungs({ errors: deps.postErrors }, { describe: error => describePageRemoval(error, input.pageId) }) });
     }
   },
 });

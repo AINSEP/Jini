@@ -10,6 +10,23 @@ interface WidgetInstanceEditorState {
   fieldErrors: Array<{ field: string; reason: string }>; loading: boolean; saving: boolean;
   widgetType: AdminWidgetType | null | undefined;
 }
+function applyWidgetReadFailure({ store, error, t, checkOnly }: {
+  store: ReturnType<typeof createControllerStore<WidgetInstanceEditorState>>;
+  error: unknown; t: WidgetsTranslate; checkOnly: boolean;
+}) {
+  if (store.getSnapshot().widget && isReadNotFound(error)) {
+    store.set({ patch: { inTrash: true, message: null, error: t('This widget is in Trash. Your draft is still here.') } });
+    return;
+  }
+  if (!checkOnly) {
+    store.set({ patch: { error: describeLoadError({ e: widgetApiError({ error }) ?? error, fallback: t('failed to load widget') }) } });
+  }
+}
+
+function canLoadWidget(state: WidgetInstanceEditorState, checkOnly: boolean): boolean {
+  return !state.inTrash && (!checkOnly || Boolean(state.widget) && !state.loading);
+}
+
 async function loadExistingWidget(
   { api, store, t, ticket, requestedId, isLiveLoad, navigate, slugRedirectPath, checkOnly }: { api: AdminWidgetsPort; store: ReturnType<typeof createControllerStore<WidgetInstanceEditorState>>; t: WidgetsTranslate; ticket: number; requestedId: string; isLiveLoad: (input: { ticket: number }) => boolean; navigate: ((path: string, options?: { replace?: boolean }) => void) | undefined; slugRedirectPath: WidgetSlugRedirectPath | undefined; checkOnly: boolean },
   _optional: Record<string, never> = {},
@@ -23,12 +40,7 @@ async function loadExistingWidget(
     const redirect = widgetSlugRedirectPath({ requestedId, widget: result.widget }, { slugRedirectPath });
     if (redirect) navigate?.(redirect, { replace: true });
   } catch (error) {
-    if (!isLiveLoad({ ticket })) return;
-    if (store.getSnapshot().widget && isReadNotFound(error)) {
-      store.set({ patch: { inTrash: true, message: null, error: t('This widget is in Trash. Your draft is still here.') } });
-    } else if (!checkOnly) {
-      store.set({ patch: { error: describeLoadError({ e: widgetApiError({ error }) ?? error, fallback: t('failed to load widget') }) } });
-    }
+    if (isLiveLoad({ ticket })) applyWidgetReadFailure({ store, error, t, checkOnly });
   } finally {
     if (isLiveLoad({ ticket })) store.set({ patch: { loading: false } });
   }
@@ -71,10 +83,9 @@ export function createWidgetInstanceEditorController(
   const isLiveLoad = ({ ticket }: { ticket: number }) => ticket === generation && !store.signal.aborted;
   const isLiveSave = ({ savingFor }: { savingFor: string }) => currentKey() === savingFor && !store.signal.aborted;
   async function load(_required: Record<string, never> = {}, { checkOnly = false } = {}) {
-    const current = store.getSnapshot();
-    if (current.inTrash) return;
-    if (checkOnly && (params.widgetId === null || !current.widget || current.loading)) return;
-    const ticket = ++generation;
+    if (!canLoadWidget(store.getSnapshot(), checkOnly)) return;
+    generation += 1;
+    const ticket = generation;
     if (params.widgetId === null) {
       store.set({ patch: createWidgetEditorState({ params, defaultConfig }) });
       return;
@@ -82,6 +93,7 @@ export function createWidgetInstanceEditorController(
     if (!checkOnly) store.set({ patch: { isNew: false, saving: false } });
     await loadExistingWidget({ api, store, t, ticket, requestedId: params.widgetId, isLiveLoad, navigate, slugRedirectPath, checkOnly });
   }
+  const canApplySaveError = (savingFor: string) => isLiveSave({ savingFor }) && !store.getSnapshot().inTrash;
   async function save(_required: Record<string, never> = {}, _optional: Record<string, never> = {}) {
     const { widgetType, isNew, widget, title, config, inTrash } = store.getSnapshot();
     if (!widgetType || inTrash) return;
@@ -90,7 +102,7 @@ export function createWidgetInstanceEditorController(
     try {
       if (isNew || widget) await persistWidget({ api, store, isNew, widget, widgetType, title, config, savingFor, isLiveSave, navigate, t });
     } catch (error) {
-      if (isLiveSave({ savingFor }) && !store.getSnapshot().inTrash) store.set({ patch: resolveWidgetSaveError({ error }, { t }) });
+      if (canApplySaveError(savingFor)) store.set({ patch: resolveWidgetSaveError({ error }, { t }) });
     } finally {
       if (isLiveSave({ savingFor })) store.set({ patch: { saving: false } });
     }

@@ -22,7 +22,7 @@ export function LoadFailure({ message, detail, error, onRetry, t, className = "n
   const HostNotice = useOptionalAdminKitHook()?.components.LoadFailureNotice;
   const reason = detail && detail !== message ? detail : undefined;
   if (HostNotice && onRetry) {
-    return <HostNotice message={message} detail={reason} {...(error === undefined ? {} : { error })} onRetry={onRetry} size="page"
+    return <HostNotice message={message} detail={reason} error={error} onRetry={onRetry} size="page"
       retryLabel={t("Try again")} retryingLabel={t("Trying again…")} />;
   }
   return (

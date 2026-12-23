@@ -106,7 +106,7 @@ export function PageEditor({ slug: routeSlug, hooks, kit, deps }: PageEditorProp
   // Above the early returns below: `use*` has to be called unconditionally for the rules-of-hooks
   // lint even though this one holds no state of its own.
   const { onKeyDown: onViewTabsKeyDown } = useTabBarKeyboardHook({ tabs: VIEW_TABS, activeId: view, onChange: (id) => setView(id as PageEditorView) });
-  if (error && !page) return <LoadFailure message={t("Could not load this page.")} detail={error} onRetry={editor.reload} t={t} />;
+  if (error && !page) return <LoadFailure message={t("Could not load this page.")} detail={error} error={editor.loadError} onRetry={editor.reload} t={t} />;
   if (!page) return <div className="notice">{t("Loading editor…")}</div>;
   return (
     <div className="page content-editor-page">

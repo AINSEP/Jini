@@ -38,7 +38,7 @@ export function FormEditor({ formId, tab, useFormEditorHook }: FormEditorProps) 
   // must not erase what already rendered" principle as `Pages.tsx`/`Posts.tsx`'s `error && !data`
   // guard — see `CollectionEntryEditor.tsx`'s sequential loading → not-found guards for the
   // reference shape this now matches).
-  if (!isNew && !form && error) return <LoadFailure message={t("Could not load this form.")} detail={error} onRetry={retryLoad} t={t} />;
+  if (!isNew && !form && error) return <LoadFailure message={t("Could not load this form.")} detail={error} error={editor.loadError} onRetry={retryLoad} t={t} />;
 
   const fieldsBody = <FormEditorFieldsSlot editor={editor} />;
 

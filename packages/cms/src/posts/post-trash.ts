@@ -12,8 +12,6 @@ export type RemovePostFn = (required: {
 import type { MutationActor } from "@jini-ai/core/contracts/events";
 
 export interface DeletePostInput {
-  /** Route context for the refusal if the record disappears before the read. */
-  kind?: "post" | "page";
   /** The assistant's AI marker on the Trash row's `actor.pluginId` (2026-09-21, trash T4c) — unset
    *  by every non-assistant caller (the admin HTTP delete route), so a human's own delete stays
    *  human-only. See {@link RemovePostFn}'s `actor.pluginId`. */
@@ -83,7 +81,7 @@ export async function deletePost(
   // The channel vouches for the kind, the principal authorizes: an actor naming somebody else is refused before any write.
   postEventActor({ actorId: input.actorId, actor: input.actor });
   const existing = await deps.repo.findById({ workspaceId: input.workspaceId, id: input.id });
-  const label = existing?.kind === "page" || input.kind === "page" ? "page" : "post";
+  const label = existing?.kind === "page" ? "page" : "post";
   if (!existing || isTrashed(existing)) {
     throw new PostNotFoundError(`${label} '${input.id}' was not found`);
   }

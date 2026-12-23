@@ -52,6 +52,10 @@ export interface ConfirmButtonProps {
   useConfirmButton?: typeof useConfirmButton;
 }
 
+function confirmButtonAgentAttrs({ agentHandle, ariaLabel }: ConfirmButtonProps, label: string) {
+  return agentHandleProps({}, { base: agentHandle, role: 'button', label: ariaLabel ?? label });
+}
+
 /**
  * Two-click in-place confirm button. First click arms it: swaps the visible label to `confirmLabel`
  * and announces the armed state through a `.visually-hidden` live region (a separate region rather
@@ -88,7 +92,7 @@ export function ConfirmButton({ useConfirmButton: useConfirmButtonState = useCon
         onClick={handleClick}
         onBlur={handleBlur}
         aria-label={props.ariaLabel}
-        {...agentHandleProps({}, { base: props.agentHandle, role: 'button', label: props.ariaLabel ?? label })}
+        {...confirmButtonAgentAttrs(props, label)}
       >
         {label}
       </button>
