@@ -1609,6 +1609,17 @@ describe('DELETE /api/attachments', () => {
     await expect(stat(staged.filePath)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
+  it('reports a missing owner for cleanup on a host that identifies attachment owners', async () => {
+    const { url } = await harness({ resolveOwnerId: () => undefined });
+    const response = await fetch(url, {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ batchId: 'batch-delete-owner', paths: ['attachment:pending'] }),
+    });
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ error: { message: 'Attachment cleanup requires an owner.' } });
+  });
+
   it('rejects a malformed cleanup request', async () => {
     const { url } = await harness();
     const bodies = [

@@ -396,6 +396,9 @@ export async function handleAttachmentCleanup(
   }
   try {
     const ownerId = deps.resolveOwnerId?.({ request, locals });
+    if (deps.resolveOwnerId && !ownerId && body.paths.length > 0) {
+      return failureAnswer({ status: 403, error: createApiError({ code: 'FORBIDDEN', message: 'Attachment cleanup requires an owner.' }) });
+    }
     await deps.store.deleteUnclaimed({ batchId: body.batchId, paths: body.paths, ...(ownerId === undefined ? {} : { ownerId }) });
     return jsonResponse({ status: 204, body: undefined });
   } catch (error) {
