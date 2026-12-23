@@ -67,10 +67,19 @@ function timing(now: () => number): Check<BrowserTiming> {
   };
 }
 
+const withoutQuery: Check<string> = (value, at) => label(value, at).replace(/[?#][\s\S]*$/, '');
+
 /** A route pattern or a path. A query or fragment is cut, and a full address is refused. */
 const pagePath: Check<string> = (value, at) => {
-  const path = label(value, at).replace(/[?#][\s\S]*$/, '');
+  const path = withoutQuery(value, at);
   return path.startsWith('/') && !path.startsWith('//') ? path : refuse(at, 'a path that starts with one /');
+};
+
+/** A request's route or path, held to the same rule as a page except that it need not start with `/`:
+ * a server names a request no route matched `unmatched`. */
+const routeName: Check<string> = (value, at) => {
+  const route = withoutQuery(value, at);
+  return route.startsWith('//') || route.includes('://') ? refuse(at, 'a route or path, not a full address') : route;
 };
 
 const maybeFigure = nullable(finite);
@@ -95,8 +104,8 @@ function eventShapes(now: () => number): Record<BrowserEvent['type'], EventShape
       outcome: fields(verdict), timing: timed,
     }),
     request: shape({
-      input: fields({ method: label, path: label }),
-      outcome: fields({ statusCode: finite, routePattern: label }), requestId: maybeLabel, timing: maybeTiming,
+      input: fields({ method: label, path: routeName }),
+      outcome: fields({ statusCode: finite, routePattern: routeName }), requestId: maybeLabel, timing: maybeTiming,
     }),
     db: shape({ input: fields({ system: label }), outcome: fields({ operation: label, table: maybeLabel, error: maybeLabel }), timing: maybeTiming }),
     outbound: shape({ input: fields({ method: label, url: label }), outcome: fields({ statusCode: maybeNumber, error: maybeLabel }), timing: maybeTiming }),

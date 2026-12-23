@@ -220,7 +220,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
   failureObservability?: SqliteTraceFailureObservability;
   /** Records this process start and stamps each new row with it. Opens the file straight away. */
   launch?: LaunchOptions | undefined;
-} = {}): SqliteTraceStore & { readonly signals: ObservabilitySignalSink } {
+} = {}): SqliteTraceStore & { readonly signals: ObservabilitySignalSink; readonly samplesResources?: true } {
   const capture = required.capture ?? 'full';
   const secrets = [...(required.exactSecrets ?? [])];
   const errorText = appliedErrorText({ errorText: required.errorText, capture });
@@ -283,6 +283,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
   return {
     ...(fatal === undefined ? {} : { fatal }),
     signals,
+    ...(sampler === undefined ? {} : { samplesResources: true as const }),
     capture,
     errorText,
     tags: settings.tags,

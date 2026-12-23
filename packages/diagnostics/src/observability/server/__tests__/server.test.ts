@@ -78,4 +78,12 @@ describe('createObservabilityServer', () => {
     expect(cancel).toHaveBeenCalledTimes(2);
     expect(close).toHaveBeenCalledTimes(1);
   });
+
+  it('takes no samples of its own when the store samples by itself', async () => {
+    const { store } = fakeStore({ samplesResources: true });
+    const { host, works } = fakeHost();
+    const server = createObservabilityServer({ ...app, openStore: () => store }, { host, freezes: false, sampling: {} });
+    expect(works).toEqual([]);
+    await server.close();
+  });
 });

@@ -19,15 +19,19 @@ export interface ObservabilityRoutesDependencies {
   readonly reader: ObservabilityReader;
 }
 
-export interface ObservabilityRoutesOptions {
+interface SharedRouteOptions {
   /** Absent mounts no clear route. */
   readonly clear?: ((request: TraceClearRequest) => Promise<TraceClearResult>) | undefined;
-  /** Absent mounts no route for browser measurements. */
-  readonly ingest?: BrowserIngestOptions | undefined;
   readonly onError?: ObservabilityRouteFailure | undefined;
-  /** Refuses a POST from another origin. Without it, a POST must still be sent as JSON. */
-  readonly origin?: OriginContext | undefined;
 }
+
+/** `ingest` mounts the route a page sends its measurements to; absent mounts none. `origin` refuses a
+ * POST from another origin, and is required with `ingest`. Without it, a POST must still be sent as
+ * JSON. */
+export type ObservabilityRoutesOptions = SharedRouteOptions & (
+  | { readonly ingest: BrowserIngestOptions; readonly origin: OriginContext }
+  | { readonly ingest?: undefined; readonly origin?: OriginContext | undefined }
+);
 
 const clearRequest = fields<TraceClearRequest>({ before: optional(finite) });
 

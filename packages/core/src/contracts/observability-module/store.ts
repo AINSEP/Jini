@@ -32,6 +32,10 @@ export interface ErrorGroupsQuery extends ObservabilityQuery {
 export interface ProcessQuery extends ObservabilityQuery {
   readonly roles?: readonly ObservabilityProcessRole[];
 }
+export interface StartupStepsQuery extends ProcessQuery {
+  /** One launch's steps. The time range still applies, so an old launch needs `since`. */
+  readonly launchId?: string;
+}
 export interface JobsQuery extends ObservabilityQuery {
   readonly states?: readonly JobRunState[];
   /** How long a job may wait, or run, before its row says `stuck`. A job name with its own limit in
@@ -59,7 +63,9 @@ export interface ObservabilityRows<Row> {
 export type ObservabilityRead<Query, Row> = (query?: Query) => Promise<ObservabilityRows<Row>>;
 
 /** Today's timings reader plus one optional read per new kind. An absent read means this store does
- * not keep that kind, which a page shows as "not recorded" rather than as zero. */
+ * not keep that kind, which a page shows as "not recorded" rather than as zero.
+ * A read that refuses the caller's query throws an error with the code `observability_invalid_query`,
+ * which the routes answer as a bad request. */
 export interface ObservabilityReader extends TraceTimingsReader {
   readonly readAiRuns?: ObservabilityRead<AiRunsQuery, AiRunRow>;
   readonly readAiTotals?: ObservabilityRead<AiRunsQuery, AiTotalsRow>;
@@ -72,7 +78,7 @@ export interface ObservabilityReader extends TraceTimingsReader {
   readonly readJobs?: ObservabilityRead<JobsQuery, JobRunRow>;
   /** The backlog. Never count `readJobs` rows for it. */
   readonly readJobTotals?: (query?: JobTotalsQuery) => Promise<JobTotals>;
-  readonly readStartupSteps?: ObservabilityRead<ObservabilityQuery, AppStartupStepRow>;
+  readonly readStartupSteps?: ObservabilityRead<StartupStepsQuery, AppStartupStepRow>;
   readonly readPagePaints?: ObservabilityRead<ObservabilityQuery, PagePaintRow>;
 }
 
@@ -84,6 +90,9 @@ export interface ObservabilityStore {
   readonly signals?: ObservabilitySignalSink;
   /** Absent on a store that cannot save a crash before returning. Today's stores cannot. */
   readonly fatal?: FatalCrashReporter;
+  /** True on a store that samples memory by itself. The server part then takes no samples of its own,
+   * which would be counted twice. */
+  readonly samplesResources?: boolean;
   /** Absent on a store that can only write. Named as the local trace store names it. */
   readonly timings?: ObservabilityReader;
   /** `{}` clears everything. */
@@ -113,6 +122,12 @@ export interface ObservabilityStoreOptions extends LocalTraceOpenOptions {
   readonly capture?: 'full' | 'metadata';
   /** The app's version, stored with the launch so that every launch, error and crash has one. */
   readonly appVersion?: string | undefined;
+  /** The user's home folder, hidden in saved error messages and stacks. */
+  readonly homeDir?: string | undefined;
+  /** The app's own folder. A saved crash keeps code locations relative to it. */
+  readonly appRoot?: string | undefined;
+  /** Secrets the app holds, such as its own tokens, masked in every saved text. */
+  readonly exactSecrets?: readonly string[] | undefined;
   /** Origins whose code is minified with no source map to read it by. Their errors are grouped by
    * operation; see `ErrorGroupRow.groupId`. Code with a map is resolved to its own names first. */
   readonly minifiedOrigins?: readonly ErrorOrigin[] | undefined;

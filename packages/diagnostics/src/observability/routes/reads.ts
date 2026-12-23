@@ -34,7 +34,7 @@ const READS: readonly ReadDefinition[] = [
   { id: 'freezes', path: '/freezes', method: 'readFreezes', keys: PROCESS },
   { id: 'jobs', path: '/jobs', method: 'readJobs', keys: [...RANGE, 'states', 'stuckAfterMs'] },
   { id: 'job_totals', path: '/jobs/totals', method: 'readJobTotals', keys: ['since', 'until', 'appVersion', 'stuckAfterMs'] },
-  { id: 'startup_steps', path: '/startup', method: 'readStartupSteps', keys: PROCESS },
+  { id: 'startup_steps', path: '/startup', method: 'readStartupSteps', keys: [...PROCESS, 'launchId'] },
   { id: 'page_paints', path: '/page-paints', method: 'readPagePaints', keys: RANGE },
 ];
 

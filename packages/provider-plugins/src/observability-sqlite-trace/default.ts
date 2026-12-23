@@ -42,6 +42,8 @@ export interface DefaultSqliteTraceOptions extends Omit<LocalTraceOpenOptions, '
   /** What a saved error keeps. Absent follows `capture`; given, it wins, so `'type'` keeps no message
    * text even in a `full` capture. */
   errorText?: TraceErrorText | undefined;
+  /** Secrets the application holds, masked in every stored string. */
+  exactSecrets?: readonly string[] | undefined;
   /** The user's home folder, hidden in stored error messages and stacks. */
   homeDir?: string | undefined;
   /** The application's own folder. A saved crash keeps code locations relative to it, and only file
@@ -68,8 +70,12 @@ export function openDefaultLocalTrace(
 }
 
 /** An option the host left out stays out, so the store keeps its own behaviour. */
-function errorOptions({ errorText, homeDir, appRoot, minifiedOrigins }: DefaultSqliteTraceOptions, settings: SqliteTraceSettings) {
-  return { homeDir, appRoot, minifiedOrigins, ...(errorText === undefined ? {} : { errorText: settings.errorText }) };
+function errorOptions({ errorText, exactSecrets, homeDir, appRoot, minifiedOrigins }: DefaultSqliteTraceOptions, settings: SqliteTraceSettings) {
+  return {
+    homeDir, appRoot, minifiedOrigins,
+    ...(exactSecrets === undefined ? {} : { exactSecrets }),
+    ...(errorText === undefined ? {} : { errorText: settings.errorText }),
+  };
 }
 
 function openLocalTrace(
@@ -190,7 +196,7 @@ function emptyTimings(): Required<ObservabilityReader> {
     readResourceSeries: none, readFreezes: none, readJobs: none, readStartupSteps: none, readPagePaints: none,
     readJobTotals: async () => ({
       queued: 0, running: 0, stuck: null, oldestQueuedAt: null,
-      succeeded: 0, failed: 0, canceled: 0, interrupted: 0, recording: false,
+      succeeded: 0, failed: 0, canceled: 0, interrupted: 0, truncated: false, recording: false,
     }),
     readTraceSpans: async () => ({ spans: [], truncated: false }),
     readLaunches: async () => ({ launches: [], truncated: false, recording: false }),

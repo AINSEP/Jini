@@ -1,12 +1,12 @@
 /** @file What the processes did: crashes, resource use, freezes, start-up steps and page paints. */
 import type {
   AppStartupStepRow, ErrorLocation, FreezeRow, ObservabilityQuery, ObservabilityRows, PagePaintRow, ProcessCrashRow,
-  ProcessQuery, ResourceSampleRow, ResourceSeriesQuery, ResourceSeriesRow,
+  ProcessQuery, ResourceSampleRow, ResourceSeriesQuery, ResourceSeriesRow, StartupStepsQuery,
 } from '@jini-ai/core/contracts/observability-module';
 import type { SqliteTraceRow } from './contract.js';
 import { crashSummary } from './crash-import.js';
 import {
-  all, limitOf, none, numberOf, ofVersion, oneOf, page, textOf, within, type Condition, type ReadContext,
+  all, equals, limitOf, none, numberOf, ofVersion, oneOf, page, textOf, within, type Condition, type ReadContext,
 } from './observability-read-context.js';
 import { TraceTimingError } from './timings.js';
 
@@ -147,10 +147,10 @@ function stepRow(row: SqliteTraceRow): AppStartupStepRow {
   };
 }
 
-export function readStartupSteps(context: ReadContext, query: ObservabilityQuery): ObservabilityRows<AppStartupStepRow> {
+export function readStartupSteps(context: ReadContext, query: StartupStepsQuery): ObservabilityRows<AppStartupStepRow> {
   const limit = limitOf(query, 200, 2_000);
   if (!context.tables.has('startup_steps')) return none();
-  const where = [within('started_at', query, context), ofVersion('launch_id', query, context)];
+  const where = [...scoped(context, 'started_at', query), equals('launch_id', query.launchId)];
   return page(newest(context, { table: 'startup_steps', time: 'started_at', where, limit }).map(stepRow), limit);
 }
 

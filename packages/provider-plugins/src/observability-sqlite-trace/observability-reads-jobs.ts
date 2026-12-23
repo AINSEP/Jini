@@ -76,6 +76,7 @@ export function readJobs(context: ReadContext, query: JobsQuery, limits: JobStuc
 
 const NO_JOBS: JobTotals = {
   queued: 0, running: 0, stuck: null, oldestQueuedAt: null, succeeded: 0, failed: 0, canceled: 0, interrupted: 0,
+  truncated: false,
 };
 
 function backlog(context: ReadContext, query: JobTotalsQuery, limits: JobStuckLimits) {
@@ -84,12 +85,14 @@ function backlog(context: ReadContext, query: JobTotalsQuery, limits: JobStuckLi
     { sql: `${OPEN} AND j.at <= ? AND ${LATEST_ATTEMPT}`, params: [until ?? context.now] },
     ofVersion('j.launch_id', query, context),
   ]);
-  const rows = context.query(`SELECT j.state, j.name, j.enqueued_at, j.started_at, j.at FROM job_runs j WHERE ${where.sql}
-    ORDER BY j.at DESC LIMIT ?`, [...where.params, context.scanLimit]);
+  const found = context.query(`SELECT j.state, j.name, j.enqueued_at, j.started_at, j.at FROM job_runs j WHERE ${where.sql}
+    ORDER BY j.at DESC LIMIT ?`, [...where.params, context.scanLimit + 1]);
+  const rows = found.slice(0, context.scanLimit);
   const judgement = { now: context.now, stuckAfterMs: query.stuckAfterMs, limits };
   const queued = rows.filter(row => row.state === 'queued');
   const queuedSince = queued.map(row => numberOf(row.enqueued_at) ?? Number(row.at));
   return {
+    truncated: found.length > rows.length,
     queued: queued.length,
     running: rows.length - queued.length,
     stuck: rows.filter(row => isStuck(row, judgement)).length,

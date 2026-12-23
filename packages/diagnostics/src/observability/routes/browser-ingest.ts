@@ -28,7 +28,7 @@ export function browserIngestRoute(options: BrowserIngestOptions): RouteDefiniti
     } catch (error) {
       if (!(error instanceof InvalidValue)) throw error;
       // Refuse a malformed batch before recording any of its events.
-      throw new RouteRefusal({ status: 400, code: 'OBSERVABILITY_INVALID_BATCH', message: error.message });
+      throw new RouteRefusal({ status: 400, code: 'observability_invalid_batch', message: error.message });
     }
   };
   return {

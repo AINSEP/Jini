@@ -78,7 +78,8 @@ describe('mountObservabilityRoutes', () => {
     const reportError = vi.fn();
     const record = vi.fn();
     const observability = { reportError } as unknown as ObservabilityPort;
-    const route = mount({ ingest: { observability, signals: { record }, now: () => 9 } }).get('browser_measurements')!;
+    const origin = { originPolicy: { isSameOrigin: () => true } } as unknown as OriginContext;
+    const route = mount({ ingest: { observability, signals: { record }, now: () => 9 }, origin }).get('browser_measurements')!;
     expect(route.access).toBe('ingest');
     const metric = { type: 'metric', input: { name: 'n', value: 1 }, options: {} };
     expect((await call(route, '/browser', Array.from({ length: 17 }, () => metric))).status).toBe(400);
@@ -94,5 +95,26 @@ describe('mountObservabilityRoutes', () => {
       kind: 'page_paint', at: 9, page: '/posts', firstContentMs: 20, largestContentMs: null,
       firstByteMs: null, interactionDelayMs: null, layoutShift: null,
     });
+  });
+
+  it('keeps no query string from a request event and takes an unmatched route', async () => {
+    const end = vi.fn();
+    const trackRequest = vi.fn(() => ({ end }));
+    const observability = { trackRequest } as unknown as ObservabilityPort;
+    const origin = { originPolicy: { isSameOrigin: () => true } } as unknown as OriginContext;
+    const route = mount({ ingest: { observability }, origin }).get('browser_measurements')!;
+    const event = (path: string) => ({ type: 'request', input: { method: 'GET', path }, outcome: { statusCode: 404, routePattern: path } });
+    expect((await call(route, '/browser', [event('/posts?key=1#top'), event('unmatched')])).status).toBe(200);
+    expect(trackRequest.mock.calls).toEqual([[{ method: 'GET', path: '/posts' }, {}], [{ method: 'GET', path: 'unmatched' }, {}]]);
+    expect(end.mock.calls[0]).toEqual([{ statusCode: 404, routePattern: '/posts' }]);
+    await expect(call(route, '/browser', [event('https://other.test/posts')])).resolves.toMatchObject({
+      status: 400, body: { error: { code: 'observability_invalid_batch' } },
+    });
+  });
+
+  it('answers only known query codes as the caller\'s fault', async () => {
+    const setting = Object.assign(new Error('bad setting'), { code: 'sqlite_trace_invalid_retention' });
+    const failing = { ...reader, readTimings: async () => { throw setting; } } as ObservabilityReader;
+    expect((await call(mount({}, failing).get('timings')!, '/timings')).status).toBe(500);
   });
 });

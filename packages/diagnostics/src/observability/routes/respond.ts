@@ -37,6 +37,10 @@ export function newErrorId(): string {
   });
 }
 
+/** The store errors that mean the caller asked for something it cannot give. Exact codes: other
+ * codes that say "invalid" are the server's own settings or data, and are answered as failures. */
+const BAD_QUERY_CODES: ReadonlySet<string> = new Set(['observability_invalid_query', 'sqlite_trace_invalid_timing_query']);
+
 /** Jini's own typed errors have lower-case codes; a driver's or the system's are upper-case. */
 function typedCode(error: unknown): string | undefined {
   const code = (error as { code?: unknown } | null | undefined)?.code;
@@ -48,7 +52,7 @@ function failureAnswer({ error, route, onError }: { error: unknown; route: Route
   const code = typedCode(error);
   const message = error instanceof Error && code !== undefined ? error.message : `The observability route '${route.id}' failed.`;
   // A store that refuses a value it was asked for (a limit over its own maximum) is the caller's to fix.
-  if (code?.includes('invalid')) return refusal({ status: 400, error: { code, message } });
+  if (code !== undefined && BAD_QUERY_CODES.has(code)) return refusal({ status: 400, error: { code, message } });
   const errorId = newErrorId();
   try { onError?.({ error, errorId }); } catch { /* A failing reporter cannot replace the answer. */ }
   return refusal({ status: 500, error: { code: code ?? 'INTERNAL_ERROR', message: `${message} (error ${errorId})`, requestId: errorId } });

@@ -33,7 +33,8 @@ export interface ObservabilityServerOptions {
   readonly store?: ObservabilityStoreOptions | undefined;
   /** Which process this is, on samples and freezes. @default 'main' */
   readonly role?: ObservabilityProcessRole | undefined;
-  /** Memory and processor samples. `false` takes none, for a store that samples by itself. */
+  /** Memory and processor samples. `false` takes none. A store that says it samples by itself gets
+   * none from here whatever this says. */
   readonly sampling?: ProcessSamplingOptions | false | undefined;
   /** Event-loop freezes. `false` watches for none. */
   readonly freezes?: FreezeWatchOptions | false | undefined;
@@ -98,7 +99,7 @@ function storeAccess(store: ObservabilityStore | undefined): Pick<ObservabilityS
 function watchFor(store: ObservabilityStore | undefined, options: ObservabilityServerOptions): ProcessWatch {
   return createProcessWatch(
     { signals: store?.signals, role: options.role ?? 'main' },
-    { sampling: options.sampling, freezes: options.freezes, host: options.host, onFailure: options.store?.onFailure },
+    { sampling: store?.samplesResources === true ? false : options.sampling, freezes: options.freezes, host: options.host, onFailure: options.store?.onFailure },
   );
 }
 

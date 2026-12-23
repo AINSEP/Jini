@@ -110,6 +110,9 @@ export interface JobTotals {
   readonly failed: number;
   readonly canceled: number;
   readonly interrupted: number;
+  /** True when the backlog is larger than the store looks at. `queued`, `running` and `stuck` are then
+   * at least these, and `oldestQueuedAt` covers only the newest reports. */
+  readonly truncated: boolean;
   /** As in `ObservabilityRows`. */
   readonly recording?: boolean;
 }
