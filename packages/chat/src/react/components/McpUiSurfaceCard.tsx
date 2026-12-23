@@ -61,7 +61,7 @@ import { trimChars } from '@jini-ai/core/primitives';
  */
 import { questionAnswerFromResult, questionAnswerLabel } from '../../core/question-answer.js';
 import { MidRunUserMessage } from './MidRunUserMessage.js';
-import { Fragment, useMemo } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { McpUiHost } from '../surfaces.js';
 import {
   parseUIResource,
@@ -186,12 +186,13 @@ function ClosedSurface({ call, label }: { call: ExtEventCall | undefined; label:
 
 /** The live card's answer lifecycle: its deadline and delivery notification, using their existing owners. */
 function surfaceInteraction(
-  { resource, answered, onToolCall, onAnswered, onAnswerText, call }: {
+  { resource, answered, onToolCall, onAnswered, onAnswerText, onCancelled, call }: {
     resource: UIResource | undefined;
     answered: boolean | undefined;
     onToolCall: McpUiToolCallHandler | undefined;
     onAnswered: (() => void) | undefined;
     onAnswerText: ((answerText: string) => void) | undefined;
+    onCancelled: () => void;
     call: ExtEventCall | undefined;
   },
   _options: Record<string, never> = {},
@@ -200,8 +201,21 @@ function surfaceInteraction(
   // answer's work still runs must not relabel it "This question expired".
   const expiresAtMs = resource === undefined || answered === true ? undefined : readExpiresAt({ resource });
   // Reports the person's delivered answer to the row, which stops the "Waiting for your answer" line.
-  const toolCall = onToolCall === undefined || onAnswered === undefined ? onToolCall : reportDeliveredAnswer({ onToolCall, onAnswered, onAnswerText, input: call?.input });
+  const toolCall = onToolCall === undefined || onAnswered === undefined ? onToolCall : reportDeliveredAnswer({ onToolCall, onAnswered, onAnswerText, onCancelled, input: call?.input });
   return { expiresAtMs, toolCall };
+}
+
+/**
+ * A delivered Cancel click closes its card as "Cancelled", whatever the call's result later says.
+ * Held for this view only: after a reload the label again comes from the result alone.
+ */
+function useCancelledClick({ uri }: { uri: string | undefined }, _options = {}) {
+  const [cancelledUri, setCancelledUri] = useState<string>();
+  return {
+    onCancelled: () => setCancelledUri(uri),
+    closedLabel: ({ closed, t }: { closed: string | undefined; t: ReturnType<typeof useT> }) =>
+      closed !== undefined && uri !== undefined && cancelledUri === uri ? t('Cancelled') : closed,
+  };
 }
 
 /** Hooks McpUiSurfaceCard calls; defaults to the real ones, a test hands in fakes. */
@@ -219,7 +233,8 @@ export function McpUiSurfaceCard({ events, sandboxProxyUrl, onToolCall, onOpenLi
   // that card. A group holding several URIs has no single call to judge them by, and stays live.
   const single = resources.length === 1 ? resources[0] : undefined;
   const { displayCall, input, standalone } = hooks.useSurfaceQuestionCall({ events: currentEvents, call: currentCall });
-  const { expiresAtMs, toolCall } = surfaceInteraction({ resource: single, answered, onToolCall: recovery.onToolCall, onAnswered, onAnswerText, call: displayCall });
+  const cancelClick = useCancelledClick({ uri: single?.resource.uri });
+  const { expiresAtMs, toolCall } = surfaceInteraction({ resource: single, answered, onToolCall: recovery.onToolCall, onAnswered, onAnswerText, onCancelled: cancelClick.onCancelled, call: displayCall });
   const expiry = hooks.useSurfaceExpiry(
     { expiresAtMs },
     expiryClock === undefined ? {} : { clock: expiryClock },
@@ -231,7 +246,7 @@ export function McpUiSurfaceCard({ events, sandboxProxyUrl, onToolCall, onOpenLi
   // A completed call answered the original document; a replacement outcome or retry owns its view.
   const answer = recordedOrTypedAnswer({ events: currentEvents, call: currentCall, input, answerText });
   return <SurfaceCardContent resources={resources} single={single} answerRecorded={answerRecorded}
-    answer={answer} closed={closed} call={displayCall} standalone={standalone} t={t} sandboxProxyUrl={sandboxProxyUrl}
+    answer={answer} closed={cancelClick.closedLabel({ closed, t })} call={displayCall} standalone={standalone} t={t} sandboxProxyUrl={sandboxProxyUrl}
     toolCall={toolCall} onOpenLink={onOpenLink} maxHeight={maxHeight} expiry={expiry} />;
 }
 

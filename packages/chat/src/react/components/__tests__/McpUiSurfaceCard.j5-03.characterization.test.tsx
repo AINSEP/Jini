@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import { fakeChatSurfaces, renderWithChatSurfaces as renderWithSurfaces } from '../../__tests__/fake-chat-surfaces.js';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { McpUiHostProps } from '../../surfaces.js';
@@ -65,4 +65,16 @@ it('reports only delivered results and propagates an executor rejection unchange
   expect(await forwarded(call)).toBe(receipt);
   await expect(forwarded(call)).rejects.toBe(failure);
   expect(onAnswered).not.toHaveBeenCalled();
+});
+
+it('closes a card the person cancelled as "Cancelled" even when the refused write ends as a failed call', async () => {
+  const lasting = { ...event, resource: { ...event.resource, _meta: {} } };
+  const call = { name: 'reset_value', input: {} };
+  const onToolCall = vi.fn<McpUiToolCallHandler>().mockResolvedValue({ delivered: true });
+  const card = (result?: { content: string; isError: boolean }) => <McpUiSurfaceCard {...base} events={[lasting]}
+    call={result ? { ...call, result } : call} onToolCall={onToolCall} onAnswered={() => {}} />;
+  const view = renderWithChatSurfaces(card());
+  await act(async () => { await fake.host.mock.calls.at(-1)![0].onToolCall!({ name: 'answer', arguments: { decision: 'cancel' } }); });
+  view.rerender(card({ content: 'the human did not confirm the change. Nothing was changed.', isError: true }));
+  expect(screen.getByRole('status').textContent).toBe('Cancelled');
 });

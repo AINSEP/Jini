@@ -15,9 +15,16 @@ type Translate = ReturnType<typeof useT>;
 /** Words in a finished call's result that mean nobody answered in time. */
 const UNANSWERED_RESULT = /\b(expired|abandoned|did not respond|run ended)\b/i;
 
-/** A confirmation the person cancelled ends with `{"cancelled":true,...}`; that is not an answer. @complexity O(r). */
+/**
+ * A confirmation the person cancelled ends with `{"cancelled":true,...}`; that is not an answer.
+ * The agent CLI's own result of a delegated call carries the same object one level down, under the
+ * daemon's `{executionId, status, output}` envelope, and a card can belong to that call. @complexity O(r).
+ */
 function wasCancelled({ content }: { content: string }, _options = {}): boolean {
-  try { return (JSON.parse(content) as { cancelled?: unknown } | null)?.cancelled === true; } catch { return false; }
+  try {
+    const parsed = JSON.parse(content) as { cancelled?: unknown; output?: { cancelled?: unknown } | null } | null;
+    return parsed?.cancelled === true || parsed?.output?.cancelled === true;
+  } catch { return false; }
 }
 
 /**
@@ -79,14 +86,17 @@ export function isDeliveredAnswer({ result }: { result: unknown }, _optional: Re
 /**
  * Wraps a card's tool executor so a delivered answer is reported once it resolves. The result is
  * passed through unchanged; onAnswerText receives readable choice text when available. A rejected call
- * reports nothing (the dialog shows its error and can be answered again).
+ * reports nothing (the dialog shows its error and can be answered again). A delivered Cancel click
+ * (`decision: "cancel"`) is also reported to onCancelled: the tool's later result does not always say so
+ * (a refused write ends as a failed call), and the click itself is what the person did.
  *
  * @complexity O(p + s*m) answer-label mapping, plus `onToolCall`'s own cost (see questionAnswerText).
  */
 export function reportDeliveredAnswer(
-  { onToolCall, onAnswered, onAnswerText, input }: {
+  { onToolCall, onAnswered, onAnswerText, onCancelled, input }: {
     onToolCall: McpUiToolCallHandler; onAnswered: () => void;
     onAnswerText?: ((answerText: string) => void) | undefined; input?: unknown;
+    onCancelled?: (() => void) | undefined;
   },
 ): McpUiToolCallHandler {
   return async (call) => {
@@ -94,6 +104,7 @@ export function reportDeliveredAnswer(
     if (isDeliveredAnswer({ result })) {
       const text = questionAnswerText({ answer: call.arguments, input });
       if (text !== undefined) onAnswerText?.(text);
+      if (call.arguments?.['decision'] === 'cancel') onCancelled?.();
       onAnswered();
     }
     return result;
