@@ -7,12 +7,13 @@ import type { PluginsProps, PluginsTabId } from "./Plugins.js";
 export function PluginRows({ hooks, deps, kit, plugins, controller, rowHandleById, focusPluginId, tab }: PluginsTabPanelProps & { tab: "installed" | "downloaded" }) {
   const { useAdminLocale } = hooks;
   const { PluginRow } = kit;
-  const { t, locale, rowSavingId, onToggleEnabled, onRequestRemove } = controller;
+  const { t, locale, onToggleEnabled, onRequestRemove } = controller;
   return (
     <ul className="plugin-rows">
       {plugins.map((plugin) => {
         const handle = rowHandleById.get(plugin.id);
         if (handle === undefined) throw new Error(`plugin ${plugin.id} has no row handle`);
+        const rowSavingId = controller.rowSavingIds?.has(plugin.id) ? plugin.id : controller.rowSavingId;
         const action = tab === "installed"
           ? InstalledPluginAction({ plugin, locale, rowSavingId, onToggleEnabled, deps })
           : DownloadedPluginAction({ plugin, t, locale, rowSavingId, onToggleEnabled, onRequestRemove, removeBlocker: deps.pluginRemoveBlocker(plugin), deps, kit });
