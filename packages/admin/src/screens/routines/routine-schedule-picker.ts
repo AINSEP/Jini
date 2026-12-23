@@ -16,9 +16,27 @@ export function toPickerSchedule(schedule: RoutineSchedule): PickerSchedule {
   return isPickerSchedule(schedule) ? schedule : { kind: 'daily', time: '09:00', timezone: schedule.timezone };
 }
 
+type RecurringPicker = (required: {
+  value: PickerSchedule;
+  onChange: (next: PickerSchedule) => void;
+}) => Omit<ReturnType<SchedulePickerHook>, 'setKind'> & { setKind: (kind: PickerKind) => void };
+
+/** Opt in when the injected picker can edit one-time and cron schedules itself. */
 export function bindRoutineSchedulePicker(
-  { useRecurringSchedulePicker }: { useRecurringSchedulePicker: SchedulePickerHook },
+  required: { useRecurringSchedulePicker: SchedulePickerHook; allowOnceAndCron: true }
+    | { useRecurringSchedulePicker: RecurringPicker | SchedulePickerHook; allowOnceAndCron?: false },
   _optional: Record<string, never> = {},
 ): SchedulePickerHook {
-  return useRecurringSchedulePicker;
+  if (required.allowOnceAndCron) return required.useRecurringSchedulePicker;
+  const { useRecurringSchedulePicker } = required;
+  return function useRoutineSchedulePicker({ value, onChange }) {
+    // Legacy pickers accept only their recurring input shape. The form keeps the saved schedule.
+    const picker = useRecurringSchedulePicker({ value: toPickerSchedule(value), onChange });
+    return {
+      ...picker,
+      setKind(kind) {
+        if (isPickerKind(kind)) picker.setKind(kind);
+      },
+    };
+  };
 }
