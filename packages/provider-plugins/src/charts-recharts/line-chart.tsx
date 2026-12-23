@@ -35,8 +35,9 @@ export function LineChart({ data, categoryKey, valueKey, series, color, label, t
         {/* Animation off by default — same reasoning as bar-chart.tsx's `Bar`. */}
         {/* The area is decorative: one tooltip entry and one active dot belong to the line. */}
         {filled && <Area type="monotone" dataKey={plotted[0]!.key} stroke="none" fill={`url(#${gradientId})`} tooltipType="none" legendType="none" activeDot={false} isAnimationActive={false} />}
+        {/* A value between two gaps has no line segment; only a series with gaps draws dots, so it stays visible. */}
         {plotted.map((entry) => (
-          <Line key={entry.key} type="monotone" dataKey={entry.key} stroke={config[entry.key]!.color} strokeWidth={2.5} dot={false} activeDot={CHART_ACTIVE_DOT} isAnimationActive={false} />
+          <Line key={entry.key} type="monotone" dataKey={entry.key} stroke={config[entry.key]!.color} strokeWidth={2.5} dot={data.some((row) => row[entry.key] === null)} activeDot={CHART_ACTIVE_DOT} isAnimationActive={false} />
         ))}
       </ComposedChart>
     </ChartContainer>

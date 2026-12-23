@@ -143,7 +143,8 @@ export function niceYAxis(
   { data, valueKeys }: { readonly data: readonly Record<string, unknown>[]; readonly valueKeys: readonly string[] },
   _options: Record<string, never> = {},
 ): { readonly ticks: number[]; readonly domain: [number, number] } | undefined {
-  const values = data.flatMap((row) => valueKeys.map((key) => row[key]));
+  // A null cell is a gap, so it does not bound the axis.
+  const values = data.flatMap((row) => valueKeys.map((key) => row[key])).filter((value) => value !== null);
   if (values.length === 0 || !values.every((value): value is number => typeof value === 'number' && Number.isFinite(value))) return undefined;
   const wholeCounts = values.every((value) => Number.isInteger(value));
   const low = Math.min(0, ...values);
