@@ -6,7 +6,7 @@ import { toSlug } from "../../../../../html/site/slug.js";
 import { dedupeHeadingIds, alignStyleAttr, headingAnchorId, tableSpanAttrs, tableCellAlignAttr } from "../../../../../html/text-layout.js";
 import { isObject } from "../../../../../core/value-readers.js";
 import { str } from "../../../../../core/value-readers.js";
-import { escapeHtml } from "@jini-ai/core/text";
+import { escapeHtml } from "@jini-ai/core/text/escape";
 import { toAllowedHref } from "../../../../../navigation/href.js";
 import { renderMarks } from "../../../../../html/document-marks.js";
 import { safeLanguageClass } from "../../../../../html/style-values.js";

@@ -5,7 +5,7 @@ import { str } from "../../../../../core/value-readers.js";
 import { EMPTY_INLINE_RESOLVED, EMPTY_MEDIA_TRANSFORM_VERSIONS, EMPTY_MEDIA_ASSET_METADATA } from "../doc/doc-nodes.js";
 import type { MediaAssetRenderMeta } from "@jini-ai/core/contracts/site/cms-media";
 import type { WidgetRenderIR } from "../../../../../widgets/index.js";
-import { escapeHtml } from "@jini-ai/core/text";
+import { escapeHtml } from "@jini-ai/core/text/escape";
 import { renderWidgetPlaceholder } from "./placeholder.js";
 import { styleForAlign } from "../../../../../html/text-layout.js";
 import type { WidgetPostContentClasses, WidgetPostContentHost } from "./widget-render-contract.js";

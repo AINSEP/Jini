@@ -1,7 +1,7 @@
 import type { JsonObject, JsonValue } from "@jini-ai/core/primitives";
 import { resolveEmbedHtmlAttributes, formatHtmlAttributes, omitKey } from "./media-attributes.js";
 import { isNonArrayRecord } from "@jini-ai/core/records";
-import { escapeHtml } from "@jini-ai/core/text";
+import { escapeHtml } from "@jini-ai/core/text/escape";
 import { plausibleMediaRefId } from "./markers/media-reference.js";
 
 /** The `data-embed-config` element that stands for a managed doc node in Page HTML. `alt` is carried
