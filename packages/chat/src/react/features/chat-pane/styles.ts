@@ -265,8 +265,15 @@ export const CHAT_PANE_STYLES = `
   overflow-wrap: anywhere;
   /* User bubbles share this style at every nesting depth, regardless of message length. */
   background: var(--jini-chat-user-bubble, var(--jini-chat-text));
-  color: var(--jini-chat-user-bubble-ink, var(--jini-chat-bg));
+  color: var(--jini-chat-user-bubble-ink, var(--jini-chat-user-bubble-contrast, var(--jini-chat-bg)));
   border-radius: 12px 12px 3px 12px;
+}
+/* A host that supplies only the fill still needs readable ink. With no fill override this
+   custom property is invalid, so the built-in inverse palette still follows the pane theme. */
+@supports (color: contrast-color(black)) {
+  .jini-chat-pane .jini-message-user .jini-message-content {
+    --jini-chat-user-bubble-contrast: contrast-color(var(--jini-chat-user-bubble));
+  }
 }
 .jini-chat-pane .jini-message-user .jini-message-attachments {
   display: flex;
