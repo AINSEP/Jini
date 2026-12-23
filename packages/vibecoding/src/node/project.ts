@@ -2,6 +2,7 @@ import { Buffer } from 'node:buffer';
 import { createEditHistory, type EditHistory, type HistoryEntry } from '../core/history.js';
 import { FsFilePathError } from '@jini-ai/core/filesystem';
 import type { ProjectFilesystemPort } from '../core/project-filesystem.js';
+import { decodeTurnText } from '../core/turn-content.js';
 import type { EditTarget } from '../core/target.js';
 import type { ProposedEdit } from '../core/apply.js';
 import type { ApplyOutcome, Snapshot } from '../core/types.js';
@@ -335,7 +336,8 @@ async function readRevision(context: ProjectContext, { revisionId }: { revisionI
     const parts: Record<string, string> = Object.create(null);
     const binaries: RevisionBinary[] = [];
     for (const file of (await retainedManifest({ store, revisionId })).files) {
-      const text = utf8Text({ bytes: await store.object({ file }) });
+      // Revision identities must use the same classifier as native write evidence for undo.
+      const text = decodeTurnText(await store.object({ file }));
       if (text === undefined) binaries.push({ path: file.path, sha256: file.hash, size: file.size });
       else parts[file.path] = text;
     }
@@ -430,11 +432,6 @@ function createProjectAdapters(context: ProjectContext): FileTreeProject {
 /** Keep a leading BOM in the text so a read-modify-replace round trip preserves the file's bytes. */
 function strictUtf8({ bytes }: { bytes: Uint8Array }): string {
   return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
-}
-/** Undefined means binary: the same rule that makes target.snapshot() refuse a file. */
-function utf8Text({ bytes }: { bytes: Uint8Array }): string | undefined {
-  try { return strictUtf8({ bytes }); }
-  catch { return undefined; }
 }
 function decodeText({ bytes }: { bytes: Uint8Array }): string {
   try { return strictUtf8({ bytes }); }

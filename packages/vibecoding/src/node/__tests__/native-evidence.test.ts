@@ -56,13 +56,14 @@ it.skipIf(process.platform === 'win32')('refuses linked, oversized and invalid U
   }
 });
 
-it.skipIf(process.platform === 'win32')('retains binary undo bytes after snapshot expiry and refuses a conflicting hash', async () => {
+it.skipIf(process.platform === 'win32').each([
+  { kind: 'invalid UTF-8', before: Uint8Array.of(0xff, 0x00), after: Uint8Array.of(0x80, 0xff) },
+  { kind: 'UTF-8 with NUL', before: Uint8Array.of(0x61, 0x00), after: Uint8Array.of(0x62, 0x00) },
+])('retains binary undo bytes for $kind after snapshot expiry and refuses a conflicting hash', async ({ before, after }) => {
   const base = await fs.mkdtemp(join(tmpdir(), 'native-binary-evidence-'));
   try {
     const root = join(base, 'tree');
     const path = 'asset.bin';
-    const before = Uint8Array.of(0xff, 0x00);
-    const after = Uint8Array.of(0x80, 0xff);
     await fs.mkdir(root);
     await fs.writeFile(join(root, path), before);
     const project = await openFileTreeProject({ root, stateDir: join(base, 'state'), policy: { allows: () => true } },
@@ -82,6 +83,7 @@ it.skipIf(process.platform === 'win32')('retains binary undo bytes after snapsho
     const initial = await revisionSource(original);
     const capture = createNativeTurnCapture({ turnId: 'turn', initial });
     await fs.writeFile(join(root, path), after);
+    expect(await readNativeWriteEvidence({ root, path, maxBytes: 2 })).toEqual({ kind: 'untracked' });
     const evidence = await readNativeWriteEvidence({ root, path, maxBytes: 2, includeBinary: true });
     capture.observe({ toolUseId: 'write', evidence: [evidence] });
     const changed = await project.capture();
