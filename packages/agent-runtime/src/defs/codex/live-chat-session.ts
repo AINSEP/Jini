@@ -7,6 +7,7 @@ import type { PersonalToolBinding } from '@jini-ai/core';
 import type { Frame, LiveBinding, LiveTurnSink, RuntimeLiveSession, RuntimeLiveSessionPorts } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { codexResumeOverrides } from './live-launch.js';
 import { codexLiveFrames } from './live-stream.js';
+import { addCodexUsage, type CodexReplyUsage } from './live-usage.js';
 import {
   CodexPersonalApprovals, codexAskingThreadParams, codexCanAsk, codexThreadAsks, listCodexPluginServers,
 } from './personal-tool-approval.js';
@@ -37,7 +38,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
   private unlistedPlugins = false;
   private cwd: string | undefined;
   private readonly approvals = new CodexPersonalApprovals();
-  private usage: Frame = {};
+  private usage: CodexReplyUsage | undefined;
   private readonly streamedItems = new Set<unknown>();
   private cancelPending = false;
   private cancelInterruptTimer: (() => void) | undefined;
@@ -164,7 +165,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
   }
 
   private captureUsage(params: Frame) {
-    this.usage = (params.tokenUsage as Frame | undefined)?.last as Frame ?? {};
+    this.usage = addCodexUsage(this.usage, params.tokenUsage as Frame | undefined);
   }
 
   private emit(frame: Frame) { this.sink?.stdout(JSON.stringify(frame) + '\n'); }
@@ -316,7 +317,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
     // Cancellation can arrive after the lifecycle attaches but before the prompt dispatches.
     if (this.cancelPending) return this.complete(1);
     this.owner = true;
-    this.usage = {};
+    this.usage = undefined;
     this.streamedItems.clear();
     this.emit({ type: 'thread.started', thread_id: this.threadId });
     try {

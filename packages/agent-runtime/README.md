@@ -496,6 +496,23 @@ idle processes after 15 minutes by default and resumes the saved CLI thread on
 the next turn. Peer mail is included in the next owner turn. Older CLIs use
 per-turn exec and report `CODEX_APP_SERVER_UNAVAILABLE`.
 
+### Codex token usage
+
+A reply reports one `usage` event.
+
+- Live chat: the counts cover every model call of that reply and nothing earlier. They are counted
+  from the thread's running total; a compaction that lowers the total adds nothing.
+- `codex exec`, new session: the counts cover that reply.
+- `codex exec`, resumed session: Codex restores the earlier replies' tokens, so the counts can
+  include them. Up to 0.177 it reports the thread's running total; 0.178 and 0.179 sum from zero in
+  each process, which starts from that restored total. The stream gives no starting point, so the
+  event carries `includesEarlierTurns: true`. Show it as a session figure; don't add it to other
+  replies.
+
+`input_tokens` is summed over the model calls, so it is not the size of the context window. A live
+chat event also carries `lastCallInputTokens`, the last call's input; use that for context size.
+`codex exec` does not report it.
+
 ## CLI isolation
 
 The daemon executor defaults to `cliIsolation: 'inherit-user'` for one-shot runs and live chats,

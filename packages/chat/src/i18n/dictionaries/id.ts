@@ -233,6 +233,7 @@ export const ID: ChatDictionary = {
   "{name} preview": "Pratinjau {name}",
   "{n} lines": "{n} baris",
   "{n} output tokens": "{n} token keluaran",
+  "{n} output tokens, including earlier replies": "{n} token keluaran, termasuk balasan sebelumnya",
   "Expand table": "Perluas tabel",
   "⟲ circular reference at “{id}”": "⟲ Referensi sirkular pada “{id}”",
   "⚠ missing component “{id}”": "⚠ Komponen “{id}” tidak ditemukan",

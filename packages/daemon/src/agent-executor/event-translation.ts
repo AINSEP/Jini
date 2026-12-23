@@ -77,6 +77,8 @@ function translateUsagePayload({ rawEvent }: { rawEvent: Record<string, unknown>
     ...(costSessionId !== undefined ? { costSessionId } : {}),
     ...(durationMs !== undefined ? { durationMs } : {}),
     ...(stopReason !== undefined ? { stopReason } : {}),
+    ...(rawEvent.includesEarlierTurns === true ? { includesEarlierTurns: true } : {}),
+    ...(typeof rawEvent.lastCallInputTokens === 'number' ? { lastCallInputTokens: rawEvent.lastCallInputTokens } : {}),
   };
 }
 

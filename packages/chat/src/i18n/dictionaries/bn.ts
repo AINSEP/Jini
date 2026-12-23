@@ -233,6 +233,7 @@ export const BN: ChatDictionary = {
   "{name} preview": "{name}-এর পূর্বরূপ",
   "{n} lines": "{n} লাইন",
   "{n} output tokens": "{n} আউটপুট টোকেন",
+  "{n} output tokens, including earlier replies": "{n} আউটপুট টোকেন, আগের উত্তরগুলোসহ",
   "Expand table": "টেবিল প্রসারিত করুন",
   "⟲ circular reference at “{id}”": "⟲ “{id}”-এ চক্রাকার রেফারেন্স",
   "⚠ missing component “{id}”": "⚠ “{id}” কম্পোনেন্ট অনুপস্থিত",

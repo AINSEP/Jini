@@ -42,7 +42,7 @@ function statusWithChildIdentity(
  * @overallScore 100/100
  */
 function createStreamHandlerForDef({ def, streamFormat, streams, strategies }: { def: RuntimeAgentDef; streamFormat: JsonStreamFormat; streams: AgentRuntimePort['streams']; strategies: AgentRuntimePort['strategies'] },
-  { onEvent, startupTrace }: { onEvent: (event: Record<string, unknown>) => void; startupTrace?: StartupTrace | undefined }): StreamHandler {
+  { onEvent, startupTrace, resumedSession }: { onEvent: (event: Record<string, unknown>) => void; startupTrace?: StartupTrace | undefined; resumedSession?: boolean }): StreamHandler {
   switch (streamFormat) {
     case 'claude-stream-json':
       return streams.claude({ onEvent: onEvent }, { costBasis: def.usageCostBasis ?? 'run' });
@@ -51,7 +51,8 @@ function createStreamHandlerForDef({ def, streamFormat, streams, strategies }: {
     case 'json-event-stream': {
       const adapt = strategies.for({ def }).toolCallReceipt;
       const required = { kind: def.eventParser ?? '', onEvent: adapt ? (event: Record<string, unknown>) => onEvent(adapt({ event })) : onEvent };
-      return startupTrace ? streams.jsonEvents(required, { startupTrace }) : streams.jsonEvents(required);
+      const optional = { ...(startupTrace ? { startupTrace } : {}), ...(resumedSession ? { resumedSession } : {}) };
+      return streams.jsonEvents(required, optional);
     }
     // Every format is handled; adding one must add its parser above.
     default: return streamFormat satisfies never;
@@ -66,7 +67,9 @@ export function createChildStreamHandler({ ctx, signals, bridge, enqueueEmit, in
 }, _options = {}): StreamHandler | null {
   const { runId, def, streamFormat, lifecycle } = ctx;
   if (streamFormat === 'plain') return null;
-  const parser = createStreamHandlerForDef({ def, streamFormat, streams: ctx.streams, strategies: ctx.strategies }, { startupTrace: ctx.startupTrace, onEvent: rawEvent => {
+  const parser = createStreamHandlerForDef({ def, streamFormat, streams: ctx.streams, strategies: ctx.strategies }, { startupTrace: ctx.startupTrace,
+    // A live chat session counts each reply itself; only a one-shot resume reports session totals.
+    resumedSession: !ctx.warm && !!ctx.resumeSessionId, onEvent: rawEvent => {
     if (bridge.bridgeUnavailable) return;
     if (rawEvent.type === 'peer_message') {
       ctx.warm?.peer(rawEvent);

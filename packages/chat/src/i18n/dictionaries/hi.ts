@@ -233,6 +233,7 @@ export const HI: ChatDictionary = {
   "{name} preview": "{name} का पूर्वावलोकन",
   "{n} lines": "{n} पंक्तियाँ",
   "{n} output tokens": "{n} आउटपुट टोकन",
+  "{n} output tokens, including earlier replies": "{n} आउटपुट टोकन, पिछले जवाबों सहित",
   "Expand table": "टेबल फैलाएँ",
   "⟲ circular reference at “{id}”": "⟲ “{id}” पर चक्रीय संदर्भ",
   "⚠ missing component “{id}”": "⚠ कॉम्पोनेंट “{id}” मौजूद नहीं है",

@@ -233,6 +233,7 @@ export const DE: ChatDictionary = {
   "{name} preview": "Vorschau für {name}",
   "{n} lines": "{n} Zeilen",
   "{n} output tokens": "{n} Ausgabe-Token",
+  "{n} output tokens, including earlier replies": "{n} Ausgabe-Token, einschließlich früherer Antworten",
   "Expand table": "Tabelle vergrößern",
   "⟲ circular reference at “{id}”": "⟲ Zirkelverweis bei „{id}“",
   "⚠ missing component “{id}”": "⚠ Komponente „{id}“ fehlt",

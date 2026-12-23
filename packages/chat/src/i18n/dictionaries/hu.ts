@@ -233,6 +233,7 @@ export const HU: ChatDictionary = {
   "{name} preview": "{name} előnézete",
   "{n} lines": "{n} sor",
   "{n} output tokens": "{n} kimeneti token",
+  "{n} output tokens, including earlier replies": "{n} kimeneti token, a korábbi válaszokkal együtt",
   "Expand table": "Táblázat kibontása",
   "⟲ circular reference at “{id}”": "⟲ Körkörös hivatkozás itt: „{id}”",
   "⚠ missing component “{id}”": "⚠ Hiányzó komponens: „{id}”",

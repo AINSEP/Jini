@@ -96,18 +96,31 @@ export function turnUsage({ events }: { events: readonly AgentEvent[] | undefine
   for (const event of events ?? []) {
     if (event.kind !== 'usage') continue;
     total ??= { kind: 'usage' };
-    addReportedCounts({ total, event });
+    addCounts({ total, from: event });
     accumulateCostAndStopReason({ total, event, agentId, sessions });
   }
   return total;
 }
 
-/** Add an event's well-formed token and duration counts into `total`, in place. */
-function addReportedCounts({ total, event }: { total: UsageEvent; event: UsageEvent }, _optional = {}): void {
+/** Add well-formed token and duration counts into `total`, in place. Token counts that can include
+ * earlier replies already hold the counts before them, so they raise the total to at least that
+ * figure instead of being added a second time; the total then carries the same mark. */
+function addCounts({ total, from }: { total: UsageEvent; from: UsageEvent }, _optional = {}): void {
+  if (from.includesEarlierTurns) total.includesEarlierTurns = true;
   for (const field of ['inputTokens', 'outputTokens', 'durationMs'] as const) {
-    const value = event[field];
-    if (typeof value === 'number' && Number.isFinite(value) && value >= 0) total[field] = (total[field] ?? 0) + value;
+    const value = from[field];
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) continue;
+    const overlaps = from.includesEarlierTurns && field !== 'durationMs';
+    total[field] = overlaps ? Math.max(total[field] ?? 0, value) : (total[field] ?? 0) + value;
   }
+}
+
+/** The input tokens that show how full the context is: the last model call's when reported.
+ * Otherwise the reported input count, unless it can include earlier replies. */
+export function contextInputTokens({ event }: { event: AgentEvent }, _optional = {}): number | undefined {
+  if (event.kind !== 'usage') return undefined;
+  const tokens = event.lastCallInputTokens ?? (event.includesEarlierTurns ? undefined : event.inputTokens);
+  return typeof tokens === 'number' ? tokens : undefined;
 }
 
 /** Add one reply's usage into a message total; fields absent from both stay absent. O(1). */
@@ -115,10 +128,8 @@ function addUsage({ total, usage }: { total: UsageEvent | undefined; usage: Usag
   if (!usage) return total;
   const next: UsageEvent = { ...(total ?? { kind: 'usage' }) };
   if (usage.stopReason !== undefined) next.stopReason = usage.stopReason;
-  for (const field of ['inputTokens', 'outputTokens', 'durationMs', 'costUsd'] as const) {
-    const value = usage[field];
-    if (value !== undefined) next[field] = (next[field] ?? 0) + value;
-  }
+  addCounts({ total: next, from: usage });
+  if (usage.costUsd !== undefined) next.costUsd = (next.costUsd ?? 0) + usage.costUsd;
   return next;
 }
 

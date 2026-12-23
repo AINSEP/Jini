@@ -52,6 +52,14 @@ it.each([['en-US', '1,040'], ['de-DE', '1.040']])('uses readable output-token un
   expect(result.current.ariaLabel).toBe(`Done · 1s · ${count} output tokens`);
 });
 
+it('labels a token figure that can include earlier replies', () => {
+  const wrapper = ({ children }: { children: ReactNode }) => createElement(I18nContext.Provider, {
+    value: { locale: 'en-US', t: (key, vars) => key.replace('{n}', String(vars?.n)) }, children,
+  });
+  const { result } = renderHook(() => useUsageSummary({ usage: { kind: 'usage', outputTokens: 40, durationMs: 1000, includesEarlierTurns: true } }), { wrapper });
+  expect(result.current.title).toBe('40 output tokens, including earlier replies');
+});
+
 const first: ChatUsageSummary = { kind: 'usage', costUsd: 0.25, totalCostUsd: 0.25 };
 const second: ChatUsageSummary = { kind: 'usage', costUsd: 0.5, totalCostUsd: 0.75 };
 const whole: ChatUsageSummary = { kind: 'usage', costUsd: 0.75, totalCostUsd: 0.75, segments: [first, second] };

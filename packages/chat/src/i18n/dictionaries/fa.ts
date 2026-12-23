@@ -233,6 +233,7 @@ export const FA: ChatDictionary = {
   "{name} preview": "پیش‌نمایش {name}",
   "{n} lines": "{n} خط",
   "{n} output tokens": "{n} توکن خروجی",
+  "{n} output tokens, including earlier replies": "{n} توکن خروجی، شامل پاسخ‌های قبلی",
   "Expand table": "باز کردن جدول",
   "⟲ circular reference at “{id}”": "⟲ ارجاع دوری در «{id}»",
   "⚠ missing component “{id}”": "⚠ مؤلفهٔ «{id}» وجود ندارد",

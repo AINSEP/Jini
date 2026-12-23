@@ -233,6 +233,7 @@ export const TH: ChatDictionary = {
   "{name} preview": "ตัวอย่าง {name}",
   "{n} lines": "{n} บรรทัด",
   "{n} output tokens": "โทเค็นเอาต์พุต {n} รายการ",
+  "{n} output tokens, including earlier replies": "โทเค็นเอาต์พุต {n} รายการ รวมคำตอบก่อนหน้า",
   "Expand table": "ขยายตาราง",
   "⟲ circular reference at “{id}”": "⟲ การอ้างอิงแบบวนซ้ำที่ “{id}”",
   "⚠ missing component “{id}”": "⚠ ไม่พบคอมโพเนนต์ “{id}”",

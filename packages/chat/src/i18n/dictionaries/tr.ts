@@ -233,6 +233,7 @@ export const TR: ChatDictionary = {
   "{name} preview": "{name} önizlemesi",
   "{n} lines": "{n} satır",
   "{n} output tokens": "{n} çıktı belirteci",
+  "{n} output tokens, including earlier replies": "{n} çıktı belirteci, önceki yanıtlar dahil",
   "Expand table": "Tabloyu genişlet",
   "⟲ circular reference at “{id}”": "⟲ “{id}” konumunda döngüsel başvuru",
   "⚠ missing component “{id}”": "⚠ “{id}” bileşeni eksik",

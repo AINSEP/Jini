@@ -233,6 +233,7 @@ export const KO: ChatDictionary = {
   "{name} preview": "{name} 미리 보기",
   "{n} lines": "{n}줄",
   "{n} output tokens": "출력 토큰 {n}개",
+  "{n} output tokens, including earlier replies": "출력 토큰 {n}개(이전 답변 포함)",
   "Expand table": "표 펼치기",
   "⟲ circular reference at “{id}”": "⟲ “{id}”에 순환 참조",
   "⚠ missing component “{id}”": "⚠ 컴포넌트 “{id}” 없음",

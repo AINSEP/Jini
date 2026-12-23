@@ -15,10 +15,12 @@ export type CodexStreamState = {
   agentTextEndedWithNewline: boolean;
   /** The app-server item the latest delta belonged to; a different id starts a new message. */
   streamingItemId: unknown;
+  /** This exec process resumed a thread, so its reported tokens can include earlier replies. */
+  resumedThread?: boolean;
 };
 
-export function createCodexStreamState(): CodexStreamState {
-  return { toolUses: new Set<string>(), errorEmitted: false, unsettledError: null, hasAgentText: false, agentTextEndedWithNewline: false, streamingItemId: undefined };
+export function createCodexStreamState({ resumedThread = false }: { resumedThread?: boolean | undefined } = {}): CodexStreamState {
+  return { resumedThread, toolUses: new Set<string>(), errorEmitted: false, unsettledError: null, hasAgentText: false, agentTextEndedWithNewline: false, streamingItemId: undefined };
 }
 
 function parseJsonObjectsFromContent(value: string): JsonObject[] {
@@ -399,7 +401,14 @@ function handleCodexTurnCompleted(obj: JsonObject, onEvent: StreamEventHandler, 
   }
   const usage = getRecord({ value: obj.usage });
   if (!usage) return false;
-  onEvent({ type: 'usage', usage: pickUsage({ source: usage, fields: CODEX_USAGE_FIELDS }) });
+  // `codex exec` reports the thread's total: up to 0.177 directly, from 0.178 as a sum that starts
+  // at zero in each process. Both restore earlier replies on resume, and the stream carries no
+  // starting point to subtract, so the event is marked instead of guessed at.
+  // Only a live chat frame carries the last call's input; `codex exec` does not report it.
+  const lastCall = obj.last_call_input_tokens;
+  onEvent({ type: 'usage', usage: pickUsage({ source: usage, fields: CODEX_USAGE_FIELDS }),
+    ...(typeof lastCall === 'number' ? { lastCallInputTokens: lastCall } : {}),
+    ...(state.codex.resumedThread ? { includesEarlierTurns: true } : {}) });
   return true;
 }
 
