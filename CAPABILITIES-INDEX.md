@@ -2769,7 +2769,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/core/errors/bindings` | `defineErrorScope`, `ErrorClass`, `ErrorText`, `ClassErrorBinding`, `DiscriminantErrorBinding`, `ErrorBinding`, `ErrorScope` | universal | DIFM |
 | `@jini-ai/core/errors/catalog` | `createErrorCatalog`, `ErrorMatch`, `ErrorCatalog`, `ErrorCatalogOptions` | universal | Tovu, OM, DIFM, Jenzi, Sanaa |
 | `@jini-ai/core/errors/disclosure` | `discloseIncident`, `INCIDENT_CAUSE_SENTENCE`, `ErrorAudience`, `DiscloseIncidentOptions` | universal | — |
-| `@jini-ai/core/errors/error-id` | `mintToolErrorId` | universal | Tovu, OM, DIFM, Jenzi |
+| `@jini-ai/core/errors/error-id` | `mintToolErrorId`, `UNAVAILABLE_ERROR_ID` | universal | Tovu, OM, DIFM, Jenzi |
 | `@jini-ai/core/errors/idioms` | `readTrackerValue`, `startTrackedLifecycle`, `runInTracker`, `FallbackOptions`, `observed`, `afterSettled`, `orFallback`, `orFallbackSync`, `bestEffort`, `absentWhen`, `observeTrackerReturn`, `settleTracker` | universal | Tovu, OM, DIFM, Jenzi |
 | `@jini-ai/core/errors/reporter` | `createErrorReporter`, `startOperation`, `runTracedOperation`, `ErrorReporterPorts`, `ErrorReporterOptions`, `DescribeFailureOptions`, `RecordFailureOptions`, `DescribedFailure`, `ErrorReporter`, `ActionFailureReporter`, `UNAVAILABLE_ERROR_ID`, `isIncidentId`, `formatIncidentCopy`, `recordFailureCopy`, `recordFailureOutcome`, `recordFailureReference`, `tryRecordFailureReference`, `describeActionFailureCopy`, `OperationVerdict`, `OperationRunResult`, `NOOP_OPERATION_TRACKER`, `endOnce`, `runOperation` | universal | Tovu, OM, DIFM, Jenzi, Sanaa |
 | `@jini-ai/core/errors/route-refusal` | `rejectRoute`, `RouteRefusalError` | universal | Tovu, Jenzi |

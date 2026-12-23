@@ -8,6 +8,8 @@
  * decorator mints its IDs the same way, so a tool failure and a route incident look alike.
  */
 
+/** Stands in when the host's ID port itself fails, so the record and the caller still agree on one value. */
+export const UNAVAILABLE_ERROR_ID = 'ERR-0000-0000-0000-0000';
 
 /**
  * Mints one error ID: 64 bits from the host's random source (`crypto.randomBytes` in a Node host),
