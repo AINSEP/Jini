@@ -110,6 +110,21 @@ describe('createNoteStore', () => {
     expect(await store.readEntry({ dataDir, id: original.id })).toEqual(original);
   });
 
+  it('does not publish a note over an unreadable index', async () => {
+    await store.writeIndex({ dataDir, body: '# Existing index' });
+    const failure = Object.assign(new Error('Could not read note index'), { code: 'EIO' });
+    const readFile: typeof filesystem.readFile = (async (target: PathLike, ...args: unknown[]) => {
+      if (String(target).split(/[\\/]/).at(-1) === 'INDEX.md') throw failure;
+      return Reflect.apply(filesystem.readFile, filesystem, [target, ...args]);
+    }) as typeof filesystem.readFile;
+    const failingStore = createNoteStore(config, { filesystem: { ...filesystem, readFile } });
+    const input = { name: 'Budget', type: 'user', body: 'draft' };
+
+    await expect(failingStore.createEntry!({ dataDir, input })).rejects.toBe(failure);
+    expect(await store.readEntry({ dataDir, id: store.deriveId(input) })).toBeNull();
+    expect(await store.readIndex({ dataDir })).toBe('# Existing index');
+  });
+
   it('refuses to replace a renamed note when its old name is created again', async () => {
     const input = { name: 'Budget', type: 'user', body: 'saved plan' };
     const original = await store.upsertEntry({ dataDir, input });
@@ -118,6 +133,17 @@ describe('createNoteStore', () => {
     await expect(store.createEntry!({ dataDir, input: { ...input, body: 'new budget' } }, { replace: true }))
       .resolves.toEqual({ kind: 'exists', reason: 'id-collision' });
     expect(await store.readEntry({ dataDir, id: original.id })).toEqual(renamed);
+  });
+
+  it('refuses an explicit ID owned by a different note even when the requested name exists', async () => {
+    const input = { name: 'Budget', type: 'user', body: 'saved budget' };
+    const budget = await store.upsertEntry({ dataDir, input });
+    const plan = await store.upsertEntry({ dataDir, input: { ...input, name: 'Plan', body: 'saved plan' } });
+
+    await expect(store.createEntry!({ dataDir, input: { ...input, id: plan.id, body: 'replacement' } }, { replace: true }))
+      .resolves.toEqual({ kind: 'exists', reason: 'id-collision' });
+    expect(await store.readEntry({ dataDir, id: budget.id })).toEqual(budget);
+    expect(await store.readEntry({ dataDir, id: plan.id })).toEqual(plan);
   });
 
   describe('deriveId', () => {

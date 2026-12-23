@@ -433,12 +433,13 @@ async function writeConfig(s: NoteStoreState, { dataDir, patch }: { dataDir: str
   return next;
 }
 
-async function readIndex(s: NoteStoreState, { dataDir }: { dataDir: string }): Promise<string> {
+async function readIndex(s: NoteStoreState, { dataDir }: { dataDir: string }, { strict = false } = {}): Promise<string> {
   try {
     const filePath = await containedStoreFilePath({ state: s, dataDir, create: false, filename: INDEX_FILE });
-    const found = await readRegularFileOrNull(s, { filePath });
+    const found = await readRegularFileOrNull(s, { filePath }, { strict });
     return found ? found.raw : DEFAULT_INDEX;
-  } catch {
+  } catch (error) {
+    if (strict && !isMissingFile(error)) throw error;
     return DEFAULT_INDEX;
   }
 }
@@ -514,8 +515,10 @@ function parseIndexLinkIds(indexBody: string): Set<string> {
   return ids;
 }
 
-async function ensureIndexHasEntry(s: NoteStoreState, { dataDir, id, name, description }: { dataDir: string; id: string; name: string; description: string }): Promise<void> {
-  const current = await readIndex(s, { dataDir });
+async function ensureIndexHasEntry(s: NoteStoreState, { dataDir, id, name, description }: { dataDir: string; id: string; name: string; description: string },
+  { indexSnapshot }: { indexSnapshot?: string | undefined } = {},
+): Promise<void> {
+  const current = indexSnapshot ?? await readIndex(s, { dataDir });
   const lines = current.split(/\r?\n/);
   const link = `${id}.md`;
   const safeName = escapeIndexText(name) || id;
@@ -560,10 +563,10 @@ async function writeEntryFile(s: NoteStoreState, { dataDir, id, input }: { dataD
 }
 
 async function finishEntryWrite(s: NoteStoreState, { dataDir, id, input }: { dataDir: string; id: string; input: NoteUpsertInput },
-  { silent, source, strict = false }: { silent?: boolean; source?: string; strict?: boolean } = {},
+  { silent, source, strict = false, indexSnapshot }: { silent?: boolean; source?: string; strict?: boolean; indexSnapshot?: string } = {},
 ): Promise<NoteEntry> {
   const { name, description = '' } = input;
-  await ensureIndexHasEntry(s, { dataDir, id, name, description });
+  await ensureIndexHasEntry(s, { dataDir, id, name, description }, { indexSnapshot });
   const entry = await readEntry(s, { dataDir, id }, { strict });
   if (!entry) throw new Error('failed to read note entry after write');
   if (!silent) emitChange(s, buildUpsertChangeEvent({ entry }, { source }));
@@ -582,9 +585,11 @@ function matchesNoteIdentity(note: NoteEntrySummary, input: Pick<NoteUpsertInput
 
 async function findCreateTarget(s: NoteStoreState, { dataDir, id, input }: { dataDir: string; id: string; input: NoteUpsertInput }): Promise<NoteEntrySummary | null> {
   const entries = await listEntries(s, { dataDir }, { strict: true });
-  // A renamed note keeps its original ID. Find the name first, then check the derived ID for collisions.
-  return entries.find(note => matchesNoteIdentity(note, input))
-    ?? await readEntry(s, { dataDir, id }, { strict: true });
+  const matching = entries.find(note => matchesNoteIdentity(note, input));
+  // A caller-supplied ID must be checked even when the requested name already exists elsewhere.
+  if (input.id === id) return await readEntry(s, { dataDir, id }, { strict: true }) ?? matching ?? null;
+  // A renamed note keeps its original ID, so the derived ID is only a fallback candidate.
+  return matching ?? await readEntry(s, { dataDir, id }, { strict: true });
 }
 
 async function createEntry(s: NoteStoreState, { dataDir, input }: { dataDir: string; input: NoteUpsertInput },
@@ -596,8 +601,10 @@ async function createEntry(s: NoteStoreState, { dataDir, input }: { dataDir: str
   if (existing && !matchesNoteIdentity(existing, { type, name })) return { kind: 'exists', reason: 'id-collision' };
   if (existing && !replace) return { kind: 'exists' };
   const target = { dataDir, id: existing?.id ?? id, input };
+  // Read the index before publication so a read failure leaves both files intact.
+  const indexSnapshot = await readIndex(s, { dataDir }, { strict: true });
   if (!await writeEntryFile(s, target, { exclusive: !existing })) return { kind: 'exists' };
-  const entry = await finishEntryWrite(s, target, { strict: true });
+  const entry = await finishEntryWrite(s, target, { strict: true, indexSnapshot });
   return { kind: existing ? 'replaced' : 'created', entry };
 }
 
