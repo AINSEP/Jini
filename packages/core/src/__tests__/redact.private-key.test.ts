@@ -76,6 +76,11 @@ describe('private key headers', () => {
     expectEverySplit(`Write ${BEGIN} first:\n${block}`, `Write ${BEGIN} first:\n[REDACTED:private_key]`);
   });
 
+  it.each(['\n', '\r\n'])('masks a numbered private-key block with %j line endings', newline => {
+    const input = [`     9\t${BEGIN}`, `    10\t${body}`, `    11\t${tail}`, `    12\t${END}`, '    13\tDone.'].join(newline);
+    expectEverySplit(input, `     9\t[REDACTED:private_key]${newline}    13\tDone.`);
+  });
+
   it('never shows key characters while the key is arriving', () => {
     const stream = createStreamingRedactor({ vendorKeys: true });
     const shown = [...`${BEGIN}\n${body}\n${tail}\ndone and dusted`].map(character => stream.push(character)).join('');

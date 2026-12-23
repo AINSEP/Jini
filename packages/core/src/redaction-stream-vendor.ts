@@ -123,9 +123,24 @@ function stepOpenLine(state: State, key: Key, at: number, final: boolean): strin
   return last > 0 ? mask(state, key, at + last) : endKey(state, key);
 }
 
+/** A numbered line starts after a real newline and uses a tab between its number and text. */
+function numberedLineContent(state: State, at: number, final: boolean): number | undefined {
+  if (!/\n[ \t]*$/.test(state.held.slice(0, at))) return at;
+  const rest = state.held.slice(at);
+  const prefix = /^\d{1,20}\t/.exec(rest);
+  if (prefix) {
+    const afterNumber = at + prefix[0].length;
+    return afterNumber + matchAt(SEPARATORS, state.held, afterNumber);
+  }
+  // A split number may still turn into a prefix, but it may only wait within the hold limit.
+  if (!final && state.held.length < state.limit && /^\d{1,20}$/.test(rest)) return undefined;
+  return at;
+}
+
 function stepKey(state: State, key: Key, final: boolean): string | undefined {
   if (key.midRun && !skipRun(state, key)) return final ? endKey(state, key) : undefined;
-  const at = matchAt(SEPARATORS, state.held, 0);
+  const at = numberedLineContent(state, matchAt(SEPARATORS, state.held, 0), final);
+  if (at === undefined) return undefined;
   if (state.held.startsWith(key.footer, at)) {
     const marker = mask(state, key, at + key.footer.length);
     state.key = undefined;
