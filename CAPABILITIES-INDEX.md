@@ -4058,11 +4058,13 @@ The board entry projects and renders saved vectors in both standard and overlay 
 
 | Entry point | Key exports / assets | Runtime | Static imports |
 |---|---|---|---|
-| `@jini-ai/theming` | `themeTokens`, `requiredTokens`, `defaultTheme`, `defaultAppearance`, `ThemeToken`, `ThemeTokenGroup`, `accentInk`, `isAccent`, `isMode`, `maxImportedThemes`, `modes`, `AppearanceRefusalCode`, `AppearanceSettings`, `AppearanceState`, `BuiltInTheme`, `ColorMode`, `FontChoice`, `ImportedTheme`, `ThemeCard`, `maxThemeCssBytes`, `splitThemeCss`, `validateThemeCss`, `ThemeCssOptions`, `Validation`, `maxManifestBytes`, `maxPackageFontBytes`, `maxPackageFonts`, `PackageManifest`, `PackageResult`, `Preview`, `Scheme`, `Swatch`, `ThemeFont`, `checkThemePackage`, `composeThemeCss`, `effectiveTokens`, `exportPackage`, `previewFromCss`, `readThemeTokens`, `resolveToken`, `CheckedPackage`, `ExportedTheme`, `LookOptions`, `ThemePackage`, `ThemePackageUpload`, `ThemePackageLimits`, `toBase64` | universal | Jenzi, Sanaa |
+| `@jini-ai/theming` | `themeTokens`, `requiredTokens`, `defaultTheme`, `defaultAppearance`, `ThemeToken`, `ThemeTokenGroup`, `accentInk`, `isAccent`, `isMode`, `maxImportedThemes`, `modes`, `AppearanceRefusalCode`, `AppearanceSettings`, `AppearanceState`, `BuiltInTheme`, `ColorMode`, `FontChoice`, `ImportedTheme`, `ThemeCard`, `maxThemeCssBytes`, `splitThemeCss`, `validateThemeCss`, `ThemeCssOptions`, `Validation`, `maxManifestBytes`, `maxPackageFontBytes`, `maxPackageFonts`, `PackageManifest`, `PackageResult`, `Preview`, `Scheme`, `Swatch`, `ThemeFont`, `checkThemePackage`, `composeThemeCss`, `effectiveTokens`, `exportPackage`, `previewFromCss`, `readThemeTokens`, `resolveToken`, `CheckedPackage`, `ExportedTheme`, `LookOptions`, `ThemePackage`, `ThemePackageUpload`, `ThemePackageLimits`, `toBase64`, `maxPackageImageBytes`, `backdropSchemes`, `isThemeImage`, `isThemeImagePath`, `ThemeBackdrop`, `ThemeLayout`, `themeLook`, `applyThemeLook`, `ThemeLook`, `ThemeLookInput` | universal | Jenzi, Sanaa |
 | `@jini-ai/theming/fallback` | `createJiniFallbackCss`, `themeBridgeCss`, `createThemeSheet`, `FallbackTheme` | universal | Jenzi, Sanaa |
 | `@jini-ai/theming/react` | `Appearance`, `AppearanceClient`, `AppearanceProps`, `readThemeUpload` | browser | — |
 | `@jini-ai/theming/react.css` | CSS asset | browser | — |
 | `@jini-ai/theming/server` | `createAppearance`, `createAppearanceToolRegistrations`, `AppearanceStore`, `AppearanceOptions`, `AppearanceService` | node | — |
+| `@jini-ai/theming/glass` | `glassTheme` | universal | — |
+| `@jini-ai/theming/shell.css` | CSS asset | browser | — |
 
 </details>
 
@@ -4072,6 +4074,8 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/theming/fallback` | Generate fallback CSS custom properties and bridge a theme into a stylesheet. |
 | `@jini-ai/theming/react` | Appearance settings component over a host client. |
 | `@jini-ai/theming/react.css` | Stylesheet for the Appearance component. |
+| `@jini-ai/theming/glass` | Opt-in Glass built-in theme: frosted panels and a pill navigation, with no pictures of its own. |
+| `@jini-ai/theming/shell.css` | Frame for the admin shell and assistant dock that a theme turns on: page picture, frosted panels, pill navigation, separate top bar. |
 | `@jini-ai/theming/server` | Appearance service over a host store, plus agent tool registrations to change it. |
 
 ## `@jini-ai/ui`

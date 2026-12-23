@@ -11,7 +11,7 @@
 .jini-chat-vanilla__message{margin-bottom:16px;overflow-wrap:anywhere}
 .jini-chat-vanilla__message--user{white-space:pre-wrap;padding:10px;border-radius:8px;background:var(--jini-chat-user-background,#8882)}
 .jini-chat-vanilla__message p{margin:0 0 8px}
-.jini-chat-vanilla__message pre{overflow:auto;padding:8px;background:#8882;border-radius:8px}
+.jini-chat-vanilla__message pre{overflow:auto;padding:8px;background:var(--jini-chat-code-background,#8882);border-radius:8px}
 .jini-chat-vanilla__message a{color:var(--jini-chat-accent,#2563eb);text-decoration:underline}
 .jini-chat-vanilla__input{flex:1;min-width:0;resize:none;font:inherit;font-size:16px;color:inherit;background:transparent;border:1px solid var(--jini-chat-border,#767676);border-radius:8px;padding:8px}
 .jini-chat-vanilla__status,.jini-chat-vanilla__error{padding:0 12px}

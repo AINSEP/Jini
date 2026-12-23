@@ -21,7 +21,9 @@
       "./fallback": "universal",
       "./server": "node",
       "./react": "browser",
-      "./react.css": "browser"
+      "./react.css": "browser",
+      "./glass": "universal",
+      "./shell.css": "browser"
     },
     "optionalPeerEntries": {
       "react": ["./react"]
@@ -51,7 +53,13 @@
       "import": "./dist/react/index.js",
       "default": "./dist/react/index.js"
     },
-    "./react.css": "./dist/react/appearance.css"
+    "./react.css": "./dist/react/appearance.css",
+    "./glass": {
+      "types": "./dist/glass.d.ts",
+      "import": "./dist/glass.js",
+      "default": "./dist/glass.js"
+    },
+    "./shell.css": "./dist/shell.css"
   },
   "files": [
     "dist",
@@ -61,7 +69,7 @@
     "!dist/**/*.test.*"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json && cp src/react/appearance.css dist/react/appearance.css",
+    "build": "tsc -p tsconfig.json && cp src/react/appearance.css dist/react/appearance.css && cp src/shell.css dist/shell.css",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },

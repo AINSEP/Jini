@@ -10,6 +10,7 @@ const settings = { ...empty, properties: { theme: string, mode: { enum: ['light'
 const importInput = { ...empty, properties: { name: string, css: string, package: {
   ...empty, required: ['manifest', 'css'], properties: {
     manifest: { type: 'object' }, css: string, fonts: { type: 'object', additionalProperties: string },
+    images: { type: 'object', additionalProperties: string },
   },
 } }, anyOf: [{ required: ['css'] }, { required: ['package'] }] } as const;
 
