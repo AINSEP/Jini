@@ -9,7 +9,7 @@ import { UsersDialogs } from "./UsersDialogs.js";
 import { useUsers, type UsersController, type UsersDependencies, type UsersOptions } from "./hooks/use-users.hooks.js";
 import type { ReactNode } from "react";
 
-import { type Translate } from '@jini-ai/core/text';
+import { interpolate, type Translate } from '@jini-ai/core/text';
 /** The Users screen composes the shared roster and dialogs; hooks own state and account rules. */
 /**
  * What a host-supplied `useUsersHook` is called with: `useUsers`' own inputs, except that `translate`
@@ -74,7 +74,10 @@ function NewUserForm({ controller }: { controller: NewUserFormController }) {
           })}
         />
         <p className="field-hint" id={`${passwordInputId}-hint`}>
-          {t("Use {min}–{max} characters.").replace("{min}", String(MIN_PASSWORD_LENGTH)).replace("{max}", String(MAX_PASSWORD_LENGTH))}
+          {interpolate({
+            template: t("Use {min}–{max} characters."),
+            vars: { min: String(MIN_PASSWORD_LENGTH), max: String(MAX_PASSWORD_LENGTH) },
+          })}
         </p>
       </div>
       <button type="submit" disabled={saving}

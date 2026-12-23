@@ -170,7 +170,7 @@ async function fetchWithinDeadline({ deps, input, options, deadline }: { deps: F
   const path = resolveLivePath({ path: input.path, origin, reservedSegments: deps.reservedSegments });
   const rawReadCap = options.textOnly || options.find !== undefined ? MAX_MAX_BODY_BYTES : options.maxBytes ?? DEFAULT_MAX_BODY_BYTES;
   // Check both the requested site path and the actual outgoing path against the same policy.
-  let url = origin + resolveLivePath({ path: basePath + path, origin, reservedSegments: deps.reservedSegments });
+  let url = origin + (basePath ? resolveLivePath({ path: basePath + path, origin, reservedSegments: deps.reservedSegments }) : path);
   const redirects: string[] = [];
   for (;;) {
     deadline.throwIfAborted();

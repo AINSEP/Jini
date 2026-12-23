@@ -7,7 +7,7 @@ import { ProviderSettingField } from "../PluginProviderSettingField.js";
 describe("ProviderSettingField", () => {
   it("uses the stylesheet classes on the provider control and its label", () => {
     const { container } = render(<ProviderSettingField
-      field={{ name: "address", label: "Address", required: true, allowCustom: true, options: [{ value: "https://default.example", label: "Default" }] }}
+      field={{ name: "address", label: "Address", secret: false, saved: false, required: true, allowCustom: true, options: [{ value: "https://default.example", label: "Default" }] }}
       id="address" value="https://custom.example" onChange={vi.fn()} handle="provider-setting-address" pluginName="Demo" t={(key) => key} />);
     expect(screen.getByLabelText("Custom Address")).toHaveClass("jini-admin-provider-settings-custom");
     expect(container.querySelector(".jini-admin-provider-settings-field .jini-admin-provider-settings-required")).toBeVisible();

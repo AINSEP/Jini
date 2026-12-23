@@ -178,8 +178,7 @@ export function PageEditorActions({ dirty, message, error, status, setStatus, sa
  * both as "No template chosen". They now diverge — `null` still renders through the theme's page shell
  * ("Theme default"), `""` renders ONLY this Page's own HTML (no theme styles, scripts, header or
  * footer) — so the picker routes through {@link pagePickerValue}/{@link pickerValueToChoice} (`rules.ts`)
- * rather than `templateChoice ?? ""` directly, and shows a hint line under the `<select>` whenever the
- * bare option is selected.
+ * rather than `templateChoice ?? ""` directly.
  *
  * View Template uses the picker's resolved filename. A theme default can name a real file,
  * while bare HTML and the synthetic default option have no source file to open.

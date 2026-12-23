@@ -52,7 +52,7 @@ export interface ImportMenuEntityDeps {
 
 export interface ImportMenuEntityInput {
   workspaceId: UUID;
-  /** The SOURCE instance's own `NavMenuEntry`, carried verbatim — `id` is preserved (S3's whole
+  /** The SOURCE instance's `NavMenuEntry` — `id` is preserved (S3's whole
    *  point: menu ids are shared across instances seeded from the same `content.seed.db`).
    *  `version`/`updatedAt`/`workspaceId` are destination-local write bookkeeping and are recomputed
    *  here, never copied from the wire. */

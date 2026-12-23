@@ -238,6 +238,7 @@ function applyRowContext<P>({ run }: { run: ApplyRun<P> }, _optional = {}): Appl
     baselineRepo: input.baselineRepo,
     getSeedHash: input.getSeedHash ?? NO_PUBLISH_CONTENT_SEED_HASH,
     clock: input.clock,
+    findItemIdempotencyKey: (itemKey) => progress.itemByKey.get(itemKey)?.idempotencyKey,
     recordContentApplied: async ({ itemKey, changeSetId, retiredChangeSetId }) => {
       const item = progress.itemByKey.get(itemKey);
       if (!item) return;
