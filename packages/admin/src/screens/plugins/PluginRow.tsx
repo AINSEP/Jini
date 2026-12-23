@@ -4,7 +4,6 @@ import { useId, type ReactNode } from "react";
 import type { AdminPluginDto } from "@jini-ai/core/contracts/site/cms-plugins";
 import { PluginChevronIcon, PluginPackageIcon } from "./plugins-visuals.js";
 import { EyeIcon } from "./agent-plugins-visuals.js";
-import { pluginMetadataLabel } from "../../shell/lib/status-labels.js";
 
 import { usePluginRules } from "./rules-context.js";
 import { usePluginRowFocus } from "./hooks/use-plugin-row-focus.hooks.js";
@@ -16,7 +15,7 @@ import { type Translate } from '@jini-ai/core/text';
  * one-line subline, an expander, then right-aligned controls), the sibling screen's own
  * plain-table-to-row redesign from the same night, but is not byte-for-byte identical and imports
  * nothing from that file: `AdminPluginDto` has no free-text description (its subline is
- * `source · tier · status` instead, via `pluginSubline`) and a host-format plugin package row exposes exactly
+ * a summary of its source, access and health instead) and a host-format plugin package row exposes exactly
  * ONE tab-specific control at a time (after the eye button every row carries, 2026-09-13) — the
  * Enabled toggle on Installed, or Remove on Downloaded —
  * never both, since that split is what replaced the single unified table `Plugins.tsx` used to
@@ -40,7 +39,7 @@ import { type Translate } from '@jini-ai/core/text';
  */
 
 interface PluginRowProps {
-  /** The host's locale hook (the row labels its `source · tier · status` subline for that locale). */
+  /** Retained for host bindings. The bound translator supplies localized copy. */
   readonly useAdminLocaleHook: () => string;
   hooks?: { usePluginRowFocus: typeof usePluginRowFocus };
   readonly plugin: AdminPluginDto;
@@ -118,8 +117,8 @@ function PluginRowProblems({ plugin, t, usePluginRulesHook = usePluginRules }: {
   );
 }
 
-export function PluginRow({ plugin, t, expanded, onToggleExpanded, agentHandleBase, action, onInspect, onSettings, focused = false, useAdminLocaleHook, hooks = { usePluginRowFocus } }: PluginRowProps) {
-  const locale = useAdminLocaleHook();
+export function PluginRow({ plugin, t, expanded, onToggleExpanded, agentHandleBase, action, onInspect, onSettings, focused = false, hooks = { usePluginRowFocus } }: PluginRowProps) {
+  const { pluginSubline } = usePluginRules();
   const detailId = useId();
   const headingId = useId();
   const rowRef = hooks.usePluginRowFocus({ focused, summarySelector: ".jini-plugin-row-summary" });
@@ -149,7 +148,7 @@ export function PluginRow({ plugin, t, expanded, onToggleExpanded, agentHandleBa
               {" "}
               <span className="jini-plugin-row-version">v{plugin.version}</span>
             </span>
-            <span className="jini-plugin-row-subline">{pluginMetadataLabel({ values: [plugin.source, plugin.tier, plugin.status], locale })}</span>
+            <span className="jini-plugin-row-subline">{pluginSubline(plugin, { translate: t })}</span>
           </span>
           <span className="jini-plugin-row-chevron">
             <PluginChevronIcon />

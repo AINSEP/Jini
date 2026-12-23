@@ -52,7 +52,7 @@ export interface SettingsUiProps {
       apiKeyStoredExternally: boolean; apiKeyPlaceholder: string | undefined; canDiscoverModels: boolean;
       describeProbeError: (error: unknown) => string; apiKeyFooter: ReactNode; formFooter: ReactNode; agentHandle: string;
     }>;
-    InstructionsTab: ComponentType<{ value: string; onChange: (next: string | undefined) => void; description: string; agentHandle: string }>;
+    InstructionsTab: ComponentType<{ value: string; onChange: (next: string | undefined) => void; description: string; agentHandle: string; saveStatus?: KitSaveState["status"] | undefined }>;
     NotificationsTab: ComponentType<{ preferences: NotificationsPreferences; onChange: (patch: Partial<NotificationsPreferences>) => void; agentHandle: string }>;
     PrivacyTab: ComponentType<{ state: PrivacyConsentState; onChange: (next: PrivacyConsentState) => void; agentHandle: string;
       labels: { metricsLabel: string; metricsHint: string; consentFooter: string };
