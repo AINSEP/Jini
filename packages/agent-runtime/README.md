@@ -337,9 +337,8 @@ require approval on each action. A scheduled approval never creates a site grant
 The second option accepts a `DeleteApprovalPort`. Live sessions hold each request while
 the host decides. Calls announced together in one assistant message share one card.
 External targets require individual review. A directory grant lasts for the current turn
-and covers raw commands by their working directory. A raw command can affect paths outside
-that directory, so offer the grant only with suitable filesystem restrictions. Omit both
-options to retain the original session behavior.
+and covers resolved targets within that directory. Each raw command needs its own approval.
+Omit both options to retain the original session behavior.
 
 #### Direct native execution
 

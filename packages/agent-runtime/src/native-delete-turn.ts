@@ -22,7 +22,8 @@ function combine(proposals: Proposal[]): Proposal {
 }
 
 function covered(directory: string, proposal: Proposal) {
-  if (proposal.mode === 'raw-command') return withinWorkspace(directory, proposal.cwd);
+  // A command's working directory says nothing about its actual delete targets.
+  if (proposal.mode === 'raw-command') return false;
   return proposal.targets.every(t => t.realPath !== directory && withinWorkspace(directory, t.realPath));
 }
 
@@ -58,7 +59,9 @@ export class NativeDeleteTurn {
   private async review(proposals: Proposal[], scope: DeleteScope) {
     const remaining = proposals.filter(p => ![...this.grants].some(directory => covered(directory, p)));
     if (!remaining.length) return;
-    const answer = await askDeleteApproval(combine(remaining), scope);
+    const proposal = combine(remaining);
+    const answer = await askDeleteApproval(proposal, scope);
+    if (proposal.mode === 'raw-command') return;
     const directory = answer.allowDirectoryForTurn;
     if (!directory || !remaining.some(p => covered(directory, p))) return;
     // External paths get an individual card. They never extend the workspace grant.
