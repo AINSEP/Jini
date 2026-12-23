@@ -128,6 +128,8 @@ function subscribe({ start }: { start: () => () => void }): () => void {
 /**
  * Measures the first load, in-app page changes and long tasks, and hands each finished
  * measurement to the port. Nothing here throws into the page.
+ *
+ * @deprecated Use `createPageTimings` or `recordPage` from `@jini-ai/observability/browser`.
  */
 export function createPageTimings(
   { observability, clock = browserClock, performance = browserPerformance({}) }: CreatePageTimingsOptions,

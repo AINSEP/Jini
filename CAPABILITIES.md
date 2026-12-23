@@ -1708,6 +1708,7 @@ Deprecated: every entry forwards to [`@jini-ai/observability`](CAPABILITIES-INDE
 | `@jini-ai/observability/redaction/secrets-only` | Apply the strict secret redaction policy inside a page with JSON-safe rule data. | `pageSecretRedactionRules`, `redactPageSecretText` |
 | `@jini-ai/observability/server` | Add observability to an app in one call: open its trace store with no message content by default, sample memory and processor use and notice event-loop freezes. Search for tracing, monitoring, error tracking or performance page. | `createObservabilityServer`, `ObservabilityServer`, `ObservabilityServerOptions` |
 | `@jini-ai/observability/routes` | Serve what the trace store reads over HTTP from any server, with an optional clear route and a bounded route for browser measurements. | `mountObservabilityRoutes`, `ObservabilityRoutesOptions` |
+| `@jini-ai/observability/browser` | Record what a page measures about itself: load, views, long tasks, paint, interaction delay, layout shift and window errors. Browser only. | `recordPage`, `createPageTimings`, `createPagePaintRecorder` |
 | `@jini-ai/observability/client` | Read those routes from a page. A failed request keeps the server's text, code and error id. | `createObservabilityClient`, `ObservabilityRequestError` |
 | `@jini-ai/observability/react` | Show the observability page in React (slow pages and queries, AI models and tokens, jobs, errors); style it with `@jini-ai/observability/react/styles.css`. | `ObservabilityPage`, `ObservabilityPageProps`, `DEFAULT_RANGES` |
 

@@ -1,0 +1,56 @@
+import { expect, it, vi } from 'vitest';
+import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
+import { recordPage, type PageEntry, type PageEnvironment, type PageEvent } from '../index.js';
+
+function fakePage() {
+  const listeners = new Map<string, Array<(event: PageEvent) => void>>();
+  const observers = new Map<string, (entries: PageEntry[]) => void>();
+  const document = { visibilityState: 'visible' };
+  const environment: PageEnvironment = {
+    document,
+    addEventListener: (type, listener) => { listeners.set(type, [...listeners.get(type) ?? [], listener]); },
+    removeEventListener: type => { listeners.delete(type); },
+    performance: { getEntriesByType: () => [{ name: '', startTime: 0, duration: 0, responseStart: 12 }] },
+    PerformanceObserver: class {
+      static supportedEntryTypes = ['paint', 'largest-contentful-paint', 'layout-shift', 'event'];
+      constructor(private readonly callback: (list: { getEntries(): PageEntry[] }) => void) {}
+      observe({ type }: { type?: string }) { observers.set(type!, entries => this.callback({ getEntries: () => entries })); }
+      takeRecords() { return []; }
+      disconnect() {}
+    },
+  };
+  const emit = (type: string, event: PageEvent = {}) => { for (const listener of listeners.get(type) ?? []) listener(event); };
+  const entry = (type: string, fields: Partial<PageEntry>) => observers.get(type)!([{ name: '', startTime: 0, duration: 0, ...fields }]);
+  return { environment, emit, entry, document, listeners };
+}
+
+it('sends one paint record for each view and reports window errors', () => {
+  const page = fakePage();
+  const record = vi.fn();
+  const reportError = vi.fn();
+  const observability = { reportError } as unknown as ObservabilityPort;
+  const recording = recordPage({ observability, page: '/posts' }, { signals: { record }, environment: page.environment });
+
+  page.entry('paint', { name: 'first-contentful-paint', startTime: 30 });
+  page.entry('largest-contentful-paint', { startTime: 80 });
+  page.entry('layout-shift', { startTime: 100, value: 0.1 });
+  page.entry('layout-shift', { startTime: 500, value: 0.2 });
+  page.entry('layout-shift', { startTime: 9000, value: 0.05 });
+  page.entry('event', { interactionId: 1, duration: 120 });
+  recording.moved({ page: '/posts/:id' });
+  page.document.visibilityState = 'hidden';
+  page.emit('visibilitychange');
+  page.emit('pagehide');
+
+  expect(record.mock.calls.map(([signal]) => signal)).toEqual([
+    expect.objectContaining({ page: '/posts', navigation: 'first_load', firstContentMs: 30, largestContentMs: 80,
+      firstByteMs: 12, interactionDelayMs: 120, layoutShift: expect.closeTo(0.3) }),
+    expect.objectContaining({ page: '/posts/:id', navigation: 'in_app', firstContentMs: null, firstByteMs: null,
+      interactionDelayMs: null, layoutShift: 0 }),
+  ]);
+  const error = new Error('boom');
+  page.emit('error', { error });
+  expect(reportError).toHaveBeenCalledWith({ error, context: { operation: 'window.error' } });
+  recording.dispose();
+  expect(page.listeners.size).toBe(0);
+});

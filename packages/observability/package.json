@@ -48,7 +48,8 @@
       "./routes": "universal",
       "./client": "universal",
       "./react": "browser",
-      "./react/styles.css": "browser"
+      "./react/styles.css": "browser",
+      "./browser": "browser"
     },
     "runtime": "node",
     "isolation": {
@@ -246,6 +247,11 @@
       "types": "./dist/routes/index.d.ts",
       "import": "./dist/routes/index.js",
       "default": "./dist/routes/index.js"
+    },
+    "./browser": {
+      "types": "./dist/page-recording/index.d.ts",
+      "import": "./dist/page-recording/index.js",
+      "default": "./dist/page-recording/index.js"
     },
     "./client": {
       "types": "./dist/client/index.d.ts",

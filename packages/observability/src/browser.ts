@@ -1,4 +1,5 @@
 import type { FinishedOperation, ObservabilityPort, OperationAttributes, OperationTrackingInput, OperationTrackingOutcome, ErrorReport, MetricInput, MetricOptions, RequestTrackingInput, RequestTrackingOutcome, RequestTrackingOptions, AgentRunTrackingInput, AgentRunTrackingOptions, AgentRunTrackingOutcome, DbQueryTrackingInput, DbQueryTrackingOutcome, OutboundCallTrackingInput, OutboundCallTrackingOutcome } from '@jini-ai/core/contracts/observability';
+import type { PagePaintSignal } from '@jini-ai/core/contracts/observability-module';
 import { redactSecrets } from '@jini-ai/core/redaction';
 import { describeReportedError } from './errors.js';
 import { errorType, redactLabel, redactOperationAttributes } from './otel.js';
@@ -29,7 +30,8 @@ export type BrowserObservabilityEvent =
   | { type: 'agent'; input: AgentRunTrackingInput; options: AgentRunTrackingOptions; outcome: Omit<AgentRunTrackingOutcome, 'error'> & { error?: string }; timing: BrowserTiming }
   | { type: 'finished'; input: Pick<FinishedOperation, 'kind' | 'name' | 'attributes' | 'traceparent'>; outcome: Pick<FinishedOperation, 'outcome' | 'failed'>; timing: BrowserTiming }
   | { type: 'error'; error: { message: string; stack?: string }; context: Omit<ErrorReport['context'], 'exactSecrets'> }
-  | { type: 'metric'; input: MetricInput; options: MetricOptions };
+  | { type: 'metric'; input: MetricInput; options: MetricOptions }
+  | { type: 'page_paint'; paint: Omit<PagePaintSignal, 'kind' | 'at'> };
 
 /** The next batch of at most `maxBytes`, removed from the queue; undefined when nothing fits. */
 function takeBatch(queue: QueuedEvent[], maxBytes: number = browserObservabilityBatchBytes): string | undefined {
@@ -143,6 +145,11 @@ function browserError({ error, context }: ErrorReport, secrets: readonly string[
   };
 }
 
+/** The page is a route pattern; a query or fragment left on it is dropped here. */
+function paintEvent({ kind: _kind, at: _at, page, ...figures }: PagePaintSignal, label: (text: string) => string): BrowserObservabilityEvent {
+  return { type: 'page_paint', paint: { page: label(page.split(/[?#]/, 1)[0]!), ...figures } };
+}
+
 /** A finished agent run. Only the known options and usage counts are copied, so nothing else crosses the wire. */
 function agentEvent({ runId, options, status, usage, timing, label, failure }: {
   runId: string; options: { [Key in keyof AgentRunTrackingOptions]?: AgentRunTrackingOptions[Key] | undefined }; status: AgentRunTrackingOutcome['status'];
@@ -172,7 +179,7 @@ export function createBrowserObservabilityPort(
   { path }: { path: string },
   { fetch: send = globalThis.fetch.bind(globalThis), exactSecrets = [], page = globalThis as BrowserPage }:
     { fetch?: typeof fetch; exactSecrets?: readonly string[]; page?: BrowserPage } = {},
-): ObservabilityPort & { flush(): Promise<void>; droppedCount(): number; dispose(): void } {
+): ObservabilityPort & { flush(): Promise<void>; droppedCount(): number; dispose(): void; record(signal: PagePaintSignal): void } {
   const { enqueue, flush, sendBeforeHidden, droppedCount } = createBrowserDelivery(path, send);
   const dispose = watchPageHide(page, sendBeforeHidden);
   const label = (text: string) => safeLabel(text, exactSecrets);
@@ -242,7 +249,7 @@ export function createBrowserObservabilityPort(
     };
   };
   return {
-    flush, droppedCount, dispose, supportsMetric: true, recordFinished,
+    flush, droppedCount, dispose, supportsMetric: true, recordFinished, record: signal => { enqueue(paintEvent(signal, label)); },
     trackOperation, trackRequest, trackDbQuery, trackOutboundCall, trackAgentRun,
     reportError: report => enqueue(browserError(report, exactSecrets)),
     metric: ({ name, value }, { kind, unit, attributes }: MetricOptions = {}) => {
