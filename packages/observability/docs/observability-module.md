@@ -369,7 +369,7 @@ paths. Everything else is names and numbers. That is true of everything that sen
    computer's name is not sent.
 5. **Native crash uploads** contain process memory, so the rule cannot hold for them. They are off unless
    the Sentry adapter is given `nativeCrashUpload: true`.
-6. **The Langfuse adapter** sends prompts and replies when capture is full. It is a separate choice that says so.
+6. **The Langfuse adapter** sends cost, and prompts and replies when capture is full. It is a separate choice that says so.
 7. Tests put a secret, a prompt, an email, a phone number and a home path into the inputs, and find none
    of them in what is sent.
 
@@ -398,7 +398,7 @@ address with a user name, password, query string or fragment is refused.
   input inside its own error message would still have that input sent.
 - The module reports tokens and no cost. The older `AiTraceTotals.costUsd` and agent-run `costUsd` types are
   unchanged; the browser route and the SQLite trace no longer keep them, and the trace's `cost_usd` and
-  `cost_source` columns stay empty.
+  `cost_source` columns stay empty. The Langfuse adapter is the exception: it still sends cost.
 - The largest item shown, the interaction delay and the layout shift of a page are recorded only where the
   browser reports them.
 - Approval waiting time is not measured yet either. The approval code knows which runs are waiting, but keeps no
@@ -408,6 +408,7 @@ address with a user name, password, query string or fragment is refused.
 ## Decisions
 
 1. No cost anywhere for now: nothing estimates it, stores it for the module, shows it or sends it. Tokens only.
+   The Langfuse adapter is the exception: it sends cost to the service the app chose.
 2. The error's message and code are saved on this computer. One function hides private details before
    saving. Exports carry the message and stack too, masked by the same function, so an error can be read
    where it is sent. An app that saves no error text exports none.

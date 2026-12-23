@@ -93,9 +93,10 @@ Export is off until a person turns it on. You cannot turn it on with these tools
    An address with a user name, password, query string or fragment is refused.
 4. Errors go with their message and stack, with keys, email addresses, phone numbers and home folder
    paths masked. A library that quotes something a person typed in its own error message still has
-   that text sent. Prompts, replies and cost are never sent. Everything else is names and numbers,
+   that text sent. Prompts, replies and cost are never sent (a Langfuse adapter is the exception, see the next item).
+   Everything else is names and numbers,
    and the name of the agent always goes with AI work.
-5. A service that records AI conversations, such as Langfuse, is a separate choice. It sends prompts
-   and replies when the app captures everything. Say so before anyone chooses it.
+5. A service that records AI conversations, such as Langfuse, is a separate choice. It sends cost, and
+   prompts and replies when the app captures everything. Say so before anyone chooses it.
 6. Check the result with `observability_read_export_status`: the last attempt, the host, the error
    class and how many records were dropped.

@@ -259,7 +259,8 @@ takes it in `headers`. To let a person change the settings, pass `exportSettings
 the page, save them in the app and hand them to `observability.applyExportSettings`.
 
 An error goes with its message and stack. Keys, email addresses, phone numbers and home folder paths
-are masked; prompts, replies and cost are never sent. A failed model turn, tool call or agent run
+are masked; prompts, replies and cost are never sent (the Langfuse adapter is the exception: it is a
+separate choice, sends cost, and sends prompts and replies when capture is full). A failed model turn, tool call or agent run
 carries its masked message in the same way, but only text its source marks as an error message: a
 failed tool's output, a raw response body and stderr are not. A library or provider that quotes user
 input inside its own error message would still have that input sent. An app that saves no error text (`errorText: 'type'`)
