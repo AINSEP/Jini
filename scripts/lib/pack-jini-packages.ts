@@ -251,6 +251,22 @@ export function packAndRewrite(
   return tarballPath;
 }
 
+function ensureClosureBuilt(
+  repoRoot: string, registry: ReadonlyMap<string, JiniPackageEntry>, closure: readonly string[], builtSha?: string,
+): void {
+  // The hosted boot test already has this exact build. Keep local builds and every
+  // prepack hook, isolated install and boot assertion on their normal paths.
+  if (builtSha !== undefined && builtSha !== execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8' }).trim()) {
+    throw new Error('Workspace build commit mismatch');
+  }
+  for (const name of closure) {
+    const entry = registry.get(name)!;
+    if (!entry.pkg.scripts?.build) continue;
+    if (builtSha === undefined) execFileSync('pnpm', ['--filter', name, 'run', 'build'], { cwd: repoRoot, stdio: 'inherit' });
+    else if (!existsSync(join(entry.dir, 'dist'))) throw new Error(`Missing workspace build for ${name}`);
+  }
+}
+
 /**
  * Builds and packs every package in `rootNames`'s transitive `@jini-ai/*` closure into `destDir`,
  * each tarball's own dependencies rewritten to `file:` sibling paths. Returns the closure (in
@@ -259,16 +275,13 @@ export function packAndRewrite(
  * for external consumption, as `pack-for-external-use.ts` does).
  */
 export function buildAndPackClosure(
-  { repoRoot, rootNames, destDir }: { repoRoot: string; rootNames: readonly string[]; destDir: string }, _optional: Record<string, never> = {},
+  { repoRoot, rootNames, destDir }: { repoRoot: string; rootNames: readonly string[]; destDir: string },
+  { builtSha }: { builtSha?: string | undefined } = {},
 ): { readonly closure: readonly string[]; readonly tarballPathByName: ReadonlyMap<string, string> } {
   const registry = discoverJiniPackages({ workspaceRoot: repoRoot });
   const closure = computeClosure({ registry, rootNames });
 
-  // Build each package's TypeScript project, producing the dist/ its own "files" field packs.
-  for (const name of closure) {
-    if (!registry.get(name)!.pkg.scripts?.build) continue;
-    execFileSync('pnpm', ['--filter', name, 'run', 'build'], { cwd: repoRoot, stdio: 'inherit' });
-  }
+  ensureClosureBuilt(repoRoot, registry, closure, builtSha);
 
   // computeClosure validated every name against this private registry; these synchronous
   // build/pack loops never mutate the map, so both lookups below must succeed.

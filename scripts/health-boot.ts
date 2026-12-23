@@ -55,9 +55,12 @@ async function main(): Promise<void> {
   const scratchRoot = mkdtempSync(join(tmpdir(), 'jini-health-boot-host-'));
 
   try {
-    // 1-3: build every package in the closure, dependency-first, pack each, rewrite @jini-ai/* deps
+    // 1-3: ensure the closure is built, pack each package, rewrite @jini-ai/* deps
     // to file: sibling tarball paths — the shared core both this file and pack-for-external-use.ts use.
-    const { closure, tarballPathByName } = buildAndPackClosure({ repoRoot, rootNames: rootDeps, destDir: packDestDir });
+    const { closure, tarballPathByName } = buildAndPackClosure(
+      { repoRoot, rootNames: rootDeps, destDir: packDestDir },
+      { builtSha: process.env.WORKSPACE_BUILD_SHA },
+    );
     const packedTarballs = closure.map((name) => tarballPathByName.get(name)!);
 
     // 4. Copy examples/minimal-host into a scratch directory and rewrite its own @jini-ai/* deps to

@@ -36,6 +36,9 @@ jobs:
 
       - name: workspace tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        # Only a verified restore may supply the boot fixture's build.
+        env:
+          WORKSPACE_BUILD_SHA: ${{ github.sha }}
         run: node scripts/workspace-test-shard.mjs ${{ matrix.shard }}
 
   full-suites:
