@@ -21,7 +21,13 @@ export interface MountChartOptions {
   readonly siteProvider?: string | undefined;
   readonly reporter?: Pick<ErrorReporter, 'record'> | undefined;
   readonly onProviderError?: (input: { provider: string; error: unknown }) => void;
+  /** Told what is on screen: a provider drew, or only the data table did. May be told more than once
+   * as data updates; never after `destroy`. */
+  readonly onSettled?: (outcome: ChartDrawOutcome) => void;
 }
+export type ChartDrawOutcome =
+  | { readonly renderStatus: 'drawn' }
+  | { readonly renderStatus: 'table'; readonly reason: string };
 export interface MountedChart extends ChartInstance {
   readonly ready: Promise<void>;
   update(input: { spec: ChartSpec; theme?: ChartTheme }, options?: Record<string, never>): Promise<void>;
@@ -115,7 +121,9 @@ function createChartPresentation(state: ChartMountState) {
 
   function showFailure({ token }: { token: number }): void {
     if (isStaleMount({ token })) return;
+    const reason = chartTableReason(state.pendingFailure);
     showChartFailure(state);
+    state.options.onSettled?.({ renderStatus: 'table', reason });
   }
 
   function isCurrentUpdate(
@@ -128,6 +136,13 @@ function createChartPresentation(state: ChartMountState) {
     return isStaleMount({ token }) || renderRevision !== state.revision;
   }
   return { report, dispose, showData, showFailure, candidates, isStaleMount, isCurrentUpdate, isStaleRender };
+}
+
+/** Why the data table is all that shows. Capped: it travels to the model. */
+function chartTableReason(failure: { error: unknown } | undefined): string {
+  if (!failure) return 'No enabled chart provider can draw this chart (CHART_PROVIDER_UNAVAILABLE).';
+  const detail = failure.error instanceof Error ? failure.error.message : String(failure.error);
+  return `The chart provider failed: ${detail.slice(0, 300)} (CHART_RENDER_FAILED).`;
 }
 
 function showChartFailure(state: ChartMountState): void {
@@ -176,7 +191,7 @@ function createChartAttempt({ state, presentation }: {
         await instance.ready;
         if (isStaleRender({ token, renderRevision })) return;
         state.pendingFailure = undefined; state.reference = undefined;
-        fallback.hidden = true; return;
+        fallback.hidden = true; state.options.onSettled?.({ renderStatus: 'drawn' }); return;
       } catch (error) {
         if (isStaleRender({ token, renderRevision })) return;
         failed.add(entry.id); report({ entry, error }); dispose();
@@ -203,7 +218,7 @@ function createMountedChart(state: ChartMountState, { showData, candidates, isCu
         const current = state.active;
         try {
           await current.instance.update(state.input);
-          if (isCurrentUpdate({ current, updateRevision })) fallback.hidden = true;
+          if (isCurrentUpdate({ current, updateRevision })) { fallback.hidden = true; state.options.onSettled?.({ renderStatus: 'drawn' }); }
           return;
         } catch (error) {
           if (!isCurrentUpdate({ current, updateRevision })) return;
