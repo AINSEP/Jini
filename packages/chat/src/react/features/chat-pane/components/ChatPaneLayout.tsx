@@ -236,6 +236,10 @@ function ChatPaneControls({ p, pane, surface, runtimeView, base, unavailable, fi
   );
 }
 
+function statusRetryAction(pane: Pick<UseChatPaneResult, 'queuedBatchPaused' | 'continueQueue' | 'retrySend'>) {
+  return pane.queuedBatchPaused ? pane.continueQueue : () => void pane.retrySend();
+}
+
 function ChatPaneControlNotices({ p, pane, surface, base, runtimeView, unavailable, fileDrop, inventory, t }: Pick<ChatPaneLayoutProps,
   'p' | 'pane' | 'surface' | 'base' | 'runtimeView' | 'unavailable' | 'fileDrop' | 'inventory' | 't'>, _options = {}) {
   return (
@@ -262,7 +266,7 @@ function ChatPaneControlNotices({ p, pane, surface, base, runtimeView, unavailab
         apiModeAvailable={p.apiModeAvailable}
         onExecutionModeChange={p.onExecutionModeChange}
         sendError={pane.conversation.sendError}
-        onRetrySend={pane.queuedBatchPaused ? pane.continueQueue : () => void pane.retrySend()}
+        onRetrySend={statusRetryAction(pane)}
         attachmentError={pane.attachmentError}
         dropReadError={fileDrop.dropReadError}
         workingDirectoryError={pane.workingDirectoryError}

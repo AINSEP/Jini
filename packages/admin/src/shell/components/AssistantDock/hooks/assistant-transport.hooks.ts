@@ -1,3 +1,4 @@
+import type { MessageSaveResult } from "../../../../react/kit.js";
 import { type AssistantDaemonActivation, prepareAssistantPageBinding } from "../../../lib/assistant-daemon-activation.js";
 import { getAssistantDockOpen, subscribeToAssistantDock } from "../../../lib/assistant-dock-bus.js";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -8,7 +9,7 @@ import type { ExecutionConfig } from "@jini-ai/core/contracts/execution";
 export interface AssistantTransportFactoryOptions {
   getExecutionConfig: () => ExecutionConfig;
   ensureConversationId?: () => Promise<string | null>;
-  persistUserTurn?: (conversationId: string, message: ChatMessage) => Promise<void>;
+  persistUserTurn?: (conversationId: string, message: ChatMessage) => Promise<MessageSaveResult | void>;
   getAgUiEnabled: () => boolean;
   getResumeCapableAgentIds: () => ReadonlySet<string>;
 }
@@ -32,7 +33,7 @@ export interface AssistantTransportInput {
   readExecutionConfigForSend?: (() => Promise<ExecutionConfig>) | undefined;
   readLocalCliSelectionForSend?: ((config: ExecutionConfig) => ChatPaneAgentSelection) | undefined;
   ensureConversationId?: () => Promise<string | null>;
-  persistUserTurn?: (conversationId: string, message: ChatMessage) => Promise<void>;
+  persistUserTurn?: (conversationId: string, message: ChatMessage) => Promise<MessageSaveResult | void>;
   onDaemonStartingChange?: (input: { starting: boolean }, options?: Record<string, never>) => void;
 }
 

@@ -378,7 +378,7 @@ const fakeChat: AdminKitChat = {
     resolveRememberedConversation: ({ remembered, conversations }) => (remembered !== null && conversations.some((c) => c.id === remembered) ? 'restore' : 'forget'),
     useAssistantChats: () => ({
       conversations: [], activeId: null, paneKey: 'fake-pane', initialMessages: [], select: () => {}, create: async () => {}, remove: async () => {}, rename: async () => {},
-      onMessagesChange: () => {}, ensureConversationId: async () => null, persistUserTurn: async () => {},
+      onMessagesChange: () => {}, ensureConversationId: async () => null, persistUserTurn: async () => ({ outcome: 'saved' }),
     }),
   }),
   createAgentInventorySnapshot: () => ({ read: () => undefined, write: () => {} }),
