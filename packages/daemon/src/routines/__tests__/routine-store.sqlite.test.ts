@@ -95,7 +95,7 @@ describe('durable routine storage', () => {
     const other = createSqliteRoutineStore({ db: f.db, scope: 'b' });
     const job = { kind: 'brief', input: { topic: 'Team news' } };
     const delivery = { channels: ['inbox'], severity: 'normal' as const };
-    const row = await f.store.create({ ...draft, job, delivery });
+    const row = await f.store.create({ ...draft, job, delivery }, { creatorId: "owner" });
     expect(await f.store.listDeleted!()).toEqual([]);
     await f.store.delete({ id: row.id });
     expect(await f.store.list()).toEqual([]);

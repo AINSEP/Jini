@@ -383,7 +383,7 @@ function guidanceDescriptors(): ToolDescriptor[] {
     }],
     gate: { isCallable: async () => true },
     withExtensionApprovalPolicy: ({ registration }) => registration,
-    ports: { permissions: { use: 'plugin.use' } },
+    ports: { permissions: { use: 'plugin.use', enable: 'plugin.enable' } },
   }).map(({ descriptor }) => descriptor);
 }
 
