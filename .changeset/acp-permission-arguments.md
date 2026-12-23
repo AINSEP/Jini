@@ -2,4 +2,4 @@
 '@jini-ai/agent-runtime': patch
 ---
 
-Cancel ACP permission requests when their tool arguments disagree with the earlier update.
+Use the earlier ACP tool arguments when a permission request sends an empty placeholder, and withhold arguments when the frames disagree.
