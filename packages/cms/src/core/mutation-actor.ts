@@ -1,4 +1,4 @@
-import type { MutationActor } from "@jini-ai/core/contracts/events";
+import type { MutationActor, RecordedActorKind } from "@jini-ai/core/contracts/events";
 
 /**
  * @file The one check every content writer applies to the trusted actor it is handed. The execution
@@ -57,4 +57,10 @@ export function requiredMutationActor(
   const { principalId, actor } = required;
   if (!actor || typeof actor.kind !== "string") throw new MissingMutationActorError({ principalId });
   return checkedMutationActor({ principalId, actor }) as MutationActor;
+}
+
+/** A user channel cannot distinguish an owner from a member in the ledger vocabulary. */
+export function ledgerActorKind(actor: MutationActor | undefined): RecordedActorKind | undefined {
+  const kind = actor?.kind;
+  return kind === "agent" || kind === "system" ? kind : undefined;
 }

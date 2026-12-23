@@ -1,3 +1,5 @@
+import { isEditConflict } from "../../../core/edit-conflict.js";
+import { VERSION_CONFLICT_MESSAGE } from "../../../shell/lib/version-conflict.js";
 import { useMemo, useRef, useState, type Dispatch, type SetStateAction, type RefObject } from "react";
 import type { FetchQueryAdapter, MutationResult } from "@jini-ai/core/fetch";
 import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
@@ -203,17 +205,14 @@ async function save({ baselineRef, draft, editedCaptions, editedDescription, onC
     saveMutation: MutationResult<{ target: { id: string }; patch: MediaMetadataPatch }, { media: AdminMedia }>;
   }, _optional = {}) {
     const patch = withDescriptionPatch({ patch: diffMediaMetadata({ item: baselineRef.current, draft }), stored: baselineRef.current.description, edited: editedDescription });
-    // Guard caption edits with the version that seeded the draft. Ordinary metadata retains its merge behavior.
-    if (editedCaptions !== undefined) {
-      patch.captions = editedCaptions;
-      patch.expectedVersion = baselineRef.current.version;
-    }
+    if (editedCaptions !== undefined) patch.captions = editedCaptions;
     if (Object.keys(patch).length === 0) {
       onCancel();
       return;
     }
     try {
-      await saveMutation.mutate({ input: { target: { id: item.id }, patch } });
+      // The list can refresh while the dialog is open. Guard against the version that seeded the draft.
+      await saveMutation.mutate({ input: { target: { id: item.id }, patch: { ...patch, expectedVersion: baselineRef.current.version } } });
       onSaved();
     } catch {
       // already surfaced through saveMutation.error -> error below
@@ -243,6 +242,13 @@ function useMediaCaptionTrack({ hooks, port, baseline }: {
   };
 }
 
+function describeSaveFailure({ failure, deps }: { failure: Error | null; deps: EditMediaPanelDependencies["deps"] }): string | null {
+  if (!failure) return null;
+  const { locale, translate } = deps;
+  if (isEditConflict(failure)) return translate({ locale, key: VERSION_CONFLICT_MESSAGE });
+  return deps.describeApiError({ e: failure, fallback: translate({ locale, key: "failed to save media metadata" }) });
+}
+
 export function useEditMediaPanel({ hooks, deps, ...props }: EditMediaPanelHookProps & EditMediaPanelDependencies, _optional = {}): EditMediaPanelController {
   const { port, locale } = deps; const { item, onSaved, onCancel } = props;
   const [draft, setDraft] = useState<MediaDraft>(() => initialMediaDraft({ item }));
@@ -269,7 +275,8 @@ export function useEditMediaPanel({ hooks, deps, ...props }: EditMediaPanelHookP
   const htmlAttributesError = htmlAttributesParsed.error
     ? describeMediaHtmlAttributeError({ error: htmlAttributesParsed.error, locale, translate: deps.translate })
     : null;
-  const error = saveMutation.error ? deps.describeApiError({ e: saveMutation.error, fallback: deps.translate({ locale: locale, key: "failed to save media metadata" }) }) : null;
+  const failure = saveMutation.error;
+  const error = describeSaveFailure({ failure, deps });
   const creators = hooks.useFetchQuery({
     key: ["media", "creator-names"],
     fetch: () => (port.listUsers ? port.listUsers() : Promise.resolve({ users: [] })),

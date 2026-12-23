@@ -173,8 +173,11 @@ export class MediaConflictError extends Error {
 /** A caller-observed version no longer matches. Kept distinct from storage/slug conflicts so a
  * tool can safely explain this refusal without exposing arbitrary repository error messages. */
 export class MediaVersionConflictError extends MediaConflictError {
-  constructor({ id }: { id: UUID }, optionalArgs: ErrorOptions = {}) {
+  readonly currentVersion: number | null;
+
+  constructor({ id }: { id: UUID }, optionalArgs: ErrorOptions & { currentVersion?: number | null } = {}) {
     super({ message: `Media '${id}' changed after you read it; inspect the current image and metadata before deciding whether to retry. Nothing from this update was saved.` }, optionalArgs);
+    this.currentVersion = optionalArgs.currentVersion ?? null;
   }
 }
 

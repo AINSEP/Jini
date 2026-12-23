@@ -44,7 +44,8 @@ async function pruneOne(ports: AgentPluginLifecyclePorts, root: InstalledPackage
 }
 
 /**
- * For each shipped plugin, under its lock: removes every other revision that is provably an
+ * For each shipped plugin, under the workspace identity lock and then its own lock (the order an
+ * install takes): removes every other revision that is provably an
  * unchanged bundled one. A plugin with an unfinished update is left whole.
  * @throws Nothing; a fault is reported through `onEvent` and the revision stays.
  */
@@ -55,12 +56,13 @@ export async function pruneSupersededBundledRevisions({ ports, workspaceId, ship
   for (const revision of shipped) {
     const { pluginId, archiveDigest } = revision;
     try {
-      await createPersistentStateModule(ports).withPluginLock({ workspaceRoot, pluginId, run: async () => {
+      const persistent = createPersistentStateModule(ports);
+      await persistent.withIdentityLock({ workspaceRoot, run: () => persistent.withPluginLock({ workspaceRoot, pluginId, run: async () => {
         if (await hasUnfinishedUpdate(ports, { workspaceId, pluginId })) return;
         for (const root of await listInstalledPackageRoots({ ports, workspaceRoot }, { pluginId })) {
           if (root.localId === pluginId && root.archiveDigest !== archiveDigest) await pruneOne(ports, root, revision);
         }
-      } });
+      } }) });
     } catch {
       ports.onEvent?.({ event: 'agent-plugin-revision-prune-warning', message: `Plugin '${pluginId}': superseded revisions could not be scanned for pruning.` });
     }

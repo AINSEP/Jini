@@ -24,6 +24,7 @@ export const PLUGINS_DICT_PART_19: Record<string, Record<string, string>> = {
     "Saved — leave blank to keep": "सहेजा गया — रखने के लिए खाली छोड़ें",
     "failed to load plugin settings": "प्लगइन सेटिंग्स लोड नहीं हो सकीं",
     "failed to save plugin settings": "प्लगइन सेटिंग्स सहेजी नहीं जा सकीं",
+    "These settings were changed elsewhere, so nothing was saved. Your entries are kept, and the other fields now show the latest saved values. Check them, then save again.": "ये सेटिंग्स कहीं और बदली गई थीं, इसलिए कुछ भी सहेजा नहीं गया। आपकी प्रविष्टियाँ बनी हुई हैं और बाकी फ़ील्ड अब नवीनतम सहेजे गए मान दिखाते हैं। उन्हें जाँचें, फिर दोबारा सहेजें।",
     "Custom…": "कस्टम…",
     "Custom {label}": "कस्टम {label}",
     // Agent Plugin compatibility, dependents and explicit update (2026-10-21).

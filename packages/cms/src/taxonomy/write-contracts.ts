@@ -1,4 +1,5 @@
-import type { RecordedActorKind } from "@jini-ai/core/contracts/events";
+import { ledgerActorKind } from "../core/mutation-actor.js";
+import type { MutationActor, RecordedActorKind } from "@jini-ai/core/contracts/events";
 import type { Clock, IdGenerator } from "@jini-ai/core/primitives";
 
 /** Local, structurally-compatible authorize gate — no `workspaceId` is threaded through this
@@ -107,4 +108,10 @@ export interface WriteServiceDeps {
    * other hosts (and every existing test double) don't break — a host that omits it simply never
    * makes a non-post/page `contentType` resolvable, matching today's behavior exactly. */
   contentTypeTaxonomyPolicy?: ContentTypeTaxonomyPolicyPort;
+}
+
+/** Omit provenance when the source has no kind the revision ledger can represent. */
+export function actorKindField(actor: MutationActor | undefined): Pick<TaxonomyRevisionRow, "actorKind"> {
+  const actorKind = ledgerActorKind(actor);
+  return actorKind === undefined ? {} : { actorKind };
 }

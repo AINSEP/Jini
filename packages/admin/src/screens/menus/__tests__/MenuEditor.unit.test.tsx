@@ -180,6 +180,20 @@ describe("injected hook seam (useMenuEditorHook)", () => {
     expect(useMenuEditorHook).toHaveBeenCalledWith({ menuId: "m1" });
   });
 
+  it("moves an item to a chosen parent or the top level from the keyboard controls", async () => {
+    const user = userEvent.setup();
+    const moveTo = vi.fn();
+    const controller = fakeController({ loading: false, items: MENU_WITH_NESTED_CHILD.menu.items, moveTo });
+    render(<MenuEditor {...host} menuId="m1" useMenuEditorHook={() => controller} />);
+
+    await user.click(screen.getByRole("button", { name: "Move to top level: Child" }));
+    expect(moveTo).toHaveBeenLastCalledWith({ from: [0, 0], to: [1], position: "after" });
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Choose a parent: Child" }), "leaf");
+    await user.click(screen.getByRole("button", { name: "Move to parent: Child" }));
+    expect(moveTo).toHaveBeenLastCalledWith({ from: [0, 0], to: [1], position: "inside" });
+  });
+
   it("shows save status and disables Save while saving", async () => {
     const user = userEvent.setup();
     const controller = fakeController({ loading: false, saving: true, message: "Saved · version 2", error: "Save failed" });

@@ -72,7 +72,7 @@ it.each([
   let saving!: Promise<boolean>;
   act(() => { saving = result.current.save(); });
   expect(saveProviderSettings).toHaveBeenCalledExactlyOnceWith({ id: "metrics", values: {
-    endpoint: "https://entered.test", region: "west", group: "", token: "new token",
+    endpoint: "https://entered.test", token: "new token",
   } });
   expect(result.current.saving).toBe(true);
   await act(async () => { pending.resolve(next); expect(await saving).toBe(expected); });
@@ -149,3 +149,27 @@ it("ignores a superseded settings read after switching plugin ids", async () => 
   expect(result.current.card).toEqual(next);
   expect(result.current.values).toEqual({});
 });
+
+it("reopens a field saved as empty as empty, not as the declared default", async () => {
+  const emptied: Card = { ...initialCard, fields: [{ ...initialCard.fields[0]!, value: "" }] };
+  const { result } = renderCard({ getProviderSettings: async () => emptied, saveProviderSettings: vi.fn() });
+  await waitFor(() => expect(result.current.card).toEqual(emptied));
+  expect(result.current.values).toEqual({ endpoint: "" });
+});
+
+it("sends the card's revision and, on a conflict, shows the latest values around the entries", async () => {
+  const [endpoint, region, , token] = initialCard.fields;
+  const first: Card = { ...initialCard, revision: "one", fields: [endpoint!, region!, token!] };
+  const latest: Card = { ...first, revision: "two", fields: [{ ...endpoint!, value: "https://two.test" }, region!, token!] };
+  const getProviderSettings = vi.fn<PluginsPort["getProviderSettings"]>().mockResolvedValueOnce(first).mockResolvedValue(latest);
+  const saveProviderSettings = vi.fn<PluginsPort["saveProviderSettings"]>().mockRejectedValue({ code: "PROVIDER_SETTINGS_CONFLICT" });
+  const { result } = renderCard({ getProviderSettings, saveProviderSettings });
+  await waitFor(() => expect(result.current.card).toEqual(first));
+  act(() => { result.current.setValue({ name: "token", value: "new token" }); });
+  await act(async () => { expect(await result.current.save()).toBe(false); });
+  expect(saveProviderSettings).toHaveBeenCalledExactlyOnceWith({ id: "metrics", values: { token: "new token" }, revision: "one" });
+  expect(result.current.card).toEqual(latest);
+  expect(result.current.values).toEqual({ endpoint: "https://two.test", region: "west", token: "new token" });
+  expect(result.current.error).toContain("changed elsewhere");
+});
+

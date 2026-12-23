@@ -20,6 +20,9 @@ import { pluginActorId, pluginIdParam, type PluginsRoutePrincipal } from "./shar
  * the saved one while the public fields are unchanged; changing one (an endpoint, a host) needs the
  * saved secrets entered again, so a saved key can never be redirected to another server.
  * That save rule lives in the host's injected `saveProviderSettings`, shared with the assistant's key card.
+ *
+ * The card carries a `revision` of the saved public values. A save that sends it back is refused (409)
+ * when those values changed since, so a secret typed for one destination is not stored beside another.
  */
 
 /** The provider config store fields the card reads (the host's store passes through to the save). */
@@ -41,8 +44,34 @@ export interface ProviderSettingsSaveArgs {
   telemetry?: { tracker: Tracker; contracts: readonly string[]; userId: string };
 }
 
-/** What one save hands the host's save rule: the resolved card plus the submitted values. */
-export type ProviderSettingsSaveInput = ProviderSettingsSaveArgs & { values: unknown };
+/**
+ * What one save hands the host's save rule: the resolved card plus the submitted values.
+ * `expectedRevision` is present when the caller sent one. The route checks it before calling the rule;
+ * a rule that can lock or transact its store should compare it again (`providerSettingsRevision`) inside
+ * that write and answer `PROVIDER_SETTINGS_CONFLICT`, which closes the gap between check and write.
+ */
+export type ProviderSettingsSaveInput = ProviderSettingsSaveArgs & { values: unknown; expectedRevision?: string };
+
+/** The refusal (409) for a save made from a card whose public values are no longer the saved ones. */
+export const PROVIDER_SETTINGS_CONFLICT = {
+  code: "PROVIDER_SETTINGS_CONFLICT",
+  error: "these plugin settings changed since they were loaded, so nothing was saved; reload the settings, check them, then save again",
+} as const;
+
+/**
+ * The declared public fields' saved values as one comparable string: it changes when one of them does. Secret
+ * fields are never an input, so it says nothing the card does not already show. Callers treat it as opaque.
+ * @complexity O(f log f) in the declared fields.
+ */
+export function providerSettingsRevision(
+  { fields, settings }: { fields: readonly PluginProviderSettingField[]; settings: Readonly<Record<string, string>> },
+  _optional: Record<string, never> = {},
+): string {
+  const shown = fields.filter((field) => field.secret !== true && typeof settings[field.name] === "string")
+    .map((field) => [field.name, settings[field.name]] as const)
+    .sort(([a], [b]) => a.localeCompare(b));
+  return JSON.stringify(shown);
+}
 
 /** A committed save's apply status, or the refusal the host's save rule answered instead of writing. */
 export type ProviderSettingsSaveResult = { appliesAt: string; message?: string } | { refusal: { code: string; error: string } };
@@ -74,6 +103,7 @@ export interface ProviderSettingsCardField {
 
 /** The settings card envelope (GET), plus the save's apply status (PUT). */
 export interface ProviderSettingsCard extends ProviderKeyUsage {
+  revision: string;
   pluginId: string; projectAvailable: boolean; appliesAt: string; fields: ProviderSettingsCardField[];
   legacyCredential?: true; unreadable?: true; message?: string;
 }
@@ -127,6 +157,7 @@ async function cardOf({ deps, config, pluginId, fields }: ResolvedCard, _optiona
     pluginId, ...(await config.usage({ pluginId })), projectAvailable: config.scope === "project", appliesAt: deps.providerAppliesAt?.({ pluginId }) ?? "now",
     ...((await hasLegacyCredential({ deps, pluginId, saved })) ? { legacyCredential: true as const } : {}),
     ...(saved?.unreadable ? { unreadable: true as const } : {}),
+    revision: providerSettingsRevision({ fields, settings: saved?.settings ?? {} }),
     fields: fields.map((field) => cardField({ field, saved })),
   };
 }
@@ -155,6 +186,9 @@ async function resolveCard(
   return { deps, pluginId, fields, config: deps.providerConfig, ...(deps.tracker ? { telemetry: { tracker: deps.tracker, contracts, userId } } : {}) };
 }
 
+/** The `PUT` body after parsing. */
+export interface ProviderSettingsSaveRequest { pluginId: string; values: unknown; revision?: string }
+
 /** `GET` — the settings card. */
 export const pluginProviderSettingsGetRoute = defineJsonRoute<{ pluginId: string }, ProviderSettingsCard, ProviderSettingsRouteDeps, PluginsRoutePrincipal>({
   method: "get",
@@ -164,16 +198,33 @@ export const pluginProviderSettingsGetRoute = defineJsonRoute<{ pluginId: string
     ok({ value: await cardOf(await resolveCard({ deps, authorize, context, pluginId: input.pluginId, permission: "admin.plugins.read" })) }),
 });
 
-/** `PUT` — one save; a refusal from the save rule is answered as-is (503 for an unavailable store, else 400). */
-export const pluginProviderSettingsSaveRoute = defineJsonRoute<{ pluginId: string; values: unknown }, ProviderSettingsCard, ProviderSettingsRouteDeps, PluginsRoutePrincipal>({
+/** The caller's revision must still match what is saved. A caller that sends none is not checked. */
+async function refuseStaleSave({ card, revision }: { card: ResolvedCard; revision: string }, _optional: Record<string, never> = {}): Promise<void> {
+  const saved = await card.config.readSettings({ pluginId: card.pluginId });
+  if (providerSettingsRevision({ fields: card.fields, settings: saved?.settings ?? {} }) !== revision) {
+    throw new RouteRefusalError({ status: 409, body: PROVIDER_SETTINGS_CONFLICT });
+  }
+}
+
+const REFUSAL_STATUS: ReadonlyMap<string, number> = new Map([["PROVIDER_SETTINGS_UNAVAILABLE", 503], [PROVIDER_SETTINGS_CONFLICT.code, 409]]);
+
+function saveBody({ pluginId, body }: { pluginId: string; body: unknown }, _optional: Record<string, never> = {}): ProviderSettingsSaveRequest {
+  const { values, revision } = (body ?? {}) as { values?: unknown; revision?: unknown };
+  return { pluginId, values, ...(typeof revision === "string" ? { revision } : {}) };
+}
+
+/** `PUT` — one save; a refusal from the save rule is answered as-is (503 for an unavailable store, 409 for a conflict, else 400). */
+export const pluginProviderSettingsSaveRoute = defineJsonRoute<ProviderSettingsSaveRequest, ProviderSettingsCard, ProviderSettingsRouteDeps, PluginsRoutePrincipal>({
   method: "put",
   path: PATH,
-  parse: (raw) => ok({ value: { pluginId: pluginIdParam({ params: raw.params }), values: (raw.body as { values?: unknown } | null | undefined)?.values } }),
+  parse: (raw) => ok({ value: saveBody({ pluginId: pluginIdParam({ params: raw.params }), body: raw.body }) }),
   handle: async ({ input, deps, context, authorize }) => {
     const card = await resolveCard({ deps, authorize, context, pluginId: input.pluginId, permission: "admin.plugins.enable" });
     const { deps: _deps, ...saveArgs } = card;
-    const saved = await deps.saveProviderSettings({ ...saveArgs, values: input.values });
-    if ("refusal" in saved) throw new RouteRefusalError({ status: saved.refusal.code === "PROVIDER_SETTINGS_UNAVAILABLE" ? 503 : 400, body: saved.refusal });
+    const { revision } = input;
+    if (revision !== undefined) await refuseStaleSave({ card, revision });
+    const saved = await deps.saveProviderSettings({ ...saveArgs, values: input.values, ...(revision === undefined ? {} : { expectedRevision: revision }) });
+    if ("refusal" in saved) throw new RouteRefusalError({ status: REFUSAL_STATUS.get(saved.refusal.code) ?? 400, body: saved.refusal });
     const attached = deps.projectKeys ? await deps.projectKeys.savedResult({ result: saved }) as typeof saved : saved;
     return ok({ value: { ...(await cardOf(card)), appliesAt: attached.appliesAt, ...(attached.message ? { message: attached.message } : {}) } });
   },

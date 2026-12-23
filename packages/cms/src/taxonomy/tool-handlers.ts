@@ -213,7 +213,7 @@ async function planAssistantMerge({ deps, ctx, input }: {
 }, _optional = {}) {
   const fromTermId = requireString({ input, key: "fromTermId" });
   const intoTermId = requireString({ input, key: "intoTermId" });
-  const hooks = deps.mergeTermHooks({ fromTermId, intoTermId, actorId: ctx.principal.id });
+  const hooks = deps.mergeTermHooks({ fromTermId, intoTermId, actorId: ctx.principal.id, actorKind: AGENT_TOOL_PRINCIPAL_KIND });
   const plan = await planMergeTerm({
     fromTermId,
     intoTermId,

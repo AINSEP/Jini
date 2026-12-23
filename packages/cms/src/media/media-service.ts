@@ -735,7 +735,12 @@ export async function updateMediaMetadata(
     const media = await buildMetadataEdit(required);
     const { applied } = await required.deps.mediaRepo.saveIfVersion({ record: media, ifVersion: media.version - 1 });
     if (applied) return { media };
-    if (required.input.expectedVersion !== undefined) throw new MediaVersionConflictError({ id: required.input.id });
+    if (required.input.expectedVersion !== undefined) {
+      const { workspaceId, id } = required.input;
+      // Read after the missed compare-and-set so the response describes the winning write.
+      const current = await required.deps.mediaRepo.findById({ workspaceId, id });
+      throw new MediaVersionConflictError({ id }, { currentVersion: current?.version ?? null });
+    }
   }
   throw new MediaConflictError({ message: `media '${required.input.id}' kept changing; re-read it and retry` });
 }

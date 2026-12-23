@@ -1,3 +1,5 @@
+import { VERSION_CONFLICT_CODE } from '@jini-ai/core/optimistic-concurrency';
+import { VERSION_CONFLICT_MESSAGE } from '../../shell/lib/version-conflict.js';
 import { AdminApiError } from '@jini-ai/core/admin-runtime';
 import type { AdminRedirect, AdminRedirectCreateInput, AdminRedirectHitStats, AdminRedirectImportResult, AdminRedirectsPort } from '../../core/ports/redirects.js';
 function createRedirectWriter(rows: Map<string, AdminRedirect>, validate: ((input: AdminRedirectCreateInput) => void) | undefined) {
@@ -74,8 +76,13 @@ export function createMemoryRedirectsApi(
     },
     async getRedirect({ id }) { return get(id); },
     async createRedirect(input, options = {}) { return create({ ...input, ...options }, 'manual'); },
-    async updateRedirect({ id }, patch = {}) {
+    async updateRedirect({ id }, { expectedVersion, ...patch } = {}) {
       const before = get(id);
+      if (expectedVersion !== undefined && expectedVersion !== before.version) {
+        throw new AdminApiError({ message: VERSION_CONFLICT_MESSAGE, status: 409 }, {
+          code: VERSION_CONFLICT_CODE, body: { currentVersion: before.version },
+        });
+      }
       const next = { ...before, ...patch };
       validateOrRejectRegex(next, patch.matchType);
       const row = Object.freeze({ ...next, version: before.version + 1 });

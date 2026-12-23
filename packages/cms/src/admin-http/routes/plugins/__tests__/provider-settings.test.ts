@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PluginProviderSettingField } from "@jini-ai/core/contracts/plugin-sdk";
 import {
-  pluginProviderSettingsGetRoute, pluginProviderSettingsSaveRoute,
+  pluginProviderSettingsGetRoute, pluginProviderSettingsSaveRoute, PROVIDER_SETTINGS_CONFLICT, providerSettingsRevision,
   type ProviderSettingsRecord, type ProviderSettingsRouteDeps, type ProviderSettingsStore,
 } from "../provider-settings.js";
 import { PRINCIPAL, raw, refusalOf, signal, WORKSPACE_ID } from "./helpers.js";
@@ -64,7 +64,7 @@ describe("plugin provider settings specs", () => {
     const d = deps({ providerConfig: store({ settings: { endpoint: "https://x", host: "" }, secretNames: ["apiKey"] }) });
     const result = await get(d.value, authorize);
     expect(calls).toEqual([{ permission: "admin.plugins.read" }]);
-    expect(result).toEqual({ ok: true, value: { pluginId: "obs", store: "project", usedByThisSite: true, usedBy: [], projectAvailable: true, appliesAt: "now", fields: [
+    expect(result).toEqual({ ok: true, value: { pluginId: "obs", store: "project", usedByThisSite: true, usedBy: [], projectAvailable: true, appliesAt: "now", revision: expect.any(String), fields: [
       { name: "endpoint", label: "Endpoint", hint: "https://…", secret: false, required: true, saved: true, value: "https://x" },
       { name: "host", label: "Host", default: "us", options: [{ value: "us", label: "US" }], allowCustom: true, secret: false, required: false, saved: false, value: "" },
       { name: "apiKey", label: "API key", secret: true, required: true, saved: true },
@@ -131,6 +131,32 @@ describe("plugin provider settings specs", () => {
     await expect(get(deps({ discoverPlugins: async () => { throw new Error("disk"); } }).value)).rejects.toThrow("disk");
     await expect(pluginProviderSettingsSaveRoute.handle({ input: { pluginId: "obs", values: {} }, deps: deps({ tracker: {} as never }).value, authorize: recorder().authorize })).rejects.toThrow(/no authenticated principal/);
   });
+});
+
+it("refuses a save made from a card whose public values changed, without calling the save rule", async () => {
+  const d = deps({ providerConfig: store({ settings: { endpoint: "https://two" }, secretNames: ["apiKey"] }) });
+  const revision = providerSettingsRevision({ fields: FIELDS, settings: { endpoint: "https://one" } });
+  const stale = () => pluginProviderSettingsSaveRoute.handle({ input: { pluginId: "obs", values: { apiKey: "key-for-one" }, revision }, deps: d.value, context: PRINCIPAL, authorize: recorder().authorize }, { signal });
+  expect(await refusalOf(stale)).toEqual({ status: 409, body: PROVIDER_SETTINGS_CONFLICT });
+  expect(d.saves).toEqual([]);
+});
+
+it("saves when the revision still matches, hands it to the save rule, and answers 409 if the rule finds a conflict", async () => {
+  const revision = providerSettingsRevision({ fields: FIELDS, settings: { endpoint: "https://one" } });
+  const saves: unknown[] = [];
+  const config = store({ settings: { endpoint: "https://one" }, secretNames: [] });
+  const save = (d: ProviderSettingsRouteDeps) => pluginProviderSettingsSaveRoute.handle({ input: { pluginId: "obs", values: {}, revision }, deps: d, context: PRINCIPAL, authorize: recorder().authorize }, { signal });
+  await save(deps({ providerConfig: config, saveProviderSettings: async (args) => { saves.push(args); return { appliesAt: "now" }; } }).value);
+  expect(saves).toMatchObject([{ expectedRevision: revision }]);
+  const raced = deps({ providerConfig: config, saveProviderSettings: async () => ({ refusal: PROVIDER_SETTINGS_CONFLICT }) });
+  expect(await refusalOf(() => save(raced.value))).toMatchObject({ status: 409 });
+});
+
+it("builds the revision from public values only and parses it from the body only when it is text", () => {
+  const settings = { endpoint: "https://one" };
+  expect(providerSettingsRevision({ fields: FIELDS, settings: { ...settings, apiKey: "anything" } })).toBe(providerSettingsRevision({ fields: FIELDS, settings }));
+  expect(pluginProviderSettingsSaveRoute.parse(raw({ pluginId: "obs" }, { values: {}, revision: "r" }))).toEqual({ ok: true, value: { pluginId: "obs", values: {}, revision: "r" } });
+  expect(pluginProviderSettingsSaveRoute.parse(raw({ pluginId: "obs" }, { values: {}, revision: 1 }))).toStrictEqual({ ok: true, value: { pluginId: "obs", values: {} } });
 });
 
 it("saves settings declared without provider contracts and records an empty telemetry contract list", async () => {

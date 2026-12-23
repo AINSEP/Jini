@@ -299,7 +299,7 @@ it("renames the intended row with Enter, preserves its extension, and exposes th
   expect(fireEvent.keyDown(input, { key: "Enter" })).toBe(false);
   expect(await screen.findByRole("button", { name: "Saving…" })).toBeDisabled();
   expect(editor.getByRole("button", { name: "Cancel" })).toBeDisabled();
-  expect(port.renameDocument).toHaveBeenCalledExactlyOnceWith({ target: { id: "guide/1" }, input: { title: "Operations handbook" } });
+  expect(port.renameDocument).toHaveBeenCalledExactlyOnceWith({ target: { id: "guide/1" }, input: { title: "Operations handbook", expectedVersion: guide.version } });
   await act(async () => { renameReply.resolve(); });
   expect(await screen.findByRole("button", { name: "Operations handbook.md" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Field guide.md" })).toBeNull();
@@ -329,7 +329,7 @@ it("cancels inline rename on Escape or Cancel and supports saving a new draft by
   await rename();
   fireEvent.change(screen.getByRole("textbox", { name: "New name" }), { target: { value: "Published guide" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  await waitFor(() => expect(port.renameDocument).toHaveBeenCalledExactlyOnceWith({ target: { id: "guide/1" }, input: { title: "Published guide" } }));
+  await waitFor(() => expect(port.renameDocument).toHaveBeenCalledExactlyOnceWith({ target: { id: "guide/1" }, input: { title: "Published guide", expectedVersion: guide.version } }));
   await act(async () => { renameReply.resolve(); });
   expect(await screen.findByRole("button", { name: "Published guide.md" })).toBeInTheDocument();
 });

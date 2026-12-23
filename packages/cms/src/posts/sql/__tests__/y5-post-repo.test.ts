@@ -67,7 +67,7 @@ test("row codecs preserve absent ext, nullable theme override, scheduling and ac
   expect(revision.state_json).toBe(JSON.stringify(row));
   expect(revision.content_hash).toBe(hashJsonText(revision.state_json));
   expect(revision.actor_kind).toBe("agent");
-  expect(toRevisionRecord({ row: { ...revision, actor_kind: "agent" } as Parameters<typeof toRevisionRecord>[0]["row"] }).stateJson).toEqual(row);
+  expect(toRevisionRecord({ row: { ...revision, actor_kind: "agent" } as Parameters<typeof toRevisionRecord>[0]["row"] })).toMatchObject({ stateJson: row, actorKind: "agent" });
 });
 
 test("memory and SQL agree on saved rows, stable HTML keysets and revision/autosave CAS", async () => {

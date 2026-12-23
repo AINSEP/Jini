@@ -153,6 +153,24 @@ describe('plugin identity (owner 2026-10-09)', () => {
     expect(pkg.peerDependenciesMeta['@jini-ai/core']?.optional).not.toBe(true);
   });
 
+  it('never treats an installed manifest it cannot read as claiming no id', async () => {
+    let failures = 0;
+    const filesystem = { ...ports.filesystem, readFile: (async (file: string, encoding: 'utf8') => {
+      if (failures > 0 && file.includes(`${path.sep}github${path.sep}package${path.sep}`)) {
+        failures -= 1;
+        throw Object.assign(new Error('Read failed.'), { code: 'EIO' });
+      }
+      return ports.filesystem.readFile(file, encoding);
+    }) as typeof ports.filesystem.readFile };
+    const { install, events } = await fixture({ filesystem });
+    await install('github', 'jini/github');
+    failures = 1;
+    await expect(install('alias', 'jini/github')).rejects.toMatchObject({ code: 'PLUGIN_ID_CONFLICT' });
+    failures = Number.POSITIVE_INFINITY;
+    await expect(install('other', 'vendor/other')).rejects.toMatchObject({ code: 'IDENTITY_UNVERIFIABLE' });
+    expect(events.filter(event => event.message.startsWith("Plugin 'github': its installed plugin.json could not be read (EIO)"))).toHaveLength(1);
+  });
+
   it.each(['json', 'identity', 'missing'])('isolates a broken %s manifest during real publication', async kind => {
     const { layout, install, events } = await fixture();
     const broken = path.join(layout.forWorkspace({ workspaceId: 'site' }).pluginPackagesDir({ pluginId: 'broken' }), 'b'.repeat(64));

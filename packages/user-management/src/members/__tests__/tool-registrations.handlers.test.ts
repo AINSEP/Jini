@@ -172,12 +172,12 @@ describe("members_get_by_id", () => {
 });
 
 describe("members_delete", () => {
-  it("moves the member to Trash through the bound removal port with the operator as actor", async () => {
+  it("moves the member to Trash and records the actor vouched for by the tool channel", async () => {
     const calls: Parameters<RemoveEntity>[0][] = [];
     const removeMember: RemoveEntity = async (args) => { calls.push(args); return { ok: true, version: 4 }; };
     const h = harness({ rows: [member("m1", { name: "One" })] }, { removeMember });
     expect(await tool(h, "members_delete").handler(ctxFor({ memberId: "m1" }))).toEqual({ deleted: true });
-    expect(calls).toEqual([{ workspaceId: "w", id: "m1", display: { title: "m1@example.test", subtitle: "One" }, at: nowIso, expectedVersion: 3, actor: { principalId: "owner" } }]);
+    expect(calls).toEqual([{ workspaceId: "w", id: "m1", display: { title: "m1@example.test", subtitle: "One" }, at: nowIso, expectedVersion: 3, actor: { principalId: "owner", recorded: { id: "owner", kind: "agent" } } }]);
   });
 
   it("refuses when no Trash port is bound, and does not call Trash for a cancelled run", async () => {

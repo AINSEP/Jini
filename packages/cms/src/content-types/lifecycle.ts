@@ -40,6 +40,13 @@ export interface LifecycleTransitionInput {
   principalKind?: ActorPrincipalKind;
 }
 
+/** API keys have no equivalent kind in the event contract. */
+function lifecycleActor(input: LifecycleTransitionInput) {
+  const kind = input.principalKind;
+  if (!kind || kind === "api_key") return {};
+  return { actor: { id: input.actorId, kind } };
+}
+
 /** Saves a lifecycle transition and its revision in one transaction. The built-in adapters check
  *  the version at the update, since a transaction's read alone may leave the row unlocked. */
 async function persistLifecycleTransition(
@@ -131,7 +138,7 @@ export async function deprecateContentType(
   const result = await transitionReversible({ ...required, action: "deprecate", status: "deprecated" });
   if (!result.ok) return result;
 
-  await deps.outbox.enqueue({ name: "content_type.deprecated", payload: { workspaceId: input.workspaceId, key: input.key } });
+  await deps.outbox.enqueue({ name: "content_type.deprecated", ...lifecycleActor(input), payload: { workspaceId: input.workspaceId, key: input.key } });
 
   return result;
 }
@@ -213,7 +220,7 @@ export async function tombstoneContentType(
   // touches nothing, and a failed teardown leaves only unused indexes on an already-terminal type.
   await deps.indexProvisioner.tearDownAllIndexesForContentType({ workspaceId: input.workspaceId, contentTypeKey: input.key });
 
-  await deps.outbox.enqueue({ name: "content_type.tombstoned", payload: { workspaceId: input.workspaceId, key: input.key } });
+  await deps.outbox.enqueue({ name: "content_type.tombstoned", ...lifecycleActor(input), payload: { workspaceId: input.workspaceId, key: input.key } });
 
   return { ok: true, value: { contentType: updated } };
 }

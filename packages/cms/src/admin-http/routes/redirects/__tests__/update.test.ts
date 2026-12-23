@@ -32,6 +32,17 @@ describe("redirectUpdateRoute", () => {
     expect(result.value.data).toMatchObject({ id: "red-1", toTarget: "/next", override: false, priority: 0, version: 2 });
   });
 
+  it("refuses a stale patch and reports the current version", async () => {
+    const deps = await seeded();
+    expect(await refusalOf(() => call({ expectedVersion: "1" }, deps)))
+      .toMatchObject({ status: 400, body: { code: "REDIRECT_VALIDATION_ERROR" } });
+    expect(await call({ expectedVersion: 1, toTarget: "/newer" }, deps)).toMatchObject({ value: { data: { version: 2 } } });
+    expect(await refusalOf(() => call({ expectedVersion: 1, toTarget: "/stale" }, deps)))
+      .toMatchObject({ status: 409, body: { code: "VERSION_CONFLICT", currentVersion: 2 } });
+    expect(await deps.repo.findById({ workspaceId: WORKSPACE_ID, id: "red-1" }))
+      .toMatchObject({ version: 2, toTarget: "/newer" });
+  });
+
   it("maps the chokepoint's errors to the same status/code pairs", async () => {
     // Typed chokepoint refusals keep their own message, carry no incident id and record nothing.
     const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });

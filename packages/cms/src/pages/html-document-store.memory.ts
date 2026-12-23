@@ -1,3 +1,4 @@
+import { postEventActor } from "../posts/post-write-effects.js";
 import type { PagesHtmlDocumentStoreDeps } from "./html-document-store.js";
 import type { PageHtmlInverse, PagesHtmlDocumentStoreScope, PluginEmbedDiagnostic } from "@jini-ai/core/contracts/site/page-html-store";
 import { nowIso as clockNowIso } from "@jini-ai/core/primitives";
@@ -64,6 +65,7 @@ export class InMemoryPagesHtmlDocumentStore {
     { scope, deps }: { scope: PagesHtmlDocumentStoreScope; deps: { repo: PostRepoPort; clock: ClockPort; entryRefsRepo?: EntryRefsRepoPort; outbox?: OutboxPort; allowedKinds?: ReadonlySet<PostKind>; validatePluginEmbeds?: PagesHtmlDocumentStoreDeps["validatePluginEmbeds"]; widgetSlugLookup?: WidgetSlugLookupPort; reportUnindexedRef: PagesHtmlDocumentStoreDeps["reportUnindexedRef"]; restoredEntryRefs: PagesHtmlDocumentStoreDeps["restoredEntryRefs"] } },
     _optional = {},
   ) {
+    postEventActor({ actorId: scope.actorId, actor: scope.actor });
     this.scope = scope;
     this.deps = deps;
     this.allowedKinds = deps.allowedKinds ?? new Set(["page"]);

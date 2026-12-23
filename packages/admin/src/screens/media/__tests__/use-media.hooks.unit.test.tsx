@@ -51,10 +51,10 @@ it("An oversized video never reaches FileReader.", async () => {
   expect(result.current.uploading).toBe(false);
 });
 
-function mediaHookSetup({ deps = {} }: { deps?: Partial<MediaDependencies["deps"]> }, _optional = {}) {
+function mediaHookSetup({ deps = {}, trashMedia }: { deps?: Partial<MediaDependencies["deps"]>; trashMedia?: MediaDependencies["port"]["trashMedia"] }, _optional = {}) {
   const store = createFakeMediaPort();
   const uploadMedia = vi.fn(store.uploadMedia);
-  const port = { ...store, uploadMedia, listMediaGrid: vi.fn<MediaDependencies["port"]["listMediaGrid"]>() };
+  const port = { ...store, uploadMedia, ...(trashMedia ? { trashMedia } : {}), listMediaGrid: vi.fn<MediaDependencies["port"]["listMediaGrid"]>() };
   const readFileAsBase64 = vi.fn(async (_required: { file: File }) => "YXNzZXQ=");
   const sizeRefusalFromError = vi.fn<MediaDependencies["deps"]["sizeRefusalFromError"]>(() => null);
   const list: ReturnType<MediaDependencies["hooks"]["useGridPages"]> = {
@@ -243,4 +243,23 @@ it("applies the picker's type and size limits to files handed over by a drop", a
   await act(() => result.current.upload());
   expect(uploadMedia).toHaveBeenCalledTimes(1);
   expect(result.current.uploadOpen).toBe(false);
+});
+
+it("limits simultaneous bulk Trash requests to four", async () => {
+  const fixture = createFakeMediaPort();
+  const { media } = await fixture.uploadMedia({ filename: "image.png", contentType: "image/png", dataBase64: "eA==" });
+  const items = Array.from({ length: 6 }, (_, index) => ({ ...media, id: String(index) }));
+  const completions: (() => void)[] = [];
+  const trashMedia = vi.fn((id: string) => new Promise<{ media: typeof media }>(resolve => {
+    completions.push(() => resolve({ media: { ...media, id } }));
+  }));
+  const { result } = mediaHookSetup({ trashMedia });
+  const done = result.current.trashMany!(items);
+  expect(trashMedia).toHaveBeenCalledTimes(4);
+  await act(async () => { completions.splice(0).forEach(complete => complete()); });
+  expect(trashMedia).toHaveBeenCalledTimes(6);
+  await act(async () => {
+    completions.forEach(complete => complete());
+    await expect(done).resolves.toEqual([]);
+  });
 });

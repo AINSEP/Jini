@@ -24,6 +24,7 @@ export const PLUGINS_DICT_PART_17: Record<string, Record<string, string>> = {
     "Saved — leave blank to keep": "บันทึกแล้ว — เว้นว่างไว้เพื่อคงค่าเดิม",
     "failed to load plugin settings": "โหลดการตั้งค่าปลั๊กอินไม่สำเร็จ",
     "failed to save plugin settings": "บันทึกการตั้งค่าปลั๊กอินไม่สำเร็จ",
+    "These settings were changed elsewhere, so nothing was saved. Your entries are kept, and the other fields now show the latest saved values. Check them, then save again.": "การตั้งค่านี้ถูกเปลี่ยนจากที่อื่น จึงไม่มีการบันทึกใด ๆ ข้อมูลที่คุณกรอกยังคงอยู่ และช่องอื่นแสดงค่าที่บันทึกล่าสุดแล้ว ตรวจสอบแล้วบันทึกอีกครั้ง",
     "Custom…": "กำหนดเอง…",
     "Custom {label}": "{label} แบบกำหนดเอง",
     // Agent Plugin compatibility, dependents and explicit update (2026-10-21).

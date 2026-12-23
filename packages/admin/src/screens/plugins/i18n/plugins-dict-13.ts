@@ -24,6 +24,7 @@ export const PLUGINS_DICT_PART_13: Record<string, Record<string, string>> = {
     "Saved — leave blank to keep": "Mentve — hagyd üresen a megtartáshoz",
     "failed to load plugin settings": "nem sikerült betölteni a bővítmény beállításait",
     "failed to save plugin settings": "nem sikerült menteni a bővítmény beállításait",
+    "These settings were changed elsewhere, so nothing was saved. Your entries are kept, and the other fields now show the latest saved values. Check them, then save again.": "Ezeket a beállításokat máshol módosították, ezért semmi nem lett mentve. A beírt adatok megmaradtak, a többi mező pedig a legutóbb mentett értékeket mutatja. Ellenőrizze őket, majd mentsen újra.",
     "Custom…": "Egyéni…",
     "Custom {label}": "Egyéni {label}",
     // Agent Plugin compatibility, dependents and explicit update (2026-10-21).

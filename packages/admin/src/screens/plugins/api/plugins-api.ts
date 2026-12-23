@@ -27,10 +27,11 @@ export function createPluginsApi({ request, workspaceId }: PluginsApiDeps, _opti
     /** PLUGIN_PROVIDER_SETTINGS (2026-10-26) — a provider plugin's declared settings card. */
     getPluginProviderSettings: ({ pluginId }: { pluginId: string }, _optional: Record<string, never> = {}) =>
       request<AdminPluginProviderSettings>({ path: `/workspaces/${workspaceId}/plugins/${encodeURIComponent(pluginId)}/provider-settings` }),
-    /** Saves and reapplies card values; a blank secret keeps the saved one. */
-    savePluginProviderSettings: ({ pluginId, values }: { pluginId: string; values: Record<string, string> }, _optional: Record<string, never> = {}) =>
+    /** Saves and reapplies card values; a blank secret keeps the saved one. With the card's `revision`
+     *  the server refuses (409) a save made from values that have since changed. */
+    savePluginProviderSettings: ({ pluginId, values, revision }: { pluginId: string; values: Record<string, string>; revision?: string | undefined }, _optional: Record<string, never> = {}) =>
       request<AdminPluginProviderSettings>({ path: `/workspaces/${workspaceId}/plugins/${encodeURIComponent(pluginId)}/provider-settings` }, { init: {
-        method: "PUT", body: JSON.stringify({ values }),
+        method: "PUT", body: JSON.stringify({ values, revision }),
       } }),
     setPluginEnabled: ({ pluginId, enabled }: { pluginId: string; enabled: boolean }, _optional: Record<string, never> = {}) =>
       request<{ plugin: { id: string; version: string; enabled: boolean; updatedAt: string }; changeSetId: string } & Pick<AdminPluginSetEnabledEnvelope, "publisherChange">>(

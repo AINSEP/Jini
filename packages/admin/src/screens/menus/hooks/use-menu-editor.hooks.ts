@@ -50,6 +50,9 @@ interface MenuEditorDependencies {
   clipboard?: MenuEditorClipboard;
   /** Draft item IDs retain their browser UUID / timestamp fallback with controllable entropy. */
   itemIdSource?: MenuItemIdSource;
+  /** The server's nesting limit, when the host changed it (`TreeValidationLimits.maxDepth`);
+   *  defaults to `ADMIN_MENU_DEFAULT_MAX_DEPTH`. */
+  maxDepth?: number;
 }
 
 export interface MenuEditorController {
@@ -81,6 +84,7 @@ export interface MenuEditorController {
   changeAt: (required: { path: number[]; fn: (item: AdminMenuItem) => AdminMenuItem }, optional?: Record<string, never>) => void;
   removeAt: (required: { path: number[] }, optional?: Record<string, never>) => void;
   addChildAt: (required: { path: number[] }, optional?: Record<string, never>) => void;
+  moveTo?: (required: { from: number[]; to: number[]; position: "before" | "inside" | "after" }) => void;
   moveAt: (required: { path: number[]; direction: -1 | 1 }, optional?: Record<string, never>) => void;
   addRootItem: () => void;
   save: () => Promise<void>;
@@ -96,6 +100,8 @@ export interface MenuEditorController {
    * comment.
    */
   saving: boolean;
+  /** The nesting limit the move and add-child controls respect; absent means the server default. */
+  maxDepth?: number | undefined;
   /** Bound translator — `MenuEditor.tsx`'s only source of UI copy; see this file's own header. */
   t: Translate;
 }
@@ -287,7 +293,7 @@ function useMenuRefresh(editor: MenuRefreshArgs): void {
 }
 
 export function useMenuEditor(
-  { menuId, dependencies: { port, navigate, t, kit, clipboard, itemIdSource = { crypto: globalThis.crypto, nowMs: Date.now, random: Math.random } } }: { menuId: string | null; dependencies: MenuEditorDependencies },
+  { menuId, dependencies: { port, navigate, t, kit, clipboard, itemIdSource = { crypto: globalThis.crypto, nowMs: Date.now, random: Math.random }, maxDepth } }: { menuId: string | null; dependencies: MenuEditorDependencies },
   _optional = {},
 ): MenuEditorController {
   const { useMenuEditorState, useMenuFieldActions, useMenuItemActions, useMenuCopyEmbed, useMenuSave, useCachedLoader, useDirtyGuard, useFetchQuery } = kit;
@@ -308,11 +314,11 @@ export function useMenuEditor(
   useMenuRefresh({ menuId, state, isDirty, hydrated, saving, saveEpoch, port, kit, navigate, t });
   const copyHtmlEmbed = useMenuCopyEmbed({ state, menuId, activeMenuIdRef, clipboard, t, kit });
   const fields = useMenuFieldActions({ state, isNew, kit, pageChoices });
-  const tree = useMenuItemActions({ state, itemIdSource });
+  const tree = useMenuItemActions({ state, itemIdSource }, { maxDepth });
   return {
     reload: () => setAttempt((count) => count + 1),
     pageChoices, copyHtmlEmbed, copyFeedback: state.copyFeedback, isNew, menu, title, setTitle: fields.changeTitle, slug,
     setSlug: fields.changeSlug, items, mode, changeMode: fields.changeMode, html, setHtml: state.setHtml, message: state.message,
-    error: state.error, loading: state.loading, confirmLeave, ...tree, save, saving, t,
+    error: state.error, loading: state.loading, confirmLeave, ...tree, save, saving, maxDepth, t,
   };
 }

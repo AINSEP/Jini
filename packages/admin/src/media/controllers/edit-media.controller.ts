@@ -1,4 +1,6 @@
 import { createControllerStore, describeApiError } from '@jini-ai/core/admin-runtime';
+import { isEditConflict } from "../../core/edit-conflict.js";
+import { VERSION_CONFLICT_MESSAGE } from "../../shell/lib/version-conflict.js";
 import type { MediaApiPort } from '../ports.js';
 import type { MediaAsset, MediaMetadataPatch, UploadInput } from '../models.js';
 import { diffMediaMetadata, canReplaceMedia } from '../rules.js';
@@ -21,7 +23,7 @@ function createMediaSavePerformer(
       return true;
     } catch (error) {
       store.set({
-        patch: { error: describeApiError({ e: error, fallback: 'Failed to save media metadata' }) },
+        patch: { error: isEditConflict(error) ? VERSION_CONFLICT_MESSAGE : describeApiError({ e: error, fallback: 'Failed to save media metadata' }) },
       });
     } finally {
       store.set({ patch: { saving: false } });
@@ -57,7 +59,7 @@ export function createEditMediaController(
     async save(_required: Record<string, never> = {}, _optional: Record<string, never> = {}) {
       const patch = diffMediaMetadata({ item: baseline, draft: store.getSnapshot().draft });
       if (Object.keys(patch).length === 0) return true;
-      return perform(() => api.update({ id: item.id, patch }, { signal: store.signal }));
+      return perform(() => api.update({ id: item.id, patch: { ...patch, expectedVersion: baseline.version } }, { signal: store.signal }));
     },
     async replace({ upload }: { upload: UploadInput }, _optional: Record<string, never> = {}) {
       if (!canReplaceMedia({ api })) {

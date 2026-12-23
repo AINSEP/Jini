@@ -1,8 +1,13 @@
-.jini-scheduler { max-width: 64rem; margin-inline: auto; padding: 1.5rem; color: CanvasText; }
+.jini-scheduler { container-type: inline-size; max-width: 64rem; margin-inline: auto; padding: 1.5rem; color: CanvasText; }
 .jini-scheduler header, .jini-scheduler li, .jini-scheduler form div { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
 .jini-scheduler header h2, .jini-scheduler header h3, .jini-scheduler li strong { margin-inline-end: auto; }
 .jini-scheduler ul, .jini-scheduler ol { padding: 0; }
 .jini-scheduler li { padding-block: .75rem; border-bottom: 1px solid color-mix(in srgb, CanvasText 20%, Canvas); }
+/* Keep the actions together; the task name yields space first. */
+.jini-scheduler [data-list] > li { flex-wrap: nowrap; gap: clamp(.25rem, 2cqi, .75rem); }
+.jini-scheduler [data-list] > li > strong { flex: 1 1 auto; }
+.jini-scheduler [data-list] > li > :is(strong, span) { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jini-scheduler [data-list] > li > button { flex: none; white-space: nowrap; }
 .jini-scheduler form, .jini-scheduler aside { padding: 1rem; background: color-mix(in srgb, CanvasText 5%, Canvas); border-radius: .5rem; }
 .jini-scheduler label { display: grid; gap: .25rem; margin-block: .65rem; max-width: 32rem; }
 .jini-scheduler label[hidden] { display: none; }

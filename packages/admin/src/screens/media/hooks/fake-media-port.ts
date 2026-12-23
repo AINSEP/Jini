@@ -1,3 +1,6 @@
+import { AdminApiError } from "@jini-ai/core/admin-runtime";
+import { VERSION_CONFLICT_CODE } from "@jini-ai/core/optimistic-concurrency";
+import { VERSION_CONFLICT_MESSAGE } from "../../../shell/lib/version-conflict.js";
 import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
 import { asciiSlug } from "../../../shell/lib/ascii-slug.js";
 import { trimChars } from "@jini-ai/core/primitives";
@@ -83,9 +86,15 @@ export function createFakeMediaPort(options: FakeMediaPortOptions = {}): MediaPo
       return { media: created };
     },
 
-    async updateMedia({ id }, options = {}) {
+    async updateMedia({ id }, { expectedVersion, ...patch } = {}) {
       const { index, current } = locate(id);
-      const updated: AdminMedia = Object.assign({}, current, options);
+      if (expectedVersion !== undefined && expectedVersion !== current.version) {
+        throw new AdminApiError({ message: VERSION_CONFLICT_MESSAGE, status: 409 }, {
+          code: VERSION_CONFLICT_CODE, body: { currentVersion: current.version },
+        });
+      }
+      const version = Object.keys(patch).length === 0 ? current.version : current.version + 1;
+      const updated: AdminMedia = Object.assign({}, current, patch, { version });
       items[index] = updated;
       return { media: updated };
     },

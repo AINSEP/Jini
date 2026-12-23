@@ -214,7 +214,14 @@ export interface ListRedirectsFilter {
 /** Validation / safety failures raised by the redirects chokepoint. */
 export class RedirectNotFoundError extends Error {}
 export { RedirectValidationError } from "../core/redirect-wildcard-cap.js";
-export class RedirectConflictError extends Error {}
+export class RedirectConflictError extends Error {
+  readonly currentVersion: number | undefined;
+
+  constructor(message?: string, options: ErrorOptions & { currentVersion?: number } = {}) {
+    super(message, options);
+    this.currentVersion = options.currentVersion;
+  }
+}
 /** Raised when a create/update would introduce a cycle that cannot be collapsed. */
 export class RedirectLoopError extends Error {}
 /**

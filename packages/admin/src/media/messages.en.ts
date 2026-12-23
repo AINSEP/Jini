@@ -1,3 +1,5 @@
+import { VERSION_CONFLICT_MESSAGE } from "../shell/lib/version-conflict.js";
+
 export const mediaMessagesEn = {
   media: 'Media',
   all: 'All',
@@ -16,6 +18,7 @@ export const mediaMessagesEn = {
   purge: 'Delete permanently',
   purgeWarning: 'This permanently deletes the file. This cannot be undone.',
   edit: 'Edit metadata',
+  editConflict: VERSION_CONFLICT_MESSAGE,
   preview: 'View larger',
   replace: 'Replace file',
   unavailable: 'Provider service unavailable',
@@ -43,4 +46,4 @@ export const mediaMessagesEn = {
   move: 'Move',
 } as const;
 /** The library's text by key, in any language. */
-export type MediaMessages = Readonly<Record<keyof typeof mediaMessagesEn, string>>;
+export type MediaMessages = Readonly<Record<Exclude<keyof typeof mediaMessagesEn, "editConflict">, string> & { editConflict?: string }>;

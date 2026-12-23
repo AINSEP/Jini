@@ -1,5 +1,5 @@
 import type { DocumentsUi, OfficeBridge } from './ports.js';
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type ComponentProps, type ReactNode } from 'react';
 import type { LibraryBridge } from './ports.js';
 import type { DeckSummary } from '../../slides.js';
 import { libraryFileHref } from './ports.js';
@@ -58,16 +58,28 @@ function PresentationDropStatus({ ui, drop }: { drop: ReturnType<typeof usePrese
   </>;
 }
 
+function DeckImportArea({ ui, drop }: { ui: DocumentsUi; drop: ReturnType<typeof usePresentationDrop> }) {
+  const { useT, FileDropHint } = ui;
+  const t = useT();
+  return <div className="jini-office-deck-drop" data-over={drop.over || undefined}>
+    <FileDropHint label={t('Drop PowerPoint (.pptx) files')} over={drop.over} busy={drop.busy} />
+  </div>;
+}
+
 function DeckList({ ui, useDeckListHook = useDeckList, usePresentationDropHook = usePresentationDrop, bridge }: { bridge: OfficeBridge } & { ui: DocumentsUi; useDeckListHook?: typeof useDeckList; usePresentationDropHook?: typeof usePresentationDrop }) {
-  const { useT, PageHeading, IconButton, FileDropHint, EmptyState } = ui;
+  const { useT, PageHeading, Glyph, EmptyState } = ui;
   const t = useT();
   const { value: decks, error } = useDeckListHook(bridge.decks);
   const { library } = bridge;
   const drop = usePresentationDropHook(ui, library);
   const [creating, setCreating] = useState(false);
   return <section className="jini-office-deck-list" {...drop.handlers}>
-    <PageHeading title={t('Slides')} actions={<IconButton className="jini-office-button is-primary" label={t('New deck')} icon="add-line" onClick={() => setCreating(true)} />} />
-    {library && <FileDropHint label={t('Drop PowerPoint (.pptx) files')} over={drop.over} busy={drop.busy} />}
+    <PageHeading title={t('Slides')} actions={
+      <button type="button" className="jini-office-button is-primary jini-office-new-deck" onClick={() => setCreating(true)}>
+        <Glyph name="add-line" />{t('New deck')}
+      </button>
+    } />
+    {library && <DeckImportArea ui={ui} drop={drop} />}
     {error && <p role="alert">{t(error)}</p>}
     <PresentationDropStatus ui={ui} drop={drop} />
     {library && <ImportedPresentations ui={ui} library={library} />}
@@ -93,10 +105,11 @@ function useLeaveSaves(bridge?: OfficeBridge) {
   return { failure, bridge: observed };
 }
 
-export default function SlidesPage({ ui, bridge: hostBridge, itemId, onRequestDelete, editor, useLeaveSavesHook = useLeaveSaves }: {
+export default function SlidesPage({ ui, bridge: hostBridge, itemId, onRequestDelete, editor, headingLevel, useLeaveSavesHook = useLeaveSaves }: {
   bridge?: OfficeBridge; itemId?: string; ui: DocumentsUi;
   /** Replaces the editor layout, like `DeckEditor` children. */
   editor?: ReactNode;
+  headingLevel?: ComponentProps<typeof DeckEditor>["headingLevel"];
   useLeaveSavesHook?: typeof useLeaveSaves;
 } & Pick<DeckDeleteControls, 'onRequestDelete'>) {
   const { useT, usePageHash } = ui;
@@ -106,7 +119,7 @@ export default function SlidesPage({ ui, bridge: hostBridge, itemId, onRequestDe
   if (!bridge) return <p role="status">{t('Slides are unavailable.')}</p>;
   const routedId = deckIdFromHash(hash);
   const item = itemId ?? routedId;
-  const page = item ? <DeckEditor ui={ui} key={item} bridge={bridge} id={item} onRequestDelete={onRequestDelete} presentation={item === routedId ? presentationFromHash(hash) : undefined}>{editor}</DeckEditor>
+  const page = item ? <DeckEditor ui={ui} headingLevel={headingLevel} key={item} bridge={bridge} id={item} onRequestDelete={onRequestDelete} presentation={item === routedId ? presentationFromHash(hash) : undefined}>{editor}</DeckEditor>
     : <DeckList ui={ui} bridge={bridge} />;
   return <>
     {failure && <p role="alert">{leaveSaveText({ ...failure, t })}</p>}
