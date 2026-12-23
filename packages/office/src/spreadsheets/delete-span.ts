@@ -1,4 +1,4 @@
-import type { IWorkbookData, IWorksheetData } from '@univerjs/core';
+import type { ICellData, IWorkbookData, IWorksheetData } from '@univerjs/core';
 import { OfficeError } from '../core/errors.js';
 import { eachFormula, gridTab, sameName } from './layout.js';
 import { checkCoordinates } from './limits.js';
@@ -104,7 +104,7 @@ function shiftCells(tab: Tab, span: Span) {
     tab.rowData = shiftKeys(tab.rowData, span);
     return;
   }
-  tab.cellData = Object.fromEntries(Object.entries(tab.cellData ?? {}).map(([row, cells]) => [row, shiftKeys(cells, span)]));
+  tab.cellData = Object.fromEntries(Object.entries(tab.cellData ?? {}).map(([row, cells]) => [row, shiftKeys<ICellData>(cells, span)]));
   tab.columnData = shiftKeys(tab.columnData, span);
 }
 

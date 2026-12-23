@@ -237,7 +237,7 @@ function summarizeSpanDeletion(lines: 'rows' | 'columns'): ToolApprovalFormatter
     : 'Delete these columns and move the columns after them left. A chart that plots any of these columns is removed.';
   return ({ input }) => {
     const data = z.looseObject({ sheet: sheetName, revision: z.number(), [lines]: z.string() }).parse(input);
-    return { summary, facts: [{ label: 'Worksheet', value: data.sheet },
+    return { summary, facts: [{ label: 'Worksheet', value: String(data.sheet) },
       { label: lines === 'rows' ? 'Rows' : 'Columns', value: String(data[lines]) }, { label: 'Revision', value: String(data.revision) }] };
   };
 }
