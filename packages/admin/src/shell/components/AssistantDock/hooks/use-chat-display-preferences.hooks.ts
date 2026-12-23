@@ -42,7 +42,7 @@ export interface SavedPreferenceStore<T> {
  * The optimistic-then-stored flow behind the dock's saved choices. A change shows at once and is
  * saved. When the latest save succeeds, the first read begun after it replaces the optimistic copy
  * whatever it says, so a store that adjusted the value, or a write made elsewhere, is not hidden.
- * A failed last save keeps the choice on screen.
+ * A failed save restores the last saved choice and exposes the failure to the dock.
  * @param input.name - The choice's name; with `namespace` it forms the query key.
  * @param input.store - Stable load, save and change-feed functions.
  * @complexity O(1) per change.
@@ -58,7 +58,7 @@ export function useSavedPreference<T>(
   const scope = useMemo(() => ({
     active: false, requested: null as T | null, request: 0, savedAt: Number.POSITIVE_INFINITY,
   }), [queryKey]);
-  const queues = useRef(new Map<string, Promise<void>>());
+  const queues = useRef(new Map<string, Promise<T>>());
   const queueKey = JSON.stringify(queryKey);
   const reads = useRef(0);
   const fetchStored = useCallback(async () => {
@@ -97,20 +97,28 @@ export function useSavedPreference<T>(
     const request = scope.request;
     scope.savedAt = Number.POSITIVE_INFINITY;
     setDraft({ scope, value: next });
-    const isLatest = () => scope.active && request === scope.request;
-    // Hosts diff consecutive requests. Queue those writes in the same order as the edits.
+    const settle = (saved: T, failed: boolean) => {
+      if (!scope.active || request !== scope.request) return;
+      scope.requested = saved;
+      scope.savedAt = reads.current + 1;
+      setDraft({ scope, value: saved });
+      setFailedScope(failed ? scope : null);
+      invalidate({ key: queryKey });
+    };
     const queue = queues.current;
-    const tail = (queue.get(queueKey) ?? Promise.resolve()).then(() => store.save({ next, previous })).then(
-      () => {
-        if (!isLatest()) return;
-        scope.savedAt = reads.current + 1;
-        setFailedScope(null);
-        invalidate({ key: queryKey });
-      },
-      () => {
-        if (isLatest()) setFailedScope(scope);
-      },
-    );
+    // Hosts diff against the previous value. Apply each edit to the last successful write so a
+    // rejected change is neither retried implicitly nor treated as already persisted.
+    const tail = (queue.get(queueKey) ?? Promise.resolve(previous)).then(async (saved) => {
+      const candidate = saved === previous ? next : edit(saved);
+      try {
+        await store.save({ next: candidate, previous: saved });
+      } catch {
+        settle(saved, true);
+        return saved;
+      }
+      settle(candidate, false);
+      return candidate;
+    });
     queue.set(queueKey, tail);
     void tail.finally(() => {
       if (queue.get(queueKey) === tail) queue.delete(queueKey);
