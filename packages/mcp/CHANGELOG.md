@@ -1,3 +1,40 @@
+## 0.7.48
+
+- Approval cards show related arguments alongside message fields, including file uploads and attachments.
+
+- Keep withdrawn federated tools out of the tool list when an earlier description completes.
+
+- Drain oversized uploads within a bounded budget so HTTP clients can read the configured refusal.
+
+- **Breaking import move:** `openMailbox`, `createMailboxInbox`, `PeerMail`, `MailboxAddressState` and `MailboxInboxMessage` are no longer exported from `@jini-ai/mcp`. Import them from the daemon:
+
+  ```ts
+  import { openMailbox, createMailboxInbox, type PeerMail, type MailboxAddressState, type MailboxInboxMessage } from '@jini-ai/daemon/live-chat/node';
+  ```
+
+  `@jini-ai/daemon` is now an optional peer, so hosts that do not use the mailbox no longer need it. `jini-mcp mailbox` asks you to install it. `mailboxTools` stays on the root.
+
+- Keep disconnect cancellation active throughout a body-limited Node HTTP call.
+
+- Ask before built-in browser actions when tool approval is enabled. Reading and navigation stay quiet. Site approvals last one turn, and uploads, scripts and shortcuts require a fresh answer.
+
+- Add an optional approval port for calls to the person's own MCP tools (`PersonalToolApprovalPort`, `askPersonalToolApproval`), a classifier for which calls spend, post, send or delete (`classifyPersonalToolCall`) and a gate that shows the federation approval card for them (`createPersonalToolApprovalGate`). Nothing calls the port yet, so behaviour is unchanged.
+
+- Require approval every time a personal tool’s input is unreadable.
+
+- The hosted connection gate accepts `scopeFor` and checks the call's plugin scope; the federation passes `run` and `principal` to `assertConnectionUsable`.
+
+- - The confirmation card for a new external MCP connection shows the ID read-only; a changed ID was always refused.
+  - `removeDirectoryTree` no longer blocks the event loop while it restores write permission on a large tree.
+
+- Show full recipients and subjects with scrollable, expandable message text on approval cards. Keep the redacted input available for review.
+
+- Run hosts can refresh admitted federated tools for connected clients after a roster change. The server updates discovery before sending the standard tool list change notification.
+
+- Withdraw a federated tool from the current session when its validated contract changes. A fresh session advertises the updated contract.
+
+- Withdraw removed tools from active clients even when refreshing the remaining tool descriptions fails.
+
 ## 0.7.47
 
 - Tool descriptions tell the model that approval cards appear on their own, so it stops writing "if an approval card appears".

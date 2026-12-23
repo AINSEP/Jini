@@ -1,3 +1,77 @@
+## 0.7.48
+
+- Tools can look up names for the owner's confirmation card. A failed or slow lookup keeps the existing description and the approved input stays unchanged.
+
+- Allow guest cleanup of ownerless uploads on hosts that also support authenticated uploads. The disk store reports how many attachments it removed.
+
+- - `runOperation` takes the caller's `signal`. When it has aborted and the work throws that abort, the
+    operation ends `cancelled` and nothing is reported. Any other failure is still reported.
+  - Page executors in `createFrontendSessionBridge` get `{ signal }` as a third argument, so they can stop
+    when the call is cancelled.
+  - `sniffBinaryMedia` names HEIC, TIFF and Photoshop files, recognizes fragmented MP4, and reports Apple
+    M4V as video instead of audio. Check your own list of accepted types: these files used to give
+    `undefined`.
+
+- Chart specs take `format.precision` (and `axes.*.format.precision`), the most fraction digits a chart label shows. With `notation` set too, a donut's centre total reads like its legend and tooltip. The data table still shows exact values.
+
+- Codex token usage now describes the reply it is attached to. A live chat reply counts all of its model calls, not only the last one, and also reports `lastCallInputTokens`, which the context-size notices use. A resumed one-shot Codex run can only report totals that include earlier replies; its `usage` event is marked `includesEarlierTurns`, the reply shows the figure labelled as such, and it is not added to other replies' counts.
+
+- Browser timings are now stored with the duration the page measured, not about 0 ms. Adds an optional `ObservabilityPort.recordFinished`, percentile and slowest-span reports over the SQLite trace file (`readTraceTimings`, `readSlowestTraces`, `trace-run.mjs --timings`), and two read-only assistant tools. `openDefaultLocalTrace` accepts `capture`. SQLite trace provider retention now trims the oldest rows of the whole file, not only those of its own app, scenario and commit, so an older commit can no longer force out the newest rows.
+
+- `createRunLifecycle` takes an optional `readExactSecrets({ runId })`: the values it returns are masked in a run's failure text, `finish()` reason, stderr events and MCP bridge probe output on top of the built-in patterns. If it throws, the run goes on, the failure text is left out and `onInternalError` hears of it once per run. While it is set, the end of a stderr chunk that could be the start of a secret is logged with the next chunk or when the run ends. Where failure text is cut to length, the word the cut broke is now left out too (`[cut]` when nothing else remains), and text is redacted before the final cut. The run log's head and tail limit on agent stderr no longer cuts through a word either. `@jini-ai/core/redaction` exports the cuts as `keepTextStart`, `keepTextEnd` and `dropBrokenStart`.
+
+- Request spans join the trace named by a valid incoming `traceparent` header, and all-zero ids are rejected. `RequestTrackingOptions` takes an optional `traceparent`, and `traceIdsFromTraceparent` reads one. An incoming request is recorded even when its header says the caller did not sample it. The OpenTelemetry port now implements `recordFinished`, so finished work keeps its own start and end times and its named parent; its span ports take an optional `startTime` and `endTime`.
+
+- Keep email and username drafts open and explain how to reload when someone else has changed the user.
+
+- Ask before built-in browser actions when tool approval is enabled. Reading and navigation stay quiet. Site approvals last one turn, and uploads, scripts and shortcuts require a fresh answer.
+
+- Hosts can supply a native delete approval port to review shell commands and file removals before execution. Directory grants expire with the turn, and external targets require review.
+
+- OpenCode's `configuredProviders` now includes providers that are absent from its settings files but appear in its live model list, such as one set up by an environment variable. They carry `source: 'cli'`. `ConfiguredModelProvider.source` is now `'config-file' | 'cli'`.
+
+- Claude live chats can ask before the person's own MCP tools spend, post, send or delete: pass `personalToolApproval` to `createAgentExecutor`, and `approvedSchedule` on a scheduled run so calls approved with the schedule are not asked again. No answer refuses the call. Launches that can not ask report a `personal_tool_approval_unsupported` status. Without the option nothing changes.
+
+- Add an optional approval port for calls to the person's own MCP tools (`PersonalToolApprovalPort`, `askPersonalToolApproval`), a classifier for which calls spend, post, send or delete (`classifyPersonalToolCall`) and a gate that shows the federation approval card for them (`createPersonalToolApprovalGate`). Nothing calls the port yet, so behaviour is unchanged.
+
+- The HTML source formatter no longer indents everything after a `<pre>` block one level deeper.
+
+- A `BEGIN PRIVATE KEY` line with no `END` line no longer masks everything after it. Only key-like content following the header is masked, so prose and code samples that mention the header keep their text. A block with an `END` line is masked as before.
+
+- Purging a user now removes the frozen permission snapshot policies that belonged to that user's API keys. The Members screen can load members past the first page with "Load more". Finishing a newsletter send no longer overwrites a pause, and deprecating, reactivating or tombstoning a content type now reports a version conflict when another edit committed first.
+
+- Show full recipients and subjects with scrollable, expandable message text on approval cards. Keep the redacted input available for review.
+
+- Redact complete sensitive URL path segments that contain punctuation while preserving surrounding prose.
+
+- Redact credentials in labeled URL path segments.
+
+- Reset saved settings from both platform and site definitions in the selected scope, clearing each setting once.
+
+- Undo approvals can display Trash labels that need redaction or a fallback name while preserving the exact target binding.
+
+- Recorded SQLite queries now name their operation and table when the SQL quotes the table (`"x"`, backticks or `[x]`), qualifies it with a schema (`main."x"`), or starts with a `WITH` list. A table is still reported only when the host lists it.
+
+- Record SQLite streaming queries when consumption ends, including early return and driver failure.
+
+- A late 401 from a call still using an old token no longer erases the token stored by a later reconnect. `reportAuthFailure` takes an optional `failedAccessToken`; hosts should pass the token the refused call used.
+
+- `createStreamingRedactor({ vendorKeys: true })` masks provider key shapes and private key blocks while still returning text during `push`, so a live reply can be cleaned of keys the host does not know. It can be combined with `exactSecrets`. `redactVendorKeys` is the batch form; the vendor key list now lives in core and `redactSecretShapes` uses it. For hosts: a run of 4096 or more key characters that contains a key prefix (for example a long base64 blob starting with `eyJ`) is masked live but not in the batch result; `maxHold` raises that limit.
+
+- Timing reports, the slowest-span list and their examples now read the last 24 hours unless `since` is given (`since: 0` reads everything), use an index on span start times, and a report ranks at most the newest 200,000 rows, setting `truncated` when it left some out.
+
+- The local trace can be emptied: `openAppTrace(...).clear({ before? })` removes all rows, or those from before a time, and returns the disk space while the app keeps writing. New assistant tool `observability_clear_trace`, which asks for approval before it runs; pass `clearTrace` to enable it.
+
+- New `readTraceLaunches` reader (and `readLaunches` on the timings reader) lists process starts and which ones ended unexpectedly. The timing, slowest-trace and example reads accept `appVersion` and `arch` filters.
+
+- A trace that is off now marks its timing and launch reports `recording: false`, so a screen or tool can say recording is off instead of showing the empty report as if nothing were slow.
+
+- Run traces: a tool call made through a CLI bridge is counted once, the default session id no longer holds a structured launch ref (which can contain the user message), and a delegated tool failure records one incident, not two.
+
+- `readTraceSpans({ path }, { traceId, limit })` returns the spans of one trace, oldest first, as `{ spans, truncated }`, for a drill-down from a timing report. Readers from `createTraceTimingsReader` have it as `readTraceSpans`; it is optional on `TraceTimingsReader`. It applies no time window.
+
+- Undo previews can identify items that will move to Trash. The approval card lists only names from eligible records and keeps restoration data private.
+
 ## 0.7.47
 
 - A CLI rescan in Settings or in the chat dock now reaches the other one, and other open tabs, at once. Before, the dock's model picker could keep its old list for up to 15 minutes.

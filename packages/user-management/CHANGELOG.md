@@ -1,3 +1,15 @@
+## 0.7.48
+
+- Storage, Database and Email screens now match the other admin screens. Storage has a section label and description, even spacing between cards and plain lists. "Plan migration" and "Use this provider" look like buttons. The mail views have a stylesheet: import `@jini-ai/user-management/react/mail/email.css` once.
+
+- Show the password length rule when creating a user and use the server minimum in the form.
+
+- Keep email and username drafts open and explain how to reload when someone else has changed the user.
+
+- Preserve a confirmed campaign pause while the in-memory send pipeline checks for remaining deliveries.
+
+- Purging a user now removes the frozen permission snapshot policies that belonged to that user's API keys. The Members screen can load members past the first page with "Load more". Finishing a newsletter send no longer overwrites a pause, and deprecating, reactivating or tombstoning a content type now reports a version conflict when another edit committed first.
+
 ## 0.7.47
 
 - Members can be created and re-enabled: admin routes `memberCreateRoute` and `memberEnableRoute`, the `enableMember` write, and the `members_enable` agent tool.
