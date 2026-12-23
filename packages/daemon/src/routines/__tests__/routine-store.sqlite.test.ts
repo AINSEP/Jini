@@ -228,10 +228,14 @@ it('pages past tied start times by run id without repeating or losing runs', asy
   }
   const first = await store.listRuns({ routineId: id }, { limit: 2 });
   expect(first.items.map(({ id: runId }) => runId)).toEqual(['q-new', 'b-tie']);
-  expect(first.nextCursor).toBe(Buffer.from(JSON.stringify({ s: clock, i: 'b-tie' })).toString('base64url'));
+  expect(first.nextCursor).toBe(Buffer.from(JSON.stringify({ s: clock, i: 'b-tie', routine: id })).toString('base64url'));
   const last = await store.listRuns({ routineId: id }, { limit: 2, cursor: first.nextCursor });
   expect(last.items.map(({ id: runId }) => runId)).toEqual(['a-tie', 'z-old']);
   expect(last.nextCursor).toBeNull();
+  await expect(store.listRuns({ routineId: 'another-routine' }, { cursor: first.nextCursor }))
+    .rejects.toThrow('Invalid routine history cursor');
+  const legacy = Buffer.from(JSON.stringify({ s: clock, i: 'b-tie' })).toString('base64url');
+  await expect(store.listRuns({ routineId: id }, { limit: 2, cursor: legacy })).resolves.toEqual(last);
 });
 
 const cursorOf = (text: string) => Buffer.from(text).toString('base64url');

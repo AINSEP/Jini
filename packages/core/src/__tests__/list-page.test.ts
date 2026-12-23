@@ -29,6 +29,16 @@ describe('list cursors', () => {
     },
   );
 
+  it('rejects a different list with the same position shape and resumes legacy pages', () => {
+    const rows = [row(1), row(2)];
+    const first = pageFromOverfetch({ rows, limit: 1, positionOf }, { list: 'first' });
+    const request = { rows, limit: 1, positionOf, shape: ['string', 'string'] as const, cursor: first.nextCursor };
+    expect(() => pageFromArray(request, { list: 'second' })).toThrow('invalid cursor');
+    expect(pageFromArray(request, { list: 'first' }).items).toEqual([rows[1]]);
+    const legacy = pageFromOverfetch({ rows, limit: 1, positionOf });
+    expect(pageFromArray({ ...request, cursor: legacy.nextCursor }, { list: 'first' }).items).toEqual([rows[1]]);
+  });
+
   it('refuses a string where the caller expects a number', () => {
     const cursor = encodeListCursor({ position: ['2026-01-01', 'id'] });
     expect(() => decodeListCursor({ cursor, shape: ['number', 'string'] })).toThrow(ToolInputError);

@@ -1,4 +1,5 @@
 import type { SqliteTraceDatabase, SqliteTraceRow, SqlValue } from './contract.js';
+import { Worker } from 'node:worker_threads';
 import type { DatabaseSync } from 'node:sqlite';
 import { validateTraceSchemaVersion } from './schema.js';
 
@@ -56,8 +57,36 @@ async function transaction<T>(db: TraceDriver, work: () => T | Promise<T>): Prom
   }
 }
 
-export function adaptTraceDriver(db: TraceDriver) {
+// This script travels with the provider bundle. The path and statement are passed as data.
+const INDEX_WORKER = `
+  async function build() {
+    const { workerData } = await import('node:worker_threads');
+    const { createRequire } = await import('node:module');
+    const { path, driver, sql } = workerData;
+    const require = createRequire(path);
+    const Database = driver === 'node:sqlite' ? require(driver).DatabaseSync : require(driver);
+    const db = new Database(path, { timeout: 5000 });
+    try { db.exec(sql); } finally { db.close(); }
+  }
+  build().catch(error => queueMicrotask(() => { throw error; }));
+`;
+
+function buildIndexOffThread(workerData: { path: string; driver: string; sql: string }): Promise<void> {
+  return new Promise((resolve, reject) => {
+    // SQLite still needs a write lock, but sorting existing spans does not occupy the host thread.
+    const worker = new Worker(INDEX_WORKER, { eval: true, workerData });
+    worker.once('error', reject);
+    worker.once('exit', code => {
+      if (code === 0) resolve();
+      else reject(new Error('SQLite index worker exited with code ' + code));
+    });
+  });
+}
+
+export function adaptTraceDriver(db: TraceDriver, optional: { indexWorker?: { path: string; resolveDriver: () => string } } = {}) {
+  const settings = optional.indexWorker;
   return {
+    ...(settings === undefined ? {} : { buildIndex: ({ sql }: { sql: string }) => buildIndexOffThread({ path: settings.path, driver: settings.resolveDriver(), sql }) }),
     exec: ({ sql }) => { db.exec(sql); },
     run: ({ sql, params = [] }) => Number(db.prepare(sql).run(...params).changes),
     query: ({ sql, params = [] }) => db.prepare(sql).all(...params),

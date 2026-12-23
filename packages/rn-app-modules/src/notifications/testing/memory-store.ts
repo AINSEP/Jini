@@ -164,8 +164,9 @@ export function createInMemoryNotificationsStore(): NotificationsStore {
       const key = notificationScopeKey({ scope });
       const bounded = boundedLimit({ limit });
       const pageCursor = cursor ?? null;
+      const cursorList = { list: 'notifications-inbox' };
       // A cursor carries its partition: resuming another scope's page is refused, not silently empty.
-      if (pageCursor !== null && decodeListCursor({ cursor: pageCursor, shape: ['string', 'number'] })[0] !== key) {
+      if (pageCursor !== null && decodeListCursor({ cursor: pageCursor, shape: ['string', 'number'] }, cursorList)[0] !== key) {
         throw new NotificationInputError({ message: 'invalid cursor: it belongs to another notification scope' });
       }
       const rows = state === undefined ? [] : [...state.items.values()];
@@ -175,7 +176,7 @@ export function createInMemoryNotificationsStore(): NotificationsStore {
         cursor: pageCursor,
         positionOf: row => [key, -(state?.sequences.get(row.itemId) ?? 0)],
         shape: ['string', 'number'],
-      });
+      }, cursorList);
     },
     async markRead({ scope: rawScope, itemId, readAt }): Promise<MarkReadRecord | null> {
       const scope = normalizeNotificationScope({ scope: rawScope });

@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import type { PluginProviderResource } from '@jini-ai/core/contracts/plugin-sdk';
@@ -90,7 +90,7 @@ export const openSqliteTraceDatabase = (({ path }, { validateSchema = true } = {
     prepare: sql => db.prepare(sql),
     inTransaction: () => db.isTransaction,
     close: () => { if (db.isOpen) db.close(); },
-  });
+  }, path === ':memory:' ? {} : { indexWorker: { path: resolve(path), resolveDriver: () => 'node:sqlite' } });
 }) satisfies OpenSqliteTraceDatabase;
 
 function hasMethods(required: { provider: unknown }, methods: readonly string[]): string | undefined {

@@ -116,7 +116,7 @@ async function handleRoutineList({ input, deps }: { input: RoutineListQuery | un
   // Existing list callers receive all rows, while paged clients use a stable creation-order cursor.
   if (!input?.page) return ok({ value: { routines: await Promise.all(routines.map(row => describeRoutine(row, deps.scheduler))) } });
   try {
-    const page = pageFromArray({ rows: routines, ...input.page, positionOf: row => [-row.createdAt, row.id], shape: ['number', 'string'] });
+    const page = pageFromArray({ rows: routines, ...input.page, positionOf: row => [-row.createdAt, row.id], shape: ['number', 'string'] }, { list: 'routines' });
     return ok({ value: { routines: await Promise.all(page.items.map(row => describeRoutine(row, deps.scheduler))), nextCursor: page.nextCursor } });
   } catch (error) { return invalidListInput(error); }
 }

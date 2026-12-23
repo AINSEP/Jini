@@ -23,8 +23,15 @@
  */
 import { z } from 'zod/v3';
 import { ComponentIdSchema, FunctionCallSchema, CallIdSchema } from './common-types.js';
+import { A2UI_RENDER_RECEIPT_ACTION } from './surface-properties.js';
 
 const PROTOCOL_VERSION = 'v1.0' as const;
+
+function declaresRenderReceipt({ action }: Record<string, unknown>): boolean {
+  if (typeof action !== 'object' || action === null || !('event' in action)) return false;
+  const { event } = action;
+  return typeof event === 'object' && event !== null && 'name' in event && event.name === A2UI_RENDER_RECEIPT_ACTION;
+}
 
 /**
  * A component's wire shape is only closed by its *catalog's* own per-type schema (e.g. `Text`
@@ -174,6 +181,17 @@ export interface ParseSuccess {
   readonly message: AgentToRendererMessage;
 }
 
+/** The receipt name belongs to the renderer even when a custom catalog chooses an action schema. */
+function reservedComponentAction(message: AgentToRendererMessage): ParseFailure | undefined {
+  const kind = 'createSurface' in message ? 'createSurface' : 'updateComponents';
+  const components = 'createSurface' in message ? message.createSurface.components
+    : 'updateComponents' in message ? message.updateComponents.components : undefined;
+  const index = components?.findIndex(declaresRenderReceipt);
+  if (index === undefined || index < 0) return undefined;
+  const path = `/${kind}/components/${index}/action/event/name`;
+  return { ok: false, code: 'VALIDATION_FAILED', message: `${kind}: this action name is reserved for render receipts at ${path}`, path };
+}
+
 /**
  * Validates a raw (untrusted, possibly-malformed) value as one A2UI agent→renderer envelope.
  * Never throws — every failure mode (missing `version`, an unrecognized/absent message-type key,
@@ -214,7 +232,10 @@ export function parseAgentToRendererMessage({ raw }: { raw: unknown }, _optional
     };
   }
 
-  const key = presentKeys[0]!;
+  return parseMessageBody(presentKeys[0]!, obj);
+}
+
+function parseMessageBody(key: MessageKey, obj: Record<string, unknown>): ParseSuccess | ParseFailure {
   const schema = MESSAGE_KEY_SCHEMAS[key];
   const result = schema.safeParse(obj);
   if (!result.success) {
@@ -226,7 +247,7 @@ export function parseAgentToRendererMessage({ raw }: { raw: unknown }, _optional
     const path = `/${firstIssue.path.join('/')}`;
     return { ok: false, code: 'VALIDATION_FAILED', message: `${key}: ${firstIssue.message} at ${path}`, path };
   }
-  return { ok: true, message: result.data };
+  return reservedComponentAction(result.data) ?? { ok: true, message: result.data };
 }
 
 export type WireComponent = z.infer<typeof WireComponentSchema> & Record<string, unknown>;

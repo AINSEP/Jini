@@ -24,7 +24,7 @@ describe("newsletterListSendLogRoute", () => {
     const lookups: unknown[] = [];
     const result = await route.handle({ input: { id: "camp-1", query: { limit: "2" } }, deps: deps(lookups), context: PRINCIPAL, authorize: recordingAuthorize().authorize });
     expect(lookups).toEqual([{ workspaceId: WORKSPACE_ID, campaignId: "camp-1", afterId: undefined, limit: 3 }]);
-    expect(result).toEqual({ ok: true, value: { data: [{ id: "s1" }, { id: "s2" }], nextCursor: encodeListCursor({ position: ["s2"] }) } });
+    expect(result).toEqual({ ok: true, value: { data: [{ id: "s1" }, { id: "s2" }], nextCursor: encodeListCursor({ position: ["s2"] }, { list: "newsletter-send-log:camp-1" }) } });
   });
 
   it("continues after the cursor's send id, with the default limit of 100", async () => {
