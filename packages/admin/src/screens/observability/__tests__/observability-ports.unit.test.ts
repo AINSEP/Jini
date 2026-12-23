@@ -4,7 +4,7 @@ import { createFakeObservabilityStatusPort, createObservabilityStatusPort } from
 import { createFakeRecentServerErrorsPort, createRecentServerErrorsPort } from "../hooks/recent-server-errors-dependencies.hooks.js";
 
 const status = { enabled: true, serviceName: "telemetry-worker" };
-const delivery = { providers: [{ providerId: "disk", signals: ["span" as const] }] };
+const delivery = { errorId: "ERR-1", saved: "pass" as const, readBack: "pass" as const, secretMasked: "pass" as const, emailMasked: "pass" as const };
 const filters = { level: "error" as const, limit: 17 };
 const logs = { entries: [], matched: 9, buffered: 27, truncated: true, capturing: true };
 
