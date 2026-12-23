@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { validateCommandPreview, type Actor, type CommandCommit, type CommandJournal, type Preview } from '../command-lifecycle.js';
+import { undoTrashLabels, validateCommandPreview, type CommandInverse, type Actor, type CommandCommit, type CommandJournal, type Preview } from '../command-lifecycle.js';
 import { commandInvocationJournalConformance, createInMemoryCommandInvocationJournal, commandJournalConformance, type CommandJournalFixture } from './command-journal.js';
 
 // A transactional test store for exercising the suite itself. Adopters run the
 // same suite against their own persistence and policy implementation.
-function makeFixture(): CommandJournalFixture {
+function makeFixture({ inverses = [] }: { inverses?: readonly CommandInverse[] } = {}): CommandJournalFixture {
   const actor = { scope: 'scope', principal: 'owner', run: 'initial' };
   const secondRun = { ...actor, run: 'later' };
   const foreignActor = { ...secondRun, scope: 'another' };
@@ -15,7 +15,7 @@ function makeFixture(): CommandJournalFixture {
     versions: [...initialVersions],
     writes: 0,
     outbox: 0,
-    receipt: undefined as { id: string; inverse: string[]; expiresAt: number } | undefined,
+    receipt: undefined as { id: string; inverse: (CommandInverse & { payload: string })[]; expiresAt: number } | undefined,
     operations: new Map<string, { preview: Preview; result?: CommandCommit }>(),
   };
   const approvals = new Set<string>();
@@ -45,11 +45,13 @@ function makeFixture(): CommandJournalFixture {
     const receipt = state.receipt;
     if (undo && !receipt) throw unavailable;
     const next = {
-      values: undo ? [...receipt!.inverse] : ['updated', 'updated'],
-      versions: state.versions.map(version => version + 'x'),
+      values: undo ? receipt!.inverse.map((entry, index) =>
+        entry.undoable === false ? state.values[index]! : entry.payload) : ['updated', 'updated'],
+      versions: state.versions.map((version, index) =>
+        undo && receipt!.inverse[index]!.undoable === false ? version : version + 'x'),
       writes: state.writes + preview.targets.length,
       outbox: state.outbox + 1,
-      receipt: result.receiptId ? { id: result.receiptId, inverse: [...state.values], expiresAt: now + ttl } : undefined,
+      receipt: result.receiptId ? { id: result.receiptId, inverse: state.values.map((payload, index) => ({ ...inverses[index], payload })), expiresAt: now + ttl } : undefined,
       operations: new Map(state.operations),
     };
     next.operations.set(keyFor(preview.actor, preview.operation), { preview, result });
@@ -76,8 +78,10 @@ function makeFixture(): CommandJournalFixture {
       async previewUndo(who, operation, receiptId) {
         if (state.receipt && now >= state.receipt.expiresAt) state.receipt = undefined;
         if (who.scope !== actor.scope || who.principal !== actor.principal || state.receipt?.id !== receiptId) throw unavailable;
+        const { inverse } = state.receipt;
+        const eligible = targets().filter((_, index) => inverse[index]!.undoable !== false);
         return this.prepare({
-          ...apply, actor: who, operation, action: 'undo', inputJson: JSON.stringify({ receiptId }), targets: targets(),
+          ...apply, ...undoTrashLabels({ inverses: inverse }), tool: 'command.undo', actor: who, operation, action: 'undo', inputJson: JSON.stringify({ receiptId }), targets: eligible,
         });
       },
       async commit(candidate) {
@@ -89,7 +93,7 @@ function makeFixture(): CommandJournalFixture {
         if (old.result) return old.result;
         if (!approvals.has(binding(preview))) throw new Error('Approval required.');
         if (preview.action === 'undo' && !state.receipt) throw unavailable;
-        if (preview.targets.some((target, index) => target.version !== state.versions[index])) {
+        if (preview.targets.some(target => target.version !== state.versions[Number(target.id)])) {
           throw new Error('Target changed.');
         }
         const result = { resultJson: '{"ok":true}', ...(preview.action === 'apply' ? { receiptId: crypto.randomUUID() } : {}) };
@@ -127,6 +131,6 @@ function makeFixture(): CommandJournalFixture {
   };
 }
 
-commandJournalConformance({ describe, it, expect }, { async makeFixture() { return makeFixture(); } });
+commandJournalConformance({ describe, it, expect }, { async makeFixture(options) { return makeFixture(options); } });
 
 commandInvocationJournalConformance({ describe, it, expect }, async () => createInMemoryCommandInvocationJournal());

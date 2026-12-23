@@ -2,6 +2,8 @@ export { approvalArgumentKind, redactApprovalInput } from './approval-arguments.
 export * from './token.js';
 export {
   validateCommandPreview,
+  undoTrashLabels,
+  type CommandInverse,
   canonicalCommandInput,
   CommandInvocationError,
   type InvocationKey,
