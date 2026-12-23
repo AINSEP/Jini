@@ -36,6 +36,13 @@ function optionalStringList({ bag, name }: { readonly bag: Readonly<Record<strin
   return value;
 }
 
+function optionalString({ bag, name }: { readonly bag: Readonly<Record<string, unknown>>; readonly name: string }): string | undefined {
+  const value = bag[name];
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string') throw new InvalidTraceProviderOption(`${name} must be a string`);
+  return value;
+}
+
 function optionalObject<T extends object>({ bag, name }: { readonly bag: Readonly<Record<string, unknown>>; readonly name: string }): T | undefined {
   const value = bag[name];
   if (value === undefined) return undefined;
@@ -82,9 +89,10 @@ function createTraceStore(required: Readonly<Record<string, unknown>>, optional:
     throw new SqliteTraceProviderConfigError({ details: 'optional.open is missing: pass open(path) from the host driver (see README).' });
   }
   const exactSecrets = optionalStringList({ bag: optional, name: 'exactSecrets' });
+  const homeDir = optionalString({ bag: optional, name: 'homeDir' });
   const onFailure = optionalFunction<(event: SqliteTraceDiagnostic) => void>({ bag: optional, name: 'onFailure' });
   const resourceSampling = optionalObject<ResourceSamplerOptions>({ bag: optional, name: 'resourceSampling' });
-  return createSqliteTraceStore({ open, path, tags: { app, scenario, commit }, capture, errorText, ...(retention === undefined ? {} : { retention }), ...(exactSecrets === undefined ? {} : { exactSecrets }) }, {
+  return createSqliteTraceStore({ open, path, tags: { app, scenario, commit }, capture, errorText, homeDir, ...(retention === undefined ? {} : { retention }), ...(exactSecrets === undefined ? {} : { exactSecrets }) }, {
     ...failureObservabilityOptions(optional),
     ...optionalLaunch(optional),
     ...(onFailure === undefined ? {} : { onFailure }),

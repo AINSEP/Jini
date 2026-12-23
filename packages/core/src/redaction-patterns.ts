@@ -90,6 +90,11 @@ export const PATTERNS: readonly SecretRedactionPattern[] = [
   },
 ];
 
+// A bare 10 or 13 digit run starting with 1 is a current-era Unix time in seconds or milliseconds
+// (2001 to 2033), which the phone and card rules would otherwise mask. No North American number
+// starts with 1 in its ten-digit form, and card numbers of 13 digits start with 4.
+export const EPOCH_TIME_RE = /^1\d{9}(?:\d{3})?$/;
+
 // Categories the pipeline names directly; pattern rules carry their own names. Masked-value
 // checks and exact-secret masking derive the set of markers redact can generate from these
 // plus the pattern names.

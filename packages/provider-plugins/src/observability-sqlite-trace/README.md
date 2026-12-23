@@ -68,7 +68,9 @@ The loader verifies the package digests and SDK range before importing the plugi
 It runs setup with a scoped SDK and initializes one provider. For the observability
 port, make a separate call with `contract: 'observability'` and a validator for that
 port. Dispose each resource when its work finishes. Supply `exactSecrets` and
-`onFailure` alongside `open` to configure redaction and report write failures.
+`onFailure` alongside `open` to configure redaction and report write failures. Pass `homeDir` to the
+provider factories to hide a home folder outside the usual `/Users`, `/home` and `C:\Users` folders
+in stored error messages and stacks.
 
 ### Hosts that import the server module directly
 

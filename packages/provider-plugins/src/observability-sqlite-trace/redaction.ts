@@ -1,4 +1,4 @@
-import { redactSecrets } from '@jini-ai/core/redaction';
+import { redactErrorText, redactSecrets } from '@jini-ai/core/redaction';
 import type { OperationAttributes } from '@jini-ai/core/contracts/observability';
 
 const ID_ATTRIBUTES: ReadonlySet<string> = new Set(['agent.run.id', 'budget.run_id', 'gen_ai.conversation.id', 'guard.open_chat_id']);
@@ -17,6 +17,11 @@ export function isTracePseudonym(text: string): boolean {
  */
 export function mask({ text, secrets }: { text: string; secrets: readonly string[] }): string {
   return redactSecrets({ input: text }, { exactSecrets: secrets });
+}
+
+/** Every stored error message and stack passes through here, just before it is saved. */
+export function maskErrorText({ text, secrets, homeDir }: { text: string; secrets: readonly string[]; homeDir?: string | undefined }): string {
+  return redactErrorText({ text }, { exactSecrets: secrets, homeDir });
 }
 
 /** Attribute values are masked before they are serialized; numbers stay numbers. */

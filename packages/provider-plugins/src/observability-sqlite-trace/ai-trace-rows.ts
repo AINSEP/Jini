@@ -4,12 +4,13 @@ import type {
   AiTraceRunFinished, AiTraceRunStarted, AiTraceToolCall, AiTokenUsage,
 } from '@jini-ai/core/contracts/ai-trace';
 import type { SqliteTraceTags } from './contract.js';
-import { mask } from './redaction.js';
+import { mask, maskErrorText } from './redaction.js';
 import { ERROR_KEY, RUN_KEY, TOOL_KEY, TURN_KEY, update, upsert, type Statement } from './statements.js';
 
 export interface AiTraceRowSettings {
   tags: SqliteTraceTags;
   secrets: readonly string[];
+  homeDir?: string | undefined;
   capture: AiContentCapture;
 }
 
@@ -21,7 +22,7 @@ function captured({ value, settings }: { value: AiCapturedText | null; settings:
 
 function errorText({ message, label, settings }: { message: string | null; label: string; settings: AiTraceRowSettings }): string | null {
   if (message === null) return null;
-  return settings.capture === 'full' ? mask({ text: message, secrets: settings.secrets }) : label;
+  return settings.capture === 'full' ? maskErrorText({ text: message, secrets: settings.secrets, homeDir: settings.homeDir }) : label;
 }
 
 function reportedModel({ event, settings }: { event: AiTraceRunStarted | AiTraceModelTurn; settings: AiTraceRowSettings }): string | null {
@@ -120,11 +121,11 @@ export function failureStatement({ event, failure, settings }: {
 }): Statement {
   const safe = fromThrown({ error: failure }, { exactSecrets: settings.secrets });
   const attributes = Object.fromEntries(Object.entries(safe).map(([key, value]) =>
-    [key, typeof value === 'string' ? mask({ text: value, secrets: settings.secrets }) : value]));
+    [key, typeof value === 'string' ? maskErrorText({ text: value, secrets: settings.secrets, homeDir: settings.homeDir }) : value]));
   return upsert({ table: 'errors', conflictOn: ERROR_KEY, row: {
     ...settings.tags, error_id: `run.failure:${event.traceId}`, trace_id: event.traceId,
     operation: 'run.failure', occurred_at: event.at, level: 'error',
-    message: mask({ text: failureReason({ failure: safe }), secrets: settings.secrets }), attributes: JSON.stringify(attributes),
+    message: maskErrorText({ text: failureReason({ failure: safe }), secrets: settings.secrets, homeDir: settings.homeDir }), attributes: JSON.stringify(attributes),
   } });
 }
 

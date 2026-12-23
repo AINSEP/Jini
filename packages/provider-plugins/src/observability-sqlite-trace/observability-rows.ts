@@ -1,5 +1,5 @@
 import type { ResourceSampleRecord, SpanEnd, SpanStart, SqliteTraceTags, TraceErrorRecord } from './contract.js';
-import { attributeJson, isTracePseudonym, mask } from './redaction.js';
+import { attributeJson, isTracePseudonym, mask, maskErrorText } from './redaction.js';
 import { ERROR_KEY, SPAN_KEY, update, upsert, type Statement } from './statements.js';
 
 /** Evidence text is bounded like a stack: a guard's samples must fit one row, not grow the file. */
@@ -9,10 +9,15 @@ const GUARD_ID_FIELDS: ReadonlySet<string> = new Set(['traceId', 'runId', 'turnI
 interface RowSettings {
   tags: SqliteTraceTags;
   secrets: readonly string[];
+  homeDir?: string | undefined;
 }
 
 function optionalText({ text, secrets }: { text: string | undefined; secrets: readonly string[] }): string | null {
   return text === undefined ? null : mask({ text, secrets });
+}
+
+function optionalErrorText({ text, secrets, homeDir }: { text: string | undefined; secrets: readonly string[]; homeDir: string | undefined }): string | null {
+  return text === undefined ? null : maskErrorText({ text, secrets, homeDir });
 }
 
 export function spanStartStatement({ input, settings }: { input: SpanStart; settings: RowSettings }): Statement {
@@ -24,12 +29,12 @@ export function spanStartStatement({ input, settings }: { input: SpanStart; sett
 }
 
 export function spanEndStatement({ input, settings }: { input: SpanEnd; settings: RowSettings }): Statement {
-  const { tags, secrets } = settings;
+  const { tags, secrets, homeDir } = settings;
   return update({ table: 'spans', where: { ...tags, span_id: input.spanId }, row: {
     ended_at: input.endedAt, outcome: mask({ text: input.outcome, secrets }), failed: input.failed ? 1 : 0,
     ...(input.attributes === undefined ? {} : { attributes: attributeJson({ value: input.attributes, secrets }) }),
     error_type: optionalText({ text: input.errorType, secrets }),
-    error_message: optionalText({ text: input.errorMessage, secrets }),
+    error_message: optionalErrorText({ text: input.errorMessage, secrets, homeDir }),
   } });
 }
 
@@ -57,8 +62,8 @@ export function errorStatement({ input, settings }: { input: TraceErrorRecord; s
     level: optionalText({ text: input.level, secrets }),
     code: optionalText({ text: input.code, secrets }),
     trace_id: input.traceId ?? null, span_id: input.spanId ?? null,
-    message: mask({ text: input.message, secrets }).slice(0, 8_192),
-    stack: optionalText({ text: input.stack, secrets })?.slice(0, 32_768) ?? null,
+    message: maskErrorText({ text: input.message, secrets, homeDir: settings.homeDir }).slice(0, 8_192),
+    stack: optionalErrorText({ text: input.stack, secrets, homeDir: settings.homeDir })?.slice(0, 32_768) ?? null,
     details: errorDetails({ details: input.details, secrets }),
     attributes: attributeJson({ value: input.attributes, secrets }), occurred_at: input.occurredAt,
   } });

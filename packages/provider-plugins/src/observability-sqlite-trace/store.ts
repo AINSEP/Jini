@@ -146,6 +146,8 @@ function openSampler(sampling: ResourceSamplerOptions | undefined, { record, onF
  */
 export function createSqliteTraceStore(required: DatabaseOptions & {
   tags: SqliteTraceTags; capture?: AiContentCapture; errorText?: TraceErrorText; exactSecrets?: readonly string[];
+  /** The user's home folder, hidden in stored error messages and stacks. */
+  homeDir?: string | undefined;
 }, optional: {
   onFailure?: FailureReporter;
   resourceSampling?: ResourceSamplerOptions;
@@ -155,7 +157,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
 } = {}): SqliteTraceStore {
   const capture = required.capture ?? 'full';
   const secrets = [...(required.exactSecrets ?? [])];
-  const settings = { tags: { ...required.tags }, capture, secrets };
+  const settings = { tags: { ...required.tags }, capture, secrets, homeDir: required.homeDir };
   const { report, shutdown } = createFailureDiagnostics(optional.onFailure, optional.failureObservability);
   const ids = createTraceIdentifiers(settings);
   const admit = admitIdentifiers(report);

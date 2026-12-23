@@ -1,5 +1,5 @@
 import { SECRET_SHAPE_PATTERNS } from './secret-shapes.js';
-import { PATTERNS, CATEGORY, CARD_CANDIDATE, API_KEY_HEADER, API_KEY_QUERY, SHORT_BEARER_RE, NON_BEARER_AUTH_RE, CUSTOM_AUTH_HEADER_RE, COOKIE_HEADER_RE, PROVIDER_API_KEY_QUERY, URL_CREDENTIALS_RE, HTTP_URL_PATH_RE, URL_PATH_CREDENTIAL_RE, SIGNED_QUERY_RE, URL_SECRET_PARAM_RE, LABELED_URL_PARAM_NAME_RE, OPAQUE_TOKEN_RE, NON_SECRET_TOKEN_RE, isMaskedValue, type SecretRedactionPattern, type SecretRedactionOptions } from './redaction-patterns.js';
+import { PATTERNS, CATEGORY, CARD_CANDIDATE, API_KEY_HEADER, API_KEY_QUERY, SHORT_BEARER_RE, NON_BEARER_AUTH_RE, CUSTOM_AUTH_HEADER_RE, COOKIE_HEADER_RE, PROVIDER_API_KEY_QUERY, URL_CREDENTIALS_RE, HTTP_URL_PATH_RE, URL_PATH_CREDENTIAL_RE, SIGNED_QUERY_RE, URL_SECRET_PARAM_RE, LABELED_URL_PARAM_NAME_RE, OPAQUE_TOKEN_RE, NON_SECRET_TOKEN_RE, EPOCH_TIME_RE, isMaskedValue, type SecretRedactionPattern, type SecretRedactionOptions } from './redaction-patterns.js';
 import { collectMatches, trailingValue, type Span, type AddSpan, type SpanPass } from './redaction-spans.js';
 import { collectLabeledSecrets, collectEmptyQuotedAssignments } from './redaction-labels.js';
 import { collectExactSecrets } from './redaction-exact-secrets.js';
@@ -221,18 +221,24 @@ function collectPii(pass: SpanPass, earlier: readonly Span[]): void {
   for (const { name, regex } of PII_PATTERNS) {
     collectMatches({
       pass, regex,
-      spanOf: (match, index) => name === 'email' && userinfoEnds.has(index) ? undefined
+      spanOf: (match, index) => (name === 'email' && userinfoEnds.has(index)) || (name === 'phone' && isEpochTime({ match, index })) ? undefined
         : { start: index - (match.groups?.local?.length ?? 0), end: index + match[0].length, category: name },
     });
   }
   collectCardNumberMatches({ pass });
 }
 
+/** A timestamp rather than a phone or card number. A leading `+` marks the digits as a phone. */
+function isEpochTime({ match, index }: { match: RegExpMatchArray; index: number }): boolean {
+  return EPOCH_TIME_RE.test(match[0]) && match.input?.[index - 1] !== '+';
+}
+
 function collectCardNumberMatches({ pass }: { pass: SpanPass }): void {
   collectMatches({
     pass, regex: CARD_CANDIDATE,
     spanOf: (match, index) =>
-      isLuhnValid(match[0].replace(/\D/g, '')) ? { start: index, end: index + match[0].length, category: CATEGORY.creditCard } : undefined,
+      !isEpochTime({ match, index }) && isLuhnValid(match[0].replace(/\D/g, ''))
+        ? { start: index, end: index + match[0].length, category: CATEGORY.creditCard } : undefined,
   });
 }
 

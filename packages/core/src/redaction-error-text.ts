@@ -1,0 +1,81 @@
+/**
+ * The one masking step for text about to be saved in a local error record. Secrets and personal
+ * details go through the shared rules; the user folder in paths is written as `~`, which keeps file
+ * names and line numbers. Reads no environment: the host passes its home folder.
+ */
+import { redactSecrets } from './redact.js';
+import { keepTextStart } from './redaction-cut.js';
+import { collectMatches, mergeSpans, type Span } from './redaction-spans.js';
+import { escapeRegExp } from './text/escape.js';
+
+export interface ErrorTextRedactionOptions {
+  /** The user's home folder. The usual `/Users`, `/home` and `C:\Users` folders are hidden without it. */
+  homeDir?: string | undefined;
+  /** Values the host knows to be secret. */
+  exactSecrets?: ReadonlyArray<string | undefined | null> | undefined;
+}
+
+/** Longer input is cut at a word before masking, which bounds the work. */
+const MAX_CHARS = 65_536;
+/** Returned when the text could not be masked: unmasked text is never returned. */
+const UNREADABLE = '[unreadable]';
+
+// A path separator as written in a stack, a file URL or a JSON string (`\\`).
+const SEPARATOR = String.raw`[\\/]{1,4}`;
+// One user-name segment. It ends at a separator, whitespace or punctuation.
+const NAME = String.raw`[^\\/\s:*?"<>|'()\[\],;]{1,64}`;
+// Windows folder names may hold spaces, so a drive path reads on when a separator follows.
+const DRIVE_NAME = String.raw`(?:[^\\/\r\n:*?"<>|]{1,64}(?=[\\/])|${NAME})`;
+const USER_FOLDERS: readonly RegExp[] = [
+  new RegExp(String.raw`(?<![A-Za-z0-9])[A-Za-z]:${SEPARATOR}Users${SEPARATOR}${DRIVE_NAME}`, 'gi'),
+  // Not after a host name, so `example.com/home/page` stays readable.
+  new RegExp(String.raw`(?<![\w.~-])(?:(?:/mnt)?/[a-z](?=/Users/))?/(?:Users|home)/${NAME}`, 'g'),
+];
+
+/**
+ * Passwords, keys, tokens, email addresses, phone numbers, the caller's exact secrets and the user
+ * folder in paths, hidden. UUIDs, epoch times, error codes and file locations are kept. Never throws.
+ * @complexity O(min(text length, 65,536)) for a fixed rule set and secret list.
+ */
+export function redactErrorText({ text }: { text: string }, options: ErrorTextRedactionOptions = {}): string {
+  try {
+    const kept = keepTextStart({ text, max: MAX_CHARS });
+    // Secrets first: an exact secret must be matched against the text as written.
+    const masked = redactSecrets({ input: kept }, { exactSecrets: options.exactSecrets ?? [] });
+    return hideUserFolders({ text: masked, homeDir: options.homeDir });
+  } catch {
+    return UNREADABLE;
+  }
+}
+
+function hideUserFolders({ text, homeDir }: { text: string; homeDir: string | undefined }): string {
+  const spans: Span[] = [];
+  const pass = { text, add: (start: number, end: number, category: string) => { spans.push({ start, end, category }); } };
+  for (const regex of [...USER_FOLDERS, ...hostFolder({ homeDir })]) {
+    collectMatches({ pass, regex, spanOf: (match, index) => ({ start: index, end: index + match[0].length, category: 'user_folder' }) });
+  }
+  let result = '';
+  let cursor = 0;
+  for (const { start, end } of mergeSpans(spans)) {
+    result += `${text.slice(cursor, start)}~`;
+    cursor = end;
+  }
+  return result + text.slice(cursor);
+}
+
+/** The host's home folder with either separator, plain or URL-encoded. */
+function hostFolder({ homeDir }: { homeDir: string | undefined }): RegExp[] {
+  if (!homeDir) return [];
+  const segments = homeDir.split(/[\\/]+/).filter(Boolean);
+  // A root or a bare drive is not a home folder; replacing it would rewrite every path.
+  if (!segments.some((segment) => !/^[A-Za-z]:$/.test(segment))) return [];
+  const lead = /^[\\/]/.test(homeDir) ? String.raw`[\\/]` : '';
+  const body = segments.map((segment) => spellings({ segment })).join(SEPARATOR);
+  return [new RegExp(String.raw`${lead}${body}(?![\w-]|\.\w)`, 'gi')];
+}
+
+function spellings({ segment }: { segment: string }): string {
+  const plain = escapeRegExp({ text: segment });
+  const encoded = encodeURI(segment);
+  return encoded === segment ? plain : `(?:${plain}|${escapeRegExp({ text: encoded })})`;
+}
