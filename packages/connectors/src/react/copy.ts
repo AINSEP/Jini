@@ -10,6 +10,7 @@ export const defaultConnectorLabels = {
   connectorsTabLabel: 'Connectors',
   viewsLabel: 'Connector views',
   addConnectorAction: 'Add connector',
+  manageConnectorsAction: 'Manage connectors',
   noneAddedState: 'No connectors added yet',
   enabledLabel: 'Enabled',
   closeAction: 'Close',
@@ -25,6 +26,9 @@ export const defaultConnectorLabels = {
   registrySourceLabel: 'Registry',
   urlSourceLabel: 'Pasted URL',
   signedInStatus: 'Signed in',
+  offlineStatus: 'Offline',
+  errorStatus: 'Error',
+  checkingStatus: 'Checking…',
 } satisfies Partial<ConnectorsCopy>;
 
 export function resolveCopy(copy: ConnectorsCopy): ResolvedConnectorsCopy {

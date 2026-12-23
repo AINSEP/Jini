@@ -44,6 +44,11 @@ export function ConnectorGrid({ context, listings, showSource = false }: {
             state={card.state}
             installedId={card.installedId}
             authUrl={card.authUrl}
+            reason={card.reason}
+            code={card.code}
+            onRetry={(id) => {
+              void installer.check?.(id).catch(() => undefined);
+            }}
             onConnect={(item) => {
               void installer.connect({ listing: item }).catch(() => undefined);
             }}

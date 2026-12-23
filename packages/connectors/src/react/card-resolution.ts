@@ -10,6 +10,8 @@ export interface CardResolution {
   readonly state: ConnectorCardState;
   readonly installedId?: string;
   readonly authUrl?: string;
+  readonly reason?: string;
+  readonly code?: string;
 }
 
 function hasListingIdentity(row: InstalledConnector, listing: ConnectorListing, expectedId: string, serverId: string | undefined): boolean {
@@ -60,7 +62,11 @@ export function settledConnectorCard(match: InstalledConnector | undefined, resu
   if (match !== undefined) {
     return match.status === 'needs_auth'
       ? connectorAuthCard(match, result)
-      : { state: match.status, installedId: match.id };
+      : {
+        state: match.status, installedId: match.id,
+        ...(match.reason === undefined ? {} : { reason: match.reason }),
+        ...(match.code === undefined ? {} : { code: match.code }),
+      };
   }
   if (result === undefined) return { state: 'idle' };
   if (result.status === 'disabled') return { state: 'disabled', installedId: result.serverId };
@@ -81,6 +87,7 @@ export function resolveCard(listing: ConnectorListing, installer: UseConnectorIn
   const pending = installer.pendingIds ?? new Set([installer.pendingId]);
   // Disconnect is keyed by the installed connection, while connect is keyed by the listing.
   if (pending.has(listing.id) || (match !== undefined && pending.has(match.id))) return { state: 'connecting' };
+  if (match !== undefined && installer.checkingIds?.has(match.id)) return { state: 'checking', installedId: match.id };
   return settledConnectorCard(match, result);
 }
 
@@ -126,5 +133,6 @@ export function resolveInstalled(
   const settled = settledConnectorCard(row, results.find((result) => result?.serverId === row.id));
   const pending = installer.pendingIds ?? new Set([installer.pendingId]);
   const busy = pending.has(row.id) || pending.has(described.listing.id);
-  return { ...described, ...settled, ...(busy ? { state: 'connecting' as const } : {}) };
+  const checking = installer.checkingIds?.has(row.id) ? { state: 'checking' as const } : {};
+  return { ...described, ...settled, ...checking, ...(busy ? { state: 'connecting' as const } : {}) };
 }

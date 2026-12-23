@@ -19,6 +19,7 @@ import { connectorServerId } from '../core/server-id.js';
 import { normalizeConnectorEndpoint } from '../core/url.js';
 import type { ConnectResult, ConnectorInstaller, ConnectorListing, InstalledConnector } from '../ports/index.js';
 import { probeConnectorAuth } from './auth-probe.js';
+import { createConnectionChecks, type CheckConnectorConnection } from './connection-check.js';
 import { createHostedConnectorStore } from './store.js';
 import type { ConnectorStore, ConnectorStoreCreate, ConnectorStoreRow, HostedConnectorStoreDeps, LocalConnectorLaunch } from './store.js';
 
@@ -46,6 +47,11 @@ interface McpFederationInstallerOptions {
    * never from caller input. Redirect-based sign-in fails without it; device codes do not need it.
    */
   readonly redirectUri?: (input: { serverId: string }) => string | undefined | Promise<string | undefined>;
+  /**
+   * Tests a saved server, usually `probeExternalMcpServer`. Enables `check`, which is how a
+   * connection reads `offline` or `error`.
+   */
+  readonly checkConnection?: CheckConnectorConnection;
   /** Enable local (stdio) listings; refused by default. */
   readonly allowLocal?: boolean;
   /** Launch command for an allowed local listing. Without one the listing is refused. */
@@ -110,7 +116,7 @@ export function matchesConnectorTarget({ existing, listing, launch }: {
       existing.command === launch.command && existing.args === JSON.stringify(launch.args ?? []);
 }
 
-function connectionStatus(row: ConnectorStoreRow): InstalledConnector['status'] {
+function connectionStatus(row: ConnectorStoreRow): 'connected' | 'needs_auth' | 'disabled' {
   // Disabled rows take precedence over the stored credential state.
   if (!row.enabled) return 'disabled';
   return row.authorized ? 'connected' : 'needs_auth';
@@ -162,6 +168,7 @@ function assertAuthMode(existing: ConnectorStoreRow, { serverId, listing }: Inst
 export function createMcpFederationInstaller(deps: McpFederationInstallerDeps): ConnectorInstaller {
   const store = deps.store ?? createHostedConnectorStore(deps);
   const allowLanHttp = deps.allowLanHttp ?? (deps.store === undefined ? deps.ports.allowLanHttp : undefined);
+  const checks = createConnectionChecks();
 
   async function beginOAuth({ serverId }: { serverId: string }): Promise<ConnectResult> {
     if (deps.oauth === undefined) return { status: 'needs_auth', serverId };
@@ -200,7 +207,14 @@ export function createMcpFederationInstaller(deps: McpFederationInstallerDeps): 
       return existing.enabled ? beginOAuth({ serverId }) : { status: 'disabled', serverId };
     }
     assertAuthMode(existing, { ...target, listing });
-    const status = connectionStatus(existing);
+    const rejected = existing.enabled && checks.rejected(serverId);
+    // The server refused the stored grant, so drop it: the row then reads as signed out until the new sign-in lands.
+    if (rejected && listing.auth === 'oauth' && deps.oauth !== undefined) {
+      await deps.oauth.disconnect({ serverId });
+      checks.forget(serverId);
+      return beginOAuth({ serverId });
+    }
+    const status = rejected ? 'needs_auth' : connectionStatus(existing);
     if (status === 'needs_auth' && listing.auth === 'oauth') return beginOAuth({ serverId });
     return { status, serverId };
   }
@@ -247,7 +261,15 @@ export function createMcpFederationInstaller(deps: McpFederationInstallerDeps): 
     return (await store.list()).find((existing) => matchesConnectorTarget({ existing, listing, launch })) ?? null;
   }
 
+  async function check(id: string, checkConnection: CheckConnectorConnection): Promise<void> {
+    if ((await store.find(id)) === null) throw notInstalled({ id });
+    await checks.run(id, checkConnection);
+  }
+
+  const { checkConnection } = deps;
+
   return {
+    ...(checkConnection === undefined ? {} : { check: (id: string) => check(id, checkConnection) }),
     async connect(request: { listing: ConnectorListing } | { url: string }): Promise<ConnectResult> {
       const listing = 'listing' in request ? normalizeConnectorEndpoint(request.listing) : await listingForAddress(request.url);
       const launch = resolveLaunch(listing);
@@ -270,13 +292,14 @@ export function createMcpFederationInstaller(deps: McpFederationInstallerDeps): 
         transport: row.transport === 'stdio' ? 'local' : 'remote',
         url: row.url,
         auth: row.auth,
-        status: connectionStatus(row),
+        ...checks.apply(row.serverId, connectionStatus(row)),
       }));
     },
 
     async setEnabled(id: string, enabled: boolean): Promise<void> {
       if ((await store.find(id)) === null) throw notInstalled({ id });
       await store.setEnabled(id, enabled);
+      checks.forget(id);
     },
 
     async disconnect(id: string): Promise<void> {
@@ -284,6 +307,7 @@ export function createMcpFederationInstaller(deps: McpFederationInstallerDeps): 
       if (existing === null) throw notInstalled({ id });
       if (deps.oauth !== undefined && existing.auth === 'oauth') await deps.oauth.disconnect({ serverId: id });
       if (!(await store.remove(id))) throw notInstalled({ id });
+      checks.forget(id);
     },
   };
 }

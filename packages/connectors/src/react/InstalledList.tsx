@@ -13,7 +13,7 @@ function settle(action: Promise<unknown>): void {
 
 function InstalledItem({ context, card, row }: { context: ConnectorsTabContext; card: InstalledCard; row: InstalledConnector }) {
   const { installer, copy, cardActions, components: { Card } } = context;
-  const { setEnabled } = installer;
+  const { setEnabled, check } = installer;
   return (
     <Card
       listing={card.listing}
@@ -21,6 +21,9 @@ function InstalledItem({ context, card, row }: { context: ConnectorsTabContext; 
       state={card.state}
       installedId={row.id}
       authUrl={card.authUrl}
+      reason={card.reason}
+      code={card.code}
+      onRetry={check === undefined ? undefined : (id) => settle(check(id))}
       showTrust={card.known}
       onConnect={card.resumable ? (listing) => settle(installer.connect({ listing })) : undefined}
       onDisconnect={(id) => settle(installer.disconnect(id))}
@@ -49,11 +52,14 @@ export function InstalledList({ context, showFailures }: { context: ConnectorsTa
   const cards = installer.installed.map((row) => ({ row, card: resolveInstalled(row, listings, installer) }));
   const failed = cards.find(({ row, card }) => failedOn(installer, row.id, card.listing.id))?.row.id;
   const alert = <InstallerAlert installer={installer} copy={copy} errorText={errorText} />;
+  // A failure with no target is the list read itself: nothing is known about what has been added.
+  const listUnread = installer.failure !== undefined && installer.failureTargetId === undefined;
+  const noRows = listUnread ? null : <p className="jini-connectors-page__empty">{copy.noneAddedState}</p>;
   return (
     <>
       {/* A failure that belongs to no row here is shown above the list. */}
       {showFailures && failed === undefined ? alert : null}
-      {cards.length === 0 ? <p className="jini-connectors-page__empty">{copy.noneAddedState}</p> : (
+      {cards.length === 0 ? noRows : (
         <ul className="jini-connectors-installed">
           {cards.map(({ row, card }) => (
             <InstalledEntry key={row.id} targeted={row.id === targetServerId}>

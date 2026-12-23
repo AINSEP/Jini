@@ -9,7 +9,7 @@ import type { ReactNode } from 'react';
 import type { ConnectorListing, ConnectorsCopy } from '../ports/index.js';
 import { resolveCopy, sourceLabel, type ResolvedConnectorsCopy } from './copy.js';
 
-export type ConnectorCardState = 'idle' | 'connecting' | 'connected' | 'needs_auth' | 'disabled';
+export type ConnectorCardState = 'idle' | 'connecting' | 'connected' | 'needs_auth' | 'disabled' | 'offline' | 'error' | 'checking';
 
 export interface ConnectorCardProps {
   readonly listing: ConnectorListing;
@@ -18,6 +18,11 @@ export interface ConnectorCardProps {
   readonly state?: ConnectorCardState;
   /** The stored connection id for a connected listing, used by the disconnect action. */
   readonly installedId?: string | undefined;
+  /** Why an `offline` or `error` connection is not usable, and the code to report. */
+  readonly reason?: string | undefined;
+  readonly code?: string | undefined;
+  /** Tests an `offline` or `error` connection again. */
+  readonly onRetry?: ((installedId: string) => void) | undefined;
   /** Where a `needs_auth` card sends the person, when the host knows it. */
   readonly authUrl?: string | undefined;
   readonly onConnect?: ((listing: ConnectorListing) => void) | undefined;
@@ -49,6 +54,32 @@ function removeAction({ copy, installedId, onDisconnect }: Pick<ConnectorCardPro
   );
 }
 
+function statusText({ copy, state, reason, code }: {
+  copy: ResolvedConnectorsCopy;
+  state: 'offline' | 'error' | 'checking';
+  reason: string | undefined;
+  code: string | undefined;
+}): string {
+  if (state === 'checking') return copy.checkingStatus;
+  const label = state === 'offline' ? copy.offlineStatus : copy.errorStatus;
+  const why = reason === undefined ? label : `${label}: ${reason}`;
+  return code === undefined ? why : `${why} (${code})`;
+}
+
+function retryButton({ copy, state, installedId, onRetry }: {
+  copy: ResolvedConnectorsCopy;
+  state: ConnectorCardState;
+  installedId: string | undefined;
+  onRetry: ConnectorCardProps['onRetry'];
+}): ReactNode {
+  if (state === 'checking' || installedId === undefined || onRetry === undefined) return null;
+  return (
+    <button type="button" className="jini-connectors-card__action" onClick={() => onRetry(installedId)}>
+      {copy.retryAction}
+    </button>
+  );
+}
+
 function cardActions({
   listing,
   copy,
@@ -57,7 +88,19 @@ function cardActions({
   authUrl,
   onConnect,
   onDisconnect,
-}: Required<Pick<ConnectorCardProps, 'listing' | 'copy' | 'state'>> & Pick<ConnectorCardProps, 'installedId' | 'authUrl' | 'onConnect' | 'onDisconnect'>): ReactNode {
+  reason,
+  code,
+  onRetry,
+}: Required<Pick<ConnectorCardProps, 'listing' | 'state'>> & { copy: ResolvedConnectorsCopy } & Pick<ConnectorCardProps, 'installedId' | 'authUrl' | 'onConnect' | 'onDisconnect' | 'reason' | 'code' | 'onRetry'>): ReactNode {
+  if (state === 'offline' || state === 'error' || state === 'checking') {
+    return (
+      <>
+        <span className="jini-connectors-card__status" role="status">{statusText({ copy, state, reason, code })}</span>
+        {retryButton({ copy, state, installedId, onRetry })}
+        {removeAction({ copy, installedId, onDisconnect })}
+      </>
+    );
+  }
   if (state === 'connecting') {
     return <button type="button" className="jini-connectors-card__action" disabled>{copy.connectingAction}</button>;
   }
@@ -134,6 +177,9 @@ export function ConnectorCard({
   onDisconnect,
   onToggle,
   actions,
+  reason,
+  code,
+  onRetry,
 }: ConnectorCardProps) {
   const labels = resolveCopy(copy);
   return (
@@ -149,7 +195,7 @@ export function ConnectorCard({
       )}
       <footer className="jini-connectors-card__actions">
         <EnabledSwitch listing={listing} copy={labels} state={state} installedId={installedId} onToggle={onToggle} />
-        {cardActions({ listing, copy, state, installedId, authUrl, onConnect, onDisconnect })}
+        {cardActions({ listing, copy: labels, state, installedId, authUrl, onConnect, onDisconnect, reason, code, onRetry })}
         {actions}
       </footer>
     </article>

@@ -80,10 +80,12 @@ function ConnectorsUrlForm({ context }: { context: ConnectorsTabContext }) {
   const [url, setUrl] = useState('');
   const [submitted, setSubmitted] = useState<string>();
   const urlInputId = useId();
+  const busy = installer.pendingIds?.has(url.trim()) ?? false;
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     const trimmed = url.trim();
-    if (trimmed === '') return;
+    // The field keeps the address until the connect settles, so Enter or a second click would send it again.
+    if (trimmed === '' || busy) return;
     setSubmitted(trimmed);
     void installer.connect({ url: trimmed }).then(
       () => setUrl(''),
@@ -101,7 +103,9 @@ function ConnectorsUrlForm({ context }: { context: ConnectorsTabContext }) {
           onChange={(event) => setUrl(event.target.value)}
           placeholder={copy.urlPlaceholder}
         />
-        <button type="submit" className="jini-connectors-page__url-submit">{copy.connectAction}</button>
+        <button type="submit" className="jini-connectors-page__url-submit" disabled={busy}>
+          {busy ? copy.connectingAction : copy.connectAction}
+        </button>
       </form>
       {failedOn(installer, submitted, installer.urlConnect?.targetId)
         ? <InstallerAlert installer={installer} copy={copy} errorText={context.errorText} />

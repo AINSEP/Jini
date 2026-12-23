@@ -44,7 +44,12 @@ export interface InstalledConnector {
   readonly transport: 'remote' | 'local';
   readonly url: string | null;
   readonly auth: 'oauth' | 'headers' | 'none';
-  readonly status: 'connected' | 'needs_auth' | 'disabled';
+  /** `checking` is a passing state while a connection is being tested; a store never saves it. */
+  readonly status: 'connected' | 'needs_auth' | 'disabled' | 'offline' | 'error' | 'checking';
+  /** Why an `offline` or `error` connection is not usable, in words safe to show and to give the assistant. */
+  readonly reason?: string;
+  /** The code a person can report alongside `reason`. */
+  readonly code?: string;
 }
 
 /** What a connect attempt produced. A refusal throws a `ConnectorError` instead. */
@@ -67,6 +72,8 @@ export interface ConnectorInstaller {
   disconnect(id: string, scope?: ConnectorScope): Promise<void>;
   /** Turns a stored connection on or off. The on/off switch is shown only when this exists. */
   setEnabled?(id: string, enabled: boolean, scope?: ConnectorScope): Promise<void>;
+  /** Tests one stored connection again; `list` then reports the outcome. Without it, Retry only re-reads the list. */
+  check?(id: string, scope?: ConnectorScope): Promise<void>;
 }
 
 /** The subset of a `fetch` response the registry client reads. */
@@ -118,6 +125,7 @@ export interface ConnectorsCopy {
   /** Accessible name of the tab list. */
   readonly viewsLabel?: string;
   readonly addConnectorAction?: string;
+  readonly manageConnectorsAction?: string;
   readonly noneAddedState?: string;
   /** Label of the on/off switch on an added connector. */
   readonly enabledLabel?: string;
@@ -135,6 +143,9 @@ export interface ConnectorsCopy {
   readonly urlSourceLabel?: string;
   /** Said after a sign-in finished elsewhere, followed by the connector's title. */
   readonly signedInStatus?: string;
+  readonly offlineStatus?: string;
+  readonly errorStatus?: string;
+  readonly checkingStatus?: string;
 }
 
 /** One catalog read: free-text query, whether community publishers are allowed, and whether local entries are. */

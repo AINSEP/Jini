@@ -22,3 +22,5 @@ export { useSignInNotice } from './sign-in.js';
 export { connectorsTab, defaultConnectorsTabs } from './default-tabs.js';
 export { defaultConnectorLabels } from './copy.js';
 export type { ResolvedConnectorsCopy } from './copy.js';
+export { connectorsMenuItem, useConnectorsMenuItem } from './composer-menu.js';
+export type { ConnectorsMenuItem, ConnectorsMenuItemProps, ConnectorsMenuRow, UseConnectorsMenuItemProps } from './composer-menu.js';
