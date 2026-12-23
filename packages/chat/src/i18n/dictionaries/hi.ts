@@ -62,6 +62,7 @@ export const HI: ChatDictionary = {
   "Default": "डिफ़ॉल्ट",
   "Delete \"{title}\"? This cannot be undone.": "\"{title}\" हटाएं? इसे पूर्ववत नहीं किया जा सकता।",
   "Delete conversation": "बातचीत हटाएं",
+  "Denied: {target}": "अस्वीकृत: {target}",
   "Describe tool": "टूल का विवरण दें",
   "Desktop chat": "डेस्कटॉप चैट",
   "Details:": "विवरण:",
@@ -246,4 +247,6 @@ export const HI: ChatDictionary = {
   "⚠ no renderer yet for component type “{type}”": "⚠ कॉम्पोनेंट प्रकार “{type}” का रेंडरर अभी नहीं है",
   "⚠ unresolved ({reason})": "⚠ हल नहीं हुआ ({reason})",
   "⚠ dynamic (template) child lists are not implemented by this port": "⚠ इस कार्यान्वयन में टेम्पलेट-आधारित डायनैमिक चाइल्ड सूचियाँ उपलब्ध नहीं हैं",
+  "✓ Answered: {target}": "✓ जवाब दिया गया: {target}",
+  "✓ Approved: {target}": "✓ स्वीकृत: {target}",
 };

@@ -61,6 +61,7 @@ export const EN = {
   "Default": "Default",
   "Delete \"{title}\"? This cannot be undone.": "Delete \"{title}\"? This cannot be undone.",
   "Delete conversation": "Delete conversation",
+  "Denied: {target}": "Denied: {target}",
   "Describe tool": "Describe tool",
   "Desktop chat": "Desktop chat",
   "Details:": "Details:",
@@ -245,6 +246,8 @@ export const EN = {
   "⚠ no renderer yet for component type “{type}”": "⚠ no renderer yet for component type “{type}”",
   "⚠ unresolved ({reason})": "⚠ unresolved ({reason})",
   "⚠ dynamic (template) child lists are not implemented by this port": "⚠ dynamic (template) child lists are not implemented by this port",
+  "✓ Answered: {target}": "✓ Answered: {target}",
+  "✓ Approved: {target}": "✓ Approved: {target}",
 } as const;
 
 export type ChatDictionary = Readonly<Record<keyof typeof EN, string>>;

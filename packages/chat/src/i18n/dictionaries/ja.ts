@@ -62,6 +62,7 @@ export const JA: ChatDictionary = {
   "Default": "デフォルト",
   "Delete \"{title}\"? This cannot be undone.": "「{title}」を削除しますか？ この操作は元に戻せません。",
   "Delete conversation": "会話を削除",
+  "Denied: {target}": "拒否済み: {target}",
   "Describe tool": "ツールを説明",
   "Desktop chat": "デスクトップチャット",
   "Details:": "詳細：",
@@ -246,4 +247,6 @@ export const JA: ChatDictionary = {
   "⚠ no renderer yet for component type “{type}”": "⚠ コンポーネント型「{type}」のレンダラーがまだありません",
   "⚠ unresolved ({reason})": "⚠ 解決できません（{reason}）",
   "⚠ dynamic (template) child lists are not implemented by this port": "⚠ この実装はテンプレートベースの動的な子リストに対応していません",
+  "✓ Answered: {target}": "✓ 回答済み: {target}",
+  "✓ Approved: {target}": "✓ 承認済み: {target}",
 };
