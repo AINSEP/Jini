@@ -82,7 +82,7 @@ jobs:
 
       - run: pnpm exec tsx scripts/publish-pending.ts --plan
       - run: pnpm guard:plugins
-      - run: pnpm guard:plugins:catalog
+      - run: pnpm --filter @jini-ai/plugin-catalog run test
       - run: pnpm guard:plugins:packed
 
       - name: Pack candidate

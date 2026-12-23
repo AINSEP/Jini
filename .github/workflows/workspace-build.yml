@@ -27,5 +27,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm -r --no-bail run build
+      # Packed checks restore this artifact on separate runners and do not run prepack hooks.
+      - run: pnpm --filter @jini-ai/plugin-catalog run generate
       - id: save
         uses: ./.github/actions/save-build
