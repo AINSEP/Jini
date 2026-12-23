@@ -138,8 +138,32 @@ It returns `undefined` when the store cannot be opened.
 | `homeDir` | The user's home folder, hidden in stored error messages and stacks |
 | `appVersion`, `windowsRoot` | With `appVersion`, this process start is recorded as a launch |
 | `appRoot` | The application's own folder; a saved crash keeps code locations relative to it |
+| `open`, `openReader` | Your own SQLite library instead of `better-sqlite3`; give both or neither |
 
 The result's `errorText` is what the store applies.
+
+#### Your own SQLite library
+
+`open` is the writer's opener, the same as on the provider factories. `openReader` opens the
+read-only connection, the same as `open` on `createTraceTimingsReader`. With both given,
+`better-sqlite3` is never loaded. On Node's built-in `node:sqlite`:
+
+```ts
+import { DatabaseSync } from 'node:sqlite';
+import { openDefaultLocalTrace } from '@jini-ai/provider-plugins/observability-sqlite-trace/default';
+import { openSqliteTraceDatabase } from '@jini-ai/provider-plugins/observability-sqlite-trace/load';
+
+const trace = openDefaultLocalTrace({ appName, dataDir }, {
+  open: openSqliteTraceDatabase,
+  openReader: ({ path }) => new DatabaseSync(path, { readOnly: true, timeout: 5000 }),
+});
+```
+
+Both must use the same SQLite library, because a second one on the same file in one process can
+corrupt it. Giving only one is refused with `sqlite_trace_driver_incomplete`. As with
+`better-sqlite3`, the library is checked first: `open` is called with `:memory:` and that connection
+is closed at once. If it throws, the helper warns once, reports to `onFailure` and returns
+`undefined`. `openAppTrace` takes the same pair.
 
 **Bundled apps must declare `better-sqlite3` themselves.** The helper loads it with
 `createRequire` from its own location, so a bundler (esbuild and similar) neither inlines it nor

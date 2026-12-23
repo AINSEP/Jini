@@ -205,6 +205,21 @@ mountObservabilityRoutes({ host, reader: observability.reader });
 />
 ```
 
+### A host on `node:sqlite`
+
+`openDefaultLocalTrace` uses `better-sqlite3` unless the host gives its own `open` and `openReader`,
+the pieces `openSqliteTraceDatabase` and `createTraceTimingsReader` already use:
+
+```ts
+const openStore = (required, options) => openDefaultLocalTrace(required, {
+  ...options,
+  open: openSqliteTraceDatabase,
+  openReader: ({ path }) => new DatabaseSync(path, { readOnly: true, timeout: 5000 }),
+});
+```
+
+Both come from one SQLite library, because a second one on the same file in one process can corrupt it.
+
 ## What the assistant can read
 
 One read-only tool per reader method, plus export status, so the assistant can see what the page shows. Each
