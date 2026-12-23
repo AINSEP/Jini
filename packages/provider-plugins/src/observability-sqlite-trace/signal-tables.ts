@@ -68,6 +68,11 @@ const TABLES = {
 
 export type SignalTableName = keyof typeof TABLES;
 
+/** The column each signal table is aged by. */
+export const SIGNAL_TIMES: Readonly<Record<string, string>> = Object.fromEntries(
+  Object.entries(TABLES).map(([name, { time }]) => [name, time]),
+);
+
 /** What has to run before the first row of a table; each statement does nothing the second time. */
 export function createSignalTable(name: SignalTableName): readonly Statement[] {
   const { time, columns, key, indexes = [] }: SignalTable = TABLES[name];

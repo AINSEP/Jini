@@ -13,6 +13,9 @@ const POINTS = 60;
 const MINUTE = 60_000;
 const DAY = 86_400_000;
 
+// Readings are grouped by role alone, so a row can cover more than one process.
+const SHARED_ROLE = 'A row covers every process with that name, including ones from before a restart. It is not their total.';
+
 /** About sixty points over the range. Everything has no known length, so it starts at a day a point;
  * the reader widens a point rather than dropping part of the range. */
 function bucketMsFor({ since }: Context['scope']): number {
@@ -47,6 +50,7 @@ export function Memory(context: Context & ReadHooked) {
   return (
     <>
       <ProcessChoice role={role} pick={setRole} state={summary} translate={context.slots.translate} />
+      {summary.value?.rows.length ? <p className="jini-obs-note">{context.slots.translate(SHARED_ROLE)}</p> : null}
       <RowList state={summary} context={context} specs={memoryColumns(columnContext(context))} rowKey={row => row.role}
         text={{ caption: 'Memory and processor use by process', empty: role === '' ? 'No memory readings in this time range.' : NOTHING_MATCHES }} />
       <ResourceCharts state={state} context={context} />

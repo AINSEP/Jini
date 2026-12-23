@@ -54,10 +54,10 @@ export function memoryColumns({ translate }: ColumnContext): readonly ColumnSpec
   const core = translate('Share of one processor core: 100% is one core fully used.');
   return [
     { label: 'Process', primary: true, value: row => row.role },
-    { label: 'Memory, typical', unit: 'bytes', measure: 'memory', value: row => row.rssTypical },
+    { label: 'Memory, average', unit: 'bytes', measure: 'memory', value: row => row.rssAverage },
     { label: 'Memory, peak', unit: 'bytes', measure: 'memory', emphasis: 'slow', primary: true, sortFirst: true, value: row => row.rssPeak },
     { label: 'JavaScript heap, peak', unit: 'bytes', measure: 'memory', dropOrder: 1, value: row => row.heapPeak },
-    { label: 'Processor, typical', unit: 'percent', measure: 'processor', dropOrder: 2, hint: core, value: row => row.cpuTypical },
+    { label: 'Processor, average', unit: 'percent', measure: 'processor', dropOrder: 2, hint: core, value: row => row.cpuAverage },
     { label: 'Processor, peak', unit: 'percent', measure: 'processor', hint: core, value: row => row.cpuPeak },
   ];
 }

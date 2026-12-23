@@ -6,6 +6,7 @@ import type { SqliteTraceDatabase, SqlValue } from '../contract.js';
 import { pruneCompletedTraces } from '../reader.js';
 import { createRetentionMaintenance } from '../retention.js';
 import { migrate } from '../schema.js';
+import { createSignalTable } from '../signal-tables.js';
 import { openTestTraceDatabase } from './trace-database.js';
 
 const tags = { app: 'test', scenario: 'pruning', commit: 'one' };
@@ -58,6 +59,19 @@ test('each table is read in time order from its index, without sorting it', asyn
     // A sort of rows sharing one timestamp is fine; sorting the whole result is not.
     expect(plan).not.toContain('USE TEMP B-TREE FOR ORDER BY');
   }
+});
+
+test('size pressure removes the oldest rows of a signal table too', async () => {
+  for (const statement of createSignalTable('process_samples')) await db.run(statement);
+  await db.run({ sql: `INSERT INTO process_samples (app, scenario, "commit", at, role)
+    VALUES ('test', 'pruning', 'one', 60, 'daemon'), ('test', 'pruning', 'one', 61, 'daemon')` });
+  await errors(1, { occurredAt: 70 });
+  let measured = 0;
+  // Over the limit on the first measure only. Nothing here is old enough to expire.
+  const result = await pruneCompletedTraces({ ...retention(), usedBytes: async () => (measured++ === 0 ? 2_000_000 : 0) });
+  expect(result).toEqual({ removed: 1, overBudget: false });
+  expect(await count('process_samples')).toBe(1);
+  expect(await count('errors')).toBe(1);
 });
 
 test('candidates are searched for outside the write transaction', async () => {

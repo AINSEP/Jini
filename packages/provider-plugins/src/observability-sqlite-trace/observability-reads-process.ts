@@ -62,7 +62,8 @@ export function readCrashes(context: ReadContext, query: ProcessQuery): Observab
 
 const SAMPLE_VALUES = 'role, pid, rss, heap_used, external, array_buffers';
 
-/** The store's own memory sampler and the samples sent as signals, as one set. */
+/** The store's own memory sampler and the samples sent as signals, as one set. The sampler stores one
+ * reading once for each run then active, so its rows are read as distinct readings. */
 function samplesSql(context: ReadContext, query: ProcessQuery): Condition {
   const sampled = all(scoped(context, 'ts', query));
   const sent = all(scoped(context, 'at', query));
@@ -70,7 +71,7 @@ function samplesSql(context: ReadContext, query: ProcessQuery): Condition {
     ? `UNION ALL SELECT at, ${SAMPLE_VALUES}, cpu_cores FROM process_samples WHERE ${sent.sql}` : '';
   return {
     sql: `WITH samples(at, ${SAMPLE_VALUES}, cpu_cores) AS (
-      SELECT ts, ${SAMPLE_VALUES}, NULL FROM resource_samples WHERE ${sampled.sql} ${signals})`,
+      SELECT DISTINCT ts, ${SAMPLE_VALUES}, NULL FROM resource_samples WHERE ${sampled.sql} ${signals})`,
     params: [...sampled.params, ...(signals === '' ? [] : sent.params)],
   };
 }

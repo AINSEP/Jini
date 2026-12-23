@@ -4,11 +4,11 @@ import type { ChartSpec } from '@jini-ai/core/contracts/charts';
 
 export interface MemoryRow {
   readonly role: string;
-  readonly rssTypical: number | null;
+  readonly rssAverage: number | null;
   readonly rssPeak: number | null;
   readonly heapPeak: number | null;
   /** Percent of one processor core. */
-  readonly cpuTypical: number | null;
+  readonly cpuAverage: number | null;
   readonly cpuPeak: number | null;
 }
 
@@ -33,10 +33,10 @@ export function memoryByRole(rows: readonly ResourceSeriesRow[]): readonly Memor
     const own = rows.filter(row => row.role === role);
     return {
       role,
-      rssTypical: average(own, row => row.rssAverage),
+      rssAverage: average(own, row => row.rssAverage),
       rssPeak: peak(own, row => row.rssMax),
       heapPeak: peak(own, row => row.heapUsedMax),
-      cpuTypical: percent(average(own, row => row.cpuCoresAverage)),
+      cpuAverage: percent(average(own, row => row.cpuCoresAverage)),
       cpuPeak: percent(peak(own, row => row.cpuCoresMax)),
     };
   });

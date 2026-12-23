@@ -495,7 +495,7 @@ runs after the first committed batch and hourly while the connection is open.
 Under sustained byte pressure, it continues in bounded passes while it can remove eligible rows.
 Both limits cover the whole file, whichever app, scenario or commit wrote a row:
 it prunes expired completed work first, then the oldest eligible rows under
-pressure. A run still owns only the rows that share its tags. `pruneCompletedTraces`
+pressure. The signal tables are trimmed with the rest, oldest first. A run still owns only the rows that share its tags. `pruneCompletedTraces`
 stays bound to the tags it is given. Retention measures live SQLite pages,
 allowing SQLite to reuse free pages; the WAL is recycled when no other
 connection is using it and is not counted. Active traces and the database's

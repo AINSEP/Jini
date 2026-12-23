@@ -107,6 +107,17 @@ describe('observability records', () => {
     expect(failures).toEqual([]);
   });
 
+  it('counts a reading stored for several runs at once as one', async () => {
+    const { store, reader } = open();
+    const reading = { ts: 1_000, role: 'daemon', pid: 1, rss: 100 } as const;
+    store.recordResourceSample({ ...reading, traceId: 't1' });
+    store.recordResourceSample({ ...reading, traceId: 't2' });
+    store.recordResourceSample({ ...reading, ts: 1_001, rss: 400, traceId: 't1' });
+
+    expect((await reader.readResourceSamples({ since: 0 })).rows).toMatchObject([{ rss: 400 }, { rss: 100 }]);
+    expect((await reader.readResourceSeries({ since: 0, bucketMs: 1_000 })).rows).toMatchObject([{ samples: 2, rssAverage: 250 }]);
+  });
+
   it('clears only what is from before the given time', async () => {
     const { store, reader } = open();
     store.signals.record({ kind: 'freeze', at: 1_000, role: 'daemon', operation: null, durationMs: 1 });

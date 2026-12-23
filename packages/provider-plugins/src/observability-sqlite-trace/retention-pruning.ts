@@ -7,6 +7,7 @@ import { serializeTraceAccess } from './contract.js';
 import type { SqliteTraceDatabase, SqliteTraceRow, SqlValue } from './contract.js';
 import { noteExpired, trimExpired } from './expired-errors.js';
 import { SAME_TAGS, scopeValues, type TraceScope } from './scope.js';
+import { SIGNAL_TIMES, tableNames } from './signal-tables.js';
 
 const BATCH_SIZE = 100;
 const MAX_BATCHES = 8;
@@ -43,6 +44,8 @@ interface Batch {
   cutoff: number;
   pressure: boolean;
   children: readonly string[];
+  /** The signal tables the file holds. No run owns their rows, so removing a run leaves them. */
+  signals: readonly string[];
   closedChildren: string;
   includeStandalone: boolean;
   pressureBatchSize: number;
@@ -59,11 +62,19 @@ interface Candidate {
 }
 
 function source({ closedChildren }: Batch, table: string) {
-  const time = SOURCE_TIMES[table];
-  return table === 'runs'
-    ? { time, rowid: 'rowid', key: 'trace_id', from: 'runs', eligible: closedChildren }
-    : { time, rowid: 'local.rowid', key: 'local.rowid', from: `${table} local`, eligible: STANDALONE };
+  if (table === 'runs') {
+    return { time: SOURCE_TIMES.runs, rowid: 'rowid', key: 'trace_id', from: 'runs', eligible: closedChildren };
+  }
+  const signalTime = SIGNAL_TIMES[table];
+  return {
+    time: signalTime ?? SOURCE_TIMES[table], rowid: 'local.rowid', key: 'local.rowid', from: `${table} local`,
+    // A signal row stands alone: several of these tables name no trace.
+    eligible: signalTime === undefined ? STANDALONE : '1',
+  };
 }
+
+/** Every table but `runs`, each removed from oldest first on its own. */
+const detachedTables = ({ children, signals }: Pick<Batch, 'children' | 'signals'>) => [...children, ...signals];
 
 function compareKeys(left: Candidate['key'], right: Candidate['key']): number {
   // SQLite orders numbers before text.
@@ -96,7 +107,7 @@ async function retentionCandidates(input: Batch): Promise<Candidate[]> {
   let rows: Candidate[] = [];
   let newest = input.pressure ? Number.MAX_SAFE_INTEGER : input.cutoff - 1;
   // The public maintenance API preserves detached rows by default. Provider retention opts in.
-  for (const table of ['runs', ...(input.includeStandalone ? input.children : [])]) {
+  for (const table of ['runs', ...(input.includeStandalone ? detachedTables(input) : [])]) {
     rows = rows.concat(await oldestOf(input, table, newest)).sort(oldestFirst).slice(0, BATCH_SIZE);
     // A full batch bounds the next table's walk: nothing newer than its last row can be chosen, so
     // newer rows that a run owns are never visited.
@@ -184,7 +195,7 @@ async function deleteOwned(input: Batch, runs: readonly SqliteTraceRow[]): Promi
 
 async function deleteSelected(input: Batch, selected: readonly Candidate[]): Promise<number> {
   let removed = await deleteRuns(input, selected);
-  for (const table of input.children) {
+  for (const table of detachedTables(input)) {
     const rows = await stillEligible(input, table, selected);
     if (rows.length) removed += await deleteRows(input, table, rows);
   }
@@ -207,9 +218,9 @@ async function approximateRows(db: SqliteTraceDatabase, tables: readonly string[
  * clear keeps the one-row ramp. A larger one starts at an eighth of its estimated excess, and the
  * batch cap leaves its newest rows untouched however wrong the estimate is.
  */
-async function firstPressureBatch(db: SqliteTraceDatabase, children: readonly string[], bytes: number, maxBytes: number) {
+async function firstPressureBatch(db: SqliteTraceDatabase, detached: readonly string[], bytes: number, maxBytes: number) {
   if (bytes <= maxBytes) return 1;
-  const rows = await approximateRows(db, ['runs', ...children]);
+  const rows = await approximateRows(db, ['runs', ...detached]);
   if (rows <= PASS_ROWS) return 1;
   const excess = rows * (bytes - maxBytes) / bytes;
   return Math.min(BATCH_SIZE, Math.max(1, Math.floor(excess / MAX_BATCHES)));
@@ -228,9 +239,12 @@ async function prunedTables(db: SqliteTraceDatabase) {
   const children = ['turns', 'tool_calls', 'spans', 'errors'];
   // A v1 trace can be pruned directly, before any writer has migrated it.
   if (await hasColumn(db, 'resource_samples', 'ts')) children.push('resource_samples');
+  // Without these under the size limit, trace rows would be removed to make room for them.
+  const present = await tableNames(db);
+  const signals = Object.keys(SIGNAL_TIMES).filter(name => present.has(name));
   const hasAbandoned = await hasColumn(db, 'tool_calls', 'abandoned');
   const closedChildren = ['turns', 'tool_calls', 'spans'].map(table => openChild(table, hasAbandoned)).join(' AND ');
-  return { children, closedChildren, counted: await hasColumn(db, 'trace_counters', 'name') };
+  return { children, signals, closedChildren, counted: await hasColumn(db, 'trace_counters', 'name') };
 }
 
 interface Pass extends Omit<Batch, 'pressure' | 'pressureBatchSize'> {
@@ -245,11 +259,11 @@ function passIsDone({ bytes, target, pressure, selected }: { bytes: number; targ
 }
 
 async function prunePass(pass: Pass) {
-  const { db, maxBytes, usedBytes, includeStandalone, children } = pass;
+  const { db, maxBytes, usedBytes, includeStandalone } = pass;
   let { bytes } = pass;
   let removed = 0;
   let target = maxBytes;
-  let pressureBatchSize = includeStandalone ? await firstPressureBatch(db, children, bytes, maxBytes) : BATCH_SIZE;
+  let pressureBatchSize = includeStandalone ? await firstPressureBatch(db, detachedTables(pass), bytes, maxBytes) : BATCH_SIZE;
   for (let count = 0; count < MAX_BATCHES; count++) {
     const batch = { ...pass, pressure: bytes > target, pressureBatchSize };
     const { selected, pressure } = await planBatch(batch);

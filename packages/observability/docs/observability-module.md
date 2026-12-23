@@ -61,6 +61,8 @@ the `--jini-*` variables. Only `data` is needed; `createObservabilityClient` bui
   and `hiddenPanels` leaves single parts out. `ranges`, `defaultRange` and `locale` set the time choices and
   the number and time format.
 - With `readLaunches`, a version filter appears when more than one app version ran in the time range.
+- Memory and processor use on the `resources` tab are averages and peaks of the readings. A row there covers
+  every process of one role, so it is not the role's total.
 - Typical is the median; Slow and Slowest 1% are the 95th and 99th percentile. With fewer than 20 samples
   the page says there are too few to tell.
 - A button clears what was recorded. It is there only with `clearTrace` and the `confirm` part.
