@@ -73,6 +73,20 @@ function stringValue(node: ts.Node | undefined): string | undefined {
   return node && ts.isStringLiteralLike(node) ? node.text : undefined;
 }
 
+function propertyWrite(node: ts.Node): ts.Expression | undefined {
+  if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return undefined;
+  if (node.expression.name.text !== 'setProperty' || node.arguments.length < 2) return undefined;
+  return node.arguments[0];
+}
+
+function styleDeclarations(node: ts.Node): Declaration[] {
+  if (ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node)) return declarationsOf(node.text);
+  if (!ts.isPropertyAssignment(node)) return [];
+  const name = stringValue(ts.isComputedPropertyName(node.name) ? node.name.expression : node.name);
+  if (!name || !CUSTOM_PROPERTY.test(name)) return [];
+  return [{ name, value: stringValue(node.initializer) ?? '' }];
+}
+
 function scriptDefinitions(file: string): Declaration[] {
   const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest);
   const literals = new Map<string, string>();
@@ -83,15 +97,9 @@ function scriptDefinitions(file: string): Declaration[] {
       const value = stringValue(node.initializer);
       if (value && CUSTOM_PROPERTY.test(value)) literals.set(node.name.text, value);
     }
-    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'setProperty') {
-      const [name, value] = node.arguments;
-      if (name && value) writes.push(name);
-    }
-    if (ts.isStringLiteralLike(node)) declarations.push(...declarationsOf(node.text));
-    if (ts.isPropertyAssignment(node)) {
-      const name = stringValue(ts.isComputedPropertyName(node.name) ? node.name.expression : node.name);
-      if (name && CUSTOM_PROPERTY.test(name)) declarations.push({ name, value: stringValue(node.initializer) ?? '' });
-    }
+    const write = propertyWrite(node);
+    if (write) writes.push(write);
+    declarations.push(...styleDeclarations(node));
     node.forEachChild(visit);
   }
   visit(source);
