@@ -39,21 +39,26 @@ function mount(permissions: readonly string[], m: MountOptions = {}) {
 const tabIds = () => bars.at(-1)!.tabs.map(t => t.id);
 
 describe('SEC-1 security module shape', () => {
-  it.each([
-    [['security.read'], ['access-tokens']],
-    [['security.read', 'admin.security.tokens.manage'], ['access-tokens', 'root-key']],
-  ] as const)('grants %j offer tabs %j', async (permissions, expected) => {
-    mount(permissions);
-    await screen.findByRole('tablist');
-    expect(tabIds()).toEqual(expected);
+  it('offers only Access tokens with read grants and renders its named panel directly', async () => {
+    const { description } = mount(['security.read']);
+    expect(description.tabs.filter(tab => tab.visible).map(tab => tab.id.split('.').at(-1))).toEqual(['access-tokens']);
+    expect(await screen.findByRole('region', { name: 'Access tokens' })).toBeVisible();
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(bars).toHaveLength(0);
+  });
+
+  it('offers both tabs when the root-key grant is present', async () => {
+    mount(['security.read', 'admin.security.tokens.manage']);
+    expect(await screen.findByRole('tablist')).toBeVisible();
+    expect(tabIds()).toEqual(['access-tokens', 'root-key']);
   });
 
   it('a read-only operator who follows a root-key deep link lands on Access tokens, never the root-key panel', async () => {
     const RootProbe = vi.fn(() => <p>root panel</p>);
     mount(['security.read'], { requestedTab: 'root-key', tabs: { 'root-key': RootProbe } });
-    await screen.findByRole('tablist');
-    expect(tabIds()).toEqual(['access-tokens']);
-    expect(bars.at(-1)!.activeId).toBe('access-tokens');
+    expect(await screen.findByRole('region', { name: 'Access tokens' })).toBeVisible();
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(bars).toHaveLength(0);
     expect(screen.queryByText('root panel')).toBeNull();
     expect(RootProbe).not.toHaveBeenCalled();
   });
