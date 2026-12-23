@@ -1,12 +1,13 @@
-# One observability module: proposed layout
+# One observability module
 
-Status: being built. The types are in `@jini-ai/core/contracts/observability-module`, and the local trace
-store keeps the new records and answers the new reads. The server part opens the store, samples the process
-every 30 seconds and saves event-loop freezes over 500 ms; it installs no crash handler, so the app calls
+Status: built. The types are in `@jini-ai/core/contracts/observability-module`, and the local trace store keeps
+the records and answers the reads. The server part opens the store, samples the process every 30 seconds, saves
+event-loop freezes over 500 ms and, when the app asks, exports. It installs no crash handler, so the app calls
 `fatal` from its own, and a computer waking from sleep may be saved as one long freeze. The routes serve the
-reader, clear it and accept browser measurements; they check no sign-in themselves. The older browser ingress
-and timing routes are marked deprecated. The page is described under [The page](#the-page). There is no
-exporter, and not every function named in the example below has been written.
+reader, clear it and accept browser measurements; they check no sign-in themselves. The browser part records page
+figures, the page shows the reads, and the assistant has a tool for each. No ready-made exporter ships. The older
+browser ingress and timing routes are marked deprecated. The setup guide is in the
+[package README](../README.md#set-up-observability).
 
 The aim is that an app adds observability once, from `@jini-ai/observability`, and picks its own tabs,
 time ranges, labels and extra panels.
@@ -19,10 +20,10 @@ passed in by the app. So this package may import `@jini-ai/core` and nothing els
 | Entry point | Runs in | Does | The app passes in |
 |---|---|---|---|
 | `.` (exists) | anywhere | recording, error capture, sending one event to several places | where to record |
-| `./browser` (new) | browser | page load, view, long-task and paint times; window errors | where to record |
-| `./server` (new) | Node | saving, memory and processor samples, freezes, crash capture, export | the store opener, exporters, credential lookup |
-| `./routes` (new) | anywhere | HTTP handlers over a reader | a mount function that applies its sign-in check |
-| `./react` (new) | browser | the page and its tabs | data, table, card, chart, translate |
+| `./browser` | browser | page load, view, long-task and paint times; window errors | where to record |
+| `./server` | Node | saving, memory and processor samples, freezes, crash capture, export | the store opener, exporters, credential lookup |
+| `./routes` | anywhere | HTTP handlers over a reader | a mount function that applies its sign-in check |
+| `./react` | browser | the page and its tabs | data, table, card, chart, translate |
 
 The browser entry belongs to the recording part. It is separate so that a server never loads it.
 React becomes an optional peer of `./react` only, the way `kysely` already is for
@@ -44,6 +45,7 @@ the `--jini-*` variables. Only `data` is needed; `createObservabilityClient` bui
 | `errors` | `browser`, `server`, `crashes` | `readErrorGroups`, `readErrorOccurrences` (opens a group to its errors and stacks), `readCrashes` |
 | `resources` | `memory`, `freezes` | `readResourceSeries`, `readFreezes` |
 | `startup` | | `readStartupSteps` |
+| `export` | | `readExportStatus`; the settings form when the host passes `exportSettings` |
 
 - A tab, or one part of it, is left out when its read is absent. A failed read shows the server's text, code
   and error id, with Retry.
@@ -60,19 +62,19 @@ the `--jini-*` variables. Only `data` is needed; `createObservabilityClient` bui
 - With `readLaunches`, a version filter appears when more than one app version ran in the time range.
 - Typical is the median; Slow and Slowest 1% are the 95th and 99th percentile. With fewer than 20 samples
   the page says there are too few to tell.
-- Not on the page yet: clearing recorded data (`clearTrace` and the `confirm` part are not used), server
-  logs, missing tools, export status, single AI runs, one trace's steps, and filters by agent, model,
-  operation name, process or job state.
+- A button clears what was recorded. It is there only with `clearTrace` and the `confirm` part.
+- Not on the page yet: server logs, missing tools, single AI runs, one trace's steps, and filters by agent,
+  model, operation name, process or job state.
 
 ## What moves
 
-| Today | Proposed | Old entry point |
+| Before | Now | Old entry point |
 |---|---|---|
 | `diagnostics/src/*` | `observability/src/` (moved) | every `@jini-ai/diagnostics` entry that was released, deprecated, forwarding here |
-| `server/src/observability/{default,providers}.ts` | `observability/src/server/` | stays, deprecated. `server` already imports this package, so the rule is broken there today |
+| `server/src/observability/{default,providers}.ts` | `observability/src/server/` (written; the provider binding is not in it) | stays. `server` already imports this package, so the rule is broken there today |
 | `http-kit/src/browser-observability*.ts` | `observability/src/routes/browser-ingest.ts` (written) | `@jini-ai/http-kit`, deprecated |
 | `cms/src/admin-http/routes/system/{timings,observability-status,server-logs,browser-telemetry}` | `observability/src/routes/` (timings written) | the four `@jini-ai/cms` entries: timings deprecated; the other three have no replacement yet |
-| `ui/src/browser/page-timings.ts` | `observability/src/browser/` | `@jini-ai/ui/browser`: see below |
+| `ui/src/browser/page-timings.ts` | `observability/src/page-recording/`, entry `./browser` | `@jini-ai/ui/browser`: see below |
 | `ui/src/react/observability/*`, `admin/src/screens/observability/*` | `observability/src/react/` | the `ui` exports and about 20 `@jini-ai/admin/screens/observability/*` entries: see below |
 | `provider-plugins/src/observability-sqlite-trace/*` | **stays** | unchanged |
 | `provider-plugins` OpenTelemetry, Sentry, Langfuse | **stay** | unchanged |
@@ -199,11 +201,16 @@ a time, and a further crash is refused (`saved: false`), so an app that crashes 
 first ones. Imported crashes are in the `crashes` table, added when the first one arrives, and are removed by
 age with the other rows.
 
-**Not built yet:** the "ended unexpectedly" notice and sending a crash outside, both described above.
+**The "ended unexpectedly" notice** is written when the store next opens and records a launch. An earlier launch
+of the same app and scenario with no recorded stop and no running process gets a crash with reason
+`ended_unexpectedly`, unless it already saved one for its own process role. It is offered to export like any
+imported crash. Launches recorded by earlier versions are not reported. An app that exits without closing the
+store, including one restarted by killing it, gets one. Where the process cannot be checked, the notice waits
+until the computer restarts.
 
 ## One app, wired
 
-The functions here are proposed names. The types are real.
+Names such as `createExporter`, `requireAccess` and `AppTable` are the app's own.
 
 ```ts
 // Server
@@ -262,27 +269,26 @@ Both come from one SQLite library, because a second one on the same file in one 
 One read-only tool per reader method, plus export status, so the assistant can see what the page shows. Each
 one uses the same reader and the same access check as the page, and is left out when the read is absent.
 
-- **Exist already:** `readTimings` is `observability_read_timings`, `readSlowest` is
+- **Timings, logs and tool gaps:** `readTimings` is `observability_read_timings`, `readSlowest` is
   `observability_read_slowest`, `readServerLogs` is `system_read_server_logs`, `readToolGaps` is `tool_gaps_list`.
-- **New,** each named `observability_read_` and then: `examples`, `trace_spans`, `launches`, `ai_runs`,
+- **The rest** are each named `observability_read_` and then: `examples`, `trace_spans`, `launches`, `ai_runs`,
   `ai_totals`, `error_groups`, `error_occurrences`, `crashes`, `resource_samples`, `resource_series`, `freezes`, `jobs`, `job_totals`,
   `startup_steps`, `page_paints`, `page_paint_totals`, `export_status`.
 
-## Required before export is offered
+## What export sends
 
-"Names and numbers only" must be true of everything that sends, not only of the new `ObservabilityExporter`.
-The adapters in use today are handed the whole error, and choose for themselves what to send:
+"Names and numbers only" is true of everything that sends, not only of `ObservabilityExporter`:
 
-1. **Sentry** sends the message text, with secrets removed and cut short. It must send none.
-2. **OpenTelemetry** sends no message, but does send the agent's name, tokens and cost without asking. It
-   must follow `AiExportFields` and send no cost.
-3. **Both** pass on an error's attributes. Known secrets are removed, but any other text a caller put there
-   goes out. They need a closed list, like `ExportedMetricDimensions`.
-4. Best of all, both are handed an `ExportedError`, so they never see the error itself.
-5. **Native crash uploads** contain process memory. They cannot meet the rule and must not be offered under it.
-6. **The Langfuse adapter** sends prompts and replies when capture is full. It must stay a separate choice that
-   says so.
-7. Tests that put a secret, a prompt and an address into every input, and find none of them in what is sent.
+1. **Sentry** sends no message text.
+2. **OpenTelemetry** sends no cost, and sends model, tool names and token counts only as its `aiFields` option
+   allows.
+3. **Both** send only a fixed list of attribute names, and leave out a value that does not look like a name from
+   code.
+4. **The module's exporter** is handed records built from closed field lists, never the error itself. The two
+   adapters above are still handed the whole error and choose from it.
+5. **Native crash uploads** contain process memory. They cannot meet the rule and are not offered.
+6. **The Langfuse adapter** sends prompts and replies when capture is full. It is a separate choice that says so.
+7. Tests put a secret, a prompt, an email and an address into the inputs, and find none of them in what is sent.
 
 Secrets for these services are passed in through `resolveCredential`. Settings hold only their names, and an
 address with a user name, password, query string or fragment is refused.
@@ -293,11 +299,8 @@ address with a user name, password, query string or fragment is refused.
   parts. A ready-made preset cannot live here, because it would have to import the other modules.
 - **The sign-in check cannot be enforced.** Handlers trust the app to check `route.access`. A type can
   ask for it but not prove it, so the mounting code needs a test in each app.
-- **The admin page leans on the admin kit** for dialogs, data fetching, translations and CSS. This is the
-  largest piece of work: those uses must become the slots or be written again here.
 - **Slots are generic.** Core has no React, so they are typed over `Node` and not over `ReactNode`.
 - **The error boundary** in `ui` wraps that package's own fallback, so the app must pass one in.
-- **The browser ingest route** uses Express and zod. It has to be rewritten over `ServerRoute`.
 - **`bindDefaultObservabilityProviders` also uses the analytics package**, and types from the plugins
   package. Both must be passed in before it can move.
 - **Some shapes exist twice.** `provider-plugins` copies a few types of this package because it may not
@@ -311,8 +314,8 @@ address with a user name, password, query string or fragment is refused.
 - The module reports tokens and no cost. The older `AiTraceTotals.costUsd` and agent-run `costUsd` types are
   unchanged; the browser route and the SQLite trace no longer keep them, and the trace's `cost_usd` and
   `cost_source` columns stay empty.
-- Nothing in this repository records the largest item shown, the interaction delay or the layout shift of a page
-  yet. `PagePaintSignal` is the place for them.
+- The largest item shown, the interaction delay and the layout shift of a page are recorded only where the
+  browser reports them.
 - Approval waiting time is not measured yet either. The approval code knows which runs are waiting, but keeps no
   times. Until it does, `approvalWaitMs` is absent and a run that waited for a person looks slow.
 - The existing AI trace spells an outcome `cancelled`; jobs and agent runs use `canceled`. Both are kept.
@@ -331,5 +334,4 @@ address with a user name, password, query string or fragment is refused.
 
 5. Answered: the store has one default limit (15 minutes) and the host may give its own, plus one per job
    name (`jobStuckLimits`). A read may pass `stuckAfterMs`, which a job name's own limit still overrides.
-6. Should the draft types be published before the first part is built? Once released, changing them can
-   break anyone who used them.
+6. No longer open: the parts that use the types are built.

@@ -32,12 +32,139 @@ for (const stream of ["stdout", "stderr"] as const) {
 }
 ```
 
-## Observability page
+## Set up observability
 
-`@jini-ai/observability/react` is a React page over the recorded data: import its
-`styles.css`, and pass `createObservabilityClient({ baseUrl, fetch })` as `data`. The tabs, options and what
-is not built yet are in
-[the module notes](https://github.com/AINSEP/Jini/blob/main/packages/observability/docs/observability-module.md#the-page).
+The app adds the parts it wants. Recording needs the server part and a store; the rest is optional. Why the
+module is laid out this way, and what each part keeps, is in
+[the module notes](https://github.com/AINSEP/Jini/blob/main/packages/observability/docs/observability-module.md).
+
+### Server
+
+```ts
+import { createObservabilityServer } from '@jini-ai/observability/server';
+import { openDefaultLocalTrace } from '@jini-ai/provider-plugins/observability-sqlite-trace/default';
+
+const observability = createObservabilityServer(
+  { appName, dataDir, openStore: openDefaultLocalTrace },
+  // `capture` left out is 'metadata': no prompts or results are saved.
+  { store: { appVersion, errorText: 'redacted' } },
+);
+
+// Record through `observability.recorder`. Call `await observability.close()` on the way out.
+```
+
+`recording` is `false` when the store could not open; the app runs on. To have the "ended unexpectedly"
+notice tell processes apart, pass `processRole` to the store:
+`openStore: (required, options) => openDefaultLocalTrace(required, { ...options, processRole: 'main' })`.
+An app that exits without `close()`, including one restarted by killing it, gets a crash record.
+
+### Crash handler
+
+The module installs none. Call `fatal` from the app's own; it returns only when the crash is saved or has
+failed, and never throws.
+
+```ts
+process.on('uncaughtExceptionMonitor', (error) => {
+  const result = observability.fatal?.reportFatal({
+    crash: {
+      kind: 'process_crash', crashId: randomUUID(), at: Date.now(), role: 'main',
+      launchId: null, appVersion: null, reason: 'uncaught_exception', exitCode: null,
+    },
+    error,
+  });
+  if (result?.saved !== true) process.stderr.write('crash not saved\n');
+});
+```
+
+### Routes
+
+The handlers check no sign-in. `host.mount` must run the app's own check for `route.access` (`read`,
+`write` or `ingest`) before `route.handler`, and needs a test that it does.
+
+```ts
+import { mountObservabilityRoutes } from '@jini-ai/observability/routes';
+
+mountObservabilityRoutes(
+  {
+    host: {
+      mount: (route) => server.route({
+        ...route, path: `/api/observability${route.path}`, handler: requireAccess(route.access, route.handler),
+      }),
+    },
+    reader: observability.reader,
+  },
+  {
+    clear: observability.clear,
+    exportStatus: () => observability.exportStatus(),
+    // Takes what the browser part sends. `origin` refuses a POST from another origin.
+    ingest: { observability: observability.recorder.observability, signals: observability.recorder },
+    origin,
+  },
+);
+```
+
+### Page
+
+`@jini-ai/observability/react` is a React page over the recorded data.
+
+```tsx
+import { createObservabilityClient } from '@jini-ai/observability/client';
+import { ObservabilityPage } from '@jini-ai/observability/react';
+import '@jini-ai/observability/react/styles.css';
+
+// Say `true` for each optional route that was mounted.
+const data = createObservabilityClient(
+  { baseUrl: '/api/observability', fetch },
+  { clear: true, exportStatus: true },
+);
+
+// Without `confirm` there is no button that clears recorded data.
+<ObservabilityPage data={data} slots={{ confirm: askThePerson }} />;
+```
+
+### Browser part
+
+Load it in the page only, never on a server. `page` is a route pattern the app chooses, never the raw
+address.
+
+```ts
+import { createBrowserObservabilityPort } from '@jini-ai/observability';
+import { recordPage } from '@jini-ai/observability/browser';
+
+const port = createBrowserObservabilityPort({ path: '/api/observability/browser' });
+const recording = recordPage({ observability: port, page: '/orders/:id' }, { signals: port });
+// recording.moved({ page }) after an in-page move; recording.dispose() and port.dispose() at the end.
+```
+
+### A host on `node:sqlite`
+
+`openDefaultLocalTrace` uses `better-sqlite3` unless the host gives its own `open` and `openReader`:
+
+```ts
+import {
+  openSqliteTraceDatabase, openSqliteTraceReadConnection,
+} from '@jini-ai/provider-plugins/observability-sqlite-trace/load';
+
+const openStore = (required, options) => openDefaultLocalTrace(required, {
+  ...options, open: openSqliteTraceDatabase, openReader: openSqliteTraceReadConnection,
+});
+```
+
+Both come from one SQLite library, because a second one on the same file in one process can corrupt it.
+
+### Export
+
+Off until the app passes an `exporter` (an `ObservabilityExporterFactory` from
+`@jini-ai/core/contracts/observability-module`; none ships ready-made) and `exportSettings` that turn it
+on. Secrets are read through `resolveCredential`; settings hold only their names. To let a person change
+the settings, pass `exportSettings={{ value, onSave }}` to the page, save them in the app and hand them to
+`observability.applyExportSettings`.
+
+### Assistant tools
+
+`contributeObservabilityTools` from `@jini-ai/observability/tool-registrations` gives an assistant the
+reads the page shows. Pass the server's `reader` as `traceTimings`, `clear` as `clearTrace`, and
+`() => observability.exportStatus()` as `readExportStatus` for the export status tool. The `@jini-ai/agent-plugins/observability` skill teaches how to investigate with them.
 
 ## Local log capture
 
