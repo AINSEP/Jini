@@ -14,6 +14,13 @@ it('plots currency, grouped decimals and percentages from text cells', () => {
   ]);
 });
 
+it('refuses a range with more data rows than the host allows', () => {
+  const sheet = { rows: 4, columns: 2, cells: [1, 2, 3].map((row) => ({ row, column: 1, value: row })) };
+  const source = { reference: 'LIB:00000000-0000-4000-8000-000000000001', worksheet: 'Regions', range: 'A1:B4', headers: true };
+  expect(() => pointsFrom(sheet, source, { maxRows: 2 })).toThrow('A slide chart can plot at most 2 rows. The range has 3.');
+  expect(pointsFrom(sheet, source, { maxRows: 3 }).points).toHaveLength(3);
+});
+
 it.each(['1.234,5', '1,23', 'missing'])('reports the coordinates and text for an invalid chart value %s', (value) => {
   expect(() => pointsFrom({ rows: 4, columns: 5, cells: [{ row: 3, column: 4, value }] },
     { reference: 'LIB:00000000-0000-4000-8000-000000000001', worksheet: 'Regions', range: 'D4:E4', headers: false }))

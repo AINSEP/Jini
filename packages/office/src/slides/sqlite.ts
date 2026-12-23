@@ -62,12 +62,13 @@ export function sqliteDeckPersistence(db: SlidesSqlitePort, workspaceId = 'defau
 
 type OpenSlides = { port: SlidesSqlitePort; workspaceId: string } | { db: SlidesSqlitePort; workspaceId?: string };
 
-export function openSlideDecks(options: OpenSlides & { changed: () => void }): DeckStore {
+export function openSlideDecks(options: OpenSlides & { changed: () => void; maxSlides?: number | undefined }): DeckStore {
   // Only the legacy connection factory may omit workspace and initialize the schema on open.
   const { workspaceId, storage } = 'port' in options
     ? { workspaceId: options.workspaceId, storage: bindDeckPersistence(options.port, options.workspaceId) }
     : { workspaceId: options.workspaceId ?? 'default', storage: sqliteDeckPersistence(options.db, options.workspaceId) };
-  return createDeckStore({ storage, workspaceId, changed: options.changed, newId: randomUUID, sanitizer: { sanitizeSlide, sanitizeStyle } });
+  return createDeckStore({ storage, workspaceId, changed: options.changed, maxSlides: options.maxSlides,
+    newId: randomUUID, sanitizer: { sanitizeSlide, sanitizeStyle } });
 }
 
 export { ensureSchema, slidesMigrations, type SlidesSqlitePort } from './sqlite-schema.js';

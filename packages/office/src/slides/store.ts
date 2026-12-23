@@ -27,6 +27,13 @@ export interface DeckPersistence {
 }
 export type DeckSanitizer = { sanitizeSlide(content: DeckSlide['content']): DeckSlide['content']; sanitizeStyle(style: DeckStyle): DeckStyle };
 
+/** Only a change that adds slides is held to the host's limit, so a deck already over it can still be edited. */
+function assertSlideLimit(count: number, previous: number, limit = Infinity) {
+  if (count > previous && count > limit) {
+    throw new OfficeError('invalid-data', `A deck can have at most ${limit} slides. This change would make ${count}.`);
+  }
+}
+
 function staleDeck() {
   return new OfficeError('stale-revision', 'This deck changed. Load the latest revision before applying your edit.');
 }
@@ -105,8 +112,10 @@ function deckDraftOperations(newId: () => string, { sanitizeSlide, sanitizeStyle
   };
 }
 
-export function createDeckStore({ storage, changed, newId, sanitizer, workspaceId = 'default' }: {
+export function createDeckStore({ storage, changed, newId, sanitizer, workspaceId = 'default', maxSlides }: {
   storage: DeckPersistence; changed: () => void; newId: () => string; sanitizer: DeckSanitizer; workspaceId?: string;
+  /** The most slides a new slide may bring a deck to; no limit when left out. */
+  maxSlides?: number | undefined;
 }) {
   const { newSlide, applyStyle, nextDraft } = deckDraftOperations(newId, sanitizer);
   const read = (target: { id: string }) => {
@@ -116,6 +125,7 @@ export function createDeckStore({ storage, changed, newId, sanitizer, workspaceI
   };
   const create = ({ title, theme = 'paper', style, slides = [blankSlide(style ? 'html' : 'title', title)] }: z.infer<typeof deckCreate>,
     authorize?: (draft: DeckDraft) => void) => {
+    assertSlideLimit(slides.length, 0, maxSlides);
     const id = newId();
     const draft: DeckDraft = { title, theme, slides: slides.map(newSlide), ...(style && { style: applyStyle(style) }) };
     authorize?.(draft);
@@ -140,6 +150,7 @@ export function createDeckStore({ storage, changed, newId, sanitizer, workspaceI
       return commit({ id: record.id ?? change.id, revision }, previous, history.slice(0, -1));
     }
     const next = nextDraft(draft, change);
+    assertSlideLimit(next.slides.length, draft.slides.length, maxSlides);
     authorize?.(next, draft);
     if (JSON.stringify(next) === JSON.stringify(draft)) return reply(change.id, record);
     return commit({ id: record.id ?? change.id, revision }, next, [...history, draft].slice(-undoSteps));

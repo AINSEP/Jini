@@ -476,3 +476,28 @@ describe('Slide text script', () => {
     expect(html).not.toContain('<jini-hide');
   });
 });
+
+describe('Optional slide limits', () => {
+  it('names the limit and the actual slide count, and still allows other edits', () => {
+    const storage = createMemoryDeckPersistence();
+    const ports = { storage, changed: () => {}, newId: randomUUID, sanitizer: { sanitizeSlide, sanitizeStyle } };
+    const open = createDeckStore(ports);
+    const deck = open.create({ title: 'Long', slides: [blankSlide('title'), blankSlide('bullets'), blankSlide('image')] });
+    const limited = createDeckStore({ ...ports, maxSlides: 2 });
+    const message = 'A deck can have at most 2 slides. This change would make 4.';
+    expect(() => limited.edit({ type: 'duplicate_slide', id: deck.id, revision: 1, slideId: deck.slides[0]!.id })).toThrow(message);
+    expect(() => limited.create({ title: 'New', slides: [1, 2, 3].map(() => blankSlide('title')) }))
+      .toThrow('A deck can have at most 2 slides. This change would make 3.');
+    expect(limited.edit({ type: 'rename', id: deck.id, revision: 1, title: 'Renamed' }).revision).toBe(2);
+  });
+
+  it('refuses an export larger than the host allows', async () => {
+    const renderer = createSlideRenderer({ maxExportBytes: 2, open: async () => ({ load: async () => {},
+      captureScreenshot: async () => ({ bytes: new Uint8Array([1, 2, 3]), mime: 'image/png', width: 1920, height: 1080 }),
+      print: async () => new Uint8Array(), close: async () => {} }) });
+    const deck = { id: 'deck', revision: 1, title: 'Deck', theme: 'paper' as const, canUndo: false,
+      slides: [{ id: 'one', content: blankSlide('title') }] };
+    await expect(renderer.render(deck, async () => '<p>Slide</p>', 'png', 0))
+      .rejects.toThrow('The PNG export is 3 bytes. The limit is 2 bytes.');
+  });
+});
