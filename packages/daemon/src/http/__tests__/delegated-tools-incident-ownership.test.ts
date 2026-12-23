@@ -178,7 +178,15 @@ describe('delegated tool route: a call cancelled because the run stopped', () =>
   const endRun = ({ lifecycle, runId }: { lifecycle: ReturnType<typeof createRunLifecycle>; runId: string }) =>
     lifecycle.finish({ runId, status: 'succeeded', code: 0, signal: null, resumable: false });
 
-  it.each([['Stop was pressed', requestStop], ['the run ended', endRun]])('answers a 409 and records nothing when %s', async (_name, stop) => {
+  const watchdog = ({ lifecycle, runId }: { lifecycle: ReturnType<typeof createRunLifecycle>; runId: string }) =>
+    lifecycle.cancel({ runId, reason: 'inactivity-watchdog' });
+  const watchdogEndsRun = (status: 'failed' | 'cancelled' | 'succeeded') =>
+    async (stopped: { lifecycle: ReturnType<typeof createRunLifecycle>; runId: string }) => {
+      await watchdog(stopped);
+      await stopped.lifecycle.finish({ runId: stopped.runId, status, code: null, signal: null, resumable: false });
+    };
+
+  it.each([['Stop was pressed', requestStop], ['the run ended', endRun], ['the watchdog closed an already answered run', watchdogEndsRun('succeeded')]])('answers a 409 and records nothing when %s', async (_name, stop) => {
     const { rec, call } = stopping({ stop });
     const result = await call();
     expect(result).toEqual({ ok: false, error: { code: 'CONFLICT', message: STOPPED } });
@@ -186,14 +194,11 @@ describe('delegated tool route: a call cancelled because the run stopped', () =>
     expect(rec.reports).toHaveLength(0);
   });
 
-  const watchdog = ({ lifecycle, runId }: { lifecycle: ReturnType<typeof createRunLifecycle>; runId: string }) =>
-    lifecycle.cancel({ runId, reason: 'inactivity-watchdog' });
-  const watchdogFailsRun = async (stopped: { lifecycle: ReturnType<typeof createRunLifecycle>; runId: string }) => {
-    await watchdog(stopped);
-    await stopped.lifecycle.finish({ runId: stopped.runId, status: 'failed', code: null, signal: null, resumable: false });
-  };
-
-  it.each([['is ending', watchdog], ['has failed', watchdogFailsRun]])('keeps the record of a hung tool when the watchdog run %s', async (_name, stop) => {
+  it.each([
+    ['is ending', watchdog],
+    ['has failed', watchdogEndsRun('failed')],
+    ['was closed as cancelled by its driver', watchdogEndsRun('cancelled')],
+  ])('keeps the record of a hung tool when the watchdog run %s', async (_name, stop) => {
     const { rec, call } = stopping({ stop });
     await expect(call()).resolves.toMatchObject({ ok: false, error: { code: 'INTERNAL_ERROR' } });
     expect(rec.entries).toHaveLength(1);

@@ -440,15 +440,16 @@ function toolExecutionResultToApiResult(
 /** Whether the whole run was stopped, not only this one call: a stop was requested, or the run ended as
  * cancelled or succeeded. Right after Stop the run is usually not terminal yet, so a pending cancel
  * request counts too. The inactivity watchdog ends a hung run through the same request, so its reason
- * does not count: a run that failed keeps the record of which tool hung. */
+ * does not count, even if the run's driver then closes the run as cancelled: a hung run keeps the record
+ * of which tool hung. Only a run the watchdog closed as succeeded (the answer was already in) is exempt. */
 async function isRunStopped({ lifecycle, runId }: { readonly lifecycle: RunLifecycle; readonly runId: string }): Promise<boolean> {
   const run = await lifecycle.get({ runId });
   if (run === undefined) return false;
   const requests: RunCancelRequest[] = [];
   // A request made before this subscription is replayed at once, so subscribing and leaving reads it.
   lifecycle.onCancelRequested({ runId, listener: (request) => { requests.push(request); } })();
-  if (requests.some((request) => request.reason !== INACTIVITY_WATCHDOG_CANCEL_REASON)) return true;
-  return run.state === 'cancelled' || run.state === 'succeeded';
+  if (requests.some((request) => request.reason === INACTIVITY_WATCHDOG_CANCEL_REASON)) return run.state === 'succeeded';
+  return requests.length > 0 || run.state === 'cancelled' || run.state === 'succeeded';
 }
 
 /** Recovery facts are host data: only words that passed the host's redaction may reach the wire. */
