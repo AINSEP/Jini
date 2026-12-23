@@ -148,6 +148,13 @@ export function computeClosure({ registry, rootNames }: { registry: Map<string, 
   return order;
 }
 
+export function publicationDependencies(registry: ReadonlyMap<string, JiniPackageEntry>, name: string): string[] {
+  const { pkg } = registry.get(name)!;
+  const peers = pkg.peerDependencies as Record<string, string> | undefined;
+  const optional = pkg.optionalDependencies as Record<string, string> | undefined;
+  return Object.keys({ ...pkg.dependencies, ...optional, ...peers }).filter(dep => registry.has(dep));
+}
+
 /**
  * Dependency-first over `dependencies` AND `peerDependencies`. `computeClosure` follows only
  * `dependencies` (all a build needs), which put admin ahead of the ui/cms versions it peers on and
@@ -160,10 +167,7 @@ export function publishOrder({ registry, names }: { registry: ReadonlyMap<string
   const visit = (name: string, chain: readonly string[]): void => {
     if (visited.has(name)) return;
     if (chain.includes(name)) throw new Error(`publish order: cyclic @jini-ai/* dependency/peer: ${[...chain, name].join(' -> ')}`);
-    const { pkg } = registry.get(name)!;
-    const peers = pkg.peerDependencies as Record<string, string> | undefined;
-    const siblings = Object.keys({ ...pkg.dependencies, ...peers }).filter((dep) => registry.has(dep));
-    for (const dep of siblings) visit(dep, [...chain, name]);
+    for (const dep of publicationDependencies(registry, name)) visit(dep, [...chain, name]);
     visited.add(name);
     order.push(name);
   };

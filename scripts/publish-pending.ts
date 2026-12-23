@@ -19,12 +19,13 @@
  *   tsx scripts/publish-pending.ts --plan [--only ...]    # read-only: print what would happen
  *   tsx scripts/publish-pending.ts --dry-run --only canvas # pack and run npm preflight, no upload
  */
-import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { appendFileSync, copyFileSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assertJiniPackagePublicationAllowed, discoverJiniPackages, publishOrder, type JiniPackageEntry } from './lib/pack-jini-packages.js';
+import { assertJiniPackagePublicationAllowed, discoverJiniPackages, publicationDependencies, publishOrder, tarballFileName, type JiniPackageEntry } from './lib/pack-jini-packages.js';
+import { forEachLimited } from './lib/for-each-limited.js';
 import { assertPackedExports } from './lib/packed-exports.js';
 import { assertCompatiblePeerRanges, assertDistributionPeersCurrent } from './lib/peer-range-compatibility.js';
 import { checkPluginReleaseConsistency } from './check-plugin-packages.js';
@@ -78,11 +79,17 @@ function parseOnly(argv: readonly string[], known: ReadonlySet<string>): Set<str
   return new Set(names);
 }
 
-function packAndCheck(name: string, entry: JiniPackageEntry): string {
+function packAndCheck(name: string, entry: JiniPackageEntry, prepared?: string): string {
   assertJiniPackagePublicationAllowed({ name });
   assertJiniPackagePublicationAllowed({ name: entry.pkg.name ?? name });
   const outDir = mkdtempSync(join(tmpdir(), 'jini-publish-'));
-  execFileSync('pnpm', ['pack', '--pack-destination', outDir], { cwd: entry.dir, stdio: 'inherit' });
+  if (prepared) {
+    // Keep each distribution's extracted manifest and payload in a separate directory.
+    const file = tarballFileName({ name, version: entry.pkg.version! });
+    copyFileSync(join(prepared, file), join(outDir, file));
+  } else {
+    execFileSync('pnpm', ['pack', '--pack-destination', outDir], { cwd: entry.dir, stdio: 'inherit' });
+  }
   const tarball = join(outDir, readdirSync(outDir).find((file) => file.endsWith('.tgz'))!);
   const manifest = execFileSync('tar', ['-xzOf', tarball, 'package/package.json'], { encoding: 'utf8' });
   if (manifest.includes('workspace:')) throw new Error(`${name}: packed package.json still has a workspace: range`);
@@ -110,11 +117,11 @@ function writeSummary(rows: ReadonlyArray<readonly [string, string]>): void {
  * @complexity O(B + E) payload work, plus one pack per selected pending package. */
 export async function preparePluginRelease(required: {
   repoRoot: string; registry: ReadonlyMap<string, JiniPackageEntry>; pending: readonly string[];
-}, _optional: Record<string, never> = {}): Promise<Map<string, string>> {
+}, { prepared }: { prepared?: string } = {}): Promise<Map<string, string>> {
   // Prepare every tarball before validation: prepack may rebuild providers or regenerate the catalog.
   // Upload these exact archives only after the complete plugin release set agrees.
   const { repoRoot, registry, pending } = required;
-  const tarballs = new Map(pending.map(name => [name, packAndCheck(name, registry.get(name)!)]));
+  const tarballs = new Map(pending.map(name => [name, packAndCheck(name, registry.get(name)!, prepared)]));
   const pendingPackages = new Map<string, string>();
   for (const name of ['@jini-ai/provider-plugins', '@jini-ai/agent-plugins']) {
     const archive = tarballs.get(name);
@@ -152,9 +159,6 @@ function publicationStates({ registry, order, changesets }: {
   return { rows, pending };
 }
 
-/** Execute the selected release or read-only plan and retain its step summary.
- * @throws Registry, package validation or publication failures after recording a stopped result.
- * @complexity O(p + e) package planning plus one pack/publication per pending package. */
 /** A prerelease (e.g. `0.7.3-next.1`) goes to the `next` dist-tag; npm 11 refuses one without a tag, and it must never become `latest`. */
 export function npmPublishArgs(required: { tarball: string; version: string }, { dryRun = false }: { dryRun?: boolean } = {}): string[] {
   const mode = dryRun ? ['--dry-run', '--ignore-scripts'] : ['--provenance'];
@@ -171,6 +175,77 @@ function preflight({ registry, order }: { registry: ReadonlyMap<string, JiniPack
   }
 }
 
+type Registry = ReadonlyMap<string, JiniPackageEntry>;
+
+/** Keep dependency barriers even across a filtered or already published intermediate package. */
+export function publicationLevels(registry: Registry, pending: readonly string[]): string[][] {
+  const selected = new Set(pending);
+  const levels: string[][] = [];
+  const depth = new Map<string, number>();
+  for (const name of publishOrder({ registry, names: pending })) {
+    const parents = publicationDependencies(registry, name);
+    const level = Math.max(0, ...parents.map(dep => depth.get(dep)!));
+    depth.set(name, level + 1);
+    if (selected.has(name)) (levels[level] ??= []).push(name);
+  }
+  return levels.filter(Boolean);
+}
+
+function upload(name: string, version: string, tarball: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = spawn('npm', npmPublishArgs({ tarball, version }), { stdio: 'inherit' });
+    child.once('error', reject);
+    child.once('close', (code, signal) => {
+      if (code === 0) resolve();
+      else reject(new Error(`${name}@${version}: npm publish failed (${signal ?? code})`));
+    });
+  });
+}
+
+async function uploadLevels(registry: Registry, tarballs: ReadonlyMap<string, string>, rows: Array<[string, string]>) {
+  for (const level of publicationLevels(registry, [...tarballs.keys()])) {
+    await forEachLimited(level, 4, async name => {
+      const version = registry.get(name)!.pkg.version!;
+      await upload(name, version, tarballs.get(name)!);
+      rows.push([`${name}@${version}`, 'published']);
+    });
+  }
+}
+
+function stagePackages(registry: Registry, pending: readonly string[], destination: string) {
+  // Hooks may regenerate the catalog or providers. Keep their dependency-first order.
+  for (const name of pending) {
+    const entry = registry.get(name)!;
+    const file = tarballFileName({ name, version: entry.pkg.version! });
+    copyFileSync(packAndCheck(name, entry), join(destination, file));
+  }
+}
+
+function stageDirectory(): string {
+  const directory = process.env.RELEASE_ARCHIVES;
+  if (!directory) throw new Error('Missing release archive directory');
+  return directory;
+}
+
+function workflowSelection(): string[] {
+  const { GITHUB_REF_TYPE, GITHUB_REF_NAME, PACKAGES } = process.env;
+  if (GITHUB_REF_TYPE === 'tag' && GITHUB_REF_NAME?.includes('.only.')) {
+    const names = GITHUB_REF_NAME.slice(GITHUB_REF_NAME.indexOf('.only.') + '.only.'.length);
+    return ['--only', names.replaceAll('.', ',')];
+  }
+  return ['--only', PACKAGES ?? ''];
+}
+
+function selectedPackages(registry: Registry, argv: string[]): string[] {
+  const staged = argv.includes('--stage') || argv.includes('--from-stage');
+  const publicNames = publishOrder({ registry, names: [...registry.keys()] }).filter(
+    (name) => registry.get(name)!.pkg.private !== true,
+  );
+  const only = parseOnly(staged ? workflowSelection() : argv, new Set(publicNames));
+  return only ? publicNames.filter((name) => only.has(name)) : publicNames;
+}
+
+/** Re-read registry versions on every attempt, including retries that reuse the checked archives. */
 export async function main(): Promise<void> {
   const argv = process.argv.slice(2);
   const planOnly = argv.includes('--plan');
@@ -178,11 +253,7 @@ export async function main(): Promise<void> {
   // Check the full public release set, including already-published and optional peer declarations.
   assertCompatiblePeerRanges({ packages: [...registry.values()].map(entry => entry.pkg) });
   assertDistributionPeersCurrent({ packages: [...registry.values()].map(entry => entry.pkg) });
-  const publicNames = publishOrder({ registry, names: [...registry.keys()] }).filter(
-    (name) => registry.get(name)!.pkg.private !== true,
-  );
-  const only = parseOnly(argv, new Set(publicNames));
-  const order = only ? publicNames.filter((name) => only.has(name)) : publicNames;
+  const order = selectedPackages(registry, argv);
 
   if (argv.includes('--dry-run')) {
     preflight({ registry, order });
@@ -196,12 +267,10 @@ export async function main(): Promise<void> {
       for (const name of pending) rows.push([`${name}@${registry.get(name)!.pkg.version}`, 'planned: pending publication']);
       return;
     }
-    const tarballs = await preparePluginRelease({ repoRoot, registry, pending });
-    for (const name of pending) {
-      const tarball = tarballs.get(name)!;
-      execFileSync('npm', npmPublishArgs({ tarball, version: registry.get(name)!.pkg.version! }), { stdio: 'inherit' });
-      rows.push([`${name}@${registry.get(name)!.pkg.version}`, 'published']);
-    }
+    if (argv.includes('--stage')) return stagePackages(registry, pending, stageDirectory());
+    const options = argv.includes('--from-stage') ? { prepared: stageDirectory() } : {};
+    const tarballs = await preparePluginRelease({ repoRoot, registry, pending }, options);
+    await uploadLevels(registry, tarballs, rows);
   } catch (error) {
     rows.push(['Release', 'stopped before completion; see the step log']);
     throw error;
