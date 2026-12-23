@@ -162,7 +162,7 @@ test('month view has no line', async (t) => {
 
 const meeting = timed('meeting', '2026-03-03T09:00:00Z', '2026-03-03T12:00:00Z');
 
-test('mounting applies each card position and widens a day with side-by-side events', async (t) => {
+test('mounting applies each card position, keeps quiet days readable and widens a crowded one', async (t) => {
   const other = timed('other', '2026-03-03T09:30:00Z', '2026-03-03T10:00:00Z');
   const { find } = await mount(t, { events: [meeting, other] });
   const card = find('[data-start="570"]');
@@ -172,7 +172,7 @@ test('mounting applies each card position and widens a day with side-by-side eve
   assert.ok(card.hasAttribute('data-placed'));
   const tracks = find('.jini-calendar__grid').style.getPropertyValue('--jini-calendar-tracks');
   assert.equal(tracks.match(/minmax\(10rem, 1fr\)/g).length, 1);
-  assert.equal(tracks.match(/minmax\(0(px)?, 1fr\)/g).length, 6);
+  assert.equal(tracks.match(/minmax\(6rem, 1fr\)/g).length, 6);
 });
 
 test('dragging a long event by its middle moves it by the hours dragged', async (t) => {

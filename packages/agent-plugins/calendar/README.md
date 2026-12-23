@@ -82,8 +82,8 @@ publishes no changes: refresh an open page afterwards.
    calendar's zone, so on a day when clocks change the height follows the axis
    labels, not the elapsed time (an event that ends at or before its starting
    wall time, in the repeated hour, uses the elapsed time). Overlapping events sit
-   side by side; a day with overlaps gets wider and the grid scrolls sideways if
-   needed. A red line (`--jini-danger`) marks the current time on today's column
+   side by side. Every day keeps a readable width and a day with overlaps gets
+   wider; the grid scrolls sideways if needed. A red line (`--jini-danger`) marks the current time on today's column
    and moves every minute. Unless the host sets `data-today`, today's highlight
    moves at midnight too. A newly shown range opens an hour before now if it holds
    today, else at its first timed event, else at 08:00; the date and all-day events
