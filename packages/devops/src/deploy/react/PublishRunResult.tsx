@@ -1,3 +1,4 @@
+import type { Translate } from "@jini-ai/core/text";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 
 /**
@@ -9,17 +10,18 @@ export interface PublishRunResultProps {
   readonly classes: { readonly success: string; readonly error: string };
   run: {
     status: 'idle' | 'running' | 'completed' | 'errored';
-    result?: { ok: true; url: string; formsWarning?: { message: string } } | { ok: false; message: string };
+    result?: { ok: true; url: string; formsWarning?: { message: string }; consentWarning?: string } | { ok: false; message: string };
     error?: string;
   };
   publishedLabel: string;
   linkLabel: string;
   /** The result link's agent handle — unique per screen that shows a run. */
   linkHandle: string;
+  t?: Translate | undefined;
 }
 
 /** A publish run's completed/errored detail — the live URL on success, or the failure message. */
-export function PublishRunResult({ run, publishedLabel, linkLabel, linkHandle, classes }: PublishRunResultProps) {
+export function PublishRunResult({ run, publishedLabel, linkLabel, linkHandle, classes, t = text => text }: PublishRunResultProps) {
   if (run.status !== "completed" && run.status !== "errored") return null;
   // `result` can be present at EITHER terminal status — `publish-site.ts`'s own trigger route maps
   // ANY `publishStaticSite` outcome with `ok: false` (bad config, no credential, a rejected provider
@@ -29,7 +31,8 @@ export function PublishRunResult({ run, publishedLabel, linkLabel, linkHandle, c
   // wrong — verified live against a real triggered publish with no credential configured, which
   // settles to `status: "errored"` with a full `result.message`, not an empty `run.error`.
   if (run.result?.ok) {
-    const warning = run.result.formsWarning?.message;
+    const { consentWarning, formsWarning } = run.result;
+    const warning = formsWarning?.message;
     const link = (
       <p className={classes.success}>
         {publishedLabel}{" "}
@@ -45,7 +48,11 @@ export function PublishRunResult({ run, publishedLabel, linkLabel, linkHandle, c
       </p>
     );
     // The publish succeeded; the warning sits under the link, styled as something to act on.
-    return warning ? <>{link}<p className={classes.error} role="alert">{warning}</p></> : link;
+    return <>
+      {link}
+      {consentWarning ? <p className="save-warning">{t(consentWarning)}</p> : null}
+      {warning ? <p className={classes.error} role="alert">{warning}</p> : null}
+    </>;
   }
   const message = run.result ? run.result.message : run.error;
   // A structured failure still announces an alert when its message is empty.

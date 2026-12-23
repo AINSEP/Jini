@@ -1,3 +1,4 @@
+import { createMailDeliveryPolicy } from "../../policy.js";
 import { DatabaseSync } from "node:sqlite";
 import { DummyDriver, Kysely, SqliteAdapter, SqliteIntrospector, SqliteQueryCompiler, type RawBuilder } from "kysely";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -117,6 +118,25 @@ const event = { workspaceId, recipient, eventId: "event-42", providerMessageId: 
 let store: ReturnType<typeof storage>;
 beforeEach(() => { store = storage(); });
 afterEach(async () => { await store.db.close(); });
+
+it("records a bounded provider failure message in the opted-in ledger and clears it on retry", async () => {
+  const { db, sqlite } = store;
+  sqlite.exec("ALTER TABLE mail_send_ledger ADD COLUMN error_message TEXT");
+  const ledger = createMailSendLedgerRepo({ db }, { nowIso: () => at, storeErrorMessage: true });
+  const policy = createMailDeliveryPolicy({
+    providerId: "test-provider", ledger, supportsAttachments: false,
+    suppression: { isSuppressed: async () => false, suppress: async () => {} },
+  });
+  const options = { ...key, sourceContext: { module: "test" } };
+  const errorMessage = "Provider refused the message. ".repeat(40);
+  await policy.deliver({ message, options, send: async () => ({
+    ok: false, retryable: false, errorCode: "REFUSED", message: errorMessage,
+  }) });
+  const row = sqlite.prepare("SELECT error_code, error_message FROM mail_send_ledger");
+  expect(row.get()).toEqual({ error_code: "REFUSED", error_message: errorMessage.slice(0, 1000) });
+  expect(await ledger.reserve(reservation)).toEqual({ status: "reserved" });
+  expect(row.get()).toEqual({ error_code: null, error_message: null });
+});
 
 it("retries failed reservations with corrected content without changing adjacent identities", async () => {
   const { db, locks, sqlite } = store;

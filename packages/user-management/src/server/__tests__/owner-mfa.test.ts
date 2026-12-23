@@ -1,7 +1,9 @@
+import { mfaLoginRoute } from '../../admin-http/auth/mfa-login.js';
+import { fakeAuthRequest } from '../../admin-http/auth/__tests__/fake-auth-request.js';
 import { assertVersionedWrite } from "@jini-ai/core/optimistic-concurrency";
 import { resetUserPassword } from '../admin-crud-service.js';
 import { issueRecoveryCodes, resetOwnerPassword } from '../recovery-codes.js';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { seedIdentity } from '../seed.js';
 import { NodeSessionTokens } from '../session-tokens.js';
 import { createTransactionalInMemoryIdentityRepos } from '../repo.memory-transactions.js';
@@ -237,5 +239,32 @@ test('an enrollment proof cannot activate a different principal', async () => {
   expect(await f.deps.store.factor(f.scope)).toBeNull();
   expect(await f.deps.store.factor({ ...f.scope, principalId: 'another-owner' })).toBeNull();
   expect(f.pending().find(proof => proof.purpose === 'enroll')?.attempts).toBe(0);
+  expect(await f.sessions()).toEqual([]);
+});
+
+test('an unreadable saved authenticator refuses sign-in before verifying a code', async () => {
+  const f = await fixture();
+  await f.enroll();
+  const login = await f.login();
+  if (!('pendingToken' in login)) throw new Error('missing challenge');
+  f.deps.secrets.open = async () => { throw new Error('Cannot read saved authenticator'); };
+  const verify = vi.spyOn(f.deps.totp, 'verify');
+
+  const { auth, events } = fakeAuthRequest();
+  const result = mfaLoginRoute.handle({
+    input: { pendingToken: login.pendingToken, code: '123456' },
+    deps: {
+      workspaceId: f.scope.workspaceId,
+      completeOwnerLogin: ({ input }, options) => completeOwnerLogin({ deps: f.deps, input }, options),
+      findUserByPrincipalId: async () => null,
+    },
+    context: auth,
+  });
+  await expect(result).rejects.toMatchObject({ response: {
+    status: 400,
+    body: { code: 'MFA_SECRET_UNAVAILABLE', error: 'Your saved authenticator could not be read. You can still sign in with a recovery code or passkey.' },
+  } });
+  expect(events).toEqual(['no-store', 'rate']);
+  expect(verify).not.toHaveBeenCalled();
   expect(await f.sessions()).toEqual([]);
 });

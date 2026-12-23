@@ -48,7 +48,11 @@ function existingOf(row: StoredRow): ReserveResult {
  * @complexity O(1) primary-key statements per call.
  * @example createMailSendLedgerRepo({ db: kernel }).reserve({ workspaceId, idempotencyKey, recipient, payloadHash, lane: "transactional", providerId: "smtp" })
  */
-export function createMailSendLedgerRepo<DB>({ db }: MailRepoDeps<DB>, optional: MailRepoOptions = {}): MailSendLedgerPort {
+export function createMailSendLedgerRepo<DB>({ db }: MailRepoDeps<DB>, optional: MailRepoOptions & { storeErrorMessage?: boolean } = {}): MailSendLedgerPort {
+  // Hosts can enable this once their ledger schema has the nullable error_message column.
+  const storedErrorMessage = (message: string | undefined) => optional.storeErrorMessage === true
+    ? sql`, error_message = ${message ?? null}`
+    : sql``;
   const nowIso = optional.nowIso ?? (() => new Date().toISOString());
   const where = ({ workspaceId, idempotencyKey, recipient }: Key) =>
     sql`workspace_id = ${workspaceId} AND idempotency_key = ${idempotencyKey} AND recipient = ${recipient}`;
@@ -66,7 +70,7 @@ export function createMailSendLedgerRepo<DB>({ db }: MailRepoDeps<DB>, optional:
     // claim, so of two concurrent retries exactly one re-sends and the other sees `reserved`.
     const unknown = reclaimUnknown ? sql`OR (outcome = 'unknown' AND payload_hash = ${payloadHash})` : sql``;
     const flipped = await db.query(sql`UPDATE mail_send_ledger SET outcome = 'reserved', payload_hash = ${payloadHash}, lane = ${lane},
-      provider_id = ${providerId}, provider_message_id = NULL, error_code = NULL, updated_at = ${at}
+      provider_id = ${providerId}, provider_message_id = NULL, error_code = NULL${storedErrorMessage(undefined)}, updated_at = ${at}
       WHERE ${where(required)} AND (outcome = 'failed' ${unknown}) RETURNING outcome`);
     if (flipped.length > 0) return { status: "reserved" };
     const [row] = await db.query<StoredRow>(sql`SELECT outcome, payload_hash, provider_message_id FROM mail_send_ledger WHERE ${where(required)}`);
@@ -79,7 +83,7 @@ export function createMailSendLedgerRepo<DB>({ db }: MailRepoDeps<DB>, optional:
     mark: (required) => db.transaction(async () => {
       await db.lockKey(lockName(required));
       await db.execute(sql`UPDATE mail_send_ledger SET outcome = ${required.outcome}, provider_message_id = ${required.providerMessageId ?? null},
-        error_code = ${required.errorCode ?? null}, updated_at = ${nowIso()} WHERE ${where(required)}`);
+        error_code = ${required.errorCode ?? null}${storedErrorMessage(required.errorMessage)}, updated_at = ${nowIso()} WHERE ${where(required)}`);
     }),
   };
 }

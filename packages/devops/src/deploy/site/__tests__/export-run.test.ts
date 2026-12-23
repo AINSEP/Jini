@@ -32,6 +32,14 @@ describe("createExportRunner", () => {
     });
   });
 
+  it("carries a consent warning on a successful export snapshot", async () => {
+    const runner = createExportRunner(DESCRIBE);
+    const consentWarning = "Review consent settings.";
+    runner.startExportRun({ routeDeps: deps(), clean: false, runExportSite: async () => ({ ...emptyReport(), consentWarning }) });
+    await tick();
+    expect(runner.getExportRunSnapshot()).toMatchObject({ status: "completed", ok: true, consentWarning });
+  });
+
   it("records a rejected export as errored with its message and tells the settle hook and tracker", async () => {
     const runner = createExportRunner(DESCRIBE);
     const settled: unknown[] = [];

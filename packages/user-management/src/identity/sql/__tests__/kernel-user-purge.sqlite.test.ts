@@ -63,3 +63,15 @@ test("a failing outbox append rolls the whole purge back", async () => {
     expect(await kernel.query(sql`SELECT COUNT(*) AS n FROM principals`)).toEqual([{ n: 3 }]);
   } finally { await kernel.close(); }
 });
+
+test("keeps a frozen snapshot and its permissions while another key references it", async () => {
+  const kernel = await seeded();
+  try {
+    await kernel.execute(sql`UPDATE api_keys SET issued_policy_id = 'snap' WHERE workspace_id = 'site' AND principal_id = 'kept'`);
+    const purge = new KernelUserPurge({ kernel, eventValues: (event) => ({ type: event.name }) });
+    await purge.purgeUser({ workspaceId: "site", principalId: "gone",
+      buildEvent: () => ({ id: "evt", name: "user.purged", occurredAt: "2026-11-26T00:00:00Z", workspaceId: "site", payload: {} }) });
+    expect(await kernel.query(sql`SELECT id FROM policies WHERE workspace_id = 'site' AND id = 'snap'`)).toEqual([{ id: "snap" }]);
+    expect(await kernel.query(sql`SELECT policy_id FROM policy_permissions WHERE workspace_id = 'site' AND policy_id = 'snap'`)).toEqual([{ policy_id: "snap" }]);
+  } finally { await kernel.close(); }
+});

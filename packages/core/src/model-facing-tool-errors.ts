@@ -6,6 +6,8 @@
 // made validation/not-found/permission errors look like identical crashes, preventing recovery.
 // Domains explicitly own which classes/messages are safe to expose, including anonymous callers:
 // stacks, internal paths, SQL, credentials, and another tenant's data must remain unlisted/redacted.
+import { redactSecrets } from "./redact.js";
+import type { SecretRedactionOptions } from "./redaction-patterns.js";
 import { ToolInputError } from "./tool-input-errors.js";
 import type { ToolHandler, ToolRegistration } from "./tool-registry.js";
 
@@ -378,13 +380,14 @@ export function describeErrorParts(required: { err: unknown }, _optional: Record
  * What a log line may say about an error whose message is NOT known to be safe: a fixed class label
  * (built-in classes, core's `ToolInputError`, classes packages registered, or the well-known
  * `AbortError`/`TimeoutError` names), an approved `code`, and the same for its direct `cause`. Never
- * the message, the stack, the class's or instance's own `name`, or any other field: they can quote
+ * the message by default, the stack, the class's or instance's own `name`, or any other field: they can quote
  * a secret — `JSON.parse` quotes its input, a sealer is handed plaintext, a class name is just text.
  *
  * Use it wherever the raw message could carry a credential. Where a class's message is designed for
  * logs (`EgressRefusedError.message`), log that instead.
  *
  * @param required.err - The caught value.
+ * @param optional.fileRedaction - Append a redacted message for an operator-only log file.
  * Never throws: an error that cannot be inspected is described as `[diagnostic unavailable]` (an
  * unreadable cause as `cause=[diagnostic unavailable]`, an unreadable code is left out), so call it
  * directly inside a catch block. Full detail belongs to a host sink, which receives the error object.
@@ -392,8 +395,24 @@ export function describeErrorParts(required: { err: unknown }, _optional: Record
  * @returns e.g. `Error(SQLITE_BUSY)`, or `TypeError cause=Error(ECONNREFUSED)`.
  * @complexity O(registered classes); reads only the value and its direct cause, each field once.
  */
-export function describeErrorForLog(required: { err: unknown }, _optional: Record<string, never> = {}): string {
-  return lineFor({ err: required.err, vocabulary: BUILT_IN_VOCABULARY });
+export function describeErrorForLog({ err }: { err: unknown }, { fileRedaction }: { fileRedaction?: SecretRedactionOptions } = {}): string {
+  const label = lineFor({ err, vocabulary: BUILT_IN_VOCABULARY });
+  if (fileRedaction === undefined) return label;
+  const message = redactedFileMessage({ err, redaction: fileRedaction });
+  return message ? `${label}: ${message}` : label;
+}
+
+/** Read only native error message data. A hostile accessor must never run during a file write. */
+function redactedFileMessage({ err, redaction }: { err: unknown; redaction: SecretRedactionOptions }): string {
+  try {
+    if (!(err instanceof Error)) return '';
+    const message: unknown = Object.getOwnPropertyDescriptor(err, 'message')?.value;
+    if (typeof message !== 'string') return '';
+    // Scrub before truncating so a secret crossing the output limit is still fully recognised.
+    return redactSecrets({ input: message }, redaction).slice(0, 1000);
+  } catch {
+    return '';
+  }
 }
 
 function lineFor({ err, vocabulary }: { readonly err: unknown; readonly vocabulary: ErrorVocabulary }): string {

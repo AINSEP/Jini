@@ -10,6 +10,16 @@ const presentation = {
 };
 
 describe('PublishRunResult', () => {
+  it('shows a consent warning beside a successful publish link', () => {
+    const run: PublishRunResultProps['run'] = {
+      status: 'completed',
+      result: { ok: true, url: 'https://published.example/', consentWarning: 'Review consent settings.' },
+    };
+    const html = renderToStaticMarkup(<PublishRunResult run={run} {...presentation} t={text => `Translated ${text}`} />);
+    expect(html).toContain('<a href="https://published.example/"');
+    expect(html).toContain('<p class="save-warning">Translated Review consent settings.</p>');
+  });
+
   it('prefers a structured failure on an errored run over its fallback error', () => {
     const run: PublishRunResultProps['run'] = {
       status: 'errored',

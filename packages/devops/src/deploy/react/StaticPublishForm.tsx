@@ -112,7 +112,7 @@ function PublishTriggerAction({
       </p>
       <PublishFailureNotice kit={kit} controller={controller} t={translate} />
       <PublishPollNotice controller={controller} />
-      {controller.run ? <PublishRunResult run={controller.run} publishedLabel={translate("Published:")} linkLabel="Open the just-published site" linkHandle="deployment-static-site-publish-result-url" classes={PUBLISH_RUN_RESULT_CLASSES} /> : null}
+      {controller.run ? <PublishRunResult run={controller.run} t={translate} publishedLabel={translate("Published:")} linkLabel="Open the just-published site" linkHandle="deployment-static-site-publish-result-url" classes={PUBLISH_RUN_RESULT_CLASSES} /> : null}
     </div>
   );
 }
