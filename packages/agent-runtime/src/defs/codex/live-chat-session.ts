@@ -121,8 +121,9 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
 
   private respond(frame: Frame) {
     const ownerTurn = this.isOwnerTurn(frame.params as Frame | undefined);
-    // As with exec, interactive escalation is declined. A delete card cannot authorize
-    // other permission changes, and ordinary work keeps the owner's launch policy.
+    // As with exec, interactive escalation is declined. Configured owner permissions apply directly:
+    // a delete card cannot authorize other permission changes, and ordinary work keeps the owner's
+    // launch policy.
     const message = ownerTurn ? 'Interactive approval is unavailable (CODEX_LIVE_APPROVAL_DECLINED).'
       : 'No owner turn can authorize this request (CODEX_LIVE_OWNER_REQUIRED).';
     switch (frame.method) {

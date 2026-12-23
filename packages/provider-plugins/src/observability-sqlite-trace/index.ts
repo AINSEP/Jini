@@ -44,19 +44,25 @@ function optionalObject<T extends object>({ bag, name }: { readonly bag: Readonl
 }
 
 function optionalLaunch(optional: Readonly<Record<string, unknown>>) {
-  const launch = optional.launch;
+  const { launch } = optional;
   if (launch === undefined) return {};
-  if (launch === null || typeof launch !== 'object' || Array.isArray(launch)) {
-    throw new InvalidTraceProviderOption('launch must be an object');
-  }
-  const { appVersion, windowsRoot } = launch as Record<string, unknown>;
-  if (appVersion !== undefined && (typeof appVersion !== 'string' || !appVersion.trim() || /\p{Cc}/u.test(appVersion))) {
+  if (!isPlainObject(launch)) throw new InvalidTraceProviderOption('launch must be an object');
+  const { appVersion, windowsRoot } = launch;
+  if (appVersion !== undefined && !validVersion(appVersion)) {
     throw new InvalidTraceProviderOption('launch.appVersion must be a non-empty version string');
   }
   if (windowsRoot !== undefined && !validWindowsRoot(windowsRoot)) {
     throw new InvalidTraceProviderOption('launch.windowsRoot must be an absolute Windows system directory');
   }
   return { launch: { appVersion, windowsRoot } };
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function validVersion(value: unknown): value is string {
+  return typeof value === 'string' && value.trim() !== '' && !/\p{Cc}/u.test(value);
 }
 
 function validWindowsRoot(value: unknown): value is string {

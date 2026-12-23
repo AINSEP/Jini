@@ -109,6 +109,17 @@ export interface PublishHistoryStore {
   recordSuccess(input: { workspaceId: UUID; entry: PublishHistoryEntry }): Promise<void>;
 }
 
+/** Keeps the first record of each address, one past the 200 a caller accepts so it can tell the list was cut.
+ * @complexity O(n) in the records. */
+function firstPerUrl(records: readonly { url: string; publishedAt?: string }[]): { url: string; publishedAt?: string }[] {
+  const kept = new Map<string, { url: string; publishedAt?: string }>();
+  for (const record of records) {
+    if (!kept.has(record.url)) kept.set(record.url, record);
+    if (kept.size > 200) break;
+  }
+  return [...kept.values()];
+}
+
 /** Test double — append-only like the real table (a `Map<key, PublishHistoryEntry[]>`, not
  *  `Map<key, PublishHistoryEntry>`), so a test can actually assert "the second publish did not erase
  *  the first." Dies on process restart, same as any in-memory double; production always uses
@@ -159,22 +170,11 @@ export class InMemoryPublishHistoryStore implements PublishHistoryStore {
   }
 
   async listLiveUrlPublications(input: { workspaceId: UUID }): Promise<{ url: string; publishedAt?: string }[]> {
-    const newest = new Map<string, { url: string; publishedAt?: string }>();
-    const rows = this.entriesByWorkspace.get(input.workspaceId) ?? [];
-    for (let i = rows.length - 1; i >= 0; i--) {
-      const row = rows[i]!;
-      if (!row.url || newest.has(row.url)) continue;
-      // An accepted deploy can still be pending. Keep the address as evidence, but
-      // only completed publications can choose the active directory.
-      if (row.status === "started") continue;
-      newest.set(row.url, { url: row.url, publishedAt: row.publishedAt });
-      if (newest.size > 200) return [...newest.values()];
-    }
-    for (const { url } of rows) {
-      if (url && !newest.has(url)) newest.set(url, { url });
-      if (newest.size > 200) break;
-    }
-    return [...newest.values()];
+    const rows = (this.entriesByWorkspace.get(input.workspaceId) ?? []).filter(row => row.url);
+    // An accepted deploy can still be pending. Keep the address as evidence, but
+    // only completed publications can choose the active directory.
+    const completed = rows.filter(row => row.status !== "started").reverse();
+    return firstPerUrl([...completed.map(({ url, publishedAt }) => ({ url, publishedAt })), ...rows.map(({ url }) => ({ url }))]);
   }
 
   async recordSuccess(input: { workspaceId: UUID; entry: PublishHistoryEntry }): Promise<void> {

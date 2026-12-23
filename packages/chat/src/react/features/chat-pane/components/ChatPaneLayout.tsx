@@ -236,8 +236,7 @@ function ChatPaneControls({ p, pane, surface, runtimeView, base, unavailable, fi
   );
 }
 
-function ChatPaneControlNotices({ p, pane, surface, base, runtimeView, unavailable, fileDrop, inventory, t }: Pick<ChatPaneLayoutProps,
-  'p' | 'pane' | 'surface' | 'base' | 'runtimeView' | 'unavailable' | 'fileDrop' | 'inventory' | 't'>, _options = {}) {
+function QueueNotices({ pane, t }: Pick<ChatPaneLayoutProps, 'pane' | 't'>) {
   return (
     <>
       {pane.secretRedacted ? (
@@ -252,6 +251,15 @@ function ChatPaneControlNotices({ p, pane, surface, base, runtimeView, unavailab
       {pane.conversation.retryError && <div className="jini-chat-pane__error" role="alert">
         {t('Retry turn')}. {pane.conversation.retryError.message}
       </div>}
+    </>
+  );
+}
+
+function ChatPaneControlNotices({ p, pane, surface, base, runtimeView, unavailable, fileDrop, inventory, t }: Pick<ChatPaneLayoutProps,
+  'p' | 'pane' | 'surface' | 'base' | 'runtimeView' | 'unavailable' | 'fileDrop' | 'inventory' | 't'>, _options = {}) {
+  return (
+    <>
+      <QueueNotices pane={pane} t={t} />
       <ChatPaneStatusMessages
         chooseAgent={surface.embed ? undefined : { base }}
         unavailable={unavailable}
