@@ -14,10 +14,12 @@ export function TerminalNotice({ message, notice, useTHook = useT, useCopyToClip
     return <div className={message.runStatus === 'failed' ? 'jini-message-error' : 'jini-chat-pane__notice'} role="status">{t(notice)}</div>;
   }
   const key = 'chat.toolCard.copyDetails';
-  const copyLabel = t(key) === key ? 'Copy details' : t(key);
+  const label = t(key);
+  const copyLabel = label === key || !label ? 'Copy details' : label;
+  const reason = failure.code ? (failure.reason ?? t('This turn failed.')) : t(notice);
   return (
     <div className="jini-message-error" role="status">
-      <span>{`${failure.reason ?? t('This turn failed.')} (${failure.code})`}</span>{' '}
+      <span>{failure.code ? `${reason} (${failure.code})` : reason}</span>{' '}
       <button type="button" className="jini-op-copy-details" onClick={() => void copy(failure.details)}>{copied ? t('Copied') : copyLabel}</button>
     </div>
   );

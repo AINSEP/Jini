@@ -1,3 +1,4 @@
+import { processExitNotice } from './process-exit.js';
 import { failureReason, fromThrown, type FailureRecord } from '@jini-ai/core/redaction';
 /** Framework-free daemon frame reduction, shared by live and saved chat turns.
  * Preserve named frame vocabulary, terminal classifications, error-before-success precedence,
@@ -379,9 +380,12 @@ export function terminalFailureError({ raw }: { raw: string | undefined }, _opti
   if (failure) return frameError(failure);
   // A launch refusal has no process exit to diagnose.
   if (neverStarted(outcome)) return Object.assign(new Error("The run failed before the agent started."), { code: "CHAT_AGENT_NOT_STARTED" });
-  return Object.assign(new Error(
-    `The agent process exited without answering (exit code ${outcome.code}, signal ${outcome.signal}, resumable ${outcome.resumable}).`,
-  ), { code: "CHAT_AGENT_PROCESS_EXITED" });
+  const evidence = fromThrown({ error: {
+    code: 'CHAT_AGENT_PROCESS_EXITED',
+    exitCode: outcome.code === 'none' ? undefined : Number(outcome.code),
+    signal: outcome.signal === 'none' ? undefined : outcome.signal,
+  } });
+  return Object.assign(new Error(processExitNotice(outcome.resumable === 'yes')), { code: evidence.code, failure: evidence });
 }
 /** Reads a terminal frame's `reason` from either stream shape without letting a malformed or absent
  *  body prevent the turn from ending: the daemon path wraps it in a `RunProtocolEventWire.payload`,

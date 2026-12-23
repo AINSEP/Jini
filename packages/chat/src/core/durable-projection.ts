@@ -1,3 +1,4 @@
+import { processExitNotice } from './run-events/process-exit.js';
 import { failureReason, fromThrown } from '@jini-ai/core/redaction';
 import { CONTINUATION_DIVIDER } from "./durable-runs/continuation.js";
 
@@ -96,6 +97,20 @@ function savedFailureReason(events: ChatMessage['events']): string | null {
   return failure ? failureReason({ failure }) : null;
 }
 
+// Older transcripts and recovery notices store process facts as the last line of the detail.
+const EXIT_DETAIL = /(?:^|\n)(?:Details:\s*)?exit code (?:none|-?\d+)(?:, signal (?:none|SIG[A-Z0-9]+))?, resumable (yes|no)\.?\s*$/i;
+
+function savedProcessExit(event: AgentEvent | undefined): { reason: string; preceding: string; details: string } | null {
+  if (event?.kind !== 'status' || !event.detail) return null;
+  const exit = EXIT_DETAIL.exec(event.detail);
+  if (!exit) return null;
+  return {
+    reason: processExitNotice(exit[1]?.toLowerCase() === 'yes'),
+    preceding: event.detail.slice(0, exit.index).trim(),
+    details: failureReason({ failure: fromThrown({ error: exit[0].trim() }, { code: 'CHAT_AGENT_PROCESS_EXITED' }) }),
+  };
+}
+
 const VISIBLE_REASON_LIMIT = 200;
 
 type SavedFailure = NonNullable<ReturnType<typeof savedFailureRecord>>;
@@ -122,7 +137,10 @@ function visibleFailureLine({ failure }: { failure: SavedFailure }): string | un
  * reply already says it; `details` is the whole diagnostic, for copying. */
 export function terminalFailureParts({ message }: { message: ChatMessage }, _optional = {}): { reason: string | null; code: string; details: string } | null {
   const failure = message.runStatus === 'failed' ? savedFailureRecord(message.events) : null;
-  if (!failure) return null;
+  if (!failure) {
+    const exit = message.runStatus === 'failed' ? savedProcessExit(lastTerminalNotice(message.events)) : null;
+    return exit ? { reason: null, code: '', details: exit.details } : null;
+  }
   const reason = visibleFailureLine({ failure });
   return {
     reason: reason && !message.content.includes(reason) ? reason : null,
@@ -140,12 +158,20 @@ function outputLimitNotice(events: ChatMessage['events']): string | null {
  * changing this copy must never execute or reopen an old terminal run. */
 export function terminalMessageNotice({ message }: { message: ChatMessage }, _optional = {}): string | null {
   if (message.runStatus === 'succeeded') return outputLimitNotice(message.events);
-  if (message.runStatus !== 'failed' && message.runStatus !== 'canceled') return null;
-  const reason = message.runStatus === 'failed' ? savedFailureReason(message.events) : null;
-  if (reason) return reason;
+  if (message.runStatus === 'failed') return failedRunNotice(message.events);
+  if (message.runStatus !== 'canceled') return null;
   const notice = lastTerminalNotice(message.events);
-  if (notice?.kind === 'status') return terminalStatusText({ notice, canceled: message.runStatus === 'canceled' });
-  return message.runStatus === 'failed' ? 'This turn failed.' : 'Stopped.';
+  return notice?.kind === 'status' ? terminalStatusText({ notice, canceled: true }) : 'Stopped.';
+}
+
+function failedRunNotice(events: ChatMessage['events']): string {
+  const reason = savedFailureReason(events);
+  if (reason) return reason;
+  const notice = lastTerminalNotice(events);
+  if (notice?.kind !== 'status') return 'This turn failed.';
+  const exit = savedProcessExit(notice);
+  if (!exit) return terminalStatusText({ notice, canceled: false });
+  return exit.preceding ? terminalStatusText({ notice: { ...notice, detail: exit.preceding }, canceled: false }) : exit.reason;
 }
 
 /** Cancellation is an ordinary decision; saved process diagnostics remain available to the host.
