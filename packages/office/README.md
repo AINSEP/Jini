@@ -33,7 +33,9 @@ The in-memory fixture stores structured-cloneable data and assigns revision 1 at
 
 Bind one deck store to each workspace. Apply `slidesMigrations` in order with your
 host migration runner, recording each migration ID and running its SQL in a
-transaction. For hosts without a migration runner, use `ensureSchema(port)`.
+transaction. Use the slug migration's `apply(port)` in that transaction to
+support databases that already have a slug column. For hosts without a migration
+runner, use `ensureSchema(port)`.
 Existing decks, aliases and review markups migrate to workspace `default`.
 
 ```ts

@@ -21,7 +21,7 @@ describe('Slides compatibility', () => {
     const store = openSlideDecks({ db, changed: () => changes++ });
     const deck = store.create({ title: 'Original', slides: [blankSlide('title'), blankSlide('bullets')] });
     const [first, second] = deck.slides;
-    expect(deck.slug).toBeUndefined();
+    expect(deck.slug).toBe('original');
     const moved = store.edit({ type: 'move_to', id: deck.id, revision: 1, slideId: second!.id, position: 1 });
     expect(moved.slides.map((slide) => slide.id)).toEqual([second!.id, first!.id]);
     expect(moved.revision).toBe(2);
@@ -67,8 +67,8 @@ describe('Slides compatibility', () => {
       'save_markup', 'set_style', 'undo', 'update_slide',
     ].map((name) => `deck.${name}`));
     expect(registrations.get('deck.open')?.({ deckId: deck.id })).toEqual({
-      id: deck.id, title: deck.title, theme: deck.theme, revision: 1, canUndo: false, designed: false,
-      slides: [{ id: deck.slides[0]!.id, title: deck.title, layout: 'title' }], route: slidesHash(deck.id),
+      id: deck.id, slug: "open-me", title: deck.title, theme: deck.theme, revision: 1, canUndo: false, designed: false,
+      slides: [{ id: deck.slides[0]!.id, title: deck.title, layout: 'title' }], route: slidesHash("open-me"),
     });
   });
 
@@ -193,6 +193,34 @@ describe('Slides SQLite workspace storage', () => {
     expect(db.prepare('SELECT * FROM office_slide_deck_aliases').all()).toEqual([]);
     expect(openSlideMarkups(db).get(target)).toBeUndefined();
     expect(other.get({ id: 'shared-title' })).toEqual(newDeck);
+  });
+
+  it('runs the slug migration on a fresh schema and preserves renamed addresses across workspaces', () => {
+    using db = new DatabaseSync(':memory:');
+    for (const migration of slidesMigrations) db.exec(migration.sql);
+    ensureSchema(db);
+    const shared = { port: db, changed: vi.fn() };
+    const first = openSlideDecks({ ...shared, workspaceId: 'first' });
+    const second = openSlideDecks({ ...shared, workspaceId: 'second' });
+    for (const store of [first, second]) {
+      const deck = store.create({ title: 'Original' });
+      const updated = store.edit({ type: 'rename', id: deck.id, revision: deck.revision, title: 'Updated' });
+      expect(store.get({ id: 'original' })).toEqual(updated);
+      expect(store.create({ title: 'Original' }).slug).toBe('original-2');
+    }
+  });
+
+  it('delegates deletion to the trash port using the canonical deck ID and revision', () => {
+    using db = new DatabaseSync(':memory:');
+    const trash = vi.fn(() => false);
+    const store = openSlideDecks({ db, changed: vi.fn(), trash });
+    const deck = store.create({ title: 'Shared deck' });
+    const target = { deckId: deck.slug!, workspaceId: 'default', expectedRevision: deck.revision };
+    expect(() => store.deleteDeck(target)).toThrow(expect.objectContaining({ code: 'stale-delete-revision' }));
+    expect(store.get({ id: deck.id })).toEqual(deck);
+    trash.mockReturnValue(true);
+    store.deleteDeck(target);
+    expect(trash).toHaveBeenLastCalledWith({ ...target, deckId: deck.id });
   });
 
   it('checks workspace and revision before deleting the deck and its markup', () => {

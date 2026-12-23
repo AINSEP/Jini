@@ -12,6 +12,8 @@ const undoSteps = 20;
 export type DeckRecord = { id?: string; slug?: string; draft: DeckDraft; history: DeckDraft[]; revision: number };
 type DeckEdit = DeckEditRequest;
 export type DeckDeleteRequest = { deckId: string; workspaceId: string; expectedRevision: number };
+/** Move a deck out of active storage using a compare-and-swap on its revision. */
+export type DeckTrashPort = (target: DeckDeleteRequest) => boolean;
 
 
 function reply(id: string, { id: canonicalId, slug, draft, history, revision }: DeckRecord): SlideDeck {
@@ -112,10 +114,11 @@ function deckDraftOperations(newId: () => string, { sanitizeSlide, sanitizeStyle
   };
 }
 
-export function createDeckStore({ storage, changed, newId, sanitizer, workspaceId = 'default', maxSlides }: {
+export function createDeckStore({ storage, changed, newId, sanitizer, workspaceId = 'default', maxSlides, trash }: {
   storage: DeckPersistence; changed: () => void; newId: () => string; sanitizer: DeckSanitizer; workspaceId?: string;
   /** The most slides a new slide may bring a deck to; no limit when left out. */
   maxSlides?: number | undefined;
+  trash?: DeckTrashPort | undefined;
 }) {
   const { newSlide, applyStyle, nextDraft } = deckDraftOperations(newId, sanitizer);
   const read = (target: { id: string }) => {
@@ -168,10 +171,12 @@ export function createDeckStore({ storage, changed, newId, sanitizer, workspaceI
     // A store bound to one workspace must never resolve a deck for another.
     if (requestedWorkspace !== workspaceId) throw new OfficeError('not-found', 'This deck is unavailable.');
     // Legacy persistence adapters can still open and edit decks without supporting deletion.
-    if (!storage.delete) throw new OfficeError('missing-capability', 'This deck store does not support deletion.');
+    if (!storage.delete && !trash) throw new OfficeError('missing-capability', 'This deck store does not support deletion.');
     const record = read({ id: deckId });
-    // Compare and delete atomically even if another writer edits the deck after the read.
-    if (!storage.delete({ id: record.id ?? deckId, revision: expectedRevision })) {
+    const id = record.id ?? deckId;
+    // The chosen adapter must compare and move or delete atomically if another writer edits the deck.
+    const deleted = trash ? trash({ deckId: id, workspaceId, expectedRevision }) : storage.delete!({ id, revision: expectedRevision });
+    if (!deleted) {
       throw new OfficeError('stale-delete-revision', 'This deck changed. Load the latest revision before deleting it.');
     }
     changed();

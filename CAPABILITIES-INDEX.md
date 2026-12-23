@@ -3700,6 +3700,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/office/spreadsheets/tools` | `buildSpreadsheetTools`, `registerSpreadsheetTools`, `editorAddress`, `sheetName`, `a1Range`, `chartInput`, `rangeInput`, `sheetPatchSchema`, `sheetRequest`, `SpreadsheetCaller`, `SpreadsheetToolHost`, `SpreadsheetTool` | universal | unscanned |
 | `@jini-ai/office/spreadsheets/univer-calc` | `calculateWorkbook` | node | unscanned |
 | `@jini-ai/office/spreadsheets/univer` | `mountSheetGrid` | browser | unscanned |
+| `@jini-ai/office/slides` | Host-controlled revision-checked deck trash. | `DeckTrashPort` |
 | `@jini-ai/office/slides` | Convert and import editable presentations with host readers and picture storage. | `convertPresentation`, `importPresentation`, `PresentationSource`, `DeckImportPort`, `DeckImportResult`, `DeckImportCounts` |
 | `@jini-ai/office/spreadsheets/xlsx` | `createNodeSheetCodec` (optional XLSX layout import), `encodeWorkbook`, `WorkbookFileProcessor` | node | unscanned |
 | `@jini-ai/office/export/styles.css` | stylesheet | browser | — |
