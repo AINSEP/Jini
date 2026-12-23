@@ -60,6 +60,7 @@ interface ChatPaneComposerAreaProps {
   slots: ComposerSlots;
   attachmentAccept: ChatPaneProps['attachmentAccept'];
   attachmentDescription: ChatPaneProps['attachmentDescription'];
+  workingDirectoryIcon: ChatPaneProps['workingDirectoryIcon'];
   workingDirectoryAccess: ChatPaneWorkingDirectoryAccess | undefined;
   workingDirectoryControlPlacement: WorkingDirectoryControlPlacement;
   /** The model catalog never settled; the `model-resolving` notice then offers retry.
@@ -102,7 +103,8 @@ function resolveSendBlockerNotice(
  * `pendingPrompts` prop and this component's own call site below. */
 export function ChatPaneComposerArea({
   agentHandle, fileDrop, uploadAttachments, pane, disabled, unavailable, placeholder, slots,
-  attachmentAccept, attachmentDescription, workingDirectoryAccess, workingDirectoryControlPlacement, catalogStalled, onRetryCatalog, t, report,
+  attachmentAccept, attachmentDescription, workingDirectoryAccess, workingDirectoryControlPlacement, workingDirectoryIcon,
+  catalogStalled, onRetryCatalog, t, report,
 }: ChatPaneComposerAreaProps): ReactNode {
   const sendDisabledReasonId = useId();
   const { sendDisabledReason, showsNotice, showsRetry } = resolveSendBlockerNotice({ pane, unavailable, catalogStalled, t });
@@ -143,6 +145,7 @@ export function ChatPaneComposerArea({
           ...definedProps({ source: { accept: attachmentAccept, description: attachmentDescription } }),
         } })}
         {...directory.composer}
+        {...definedProps({ source: { workingDirectoryIcon } })}
       />
       {directory.below}
     </div>

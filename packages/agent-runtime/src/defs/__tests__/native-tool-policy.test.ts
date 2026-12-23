@@ -96,6 +96,19 @@ describe('MCP-only tool policy', () => {
     expect(args).toContain('--disable-slash-commands');
   });
 
+  it('can allow delegation without allowing any other native tool', () => {
+    const denied = (subagents: boolean) => {
+      const options = createMcpOnlyToolPolicy({ allowedTools: ['mcp__bridge__*'] }, { subagents });
+      const args = claudeAgentDef.buildArgs({ prompt: 'hello', imagePaths: [] }, {
+        options, runtimeContext: { mcpJsonPath: '/run/bridge.json' },
+      });
+      return args.slice(args.indexOf('--disallowedTools') + 1, args.indexOf('--allowedTools'));
+    };
+    const lifted = ['Task', 'Agent', 'SubagentHandback'];
+    expect(denied(false)).toEqual(expect.arrayContaining(lifted));
+    expect(new Set(denied(true))).toEqual(new Set(denied(false).filter(tool => !lifted.includes(tool))));
+  });
+
   it.each([undefined, 'existing-thread'])('enforces MCP-only on start and resume (%s)', resumeSessionId => {
     const policy = { model: 'sonnet', allowedTools: ['mcp__bridge__*'], disallowedTools: ['Read(/private)'] };
     const options = resolveNativeToolPolicy({ def: claudeAgentDef, policy }, { preset: 'mcp-only' });

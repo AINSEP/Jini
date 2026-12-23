@@ -104,6 +104,8 @@ export interface ComposerProps {
    * nothing to type, the native dialog IS the picker.
    */
   onPickWorkingDirectory?: () => void;
+  /** Remix Icon name for the working-directory trigger, e.g. `folder-upload-line`. @default 'folder-line' */
+  workingDirectoryIcon?: string;
 }
 
 /**
@@ -119,7 +121,7 @@ export function Composer({
   sendDisabled = false,
   sendDisabledReason, sendDisabledReasonId, placeholder, slots, attachmentPicker,
   running = false,
-  onCancel, onInterrupt, workingDirectory, onChangeWorkingDirectory, onPickWorkingDirectory,
+  onCancel, onInterrupt, workingDirectory, onChangeWorkingDirectory, onPickWorkingDirectory, workingDirectoryIcon,
 }: ComposerProps) {
   const base = useAgentHandleHook({ agentHandle });
   const t = useTHook();
@@ -132,7 +134,8 @@ export function Composer({
       <ComposerInput base={base} composer={composer} disabled={disabled} placeholder={placeholder} view={view} t={t} />
       <div className="jini-composer-footer">
         <ComposerFooterLeading base={base} attachmentPicker={attachmentPicker} disabled={disabled} view={view} t={t}
-          workingDirectory={workingDirectory} onChangeWorkingDirectory={onChangeWorkingDirectory} onPickWorkingDirectory={onPickWorkingDirectory} />
+          workingDirectory={workingDirectory} onChangeWorkingDirectory={onChangeWorkingDirectory} onPickWorkingDirectory={onPickWorkingDirectory}
+          workingDirectoryIcon={workingDirectoryIcon} />
         <ComposerFooterTrailing base={base} view={view} t={t} composer={composer} running={running} disabled={disabled}
           sendDisabled={sendDisabled} onSend={view.submitMessage} onCancel={onCancel} report={report} sendDisabledReason={sendDisabledReason} sendDisabledReasonId={sendDisabledReasonId} />
       </div>
@@ -176,10 +179,11 @@ function ComposerInput({ base, composer, disabled, placeholder, view, t }: {
   </>;
 }
 
-function ComposerFooterLeading({ base, attachmentPicker, disabled, view, t, workingDirectory, onChangeWorkingDirectory, onPickWorkingDirectory }: {
+function ComposerFooterLeading({ base, attachmentPicker, disabled, view, t, workingDirectory, onChangeWorkingDirectory, onPickWorkingDirectory, workingDirectoryIcon }: {
   base: string | undefined; attachmentPicker: ComposerProps['attachmentPicker']; disabled: boolean;
   view: ReturnType<typeof useComposerView>; t: Translate; workingDirectory: ComposerProps['workingDirectory'];
   onChangeWorkingDirectory: ComposerProps['onChangeWorkingDirectory']; onPickWorkingDirectory: ComposerProps['onPickWorkingDirectory'];
+  workingDirectoryIcon: ComposerProps['workingDirectoryIcon'];
 }) {
   const { hasDiscoveryItems, attachmentInputRef, handleAttachmentChange, discoveryGroups, discoveryMenuOpen, setDiscoveryMenuOpen,
     selectPlusItem, pickerMenuPosition, footerLeadingAccessory, workdirOpen, workdirDraft,
@@ -202,7 +206,7 @@ function ComposerFooterLeading({ base, attachmentPicker, disabled, view, t, work
         />
         <AccessorySlot className="jini-composer-footer-leading">{footerLeadingAccessory}</AccessorySlot>
         <ComposerWorkdirControl base={base} workingDirectory={workingDirectory} onChangeWorkingDirectory={onChangeWorkingDirectory}
-          onPickWorkingDirectory={onPickWorkingDirectory} disabled={disabled} open={workdirOpen} draft={workdirDraft} position={pickerMenuPosition}
+          onPickWorkingDirectory={onPickWorkingDirectory} icon={workingDirectoryIcon} disabled={disabled} open={workdirOpen} draft={workdirDraft} position={pickerMenuPosition}
           onToggle={toggleWorkdir} onDraftChange={setWorkdirDraft} onConfirm={confirmWorkdir} onClose={() => setWorkdirOpen(false)} t={t} />
   </>;
 }
@@ -323,11 +327,12 @@ function ComposerAttachButton({ base, attachmentPicker, hidden, disabled, inputR
   );
 }
 
-function ComposerWorkdirControl({ base, workingDirectory, onChangeWorkingDirectory, onPickWorkingDirectory, disabled, open, draft, position, onToggle, onDraftChange, onConfirm, onClose, t }: {
+function ComposerWorkdirControl({ base, workingDirectory, onChangeWorkingDirectory, onPickWorkingDirectory, icon = 'folder-line', disabled, open, draft, position, onToggle, onDraftChange, onConfirm, onClose, t }: {
   base: string | undefined;
   workingDirectory: string | null | undefined;
   onChangeWorkingDirectory: ComposerProps['onChangeWorkingDirectory'];
   onPickWorkingDirectory: ComposerProps['onPickWorkingDirectory'];
+  icon: ComposerProps['workingDirectoryIcon'];
   disabled: boolean;
   open: boolean;
   draft: string;
@@ -360,7 +365,7 @@ function ComposerWorkdirControl({ base, workingDirectory, onChangeWorkingDirecto
             : t('Set working directory')
         }
       >
-        <RemixIcon name="folder-line" size={20} />
+        <RemixIcon name={icon} size={20} />
       </button>
       {!onPickWorkingDirectory && open ? <ComposerWorkdirPopover base={base} draft={draft} position={position}
         onDraftChange={onDraftChange} onConfirm={thenFocusTrigger(onConfirm)} onClose={thenFocusTrigger(onClose)} t={t} /> : null}

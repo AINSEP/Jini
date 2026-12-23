@@ -226,6 +226,7 @@ function ChatPaneControls({ p, pane, surface, runtimeView, base, unavailable, fi
         uploadAttachments={surface.uploadAttachments} pane={pane} disabled={p.disabled} unavailable={unavailable}
         placeholder={composerPlaceholder} slots={slots} attachmentAccept={p.attachmentAccept} attachmentDescription={p.attachmentDescription}
         workingDirectoryAccess={p.workingDirectoryAccess} workingDirectoryControlPlacement={surface.workingDirectoryControlPlacement}
+        workingDirectoryIcon={p.workingDirectoryIcon}
         catalogStalled={runtimeView.catalogStalled || inventory.runtimeInventoryError !== null}
         onRetryCatalog={runtimeView.scanningAgents ? undefined : runtimeView.rescanAgents} t={t} />
     </div>
