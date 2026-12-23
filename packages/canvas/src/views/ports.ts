@@ -1,5 +1,6 @@
 import type { A2uiIdsPort, A2uiInterpreter } from '@jini-ai/protocol/a2ui';
 import type { ReactNode } from 'react';
+import type { JsonSchema, SchemaDataOption, SchemaPath } from '../settings-form/index.js';
 import type { CanvasCatalog, CanvasDocument, CanvasEdit, CanvasJsonObject, CanvasNode } from './core/index.js';
 
 export interface CanvasPageRevision {
@@ -60,6 +61,16 @@ export interface CanvasSettingsProps {
   readonly close: () => void;
 }
 
+/** Data a property of this node can bind to. Running anything to get samples is the host's job. */
+export type CanvasDataOptions = (input: {
+  readonly document: CanvasDocument; readonly node: CanvasNode; readonly path: SchemaPath; readonly schema: JsonSchema;
+}) => readonly SchemaDataOption[] | Promise<readonly SchemaDataOption[]>;
+
+/** A more specific schema for a property only the host understands, or nothing. */
+export type CanvasSchemaFor = (input: {
+  readonly node: CanvasNode; readonly path: SchemaPath; readonly schema: JsonSchema; readonly value: unknown;
+}) => JsonSchema | undefined;
+
 export interface CanvasIncomingRevisionPort {
   /** Return a stable snapshot until the page's published revision changes. */
   readonly getSnapshot: (input: { readonly pageId: string }) => CanvasPageRevision | undefined;
@@ -75,6 +86,10 @@ export interface CanvasEditorPorts extends CanvasViewPorts {
   readonly palette: readonly CanvasPaletteItem[];
   readonly newNodeId: () => string;
   readonly settings?: (props: CanvasSettingsProps) => ReactNode;
+  readonly dataOptions?: CanvasDataOptions;
+  readonly schemaFor?: CanvasSchemaFor;
+  /** Called with the loaded draft and after every change to it. */
+  readonly onDraftChange?: (input: { readonly pageId: string; readonly document: CanvasDocument }) => void;
   readonly copy?: (input: { readonly pageId: string; readonly document: CanvasDocument }) => void;
   readonly translate?: (text: string) => string;
 }

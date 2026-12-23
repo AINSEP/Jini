@@ -145,8 +145,9 @@ it('adds from the palette, reparents by stable ID, and saves settings with the l
     { id: 'root', component: 'Column', props: {}, children: ['section'] },
     { id: 'section', component: 'Column', props: {}, children: [] },
   ] };
+  const onDraftChange = vi.fn();
   const ports: CanvasEditorPorts = {
-    ...view, newNodeId: () => 'new',
+    ...view, newNodeId: () => 'new', onDraftChange,
     palette: [{ component: 'Text', label: 'Text', create: ({ id }) => ({ node: { id, component: 'Text', props: { text: 'Untitled' } } }) }],
     store: { load: async () => ({ revision: 'r1', document: page }), save },
   };
@@ -155,7 +156,7 @@ it('adds from the palette, reparents by stable ID, and saves settings with the l
   expect(screen.getByLabelText('Selected component')).toHaveValue('new');
   fireEvent.change(screen.getByLabelText('Parent component'), { target: { value: 'section' } });
   fireEvent.click(screen.getByRole('button', { name: 'Component settings' }));
-  fireEvent.change(screen.getByLabelText('Properties JSON'), { target: { value: '{"text":"Updated"}' } });
+  fireEvent.change(screen.getByLabelText('text'), { target: { value: 'Updated' } });
   fireEvent.click(screen.getByRole('button', { name: 'Apply settings' }));
   expect(screen.getByText('Updated')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Save page' }));
@@ -167,6 +168,7 @@ it('adds from the palette, reparents by stable ID, and saves settings with the l
       { id: 'new', component: 'Text', props: { text: 'Updated' } },
     ] },
   }));
+  expect(onDraftChange).toHaveBeenLastCalledWith({ pageId: 'tasks', document: save.mock.lastCall![0].document });
 });
 
 it('keeps edits available after the save port rejects', async () => {
