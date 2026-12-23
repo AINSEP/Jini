@@ -209,8 +209,8 @@ function useGuardedPrompt({ options, state, controllers, composerState, recordAc
   const { latestComposerRef, sendBlocker } = composerState;
   const { composer, conversation, selection, workingDirectoryState } = controllers;
   return useCallback(async (
-    { redaction, inputs, continueAfterAssistantId, origin: sentOrigin, attachments = composer.attachments, composerDraft, folders = turnFolders({ inputs }, { composerFolders: composer.folders }) }: {
-      redaction: UserTextRedaction; inputs?: AcceptedChatInput[]; continueAfterAssistantId?: string; origin?: ChatMessageOrigin; attachments?: ChatAttachment[]; composerDraft?: string; folders?: string[];
+    { redaction, inputs, continueAfterAssistantId, onTransportAccepted, origin: sentOrigin, attachments = composer.attachments, composerDraft, folders = turnFolders({ inputs }, { composerFolders: composer.folders }) }: {
+      redaction: UserTextRedaction; inputs?: AcceptedChatInput[]; continueAfterAssistantId?: string; onTransportAccepted?: () => void; origin?: ChatMessageOrigin; attachments?: ChatAttachment[]; composerDraft?: string; folders?: string[];
     }, _options = {},
   ) => {
     const trimmed = redaction.text.trim();
@@ -236,10 +236,13 @@ function useGuardedPrompt({ options, state, controllers, composerState, recordAc
         continueAfterAssistantId,
         onAccepted: ({ inputs: acceptedInputs }: { inputs: AcceptedChatInput[] }) => {
           accepted = true;
+          onTransportAccepted?.();
           if (mountedRef.current && generation === typedAnswerGenerationRef.current) recordAcceptedInput({ inputs: acceptedInputs });
         },
       } }));
       if (!mountedRef.current || generation !== typedAnswerGenerationRef.current) return;
+      // A reserved batch still owns its files and text. The caller decides how to recover it.
+      if (!accepted && onTransportAccepted) throw new Error('Queued turn was not accepted.');
       finishPromptSend({ accepted, inputs, redaction, origin, submittedDraft, attachments, composerDraft, folders });
     } finally { startingPromptRef.current = false; }
   }, [composer, conversation, options.onActivityChange, options.runContext, recordAcceptedInput, finishPromptSend,

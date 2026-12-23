@@ -130,13 +130,23 @@ function useQueuedFlushEffect({ options, state, controllers, composerState, queu
     queuedForLiveDeliveryRef.current = false;
     const inputs = queuedInputs;
     const attachments = inputs.flatMap(input => input.attachments);
+    if (continueAfterAssistantId !== undefined) {
+      const ids = new Set(inputs.map(input => input.id));
+      const onTransportAccepted = () => {
+        if (queuedConversationIdRef.current === options.conversationId && state.queuedStorageRef.current === options.queueStorage) {
+          setQueuedInputs(current => current.filter(input => !ids.has(input.id)));
+        }
+      };
+      void sendGuardedPrompt({ redaction: queuedTurn, inputs, attachments, continueAfterAssistantId, onTransportAccepted })
+        .then(() => releaseFlush(), (error: unknown) => releaseFlush({ error }));
+      return;
+    }
     setQueuedInputs(current => current.filter(input => input.restored));
     if (target !== null) {
       void sendIntoRunningTurn({ ...target, turn: queuedTurn, inputs, attachments }).finally(releaseFlush);
       return;
     }
-    void sendGuardedPrompt({ redaction: queuedTurn, inputs, attachments,
-      ...(continueAfterAssistantId === undefined ? {} : { continueAfterAssistantId }) }).finally(releaseFlush);
+    void sendGuardedPrompt({ redaction: queuedTurn, inputs, attachments }).then(() => releaseFlush(), error => releaseFlush({ error }));
   };
   const blocked = uploadsBlockFlush({ activeUploadCount, attachmentError });
   useEffect(() => {

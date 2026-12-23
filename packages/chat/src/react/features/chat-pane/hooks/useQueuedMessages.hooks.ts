@@ -35,6 +35,13 @@ function selectedInput({ owner, token }: { owner: QueueActionOwner; token: Reser
   return owner.current.inputs.find(input => input.id === token.id && input.liveMessageId === undefined);
 }
 
+function queuedActionError(error: unknown, reporter: UseQueuedMessagesOptions['reporter']): Error {
+  return new Error(recordFailureCopy({
+    error, step: "Send queued message", operation: "chat.queue",
+    message: "Could not send the queued message. Try sending it again.",
+  }, { reporter }));
+}
+
 function releaseSentReservation({ owner, token, setAction }: {
   owner: QueueActionOwner; token: Reservation; setAction: (state: QueueActionState) => void;
 }, _options = {}): void {
@@ -61,11 +68,7 @@ async function sendReservedInput({ owner, token, setAction }: {
     if (selectedInput({ owner, token }) === undefined) return;
     // A failed explicit action remains reserved. Natural completion must not silently retry it.
     token.failed = true;
-    const message = recordFailureCopy({
-      error, step: "Send queued message", operation: "chat.queue",
-      message: "Could not send the queued message. Try sending it again.",
-    }, { reporter: owner.current.reporter });
-    setAction({ busyId: null, error: new Error(message) });
+    setAction({ busyId: null, error: queuedActionError(error, owner.current.reporter) });
   } finally {
     releaseSentReservation({ owner, token, setAction });
   }
@@ -129,10 +132,12 @@ export function useQueuedMessages(options: UseQueuedMessagesOptions, {
     if (options.inputs.some(input => owner.removed.has(input.id))) return null;
     const token: Reservation = { id: null, conversationId: owner.current.conversationId, canceled: false, failed: false };
     owner.reservation = token;
-    return () => {
+    return (failure?: { error: unknown }) => {
       if (owner.reservation !== token) return;
       owner.reservation = null;
-      if (owner.mounted) setAction({ ...EMPTY_ACTION });
+      if (owner.mounted) setAction(failure
+        ? { busyId: null, error: queuedActionError(failure.error, owner.current.reporter) }
+        : { ...EMPTY_ACTION });
     };
   }, [owner, options]);
   return { ...action, sendNow, remove, reset, beginFlush,

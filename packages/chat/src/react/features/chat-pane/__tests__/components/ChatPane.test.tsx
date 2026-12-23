@@ -13,7 +13,7 @@ import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { ChatPane } from '../../components/ChatPane.js';
 import { createTypedAnswerPoster } from '../../create-typed-answer-poster.js';
 import { CHAT_PANE_STYLES } from '../../styles.js';
-import type { ChatPaneActivity, ChatPaneAgent, ChatPaneComposerHandle, DeliverTypedAnswer } from '../../types.js';
+import type { ChatPaneActivity, ChatPaneAgent, ChatPaneComposerHandle, ChatPaneRunContextInput, DeliverTypedAnswer } from '../../types.js';
 
 const agents: ChatPaneAgent[] = [{
   id: 'codex',
@@ -1521,12 +1521,12 @@ describe('ChatPane accepted input recording', () => {
 // MOVE: Owner regression, 2026-10-20: preserve each submitted message and the screenshot's owner,
 // while delivery remains one paid run. Inspect rendered bubbles as well as the transport payload.
 describe('ChatPane per-message queue', () => {
-  async function queueOwnerMessages(_required: {}, { reporter }: { reporter?: Pick<ErrorReporter, 'record'> } = {}) {
+  async function queueOwnerMessages(_required: {}, { reporter, runContext }: { reporter?: Pick<ErrorReporter, 'record'>; runContext?: (input: ChatPaneRunContextInput) => Record<string, never> } = {}) {
     const transport = createFakeChatTransport();
     const image = { path: 'attachment:footer', name: 'footer.png', kind: 'image' as const };
     let transcript: ChatMessage[] = [];
     const view = renderWithChatSurfaces(<ChatPane transport={transport} agents={agents} initialDraft="first turn"
-      uploadAttachments={async () => [image]} onMessagesChange={messages => { transcript = messages; }} reporter={reporter} />);
+      uploadAttachments={async () => [image]} onMessagesChange={messages => { transcript = messages; }} reporter={reporter} {...(runContext ? { runContext } : {})} />);
     await userEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(transport.calls).toHaveLength(1));
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'were you stuck?' } });
@@ -1555,6 +1555,29 @@ describe('ChatPane per-message queue', () => {
     expect(transport.calls[1]!.input.continueAfterAssistantId).toBe(interrupted!.id);
     expect(screen.getByText('Service unavailable')).toBeInTheDocument();
     expect(screen.queryByTestId('chat-pane-queued')).toBeNull();
+  });
+
+  it('keeps the reserved text and files after a host dispatch error without replacing new typing', async () => {
+    let shouldThrow = true;
+    const runContext = ({ prompt }: ChatPaneRunContextInput) => {
+      if (prompt !== 'first turn' && shouldThrow) throw new Error('Context unavailable');
+      return {};
+    };
+    const { transport, image } = await queueOwnerMessages({}, { runContext });
+    act(() => transport.fail(new Error('Interrupted')));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'new draft' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Continue queue' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not send the queued message');
+    expect(transport.calls).toHaveLength(1);
+    expect(screen.getAllByTestId('chat-pane-queued')).toHaveLength(2);
+    expect(screen.getByRole('textbox')).toHaveValue('new draft');
+
+    shouldThrow = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Continue queue' }));
+    expect(transport.calls).toHaveLength(2);
+    expect(transport.calls[1]!.input.attachments).toEqual([image]);
+    expect(screen.queryByTestId('chat-pane-queued')).toBeNull();
+    expect(screen.getByRole('textbox')).toHaveValue('new draft');
   });
 
   it('hides queue recovery controls while disabled and never starts another turn', async () => {
