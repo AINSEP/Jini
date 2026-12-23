@@ -43,7 +43,8 @@
       "./web-evidence/agent-tools": "universal",
       "./web-evidence/web-screenshot/agent-tools": "universal",
       "./web-evidence/web-screenshot/tool-registrations": "universal",
-      "./redaction/repo-secret-scan.node": "node"
+      "./redaction/repo-secret-scan.node": "node",
+      "./observability/server": "node"
     },
     "runtime": "node",
     "isolation": {
@@ -223,6 +224,11 @@
       "types": "./dist/redaction/repo-secret-scan.node.d.ts",
       "import": "./dist/redaction/repo-secret-scan.node.js",
       "default": "./dist/redaction/repo-secret-scan.node.js"
+    },
+    "./observability/server": {
+      "types": "./dist/observability/server/index.d.ts",
+      "import": "./dist/observability/server/index.js",
+      "default": "./dist/observability/server/index.js"
     }
   },
   "files": [

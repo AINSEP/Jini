@@ -1,0 +1,81 @@
+import { describe, expect, it, vi } from 'vitest';
+import type {
+  ObservabilitySignal, ObservabilityStore, ObservabilityStoreOptions,
+} from '@jini-ai/core/contracts/observability-module';
+import { createObservabilityServer, ObservabilityErrorTextMismatch, type ProcessWatchHost } from '../index.js';
+
+function fakeStore(overrides: Partial<ObservabilityStore> = {}) {
+  const signals: ObservabilitySignal[] = [];
+  const close = vi.fn(async () => {});
+  const store = {
+    observability: {}, aiTraceSink: { record: () => {} }, errorText: 'redacted',
+    signals: { record: (signal: ObservabilitySignal) => { signals.push(signal); } },
+    close, ...overrides,
+  } as unknown as ObservabilityStore;
+  return { store, signals, close };
+}
+
+function fakeHost() {
+  const works: (() => void)[] = [];
+  const cancel = vi.fn();
+  const clock = { at: 0, cpu: 0 };
+  const host: Partial<ProcessWatchHost> = {
+    pid: 7, now: () => 1_000 + clock.at, monotonicNow: () => clock.at,
+    memoryUsage: () => ({ rss: 4, heapUsed: 3, external: 2, arrayBuffers: 1 }),
+    cpuUsage: () => ({ user: clock.cpu, system: 0 }),
+    every: ({ work }) => { works.push(work); return cancel; },
+  };
+  return { host, works, clock, cancel };
+}
+
+const app = { appName: 'app', dataDir: '/data' };
+
+describe('createObservabilityServer', () => {
+  it('asks for metadata capture unless told otherwise', () => {
+    const seen: (ObservabilityStoreOptions | undefined)[] = [];
+    const openStore = (_: unknown, options?: ObservabilityStoreOptions) => { seen.push(options); return undefined; };
+    createObservabilityServer({ ...app, openStore });
+    createObservabilityServer({ ...app, openStore }, { store: { capture: 'full' } });
+    expect(seen.map(options => options?.capture)).toEqual(['metadata', 'full']);
+  });
+
+  it('closes and refuses a store that applies another error text, or does not say', () => {
+    for (const errorText of ['type', undefined] as const) {
+      const { store, close } = fakeStore({ errorText } as Partial<ObservabilityStore>);
+      expect(() => createObservabilityServer({ ...app, openStore: () => store }, { store: { errorText: 'redacted' } }))
+        .toThrow(ObservabilityErrorTextMismatch);
+      expect(close).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('records nothing and reads as empty when the store cannot open', async () => {
+    const server = createObservabilityServer({ ...app, openStore: () => undefined });
+    expect(server.recording).toBe(false);
+    expect(server.fatal).toBeUndefined();
+    expect(server.clear).toBeUndefined();
+    expect(server.recorder.measure({ operation: 'load', work: () => 5 })).toBe(5);
+    await expect(server.reader.readTimings()).resolves.toEqual({ rows: [], truncated: false, recording: false });
+    await server.close();
+  });
+
+  it('saves memory, processor use and freezes, and stops on close', async () => {
+    const { store, signals, close } = fakeStore();
+    const { host, works, clock, cancel } = fakeHost();
+    const server = createObservabilityServer({ ...app, openStore: () => store }, { host, role: 'daemon' });
+    const [sample, freezeCheck] = works;
+    clock.at = 2_000;
+    clock.cpu = 1_000_000;
+    sample!();
+    freezeCheck!();
+    expect(signals).toEqual([
+      {
+        kind: 'resource_sample', at: 3_000, role: 'daemon', pid: 7,
+        rss: 4, heapUsed: 3, external: 2, arrayBuffers: 1, cpuCores: 0.5,
+      },
+      { kind: 'freeze', at: 3_000, role: 'daemon', operation: 'event_loop', durationMs: 1_000 },
+    ]);
+    await server.close();
+    expect(cancel).toHaveBeenCalledTimes(2);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+});

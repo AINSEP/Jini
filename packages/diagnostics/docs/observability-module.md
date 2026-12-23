@@ -1,8 +1,10 @@
 # One observability module: proposed layout
 
 Status: being built. The types are in `@jini-ai/core/contracts/observability-module`, and the local trace
-store keeps the new records and answers the new reads. No code has moved, there is no exporter or page, and
-not every function named in the example below has been written.
+store keeps the new records and answers the new reads. The server part opens the store, samples the process
+every 30 seconds and saves event-loop freezes over 500 ms; it installs no crash handler, so the app calls
+`fatal` from its own, and a computer waking from sleep may be saved as one long freeze. No code has moved,
+there is no exporter or page, and not every function named in the example below has been written.
 
 The aim is that an app adds observability once, from `@jini-ai/diagnostics`, and picks its own tabs,
 time ranges, labels and extra panels.
