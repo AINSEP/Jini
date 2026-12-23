@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+const css = readFileSync(new URL('../../react/styles.css', import.meta.url), 'utf8');
 
 describe('observability page styles', () => {
   it('fixes no colour and reads only the theme tokens', () => {
