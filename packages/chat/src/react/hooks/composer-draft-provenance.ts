@@ -8,9 +8,10 @@ export function draftProvenance(text: string, typed: string): ChatInputProvenanc
   const command = commandAtStart(text);
   const start = text.length - text.trimStart().length;
   const end = text.trimEnd().length;
+  const known = typed.length === text.length;
   return {
-    leadingCommandTyped: command !== null && /^1+$/.test(typed.slice(start, command[0].length)),
-    allTextOwn: end > start && typed.length === text.length && !typed.slice(start, end).includes('0'),
+    leadingCommandTyped: known && command !== null && /^1+$/.test(typed.slice(start, command[0].length)),
+    allTextOwn: known && end > start && !typed.slice(start, end).includes('0'),
   };
 }
 

@@ -333,7 +333,7 @@ export function createSavedChartToolRegistrations({ charts, policy }: { charts: 
     make(chartDiscovery.save, false,
       { title, folderId, ...metadata, snapshot: { type: 'object', description: 'The chart or table data to save.', properties: {
         kind: { enum: ['chart', 'table'], description: 'Whether to store a chart or a table.' },
-        spec: { type: 'object', description: 'The complete chart configuration and data.' },
+        spec: { type: 'object', description: 'The chart configuration and data. Optional columns describe each key’s date, currency, percent, or number meaning and whether missing values are gaps or zero.' },
         columns: { type: 'array', description: 'Column keys and labels for a table.' },
         rows: { type: 'array', description: 'Table rows keyed by column.' },
       }, required: ['kind'] } }, ['title', 'snapshot'], { inputExample: { title: 'Example totals', snapshot: {

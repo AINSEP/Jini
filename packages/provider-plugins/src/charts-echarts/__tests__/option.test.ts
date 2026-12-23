@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { ChartSpec } from '@jini-ai/core/contracts/charts';
 import { buildEChartsOption, CHART_SERIES_COLORS, chartTitle } from '../option.js';
 
-type Series = Record<string, unknown> & { type: string; name: string; data: unknown[] };
+type Series = Record<string, unknown> & {
+  type: string; name: string; data: unknown[]; tooltip?: { valueFormatter?: (value: unknown) => string };
+};
 type Axis = Record<string, unknown> & { axisLabel: { formatter?: (value: number) => string } };
 type Option = Record<string, unknown> & {
   series: Series[]; xAxis?: Axis; yAxis?: Axis; grid?: unknown;
@@ -207,5 +209,5 @@ it('uses explicit currency and date meanings with missing points in a one-row se
   expect(generated.xAxis?.data).toEqual(['Feb 3, 2026']);
   expect(generated.series.map(series => series.data)).toEqual([[-12.5], [0]]);
   expect(generated.yAxis?.axisLabel.formatter?.(-12.5)).toBe('-$12.50');
-  expect((generated.series[0]?.tooltip as Option['tooltip']).valueFormatter?.(-12.5)).toBe('-$12.50');
+  expect(generated.series[0]?.tooltip?.valueFormatter?.(-12.5)).toBe('-$12.50');
 });

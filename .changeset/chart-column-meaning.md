@@ -1,4 +1,5 @@
 ---
+"@jini-ai/agentic": patch
 "@jini-ai/core": minor
 "@jini-ai/provider-plugins": minor
 "@jini-ai/ui": minor
