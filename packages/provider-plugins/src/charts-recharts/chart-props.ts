@@ -27,10 +27,11 @@ export function sharedChartProps(spec: ChartSpec) {
 /** Pie slices: one per row, named by the category column. */
 export function pieSlices(spec: ChartSpec): { name: string; value: number }[] {
   const key = spec.series[0]!.key;
-  return spec.data.map(row => ({
-    name: categoryLabel({ spec, row }),
-    value: chartColumnValue({ spec, key, value: row[key] }) as number,
-  }));
+  return spec.data.flatMap(row => {
+    const value = chartColumnValue({ spec, key, value: row[key] });
+    if (value === null && spec.columns?.[key]?.missing === 'gap') return [];
+    return [{ name: categoryLabel({ spec, row }), value: value as number }];
+  });
 }
 
 /** Props for bar and line: every series plus the axis titles the spec supplied. */

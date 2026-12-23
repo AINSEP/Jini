@@ -31,8 +31,8 @@ function formatsSupported(spec: ChartSpec): boolean {
 }
 
 /** Every ring needs non-negative numbers and a positive total: an all-zero ring has no shares to draw.
- * ChartSpec shares category rows across series. A missing/null share means mismatched category coverage;
- * refuse it so the core table preserves the data instead of inventing zero shares or dropping categories.
+ * ChartSpec shares category rows across series. Keep the legacy refusal for a missing share unless
+ * that column declares how to draw missing data.
  * @complexity O(rows × series) time, O(rows) transient space; no I/O or mutation.
  */
 function partToWholeSupported({ spec }: { spec: ChartSpec }, _options: Record<string, never> = {}): boolean {
@@ -40,8 +40,9 @@ function partToWholeSupported({ spec }: { spec: ChartSpec }, _options: Record<st
     const values = spec.data.map((row) => chartColumnValue({ spec, key, value: row[key] }));
     return values.every((value) => {
       const candidate = { value };
+      if (value === null && spec.columns?.[key]?.missing === 'gap') return true;
       return isFiniteNumber(candidate) && candidate.value >= 0;
-    }) && values.some((value) => value !== 0);
+    }) && values.some((value) => typeof value === 'number' && value > 0);
   });
 }
 

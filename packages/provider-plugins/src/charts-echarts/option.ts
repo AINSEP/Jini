@@ -250,11 +250,12 @@ function partToWholeRadius({ spec, index }: { spec: ChartSpec; index: number }, 
 function partToWholeSeries({ spec, index }: { spec: ChartSpec; index: number }, _options: Record<string, never> = {}): PieSeriesOption {
   const series = spec.series[index]!;
   const names = paletteNames({ spec });
-  const data = spec.data.map((row) => {
+  const data = spec.data.flatMap((row) => {
     const candidate = { value: chartColumnValue({ spec, key: series.key, value: row[series.key] }) };
+    if (candidate.value === null && spec.columns?.[series.key]?.missing === 'gap') return [];
     const name = chartCategory(spec, row);
     const cue = seriesCue({ slot: names.indexOf(name) });
-    return { name, value: isFiniteNumber(candidate) ? candidate.value : 0, ...(cue ? { itemStyle: cueOutline({ cue }) } : {}) };
+    return [{ name, value: isFiniteNumber(candidate) ? candidate.value : 0, ...(cue ? { itemStyle: cueOutline({ cue }) } : {}) }];
   });
   return {
     ...seriesTooltip(spec, series.key, spec.format), type: 'pie', name: series.label ?? series.key, radius: partToWholeRadius({ spec, index }), center: ['50%', '45%'],

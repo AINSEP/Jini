@@ -11,7 +11,7 @@ function hasUnsupportedRechartsShape({ spec }: { spec: ChartSpec }, _options: Re
 }
 
 /** The first cell no series can draw, described for an error message; data rows count from 1.
- * A null cell is a gap on bar and line charts. A pie has no gaps: a blank share would be invented as zero.
+ * A null cell is a gap on bar and line charts. A pie omits a blank share only for a column with an explicit policy.
  * @complexity O(rows x series) time, O(1) extra space.
  */
 export function rechartsCellProblem({ spec }: { spec: ChartSpec }, _options: Record<string, never> = {}): string | undefined {
@@ -19,7 +19,8 @@ export function rechartsCellProblem({ spec }: { spec: ChartSpec }, _options: Rec
   for (const [index, row] of spec.data.entries()) {
     const bad = spec.series.find(({ key }) => {
       const value = chartColumnValue({ spec, key, value: row[key] });
-      return !(Number.isFinite(value) || (gaps && value === null));
+      const gapAllowed = gaps || spec.columns?.[key]?.missing === 'gap';
+      return !(Number.isFinite(value) || (gapAllowed && value === null));
     });
     if (bad) return `data row ${index + 1}, column "${bad.key}" must be a finite number${gaps ? ' or null' : ''}`;
   }
