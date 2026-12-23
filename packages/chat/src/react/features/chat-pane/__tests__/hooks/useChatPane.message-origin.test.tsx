@@ -105,5 +105,6 @@ it('keeps a typed command distinct from pasted text through queue storage and a 
   const next = open();
   const queued = next.result.current.queuedMessages[0]!;
   await act(() => next.result.current.sendQueuedMessageNow({ id: queued.id }));
-  expect(contexts.at(-1)).toMatchObject({ prompt: '/review reference', leadingCommandTyped: true, allTextOwn: false });
+  // Recovery from storage restores the words, never the claims.
+  expect(contexts.at(-1)).toMatchObject({ prompt: '/review reference', leadingCommandTyped: false, allTextOwn: false });
 });

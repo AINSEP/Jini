@@ -79,7 +79,6 @@ interface StoredDraft {
   readonly d: string;
   /** Present only for a draft the person typed; see `ChatMessageOrigin`. */
   readonly o?: 'composer';
-  readonly typed?: string;
 }
 
 interface CachedDraft {
@@ -167,9 +166,9 @@ function readStoredEnvelope<T>(prefix: string, { conversationId, decode }: { con
 function decodeStoredDraft(parsed: unknown): CachedDraft | null {
   const draft = (parsed as StoredDraft | null)?.d;
   if (typeof draft !== 'string' || draft === '') return null;
-  const { o, typed } = parsed as StoredDraft;
-  return { draft, origin: o === 'composer' ? 'composer' : 'programmatic',
-    typed: typeof typed === 'string' && typed.length === draft.length && /^[012]+$/.test(typed) ? typed : '' };
+  const { o } = parsed as StoredDraft;
+  // Per-character claims live in memory only: a recovered draft vouches for none of its text.
+  return { draft, origin: o === 'composer' ? 'composer' : 'programmatic', typed: '' };
 }
 
 /**
@@ -302,7 +301,7 @@ export function writeCachedDraft({ conversationId, draft }: { conversationId: st
   if (!conversationId) return false;
   rememberCachedDraft({ conversationId: conversationId, draft: draft }, { origin, typed });
   const envelope: StoredDraft | null = draft.trim() === '' ? null
-    : { v: 1, t: Date.now(), d: draft, ...(origin === 'composer' ? { o: origin } : {}), ...(typed ? { typed } : {}) };
+    : { v: 1, t: Date.now(), d: draft, ...(origin === 'composer' ? { o: origin } : {}) };
   return writeStoredEnvelope(COMPOSER_DRAFT_STORAGE_PREFIX, { conversationId, envelope });
 }
 

@@ -57,13 +57,12 @@ export function useQueueStorageOwner(storage: ChatQueueStoragePort | undefined) 
 
 function restoredInput(value: unknown, seen: Set<string>): QueuedChatInput[] {
   if (!value || typeof value !== 'object') return [];
-  const { id, text, names, count, leadingCommandTyped, allTextOwn } = value as Record<string, unknown>;
+  const { id, text, names, count } = value as Record<string, unknown>;
   if (typeof id !== 'string' || !id || seen.has(id) || typeof text !== 'string' || !text.trim()) return [];
   seen.add(id);
-  // Restore recorded provenance explicitly. A stored queue never restores access to staged files or folders.
-  return [{ id, text, attachments: [], restored: true, needsReattach: fileNames(names),
-    ...(leadingCommandTyped === true ? { leadingCommandTyped: true } : {}),
-    ...(allTextOwn === true ? { allTextOwn: true } : {}), ...redaction(count) }];
+  // Storage can be edited outside the composer, so recovery restores no typed or ownership claim: only live
+  // input sets them. A stored queue never restores access to staged files or folders either.
+  return [{ id, text, attachments: [], restored: true, needsReattach: fileNames(names), ...redaction(count) }];
 }
 
 function fileNames(names: unknown): string[] {

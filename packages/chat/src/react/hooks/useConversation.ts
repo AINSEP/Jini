@@ -32,7 +32,9 @@ export interface UseConversationOptions extends UserTextRedactionOptions {
   /** Host readiness gate shared with composer sends; defaults to ready for legacy hosts. */
   turnReady?: boolean;
   /** Restore opaque grant context after reload, using V1's original user identity.
-   * Return current authorized grants only; this hook never persists context or grants in messages. */
+   * Return current authorized grants only; this hook never persists context or grants in messages.
+   * The typed and ownership claims arrive only when the person sends a refused input again; `retry`
+   * passes none, because stored messages do not prove them. */
   resolveRetryContext?: (required: { userMessageId: string } & ChatInputProvenance, options?: {}) => RunContext | undefined;
   transport: ChatTransport;
   initialMessages?: ChatMessage[];
@@ -488,7 +490,7 @@ function correlatedSendOptions({ session, userMessage, sendOptions }: {
   session: ConversationSession; userMessage: ChatMessage; sendOptions: SendMessageOptions;
 }, _options = {}): SendMessageOptions {
   const isRetry = session.refusedInputRef.current?.id === userMessage.id;
-  const context = isRetry ? retryRequestContext({ session, userMessage }) : sendOptions.context;
+  const context = isRetry ? retryRequestContext({ session, userMessage }, { live: sendOptions.provenance }) : sendOptions.context;
   if (context !== undefined) session.requestContexts.set(userMessage.id, context);
   const { context: _previousContext, ...rest } = sendOptions;
   return { ...rest, ...(context === undefined ? {} : { context }) };
@@ -509,10 +511,10 @@ function retryProvenance(message: ChatMessage): ChatInputProvenance {
 /** A host resolver replaces cached authority, including an explicit absence after revocation. */
 function retryRequestContext({ session, userMessage }: {
   session: ConversationSession; userMessage: ChatMessage;
-}, _options = {}): RunContext | undefined {
+}, { live }: { live?: ChatInputProvenance | undefined } = {}): RunContext | undefined {
   const userMessageId = userMessage.id;
   if (!session.options.resolveRetryContext) return session.requestContexts.get(userMessageId);
-  const context = session.options.resolveRetryContext({ userMessageId, ...retryProvenance(userMessage) }, {});
+  const context = session.options.resolveRetryContext({ userMessageId, ...live }, {});
   if (context === undefined) session.requestContexts.delete(userMessageId);
   else session.requestContexts.set(userMessageId, context);
   return context;
