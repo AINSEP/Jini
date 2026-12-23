@@ -171,6 +171,7 @@ function localListing(overrides: Partial<ConnectorListing> = {}): ConnectorListi
 }
 
 interface SetupOptions {
+  checkConnection?: McpFederationInstallerDeps['checkConnection'];
   oauth?: Pick<ExternalMcpOAuthService, 'beginConnect' | 'disconnect'> | null;
   allowLocal?: boolean;
   localLaunch?: McpFederationInstallerDeps['localLaunch'];
@@ -203,6 +204,7 @@ function setup(options: SetupOptions = {}) {
     ports,
     http: { fetchFn: options.fetchFn ?? initialized, guard: { assertSafeUrl: ({ raw }) => new URL(raw) } },
     discoverResourceMetadata: discoverProtectedResourceMetadata,
+    ...(options.checkConnection === undefined ? {} : { checkConnection: options.checkConnection }),
     ...(oauth === null ? {} : { oauth }),
     ...(options.allowLocal === undefined ? {} : { allowLocal: options.allowLocal }),
     ...(options.localLaunch === undefined ? {} : { localLaunch: options.localLaunch }),
@@ -484,6 +486,20 @@ describe('createMcpFederationInstaller list and disconnect', () => {
       expect.objectContaining({ id: DOCS_ID, title: 'Docs', transport: 'remote', status: 'connected' }),
       expect.objectContaining({ id: 'com-acme-oauth-5f71565b21eabcca', auth: 'oauth', status: 'needs_auth' }),
     ]);
+  });
+
+  it('preserves an offline verdict when the next health check throws', async () => {
+    const checkConnection = vi.fn<NonNullable<McpFederationInstallerDeps['checkConnection']>>()
+      .mockResolvedValueOnce({ ok: false, failure: { kind: 'unreachable' } })
+      .mockRejectedValueOnce(new Error('Check unavailable'));
+    const { installer } = setup({ checkConnection });
+    await installer.connect({ listing: listing() });
+    await installer.check!(DOCS_ID);
+    const [offline] = await installer.list();
+    expect(offline).toMatchObject({ status: 'offline' });
+
+    await expect(installer.check!(DOCS_ID)).rejects.toThrow('Check unavailable');
+    expect(await installer.list()).toEqual([offline]);
   });
 
   it('turns a stored connector off and on without dropping its tool grants', async () => {

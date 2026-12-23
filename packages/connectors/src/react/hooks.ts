@@ -257,12 +257,14 @@ function useWorkspaceInstaller(installer: ConnectorInstaller): UseConnectorInsta
       (rows) => {
         // A newer refresh or workspace change supersedes this read.
         if (active && generation === activeGeneration.current) {
-          update((previous) => reconcileInstalled(previous, rows, actionRevision === generation.actionRevision));
+          update((previous) => reconcileInstalled(previous, rows, actionRevision === generation.actionRevision && previous.failureTargetId === undefined));
         }
       },
       (caught: unknown) => {
         if (active && generation === activeGeneration.current) {
-          update((previous) => ({ ...previous, error: asError({ caught }), failure: actionFailure('list', caught), failureTargetId: undefined }));
+          update((previous) => previous.failureTargetId === undefined
+            ? { ...previous, error: asError({ caught }), failure: actionFailure('list', caught) }
+            : previous);
         }
       },
     ).finally(settled);
@@ -339,7 +341,7 @@ function installerActions(
     setEnabled(id: string, enabled: boolean) {
       // The refresh that follows a success reads the stored state back.
       return run('toggle', id, async () => installer.setEnabled?.(id, enabled), (state) => ({
-        ...state, error: undefined, failure: undefined,
+        ...state, error: undefined, failure: undefined, failureTargetId: undefined,
       }));
     },
   };
@@ -351,7 +353,7 @@ function installerActions(
     setState((state) => ({ ...state, checking: new Set(state.checking).add(id) }));
     try {
       await installer.check?.(id);
-      setState((state) => ({ ...state, error: undefined, failure: undefined }));
+      setState((state) => ({ ...state, error: undefined, failure: undefined, failureTargetId: undefined }));
     } catch (caught) {
       setState((state) => ({
         ...state, error: asError({ caught }), failure: actionFailure('check', caught), failureTargetId: id,
@@ -373,14 +375,14 @@ function installerActions(
     },
     disconnect(id) {
       return run('disconnect', id, () => installer.disconnect(id), (state) => ({
-        ...withoutConnection(state, id), error: undefined, failure: undefined,
+        ...withoutConnection(state, id), error: undefined, failure: undefined, failureTargetId: undefined,
       }));
     },
   };
 }
 
 function storeConnectResult(state: InstallerState, latest: LastConnect, fromUrl: boolean): InstallerState {
-  const settled = { ...state, error: undefined, failure: undefined };
+  const settled = { ...state, error: undefined, failure: undefined, failureTargetId: undefined };
   // URL imports have their own result surface and cannot grant catalog card ownership.
   if (fromUrl) return { ...settled, urlConnect: latest };
   return {
