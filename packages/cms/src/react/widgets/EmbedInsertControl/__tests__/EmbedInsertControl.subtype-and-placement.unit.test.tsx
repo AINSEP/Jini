@@ -196,7 +196,14 @@ test("the open menu closes on Escape and on a press outside it, not on one insid
     MediaPickerDialog={() => null} WidgetPickerDialog={() => null} WidgetSelectionDialog={() => null} />);
   fireEvent.pointerDown(screen.getByRole("menuitem", { name: "Form" }));
   expect(setOpen).not.toHaveBeenCalled();
-  fireEvent.pointerDown(document.body);
+  const trigger = screen.getByRole("button", { name: "Embed" });
+  trigger.blur();
+  const outsidePress = new Event("pointerdown", { bubbles: true, cancelable: true });
+  fireEvent(document.body, outsidePress);
+  expect(outsidePress.defaultPrevented).toBe(true);
+  expect(document.activeElement).toBe(trigger);
+  trigger.blur();
   fireEvent.keyDown(document, { key: "Escape" });
+  expect(document.activeElement).toBe(trigger);
   expect(setOpen.mock.calls).toEqual([[false], [false]]);
 });
