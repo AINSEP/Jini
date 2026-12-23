@@ -205,6 +205,15 @@ it('drops restored inputs already in the transcript and keeps a collision with d
   expect(pane.transport.calls).toHaveLength(0);
 });
 
+it('retires a restored input when the transcript arrives after the queue', () => {
+  const storage = memoryStorage([{ id: 'sent', text: 'already delivered' }]);
+  const pane = open(storage);
+  expect(pane.result.current.queuedMessages).toHaveLength(1);
+  act(() => pane.result.current.conversation.setMessages([{ id: 'sent', role: 'user', content: 'already delivered' }]));
+  expect(pane.result.current.queuedMessages).toEqual([]);
+  expect(storage.read()).toBeNull();
+});
+
 it('keeps queued messages live when a browser storage adapter is recreated on render', async () => {
   const transport = createFakeChatTransport();
   const agents = [{ id: 'agent', name: 'Agent', available: true }];
