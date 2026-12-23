@@ -187,7 +187,7 @@ export const SETTINGS_DIALOG_ZH_CN: TranslationDict = {
   'Testing…': '正在测试…',
   'This is shorter than any provider API key — check that the whole key was pasted. You can still save and test it.': '这比任何提供商的 API 密钥都短——请检查是否粘贴了完整的密钥。你仍然可以保存并测试它。',
   'This is what a completion notification looks like.': '这就是完成通知的样式。',
-  'This looks like an API key for {vendor}, not {provider}. You can still save and test it.': '这看起来像是 {vendor} 的 API 密钥,而不是 {provider} 的。你仍然可以保存并测试它。',
+  'This looks like an API key for {vendor}, not {provider}. You can still save and test it.': '这看起来像是 {vendor} 的 API 密钥，而不是 {provider} 的。你仍然可以保存并测试它。',
   'Tools': '工具',
   'Type': '类型',
   'Uninstall': '卸载',
