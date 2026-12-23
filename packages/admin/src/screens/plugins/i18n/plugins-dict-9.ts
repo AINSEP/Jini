@@ -53,7 +53,7 @@ export const PLUGINS_DICT_PART_9: Record<string, Record<string, string>> = {
     // Agent Plugins "Add a plugin" tab (2026-10-06).
     "Add a plugin": "إضافة مكوّن إضافي",
     "Install a package you already have.": "ثبّت حزمة لديك بالفعل.",
-    "Install an Agent Plugin package from a .zip. New plugins stay off until you switch them on in Installed.": "ثبّت حزمة إضافة وكيل من ملف .zip. تبقى الإضافات الجديدة متوقفة حتى تشغّلها من «مثبَّت».",
+    "Install an Agent Plugin package from a .zip. New plugins are switched on; a replaced or updated version keeps its on/off setting.": "ثبّت حزمة إضافة وكيل من ملف .zip. تكون الإضافات الجديدة مشغّلة؛ ويحتفظ الإصدار المستبدل أو المحدَّث بإعداد التشغيل/الإيقاف.",
     "Upload a .zip": "رفع ملف .zip",
     "Drop a .zip here": "أفلِت ملف .zip هنا",
     "An agent-plugins.org package with plugin.json at its top. Up to 32 MiB.": "حزمة من agent-plugins.org يكون plugin.json في مستواها الأعلى. حتى 32 ميبيبايت.",
@@ -74,6 +74,7 @@ export const PLUGINS_DICT_PART_9: Record<string, Record<string, string>> = {
     "Plugin URL": "رابط الإضافة",
     "Add from URL": "إضافة من رابط",
     "{name} is already installed.": "{name} مثبَّت بالفعل.",
+    "{name} is installed and switched on.": "تم تثبيت {name} وهو مشغّل.",
     "{name} is installed and switched off. Turn it on in Installed.": "تم تثبيت {name} وهو متوقف. شغّله من «مثبَّت».",
     "The .zip is larger than the 32 MiB limit.": "حجم ملف .zip يتجاوز حد 32 ميبيبايت.",
     "The upload arrived damaged. Try again.": "وصل الملف المرفوع تالفًا. حاول مرة أخرى.",

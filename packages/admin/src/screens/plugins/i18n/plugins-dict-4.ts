@@ -53,7 +53,7 @@ export const PLUGINS_DICT_PART_4: Record<string, Record<string, string>> = {
     // Agent Plugins "Add a plugin" tab (2026-10-06).
     "Add a plugin": "添加插件",
     "Install a package you already have.": "安装你已有的软件包。",
-    "Install an Agent Plugin package from a .zip. New plugins stay off until you switch them on in Installed.": "从 .zip 安装智能体插件包。新插件保持关闭，直到你在“已安装”中开启。",
+    "Install an Agent Plugin package from a .zip. New plugins are switched on; a replaced or updated version keeps its on/off setting.": "从 .zip 安装智能体插件包。新插件默认开启；替换或更新版本会保留原有的开关设置。",
     "Upload a .zip": "上传 .zip",
     "Drop a .zip here": "将 .zip 拖放到此处",
     "An agent-plugins.org package with plugin.json at its top. Up to 32 MiB.": "顶层包含 plugin.json 的 agent-plugins.org 软件包，最大 32 MiB。",
@@ -74,6 +74,7 @@ export const PLUGINS_DICT_PART_4: Record<string, Record<string, string>> = {
     "Plugin URL": "插件 URL",
     "Add from URL": "通过 URL 添加",
     "{name} is already installed.": "{name} 已安装。",
+    "{name} is installed and switched on.": "{name} 已安装并已开启。",
     "{name} is installed and switched off. Turn it on in Installed.": "{name} 已安装并处于关闭状态。请在“已安装”中开启。",
     "The .zip is larger than the 32 MiB limit.": ".zip 超过 32 MiB 的限制。",
     "The upload arrived damaged. Try again.": "上传的文件已损坏，请重试。",

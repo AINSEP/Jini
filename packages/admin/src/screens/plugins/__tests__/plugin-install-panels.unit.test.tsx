@@ -48,12 +48,12 @@ it("installs a chosen Agent Plugin zip, retains replacement intent and shows war
   expect(screen.getByRole("heading", { name: "Add a plugin" })).toBeVisible();
   expect(screen.getByRole("textbox", { name: "Plugin URL" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Add from URL" })).toBeDisabled();
-  expect(screen.getByRole("button", { name: "Install (stays off)" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Install" })).toBeDisabled();
   await user.upload(screen.getByLabelText("Upload a .zip"), file);
   expect(screen.getByText("packet-audit.zip")).toBeVisible();
   const replace = screen.getByRole("checkbox", { name: "Replace existing version" });
   await user.click(replace);
-  await user.click(screen.getByRole("button", { name: "Install (stays off)" }));
+  await user.click(screen.getByRole("button", { name: "Install" }));
   expect(screen.getByRole("button", { name: "Installing…" })).toBeDisabled();
   expect(replace).toBeDisabled();
   expect(sha256).toHaveBeenCalledExactlyOnceWith({ file });
@@ -63,7 +63,7 @@ it("installs a chosen Agent Plugin zip, retains replacement intent and shows war
   expect(onInstalled).toHaveBeenCalledExactlyOnceWith(plugin);
   expect(screen.getByText("Needs report:csv")).toBeVisible();
   expect(screen.getByText("Packet Audit is installed and switched off. Turn it on in Installed.")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Install (stays off)" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Install" })).toBeDisabled();
 });
 
 it("opens a named update upload with no install-only controls and renders an update refusal", async () => {

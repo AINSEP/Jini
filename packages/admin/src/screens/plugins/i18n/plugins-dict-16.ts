@@ -53,7 +53,7 @@ export const PLUGINS_DICT_PART_16: Record<string, Record<string, string>> = {
     // Agent Plugins "Add a plugin" tab (2026-10-06).
     "Add a plugin": "Eklenti ekle",
     "Install a package you already have.": "Elinizdeki bir paketi yükleyin.",
-    "Install an Agent Plugin package from a .zip. New plugins stay off until you switch them on in Installed.": "Bir .zip dosyasından Ajan Eklentisi paketi yükleyin. Yeni eklentiler, Yüklü sekmesinde açana kadar kapalı kalır.",
+    "Install an Agent Plugin package from a .zip. New plugins are switched on; a replaced or updated version keeps its on/off setting.": "Bir .zip dosyasından Ajan Eklentisi paketi yükleyin. Yeni eklentiler açık gelir; değiştirilen veya güncellenen sürüm açık/kapalı ayarını korur.",
     "Upload a .zip": ".zip yükle",
     "Drop a .zip here": ".zip dosyasını buraya bırakın",
     "An agent-plugins.org package with plugin.json at its top. Up to 32 MiB.": "En üst düzeyde plugin.json bulunan bir agent-plugins.org paketi. En fazla 32 MiB.",
@@ -74,6 +74,7 @@ export const PLUGINS_DICT_PART_16: Record<string, Record<string, string>> = {
     "Plugin URL": "Eklenti URL'si",
     "Add from URL": "URL'den ekle",
     "{name} is already installed.": "{name} zaten yüklü.",
+    "{name} is installed and switched on.": "{name} yüklendi ve açık.",
     "{name} is installed and switched off. Turn it on in Installed.": "{name} yüklendi ve kapalı. Yüklü sekmesinden açın.",
     "The .zip is larger than the 32 MiB limit.": ".zip 32 MiB sınırını aşıyor.",
     "The upload arrived damaged. Try again.": "Yüklenen dosya bozuk geldi. Tekrar deneyin.",

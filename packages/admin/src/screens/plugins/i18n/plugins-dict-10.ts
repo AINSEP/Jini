@@ -53,7 +53,7 @@ export const PLUGINS_DICT_PART_10: Record<string, Record<string, string>> = {
     // Agent Plugins "Add a plugin" tab (2026-10-06).
     "Add a plugin": "プラグインを追加",
     "Install a package you already have.": "手元のパッケージをインストールします。",
-    "Install an Agent Plugin package from a .zip. New plugins stay off until you switch them on in Installed.": ".zip からエージェントプラグインのパッケージをインストールします。新しいプラグインは「インストール済み」でオンにするまでオフのままです。",
+    "Install an Agent Plugin package from a .zip. New plugins are switched on; a replaced or updated version keeps its on/off setting.": ".zip からエージェントプラグインのパッケージをインストールします。新しいプラグインはオンになります。置き換えや更新をしたバージョンは、オン／オフの設定を引き継ぎます。",
     "Upload a .zip": ".zip をアップロード",
     "Drop a .zip here": "ここに .zip をドロップ",
     "An agent-plugins.org package with plugin.json at its top. Up to 32 MiB.": "最上位に plugin.json がある agent-plugins.org パッケージ。最大 32 MiB。",
@@ -74,6 +74,7 @@ export const PLUGINS_DICT_PART_10: Record<string, Record<string, string>> = {
     "Plugin URL": "プラグインの URL",
     "Add from URL": "URL から追加",
     "{name} is already installed.": "{name} はすでにインストールされています。",
+    "{name} is installed and switched on.": "{name} をインストールしました（オン）。",
     "{name} is installed and switched off. Turn it on in Installed.": "{name} をインストールしました（オフ）。「インストール済み」でオンにしてください。",
     "The .zip is larger than the 32 MiB limit.": ".zip が 32 MiB の上限を超えています。",
     "The upload arrived damaged. Try again.": "アップロードしたファイルが破損していました。もう一度お試しください。",

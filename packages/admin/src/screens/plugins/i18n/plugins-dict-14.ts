@@ -53,7 +53,7 @@ export const PLUGINS_DICT_PART_14: Record<string, Record<string, string>> = {
     // Agent Plugins "Add a plugin" tab (2026-10-06).
     "Add a plugin": "Ajouter une extension",
     "Install a package you already have.": "Installer un paquet que vous avez déjà.",
-    "Install an Agent Plugin package from a .zip. New plugins stay off until you switch them on in Installed.": "Installez un paquet d'extension d'agent depuis un .zip. Les nouvelles extensions restent désactivées jusqu'à ce que vous les activiez dans Installé.",
+    "Install an Agent Plugin package from a .zip. New plugins are switched on; a replaced or updated version keeps its on/off setting.": "Installez un paquet d'extension d'agent depuis un .zip. Les nouvelles extensions sont activées ; une version remplacée ou mise à jour conserve son réglage d'activation.",
     "Upload a .zip": "Téléverser un .zip",
     "Drop a .zip here": "Déposez un .zip ici",
     "An agent-plugins.org package with plugin.json at its top. Up to 32 MiB.": "Un paquet agent-plugins.org avec plugin.json à la racine. Jusqu'à 32 Mio.",
@@ -74,6 +74,7 @@ export const PLUGINS_DICT_PART_14: Record<string, Record<string, string>> = {
     "Plugin URL": "URL de l'extension",
     "Add from URL": "Ajouter depuis l'URL",
     "{name} is already installed.": "{name} est déjà installée.",
+    "{name} is installed and switched on.": "{name} est installée et activée.",
     "{name} is installed and switched off. Turn it on in Installed.": "{name} est installée et désactivée. Activez-la dans Installé.",
     "The .zip is larger than the 32 MiB limit.": "Le .zip dépasse la limite de 32 Mio.",
     "The upload arrived damaged. Try again.": "Le fichier téléversé est arrivé endommagé. Réessayez.",

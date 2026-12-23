@@ -53,7 +53,7 @@ export const PLUGINS_DICT_PART_18: Record<string, Record<string, string>> = {
     // Agent Plugins "Add a plugin" tab (2026-10-06).
     "Add a plugin": "Aggiungi un plugin",
     "Install a package you already have.": "Installa un pacchetto che hai già.",
-    "Install an Agent Plugin package from a .zip. New plugins stay off until you switch them on in Installed.": "Installa un pacchetto di plugin per agenti da un .zip. I nuovi plugin restano disattivati finché non li attivi in Installato.",
+    "Install an Agent Plugin package from a .zip. New plugins are switched on; a replaced or updated version keeps its on/off setting.": "Installa un pacchetto di plugin per agenti da un .zip. I nuovi plugin sono attivati; una versione sostituita o aggiornata mantiene l'impostazione di attivazione.",
     "Upload a .zip": "Carica un .zip",
     "Drop a .zip here": "Trascina qui un .zip",
     "An agent-plugins.org package with plugin.json at its top. Up to 32 MiB.": "Un pacchetto agent-plugins.org con plugin.json al livello superiore. Fino a 32 MiB.",
@@ -74,6 +74,7 @@ export const PLUGINS_DICT_PART_18: Record<string, Record<string, string>> = {
     "Plugin URL": "URL del plugin",
     "Add from URL": "Aggiungi da URL",
     "{name} is already installed.": "{name} è già installato.",
+    "{name} is installed and switched on.": "{name} è installato e attivato.",
     "{name} is installed and switched off. Turn it on in Installed.": "{name} è installato e disattivato. Attivalo in Installato.",
     "The .zip is larger than the 32 MiB limit.": "Il .zip supera il limite di 32 MiB.",
     "The upload arrived damaged. Try again.": "Il file caricato è arrivato danneggiato. Riprova.",
