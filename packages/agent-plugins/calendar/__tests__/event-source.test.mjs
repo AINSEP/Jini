@@ -79,6 +79,7 @@ test('calendar mutations publish changes after commit with an event identity', a
     event: { start: '2026-12-21T15:00Z', end: '2026-12-21T16:00Z' } });
   await store.delete({ id: updated.id, etag: updated.etag });
   assert.deepEqual(events, [
+    { change: { type: 'calendar.event.changed', id: 'dentist', event: created }, saved: created },
     { change: { type: 'calendar.event.changed', id: 'dentist', event: updated }, saved: updated },
     { change: { type: 'calendar.event.deleted', id: 'dentist' }, saved: undefined },
   ]);

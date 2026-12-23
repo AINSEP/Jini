@@ -114,7 +114,9 @@ export function createSqliteCalendarStore({ db, workspaceId, nowMs = Date.now, n
       const row = restore.get(updatedAt, workspaceId, id, tombstone.etag);
       // The restore must still target the same tombstone after a competing write.
       check(row, 'CHANGED');
-      return { ...event, etag: String(row.etag), updatedAt };
+      const restored = { ...event, etag: String(row.etag), updatedAt };
+      await publishCalendarChange({ publish, report, change: { type: 'calendar.event.changed', id, event: restored } });
+      return restored;
     },
   };
 }

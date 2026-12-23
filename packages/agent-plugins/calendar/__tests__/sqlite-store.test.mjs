@@ -191,3 +191,13 @@ test('migrates a version-one database and restores only the matching workspace t
   assert.deepEqual(await store.restore(tombstone), { ...original, etag: '3' });
   await assert.rejects(store.restore(tombstone), { code: 'NOT_FOUND' });
 });
+
+test('SQLite restore publishes the restored event as a change', async t => {
+  const changes = [];
+  const store = createSqliteCalendarStore({ db: database(t), workspaceId: 'A', publish: change => changes.push(change) });
+  const { id, etag } = await store.create({ event: day });
+  const tombstone = await store.delete({ id, etag });
+  changes.length = 0;
+  const restored = await store.restore(tombstone);
+  assert.deepEqual(changes, [{ type: 'calendar.event.changed', id, event: restored }]);
+});

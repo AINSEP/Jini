@@ -58,6 +58,8 @@ export function bindCalendarStore({ rows, nowMs = Date.now, newId = () => global
         updatedAt: timestamp,
       };
       rows.insert(created);
+      // Subscribers reread by id, so a new event is just another change to them.
+      await emit({ type: 'calendar.event.changed', id: created.id, event: created });
       return created;
     },
 
