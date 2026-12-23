@@ -81,11 +81,20 @@ export function sharedKeyRotationWarning({ row }: { row: Pick<CredentialSummary,
   if (others < 1) return null;
   return others === 1 ? t('sharedKeyRotationOne') : t('sharedKeyRotationMany', { count: others });
 }
+/** A publish token can work for more than one host, so each of those hosts lists it, not only the one in `providerId`. */
+export function credentialServesProvider({ row, providerId }: { row: { providerId: string; publishHosts?: readonly string[] | undefined }; providerId: string }, _optional = {}): boolean {
+  return row.providerId === providerId || (row.publishHosts?.includes(providerId) ?? false);
+}
+/** Whether the card for `providerId` shows this row as its default: the server picks defaults per host. */
+export function credentialDefaultOn({ row, providerId }: { row: { providerId: string; isDefault: boolean; defaultFor?: readonly string[] | undefined }; providerId: string }, _optional = {}): boolean {
+  return row.providerId === providerId ? row.isDefault : row.defaultFor?.includes(providerId) ?? false;
+}
 export function credentialCategory({ row }: { row: CredentialSummary }, _optional = {}): CredentialCategory { return row.category ?? defaultCategory({ kind: row.kind }); }
 export function filterCredentials({ rows, query, category, providers }: { rows: readonly CredentialSummary[]; query: string; category: CredentialCategory | 'all'; providers: readonly CredentialProvider[] }, _optional = {}) {
   const q = query.trim().toLowerCase();
   // Provider label and purpose are searchable too, so a row is found by what it connects to.
-  const facts = (row: CredentialSummary) => [credentialLabel({ row, providers }, { rows }), row.providerId, row.baseUrl ?? '', row.accountLabel ?? '', providers.find(p => p.kind === row.kind && p.id === row.providerId)?.label ?? '', categoryLabel({ category: credentialCategory({ row }) })];
+  const hostLabels = (row: CredentialSummary) => providers.filter(p => p.kind === row.kind && credentialServesProvider({ row, providerId: p.id })).map(p => p.label);
+  const facts = (row: CredentialSummary) => [credentialLabel({ row, providers }, { rows }), row.providerId, row.baseUrl ?? '', row.accountLabel ?? '', ...hostLabels(row), categoryLabel({ category: credentialCategory({ row }) })];
   return rows.filter(row => (category === 'all' || credentialCategory({ row }) === category) && facts(row).join(' ').toLowerCase().includes(q));
 }
 export function filterOtherCredentials({ rows, query, category }: { rows: readonly OtherCredentialSummary[]; query: string; category: CredentialCategory | 'all' }, _optional = {}) { return rows.filter(row => (category === 'all' || row.category === category) && `${row.label} ${row.store}`.toLowerCase().includes(query.trim().toLowerCase())); }

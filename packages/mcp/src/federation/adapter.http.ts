@@ -108,9 +108,16 @@ function forwardAbort(controller: AbortController, callerSignal: AbortSignal | u
 function buildPostFailureMessage(params: { error: unknown; timedOut: boolean; callerAborted: boolean; sessionClosed: boolean; requestTimeoutMs: number }): string {
   if (params.sessionClosed) return "mcp-federation: session is closed";
   if (params.timedOut) {
-    return params.callerAborted ? "mcp-federation: the request was aborted" : `mcp-federation: the request timed out after ${params.requestTimeoutMs}ms`;
+    // Operators read these. Callers classify them by the "timed out" / "was aborted" wording.
+    return params.callerAborted ? "Stopped waiting for the server: the request was aborted" : `The server did not answer: the request timed out after ${params.requestTimeoutMs}ms`;
   }
-  return `mcp-federation: the request failed — ${params.error instanceof Error ? params.error.message : String(params.error)}`;
+  return `Could not reach the server: the request failed — ${describeFailureCause(params.error)}`;
+}
+
+/** `fetch` reports only "fetch failed" and keeps the reason (refused, unknown host, TLS) on `cause`. */
+function describeFailureCause(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  return error.cause instanceof Error && error.cause.message ? `${error.message} (${error.cause.message})` : error.message;
 }
 
 /**

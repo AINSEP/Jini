@@ -1,6 +1,6 @@
 import type { ComponentType, ChangeEvent } from "react";
 import type { CredentialTokenHint } from "@jini-ai/core/contracts/site/secrets-credential-token";
-import { agentHandle } from "@jini-ai/core/agent-handles";
+import { agentHandle, agentHandleSegment } from "@jini-ai/core/agent-handles";
 import { CredentialSaveAction } from "../../core/CredentialSaveAction.js";
 
 
@@ -269,7 +269,7 @@ function SourceControlProviderRow({
       className={connected ? "source-control-row source-control-row-done" : "source-control-row"}
       open={defaultOpen}
       name="source-control-provider"
-      {...agentHandle({ handle: `source-control-credentials-row-${row.providerId}` }, {
+      {...agentHandle({ handle: `source-control-credentials-row-${agentHandleSegment({ value: row.providerId })}` }, {
         role: "region",
         label: `${info.label}'s saved source control connection — ${connected ? "connected" : "not yet connected"}`,
       })}
@@ -419,7 +419,7 @@ function SourceControlCredentialFields({
             autoComplete="new-password"
             value={row.token}
             onChange={(e) => controller.setToken({ providerId: row.providerId, value: e.target.value })}
-            {...agentHandle({ handle: `source-control-credentials-token-${row.providerId}` }, {
+            {...agentHandle({ handle: `source-control-credentials-token-${agentHandleSegment({ value: row.providerId })}` }, {
               role: "field",
               label: `${info.label} access token — stored encrypted, never shown again once saved`,
             })}
@@ -437,7 +437,7 @@ function SourceControlCredentialFields({
 
       <CredentialSaveAction className="source-control-action" ready={row.readyToSave} saving={row.saving}
         error={row.error} save={() => controller.save(row.providerId)} t={translate}
-        handle={`source-control-credentials-save-${row.providerId}`} label={`Save the ${info.label} access token`} />
+        handle={`source-control-credentials-save-${agentHandleSegment({ value: row.providerId })}`} label={`Save the ${info.label} access token`} />
     </>
   );
 }
@@ -449,7 +449,7 @@ function SourceControlAdditionalFields({ row, controller, t, SecretInput, fieldH
   SecretInput: ProvidersTabProps["kit"]["SecretInput"];
 } & Pick<ProvidersTabProps, "fieldHelpText" | "fieldNameHandleSegment">, _optional = {}) {
   return row.info.fields.map(field => {
-    const inputId = `source-control-credentials-${fieldNameHandleSegment({ fieldName: field.name })}-${row.providerId}`;
+    const inputId = `source-control-credentials-${fieldNameHandleSegment({ fieldName: field.name })}-${agentHandleSegment({ value: row.providerId })}`;
     const label = t(field.label);
     const help = fieldHelpText({ field });
     return (

@@ -6,6 +6,7 @@ import { accessTokenDuplicateNameMessage, accessTokenSaveErrorMessage, accessTok
 import { type AccessTokenKind } from "../../access-token-rows.js";
 import type { AccessTokensPort } from "./access-tokens-port.hooks.js";
 import type { AccessTokensDependencies } from "./use-access-tokens.hooks.js";
+import { isKeyInUse, KEY_IN_USE_MESSAGE } from "../../credential-failure.js";
 
 const UNKNOWN_ERROR = "unknown error";
 
@@ -48,7 +49,7 @@ export function accessTokenActionErrorMessage(
   _optional: Record<string, never> = {},
 ): string {
   const { describeApiError } = deps;
-  return template({ locale, error: describeApiError({ e: err, fallback: t(UNKNOWN_ERROR) }) });
+  return template({ locale, error: isKeyInUse({ error: err }) ? t(KEY_IN_USE_MESSAGE) : describeApiError({ e: err, fallback: t(UNKNOWN_ERROR) }) });
 }
 
 /** Combines the three independent list-fetch failures (publish, source-control, custom) into one

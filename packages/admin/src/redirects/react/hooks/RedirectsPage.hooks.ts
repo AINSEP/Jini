@@ -21,7 +21,7 @@ export function useRedirectsPage(
     { key: 'source', header: t('Source'), minWidth: '6rem', cell: (rule: AdminRedirect) => t(rule.source, { serverLabel: rule.source }) },
     // The host's shared serverLabel owns enum localization, including unknown-value passthrough.
     { key: 'status', header: t('Status'), minWidth: '6rem', cell: (rule: AdminRedirect) => createElement('span', { className: `status status-${rule.status}` }, t(rule.status, { serverLabel: rule.status })) },
-    { key: 'hits', header: t('Hits'), minWidth: '4rem', cell: (rule: AdminRedirect, index: number) => createElement(HitCountCell, { t, redirectId: rule.id, ...(rowMenuHandles[index] ? { agentHandleBase: rowMenuHandles[index] } : {}) }) },
+    { key: 'hits', header: t('Hits'), minWidth: '4rem', cell: (rule: AdminRedirect, index: number) => createElement(HitCountCell, { t, redirectId: rule.id, fromPattern: rule.fromPattern, ...(rowMenuHandles[index] ? { agentHandleBase: rowMenuHandles[index] } : {}) }) },
     { key: 'actions', header: t('More'), minWidth: '4rem', cell: (rule: AdminRedirect, index: number) => createElement(RowMenu, {
       triggerLabel: t('Actions for redirect rule from "{fromPattern}"', { fromPattern: rule.fromPattern }),
       agentHandle: `${rowMenuHandles[index]}-menu`,

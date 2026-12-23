@@ -1441,6 +1441,21 @@ select.jini-input {
   background: var(--jini-bg-panel);
 }
 
+.jini-accent-custom {
+  position: relative;
+  display: inline-flex;
+}
+
+/* White with a dark edge stays visible on any chosen color. */
+.jini-accent-custom-icon {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  color: #fff;
+  filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000);
+  pointer-events: none;
+}
+
 .jini-accent-swatch-picker::-webkit-color-swatch-wrapper {
   padding: 0;
 }

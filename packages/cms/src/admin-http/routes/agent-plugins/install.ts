@@ -9,7 +9,8 @@ import { agentPluginActorId, type AgentPluginRoutePrincipal } from "./shared.js"
  * (2026-10-06). The Agent Plugins screen's "Add a plugin" upload. Raw `application/zip` body, the
  * same transport `routes/plugins/install.ts` uses for site plugins; all install work is
  * `installUploadedAgentPlugin` (`features/agent-plugins/install-upload.ts`), which goes through
- * the one `installAgentPlugin` the bundled seed uses and leaves the plugin switched off.
+ * the one `installAgentPlugin` the bundled seed uses. A first install is switched on; a replacement
+ * or update keeps the saved on/off state.
  *
  * No local-install opt-in (the host's environment switch for site plugins), unlike site plugins: those packages run server code, while
  * nothing in an uploaded Agent Plugin runs (`trusted-plugin-files.ts` trusts bundled digests only).

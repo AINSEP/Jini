@@ -407,6 +407,20 @@ function createLegacyMigrator<TStored extends ExecutionCredentialView>(state: Re
   return migrateLegacyKey;
 }
 
+/** A finished save's status speaks about the endpoint it was made on; anything else is stale. */
+function settledToIdle(current: ExecutionCredentialSaveState): ExecutionCredentialSaveState {
+  return current.status === "saving" || current.status === "idle" ? current : { status: "idle" };
+}
+
+/** Clears "saved" and error lines when the form moves to another provider or endpoint. */
+function useSaveStatusPerEndpoint<TStored extends ExecutionCredentialView>(state: ReturnType<typeof useCredentialState<TStored>>, { byok }: Pick<UseExecutionCredentialInput, "byok">): void {
+  const { setSaveState, setSettingsSaveState } = state;
+  useEffect(() => {
+    setSaveState(settledToIdle);
+    setSettingsSaveState(settledToIdle);
+  }, [byok.protocol, byok.providerId, byok.baseUrl, setSaveState, setSettingsSaveState]);
+}
+
 /**
  * @complexity Time: O(1) per call — one GET on mount, one PUT per explicit save/migrate. Space:
  * O(1) — no caller-controlled collections.
@@ -419,6 +433,7 @@ export function useExecutionCredential<TStored extends ExecutionCredentialView>(
   const state = useCredentialState<TStored>(input);
   const { stored, credentialReadStatus, saveState, settingsSaveState, legacyKey, legacyDismissed, setLegacyDismissed } = state;
   useCredentialRefresh(state, input);
+  useSaveStatusPerEndpoint(state, input);
   const saveKey = createKeySaver(state, input);
   const saveSettings = createSettingsSaver(state, input);
   const migrateLegacyKey = createLegacyMigrator(state, input);

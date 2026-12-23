@@ -41,6 +41,9 @@ function BlockersCard({ readiness, readinessError, onRetryReadiness, t }: Pick<C
       {readinessError && <LoadFailure message={t("Could not check readiness.")} detail={readinessError} onRetry={onRetryReadiness} t={t} className="jini-notice jini-notice-error" />}
       {!readiness && !readinessError && <p className="jini-card-lead">{t("Checking…")}</p>}
       {readiness && problems.length === 0 && <p className="jini-card-lead">{t("Nothing blocks the banner.")}</p>}
+      {readiness?.warnings.filter((warning) => warning.code === OWNER_COPY_WARNING).map((warning) => (
+        <p key={warning.message} className="jini-consent-note">{warning.message}{warning.source && <> <code>{warning.source}</code></>}</p>
+      ))}
       {problems.length > 0 && (
         <ul className="jini-consent-problem-list">
           {problems.map((problem) => {
@@ -71,13 +74,23 @@ function DeclarationsCard({ readiness, t }: Pick<ConsentOverviewTabProps, "readi
   );
 }
 
+/** Advisories about the owner's own copy sit with the pre-publish checks, not with unmanaged content. */
+const OWNER_COPY_WARNING = "PRIVACY_PAGE_PLACEHOLDER";
+
+/** Where a finding is: its file, or the tag (with any inline handlers) when there is no file. */
+function warningPlace({ warning }: { warning: ConsentReadiness["warnings"][number] }) {
+  if (warning.source) return warning.source;
+  return warning.tag ? `<${[warning.tag, ...warning.attributes ?? []].join(" ")}>` : "";
+}
+
 /** One entry per distinct finding: the server reports the same text once for every tag it matches, some without a file name. */
 function groupWarnings({ warnings }: Pick<ConsentReadiness, "warnings">) {
   const groups = new Map<string, { key: string; message: string; sources: Set<string> }>();
-  for (const warning of warnings) {
+  for (const warning of warnings.filter((entry) => entry.code !== OWNER_COPY_WARNING)) {
     const key = JSON.stringify([warning.code ?? "", warning.message]);
     const group = groups.get(key) ?? { key, message: warning.message, sources: new Set<string>() };
-    if (warning.source) group.sources.add(warning.source);
+    const place = warningPlace({ warning });
+    if (place) group.sources.add(place);
     groups.set(key, group);
   }
   return [...groups.values()];
@@ -85,13 +98,14 @@ function groupWarnings({ warnings }: Pick<ConsentReadiness, "warnings">) {
 
 function GapsCard({ readiness, t }: Pick<ConsentOverviewTabProps, "readiness" | "t">) {
   if (!readiness) return null;
+  const groups = groupWarnings({ warnings: readiness.warnings });
   return (
     <section className="jini-card jini-consent-card" aria-labelledby="consent-gaps-title">
       <h2 id="consent-gaps-title" className="jini-card-title">{t("Unmanaged content")}</h2>
       <p className="jini-card-lead">{t("Review these gaps before moving an existing site. Stored pages are never converted automatically.")}</p>
-      {readiness.warnings.length === 0 && <p>{t("No unmanaged content was found in this sample. Dynamic content still needs review.")}</p>}
+      {groups.length === 0 && <p>{t("No unmanaged content was found in this sample. Dynamic content still needs review.")}</p>}
       <ul className="jini-consent-gap-list">
-        {groupWarnings({ warnings: readiness.warnings }).map((group) => (
+        {groups.map((group) => (
           <li key={group.key}>
             {group.message}
             {[...group.sources].map((source) => <Fragment key={source}> <code>{source}</code></Fragment>)}

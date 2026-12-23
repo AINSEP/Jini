@@ -62,15 +62,17 @@ function errorKey(required: { error: unknown; retry: string; host: Pick<AgentPlu
   return retry;
 }
 
-/** The success line: same bytes again, an update, or a fresh install (which is always off).
+/** The success line: same bytes again, an update, or an install. A first install is switched on;
+ *  replacing a switched-off plugin keeps it off, so the line follows the returned row.
  *  @complexity O(1). */
-function installedMessageKey({ alreadyInstalled, updating }: { alreadyInstalled: boolean; updating: boolean }): string {
+function installedMessageKey({ alreadyInstalled, updating, enabled }: { alreadyInstalled: boolean; updating: boolean; enabled: boolean }): string {
   if (alreadyInstalled) return "{name} is already installed.";
-  return updating ? "{name} is updated." : "{name} is installed and switched off. Turn it on in Installed.";
+  if (updating) return "{name} is updated.";
+  return enabled ? "{name} is installed and switched on." : "{name} is installed and switched off. Turn it on in Installed.";
 }
 
 /** The upload panel's mode-specific copy, derived here so `AddAgentPluginPanel` only renders it:
- *  an update keeps its memory and on/off state, an install always stays off.
+ *  an update keeps its memory and on/off state; a first install is switched on.
  *  @complexity O(1). */
 function installLabels(required: { t: Translate; updating: boolean }, _optional: Record<string, never> = {}) {
   const { t, updating } = required;
@@ -78,8 +80,8 @@ function installLabels(required: { t: Translate; updating: boolean }, _optional:
     return { lede: t("Upload a newer version of this plugin as a .zip or a folder. It keeps its memory and stays on or off as it is now."),
       action: t("Update"), busyAction: t("Updating…"), actionAgentLabel: "Update the chosen Agent Plugin" };
   }
-  return { lede: t("Install an Agent Plugin package from a .zip. New plugins stay off until you switch them on in Installed."),
-    action: t("Install (stays off)"), busyAction: t("Installing…"), actionAgentLabel: "Install the chosen Agent Plugin (stays off)" };
+  return { lede: t("Install an Agent Plugin package from a .zip. New plugins are switched on; a replaced or updated version keeps its on/off setting."),
+    action: t("Install"), busyAction: t("Installing…"), actionAgentLabel: "Install the chosen Agent Plugin" };
 }
 
 /** Why `file` cannot be uploaded, as a dictionary key, or `null` when it can.
@@ -93,8 +95,8 @@ function fileProblem(file: File): string | null {
 
 /**
  * The "Add a plugin" tab's state: one chosen `.zip` (picker, drop, or a picked folder zipped in the
- * browser), its validation, and the upload. Installs never switch a plugin on; `onInstalled` hands the new row to the list so the
- * Installed tab shows it without a reload.
+ * browser), its validation, and the upload. A first install is switched on (the server's default);
+ * `onInstalled` hands the new row to the list so the Installed tab shows it without a reload.
  */
 /** The host collaborators the install and update controllers share: the product name the server's refusal copy names, the host's API-error test, and its bound rule functions. */
 export interface AgentPluginInstallHost {
@@ -117,7 +119,7 @@ export function useAgentPluginInstall(
   const install = createAgentPluginInstaller({ locked, file, setBusy, setError, port, replace, options, setWarnings, t, onInstalled, setInstalled, setFile, setReplace, host: required });
   const { drop, folderUpload } = useAgentPluginUploadSources({ locked, choose, setInstalled, setError, t, setFile, folderZip });
 
-  const installedMessage = installed ? t(installedMessageKey({ alreadyInstalled: installed.alreadyInstalled, updating: options.update !== undefined })).replace("{name}", () => installed.name) : null;
+  const installedMessage = installed ? t(installedMessageKey({ alreadyInstalled: installed.alreadyInstalled, updating: options.update !== undefined, enabled: installed.enabled })).replace("{name}", () => installed.name) : null;
 
   return {
     updating: options.update !== undefined,
@@ -191,7 +193,7 @@ function createAgentPluginInstaller(
       const result = await port.installZip({ file, sha256: await port.sha256({ file }), replace, ...(options.update ? { update: options.update } : {}) });
       setWarnings((result.warnings ?? []).map((warning) => host.rules.agentPluginWarningText({ warning, translate: t })));
       if (result.agentPlugin) onInstalled(result.agentPlugin);
-      setInstalled({ name: result.agentPlugin ? host.rules.agentPluginDisplayName(result.agentPlugin) : file.name, alreadyInstalled: result.alreadyInstalled });
+      setInstalled({ name: result.agentPlugin ? host.rules.agentPluginDisplayName(result.agentPlugin) : file.name, alreadyInstalled: result.alreadyInstalled, enabled: result.agentPlugin?.enabled ?? true });
       setFile(null);
       setReplace(false);
     } catch (e) {
@@ -209,7 +211,7 @@ function useAgentPluginInstallState({ t }: { t: Translate }, _optional = {}) {
   const [replace, setReplace] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [installed, setInstalled] = useState<{ name: string; alreadyInstalled: boolean } | null>(null);
+  const [installed, setInstalled] = useState<{ name: string; alreadyInstalled: boolean; enabled: boolean } | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const locked = useRef(false);
 

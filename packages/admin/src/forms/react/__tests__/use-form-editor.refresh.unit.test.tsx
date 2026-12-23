@@ -1,4 +1,4 @@
-import { act, renderHook, waitFor } from "./harness.js";
+import { act, render, renderHook, waitFor } from "./harness.js";
 import { useInvalidate } from "@jini-ai/ui/fetch-query";
 import { describe, expect, it, vi } from "vitest";
 
@@ -58,6 +58,19 @@ describe("useFormEditor — version-aware refresh", () => {
     await waitFor(() => expect(result.current.editor.name).toBe("Contact (assistant)"));
     expect(result.current.editor.form?.version).toBe(2);
     expect(result.current.editor.reload.available).toBe(false);
+  });
+
+  it("shows an unchanged form again when its editor is remounted over the same query cache", async () => {
+    const api = createMemoryFormsApi({}, { forms: [definition({ version: 1 })] });
+    let latest: ReturnType<typeof useFormEditor> | undefined;
+    function Editor() {
+      latest = useFormEditor({ formId: "f1", tab: "fields", port: api, catalog: fakeFormsCatalog(), navigate: vi.fn(), t: (key: string) => key });
+      return null;
+    }
+    const view = render(<Editor key="first" />);
+    await waitFor(() => expect(latest?.form?.id).toBe("f1"));
+    view.rerender(<Editor key="second" />);
+    await waitFor(() => expect(latest?.form?.id).toBe("f1"));
   });
 
   it("dirty editor keeps the draft and sends the applied version on Save", async () => {

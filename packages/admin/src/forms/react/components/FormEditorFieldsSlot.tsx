@@ -19,6 +19,7 @@ export function FormEditorFieldsSlot({ editor }: { editor: ReturnType<typeof use
       fields={fields}
       existingFieldIds={existingFieldIds}
       onFieldsChange={setFields}
+      fieldErrors={editor.fieldErrors}
       form={form}
       saving={saving}
       inTrash={editor.inTrash}

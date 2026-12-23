@@ -1,5 +1,5 @@
 import { ConfirmDialog } from "../../react/components/ConfirmDialog/ConfirmDialog.js";
-import { agentHandle } from "@jini-ai/core/agent-handles";
+import { agentHandle, agentHandleSegment } from "@jini-ai/core/agent-handles";
 import { pickPlural } from "@jini-ai/core/text";
 
 import { t } from "./email-i18n.js";
@@ -297,7 +297,7 @@ function FeedbackSetup(props: { controller: EmailActivityController; locale: str
                       <div className="jini-admin-email-row">
                         <span className="jini-field-label">{t({ locale, key: "Webhook URL" })}</span>
                         <code className="jini-admin-email-break">{provider.webhookUrl}</code>
-                        <CopyButton text={provider.webhookUrl} label={t({ locale, key: "{provider} webhook URL" }).replace("{provider}", () => provider.label)} locale={locale} handle={`email-feedback-${provider.providerId}-copy`} />
+                        <CopyButton text={provider.webhookUrl} label={t({ locale, key: "{provider} webhook URL" }).replace("{provider}", () => provider.label)} locale={locale} handle={`email-feedback-${agentHandleSegment({ value: provider.providerId })}-copy`} />
                       </div>
                   ) : null}
                   {provider.supported && !provider.webhookUrl ? (

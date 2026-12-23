@@ -5,6 +5,7 @@ import type { ExportRunSnapshot } from "@jini-ai/core/contracts/site/export-run"
 import type { AdminPublishTargetField, AdminPublishTargetCredentialSpec, AdminPublishTargetDescriptor } from "@jini-ai/core/contracts/site/deployment-admin";
 export type { AdminPublishTargetField, AdminPublishTargetCredentialSpec, AdminPublishTargetDescriptor } from "@jini-ai/core/contracts/site/deployment-admin";
 import { trimChars } from "@jini-ai/core/primitives";
+import { agentHandleSegment } from "@jini-ai/core/agent-handles";
 
 /**
  * @file Pure data and computation for the Deployment panel — no React, no fetch, no `t()` calls
@@ -206,8 +207,10 @@ export function credentialFieldHandleId(
   { providerId, fieldName, tokenField, asciiSlug }: { providerId: string; fieldName: string; tokenField: string; asciiSlug: Parameters<typeof fieldNameHandleSegment>[0]["asciiSlug"] },
   _options = {},
 ): string {
-  if (fieldName === tokenField) return `deployment-static-site-credentials-token-${providerId}`;
-  return `deployment-static-site-credentials-${fieldName === "accountId" ? "account" : fieldNameHandleSegment({ fieldName, asciiSlug })}-${providerId}`;
+  // A provider id is host data and may hold characters a handle cannot.
+  const provider = agentHandleSegment({ value: providerId });
+  if (fieldName === tokenField) return `deployment-static-site-credentials-token-${provider}`;
+  return `deployment-static-site-credentials-${fieldName === "accountId" ? "account" : fieldNameHandleSegment({ fieldName, asciiSlug })}-${provider}`;
 }
 
 /** How a host's credential is named mid-sentence: its token field's own label ("API token",

@@ -9,7 +9,8 @@ export interface AgentPluginInstallResult {
   /** True when these exact bytes were already installed; the server changed nothing. */
   alreadyInstalled: boolean;
   warnings?: string[];
-  /** The installed row in `listAgentPlugins`' shape, switched off on a fresh install. */
+  /** The installed row in `listAgentPlugins`' shape: switched on after a first install; a replaced
+   *  or updated plugin keeps its saved on/off state. */
   agentPlugin: AgentPluginListRow | null;
 }
 

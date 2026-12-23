@@ -93,7 +93,9 @@ export function useAgentPluginMemory(required: { pluginId: string; port: AgentPl
     } catch (error) { if (generation.current === requestGeneration) setStatus({ pluginId, message: describeApiError({ e: error, fallback: t("Could not save note.") }) }); }
     finally { saving.current = false; setSavingId(null); }
   };
-  return { t, listing, entryPath: current.entryPath, text: current.text, renamePath, openNote, setText, save,
+  // Only a hydrated draft can hold the operator's own edits: before that it is just still empty.
+  const dirty = hydrated.current === pluginId && current.text !== (savedText(current.entryPath) ?? "");
+  return { t, dirty, listing, entryPath: current.entryPath, text: current.text, renamePath, openNote, setText, save,
     saving: savingId === pluginId, status: memoryStatusMessage({ pluginId, status, error: query.error, listing, t }),
     editorDisabled: savingId === pluginId || !listing || hydrated.current !== pluginId,
     pathInputId: `${fieldId}-path`, notesInputId: `${fieldId}-notes`,

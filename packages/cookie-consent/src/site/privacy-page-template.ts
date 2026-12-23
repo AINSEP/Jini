@@ -1,11 +1,14 @@
 import { escapeHtml } from '@jini-ai/core/text';
 
+/** The prompt the initial copy carries until the owner supplies a contact address. */
+export const PRIVACY_CONTACT_PLACEHOLDER = 'ADD YOUR CONTACT EMAIL';
+
 /** Initial editable copy only; owner edits are never regenerated. Escapes all interpolated text.
  * @param required Site title and seeded owner's contact, when available.
  * @returns Inner HTML with an editor region and a highlighted missing-contact prompt.
  * @complexity O(n) for n interpolated characters; no I/O. */
 export function privacyPageTemplate({ siteTitle, email }: { siteTitle: string; email?: string }, _options = {}): string {
-  const contact = email?.trim() ? escapeHtml({ text: email }) : '<mark>ADD YOUR CONTACT EMAIL</mark>';
+  const contact = email?.trim() ? escapeHtml({ text: email }) : `<mark>${PRIVACY_CONTACT_PLACEHOLDER}</mark>`;
   return `<section data-agent-element="privacy-policy" data-agent-role="region">
 <h1>Privacy Policy</h1>
 <p>${escapeHtml({ text: siteTitle })} uses necessary cookies to operate this website and remember your cookie choices.</p>

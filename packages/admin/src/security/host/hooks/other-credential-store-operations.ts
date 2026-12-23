@@ -2,6 +2,7 @@ import type { AdminMediaProviderMap } from "../../../screens/media/api/media-api
 import type { Translate } from "@jini-ai/core/text";
 import type { OtherCredentialsPort } from "./other-credentials-port.hooks.js";
 import type { OtherCredentialStoreInfo, useOtherCredentials } from "./use-other-credentials.hooks.js";
+import { externalMcpStoresSecret } from "../../other-credentials.rules.js";
 
 /** One store's raw read result — `items` is `undefined` until this SPECIFIC store's read settles
  *  (independent of every other store's), so a slow media-provider call never blocks a fast BYOK one from
@@ -56,7 +57,7 @@ async function readMediaProviders({ port, deps, locale }: { port: OtherCredentia
  *  count. */
 async function readExternalMcpServers({ port, t, deps, locale }: { port: OtherCredentialsPort; t: Translate; deps: Parameters<typeof useOtherCredentials>[0]["deps"]; locale: string }, _optional: Record<string, never> = {}): Promise<RawStoreItem[]> {
   const { servers } = await port.listExternalMcpServers();
-  return servers.filter(server => !server.builtIn).map((server) => ({
+  return servers.filter(server => !server.builtIn && externalMcpStoresSecret({ server })).map((server) => ({
     itemId: server.serverId,
     name: server.label || server.serverId,
     valueFact: deps.formatCredentialHint({ hint: server.accessTokenHint, locale }) || deps.formatCredentialHints({ hints: server.envTokenHints, locale }) || deps.envNamesFact({ envNames: server.envNames }, { t }),

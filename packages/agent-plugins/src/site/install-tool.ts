@@ -21,7 +21,8 @@ import type { prepareCustomizedAgentPluginArchive } from './customize-tool.js';
 /** The assistant uses the same uploaded-package service as the Agent Plugins admin add tab.
  * Customization prepares a new package and enters this same install flow, without replacement.
  * No opt-in for this family: only bundled digests may run code. Preview verifies the full archive,
- * install verifies the pinned bytes again, and every fresh/replacement install remains disabled. */
+ * install verifies the pinned bytes again. A first install is switched on; a replacement keeps the
+ * saved on/off state. */
 export type AgentPluginsInstallToolDeps<Layout extends AgentPluginLayout = AgentPluginLayout> = {
   readonly pluginInstallSource: PluginInstallSourcePort;
   readonly snapshotAgentPluginSettings?: UpdateAgentPluginRequired["snapshotSettings"];

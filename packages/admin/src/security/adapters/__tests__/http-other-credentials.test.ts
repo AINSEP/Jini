@@ -8,6 +8,15 @@ function transport(replies: unknown[]) {
   return { port, calls };
 }
 describe('createHttpOtherCredentials (SEC-13)', () => {
+  it('a server with no stored value is not listed as a saved credential', async () => {
+    const t = transport([{ servers: [
+      { serverId: 'never-signed-in', label: 'Calendar', envNames: [], hasAccessToken: false, accessTokenHint: null, oauth: { hasStoredToken: false } },
+      { serverId: 'signed-in', label: 'Docs', envNames: [], hasAccessToken: false, accessTokenHint: null, oauth: { hasStoredToken: true } },
+    ] }]);
+    const rows = await createHttpOtherCredentials({ transport: t.port, workspacePath: '/w' }).list({ store: 'external-mcp' });
+    expect(rows.map(row => row.id)).toEqual(['signed-in']);
+    expect(rows[0]).not.toHaveProperty('envNames');
+  });
   it('built-in MCP servers are not listed', async () => {
     const t = transport([{ servers: [{ serverId: 'host-tools', label: 'Renamed host', envNames: [], builtIn: true }, { serverId: 'user-server', label: 'Desktop', envNames: ['TOKEN'], builtIn: false }] }]);
     const rows = await createHttpOtherCredentials({ transport: t.port, workspacePath: '/w' }).list({ store: 'external-mcp' });

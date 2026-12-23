@@ -208,7 +208,7 @@ function DegradedBannerView(props: { locale: string; status: AdminRecoveryStatus
         <button
           type="button"
           disabled
-          title={t({ locale: locale, key: "No unblock route exists yet — see this screen's file header." })}
+          title={t({ locale: locale, key: "Unblocking is not available yet." })}
           {...agentHandle({ handle: "recovery-banner-unblock" }, { role: "button", label: "Unblock an interrupted migration (not yet available)" })}
         >
           {t({ locale: locale, key: "Unblock (not yet available)" })}

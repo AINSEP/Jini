@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { agentHandle } from "@jini-ai/core/agent-handles";
+import { agentHandle, agentHandleSegment } from "@jini-ai/core/agent-handles";
 import type { ComponentType, ComponentProps, ReactElement } from "react";
 import type { useDirtyGuard, useTabBarKeyboard, AdminKitValues } from "../../react/kit.js";
 
@@ -51,7 +51,7 @@ function Fields(props: { controller: EmailTemplateEditorController; locale: stri
               </label>
               <input id={`email-template-field-${name}`} className="jini-input" value={controller.values[name] ?? ""} aria-invalid={missing.has(name)}
                 onChange={(e) => controller.setValue(name, e.target.value)}
-                {...agentHandle({ handle: `email-template-field-${name}` }, { role: "field", label: `Preview value for ${name}` })} />
+                {...agentHandle({ handle: `email-template-field-${agentHandleSegment({ value: name })}` }, { role: "field", label: `Preview value for ${name}` })} />
             </div>
           ))}
         </div>

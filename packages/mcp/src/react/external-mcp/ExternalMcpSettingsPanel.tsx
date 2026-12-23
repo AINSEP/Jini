@@ -119,7 +119,8 @@ export interface ExternalMcpSettingsPanelProps {
   };
   deps: {
     buildExternalMcpCardHandles: (required: { sourceIds: string[] }) => string[];
-    buildExternalMcpFieldSpecs: (fields: Record<string, string>, optional: { t: Translate }) => SourceFieldSpec[];
+    /** `editing` marks a saved connection, whose secret fields may say that blank keeps the stored value. */
+    buildExternalMcpFieldSpecs: (fields: Record<string, string>, optional: { t: Translate; editing?: boolean }) => SourceFieldSpec[];
     sourceDisplayLabel: (required: { source: SourceConfigItem; fieldSpecs: SourceFieldSpec[] }) => string;
     isBuiltInExternalMcpSource: (required: { source: SourceConfigItem }) => boolean;
     externalMcpNeedsSignIn: (required: { source: SourceConfigItem }) => boolean;
