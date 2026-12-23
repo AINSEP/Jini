@@ -25,11 +25,13 @@ export interface ServerReconnectDeps {
   now: () => number;
   /**
    * Calls `listener` each time the tab becomes visible and returns its unsubscribe, so a returning
-   * user is not left waiting for the next slow probe. Injected because this file has no browser
-   * access; in a browser, listen for `visibilitychange` and call it when `visibilityState` is
+   * user is not left waiting for the next slow probe. Hosts can listen for
+   * `visibilitychange` and call this when `visibilityState` is
    * `"visible"`.
    */
   onVisible?: (listener: () => void) => () => void;
+  /** Overrides the browser's focus and online events for hosts with another window adapter. */
+  onWake?: (listener: () => void) => () => void;
 }
 
 export interface ServerReconnectOptional {
@@ -54,6 +56,17 @@ export interface ServerReconnect {
    *  until the next outage. A running poll keeps "reconnecting" and settles it itself. Also ends the
    *  slow probe. */
   markReachable(): void;
+}
+
+function listenForBrowserWake(listener: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const browser = window;
+  browser.addEventListener("focus", listener);
+  browser.addEventListener("online", listener);
+  return () => {
+    browser.removeEventListener("focus", listener);
+    browser.removeEventListener("online", listener);
+  };
 }
 
 /**
@@ -85,18 +98,27 @@ export function createServerReconnect(deps: ServerReconnectDeps, optional: Serve
 
   // Nothing else probes once requests have given up, so without this the banner stays up after the
   // server returns. A sleep already pending when this is stopped fires once more and does nothing.
+  const probe = () => orFallback({ work: deps.probe, fallback: false, step: "Probe server readiness" });
+
   function probeSlowly(): void {
     let active = true;
-    const check = async (): Promise<void> => {
-      // A probe that throws must not end the loop.
-      const reachable = active && (await deps.probe().catch(() => false));
-      if (reachable && active) goOnline();
+    let checking: Promise<void> | undefined;
+    const check = (): Promise<void> | undefined => {
+      if (!active) return;
+      // A focus event and an online event can arrive together while a timed probe is in flight.
+      checking ??= probe().then(reachable => {
+        if (reachable && active) goOnline();
+      }).finally(() => { checking = undefined; });
+      return checking;
     };
-    const stopWatching = deps.onVisible?.(() => void check());
+    const wake = () => { void check(); };
+    const stopWatching = deps.onVisible?.(wake);
+    const stopWaking = (deps.onWake ?? listenForBrowserWake)(wake);
     stopSlowProbe = () => {
       active = false;
       stopSlowProbe = null;
       stopWatching?.();
+      stopWaking();
     };
     void (async () => {
       while (active) {
@@ -109,7 +131,7 @@ export function createServerReconnect(deps: ServerReconnectDeps, optional: Serve
   async function poll(): Promise<boolean> {
     setStatus("reconnecting");
     const deadline = deps.now() + timeoutMs;
-    while (!(await deps.probe())) {
+    while (!(await probe())) {
       if (deps.now() >= deadline) {
         // Started before listeners hear "unreachable", so one that calls `markReachable` ends it.
         probeSlowly();
