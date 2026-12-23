@@ -73,8 +73,7 @@ export interface MediaDependencies {
       purgeMutation: MutationResult<string, { purged: boolean }>;
       restoreMutation: MutationResult<string, void>;
       restoreFallback: string; clearOtherWriteErrors: (active: { reset: () => void }) => void;
-      trash: (item: AdminMedia) => Promise<void>;
-  trashMany?: (items: readonly AdminMedia[]) => Promise<readonly { item: AdminMedia; reason: string }[]>; restore: (item: AdminMedia) => Promise<void>;
+      trash: (item: AdminMedia) => Promise<void>; restore: (item: AdminMedia) => Promise<void>;
       pendingPurge: AdminMedia | null; setPendingPurge: (item: AdminMedia | null) => void;
       rowSavingId: string | null; purge: () => Promise<void>;
     };
@@ -140,6 +139,7 @@ export interface MediaController {
   /** Closes the edit panel and reloads — the `EditMediaPanel`'s `onSaved` callback. */
   onMetadataSaved: () => void;
   trash: (item: AdminMedia) => Promise<void>;
+  trashMany?: (items: readonly AdminMedia[]) => Promise<readonly { item: AdminMedia; reason: string }[]>;
   /** Puts a trashed item back in the library (the Trash tab's Restore button). */
   restore: (item: AdminMedia) => Promise<void>;
   // Purge (permanent delete) confirmation — mirrors `Posts.tsx`'s `pendingDelete`/`rowSavingId`

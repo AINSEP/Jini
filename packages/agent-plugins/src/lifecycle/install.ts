@@ -153,7 +153,8 @@ const SHA256_HEX_PATTERN = /^[a-f0-9]{64}$/;
 
 type InstalledIdentity = Parameters<typeof assertPluginIdentityAvailable>[0]["installed"][number];
 
-/** Read every installed revision while holding the workspace identity lock. */
+/** Publisher ids are metadata, so every installed revision is checked. The workspace identity
+ * lock serializes publications under different local names that could claim the same id. */
 async function readInstalledIdentities({ ports, workspaceRoot }: {
   ports: AgentPluginLifecyclePorts;
   workspaceRoot: string;

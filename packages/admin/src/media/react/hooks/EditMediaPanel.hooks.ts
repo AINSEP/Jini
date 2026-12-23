@@ -7,8 +7,7 @@ import type { MediaAsset, MediaMetadataPatch, UploadInput } from '../../models.j
 import { canReplaceMedia, mediaEmbedSnippet, parseOptionalPixelSize, safeMediaUrl } from '../../rules.js';
 import { parseMediaHtmlAttributes, describeMediaHtmlAttributeError } from '../../html-attributes.js';
 import { VERSION_CONFLICT_MESSAGE } from '../../../shell/lib/version-conflict.js';
-import { useOptionalAdminKit } from '../../../react/kit.js';
-import { useMediaPorts } from './MediaPorts.hooks.js';
+import { useMediaMessages, useMediaPorts } from './MediaPorts.hooks.js';
 export interface EditMediaPanelProps {
   readonly api: MediaApiPort;
   readonly item: MediaAsset;
@@ -115,7 +114,7 @@ function useCopyRows({ item }: { item: MediaAsset }) {
 }
 export function useEditMediaPanel(props: EditMediaPanelProps, { usePorts = useMediaPorts }: { usePorts?: typeof useMediaPorts } = {}) {
   const { embedPolicy } = usePorts();
-  const t = (useOptionalAdminKit()?.hooks.useT ?? (() => (key: string) => key))();
+  const messages = useMediaMessages();
   const cached = useMediaLibraryQuery({ api: props.api }, { enabled: false });
   const { controller, snapshot } = useMediaController({
     create: () => createEditMediaController({ api: cached.api, item: props.item }),
@@ -130,7 +129,7 @@ export function useEditMediaPanel(props: EditMediaPanelProps, { usePorts = useMe
   const hint = parsed.error ? describeMediaHtmlAttributeError({ error: parsed.error }) : null;
   const fields = buildEditFields({ snapshot, controller, titleRef, hint });
   const fieldRows = [[0, 1], [2], [3, 4], [5, 6], [7], [8]].map((indexes, index) => ({ id: index, className: indexes.length > 1 ? 'jini-field-row' : 'jini-field-group-row', fields: indexes.map(i => fields[i]!) }));
-  const view = snapshot?.error === VERSION_CONFLICT_MESSAGE ? { ...snapshot, error: t(VERSION_CONFLICT_MESSAGE) } : snapshot;
+  const view = snapshot?.error === VERSION_CONFLICT_MESSAGE ? { ...snapshot, error: messages.editConflict ?? VERSION_CONFLICT_MESSAGE } : snapshot;
   return { ...props, replaceRef, snapshot: view, fields, fieldRows, copies, hint, saving, title: `Editing "${props.item.title}"`,
     canReplace: canReplaceMedia({ api: props.api }),
     async onSave() { if (await controller?.save()) await props.onSaved(); },

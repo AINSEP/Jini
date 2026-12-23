@@ -3,31 +3,30 @@ import { EDITOR_FAILURE_DICT } from "../../../shell/lib/editor-failure-i18n.js";
 import { ADMIN_COMMON_I18N } from "../../../core/i18n-common.js";
 import { createPostsDictionary } from "../create-posts-dictionary.js";
 
-// Feature-key counts after retiring two unused header sentences and moving seven shared words
-// to the common fallback. Includes the main table, every overlay and `EDITOR_FAILURE_DICT`.
+// Feature-key counts include all editor overlays, including shared failure copy and post save recovery.
 // Dropping a slice still fails both its sentinel and the per-locale count.
 const EXPECTED_KEYS_PER_LOCALE: Record<string, number> = {
-  es: 148,
-  id: 148,
-  de: 148,
-  "zh-CN": 148,
-  "zh-TW": 148,
-  "pt-BR": 148,
-  ru: 148,
-  fa: 148,
-  ar: 148,
-  ja: 148,
-  ko: 148,
-  pl: 148,
-  hu: 148,
-  fr: 148,
-  uk: 148,
-  tr: 148,
-  th: 148,
-  it: 148,
-  hi: 148,
-  ur: 148,
-  bn: 148,
+  es: 159,
+  id: 159,
+  de: 159,
+  "zh-CN": 159,
+  "zh-TW": 159,
+  "pt-BR": 159,
+  ru: 159,
+  fa: 159,
+  ar: 159,
+  ja: 159,
+  ko: 159,
+  pl: 159,
+  hu: 159,
+  fr: 159,
+  uk: 159,
+  tr: 159,
+  th: 159,
+  it: 159,
+  hi: 159,
+  ur: 159,
+  bn: 159,
 };
 
 // One `es` entry per slice (the last is the shared `EDITOR_FAILURE_DICT`), so a slice that goes missing is
@@ -38,6 +37,7 @@ const SENTINELS: ReadonlyArray<readonly [slice: string, key: string, es: string]
   ["posts-trash-dialog", "Move to trash?", "¿Mover a la papelera?"],
   ["posts-editor-header", "Back", "Atrás"],
   ["posts-save-feedback", "Saved · version {version}", "Guardado · versión {version}"],
+  ["post-conflict", "You were working from version {expected}, and version {current} is now stored.", "Editabas la versión {expected} y ahora está guardada la versión {current}."],
   ["posts-errors", "failed to load post", "No se pudo cargar la entrada"],
   ["posts-settings-dialog", "Post settings", "Ajustes de la entrada"],
   ["posts-toolbar-marks", "Bold", "Negrita"],

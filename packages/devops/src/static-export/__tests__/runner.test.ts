@@ -257,7 +257,8 @@ test('dropped reference diagnostics retain at most 200 entries', async () => {
     : original(input, options);
   const report = await exportSite(f.args);
   assert.equal(report.droppedReferences.length, 200);
-  assert.equal(report.droppedReferenceCount, 205);
+  // The redirect stub adds one unique reference on top of the home page’s 205.
+  assert.equal(report.droppedReferenceCount, 206);
   assert.deepEqual(report.droppedReferences.at(-1), { page: '/', url: '/missing-199', attribute: 'href', reason: 'not-exported' });
 });
 

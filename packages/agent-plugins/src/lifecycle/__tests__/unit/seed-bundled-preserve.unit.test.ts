@@ -38,9 +38,9 @@ async function bundledSource(version: string): Promise<string> {
   return root;
 }
 
-async function workspaceFixture({ filesystem = ports.filesystem, retiredBundledPlugins = ports.retiredBundledPlugins } = {}) {
+async function workspaceFixture(filesystem = ports.filesystem) {
   const layout = createAgentPluginLayout({ root: await tempDir() });
-  const effective = { ...ports, layout, filesystem, retiredBundledPlugins, onEvent: () => undefined };
+  const effective = { ...ports, layout, filesystem, onEvent: () => undefined };
   const { seedBundledAgentPlugins } = createSeedBundledModule(effective);
   const { installAgentPlugin } = createInstallModule(effective);
   const digests = createBundledDigestsModule(effective);
@@ -93,11 +93,11 @@ async function workspaceFixture({ filesystem = ports.filesystem, retiredBundledP
 test('reads each existing identity once and checks identities published earlier in the pass', async () => {
   const reads = new Map<string, number>();
   const { readFile } = ports.filesystem;
-  const ws = await workspaceFixture({ retiredBundledPlugins: new Map(), filesystem: { ...ports.filesystem, readFile: (async (...args: Parameters<typeof readFile>) => {
+  const ws = await workspaceFixture({ ...ports.filesystem, readFile: (async (...args: Parameters<typeof readFile>) => {
     const file = String(args[0]);
     if (path.basename(file) === 'plugin.json') reads.set(file, (reads.get(file) ?? 0) + 1);
     return readFile(...args);
-  }) as typeof readFile } });
+  }) as typeof readFile });
   const first = await ws.upload('1.0.0', { prune: false });
   const older = await ws.upload('0.9.0', { prune: false });
   const source = await tempDir();

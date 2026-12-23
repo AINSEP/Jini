@@ -80,6 +80,17 @@ export function moveAtPath({ items, path, direction }: { items: AdminMenuItem[];
 
 type DropPosition = "before" | "inside" | "after";
 
+function pathAfterRemoval(to: number[], sourceParent: number[], sourceIndex: number): number[] {
+  const target = [...to];
+  const depth = sourceParent.length;
+  const sibling = target[depth];
+  // Removing a sibling ahead of the target changes that part of its path by one.
+  if (sibling !== undefined && sibling > sourceIndex && sourceParent.every((index, indexDepth) => target[indexDepth] === index)) {
+    target[depth] = sibling - 1;
+  }
+  return target;
+}
+
 /** Move one subtree relative to a destination in the original tree. */
 export function moveToPath({ items, from, to, position }: {
   items: AdminMenuItem[]; from: number[]; to: number[]; position: DropPosition;
@@ -91,11 +102,7 @@ export function moveToPath({ items, from, to, position }: {
   if (!source || !getChildrenAtPath({ items, path: to.slice(0, -1) })[to.at(-1)!]) return items;
 
   const removed = removeAtPath({ items, path: from });
-  const target = [...to];
-  // Removing a sibling ahead of the target changes that part of its path by one.
-  if (sourceParent.every((index, depth) => target[depth] === index) && target[sourceParent.length]! > sourceIndex) {
-    target[sourceParent.length]!--;
-  }
+  const target = pathAfterRemoval(to, sourceParent, sourceIndex);
   if (position === "inside") return addChildAtPath({ items: removed, path: target, createItem: () => source });
   const index = target.pop()! + Number(position === "after");
   const insert = (siblings: AdminMenuItem[]) => [...siblings.slice(0, index), source, ...siblings.slice(index)];

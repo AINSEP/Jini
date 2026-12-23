@@ -154,7 +154,10 @@ async function retireOne({ ports, required, optional, pluginId, ids, retired }: 
     return { pluginId, ...ids, status: "failed", reason: `cannot tell whether '${pluginId}' was enabled: ${verdict.reason}` };
   }
 
-  const allInstalled = await createResolveAgentPluginRefsModule(ports).listInstalledPlugins(workspaceLayout.root);
+  // Retirement needs the successor and its peers, so unrelated revisions stay out of the listing.
+  const allInstalled = await createResolveAgentPluginRefsModule(ports).listInstalledPlugins(workspaceRoot, {
+    include: id => retired.has(id) || successorIds.includes(id),
+  });
   const installed = allInstalled.filter((plugin) => plugin.pluginId === pluginId);
   const hasRecord = Object.hasOwn((await createActivationModule(ports).readAgentPluginActivations(workspaceRoot)).plugins, pluginId);
 

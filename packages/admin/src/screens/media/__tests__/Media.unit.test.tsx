@@ -383,3 +383,23 @@ it("opens the card editor, closes on Cancel without saving, and closes after a s
   await waitFor(() => expect(screen.queryByRole("dialog", { name: 'Editing "Beach"' })).toBeNull());
   expect((await port.listMedia()).media.map(({ id, title }) => [id, title])).toEqual([["archive", "Archive"], ["beach", "Beach at dawn"]]);
 });
+
+it("keeps only failed files selected and reports why each failed", async () => {
+  const second = asset("second", "Second");
+  const trashMany = vi.fn(async () => [{ item: second, reason: "Still in use" }]);
+  const { view } = setup({ media: [beach, second], trashMany });
+  render(view());
+  const user = userEvent.setup();
+  const firstCheckbox = screen.getByRole("checkbox", { name: "Select Beach.png" });
+  const secondCheckbox = screen.getByRole("checkbox", { name: "Select Second.png" });
+  firstCheckbox.focus();
+  await user.keyboard(" ");
+  await user.click(secondCheckbox);
+  expect(screen.getByRole("status")).toHaveTextContent("2 selected");
+  await user.click(screen.getByRole("button", { name: "Move to Trash", exact: true }));
+  await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Second — Still in use"));
+  expect(trashMany).toHaveBeenCalledExactlyOnceWith([beach, second]);
+  expect(firstCheckbox).not.toBeChecked();
+  expect(secondCheckbox).toBeChecked();
+  expect(screen.getByRole("status")).toHaveTextContent("1 selected");
+});

@@ -77,17 +77,12 @@ export function LocalCliAgentList({
   const scope = scopeLabel ?? t('Runs a code-agent CLI detected by the host.');
   const list = useAgentList({ agents, selectedAgentId: config.agentId });
   const refreshing = isRefreshing({ agents, scan });
-  const noneDetected = installedCount === 0 && !refreshing && scan.status !== 'error' && scan.status !== 'scanning';
+  const noneDetected = isEmptyCliScan(installedCount, scan, refreshing);
 
   return (
     <section className="jini-settings-section jini-local-cli">
       <div className="jini-section-head">
-        <div className="jini-section-head-text">
-          <h4 className="jini-agent-group-head">
-            {noneDetected ? t('No agent CLIs detected.') : t('Your CLIs')}{installedCount > 0 ? ` (${installedCount})` : ''}
-          </h4>
-          {installedCount > 0 && <p className="jini-field-hint">{t('Pick the CLI that runs your prompts.')}</p>}
-        </div>
+        <LocalCliHeading noneDetected={noneDetected} installedCount={installedCount} t={t} />
         {refreshing ? <span className="jini-agent-scan-ring" role="status" aria-label={t('Scanning…')} /> : null}
         {onRescan ? (
           <button
@@ -117,6 +112,21 @@ export function LocalCliAgentList({
       <LocalCliAgentGrid agents={agents} scan={scan} list={list} showInstallable={noneDetected} renderCard={renderCard} agentHandle={agentHandle} />
     </section>
   );
+}
+
+function isEmptyCliScan(installedCount: number, scan: AgentScanState, refreshing: boolean): boolean {
+  return installedCount === 0 && !refreshing && scan.status !== 'error' && scan.status !== 'scanning';
+}
+
+function LocalCliHeading({ noneDetected, installedCount, t }: {
+  noneDetected: boolean; installedCount: number; t: ReturnType<typeof useT>;
+}) {
+  return <div className="jini-section-head-text">
+    <h4 className="jini-agent-group-head">
+      {noneDetected ? t('No agent CLIs detected.') : t('Your CLIs')}{installedCount > 0 ? ` (${installedCount})` : ''}
+    </h4>
+    {installedCount > 0 && <p className="jini-field-hint">{t('Pick the CLI that runs your prompts.')}</p>}
+  </div>;
 }
 
 /** A pending catalog stays busy between polls, until it settles or the read fails. */

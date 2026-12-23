@@ -252,7 +252,13 @@ function droppedReferences(required: { routes: readonly ExportedRoute[]; assets:
       if (drop) recordDrop(dropped, drop);
     }
   }
-  return { droppedReferences: [...dropped.values()].slice(0, MAX_DROPPED_REFERENCES).filter(drop => drop !== null), droppedReferenceCount: dropped.size };
+  const sample: DroppedReference[] = [];
+  for (const drop of dropped.values()) {
+    // Details are retained for the first 200 keys only, in insertion order.
+    if (drop === null) break;
+    sample.push(drop);
+  }
+  return { droppedReferences: sample, droppedReferenceCount: dropped.size };
 }
 /** The app session's origin. Anything but a bare http(s) origin without credentials is refused. */
 function sessionOrigin(required: { baseUrl: string }): string {

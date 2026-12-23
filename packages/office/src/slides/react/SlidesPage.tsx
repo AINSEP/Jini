@@ -58,8 +58,16 @@ function PresentationDropStatus({ ui, drop }: { drop: ReturnType<typeof usePrese
   </>;
 }
 
+function DeckImportArea({ ui, drop }: { ui: DocumentsUi; drop: ReturnType<typeof usePresentationDrop> }) {
+  const { useT, FileDropHint } = ui;
+  const t = useT();
+  return <div className="jini-office-deck-drop" data-over={drop.over || undefined}>
+    <FileDropHint label={t('Drop PowerPoint (.pptx) files')} over={drop.over} busy={drop.busy} />
+  </div>;
+}
+
 function DeckList({ ui, useDeckListHook = useDeckList, usePresentationDropHook = usePresentationDrop, bridge }: { bridge: OfficeBridge } & { ui: DocumentsUi; useDeckListHook?: typeof useDeckList; usePresentationDropHook?: typeof usePresentationDrop }) {
-  const { useT, PageHeading, Glyph, FileDropHint, EmptyState } = ui;
+  const { useT, PageHeading, Glyph, EmptyState } = ui;
   const t = useT();
   const { value: decks, error } = useDeckListHook(bridge.decks);
   const { library } = bridge;
@@ -71,9 +79,7 @@ function DeckList({ ui, useDeckListHook = useDeckList, usePresentationDropHook =
         <Glyph name="add-line" />{t('New deck')}
       </button>
     } />
-    {library && <div className="jini-office-deck-drop" data-over={drop.over || undefined}>
-      <FileDropHint label={t('Drop PowerPoint (.pptx) files')} over={drop.over} busy={drop.busy} />
-    </div>}
+    {library && <DeckImportArea ui={ui} drop={drop} />}
     {error && <p role="alert">{t(error)}</p>}
     <PresentationDropStatus ui={ui} drop={drop} />
     {library && <ImportedPresentations ui={ui} library={library} />}

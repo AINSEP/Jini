@@ -54,8 +54,8 @@ function usePostNoticeActions({ recoverableDraft, discardRecoveredDraft, saveOve
       setDiscardFailure(recoverableDraft);
     }
   }
-  async function overwrite() {
-    if (pending.current) return;
+  async function overwrite(saving: boolean) {
+    if (saving || pending.current) return;
     pending.current = true;
     setOverwriting(true);
     try {
@@ -76,7 +76,7 @@ export function PostEditorNotices({
   autosaveStaleBasis,
   saveConflict,
   saveOverwritingConflict,
-  saving = false,
+  saving,
   dismissSaveConflict,
   pendingExternalVersion,
   loadExternalChange,
@@ -123,7 +123,7 @@ export function PostEditorNotices({
           saveConflict={saveConflict}
           versionConflictMessage={conflict => postVersionConflictMessage(conflict, { t })}
           saving={saving || actions.overwriting}
-          onSaveAnyway={() => { if (!saving) void actions.overwrite(); }}
+          onSaveAnyway={() => void actions.overwrite(Boolean(saving))}
           onLoadLatest={() => void loadExternalChange()}
           onDismiss={() => { dismissSaveConflict(); dismissExternalChange(); }}
           t={t}

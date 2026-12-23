@@ -73,7 +73,7 @@ function MediaLibraryToolbar(props: MediaLibraryBodyProps, _optional = {}) {
 function MediaLibraryGrid(props: MediaLibraryBodyProps, _optional = {}) {
   const { kit, deps, hooks, activeTab, visibleMedia, mediaExpandHandles, gridSize, editingId, locale,
     viewerTimeZone, t, setLightboxIndex, toggleEditing, trash, restore, rowSavingId, setPendingPurge, retentionDays } = props;
-  const selection = useMediaSelection({ ...props });
+  const selection = useMediaSelection(props);
   const canSelect = activeTab !== "trash" && props.trashMany !== undefined;
   return (
     <>

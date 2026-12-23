@@ -12,10 +12,10 @@ function dropPosition(event: DragEvent<HTMLDivElement>): Position {
 }
 
 function dropStyle(position: Position | undefined) {
-  const line = "2px solid var(--jini-accent)";
-  if (position === "before") return { borderBlockStart: line };
-  if (position === "after") return { borderBlockEnd: line };
-  if (position === "inside") return { outline: line };
+  // Inset marks leave the row geometry stable while the pointer crosses an edge.
+  if (position === "before") return { boxShadow: "inset 0 2px var(--jini-accent)" };
+  if (position === "after") return { boxShadow: "inset 0 -2px var(--jini-accent)" };
+  if (position === "inside") return { outline: "2px solid var(--jini-accent)" };
   return undefined;
 }
 
