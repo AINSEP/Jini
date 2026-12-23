@@ -118,6 +118,9 @@ export interface UseChatPaneResult extends UseChatPaneWorkingDirectoryResult {
    * since, the refused text goes out on its own and the composer keeps the new typing.
    */
   retrySend: () => Promise<void>;
+  /** Retry the latest interrupted reply or send the waiting batch as a new turn. */
+  retryTurn?: () => void;
+  continueQueue?: () => void;
   /**
    * The prompt waiting for the in-flight run to finish, or `null` when nothing is queued. Exposed
    * so the pane can SHOW it — a queued turn that is invisible is indistinguishable from one that
@@ -191,9 +194,8 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     ...workingDirectoryState,
     setSelection,
     addAttachments,
-    send: actions.send,
+    ...actions,
     sendPrompt,
-    retrySend: actions.retrySend,
     queuedPrompt: queuedInputs.map(input => input.text).join('\n\n') || null,
     // The transcript already shows live-accepted inputs. Their fallback copies cannot be canceled locally.
     queuedMessages: queuedInputs.filter(input => input.liveMessageId === undefined),
@@ -201,11 +203,6 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     queuedMessageBusyId: queueActions.busyId,
     queuedMessageError: queueActions.error,
     queuedMessageActionsDisabled: queuedActionsDisabled({ sendBlocker, activeUploadCount, attachmentError, queueActions }),
-    cancelQueuedMessage: actions.cancelQueuedMessage,
-    cancelQueued: actions.cancelQueued,
     typedAnswerNotice,
-    sendAsNewMessage: actions.sendAsNewMessage,
-    interruptSend: actions.interruptSend,
-    reset: actions.reset,
   };
 }
