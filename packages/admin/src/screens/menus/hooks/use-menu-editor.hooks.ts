@@ -221,6 +221,10 @@ function applyMenuRefresh({ editor, menu }: { editor: MenuRefreshArgs; menu: Adm
   hydrateMenuForm({ state, menu });
 }
 
+function refreshTarget({ state, hydrated }: MenuRefreshArgs): AdminMenu | null {
+  return hydrated && !state.loading ? state.menu : null;
+}
+
 function useMenuRefresh(editor: MenuRefreshArgs): void {
   const { menuId, saveEpoch, saving } = editor;
   const route = useMemo(() => ({ queued: false, reading: false, settledSave: saveEpoch.current }), [menuId, saveEpoch]);
@@ -233,9 +237,11 @@ function useMenuRefresh(editor: MenuRefreshArgs): void {
     return editor.saving || route.settledSave !== editor.saveEpoch.current;
   }, []);
   const onRefresh = useCallback(async () => {
-    const { editor: { menuId, state, hydrated, port, kit, t }, route } = latest.current;
+    const { editor, route } = latest.current;
+    const { menuId, state, port, kit, t } = editor;
     if (menuId === null) return;
-    if (!hydrated || state.loading || !state.menu || savePending()) {
+    const target = refreshTarget(editor);
+    if (!target || savePending()) {
       route.queued = true;
       return;
     }
@@ -252,7 +258,7 @@ function useMenuRefresh(editor: MenuRefreshArgs): void {
     };
     try {
       // The URL may contain the old slug. The loaded ID still identifies a renamed menu.
-      const { menu } = await port.getMenu({ id: state.menu.id });
+      const { menu } = await port.getMenu({ id: target.id });
       if (!current()) return;
       // Read dirtiness at completion so typing during the fetch cannot be discarded.
       applyMenuRefresh({ editor: latest.current.editor, menu });

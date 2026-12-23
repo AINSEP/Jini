@@ -46,8 +46,8 @@ function fakeSession(ports: LiveSessionPorts) {
   return session;
 }
 
-function harness({ limit = 4, inbox, allow = true, legacy = false, multiPrincipal = false, asks = false }: {
-  limit?: number; inbox?: PeerInboxPort; allow?: boolean; legacy?: boolean; multiPrincipal?: boolean; asks?: boolean;
+function harness({ limit = 4, inbox, allow = true, legacy = false, multiPrincipal = false, asks = false, deletes = false }: {
+  limit?: number; inbox?: PeerInboxPort; allow?: boolean; legacy?: boolean; multiPrincipal?: boolean; asks?: boolean; deletes?: boolean;
 } = {}) {
   const warnings: string[] = [];
   let clock = 5_000_000;
@@ -67,7 +67,10 @@ function harness({ limit = 4, inbox, allow = true, legacy = false, multiPrincipa
   const removed: string[] = [];
   const scope = {
     agentRuntime: { strategies: { for: () => ({ liveChatWire: { personalToolApproval: 'supported' } }) } },
-    options: asks ? { personalToolApproval: { approve: async () => ({ approved: false }) } } : {},
+    options: {
+      ...(asks ? { personalToolApproval: { approve: async () => ({ approved: false }) } } : {}),
+      ...(deletes ? { nativeDeleteApproval: { requestApproval: async () => ({ approved: false }) } } : {}),
+    },
     logger: { warn: ({ message }: { message: string }) => { warnings.push(message); } },
     filesystemTemps,
     cleanupFilesystemTemp: async ({ runId }: { runId: string }) => { removed.push(...filesystemTemps.get(runId) ?? []); filesystemTemps.delete(runId); },
@@ -106,9 +109,9 @@ describe('effective launch selection', () => {
   });
 });
 
-describe('single turn for personal tool approvals', () => {
-  it('takes a session for one turn and stops it when the turn ends', async () => {
-    const h = harness({ asks: true });
+describe('single turns for tool approvals', () => {
+  it.each([{ asks: true }, { deletes: true }])('runs and stops a single-turn session with %j', async (options) => {
+    const h = harness(options);
     expect(await h.singleTurn('r1', chatA)).toBeDefined();
     expect([h.sessions[0]!.chat, h.sessions[0]!.binds, h.sessions[0]!.stopped]).toEqual([chatA, ['r1'], false]);
     h.sessions[0]!.finish();

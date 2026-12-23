@@ -90,6 +90,7 @@ export function useMenuSave({ state, menuId, isNew, activeMenuIdRef, port, navig
   // tick (a double click) both observe the first one's claim.
   const savingRef = useRef(false);
   const [saving, setSaving] = useState(false);
+  const start = menu || isNew ? onSaveStart : undefined;
 
   async function save() {
     // Drop a same-tick duplicate outright — see `savingRef`'s own comment above and
@@ -103,7 +104,7 @@ export function useMenuSave({ state, menuId, isNew, activeMenuIdRef, port, navig
     setError(null);
     try {
       // Claim the refresh hold before the write can trigger a notification in the same tick.
-      if (menu || isNew) onSaveStart?.();
+      start?.();
       const saveItems = pageItemsForSave({ items, pages: pageChoices });
       const authoring = menuAuthoringForSave({ mode, html, storedMode: menu?.mode });
       if (isNew) {
