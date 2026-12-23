@@ -7,6 +7,23 @@ workspace ID. Workspaces can share the connection. Construction initializes
 `agent_plugin_calendar_events` and `agent_plugin_calendar_migrations` in a savepoint.
 The host closes the database.
 
+## Trash and import
+
+Both stores keep a deleted event until it is purged. `delete` returns
+`{ id, etag, deletedAt }`, and the `calendar.event.deleted` change carries the
+same `etag`. Pass the id and etag to `restore` to bring the event back, or to
+`purge` to remove it for good. `purge` refuses an event that is not deleted.
+There is no assistant tool for either.
+
+`importEvents({ events, signal })` saves events that keep their own `id`, `etag`
+(a whole number as a string), `updatedAt` and, for a deleted event, `deletedAt`.
+`createdAt` defaults to `updatedAt`. It returns
+`{ imported, skipped, refused, reasons }`. An id already saved at the same etag
+is skipped. At any other etag it is refused and the saved event is kept. A bad
+entry is refused and the rest continue. Each event is written by one statement,
+not the batch in one transaction, so an interrupted import can be run again. It
+publishes no changes: refresh an open page afterwards.
+
 ## Host integration
 
 1. Use the lifecycle executable contribution loader with
@@ -19,6 +36,7 @@ The host closes the database.
    confirmation checks. Successful reads return `{events}` or `{event}`,
    writes return `{event}` or `{deleted:true}`, and refusals return `{error}`.
    A list also returns `skipped`, the ids of saved events that could not be read.
+   Deleting an event or a series also returns its `etag` and `deletedAt`.
 2. Import `calendarSourceContribution` from `lib/event-source.mjs` and pass
    `{defineProviderContribution,store,onOmitted}` with the lifecycle owner and
    an optional safe diagnostic callback. Load that definition through the

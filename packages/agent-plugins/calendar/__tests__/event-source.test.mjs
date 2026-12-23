@@ -81,6 +81,6 @@ test('calendar mutations publish changes after commit with an event identity', a
   assert.deepEqual(events, [
     { change: { type: 'calendar.event.changed', id: 'dentist', event: created }, saved: created },
     { change: { type: 'calendar.event.changed', id: 'dentist', event: updated }, saved: updated },
-    { change: { type: 'calendar.event.deleted', id: 'dentist' }, saved: undefined },
+    { change: { type: 'calendar.event.deleted', id: 'dentist', etag: '3' }, saved: undefined },
   ]);
 });

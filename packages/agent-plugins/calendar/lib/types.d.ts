@@ -24,8 +24,33 @@ export interface CalendarStore {
   }): Promise<CalendarEvent>;
   addException(input: { id: string; etag: string; exception: CalendarException; signal?: AbortSignal }): Promise<CalendarEvent>;
   removeException(input: { id: string; etag: string; originalStart: string; signal?: AbortSignal }): Promise<CalendarEvent>;
-  delete(input: { id: string; etag: string; signal?: AbortSignal }): Promise<void>;
+  delete(input: { id: string; etag: string; signal?: AbortSignal }): Promise<CalendarTombstone | void>;
 }
+
+/** What createCalendarStore and createSqliteCalendarStore return. The added methods are for the host, not the assistant. */
+export interface CalendarHostStore extends CalendarStore {
+  delete(input: { id: string; etag: string; signal?: AbortSignal }): Promise<CalendarTombstone>;
+  restore(input: { id: string; etag: string; signal?: AbortSignal }): Promise<CalendarEvent>;
+  /** Removes an already deleted event for good. */
+  purge(input: { id: string; etag: string; signal?: AbortSignal }): Promise<{ id: string }>;
+  /** Saves events with their own ids, revisions and times. Publishes nothing. */
+  importEvents(input: { events: readonly CalendarImportEvent[]; signal?: AbortSignal }): Promise<CalendarImportResult>;
+}
+
+/** The etag of a deleted event is what restore and purge take. */
+export type CalendarTombstone = { id: string; etag: string; deletedAt: string };
+
+export type CalendarImportEvent = Omit<CalendarEvent, 'createdAt'> & {
+  createdAt?: string;
+  deletedAt?: string | null;
+};
+
+export type CalendarImportResult = {
+  imported: number;
+  skipped: number;
+  refused: number;
+  reasons: readonly { index: number; id?: string; code: string; message: string }[];
+};
 
 export type CalendarEvent = CalendarEventFields & {
   id: string;

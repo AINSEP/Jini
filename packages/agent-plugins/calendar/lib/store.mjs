@@ -1,3 +1,4 @@
+import { importEvents } from './import-events.mjs';
 import { bounds, dayBounds, overlaps } from './range.mjs';
 import { getOccurrence } from './recurrence.mjs';
 import { normalizeEvent } from './schemas.mjs';
@@ -26,6 +27,14 @@ export function bindCalendarStore({ rows, nowMs = Date.now, newId = () => global
   }
 
   const emit = change => publishCalendarChange({ publish, report, change });
+  const now = () => new Date(nowMs()).toISOString();
+
+  function trashed(id, etag) {
+    const event = rows.tombstone(id);
+    check(event, 'NOT_FOUND');
+    check(event.etag === etag, 'CHANGED');
+    return event;
+  }
 
   function skipper(onSkipped) {
     return id => {
@@ -57,7 +66,7 @@ export function bindCalendarStore({ rows, nowMs = Date.now, newId = () => global
 
     async create({ event, signal }) {
       signal?.throwIfAborted();
-      const timestamp = new Date(nowMs()).toISOString();
+      const timestamp = now();
       const created = {
         ...normalizeEvent(event),
         id: newId(),
@@ -79,7 +88,7 @@ export function bindCalendarStore({ rows, nowMs = Date.now, newId = () => global
         id,
         etag: String(Number(etag) + 1),
         createdAt: previous.createdAt,
-        updatedAt: new Date(nowMs()).toISOString(),
+        updatedAt: now(),
       };
       if (!rows.replace(updated, etag)) current(id, etag);
       await emit({ type: 'calendar.event.changed', id, event: updated });
@@ -88,38 +97,91 @@ export function bindCalendarStore({ rows, nowMs = Date.now, newId = () => global
 
     async delete({ id, etag, signal }) {
       signal?.throwIfAborted();
+      // This reads the event first, so one that cannot be decoded is never mutated.
       current(id, etag);
-      if (!rows.remove(id, etag)) current(id, etag);
-      await emit({ type: 'calendar.event.deleted', id });
+      const deletedAt = now();
+      // The new revision is the restore token, so it cannot restore a later deletion.
+      const revision = rows.remove(id, etag, deletedAt);
+      check(revision, 'CHANGED');
+      await emit({ type: 'calendar.event.deleted', id, etag: revision });
+      return { id, etag: revision, deletedAt };
+    },
+
+    async restore({ id, etag, signal }) {
+      signal?.throwIfAborted();
+      // Reading it first validates the saved event before making it visible again.
+      const event = trashed(id, etag);
+      const updatedAt = now();
+      const revision = rows.restore(id, etag, updatedAt);
+      // The restore must still target the same tombstone after a competing write.
+      check(revision, 'CHANGED');
+      const restored = { ...event, etag: revision, updatedAt };
+      await emit({ type: 'calendar.event.changed', id, event: restored });
+      return restored;
+    },
+
+    /** Removes one deleted event for good. For the host's Trash, never an assistant tool. */
+    async purge({ id, etag, signal }) {
+      signal?.throwIfAborted();
+      trashed(id, etag);
+      check(rows.purge(id, etag), 'CHANGED');
+      return { id };
+    },
+
+    async importEvents({ events, signal }) {
+      return importEvents({ rows, events, signal });
     },
   };
   return store;
 }
 
-/** Each in-memory instance represents one workspace. */
-export function createCalendarStore({ nowMs, newId, publish, report } = {}) {
-  const events = new Map();
+function inWindow(event, range, days) {
+  if (!event.recurrence) return overlaps(event, range);
+  // An exception may move into the window even before the first occurrence.
+  if (event.exceptions?.length) return true;
+  return event.allDay ? event.start < days.end : Date.parse(event.start) < Date.parse(range.end);
+}
+
+function memoryRows() {
+  // id -> { event, deletedAt }. A deleted event stays until it is purged.
+  const records = new Map();
+  const live = id => records.get(id)?.deletedAt === null ? records.get(id).event : undefined;
+  const dead = id => records.get(id)?.deletedAt ? records.get(id).event : undefined;
+
+  function advance(id, updatedAt, deletedAt) {
+    const { event } = records.get(id);
+    const etag = String(Number(event.etag) + 1);
+    records.set(id, { event: { ...event, etag, updatedAt }, deletedAt });
+    return etag;
+  }
+
   const rows = {
-    get: id => structuredClone(events.get(id)),
-    insert(event) {
-      check(!events.has(event.id), 'CHANGED');
-      events.set(event.id, structuredClone(event));
-    },
-    replace(event) {
-      events.set(event.id, structuredClone(event));
+    get: id => structuredClone(live(id)),
+    add(event, deletedAt) {
+      if (records.has(event.id)) return false;
+      records.set(event.id, { event: structuredClone(event), deletedAt });
       return true;
     },
-    remove: id => events.delete(id),
-    list(range, days) {
-      return Array.from(events.values()).filter(event => {
-        if (!event.recurrence) return overlaps(event, range);
-        // An exception may move into the window even before the first occurrence.
-        if (event.exceptions?.length) return true;
-        return event.allDay ? event.start < days.end : Date.parse(event.start) < Date.parse(range.end);
-      }).map(event => structuredClone(event));
+    insert: event => check(rows.add(event, null), 'CHANGED'),
+    replace(event) {
+      records.set(event.id, { event: structuredClone(event), deletedAt: null });
+      return true;
     },
+    revision: id => records.get(id)?.event.etag,
+    remove: (id, etag, deletedAt) => live(id)?.etag === etag ? advance(id, deletedAt, deletedAt) : undefined,
+    tombstone: id => structuredClone(dead(id)),
+    restore: (id, etag, updatedAt) => dead(id)?.etag === etag ? advance(id, updatedAt, null) : undefined,
+    purge: (id, etag) => dead(id)?.etag === etag && records.delete(id),
+    list: (range, days) => Array.from(records.values())
+      .filter(({ event, deletedAt }) => deletedAt === null && inWindow(event, range, days))
+      .map(({ event }) => structuredClone(event)),
   };
-  return bindCalendarStore({ rows, nowMs, newId, publish, report });
+  return rows;
+}
+
+/** Each in-memory instance represents one workspace. */
+export function createCalendarStore({ nowMs, newId, publish, report } = {}) {
+  return bindCalendarStore({ rows: memoryRows(), nowMs, newId, publish, report });
 }
 
 /** Report subscriber failures separately because the calendar mutation has already committed. */

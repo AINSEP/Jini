@@ -12,7 +12,13 @@ A saved event that cannot be read is left out of a list and named in `skipped`
 deleting that event is refused, and the saved row is left as it is.
 
 Use the id and etag from the current master for writes. NOT_FOUND means the
-master no longer exists. A deletion is permanent.
+master no longer exists. The assistant cannot undo a deletion. Deleting an event
+or a series returns its new etag and the time it was deleted, which the host can
+use to restore it.
+
+For the host, both stores also offer `restore`, `purge` (removes an already
+deleted event for good, by id and etag) and `importEvents`. None of these is an
+assistant tool.
 
 SQLite scopes all reads and writes by the nonblank workspaceId bound at
 construction. The host may share a database across workspaces. In memory,

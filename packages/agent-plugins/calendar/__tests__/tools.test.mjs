@@ -92,7 +92,8 @@ test('workspace today, list filter, moves, switches, etag conflicts and deletion
   });
   assert.equal(changed.event.allDay, true);
   assert.equal((await call('delete_event', { eventId: event.id })).error, 'INVALID_INPUT');
-  assert.deepEqual(await call('delete_event', { ...ref, etag: changed.event.etag, currentStart: changed.event.start }), { deleted: true });
+  assert.deepEqual(await call('delete_event', { ...ref, etag: changed.event.etag, currentStart: changed.event.start }),
+    { deleted: true, etag: '4', deletedAt: '2026-03-09T03:00:00.000Z' });
   assert.equal((await call('get_event', { eventId: event.id })).error, 'NOT_FOUND');
 });
 
@@ -191,7 +192,7 @@ test('one occurrence can be edited, moved, cancelled and restored without changi
   const restored = await context.store.removeException({ id: event.id, etag: master.etag, originalStart: occurrenceStart });
   assert.equal((await call('list_events')).events[0].start, occurrenceStart);
   assert.deepEqual(await call('delete_event', { eventId: event.id, scope: 'series', etag: restored.etag,
-    currentTitle: 'Daily', currentStart: event.start }), { deleted: true });
+    currentTitle: 'Daily', currentStart: event.start }), { deleted: true, etag: '5', deletedAt: '2026-03-09T03:00:00.000Z' });
 });
 
 test('list collects bounded rows before doing one global sort and limit', async t => {

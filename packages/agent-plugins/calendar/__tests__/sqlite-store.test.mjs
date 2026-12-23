@@ -4,6 +4,8 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { migrateCalendar } from '../lib/schema.mjs';
 import { createSqliteCalendarStore } from '../lib/sqlite-store.mjs';
+import { createCalendarStore } from '../lib/store.mjs';
+import deleteEvent from '../tools/delete-event.mjs';
 import listEvents from '../tools/list-events.mjs';
 
 function database(t) {
@@ -218,3 +220,41 @@ test('a list leaves out an unreadable event, returns the rest and names it', asy
   assert.deepEqual(await tool.invoke({ input: { range: window } }), { events: [sound], skipped: [broken.id] });
   assert.deepEqual(reports, ['Calendar event "e1" could not be read and was left out of the list.']);
 });
+
+const at = '2026-01-02T03:04:05Z';
+for (const [kind, open] of [
+  ['memory', (t, options) => createCalendarStore(options)],
+  ['SQLite', (t, options) => createSqliteCalendarStore({ db: database(t), workspaceId: 'A', ...options })],
+]) {
+  test(`${kind} import keeps ids and revisions, can run again and never overwrites`, async t => {
+    const changes = [];
+    const store = open(t, { publish: change => changes.push(change) });
+    const live = { ...day, id: 'live', etag: '7', updatedAt: at };
+    const gone = { ...live, id: 'gone', deletedAt: at };
+    const events = [live, { ...live, id: 'bad', etag: 'x' }, gone];
+    const first = await store.importEvents({ events });
+    assert.deepEqual([first.imported, first.skipped, first.refused], [2, 0, 1]);
+    assert.deepEqual([first.reasons[0].id, first.reasons[0].code], ['bad', 'INVALID_INPUT']);
+    const again = await store.importEvents({ events: [live, gone, { ...live, etag: '8', title: 'Other' }] });
+    assert.deepEqual([again.imported, again.skipped, again.refused], [0, 2, 1]);
+    assert.equal(again.reasons[0].code, 'CHANGED');
+    assert.deepEqual(await store.get({ id: 'live' }), { ...live, createdAt: at });
+    assert.equal(await store.get({ id: 'gone' }), undefined);
+    assert.deepEqual(changes, []);
+    assert.equal((await store.restore({ id: 'gone', etag: '7' })).etag, '8');
+  });
+
+  test(`${kind} delete returns the restore token and purge removes only a deleted event`, async t => {
+    const changes = [];
+    const store = open(t, { nowMs: () => Date.parse(at), publish: change => changes.push(change) });
+    const { id, etag, title, start } = await store.create({ event: day });
+    await assert.rejects(store.purge({ id, etag }), { code: 'NOT_FOUND' });
+    const tool = deleteEvent.withWorkspace({ store });
+    const result = await tool.invoke({ input: { eventId: id, etag, currentTitle: title, currentStart: start } });
+    assert.deepEqual(result, { deleted: true, etag: '2', deletedAt: '2026-01-02T03:04:05.000Z' });
+    assert.deepEqual(changes.at(-1), { type: 'calendar.event.deleted', id, etag: '2' });
+    await assert.rejects(store.purge({ id, etag }), { code: 'CHANGED' });
+    assert.deepEqual(await store.purge({ id, etag: '2' }), { id });
+    await assert.rejects(store.restore({ id, etag: '2' }), { code: 'NOT_FOUND' });
+  });
+}
