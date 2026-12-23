@@ -19,6 +19,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type 
 import type { ChatAttachment, ChatMessage, ChatRunStatus } from '../../core/index.js';
 import { assistantContentFromEvents, isTerminalRunStatus } from '../../core/index.js';
 import type { ChatTransport, DuplicateRunSettlement, RunContext } from '../../core/index.js';
+import { preparedQueueText } from './prepared-queue-text.js';
 import { restoreDuplicateAttempt, type ConversationAttempt } from './conversation-attempt.js';
 import { useRunStream, type StartRunOptions, type UseRunStreamResult } from './useRunStream.js';
 
@@ -43,6 +44,7 @@ export interface UseConversationOptions extends UserTextRedactionOptions {
 }
 
 export interface SendMessageOptions {
+  [preparedQueueText]?: true;
   /** Continue the queue without replaying this interrupted turn. */
   continueAfterAssistantId?: string;
   /** Queue flushes reuse the input receipts recorded when they were queued. */
@@ -91,7 +93,7 @@ function pendingUserMessage(
   { content, sendOptions, createMessageId }: { content: string; sendOptions: SendMessageOptions; createMessageId: () => string },
   options: UserTextRedactionOptions = {},
 ): ChatMessage {
-  return redactUserMessage<ChatMessage>({ message: {
+  const message: ChatMessage = {
   id: sendOptions.acceptedInputs?.length === 1 ? sendOptions.acceptedInputs[0]!.id : createMessageId(),
   role: 'user',
   inputPending: true,
@@ -101,7 +103,8 @@ function pendingUserMessage(
   ...(sendOptions.secretRedaction ? { secretRedaction: sendOptions.secretRedaction } : {}),
   ...(sendOptions.folders ? { folders: sendOptions.folders } : {}),
   ...(sendOptions.attachments ? { attachments: sendOptions.attachments } : {}),
-} }, options).message;
+  };
+  return sendOptions[preparedQueueText] ? message : redactUserMessage({ message }, options).message;
 }
 
 /** A checkpoint's run id proves acceptance even if the original start request is still pending.
@@ -335,7 +338,7 @@ async function sendConversationMessage({ session, content, sendOptions }: {
   attemptRef.current = attempt;
   activeAssistantIdRef.current = assistantMessage.id;
   setSendRefused(false);
-  const history = redactUserHistory({ history: [...messagesRef.current, userMessage] }, options);
+  const history = currentSendHistory({ previous: messagesRef.current, userMessage, sendOptions }, options);
   // Functional updates preserve a terminal reconciliation queued in this same commit.
   setMessagesState(previous => [...previous, userMessage, assistantMessage]);
   setScrollIntent(true);
@@ -351,6 +354,15 @@ async function sendConversationMessage({ session, content, sendOptions }: {
   const inputs = acceptedSendInputs({ sendOptions, userMessage });
   setMessagesState(previous => previous.map(message => message.id === userMessage.id ? { ...message, inputPending: false } : message));
   sendOptions.onAccepted?.({ inputs });
+}
+
+function currentSendHistory({ previous, userMessage, sendOptions }: {
+  previous: ChatMessage[]; userMessage: ChatMessage; sendOptions: SendMessageOptions;
+}, options: UserTextRedactionOptions): ChatMessage[] {
+  if (sendOptions[preparedQueueText]) {
+    return [...redactUserHistory({ history: previous }, options), userMessage];
+  }
+  return redactUserHistory({ history: [...previous, userMessage] }, options);
 }
 
 // Retry resends attachments and folders with the original user identity, including redaction.

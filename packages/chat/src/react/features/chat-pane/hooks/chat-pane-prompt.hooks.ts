@@ -3,6 +3,7 @@ import type { ChatAttachment, RunContext } from '@jini-ai/chat';
 import { acceptedInputUserEvent, projectAcceptedInputEvents, type AcceptedChatInput } from '../../../../core/accepted-input.js';
 import { joinMessageOrigins, type ChatMessageOrigin } from '../../../../core/message-origin.js';
 import type { UserTextRedaction } from '../../../../core/user-text-redaction.js';
+import { preparedQueueText } from '../../../hooks/prepared-queue-text.js';
 import { cacheAttachmentPreviewSource } from '../../../hooks/attachment-preview-cache.js';
 import { writeCachedAttachmentBatchId } from '../../../hooks/composer-draft-cache.js';
 import { definedProps } from '../../../util/defined-props.js';
@@ -260,29 +261,33 @@ function useDiscardQueuedUploads({ state }: PaneEnvironment, _optional = {}) {
 }
 
 function useSendQueuedInput({ options, state, controllers, composerState }: PaneEnvironment, _optional = {}) {
-  const { activeUploadsRef, startingPromptRef } = state;
+  const { activeUploadsRef, startingPromptRef, guard } = state;
   const { sendBlocker } = composerState;
   const { conversation, selection, workingDirectoryState } = controllers;
-  return useCallback(async ({ input }: { input: AcceptedChatInput }, _options = {}) => {
+  return useCallback(async ({ input }: { input: AcceptedChatInput & Pick<QueuedChatInput, 'restored'> }, _options = {}) => {
     const blocker = isChatPaneQueueableBlocker({ blocker: sendBlocker }) ? null : sendBlocker;
-    assertPromptSendable({ trimmed: input.text.trim(), sendBlocker: blocker });
+    const outgoing = outgoingInput(input, guard.redact);
+    assertPromptSendable({ trimmed: outgoing.text.trim(), sendBlocker: blocker });
     if (activeUploadsRef.current.size > 0) throw new Error('Attachments are still uploading. Retry Send now.');
     if (startingPromptRef.current) throw new Error('Another message is still being sent. Retry Send now.');
     startingPromptRef.current = true;
     try {
       const context = resolveRunContext({ context: options.runContext,
-        input: { prompt: input.text, selection, workingDirectory: workingDirectoryState.workingDirectory,
+        input: { prompt: outgoing.text, selection, workingDirectory: workingDirectoryState.workingDirectory,
           origin: joinMessageOrigins({ origins: [input.origin] }) } });
       let accepted = false;
       options.onActivityChange?.('queued');
-      await conversation.sendMessage(input.text, definedProps({ source: {
-        acceptedInputs: [outgoingInput(input)], attachments: input.attachments, folders: input.folders,
-        secretRedaction: input.secretRedaction, agentId: selection.agentId, context,
-        onAccepted: () => { accepted = true; },
-      } }));
+      await conversation.sendMessage(outgoing.text, {
+        ...definedProps({ source: {
+          acceptedInputs: [outgoing], attachments: input.attachments, folders: input.folders,
+          secretRedaction: outgoing.secretRedaction, agentId: selection.agentId, context,
+          onAccepted: () => { accepted = true; },
+        } }),
+        ...(input.restored ? { [preparedQueueText]: true } : {}),
+      });
       if (!accepted) throw new Error('Queued message was not accepted. Retry Send now.');
     } finally { startingPromptRef.current = false; }
-  }, [conversation.sendMessage, options.onActivityChange, options.runContext, selection,
+  }, [conversation.sendMessage, guard.redact, options.onActivityChange, options.runContext, selection,
     sendBlocker, workingDirectoryState.workingDirectory]);
 }
 
@@ -451,7 +456,9 @@ function attachQueuedInput({ inputs, inputId, attachment }: { inputs: QueuedChat
 }
 
 // Keep recovery labels local to the queue, including when the host records accepted inputs.
-function outgoingInput(input: AcceptedChatInput & { restored?: boolean; needsReattach?: string[] }): AcceptedChatInput {
+function outgoingInput(input: AcceptedChatInput & Pick<QueuedChatInput, 'restored'>, redact: PaneEnvironment['state']['guard']['redact']): AcceptedChatInput {
   if (!input.restored) return input;
-  return { id: input.id, text: input.text, ...(input.secretRedaction ? { secretRedaction: input.secretRedaction } : {}) };
+  const redaction = redact({ text: input.text }, {});
+  const secretRedaction = transportSecretRedaction({ redaction }) ?? input.secretRedaction;
+  return { id: input.id, text: redaction.text, ...(secretRedaction ? { secretRedaction } : {}) };
 }

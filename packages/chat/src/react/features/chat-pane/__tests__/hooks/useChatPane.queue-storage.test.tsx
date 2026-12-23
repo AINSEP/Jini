@@ -1,13 +1,14 @@
 import { act, renderHook } from '@testing-library/react';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { createFakeChatTransport } from '../../../../hooks/testing/fake-transport.js';
 import { createBrowserChatQueueStorage, type ChatQueueStoragePort } from '../../hooks/queue-storage.js';
-import { useChatPane } from '../../hooks/useChatPane.hooks.js';
+import { acceptedInputEvent } from '../../../../../core/accepted-input.js';
+import { useChatPane, type UseChatPaneOptions } from '../../hooks/useChatPane.hooks.js';
 
-function open(queueStorage: ChatQueueStoragePort) {
+function open(queueStorage: ChatQueueStoragePort, options: Partial<UseChatPaneOptions> = {}) {
   const transport = createFakeChatTransport();
   const agents = [{ id: 'agent', name: 'Agent', available: true }];
-  const pane = renderHook((conversationId: string) => useChatPane({ conversationId, transport, agents, queueStorage }),
+  const pane = renderHook((conversationId: string) => useChatPane({ conversationId, transport, agents, queueStorage, ...options }),
     { initialProps: 'queue-a', reactStrictMode: true });
   async function send(text: string) {
     act(() => pane.result.current.composer.setDraft(text));
@@ -55,4 +56,17 @@ it('continues sending from memory when storage reads and writes throw', async ()
   await pane.send('next');
   await act(async () => pane.transport.finish());
   expect(pane.transport.calls.map(call => call.input.history.at(-1)?.content)).toEqual(['start', 'next']);
+});
+
+it('uses the current guard once for restored text, receipts and host context', async () => {
+  const runContext = vi.fn(() => ({}));
+  const redactUserText = vi.fn(({ text }: { text: string }) =>
+    ({ text: text === 'stored text' ? 'clean text' : 'unexpected second pass', secretRedacted: true, count: 1 }));
+  const pane = open({ read: () => JSON.stringify([{ id: 'saved', text: 'stored text' }]), write() {} }, { runContext, redactUserText });
+  await act(() => pane.result.current.sendQueuedMessageNow({ id: 'saved' }));
+  expect(redactUserText).toHaveBeenCalledOnce();
+  expect(runContext).toHaveBeenCalledWith(expect.objectContaining({ prompt: 'clean text' }));
+  const user = pane.transport.calls[0]?.input.history.at(-1);
+  expect(user?.content).toBe('clean text');
+  expect(acceptedInputEvent({ event: user!.events![0]! })?.data).toMatchObject({ id: 'saved', text: 'clean text' });
 });
