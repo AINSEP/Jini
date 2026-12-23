@@ -42,7 +42,7 @@ export async function applyMediaProviderChanges(
       const existing = existingByProviderId.get(providerId);
       const entry = mergedPatchEntry({ fields, existing });
       return buildProviderUpsertRow({ workspaceId, providerId, entry, existing,
-        fresh: sealed.get(providerId), now, vaultPolicy: deps.vaultPolicy });
+        fresh: sealed.get(providerId), now, vaultPolicy: deps.vaultPolicy, catalog: deps.providerCatalog });
     });
     return { upserts, tombstoneProviderIds: removedIds };
   } });

@@ -89,16 +89,16 @@ describe('providers tab rendering', () => {
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
   });
 
-  it('reports a failed save of pending provider changes', async () => {
+  it('reports a failed save of pending provider changes with the server\'s reason', async () => {
     const providers = {
       list: async () => [{ id: 'p1', label: 'Provider', configured: false }],
-      saveChanges: vi.fn(async () => { throw new Error('denied'); }),
+      saveChanges: vi.fn(async () => { throw new AdminApiError({ message: 'Provider needs a key.', status: 400 }); }),
       saveCredential: vi.fn(), removeCredential: vi.fn(),
     } as unknown as MediaProvidersPort;
     render(<MediaPortsContext.Provider value={{ embedPolicy: realEmbedPolicy, mediaApi: {} as MediaApiPort, mediaProviders: providers }}><ProvidersTab params={{}} /></MediaPortsContext.Provider>);
     fireEvent.change(await screen.findByLabelText('Provider base URL'), { target: { value: 'https://api.example.com' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-    expect(await screen.findByText('Could not save media providers.')).toHaveAttribute('role', 'alert');
+    expect(await screen.findByText('Could not save media providers. Provider needs a key.')).toHaveAttribute('role', 'alert');
     expect(providers.saveChanges).toHaveBeenCalledTimes(1);
   });
 
