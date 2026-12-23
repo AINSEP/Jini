@@ -1607,6 +1607,7 @@ describe('ChatPane per-message queue', () => {
     const onMessagesChange = vi.fn<(messages: ChatMessage[]) => void>();
     renderWithChatSurfaces(<ChatPane transport={transport} agents={agents}
       initialMessages={messages} onMessagesChange={onMessagesChange} />);
+    expect(screen.getByRole('button', { name: 'Retry turn' })).toHaveClass('jini-chat-recovery-action');
     await userEvent.click(screen.getByRole('button', { name: 'Retry turn' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Replacement unavailable');
     expect(screen.getByText('Original partial reply')).toBeInTheDocument();
