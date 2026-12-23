@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { bindDeleteTurn, createMcpDeleteHook, prepareDeleteMessage, type DeleteBinding } from '../delete-message.js';
 import type { DeleteApprovalProposal, DeleteApprovalPort } from '../delete-approval.js';
 import { NativeDeleteTurn } from '../native-delete-turn.js';
