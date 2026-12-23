@@ -281,3 +281,16 @@ test("listMentioning keeps every row that could reference a key and drops the re
     expect(await f.repo.listMentioning({ workspaceId: "other", keys: ["my_photo"], ids: ["indexed"] })).toEqual([]);
   } finally { await f.kernel.close(); }
 });
+
+test("listMentioning on SQLite finds references held in the JSON columns", async () => {
+  const f = await fixture();
+  try {
+    const doc = (id: string, src: string) => ({ ...row, id, slug: id, bodyJson: { type: "doc", content: [{ type: "image", attrs: { src } }] } });
+    for (const record of [doc("literal", "/m/photo/original"), doc("seo", "/m/other/original"), doc("other", "/m/other/original")]) {
+      await f.repo.save(record);
+    }
+    await f.kernel.execute(sql`UPDATE posts SET seo_ext_json = ${'{"ogImage":"/m/photo/original"}'} WHERE id = 'seo'`);
+    const found = await f.repo.listMentioning({ workspaceId: "site", keys: ["photo"], ids: [] });
+    expect(found.map(post => post.id).sort()).toEqual(["literal", "seo"]);
+  } finally { await f.kernel.close(); }
+});
