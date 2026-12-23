@@ -138,8 +138,9 @@ interface MenuLoadEffectArgs {
 // clearing `loading` is the one most likely to leave stale data on screen with no spinner to flag
 // it.
 // The loader captures the port; an already hydrated route retains its draft.
-function useMenuLoadEffect({ menuId, isNew, state, loader, navigate: currentNavigate, kit }: MenuLoadEffectArgs, { attempt = 0 }: { attempt?: number } = {}): void {
+function useMenuLoadEffect({ menuId, isNew, state, loader, navigate: currentNavigate, kit }: MenuLoadEffectArgs, { attempt = 0 }: { attempt?: number } = {}): boolean {
   const hydratedRoute = useRef<string | null | undefined>(undefined);
+  useEffect(() => () => { hydratedRoute.current = undefined; }, [menuId]);
   const latest = useRef({ navigate: currentNavigate, kit, state });
   latest.current = { navigate: currentNavigate, kit, state };
   const { setCopyFeedback, slugEdited, setLoading, setError } = state;
@@ -184,12 +185,14 @@ function useMenuLoadEffect({ menuId, isNew, state, loader, navigate: currentNavi
     // The setters and `slugEdited` are stable across renders, so listing them keeps the same re-run
     // triggers as before the split: `menuId`, `isNew` and `loader`.
   }, [menuId, isNew, loader, setCopyFeedback, slugEdited, setLoading, setError, attempt]);
+  return hydratedRoute.current === menuId;
 }
 
 interface MenuRefreshArgs extends MenuEditorDependencies {
   menuId: string | null;
   state: MenuEditorState;
   isDirty: boolean;
+  hydrated: boolean;
 }
 
 function applyMenuRefresh({ editor, menu }: { editor: MenuRefreshArgs; menu: AdminMenu | null }): void {
@@ -214,32 +217,42 @@ function applyMenuRefresh({ editor, menu }: { editor: MenuRefreshArgs; menu: Adm
 }
 
 function useMenuRefresh(editor: MenuRefreshArgs): void {
-  const latest = useRef(editor);
-  latest.current = editor;
+  const route = useMemo(() => ({ queued: false }), [editor.menuId]);
+  const latest = useRef({ editor, route });
+  latest.current = { editor, route };
   const generation = useRef(0);
   // Leaving the route or saving a new baseline supersedes any outstanding refresh.
-  useEffect(() => () => { generation.current += 1; }, [editor.menuId, editor.state.menu]);
+  useEffect(() => () => { generation.current += 1; }, [route, editor.state.menu]);
   const onRefresh = useCallback(async () => {
-    const { menuId, state, port, kit, t } = latest.current;
-    if (menuId === null || state.loading || !state.menu) return;
-    generation.current += 1;
-    const request = generation.current;
+    const { editor: { menuId, state, hydrated, port, kit, t }, route } = latest.current;
+    if (menuId === null) return;
+    if (!hydrated || state.loading || !state.menu) {
+      route.queued = true;
+      return;
+    }
+    route.queued = false;
+    const request = ++generation.current;
+    const current = () => request === generation.current && route === latest.current.route;
     try {
       // The URL may contain the old slug. The loaded ID still identifies a renamed menu.
       const { menu } = await port.getMenu({ id: state.menu.id });
-      if (request !== generation.current) return;
+      if (!current()) return;
       // Read dirtiness at completion so typing during the fetch cannot be discarded.
-      applyMenuRefresh({ editor: latest.current, menu });
+      applyMenuRefresh({ editor: latest.current.editor, menu });
     } catch (error) {
-      if (request !== generation.current) return;
+      if (!current()) return;
       if (kit.isApiError(error) && error.status === 404) {
-        applyMenuRefresh({ editor: latest.current, menu: null });
+        applyMenuRefresh({ editor: latest.current.editor, menu: null });
       } else {
         state.setError(loadFailureReason({ error, fallback: t("failed to load menu") }));
       }
     }
   }, []);
   useContentRefreshSubscription({ resource: "menus", onRefresh });
+  useEffect(() => {
+    // Coalesce notifications that arrived before this route had a baseline to compare.
+    if (route.queued && editor.hydrated && !editor.state.loading) void onRefresh();
+  }, [route, editor.hydrated, editor.state.loading, onRefresh]);
 }
 
 export function useMenuEditor(
@@ -253,9 +266,9 @@ export function useMenuEditor(
   const { menu, title, slug, items, mode, html, original } = state;
   const pageChoices = useMenuPageChoices({ port, items, useFetchQuery });
   const [attempt, setAttempt] = useState(0);
-  useMenuLoadEffect({ menuId, isNew, state, loader, navigate, kit }, { attempt });
+  const hydrated = useMenuLoadEffect({ menuId, isNew, state, loader, navigate, kit }, { attempt });
   const { confirmLeave, isDirty } = useDirtyGuard<MenuFormState>({ current: { title, slug, items, mode, html }, original }, { host: window, translate: t });
-  useMenuRefresh({ menuId, state, isDirty, port, kit, navigate, t });
+  useMenuRefresh({ menuId, state, isDirty, hydrated, port, kit, navigate, t });
   // Render-time updates let Save and Copy reject stale feedback after a route change.
   const activeMenuIdRef = useRef(menuId);
   activeMenuIdRef.current = menuId;

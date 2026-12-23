@@ -354,3 +354,23 @@ it("keeps edits typed during a refresh and warns if the menu changes or disappea
   expect(result.current.title).toBe("Draft");
   expect(navigate).not.toHaveBeenCalled();
 });
+
+it.each([false, true])("queues a refresh only for the route that was loading (leave=%s)", async (leave) => {
+  const refreshed = { ...MENU, title: "Updated", version: 2 };
+  const other = { ...MENU, id: "m2", slug: "other", title: "Other" };
+  const initial = Promise.withResolvers<{ menu: typeof MENU }>();
+  const port = createFakeMenusPort({ menus: [refreshed, other] });
+  const getMenu = vi.spyOn(port, "getMenu").mockReturnValueOnce(initial.promise);
+  const dependencies = { port, navigate: vi.fn(), t: (key: string) => key, kit: stubKit() };
+  const { result, rerender } = renderHook(({ menuId }) => useMenuEditor({ menuId, dependencies }), { initialProps: { menuId: MENU.id } });
+  await waitFor(() => expect(getMenu).toHaveBeenCalledOnce());
+  act(() => {
+    publishContentRefresh({ resources: ["menus"] });
+    publishContentRefresh({ resources: ["menus"] });
+  });
+  expect(getMenu).toHaveBeenCalledOnce();
+  if (leave) rerender({ menuId: other.id });
+  await act(async () => initial.resolve({ menu: MENU }));
+  await waitFor(() => expect(result.current.menu).toEqual(leave ? other : refreshed));
+  expect(getMenu.mock.calls).toEqual([[{ id: MENU.id }], [{ id: leave ? other.id : MENU.id }]]);
+});
