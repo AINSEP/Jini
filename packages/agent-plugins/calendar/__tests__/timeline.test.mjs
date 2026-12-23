@@ -1,0 +1,203 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import { setImmediate } from 'node:timers/promises';
+import { JSDOM } from 'jsdom';
+import { mountCalendar } from '../ui/calendar.mjs';
+import { renderCalendarFragment } from '../ui/fragment.mjs';
+import { daySpan, layoutDay } from '../ui/timeline.mjs';
+
+const html = await readFile(new URL('../ui/calendar.html', import.meta.url), 'utf8');
+const timed = (id, start, end, extra) => ({ id, title: id, start, end, allDay: false, etag: '1', ...extra });
+const span = (start, end, day = '2026-03-03') => daySpan({
+  start, end, minutes: (Date.parse(end + 'Z') - Date.parse(start + 'Z')) / 60_000,
+}, day);
+
+test('a span starts at the real minute and lasts as long as the event, clipped to its day', () => {
+  assert.deepEqual(span('2026-03-03T09:20:00', '2026-03-03T12:20:00'), { start: 560, end: 740 });
+  const [start, end] = ['2026-03-02T22:00:00', '2026-03-04T02:00:00'];
+  assert.deepEqual(span(start, end, '2026-03-02'), { start: 1320, end: 1440 });
+  assert.deepEqual(span(start, end, '2026-03-03'), { start: 0, end: 1440 });
+  assert.deepEqual(span(start, end, '2026-03-04'), { start: 0, end: 120 });
+  assert.deepEqual(span('2026-03-03T23:00:00', '2026-03-04T00:00:00'), { start: 1380, end: 1440 });
+});
+
+test('very short events keep a readable height without leaving the day', () => {
+  assert.deepEqual(span('2026-03-03T09:00:00', '2026-03-03T09:01:00'), { start: 540, end: 555 });
+  assert.deepEqual(span('2026-03-03T23:59:00', '2026-03-04T00:00:00'), { start: 1425, end: 1440 });
+});
+
+test('an event across the repeated hour is drawn with its elapsed length', () => {
+  // 01:30 summer time to 01:15 standard time is 45 minutes.
+  assert.deepEqual(daySpan({ start: '2026-11-01T01:30:00', end: '2026-11-01T01:15:00', minutes: 45 }, '2026-11-01'),
+    { start: 90, end: 135 });
+});
+
+const layout = (...spans) => layoutDay(spans.map(([start, end]) => ({ start, end })))
+  .map(({ column, width, columns }) => [column, width, columns]);
+
+test('overlapping events sit side by side and others keep the full width', () => {
+  // A long meeting, two that overlap it in turn, then one that only touches its end.
+  assert.deepEqual(layout([540, 720], [570, 600], [600, 690], [720, 780]),
+    [[0, 1, 2], [1, 1, 2], [1, 1, 2], [0, 1, 1]]);
+  // Three at once; a later one in the same group widens over the columns that are free.
+  assert.deepEqual(layout([0, 120], [0, 60], [0, 60], [60, 120]), [[0, 1, 3], [1, 1, 3], [2, 1, 3], [1, 2, 3]]);
+  assert.deepEqual(layout(), []);
+});
+
+test('no two overlapping events share a column', () => {
+  const spans = Array.from({ length: 60 }, (_, i) => ({ start: (i * 37) % 600, end: (i * 37) % 600 + 15 + (i * 53) % 200 }))
+    .sort((a, b) => a.start - b.start);
+  const placed = layoutDay(spans);
+  for (const [i, a] of placed.entries()) {
+    for (const b of placed.slice(i + 1)) {
+      if (a.start >= b.end || b.start >= a.end) continue;
+      assert.ok(a.column + a.width <= b.column || b.column + b.width <= a.column, JSON.stringify([a, b]));
+    }
+  }
+});
+
+test('the fragment lays out calendar and host events together, in time order and in the calendar zone', () => {
+  const fragment = JSDOM.fragment(renderCalendarFragment({
+    today: '2026-03-03', view: 'day', timeZone: 'Europe/Berlin',
+    events: [timed('later', '2026-03-03T10:00:00Z', '2026-03-03T11:00:00Z'), timed('first', '2026-03-03T08:15:00Z', '2026-03-03T10:30:00Z')],
+    hostEvents: [{ id: 'post', title: 'post', start: '2026-03-03T09:00:00Z' }],
+  }));
+  const cards = [...fragment.querySelectorAll('.jini-calendar__timed > .jini-calendar__entry')];
+  assert.deepEqual(cards.map(({ dataset }) => [dataset.start, dataset.end, dataset.column, dataset.columns]),
+    [['555', '690', '0', '2'], ['600', '615', '1', '2'], ['660', '720', '1', '2']]);
+  assert.deepEqual(cards.map(card => card.querySelector('button').title), ['first', 'post', 'later']);
+  assert.doesNotMatch(fragment.querySelector('.jini-calendar__timed').innerHTML, /\sstyle=/);
+});
+
+test('month and list cards carry no time layout', () => {
+  for (const view of ['month', 'list']) {
+    const fragment = JSDOM.fragment(renderCalendarFragment({
+      today: '2026-03-03', view, timeZone: 'UTC', events: [timed('a', '2026-03-03T09:00:00Z', '2026-03-03T10:00:00Z')],
+    }));
+    assert.equal(fragment.querySelector('[data-start], .jini-calendar__label, .jini-calendar__timed'), null);
+  }
+});
+
+async function mount(t, { now = '2026-03-03T10:40:30Z', view = 'week', today, events = [], timeZone = 'UTC' } = {}) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.parse(now) });
+  const { window } = new JSDOM(html);
+  const root = window.document.querySelector('.jini-calendar');
+  Object.assign(root.dataset, { view }, today && { today });
+  // jsdom has no layout: give hour cells a height of 40px and every column a top of 0.
+  window.Element.prototype.getBoundingClientRect = function () {
+    return { top: 0, height: this.matches('[data-hour]') ? 40 : 0 };
+  };
+  const calls = [];
+  const app = mountCalendar({ root, invoke(name, input) { calls.push({ name, input }); return { events }; } },
+    { timeZone, locale: 'en-GB' });
+  t.after(() => { app.destroy(); window.close(); });
+  await app.ready;
+  const find = (selector) => root.querySelector(selector);
+  const line = () => find('.jini-calendar__now');
+  const minute = () => line().style.getPropertyValue('--jini-calendar-start');
+  const fire = (target, type, clientY) => target.dispatchEvent(
+    new window.MouseEvent(type, { bubbles: true, cancelable: true, clientY }));
+  return { app, root, window, calls, find, line, minute, fire };
+}
+
+test('the current-time line is on today in the calendar zone and moves each minute until destroyed', async (t) => {
+  const { app, root, line, minute } = await mount(t, { timeZone: 'Asia/Kolkata' });
+  assert.equal(root.querySelectorAll('.jini-calendar__now').length, 1);
+  assert.equal(line().closest('[data-day]').dataset.day, '2026-03-03');
+  assert.equal(minute(), String(16 * 60 + 10));
+  t.mock.timers.tick(29_999);
+  assert.equal(minute(), '970');
+  t.mock.timers.tick(1);
+  assert.equal(minute(), '971');
+  t.mock.timers.tick(60_000);
+  assert.equal(minute(), '972');
+  const kept = line();
+  app.destroy();
+  t.mock.timers.tick(600_000);
+  assert.equal(kept.style.getPropertyValue('--jini-calendar-start'), '972');
+});
+
+test('a page that returns to view updates the line at once', async (t) => {
+  const { window, minute } = await mount(t);
+  t.mock.timers.setTime(Date.parse('2026-03-03T14:05:00Z'));
+  window.document.dispatchEvent(new window.Event('visibilitychange'));
+  assert.equal(minute(), '845');
+});
+
+test('at midnight the line and today move to the next column without discarding an open form', async (t) => {
+  const { root, find, line, minute } = await mount(t, { now: '2026-03-03T23:59:30Z' });
+  find('[data-action="new"]').click();
+  find('[name=title]').value = 'Draft';
+  t.mock.timers.tick(30_000);
+  assert.equal(line().closest('[data-day]').dataset.day, '2026-03-04');
+  assert.equal(minute(), '0');
+  assert.equal(root.dataset.today, '2026-03-04');
+  assert.deepEqual([...root.querySelectorAll('[data-day][data-today="true"]')].map(cell => cell.dataset.day), ['2026-03-04']);
+  assert.equal(find('[name=title]').value, 'Draft');
+});
+
+test('a today set by the host stays put, and a range without the real day has no line', async (t) => {
+  const { root, line, find } = await mount(t, { now: '2026-03-03T23:59:30Z', today: '2026-03-03' });
+  t.mock.timers.tick(30_000);
+  assert.equal(root.dataset.today, '2026-03-03');
+  assert.equal(line().closest('[data-day]').dataset.day, '2026-03-04');
+  find('[data-action="next"]').click();
+  await setImmediate();
+  assert.equal(line(), null);
+});
+
+test('month view has no line', async (t) => {
+  const { line } = await mount(t, { view: 'month' });
+  assert.equal(line(), null);
+});
+
+const meeting = timed('meeting', '2026-03-03T09:00:00Z', '2026-03-03T12:00:00Z');
+
+test('mounting applies each card position and widens a day with side-by-side events', async (t) => {
+  const other = timed('other', '2026-03-03T09:30:00Z', '2026-03-03T10:00:00Z');
+  const { find } = await mount(t, { events: [meeting, other] });
+  const card = find('[data-start="570"]');
+  assert.equal(card.style.getPropertyValue('--jini-calendar-end'), '600');
+  assert.equal(card.style.getPropertyValue('--jini-calendar-column'), '1');
+  assert.equal(card.style.getPropertyValue('--jini-calendar-columns'), '2');
+  assert.ok(card.hasAttribute('data-placed'));
+  const tracks = find('.jini-calendar__grid').style.getPropertyValue('--jini-calendar-tracks');
+  assert.equal(tracks.match(/minmax\(10rem, 1fr\)/g).length, 1);
+  assert.equal(tracks.match(/minmax\(0(px)?, 1fr\)/g).length, 6);
+});
+
+test('dragging a long event by its middle moves it by the hours dragged', async (t) => {
+  const { find, calls, fire } = await mount(t, { events: [meeting] });
+  // Picked up in its 10:00 hour, dropped on another card's column at 14:00.
+  const card = find('[data-action="select"]');
+  fire(card, 'dragstart', 10.5 * 40);
+  fire(find('[data-day="2026-03-04"] [data-hour="0"]'), 'drop', 14.2 * 40);
+  assert.equal(calls[1].input.start, '2026-03-04T13:00:00');
+});
+
+test('dropping onto a card takes the hour under the pointer', async (t) => {
+  const other = timed('other', '2026-03-04T13:00:00Z', '2026-03-04T17:00:00Z');
+  const { find, calls, fire } = await mount(t, { events: [meeting, other] });
+  fire(find('[data-action="select"][data-index="0"]'), 'dragstart', 9.5 * 40);
+  fire(find('[data-action="select"][data-index="1"]'), 'drop', 15.5 * 40);
+  assert.equal(calls[1].input.start, '2026-03-04T15:00:00');
+});
+
+test('a new range opens near now; redrawing the same range keeps the reader position', async (t) => {
+  const later = timed('later', '2026-03-11T09:00:00Z', '2026-03-11T10:00:00Z');
+  const { find } = await mount(t, { events: [meeting, later] });
+  const grid = () => find('.jini-calendar__grid');
+  // An hour before 10:40, at 40px an hour.
+  assert.equal(grid().scrollTop, (9 + 40 / 60) * 40);
+  grid().scrollTop = 700;
+  find('[data-action="select"]').click();
+  assert.equal(grid().scrollTop, 700);
+  find('[data-action="next"]').click();
+  await setImmediate();
+  // The next week holds no today, so its first event leads.
+  assert.equal(grid().scrollTop, 9 * 40);
+  find('[data-action="next"]').click();
+  await setImmediate();
+  assert.equal(grid().scrollTop, 8 * 40);
+});

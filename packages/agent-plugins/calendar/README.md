@@ -68,11 +68,29 @@ publishes no changes: refresh an open page afterwards.
    default, the calendar uses the supplied locale or `navigator.language`. Where
    locale week data is unavailable, it uses Sunday for US locales and Monday
    elsewhere. Direct callers of `renderCalendarFragment` can pass the same
-   `locale` and `weekStart` options.
+   `locale` and `weekStart` options; after inserting day or week markup, they call
+   `placeTimeline(root)` from `ui/timeline.mjs` to position the timed events, which
+   otherwise read as a list. Positions are set through the CSSOM, so a policy that
+   refuses style attributes still works.
    The view picker shows the locale's words for day, week and month; set
-   `viewLabels` to replace any name, including `list`. Day and week views have an
-   hour axis, and a month cell with more than two events offers the rest in the
-   day view.
+   `viewLabels` to replace any name, including `list`. A month cell with more than
+   two events offers the rest in the day view.
+   Day and week views have an hour axis. A timed event starts at its start time
+   and is as tall as it is long; one shorter than 15 minutes, including a host
+   event without an end, is drawn 15 minutes tall. An event that continues past
+   midnight is split at each day's edge. Times are wall-clock times in the
+   calendar's zone, so on a day when clocks change the height follows the axis
+   labels, not the elapsed time (an event that ends at or before its starting
+   wall time, in the repeated hour, uses the elapsed time). Overlapping events sit
+   side by side; a day with overlaps gets wider and the grid scrolls sideways if
+   needed. A red line (`--jini-danger`) marks the current time on today's column
+   and moves every minute. Unless the host sets `data-today`, today's highlight
+   moves at midnight too. A newly shown range opens an hour before now if it holds
+   today, else at its first timed event, else at 08:00; the date and all-day events
+   stay above the hours. In a week view 24rem wide or narrower there is no time
+   scale: each day lists its events in time order, without the line.
+   Dropping a dragged event on the hours moves it by the hours dragged and keeps
+   its minutes.
    To show events the host owns (scheduled publications, say), pass
    `hostEvents(range)`, returning `{ id, title, start, end?, allDay? }` items (or
    a promise of them) for `range.start` to `range.end`, and `openHostEvent(id)`.

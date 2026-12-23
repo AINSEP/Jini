@@ -253,10 +253,10 @@
 /* An hour grid: a card's top and height are its time, its column is its share of an overlap. */
 .jini-calendar__timed > .jini-calendar__entry[data-placed] {
   position: absolute;
-  inset-block-start: calc(var(--jini-calendar-start) / 60 * var(--jini-calendar-hour));
-  block-size: calc((var(--jini-calendar-end) - var(--jini-calendar-start)) / 60 * var(--jini-calendar-hour));
-  inset-inline-start: calc(var(--jini-calendar-column) / var(--jini-calendar-columns) * 100%);
-  inline-size: calc(var(--jini-calendar-width) / var(--jini-calendar-columns) * 100% - .0625rem);
+  inset-block-start: calc(var(--jini-calendar-start, 0) / 60 * var(--jini-calendar-hour));
+  block-size: calc((var(--jini-calendar-end, 0) - var(--jini-calendar-start, 0)) / 60 * var(--jini-calendar-hour));
+  inset-inline-start: calc(var(--jini-calendar-column, 0) / var(--jini-calendar-columns, 1) * 100%);
+  inline-size: calc(var(--jini-calendar-width, 1) / var(--jini-calendar-columns, 1) * 100% - .0625rem);
   margin: 0;
 }
 .jini-calendar__timed > .jini-calendar__entry > button.jini-calendar__event {
@@ -275,7 +275,7 @@
 .jini-calendar__now {
   position: absolute;
   inset-inline: 0;
-  inset-block-start: calc(var(--jini-calendar-start) / 60 * var(--jini-calendar-hour));
+  inset-block-start: calc(var(--jini-calendar-start, 0) / 60 * var(--jini-calendar-hour));
   border-block-start: .125rem solid var(--jini-danger, #d93025);
   margin-block-start: -.0625rem;
   pointer-events: none;
