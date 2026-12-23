@@ -47,7 +47,7 @@ it('strips unsafe or remote image sources and active CSS before calling the Word
     expect(fetch).not.toHaveBeenCalled();
     const zip = await JSZip.loadAsync(bytes);
     const relationships = await zip.file('word/_rels/document.xml.rels')!.async('string');
-    expect(relationships).not.toMatch(/example\.invalid|file:/u);
+    expect(relationships).not.toMatch(/example\.invalid\/(?:style|remote)|file:/u);
     expect(Object.keys(zip.files).filter(path => path.startsWith('word/media/') && !path.endsWith('/'))).toEqual([]);
     const imported = await readDocxHtml({ bytes });
     expect(imported).toContain('Visible');
@@ -55,6 +55,18 @@ it('strips unsafe or remote image sources and active CSS before calling the Word
   } finally {
     fetch.mockRestore();
   }
+});
+
+it('keeps web links and rgb colors in an exported document and drops script links', async () => {
+  const html = '<p><a href="https://example.invalid/link">Web</a><a href="mailto:someone@example.invalid">Mail</a>'
+    + '<a href="javascript:alert(1)">Script</a><span style="color: rgb(207, 63, 73)">Red</span></p>';
+  const { bytes } = await docxExporter.write({ document: { html }, limits: {} });
+  const zip = await JSZip.loadAsync(bytes);
+  const relationships = await zip.file('word/_rels/document.xml.rels')!.async('string');
+  expect(relationships).toContain('https://example.invalid/link');
+  expect(relationships).toContain('mailto:someone@example.invalid');
+  expect(relationships).not.toContain('javascript:');
+  expect(await zip.file('word/document.xml')!.async('string')).toMatch(/cf3f49/iu);
 });
 
 it('removes an unsafe hyperlink supplied directly in Word relationships', async () => {
