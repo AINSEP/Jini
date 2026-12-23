@@ -57,6 +57,22 @@ describe('vendor-key stream', () => {
     expect(stream.push('the s')).toBe('the ');
   });
 
+  it('releases a trailing letter at once when no key can start there', () => {
+    const stream = createStreamingRedactor({ vendorKeys: true });
+    expect(stream.push('Community garden guide')).toBe('Community garden guide');
+    expect(stream.push(' ta')).toBe(' ta');
+    expect(stream.push('sk')).toBe('sk');
+  });
+
+  it.each(['x', '-', '_', '.', '='])('matches the batch result at every split with every key stuck to %j', (before) => {
+    const input = keys.map(key => `${before}${key}`).join(' ');
+    const expected = redactVendorKeys({ text: input });
+    for (let at = 0; at <= input.length; at += 1) {
+      expect(run([input.slice(0, at), input.slice(at)]).join('')).toBe(expected);
+    }
+    expect(run([...input]).join('')).toBe(expected);
+  });
+
   it('marks an oversized candidate once, drops the rest of it, then resumes', () => {
     const pieces = run([...`x sk-${'q'.repeat(40)} done`], { maxHold: 16 });
     expect(pieces.join('')).toBe('x [REDACTED:credential] done');
