@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { jobColumns } from './columns-system.js';
 import { formatTime } from './model.js';
 import { Failure, RowList, columnContext, timeQuery, type Context } from './row-list.js';
-import { useRead } from './use-read.js';
+import { useRead, type ReadHooked } from './use-read.js';
 
 type Card = ObservabilityCardProps<ReactNode>;
 
@@ -32,11 +32,12 @@ function statusOf({ recording, truncated }: JobTotals, translate: (key: string) 
   ].join(' ');
 }
 
-export function JobCounts(context: Context) {
+export function JobCounts(context: Context & ReadHooked) {
+  const { useReadHook = useRead } = context;
   const { translate, Card } = context.slots;
   // The backlog has no row limit, so the query's is left out.
   const { limit: _, ...query } = timeQuery(context.scope);
-  const { value, error, retry } = useRead(() => context.data.readJobTotals!(query), context.scope);
+  const { value, error, retry } = useReadHook(() => context.data.readJobTotals!(query), context.scope);
   if (error !== undefined) return <Failure failure={error} retry={retry} translate={translate} />;
   if (value === undefined) return <p role="status" className="jini-obs-empty">{translate('Loading')}</p>;
   const status = statusOf(value, translate);
@@ -48,8 +49,9 @@ export function JobCounts(context: Context) {
   );
 }
 
-export function JobRuns(context: Context) {
-  const state = useRead(() => context.data.readJobs!(timeQuery(context.scope)), context.scope);
+export function JobRuns(context: Context & ReadHooked) {
+  const { useReadHook = useRead } = context;
+  const state = useReadHook(() => context.data.readJobs!(timeQuery(context.scope)), context.scope);
   return <RowList state={state} context={context} specs={jobColumns(columnContext(context))}
     rowKey={row => `${row.jobId}/${row.attempt}`} text={{ caption: 'Jobs', empty: 'No jobs in this time range.' }} />;
 }

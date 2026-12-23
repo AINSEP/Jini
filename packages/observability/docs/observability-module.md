@@ -5,7 +5,8 @@ the records and answers the reads. The server part opens the store, samples the 
 event-loop freezes over 500 ms and, when the app asks, exports. It installs no crash handler, so the app calls
 `fatal` from its own, and a computer waking from sleep may be saved as one long freeze. The routes serve the
 reader, clear it and accept browser measurements; they check no sign-in themselves. The browser part records page
-figures, the page shows the reads, and the assistant has a tool for each. No ready-made exporter ships. The older
+figures, the page shows the reads, and the assistant has a tool for each. The ready-made exporter is
+`createOtlpExporter` in `@jini-ai/provider-plugins`. The older
 browser ingress and timing routes are marked deprecated. The setup guide is in the
 [package README](../README.md#set-up-observability).
 
@@ -286,18 +287,24 @@ one uses the same reader and the same access check as the page, and is left out 
 
 ## What export sends
 
-"Names and numbers only" is true of everything that sends, not only of `ObservabilityExporter`:
+An error goes with its type, code, message and stack. Message and stack pass through `redactErrorText`,
+the function the store saves them with, which hides keys, email addresses, phone numbers and home folder
+paths. Everything else is names and numbers. That is true of everything that sends, not only of
+`ObservabilityExporter`:
 
-1. **Sentry** sends no message text.
-2. **OpenTelemetry** sends no cost, and sends model, tool names and token counts only as its `aiFields` option
-   allows.
-3. **Both** send only a fixed list of attribute names, and leave out a value that does not look like a name from
-   code.
-4. **The module's exporter** is handed records built from closed field lists, never the error itself. The two
-   adapters above are still handed the whole error and choose from it.
-5. **Native crash uploads** contain process memory. They cannot meet the rule and are not offered.
+1. **The module's exporter** is handed records built from closed field lists, never the error itself. An
+   error's message and stack are `null` when the app saves no error text.
+2. **The Sentry and OpenTelemetry adapters** are handed the whole error and mask it before anything leaves.
+   They cannot see the store's `errorText` setting, so they always send the masked text.
+3. **OpenTelemetry** sends no cost, and sends model, tool names and token counts only as its `aiFields`
+   option allows.
+4. **Attributes** are a fixed list, and a value that does not look like a name from code is left out. The
+   computer's name is not sent.
+5. **Native crash uploads** contain process memory, so the rule cannot hold for them. They are off unless
+   the Sentry adapter is given `nativeCrashUpload: true`.
 6. **The Langfuse adapter** sends prompts and replies when capture is full. It is a separate choice that says so.
-7. Tests put a secret, a prompt, an email and an address into the inputs, and find none of them in what is sent.
+7. Tests put a secret, a prompt, an email, a phone number and a home path into the inputs, and find none
+   of them in what is sent.
 
 Secrets for these services are passed in through `resolveCredential`. Settings hold only their names, and an
 address with a user name, password, query string or fragment is refused.
@@ -318,8 +325,10 @@ address with a user name, password, query string or fragment is refused.
 
 ## Known limits of the types
 
-- Export records have no field for a message, prompt or contact, but a type cannot stop someone putting
-  such text into a name. The code that builds them needs tests for that.
+- Export records have no field for a prompt or contact, but a type cannot stop someone putting such text
+  into a name. The code that builds them needs tests for that.
+- Masking catches keys, email addresses, phone numbers and home folder paths. A library that quotes user
+  input inside its own error message would still have that input sent.
 - The module reports tokens and no cost. The older `AiTraceTotals.costUsd` and agent-run `costUsd` types are
   unchanged; the browser route and the SQLite trace no longer keep them, and the trace's `cost_usd` and
   `cost_source` columns stay empty.
@@ -332,8 +341,9 @@ address with a user name, password, query string or fragment is refused.
 ## Decisions
 
 1. No cost anywhere for now: nothing estimates it, stores it for the module, shows it or sends it. Tokens only.
-2. The error's message and code are saved on this computer. One function hides private details, called in one
-   place, just before saving. Exports never get error text.
+2. The error's message and code are saved on this computer. One function hides private details before
+   saving. Exports carry the message and stack too, masked by the same function, so an error can be read
+   where it is sent. An app that saves no error text exports none.
 3. Exports carry the AI model, tool names and tokens, as far as the host's `AiExportFields` allows.
 4. Old entry points stay where they are, unchanged, and are marked `@deprecated` once their replacement
    exists. Nothing is re-exported, except that `@jini-ai/diagnostics` forwards to this

@@ -146,11 +146,12 @@ function Detail({ shape, row }: { shape: Shape; row: number }) {
   );
 }
 
-function DefaultTable(props: ObservabilityTableProps) {
+function DefaultTable(props: ObservabilityTableProps & { useFitHook?: typeof useFit | undefined }) {
+  const { useFitHook = useFit } = props;
   const translate = useContext(TranslateContext);
   const [opened, setOpened] = useState<string | undefined>(undefined);
   const { data, columns, caption, emptyText } = props;
-  const { box, level } = useFit(Math.max(0, ...columns.map(spec => spec.dropOrder ?? 0)));
+  const { box, level } = useFitHook(Math.max(0, ...columns.map(spec => spec.dropOrder ?? 0)));
   const shape: Shape = { ...props, translate, level, scales: columnScales({ columns, rows: data.rows }) };
   // Without the host's keys, a row is known by what it holds, so a changed row closes.
   const keys = props.rowKeys ?? data.rows.map(cells => JSON.stringify(cells));

@@ -4,7 +4,7 @@ import { freezeColumns, memoryColumns, startupColumns } from './columns-system.j
 import { formatTime } from './model.js';
 import { RowList, columnContext, timeQuery, type Context } from './row-list.js';
 import { memoryByRole, memoryChart, processorChart } from './series.js';
-import { useRead, type ReadState } from './use-read.js';
+import { useRead, type ReadHooked, type ReadState } from './use-read.js';
 
 const POINTS = 60;
 const MINUTE = 60_000;
@@ -33,9 +33,10 @@ function ResourceCharts({ state, context }: { state: ReadState<{ rows: readonly 
   );
 }
 
-export function Memory(context: Context) {
+export function Memory(context: Context & ReadHooked) {
+  const { useReadHook = useRead } = context;
   const { limit: _, ...query } = timeQuery(context.scope);
-  const state = useRead(() => context.data.readResourceSeries!({ ...query, bucketMs: bucketMsFor(context.scope) }), context.scope);
+  const state = useReadHook(() => context.data.readResourceSeries!({ ...query, bucketMs: bucketMsFor(context.scope) }), context.scope);
   const { value, ...rest } = state;
   const summary = value === undefined ? rest : { ...rest, value: { ...value, rows: memoryByRole(value.rows) } };
   return (
@@ -47,14 +48,16 @@ export function Memory(context: Context) {
   );
 }
 
-export function Freezes(context: Context) {
-  const state = useRead(() => context.data.readFreezes!(timeQuery(context.scope)), context.scope);
+export function Freezes(context: Context & ReadHooked) {
+  const { useReadHook = useRead } = context;
+  const state = useReadHook(() => context.data.readFreezes!(timeQuery(context.scope)), context.scope);
   return <RowList state={state} context={context} specs={freezeColumns(columnContext(context))}
     rowKey={row => `${row.role}/${row.at}`} text={{ caption: 'Freezes', empty: 'No freezes in this time range.' }} />;
 }
 
-export function Startup(context: Context) {
-  const state = useRead(() => context.data.readStartupSteps!(timeQuery(context.scope)), context.scope);
+export function Startup(context: Context & ReadHooked) {
+  const { useReadHook = useRead } = context;
+  const state = useReadHook(() => context.data.readStartupSteps!(timeQuery(context.scope)), context.scope);
   return <RowList state={state} context={context} specs={startupColumns(columnContext(context))}
     rowKey={row => `${row.launchId}/${row.role}/${row.step}/${row.name}/${row.startedAt}`}
     text={{ caption: 'Start-up steps', empty: 'No start-up was recorded in this time range.' }} />;

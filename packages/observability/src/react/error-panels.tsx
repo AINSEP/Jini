@@ -4,7 +4,7 @@ import type { ErrorGroupRow, ErrorOccurrenceRow, ObservabilityRows } from '@jini
 import { place, titleOf } from './columns.js';
 import { formatTime, type ColumnSpec } from './model.js';
 import { Failure, RowList, timeQuery, type Context, type ListText } from './row-list.js';
-import { useRead, type ReadState } from './use-read.js';
+import { useRead, type ReadHooked, type ReadState } from './use-read.js';
 
 const LISTED = 20;
 
@@ -34,11 +34,11 @@ export function ErrorList({ context, state, specs, text }: {
   );
 }
 
-function Occurrences({ context, group, close }: { context: Context; group: ErrorGroupRow; close: () => void }) {
+function Occurrences({ context, group, close, useReadHook = useRead }: ReadHooked & { context: Context; group: ErrorGroupRow; close: () => void }) {
   const { translate } = context.slots;
   const back = useRef<HTMLButtonElement>(null);
   useEffect(() => { back.current?.focus(); }, []);
-  const state = useRead(
+  const state = useReadHook(
     () => context.data.readErrorOccurrences!({ ...timeQuery(context.scope), limit: LISTED, groupId: group.groupId }),
     context.scope,
   );

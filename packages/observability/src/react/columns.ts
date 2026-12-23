@@ -122,9 +122,13 @@ export function errorColumns({ locale }: ColumnContext, { origin = false }: { or
   ];
 }
 
+/** The reason the store gives a launch that never recorded a stop. */
+export const ENDED_UNEXPECTEDLY = 'ended_unexpectedly';
+
 export function crashColumns({ translate, locale }: ColumnContext): readonly ColumnSpec<ProcessCrashRow>[] {
   return [
-    { label: 'Reason', primary: true, value: row => row.reason ?? translate('not known') },
+    { label: 'Reason', primary: true,
+      value: row => (row.reason === ENDED_UNEXPECTEDLY ? translate('Ended unexpectedly') : row.reason ?? translate('not known')) },
     { label: 'Process', dropOrder: 3, value: row => row.role },
     { label: 'Error', value: row => (row.errorType === null ? null : titleOf(row.errorType, row.message)) },
     { label: 'Where', dropOrder: 4, value: row => place(row.locations[0]) },

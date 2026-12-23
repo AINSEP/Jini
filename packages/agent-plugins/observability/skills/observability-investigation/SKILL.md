@@ -87,8 +87,10 @@ Export is off until a person turns it on. You cannot turn it on with these tools
    names, tokens).
 3. Never ask for a secret in chat and never put one in a setting. Settings hold the secret's name.
    An address with a user name, password, query string or fragment is refused.
-4. What is sent is names and numbers: no message text, no prompts or replies, no cost. The name of
-   the agent always goes with AI work.
+4. Errors go with their message and stack, with keys, email addresses, phone numbers and home folder
+   paths masked. A library that quotes something a person typed in its own error message still has
+   that text sent. Prompts, replies and cost are never sent. Everything else is names and numbers,
+   and the name of the agent always goes with AI work.
 5. A service that records AI conversations, such as Langfuse, is a separate choice. It sends prompts
    and replies when the app captures everything. Say so before anyone chooses it.
 6. Check the result with `observability_read_export_status`: the last attempt, the host, the error

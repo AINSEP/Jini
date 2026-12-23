@@ -105,10 +105,10 @@ export type ObservabilityExportHeader = { readonly value: string } | { readonly 
 /** Where to send. A credential is named, never carried, so settings can be shown and saved: no read of
  * them can give a secret back. The secret itself comes only from the factory's `resolveCredential`. */
 export interface ObservabilityExportTarget {
-  /** The factory refuses, before sending anything, an address with a user name, password, query string
-   * or fragment, and its error does not repeat the address. `http://` is allowed only for localhost,
-   * 127.0.0.1 and [::1]; anywhere else it must be `https://`. It cannot recognise a secret in the
-   * path, so a service that puts one there must take it through `credentialRef`. */
+  /** An address with a user name, password, query string or fragment is refused before the factory is
+   * called, and the error does not repeat the address. `http://` is allowed only for localhost,
+   * 127.0.0.1 and [::1]; anywhere else it must be `https://`. A secret in the path cannot be
+   * recognised, so a service that puts one there must take it through `credentialRef`. */
   readonly endpoint: string;
   /** Extra headers by name. A header names a stored secret (`credentialRef`). Only `accept`,
    * `content-type`, `user-agent`, `x-axiom-dataset`, `x-honeycomb-dataset` and `x-scope-orgid` may

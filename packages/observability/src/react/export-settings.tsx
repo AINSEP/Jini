@@ -136,9 +136,11 @@ function useSave(onSave: ExportSettingsControl['onSave']) {
   return { state, save, reset: () => setState({ busy: false }) };
 }
 
-function SettingsForm({ value, onSave, translate }: ExportSettingsControl & { translate: Translate }) {
+function SettingsForm({ value, onSave, translate, useSaveHook = useSave }: ExportSettingsControl & {
+  translate: Translate; useSaveHook?: typeof useSave | undefined;
+}) {
   const [draft, setDraft] = useState(() => draftOf(value));
-  const { state, save, reset } = useSave(onSave);
+  const { state, save, reset } = useSaveHook(onSave);
   const change = (part: Partial<Draft>) => {
     setDraft(current => ({ ...current, ...part }));
     reset();

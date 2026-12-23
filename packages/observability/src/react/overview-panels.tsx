@@ -6,7 +6,7 @@ import { errorColumns, slowestColumns } from './columns.js';
 import { ErrorList } from './error-panels.js';
 import { ENOUGH_SAMPLES } from './model.js';
 import { Failure, RowList, columnContext, timeQuery, type Context } from './row-list.js';
-import { useRead } from './use-read.js';
+import { useRead, type ReadHooked } from './use-read.js';
 
 const LISTED = 5;
 
@@ -31,9 +31,10 @@ function shownAs({ bad, of, cut }: Counted, { translate, locale }: Words): Shown
 function countCard<Value>({ title, load, count }: {
   title: string; load: (context: Context) => Promise<Value>; count: (value: Value) => Counted;
 }) {
-  return function CountCard(context: Context) {
+  return function CountCard(context: Context & ReadHooked) {
+    const { useReadHook = useRead } = context;
     const { translate, Card } = context.slots;
-    const { value, error, retry } = useRead(() => load(context), context.scope);
+    const { value, error, retry } = useReadHook(() => load(context), context.scope);
     if (error !== undefined) {
       return (
         <div className="jini-obs-card-failed">
@@ -95,8 +96,9 @@ function Heading({ text, translate }: { text: string; translate: (key: string) =
 }
 
 /** The slowest of those called often enough to have a slow figure at all. */
-export function Slowest(context: Context) {
-  const state = useRead(async () => {
+export function Slowest(context: Context & ReadHooked) {
+  const { useReadHook = useRead } = context;
+  const state = useReadHook(async () => {
     const report = await context.data.readTimings!(timeQuery(context.scope));
     const rows = report.rows.filter(row => row.count >= ENOUGH_SAMPLES).sort((left, right) => right.p95Ms - left.p95Ms);
     // The errors list below says whether recording is on; one such line is enough.
@@ -112,8 +114,9 @@ export function Slowest(context: Context) {
   );
 }
 
-export function LatestErrors(context: Context) {
-  const state = useRead(async () => {
+export function LatestErrors(context: Context & ReadHooked) {
+  const { useReadHook = useRead } = context;
+  const state = useReadHook(async () => {
     const report = await context.data.readErrorGroups!({ ...timeQuery(context.scope), limit: LISTED });
     // The list is the latest few by design, so a cut one is not news.
     return { ...report, truncated: false };

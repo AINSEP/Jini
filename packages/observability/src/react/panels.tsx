@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import type { AiTotalsRow, ObservabilityPageData, ObservabilityPanel } from '@jini-ai/core/contracts/observability-module';
 import type { ErrorOrigin } from '@jini-ai/core/contracts/observability';
-import { aiModelColumns, crashColumns, errorColumns, tokenColumns } from './columns.js';
+import { ENDED_UNEXPECTEDLY, aiModelColumns, crashColumns, errorColumns, tokenColumns } from './columns.js';
 import { JobCounts, JobRuns } from './job-panels.js';
 import type { PageTab } from './model.js';
 import { LatestErrors, OVERVIEW_READS, OverviewCounts, Slowest } from './overview-panels.js';
@@ -14,18 +14,20 @@ import { ExportSettingsPanel } from './export-settings.js';
 import { Freezes, Memory, Startup } from './process-panels.js';
 import { RowList, columnContext, timeQuery, type Context } from './row-list.js';
 import { OutsideCalls, Queries, Requests, Tools } from './timing-panels.js';
-import { useRead } from './use-read.js';
+import { useRead, type ReadHooked } from './use-read.js';
 
 const modelKey = (row: AiTotalsRow) => JSON.stringify([row.agentId, row.provider, row.model]);
 
-function Models(context: Context) {
-  const state = useRead(() => context.data.readAiTotals!(timeQuery(context.scope)), context.scope);
+function Models(context: Context & ReadHooked) {
+  const { useReadHook = useRead } = context;
+  const state = useReadHook(() => context.data.readAiTotals!(timeQuery(context.scope)), context.scope);
   return <RowList state={state} context={context} specs={aiModelColumns(columnContext(context))} rowKey={modelKey}
     text={{ caption: 'AI models', empty: 'No AI runs in this time range.' }} />;
 }
 
-function Tokens(context: Context) {
-  const state = useRead(() => context.data.readAiTotals!(timeQuery(context.scope)), context.scope);
+function Tokens(context: Context & ReadHooked) {
+  const { useReadHook = useRead } = context;
+  const state = useReadHook(() => context.data.readAiTotals!(timeQuery(context.scope)), context.scope);
   return <RowList<AiTotalsRow> state={state} context={context} specs={tokenColumns()} rowKey={modelKey}
     text={{ caption: 'Tokens by model', empty: 'No AI runs in this time range.' }} />;
 }
@@ -34,9 +36,9 @@ function Tokens(context: Context) {
 const BROWSER_ORIGINS: readonly ErrorOrigin[] = ['page', 'window'];
 
 /** Each list asks for its own side, so the row limit and "there are more rows" are about that list. */
-function Errors({ context, browser }: { context: Context; browser: boolean }) {
+function Errors({ context, browser, useReadHook = useRead }: ReadHooked & { context: Context; browser: boolean }) {
   const side = browser ? { origins: BROWSER_ORIGINS } : { excludeOrigins: BROWSER_ORIGINS };
-  const state = useRead(() => context.data.readErrorGroups!({ ...timeQuery(context.scope), ...side }), context.scope);
+  const state = useReadHook(() => context.data.readErrorGroups!({ ...timeQuery(context.scope), ...side }), context.scope);
   return <ErrorList state={state} context={context}
     specs={errorColumns(columnContext(context), { origin: !browser })}
     text={{ caption: browser ? 'Browser errors' : 'Server errors', empty: browser ? 'No browser errors in this time range.' : 'No server errors in this time range.' }} />;
@@ -45,10 +47,17 @@ function Errors({ context, browser }: { context: Context; browser: boolean }) {
 const BrowserErrors = (context: Context) => <Errors context={context} browser />;
 const ServerErrors = (context: Context) => <Errors context={context} browser={false} />;
 
-function Crashes(context: Context) {
-  const state = useRead(() => context.data.readCrashes!(timeQuery(context.scope)), context.scope);
-  return <RowList state={state} context={context} specs={crashColumns(columnContext(context))} rowKey={row => row.crashId}
-    text={{ caption: 'Crashes', empty: 'No crashes in this time range.' }} />;
+function Crashes(context: Context & ReadHooked) {
+  const { useReadHook = useRead } = context;
+  const state = useReadHook(() => context.data.readCrashes!(timeQuery(context.scope)), context.scope);
+  const ended = state.value?.rows.some(row => row.reason === ENDED_UNEXPECTEDLY) ?? false;
+  return (
+    <>
+      <RowList state={state} context={context} specs={crashColumns(columnContext(context))} rowKey={row => row.crashId}
+        text={{ caption: 'Crashes', empty: 'No crashes in this time range.' }} />
+      {ended ? <p className="jini-obs-note">{context.slots.translate('A forced quit or a killed development server also counts as ended unexpectedly.')}</p> : null}
+    </>
+  );
 }
 
 interface ModulePanel extends ObservabilityPanel<ReactNode> {

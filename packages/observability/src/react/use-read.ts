@@ -11,6 +11,11 @@ export interface ReadState<T> {
 
 /** `key` says what is asked. The read itself is not watched, so a host that builds `data` on every
  * render does not start a request loop. */
+/** How a component is given its read hook, so a test or a host can supply its own. */
+export interface ReadHooked {
+  readonly useReadHook?: typeof useRead | undefined;
+}
+
 export function useRead<T>(read: () => Promise<T>, key: unknown): ReadState<T> {
   const latest = useRef(read);
   latest.current = read;

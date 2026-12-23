@@ -51,13 +51,20 @@ function RangeControls({ time, translate }: { time: ReturnType<typeof useScope>;
   );
 }
 
-export function ObservabilityPage(props: ObservabilityPageProps) {
+function settingsControl(control: ObservabilityPageProps['exportSettings'], translate: (key: string) => string) {
+  return control === undefined ? undefined : { ...control, translate };
+}
+
+export function ObservabilityPage(props: ObservabilityPageProps & {
+  useAddressHook?: typeof useAddress | undefined; useScopeHook?: typeof useScope | undefined;
+}) {
+  const { useAddressHook = useAddress, useScopeHook = useScope } = props;
   const { data, locale } = props;
   const slots = pageSlots(props.slots);
   const { translate } = slots;
   const tabs = resolveTabs(moduleTabs({ data, translate, settings: props.exportSettings !== undefined }), props);
-  const [address, openTab] = useAddress(props);
-  const time = useScope(props);
+  const [address, openTab] = useAddressHook(props);
+  const time = useScopeHook(props);
   const ids = useId();
   const { tab, panel } = openTarget(tabs, address);
   if (tab === undefined || panel === undefined) return <p className="jini-obs jini-obs-empty">{translate('Nothing is recorded here to show.')}</p>;
@@ -65,7 +72,7 @@ export function ObservabilityPage(props: ObservabilityPageProps) {
   const panelId = `${ids}-panel`;
   const split = tab.split === true && tab.panels.length > 1;
   const shown = tab.split === true ? [panel] : tab.panels;
-  const settings = props.exportSettings === undefined ? undefined : { ...props.exportSettings, translate };
+  const settings = settingsControl(props.exportSettings, translate);
   return (
     <TranslateContext.Provider value={translate}>
       <LocaleContext.Provider value={locale}>
