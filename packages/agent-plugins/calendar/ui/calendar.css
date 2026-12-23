@@ -13,6 +13,8 @@
   --jini-calendar-accent: var(--jini-accent, var(--jini-primary, LinkText));
   --jini-calendar-on-accent: var(--jini-on-accent, var(--jini-primary-ink, HighlightText));
   --jini-calendar-soft: color-mix(in srgb, var(--jini-calendar-accent) 9%, var(--jini-calendar-base));
+  /* Stronger than today's column, so a card's box stays visible there. */
+  --jini-calendar-card: color-mix(in srgb, var(--jini-calendar-accent) 18%, var(--jini-calendar-base));
   --jini-calendar-hour: calc(4 * var(--jini-space-4, 1rem));
   container-type: inline-size;
   color: var(--jini-calendar-ink);
@@ -210,7 +212,7 @@
   margin-top: var(--jini-space-1, .25rem);
 }
 .jini-calendar button.jini-calendar__event {
-  background: var(--jini-calendar-soft);
+  background: var(--jini-calendar-card);
   color: var(--jini-calendar-accent);
   text-align: start;
   flex: 1;

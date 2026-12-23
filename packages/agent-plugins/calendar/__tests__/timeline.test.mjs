@@ -22,6 +22,14 @@ test('a span starts at the real minute and lasts as long as the event, clipped t
   assert.deepEqual(span('2026-03-03T23:00:00', '2026-03-04T00:00:00'), { start: 1380, end: 1440 });
 });
 
+test('event cards are filled differently from the today column they sit on', async () => {
+  const css = await readFile(new URL('../ui/calendar.css', import.meta.url), 'utf8');
+  const fill = (selector) => css.split(`\n${selector} {`)[1].split('}')[0].match(/background: ([^;]+);/)[1];
+  assert.notEqual(fill('.jini-calendar button.jini-calendar__event'),
+    fill('.jini-calendar__day[data-today="true"]:not([data-outside="true"])'));
+  assert.match(css, /--jini-calendar-card: color-mix\(/);
+});
+
 test('very short events keep a readable height without leaving the day', () => {
   assert.deepEqual(span('2026-03-03T09:00:00', '2026-03-03T09:01:00'), { start: 540, end: 555 });
   assert.deepEqual(span('2026-03-03T23:59:00', '2026-03-04T00:00:00'), { start: 1425, end: 1440 });
