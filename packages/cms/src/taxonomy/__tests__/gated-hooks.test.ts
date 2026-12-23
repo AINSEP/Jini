@@ -45,7 +45,8 @@ test("a repoint failure propagates before term updates or audit writes", async (
     taxonomyRevisionRepo: { insert: async (row) => { seen.push("revision"); return row; } },
   });
   await assert.rejects(hooks.executeMutation(await hooks.computePlan({})), { message: "storage failed" });
-  assert.deepEqual(seen, ["repoint"]);
+  // Planning reads the source term once, to check the merge target.
+  assert.deepEqual(seen, ["term-read", "repoint"]);
 });
 
 test("an absent source term still returns the repointed count without inventing a revision", async () => {

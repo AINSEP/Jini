@@ -244,7 +244,7 @@
     "description": "Teaches the assistant to draw bar, stacked bar, line, area, pie, donut and scatter charts in chat with the Apache ECharts chart provider: finding the chart components with search_components, the data shape each one takes, several series in one chart through the generic chart.spec entry, axis names and number formats, and what falls back to a table. Know-how only: no code, no MCP server; the ECharts provider plugin (charts-echarts) draws the charts and switches this plugin on and off.",
     "expectedDigests": {
       "plugin.json": "sha256-9a1df5d1da8dec27443b85b627683542bdbae567c071394fe29f8a57451b87f3",
-      "skills/charts-echarts/SKILL.md": "sha256-1f714a441aea1201b8c416e2f14c4f96e9494cf5877503958cd6c37797179760"
+      "skills/charts-echarts/SKILL.md": "sha256-3e9aaaf557fba8c29ac2d7c4a15b5843664db25b2aaab7bdf2c46c566cc41853"
     }
   },
   {
@@ -261,8 +261,8 @@
     "version": "0.7.47",
     "description": "Apache ECharts",
     "expectedDigests": {
-      "client/provider.js": "sha256-bf8cae1fec5d1cc75263d126bf700ccee27dde8b096011ab7edfd84a2bf15514",
-      "client/styles.css": "sha256-be5e0483f8883b44bf2319beed8ceefc7f26f74c3f2389efafb4c09aaf901d08",
+      "client/provider.js": "sha256-5ab272761f741262d77c0499ffa20e474e88e3e8bde9dec5392220e329025bd5",
+      "client/styles.css": "sha256-b2975a08219fcad7eebc30fd6337e5179d3349714d6730e7bc1c32421923dd67",
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
       "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-e72db37118aa6d857e3d06012ac7c95c8901bf3f74620f06c2ecdd6d579c2427",
@@ -291,7 +291,7 @@
     "description": "Teaches the assistant to draw bar, line and pie charts in chat with the Recharts chart provider: finding the chart components with search_components, the data shape each one takes, what Recharts draws and what falls back to a table, and the generic chart.spec entry for several series. Know-how only: no code, no MCP server; the Recharts provider plugin (charts-recharts) draws the charts and switches this plugin on and off.",
     "expectedDigests": {
       "plugin.json": "sha256-e7f3fa2fcf5d4bfa231d2d3eb303aca9bc89d70ea53a94c0d50fb5f0896b7d2b",
-      "skills/charts-recharts/SKILL.md": "sha256-84ce81aa6612f7ff2c85b05c555476cf5d550bfc6713cc86b692de4e9d5e708d"
+      "skills/charts-recharts/SKILL.md": "sha256-1feb8b9b845f35e9ce2865cd99d78d1f2ead5ec14c63c9cd9200732839b74967"
     }
   },
   {
@@ -308,8 +308,8 @@
     "version": "0.7.47",
     "description": "Recharts",
     "expectedDigests": {
-      "client/provider.js": "sha256-4efe8397e334162bd0268c57d718f80f3deeaed7a0404f500ecd096de84142af",
-      "client/styles.css": "sha256-f4879c6f90dd11d7e5f549a3f663b9379d73272ed0c5c9205666183c77707062",
+      "client/provider.js": "sha256-053d0712c2529773e77d7aa75668a4fd984aeb7c895490707adddeacbbd4c96b",
+      "client/styles.css": "sha256-2e7506e1337306adacd2b5ac242bd0aa8d804d9da64eb3e38e71843b850e4c97",
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
       "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-e72db37118aa6d857e3d06012ac7c95c8901bf3f74620f06c2ecdd6d579c2427",
@@ -1515,7 +1515,7 @@
       "licenses/_opentelemetry_sdk-trace-node/package-license.json": "sha256-a9e210dd7a5ae500f89190574449fcfc99d2f9ad8a44bf83e4e81a889841af78",
       "licenses/_opentelemetry_semantic-conventions/LICENSE": "sha256-c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
       "licenses/_opentelemetry_semantic-conventions/package-license.json": "sha256-0ec80485a2d86ac074d8840badc0243f5c4481e542dfb9c3aa5d9dcbed96c386",
-      "server/index.mjs": "sha256-ad84a7ac541ef06f38856dae71ec55a6dfcf8b4fedf71eeecffae22f00a62e7c"
+      "server/index.mjs": "sha256-e7dcbcf7bb38de669a0d09aaeda33564df5535e7ea50deff6d405d2d77676fd0"
     }
   },
   {
@@ -1557,7 +1557,7 @@
       "licenses/_sentry_server-utils/LICENSE": "sha256-f3df0b92efcd9d8cc0de5a36c151569a12a647d65b851abbb696ef7b13dee10b",
       "licenses/_sentry_server-utils/LICENSE-SOURCE": "sha256-dabf27713f74b53ed1b4f6412fa417dfa1b757da97f94ea243bbdb05503c168d",
       "licenses/_sentry_server-utils/package-license.json": "sha256-fc86dcf64159ae72833f6c8655f0841c714aed8b67a241e76ca00a2bfb0bd9b7",
-      "server/index.mjs": "sha256-303543276626c12fd2eb875208a0234604f810f54bb3c136ea3e7b112c662d4e"
+      "server/index.mjs": "sha256-2e314f726ff59f116755e6f05907bd8fb78546b0d141fb21c057d3fe586125d1"
     }
   },
   {
@@ -1574,14 +1574,14 @@
     "version": "0.7.47",
     "description": "SQLite trace",
     "expectedDigests": {
-      "README.md": "sha256-5d3fe65abacfdffde09c5f4a73a42d076c84f644e441ede2a94c6bf8f146c782",
+      "README.md": "sha256-eb4b8ab7f6b8379491c69b40118632ae3685c05b28506b32af1299ce88a376cc",
       "licenses/_jini-ai_core/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_core/package-license.json": "sha256-02521a65755f24a9d5abdc9abad8d0aaf23a31a9cfb5c42cd63f02df98596498",
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
       "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-e72db37118aa6d857e3d06012ac7c95c8901bf3f74620f06c2ecdd6d579c2427",
-      "server/index.mjs": "sha256-ef0ac856eacfa27f208656d4b77db6cf174b47557eb9ea52390d319a7724988a",
-      "trace-run.mjs": "sha256-60644e7dc334cf944249acd91fa80f27df2cbff564acb27a289e13d775959eac"
+      "server/index.mjs": "sha256-aadaf29d3ac060923f27be0b2cb33cb71314feb0d3fa6ad3d9c0a629327b5cdd",
+      "trace-run.mjs": "sha256-79fbd2d77f798621a8829a489a6d2757226e3c67ac5dfd36063a04043534cbc5"
     }
   },
   {
@@ -1624,19 +1624,19 @@
       "pdf/src/pdf/signing-images.tsx": "sha256-839c81fd854f6a5e9f23529f320b3b79b2c05837ba277a6bf604f787f43d3938",
       "pdf/src/pdf/signing-state.ts": "sha256-db84d47284d0252ac6ccd5cb648ec87ef0cb7e7d645b447121745131b11876a6",
       "pdf/src/pdf/view-state.ts": "sha256-1f91d0f7c0d1ebdf7342f439864bf3d2c7e82bca0d25b48f4f13dbeea5d50963",
-      "pdf/src/pdfs/PdfsPage.tsx": "sha256-5597c71201620ef001c8eafa98289409a7bb628dbd5188627d8e131c15ee6b87",
-      "pdf/src/pdfs/pdfs-i18n.ts": "sha256-0ada0c5da558fa79ab99a39a051c531fc1ef8355644f8159ff279a43412453f5",
+      "pdf/src/pdfs/PdfsPage.tsx": "sha256-6fe5c24641448636f6ea3aed890ae92c84a6819979bfc3fedb3fdefc19c445eb",
+      "pdf/src/pdfs/pdfs-i18n.ts": "sha256-ec7f9370bf2c99ee88f507c85229f1743cd92a15f58094ec3ac3a9b9dbddca8c",
       "pdf/src/ports.ts": "sha256-579fe71fc6c33cc9a5dec5bb809c7d88801c25aaddb0915ed36b15e02ceda7e2",
       "pdf/tsconfig.json": "sha256-69bb388f358599be5f24275be84e5d8aa25bde6ad99142f0996fea3732a8b1bb",
-      "pdf/ui/pdf.bundle.mjs": "sha256-14ebd2315a3b653857b1df6cecc7bb42020cdcaeb8df7c47569eb540e99c387f",
+      "pdf/ui/pdf.bundle.mjs": "sha256-ab84ab073f84e0f5467a334d19e9eb35277e87f3e6653cd1d171e03e08031b12",
       "plugin.json": "sha256-39a41518ad6deff4fa8bac8c148d03ed2a3e224dc35805522f6135cd437bb421",
       "slides/chunk-KJBIS3ER.bundle.mjs": "sha256-799c70db2a4ab862c2044f68bcb89d26d3670c6da60d4ae9ef67c0bebfcff466",
       "slides/chunk-S27FL5SX.bundle.mjs": "sha256-613bb99469e682b72b4a2f92e7ef74c6e44906da91b83994a116fb75b456dfbf",
       "slides/chunk-SQZWMIXK.bundle.mjs": "sha256-71e9c1cf64534cc04a517255e6ee77a7f5aaebbd098e56621761fe103d514dbd",
       "slides/chunk-UXKLK3NE.bundle.mjs": "sha256-7689367dc3563be988c7b4a2c32d8e7568cd4b724645f8b14da9b45c48cd856f",
       "slides/page.mjs": "sha256-2343f9122e45a9b5f53cbd6e4a0ab153a757813ea8dac66ed35a38ba853ab2b6",
-      "slides/slides.bundle.mjs": "sha256-d26762071a777dcd1838c281036f55b17670e8d72487b484079b296dd35bcf54",
-      "slides/styles.css": "sha256-4bf582cc07b043611842d3e0322afcc383ddea1d7ad35db0012e388099e64af9",
+      "slides/slides.bundle.mjs": "sha256-697e2f89f01adc5654d85ec6f8824a6d2b9b81407ec45a68cabbc3c8f49bf425",
+      "slides/styles.css": "sha256-138da73f0aebd55c30d479fd6231c1eb42728490999a3e123e9161cee70f3bac",
       "spreadsheets/copy.mjs": "sha256-0bac1387bdd4b9a4e92a5e77949cd8fb419148f214a7dccff2a26bbe96d05a31",
       "spreadsheets/fragment.mjs": "sha256-03419f1ba4a0b4e4f3e51d4ffcdc274b5b9e126212485b3b28abff0e9a365bd8",
       "spreadsheets/grid.mjs": "sha256-b99ed6b2e40fb43d45e666d45166dd92252c148c0c9d553112f94070cad0570a",
@@ -2806,7 +2806,7 @@
       "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-e72db37118aa6d857e3d06012ac7c95c8901bf3f74620f06c2ecdd6d579c2427",
       "licenses/zod/LICENSE": "sha256-3f1189b28e3866e0d979968d466b78f813f76827cfdca1fbb124cc0a5c8841f8",
       "licenses/zod/package-license.json": "sha256-1f058089c31eda730028ccdafd8bb40f818b259dbd0c8f204f1eef44976c69fd",
-      "server/index.mjs": "sha256-3f009eee535a2081d536952e48c18d8fa43b3bb0d79d84793f4e4796ccf51fa9"
+      "server/index.mjs": "sha256-5c1a904c26710114da5037e297be5b03bb67e0c0c6ac9625dc15fa89895fcf97"
     }
   }
 ]
