@@ -76,6 +76,13 @@ describe("createMcpRosterChangeBus", () => {
     await expect(bus.notify({ lowered: { agentIds: ["claude"] } })).rejects.toBeInstanceOf(FakeLoweringError);
   });
 
+  test("a failed lowering exposes the listener error as its cause", async () => {
+    const bus = newBus();
+    const cause = new Error("cleanup failed");
+    bus.on({ key: "serving-app", listener: () => { throw cause; } });
+    await expect(bus.notify({ lowered: { serverIds: ["source"] } })).rejects.toHaveProperty("cause", cause);
+  });
+
   test("a stuck lowering rejects instead of claiming the answer stopped", async () => {
     const bus = newBus();
     let release!: () => void;

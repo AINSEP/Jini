@@ -84,7 +84,13 @@ function awaitLowering(args: { listeners: readonly McpRosterChangeListener[]; lo
     const timer = setTimeout(() => reject(createLoweringError()), waitMs);
     void Promise.all(listeners.map(listener => invokeSafely(listener, lowered))).then(
       () => { clearTimeout(timer); resolve(); },
-      () => { clearTimeout(timer); reject(createLoweringError()); },
+      (cause: unknown) => {
+        clearTimeout(timer);
+        const error = createLoweringError();
+        // Retain the failure for diagnostics without adding listener text to the public message.
+        Object.defineProperty(error, 'cause', { value: cause, configurable: true, writable: true });
+        reject(error);
+      },
     );
   });
 }
