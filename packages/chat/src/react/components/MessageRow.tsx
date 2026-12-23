@@ -380,17 +380,16 @@ function lastFinishedReplyIndex({ runInProgress, usage }: {
 
 /** First verify ordering against the original text, then remove artifacts inside their own blocks.
  * If an artifact spans a block boundary, keep the flat display that can strip it safely. */
-function stripOrderedArtifacts(blocks: readonly AssistantBlock[] | null): readonly AssistantBlock[] | null {
+function stripOrderedArtifacts(blocks: readonly AssistantBlock[] | null, visibleContent: string): readonly AssistantBlock[] | null {
   if (!blocks) return null;
-  let stripped = false;
+  const textParts: string[] = [];
   const visible = blocks.map(block => {
     if (block.kind !== 'text') return block;
-    const text = stripArtifact({ content: block.text }, { trim: false });
-    if (text === block.text) return block;
-    stripped = true;
-    return { ...block, text };
+    const text = stripArtifact({ content: block.text }, { trim: false, all: true });
+    textParts.push(text);
+    return text === block.text ? block : { ...block, text };
   });
-  return stripped ? visible : null;
+  return textParts.join('').trim() === visibleContent ? visible : null;
 }
 
 /** Hooks AssistantMessageRow calls; defaults to the real ones, a test hands in fakes. */
@@ -422,10 +421,10 @@ function AssistantMessageRow({
   const answeredCards = hooks.useAnsweredCards({ slotOf: registry.slot, events: message.events ?? [], groups: extGroups, runStreaming, runStatus: message.runStatus });
 
   const terminalNotice = assistantTerminalNotice({ message, runStreaming, runSucceeded, extGroups, registry });
-  const visibleContent = stripArtifact({ content: message.content });
+  const visibleContent = stripArtifact({ content: message.content }, { all: true });
 
   const displayBlocks = messageBlocks({ message, rows: timeline.rows, registry }, { toolCallDisplay, includeThinking: showThinking });
-  const blocks = visibleContent === message.content ? displayBlocks : stripOrderedArtifacts(displayBlocks);
+  const blocks = visibleContent === message.content ? displayBlocks : stripOrderedArtifacts(displayBlocks, visibleContent);
   const pending = isPendingWithNoContent(message, visibleContent, timeline.rows.length);
   const runInProgress = isRunInProgress(message.runStatus);
   const awaitingAnswer = messageAwaitingAnswer({ runStreaming, runInProgress, events: message.events }, { isAnsweredCard: answeredCards.isAnsweredCard });
