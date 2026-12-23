@@ -43,3 +43,15 @@ it('keeps legacy bindings safe for hosts whose picker accepts only recurring val
   expect(setKind.mock.calls).toEqual([['weekly']]);
   expect(onChange).not.toHaveBeenCalled();
 });
+
+it('hands on no once or cron setter from a legacy binding, so neither is offered', () => {
+  const useRecurringSchedulePicker = () => ({
+    setKind: vi.fn(), open: true, toggleOpen: vi.fn(), containerRef: { current: null }, state: { ...daily, minute: 0, weekday: 1 as const },
+    timezones: ['Europe/Paris'], setMinute: vi.fn(), setTime: vi.fn(), setWeekday: vi.fn(), setTimezone: vi.fn(), commit: vi.fn(),
+    setOnceAt: vi.fn(), setOnceWall: vi.fn(), setCronExpression: vi.fn(),
+  });
+  const picker = bindRoutineSchedulePicker({ useRecurringSchedulePicker })({ value: once, onChange: vi.fn() });
+  expect(picker.setOnceAt).toBeUndefined();
+  expect(picker.setOnceWall).toBeUndefined();
+  expect(picker.setCronExpression).toBeUndefined();
+});

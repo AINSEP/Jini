@@ -32,8 +32,10 @@ export function bindRoutineSchedulePicker(
   return function useRoutineSchedulePicker({ value, onChange }) {
     // Legacy pickers accept only their recurring input shape. The form keeps the saved schedule.
     const picker = useRecurringSchedulePicker({ value: toPickerSchedule(value), onChange });
+    // This binding edits neither once nor cron; without their setters the picker offers no tab for them.
+    const { setOnceAt: _setOnceAt, setOnceWall: _setOnceWall, setCronExpression: _setCron, ...recurring } = picker;
     return {
-      ...picker,
+      ...recurring,
       setKind(kind) {
         if (isPickerKind(kind)) picker.setKind(kind);
       },

@@ -105,6 +105,18 @@ describe('RecurringSchedulePicker', () => {
     expect(screen.getByLabelText('Cron expression')).toHaveValue('0 9 * * *');
   });
 
+  it('offers no once or cron tab to a hook that cannot edit them', () => {
+    const recurringOnly = () => ({
+      containerRef: { current: null }, open: true, toggleOpen: vi.fn(),
+      state: { kind: 'daily' as const, minute: 0, weekday: 1, time: '09:00', timezone: 'UTC' }, timezones: ['UTC'],
+      setKind: vi.fn(), setWeekday: vi.fn(), setMinute: vi.fn(), setTime: vi.fn(), setTimezone: vi.fn(), commit: vi.fn(),
+    });
+    render(<RecurringSchedulePicker value={{ kind: 'cron', expression: '0 9 * * *', timezone: 'UTC' }} onChange={vi.fn()}
+      allowOnceAndCron useRecurringSchedulePicker={recurringOnly as any} />);
+    expect(screen.getByRole('button', { name: /Cron/ })).toBeInTheDocument();
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Hourly', 'Daily', 'Weekdays', 'Weekly']);
+  });
+
   it('uses all tabs with advanced schedules enabled and Sunday-first weekday labels', async () => {
     const value: ScheduleValue = { kind: 'weekly', weekday: 1, time: '09:00', timezone: 'UTC' };
     render(<RecurringSchedulePicker value={value} onChange={vi.fn()} allowOnceAndCron />);
