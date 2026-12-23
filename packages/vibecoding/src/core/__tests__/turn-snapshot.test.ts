@@ -103,3 +103,26 @@ test('incomplete evidence never invents deletions or permits partial undo', asyn
     .toEqual({ status: 'unverified', conflicts: ['a'], untrackedChanges: true });
   expect(apply).not.toHaveBeenCalled();
 });
+
+test('tracks explicitly binary UTF-8 bytes by hash, and keeps unrelated text unchanged', async () => {
+  const capture = (binary: string) => captureTurnSnapshot({
+    maxFiles: 2, maxTreeBytes: 6,
+    async *list() {
+      yield { id: 'asset', maxBytes: 3, binary: true as const };
+      yield { id: 'text', maxBytes: 3 };
+    },
+    async read({ id }) { return bytes(id === 'asset' ? binary : 'txt'); },
+  }, { includeBinary: true });
+
+  const before = await capture('abc');
+  const after = await capture('xyz');
+  expect(before).toMatchObject({ complete: true, files: new Map([['text', 'txt']]) });
+  const receipt = receiptFromSnapshots({ turnId: 'turn', before, after, attributed: [], foreignIds: new Set() });
+  expect(receipt.changes).toEqual([expect.objectContaining({
+    id: 'asset', unverified: true,
+    beforeBinary: expect.objectContaining({
+      sha256: 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad', size: 3,
+    }),
+    afterBinary: expect.objectContaining({ size: 3 }),
+  })]);
+});

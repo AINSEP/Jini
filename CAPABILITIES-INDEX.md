@@ -4405,6 +4405,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | Entry point | Capability | Exports |
 |---|---|---|
 | `@jini-ai/vibecoding/core` | Advance a native turn baseline across host saves and keep the author’s captured bytes when a later read disagrees. | `createNativeTurnCapture`, `NativeTurnCommit` |
+| `@jini-ai/vibecoding`, `@jini-ai/vibecoding/core` | Retain exact binary turn values and verify their hashes for undo. | `TurnBinaryContent` |
 
 <details><summary>Show entries</summary>
 

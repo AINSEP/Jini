@@ -182,7 +182,7 @@ function nodeHeaders(req: IncomingMessage): Headers {
   return headers;
 }
 
-function nodeRequest(req: IncomingMessage, signal: AbortSignal): Request {
+function nodeRequest(req: IncomingMessage, signal: AbortSignal, boundPostBuffer: boolean): Request {
   const headers = nodeHeaders(req);
   const protocol = req.socket instanceof TLSSocket ? 'https' : 'http';
   const origin = new URL(`${protocol}://${headers.get('host') ?? 'localhost'}`).origin;
@@ -190,7 +190,12 @@ function nodeRequest(req: IncomingMessage, signal: AbortSignal): Request {
   const path = req.url ?? '/';
   const init: RequestInit & { duplex?: 'half' } = { method, headers, signal };
   if (method !== 'GET' && method !== 'HEAD') {
-    init.body = Readable.toWeb(req) as ReadableStream<Uint8Array>;
+    // The Node high-water mark is in bytes. The default Web strategy counts chunks,
+    // which can queue far more upload data than the bounded listener expects.
+    const streamOptions = boundPostBuffer && method === 'POST'
+      ? { strategy: { highWaterMark: req.readableHighWaterMark, size: (chunk: Uint8Array) => chunk.byteLength } }
+      : undefined;
+    init.body = Readable.toWeb(req, streamOptions) as ReadableStream<Uint8Array>;
     init.duplex = 'half';
   }
   return new Request(origin + (path.startsWith('/') ? path : `/${path}`), init);
@@ -220,19 +225,49 @@ function defaultNodeBodyRejection(rejection: McpHttpBodyRejection): Response {
   return Response.json(rejection, { status: rejection.reason === 'too_large' ? 413 : 400 });
 }
 
+async function drainRejectedBody(body: Request['body']): Promise<void> {
+  if (body === null) return;
+  const reader = body.getReader();
+  // Finish ordinary uploads before closing the response. Bound the discard work for
+  // uploads that keep streaming, and release the reader without destroying the socket.
+  let remaining = 8 * 1024 * 1024;
+  const timer = setTimeout(() => reader.releaseLock(), 2_000);
+  try {
+    while (remaining > 0) {
+      const { done, value } = await reader.read();
+      if (done) return;
+      remaining -= value.byteLength;
+    }
+  } catch {
+    // The drain deadline or a disconnected peer can interrupt a pending read.
+  } finally {
+    clearTimeout(timer);
+    reader.releaseLock();
+  }
+}
+
 async function handleNodeRequest(
   request: Request, handler: (request: Request) => Response | Promise<Response>, options: NodeMcpHttpHandlerOptions,
+  res: ServerResponse, signal: AbortSignal,
 ): Promise<Response> {
   const { bodyLimit, reporter, rejectRequestBody = defaultNodeBodyRejection } = options;
   // Without an explicit limit, keep the original stream and let the Fetch handler apply its own policy.
   if (bodyLimit === undefined || request.method !== 'POST') return handler(request);
   const parsed = await parseRequestBody(request, bodyLimit);
-  if ('reason' in parsed) return rejectBody({ rejectRequestBody, rejection: parsed, reporter });
+  if ('reason' in parsed) {
+    if (parsed.reason === 'too_large') {
+      await drainRejectedBody(request.body);
+      res.setHeader('Connection', 'close');
+    }
+    return rejectBody({ rejectRequestBody, rejection: parsed, reporter });
+  }
   const headers = new Headers(request.headers);
   // The replay body is UTF-8 text. Its encoded length can differ from incoming framing.
   headers.delete('transfer-encoding');
   headers.set('content-length', String(Buffer.byteLength(parsed.text)));
-  return handler(new Request(request, { body: parsed.text, headers }));
+  // Follow the listener's signal directly. Request signals follow their sources weakly,
+  // so the intermediate Request may be collected while the handler is still running.
+  return handler(new Request(request, { method: 'POST', body: parsed.text, headers, signal }));
 }
 
 function closeAfterUnreadPost(req: IncomingMessage, res: ServerResponse, bodyLimit: number | undefined): void {
@@ -253,7 +288,7 @@ export function createNodeMcpHttpHandler(handler: (request: Request) => Response
     const close = () => { if (!res.writableFinished) abort.abort(); };
     res.once('close', close);
     try {
-      const response = await handleNodeRequest(nodeRequest(req, abort.signal), handler, options);
+      const response = await handleNodeRequest(nodeRequest(req, abort.signal, bodyLimit !== undefined), handler, options, res, abort.signal);
       if (res.destroyed) return;
       res.statusCode = response.status;
       response.headers.forEach((value, name) => { if (name !== 'set-cookie') res.setHeader(name, value); });

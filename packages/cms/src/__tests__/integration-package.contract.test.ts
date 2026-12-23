@@ -65,7 +65,7 @@ it('keeps exports and entry runtime metadata synchronized', () => {
   // P9 C-platform-html-1: @sindresorhus/slugify is required — ./html/site/slug transliterates with it at import.
   // Media adapters own SVG sanitization and image-operation schema validation.
   expect(manifest.dependencies).toEqual({
-    "@jini-ai/core": "workspace:^", "@sindresorhus/slugify": "^3.0.1", parse5: "^7.3.0",
+    "@jini-ai/core": "workspace:^", "@sindresorhus/slugify": "^3.0.1", parse5: "8.1.1",
     unpdf: "^1.8.1", mammoth: "^1.12.3", dompurify: "^3.5.0", "@cfworker/json-schema": "^4.1.1",
   });
   expect(Object.hasOwn(manifest.peerDependencies, "@jini-ai/core")).toBe(false);

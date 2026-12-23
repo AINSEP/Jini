@@ -1169,7 +1169,7 @@
   },
   "dependencies": {
     "@jini-ai/core": "workspace:^",
-    "parse5": "7.3.0",
+    "parse5": "8.1.1",
     "@typescript-eslint/parser": "8.73.0",
     "eslint": "10.15.0",
     "eslint-plugin-sonarjs": "4.2.3",

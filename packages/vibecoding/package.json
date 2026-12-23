@@ -102,7 +102,7 @@
   },
   "dependencies": {
     "@jini-ai/core": "workspace:^",
-    "parse5": "^7.3.0 || ^8.0.1"
+    "parse5": "8.1.1"
   },
   "peerDependencies": {
     "react": "^18.3.0 || ^19.0.0"
