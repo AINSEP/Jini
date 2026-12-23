@@ -4,7 +4,7 @@ import { createAssistantTransportClient, type AssistantTransportPorts } from '..
 import type { ChatMessage } from '../../messages.js';
 import { notices } from '../../run-events/__tests__/fixture.js';
 
-async function dispatch(history: ChatMessage[], agentId = 'claude') {
+async function dispatch(history: ChatMessage[], agentId = 'claude', continueAfterAssistantId?: string) {
   let context: Record<string, string> = {};
   const ports: AssistantTransportPorts = {
     runsUrl: '/runs', byokTurnUrl: '/byok', byokRunIdPrefix: 'byok:', notices, mintId: () => 'id',
@@ -18,7 +18,7 @@ async function dispatch(history: ChatMessage[], agentId = 'claude') {
   };
   const client = createAssistantTransportClient({ ports });
   await client.createAssistantTransport({ options: { transport: 'gen-ui', getResumeCapableAgentIds: () => new Set(['claude']) } })
-    .startRun({ history, agentId, signal: new AbortController().signal }, { onEvent() {}, onDone() {}, onError() {} });
+    .startRun({ history, agentId, ...(continueAfterAssistantId === undefined ? {} : { continueAfterAssistantId }), signal: new AbortController().signal }, { onEvent() {}, onDone() {}, onError() {} });
   return context;
 }
 
@@ -100,6 +100,18 @@ it('announces five omitted unanswered messages and delivers turns 6 through 45 i
   expect(marker).toBe('[5 earlier messages omitted from this transcript to bound its size. Full history remains in the chat.]');
   expect(turns).toEqual(pending.slice(5).map(message => message.content));
   expect(prompt.endsWith('pending turn 45')).toBe(true);
+});
+
+it('omits the interrupted request from the generated continuation prompts', async () => {
+  const messages: ChatMessage[] = [
+    { id: 'interrupted', role: 'user', content: 'abandoned request' },
+    { id: 'stop', role: 'assistant', agentId: 'claude', runStatus: 'canceled', content: 'partial reply' },
+    { id: 'next', role: 'user', content: 'waiting request' },
+  ];
+  const { prompt, coldStartContext } = await dispatch(messages, 'claude', 'stop');
+  expect(prompt).toBe('waiting request');
+  expect(coldStartContext).toContain('waiting request');
+  expect(coldStartContext).not.toContain('abandoned request');
 });
 
 it('keeps short cold-start history across agent switches without an omission marker', async () => {

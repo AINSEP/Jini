@@ -430,7 +430,12 @@ describe('host-supported conversation actions', () => {
       {...(rename ? { onRename } : {})} {...(remove ? { onDelete } : {})} />);
     await openMenu(user);
     expect(screen.queryAllByRole('button', { name: 'Rename chat' })).toHaveLength(rename ? ITEMS.length : 0);
-    expect(screen.queryAllByRole('button', { name: 'More actions' })).toHaveLength(remove ? ITEMS.length : 0);
+    expect(screen.queryAllByRole('button', { name: /^More actions / })).toHaveLength(remove ? ITEMS.length : 0);
+    for (const item of ITEMS) {
+      const name = 'More actions ' + (item.title ?? 'Untitled');
+      if (remove) expect(screen.getByRole('button', { name })).toHaveAttribute('data-testid', 'conversation-actions-' + item.id);
+      else expect(screen.queryByRole('button', { name })).toBeNull();
+    }
     expect(screen.queryByRole('menuitem', { name: 'Delete conversation' })).toBeNull();
     const row = screen.getByTestId('conversation-select-c2');
     if (rename) {

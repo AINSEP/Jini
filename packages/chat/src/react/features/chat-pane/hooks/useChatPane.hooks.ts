@@ -20,10 +20,13 @@ import { usePanePrompt } from './chat-pane-prompt.hooks.js';
 import { usePaneComposerState, usePaneControllers, usePaneQueue, usePaneState } from './chat-pane-state.hooks.js';
 import { usePaneTurns } from './chat-pane-turns.hooks.js';
 import type { UseChatPaneWorkingDirectoryResult } from './useChatPaneWorkingDirectory.hooks.js';
+import { useQueuePersistence } from './useQueuePersistence.hooks.js';
 import type { useQueuedMessages } from './useQueuedMessages.hooks.js';
 
 export interface UseChatPaneOptions extends UserTextRedactionOptions, Pick<UseConversationOptions, 'report' | 'resolveRetryContext'> {
   readonly reporter?: Pick<ErrorReporter, "record"> | undefined;
+  /** Prevents dispatching recovery actions while the pane is disabled. */
+  disabled?: boolean;
   useQueuedMessagesHook?: typeof useQueuedMessages;
   transport: ChatTransport;
   agents: readonly ChatPaneAgent[];
@@ -39,6 +42,8 @@ export interface UseChatPaneOptions extends UserTextRedactionOptions, Pick<UseCo
   initialDraft?: string;
   composerHistoryScope?: string;
   composerHistoryStorage?: ComposerHistoryStoragePort;
+  /** Omit for a memory-only queue. Restored messages always require an explicit send. */
+  queueStorage?: import('./queue-storage.js').ChatQueueStoragePort;
   /** Recall retention; defaults to 100. */
   composerHistoryCap?: number;
   /** Forwarded verbatim to `useComposer`; see `validateAttachments` there for the contract. */
@@ -115,6 +120,9 @@ export interface UseChatPaneResult extends UseChatPaneWorkingDirectoryResult {
    * since, the refused text goes out on its own and the composer keeps the new typing.
    */
   retrySend: () => Promise<void>;
+  /** Retry the latest interrupted reply or send the waiting batch as a new turn. */
+  retryTurn?: () => void;
+  continueQueue?: () => void;
   /**
    * The prompt waiting for the in-flight run to finish, or `null` when nothing is queued. Exposed
    * so the pane can SHOW it — a queued turn that is invisible is indistinguishable from one that
@@ -122,7 +130,7 @@ export interface UseChatPaneResult extends UseChatPaneWorkingDirectoryResult {
    */
   queuedPrompt: string | null;
   /** Individual queued messages, in send order, with their own staged files. */
-  queuedMessages: readonly AcceptedChatInput[];
+  queuedMessages: readonly (AcceptedChatInput & { restored?: boolean; needsReattach?: string[] })[];
   /** Stops the current reply, then sends only this unsent local input. */
   sendQueuedMessageNow: (input: { id: string }, options?: {}) => Promise<void>;
   queuedMessageBusyId: string | null;
@@ -168,11 +176,13 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
   const prompt = usePanePrompt(environment);
   const turns = usePaneTurns({ environment, prompt });
   const actions = usePaneActions({ environment, prompt, turns });
+  useQueuePersistence(environment);
   const { guard, activeUploadCount, attachmentError, typedAnswerNotice } = state;
   const { conversation, composer, selection, selectedAgent, readiness, workingDirectoryState } = controllers;
-  const { activity, queuedInputs, queuedTurn } = queue;
+  const { activity, queuedInputs } = queue;
   const { setSelection, canSend, sendBlocker } = composerState;
   const { queueActions, sendPrompt, addAttachments } = prompt;
+  const visibleQueue = queuedInputs.filter(input => !queueActions.pendingBatchIds?.has(input.id));
   useEffect(() => { live.current = { conversationId: () => conversation.conversationId, sendPrompt }; });
   useEffect(() => observer?.mount(pane), [observer, pane]);
 
@@ -187,21 +197,15 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     ...workingDirectoryState,
     setSelection,
     addAttachments,
-    send: actions.send,
+    ...actions,
     sendPrompt,
-    retrySend: actions.retrySend,
-    queuedPrompt: queuedTurn?.text ?? null,
+    queuedPrompt: visibleQueue.map(input => input.text).join('\n\n') || null,
     // The transcript already shows live-accepted inputs. Their fallback copies cannot be canceled locally.
-    queuedMessages: queuedInputs.filter(input => input.liveMessageId === undefined),
+    queuedMessages: visibleQueue.filter(input => input.liveMessageId === undefined),
     sendQueuedMessageNow: queueActions.sendNow,
     queuedMessageBusyId: queueActions.busyId,
     queuedMessageError: queueActions.error,
-    queuedMessageActionsDisabled: queuedActionsDisabled({ sendBlocker, activeUploadCount, attachmentError, queueActions }),
-    cancelQueuedMessage: actions.cancelQueuedMessage,
-    cancelQueued: actions.cancelQueued,
+    queuedMessageActionsDisabled: options.disabled === true || queuedActionsDisabled({ sendBlocker, activeUploadCount, attachmentError, queueActions }),
     typedAnswerNotice,
-    sendAsNewMessage: actions.sendAsNewMessage,
-    interruptSend: actions.interruptSend,
-    reset: actions.reset,
   };
 }
