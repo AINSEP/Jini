@@ -1,4 +1,7 @@
+import type { ComponentType } from "react";
+
 import { Icon, type KitChatTranslator } from "../../../react/kit.js";
+import type { IconProps } from "../../../react/kit-components.js";
 
 /**
  * @file Renders the composer's pinned-Agent-Plugin chips — the visible, removable effect of
@@ -43,6 +46,8 @@ export interface SelectedAgentPluginTrayProps {
   readonly onSendSkills?: () => void;
   /** The host's chat translator hook (the kit chat `useT`). */
   useTHook: () => KitChatTranslator;
+  /** Renders the chip icons. Pass the host's own icon to mount the tray without an `AdminKitProvider`. */
+  readonly IconComponent?: ComponentType<IconProps>;
 }
 
 /**
@@ -51,7 +56,7 @@ export interface SelectedAgentPluginTrayProps {
  * @overallScore 100
  */
 export function SelectedAgentPluginTray({ chips, onRemove, onSendSkills,
-  useTHook }: SelectedAgentPluginTrayProps) {
+  useTHook, IconComponent = Icon }: SelectedAgentPluginTrayProps) {
   const t = useTHook();
   // Same "empty tray renders nothing" convention `AttachmentTray` itself uses — an empty
   // `.jini-attachment-tray` is `display: none` in the package's own stylesheet regardless, but
@@ -67,7 +72,7 @@ export function SelectedAgentPluginTray({ chips, onRemove, onSendSkills,
           <div key={chip.pluginRefId} className="jini-attachment-chip">
             <span className="jini-attachment-chip-body">
               <span className="jini-attachment-chip-icon">
-                <Icon name="puzzle" size={15} />
+                <IconComponent name="puzzle" size={15} />
               </span>
               <span className="jini-attachment-chip-copy">
                 <span className="jini-attachment-chip-name" title={chip.label}>
@@ -82,7 +87,7 @@ export function SelectedAgentPluginTray({ chips, onRemove, onSendSkills,
               title={removeLabel}
               aria-label={removeLabel}
             >
-              <Icon name="close" size={12} />
+              <IconComponent name="close" size={12} />
             </button>
           </div>
         );
