@@ -146,6 +146,9 @@ export interface NoteStore {
   /** Active entries are those linked in the host-editable INDEX.md. */
   listActiveEntries(required: { dataDir: string }): Promise<NoteEntrySummary[]>;
   readEntry(required: { dataDir: string; id: string }): Promise<NoteEntry | null>;
+  /** Check and write under the same mutation queue as other note changes. */
+  createEntry?(required: { dataDir: string; input: NoteUpsertInput }, optional?: { replace?: boolean }):
+    Promise<{ kind: 'exists' } | { kind: 'created' | 'replaced'; entry: NoteEntry }>;
   upsertEntry(required: { dataDir: string; input: NoteUpsertInput }, optional?: { silent?: boolean; source?: string }): Promise<NoteEntry>;
   deleteEntry(required: { dataDir: string; id: string }): Promise<void>;
   updateTreeNode(required: { dataDir: string; id: string; patch: NoteTreePatch }): Promise<NoteEntry>;
@@ -508,13 +511,17 @@ async function removeIndexLine(s: NoteStoreState, { dataDir, id }: { dataDir: st
   await writeIndex(s, { dataDir, body: lines.join('\n') }, { silent: true });
 }
 
-async function upsertEntry(s: NoteStoreState, { dataDir, input }: { dataDir: string; input: NoteUpsertInput }, { silent, source }: { silent?: boolean; source?: string } = {}): Promise<NoteEntry> {
-  const { name, type, body } = input;
-  const description = input.description ?? '';
+function checkedEntryId(s: NoteStoreState, { id, name, type }: NoteUpsertInput): string {
   if (!isValidUpsertInput({ name, type, isType: ({ type: candidate }) => isValidType(s, candidate) })) {
     throw new Error('note entry requires `name` and a valid `type`');
   }
-  const id = resolveUpsertEntryId({ id: input.id, type, name, isId: ({ id }) => isValidId(id), deriveId: (required) => deriveId({ state: s, ...required }) });
+  return resolveUpsertEntryId({ id, type, name, isId: ({ id }) => isValidId(id), deriveId: (required) => deriveId({ state: s, ...required }) });
+}
+
+async function upsertEntry(s: NoteStoreState, { dataDir, input }: { dataDir: string; input: NoteUpsertInput }, { silent, source }: { silent?: boolean; source?: string } = {}): Promise<NoteEntry> {
+  const { name, type, body } = input;
+  const description = input.description ?? '';
+  const id = checkedEntryId(s, input);
   const filePath = await containedEntryPath(s, { dataDir, id, create: true });
   await atomicWriteFile(s, {
     filePath,
@@ -525,6 +532,20 @@ async function upsertEntry(s: NoteStoreState, { dataDir, input }: { dataDir: str
   if (!entry) throw new Error('failed to read note entry after write');
   if (!silent) emitChange(s, buildUpsertChangeEvent({ entry }, { source }));
   return entry;
+}
+
+async function createEntry(s: NoteStoreState, { dataDir, input }: { dataDir: string; input: NoteUpsertInput },
+  { replace = false }: { replace?: boolean },
+): Promise<{ kind: 'exists' } | { kind: 'created' | 'replaced'; entry: NoteEntry }> {
+  const { type, name } = input;
+  const id = checkedEntryId(s, input);
+  const entries = await listEntries(s, { dataDir });
+  // A renamed note keeps its original ID. Find the name first, then check the derived ID for collisions.
+  const existing = entries.find(note => note.type === type && note.name === name)
+    ?? await readEntry(s, { dataDir, id });
+  if (existing && !replace) return { kind: 'exists' };
+  const entry = await upsertEntry(s, { dataDir, input: { ...input, id: existing?.id ?? id } });
+  return { kind: existing ? 'replaced' : 'created', entry };
 }
 
 async function deleteEntry(s: NoteStoreState, { dataDir, id }: { dataDir: string; id: string }): Promise<void> {
@@ -656,6 +677,7 @@ export function createNoteStore(config: NoteStoreConfig, optional: NoteStoreOpti
     listEntries: (required) => listEntries(s, required),
     listActiveEntries: (required) => listActiveEntries({ state: s, ...required }),
     readEntry: (required) => readEntry(s, required),
+    createEntry: (required, optional = {}) => serializeMutation(s, { dataDir: required.dataDir, operation: () => createEntry(s, required, optional) }),
     upsertEntry: (required, optional = {}) => serializeMutation(s, { dataDir: required.dataDir, operation: () => upsertEntry(s, required, optional) }),
     deleteEntry: (required, _optional = {}) => serializeMutation(s, { dataDir: required.dataDir, operation: () => deleteEntry(s, required) }),
     updateTreeNode: (required, _optional = {}) => serializeMutation(s, { dataDir: required.dataDir, operation: () => updateTreeNode(s, required) }),

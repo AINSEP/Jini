@@ -1,3 +1,4 @@
+import { createDictionaryTranslator } from '@jini-ai/core/text';
 import { readOptionalString } from './optional-fields.js';
 import { parseIdParam } from './resource-request.js';
 import { isNonArrayRecord } from '@jini-ai/core/records';
@@ -58,6 +59,7 @@ import {
   defineJsonRoute,
   err,
   ok,
+  routeReply,
   sameOriginRefusal,
   validationError,
   type ReportRouteInternalError,
@@ -118,6 +120,8 @@ export interface MemoryNoteStore {
   writeIndex({ dataDir, body }: { dataDir: string; body: string }): Promise<void>;
   listEntries({ dataDir }: { dataDir: string }): Promise<readonly MemoryNoteEntrySummary[]>;
   readEntry({ dataDir, id }: { dataDir: string; id: string }): Promise<MemoryNoteEntry | null>;
+  /** Atomic creation and replacement, where supported by the host store. */
+  createEntry?(required: { dataDir: string; input: MemoryEntryInput }, optional?: { replace?: boolean }): Promise<MemoryCreateOutcome>;
   upsertEntry({ dataDir, input }: { dataDir: string; input: { id?: string; name: string; description?: string; type: string; body?: string } }
   ): Promise<MemoryNoteEntry>;
   deleteEntry({ dataDir, id }: { dataDir: string; id: string }): Promise<void>;
@@ -425,14 +429,45 @@ function parseEntryInput(input: RouteInputContext): Result<MemoryEntryInput> {
   });
 }
 
-export const memoryCreateEntryRoute = defineJsonRoute<MemoryEntryInput, MemoryEntryResponse, MemoryRouteDeps>({
+type MemoryCreateInput = MemoryEntryInput & { readonly replace?: boolean };
+type MemoryCreateOutcome = { kind: 'exists' } | { kind: 'created' | 'replaced'; entry: MemoryNoteEntry };
+const translateMemory = createDictionaryTranslator({ featureDictionary: {} });
+
+function parseCreateEntry(request: RouteInputContext): Result<MemoryCreateInput> {
+  const parsed = parseEntryInput(request);
+  const body = { value: request.body };
+  if (!parsed.ok || !isNonArrayRecord(body)) return parsed;
+  const { replace } = body.value;
+  if (replace === undefined) return parsed;
+  if (typeof replace !== 'boolean') return err({ error: validationError({
+    message: translateMemory({ locale: 'en', key: 'Replace must be true or false.' }),
+  }) });
+  return ok({ value: { ...parsed.value, replace } });
+}
+
+async function createMemoryEntry({ deps, input, replace }: { deps: MemoryRouteDeps; input: MemoryEntryInput; replace: boolean }): Promise<MemoryCreateOutcome> {
+  const { notes, dataDir } = deps;
+  if (notes.createEntry) return notes.createEntry({ dataDir, input }, { replace });
+  // A legacy store can still refuse a duplicate it already sees. Only its atomic port can arbitrate a concurrent write.
+  const entries = await notes.listEntries({ dataDir });
+  const existing = entries.find(note => note.type === input.type && note.name === input.name);
+  if (existing && !replace) return { kind: 'exists' };
+  const entry = await notes.upsertEntry({ dataDir, input: existing ? { ...input, id: existing.id } : input });
+  return { kind: existing ? 'replaced' : 'created', entry };
+}
+
+export const memoryCreateEntryRoute = defineJsonRoute<MemoryCreateInput, MemoryEntryResponse, MemoryRouteDeps>({
   method: 'post',
   path: '/api/memory',
-  parse: parseEntryInput,
-  handle: async ({ input, deps }) => {
+  parse: parseCreateEntry,
+  handle: async ({ input: { replace = false, ...input }, deps }) => {
     try {
-      const entry = await deps.notes.upsertEntry({ dataDir: deps.dataDir, input });
-      return ok({ value: { entry } });
+      const result = await createMemoryEntry({ deps, input, replace });
+      if (result.kind === 'exists') return err({ error: createApiError({ code: 'CONFLICT', message: translateMemory({
+        locale: 'en', key: 'A note of this type with this name already exists. Read it before explicitly replacing it.',
+      }) }) });
+      const entry = { entry: result.entry };
+      return result.kind === 'replaced' ? ok({ value: routeReply({ status: 200, body: entry }) }) : ok({ value: entry });
     } catch (error) {
       return storeFailure({ deps, source: 'memory/entry-create', error });
     }
