@@ -59,13 +59,13 @@ describe("Authentication localized credential preview", () => {
       .toBe("ID de cliente de aplicación web OAuth 2.0 de Google Cloud Console.");
     expect(document.getElementById(secret.getAttribute("aria-describedby")!)?.textContent)
       .toBe("Secreto de cliente OAuth 2.0 vinculado al ID de cliente.");
-    expect(screen.getByRole("note").textContent).toBe("Aún no está conectado a un backend de autenticación de proveedor. Estos campos obligatorios se muestran para planificar la configuración; Acme no puede guardar credenciales ni habilitar el inicio de sesión con Google desde esta pantalla hoy.");
+    expect(screen.getByRole("note").textContent).toBe("El inicio de sesión con Google aún no está disponible. Estos campos muestran lo que necesitarás; Example CMS no los guarda.");
     await user.type(secret, "should-not-be-retained");
     expect(secret.value).toBe("");
 
     await user.click(screen.getByRole("button", { name: "LinkedIn" }));
     expect(screen.getByLabelText(/^Secreto de cliente/).getAttribute("placeholder")).toBe("Introduce el secreto de cliente de LinkedIn");
-    expect(screen.getByRole("note").textContent).toBe("Aún no está conectado a un backend de autenticación de proveedor. Estos campos obligatorios se muestran para planificar la configuración; Acme no puede guardar credenciales ni habilitar el inicio de sesión con LinkedIn desde esta pantalla hoy.");
+    expect(screen.getByRole("note").textContent).toBe("El inicio de sesión con LinkedIn aún no está disponible. Estos campos muestran lo que necesitarás; Example CMS no los guarda.");
   });
 
   it("falls back to English for an unsupported locale", async () => {
@@ -76,7 +76,7 @@ describe("Authentication localized credential preview", () => {
     await user.click(screen.getByRole("button", { name: "Facebook" }));
     expect(screen.getByLabelText(/^App ID/).matches(":disabled")).toBe(true);
     expect(screen.getByLabelText(/^App secret/).getAttribute("placeholder")).toBe("Enter Meta app secret");
-    expect(screen.getByRole("note").textContent).toBe("Not connected to a provider authentication backend yet. These required fields are shown for setup planning; Acme cannot save credentials or enable Facebook sign-in from this screen today.");
+    expect(screen.getByRole("note").textContent).toBe("Facebook sign-in is not available yet. These fields show what you will need; Example CMS does not save them.");
   });
 
   it("spreads the boundary attributes returned by the injected useAdminThemeBoundaryHook onto the page", () => {
@@ -90,7 +90,7 @@ describe("Authentication host collaborators", () => {
   it("names the host's product on the Home tab", () => {
     language.locale = "en";
     renderScreen({ productName: "Example CMS" });
-    expect(screen.getByRole("note").textContent).toBe("Example CMS currently signs administrators in with a local username and password. A provider authentication backend, secure provider-credential storage contract, callback handling, and token lifecycle are not implemented yet.");
+    expect(screen.getByRole("note").textContent).toBe("Example CMS signs administrators in with a local username and password. Signing in with another provider is not available yet.");
   });
 
   // The catalog is host policy: the screen renders exactly the providers it is handed.

@@ -81,10 +81,9 @@ export function FormEditorFieldsBody({ useFormFieldsBodyViewHook = useFormFields
       </div>
 
       {(!props.provider || props.provider.id === "builtin") ? <div className="field-group">
-        <p><strong>{t("Basic spam protection is on.")}</strong></p>
-        <p className="muted">{t("Hidden-field checks, submission timing when available, duplicate suppression, and rate limits.")}</p>
-        <p className="muted">{t("Live server defaults: wait 1 second; up to 5 submissions per minute per IP address and form.")}</p>
-        <p className="muted">{t("Exported forms use their destination's protection; timing and duplicate suppression may be unavailable. Custom embeds need the generated hidden controls for hidden-field checks.")}</p>
+        <p><strong>{t("Spam protection is on.")}</strong></p>
+        <p className="muted">{t("Bots and repeat sends are blocked. By default a visitor can send a form up to 5 times a minute, and no sooner than 1 second after opening it.")}</p>
+        <p className="muted">{t("Pages you export may be less protected. If you write your own embed code, keep the hidden fields from the copied HTML.")}</p>
       </div> : null}
 
       <FormEditorActions props={props} />

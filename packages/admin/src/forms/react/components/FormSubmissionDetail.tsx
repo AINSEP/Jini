@@ -79,6 +79,7 @@ export function FormSubmissionDetail({
           </tbody>
         </table>
       </div>
+      <SubmissionEvidence evidence={submission.evidence} t={t} />
       <button
         type="button"
         className="btn-danger"
@@ -106,14 +107,28 @@ export function FormSubmissionDetail({
   );
 }
 
-/** Historical context is displayed as plain text; authored HTML is never executed here. */
-function SubmissionEvidenceNotice({ submission, t }: {
+/** Without captured evidence the labels and answers below are not the originals, so that is said before them. */
+function MissingEvidenceNotice({ submission, t }: {
   submission: import('../../models.js').AdminFormSubmission; t: (key: string) => string;
 }) {
-  return !submission.evidence ? <div className="notice">{t("original schema/consent unavailable")}{!submission.validation ? <p>{t("validation unknown")}</p> : null}</div> : <div className="notice">
-        <p>{t("Schema hash")}: <code>{submission.evidence.schemaHash}</code></p>
-        {submission.evidence.consent.map(consent => <p key={consent.fieldId}>{consent.wording}{consent.helpText ? ` — ${consent.helpText}` : ""}</p>)}
-      </div>;
+  return !submission.evidence ? <div className="notice">{t("original schema/consent unavailable")}{!submission.validation ? <p>{t("validation unknown")}</p> : null}</div> : null;
+}
+
+/** Historical context is displayed as plain text; authored HTML is never executed here. It follows the answers,
+ * and the schema hash (for support, not for reading) stays closed and wraps so a phone shows all of it. */
+function SubmissionEvidence({ evidence, t }: {
+  evidence: import('../../models.js').AdminFormSubmission['evidence']; t: (key: string) => string;
+}) {
+  if (!evidence) return null;
+  return <>
+    {evidence.consent.length > 0 ? <div className="notice">
+      {evidence.consent.map(consent => <p key={consent.fieldId}>{consent.wording}{consent.helpText ? ` — ${consent.helpText}` : ""}</p>)}
+    </div> : null}
+    <details>
+      <summary>{t("Technical details")}</summary>
+      <p>{t("Schema hash")}: <code style={{ overflowWrap: "anywhere" }}>{evidence.schemaHash}</code></p>
+    </details>
+  </>;
 }
 
 function SubmissionStatusNotices({ submission, error, t }: {
@@ -125,7 +140,7 @@ function SubmissionStatusNotices({ submission, error, t }: {
         {t("Email notification failed. The submission is saved here. Check the email provider settings before sending a new notification.")}
         <p>{t("Details: FORM_NOTIFICATION_FAILED")} ({submission.notificationDelivery.failed})</p>
       </div> : null}
-      <SubmissionEvidenceNotice submission={submission} t={t} />
+      <MissingEvidenceNotice submission={submission} t={t} />
       {submission.validation?.status === "invalid" ? <div className="notice error" role="alert">
         <p>{t("Imported for review: this submission did not pass the form checks.")}</p>
         <ul>{submission.validation.fieldErrors.map(({ field, reason }, index) => <li key={`${field}-${index}`}>{field}: {reason}</li>)}</ul>

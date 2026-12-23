@@ -8,6 +8,8 @@ export const FORMS_SUBMISSIONS_I18N: Record<string, Record<string, string>> = {
     // FormSubmissionDetail / FormSubmissions
     "Back to submissions": "Volver a los envíos",
     "Submitted at": "Enviado el",
+    "Schema hash": "Hash del esquema",
+    "Technical details": "Detalles técnicos",
     "Source IP": "IP de origen",
     "Delete submission": "Eliminar envío",
     "Confirm delete": "Confirmar eliminación",
@@ -22,6 +24,8 @@ export const FORMS_SUBMISSIONS_I18N: Record<string, Record<string, string>> = {
   id: {
     "Back to submissions": "Kembali ke kiriman",
     "Submitted at": "Dikirim pada",
+    "Schema hash": "Hash skema",
+    "Technical details": "Detail teknis",
     "Source IP": "IP sumber",
     "Delete submission": "Hapus kiriman",
     "Confirm delete": "Konfirmasi hapus",
@@ -36,6 +40,8 @@ export const FORMS_SUBMISSIONS_I18N: Record<string, Record<string, string>> = {
   de: {
     "Back to submissions": "Zurück zu den Einsendungen",
     "Submitted at": "Eingereicht am",
+    "Schema hash": "Schema-Hash",
+    "Technical details": "Technische Details",
     "Source IP": "Quell-IP",
     "Delete submission": "Einsendung löschen",
     "Confirm delete": "Löschen bestätigen",
@@ -50,6 +56,8 @@ export const FORMS_SUBMISSIONS_I18N: Record<string, Record<string, string>> = {
   "zh-CN": {
     "Back to submissions": "返回提交内容",
     "Submitted at": "提交时间",
+    "Schema hash": "架构哈希值",
+    "Technical details": "技术详情",
     "Source IP": "来源 IP",
     "Delete submission": "删除提交内容",
     "Confirm delete": "确认删除",
@@ -64,6 +72,8 @@ export const FORMS_SUBMISSIONS_I18N: Record<string, Record<string, string>> = {
   "zh-TW": {
     "Back to submissions": "返回提交內容",
     "Submitted at": "提交時間",
+    "Schema hash": "結構雜湊值",
+    "Technical details": "技術詳細資料",
     "Source IP": "來源 IP",
     "Delete submission": "刪除提交內容",
     "Confirm delete": "確認刪除",
@@ -78,6 +88,8 @@ export const FORMS_SUBMISSIONS_I18N: Record<string, Record<string, string>> = {
   "pt-BR": {
     "Back to submissions": "Voltar para os envios",
     "Submitted at": "Enviado em",
+    "Schema hash": "Hash do esquema",
+    "Technical details": "Detalhes técnicos",
     "Source IP": "IP de origem",
     "Delete submission": "Excluir envio",
     "Confirm delete": "Confirmar exclusão",
@@ -92,6 +104,8 @@ export const FORMS_SUBMISSIONS_I18N: Record<string, Record<string, string>> = {
   ru: {
     "Back to submissions": "Назад к отправкам",
     "Submitted at": "Отправлено",
+    "Schema hash": "Хеш схемы",
+    "Technical details": "Технические сведения",
     "Source IP": "IP источника",
     "Delete submission": "Удалить отправку",
     "Confirm delete": "Подтвердить удаление",
@@ -106,6 +120,8 @@ export const FORMS_SUBMISSIONS_I18N: Record<string, Record<string, string>> = {
   fa: {
     "Back to submissions": "بازگشت به ارسال‌ها",
     "Submitted at": "زمان ارسال",
+    "Schema hash": "هش طرح‌واره",
+    "Technical details": "جزئیات فنی",
     "Source IP": "IP مبدأ",
     "Delete submission": "حذف ارسال",
     "Confirm delete": "تأیید حذف",
@@ -120,6 +136,8 @@ export const FORMS_SUBMISSIONS_I18N: Record<string, Record<string, string>> = {
   ar: {
     "Back to submissions": "العودة إلى الإرسالات",
     "Submitted at": "أُرسل في",
+    "Schema hash": "تجزئة المخطط",
+    "Technical details": "التفاصيل الفنية",
     "Source IP": "عنوان IP المصدر",
     "Delete submission": "حذف الإرسال",
     "Confirm delete": "تأكيد الحذف",
@@ -134,6 +152,8 @@ export const FORMS_SUBMISSIONS_I18N: Record<string, Record<string, string>> = {
   ja: {
     "Back to submissions": "送信内容に戻る",
     "Submitted at": "送信日時",
+    "Schema hash": "スキーマハッシュ",
+    "Technical details": "技術的な詳細",
     "Source IP": "送信元 IP",
     "Delete submission": "送信内容を削除",
     "Confirm delete": "削除の確認",
@@ -148,6 +168,8 @@ export const FORMS_SUBMISSIONS_I18N: Record<string, Record<string, string>> = {
   ko: {
     "Back to submissions": "제출 내용으로 돌아가기",
     "Submitted at": "제출 시각",
+    "Schema hash": "스키마 해시",
+    "Technical details": "기술 세부 정보",
     "Source IP": "발신 IP",
     "Delete submission": "제출 삭제",
     "Confirm delete": "삭제 확인",
@@ -162,6 +184,8 @@ export const FORMS_SUBMISSIONS_I18N: Record<string, Record<string, string>> = {
   pl: {
     "Back to submissions": "Wróć do zgłoszeń",
     "Submitted at": "Wysłano",
+    "Schema hash": "Skrót schematu",
+    "Technical details": "Szczegóły techniczne",
     "Source IP": "IP źródłowe",
     "Delete submission": "Usuń zgłoszenie",
     "Confirm delete": "Potwierdź usunięcie",
@@ -176,6 +200,8 @@ export const FORMS_SUBMISSIONS_I18N: Record<string, Record<string, string>> = {
   hu: {
     "Back to submissions": "Vissza a beküldésekhez",
     "Submitted at": "Beküldve",
+    "Schema hash": "Séma hash",
+    "Technical details": "Technikai részletek",
     "Source IP": "Forrás IP",
     "Delete submission": "Beküldés törlése",
     "Confirm delete": "Törlés megerősítése",
@@ -190,6 +216,8 @@ export const FORMS_SUBMISSIONS_I18N: Record<string, Record<string, string>> = {
   fr: {
     "Back to submissions": "Retour aux soumissions",
     "Submitted at": "Soumis le",
+    "Schema hash": "Empreinte du schéma",
+    "Technical details": "Détails techniques",
     "Source IP": "IP source",
     "Delete submission": "Supprimer la soumission",
     "Confirm delete": "Confirmer la suppression",
@@ -204,6 +232,8 @@ export const FORMS_SUBMISSIONS_I18N: Record<string, Record<string, string>> = {
   uk: {
     "Back to submissions": "Назад до надсилань",
     "Submitted at": "Надіслано",
+    "Schema hash": "Хеш схеми",
+    "Technical details": "Технічні подробиці",
     "Source IP": "IP джерела",
     "Delete submission": "Видалити надсилання",
     "Confirm delete": "Підтвердити видалення",
@@ -218,6 +248,8 @@ export const FORMS_SUBMISSIONS_I18N: Record<string, Record<string, string>> = {
   tr: {
     "Back to submissions": "Gönderimlere dön",
     "Submitted at": "Gönderim zamanı",
+    "Schema hash": "Şema karması",
+    "Technical details": "Teknik ayrıntılar",
     "Source IP": "Kaynak IP",
     "Delete submission": "Gönderimi sil",
     "Confirm delete": "Silmeyi onayla",
@@ -232,6 +264,8 @@ export const FORMS_SUBMISSIONS_I18N: Record<string, Record<string, string>> = {
   th: {
     "Back to submissions": "กลับไปที่ข้อมูลที่ส่ง",
     "Submitted at": "ส่งเมื่อ",
+    "Schema hash": "แฮชของโครงสร้าง",
+    "Technical details": "รายละเอียดทางเทคนิค",
     "Source IP": "IP ต้นทาง",
     "Delete submission": "ลบข้อมูลที่ส่ง",
     "Confirm delete": "ยืนยันการลบ",
@@ -246,6 +280,8 @@ export const FORMS_SUBMISSIONS_I18N: Record<string, Record<string, string>> = {
   it: {
     "Back to submissions": "Torna agli invii",
     "Submitted at": "Inviato il",
+    "Schema hash": "Hash dello schema",
+    "Technical details": "Dettagli tecnici",
     "Source IP": "IP di origine",
     "Delete submission": "Elimina invio",
     "Confirm delete": "Conferma eliminazione",
@@ -260,6 +296,8 @@ export const FORMS_SUBMISSIONS_I18N: Record<string, Record<string, string>> = {
   hi: {
     "Back to submissions": "सबमिशन पर वापस जाएं",
     "Submitted at": "सबमिट करने का समय",
+    "Schema hash": "स्कीमा हैश",
+    "Technical details": "तकनीकी विवरण",
     "Source IP": "स्रोत IP",
     "Delete submission": "सबमिशन हटाएं",
     "Confirm delete": "हटाने की पुष्टि करें",
@@ -274,6 +312,8 @@ export const FORMS_SUBMISSIONS_I18N: Record<string, Record<string, string>> = {
   ur: {
     "Back to submissions": "اندراجات پر واپس جائیں",
     "Submitted at": "جمع کرانے کا وقت",
+    "Schema hash": "اسکیما ہیش",
+    "Technical details": "تکنیکی تفصیلات",
     "Source IP": "ماخذ IP",
     "Delete submission": "اندراج حذف کریں",
     "Confirm delete": "حذف کرنے کی تصدیق کریں",
@@ -288,6 +328,8 @@ export const FORMS_SUBMISSIONS_I18N: Record<string, Record<string, string>> = {
   bn: {
     "Back to submissions": "জমাগুলোতে ফিরে যান",
     "Submitted at": "জমা দেওয়ার সময়",
+    "Schema hash": "স্কিমা হ্যাশ",
+    "Technical details": "প্রযুক্তিগত বিবরণ",
     "Source IP": "উৎস IP",
     "Delete submission": "জমা মুছুন",
     "Confirm delete": "মুছে ফেলা নিশ্চিত করুন",
