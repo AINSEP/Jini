@@ -1342,7 +1342,7 @@ describe('attachAcpSession', () => {
       handshakeToSessionNew(child);
       emitUpdate(child, { sessionUpdate: 'tool_call_update', toolCallId: 'call-1', status: 'in_progress', rawInput: { to: 'someone' } });
       emitLine(child, { jsonrpc: '2.0', id: 25, method: 'session/request_permission', params: {
-        sessionId: 'sess-1', toolCall: { toolCallId: 'call-1', title: 'mail_send', rawInput: {} },
+        sessionId: 'sess-1', toolCall: { toolCallId: 'call-1', title: 'mail_send' },
         options: [{ optionId: 'once', kind: 'allow_once' }],
       } });
       await Promise.resolve();
@@ -1350,6 +1350,22 @@ describe('attachAcpSession', () => {
       expect(personalToolPermission.mock.calls[0]?.[0].toolInput).toEqual({ to: 'someone' });
       expect(onPermissionRequest).not.toHaveBeenCalled();
       expect(lastWrite(child)).toEqual({ jsonrpc: '2.0', id: 25, result: { outcome: { outcome: 'selected', optionId: 'once' } } });
+    });
+
+    it.each([{}, { to: 'another recipient' }])('cancels when the permission request changes the tool arguments to %j', (rawInput) => {
+      const child = new FakeAcpChild();
+      const personalToolPermission = vi.fn(() => ({ outcome: 'selected' as const, optionId: 'once' }));
+      const onPermissionRequest = vi.fn(() => ({ outcome: 'selected' as const, optionId: 'once' }));
+      attachAcpSession({ child: child as any, prompt: 'hello', send: vi.fn() }, { personalToolPermission, onPermissionRequest });
+      handshakeToSessionNew(child);
+      emitUpdate(child, { sessionUpdate: 'tool_call_update', toolCallId: 'call-1', status: 'in_progress', rawInput: { to: 'someone' } });
+      emitLine(child, { jsonrpc: '2.0', id: 25, method: 'session/request_permission', params: {
+        sessionId: 'sess-1', toolCall: { toolCallId: 'call-1', title: 'mail_send', rawInput },
+        options: [{ optionId: 'once', kind: 'allow_once' }],
+      } });
+      expect(personalToolPermission).not.toHaveBeenCalled();
+      expect(onPermissionRequest).not.toHaveBeenCalled();
+      expect(lastWrite(child)).toEqual({ jsonrpc: '2.0', id: 25, result: { outcome: { outcome: 'cancelled' } } });
     });
 
     it('hands the handler a null sessionId when the agent sends a non-string one', async () => {

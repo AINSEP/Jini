@@ -4,6 +4,7 @@
  * `onPermissionRequest` handler, and fail-closed cancellation. Split out of
  * `session-run.ts` to keep each module under the file-size limit.
  */
+import { isDeepStrictEqual } from 'node:util';
 import type { JsonRpcId, UnknownRecord } from './types.js';
 import { asObject } from './json.js';
 import { sendRpcResult, isJsonRpcId, choosePermissionOutcome } from './rpc.js';
@@ -88,13 +89,16 @@ function respondToPermission(reply: PermissionReply, decision: AcpPermissionDeci
   logPermissionDecision({ run, toolCall }, selected === undefined ? {} : { selected });
 }
 
-/** The arguments of the call asked about: an earlier update's, or else what the request carries. */
+/** The arguments of the call asked about: the request's, or an earlier update's when omitted. */
 function permissionToolInput({ run, toolCall }: { run: AcpRun; toolCall: UnknownRecord | null }): unknown {
   const id = typeof toolCall?.toolCallId === 'string' ? toolCall.toolCallId : null;
   const seen = id === null ? undefined : run.state.toolCallInputs.get(id);
-  if (seen !== undefined) return seen;
-  const sent = asObject({ value: toolCall?.rawInput });
-  return sent && Object.keys(sent).length > 0 ? sent : undefined;
+  const sent = toolCall?.rawInput;
+  // A decision must cover the same arguments in both frames when both carry input.
+  if (sent !== undefined && seen !== undefined && !isDeepStrictEqual(sent, seen)) {
+    throw new Error('The permission request arguments differ from the tool update.');
+  }
+  return sent === undefined ? seen : sent;
 }
 
 function permissionRequestFor(reply: PermissionReply, params: UnknownRecord, signal: AbortSignal): AcpPermissionRequest {
