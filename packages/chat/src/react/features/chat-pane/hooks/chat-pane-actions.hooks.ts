@@ -124,7 +124,7 @@ function useQueuedFlushEffect({ options, state, controllers, composerState, queu
   // The click and the completion effect share the same synchronous reservation. Only the
   // completion effect may steer, and neither path can take a restored message.
   const drain = (target: ReturnType<typeof queuedMidRunTarget>, continueAfterAssistantId?: string) => {
-    if (queuedTurn === null || startingPromptRef.current || queuedConversationIdRef.current !== options.conversationId) return;
+    if (options.disabled || queuedTurn === null || startingPromptRef.current || queuedConversationIdRef.current !== options.conversationId) return;
     const releaseFlush = queueActions.beginFlush();
     if (releaseFlush === null) return;
     queuedForLiveDeliveryRef.current = false;
@@ -162,10 +162,10 @@ function useQueuedFlushEffect({ options, state, controllers, composerState, queu
     if (target === null && waitingForOutcome(last, sendBlocker)) return;
     drain(target);
   });
-  if (!interrupted || blocked || sendBlocker !== null || queueActions.isReserved()) return {};
+  if (!interrupted || options.disabled || blocked || sendBlocker !== null || queueActions.isReserved()) return {};
   return {
     ...(queuedTurn ? { continueQueue: () => drain(null, last.id) } : {}),
-    ...retryAction({ conversation, queueActions, id: last.id, state }),
+    ...retryAction({ conversation, queueActions, id: last.id, state, disabled: options.disabled === true }),
   };
 }
 
@@ -174,13 +174,13 @@ function waitingForOutcome(last: ChatMessage | undefined, blocker: ChatPaneSendB
 }
 
 // Retry replaces the transcript tail. Never offer it on an older failure with newer replies.
-function retryAction({ conversation, queueActions, id, state }: {
-  conversation: UseConversationResult; queueActions: PanePrompt['queueActions']; id: string; state: PaneEnvironment['state'];
+function retryAction({ conversation, queueActions, id, state, disabled }: {
+  conversation: UseConversationResult; queueActions: PanePrompt['queueActions']; id: string; state: PaneEnvironment['state']; disabled: boolean;
 }) {
   const { messages } = conversation;
   if (messages.at(-1)?.id !== id || messages.at(-2)?.role !== 'user') return {};
   return { retryTurn: () => {
-    if (state.startingPromptRef.current || state.deliveringTypedAnswerRef.current) return;
+    if (disabled || state.startingPromptRef.current || state.deliveringTypedAnswerRef.current) return;
     const release = queueActions.beginFlush();
     if (release) void conversation.retry(id).finally(release);
   } };

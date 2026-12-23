@@ -25,6 +25,8 @@ import type { useQueuedMessages } from './useQueuedMessages.hooks.js';
 
 export interface UseChatPaneOptions extends UserTextRedactionOptions, Pick<UseConversationOptions, 'report' | 'resolveRetryContext'> {
   readonly reporter?: Pick<ErrorReporter, "record"> | undefined;
+  /** Prevents dispatching recovery actions while the pane is disabled. */
+  disabled?: boolean;
   useQueuedMessagesHook?: typeof useQueuedMessages;
   transport: ChatTransport;
   agents: readonly ChatPaneAgent[];
@@ -202,7 +204,7 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     sendQueuedMessageNow: queueActions.sendNow,
     queuedMessageBusyId: queueActions.busyId,
     queuedMessageError: queueActions.error,
-    queuedMessageActionsDisabled: queuedActionsDisabled({ sendBlocker, activeUploadCount, attachmentError, queueActions }),
+    queuedMessageActionsDisabled: options.disabled === true || queuedActionsDisabled({ sendBlocker, activeUploadCount, attachmentError, queueActions }),
     typedAnswerNotice,
   };
 }

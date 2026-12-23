@@ -1557,6 +1557,22 @@ describe('ChatPane per-message queue', () => {
     expect(screen.queryByTestId('chat-pane-queued')).toBeNull();
   });
 
+  it('hides queue recovery controls while disabled and never starts another turn', async () => {
+    const transport = createFakeChatTransport();
+    const initialMessages: ChatMessage[] = [
+      { id: 'request', role: 'user', content: 'First request' },
+      { id: 'reply', role: 'assistant', content: 'Partial reply', runStatus: 'canceled' },
+    ];
+    const view = renderWithChatSurfaces(<ChatPane transport={transport} agents={agents} initialMessages={initialMessages} disabled />);
+    expect(screen.getByText('Partial reply')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry turn' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Continue queue' })).toBeNull();
+    expect(transport.calls).toHaveLength(0);
+    view.rerender(<ChatPane transport={transport} agents={agents} initialMessages={initialMessages} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Retry turn' }));
+    expect(transport.calls).toHaveLength(1);
+  });
+
   it('retries only the interrupted turn and waits for success before draining', async () => {
     const { transport } = await queueOwnerMessages({});
     act(() => transport.fail(new Error('Connection lost')));

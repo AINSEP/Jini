@@ -101,6 +101,7 @@ function bindFork({ onForkFromMessage, sessionId }: { onForkFromMessage: ChatPan
 const CONTINUE_PROMPT = 'Continue';
 
 interface ChatPaneTranscriptProps {
+  disabled: boolean;
   pane: UseChatPaneResult;
   sendingLabel: ChatPaneProps['sendingLabel'];
   renderMessageActions: ChatPaneProps['renderMessageActions'];
@@ -122,6 +123,7 @@ interface ChatPaneTranscriptProps {
 }
 
 function ChatPaneTranscript({
+  disabled,
   pane,
   sendingLabel, renderMessageActions, onForkFromMessage, onRetryToolCall, approvalCardsByMessageId, messageNotices,
   onContinueRun,
@@ -136,7 +138,7 @@ function ChatPaneTranscript({
   showThinking,
   t,
 }: ChatPaneTranscriptProps): ReactNode {
-  const actions = recoveryActions({ pane, renderMessageActions, t });
+  const actions = disabled ? renderMessageActions : recoveryActions({ pane, renderMessageActions, t });
   if (pane.conversation.messages.length === 0 && pendingPrompts.length === 0 && emptyState) {
     return (
       <div className="jini-message-list jini-message-list--empty">
@@ -199,7 +201,7 @@ export function ChatPaneLayout({ p, pane, surface, runtimeView, base, unavailabl
       {p.header ?? defaultHeader(p.title, pane.reset, t)}
       {p.agentPluginsMode !== 'off' && <AgentPluginUsage conversationId={pane.conversation.conversationId} messages={pane.conversation.messages} />}
       <div className="jini-chat-pane__body">
-        <ChatPaneTranscript pane={pane} sendingLabel={p.sendingLabel} approvalCardsByMessageId={p.approvalCardsByMessageId} messageNotices={p.messageNotices} onContinueRun={onContinueRun}
+        <ChatPaneTranscript disabled={p.disabled} pane={pane} sendingLabel={p.sendingLabel} approvalCardsByMessageId={p.approvalCardsByMessageId} messageNotices={p.messageNotices} onContinueRun={onContinueRun}
           emptyState={p.emptyState} embed={surface.embed}
           suggestions={p.suggestions} onSelectSuggestion={selectSuggestion} pendingPrompts={pendingPrompts}
           projectFileNameSet={projectFileNameSet} toolCallDisplay={p.toolCallDisplay}
