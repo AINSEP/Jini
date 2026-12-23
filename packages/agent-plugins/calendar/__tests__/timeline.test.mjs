@@ -30,6 +30,12 @@ test('event cards are filled differently from the today column they sit on', asy
   assert.match(css, /--jini-calendar-card: color-mix\(/);
 });
 
+test('hours are compact, and a short card sets its line close enough to fit a quarter hour', async () => {
+  const css = await readFile(new URL('../ui/calendar.css', import.meta.url), 'utf8');
+  assert.match(css, /--jini-calendar-hour: calc\(3 \* var\(--jini-space-4, 1rem\)\);/);
+  assert.match(css, /\[data-short\] > button\.jini-calendar__event \{[^}]*line-height: 1;/);
+});
+
 test('very short events keep a readable height without leaving the day', () => {
   assert.deepEqual(span('2026-03-03T09:00:00', '2026-03-03T09:01:00'), { start: 540, end: 555 });
   assert.deepEqual(span('2026-03-03T23:59:00', '2026-03-04T00:00:00'), { start: 1425, end: 1440 });

@@ -15,7 +15,7 @@
   --jini-calendar-soft: color-mix(in srgb, var(--jini-calendar-accent) 9%, var(--jini-calendar-base));
   /* Stronger than today's column, so a card's box stays visible there. */
   --jini-calendar-card: color-mix(in srgb, var(--jini-calendar-accent) 18%, var(--jini-calendar-base));
-  --jini-calendar-hour: calc(4 * var(--jini-space-4, 1rem));
+  --jini-calendar-hour: calc(3 * var(--jini-space-4, 1rem));
   container-type: inline-size;
   color: var(--jini-calendar-ink);
   background: var(--jini-calendar-base);
@@ -272,6 +272,12 @@
   line-height: 1.2;
   padding-block: 0;
   border-block-end: thin solid var(--jini-calendar-base);
+}
+/* A quarter hour is .75rem tall, so a short card's one line is set close and a little smaller. */
+.jini-calendar__timed > .jini-calendar__entry[data-short] > button.jini-calendar__event {
+  justify-content: center;
+  font-size: calc(var(--jini-font-size-xs, .75rem) * .9);
+  line-height: 1;
 }
 .jini-calendar__timed > .jini-calendar__entry[data-short] .jini-calendar__label {
   overflow: hidden;
