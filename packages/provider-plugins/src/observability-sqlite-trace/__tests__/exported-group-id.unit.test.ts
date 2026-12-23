@@ -73,7 +73,7 @@ describe('a saved error and its exported copy', () => {
     const { database, server, groupIds } = setup({});
     using _database = database;
     const { aiTraceSink, observability } = server.recorder;
-    aiTraceSink.record({ kind: 'run_started', traceId: 'run', runId: 'run', at: 1, agentId: 'agent' } as never);
+    aiTraceSink.record({ kind: 'run_started', traceId: 'run', runId: 'run', at: 1, agentId: 'agent', tags: [] } as never);
     void observability.reportError({
       error: new Error('gateway refused'), context: { operation: 'assistant-host.start', incidentId },
     });
