@@ -69,3 +69,27 @@ test('drops a late render receipt quietly, while a late click is still refused',
   expect(post('jini.surfaceMounted').status).toBe(202);
   expect(post('submit').status).toBe(409);
 });
+
+test('routes render receipts and user answers to distinct exchanges', async () => {
+  const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}),
+    clock: { nowMs: () => Date.now() }, idGenerator: { newId: () => globalThis.crypto.randomUUID() }, defaultChannel: 'a2ui' });
+  const deps = { surfaceExchanges, principalHeader: 'x-principal', parseRendererMessage: parseRendererToAgentMessage };
+  const open = (channel: string) => surfaceExchanges.open({ binding: { channel, toolId: 't', principalId: 'p' }, emit: async () => {} });
+  const interactive = open('a2ui');
+  const render = open('jini.surfaceMounted');
+  const post = (exchangeId: string, name: string) => answerA2uiAction({ deps, request: {
+    headers: new Headers({ 'x-principal': 'p' }),
+    body: { exchangeId, message: { ...ACTION, action: { ...ACTION.action, name, surfaceId: exchangeId } } },
+  } });
+  try {
+    await expect(post(interactive.id, 'jini.surfaceMounted').json()).resolves.toEqual({ delivered: false });
+    expect(post(render.id, 'submit').status).toBe(409);
+    expect(post(interactive.id, 'submit').status).toBe(202);
+    expect(post(render.id, 'jini.surfaceMounted').status).toBe(202);
+    await expect(render.receive({})).resolves.toMatchObject({ params: { message: { action: { name: 'jini.surfaceMounted' } } } });
+    await expect(interactive.receive({})).resolves.toMatchObject({ params: { message: { action: { name: 'submit' } } } });
+  } finally {
+    interactive.close({});
+    render.close({});
+  }
+});
