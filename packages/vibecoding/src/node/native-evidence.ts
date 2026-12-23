@@ -2,15 +2,19 @@ import { constants, type BigIntStats } from 'node:fs';
 import { lstat, open, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import type { NativeEvidence } from '../core/native-turn-capture.js';
+import { captureBinaryContent } from '../core/turn-content.js';
 
 /** Read immediate evidence only after the host has paired a successful native result. */
-export async function readNativeWriteEvidence({ root, path: relativePath, maxBytes, signal }: {
-  root: string; path: string; maxBytes: number; signal?: AbortSignal;
+export async function readNativeWriteEvidence({ root, path: relativePath, maxBytes, signal, includeBinary }: {
+  root: string; path: string; maxBytes: number; signal?: AbortSignal; includeBinary?: boolean;
 }): Promise<NativeEvidence> {
   signal?.throwIfAborted();
   try {
-    const after = await readStableText(root, relativePath, maxBytes);
-    return { kind: 'verified', path: relativePath, after };
+    const bytes = await readStableBytes(root, relativePath, maxBytes);
+    const after = decodeEvidence(bytes);
+    if (after !== undefined) return { kind: 'verified', path: relativePath, after };
+    if (includeBinary) return { kind: 'verified', path: relativePath, after: null, afterBinary: await captureBinaryContent(bytes) };
+    return { kind: 'untracked' };
   } catch {
     return { kind: 'untracked' };
   } finally {
@@ -18,7 +22,7 @@ export async function readNativeWriteEvidence({ root, path: relativePath, maxByt
   }
 }
 
-async function readStableText(root: string, relative: string, maxBytes: number): Promise<string> {
+async function readStableBytes(root: string, relative: string, maxBytes: number) {
   // Native IDs must already use a canonical relative spelling to prevent alias attribution.
   if (!relative || path.isAbsolute(relative) || relative.includes('\\') ||
       relative.split('/').some(part => part === '' || part === '.' || part === '..')) throw new Error('Invalid evidence path');
@@ -59,9 +63,17 @@ async function readStableDescriptor({ rootPath, target, expected }: { rootPath: 
     // Revalidate the descriptor and path after reading, including same-length rewrites.
     if (offset !== Number(expected.size) || !matches(await file.stat({ bigint: true }), expected) ||
         !matches(await inspect(rootPath, target), expected)) throw new Error('Evidence changed during read');
-    if (bytes.subarray(0, offset).includes(0)) throw new Error('Binary evidence');
-    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes.subarray(0, offset));
+    return bytes.subarray(0, offset);
   } finally {
     await file.close();
+  }
+}
+
+function decodeEvidence(bytes: Uint8Array): string | undefined {
+  if (bytes.includes(0)) return undefined;
+  try {
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    return undefined;
   }
 }
