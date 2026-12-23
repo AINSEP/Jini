@@ -188,6 +188,17 @@ test('a batch dates only the owner\'s own Date signed boxes', () => {
   expect(() => planSigningBatch(other, saved, { values: [{ fieldId: 'field-1', value: '2026-12-22' }] }, at)).toThrow('Only the owner');
 });
 
+test('finishing dates the owner\'s Date signed boxes already on the page and no other date', () => {
+  const saved = { kind: 'type', name: 'Sam Rivera', initials: 'SR', font: 'Allura' } as const;
+  const date = { ...position, kind: 'date' } as const;
+  const fields = [{ ...date, id: 'own' }, { ...date, id: 'other', signer: 'Alex Tenant' }, { ...date, id: 'birth', label: 'Date of birth' }];
+  const onPage = { revision: 1, signer: null, fields, appearances: {} };
+  const at = '2026-12-22T12:00:00.000Z';
+  const { draft } = planSigningBatch(onPage, saved, { finish: true }, at);
+  expect(draft.fields.map(({ value }) => Boolean(value))).toEqual([true, false, false]);
+  expect(planSigningBatch(onPage, saved, {}, at).updates.size).toBe(0);
+});
+
 test('signature detection lists 200 suggestions and counts the rest', async () => {
   const { db, signing, run } = await fixture();
   try {
