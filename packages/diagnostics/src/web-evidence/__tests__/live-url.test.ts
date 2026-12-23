@@ -36,6 +36,17 @@ test("a recorded publish directory is used for incoming pages and bounds redirec
   assert.equal(result.location, "/preview/site-other");
 });
 
+test("redirects under a publish directory use the site-relative reserved segments", async () => {
+  const { deps, calls } = fake([origin + "/preview/site"], [
+    { status: 302, headers: { location: "/preview/site/reserved/details" }, bodyText: "" },
+  ]);
+  await assert.rejects(fetchLiveUrl({
+    deps: { ...deps, reservedSegments: new Set(["reserved"]) },
+    input: { path: "/start" },
+  }), { constructor: ToolInputError, message: /path must not target '\/reserved'/ });
+  assert.deepEqual(calls.map(call => call.url), [origin + "/preview/site/start"]);
+});
+
 test("successful redirect hops emit origin-only observations with status and elapsed time", async t => {
   let now = 1000;
   const dateNow = vi.spyOn(Date, "now").mockImplementation(() => now);

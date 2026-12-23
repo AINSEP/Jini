@@ -156,6 +156,11 @@ function redirectTarget({ location, current, origin, basePath, reservedSegments 
   resolveLivePath({ path: rawPath.startsWith("/") ? rawPath : "/" + rawPath, origin, reservedSegments });
   resolveLivePath({ path: next.pathname + next.search, origin, reservedSegments });
   if (next.pathname !== basePath && !next.pathname.startsWith(basePath + "/")) return null;
+  if (basePath) {
+    // The deployment directory is outside the site's route namespace.
+    const sitePath = next.pathname.slice(basePath.length) || "/";
+    resolveLivePath({ path: sitePath + next.search, origin, reservedSegments });
+  }
   next.hash = "";
   return next.href;
 }
