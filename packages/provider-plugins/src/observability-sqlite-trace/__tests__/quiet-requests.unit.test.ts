@@ -32,7 +32,7 @@ it('leaves no row for a fast, successful request that asked to be quiet, and kee
     expect(rows.map(row => (row as { route: string }).route)).toEqual(['/failed', '/refused', '/slow', '/unmarked']);
     reader.db.close({});
   } finally {
-    await store.close();
+    await store.close({});
     await rm(directory, { recursive: true, force: true });
   }
 });
