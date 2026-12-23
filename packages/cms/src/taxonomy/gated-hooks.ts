@@ -1,3 +1,4 @@
+import type { RecordedActorKind } from "@jini-ai/core/contracts/events";
 import { nowIso as clockNowIso } from "@jini-ai/core/primitives";
 import type { Clock as ClockPort } from "@jini-ai/core/primitives";
 import type { GatedMutationHooks } from "@jini-ai/core/gated-mutations";
@@ -28,6 +29,7 @@ export interface BuildMergeTermHooksInput {
   fromTermId: string;
   intoTermId: string;
   actorId: string;
+  actorKind?: RecordedActorKind;
   clock: ClockPort;
   /** `findByIdFull` because the deprecation write must advance the source term's stored `version`,
    * which the narrow `findById` row doesn't carry. */
@@ -118,6 +120,7 @@ export function buildMergeTermHooks(input: BuildMergeTermHooksInput, _optional =
             op: "deprecate",
             previousState: { mergedInto: input.intoTermId, fromTermId: input.fromTermId, repointedCount },
             actorId: input.actorId,
+            ...(input.actorKind ? { actorKind: input.actorKind } : {}),
             recordedAt: clockNowIso({ clock: input.clock }),
           });
         }
