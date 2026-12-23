@@ -75,7 +75,9 @@ export function createCommerceModule<Kernel extends PaymentsMigrationKernel>(
     toolRegistrations: createCommerceToolRegistrations({ parts, runtime, operator: createPaymentsOperator(bindings.payments.sharedDeps, { alerts: bindings.payments.alerts }) }),
     catalog,
     registerWebhooks: (router, options = {}) => {
-      registerPaymentsWebhookRoute({ app: router, deps: { resolveReceiver: runtime.resolveReceiver } }, { prefix: options.prefix ?? "/api" });
+      const prefix = options.prefix ?? "/api";
+      registerPaymentsWebhookRoute({ app: router, deps: { resolveReceiver: runtime.resolveReceiver } }, { prefix });
+      parts.webhooks.publicPrefix = options.publicPrefix ?? prefix;
     },
     registerStorefront: (router, web) => {
       registerCommerceStorefront({ router, web, workspaceId: host.scope.workspaceId, runtime, catalog,

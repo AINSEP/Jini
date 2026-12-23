@@ -22,6 +22,7 @@ export function createCommerceParts<Kernel extends PaymentsMigrationKernel>(
   const logger = optional.logger ?? createConsoleLogger({ prefix: "[commerce]" });
   return {
     host: ports,
+    webhooks: { publicPrefix: "/api" },
     logger,
     warn: (message: string): void => { logger.warn({ message }); },
     isActive: createCommerceActivation({ isEnabled: () => host.isEnabled(), logger }),
