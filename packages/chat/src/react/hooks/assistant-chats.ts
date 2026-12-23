@@ -953,6 +953,10 @@ function useAssistantChats(
 ): UseAssistantChats {
   const state = useAssistantChatState(port, { ...(lastConversation === undefined ? {} : { lastConversation }) });
   const { conversations, activeId, paneKey, initialMessages, activeIdRef } = state;
+  // A keyed pane can still finish an asynchronous action after the next pane mounts.
+  const paneOwner = useMemo(() => ({}), [paneKey, initialMessages]);
+  const paneOwnerRef = useRef(paneOwner);
+  paneOwnerRef.current = paneOwner;
   const observeBackgroundRun = useBackgroundRunFinish({ port: backgroundRuns, activeIdRef, initialMessages, activeId });
   const list = useAssistantChatList(state);
   const select = useAssistantChatSelection(state);
@@ -983,13 +987,14 @@ function useAssistantChats(
     remove: ({ id }: { id: string }, _options: Record<string, never> = {}) => remove(id),
     rename: ({ id, title }: { id: string; title: string }, _options: Record<string, never> = {}) => rename(id, title),
     onMessagesChange: ({ messages }: { messages: ChatMessage[] }, _options: Record<string, never> = {}) => {
+      if (paneOwnerRef.current !== paneOwner || (activeId !== null && activeIdRef.current !== activeId)) return;
       observeBackgroundRun(activeIdRef.current, messages);
       fork.observeMessages(messages);
       onMessagesChange(messages);
     },
     ensureConversationId: (_required: Record<string, never>, _options: Record<string, never> = {}) => ensureConversationId(),
     persistUserTurn: ({ conversationId, message }: { conversationId: string; message: ChatMessage }, _options: Record<string, never> = {}) => persistUserTurn(conversationId, message),
-  }), [select, create, remove, rename, onMessagesChange, ensureConversationId, persistUserTurn, fork.observeMessages, observeBackgroundRun, activeIdRef]);
+  }), [select, create, remove, rename, onMessagesChange, ensureConversationId, persistUserTurn, fork.observeMessages, observeBackgroundRun, activeIdRef, activeId, paneOwner]);
   return { conversations, activeId, paneKey, initialMessages, ...actions,
     onForkFromMessage: fork.onForkFromMessage, forkError: fork.error };
 }
