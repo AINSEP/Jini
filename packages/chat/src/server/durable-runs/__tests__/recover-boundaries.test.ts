@@ -374,6 +374,17 @@ describe("durable recovery boundaries: failure classes", () => {
     expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", code: "run_terminal_permanent_failure", label: "The assistant could not continue after a non-retryable failure. Saved work is above.", detail: label });
   });
 
+  it.each(["You've hit your weekly limit \u00b7 resets Monday", "You\u2019ve hit your 5-hour limit"])("treats a spent plan limit as permanent (%s)", async (label) => {
+    const h = harness({ events: [{ kind: "status", label }] });
+    expect(await h.recover("attempt-failed")).toBe("finalized");
+    expect(h.settlements[0]!.status).toBe("failed");
+  });
+
+  it("retries when only a request rate limit was hit", async () => {
+    const h = harness({ events: [{ kind: "status", label: "You've hit your rate limit" }] });
+    expect(await h.recover("attempt-failed")).toBe("continued");
+  });
+
   it("retries an HTTP 408 request timeout", async () => {
     const h = harness({ events: [{ kind: "status", label: "HTTP 408 request timeout" }] });
     expect(await h.recover("attempt-failed")).toBe("continued");
