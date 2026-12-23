@@ -22,10 +22,30 @@ export interface RecordPageOptions {
   readonly performance?: CreatePageTimingsOptions['performance'];
 }
 
-/** Reports uncaught errors without taking them over: the browser still shows each in its console. */
-function recordWindowErrors({ observability, environment }: { observability: ObservabilityPort; environment: PageEnvironment }): () => void {
+/** An error from another window, such as a frame's, is not an `Error` in this one, so it would be
+ * reported without its message or stack. It is copied into a local `Error`. */
+function localError(value: unknown): unknown {
+  if (value instanceof Error || typeof value !== 'object' || value === null) return value;
+  try {
+    const { name, message, stack } = value as { name?: unknown; message?: unknown; stack?: unknown };
+    if (typeof name !== 'string' || typeof message !== 'string') return value;
+    const local = new Error(message);
+    local.name = name;
+    if (typeof stack === 'string') local.stack = stack;
+    else delete local.stack;
+    return local;
+  } catch {
+    // A field that cannot be read leaves the value as it was thrown.
+    return value;
+  }
+}
+
+/** Reports the uncaught errors of one window without taking them over: the browser still shows each in
+ * its console. `recordPage` watches the page's own; a host calls this for each frame it loads.
+ * @returns Detaches the listeners. */
+export function recordWindowErrors({ observability, environment }: { observability: ObservabilityPort; environment: PageEnvironment }): () => void {
   const report = ({ error, operation }: { error: unknown; operation: string }): void => {
-    settleTracker({ end: () => observability.reportError({ error, context: { operation } }) });
+    settleTracker({ end: () => observability.reportError({ error: localError(error), context: { operation } }) });
   };
   const onError = ({ error, message }: PageEvent): void => report({ error: error ?? message, operation: 'window.error' });
   const onRejection = ({ reason }: PageEvent): void => report({ error: reason, operation: 'window.unhandled_rejection' });

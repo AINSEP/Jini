@@ -136,6 +136,25 @@ const recording = recordPage({ observability: port, page: '/orders/:id' }, { sig
 // recording.moved({ page }) after an in-page move; recording.dispose() and port.dispose() at the end.
 ```
 
+`recordPage` watches the errors of its own window only. An app that runs part of itself in a frame calls
+`recordWindowErrors` on each load of that frame, since a new document has a new window:
+
+```ts
+import { recordWindowErrors } from '@jini-ai/observability/browser';
+import type { PageEnvironment } from '@jini-ai/observability/browser';
+
+let detach: (() => void) | undefined;
+frame.addEventListener('load', () => {
+  detach?.();
+  const environment = frame.contentWindow as unknown as PageEnvironment;
+  detach = recordWindowErrors({ observability: port, environment });
+});
+```
+
+Errors thrown before it attaches, while the frame loads, are missed. A WebAssembly panic arrives as a
+`RuntimeError` without the panic text, so the app's panic hook must pass that text to
+`port.reportError`. Console output is not read.
+
 ### A host on `node:sqlite`
 
 `openDefaultLocalTrace` uses `better-sqlite3` unless the host gives its own `open` and `openReader`:

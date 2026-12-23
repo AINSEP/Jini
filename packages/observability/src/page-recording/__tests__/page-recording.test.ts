@@ -1,6 +1,7 @@
+import { runInNewContext } from 'node:vm';
 import { expect, it, vi } from 'vitest';
 import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
-import { recordPage, type PageEntry, type PageEnvironment, type PageEvent } from '../index.js';
+import { recordPage, recordWindowErrors, type PageEntry, type PageEnvironment, type PageEvent } from '../index.js';
 
 function fakePage() {
   const listeners = new Map<string, Array<(event: PageEvent) => void>>();
@@ -53,4 +54,20 @@ it('sends one paint record for each view and reports window errors', () => {
   expect(reportError).toHaveBeenCalledWith({ error, context: { operation: 'window.error' } });
   recording.dispose();
   expect(page.listeners.size).toBe(0);
+});
+
+it('reports an error thrown in another window with its message and stack', () => {
+  const frame = fakePage();
+  const reportError = vi.fn();
+  const detach = recordWindowErrors({ observability: { reportError } as unknown as ObservabilityPort, environment: frame.environment });
+  const foreign = runInNewContext('new TypeError("frame failed")') as { stack: string };
+  expect(foreign).not.toBeInstanceOf(Error);
+
+  frame.emit('error', { error: foreign });
+
+  const { error } = reportError.mock.calls[0]![0] as { error: Error };
+  expect(error).toBeInstanceOf(Error);
+  expect(error).toMatchObject({ name: 'TypeError', message: 'frame failed', stack: foreign.stack });
+  detach();
+  expect(frame.listeners.size).toBe(0);
 });
