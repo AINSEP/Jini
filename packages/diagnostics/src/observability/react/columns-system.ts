@@ -28,9 +28,9 @@ export function pageColumns({ translate }: ColumnContext): readonly ColumnSpec<P
     { label: 'Main content, slow', unit: 'ms', hint: 'P95', measure: 'load', emphasis: 'slow', primary: true, sortFirst: true,
       ...slow('largestContentMs') },
     { label: 'First content, slow', unit: 'ms', hint: 'P95', measure: 'load', ...slow('firstContentMs') },
-    { label: 'First byte, slow', unit: 'ms', hint: 'P95', measure: 'load', ...slow('firstByteMs') },
-    { label: 'Input delay, slow', unit: 'ms', hint: 'P95', ...slow('interactionDelayMs') },
-    { label: 'Layout shift, slow', hint: 'P95', ...slow('layoutShift') },
+    { label: 'First byte, slow', unit: 'ms', hint: 'P95', measure: 'load', dropOrder: 3, ...slow('firstByteMs') },
+    { label: 'Input delay, slow', unit: 'ms', hint: 'P95', dropOrder: 2, ...slow('interactionDelayMs') },
+    { label: 'Layout shift, slow', hint: 'P95', dropOrder: 1, ...slow('layoutShift') },
   ];
 }
 
@@ -53,8 +53,8 @@ export function memoryColumns({ translate }: ColumnContext): readonly ColumnSpec
     { label: 'Process', primary: true, value: row => row.role },
     { label: 'Memory, typical', unit: 'bytes', measure: 'memory', value: row => row.rssTypical },
     { label: 'Memory, peak', unit: 'bytes', measure: 'memory', emphasis: 'slow', primary: true, sortFirst: true, value: row => row.rssPeak },
-    { label: 'JavaScript heap, peak', unit: 'bytes', measure: 'memory', value: row => row.heapPeak },
-    { label: 'Processor, typical', unit: 'percent', measure: 'processor', hint: core, value: row => row.cpuTypical },
+    { label: 'JavaScript heap, peak', unit: 'bytes', measure: 'memory', dropOrder: 1, value: row => row.heapPeak },
+    { label: 'Processor, typical', unit: 'percent', measure: 'processor', dropOrder: 2, hint: core, value: row => row.cpuTypical },
     { label: 'Processor, peak', unit: 'percent', measure: 'processor', hint: core, value: row => row.cpuPeak },
   ];
 }

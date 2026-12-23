@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createObservabilityClient } from '../../client/index.js';
 import { ObservabilityPage } from '../page.js';
 
@@ -148,8 +148,8 @@ describe('ObservabilityPage', () => {
     const Chart = () => null;
     render(<ObservabilityPage data={{ readResourceSeries: answer([point(1, 30, 100e6, 150e6), point(2, 10, 200e6, 400e6)]) }}
       slots={{ Chart }} locale="en-US" />);
-    expect(await screen.findByText('125.0')).toBeDefined();
-    expect(screen.getByText('400.0')).toBeDefined();
+    expect(await screen.findByText('125')).toBeDefined();
+    expect(screen.getByText('400')).toBeDefined();
   });
 
   it('shows page speed per page, and no slow figure for a measure too few views reported', async () => {
@@ -206,5 +206,49 @@ describe('ObservabilityPage', () => {
     expect([...select.querySelectorAll('option')].map(option => option.textContent)).toEqual(['All versions', '2.0.0', '1.0.0']);
     fireEvent.change(select, { target: { value: '1.0.0' } });
     await waitFor(() => expect(readCrashes).toHaveBeenLastCalledWith(expect.objectContaining({ appVersion: '1.0.0' })));
+  });
+
+  it('moves columns into the opened row, lowest drop order first, until the table stops scrolling', async () => {
+    // jsdom has no layout: a table is taken to be 100 wide for each column heading it has.
+    Object.defineProperties(HTMLElement.prototype, {
+      scrollWidth: { configurable: true, get(this: HTMLElement) { return this.querySelectorAll('thead th').length * 100; } },
+      clientWidth: { configurable: true, get: () => 750 },
+    });
+    onTestFinished(() => {
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollWidth');
+      Reflect.deleteProperty(HTMLElement.prototype, 'clientWidth');
+    });
+    const figure = { samples: 40, p50: 1, p95: 2 };
+    const row = {
+      page: '/', views: 40, lastSeenAt: 1, firstContentMs: figure, largestContentMs: figure, firstByteMs: figure,
+      interactionDelayMs: figure, layoutShift: figure,
+    };
+    const { container } = render(<ObservabilityPage data={{ readPagePaintTotals: answer([row]) }} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Show all figures' }));
+    expect(screen.queryByRole('columnheader', { name: /Layout shift/ })).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: /Input delay/ })).not.toBeNull();
+    const listed = [...container.querySelectorAll('.jini-obs-detail dt:not(.jini-obs-phone-item)')].map(node => node.textContent);
+    expect(listed).toEqual(['Layout shift, slow']);
+  });
+
+  it('shows seconds once a figure reaches ten, keeping two digits of one under a second', async () => {
+    const row = { ...totals('model', 30), firstReplyP50Ms: 30, firstReplyP95Ms: 91_000 };
+    render(<ObservabilityPage data={{ readAiTotals: answer([row]) }} locale="en-US" />);
+    expect(await screen.findByText('91.0')).toBeDefined();
+    expect(screen.getByText('0.03')).toBeDefined();
+  });
+
+  it('draws the memory readings as a line for each process, with the figures kept in a closed list', async () => {
+    const point = (role: string, bucketStart: number, rssMax: number) => ({
+      bucketStart, bucketMs: 60_000, role, samples: 1, rssAverage: rssMax, rssMax,
+      heapUsedAverage: null, heapUsedMax: null, cpuCoresAverage: null, cpuCoresMax: null,
+    });
+    const rows = [point('daemon', 1, 100e6), point('daemon', 2, 200e6), point('page', 2, 500e6)];
+    const { container } = render(<ObservabilityPage data={{ readResourceSeries: answer(rows) }} locale="en-US" />);
+    expect(await screen.findByRole('img', { name: 'Memory over time' })).toBeDefined();
+    // The plot runs from 100 MB to 500 MB; `page` has one reading, so it is a dot.
+    expect([...container.querySelectorAll('.jini-obs-line')].map(node => node.getAttribute('d')))
+      .toEqual(['M0.00 100.00L100.00 75.00', 'M100.00 0.00h0']);
+    expect(screen.getByText('Show figures').closest('details')!.open).toBe(false);
   });
 });

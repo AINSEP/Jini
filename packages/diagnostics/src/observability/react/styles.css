@@ -133,10 +133,31 @@
 .jini-obs-card--warning .jini-obs-figure { color: var(--jini-warning, inherit); }
 .jini-obs-card--problem .jini-obs-figure { color: var(--jini-danger, inherit); }
 
-.jini-obs-detail { display: none; }
+.jini-obs-detail,
+.jini-obs-detail .jini-obs-phone-item { display: none; }
+.jini-obs-fitted .jini-obs-detail { display: table-row; }
+.jini-obs .jini-obs-fitted .jini-obs-more { display: inline-block; }
+.jini-obs-under.jini-obs-under--shown { display: block; }
 .jini-obs-detail dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.25rem 1rem; margin: 0.25rem 0; }
 .jini-obs-detail dt { color: var(--jini-obs-muted); }
 .jini-obs-detail dd { margin: 0; text-align: end; overflow-wrap: anywhere; }
+
+.jini-obs-chart { margin: 0; padding: 0.75rem; }
+.jini-obs-chart figcaption { margin-block-end: 1rem; font-size: 0.9375rem; font-weight: 600; }
+.jini-obs-plot { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: 10rem auto; gap: 0.25rem 0.5rem; }
+.jini-obs-axis,
+.jini-obs-times { color: var(--jini-obs-muted); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+.jini-obs-axis { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; margin-block: -0.6em; }
+.jini-obs-plot svg { inline-size: 100%; block-size: 100%; overflow: visible; border-block-end: 1px solid var(--jini-obs-border); border-inline-start: 1px solid var(--jini-obs-border); }
+.jini-obs-line { fill: none; stroke: currentColor; stroke-width: 1.5px; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.jini-obs-names { display: grid; grid-template-rows: 100%; }
+.jini-obs-names span { grid-area: 1 / 1; align-self: start; position: relative; transform: translateY(-50%); font-size: 0.8125rem; white-space: nowrap; }
+.jini-obs-times { grid-column: 2; display: flex; justify-content: space-between; gap: 1rem; margin: 0; }
+.jini-obs-series-0 { color: var(--jini-chart-1, var(--jini-chart-default-1, var(--jini-primary, currentColor))); }
+.jini-obs-series-1 { color: var(--jini-chart-2, var(--jini-chart-default-2, var(--jini-warning, currentColor))); stroke-dasharray: 6 4; }
+.jini-obs-series-2 { color: var(--jini-chart-3, var(--jini-chart-default-3, var(--jini-success, currentColor))); stroke-dasharray: 2 4; }
+.jini-obs-series-3 { color: var(--jini-chart-4, var(--jini-chart-default-4, var(--jini-obs-muted))); stroke-dasharray: 10 4 2 4; }
+.jini-obs-chart summary { margin-block-start: 0.75rem; color: var(--jini-obs-muted); font-size: 0.8125rem; cursor: pointer; }
 
 /* A phone: the name and one time column; the rest when a row is opened. The time range moves above
  * the tabs, so the tabs stay on their line. */
@@ -145,6 +166,7 @@
   .jini-obs-table .jini-obs-extra { display: none; }
   .jini-obs .jini-obs-more { display: inline-block; }
   .jini-obs-detail { display: table-row; }
+  .jini-obs-detail .jini-obs-phone-item { display: block; }
   .jini-obs-under { display: block; }
   .jini-obs-wide { display: none; }
   .jini-obs-narrow { display: inline; }

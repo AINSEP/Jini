@@ -47,6 +47,11 @@ the `--jini-*` variables. Only `data` is needed; `createObservabilityClient` bui
 
 - A tab, or one part of it, is left out when its read is absent. A failed read shows the server's text, code
   and error id, with Retry.
+- A table too wide for its place moves its least important columns into the opened row, one at a time. A
+  host's own table gets the same order as `dropOrder` on its columns.
+- One measure has one unit. Times are in seconds once the largest reaches 10 s.
+- Without a `Chart` from the host, a line chart is drawn as SVG, with its figures in a closed list, and
+  other chart kinds are tables.
 - A tab with a second row is addressed as `tab/sub`, such as `errors/crashes`. Keep it in the address with
   `activeTab` and `onTabChange`, or start on one with `defaultTab`.
 - `tabs` picks and orders the tabs, `labels` renames them, `addedTabs` and `addedPanels` add the app's own,

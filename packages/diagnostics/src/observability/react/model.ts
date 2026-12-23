@@ -71,19 +71,26 @@ export interface ColumnScale {
   readonly suffix: string;
   readonly divide: number;
   readonly digits: number;
+  /** A shown figure from here up has no decimals. */
+  readonly wholeFrom?: number;
+  /** A shown figure under this keeps two significant digits instead. */
+  readonly fineBelow?: number;
 }
 
 const PLAIN: ColumnScale = { suffix: '', divide: 1, digits: 0 };
 
 function byteScale(largest: number): ColumnScale {
-  if (largest >= 1e9) return { suffix: 'GB', divide: 1e9, digits: 1 };
-  return largest >= 1e6 ? { suffix: 'MB', divide: 1e6, digits: 1 } : { suffix: 'kB', divide: 1e3, digits: 1 };
+  const scale = { digits: 1, wholeFrom: 100 };
+  if (largest >= 1e9) return { ...scale, suffix: 'GB', divide: 1e9 };
+  return largest >= 1e6 ? { ...scale, suffix: 'MB', divide: 1e6 } : { ...scale, suffix: 'kB', divide: 1e3 };
 }
 
-/** Seconds only when every figure is at least one, so a short time never reads as `0.0`. */
+/** Seconds once the largest figure reaches ten of them, or when every figure is at least one. In
+ * seconds a figure under one keeps two digits, so a short time never reads as `0.0`. */
 function timeScale(known: readonly number[]): ColumnScale {
   const positive = known.filter(value => value > 0);
-  return positive.length > 0 && positive.every(value => value >= 1000) ? { suffix: 's', divide: 1000, digits: 1 } : { suffix: 'ms', divide: 1, digits: 0 };
+  const inSeconds = positive.some(value => value >= 10_000) || (positive.length > 0 && positive.every(value => value >= 1000));
+  return inSeconds ? { suffix: 's', divide: 1000, digits: 1, wholeFrom: 100, fineBelow: 1 } : { suffix: 'ms', divide: 1, digits: 0 };
 }
 
 /** One unit for a whole column, so figures line up and compare. */
@@ -109,8 +116,14 @@ export function columnScales({ columns, rows }: {
 /** `null` stays `null`, so a table can say "not known" instead of `0`. */
 export function formatCell({ value, scale, locale }: { value: TableCell; scale: ColumnScale; locale?: string | undefined }): string | null {
   if (value === null || typeof value !== 'number') return value === null ? null : String(value);
-  const digits = { minimumFractionDigits: scale.digits, maximumFractionDigits: scale.digits };
-  return new Intl.NumberFormat(locale, digits).format(value / scale.divide);
+  const shown = value / scale.divide;
+  return new Intl.NumberFormat(locale, digitsOf(shown, scale)).format(shown);
+}
+
+function digitsOf(shown: number, { digits, wholeFrom = Infinity, fineBelow = 0 }: ColumnScale): Intl.NumberFormatOptions {
+  if (shown < fineBelow) return { maximumSignificantDigits: 2 };
+  const fraction = shown >= wholeFrom ? 0 : digits;
+  return { minimumFractionDigits: fraction, maximumFractionDigits: fraction };
 }
 
 export function formatTime({ at, locale }: { at: number; locale?: string | undefined }): string {
@@ -201,7 +214,7 @@ export interface TableView {
 }
 
 function headingOf<Row>(spec: ColumnSpec<Row>, translate: Translate): ObservabilityColumn {
-  const { label, unit, hint, primary, measure, underName } = spec;
+  const { label, unit, hint, primary, measure, underName, dropOrder } = spec;
   return {
     label: translate(label),
     ...(unit === undefined ? {} : { unit }),
@@ -209,6 +222,7 @@ function headingOf<Row>(spec: ColumnSpec<Row>, translate: Translate): Observabil
     ...(primary === undefined ? {} : { primary }),
     ...(measure === undefined ? {} : { measure }),
     ...(underName === undefined ? {} : { underName }),
+    ...(dropOrder === undefined ? {} : { dropOrder }),
   };
 }
 

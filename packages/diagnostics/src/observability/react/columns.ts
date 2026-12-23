@@ -36,16 +36,16 @@ export function aiModelColumns({ translate }: ColumnContext): readonly ColumnSpe
   const runs = (row: AiTotalsRow) => row.runs;
   return [
     { label: 'Model', primary: true, value: modelName },
-    { label: 'Agent', underName: true, value: row => row.agentId },
+    { label: 'Agent', underName: true, dropOrder: 2, value: row => row.agentId },
     { label: 'Runs', unit: 'count', value: runs },
     { label: 'Failed', unit: 'count', emphasis: 'failures', value: row => row.failedRuns },
     { label: 'First reply, typical', unit: 'ms', hint: 'P50', measure: 'first-reply', value: row => row.firstReplyP50Ms },
     { label: 'First reply, slow', unit: 'ms', hint: 'P95', measure: 'first-reply', emphasis: 'slow', primary: true, sortFirst: true,
       ...slowEnd({ samples: runs, figure: row => row.firstReplyP95Ms }, translate) },
-    { label: 'Wait, typical', unit: 'ms', hint: 'P50', measure: 'wait', value: row => row.waitedP50Ms },
-    { label: 'Wait, slow', unit: 'ms', hint: 'P95', measure: 'wait', emphasis: 'slow',
+    { label: 'Wait, typical', unit: 'ms', hint: 'P50', measure: 'wait', dropOrder: 3, value: row => row.waitedP50Ms },
+    { label: 'Wait, slow', unit: 'ms', hint: 'P95', measure: 'wait', emphasis: 'slow', dropOrder: 4,
       ...slowEnd({ samples: runs, figure: row => row.waitedP95Ms }, translate) },
-    { label: 'Retries', unit: 'count', value: row => row.retries },
+    { label: 'Retries', unit: 'count', dropOrder: 1, value: row => row.retries },
   ];
 }
 
@@ -93,9 +93,9 @@ export function tokenColumns(): readonly ColumnSpec<AiTotalsRow>[] {
     { label: 'Agent', underName: true, value: row => row.agentId },
     { label: 'Input', unit: 'count', primary: true, sortFirst: true, value: row => row.usage.inputTokens },
     { label: 'Output', unit: 'count', value: row => row.usage.outputTokens },
-    { label: 'Read from cache', unit: 'count', value: row => row.usage.cacheReadTokens },
-    { label: 'Written to cache', unit: 'count', value: row => row.usage.cacheWriteTokens },
-    { label: 'Reasoning', unit: 'count', value: row => row.usage.reasoningTokens },
+    { label: 'Read from cache', unit: 'count', dropOrder: 3, value: row => row.usage.cacheReadTokens },
+    { label: 'Written to cache', unit: 'count', dropOrder: 2, value: row => row.usage.cacheWriteTokens },
+    { label: 'Reasoning', unit: 'count', dropOrder: 1, value: row => row.usage.reasoningTokens },
   ];
 }
 

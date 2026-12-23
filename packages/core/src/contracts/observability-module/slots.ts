@@ -27,6 +27,9 @@ export interface ObservabilityColumn {
   /** Shown as a quiet line under the row's name on a narrow screen, where rows that differ only
    * here would otherwise look the same. */
   readonly underName?: boolean;
+  /** Which columns a table too wide for its place moves into the opened row, lowest number first.
+   * A column without one stays. The first column has none. */
+  readonly dropOrder?: number;
 }
 
 export interface ObservabilityCellMark {
