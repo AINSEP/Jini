@@ -3,7 +3,7 @@ import type { AdminPolicy, AdminRole } from "@jini-ai/core/contracts/site/user-m
 import { InfoTip, SecretInput } from "../kit.js";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 
-import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "../../server/password-policy.js";
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "../../core/password-policy.js";
 import { UsersTable, type UserManageController } from "./UsersTable.js";
 import { UsersDialogs } from "./UsersDialogs.js";
 import { useUsers, type UsersController, type UsersDependencies, type UsersOptions } from "./hooks/use-users.hooks.js";
