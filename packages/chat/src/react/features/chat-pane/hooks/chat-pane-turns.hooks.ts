@@ -43,7 +43,7 @@ function useEnqueueTurn({ state, controllers, composerState, options, recordAcce
     const accepted: QueuedChatInput[] = inputs ?? [newQueuedInput({ turn, attachments, folders: composer.folders ?? [] }, { origin })];
     const sameConversation = queuedConversationIdRef.current === options.conversationId;
     queuedConversationIdRef.current = options.conversationId;
-    for (const controller of activeUploadsRef.current) {
+    for (const controller of activeUploadsRef.current.keys()) {
       if (!queuedUploadOwnersRef.current.has(controller)) queuedUploadOwnersRef.current.set(controller, accepted.at(-1)!.id);
     }
     recordAcceptedInput({ inputs: accepted });

@@ -183,6 +183,7 @@ function buildChatPaneArguments({ p, transport, runtimeView, apiModeConfigured }
     initialDraft: p.initialDraft,
     composerHistoryScope: p.composerHistoryScope,
     composerHistoryStorage: p.composerHistoryStorage,
+    queueStorage: p.queueStorage,
     composerHistoryCap: p.composerHistoryCap,
     validateAttachments: p.validateAttachments,
     uploadAttachments: p.uploadAttachments,

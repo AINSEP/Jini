@@ -271,6 +271,15 @@ function completionTime(receipt: number | undefined, saved: number | undefined):
   return receipt ?? saved ?? Date.now();
 }
 
+// A terminal receipt or a failed reattachment can carry an error without a status event.
+// Retain it with this reply so a later send cannot erase or relabel the failure.
+function replyEvents(message: ChatMessage, run: UseRunStreamResult) {
+  const events = projectAcceptedInputEvents({ events: mergeRunEvents({ saved: message.events, incoming: run.events }, {}) });
+  if (run.status !== 'error' || !run.error?.message) return events;
+  if (events.some(event => event.kind === 'status' && (event.failure || event.code === 'run_terminal'))) return events;
+  return [...events, { kind: 'status' as const, code: 'run_terminal', label: run.error.message }];
+}
+
 function projectConversationRun({ previous, assistantId, run }: {
   previous: ChatMessage[]; assistantId: string; run: UseRunStreamResult;
 }, _options = {}): ChatMessage[] {
@@ -285,7 +294,7 @@ function projectConversationRun({ previous, assistantId, run }: {
     else if (run.status === 'canceled') runStatus = 'canceled';
     else runStatus = message.runStatus!;
     const nextRunId = run.runId ?? message.runId;
-    const events = projectAcceptedInputEvents({ events: mergeRunEvents({ saved: message.events, incoming: run.events }, {}) });
+    const events = replyEvents(message, run);
     return { ...message, ...(nextRunId !== undefined ? { runId: nextRunId } : {}), events,
       // Replayed completion prefixes cannot erase a saved interrupted segment.
       content: preserveAssistantContent({ saved: message.content, incoming: assistantContentFromEvents({ events }) }, {}),

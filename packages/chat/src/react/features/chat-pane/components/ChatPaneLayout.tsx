@@ -136,7 +136,8 @@ function ChatPaneTranscript({
   showThinking,
   t,
 }: ChatPaneTranscriptProps): ReactNode {
-  if (pane.conversation.messages.length === 0 && emptyState) {
+  const actions = recoveryActions({ pane, renderMessageActions, t });
+  if (pane.conversation.messages.length === 0 && pendingPrompts.length === 0 && emptyState) {
     return (
       <div className="jini-message-list jini-message-list--empty">
         {emptyState}
@@ -147,7 +148,7 @@ function ChatPaneTranscript({
   return (
     <MessageList
       messages={pane.conversation.messages}
-      {...definedProps({ source: { sendingLabel, onRetryToolCall, renderMessageActions, approvalCardsByMessageId, messageNotices, onFork: bindFork({ onForkFromMessage, sessionId: pane.conversation.conversationId }) } })}
+      {...definedProps({ source: { sendingLabel, onRetryToolCall, renderMessageActions: actions, approvalCardsByMessageId, messageNotices, onFork: bindFork({ onForkFromMessage, sessionId: pane.conversation.conversationId }) } })}
       isStreaming={pane.conversation.isStreaming}
       scrollIntent={pane.conversation.scrollIntent}
       onScrolled={pane.conversation.acknowledgeScroll}
@@ -268,4 +269,18 @@ function ChatPaneControlNotices({ p, pane, surface, base, runtimeView, unavailab
       />
     </>
   );
+}
+
+// Keep the host's action slot and put both choices beside the turn whose error is shown.
+function recoveryActions({ pane, renderMessageActions, t }: Pick<ChatPaneTranscriptProps, 'pane' | 'renderMessageActions' | 't'>): ChatPaneProps['renderMessageActions'] {
+  const { retryTurn, continueQueue } = pane;
+  if (!retryTurn && !continueQueue) return renderMessageActions;
+  const latest = pane.conversation.messages.findLast(message => message.role === 'assistant' && message.runStatus);
+  return message => <>
+    {renderMessageActions?.(message)}
+    {message.id === latest?.id && <>
+      {retryTurn && <button type="button" onClick={retryTurn}>{t('Retry turn')}</button>}
+      {continueQueue && <button type="button" onClick={continueQueue}>{t('Continue queue')}</button>}
+    </>}
+  </>;
 }

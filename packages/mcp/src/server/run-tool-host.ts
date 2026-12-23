@@ -5,7 +5,8 @@ import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { createCheckMessagesTool, messageRelayInstructions, type McpMessageRelay } from './message-relay.js';
 import { createLoopbackFetch } from './loopback-fetch.js';
 import type { ToolDescriptor } from '@jini-ai/core';
-import type { McpToolServerRequiredArgs, McpToolServerOptions } from './tool-server.js';
+import type { FederationRuntime } from '../federation/runtime.js';
+import type { McpDelegatedToolsOptions, McpToolServerRequiredArgs, McpToolServerOptions } from './tool-server.js';
 import type { McpToolDef, ToolPublication } from './tool-protocol.js';
 import { waitTool } from './tools/wait.js';
 import { cancelRunTool, getActiveContextTool, getRunTool, listAgentsTool, startRunTool } from './tools/run-tools.js';
@@ -52,6 +53,9 @@ export interface RunToolHostOptions {
   readonly agentList?: boolean;
   readonly credential?: string;
   readonly startupToolIds?: readonly string[];
+  /** After a host-initiated reload, pass the full runtime.reports() snapshot to refresh.
+   * The signal ends this subscription when the client disconnects. */
+  readonly subscribeFederation?: (refresh: (reports: ReturnType<FederationRuntime['reports']>) => Promise<void>, signal: AbortSignal) => void;
   /** Enable one authenticated request when the callback host advertises the batch route. */
   readonly batchToolDescriptors?: boolean;
   readonly startupTrace?: StartupTrace;
@@ -105,7 +109,35 @@ export async function assembleRunToolHost(input: RunToolHostInput, options: RunT
   const initialTools = await measureStartupTools({ toolIds: options.startupToolIds ?? [], resolveBaseUrl, serverOptions }, {
     batch: options.batchToolDescriptors,
   });
-  return { required, options: { ...serverOptions, delegatedTools: { runId, ...delegatedGatewayOptions, initialTools } } };
+  const subscription = federationSubscription({ options, resolveBaseUrl, serverOptions });
+  return { required, options: { ...serverOptions, delegatedTools: { runId, ...delegatedGatewayOptions, initialTools, ...subscription } } };
+}
+
+function admittedToolIds(reports: ReturnType<FederationRuntime['reports']>) {
+  return reports.flatMap(({ report }) => report.admitted.map(tool => tool.toolId));
+}
+
+// Only the admitted IDs cross into discovery. Resolve their contracts with the same
+// credentials and routes as startup, never from a remote server's announcement.
+function federationSubscription({ options, resolveBaseUrl, serverOptions }: Omit<StartupToolsInput, 'toolIds'> & {
+  options: RunToolHostOptions;
+}): Pick<McpDelegatedToolsOptions, 'subscribeFederatedDescriptors'> {
+  const subscribe = options.subscribeFederation;
+  if (!subscribe) return {};
+  return { subscribeFederatedDescriptors(install, signal) {
+    let revision = 0;
+    subscribe(async reports => {
+      if (signal.aborted) return;
+      revision += 1;
+      const current = revision;
+      const toolIds = admittedToolIds(reports);
+      const descriptors = await resolveStartupTools({ toolIds, resolveBaseUrl, serverOptions }, {
+        batch: options.batchToolDescriptors === true && serverOptions.authHeaders !== undefined && toolIds.length > 0,
+      });
+      // A slower lookup must not reinstate a connection removed by a newer reload.
+      if (!signal.aborted && current === revision) await install(descriptors);
+    }, signal);
+  } };
 }
 
 type StartupToolsInput = {

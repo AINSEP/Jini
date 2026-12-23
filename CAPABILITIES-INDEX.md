@@ -1465,6 +1465,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/chat/vanilla` | `createVanillaChatController`, `mountVanillaChat`, `VanillaChatControllerArgs`, `VanillaChatState`, `VanillaChatCopy`, `MountVanillaChatArgs` | browser | Tovu |
 | `@jini-ai/chat/vanilla/style.css` | asset | browser | Tovu |
 | `@jini-ai/chat/server/run-finalizer` | `createAssistantRunFinalizer`, `assistantRunFinalizerFor`, `AssistantRunFinalizer`, `AssistantRunFinalizerOptions`, `RunDaemonClient`, `RunDaemonRequest`, `RunFinalizerLedger`, `TranslateRunFrame` | node | unscanned |
+| `@jini-ai/chat/react` | `ChatQueueStoragePort`, `createBrowserChatQueueStorage` | browser | — |
 
 </details>
 
@@ -4156,6 +4157,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/ui/visible-interval` | `startVisibleInterval`, `VisibilitySource`, `IntervalTimers` | universal | Tovu, OM |
 | `@jini-ai/ui/zoom` | `resolveZoomTarget`, `readStoredZoom`, `applyStoredZoom`, `ZoomableGuest`, `ZoomBridge`, `ZoomStorage`, `windowZoomStorage`, `ZoomTarget`, `nextZoomLevel`, `writeStoredZoom`, `applyZoomCommand`, `UseZoom`, `useZoom` | browser | Tovu |
 | `@jini-ai/ui/file-diff` | `fileDiff`, `DiffRow`, `FileDiffResult` | universal | unscanned |
+| `@jini-ai/ui` | `useRunCompletionNotifications` | browser | — |
 
 </details>
 

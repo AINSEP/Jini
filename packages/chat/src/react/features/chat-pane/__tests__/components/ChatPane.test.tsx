@@ -1539,6 +1539,36 @@ describe('ChatPane per-message queue', () => {
     return { ...view, transport, image, transcript: () => transcript };
   }
 
+  it('keeps a terminal error on its own reply and continues the entire queue once', async () => {
+    const { transport, image } = await queueOwnerMessages({});
+    act(() => transport.calls[0]!.handlers.onTerminal?.({ status: 'failed', events: [], error: new Error('Service unavailable') }));
+    expect(screen.getByText('Service unavailable')).toBeInTheDocument();
+    expect(screen.getAllByTestId('chat-pane-queued')).toHaveLength(2);
+    expect(transport.calls).toHaveLength(1);
+    const resume = screen.getByRole('button', { name: 'Continue queue' });
+    await act(async () => { resume.click(); resume.click(); });
+    expect(transport.calls).toHaveLength(2);
+    expect(transport.calls[1]!.input.history.at(-1)?.content).toBe('were you stuck?\n\nadd the footer icons');
+    expect(transport.calls[1]!.input.attachments).toEqual([image]);
+    expect(screen.getByText('Service unavailable')).toBeInTheDocument();
+    expect(screen.queryByTestId('chat-pane-queued')).toBeNull();
+  });
+
+  it('retries only the interrupted turn and waits for success before draining', async () => {
+    const { transport } = await queueOwnerMessages({});
+    act(() => transport.fail(new Error('Connection lost')));
+    expect(screen.getByText('Connection lost')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Retry turn' }));
+    expect(transport.calls.map(call => call.input.history.at(-1)?.content)).toEqual(['first turn', 'first turn']);
+    act(() => transport.calls[1]!.handlers.onTerminal?.({ status: 'canceled', events: [] }));
+    expect(screen.getAllByTestId('chat-pane-queued')).toHaveLength(2);
+    expect(transport.calls).toHaveLength(2);
+    await userEvent.click(screen.getByRole('button', { name: 'Retry turn' }));
+    await act(async () => transport.finish());
+    expect(transport.calls).toHaveLength(4);
+    expect(transport.calls[3]!.input.history.at(-1)?.content).toBe('were you stuck?\n\nadd the footer icons');
+  });
+
   it('shows two queued bubbles with the screenshot only on message 2 and an empty composer', async () => {
     await queueOwnerMessages({});
     const bubbles = screen.getAllByTestId('chat-pane-queued');
