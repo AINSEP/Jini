@@ -6,6 +6,7 @@ import type {
   LocalTraceOpenOptions, ObservabilityPort, TraceClearRequest, TraceClearResult, TraceTimingsReader,
 } from '../observability.js';
 import type { AiPriceList } from './cost.js';
+import type { FatalCrashReporter } from './fatal.js';
 import type {
   AiRunRow, AiTotalsRow, AppStartupStepRow, ErrorGroupRow, ErrorOrigin, FreezeRow, JobRunRow, PagePaintRow,
   ProcessCrashRow, ResourceSampleRow,
@@ -70,6 +71,8 @@ export interface ObservabilityStore {
   readonly aiTraceSink: AiTraceSink;
   /** Absent on a store that keeps none of the new signals. */
   readonly signals?: ObservabilitySignalSink;
+  /** Absent on a store that cannot save a crash before returning. Today's stores cannot. */
+  readonly fatal?: FatalCrashReporter;
   /** Absent on a store that can only write. Named as the local trace store names it. */
   readonly timings?: ObservabilityReader;
   /** `{}` clears everything. */

@@ -90,6 +90,15 @@ export interface JobRunRow extends JobRunSignal {
 export type ResourceSampleRow = ResourceSampleSignal;
 export type FreezeRow = FreezeSignal;
 export type PagePaintRow = PagePaintSignal;
-export type ProcessCrashRow = ProcessCrashSignal;
+/** One crash, however many copies of it were saved. The error's own facts are `null` or empty for a
+ * crash whose handler never ran, such as a killed process. */
+export interface ProcessCrashRow extends ProcessCrashSignal {
+  readonly errorType: string | null;
+  readonly errorCode: string | null;
+  /** Innermost first, a bounded number of them. */
+  readonly locations: readonly ErrorLocation[];
+  /** Redacted. `null` when the host does not save message text. */
+  readonly message: string | null;
+}
 /** `launchId` ties the steps of one start-up together. */
 export interface AppStartupStepRow extends AppStartupStepSignal { readonly launchId: string | null }

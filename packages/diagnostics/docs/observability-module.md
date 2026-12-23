@@ -66,7 +66,7 @@ These later steps **would break or change** something, so each needs its own rel
 
 - **Saving the new signals needs trace file version 6.** The store is at version 5 and an older
   version refuses a newer file, so an app that is rolled back stops recording until the file is
-  removed. Jobs, freezes, start-up steps, retries, waiting time and processor use have no columns now.
+  removed. Crash details, jobs, freezes, start-up steps, retries, waiting time and processor use have no columns now.
 - **Not saving message text.** The store can already write only the error's type, but
   `openDefaultLocalTrace` and `openAppTrace` do not accept that setting, and a `full` capture overrides
   it. Until they do, a requested `errorText: 'type'` would be **silently ignored and messages saved**.
@@ -77,6 +77,56 @@ These later steps **would break or change** something, so each needs its own rel
 - **Route addresses.** The CMS paths contain a workspace and the CMS permission names. Handlers here
   use short relative paths, and the CMS keeps its present addresses by adding its own prefix.
 
+## Saving a crash
+
+A crash handler has only until it returns. Today's store waits for the event loop before each batch, so
+an error reported there is never written. `FatalCrashReporter.reportFatal` is the way around it: it takes
+one crash, returns only when the record is saved or has failed, says which, and never throws. A store that
+cannot do this leaves `fatal` out, as today's stores do.
+
+The crash can land in the middle of a batch. The store's connection is then inside a transaction, so
+starting another there fails, and adding to the open one loses the crash when the process ends and SQLite
+rolls it back. Two other ways:
+
+| | Second synchronous connection | Small file, imported at the next launch |
+|---|---|---|
+| Crash during a batch | **Fails every time.** Our own first connection holds the write lock and cannot let go while the handler runs, so a short busy timeout only delays the failure | Works; no lock is involved |
+| Another process is writing | Works if it finishes within the timeout | Works |
+| Damaged or full trace | Fails | Works if the disk has room |
+| Visible | At once | After the next launch |
+| Extra code | Little | Writing, importing and tidying up |
+
+**Pick: the file, on its own.** It works in the one case the other cannot, and trying the connection first
+would add a wait and a second path to test. The steps are:
+
+1. Redact, then write to a temporary file beside the trace, readable only by its owner. Flush it to disk and
+   rename it, so a half-written file is never imported. The file name comes from a hash of `crashId`.
+2. When the store next opens the trace, it imports finished files before its first batch, in one
+   transaction, and deletes each file only after that commits.
+3. The file carries the crashed launch's id, version and store tags. Import must write those, because
+   the store otherwise stamps rows with the launch doing the importing.
+
+**Counted once.** The handler makes one `crashId` and also passes it as `incidentId` if it reports the error
+the usual way. The errors table is already unique on that id within the same tags, so these are one row:
+
+- the queued copy was saved after all, and the file is imported too;
+- the import committed but the app stopped before deleting the file, so it is imported again;
+- two processes import the same file at once.
+
+A queued row that is already there keeps its text, so role, exit code and reason are stored separately under the
+same id. The next launch's "ended unexpectedly" notice adds a crash only if that launch has none for the same
+process role after the import. A crash goes to an outside service once, on import, never from the handler.
+
+**Left out of the record:** the message (unless `errorText` is `'redacted'`, and then with secrets removed),
+the error's other properties, prompts and replies, request addresses and bodies, command-line arguments,
+environment variables, user and computer names, and folders outside the app. Locations are paths inside
+the app. Today's stored stacks keep full paths, so they cannot be reused as they are.
+
+**What it cannot catch.** A killed process, a native crash or running out of memory may never reach a handler.
+Those still show only as a launch that ended unexpectedly. A crash before the store is opened is not saved
+either. Writing to a stalled network folder can block, since a file write has no timeout. Clearing recorded data
+must also delete waiting files, and their number needs a limit, in case an app crashes at every start.
+
 ## One app, wired
 
 The functions here are proposed names. The types are real.
@@ -86,12 +136,17 @@ The functions here are proposed names. The types are real.
 const observability = createObservabilityServer(
   { appName, dataDir, openStore: openDefaultLocalTrace },
   {
-    // Example values, not recommendations. `errorText` needs the store change described above. Without `prices`, a missing AI cost stays unknown.
+    // Example values, not recommendations. `errorText` needs the store change described above.
+    // Without `prices`, a missing AI cost stays unknown.
     store: { errorText: 'type' },
     exporter: createExporter,
     exportSettings: { enabled: false },
   },
 );
+
+// In the app's own crash handler. `fatal` is absent when the store cannot do it.
+const result = observability.fatal?.reportFatal({ crash, error });
+if (!result?.saved) writeToAppLog('crash not saved');
 
 const host: ObservabilityRouteHost = {
   mount: (route) => server.route({

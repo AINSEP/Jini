@@ -111,9 +111,13 @@ export interface PagePaintSignal {
   readonly largestContentMs: number | null;
 }
 
-/** A process that ended without being asked to. Usually recorded by the next launch. */
+/** A process that ended without being asked to. The process saves it itself through `FatalCrashReporter`
+ * when its crash handler gets to run; otherwise the next launch, or a process that outlived it, does. */
 export interface ProcessCrashSignal {
   readonly kind: 'process_crash';
+  /** Made once per crash and used by every copy of it, including as the `incidentId` of an
+   * `ErrorReport` about it, so a crash saved twice is counted once. */
+  readonly crashId: string;
   readonly at: number;
   readonly role: ObservabilityProcessRole;
   /** The launch that crashed, not the one that reported it. */
