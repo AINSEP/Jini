@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { ExportRunSnapshot as AdminExportRunSnapshot } from "@jini-ai/core/contracts/site/export-run";
 import type { FetchQueryAdapter } from "@jini-ai/core/fetch";
-import { DEPLOYMENT_EXPORT_RESOURCE } from "@jini-ai/devops/deploy/react/rules";
+import { DEPLOYMENT_EXPORT_RESOURCE } from "../rules.js";
 
 import type { StaticExportPort } from "@jini-ai/core/contracts/site/deployment-admin";
 
