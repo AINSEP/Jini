@@ -11,7 +11,7 @@ const adapter = { originPolicy: { isSameOrigin: () => true } };
 const observability = createNoopObservabilityPort({});
 
 async function post(server: Server, path: string) {
-  await once(server, 'listening');
+  if (!server.listening) await once(server, 'listening');
   await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}${path}`, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: '[]',
   });
