@@ -37,7 +37,7 @@ function setup(keeps: ObservabilityStoreOptions) {
     appName: 'test', dataDir: folder,
     openStore: (_, options) => {
       const database = openTestTraceDatabase(path);
-      const store = createSqliteTraceStore({ ...options as Omit<ObservabilityStoreOptions, 'retention'>, tags, path, open: () => database.db });
+      const store = createSqliteTraceStore({ ...(options as object), tags, path, open: () => database.db });
       return {
         errorText: store.errorText, observability: createSqliteTraceObservabilityPort({ store }),
         aiTraceSink: createSqliteAiTraceSink({ store }), close: () => store.close({}),
