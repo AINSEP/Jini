@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { PERSONAL_TOOL_APPROVAL_TIMEOUT_MS, type PersonalToolBinding } from '@jini-ai/core';
-import type { RuntimeLiveSessionPorts } from '@jini-ai/core/contracts/agents/live-chat-session';
+import type { DeleteApprovalPort, RuntimeLiveSessionPorts } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { classifyBrowserCall } from '../src/defs/claude/browser-approval.js';
 import { createClaudeLiveSession } from '../src/defs/claude/live-chat-session.js';
 
@@ -11,7 +11,7 @@ beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
 /** A live session over a fake child that answers every control request. */
-async function openTurn(personalTools: PersonalToolBinding, args: string[] = []) {
+async function openTurn(personalTools: PersonalToolBinding | undefined, args: string[] = [], nativeDeleteApproval?: DeleteApprovalPort) {
   const sent: Sent[] = [];
   const stdout = new EventEmitter();
   const feed = (frame: object) => { stdout.emit('data', `${JSON.stringify(frame)}\n`); };
@@ -37,8 +37,8 @@ async function openTurn(personalTools: PersonalToolBinding, args: string[] = [])
   } as unknown as RuntimeLiveSessionPorts<never>;
   const session = createClaudeLiveSession(ports);
   session.start({ child: child as never, runId: 'run-1', release: () => {} });
-  const bound = await session.bind({ input: { runId: 'run-1' }, launch: { config: 'c', servers: {}, invocation: { args } },
-    staged: { closeToolConnection: undefined, personalTools } });
+  const bound = await session.bind({ input: { runId: 'run-1', cwd: process.cwd() }, launch: { config: 'c', servers: {}, invocation: { args } },
+    staged: { closeToolConnection: undefined, personalTools, ...(nativeDeleteApproval ? { nativeDeleteApproval } : {}) } });
   bound!.turn.attach({ stdout: () => {}, stderr: () => {}, fail: () => {}, finish: async () => {} });
   feed({ type: 'user', uuid: bound!.turn.ownerMessageId });
   const hook = async (tool_name: string, tool_input = {}, extra = {}) => {
@@ -47,7 +47,7 @@ async function openTurn(personalTools: PersonalToolBinding, args: string[] = [])
     await vi.advanceTimersByTimeAsync(0);
   };
   const answer = (id: string) => sent.find(frame => frame.response?.request_id === id)?.response?.response;
-  return { sent, hook, answer, turn: bound!.turn };
+  return { sent, feed, hook, answer, turn: bound!.turn };
 }
 
 test('a personal tool is asked about with its hints, and built-in and host tools are not', async () => {
@@ -117,4 +117,26 @@ test('delegated actions share only a human grant for the same origin in this tur
     'https://one.test', 'https://one.test', 'https://two.test', 'https://two.test',
   ]);
   expect(preapproved.mock.calls[0]![0]).toMatchObject({ toolId: 'mcp__claude-in-chrome__computer', input: { tabId: 1, action: 'left_click' } });
+});
+
+test('one held decision covers sibling deletes and gives both hooks a refusal reason', async () => {
+  const pending = Promise.withResolvers<{ approved: boolean; reason: string }>();
+  const requestApproval = vi.fn(() => pending.promise);
+  const { feed, answer } = await openTurn(undefined, [], { requestApproval });
+  const content = ['first', 'second'].map(id => ({ id, type: 'tool_use', name: 'Bash', input: { command: 'rm ' + id } }));
+  feed({ type: 'assistant', message: { content } });
+  for (const { id, input } of content) {
+    feed({ type: 'control_request', request_id: id, request: { subtype: 'hook_callback', callback_id: 'owner-turn',
+      tool_use_id: id, input: { tool_name: 'Bash', tool_input: input } } });
+  }
+  await vi.waitFor(() => expect(requestApproval).toHaveBeenCalledOnce());
+  expect(requestApproval.mock.calls[0]).toMatchObject([{ mode: 'targets', targets: [{}, {}] }, { turnId: 'run-1' }]);
+  expect(answer('first')).toBeUndefined();
+  pending.resolve({ approved: false, reason: 'Keep both' });
+  await vi.waitFor(() => {
+    for (const { id } of content) expect(answer(id)?.hookSpecificOutput).toMatchObject({
+      permissionDecision: 'deny', permissionDecisionReason: expect.stringContaining('Keep both'),
+    });
+  });
+  expect(requestApproval).toHaveBeenCalledOnce();
 });

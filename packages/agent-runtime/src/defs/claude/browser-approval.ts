@@ -27,7 +27,7 @@ function steps(tool: string, input: Frame): Step[] {
   if (!Array.isArray(batch) || !batch.length) return [{ tool, input }];
   return batch.map(value => {
     const step = record(value);
-    const args = record(step.input ?? step.args ?? step.arguments ?? step.params ?? step.tool_input ?? step);
+    const args = record([step.input, step.args, step.arguments, step.params, step.tool_input].find(arg => arg != null) ?? step);
     return { tool: String(step.tool ?? step.name ?? step.tool_name), input: { tabId: input.tabId, ...args } };
   });
 }
@@ -71,7 +71,6 @@ export function classifyBrowserCall(tool: string, input: Frame, current: Readonl
 export class BrowserApprovals {
   private tabs = new Map<unknown, string>();
   private readonly grants = new Set<string>();
-
   private readonly pending = new Map<string, Promise<PersonalToolDecision>>();
 
   async decide(call: PersonalHookCall, binding: PersonalToolBinding, context: PersonalToolContext) {
@@ -83,13 +82,17 @@ export class BrowserApprovals {
     }
     const site = policy === 'site' ? origin : undefined;
     while (site && this.pending.has(site)) await this.pending.get(site);
-    const answer = site && this.grants.has(site) ? { approved: true as const }
+    const answer = this.granted(site) ? { approved: true as const }
       : await this.request(call, binding, context, origin, site);
     // A refused batch did not navigate. Concurrent navigation leaves the final site uncertain.
     if (answer.approved && !context.signal.aborted && this.changesTabs(call.toolName)) {
       this.tabs = this.tabs === before ? tabs : new Map();
     }
     return answer;
+  }
+
+  private granted(site: string | undefined) {
+    return site !== undefined && this.grants.has(site);
   }
 
   private changesTabs(tool: string) {

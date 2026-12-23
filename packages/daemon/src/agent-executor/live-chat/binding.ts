@@ -32,5 +32,6 @@ export function sessionBinding({ scope, input, launch, staged }: {
   };
   const personalTools = personalToolBinding({ scope, input });
   return { input, launch, staged: { closeToolConnection: endpoint?.cleanup, ...(personalTools ? { personalTools } : {}),
+    ...(scope.options.nativeDeleteApproval ? { nativeDeleteApproval: scope.options.nativeDeleteApproval } : {}),
     ...(home ? { home: { path: home.path, retain } } : {}) } };
 }

@@ -20,8 +20,9 @@ const ASKING_TRANSPORTS: ReadonlySet<LiveChatTransport> = new Set<LiveChatTransp
 /** Whether a run of this definition takes a single-turn session when it gets no chat process. An ACP
  * CLI takes one only when the runtime knows how to make it ask. */
 export function takesSingleTurn({ scope, def }: { scope: Pick<ExecutorScope, 'options' | 'agentRuntime'>; def: RuntimeAgentDef }): boolean {
-  if (!scope.options.personalToolApproval) return false;
   const { transport } = resolveLiveChatCapability({ def });
+  if (scope.options.nativeDeleteApproval && ASKING_TRANSPORTS.has(transport)) return true;
+  if (!scope.options.personalToolApproval) return false;
   return ASKING_TRANSPORTS.has(transport) || (transport === 'acp' && !!scope.agentRuntime.strategies.for({ def }).personalApproval);
 }
 

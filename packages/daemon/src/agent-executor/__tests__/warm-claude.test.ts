@@ -6,11 +6,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ChildProcess } from 'node:child_process';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import { getAgentDef } from '@jini-ai/agent-runtime';
+import { createAgentRuntimeState, getAgentDef } from '@jini-ai/agent-runtime';
 import { createInMemoryEventLog } from '../../event-log.js';
 import { createRunLifecycle } from '../../run-lifecycle.js';
 import { createNodeCredentialCrypto, createRunScopedCredentials } from '../../run-credentials.js';
 import { createAgentExecutor } from '../index.js';
+import type { CreateAgentExecutorOptions } from '../contracts.js';
 import type { PeerInboxPort } from '../live-chat/ports.js';
 import type { WarmClaudeOptions } from '../warm-claude.js';
 import { fixtureLaunchModel } from './model-discovery-fixture.js';
@@ -56,7 +57,8 @@ function chatOptions({ live, persist, inbox, ...common }: Omit<WarmClaudeOptions
   return live ? { liveChats: { ...common, ...(inbox ? { inbox } : {}), peerTurns: { record: vi.fn(async () => {}) } } } : { warmClaude: { ...common, persist } };
 }
 
-function fixture({ supported = true, serverErrors = {}, projectServers, live = false, spawnError, inbox, cliIsolation, stdio = false }: {
+function fixture({ approvals, supported = true, serverErrors = {}, projectServers, live = false, spawnError, inbox, cliIsolation, stdio = false }: {
+  approvals?: Pick<CreateAgentExecutorOptions, 'nativeDeleteApproval' | 'personalToolApproval'>;
   supported?: boolean; serverErrors?: Record<string, string>; projectServers?: Record<string, unknown>; live?: boolean; spawnError?: Error; inbox?: PeerInboxPort; cliIsolation?: 'app' | 'inherit-user'; stdio?: boolean;
 } = {}) {
   let failSpawn = spawnError;
@@ -79,13 +81,16 @@ function fixture({ supported = true, serverErrors = {}, projectServers, live = f
     return f.child as unknown as ChildProcess;
   } });
   const stop = vi.spyOn(runtime.processes, 'stopProcesses');
+  const runtimeState = createAgentRuntimeState({});
+  if (approvals) runtimeState.capabilities.set('claude', { chrome: true });
   const executor = createAgentExecutor({ lifecycle, runtime, hostEnv: { PATH: '/bin', HOME: join(site, 'owner') },
-    agentRuntime: agentRuntimeFixture({ getAgentDef: () => getAgentDef({ id: 'claude' }), resolveModelForLaunch: fixtureLaunchModel,
+    agentRuntime: agentRuntimeFixture({ ...(approvals ? { runtimeState } : {}), getAgentDef: () => getAgentDef({ id: 'claude' }), resolveModelForLaunch: fixtureLaunchModel,
       resolveAgentLaunch: () => ({ selectedPath: executable, pathResolvedPath: executable, configuredOverridePath: null,
         launchPath: executable, launchKind: 'selected', childPathPrepend: [], diagnostic: null }),
       applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {},
-      capabilities: () => ({ sessionName: supported, replayUserMessages: supported }), assertClaudeFilesystemSupport: async () => true }),
+      capabilities: () => ({ chrome: !!approvals, sessionName: supported, replayUserMessages: supported }), assertClaudeFilesystemSupport: async () => true }),
   }, {
+    ...approvals,
     cliIsolation: cliIsolation ?? (projectServers ? 'inherit-user' : 'app'),
     ...chatOptions({ live, inbox, persist, revoke: ({ runId }) => credentials.revoke({ runId }),
       hold: () => { const id = children.length; holds.add(id); return () => { holds.delete(id); }; },
@@ -125,6 +130,35 @@ function fixture({ supported = true, serverErrors = {}, projectServers, live = f
 const peer = { type: 'user', uuid: 'external', isReplay: true, origin: { kind: 'peer', name: 'terminal', body: 'hello' }, message: { content: 'envelope' } };
 
 describe.runIf(process.platform !== 'win32')('warm Claude stream-json sessions', () => {
+  it('holds delegated browser and shell requests even without a conversation', async () => {
+    const approve = vi.fn(async () => ({ approved: false as const, reason: 'Stop here' }));
+    const requestApproval = vi.fn(async () => ({ approved: true }));
+    const f = fixture({ cliIsolation: 'inherit-user', approvals: {
+      personalToolApproval: { approve }, nativeDeleteApproval: { requestApproval },
+    } });
+    const { run } = await f.lifecycle.start({ contextRef: 'single' });
+    await f.executor.run({ runId: run.id, agentId: 'claude', cwd: f.site, prompt: 'work' }, {
+      filesystemRoot: f.site, permissionMode: 'bypass', nativeToolAccess: true, nativeCapabilities: { userMcp: true }, chromeIntegration: true,
+    });
+    const child = f.children[0]!;
+    expect(child.args).toContain('--chrome');
+    child.replay();
+    const ask = (tool_name: string, tool_input: object) => child.send({ type: 'control_request', request_id: tool_name,
+      request: { subtype: 'hook_callback', callback_id: 'owner-turn', input: { agent_id: 'worker', tool_name, tool_input } } });
+    ask('mcp__claude-in-chrome__file_upload', {});
+    ask('Bash', { command: 'rm file' });
+    await vi.waitFor(() => expect(requestApproval).toHaveBeenCalledOnce());
+    expect(approve).toHaveBeenCalledOnce();
+    const replies = child.frames.map(line => JSON.parse(line).response).filter(Boolean);
+    expect(replies).toEqual(expect.arrayContaining([
+      expect.objectContaining({ request_id: 'Bash', response: {} }),
+      expect.objectContaining({ response: { hookSpecificOutput: expect.objectContaining({ permissionDecision: 'deny' }) } }),
+    ]));
+    child.answer('done');
+    child.result();
+    await f.lifecycle.waitForTerminal({ runId: run.id });
+  });
+
   it.each(['app', 'inherit-user'] as const)('applies %s CLI isolation to the live child and its SDK MCP set', async cliIsolation => {
     const f = fixture({ cliIsolation, live: true, projectServers: { personal: { command: 'fixture-personal' } } });
     const runId = await f.start();
