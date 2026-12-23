@@ -25,8 +25,12 @@ describe("useLoad", () => {
     await waitFor(() => expect(result.current.view).toEqual({ kind: "forbidden" }));
   });
 
-  it("shows safe email copy and the upstream incident reference, then retries the read", async () => {
-    const load = vi.fn<() => Promise<string[]>>().mockRejectedValueOnce(new ApiError({ message: "private email canary", status: 503, body: { error: { code: "INTERNAL_ERROR", requestId: "ERR-0000-0000-0000-0052" } } })).mockResolvedValueOnce(["fresh"]);
+  it.each([
+    { error: { code: "INTERNAL_ERROR", requestId: "ERR-0000-0000-0000-0052" } },
+    { error: "Unavailable", code: "INTERNAL_ERROR", errorId: "ERR-0000-0000-0000-0052" },
+    { error: { code: "INTERNAL_ERROR", message: "Unavailable", details: { errorId: "ERR-0000-0000-0000-0052" } } },
+  ])("shows safe email copy and the upstream incident reference before retrying for %j", async body => {
+    const load = vi.fn<() => Promise<string[]>>().mockRejectedValueOnce(new ApiError({ message: "private email canary", status: 503, body })).mockResolvedValueOnce(["fresh"]);
     const { result } = renderHook(() => useLoad({ ApiError, load }));
     await waitFor(() => expect(result.current.view).toEqual({ kind: "error", message: "Email settings could not load. Try loading them again. (error ERR-0000-0000-0000-0052)" }));
     act(() => result.current.reload());

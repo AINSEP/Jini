@@ -1,4 +1,5 @@
 
+import { decodeApiError } from '@jini-ai/protocol';
 import type { ChatMessage } from '../../core/messages.js';
 import type { ChatTransport, RunHandlers, StartRunInput } from '../../core/transport.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
@@ -250,7 +251,9 @@ async function reportHttpFailure({ run, response, requestFailed }: {
 }): Promise<void> {
   const body: unknown = await response.json().catch(() => null);
   if (run.isSettled()) return;
-  const serverError = typeof body === 'object' && body !== null && 'error' in body ? nonEmptyString(body.error) : undefined;
+  const serverError = typeof body === 'object' && body !== null && 'error' in body
+    ? nonEmptyString(decodeApiError({ body }, { fallbackMessage: '' }).message)
+    : undefined;
   run.report(new Error(serverError ?? requestFailed({ status: response.status })));
 }
 

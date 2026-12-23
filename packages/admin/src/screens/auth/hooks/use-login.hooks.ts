@@ -1,3 +1,4 @@
+import { readAdminErrorBody } from "../../../core/transport/error-body.js";
 import { useState } from "react";
 import { formatUserFacingError, type UserFacingError } from "@jini-ai/core";
 
@@ -42,7 +43,7 @@ export interface LoginController extends BaseLoginController {
  */
 function loginFailure({ err, secrets, errors }: { err: unknown; secrets: string[]; errors: LoginApiErrorPort }, _optional = {}): UserFacingError | null {
   if (errors.isApiError(err) && [400, 401, 429].includes(err.status)) return null;
-  const errorId = errors.isApiError(err) && typeof err.body?.errorId === "string" ? err.body.errorId : undefined;
+  const errorId = errors.isApiError(err) ? readAdminErrorBody(err.body).errorId : undefined;
   // Anonymous copy never contains a transport exception or backend diagnosis, even redacted.
   return formatUserFacingError({ message: "Sign-in could not finish.",
     action: "Try signing in again. If it still fails, copy details and report this problem.",

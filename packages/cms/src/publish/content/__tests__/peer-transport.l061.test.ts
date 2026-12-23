@@ -31,6 +31,8 @@ test("peer failures preserve the live error id and safe typed disk refusal", asy
   for (const [status, body, expected] of [
     [500, { code: "INTERNAL_ERROR", error: "SECRET SQL", errorId }, `error id ${errorId}`],
     [507, { code: "INSUFFICIENT_STORAGE", error: message, errorId }, message],
+    [507, { error: { code: "INSUFFICIENT_STORAGE", message, details: { errorId } } }, message],
+    [500, { error: { code: "INTERNAL_ERROR", message: "SECRET SQL", details: { errorId } } }, `error id ${errorId}`],
     [507, { code: "MEDIA_STORAGE_FULL", error: mediaMessage, errorId }, mediaMessage],
   ] as const) {
     const deps = client({ reply: () => response({ status, bodyText: JSON.stringify(body) }) });

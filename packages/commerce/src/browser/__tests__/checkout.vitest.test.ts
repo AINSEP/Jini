@@ -90,9 +90,12 @@ it("repeated asset initialization does not attach another money submission handl
   expect(fetch).toHaveBeenCalledTimes(2);
 });
 
-it("a changed member can explicitly start a new order after owned-order404 without exposing the previous order", async () => {
+it.each([
+  { code: "COMMERCE_NOT_FOUND", error: "Unavailable for this account." },
+  { error: { code: "COMMERCE_NOT_FOUND", message: "Unavailable for this account." } },
+])("a changed member can explicitly start a new order after a refusal with body %j", async refusal => {
   const w = page(); w.dom.window.sessionStorage.setItem(`commerce:${orders}:price`, "previous-member-order");
-  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(response({ code: "COMMERCE_NOT_FOUND", error: "Unavailable for this account." }, 404)).mockResolvedValueOnce(response({ order: { id: "new-member-order" } }, 201)).mockResolvedValueOnce(response({ order: { id: "new-member-order", status: "pending" }, payment: { next: null } }));
+  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(response(refusal, 404)).mockResolvedValueOnce(response({ order: { id: "new-member-order" } }, 201)).mockResolvedValueOnce(response({ order: { id: "new-member-order", status: "pending" }, payment: { next: null } }));
   installCommerceCheckout({ document: w.dom.window.document, fetch, storage: w.dom.window.sessionStorage, navigate: vi.fn() });
   await submit(w);
   const recovery = w.form.querySelector<HTMLButtonElement>("[data-checkout-new-order]")!;

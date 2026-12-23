@@ -10,6 +10,7 @@
 
 import { describeErrorForLog } from '@jini-ai/core';
 import { AdminApiError } from '@jini-ai/core/admin-runtime';
+import { readAdminErrorBody } from './error-body.js';
 import type { AdminClient, AdminRouteGroupFactory, AdminTransport } from './types.js';
 
 /**
@@ -188,10 +189,10 @@ function responseError(
   // an unreachable upstream or a server crash outside the application's JSON envelope.
   const noAppEnvelope = lacksAppEnvelope({ status: res.status, wasUnparseable });
   const fallback = noAppEnvelope ? unreachableApiMessage({ status: res.status }) : `request failed (${res.status})`;
-  const serverCode = typeof body?.code === 'string' ? body.code : undefined;
+  const { message, code } = readAdminErrorBody(body);
   return new AdminApiError(
-    { message: String(body?.error ?? fallback), status: res.status },
-    { code: noAppEnvelope ? API_UNREACHABLE_CODE : serverCode, body },
+    { message: String(message ?? fallback), status: res.status },
+    { code: noAppEnvelope ? API_UNREACHABLE_CODE : code, body },
   );
 }
 

@@ -137,9 +137,12 @@ describe('createMcpUiToolCaller', () => {
     );
   });
 
-  it('keeps the server\'s machine code as error.data, which the host relays to the View as JSON-RPC error data', async () => {
+  it.each([
+    { error: 'that dialog is no longer waiting for an answer', code: 'SURFACE_NOT_PENDING' },
+    { error: { message: 'that dialog is no longer waiting for an answer', code: 'SURFACE_NOT_PENDING' } },
+  ])('relays the machine code to the View as JSON-RPC error data for %j', async body => {
     globalThis.fetch = vi.fn().mockResolvedValue(
-      jsonResponse({ error: 'that dialog is no longer waiting for an answer', code: 'SURFACE_NOT_PENDING' }, 409),
+      jsonResponse(body, 409),
     );
 
     const failure = await Promise.resolve(createMcpUiToolCaller({ baseUrl: '' , fetch: (...args) => globalThis.fetch(...args) })({ name: 'x', arguments: {} })).catch((error: unknown) => error);

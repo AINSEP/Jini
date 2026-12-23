@@ -417,8 +417,11 @@ describe("createTransport", () => {
       assert.equal(doneCount(), 1);
     });
 
-    it("reports onError with the server's parsed error body when the response is not ok", async () => {
-      fetchPort = (async () => new Response(JSON.stringify({ error: "rate limited" }), { status: 429 })) as typeof fetch;
+    it.each([
+      { error: "rate limited" },
+      { error: { code: "RATE_LIMITED", message: "rate limited" } },
+    ])("reports the server refusal when the response is not ok for %j", async body => {
+      fetchPort = (async () => new Response(JSON.stringify(body), { status: 429 })) as typeof fetch;
 
       const { handlers, errors, doneCount, donePromise } = makeHandlers();
       await transport.startRun(baseInput([userMessage("hi")]), handlers);
