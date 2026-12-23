@@ -21,6 +21,8 @@ export function appearanceKey(appearance: PdfSignatureAppearance | null) {
   return createHash('sha256').update(JSON.stringify(appearance)).digest('hex');
 }
 
+const maxSigningImageSide = 4096;
+
 function checkPng(png: string) {
   const bytes = Buffer.from(png, 'base64');
   if (bytes.length < 33 || bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a'
@@ -28,6 +30,9 @@ function checkPng(png: string) {
   const width = bytes.readUInt32BE(16);
   const height = bytes.readUInt32BE(20);
   if (!width || !height) throw new CommandRefusal('INPUT', 'The signing image has invalid dimensions.');
+  if (Math.max(width, height) > maxSigningImageSide) {
+    throw new CommandRefusal('INPUT', `The signing image is ${width} by ${height} pixels. Use one no larger than ${maxSigningImageSide} pixels on each side.`);
+  }
 }
 
 export function checkAppearance(appearance: PdfSignatureAppearance | null) {

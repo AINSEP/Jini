@@ -6,7 +6,7 @@ import { expect, test, vi } from 'vitest';
 import { createNodePdf } from '../src/pdf/adapters/node.js';
 import type { DocumentLibrary, LibraryItem } from '../src/pdf/core/library-ports.js';
 import { createPdfLibrary } from '../src/pdf/core/pdf-library.js';
-import { planSigningBatch } from '../src/pdf/signing/signing-fields.js';
+import { checkAppearance, planSigningBatch } from '../src/pdf/signing/signing-fields.js';
 import { createPdfSigning } from '../src/pdf/signing/signing.js';
 import { signingStore } from '../src/pdf/signing/signing-store.js';
 import { runPdfCommand, type PdfCommandDefinition } from '../src/pdf/tools/command.js';
@@ -231,6 +231,21 @@ test('without a saved signature, one named signer can be dated by hand but never
   expect(draft.fields.map(({ value }) => Boolean(value))).toEqual([true, false]);
   const two = { ...one, fields: [{ ...theirs, id: 'first' }, { ...theirs, id: 'other', signer: 'Sam Rivera' }] };
   expect(() => planSigningBatch(two, null, { values: [{ fieldId: 'first', value: '2026-12-22' }] }, at)).toThrow('Only the owner');
+});
+
+test('a drawn or uploaded signing image is limited to 4096 pixels a side', () => {
+  const png = (width: number, height: number) => {
+    const bytes = Buffer.alloc(33);
+    bytes.write('89504e470d0a1a0a', 'hex');
+    bytes.write('IHDR', 12);
+    bytes.writeUInt32BE(width, 16);
+    bytes.writeUInt32BE(height, 20);
+    return { kind: 'image' as const, png: bytes.toString('base64') };
+  };
+  const drawn = (width: number, height: number) => ({ kind: 'draw', name: 'Sam Rivera', signature: png(width, height), initials: png(1, 1) }) as const;
+  expect(() => checkAppearance(drawn(4096, 4096))).not.toThrow();
+  expect(() => checkAppearance(drawn(4097, 1))).toThrow('4096 pixels');
+  expect(() => checkAppearance(drawn(1, 4097))).toThrow('4096 pixels');
 });
 
 test('signature detection lists 200 suggestions and counts the rest', async () => {
