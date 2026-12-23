@@ -23,7 +23,8 @@ export function mountCalendar(
   const view = ['day', 'week', 'month', 'list'].includes(root.dataset.view) ? root.dataset.view : 'month';
   const text = calendarText(locale, messages);
   root.setAttribute('aria-label', text.calendar);
-  const state = { timeZone, locale, weekStart, viewLabels, messages, today, date: today, selected: root.dataset.selected, view, events: [], hostEvents: [] };
+  const state = { timeZone, locale, weekStart, viewLabels, messages, today, date: today, selected: root.dataset.selected, view, events: [], hostEvents: [],
+    canOpenHost: Boolean(host.openHostEvent), canMoveHost: Boolean(host.moveHostEvent) };
   const listeners = new root.ownerDocument.defaultView.AbortController();
   // The range whose opening scroll position has been set; redraws of it keep the reader's place.
   let shown;
@@ -195,9 +196,9 @@ async function listHostEvents({ host: { hostEvents, hostEventsTimeoutMs = 10_000
   }
 }
 
-// The calendar's own events still show, and the host's reason stays readable.
-function reportHostFailure({ root, text, failure: { message, code } }) {
-  root.querySelector('[role="status"]').textContent = text.hostFailure(`${message}${code ? ` (${code})` : ''}`);
+function reasonOf(failure) {
+  const { message = String(failure), code } = failure ?? {};
+  return `${message}${code ? ` (${code})` : ''}`;
 }
 
 function requests({ root, listeners, state, invoke, host, render, notify, text }) {
@@ -220,7 +221,8 @@ function requests({ root, listeners, state, invoke, host, render, notify, text }
     state.hostEvents = hosted.events;
     if (!result.error) Object.assign(state, { events: result.events, truncated: result.truncated });
     render();
-    if (hosted.failure) reportHostFailure({ root, text, failure: hosted.failure });
+    // The calendar's own events still show, and the host's reason stays readable.
+    if (hosted.failure) say(text.hostFailure(reasonOf(hosted.failure)));
     if (result.error) notify(result.error);
     return !hosted.failure && !result.error;
   }
@@ -255,15 +257,23 @@ function requests({ root, listeners, state, invoke, host, render, notify, text }
     }
   }
 
-  async function save(name, input) {
+  // Holds the page still for one change. Resolves to nothing if the page is no longer to be drawn.
+  async function hold(change) {
     if (saving) return;
     saving = true;
     revision++;
     root.inert = true;
-    const code = await write(name, input);
+    const outcome = await change();
     saving = false;
     if (listeners.signal.aborted) return;
     root.inert = false;
+    return outcome;
+  }
+
+  async function save(name, input) {
+    const outcome = await hold(async () => ({ code: await write(name, input) }));
+    if (!outcome) return;
+    const { code } = outcome;
     // A save cuts off a load still in flight, so a refused one loads again before saying why.
     const loaded = (!code || state.pending) && await refresh();
     if (code) return notify(code);
@@ -272,11 +282,30 @@ function requests({ root, listeners, state, invoke, host, render, notify, text }
   }
 
   function confirm(name) {
-    root.querySelector('[role="status"]').textContent = name === 'calendar_delete_event' ? text.deleted : text.saved;
+    say(name === 'calendar_delete_event' ? text.deleted : text.saved);
+  }
+
+  function say(message) {
+    root.querySelector('[role="status"]').textContent = message;
+  }
+
+  // The item stays where it is until the host has moved it.
+  async function moveHost(id, change) {
+    const outcome = await hold(async () => {
+      try {
+        await host.moveHostEvent(id, change);
+        return {};
+      } catch (failure) {
+        return { failure };
+      }
+    });
+    if (!outcome) return;
+    await refresh();
+    if (outcome.failure) say(text.moveFailure(reasonOf(outcome.failure)));
   }
 
   return {
-    saving: () => saving, save, editSeries, refresh,
+    saving: () => saving, save, moveHost, editSeries, refresh,
     destroy() {
       revision++;
       listeners.abort();

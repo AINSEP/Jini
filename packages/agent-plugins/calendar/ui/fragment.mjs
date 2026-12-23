@@ -35,8 +35,10 @@ function detailDates(event, locale, timeZone) {
     ? { dateStyle: 'medium', timeZone: 'UTC' }
     : { dateStyle: 'medium', timeStyle: 'short', timeZone: event.timeZone ?? timeZone };
   const format = new Intl.DateTimeFormat(locale, options);
-  const end = event.allDay ? shiftDate({ date: event.end, days: -1 }) : event.end;
   const first = format.format(new Date(event.start));
+  // A host's point in time has no end.
+  if (!event.end) return first;
+  const end = event.allDay ? shiftDate({ date: event.end, days: -1 }) : event.end;
   return event.allDay && end === event.start ? first : `${first} – ${format.format(new Date(end))}`;
 }
 
@@ -56,6 +58,18 @@ function details({ text, event, mode, scope, locale, timeZone }) {
       ? `<button data-action="confirm-delete" type="button">${escape(deleteLabel({ text, scope }))}</button>`
       : `<div><button data-action="edit" type="button">${escape(text.edit)}</button> <button type="button" data-action="delete">${escape(text.delete)}</button></div>`}
     <button type="button" data-action="cancel">${escape(deleting ? text.cancel : text.close)}</button>
+  </aside>`;
+}
+
+function hostDetails({ text, item, canOpen, locale, timeZone }) {
+  if (!item) return '';
+  return `<aside class="jini-calendar__panel">
+    <h3>${escape(item.title)}</h3>
+    <div>${escape(detailDates(item, locale, timeZone))}</div>
+    <div class="jini-calendar__note">${escape(item.note)}</div>
+    <div class="jini-calendar__notes">${escape(item.details)}</div>
+    ${canOpen ? `<button data-action="host-open" type="button">${escape(item.actionLabel ?? text.open)}</button>` : ''}
+    <button type="button" data-action="cancel">${escape(text.close)}</button>
   </aside>`;
 }
 
@@ -108,31 +122,33 @@ function displayHostEvent(event, wall) {
   return displayEvent({ ...event, end }, wall);
 }
 
-// The host owns these: no drag, resize or selection, only a way to open one.
-function hostEntry({ text, event, index, place }) {
+// The host owns these: no resize or editing. A movable one can be dragged; the host does the move.
+function hostEntry({ text, event, index, active, movable, place }) {
   const time = timeLabel(text, event);
   const title = escape(event.title);
   return `<div class="jini-calendar__entry"${placement(place)}>
     <button type="button" class="jini-calendar__event jini-calendar__host" data-action="host" data-host="${index}"
-      draggable="false" title="${title}">
+      draggable="${movable}"${active ? ' aria-pressed="true"' : ''} title="${title}">
       ${card(time, title, place)}
     </button>
   </div>`;
 }
 
-function dayChips({ text, entries, hosted, current, wall }) {
+function dayChips({ text, entries, hosted, current, pressed, canMove, wall }) {
   return [
     ...entries.map((event, index) => ({
       event, html: (place) => entry({ text, event, index, active: current === event, place }),
     })),
     ...hosted.map((item, index) => {
       const event = displayHostEvent(item, wall);
-      return { event, html: (place) => hostEntry({ text, event, index, place }) };
+      const flags = { active: item.id === pressed, movable: Boolean(item.movable && canMove) };
+      return { event, html: (place) => hostEntry({ text, event, index, place, ...flags }) };
     }),
   ];
 }
 
-function panelContent({ text, mode, draftDate, date, current, scope, event, locale, timeZone }) {
+function panelContent({ text, mode, draftDate, date, current, scope, event, item, canOpen, locale, timeZone }) {
+  if (mode === 'host') return hostDetails({ text, item, canOpen, locale, timeZone });
   if (mode === 'choose') return `<aside class="jini-calendar__panel">
     <h3>${escape(text.applyTo)}</h3>
     <button type="button" data-action="occurrence">${escape(text.occurrence)}</button>
@@ -245,12 +261,14 @@ function dayContent({ text, view, day, chips }) {
  *   originalStart?: string, draftDate?: string, days?: string[],
  *   viewLabels?: import('../lib/types.js').CalendarDisplayOptions['viewLabels'],
  *   hostEvents?: import('../lib/types.js').CalendarHostEvent[],
+ *   hostSelected?: string, canOpenHost?: boolean, canMoveHost?: boolean,
  *   messages?: import('../lib/types.js').CalendarDisplayOptions['messages'],
  * }} config
  */
 export function renderCalendarFragment({
   today, selected, view = 'month', events = [], timeZone, date = today, locale = calendarLocale(),
   weekStart, pending, truncated, mode, scope, master, originalStart, draftDate, viewLabels, hostEvents = [], messages,
+  hostSelected, canOpenHost, canMoveHost,
   days = visibleRange({ date, view, timeZone, locale, weekStart }).days,
 }) {
   const text = calendarText(locale, messages);
@@ -264,7 +282,8 @@ export function renderCalendarFragment({
   const heading = calendarHeading({ locale, view, days, date });
   const monthDay = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' });
   const dayNumber = new Intl.NumberFormat(locale, { useGrouping: false });
-  const all = dayChips({ text, entries, hosted: hostEvents, current, wall });
+  const pressed = mode === 'host' ? hostSelected : undefined;
+  const all = dayChips({ text, entries, hosted: hostEvents, current, pressed, canMove: canMoveHost, wall });
   const listDay = new Intl.DateTimeFormat(locale, {
     weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
   });
@@ -285,6 +304,7 @@ export function renderCalendarFragment({
       </button>${dayContent({ text, view, day, chips })}</div>`;
   }).join('');
   const panel = panelContent({ text, mode, draftDate, date, scope, event: events[selectedIndex], locale, timeZone,
+    item: hostEvents.find(({ id }) => id === pressed), canOpen: canOpenHost,
     current: master && mode === 'edit' ? displayEvent(master, wall) : current });
   const names = viewNames({ text, locale, labels: viewLabels });
   return `${calendarToolbar({ text, view, heading, pending, names })}

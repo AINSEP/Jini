@@ -24,7 +24,7 @@ export function editTarget(state) {
 
 function reset(state) {
   state.scope = state.intent = state.master = undefined;
-  state.mode = state.selected = state.originalStart = undefined;
+  state.mode = state.selected = state.originalStart = state.hostSelected = undefined;
 }
 
 function navigate({ state, refresh }, date) {
@@ -110,6 +110,8 @@ function activate(context, element) {
       if (state.intent === 'edit') return context.editSeries();
       openPanel(state, button.dataset);
       return render();
+    case 'host-open':
+      return context.host.openHostEvent?.(state.hostSelected);
     case 'confirm-delete':
       return save('calendar_delete_event', writeTarget(state));
     default:
@@ -119,8 +121,15 @@ function activate(context, element) {
   }
 }
 
-function openHost({ state, host }, button) {
-  if (button) host.openHostEvent?.(state.hostEvents[button.dataset.host].id);
+// An item with something to show opens in the panel; the others go straight to the host.
+function openHost({ root, state, host, render }, button) {
+  if (!button) return;
+  const item = state.hostEvents[button.dataset.host];
+  if (!(item.details || item.note || item.actionLabel)) return host.openHostEvent?.(item.id);
+  reset(state);
+  Object.assign(state, { mode: 'host', hostSelected: item.id });
+  render();
+  root.querySelector('.jini-calendar__panel button')?.focus();
 }
 
 function submit({ state, save, notify }, form) {

@@ -161,8 +161,14 @@ export interface CalendarDisplayOptions {
   hostEvents?: (range: CalendarBounds) => CalendarHostEvent[] | Promise<CalendarHostEvent[]>;
   /** How long to wait for hostEvents before drawing without them. Defaults to 10000. */
   hostEventsTimeoutMs?: number;
-  /** Called with the host event's id when a person opens it. */
+  /** Called with the host event's id when a person opens it, or presses its action in the panel. */
   openHostEvent?: (id: string) => void;
+  /**
+   * Called when a movable host event is dragged. `start` is in the form of the event's own start. The
+   * event stays in place until the returned promise settles, then `hostEvents` is asked again. Reject
+   * with an error to say why it was not moved.
+   */
+  moveHostEvent?: (id: string, change: { start: string }) => void | Promise<void>;
 }
 export interface CalendarHostEvent {
   id: string;
@@ -172,6 +178,14 @@ export interface CalendarHostEvent {
   /** Exclusive end. Left out, the event stays on its start day. */
   end?: string;
   allDay?: boolean;
+  /** Can be dragged, when `moveHostEvent` is set. Give `openHostEvent` too, as the way to move it by keyboard. */
+  movable?: boolean;
+  /** Text shown in the panel. An item with `details`, `note` or `actionLabel` opens there first. */
+  details?: string;
+  /** A short remark shown above the details, such as "Runs every hour". */
+  note?: string;
+  /** Label of the panel button that calls `openHostEvent`. Defaults to "Open". */
+  actionLabel?: string;
 }
 export type CalendarVisibleRange = CalendarBounds & { view: CalendarView };
 export type CalendarPanelTab = 'details' | 'sources';

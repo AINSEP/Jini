@@ -1,5 +1,5 @@
 import { target } from './actions.mjs';
-import { keepZone, shiftDate, wallClock } from './pickers.mjs';
+import { instantOf, keepZone, shiftDate, wallClock } from './pickers.mjs';
 import { hourHeight } from './timeline.mjs';
 
 const hourMs = 3_600_000;
@@ -40,16 +40,25 @@ function movedStart({ start, allDay, grab, day, hour }) {
   return new Date(Date.parse(`${moved}Z`) + (hour - grab.hour) * hourMs).toISOString().slice(0, 19);
 }
 
-export function bindDrag({ listen, state, save, notify, text }) {
+export function bindDrag({ listen, state, save, moveHost, notify, text }) {
   const wall = wallClock({ timeZone: state.timeZone });
   let source;
+
+  function moveHosted({ item, grab, day, hour }) {
+    const start = item.allDay ? item.start : wall(item.start);
+    const moved = movedStart({ start, allDay: item.allDay, grab, day, hour });
+    const { instant, error } = item.allDay ? { instant: moved } : instantOf(moved, wall);
+    if (error) return notify(error);
+    if (moved !== start) moveHost(item.id, { start: instant });
+  }
 
   // Keep the card in its original cell until the host confirms the update.
   listen('dragstart', (event) => {
     const handle = event.target.closest('[draggable="true"]');
     if (!handle || state.mode === 'new' || state.mode === 'edit') return event.preventDefault();
-    const { index, resize } = handle.dataset;
-    source = { handle, item: state.events[index ?? resize], resizing: resize !== undefined, grab: grabPoint(event) };
+    const { index, resize, host } = handle.dataset;
+    const item = host === undefined ? state.events[index ?? resize] : state.hostEvents[host];
+    source = { handle, item, hosted: host !== undefined, resizing: resize !== undefined, grab: grabPoint(event) };
     event.dataTransfer?.setData('text/plain', text.dragged);
   });
   listen('dragend', () => { source = undefined; });
@@ -60,8 +69,9 @@ export function bindDrag({ listen, state, save, notify, text }) {
     const { day, hour } = dropCell(event);
     if (!day || !source?.handle.isConnected) return;
     event.preventDefault();
-    const { item, resizing, grab } = source;
+    const { item, hosted, resizing, grab } = source;
     source = undefined;
+    if (hosted) return moveHosted({ item, grab, day, hour });
     const patch = target({ event: item });
     const start = item.allDay ? item.start : wall(item.start);
     if (resizing) {

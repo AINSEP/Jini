@@ -87,6 +87,31 @@ test('a range past one page of events is read in halves, and a save says so', as
   assert.equal(find('[role="status"]').textContent, 'Event deleted.');
 });
 
+test('a movable host item is moved by the host and shows its details', async (t) => {
+  const moved = [];
+  const opened = [];
+  let start = '2026-03-03T11:00:00.000Z';
+  const { find, action, calls, fire } = await mount(t, undefined, 'UTC', {
+    hostEvents: () => [{ id: 'job', title: 'Job', start, movable: true, note: 'Runs every hour', actionLabel: 'Change' }],
+    openHostEvent: (id) => opened.push(id),
+    async moveHostEvent(id, change) {
+      moved.push([id, change]);
+      start = change.start;
+    },
+  });
+  fire(find('[data-host]'), 'dragstart');
+  fire(find('[data-day="2026-03-04"]'), 'drop');
+  await setImmediate();
+  assert.deepEqual(moved, [['job', { start: '2026-03-04T11:00:00.000Z' }]]);
+  assert.equal(find('[data-host]').closest('[data-day]').dataset.day, '2026-03-04');
+  find('[data-host]').click();
+  assert.equal(find('.jini-calendar__note').textContent, 'Runs every hour');
+  assert.equal(action('host-open').textContent, 'Change');
+  action('host-open').click();
+  assert.deepEqual(opened, ['job']);
+  assert.deepEqual(calls.map((call) => call.name), ['calendar_list_events', 'calendar_list_events']);
+});
+
 test('drag cancellation leaves position unchanged and a drop updates by etag', async (t) => {
   const { action, find, calls, fire } = await mount(t);
   const entry = action('select');

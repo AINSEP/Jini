@@ -98,8 +98,11 @@ publishes no changes: refresh an open page afterwards.
    To show events the host owns (scheduled publications, say), pass
    `hostEvents(range)`, returning `{ id, title, start, end?, allDay? }` items (or
    a promise of them) for `range.start` to `range.end`, and `openHostEvent(id)`.
-   They are drawn with a dashed outline, cannot be edited or dragged, and opening
-   one only calls `openHostEvent`. The calendar waits up to 10 seconds
+   They are drawn with a dashed outline and cannot be edited here. Opening one
+   calls `openHostEvent`; an item with `details`, `note` or `actionLabel` shows
+   them in the panel first, with a button for that call. An item with
+   `movable: true` can be dragged when `moveHostEvent(id, { start })` is set: it
+   stays in place until the returned promise settles. The calendar waits up to 10 seconds
    (`hostEventsTimeoutMs`) for `hostEvents` before it draws a range; call `refresh()` when the host's data changes.
    Choose this occurrence or the whole series
    before confirming a recurring edit or deletion.

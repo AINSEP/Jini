@@ -340,6 +340,7 @@
   width: 100%;
 }
 .jini-calendar__notes { white-space: pre-wrap; }
+.jini-calendar__note { color: var(--jini-calendar-muted); }
 @container (max-width: 54rem) {
   .jini-calendar__panel { order: -1; flex-basis: 100%; }
 }

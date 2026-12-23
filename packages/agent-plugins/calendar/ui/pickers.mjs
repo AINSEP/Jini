@@ -17,7 +17,7 @@ export function wallClock({ timeZone }) {
 const dayMs = 86_400_000;
 
 // The instant a wall time names in the zone of `wall`, refusing one that a clock change skips or repeats.
-function instantOf(local, wall) {
+export function instantOf(local, wall) {
   const naive = Date.parse(`${local}Z`);
   const offset = (ms) => Date.parse(`${wall(ms)}Z`) - ms;
   const offsets = new Set([-dayMs, 0, dayMs].map((delta) => offset(naive + delta)));
