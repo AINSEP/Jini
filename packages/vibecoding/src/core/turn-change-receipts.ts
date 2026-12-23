@@ -1,7 +1,6 @@
 import { confirm, execute, plan, ForbiddenError, PlanStaleError,
   type GatewayDeps, type GatedMutationHooks, type PrincipalKind } from '@jini-ai/core/gated-mutations';
 import { canonicalArgumentDigest, type DigestCryptoPort } from '@jini-ai/core/records';
-
 import { afterContent, beforeContent, contentChange, sameTurnContent, type TurnBinaryContent } from './turn-content.js';
 
 /** A committed file change. An endpoint is absent when both its text and binary content are missing. */
@@ -81,12 +80,11 @@ export class TurnDeleteUndoApprovalRequiredError extends Error {
 }
 
 function mergeChange(change: TurnContentChange, previous?: TurnContentChange): TurnContentChange {
-  const before = beforeContent(previous ?? change);
-  const after = afterContent(change);
-  const endpoints = contentChange(change.id, before, after);
+  const endpoints = contentChange(change.id, beforeContent(previous ?? change), afterContent(change));
+  if (!previous) return { ...change, ...endpoints };
   // A gap between reported writes is another writer's content or missing evidence.
-  const interleaved = change.interleaved || (previous && (previous.interleaved || !sameTurnContent(afterContent(previous), beforeContent(change))));
-  const unverified = previous?.unverified || change.unverified;
+  const interleaved = previous.interleaved || change.interleaved || !sameTurnContent(afterContent(previous), beforeContent(change));
+  const unverified = previous.unverified || change.unverified;
   return { ...endpoints,
     ...(interleaved ? { interleaved: true } : {}),
     ...(unverified ? { unverified: true } : {}),
@@ -114,8 +112,10 @@ function inverseWrites(receipt: TurnChangeReceipt): readonly ContentWrite[] {
 
 function divergentIds(receipt: TurnChangeReceipt, current: ReadonlyMap<string, string | null>): string[] {
   // This port can compare and apply only text. Refuse the whole batch if either endpoint is binary.
-  return receipt.changes.filter(({ id, after, beforeBinary, afterBinary, interleaved, unverified }) =>
-    beforeBinary || afterBinary || current.get(id) !== after || interleaved || unverified).map(({ id }) => id);
+  return receipt.changes.filter(({ id, after, beforeBinary, afterBinary, interleaved, unverified }) => {
+    const binary = beforeBinary !== undefined || afterBinary !== undefined;
+    return binary || current.get(id) !== after || interleaved || unverified;
+  }).map(({ id }) => id);
 }
 
 function verificationResult(conflicts: readonly string[], untrackedChanges?: true): TurnChangeUndoResult {

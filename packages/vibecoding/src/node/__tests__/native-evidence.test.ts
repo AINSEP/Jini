@@ -75,11 +75,12 @@ it.skipIf(process.platform === 'win32')('retains binary undo bytes after snapsho
         read: ({ id }) => project.readBytes({ revisionId: revision.revisionId, relativePath: id }),
       }, { includeBinary: true });
       if (!snapshot.complete) throw new Error(snapshot.reason);
-      return { generation: revision.generation, files: parts, ...snapshot.binaries && { binaries: snapshot.binaries } };
+      return { generation: revision.generation, files: parts, ...(snapshot.binaries && { binaries: snapshot.binaries }) };
     };
 
     const original = await project.getRevision();
-    const capture = createNativeTurnCapture({ turnId: 'turn', initial: await revisionSource(original) });
+    const initial = await revisionSource(original);
+    const capture = createNativeTurnCapture({ turnId: 'turn', initial });
     await fs.writeFile(join(root, path), after);
     const evidence = await readNativeWriteEvidence({ root, path, maxBytes: 2, includeBinary: true });
     capture.observe({ toolUseId: 'write', evidence: [evidence] });
@@ -98,9 +99,11 @@ it.skipIf(process.platform === 'win32')('retains binary undo bytes after snapsho
 
     const expectedRevision = await project.getRevision();
     const { binaries: [current] } = await project.readRevision(expectedRevision);
-    expect(planTurnUndo({ receipt, current: new Map([[path, { ...current!, sha256: 'changed-hash' }]]) }))
+    const oldBinary = initial.binaries?.get(path);
+    if (!oldBinary || !current) throw new Error('Expected a digest for both revisions');
+    expect(planTurnUndo({ receipt, current: new Map([[path, { sha256: oldBinary.sha256, size: oldBinary.size }]]) }))
       .toEqual({ status: 'blocked', conflicts: [path] });
-    const plan = planTurnUndo({ receipt, current: new Map([[path, current!]]) });
+    const plan = planTurnUndo({ receipt, current: new Map([[path, current]]) });
     if (plan.status !== 'ready') throw new Error(JSON.stringify(plan));
     const write = plan.binaryWrites?.[0];
     if (!write || typeof write.after !== 'object' || write.before === null || typeof write.before !== 'object') {

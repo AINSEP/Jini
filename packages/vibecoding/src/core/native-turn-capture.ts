@@ -1,5 +1,4 @@
 import { createTurnChangeReceipt, type TurnChangeReceipt, type TurnContentChange } from './turn-change-receipts.js';
-
 import { afterContent, beforeContent, contentChange, sameTurnContent,
   type TurnBinaryContent, type TurnContentIdentity, type TurnContentValue } from './turn-content.js';
 
@@ -188,7 +187,9 @@ export type TurnUndoPlan =
 
 type BinaryUndoWrite = { path: string; before: TurnContentValue; after: Exclude<TurnContentValue, null> };
 
-/** Pure inverse planning. The host binds confirmation and applies writes under revision CAS. */
+/** Pure inverse planning. The host binds confirmation and applies text and binary writes
+ * together under revision CAS.
+ */
 export function planTurnUndo({ receipt, current, approvedUnverifiedPaths }: {
   receipt: TurnChangeReceipt;
   // A binary current value needs only its hash and size to verify the receipt.

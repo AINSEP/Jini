@@ -1,6 +1,5 @@
 import { createTurnChangeReceipt, type TurnChangeReceipt, type TurnContentChange } from './turn-change-receipts.js';
-
-import { afterContent, beforeContent, captureBinaryContent, contentChange, sameTurnContent,
+import { afterContent, beforeContent, captureBinaryContent, contentChange, decodeTurnText, sameTurnContent,
   type TurnBinaryContent } from './turn-content.js';
 
 export type TurnSnapshot =
@@ -21,31 +20,22 @@ function validLimit(value: number) {
   return Number.isSafeInteger(value) && value >= 0;
 }
 
-function decode(bytes: Uint8Array) {
-  if (bytes.includes(0)) return undefined;
-  try {
-    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
-  } catch {
-    return undefined;
-  }
-}
-
 function validEntry(id: string, maxBytes: number, seen: ReadonlySet<string>) {
   return typeof id === 'string' && id.length > 0 && !seen.has(id) && validLimit(maxBytes);
 }
 
 async function storeFile({ files, binaries, id, data, binary, includeBinary }: {
   files: Map<string, string>; binaries: Map<string, TurnBinaryContent>; id: string;
-  data: Uint8Array; binary: true | undefined; includeBinary: boolean | undefined;
+  data: Uint8Array; binary: true | undefined; includeBinary: boolean;
 }): Promise<boolean> {
-  const text = binary ? undefined : decode(data);
+  const text = binary ? undefined : decodeTurnText(data);
   if (text !== undefined) files.set(id, text);
   else if (includeBinary) binaries.set(id, await captureBinaryContent(data));
   else return false;
   return true;
 }
 
-async function collect(source: Source, options: SignalOptions, includeBinary: boolean | undefined): Promise<TurnSnapshot> {
+async function collect(source: Source, options: SignalOptions, includeBinary: boolean): Promise<TurnSnapshot> {
   const files = new Map<string, string>();
   const binaries = new Map<string, TurnBinaryContent>();
   const seen = new Set<string>();
@@ -68,7 +58,7 @@ async function collect(source: Source, options: SignalOptions, includeBinary: bo
 /** The host holds a stable generation and authorizes every listed ID and bounded read.
  * With includeBinary, known binary entries can set binary: true to skip UTF-8 decoding.
  */
-export async function captureTurnSnapshot(source: Source, { includeBinary, ...options }: CaptureOptions = {}): Promise<TurnSnapshot> {
+export async function captureTurnSnapshot(source: Source, { includeBinary = false, ...options }: CaptureOptions = {}): Promise<TurnSnapshot> {
   options.signal?.throwIfAborted();
   if (!validLimit(source.maxTreeBytes) || !validLimit(source.maxFiles)) return { complete: false, reason: 'invalid' };
   try {

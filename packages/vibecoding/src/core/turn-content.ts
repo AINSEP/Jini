@@ -10,6 +10,16 @@ export interface TurnBinaryContent {
 export type TurnContentIdentity = string | null | Pick<TurnBinaryContent, 'sha256' | 'size'>;
 export type TurnContentValue = string | null | TurnBinaryContent;
 
+/** Capture evidence treats invalid UTF-8 and embedded NUL as binary. */
+export function decodeTurnText(bytes: Uint8Array): string | undefined {
+  if (bytes.includes(0)) return undefined;
+  try {
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    return undefined;
+  }
+}
+
 export async function captureBinaryContent(bytes: Uint8Array): Promise<TurnBinaryContent> {
   // Hash the same copy that the receipt will retain, even if the source reuses its buffer.
   const copy = Uint8Array.from(bytes);
@@ -19,7 +29,7 @@ export async function captureBinaryContent(bytes: Uint8Array): Promise<TurnBinar
   return Object.freeze({ sha256, size: blob.size, blob });
 }
 
-function isBinary(value: TurnContentIdentity | undefined): value is Pick<TurnBinaryContent, 'sha256' | 'size'> {
+function isBinary<T extends TurnContentIdentity>(value: T | undefined): value is Extract<T, object> {
   return typeof value === 'object' && value !== null;
 }
 
@@ -29,8 +39,8 @@ export function sameTurnContent(left: TurnContentIdentity | undefined, right: Tu
 }
 
 export function contentChange(id: string, before: TurnContentValue, after: TurnContentValue): TurnContentChange {
-  const beforeBinary = before !== null && typeof before === 'object' ? before : undefined;
-  const afterBinary = after !== null && typeof after === 'object' ? after : undefined;
+  const beforeBinary = isBinary(before) ? before : undefined;
+  const afterBinary = isBinary(after) ? after : undefined;
   return {
     id,
     before: typeof before === 'string' ? before : null,

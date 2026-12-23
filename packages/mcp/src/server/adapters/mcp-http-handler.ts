@@ -182,7 +182,7 @@ function nodeHeaders(req: IncomingMessage): Headers {
   return headers;
 }
 
-function nodeRequest(req: IncomingMessage, signal: AbortSignal): Request {
+function nodeRequest(req: IncomingMessage, signal: AbortSignal, boundPostBuffer: boolean): Request {
   const headers = nodeHeaders(req);
   const protocol = req.socket instanceof TLSSocket ? 'https' : 'http';
   const origin = new URL(`${protocol}://${headers.get('host') ?? 'localhost'}`).origin;
@@ -190,7 +190,12 @@ function nodeRequest(req: IncomingMessage, signal: AbortSignal): Request {
   const path = req.url ?? '/';
   const init: RequestInit & { duplex?: 'half' } = { method, headers, signal };
   if (method !== 'GET' && method !== 'HEAD') {
-    init.body = Readable.toWeb(req) as ReadableStream<Uint8Array>;
+    // The Node high-water mark is in bytes. The default Web strategy counts chunks,
+    // which can queue far more upload data than the bounded listener expects.
+    const streamOptions = boundPostBuffer && method === 'POST'
+      ? { strategy: { highWaterMark: req.readableHighWaterMark, size: (chunk: Uint8Array) => chunk.byteLength } }
+      : undefined;
+    init.body = Readable.toWeb(req, streamOptions) as ReadableStream<Uint8Array>;
     init.duplex = 'half';
   }
   return new Request(origin + (path.startsWith('/') ? path : `/${path}`), init);
@@ -283,7 +288,7 @@ export function createNodeMcpHttpHandler(handler: (request: Request) => Response
     const close = () => { if (!res.writableFinished) abort.abort(); };
     res.once('close', close);
     try {
-      const response = await handleNodeRequest(nodeRequest(req, abort.signal), handler, options, res, abort.signal);
+      const response = await handleNodeRequest(nodeRequest(req, abort.signal, bodyLimit !== undefined), handler, options, res, abort.signal);
       if (res.destroyed) return;
       res.statusCode = response.status;
       response.headers.forEach((value, name) => { if (name !== 'set-cookie') res.setHeader(name, value); });

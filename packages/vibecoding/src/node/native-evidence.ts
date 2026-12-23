@@ -2,7 +2,7 @@ import { constants, type BigIntStats } from 'node:fs';
 import { lstat, open, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import type { NativeEvidence } from '../core/native-turn-capture.js';
-import { captureBinaryContent } from '../core/turn-content.js';
+import { captureBinaryContent, decodeTurnText } from '../core/turn-content.js';
 
 /** Read immediate evidence only after the host has paired a successful native result. */
 export async function readNativeWriteEvidence({ root, path: relativePath, maxBytes, signal, includeBinary }: {
@@ -11,7 +11,7 @@ export async function readNativeWriteEvidence({ root, path: relativePath, maxByt
   signal?.throwIfAborted();
   try {
     const bytes = await readStableBytes(root, relativePath, maxBytes);
-    const after = decodeEvidence(bytes);
+    const after = decodeTurnText(bytes);
     if (after !== undefined) return { kind: 'verified', path: relativePath, after };
     if (includeBinary) return { kind: 'verified', path: relativePath, after: null, afterBinary: await captureBinaryContent(bytes) };
     return { kind: 'untracked' };
@@ -66,14 +66,5 @@ async function readStableDescriptor({ rootPath, target, expected }: { rootPath: 
     return bytes.subarray(0, offset);
   } finally {
     await file.close();
-  }
-}
-
-function decodeEvidence(bytes: Uint8Array): string | undefined {
-  if (bytes.includes(0)) return undefined;
-  try {
-    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
-  } catch {
-    return undefined;
   }
 }
