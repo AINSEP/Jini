@@ -65,10 +65,11 @@ function fakeHost(overrides: Partial<DocumentsUi> = {}) {
 
 let host: HTMLElement;
 let root: Root;
-beforeEach(() => {
-  window.location.hash = '';
+beforeEach(async () => {
+  window.history.replaceState(null, '', '/');
   host = document.body.appendChild(document.createElement('main'));
   root = createRoot(host);
+  await settle();
 });
 afterEach(async () => {
   await act(async () => root.unmount());
