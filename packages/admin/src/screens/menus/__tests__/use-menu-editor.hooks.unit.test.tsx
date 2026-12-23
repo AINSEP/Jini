@@ -355,10 +355,16 @@ it("keeps edits typed during a refresh and warns if the menu changes or disappea
   expect(navigate).not.toHaveBeenCalled();
 });
 
+function deferredMenu() {
+  let resolve!: (value: { menu: typeof MENU }) => void;
+  const promise = new Promise<{ menu: typeof MENU }>(settle => { resolve = settle; });
+  return { promise, resolve };
+}
+
 it.each([false, true])("queues a refresh only for the route that was loading (leave=%s)", async (leave) => {
   const refreshed = { ...MENU, title: "Updated", version: 2 };
   const other = { ...MENU, id: "m2", slug: "other", title: "Other" };
-  const initial = Promise.withResolvers<{ menu: typeof MENU }>();
+  const initial = deferredMenu();
   const port = createFakeMenusPort({ menus: [refreshed, other] });
   const getMenu = vi.spyOn(port, "getMenu").mockReturnValueOnce(initial.promise);
   const dependencies = { port, navigate: vi.fn(), t: (key: string) => key, kit: stubKit() };
@@ -378,8 +384,8 @@ it.each([false, true])("queues a refresh only for the route that was loading (le
 it.each([false, true])("compares a refresh against the saved version (read already started=%s)", async (readStarted) => {
   const port = createFakeMenusPort({ menus: [MENU] });
   const saved = { ...MENU, version: MENU.version + 1, title: "Saved draft" };
-  const write = Promise.withResolvers<{ menu: typeof MENU }>();
-  const read = Promise.withResolvers<{ menu: typeof MENU }>();
+  const write = deferredMenu();
+  const read = deferredMenu();
   const getMenu = vi.spyOn(port, "getMenu");
   port.updateMenuTree = vi.fn(() => write.promise);
   const dependencies = { port, navigate: vi.fn(), t: (key: string) => key, kit: stubKit() };

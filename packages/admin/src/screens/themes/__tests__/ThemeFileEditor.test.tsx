@@ -29,7 +29,7 @@ it("saves without a precondition when the host only provides a content hash", as
   const request = vi.fn<AdminRequestFn>()
     .mockResolvedValueOnce({ content: "start", hash: "a".repeat(64) })
     .mockResolvedValueOnce({ hash: "b".repeat(64) });
-  render(<ThemeFileEditor workspaceId="w" themeId="t" path="a.css" request={request} t={key => key} />);
+  render(<ThemeFileEditor workspaceId="w" themeId="t" path="a.css" request={request as AdminRequestFn} t={key => key} />);
   const editor = await screen.findByRole("textbox");
   await waitFor(() => expect(editor).not.toHaveAttribute("readonly"));
   fireEvent.change(editor, { target: { value: "draft" } });
