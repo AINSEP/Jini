@@ -252,8 +252,19 @@ it('keeps the text of passive unknown tags and removes active elements whole', (
   }
   expect(clean('<math><mi><a>x</a></mi></math>')).toBe('');
   expect(clean('<svg><a href="javascript:alert(1)"><text>x</text></a><foreignObject><p>y</p></foreignObject></svg>'))
-    .toBe('<svg></svg>');
+    .toBe('<svg><text>x</text></svg>');
   expect(clean('<my-card>'.repeat(5000) + 'deep')).toBe('');
+});
+
+it('keeps table footers, abbreviations, keys and SVG link text without letting anything run', () => {
+  const kept = '<table><tfoot><tr><td><abbr title="Kilobyte">KB</abbr> <kbd>Esc</kbd></td></tr></tfoot></table>';
+  expect(sanitizeSlideHtml(kept)).toBe(kept);
+  expect(sanitizeSlideHtml('<table><tfoot onclick="alert(1)"><tr><td><abbr onmouseover="alert(1)">a</abbr>'
+    + '<kbd href="javascript:alert(1)">k</kbd><script>alert(1)</script></td></tr></tfoot></table>'))
+    .toBe('<table><tfoot><tr><td><abbr>a</abbr><kbd>k</kbd></td></tr></tfoot></table>');
+  expect(sanitizeSlideHtml('<svg><text><a href="javascript:alert(1)" onclick="alert(1)">y<tspan onload="alert(1)">z</tspan></a></text>'
+    + '<a xlink:href="javascript:alert(1)"><script>alert(1)</script><style>*{}</style></a></svg>'))
+    .toBe('<svg><text>y<tspan>z</tspan></text></svg>');
 });
 
 describe('Editable PowerPoint text', () => {
