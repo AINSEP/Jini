@@ -6,6 +6,10 @@
 
 import type { JsonObject } from '../../primitives/json.js';
 
+/** Default max menu nesting depth (root = depth 1). The CMS write check and the admin editor's move
+ *  check read this one value; a host that changes the server's limit passes the same to the editor. */
+export const ADMIN_MENU_DEFAULT_MAX_DEPTH = 5;
+
 /** A link to a content entry (navigation's `NavEntryTarget`). */
 export interface AdminMenuEntryTargetDto {
   readonly kind: 'entryRef';

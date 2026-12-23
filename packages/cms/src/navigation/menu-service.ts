@@ -2,6 +2,7 @@ import type { MutationActor } from "@jini-ai/core/contracts/events";
 import { displaceLocation } from "./displace-location.js";
 import { buildNavigationEvent } from "./event.js";
 import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
+import { ADMIN_MENU_DEFAULT_MAX_DEPTH } from "@jini-ai/core/contracts/site/cms-menus";
 /**
  * @file Write-service for the `navigation` library.
  *
@@ -124,7 +125,7 @@ export class MenuLocationBoundError extends MenuConflictError {
 // ---------------------------------------------------------------------------
 
 /** Default max nesting depth (root = depth 1). Configurable. */ 
-export const DEFAULT_MAX_TREE_DEPTH = 5;
+export const DEFAULT_MAX_TREE_DEPTH = ADMIN_MENU_DEFAULT_MAX_DEPTH;
 /** Default max total item count across the whole tree. */ 
 export const DEFAULT_MAX_ITEM_COUNT = 500;
 
@@ -175,7 +176,9 @@ export function validateAndCloneTree(
     if (!Array.isArray(nodes)) {
       throw new MenuValidationError({ message: "menu items must be an array" });
     }
-    if (depth > maxDepth) {
+    // An empty `children` list holds no item, so it is not a level: moving or removing the last
+    // child leaves one behind.
+    if (depth > maxDepth && nodes.length > 0) {
       throw new MenuValidationError({ message: `menu tree exceeds max nesting depth of ${maxDepth}` });
     }
     return nodes.map((node) => {

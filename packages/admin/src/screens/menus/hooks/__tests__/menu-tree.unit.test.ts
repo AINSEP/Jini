@@ -120,3 +120,14 @@ it("moves subtrees across levels and refuses to move a parent into its descendan
   expect(moveToPath({ items, from: [0], to: [2], position: "after" }).map(({ id }) => id))
     .toEqual(["parent", "last", "first"]);
 });
+
+it("refuses a move that would put the subtree past the server's depth limit", () => {
+  const branch = (id: string, child: AdminMenuItem): AdminMenuItem => ({ ...item(id), children: [child] });
+  // "d" is at depth 4; "pair" is two levels tall.
+  const items = [branch("a", branch("b", branch("c", item("d")))), branch("pair", item("kid"))];
+  const under = { items, from: [1], to: [0, 0, 0, 0], position: "inside" as const };
+  expect(moveToPath(under)).toBe(items);
+  expect(moveToPath(under, { maxDepth: 6 })).not.toBe(items);
+  // Beside "d" the pair ends at depth 5, which the server accepts.
+  expect(moveToPath({ ...under, position: "after" })).not.toBe(items);
+});

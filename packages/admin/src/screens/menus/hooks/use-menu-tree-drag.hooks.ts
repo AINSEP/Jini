@@ -1,4 +1,5 @@
 import { useRef, useState, type DragEvent } from "react";
+import { fitsMaxDepth } from "./menu-tree.js";
 import type { MenuEditorController } from "./use-menu-editor.hooks.js";
 
 type Position = Parameters<NonNullable<MenuEditorController["moveTo"]>>[0]["position"];
@@ -27,7 +28,11 @@ export function useMenuTreeDrag({ editor }: { editor: MenuEditorController }) {
   return (id: string, path: number[]) => {
     if (!editor.moveTo || editor.saving) return undefined;
     // Paths describe a particular tree. A refresh or edit during a drag makes them stale.
-    const canDrop = () => source.current?.tree === editor.items && !source.current.path.every((index, depth) => path[depth] === index);
+    const canDrop = (position: Position) => {
+      const from = source.current?.tree === editor.items ? source.current.path : undefined;
+      return from !== undefined && !from.every((index, depth) => path[depth] === index)
+        && fitsMaxDepth({ items: editor.items, from, to: path, position }, { maxDepth: editor.maxDepth });
+    };
     return {
       handle: {
         draggable: true,
@@ -41,19 +46,22 @@ export function useMenuTreeDrag({ editor }: { editor: MenuEditorController }) {
       target: {
         style: dropStyle(target?.id === id ? target.position : undefined),
         onDragOver: (event: DragEvent<HTMLDivElement>) => {
-          if (!canDrop()) return;
+          const position = dropPosition(event);
+          // The edge zones of a row can fit where "inside" is too deep: clear the old mark.
+          if (!canDrop(position)) return setTarget(null);
           event.preventDefault();
           event.dataTransfer.dropEffect = "move";
-          setTarget({ id, position: dropPosition(event) });
+          setTarget({ id, position });
         },
         onDragLeave: (event: DragEvent<HTMLDivElement>) => {
           if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
           setTarget(previous => previous?.id === id ? null : previous);
         },
         onDrop: (event: DragEvent<HTMLDivElement>) => {
-          if (!canDrop()) return;
+          const position = dropPosition(event);
+          if (!canDrop(position)) return;
           event.preventDefault();
-          editor.moveTo?.({ from: source.current!.path, to: path, position: dropPosition(event) });
+          editor.moveTo?.({ from: source.current!.path, to: path, position });
           reset();
         },
       },

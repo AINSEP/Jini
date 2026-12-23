@@ -1,3 +1,4 @@
+import { ADMIN_MENU_DEFAULT_MAX_DEPTH } from "@jini-ai/core/contracts/site/cms-menus";
 import type { AdminMenuItem } from "../api/menus-api.types.js";
 
 /**
@@ -22,7 +23,7 @@ export function newItem({ source }: { source: MenuItemIdSource }, _optional = {}
 // ---------------------------------------------------------------------------
 // Immutable tree operations over a `path` (array of sibling indices from the
 // root down to the target node). The tree is bounded (menu-service.ts caps
-// depth at 5, item count at 500), so plain recursive rebuilds are fine —
+// depth at ADMIN_MENU_DEFAULT_MAX_DEPTH, item count at 500), so plain recursive rebuilds are fine —
 // no need for an index/map structure at this scale.
 // ---------------------------------------------------------------------------
 
@@ -91,16 +92,67 @@ function pathAfterRemoval(to: number[], sourceParent: number[], sourceIndex: num
   return target;
 }
 
-/** Move one subtree relative to a destination in the original tree. */
-export function moveToPath({ items, from, to, position }: {
-  items: AdminMenuItem[]; from: number[]; to: number[]; position: DropPosition;
-}): AdminMenuItem[] {
+/** One checked move: `to` and `position` are relative to the tree before the move. */
+export interface MenuMove {
+  items: AdminMenuItem[];
+  from: number[];
+  to: number[];
+  position: DropPosition;
+}
+
+/** Levels a subtree occupies, counting its own item. */
+function subtreeHeight(item: AdminMenuItem): number {
+  return 1 + Math.max(0, ...(item.children ?? []).map(subtreeHeight));
+}
+
+export function getItemAtPath(items: AdminMenuItem[], path: number[]): AdminMenuItem | undefined {
+  return getChildrenAtPath({ items, path: path.slice(0, -1) })[path.at(-1)!];
+}
+
+/**
+ * Whether the moved item and everything under it stay within the server's nesting limit. A move that
+ * takes the item no deeper is always allowed, so a tree that is already too deep can be repaired.
+ */
+export function fitsMaxDepth(
+  { items, from, to, position }: MenuMove,
+  { maxDepth = ADMIN_MENU_DEFAULT_MAX_DEPTH }: { maxDepth?: number | undefined } = {},
+): boolean {
+  const depth = to.length + Number(position === "inside");
+  if (depth <= from.length) return true;
+  const source = getItemAtPath(items, from);
+  return source !== undefined && depth + subtreeHeight(source) - 1 <= maxDepth;
+}
+
+/**
+ * Every item that `from` may be moved under, in tree order: not itself, nothing inside it, not the
+ * parent it already has, and nothing that would push it past the depth limit.
+ */
+export function parentChoices(
+  { items, from }: { items: AdminMenuItem[]; from: number[] },
+  optional: { maxDepth?: number | undefined } = {},
+): { item: AdminMenuItem; path: number[] }[] {
+  const current = from.slice(0, -1).join(".");
+  const walk = (siblings: AdminMenuItem[], parent: number[]): { item: AdminMenuItem; path: number[] }[] =>
+    siblings.flatMap((item, index) => {
+      const path = [...parent, index];
+      if (path.join(".") === from.join(".")) return [];
+      const usable = path.join(".") !== current && fitsMaxDepth({ items, from, to: path, position: "inside" }, optional);
+      return [...(usable ? [{ item, path }] : []), ...walk(item.children ?? [], path)];
+    });
+  return walk(items, []);
+}
+
+/** Move one subtree relative to a destination in the original tree; a move that cannot be saved
+ *  (into itself, or past the depth limit) returns `items` unchanged. */
+export function moveToPath(
+  { items, from, to, position }: MenuMove,
+  optional: { maxDepth?: number | undefined } = {},
+): AdminMenuItem[] {
   if (from.length === 0 || to.length === 0 || from.every((index, depth) => to[depth] === index)) return items;
   const sourceIndex = from.at(-1)!;
   const sourceParent = from.slice(0, -1);
-  const source = getChildrenAtPath({ items, path: sourceParent })[sourceIndex];
-  if (!source || !getChildrenAtPath({ items, path: to.slice(0, -1) })[to.at(-1)!]) return items;
-
+  const source = getItemAtPath(items, from);
+  if (!source || !getItemAtPath(items, to) || !fitsMaxDepth({ items, from, to, position }, optional)) return items;
   const removed = removeAtPath({ items, path: from });
   const target = pathAfterRemoval(to, sourceParent, sourceIndex);
   if (position === "inside") return addChildAtPath({ items: removed, path: target, createItem: () => source });
