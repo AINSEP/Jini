@@ -207,6 +207,32 @@ test('finishing dates the owner\'s Date signed boxes already on the page and no 
   expect(planSigningBatch(onPage, saved, {}, at).updates.size).toBe(0);
 });
 
+test('another signer\'s date that is not a signing date takes a given value', () => {
+  const empty = { revision: 1, signer: null, fields: [], appearances: {} };
+  const saved = { kind: 'type', name: 'Sam Rivera', initials: 'SR', font: 'Allura' } as const;
+  const at = '2026-12-22T12:00:00.000Z';
+  const theirs = { ...position, kind: 'date', signer: 'Alex Tenant' } as const;
+  const birth = { ...theirs, label: 'Date of birth' };
+  const placed = planSigningBatch(empty, saved, { placements: [{ ...birth, initialValue: '1990-05-04' }] }, at);
+  expect(placed.draft.fields[0]?.value).toMatchObject({ kind: 'text' });
+  const onPage = { ...empty, fields: [{ ...birth, id: 'birth' }, { ...theirs, id: 'unlabelled' }, { ...theirs, id: 'signing', label: 'Date of signing' }] };
+  const { draft } = planSigningBatch(onPage, saved, { values: [{ fieldId: 'birth', value: '1990-05-04' }] }, at);
+  expect(draft.fields[0]?.value).toMatchObject({ kind: 'text' });
+  for (const fieldId of ['unlabelled', 'signing']) {
+    expect(() => planSigningBatch(onPage, saved, { values: [{ fieldId, value: '2026-12-22' }] }, at)).toThrow('Only the owner');
+  }
+});
+
+test('without a saved signature, one named signer can be dated by hand but never automatically', () => {
+  const at = '2026-12-22T12:00:00.000Z';
+  const theirs = { ...position, kind: 'date', signer: 'Alex Tenant' } as const;
+  const one = { revision: 1, signer: null, fields: [{ ...theirs, id: 'first' }, { ...theirs, id: 'second' }], appearances: {} };
+  const { draft } = planSigningBatch(one, null, { values: [{ fieldId: 'first', value: '2026-12-22' }], finish: true }, at);
+  expect(draft.fields.map(({ value }) => Boolean(value))).toEqual([true, false]);
+  const two = { ...one, fields: [{ ...theirs, id: 'first' }, { ...theirs, id: 'other', signer: 'Sam Rivera' }] };
+  expect(() => planSigningBatch(two, null, { values: [{ fieldId: 'first', value: '2026-12-22' }] }, at)).toThrow('Only the owner');
+});
+
 test('signature detection lists 200 suggestions and counts the rest', async () => {
   const { db, signing, run } = await fixture();
   try {
