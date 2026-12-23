@@ -37,6 +37,19 @@ describe('vendor-key stream', () => {
     expect(pieces.join('')).toMatch(/^before \[REDACTED:\w+\] after$/);
   });
 
+  it('masks a short final key line around escaped newlines, including at flush', () => {
+    const escaped = block.replaceAll('\n', '\\n');
+    for (const input of [escaped, escaped.slice(0, escaped.lastIndexOf('\\n')), escaped.slice(0, escaped.lastIndexOf('\\n') + 2)]) {
+      const expected = redactVendorKeys({ text: input });
+      expect(expected).not.toContain('Ym9keQ==');
+      for (let at = 0; at <= input.length; at += 1) {
+        const pieces = run([input.slice(0, at), input.slice(at)]);
+        expect(pieces.join('')).toBe(expected);
+        for (const piece of pieces) expect(piece).not.toContain('Ym9keQ==');
+      }
+    }
+  });
+
   it('releases ordinary text during push', () => {
     const stream = createStreamingRedactor({ vendorKeys: true });
     expect(stream.push('hello there, ')).toBe('hello there, ');
