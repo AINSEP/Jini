@@ -134,3 +134,13 @@ it("uses the prior optimistic display state for a second write and releases it w
   memory.changeElsewhere(stored);
   expect(memory.invalidate).not.toHaveBeenCalled();
 });
+
+it("shows what was stored when it differs from what was asked for", async () => {
+  const load = vi.fn(async (): Promise<"auto" | "ask" | "off"> => "ask");
+  const port = { load, save: async () => {}, subscribe: () => () => {} };
+  const { result } = renderHook(() => useChatAgentPlugins({ ...testAdminKit.query, namespace, port }));
+  await waitFor(() => expect(result.current.mode).toBe("ask"));
+  await act(async () => { result.current.update("off"); });
+  await waitFor(() => expect(load.mock.calls.length).toBeGreaterThan(1));
+  await waitFor(() => expect(result.current.mode).toBe("ask"));
+});
