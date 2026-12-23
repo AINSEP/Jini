@@ -173,7 +173,8 @@ function tokenizeHtml({ html }: { html: string }, _options = {}): Token[] {
 }
 
 function rememberOpenBlock({ token, stack }: { token: Extract<Token, { kind: "tag" }>; stack: string[] }, _optional = {}): void {
-  if (token.tagKind === "open" && !VOID_ELEMENTS.has(token.name)) stack.push(token.name);
+  // A raw-text element's closing tag sits inside its copied body, so nothing would ever pop it.
+  if (token.tagKind === "open" && !VOID_ELEMENTS.has(token.name) && !RAW_TEXT_ELEMENTS.has(token.name)) stack.push(token.name);
 }
 
 type Tag = Extract<Token, { kind: "tag" }>;

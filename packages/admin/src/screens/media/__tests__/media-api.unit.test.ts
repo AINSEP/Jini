@@ -50,7 +50,7 @@ it.each([
   if (header !== null) headers.set("content-type", header);
   const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(new Response(null, { status, headers }));
   await expect(api.mediaContentType({ id }, { fetch })).resolves.toBe(expected);
-  expect(fetch.mock.calls).toEqual([[original, { method: "HEAD", credentials: "same-origin" }]]);
+  expect(fetch.mock.calls).toEqual([[original, { method: "HEAD", credentials: "same-origin", signal: expect.any(AbortSignal) }]]);
 });
 
 it("uses browser fetch by default and preserves a transport rejection", async () => {
@@ -58,7 +58,7 @@ it("uses browser fetch by default and preserves a transport rejection", async ()
   const fetch = vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new Error("asset connection lost"));
   try {
     await expect(api.mediaContentType({ id })).rejects.toThrow("asset connection lost");
-    expect(fetch.mock.calls).toEqual([[original, { method: "HEAD", credentials: "same-origin" }]]);
+    expect(fetch.mock.calls).toEqual([[original, { method: "HEAD", credentials: "same-origin", signal: expect.any(AbortSignal) }]]);
   } finally {
     fetch.mockRestore();
   }
