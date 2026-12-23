@@ -1,4 +1,4 @@
-import { AGENT_TOOL_PRINCIPAL_KIND } from "@jini-ai/core";
+import { AGENT_TOOL_PRINCIPAL_KIND } from "@jini-ai/core/registration-kit";
 import { toolMetadata } from "@jini-ai/core/tool-metadata/navigation";
 import type { IdGenerator } from "@jini-ai/core/primitives";
 import { adaptLegacyAuthorize } from "@jini-ai/core/tool-permissions";
