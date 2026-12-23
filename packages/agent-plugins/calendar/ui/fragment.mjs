@@ -1,5 +1,6 @@
 import { empty, limit, loading, more } from './copy.mjs';
 import { calendarLocale, shiftDate, visibleRange, wallClock } from './pickers.mjs';
+import { daySpan, layoutDay } from './timeline.mjs';
 
 const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '=': '&#61;' };
 function escape(value = '') {
@@ -47,14 +48,25 @@ function details(event, deleting, scope, locale, timeZone) {
   </aside>`;
 }
 
-function entry(event, index, active) {
+// Timed cards wrap their text inside the card's height; `place` is set only on an hour grid.
+function card(time, title, place) {
+  const text = `<strong>${escape(time)}</strong> ${title}`;
+  return place ? `<span class="jini-calendar__label">${text}</span>` : text;
+}
+
+function placement(place) {
+  if (!place) return '';
+  return ['start', 'end', 'column', 'width', 'columns'].map((key) => ` data-${key}="${place[key]}"`).join('');
+}
+
+function entry(event, index, active, place) {
   const movable = !event.originalStart && !event.recurrence;
   const time = event.allDay ? 'All day' : event.start.slice(11, 16);
   const title = escape(event.title);
-  return `<div class="jini-calendar__entry">
+  return `<div class="jini-calendar__entry"${placement(place)}>
     <button type="button" class="jini-calendar__event" data-action="select" data-index="${index}"
       draggable="${movable}" aria-pressed="${active}" title="${title}">
-      <strong>${escape(time)}</strong> ${title}
+      ${card(time, title, place)}
     </button>
     ${movable ? `<span class="jini-calendar__resize" title="Drag to change end day" draggable="true" data-resize="${index}">↔</span>` : ''}
   </div>`;
@@ -64,6 +76,7 @@ function displayEvent(event, wall) {
   if (event.allDay) return { ...event, last: shiftDate({ date: event.end, days: -1 }) };
   return {
     ...event, start: wall(event.start), end: wall(event.end),
+    minutes: (Date.parse(event.end) - Date.parse(event.start)) / 60_000,
     last: wall(Date.parse(event.end) - 1).slice(0, 10),
   };
 }
@@ -76,23 +89,23 @@ function displayHostEvent(event, wall) {
 }
 
 // The host owns these: no drag, resize or selection, only a way to open one.
-function hostEntry(event, index) {
+function hostEntry(event, index, place) {
   const time = event.allDay ? 'All day' : event.start.slice(11, 16);
   const title = escape(event.title);
-  return `<div class="jini-calendar__entry">
+  return `<div class="jini-calendar__entry"${placement(place)}>
     <button type="button" class="jini-calendar__event jini-calendar__host" data-action="host" data-host="${index}"
       draggable="false" title="${title}">
-      <strong>${escape(time)}</strong> ${title}
+      ${card(time, title, place)}
     </button>
   </div>`;
 }
 
 function dayChips({ entries, hosted, current, wall }) {
   return [
-    ...entries.map((event, index) => ({ event, html: entry(event, index, current === event) })),
+    ...entries.map((event, index) => ({ event, html: (place) => entry(event, index, current === event, place) })),
     ...hosted.map((item, index) => {
       const event = displayHostEvent(item, wall);
-      return { event, html: hostEntry(event, index) };
+      return { event, html: (place) => hostEntry(event, index, place) };
     }),
   ];
 }
@@ -161,33 +174,38 @@ function calendarToolbar({ view, heading, pending, names }) {
 // A month cell has room for two chips and the overflow button.
 const monthLimit = 2;
 
-function monthChips(day, chips) {
-  if (chips.length <= monthLimit) return chips.map(({ html }) => html).join('');
-  const label = escape(more(chips.length - monthLimit));
-  return `${chips.slice(0, monthLimit).map(({ html }) => html).join('')}
-    <button type="button" class="jini-calendar__more" data-action="day" data-date="${escape(day)}">${label}</button>`;
-}
+const markup = (chips) => chips.map(({ html }) => html()).join('');
 
-// An event carried over from an earlier day sits in the first hour.
-function hourOf(event, day) {
-  return event.start.slice(0, 10) < day ? 0 : Number(event.start.slice(11, 13));
+function monthChips(day, chips) {
+  if (chips.length <= monthLimit) return markup(chips);
+  const label = escape(more(chips.length - monthLimit));
+  return `${markup(chips.slice(0, monthLimit))}
+    <button type="button" class="jini-calendar__more" data-action="day" data-date="${escape(day)}">${label}</button>`;
 }
 
 const hours = Array.from({ length: 24 }, (_, hour) => hour);
 
+// Cards follow the hour cells, in time order, so that they also read correctly as a plain list.
+function timedCards(day, chips) {
+  const spans = chips.filter(({ event }) => !event.allDay)
+    .map(({ event, html }) => ({ ...daySpan(event, day), html }))
+    .sort((a, b) => a.start - b.start || b.end - a.end);
+  return layoutDay(spans).map((place) => place.html(place)).join('');
+}
+
 function hourSlots(day, chips) {
-  const slot = (hour) => chips.filter(chip => !chip.event.allDay && hourOf(chip.event, day) === hour)
-    .map(({ html }) => html).join('');
-  return `<div class="jini-calendar__allday">${chips.filter(chip => chip.event.allDay).map(({ html }) => html).join('')}</div>
-    ${hours.map(hour => `<div class="jini-calendar__hour" data-hour="${hour}">${slot(hour)}</div>`).join('')}`;
+  return `<div class="jini-calendar__allday">${markup(chips.filter(chip => chip.event.allDay))}</div>
+    <div class="jini-calendar__timed">
+    ${hours.map(hour => `<div class="jini-calendar__hour" data-hour="${hour}"></div>`).join('')}
+    ${timedCards(day, chips)}</div>`;
 }
 
 function hourAxis(view, locale) {
   if (view !== 'day' && view !== 'week') return '';
   const format = new Intl.DateTimeFormat(locale, { hour: 'numeric', timeZone: 'UTC' });
   // The two blank rows line up with the date button and the all-day events.
-  return `<div class="jini-calendar__axis" aria-hidden="true"><span></span><span></span>
-    ${hours.map(hour => `<span class="jini-calendar__tick">${escape(format.format(Date.UTC(2000, 0, 1, hour)))}</span>`).join('')}</div>`;
+  return `<div class="jini-calendar__axis" aria-hidden="true"><span></span><span></span><div>
+    ${hours.map(hour => `<span class="jini-calendar__tick">${escape(format.format(Date.UTC(2000, 0, 1, hour)))}</span>`).join('')}</div></div>`;
 }
 
 function dayContent(view, day, chips) {
@@ -224,7 +242,7 @@ export function renderCalendarFragment({
   const cells = days.map((day) => {
     const chips = all.filter(({ event }) => event.start.slice(0, 10) <= day && event.last >= day);
     if (view === 'list') {
-      const content = chips.map(({ html }) => html).join('');
+      const content = markup(chips);
       return content ? `<li data-day="${escape(day)}"><h3>${escape(day)}</h3>${content}</li>` : '';
     }
     const outside = view === 'month' && day.slice(0, 7) !== date.slice(0, 7);

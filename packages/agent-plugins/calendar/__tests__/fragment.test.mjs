@@ -13,7 +13,7 @@ test('fragment names the text assets required by its inert, namespaced mount', a
   const route = {
     html: 'ui/calendar.html',
     assets: ['ui/calendar.css', 'ui/calendar.mjs', 'ui/fragment.mjs', 'ui/copy.mjs',
-      'ui/actions.mjs', 'ui/drag.mjs', 'ui/pickers.mjs'],
+      'ui/actions.mjs', 'ui/drag.mjs', 'ui/pickers.mjs', 'ui/timeline.mjs'],
   };
   assert.ok((await read('README.md')).includes(route.html));
   const html = await read(route.html);
@@ -107,7 +107,7 @@ test('trusted lifecycle verdict serves only declared script and CSS URLs', async
   const entryPath = 'ui/calendar.html';
   const { html, assets } = await readAgentPluginHtmlFragment({ plugin, entryPath });
   assert.equal(html, `<div data-jini-plugin="${plugin.pluginId}">${await read(entryPath)}</div>`);
-  assert.equal(assets.length, 7);
+  assert.equal(assets.length, 8);
   for (const assetPath of assets) {
     const { body, contentType, headers } = await readAgentPluginAsset({ plugin, assetPath });
     assert.equal(headers['X-Content-Type-Options'], 'nosniff');
@@ -371,8 +371,8 @@ test('day and week views place events on an hour axis, month cells fold extras a
   const render = (options) => JSDOM.fragment(renderCalendarFragment({ today, timeZone, locale: 'de-DE', events, ...options }));
   const week = render({ view: 'week', weekStart: 0, viewLabels: { list: 'Liste' } });
   assert.equal(week.querySelectorAll('.jini-calendar__axis .jini-calendar__tick').length, 24);
-  assert.deepEqual([...week.querySelectorAll('.jini-calendar__event')].map(chip => chip.closest('[data-hour]').dataset.hour),
-    ['9', '11', '13']);
+  assert.deepEqual([...week.querySelectorAll('.jini-calendar__entry')].map(({ dataset }) => [dataset.start, dataset.end]),
+    [['570', '600'], ['690', '720'], ['810', '840']]);
   assert.deepEqual([...week.querySelectorAll('option')].map(option => option.textContent), ['Tag', 'Woche', 'Monat', 'Liste']);
   const month = render({ view: 'month' });
   const cell = month.querySelector('[data-day="2026-03-08"]');

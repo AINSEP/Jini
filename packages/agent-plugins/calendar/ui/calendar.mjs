@@ -3,6 +3,7 @@ import { refusal } from './copy.mjs';
 import { bindDrag } from './drag.mjs';
 import { renderCalendarFragment } from './fragment.mjs';
 import { calendarLocale, localeWeekStart, visibleRange, wallClock } from './pickers.mjs';
+import { markNow, placeTimeline, scrollToOpening } from './timeline.mjs';
 
 export function mountCalendar(
   { root, invoke, page },
@@ -14,17 +15,53 @@ export function mountCalendar(
     ...host
   } = {},
 ) {
-  const today = root.dataset.today || wallClock({ timeZone })(Date.now()).slice(0, 10);
+  const wall = wallClock({ timeZone });
+  // A host that sets data-today keeps it; otherwise today follows the clock past midnight.
+  const pinned = Boolean(root.dataset.today);
+  const today = root.dataset.today || wall(Date.now()).slice(0, 10);
   const view = ['day', 'week', 'month', 'list'].includes(root.dataset.view) ? root.dataset.view : 'month';
   const state = { timeZone, locale, weekStart, viewLabels, today, date: today, selected: root.dataset.selected, view, events: [], hostEvents: [] };
   const listeners = new root.ownerDocument.defaultView.AbortController();
+  // The range whose opening scroll position has been set; redraws of it keep the reader's place.
+  let shown;
   function render() {
-    Object.assign(root.dataset, { view: state.view, today, selected: state.selected ?? '' });
+    Object.assign(root.dataset, { view: state.view, today: state.today, selected: state.selected ?? '' });
     const focused = root.ownerDocument.activeElement;
     const toolbar = root.querySelector('.jini-calendar__toolbar');
     const position = toolbar?.contains(focused) ? [...toolbar.children].indexOf(focused) : -1;
+    const previous = root.querySelector('.jini-calendar__grid');
+    const offset = previous && { top: previous.scrollTop, left: previous.scrollLeft };
     root.innerHTML = renderCalendarFragment(state);
+    const now = wall(Date.now());
+    placeTimeline(root);
+    markNow(root, now);
+    restoreScroll(offset, now);
     if (position >= 0) root.querySelector('.jini-calendar__toolbar').children[position]?.focus();
+  }
+
+  function restoreScroll(offset, now) {
+    const grid = root.querySelector('.jini-calendar__grid:is([data-view="day"], [data-view="week"])');
+    const range = grid && `${state.view} ${state.days[0]}`;
+    if (grid && range === shown && offset) {
+      grid.scrollTop = offset.top;
+      grid.scrollLeft = offset.left;
+      return;
+    }
+    if (grid) scrollToOpening(grid, now);
+    // Wait for the events before settling: the first one can decide the position.
+    shown = state.pending ? undefined : range;
+  }
+
+  // Only the line and today's highlight change, so an open form keeps its draft.
+  function tick() {
+    const now = wall(Date.now());
+    if (!pinned && state.today !== now.slice(0, 10)) {
+      state.today = root.dataset.today = now.slice(0, 10);
+      for (const cell of root.querySelectorAll('.jini-calendar__day')) {
+        cell.dataset.today = cell.dataset.day === state.today;
+      }
+    }
+    markNow(root, now);
   }
 
   function notify(code) {
@@ -42,7 +79,22 @@ export function mountCalendar(
   const context = { root, listen, state, host, render, notify, ...transport };
   bindActions(context);
   bindDrag(context);
+  keepTime({ document: root.ownerDocument, signal: listeners.signal, tick });
   return { ready: transport.refresh(), refresh: transport.refresh, destroy: transport.destroy };
+}
+
+// Tick as each minute starts, and at once when a hidden page, whose timers are slowed, returns.
+function keepTime({ document, signal, tick }) {
+  let timer;
+  function schedule() {
+    timer = setTimeout(() => {
+      tick();
+      schedule();
+    }, 60_000 - (Date.now() % 60_000));
+  }
+  schedule();
+  document.addEventListener('visibilitychange', tick, { signal });
+  signal.addEventListener('abort', () => clearTimeout(timer));
 }
 
 async function listEvents(invoke, range) {
