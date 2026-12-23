@@ -65,7 +65,7 @@ export function hourHeight(timed) {
 // A day with side-by-side events keeps room for each, and the grid scrolls sideways if it must.
 function track(day) {
   const columns = Math.max(1, ...[...day.querySelectorAll('[data-columns]')].map((item) => Number(item.dataset.columns)));
-  return columns > 1 ? `minmax(${columns * 3.5}rem, 1fr)` : 'minmax(0, 1fr)';
+  return columns > 1 ? `minmax(${columns * 5}rem, 1fr)` : 'minmax(0, 1fr)';
 }
 
 // The date row and all-day events stay above the hours while they scroll.
