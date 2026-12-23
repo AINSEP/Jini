@@ -28,7 +28,8 @@ import type { RunLifecycle } from './run-lifecycle.js';
 export interface AiTracingOptions extends Pick<AiTraceRecorderOptions, 'capture' | 'exactSecrets' | 'maxCapturedChars' | 'onSinkError' | 'now'> {
   /** Maps an agent id (`claude`, `codex`, `gemini`, …) to the provider label a backend groups by. Default: the agent id. */
   readonly providerOf?: (args: { agentId: string }) => string | null;
-  /** Host session/chat id for a run's opaque `contextRef`. Default: the contextRef itself. */
+  /** Host session/chat id for a run's opaque `contextRef`. Default: a plain ref is the id itself; a
+   * JSON object ref gives its `conversationId`, else nothing (such a ref can carry the user's message). */
   readonly sessionOf?: (args: { contextRef: string }) => string | null;
   /** Reads the active request trace when a run starts. */
   readonly observability?: Pick<ObservabilityPort, 'activeTraceIds'> | undefined;
@@ -40,6 +41,17 @@ export interface TracedRunLifecycle extends RunLifecycle {
   /** Host teardown: releases every open trace WITHOUT finishing it (no terminal outcome is invented)
    * and cancels background terminal waits, so a retained lifecycle keeps no recorder or waiter. Never throws. */
   dispose(): void;
+}
+
+/** A structured launch ref is JSON that includes the prompt, so only its conversation id may be recorded. */
+function defaultSessionOf({ contextRef }: { contextRef: string }): string | null {
+  if (!contextRef.startsWith('{')) return contextRef;
+  try {
+    const { conversationId } = JSON.parse(contextRef) as { conversationId?: unknown };
+    return typeof conversationId === 'string' ? conversationId : null;
+  } catch {
+    return null;
+  }
 }
 
 interface TerminalTrace { failure?: import('@jini-ai/core/redaction').FailureRecord | undefined; runId: string; outcome: AiRunOutcome; fallbackErrorCode?: string | null }
@@ -106,7 +118,7 @@ function recordTraceEvent({ event, recorder }: { event: RunProtocolEvent; record
  */
 export function withAiTracing({ lifecycle, sink }: { lifecycle: RunLifecycle; sink: AiTraceSink }, options: AiTracingOptions = {}): TracedRunLifecycle {
   const recorders = new Map<string, TraceEntry>();
-  const { providerOf = ({ agentId }) => agentId, sessionOf = ({ contextRef }) => contextRef, observability, ...recorderOptions } = options;
+  const { providerOf = ({ agentId }) => agentId, sessionOf = defaultSessionOf, observability, ...recorderOptions } = options;
   const teardown = new AbortController();
 
   const safely = ({ action }: { action: () => void }): void => containTraceFailure({ action, onSinkError: options.onSinkError });
