@@ -303,19 +303,25 @@ export interface GoogleStreamState {
   usage: Record<string, unknown> | null;
 }
 
-/** Adds the shared `input_tokens`/`output_tokens` fields (the only ones the chat usage reducers read) to raw Gemini `usageMetadata` and emits usage unless the request will emit the final snapshot. */
+/** Normalize the snapshot to the fields consumed by the chat usage reducers. */
+function normalizeGoogleUsage(usage: Record<string, unknown>): Record<string, unknown> {
+  const input = typeof usage.promptTokenCount === 'number' ? usage.promptTokenCount : undefined;
+  const candidate = typeof usage.candidatesTokenCount === 'number' ? usage.candidatesTokenCount : undefined;
+  const thoughts = typeof usage.thoughtsTokenCount === 'number' ? usage.thoughtsTokenCount : undefined;
+  return {
+    ...usage,
+    ...(input === undefined ? {} : { input_tokens: input }),
+    // Thinking tokens count as output even when the provider reports them separately.
+    ...(candidate !== undefined || thoughts !== undefined ? { output_tokens: (candidate ?? 0) + (thoughts ?? 0) } : {}),
+  };
+}
+
+/** Store frame usage so the request can report a single snapshot when it ends. */
 export function applyGoogleUsage({ state, data, onEvent }: { state: GoogleStreamState; data: Record<string, unknown>; onEvent: (event: GoogleTurnEvent) => void }, { deferUsage = false }: { deferUsage?: boolean } = {}): void {
   if (!isRecord(data.usageMetadata)) return;
-  const usage = data.usageMetadata;
-  const candidateTokens = typeof usage.candidatesTokenCount === 'number' ? usage.candidatesTokenCount : undefined;
-  const thoughtsTokens = typeof usage.thoughtsTokenCount === 'number' ? usage.thoughtsTokenCount : undefined;
-  state.usage = {
-    ...usage,
-    // Thoughts are reported separately from candidates; they count as output, as thinking/reasoning
-    // tokens already do inside Anthropic's `output_tokens` and OpenAI's `completion_tokens`.
-    ...(typeof usage.promptTokenCount === 'number' ? { input_tokens: usage.promptTokenCount } : {}),
-    ...(candidateTokens !== undefined || thoughtsTokens !== undefined ? { output_tokens: (candidateTokens ?? 0) + (thoughtsTokens ?? 0) } : {}),
-  };
+  // A later snapshot can omit fields it did not report again.
+  const usage = deferUsage ? { ...state.usage, ...data.usageMetadata } : data.usageMetadata;
+  state.usage = normalizeGoogleUsage(usage);
   if (!deferUsage) onEvent({ type: 'usage', usage: state.usage });
 }
 

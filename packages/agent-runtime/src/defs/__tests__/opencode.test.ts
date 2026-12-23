@@ -2,7 +2,7 @@ import { isolatedOpenCodePermissions } from '../opencode/mcp-config.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { agentCapabilities } from '../../runtime-state.js';
 import { opencodeAgentDef } from '../opencode/index.js';
-import { DEFAULT_MODEL_OPTION, parseLineSeparatedModels } from '../shared.js';
+import { DEFAULT_MODEL_OPTION } from '../shared.js';
 import { discoveryContext, offlineDiscoveryDeps } from './discovery-fakes.js';
 
 afterEach(() => {

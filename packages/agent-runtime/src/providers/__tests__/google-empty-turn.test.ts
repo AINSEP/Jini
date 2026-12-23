@@ -36,6 +36,19 @@ describe('Google empty initial turn', () => {
     });
   }
 
+  it('reports an output limit even when thinking used the entire budget', async () => {
+    const events: GoogleTurnEvent[] = [];
+    const result = await runGoogleToolTurn({ ...required, onEvent: event => events.push(event) }, {
+      baseUrl: 'http://127.0.0.1:1234', fetchImpl: responseFor({ frames: [
+        { candidates: [{ finishReason: 'MAX_TOKENS' }], usageMetadata: { thoughtsTokenCount: 1024 } },
+      ] }),
+    });
+    expect(events.filter(event => event.type === 'error')).toEqual([]);
+    expect(events).toContainEqual({ type: 'usage', usage: { thoughtsTokenCount: 1024, output_tokens: 1024 } });
+    expect(events.at(-1)).toEqual({ type: 'end', reason: 'output_limit' });
+    expect(result.toolTurns).toBe(0);
+  });
+
   it('keeps partial text and refuses a tool call when the response reaches its output limit', async () => {
     const events: GoogleTurnEvent[] = [];
     const calls: string[] = [];

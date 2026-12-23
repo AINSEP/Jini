@@ -377,12 +377,14 @@ export function processOllamaLine({ state, line, onEvent, emitEnd }: { state: Ol
   }
   if (message) handleOllamaToolCallsField({ state: state, message: message });
 
-  if (line.done === true) {
-    if (line.done_reason === 'length') state.finishReason = 'length';
-    else if (state.finishReason !== 'contaminated' && state.finishReason !== 'tool_calls') state.finishReason = 'stop';
-    return 'done';
-  }
-  return 'continue';
+  if (line.done !== true) return 'continue';
+  if (line.done_reason === 'length') state.finishReason = 'length';
+  else state.finishReason = completedOllamaReason(state.finishReason);
+  return 'done';
+}
+
+function completedOllamaReason(reason: string | null): string {
+  return reason === 'contaminated' || reason === 'tool_calls' ? reason : 'stop';
 }
 
 /**

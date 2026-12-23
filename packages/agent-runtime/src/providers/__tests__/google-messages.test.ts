@@ -195,7 +195,7 @@ describe('runGoogleToolTurn', () => {
     const reply = (input: number, finish: string) => sseBody(
       usageChunk({ promptTokenCount: input, candidatesTokenCount: 1 }),
       finish,
-      usageChunk({ promptTokenCount: input, candidatesTokenCount: 4 }),
+      usageChunk({ candidatesTokenCount: 4 }),
     );
     const fetchImpl = vi.fn()
       .mockResolvedValueOnce(okResponse(reply(10, functionCallCandidate('lookup', {}, 'call-1'))))

@@ -68,19 +68,19 @@ it('does not headline a failure with the line a CLI prints as it starts', () => 
     failure: { code: 'AGENT_EXECUTION_FAILED', exitCode: 7, stderrTail: 'Reading prompt from stdin...\n' },
   }] };
   render(<MessageRow message={message} />);
-  expect(screen.getByRole('status')).toHaveTextContent('exit 7 (AGENT_EXECUTION_FAILED)');
+  expect(screen.getByRole('status')).toHaveTextContent('The run stopped unexpectedly.');
+  expect(screen.getByRole('status')).not.toHaveTextContent('exit 7');
 });
-
 
 it('shows an output-limit notice below the saved partial answer', () => {
   const event = terminalReasonNotice({ reason: 'output_limit', notice: { kind: 'status', label: 'Tool step limit' } });
   expect(event).toMatchObject({ kind: 'status', code: 'output_limit' });
   render(<MessageRow message={{ id: 'partial', role: 'assistant', content: 'Partial answer.', runStatus: 'succeeded',
-    events: event ? [event] : [] }} />);
+    events: event ? [{ kind: 'usage', outputTokens: 7 }, event] : [] }} showUsageLine />);
   expect(screen.getByText('Partial answer.')).toBeInTheDocument();
   expect(screen.getByRole('status')).toHaveTextContent('The response reached its output limit.');
+  expect(screen.getByRole('note')).toHaveTextContent('Interrupted');
 });
-
 
 it('explains a process exit in plain words and copies the recorded diagnostics', async () => {
   const user = userEvent.setup();

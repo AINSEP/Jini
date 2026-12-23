@@ -94,7 +94,7 @@ function savedFailureRecord(events: ChatMessage['events']) {
 
 function savedFailureReason(events: ChatMessage['events']): string | null {
   const failure = savedFailureRecord(events);
-  return failure ? failureReason({ failure }) : null;
+  return failure ? (visibleFailureLine({ failure }) ?? null) : null;
 }
 
 // Older transcripts and recovery notices store process facts as the last line of the detail.
@@ -105,7 +105,7 @@ function savedProcessExit(event: AgentEvent | undefined): { reason: string; prec
   const exit = EXIT_DETAIL.exec(event.detail);
   if (!exit) return null;
   return {
-    reason: processExitNotice(exit[1]?.toLowerCase() === 'yes'),
+    reason: processExitNotice(exit[1]?.toLowerCase() === 'yes' ? 'yes' : 'no'),
     preceding: event.detail.slice(0, exit.index).trim(),
     details: failureReason({ failure: fromThrown({ error: exit[0].trim() }, { code: 'CHAT_AGENT_PROCESS_EXITED' }) }),
   };
@@ -127,9 +127,9 @@ function reportedFailureLine({ failure }: { failure: SavedFailure }): string | u
 /** The one line that says what went wrong, from whatever the record has. */
 function visibleFailureLine({ failure }: { failure: SavedFailure }): string | undefined {
   const { status, exitCode, signal } = failure;
-  const line = reportedFailureLine({ failure })
-    || (status && `HTTP ${status}`)
-    || (exitCode === undefined ? signal : `exit ${exitCode}`);
+  const processExit = exitCode !== undefined || signal;
+  const plainExit = processExit ? processExitNotice() : undefined;
+  const line = reportedFailureLine({ failure }) || (status && `HTTP ${status}`) || plainExit;
   return line && line.length > VISIBLE_REASON_LIMIT ? `${line.slice(0, VISIBLE_REASON_LIMIT)}…` : line;
 }
 
@@ -144,14 +144,15 @@ export function terminalFailureParts({ message }: { message: ChatMessage }, _opt
   const reason = visibleFailureLine({ failure });
   return {
     reason: reason && !message.content.includes(reason) ? reason : null,
-    code: failure.code,
+    code: /^(?:AGENT_EXIT_|AGENT_SIGNAL_)/.test(failure.code) ? '' : failure.code,
     details: failureReason({ failure }),
   };
 }
 
-function outputLimitNotice(events: ChatMessage['events']): string | null {
-  const notice = events?.findLast(event => event.kind === 'status' && event.code === 'output_limit');
-  return notice?.kind === 'status' ? notice.label : null;
+/** A recovered run settles with its own outcome, even if the earlier attempt reached a limit. */
+export function outputLimitNotice(events: ChatMessage['events']): string | null {
+  const notice = events?.findLast(event => event.kind === 'status' && (event.code === 'output_limit' || event.code === 'run_recovering'));
+  return notice?.kind === 'status' && notice.code === 'output_limit' ? notice.label : null;
 }
 
 /** Terminal failure belongs to the message. Legacy resend instructions are display-only;

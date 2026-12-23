@@ -74,14 +74,9 @@ export function ToolCard({ use, result, runStreaming, runSucceeded, projectFileN
   use = { ...use, ...presentation };
   const name = use.name;
   const card: CardProps = { input: use.input, result: result, runStreaming: runStreaming ?? false, runSucceeded: runSucceeded ?? false };
-  // Classified on the normalized name and ahead of every registered or family renderer: a failed
-  // choice's protocol text must not reach any renderer, including one a host registers later.
-  const choice = isChoiceToolName({ name });
-  const diagnostics = result?.isError === true ? <CopyToolDetails result={result} choice={choice} useCopyToClipboardHook={useCopyToClipboardHook} /> : null;
-  const content = result?.isError === true && choice
-    ? <FailedChoiceCard result={result} />
-    : renderToolCardBody({ use, card, fileCtx: { projectFileNames, onRequestOpenFile }, registry, report }, diagnostics);
-  if (content === null) return null;
+  const { content, diagnostics } = resolveToolCard({
+    use, card, fileCtx: { projectFileNames, onRequestOpenFile }, registry, report,
+  }, useCopyToClipboardHook);
   // Tagged once here, at the single dispatch point every branch below funnels through, rather than
   // in each of the dozen card variants — one place to keep correct, and every variant (including a
   // host's own custom-registered renderer) gets it automatically. `use.id` is this tool call's own
@@ -185,6 +180,16 @@ interface ToolCardBodyArgs {
   card: CardProps;
   fileCtx: FileToolCtx;
   registry: ToolRendererRegistry;
+}
+
+function resolveToolCard(args: ToolCardBodyArgs, useCopyToClipboardHook: typeof useCopyToClipboard) {
+  const { result } = args.card;
+  if (!result?.isError) return { content: renderToolCardBody(args, null), diagnostics: null };
+  const choice = isChoiceToolName({ name: args.use.name });
+  const diagnostics = <CopyToolDetails result={result} choice={choice} useCopyToClipboardHook={useCopyToClipboardHook} />;
+  // A failed choice's protocol text must stay out of even a host-registered renderer.
+  const content = choice ? <FailedChoiceCard result={result} /> : renderToolCardBody(args, diagnostics);
+  return { content, diagnostics };
 }
 
 type FamilyCardRender = (card: CardProps, fileCtx: FileToolCtx) => ReactNode;

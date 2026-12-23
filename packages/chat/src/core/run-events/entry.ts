@@ -237,7 +237,8 @@ export interface RunNotices {
 /** The terminal `reason` of a run that hit its tool-step budget; also the `code` on its notice, so the pane can offer "Continue". */
 export const MAX_TOOL_TURNS_REASON = "max_tool_turns";
 
-/** A visible notice when a turn reached its tool or output budget. */
+/** A budget stop can carry partial work. A status notice explains the cutoff while preserving
+ * the reply and keeping it distinct from a provider failure. */
 export function terminalReasonNotice({ reason, notice }: { reason: string; notice: Extract<AgentEvent, { kind: "status" }> }, _options: Record<string, never> = {}): AgentEvent | null {
   if (reason === 'output_limit') return { kind: 'status', code: reason, label: 'The response reached its output limit.' };
   return reason === MAX_TOOL_TURNS_REASON ? { ...notice, code: MAX_TOOL_TURNS_REASON } : null;
@@ -385,7 +386,7 @@ export function terminalFailureError({ raw }: { raw: string | undefined }, _opti
     exitCode: outcome.code === 'none' ? undefined : Number(outcome.code),
     signal: outcome.signal === 'none' ? undefined : outcome.signal,
   } });
-  return Object.assign(new Error(processExitNotice(outcome.resumable === 'yes')), { code: evidence.code, failure: evidence });
+  return Object.assign(new Error(processExitNotice(outcome.resumable === 'yes' ? 'yes' : 'no')), { code: evidence.code, failure: evidence });
 }
 /** Reads a terminal frame's `reason` from either stream shape without letting a malformed or absent
  *  body prevent the turn from ending: the daemon path wraps it in a `RunProtocolEventWire.payload`,
