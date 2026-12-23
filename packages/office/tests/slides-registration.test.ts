@@ -95,6 +95,20 @@ it('refuses a Library reference the caller may not add and keeps one already in 
   expect(store.list()).toHaveLength(1);
 });
 
+it('asks again about a reference the slide already had when its layout changes', async () => {
+  const { store, ports, register, registerAgentTools } = fixture();
+  const authorize = vi.fn(() => { throw new Error('Not shared with this chat.'); });
+  Object.assign(ports.assets, { authorize });
+  registerAgentTools();
+  const image = { reference: libraryId(1), alt: '' };
+  const deck = store.create({ title: 'Deck', slides: [{ layout: 'image', title: 'Photo', notes: '', image }] });
+  await expect(agentRunner(register)('deck.update_slide', {
+    id: deck.id, revision: deck.revision, slideId: deck.slides[0]!.id,
+    patch: { layout: 'html', html: `<img src="${libraryId(1)}">`, section: '', footnote: '', chrome: true },
+  })).rejects.toThrow('Not shared with this chat.');
+  expect(store.get(deck).revision).toBe(deck.revision);
+});
+
 it('keeps chart data and slide previews to the screen', async () => {
   const { registry, ports, register, registerAgentTools } = fixture();
   registerAgentTools();
