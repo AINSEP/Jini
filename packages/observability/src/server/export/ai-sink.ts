@@ -1,12 +1,12 @@
 /** @file Offers AI model turns and tool calls for export. It asks for no captured text, so none
  * reaches it; only a failure's masked message does. The run itself is exported by the recording port's
- * agent run, so it is offered here only for a failure no turn has already reported. */
+ * agent run, so it is offered here only for a failure whose message no turn has already reported. */
 import type {
   AiTraceEvent, AiTraceModelTurn, AiTraceRunFinished, AiTraceRunStarted, AiTraceSink, AiTraceToolCall,
 } from '@jini-ai/core/contracts/ai-trace';
 import type { AiExportFields } from '@jini-ai/core/contracts/observability-module';
 import { spanErrorMessage, type ExportErrorText } from './error-text.js';
-import { safeName } from './names.js';
+import { safeModel, safeName } from './names.js';
 import type { ExportSink } from './pipeline.js';
 import { aiDetails, hexTraceId, mintSpanId, spanRecord, type SpanFields } from './records.js';
 
@@ -15,8 +15,9 @@ const RUN_LIMIT = 500;
 
 interface Run {
   readonly started: AiTraceRunStarted;
-  /** A turn's failure has been offered, so the run's own is not sent again. */
-  turnReported?: boolean;
+  /** The messages of turn failures already offered, so the run's own is not sent again when it is
+   * one of them. A different final failure is still sent. */
+  readonly reported: Set<string>;
 }
 type Runs = Map<string, Run>;
 interface AiSinkDependencies { readonly sink: ExportSink; readonly text: ExportErrorText }
@@ -45,7 +46,8 @@ function toolOutcome(event: AiTraceToolCall): string {
 }
 
 function toolSpan(event: AiTraceToolCall, run: AiTraceRunStarted | undefined, allowed: AiExportFields): SpanFields {
-  const name = allowed.toolNames ? safeName(event.name) : undefined;
+  // The same check as the tool name among the AI details: a tool's name may hold a slash.
+  const name = allowed.toolNames ? safeModel(event.name) : undefined;
   return {
     ...placed(run, event.traceId), operation: 'ai.tool_call', name: name ?? 'ai.tool_call',
     durationMs: event.endedAt === null ? 0 : event.endedAt - event.startedAt,
@@ -65,15 +67,15 @@ function runSpan(event: AiTraceRunFinished, run: AiTraceRunStarted | undefined):
 
 function remember(runs: Runs, event: AiTraceRunStarted): void {
   if (runs.size >= RUN_LIMIT) runs.delete(runs.keys().next().value!);
-  runs.set(event.traceId, { started: event });
+  runs.set(event.traceId, { started: event, reported: new Set() });
 }
 
 function finish(runs: Runs, { sink, text }: AiSinkDependencies, event: AiTraceRunFinished): void {
   const run = runs.get(event.traceId);
   runs.delete(event.traceId);
-  if (run?.turnReported === true || event.outcome !== 'failed' || sink.allowed() === undefined) return;
+  if (event.outcome !== 'failed' || sink.allowed() === undefined) return;
   const message = spanErrorMessage(text, { error: event.error?.message });
-  if (message.errorMessage === undefined) return;
+  if (message.errorMessage === undefined || run?.reported.has(message.errorMessage) === true) return;
   sink.offer(spanRecord(sink.base(event.at), { ...runSpan(event, run?.started), ...message }));
 }
 
@@ -89,7 +91,7 @@ function offerStep(runs: Runs, { sink, text }: AiSinkDependencies, event: AiTrac
   const run = runs.get(event.traceId);
   const fields = event.kind === 'model_turn' ? turnSpan(event, run?.started, allowed) : toolSpan(event, run?.started, allowed);
   const message = spanErrorMessage(text, { error: event.kind === 'model_turn' ? event.error : event.errorText });
-  if (run !== undefined && event.kind === 'model_turn' && message.errorMessage !== undefined) run.turnReported = true;
+  if (event.kind === 'model_turn' && message.errorMessage !== undefined) run?.reported.add(message.errorMessage);
   sink.offer(spanRecord(sink.base(event.startedAt), { ...fields, ...message }));
 }
 

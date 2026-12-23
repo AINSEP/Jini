@@ -160,7 +160,7 @@ describe('export', () => {
       { kind: 'run_started', traceId: 'trace', runId: 'run', at: 1, agentId: 'agent' }, turn,
       { ...tool, name: 'files/read', isError: true, errorClass: null, errorText: 'no such file' },
       { ...tool, isError: false, errorClass: null, output: { chars: 7, text: 'private' } },
-      { kind: 'run_finished', traceId: 'trace', at: 3, outcome: 'failed', error: { message: 'refused again', code: null } },
+      { kind: 'run_finished', traceId: 'trace', at: 3, outcome: 'failed', error: { message: turn.error, code: null } },
     ]) subject.server.recorder.aiTraceSink.record(event as never);
     await subject.server.close();
     // The turn already reported the run's failure, so the run adds no fourth record.
@@ -169,7 +169,22 @@ describe('export', () => {
     ]);
     expect(JSON.stringify(sent)).not.toContain('jane');
     expect(JSON.stringify(sent)).not.toContain('private');
-    expect(sent[1]).toMatchObject({ ai: { toolName: 'files/read' } });
+    expect(sent[1]).toMatchObject({ name: 'files/read', ai: { toolName: 'files/read' } });
+  });
+
+  it('still sends a run failure that differs from what a turn reported', async () => {
+    const sent: ExportedRecord[] = [];
+    const subject = setup(async batch => { sent.push(...batch); });
+    for (const event of [
+      { kind: 'run_started', traceId: 'trace', runId: 'run', at: 1, agentId: 'agent' },
+      {
+        kind: 'model_turn', traceId: 'trace', turnId: 'turn', index: 0, startedAt: 1, endedAt: 2, model: null,
+        usage: null, errorCode: null, error: 'overloaded',
+      },
+      { kind: 'run_finished', traceId: 'trace', at: 3, outcome: 'failed', error: { message: 'gave up', code: null } },
+    ]) subject.server.recorder.aiTraceSink.record(event as never);
+    await subject.server.close();
+    expect(sent.map(record => (record.kind === 'span' ? record.errorMessage : null))).toEqual(['overloaded', 'gave up']);
   });
 
   it('sends no error text for an app that saves none', async () => {
