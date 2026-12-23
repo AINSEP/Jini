@@ -1,3 +1,4 @@
+import { AdminApiError } from '@jini-ai/core/admin-runtime';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { useSourceConfigList, useWiredSourceConfigList } from './useSourceConfigList.js';
@@ -31,6 +32,31 @@ describe('useSourceConfigList', () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.error).toBe('Failed to load sources.');
     expect(result.current.sources).toEqual([]);
+  });
+
+  it("shows a host API refusal's own words and error id, and keeps the list it had", async () => {
+    const refusal = new AdminApiError({ message: 'Your account may not list sources.', status: 403 },
+      { code: 'FORBIDDEN', body: { error: { errorId: 'ERR-1111-2222-3333-4444' } } });
+    const port = fakePort({ fetchSources: vi.fn().mockResolvedValueOnce([SEED]).mockRejectedValueOnce(refusal) });
+    const { result } = renderHook(() => useSourceConfigList({ port }));
+    await waitFor(() => expect(result.current.sources).toEqual([SEED]));
+    await act(async () => { await result.current.reload(); });
+    expect(result.current.error).toBe('Your account may not list sources. (error ERR-1111-2222-3333-4444)');
+    expect(result.current.sources).toEqual([SEED]);
+  });
+
+  it('shows why a removal was refused, and the plain sentence for a raw exception', async () => {
+    const removeSource = vi.fn()
+      .mockRejectedValueOnce(new AdminApiError({ message: 'This source is still in use.', status: 409 }))
+      .mockRejectedValueOnce(new Error('internal detail'));
+    const port = fakePort({ fetchSources: vi.fn().mockResolvedValue([SEED]), removeSource });
+    const { result } = renderHook(() => useSourceConfigList({ port }));
+    await waitFor(() => expect(result.current.sources).toEqual([SEED]));
+    await act(async () => { await result.current.remove('a').catch(() => {}); });
+    expect(result.current.error).toBe('This source is still in use.');
+    await act(async () => { await result.current.remove('a').catch(() => {}); });
+    expect(result.current.error).toBe('Failed to remove the source.');
+    expect(result.current.sources).toEqual([SEED]);
   });
 
   it('reload() re-fetches and clears a prior error', async () => {
