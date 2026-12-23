@@ -9,7 +9,17 @@ import { t as pluginMemoryText } from "./plugins-memory-i18n.js";
 type Port = NonNullable<AgentPluginsProps["agentPluginsPort"]>;
 type Rows = AgentPluginsController["agentPlugins"];
 
-export function useAgentPluginUninstall({ port, controller }: { port: Port | undefined; controller: AgentPluginsController }) {
+interface AgentPluginUninstallState {
+  readonly controller: AgentPluginsController;
+  readonly request: ((plugin: AgentPluginListRow) => void) | undefined;
+  readonly pending: AgentPluginListRow | null;
+  readonly busyId: string | null;
+  readonly error: string | null;
+  readonly confirm: (deleteMemory: boolean) => Promise<void>;
+  readonly cancel: () => void;
+}
+
+export function useAgentPluginUninstall({ port, controller }: { port: Port | undefined; controller: AgentPluginsController }): AgentPluginUninstallState {
   const [pending, setPending] = useState<AgentPluginListRow | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

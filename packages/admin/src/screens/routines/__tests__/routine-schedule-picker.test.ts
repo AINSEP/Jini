@@ -32,7 +32,7 @@ it('forwards the actual saved schedule and every kind to the injected picker', (
 it('keeps legacy bindings safe for hosts whose picker accepts only recurring values', () => {
   const setKind = vi.fn();
   const useRecurringSchedulePicker = vi.fn(({ value }: { value: PickerSchedule }) => ({
-    setKind, open: true, toggleOpen: vi.fn(), containerRef: { current: null }, state: { ...value, time: '09:00', minute: 0, weekday: 1 as const },
+    setKind, open: true, toggleOpen: vi.fn(), containerRef: { current: null }, state: { ...value, time: '09:00', minute: 0, weekday: 1 as const, timezone: 'Europe/Paris' },
     timezones: ['Europe/Paris'], setMinute: vi.fn(), setTime: vi.fn(), setWeekday: vi.fn(), setTimezone: vi.fn(), commit: vi.fn(),
   }));
   const onChange = vi.fn();
