@@ -20,9 +20,10 @@ export function isStaticSource(source: Source): source is readonly SurfaceComman
 }
 
 function descriptorOf(command: CommandDefinition, schema: CommandSchema): ToolDescriptor {
-  const { id, description, purpose, input, readOnly, usageNotes } = command;
+  const { id, description, purpose, input, readOnly, usageNotes, metadata } = command;
   const descriptor = { id, description, inputSchema: schema(input), ...(readOnly === undefined ? {} : { readOnly }),
-    ...(usageNotes === undefined ? {} : { usageNotes }), ...(purpose === undefined ? {} : { purpose }) };
+    ...(usageNotes === undefined ? {} : { usageNotes }), ...(purpose === undefined ? {} : { purpose }),
+    ...(metadata === undefined ? {} : { metadata }) };
   // Read optional metadata inside core's example check, never inside schema conversion.
   return Object.defineProperty(descriptor, 'inputExample', { get: () => command.example, enumerable: true });
 }

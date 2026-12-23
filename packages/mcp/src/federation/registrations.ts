@@ -267,14 +267,15 @@ function scheduledSpendMetadata({ spends, remoteName, readOnly }: {
 function federatedToolDescriptor({ tool, config }: { tool: AdmittedFederatedTool; config: FederatedMcpConnectionConfig }): ToolRegistration["descriptor"] {
   // Remote annotations are untrusted and are never published as examples.
   const { examples: _remoteExamples, ...inputSchema } = tool.inputSchema;
-  const descriptor = { id: tool.toolId, inputSchema };
-  const { inputExample } = inspectCommand(descriptor).descriptor;
+  const descriptor: Pick<ToolRegistration['descriptor'], 'id' | 'inputSchema' | 'usageNotes'> = { id: tool.toolId, inputSchema };
+  const { inputExample, usageNotes } = inspectCommand(descriptor).descriptor;
   return {
     id: tool.toolId,
     metadata: { mcpSource: { id: config.connectionId, host: config.sourceHost ?? "unknown", ...(config.provisionedByPluginId ? { pluginId: config.provisionedByPluginId } : {}) } },
     description: tool.description,
     inputSchema,
     ...(inputExample === undefined ? {} : { inputExample }),
+    ...(usageNotes === undefined ? {} : { usageNotes }),
     ...scheduledSpendMetadata({
       spends: config.spends, remoteName: tool.remoteName,
       readOnly: isOperatorDeclaredReadOnly({ remoteName: tool.remoteName, annotations: tool.declaredAnnotations, readList: config.readOnlyRemoteNames }),
