@@ -133,14 +133,20 @@ export interface UseComposerResult {
    * an empty composer is `'programmatic'` with or without it.
    */
   setDraft: (next: string, options?: { keepOrigin?: boolean }) => void;
-  /** The person's own input (typing, their dictation): keeps the draft's origin. */
+  /**
+   * The person's input in the box: keeps the draft's origin. Pass `source: 'external'` for pasted or
+   * dropped text, which stays `'composer'` but is not claimed as typed or own text.
+   */
   typeDraft?: (next: string, options?: { source?: 'external' | 'dictation'; caret?: number | undefined; editStart?: number | undefined }) => void;
   readDraftProvenance?: () => ChatInputProvenance;
   /** Puts back text whose origin is already known, such as a refused send. */
   restoreDraft?: (required: { draft: string; origin: ChatMessageOrigin; provenance?: ChatInputProvenance | undefined }) => void;
   /** Code acted on this draft without rewriting it, such as a scripted click on Send. */
   markDraftProgrammatic?: () => void;
-  /** Read at send time. A controller without it counts as `'programmatic'`. */
+  /**
+   * Read at send time. `'composer'` means sent from the input box, not that every word was typed; see
+   * `readDraftProvenance`. A controller without it counts as `'programmatic'`.
+   */
   readDraftOrigin?: () => ChatMessageOrigin;
   folders?: string[];
   addFolders: (input: { folders: readonly string[] }, options?: {}) => void;

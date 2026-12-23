@@ -70,6 +70,25 @@ it.each([
   expect(result.current.composer.readDraftOrigin!()).toBe(origin);
 });
 
+it('sends a pasted command as composer input that claims nothing, alone or first in a joined send', async () => {
+  const transport = createFakeChatTransport();
+  const contexts: unknown[] = [];
+  const { result } = renderHook(() => useChatPane({
+    transport, agents, conversationId: 'pasted', runContext: input => { contexts.push(input); return {}; },
+  }));
+  act(() => result.current.composer.typeDraft!('/review this', { source: 'external' }));
+  await act(() => result.current.send());
+  expect(contexts.at(-1)).toMatchObject({ origin: 'composer', leadingCommandTyped: false, allTextOwn: false });
+  act(() => result.current.composer.typeDraft!('/review that', { source: 'external' }));
+  await act(() => result.current.send());
+  act(() => result.current.composer.typeDraft!('typed after'));
+  await act(() => result.current.send());
+  await act(async () => transport.finish());
+  expect(contexts.at(-1)).toMatchObject({
+    prompt: '/review that\n\ntyped after', origin: 'composer', leadingCommandTyped: false, allTextOwn: false,
+  });
+});
+
 it('keeps a typed command distinct from pasted text through queue storage and a joined send', async () => {
   const transport = createFakeChatTransport();
   const contexts: unknown[] = [];
