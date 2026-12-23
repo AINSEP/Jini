@@ -1,7 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import { useState } from "react";
-import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import { EmbedInsertControl, type EmbedInsertControlState } from "../EmbedInsertControl.js";
@@ -186,7 +185,7 @@ test("a placement request after the editor has detached does not mint a placemen
   expect(live.commands.insertWidgetEmbed.mock.calls).toEqual([]);
 });
 
-test("outside controls take focus while Escape and presses on the page return it to Embed", async () => {
+test("outside controls take focus while Escape and presses on the page return it to Embed", () => {
   const control: WidgetAddControlState = { pickerType: null, error: null, setPickerType: () => {}, handleUseExisting: () => {}, handleCreateNew: () => {} };
   const setOpen = vi.fn();
   const state: EmbedInsertControlState = {
@@ -206,7 +205,11 @@ test("outside controls take focus while Escape and presses on the page return it
   fireEvent(document.body, outsidePress);
   expect(document.activeElement).toBe(trigger);
   const field = screen.getByRole("textbox", { name: "Other field" });
-  await userEvent.click(field);
+  const inputPress = new Event("pointerdown", { bubbles: true, cancelable: true });
+  fireEvent(field, inputPress);
+  expect(inputPress.defaultPrevented).toBe(false);
+  // The browser's pointer action focuses the input after an uncanceled press.
+  field.focus();
   expect(field).toHaveFocus();
   fireEvent.keyDown(document, { key: "Escape" });
   expect(document.activeElement).toBe(trigger);

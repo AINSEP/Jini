@@ -84,7 +84,7 @@ it('redacts checkpoints and a terminal reply restored from an older checkpoint',
   // A checkpoint saved before the policy was installed must also be safe at terminal recovery.
   const oldLedger = createChatRunLedger({ kernel: f.kernel, isDaemonRunId });
   expect(await oldLedger.checkpoint(input)).toBe(true);
-  const recovered = await openLedger().durable!.load({ messageId: run.messageId });
+  const recovered = await openLedger().durable!.load({ messageId: run.messageId }, {});
   expect(recovered?.message.content).toBe(input.content);
   expect(await openLedger().settle({ ...input, content: recovered!.message.content,
     events: recovered!.message.events!, status: 'failed', endedAt: 42 })).toBe(true);

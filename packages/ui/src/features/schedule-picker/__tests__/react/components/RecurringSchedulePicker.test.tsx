@@ -96,7 +96,10 @@ describe('RecurringSchedulePicker', () => {
     const { rerender } = render(<RecurringSchedulePicker value={value} onChange={vi.fn()} />);
     await userEvent.click(screen.getByRole('button', { name: /Daily at/ }));
     expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Hourly', 'Daily', 'Weekdays', 'Weekly']);
+    await userEvent.click(screen.getByRole('button', { name: /Daily at/ }));
     rerender(<RecurringSchedulePicker value={{ kind: 'cron', expression: '0 9 * * *', timezone: 'UTC' }} onChange={vi.fn()} />);
+    expect(screen.getByRole('button', { name: /Cron/ })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Cron/ }));
     expect(screen.getByRole('tab', { name: 'Cron' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByRole('tab', { name: 'Once' })).not.toBeInTheDocument();
     expect(screen.getByLabelText('Cron expression')).toHaveValue('0 9 * * *');

@@ -43,7 +43,7 @@ it('redacts whole assistant text and thinking before appending to history', asyn
     { kind: 'text', text: 'value.' }, { kind: 'thinking', text: 'value' },
   ] };
   await store.appendMessage({ conversationId: 'c', message });
-  expect(await store.message({ conversationId: 'c', messageId: 'a' })).toMatchObject({
+  expect(await store.message!({ conversationId: 'c', messageId: 'a' })).toMatchObject({
     content: 'A [hidden].', events: [{ kind: 'text', text: 'A [hidden].' }, { kind: 'thinking', text: '[hidden]' }],
   });
 });
