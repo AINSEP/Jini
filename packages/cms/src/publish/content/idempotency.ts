@@ -3,11 +3,12 @@ import { createHash } from "node:crypto";
 import type { PublishContentOutcomeRow } from "./plan-rows.js";
 import type { PackedEntity } from "../transfer/index.js";
 
-/** Stable command key for one source version; reviewed file reverts also bind the destination version. */
+/** Stable command key for the source and destination versions recorded by the plan. */
 export function publishContentItemIdempotencyKey(input: {
   workspaceId: string;
   sourcePrincipalId: string;
   entity: PackedEntity;
+  destinationVersion?: number | null | undefined;
   sourceReplacement?: PublishContentOutcomeRow["sourceReplacement"];
 }, _optional = {}): string {
   const exactVersion = JSON.stringify([
@@ -19,6 +20,9 @@ export function publishContentItemIdempotencyKey(input: {
     input.entity.hashVersion,
     input.entity.contentHash,
   ]);
+  // Older plans have no destination snapshot and must keep their original command key.
+  const destination = input.destinationVersion;
+  const destinationSuffix = destination === undefined ? "" : `:destination:${destination ?? "absent"}`;
   return `publish-content:v1:${createHash("sha256").update(exactVersion).digest("hex")}` +
-    (input.sourceReplacement ? `:${input.sourceReplacement.version}` : "");
+    (input.sourceReplacement ? `:${input.sourceReplacement.version}` : destinationSuffix);
 }

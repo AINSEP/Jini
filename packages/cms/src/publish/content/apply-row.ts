@@ -154,7 +154,7 @@ export async function applyOrdinaryRow({ step }: { step: ApplyRowStep }, _option
       idempotencyKey: publishContentItemIdempotencyKey({
         workspaceId: ctx.workspaceId,
         sourcePrincipalId: ctx.sourcePrincipalId,
-        entity, sourceReplacement: row.sourceReplacement,
+        entity, sourceReplacement: row.sourceReplacement, destinationVersion: row.destinationVersion,
       }) + (handler.idempotencyScope === "run" ? `:${ctx.runId}` : ""),
     });
     // Persist the change-set id BEFORE the baseline write. If that next write fails, status lookup
@@ -238,7 +238,7 @@ export async function applyRetiringRow({ step }: { step: RetiringRowStep }, _opt
       itemIdempotencyKey: ({ ctx, entity }) => publishContentItemIdempotencyKey({
         workspaceId: ctx.workspaceId,
         sourcePrincipalId: ctx.sourcePrincipalId,
-        entity,
+        entity, destinationVersion: step.row.destinationVersion,
       }),
       refreshBaseline: (input) => refreshBaseline({ ...input, expectedBaseline }),
       appliedResult: ({ row, changeSetId, retiredChangeSetId }) => ({ row, changeSetId, retiredChangeSetId }),
