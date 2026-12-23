@@ -393,6 +393,7 @@ function SettingsExecutionPanel({ adminCredential, agentPresentation, executionP
             apiKeyStoredExternally={adminCredential.apiKeyStoredExternally}
             apiKeyPlaceholder={adminCredential.apiKeyPlaceholder}
             canDiscoverModels={adminCredential.canDiscoverModels}
+            credentialRead={adminCredential.credentialRead}
             describeProbeError={createProbeErrorDescriber({ t: tExecution })}
             apiKeyFooter={<AdminByokKeyFooter useAdminLocaleHook={useAdminLocale} createTranslator={createAdminByokKeyPanelTranslator} resolveByokFooterStatusLine={resolveAdminByokFooterStatusLine} controller={adminCredential} t={tExecution} />}
             formFooter={<AdminByokSettingsFooter useAdminLocaleHook={useAdminLocale} createTranslator={createAdminByokKeyPanelTranslator} controller={adminCredential} t={tExecution} />}
