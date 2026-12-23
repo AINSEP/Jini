@@ -123,7 +123,9 @@ const REDACTION_RULES: readonly BuiltInRule[] = [
   {
     kind: "labeled_secret",
     // Assignment form only — never a bare prose colon (`password: must be...` is untouched).
-    pattern: new RegExp(`(?<![A-Za-z0-9])(${LABELED_SECRET_LABELS})(\\s*=\\s*)(?!\\[REDACTED)([^\\s"'&,;})]+)`, "gi"),
+    // `password={pwd}` is a template naming its variable: a bare name in braces, with no digits and
+    // nothing but punctuation after it, stays. `{hunter2}` is masked.
+    pattern: new RegExp(`(?<![A-Za-z0-9])(${LABELED_SECRET_LABELS})(\\s*=\\s*)(?!\\[REDACTED)(?!\\{[A-Za-z_]+\\}[.,;!)\\]}"']*(?:[\\s&]|$))([^\\s"'&,;})]+)`, "gi"),
     replacement: `$1$2[REDACTED:labeled_secret]`,
   },
   {

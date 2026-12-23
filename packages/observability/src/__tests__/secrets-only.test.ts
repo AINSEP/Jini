@@ -420,3 +420,10 @@ test("code-aware entropy check: each refusal rule alone", () => {
     ["Zq7xK2mP9.vR4tL8wN3bY6cH1+", true], // a dotted PREFIX is not a dotted name
   ] as const) assert.equal(flagged(content), expected, content);
 });
+
+test("a brace placeholder stays only when it is a bare name", () => {
+  for (const text of ["login failed: password={pwd}", "set password={pwd}, then retry", "password={user_pwd}&x=1"])
+    assert.equal(redactSecretShapes(text).text, text);
+  for (const text of ["password={hunter2}", "password={pwd}rest", "password={pwd},more"])
+    assert.ok(redactSecretShapes(text).text.includes("[REDACTED:labeled_secret]"), text);
+});

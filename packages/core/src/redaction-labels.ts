@@ -1,4 +1,4 @@
-import { CATEGORY, EMPTY_QUOTED_ASSIGNMENT_RE, MASK_AWARE_LABELED_SECRET_RE, CHAINED_LABEL_RE, URL_SECRET_PARAM_RE, isMaskedValue, looksLikeKeySecret } from './redaction-patterns.js';
+import { CATEGORY, EMPTY_QUOTED_ASSIGNMENT_RE, MASK_AWARE_LABELED_SECRET_RE, CHAINED_LABEL_RE, URL_SECRET_PARAM_RE, isMaskedValue, isPlaceholderValue, looksLikeKeySecret } from './redaction-patterns.js';
 import type { Span, SpanPass } from './redaction-spans.js';
 
 /** Label values (`password=...`): only the value is masked, so the label stays readable
@@ -45,7 +45,9 @@ function skipLabelValue({ match, text, start, value, covered, trimClosers }: {
   covered: (start: number, value: LabelValue) => boolean; trimClosers: (end: number) => number;
 }): boolean {
   // Resume inside ordinary keys so nested credential labels remain discoverable.
-  return covered(start, value) || isMaskedValue({ value: text.slice(start, value.end) }) || !shouldMaskLabel({ match, text, start, value, trimClosers });
+  const found = text.slice(start, value.end);
+  return covered(start, value) || isMaskedValue({ value: found }) || isPlaceholderValue({ label: match[0], value: found })
+    || !shouldMaskLabel({ match, text, start, value, trimClosers });
 }
 
 function shouldMaskLabel({ match, text, start, value, trimClosers }: {
