@@ -221,7 +221,7 @@ function useAssistantChatState(
   /** In-flight lazy conversation creation, so concurrent deltas adopt one conversation, not many. */
   const adoptingRef = useRef<Promise<string | null> | null>(null);
   /**
-   * Bumped by {@link resetAdoption}. An adoption captures it and re-checks before publishing.
+   * Bumped by {@link resetAdoption}. Adoptions and pane callbacks capture it before publishing.
    *
    * `switchSeqRef` cannot do this job, and the version that tried was wrong in a way only a
    * specific ordering exposes: `select(B)` bumps the switch token *at call time*, so an
@@ -436,11 +436,11 @@ function useAssistantChatSelection({ switchSeqRef, writtenRef, setInitialMessage
         // A slower load for a conversation the user has since navigated away from must not land.
         if (switchSeqRef.current !== seq) return;
         writtenRef.current.set(id, new Set(messages.map(message => messageWriteKey({ message }, {}))));
+        resetAdoption();
         setInitialMessages(messages);
         commitActiveId(id);
         // A user-initiated switch is exactly when remounting the pane IS the intent.
         setPaneKey(id);
-        resetAdoption();
       };
       void portRef.current
         .loadMessages({ conversationId: id }, {})
@@ -523,11 +523,11 @@ function useCreateAssistantChat({ switchSeqRef, writtenRef, setInitialMessages, 
     setConversations(prependConversation(conversation));
     // Superseded creations enter the list without stealing the user's current view.
     if (switchSeqRef.current !== seq) return;
+    resetAdoption();
     commitActiveId(conversation.id);
     setInitialMessages([]);
     setPaneKey(conversation.id);
     writtenRef.current.set(conversation.id, new Set());
-    resetAdoption();
     // `commitActiveId` added: stable `useCallback([], ...)` wrapper, see `select`'s identical note.
   }, [markListMutated, resetAdoption, commitActiveId, switchSeqRef, portRef, setConversations, setInitialMessages, setPaneKey, writtenRef]);
   return create;
@@ -952,11 +952,9 @@ function useAssistantChats(
   { lastConversation, pickConversation, onMessageSave, backgroundRuns }: UseAssistantChatsOptions = {},
 ): UseAssistantChats {
   const state = useAssistantChatState(port, { ...(lastConversation === undefined ? {} : { lastConversation }) });
-  const { conversations, activeId, paneKey, initialMessages, activeIdRef } = state;
-  // A keyed pane can still finish an asynchronous action after the next pane mounts.
-  const paneOwner = useMemo(() => ({}), [paneKey, initialMessages]);
-  const paneOwnerRef = useRef(paneOwner);
-  paneOwnerRef.current = paneOwner;
+  const { conversations, activeId, paneKey, initialMessages, activeIdRef, adoptionGenRef, disposedRef } = state;
+  // Selection invalidates the old pane before publishing the new id, even before React remounts.
+  const paneGeneration = adoptionGenRef.current;
   const observeBackgroundRun = useBackgroundRunFinish({ port: backgroundRuns, activeIdRef, initialMessages, activeId });
   const list = useAssistantChatList(state);
   const select = useAssistantChatSelection(state);
@@ -987,14 +985,14 @@ function useAssistantChats(
     remove: ({ id }: { id: string }, _options: Record<string, never> = {}) => remove(id),
     rename: ({ id, title }: { id: string; title: string }, _options: Record<string, never> = {}) => rename(id, title),
     onMessagesChange: ({ messages }: { messages: ChatMessage[] }, _options: Record<string, never> = {}) => {
-      if (paneOwnerRef.current !== paneOwner || (activeId !== null && activeIdRef.current !== activeId)) return;
+      if (disposedRef.current || adoptionGenRef.current !== paneGeneration) return;
       observeBackgroundRun(activeIdRef.current, messages);
       fork.observeMessages(messages);
       onMessagesChange(messages);
     },
     ensureConversationId: (_required: Record<string, never>, _options: Record<string, never> = {}) => ensureConversationId(),
     persistUserTurn: ({ conversationId, message }: { conversationId: string; message: ChatMessage }, _options: Record<string, never> = {}) => persistUserTurn(conversationId, message),
-  }), [select, create, remove, rename, onMessagesChange, ensureConversationId, persistUserTurn, fork.observeMessages, observeBackgroundRun, activeIdRef, activeId, paneOwner]);
+  }), [select, create, remove, rename, onMessagesChange, ensureConversationId, persistUserTurn, fork.observeMessages, observeBackgroundRun, activeIdRef, adoptionGenRef, disposedRef, paneGeneration]);
   return { conversations, activeId, paneKey, initialMessages, ...actions,
     onForkFromMessage: fork.onForkFromMessage, forkError: fork.error };
 }
