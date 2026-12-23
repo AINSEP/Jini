@@ -243,7 +243,7 @@ async function drainRejectedBody(body: Request['body']): Promise<void> {
 
 async function handleNodeRequest(
   request: Request, handler: (request: Request) => Response | Promise<Response>, options: NodeMcpHttpHandlerOptions,
-  res: ServerResponse,
+  res: ServerResponse, signal: AbortSignal,
 ): Promise<Response> {
   const { bodyLimit, reporter, rejectRequestBody = defaultNodeBodyRejection } = options;
   // Without an explicit limit, keep the original stream and let the Fetch handler apply its own policy.
@@ -260,7 +260,9 @@ async function handleNodeRequest(
   // The replay body is UTF-8 text. Its encoded length can differ from incoming framing.
   headers.delete('transfer-encoding');
   headers.set('content-length', String(Buffer.byteLength(parsed.text)));
-  return handler(new Request(request, { body: parsed.text, headers }));
+  // Follow the listener's signal directly. Request signals follow their sources weakly,
+  // so the intermediate Request may be collected while the handler is still running.
+  return handler(new Request(request, { body: parsed.text, headers, signal }));
 }
 
 function closeAfterUnreadPost(req: IncomingMessage, res: ServerResponse, bodyLimit: number | undefined): void {
@@ -281,7 +283,7 @@ export function createNodeMcpHttpHandler(handler: (request: Request) => Response
     const close = () => { if (!res.writableFinished) abort.abort(); };
     res.once('close', close);
     try {
-      const response = await handleNodeRequest(nodeRequest(req, abort.signal), handler, options, res);
+      const response = await handleNodeRequest(nodeRequest(req, abort.signal), handler, options, res, abort.signal);
       if (res.destroyed) return;
       res.statusCode = response.status;
       response.headers.forEach((value, name) => { if (name !== 'set-cookie') res.setHeader(name, value); });
