@@ -32,19 +32,19 @@ function minuteAt(event) {
   return hour === undefined ? undefined : hour * 60;
 }
 
-// The day and time under the pointer; the month view has no times. `until` is where the half hour
-// under the pointer ends, for a dragged end.
+// The day and time under the pointer; the month view has no times. `exact` is the pointer's own
+// minute, not rounded to a slot, for measuring how far a dragged end has moved.
 function dropCell(event) {
-  const scaled = minutesDown(event.target.closest('.jini-calendar__timed'), event) !== undefined;
-  const minute = minuteAt(event);
-  return { day: event.target.closest('[data-day]')?.dataset.day, minute, until: scaled ? minute + slot : undefined };
+  const exact = minutesDown(event.target.closest('.jini-calendar__timed'), event);
+  return { day: event.target.closest('[data-day]')?.dataset.day, minute: minuteAt(event), exact };
 }
 
 // Where a card was picked up. The time matters only on a time scale.
 function grabPoint(event) {
   const card = event.target.closest('[data-start]');
-  const scaled = card && hourHeight(card.parentElement) > 0;
-  return { day: event.target.closest('[data-day]')?.dataset.day, minute: scaled ? minuteAt(event) : undefined };
+  const day = event.target.closest('[data-day]')?.dataset.day;
+  if (!card || !(hourHeight(card.parentElement) > 0)) return { day };
+  return { day, minute: minuteAt(event), exact: minutesDown(card.parentElement, event) };
 }
 
 // A card can be picked up on any day or hour that it covers, so the event moves by the distance
@@ -59,9 +59,30 @@ function movedStart({ start, allDay, grab, day, minute }) {
   return wallAt(moved, minute - grab.minute);
 }
 
-function draggedEnd({ item, day, until }, wall) {
-  if (item.allDay) return shiftDate({ date: day, days: 1 });
-  return until === undefined ? day + wall(item.end).slice(10) : wallAt(day, until);
+// An end picked up on a time scale is dropped on one: the date and all-day rows set no time.
+const takesEnd = (grab, { day, exact }) =>
+  day !== undefined && (grab.exact === undefined || exact !== undefined);
+
+// The half-hour line nearest to a wall-clock time moved by `moved` minutes. Half way goes the way
+// the pointer went.
+function nearestLine(from, moved) {
+  const way = Math.sign(moved);
+  const lines = (Date.parse(`${from}Z`) / minuteMs + moved) / slot;
+  return wallAt('1970-01-01', way * Math.round(way * lines) * slot);
+}
+
+// The new end for a dragged handle, or nothing where it stays as it is. It follows how far the
+// pointer has moved since the grab, not what is under it, so a slip of less than half a step changes
+// nothing. The preview and the drop both use this.
+function draggedEnd(drag, wall) {
+  const { item, grab, day, exact } = drag;
+  if (!takesEnd(grab, drag)) return;
+  const days = (Date.parse(day) - Date.parse(grab.day)) / (dayMinutes * minuteMs);
+  if (item.allDay) return days ? shiftDate({ date: item.end, days }) : undefined;
+  const moved = days * dayMinutes + (grab.exact === undefined ? 0 : exact - grab.exact);
+  if (Math.abs(moved) < slot / 2) return;
+  const end = wall(item.end);
+  return grab.exact === undefined ? wallAt(end, moved) : nearestLine(end, moved);
 }
 
 // Alt and an arrow moves a card by half an hour or a day; with Shift, its end.
@@ -103,22 +124,78 @@ function resizePreview({ root, text, wall }) {
     ({ allDay: true, start: start.slice(0, 10), end: shiftDate({ date: wallAt(end, -1).slice(0, 10), days: 1 }) });
   return {
     clear: () => show(),
-    over({ item, handle }, cell) {
+    over(source, cell) {
+      const { item, handle } = source;
       const start = item.allDay ? item.start : wall(item.start);
-      const end = draggedEnd({ item, ...cell }, wall);
-      if (end <= start) return show();
+      const end = draggedEnd({ ...source, ...cell }, wall);
+      if (end === undefined || end <= start) return show();
       const scaled = item.allDay || root.querySelector('.jini-calendar__timed');
       show(scaled ? { allDay: item.allDay, start, end } : covered(start, end), handle.dataset.resize);
     },
   };
 }
 
-function bindMove(context) {
-  const { root, listen, state, save, moveHost, notify, text } = context;
-  const wall = wallClock({ timeZone: state.timeZone });
+// Picking a card or its handle up, drawing the new end while it is held, and dropping it. Returns
+// the function that forgets the drag.
+function bindPointerDrag({ root, listen, state, text }, { cardItem, local, apply, wall }) {
   const preview = resizePreview({ root, text, wall });
-  const local = (item, value) => item.allDay ? value : wall(value);
   let source;
+  let pressed;
+
+  function finish() {
+    delete source?.handle.dataset.dragging;
+    source = undefined;
+    preview.clear();
+  }
+
+  // A browser can report the start of a drag some pixels after the press, so the press is kept.
+  listen('pointerdown', (event) => {
+    pressed = event.target.closest('[data-resize]') ? grabPoint(event) : undefined;
+  });
+  // Keep the card in its original cell until the host confirms the update.
+  listen('dragstart', (event) => {
+    finish();
+    const handle = event.target.closest('[draggable="true"]');
+    if (!handle || isForm(state.mode)) return event.preventDefault();
+    const { resize, host } = handle.dataset;
+    const resizing = resize !== undefined;
+    source = { handle, item: cardItem(handle.dataset), hosted: host !== undefined, resizing,
+      grab: (resizing && pressed) || grabPoint(event) };
+    if (resizing) handle.dataset.dragging = '';
+    event.dataTransfer?.setData('text/plain', text.dragged);
+  });
+  listen('dragend', finish);
+  listen('dragover', (event) => {
+    if (!source) return;
+    const cell = dropCell(event);
+    if (!cell.day || (source.resizing && !takesEnd(source.grab, cell))) return preview.clear();
+    event.preventDefault();
+    if (source.resizing) preview.over(source, cell);
+  });
+  // No dragover arrives from outside the calendar, so leaving it is what clears the preview.
+  listen('dragleave', (event) => {
+    if (!root.contains(event.relatedTarget)) preview.clear();
+  });
+  listen('drop', (event) => {
+    const cell = dropCell(event);
+    if (!cell.day || !source?.handle.isConnected) return;
+    event.preventDefault();
+    const dropped = { ...source, ...cell };
+    finish();
+    const { item, resizing } = dropped;
+    if (!resizing) {
+      return apply(dropped, { start: movedStart({ ...dropped, start: local(item, item.start), allDay: item.allDay }) });
+    }
+    const end = draggedEnd(dropped, wall);
+    if (end !== undefined) apply(dropped, { end });
+  });
+  return finish;
+}
+
+function bindMove(context) {
+  const { root, listen, state, save, moveHost, notify } = context;
+  const wall = wallClock({ timeZone: state.timeZone });
+  const local = (item, value) => item.allDay ? value : wall(value);
 
   function cardItem({ index, resize, host }) {
     return host === undefined ? state.events[index ?? resize] : state.hostEvents[host];
@@ -143,39 +220,7 @@ function bindMove(context) {
     return hosted ? moveHosted(item, patch.start) : moveOwn(item, patch);
   }
 
-  function finish() {
-    delete source?.handle.dataset.dragging;
-    source = undefined;
-    preview.clear();
-  }
-
-  // Keep the card in its original cell until the host confirms the update.
-  listen('dragstart', (event) => {
-    finish();
-    const handle = event.target.closest('[draggable="true"]');
-    if (!handle || isForm(state.mode)) return event.preventDefault();
-    const { resize, host } = handle.dataset;
-    const item = cardItem(handle.dataset);
-    source = { handle, item, hosted: host !== undefined, resizing: resize !== undefined, grab: grabPoint(event) };
-    if (source.resizing) handle.dataset.dragging = '';
-    event.dataTransfer?.setData('text/plain', text.dragged);
-  });
-  listen('dragend', finish);
-  listen('dragover', (event) => {
-    if (!source || !event.target.closest('[data-day]')) return;
-    event.preventDefault();
-    if (source.resizing) preview.over(source, dropCell(event));
-  });
-  listen('drop', (event) => {
-    const cell = dropCell(event);
-    if (!cell.day || !source?.handle.isConnected) return;
-    event.preventDefault();
-    const dropped = { ...source, ...cell };
-    finish();
-    const { item, resizing } = dropped;
-    apply(dropped, resizing ? { end: draggedEnd(dropped, wall) }
-      : { start: movedStart({ ...dropped, start: local(item, item.start), allDay: item.allDay }) });
-  });
+  const finish = bindPointerDrag(context, { cardItem, local, apply, wall });
 
   listen('click', async (event) => {
     const { action } = event.target.closest('button[data-action]')?.dataset ?? {};

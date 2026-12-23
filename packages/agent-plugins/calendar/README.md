@@ -127,7 +127,10 @@ publishes no changes: refresh an open page afterwards.
    `setSourceVisible(id, visible)`.
    Events are added by clicking a date (a whole day) or a time (half an hour),
    or by dragging over several. A card is dragged to move it, or by its handle
-   to change its end, in half hours; the new times are drawn while dragging. An open
+   to change its end, in half hours; the new times are drawn while dragging. The
+   end follows how far the handle is dragged: under a quarter hour (a day in the
+   month view and for all-day events) changes nothing, and otherwise it takes the
+   half hour nearest to the old end plus that distance. An open
    event also has buttons that move its end by half an hour (a day for an all-day
    event), for touch screens, where a drag scrolls. From the keyboard: arrows on a day's column,
    or Shift and arrows on a date, then Enter; Alt and arrows moves the focused

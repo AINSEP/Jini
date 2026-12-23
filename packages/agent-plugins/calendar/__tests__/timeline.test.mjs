@@ -237,6 +237,66 @@ test('an open event has buttons that move its end by half an hour, and stays ope
   assert.ok(find('aside [data-action="end-earlier"]'));
 });
 
+test('a slip on the resize handle changes nothing, and a drag moves the end by the distance moved', async (t) => {
+  const quarter = timed('quarter', '2026-03-03T10:00:00Z', '2026-03-03T10:15:00Z');
+  const { find, root, calls, fire } = await mount(t, { events: [quarter], saved: quarter });
+  const column = () => find('[data-day="2026-03-03"] [data-hour="0"]');
+  // Pressed at 418px; the browser reports the drag's start a little later.
+  const drag = (start, to) => {
+    fire(find('[data-resize]'), 'pointerdown', 418);
+    fire(find('[data-resize]'), 'dragstart', start);
+    fire(column(), 'dragover', to);
+    const drawn = [...root.querySelectorAll('.jini-calendar__draft')].map((box) => box.textContent);
+    fire(column(), 'drop', to);
+    return drawn;
+  };
+  // 5px up, then 5px down.
+  assert.deepEqual(drag(414, 413), []);
+  assert.deepEqual(drag(422, 423), []);
+  await setImmediate();
+  assert.equal(calls.length, 1);
+  // 25px from the press is 37 minutes: the half-hour line nearest to 10:52 is 11:00.
+  assert.deepEqual(drag(428, 443), ['10:00 \u2013 11:00']);
+  assert.equal(calls[1].input.end, '2026-03-03T11:00:00');
+});
+
+test('the date row is no drop target for a timed end, and a drop there saves nothing', async (t) => {
+  const { find, root, calls, fire } = await mount(t, { events: [meeting] });
+  const boxes = () => root.querySelectorAll('.jini-calendar__draft').length;
+  fire(find('[data-resize]'), 'dragstart', 480);
+  for (const day of ['2026-03-03', '2026-03-04']) {
+    fire(find('[data-day="2026-03-03"] [data-hour="0"]'), 'dragover', 560);
+    assert.equal(boxes(), 1);
+    // True: the event was not taken, so the browser offers no drop.
+    assert.equal(fire(find(`[data-day="${day}"] > button[data-action="new"]`), 'dragover', 0), true);
+    assert.equal(boxes(), 0);
+  }
+  fire(find('[data-day="2026-03-04"] > button[data-action="new"]'), 'drop', 0);
+  await setImmediate();
+  assert.equal(calls.length, 1);
+  assert.notEqual(find('[role="status"]').textContent, 'Event saved.');
+});
+
+test('the new end is not drawn while the pointer is outside every day, and is again on return', async (t) => {
+  const { find, root, fire } = await mount(t, { events: [meeting] });
+  const boxes = () => root.querySelectorAll('.jini-calendar__draft').length;
+  const over = () => fire(find('[data-day="2026-03-03"] [data-hour="0"]'), 'dragover', 560);
+  fire(find('[data-resize]'), 'dragstart', 480);
+  const leaving = [
+    () => fire(find('.jini-calendar__weekdays'), 'dragover', 0),
+    // Out of the calendar altogether.
+    () => fire(find('[data-day="2026-03-03"]'), 'dragleave', 0),
+  ];
+  for (const leave of leaving) {
+    over();
+    assert.equal(boxes(), 1);
+    leave();
+    assert.equal(boxes(), 0);
+  }
+  over();
+  assert.equal(boxes(), 1);
+});
+
 test('dragging a long event by its middle moves it by the hours dragged', async (t) => {
   const { find, calls, fire } = await mount(t, { events: [meeting] });
   // Picked up in its 10:00 hour, dropped on another card's column at 14:00.
