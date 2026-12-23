@@ -1,3 +1,4 @@
+import { withinExportLimit } from './export-limit.js';
 import { OfficeError } from '../core/errors.js';
 import { PDFDocument } from 'pdf-lib';
 import PptxGenJS from 'pptxgenjs';
@@ -87,16 +88,9 @@ function captureFailure(error: unknown): OfficeError {
   return error instanceof OfficeError ? error : new OfficeError('io-failed', 'Could not render the slide.', { cause: error });
 }
 
-function withinExportLimit(bytes: Uint8Array, format: string, limit = Infinity) {
-  if (bytes.byteLength > limit) {
-    throw new OfficeError('invalid-data', `The ${format.toUpperCase()} export is ${bytes.byteLength} bytes. The limit is ${limit} bytes.`);
-  }
-  return bytes;
-}
-
 export function createSlideRenderer({ open, merge = pdfMerger, report, maxExportBytes }: {
   open: OpenSlideCapture; merge?: PdfMerger; report?: DocumentFailure;
-  /** The largest file `render` hands back; no limit when left out. */
+  /** The largest file `render` hands back; defaults to 64 MiB. */
   maxExportBytes?: number | undefined;
 }): SlideRenderer {
   const withPage = async <T>(scale: number, signal: AbortSignal | undefined, work: (page: SlideCapture) => Promise<T>) => {

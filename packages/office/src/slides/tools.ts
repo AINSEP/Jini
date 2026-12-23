@@ -2,6 +2,7 @@ import { resolveSlideIds, type SlideIds } from './compatibility.js';
 import { officeExportFile, type FileExporter, type WorkspaceContext } from './tool-contract.js';
 import type { SlideFailure as DocumentFailure } from './slide-ports.js';
 import { OfficeError } from '../core/errors.js';
+import { withinExportLimit } from './export-limit.js';
 import { randomUUID } from 'node:crypto';
 import { defineTool, type SurfaceEmitter } from '@jini-ai/core';
 import { A2UI_DISPLAY_ONLY_PROPERTY, createLabCatalog, parseAgentToRendererMessage } from '@jini-ai/protocol/a2ui';
@@ -34,6 +35,7 @@ type Ports = { ids?: SlideIds; store: DeckStore; assets: SlideAssets; documents:
   setWorkspace: (caller: CommandCaller, workspace: WorkspaceContext) => void;
   /** False leaves out `deck.delete`, for a host that removes decks its own way. */
   deckDelete?: boolean | undefined;
+  maxExportBytes?: number;
   deckImport?: DeckImportPort<CommandCaller>; };
 
 
@@ -119,7 +121,7 @@ function registerDeckNavigation({ registry, store, navigate, setWorkspace }: Por
     } }));
 }
 
-function registerDeckExport({ registry, store, exportFile, documents, renderer }: Ports & { registry: SlideToolRegistry }) {
+function registerDeckExport({ registry, store, exportFile, documents, renderer, maxExportBytes }: Ports & { registry: SlideToolRegistry }) {
   const slideCount = z.number().int().nonnegative().optional();
   const exportedFile = officeExportFile.extend({ revision: z.number().int().positive(),
     editableSlides: slideCount, pictureSlides: slideCount });
@@ -138,6 +140,7 @@ function registerDeckExport({ registry, store, exportFile, documents, renderer }
       const onPptxSummary = (counts: PptxSummary) => { summary = counts; };
       const bytes = designed ? await renderer.render(deck, documents, format, index, caller.signal, { onPptxSummary })
         : await renderStructuredDeck(deck, format, slideId, caller);
+      withinExportLimit(bytes, format, maxExportBytes);
       if (caller.actor === 'user') return { name, bytes };
       // Rendering may take long enough for another writer to supersede the selected revision.
       savedDeck(store, { id: deck.id, revision: deck.revision }, caller);

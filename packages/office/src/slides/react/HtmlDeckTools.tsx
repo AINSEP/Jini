@@ -7,12 +7,11 @@ import { SlideModal } from './SlideModal.js';
 import { slideError } from './live-decks.js';
 import { ColorFields, DialogActions, ShapeFields, useSave } from './style-fields.js';
 import { SlideCodeField } from './SlideCodeField.js';
-import type { DeckTool } from './useDeckEditor.js';
 
 type Write = (request: DeckEditRequest) => Promise<SlideDeck>;
 
 /** Edits the deck style guide and the header/footer HTML; saving restyles every HTML slide. */
-function DeckStyleDialog({ ui, useSaveHook = useSave, deck, write, onClose }: {
+export function DeckStyleForm({ ui, useSaveHook = useSave, deck, write, onClose }: {
   deck: SlideDeck; write: Write; onClose: () => void; ui: DocumentsUi; useSaveHook?: typeof useSave;
 }) {
   const { useT } = ui;
@@ -27,7 +26,7 @@ function DeckStyleDialog({ ui, useSaveHook = useSave, deck, write, onClose }: {
     if (!parsed.success) { save.setError('Check the style guide values.'); return; }
     void save.run(() => write({ type: 'set_style', id: deck.id, revision, style: parsed.data }), 'Could not save the style guide.');
   };
-  return <SlideModal ui={ui} title={t('Deck style guide')} onClose={onClose} className="jini-office-slide-tool-dialog is-wide">
+  return <aside className="jini-office-slide-tool-dialog jini-office-slide-side-form" aria-label={t('Deck style guide')}>
     <form onSubmit={submit}>
       <h2>{t('Deck style guide')}</h2>
       <ColorFields t={t} value={draft.colors} onChange={(colors) => update({ colors })} />
@@ -39,7 +38,7 @@ function DeckStyleDialog({ ui, useSaveHook = useSave, deck, write, onClose }: {
       {save.error && <p role="alert">{t(save.error)}</p>}
       <DialogActions t={t} busy={save.busy} label={save.busy ? t('Restyling slides…') : t('Save and restyle')} onClose={onClose} />
     </form>
-  </SlideModal>;
+  </aside>;
 }
 
 const readDataUrl = (file: File) => new Promise<string>((resolve, reject) => {
@@ -75,7 +74,7 @@ function useMarkupPort(ui: DocumentsUi, { deck, slideId, stage, onDone }: {
 }
 
 /** The owner marks up one slide; the image and note go to the assistant for a revision. */
-function SlideMarkupDialog({ ui, useMarkupPortHook = useMarkupPort, bridge, deck, slideId, onClose }: { bridge: DecksBridge; deck: SlideDeck; slideId: string; onClose: () => void } & { ui: DocumentsUi; useMarkupPortHook?: typeof useMarkupPort }) {
+export function SlideMarkupDialog({ ui, useMarkupPortHook = useMarkupPort, bridge, deck, slideId, onClose }: { bridge: DecksBridge; deck: SlideDeck; slideId: string; onClose: () => void } & { ui: DocumentsUi; useMarkupPortHook?: typeof useMarkupPort }) {
   const { useT, AnnotationCanvas } = ui;
   const t = useT();
   const stage = useRef<HTMLDivElement>(null);
@@ -97,11 +96,4 @@ function SlideMarkupDialog({ ui, useMarkupPortHook = useMarkupPort, bridge, deck
     <div className="jini-office-slide-markup-dock" ref={setDock} />
     <div className="jini-office-slide-actions"><button type="button" className="jini-office-button" onClick={onClose}>{t('Close')}</button></div>
   </SlideModal>;
-}
-
-export function HtmlDeckToolDialog({ ui, tool, deck, bridge, write, slideId, onClose }: {
-  tool: DeckTool; deck: SlideDeck; bridge: DecksBridge; write: Write; slideId: string; onClose: () => void;
-} & { ui: DocumentsUi }) {
-  return tool === 'style' ? <DeckStyleDialog ui={ui} deck={deck} write={write} onClose={onClose} />
-    : <SlideMarkupDialog ui={ui} bridge={bridge} deck={deck} slideId={slideId} onClose={onClose} />;
 }

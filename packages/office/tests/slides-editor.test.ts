@@ -66,6 +66,7 @@ function fakeHost(overrides: Partial<DocumentsUi> = {}) {
 let host: HTMLElement;
 let root: Root;
 beforeEach(() => {
+  window.location.hash = '';
   host = document.body.appendChild(document.createElement('main'));
   root = createRoot(host);
 });
@@ -324,13 +325,21 @@ it('presents with one exit, named controls and the slide focused', async () => {
   expect(document.activeElement).toBe(button('Present'));
 });
 
-it('closes a pop-up from its named X button', async () => {
-  await render(editor(fakeHost()));
-  await press(button('Rename'));
+it('closes the New deck pop-up from its named X button', async () => {
+  await render(slidesPage(fakeHost()));
+  await press(button('New deck'));
   const close = host.querySelector('dialog')!.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!;
   expect(close.textContent).toBe('');
   expect(close.querySelector('svg')).not.toBeNull();
   await press(close);
+  expect(host.querySelector('dialog')).toBeNull();
+});
+
+it('opens rename beside the editor without a modal', async () => {
+  await render(editor(fakeHost()));
+  await press(button('Rename'));
+  const form = host.querySelector('aside[aria-label="Rename deck"] form');
+  expect(form?.querySelector('input')?.value).toBe('Deck 1');
   expect(host.querySelector('dialog')).toBeNull();
 });
 
@@ -708,7 +717,7 @@ it('counts dialog padding in its width, so the full-window presenter fits', asyn
   style.textContent = await readFile(new URL('../src/slides/styles.css', import.meta.url), 'utf8');
   try {
     await render(editor(fakeHost()));
-    await press(button('Rename'));
+    await press(button('Present'));
     expect(window.getComputedStyle(host.querySelector('dialog')!).boxSizing).toBe('border-box');
   } finally { style.remove(); }
 });

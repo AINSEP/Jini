@@ -107,7 +107,7 @@ function ImportButton({ ui, disabled, receive }: { ui: DocumentsUi; disabled: bo
 }
 
 function DeckList({ ui, useDeckListHook = useDeckList, usePresentationDropHook = usePresentationDrop, bridge }: { bridge: OfficeBridge } & { ui: DocumentsUi; useDeckListHook?: typeof useDeckList; usePresentationDropHook?: typeof usePresentationDrop }) {
-  const { useT, PageHeading, Glyph, EmptyState } = ui;
+  const { useT, PageHeading, IconButton, EmptyState } = ui;
   const t = useT();
   const { value: decks, error, refresh } = useDeckListHook(bridge.decks);
   const { library, importPresentation } = bridge;
@@ -116,12 +116,10 @@ function DeckList({ ui, useDeckListHook = useDeckList, usePresentationDropHook =
   return <section className="jini-office-deck-list" {...drop.handlers}>
     <PageHeading title={t('Slides')} actions={<>
       {importPresentation && <ImportButton ui={ui} disabled={drop.busy} receive={drop.receive} />}
-      <button type="button" className="jini-office-button is-primary jini-office-new-deck" onClick={() => setCreating(true)}>
-        <Glyph name="add-line" />{t('New deck')}
-      </button>
+      <IconButton className="jini-office-new-deck" label={t('New deck')} icon="add-line" onClick={() => setCreating(true)} />
     </>} />
-    {(library || importPresentation) && <DeckImportArea ui={ui} drop={drop} />}
-    {error && <p role="alert">{t(error)}</p>}
+    {(library || importPresentation) && drop.over && <DeckImportArea ui={ui} drop={drop} />}
+    {error && <div><p role="alert">{t(error)}</p><button className="jini-office-button" type="button" onClick={refresh}>{t('Retry')}</button></div>}
     <PresentationDropStatus ui={ui} drop={drop} />
     {library && <ImportedPresentations ui={ui} library={library} />}
     {decks ? (decks.length ? <ul>{decks.map((deck) => <DeckTile ui={ui} key={deck.id} deck={deck} />)}</ul>

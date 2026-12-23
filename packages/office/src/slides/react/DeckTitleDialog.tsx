@@ -23,10 +23,7 @@ export function DeckTitleDialog({ ui, title, onSave, onClose }: {
     catch (problem) { setError(slideError(problem, 'Could not save the deck title.')); }
     finally { setBusy(false); }
   };
-  return <SlideModal ui={ui} title={t(heading)} onClose={onClose} closeDisabled={busy} onKeyDown={(event) => {
-    if (busy && event.key === 'Escape') event.preventDefault();
-  }}>
-    <form onSubmit={(event) => { event.preventDefault(); void save(); }}>
+  const form = <form onSubmit={(event) => { event.preventDefault(); void save(); }}>
       <div className="jini-office-slide-dialog-header"><h2>{t(heading)}</h2></div>
       <label>{t('Deck title')}<input autoFocus required maxLength={120} value={value} disabled={busy}
         onChange={(event) => setValue(event.currentTarget.value)} /></label>
@@ -35,6 +32,9 @@ export function DeckTitleDialog({ ui, title, onSave, onClose }: {
         <button type="submit" className="jini-office-button is-primary" disabled={busy || !value.trim()}>{title === undefined ? t('Create deck') : t('Save title')}</button>
         <button type="button" className="jini-office-button" disabled={busy} onClick={onClose}>{t('Cancel')}</button>
       </div>
-    </form>
-  </SlideModal>;
+    </form>;
+  if (title !== undefined) return <aside className="jini-office-slide-side-form" aria-label={t(heading)}>{form}</aside>;
+  return <SlideModal ui={ui} title={t(heading)} onClose={onClose} closeDisabled={busy} onKeyDown={(event) => {
+    if (busy && event.key === 'Escape') event.preventDefault();
+  }}>{form}</SlideModal>;
 }

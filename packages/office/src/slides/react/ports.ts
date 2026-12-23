@@ -35,6 +35,7 @@ type Actions = {
 type ButtonProps = Omit<ComponentPropsWithRef<'button'>, 'type' | 'title' | 'aria-label'> & { label: string; icon: string };
 export type SlideAssetReader = { image(reference: string): Promise<Uint8Array>; chart(source: ChartSource): Promise<ChartData> };
 export interface SlideExportControls {
+  maxExportBytes?: number;
   exportDeck(input: { id: string; revision: number; format: DeckExportFormat; slideId?: string | undefined }): Promise<SlideDeck | { name: string; bytes: Uint8Array }>;
   renderStructured?(assets: SlideAssetReader, deck: SlideDeck, format: DeckExportFormat, slideId?: string): Promise<Blob>;
   deliverDownload(blob: Blob, name: string): void;

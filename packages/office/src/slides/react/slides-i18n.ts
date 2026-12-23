@@ -80,6 +80,8 @@ export const slidesEs = {
   'Import': 'Importar',
   'Imported decks: {count}. Omitted charts: {charts}, drawings: {drawings}, pictures: {pictures}.': 'Presentaciones importadas: {count}. Gráficos omitidos: {charts}, dibujos: {drawings}, imágenes: {pictures}.',
   'Could not open: {files}': 'No se pudieron abrir: {files}',
+  'Retry': 'Reintentar',
+  'The slide export exceeds the file size limit.': 'La exportación supera el límite de tamaño de archivo.',
   'New deck': 'Nueva presentación',
   'No decks yet': 'Todavía no hay presentaciones',
   'Create a deck or ask the assistant to outline one.': 'Crea una presentación o pide al asistente que prepare un esquema.',
