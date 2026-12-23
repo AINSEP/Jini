@@ -3,7 +3,8 @@ import { createHash } from "node:crypto";
 import type { PublishContentOutcomeRow } from "./plan-rows.js";
 import type { PackedEntity } from "../transfer/index.js";
 
-/** Stable command key for the source and destination versions recorded by the plan. */
+/** Stable command key for one source version; reviewed file reverts also bind the destination version,
+ * as does every row whose plan recorded one. */
 export function publishContentItemIdempotencyKey(input: {
   workspaceId: string;
   sourcePrincipalId: string;

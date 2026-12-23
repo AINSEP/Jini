@@ -113,7 +113,8 @@ function afterHostRows(
   ];
 }
 
-/** The row budget only limits secondary arguments. A recipient must never disappear past the cutoff. */
+/** Up to {@link MAX_ROWS} fields in input order; long texts are picked first so a message is not the one
+ * dropped. The budget only limits secondary arguments. A recipient must never disappear past the cutoff. */
 function pickFields({ all }: { all: readonly Field[] }, _options = {}): Field[] {
   const rank = (field: Field): number => Number(field.parts.some((text) => isLongText({ text })));
   const picked = new Set(all.filter(field => approvalArgumentKind({ path: field.path })));

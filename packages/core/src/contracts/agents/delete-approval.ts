@@ -24,7 +24,7 @@ export interface DeleteProposalCall {
 }
 export interface DeleteApprovalDecision {
   readonly approved: boolean;
-  /** Optional canonical ancestor of an approved target or the approved command folder, for this turn only. */
+  /** Optional canonical ancestor of an approved provider target, for this turn only; or the approved command folder. */
   readonly allowDirectoryForTurn?: string;
   readonly reason?: string;
   /** The card timed out with no answer. Refuses the delete whatever `approved` says; a `reason` of

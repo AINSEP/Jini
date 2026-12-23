@@ -32,7 +32,12 @@ const SAVE_STATUS_COPY = {
   error: 'Could not save instructions.',
 } as const;
 
-/** A textarea bound to a free-text custom instructions setting. */
+/**
+ * A plain textarea bound to a free-text "custom instructions" string.
+ * Origin: the inline `instructions` tab body in `SettingsDialog.tsx` —
+ * GENERIC, the simplest tab in the whole sweep (no state beyond the bound
+ * value, no side effects); it also announces the host's save status.
+ */
 export function InstructionsTab({
   value,
   onChange,

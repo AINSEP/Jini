@@ -71,7 +71,7 @@ function collectPatterns({ text, add, patterns }: SpanPass & { patterns: readonl
   }
 }
 
-/** Credentials recognized by their URL context. */
+/** URL userinfo, path credentials and signed query values: credentials recognized by their URL context. */
 function collectUrlCredentials(pass: SpanPass): void {
   collectMatches({
     pass, regex: URL_CREDENTIALS_RE,

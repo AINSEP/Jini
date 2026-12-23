@@ -87,7 +87,8 @@ function useDelayedConversationSelection({ onSelect, setOpen }: Pick<Conversatio
   return { scheduleSelect, cancelPendingSelect };
 }
 
-/** Only rendered conversation buttons take part; host controls and the rename field own their keys. */
+/** Only rendered conversation buttons take part; host controls own their keys.
+ * Arrows inside the rename field belong to its text cursor. */
 function rowWalkStart({ list, from }: { list: HTMLElement; from: EventTarget | null }): HTMLElement | null {
   if (!(from instanceof HTMLButtonElement) || !list.contains(from)) return null;
   return from.closest('.jini-conv-item')?.querySelector('.jini-conv-item-select') ?? null;

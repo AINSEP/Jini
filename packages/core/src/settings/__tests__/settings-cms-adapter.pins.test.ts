@@ -138,6 +138,7 @@ test("a workspace reset uses the auth workspace and prefers its definition for a
   ]);
   await f.set({ namespace: "site.preferences", key: "color", scope: "workspace", workspaceId: "workspace-a", ...ctx, value: "blue" });
   const listed = vi.spyOn(f.repo, "listActiveDefinitions");
+  // The key list comes from the auth workspace, and CMS itself resolves each key without a target workspace in the request.
   await expect(f.service.reset({ namespace: "site.preferences", scope: "workspace", ...ctx }))
     .resolves.toEqual({ clearedCount: 1, revisionSeqs: [2] });
   expect(listed).toHaveBeenCalledWith({ workspaceId: "workspace-a" });

@@ -56,13 +56,16 @@ beforeAll(async () => {
  mkdirSync(dest, { recursive: true });
  writeFileSync(join(store, 'package.json'), JSON.stringify({ type: 'module' }));
  await execute('tar', ['-xzf', join(root, pack), '-C', dest, '--strip-components', '1']);
- // The neutral store's declarations import core's list-page types, so every entry needs core.
+ // Optional peers are installed per entry: store is peer-free, while core and SQL redact via diagnostics.
+ // The neutral store's declarations import core's `list-page` types, so core is installed for every entry.
  copyPackage('@jini-ai/core', join(packageRoot, '../core'), store);
 
- // Keep the store peer-free. Both core and SQL redact via diagnostics and need its tokenizer.
+ // 24d45ab9 added a declared tokenizer dependency; isolated installs need its runtime closure.
  await cloneInstall(store, neutral);
  copyRuntimeTree('@jini-ai/diagnostics', join(packageRoot, '../diagnostics'), neutral);
- // Only the core activity projection needs protocol and its dependencies. Fork SQL first.
+ // Core's A2UI activity projection owns this closure; SQL stores must not need it, so fork SQL first.
+ // Wave B moved the A2UI surface readers from @jini-ai/agentic/a2ui to @jini-ai/protocol/a2ui (now a
+ // required chat dependency), so core needs protocol and its zod, not agentic.
  await cloneInstall(neutral, sqlite);
  copyRuntimeTree('@jini-ai/protocol', join(packageRoot, '../protocol'), neutral);
  copyPackage('@jini-ai/db', dbRoot, sqlite);

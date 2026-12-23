@@ -34,7 +34,7 @@ export interface UseResizableSplitPaneOptions {
   minSecondaryHeight?: number;
   /** localStorage key the last-committed size persists under. Omit to use a generic, package-neutral default key. */
   storageKey?: string;
-  /** Width (px) used when no persisted value is available. Default 460. */
+  /** Width (px) used before any persisted value is read, and as the Home-key target. Default 460. */
   defaultWidth?: number;
   /** Hard floor (px) the primary pane's width is clamped to. Default 345. */
   minWidth?: number;
@@ -44,7 +44,7 @@ export interface UseResizableSplitPaneOptions {
   handleWidth?: number;
   /** Minimum width (px) the secondary pane keeps; the primary pane's effective max shrinks to preserve it. Default 400. */
   minSecondaryWidth?: number;
-  /** Pixels moved per arrow keypress on the handle. Default 16. */
+  /** Pixels moved per ArrowLeft/ArrowRight keypress on the handle (ArrowUp/ArrowDown on a vertical split). Default 16. */
   keyboardStep?: number;
 }
 
@@ -76,7 +76,7 @@ export interface ResizableSplitPaneController {
   secondaryMinWidth: number;
   /** True while a pointer drag is in progress. */
   isResizing: boolean;
-  /** Attach to the split container element (the one whose grid tracks this hook manages). */
+  /** Attach to the split container element (the one whose grid-template-columns, or rows, this hook manages). */
   containerRef: RefObject<HTMLDivElement | null>;
   /** Attach to the drag handle element's onPointerDown. */
   onHandlePointerDown: (event: ReactPointerEvent<HTMLElement>) => void;
@@ -84,7 +84,7 @@ export interface ResizableSplitPaneController {
   onHandleKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => void;
   /** Attach to the drag handle element's onBlur — cancels an in-progress drag if focus leaves mid-resize. */
   onHandleBlur: () => void;
-  /** Spread onto the split container: sets the CSS custom properties and grid tracks for the current size. */
+  /** Spread onto the split container: sets the CSS custom properties and grid-template-columns (or rows) for the current width or height. */
   containerStyle: CSSProperties & {
     '--resizable-split-pane-primary-width': string;
     '--resizable-split-pane-primary-height'?: string;
@@ -509,7 +509,8 @@ function usePointerResize({ config, containerRef, paneWidth }: {
 }
 
 
-/** Arrow keys on the active axis, Home and End persist each committed size. */
+/** ArrowLeft/ArrowRight/Home/End on the handle (RTL-aware), persisting each committed width. A vertical
+ * split uses ArrowUp/ArrowDown and commits a height. */
 function useKeyboardResize({ config, containerRef, paneWidth }: {
   config: SplitPaneConfig;
   containerRef: RefObject<HTMLDivElement | null>;
@@ -521,6 +522,7 @@ function useKeyboardResize({ config, containerRef, paneWidth }: {
   return useCallback(
     (event: ReactKeyboardEvent<HTMLElement>) => {
       const container = containerRef.current;
+      // ArrowRight grows the pane in LTR and shrinks it in RTL; ArrowLeft is the mirror.
       const step = (reversedAxis(vertical, container) ? -1 : 1) * keyboardStep;
       const nextWidth = new Map<string, number>([
         [vertical ? 'ArrowUp' : 'ArrowLeft', widthRef.current - step],

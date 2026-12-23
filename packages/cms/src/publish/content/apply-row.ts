@@ -187,8 +187,10 @@ function readBaseline({ row, ctx }: { row: PublishContentOutcomeRow; ctx: ApplyR
 }
 
 /** Prefer the write's stored hash so a concurrent edit cannot become the sync baseline.
- * The baseline snapshot predates the write, so a newer run can still win the compare-and-set.
- * Replacement handlers without a stored hash retain their post-write inspection. */
+ * Replacement sanitizing may normalize source metadata; remember what actually landed.
+ * The snapshot predates content writes and ledger awaits, so a newer run wins even if this
+ * run completes later. Replacement rows without a stored hash also need one indexed inspect for
+ * the normalized hash. */
 export async function refreshBaseline({ row, entity, ctx, expectedBaseline, storedHash }: {
   row: PublishContentOutcomeRow; entity: PackedEntity; ctx: ApplyRowContext;
   expectedBaseline: PublishContentBaselineRecord | null;

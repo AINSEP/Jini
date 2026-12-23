@@ -10,7 +10,8 @@ export interface TurnBinaryContent {
 export type TurnContentIdentity = string | null | Pick<TurnBinaryContent, 'sha256' | 'size'>;
 export type TurnContentValue = string | null | TurnBinaryContent;
 
-/** Capture evidence treats invalid UTF-8 and embedded NUL as binary. */
+/** Undefined means binary: the same rule that makes target.snapshot() refuse a file, plus an embedded
+ * NUL, which capture evidence also treats as binary. */
 export function decodeTurnText(bytes: Uint8Array): string | undefined {
   if (bytes.includes(0)) return undefined;
   try {

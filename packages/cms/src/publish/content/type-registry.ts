@@ -213,7 +213,8 @@ export interface PublishContentHandler {
     entity: PackedEntity;
     expectedVersion: number | undefined;
     principalId: string;
-    /** Stable for this source principal and the versions recorded by the plan; reused on retry. */
+    /** Stable for this source principal + exact entity schema/hash version, and the destination version
+     * the plan recorded; safe to reuse on retry. */
     idempotencyKey: string;
     /** Trusted apply-loop context, never read from PackedEntity.state. */
     sourceReplacement?: MediaSourceReplacement;

@@ -17,7 +17,9 @@ type DockConversationRow = UseAssistantChats["conversations"][number];
 /**
  * What a host adds to the dock's conversation switcher: the extra switcher props it binds (list-view
  * hooks, pinning, row ticking and the actions over ticked rows) and a filter over the rows it shows
- * (e.g. rows the host just removed). The dock owns none of it. Selection actions stay inside the switcher.
+ * (e.g. rows the host just removed). The dock owns none of it. Selection actions stay inside the
+ * switcher. There is deliberately no slot for them beside the switcher: the header row holds only icon
+ * buttons (owner, 2026-11-29), which a host adds through `headerActions`.
  */
 export interface DockConversationTools {
   readonly listProps: Pick<KitConversationListProps, "hooks" | "selectable" | "selectedIds" | "onTogglePin" | "onSelectionChange" | "selectionActions" | "creationActions" | "createDisabled">;
@@ -29,7 +31,7 @@ export interface DockHeaderSlots {
   readonly headerActions?: ReactNode;
   /** One host row above the search and scrolling conversation list. */
   readonly pinnedChatRow?: ReactNode;
-  /** Host-controlled sections shown after the stock gear controls. */
+  /** Host-controlled preferences appended to this dock’s gear menu, after the stock controls. */
   readonly additionalSettingsMenuSections?: readonly DockSettingsMenuSection[];
 }
 
@@ -61,7 +63,8 @@ export interface DockHeaderProps extends DockHeaderSlots {
   readonly toolCallOptions: DockToolCallOptions;
   readonly replyLengthOptions: DockReplyLengthOptions;
   readonly translateAiAssistant: (input: { locale: string; key: string }) => string;
-  /** Return `{ tooltipKey: null }` from this hook to omit the subagents indicator. */
+  /** The host's subagents-settings hook, handed to the indicator (required prop, never imported here).
+   * Return `{ tooltipKey: null }` from it to omit the subagents indicator. */
   readonly useSubagentsSettingsHook: UseSubagentsIndicatorSettings;
   /** The chat library's inline title editor (the kit has no slot for it), injected by the host. */
   readonly ConversationTitle: ComponentType<{ title: string | null; displayTitle: string; disabled: boolean; onRename: (title: string) => void | Promise<void> }>;

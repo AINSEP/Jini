@@ -33,7 +33,7 @@ async function runSeparate(scope: DeleteScope, targets: ResolvedDeleteTarget[], 
 async function shellTargets(operation: Shell, paths: string[], scope: DeleteScope) {
   const source = { kind: 'shell' as const, command: operation.command };
   return Promise.all(paths.map(async path => {
-    // Preserve .. for the resolver instead of normalizing through a link.
+    // Preserve .. for the resolver to reject instead of normalizing through a link.
     const requestedPath = isAbsolute(path) ? path : operation.cwd + sep + path;
     return resolveDeleteTarget({ requestedPath, source }, scope);
   }));

@@ -253,7 +253,8 @@ export interface RunLifecycleInternalErrorContext {
   readonly error: unknown;
 }
 
-/** Media offload and exact stderr holds depend on the order of committed appends. */
+/** The emit-time media offload and its per-run queue, when the host configured a store; the queue alone
+ * for exact stderr holds, which depend on the order of committed appends; nothing otherwise. */
 function emitPreparation({ input, reportInternalError }: { readonly input: CreateRunLifecycleInput; readonly reportInternalError: (context: RunLifecycleInternalErrorContext) => void }): { prepared?: PreparedEmitDeps } {
   const options = input.toolResultMedia;
   if (options === undefined && input.readExactSecrets === undefined) return {};

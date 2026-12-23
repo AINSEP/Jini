@@ -3,7 +3,8 @@ import { confirm, execute, plan, ForbiddenError, PlanStaleError,
 import { canonicalArgumentDigest, type DigestCryptoPort } from '@jini-ai/core/records';
 import { afterContent, beforeContent, contentChange, sameTurnContent, type TurnBinaryContent } from './turn-content.js';
 
-/** A committed file change. An endpoint is absent when both its text and binary content are missing. */
+/** A committed text change. Null is absence, distinct from an empty file, unless that endpoint carries
+ * binary content instead. */
 export interface TurnContentChange {
   readonly id: string;
   readonly before: string | null;

@@ -39,7 +39,8 @@ import { type Translate } from '@jini-ai/core/text';
  */
 
 interface PluginRowProps {
-  /** Retained for host bindings. The bound translator supplies localized copy. */
+  /** The host's locale hook (the row labels its `source · tier · status` subline for that locale).
+   * Retained for host bindings: the bound translator now supplies the localized copy. */
   readonly useAdminLocaleHook: () => string;
   hooks?: { usePluginRowFocus: typeof usePluginRowFocus };
   readonly plugin: AdminPluginDto;

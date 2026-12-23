@@ -36,7 +36,8 @@ export interface LiveOriginSourceDeps {
   originRegistry?: Pick<OriginRegistryPort, "canonicalOrigin">;
 }
 export interface FetchLiveUrlDeps {
-  /** Fresh workspace-scoped live addresses, including any recorded base path. */
+  /** Fresh workspace-scoped reads, never request Host or a caller-supplied arbitrary URL.
+   * Each address includes any recorded base path. */
   listKnownOrigins(): Promise<readonly string[]>;
   /** The shared guarded client with redirects disabled and a raw 1 MB ceiling. */
   httpClient: LiveHttpClient;
@@ -53,7 +54,8 @@ const REDIRECTS: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
 const NO_LIVE_ADDRESS = "fetch_live_url: this site has no known live address yet. Publish it first, or use fetch_published_page to check the local render.";
 const DEADLINE_MESSAGE = "fetch_live_url: fetching the live page exceeded 15000ms. Check the hosting service before retrying.";
 
-/** Parses live addresses under the same origin policy used for explicit selection. */
+/** Parses saved URLs under the same origin policy used for explicit selection; the caller normalizes
+ * saved URLs to origins, and embedded credentials never become an allowed origin. */
 function liveAddress({ raw }: { raw: string }, _optional = {}): URL {
   let url: URL;
   try { url = new URL(raw); } catch { throw new ToolInputError({ message: "fetch_live_url: a saved live address is invalid. Correct the publishing address and retry." }); }

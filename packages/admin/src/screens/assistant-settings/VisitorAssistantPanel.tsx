@@ -100,6 +100,11 @@ export function VisitorAssistantPanel(props: VisitorAssistantPanelProps) {
           </div>
           {/* Approximate compressed download sizes. Re-measure when updating the widget builds. */}
           <p id={widgetSizeId} className="jini-visitor-step-hint">
+            {/* The labels name the build in plain words and this line gives its gzipped size; the stored
+                values stay "react"/"vanilla". "beta" was dropped: nothing in code marks the vanilla
+                build as beta any more. Sizes measured 2026-10-09 with gzip -9 on the host's site-chat
+                build: site-assistant.js 209,573 B, site-assistant-vanilla.js 36,031 B. Re-measure when
+                either build moves. */}
             {t("About {size} KB to download").replace("{size}", panel.widget === "vanilla" ? "35" : "210")}
           </p>
         </li>

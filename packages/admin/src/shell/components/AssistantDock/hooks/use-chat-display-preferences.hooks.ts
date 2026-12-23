@@ -54,6 +54,7 @@ export function useSavedPreference<T>(
   },
   _optional: Record<string, never> = {},
 ): { value: T; change: (edit: (previous: T) => T) => void; saveFailed: boolean } {
+  // Stable per namespace, as the module-level key was, so the effects keyed on it do not re-run each render.
   const queryKey = useMemo(() => ["settings", namespace, name], [namespace, name]);
   const scope = useMemo(() => ({
     active: false, requested: null as T | null, request: 0, savedAt: Number.POSITIVE_INFINITY,

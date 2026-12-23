@@ -90,7 +90,8 @@ export class InMemoryNewsletterCampaignRepo implements NewsletterCampaignRepoPor
   }
 
   async transaction<T>({ fn }: { fn: () => Promise<T> }, _optional: Record<string, never> = {}): Promise<T> {
-    // Individual writes are synchronous; this wrapper provides no isolation. It mirrors
+    // In-process, single-threaded: each mutation is already atomic, but this wrapper is a no-op that
+    // provides no isolation across awaits. It mirrors
     // `InMemorySettingsRepo.transaction`. A forced mid-transaction failure test (AC-08) therefore
     // proves the SQLite adapter's real transaction, not this one — see `repo.contract.test.ts`.
     return fn();

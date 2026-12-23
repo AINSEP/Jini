@@ -187,8 +187,8 @@ export type TurnUndoPlan =
 
 type BinaryUndoWrite = { path: string; before: TurnContentValue; after: Exclude<TurnContentValue, null> };
 
-/** Pure inverse planning. The host binds confirmation and applies text and binary writes
- * together under revision CAS.
+/** Pure inverse planning. The host binds confirmation and applies writes under revision CAS,
+ * text and binary together.
  */
 export function planTurnUndo({ receipt, current, approvedUnverifiedPaths }: {
   receipt: TurnChangeReceipt;

@@ -73,7 +73,9 @@ export function usageLineMeetsActions(
 }
 
 /** Build footer display values outside JSX; token counts remain available in the tooltip and accessible footer label.
- * Show the running total when it adds information, including when the reply cost is unknown. */
+ * Each line carries the chat's running total as of that reply, "Done · 16s · $0.39 · total $3.95" (owner,
+ * 2026-10-10: keep the total), unless it reads the same as the reply's own cost, as on the first turn.
+ * Known totals remain visible when the current turn's cost is unknown. `showTotal: false` turns the total off. */
 export function useUsageSummary({ usage }: { usage: ChatUsageSummary }, { showTotal = true, label = 'Done', labelValues }: { showTotal?: boolean; label?: string; labelValues?: Record<string, number> | undefined } = {}) {
   const { t, locale } = useI18n();
   const parts = [usageDuration({ durationMs: usage.durationMs }), usageCost({ usage }, { showTotal })]
