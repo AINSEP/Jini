@@ -54,7 +54,7 @@ function usePaneUploads({ options, state, controllers }: PaneEnvironment, _optio
     const batchId = attachmentBatchIdRef.current;
     const conversationId = options.conversationId;
     const controller = new AbortController();
-    activeUploadsRef.current.add(controller);
+    activeUploadsRef.current.set(controller, files.map(file => file.name));
     setActiveUploadCount(activeUploadsRef.current.size);
     setAttachmentError(null);
     try {
@@ -275,7 +275,7 @@ function useSendQueuedInput({ options, state, controllers, composerState }: Pane
       let accepted = false;
       options.onActivityChange?.('queued');
       await conversation.sendMessage(input.text, definedProps({ source: {
-        acceptedInputs: [input], attachments: input.attachments, folders: input.folders,
+        acceptedInputs: [outgoingInput(input)], attachments: input.attachments, folders: input.folders,
         secretRedaction: input.secretRedaction, agentId: selection.agentId, context,
         onAccepted: () => { accepted = true; },
       } }));
@@ -400,7 +400,7 @@ function deliveredEveryStagedAttachment(
  * Runs one attachment upload and, unless superseded/unmounted/aborted by the time it resolves,
  * hands the results (or error) to the caller's effects. Concurrent by design — unlike
  * {@link useLatestOperation}'s latest-wins model, several batches may be in flight at once
- * (`addAttachments`'s `activeUploadsRef` is a `Set`, not a single slot) — so this takes an explicit
+ * (`addAttachments`'s `activeUploadsRef` is a `Map`, not a single slot) — so this takes an explicit
  * `stillWanted()` check per attempt rather than a shared generation token.
  *
  * Zips each resolved `ChatAttachment` back to the `File` at its same index before calling
@@ -447,4 +447,10 @@ function transportSecretRedaction({ redaction }: { redaction: UserTextRedaction 
 
 function attachQueuedInput({ inputs, inputId, attachment }: { inputs: QueuedChatInput[]; inputId: string; attachment: ChatAttachment }): QueuedChatInput[] {
   return inputs.map(input => input.id === inputId ? { ...input, attachments: [...input.attachments, attachment] } : input);
+}
+
+// Keep recovery labels local to the queue, including when the host records accepted inputs.
+function outgoingInput(input: AcceptedChatInput & { restored?: boolean; needsReattach?: string[] }): AcceptedChatInput {
+  if (!input.restored) return input;
+  return { id: input.id, text: input.text, ...(input.secretRedaction ? { secretRedaction: input.secretRedaction } : {}) };
 }

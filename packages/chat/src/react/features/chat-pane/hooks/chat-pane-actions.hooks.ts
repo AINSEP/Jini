@@ -115,7 +115,7 @@ function useCancelQueued({ state, queueActions, discardQueuedUploads }: PaneEnvi
 
 function useQueuedFlushEffect({ options, state, controllers, composerState, queue, cancelQueued, queueActions, sendGuardedPrompt, sendIntoRunningTurn }: PaneEnvironment
   & Pick<PanePrompt, 'queueActions' | 'sendGuardedPrompt'> & Pick<PaneTurns, 'sendIntoRunningTurn'> & Pick<UseChatPaneResult, 'cancelQueued'>, _optional = {}): void {
-  const { queuedTurn, queuedInputs } = queue;
+  const { queuedTurn, automaticInputs: queuedInputs } = queue;
   const { queuedForLiveDeliveryRef, queuedConversationIdRef, startingPromptRef, activeUploadCount, attachmentError, setQueuedInputs } = state;
   const { conversation } = controllers;
   const { sendBlocker } = composerState;
@@ -147,7 +147,7 @@ function useQueuedFlushEffect({ options, state, controllers, composerState, queu
     queuedForLiveDeliveryRef.current = false;
     const inputs = queuedInputs;
     const attachments = inputs.flatMap(input => input.attachments);
-    setQueuedInputs([]);
+    setQueuedInputs(current => current.filter(input => input.restored));
     if (target !== null) {
       void sendIntoRunningTurn({ ...target, turn: queuedTurn, inputs, attachments }).finally(releaseFlush);
       return;
@@ -167,7 +167,7 @@ function usePaneReset({ options, state, controllers, queueActions }: PaneEnviron
     submittedComposerRef.current = null;
     attachmentGenerationRef.current += 1;
     attachmentBatchIdRef.current = createChatLocalId({});
-    for (const controller of activeUploadsRef.current) controller.abort();
+    for (const controller of activeUploadsRef.current.keys()) controller.abort();
     activeUploadsRef.current.clear();
     setActiveUploadCount(0);
     conversation.cancel();

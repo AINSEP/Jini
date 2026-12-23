@@ -9,6 +9,8 @@ import { SentAttachmentButton } from './SentAttachment.js';
 export interface PendingPrompt {
   id?: string;
   text: string;
+  restored?: boolean;
+  needsReattach?: string[];
   folders?: string[];
   attachments?: ChatAttachment[];
   onCancel: () => void;
@@ -39,16 +41,18 @@ interface QueuedMessageParts {
 
 function renderQueuedMessageContent({ prompt, legacyReceipt, legacyStatus, t }: QueuedMessageParts) {
   return <div className="jini-message-content" role={legacyReceipt && !legacyStatus ? 'status' : undefined}>
-    <span className="jini-message-queue-tag" role={legacyReceipt || legacyStatus ? undefined : 'status'}>{t('Queued')}</span>
+    <span className="jini-message-queue-tag" role={legacyReceipt || legacyStatus ? undefined : 'status'}>{prompt.restored ? t('Restored — send manually') : t('Queued')}</span>
     <span>{prompt.text}</span>
+    {!!prompt.needsReattach?.length && <span role="status">{t('Add again before sending')} — {prompt.needsReattach.join(', ')}</span>}
   </div>;
 }
 
 function renderQueuedMessageActions({ prompt, legacyReceipt, legacyStatus, t }: QueuedMessageParts) {
+  const sendLabel = prompt.needsReattach?.length ? t('Send text only') : t('Send now');
   return <div className="jini-message-queue-actions">
     {(legacyReceipt || legacyStatus) && <button type="button" className="jini-message-queue-action jini-message-queue-action--text"
       title={t('Cancel queued message')} onClick={() => prompt.onCancel()}>{t('Cancel')}</button>}
-    <button type="button" className="jini-message-queue-action" aria-label={t('Send now')} title={t('Send now')}
+    <button type="button" className="jini-message-queue-action" aria-label={sendLabel} title={sendLabel}
       disabled={prompt.disabled || prompt.busy || !prompt.onSendNow} onClick={prompt.onSendNow}>
       <span aria-hidden="true">↑</span>
     </button>

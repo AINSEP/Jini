@@ -136,7 +136,7 @@ function ChatPaneTranscript({
   showThinking,
   t,
 }: ChatPaneTranscriptProps): ReactNode {
-  if (pane.conversation.messages.length === 0 && emptyState) {
+  if (pane.conversation.messages.length === 0 && pendingPrompts.length === 0 && emptyState) {
     return (
       <div className="jini-message-list jini-message-list--empty">
         {emptyState}

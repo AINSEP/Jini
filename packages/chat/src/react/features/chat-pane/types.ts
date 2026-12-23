@@ -336,6 +336,8 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   composerHistoryScope?: string;
   /** Optional storage effects; omitted uses bounded browser storage with memory fallback. */
   composerHistoryStorage?: ComposerHistoryStoragePort;
+  /** Omit for a memory-only queue. Restored messages always require an explicit send. */
+  queueStorage?: import('./hooks/queue-storage.js').ChatQueueStoragePort;
   /** Recall retention; defaults to 100. */
   composerHistoryCap?: number;
   /**
