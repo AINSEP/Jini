@@ -50,7 +50,7 @@ export function SourceConfigList<TSource extends SourceConfigItem>({
       fieldSpecs={fieldSpecs} sources={list.sources} loading={list.loading} loadError={list.error}
       capabilities={list.capabilities} pendingKeys={list.pendingKeys} testResults={list.testResults}
       addForm={sourceConfigDraftViewProps({ list, addForm }, { addLabel })}
-      onRefresh={(id) => void list.refresh(id)} onRemove={(id) => void list.remove(id)}
+      onRefresh={(id) => void list.refresh(id)} onRemove={(id) => void list.remove(id).catch(() => { /* The controller reports the removal error. */ })}
       onTrustChange={(id, trust) => void list.setTrust(id, trust)} onTest={(id) => void list.test(id)}
       onUpdate={(id, patch) => list.update(id, patch)}
       {...(trustOptions ? { trustOptions } : {})} {...(title ? { title } : {})}
