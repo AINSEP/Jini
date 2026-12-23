@@ -1,6 +1,8 @@
 /** @file Wraps the recording port so that what is saved is also offered for export. The store sees
  * exactly what it saw before; the export record is built from the closed field lists. */
-import type { ErrorReport, ObservabilityPort, TraceIds, TrackerScope } from '@jini-ai/core/contracts/observability';
+import {
+  requestDatabaseWork, type ErrorReport, type ObservabilityPort, type TraceIds, type TrackerScope,
+} from '@jini-ai/core/contracts/observability';
 import type { AiExportFields } from '@jini-ai/core/contracts/observability-module';
 import { exportedThrownText, spanErrorMessage, type ExportErrorText } from './error-text.js';
 import { safeName, safeRoute } from './names.js';
@@ -72,7 +74,8 @@ const method = (value: string): string | undefined => (/^[A-Z]{1,16}$/.test(valu
 function requestPort(port: ObservabilityPort, sink: ExportSink): Wrapped['trackRequest'] {
   return (input, options) => {
     const tracker = port.trackRequest(input, options);
-    const span = exported({ port, sink, tracker, settle: ({ statusCode, routePattern }) => ({
+    const span = exported({ port, sink, tracker, settle: ({ statusCode, routePattern, attributes }) => ({
+      ...requestDatabaseWork(attributes),
       operation: 'http.request',
       name: [method(input.method), safeRoute(routePattern)].filter(Boolean).join(' ') || 'http.request',
       outcome: String(Number(statusCode)), failed: statusCode >= 500, errorCode: null,

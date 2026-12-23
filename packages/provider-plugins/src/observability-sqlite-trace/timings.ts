@@ -9,10 +9,12 @@
  * locks and the file can be corrupted.
  */
 import { existsSync } from 'node:fs';
-import type {
-  OperationAttributes, SlowTrace, TimedTraceSpan, TraceLaunch, TraceLaunches, TraceLaunchesQuery, TraceLaunchFilter,
-  TraceSpans, TraceSpansQuery, TraceTimingExample, TraceTimingExampleQuery, TraceTimingFilter,
-  TraceTimingRow, TraceTimingSort, TraceTimingsQuery, TraceTimingsReader, TraceTimingsReport,
+import {
+  requestDatabaseWork,
+  type OperationAttributes, type SlowTrace, type TimedTraceSpan, type TraceLaunch, type TraceLaunches,
+  type TraceLaunchesQuery, type TraceLaunchFilter, type TraceSpans, type TraceSpansQuery,
+  type TraceTimingExample, type TraceTimingExampleQuery, type TraceTimingFilter, type TraceTimingRow,
+  type TraceTimingSort, type TraceTimingsQuery, type TraceTimingsReader, type TraceTimingsReport,
 } from '@jini-ai/core/contracts/observability';
 import type { SqliteTraceRow, SqlValue } from './contract.js';
 import { launchStatus, probeProcess, type ProcessProbe } from './launch-status.js';
@@ -219,13 +221,14 @@ export async function readTraceTimings(source: TraceTimingSource, query: TraceTi
 }
 
 const SPAN_COLUMNS = `app, scenario, "commit", trace_id, span_id, parent_span_id, kind, ${SPAN_NAME} AS name, started_at,
-  CASE WHEN ended_at IS NULL THEN NULL ELSE max(ended_at - started_at, 0) END AS duration, failed`;
+  CASE WHEN ended_at IS NULL THEN NULL ELSE max(ended_at - started_at, 0) END AS duration, failed, attributes`;
 
 function timedSpan(row: SqliteTraceRow): TimedTraceSpan {
   return {
     spanId: String(row.span_id), parentSpanId: row.parent_span_id === null ? null : String(row.parent_span_id),
     kind: String(row.kind), name: String(row.name), startedAt: Number(row.started_at),
     durationMs: row.duration === null ? null : Number(row.duration), failed: Number(row.failed) === 1,
+    ...requestDatabaseWork(attributesOf(row.attributes)),
   };
 }
 

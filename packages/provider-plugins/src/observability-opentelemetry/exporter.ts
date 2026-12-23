@@ -53,6 +53,7 @@ function spanAttributes(record: ExportedSpan): Attributes {
   const usage = record.ai?.usage;
   return attributes({
     ...common(record), operation: record.operation, outcome: record.outcome, failed: record.failed,
+    'db.query_count': record.dbCalls, 'db.query_time_ms': record.dbTimeMs,
     'error.code': record.errorCode, 'error.message': masked(record.errorMessage), agentId: record.agentId, provider: record.ai?.provider, model: record.ai?.model,
     toolName: record.ai?.toolName,
     'gen_ai.usage.input_tokens': usage?.inputTokens, 'gen_ai.usage.output_tokens': usage?.outputTokens,

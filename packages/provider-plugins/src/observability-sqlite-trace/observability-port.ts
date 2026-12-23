@@ -2,8 +2,8 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomBytes } from 'node:crypto';
 import { URL } from 'node:url';
 import {
-  traceIdsFromTraceparent,
-  type AgentRunStatus, type ErrorReport, type FinishedOperation, type ObservabilityPort, type OperationAttributes, type TraceIds,
+  requestDatabaseWork, traceIdsFromTraceparent,
+  type AgentRunStatus, type ErrorReport, type FinishedOperation, type ObservabilityPort, type OperationAttributes, type RequestSpanAttributes, type TraceIds,
 } from '@jini-ai/core/contracts/observability';
 import type { BudgetRecord, GuardIncidentRecord, SpanEnd } from './contract.js';
 import { assertBudget, assertGuardIncident, describeGuardIncident, guardAttributes, guardDetails } from './memory-events.js';
@@ -135,6 +135,15 @@ function createFilteredSpanStarter({ store, now, mint, context, slowerThanMs }: 
   };
 }
 
+/** Only the two standard numbers are taken from a host, so it cannot overwrite the request's own. */
+function measuredByHost(attributes: RequestSpanAttributes | undefined): OperationAttributes {
+  const { dbCalls, dbTimeMs } = requestDatabaseWork({ ...attributes });
+  return {
+    ...(dbCalls === undefined ? {} : { 'db.query_count': dbCalls }),
+    ...(dbTimeMs === undefined ? {} : { 'db.query_time_ms': dbTimeMs }),
+  };
+}
+
 function requestTracking({ span, totals }: { span: StartSpan; totals: RequestScope }): ObservabilityPort['trackRequest'] {
   return ({ method, path }, { requestId, traceparent } = {}) => {
     const tracked = span({ kind: 'http.request', traceparent, name: `${method} ${path}`, attributes: definedAttributes({ entries: {
@@ -145,9 +154,9 @@ function requestTracking({ span, totals }: { span: StartSpan; totals: RequestSco
       ...(requestId === undefined ? {} : { requestId }),
       // A second scope, so a query inside a nested operation still counts towards its request.
       run: work => tracked.run(() => totals.run(queries, work)),
-      end: ({ statusCode, routePattern }) => tracked.end({ outcome: String(statusCode), failed: statusCode >= 500,
+      end: ({ statusCode, routePattern, attributes }) => tracked.end({ outcome: String(statusCode), failed: statusCode >= 500,
         attributes: { 'http.status_code': statusCode, 'http.route': routePattern,
-          'db.query_count': queries.count, 'db.query_time_ms': queries.ms } }),
+          'db.query_count': queries.count, 'db.query_time_ms': queries.ms, ...measuredByHost(attributes) } }),
     };
   };
 }

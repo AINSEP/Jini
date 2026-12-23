@@ -1,11 +1,14 @@
 /** @file A table of durations by name, and the single calls behind the row opened from it. */
 import type { ReactNode } from 'react';
-import type { TraceTimingExample, TraceTimingRow } from '@jini-ai/core/contracts/observability';
+import {
+  REQUEST_DB_CALLS_ATTRIBUTE, REQUEST_DB_TIME_ATTRIBUTE, requestDatabaseWork,
+  type TraceTimingExample, type TraceTimingRow,
+} from '@jini-ai/core/contracts/observability';
 import type { ObservabilityRows } from '@jini-ai/core/contracts/observability-module';
 import { DetailView, Drill } from './drill.js';
 import { columnScale, formatCell, formatTime, type ColumnSpec, type ColumnScale } from './model.js';
 import { Failure, RowList, type Context, type ListText } from './row-list.js';
-import { StepsToggle } from './trace-steps.js';
+import { databaseFacts, StepsToggle } from './trace-steps.js';
 import { useRead, type ReadHooked, type ReadState } from './use-read.js';
 
 const LISTED = 20;
@@ -58,9 +61,19 @@ function ExampleList({ examples, context }: { examples: readonly TraceTimingExam
   ));
 }
 
+const DATABASE_ATTRIBUTES: ReadonlySet<string> = new Set([REQUEST_DB_CALLS_ATTRIBUTE, REQUEST_DB_TIME_ATTRIBUTE]);
+
+/** Stored attributes by their own names, except database work, which gets words and units. */
+function factsOf({ attributes = {} }: TraceTimingExample, context: Context): readonly (readonly [string, string])[] {
+  const own = Object.entries(attributes).filter(([name]) => !DATABASE_ATTRIBUTES.has(name));
+  const database = databaseFacts(requestDatabaseWork(attributes), context)
+    .map(([label, value]) => [context.slots.translate(label), value] as const);
+  return [...database, ...own.map(([name, value]) => [name, String(value)] as const)];
+}
+
 function Example({ example, scale, context }: { example: TraceTimingExample; scale: ColumnScale; context: Context }) {
   const { translate } = context.slots;
-  const facts = Object.entries(example.attributes ?? {});
+  const facts = factsOf(example, context);
   return (
     <div className="jini-obs-occurrence">
       <p className="jini-obs-example">
@@ -71,7 +84,7 @@ function Example({ example, scale, context }: { example: TraceTimingExample; sca
       </p>
       {facts.length === 0 ? null : (
         <dl>
-          {facts.map(([name, value]) => <div key={name} className="jini-obs-fact"><dt>{name}</dt><dd>{String(value)}</dd></div>)}
+          {facts.map(([name, value]) => <div key={name} className="jini-obs-fact"><dt>{name}</dt><dd>{value}</dd></div>)}
         </dl>
       )}
       <StepsToggle context={context} traceId={example.traceId} />

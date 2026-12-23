@@ -14,7 +14,26 @@ export interface RequestTrackingInput { method: string; path: string; }
 export interface RequestTrackingOptions { requestId?: string; /** The caller's W3C parent, when the request carried one. */ traceparent?: string; }
 /** The mount-aware pattern is available only after routing; raw paths are known at request start.
  * Use a fixed 'unmatched' label for misses: attacker-controlled paths would make grouping unbounded. */
-export interface RequestTrackingOutcome { statusCode: number; routePattern: string; }
+export interface RequestTrackingOutcome { statusCode: number; routePattern: string; attributes?: RequestSpanAttributes; }
+/** Two standard numbers on a request span: the database work that request did. A host that measures
+ * them sets them when the request ends; its values replace any a port counted itself. */
+export interface RequestSpanAttributes { readonly 'db.query_count'?: number; readonly 'db.query_time_ms'?: number; }
+export const REQUEST_DB_CALLS_ATTRIBUTE = 'db.query_count';
+export const REQUEST_DB_TIME_ATTRIBUTE = 'db.query_time_ms';
+/** A span's database work, or nothing when it was not measured. Zero of both is left out too: a port
+ * that counts queries writes zero for an app that never reports any. */
+export function requestDatabaseWork(attributes: Readonly<Record<string, unknown>> | undefined): {
+ dbCalls?: number; dbTimeMs?: number;
+} {
+ const read = (name: string) => {
+  const value = attributes?.[name];
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
+ };
+ const calls = read(REQUEST_DB_CALLS_ATTRIBUTE);
+ const time = read(REQUEST_DB_TIME_ATTRIBUTE);
+ if (!calls && !time) return {};
+ return { ...(calls === undefined ? {} : { dbCalls: calls }), ...(time === undefined ? {} : { dbTimeMs: time }) };
+}
 /** Runs work inside a tracker's scope, so signals that work starts are attributed to it. */
 export interface TrackerScope { run<T>(fn: () => T): T; }
 export interface RequestTracker {
@@ -264,6 +283,9 @@ export interface TimedTraceSpan {
  /** Null while the work is still running. */
  durationMs: number | null;
  failed: boolean;
+ /** A request span's database work. Absent when it was not measured. */
+ dbCalls?: number;
+ dbTimeMs?: number;
 }
 /** One slow span with what ran under it (its queries and calls), oldest first. */
 export interface SlowTrace {

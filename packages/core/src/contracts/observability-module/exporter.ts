@@ -50,6 +50,9 @@ export interface ExportedSpan extends ExportedRecordBase {
   readonly outcome: string;
   readonly failed: boolean;
   readonly errorCode: string | null;
+  /** A server request's database work, when the host measured it. Numbers only. */
+  readonly dbCalls?: number;
+  readonly dbTimeMs?: number;
   /** A failed model turn, tool call or agent run: its error text, masked, at most 8,192 characters.
    * Absent while the app saves no error text, or there is none. */
   readonly errorMessage?: string;

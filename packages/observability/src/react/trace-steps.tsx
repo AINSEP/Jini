@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import type { TimedTraceSpan, TraceSpans } from '@jini-ai/core/contracts/observability';
 import { KIND_WORDS } from './columns.js';
-import { columnScale, formatCell, type ColumnScale } from './model.js';
+import { columnScale, counted, duration, formatCell, type ColumnScale } from './model.js';
 import { Failure, type Context } from './row-list.js';
 import { useRead, type ReadHooked } from './use-read.js';
 
@@ -52,6 +52,17 @@ function timelineOf(spans: readonly TimedTraceSpan[]): Timeline {
   return { from, length: Math.max(1, to - from), scale: columnScale({ unit: 'ms', values: spans.map(span => span.durationMs) }) };
 }
 
+/** Labelled and formatted; nothing for a span whose database work was not measured. */
+export function databaseFacts(
+  { dbCalls, dbTimeMs }: { dbCalls?: number; dbTimeMs?: number }, { locale }: { locale?: string | undefined },
+): readonly (readonly [string, string])[] {
+  const time = duration(dbTimeMs, locale);
+  return [
+    ...(dbCalls === undefined ? [] : [['Database calls', counted(dbCalls, locale) ?? String(dbCalls)] as const]),
+    ...(time === null ? [] : [['Database time', time] as const]),
+  ];
+}
+
 function Step({ step, timeline, context }: { step: TreeStep; timeline: Timeline; context: Context }) {
   const { translate } = context.slots;
   const { span, depth } = step;
@@ -65,6 +76,9 @@ function Step({ step, timeline, context }: { step: TreeStep; timeline: Timeline;
     <li className="jini-obs-step" style={{ paddingInlineStart: `${0.75 + Math.min(depth, DEEPEST) * 0.75}rem` }}>
       <span className="jini-obs-step-name">
         {span.name} <span className="jini-obs-step-kind">{translate(KIND_WORDS.get(span.kind) ?? span.kind)}</span>
+        {databaseFacts(span, context).map(([label, value]) => (
+          <span key={label} className="jini-obs-step-kind"> {`${translate(label)} ${value}`}</span>
+        ))}
       </span>
       <span className="jini-obs-step-time">
         {span.failed ? <span className="jini-obs-step-failed">{translate('Failed')} </span> : null}{took}

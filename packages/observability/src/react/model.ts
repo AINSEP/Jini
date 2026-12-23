@@ -106,6 +106,17 @@ export function columnScale({ unit, values }: { unit: ObservabilityColumn['unit'
 }
 
 /** One scale for each column, shared by the columns of one measure so their figures compare. */
+/** One duration in the unit that suits it. `null` stays unknown. */
+export function duration(value: number | null | undefined, locale: string | undefined): string | null {
+  if (value === null || value === undefined) return null;
+  const scale = columnScale({ unit: 'ms', values: [value] });
+  return `${formatCell({ value, scale, locale })} ${scale.suffix}`;
+}
+
+export function counted(value: number | null | undefined, locale: string | undefined): string | null {
+  return value === null || value === undefined ? null : new Intl.NumberFormat(locale).format(value);
+}
+
 export function columnScales({ columns, rows }: {
   columns: readonly ObservabilityColumn[]; rows: readonly (readonly TableCell[])[];
 }): readonly ColumnScale[] {

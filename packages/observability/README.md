@@ -71,6 +71,20 @@ const startupSpanSink = createStartupStepRecorder({ port: observability.recorder
 createAgentExecutor({ lifecycle, runtime, hostEnv, agentRuntime }, { startupSpanSink });
 ```
 
+### Database work per request
+
+The SQLite trace store counts the queries an app records with `trackDbQuery`. An app that counts them
+elsewhere reports the two numbers instead, before the response ends:
+
+```ts
+import { markRequestDatabaseWork } from '@jini-ai/http-kit/observability';
+
+markRequestDatabaseWork({ response: res, calls: queries.count, totalMs: queries.ms });
+```
+
+Without that middleware, pass `attributes: { 'db.query_count', 'db.query_time_ms' }` to the request
+tracker's `end()`. Slow requests and a trace's steps show "Database calls" and "Database time".
+
 ### Crash handler
 
 The module installs none. Call `fatal` from the app's own; it returns only when the crash is saved or has

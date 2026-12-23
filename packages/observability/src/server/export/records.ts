@@ -75,6 +75,8 @@ export function spanRecord(base: ExportedRecordBase, fields: SpanFields): Export
     ...(fields.errorMessage === undefined ? {} : { errorMessage: fields.errorMessage }),
     durationMs: Number.isFinite(durationMs) ? Math.max(0, Math.round(durationMs)) : 0,
     outcome: fields.outcome, failed: fields.failed, errorCode: fields.errorCode,
+    ...(fields.dbCalls === undefined ? {} : { dbCalls: fields.dbCalls }),
+    ...(fields.dbTimeMs === undefined ? {} : { dbTimeMs: fields.dbTimeMs }),
     ...(agentId === undefined ? {} : { agentId }),
     ...(ai === undefined ? {} : { ai }),
   };

@@ -5,7 +5,7 @@ import { ANY_AI, AiFilters, aiKey, aiQuery, narrowedAi } from './ai-filter.js';
 import { aiRunColumns, runName, runResult, runTook } from './columns-lists.js';
 import { DetailView, Drill } from './drill.js';
 import { NOTHING_MATCHES } from './filters.js';
-import { columnScale, formatCell, formatTime } from './model.js';
+import { counted, duration, formatTime } from './model.js';
 import { RowList, columnContext, timeQuery, type Context } from './row-list.js';
 import { TraceSteps } from './trace-steps.js';
 import { useRead, type ReadHooked } from './use-read.js';
@@ -28,17 +28,6 @@ export function AiRuns(context: Context & ReadHooked) {
       detail={(run, close) => <RunDetail key={run.runId} context={context} run={run} close={close} />}
     />
   );
-}
-
-/** One duration in the unit that suits it. `null` stays unknown. */
-function duration(value: number | null | undefined, locale: string | undefined): string | null {
-  if (value === null || value === undefined) return null;
-  const scale = columnScale({ unit: 'ms', values: [value] });
-  return `${formatCell({ value, scale, locale })} ${scale.suffix}`;
-}
-
-function counted(value: number | null | undefined, locale: string | undefined): string | null {
-  return value === null || value === undefined ? null : new Intl.NumberFormat(locale).format(value);
 }
 
 /** Label and value, in reading order. A value the run does not know says so. */
