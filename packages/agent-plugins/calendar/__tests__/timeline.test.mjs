@@ -41,6 +41,16 @@ test('very short events keep a readable height without leaving the day', () => {
   assert.deepEqual(span('2026-03-03T23:59:00', '2026-03-04T00:00:00'), { start: 1425, end: 1440 });
 });
 
+test('a bad or missing end or length still gives a span that can be drawn', () => {
+  for (const event of [
+    { start: '2026-03-03T09:00:00', end: '2026-03-03T08:00:00', minutes: -60 },
+    { start: '2026-03-03T09:00:00', end: '2026-03-02T23:00:00' },
+    { start: '2026-03-03T09:00:00', end: '2026-03-03T09:00:00' },
+    { start: '2026-03-03T09:00:00', end: null },
+    { start: '2026-03-03T09:00:00' },
+  ]) assert.deepEqual(daySpan(event, '2026-03-03'), { start: 540, end: 555 });
+});
+
 test('an event across the repeated hour is drawn with its elapsed length', () => {
   // 01:30 summer time to 01:15 standard time is 45 minutes.
   assert.deepEqual(daySpan({ start: '2026-11-01T01:30:00', end: '2026-11-01T01:15:00', minutes: 45 }, '2026-11-01'),

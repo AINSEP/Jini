@@ -9,13 +9,15 @@ const minuteOf = (wall) => Number(wall.slice(11, 13)) * 60 + Number(wall.slice(1
 
 /**
  * The part of a timed event drawn in one day's column, in minutes from the top of the column.
- * `start` and `end` are wall-clock strings and `minutes` is the elapsed length.
+ * `start` and `end` are wall-clock strings and `minutes` is the elapsed length. An event without a
+ * usable end or length is drawn at the shortest height.
  */
 export function daySpan({ start, end, minutes }, day) {
+  const until = end ?? start;
   const from = start.slice(0, 10) < day ? 0 : minuteOf(start);
-  let to = end.slice(0, 10) > day ? dayMinutes : minuteOf(end);
+  let to = until.slice(0, 10) > day ? dayMinutes : minuteOf(until);
   // When clocks go back, an event can end at an earlier wall time than it started.
-  if (to <= from && start.slice(0, 10) === day) to = from + Math.round(minutes);
+  if (start.slice(0, 10) === day && (to <= from || until < start)) to = from + (Math.round(minutes) || 0);
   const top = Math.min(from, dayMinutes - shortestMinutes);
   return { start: top, end: Math.min(dayMinutes, Math.max(to, top + shortestMinutes)) };
 }
