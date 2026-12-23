@@ -225,8 +225,12 @@ class ClaudeStreamJsonSession implements LiveSession {
     if (request?.subtype !== 'hook_callback' || request.callback_id !== 'owner-turn') {
       return this.respond(frame.request_id, { behavior: 'deny', message: PEER_TOOLS_REFUSAL });
     }
-    const call = allowed && this.personal ? personalHookCall({ request, hostServerName: this.ports.requiredServerName }) : undefined;
-    if (call) return void this.askPersonal(String(frame.request_id), call, this.personal!);
+    const id = frame.request_id;
+    const requestId = typeof id === 'string' && id ? id : undefined;
+    const call = allowed && this.personal ? personalHookCall({ request, hostServerName: this.ports.requiredServerName,
+      ...(requestId === undefined ? {} : { requestId }) }) : undefined;
+    if (call && requestId === undefined) return this.respond(id, this.hookResult(PEER_TOOLS_REFUSAL));
+    if (call) return void this.askPersonal(requestId!, call, this.personal!);
     this.respond(frame.request_id, this.hookResult(allowed ? undefined : PEER_TOOLS_REFUSAL));
   }
 
@@ -252,11 +256,11 @@ class ClaudeStreamJsonSession implements LiveSession {
     this.respond(requestId, this.hookResult(!decision.approved ? decision.reason : stillOpen ? undefined : PEER_TOOLS_REFUSAL));
   }
 
-  private decide({ toolId, ...call }: PersonalHookCall, { approval, preapproved }: PersonalToolBinding,
+  private decide({ toolId, callId, ...call }: PersonalHookCall, { approval, preapproved }: PersonalToolBinding,
     context: PersonalToolContext, hints: ToolHints) {
-    return askPersonalToolApproval({ port: approval, call: { ...call, ...hints.get(toolId) }, context: {
+    return askPersonalToolApproval({ port: approval, call: { ...call, callId: callId ?? randomUUID(), ...hints.get(toolId) }, context: {
       ...context,
-      ...(preapproved ? { preapproved: () => preapproved({ executionId: call.callId, toolId, input: call.input }) } : {}),
+      ...(preapproved && callId ? { preapproved: () => preapproved({ executionId: callId, toolId, input: call.input }) } : {}),
     } });
   }
 
