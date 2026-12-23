@@ -67,7 +67,10 @@ function readableText({ html }: { html: string }, _options = {}): string {
 }
 
 function isHtmlBody(path: string, value: unknown): value is string {
-  return approvalArgumentKind({ path }) === 'body' && typeof value === 'string' && isHtml({ value });
+  // An explicitly named email body or HTML argument is meant to be read as
+  // prose. Generic message fields can contain markup the recipient needs verbatim.
+  const words = path.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase().split(/[^a-z0-9]+/);
+  return words.some(word => word === 'body' || word === 'html') && typeof value === 'string' && isHtml({ value });
 }
 
 /** An HTML message gets its words in the open, above the closed source. */
