@@ -92,12 +92,12 @@ export function formatChartValue(
 ): string {
   if (value == null) return '';
   if (typeof value !== 'number') return String(value);
-  // A spec-supplied notation wins over the call site's default (compact ticks, standard tooltips).
   if (format?.style === 'percent') {
     return new Intl.NumberFormat(format.locale ?? 'en-US', {
       style: 'percent', maximumFractionDigits: format.precision ?? 2,
     }).format(value);
   }
+  // A spec-supplied notation wins over the call site's default (compact ticks, standard tooltips).
   const effective = format?.notation ?? notation;
   return new Intl.NumberFormat(format?.locale ?? 'en-US', { notation: effective, maximumFractionDigits: fractionDigits({ precision: format?.precision, notation: effective }) }).format(value);
 }

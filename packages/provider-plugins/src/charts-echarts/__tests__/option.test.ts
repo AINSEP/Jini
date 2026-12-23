@@ -144,6 +144,14 @@ describe('ChartSpec to ECharts option', () => {
     expect(option(sales).tooltip.valueFormatter).toBeUndefined();
   });
 
+  it('formats fractional percentages in axis labels and tooltips without altering data', () => {
+    const fraction = 0.0312;
+    const result = option({ ...sales, data: [{ month: 'Jan', revenue: fraction }], format: { style: 'percent', locale: 'en-US' } });
+    expect(result.series[0]!.data).toEqual([fraction]);
+    expect(result.yAxis!.axisLabel.formatter!(fraction)).toBe('3.12%');
+    expect(result.tooltip.valueFormatter!(fraction)).toBe('3.12%');
+  });
+
   it('formats a scatter tooltip point as x then y with their own formats', () => {
     const result = option({ kind: 'scatter', categoryKey: 'x', series: [{ key: 'y' }], data: [{ x: 1, y: 2 }],
       axes: { x: { format: { locale: 'en-US', notation: 'compact' } } }, format: { locale: 'de-DE' } });
