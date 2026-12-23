@@ -665,7 +665,7 @@ describe('memoryRoutes — every route end to end on a route table', () => {
     const renamed = { ...entry, name: 'Renamed' };
     const notes = makeNoteStore({
       listEntries: vi.fn(async () => [renamed]),
-      readEntry: vi.fn(async () => renamed),
+      readEntry: vi.fn(async () => null),
       deriveId: () => renamed.id,
     });
     const deps = makeDeps({ notes });

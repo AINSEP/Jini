@@ -125,7 +125,7 @@ describe('the four actions', () => {
     const item = screen.getByTestId('conversation-delete-c2');
     expect(fireEvent.mouseDown(item)).toBe(false);
     fireEvent.click(item);
-    expect(props.onDelete).toHaveBeenCalledWith('c2');
+    await waitFor(() => expect(props.onDelete).toHaveBeenCalledWith('c2'));
   });
 
   it('does not delete when confirmation is declined', async () => {

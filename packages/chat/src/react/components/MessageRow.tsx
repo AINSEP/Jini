@@ -389,7 +389,9 @@ function stripOrderedArtifacts(blocks: readonly AssistantBlock[] | null, visible
     textParts.push(text);
     return text === block.text ? block : { ...block, text };
   });
-  return textParts.join('').trim() === visibleContent ? visible : null;
+  // The stored projection can insert paragraph separators where the blocks render a card.
+  const ordered = textParts.join('').replace(/\s/g, '');
+  return ordered === visibleContent.replace(/\s/g, '') ? visible : null;
 }
 
 /** Hooks AssistantMessageRow calls; defaults to the real ones, a test hands in fakes. */

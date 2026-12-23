@@ -30,32 +30,36 @@ export function PublishRunResult({ run, publishedLabel, linkLabel, linkHandle, c
   // FIRST regardless of `status` is what a naive `status === "errored" -> run.error` branch gets
   // wrong — verified live against a real triggered publish with no credential configured, which
   // settles to `status: "errored"` with a full `result.message`, not an empty `run.error`.
-  if (run.result?.ok === true) {
-    const { consentWarning, formsWarning } = run.result;
-    const warning = formsWarning?.message;
-    const link = (
-      <p className={classes.success}>
-        {publishedLabel}{" "}
-        <a
-          href={run.result.url}
-          target="_blank"
-          rel="noreferrer"
-          translate="no"
-          {...agentHandle({ handle: linkHandle }, { role: "link", label: linkLabel })}
-        >
-          {run.result.url}
-        </a>
-      </p>
-    );
-    // The publish succeeded; the warning sits under the link, styled as something to act on.
-    return <>
-      {link}
-      {consentWarning ? <p className="save-warning">{t(consentWarning)}</p> : null}
-      {warning ? <p className={classes.error} role="alert">{warning}</p> : null}
-    </>;
-  }
+  if (run.result?.ok === true) return <PublishSuccess {...{ result: run.result, publishedLabel, linkLabel, linkHandle, classes, t }} />;
   const message = run.result ? run.result.message : run.error;
   // A structured failure still announces an alert when its message is empty.
   if (run.result || message) return <p className={classes.error} role="alert">{message}</p>;
   return null;
+}
+
+function PublishSuccess({ result, publishedLabel, linkLabel, linkHandle, classes, t }:
+  Pick<PublishRunResultProps, 'publishedLabel' | 'linkLabel' | 'linkHandle' | 'classes'>
+  & { result: Extract<NonNullable<PublishRunResultProps['run']['result']>, { ok: true }>; t: Translate }) {
+  const { consentWarning, formsWarning } = result;
+  const warning = formsWarning?.message;
+  const link = (
+    <p className={classes.success}>
+      {publishedLabel}{" "}
+      <a
+        href={result.url}
+        target="_blank"
+        rel="noreferrer"
+        translate="no"
+        {...agentHandle({ handle: linkHandle }, { role: "link", label: linkLabel })}
+      >
+        {result.url}
+      </a>
+    </p>
+  );
+  // The publish succeeded; the warning sits under the link, styled as something to act on.
+  return <>
+    {link}
+    {consentWarning ? <p className="save-warning">{t(consentWarning)}</p> : null}
+    {warning ? <p className={classes.error} role="alert">{warning}</p> : null}
+  </>;
 }

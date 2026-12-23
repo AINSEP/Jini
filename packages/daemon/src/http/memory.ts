@@ -459,14 +459,18 @@ async function createMemoryEntry({ deps, input, replace }: { deps: MemoryRouteDe
     if (!replace) return { kind: 'exists' };
     return { kind: 'replaced', entry: await notes.upsertEntry({ dataDir, input: { ...input, id: existing.id } }) };
   }
-  return createLegacyMemoryEntry({ notes, dataDir, input });
+  return createLegacyMemoryEntry({ notes, dataDir, input, entries });
 }
 
-async function createLegacyMemoryEntry({ notes, dataDir, input }: { notes: MemoryNoteStore; dataDir: string; input: MemoryEntryInput }): Promise<MemoryCreateOutcome> {
+async function createLegacyMemoryEntry({ notes, dataDir, input, entries }: {
+  notes: MemoryNoteStore; dataDir: string; input: MemoryEntryInput; entries: readonly MemoryNoteEntrySummary[];
+}): Promise<MemoryCreateOutcome> {
   const derivedId = notes.deriveId?.(input);
   // If a store cannot tell us its default id, supply a fresh one so a renamed note is never the implicit target.
   const id = input.id ?? derivedId ?? `note_${randomUUID().replaceAll('-', '')}`;
-  if (await notes.readEntry({ dataDir, id })) return { kind: 'exists', reason: 'id-collision' };
+  if (entries.some(entry => entry.id === id) || await notes.readEntry({ dataDir, id })) {
+    return { kind: 'exists', reason: 'id-collision' };
+  }
   const entry = await notes.upsertEntry({ dataDir, input: derivedId === id ? input : { ...input, id } });
   return { kind: 'created', entry };
 }

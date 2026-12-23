@@ -576,16 +576,24 @@ async function upsertEntry(s: NoteStoreState, { dataDir, input }: { dataDir: str
   return finishEntryWrite(s, { dataDir, id, input }, optional);
 }
 
+function matchesNoteIdentity(note: NoteEntrySummary, input: Pick<NoteUpsertInput, 'name' | 'type'>): boolean {
+  return note.type === input.type && note.name === input.name;
+}
+
+async function findCreateTarget(s: NoteStoreState, { dataDir, id, input }: { dataDir: string; id: string; input: NoteUpsertInput }): Promise<NoteEntrySummary | null> {
+  const entries = await listEntries(s, { dataDir }, { strict: true });
+  // A renamed note keeps its original ID. Find the name first, then check the derived ID for collisions.
+  return entries.find(note => matchesNoteIdentity(note, input))
+    ?? await readEntry(s, { dataDir, id }, { strict: true });
+}
+
 async function createEntry(s: NoteStoreState, { dataDir, input }: { dataDir: string; input: NoteUpsertInput },
   { replace = false }: { replace?: boolean },
 ): Promise<{ kind: 'exists'; reason?: 'id-collision' } | { kind: 'created' | 'replaced'; entry: NoteEntry }> {
   const { type, name } = input;
   const id = checkedEntryId(s, input);
-  const entries = await listEntries(s, { dataDir }, { strict: true });
-  // A renamed note keeps its original ID. Find the name first, then check the derived ID for collisions.
-  const existing = entries.find(note => note.type === type && note.name === name)
-    ?? await readEntry(s, { dataDir, id }, { strict: true });
-  if (existing && (existing.type !== type || existing.name !== name)) return { kind: 'exists', reason: 'id-collision' };
+  const existing = await findCreateTarget(s, { dataDir, id, input });
+  if (existing && !matchesNoteIdentity(existing, { type, name })) return { kind: 'exists', reason: 'id-collision' };
   if (existing && !replace) return { kind: 'exists' };
   const target = { dataDir, id: existing?.id ?? id, input };
   if (!await writeEntryFile(s, target, { exclusive: !existing })) return { kind: 'exists' };

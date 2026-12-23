@@ -17,7 +17,7 @@ export function useAgentPluginUninstall({ port, controller }: { port: Port | und
   const [removed, setRemoved] = useState<{ port: Port; ids: ReadonlySet<string> }>();
   const active = useRef(false);
   const { locale, agentPlugins } = controller;
-  const removedIds = removed?.port === port ? removed?.ids : undefined;
+  const removedIds = port && removed?.port === port ? removed.ids : undefined;
 
   const request = (plugin: AgentPluginListRow) => {
     if (active.current || plugin.origin !== "operator-installed") return;
@@ -51,7 +51,7 @@ export function useAgentPluginUninstall({ port, controller }: { port: Port | und
   };
 
   // The host remains the owner of later toggle and install updates.
-  const rows = reloaded && reloaded.port === port && reloaded.before === agentPlugins ? reloaded.rows : agentPlugins;
+  const rows = uninstallRows({ reloaded, port, agentPlugins, removedIds });
   const onInstalled = (plugin: AgentPluginListRow) => {
     setReloaded(undefined);
     setRemoved(previous => {
@@ -63,10 +63,18 @@ export function useAgentPluginUninstall({ port, controller }: { port: Port | und
     controller.onInstalled(plugin);
   };
   return {
-    controller: { ...controller, onInstalled, agentPlugins: rows && removedIds ? rows.filter(row => !removedIds.has(row.pluginId)) : rows },
+    controller: { ...controller, onInstalled, agentPlugins: rows },
     request: port?.uninstallAgentPlugin ? request : undefined,
     pending, busyId, error, confirm, cancel: () => setPending(null),
   };
+}
+
+function uninstallRows({ reloaded, port, agentPlugins, removedIds }: {
+  reloaded: { port: Port; before: Rows; rows: AgentPluginListRow[] } | undefined;
+  port: Port | undefined; agentPlugins: Rows; removedIds: ReadonlySet<string> | undefined;
+}): Rows {
+  const rows = reloaded && reloaded.port === port && reloaded.before === agentPlugins ? reloaded.rows : agentPlugins;
+  return rows && removedIds ? rows.filter(row => !removedIds.has(row.pluginId)) : rows;
 }
 
 function uninstallFailureMessage(error: unknown, locale: string): string {
