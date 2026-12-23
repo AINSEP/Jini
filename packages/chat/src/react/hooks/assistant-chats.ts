@@ -1,3 +1,4 @@
+import { useBackgroundRunFinish } from './background-run-finish.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createConsoleLogger } from "@jini-ai/core/primitives";
 import type { ChatMessage } from "../../core/messages.js";
@@ -948,10 +949,11 @@ function useAssistantMessageChanges({ activeIdRef, flush, ensureConversationId, 
 
 function useAssistantChats(
   { port, ports, saveWithRetry }: { port: AssistantChatsPort; ports: AssistantChatsClientPorts; saveWithRetry: SaveWithRetry },
-  { lastConversation, pickConversation, onMessageSave }: UseAssistantChatsOptions = {},
+  { lastConversation, pickConversation, onMessageSave, backgroundRuns }: UseAssistantChatsOptions = {},
 ): UseAssistantChats {
   const state = useAssistantChatState(port, { ...(lastConversation === undefined ? {} : { lastConversation }) });
-  const { conversations, activeId, paneKey, initialMessages } = state;
+  const { conversations, activeId, paneKey, initialMessages, activeIdRef } = state;
+  const observeBackgroundRun = useBackgroundRunFinish({ port: backgroundRuns, activeIdRef, initialMessages, activeId });
   const list = useAssistantChatList(state);
   const select = useAssistantChatSelection(state);
   useRestoreAssistantChat({ ...state, refresh: list.refresh, select, pickConversation });
@@ -980,10 +982,14 @@ function useAssistantChats(
     create: (_required: Record<string, never>, _options: Record<string, never> = {}) => create(),
     remove: ({ id }: { id: string }, _options: Record<string, never> = {}) => remove(id),
     rename: ({ id, title }: { id: string; title: string }, _options: Record<string, never> = {}) => rename(id, title),
-    onMessagesChange: ({ messages }: { messages: ChatMessage[] }, _options: Record<string, never> = {}) => { fork.observeMessages(messages); onMessagesChange(messages); },
+    onMessagesChange: ({ messages }: { messages: ChatMessage[] }, _options: Record<string, never> = {}) => {
+      observeBackgroundRun(activeIdRef.current, messages);
+      fork.observeMessages(messages);
+      onMessagesChange(messages);
+    },
     ensureConversationId: (_required: Record<string, never>, _options: Record<string, never> = {}) => ensureConversationId(),
     persistUserTurn: ({ conversationId, message }: { conversationId: string; message: ChatMessage }, _options: Record<string, never> = {}) => persistUserTurn(conversationId, message),
-  }), [select, create, remove, rename, onMessagesChange, ensureConversationId, persistUserTurn, fork.observeMessages]);
+  }), [select, create, remove, rename, onMessagesChange, ensureConversationId, persistUserTurn, fork.observeMessages, observeBackgroundRun, activeIdRef]);
   return { conversations, activeId, paneKey, initialMessages, ...actions,
     onForkFromMessage: fork.onForkFromMessage, forkError: fork.error };
 }

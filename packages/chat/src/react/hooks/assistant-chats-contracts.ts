@@ -122,6 +122,16 @@ export interface MessageSaveReport {
 }
 
 export interface UseAssistantChatsOptions {
+  /** Watch known runs after their pane unmounts. Use the same run-status lookup as the chat transport.
+   * The client calls the host once for a terminal run while its conversation is off screen. */
+  backgroundRuns?: {
+    fetchRunStatus: import('../../core/transport.js').ChatTransport['fetchRunStatus'];
+    onRunFinished: (event: {
+      runId: string;
+      conversationId: string;
+      outcome: 'succeeded' | 'failed' | 'canceled';
+    }) => void;
+  };
   /** Reopens the remembered chat. */
   lastConversation?: import("./last-conversation-store.js").LastConversationStore;
   /** Chooses the chat to open when none is remembered. */
