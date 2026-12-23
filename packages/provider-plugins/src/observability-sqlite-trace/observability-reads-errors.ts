@@ -3,7 +3,8 @@
  * are built from at most `scanLimit` of the newest errors in the range.
  */
 import type {
-  ErrorGroupRow, ErrorGroupsQuery, ErrorOccurrenceRow, ErrorOccurrencesQuery, ErrorOrigin, ObservabilityRows,
+  ErrorGroupRow, ErrorGroupsQuery, ErrorLookup, ErrorLookupQuery, ErrorOccurrenceRow, ErrorOccurrencesQuery, ErrorOrigin,
+  ObservabilityRows,
 } from '@jini-ai/core/contracts/observability-module';
 import type { SqliteTraceRow } from './contract.js';
 import { errorGroup } from './error-facts.js';
@@ -33,11 +34,7 @@ function notOfOrigin({ excludeOrigins }: ErrorGroupsQuery, { tables }: ReadConte
   return { sql: 'f.origin IS NULL OR f.origin NOT IN (SELECT value FROM json_each(?))', params: [JSON.stringify(excludeOrigins)] };
 }
 
-function errorsNewestFirst(context: ReadContext, query: ErrorGroupsQuery): SqliteTraceRow[] {
-  const where = all([
-    within('e.occurred_at', query, context), ofVersion('e.launch_id', query, context), ofOrigin(query, context),
-    notOfOrigin(query, context),
-  ]);
+function selectErrors(context: ReadContext, where: Condition, limit: number): SqliteTraceRow[] {
   const facts = factSql(context);
   // `errors.code` arrived in the same schema version as `resource_samples`; an older file read before
   // a newer store has written to it has neither.
@@ -45,7 +42,20 @@ function errorsNewestFirst(context: ReadContext, query: ErrorGroupsQuery): Sqlit
   const version = context.hasLaunches ? '(SELECT app_version FROM launches l WHERE l.launch_id = e.launch_id)' : 'NULL';
   return context.query(`SELECT e.app, e.scenario, e."commit", e.error_id, e.operation, ${code}, e.message, e.trace_id, e.occurred_at, ${version} AS app_version, ${facts.columns}
     FROM errors e ${facts.join} WHERE ${where.sql} ORDER BY e.occurred_at DESC LIMIT ?`,
-  [...where.params, context.scanLimit + 1]);
+  [...where.params, limit]);
+}
+
+/** Lists and counts leave a self-test's rows out. A file written before the mark has none. */
+function notSelfTest({ query }: ReadContext): Condition | undefined {
+  return query("SELECT 1 FROM pragma_table_info('errors') WHERE name = 'self_test'").length === 0
+    ? undefined : { sql: 'e.self_test = 0', params: [] };
+}
+
+function errorsNewestFirst(context: ReadContext, query: ErrorGroupsQuery): SqliteTraceRow[] {
+  return selectErrors(context, all([
+    within('e.occurred_at', query, context), ofVersion('e.launch_id', query, context), ofOrigin(query, context),
+    notOfOrigin(query, context), notSelfTest(context),
+  ]), context.scanLimit + 1);
 }
 
 type Grouping = Pick<ErrorGroupRow, 'groupId' | 'groupedBy' | 'origin' | 'type' | 'code' | 'location'>;
@@ -123,6 +133,12 @@ function occurrenceRow(context: ReadContext, row: SqliteTraceRow): ErrorOccurren
     message: textOf(row.message), stack: stackOf(context, row), traceId: textOf(row.trace_id),
     appVersion: textOf(row.app_version),
   };
+}
+
+/** One saved error by its id, a self-test's included. */
+export function readError(context: ReadContext, { errorId }: ErrorLookupQuery): ErrorLookup {
+  const [row] = selectErrors(context, { sql: 'e.error_id = ?', params: [errorId] }, 1);
+  return { row: row === undefined ? null : occurrenceRow(context, row) };
 }
 
 /** The newest errors of one group. A group is worked out from each row, so this filters after reading. */

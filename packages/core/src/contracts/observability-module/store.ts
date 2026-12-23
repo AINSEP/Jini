@@ -56,6 +56,17 @@ export interface ResourceSeriesQuery extends ProcessQuery {
   readonly bucketMs: number;
 }
 
+export interface ErrorLookupQuery {
+  /** The incident id an app showed or returned, such as `ERR-1A2B-3C4D-5E6F-7A8B`. */
+  readonly errorId: string;
+}
+export interface ErrorLookup {
+  /** `null` when the store holds nothing under the id. */
+  readonly row: ErrorOccurrenceRow | null;
+  /** `false` when recording is off: the empty answer means nothing was measured. */
+  readonly recording?: boolean;
+}
+
 /** The same two flags as `TraceTimingsReport`. */
 export interface ObservabilityRows<Row> {
   readonly rows: readonly Row[];
@@ -77,6 +88,8 @@ export interface ObservabilityReader extends TraceTimingsReader {
   readonly readAiTotals?: ObservabilityRead<AiRunsQuery, AiTotalsRow>;
   readonly readErrorGroups?: ObservabilityRead<ErrorGroupsQuery, ErrorGroupRow>;
   readonly readErrorOccurrences?: ObservabilityRead<ErrorOccurrencesQuery, ErrorOccurrenceRow>;
+  /** One saved error by its own id, including a self-test's, which the lists leave out. */
+  readonly readError?: (query: ErrorLookupQuery) => Promise<ErrorLookup>;
   readonly readCrashes?: ObservabilityRead<ProcessQuery, ProcessCrashRow>;
   /** Single readings, for a short range. A row limit cuts a long one, so a chart uses the next read. */
   readonly readResourceSamples?: ObservabilityRead<ProcessQuery, ResourceSampleRow>;

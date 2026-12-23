@@ -67,6 +67,7 @@ export function errorStatement({ input, settings }: { input: TraceErrorRecord; s
   return upsert({ table: 'errors', conflictOn: ERROR_KEY,
     updateWhere: input.keepExisting ? '0' : 'errors.synthetic = 1 AND excluded.synthetic = 0', assign: RUN_TRACE_KEPT, row: {
     synthetic: input.synthetic ? 1 : 0,
+    self_test: input.selfTest ? 1 : 0,
     ...settings.tags, error_id: input.errorId, operation: mask({ text: input.operation, secrets }),
     label: optionalText(input.label, masked),
     level: optionalText(input.level, masked),

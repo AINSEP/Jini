@@ -142,7 +142,8 @@ function finishedPort(port: ObservabilityPort, sink: ExportSink): NonNullable<Ob
 }
 
 function offerError({ port, sink, text }: ExportingPortDependencies, { error, context }: ErrorReport): void {
-  if (sink.allowed() === undefined) return;
+  // A self-test's made-up error is never exported.
+  if (context.selfTest || sink.allowed() === undefined) return;
   const trace = context.trace ?? port.activeTraceIds?.();
   sink.offer(errorRecord(sink.base(), {
     ...errorLabels(error), ...exportedThrownText(text, { error, exactSecrets: context.exactSecrets }),

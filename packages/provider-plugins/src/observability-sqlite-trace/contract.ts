@@ -71,6 +71,8 @@ export interface TraceErrorRecord {
   readonly synthetic?: boolean | undefined;
   /** Save only when no error has this ID; a row already there is left as it is. */
   readonly keepExisting?: boolean | undefined;
+  /** A self-test's made-up error: saved marked, with no facts, so no list or count includes it. */
+  readonly selfTest?: boolean | undefined;
   readonly errorId: string;
   readonly operation: string;
   readonly label?: string | undefined;

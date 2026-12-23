@@ -204,6 +204,23 @@ async function ensureTurnColumns(db: SqliteTraceDatabase): Promise<void> {
   } });
 }
 
+async function lacksSelfTestMark(db: SqliteTraceDatabase): Promise<boolean> {
+  const columns = await db.query({ sql: 'PRAGMA table_info(errors)' });
+  return !columns.some(column => column.name === 'self_test');
+}
+
+// Additive with a default, so it needs no schema version bump either. Separate from `synthetic`, which
+// marks a placeholder that a real report may replace.
+async function ensureErrorColumns(db: SqliteTraceDatabase): Promise<void> {
+  if (!(await lacksSelfTestMark(db))) return;
+  await db.transaction({ work: async () => {
+    // Another process may have added it while this one waited for the write lock.
+    if (await lacksSelfTestMark(db)) {
+      await db.exec({ sql: 'ALTER TABLE errors ADD COLUMN self_test INTEGER NOT NULL DEFAULT 0 CHECK (self_test IN (0, 1))' });
+    }
+  } });
+}
+
 /** Runs the versioned migrations once per file, inside one transaction. */
 export async function migrate({ db }: { db: SqliteTraceDatabase }): Promise<void> {
   // Per-connection, not stored: two provider instances may open the same file.
@@ -217,6 +234,7 @@ export async function migrate({ db }: { db: SqliteTraceDatabase }): Promise<void
     await db.exec({ sql: `PRAGMA user_version = ${SCHEMA_VERSION}` });
   } });
   await ensureTurnColumns(db);
+  await ensureErrorColumns(db);
   // Additive and idempotent for files already on v1 as well as fresh installs.
   // Also repairs the index on a v2 file created before the session lookup was added.
   await db.exec({ sql: `CREATE INDEX IF NOT EXISTS runs_by_session

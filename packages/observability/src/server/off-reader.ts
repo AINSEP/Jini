@@ -9,6 +9,7 @@ export function createOffReader(_required: Record<string, never>): Required<Obse
     readAiRuns: none, readAiTotals: none, readErrorGroups: none, readErrorOccurrences: none, readCrashes: none, readResourceSamples: none,
     readResourceSeries: none, readFreezes: none, readJobs: none, readStartupSteps: none, readPagePaints: none,
     readPagePaintTotals: none,
+    readError: async () => ({ row: null, recording: false }),
     readJobTotals: async () => ({
       queued: 0, running: 0, stuck: null, oldestQueuedAt: null,
       succeeded: 0, failed: 0, canceled: 0, interrupted: 0, truncated: false, recording: false,

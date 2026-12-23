@@ -311,7 +311,8 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
   const factSettings = { ...signalSettings, appRoot: required.appRoot, minifiedOrigins: required.minifiedOrigins };
   const writeError = admit(ids.error, input => {
     // Read before queueing: the thrown value may change by the time the batch is written.
-    const facts = reportedErrorFacts(input, factSettings);
+    // A self-test's row is never grouped, so it stores no facts.
+    const facts = input.selfTest ? [] : reportedErrorFacts(input, factSettings);
     return queue.writeGroup(() => {
       const row = errorStatement({ input, settings });
       // The facts of a report that must not replace a row look for that row, so they run first.

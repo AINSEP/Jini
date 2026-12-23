@@ -5,7 +5,7 @@
 import type { ObservabilityReader } from '@jini-ai/core/contracts/observability-module';
 import { read, type ReadContext, type TraceObservabilitySource } from './observability-read-context.js';
 import { readAiRuns, readAiTotals } from './observability-reads-ai.js';
-import { readErrorGroups, readErrorOccurrences } from './observability-reads-errors.js';
+import { readError, readErrorGroups, readErrorOccurrences } from './observability-reads-errors.js';
 import { readJobs, readJobTotals } from './observability-reads-jobs.js';
 import {
   readCrashes, readFreezes, readPagePaints, readPagePaintTotals, readResourceSamples, readResourceSeries, readStartupSteps,
@@ -24,6 +24,7 @@ export function createTraceObservabilityReader(source: TraceObservabilitySource)
     readAiTotals: reading(readAiTotals),
     readErrorGroups: reading(readErrorGroups),
     readErrorOccurrences: reading(readErrorOccurrences),
+    readError: query => read(source, context => readError(context, query)),
     readCrashes: reading(readCrashes),
     readResourceSamples: reading(readResourceSamples),
     readResourceSeries: query => read(source, context => readResourceSeries(context, query)),

@@ -19,6 +19,10 @@ import { createOffReader } from './off-reader.js';
 import {
   createProcessWatch, type FreezeWatchOptions, type ProcessSamplingOptions, type ProcessWatch, type ProcessWatchHost,
 } from './process-watch.js';
+import { runObservabilitySelfTest } from './self-test.js';
+import type { ObservabilitySelfTestResult } from '../self-test-result.js';
+
+export type { ObservabilitySelfTestCheck, ObservabilitySelfTestResult } from '../self-test-result.js';
 
 export {
   InvalidObservabilityInterval, type FreezeWatchOptions, type ProcessSamplingOptions, type ProcessWatchHost,
@@ -68,6 +72,9 @@ export interface ObservabilityServer {
   readonly reader: ObservabilityReader;
   /** Absent when the store cannot save a crash before returning. */
   readonly fatal?: FatalCrashReporter;
+  /** Saves a made-up error, reads it back and checks it was masked. It sends nothing outside. Absent
+   * when the store cannot look one error up, which includes one that could not open. */
+  readonly selfTest?: () => Promise<ObservabilitySelfTestResult>;
   /** Absent when there is nothing this store can clear. */
   readonly clear?: (request: TraceClearRequest) => Promise<TraceClearResult>;
   /** Empty when the app passed no exporter, or export was never turned on. */
@@ -168,6 +175,14 @@ function storeAccess(store: ObservabilityStore | undefined): Pick<ObservabilityS
   };
 }
 
+function selfTestAccess(store: ObservabilityStore | undefined): Pick<ObservabilityServer, 'selfTest'> {
+  const readError = store?.timings?.readError?.bind(store.timings);
+  if (store === undefined || readError === undefined) return {};
+  // The store's own port: the recorder's also offers each error for export.
+  const reportError: ObservabilityPort['reportError'] = report => store.observability.reportError(report);
+  return { selfTest: () => runObservabilitySelfTest({ reportError, readError }) };
+}
+
 function watchFor(store: ObservabilityStore | undefined, options: ObservabilityServerOptions): ProcessWatch {
   return createProcessWatch(
     { signals: store?.signals, role: options.role ?? 'main' },
@@ -204,6 +219,7 @@ export function createObservabilityServer(
     recorder: recorderOver(store, watch, sending),
     ...storeAccess(store),
     ...exportAccess(sending),
+    ...selfTestAccess(store),
     close: async () => {
       watch.stop();
       await sending?.pipeline.close();

@@ -16,6 +16,7 @@ export * from './instrumentation.js';
 export * from './delivery.js';
 export { observabilityProviderContract } from './provider-contract.js';
 export type { TelemetryTestResult, TelemetryTestSignal } from './telemetry-test.js';
+export type { ObservabilitySelfTestCheck, ObservabilitySelfTestResult } from './self-test-result.js';
 
 export type { TrackerOptions, TrackerProviders } from "./tracker-types.js";
 export { createNoopTracker } from "./tracker-noop.js";

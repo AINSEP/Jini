@@ -112,6 +112,9 @@ export interface ErrorReport { error: unknown; context: {
  synthetic?: boolean;
  /** `incidentId` came from outside, such as a page: the report is saved only when nothing is saved under it. */
  keepExisting?: boolean;
+ /** A self-test's own made-up error. A store saves it marked, leaves it out of lists, counts and export,
+  * and still returns it to a lookup by its id. */
+ selfTest?: boolean;
  /** Private, in-process redaction input: exact values (a token the request carried) the adapter
   * blanks from the error before export. An adapter consumes it before projecting provider-bound
   * context and never serializes, logs or forwards the array itself. */

@@ -276,11 +276,13 @@ function errorReporter({ store, now, mint, scope }: {
   store: SqliteTraceStore; now: () => number; mint: MintId; scope: AsyncLocalStorage<TraceIds>;
 }): ObservabilityPort['reportError'] {
   return ({ error, context }: ErrorReport) => {
-    const trace = context.trace ?? scope.getStore();
+    // A self-test's error happened in nobody's trace, so it joins no timeline.
+    const trace = context.selfTest ? undefined : context.trace ?? scope.getStore();
     return store.recordError({
       errorId: context.incidentId ?? `local-${mintHex({ bytes: SPAN_ID_BYTES, mint })}`,
       synthetic: context.synthetic,
       keepExisting: context.keepExisting,
+      selfTest: context.selfTest,
       operation: context.operation, label: context.label, level: context.level,
       traceId: trace?.traceId, spanId: trace?.spanId,
       ...errorEvidence({ error, keepMessage: store.errorText === 'redacted' }),
