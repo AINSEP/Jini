@@ -247,3 +247,16 @@ test('delete hooks use the shell folder when it differs from the announced folde
   expect(requestApproval).toHaveBeenCalledOnce();
   expect(requestApproval.mock.calls[0]?.[0]).toMatchObject({ mode: 'targets', targets: [{ requestedPath: join(cwd, 'first') }] });
 });
+
+test('a native delete tool asks about its paths, and one without readable paths is refused unasked', async () => {
+  const requestApproval = vi.fn(async () => ({ approved: false, reason: 'Keep it' }));
+  const { hook, answer } = await openTurn(undefined, [], { requestApproval });
+  await hook('delete_file', { file_path: 'package.json' }, { requestId: 'named' });
+  await vi.waitFor(() => expect(answer('named')?.hookSpecificOutput?.permissionDecisionReason).toContain('Keep it'));
+  expect(requestApproval.mock.calls[0]).toMatchObject([{ mode: 'targets', targets: [{ source: { kind: 'native', tool: 'delete_file' } }] }, { turnId: 'run-1' }]);
+  await hook('remove_paths', { paths: [7] }, { requestId: 'unreadable' });
+  await vi.waitFor(() => expect(answer('unreadable')?.hookSpecificOutput?.permissionDecision).toBe('deny'));
+  expect(requestApproval).toHaveBeenCalledOnce();
+  await hook('Read', { file_path: 'package.json' }, { requestId: 'read' });
+  expect(answer('read')).toEqual({});
+});

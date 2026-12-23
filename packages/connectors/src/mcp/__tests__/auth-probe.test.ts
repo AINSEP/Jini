@@ -16,9 +16,14 @@ function probe(fetchFn: () => Promise<Response>, overrides: Partial<ProbeConnect
 }
 
 describe('probeConnectorAuth', () => {
-  it('reads an event stream from its header alone, as a server without sign-in', async () => {
-    // The body never ends; reading it would hang the check.
-    const endless = new ReadableStream<Uint8Array>({ pull: () => new Promise(() => undefined) });
+  it('stops reading an event stream at its initialize result, as a server without sign-in', async () => {
+    const reply = JSON.stringify({ jsonrpc: '2.0', id: 1, result: {
+      protocolVersion: '2025-06-18', capabilities: {}, serverInfo: { name: 'docs', version: '1' } } });
+    // The body never ends; reading it would hang the check, so the probe must stop at the result.
+    const endless = new ReadableStream<Uint8Array>({
+      start: controller => controller.enqueue(new TextEncoder().encode(`data: ${reply}\n\n`)),
+      pull: () => new Promise(() => undefined),
+    });
     const { result, discoverResourceMetadata } = probe(answer(endless, { headers: { 'content-type': 'text/event-stream' } }));
     await expect(result).resolves.toBe('none');
     expect(discoverResourceMetadata).not.toHaveBeenCalled();
