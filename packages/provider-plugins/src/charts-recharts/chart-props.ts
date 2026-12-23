@@ -1,5 +1,5 @@
 /** Pure translation of a generic chart spec into the props the Recharts chart components take. */
-import { chartColumnValue, formatChartColumn, type ChartSpec, type ChartValue } from '@jini-ai/core/contracts/charts';
+import { chartColumnValue, chartPlotSpec, formatChartColumn, type ChartSpec, type ChartValue } from '@jini-ai/core/contracts/charts';
 import type { CartesianChartProps, ChartNumberFormat } from './chart-config.js';
 
 /** `{ [key]: value }`, or nothing when the value is absent (`exactOptionalPropertyTypes` forbids explicit undefined). */
@@ -35,7 +35,8 @@ export function pieSlices(spec: ChartSpec): { name: string; value: number }[] {
 }
 
 /** Props for bar and line: every series plus the axis titles the spec supplied. */
-export function cartesianChartProps(spec: ChartSpec): CartesianChartProps {
+export function cartesianChartProps(source: ChartSpec): CartesianChartProps {
+  const spec = chartPlotSpec({ spec: source });
   return {
     ...sharedChartProps(spec), data: cartesianRows(spec), series: spec.series,
     ...optionalProp('xAxisLabel', spec.axes?.x?.label), ...optionalProp('yAxisLabel', spec.axes?.y?.label),

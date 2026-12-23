@@ -114,6 +114,34 @@ function chartDate(value: ChartValue): number | null {
   return Number.isFinite(timestamp) ? timestamp : null;
 }
 
+/** Percent series declared on different scales share one value axis, so they are all plotted as
+ * fractions: cells and column meaning are rescaled together. Any other spec is returned unchanged. */
+export function chartPlotSpec({ spec }: { spec: ChartSpec }): ChartSpec {
+  const keys = spec.series.map(({ key }) => key).filter((key) => key !== spec.categoryKey);
+  const whole = keys.filter((key) => percentScale(spec, key) === 'whole');
+  if (whole.length === 0 || !keys.some((key) => percentScale(spec, key) === 'fraction')) return spec;
+  return {
+    ...spec,
+    data: spec.data.map((row) => ({ ...row, ...Object.fromEntries(whole.flatMap((key) => fractionCell(row, key))) })),
+    columns: { ...spec.columns, ...Object.fromEntries(whole.map((key) => [key, fractionColumn(chartColumn(spec, key))])) },
+  };
+}
+
+function percentScale(spec: ChartSpec, key: string): 'fraction' | 'whole' | undefined {
+  const meaning = chartColumn(spec, key)?.meaning;
+  return meaning?.kind === 'percent' ? meaning.scale : undefined;
+}
+
+function fractionColumn(column: ChartColumn | undefined): ChartColumn {
+  return { ...column, meaning: { kind: 'percent', scale: 'fraction' } };
+}
+
+/** Only numbers are rescaled; a missing cell keeps its column's missing rule. */
+function fractionCell(row: Record<string, ChartValue>, key: string): [string, number][] {
+  const value = Object.hasOwn(row, key) ? row[key] : undefined;
+  return typeof value === 'number' ? [[key, value / 100]] : [];
+}
+
 /** Explicit meaning for a shared value axis only when every series declares the same unit. */
 export function chartValueAxisKey({ spec }: { spec: ChartSpec }): string | undefined {
   const first = spec.series[0];

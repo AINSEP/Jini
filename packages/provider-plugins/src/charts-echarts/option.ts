@@ -1,4 +1,4 @@
-import { chartColumnValue, chartValueAxisKey, formatChartColumn } from '@jini-ai/core/contracts/charts';
+import { chartColumnValue, chartPlotSpec, chartValueAxisKey, formatChartColumn } from '@jini-ai/core/contracts/charts';
 /** Pure ChartSpec → ECharts option mapping. No DOM and no ECharts runtime, so every kind is unit-testable. */
 import type { EChartsCoreOption } from 'echarts/core';
 import type { BarSeriesOption, LineSeriesOption, PieSeriesOption, ScatterSeriesOption } from 'echarts/charts';
@@ -292,6 +292,6 @@ export function buildEChartsOption({ spec }: { spec: ChartSpec }, _options: Reco
     title: { show: false, text: chartTitle({ spec }) },
     textStyle: { color: TEXT_COLOR },
     legend: legendOption({ names: paletteNames({ spec }) }),
-    ...(isPartToWhole({ kind: spec.kind }) ? partToWholeOption({ spec }) : axisOption(spec)),
+    ...(isPartToWhole({ kind: spec.kind }) ? partToWholeOption({ spec }) : axisOption(chartPlotSpec({ spec }))),
   };
 }

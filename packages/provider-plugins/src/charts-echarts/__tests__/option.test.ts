@@ -211,3 +211,14 @@ it('uses explicit currency and date meanings with missing points in a one-row se
   expect(generated.yAxis?.axisLabel.formatter?.(-12.5)).toBe('-$12.50');
   expect(generated.series[0]?.tooltip?.valueFormatter?.(-12.5)).toBe('-$12.50');
 });
+
+it('plots percent series declared on different scales on one scale', () => {
+  const generated = option({
+    kind: 'bar', categoryKey: 'month', series: [{ key: 'part' }, { key: 'share' }],
+    data: [{ month: 'Jan', part: 0.5, share: 50 }], format: { locale: 'en-US' },
+    columns: { part: { meaning: { kind: 'percent', scale: 'fraction' } }, share: { meaning: { kind: 'percent', scale: 'whole' } } },
+  });
+  expect(generated.series.map(series => series.data)).toEqual([[0.5], [0.5]]);
+  expect(generated.yAxis?.axisLabel.formatter?.(0.5)).toBe('50%');
+  expect(generated.series[1]?.tooltip?.valueFormatter?.(0.5)).toBe('50%');
+});
