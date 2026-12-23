@@ -240,8 +240,8 @@ own databases.
 
 | Table | Fields |
 |---|---|
-| `runs` | trace, run, agent and session ids; parent trace and span ids; provider; model; start and end time; outcome; error code; input character count; the run's `tags`; turn, tool call and tool error counts; input and output tokens; cost |
-| `turns` | trace and turn ids; index; start and end time; model; input, output and reasoning character counts; input, output, cache read, cache write and reasoning tokens; cost and its source; time to first token; stop reason; error code; tool call count; host-measured payload sizes |
+| `runs` | trace, run, agent and session ids; parent trace and span ids; provider; model; start and end time; outcome; error code; input character count; the run's `tags`; turn, tool call and tool error counts; input and output tokens |
+| `turns` | trace and turn ids; index; start and end time; model; input, output and reasoning character counts; input, output, cache read, cache write and reasoning tokens; time to first token; stop reason; error code; tool call count; host-measured payload sizes |
 | `tool_calls` | trace, turn, tool call, bridge and delegated tool-use ids; tool name; input and output character and byte counts; image count and bytes; error and abandoned flags; error class; failure stage; start and end time |
 | `spans` | span, trace and parent ids; kind; name; start and end time; outcome; failed flag; error type (the error's `name`); attributes (below) |
 | `errors` | error id; operation; label; level; trace and span ids; the error's type and code in place of its message; the code locations of its stack; the attributes the caller passed; time; placeholder flag |
@@ -258,7 +258,7 @@ Span attributes, by kind of work:
   passes `unmatched`), route pattern, status, request id, query count and query time
 - database query: system, operation, table, SQLite result codes
 - outbound call: method, scheme, host, port, status
-- agent run: run id, agent name, conversation id, status, token counts, cost
+- agent run: run id, agent name, conversation id, status, token counts
 - `trackOperation`, `recordFinished` (including browser events) and `recordBudget`:
   whatever names and attributes the caller passes
 

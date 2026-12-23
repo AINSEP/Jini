@@ -256,8 +256,9 @@ address with a user name, password, query string or fragment is refused.
 
 - Export records have no field for a message, prompt or contact, but a type cannot stop someone putting
   such text into a name. The code that builds them needs tests for that.
-- The module reports tokens and no cost. The older `AiTraceTotals.costUsd` and agent-run `costUsd` are
-  unchanged, and the module does not read them.
+- The module reports tokens and no cost. The older `AiTraceTotals.costUsd` and agent-run `costUsd` types are
+  unchanged; the browser route and the SQLite trace no longer keep them, and the trace's `cost_usd` and
+  `cost_source` columns stay empty.
 - Nothing in this repository records the largest item shown, the interaction delay or the layout shift of a page
   yet. `PagePaintSignal` is the place for them.
 - Approval waiting time is not measured yet either. The approval code knows which runs are waiting, but keeps no

@@ -57,3 +57,17 @@ it('masks a frame location while its scheme still marks the credentials', () => 
   expect(facts.locations).toHaveLength(1);
   expect(facts.stack).not.toContain('hunter2');
 });
+
+it('keeps token counts and no cost', async () => {
+  using memory = openTestTraceDatabase();
+  const db = { ...memory.db, close: () => {} };
+  const store = createSqliteTraceStore({ open: () => db, path: ':memory:', tags });
+  store.recordAiTrace({ event: {
+    kind: 'run_finished', traceId: 'run', at: 2, outcome: 'succeeded', error: null,
+    totals: { turns: 1, toolCalls: 0, toolErrors: 0, inputTokens: 5, outputTokens: 7, costUsd: 0.5 },
+  } });
+  await store.flush({});
+
+  expect(await db.query({ sql: 'SELECT input_tokens, cost_usd FROM runs' })).toEqual([{ input_tokens: 5, cost_usd: null }]);
+  await store.close({});
+});

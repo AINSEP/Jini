@@ -75,7 +75,7 @@ function modelTurn({ event, settings }: { event: AiTraceModelTurn; settings: AiT
     reasoning_chars: reasoning.chars, reasoning_text: reasoning.text,
     input_tokens: usage.inputTokens, output_tokens: usage.outputTokens,
     cache_read_tokens: usage.cacheReadTokens, cache_write_tokens: usage.cacheWriteTokens,
-    reasoning_tokens: usage.reasoningTokens, cost_usd: event.costUsd, cost_source: event.costSource,
+    reasoning_tokens: usage.reasoningTokens,
     ttft_ms: event.ttftMs, stop_reason: event.stopReason === null ? null : mask({ text: event.stopReason, secrets: settings.secrets }),
     error_message: errorText({ message: event.error, label: 'model_error', settings }), error_code: errorCode({ code: event.errorCode, settings }),
     tool_call_count: event.toolCallCount ?? null,
@@ -117,7 +117,7 @@ function runFinish({ event, settings }: { event: AiTraceRunFinished; settings: A
     ...settings.tags, trace_id: event.traceId, ended_at: event.at, outcome: event.outcome,
     error_message: errorText({ message: event.error?.message ?? null, label: 'run_error', settings }), error_code: errorCode({ code: event.error?.code, settings }),
     turns: event.totals.turns, tool_calls: event.totals.toolCalls, tool_errors: event.totals.toolErrors,
-    input_tokens: event.totals.inputTokens, output_tokens: event.totals.outputTokens, cost_usd: event.totals.costUsd,
+    input_tokens: event.totals.inputTokens, output_tokens: event.totals.outputTokens,
   } });
 }
 
