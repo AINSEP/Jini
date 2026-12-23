@@ -27,6 +27,24 @@ describe('@jini-ai/core — redact — where a URL ends', () => {
   });
 });
 
+describe('@jini-ai/core — redact — a URL password with other text after it', () => {
+  const masked = '[REDACTED:url_credentials]';
+  it.each([
+    { input: '{"db":"https://alice:s3cr3tpw@localhost","email":"bob@corp.io"}', secrets: ['s3cr3tpw'], expected: `{"db":"https://${masked}@localhost","email":"[REDACTED:email]"}` },
+    { input: String.raw`{\"db\":\"https://alice:s3cr3tpw@localhost\",\"email\":\"bob@corp.io\"}`, secrets: ['s3cr3tpw'], expected: String.raw`{\"db\":\"https://[REDACTED:url_credentials]@localhost\",\"email\":\"[REDACTED:email]\"}` },
+    { input: '{"db":"postgres://alice:s3cr3tpw@db:5432","email":"bob@corp.io"}', secrets: ['s3cr3tpw'], expected: `{"db":"postgres://${masked}@db:5432","email":"[REDACTED:email]"}` },
+    { input: '{"db":"https://alice:s3(ret$pw!@db.internal","email":"bob@corp.io"}', secrets: ['s3(ret$pw!'], expected: `{"db":"https://${masked}@db.internal","email":"[REDACTED:email]"}` },
+    { input: 'https://first.last:12345,abc!SECRET!@db.internal', secrets: ['12345', 'SECRET'], expected: `https://${masked}@db.internal` },
+    { input: "https://alice:pa',SECRET@host.example", secrets: ['SECRET'], expected: `https://${masked}@host.example` },
+    { input: 'https://a:first-pw@one.example,https://b:second-pw@two.example', secrets: ['first-pw', 'second-pw'], expected: `https://${masked}@one.example,https://${masked}@two.example` },
+    { input: '{"url":"https://example.com:8080","email":"alice@corp.io"}', secrets: ['alice@corp.io'], expected: '{"url":"https://example.com:8080","email":"[REDACTED:email]"}' },
+  ])('hides the secret in $input', ({ input, secrets, expected }) => {
+    const output = mask(input);
+    for (const secret of secrets) expect(output).not.toContain(secret);
+    expect(output).toBe(expected);
+  });
+});
+
 describe('@jini-ai/core — redact — long numbers', () => {
   it('keeps sizes, limits and times readable', () => {
     const input = 'max 2147483647 size 4294967296 quota 10737418240 total 10000000000 at 1700000000000000 ns 1700000000000000000';

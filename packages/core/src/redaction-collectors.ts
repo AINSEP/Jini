@@ -1,5 +1,5 @@
 import { SECRET_SHAPE_PATTERNS } from './secret-shapes.js';
-import { PATTERNS, CATEGORY, CARD_CANDIDATE, API_KEY_HEADER, API_KEY_QUERY, SHORT_BEARER_RE, NON_BEARER_AUTH_RE, CUSTOM_AUTH_HEADER_RE, COOKIE_HEADER_RE, PROVIDER_API_KEY_QUERY, URL_CREDENTIALS_RE, HTTP_URL_PATH_RE, URL_PATH_CREDENTIAL_RE, SIGNED_QUERY_RE, URL_SECRET_PARAM_RE, LABELED_URL_PARAM_NAME_RE, OPAQUE_TOKEN_RE, NON_SECRET_TOKEN_RE, EPOCH_TIME_RE, NO_AREA_CODE_RE, ENCODED_URL_CREDENTIALS_RE, CLOSED_STRING_RE, URL_DELIMITER_RE, COMPLETE_AUTHORITY_RE, isMaskedValue, type SecretRedactionPattern, type SecretRedactionOptions } from './redaction-patterns.js';
+import { PATTERNS, CATEGORY, CARD_CANDIDATE, API_KEY_HEADER, API_KEY_QUERY, SHORT_BEARER_RE, NON_BEARER_AUTH_RE, CUSTOM_AUTH_HEADER_RE, COOKIE_HEADER_RE, PROVIDER_API_KEY_QUERY, URL_CREDENTIALS_RE, HTTP_URL_PATH_RE, URL_PATH_CREDENTIAL_RE, SIGNED_QUERY_RE, URL_SECRET_PARAM_RE, LABELED_URL_PARAM_NAME_RE, OPAQUE_TOKEN_RE, NON_SECRET_TOKEN_RE, EPOCH_TIME_RE, NO_AREA_CODE_RE, ENCODED_URL_CREDENTIALS_RE, CLOSED_STRING_RE, BARE_DELIMITER_RE, COMPLETE_HOST_RE, COMPLETE_AUTHORITY_RE, isMaskedValue, type SecretRedactionPattern, type SecretRedactionOptions } from './redaction-patterns.js';
 import { collectMatches, trailingValue, type Span, type AddSpan, type SpanPass } from './redaction-spans.js';
 import { collectLabeledSecrets, collectEmptyQuotedAssignments } from './redaction-labels.js';
 import { collectExactSecrets } from './redaction-exact-secrets.js';
@@ -98,10 +98,11 @@ function collectUrlCredentials(pass: SpanPass): void {
   collectMatches({
     pass, regex: URL_CREDENTIALS_RE,
     spanOf: (match, index) => {
-      const userinfo = match[1] ?? '';
-      if (isMaskedValue({ value: userinfo }) || runsPastUrl({ userinfo })) return undefined;
-      const end = index + match[0].length - '@'.length;
-      return { start: end - userinfo.length, end, category: CATEGORY.urlCredentials };
+      const matched = match[1] ?? '';
+      const userinfo = matched.slice(0, userinfoLength({ matched }));
+      if (userinfo === '' || isMaskedValue({ value: userinfo })) return undefined;
+      const start = index + match[0].length - '@'.length - matched.length;
+      return { start, end: start + userinfo.length, category: CATEGORY.urlCredentials };
     },
   });
   collectMatches({
@@ -117,12 +118,27 @@ function collectUrlCredentials(pass: SpanPass): void {
   collectMatches({ pass, regex: SIGNED_QUERY_RE, spanOf: trailingValue({ category: CATEGORY.signedQuery, group: 2 }) });
 }
 
-/** True when the text before `@` is not one URL's userinfo (see {@link CLOSED_STRING_RE}). */
-function runsPastUrl({ userinfo }: { userinfo: string }): boolean {
-  if (CLOSED_STRING_RE.test(userinfo)) return true;
-  const delimiter = userinfo.search(URL_DELIMITER_RE);
-  if (delimiter < 0 || /["']/.test(userinfo[delimiter]!)) return false;
-  return COMPLETE_AUTHORITY_RE.test(userinfo.slice(0, delimiter));
+/** How much of a `URL_CREDENTIALS_RE` match is userinfo: none when the `@` it reached belongs to
+ * later text, all of it when that cannot be told (see {@link CLOSED_STRING_RE}). */
+function userinfoLength({ matched }: { matched: string }): number {
+  const closed = matched.search(CLOSED_STRING_RE);
+  if (closed < 0) return startsWithHost({ matched }) ? 0 : matched.length;
+  const url = withoutTrailingEscapes({ text: matched.slice(0, closed) });
+  const at = url.lastIndexOf('@');
+  if (at >= 0) return at;
+  return COMPLETE_AUTHORITY_RE.test(url) ? 0 : matched.length;
+}
+
+function startsWithHost({ matched }: { matched: string }): boolean {
+  const delimiter = matched.search(BARE_DELIMITER_RE);
+  return delimiter >= 0 && COMPLETE_HOST_RE.test(matched.slice(0, delimiter));
+}
+
+/** Drops the `\\` that escaped a closing quote. A loop, since an anchored pattern is quadratic here. */
+function withoutTrailingEscapes({ text }: { text: string }): string {
+  let end = text.length;
+  while (end > 0 && text[end - 1] === '\\') end -= 1;
+  return text.slice(0, end);
 }
 
 function collectUrlPathCredentials({ text, add }: SpanPass): void {

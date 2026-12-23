@@ -237,11 +237,14 @@ export const URL_CREDENTIALS_RE = /(?:\\?\/){2}([^/\s?#]+)@/g;
 // The same userinfo in a percent-encoded URL (`https%3A%2F%2Fuser%3Apw%40host`), read up to the
 // last `%40` before the next encoded delimiter; a scan never passes the next `%2F`.
 export const ENCODED_URL_CREDENTIALS_RE = /%2F%2F((?:(?!%(?:2F|3F|23))[^/\s?#&"'<>,{}])+)%40/gi;
-// Where a match of `URL_CREDENTIALS_RE` has run out of its URL into the text after it: a quote that
-// closes a string (`"https://a.example","email":"b@c.example"`), or a `,` `{` `}` after a complete
-// host. A password may hold those characters, so on their own they do not end the userinfo.
-export const CLOSED_STRING_RE = /["'][,}\]);>]/;
-export const URL_DELIMITER_RE = /["',{}]/;
+// `URL_CREDENTIALS_RE` runs to the last `@`, which can belong to the text after the URL
+// (`"https://a.example","email":"b@c.example"`). A password may hold quotes, commas and braces, so
+// the URL counts as ended only at a quote that closes a JSON string or a group (a quote and comma
+// must be followed by the next value), or at `,` `{` `}` after a host without a port
+// (`name:12345,rest@host` is a user and a password). What cannot be told apart is masked.
+export const CLOSED_STRING_RE = /["'](?:[}\]);>]|,(?=\\{0,8}["'{[]))/;
+export const BARE_DELIMITER_RE = /[,{}]/;
+export const COMPLETE_HOST_RE = /^(?:[\w-]+(?:\.[\w-]+)+|localhost|\[[\dA-Fa-f:.]+\])$/;
 export const COMPLETE_AUTHORITY_RE = /^(?:[\w-]+(?:\.[\w-]+)+|localhost|\[[\dA-Fa-f:.]+\])(?::\d{1,5})?$/;
 // A labeled path segment can carry credentials as well. Scan the URL path independently so
 // ordinary file paths and query values do not acquire the path's credential labels.
