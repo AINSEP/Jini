@@ -1,3 +1,15 @@
+## 0.7.47
+
+- A media file is no longer left half written when a write fails, for example on a full disk, and replacing a file can no longer destroy the old one. Backups skip the temporary files used while writing.
+
+- The local object store no longer leaves a partial file, or destroys the old one, when a write fails.
+
+- The `error` of an `execFileBuffered` result now types `code`, `killed` and `signal`, which Node already sets on it, so callers no longer cast to read why a command failed.
+
+- New `@jini-ai/platform/http/public-image`: `fetchPublicImage` downloads a public https image with every redirect and connection checked, a size and time limit, and the type read from the first bytes (PNG, JPEG, GIF, WebP). Refusals are `PublicImageError` with a code and a plain sentence.
+
+- Add `StorageFullError` (507, `INSUFFICIENT_STORAGE`, free and needed MB) and `assertFreeDiskSpace` in `@jini-ai/platform/fs`. `DatabaseDiskSpaceError` now extends it; its name, code, status and message are unchanged. `StorageFullError` also takes an optional `cause`, and `freeBytes` may be omitted when unknown; the message then leaves it out.
+
 ## 0.7.29
 
 - Fix S3 request body typing for DOM and Node `RequestInit` with `exactOptionalPropertyTypes`. Assign the body only when present, preserving the request behavior (#117).

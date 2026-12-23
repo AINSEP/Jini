@@ -1,3 +1,7 @@
+## 0.7.47
+
+- The bundled guides now require Orc-BASH for every feature in React and Expo apps, in one `core/<feature>/` layout shared by web and phone.
+
 ## 0.7.45
 
 - Refresh the bundled Office and Spreadsheets entries for the shared file lists, live spreadsheet updates and UTF-16 text.

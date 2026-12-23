@@ -1,3 +1,43 @@
+## 0.7.47
+
+- Keep accepting chat uploads when the attachment folder is removed while the daemon is running. The record folder is created again, private to the user, instead of every upload failing with a 500 until a restart.
+
+- The close-live-chat route also takes `chatIds`, `principalId` or `everyone: true`. Closing another person's chats is refused unless the host supplies `canCloseOthers`. A `principalId` in the body is now read, where it used to be ignored. `@jini-ai/daemon` exports `toLegacyWarmPeerRecord` for hosts that keep the older peer-turn record shape.
+
+- A run you cancelled no longer ends with the turn-cap reason, so it is not offered as one to continue.
+
+- A CLI run that reaches its turn cap before producing any text or tool activity is no longer failed with an empty-output error. It ends like other capped runs, with the `max_tool_turns` reason.
+
+- A run stopped by the inactivity watchdog now also stops the agent CLI and the processes it started.
+
+- The "Invalid command arguments" message now names the first three bad fields and what is wrong with each, then "And N more.". Received values are not included. `commandIssueSummary` is exported from `@jini-ai/core`.
+
+- A live chat no longer restarts its agent process when a message carries an image. Each chat has one attachment folder, granted on every turn, and a turn's images are copied into it. The copies are removed when the turn ends, or when the process stops for the turn that started it. No chat is granted another chat's folder. The shared parent folder is removed by `closeLiveChats({ shutdown: true })`, and folders left by processes that ended without it are swept when the next executor with live chat starts.
+
+- `liveChat: false` on a run says it is not a live chat, so it never counts as a principal. A second principal no longer cuts off turns that are still running: Always on turns off at once, and each process stops after its turn. A `createHost` turn that has a session id but no conversation now uses the host's principal, so it no longer turns Always on off.
+
+- When a chat's live agent process does not start, the message now runs as a one-shot process, with a status line giving the reason, instead of failing. Hosts still on the deprecated warm-chat option keep the old failure.
+
+- The `live_chat_status` event of an awake live chat now carries the `model` and `effort` the CLI process launched with, so a host can show what was used.
+
+- A page action refused because no tab is bound to the run now uses the host's wording from `createLostFrontendBindings().wrap`: the lost-binding message, or `frontend_disconnected (retryable)`. The refusal explanation also survives a copied descriptor. The call is still refused. Hosts using `createFrontendControl` and `wrap` need both packages updated. An empty or non-string bind token now counts as no token, so it reads as a disconnected tab and not as a lost binding.
+
+- A run that only needs consent for CLI tools now fails with `NATIVE_TOOL_APPROVAL_REQUIRED` (it was `NATIVE_TOOL_POLICY_UNSUPPORTED`) and carries the tool keys in `error.details.keys`. The run still does not start.
+
+- A failed OpenCode run now says why (usage limit, empty balance, sign-in) when OpenCode wrote the reason only to its own log.
+
+- Recorded tool results now have credentials masked. The result the model receives and personal data such as email addresses are unchanged.
+
+- Retired runtime ids are listed once, behind `isRetiredAgentId`, which the chat picker and the agent routes share.
+
+- `GET /api/runs` accepts `limit` (1 to 1000) and `order` (`newest` or `oldest`). Requests with neither get the same list as before.
+
+- `runRoutes` takes an optional `requireAuth` hook that is checked before every run route, and passes the caller it returns to `onStarted` as `caller`.
+
+- `lifecycle.start()` takes optional `watchdog` settings: a separate startup limit, a filter for what counts as activity, a pause while the run waits for input, an idle warning that clears on activity, and success for a run that times out after reporting its final usage. Without them the inactivity timeout behaves as before.
+
+- Files dropped inside folders now keep their relative path through upload and claim (`relativePath`), so same-named files stay apart. The upload route refuses absolute paths, `..` segments and control characters.
+
 ## 0.7.45
 
 - Report a lost Claude, Codex or OpenCode CLI session as `details.kind: 'resume_failed'` on the run error, the kind ACP agents already use. Agent definitions can classify it with `isLostSessionError`.

@@ -1,3 +1,13 @@
+## 0.7.47
+
+- Stop charts from cutting off the first digit of value axis numbers.
+
+- The SQLite trace observability provider takes `recordDbQueries`: `failed`, or a number of milliseconds to record failed queries and slower ones. Other database queries are never written. The default records all of them.
+
+- SQLite traces with `capture` set to `metadata` or `off` no longer hold error messages. A reported error keeps its type, code, ids and code locations, including those of its causes. To keep redacted messages as before, set the new `errorText` setting to `redacted`. `full` capture is unchanged.
+
+- Fix SQLite trace retention freezing the process once the trace file passed its size limit. Old rows are now found through new time indexes (added to existing trace files the first time they are opened), outside the write transaction, in short passes that back off, so other processes sharing the file are no longer locked out for seconds at a time.
+
 ## 0.7.44
 
 - `openDefaultLocalTrace` accepts `retention: false` (keep every record) and an `onFailure` callback; the README now says bundled apps must declare `better-sqlite3`.

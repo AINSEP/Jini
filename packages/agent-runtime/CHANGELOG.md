@@ -1,3 +1,25 @@
+## 0.7.47
+
+- An ACP agent failure now shows the reason the CLI gave, not only "Internal error".
+
+- Antigravity: the offline model list now includes Gemini Neon, Carbon, Helium and Hydrogen, and XHigh is an effort level instead of a separate model.
+
+- A failed CLI `--help` capability probe is no longer permanent. One slow or failed start turned the CLI's optional flags off until the process restarted. The run that hits the failure still runs without them; a later run probes again after a delay that doubles from 5 seconds to 10 minutes. A flag the CLI does not list stays cached as before. Each failed probe is now reported with the agent id, the reason (timeout, exit code or spawn error) and a redacted detail, through the optional `onCapabilityProbeFailure` of `createNativeAgentRuntime` / `createHostedAgentRuntime`. The server preset logs it as a warning.
+
+- An unanswered delete approval card is now reported as `EXPIRED` ("The approval card expired before anyone answered. Ask again.") instead of `DENIED`. Nothing is deleted. Visible change: `DeleteApprovalError['code']` and delete outcomes can now carry `EXPIRED`. A port reports it with `expired: true` or `reason: 'expired'` on its decision.
+
+- A delete approval can no longer allow the whole workspace for the rest of the turn. A directory grant naming the workspace root is ignored (the approved delete still runs, the next one asks again); grants on subfolders work as before.
+
+- A failed OpenCode run now says why (usage limit, empty balance, sign-in) when OpenCode wrote the reason only to its own log.
+
+- A pinned model or alias now launches unchanged when the CLI's live model list cannot be fetched, so the CLI decides whether to accept it instead of the run failing with `AGENT_MODEL_UNRESOLVED`.
+
+- Model-list probes now stop the helper processes a CLI started, not only the CLI itself.
+
+- Recognise "You've hit your limit", "hit your weekly limit" and similar wordings as a spent limit: they are now classified as `RATE_LIMITED`, and durable recovery does not retry them. Rate and request throttles stay retryable.
+
+- Delete approval has an optional whole-call mode (`DeleteBinding.wholeCall`) for tools that must delete all their paths in one operation. After one approval every path is rechecked and the original call runs once, keeping the tool's own result and error text. The approval proposal lists each original call with its paths, and the executor is told the call is already approved (`deleteApproved`).
+
 ## 0.7.46
 
 - The provider connection test and model discovery now use the same transport as the other provider requests: by default they connect to the address the base-URL check resolved. A supplied `fetchFn` or `requestInit.dispatcher` is used as before, and the connection test now refuses redirects on that path, as model discovery already did.

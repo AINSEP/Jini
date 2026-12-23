@@ -1,3 +1,39 @@
+## 0.7.47
+
+- A media file is no longer left half written when a write fails, for example on a full disk, and replacing a file can no longer destroy the old one. Backups skip the temporary files used while writing.
+
+- Deleting an external MCP server can now take effect without a restart: pass the optional `notifyRosterChanged` to `externalMcpDeleteRoute`. The delete response's `restartRequired` is `false` when that succeeds, so its type is now `boolean`.
+
+- When an unexpected server error stops a post from loading or saving, or a page from saving, the line now ends with the server's own text and code.
+
+- Agent detection now passes each model's `identityKind` and `resolvedId` to the admin, so the model picker lists an alias and the model it resolves to as one entry.
+
+- Trash can keep its registry in JSON files an app already has (`@jini-ai/cms/trash/adapters/file-registry`), read in place with no migration. The host passes `withFileLock` and `writeJsonFileAtomicAsync` from `@jini-ai/platform/fs` as `io`. Retention can be `"forever"`, so entries stay until someone deletes them permanently; the list tool then reports no removal date, and the admin trash screens show "Kept until deleted". `daysRemaining`, `trashDaysRemaining` and the trash page's `retentionDays` can now be `null`.
+
+- A failed durable form notification now records why: the mailer's error is logged and carried as `cause`, and a rate-limit or unconfigured-mail code reaches the delivery record. The recipient address and secrets are redacted from the logged error, on the direct path too.
+
+- Saving a media file on a full disk now answers 507 `MEDIA_STORAGE_FULL` with the needed and free space, not a general server error.
+
+- Opening the local media store now removes the temporary files a crash left behind, once they are more than 24 hours old.
+
+- Media where-used no longer loads every post when the post repository offers the new optional `listMentioning` reader. The SQL post repository implements it; other repositories behave as before.
+
+- Members can be created and re-enabled: admin routes `memberCreateRoute` and `memberEnableRoute`, the `enableMember` write, and the `members_enable` agent tool.
+
+- Saving HTML to a document-format page now converts it and stores the HTML in one transaction, so a failure can no longer leave a skeleton page behind. The route's `defaultPageSkeleton` dependency is no longer read.
+
+- A refused publish now shows the other server's error id when it has the `ERR-XXXX-XXXX-XXXX-XXXX` form.
+
+- When the other site refuses a publish, the screen now says why (for example that its disk is full) instead of only that the request could not be completed.
+
+- The post and page title limit is now a host option (`maxTitleLength` on the post tool host and on `createPostAgentToolCatalog`; 200 when omitted). The update tool's schema no longer declares a maximum, so an unchanged over-long title can still be saved, and the server's refusal names the limit. A duplicated entry's generated title is shortened to fit the limit.
+
+- A media file that was left incomplete is now repaired when the same file is uploaded or published again.
+
+- Hosts without a "Soon" plugin lock no longer need to supply one. `findSoonAgentPlugin` and `soonCatalog` (site import) and `isError.notReady` (agent plugin set-enabled) are optional and deprecated. Hosts that pass them behave as before.
+
+- A widget's "where used" list now gives each source its own kind (`region`, `embed` or `field`) and, where the source can be read, its title, entry kind and slug. The widget editor shows the title with a link to the source instead of a bare id. Route hosts can pass `postRepo` to name posts and pages.
+
 ## 0.7.46
 
 - The `config-rejected` collection warning carries `detail`, the parser's own reason, so a host's log says which setting was wrong.

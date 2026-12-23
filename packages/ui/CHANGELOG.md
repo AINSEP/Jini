@@ -1,3 +1,45 @@
+## 0.7.47
+
+- The remaining admin screens that fail to load now say what failed, show the server's reason and offer Try again (Plugins, Taxonomy, Menus, the menu editor, Analytics, the Database timeline, the visitor assistant's saved settings and cookie consent readiness). Email reads that had no Retry button now have one, and a refused read shows the server's code. `useCursorPages` has a new optional `reload` that reads the first page again.
+
+- A CLI rescan in Settings or in the chat dock now reaches the other one, and other open tabs, at once. Before, the dock's model picker could keep its old list for up to 15 minutes.
+
+- Date cells in admin list tables carry a `date-cell` class, and `@jini-ai/ui/styles/admin.css` keeps them on one line.
+
+- `KitErrorBoundary` takes a `resetKey`: changing it clears a boundary that has failed and leaves healthy children mounted.
+
+- Ship styles for `HeaderActionsMenu` as `@jini-ai/ui/styles/header-actions-menu.css`. Host rules for the same classes still win.
+
+- LoadFailureNotice takes an optional `detail`, the server's own reason, shown under the message in the same alert.
+
+- Fallback logo initials now cut by whole visible characters, so a name starting with an emoji no longer shows half a character.
+
+- AI agent settings: the mode switch now says "API key" instead of "BYOK", and a command-line tool that is not installed offers an Install link when it has one.
+
+- Placeholder text and the info icon now use the muted text colour: at least 5.27:1 in light and 7.4:1 in dark with the default tokens.
+
+- Saving an API key also sends its protocol, provider and base URL, so a first key is stored with a provider and models can be listed.
+
+- Editing a source keeps the editor open and shows the reason when the save is refused, and the fields follow the draft (choosing an HTTP transport for an MCP server now shows its URL). The source list's update call resolves whether the save was stored and why not; the item card accepts fieldSpecsForDraft, and a port reports a refused write with updateError on the item it resolves.
+
+- Approval cards no longer hide multi-line message text. Plain text is shown with its line breaks; a long value says how many more characters are behind Show more; only CSS, HTML, JSON and declared code stay closed, under their kind, line count and length.
+
+- Approval cards show what is being approved. Without host details every argument is an open row (up to 12, then "N more fields" next to Details). With host details, long text they left out is added and other missing arguments are named. Values under secret-like names are replaced by their length, HTML messages show their text above the source, and only text that is entirely CSS rules is treated as CSS.
+
+- Head a chart table's category column with the x-axis label when the chart has one.
+
+- Stop saying no MCP servers are configured when the list failed to load.
+
+- Draw info tip icons, tab counts, tab tags and tab group labels in the readable muted color.
+
+- New `LoadFailureNotice` in `@jini-ai/ui/panel-kit`: a "could not load, try again" notice with an optional reference to copy, a busy state that keeps keyboard focus, page and inline sizes, and host-supplied words. Styles in `@jini-ai/ui/load-failure.css`.
+
+- `SiteCard` takes `picture`, the host's own content for the picture tile or placeholder. Without it the card looks as before.
+
+- The add-source form has readable placeholders on a dark theme, and its secret multi-line field is as wide as the others.
+
+- A source card keeps its name visible on a narrow screen when it has a trust badge; the actions wrap below.
+
 ## 0.7.46
 
 - Dragging a slide shows its thumbnail under the pointer. `SortableGroups` takes an optional `renderPreview`.

@@ -1,3 +1,7 @@
+## 0.7.47
+
+- The one-shot render tool's result now says that a visual was sent but not confirmed as drawn, so a reply does not claim a chart the user may only see as a table.
+
 ## 0.7.20
 
 - Align the package version with the 0.7.20 release. No API changes.

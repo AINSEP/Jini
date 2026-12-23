@@ -1,3 +1,9 @@
+## 0.7.47
+
+- `readLogFileIncidents` reads the log tail back as parsed records, host fields included. A broken or half-written line is counted in `skipped` and never thrown.
+
+- `@jini-ai/diagnostics/log-file` adds `createRotatingTextLogSink` for plain lines, with the same rotation, size limits and file permissions as the JSON sink. The JSON and incident sinks take `fields`, the host's own values, and store them redacted. `createPrivateKeyLineRedactor` is now also exported from `@jini-ai/core/redaction`.
+
 ## 0.7.45
 
 - Restore facts that tool descriptions had lost: which tools accept a chat attachmentRef, that a missing observation is not evidence of absence, the failed-commit result shape, and how permanent deletion from Trash works.

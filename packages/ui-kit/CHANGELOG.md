@@ -1,3 +1,9 @@
+## 0.7.47
+
+- Make disabled native buttons look disabled.
+
+- The native `IconButton` now uses the ghost look when no `variant` is given, instead of the filled primary one.
+
 ## 0.7.44
 
 - Add `@jini-ai/core/recoverable-lazy`. ui-kit and the user-management screens bind it to React, so their behaviour is unchanged.

@@ -1,3 +1,9 @@
+## 0.7.47
+
+- OpenAI image dispatch takes two optional host limits: `imageAssetOrigins` restricts where returned image URLs may be downloaded from, and `requireKnownImageBytes` rejects bytes that are not PNG, JPEG or WebP. JPEG and WebP results are now saved with their own extension instead of `.png`.
+
+- Add `quoteImageCost` to the media catalogue: a price range with its source and check date for DeepInfra FLUX.2 Pro, Qwen Image 3.0 Pro and OpenAI gpt-image-2 requests, and `unknown` when the published rates do not settle the price.
+
 ## 0.7.45
 
 - Replacing a saved access token clears the cached publish check made with the old token.

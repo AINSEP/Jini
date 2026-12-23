@@ -1,3 +1,11 @@
+## 0.7.47
+
+- Save window storage before quit. `createElectronDesktopHost` flushes the sessions of the windows it opened when the app's `onWillQuit` port is bound, and `@jini-ai/desktop-host/shutdown` adds `createStorageFlush` for hosts that open sessions themselves.
+
+- Add `createSystemNotificationChannel`, a system-notification channel for desktop notifications, to `./electron`. Add window actions (zoom in, zoom out, reset zoom, reload, developer tools) with assistant tool registrations to `./electron/usability`.
+
+- The partition holder record is no longer rewritten and flushed to disk every few seconds while the app is open. It is written when it changes, and retried a few times after a failed write. `heartbeatMs` is still accepted and now does nothing.
+
 ## 0.7.45
 
 - Log the update install handoff, and log again when the fallback timer quits the app. The new message-table entries are optional.

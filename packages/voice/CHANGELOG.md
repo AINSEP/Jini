@@ -1,4 +1,16 @@
-## Unreleased
+## 0.7.47
+
+- Hosts can now tell a message the person typed from one sent by code. `runContext` receives `origin`: `'composer'` only when the person typed and sent the words, `'programmatic'` for anything code wrote or sent, including a draft code filled and the person then edited. Treat an absent value as `'programmatic'`. `useComposerVoiceInput` now inserts transcripts with `composerHandle.insertDictation` when the composer has it, so microphone dictation counts as `'composer'`. `insertText` stays `'programmatic'`. A host that rewrites the person's own draft, for example to redact it before sending, can call `composer.setDraft(text, { keepOrigin: true })` to keep its origin.
+
+- Encoded recordings can cross desktop IPC: `registerEncodedAudioIpc` (main) keeps the renderer's provider choice and aborts when the window or app closes, `exposeNativeEncodedAudioBridge` covers the preload, and `createBridgeTranscriber` adapts the bridge to the recorder.
+
+- Hold actions accept a `trigger` name, so releasing one control (Space) no longer ends a hold started by another (the pointer). `PushToTalkMicButton` gains `keepHoldOutside`, and `primaryPointerHoldHandlers` gives host-drawn buttons the same primary-pointer hold that lasts until release.
+
+- `@jini-ai/voice/browser` adds `createBrowserSpeechSynthesis`: on-device voices only, with stable `voiceURI` ids, a voices-changed subscription and abortable playback.
+
+- `@jini-ai/voice/browser` adds `createOnDeviceWebSpeechVoiceSource`: recognition that runs only on the device, reports language-pack availability, downloads the pack with `prepare()` and never falls back to a server.
+
+- `createMediaRecorderCapture` and `createMediaRecorderVoiceSource` accept `mimeTypes` (preferred formats, first supported wins) and `audioBitsPerSecond` for long recordings.
 
 - Split macOS and Electron speech adapters into `@jini-ai/voice-macos`. The original desktop and macOS subpaths remain available for one release.
 - Add independent packages for local Whisper transcription and typed Windows, iOS, and Android placeholders.

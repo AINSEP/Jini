@@ -1,3 +1,69 @@
+## 0.7.47
+
+- Outline the conversation list's tick boxes clearly in light mode too.
+
+- Show the conversation list's delete button on touch screens, and use readable ink for its heading, search hint and active row.
+
+- Chat settings has a new "Agent behavior" tab. "Always on" moved there from "Agent permissions" and "Compact chat history" moved there from "Display"; both keep their ports and saved values. The tab shows only when the dialog has a row for it.
+
+- Lay out approval cards and question forms in the reference stylesheet: dark cards in dark mode, spaced labels and aligned buttons.
+
+- `ChatPane` takes an optional `attachmentDescription` that says what can be attached. It is the attach button's tooltip and accessible description, and shows under "Attach files" in the add menu. Without it nothing changes.
+
+- The end line of a successful run now says "Finished with N tool errors" instead of "Done" when tool calls in it failed.
+
+- A tool call that failed because the page was not connected now shows one plain sentence in the chat instead of the model-facing `frontend_disconnected (retryable)` text. The model and the copied diagnostic keep the original.
+
+- Hosts can now tell a message the person typed from one sent by code. `runContext` receives `origin`: `'composer'` only when the person typed and sent the words, `'programmatic'` for anything code wrote or sent, including a draft code filled and the person then edited. Treat an absent value as `'programmatic'`. `useComposerVoiceInput` now inserts transcripts with `composerHandle.insertDictation` when the composer has it, so microphone dictation counts as `'composer'`. `insertText` stays `'programmatic'`. A host that rewrites the person's own draft, for example to redact it before sending, can call `composer.setDraft(text, { keepOrigin: true })` to keep its origin.
+
+- The "No usable CLI is selected." banner now has a button that opens the agent picker when switching to BYOK would not help.
+
+- Give the chat pane's notices and fallback agent icon dark colors, readable light-mode text and placeholders, one composer font, and a New thread button that never wraps.
+
+- `ChatPane` accepts a `reporter`, so a failed queued message or agent-control action shows an error id and is recorded.
+
+- `ChatPane`'s `composerHandle` has `stopRun()`, which stops the current run the same way the Stop button does and does nothing when no run is active.
+
+- Walk the conversation list with the arrow keys, and return focus to the button when the list or the working directory popover closes.
+
+- The model menu in the composer bar can show a host control under its choices, through `runtimeModelMenuFooter` on `ChatPane` or `modelMenuFooter` on `AgentRuntimePicker`.
+
+- A failed chat save is now visible to the host. `persistUserTurn` resolves with `saved` or the failure's reason and code (it still never rejects), `useAssistantChats` takes `onMessageSave` to hear every save including later retries, and `ChatPane` and `MessageList` take `messageNotices` to show a short notice under a user message.
+
+- Separate the Always on setting from the permissions card above it.
+
+- A `ChatPermissionsPort` capability row can name the chat settings tab it shows in with `tab` (`'display'`, `'permissions'` or `'behavior'`, typed `ChatSettingsTab`). Without it the row stays under "Agent permissions".
+
+- `chat.get_state` now returns a `revision`, and accepts `sinceRevision` with `waitMs` to return when the pane state changes instead of being polled. Calls without them behave as before.
+
+- `ChatSettingsDialog` takes an optional `stopOnExit` port (`ChatStopOnExitPort`) and shows "Stop AI chat when you exit chat assistant" under "Agent behavior", off unless the port says `on: true`. The host saves the value and calls `composerHandle.current.stopRun()` when its chat assistant closes.
+
+- The to-do card header fills the card without overflowing, and its count is readable on a dark theme.
+
+- Reply text no longer touches the tool cards above or below it.
+
+- New opt-in stylesheet `@jini-ai/chat/react/styles/conversation-list.css` styles the conversation list and title. The admin `dock.css` no longer repeats those rules: a host that loads it must now also import `@jini-ai/chat/react/styles/conversation-list.css`, before `dock.css`, to keep the same look.
+
+- `isForkSeed` is exported from `@jini-ai/chat/core`, so a server can recognize the seed message of a split chat and keep it in the next prompt.
+
+- A failed turn shows one short message with its error code. Exit codes, run ids and process output moved behind "Copy details".
+
+- `useAssistantChats` takes an optional `pickConversation`, used when no last conversation is remembered (or the remembered one is gone). `pickNewestIdleConversation` is a ready picker. Without it an empty new chat opens, as before.
+
+- Retired runtime ids are listed once, behind `isRetiredAgentId`, which the chat picker and the agent routes share.
+
+- Add `scrubStoredChatSecrets` in `@jini-ai/chat/store/runtime`: removes pasted keys from chats stored earlier (titles, message text and message events). It works page by page with a resume cursor, has a counts-only dry run, keeps order and timestamps, and leaves rows of active runs and rows edited meanwhile. A host calls it; nothing runs it automatically. The pass also covers saved run requests, attempt bases and the SQLite run event log, with `attempts` and `events` counts in the result. A key split across two separately stored chunks is not recognised.
+
+- Recognise "You've hit your limit", "hit your weekly limit" and similar wordings as a spent limit: they are now classified as `RATE_LIMITED`, and durable recovery does not retry them. Rate and request throttles stay retryable.
+
+- A first message such as "Make us an Instagram ad" is titled "Instagram ad", not "Us an Instagram ad".
+
+- A follow-up message to an agent without its own session memory now includes a short, redacted record of earlier tool calls and their outcomes, so completed work is not repeated.
+
+- A host's title for a tool call now names it in the transcript and tool group, not only the progress line. Plugin chips that only have an id show it as words.
+
+- Files dropped inside folders now keep their relative path through upload and claim (`relativePath`), so same-named files stay apart. The upload route refuses absolute paths, `..` segments and control characters.
+
 ## 0.7.46
 
 - The attachment preview opens text and tables in a larger dialog, shows its notes above the content, keeps one line per row for plain-text CSV, TSV and log files, and lets a keyboard user scroll the text pane.

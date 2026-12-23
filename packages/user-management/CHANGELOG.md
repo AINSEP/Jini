@@ -1,3 +1,9 @@
+## 0.7.47
+
+- Members can be created and re-enabled: admin routes `memberCreateRoute` and `memberEnableRoute`, the `enableMember` write, and the `members_enable` agent tool.
+
+- Lay out the authenticator, recovery codes and passkey forms: labels sit above their inputs, fields and buttons are spaced, and buttons carry the primary, secondary or danger class. All three cards use `jini-card`.
+
 ## 0.7.44
 
 - Add `@jini-ai/core/recoverable-lazy`. ui-kit and the user-management screens bind it to React, so their behaviour is unchanged.

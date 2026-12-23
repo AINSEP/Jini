@@ -1,5 +1,55 @@
 # Changelog
 
+## 0.7.47
+
+- The document editors fit a narrow window: under 560px the less used buttons move into "More tools", and menus and the slash menu stay inside the window.
+
+- Docs checklists keep their ticks when imported from or exported to Markdown, and Word and PDF exports show them as boxes.
+
+- The Docs editor mounted without its own icons draws toolbar icons instead of printing their names as words.
+
+- `doc.format` also takes font size, text color, highlight and line spacing. A value that documents do not allow is refused instead of being dropped.
+
+- Office list pages: the PDF list keeps space around its search box and leaves out the page count when it is unknown, and the Docs and Spreadsheets lists draw the search icon inside the search box with matching name fields.
+
+- The Notes texts come in 21 languages, exported as `notesI18n` by locale code and as one object each. The 20 besides Spanish are machine translations that native speakers have not reviewed.
+
+- Leaving a changed note no longer loses the typing. Going back, opening another note or closing the editor saves it, and a new note is created only if something was typed. If the save fails, the Notes page says why and keeps the draft so it can be reopened, also after you have left Notes and come back. A note reopened at once is read after that save. The Notes UI takes the optional `onLeaveSave` and `guardClose` ports.
+
+- Office hosts can leave out features they do not have. `StickyBoardUi.tasksAvailable: false` hides the To-do conversion, and `createStickies` no longer requires `createTask` (converting then fails with `missing-capability`). `DocumentsUi.signingAvailable: false` shows PDFs with form filling and no signing, including no signing badges or wording in the PDF list. Both default to the previous behaviour.
+
+- Office storage can permanently delete a row and its history, checked against the row's revision.
+
+- Closing or reloading the tab, or closing the app window, no longer loses the last Docs, Slides or Spreadsheets edits. The Office page holds the window once and saves. If the save fails, the next close goes through. The Slides editor takes an optional `guardClose` port for this.
+
+- Spreadsheets: `sheet.format` can now style, merge, size, hide and freeze cells, rows and columns, and a new `sheet.manage_sheet` tool renames and reorders tabs. `sheet.delete_sheet` deletes a tab and asks for approval before an agent does so. These layout changes are not written to XLSX export.
+
+- `createElectronSlideCapture` limits each load, screenshot, print and text read to 30 seconds by default (`timeoutMs` to change it). A step that runs out of time closes the capture window and fails the export with the step and slide number.
+
+- Sheet chart slides accept an optional `chartType` of `bar` (vertical), `line` or `pie`, with a picker in the slide inspector and matching exports. Slides without it render as before.
+
+- The slide sanitizer keeps the text inside passive tags it does not allow, such as links, fonts and custom elements. Scripts, frames and embeds are still removed with their contents.
+
+- The spreadsheet page offers "Load latest version" when a save is refused as stale, and lists the unsaved cell values so they can be applied again.
+
+- The Docs editor keeps font, size and text color when saved HTML is reopened. Before, they were dropped on load and lost for good on the next save.
+
+- Batch fill and sign dates only the owner's own Date signed boxes. Another signer's date box is left empty, and giving it a date is refused. A date placed on a blank without a label is judged by the text printed beside it, so a date of birth blank stays empty. A label in a separate text run to the left of a blank counts too, a placed blank with no printed label is left empty, and "Today's date" reads as a signing date. The result lists the date fields left empty in `emptyDateFields`.
+
+- Flat PDFs report printed checkboxes (typed boxes and small outlined squares) as blanks with source "checkbox". Such a blank takes only a checkbox field.
+
+- PDF text search and signature detection list at most 200 blank lines and 200 suggestions, and say how many more were left out.
+
+- The `sheet.add_rows` tool takes optional `keyColumns`. Rows whose key values are already in the worksheet, or repeat within the batch, are skipped and listed in `skippedRows`, so sending the same batch twice adds nothing.
+
+- `createBrowserSlideCapture` also accepts `{ browser }`, an open browser in which it closes only its own context, or `{ launch }`, a launcher for the browser it uses and closes.
+
+- `@jini-ai/office/slides/capture` exports `slideTextScript` and `readSlideText`, so a host with its own capture can produce editable text.
+
+- The default slide toolbar keeps Delete deck in the three-dots menu, away from Present. Slide HTML starts collapsed, and the packaged Slides list no longer repeats the page title on screen.
+
+- The spreadsheet grid no longer puts host surface colours over its own greys in dark mode.
+
 ## 0.7.46
 
 - Save unsaved Docs and Spreadsheets edits when their page closes, including a cell that is still being edited.
