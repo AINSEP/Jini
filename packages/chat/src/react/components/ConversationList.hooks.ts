@@ -99,7 +99,8 @@ function arrowTarget({ root, key, from }: { root: HTMLElement; key: 'ArrowDown' 
   if (!list || !from) return null;
   const search = root.querySelector<HTMLElement>(':scope > .jini-conv-menu > .jini-conv-search > input');
   const row = rowWalkStart({ list, from });
-  if (from !== search && !row) return null;
+  // Clicking the trigger leaves focus there. Let it enter the rows while the menu is open.
+  if (from !== search && !row && from !== root.querySelector(':scope > .jini-conv-trigger')) return null;
   const rows = [...list.querySelectorAll<HTMLElement>('.jini-conv-item-select')];
   const index = row ? rows.indexOf(row) : -1;
   if (key === 'ArrowDown') return rows[Math.min(index + 1, rows.length - 1)] ?? null;

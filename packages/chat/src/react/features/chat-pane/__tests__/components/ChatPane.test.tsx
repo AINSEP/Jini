@@ -1624,7 +1624,7 @@ describe('ChatPane per-message queue', () => {
     expect(screen.getByText('Connection lost')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Retry turn' }));
     expect(transport.calls.map(call => call.input.history.at(-1)?.content)).toEqual(['first turn', 'first turn']);
-    expect(transcript().at(-1)).toMatchObject({ runStatus: 'running', runId: 'run-2' });
+    await waitFor(() => expect(transcript().at(-1)).toMatchObject({ runStatus: 'running', runId: 'run-2' }));
     expect(screen.getAllByTestId('chat-pane-queued')).toHaveLength(2);
     act(() => transport.calls[1]!.handlers.onTerminal?.({ status: 'canceled', events: [] }));
     expect(screen.getAllByTestId('chat-pane-queued')).toHaveLength(2);
