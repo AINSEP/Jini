@@ -83,3 +83,14 @@ it('refuses a Library reference the caller may not add and keeps one already in 
   expect(store.get(deck).revision).toBe(revision);
   expect(store.list()).toHaveLength(1);
 });
+
+it('keeps chart data and slide previews to the screen', async () => {
+  const { registry, ports, register, registerAgentTools } = fixture();
+  registerAgentTools();
+  for (const id of ['deck.chart', 'deck.preview']) {
+    expect(registry.list({}).find((tool) => tool.id === id)?.metadata?.callerScope).toBe('authenticated-frontend');
+  }
+  const source = { reference: libraryId(1), worksheet: 'Sheet1', range: 'A1:B2', headers: true };
+  await expect(agentRunner(register)('deck.chart', { source })).rejects.toThrow('only from the Slides page');
+  expect(ports.assets.chart).not.toHaveBeenCalled();
+});

@@ -182,7 +182,7 @@ function registerDeckReads({ registry, store, assets }: Ports & { registry: Slid
       return { id: deck.id, ...(deck.slug && { slug: deck.slug }), revision: deck.revision, slide };
     } }));
   registry.register(command({ id: 'deck.chart', description: 'Read chart series data from a range in a Library spreadsheet for the Slides UI.\nUse when: Called by the Slides renderer to load chart labels and numeric values for a chart slide.\nDon\'t use when: Acting as the chat assistant — this command is UI-only; use sheet.inspect or sheet.query to read spreadsheet data instead.\nArguments: source ({ reference: "LIB:<uuid>", worksheet, range like "A1:B8", headers: boolean }).\nReturns: Object { series, points: [{ label, value }] }.\nSide effects: None (read-only).\nFails when: Throws CommandRefusal with code HUMAN_REQUIRED if called by the agent, INPUT on invalid source/range, or UNAVAILABLE if disabled.\nKeywords: slide chart data, spreadsheet chart range, chart series. Examples: "Load chart data for a slide"; "Read chart values from a spreadsheet range".',
-    input: z.strictObject({ source: chartSource }), risk: 'read',
+    input: z.strictObject({ source: chartSource }), uiOnly: true, risk: 'read',
     output: z.strictObject({ series: z.string(), points: z.array(z.strictObject({ label: z.string(), value: z.number() })) }),
     apply: ({ source }, caller) => assets.chart(source, caller) }));
   registry.register(command({ ...nativeOutput, id: 'deck.image', description: 'Read a thumbnail image from the Library for the Slides UI.\nUse when: Called by the Slides renderer to display a Library image embedded in a slide.\nDon\'t use when: Acting as the chat assistant — this command is UI-only; use deck.get to inspect slide image references instead.\nArguments: reference (required "LIB:<uuid>" Library asset reference).\nReturns: Image thumbnail bytes (Uint8Array).\nSide effects: None (read-only).\nFails when: Throws CommandRefusal with code HUMAN_REQUIRED if called by the agent, INPUT on invalid reference, or UNAVAILABLE if disabled.\nKeywords: slide image thumbnail, load slide picture, library slide image. Examples: "Load a slide image from Library"; "Fetch thumbnail for a presentation image".',
@@ -305,6 +305,10 @@ export function registerSlidesTools({
           const parsed = tool.input.safeParse(context.input);
           if (!parsed.success) throw new OfficeError('invalid-data', parsed.error.issues.map(({ message }) => message).join('. '));
           const scope = caller(context);
+          // Marking a tool for the screen only lets hosts hide it; a call by name must be refused too.
+          if (tool.uiOnly && scope.actor !== 'user') {
+            throw new OfficeError('missing-capability', 'This action runs only from the Slides page.');
+          }
           return tool.apply(parsed.data, {
             ...scope,
             signal: context.signal,
