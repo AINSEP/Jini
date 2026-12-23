@@ -6,6 +6,7 @@
 
 import type { ReactNode } from 'react';
 import type { ConnectorListing, ConnectorsCopy } from '../ports/index.js';
+import { CardIcon } from './CardIcon.js';
 import { resolveCopy, sourceLabel, type ResolvedConnectorsCopy } from './copy.js';
 import type { ConnectorsKit } from './kit.js';
 
@@ -186,13 +187,17 @@ export function ConnectorCard({
   onRetry,
 }: ConnectorCardProps) {
   const labels = resolveCopy(copy);
+  const publisher = listing.publisherName?.trim();
   return (
     <article className="jini-connectors-card" data-connector-id={listing.id} data-state={state}>
       <header className="jini-connectors-card__header">
+        <CardIcon key={listing.iconUrl} iconUrl={listing.iconUrl} />
         <h3 className="jini-connectors-card__title">{listing.title}</h3>
-        <span className="jini-connectors-card__publisher">{listing.publisher}</span>
-        {showTrust ? <TrustBadge listing={listing} copy={copy} /> : null}
-        {showSource ? <span className="jini-connectors-card__source">{sourceLabel(listing.source, labels)}</span> : null}
+        <div className="jini-connectors-card__meta">
+          {publisher && publisher !== listing.publisher ? <span className="jini-connectors-card__publisher">{publisher}</span> : null}
+          {showTrust ? <TrustBadge listing={listing} copy={copy} /> : null}
+          {showSource ? <span className="jini-connectors-card__source">{sourceLabel(listing.source, labels)}</span> : null}
+        </div>
       </header>
       {listing.description === '' ? null : (
         <p className="jini-connectors-card__description">{listing.description}</p>

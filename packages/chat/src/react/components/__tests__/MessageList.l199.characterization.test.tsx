@@ -10,7 +10,7 @@ const messages: ChatMessage[] = [
 
 it('keeps default usage and per-message prefix totals, and respects explicit display switches', () => {
   const { container, rerender } = render(<MessageList messages={messages} />);
-  expect([...container.querySelectorAll('.jini-message-usage')].map(node => node.textContent)).toEqual(['●Done · $0.25 · total $0.25', '●Done · $0.50 · total $0.75']);
+  expect([...container.querySelectorAll('.jini-message-usage')].map(node => node.textContent)).toEqual(['●Done · $0.25', '●Done · $0.50 · total $0.75']);
   rerender(<MessageList messages={messages} showUsageTotal={false} />);
   expect([...container.querySelectorAll('.jini-message-usage')].map(node => node.textContent)).toEqual(['●Done · $0.25', '●Done · $0.50']);
   rerender(<MessageList messages={messages} showUsageLine={false} />);

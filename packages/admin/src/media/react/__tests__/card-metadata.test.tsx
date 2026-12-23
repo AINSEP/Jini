@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from 'vitest';
-import { cleanup, render, screen } from '../../../__tests__/fetch-query-support.js';
+import { cleanup, fireEvent, render, screen } from '../../../__tests__/fetch-query-support.js';
 import { createMemoryMediaApi } from '../../adapters/memory.js';
 import { MediaCard } from '../components/MediaCard.js';
 import { formatUploadDate } from '../../rules.js';
@@ -12,6 +12,20 @@ it('shows the size and upload date together on a media card', async () => {
   expect(screen.getByText('Oct 4, 2026')).toBeVisible();
   expect(screen.getByText('Oct 4, 2026').closest('p')).toHaveTextContent('1.2 MB · Oct 4, 2026');
   expect(screen.getByText('Oct 4, 2026')).toHaveAttribute('datetime', '2026-10-04T23:30:00Z');
+});
+it('offers a title tooltip only while the name overflows', async () => {
+  const api = createMemoryMediaApi({});
+  const asset = await api.upload({ filename: 'photo.png', contentType: 'image/png', dataBase64: 'aGVsbG8=' });
+  render(<MediaCard api={api} item={asset} />);
+  const heading = screen.getByRole('heading', { name: asset.title });
+  expect(heading).not.toHaveAttribute('title');
+  let width = 80;
+  Object.defineProperties(heading, { clientWidth: { get: () => width }, scrollWidth: { value: 120 } });
+  fireEvent(window, new Event('resize'));
+  expect(heading).toHaveAttribute('title', asset.title);
+  width = 120;
+  fireEvent(window, new Event('resize'));
+  expect(heading).not.toHaveAttribute('title');
 });
 it('formats dates by locale and omits invalid legacy dates', () => {
   expect(formatUploadDate({ createdAt: '2026-10-04T00:00:00Z' }, { locale: 'de-DE' })).toBe('4. Okt. 2026');

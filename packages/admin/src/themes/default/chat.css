@@ -16,6 +16,6 @@
   --jini-theme-chat-danger: light-dark(#c9363b, var(--jini-danger, #ff8b80));
   --jini-theme-chat-radius: 8px;
   --jini-theme-chat-radius-lg: 12px;
-  --jini-theme-chat-user-bubble: #1a1b1c;
-  --jini-theme-chat-user-bubble-ink: #fff;
+  --jini-theme-chat-user-bubble: var(--jini-theme-chat-text);
+  --jini-theme-chat-user-bubble-ink: var(--jini-theme-chat-bg);
 }

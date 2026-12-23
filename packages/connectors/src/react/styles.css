@@ -75,6 +75,29 @@
   background: var(--jini-surface, transparent);
   overflow-wrap: anywhere;
 }
+.jini-connectors-card__header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--jini-space-2, .5rem);
+  row-gap: var(--jini-space-1, .25rem);
+}
+.jini-connectors-card__icon {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--jini-connectors-radius, var(--jini-radius, 8px));
+  background: var(--jini-bg-subtle, color-mix(in srgb, currentColor 8%, transparent));
+}
+.jini-connectors-card__icon img { width: 2rem; height: 2rem; object-fit: contain; }
+.jini-connectors-card__meta {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--jini-space-2, .5rem);
+}
+.jini-connectors-card__meta:empty { display: none; }
 .jini-connectors-card__title { margin: 0; font-size: 1rem; }
 .jini-connectors-card__publisher,
 .jini-connectors-card__source,
