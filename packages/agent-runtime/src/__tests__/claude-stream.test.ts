@@ -1934,3 +1934,30 @@ describe('emitAssistantErrorIfPresent', () => {
     expect(onEvent).toHaveBeenCalledWith({ type: 'error', message: 'boom', code: 'boom' });
   });
 });
+
+describe('failed results and limit reset time', () => {
+  const limitText = "You've hit your weekly limit";
+  const rejected = { type: 'rate_limit_event', rate_limit_info: { status: 'rejected', resetsAt: 1_900_000_000 } };
+  const errorsOf = (events: Record<string, unknown>[]) => events.filter(event => event.type === 'error');
+
+  it("reports a failed result's own text with the reset time", () => {
+    const events = run([rejected, { type: 'result', subtype: 'success', is_error: true, result: limitText }]);
+    expect(errorsOf(events)).toEqual([{ type: 'error', message: limitText, code: 'RATE_LIMITED', resetsAtMs: 1_900_000_000_000 }]);
+  });
+
+  it('reports the failure once when the assistant frame already did', () => {
+    const events = run([
+      { type: 'assistant', error: 'rate_limit', message: { id: 'm1', content: [{ type: 'text', text: 'Claude AI usage limit reached|1900000000' }] } },
+      { type: 'result', subtype: 'success', is_error: true, result: limitText },
+    ]);
+    expect(errorsOf(events)).toEqual([{ type: 'error', message: 'Claude AI usage limit reached|1900000000', code: 'rate_limit', resetsAtMs: 1_900_000_000_000 }]);
+  });
+
+  it('adds no error to a successful or user-stopped result', () => {
+    const events = run([
+      { type: 'result', subtype: 'success', is_error: false, result: 'done' },
+      { type: 'result', is_error: true, terminal_reason: 'aborted_streaming', result: 'stopped' },
+    ]);
+    expect(errorsOf(events)).toEqual([]);
+  });
+});

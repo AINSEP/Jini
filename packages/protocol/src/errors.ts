@@ -66,6 +66,8 @@ export interface RunErrorPayload {
   message: string;
   cause?: RunProcessExitCause;
   error?: ApiError;
+  /** When a spent plan limit resets, in epoch milliseconds. Absent when the agent did not say. */
+  resetsAtMs?: number;
 }
 
 export function createApiError(
