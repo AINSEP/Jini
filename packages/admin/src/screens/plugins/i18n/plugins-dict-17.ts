@@ -111,6 +111,7 @@ export const PLUGINS_DICT_PART_17: Record<string, Record<string, string>> = {
     "Capabilities": "ความสามารถ",
     "Hooks": "ฮุก",
     "This plugin runs code with full access to this computer and every site on it.": "ปลั๊กอินนี้รันโค้ดที่เข้าถึงคอมพิวเตอร์เครื่องนี้และทุกเว็บไซต์ในเครื่องได้อย่างเต็มที่",
+    "The plugin publisher changed from {previousPublisher} to {newPublisher}.": "ผู้เผยแพร่ปลั๊กอินเปลี่ยนจาก {previousPublisher} เป็น {newPublisher}",
     "It stays off in every workspace until you turn it on.": "ปลั๊กอินจะยังปิดอยู่ในทุกพื้นที่ทำงานจนกว่าคุณจะเปิด",
     // AW-7 Tier 1 + plugin-conflicts install preview (2026-10-04).
     "Content type": "ประเภทเนื้อหา",

@@ -111,6 +111,7 @@ export const PLUGINS_DICT_PART_13: Record<string, Record<string, string>> = {
     "Capabilities": "Képességek",
     "Hooks": "Hookok",
     "This plugin runs code with full access to this computer and every site on it.": "Ez a bővítmény olyan kódot futtat, amely teljes hozzáférést kap ehhez a számítógéphez és minden webhelyéhez.",
+    "The plugin publisher changed from {previousPublisher} to {newPublisher}.": "A bővítmény kiadója {previousPublisher} helyett most {newPublisher}.",
     "It stays off in every workspace until you turn it on.": "Minden munkaterületen kikapcsolva marad, amíg be nem kapcsolja.",
     // AW-7 Tier 1 + plugin-conflicts install preview (2026-10-04).
     "Content type": "Tartalomtípus",

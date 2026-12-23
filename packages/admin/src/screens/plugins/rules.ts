@@ -7,6 +7,7 @@ import type { PluginConflict } from "@jini-ai/core/contracts/site/plugins-host";
 import type { PluginPackageFile } from "@jini-ai/core/contracts/site/host-node";
 import type { AgentPluginGlyphKind } from "../../agent-plugins/rules.js";
 import { buildPackageFileTree, firstPackageFilePath } from "../../agent-plugins/package-file-tree.js";
+import { publisherChangeNotice } from "./publisher-change.js";
 import type { PluginInstallPreview } from "./hooks/plugin-install-port.hooks.js";
 import { type Translate } from "@jini-ai/core/text";
 
@@ -50,6 +51,7 @@ export interface PluginInstallPreviewDisplay {
   readonly contentTypes: string;
   /** The trust sentence: full access for a package with code, "no code" for a tier-1 one. */
   readonly codeNotice: string;
+  readonly publisherNotice?: string | null;
   readonly conflicts: { readonly heading: string; readonly lines: readonly string[] } | null;
 }
 
@@ -331,6 +333,7 @@ function createPluginPresentationRules({ productName, pluginConflictLines }: Pic
       title: `${preview.name} (${preview.id})`,
       version: preview.upgradeFrom ? `${preview.upgradeFrom} → ${preview.version}` : preview.version,
       tier: preview.tier,
+      publisherNotice: publisherChangeNotice(preview.publisherChange, translate),
       capabilities: preview.capabilities.join(", ") || "—",
       hooks: preview.hooks.join(", ") || "—",
       contentTypes: preview.contentTypes.join(", ") || "—",

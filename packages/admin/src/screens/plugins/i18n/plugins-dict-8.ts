@@ -111,6 +111,7 @@ export const PLUGINS_DICT_PART_8: Record<string, Record<string, string>> = {
     "Capabilities": "قابلیت‌ها",
     "Hooks": "هوک‌ها",
     "This plugin runs code with full access to this computer and every site on it.": "این افزونه کد را با دسترسی کامل به این رایانه و تمام سایت‌های روی آن اجرا می‌کند.",
+    "The plugin publisher changed from {previousPublisher} to {newPublisher}.": "ناشر افزونه از {previousPublisher} به {newPublisher} تغییر کرده است.",
     "It stays off in every workspace until you turn it on.": "تا زمانی که آن را روشن نکنید، در همه فضاهای کاری خاموش می‌ماند.",
     // AW-7 Tier 1 + plugin-conflicts install preview (2026-10-04).
     "Content type": "نوع محتوا",

@@ -111,6 +111,7 @@ export const PLUGINS_DICT_PART_3: Record<string, Record<string, string>> = {
     "Capabilities": "Fähigkeiten",
     "Hooks": "Hooks",
     "This plugin runs code with full access to this computer and every site on it.": "Dieses Plugin führt Code mit vollem Zugriff auf diesen Computer und alle Websites darauf aus.",
+    "The plugin publisher changed from {previousPublisher} to {newPublisher}.": "Der Herausgeber des Plugins hat von {previousPublisher} zu {newPublisher} gewechselt.",
     "It stays off in every workspace until you turn it on.": "Es bleibt in allen Arbeitsbereichen deaktiviert, bis Sie es aktivieren.",
     // AW-7 Tier 1 + plugin-conflicts install preview (2026-10-04).
     "Content type": "Inhaltstyp",

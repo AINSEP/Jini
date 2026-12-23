@@ -110,6 +110,7 @@ it("reviews the chosen site ZIP, cancels consent before a replacement and instal
   const file = new File(["site zip"], "site-index.zip", { type: "application/zip" });
   const preview: PluginInstallPreview = {
     id: "site-index", name: "Site Index", version: "2.3.1", tier: "tier-3", digest: "reviewed-digest",
+    publisherChange: { previousPublisher: "Original Press", newPublisher: "New Press" },
     capabilities: ["search.lookup"], hooks: ["afterSave"], hasCode: true, contentTypes: ["index-item"],
     conflicts: [{ kind: "route", key: "/search", heldBy: "legacy-index", heldByName: "Legacy Index", heldKey: "/search" }],
   };
@@ -137,6 +138,7 @@ it("reviews the chosen site ZIP, cancels consent before a replacement and instal
   await user.click(screen.getByRole("button", { name: "Preview plugin" }));
   expect(await screen.findByText("Version: 2.3.1")).toBeVisible();
   expect(screen.getByText("Capabilities: search.lookup")).toBeVisible();
+  expect(screen.getByText("The plugin publisher changed from Original Press to New Press.")).toBeVisible();
   expect(screen.getByText("Hooks: afterSave")).toBeVisible();
   expect(screen.getByText("Content types: index-item")).toBeVisible();
   expect(screen.getByText(/runs code with full access/)).toBeVisible();
@@ -145,6 +147,7 @@ it("reviews the chosen site ZIP, cancels consent before a replacement and instal
   expect(install).not.toHaveBeenCalled();
   await user.click(screen.getByRole("button", { name: "Install (stays off)" }));
   expect(await screen.findByRole("status")).toHaveTextContent("Site Index is installed and switched off.");
+  expect(screen.getByRole("status")).toHaveTextContent("The plugin publisher changed from Original Press to New Press.");
   expect(install).toHaveBeenCalledExactlyOnceWith({ source: { kind: "zip", file }, replace: true, expectedDigest: "reviewed-digest" });
   expect(onInstalled).toHaveBeenCalledExactlyOnceWith();
 });

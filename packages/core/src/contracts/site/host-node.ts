@@ -68,7 +68,7 @@ export interface PluginManifest {
   /** Content types the plugin declares (AW-7 Tier 1, 2026-10-04) — no longer unused: validated by
    *  `declarative-content-types.ts`, claimed by key (`plugin-claims.ts`), created at enable. */
   readonly contentTypes?: readonly unknown[] | null;
-  readonly provenance?: { readonly sourceUrl?: string; readonly signature?: string } | null;
+  readonly provenance?: { readonly sourceUrl?: string; readonly publisher?: string; readonly signature?: string } | null;
   readonly dependencies?: Readonly<Record<string, string>> | null;
   /**
    * What this plugin says it provides, by name (2026-10-04, conflict detection — see
@@ -114,6 +114,7 @@ export interface PluginValidationError {
  * once activation state is projected onto it by the caller (the HTTP route layer, C-016/C-017 —
  * discovery itself does not know about `plugin_activations`). */
 export interface PluginDiscoveryRecord {
+  readonly publisherChange?: PluginPublisherChange;
   readonly warnings?: readonly string[];
   readonly id: string;
   readonly name: string;
@@ -176,7 +177,14 @@ export interface PluginPackageFiles {
   readonly truncated: boolean;
 }
 
+/** Publisher names declared by the earlier and replacement packages in one site slot. */
+export interface PluginPublisherChange {
+  readonly previousPublisher: string;
+  readonly newPublisher: string;
+}
+
 export interface PluginInstallPreview {
+  readonly publisherChange?: PluginPublisherChange;
   readonly warnings?: readonly string[];
   readonly publisherId?: string;
   readonly provides?: readonly string[];

@@ -111,6 +111,7 @@ export const PLUGINS_DICT_PART_7: Record<string, Record<string, string>> = {
     "Capabilities": "Возможности",
     "Hooks": "Хуки",
     "This plugin runs code with full access to this computer and every site on it.": "Этот плагин выполняет код с полным доступом к этому компьютеру и всем сайтам на нём.",
+    "The plugin publisher changed from {previousPublisher} to {newPublisher}.": "Издатель плагина сменился с {previousPublisher} на {newPublisher}.",
     "It stays off in every workspace until you turn it on.": "Он остаётся выключенным во всех рабочих пространствах, пока вы его не включите.",
     // AW-7 Tier 1 + plugin-conflicts install preview (2026-10-04).
     "Content type": "Тип контента",

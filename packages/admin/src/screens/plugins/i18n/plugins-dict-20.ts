@@ -111,6 +111,7 @@ export const PLUGINS_DICT_PART_20: Record<string, Record<string, string>> = {
     "Capabilities": "صلاحیتیں",
     "Hooks": "ہکس",
     "This plugin runs code with full access to this computer and every site on it.": "یہ پلگ ان اس کمپیوٹر اور اس کی تمام سائٹس تک مکمل رسائی والا کوڈ چلاتا ہے۔",
+    "The plugin publisher changed from {previousPublisher} to {newPublisher}.": "پلگ ان کا ناشر {previousPublisher} سے بدل کر {newPublisher} ہو گیا ہے۔",
     "It stays off in every workspace until you turn it on.": "جب تک آپ اسے فعال نہ کریں، یہ تمام ورک اسپیسز میں بند رہتا ہے۔",
     // AW-7 Tier 1 + plugin-conflicts install preview (2026-10-04).
     "Content type": "مواد کی قسم",

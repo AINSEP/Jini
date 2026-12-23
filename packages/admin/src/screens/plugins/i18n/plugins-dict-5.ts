@@ -96,6 +96,7 @@ export const PLUGINS_DICT_PART_5: Record<string, Record<string, string>> = {
     "Capabilities": "能力",
     "Hooks": "掛鉤",
     "This plugin runs code with full access to this computer and every site on it.": "此外掛執行的程式碼可以完整存取這台電腦及其上的所有網站。",
+    "The plugin publisher changed from {previousPublisher} to {newPublisher}.": "外掛發布者已從 {previousPublisher} 變更為 {newPublisher}。",
     "It stays off in every workspace until you turn it on.": "在您啟用之前，它在所有工作區中保持停用。",
     // AW-7 Tier 1 + plugin-conflicts install preview (2026-10-04).
     "Content type": "內容類型",

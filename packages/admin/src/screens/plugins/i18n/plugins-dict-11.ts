@@ -111,6 +111,7 @@ export const PLUGINS_DICT_PART_11: Record<string, Record<string, string>> = {
     "Capabilities": "기능",
     "Hooks": "훅",
     "This plugin runs code with full access to this computer and every site on it.": "이 플러그인은 이 컴퓨터와 모든 사이트에 완전히 접근할 수 있는 코드를 실행합니다.",
+    "The plugin publisher changed from {previousPublisher} to {newPublisher}.": "플러그인 게시자가 {previousPublisher}에서 {newPublisher}(으)로 변경되었습니다.",
     "It stays off in every workspace until you turn it on.": "직접 켜기 전까지 모든 작업 공간에서 꺼진 상태로 유지됩니다.",
     // AW-7 Tier 1 + plugin-conflicts install preview (2026-10-04).
     "Content type": "콘텐츠 유형",

@@ -111,6 +111,7 @@ export const PLUGINS_DICT_PART_19: Record<string, Record<string, string>> = {
     "Capabilities": "क्षमताएँ",
     "Hooks": "हुक",
     "This plugin runs code with full access to this computer and every site on it.": "यह प्लगइन इस कंप्यूटर और इस पर मौजूद सभी साइटों तक पूरी पहुँच वाला कोड चलाता है।",
+    "The plugin publisher changed from {previousPublisher} to {newPublisher}.": "प्लगइन का प्रकाशक {previousPublisher} से बदलकर {newPublisher} हो गया है।",
     "It stays off in every workspace until you turn it on.": "जब तक आप इसे चालू नहीं करते, यह सभी कार्यस्थानों में बंद रहता है।",
     // AW-7 Tier 1 + plugin-conflicts install preview (2026-10-04).
     "Content type": "कंटेंट टाइप",

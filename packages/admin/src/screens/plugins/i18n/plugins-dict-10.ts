@@ -111,6 +111,7 @@ export const PLUGINS_DICT_PART_10: Record<string, Record<string, string>> = {
     "Capabilities": "機能",
     "Hooks": "フック",
     "This plugin runs code with full access to this computer and every site on it.": "このプラグインは、このコンピューターとそのすべてのサイトに完全にアクセスできるコードを実行します。",
+    "The plugin publisher changed from {previousPublisher} to {newPublisher}.": "プラグインの公開元が {previousPublisher} から {newPublisher} に変更されました。",
     "It stays off in every workspace until you turn it on.": "有効にするまで、すべてのワークスペースで無効のままです。",
     // AW-7 Tier 1 + plugin-conflicts install preview (2026-10-04).
     "Content type": "コンテンツタイプ",

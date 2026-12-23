@@ -111,6 +111,7 @@ export const PLUGINS_DICT_PART_9: Record<string, Record<string, string>> = {
     "Capabilities": "الإمكانات",
     "Hooks": "الخطافات",
     "This plugin runs code with full access to this computer and every site on it.": "تشغّل هذه الإضافة شيفرة لها وصول كامل إلى هذا الكمبيوتر وجميع المواقع عليه.",
+    "The plugin publisher changed from {previousPublisher} to {newPublisher}.": "تغيّر ناشر الإضافة من {previousPublisher} إلى {newPublisher}.",
     "It stays off in every workspace until you turn it on.": "تبقى معطلة في جميع مساحات العمل حتى تفعّلها.",
     // AW-7 Tier 1 + plugin-conflicts install preview (2026-10-04).
     "Content type": "نوع المحتوى",

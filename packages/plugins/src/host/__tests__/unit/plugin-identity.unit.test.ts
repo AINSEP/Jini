@@ -6,6 +6,8 @@ import * as filesystem from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { validateManifest, type PluginManifest } from '../../manifest.js';
+import { InMemoryPluginActivationRepo } from '../../repo.memory.js';
+import { setPluginEnabled } from '../../activation.js';
 import { discoverPlugins } from '../../node/discovery.js';
 import { previewSitePluginInstall, installSitePlugin } from '../../node/install.js';
 import { manifestHost, pluginSdkBinding } from '../support/fixture-bindings.js';
@@ -75,6 +77,38 @@ describe('site publisher identity shares the portable plugin contract', () => {
     await expect(previewSitePluginInstall({ sourceDir: await source('alias', 'jini/github'), deps })).rejects.toMatchObject({ code: 'PLUGIN_ID_CONFLICT' });
     await expect(previewSitePluginInstall({ sourceDir: await source('github', 'github/github'), replace: true, deps })).rejects.toMatchObject({ code: 'PLUGIN_ID_CONFLICT' });
   });
+  it('reports a replacement publisher in preview, install and activation without writing during preview', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'site-plugin-publisher-')); roots.push(root);
+    const repo = new InMemoryPluginActivationRepo();
+    const deps = { ...manifestHost, installDir: path.join(root, 'plugins'), builtInIds: [], repo,
+      conflicts: async () => [], archiveReader: async () => new Map<string, Uint8Array>(),
+      tierPolicy: { siteErrors: () => [], checkInstall: () => {}, allowLoad: () => true, execution: 'in-process' as const } };
+    const sourceDir = path.join(root, 'source'); await mkdir(sourceDir);
+    const source = path.join(sourceDir, PLUGIN_MANIFEST_FILENAME);
+    const candidate = manifest('notes');
+    await writeFile(source, JSON.stringify({ ...candidate, provenance: { sourceUrl: 'https://example.com/notes', publisher: 'Original Press' } }));
+    const first = await previewSitePluginInstall({ sourceDir, deps });
+    expect(first).not.toHaveProperty('publisherChange');
+    await installSitePlugin({ sourceDir, expectedDigest: first.digest, deps });
+    const slot = path.join(deps.installDir, candidate.id);
+    const entries = await filesystem.readdir(slot);
+    await writeFile(source, JSON.stringify({ ...candidate, version: '1.1.0', provenance: { sourceUrl: 'https://example.org/notes', publisher: 'New Press' } }));
+    const change = { previousPublisher: 'Original Press', newPublisher: 'New Press' };
+    const preview = await previewSitePluginInstall({ sourceDir, deps });
+    expect(preview.publisherChange).toEqual(change);
+    expect(await filesystem.readdir(slot)).toEqual(entries);
+    expect(await discoverPlugins({ ...deps, builtIns: [] })).toMatchObject([{ version: '1.0.0' }]);
+    const installed = await installSitePlugin({ sourceDir, expectedDigest: preview.digest, deps });
+    expect(installed.publisherChange).toEqual(change);
+
+    const discovery = await discoverPlugins({ ...deps, builtIns: [] });
+    const enabled = await setPluginEnabled({
+      deps: { clock: { nowMs: () => 0 }, repo, discovery },
+      input: { workspaceId: 'workspace', pluginId: candidate.id, enabled: true },
+    });
+    expect(enabled).toMatchObject({ activation: { enabled: true, version: '1.1.0' }, publisherChange: change });
+  });
+
   it.each(['json', 'identity', 'missing'])('skips an unrelated broken %s manifest in preview and install', async kind => {
     const root = await mkdtemp(path.join(tmpdir(), 'site-plugin-broken-')); roots.push(root);
     const warnings: string[] = [];

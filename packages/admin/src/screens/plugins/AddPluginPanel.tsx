@@ -67,7 +67,7 @@ export function AddPluginPanel({ controller: c, productName }: { controller: Plu
         </label>
         {previewDisplay ? <PluginInstallPreviewDetails display={previewDisplay} t={t} /> : null}
         {c.error ? <p className="jini-install-tab-alert" role="alert">{c.error}</p> : null}
-        {c.installedMessage ? <p className="jini-install-tab-success" role="status">{c.installedMessage}</p> : null}
+        {c.installedMessage ? <p className="jini-install-tab-success" role="status">{c.installedMessage} {c.installedPublisherNotice}</p> : null}
         <div className="jini-install-tab-actions">
           {c.preview ? (
             <>
@@ -95,6 +95,7 @@ function PluginInstallPreviewDetails({ display: d, t }: { display: NonNullable<P
       <p>{t("Content types")}: {d.contentTypes}</p>
       <p><strong>{d.codeNotice}</strong></p>
       <p>{t("It stays off in every workspace until you turn it on.")}</p>
+      {d.publisherNotice ? <p>{d.publisherNotice}</p> : null}
       {d.conflicts ? (
         <div className="jini-plugin-errors">
           <span className="save-error">{d.conflicts.heading}</span>

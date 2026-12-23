@@ -96,6 +96,7 @@ export const PLUGINS_DICT_PART_4: Record<string, Record<string, string>> = {
     "Capabilities": "能力",
     "Hooks": "钩子",
     "This plugin runs code with full access to this computer and every site on it.": "此插件运行的代码可以完全访问这台计算机及其上的所有网站。",
+    "The plugin publisher changed from {previousPublisher} to {newPublisher}.": "插件发布者已从 {previousPublisher} 更改为 {newPublisher}。",
     "It stays off in every workspace until you turn it on.": "在您启用之前，它在所有工作区中保持关闭。",
     // AW-7 Tier 1 + plugin-conflicts install preview (2026-10-04).
     "Content type": "内容类型",

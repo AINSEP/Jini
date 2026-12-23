@@ -111,6 +111,7 @@ export const PLUGINS_DICT_PART_2: Record<string, Record<string, string>> = {
     "Capabilities": "Kemampuan",
     "Hooks": "Hook",
     "This plugin runs code with full access to this computer and every site on it.": "Plugin ini menjalankan kode dengan akses penuh ke komputer ini dan semua situs di dalamnya.",
+    "The plugin publisher changed from {previousPublisher} to {newPublisher}.": "Penerbit plugin berubah dari {previousPublisher} menjadi {newPublisher}.",
     "It stays off in every workspace until you turn it on.": "Plugin tetap nonaktif di semua ruang kerja sampai Anda mengaktifkannya.",
     // AW-7 Tier 1 + plugin-conflicts install preview (2026-10-04).
     "Content type": "Jenis konten",

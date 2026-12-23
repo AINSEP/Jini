@@ -1,6 +1,7 @@
 import { useFetchQuery, useFetchMutation, useCachedLoader, useInvalidate } from "../../../react/kit.js";
 import { useCallback, useMemo, useRef, useState } from "react";
 
+import { publisherChangeNotice } from "../publisher-change.js";
 import type { AdminPluginDto } from "@jini-ai/core/contracts/site/cms-plugins";
 import type { PluginRules, PluginsLocaleTranslate } from "../rules.js";
 
@@ -68,6 +69,7 @@ export interface PluginsController {
   plugins: AdminPluginDto[] | null;
   error: string | null;
   rowError: string | null;
+  publisherNotice?: string | null;
   /** The most recently started pending row, for hosts that render a single busy indicator. */
   rowSavingId: string | null;
   /** All rows with a pending update or removal. */
@@ -142,10 +144,10 @@ function findPluginById({ plugins, id }: {
  */
 export function usePlugins({ port, locale, t, installPort, translate, isApiError, folderZip, rules }: PluginsDependencies): PluginsController {
   const {
-    loader, plugins, canInstallFolder, write, error, rowError, setRowError, rowSavingIds, pendingRows, setRowSavingIds, expandedIds, setExpandedIds, inspectedPluginId,
+    loader, plugins, canInstallFolder, write, error, rowError, setRowError, publisherNotice, setPublisherNotice, rowSavingIds, pendingRows, setRowSavingIds, expandedIds, setExpandedIds, inspectedPluginId,
     setInspectedPluginId, settingsPluginId, setSettingsPluginId, settingsNotice, setSettingsNotice, pendingRemoveId, setPendingRemoveId, reload,
   } = usePluginsState({ port, locale, t, translate, rules });
-  const { onToggleEnabled, onRemovePlugin } = createPluginActions({ pendingRows, setRowSavingIds, setRowError, write, port, loader, locale, t, translate, rules });
+  const { onToggleEnabled, onRemovePlugin } = createPluginActions({ pendingRows, setRowSavingIds, setRowError, setPublisherNotice, write, port, loader, locale, t, translate, rules });
 
   const install = usePluginInstall({ port: installPort, t, onInstalled: reload, isApiError, folderZip, rules });
 
@@ -156,6 +158,7 @@ export function usePlugins({ port, locale, t, installPort, translate, isApiError
     error,
     reload,
     rowError,
+    publisherNotice,
     rowSavingId: [...rowSavingIds].at(-1) ?? null,
     rowSavingIds,
     onToggleEnabled,
@@ -188,8 +191,8 @@ export function usePlugins({ port, locale, t, installPort, translate, isApiError
 }
 
 function createPluginActions(
-  { pendingRows, setRowSavingIds, setRowError, write, port, loader, locale, t, translate, rules }:
-    Pick<ReturnType<typeof usePluginsState>, "pendingRows" | "setRowSavingIds" | "setRowError" | "write" | "loader"> &
+  { pendingRows, setRowSavingIds, setRowError, setPublisherNotice, write, port, loader, locale, t, translate, rules }:
+    Pick<ReturnType<typeof usePluginsState>, "pendingRows" | "setRowSavingIds" | "setRowError" | "setPublisherNotice" | "write" | "loader"> &
     Pick<Parameters<typeof usePlugins>[0], "port" | "locale" | "t" | "translate" | "rules">
 ) {
   async function writeRow({ plugin, input, fallbackKey }: { plugin: AdminPluginDto; input: () => Promise<unknown>; fallbackKey: string }) {
@@ -199,6 +202,7 @@ function createPluginActions(
     pending.add(plugin.id);
     setRowSavingIds(new Set(pending));
     setRowError(null);
+    setPublisherNotice(null);
     try {
       await write.mutate({ input });
       await loader.load().catch(() => {}); // Join invalidation before unlocking; query.error owns a failed read.
@@ -212,7 +216,11 @@ function createPluginActions(
   }
 
   const onToggleEnabled = (plugin: AdminPluginDto) => writeRow({
-    plugin, input: () => port.setPluginEnabled({ id: plugin.id, patch: { enabled: !plugin.enabled } }), fallbackKey: "failed to update plugin",
+    plugin, fallbackKey: "failed to update plugin",
+    input: async () => {
+      const result = await port.setPluginEnabled({ id: plugin.id, patch: { enabled: !plugin.enabled } });
+      setPublisherNotice(publisherChangeNotice(result.publisherChange, t));
+    },
   });
   const onRemovePlugin = (plugin: AdminPluginDto) => writeRow({
     plugin, input: () => port.uninstallPlugin({ id: plugin.id }), fallbackKey: "failed to remove plugin",
@@ -237,6 +245,7 @@ function usePluginsState(
   const write = useFetchMutation({ run: ({ input }: { input: () => Promise<unknown> }) => input() }, { invalidates: [["plugins"]] });
   const error = query.error?.message ?? null;
   const [rowError, setRowError] = useState<string | null>(null);
+  const [publisherNotice, setPublisherNotice] = useState<string | null>(null);
   const pendingRows = useRef(new Set<string>());
   const [rowSavingIds, setRowSavingIds] = useState<ReadonlySet<string>>(new Set());
   const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(new Set());
@@ -255,7 +264,7 @@ function usePluginsState(
   // failure, so the promise it returns never rejects (a second catch could never run).
   useContentRefreshSubscription({ resource: rules.PLUGINS_RESOURCE, onRefresh: () => { void reload(); } });
   return {
-    loader, plugins, canInstallFolder, write, error, rowError, setRowError, rowSavingIds, pendingRows, setRowSavingIds, expandedIds, setExpandedIds, inspectedPluginId,
+    loader, plugins, canInstallFolder, write, error, rowError, setRowError, publisherNotice, setPublisherNotice, rowSavingIds, pendingRows, setRowSavingIds, expandedIds, setExpandedIds, inspectedPluginId,
     setInspectedPluginId, settingsPluginId, setSettingsPluginId, settingsNotice, setSettingsNotice, pendingRemoveId, setPendingRemoveId, reload,
   };
 }

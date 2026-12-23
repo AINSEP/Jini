@@ -111,6 +111,7 @@ export const PLUGINS_DICT_PART_16: Record<string, Record<string, string>> = {
     "Capabilities": "Yetenekler",
     "Hooks": "Kancalar",
     "This plugin runs code with full access to this computer and every site on it.": "Bu eklenti, bu bilgisayara ve üzerindeki tüm sitelere tam erişimi olan kod çalıştırır.",
+    "The plugin publisher changed from {previousPublisher} to {newPublisher}.": "Eklentinin yayıncısı {previousPublisher} yerine {newPublisher} oldu.",
     "It stays off in every workspace until you turn it on.": "Siz açana kadar tüm çalışma alanlarında kapalı kalır.",
     // AW-7 Tier 1 + plugin-conflicts install preview (2026-10-04).
     "Content type": "İçerik türü",
