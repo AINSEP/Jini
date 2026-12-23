@@ -59,6 +59,38 @@ notice tell processes apart, pass `processRole` to the store:
 `openStore: (required, options) => openDefaultLocalTrace(required, { ...options, processRole: 'main' })`.
 An app that exits without `close()`, including one restarted by killing it, gets a crash record.
 
+### How long data is kept
+
+| How the store was opened | Kept |
+| --- | --- |
+| `openAppTrace` | 60 days and up to 250 MiB |
+| `openDefaultLocalTrace`, as above | 7 days and up to 50 MiB |
+| the provider's settings (`path`, `maxAgeMs`, `maxBytes`) | everything, until one of the two limits is set |
+
+The oldest rows are dropped first. Pass `retention` to change either number.
+
+### Failed background jobs
+
+A job record carries a short error code. Give it a real one, and report the error itself under the same
+trace id, so the page shows both the failed job and its message:
+
+```ts
+const trace = { traceId: randomBytes(16).toString('hex'), spanId: randomBytes(8).toString('hex') };
+try {
+  await runImport();
+} catch (error) {
+  const errorCode = error instanceof Error && 'code' in error ? String(error.code) : 'import_failed';
+  observability.recorder.record({
+    kind: 'job_run', at: Date.now(), jobId, name: 'import-orders', queue: 'imports', state: 'failed',
+    attempt, maxAttempts: 3, enqueuedAt, startedAt, endedAt: Date.now(), errorCode, traceId: trace.traceId,
+  });
+  void observability.recorder.observability.reportError({ error, context: { operation: 'job import-orders', trace } });
+  throw error;
+}
+```
+
+A failed job with `errorCode: null` shows as "no reason given".
+
 ### AI run start-up steps
 
 To see in a run's trace what happened before its first model turn (spawning the agent, connecting its
@@ -161,6 +193,19 @@ import { recordPage } from '@jini-ai/observability/browser';
 const port = createBrowserObservabilityPort({ path: '/api/observability/browser' });
 const recording = recordPage({ observability: port, page: '/orders/:id' }, { signals: port });
 // recording.moved({ page }) after an in-page move; recording.dispose() and port.dispose() at the end.
+```
+
+To see a page's action and the server's request in one trace, send a `traceparent` header and give the
+same value to the browser operation. The request tracking in `@jini-ai/http-kit/observability` passes the
+header to the port. A server on another origin must allow the header.
+
+```ts
+const hex = (bytes: number) =>
+  Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, '0')).join('');
+const traceparent = `00-${hex(16)}-${hex(8)}-01`;
+const action = port.trackOperation({ name: 'save order', traceparent });
+const response = await fetch('/api/orders', { method: 'POST', headers: { traceparent } });
+action.end({ outcome: String(response.status), failed: !response.ok });
 ```
 
 `recordPage` watches the errors of its own window only. An app that runs part of itself in a frame calls

@@ -3,7 +3,9 @@
  * status. A tool exists only when the host's reader has its read. They never open a file.
  */
 import { requireInputRecord, ToolInputError, type AgentToolDefinition } from "@jini-ai/core";
-import type { ObservabilityPageData, ObservabilityReader } from "@jini-ai/core/contracts/observability-module";
+import type {
+  JobRunRow, ObservabilityPageData, ObservabilityReader, ObservabilityRows,
+} from "@jini-ai/core/contracts/observability-module";
 import { READS, type ReadDefinition } from "./routes/read-table.js";
 import type { QueryKey } from "./routes/query.js";
 import { readRefusalsAsInput } from "./timing-tools.js";
@@ -25,6 +27,14 @@ interface ReadToolText {
 }
 
 const ROWS = "{ rows, truncated, recording? }. recording: false means nothing records this yet";
+const NO_REASON = "no reason given";
+
+/** A failed job with no code says so, as the page does; a blank would read as no error. */
+function statedReasons(result: unknown): unknown {
+  const read = result as ObservabilityRows<JobRunRow>;
+  const rows = read.rows.map(row => (row.state === "failed" && !row.errorCode ? { ...row, errorCode: NO_REASON } : row));
+  return { ...read, rows };
+}
 
 const TEXTS: readonly (ReadToolText & { readonly method: keyof ObservabilityReader })[] = [{
   suffix: "examples", method: "readExamples",
@@ -120,7 +130,7 @@ const TEXTS: readonly (ReadToolText & { readonly method: keyof ObservabilityRead
   what: "Returns one row per job attempt.",
   useWhen: "The user asks about particular background jobs that failed, wait or are stuck.",
   dontUse: "You want the size of the backlog (use observability_read_job_totals; do not count these rows).",
-  returns: ROWS,
+  returns: `${ROWS}. errorCode '${NO_REASON}' means a failed job's app reported none`,
   keywords: "jobs, queue, background work, stuck job", example: "which jobs failed?",
 }, {
   suffix: "job_totals", method: "readJobTotals",
@@ -283,7 +293,8 @@ function readerTool({ method, reader }: { method: keyof ObservabilityReader; rea
   const source = reader[method] as (this: ObservabilityReader, query: object) => Promise<unknown>;
   return async input => {
     const query = queryOf({ input, read });
-    const result = await readRefusalsAsInput(() => source.call(reader, query));
+    const answer = await readRefusalsAsInput(() => source.call(reader, query));
+    const result = method === "readJobs" ? statedReasons(answer) : answer;
     return read.wrap === undefined ? result : { [read.wrap]: result };
   };
 }

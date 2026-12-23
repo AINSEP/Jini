@@ -44,7 +44,8 @@ export function jobColumns({ translate, locale }: ColumnContext): readonly Colum
     { label: 'Attempt', unit: 'count', dropOrder: 2, value: row => row.attempt },
     { label: 'Waited', unit: 'ms', measure: 'job', dropOrder: 3, value: row => row.waitedMs },
     { label: 'Ran', unit: 'ms', measure: 'job', emphasis: 'slow', value: ranMs },
-    { label: 'Error', dropOrder: 4, value: row => row.errorCode },
+    // A failed job whose app gave no code still says so; a blank cell reads as no error.
+    { label: 'Error', dropOrder: 4, value: row => row.errorCode || (row.state === 'failed' ? translate('no reason given') : null) },
     { label: 'When', primary: true, sortFirst: true, ...moment(row => row.at, locale) },
   ];
 }

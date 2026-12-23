@@ -107,3 +107,17 @@ test("a read tool exists only when the reader has the read, needs system.read an
   assert.deepEqual(permissions, ["system.read"]);
   await assert.rejects(() => tool.handler(context({ since: "2026-01-01T00:00:00Z" })), /observability_invalid_read_input/);
 });
+
+test("the job read tool states a missing reason on failed jobs only", async () => {
+  const none = { readTimings: async () => ({ rows: [], truncated: false }), readSlowest: async () => [], readExamples: async () => [] };
+  const job = (jobId: string, state: "failed" | "succeeded") => ({
+    kind: "job_run" as const, at: 2, jobId, name: jobId, queue: null, state, attempt: 1, maxAttempts: null, enqueuedAt: 1,
+    startedAt: 1, endedAt: 2, errorCode: null, stuck: false, waitedMs: 0,
+  });
+  const registrations = buildObservabilityRegistrations({ workspaceId: "site", testErrorMessage,
+    authorize: async () => ({ allowed: true, reason: "matched" }),
+    traceTimings: { ...none, readJobs: async () => ({ rows: [job("one", "failed"), job("two", "succeeded")], truncated: false }) } });
+  const tool = registrations.find(entry => entry.descriptor.id === "observability_read_jobs")!;
+  const answer = JSON.stringify(await tool.handler(context({})));
+  assert.equal(answer.split("no reason given").length - 1, 1);
+});

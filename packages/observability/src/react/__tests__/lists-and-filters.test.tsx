@@ -39,6 +39,7 @@ describe('the host\'s own reads', () => {
     const select = await screen.findByRole('combobox', { name: 'State' });
     fireEvent.change(select, { target: { value: 'failed' } });
     await vi.waitFor(() => expect(screen.queryByText('two')).toBeNull());
+    expect(screen.getAllByText('no reason given').length).toBeGreaterThan(0);
     expect([...select.querySelectorAll('option')].map(option => option.value)).toEqual(['', 'failed', 'succeeded']);
   });
 });
