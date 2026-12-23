@@ -2,7 +2,9 @@ import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
-import type { ErrorOrigin, FatalCrashReporter, ObservabilitySignalSink } from '@jini-ai/core/contracts/observability-module';
+import type {
+  ErrorOrigin, FatalCrashReporter, ImportedCrash, ObservabilitySignalSink,
+} from '@jini-ai/core/contracts/observability-module';
 import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import type { PluginProviderResource } from '@jini-ai/core/contracts/plugin-sdk';
 import { adaptTraceDriver, checkPendingWal, enableTraceWal } from './node-database.js';
@@ -43,6 +45,8 @@ export interface OpenSqliteTraceOptions {
   appRoot?: string | undefined;
   /** Origins whose code is minified with no source map; their errors are grouped by operation. */
   minifiedOrigins?: readonly ErrorOrigin[] | undefined;
+  /** Told once for each crash of an earlier launch as it is imported. */
+  onCrashImported?: ((crash: ImportedCrash) => void) | undefined;
 }
 
 export type SqliteTraceProviderLoader = (
@@ -152,8 +156,9 @@ export async function openSqliteTrace(
 }
 
 /** An option the host left out stays out, so the factories keep their own behaviour. */
-function storeOptions({ launch, homeDir, appRoot, minifiedOrigins }: OpenSqliteTraceOptions) {
+function storeOptions({ launch, homeDir, appRoot, minifiedOrigins, onCrashImported }: OpenSqliteTraceOptions) {
   return {
+    ...(onCrashImported === undefined ? {} : { onCrashImported }),
     ...(minifiedOrigins === undefined ? {} : { minifiedOrigins }),
     ...(launch === undefined ? {} : { launch }),
     ...(homeDir === undefined ? {} : { homeDir }),

@@ -2,6 +2,7 @@
  * @file Brings waiting crashes into the trace. The `crashes` table is added when the first one is
  * imported, not by the versioned migrations, so an older version of this package keeps opening the file.
  */
+import type { ImportedCrash } from '@jini-ai/core/contracts/observability-module';
 import type { SqliteTraceDatabase } from './contract.js';
 import { hasCrashFiles, readWaitingCrashes, removeCrashFile, type WaitingCrash } from './crash-files.js';
 import type { CrashRecord } from './crash-record.js';
@@ -60,36 +61,63 @@ async function addError(db: SqliteTraceDatabase, record: CrashRecord, stamped: b
   })) await db.run(statement);
 }
 
-/** Runs inside the caller's transaction. */
-async function writeCrashes(db: SqliteTraceDatabase, records: readonly CrashRecord[]): Promise<void> {
+async function isStored(db: SqliteTraceDatabase, { tags, crashId }: CrashRecord): Promise<boolean> {
+  const rows = await db.query({
+    sql: 'SELECT 1 FROM crashes WHERE app = ? AND scenario = ? AND "commit" = ? AND crash_id = ?',
+    params: [tags.app, tags.scenario, tags.commit, crashId],
+  });
+  return rows.length > 0;
+}
+
+/** Runs inside the caller's transaction. Returns the crashes that were not stored before. */
+async function writeCrashes(db: SqliteTraceDatabase, records: readonly CrashRecord[]): Promise<CrashRecord[]> {
   await db.exec({ sql: CREATE_CRASHES });
   await db.exec({ sql: 'CREATE INDEX IF NOT EXISTS crashes_by_occurred_at ON crashes (occurred_at)' });
   const columns = await db.query({ sql: 'PRAGMA table_info(errors)' });
   const stamped = columns.some(column => column.name === 'launch_id');
+  const added: CrashRecord[] = [];
   for (const record of records) {
+    if (!await isStored(db, record)) added.push(record);
     await db.run(crashStatement(record));
     await addError(db, record, stamped);
   }
+  return added;
 }
 
 /** All in one transaction. The caller holds the connection. Importing a crash again changes nothing. */
 export async function storeCrashes(db: SqliteTraceDatabase, records: readonly CrashRecord[]): Promise<void> {
-  await db.transaction({ work: () => writeCrashes(db, records) });
+  await db.transaction({ work: async () => { await writeCrashes(db, records); } });
+}
+
+/** Told once for each crash imported, without its message or stack. */
+export type CrashImported = (crash: ImportedCrash) => void;
+
+function announce(records: readonly CrashRecord[], imported: CrashImported, report: (input: { error: unknown }) => void): void {
+  for (const { at, role, appVersion, errorType, errorCode, traceId } of records) {
+    try {
+      imported({ at, role, appVersion, errorType, errorCode, traceId });
+    } catch (error) {
+      report({ error });
+    }
+  }
 }
 
 /** Each file is removed only after its rows are committed. */
-export async function importCrashes({ db, directory, report }: {
+export async function importCrashes({ db, directory, report, imported }: {
   db: SqliteTraceDatabase; directory: string; report: (input: { error: unknown }) => void;
+  imported?: CrashImported | undefined;
 }): Promise<void> {
   // Nothing waiting takes no write lock.
   if (!hasCrashFiles(directory)) return;
   let waiting: WaitingCrash[] = [];
+  let added: CrashRecord[] = [];
   // Read under the write lock: a crash that a clear has since removed must not be brought back.
   await db.transaction({ work: async () => {
     waiting = readWaitingCrashes(directory, report);
-    if (waiting.length > 0) await writeCrashes(db, waiting.map(crash => crash.record));
+    if (waiting.length > 0) added = await writeCrashes(db, waiting.map(crash => crash.record));
   } });
   for (const { file } of waiting) removeCrashFile(file, report);
+  if (imported !== undefined) announce(added, imported, report);
 }
 
 /** Removes crash rows, all or those from before a time, and returns how many. */

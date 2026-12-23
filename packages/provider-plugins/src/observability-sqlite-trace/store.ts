@@ -14,7 +14,7 @@ import { createResourceSampler, type ResourceSampler, type ResourceSamplerOption
 import { createRetentionMaintenance, type TraceRetention } from './retention.js';
 import { clearTrace } from './clear.js';
 import { crashDirectory, removeCrashFiles } from './crash-files.js';
-import { importCrashes, removeCrashRows } from './crash-import.js';
+import { importCrashes, removeCrashRows, type CrashImported } from './crash-import.js';
 import { createFatalCrashReporter } from './fatal.js';
 import { reportedErrorFacts } from './error-facts.js';
 import { createSignalSink } from './signal-sink.js';
@@ -81,11 +81,13 @@ async function attachLaunch(db: SqliteTraceDatabase, launch: LaunchRecorder, rep
 }
 
 /** A crash that cannot be imported keeps its file and leaves tracing itself working. */
-async function importWaiting(db: SqliteTraceDatabase, path: string, report: FailureReporter): Promise<void> {
+async function importWaiting(db: SqliteTraceDatabase, { path, report, imported }: {
+  path: string; report: FailureReporter; imported: CrashImported | undefined;
+}): Promise<void> {
   const directory = crashDirectory(path);
   if (directory === undefined) return;
   try {
-    await importCrashes({ db, directory, report: ({ error }) => report({ error: new SqliteTraceFailure('crash', error) }) });
+    await importCrashes({ db, directory, imported, report: ({ error }) => report({ error: new SqliteTraceFailure('crash', error) }) });
   } catch (error) {
     report({ error: new SqliteTraceFailure('crash', error) });
   }
@@ -116,7 +118,9 @@ function crashLaunch(launch: LaunchOptions | undefined) {
   return launch === undefined ? undefined : { launchId: currentLaunchId(), appVersion: label(launch.appVersion, 64) };
 }
 
-async function openDatabase({ options, report, launch }: { options: DatabaseOptions; report: FailureReporter; launch: LaunchRecorder | undefined }): Promise<SqliteTraceDatabase> {
+async function openDatabase({ options, report, launch, imported }: {
+  options: DatabaseOptions; report: FailureReporter; launch: LaunchRecorder | undefined; imported: CrashImported | undefined;
+}): Promise<SqliteTraceDatabase> {
   const db = await connectDatabase(options);
   try {
     await serializeTraceAccess(db, async () => {
@@ -127,7 +131,7 @@ async function openDatabase({ options, report, launch }: { options: DatabaseOpti
       await migrate({ db });
       if (launch !== undefined) await attachLaunch(db, launch, report);
       // Before the first batch, so a crash is visible as soon as anything else is.
-      await importWaiting(db, options.path, report);
+      await importWaiting(db, { path: options.path, report, imported });
     });
     return db;
   } catch (error) {
@@ -262,6 +266,8 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
   failureObservability?: SqliteTraceFailureObservability;
   /** Records this process start and stamps each new row with it. Opens the file straight away. */
   launch?: LaunchOptions | undefined;
+  /** Told once for each crash brought in from its waiting file. */
+  onCrashImported?: CrashImported | undefined;
 } = {}): SqliteTraceStore & { readonly signals: ObservabilitySignalSink; readonly samplesResources?: true } {
   const capture = required.capture ?? 'full';
   const secrets = [...(required.exactSecrets ?? [])];
@@ -277,7 +283,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     serialize: work => schedule(required.open, work), report,
   });
   const queue = createWriteQueue({
-    connect: () => schedule(required.open, () => openDatabase({ options: required, report, launch })),
+    connect: () => schedule(required.open, () => openDatabase({ options: required, report, launch, imported: optional.onCrashImported })),
     serialize: work => schedule(required.open, work),
     afterCommit: db => maintenance?.start(db),
     close: async db => {

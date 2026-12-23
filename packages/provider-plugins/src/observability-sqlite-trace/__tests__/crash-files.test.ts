@@ -2,7 +2,9 @@ import { mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, utimesSync,
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { SqliteTraceDatabase } from '../contract.js';
 import { removeCrashFiles, writeCrashFile } from '../crash-files.js';
+import { importCrashes } from '../crash-import.js';
 
 // Real files throughout; only the moment of one rename is chosen by the test.
 vi.mock('node:fs', async importOriginal => {
@@ -40,4 +42,31 @@ it('saves again when a clear removed the temporary file before its rename', () =
 
   expect(readdirSync(directory)).toEqual(['crash.json']);
   expect(readFileSync(join(directory, 'crash.json'), 'utf8')).toBe('saved');
+});
+
+it('tells about each crash once, on its first import, without its message or stack', async () => {
+  const imported = vi.fn();
+  const rows = new Set<unknown>();
+  const db = {
+    query: async ({ sql, params }: { sql: string; params?: readonly unknown[] }) =>
+      (sql.startsWith('SELECT 1 FROM crashes') && rows.has(params?.[3]) ? [{ 1: 1 }] : []),
+    run: async ({ sql, params }: { sql: string; params?: readonly unknown[] }) => {
+      if (sql.includes('crashes')) rows.add(params?.find(value => value === 'crash-1'));
+      return 1;
+    },
+    exec: async () => {},
+    transaction: async ({ work }: { work: () => Promise<void> }) => work(),
+  } as unknown as SqliteTraceDatabase;
+  const record = {
+    version: 1, crashId: 'crash-1', at: 5, role: 'renderer', launchId: null, appVersion: '1.0.0', reason: 'oom', exitCode: 9,
+    lastOperation: null, traceId: null, errorType: 'RangeError', errorCode: null, message: 'private', stack: 'private',
+    locations: [], tags: { app: 'app', scenario: 'dev', commit: 'abc' },
+  };
+  for (const name of ['first.json', 'again.json']) {
+    writeCrashFile({ directory, name, text: JSON.stringify(record) });
+    await importCrashes({ db, directory, report: () => {}, imported });
+  }
+  expect(imported.mock.calls).toEqual([
+    [{ at: 5, role: 'renderer', appVersion: '1.0.0', errorType: 'RangeError', errorCode: null, traceId: null }],
+  ]);
 });

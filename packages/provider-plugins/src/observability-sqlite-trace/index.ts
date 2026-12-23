@@ -6,6 +6,7 @@ import type { ErrorOrigin, FatalCrashReporter, ObservabilitySignalSink } from '@
 import type { PluginSdk } from '@jini-ai/core/contracts/plugin-sdk';
 import { readSqliteTraceConfiguration, SqliteTraceProviderConfigError } from './configuration.js';
 import { createSqliteTraceStore } from './store.js';
+import type { CrashImported } from './crash-import.js';
 import { createSqliteAiTraceSink } from './ai-trace-sink.js';
 import { createSqliteTraceObservabilityPort } from './observability-port.js';
 import { InvalidResourceSampling, type ResourceSamplerOptions } from './resource-sampler.js';
@@ -83,6 +84,11 @@ function failureObservabilityOptions(optional: Readonly<Record<string, unknown>>
   return port === undefined ? {} : { failureObservability: port };
 }
 
+function crashImportOptions(optional: Readonly<Record<string, unknown>>) {
+  const onCrashImported = optionalFunction<CrashImported>({ bag: optional, name: 'onCrashImported' });
+  return onCrashImported === undefined ? {} : { onCrashImported };
+}
+
 /** Opens the plugin's own file and returns the one store both ports write through. */
 function createTraceStore(required: Readonly<Record<string, unknown>>, optional: Readonly<Record<string, unknown>> = {}) {
   const { path, app, scenario, commit, capture, errorText, retention } = readSqliteTraceConfiguration({ settings: required });
@@ -104,6 +110,7 @@ function createTraceStore(required: Readonly<Record<string, unknown>>, optional:
     ...optionalLaunch(optional),
     ...(onFailure === undefined ? {} : { onFailure }),
     ...(resourceSampling === undefined ? {} : { resourceSampling }),
+    ...crashImportOptions(optional),
   });
   if (store.fatal !== undefined) onFatalReporter?.(store.fatal);
   onSignalSink?.(store.signals);

@@ -7,7 +7,7 @@ import {
   type TraceClearRequest, type TraceClearResult, type TraceTimingsReader,
 } from '@jini-ai/core/contracts/observability';
 import type {
-  ErrorOrigin, FatalCrashReporter, JobStuckLimits, ObservabilityReader, ObservabilitySignalSink,
+  ErrorOrigin, FatalCrashReporter, ImportedCrash, JobStuckLimits, ObservabilityReader, ObservabilitySignalSink,
 } from '@jini-ai/core/contracts/observability-module';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { createSqliteAiTraceSink } from './ai-trace-sink.js';
@@ -69,6 +69,8 @@ interface TraceSettingsOptions extends Omit<LocalTraceOpenOptions, 'retention'> 
   /** The folder Windows is installed in, `SystemRoot` in its environment; used to read the computer's model.
    * @default 'C:\\Windows' */
   windowsRoot?: string | undefined;
+  /** Told once for each crash of an earlier launch as it is imported, without its message or stack. */
+  onCrashImported?: ((crash: ImportedCrash) => void) | undefined;
 }
 
 export type DefaultSqliteTraceOptions = TraceSettingsOptions & HostDriverOptions;
@@ -200,7 +202,7 @@ function openLocalTrace(
       const { message } = error;
       warn(message);
       report(error);
-    }, ...(launch === undefined ? {} : { launch }) });
+    }, ...(launch === undefined ? {} : { launch }), onCrashImported: options.onCrashImported });
     const timings = createTraceObservabilityReader({
       stuck: options.jobStuckLimits,
       path: settings.path,
