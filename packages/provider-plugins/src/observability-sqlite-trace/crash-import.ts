@@ -101,13 +101,14 @@ export async function storeCrashes(db: SqliteTraceDatabase, records: readonly Cr
   await db.transaction({ work: async () => { await writeCrashes(db, records); } });
 }
 
-/** Told once for each crash imported, without its message or stack. */
+/** Told once for each crash imported, with the text its record kept. */
 export type CrashImported = (crash: ImportedCrash) => void;
 
 export function announce(records: readonly CrashRecord[], imported: CrashImported, report: (input: { error: unknown }) => void): void {
-  for (const { at, role, appVersion, errorType, errorCode, traceId } of records) {
+  for (const { at, role, appVersion, errorType, errorCode, traceId, message, stack } of records) {
     try {
-      imported({ at, role, appVersion, errorType, errorCode, traceId });
+      // A record saved without its message was saved by an app that keeps no error text.
+      imported({ at, role, appVersion, errorType, errorCode, traceId, message, stack: message === null ? null : stack });
     } catch (error) {
       report({ error });
     }

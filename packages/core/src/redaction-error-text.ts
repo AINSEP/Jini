@@ -35,6 +35,42 @@ const USER_FOLDERS: readonly RegExp[] = [
   new RegExp(String.raw`(?<![\w.~-])${USERS_PARENT}?/(?:Users|home)/${NAME}`, 'g'),
 ];
 
+/** How much of one error's text is kept, the same as the local store keeps. */
+const MAX_KEPT_MESSAGE = 8_192;
+const MAX_KEPT_STACK = 32_768;
+
+export interface RedactedThrownText {
+  readonly message: string | null;
+  readonly stack: string | null;
+}
+
+function textAt(value: unknown, key: string): string | null {
+  try {
+    const found: unknown = (value as Record<string, unknown> | null | undefined)?.[key];
+    return typeof found === 'string' && found !== '' ? found : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Masked first and cut after, so a cut never leaves a secret too short to match. */
+function maskedUpTo(text: string | null, max: number, options: ErrorTextRedactionOptions): string | null {
+  return text === null ? null : keepTextStart({ text: redactErrorText({ text }, options), max });
+}
+
+/**
+ * A thrown value's message and stack as they may leave the app: masked by `redactErrorText`. A
+ * thrown string is its own message. Never throws.
+ * @complexity O(min(text length, 65,536)) per text.
+ */
+export function redactThrownText({ error }: { error: unknown }, options: ErrorTextRedactionOptions = {}): RedactedThrownText {
+  const message = typeof error === 'string' ? error || null : textAt(error, 'message');
+  return {
+    message: maskedUpTo(message, MAX_KEPT_MESSAGE, options),
+    stack: maskedUpTo(textAt(error, 'stack'), MAX_KEPT_STACK, options),
+  };
+}
+
 /**
  * Passwords, keys, tokens, email addresses, phone numbers, the caller's exact secrets and the user
  * folder in paths, hidden. UUIDs, epoch times, error codes and file locations are kept. Never throws.

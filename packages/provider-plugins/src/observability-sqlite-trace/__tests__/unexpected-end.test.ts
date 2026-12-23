@@ -33,7 +33,7 @@ it('reports a launch that ended unexpectedly once, unless it saved a crash for i
   await start();
   await start();
   expect(imported.mock.calls).toEqual([[{
-    at: 2000, role: 'daemon', appVersion: null, errorType: null, errorCode: null, traceId: null,
+    at: 2000, role: 'daemon', appVersion: null, errorType: null, errorCode: null, traceId: null, message: null, stack: null,
   }]]);
 
   await endedLaunch('saved-its-own');

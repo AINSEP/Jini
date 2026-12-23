@@ -72,7 +72,8 @@ interface TraceSettingsOptions extends Omit<LocalTraceOpenOptions, 'retention'> 
   /** The folder Windows is installed in, `SystemRoot` in its environment; used to read the computer's model.
    * @default 'C:\\Windows' */
   windowsRoot?: string | undefined;
-  /** Told once for each crash of an earlier launch as it is imported, without its message or stack. */
+  /** Told once for each crash of an earlier launch as it is imported, with its masked message and stack
+   * where the app saves error text. */
   onCrashImported?: ((crash: ImportedCrash) => void) | undefined;
 }
 

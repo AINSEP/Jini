@@ -2,6 +2,7 @@
  * exactly what it saw before; the export record is built from the closed field lists. */
 import type { ErrorReport, ObservabilityPort, TraceIds, TrackerScope } from '@jini-ai/core/contracts/observability';
 import type { AiExportFields } from '@jini-ai/core/contracts/observability-module';
+import { exportedThrownText, type ExportErrorText } from './error-text.js';
 import { safeName, safeRoute } from './names.js';
 import type { ExportSink } from './pipeline.js';
 import {
@@ -136,17 +137,23 @@ function finishedPort(port: ObservabilityPort, sink: ExportSink): NonNullable<Ob
   };
 }
 
-function offerError(port: ObservabilityPort, sink: ExportSink, { error, context }: ErrorReport): void {
+function offerError({ port, sink, text }: ExportingPortDependencies, { error, context }: ErrorReport): void {
   if (sink.allowed() === undefined) return;
   const trace = context.trace ?? port.activeTraceIds?.();
   sink.offer(errorRecord(sink.base(), {
-    ...errorLabels(error), operation: context.operation, origin: context.origin, traceId: trace?.traceId,
+    ...errorLabels(error), ...exportedThrownText(text, { error, exactSecrets: context.exactSecrets }),
+    operation: context.operation, origin: context.origin, traceId: trace?.traceId,
   }));
 }
 
-export function createExportingPort({ port, sink }: {
-  readonly port: ObservabilityPort; readonly sink: ExportSink;
-}): ObservabilityPort {
+export interface ExportingPortDependencies {
+  readonly port: ObservabilityPort;
+  readonly sink: ExportSink;
+  readonly text: ExportErrorText;
+}
+
+export function createExportingPort(required: ExportingPortDependencies): ObservabilityPort {
+  const { port, sink } = required;
   const finished = finishedPort(port, sink);
   return {
     get supportsMetric() { return port.supportsMetric === true; },
@@ -167,7 +174,7 @@ export function createExportingPort({ port, sink }: {
       return port.metric(input, options);
     },
     reportError: (report) => {
-      safely(() => offerError(port, sink, report));
+      safely(() => offerError(required, report));
       return port.reportError(report);
     },
   };

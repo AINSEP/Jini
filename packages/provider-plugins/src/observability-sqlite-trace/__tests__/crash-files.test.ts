@@ -45,7 +45,7 @@ it('saves a crash although a full clear runs between its write and its rename', 
   expect(readFileSync(join(directory, 'crash.json'), 'utf8')).toBe('saved');
 });
 
-it('tells about each crash once, on its first import, without its message or stack', async () => {
+it('tells about each crash once, on its first import, with the text its record kept', async () => {
   const imported = vi.fn();
   const rows = new Set<unknown>();
   const db = {
@@ -68,6 +68,7 @@ it('tells about each crash once, on its first import, without its message or sta
     await importCrashes({ db, directory, report: () => {}, imported });
   }
   expect(imported.mock.calls).toEqual([
-    [{ at: 5, role: 'renderer', appVersion: '1.0.0', errorType: 'RangeError', errorCode: null, traceId: null }],
+    [{ at: 5, role: 'renderer', appVersion: '1.0.0', errorType: 'RangeError', errorCode: null, traceId: null,
+      message: 'private', stack: 'private' }],
   ]);
 });

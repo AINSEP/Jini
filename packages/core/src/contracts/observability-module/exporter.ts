@@ -1,9 +1,11 @@
 /** @file The port for sending recorded data to an outside monitoring service: names and numbers
- * only, and nothing until a person sets it up. Draft, see `./index.ts`.
+ * and, for errors, masked error text, and nothing until a person sets it up. Draft, see `./index.ts`.
  *
- * No record here has a field for a message, prompt, reply, contact or address. A type cannot stop
- * someone writing such text into a name, so the module that builds these records must take names
- * from code and route patterns, never from user input. */
+ * No record here has a field for a prompt, reply, contact, address or cost. An error carries its
+ * message and stack after `redactErrorText`: keys, email addresses, phone numbers and home folder
+ * paths are masked, but user input that a library quotes inside its own error message is still sent.
+ * A type cannot stop someone writing text into a name, so the module that builds these records must
+ * take names from code and route patterns, never from user input. */
 import type { AiTokenUsage } from '../ai-trace/index.js';
 import type { ErrorOrigin } from './rows.js';
 import type { ObservabilityProcessRole } from './signals.js';
@@ -81,7 +83,7 @@ export interface ExportedMetric extends ExportedRecordBase {
   readonly dimensions?: ExportedMetricDimensions;
 }
 
-/** An error without its message or stack, whatever the store keeps. */
+/** An error. Its text is masked by the same rules, homes and exact secrets as the saved copy. */
 export interface ExportedError extends ExportedRecordBase {
   readonly kind: 'error';
   readonly groupId: string;
@@ -89,6 +91,10 @@ export interface ExportedError extends ExportedRecordBase {
   readonly type: string;
   readonly code: string | null;
   readonly traceId: string | null;
+  /** Masked, at most 8,192 characters. `null` when the app saves no error text, or there is none. */
+  readonly message: string | null;
+  /** Masked, at most 32,768 characters. `null` with the same cases as `message`. */
+  readonly stack: string | null;
 }
 
 export type ExportedRecord = ExportedSpan | ExportedMetric | ExportedError;

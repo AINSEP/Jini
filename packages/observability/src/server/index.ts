@@ -104,12 +104,20 @@ function recorderOver(
   };
 }
 
-function exportFor(options: ObservabilityServerOptions): ServerExport | undefined {
+/** What the app itself saves decides what an export may carry. A store that does not say what it
+ * keeps is taken at what it was asked for. */
+function savesErrorText(store: ObservabilityStore | undefined, asked: ObservabilityStoreOptions | undefined): boolean {
+  const followingCapture = asked?.capture === 'full' ? 'redacted' : 'type';
+  return (store?.errorText ?? asked?.errorText ?? followingCapture) === 'redacted';
+}
+
+function exportFor(options: ObservabilityServerOptions, saved: () => boolean): ServerExport | undefined {
   const { exporter, exportSettings, store, role } = options;
   if (exporter === undefined) return undefined;
   return createServerExport({
     exporter, resolveCredential: options.resolveCredential ?? (async () => undefined),
     appVersion: store?.appVersion ?? null, role: role ?? 'main',
+    text: { saved, homeDir: store?.homeDir, exactSecrets: store?.exactSecrets ?? [] },
   }, { settings: exportSettings, onFailure: store?.onFailure });
 }
 
@@ -120,9 +128,14 @@ function exportAccess(sending: ServerExport | undefined): Pick<ObservabilityServ
   };
 }
 
-/** The app's own options, plus the hook that offers an imported crash for export. */
+/** The app's own options, plus this process's role and the hook that offers an imported crash for
+ * export. */
 function storeOptions(options: ObservabilityServerOptions, sending: ServerExport | undefined): ObservabilityStoreOptions {
-  const base = { ...options.store, capture: options.store?.capture ?? 'metadata' };
+  const base = {
+    ...options.store, capture: options.store?.capture ?? 'metadata',
+    // Kept on the launch record: the next start under this role reports one that never stopped.
+    processRole: options.store?.processRole ?? options.role ?? 'main',
+  };
   if (sending === undefined) return base;
   return {
     ...base,
@@ -161,8 +174,10 @@ export function createObservabilityServer(
   optional: ObservabilityServerOptions = {},
 ): ObservabilityServer {
   const { appName, dataDir, openStore } = required;
-  const sending = exportFor(optional);
+  let opened: ObservabilityStore | undefined;
+  const sending = exportFor(optional, () => savesErrorText(opened, optional.store));
   const store = openStore({ appName, dataDir }, storeOptions(optional, sending));
+  opened = store;
   if (store !== undefined) requireErrorText(store, optional.store?.errorText);
   let watch: ProcessWatch;
   try {

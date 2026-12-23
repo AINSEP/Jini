@@ -131,6 +131,9 @@ export interface ObservabilityStoreOptions extends LocalTraceOpenOptions {
   readonly capture?: 'full' | 'metadata';
   /** The app's version, stored with the launch so that every launch, error and crash has one. */
   readonly appVersion?: string | undefined;
+  /** What this process is, kept on its launch record. A later start under the same role reports a
+   * launch that ended unexpectedly. The module's server part passes its `role`. */
+  readonly processRole?: ObservabilityProcessRole | undefined;
   /** The user's home folder, hidden in saved error messages and stacks. */
   readonly homeDir?: string | undefined;
   /** The app's own folder. A saved crash keeps code locations relative to it. */
@@ -150,7 +153,7 @@ export interface ObservabilityStoreOptions extends LocalTraceOpenOptions {
   readonly onCrashImported?: ((crash: ImportedCrash) => void) | undefined;
 }
 
-/** A crash of an earlier launch, without its message or stack. */
+/** A crash of an earlier launch. */
 export interface ImportedCrash {
   /** When it happened, in epoch milliseconds. */
   readonly at: number;
@@ -159,6 +162,10 @@ export interface ImportedCrash {
   readonly errorType: string | null;
   readonly errorCode: string | null;
   readonly traceId: string | null;
+  /** As saved: masked. `null` when the app saves no error text. */
+  readonly message: string | null;
+  /** Code locations under each error's type, never the message. `null` with `message`. */
+  readonly stack: string | null;
 }
 
 /** Opens a store, or returns `undefined` when it cannot, so a missing driver never stops the app. */

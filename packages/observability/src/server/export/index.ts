@@ -5,6 +5,7 @@ import type {
   ImportedCrash, ObservabilityExporterFactory, ObservabilityExportSettings,
 } from '@jini-ai/core/contracts/observability-module';
 import { createExportingAiTraceSink } from './ai-sink.js';
+import { exportedThrownText, type ExportErrorText } from './error-text.js';
 import { createExportPipeline, type ExportPipeline, type ExportPipelineDependencies } from './pipeline.js';
 import { createExportingPort } from './port.js';
 import { errorRecord } from './records.js';
@@ -19,18 +20,23 @@ export interface ServerExport {
   crashImported(crash: ImportedCrash): void;
 }
 
-function sendImportedCrash(pipeline: ExportPipeline, crash: ImportedCrash): void {
+function sendImportedCrash(pipeline: ExportPipeline, text: ExportErrorText, crash: ImportedCrash): void {
   if (pipeline.allowed() === undefined) return;
   const base = { at: crash.at, appVersion: crash.appVersion, role: crash.role };
   pipeline.offer(errorRecord(base, {
     type: crash.errorType ?? 'process_crash', code: crash.errorCode, operation: 'process.crash', origin: null,
     traceId: crash.traceId,
+    // Saved masked already; masked again so that no store can hand text past this rule.
+    ...exportedThrownText(text, { error: crash }),
   }));
 }
 
 /** Settings refused at start-up leave export off and are reported; the app still starts. */
 export function createServerExport(
-  required: Omit<ExportPipelineDependencies, 'exporter'> & { readonly exporter: ObservabilityExporterFactory },
+  required: Omit<ExportPipelineDependencies, 'exporter'> & {
+    readonly exporter: ObservabilityExporterFactory;
+    readonly text: ExportErrorText;
+  },
   optional: {
     readonly settings?: ObservabilityExportSettings | undefined;
     readonly onFailure?: ((error: unknown) => void) | undefined;
@@ -44,12 +50,12 @@ export function createServerExport(
   }
   return {
     pipeline,
-    port: port => createExportingPort({ port, sink: pipeline }),
+    port: port => createExportingPort({ port, sink: pipeline, text: required.text }),
     // The fan-out keeps one destination's throw from the others, so the store's is reported.
     aiTraceSink: sink => createFanOutAiTraceSink(
       { sinks: [sink, createExportingAiTraceSink({ sink: pipeline })] },
       optional.onFailure === undefined ? {} : { onSinkError: optional.onFailure },
     ),
-    crashImported: crash => sendImportedCrash(pipeline, crash),
+    crashImported: crash => sendImportedCrash(pipeline, required.text, crash),
   };
 }

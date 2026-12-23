@@ -19,18 +19,20 @@ const on = (endpoint = 'https://telemetry.example.test/v1'): ObservabilityExport
   target: { endpoint, credentialRef: null },
 });
 
-function setup(exportBatch: (batch: readonly ExportedRecord[]) => Promise<void>, settings = on()) {
+function setup(
+  exportBatch: (batch: readonly ExportedRecord[]) => Promise<void>, settings = on(), keeps: ObservabilityStoreOptions = {},
+) {
   let storeOptions: ObservabilityStoreOptions | undefined;
   const store = {
     observability: { ...createNoopObservabilityPort({}), recordFinished: () => {} },
-    aiTraceSink: { record: () => {} }, close: async () => {},
+    aiTraceSink: { record: () => {} }, close: async () => {}, errorText: keeps.errorText,
   } as unknown as ObservabilityStore;
   const exporter: ObservabilityExporterFactory = () => ({ providerId: 'test', export: exportBatch, shutdown: async () => {} });
   const server = createObservabilityServer(
     { appName: 'app', dataDir: '/data', openStore: (_, options) => { storeOptions = options; return store; } },
-    { exporter, exportSettings: settings, sampling: false, freezes: false },
+    { exporter, exportSettings: settings, sampling: false, freezes: false, store: keeps },
   );
-  return { server, crash: () => storeOptions?.onCrashImported };
+  return { server, crash: () => storeOptions?.onCrashImported, opened: () => storeOptions };
 }
 
 /** Every way an app hands this module text, each carrying `bad`. */
@@ -61,7 +63,7 @@ function recordEverything({ server, crash }: ReturnType<typeof setup>, bad: stri
     { kind: 'tool_call', traceId: bad, toolCallId: bad, turnId: bad, name: bad, input: text, output: text, isError: true, errorClass: null, startedAt: 1, endedAt: 2 },
   ];
   for (const event of events) aiTraceSink.record(event as never);
-  crash()?.({ at: 1, role: 'main', appVersion: null, errorType: bad, errorCode: bad, traceId: bad });
+  crash()?.({ at: 1, role: 'main', appVersion: null, errorType: bad, errorCode: bad, traceId: bad, message: bad, stack: bad });
 }
 
 describe('export', () => {
@@ -75,6 +77,41 @@ describe('export', () => {
     for (const piece of [bad, 'sk-live', 'merger', 'example.com', 'baker', 'token=', 'costusd']) {
       expect(wire).not.toContain(piece.toLowerCase());
     }
+  });
+
+  it('sends the message and stack the app saves, with what is private masked', async () => {
+    const planted = ['sk-live-4f9a8b7c6d5e4f3a2b1c0d9e', 'jane.roe@example.com', '555-123-4567', '/Users/jane', 'own-token-value'];
+    const said = `disk full for ${planted.join(' ')}`;
+    const sent: ExportedRecord[] = [];
+    const subject = setup(async batch => { sent.push(...batch); }, on(), { errorText: 'redacted', exactSecrets: ['own-token-value'] });
+    const error = new Error(said);
+    error.stack = `Error: ${said}\n    at save (/Users/jane/app/save.js:3:7)`;
+    void subject.server.recorder.observability.reportError({ error, context: { operation: 'save' } });
+    subject.crash()?.({
+      at: 1, role: 'main', appVersion: null, errorType: 'Error', errorCode: null, traceId: null, message: said, stack: error.stack,
+    });
+    await subject.server.close();
+    expect(sent).toHaveLength(2);
+    for (const record of sent) {
+      expect(record).toMatchObject({
+        message: expect.stringContaining('disk full for'), stack: expect.stringContaining('app/save.js:3:7'),
+      });
+    }
+    for (const piece of planted) expect(JSON.stringify(sent)).not.toContain(piece);
+  });
+
+  it('sends no error text for an app that saves none', async () => {
+    const sent: ExportedRecord[] = [];
+    const subject = setup(async batch => { sent.push(...batch); });
+    void subject.server.recorder.observability.reportError({ error: new Error('disk full'), context: { operation: 'save' } });
+    await subject.server.close();
+    expect(sent).toEqual([expect.objectContaining({ kind: 'error', message: null, stack: null })]);
+  });
+
+  it('opens the store under the role of this process, `main` unless the app says', async () => {
+    const subject = setup(async () => {});
+    expect(subject.opened()?.processRole).toBe('main');
+    await subject.server.close();
   });
 
   it('leaves the app unaffected when the service refuses a batch, and counts what was lost', async () => {

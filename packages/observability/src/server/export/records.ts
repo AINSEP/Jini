@@ -1,6 +1,6 @@
 /** @file Builds export records from the closed field lists in core. Every field is copied by name
- * and checked; nothing is spread from what a caller passed, and there is no field for message text
- * or cost. */
+ * and checked; nothing is spread from what a caller passed, and there is no field for prompt, reply or
+ * cost. An error's message and stack arrive here already masked. */
 import { createHash, randomBytes } from 'node:crypto';
 import { describeErrorParts } from '@jini-ai/core';
 import type { AiTokenUsage } from '@jini-ai/core/contracts/ai-trace';
@@ -132,6 +132,9 @@ export interface ErrorFields {
   readonly operation: unknown;
   readonly origin: unknown;
   readonly traceId: string | null | undefined;
+  /** Masked by `exportedThrownText`; `null` when the app saves no error text. */
+  readonly message: string | null;
+  readonly stack: string | null;
 }
 
 export function errorRecord(base: ExportedRecordBase, fields: ErrorFields): ExportedError {
@@ -143,10 +146,11 @@ export function errorRecord(base: ExportedRecordBase, fields: ErrorFields): Expo
     groupId: createHash('sha256').update(JSON.stringify([type, code, operation])).digest('hex').slice(0, 16),
     origin: safeName(fields.origin) ?? null, type, code,
     traceId: typeof fields.traceId === 'string' ? hexTraceId(fields.traceId) : null,
+    message: fields.message, stack: fields.stack,
   };
 }
 
-/** The class label and approved code of a thrown value. Never its message. */
+/** The class label and approved code of a thrown value. */
 export function errorLabels(error: unknown): { readonly type: string; readonly code: string | null } {
   const { label, code } = describeErrorParts({ err: error });
   return { type: label, code: code ?? null };

@@ -15,4 +15,6 @@ export {
 export * from './failure-record.js';
 export { keepTextStart, keepTextEnd, dropBrokenStart } from './redaction-cut.js';
 export { redactDiagnosticDetail } from './diagnostic-redaction.js';
-export { redactErrorText, type ErrorTextRedactionOptions } from './redaction-error-text.js';
+export {
+  redactErrorText, redactThrownText, type ErrorTextRedactionOptions, type RedactedThrownText,
+} from './redaction-error-text.js';
