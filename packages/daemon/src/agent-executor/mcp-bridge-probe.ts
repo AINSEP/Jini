@@ -1,7 +1,7 @@
 import { isNonArrayRecord as isRecord } from '@jini-ai/core/records';
 import type { ChildProcess } from 'node:child_process';
 import { createInterface, type Interface } from 'node:readline';
-import { redactSecrets } from '@jini-ai/core';
+import { dropBrokenStart, redactSecrets } from '@jini-ai/core/redaction';
 import type { ProcessSpawnPort } from '../ports/process.js';
 import { buildAgentEnv } from './agent-env.js';
 import { errorMessageOf } from '@jini-ai/core/primitives';
@@ -25,17 +25,36 @@ export interface McpBridgeProbeEntry {
 }
 
 const STDERR_TAIL_BYTES = 2000;
+/** Larger than the output, so a secret the output cut goes through is still whole when it is masked. */
+const STDERR_BUFFER_BYTES = 16_384;
 
-/** Bounded stderr tail: keeps only the last STDERR_TAIL_BYTES bytes, redacted when read. */
-function createStderrTail(): { append: (chunk: Buffer | string) => void; text: () => string } {
+/** The last STDERR_TAIL_BYTES bytes of `text`, without the word the cut broke. */
+function outputTail(text: string): string {
+  const bytes = Buffer.from(text);
+  if (bytes.length <= STDERR_TAIL_BYTES) return text;
+  const from = bytes.length - STDERR_TAIL_BYTES;
+  const tail = bytes.subarray(from).toString('utf8');
+  return /\s/.test(String.fromCharCode(bytes[from - 1]!)) ? tail.trimStart() : dropBrokenStart({ text: tail });
+}
+
+/** Bounded stderr tail: a rolling buffer, redacted when read and only then cut to the output size. */
+function createStderrTail(maskText: (required: { readonly text: string }) => string): { append: (chunk: Buffer | string) => void; text: () => string } {
   let stderr = Buffer.alloc(0);
+  let dropped = false;
   return {
     append: (chunk) => {
-      stderr = Buffer.concat([stderr, Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)]).subarray(-STDERR_TAIL_BYTES);
+      const joined = Buffer.concat([stderr, Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)]);
+      dropped ||= joined.length > STDERR_BUFFER_BYTES;
+      stderr = joined.subarray(-STDERR_BUFFER_BYTES);
     },
-    text: () => redactSecrets({ input: stderr.toString('utf8') }, {
-      extraPatterns: [{ name: 'daemon_token', regex: /JINI_DAEMON_TOKEN\s*=\s*\S+/gi }],
-    }).trim(),
+    text: () => {
+      const raw = stderr.toString('utf8');
+      const masked = maskText({ text: dropped ? dropBrokenStart({ text: raw }) : raw });
+      const redacted = redactSecrets({ input: masked }, {
+        extraPatterns: [{ name: 'daemon_token', regex: /JINI_DAEMON_TOKEN\s*=\s*\S+/gi }],
+      }).trim();
+      return outputTail(redacted);
+    },
   };
 }
 
@@ -65,12 +84,14 @@ function reapProbe({ timer, lines, child }: {
 }
 
 /** Initialize a disposable bridge without a run credential; always reap it after the bounded probe.
- * Spawn/errors/exits/timeouts return diagnostics rather than rejecting. Stderr retains 2000 bytes.
+ * Spawn/errors/exits/timeouts return diagnostics rather than rejecting. Stderr is redacted, then cut to
+ * its last 2000 bytes. `maskText` runs first, to mask the host's own values; what it removes stays removed.
  * @complexity O(n) in received bytes; stderr storage is bounded independently of child output.
  */
 export async function probeMcpBridge(
   { entry, spawn, hostEnv }: { readonly entry: McpBridgeProbeEntry; readonly spawn: ProcessSpawnPort; readonly hostEnv: Readonly<Record<string, string | undefined>> },
-  { baseEnv = buildAgentEnv({ hostEnv }), timeoutMs = 15_000, now = Date.now }: {
+  { baseEnv = buildAgentEnv({ hostEnv }), timeoutMs = 15_000, now = Date.now, maskText = ({ text }) => text }: {
+    readonly maskText?: (required: { readonly text: string }) => string;
     readonly baseEnv?: Readonly<Record<string, string>>;
     readonly timeoutMs?: number;
     readonly now?: () => number;
@@ -83,7 +104,7 @@ export async function probeMcpBridge(
   let child: ChildProcess | undefined;
   let lines: Interface | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const stderr = createStderrTail();
+  const stderr = createStderrTail(maskText);
   const result = (ok: boolean, exitCode: number | null = null, signal: string | null = null): McpBridgeProbeResult => ({
     ok, exitCode, signal, stderrTail: stderr.text(), elapsedMs: now() - startedAt,
   });

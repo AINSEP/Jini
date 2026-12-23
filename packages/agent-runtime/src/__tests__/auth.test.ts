@@ -449,7 +449,7 @@ describe('probeAgentAuthStatus', () => {
   });
 
   it('truncates a tail longer than 400 chars to its last 400 chars', async () => {
-    const long = 'a'.repeat(500) + 'TAIL_END';
+    const long = 'a'.repeat(500) + ' ' + 'b'.repeat(391) + ' TAIL_END';
     mockState.execFileImpl = (_f, _a, _o, cb) => cb(null, { stdout: `{"authenticated": false} ${long}`, stderr: '' });
     const result = await probeAgentAuthStatus({ def: { id: 'claude', name: 'Claude', authProbe: { args: ['x'] } }, resolvedBin: '/bin/claude', env: {} }
     );

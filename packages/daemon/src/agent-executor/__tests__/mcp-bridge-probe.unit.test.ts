@@ -78,7 +78,7 @@ describe('probeMcpBridge', () => {
   it('keeps exactly the last 2000 stderr bytes across chunks', async () => {
     const fake = fakeBridge();
     const pending = probeMcpBridge({ entry, spawn: fake.spawn, hostEnv: {} }, { baseEnv: {}, now: () => 0 });
-    fake.child.stderr.write('discard'.repeat(500));
+    fake.child.stderr.write(`${'discard'.repeat(500)} `);
     fake.child.stderr.write('z'.repeat(1999) + '!');
     fake.child.emit('exit', 1, null);
     expect((await pending).stderrTail).toBe('z'.repeat(1999) + '!');
@@ -100,6 +100,31 @@ describe('probeMcpBridge', () => {
     fake.child.stderr.write('token\nBearer fixture-bearer\n');
     fake.child.emit('exit', 1, null);
     expect((await pending).stderrTail).toBe('[REDACTED:daemon_token]\nBearer [REDACTED:bearer_token]');
+  });
+
+  it('keeps nothing of one unbroken stderr line that the tail limit cuts', async () => {
+    const fake = fakeBridge();
+    const pending = probeMcpBridge({ entry, spawn: fake.spawn, hostEnv: {} }, { baseEnv: {}, now: () => 0 });
+    fake.child.stderr.write('z'.repeat(2001));
+    fake.child.emit('exit', 1, null);
+    expect((await pending).stderrTail).toBe('[cut]');
+  });
+
+  it('masks an exact secret that the tail limit cuts through', async () => {
+    const fake = fakeBridge();
+    const secret = 'made-up-exact-value';
+    const pending = probeMcpBridge({ entry, spawn: fake.spawn, hostEnv: {} }, { baseEnv: {}, maskText: ({ text }) => text.replaceAll(secret, '[masked]') });
+    fake.child.stderr.write(`${secret} ${'word '.repeat(398)}`);
+    fake.child.emit('exit', 1, null);
+    expect((await pending).stderrTail).not.toContain('value');
+  });
+
+  it('returns no stderr text when the mask leaves none', async () => {
+    const fake = fakeBridge();
+    const pending = probeMcpBridge({ entry, spawn: fake.spawn, hostEnv: {} }, { baseEnv: {}, maskText: () => '' });
+    fake.child.stderr.write('made-up-exact-value\n');
+    fake.child.emit('exit', 1, null);
+    expect((await pending).stderrTail).toBe('');
   });
 
   it('reports an asynchronous ENOENT spawn error', async () => {

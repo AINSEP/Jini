@@ -3,6 +3,7 @@ import type { RunLifecycle } from '../run-lifecycle.js';
 import type { RunByteJournal } from '../continuation/journal.js';
 import { appendSerialTask } from '@jini-ai/core/primitives';
 import { createMessageRelay } from './message-relay.js';
+import { keepTextEnd } from '@jini-ai/core/redaction';
 import { createToolResultDiagnosticProjection, sliceWholeTail } from '../tool-result-diagnostics.js';
 import type { RunMessageRelay } from './message-relay.js';
 import type { ChildProcess } from 'node:child_process';
@@ -78,26 +79,52 @@ export const STDERR_LOG_MAX_BYTES = 1024 * 1024;
 /** Characters of stderr kept from after the limit, so the dying reason at the end is not lost. */
 export const STDERR_LOG_TAIL_CHARS = 16 * 1024;
 
+/** Wider than one pipe read, so the read that crosses the limit always follows one whose unfinished word waited. */
+const WORD_HOLD_MARGIN_BYTES = 128 * 1024;
+
+/** Where the unfinished word at the end of `text` starts; `text.length` when it ends between words or that word is over `max`. */
+function unfinishedWordStart(text: string, max: number): number {
+  const floor = Math.max(0, text.length - max - 1);
+  let at = text.length;
+  while (at > floor && !/\s/.test(text.charAt(at - 1))) at -= 1;
+  return text.length - at > max ? text.length : at;
+}
+
 /** Head-and-tail bound on one channel: the first `maxBytes` pass, then one notice, then only the last
- * `tailChars` characters are kept and released by `flush` with the count of bytes left out. */
+ * `tailChars` characters are kept and released by `flush` with the count of bytes left out. Neither
+ * cut leaves part of a word: near the limit an unfinished word waits for the next chunk. */
 function createHeadTailBound({ maxBytes, tailChars }: { maxBytes: number; tailChars: number }, _options = {}) {
   let kept = 0;
   let dropped = 0;
+  let held = '';
   let tail = '';
   return {
-    take(text: string): string {
+    take(chunk: string): string {
+      const text = held + chunk;
+      held = '';
       const bytes = Buffer.byteLength(text, 'utf8');
-      if (dropped === 0 && kept + bytes <= maxBytes) { kept += bytes; return text; }
+      if (dropped === 0 && kept + bytes <= maxBytes) {
+        const ready = kept + bytes > maxBytes - WORD_HOLD_MARGIN_BYTES ? text.slice(0, unfinishedWordStart(text, tailChars)) : text;
+        held = text.slice(ready.length);
+        kept += Buffer.byteLength(ready, 'utf8');
+        return ready;
+      }
       const first = dropped === 0;
       dropped += bytes;
-      tail = sliceWholeTail(tail + text, tailChars);
+      // Two more than is shown, so the final cut can see whether it broke a word.
+      tail = sliceWholeTail(tail + text, tailChars + 2);
       return first
         ? `\n[jini] agent stderr passed the ${maxBytes}-byte run log limit; later stderr is left out except its last ${tailChars} characters, kept when the process exits.\n`
         : '';
     },
     flush(): string {
-      if (dropped === 0) return '';
-      const out = `\n[jini] ${dropped} bytes of agent stderr were left out of the run log; the last ${tail.length} characters follow.\n${tail}`;
+      if (dropped === 0) {
+        const rest = held;
+        held = '';
+        return rest;
+      }
+      const last = keepTextEnd({ text: tail, max: tailChars });
+      const out = `\n[jini] ${dropped} bytes of agent stderr were left out of the run log; the last ${last.length} characters follow.\n${last}`;
       dropped = 0; tail = '';
       return out;
     },
