@@ -106,6 +106,8 @@ it('builds the lookup index inline for a new file and off thread for an existing
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, params: ['a', 's', 'c', 'span', 'trace', 'operation', 'sample', 1] });
     await migrate({ db });
     expect(buildIndex).toHaveBeenCalledTimes(1);
+    // SQLite refreshes the connection's schema after the external DDL on a real statement.
+    expect(db.query({ sql: 'SELECT span_id FROM spans WHERE trace_id = ?', params: ['trace'] })).toEqual([{ span_id: 'span' }]);
     expect(db.query(lookup)).toEqual([expect.objectContaining({ detail: expect.stringContaining('USING INDEX spans_by_trace_id') })]);
     await migrate({ db });
     expect(buildIndex).toHaveBeenCalledTimes(1);

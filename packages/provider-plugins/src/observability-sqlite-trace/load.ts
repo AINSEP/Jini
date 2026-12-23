@@ -90,7 +90,7 @@ export const openSqliteTraceDatabase = (({ path }, { validateSchema = true } = {
     prepare: sql => db.prepare(sql),
     inTransaction: () => db.isTransaction,
     close: () => { if (db.isOpen) db.close(); },
-  }, path === ':memory:' ? {} : { indexWorker: { path: resolve(path), driver: 'node:sqlite' } });
+  }, path === ':memory:' ? {} : { indexWorker: { path: resolve(path), resolveDriver: () => 'node:sqlite' } });
 }) satisfies OpenSqliteTraceDatabase;
 
 function hasMethods(required: { provider: unknown }, methods: readonly string[]): string | undefined {

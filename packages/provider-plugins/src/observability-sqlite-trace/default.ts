@@ -92,7 +92,7 @@ function openLocalTrace(
           prepare: sql => db.prepare(sql),
           inTransaction: () => db.inTransaction,
           close: () => db.close(),
-        }, tracePath === ':memory:' ? {} : { indexWorker: { path: resolve(tracePath), driver: require.resolve('better-sqlite3') } });
+        }, tracePath === ':memory:' ? {} : { indexWorker: { path: resolve(tracePath), resolveDriver: () => require.resolve('better-sqlite3') } });
       },
     }, { onFailure: ({ error }) => {
       // Store failures carry safe text: the operation and SQLite result code, no SQL or driver message.
