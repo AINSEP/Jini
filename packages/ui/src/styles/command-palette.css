@@ -1,0 +1,91 @@
+/* CommandPalette. Optional: `@jini-ai/ui/styles/command-palette.css`. Colours come from theme variables,
+   with system colours as fallbacks, so light and dark follow the host. `:where` keeps specificity at
+   zero so any host rule wins. */
+:where(.jini-command-palette-overlay) {
+  position: fixed;
+  inset: 0;
+  z-index: var(--jini-z-command-palette, 1000);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 12vh 1rem 1rem;
+  background: var(--jini-backdrop, rgb(0 0 0 / 0.45));
+}
+
+:where(.jini-command-palette) {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: min(36rem, 100%);
+  max-height: min(30rem, 100%);
+  overflow: hidden;
+  color: var(--jini-text, CanvasText);
+  background: var(--jini-bg-panel, var(--jini-surface, Canvas));
+  border: 1px solid var(--jini-border-strong, var(--jini-border, GrayText));
+  border-radius: var(--jini-radius, 0.75rem);
+}
+
+:where(.jini-command-palette__input) {
+  box-sizing: border-box;
+  flex: none;
+  width: 100%;
+  padding: 0.875rem 1rem;
+  font: inherit;
+  font-size: 1.0625rem;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid var(--jini-border, color-mix(in srgb, currentColor 20%, transparent));
+}
+/* The underline is the focus mark; the transparent outline becomes visible in forced-colours mode. */
+:where(.jini-command-palette__input:focus) { outline: 2px solid transparent; outline-offset: -2px; border-bottom-color: var(--jini-accent, Highlight); }
+:where(.jini-command-palette__input)::placeholder { color: var(--jini-text-muted, var(--jini-muted, GrayText)); }
+
+:where(.jini-command-palette__list) { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+:where(.jini-command-palette__list:not(:empty)) { padding: 0.375rem; }
+:where(.jini-command-palette__empty) { padding: 1.5rem 1rem; text-align: center; color: var(--jini-text-muted, var(--jini-muted, GrayText)); }
+
+:where(.jini-command-palette-row) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 0.75rem;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.25rem 0.625rem;
+  cursor: pointer;
+  border-radius: var(--jini-radius-sm, 0.375rem);
+}
+:where(.jini-command-palette-row--active) {
+  background: var(--jini-accent-soft, color-mix(in srgb, currentColor 12%, transparent));
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+}
+:where(.jini-command-palette-row__name, .jini-command-palette-row__path) { grid-column: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+:where(.jini-command-palette-row__path) { font-size: 0.8125rem; color: var(--jini-text-muted, var(--jini-muted, GrayText)); }
+:where(.jini-command-palette-row__kind) { grid-column: 2; grid-row: 1 / span 2; font-size: 0.75rem; color: var(--jini-text-muted, var(--jini-muted, GrayText)); }
+
+:where(.jini-command-palette__footer) {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  padding: 0.5rem 1rem;
+  font-size: 0.75rem;
+  color: var(--jini-text-muted, var(--jini-muted, GrayText));
+  border-top: 1px solid var(--jini-border, color-mix(in srgb, currentColor 20%, transparent));
+}
+:where(.jini-command-palette__footer kbd) {
+  display: inline-block;
+  min-width: 1.25rem;
+  margin-inline-end: 0.25rem;
+  padding: 0 0.25rem;
+  font: inherit;
+  text-align: center;
+  border: 1px solid var(--jini-border, color-mix(in srgb, currentColor 20%, transparent));
+  border-radius: var(--jini-radius-sm, 0.25rem);
+}
+
+@media (max-width: 480px) {
+  :where(.jini-command-palette-overlay) { padding: 0.5rem; }
+  :where(.jini-command-palette) { max-height: min(30rem, 80dvh); }
+}

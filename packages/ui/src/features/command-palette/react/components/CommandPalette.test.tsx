@@ -122,12 +122,23 @@ describe('CommandPalette 4-pattern hook override test suite', () => {
 
     render(<DynamicPaletteHarness />);
 
-    const input = screen.getByRole('textbox');
+    const input = screen.getByRole('combobox');
     expect(screen.getByText('File A')).toBeInTheDocument();
     expect(screen.getByText('File B')).toBeInTheDocument();
 
     fireEvent.change(input, { target: { value: 'File A' } });
     expect(screen.getByText('File A')).toBeInTheDocument();
+  });
+
+  it('names the dialog and points the input at the option the arrow keys reach', () => {
+    render(<CommandPalette items={SAMPLE_ITEMS} onSelect={vi.fn()} onClose={vi.fn()} {...HOOKS} />);
+    expect(screen.getByRole('dialog', { name: 'Command palette' })).toBeInTheDocument();
+    const input = screen.getByRole('combobox');
+    const [first, second] = screen.getAllByRole('option');
+    expect(input).toHaveAttribute('aria-activedescendant', first!.id);
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    expect(input).toHaveAttribute('aria-activedescendant', second!.id);
+    expect(second!.id).not.toBe(first!.id);
   });
 
   it('renders the translator supplied through useTHook', () => {
