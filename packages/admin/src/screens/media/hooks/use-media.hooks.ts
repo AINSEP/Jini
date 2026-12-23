@@ -73,7 +73,8 @@ export interface MediaDependencies {
       purgeMutation: MutationResult<string, { purged: boolean }>;
       restoreMutation: MutationResult<string, void>;
       restoreFallback: string; clearOtherWriteErrors: (active: { reset: () => void }) => void;
-      trash: (item: AdminMedia) => Promise<void>; restore: (item: AdminMedia) => Promise<void>;
+      trash: (item: AdminMedia) => Promise<void>;
+  trashMany?: (items: readonly AdminMedia[]) => Promise<readonly { item: AdminMedia; reason: string }[]>; restore: (item: AdminMedia) => Promise<void>;
       pendingPurge: AdminMedia | null; setPendingPurge: (item: AdminMedia | null) => void;
       rowSavingId: string | null; purge: () => Promise<void>;
     };
@@ -292,6 +293,24 @@ function describeUploadFailure({ failure, locale, deps }: { failure: unknown; lo
   // FileReader runs before the mutation, so its failure never reaches `uploadMutation.error`.
   // Per-request outcome of the upload that stored the original; a new accepted upload replaces it.
 
+async function trashInBatches({ items, port, describeFailure }: {
+  items: readonly AdminMedia[];
+  port: Pick<MediaPort, "trashMedia">;
+  describeFailure: (error: unknown) => string;
+}) {
+  const failures: { item: AdminMedia; reason: string }[] = [];
+  const concurrency = 4;
+  // Wait for each small batch before sending more requests so grid size cannot flood the server.
+  for (let offset = 0; offset < items.length; offset += concurrency) {
+    const batch = items.slice(offset, offset + concurrency);
+    const results = await Promise.allSettled(batch.map(async item => port.trashMedia(item.id)));
+    results.forEach((result, index) => {
+      if (result.status === "rejected") failures.push({ item: batch[index]!, reason: describeFailure(result.reason) });
+    });
+  }
+  return failures;
+}
+
 export function useMedia({ port, locale, t, tab, itemId, hooks, deps }: MediaDependencies, _optional = {}): MediaController {
   const [orderBy, setOrderBy] = useState<MediaOrderBy>("created");
   const list = hooks.useGridPages({ port, tab, orderBy, useFetchQuery: hooks.useFetchQuery, listKey: KEYS.list, useCallback, useState }, { itemId });
@@ -312,6 +331,11 @@ export function useMedia({ port, locale, t, tab, itemId, hooks, deps }: MediaDep
   const [conversionNotice, setConversionNotice] = useState<MediaConversionNotice | null>(null);
   const { uploadMutation, trashMutation, purgeMutation, restoreMutation, restoreFallback, clearOtherWriteErrors, trash, restore, pendingPurge, setPendingPurge, rowSavingId, purge } =
     hooks.useMediaWrites({ port, locale, useFetchMutation: hooks.useFetchMutation, useState, deps: { KEYS, translate: deps.translate } });
+  const trashMany = async (items: readonly AdminMedia[]) => {
+    const failures = await trashInBatches({ items, port, describeFailure: error => deps.describeApiError({ e: error, fallback: t("delete failed") }) });
+    invalidateList();
+    return failures;
+  };
   const take = (files: ArrayLike<File> | null) => takeFiles({ files, tab, uploadInFlight, chosenFile, fileInputRef, setSelectedFileName, setReadError, uploadMutation, setUploadOpen });
   const media = list.items;
   const lookupMedia = media && list.exactItem ? [...media, list.exactItem] : media;
@@ -330,7 +354,7 @@ export function useMedia({ port, locale, t, tab, itemId, hooks, deps }: MediaDep
     hasMore: list.hasMore, loadingMore: list.loadingMore, loadMoreError: list.loadMoreError ? deps.translate({ locale, key: "more media could not be loaded" }) : null,
     loadMore: list.loadMoreError ? list.retryLoadMore : list.loadMore, editingItem: findEditingItem({ media: lookupMedia, editingId }),
     toggleEditing: item => setEditingId((id) => (id === item.id ? null : item.id)), onMetadataSaved: () => setEditingId(null),
-    trash, restore, pendingPurge, setPendingPurge, rowSavingId, purge, lightboxIndex, setLightboxIndex, orderBy, setOrderBy, t, locale,
+    trash, trashMany, restore, pendingPurge, setPendingPurge, rowSavingId, purge, lightboxIndex, setLightboxIndex, orderBy, setOrderBy, t, locale,
   };
 }
 

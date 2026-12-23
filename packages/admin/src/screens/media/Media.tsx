@@ -261,7 +261,7 @@ function MediaGridContent({ props, controller, media, activeTab, setActiveTab, t
           it — one code path, so a card looks and behaves identically whichever tab it is viewed
           from, and the lightbox/edit/row-menu wiring below cannot drift per tab. */}
       {notFound ? <div className="notice">{t("That media item wasn't found.")}</div> : null}
-      <MediaLibraryPanel deps={deps} kit={kit} hooks={hooks}
+      <MediaLibraryPanel key={activeTab} deps={deps} kit={kit} hooks={hooks}
         {...controller}
         viewerTimeZone={viewerTimeZone}
         activeTab={activeTab}
