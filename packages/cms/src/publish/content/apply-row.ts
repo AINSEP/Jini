@@ -157,7 +157,7 @@ export async function applyOrdinaryRow({ step }: { step: ApplyRowStep }, _option
         ? { sourceReplacement: row.sourceReplacement } : {}),
       expectedVersion: current?.version, // `created` -> undefined (current is null); applied/forced -> fresh version just read above.
       principalId: ctx.principalId, // always the operator — see this file's header.
-      idempotencyKey: plannedItemIdempotencyKey(step) + (handler.idempotencyScope === "run" ? `:${ctx.runId}` : ""),
+      idempotencyKey: plannedItemIdempotencyKey({ step, expectedBaseline }) + (handler.idempotencyScope === "run" ? `:${ctx.runId}` : ""),
     });
     // Persist the change-set id BEFORE the baseline write. If that next write fails, status lookup
     // still proves exactly which content mutation landed and a retry can use the same command key.
@@ -169,11 +169,15 @@ export async function applyOrdinaryRow({ step }: { step: ApplyRowStep }, _option
   }
 }
 
-function plannedItemIdempotencyKey({ ctx, key, entity, row }: ApplyRowStep): string {
+function plannedItemIdempotencyKey({ step, expectedBaseline }: {
+  step: ApplyRowStep; expectedBaseline: PublishContentBaselineRecord | null;
+}): string {
+  const { ctx, key, entity, row } = step;
   // The ledger key is fixed before the first write, including when it predates destination snapshots.
   return ctx.findItemIdempotencyKey?.(key) ?? publishContentItemIdempotencyKey({
     workspaceId: ctx.workspaceId, sourcePrincipalId: ctx.sourcePrincipalId, entity,
     sourceReplacement: row.sourceReplacement, destinationVersion: row.destinationVersion,
+    creationGeneration: row.outcome === "created" || row.retires ? expectedBaseline?.runId : undefined,
   });
 }
 
@@ -246,7 +250,7 @@ export async function applyRetiringRow({ step }: { step: RetiringRowStep }, _opt
     collaborators: {
       downgradedRow,
       downgradeOrRethrow: (input) => downgradeOrRethrow(input, { reporter: step.ctx.reporter }),
-      itemIdempotencyKey: () => plannedItemIdempotencyKey(step),
+      itemIdempotencyKey: () => plannedItemIdempotencyKey({ step, expectedBaseline }),
       refreshBaseline: (input) => refreshBaseline({ ...input, expectedBaseline }),
       appliedResult: ({ row, changeSetId, retiredChangeSetId }) => ({ row, changeSetId, retiredChangeSetId }),
       rollbackFailureMessage: ({ row, createCause, undoCause }) =>

@@ -9,6 +9,8 @@ export function publishContentItemIdempotencyKey(input: {
   sourcePrincipalId: string;
   entity: PackedEntity;
   destinationVersion?: number | null | undefined;
+  /** Prior successful sync for an entity that is being created again. */
+  creationGeneration?: string | undefined;
   sourceReplacement?: PublishContentOutcomeRow["sourceReplacement"];
 }, _optional = {}): string {
   const exactVersion = JSON.stringify([
@@ -23,6 +25,7 @@ export function publishContentItemIdempotencyKey(input: {
   // Older plans have no destination snapshot and must keep their original command key.
   const destination = input.destinationVersion;
   const destinationSuffix = destination === undefined ? "" : `:destination:${destination ?? "absent"}`;
+  const creationSuffix = input.creationGeneration === undefined ? "" : `:creation:${input.creationGeneration}`;
   return `publish-content:v1:${createHash("sha256").update(exactVersion).digest("hex")}` +
-    (input.sourceReplacement ? `:${input.sourceReplacement.version}` : destinationSuffix);
+    (input.sourceReplacement ? `:${input.sourceReplacement.version}` : destinationSuffix + creationSuffix);
 }
