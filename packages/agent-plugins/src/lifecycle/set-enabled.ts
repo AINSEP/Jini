@@ -68,6 +68,8 @@ function buildModule(ports: AgentPluginLifecyclePorts) {
     readonly input: SetAgentPluginEnabledInput; readonly workspaceRoot: string;
     readonly installed: readonly InstalledAgentPlugin[]; readonly plugin: InstalledAgentPlugin;
   }, { includeDependencyWarnings = true }: { includeDependencyWarnings?: boolean } = {}): Promise<readonly string[]> {
+    // Several digests of one id can be installed (a bundled upgrade lands beside the old one), and
+    // the listing order is arbitrary, so every installed revision must be host-compatible.
     if (input.enabled && installed.some(revision => revision.pluginId === plugin.pluginId && !isAgentPluginHostCompatible(revision))) {
       throw new AgentPluginHostIncompatibleError({ pluginId: input.pluginId });
     }

@@ -377,6 +377,7 @@ async function admitAndPublish(scope: InstallScope, installed: InstalledIdentity
   }
 }
 
+/** Publishes under the identity lock, asking the host's identity admission first when it has one. */
 function publishUnderIdentityLock(scope: InstallScope): Promise<InstalledAgentPlugin> {
   const { ports, workspaceLayout: { root: workspaceRoot } } = scope;
   return createPersistentStateModule(ports).withIdentityLock({ workspaceRoot, run: async () =>

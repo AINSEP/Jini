@@ -36,6 +36,11 @@ function ConflictChoiceAlert({ failure, t }: { failure: { message: string; rejec
   return <p role="alert" className="notice error">{t(message)} {rejection instanceof Error ? rejection.message : String(rejection)}</p>;
 }
 
+function DiscardFailureAlert({ failed, t }: { failed: boolean; t: Translate }) {
+  if (!failed) return null;
+  return <p role="alert" className="notice error">{t("Could not discard the recovered draft. Try again.")}</p>;
+}
+
 /**
  * The four "something happened to your work" notices, grouped into one component so their four
  * independent render decisions are scored in this scope instead of accumulating onto `PostEditor`'s
@@ -148,7 +153,7 @@ export function PostEditorNotices({
           standingDraftRecoveryMessage={standingDraftRecoveryMessage}
         />
       ) : null}
-      {actions.discardFailed && <p role="alert" className="notice error">{t("Could not discard the recovered draft. Try again.")}</p>}
+      <DiscardFailureAlert failed={actions.discardFailed} t={t} />
       {autosaveStaleBasis && pendingExternalVersion == null && !saveConflict ? <PostAutosaveStaleBanner staleBasis={autosaveStaleBasis} staleBasisMessage={postAutosaveStaleBasisMessage} /> : null}
       {saveConflict ? (
         <PostVersionConflictBanner
