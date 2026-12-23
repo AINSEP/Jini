@@ -96,11 +96,20 @@ export function resolveCard(listing: ConnectorListing, installer: UseConnectorIn
   return settledConnectorCard(match, result);
 }
 
+// An installer resumes the connection stored at an address, so a signed-out row can be signed in from
+// what it holds. Only where the address picks out this row alone, spelled as the installer compares
+// it: otherwise connecting could add a second connection or resume a different one.
+function resumesByAddress(row: InstalledConnector, rows: readonly InstalledConnector[], url: string): boolean {
+  if (row.transport !== 'remote' || row.auth !== 'oauth' || row.status !== 'needs_auth') return false;
+  if (url !== endpointHref(url)) return false;
+  return !rows.some((other) => other.id !== row.id && other.url !== null && endpointHref(other.url) === url);
+}
+
 /**
- * A URL rebuilds the stored connection's listing only when it derives the same id;
- * connecting from any other URL-derived listing would create a second connection.
+ * The listing a stored row stands for when no catalog describes it. A URL that derives the row's own
+ * id rebuilds the listing it was pasted as.
  */
-function listingFromRow(row: InstalledConnector): { listing: ConnectorListing; resumable: boolean } {
+function listingFromRow(row: InstalledConnector, rows: readonly InstalledConnector[]): { listing: ConnectorListing; resumable: boolean } {
   const url = row.url !== null && URL.canParse(row.url) && row.url.startsWith('https:') ? row.url : undefined;
   if (url !== undefined) {
     const listing = connectorListingFromUrl({ url });
@@ -113,7 +122,7 @@ function listingFromRow(row: InstalledConnector): { listing: ConnectorListing; r
     description: '', version: '', transport: row.transport, auth: row.auth, requiredHeaders: [],
     verifiedPublisher: false, source: 'url', ...(url === undefined ? {} : { remoteUrl: url }),
   };
-  return { listing, resumable: false };
+  return { listing, resumable: url !== undefined && resumesByAddress(row, rows, url) };
 }
 
 export interface InstalledCard extends CardResolution {
@@ -124,15 +133,20 @@ export interface InstalledCard extends CardResolution {
   readonly resumable: boolean;
 }
 
+/** Whether `listing` is the one that describes this stored connection. */
+export function describesRow(listing: ConnectorListing, row: InstalledConnector, installer: UseConnectorInstallerResult): boolean {
+  return findInstalled(listing, [row], installer.connectionIds?.get(listing.id)) !== undefined;
+}
+
 /** Resolves the card for one stored connection, described by a known listing where there is one. */
 export function resolveInstalled(
   row: InstalledConnector,
   listings: readonly ConnectorListing[],
   installer: UseConnectorInstallerResult,
 ): InstalledCard {
-  const match = listings.find((listing) => findInstalled(listing, [row], installer.connectionIds?.get(listing.id)) !== undefined);
+  const match = listings.find((listing) => describesRow(listing, row, installer));
   const described = match === undefined
-    ? { ...listingFromRow(row), known: false }
+    ? { ...listingFromRow(row, installer.installed), known: false }
     : { listing: match, known: true, resumable: true };
   const results = [installer.urlConnect?.result, ...(installer.connectResults?.values() ?? [])];
   const settled = settledConnectorCard(row, results.find((result) => result?.serverId === row.id));

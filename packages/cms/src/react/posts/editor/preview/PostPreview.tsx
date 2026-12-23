@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode } from "react";
-import { PostPreviewFrame } from "./PostPreviewFrame.js";
+import { PostPreviewFrame, type PendingPostPreviewFields } from "./PostPreviewFrame.js";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import { type Translate } from "@jini-ai/core/text";
 
@@ -79,6 +79,7 @@ import { type Translate } from "@jini-ai/core/text";
 export function PostPreview({
   postId,
   bodyJson,
+  pendingFields,
   slug,
   status,
   scheduled,
@@ -102,6 +103,9 @@ export function PostPreview({
    *  `extractPendingBodyJson` degrades to `undefined` (falls back to the last-saved body), not a
    *  crash — see this function's own doc for why that degrade is an acceptable, deliberate choice. */
   bodyJson: unknown;
+  /** Unsaved byline and featured image. The host also counts them in `contentDirty` and resubmits the form when
+   *  they change. */
+  pendingFields?: PendingPostPreviewFields | undefined;
   slug: string;
   status: "draft" | "published";
   /** `usePostEditor`'s `scheduled`: a scheduled published post previews like a draft (no live URL yet). */
@@ -149,6 +153,7 @@ export function PostPreview({
           canShowLiveSite={canShowLiveSite}
           canShowTemplatePreview={canShowTemplatePreview}
           bodyJson={bodyJson}
+          pendingFields={pendingFields}
           slug={slug}
           templatePreviewUrl={templatePreviewUrl}
           previewFormRef={previewFormRef}

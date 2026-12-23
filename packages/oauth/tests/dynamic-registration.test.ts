@@ -213,3 +213,19 @@ test('an explicitly empty initial token follows upstream authentication omission
     assert.equal(http.requests[0]?.headers.authorization, undefined);
     assert.equal(http.callCount(), 1);
 });
+
+test('registration sends a plain client name and keeps the provider reason as a diagnostic', async () => {
+    const sent: string[] = [];
+    const register = (clientDisplayName: string) => registerOAuthClientDynamically({
+        ...fixturePorts, registrationEndpoint: 'https://auth.example.com/register', scopes: [],
+        options: { ...fixturePorts.options, clientDisplayName },
+        fetchFn: async (_url, options) => {
+            sent.push(parseBody(String(options?.body)).client_name as string);
+            return Response.json({ error: 'invalid_client_metadata', error_description: 'name may only contain letters' }, { status: 400 });
+        },
+    });
+    const error = await assertOAuthRejects(() => register('  Café · files_v2 (beta) '), 'OAUTH_PROVIDER_REJECTED');
+    await assertOAuthRejects(() => register('測試'), 'OAUTH_PROVIDER_REJECTED');
+    assert.deepEqual(sent, ['Cafe files v2 beta', 'OAuth client']);
+    assert.equal(error.failure?.vendorMessage, 'name may only contain letters');
+});

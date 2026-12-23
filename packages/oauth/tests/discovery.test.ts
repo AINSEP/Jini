@@ -308,3 +308,13 @@ test('without a metadata policy, a blank advertised issuer reports the requested
     assert.equal(discovered.tokenEndpoint, 'https://auth.example.com/token');
     await assertOAuthRejects(() => serve({ token_endpoint: 'https://auth.example.com/token' }), 'OAUTH_MALFORMED_RESPONSE');
 });
+
+test('a server that omits grant_types_supported gets the standard default, an empty list stays empty', async () => {
+    const issuer = 'https://auth.example.com/tenant';
+    const read = async (extra: Record<string, unknown>) => (await fetchBoundAuthorizationServerMetadata({
+        issuer, guard: fixturePorts.guard,
+        fetchFn: async () => Response.json({ issuer, token_endpoint: 'https://auth.example.com/token', ...extra }),
+    })).grantTypesSupported;
+    assert.deepEqual(await read({}), ['authorization_code', 'implicit']);
+    assert.deepEqual(await read({ grant_types_supported: [] }), []);
+});

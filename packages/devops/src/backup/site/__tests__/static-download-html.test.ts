@@ -46,6 +46,12 @@ test("downloadForms reports retained sign-in links and leaves external receivers
   assert.deepEqual(result.serverLinks, [{ page: "/", url: "/signin", attribute: "href", reason: "needs-server" }]);
 });
 
+test("downloadForms reports a sign-in link published under a base path", () => {
+  const html = '<a href="/docs/signin">Sign in</a>';
+  const result = downloadForms({ html, page: "/docs", basePath: "/docs/", sourceEdits });
+  assert.deepEqual(result.serverLinks, [{ page: "/docs", url: "/signin", attribute: "href", reason: "needs-server" }]);
+});
+
 test("downloadDocumentBase drops base elements and rewrites refresh targets", () => {
   const html = '<head><base href="/x/"><meta http-equiv="refresh" content="0; url=/old"></head>';
   assert.equal(downloadDocumentBase({ html, rewrite: url => `.${url}.html`, sourceEdits }), '<head><meta http-equiv="refresh" content="0; url=./old.html"></head>');

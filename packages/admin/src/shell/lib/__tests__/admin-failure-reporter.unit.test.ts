@@ -103,6 +103,15 @@ describe("createAdminFailureReporter", () => {
     expect(last(channel)?.cause).toContain("The server answered BAD_THING: Nope.");
   });
 
+  it("keeps the server's sentence and next step when the reply carries extra keys, showing only known fields", () => {
+    const { channel, reporter } = build();
+    const body = { error: "Port in use", code: "AGENT_FAILED", action: "Restart the site.", reasonCode: "PORT", errorId: "ERR-1", internal: "SECRET_CANARY" };
+    reporter.publishAdminFailure({ body, path: "/widgets/ID", method: "POST", status: 503, generation: 1 });
+    expect(last(channel)?.cause).toContain("The server answered AGENT_FAILED: Port in use. Restart the site.");
+    expect(last(channel)?.errorId).toBe("ERR-1");
+    expect(last(channel)?.copyText).not.toContain("SECRET_CANARY");
+  });
+
   it.each([
     { length: 299, error: "Queue full. ".repeat(25).slice(0, 299), accepted: true },
     { length: 300, error: "Queue full. ".repeat(25), accepted: true },

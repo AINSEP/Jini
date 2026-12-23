@@ -1,4 +1,5 @@
 import { agentHandle } from "@jini-ai/core/agent-handles";
+import { currentIso, isLiveAt } from "@jini-ai/core/scheduled-publish";
 import type { Translate } from "@jini-ai/core/text";
 import type { PageEditorProps } from "./PageEditor.js";
 import type { PageEditorController } from "./hooks/use-page-editor.hooks.js";
@@ -70,8 +71,9 @@ export function PageEditorHeader({ kit, deps,
   setTitle: (value: string) => void;
   slug: string;
   setSlug: (value: string) => void;
-  /** The SAVED page's public path — "view ↗" opens what is live, not what is being typed. */
-  livePath: string;
+  /** The SAVED page's public path — "view ↗" opens what is live, not what is being typed. `null`
+   *  when the saved page has no public address (a draft, or not yet due): no link. */
+  livePath: string | null;
   t: Translate;
 }, _optional = {}) {
   const { Icon } = kit;
@@ -244,14 +246,14 @@ function PageEditorSlug({ slug, setSlug, livePath, t, siteUrl }: Pick<Parameters
             {...agentHandle({ handle: "page-slug" }, { role: "field", label: "URL slug this page is published at" })}
           />
         </label>
-        <a
+        {livePath === null ? null : <a
           href={siteUrl({ path: livePath })}
           target="_blank"
           rel="noreferrer"
           {...agentHandle({ handle: "page-view-live" }, { role: "link", label: "Open this page on the public site in a new tab" })}
         >
           {t("view ↗")}
-        </a>
+        </a>}
       </div>
   );
 }
@@ -394,7 +396,7 @@ export function PageEditorHeaderSection({ editor, page, kit, deps }: { editor: P
         setTitle={setTitle}
         slug={slug}
         setSlug={setSlug}
-        livePath={pagePublicPath({ slug: page.slug })}
+        livePath={isLiveAt({ record: page, nowIso: currentIso() }) ? pagePublicPath({ slug: page.slug }) : null}
         t={t}
       />
   );

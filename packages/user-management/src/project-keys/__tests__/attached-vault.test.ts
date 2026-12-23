@@ -71,10 +71,11 @@ it('list returns only granted rows inside the query scope and skips vanished gra
 
 it('a failing grant inventory is reported once and lists nothing', async () => {
   const { view, attachments, report } = grantedView({ rows: [row('a')], granted: ['a'] });
-  vi.mocked(attachments.keysFor).mockRejectedValueOnce(new Error('db down'));
+  const error = new Error('db down');
+  vi.mocked(attachments.keysFor).mockRejectedValueOnce(error);
   expect(await view.list({ workspaceId: 'project', kind: 'custom', ownerKey: 'owner', principalId: null })).toEqual([]);
   expect(report).toHaveBeenCalledTimes(1);
-  expect(report).toHaveBeenCalledWith({ kind: 'list' });
+  expect(report).toHaveBeenCalledWith({ kind: 'list', error });
 });
 
 it('findByLabel resolves a granted label, misses an unknown one, and reports a failing lookup', async () => {

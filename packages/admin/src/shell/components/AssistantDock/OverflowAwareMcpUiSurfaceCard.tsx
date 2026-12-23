@@ -16,9 +16,8 @@ import { useMessageOverflowModal } from "./MessageOverflowModal.hooks.js";
  * Shown only when the rendered surface genuinely overflows its own box
  * (`useOverflowDetection`, `ResizeObserver`-driven) — a button on a surface that already fits the
  * 380px dock is noise, per the owner's own framing ("if we have a UI element that we can't really
- * show ... very well"). See that hook's own doc for the one case it cannot see (a surface height-
- * capped by `McpUiHost`'s `maxHeight` whose real content overflows INSIDE its own sandboxed iframe)
- * — a real, disclosed limitation, not silently dropped.
+ * show ... very well"). A surface height-capped by `McpUiHost`'s `maxHeight`, whose content
+ * overflows INSIDE its own sandboxed iframe, counts too — see that hook's own doc.
  *
  * Clicking it MOVES the surface into `MessageOverflowModal` rather than adding a second, independent
  * copy next to it: the inline `<McpUiSurfaceCard>` unmounts (`expanded ? null : <McpUiSurfaceCard

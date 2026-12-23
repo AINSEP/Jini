@@ -412,6 +412,25 @@ export const CHAT_PANE_STYLES = `
 }
 .jini-chat-pane .jini-message-action-btn:hover { color: var(--jini-chat-text-strong); background: var(--jini-chat-subtle); }
 .jini-chat-pane .jini-message-action-btn:focus-visible { outline: 2px solid var(--jini-chat-accent); outline-offset: 1px; }
+/* Buttons on a failed turn. Unstyled, they take the host's own button look, usually its filled
+   primary one, beside 24px icons. */
+.jini-chat-pane :is(.jini-chat-recovery-action, .jini-op-copy-details, .jini-error-notice__copy) {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  min-height: 0;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--jini-chat-text);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  box-shadow: none;
+  cursor: pointer;
+}
+.jini-chat-pane :is(.jini-chat-recovery-action, .jini-op-copy-details, .jini-error-notice__copy):hover { color: var(--jini-chat-text-strong); background: var(--jini-chat-subtle); }
+.jini-chat-pane :is(.jini-chat-recovery-action, .jini-op-copy-details, .jini-error-notice__copy):focus-visible { outline: 2px solid var(--jini-chat-accent); outline-offset: 1px; }
 .jini-chat-pane .jini-continue-notices { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .jini-chat-pane .jini-continue-notices__btn {
   padding: 3px 10px;

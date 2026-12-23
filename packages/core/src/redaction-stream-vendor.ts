@@ -12,7 +12,16 @@ const RUN_END = /[^A-Za-z0-9_.+/=-]/;
 const BEGIN = PRIVATE_KEY_RULE.prefixes[0]!;
 const HEADER = /-----BEGIN ([A-Z ]*)PRIVATE KEY-----/g;
 const PARTIAL_HEADER = /^-----BEGIN [A-Z ]*-{0,4}$/;
-const TOKEN_PREFIXES = [...new Set(ALL_VENDOR_KEY_RULES.filter(entry => entry !== PRIVATE_KEY_RULE).flatMap(entry => entry.prefixes))];
+/** How a key can start: its literal prefixes, and the characters it can never follow. */
+interface Start { prefixes: readonly string[]; refused?: RegExp | undefined }
+
+/** A rule's leading one-character lookbehind. A rule without one of this form may start anywhere. */
+const LOOKBEHIND = /^\(\?<!(\\w|\[[^\]]*\])\)/;
+const TOKEN_STARTS: readonly Start[] = ALL_VENDOR_KEY_RULES.filter(entry => entry !== PRIVATE_KEY_RULE).map(({ pattern, prefixes }) => {
+  const refused = LOOKBEHIND.exec(pattern.source)?.[1];
+  return { prefixes, refused: refused ? new RegExp(refused) : undefined };
+});
+const TOKEN_PREFIXES = [...new Set(TOKEN_STARTS.flatMap(start => start.prefixes))];
 const TOKEN_START = new RegExp(TOKEN_PREFIXES.map(prefix => prefix.replace('.', '\\.')).join('|'));
 
 const SEPARATORS = new RegExp(KEY_SEPARATOR, 'y');
@@ -45,11 +54,14 @@ interface State {
   readonly limit: number;
 }
 
-/** Where the text ends in an unfinished copy of one of `prefixes`, else its length. */
-function partialTail(text: string, prefixes: readonly string[]): number {
-  const longest = Math.max(...prefixes.map(prefix => prefix.length));
+/** Where the text ends in an unfinished prefix of a key that could start there, else its length.
+ * `left` is the character before the text. */
+function partialTail(text: string, starts: readonly Start[], left = ''): number {
+  const longest = Math.max(...starts.flatMap(start => start.prefixes.map(prefix => prefix.length)));
   for (let at = Math.max(0, text.length - longest + 1); at < text.length; at += 1) {
-    if (prefixes.some(prefix => prefix.startsWith(text.slice(at)))) return at;
+    const before = at === 0 ? left : text[at - 1]!;
+    const begun = text.slice(at);
+    if (starts.some(({ prefixes, refused }) => !refused?.test(before) && prefixes.some(prefix => prefix.startsWith(begun)))) return at;
   }
   return text.length;
 }
@@ -61,12 +73,12 @@ function findHeader(text: string, final: boolean): Header | undefined {
   // At the end of the stream an unfinished header is ordinary text.
   if (final) return undefined;
   const begun = text.lastIndexOf(BEGIN);
-  const at = begun >= 0 && PARTIAL_HEADER.test(text.slice(begun)) ? begun : partialTail(text, [BEGIN]);
+  const at = begun >= 0 && PARTIAL_HEADER.test(text.slice(begun)) ? begun : partialTail(text, [{ prefixes: [BEGIN] }]);
   return at < text.length ? { at, length: text.length - at } : undefined;
 }
 
-function findToken(text: string): number {
-  return Math.min(TOKEN_START.exec(text)?.index ?? text.length, partialTail(text, TOKEN_PREFIXES));
+function findToken(text: string, left: string): number {
+  return Math.min(TOKEN_START.exec(text)?.index ?? text.length, partialTail(text, TOKEN_STARTS, left));
 }
 
 function take(state: State, end: number): string {
@@ -198,7 +210,7 @@ function step(state: State, final: boolean): string | undefined {
   if (state.mode === 'long') return stepLong(state, header);
   if (state.held === '') return undefined;
   const cut = header?.at ?? state.held.length;
-  const safe = Math.min(findToken(state.held), cut);
+  const safe = Math.min(findToken(state.held, state.left), cut);
   if (safe > 0) return take(state, safe);
   return header && cut === 0 ? stepHeader(state, header) : stepRun(state, header, final);
 }
