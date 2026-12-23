@@ -322,3 +322,7 @@
   --jini-chat-accent-soft: var(--jini-theme-chat-accent-soft, var(--jini-bg-subtle));
   --jini-chat-danger: var(--jini-theme-chat-danger, var(--jini-danger));
 }
+
+/* Select chevrons take the control's text color. Zero specificity, so a host's own value wins
+   whichever stylesheet loads first. */
+:where(:root) { --jini-ui-control-chevron-color: currentColor; }

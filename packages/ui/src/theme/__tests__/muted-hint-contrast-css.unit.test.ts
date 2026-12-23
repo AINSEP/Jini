@@ -14,5 +14,5 @@ describe('hint text contrast', () => {
 
 it('lets hosts override the select chevron without losing the inherited fallback', () => {
   const chevron = css.match(/\.jini-ui-select-trigger-chevron\s*\{([^}]*)\}/)?.[1];
-  expect(chevron).toContain('background-color: var(--jini-theme-control-chevron-color, currentColor);');
+  expect(chevron).toContain('background-color: var(--jini-ui-control-chevron-color, currentColor);');
 });
