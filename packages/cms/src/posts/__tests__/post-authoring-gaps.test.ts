@@ -107,6 +107,19 @@ it.each([
   expect(await s.repo.findBySlug({ workspaceId: WORKSPACE, slug: "not-a-new-address" })).toBeNull();
 });
 
+it("derives a draft page address and keeps it after first publish", async () => {
+  const page = postRow({ kind: "page", slug: "untitled", title: "Untitled" });
+  const s = setup([page]);
+  const published = await updatePost({ deps: s.deps, input: {
+    ...updateInput, title: "About our team", status: "published", pageSlugFromTitle: true,
+  } });
+  expect(published.post.slug).toBe("about-our-team");
+  const renamed = await updatePost({ deps: s.deps, input: {
+    ...updateInput, title: "About us", expectedVersion: published.post.version, pageSlugFromTitle: true,
+  } });
+  expect(renamed.post.slug).toBe("about-our-team");
+});
+
 it("rejects a stale no-op after the hook and keeps the other editor's save and only its revision", async () => {
   const s = setup([original]);
   const input = { ...updateInput, title: original.title };

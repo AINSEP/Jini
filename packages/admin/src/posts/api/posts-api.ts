@@ -63,6 +63,7 @@ function postsCrudCalls({ request, workspaceId }: PostsApiDeps) {
     updatePost: ({ id }: { id: string }, { options = {}, entry }: { options?: Partial<AdminPostCreateInput> & {
         expectedVersion?: number;
         slugFromTitle?: boolean;
+        pageSlugFromTitle?: boolean;
       }; entry?: "page" } = {}
     ) =>
       request<{ post: AdminPost }>({ path: `/workspaces/${workspaceId}/posts/${encodeURIComponent(id)}` }, { init: {

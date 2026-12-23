@@ -20,6 +20,8 @@ export interface UpdatePostInput {
   slug?: string;
   /** Derive on Save only while the stored post still has an automatic, unpublished slug. */
   slugFromTitle?: boolean;
+  /** Derive the address for a page whose draft slug still follows its title. */
+  pageSlugFromTitle?: boolean;
   /** Omit to preserve the saved presentation choice; missing stored value means hide. */
   hideCoverImageInBody?: boolean;
   bodyJson: JsonObject;
@@ -130,9 +132,10 @@ function validateUpdatePostInput(
 ): { title: string; slug: string } {
   const title = input.title.trim();
   assertOptionalBoolean({ value: input.slugFromTitle, name: "slugFromTitle" });
+  assertOptionalBoolean({ value: input.pageSlugFromTitle, name: "pageSlugFromTitle" });
   assertOptionalBoolean({ value: input.hideCoverImageInBody, name: "hideCoverImageInBody" });
   assertPostPresentationFields(input);
-  const slug = input.slugFromTitle === true ? existing.slug : (input.slug ?? "").trim().toLowerCase();
+  const slug = updateSlugInput(input, existing);
 
   if (!title) throw new PostValidationError("title is required");
   // An UNCHANGED title or slug is not re-validated: a row stored before these bounds existed (or a
@@ -198,9 +201,14 @@ function buildUpdatedPost(
   };
 }
 
+function updateSlugInput(input: UpdatePostInput, existing: PostRecord): string {
+  return input.slugFromTitle === true || (existing.kind === "page" && input.pageSlugFromTitle === true)
+    ? existing.slug
+    : (input.slug ?? "").trim().toLowerCase();
+}
+
 /**
- * Whether a `slugFromTitle` rename re-derives the slug: only for a changed title on a never-published
- * post whose slug is still the automatic one. Pages and published URLs keep their address.
+ * Re-derive only for a changed title on a never-published entry whose slug is still automatic.
  * @complexity O(1), plus one revision-ledger read when every cheaper condition holds.
  */
 async function followsTitleSlug(
@@ -208,7 +216,8 @@ async function followsTitleSlug(
   _optional: Record<string, never> = {}
 ): Promise<boolean> {
   const { repo, input, existing, title } = required;
-  if (input.slugFromTitle !== true || title === existing.title || existing.kind !== "post" || !isAutomaticPostSlug(existing)) return false;
+  const requested = existing.kind === "page" ? input.pageSlugFromTitle : input.slugFromTitle;
+  if (requested !== true || title === existing.title || !isAutomaticPostSlug(existing)) return false;
   return !(await hasPostBeenPublished({ post: existing }, { repo }));
 }
 
@@ -263,7 +272,7 @@ export async function updatePost(
   normalizePostAuthor({ author: input.author });
   normalizeShowPostAuthor({ showAuthor: input.showAuthor });
   if (await followsTitleSlug({ repo: deps.repo, input, existing, title })) {
-    slug = (await availablePostSlug({ repo: deps.repo, workspaceId: input.workspaceId, title, kind: "post", selfId: existing.id, reservedSegments: deps.reservedSegments })).slug;
+    slug = (await availablePostSlug({ repo: deps.repo, workspaceId: input.workspaceId, title, kind: existing.kind, selfId: existing.id, reservedSegments: deps.reservedSegments })).slug;
   }
   const trashedHolder = await trashedSlugHolderOrConflict({ repo: deps.repo, workspaceId: input.workspaceId, slug }, { selfId: input.id });
 

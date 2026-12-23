@@ -3,7 +3,7 @@ import type { AdminPost } from "../../posts/api/posts-api.types.js";
 
 import type { usePageEditorPreviewWorkspace } from "./page-editor-preview.hooks.js";
 export function usePageEditorSave(input: ReturnType<typeof usePageEditorPreviewWorkspace>, _optional = {}) {
-  const { deps, port, navigate, t, locale, write, setPage, setError, setMessage, title, slug, setSlug, status, setStatus, templateChoice, setSavedTemplateChoice, html, setSavedHtml, setSaving, setSaveSettlement, setSaveConflict, settlement, autosave } = input;
+  const { deps, port, navigate, t, locale, write, setPage, setError, setMessage, title, slug, setSlug, followsTitle, status, setStatus, templateChoice, setSavedTemplateChoice, html, setSavedHtml, setSaving, setSaveSettlement, setSaveConflict, settlement, autosave } = input;
   const { pageAdminPath, writePage, applySavedPage, applySaveFailure, readVersionConflict, isUnexpectedServerFailure, buildPageSavePlan, buildPageAutosaveDraft, pagePartialSaveMessage, pageSaveSuccessMessage, pageUnchangedSaveMessage } = deps;
 
   /**
@@ -53,6 +53,11 @@ export function usePageEditorSave(input: ReturnType<typeof usePageEditorPreviewW
       // throws "bodyJson must be a JSON object" and leaves title/slug/status stuck un-editable for
       // every doc-format Page.
       const plan = buildPageSavePlan({ page: basis, form: { title, slug, status, templateChoice, html: bodyHtml } }, { nextStatus });
+      if (followsTitle && title !== basis.title) {
+        // Keep the last working address if an older host ignores the derivation request.
+        plan.updatePostPayload.slug = basis.slug;
+        plan.updatePostPayload.pageSlugFromTitle = true;
+      }
       try {
         const updated = await write.mutate({ input: () => writePage({ port, pageId: basis.id, plan, html: bodyHtml }) }) as AdminPost;
         // A newer save/publish claimed a later generation while this call was awaiting — that call
@@ -96,7 +101,7 @@ export function usePageEditorSave(input: ReturnType<typeof usePageEditorPreviewW
         }
       }
     },
-    [html, title, slug, status, templateChoice, locale, port, navigate, t, settlement, autosave.clearStandingDraft, autosave.preserveFailedSave, buildPageSavePlan, buildPageAutosaveDraft, pagePartialSaveMessage, pageSaveSuccessMessage, pageUnchangedSaveMessage]
+    [html, title, slug, followsTitle, status, templateChoice, locale, port, navigate, t, settlement, autosave.clearStandingDraft, autosave.preserveFailedSave, buildPageSavePlan, buildPageAutosaveDraft, pagePartialSaveMessage, pageSaveSuccessMessage, pageUnchangedSaveMessage]
   );
   return { ...input, runSave };
 }
