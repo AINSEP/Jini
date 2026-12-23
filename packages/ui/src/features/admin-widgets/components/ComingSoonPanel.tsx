@@ -16,8 +16,8 @@ export function ComingSoonPanel({ label, note, children }: ComingSoonPanelProps)
   return (
     <div className="jini-coming-soon-panel">
       <p className="settings-ui-inert-note" role="note">
-        <strong>{label}</strong>
-        {note ? <> {note}</> : null}
+        <strong className="jini-coming-soon-badge">{label}</strong>
+        {note ? <> <span>{note}</span></> : null}
       </p>
       <div className="settings-ui-inert-control" inert>
         {children}

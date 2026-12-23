@@ -76,17 +76,19 @@ export function LocalCliAgentList({
   const { installedCount, renderCard } = useLocalCliAgentCardsHook({ agents, config, onSelect, onModelChange, onReasoningChange, onEnvChange, cliEnvFields, onRescan, onTest, agentTest, renderAgentIcon, agentHandle });
   const scope = scopeLabel ?? t('Runs a code-agent CLI detected by the host.');
   const list = useAgentList({ agents, selectedAgentId: config.agentId });
+  const refreshing = isRefreshing({ agents, scan });
+  const noneDetected = installedCount === 0 && !refreshing && scan.status !== 'error' && scan.status !== 'scanning';
 
   return (
     <section className="jini-settings-section jini-local-cli">
       <div className="jini-section-head">
         <div className="jini-section-head-text">
           <h4 className="jini-agent-group-head">
-            {t('Your CLIs')} ({installedCount})
+            {noneDetected ? t('No agent CLIs detected.') : t('Your CLIs')}{installedCount > 0 ? ` (${installedCount})` : ''}
           </h4>
-          <p className="jini-field-hint">{t('Pick the CLI that runs your prompts.')}</p>
+          {installedCount > 0 && <p className="jini-field-hint">{t('Pick the CLI that runs your prompts.')}</p>}
         </div>
-        {isRefreshing({ agents, scan }) ? <span className="jini-agent-scan-ring" role="status" aria-label={t('Scanning…')} /> : null}
+        {refreshing ? <span className="jini-agent-scan-ring" role="status" aria-label={t('Scanning…')} /> : null}
         {onRescan ? (
           <button
             type="button"
@@ -112,7 +114,7 @@ export function LocalCliAgentList({
         </p>
       ) : null}
 
-      <LocalCliAgentGrid agents={agents} scan={scan} list={list} renderCard={renderCard} agentHandle={agentHandle} />
+      <LocalCliAgentGrid agents={agents} scan={scan} list={list} showInstallable={noneDetected} renderCard={renderCard} agentHandle={agentHandle} />
     </section>
   );
 }
@@ -124,10 +126,11 @@ function isRefreshing({ agents, scan }: Pick<LocalCliAgentListProps, 'agents' | 
 }
 
 /** Scan-state precedence and the not-installed disclosure belong to one grid. */
-function LocalCliAgentGrid({ agents, scan, list, renderCard, agentHandle, useTHook = useT }: {
+function LocalCliAgentGrid({ agents, scan, list, showInstallable, renderCard, agentHandle, useTHook = useT }: {
   agents: readonly ExecutionCardAgent[];
   scan: AgentScanState;
   list: UseLocalCliAgentListResult;
+  showInstallable: boolean;
   renderCard: (agent: ExecutionCardAgent) => ReactNode;
   agentHandle?: string | undefined;
   useTHook?: typeof useT;
@@ -141,8 +144,9 @@ function LocalCliAgentGrid({ agents, scan, list, renderCard, agentHandle, useTHo
       </div>
     );
   }
-  if (agents.length === 0) {
-    return scan.status === 'error' ? null : <div className="jini-empty-card">{t('No agent CLIs detected.')}</div>;
+  if (agents.length === 0) return null;
+  if (showInstallable) {
+    return <div className="jini-agent-grid">{[...list.visible, ...list.collapsed].map(renderCard)}</div>;
   }
   return (
     <>
