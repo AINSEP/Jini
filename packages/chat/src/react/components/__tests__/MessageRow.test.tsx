@@ -440,6 +440,17 @@ describe('MessageRow', () => {
       expect(view.container.querySelector('.jini-message-usage-dot')).toBeNull();
     });
 
+    it.each([undefined, 0, 42])('renders a short interrupted reply with %s output tokens', outputTokens => {
+      render(<MessageRow message={reply('short-reply', [
+        { kind: 'text', text: 'Partial reply' },
+        { kind: 'usage', durationMs: 230, stopReason: 'max_tokens', ...(outputTokens === undefined ? {} : { outputTokens }) },
+      ], 'succeeded')} />);
+      const footer = outputTokens === undefined
+        ? screen.getByRole('note')
+        : screen.getByRole('note', { name: 'Interrupted · ' + outputTokens + ' output tokens' });
+      expect(footer.textContent).toBe('Interrupted');
+    });
+
     it('labels a reply ending on an unanswered surface as waiting', () => {
       render(<MessageRow message={reply('waiting', [
         { kind: 'text', text: 'Choose a theme.' }, { kind: 'usage', costUsd: 0.1 },
