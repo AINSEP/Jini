@@ -232,7 +232,10 @@ export function parseAgentToRendererMessage({ raw }: { raw: unknown }, _optional
     };
   }
 
-  const key = presentKeys[0]!;
+  return parseMessageBody(presentKeys[0]!, obj);
+}
+
+function parseMessageBody(key: MessageKey, obj: Record<string, unknown>): ParseSuccess | ParseFailure {
   const schema = MESSAGE_KEY_SCHEMAS[key];
   const result = schema.safeParse(obj);
   if (!result.success) {
