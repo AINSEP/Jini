@@ -7,7 +7,7 @@ import type {
 } from '../observability.js';
 import type { FatalCrashReporter } from './fatal.js';
 import type {
-  AiRunRow, AiTotalsRow, AppStartupStepRow, ErrorGroupRow, ErrorOrigin, FreezeRow, JobRunRow, JobTotals,
+  AiRunRow, AiTotalsRow, AppStartupStepRow, ErrorGroupRow, ErrorOccurrenceRow, ErrorOrigin, FreezeRow, JobRunRow, JobTotals,
   PagePaintRow, PagePaintTotalsRow, ProcessCrashRow, ResourceSampleRow, ResourceSeriesRow,
 } from './rows.js';
 import type { JobRunState, ObservabilityProcessRole, ObservabilitySignalSink } from './signals.js';
@@ -30,6 +30,10 @@ export interface ErrorGroupsQuery extends ObservabilityQuery {
   readonly origins?: readonly ErrorOrigin[];
   /** Leaves these origins out. An error with no origin stays. */
   readonly excludeOrigins?: readonly ErrorOrigin[];
+}
+export interface ErrorOccurrencesQuery extends ObservabilityQuery {
+  /** `ErrorGroupRow.groupId` of the group to list. */
+  readonly groupId: string;
 }
 export interface ProcessQuery extends ObservabilityQuery {
   readonly roles?: readonly ObservabilityProcessRole[];
@@ -72,6 +76,7 @@ export interface ObservabilityReader extends TraceTimingsReader {
   readonly readAiRuns?: ObservabilityRead<AiRunsQuery, AiRunRow>;
   readonly readAiTotals?: ObservabilityRead<AiRunsQuery, AiTotalsRow>;
   readonly readErrorGroups?: ObservabilityRead<ErrorGroupsQuery, ErrorGroupRow>;
+  readonly readErrorOccurrences?: ObservabilityRead<ErrorOccurrencesQuery, ErrorOccurrenceRow>;
   readonly readCrashes?: ObservabilityRead<ProcessQuery, ProcessCrashRow>;
   /** Single readings, for a short range. A row limit cuts a long one, so a chart uses the next read. */
   readonly readResourceSamples?: ObservabilityRead<ProcessQuery, ResourceSampleRow>;

@@ -99,12 +99,12 @@ export function tokenColumns(): readonly ColumnSpec<AiTotalsRow>[] {
   ];
 }
 
-function place(location: ErrorLocation | null | undefined): string | null {
+export function place(location: ErrorLocation | null | undefined): string | null {
   if (!location) return null;
   return location.line === null ? location.file : `${location.file}:${location.line}`;
 }
 
-function titleOf(type: string, message: string | null): string {
+export function titleOf(type: string, message: string | null): string {
   return message === null ? type : `${type}: ${message}`;
 }
 

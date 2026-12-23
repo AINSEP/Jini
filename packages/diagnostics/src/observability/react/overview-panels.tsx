@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import type { ObservabilityCardProps, ObservabilityPageData, ObservabilityRows } from '@jini-ai/core/contracts/observability-module';
 import { errorColumns, slowestColumns } from './columns.js';
+import { ErrorList } from './error-panels.js';
 import { ENOUGH_SAMPLES } from './model.js';
 import { Failure, RowList, columnContext, timeQuery, type Context } from './row-list.js';
 import { useRead } from './use-read.js';
@@ -120,8 +121,8 @@ export function LatestErrors(context: Context) {
   return (
     <>
       <Heading text="Latest errors" translate={context.slots.translate} />
-      <RowList state={state} context={context} specs={errorColumns(columnContext(context), { origin: true })}
-        rowKey={row => row.groupId} text={{ caption: 'Latest errors', empty: 'No errors in this time range.' }} />
+      <ErrorList state={state} context={context} specs={errorColumns(columnContext(context), { origin: true })}
+        text={{ caption: 'Latest errors', empty: 'No errors in this time range.' }} />
     </>
   );
 }

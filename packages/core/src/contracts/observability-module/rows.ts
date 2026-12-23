@@ -88,6 +88,18 @@ export interface ErrorGroupRow {
   readonly lastTraceId: string | null;
 }
 
+/** One stored error of a group. The message and stack are as written: with message text not saved,
+ * they hold only types, codes and code locations. */
+export interface ErrorOccurrenceRow {
+  readonly errorId: string;
+  readonly at: number;
+  readonly operation: string;
+  readonly message: string | null;
+  readonly stack: string | null;
+  readonly traceId: string | null;
+  readonly appVersion: string | null;
+}
+
 /** One attempt of a job at its latest state. */
 export interface JobRunRow extends JobRunSignal {
   /** From being queued to starting, or to now while it still waits. */

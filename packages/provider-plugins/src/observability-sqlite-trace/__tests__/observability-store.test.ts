@@ -148,6 +148,18 @@ describe('observability records', () => {
     expect(failures).toEqual([]);
   });
 
+  it('lists the errors of one group newest first, with their stacks', async () => {
+    const { store, reader } = open();
+    store.recordError({ errorId: 'e1', operation: 'save', message: 'first', stack: 'Error: first', occurredAt: 1_000 });
+    store.recordError({ errorId: 'e2', operation: 'load', message: 'other', occurredAt: 2_000 });
+    store.recordError({ errorId: 'e3', operation: 'save', message: 'second', occurredAt: 3_000 });
+    const groups = (await reader.readErrorGroups({ since: 0 })).rows;
+    const groupId = groups.find(group => group.count === 2)!.groupId;
+    expect((await reader.readErrorOccurrences({ since: 0, groupId })).rows).toMatchObject([
+      { errorId: 'e3', stack: null }, { errorId: 'e1', stack: 'Error: first' },
+    ]);
+  });
+
   it('reads as empty and records nothing when the trace is off', async () => {
     const trace = openAppTrace({ appName: 'test', dataDir: folder, development: false });
     expect(trace.signals).toBeUndefined();

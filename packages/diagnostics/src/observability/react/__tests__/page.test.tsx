@@ -178,4 +178,22 @@ describe('ObservabilityPage', () => {
     expect(screen.queryByText('GET /once')).toBeNull();
     expect(screen.getByText('of 31 At least this many.')).toBeDefined();
   });
+
+  it('opens an error group to its stored errors and stacks, and goes back', async () => {
+    const group = {
+      groupId: 'g1', origin: null, type: 'TypeError', code: null, location: null, message: 'no title',
+      count: 1, firstSeenAt: 1, lastSeenAt: 1, versions: [], lastTraceId: null,
+    };
+    const stored = {
+      errorId: 'e1', at: 1, operation: 'save', message: 'no title', stack: 'TypeError: no title\n    at save (src/a.ts:1:1)',
+      traceId: null, appVersion: null,
+    };
+    const readErrorOccurrences = vi.fn(answer([stored]));
+    render(<ObservabilityPage data={{ readErrorGroups: answer([group]), readErrorOccurrences }} activeTab="errors/server" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'TypeError: no title' }));
+    expect(await screen.findByText(/at save/)).toBeDefined();
+    expect(readErrorOccurrences).toHaveBeenCalledWith(expect.objectContaining({ groupId: 'g1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to errors' }));
+    expect(screen.queryByText(/at save/)).toBeNull();
+  });
 });

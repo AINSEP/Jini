@@ -2,7 +2,9 @@
  * @file Errors in groups. An error stored with no facts is grouped by its code and operation. Groups
  * are built from at most `scanLimit` of the newest errors in the range.
  */
-import type { ErrorGroupRow, ErrorGroupsQuery, ErrorOrigin, ObservabilityRows } from '@jini-ai/core/contracts/observability-module';
+import type {
+  ErrorGroupRow, ErrorGroupsQuery, ErrorOccurrenceRow, ErrorOccurrencesQuery, ErrorOrigin, ObservabilityRows,
+} from '@jini-ai/core/contracts/observability-module';
 import type { SqliteTraceRow } from './contract.js';
 import { errorGroup } from './error-facts.js';
 import {
@@ -41,7 +43,7 @@ function errorsNewestFirst(context: ReadContext, query: ErrorGroupsQuery): Sqlit
   // a newer store has written to it has neither.
   const code = context.tables.has('resource_samples') ? 'e.code' : 'NULL AS code';
   const version = context.hasLaunches ? '(SELECT app_version FROM launches l WHERE l.launch_id = e.launch_id)' : 'NULL';
-  return context.query(`SELECT e.operation, ${code}, e.message, e.trace_id, e.occurred_at, ${version} AS app_version, ${facts.columns}
+  return context.query(`SELECT e.app, e.scenario, e."commit", e.error_id, e.operation, ${code}, e.message, e.trace_id, e.occurred_at, ${version} AS app_version, ${facts.columns}
     FROM errors e ${facts.join} WHERE ${where.sql} ORDER BY e.occurred_at DESC LIMIT ?`,
   [...where.params, context.scanLimit + 1]);
 }
@@ -106,4 +108,30 @@ export function readErrorGroups(context: ReadContext, query: ErrorGroupsQuery): 
   // Insertion order is newest first, by each group's newest error.
   const result = page([...groups.values()].map(groupRow), limit);
   return { rows: result.rows, truncated: result.truncated || errors.length > context.scanLimit };
+}
+
+/** Read one at a time: a stack is large, and only the listed errors need theirs. */
+function stackOf(context: ReadContext, row: SqliteTraceRow): string | null {
+  const [stored] = context.query('SELECT stack FROM errors WHERE app = ? AND scenario = ? AND "commit" = ? AND error_id = ?',
+    [String(row.app), String(row.scenario), String(row.commit), String(row.error_id)]);
+  return textOf(stored?.stack);
+}
+
+function occurrenceRow(context: ReadContext, row: SqliteTraceRow): ErrorOccurrenceRow {
+  return {
+    errorId: String(row.error_id), at: Number(row.occurred_at), operation: String(row.operation),
+    message: textOf(row.message), stack: stackOf(context, row), traceId: textOf(row.trace_id),
+    appVersion: textOf(row.app_version),
+  };
+}
+
+/** The newest errors of one group. A group is worked out from each row, so this filters after reading. */
+export function readErrorOccurrences(context: ReadContext, query: ErrorOccurrencesQuery): ObservabilityRows<ErrorOccurrenceRow> {
+  const limit = limitOf(query, 20, 100);
+  const errors = errorsNewestFirst(context, query);
+  const result = page(errors.slice(0, context.scanLimit).filter(row => groupingOf(row).groupId === query.groupId), limit);
+  return {
+    rows: result.rows.map(row => occurrenceRow(context, row)),
+    truncated: result.truncated || errors.length > context.scanLimit,
+  };
 }

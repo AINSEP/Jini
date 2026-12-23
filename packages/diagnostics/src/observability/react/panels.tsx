@@ -8,6 +8,7 @@ import { JobCounts, JobRuns } from './job-panels.js';
 import type { PageTab } from './model.js';
 import { LatestErrors, OVERVIEW_READS, OverviewCounts, Slowest } from './overview-panels.js';
 import { Pages } from './page-panels.js';
+import { ErrorList } from './error-panels.js';
 import { Freezes, Memory, Startup } from './process-panels.js';
 import { RowList, columnContext, timeQuery, type Context } from './row-list.js';
 import { OutsideCalls, Queries, Requests, Tools } from './timing-panels.js';
@@ -34,7 +35,7 @@ const BROWSER_ORIGINS: readonly ErrorOrigin[] = ['page', 'window'];
 function Errors({ context, browser }: { context: Context; browser: boolean }) {
   const side = browser ? { origins: BROWSER_ORIGINS } : { excludeOrigins: BROWSER_ORIGINS };
   const state = useRead(() => context.data.readErrorGroups!({ ...timeQuery(context.scope), ...side }), context.scope);
-  return <RowList state={state} context={context} rowKey={row => row.groupId}
+  return <ErrorList state={state} context={context}
     specs={errorColumns(columnContext(context), { origin: !browser })}
     text={{ caption: browser ? 'Browser errors' : 'Server errors', empty: browser ? 'No browser errors in this time range.' : 'No server errors in this time range.' }} />;
 }

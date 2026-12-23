@@ -6,7 +6,7 @@ import type { ObservabilityReader } from '@jini-ai/core/contracts/observability-
 export function createOffReader(_required: Record<string, never>): Required<ObservabilityReader> {
   const none = async () => ({ rows: [], truncated: false, recording: false });
   return {
-    readAiRuns: none, readAiTotals: none, readErrorGroups: none, readCrashes: none, readResourceSamples: none,
+    readAiRuns: none, readAiTotals: none, readErrorGroups: none, readErrorOccurrences: none, readCrashes: none, readResourceSamples: none,
     readResourceSeries: none, readFreezes: none, readJobs: none, readStartupSteps: none, readPagePaints: none,
     readPagePaintTotals: none,
     readJobTotals: async () => ({

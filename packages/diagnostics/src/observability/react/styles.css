@@ -117,6 +117,16 @@
 .jini-obs-cards .jini-obs-note { margin-inline: 0; }
 .jini-obs-card { padding-block: 0.75rem; }
 .jini-obs-card-failed { grid-column: 1 / -1; order: 1; }
+.jini-obs-occurrences { padding-block: 0.75rem; }
+.jini-obs-occurrences > .jini-obs-button { margin-inline: 0.75rem; }
+.jini-obs-occurrences .jini-obs-heading { overflow-wrap: anywhere; }
+.jini-obs-occurrence { padding: 0.5rem 0.75rem; border-block-end: 1px solid var(--jini-obs-border); }
+.jini-obs-occurrence summary { cursor: pointer; font-variant-numeric: tabular-nums; }
+.jini-obs-occurrence summary span { margin-inline-end: 1rem; }
+.jini-obs-occurrence p { overflow-wrap: anywhere; }
+.jini-obs-occurrence pre { overflow-x: auto; margin: 0.5rem 0; font-family: var(--jini-font-mono, monospace); font-size: 0.8125rem; line-height: 1.6; }
+.jini-obs-occurrence dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.125rem 0.75rem; margin: 0; color: var(--jini-obs-muted); font-size: 0.8125rem; }
+.jini-obs-occurrence dd { margin: 0; overflow-wrap: anywhere; }
 .jini-obs-heading { margin: 1rem 0 0; padding-inline: 0.75rem; font-size: 0.9375rem; font-weight: 600; }
 .jini-obs-card h3 { margin: 0; font-size: 1rem; }
 .jini-obs-figure { margin: 0.25rem 0 0; font-size: 1.5rem; font-variant-numeric: tabular-nums; }

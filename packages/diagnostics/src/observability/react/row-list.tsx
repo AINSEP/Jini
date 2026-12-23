@@ -35,12 +35,14 @@ function statusOf({ recording, truncated }: { recording?: boolean | undefined; t
   return notes.join(' ');
 }
 
-export function RowList<Row>({ state, specs, rowKey, text, context }: {
+export function RowList<Row>({ state, specs, rowKey, text, context, onOpenRow }: {
   state: ReadState<ObservabilityRows<Row>>;
   specs: readonly ColumnSpec<Row>[];
   rowKey: (row: Row) => string;
   text: ListText;
   context: Context;
+  /** Gives every row's name a button. */
+  onOpenRow?: (row: Row) => void;
 }) {
   const { translate, Table } = context.slots;
   const [sort, setSort] = useState<Sort | undefined>(() => firstSort(specs));
@@ -56,6 +58,10 @@ export function RowList<Row>({ state, specs, rowKey, text, context }: {
         data={view.data}
         columns={view.columns}
         {...(view.rowKeys === undefined ? {} : { rowKeys: view.rowKeys })}
+        {...(onOpenRow === undefined ? {} : { onOpenRow: (index: number) => {
+          const row = value.rows.find(candidate => rowKey(candidate) === view.rowKeys![index]);
+          if (row !== undefined) onOpenRow(row);
+        } })}
         mark={view.mark}
         emptyText={translate(value.recording === false ? 'Nothing was recorded, because recording is off.' : text.empty)}
         {...(context.locale === undefined ? {} : { locale: context.locale })}
