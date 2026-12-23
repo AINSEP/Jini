@@ -258,12 +258,18 @@ function passIsDone({ bytes, target, pressure, selected }: { bytes: number; targ
   return bytes <= target && (pressure || selected < BATCH_SIZE);
 }
 
+/** Standalone records are pruned in batches sized to the excess; a run's own prune keeps the full one. */
+async function startingBatch(pass: Pass): Promise<number> {
+  return pass.includeStandalone
+    ? firstPressureBatch(pass.db, detachedTables(pass), pass.bytes, pass.maxBytes) : BATCH_SIZE;
+}
+
 async function prunePass(pass: Pass) {
-  const { db, maxBytes, usedBytes, includeStandalone } = pass;
+  const { db, maxBytes, usedBytes } = pass;
   let { bytes } = pass;
   let removed = 0;
   let target = maxBytes;
-  let pressureBatchSize = includeStandalone ? await firstPressureBatch(db, detachedTables(pass), bytes, maxBytes) : BATCH_SIZE;
+  let pressureBatchSize = await startingBatch(pass);
   for (let count = 0; count < MAX_BATCHES; count++) {
     const batch = { ...pass, pressure: bytes > target, pressureBatchSize };
     const { selected, pressure } = await planBatch(batch);
