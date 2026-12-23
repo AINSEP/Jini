@@ -489,8 +489,10 @@ function versionConflictReply(whatChanged?: string) {
   return createApiError({ code: 'CONFLICT', message }, { details: { kind: 'conflict', message, action } });
 }
 
-function delegatedValidationError({ error, inputRecovery }: ToolExecutionResult) {
+function delegatedValidationError({ error, inputRecovery, recordIds }: Pick<ToolExecutionResult, 'error' | 'inputRecovery' | 'recordIds'>) {
   const message = error ?? 'invalid tool input';
+  const safeIds = ToolInputError.validateRecordIds(recordIds);
+  if (safeIds) return createApiError({ code: 'BAD_REQUEST', message }, { details: { ...inputRecovery, recordIds: safeIds } });
   if (inputRecovery !== undefined) return createApiError({ code: 'BAD_REQUEST', message }, { details: inputRecovery });
   return delegatedVersionConflict(message) ?? createApiError({ code: 'BAD_REQUEST', message });
 }
@@ -690,7 +692,7 @@ function delegatedExecutionError({ deps, input, error }: {
   }
   if (handlerErrorKind({ error }) === 'forbidden') return createApiError({ code: 'FORBIDDEN', message: permissionRefusalMessage({ error }) });
   if (error instanceof RecordVersionConflictError) return versionConflictReply();
-  if (error instanceof ToolInputError) return delegatedVersionConflict(error.message) ?? createApiError({ code: 'BAD_REQUEST', message: error.message });
+  if (error instanceof ToolInputError) return delegatedValidationError({ error: error.message, ...(error.recordIds ? { recordIds: error.recordIds } : {}) });
   return reportInternalError({ deps, report: { source: 'delegated-tool-execute', error, runId: input.runId, toolId: input.toolId } });
 }
 

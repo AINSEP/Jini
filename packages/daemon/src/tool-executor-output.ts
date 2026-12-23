@@ -1,6 +1,6 @@
 import { CORE_ERROR_SENTENCES, interpolateSentence } from '@jini-ai/core/errors/sentences';
 import { RecordVersionConflictError, VERSION_CONFLICT_CODE } from '@jini-ai/core/optimistic-concurrency';
-import { redactSecrets, type ToolDescriptor } from '@jini-ai/core';
+import { redactSecrets, ToolInputError, type ToolDescriptor } from '@jini-ai/core';
 import { handlerErrorKind, permissionRefusalMessage, settledPermissionRefusal } from './tool-permission-refusal.js';
 import type { DenialExplanation } from './denial-explanations.js';
 import { formatNormalizationNotes } from '@jini-ai/core/tool-input-repairs';
@@ -146,7 +146,11 @@ function legacyFailureResult(
   const notes = formatNormalizationNotes(normalizationNotes);
   const auditDetail = notes === undefined ? text : `${text}\n${notes}`;
   const error = guidance ? `${auditDetail}\n\n${guidance}` : auditDetail;
-  return { auditDetail, result: { executionId, status: 'failed', error, errorKind, ...(normalizationNotes.length ? { normalizationNotes } : {}) } };
+  const recordIds = err instanceof ToolInputError ? err.recordIds : undefined;
+  return { auditDetail, result: {
+    executionId, status: 'failed', error, errorKind,
+    ...(normalizationNotes.length ? { normalizationNotes } : {}), ...(recordIds ? { recordIds } : {}),
+  } };
 }
 
 const UNEXPECTED_RESULT = 'The tool returned an unexpected result.';

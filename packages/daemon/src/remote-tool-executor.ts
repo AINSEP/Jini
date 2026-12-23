@@ -76,6 +76,7 @@ export interface ToolExecutionWireError {
   readonly message: string;
   readonly code?: string;
   readonly errorId?: string;
+  readonly recordIds?: readonly string[];
 }
 
 /** One NDJSON line of a tool-execution response. */
@@ -158,7 +159,7 @@ export function rehydrateToolExecutionError(
   { error }: { readonly error: ToolExecutionWireError },
   { authenticatedPeer }: { readonly authenticatedPeer?: true } = {},
 ): Error {
-  const known = rehydrateKnownToolError({ error });
+  const known = rehydrateKnownToolError({ error, trusted: authenticatedPeer === true });
   if (known) return known;
   if (error.code === 'INTERNAL_ERROR' && error.name === 'ToolExecutionFailure') {
     return rehydrateToolIncident({ errorId: error.errorId }, { authenticatedPeer: authenticatedPeer === true });
@@ -179,8 +180,10 @@ function rehydrateToolIncident(
   return Object.assign(new Error(message), { name: 'ToolExecutionFailure', code: 'INTERNAL_ERROR' });
 }
 
-function rehydrateKnownToolError({ error }: { error: ToolExecutionWireError }): Error | undefined {
-  if (error.name === 'ToolInputError') return new ToolInputError({ message: error.message });
+function rehydrateKnownToolError({ error, trusted }: { error: ToolExecutionWireError; trusted: boolean }): Error | undefined {
+  if (error.name === 'ToolInputError') return new ToolInputError({
+    message: error.message, ...(trusted && error.recordIds ? { recordIds: error.recordIds } : {}),
+  });
   if (error.name === 'ClientFacingError' && typeof error.code === 'string') {
     const apiError = { code: error.code, message: error.message };
     if (statusForError({ error: apiError }) < 500) return new ClientFacingError({ apiError });
@@ -271,6 +274,11 @@ function settleTerminal(line: TerminalWireLine, settlers: CallSettlers): void {
 /** Only callers that authenticated the peer may promote an ID from a typed terminal result. */
 function readPeerResult({ result }: { result: ToolExecutionResult }): ToolExecutionResult {
   const { errorId, status, errorKind } = result;
+  if (status === 'failed' && errorKind === 'validation') {
+    const { recordIds: raw, ...rest } = result;
+    const recordIds = ToolInputError.validateRecordIds(raw);
+    return recordIds ? { ...rest, recordIds } : rest;
+  }
   // Permission refusals never carry incident references, even if a peer provides one.
   if (status === 'failed' && errorKind === 'forbidden') return settledPermissionRefusal(result);
   if (typeof errorId !== 'string' || !isToolIncidentId({ value: errorId })) return result;

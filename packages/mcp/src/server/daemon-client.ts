@@ -9,7 +9,7 @@
  * an external MCP OAuth endpoint; public-URL SSRF validation is therefore outside this contract.
  */
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
-import { readCommandInputRecovery, type CommandInputRecovery } from '@jini-ai/core';
+import { readCommandInputRecovery, ToolInputError, type CommandInputRecovery } from '@jini-ai/core';
 import { parseJsonOrUndef } from '@jini-ai/core/contracts/storage';
 import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 
@@ -29,12 +29,14 @@ export class DaemonHttpError extends Error {
   readonly code: string | undefined;
   readonly commandRecovery?: CommandInputRecovery;
   readonly conflict?: DaemonConflict;
-  constructor({ message, status }: { message: string; status: number }, { code, commandRecovery, conflict }: { code?: string | undefined; commandRecovery?: CommandInputRecovery; conflict?: DaemonConflict } = {}) {
+  readonly recordIds?: readonly string[];
+  constructor({ message, status }: { message: string; status: number }, { code, commandRecovery, conflict, recordIds }: { code?: string | undefined; commandRecovery?: CommandInputRecovery; conflict?: DaemonConflict; recordIds?: readonly string[] } = {}) {
     super(message);
     this.status = status;
     this.code = code;
     if (commandRecovery) this.commandRecovery = commandRecovery;
     if (conflict) this.conflict = conflict;
+    if (recordIds) this.recordIds = recordIds;
     this.name = 'DaemonHttpError';
   }
 }
@@ -162,13 +164,16 @@ export function safeDiagnostic({ text }: { text: string }, options: DaemonReques
       return '[redacted URL]';
     }
   });
-  const headerSecrets = Object.entries(options.headers ?? {}).flatMap(([name, value]) => [value, value.replace(/^(?:Bearer|Basic)\s+/i, '')]
-    .filter(secret => CREDENTIAL_HEADER_RE.test(name) || secret.length >= 8));
   return sanitizeUntrustedText({ text: redacted }, {
     keepIdentifiers: true,
-    exactSecrets: headerSecrets,
+    exactSecrets: diagnosticHeaderSecrets(options),
     ...(options.diagnosticToolIds === undefined ? {} : { diagnosticToolIds: options.diagnosticToolIds }),
   });
+}
+
+function diagnosticHeaderSecrets(options: DaemonRequestOptions): string[] {
+  return Object.entries(options.headers ?? {}).flatMap(([name, value]) => [value, value.replace(/^(?:Bearer|Basic)\s+/i, '')]
+    .filter(secret => CREDENTIAL_HEADER_RE.test(name) || secret.length >= 8));
 }
 
 /** Formats a non-2xx daemon response into a message safe to surface as an MCP tool error. */
@@ -210,7 +215,14 @@ function daemonRefusalDetails(
 ) {
   const commandRecovery = daemonCommandRecovery(input);
   const conflict = readDaemonConflict(input, options);
-  return { ...(commandRecovery ? { commandRecovery } : {}), ...(conflict ? { conflict } : {}) };
+  const recordIds = daemonRecordIds(input, options);
+  return { ...(commandRecovery ? { commandRecovery } : {}), ...(conflict ? { conflict } : {}), ...(recordIds ? { recordIds } : {}) };
+}
+
+function daemonRecordIds({ resp, code, details }: { resp: Response; code: string | undefined; details: unknown }, options: DaemonRequestOptions) {
+  if (resp.status !== 400 || code !== 'BAD_REQUEST' || !daemonResponseAuthenticated({ resp, options })) return undefined;
+  if (!details || typeof details !== 'object' || !('recordIds' in details)) return undefined;
+  return ToolInputError.validateRecordIds(details.recordIds, { exactSecrets: diagnosticHeaderSecrets(options) });
 }
 
 function readDaemonConflict(

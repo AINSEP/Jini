@@ -523,12 +523,19 @@ function daemonRefusalResult({ error, ctx }: { error: DaemonHttpError; ctx: McpT
     const message = safeDiagnostic({ text: error.message }, daemonCallOptions({ ctx }));
     return errorResult({ message: formatIncidentCopy({ message, reference: id === UNAVAILABLE_ERROR_ID ? undefined : id }) });
   }
-  return errorResult({ message: safeDiagnostic({ text: error.message }, daemonCallOptions({ ctx })) });
+  const result = errorResult({ message: safeDiagnostic({ text: error.message }, daemonCallOptions({ ctx })) });
+  return includeRefusalRecordIds(result, error.recordIds);
+}
+
+function includeRefusalRecordIds(result: CallToolResult, recordIds: readonly string[] | undefined): CallToolResult {
+  return recordIds ? { ...result, structuredContent: { ...result.structuredContent, recordIds } } : result;
 }
 
 function toolCallFailure({ error, ctx }: { error: unknown; ctx: McpToolContext }): CallToolResult {
   if (isCommandRefusal(error)) return commandRefusalResult({ refusal: error, ctx });
-  if (error instanceof DaemonHttpError && error.commandRecovery) return commandRecoveryResult({ recovery: error.commandRecovery });
+  if (error instanceof DaemonHttpError && error.commandRecovery) {
+    return includeRefusalRecordIds(commandRecoveryResult({ recovery: error.commandRecovery }), error.recordIds);
+  }
   if (error instanceof ClientFacingError && statusForError({ error: error.apiError }) < 500) {
     return errorResult({ message: safeDiagnostic({ text: error.apiError.message }, daemonCallOptions({ ctx })) });
   }
