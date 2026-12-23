@@ -92,6 +92,20 @@ it('redacts checkpoints and a terminal reply restored from an older checkpoint',
   expect(events()).toEqual([{ kind: 'text', text: 'A [hidden].' }, { kind: 'thinking', text: '[hidden]' }]);
 });
 
+it('keeps terminal text after a checkpoint expands a redaction marker', async () => {
+  await setup({ content: '', events: [] });
+  const ledger = createChatRunLedger({ kernel: f.kernel, isDaemonRunId }, {
+    redactAssistantReply: ({ text }) => text.replaceAll('mask', '[value removed]'),
+  });
+  const checkpoint = progress({ content: 'mask', events: [{ kind: 'text', text: 'mask' }] });
+  expect(await ledger.checkpoint(checkpoint)).toBe(true);
+  expect(row().content).toBe('[value removed]');
+  expect(await ledger.settle({ ...checkpoint, content: 'mask done', status: 'succeeded', endedAt: 42,
+    events: [{ kind: 'text', text: 'mask done' }] })).toBe(true);
+  expect(row().content).toBe('[value removed] done');
+  expect(events()).toEqual([{ kind: 'text', text: '[value removed] done' }]);
+});
+
 describe('checkpoint memory bound (cause 3)', () => {
   it('never parses the saved events_json, even while only tools progress', async () => {
     const ledger = await setup({ events: [{ kind: 'text', text: 'saved' }, toolUse('t1')] });

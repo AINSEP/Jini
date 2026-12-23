@@ -253,20 +253,28 @@ async function anyActiveRun({ kernel }: { kernel: LedgerKernel }): Promise<boole
 
 /** The content and events a settlement writes: the longer text wins, saved tool barriers survive. */
 function settledProjection(
-  { saved, settlement }: { saved: { content: string; events_json: string | null }; settlement: Settlement }, _optional = {},
+  { saved, settlement }: { saved: { content: string; events_json: string | null }; settlement: Settlement },
+  redaction: AssistantReplyRedactionOptions = {},
 ): { content: string; events: AgentEvent[] } {
-  const content = settlement.content.length >= saved.content.length ? settlement.content : saved.content;
+  const keepIncoming = settlementIsAtLeastAsLong({ incoming: settlement.content, saved: saved.content }, redaction);
+  const content = keepIncoming ? settlement.content : saved.content;
   const savedEvents = savedRunEvents({ json: saved.events_json });
   // The saved row is already in persisted form; project the settlement too before merging, or the
   // JSON dedupe sees every cut raw line (and every cut tool input) as new and stores it twice.
   const incoming = persistedEvents(settlement.events);
-  const events = content === settlement.content
-    ? keepToolCheckpoints(savedEvents, incoming)
-    : retainSavedEvents(savedEvents, incoming);
-  if (content !== settlement.content) {
+  const events = keepIncoming ? keepToolCheckpoints(savedEvents, incoming) : retainSavedEvents(savedEvents, incoming);
+  if (!keepIncoming) {
     if (!events.some((event) => event.kind === "text")) events.unshift({ kind: "text", text: saved.content });
   }
   return { content, events };
+}
+
+function settlementIsAtLeastAsLong({ incoming, saved }: { incoming: string; saved: string }, redaction: AssistantReplyRedactionOptions): boolean {
+  if (incoming.length >= saved.length) return true;
+  if (!redaction.redactAssistantReply) return false;
+  // A redaction marker can expand the checkpoint. Compare the incoming text in its saved form too.
+  const projected = redactReplyForStorage({ content: incoming, events: [] }, redaction);
+  return projected.content.length >= saved.length;
 }
 
 /** The terminal write of a settlement; false when the guarded update matched no row. */
@@ -305,7 +313,7 @@ async function settleRun({ ctx, settlement }: { ctx: Ctx; settlement: Settlement
     const saved = await kernel.run((db) => db.selectFrom("ai_chat_messages").select(["content", "events_json"])
       .where(activeRunPredicate({ run: settlement })).executeTakeFirst());
     if (!saved) return false;
-    const projection = settledProjection({ saved, settlement });
+    const projection = settledProjection({ saved, settlement }, redaction);
     const terminal = verifyClaimedSurface(settlement, projection);
     if (!await writeTerminal({ kernel, settlement: terminal, projection: redactReplyForStorage(projection, redaction) })) return false;
     await touchChat({ kernel, conversationId: settlement.conversationId, at: settlement.endedAt });
