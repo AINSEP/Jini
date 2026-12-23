@@ -596,3 +596,13 @@ it('a host summary for retained access omits the access field when no new grants
   expect(f.describe.mock.calls).toEqual([]);
   expect(f.mcp.applyAccess.mock.calls).toEqual([]);
 });
+
+it("a plugin off for the run's scope never provisions a connection, and a failing scope lookup refuses", async () => {
+  const f = fixture();
+  f.isPluginEnabled.mockImplementation(async (_pluginId, options) => options?.pluginScope !== 'app-b');
+
+  await expect(f.run({ scopeFor: () => 'app-b' })).rejects.toThrow('Enable sync first.');
+  await expect(f.run({ scopeFor: () => { throw new Error('scope lookup failed'); } })).rejects.toThrow('scope lookup failed');
+  expect(f.isPluginEnabled.mock.calls).toEqual([['sync', { pluginScope: 'app-b' }]]);
+  expect(f.mcp.saveServer.mock.calls).toEqual([]);
+});

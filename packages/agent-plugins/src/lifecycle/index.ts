@@ -45,12 +45,14 @@ export * from './mcp-provisioning.js';
 export * from './contribution-loader.js';
 export * from './provider-contribution.js';
 export { createAgentPluginActivations, ACTIVATIONS_FILENAME, ACTIVATIONS_LOCK_FILENAME, AgentPluginActivationsBusyError, AgentPluginActivationsUnreadableError } from './activation.js';
+export { SCOPE_ACTIVATIONS_FILENAME, AgentPluginScopeActivationsUnreadableError } from './scope-activation.js';
+export type { AgentPluginScopeOffRecord } from './scope-activation.js';
 export { BUNDLED_DIGESTS_FILENAME } from './bundled-digests.js';
 export { AgentPluginInstallError } from '../core/install-errors.js';
 export { PackagePathViolation } from './package-paths.js';
 export { AgentPluginNotInstalledError } from './set-enabled.js';
 export { AgentPluginNotFoundError, AgentPluginNotUninstallableError, AgentPluginChangedSincePreviewError } from './uninstall.js';
-export type { AgentPluginOrigin, AgentPluginActivationRecord, AgentPluginActivations, AgentPluginActivationVerdict, SetAgentPluginActivationRequired, SetAgentPluginActivationOptional, BundledAgentPluginEnableOutcome, DeleteAgentPluginActivationRequired } from './activation.js';
+export type { AgentPluginOrigin, AgentPluginActivationRecord, AgentPluginActivations, AgentPluginActivationVerdict, SetAgentPluginActivationRequired, SetAgentPluginActivationOptional, BundledAgentPluginEnableOutcome, DeleteAgentPluginActivationRequired, SetScopeAgentPluginEnabledRequired } from './activation.js';
 export type { BundledAgentPluginDigests, SeededBundledAgentPluginDigest, InstalledDigestIdentity } from './bundled-digests.js';
 export type { PackedAgentPluginArchive, PackAgentPluginDirectoryOptional } from './bundled-source-archive.js';
 export type { InstallAgentPluginRequired, InstallAgentPluginOptional } from './install.js';
@@ -98,6 +100,8 @@ function lifecycleCoreFacade(context: AgentPluginLifecyclePorts, modules: Lifecy
     recordBundledAgentPluginIfAbsent: activation.recordBundledAgentPluginIfAbsent,
     enableBundledAgentPluginUnlessOperatorDisabled: activation.enableBundledAgentPluginUnlessOperatorDisabled,
     deleteAgentPluginActivation: activation.deleteAgentPluginActivation,
+    readScopeDisabledPlugins: activation.readScopeDisabledPlugins,
+    setScopeAgentPluginEnabled: activation.setScopeAgentPluginEnabled,
     recordBundledAgentPluginDigests: (input: { readonly workspaceRoot: string; readonly seeded: Parameters<typeof digests.recordBundledAgentPluginDigests>[0]['seeded'] }, optional: { readonly now?: (required: Record<string, never>) => Date } = {}) => digests.recordBundledAgentPluginDigests({ ...input, ...optional }),
     removeBundledAgentPluginDigest: digests.removeBundledAgentPluginDigest,
     installAgentPlugin: install.installAgentPlugin,
@@ -121,7 +125,7 @@ function lifecycleActivationFacade(context: AgentPluginLifecyclePorts, modules: 
     readAgentPluginActivations: (input: { readonly workspaceRoot: string }) => activation.readAgentPluginActivations(input.workspaceRoot),
     assertAgentPluginActivationsWritable: (input: { readonly workspaceRoot: string }) => activation.assertAgentPluginActivationsWritable(input.workspaceRoot),
     isAgentPluginRecordedAsBundled: (input: { readonly workspaceRoot: string; readonly pluginId: string }) => activation.isAgentPluginRecordedAsBundled(input.workspaceRoot, input.pluginId),
-    resolveAgentPluginActivation: (input: { readonly workspaceRoot: string; readonly pluginId: string }) => activation.resolveAgentPluginActivation(input.workspaceRoot, input.pluginId),
+    resolveAgentPluginActivation: (input: { readonly workspaceRoot: string; readonly pluginId: string; readonly pluginScope?: string | undefined }) => activation.resolveAgentPluginActivation(input.workspaceRoot, input.pluginId, input.pluginScope),
     normalizeActivations: (input: { readonly value: unknown }) => activation.normalizeActivations(input.value),
     readBundledAgentPluginDigests: (input: { readonly workspaceRoot: string }) => digests.readBundledAgentPluginDigests(input.workspaceRoot),
     normalizeBundledDigests: (input: { readonly value: unknown }) => digests.normalizeBundledDigests(input.value),

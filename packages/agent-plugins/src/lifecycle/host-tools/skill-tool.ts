@@ -2,6 +2,7 @@ import { buildDomainRegistrations, indexCatalogById, optionalString, requireInpu
 import { createConsoleLogger } from "@jini-ai/core/primitives";
 import { readInstalledAgentPluginIdentity, UNTESTED_PLUGIN_GUIDANCE, type PluginMaturity } from "./identity.js";
 import { buildPluginMemoryRegistrations } from "./memory-tools.js";
+import { readScopeOffPlugins, resolvePluginScope, type AgentPluginScopeContext, type AgentPluginScopeResolver } from "./scope.js";
 import type { AgentPluginHostToolPorts, ApplyHostToolApprovalPolicy, HostGuidancePort, PluginToolGuidance } from "./ports.js";
 import type { SkillFileResult } from "../skill-file-reader.js";
 
@@ -454,6 +455,9 @@ async function buildPluginToolResult(source: AgentPluginToolSource, input: { ski
  *    `AgentPluginToolSource` entirely) — the digest is a content identifier, and the module that
  *    owns the `<packages>/<digest>` layout derives the path from it.
  *
+ * Between the two, a call that belongs to a scope also reads that scope's off record
+ * (`scope.ts`, `scope-activation.ts`). A scope can only turn a plugin off.
+ *
  * Checked in that ORDER, deliberately, because it is what makes the pair safe against a concurrent
  * uninstall: `uninstall.ts` renames the package aside FIRST and deletes the record SECOND, so the
  * gate reads them in the opposite order. An interleaving that sees the record already deleted
@@ -497,7 +501,7 @@ export interface AgentPluginToolIdentity {
 export interface AgentPluginToolGate {
   /** Whether this exact installed package may still run: re-reads the activation record AND
    *  re-confirms the package is still on disk, answering `false` unless both say yes. */
-  isCallable(plugin: AgentPluginToolIdentity): Promise<boolean>;
+  isCallable(plugin: AgentPluginToolIdentity, context?: AgentPluginScopeContext): Promise<boolean>;
 }
 
 /**
@@ -514,22 +518,40 @@ export interface AgentPluginToolGate {
  * @returns A gate whose answer is established fresh per call, and which denies on any fault.
  * @complexity O(p) per call in the recorded plugin count, plus one small file read and one `stat`.
  */
-export function createAgentPluginToolGate(ctx: { readonly workspaceId: string; readonly ports: AgentPluginHostToolPorts }, _optional = {}): AgentPluginToolGate {
+export function createAgentPluginToolGate(
+  ctx: { readonly workspaceId: string; readonly ports: AgentPluginHostToolPorts },
+  optional: { readonly scopeFor?: AgentPluginScopeResolver | undefined } = {},
+): AgentPluginToolGate {
   const { lifecycle, activations } = ctx.ports;
   const workspaceLayout = ctx.ports.layout.forWorkspace({ workspaceId: ctx.workspaceId });
+  const warn = (message: string, error?: unknown): void => {
+    const logger = ctx.ports.report ?? createConsoleLogger({ prefix: '[agent-plugins]' });
+    logger.warn({ message }, error === undefined ? {} : { error });
+  };
+  /** The second switch, asked only of a plugin the workspace has on. Denies on any fault. */
+  async function isOnForScope(pluginId: string, context: AgentPluginScopeContext): Promise<boolean> {
+    try {
+      const pluginScope = await resolvePluginScope({ context, scopeFor: optional.scopeFor });
+      const off = await readScopeOffPlugins({ activations, workspaceRoot: workspaceLayout.root, pluginScope });
+      return !off.has(pluginId);
+    } catch (error) {
+      warn('Tool call denied: the plugin scope could not be established.', error);
+      return false;
+    }
+  }
   return {
-    async isCallable(plugin: AgentPluginToolIdentity): Promise<boolean> {
+    async isCallable(plugin: AgentPluginToolIdentity, context: AgentPluginScopeContext = {}): Promise<boolean> {
       // Activation FIRST, installation SECOND — the reverse of uninstall's own order. See the
       // REVOCATION note above for why that ordering is what closes the concurrent-uninstall window.
       const activation = await activations.resolveAgentPluginActivation({ workspaceRoot: workspaceLayout.root, pluginId: plugin.pluginId });
       if (activation.verdict === "undetermined") {
         // The error surface fail-CLOSED is supposed to lack: an operator whose activations file is
         // damaged gets a denial they can see the cause of, next to the daemon's own `denied` record.
-        const logger = ctx.ports.report ?? createConsoleLogger({ prefix: '[agent-plugins]' });
-        logger.warn({ message: 'Tool call denied: activation could not be established.' });
+        warn('Tool call denied: activation could not be established.');
         return false;
       }
       if (activation.verdict !== "active") return false;
+      if (!(await isOnForScope(plugin.pluginId, context))) return false;
 
       return lifecycle.isInstalledDigestPresent({ packagesDir: workspaceLayout.pluginPackagesDir({ pluginId: plugin.pluginId }), archiveDigest: plugin.archiveDigest });
     },
@@ -553,7 +575,7 @@ function withToolGate(registration: ToolRegistration, gate: AgentPluginToolGate,
     ...registration,
     policy: {
       async authorize(authCtx) {
-        if (!(await gate.isCallable(plugin))) return "deny";
+        if (!(await gate.isCallable(plugin, authCtx))) return "deny";
         return inner.authorize(authCtx);
       },
     },
@@ -656,12 +678,12 @@ export function buildAgentPluginToolRegistrations(
  */
 export async function registerInstalledAgentPluginTools(
   ctx: { readonly registry: { register: (registration: ToolRegistration) => void }; readonly workspaceId: string; readonly ports: AgentPluginHostToolPorts; readonly withExtensionApprovalPolicy: ApplyHostToolApprovalPolicy },
-  optional: { readonly hostGuidance?: HostGuidancePort } = {},
+  optional: { readonly hostGuidance?: HostGuidancePort; readonly scopeFor?: AgentPluginScopeResolver | undefined } = {},
 ): Promise<void> {
   const { registry, ports } = ctx;
   const { hostGuidance } = optional;
   const sources = await loadInstalledAgentPluginToolSources(ctx);
-  const gate = createAgentPluginToolGate(ctx);
+  const gate = createAgentPluginToolGate(ctx, { scopeFor: optional.scopeFor });
   for (const registration of buildAgentPluginToolRegistrations({ sources, gate, withExtensionApprovalPolicy: ctx.withExtensionApprovalPolicy, ports })) {
     const handler = registration.handler;
     // Runs after the gate authorized the call, so a disabled plugin never reaches its overlay.

@@ -11,7 +11,9 @@ import type { AgentPluginMcpPort, AgentPluginOAuthPort, AgentPluginApiConnection
 export interface AgentPluginConnectHostDeps<Connection> {
   readonly ownerPrincipalId?: Promise<string>;
   /** Fresh activation owner; injected so OFF-plugin refusal needs no filesystem in unit tests. */
-  readonly isPluginEnabled?: (pluginId: string) => Promise<boolean>;
+  readonly isPluginEnabled?: ConnectDeps["isPluginEnabled"];
+  /** See `AgentPluginConnectDeps.scopeFor`. */
+  readonly scopeFor?: ConnectDeps["scopeFor"];
   readonly credentials: Pick<PluginCredentialsPort, "loadSafe">;
   readonly agentPluginLayout: AgentPluginLayout;
   readonly workspaceId: UUID;
@@ -51,7 +53,7 @@ export function resolveAgentPluginConnectRedirectUri({ configuredOrigin, derived
  * `routeDeps.mcp` is first read on first use, i.e. after the permission check, as before the seam. */
 export function createAgentPluginConnectDeps(required: {
   host: ConnectDeps["host"];
-  isPluginEnabled: (required: { workspaceRoot: string; pluginId: string }) => Promise<boolean>;
+  isPluginEnabled: (required: { workspaceRoot: string; pluginId: string; pluginScope?: string | undefined }) => Promise<boolean>;
   resolveInstalledPlugin: (required: { workspaceId: string; pluginId: string; agentPluginLayout: AgentPluginLayout }) => ReturnType<ConnectDeps["resolveInstalledPlugin"]>;
   projectMcp(context: Omit<ConnectDeps["mcp"], keyof AgentPluginMcpProjectionPorts> & AgentPluginMcpContext): ConnectDeps["mcp"];
 }, _optional = {}) {
@@ -63,8 +65,9 @@ export function createAgentPluginConnectDeps(required: {
   }, _optional = {}): ConnectDeps => {
     let mcp: ConnectDeps["mcp"] | undefined;
     const deps = Object.assign(Object.defineProperties({}, Object.getOwnPropertyDescriptors(routeDeps)), {
-      isPluginEnabled: (pluginId: string) => routeDeps.isPluginEnabled ? routeDeps.isPluginEnabled(pluginId)
-        : required.isPluginEnabled({ workspaceRoot: routeDeps.agentPluginLayout.forWorkspace({ workspaceId: routeDeps.workspaceId }).root, pluginId }),
+      isPluginEnabled: (pluginId: string, options?: { readonly pluginScope?: string | undefined }) => routeDeps.isPluginEnabled
+        ? (options ? routeDeps.isPluginEnabled(pluginId, options) : routeDeps.isPluginEnabled(pluginId))
+        : required.isPluginEnabled({ ...options, workspaceRoot: routeDeps.agentPluginLayout.forWorkspace({ workspaceId: routeDeps.workspaceId }).root, pluginId }),
       resolveInstalledPlugin: (pluginId: string) => routeDeps.resolveInstalledPlugin ? routeDeps.resolveInstalledPlugin(pluginId)
         : required.resolveInstalledPlugin({ workspaceId: routeDeps.workspaceId, pluginId, agentPluginLayout: routeDeps.agentPluginLayout }),
       host: required.host,

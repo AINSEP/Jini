@@ -520,6 +520,63 @@ host's create-form hook owns the inputs, the bridge and the copy; the receiving 
 
 MCP trust admission: hosts bind the lifecycle owner's `classifyAgentPluginMcpServerTrust({ server })` into the planners' positional `classifyTrust` callback (`stdio` always `requires-confirmation`) and read installed skills/`mcp.json` through `readInstalledSkillMarkdown`/`readInstalledMcpServers`/`readInstalledMcpServerIds`; metadata warnings arrive on `onEvent` as `agent-plugin-metadata-warning`.
 
+## Plugin scopes
+
+A host that shares one tool registry between several apps or surfaces can switch a plugin off for one
+of them. A scope is a string the host chooses. It can only turn a plugin off: off for the workspace
+means off in every scope, and no scope behaves as before. The record is
+`scope-activations.json`, beside `activations.json`.
+
+```ts
+await lifecycle.setScopeAgentPluginEnabled({ workspaceRoot, pluginScope: 'app-b', pluginId: 'weather', enabled: false, actor });
+const scopeFor = ({ run }) => scopeOfRun(run.id); // undefined: no scope
+const gate = createAgentPluginToolGate({ workspaceId, ports }, { scopeFor });
+```
+
+`scopeFor` is also an option of `registerInstalledAgentPluginTools`,
+`buildAgentPluginSearchRegistrations`, the connect dependencies, `registerAgentPluginExecutableTools`,
+`buildPluginContributionToolRegistrations` (`@jini-ai/plugins/host`) and
+`createHostedMcpConnectionGate` (`@jini-ai/mcp/federation/hosted`). A lookup or record that cannot be
+read refuses the call.
+
+Two places only work if the host's own callback reads the record, for example with
+`lifecycle.resolveAgentPluginActivation({ workspaceRoot, pluginId, pluginScope })`:
+
+- **contribution tools:** `isEnabled({ pluginId, pluginScope })`, which is `isActive` for executable tools;
+- **MCP:** `isPluginEnabled(pluginId, { pluginScope })`. The host's `assertConnectionUsable` must pass
+  `run` and `principal` on to the gate as its third argument. Connections stay shared between scopes.
+
+The connect dependencies' `isPluginEnabled` takes `pluginScope` the same way. For guidance, pass
+`pluginScope` to `resolveForEntry`'s `bindAutomaticGuidanceResolver`, and give background guide reads
+their scope explicitly.
+
+### Keeping hidden tools out of listings
+
+The gate refuses a call. To also leave the tools out of a list, search or describe, take the ids from
+`listToolIdsHiddenForScope` (`./lifecycle/host-tools`) and apply them in the catalog hook the host
+already has. A plain `tools.catalog` hides nothing.
+
+```ts
+const hidden = await listToolIdsHiddenForScope({ activations: lifecycle, workspaceRoot, pluginScope, sources, descriptors: registry.list() });
+
+// daemon host: tools.catalogFor, per run
+const catalogFor = ({ registry }) => catalogOf(registry.list().filter(tool => !hidden.has(tool.id)));
+
+// @jini-ai/registry: createScopedToolCatalog
+const resolveScope = () => ({ workspaceId, principalId, allowedToolIds: new Set(permittedIds.filter(id => !hidden.has(id))) });
+```
+
+`allowedToolIds` must still hold the guidance ids the scope may read. `createScopedToolCatalog` keys its
+cache on workspace, principal, `permissionVersion` and `registryRevision`, not on the ids: put the scope
+and its switches into `permissionVersion`, or leave it undefined so nothing is cached.
+
+### What a scope does not cover
+
+`listInstalledPlugins` (the disk inventory), MCP connection provisioning and probing, Agent Skills
+(`createSkillRefresher`, `registerInstalledSkillTools`), the plugin host's `listProviders`, site
+capability tools and widgets ignore scopes. For linked site and assistant plugins, a scope covers the
+assistant half only. Updating a plugin keeps its scope switches; uninstalling it clears them.
+
 ## Recipe-backed engineering plugins
 
 The software-engineering core is platform-neutral. Choose react for browser React,

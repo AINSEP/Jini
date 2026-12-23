@@ -3,7 +3,7 @@ import { test, vi } from "vitest";
 import { ToolInputError, type ToolExecutionContext } from "@jini-ai/core";
 import type { AgentPluginUninstallPreview } from "@jini-ai/core/contracts/site/agent-plugins-lifecycle";
 import { FileLockTimeoutError } from "@jini-ai/core/contracts/runtime";
-import { AgentPluginActivationsBusyError, AgentPluginActivationsUnreadableError} from "../../lifecycle/index.js";
+import { AgentPluginActivationsBusyError, AgentPluginActivationsUnreadableError, AgentPluginScopeActivationsUnreadableError } from "../../lifecycle/index.js";
 import { AgentPluginUpdateError } from "../../core/update-error.js";
 import { AgentPluginChangedSincePreviewError, AgentPluginNotFoundError, AgentPluginNotUninstallableError } from "../../lifecycle/uninstall.js";
 import { runAgentPluginUninstall, type AgentPluginUninstallHost, type AgentPluginUninstallToolDeps } from "../uninstall-tool.js";
@@ -76,6 +76,7 @@ test("each locked or unreadable refusal goes to the host's reporter with the raw
     { reason: "activations-busy", error: new AgentPluginActivationsBusyError({ lockPath: "/x.lock", holder: undefined, lost: false }) },
     { reason: "plugin-busy", error: new FileLockTimeoutError({ lockPath: "/state.lock", holder: undefined, waitedMs: 5 }) },
     { reason: "activations-unreadable", error: new AgentPluginActivationsUnreadableError({ filePath: "/activations.json", reason: "bad json" }) },
+    { reason: "activations-unreadable", error: new AgentPluginScopeActivationsUnreadableError({ filePath: "/scope-activations.json", reason: "bad json" }) },
   ] as const;
   const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => {});
   try {

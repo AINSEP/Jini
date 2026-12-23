@@ -15,6 +15,7 @@ import { installAgentPlugin } from "../test-support.js";
 import { resolveAgentPluginDeliveryMode, resolveAgentPluginRefs } from "../test-support.js";
 import { ports } from "../test-support.js";
 import { createResolveAgentPluginRefsModule } from "../../resolve-agent-plugin-refs.js";
+import { createActivationModule } from "../../activation.js";
 import type { AgentPluginArchiveEntry, AgentPluginArchiveReaderPort } from "@jini-ai/core/contracts/site/agent-plugins-lifecycle";
 
 /**
@@ -317,6 +318,28 @@ test('checks host enablement on every read and falls back to the first declared 
     assert.equal((await resolver(input, { ...options, skill: 'missing' })).ok, false);
     enabled = false;
     assert.equal((await resolver(input, options)).ok, false);
+  } finally { await forceRemove(cwd); }
+});
+
+test('the scope record applies after the workspace and host answers', async () => {
+  const { cwd, layout } = await freshLayout();
+  try {
+    await installRealPackage(cwd, 'weather', '# Forecast', 'host-weather-scoped');
+    const resolver = createResolveAgentPluginRefsModule(ports).resolveAgentPluginSelection;
+    const input = { pluginRefIds: ['weather'], workspaceLayout: layout };
+    await createActivationModule(ports).setScopeAgentPluginEnabled({ workspaceRoot: layout.root, pluginScope: 'app-a', pluginId: 'weather', enabled: false, actor: 'op-1' });
+    const seen: (string | undefined)[] = [];
+    const isEnabled = async ({ pluginScope }: { pluginScope?: string | undefined }) => { seen.push(pluginScope); return true; };
+
+    for (const options of [{}, { isEnabled }]) {
+      assert.equal((await resolver(input, { ...options, useFirstDeclaredSkill: true, pluginScope: 'app-a' })).ok, false);
+      assert.equal((await resolver(input, { ...options, useFirstDeclaredSkill: true, pluginScope: 'app-b' })).ok, true);
+    }
+    assert.deepEqual(seen, ['app-a', 'app-b']);
+    await writeFile(path.join(layout.root, 'scope-activations.json'), '{', 'utf8');
+    const refused = await resolver(input, { pluginScope: 'app-b' });
+    assert.equal(refused.ok, false);
+    assert.match(refused.ok ? '' : refused.reason, /Repair scope-activations\.json/u);
   } finally { await forceRemove(cwd); }
 });
 

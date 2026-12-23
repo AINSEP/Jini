@@ -14,7 +14,8 @@ export interface AutomaticPluginDeps {
   workspaceId: string;
   preferences: Pick<AgentPluginPreferencesPort, 'mode' | 'snapshot' | 'saveAuto'>;
   siteTitleReady: Promise<void>;
-  list: (required: Record<string, never>, optional?: Record<string, never>) => Promise<readonly (Awaited<ReturnType<AutomaticAgentPluginPorts['list']>>[number] & { maturity?: PluginMaturity | undefined })[]>;
+  /** `pluginScope` is passed only for a run that has one; mark plugins off for it as not enabled. */
+  list: (required: Record<string, never>, optional?: { readonly pluginScope?: string | undefined }) => Promise<readonly (Awaited<ReturnType<AutomaticAgentPluginPorts['list']>>[number] & { maturity?: PluginMaturity | undefined })[]>;
   rank: (required: Parameters<AutomaticAgentPluginPorts['rank']>[0], optional: { automatic: true }) => ReturnType<AutomaticAgentPluginPorts['rank']>;
   resolve: AutomaticAgentPluginPorts['resolve'];
   formatPluginToolPointer: NonNullable<AutomaticAgentPluginPorts['formatPluginToolPointer']>;
@@ -35,7 +36,8 @@ export type AskAgentPluginChoice<Surfaces extends ChatDeleteSurfaceDeps | undefi
 }, optional?: Record<string, never>) => ReturnType<AutomaticAgentPluginPorts['ask']>;
 
 type ScopedRunDeps = Omit<AutomaticPluginDeps, 'resolve'> & {
-  resolveForEntry(required: { workspaceId: string }): AutomaticPluginDeps['resolve'];
+  /** Give `pluginScope` to `bindAutomaticGuidanceResolver` so guidance reads the scope's off record. */
+  resolveForEntry(required: { workspaceId: string; pluginScope?: string | undefined }): AutomaticPluginDeps['resolve'];
 };
 type ScopedRunInput = { deps: ScopedRunDeps } & (
   | { surfaces: ChatDeleteSurfaceDeps; askAgentPluginChoice: AskAgentPluginChoice }
@@ -54,6 +56,8 @@ export interface AutomaticPluginRun {
   principal: Principal; conversationId: string; state: ChatAgentPluginState; query: string; pinned: readonly string[];
   signal: AbortSignal; emitSurface: SurfaceEmitter;
   maxPromptArgBytes?: number | undefined;
+  /** The host scope this run belongs to; omit for the workspace switch alone. */
+  pluginScope?: string | undefined;
   publish(input: { conversationId: string; state: ChatAgentPluginState; plugins: readonly { id: string; name: string }[] }): Promise<void>;
 }
 type Entry = { turnId: string; controller: ReturnType<typeof createAutomaticAgentPluginUse>; context: AutomaticPluginRun; abort: AbortController; pending: boolean; preflight?: Promise<string> | undefined; attempts: Set<string>; offerIds: Map<string, string>; maturities: Map<string, PluginMaturity | undefined> };
@@ -84,7 +88,7 @@ type Entry = { turnId: string; controller: ReturnType<typeof createAutomaticAgen
   /** Attach a restarted attempt to its live turn's controller; refuses another principal, chat or turn.
    * @throws Error('Agent Plugin run is unavailable') on any identity mismatch. @complexity O(1). */
   function rejoin({ existing, runId, messageId, context }: { existing: Entry; runId: string; messageId?: string; context: AutomaticPluginRun }, { runs }: { runs: Map<string, Entry> }): Entry {
-    if (existing.context.principal.id !== context.principal.id || existing.context.conversationId !== context.conversationId || (messageId !== undefined && existing.turnId !== messageId)) throw new Error('Agent Plugin run is unavailable');
+    if (existing.context.principal.id !== context.principal.id || existing.context.conversationId !== context.conversationId || existing.context.pluginScope !== context.pluginScope || (messageId !== undefined && existing.turnId !== messageId)) throw new Error('Agent Plugin run is unavailable');
     existing.context = context;
     existing.attempts.add(runId);
     runs.set(runId, existing);
@@ -142,7 +146,7 @@ export function bindAutomaticGuidanceResolver<Layout extends Pick<AgentPluginWor
   );
 }
 
-type HostGuidanceOptions = Pick<AgentPluginGuidanceSelectionOptions, 'isEnabled' | 'useFirstDeclaredSkill' | 'inactiveMessage'>;
+type HostGuidanceOptions = Pick<AgentPluginGuidanceSelectionOptions, 'isEnabled' | 'pluginScope' | 'useFirstDeclaredSkill' | 'inactiveMessage'>;
 
   /** One logical turn's controller wired to the existing catalog, resolver, consent card and settings ports. */
   function createEntry({ mode, context, turnId, runId }: { mode: ChatAgentPlugins; context: AutomaticPluginRun; turnId: string; runId: string }, { deps, askAgentPluginChoice, lateAnswers }: Pick<ScopedRunState, 'deps' | 'askAgentPluginChoice' | 'lateAnswers'>): Entry {
@@ -150,16 +154,17 @@ type HostGuidanceOptions = Pick<AgentPluginGuidanceSelectionOptions, 'isEnabled'
     const maturities = new Map<string, PluginMaturity | undefined>();
     let approvedPreferenceRevisionSeq: number | undefined;
     let entry: Entry;
+    const scoped = context.pluginScope === undefined ? {} : { pluginScope: context.pluginScope };
     const controller = deps.createAutomaticAgentPluginUse({ mode, state: deps.readChatAgentPluginState({ value: context.state }), ports: {
       formatPluginToolPointer: deps.formatPluginToolPointer,
       list: async () => {
-        const candidates = await deps.list({});
+        const candidates = await deps.list({}, scoped);
         maturities.clear();
         for (const candidate of candidates) if (candidate.enabled) maturities.set(candidate.pluginId, candidate.maturity);
         return candidates;
       },
       rank: (input) => deps.rank({ query: input.query.slice(0, 16000), candidates: input.candidates, limit: input.limit }, { automatic: true }),
-      resolve: deps.resolveForEntry({ workspaceId: deps.workspaceId }),
+      resolve: deps.resolveForEntry({ workspaceId: deps.workspaceId, ...scoped }),
       ask: createPluginChoiceAsk({ deps, askAgentPluginChoice, context, abort }, { getEntry: () => entry, approve: revisionSeq => { approvedPreferenceRevisionSeq = revisionSeq; } }),
       saveAuto: () => deps.preferences.saveAuto({ workspaceId: deps.workspaceId, principalId: context.principal.id,
         ...(approvedPreferenceRevisionSeq !== undefined && { expectedRevisionSeq: approvedPreferenceRevisionSeq }) }),

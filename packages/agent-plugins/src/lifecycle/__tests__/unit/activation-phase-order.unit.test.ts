@@ -96,8 +96,11 @@ describe('activation writer phase order', () => {
     const api = recordingActivations(root, log);
     await api.recordBundledAgentPluginIfAbsent({ workspaceRoot: root, pluginId: 'seeded' });
     await api.deleteAgentPluginActivation({ workspaceRoot: root, pluginId: 'seeded' });
-    const turn = ['mkdir:dir', 'lock', 'readFile:file', ...DURABLE_WRITE, 'unlock'];
-    expect(log).toEqual([...turn, ...turn]);
+    // A delete also reads the per-scope record, under the same lock and before it writes anything.
+    expect(log).toEqual([
+      'mkdir:dir', 'lock', 'readFile:file', ...DURABLE_WRITE, 'unlock',
+      'mkdir:dir', 'lock', 'readFile:file', 'readFile:scope-activations.json', ...DURABLE_WRITE, 'unlock',
+    ]);
   });
 
   test('a malformed target entry is refused under the lock with the exact refusal text and nothing is written', async () => {

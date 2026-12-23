@@ -77,7 +77,9 @@ export interface AgentPluginGuidanceSelectionOptions extends AgentPluginSkillReq
   deliveryMode?: AgentPluginDeliveryMode;
   allowInactiveGuidance?: boolean;
   /** Uses the host's enablement store. Package identity and bundled-digest checks still apply. */
-  isEnabled?: CheckAgentPluginEnablement<{ workspaceRoot: string }>;
+  isEnabled?: CheckAgentPluginEnablement<{ workspaceRoot: string; pluginScope?: string | undefined }>;
+  /** The scope this run belongs to; its off record applies after the workspace or host answer. */
+  pluginScope?: string | undefined;
   /** An explicit skill never falls back. Otherwise prefer the eponymous skill, then the first declared skill. */
   useFirstDeclaredSkill?: boolean;
   /** Host wording for a plugin confirmed switched off, e.g. naming its own plugin tool. The other refusals keep theirs. */
@@ -137,7 +139,7 @@ async function resolveAgentPluginRefs({ ports, pluginRefIds, workspaceLayout }: 
 // A host-owned enablement reader can replace that record without replacing package trust checks.
 async function resolveAgentPluginSelection(
   { ports, pluginRefIds, workspaceLayout }: { ports: AgentPluginLifecyclePorts; pluginRefIds: readonly string[]; workspaceLayout: Pick<AgentPluginWorkspaceLayout, "packages" | "root"> },
-  { deliveryMode = resolveAgentPluginDeliveryMode(ports), allowInactiveGuidance = false, isEnabled, inactiveMessage, ...request }: AgentPluginGuidanceSelectionOptions = {},
+  { deliveryMode = resolveAgentPluginDeliveryMode(ports), allowInactiveGuidance = false, isEnabled, pluginScope, inactiveMessage, ...request }: AgentPluginGuidanceSelectionOptions = {},
 ): Promise<ResolveAgentPluginRefsResult> {
   if (pluginRefIds.length === 0) return { ok: true, promptPrefix: "" };
 
@@ -146,7 +148,7 @@ async function resolveAgentPluginSelection(
   const sections: string[] = [];
   for (const pluginRefId of pluginRefIds) {
 
-    const activation = await readGuidanceActivation({ ports, workspaceRoot: workspaceLayout.root, pluginId: pluginRefId }, { isEnabled });
+    const activation = await readGuidanceActivation({ ports, workspaceRoot: workspaceLayout.root, pluginId: pluginRefId }, { isEnabled, pluginScope });
     const inactiveRead = allowInactiveGuidance && activation.verdict === 'inactive';
     const refusal = activationRefusal({ pluginRefId, verdict: activation }, { allowInactiveGuidance, inactiveMessage });
     if (refusal !== undefined) return { ok: false, reason: refusal };
@@ -159,17 +161,26 @@ async function resolveAgentPluginSelection(
   return { ok: true, promptPrefix: sections.join("\n\n") };
 }
 
-type GuidanceActivationVerdict = AgentPluginActivationVerdict | { readonly verdict: 'host-undetermined' };
+type GuidanceActivationVerdict = AgentPluginActivationVerdict | { readonly verdict: 'host-undetermined' | 'scope-undetermined' };
 
-async function readGuidanceActivation({ ports, workspaceRoot, pluginId }: {
-  ports: AgentPluginLifecyclePorts; workspaceRoot: string; pluginId: string;
-}, { isEnabled }: { isEnabled?: AgentPluginGuidanceSelectionOptions['isEnabled'] } = {}): Promise<GuidanceActivationVerdict> {
-  if (!isEnabled) return createActivationModule(ports).resolveAgentPluginActivation(workspaceRoot, pluginId);
+async function readGuidanceActivation(
+  { ports, workspaceRoot, pluginId }: { ports: AgentPluginLifecyclePorts; workspaceRoot: string; pluginId: string },
+  { isEnabled, pluginScope }: Pick<AgentPluginGuidanceSelectionOptions, 'isEnabled' | 'pluginScope'> = {},
+): Promise<GuidanceActivationVerdict> {
+  const activationModule = createActivationModule(ports);
   // A failed host check is not a confirmed off state, which would allow read-only discovery.
+  const verdict = !isEnabled
+    ? await activationModule.resolveAgentPluginActivation(workspaceRoot, pluginId)
+    : await orFallback<GuidanceActivationVerdict>({
+      work: async () => ({ verdict: await isEnabled({ workspaceRoot, pluginId, pluginScope }) ? 'active' : 'inactive' }),
+      fallback: { verdict: 'host-undetermined' },
+      step: 'Read host plugin enablement',
+    });
+  if (verdict.verdict !== 'active' || pluginScope === undefined) return verdict;
   return orFallback<GuidanceActivationVerdict>({
-    work: async () => ({ verdict: await isEnabled({ workspaceRoot, pluginId }) ? 'active' : 'inactive' }),
-    fallback: { verdict: 'host-undetermined' },
-    step: 'Read host plugin enablement',
+    work: async () => (await activationModule.readScopeDisabledPlugins({ workspaceRoot, pluginScope })).has(pluginId) ? { verdict: 'inactive' } : verdict,
+    fallback: { verdict: 'scope-undetermined' },
+    step: 'Read plugin scope record',
   });
 }
 
@@ -190,6 +201,9 @@ function activationRefusal({ pluginRefId, verdict }: {
   if (allowInactiveGuidance && verdict.verdict === 'inactive') return undefined;
   if (verdict.verdict === 'host-undetermined') {
     return `Agent Plugin '${pluginRefId}' was not loaded: the host could not confirm whether it is enabled. Check the host's plugin enablement store.`;
+  }
+  if (verdict.verdict === 'scope-undetermined') {
+    return `Agent Plugin '${pluginRefId}' was not loaded: whether it is enabled for this run's scope could not be confirmed. Repair scope-activations.json and start the run again.`;
   }
   if (verdict.verdict === "undetermined") {
     // Native activation-read diagnostics can name the host path; the model needs only the remedy.

@@ -12,12 +12,14 @@ export const hostedRow: ExternalMcpServerRecord = {
 export const hostedOrigin = { kind: "roster" as const, admissionRevision: externalMcpAdmissionRevision(hostedRow) };
 
 /** Bind the live gate's host ports; the injected reader owns all state changes. */
-export function hostedGate({ read, logUnreadableRow = () => {} }: {
+export function hostedGate({ read, logUnreadableRow = () => {}, isPluginEnabled = async () => true, scopeFor }: {
   read: HostedMcpConnectionGatePorts["repo"]["findByServerId"];
   logUnreadableRow?: HostedMcpConnectionGatePorts["logUnreadableRow"];
+  isPluginEnabled?: HostedMcpConnectionGatePorts["isPluginEnabled"];
+  scopeFor?: HostedMcpConnectionGatePorts["scopeFor"];
 }) {
   return createHostedMcpConnectionGate({
-    workspaceId: "workspace", repo: { findByServerId: read }, isPluginEnabled: async () => true,
+    workspaceId: "workspace", repo: { findByServerId: read }, isPluginEnabled, ...(scopeFor && { scopeFor }),
     reauthRequired: () => new Error("reauth required"),
     revoked: input => Object.assign(new Error(`refused:${input.reason}`), { refusal: input }),
     recovery: { accessHint: () => "review plugin access", pluginOff: () => "enable plugin" }, logUnreadableRow,

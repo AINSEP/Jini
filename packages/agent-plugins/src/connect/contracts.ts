@@ -1,4 +1,5 @@
 import type { PluginCredentialCard } from '@jini-ai/core/contracts/credentials';
+import type { AgentPluginScopeResolver } from "../lifecycle/host-tools/scope.js";
 import type { ExternalMcpConnectStart } from '@jini-ai/core/contracts/hosted-mcp';
 import type { Logger } from '@jini-ai/core/primitives';
 import type { LegacyToolAuthorizeFn as AuthorizeFn, AccessApprovalDescription, ToolHandler, ToolExecutionOptions, ToolExecutionContext } from '@jini-ai/core';
@@ -128,7 +129,11 @@ export interface AgentPluginConnectDeps<Surfaces, Connection> {
   readonly report?: Pick<Logger, 'warn'>;
   readonly ownerPrincipalId?: Promise<string>;
   /** Fresh activation owner; injected so OFF-plugin refusal needs no filesystem in unit tests. */
-  readonly isPluginEnabled: (pluginId: string) => Promise<boolean>;
+  /** `pluginScope` is set when `scopeFor` put the call in one; the answer must then be false for a plugin
+   * that scope switched off (for example `resolveAgentPluginActivation(workspaceRoot, pluginId, pluginScope)`). */
+  readonly isPluginEnabled: (pluginId: string, options?: { readonly pluginScope?: string | undefined }) => Promise<boolean>;
+  /** Which plugin scope a call belongs to. Absent, or answering `undefined`: no scope. A throw denies the call. */
+  readonly scopeFor?: AgentPluginScopeResolver | undefined;
   readonly credentials: { loadSafe(input: { workspaceId: string }, options?: Record<string, never>): Promise<readonly PluginCredentialCard[]> };
   readonly workspaceId: string;
   readonly authorize: AuthorizeFn;
