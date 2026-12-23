@@ -376,3 +376,12 @@ test('day and week views place events on an hour axis, month cells fold extras a
   assert.equal(cell.querySelectorAll('.jini-calendar__event').length, 2);
   assert.equal(cell.querySelector('[data-action="day"]').textContent, '+1 more');
 });
+
+test('day controls include a decorative add icon without changing their accessible name', () => {
+  const fragment = JSDOM.fragment(renderCalendarFragment({ today, date: today, view: 'month', timeZone, locale: 'en' }));
+  const button = fragment.querySelector(`[data-date="${today}"]`);
+  const icon = button.querySelector('.jini-calendar__add');
+  assert.equal(icon.textContent, '+');
+  assert.equal(icon.getAttribute('aria-hidden'), 'true');
+  assert.equal(button.getAttribute('aria-label'), `Add event on ${today}`);
+});

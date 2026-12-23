@@ -232,7 +232,7 @@ export function renderCalendarFragment({
     return `<div class="jini-calendar__day" data-day="${escape(day)}" data-today="${today === day}"
       data-outside="${outside}">
       <button type="button" data-action="new" ${pending ? 'disabled' : ''} data-date="${escape(day)}" aria-label="Add event on ${escape(day)}">
-        ${weekdayLabel(day, weekday, weekdayNarrow)} <strong>${number}</strong>
+        ${weekdayLabel(day, weekday, weekdayNarrow)} <strong>${number}</strong><span class="jini-calendar__add" aria-hidden="true">+</span>
       </button>${dayContent(view, day, chips)}</div>`;
   }).join('');
   const panel = panelContent({ mode, draftDate, date, scope, event: events[selectedIndex], locale, timeZone,
