@@ -153,11 +153,12 @@ describe('bundled reseeding preserves every same-name revision', () => {
     await fs.writeFile(journal, JSON.stringify({ schemaVersion: 1, state: 'pending', transactionId: 'tx-1', pluginId: PLUGIN,
       actor: 'operator', enabled: true, fromDigest: older, toDigest: tuned, settingsSnapshot: null, startedAt: '2026-01-01T00:00:00.000Z' }));
 
-    const current = await ws.seed(source, { pruneSupersededBundled: true });
-    expect(await ws.revisions()).toEqual([older, tuned, uploaded, current].sort());
+    // The install itself refuses until the update is recovered, and nothing is removed either.
+    await expect(ws.seed(source, { pruneSupersededBundled: true })).rejects.toThrow('seed failed');
+    expect(await ws.revisions()).toEqual([older, tuned, uploaded].sort());
 
     await fs.rm(journal);
-    await ws.seed(source, { pruneSupersededBundled: true });
+    const current = await ws.seed(source, { pruneSupersededBundled: true });
     expect(await ws.revisions()).toEqual([tuned, uploaded, current].sort());
   });
 

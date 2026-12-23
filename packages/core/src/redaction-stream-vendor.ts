@@ -24,7 +24,7 @@ const PARTIAL_ELLIPSIS = /^\.{1,2}$/;
 /** A run that is key text whatever follows it. */
 const SURE_RUN = new RegExp(`^(?:(?:MI|MH|MC|b3Bl)${KEY_CHAR}*|${KEY_CHAR}{16,})$`);
 /** Endings that the next characters could still turn into key content. */
-const UNDECIDED = new RegExp(String.raw`^(?:${KEY_CHAR}*[ \t]*(?:\.?|-{0,4})|\\+|<[^<>\r\n]{0,80}|-{1,5}|-----(?:E(?:N(?:D(?: [A-Z ]*-{0,4})?)?)?)?)$`);
+const UNDECIDED = new RegExp(String.raw`^(?:${KEY_CHAR}*[ \t]*(?:\.?|-{0,4}|\\)|\\+|<[^<>\r\n]{0,80}|-{1,5}|-----(?:E(?:N(?:D(?: [A-Z ]*-{0,4})?)?)?)?)$`);
 
 /** A private key header at `at`; `footer` is set once the header is complete. */
 interface Header { at: number; length: number; footer?: string }

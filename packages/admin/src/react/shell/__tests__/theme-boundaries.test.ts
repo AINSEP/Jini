@@ -20,8 +20,9 @@ it('keeps admin product-neutral and reads component colors from the variable con
       const rules = [...source.matchAll(rulePattern)];
       expect(source.replace(rulePattern, '').trim(), file).toBe('');
       for (const [, selectors = '', body = ''] of rules) {
-        for (const selector of selectors.split(',')) {
-          expect([':root', '[data-admin-theme]', '[data-color-scheme]'], file).toContain(selector.trim());
+        // `:where()` only drops specificity; the scopes inside it must still be theme scopes.
+        for (const selector of selectors.trim().replace(/^:where\(([^()]*)\)$/, '$1').split(',')) {
+          expect([':root', '[data-admin-theme]', '[data-color-scheme]', '[data-theme]'], file).toContain(selector.trim());
         }
         for (const declaration of body.split(';').map((value) => value.trim()).filter(Boolean)) {
           expect(declaration, file).toMatch(/^--jini-[\w-]+\s*:\s*[^{}]+$/);

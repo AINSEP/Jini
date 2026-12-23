@@ -684,7 +684,7 @@ describe('asking a server how it signs people in', () => {
 
   it('reports a malformed document from a server that advertised its metadata', async () => {
     const refused = answering(401, { 'www-authenticate': 'DPoP resource_metadata="https://mcp.example/meta"' });
-    const { installer, repo } = setup({ fetchFn: ({ url }) => url.endsWith('/meta') ? answeringJson({ ok: true })() : refused() });
+    const { installer, repo } = setup({ fetchFn: ({ url }) => String(url).endsWith('/meta') ? answeringJson({ ok: true })() : refused() });
     await expect(installer.connect(pasted)).rejects.toMatchObject({ code: 'OAUTH_MALFORMED_RESPONSE' });
     expect(await repo.listByWorkspaceId(WORKSPACE)).toEqual([]);
   });

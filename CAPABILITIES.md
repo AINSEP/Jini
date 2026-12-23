@@ -150,7 +150,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Launch your server as a desktop sidecar | `@jini-ai/desktop-host` | `createNodeSidecarLauncher` |
 | Publish a deploy | `@jini-ai/devops/deploy` | `publishDeploy` |
 | Deliver webhooks with retries | `@jini-ai/integrations/webhooks` | `startWebhookDeliveryWorker` |
-| Send a plain-text message to a Slack, Discord or (opt-in) other https webhook | `@jini-ai/integrations/webhooks` | `sendTextNotification`; allowAnyHttps posts `{ text }` to another public https link through the guarded client. |
+| Send a plain-text message to a Slack, Discord or (opt-in) other https webhook | `@jini-ai/integrations/webhooks` | `sendTextNotification`; allowAnyHttps posts `{ text }` to another public https link through the egress-checked fetch your host supplies. |
 | Send a Slack message from an agent | `@jini-ai/agent-plugins/slack` | The `jini/slack` plugin receives direct and allowed channel messages over Socket Mode and sends approved threaded replies. Search for Slack posting, chat integrations, connected apps. |
 | Build an admin shell and side navigation | `@jini-ai/admin/react/shell` | `AdminShell`, `useAdminShellSession`. Search for dashboard layout, admin navigation, sidebar. |
 | Collect privacy-aware web analytics or record a page view | `@jini-ai/analytics` | `ingestHit`, `AnalyticsPrivacyPolicy`. Search for analytics beacon, traffic, pageview, UTM. |

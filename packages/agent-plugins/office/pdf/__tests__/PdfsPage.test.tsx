@@ -43,7 +43,7 @@ for (const signingAvailable of [false, undefined]) {
     Object.assign(globalThis, globals);
     const root = createRoot(container);
     const listUi = { ...ui, signingAvailable,
-      PageHeading: ({ description }: { description?: string }) => <p>{description}</p>,
+      PageHeading: ({ description }: { description?: string }) => (description ? <p>{description}</p> : null),
       EmptyState: ({ hint }: { hint?: string }) => <p>{hint}</p>,
     } as unknown as DocumentsUi;
     const signed = { ...entry('signed', 1), signed: true, signing: { fields: 1, pending: 0, signedCopyId: 'copy' } } as PdfListEntry;

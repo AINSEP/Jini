@@ -474,12 +474,11 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
    */
   composerSlots?: Omit<ComposerSlots, 'footerAccessories' | 'leadingAccessories'>;
   /**
-   * Control props left out on purpose. In development, `ChatPane` warns once per mount about any
+   * Control props left out on purpose. With `isDevMode`, `ChatPane` warns once per mount about any
    * other of them that is missing.
    */
   omittedControls?: readonly ChatPaneControlProp[];
-  /** Your bundler's dev-build flag, such as `import.meta.env.DEV`; it turns that warning on or off.
-   * Without it, only a page that has `process.env` is read, and other pages stay quiet. */
+  /** Your bundler's dev-build flag, such as `import.meta.env.DEV`. It turns that warning on. */
   isDevMode?: boolean | undefined;
   useMissingControlWarningHook?: typeof useMissingControlWarning;
   header?: ReactNode;

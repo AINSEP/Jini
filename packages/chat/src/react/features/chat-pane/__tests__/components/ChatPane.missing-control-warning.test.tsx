@@ -5,7 +5,6 @@ import { createFakeChatTransport } from '../../../../hooks/testing/fake-transpor
 import { ChatPane } from '../../components/ChatPane.js';
 
 afterEach(() => {
-  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
@@ -19,7 +18,7 @@ describe('ChatPane missing-control warning', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     renderWithChatSurfaces(
       <StrictMode>
-        <ChatPane transport={createFakeChatTransport()} agents={[]} workingDirectoryControlPlacement="none" omittedControls={['composerSlots']} />
+        <ChatPane transport={createFakeChatTransport()} agents={[]} workingDirectoryControlPlacement="none" omittedControls={['composerSlots']} isDevMode />
       </StrictMode>,
     );
     expect(warnings()).toHaveLength(1);
@@ -27,19 +26,10 @@ describe('ChatPane missing-control warning', () => {
     expect(warnings()[0]).not.toMatch(/runtimeAccess|workingDirectoryAccess|composerSlots not/);
   });
 
-  it('is silent in production', () => {
-    vi.stubEnv('NODE_ENV', 'production');
+  it('is silent unless the host says this is a dev build', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     renderWithChatSurfaces(<ChatPane transport={createFakeChatTransport()} />);
-    expect(warnings()).toEqual([]);
-  });
-
-  it('follows the host dev flag over the environment', () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
     renderWithChatSurfaces(<ChatPane transport={createFakeChatTransport()} isDevMode={false} />);
     expect(warnings()).toEqual([]);
-    vi.stubEnv('NODE_ENV', 'production');
-    renderWithChatSurfaces(<ChatPane transport={createFakeChatTransport()} isDevMode />);
-    expect(warnings()).toHaveLength(1);
   });
 });

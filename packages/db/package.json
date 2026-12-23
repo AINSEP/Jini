@@ -41,7 +41,8 @@
         "src/kernel/typegen.ts",
         "src/sqlite/backup-policy.ts",
         "src/sqlite/checked-state.ts",
-        "src/sqlite/node-driver.ts"
+        "src/sqlite/node-driver.ts",
+        "src/sqlite/node-sqlite.ts"
       ]
     },
     "optionalPeerEntries": {
