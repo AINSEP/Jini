@@ -76,7 +76,10 @@ export function usePluginProviderSettings(
     }
   };
   const save = () => applyAndReport({ apply: async () => {
-    const next = await port.saveProviderSettings({ id: pluginId, values });
+    const baseline = card ? initialValues(card) : {};
+    // The server merges submitted settings. Resending untouched values would overwrite newer edits.
+    const changed = Object.fromEntries(Object.entries(values).filter(([name, value]) => value !== baseline[name]));
+    const next = await port.saveProviderSettings({ id: pluginId, values: changed });
     return { card: next, fields: next };
   } });
   const useSavedKey = async () => {

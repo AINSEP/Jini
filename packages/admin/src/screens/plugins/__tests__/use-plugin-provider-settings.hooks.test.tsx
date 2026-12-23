@@ -72,7 +72,7 @@ it.each([
   let saving!: Promise<boolean>;
   act(() => { saving = result.current.save(); });
   expect(saveProviderSettings).toHaveBeenCalledExactlyOnceWith({ id: "metrics", values: {
-    endpoint: "https://entered.test", region: "west", group: "", token: "new token",
+    endpoint: "https://entered.test", token: "new token",
   } });
   expect(result.current.saving).toBe(true);
   await act(async () => { pending.resolve(next); expect(await saving).toBe(expected); });
