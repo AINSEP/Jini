@@ -62,17 +62,21 @@ function ItemRowFields({ item, path, onChange, t, pages, hooks }: Pick<MenuItemR
 /** Move up/down, add child and Remove. */
 function ItemRowButtons({ item, path, onRemove, onAddChild, onMove, t, hooks }: Pick<MenuItemRowProps, "item" | "path" | "onRemove" | "onAddChild" | "onMove" | "t" | "hooks">) {
   const { handleRemoveClick } = hooks.useMenuItemRemove({ item: item, path: path, onRemove: onRemove });
+  // Every row has the same buttons, so each accessible name says which item it acts on; an
+  // unlabelled item is named by its position.
+  const itemName = item.label?.trim() || path.map((index) => index + 1).join(".");
+  const named = (action: string) => `${action}: ${itemName}`;
   return (
     <>
       {/* `aria-label` alongside `title`: `title` alone isn't reliably exposed to assistive tech
           and isn't keyboard-discoverable without a mouse hover (audit Minor finding). */}
-      <button className="jini-tb-btn" onClick={() => onMove(path, -1)} title={t("Move up")} aria-label={t("Move item up")}>
+      <button className="jini-tb-btn" onClick={() => onMove(path, -1)} title={t("Move up")} aria-label={named(t("Move item up"))}>
         ↑
       </button>
-      <button className="jini-tb-btn" onClick={() => onMove(path, 1)} title={t("Move down")} aria-label={t("Move item down")}>
+      <button className="jini-tb-btn" onClick={() => onMove(path, 1)} title={t("Move down")} aria-label={named(t("Move item down"))}>
         ↓
       </button>
-      <button className="jini-tb-btn" onClick={() => onAddChild(path)} title={t("Add child item")}>
+      <button className="jini-tb-btn" onClick={() => onAddChild(path)} title={t("Add child item")} aria-label={named(t("Add child item"))}>
         {t("+ child")}
       </button>
       <button
@@ -91,7 +95,7 @@ function ItemRowButtons({ item, path, onRemove, onAddChild, onMove, t, hooks }: 
         // accessible name would otherwise compute to the glyph itself ("✕"/"multiplication
         // sign"), not "Remove item". Found empirically while adding this button's test:
         // `title` is never part of the accessible-name computation when text content exists.
-        aria-label={t("Remove item")}
+        aria-label={named(t("Remove item"))}
       >
         ✕
       </button>
