@@ -360,6 +360,12 @@ function ItemCardEditFields<TSource extends SourceConfigItem>({ source, agentHan
   );
 }
 
+/** A choice field stores a code; show the name the person picked. Unknown codes are shown as stored. */
+function readOnlyFieldText({ spec, value, t }: { spec: SourceFieldSpec; value: string; t: ReturnType<typeof useT> }): string {
+  const option = spec.kind === 'select' ? spec.options?.find((candidate) => candidate.value === value) : undefined;
+  return option ? t(option.label) : maskFieldValue({ kind: spec.kind, value });
+}
+
 function ItemCardReadOnlyFields<TSource extends SourceConfigItem>({ source, fieldSpecs, useTHook = useT }: SourceConfigItemCardProps<TSource> & { useTHook?: typeof useT }) {
   const t = useTHook();
   return (
@@ -367,7 +373,7 @@ function ItemCardReadOnlyFields<TSource extends SourceConfigItem>({ source, fiel
       {fieldSpecs.map((spec) => (
         <div key={spec.key} className="jini-source-config-item-card-field">
           <dt>{t(spec.label)}</dt>
-          <dd>{maskFieldValue({ kind: spec.kind, value: source.fields[spec.key] ?? '' })}</dd>
+          <dd>{readOnlyFieldText({ spec, value: source.fields[spec.key] ?? '', t })}</dd>
         </div>
       ))}
     </dl>

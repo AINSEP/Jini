@@ -78,6 +78,14 @@ describe('SourceConfigItemCard', () => {
     expect(screen.queryByText('sk-ant-1234567890wxyz')).toBeNull();
   });
 
+  it('shows the name of a chosen option, not its stored code', async () => {
+    const transport: SourceFieldSpec = { key: 'transport', label: 'Connection type', kind: 'select', options: [{ value: 'streamable_http', label: 'Hosted server (URL)' }] };
+    const source: SourceConfigItem = { id: 's1', label: 'Docs', fields: { transport: 'streamable_http' } };
+    const { container } = render(<SourceConfigItemCard {...baseProps({ source, fieldSpecs: [transport] })} />);
+    await userEvent.click(screen.getByRole('button', { name: /Docs/ }));
+    expect(container.querySelector('.jini-source-config-item-card-fields dd')?.textContent).toBe('Hosted server (URL)');
+  });
+
   it('collapses again on a second click', async () => {
     render(<SourceConfigItemCard {...baseProps()} />);
     const toggle = screen.getByRole('button', { name: 'https://a.example' });
