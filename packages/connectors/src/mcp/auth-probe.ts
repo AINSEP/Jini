@@ -119,7 +119,8 @@ function jsonProblem(text: string): string | null {
   if (message['id'] !== INITIALIZE_ID) return 'its MCP reply did not match the initialize request';
   const { error, result } = message;
   if (isObject(error)) return `JSON-RPC error ${String(error['code'])}: ${String(error['message']).slice(0, 200)}`;
-  return validInitialize(result) ? null : 'it sent JSON that is not an MCP initialize result';
+  const reply = !Object.hasOwn(message, 'error') && !Object.hasOwn(message, 'method');
+  return reply && validInitialize(result) ? null : 'it sent JSON that is not an MCP initialize result';
 }
 
 function validInitialize(result: unknown): boolean {

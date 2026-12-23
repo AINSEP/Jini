@@ -59,7 +59,7 @@ export function* observeSqliteRows<Row>({ label, work, observability }: {
     yield* {
       [Symbol.iterator]: () => ({
         next: () => runInTracker({ tracker, work: () => iterator.next() }),
-        return: () => runInTracker({ tracker, work: () => iterator.return?.() ?? { done: true, value: undefined } }),
+        return: (): IteratorResult<Row> => runInTracker({ tracker, work: () => iterator.return?.() ?? { done: true, value: undefined } }),
       }),
     };
   } catch (error) {
@@ -115,7 +115,8 @@ export function observeNativeSqlite(
   { observability }: { observability?: NativeSqliteObservability | undefined } = {},
 ): SqliteDb {
   if (!observability || isObservedSqlite({ db })) return db;
-  const query = sqliteQueryObserver(observability);
+  const port = observability;
+  const query = sqliteQueryObserver(port);
   let inTransaction = false;
   const observeStatement: SqliteQueryObserver = ({ label, work }) => inTransaction ? work() : query({ label, work });
   const observeTransaction: SqliteQueryObserver = ({ label, work }) => {
@@ -127,7 +128,7 @@ export function observeNativeSqlite(
   function* observeRows({ label, work }: { label: SqliteQueryLabel; work: () => Iterable<unknown> }) {
     // A synchronous transaction owns its nested statements, including lazily pulled rows.
     if (inTransaction) yield* work();
-    else yield* observeSqliteRows({ label, work, observability: observability! });
+    else yield* observeSqliteRows({ label, work, observability: port });
   }
   return new Proxy(db, {
     get(target, property) {

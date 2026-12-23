@@ -221,7 +221,8 @@ function injectionSelfTest(required: { root: string }): string[] {
   expect(has('ui/src/a.css', 'L7-css-tokens'), 'an unlisted CSS token must fail L7');
   expect(has('ui/src/b.css', 'L8-css-undefined'), 'a variable with no value and no fallback must fail L8');
   const undefinedCustom = found.filter(v => v.rule === 'L8-css-undefined' && v.file.endsWith('custom.css'));
-  expect(undefinedCustom.map(v => v.spec).sort().join(',') === '--jini-needed,--jini-read',
+  expect(undefinedCustom.length === 2 && ['--jini-needed', '--jini-read'].every(name =>
+    undefinedCustom.some(v => v.reason.startsWith(`CSS reads ${name},`))),
     'L8 must count writes and declarations, and report only the fallback branches that CSS reaches');
   return failures;
 }
