@@ -78,6 +78,7 @@ export interface ApplyRowContext {
   readonly baselineRepo: PublishContentBaselineRepoPort;
   readonly getSeedHash: PublishContentSeedHashFn;
   readonly clock: ClockPort;
+  readonly findItemIdempotencyKey?: (itemKey: string) => string | undefined;
   readonly recordContentApplied: (input: {
     itemKey: string;
     changeSetId: string;
@@ -151,11 +152,7 @@ export async function applyOrdinaryRow({ step }: { step: ApplyRowStep }, _option
         ? { sourceReplacement: row.sourceReplacement } : {}),
       expectedVersion: current?.version, // `created` -> undefined (current is null); applied/forced -> fresh version just read above.
       principalId: ctx.principalId, // always the operator — see this file's header.
-      idempotencyKey: publishContentItemIdempotencyKey({
-        workspaceId: ctx.workspaceId,
-        sourcePrincipalId: ctx.sourcePrincipalId,
-        entity, sourceReplacement: row.sourceReplacement,
-      }) + (handler.idempotencyScope === "run" ? `:${ctx.runId}` : ""),
+      idempotencyKey: plannedItemIdempotencyKey(step) + (handler.idempotencyScope === "run" ? `:${ctx.runId}` : ""),
     });
     // Persist the change-set id BEFORE the baseline write. If that next write fails, status lookup
     // still proves exactly which content mutation landed and a retry can use the same command key.
@@ -165,6 +162,14 @@ export async function applyOrdinaryRow({ step }: { step: ApplyRowStep }, _option
   } catch (error) {
     return downgradeOrRethrow({ error, row, handler }, { reporter: ctx.reporter });
   }
+}
+
+function plannedItemIdempotencyKey({ ctx, key, entity, row }: ApplyRowStep): string {
+  // The ledger key is fixed before the first write, including when it predates destination snapshots.
+  return ctx.findItemIdempotencyKey?.(key) ?? publishContentItemIdempotencyKey({
+    workspaceId: ctx.workspaceId, sourcePrincipalId: ctx.sourcePrincipalId, entity,
+    sourceReplacement: row.sourceReplacement, destinationVersion: row.destinationVersion,
+  });
 }
 
 function readBaseline({ row, ctx }: { row: PublishContentOutcomeRow; ctx: ApplyRowContext }): Promise<PublishContentBaselineRecord | null> {
@@ -235,11 +240,7 @@ export async function applyRetiringRow({ step }: { step: RetiringRowStep }, _opt
     collaborators: {
       downgradedRow,
       downgradeOrRethrow: (input) => downgradeOrRethrow(input, { reporter: step.ctx.reporter }),
-      itemIdempotencyKey: ({ ctx, entity }) => publishContentItemIdempotencyKey({
-        workspaceId: ctx.workspaceId,
-        sourcePrincipalId: ctx.sourcePrincipalId,
-        entity,
-      }),
+      itemIdempotencyKey: () => plannedItemIdempotencyKey(step),
       refreshBaseline: (input) => refreshBaseline({ ...input, expectedBaseline }),
       appliedResult: ({ row, changeSetId, retiredChangeSetId }) => ({ row, changeSetId, retiredChangeSetId }),
       rollbackFailureMessage: ({ row, createCause, undoCause }) =>

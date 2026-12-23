@@ -68,12 +68,11 @@ function serializeAuthoredRequired({ fragment, html }: { fragment: DefaultTreeAd
   return output;
 }
 
-/** Forms saved before 2026-10-13 store native `type="url"` controls, served as-is on the public page.
- * Upgrade them on read so bare domains stop being blocked without an owner re-save; other markup is untouched. */
+/** Forms saved before 2026-10-13 store native `type="url"` controls.
+ * Upgrade them on read so bare domains stop being blocked without an owner re-save. */
 export function upgradeLegacyUrlControls({ html }: { html: string }, _optional: Record<string, never> = {}): string {
   const fragment = parseFragment(html, { sourceCodeLocationInfo: true });
   const legacy = elements({ nodes: fragment.childNodes }).filter((element) => element.tagName === "input" && attribute({ node: element, name: "type" })?.toLowerCase() === "url");
-  if (legacy.length === 0) return html;
   legacy.forEach(toUrlTextControl);
   return serializeAuthoredRequired({ fragment, html });
 }

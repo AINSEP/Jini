@@ -83,6 +83,7 @@ it('plans one outcome per entity, distinguishing known history from seeded or ne
     ['unsynced', 'conflict', false, "no prior sync baseline for page 'unsynced' with this peer — the destination already holds different content", true],
     ['explicit', 'forced', true, "no prior sync baseline for page 'explicit' with this peer — the destination already holds different content", false],
   ]);
+  expect(report.rows.map(({ destinationVersion }) => destinationVersion)).toEqual([null, undefined, 8, 8, 8, 8, 8, 8]);
   expect(f.getSeedHash.mock.calls).toEqual(['seed', 'handler', 'unsynced', 'explicit'].map(entityId => [{ entityType: 'page', entityId }]));
   expect(f.seedHash.mock.calls).toEqual(['handler', 'unsynced', 'explicit'].map(id => [{ id }]));
   expect(f.apply).not.toHaveBeenCalled();
@@ -215,7 +216,7 @@ it('omits all retirement references when every referring row will be written by 
   expect((await f.run([pack('incoming'), pack('rewritten', 'menu')])).rows).toEqual([
     { entityType: 'page', entityId: 'incoming', entityLabel: 'Title incoming', outcome: 'blocked', writes: false,
       reason: 'Address is held.', canOverwrite: true, retires: retire },
-    { entityType: 'menu', entityId: 'rewritten', entityLabel: 'Title rewritten', outcome: 'created', writes: true, reason: null, canOverwrite: false, retires: null },
+    { entityType: 'menu', entityId: 'rewritten', entityLabel: 'Title rewritten', outcome: 'created', writes: true, reason: null, canOverwrite: false, retires: null, destinationVersion: null },
   ]);
   expect(referencesTo.mock.calls).toEqual([[{ ids: ['live'] }]]);
   expect(f.apply).not.toHaveBeenCalled();

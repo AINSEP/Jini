@@ -25,6 +25,9 @@
  *   An account whose password predates this policy (or was seeded) must keep authenticating.
  */
 
+/** A password must contain at least one character. */
+export const MIN_PASSWORD_LENGTH = 1;
+
 /**
  * Generous upper bound — not itself a security requirement (argon2id's cost is tuned by its
  * `memoryCost`/`timeCost`/`parallelism` parameters, not by input size — see `hasher.ts`'s own
@@ -57,7 +60,7 @@ export const MAX_PASSWORD_LENGTH = 512;
  */
 export function validatePasswordPolicy({ password }: { password: string }): string | null {
   const length = [...password].length;
-  if (length === 0) {
+  if (length < MIN_PASSWORD_LENGTH) {
     return "Password is required.";
   }
   if (length > MAX_PASSWORD_LENGTH) {
