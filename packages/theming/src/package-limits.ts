@@ -5,7 +5,7 @@ export const maxPackageFontBytes = 8_388_608;
 export const maxPackageTotalFontBytes = 33_554_432;
 export const maxPackageImageBytes = 2_097_152;
 
-/** Host budgets for a single design-system package. Byte limits apply before decoding. */
+/** Host budgets for a single theme package. Byte limits apply before decoding. */
 export interface ThemePackageLimits {
   readonly maxManifestBytes: number;
   readonly maxThemeCssBytes: number;
@@ -48,7 +48,7 @@ function validateLimits(resolved: ThemePackageLimits): void {
 
 export const manifestSizeError = (limit: number): string => `manifest.json can be up to ${limit} bytes.`;
 export const cssSizeError = (limit: number): string => `Theme CSS can be up to ${limit} bytes.`;
-export const fontCountError = (limit: number): string => `A design system can bring up to ${limit} font files.`;
+export const fontCountError = (limit: number): string => `A theme can bring up to ${limit} font files.`;
 export const fontSizeError = (limit: number): string => `Each font file can be up to ${limit} bytes.`;
 export const totalFontSizeError = (limit: number): string => `Font files can use up to ${limit} bytes per package.`;
 export const imageSizeError = (limit: number): string => `Each backdrop picture can be up to ${limit} bytes.`;

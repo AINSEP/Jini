@@ -42,11 +42,11 @@ function readZip(bytes: Uint8Array, limits: ThemePackageLimits): PackageResult<[
       names.add(name);
       return true;
     } }),
-    step: 'read design-system archive',
+    step: 'read theme archive',
     fallback: undefined,
   });
-  if (!files) return fail('Choose a readable design-system zip file.');
-  if (invalid) return fail('The zip contains duplicate design-system files or exceeds the package limits.');
+  if (!files) return fail('Choose a readable theme zip file.');
+  if (invalid) return fail('The zip contains duplicate theme files or exceeds the package limits.');
   return { ok: true, value: Object.entries(files) };
 }
 
@@ -60,7 +60,7 @@ async function readFolder(files: readonly File[], limits: ThemePackageLimits): P
     return name ? [{ item, name }] : [];
   });
   if (wanted.length > limits.maxPackageFonts + maxNonFontFiles) return fail(fontCountError(limits.maxPackageFonts));
-  if (wanted.some(({ item, name }) => item.size > fileLimit(name, limits))) return fail('The folder exceeds the design-system file size limits.');
+  if (wanted.some(({ item, name }) => item.size > fileLimit(name, limits))) return fail('The folder exceeds the theme file size limits.');
   // The aggregate budget also applies when picking files without an archive.
   const fontBytes = wanted.reduce((total, { item, name }) => total + (isThemeFontPath(name) ? item.size : 0), 0);
   if (fontBytes > limits.maxPackageTotalFontBytes) return fail(totalFontSizeError(limits.maxPackageTotalFontBytes));
@@ -77,10 +77,10 @@ function parseManifest(bytes: Uint8Array): unknown {
 
 function packageFromEntries(entries: [string, Uint8Array][], options: ThemeCssOptions, limits: ThemePackageLimits): PackageResult<ThemePackageUpload> {
   const names = entries.map(([path]) => entryName(path)!);
-  if (new Set(names).size !== names.length) return fail('The package contains duplicate design-system files.');
+  if (new Set(names).size !== names.length) return fail('The package contains duplicate theme files.');
   const files = Object.fromEntries(entries.map(([, data], index) => [names[index]!, data]));
   const raw = files['manifest.json'];
-  if (!raw) return fail('A design system needs a manifest.json file.');
+  if (!raw) return fail('A theme needs a manifest.json file.');
   if (raw.length > limits.maxManifestBytes) return fail(manifestSizeError(limits.maxManifestBytes));
   const manifest = parseManifest(raw);
   if (!manifest) return fail('manifest.json must be valid UTF-8 JSON.');
@@ -94,7 +94,7 @@ function packageFromEntries(entries: [string, Uint8Array][], options: ThemeCssOp
 export async function readThemeUpload(files: readonly File[], options: ThemeCssOptions = {}): Promise<PackageResult<ThemePackageUpload>> {
   const limits = resolveThemePackageLimits(options.packageLimits);
   const zip = files.length === 1 && /\.zip$/i.test(files[0]!.name) ? files[0] : undefined;
-  if (zip && zip.size > limits.maxZipBytes) return fail('The design-system zip is larger than the package allows.');
+  if (zip && zip.size > limits.maxZipBytes) return fail('The theme zip is larger than the package allows.');
   const entries = zip ? readZip(new Uint8Array(await zip.arrayBuffer()), limits) : await readFolder(files, limits);
   return entries.ok ? packageFromEntries(entries.value, options, limits) : entries;
 }
@@ -112,7 +112,7 @@ export function downloadTheme({ manifest, css, fonts, images = {} }: ExportedThe
   const url = URL.createObjectURL(new Blob([new Uint8Array(data)]));
   const link = document.createElement('a');
   link.href = url;
-  link.download = (manifest.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'design-system') + '.zip';
+  link.download = (manifest.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'theme') + '.zip';
   link.click();
   // Let the browser start the download before dropping its object URL.
   setTimeout(() => URL.revokeObjectURL(url), 0);

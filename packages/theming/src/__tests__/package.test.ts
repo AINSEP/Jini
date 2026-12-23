@@ -87,7 +87,7 @@ describe('design-system packages', () => {
     const fonts = paths.map(file => ({ file, family: 'Brand' }));
     const files = Object.fromEntries(paths.map(file => [file, fontBytes(maxFont)]));
     expect(checkThemePackage({ manifest: { name: 'Test', fonts: fonts.slice(0, 8) }, css, files }, options)).toMatchObject({ ok: true });
-    expect(checkThemePackage({ manifest: { name: 'Test', fonts }, css, files }, options)).toEqual({ ok: false, error: 'A design system can bring up to 8 font files.' });
+    expect(checkThemePackage({ manifest: { name: 'Test', fonts }, css, files }, options)).toEqual({ ok: false, error: 'A theme can bring up to 8 font files.' });
     files[paths[0]!] = fontBytes(maxFont + 1);
     expect(checkThemePackage({ manifest: { name: 'Test', fonts: fonts.slice(0, 1) }, css, files }, options)).toEqual({ ok: false, error: 'Each font file can be up to 300000 bytes.' });
   });

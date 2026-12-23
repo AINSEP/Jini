@@ -26,7 +26,7 @@ it('reads the same package from a picked folder and a zip with one enclosing dir
 
 it('reads only bounded zip entries and rejects oversized manifest or ambiguous duplicates', async () => {
   const entries = { 'manifest.json': encode(manifest), 'theme.css': encode(css), [fontPath]: fontBytes() };
-  const fail = { ok: false, error: 'The zip contains duplicate design-system files or exceeds the package limits.' };
+  const fail = { ok: false, error: 'The zip contains duplicate theme files or exceeds the package limits.' };
   const large = zipSync({ ...entries, 'manifest.json': new Uint8Array(maxManifestBytes + 1) });
   const ambiguous = zipSync({ ...entries, 'other/theme.css': encode(css) });
   for (const zip of [large, ambiguous]) {
@@ -40,7 +40,7 @@ it('refuses an archive above the total upload budget', async () => {
   const file = new File([Uint8Array.from(zip)], 'design.zip');
   await expect(readThemeUpload([file], { packageLimits: { maxZipBytes } })).resolves.toEqual({
     ok: false,
-    error: 'The design-system zip is larger than the package allows.',
+    error: 'The theme zip is larger than the package allows.',
   });
 });
 
@@ -106,7 +106,7 @@ it('refuses a folder or compressed archive whose uncompressed font bytes exceed 
     ok: false, error: 'Font files can use up to 2400000 bytes per package.',
   });
   await expect(readThemeUpload([new File([Uint8Array.from(zip)], 'theme.zip')], options)).resolves.toEqual({
-    ok: false, error: 'The zip contains duplicate design-system files or exceeds the package limits.',
+    ok: false, error: 'The zip contains duplicate theme files or exceeds the package limits.',
   });
 });
 

@@ -20,20 +20,20 @@ export type ThemeCard = { id: string; name: string; builtIn: boolean; descriptio
 export type AppearanceState = AppearanceSettings & { imported: ImportedTheme[]; themes: ThemeCard[] };
 
 export const appearanceRefusalText = {
-  'theme-not-found': 'That design system is no longer available. Choose another one.',
+  'theme-not-found': 'That theme is no longer available. Choose another one.',
   'mode-invalid': 'Choose light, dark, or system color mode.',
   'font-not-available': 'That font is no longer available. Choose another font.',
   'accent-invalid': 'Choose a six-digit hex accent colour.',
   'package-invalid': 'Check manifest.json, theme.css, and the listed fonts before importing.',
   'css-invalid': 'Check that theme.css uses supported tokens and approved font imports.',
   'font-invalid': 'Replace the unreadable font with a valid WOFF2 file.',
-  'font-too-large': 'Reduce the size of the font files to fit the design-system package limits.',
-  'stored-font-invalid': 'A saved font is damaged or missing. Reimport the design system with a valid font.',
+  'font-too-large': 'Reduce the size of the font files to fit the theme package limits.',
+  'stored-font-invalid': 'A saved font is damaged or missing. Reimport the theme with a valid font.',
   'image-invalid': 'Replace the unreadable backdrop picture with a valid image file.',
   'image-too-large': 'Reduce the size of the backdrop pictures to fit the package limits.',
   'stored-image-invalid': 'A saved backdrop picture is damaged or missing. Reimport the theme with a valid picture.',
-  'theme-limit': 'Remove an imported design system before adding another.',
-  'theme-name-taken': 'Choose a different name for this design system.',
+  'theme-limit': 'Remove an imported theme before adding another.',
+  'theme-name-taken': 'Choose a different name for this theme.',
   'export-too-large': 'Reduce the size of the active theme CSS before exporting.',
 } as const;
 

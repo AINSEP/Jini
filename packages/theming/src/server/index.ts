@@ -57,7 +57,7 @@ function migrateModeAction({ mode }: Input): Change {
 }
 
 function patchSettings(stored: Stored, { theme, mode, font, accent }: Input, context: StoreContext): void {
-  if (theme !== undefined) stored.theme = themeExists(theme, stored.imported, context) ? theme : refuse('Unknown design system. Use appearance.get to list them.', 'theme-not-found');
+  if (theme !== undefined) stored.theme = themeExists(theme, stored.imported, context) ? theme : refuse('Unknown theme. Use appearance.get to list them.', 'theme-not-found');
   if (mode !== undefined) chooseMode(stored, mode);
   if (font !== undefined) stored.font = fontAllowed(font, context.options) ? font : refuse('Choose a font from the appearance settings.', 'font-not-available');
   if (accent !== undefined) stored.accent = readAccent(accent);
@@ -79,7 +79,7 @@ function nextThemeId(stored: Stored, context: StoreContext, makeId: () => string
 
 function uploadedPackage(input: unknown, options: LookOptions): CheckedPackage {
   const raw = asRecord(input);
-  if (!raw) return refuse('A design system needs manifest.json and theme.css.');
+  if (!raw) return refuse('A theme needs manifest.json and theme.css.');
   const limits = resolveThemePackageLimits(options.packageLimits);
   const manifest = readManifest(raw.manifest, limits);
   if (!manifest.ok) return refuse(manifest.error);
@@ -162,7 +162,7 @@ function exportLook(stored: Stored, custom: ImportedTheme | undefined, base: Bui
     const sheets = base ? [base.css, custom.css] : [custom.css];
     return { ...custom, ...frame, sheets, look: stored };
   }
-  if (!base) return refuse('Provide a built-in design system before exporting the default look.', 'theme-not-found');
+  if (!base) return refuse('Provide a built-in theme before exporting the default look.', 'theme-not-found');
   const { backdrop: _listed, ...manifest } = base.manifest;
   return { ...manifest, ...frame, sheets: [base.css], look: stored, fonts: [] };
 }
@@ -256,7 +256,7 @@ function createMutator(context: StoreContext, lock: Lock = run => run()) {
 function checkThemeName(stored: Stored, name: string, { options }: StoreContext): void {
   if (!options.uniqueThemeNames) return;
   if (stored.imported.some(item => item.name.toLowerCase() === name.toLowerCase())) {
-    refuse('A design system with that name already exists. Choose another name.', 'theme-name-taken');
+    refuse('A theme with that name already exists. Choose another name.', 'theme-name-taken');
   }
 }
 
@@ -307,7 +307,7 @@ function checkThemeLimit(limit: number | undefined): void {
 
 /** Per-install appearance state. Use one instance per store to serialize mutations. */
 export function createAppearance(store: AppearanceStore, options: AppearanceOptions): AppearanceService {
-  if (!options?.themes?.[0]) throw new TypeError('Provide at least one built-in design system.');
+  if (!options?.themes?.[0]) throw new TypeError('Provide at least one built-in theme.');
   const { themes, randomId = randomUUID } = options;
   const defaults = { ...defaultAppearance, theme: themes[0].id };
   const context = { store, options, themes, defaults };
