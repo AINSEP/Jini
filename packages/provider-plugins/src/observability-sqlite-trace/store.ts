@@ -91,14 +91,15 @@ async function importWaiting(db: SqliteTraceDatabase, path: string, report: Fail
   }
 }
 
-/** Clears the rows, then the crashes still waiting beside the file. */
-async function clearEverything(db: SqliteTraceDatabase, { request, path, report }: {
+/** Clears the crashes still waiting beside the file, then the rows. */
+function clearEverything(db: SqliteTraceDatabase, { request, path, report }: {
   request: TraceClearRequest; path: string; report: FailureReporter;
 }): Promise<TraceClearResult> {
-  const result = await clearTrace(db, request, report);
   const directory = crashDirectory(path);
-  if (directory !== undefined) removeCrashFiles(directory, request.before);
-  return result;
+  return clearTrace(db, request, report, () => {
+    if (directory === undefined) return;
+    removeCrashFiles(directory, request.before, ({ error }) => report({ error: new SqliteTraceFailure('clear', error) }));
+  });
 }
 
 /** What retention removes by age besides the recorded rows. */

@@ -55,10 +55,13 @@ export function clearTrace(
   db: SqliteTraceDatabase,
   { before }: TraceClearRequest,
   report: (input: { error: unknown }) => void,
+  /** Removes what waits outside the file. It runs first, so no import can bring it back afterwards. */
+  removeWaiting: () => void = () => {},
 ): Promise<TraceClearResult> {
   if (before !== undefined && !Number.isFinite(before)) throw new RangeError('before must be a time in milliseconds.');
   return serializeTraceAccess(db, async () => {
     let removed = 0;
+    removeWaiting();
     await db.transaction({ work: async () => { removed = await removeRows(db, before); } });
     try {
       await returnSpace(db);

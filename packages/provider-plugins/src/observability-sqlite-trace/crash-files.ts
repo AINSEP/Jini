@@ -2,8 +2,8 @@
  * @file The crashes waiting beside a trace file. Every call is synchronous: the writer runs inside a
  * crash handler, which has only until it returns.
  */
-import { createHash } from 'node:crypto';
-import { closeSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { closeSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseCrashRecord, type CrashRecord, type ParsedCrash } from './crash-record.js';
 
@@ -49,8 +49,8 @@ export function writeCrashFile({ directory, name, text }: { directory: string; n
   const waiting = names(directory).filter(entry => entry.endsWith('.json'));
   if (!waiting.includes(name) && waiting.length >= MAX_WAITING_CRASHES) throw new CrashLimitError();
   const target = join(directory, name);
-  const temporary = `${target}.${process.pid}.tmp`;
-  rmSync(temporary, { force: true });
+  // Unique per write: two writes of one crash in one process must not share it.
+  const temporary = `${target}.${process.pid}.${randomUUID()}.tmp`;
   const file = openSync(temporary, 'wx', 0o600);
   try {
     try {
@@ -66,13 +66,15 @@ export function writeCrashFile({ directory, name, text }: { directory: string; n
   }
 }
 
+/** Only a plain file: a link would read some other file, and a pipe would block the start. */
 function readCrashFile(file: string): ParsedCrash {
-  if (statSync(file).size > MAX_FILE_BYTES) return { kind: 'damaged' };
+  const found = lstatSync(file);
+  if (!found.isFile() || found.size > MAX_FILE_BYTES) return { kind: 'damaged' };
   return parseCrashRecord(readFileSync(file, 'utf8'));
 }
 
 function removeAbandoned(file: string): void {
-  if (Date.now() - statSync(file).mtimeMs > ABANDONED_AFTER_MS) rmSync(file, { force: true });
+  if (Date.now() - lstatSync(file).mtimeMs > ABANDONED_AFTER_MS) rmSync(file, { force: true });
 }
 
 /** A damaged file is removed, so it neither blocks later ones nor counts toward the limit. */
@@ -82,6 +84,20 @@ function waitingCrash(file: string): WaitingCrash | undefined {
   const parsed = readCrashFile(file);
   if (parsed.kind === 'damaged') rmSync(file, { force: true });
   return parsed.kind === 'record' ? { file, record: parsed.record } : undefined;
+}
+
+/** Whether an import has anything to look at. */
+export function hasCrashFiles(directory: string): boolean {
+  return names(directory).some(name => name.endsWith('.json') || name.endsWith('.tmp'));
+}
+
+/** A file that cannot be removed is reported, so the rest are still removed. */
+export function removeCrashFile(file: string, report: (input: { error: unknown }) => void): void {
+  try {
+    rmSync(file, { force: true });
+  } catch (error) {
+    report({ error });
+  }
 }
 
 /** One file that cannot be read is reported and left; the rest are still returned. */
@@ -110,9 +126,9 @@ function keptByClear(file: string, before: number | undefined): boolean {
   }
 }
 
-export function removeCrashFiles(directory: string, before: number | undefined): void {
+export function removeCrashFiles(directory: string, before: number | undefined, report: (input: { error: unknown }) => void): void {
   for (const name of names(directory)) {
     const file = join(directory, name);
-    if (!keptByClear(file, before)) rmSync(file, { force: true });
+    if (!keptByClear(file, before)) removeCrashFile(file, report);
   }
 }

@@ -69,10 +69,15 @@ function messageOf(error: unknown): string | null {
 
 /** The same ids as the queued copy of this report gets, so the two are counted once. */
 function crashIds({ report, settings }: { report: FatalCrashReport; settings: CrashSettings }) {
-  const { errorId, traceId } = createTraceIdentifiers(settings).error({
-    errorId: report.crash.crashId, traceId: report.crash.traceId ?? undefined,
+  const ids = createTraceIdentifiers(settings);
+  const identify = (traceId: string | undefined) => ids.error({
+    errorId: report.crash.crashId, traceId,
     operation: 'process.crash', message: '', occurredAt: 0, exactSecrets: report.exactSecrets,
   });
+  let found: ReturnType<typeof identify>;
+  // A bad trace id costs the link to the trace, not the crash. A bad crash id throws again.
+  try { found = identify(report.crash.traceId ?? undefined); } catch { found = identify(undefined); }
+  const { errorId, traceId } = found;
   return { crashId: errorId, traceId: traceId ?? null };
 }
 
@@ -153,7 +158,9 @@ export function parseCrashRecord(text: string): ParsedCrash {
   let value: unknown;
   try { value = JSON.parse(text); } catch { return { kind: 'damaged' }; }
   if (!isObject(value)) return { kind: 'damaged' };
-  if (typeof value.version === 'number' && value.version > VERSION) return { kind: 'newer' };
+  // Only a later whole-number version is a newer package's file. Any other version this package does
+  // not write (1.5, 0, text) names no format, so the file is damaged and removed.
+  if (Number.isSafeInteger(value.version) && (value.version as number) > VERSION) return { kind: 'newer' };
   if (value.version !== VERSION || !hasShape(value, RECORD)) return { kind: 'damaged' };
   return { kind: 'record', record: value as unknown as CrashRecord };
 }

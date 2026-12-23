@@ -2,9 +2,8 @@
  * @file Brings waiting crashes into the trace. The `crashes` table is added when the first one is
  * imported, not by the versioned migrations, so an older version of this package keeps opening the file.
  */
-import { rmSync } from 'node:fs';
 import type { SqliteTraceDatabase } from './contract.js';
-import { readWaitingCrashes } from './crash-files.js';
+import { hasCrashFiles, readWaitingCrashes, removeCrashFile, type WaitingCrash } from './crash-files.js';
 import type { CrashRecord } from './crash-record.js';
 import { errorFactStatements } from './error-facts.js';
 import { ERROR_KEY, upsert, type Statement } from './statements.js';
@@ -61,28 +60,36 @@ async function addError(db: SqliteTraceDatabase, record: CrashRecord, stamped: b
   })) await db.run(statement);
 }
 
+/** Runs inside the caller's transaction. */
+async function writeCrashes(db: SqliteTraceDatabase, records: readonly CrashRecord[]): Promise<void> {
+  await db.exec({ sql: CREATE_CRASHES });
+  await db.exec({ sql: 'CREATE INDEX IF NOT EXISTS crashes_by_occurred_at ON crashes (occurred_at)' });
+  const columns = await db.query({ sql: 'PRAGMA table_info(errors)' });
+  const stamped = columns.some(column => column.name === 'launch_id');
+  for (const record of records) {
+    await db.run(crashStatement(record));
+    await addError(db, record, stamped);
+  }
+}
+
 /** All in one transaction. The caller holds the connection. Importing a crash again changes nothing. */
 export async function storeCrashes(db: SqliteTraceDatabase, records: readonly CrashRecord[]): Promise<void> {
-  await db.transaction({ work: async () => {
-    await db.exec({ sql: CREATE_CRASHES });
-    await db.exec({ sql: 'CREATE INDEX IF NOT EXISTS crashes_by_occurred_at ON crashes (occurred_at)' });
-    const columns = await db.query({ sql: 'PRAGMA table_info(errors)' });
-    const stamped = columns.some(column => column.name === 'launch_id');
-    for (const record of records) {
-      await db.run(crashStatement(record));
-      await addError(db, record, stamped);
-    }
-  } });
+  await db.transaction({ work: () => writeCrashes(db, records) });
 }
 
 /** Each file is removed only after its rows are committed. */
 export async function importCrashes({ db, directory, report }: {
   db: SqliteTraceDatabase; directory: string; report: (input: { error: unknown }) => void;
 }): Promise<void> {
-  const waiting = readWaitingCrashes(directory, report);
-  if (waiting.length === 0) return;
-  await storeCrashes(db, waiting.map(crash => crash.record));
-  for (const { file } of waiting) rmSync(file, { force: true });
+  // Nothing waiting takes no write lock.
+  if (!hasCrashFiles(directory)) return;
+  let waiting: WaitingCrash[] = [];
+  // Read under the write lock: a crash that a clear has since removed must not be brought back.
+  await db.transaction({ work: async () => {
+    waiting = readWaitingCrashes(directory, report);
+    if (waiting.length > 0) await writeCrashes(db, waiting.map(crash => crash.record));
+  } });
+  for (const { file } of waiting) removeCrashFile(file, report);
 }
 
 /** Removes crash rows, all or those from before a time, and returns how many. */

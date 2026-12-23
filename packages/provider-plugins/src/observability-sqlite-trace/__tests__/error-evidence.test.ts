@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { errorEvidence } from '../error-evidence.js';
 import { createSqliteTraceStore } from '../store.js';
 import { createSqliteTraceObservabilityPort } from '../observability-port.js';
 import { openTestTraceDatabase } from './trace-database.js';
@@ -30,4 +31,10 @@ it('keeps types, codes and code locations without any message in metadata captur
 
 it('keeps the message when the host asks for redacted error text', async () => {
   expect((await storedError({ errorText: 'redacted' })).message).toBe('private group');
+});
+
+it('skips a stack line too long to be a frame', () => {
+  const error = new Error('x');
+  error.stack = `Error: x\n    at ${'a:1:1 '.repeat(400)}(/words:1:1)\n    at short (/words:2:2)`;
+  expect(errorEvidence({ error, keepMessage: false }).stack).toBe('Error\n    at short (/words:2:2)');
 });

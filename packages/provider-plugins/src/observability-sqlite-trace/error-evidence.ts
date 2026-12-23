@@ -8,6 +8,9 @@ export interface ErrorEvidence {
 
 const MAX_CHAIN_DEPTH = 5;
 const MAX_MEMBERS = 10;
+// The frame pattern takes quadratic time on a long line, and a stack can be any text.
+const MAX_LINES = 100;
+const MAX_LINE_CHARS = 1_024;
 // A name or code is kept only when it is shaped like a label: either can be assigned any text.
 const NAME = /^[A-Za-z_$][\w$.]{0,63}$/;
 const CODE = /^[A-Za-z0-9_.:-]{1,64}$/;
@@ -34,7 +37,7 @@ function frames(error: unknown): string[] {
   // The stack repeats the message, which can span lines shaped like frames. Cut through it first.
   const at = typeof message === 'string' && message !== '' ? stack.indexOf(message) : -1;
   const rest = at === -1 ? stack : stack.slice(at + (message as string).length);
-  return rest.split('\n').slice(1).filter(line => FRAME.test(line));
+  return rest.split('\n', MAX_LINES + 1).slice(1).filter(line => line.length <= MAX_LINE_CHARS && FRAME.test(line));
 }
 
 function linked(error: unknown): { title: string; error: unknown }[] {

@@ -156,9 +156,12 @@ name alone. Without `appRoot`, the application's own files keep only their names
 **What it cannot catch.** A killed process, a native crash or running out of memory may never reach a handler.
 Those still show only as a launch that ended unexpectedly. A crash before the store is opened is not saved
 either. Writing to a stalled network folder can block, since a file write has no timeout. Clearing recorded data
-also deletes waiting files. At most 20 wait at a time, and a further crash is refused (`saved: false`), so an
-app that crashes at every start keeps its first ones. Imported crashes are in the `crashes` table, added when
-the first one arrives, and are removed by age with the other rows.
+also deletes waiting files, before the rows, and an import reads them under the write lock, so a cleared
+crash does not come back. A file with a later whole-number version is left for the newer package; any other
+unknown version counts as damaged and is removed, as is anything that is not a plain file. At most 20 wait at
+a time, and a further crash is refused (`saved: false`), so an app that crashes at every start keeps its
+first ones. Imported crashes are in the `crashes` table, added when the first one arrives, and are removed by
+age with the other rows.
 
 **Not built yet:** the "ended unexpectedly" notice and sending a crash outside, both described above.
 

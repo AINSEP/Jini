@@ -1,11 +1,11 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FatalCrashReport } from '@jini-ai/core/contracts/observability-module';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { SqliteTraceDatabase } from '../contract.js';
 import { readWaitingCrashes } from '../crash-files.js';
-import { storeCrashes } from '../crash-import.js';
+import { importCrashes, storeCrashes } from '../crash-import.js';
 import { createSqliteTraceStore, type SqliteTraceStore } from '../store.js';
 import { openTestTraceDatabase } from './trace-database.js';
 
@@ -123,6 +123,60 @@ describe('saving a crash', () => {
 
     expect(await rows('SELECT count(*) AS n FROM errors')).toEqual([{ n: 1 }]);
     expect(await rows('SELECT count(*) AS n FROM crashes')).toEqual([{ n: 1 }]);
+  });
+
+  it('counts a crash once when another importer finishes while this one is starting', async () => {
+    const store = openStore();
+    await open(store);
+    store.fatal!.reportFatal({ crash: crash('c1') });
+    const directory = `${path}.crashes`;
+    using one = openTestTraceDatabase(path);
+    using two = openTestTraceDatabase(path);
+    const transaction: SqliteTraceDatabase['transaction'] = async required => {
+      await importCrashes({ db: two.db, directory, report: () => {} });
+      return await one.db.transaction(required);
+    };
+
+    await importCrashes({ db: { ...one.db, transaction }, directory, report: () => {} });
+
+    expect(await rows('SELECT count(*) AS n FROM errors')).toEqual([{ n: 1 }]);
+    expect(await rows('SELECT count(*) AS n FROM crashes')).toEqual([{ n: 1 }]);
+    expect(waiting()).toEqual([]);
+  });
+
+  it('does not bring back a crash cleared while an import was starting', async () => {
+    const store = openStore();
+    await open(store);
+    store.fatal!.reportFatal({ crash: crash('c1') });
+    const directory = `${path}.crashes`;
+    using one = openTestTraceDatabase(path);
+    const transaction: SqliteTraceDatabase['transaction'] = async required => {
+      await store.clear({});
+      return await one.db.transaction(required);
+    };
+
+    await importCrashes({ db: { ...one.db, transaction }, directory, report: () => {} });
+
+    expect(await rows("SELECT name FROM sqlite_master WHERE name = 'crashes'")).toEqual([]);
+    expect(await rows('SELECT error_id FROM errors')).toEqual([]);
+  });
+
+  it('keeps a crash whose trace id is bad', () => {
+    expect(openStore().fatal!.reportFatal({ crash: { ...crash('c1'), traceId: 'two words' } })).toEqual({ saved: true });
+    expect(JSON.parse(waitingText())).toMatchObject({ crashId: 'c1', traceId: null });
+  });
+
+  it('removes a link and a file of no known version, leaving what the link names', async () => {
+    mkdirSync(`${path}.crashes`);
+    const target = join(folder, 'target.json');
+    writeFileSync(target, '{}');
+    symlinkSync(target, join(`${path}.crashes`, 'link.json'));
+    writeFileSync(join(`${path}.crashes`, 'odd.json'), '{"version":1.5}');
+
+    await open(openStore());
+
+    expect(waiting()).toEqual([]);
+    expect(existsSync(target)).toBe(true);
   });
 
   it('removes a damaged file and still opens', async () => {
