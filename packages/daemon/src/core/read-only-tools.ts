@@ -1,5 +1,5 @@
 import { CHECK_MESSAGES_INSTRUCTION } from './tool-target.js';
-import { isReadOnlyTool, toolDiscoveryMetadata, type Principal, type ToolRegistry } from '@jini-ai/core';
+import { isReadOnlyTool, toolDiscoveryMetadata, type Principal, type ToolDescriptor, type ToolRegistry } from '@jini-ai/core';
 import { DEFAULT_TOOL_SEARCH_LIMIT } from '@jini-ai/core/tool-call-text';
 import type { ToolExecutor } from "../tool-executor-types.js";
 import type { IdGenerator } from '@jini-ai/core/primitives';
@@ -111,6 +111,7 @@ export function filterReadOnlyToolCatalog(
   if (!principalIsReadOnlyConstrained({ principal: required.principal })) return required.catalog;
   const allowedTools = () => new Map(required.registry.list({})
     .filter(descriptor => isReadOnlyTool({ descriptor })).map(descriptor => [descriptor.id, descriptor]));
+  const { describeForStartup } = required.catalog;
   return {
     search(input, { limit = DEFAULT_TOOL_SEARCH_LIMIT } = {}) {
       const allowed = allowedTools();
@@ -125,15 +126,24 @@ export function filterReadOnlyToolCatalog(
         }
       }
     },
-    describe(input, options = {}) {
-      const allowed = allowedTools();
-      const descriptor = allowed.get(input.id);
-      // A caller may further narrow discovery; read-only attenuation must never widen that set.
-      const visible = new Map([...allowed].filter(([id]) => !options.visibleToolIds || options.visibleToolIds.has(id)));
-      if (!descriptor) return readOnlyGuidance({ entry: required.catalog.describe(input, { visibleToolIds: new Set(visible.keys()) }), allowed: visible });
-      const entry = required.catalog.describe(input, options);
-      return entry ? { ...entry, ...toolDiscoveryMetadata({ descriptor }) } : null;
-    },
+    describe: readOnlyDescribe({ allowedTools, lookup: (input, options) => required.catalog.describe(input, options) }),
+    // The server's own start-up read stays available, filtered exactly like `describe`.
+    ...(describeForStartup ? { describeForStartup: readOnlyDescribe({ allowedTools, lookup: describeForStartup.bind(required.catalog) }) } : {}),
+  };
+}
+
+function readOnlyDescribe(
+  { allowedTools, lookup }: { allowedTools: () => ReadonlyMap<string, ToolDescriptor>; lookup: ToolCatalogQuery['describe'] },
+  _optional: Record<string, never> = {},
+): ToolCatalogQuery['describe'] {
+  return (input, options = {}) => {
+    const allowed = allowedTools();
+    const descriptor = allowed.get(input.id);
+    // A caller may further narrow discovery; read-only attenuation must never widen that set.
+    const visible = new Map([...allowed].filter(([id]) => !options.visibleToolIds || options.visibleToolIds.has(id)));
+    if (!descriptor) return readOnlyGuidance({ entry: lookup(input, { visibleToolIds: new Set(visible.keys()) }), allowed: visible });
+    const entry = lookup(input, options);
+    return entry ? { ...entry, ...toolDiscoveryMetadata({ descriptor }) } : null;
   };
 }
 

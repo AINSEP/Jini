@@ -89,7 +89,7 @@ export interface ToolCatalogQuery {
    * tools. An audited catalog leaves these reads out of the tool-call history, because the model did
    * not ask for them. Falls back to `describe` when absent.
    */
-  readonly describeForStartup?: ({ id }: { readonly id: string }) => ToolCatalogDescribeEntry | null;
+  readonly describeForStartup?: ({ id }: { readonly id: string }, optional?: ToolCatalogDescribeOptions) => ToolCatalogDescribeEntry | null;
 }
 
 /**

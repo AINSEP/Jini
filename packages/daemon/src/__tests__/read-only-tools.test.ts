@@ -377,6 +377,19 @@ test('a read-only namespace overview honors the caller’s narrower visible-tool
   assert.equal(filterReadOnlyToolCatalog({ principal: READ_ONLY, registry, catalog: careless }).describe({ id: 'family' }, { visibleToolIds }), null);
 });
 
+test('a read-only view keeps the start-up lookup and filters it like describe', () => {
+  const { registry } = harness();
+  const entryFor = ({ id }: { id: string }) => ({ id, source: 'test', description: 'probe' });
+  let describeCalls = 0;
+  const describe = (input: { id: string }) => { describeCalls++; return entryFor(input); };
+  const view = filterReadOnlyToolCatalog({ principal: READ_ONLY, registry, catalog: { search: () => [], describe, describeForStartup: entryFor } });
+  assert.equal(view.describeForStartup?.({ id: 'pick' })?.id, 'pick');
+  assert.equal(view.describeForStartup?.({ id: 'set' }), null);
+  assert.equal(describeCalls, 0);
+  const without = filterReadOnlyToolCatalog({ principal: READ_ONLY, registry, catalog: { search: () => [], describe } });
+  assert.equal('describeForStartup' in without, false);
+});
+
 test('read-only discovery does not invent a card for a registered tool omitted by the host catalog', () => {
   const { registry } = harness();
   const calls: unknown[][] = [];
