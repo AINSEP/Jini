@@ -291,7 +291,7 @@ test("HTML pane edits preserve exact source in both the displayed draft and the 
     },
     deps: {
       siteUrl: ({ path }) => path, pagePublicPath: ({ slug }) => `/${slug}`,
-      pagePickerValue: ({ templateChoice }) => templateChoice ?? "host-default",
+      pagePickerValue: ({ templateChoice, availableTemplates }) => templateChoice ?? availableTemplates[0] ?? "host-default",
       resolveTabBarTabIndex: ({ activeId, tab }) => activeId === tab.id ? 0 : -1,
       standingDraftRecoveryMessage: () => "recover",
       pageExternalChangeBindings: { agentHandle, copy: { messageKey: "changed", regionAgentLabel: "changed", loadLatestAgentLabel: "load", keepEditsAgentLabel: "keep" } },
@@ -327,9 +327,15 @@ test("HTML pane edits preserve exact source in both the displayed draft and the 
   fireEvent.change(screen.getByLabelText("Template"), { target: { value: "host-default" } });
   expect(view.deps.pickerValueToChoice).toHaveBeenLastCalledWith({ value: "host-default" });
   await waitFor(() => expect(current.value?.templateChoice).toBeNull());
+  const inspectDefault = screen.getByRole("button", { name: "Inspect template" });
+  expect(inspectDefault).toBeEnabled();
+  await user.click(inspectDefault);
+  expect(screen.getByRole("dialog", { name: "Template source" })).toHaveTextContent("theme/page.html");
+  await user.click(screen.getByRole("button", { name: "Close source" }));
   fireEvent.change(screen.getByLabelText("Template"), { target: { value: "" } });
   expect(view.deps.pickerValueToChoice).toHaveBeenLastCalledWith({ value: "" });
   await waitFor(() => expect(current.value?.templateChoice).toBe(""));
+  expect(screen.queryByRole("button", { name: "Inspect template" })).not.toBeInTheDocument();
   expect(screen.getByRole<HTMLOptionElement>("option", { name: "Theme default" }).value).toBe("host-default");
   const frame = vi.fn(DevicePreviewFrame);
   view.kit.DevicePreviewFrame = frame;
@@ -850,13 +856,13 @@ test.each(["doc", undefined] as const)("omits the HTML-only template picker for 
   expect(screen.getByRole("button", { name: "Reload preview" })).toBeVisible();
 });
 
-test("an HTML page with no theme templates disables template inspection and selection", () => {
+test("an HTML page with no theme templates hides inspection and disables selection", () => {
   const view = editorViewFixture({ binding: editorBinding() });
   render(<PageEditorToolbarEnd kit={view.kit} deps={view.deps} view="preview" bodyFormat="html"
     availableTemplates={[]} templateChoice={null} setTemplateChoice={vi.fn()} onViewTemplateClick={vi.fn()} t={key => key} />);
   expect(screen.getByRole("combobox", { name: "Template" })).toBeDisabled();
   expect(screen.getByRole("option", { name: "No templates for this theme" })).toHaveValue("");
-  expect(screen.getByRole("button", { name: "Inspect template" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "Inspect template" })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Reload preview" })).toBeVisible();
 });
 

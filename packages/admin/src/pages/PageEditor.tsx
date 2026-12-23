@@ -125,7 +125,7 @@ export function PageEditor({ slug: routeSlug, hooks, kit, deps }: PageEditorProp
       <PageEditorDeleteConfirm editor={editor} kit={kit} />
       {/* See `PageEditorTemplateModalGate`'s own doc for why this is conditionally mounted rather
           than always-mounted-with-`open`. */}
-      <PageEditorTemplateModal editor={editor} kit={kit} />
+      <PageEditorTemplateModal editor={editor} kit={kit} deps={deps} />
     </div>
   );
 }

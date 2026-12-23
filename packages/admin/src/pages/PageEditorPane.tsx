@@ -219,12 +219,18 @@ export function PageEditorPaneSection({ editor, page, hooks, kit, deps }: { edit
   );
 }
 
-export function PageEditorTemplateModal({ editor, kit }: { editor: PageEditorController; kit: PageEditorProps["kit"]; }, _optional = {}) {
-  const { templateChoice, activeThemeId, activeThemeTier, activeThemeApiVersion, showTemplateModal, onCloseTemplateModal, confirmLeave, t } = editor;
+export function PageEditorTemplateModal({ editor, kit, deps }: {
+  editor: PageEditorController;
+  kit: PageEditorProps["kit"];
+  deps?: Pick<PageEditorProps["deps"], "pagePickerValue" | "THEME_DEFAULT_SENTINEL">;
+}, _optional = {}) {
+  const { templateChoice, availableTemplates, activeThemeId, activeThemeTier, activeThemeApiVersion, showTemplateModal, onCloseTemplateModal, confirmLeave, t } = editor;
+  const pickerValue = deps?.pagePickerValue({ templateChoice, availableTemplates }) ?? templateChoice;
+  const filename = pickerValue === deps?.THEME_DEFAULT_SENTINEL ? null : pickerValue;
   return (
     <PageEditorTemplateModalGate kit={kit}
         show={showTemplateModal}
-        templateChoice={templateChoice}
+        templateChoice={filename}
         activeThemeId={activeThemeId}
         activeThemeTier={activeThemeTier}
         activeThemeApiVersion={activeThemeApiVersion}

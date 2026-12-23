@@ -1,5 +1,5 @@
 import { SECRET_SHAPE_PATTERNS } from './secret-shapes.js';
-import { PATTERNS, CATEGORY, CARD_CANDIDATE, API_KEY_HEADER, API_KEY_QUERY, SHORT_BEARER_RE, NON_BEARER_AUTH_RE, CUSTOM_AUTH_HEADER_RE, COOKIE_HEADER_RE, PROVIDER_API_KEY_QUERY, URL_CREDENTIALS_RE, SIGNED_QUERY_RE, URL_SECRET_PARAM_RE, LABELED_URL_PARAM_NAME_RE, OPAQUE_TOKEN_RE, NON_SECRET_TOKEN_RE, isMaskedValue, type SecretRedactionPattern, type SecretRedactionOptions } from './redaction-patterns.js';
+import { PATTERNS, CATEGORY, CARD_CANDIDATE, API_KEY_HEADER, API_KEY_QUERY, SHORT_BEARER_RE, NON_BEARER_AUTH_RE, CUSTOM_AUTH_HEADER_RE, COOKIE_HEADER_RE, PROVIDER_API_KEY_QUERY, URL_CREDENTIALS_RE, HTTP_URL_PATH_RE, URL_PATH_CREDENTIAL_RE, SIGNED_QUERY_RE, URL_SECRET_PARAM_RE, LABELED_URL_PARAM_NAME_RE, OPAQUE_TOKEN_RE, NON_SECRET_TOKEN_RE, isMaskedValue, type SecretRedactionPattern, type SecretRedactionOptions } from './redaction-patterns.js';
 import { collectMatches, trailingValue, type Span, type AddSpan, type SpanPass } from './redaction-spans.js';
 import { collectLabeledSecrets, collectEmptyQuotedAssignments } from './redaction-labels.js';
 import { collectExactSecrets } from './redaction-exact-secrets.js';
@@ -71,7 +71,7 @@ function collectPatterns({ text, add, patterns }: SpanPass & { patterns: readonl
   }
 }
 
-/** URL userinfo and signed query values: credentials recognized by their URL context. */
+/** Credentials recognized by their URL context. */
 function collectUrlCredentials(pass: SpanPass): void {
   collectMatches({
     pass, regex: URL_CREDENTIALS_RE,
@@ -82,7 +82,20 @@ function collectUrlCredentials(pass: SpanPass): void {
       return { start, end: start + userinfo.length, category: CATEGORY.urlCredentials };
     },
   });
+  collectUrlPathCredentials(pass);
   collectMatches({ pass, regex: SIGNED_QUERY_RE, spanOf: trailingValue({ category: CATEGORY.signedQuery, group: 2 }) });
+}
+
+function collectUrlPathCredentials({ text, add }: SpanPass): void {
+  for (const match of text.matchAll(HTTP_URL_PATH_RE)) {
+    const path = match[1]!;
+    const offset = match.index + match[0].length - path.length;
+    collectMatches({
+      pass: { text: path, add: (start, end, category) => add(offset + start, offset + end, category) },
+      regex: URL_PATH_CREDENTIAL_RE,
+      spanOf: trailingValue({ category: CATEGORY.urlCredentials, group: 1 }),
+    });
+  }
 }
 
 /** Values named by a header, query parameter or bearer prefix. Each rule matches the original
