@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events';
+import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { PERSONAL_TOOL_APPROVAL_TIMEOUT_MS, type PersonalToolBinding } from '@jini-ai/core';
 import type { DeleteApprovalPort, RuntimeLiveSessionPorts } from '@jini-ai/core/contracts/agents/live-chat-session';
@@ -224,4 +225,25 @@ test('one held decision covers sibling deletes and gives both hooks a refusal re
     });
   });
   expect(requestApproval).toHaveBeenCalledOnce();
+});
+
+test('delete hooks use the shell folder when it differs from the announced folder', async () => {
+  const requestApproval = vi.fn(async () => ({ approved: true }));
+  const { feed, answer } = await openTurn(undefined, [], { requestApproval });
+  const cwd = join(process.cwd(), 'src');
+  const content = ['first', 'second'].map(id => ({ id, type: 'tool_use', name: 'Bash', input: { command: 'rm ' + id } }));
+  feed({ type: 'assistant', message: { id: 'message', content } });
+  for (const { id, input } of content) {
+    const tool_input = id === 'first' ? input : { command: 'rm different' };
+    feed({ type: 'control_request', request_id: id, request: { subtype: 'hook_callback', callback_id: 'owner-turn',
+      tool_use_id: id, input: { tool_name: 'Bash', tool_input, cwd } } });
+  }
+  await vi.waitFor(() => {
+    expect(answer('first')).toEqual({});
+    expect(answer('second')?.hookSpecificOutput).toMatchObject({
+      permissionDecision: 'deny', permissionDecisionReason: expect.stringContaining('changed'),
+    });
+  });
+  expect(requestApproval).toHaveBeenCalledOnce();
+  expect(requestApproval.mock.calls[0]).toMatchObject([{ mode: 'targets', targets: [{ requestedPath: join(cwd, 'first') }] }]);
 });
