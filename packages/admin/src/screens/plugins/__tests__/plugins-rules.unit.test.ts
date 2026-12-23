@@ -211,6 +211,7 @@ describe("plugin row details and reviewed package trust", () => {
     expect(rules.pluginInstallPreviewDisplay({ preview: manifest, translate })).toEqual({
       title: "Word Count (count)", version: "2.5", tier: "tier-1", capabilities: "—", hooks: "—", contentTypes: "—",
       codeNotice: "This plugin has no code; nothing in it runs on this computer. Turning it on only adds what it declares.", conflicts: null,
+      publisherNotice: null,
     });
     const coded = { ...manifest, tier: "tier-3", hasCode: true, upgradeFrom: "1.8", capabilities: ["files", "content"],
       hooks: ["publish", "delete"], contentTypes: ["report", "section"], conflicts: [peer] };
@@ -219,6 +220,7 @@ describe("plugin row details and reviewed package trust", () => {
       contentTypes: "report, section", codeNotice: "This plugin runs code with full access to this computer and every site on it.",
       conflicts: { heading: "Already in use in this workspace (other workspaces are checked when you turn it on there):",
         lines: ['Tool "export $&" is already used by Audit $&.'] },
+      publisherNotice: null,
     });
   });
 });

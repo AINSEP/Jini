@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { FetchQueryProvider, useFetchQuery } from "@jini-ai/ui/fetch-query";
 import { FileTree, useCodeWrap, useFileTree } from "@jini-ai/ui";
+import { PreviewModalShell } from "@jini-ai/ui/renderers";
 import type { AgentPluginFiles } from "../../../agent-plugins/models.js";
 import { useAgentPluginFileTree } from "../../../agent-plugins/react/hooks/AgentPluginInspector.hooks.js";
 import { AdminKitProvider, type AdminKit } from "../../../react/kit.js";
@@ -102,8 +103,10 @@ it("shows a load failure in an empty file viewer and retains extra content", () 
 
 it("asks before closing a viewer that holds unsaved text", async () => {
   const close = vi.fn();
+  // The real shell owns Escape; the kit's fake only has a close button.
+  const shellKit = { ...kit, components: { ...kit.components, PreviewModalShell } };
   render(<PackageFilesModal title="Agent package" t={t} handlePrefix="agent-plugin-file" files={[]} selectedFile={null}
-    unsavedChanges onClose={close} onSelectFile={vi.fn()} status={null} />, { wrapper });
+    unsavedChanges onClose={close} onSelectFile={vi.fn()} status={null} />, { wrapper: ({ children }) => <AdminKitProvider kit={shellKit}><FetchQueryProvider>{children}</FetchQueryProvider></AdminKitProvider> });
   const user = userEvent.setup();
   await user.click(screen.getByRole("button", { name: "Close" }));
   expect(close).not.toHaveBeenCalled();

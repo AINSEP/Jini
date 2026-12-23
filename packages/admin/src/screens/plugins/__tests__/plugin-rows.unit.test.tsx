@@ -30,7 +30,7 @@ it("expands owner-facing details, preserves separate inspect and state controls,
   const inspect = vi.fn();
   const toggle = vi.fn();
   const plugin: AgentPluginListRow = {
-    ...agent, summary: "  Check copies before importing.  ", connectionStatus: "pending",
+    ...agent, origin: "bundled", summary: "  Check copies before importing.  ", connectionStatus: "pending",
     missingRequires: ["reports:read"], hostOk: false,
     skills: [{ name: "validate", summary: "Validates the input." }], mcpServerIds: ["records", "rules"],
   };
@@ -52,9 +52,8 @@ it("expands owner-facing details, preserves separate inspect and state controls,
   expect(row.getByText("Not for this Acme version")).toBeVisible();
   expect(row.getByText("Needs reports:read")).toBeVisible();
   expect(row.getByRole("button", { name: "Manage connections" })).toBeVisible();
-  const uninstall = row.getByRole("button", { name: "Uninstall Data Check — unavailable" });
-  expect(uninstall).toBeDisabled();
-  expect(uninstall).toHaveAccessibleDescription("Bundled packages stay on disk.");
+  expect(row.getByText("Built in")).toBeVisible();
+  expect(row.queryByRole("button", { name: /Uninstall/ })).toBeNull();
   expect(row.getByRole("button", { name: "Inspect package files — Data Check" }).getAttribute("title")).toBe("Inspect package files");
   await user.click(row.getByRole("button", { name: "Inspect package files — Data Check" }));
   expect(inspect).toHaveBeenCalledTimes(1);
@@ -74,6 +73,22 @@ it("expands owner-facing details, preserves separate inspect and state controls,
   expect(expanded.getByText("records")).toBeVisible();
   expect(expanded.getByText("rules")).toBeVisible();
   expect(expanded.getByRole("button", { name: "Update package" })).toBeVisible();
+});
+
+it("offers uninstall only for an operator-installed row whose host can do it, and describes it with the section note", async () => {
+  const onUninstall = vi.fn();
+  const installed: AgentPluginListRow = { ...agent, origin: "operator-installed" };
+  const list = (props: Partial<Parameters<typeof AgentPluginRow>[0]>) => <>
+    <p id="uninstall-note">Uninstalling keeps saved memory.</p><ul><AgentPluginRow {...rowProps(installed)} {...props} /></ul></>;
+  const { rerender } = render(list({ onUninstall }), { wrapper });
+  const uninstall = screen.getByRole("button", { name: "Uninstall Data Check" });
+  expect(uninstall).toHaveAccessibleDescription("Uninstalling keeps saved memory.");
+  await userEvent.setup().click(uninstall);
+  expect(onUninstall).toHaveBeenCalledTimes(1);
+  rerender(list({ onUninstall, busy: true }));
+  expect(uninstall).toBeDisabled();
+  rerender(list({}));
+  expect(screen.queryByRole("button", { name: /Uninstall/ })).toBeNull();
 });
 
 function rowProps(plugin: AgentPluginListRow): Parameters<typeof AgentPluginRow>[0] {

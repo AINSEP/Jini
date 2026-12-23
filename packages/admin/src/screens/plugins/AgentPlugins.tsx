@@ -116,9 +116,8 @@ function AgentPluginsScreen({ useAgentPluginUninstallHook = useAgentPluginUninst
   const { controller } = uninstall;
   const { t, agentPlugins, onToggleEnabled } = controller;
   const installController = props.hooks.useAgentPluginInstallHook({ port: agentPluginInstallPort, t, onInstalled: controller.onInstalled, productName: deps.productName, isApiError, folderZip, rules: pluginRules });
-  // One id, referenced by every row's disabled uninstall control — see `AgentPluginRow`'s header
-  // for why the reason is stated once at section level rather than once per row. A host that supplies
-  // no note has nothing to reference.
+  // One id, referenced by every row's uninstall control: the note is stated once at section level
+  // rather than once per row. A host that supplies no note has nothing to reference.
   const noteId = useId();
   const uninstallNoteId = deps.uninstallNote ? noteId : undefined;
 
