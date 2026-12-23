@@ -1,4 +1,4 @@
-import { bindActions } from './actions.mjs';
+import { bindActions, editTarget } from './actions.mjs';
 import { refusal } from './copy.mjs';
 import { bindDrag } from './drag.mjs';
 import { renderCalendarFragment } from './fragment.mjs';
@@ -27,6 +27,7 @@ export function mountCalendar(
   // False while that position could not be set, as in a calendar mounted in a hidden tab.
   let opened;
   function render() {
+    const restoreForm = holdForm(root);
     Object.assign(root.dataset, { view: state.view, today: state.today, selected: state.selected ?? '' });
     const focused = root.ownerDocument.activeElement;
     const toolbar = root.querySelector('.jini-calendar__toolbar');
@@ -34,6 +35,7 @@ export function mountCalendar(
     const previous = root.querySelector('.jini-calendar__grid');
     const offset = previous && { top: previous.scrollTop, left: previous.scrollLeft };
     root.innerHTML = renderCalendarFragment(state);
+    restoreForm();
     const now = wall(Date.now());
     placeTimeline(root);
     markNow(root, now);
@@ -92,6 +94,20 @@ export function mountCalendar(
   keepTime({ document: root.ownerDocument, signal: listeners.signal, tick });
   watchSize({ root, signal: listeners.signal, resized });
   return { ready: transport.refresh(), refresh: transport.refresh, destroy: transport.destroy };
+}
+
+const isForm = (mode) => mode === 'new' || mode === 'edit';
+
+// An open form is unsaved work: the same element moves into the redraw, with its text and focus.
+function holdForm(root) {
+  const form = root.querySelector('form.jini-calendar__panel');
+  const focused = root.ownerDocument.activeElement;
+  return () => {
+    const redrawn = root.querySelector('form.jini-calendar__panel');
+    if (!form || !redrawn) return;
+    redrawn.replaceWith(form);
+    if (form.contains(focused)) focused.focus();
+  };
 }
 
 // Engines without ResizeObserver keep the sizes measured at each render.
@@ -160,7 +176,9 @@ function requests({ root, listeners, state, invoke, host, render, notify }) {
     if (listeners.signal.aborted || saving) return;
     const request = ++revision;
     const { days, range } = visibleRange(state);
-    Object.assign(state, { days, events: [], hostEvents: [], mode: undefined, master: undefined, scope: undefined, pending: true });
+    // A form outlives a reload; a question about an event that may have changed does not.
+    if (!isForm(state.mode)) state.mode = state.master = state.scope = undefined;
+    Object.assign(state, { days, events: [], hostEvents: [], pending: true });
     render();
     const [result, hosted] = await Promise.all([listEvents(invoke, range), listHostEvents(host, range)]);
     // Navigation can overtake an earlier response, even if the bridge cannot cancel it.
@@ -182,6 +200,7 @@ function requests({ root, listeners, state, invoke, host, render, notify }) {
       if (request !== revision) return;
       if (!result?.event?.recurrence) return notify(result?.error ?? 'NOT_FOUND');
       Object.assign(state, { master: result.event, scope: 'series', mode: 'edit' });
+      state.editing = editTarget(state);
       render();
     } catch {
       if (request === revision) notify();
@@ -190,25 +209,30 @@ function requests({ root, listeners, state, invoke, host, render, notify }) {
     }
   }
 
+  // Resolves to the refusal code, if any.
+  async function write(name, input) {
+    try {
+      const result = await invoke(name, input);
+      if (result.error) return result.error;
+      state.selected = result.event?.id;
+      state.originalStart = state.mode = state.master = state.scope = undefined;
+    } catch {
+      return 'CALENDAR_UNAVAILABLE';
+    }
+  }
+
   async function save(name, input) {
     if (saving) return;
     saving = true;
     revision++;
     root.inert = true;
-    try {
-      const result = await invoke(name, input);
-      if (listeners.signal.aborted) return;
-      if (result.error) return notify(result.error);
-      state.selected = result.event?.id;
-      state.originalStart = undefined;
-    } catch {
-      if (!listeners.signal.aborted) notify();
-      return;
-    } finally {
-      saving = false;
-      if (!listeners.signal.aborted) root.inert = false;
-    }
-    await refresh();
+    const code = await write(name, input);
+    saving = false;
+    if (listeners.signal.aborted) return;
+    root.inert = false;
+    // A save cuts off a load still in flight, so a refused one loads again before saying why.
+    if (!code || state.pending) await refresh();
+    if (code) notify(code);
   }
 
   return {

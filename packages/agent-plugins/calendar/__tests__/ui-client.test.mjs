@@ -138,6 +138,33 @@ test('server text is inert and a stale edit leaves the draft intact', async (t) 
   assert.equal(find('form').elements.title.value, 'Changed title');
 });
 
+test('a reload keeps the open form, its text and focus, and saves against the revision it opened', async (t) => {
+  let etag = '42';
+  const { app, action, calls, find, fire, window } = await mount(t, (name) =>
+    name === 'calendar_list_events' ? { events: [{ ...item, etag }] } : { error: 'CHANGED' });
+  action('new').click();
+  const added = find('form');
+  added.elements.title.value = 'Half typed';
+  added.elements.title.focus();
+  await app.refresh();
+  assert.equal(find('form'), added);
+  assert.equal(window.document.activeElement, added.elements.title);
+  action('cancel').click();
+  action('select').click();
+  action('edit').click();
+  const form = find('form');
+  form.elements.title.value = 'Renamed';
+  etag = '43';
+  const reload = app.refresh();
+  assert.equal(find('form'), form);
+  await reload;
+  fire(form, 'submit');
+  await setImmediate();
+  assert.equal(calls.at(-1).input.etag, '42');
+  assert.equal(find('form'), form);
+  assert.match(find('[role="status"]').textContent, /event changed/i);
+});
+
 test('delete needs an explicit confirmation and carries the selection revision', async (t) => {
   const { calls, action } = await mount(t);
   action('select').click();

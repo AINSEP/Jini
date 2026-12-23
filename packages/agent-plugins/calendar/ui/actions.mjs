@@ -16,6 +16,12 @@ function writeTarget(state) {
   return ref;
 }
 
+// What a form edits, as it was when the form opened: a later change elsewhere is refused at save
+// instead of being overwritten.
+export function editTarget(state) {
+  return { item: state.master ?? selected(state), ref: writeTarget(state) };
+}
+
 function reset(state) {
   state.scope = state.intent = state.master = undefined;
   state.mode = state.selected = state.originalStart = undefined;
@@ -66,6 +72,7 @@ function openPanel(state, { action, date, index }) {
       const change = intentChange(state, action);
       if (!change) return false;
       Object.assign(state, change);
+      if (change.mode === 'edit') state.editing = editTarget(state);
     }
   }
   return true;
@@ -128,7 +135,7 @@ function submit({ state, save, notify }, form) {
     delete draft.end;
     delete draft.timeZone;
   }
-  save('calendar_update_event', { ...writeTarget(state), ...draft });
+  save('calendar_update_event', { ...state.editing.ref, ...draft });
 }
 
 export function bindActions(context) {
