@@ -268,7 +268,26 @@ async function disconnectConnection({ deps, shared }: SignInContext, input: Para
       await setOAuthStatus({ deps, serverId: input.serverId, status: "disconnected" }, { clearToken: true, forgetSelfRegisteredClient: true });
     }
 
-async function reportConnectionAuthFailure({ deps, shared }: SignInContext, serverId: Parameters<ExternalMcpOAuthService['reportAuthFailure']>[0], error: Parameters<ExternalMcpOAuthService['reportAuthFailure']>[1]): ReturnType<ExternalMcpOAuthService['reportAuthFailure']> {
+async function currentAccessToken({ deps, shared }: SignInContext, serverId: string): Promise<string | undefined> {
+  if (shared && await shared.hasBinding({ serverId })) return shared.getAccessToken({ serverId });
+  const record = await deps.repo.findByServerId({ workspaceId: deps.workspaceId, serverId });
+  if (!record || deps.ports.projections.authMode(record) !== "oauth") return undefined;
+  return (await deps.ports.store.openPayload(deps.sealer, record)).tokens?.accessToken;
+}
+
+/** True when the connection now holds a different token from the one the failed call used: a
+ *  reconnect or refresh landed in between, so the failure says nothing about the current token. */
+async function holdsNewerToken(context: SignInContext, serverId: string, failedAccessToken: string | undefined): Promise<boolean> {
+  if (failedAccessToken === undefined) return false;
+  // A token that cannot be read proves nothing newer exists; the report is then handled in full,
+  // and that path surfaces its own read and write failures.
+  const current = await currentAccessToken(context, serverId).catch(() => undefined);
+  return current !== undefined && current !== failedAccessToken;
+}
+
+async function reportConnectionAuthFailure(context: SignInContext, serverId: Parameters<ExternalMcpOAuthService['reportAuthFailure']>[0], error: Parameters<ExternalMcpOAuthService['reportAuthFailure']>[1], optional: Parameters<ExternalMcpOAuthService['reportAuthFailure']>[2] = {}): ReturnType<ExternalMcpOAuthService['reportAuthFailure']> {
+      const { deps, shared } = context;
+      if (await holdsNewerToken(context, serverId, optional.failedAccessToken)) throw error;
       if (shared && await shared.hasBinding({ serverId })) {
         await shared.markNeedsReauth({ serverId });
         throw deps.ports.errors.reauthRequired({ serverId, cause: error });
