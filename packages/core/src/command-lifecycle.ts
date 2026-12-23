@@ -130,10 +130,14 @@ function freezeTargets(targets: readonly Target[]): readonly Target[] {
   return Object.freeze(ordered);
 }
 
+function suitableTrashLabel(value: unknown): value is string {
+  return typeof value === 'string' && !!value.trim()
+    && !/[\p{Cc}\p{Zl}\p{Zp}\uD800-\uDFFF]/u.test(value) && Array.from(value).length <= 120;
+}
+
 function trashLabel(value: string): string {
-  const label = validString(value);
-  if (!label.trim() || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(label) || Array.from(label).length > 120) invalidPreview();
-  return label;
+  if (!suitableTrashLabel(value)) invalidPreview();
+  return value;
 }
 
 /** Project only labels, never spread records that may carry private restoration data.
@@ -142,8 +146,11 @@ function trashLabel(value: string): string {
 export function undoTrashLabels(
   { inverses }: { inverses: readonly CommandInverse[] }, _options = {},
 ): Pick<Preview, 'trashLabels'> {
-  const labels = inverses.flatMap(entry =>
-    entry.undoable === false || entry.trashLabel === undefined ? [] : [trashLabel(entry.trashLabel)]);
+  const labels = inverses.flatMap(({ undoable, trashLabel: label }) => {
+    if (undoable === false || label === undefined) return [];
+    // Older receipts can contain unsuitable display names. The receipt still identifies the item.
+    return [suitableTrashLabel(label) ? label : 'Item'];
+  });
   return labels.length ? { trashLabels: Object.freeze(labels) } : {};
 }
 

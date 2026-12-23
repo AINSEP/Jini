@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CommandInvocationError, createToolRegistry,
+  CommandInvocationError, createToolRegistry, undoTrashLabels,
   type DurableCommandJournal, type InvocationKey, type Preview,
 } from '@jini-ai/core';
 import { createInMemoryCommandInvocationJournal } from '@jini-ai/core/testing/command-journal';
-import { createCommandLifecycle } from '../command-lifecycle.js';
+import { commandApproval, createCommandLifecycle } from '../command-lifecycle.js';
 import { createToolExecutor } from '../tool-executor.js';
 import type { ExecutionDelegate, ToolConfirmationRequest } from '../tool-executor-types.js';
 
@@ -154,4 +154,22 @@ describe('durable tool commands', () => {
     expect(await f.journal.get(key)).toEqual({ state: 'retired', reason: 'expired' });
     expect(f.stats()).toEqual({ resolveCount: 1, writes: 0 });
   });
+});
+
+it('shows safe Trash labels while retaining strict target binding', () => {
+  const targets = [{ kind: 'record', id: 'draft', version: '1' }];
+  const undo: Preview = { actor, operation: 'undo', tool: 'command.undo', action: 'undo', definitionVersion: '1',
+    expiresAtMs: 100, inputJson: '{"receiptId":"receipt"}', targets,
+    ...undoTrashLabels({ inverses: [{ trashLabel: 'Draft for owner@example.test' }, { trashLabel: 'Two\nlines' }] }),
+  };
+  const { presentation } = commandApproval(undo);
+  expect(presentation.facts).toEqual([
+    { label: 'record', value: 'draft (version 1)' },
+    { label: 'Moves to Trash', value: expect.stringMatching(/^Draft for \[REDACTED:/) },
+    { label: 'Moves to Trash', value: 'Item' },
+  ]);
+  expect(presentation.facts?.[1]?.value).not.toContain('owner@example.test');
+  expect(undo.targets).toEqual(targets);
+  expect(() => commandApproval({ ...undo, targets: [{ ...targets[0]!, id: 'owner@example.test' }] }))
+    .toThrow('Command targets cannot be represented');
 });
