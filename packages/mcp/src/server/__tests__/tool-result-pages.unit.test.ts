@@ -239,3 +239,21 @@ it('pages a large structured result instead of leaving the JSON body inline', as
   const second = text(await page(8000));
   expect(JSON.parse(first.slice(first.indexOf('\n') + 1) + second.slice(second.indexOf('\n') + 1))).toEqual(structuredContent);
 });
+
+it('keeps another caller’s page when one caller cycles through many run scopes', async () => {
+  let id = 0;
+  const pages = createToolResultPages({}, { generateId: () => `saved-${++id}`, scopeOf: ctx => ctx.baseUrl,
+    ownerOf: ctx => ctx.baseUrl.split('/')[0] });
+  const context = (baseUrl: string) => ({ baseUrl, fetchImpl: fetch });
+  const result = { content: [{ type: 'text' as const, text: 'x'.repeat(15_000) }] };
+  const alice = context('alice/run');
+  const latestBob = context('bob/39');
+  pages.project({ result, ctx: alice });
+  for (let run = 0; run < 40; run++) pages.project({ result, ctx: context(`bob/${run}`) });
+  const read = (ctx: typeof alice, resultId: string) => handleToolCall({
+    name: pages.tool.name, tools: new Map([[pages.tool.name, pages.tool]]), ctx,
+  }, { rawArgs: { resultId, limit: 1 } });
+  expect((await read(alice, 'saved-1')).isError).toBeUndefined();
+  expect((await read(context('bob/0'), 'saved-2')).isError).toBe(true);
+  expect((await read(latestBob, 'saved-41')).isError).toBeUndefined();
+});

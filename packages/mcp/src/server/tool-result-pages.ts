@@ -11,6 +11,8 @@ const MAX_STORED_CHARS = 8_000_000;
 const MAX_SCOPE_CHARS = 2_000_000;
 const MAX_RESULTS = 32;
 const MAX_SCOPES = 32;
+const MAX_CALLER_SCOPES = 8;
+const MAX_CALLER_CHARS = 4_000_000;
 const SMALL_BLOCK_CHARS = 1024;
 const READ_INSTEAD = 'Do not repeat a write. Use a narrower read-only command.';
 
@@ -19,18 +21,28 @@ type SaveCatalog = (result: CallToolResult) => CallToolResult;
 // The LRU holds at most 32 scopes, 32 pages and 2M characters per scope, and 8M characters total.
 function createPageStore(generateId: () => string) {
   const scopes = new Map<ResultScope, Map<string, string>>();
+  const owners = new Map<ResultScope, ResultScope>();
   let stored = 0;
   function touch(scope: ResultScope, bucket: Map<string, string>) {
     scopes.delete(scope);
     scopes.set(scope, bucket);
   }
-  function evictOldestScope() {
-    const [scope, bucket] = scopes.entries().next().value!;
-    stored -= countChars(bucket.values());
+  function evictScope(scope: ResultScope) {
+    stored -= countChars(scopes.get(scope)!.values());
     scopes.delete(scope);
+    owners.delete(scope);
   }
-  /** Evict oldest entries until the new result fits; limits are per scope, plus one total cap. */
-  function save(scope: ResultScope, texts: string[], chars: number) {
+  function trimCaller(owner: ResultScope) {
+    const owned = [...scopes].filter(([scope]) => owners.get(scope) === owner);
+    let chars = owned.reduce((sum, [, bucket]) => sum + countChars(bucket.values()), 0);
+    while (owned.length > MAX_CALLER_SCOPES || chars > MAX_CALLER_CHARS) {
+      const [scope, bucket] = owned.shift()!;
+      chars -= countChars(bucket.values());
+      evictScope(scope);
+    }
+  }
+  /** Apply the caller quota first so one caller's run churn cannot fill the shared store. */
+  function save(scope: ResultScope, owner: ResultScope | undefined, texts: string[], chars: number) {
     const ids = texts.map(() => generateId());
     const bucket = scopes.get(scope) ?? new Map<string, string>();
     const previousChars = countChars(bucket.values());
@@ -38,7 +50,11 @@ function createPageStore(generateId: () => string) {
     texts.forEach((text, index) => bucket.set(ids[index]!, text));
     stored += countChars(bucket.values()) - previousChars;
     touch(scope, bucket);
-    while (scopes.size > MAX_SCOPES || stored > MAX_STORED_CHARS) evictOldestScope();
+    if (owner !== undefined) {
+      owners.set(scope, owner);
+      trimCaller(owner);
+    }
+    while (scopes.size > MAX_SCOPES || stored > MAX_STORED_CHARS) evictScope(scopes.keys().next().value!);
     return ids;
   }
   return { save,
@@ -48,7 +64,7 @@ function createPageStore(generateId: () => string) {
       if (bucket && text !== undefined) touch(scope, bucket);
       return text;
     },
-    clear() { scopes.clear(); stored = 0; },
+    clear() { scopes.clear(); owners.clear(); stored = 0; },
   };
 }
 
@@ -80,8 +96,8 @@ const READ_TOOL_RESULT_INPUT_SCHEMA: McpToolDef['inputSchema'] = {
  * Pages belong to one run or one caller scope.
  */
 export function createToolResultPages(_required: Record<string, never>, {
-  generateId = randomUUID, scopeOf, delegated = false,
-}: { generateId?: () => string; scopeOf?: (ctx: McpToolContext) => ResultScope | undefined; delegated?: boolean } = {}) {
+  generateId = randomUUID, scopeOf, ownerOf, delegated = false,
+}: { generateId?: () => string; scopeOf?: (ctx: McpToolContext) => ResultScope | undefined; ownerOf?: (ctx: McpToolContext) => ResultScope | undefined; delegated?: boolean } = {}) {
   const store = createPageStore(generateId);
   const catalog = createCatalogResultStorage(generateId);
   const run = {};
@@ -104,7 +120,8 @@ export function createToolResultPages(_required: Record<string, never>, {
       const saveCatalog: SaveCatalog | undefined = oversize === 'catalog'
         ? result => saveCatalogResult(result, text => catalog.save(scope, text), { ctx, delegated })
         : undefined;
-      return projectToolResult(result, (texts, chars) => store.save(scope, texts, chars), delegated, saveCatalog);
+      const owner = ctx === undefined ? undefined : ownerOf?.(ctx);
+      return projectToolResult(result, (texts, chars) => store.save(scope, owner, texts, chars), delegated, saveCatalog);
     },
     clear(_required: Record<string, never>) { closed = true; store.clear(); catalog.clear(); },
   };

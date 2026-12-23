@@ -132,6 +132,10 @@ export function createCommandSurfaceWithSchema<Ctx>(host: CommandSurfaceHost<Ctx
   const observer = commandObserver(host.observe, contextOf);
   const pages = createToolResultPages({}, {
     scopeOf: (ctx: HostContext) => resultScopeFor(host, contextOf(ctx), ctx[boundScopeKey]),
+    ownerOf: (ctx: HostContext) => {
+      const actor = host.commandInvocation?.(contextOf(ctx))?.actor;
+      return actor && JSON.stringify([actor.scope, actor.principal]);
+    },
     delegated: true,
   });
   const snapshot = commandSnapshots(
