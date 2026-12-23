@@ -136,9 +136,9 @@ export function createCmsSearchAccessPort<DB>(
         for (const key of group) {
           const row = byId.get(key.documentId);
           // The workspace is part of the key: a hit can never borrow another workspace's row.
-          if (row?.workspace_id !== key.workspaceId || !isRowLive({ row, nowIso, isLiveAt })) continue;
-          if (heldAgentSchedule({ row, hold: holds.get(key.workspaceId) })) continue;
-          if (!audienceAllows({ memberAccessJson: row.member_access_json, audiences, resolveMemberAccess })) continue;
+          if (row?.workspace_id !== key.workspaceId || !isRowLive({ row, nowIso, isLiveAt })
+            || heldAgentSchedule({ row, hold: holds.get(key.workspaceId) })
+            || !audienceAllows({ memberAccessJson: row.member_access_json, audiences, resolveMemberAccess })) continue;
           visible.add(encodeSearchKey({ key }));
         }
       }
