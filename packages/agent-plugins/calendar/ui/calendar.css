@@ -275,7 +275,8 @@
   .jini-calendar__grid:not([data-view="day"]) .jini-calendar__day { padding-inline: var(--jini-space-1, .25rem); font-size: var(--jini-font-size-xs, .75rem); }
   .jini-calendar__weekdays .jini-calendar__dow-long { display: none; }
   .jini-calendar__weekdays .jini-calendar__dow-narrow { display: inline; }
-  .jini-calendar__grid:not([data-view="day"]) button.jini-calendar__event strong { display: none; }
+  /* The leading HH:mm stays readable while the title truncates. */
+  .jini-calendar__grid:not([data-view="day"]) button.jini-calendar__event strong { font-size: .9em; font-variant-numeric: tabular-nums; }
 }
 @container (24rem < width <= 40rem) {
   .jini-calendar__grid:not([data-view="day"]) .jini-calendar__entry > .jini-calendar__resize { display: none; }
@@ -297,6 +298,5 @@
   }
   .jini-calendar__grid:not([data-view="day"]) .jini-calendar__day .jini-calendar__dow { display: inline; }
   .jini-calendar__grid:not([data-view="day"]) .jini-calendar__day[data-outside="true"]:not(:has(.jini-calendar__entry)) { display: none; }
-  .jini-calendar__grid:not([data-view="day"]) button.jini-calendar__event strong { display: inline; }
 }
 .jini-calendar__list { flex: 1; list-style: none; padding: 0; }
