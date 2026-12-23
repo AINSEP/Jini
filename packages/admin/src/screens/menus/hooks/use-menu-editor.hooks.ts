@@ -1,3 +1,4 @@
+import { useContentRefreshSubscription } from "../../../shell/hooks/use-content-refresh-subscription.hooks.js";
 import { loadFailureReason } from "../../../react/components/load-failure-reason.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Translate } from "@jini-ai/core/text";
@@ -185,6 +186,62 @@ function useMenuLoadEffect({ menuId, isNew, state, loader, navigate: currentNavi
   }, [menuId, isNew, loader, setCopyFeedback, slugEdited, setLoading, setError, attempt]);
 }
 
+interface MenuRefreshArgs extends MenuEditorDependencies {
+  menuId: string | null;
+  state: MenuEditorState;
+  isDirty: boolean;
+}
+
+function applyMenuRefresh({ editor, menu }: { editor: MenuRefreshArgs; menu: AdminMenu | null }): void {
+  const { state, isDirty, navigate, t } = editor;
+  // Some hosts return the trashed row. A slug that now resolves to another ID is also no longer this menu.
+  const available = menu && menu.status !== "trash" && menu.id === state.menu?.id;
+  if (available && menu.version === state.menu?.version) return;
+  state.setMessage(null);
+  if (isDirty) {
+    state.setError(available
+      ? t("This menu changed while you were editing. Your edits are still here. Copy them before reloading.")
+      : t("This menu is no longer available. Copy your edits before leaving."));
+    return;
+  }
+  if (!available) {
+    navigate("/menus", { replace: true });
+    return;
+  }
+  state.setError(null);
+  state.setCopyFeedback(null);
+  hydrateMenuForm({ state, menu });
+}
+
+function useMenuRefresh(editor: MenuRefreshArgs): void {
+  const latest = useRef(editor);
+  latest.current = editor;
+  const generation = useRef(0);
+  // Leaving the route or saving a new baseline supersedes any outstanding refresh.
+  useEffect(() => () => { generation.current += 1; }, [editor.menuId, editor.state.menu]);
+  const onRefresh = useCallback(async () => {
+    const { menuId, state, port, kit, t } = latest.current;
+    if (menuId === null || state.loading || !state.menu) return;
+    generation.current += 1;
+    const request = generation.current;
+    try {
+      // The URL may contain the old slug. The loaded ID still identifies a renamed menu.
+      const { menu } = await port.getMenu({ id: state.menu.id });
+      if (request !== generation.current) return;
+      // Read dirtiness at completion so typing during the fetch cannot be discarded.
+      applyMenuRefresh({ editor: latest.current, menu });
+    } catch (error) {
+      if (request !== generation.current) return;
+      if (kit.isApiError(error) && error.status === 404) {
+        applyMenuRefresh({ editor: latest.current, menu: null });
+      } else {
+        state.setError(loadFailureReason({ error, fallback: t("failed to load menu") }));
+      }
+    }
+  }, []);
+  useContentRefreshSubscription({ resource: "menus", onRefresh });
+}
+
 export function useMenuEditor(
   { menuId, dependencies: { port, navigate, t, kit, clipboard, itemIdSource = { crypto: globalThis.crypto, nowMs: Date.now, random: Math.random } } }: { menuId: string | null; dependencies: MenuEditorDependencies },
   _optional = {},
@@ -197,7 +254,8 @@ export function useMenuEditor(
   const pageChoices = useMenuPageChoices({ port, items, useFetchQuery });
   const [attempt, setAttempt] = useState(0);
   useMenuLoadEffect({ menuId, isNew, state, loader, navigate, kit }, { attempt });
-  const { confirmLeave } = useDirtyGuard<MenuFormState>({ current: { title, slug, items, mode, html }, original }, { host: window, translate: t });
+  const { confirmLeave, isDirty } = useDirtyGuard<MenuFormState>({ current: { title, slug, items, mode, html }, original }, { host: window, translate: t });
+  useMenuRefresh({ menuId, state, isDirty, port, kit, navigate, t });
   // Render-time updates let Save and Copy reject stale feedback after a route change.
   const activeMenuIdRef = useRef(menuId);
   activeMenuIdRef.current = menuId;
