@@ -36,7 +36,7 @@ export interface LiveOriginSourceDeps {
   originRegistry?: Pick<OriginRegistryPort, "canonicalOrigin">;
 }
 export interface FetchLiveUrlDeps {
-  /** Fresh workspace-scoped reads, never request Host or a caller-supplied arbitrary URL. */
+  /** Fresh workspace-scoped live addresses, including any recorded base path. */
   listKnownOrigins(): Promise<readonly string[]>;
   /** The shared guarded client with redirects disabled and a raw 1 MB ceiling. */
   httpClient: LiveHttpClient;
@@ -53,12 +53,12 @@ const REDIRECTS: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
 const NO_LIVE_ADDRESS = "fetch_live_url: this site has no known live address yet. Publish it first, or use fetch_published_page to check the local render.";
 const DEADLINE_MESSAGE = "fetch_live_url: fetching the live page exceeded 15000ms. Check the hosting service before retrying.";
 
-/** Normalizes saved URLs to origins; embedded credentials never become an allowed origin. */
-function liveOrigin({ raw }: { raw: string }, _optional = {}): string {
+/** Parses live addresses under the same origin policy used for explicit selection. */
+function liveAddress({ raw }: { raw: string }, _optional = {}): URL {
   let url: URL;
   try { url = new URL(raw); } catch { throw new ToolInputError({ message: "fetch_live_url: a saved live address is invalid. Correct the publishing address and retry." }); }
   if (url.protocol !== "https:" || url.port !== "" || url.username || url.password) throw new ToolInputError({ message: "fetch_live_url: live origins must use HTTPS on port 443 without credentials." });
-  return url.origin;
+  return url;
 }
 
 /** Reads connected + keyed peers, full-ledger publish URL projection, and the trusted configured origin. */
@@ -70,7 +70,10 @@ export async function listKnownLiveOrigins(deps: LiveOriginSourceDeps & LiveOrig
   if (historyUrls.length > 200) throw new ToolInputError({ message: "fetch_live_url: more than 200 distinct live addresses are recorded. Review the publish history before fetching." });
   urls.push(...historyUrls);
   urls.push(...await configuredLiveOrigins(deps));
-  return [...new Set(urls.map((raw) => liveOrigin({ raw })))].sort();
+  return [...new Set(urls.map((raw) => {
+    const address = liveAddress({ raw });
+    return address.origin + liveBasePath(address);
+  }))].sort();
 }
 
 /** Reads only explicitly configured trust evidence; absent verification supplies no address. */
@@ -88,21 +91,37 @@ async function configuredLiveOrigins({ originRegistry, workspaceId }: LiveOrigin
   }
 }
 
+/** One slash joins the recorded directory and the root-relative page path. */
+function liveBasePath(address: URL): string {
+  return address.pathname.replace(/\/+$/, "");
+}
+
 /** Only the origin itself is accepted for explicit selection, never a path/userinfo-bearing URL. */
 function selectOrigin({ known, requested }: { known: readonly string[]; requested: string | undefined }, _optional = {}): string {
-  const origins = [...new Set(known.map((raw) => liveOrigin({ raw })))].sort();
+  const origins = [...new Set(known)].sort();
   if (origins.length === 0) throw new ToolInputError({ message: NO_LIVE_ADDRESS });
   if (requested !== undefined) {
-    const normalized = liveOrigin({ raw: requested });
-    const explicit = new URL(requested);
-    if (explicit.pathname !== "/" || explicit.search || explicit.hash) throw new ToolInputError({ message: `fetch_live_url: origin is not a known live address. Pass one of: ${origins.join(", ")}.` });
-    if (!origins.includes(normalized)) throw new ToolInputError({ message: `fetch_live_url: origin is not a known live address. Pass one of: ${origins.join(", ")}.` });
-    return normalized;
+    const explicit = liveAddress({ raw: requested });
+    if (explicit.pathname !== "/" || explicit.search || explicit.hash || !origins.includes(explicit.origin)) {
+      throw new ToolInputError({ message: `fetch_live_url: origin is not a known live address. Pass one of: ${origins.join(", ")}.` });
+    }
+    return explicit.origin;
   }
   if (origins.length > 1) throw new ToolInputError({ message: `fetch_live_url: several live origins are known. Pass origin as one of: ${origins.join(", ")}.` });
-  const origin = origins[0];
-  if (origin === undefined) throw new ToolInputError({ message: NO_LIVE_ADDRESS });
-  return origin;
+  return origins[0]!;
+}
+
+function selectLiveAddress({ known, requested }: { known: readonly string[]; requested: string | undefined }): { origin: string; basePath: string } {
+  const addresses = known.map((raw) => liveAddress({ raw }));
+  const origin = selectOrigin({ known: addresses.map((address) => address.origin), requested });
+  // Origin-only evidence establishes trust without displacing a recorded publish directory.
+  const paths = new Set(addresses.filter((address) => address.origin === origin).map(liveBasePath));
+  paths.delete("");
+  if (paths.size > 1) {
+    throw new ToolInputError({ message: "fetch_live_url: several base paths are recorded for this origin. Review the publishing addresses before fetching." });
+  }
+  const [basePath = ""] = paths;
+  return { origin, basePath };
 }
 
 /** Reuses the local path boundary while retaining actionable errors at the assistant boundary. */
@@ -115,7 +134,7 @@ function resolveLivePath({ path, origin, reservedSegments }: { path: string; ori
 }
 
 /** Validates raw and resolved same-origin paths before URL normalization can erase traversal. */
-function redirectTarget({ location, current, origin, reservedSegments }: { location: string; current: string; origin: string; reservedSegments: ReadonlySet<string> }, _optional = {}): string | null {
+function redirectTarget({ location, current, origin, basePath, reservedSegments }: { location: string; current: string; origin: string; basePath: string; reservedSegments: ReadonlySet<string> }, _optional = {}): string | null {
   let next: URL;
   try { next = new URL(location, current); }
   catch { throw new ToolInputError({ message: "fetch_live_url: the live site returned an invalid redirect address. Check the hosting service before retrying." }); }
@@ -124,6 +143,7 @@ function redirectTarget({ location, current, origin, reservedSegments }: { locat
   const rawPath = location.replace(/^(?:[a-z][a-z0-9+.-]*:)?\/\/[^/?#]*/i, "").split("#")[0]!; // split always returns a first piece
   resolveLivePath({ path: rawPath.startsWith("/") ? rawPath : "/" + rawPath, origin, reservedSegments });
   resolveLivePath({ path: next.pathname + next.search, origin, reservedSegments });
+  if (next.pathname !== basePath && !next.pathname.startsWith(basePath + "/")) return null;
   next.hash = "";
   return next.href;
 }
@@ -146,10 +166,11 @@ export async function fetchLiveUrl(
 /** One bounded operation, including slow repositories and time between redirect hops. */
 async function fetchWithinDeadline({ deps, input, options, deadline }: { deps: FetchLiveUrlDeps; input: FetchLiveUrlInput; options: PageBodyOptions; deadline: AbortSignal }, _optional = {}): Promise<LivePageResult> {
   const started = Date.now();
-  const origin = selectOrigin({ known: await deps.listKnownOrigins(), requested: input.origin });
+  const { origin, basePath } = selectLiveAddress({ known: await deps.listKnownOrigins(), requested: input.origin });
   const path = resolveLivePath({ path: input.path, origin, reservedSegments: deps.reservedSegments });
   const rawReadCap = options.textOnly || options.find !== undefined ? MAX_MAX_BODY_BYTES : options.maxBytes ?? DEFAULT_MAX_BODY_BYTES;
-  let url = origin + path;
+  // Check both the requested site path and the actual outgoing path against the same policy.
+  let url = origin + resolveLivePath({ path: basePath + path, origin, reservedSegments: deps.reservedSegments });
   const redirects: string[] = [];
   for (;;) {
     deadline.throwIfAborted();
@@ -157,7 +178,7 @@ async function fetchWithinDeadline({ deps, input, options, deadline }: { deps: F
     const headers = pageHeaders(response);
     const location = headers.location;
     if (REDIRECTS.has(response.status) && location && redirects.length < 3) {
-      const next = redirectTarget({ location, current: url, origin, reservedSegments: deps.reservedSegments });
+      const next = redirectTarget({ location, current: url, origin, basePath, reservedSegments: deps.reservedSegments });
       if (next !== null) { redirects.push(next); url = next; continue; }
     }
     return livePageResult({ response, headers, options, url, origin, redirects });
