@@ -48,6 +48,18 @@ describe('createNoteStore', () => {
     expect(customStore.dir({ dataDir: dataDir })).toBe(join(dataDir, 'memory'));
   });
 
+  it('serializes concurrent create attempts for the same note and keeps the first body', async () => {
+    const input = { type: 'user', name: 'Preferences', body: 'first request' };
+    const results = await Promise.all([
+      store.createEntry!({ dataDir, input }),
+      store.createEntry!({ dataDir, input: { ...input, body: 'second request' } }),
+    ]);
+    expect(results).toEqual([{ kind: 'created', entry: expect.objectContaining({ body: input.body }) }, { kind: 'exists' }]);
+    const id = store.deriveId(input);
+    expect(await store.readEntry({ dataDir, id })).toMatchObject({ body: input.body });
+    expect(changes.filter(({ kind }) => kind === 'upsert')).toHaveLength(1);
+  });
+
   describe('deriveId', () => {
     it('slugifies the name under the type prefix', () => {
       expect(store.deriveId({ type: 'user', name: 'My Role!' })).toBe('user_my_role');
