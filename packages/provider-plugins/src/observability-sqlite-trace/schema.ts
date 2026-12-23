@@ -6,6 +6,33 @@ const TABLES = ['runs', 'turns', 'tool_calls', 'spans', 'errors', 'resource_samp
 class UnsupportedTraceSchemaError extends RangeError {
   readonly code = 'sqlite_trace_unsupported_schema' as const;
 }
+class NotATraceFileError extends Error {
+  readonly code = 'sqlite_trace_not_a_trace_file' as const;
+}
+
+/** One row: how many tables the file holds, and how many of them are the trace store's own. Each of
+ * its tables, in every version, has a `scenario` column, which tells them from an application's
+ * `errors` or `tool_calls`. */
+export const TRACE_FILE_SQL = `SELECT count(*) AS tables,
+  sum(name IN (${TABLES.map(table => `'${table}'`).join(', ')})
+    AND EXISTS (SELECT 1 FROM pragma_table_info(held.name) WHERE name = 'scenario')) AS own
+  FROM sqlite_schema AS held WHERE type = 'table' AND name NOT LIKE 'sqlite~_%' ESCAPE '~'`;
+
+/** Refuse some other program's database before anything is written to it. An empty file passes. */
+export function validateTraceFile(row: unknown): void {
+  const { tables, own } = (row ?? {}) as { tables?: unknown; own?: unknown };
+  if (Number(tables ?? 0) > 0 && Number(own ?? 0) === 0) {
+    throw new NotATraceFileError('The file holds tables and none of them is a trace table.');
+  }
+}
+
+/** The same refusal through the store's driver. A host's own opener reaches only this one. */
+export async function assertTraceFile({ db }: { db: SqliteTraceDatabase }): Promise<void> {
+  // Set first: another connection may hold the lock while this one reads the table list.
+  await db.exec({ sql: 'PRAGMA busy_timeout = 5000' });
+  validateTraceFile((await db.query({ sql: TRACE_FILE_SQL }))[0]);
+}
+
 /** Five tables, one per trace concept; every one carries the tag columns. */
 const SCHEMA_V1: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS runs (app TEXT NOT NULL, scenario TEXT NOT NULL, "commit" TEXT NOT NULL, trace_id TEXT NOT NULL,

@@ -15,7 +15,7 @@ import { defaultTraceRetention, readSqliteTraceConfiguration, type SqliteTraceSe
 import type { TraceErrorText } from './error-evidence.js';
 import { fatalOf } from './fatal.js';
 import type { LaunchOptions } from './launch.js';
-import { adaptTraceDriver, enableTraceWal } from './node-database.js';
+import { adaptTraceDriver, checkPendingWal, enableTraceWal } from './node-database.js';
 import { createSqliteTraceObservabilityPort } from './observability-port.js';
 import { createSqliteTraceStore } from './store.js';
 import { createTraceObservabilityReader } from './observability-reader.js';
@@ -123,6 +123,7 @@ function openLocalTrace(
       ...(retention === false ? {} : { retention: settings.retention ?? defaultTraceRetention }),
       open: ({ path: tracePath }) => {
         mkdirSync(dirname(tracePath), { recursive: true, mode: 0o700 });
+        checkPendingWal({ path: tracePath, openReader: () => new Database(tracePath, { readonly: true, timeout: 5000 }) });
         const db = new Database(tracePath, { timeout: 5000 });
         enableTraceWal(db);
         return adaptTraceDriver({

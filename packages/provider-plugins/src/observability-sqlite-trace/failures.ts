@@ -47,6 +47,9 @@ const operations: Record<Phase, string> = {
   close: 'close the database',
 };
 
+const NOT_A_TRACE_FILE = 'sqlite_trace_not_a_trace_file';
+const NOT_A_TRACE_FILE_TEXT = `SQLite trace refused the file: it holds tables but none of the trace store's own, so it looks like another database. No trace table was added. Set the trace path to a new file or to an existing trace file (code ${NOT_A_TRACE_FILE}).`;
+
 function resultCode(error: unknown): string | number {
   // The Node adapter keeps the primary failure first if rollback fails too.
   const primary: unknown = error instanceof AggregateError ? error.errors[0] : error;
@@ -55,7 +58,8 @@ function resultCode(error: unknown): string | number {
   const numeric = errcode ?? code;
   if (typeof numeric === 'number' && Number.isSafeInteger(numeric) && numeric >= 0) return numeric;
   // Allow driver result identifiers and the provider's own fixed schema refusal.
-  if (typeof code === 'string' && /^(?:SQLITE_[A-Z0-9_]{1,64}|ERR_SQLITE_ERROR|sqlite_trace_unsupported_schema)$/.test(code)) return code;
+  // The refusal of a file that is not a trace is the provider's own too.
+  if (typeof code === 'string' && /^(?:SQLITE_[A-Z0-9_]{1,64}|ERR_SQLITE_ERROR|sqlite_trace_unsupported_schema|sqlite_trace_not_a_trace_file)$/.test(code)) return code;
   return 'unavailable';
 }
 
@@ -66,17 +70,26 @@ function resultKind(code: string | number): SqliteTraceFailureKind | undefined {
 }
 
 export class SqliteTraceFailure extends Error implements SqliteTraceFailureFields {
-  readonly code: `sqlite_trace_${Phase}_failed`;
+  readonly code: `sqlite_trace_${Phase}_failed` | typeof NOT_A_TRACE_FILE;
   readonly kind: SqliteTraceFailureKind;
   readonly 'db.sqlite.error_code': string | number;
 
   constructor(phase: Phase, error: unknown, dropped = false) {
     const code = resultCode(error);
+    const dropNote = dropped ? ' The batch was dropped.' : '';
+    // This refusal keeps its own code and says what to do, whichever phase met it.
+    if (code === NOT_A_TRACE_FILE) {
+      super(NOT_A_TRACE_FILE_TEXT + dropNote);
+      this.code = NOT_A_TRACE_FILE;
+      this.kind = 'migration_failed';
+      this['db.sqlite.error_code'] = code;
+      return;
+    }
     // The default opener can now detect an unsupported schema before the migration starts.
     const failurePhase = code === 'sqlite_trace_unsupported_schema' ? 'migration' : phase;
     // A recognized database condition is more informative than the migration phase alone.
     const kind = resultKind(code) ?? (failurePhase === 'migration' ? 'migration_failed' : 'unknown');
-    super(`SQLite trace could not ${operations[failurePhase]}: ${descriptions[kind]} (code ${code}).${dropped ? ' The batch was dropped.' : ''}`);
+    super(`SQLite trace could not ${operations[failurePhase]}: ${descriptions[kind]} (code ${code}).${dropNote}`);
     this.code = `sqlite_trace_${failurePhase}_failed`;
     this.kind = kind;
     this['db.sqlite.error_code'] = code;

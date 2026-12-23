@@ -446,6 +446,12 @@ original value in the diagnostic. A known SQLite condition takes precedence over
 is `unavailable`. The provider's own unsupported-schema error uses
 `sqlite_trace_unsupported_schema`. Diagnostics omit SQL and raw driver messages.
 
+The trace needs a file of its own. One that already holds tables, none of them the
+trace store's, is refused with `sqlite_trace_not_a_trace_file` before any migration,
+index or retention, and the packaged openers leave its journal mode alone. A host's
+own `open` may already have switched it to WAL. An empty file, a new one and a
+trace file from any earlier version open as before.
+
 Pass `failureObservability` to either factory or to `openSqliteTrace` to attach
 the same fields to `sqlite.trace.incident` spans and incident reports, and to
 `sqlite.trace.shutdown` when a writer encountered a failure. The shutdown span

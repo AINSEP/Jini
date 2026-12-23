@@ -20,7 +20,7 @@ import { reportedErrorFacts } from './error-facts.js';
 import { createSignalSink } from './signal-sink.js';
 import { removeSignalRows } from './signal-tables.js';
 import { createLaunchRecorder, currentLaunchId, label, pruneLaunches, type LaunchOptions, type LaunchRecorder } from './launch.js';
-import { migrate } from './schema.js';
+import { assertTraceFile, migrate } from './schema.js';
 import { createWriteQueue } from './write-queue.js';
 import type { TraceErrorText } from './error-evidence.js';
 import { createTraceIdentifiers } from './identifiers.js';
@@ -120,6 +120,8 @@ async function openDatabase({ options, report, launch }: { options: DatabaseOpti
   const db = await connectDatabase(options);
   try {
     await serializeTraceAccess(db, async () => {
+      // A host may have named its application database. Refuse it before the first write.
+      await assertTraceFile({ db });
       // SQLite can enable incremental page reclamation before the first table is written.
       if (options.retention !== undefined) await db.exec({ sql: 'PRAGMA auto_vacuum = INCREMENTAL' });
       await migrate({ db });

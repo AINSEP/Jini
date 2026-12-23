@@ -2,7 +2,8 @@ import { createConsoleLogger } from '@jini-ai/core/primitives';
 import type { SqliteTraceDatabase, SqliteTraceRow, SqlValue } from './contract.js';
 import { Worker } from 'node:worker_threads';
 import type { DatabaseSync } from 'node:sqlite';
-import { validateTraceSchemaVersion } from './schema.js';
+import { existsSync } from 'node:fs';
+import { TRACE_FILE_SQL, validateTraceFile, validateTraceSchemaVersion } from './schema.js';
 
 type TraceConnection = Pick<DatabaseSync, 'exec' | 'close'> & {
   prepare(sql: string): { get(): { user_version?: unknown } | undefined };
@@ -13,10 +14,33 @@ export function checkTraceSchema(db: { prepare(sql: string): { get(): unknown } 
   validateTraceSchemaVersion(row?.user_version);
 }
 
+export function checkTraceFile(db: { prepare(sql: string): { get(): unknown } }): void {
+  validateTraceFile(db.prepare(TRACE_FILE_SQL).get());
+}
+
+/** Closing a writable handle can checkpoint a pending WAL and change an unsupported file. So a file
+ * with one is checked through a read-only connection before any writable one opens it. */
+export function checkPendingWal(
+  { path, openReader }: { path: string; openReader: () => { prepare(sql: string): { get(): unknown }; close(): unknown } },
+  { validateSchema = true }: { validateSchema?: boolean } = {},
+): void {
+  // A leftover WAL with no database beside it has nothing to protect.
+  if (!existsSync(`${path}-wal`) || !existsSync(path)) return;
+  const reader = openReader();
+  try {
+    checkTraceFile(reader);
+    if (validateSchema) checkTraceSchema(reader);
+  } finally {
+    reader.close();
+  }
+}
+
 /** Turn on WAL before returning an open database to the trace provider. */
 export function enableTraceWal(db: TraceConnection, { validateSchema = true }: { validateSchema?: boolean } = {}): void {
   try {
     // Switching journal modes writes to the file header, so refuse unsupported schemas first.
+    // Another program's database is refused even when the schema check is left to the provider.
+    checkTraceFile(db);
     if (validateSchema) checkTraceSchema(db);
     db.exec('PRAGMA journal_mode = WAL');
   } catch (error) {
