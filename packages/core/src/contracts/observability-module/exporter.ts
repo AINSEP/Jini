@@ -50,6 +50,9 @@ export interface ExportedSpan extends ExportedRecordBase {
   readonly outcome: string;
   readonly failed: boolean;
   readonly errorCode: string | null;
+  /** A failed model turn, tool call or agent run: its error text, masked, at most 8,192 characters.
+   * Absent while the app saves no error text, or there is none. */
+  readonly errorMessage?: string;
   /** Which agent or command-line tool ran it. Present on all AI work, whatever `AiExportFields` says. */
   readonly agentId?: string;
   readonly ai?: ExportedAiDetails;

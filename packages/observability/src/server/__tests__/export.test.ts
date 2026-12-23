@@ -129,6 +129,29 @@ describe('export', () => {
     expect(JSON.stringify(sent)).not.toContain('jane');
   });
 
+  it('sends the masked message of a failed model turn and tool call, and never a result', async () => {
+    const sent: ExportedRecord[] = [];
+    const subject = setup(async batch => { sent.push(...batch); });
+    const turn = {
+      kind: 'model_turn', traceId: 'trace', turnId: 'turn', index: 0, startedAt: 1, endedAt: 2, model: null,
+      usage: null, errorCode: null, error: 'refused for jane.roe@example.com',
+    };
+    const tool = { kind: 'tool_call', traceId: 'trace', toolCallId: 'call', name: 'read', startedAt: 1, endedAt: 2 };
+    for (const event of [
+      { kind: 'run_started', traceId: 'trace', runId: 'run', at: 1, agentId: 'agent' }, turn,
+      { ...tool, isError: true, errorClass: null, errorText: 'no such file' },
+      { ...tool, isError: false, errorClass: null, output: { chars: 7, text: 'private' } },
+      { kind: 'run_finished', traceId: 'trace', at: 3, outcome: 'failed', error: { message: 'refused again', code: null } },
+    ]) subject.server.recorder.aiTraceSink.record(event as never);
+    await subject.server.close();
+    // The turn already reported the run's failure, so the run adds no fourth record.
+    expect(sent.map(record => (record.kind === 'span' ? record.errorMessage : null))).toEqual([
+      expect.stringContaining('refused for'), 'no such file', undefined,
+    ]);
+    expect(JSON.stringify(sent)).not.toContain('jane');
+    expect(JSON.stringify(sent)).not.toContain('private');
+  });
+
   it('sends no error text for an app that saves none', async () => {
     const sent: ExportedRecord[] = [];
     const subject = setup(async batch => { sent.push(...batch); }, on(), { errorText: 'type' });

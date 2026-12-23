@@ -257,10 +257,15 @@ own databases.
 
 - the text of prompts, replies, reasoning, tool input and tool results (only character
   counts, and byte counts for tools)
-- model and run error messages (the words `model_error` and `run_error` are stored instead)
+- model, tool and run error messages, when `errorText` is `type` (the words `model_error` and
+  `run_error` are stored instead)
 - the `run.failure` incident
 - SQL text and bound values
 - an outbound call's path, query string and user info
+
+Error text is separate from capture. While `errorText` is `redacted` (the default), a failed
+model turn, tool call or run keeps its masked message at every capture level, including `off`. A
+failed tool's message is error text, so it is kept; a successful tool's result is not.
 
 **Stored**, on every row with its `app`, `scenario` and `commit`:
 

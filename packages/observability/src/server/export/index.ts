@@ -53,7 +53,7 @@ export function createServerExport(
     port: port => createExportingPort({ port, sink: pipeline, text: required.text }),
     // The fan-out keeps one destination's throw from the others, so the store's is reported.
     aiTraceSink: sink => createFanOutAiTraceSink(
-      { sinks: [sink, createExportingAiTraceSink({ sink: pipeline })] },
+      { sinks: [sink, createExportingAiTraceSink({ sink: pipeline, text: required.text })] },
       optional.onFailure === undefined ? {} : { onSinkError: optional.onFailure },
     ),
     crashImported: crash => sendImportedCrash(pipeline, required.text, crash),

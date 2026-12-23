@@ -2,7 +2,7 @@
  * exactly what it saw before; the export record is built from the closed field lists. */
 import type { ErrorReport, ObservabilityPort, TraceIds, TrackerScope } from '@jini-ai/core/contracts/observability';
 import type { AiExportFields } from '@jini-ai/core/contracts/observability-module';
-import { exportedThrownText, type ExportErrorText } from './error-text.js';
+import { exportedThrownText, spanErrorMessage, type ExportErrorText } from './error-text.js';
 import { safeName, safeRoute } from './names.js';
 import type { ExportSink } from './pipeline.js';
 import {
@@ -99,11 +99,12 @@ function outboundPort(port: ObservabilityPort, sink: ExportSink): Wrapped['track
 }
 
 /** Cost is in the usage the app reports and is not copied. Which agent ran is sent on all AI work. */
-function agentPort(port: ObservabilityPort, sink: ExportSink): Wrapped['trackAgentRun'] {
+function agentPort({ port, sink, text }: ExportingPortDependencies): Wrapped['trackAgentRun'] {
   return (input, options) => exported({ port, sink, tracker: port.trackAgentRun(input, options),
     settle: ({ status, error, usage }, allowed) => ({
       operation: 'agent.run', name: 'agent.run', outcome: status,
       failed: status === 'failed' || status === 'interrupted', errorCode: spanErrorCode(error),
+      ...spanErrorMessage(text, { error }),
       agentId: safeName(options?.agentName),
       ai: usage === undefined ? undefined : aiDetails(allowed, {
         usage: { ...(usage.inputTokens === undefined ? {} : { inputTokens: usage.inputTokens }),
@@ -164,7 +165,7 @@ export function createExportingPort(required: ExportingPortDependencies): Observ
     trackRequest: requestPort(port, sink),
     trackDbQuery: databasePort(port, sink),
     trackOutboundCall: outboundPort(port, sink),
-    trackAgentRun: agentPort(port, sink),
+    trackAgentRun: agentPort(required),
     trackOperation: operationPort(port, sink),
     metric: (input, options = {}) => {
       safely(() => {

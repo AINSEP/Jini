@@ -39,12 +39,17 @@ describe('SQLite run evidence', () => {
     recorder.start({});
     recorder.observe({ type: 'status', label: 'requesting', model: 'changed' });
     recorder.observe({ type: 'tool_use', name: 'read', id: 'call' });
-    recorder.observe({ type: 'tool_result', toolUseId: 'call', isError: true, content: 'private' });
+    recorder.observe({ type: 'tool_result', toolUseId: 'call', isError: true, content: 'ENOENT: no such file' });
+    recorder.observe({ type: 'tool_use', name: 'read', id: 'good' });
+    recorder.observe({ type: 'tool_result', toolUseId: 'good', isError: false, content: 'private' });
     recorder.finish({ outcome: 'succeeded' });
     await store.flush({});
     const timeline = await readTraceTimeline({ db, by: { runId: 'run' } });
     expect(timeline.run).toMatchObject([{ model: 'launch', outcome: 'succeeded', summary: 'succeeded_with_tool_errors', tool_errors: 1 }]);
     expect(JSON.stringify(timeline)).not.toContain('private');
+    // A failed call's text is error text, so it is kept; a successful result is not.
+    expect(await db.query({ sql: 'SELECT output_text FROM tool_calls ORDER BY is_error DESC' }))
+      .toEqual([{ output_text: 'ENOENT: no such file' }, { output_text: null }]);
   });
 });
 
@@ -60,6 +65,9 @@ it.each(['full', 'metadata', 'off'] as const)('writes one correlated failure inc
   const timeline = await readTraceTimeline({ db, by: { runId: 'run' } });
   const errors = timeline.events.filter(event => event.kind === 'error');
   expect(JSON.stringify(timeline)).not.toContain('secret-value');
+  // The run keeps what failed, masked, at every capture level.
+  expect(await db.query({ sql: 'SELECT error_message FROM runs' }))
+    .toEqual([{ error_message: 'Refused [REDACTED:exact_secret]' }]);
   if (capture !== 'full') {
     expect(errors).toEqual([]);
     expect(JSON.stringify(timeline)).not.toContain('stderr from process');

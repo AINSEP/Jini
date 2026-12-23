@@ -125,6 +125,13 @@ function capture({ c, text }: { c: RecorderCtx; text: string | null | undefined 
   return captureText({ text }, c.captureOptions);
 }
 
+/** Error text is not captured content: a destination that keeps it gets it masked at every capture
+ * level. `null` when none does, or there is no text. */
+function keptErrorText(c: RecorderCtx, { text }: { text: string | null | undefined }): string | null {
+  if (c.sink.keepsErrorText !== true || !text) return null;
+  return captureText({ text }, { ...c.captureOptions, mode: 'full' })?.text ?? null;
+}
+
 /** Streamed text: `full` redacts the kept text; other modes report the count without having kept it. */
 function captureStreamed({ c, text, chars }: { c: RecorderCtx; text: string; chars: number }) {
   if (chars === 0 || c.captureOptions.mode === 'off') return null;
@@ -231,7 +238,7 @@ function closeTurn(c: RecorderCtx): void {
   const usage = open.usage;
   const { costUsd, costSource } = resolveCost({ c, usage, reported: open.reportedCost });
   const errorContent = capture({ c, text: open.error });
-  record(c, { kind: 'model_turn', traceId: c.traceId, turnId: open.id, toolCallCount: open.toolCallCount, index: open.index, startedAt: open.startedAt, endedAt, model: c.model, input: open.index === 0 ? capture({ c, text: c.runInput }) : null, output: captureStreamed({ c, text: open.output, chars: open.outputChars }), reasoning: captureStreamed({ c, text: open.reasoning, chars: open.reasoningChars }), usage, costUsd, costSource, ttftMs: ttftOf(open), stopReason: open.stopReason, error: open.error === null ? null : errorContent?.text ?? 'model_error', errorContent, errorCode: safeCode(c, { code: open.errorCode }) });
+  record(c, { kind: 'model_turn', traceId: c.traceId, turnId: open.id, toolCallCount: open.toolCallCount, index: open.index, startedAt: open.startedAt, endedAt, model: c.model, input: open.index === 0 ? capture({ c, text: c.runInput }) : null, output: captureStreamed({ c, text: open.output, chars: open.outputChars }), reasoning: captureStreamed({ c, text: open.reasoning, chars: open.reasoningChars }), usage, costUsd, costSource, ttftMs: ttftOf(open), stopReason: open.stopReason, error: open.error === null ? null : errorContent?.text ?? keptErrorText(c, { text: open.error }) ?? 'model_error', errorContent, errorCode: safeCode(c, { code: open.errorCode }) });
   addToTotals({ c, usage, costUsd });
   c.turn = null;
   c.lastBoundary = endedAt;
@@ -263,6 +270,12 @@ function mediaSummary({ media }: { media: unknown }): { imageCount: number; imag
   return imageCount === 0 ? undefined : { imageCount, imageBytes };
 }
 
+/** A failed tool's result is its error text. A successful one's result stays a captured result. */
+function toolErrorText(c: RecorderCtx, { content, isError }: { content: string | null; isError: boolean }): { errorText?: string } {
+  const errorText = isError ? keptErrorText(c, { text: content }) : null;
+  return errorText === null ? {} : { errorText };
+}
+
 // Keep the terminal marker separate from tool success and failure.
 function abandonedEvidence({ abandoned }: { abandoned?: true }): { abandoned?: true } {
   return abandoned === true ? { abandoned } : {};
@@ -287,7 +300,7 @@ function emitTool(c: RecorderCtx, { tool, result }: { tool: PendingTool; result:
   record(c, { kind: 'tool_call', traceId: c.traceId, toolCallId: tool.id, turnId: tool.turnId,
     ...abandonedEvidence(result),
     ...(tool.bridgeToolUseId ? { bridgeToolUseId: tool.bridgeToolUseId } : {}),
-    ...(tool.delegatedToolUseId ? { delegatedToolUseId: tool.delegatedToolUseId } : {}), name: tool.name, input: capture({ c, text: stringifyForCapture({ value: tool.input }) }), output: capture({ c, text: result.content }), isError: result.isError, errorClass, ...(failureStage ? { failureStage } : {}), startedAt: tool.startedAt, endedAt: result.endedAt, ...media });
+    ...(tool.delegatedToolUseId ? { delegatedToolUseId: tool.delegatedToolUseId } : {}), name: tool.name, input: capture({ c, text: stringifyForCapture({ value: tool.input }) }), output: capture({ c, text: result.content }), isError: result.isError, errorClass, ...toolErrorText(c, result), ...(failureStage ? { failureStage } : {}), startedAt: tool.startedAt, endedAt: result.endedAt, ...media });
 }
 
 function onStatus(c: RecorderCtx, event: AgentEvent): void {
@@ -415,7 +428,7 @@ function runError(c: RecorderCtx, { outcome, error }: { outcome: AiRunOutcome; e
   const message = error?.message ?? (outcome === 'failed' ? c.lastError : null);
   if (!message) return null;
   const content = capture({ c, text: message });
-  return { message: content?.text ?? 'run_error', code: safeCode(c, { code: error?.code ?? c.lastErrorCode }), content };
+  return { message: content?.text ?? keptErrorText(c, { text: message }) ?? 'run_error', code: safeCode(c, { code: error?.code ?? c.lastErrorCode }), content };
 }
 
 /** Keep the captured error and its redaction policy. An exit without a stream error
@@ -447,6 +460,15 @@ function traceError(c: RecorderCtx, terminal: ReturnType<typeof terminalError>, 
   };
 }
 
+/** A run that only its failure record explains: that record's own message, where errors are kept. */
+function withFailureText(c: RecorderCtx, terminal: ReturnType<typeof terminalError>, failure: FailureRecord | undefined): ReturnType<typeof terminalError> {
+  if (terminal !== null && terminal.message !== 'run_error') return terminal;
+  const message = keptErrorText(c, { text: failure?.vendorMessage });
+  if (message === null) return terminal;
+  const unexplained = terminal ?? { code: safeCode(c, { code: failure?.code ?? null }), content: null };
+  return { ...unexplained, message };
+}
+
 function finishRun({ c, outcome }: { c: RecorderCtx; outcome: AiRunOutcome }, { error = null, fallbackErrorCode = null, failure = c.lastFailure }: { failure?: FailureRecord | undefined; error?: RunError; fallbackErrorCode?: string | null } = {}): void {
   if (c.finished) return;
   if (!c.started) startRun(c, {});
@@ -454,7 +476,8 @@ function finishRun({ c, outcome }: { c: RecorderCtx; outcome: AiRunOutcome }, { 
   c.finished = true;
   const terminal = terminalError(c, { outcome, error, fallbackErrorCode });
   const evidence = outcome === 'failed' ? capturedFailure(c, failure) : undefined;
-  const result = traceError(c, terminal, evidence);
+  const explained = outcome === 'failed' ? withFailureText(c, terminal, failure) : terminal;
+  const result = traceError(c, explained, evidence);
   record(c, { kind: 'run_finished', traceId: c.traceId, at: c.now(), outcome, error: result, totals: { ...c.totals } });
 }
 

@@ -1,11 +1,13 @@
 import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import type { SqliteTraceStore } from './store.js';
 
-/** The AI trace sink over the plugin's own file. `capture` is the policy requested from the recorder. */
+/** The AI trace sink over the plugin's own file. `capture` is the policy requested from the recorder;
+ * error text is asked for separately, so a failure keeps its message at every capture level. */
 export function createSqliteAiTraceSink(required: { readonly store: SqliteTraceStore }, _optional: Record<string, never> = {}): AiTraceSink {
   const { store } = required;
   return {
     capture: store.capture,
+    keepsErrorText: store.errorText === 'redacted',
     record: (event) => store.recordAiTrace({ event }),
     turnStarted: input => store.turnStarted(input),
     recordPayload: (input) => store.recordTurnPayload(input),

@@ -45,18 +45,28 @@ function attributes(listed: Readonly<Record<string, unknown>>): Attributes {
   }));
 }
 
+const masked = (text: string | null | undefined): string | undefined => (typeof text === 'string' ? redactErrorText({ text }) : undefined);
+
 const common = (record: ExportedRecordBase) => ({ 'app.version': record.appVersion, 'process.role': record.role });
 
 function spanAttributes(record: ExportedSpan): Attributes {
   const usage = record.ai?.usage;
   return attributes({
     ...common(record), operation: record.operation, outcome: record.outcome, failed: record.failed,
-    'error.code': record.errorCode, agentId: record.agentId, provider: record.ai?.provider, model: record.ai?.model,
+    'error.code': record.errorCode, 'error.message': masked(record.errorMessage), agentId: record.agentId, provider: record.ai?.provider, model: record.ai?.model,
     toolName: record.ai?.toolName,
     'gen_ai.usage.input_tokens': usage?.inputTokens, 'gen_ai.usage.output_tokens': usage?.outputTokens,
     'gen_ai.usage.cache_read_tokens': usage?.cacheReadTokens, 'gen_ai.usage.cache_write_tokens': usage?.cacheWriteTokens,
     'gen_ai.usage.reasoning_tokens': usage?.reasoningTokens,
   });
+}
+
+function spanStatus(record: ExportedSpan) {
+  const message = masked(record.errorMessage);
+  return {
+    code: record.failed ? SpanStatusCode.ERROR : SpanStatusCode.UNSET,
+    ...(record.failed && message !== undefined ? { message } : {}),
+  };
 }
 
 function span(record: ExportedSpan, resource: Resource): ReadableSpan {
@@ -65,7 +75,7 @@ function span(record: ExportedSpan, resource: Resource): ReadableSpan {
     name: redactSecrets({ input: record.name }), kind: SpanKind.INTERNAL, spanContext: () => context(record.spanId),
     ...(record.parentSpanId === null ? {} : { parentSpanContext: context(record.parentSpanId) }),
     startTime: time(record.at), endTime: time(record.at + record.durationMs), duration: time(record.durationMs),
-    status: { code: record.failed ? SpanStatusCode.ERROR : SpanStatusCode.UNSET },
+    status: spanStatus(record),
     attributes: spanAttributes(record), links: [], events: [], ended: true, resource, instrumentationScope: SCOPE,
     droppedAttributesCount: 0, droppedEventsCount: 0, droppedLinksCount: 0,
   };
@@ -93,8 +103,6 @@ function metric(record: ExportedMetric) {
     ? { ...shared, dataPointType: DataPointType.SUM, isMonotonic: value >= 0, dataPoints }
     : { ...shared, dataPointType: DataPointType.GAUGE, dataPoints };
 }
-
-const masked = (text: string | null): string | undefined => (text === null ? undefined : redactErrorText({ text }));
 
 /** An error is a log record holding the OpenTelemetry exception attributes. */
 function log(record: ExportedError, resource: Resource) {

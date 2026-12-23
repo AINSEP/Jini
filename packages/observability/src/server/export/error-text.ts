@@ -17,3 +17,10 @@ export function exportedThrownText(text: ExportErrorText, { error, exactSecrets 
   if (!text.saved()) return { message: null, stack: null };
   return redactThrownText({ error }, { homeDir: text.homeDir, exactSecrets: [...text.exactSecrets, ...exactSecrets] });
 }
+
+/** A failed span's own message, under the same rules. The recorder's bare labels are not messages. */
+export function spanErrorMessage(text: ExportErrorText, { error }: { readonly error: unknown }): { errorMessage?: string } {
+  if (error === undefined || error === null || error === 'model_error' || error === 'run_error') return {};
+  const { message } = exportedThrownText(text, { error });
+  return message === null ? {} : { errorMessage: message };
+}

@@ -72,6 +72,7 @@ export function spanRecord(base: ExportedRecordBase, fields: SpanFields): Export
     kind: 'span', at: base.at, appVersion: base.appVersion, role: base.role,
     traceId: fields.traceId, spanId: fields.spanId, parentSpanId: fields.parentSpanId,
     operation: fields.operation, name: fields.name,
+    ...(fields.errorMessage === undefined ? {} : { errorMessage: fields.errorMessage }),
     durationMs: Number.isFinite(durationMs) ? Math.max(0, Math.round(durationMs)) : 0,
     outcome: fields.outcome, failed: fields.failed, errorCode: fields.errorCode,
     ...(agentId === undefined ? {} : { agentId }),
