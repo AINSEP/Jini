@@ -1,4 +1,4 @@
-import { once } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 import { createServer, request as sendHttp } from 'node:http';
 import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
@@ -91,13 +91,15 @@ it('aborts the replayed request on disconnect after garbage collection', async (
   try { collect = runInNewContext('gc') as () => void; }
   finally { setFlagsFromString('--no-expose_gc'); }
 
-  const started = Promise.withResolvers<void>();
-  const aborted = Promise.withResolvers<void>();
-  const timeout = AbortSignal.timeout(3_000);
+  const events = new EventEmitter();
+  const started = once(events, 'started');
+  const aborted = once(events, 'aborted').then(() => 'disconnected');
+  const timeout = once(AbortSignal.timeout(3_000), 'abort').then(() => 'timeout');
+  const outcome = Promise.race([aborted, timeout]);
   const server = createServer(createNodeMcpHttpHandler(async request => {
-    request.signal.addEventListener('abort', () => aborted.resolve(), { once: true });
-    started.resolve();
-    await Promise.race([aborted.promise, once(timeout, 'abort')]);
+    request.signal.addEventListener('abort', () => events.emit('aborted'), { once: true });
+    events.emit('started');
+    await outcome;
     return new Response();
   }, { bodyLimit: 8 }));
   server.listen(0, '127.0.0.1');
@@ -108,12 +110,11 @@ it('aborts the replayed request on disconnect after garbage collection', async (
     const client = sendHttp({ hostname: '127.0.0.1', port: address.port, method: 'POST' });
     client.on('error', () => {});
     client.end('{}');
-    await started.promise;
+    await started;
     await new Promise<void>(resolve => setImmediate(resolve));
     collect();
     client.destroy();
-    const result = await Promise.race([aborted.promise.then(() => 'disconnected'), once(timeout, 'abort').then(() => 'timeout')]);
-    expect(result).toBe('disconnected');
+    expect(await outcome).toBe('disconnected');
   } finally {
     server.closeAllConnections();
     await new Promise<void>(resolve => server.close(() => resolve()));
