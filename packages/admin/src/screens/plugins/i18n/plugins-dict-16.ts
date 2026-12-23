@@ -147,6 +147,8 @@ export const PLUGINS_DICT_PART_16: Record<string, Record<string, string>> = {
     "This package ships with {productName} — it can't be deleted outright, only turned off.": "Bu paket {productName} ile birlikte gelir — tamamen silinemez, yalnızca kapatılabilir.",
     "Its skills stop reaching the assistant on the next run. The package stays on disk and can be enabled again.": "Becerileri sonraki çalıştırmada asistana ulaşmayı bırakır. Paket diskte kalır ve yeniden etkinleştirilebilir.",
     "Turn off": "Devre dışı bırak",
+    "Turn off {name}?": "{name} kapatılsın mı?",
+    "Disable {name} for this site?": "{name} bu sitede devre dışı bırakılsın mı?",
     "Move to trash": "Çöp Kutusu'na taşı",
     "This plugin is already in the Trash. Restore or delete it there first.": "Bu eklenti zaten Çöp Kutusu'nda. Önce oradan geri yükleyin veya silin.",
     "This removes it for all workspaces on this site. You can restore it from the Trash for 60 days.": "Bu işlem eklentiyi bu sitedeki tüm çalışma alanlarından kaldırır. Eklentiyi 60 gün boyunca Çöp Kutusu'ndan geri yükleyebilirsiniz.",

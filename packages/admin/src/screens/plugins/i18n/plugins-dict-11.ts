@@ -147,6 +147,8 @@ export const PLUGINS_DICT_PART_11: Record<string, Record<string, string>> = {
     "This package ships with {productName} — it can't be deleted outright, only turned off.": "이 패키지는 {productName}와 함께 제공되므로 완전히 삭제할 수 없고 끌 수만 있습니다.",
     "Its skills stop reaching the assistant on the next run. The package stays on disk and can be enabled again.": "다음 실행부터 해당 스킬이 어시스턴트에 전달되지 않습니다. 패키지는 디스크에 남아 다시 활성화할 수 있습니다.",
     "Turn off": "사용 안 함",
+    "Turn off {name}?": "{name}을(를) 끌까요?",
+    "Disable {name} for this site?": "이 사이트에서 {name}을(를) 사용 안 함으로 설정할까요?",
     "Move to trash": "휴지통으로 이동",
     "This plugin is already in the Trash. Restore or delete it there first.": "이 플러그인은 이미 휴지통에 있습니다. 먼저 휴지통에서 복원하거나 삭제하세요.",
     "This removes it for all workspaces on this site. You can restore it from the Trash for 60 days.": "이 사이트의 모든 워크스페이스에서 제거됩니다. 60일 동안 휴지통에서 복원할 수 있습니다.",

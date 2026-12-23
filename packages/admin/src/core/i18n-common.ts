@@ -298,9 +298,34 @@ const LOAD_FAILURE_I18N: Record<string, Record<string, string>> = {
   "bn": {"Try again": "আবার চেষ্টা করুন", "Trying again…": "আবার চেষ্টা করা হচ্ছে…", "Could not load posts.": "পোস্ট লোড করা যায়নি।", "Could not load pages.": "পেজ লোড করা যায়নি।", "Could not load this page.": "এই পেজটি লোড করা যায়নি।", "Could not load media.": "মিডিয়া লোড করা যায়নি।", "Could not load content types.": "কন্টেন্টের ধরন লোড করা যায়নি।", "Could not load entries.": "এন্ট্রি লোড করা যায়নি।", "Could not load cookie consent.": "কুকি সম্মতি লোড করা যায়নি।", "Could not load plugins.": "প্লাগইন লোড করা যায়নি।", "Could not load taxonomies.": "ট্যাক্সোনমি লোড করা যায়নি।", "Could not load menus.": "মেনু লোড করা যায়নি।", "Could not load this menu.": "এই মেনু লোড করা যায়নি।", "Could not load analytics.": "অ্যানালিটিক্স লোড করা যায়নি।", "Could not load the database timeline.": "ডেটাবেস টাইমলাইন লোড করা যায়নি।", "Could not check readiness.": "প্রস্তুতি যাচাই করা যায়নি।", "Could not load saved settings.": "সংরক্ষিত সেটিংস লোড করা যায়নি।", "Could not load Comments.": "মন্তব্য পেজ লোড করা যায়নি।", "Could not load comments.": "মন্তব্য লোড করা যায়নি।", "Could not load Comments settings.": "মন্তব্যের সেটিংস লোড করা যায়নি।", "Could not load forms.": "ফর্ম লোড করা যায়নি।", "Could not load this form.": "এই ফর্মটি লোড করা যায়নি।", "Could not load submissions.": "জমা দেওয়া তথ্য লোড করা যায়নি।", "Could not load this submission.": "এই জমা দেওয়া তথ্য লোড করা যায়নি।", "Could not load this region.": "এই রিজিয়ন লোড করা যায়নি।", "Could not load widget regions.": "উইজেট রিজিয়ন লোড করা যায়নি।", "Could not load widgets.": "উইজেট লোড করা যায়নি।", "Could not load this widget.": "এই উইজেট লোড করা যায়নি।", "Could not load redirects.": "রিডাইরেক্ট লোড করা যায়নি।", "Could not load SEO settings.": "SEO সেটিংস লোড করা যায়নি।", "Could not load entry SEO.": "এন্ট্রির SEO ডেটা লোড করা যায়নি।"},
 };
 
+/** The native "leave this page?" prompt every editor's dirty guard shows. */
+const LEAVE_GUARD_I18N: Record<string, Record<string, string>> = {
+  "es": {"You have unsaved changes. Leave without saving?": "Tienes cambios sin guardar. ¿Salir sin guardar?"},
+  "fr": {"You have unsaved changes. Leave without saving?": "Des modifications ne sont pas enregistrées. Quitter sans enregistrer ?"},
+  "de": {"You have unsaved changes. Leave without saving?": "Du hast ungespeicherte Änderungen. Ohne Speichern verlassen?"},
+  "it": {"You have unsaved changes. Leave without saving?": "Hai modifiche non salvate. Uscire senza salvare?"},
+  "pt-BR": {"You have unsaved changes. Leave without saving?": "Há alterações não salvas. Sair sem salvar?"},
+  "id": {"You have unsaved changes. Leave without saving?": "Ada perubahan yang belum disimpan. Keluar tanpa menyimpan?"},
+  "pl": {"You have unsaved changes. Leave without saving?": "Masz niezapisane zmiany. Opuścić bez zapisywania?"},
+  "tr": {"You have unsaved changes. Leave without saving?": "Kaydedilmemiş değişiklikleriniz var. Kaydetmeden çıkılsın mı?"},
+  "hu": {"You have unsaved changes. Leave without saving?": "Nem mentett módosításaid vannak. Kilépsz mentés nélkül?"},
+  "ru": {"You have unsaved changes. Leave without saving?": "Есть несохранённые изменения. Выйти без сохранения?"},
+  "uk": {"You have unsaved changes. Leave without saving?": "Є незбережені зміни. Вийти без збереження?"},
+  "ar": {"You have unsaved changes. Leave without saving?": "لديك تغييرات غير محفوظة. هل تريد المغادرة دون حفظ؟"},
+  "fa": {"You have unsaved changes. Leave without saving?": "تغییرات ذخیره‌نشده دارید. بدون ذخیره خارج می‌شوید؟"},
+  "ur": {"You have unsaved changes. Leave without saving?": "آپ کی تبدیلیاں محفوظ نہیں ہوئیں۔ محفوظ کیے بغیر چھوڑ دیں؟"},
+  "hi": {"You have unsaved changes. Leave without saving?": "आपके बदलाव सहेजे नहीं गए हैं। बिना सहेजे छोड़ें?"},
+  "bn": {"You have unsaved changes. Leave without saving?": "আপনার পরিবর্তনগুলো সংরক্ষিত হয়নি। সংরক্ষণ না করে চলে যাবেন?"},
+  "th": {"You have unsaved changes. Leave without saving?": "คุณมีการเปลี่ยนแปลงที่ยังไม่ได้บันทึก ออกโดยไม่บันทึกหรือไม่"},
+  "ja": {"You have unsaved changes. Leave without saving?": "未保存の変更があります。保存せずに移動しますか？"},
+  "ko": {"You have unsaved changes. Leave without saving?": "저장하지 않은 변경 사항이 있습니다. 저장하지 않고 나가시겠습니까?"},
+  "zh-CN": {"You have unsaved changes. Leave without saving?": "有未保存的更改。要放弃保存并离开吗？"},
+  "zh-TW": {"You have unsaved changes. Leave without saving?": "有尚未儲存的變更。要不儲存就離開嗎？"},
+};
+
 export const ADMIN_COMMON_I18N: Record<string, Record<string, string>> = Object.fromEntries(
   Object.entries(BASE_COMMON_I18N).map(([locale, values]) => {
     const builtIn = BUILT_IN_I18N[locale as keyof typeof BASE_COMMON_I18N];
-    return [locale, { ...values, "Built-in": builtIn, ...DRAFT_RECOVERY_I18N[locale], ...CODE_WRAP_I18N[locale], ...LOAD_FAILURE_I18N[locale], ...Object.entries(COMMON_EXTRA_I18N).find(([extraLocale]) => extraLocale === locale)?.[1] }];
+    return [locale, { ...values, "Built-in": builtIn, ...DRAFT_RECOVERY_I18N[locale], ...CODE_WRAP_I18N[locale], ...LEAVE_GUARD_I18N[locale], ...LOAD_FAILURE_I18N[locale], ...Object.entries(COMMON_EXTRA_I18N).find(([extraLocale]) => extraLocale === locale)?.[1] }];
   }),
 );

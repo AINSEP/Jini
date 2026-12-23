@@ -5,6 +5,15 @@
 
 export const SECURITY_DICT_PART_5: Record<string, Record<string, string>> = {
   ur: {
+    // "Use a saved key" dialog.
+    "Use a saved key": "محفوظ شدہ کلید استعمال کریں",
+    "Shared Keys and keys saved on your other sites. A key from another site is added to Shared Keys first.": "مشترکہ کلیدیں اور آپ کی دوسری سائٹس پر محفوظ کلیدیں۔ دوسری سائٹ کی کلید پہلے مشترکہ کلیدوں میں شامل کی جاتی ہے۔",
+    "Loading Shared Keys…": "مشترکہ کلیدیں لوڈ ہو رہی ہیں…",
+    "No saved keys are available. Use Add credential to enter a new key.": "کوئی محفوظ کلید دستیاب نہیں۔ نئی کلید درج کرنے کے لیے اسناد شامل کریں استعمال کریں۔",
+    "more not shown": "مزید نہیں دکھائی گئیں",
+    "Use this key on this site": "یہ کلید اس سائٹ پر استعمال کریں",
+    "Granted to this site": "اس سائٹ کو رسائی دے دی گئی",
+    "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "یہ سرور آپ کی کنفیگریشن سے ہٹا دیا گیا ہے، لیکن اسسٹنٹ اب بھی اسے چلا رہا ہے۔ اسے ان لوڈ کرنے کے لیے اسسٹنٹ کو دوبارہ شروع کریں۔",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "پروجیکٹ — استعمال کرنے والی سائٹس:",
     "Project — not used by any site yet": "پروجیکٹ — ابھی کوئی سائٹ استعمال نہیں کرتی",
@@ -108,6 +117,15 @@ export const SECURITY_DICT_PART_5: Record<string, Record<string, string>> = {
     "Your credentials need their original site key — use the card above.": "آپ کی اسناد کو سائٹ کی اصل کلید چاہیے — اوپر والا کارڈ استعمال کریں۔",
   },
   ja: {
+    // "Use a saved key" dialog.
+    "Use a saved key": "保存済みのキーを使う",
+    "Shared Keys and keys saved on your other sites. A key from another site is added to Shared Keys first.": "共有キーと、他のサイトに保存されているキーです。他のサイトのキーは、まず共有キーに追加されます。",
+    "Loading Shared Keys…": "共有キーを読み込んでいます…",
+    "No saved keys are available. Use Add credential to enter a new key.": "使用できる保存済みのキーはありません。新しいキーを入力するには「認証情報を追加」を使ってください。",
+    "more not shown": "件は表示されていません",
+    "Use this key on this site": "このサイトでこのキーを使う",
+    "Granted to this site": "このサイトに許可しました",
+    "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "このサーバーは設定から削除されましたが、アシスタントは引き続き実行しています。アンロードするにはアシスタントを再起動してください。",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "プロジェクト — 使用中のサイト:",
     "Project — not used by any site yet": "プロジェクト — まだどのサイトでも使われていません",
@@ -211,6 +229,15 @@ export const SECURITY_DICT_PART_5: Record<string, Record<string, string>> = {
     "Your credentials need their original site key — use the card above.": "保存済み認証情報には元のサイトキーが必要です。上のカードを使用してください。",
   },
   ko: {
+    // "Use a saved key" dialog.
+    "Use a saved key": "저장된 키 사용",
+    "Shared Keys and keys saved on your other sites. A key from another site is added to Shared Keys first.": "공유 키와 다른 사이트에 저장된 키입니다. 다른 사이트의 키는 먼저 공유 키에 추가됩니다.",
+    "Loading Shared Keys…": "공유 키를 불러오는 중…",
+    "No saved keys are available. Use Add credential to enter a new key.": "사용할 수 있는 저장된 키가 없습니다. 새 키를 입력하려면 자격 증명 추가를 사용하세요.",
+    "more not shown": "개 더 표시되지 않음",
+    "Use this key on this site": "이 사이트에서 이 키 사용",
+    "Granted to this site": "이 사이트에 허용됨",
+    "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "이 서버는 구성에서 제거되었지만 어시스턴트는 여전히 실행 중입니다. 언로드하려면 어시스턴트를 재시작하세요.",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "프로젝트 — 사용 중인 사이트:",
     "Project — not used by any site yet": "프로젝트 — 아직 사용하는 사이트 없음",

@@ -156,11 +156,13 @@ export function createMediaApi({ request, siteUrl }: MediaApiDeps, _optional: Re
     mediaPreviewRenditionUrl: ({ id }: { id: string }, _optional: Record<string, never> = {}) => siteUrl({ path: `/m/${encodeURIComponent(id)}/public.v1/image.jpg` }),
     /** The asset's real, server-sniffed `Content-Type`, read from a `HEAD` of {@link mediaOriginalUrl}
      *  (no body transferred) — the same value the public renderer dispatches `<img>` vs `<video>` on.
-     *  Resolves `""` when the route answers non-2xx or sends no header. */
+     *  Resolves `""` when the route answers non-2xx or sends no header; rejects after 60 seconds, so a
+     *  request nothing answers cannot leave a preview pending. */
     mediaContentType: async ({ id }: { id: string }, { fetch: fetchPort = fetch }: { fetch?: typeof fetch } = {}): Promise<string> => {
       const res = await fetchPort(mediaOriginalUrl({ id }), {
         method: "HEAD",
         credentials: "same-origin",
+        signal: AbortSignal.timeout(60_000),
       });
       return res.ok ? (res.headers.get("content-type") ?? "") : "";
     },

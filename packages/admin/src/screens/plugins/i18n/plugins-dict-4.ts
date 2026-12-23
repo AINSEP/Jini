@@ -147,6 +147,8 @@ export const PLUGINS_DICT_PART_4: Record<string, Record<string, string>> = {
     "This package ships with {productName} — it can't be deleted outright, only turned off.": "此软件包随 {productName} 提供，不能彻底删除，只能关闭。",
     "Its skills stop reaching the assistant on the next run. The package stays on disk and can be enabled again.": "在下次运行时，其技能将不再提供给助手。软件包会保留在磁盘上，并可再次启用。",
     "Turn off": "禁用",
+    "Turn off {name}?": "关闭 {name}？",
+    "Disable {name} for this site?": "在此网站上禁用 {name}？",
     "Move to trash": "移至回收站",
     "This plugin is already in the Trash. Restore or delete it there first.": "此插件已在回收站中。请先在那里恢复或删除它。",
     "This removes it for all workspaces on this site. You can restore it from the Trash for 60 days.": "这会为此站点的所有工作区移除该插件。您可以在 60 天内从回收站恢复它。",

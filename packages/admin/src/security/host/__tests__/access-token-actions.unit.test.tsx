@@ -370,6 +370,14 @@ describe("access-token remove, make-default and custom-key actions", () => {
     });
   });
 
+  it("reports a failed re-read after a successful remove as a load problem, not a failed remove", async () => {
+    const hook = await loaded();
+    vi.mocked(hook.port.publish.list).mockRejectedValue(new Error("offline"));
+    await act(async () => { await hook.result.current.removeToken(requireRow(hook, "pub-1")); });
+    expect(rows(hook).map((row) => row.id)).not.toContain("pub-1");
+    expect(hook.result.current.loadError).toContain("offline");
+  });
+
   it("does nothing when asked to make the current default the default", async () => {
     const hook = await loaded();
     await act(async () => { await hook.result.current.makeDefault(requireRow(hook, "pub-1")); });

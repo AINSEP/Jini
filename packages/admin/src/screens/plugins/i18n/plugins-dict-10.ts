@@ -147,6 +147,8 @@ export const PLUGINS_DICT_PART_10: Record<string, Record<string, string>> = {
     "This package ships with {productName} — it can't be deleted outright, only turned off.": "このパッケージは {productName} に同梱されているため、完全に削除することはできず、オフにするだけです。",
     "Its skills stop reaching the assistant on the next run. The package stays on disk and can be enabled again.": "次回の実行からそのスキルはアシスタントに届かなくなります。パッケージはディスクに残り、再度有効にできます。",
     "Turn off": "無効にする",
+    "Turn off {name}?": "{name} をオフにしますか？",
+    "Disable {name} for this site?": "このサイトで {name} を無効にしますか？",
     "Move to trash": "ゴミ箱に移動",
     "This plugin is already in the Trash. Restore or delete it there first.": "このプラグインはすでにゴミ箱にあります。先にゴミ箱から復元または削除してください。",
     "This removes it for all workspaces on this site. You can restore it from the Trash for 60 days.": "このサイトのすべてのワークスペースから削除されます。60 日間はゴミ箱から復元できます。",

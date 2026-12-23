@@ -148,6 +148,8 @@ export const PLUGINS_DICT_PART_15: Record<string, Record<string, string>> = {
     "This package ships with {productName} — it can't be deleted outright, only turned off.": "Цей пакет постачається з {productName} — його не можна повністю видалити, лише вимкнути.",
     "Its skills stop reaching the assistant on the next run. The package stays on disk and can be enabled again.": "Під час наступного запуску його навички перестануть надходити до асистента. Пакет залишиться на диску, і його можна буде знову ввімкнути.",
     "Turn off": "Вимкнути",
+    "Turn off {name}?": "Вимкнути {name}?",
+    "Disable {name} for this site?": "Вимкнути {name} на цьому сайті?",
     "Move to trash": "Перемістити до Кошика",
     "This plugin is already in the Trash. Restore or delete it there first.": "Цей плагін уже в Кошику. Спочатку відновіть або видаліть його звідти.",
     "This removes it for all workspaces on this site. You can restore it from the Trash for 60 days.": "Це видалить його для всіх робочих просторів на цьому сайті. Його можна відновити з Кошика протягом 60 днів.",

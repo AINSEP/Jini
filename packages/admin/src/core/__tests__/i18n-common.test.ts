@@ -68,6 +68,12 @@ describe('ADMIN_COMMON_I18N', () => {
     expect(ADMIN_COMMON_I18N.es?.['Menu links follow:']).toBe('Enlaces de menú afectados:');
   });
 
+  it('translates the editors\' leave-without-saving prompt in all 21 locales', () => {
+    const key = 'You have unsaved changes. Leave without saving?';
+    for (const locale of LOCALES) expect(ADMIN_COMMON_I18N[locale]?.[key], locale).not.toBe(key);
+    expect(ADMIN_COMMON_I18N.es?.[key]).toBe('Tienes cambios sin guardar. ¿Salir sin guardar?');
+  });
+
   it('leaves the product-branded older-version entry with the host', () => {
     // Matched by its generic tail so this file never names the product itself.
     const branded = /^is on an older .+ and can't overwrite these yet\. Update it, then publish again\.$/;

@@ -132,6 +132,13 @@ describe("other credential stores", () => {
     expect(facts(hook, "external-mcp")?.map((f) => f[0])).toEqual(["docs"]);
   });
 
+  it("asks for a restart when the removed MCP server is still running", async () => {
+    const hook = await loaded();
+    hook.port.deleteExternalMcpServer.mockResolvedValueOnce({ removed: true, restartRequired: true });
+    await act(async () => { await hook.result.current.remove(row(hook, "external-mcp:wiki")); });
+    expect(hook.result.current.restartRequired).toBe(true);
+  });
+
   it("keeps the typed token and shows the save sentence when a replace or a remove is rejected", async () => {
     const hook = await loaded();
     hook.port.setAdminByokCredential.mockRejectedValueOnce(new Error("quota"));

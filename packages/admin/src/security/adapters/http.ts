@@ -180,7 +180,7 @@ export function createHttpOtherCredentials({ transport, workspacePath }: { trans
     },
     async remove({ store, id }, options = {}) {
       if (store === 'media-provider') await writeMedia({ id }, options);
-      else if (store === 'external-mcp') await request(`/mcp-servers/${encodeURIComponent(id)}`, 'DELETE', options);
+      else if (store === 'external-mcp') return request<{ restartRequired?: boolean }>(`/mcp-servers/${encodeURIComponent(id)}`, 'DELETE', options);
       else await request(singles[store].path, 'DELETE', options);
     },
   };

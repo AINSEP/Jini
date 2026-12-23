@@ -6,6 +6,15 @@
 /** Feature-specific Security copy. Shared chrome such as Save and Cancel falls back to COMMON_I18N. */
 export const SECURITY_DICT_PART_1: Record<string, Record<string, string>> = {
   en: {
+    // "Use a saved key" dialog.
+    "Use a saved key": "Use a saved key",
+    "Shared Keys and keys saved on your other sites. A key from another site is added to Shared Keys first.": "Shared Keys and keys saved on your other sites. A key from another site is added to Shared Keys first.",
+    "Loading Shared Keys…": "Loading Shared Keys…",
+    "No saved keys are available. Use Add credential to enter a new key.": "No saved keys are available. Use Add credential to enter a new key.",
+    "more not shown": "more not shown",
+    "Use this key on this site": "Use this key on this site",
+    "Granted to this site": "Granted to this site",
+    "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "Project — used by:",
     "Project — not used by any site yet": "Project — not used by any site yet",
@@ -56,6 +65,15 @@ export const SECURITY_DICT_PART_1: Record<string, Record<string, string>> = {
     "Your credentials need their original site key — use the card above.": "Your credentials need their original site key — use the card above.",
   },
   es: {
+    // "Use a saved key" dialog.
+    "Use a saved key": "Usar una clave guardada",
+    "Shared Keys and keys saved on your other sites. A key from another site is added to Shared Keys first.": "Claves compartidas y claves guardadas en tus otros sitios. Una clave de otro sitio se añade primero a las claves compartidas.",
+    "Loading Shared Keys…": "Cargando claves compartidas…",
+    "No saved keys are available. Use Add credential to enter a new key.": "No hay claves guardadas disponibles. Usa Añadir credencial para introducir una clave nueva.",
+    "more not shown": "más sin mostrar",
+    "Use this key on this site": "Usar esta clave en este sitio",
+    "Granted to this site": "Acceso concedido a este sitio",
+    "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "Este servidor se eliminó de tu configuración, pero el asistente aún lo ejecuta. Reinicia el asistente para descargarlo.",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "Proyecto — lo usan:",
     "Project — not used by any site yet": "Proyecto — ningún sitio lo usa aún",
@@ -122,6 +140,15 @@ export const SECURITY_DICT_PART_1: Record<string, Record<string, string>> = {
     "Your credentials need their original site key — use the card above.": "Tus credenciales necesitan su clave del sitio original; usa la tarjeta de arriba.",
   },
   de: {
+    // "Use a saved key" dialog.
+    "Use a saved key": "Gespeicherten Schlüssel verwenden",
+    "Shared Keys and keys saved on your other sites. A key from another site is added to Shared Keys first.": "Geteilte Schlüssel und auf Ihren anderen Websites gespeicherte Schlüssel. Ein Schlüssel von einer anderen Website wird zuerst zu den geteilten Schlüsseln hinzugefügt.",
+    "Loading Shared Keys…": "Geteilte Schlüssel werden geladen…",
+    "No saved keys are available. Use Add credential to enter a new key.": "Es sind keine gespeicherten Schlüssel verfügbar. Geben Sie über „Zugangsdaten hinzufügen“ einen neuen Schlüssel ein.",
+    "more not shown": "weitere nicht angezeigt",
+    "Use this key on this site": "Diesen Schlüssel auf dieser Website verwenden",
+    "Granted to this site": "Für diese Website freigegeben",
+    "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "Dieser Server wurde aus Ihrer Konfiguration entfernt, aber der Assistent führt ihn noch aus. Starten Sie den Assistenten neu, um ihn zu entladen.",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "Projekt — verwendet von:",
     "Project — not used by any site yet": "Projekt — noch von keiner Website verwendet",
@@ -188,6 +215,15 @@ export const SECURITY_DICT_PART_1: Record<string, Record<string, string>> = {
     "Your credentials need their original site key — use the card above.": "Ihre Zugangsdaten benötigen den ursprünglichen Website-Schlüssel – verwenden Sie die Karte oben.",
   },
   fr: {
+    // "Use a saved key" dialog.
+    "Use a saved key": "Utiliser une clé enregistrée",
+    "Shared Keys and keys saved on your other sites. A key from another site is added to Shared Keys first.": "Clés partagées et clés enregistrées sur vos autres sites. Une clé d’un autre site est d’abord ajoutée aux clés partagées.",
+    "Loading Shared Keys…": "Chargement des clés partagées…",
+    "No saved keys are available. Use Add credential to enter a new key.": "Aucune clé enregistrée disponible. Utilisez « Ajouter un identifiant » pour saisir une nouvelle clé.",
+    "more not shown": "autres non affichées",
+    "Use this key on this site": "Utiliser cette clé sur ce site",
+    "Granted to this site": "Accès accordé à ce site",
+    "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "Ce serveur a été supprimé de votre configuration, mais l'assistant l'exécute encore. Redémarrez l'assistant pour le décharger.",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "Projet — utilisée par :",
     "Project — not used by any site yet": "Projet — aucun site ne l’utilise encore",
@@ -254,6 +290,15 @@ export const SECURITY_DICT_PART_1: Record<string, Record<string, string>> = {
     "Your credentials need their original site key — use the card above.": "Vos identifiants nécessitent leur clé du site d'origine ; utilisez la carte ci-dessus.",
   },
   it: {
+    // "Use a saved key" dialog.
+    "Use a saved key": "Usa una chiave salvata",
+    "Shared Keys and keys saved on your other sites. A key from another site is added to Shared Keys first.": "Chiavi condivise e chiavi salvate negli altri tuoi siti. Una chiave di un altro sito viene prima aggiunta alle chiavi condivise.",
+    "Loading Shared Keys…": "Caricamento delle chiavi condivise…",
+    "No saved keys are available. Use Add credential to enter a new key.": "Nessuna chiave salvata disponibile. Usa Aggiungi credenziale per inserire una nuova chiave.",
+    "more not shown": "altre non mostrate",
+    "Use this key on this site": "Usa questa chiave in questo sito",
+    "Granted to this site": "Accesso concesso a questo sito",
+    "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "Questo server è stato rimosso dalla tua configurazione, ma l'assistente lo sta ancora eseguendo. Riavvia l'assistente per scaricarlo.",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "Progetto — usata da:",
     "Project — not used by any site yet": "Progetto — non ancora usata da nessun sito",
@@ -320,6 +365,15 @@ export const SECURITY_DICT_PART_1: Record<string, Record<string, string>> = {
     "Your credentials need their original site key — use the card above.": "Le tue credenziali richiedono la chiave del sito originale: usa la scheda sopra.",
   },
   "pt-BR": {
+    // "Use a saved key" dialog.
+    "Use a saved key": "Usar uma chave salva",
+    "Shared Keys and keys saved on your other sites. A key from another site is added to Shared Keys first.": "Chaves compartilhadas e chaves salvas em seus outros sites. Uma chave de outro site é adicionada primeiro às chaves compartilhadas.",
+    "Loading Shared Keys…": "Carregando chaves compartilhadas…",
+    "No saved keys are available. Use Add credential to enter a new key.": "Não há chaves salvas disponíveis. Use Adicionar credencial para inserir uma nova chave.",
+    "more not shown": "não exibidas",
+    "Use this key on this site": "Usar esta chave neste site",
+    "Granted to this site": "Acesso concedido a este site",
+    "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "Este servidor foi removido da sua configuração, mas o assistente ainda o está executando. Reinicie o assistente para descarregá-lo.",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "Projeto — usada por:",
     "Project — not used by any site yet": "Projeto — ainda não usada por nenhum site",
