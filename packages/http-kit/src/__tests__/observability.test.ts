@@ -68,8 +68,8 @@ describe('request tracking Express adapter', () => {
     const middleware = createRequestTrackingMiddleware({ observability: { trackRequest } });
     const reqA = { method: 'GET', path: '/api/items/one', baseUrl: '/api', route: undefined as { path: string } | undefined };
     const reqB = { method: 'POST', path: '/unknown', baseUrl: '' };
-    const resA = Object.assign(new EventEmitter(), { statusCode: 200 });
-    const resB = Object.assign(new EventEmitter(), { statusCode: 404 });
+    const resA = Object.assign(new EventEmitter(), { statusCode: 200, getHeader: () => undefined });
+    const resB = Object.assign(new EventEmitter(), { statusCode: 404, getHeader: () => undefined });
     const next = vi.fn(); middleware(reqA as never, resA as never, next); middleware(reqB as never, resB as never, next);
     expect(trackRequest.mock.calls).toEqual([[{ method: 'GET', path: 'unmatched' }], [{ method: 'POST', path: 'unmatched' }]]);
     markRequestRoute({ response: resA, pattern: '/api/items/:id' }); resA.statusCode = 500;
