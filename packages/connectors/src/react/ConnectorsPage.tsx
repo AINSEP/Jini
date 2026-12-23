@@ -24,6 +24,7 @@ import type { ConnectorErrorText } from './error-text.js';
 import { useConnectorCatalog, useConnectorInstaller } from './hooks.js';
 import type { ConnectorsKit } from './kit.js';
 import type { MarketplaceProps } from './Marketplace.js';
+import { useSavedListings } from './saved-listings.js';
 import { withScope } from './scope.js';
 import { useSignInNotice } from './sign-in.js';
 import { ConnectorTabBar, type ConnectorCardActions, type ConnectorsSlots, type ConnectorsTab, type ConnectorsTabContext } from './tabs.js';
@@ -75,6 +76,7 @@ export interface ConnectorsPageHookInjection {
   readonly useInstallerHook?: typeof useConnectorInstaller;
   readonly usePortsHook?: typeof useOptionalConnectorUiPorts;
   readonly useSignInHook?: typeof useSignInNotice;
+  readonly useSavedListingsHook?: typeof useSavedListings;
 }
 
 interface HeaderParts {
@@ -125,7 +127,7 @@ function ConnectorPanels({ context, tabs, tabId, onTabChange }: {
 
 function tabContext(
   props: ConnectorsPageProps,
-  { kit, ...ports }: Pick<ConnectorsTabContext, 'catalog' | 'installer'> & { copy: ResolvedConnectorsCopy; kit: ConnectorsKit },
+  { kit, ...ports }: Pick<ConnectorsTabContext, 'catalog' | 'installer' | 'savedListings'> & { copy: ResolvedConnectorsCopy; kit: ConnectorsKit },
 ): ConnectorsTabContext {
   return {
     ...ports,
@@ -207,6 +209,7 @@ export function ConnectorsPage({
   useInstallerHook = useConnectorInstaller,
   usePortsHook = useOptionalConnectorUiPorts,
   useSignInHook = useSignInNotice,
+  useSavedListingsHook = useSavedListings,
   ...props
 }: ConnectorsPageProps & ConnectorsPageHookInjection = {}) {
   const { copy, kit, catalog: catalogSource, installer: port } = pagePorts(props, usePortsHook());
@@ -214,11 +217,12 @@ export function ConnectorsPage({
   const scoped = useMemo(() => port && withScope(port, props.scopeId), [port, props.scopeId]);
   const installer = useInstallerHook({ installer: scoped });
   const signedIn = useSignInHook(installer);
+  const savedListings = useSavedListingsHook({ port: catalogSource, page: catalog, curated: props.curated, installer });
   return (
     <PageFrame chrome={props.chrome ?? 'page'} header={headerParts(props, copy)}>
       <SignInNotice titles={signedIn} copy={copy} />
       <ConnectorPanels
-        context={tabContext(props, { catalog, installer, copy, kit })}
+        context={tabContext(props, { catalog, installer, copy, kit, savedListings })}
         tabs={props.tabs ?? defaultConnectorsTabs}
         tabId={props.tabId}
         onTabChange={props.onTabChange}

@@ -161,6 +161,21 @@ describe('ConnectorsPage', () => {
     await waitFor(() => expect(installer.disconnect).toHaveBeenCalledWith('docs-server'));
   });
 
+  it('looks up a saved connector that is not on the loaded page, once, so its sign-in is a button', async () => {
+    const saved = listing({ id: 'com.acme/mail', title: 'Mail', remoteUrl: 'https://mail.example/sse', auth: 'oauth' });
+    const catalog = fakeCatalog({ find: vi.fn(async () => saved) });
+    const installer = fakeInstaller({
+      list: async () => [
+        { id: 'mail-server', listingId: saved.id, title: 'Mail', transport: 'remote', url: 'https://mail.example/sse', auth: 'oauth', status: 'needs_auth' },
+      ],
+    });
+    render(<ConnectorsPage catalog={catalog} installer={installer} copy={copy} />);
+    fireEvent.click(await screen.findByRole('button', { name: copy.needsAuthStatus }));
+    expect(installer.connect).toHaveBeenCalledWith({ listing: saved });
+    expect(catalog.find).toHaveBeenCalledTimes(1);
+    expect(catalog.find).toHaveBeenCalledWith({ id: saved.id });
+  });
+
   it('keeps a same-title connection at a different URL off the card', async () => {
     const installer = fakeInstaller({
       list: async () => [

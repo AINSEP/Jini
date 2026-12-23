@@ -124,13 +124,18 @@ export interface InstalledCard extends CardResolution {
   readonly resumable: boolean;
 }
 
+/** Whether `listing` is the one that describes this stored connection. */
+export function describesRow(listing: ConnectorListing, row: InstalledConnector, installer: UseConnectorInstallerResult): boolean {
+  return findInstalled(listing, [row], installer.connectionIds?.get(listing.id)) !== undefined;
+}
+
 /** Resolves the card for one stored connection, described by a known listing where there is one. */
 export function resolveInstalled(
   row: InstalledConnector,
   listings: readonly ConnectorListing[],
   installer: UseConnectorInstallerResult,
 ): InstalledCard {
-  const match = listings.find((listing) => findInstalled(listing, [row], installer.connectionIds?.get(listing.id)) !== undefined);
+  const match = listings.find((listing) => describesRow(listing, row, installer));
   const described = match === undefined
     ? { ...listingFromRow(row), known: false }
     : { listing: match, known: true, resumable: true };
