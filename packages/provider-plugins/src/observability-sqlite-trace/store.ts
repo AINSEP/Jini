@@ -205,7 +205,8 @@ function keepsFailure({ capture, errorText }: { capture: AiContentCapture; error
  */
 export function createSqliteTraceStore(required: DatabaseOptions & {
   tags: SqliteTraceTags; capture?: AiContentCapture; exactSecrets?: readonly string[];
-  /** Absent follows `capture`. Given, it wins over `capture`. */
+  /** What a reported error keeps when `capture` is not `full`.
+   * Absent follows `capture`. Given, it wins over `capture`, in a `full` capture too. */
   errorText?: TraceErrorText | undefined;
   /** The user's home folder, hidden in stored error messages and stacks. */
   homeDir?: string | undefined;

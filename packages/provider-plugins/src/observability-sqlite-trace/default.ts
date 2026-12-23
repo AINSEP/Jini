@@ -49,7 +49,8 @@ export interface DefaultSqliteTraceOptions extends Omit<LocalTraceOpenOptions, '
   /** The application's own folder. A saved crash keeps code locations relative to it, and only file
    * names for code outside it. */
   appRoot?: string | undefined;
-  /** The application's own version. Given, this process start is recorded as a launch. */
+  /** The application's own version, kept on the launch record.
+   * Given, this process start is recorded as a launch. */
   appVersion?: string | undefined;
   /** Origins whose code is minified with no source map; their errors are grouped by operation. */
   minifiedOrigins?: readonly ErrorOrigin[] | undefined;
