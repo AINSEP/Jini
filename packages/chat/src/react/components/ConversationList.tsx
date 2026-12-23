@@ -75,6 +75,8 @@ export interface ConversationListProps {
   /** Disables the "New" action — e.g. while the current conversation is still empty. */
   createDisabled?: boolean;
   emptyState?: React.ReactNode;
+  /** The host's first row stays outside the filtered, scrolling results. */
+  pinnedRow?: React.ReactNode;
   /** Replaces the trigger's accessible name (default "Conversations — {active title}"). */
   triggerLabel?: string;
   /**
@@ -333,6 +335,7 @@ export function ConversationList({
   confirmDelete,
   createDisabled = false,
   emptyState,
+  pinnedRow,
   triggerLabel,
   nativeTitle = true, hooks, report, selectable, selectedIds, onTogglePin, onSelectionChange, selectionActions,
 }: ConversationListProps, _optional = {}) {
@@ -359,6 +362,7 @@ export function ConversationList({
 
       {open ? (
         <div className="jini-conv-menu" role="menu" data-testid="conversation-menu">
+          {pinnedRow}
           <ConversationMenuHead view={view} t={t} createDisabled={createDisabled} creationActions={creationActions} />
 
           <ConversationRows view={view} t={t} activeConversationId={activeConversationId} selectable={selectable}

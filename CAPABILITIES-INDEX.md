@@ -643,6 +643,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/admin/shell/components/AssistantDock/DockChatPane` | `bindDockChatPane`, `DockChatPane` | browser | — |
 | `@jini-ai/admin/shell/components/AssistantDock/DockCleanupHeader` | `DockCleanupHeader`, `DockChatCleanup`, `DockChatCleanupPanel`, `UseDockChatCleanup`, `DockCleanupHeaderProps` | browser | OM |
 | `@jini-ai/admin/shell/components/AssistantDock/DockHeader` | `DockHeader`, `DockConversationTools`, `DockHeaderProps` | browser | OM, Jenzi |
+| `@jini-ai/admin/shell/components/AssistantDock/DockHeader` | `DockHeaderSlots` | browser | — |
 | `@jini-ai/admin/shell/components/AssistantDock/DockHeaderTip` | `DockHeaderTip` | browser | Tovu, Jenzi |
 | `@jini-ai/admin/shell/components/AssistantDock/DockHeaderTip.hooks` | `useDockHeaderTip`, `DockHeaderTipControllerHook` | browser | — |
 | `@jini-ai/admin/shell/components/AssistantDock/DockLeadingAccessory` | `DockLeadingAccessory`, `DockLeadingAccessoryProps` | browser | OM |
