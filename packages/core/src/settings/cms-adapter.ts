@@ -1,14 +1,15 @@
 import { listSettingsDefinitions, readEffectiveSettings, readRawSetting } from "./read-service.js";
 import { registerDefinitions, type SettingsWriteServiceDeps } from "./write-service.js";
 import { clear } from "./write-values.js";
-import { resetNamespace } from "./write-reset.js";
+import { resetNamespace, type ResetNamespaceRequired } from "./write-reset.js";
 import type { SettingsService, SettingsPermissions } from "./route-policy.js";
 
 import type { DefinitionInput } from "./settings.js";
 import { NON_REGISTER_DEFINITION_OPS, parseNonRegisterDefinitionOp, type DefinitionOpRequestItem } from "./definitions-dispatch.js";
 import { collectChangedNamespaces, type ChangeFeedViewer, type ChangeFeedBatch } from "./change-feed.js";
 import type { SettingsRepoPort } from "./ports.js";
-import type { SettingOwnerKind, SettingValueSchema } from "./types.js";
+import { SCOPE_BIT, type SettingOwnerKind, type SettingValueSchema } from "./types.js";
+import { resolveDefinitionRaw } from "./settings.js";
 import type { JsonValue } from "../primitives/index.js";
 
 export type DefinitionResult = { applied: Array<{ key: string; op: string; status: string }> } | { unknownOp: string };
@@ -61,13 +62,38 @@ export function createCmsSettingsService(required: {
     effective: (input) => readEffectiveSettings({ repo, ...input }),
     raw: (input) => readRawSetting({ repo, ...input }),
     clear: (input) => clear({ deps, input }),
-    reset: async (input) => {
-      const definitions = await repo.listActiveDefinitions({ workspaceId: input.scope === "global" ? null : (input.workspaceId ?? input.authWorkspaceId ?? null) });
-      const keys = definitions.filter((d) => d.namespace === input.namespace).map((d) => d.key);
-      return resetNamespace({ deps, input, keysInNamespace: keys });
+    reset: (request) => {
+      const input = { ...request, workspaceId: request.workspaceId ?? request.authWorkspaceId };
+      return resetNamespace({ deps, input, keysInNamespace: [] }, { selectKeys: () => savedResetKeys(repo, input) });
     },
     definitions: ({ items, callerPrincipalId, authWorkspaceId }) => applyDefinitions({ deps, items, callerPrincipalId, authWorkspaceId }),
   };
+}
+
+async function savedResetKeys(repo: SettingsRepoPort, input: ResetNamespaceRequired["input"]): Promise<string[]> {
+  const workspaceId = input.scope === "global" ? null : (input.workspaceId ?? null);
+  const definitions = workspaceId === null
+    ? await repo.listActiveDefinitions({ workspaceId })
+    : await listSettingsDefinitions({ repo, workspaceId });
+  const keys = new Set(definitions.filter((row) => row.namespace === input.namespace).map((row) => row.key));
+  const selected = new Map<string, string>();
+  for (const key of keys) {
+    // Resolve as the write will, so a site definition takes precedence and aliases share the same value.
+    const definition = await resolveDefinitionRaw({ repo }, { namespace: input.namespace, key, workspaceId });
+    if (!definition || definition.status === "tombstone" || !(definition.scopes & SCOPE_BIT[input.scope])) continue;
+    if (selected.has(definition.settingId)) continue;
+    const value = await readResetValue(repo, input, definition.settingId);
+    if (value?.state === "set") selected.set(definition.settingId, key);
+  }
+  return [...selected.values()];
+}
+
+function readResetValue(repo: SettingsRepoPort, input: ResetNamespaceRequired["input"], settingId: string) {
+  if (input.scope === "global") return repo.getGlobalValue(settingId);
+  if (input.workspaceId === undefined) return null;
+  const address = { workspaceId: input.workspaceId, settingId };
+  if (input.scope === "workspace") return repo.getWorkspaceValue(address);
+  return repo.getUserValue({ ...address, principalId: input.principalId ?? input.callerPrincipalId });
 }
 
 /** Preserve register batching and ordered non-register writes over existing CMS operation contracts.
