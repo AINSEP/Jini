@@ -44,10 +44,20 @@ export interface ObservabilityChartProps {
   readonly emptyText: string;
 }
 
+/** What to ask before something that cannot be undone. All text is already translated. */
+export interface ObservabilityConfirmRequest {
+  readonly title: string;
+  readonly message: string;
+  readonly confirmLabel: string;
+}
+
 /** Everything the page needs from the host's own interface kit. */
 export interface ObservabilityUiSlots<Node> {
   readonly translate: Translate;
   readonly Table: ObservabilitySlot<ObservabilityTableProps, Node>;
   readonly Card: ObservabilitySlot<ObservabilityCardProps<Node>, Node>;
   readonly Chart: ObservabilitySlot<ObservabilityChartProps, Node>;
+  /** Asks the person; `true` only when they agreed. Without it the page leaves out the button that
+   * clears recorded data. */
+  readonly confirm?: (request: ObservabilityConfirmRequest) => Promise<boolean>;
 }

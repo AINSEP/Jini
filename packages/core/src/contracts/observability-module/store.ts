@@ -8,8 +8,8 @@ import type {
 import type { AiPriceList } from './cost.js';
 import type { FatalCrashReporter } from './fatal.js';
 import type {
-  AiRunRow, AiTotalsRow, AppStartupStepRow, ErrorGroupRow, ErrorOrigin, FreezeRow, JobRunRow, PagePaintRow,
-  ProcessCrashRow, ResourceSampleRow,
+  AiRunRow, AiTotalsRow, AppStartupStepRow, ErrorGroupRow, ErrorOrigin, FreezeRow, JobRunRow, JobTotals,
+  PagePaintRow, ProcessCrashRow, ResourceSampleRow, ResourceSeriesRow,
 } from './rows.js';
 import type { JobRunState, ObservabilityProcessRole, ObservabilitySignalSink } from './signals.js';
 
@@ -38,6 +38,13 @@ export interface JobsQuery extends ObservabilityQuery {
   /** How long a job may wait, or run, before its row says `stuck`. Without it none does. */
   readonly stuckAfterMs?: number;
 }
+/** A total has no row limit, and always covers every state. */
+export type JobTotalsQuery = Omit<JobsQuery, 'limit' | 'states'>;
+export interface ResourceSeriesQuery extends ProcessQuery {
+  /** The width of one point. A reader that would pass its row limit uses wider ones; it never drops
+   * part of the range. */
+  readonly bucketMs: number;
+}
 
 /** The same two flags as `TraceTimingsReport`. */
 export interface ObservabilityRows<Row> {
@@ -58,9 +65,13 @@ export interface ObservabilityReader extends TraceTimingsReader {
   readonly readAiTotals?: ObservabilityRead<AiRunsQuery, AiTotalsRow>;
   readonly readErrorGroups?: ObservabilityRead<ErrorGroupsQuery, ErrorGroupRow>;
   readonly readCrashes?: ObservabilityRead<ProcessQuery, ProcessCrashRow>;
+  /** Single readings, for a short range. A row limit cuts a long one, so a chart uses the next read. */
   readonly readResourceSamples?: ObservabilityRead<ProcessQuery, ResourceSampleRow>;
+  readonly readResourceSeries?: (query: ResourceSeriesQuery) => Promise<ObservabilityRows<ResourceSeriesRow>>;
   readonly readFreezes?: ObservabilityRead<ProcessQuery, FreezeRow>;
   readonly readJobs?: ObservabilityRead<JobsQuery, JobRunRow>;
+  /** The backlog. Never count `readJobs` rows for it. */
+  readonly readJobTotals?: (query?: JobTotalsQuery) => Promise<JobTotals>;
   readonly readStartupSteps?: ObservabilityRead<ObservabilityQuery, AppStartupStepRow>;
   readonly readPagePaints?: ObservabilityRead<ObservabilityQuery, PagePaintRow>;
 }
@@ -87,8 +98,16 @@ export interface ObservabilityStore {
  * `'redacted'` also keeps the message with secrets removed. */
 export type StoredErrorText = 'type' | 'redacted';
 
-/** Two of these are choices the host makes out loud, so neither has a default written here. */
+/** `errorText` and `prices` are choices the host makes out loud, so neither has a default here. */
 export interface ObservabilityStoreOptions extends LocalTraceOpenOptions {
+  /** The module's server part always passes this: `'metadata'`, unless the host asks for `'full'`,
+   * which also keeps prompts and results. Openers called directly keep their own default. */
+  readonly capture?: 'full' | 'metadata';
+  /** The app's version, stored with the launch so that every launch, error and crash has one. */
+  readonly appVersion?: string | undefined;
+  /** Origins whose code is minified with no source map to read it by. Their errors are grouped by
+   * operation; see `ErrorGroupRow.groupId`. Code with a map is resolved to its own names first. */
+  readonly minifiedOrigins?: readonly ErrorOrigin[] | undefined;
   /** Absent keeps what the store does today. When given it wins over `capture`, so `'type'` keeps no
    * message text even in a `'full'` capture. */
   readonly errorText?: StoredErrorText | undefined;

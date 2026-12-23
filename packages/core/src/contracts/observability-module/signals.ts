@@ -10,7 +10,7 @@
 export type ObservabilityProcessRole =
   | 'site-server' | 'daemon' | 'renderer' | 'main' | 'cli-child' | (string & {});
 
-/** The two times an AI run's own events do not carry. */
+/** The times an AI run's own events do not carry. Sent again as more is known; the latest wins. */
 export interface AiRunTimingSignal {
   readonly kind: 'ai_run_timing';
   readonly traceId: string;
@@ -20,6 +20,9 @@ export interface AiRunTimingSignal {
   /** From the AI starting work to the first text the person sees. A model turn's `ttftMs` is
    * measured from that turn instead, so the two differ when a tool runs first. */
   readonly firstReplyMs: number | null;
+  /** Time spent waiting for a person to approve something. Waits that overlap count once. It is part
+   * of the run's length, so a page shows it apart from the work. Absent when it was not measured. */
+  readonly approvalWaitMs?: number | null;
 }
 
 /** One failed attempt that was tried again. The number of these is a run's retry count. */
@@ -99,8 +102,10 @@ export interface AppStartupStepSignal {
   readonly errorCode: string | null;
 }
 
-/** When a page's content appeared. Load, view and long-task times stay on
- * `ObservabilityPort.recordFinished`, whose single duration cannot hold these. */
+/** How one page view felt. Sent once, when the page is left or hidden, because the last two figures
+ * are final only then. After an in-app move the browser reports no paint or first-byte time. Load,
+ * view and long-task times stay on `ObservabilityPort.recordFinished`, whose single duration cannot
+ * hold these. */
 export interface PagePaintSignal {
   readonly kind: 'page_paint';
   readonly at: number;
@@ -109,6 +114,16 @@ export interface PagePaintSignal {
   readonly firstContentMs: number | null;
   /** The largest item shown, as the browser reports it. `null` where the browser cannot. */
   readonly largestContentMs: number | null;
+  /** Whether the browser loaded the page or the app changed it in place. */
+  readonly navigation?: 'first_load' | 'in_app';
+  /** Time to first byte, from the start of the navigation. Not `server_wait_ms`, which starts at
+   * the request. */
+  readonly firstByteMs?: number | null;
+  /** Interaction to next paint: how long the page took to react to a click or key. `null` when the
+   * person did neither. */
+  readonly interactionDelayMs?: number | null;
+  /** Cumulative layout shift: how much the content jumped. A score, not a time; `0` is steady. */
+  readonly layoutShift?: number | null;
 }
 
 /** A process that ended without being asked to. The process saves it itself through `FatalCrashReporter`
@@ -126,6 +141,10 @@ export interface ProcessCrashSignal {
   /** A stable reason code such as `oom` or `killed`. */
   readonly reason: string | null;
   readonly exitCode: number | null;
+  /** The code-owned label of the last operation that started, never its input. */
+  readonly lastOperation?: string | null;
+  /** The trace that operation belonged to. */
+  readonly traceId?: string | null;
 }
 
 export type ObservabilitySignal =

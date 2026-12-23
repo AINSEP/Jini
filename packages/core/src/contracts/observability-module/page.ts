@@ -82,6 +82,8 @@ export interface ObservabilityPageOptions<Node> {
   readonly labels?: Readonly<Partial<Record<ObservabilityTabId, string>>> | undefined;
   readonly addedTabs?: readonly ObservabilityAddedTab<Node>[] | undefined;
   readonly addedPanels?: readonly ObservabilityAddedPanel<Node>[] | undefined;
+  /** Ids of single panels to leave out of tabs that stay. An unknown id is ignored. */
+  readonly hiddenPanels?: readonly string[] | undefined;
   /** Absent uses the module's own ranges. */
   readonly ranges?: readonly ObservabilityTimeRange[] | undefined;
   readonly defaultTab?: string | undefined;

@@ -1,10 +1,14 @@
 /** @file What a reader hands to a page, a route or an exporter. Draft, see `./index.ts`.
  * Times are epoch milliseconds. `null` means "not known", so a page can say so. */
 import type { AiRunOutcome, AiTokenUsage } from '../ai-trace/index.js';
+import type { ErrorOrigin } from '../observability.js';
 import type { AiCost, AiCostTotals } from './cost.js';
 import type {
-  AppStartupStepSignal, FreezeSignal, JobRunSignal, PagePaintSignal, ProcessCrashSignal, ResourceSampleSignal,
+  AppStartupStepSignal, FreezeSignal, JobRunSignal, ObservabilityProcessRole, PagePaintSignal, ProcessCrashSignal,
+  ResourceSampleSignal,
 } from './signals.js';
+
+export type { ErrorOrigin };
 
 /** Which AI did the work. */
 export interface AiIdentity {
@@ -27,6 +31,9 @@ export interface AiRunRow extends AiIdentity {
   readonly cost: AiCost | null;
   readonly waitedMs: number | null;
   readonly firstReplyMs: number | null;
+  /** The part of the run spent waiting for a person's approval. Absent or `null` when not recorded,
+   * which a page must not show as `0`. */
+  readonly approvalWaitMs?: number | null;
   /** `null` when retries were not recorded for this run; `0` means it had none. */
   readonly retries: number | null;
   readonly turns: number;
@@ -48,9 +55,6 @@ export interface AiTotalsRow extends AiIdentity {
   readonly waitedP95Ms: number | null;
 }
 
-/** Which part of the app an error came from. */
-export type ErrorOrigin = 'server' | 'page' | 'window' | 'ai' | 'job' | 'outside' | (string & {});
-
 /** Where in the app's own code an error was thrown. A path inside the app, never an absolute one. */
 export interface ErrorLocation {
   readonly file: string;
@@ -58,12 +62,21 @@ export interface ErrorLocation {
   readonly functionName: string | null;
 }
 
-/** Errors with one cause. */
+/** Errors that look like one cause. The facts beside the group are the newest occurrence's. */
 export interface ErrorGroupRow {
-  /** Stable across launches and versions. Built from origin, type, code and location, never from
-   * the message, so grouping works the same whether or not message text is saved. */
+  /** Stable across launches and versions: a hash of the error type, and the file and function of the
+   * innermost frame in the app's own code. Never the line, which moves with every edit, or the
+   * message, so grouping is the same whether or not message text is saved.
+   *
+   * Minified code with no source map has no stable file or function name, and some errors have no
+   * frame in the app's own code. There it is a hash of type, code and the report's `operation`
+   * instead, and `location` is `null`. That is coarser: two faults in one operation can share a
+   * group. */
   readonly groupId: string;
-  readonly origin: ErrorOrigin;
+  /** Which of the two the id was built from. Absent means `'location'`. */
+  readonly groupedBy?: 'location' | 'operation';
+  /** `null` when the report did not say. */
+  readonly origin: ErrorOrigin | null;
   readonly type: string;
   readonly code: string | null;
   readonly location: ErrorLocation | null;
@@ -84,6 +97,41 @@ export interface JobRunRow extends JobRunSignal {
   readonly waitedMs: number | null;
   /** The reader's judgement that it has waited or run too long, from `JobsQuery.stuckAfterMs`. */
   readonly stuck: boolean;
+}
+
+/** How many jobs there are, counted over all of them and never cut by a row limit. A job counts once,
+ * at its latest state. */
+export interface JobTotals {
+  /** The backlog as it is now, including jobs from before the query's range. */
+  readonly queued: number;
+  readonly running: number;
+  /** Those of the two above that are stuck. `null` when the query gave no `stuckAfterMs`. */
+  readonly stuck: number | null;
+  readonly oldestQueuedAt: number | null;
+  /** Ended inside the query's range. */
+  readonly succeeded: number;
+  readonly failed: number;
+  readonly canceled: number;
+  readonly interrupted: number;
+  /** As in `ObservabilityRows`. */
+  readonly recording?: boolean;
+}
+
+/** The readings of one process role inside one stretch of time. Each reading is of one process, so
+ * where a role has several these are not the role's total. */
+export interface ResourceSeriesRow {
+  readonly bucketStart: number;
+  /** The width used, which can be more than was asked for. */
+  readonly bucketMs: number;
+  readonly role: ObservabilityProcessRole;
+  readonly samples: number;
+  readonly rssAverage: number | null;
+  /** Kept beside the average so a short peak still shows on a long chart. */
+  readonly rssMax: number | null;
+  readonly heapUsedAverage: number | null;
+  readonly heapUsedMax: number | null;
+  readonly cpuCoresAverage: number | null;
+  readonly cpuCoresMax: number | null;
 }
 
 /** Rows that are the recorded signal itself. */

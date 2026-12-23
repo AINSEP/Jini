@@ -75,6 +75,8 @@ export interface FinishedOperation {
  attributes?: OperationAttributes;
  traceparent?: string;
 }
+/** Which part of the app an error came from. */
+export type ErrorOrigin = 'server' | 'page' | 'window' | 'ai' | 'job' | 'outside' | (string & {});
 /**
  * An error worth an incident report (an error tracker's issue; a trace's exception event), as
  * opposed to an expected failure a tracker's outcome already records. `error` is handed over raw:
@@ -82,6 +84,8 @@ export interface FinishedOperation {
  */
 export interface ErrorReport { error: unknown; context: {
  operation: string; attributes?: OperationAttributes; level?: 'warning' | 'error'; trace?: TraceIds; incidentId?: string; label?: string;
+ /** Absent is stored as not known. A server that accepts a browser's reports sets this itself. */
+ origin?: ErrorOrigin;
  /** The producer has an incident ID but only a placeholder for its underlying cause. */
  synthetic?: boolean;
  /** Private, in-process redaction input: exact values (a token the request carried) the adapter
