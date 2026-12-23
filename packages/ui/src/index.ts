@@ -104,7 +104,8 @@ export * from './react/hooks/usePersistedDisclosure.js';
 export * from './browser/useModalWindowDragGuard.js';
 
 export * from './browser/index.js';
-export { ObservabilityProvider, useObservability, type ObservabilityProviderProps } from './react/observability/context.js';
+export { usePageTiming, type UsePageTimingOptions } from './react/observability/use-page-timing.js';
+export { ObservabilityProvider, useObservability, usePageTimings, type ObservabilityProviderProps } from './react/observability/context.js';
 export { TracedErrorBoundary, type TracedErrorBoundaryProps, type TracedIncident } from './react/observability/traced-error-boundary.js';
 export { useRouteChangeTiming, type UseRouteChangeTimingOptions } from './react/observability/use-route-change-timing.js';
 

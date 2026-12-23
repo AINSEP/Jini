@@ -519,6 +519,10 @@
       "./screens/observability/hooks/recent-server-errors-dependencies.hooks": "universal",
       "./screens/observability/hooks/use-observability-status.hooks": "browser",
       "./screens/observability/hooks/use-recent-server-errors.hooks": "browser",
+      "./screens/observability/hooks/use-speed.hooks": "browser",
+      "./screens/observability/speed-rules": "browser",
+      "./screens/observability/speed-panel": "browser",
+      "./screens/observability/trace-port": "universal",
       "./screens/observability/hooks/use-queries-tab.hooks": "browser",
       "./screens/observability/hooks/use-observability-tab.hooks": "browser",
       "./screens/observability/hooks/use-recent-error-item.hooks": "browser",
@@ -1132,6 +1136,10 @@
         "./screens/observability/hooks/use-observability-tab.hooks": "browser",
         "./screens/observability/hooks/use-recent-error-item.hooks": "browser",
         "./screens/observability/hooks/use-recent-server-errors.hooks": "browser",
+        "./screens/observability/hooks/use-speed.hooks": "browser",
+        "./screens/observability/speed-rules": "browser",
+        "./screens/observability/speed-panel": "browser",
+        "./screens/observability/trace-port": "universal",
         "./screens/observability/observability-i18n": "browser",
         "./screens/observability/observability-visuals": "browser",
         "./screens/observability/queries-panel": "browser",
@@ -3791,6 +3799,26 @@
       "import": "./dist/screens/observability/hooks/use-recent-server-errors.hooks.js",
       "default": "./dist/screens/observability/hooks/use-recent-server-errors.hooks.js"
     },
+    "./screens/observability/hooks/use-speed.hooks": {
+      "types": "./dist/screens/observability/hooks/use-speed.hooks.d.ts",
+      "import": "./dist/screens/observability/hooks/use-speed.hooks.js",
+      "default": "./dist/screens/observability/hooks/use-speed.hooks.js"
+    },
+    "./screens/observability/speed-rules": {
+      "types": "./dist/screens/observability/speed-rules.d.ts",
+      "import": "./dist/screens/observability/speed-rules.js",
+      "default": "./dist/screens/observability/speed-rules.js"
+    },
+    "./screens/observability/speed-panel": {
+      "types": "./dist/screens/observability/speed-panel.d.ts",
+      "import": "./dist/screens/observability/speed-panel.js",
+      "default": "./dist/screens/observability/speed-panel.js"
+    },
+    "./screens/observability/trace-port": {
+      "types": "./dist/screens/observability/trace-port.d.ts",
+      "import": "./dist/screens/observability/trace-port.js",
+      "default": "./dist/screens/observability/trace-port.js"
+    },
     "./screens/observability/hooks/use-queries-tab.hooks": {
       "types": "./dist/screens/observability/hooks/use-queries-tab.hooks.d.ts",
       "import": "./dist/screens/observability/hooks/use-queries-tab.hooks.js",
@@ -5524,6 +5552,15 @@
       ],
       "screens/observability/hooks/use-recent-server-errors.hooks": [
         "./dist/screens/observability/hooks/use-recent-server-errors.hooks.d.ts"
+      ],
+      "screens/observability/hooks/use-speed.hooks": [
+        "./dist/screens/observability/hooks/use-speed.hooks.d.ts"
+      ],
+      "screens/observability/speed-rules": [
+        "./dist/screens/observability/speed-rules.d.ts"
+      ],
+      "screens/observability/speed-panel": [
+        "./dist/screens/observability/speed-panel.d.ts"
       ],
       "screens/observability/hooks/use-queries-tab.hooks": [
         "./dist/screens/observability/hooks/use-queries-tab.hooks.d.ts"

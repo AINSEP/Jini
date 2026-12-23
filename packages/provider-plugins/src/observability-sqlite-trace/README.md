@@ -125,11 +125,106 @@ It returns `undefined` when the store cannot be opened.
 | `scenario`, `commit` | Tags on every record; default `default` and `unknown` |
 | `retention` | `{ maxAgeMs, maxBytes }`, or `false` to keep every record |
 | `onFailure` | Receives `{ error }` for every storage failure; the console warns once |
+| `capture` | `full` (default) or `metadata` |
+| `recordDbQueries` | `all` (default), `failed`, or a number of milliseconds |
 
 **Bundled apps must declare `better-sqlite3` themselves.** The helper loads it with
 `createRequire` from its own location, so a bundler (esbuild and similar) neither inlines it nor
 records the dependency. Add `better-sqlite3` to the app's `dependencies`, or the packaged app
 reports `OBSERVABILITY_SQLITE_UNAVAILABLE`.
+
+### One call for a host: `openAppTrace`
+
+```ts
+import { openAppTrace } from '@jini-ai/provider-plugins/observability-sqlite-trace/default';
+
+const { port, aiTraceSink, dispose } = openAppTrace({ appName, dataDir, development });
+```
+
+It takes the same options as `openDefaultLocalTrace`, plus `enabled` and `appVersion`, and
+always returns usable ports. It also returns `timings`, the reader for this file's
+[timings and launches](#which-reader-to-use); a trace that is off reads as empty, and its reports say `recording: false` so that a
+screen does not show "nothing measured" as "nothing slow".
+
+- **On** when `development` is true. Off otherwise, unless `enabled: true`. Off means a
+  disabled port, a discarding sink and no file. No environment variable is read.
+- **Capture** is `full` in development and `metadata` otherwise; pass `capture` to choose.
+- **Launches**: each process start gets one row (see the table below) and every row written
+  during it carries its `launch_id`. `dispose` records the clean stop. Pass `appVersion` so
+  timings can be compared between builds. `openDefaultLocalTrace` records no launches.
+- **Limits** are 60 days and 250 MiB, oldest dropped first (`openDefaultLocalTrace` keeps
+  seven days and 50 MiB). `retention` changes them and cannot remove them.
+- **Slow queries**: only database queries over 50 ms, and failed ones, get their own span.
+  Every query a request ran is still counted on its span, as `db.query_count` and
+  `db.query_time_ms`. Change the threshold with `recordDbQueries`.
+- **It never stops the app.** A missing driver or an unusable file warns once; `dispose`
+  never throws.
+
+### Clearing the trace
+
+```ts
+await trace.clear();                   // everything
+await trace.clear({ before });         // only what is from before this time (epoch ms)
+```
+
+Returns `{ removed }` and gives the disk space back. It is safe while the app is writing: it
+runs on the writer's own connection, after what is already queued. The current launch, and any
+other still running, stays recorded. A trace that is off removes nothing; it rejects when the
+file cannot be written. Deleting a large file's rows takes a moment, during which this process
+and other writers of the file wait.
+
+The assistant tool `observability_clear_trace` (in
+`@jini-ai/diagnostics/observability/tool-registrations`) does the same when the host passes
+`clearTrace: trace.clear`. It sets `requiresConfirmation`, so a person approves every call.
+
+Give `port` to whatever takes an `ObservabilityPort`, including the SQLite kernel's
+`observability` option in `@jini-ai/db/kernel/sqlite`. Keep this file apart from the app's
+own databases.
+
+### What `metadata` capture stores
+
+**Not stored:**
+
+- the text of prompts, replies, reasoning, tool input and tool results (only character
+  counts, and byte counts for tools)
+- model and run error messages (the words `model_error` and `run_error` are stored instead)
+- the message of a reported error, unless `errorText: 'redacted'`
+- the `run.failure` incident
+- SQL text and bound values
+- an outbound call's path, query string and user info
+
+**Stored**, on every row with its `app`, `scenario` and `commit`:
+
+| Table | Fields |
+|---|---|
+| `runs` | trace, run, agent and session ids; parent trace and span ids; provider; model; start and end time; outcome; error code; input character count; the run's `tags`; turn, tool call and tool error counts; input and output tokens; cost |
+| `turns` | trace and turn ids; index; start and end time; model; input, output and reasoning character counts; input, output, cache read, cache write and reasoning tokens; cost and its source; time to first token; stop reason; error code; tool call count; host-measured payload sizes |
+| `tool_calls` | trace, turn, tool call, bridge and delegated tool-use ids; tool name; input and output character and byte counts; image count and bytes; error and abandoned flags; error class; failure stage; start and end time |
+| `spans` | span, trace and parent ids; kind; name; start and end time; outcome; failed flag; error type (the error's `name`); attributes (below) |
+| `errors` | error id; operation; label; level; trace and span ids; the error's type and code in place of its message; the code locations of its stack; the attributes the caller passed; time; placeholder flag |
+| `resource_samples` | only with `resourceSampling`: time, process role and id, memory figures, trace, run and turn ids |
+| `trace_counters` | how many writes overload dropped |
+| `launches` | only with `openAppTrace`: launch id; process id; application version (as the host passed it); OS platform and version; CPU architecture; processor model; computer model (e.g. `MacBookPro18,3`, empty when it cannot be read); memory size; Node and Electron versions; start, last seen and clean stop time |
+
+A launch row never holds the computer's name, a user name, a serial number or a path. The six
+tables above it also get a `launch_id` column.
+
+Span attributes, by kind of work:
+
+- request: method, path as the caller passed it (`http.target`; the Express middleware
+  passes `unmatched`), route pattern, status, request id, query count and query time
+- database query: system, operation, table, SQLite result codes
+- outbound call: method, scheme, host, port, status
+- agent run: run id, agent name, conversation id, status, token counts, cost
+- `trackOperation`, `recordFinished` (including browser events) and `recordBudget`:
+  whatever names and attributes the caller passes
+
+**Read this before relying on it.** Names, ids, tags, labels, attributes and stop reasons are
+the caller's own strings: `metadata` does not judge what is in them. Most pass secret
+redaction (known secret formats and the host's exact secrets); provider, error codes and
+error classes are stored as reported. Stack locations are file paths on the machine, which
+can contain an account name. A guard incident (`recordGuardIncident`) keeps its message,
+samples and holders in every capture mode.
 
 ### Adapter for the server host's better-sqlite3 driver
 
@@ -270,6 +365,11 @@ unknown.
 
 ## Schema
 
+A file that has recorded a launch also has the `launches` table and a `launch_id` column on the
+six tables below. Both are added when first needed and leave `user_version` alone, so an older
+version of this package still opens the file. Rows written before, or by a connection that
+records no launch, have no `launch_id`.
+
 Six tables: `runs`, `turns`, `tool_calls`, `spans`, `errors`, `resource_samples`, each
 carrying `app`, `scenario` and `commit`. AI trace events fill the first three and the run
 half of `runs`; observability signals fill `spans`, `errors` and correlation columns;
@@ -310,8 +410,10 @@ Set `maxAgeMs` or `maxBytes` in provider settings to enable retention. An omitte
 age limit defaults to seven days and an omitted byte limit to 50 MiB. Retention
 runs after the first committed batch and hourly while the connection is open.
 Under sustained byte pressure, it continues in bounded passes while it can remove eligible rows.
-Within the provider's tag partition it prunes expired completed work first,
-then the oldest eligible rows under pressure. It measures live SQLite pages,
+Both limits cover the whole file, whichever app, scenario or commit wrote a row:
+it prunes expired completed work first, then the oldest eligible rows under
+pressure. A run still owns only the rows that share its tags. `pruneCompletedTraces`
+stays bound to the tags it is given. Retention measures live SQLite pages,
 allowing SQLite to reuse free pages; the WAL is recycled when no other
 connection is using it and is not counted. Active traces and the database's
 minimum footprint can keep it above the configured budget.
@@ -327,6 +429,94 @@ retention reads, which takes a moment on a large file.
 For an archived `traces.db`, open the file read-only and use
 `readTraceTimeline({ db, by: { incidentId } })` without a tag filter. The
 result contains the stored incident cause.
+
+## Timings
+
+### Which reader to use
+
+**Never open a trace with a second SQLite library in the process that writes it.** `better-sqlite3`
+and `node:sqlite` each carry their own copy of SQLite, and on macOS and Linux closing a file in one
+drops the locks the other holds on it, which can corrupt the file.
+
+| The process | Timing reports and launches |
+|---|---|
+| writes with `openAppTrace` or `openDefaultLocalTrace` | `trace.timings`, which includes what is still queued |
+| writes with its own `open(path)` driver | `createTraceTimingsReader({ path, open })` with the same library |
+| writes with `openSqliteTrace` (`node:sqlite`) | `createTraceTimingsReader({ path })` |
+| only reads, such as `trace-run.mjs` | `createTraceTimingsReader({ path })` |
+
+`open` returns a read-only connection and must be synchronous. Each read opens and closes its own:
+
+```ts
+import Database from 'better-sqlite3';
+
+const timings = createTraceTimingsReader({ path, open: ({ path }) => new Database(path, { readonly: true, timeout: 5000 }) });
+```
+
+The other readers (`readTraceTimeline`, `readTraceMemory`, `listSessionTraces`) and
+`pruneCompletedTraces` use the `db` they are given, so the same rule picks its library: in a process
+writing with `better-sqlite3`, pass a connection made with
+[the adapter below](#adapter-for-the-server-hosts-better-sqlite3-driver), not
+`openSqliteTraceDatabase`, which is `node:sqlite`.
+
+### Reports
+
+Run local tracing on in development, off in production unless the host chooses:
+[`openAppTrace`](#one-call-for-a-host-openapptrace) does that from a `development` flag. Jini reads
+no environment variable for this. When queries are filtered (`recordDbQueries`), `db.query` rows
+cover only the slow and failed ones; the totals are on each request span.
+
+```ts
+import { readTraceTimings, readSlowestTraces, readTraceTimingExamples, readTraceSpans } from '@jini-ai/provider-plugins/observability-sqlite-trace/reader';
+
+const { rows, truncated } = await readTraceTimings({ path }, { sort: 'p95', kinds: ['http.request'], limit: 20 });
+const slowest = await readSlowestTraces({ path }, { limit: 5 });
+// The slowest occurrences behind one row.
+const examples = await readTraceTimingExamples({ path }, { kind: rows[0]!.kind, name: rows[0]!.name, limit: 10 });
+// Every span of one trace, oldest first, whatever its age: { spans, truncated }.
+const trace = await readTraceSpans({ path }, { traceId: examples[0]!.traceId!, limit: 200 });
+```
+
+Each read covers the 24 hours before `until` (or now). Pass `since` for another start, `0` for all
+time. One percentile report ranks at most the newest 200,000 rows of its window and sets `truncated`
+when it left some out. The examples here read with `node:sqlite`; in the writing process use the
+reader named above.
+
+The same reports from a shell: `node trace-run.mjs <trace.sqlite> --timings` (or `--slowest`), with
+`--since` (`--since 0` for all time), `--until`, `--kind`, `--name`, `--limit`, `--sort` and `--json`. For the assistant, pass
+that reader (`trace.timings` for `openAppTrace`) as `traceTimings` to the observability tools.
+
+All three row reads also take `appVersion` and `arch`, to compare builds or machines. They match
+the launch that wrote the row, so rows with no launch record are left out when either is given.
+
+### Launches and unexpected ends
+
+```ts
+import { readTraceLaunches } from '@jini-ai/provider-plugins/observability-sqlite-trace/reader';
+
+const { launches, truncated } = await readTraceLaunches({ path }, { since: 0, appVersion: '2.1.0' });
+// Newest first: { launchId, appVersion, os, osVersion, arch, computerModel, ..., startedAt,
+//   lastSeenAt, stoppedAt, status }
+```
+
+A launch is listed when it was alive in the window (the same 24-hour default). `status` is:
+
+- `stopped`: `dispose` recorded a clean stop.
+- `running`: no stop recorded, and its process is still there.
+- `ended_unexpectedly`: no stop recorded and the process is gone, or its pid now belongs to a
+  process that started after the launch was last seen.
+- `unknown`: a process holds the pid but its start time cannot be read (Windows, or no `ps`), the
+  launch has not been seen for three minutes, and the machine has not restarted since.
+
+The status is judged from the process list of the machine doing the read, so it is meaningless for a
+file copied from another machine or written from another container. A process killed before its
+queued stop was written also reads as `ended_unexpectedly`.
+
+- Percentiles are nearest-rank: the smallest recorded duration at or above that share of the rows.
+- Work that is still running is left out.
+- Requests group by method and route pattern, never by the raw path.
+- Browser events carry the duration measured in the page. A port without `recordFinished` receives
+  them as operations with a `duration_ms` attribute.
 
 ## Memory and payload observability
 

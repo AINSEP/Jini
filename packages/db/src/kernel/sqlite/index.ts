@@ -1,6 +1,7 @@
 /** Kysely's SQLite binding and kernel storage operations. */
 export { sqliteKernel, openSqliteFileKernel, openMemorySqliteKernel, closeSqliteConnection,
   sqliteClientOf, sqliteConnectionOf, type SqliteConnectionSource, type SqliteKernel } from "./driver.js";
+export type { SqliteObservationOptions } from "./observation.js";
 export { sqliteOps, copySqliteInto, readSqliteMigrationLedger, sqliteHasColumn, readSqliteTextColumn,
   quickCheckSqlite, type SqliteReadClient, type SqliteReadonlyOpener, type SqliteMigrationLedgerEntry,
   type SqliteQuickCheckSource } from "./ops.js";

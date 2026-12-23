@@ -44,14 +44,19 @@ function expressRoute(req: Request): string {
   return typeof local === 'string' ? local : UNMATCHED;
 }
 
-/** Starts raw Node request telemetry; call the dispatcher in the returned scope. */
+/** Starts raw Node request telemetry; call the dispatcher in the returned scope. An incoming
+ * `traceparent` header is handed to the port, which decides whether it is valid. */
 export function trackNodeRequest(
   { incoming, out, observability }: {
-    incoming: Pick<IncomingMessage, 'method'>; out: ServerResponse; observability: Pick<ObservabilityPort, 'trackRequest'>;
+    incoming: Pick<IncomingMessage, 'method'> & Partial<Pick<IncomingMessage, 'headers'>>; out: ServerResponse;
+    observability: Pick<ObservabilityPort, 'trackRequest'>;
   },
   { fallbackRoute = () => UNMATCHED }: { fallbackRoute?: () => string } = {},
 ): TrackerScope {
-  const tracker = startTrackedLifecycle({ start: () => observability.trackRequest({ method: incoming.method ?? 'UNKNOWN', path: UNMATCHED }) });
+  const traceparent = incoming.headers?.['traceparent'];
+  const request = { method: incoming.method ?? 'UNKNOWN', path: UNMATCHED };
+  const tracker = startTrackedLifecycle({ start: () => typeof traceparent === 'string'
+    ? observability.trackRequest(request, { traceparent }) : observability.trackRequest(request) });
   if (tracker) attachTracking({ out, tracker, fallbackRoute });
   return { run: (work) => runInTracker({ tracker, work }) };
 }

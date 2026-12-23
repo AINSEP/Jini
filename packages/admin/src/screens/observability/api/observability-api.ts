@@ -1,14 +1,20 @@
+import type { TraceClearResult, TraceLaunches, TraceLaunchesQuery, TraceSpans, TraceSpansQuery, TraceTimingExampleQuery, TraceTimingsQuery } from "@jini-ai/core/contracts/observability";
 import type { AdminRequestFn } from "../../../contracts/admin-request.js";
 import { querySuffix } from "@jini-ai/core/admin-runtime";
 import type { ToolGapEntry } from "@jini-ai/core/contracts/site/daemon-tool-audit";
 import type { ServerLogFilters, ServerLogsResult } from "@jini-ai/core/contracts/site/platform-server-logs";
-import type { AdminObservabilityStatus, AdminTelemetryTestResult } from "./observability-api.types.js";
+import type { AdminObservabilityStatus, AdminTelemetryTestResult, AdminTimingExamples, AdminTimings } from "./observability-api.types.js";
 
 interface ObservabilityApiDependencies {
   /** The host's authenticated admin request. */
   request: AdminRequestFn;
   /** The workspace every `system/*` route is scoped under. */
   workspaceId: string;
+}
+
+/** The set filters as a query string, without the leading `?`. */
+function searchText(query: object): string {
+  return new URLSearchParams(Object.entries(query).filter(([, value]) => value !== undefined).map(([key, value]) => [key, String(value)])).toString();
 }
 
 /** The admin API calls of the observability feature, bound to the host's request and workspace. */
@@ -25,14 +31,33 @@ export function createObservabilityApi({ request, workspaceId }: ObservabilityAp
     sendObservabilityTestError: () => request<AdminTelemetryTestResult>({ path: `/workspaces/${workspaceId}/system/observability/test-error` }, { init: { method: "POST" } }),
     /** Owner-only filter over native CLI fallback entries in the existing audit store. */
     getToolGaps: () => request<{ entries: ToolGapEntry[] }>({ path: `/workspaces/${workspaceId}/system/tool-gaps` }),
+    /** With the four calls below, the timing tabs' `TracePort` (`system.read`-gated; clearing needs
+     *  `system.write`). The route fixes the row limit, so no limit is sent. */
+    readTimings: ({ since, kinds, sort, appVersion, arch }: TraceTimingsQuery = {}) => {
+      const query = searchText({ since, kind: kinds?.join(","), sort, appVersion, arch });
+      return request<AdminTimings>({ path: `/workspaces/${workspaceId}/system/timings${querySuffix({ query })}` });
+    },
+    /** The slowest examples of one report row. */
+    readExamples: async ({ kind, name, since, appVersion, arch }: TraceTimingExampleQuery) => {
+      const query = searchText({ kind, name, since, appVersion, arch });
+      const result = await request<AdminTimingExamples>({ path: `/workspaces/${workspaceId}/system/timings/examples${querySuffix({ query })}` });
+      return result.examples;
+    },
+    /** The steps of one example's trace. */
+    readTraceSpans: ({ traceId }: TraceSpansQuery) =>
+      request<TraceSpans>({ path: `/workspaces/${workspaceId}/system/timings/spans${querySuffix({ query: searchText({ traceId }) })}` }),
+    /** The recorded app launches, newest first. */
+    readLaunches: ({ since, appVersion, arch }: TraceLaunchesQuery = {}) =>
+      request<TraceLaunches>({ path: `/workspaces/${workspaceId}/system/timings/launches${querySuffix({ query: searchText({ since, appVersion, arch }) })}` }),
+    /** Removes everything the trace store recorded. Takes no filter on purpose: a filter the route
+     *  did not read would remove more than the caller asked. */
+    clearTrace: () => request<TraceClearResult>({ path: `/workspaces/${workspaceId}/system/timings/clear` }, { init: { method: "POST" } }),
     /** Recent captured server log lines (`routes/system/server-logs.ts`, `system.read`-gated) — the
      *  Observability "Recent errors" tab.
      * Now: the route is the host's `system/server-logs` route.
      */
     getServerLogs: (query: ServerLogFilters = {}) => {
-      const params = new URLSearchParams(Object.entries(query).filter(([, value]) => value !== undefined).map(([key, value]) => [key, String(value)]));
-      const qs = params.toString();
-      return request<ServerLogsResult>({ path: `/workspaces/${workspaceId}/system/server-logs${querySuffix({ query: qs })}` });
+      return request<ServerLogsResult>({ path: `/workspaces/${workspaceId}/system/server-logs${querySuffix({ query: searchText(query) })}` });
     },
   };
 }

@@ -137,6 +137,18 @@ const RETENTION_INDEXES = [
     WHERE ended_at IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS spans_by_ended ON spans (app, scenario, "commit", ended_at)
     WHERE ended_at IS NOT NULL`,
+  // The provider's retention reads the oldest rows across every tag tuple, so these omit the tags.
+  'CREATE INDEX IF NOT EXISTS runs_by_age ON runs (ended_at, trace_id) WHERE ended_at IS NOT NULL',
+  'CREATE INDEX IF NOT EXISTS turns_by_age ON turns (ended_at) WHERE ended_at IS NOT NULL',
+  'CREATE INDEX IF NOT EXISTS tool_calls_by_age ON tool_calls (ended_at) WHERE ended_at IS NOT NULL',
+  'CREATE INDEX IF NOT EXISTS spans_by_age ON spans (ended_at) WHERE ended_at IS NOT NULL',
+  'CREATE INDEX IF NOT EXISTS errors_by_age ON errors (occurred_at)',
+  'CREATE INDEX IF NOT EXISTS resource_samples_by_age ON resource_samples (ts)',
+  // Timing reports read one time window, across every tag tuple. Not partial: the column is never
+  // null, and SQLite would not use a partial index for a range on it.
+  'CREATE INDEX IF NOT EXISTS spans_by_started ON spans (started_at)',
+  // A drill-down has a trace id and no tags, which `spans_by_trace` cannot search.
+  'CREATE INDEX IF NOT EXISTS spans_by_trace_id ON spans (trace_id)',
 ];
 
 /** Runs the versioned migrations once per file, inside one transaction. */

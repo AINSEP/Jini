@@ -11,7 +11,7 @@ import type { AiTraceSink } from './ai-trace/types.js';
  * watcher. Inputs carry ids and fixed labels only; adapters own redaction of anything raw.
  */
 export interface RequestTrackingInput { method: string; path: string; }
-export interface RequestTrackingOptions { requestId?: string; }
+export interface RequestTrackingOptions { requestId?: string; /** The caller's W3C parent, when the request carried one. */ traceparent?: string; }
 /** The mount-aware pattern is available only after routing; raw paths are known at request start.
  * Use a fixed 'unmatched' label for misses: attacker-controlled paths would make grouping unbounded. */
 export interface RequestTrackingOutcome { statusCode: number; routePattern: string; }
@@ -54,6 +54,27 @@ export interface OperationTrackingOutcome { outcome: string; failed: boolean; at
 export interface OperationTracker extends TrackerScope { end(outcome: OperationTrackingOutcome): void; traceIds?(): TraceIds | undefined; }
 /** Correlation assigned by an active tracing implementation; readers never generate IDs. */
 export interface TraceIds { readonly traceId: string; readonly spanId: string; }
+const TRACEPARENT = /^00-(?!0{32})([0-9a-f]{32})-(?!0{16})([0-9a-f]{16})-[0-9a-f]{2}$/;
+/** The ids of a version-00 W3C `traceparent`, which is untrusted input. Undefined for anything else,
+ * including the all-zero ids the standard forbids. */
+export function traceIdsFromTraceparent({ traceparent }: { traceparent: string | undefined }): TraceIds | undefined {
+ const match = TRACEPARENT.exec(traceparent ?? '');
+ return match ? { traceId: match[1]!, spanId: match[2]! } : undefined;
+}
+/** Work that already happened, measured where it ran (a browser page, a child process). Calling a
+ * tracker's start and end back to back would time the delivery instead, so the times are handed over.
+ * `kind` and `name` are fixed labels, bounded like every other signal: a route pattern, never a raw path. */
+export interface FinishedOperation {
+ kind: string;
+ name: string;
+ /** Epoch milliseconds. */
+ startedAt: number;
+ durationMs: number;
+ outcome: string;
+ failed: boolean;
+ attributes?: OperationAttributes;
+ traceparent?: string;
+}
 /**
  * An error worth an incident report (an error tracker's issue; a trace's exception event), as
  * opposed to an expected failure a tracker's outcome already records. `error` is handed over raw:
@@ -90,6 +111,9 @@ export interface ObservabilityPort {
  trackOutboundCall(input: OutboundCallTrackingInput): OutboundCallTracker;
  trackAgentRun(input: AgentRunTrackingInput, options?: AgentRunTrackingOptions): AgentRunTracker;
  trackOperation(input: OperationTrackingInput): OperationTracker;
+ /** Stores already finished work with its own times. Optional, so ports written before it still
+  * satisfy the contract: call {@link recordFinishedOperation}, which falls back for them. */
+ recordFinished?(operation: FinishedOperation): void;
  /** Called inside a tracker's run() it is attributed to that tracker's work. False refuses local admission; void accepts it. */
  reportError(report: ErrorReport): boolean | void | Promise<boolean | void>;
  /** Configuration only; the host owns crash collection, consent and upload lifecycle. */
@@ -152,6 +176,8 @@ const NOOP_TRACKER: RequestTracker = Object.freeze({ end(): void {}, run });
 // One frozen tracker serves every non-request signal too: their end() outcomes differ only in type.
 const NOOP_SIGNAL_TRACKER: DbQueryTracker & OutboundCallTracker & AgentRunTracker & OperationTracker = Object.freeze({ end(): void {}, run });
 // One frozen port, built at module load: identity is the test for "telemetry is off", so no registry of built ports is kept.
+// No `recordFinished`: a host that spreads this port and replaces the trackers must still receive
+// finished work through the fallback to `trackOperation`.
 const NOOP_PORT: ObservabilityPort = Object.freeze({
  supportsMetric: false,
  activeTraceIds: () => undefined,
@@ -174,6 +200,169 @@ export function isNoopObservabilityPort(port: ObservabilityPort): boolean {
  return port === NOOP_PORT;
 }
 
+/** Hands finished work to a port. One without `recordFinished` gets an operation that carries the
+ * measured duration as `duration_ms`, because its own clock only sees this call.
+ * @complexity O(1) plus the number of attributes. */
+export function recordFinishedOperation({ port, operation }: { port: ObservabilityPort; operation: FinishedOperation }): void {
+ if (port.recordFinished) { port.recordFinished(operation); return; }
+ const { name, durationMs, outcome, failed, traceparent } = operation;
+ const attributes = { ...operation.attributes, duration_ms: durationMs };
+ port.trackOperation({ name, attributes, ...(traceparent === undefined ? {} : { traceparent }) }).end({ outcome, failed, attributes });
+}
+
+/* ---------- timing reports over a local trace store ---------- */
+export type TraceTimingSort = 'count' | 'failed' | 'p50' | 'p90' | 'p95' | 'p99' | 'max' | 'total' | 'lastSeen';
+export interface TraceTimingFilter extends TraceLaunchFilter {
+ /** Epoch milliseconds, inclusive, compared with each row's start. Without `since` a reader covers
+  * the 24 hours before `until` (or now); `0` reads everything. */
+ since?: number;
+ until?: number;
+ /** Span kinds (`http.request`, `db.query`, ...) plus `tool_call`, `turn` and `run`. */
+ kinds?: readonly string[];
+ /** Case-sensitive substring of the grouped name. */
+ nameContains?: string;
+ /** Bounded by the reader. */
+ limit?: number;
+}
+export interface TraceTimingsQuery extends TraceTimingFilter { sort?: TraceTimingSort; }
+/** One kind and name. Percentiles are nearest-rank: the smallest recorded duration that at least
+ * that share of the rows does not exceed. */
+export interface TraceTimingRow {
+ kind: string;
+ name: string;
+ count: number;
+ failed: number;
+ p50Ms: number;
+ p90Ms: number;
+ p95Ms: number;
+ p99Ms: number;
+ maxMs: number;
+ totalMs: number;
+ /** Start of the newest row, epoch milliseconds. */
+ lastSeenAt: number;
+}
+export interface TraceTimingsReport {
+ rows: readonly TraceTimingRow[];
+ /** True when the limit cut groups off, or the reader left out older rows to stay bounded. */
+ truncated: boolean;
+ /** `false` from a reader over a trace that is off: the empty rows mean nothing was measured. */
+ recording?: boolean;
+}
+export interface TimedTraceSpan {
+ spanId: string;
+ parentSpanId: string | null;
+ kind: string;
+ name: string;
+ startedAt: number;
+ /** Null while the work is still running. */
+ durationMs: number | null;
+ failed: boolean;
+}
+/** One slow span with what ran under it (its queries and calls), oldest first. */
+export interface SlowTrace {
+ traceId: string | null;
+ span: TimedTraceSpan;
+ children: readonly TimedTraceSpan[];
+ childrenTruncated: boolean;
+}
+export interface TraceTimingExampleQuery extends TraceLaunchFilter {
+  kind: string;
+  /** The grouped name exactly as a report row gives it. */
+  name: string;
+  since?: number;
+  until?: number;
+  /** Bounded by the reader. */
+  limit?: number;
+}
+export interface TraceTimingExample {
+  /** Start, epoch milliseconds. */
+  at: number;
+  durationMs: number;
+  outcome: string | null;
+  failed: boolean;
+  /** Stored span attributes; empty for tool calls, turns and runs. */
+  attributes: OperationAttributes;
+  traceId: string | null;
+}
+/** The spans stored under one trace id, oldest first. A span whose parent is not in the list is one of
+ * its roots; `parentSpanId` rebuilds the tree. */
+export interface TraceSpans {
+ spans: readonly TimedTraceSpan[];
+ /** True when the limit cut spans off; the oldest are kept. */
+ truncated: boolean;
+}
+export interface TraceSpansQuery {
+ traceId: string;
+ /** Bounded by the reader. */
+ limit?: number;
+}
+/** Narrows a read to the launches of one host version or processor architecture. */
+export interface TraceLaunchFilter {
+ /** The host's own version, exactly as it was recorded. */
+ appVersion?: string;
+ /** As `process.arch` names it, e.g. `arm64`. */
+ arch?: string;
+}
+/** `ended_unexpectedly`: no clean stop and its process is gone. `unknown`: it cannot be told. */
+export type TraceLaunchStatus = 'stopped' | 'running' | 'ended_unexpectedly' | 'unknown';
+/** One process start. */
+export interface TraceLaunch {
+ launchId: string;
+ app: string;
+ scenario: string;
+ commit: string;
+ appVersion: string | null;
+ os: string;
+ osVersion: string;
+ arch: string;
+ cpuModel: string | null;
+ computerModel: string | null;
+ memoryBytes: number;
+ nodeVersion: string;
+ electronVersion: string | null;
+ /** Epoch milliseconds, as are the two times after it. */
+ startedAt: number;
+ /** Last sign of life, refreshed about once a minute. */
+ lastSeenAt: number;
+ /** Null without a clean stop. */
+ stoppedAt: number | null;
+ status: TraceLaunchStatus;
+}
+export interface TraceLaunchesQuery extends TraceLaunchFilter {
+ /** A launch is listed when it was alive at any time between these two. */
+ since?: number;
+ until?: number;
+ /** Bounded by the reader. */
+ limit?: number;
+}
+export interface TraceLaunches {
+ /** Newest start first. */
+ launches: readonly TraceLaunch[];
+ truncated: boolean;
+ /** `false` from a reader over a trace that is off. */
+ recording?: boolean;
+}
+/** The reads a host hands to the timing tools; a trace store implements it over its own file. */
+export interface TraceTimingsReader {
+ /** Absent on a reader that keeps no launch records. */
+ readLaunches?(query?: TraceLaunchesQuery): Promise<TraceLaunches>;
+ /** One trace for a drill-down, whatever its age. Absent on a reader that cannot look one up. */
+ readTraceSpans?(query: TraceSpansQuery): Promise<TraceSpans>;
+ readExamples(query: TraceTimingExampleQuery): Promise<readonly TraceTimingExample[]>;
+ readTimings(query?: TraceTimingsQuery): Promise<TraceTimingsReport>;
+ readSlowest(filter?: TraceTimingFilter): Promise<readonly SlowTrace[]>;
+}
+
+/** Empties a local trace. */
+export interface TraceClearRequest {
+  /** Only what is from before this time, in epoch milliseconds. Without it, everything. */
+  before?: number;
+}
+export interface TraceClearResult {
+  /** Rows removed. */
+  removed: number;
+}
+
 /** Shared limits for the browser-to-host observability transport. */
 export const browserObservabilityBatchSize = 16;
 export const browserObservabilityBatchBytes = 64 * 1024;
@@ -188,6 +377,9 @@ export interface LocalTraceOpenOptions {
  /** Tags stored with every record; the store defaults them to `default` and `unknown`. */
  scenario?: string;
  commit?: string;
+ /** `'metadata'` keeps names, times and outcomes but no prompt, result or message text. The store's
+  * default is `'full'`. The host decides; Jini reads no environment variable for it. */
+ capture?: 'full' | 'metadata';
 }
 
 export type LocalTraceOpener = (

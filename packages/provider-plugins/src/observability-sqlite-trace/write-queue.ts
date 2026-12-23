@@ -72,21 +72,30 @@ export function createWriteQueue(options: WriterOptions) {
   const pending: CreateStatements[] = [];
   const barrier = createFlushBarrier();
   let db: SqliteTraceDatabase | undefined;
+  let opening: Promise<SqliteTraceDatabase> | undefined;
+  let using: Promise<unknown> = Promise.resolve();
   let active: Promise<void> | undefined;
   let closing: Promise<void> | undefined;
   let inFlight = 0;
   let dropped = 0;
   let persisted = 0;
 
+  /** A queued batch and `use` can both be first; they must share one connection. */
+  function connection(): Promise<SqliteTraceDatabase> {
+    if (db) return Promise.resolve(db);
+    opening ??= options.connect().then(opened => db = opened).finally(() => { opening = undefined; });
+    return opening;
+  }
+
   async function writeBatch() {
     const batch = pending.splice(0, barrier.batchSize());
     inFlight = batch.length;
     const reportedDrops = dropped;
     try {
-      const connection = db ??= await options.connect();
-      await options.serialize(() => commitBatch(connection, batch, reportedDrops - persisted));
+      const opened = db ?? await connection();
+      await options.serialize(() => commitBatch(opened, batch, reportedDrops - persisted));
       persisted = reportedDrops;
-      await options.afterCommit(connection);
+      await options.afterCommit(opened);
     } catch (cause) {
       // Count the entire rolled-back batch. Retrying automatically could spin on a broken disk.
       dropped += batch.length;
@@ -122,12 +131,22 @@ export function createWriteQueue(options: WriterOptions) {
     return true;
   }
 
+  /** Runs `work` on the writer's own connection, after everything already queued and between batches. */
+  function use<T>(work: (db: SqliteTraceDatabase) => Promise<T>): Promise<T> {
+    if (closing) return Promise.reject(new Error('The trace is closed.'));
+    const result = barrier.flush().then(connection).then(opened => options.serialize(() => work(opened)));
+    // Close waits for it, so the connection is never closed under it.
+    using = Promise.allSettled([using, result]);
+    return result;
+  }
+
   return {
+    use,
     write: (create: () => Statement, incident = false) => enqueue(() => [create()], incident),
     writeGroup: enqueue,
     droppedWrites: () => dropped,
     flush: barrier.flush,
-    close: () => closing ??= Promise.resolve(active).then(async () => {
+    close: () => closing ??= Promise.resolve(active).then(() => using).then(async () => {
       if (db) await options.close(db);
       db = undefined;
       options.shutdown();

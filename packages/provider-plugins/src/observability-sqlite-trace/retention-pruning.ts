@@ -37,6 +37,7 @@ const STANDALONE = `NOT EXISTS (SELECT 1 FROM runs owner WHERE owner.app = local
 
 interface Batch {
   db: SqliteTraceDatabase;
+  /** The one tag tuple this pass may remove rows of; empty when it trims every tuple in the file. */
   scope: string[];
   cutoff: number;
   pressure: boolean;
@@ -72,12 +73,15 @@ function oldestFirst(left: Candidate, right: Candidate): number {
   return left.at - right.at || compareKeys(left.key, right.key) || compareKeys(left.source, right.source);
 }
 
+/** A tag filter, or one that matches every row when the pass is not bound to a tag tuple. */
+const within = (scope: readonly string[], filter: string) => scope.length ? filter : '1';
+
 /** The oldest eligible rows of one table, read in the order of its time index. */
 async function oldestOf(input: Batch, table: string, newest: number): Promise<Candidate[]> {
   const { time, rowid, key, from, eligible } = source(input, table);
   const rows = await input.db.query({
     sql: `SELECT ${rowid} AS id, ${key} AS sort_key, ${time} AS at FROM ${from}
-      WHERE ${SAME_TAGS} AND ${time} <= ? AND ${eligible} ORDER BY ${time}, ${key} LIMIT ?`,
+      WHERE ${within(input.scope, SAME_TAGS)} AND ${time} <= ? AND ${eligible} ORDER BY ${time}, ${key} LIMIT ?`,
     params: [...input.scope, newest, BATCH_SIZE],
   });
   return rows.map(row => ({
@@ -127,8 +131,8 @@ async function stillEligible(input: Batch, table: string, selected: readonly Can
   if (!chosen.length) return [];
   const { time, rowid, key, from, eligible } = source(input, table);
   return input.db.query({
-    sql: `SELECT ${rowid} AS id, ${key} AS sort_key FROM ${from}
-      WHERE ${rowid} IN (${marks(chosen)}) AND ${SAME_TAGS_BY_ROWID} AND +${time} <= ? AND ${eligible}`,
+    sql: `SELECT ${rowid} AS id, ${key} AS sort_key, app, scenario, "commit" FROM ${from}
+      WHERE ${rowid} IN (${marks(chosen)}) AND ${within(input.scope, SAME_TAGS_BY_ROWID)} AND +${time} <= ? AND ${eligible}`,
     params: [...chosen.map(row => row.id), ...input.scope, Math.max(...chosen.map(row => row.at))],
   });
 }
@@ -136,7 +140,7 @@ async function stillEligible(input: Batch, table: string, selected: readonly Can
 async function deleteRows({ db, scope }: Batch, table: string, rows: readonly SqliteTraceRow[]): Promise<number> {
   const ids = rows.map(row => row.id as number | bigint);
   const removed = await db.run({
-    sql: `DELETE FROM ${table} WHERE rowid IN (${marks(ids)}) AND ${SAME_TAGS_BY_ROWID}`,
+    sql: `DELETE FROM ${table} WHERE rowid IN (${marks(ids)}) AND ${within(scope, SAME_TAGS_BY_ROWID)}`,
     params: [...ids, ...scope],
   });
   if (removed !== ids.length) throw new IncompleteTraceDeletionError();
@@ -146,14 +150,25 @@ async function deleteRows({ db, scope }: Batch, table: string, rows: readonly Sq
 async function deleteRuns(input: Batch, selected: readonly Candidate[]): Promise<number> {
   const rows = await stillEligible(input, 'runs', selected);
   if (!rows.length) return 0;
-  const traces = rows.map(row => row.sort_key as string);
-  for (const table of input.children) {
-    await input.db.run({
-      sql: `DELETE FROM ${table} WHERE ${SAME_TAGS} AND trace_id IN (${marks(traces)})`,
-      params: [...input.scope, ...traces],
-    });
-  }
+  await deleteOwned(input, rows);
   return deleteRows(input, 'runs', rows);
+}
+
+/** A run owns only the rows that share its tag tuple, even when two tuples use one trace id. */
+async function deleteOwned({ db, children }: Batch, runs: readonly SqliteTraceRow[]): Promise<void> {
+  const owners = new Map<string, { tags: string[]; traces: string[] }>();
+  for (const run of runs) {
+    const tags = [run.app, run.scenario, run.commit] as string[];
+    const id = JSON.stringify(tags);
+    const owner = owners.get(id) ?? { tags, traces: [] };
+    owner.traces.push(run.sort_key as string);
+    owners.set(id, owner);
+  }
+  for (const { tags, traces } of owners.values()) {
+    for (const table of children) {
+      await db.run({ sql: `DELETE FROM ${table} WHERE ${SAME_TAGS} AND trace_id IN (${marks(traces)})`, params: [...tags, ...traces] });
+    }
+  }
 }
 
 async function deleteSelected(input: Batch, selected: readonly Candidate[]): Promise<number> {
@@ -246,10 +261,14 @@ type PruneOptions = TraceScope & {
   keepGoing?: () => boolean;
 };
 
-/** For a caller that already holds the connection through `serializeTraceAccess`. */
-export async function pruneHeld(options: PruneOptions): Promise<{ removed: number; overBudget: boolean }> {
+/**
+ * For a caller that already holds the connection through `serializeTraceAccess`. `everyTag` trims
+ * the oldest rows of the whole file: the byte budget is the file's, so trimming only one tuple
+ * would delete its newest rows while older commits kept filling the file.
+ */
+export async function pruneHeld(options: PruneOptions & { everyTag?: boolean }): Promise<{ removed: number; overBudget: boolean }> {
   const { db, tags, nowMs, maxAgeMs, maxBytes, usedBytes, includeStandalone = false, keepGoing = () => true } = options;
-  const scope = scopeValues(tags);
+  const scope = options.everyTag ? [] : scopeValues(tags);
   const cutoff = checkedNumber(nowMs, 0) - checkedNumber(maxAgeMs, 1);
   checkedNumber(maxBytes, 1);
   // Measured before any query, so a bad measurement fails before the file is read.

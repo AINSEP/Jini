@@ -14,3 +14,13 @@ export { menuFocusIndex, useMenuKeyboard, type DocumentFocus } from './useMenuKe
 export { settingsControlHandlers, useDismissibleDropdown, type DismissibleDropdown, type SettingsControlHandlers } from './useDismissibleDropdown.js';
 export { createTracedFetch, type CreateTracedFetchOptions, type TracedObservabilityPort } from './traced-fetch.js';
 export { formatTraceparent, parseTraceparent, type TraceIdsLike } from './trace-context.js';
+export {
+  createPageTimings,
+  type CreatePageTimingsOptions,
+  type LongTask,
+  type PageNavigationEntry,
+  type PagePerformance,
+  type PageTimingClock,
+  type PageTimings,
+  type PageView,
+} from './page-timings.js';

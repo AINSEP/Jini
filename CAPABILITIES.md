@@ -137,6 +137,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Report a [vendor or CLI failure](docs/failure-record.md) in a run or chat notice | `@jini-ai/core/redaction` | `FailureRecord`, `fromHttpResponse`, `fromChildExit`, `fromThrown`, `failureReason` |
 | Import the SQLite trace server entry across plugin releases | `@jini-ai/provider-plugins/observability-sqlite-trace/server` | The exact server module sealed by the installed manifest |
 | Page through a run's timeline and memory evidence (SQLite trace plugin) | `@jini-ai/provider-plugins/observability-sqlite-trace/reader` | `readTraceTimeline`, `readTraceMemory` |
+| Find what is slow from a local trace | `@jini-ai/provider-plugins/observability-sqlite-trace/reader` | `readTraceTimings`, `readSlowestTraces`; or `trace-run.mjs <file> --timings` |
 | Theme tokens and a light/dark appearance setting | `@jini-ai/theming` | `themeTokens`, `defaultTheme`, `defaultAppearance` |
 | Read process census results and failures | `@jini-ai/platform/process` | `readProcessCensus` |
 | Capture bounded binary stdout | `@jini-ai/platform/shell` | `execFileBufferedBytes` |
@@ -1642,6 +1643,8 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 |---|---|---|
 | `@jini-ai/provider-plugins/package.json` | Package metadata | JSON asset |
 | `@jini-ai/provider-plugins/observability-sqlite-trace/reader` | Page through a conversation timeline or memory evidence by incident, run, or trace ID, including resumed segments. | `readTraceTimeline`, `readTraceMemory` |
+| `@jini-ai/provider-plugins/observability-sqlite-trace/reader` | Report p50/p90/p95/p99 timings per request, query, tool call, turn or run, and open the slowest ones into their child spans. | `readTraceTimings`, `readSlowestTraces`, `readTraceTimingExamples`, `createTraceTimingsReader` |
+| `@jini-ai/core/contracts/observability` | Store work that was timed somewhere else (a browser page, another process) with its own start and duration. | `recordFinishedOperation`, `ObservabilityPort.recordFinished` |
 | `@jini-ai/provider-plugins/observability-sqlite-trace/load` | Open AI tracing and operational telemetry together in a SQLite file from a packaged provider. | `openSqliteTrace` |
 | `@jini-ai/provider-plugins/observability-sqlite-trace/default` | Open the optional SQLite driver and share a retained trace store across operational and AI traces. | `openDefaultLocalTrace` |
 | `@jini-ai/provider-plugins/observability-sqlite-trace/load` | Report SQLite trace writer failures as safe diagnostic events, and host incident and shutdown spans through the failureObservability option. | `openSqliteTrace`, `SqliteTraceFailureKind`, `SqliteTraceDiagnostic` |

@@ -1,8 +1,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomBytes } from 'node:crypto';
 import { URL } from 'node:url';
-import type {
-  AgentRunStatus, ErrorReport, ObservabilityPort, OperationAttributes, TraceIds,
+import {
+  traceIdsFromTraceparent,
+  type AgentRunStatus, type ErrorReport, type FinishedOperation, type ObservabilityPort, type OperationAttributes, type TraceIds,
 } from '@jini-ai/core/contracts/observability';
 import type { BudgetRecord, GuardIncidentRecord, SpanEnd } from './contract.js';
 import { assertBudget, assertGuardIncident, describeGuardIncident, guardAttributes, guardDetails } from './memory-events.js';
@@ -29,8 +30,13 @@ export interface SqliteTraceObservabilityPort extends ObservabilityPort {
 }
 
 type MintId = NonNullable<SqliteTraceObservabilityOptions['mintId']>;
-type SpanAttributes = { kind: string; name: string; attributes?: OperationAttributes | undefined; detached?: boolean };
+type SpanAttributes = {
+  kind: string; name: string; attributes?: OperationAttributes | undefined; detached?: boolean; traceparent?: string | undefined;
+};
 type SpanOutcome = Omit<SpanEnd, 'spanId' | 'endedAt'>;
+/** Every query a request ran, kept ones and dropped ones alike. */
+type QueryTotals = { count: number; ms: number };
+type RequestScope = AsyncLocalStorage<QueryTotals>;
 type StartSpan = (required: SpanAttributes) => {
   ids: TraceIds;
   run<T>(work: () => T): T;
@@ -75,9 +81,10 @@ function definedAttributes({ entries }: { readonly entries: Readonly<Record<stri
 function createSpanStarter({ store, now, mint, context }: {
   store: SqliteTraceStore; now: () => number; mint: MintId; context: AsyncLocalStorage<TraceIds>;
 }): StartSpan {
-  return ({ kind, name, attributes, detached }) => {
+  return ({ kind, name, attributes, detached, traceparent }) => {
     // An explicit owner or a whole-log cut must bypass ambient run attribution.
-    const parent = detached ? undefined : context.getStore();
+    // A parent the caller named wins over the ambient one.
+    const parent = detached ? undefined : traceIdsFromTraceparent({ traceparent }) ?? context.getStore();
     const ids: TraceIds = {
       traceId: parent?.traceId ?? mintHex({ bytes: TRACE_ID_BYTES, mint }),
       spanId: mintHex({ bytes: SPAN_ID_BYTES, mint }),
@@ -128,16 +135,19 @@ function createFilteredSpanStarter({ store, now, mint, context, slowerThanMs }: 
   };
 }
 
-function requestTracking({ span }: { span: StartSpan }): ObservabilityPort['trackRequest'] {
-  return ({ method, path }, { requestId } = {}) => {
-    const tracked = span({ kind: 'http.request', name: `${method} ${path}`, attributes: definedAttributes({ entries: {
+function requestTracking({ span, totals }: { span: StartSpan; totals: RequestScope }): ObservabilityPort['trackRequest'] {
+  return ({ method, path }, { requestId, traceparent } = {}) => {
+    const tracked = span({ kind: 'http.request', traceparent, name: `${method} ${path}`, attributes: definedAttributes({ entries: {
       'http.method': method, 'http.target': path, 'http.request_id': requestId,
     } }) });
+    const queries: QueryTotals = { count: 0, ms: 0 };
     return {
       ...(requestId === undefined ? {} : { requestId }),
-      run: tracked.run,
+      // A second scope, so a query inside a nested operation still counts towards its request.
+      run: work => tracked.run(() => totals.run(queries, work)),
       end: ({ statusCode, routePattern }) => tracked.end({ outcome: String(statusCode), failed: statusCode >= 500,
-        attributes: { 'http.status_code': statusCode, 'http.route': routePattern } }),
+        attributes: { 'http.status_code': statusCode, 'http.route': routePattern,
+          'db.query_count': queries.count, 'db.query_time_ms': queries.ms } }),
     };
   };
 }
@@ -157,16 +167,36 @@ function queryLabel(value: string | undefined): string | undefined {
   return value !== undefined && /^[a-z_][a-z0-9_.-]{0,127}$/i.test(value) ? value : undefined;
 }
 
-function databaseTracking({ span }: { span: StartDbSpan }): ObservabilityPort['trackDbQuery'] {
+/** Adds one query to the request it started in; the returned function counts it once. */
+function countQuery({ totals, now }: { totals: RequestScope; now: () => number }): () => void {
+  const request = totals.getStore();
+  if (!request) return () => {};
+  const startedAt = now();
+  let counted = false;
+  return () => {
+    if (counted) return;
+    counted = true;
+    request.count += 1;
+    request.ms += now() - startedAt;
+  };
+}
+
+function databaseTracking({ span, totals, now }: {
+  span: StartDbSpan; totals: RequestScope; now: () => number;
+}): ObservabilityPort['trackDbQuery'] {
   return ({ system }) => {
+    const count = countQuery({ totals, now });
     const tracked = span({ kind: 'db.query', name: 'db', attributes: definedAttributes({ entries: { 'db.system': queryLabel(system) } }) });
     return {
       run: tracked.run,
-      end: ({ operation, table, error }) => tracked.end({ outcome: queryLabel(operation) ?? 'statement', failed: error !== undefined,
-        // The query outcome may carry SQL, binds, or an error message that echoes SQL.
-        attributes: { ...definedAttributes({ entries: { 'db.operation': queryLabel(operation), 'db.table': queryLabel(table) } }),
-          ...sqliteErrorAttributes(system, error) },
-        errorType: queryLabel(errorTypeOf({ error })) }),
+      end: ({ operation, table, error }) => {
+        count();
+        tracked.end({ outcome: queryLabel(operation) ?? 'statement', failed: error !== undefined,
+          // The query outcome may carry SQL, binds, or an error message that echoes SQL.
+          attributes: { ...definedAttributes({ entries: { 'db.operation': queryLabel(operation), 'db.table': queryLabel(table) } }),
+            ...sqliteErrorAttributes(system, error) },
+          errorType: queryLabel(errorTypeOf({ error })) });
+      },
     };
   };
 }
@@ -188,8 +218,8 @@ function outboundTracking({ span }: { span: StartSpan }): ObservabilityPort['tra
 }
 
 function runTracking({ span }: { span: StartSpan }): ObservabilityPort['trackAgentRun'] {
-  return ({ runId }, { conversationId, agentName } = {}) => {
-    const tracked = span({ kind: 'agent.run', name: agentName === undefined ? 'invoke_agent' : `invoke_agent ${agentName}`,
+  return ({ runId }, { conversationId, agentName, traceparent } = {}) => {
+    const tracked = span({ kind: 'agent.run', traceparent, name: agentName === undefined ? 'invoke_agent' : `invoke_agent ${agentName}`,
       attributes: definedAttributes({ entries: { 'agent.run.id': runId, 'gen_ai.agent.name': agentName, 'gen_ai.conversation.id': conversationId } }) });
     return {
       run: tracked.run,
@@ -204,9 +234,32 @@ function runTracking({ span }: { span: StartSpan }): ObservabilityPort['trackAge
 }
 
 function operationTracking({ span }: { span: StartSpan }): ObservabilityPort['trackOperation'] {
-  return ({ name, attributes }) => {
-    const tracked = span({ kind: 'operation', name, attributes });
+  return ({ name, attributes, traceparent }) => {
+    const tracked = span({ kind: 'operation', name, attributes, traceparent });
     return { run: tracked.run, traceIds: () => tracked.ids, end: tracked.end };
+  };
+}
+
+/** Queries at or under this duration are dropped unless they failed; -1 keeps every one. */
+function slowQueryThreshold({ recordDbQueries }: { recordDbQueries: 'all' | 'failed' | number }): number {
+  if (recordDbQueries === 'all') return -1;
+  return recordDbQueries === 'failed' ? Number.POSITIVE_INFINITY : recordDbQueries;
+}
+
+/** Work measured elsewhere keeps its own times. It joins only the trace its `traceparent` names:
+ * the caller's async context is that of the delivery, not of the work. */
+function finishedRecording({ store, mint, keepDbQuery }: {
+  store: SqliteTraceStore; mint: MintId; keepDbQuery: (required: Pick<FinishedOperation, 'failed' | 'durationMs'>) => boolean;
+}): NonNullable<ObservabilityPort['recordFinished']> {
+  return ({ kind, name, startedAt, durationMs, outcome, failed, attributes, traceparent }) => {
+    if (kind === 'db.query' && !keepDbQuery({ failed, durationMs })) return;
+    const parent = traceIdsFromTraceparent({ traceparent });
+    const spanId = mintHex({ bytes: SPAN_ID_BYTES, mint });
+    const traceId = parent?.traceId ?? mintHex({ bytes: TRACE_ID_BYTES, mint });
+    // The time columns are strict integers; a monotonic clock reports fractions of a millisecond.
+    const start = Math.round(startedAt);
+    store.recordSpan({ spanId, traceId, parentSpanId: parent?.spanId ?? null, kind, name, startedAt: start, attributes });
+    store.finishSpan({ spanId, endedAt: start + Math.max(0, Math.round(durationMs)), outcome, failed, attributes });
   };
 }
 
@@ -275,18 +328,21 @@ export function createSqliteTraceObservabilityPort({ store }: { readonly store: 
   const context = new AsyncLocalStorage<TraceIds>();
   const span = createSpanStarter({ store, now, mint, context });
   const recordDbQueries = options.recordDbQueries ?? 'all';
-  const dbSpan = recordDbQueries === 'all' ? span : createFilteredSpanStarter({ store, now, mint, context,
-    slowerThanMs: recordDbQueries === 'failed' ? Number.POSITIVE_INFINITY : recordDbQueries });
+  const slowerThanMs = slowQueryThreshold({ recordDbQueries });
+  const dbSpan = recordDbQueries === 'all' ? span : createFilteredSpanStarter({ store, now, mint, context, slowerThanMs });
+  const totals = new AsyncLocalStorage<QueryTotals>();
   return {
     activeTraceIds: () => context.getStore(),
     supportsMetric: false,
     // The schema has no metrics table; a no-op is the port's documented adapter behavior.
     metric: () => {},
-    trackRequest: requestTracking({ span }),
-    trackDbQuery: databaseTracking({ span: dbSpan }),
+    trackRequest: requestTracking({ span, totals }),
+    trackDbQuery: databaseTracking({ span: dbSpan, totals, now }),
     trackOutboundCall: outboundTracking({ span }),
     trackAgentRun: runTracking({ span }),
     trackOperation: operationTracking({ span }),
+    recordFinished: finishedRecording({ store, mint,
+      keepDbQuery: ({ failed, durationMs }) => failed || durationMs > slowerThanMs }),
     reportError: errorReporter({ store, now, mint, scope: context }),
     recordBudget: budgetRecording({ span }),
     recordGuardIncident: guardRecording({ store, now, mint, scope: context }),

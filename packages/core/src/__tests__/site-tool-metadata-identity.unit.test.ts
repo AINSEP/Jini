@@ -120,7 +120,12 @@ test("the other moved maps keep their ids and approval classes", () => {
     "menus_list_menus read/direct",
     "menus_update_menu_tree edit/direct",
   ]);
-  assert.deepEqual(approvalsOf(observability), ["observability_send_test_error edit/direct"]);
+  assert.deepEqual(approvalsOf(observability), [
+    "observability_send_test_error edit/direct",
+    "observability_read_timings read/direct",
+    "observability_read_slowest read/direct",
+    "observability_clear_trace delete/plan",
+  ]);
   assert.deepEqual(approvalsOf(pages), [
     "pages_move_region edit/direct",
     "pages_read_html read/direct",
@@ -131,7 +136,7 @@ test("the other moved maps keep their ids and approval classes", () => {
 
 test("projected together, the moved maps gate exactly the plan/policy tools and one secret form", () => {
   const projected = projectToolMetadata<ToolApprovalPolicy>({ domains });
-  assert.equal(Object.keys(projected.byId).length, 63);
+  assert.equal(Object.keys(projected.byId).length, 66);
   assert.deepEqual([...projected.policyConfirmationIds].sort(), [
     "files_copy",
     "identity_policy_delete",
@@ -141,6 +146,7 @@ test("projected together, the moved maps gate exactly the plan/policy tools and 
     "mail_send_test",
     "mail_set_provider",
     "media_trash_asset",
+    "observability_clear_trace",
   ]);
   assert.deepEqual([...projected.secretFormIds], ["identity_user_create"]);
   // None of these declarations names a host rule, so they fit any host's narrowed rule union.

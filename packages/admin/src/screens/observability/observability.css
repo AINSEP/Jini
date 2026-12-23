@@ -144,3 +144,93 @@
   line-height: 1.55;
   color: var(--jini-text-muted);
 }
+
+.jini-observability-speed-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--jini-space-2);
+  margin-bottom: 14px;
+}
+
+.jini-observability-speed-filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--jini-text-muted);
+}
+
+.jini-observability-speed-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.jini-observability-speed-table :is(th, td) {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--jini-border);
+  text-align: start;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.jini-observability-speed-table thead th {
+  font-weight: 600;
+  color: var(--jini-text-muted);
+}
+
+.jini-observability-speed-name {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--jini-text-strong);
+  text-align: start;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.jini-observability-speed-failed {
+  color: var(--jini-danger);
+}
+
+.jini-observability-speed-examples {
+  margin: 0;
+  padding-inline-start: 20px;
+  line-height: 1.7;
+}
+
+.jini-observability-speed-sort {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.jini-observability-steps {
+  margin: 6px 0 0;
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+.jini-observability-overview-kinds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: var(--jini-space-2);
+}
+
+.jini-observability-overview-kinds :is(ul, li) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+/* The expanded examples sit in a no-wrap table; let their text wrap on narrow screens. */
+.jini-observability-speed-table td[colspan] {
+  white-space: normal;
+}

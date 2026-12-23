@@ -1,0 +1,191 @@
+/**
+ * @file Launch records: one row per process start, so a timing can be traced to the build and the
+ * machine that produced it, and a start that never stopped cleanly can be found. A row never holds
+ * a computer name, user name, serial number or path.
+ *
+ * The table and the `launch_id` columns are added when a launch is first recorded, not by the
+ * versioned migrations: they are additive, so an older version of this package keeps opening the file.
+ */
+import { execFile } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
+import os from 'node:os';
+import type { SqliteTraceDatabase, SqliteTraceTags } from './contract.js';
+import type { Statement } from './statements.js';
+
+/** The tables whose rows say which launch wrote them. */
+export const LAUNCH_TABLES = ['runs', 'turns', 'tool_calls', 'spans', 'errors', 'resource_samples'] as const;
+
+export interface LaunchOptions {
+  /** The host application's own version. */
+  appVersion?: string | undefined;
+  /** Reads the computer's model name. Replaceable so a test starts no system command. */
+  readComputerModel?: (() => Promise<string | undefined>) | undefined;
+}
+
+const HEARTBEAT_MS = 60_000;
+const MODEL_TIMEOUT_MS = 2_000;
+
+const CREATE_LAUNCHES = `CREATE TABLE IF NOT EXISTS launches (
+  launch_id TEXT PRIMARY KEY, app TEXT NOT NULL, scenario TEXT NOT NULL, "commit" TEXT NOT NULL,
+  pid INTEGER NOT NULL, app_version TEXT, os TEXT NOT NULL, os_version TEXT NOT NULL, arch TEXT NOT NULL,
+  cpu_model TEXT, computer_model TEXT, memory_bytes INTEGER NOT NULL, node_version TEXT NOT NULL,
+  electron_version TEXT, started_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL, stopped_at INTEGER
+) STRICT`;
+
+/** The same for every store in this process, so both ports of a host describe one launch. */
+export function currentLaunchId(): string {
+  return `${process.pid.toString(36)}-${Math.round(performance.timeOrigin).toString(36)}`;
+}
+
+/** A single line of bounded length, or null when nothing is left. */
+function label(value: string | undefined, max = 128): string | null {
+  const text = value?.replace(/\p{Cc}+/gu, ' ').trim().slice(0, max);
+  return text ? text : null;
+}
+
+/** The system version Electron reports, else the kernel release. Only the numbers are kept, because a
+ * custom kernel's suffix is free text. */
+function osVersion(): string {
+  const system = (process as { getSystemVersion?: () => string }).getSystemVersion?.() ?? os.release();
+  return /^\d+(?:\.\d+)*/.exec(system)?.[0] ?? '';
+}
+
+function cpuModel(): string | null {
+  const model = label(os.cpus()[0]?.model);
+  return model === 'unknown' ? null : model;
+}
+
+function launchRow({ tags, appVersion }: { tags: SqliteTraceTags; appVersion: string | undefined }) {
+  const startedAt = Math.round(performance.timeOrigin);
+  return {
+    launch_id: currentLaunchId(), app: tags.app, scenario: tags.scenario, commit: tags.commit,
+    pid: process.pid, app_version: label(appVersion, 64),
+    os: os.platform(), os_version: osVersion(), arch: process.arch,
+    cpu_model: cpuModel(), memory_bytes: os.totalmem(),
+    node_version: process.versions.node, electron_version: process.versions.electron ?? null,
+    started_at: startedAt, last_seen_at: Date.now(),
+  };
+}
+
+function commandOutput(file: string, args: readonly string[]): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile(file, args, { timeout: MODEL_TIMEOUT_MS, windowsHide: true }, (error, stdout) => {
+      if (error) reject(error);
+      else resolve(String(stdout));
+    });
+  });
+}
+
+async function windowsModel(): Promise<string | undefined> {
+  const root = process.env.SystemRoot ?? 'C:\\Windows';
+  const output = await commandOutput(`${root}\\System32\\reg.exe`,
+    ['query', 'HKLM\\HARDWARE\\DESCRIPTION\\System\\BIOS', '/v', 'SystemProductName']);
+  return /SystemProductName\s+REG_SZ\s+(.+)/.exec(output)?.[1];
+}
+
+async function linuxModel(): Promise<string> {
+  // Desktop firmware publishes the first file; boards with a device tree publish the second.
+  try { return await readFile('/sys/devices/virtual/dmi/id/product_name', 'utf8'); }
+  catch { return await readFile('/proc/device-tree/model', 'utf8'); }
+}
+
+const MODEL_READERS: Partial<Record<NodeJS.Platform, () => Promise<string | undefined>>> = {
+  darwin: () => commandOutput('/usr/sbin/sysctl', ['-n', 'hw.model']),
+  linux: linuxModel,
+  win32: windowsModel,
+};
+
+/** The maker's model name, e.g. `MacBookPro18,3`. Undefined when it cannot be read cheaply; never throws. */
+export async function readComputerModel(): Promise<string | undefined> {
+  try {
+    return label(await MODEL_READERS[os.platform()]?.()) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function addLaunchSchema(db: SqliteTraceDatabase): Promise<void> {
+  await db.transaction({ work: async () => {
+    await db.exec({ sql: CREATE_LAUNCHES });
+    for (const table of LAUNCH_TABLES) {
+      const columns = await db.query({ sql: `PRAGMA table_info(${table})` });
+      if (!columns.some(column => column.name === 'launch_id')) {
+        await db.exec({ sql: `ALTER TABLE ${table} ADD COLUMN launch_id TEXT` });
+      }
+    }
+  } });
+}
+
+/**
+ * Stamps every row this connection inserts. Temporary triggers belong to the connection, so another
+ * process writing the same file stamps its own rows, and a later update never moves a row.
+ */
+async function stampRows(db: SqliteTraceDatabase, launchId: string): Promise<void> {
+  for (const table of LAUNCH_TABLES) {
+    await db.exec({ sql: `CREATE TEMP TRIGGER IF NOT EXISTS jini_launch_${table} AFTER INSERT ON main.${table}
+      BEGIN UPDATE ${table} SET launch_id = '${launchId}' WHERE rowid = NEW.rowid AND launch_id IS NULL; END` });
+  }
+}
+
+/** A launch still beating within this long is taken to be running. */
+export const RUNNING_WITHIN_MS = 3 * HEARTBEAT_MS;
+
+/** Removes finished launches, keeping this process's own and any other that is still running. */
+export async function clearLaunches(db: SqliteTraceDatabase, { before, now }: { before: number | undefined; now: number }): Promise<void> {
+  const older = before === undefined ? '' : ' AND coalesce(stopped_at, last_seen_at) < ?';
+  await db.run({
+    sql: `DELETE FROM launches WHERE launch_id <> ? AND (stopped_at IS NOT NULL OR last_seen_at < ?)${older}`,
+    params: [currentLaunchId(), now - RUNNING_WITHIN_MS, ...(before === undefined ? [] : [before])],
+  });
+}
+
+/** Drops launches last seen before `before`, keeping this process's own. */
+export async function pruneLaunches(db: SqliteTraceDatabase, { before }: { before: number }): Promise<void> {
+  await db.run({
+    sql: 'DELETE FROM launches WHERE launch_id <> ? AND coalesce(stopped_at, last_seen_at) < ?',
+    params: [currentLaunchId(), before],
+  });
+}
+
+type Write = (create: () => Statement, incident?: boolean) => unknown;
+
+export function createLaunchRecorder({ tags }: { tags: SqliteTraceTags }, options: LaunchOptions = {}) {
+  const row = launchRow({ tags, appVersion: options.appVersion });
+  const id = row.launch_id;
+  let timer: NodeJS.Timeout | undefined;
+  const set = (column: 'last_seen_at' | 'stopped_at' | 'computer_model', value: number | string): Statement => (
+    { sql: `UPDATE launches SET ${column} = ? WHERE launch_id = ?`, params: [value, id] });
+  return {
+    /** Prepares a new connection: the schema, this launch's row and the row stamps. */
+    async attach(db: SqliteTraceDatabase): Promise<void> {
+      await addLaunchSchema(db);
+      const columns = Object.keys(row) as (keyof typeof row)[];
+      await db.run({
+        // Opening the file again in the same process continues the same launch.
+        sql: `INSERT INTO launches (${columns.map(column => `"${column}"`).join(', ')})
+          VALUES (${columns.map(() => '?').join(', ')})
+          ON CONFLICT(launch_id) DO UPDATE SET stopped_at = NULL, last_seen_at = excluded.last_seen_at`,
+        params: columns.map(column => row[column]),
+      });
+      await stampRows(db, id);
+    },
+    /** Queues the first write, which opens the file without delaying the caller, then keeps the row fresh. */
+    start(write: Write): void {
+      const beat = () => { write(() => set('last_seen_at', Date.now())); };
+      beat();
+      timer = setInterval(beat, HEARTBEAT_MS);
+      timer.unref();
+      void (options.readComputerModel ?? readComputerModel)().then(model => {
+        const name = label(model);
+        if (name !== null) write(() => set('computer_model', name));
+      }).catch(() => {});
+    },
+    stop(write: Write): void {
+      clearInterval(timer);
+      // Admitted from the incident reserve, so a full queue does not turn a clean stop into a lost one.
+      write(() => set('stopped_at', Date.now()), true);
+    },
+  };
+}
+
+export type LaunchRecorder = ReturnType<typeof createLaunchRecorder>;

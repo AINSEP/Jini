@@ -469,3 +469,15 @@ test("fan-out warns once for all-live refusal and stays quiet for disabled or ac
     assert.deepEqual(entries.filter(entry => entry.level === 'warn').map(entry => entry.meta?.reason), warnCount ? ['declined'] : []);
   }
 });
+
+test("otel: finished work keeps its own start and end, under the parent its traceparent names", () => {
+  const calls: unknown[] = [];
+  const span = { updateName() {}, setAttribute() {}, setStatus() {}, addEvent() {}, end(required: object) { calls.push(required); } };
+  const { errorType, redactOperationAttributes, redactLabel } = observabilityProviderContract.context;
+  const port = createOtelObservabilityPort({ config: CONFIG, exporterFactory: { create: () => ({}) },
+    tracerProviderFactory: { create: () => ({ getTracer: () => ({ startSpan: (required, optional) => { calls.push({ startTime: required.startTime, ...optional }); return span; } }) }) },
+  }, { helpers: { errorType, redactOperationAttributes, redactLabel } });
+  const traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+  port.recordFinished!({ kind: "browser.page", name: "page.load", startedAt: 5_000, durationMs: 250, outcome: "completed", failed: false, traceparent });
+  assert.deepEqual(calls, [{ startTime: 5_000, traceparent }, { endTime: 5_250 }]);
+});

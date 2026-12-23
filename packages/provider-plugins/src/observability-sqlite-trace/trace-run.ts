@@ -7,8 +7,10 @@ import type { SqliteTraceDatabase, SqliteTraceRow } from './contract.js';
 import {
   readTraceMemory, readTraceTimeline, type TraceContinuation, type TraceMemoryView, type TraceTimeline, type TraceTimelineEvent, type TraceTimelineSelector,
 } from './reader.js';
+import { TIMING_OPTIONS, TIMING_USAGE, timingReport, type TimingInvocation } from './trace-run-timings.js';
+import { TraceTimingError } from './timings.js';
 
-const USAGE = 'Usage: node trace-run.mjs <trace.sqlite> (--incident <id> | --run <id> | --trace <id>) [--memory] [--json]';
+const USAGE = `Usage: node trace-run.mjs <trace.sqlite> (--incident <id> | --run <id> | --trace <id>) [--memory] [--json]\n       ${TIMING_USAGE}`;
 
 /** The CLI's own usage failure: fixed copy a user can paste into an issue, kept apart from caught raw errors. */
 class TraceCliUsageError extends Error {
@@ -25,6 +27,7 @@ function parseInvocation() {
       trace: { type: 'string', multiple: true },
       memory: { type: 'boolean' },
       json: { type: 'boolean' },
+      ...TIMING_OPTIONS,
     },
     allowPositionals: true,
   });
@@ -35,10 +38,13 @@ function parseInvocation() {
   ];
   const by = singleTraceSelector(selectors);
   const [path] = positionals;
-  if (!path || positionals.length !== 1 || !by) {
+  const report = Boolean(values.timings) || Boolean(values.slowest);
+  // Exactly one thing to show: one selected trace, or one of the two reports.
+  const chosen = [selectors.length > 0, values.timings, values.slowest].filter(Boolean).length;
+  if (!path || positionals.length !== 1 || chosen !== 1 || (!report && !by)) {
     throw new TraceCliUsageError(USAGE);
   }
-  return { path, by, json: values.json ?? false, memory: values.memory ?? false };
+  return { path, by, report, values, json: values.json ?? false, memory: values.memory ?? false };
 }
 
 function eventDetails(event: TraceTimelineEvent) {
@@ -278,10 +284,21 @@ async function printMemory(db: Pick<SqliteTraceDatabase, 'query'>, by: TraceTime
   if (first.notice !== undefined) await writeOutput(`${first.notice}\n`);
 }
 
+async function printReport(invocation: TimingInvocation): Promise<void> {
+  let text: string;
+  try { text = await timingReport(invocation); } catch (error) {
+    // A bad flag value is a usage failure with its own text.
+    if (error instanceof TypeError) throw new TraceCliUsageError(`${error.message}\n${USAGE}`);
+    throw error;
+  }
+  await writeOutput(text);
+}
+
 async function main(): Promise<void> {
-  const { path, by, json, memory } = parseInvocation();
+  const { path, by, report, values, json, memory } = parseInvocation();
+  if (report) { await printReport({ path, values, json }); return; }
   const print = memory ? printMemory : printTimeline;
-  await readFile(path, db => print(db, by, json));
+  await readFile(path, db => print(db, by!, json));
 }
 
 // The write callback reports the same stream error to the awaiting caller.
@@ -290,7 +307,7 @@ process.stdout.on('error', () => {});
 try {
   await main();
 } catch (error) {
-  const text = error instanceof TraceCliUsageError || error instanceof TraceOutputError
+  const text = error instanceof TraceCliUsageError || error instanceof TraceOutputError || error instanceof TraceTimingError
     ? `[${error.code}] ${error.message}` : describeErrorForLog({ err: error });
   process.stderr.write(`${text}\n`);
   process.exitCode = 1;
