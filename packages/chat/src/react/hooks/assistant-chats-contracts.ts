@@ -128,7 +128,8 @@ export interface MessageSaveReport {
 
 export interface UseAssistantChatsOptions {
   /** Watch known runs after their pane unmounts. Use the same run-status lookup as the chat transport.
-   * The client calls the host once for a terminal run while its conversation is off screen. */
+   * The client calls the host once for a run that finishes while its conversation is off screen, after
+   * a status lookup or the screen clock shows it was still running in this page's lifetime. */
   backgroundRuns?: {
     fetchRunStatus: import('../../core/transport.js').ChatTransport['fetchRunStatus'];
     onRunFinished: (event: {
