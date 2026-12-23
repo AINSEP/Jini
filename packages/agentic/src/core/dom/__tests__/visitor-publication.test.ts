@@ -162,3 +162,12 @@ it.each([
   await expect(driver.setChecked!({ handle: 'secret', checked: true })).rejects.toThrow('Published action unavailable');
   expect(root.querySelector<HTMLInputElement>('#other')!.checked).toBe(false);
 });
+
+it('selects a published radio only when the radio it would clear is published for filling', async () => {
+  const { root, driver } = setup('<input type="radio" name="plan" id="current" checked><input type="radio" name="plan" data-agent-element="secret">');
+  await expect(driver.setChecked!({ handle: 'secret', checked: true })).rejects.toThrow('Published action unavailable');
+  const current = root.querySelector<HTMLInputElement>('#current')!;
+  expect(current.checked).toBe(true);
+  current.checked = false;
+  await expect(driver.setChecked!({ handle: 'secret', checked: true })).resolves.toEqual({ checked: true, changed: true });
+});

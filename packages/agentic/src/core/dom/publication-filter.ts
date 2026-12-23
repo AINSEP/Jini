@@ -54,6 +54,13 @@ export function createPublicationFilter({ root, publication, fieldOf }: {
     if (field && findFieldReadRefusal({ field })) return undefined;
     return entries.get(handle);
   }
+  /** Selecting a radio clears the checked member of its live group, which must be published too. */
+  function clearsUnpublishedRadio(element: Element): boolean {
+    if (!(element instanceof HTMLInputElement) || element.type !== 'radio' || element.checked || !element.name) return false;
+    const radios = (element.getRootNode() as ParentNode).querySelectorAll<HTMLInputElement>('input[type="radio"]');
+    return Array.from(radios).some(other => other.checked && other.name === element.name && other.form === element.form
+      && eligible(other)?.action !== 'fill');
+  }
   return {
     allows({ element, action }: { element: Element; action: string }): boolean {
       const entry = eligible(element);
@@ -61,7 +68,7 @@ export function createPublicationFilter({ root, publication, fieldOf }: {
       if (['read', 'highlight', 'scrollTo'].includes(action)) return true;
       if (element.matches(':disabled,[aria-disabled="true"]')) return false;
       if (action === 'fill') return entry.action === 'fill';
-      if (action === 'setChecked') return allowedSetChecked({ element, entry });
+      if (action === 'setChecked') return allowedSetChecked({ element, entry }) && !clearsUnpublishedRadio(element);
       if (action === 'selectOption') return entry.action === 'select';
       return action === 'click' && allowedClick({ element, entry, fieldOf });
     },
