@@ -4,8 +4,9 @@ import { classifyDeleteShell, type NativeOperation } from '../../native-delete-p
 import type { NativeDeleteTurn } from '../../native-delete-turn.js';
 
 /** The kind arrives as an object, a string or a flat `type`, depending on the CLI version. */
-function changeKind({ kind, type }: { kind?: { type?: unknown } | null; type?: unknown }): unknown {
-  return kind?.type ?? kind ?? type;
+function patchChangeKind({ kind, type }: Frame) {
+  if (kind !== null && typeof kind === 'object' && 'type' in kind) return kind.type ?? kind;
+  return kind ?? type;
 }
 
 function patchChanges(value: unknown) {
@@ -14,7 +15,7 @@ function patchChanges(value: unknown) {
   let edits = false;
   for (const change of value) {
     if (typeof change?.path !== 'string') return;
-    switch (changeKind(change)) {
+    switch (patchChangeKind(change)) {
       case 'delete': paths.push(change.path); break;
       case 'add':
       case 'update': edits = true; break;
