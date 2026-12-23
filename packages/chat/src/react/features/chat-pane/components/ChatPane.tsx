@@ -185,6 +185,7 @@ function buildChatPaneArguments({ p, transport, runtimeView, apiModeConfigured }
     composerHistoryScope: p.composerHistoryScope,
     composerHistoryStorage: p.composerHistoryStorage,
     queueStorage: p.queueStorage,
+    queueMemory: p.queueMemory,
     composerHistoryCap: p.composerHistoryCap,
     validateAttachments: p.validateAttachments,
     uploadAttachments: p.uploadAttachments,

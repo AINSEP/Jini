@@ -397,6 +397,7 @@ export type {
 
 export { createBrowserComposerHistoryStorage } from './hooks/composer-history-storage.js';
 export { createBrowserChatQueueStorage, type ChatQueueStoragePort } from './features/chat-pane/hooks/queue-storage.js';
+export { createChatQueueMemory, type ChatQueueMemory } from './features/chat-pane/hooks/queue-memory.js';
 export type { ComposerHistoryStoragePort } from '../core/composer-history.js';
 
 // ChatPane consumers share the same redaction and draft/preview state owners.

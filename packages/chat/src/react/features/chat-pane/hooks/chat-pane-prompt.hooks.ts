@@ -13,6 +13,7 @@ import type { ChatPaneAttachmentUploadOptions, ChatPaneRunContext, ChatPaneRunCo
 import { createChatLocalId } from './chat-pane-local-id.js';
 import type { PaneEnvironment, QueuedChatInput } from './chat-pane-state.hooks.js';
 import type { UseChatPaneResult } from './useChatPane.hooks.js';
+import { beginQueueSend } from './queue-memory.js';
 import { hydratedQueueScope, removeStoredQueueIds, savedQueueId } from './queue-storage.js';
 import { useQueuedMessages } from './useQueuedMessages.hooks.js';
 
@@ -297,6 +298,7 @@ function useSendQueuedInput({ options, state, controllers, composerState }: Pane
     if (activeUploadsRef.current.size > 0) throw new Error('Attachments are still uploading. Retry Send now.');
     if (startingPromptRef.current) throw new Error('Another message is still being sent. Retry Send now.');
     startingPromptRef.current = true;
+    const settle = beginQueueSend({ memory: options.queueMemory, conversationId: options.conversationId, ids: new Set([input.id]) });
     try {
       const context = resolveRunContext({ context: options.runContext,
         input: { prompt: outgoing.text, selection, workingDirectory: workingDirectoryState.workingDirectory,
@@ -309,14 +311,15 @@ function useSendQueuedInput({ options, state, controllers, composerState }: Pane
           secretRedaction: outgoing.secretRedaction, agentId: selection.agentId, context,
           onAccepted: () => {
             accepted = true;
+            settle({ accepted: true });
             if (saved) removeStoredQueueIds(saved.storage, saved.id, new Set([savedQueueId(input)]));
           },
         } }),
         ...(input.restored ? { [preparedQueueText]: true } : {}),
       });
       if (!accepted) throw new Error('Queued message was not accepted. Retry Send now.');
-    } finally { startingPromptRef.current = false; }
-  }, [conversation.messages, conversation.sendMessage, guard.redact, options.conversationId, options.queueStorage, options.onActivityChange, options.runContext, selection,
+    } finally { settle({ accepted: false }); startingPromptRef.current = false; }
+  }, [conversation.messages, conversation.sendMessage, guard.redact, options.conversationId, options.queueMemory, options.queueStorage, options.onActivityChange, options.runContext, selection,
     sendBlocker, workingDirectoryState.workingDirectory]);
 }
 

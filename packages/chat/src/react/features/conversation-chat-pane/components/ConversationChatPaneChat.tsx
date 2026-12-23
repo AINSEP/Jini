@@ -38,8 +38,8 @@ export function ConversationChatPaneChat({ state, labels, variant, Chat }: Conve
       workingDirectory={state.workingDirectory}
       onChangeWorkingDirectory={state.setWorkingDirectory}
       composerHandle={state.composerHandle}
-      // `variant`, `workingDirectoryAccess` and `uploadAttachments` may be `undefined`; omit them then.
-      {...definedProps({ source: { variant, workingDirectoryAccess: state.workingDirectoryAccess, uploadAttachments: state.uploadAttachments } })}
+      // `variant`, `workingDirectoryAccess`, `uploadAttachments` and `queueMemory` may be `undefined`; omit them then.
+      {...definedProps({ source: { variant, workingDirectoryAccess: state.workingDirectoryAccess, uploadAttachments: state.uploadAttachments, queueMemory: conversations.queueMemory } })}
     />
   );
 }

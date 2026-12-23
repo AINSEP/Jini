@@ -22,6 +22,7 @@ import { useQueueStorageOwner } from './queue-storage.js';
 import { usePaneTurns } from './chat-pane-turns.hooks.js';
 import type { UseChatPaneWorkingDirectoryResult } from './useChatPaneWorkingDirectory.hooks.js';
 import { useQueuePersistence } from './useQueuePersistence.hooks.js';
+import { useParkQueueOnLeave, useQueueMemoryOwner, useTakeParkedQueue } from './useQueueMemory.hooks.js';
 import type { useQueuedMessages } from './useQueuedMessages.hooks.js';
 
 export interface UseChatPaneOptions extends UserTextRedactionOptions, Pick<UseConversationOptions, 'report' | 'resolveRetryContext'> {
@@ -45,6 +46,8 @@ export interface UseChatPaneOptions extends UserTextRedactionOptions, Pick<UseCo
   composerHistoryStorage?: ComposerHistoryStoragePort;
   /** Omit for a memory-only queue. Restored messages always require an explicit send. */
   queueStorage?: import('./queue-storage.js').ChatQueueStoragePort;
+  /** See `ChatPaneProps.queueMemory`. */
+  queueMemory?: import('./queue-memory.js').ChatQueueMemory | undefined;
   /** Recall retention; defaults to 100. */
   composerHistoryCap?: number;
   /** Forwarded verbatim to `useComposer`; see `validateAttachments` there for the contract. */
@@ -165,7 +168,8 @@ export interface UseChatPaneResult extends UseChatPaneWorkingDirectoryResult {
 
 export function useChatPane(required: UseChatPaneOptions, { useConversationHook = useConversation }: { useConversationHook?: typeof useConversation } = {}): UseChatPaneResult {
   const queueStorage = useQueueStorageOwner(required.queueStorage);
-  const options = queueStorage ? { ...required, queueStorage } : required;
+  const queueMemory = useQueueMemoryOwner({ queueMemory: required.queueMemory, queueStorage });
+  const options = { ...(queueStorage ? { ...required, queueStorage } : required), queueMemory };
   const state = usePaneState(options);
   const observer = useChatObserver();
   const live = useRef<ObservedChatPane | null>(null);
@@ -174,6 +178,7 @@ export function useChatPane(required: UseChatPaneOptions, { useConversationHook 
     sendPrompt: text => live.current!.sendPrompt(text),
   }).current;
   const controllers = usePaneControllers({ options, guard: state.guard, useConversationHook, pane });
+  useParkQueueOnLeave({ options, state });
   const queue = usePaneQueue({ options, state, controllers });
   const composerState = usePaneComposerState({ options, state, controllers });
   const environment = { options, state, controllers, queue, composerState };
@@ -181,6 +186,7 @@ export function useChatPane(required: UseChatPaneOptions, { useConversationHook 
   const turns = usePaneTurns({ environment, prompt });
   const actions = usePaneActions({ environment, prompt, turns });
   useQueuePersistence(environment);
+  useTakeParkedQueue(environment);
   const { guard, activeUploadCount, attachmentError, typedAnswerNotice } = state;
   const { conversation, composer, selection, selectedAgent, readiness, workingDirectoryState } = controllers;
   const { activity, queuedInputs } = queue;

@@ -6,6 +6,7 @@ import type { UseConversationResult } from '../../../hooks/useConversation.js';
 import { findAwaitedTypedAnswerId, isChatPaneQueueableBlocker, type ChatPaneSendBlocker } from '../rules.js';
 import type { DeliverMidRunMessage, DeliverTypedAnswer } from '../types.js';
 import { createChatLocalId } from './chat-pane-local-id.js';
+import { beginQueueSend } from './queue-memory.js';
 import { hydratedQueueScope, removeStoredQueueIds, savedQueueId } from './queue-storage.js';
 import type { PanePrompt } from './chat-pane-prompt.hooks.js';
 import type { PaneEnvironment, QueuedChatInput } from './chat-pane-state.hooks.js';
@@ -152,7 +153,8 @@ function useQueuedFlushEffect({ options, state, controllers, composerState, queu
     if (queuedConversationIdRef.current !== options.conversationId && queue.queuedInputs.length) {
       // The conversation changed while this prompt waited behind a streaming run — sending it now
       // would post it into a conversation the user never saw it queued against. Drop it instead
-      // (same as `cancelQueued`) rather than misrouting it. A stored queue keeps its saved copy.
+      // (same as `cancelQueued`) rather than misrouting it. A stored queue keeps its saved copy,
+      // and an unstored one was parked in the queue memory before this ran.
       cancelQueued();
       return;
     }
@@ -216,18 +218,20 @@ function dispatchQueuedBatch({ options, state, target, turn, inputs, sendGuarded
     }
   };
   const saved = hydratedQueueScope(state, options);
+  const settle = beginQueueSend({ memory: options.queueMemory, conversationId: options.conversationId, ids });
   const retireFromStorage = () => {
+    settle({ accepted: true });
     if (saved) removeStoredQueueIds(saved.storage, saved.id, new Set(inputs.map(savedQueueId)));
   };
-  if (target !== null) {
-    return sendIntoRunningTurn({ ...target, turn, inputs, attachments, retireFromStorage,
-      ...(restoreToDraft ? { restoreToDraft: removeFromPane } : {}) });
-  }
-  return sendGuardedPrompt({ redaction: turn, inputs, attachments,
-    ...(continueAfterAssistantId === undefined ? {} : { continueAfterAssistantId }),
-    ...(restoreToDraft ? { onTransportRefused: removeFromPane } : {}),
-    onTransportAccepted: () => { retireFromStorage(); removeFromPane(); },
-  });
+  const sent = target !== null
+    ? sendIntoRunningTurn({ ...target, turn, inputs, attachments, retireFromStorage,
+      ...(restoreToDraft ? { restoreToDraft: removeFromPane } : {}) })
+    : sendGuardedPrompt({ redaction: turn, inputs, attachments,
+      ...(continueAfterAssistantId === undefined ? {} : { continueAfterAssistantId }),
+      ...(restoreToDraft ? { onTransportRefused: removeFromPane } : {}),
+      onTransportAccepted: () => { retireFromStorage(); removeFromPane(); },
+    });
+  return sent.finally(() => settle({ accepted: false }));
 }
 
 function waitingForOutcome(last: ChatMessage | undefined, blocker: ChatPaneSendBlocker | null) {

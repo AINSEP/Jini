@@ -60,6 +60,8 @@ export interface UseAssistantChats {
    * separate: this changes only on `select`/`create`/`remove`, `activeId` tracks where writes go.
    */
   paneKey: string;
+  /** Pass to `ChatPane`'s `queueMemory`: the pane is remounted per chat, so queued messages wait here. */
+  queueMemory?: import('../features/chat-pane/hooks/queue-memory.js').ChatQueueMemory;
   /** Messages to seed the pane with. Changes identity only on a real conversation switch. */
   initialMessages: ChatMessage[];
   select: (required: { id: string }, optional?: Record<string, never>) => void;

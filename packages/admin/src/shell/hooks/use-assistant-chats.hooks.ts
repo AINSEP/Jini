@@ -55,6 +55,8 @@ export interface UseAssistantChats {
    * separate: this changes only on `select`/`create`/`remove`, `activeId` tracks where writes go.
    */
   paneKey: string;
+  /** Holds queued messages across the pane's per-chat remount. */
+  queueMemory?: import("../../react/kit-chat-component-types.js").KitChatQueueMemory;
   /** Messages to seed the pane with. Changes identity only on a real conversation switch. */
   initialMessages: ChatMessage[];
   select: (required: { id: string }) => void;

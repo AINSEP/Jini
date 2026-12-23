@@ -8,6 +8,7 @@ import { activeRunStub, messageWriteKey, persistableMessages } from "../../core/
 import type { AssistantConversation } from "../../core/assistant-client/messages.js";
 import type { AssistantChatsPort, AssistantChatsClientPorts, AssistantChatsClient, UseAssistantChats, SaveOutcome, MessageSaveResult, UseAssistantChatsOptions } from "./assistant-chats-contracts.js";
 import { useForkFromMessage } from "./fork-from-message.js";
+import { createChatQueueMemory } from "../features/chat-pane/hooks/queue-memory.js";
 import { createAssistantSaveAttempts, type SaveWithRetry } from './assistant-chat-save-attempts.js';
 
 const logger = createConsoleLogger({ prefix: "chat" });
@@ -978,11 +979,15 @@ function useAssistantChats(
       select(conversation.id);
     },
   } });
+  const [queueMemory] = useState(createChatQueueMemory);
   // Boundary adapters keep the hook's stable action identities and lexical race guards intact.
   const actions = useMemo(() => ({
     select: ({ id }: { id: string }, _options: Record<string, never> = {}) => select(id),
     create: (_required: Record<string, never>, _options: Record<string, never> = {}) => create(),
-    remove: ({ id }: { id: string }, _options: Record<string, never> = {}) => remove(id),
+    remove: async ({ id }: { id: string }, _options: Record<string, never> = {}) => {
+      await remove(id);
+      queueMemory.release({ conversationId: id });
+    },
     rename: ({ id, title }: { id: string; title: string }, _options: Record<string, never> = {}) => rename(id, title),
     onMessagesChange: ({ messages }: { messages: ChatMessage[] }, _options: Record<string, never> = {}) => {
       if (disposedRef.current || adoptionGenRef.current !== paneGeneration) return;
@@ -994,8 +999,8 @@ function useAssistantChats(
     ensureConversationId: (_required: Record<string, never>, _options: Record<string, never> = {}) =>
       adoptionGenRef.current === paneGeneration ? ensureConversationId() : Promise.resolve(null),
     persistUserTurn: ({ conversationId, message }: { conversationId: string; message: ChatMessage }, _options: Record<string, never> = {}) => persistUserTurn(conversationId, message),
-  }), [select, create, remove, rename, onMessagesChange, ensureConversationId, persistUserTurn, fork.observeMessages, observeBackgroundRun, activeIdRef, adoptionGenRef, disposedRef, paneGeneration]);
-  return { conversations, activeId, paneKey, initialMessages, ...actions,
+  }), [select, create, remove, rename, onMessagesChange, ensureConversationId, persistUserTurn, fork.observeMessages, observeBackgroundRun, activeIdRef, adoptionGenRef, disposedRef, paneGeneration, queueMemory]);
+  return { conversations, activeId, paneKey, initialMessages, queueMemory, ...actions,
     onForkFromMessage: fork.onForkFromMessage, forkError: fork.error };
 }
 

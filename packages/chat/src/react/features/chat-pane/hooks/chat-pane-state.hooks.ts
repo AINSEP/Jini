@@ -185,8 +185,9 @@ export function usePaneQueue({ options, state, controllers }: Pick<PaneEnvironme
   const activity: ChatPaneActivity = resolveChatPaneActivity(selectedAgent, conversation);
 
   const queuedInputs = useMemo(() => unconsumedQueuedInputs({ inputs: storedQueuedInputs, messages: conversation.messages }), [storedQueuedInputs, conversation.messages]);
-  // Keep restored rows out of both the next-turn batch and live steering, even after a new run.
-  const automaticInputs = useMemo(() => queuedInputs.filter(input => !input.restored), [queuedInputs]);
+  // Keep restored rows, and rows whose files were lost, out of both the next-turn batch and live
+  // steering, even after a new run.
+  const automaticInputs = useMemo(() => queuedInputs.filter(input => !input.restored && !input.needsReattach?.length), [queuedInputs]);
   const queuedTurn = useMemo(() => automaticInputs.reduce<UserTextRedaction | null>((queued, input) => appendQueuedTurn({
     queued, next: { text: input.text, secretRedacted: input.secretRedaction?.secretRedacted ?? false,
       count: input.secretRedaction?.count ?? 0 },

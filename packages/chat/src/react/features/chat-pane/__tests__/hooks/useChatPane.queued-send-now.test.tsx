@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { __resetComposerDraftCacheForTests } from '../../../../hooks/composer-draft-cache.js';
 import { createFakeChatTransport } from '../../../../hooks/testing/fake-transport.js';
+import { createChatQueueMemory } from '../../hooks/queue-memory.js';
 import { useChatPane } from '../../hooks/useChatPane.hooks.js';
 import { useQueuedMessages, type UseQueuedMessagesOptions } from '../../hooks/useQueuedMessages.hooks.js';
 import { createRecordingReporter } from '@jini-ai/core/errors/testing';
@@ -107,6 +108,34 @@ describe('queued Send now', () => {
     await act(async () => { stop.resolve(); await sending; });
     expect(transport.calls).toHaveLength(1);
     expect(result.current.queuedMessages).toEqual([]);
+  });
+
+  it('gives waiting messages back to their own chat, with their files', async () => {
+    const { transport, result, rerender } = await queuedPane();
+    const waiting = result.current.queuedMessages;
+    act(() => rerender({ conversationId: 'chat-b' }));
+    expect(result.current.queuedMessages).toEqual([]);
+    act(() => rerender({ conversationId: 'chat-a' }));
+    expect(result.current.queuedMessages).toEqual(waiting);
+    expect(transport.calls).toHaveLength(1);
+  });
+
+  it('keeps a waiting message in host memory across a per-chat remount', async () => {
+    const transport = createFakeChatTransport();
+    const queueMemory = createChatQueueMemory();
+    const mount = (conversationId: string) => renderHook(() => useChatPane({ transport, agents, conversationId, queueMemory }));
+    const first = mount('chat-a');
+    act(() => first.result.current.composer.setDraft('original'));
+    await act(() => first.result.current.send());
+    act(() => first.result.current.composer.setDraft('waiting'));
+    await act(() => first.result.current.send());
+    first.unmount();
+    mount('chat-b').unmount();
+    expect(transport.calls).toHaveLength(1);
+    mount('chat-a');
+    await waitFor(() => expect(transport.calls).toHaveLength(2));
+    expect(transport.calls[1]!.input.conversationId).toBe('chat-a');
+    expect(transport.calls[1]!.input.history.at(-1)?.content).toBe('waiting');
   });
 
   it('removal while cancellation waits cannot send the removed input or remove its neighbor', async () => {

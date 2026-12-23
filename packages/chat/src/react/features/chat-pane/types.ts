@@ -339,6 +339,12 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   composerHistoryStorage?: ComposerHistoryStoragePort;
   /** Omit for a memory-only queue. Restored messages always require an explicit send. */
   queueStorage?: import('./hooks/queue-storage.js').ChatQueueStoragePort;
+  /**
+   * Keeps a queued message with its chat across switches when there is no `queueStorage`. A host that
+   * remounts the pane per chat creates one with `createChatQueueMemory` and holds it above the pane;
+   * omitted, the pane keeps its own, which covers only switches it stays mounted through.
+   */
+  queueMemory?: import('./hooks/queue-memory.js').ChatQueueMemory | undefined;
   /** Recall retention; defaults to 100. */
   composerHistoryCap?: number;
   /**
