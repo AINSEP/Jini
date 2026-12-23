@@ -99,7 +99,7 @@ export function renderChartTable(
       // Keep the row header when the totals record does not provide one.
       if (index === 0 && (value == null || value === '')) return cell;
       const formatted = formatChartColumn({ spec, key: cell.key, value });
-      return formatted === undefined ? cell : { ...cell, text: formatted };
+      return formatted === undefined ? cell : { ...cell, ...tableCellDisplay({ value: formatted, numeric: cell.numeric }) };
     }) });
   }
   scroll.append(table); element.className = 'jini-ui-data-table-frame'; element.dataset.tableProvider = 'native';
