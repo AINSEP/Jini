@@ -17,6 +17,7 @@ export function AccessTokensTab({ useAccessTokensTabHook, useCredentialEditorHoo
     <TextField label="Search tokens" type="search" value={vm.query} onValueChange={vm.onQuery} /><Select label="Category" value={vm.category} options={vm.categories} onValueChange={vm.onCategory} />
     <p role="status">{vm.countText}</p><Button onPress={vm.reload} disabled={vm.saving}>Reload</Button>
     {vm.loading && <Spinner label="Loading credentials…" />}{vm.errors.map((error, i) => <Notice key={i} tone="danger">{error}</Notice>)}
+    {vm.restartNotice && <Notice tone="warning">{vm.restartNotice}</Notice>}
     {vm.sharedKeys && <SharedKeysDialog {...vm.sharedKeys} useSharedKeysDialogHook={useSharedKeysDialogHook} />}
     {vm.hostingEmpty && <p>{vm.t('hostingEmpty')}{vm.pluginsHref && <> <a href={vm.pluginsHref}>{vm.t('hostingEmptyLink')}</a></>}</p>}
     {vm.sections.map(section => section.type === 'other' ? <OtherCredentialRow key={section.key} item={section.item} saving={vm.saving} t={vm.t} /> : <CredentialGroupSection key={section.key} group={section.group} vm={vm} />)}

@@ -1,3 +1,5 @@
+import type { TraceTimingExample, TraceTimingsReport } from "@jini-ai/core/contracts/observability";
+
 /** Mirrors provider selection and delivery evidence, flattened for the wire the same way
  *  {@link AdminDeploymentOverview} flattens its own source config.
  *  `serviceName` is `null` whenever `enabled` is `false` — there is no service name to report for
@@ -21,4 +23,14 @@ interface AdminTelemetryDeliveryStatus {
 }
 export interface AdminTelemetryTestResult {
   providers: { providerId: string; signals: ("error" | "span" | "analytics" | "metric")[] }[];
+}
+
+/** `GET .../system/timings`: `recording` is false when the server keeps no trace store. */
+export interface AdminTimings extends TraceTimingsReport {
+  recording: boolean;
+}
+
+/** `GET .../system/timings/examples`. */
+export interface AdminTimingExamples {
+  examples: readonly TraceTimingExample[];
 }

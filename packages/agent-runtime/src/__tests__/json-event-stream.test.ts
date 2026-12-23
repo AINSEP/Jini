@@ -548,13 +548,13 @@ describe('createJsonEventStreamHandler (codex)', () => {
     expect(events.filter((e) => e.type === 'error')).toHaveLength(0);
   });
 
-  it('inserts a newline boundary between two agent_message chunks when the first did not end with one', () => {
+  it('inserts a paragraph break between two agent_message chunks when the first did not end with a newline', () => {
     const events = feed('codex', [
       { type: 'item.completed', item: { type: 'agent_message', text: 'no trailing newline' } },
       { type: 'item.completed', item: { type: 'agent_message', text: 'continues right after' } },
     ]);
     const deltas = events.filter((e) => e.type === 'text_delta').map((e) => e.delta);
-    expect(deltas).toEqual(['no trailing newline', '\ncontinues right after']);
+    expect(deltas).toEqual(['no trailing newline', '\n\ncontinues right after']);
   });
 
   it('does not insert a boundary when the prior chunk already ended with a newline', () => {
@@ -1872,7 +1872,7 @@ describe('pinned behaviour before the complexity refactor', () => {
     ]);
   });
 
-  it('treats an id-less codex mcp_tool_call as raw but still resets the agent-message boundary on item.started', () => {
+  it('treats an id-less codex mcp_tool_call as raw and keeps the paragraph break between the messages around it', () => {
     const message = (text: string) => ({ type: 'item.completed', item: { type: 'agent_message', text } });
     const noId = { type: 'item.started', item: { type: 'mcp_tool_call', server: 'jini' } };
     const events = feed('codex', [message('one'), noId, message('two'),
@@ -1880,10 +1880,18 @@ describe('pinned behaviour before the complexity refactor', () => {
     expect(events).toEqual([
       { type: 'text_delta', delta: 'one' },
       { type: 'raw', line: JSON.stringify(noId) },
-      { type: 'text_delta', delta: 'two' },
+      { type: 'text_delta', delta: '\n\ntwo' },
       { type: 'raw', line: JSON.stringify({ type: 'item.completed', item: { type: 'mcp_tool_call', status: 'completed' } }) },
-      { type: 'text_delta', delta: '\nthree' },
+      { type: 'text_delta', delta: '\n\nthree' },
     ]);
+  });
+
+  it('separates app-server messages by item, with tool calls between them', () => {
+    const delta = (itemId: string, text: string) => ({ type: 'agent_message.delta', itemId, delta: text });
+    const events = feed('codex', [delta('m1', 'I will '), delta('m1', 'check.'),
+      { type: 'item.completed', item: { id: 'c1', type: 'command_execution', command: 'ls', aggregated_output: '', exit_code: 0 } },
+      delta('m2', 'Done.')]);
+    expect(events.filter((e) => e.type === 'text_delta').map((e) => e.delta)).toEqual(['I will ', 'check.', '\n\nDone.']);
   });
 
   it('falls back to raw for codex item frames it does not recognise', () => {

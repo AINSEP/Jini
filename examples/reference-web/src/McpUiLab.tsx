@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import type { ChatMessage } from '@jini-ai/chat/core';
 import { ChatFab, ChatPane, registerToolRenderer } from '@jini-ai/chat/react';
-import { PLAYGROUND_ATTACHMENT_UPLOADER } from './attachment-uploader.js';
+import { PLAYGROUND_DAEMON_CHAT_PANE_PROPS } from './daemon-chat-pane-props.js';
 import { createDaemonChatTransport } from './daemon-transport.js';
 import { McpUiLabHostFrame } from './McpUiLabHost.js';
 import { MCPUI_LAB_VIEW_MODES, type McpUiLabViewMode } from './mcpui-lab-view.js';
-import { PLAYGROUND_RUNTIME_ACCESS } from './runtime-access.js';
 
 /**
  * A plain React page tagged for agent control, served at `/#/mcpui-lab`.
@@ -127,11 +126,10 @@ export function McpUiLab() {
         <ChatPane
           title="MCP Apps lab"
           transport={MCPUI_CHAT_TRANSPORT}
-          runtimeAccess={PLAYGROUND_RUNTIME_ACCESS}
+          {...PLAYGROUND_DAEMON_CHAT_PANE_PROPS}
           initialMessages={MCPUI_INITIAL_MESSAGES}
           initialSelection={{ agentId: 'claude' }}
           placeholder="Ask me to open the widget…"
-          uploadAttachments={PLAYGROUND_ATTACHMENT_UPLOADER}
           initialWorkingDirectory="examples/reference-web"
           agentControl={AGENT_CONTROL}
           runContext={() => ({ project: 'starter-site' })}

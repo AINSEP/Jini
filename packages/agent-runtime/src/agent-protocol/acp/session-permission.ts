@@ -4,6 +4,7 @@
  * `onPermissionRequest` handler, and fail-closed cancellation. Split out of
  * `session-run.ts` to keep each module under the file-size limit.
  */
+import { isDeepStrictEqual } from 'node:util';
 import type { JsonRpcId, UnknownRecord } from './types.js';
 import { asObject } from './json.js';
 import { sendRpcResult, isJsonRpcId, choosePermissionOutcome } from './rpc.js';
@@ -88,23 +89,52 @@ function respondToPermission(reply: PermissionReply, decision: AcpPermissionDeci
   logPermissionDecision({ run, toolCall }, selected === undefined ? {} : { selected });
 }
 
-function askPermissionHandler(reply: PermissionReply, params: UnknownRecord): void {
+function suppliedInput(value: unknown): unknown {
+  if (value == null || (typeof value === 'object' && Object.keys(value).length === 0)) return;
+  return value;
+}
+
+/** The arguments used for a card must be supported by the frames that carry input. */
+function permissionToolInput({ run, toolCall }: { run: AcpRun; toolCall: UnknownRecord | null }): unknown {
+  const id = typeof toolCall?.toolCallId === 'string' ? toolCall.toolCallId : null;
+  const seen = suppliedInput(id === null ? undefined : run.state.toolCallInputs.get(id));
+  const sent = suppliedInput(toolCall?.rawInput);
+  // Agents can send empty placeholders. Conflicting real inputs leave the card
+  // without arguments, while requests that need no card still reach host policy.
+  if (sent !== undefined && seen !== undefined && !isDeepStrictEqual(sent, seen)) return;
+  return seen ?? sent;
+}
+
+function permissionRequestFor(reply: PermissionReply, params: UnknownRecord, signal: AbortSignal): AcpPermissionRequest {
   const { run, requestId, toolCall, optionRecords } = reply;
-  const { onPermissionRequest, permissionMode, cliParity } = run.options;
+  const toolInput = permissionToolInput({ run, toolCall });
+  return {
+    requestId,
+    sessionId: typeof params.sessionId === 'string' ? params.sessionId : null,
+    toolCall: toolCall ?? null,
+    options: optionRecords,
+    rawParams: params,
+    ...(toolInput === undefined ? {} : { toolInput }),
+    signal,
+  };
+}
+
+function askPermissionHandler(reply: PermissionReply, params: UnknownRecord, signal: AbortSignal): void {
+  const { run, optionRecords } = reply;
+  const { onPermissionRequest, personalToolPermission, permissionMode, cliParity } = run.options;
   const cancel = () => respondToPermission(reply, { outcome: 'cancelled' });
+  const answer = (decision: AcpPermissionDecision | Promise<AcpPermissionDecision>) => {
+    Promise.resolve(decision).then((value) => respondToPermission(reply, value), cancel);
+  };
   try {
+    const request = permissionRequestFor(reply, params, signal);
+    const personal = personalToolPermission?.(request);
+    if (personal) return answer(personal);
     if (!onPermissionRequest) {
       respondToPermission(reply, defaultPermissionDecision({ optionRecords }, { permissionMode, cliParity }));
       return;
     }
-    const request: AcpPermissionRequest = {
-      requestId,
-      sessionId: typeof params.sessionId === 'string' ? params.sessionId : null,
-      toolCall: toolCall ?? null,
-      options: optionRecords,
-      rawParams: params,
-    };
-    Promise.resolve(onPermissionRequest(request)).then((decision) => respondToPermission(reply, decision), cancel);
+    answer(onPermissionRequest(request));
   } catch {
     cancel();
   }
@@ -127,9 +157,13 @@ export function replyPermission({ run, raw }: { run: AcpRun; raw: UnknownRecord 
     respondToPermission(reply, { outcome: 'cancelled' });
     return;
   }
-  run.pendingPermissionRequests.set(id.value, () => logPermissionDecision({ run, toolCall }));
+  const abandoned = new AbortController();
+  run.pendingPermissionRequests.set(id.value, () => {
+    abandoned.abort();
+    logPermissionDecision({ run, toolCall });
+  });
   // Human decision time is outside the agent's inactivity budget. All timer
   // resets stay paused until the last pending permission response is sent.
   clearStageTimer({ run });
-  askPermissionHandler(reply, params);
+  askPermissionHandler(reply, params, abandoned.signal);
 }

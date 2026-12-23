@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { screen } from "@testing-library/react";
+import { render as renderBare, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -25,6 +25,12 @@ describe("SelectedAgentPluginTray", () => {
   it("renders nothing when there are no pinned chips", () => {
     const { container } = render(<SelectedAgentPluginTray useTHook={useTHook} chips={[]} onRemove={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("renders with a host icon and no AdminKitProvider", () => {
+    renderBare(<SelectedAgentPluginTray useTHook={useTHook} chips={ONE_CHIP} onRemove={vi.fn()} IconComponent={({ name }) => <i>{name}</i>} />);
+
+    expect(screen.getByText("puzzle")).toBeInTheDocument();
   });
 
   it("renders one chip per pinned plugin, showing its exact composer-row label", () => {

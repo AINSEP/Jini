@@ -16,9 +16,17 @@
 .jini-consent-overview { display: flex; flex-direction: column; gap: var(--jini-admin-space-5, var(--jini-space-5)); margin-top: var(--jini-admin-space-5, var(--jini-space-5)); }
 .jini-consent-note { margin: var(--jini-admin-space-3, var(--jini-space-3)) 0 0; font-size: var(--jini-admin-text-sm, var(--jini-font-size-sm)); color: var(--jini-admin-muted, var(--jini-text-muted)); }
 .jini-consent-problem-list,
+.jini-consent-gap-list,
 .jini-consent-paused-list { list-style: none; margin: var(--jini-admin-space-3, var(--jini-space-3)) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--jini-admin-space-2, var(--jini-space-2)); }
 .jini-consent-problem-list li { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--jini-admin-space-1, var(--jini-space-1)) var(--jini-admin-space-3, var(--jini-space-3)); color: var(--jini-admin-fg-2, var(--jini-text-secondary)); }
 .jini-consent-fix-link { font-weight: 600; white-space: nowrap; }
+/* Section headings outrank their text, and text never touches the block above it. */
+.jini-consent-overview .jini-consent-card .jini-card-title { margin: 0; font-size: var(--jini-admin-text-lg, var(--jini-font-size-lg, 1.05rem)); }
+.jini-consent-overview .jini-consent-card > :is(p, ul) { margin: var(--jini-admin-space-3, var(--jini-space-3)) 0 0; }
+/* One entry per finding, its file names one per line beneath; long paths wrap on a phone. */
+.jini-consent-gap-list { gap: var(--jini-admin-space-4, var(--jini-space-4)); }
+.jini-consent-gap-list li { display: flex; flex-direction: column; align-items: flex-start; gap: var(--jini-admin-space-1, var(--jini-space-1)); color: var(--jini-admin-fg-2, var(--jini-text-secondary)); }
+.jini-consent-gap-list code { max-width: 100%; overflow-wrap: anywhere; }
 /* Label left, count right, a hairline between rows: a scannable tally, not a run-on word. */
 .jini-consent-paused-list { gap: 0; max-width: 24rem; }
 .jini-consent-paused-list li {

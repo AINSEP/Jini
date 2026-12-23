@@ -2,6 +2,7 @@ import { resolveAgentPluginLifecycleNamespace } from '../core/identity-namespace
 import { listInstalledPackageRoots } from "./installed-package-roots.js";
 import { createUninstallModule } from "./uninstall.js";
 import { AgentPluginInstallError } from "../core/install-errors.js";
+import { createInstalledIndexCache } from "./installed-index-cache.js";
 import { createInstalledPackageIndex } from "./installed-package-index.js";
 import { readPluginIdentity, assertPluginIdentityAvailable } from "@jini-ai/core/plugin-directory";
 /**
@@ -279,6 +280,7 @@ async function publishPackage(scope: InstallScope): Promise<InstalledAgentPlugin
     return scope.published;
   }
   await publish({ ports, extractionRoot, finalRoot });
+  createInstalledIndexCache(ports).forget(digest);
   await freezeTree({ ports, root: finalRoot, executables: executablePaths });
   /** Absolute, read-only (frozen) path to the extracted package root. */
   scope.published = { ...indexed, packageRoot: finalRoot };

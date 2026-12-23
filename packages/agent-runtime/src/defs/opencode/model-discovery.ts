@@ -62,7 +62,8 @@ export function verifyOpenCodeLaunchModel({ model, catalog }: { model: string; c
   // Leave legacy unqualified selections on the normal model resolution path.
   if (separator < 0) return null;
   // Offline hints and failed probes cannot establish which providers are configured.
-  if (catalog.freshness !== 'fresh' || catalog.diagnostics.length > 0) {
+  // Neither can the on-disk database, which lists every known provider. An aged live list still can.
+  if (catalog.freshness === 'offline-fallback' || catalog.source === 'cli-cache' || catalog.diagnostics.length > 0) {
     return 'OpenCode could not load the model catalog for the selected configuration.';
   }
   if (catalog.models.some(row => row.id === model)) return null;

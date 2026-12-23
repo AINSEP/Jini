@@ -23,6 +23,9 @@ function initInteractiveHtmlEditor(
     storageManager: { type: 'none' },
     // GrapesJS defaults this to `true` and, off localhost, posts usage data to app.grapesjs.com.
     telemetry: false,
+    // GrapesJS otherwise adds a Font Awesome stylesheet from a public CDN to the host page. Nothing
+    // this setup renders uses it: toolbar icons are inline SVG and there are no panels or blocks.
+    cssIcons: '',
     panels: { defaults: [] },
     blockManager: { blocks: [] },
     richTextEditor: { actions: RTE_ACTIONS },

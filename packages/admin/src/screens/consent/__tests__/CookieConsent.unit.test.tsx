@@ -111,6 +111,17 @@ it('shows fix links only for actionable problems, with their corresponding tab',
   expect(gaps.getByText('Review the footer.').querySelector('code')).toBeNull();
 });
 
+it('lists a repeated gap once, with each file it was found in', async () => {
+  const warning = { code: 'UNMANAGED_CONTENT', message: 'Executable page content is outside consent.' };
+  const readiness = { ready: true, enabled: false, truncated: false, limitations: [], blockingProblems: [], declarations: [],
+    warnings: [{ ...warning, source: '/a.js' }, warning, { ...warning, source: '/b.js' }, { ...warning, source: '/a.js' }, warning] };
+  renderWithAdminKit(<CookieConsent hooks={hooks} agentHandle={agentHandle} tabId="overview"
+    port={fakeConsentPort({ readiness: async () => readiness })} useTranslate={english} errors={consentErrors} ui={recordingUi().ui} />);
+  const gaps = within(await screen.findByRole('region', { name: 'Unmanaged content' }));
+  expect(gaps.getAllByRole('listitem')).toHaveLength(1);
+  expect(gaps.getByRole('listitem')).toHaveTextContent('Executable page content is outside consent. /a.js /b.js', { normalizeWhitespace: true });
+});
+
 it('announces a failed readiness check and does not claim it found no blockers', async () => {
   renderWithAdminKit(<CookieConsent hooks={hooks} agentHandle={agentHandle}
     port={fakeConsentPort({ readiness: async () => { throw new Error('offline'); } })}

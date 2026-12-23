@@ -15,6 +15,10 @@ export interface ConnectorListing {
   readonly name: string;
   /** Namespace before the first `/` (the URL host for a URL listing). */
   readonly publisher: string;
+  /** Display copy only. Verification always uses the namespace. */
+  readonly publisherName?: string | undefined;
+  /** Optional HTTPS artwork for the card. */
+  readonly iconUrl?: string | undefined;
   /** Short human title, e.g. `docs` for `acme/docs`. */
   readonly title: string;
   readonly description: string;
@@ -22,8 +26,11 @@ export interface ConnectorListing {
   readonly transport: 'remote' | 'local';
   /** The remote endpoint, present for a remote listing that names one. */
   readonly remoteUrl?: string;
-  /** How the connector authenticates: a browser OAuth flow, operator-supplied headers, or nothing. */
-  readonly auth: 'oauth' | 'headers' | 'none';
+  /**
+   * How the connector authenticates: a browser OAuth flow, operator-supplied headers, nothing,
+   * or not stated, in which case the installer asks the server before saving.
+   */
+  readonly auth: 'oauth' | 'headers' | 'none' | 'unknown';
   /** Header names the remote requires, in declaration order, without their values. */
   readonly requiredHeaders: readonly string[];
   /** Whether the host has verified this publisher. */
@@ -41,7 +48,12 @@ export interface InstalledConnector {
   readonly transport: 'remote' | 'local';
   readonly url: string | null;
   readonly auth: 'oauth' | 'headers' | 'none';
-  readonly status: 'connected' | 'needs_auth' | 'disabled';
+  /** `checking` is a passing state while a connection is being tested; a store never saves it. */
+  readonly status: 'connected' | 'needs_auth' | 'disabled' | 'offline' | 'error' | 'checking';
+  /** Why an `offline` or `error` connection is not usable, in words safe to show and to give the assistant. */
+  readonly reason?: string;
+  /** The code a person can report alongside `reason`. */
+  readonly code?: string;
 }
 
 /** What a connect attempt produced. A refusal throws a `ConnectorError` instead. */
@@ -49,11 +61,23 @@ export type ConnectResult =
   | { readonly status: 'connected' | 'disabled'; readonly serverId: string }
   | { readonly status: 'needs_auth'; readonly serverId: string; readonly authUrl?: string };
 
-/** The host-bound installation port: connect a listing or URL, list what is stored, disconnect one. */
+/** Which app or area a call is for, so one connector can be on for one and off for another. */
+export interface ConnectorScope {
+  readonly scopeId?: string;
+}
+
+/**
+ * The host-bound installation port: connect a listing or URL, list what is stored, disconnect one.
+ * The trailing scope is passed only when the host gives one; an installer may ignore it.
+ */
 export interface ConnectorInstaller {
-  connect(request: { readonly listing: ConnectorListing } | { readonly url: string }): Promise<ConnectResult>;
-  list(): Promise<InstalledConnector[]>;
-  disconnect(id: string): Promise<void>;
+  connect(request: { readonly listing: ConnectorListing } | { readonly url: string }, scope?: ConnectorScope): Promise<ConnectResult>;
+  list(scope?: ConnectorScope): Promise<InstalledConnector[]>;
+  disconnect(id: string, scope?: ConnectorScope): Promise<void>;
+  /** Turns a stored connection on or off. The on/off switch is shown only when this exists. */
+  setEnabled?(id: string, enabled: boolean, scope?: ConnectorScope): Promise<void>;
+  /** Tests one stored connection again; `list` then reports the outcome. Without it, Retry only re-reads the list. */
+  check?(id: string, scope?: ConnectorScope): Promise<void>;
 }
 
 /** The subset of a `fetch` response the registry client reads. */
@@ -100,6 +124,33 @@ export interface ConnectorsCopy {
   readonly invalidUrl: string;
   readonly retryAction?: string;
   readonly checkSignInAction?: string;
+  // The remaining keys have English defaults in the React subpath.
+  readonly connectorsTabLabel?: string;
+  /** Accessible name of the tab list. */
+  readonly viewsLabel?: string;
+  readonly addConnectorAction?: string;
+  readonly manageConnectorsAction?: string;
+  readonly noneAddedState?: string;
+  /** Label of the on/off switch on an added connector. */
+  readonly enabledLabel?: string;
+  readonly disabledStatus?: string;
+  readonly closeAction?: string;
+  readonly configInputLabel?: string;
+  readonly previewAction?: string;
+  readonly localCommandLabel?: string;
+  readonly savingAction?: string;
+  readonly saveToFolderAction?: string;
+  readonly cancelAction?: string;
+  readonly loadMoreAction?: string;
+  readonly curatedSourceLabel?: string;
+  readonly folderSourceLabel?: string;
+  readonly registrySourceLabel?: string;
+  readonly urlSourceLabel?: string;
+  /** Said after a sign-in finished elsewhere, followed by the connector's title. */
+  readonly signedInStatus?: string;
+  readonly offlineStatus?: string;
+  readonly errorStatus?: string;
+  readonly checkingStatus?: string;
 }
 
 /** One catalog read: free-text query, whether community publishers are allowed, and whether local entries are. */

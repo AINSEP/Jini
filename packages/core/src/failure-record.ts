@@ -1,4 +1,5 @@
 import { redactSecrets } from './redact.js';
+import { keepTextEnd, keepTextStart } from './redaction-cut.js';
 import { stripControlSequences } from './text/sanitize-untrusted-text.js';
 
 /** Portable evidence for one failure. No stack, request, headers or arbitrary cause. */
@@ -45,7 +46,7 @@ function label(value: unknown): string {
 function processFields(source: unknown, options: Options): Partial<FailureRecord> {
   const exitCode = field(source, 'exitCode');
   const signal = clean(field(source, 'signal'), options).slice(0, 64);
-  const stderrTail = clean(field(source, 'stderrTail') ?? field(source, 'stderr'), options).slice(-LIMIT);
+  const stderrTail = keepTextEnd({ text: clean(field(source, 'stderrTail') ?? field(source, 'stderr'), options), max: LIMIT });
   return {
     ...(typeof exitCode === 'number' && Number.isSafeInteger(exitCode) ? { exitCode } : {}),
     ...(signal && { signal }), ...(stderrTail && { stderrTail }),
@@ -61,7 +62,7 @@ function record(source: unknown, options: Options): FailureRecord {
   const status = field(source, 'status') ?? field(source, 'statusCode');
   const runId = clean(options.runId ?? field(source, 'runId'), options).slice(0, 256);
   const message = messageOf(source);
-  const vendorMessage = clean(message, options).slice(0, LIMIT);
+  const vendorMessage = keepTextStart({ text: clean(message, options), max: LIMIT });
   return {
     code: clean(code, options).slice(0, 128) || 'UNKNOWN_ERROR',
     ...(typeof status === 'number' && Number.isSafeInteger(status) ? { status } : {}),
@@ -169,7 +170,7 @@ export function failureReason({ failure }: { failure: FailureRecord }): string {
 
 /** Retain the operation label for existing consumers of Error.message. */
 export function failureError({ failure, message }: { failure: FailureRecord; message: string }): Error & { failure: FailureRecord; code: string } {
-  const prefix = clean(message, {}).slice(0, LIMIT);
+  const prefix = keepTextStart({ text: clean(message, {}), max: LIMIT });
   const detail = [failure.vendorMessage, failure.stderrTail].filter(Boolean).join('\n');
   return Object.assign(new Error(detail ? `${prefix}: ${detail}` : prefix), { failure, code: failure.code });
 }

@@ -47,7 +47,7 @@ export function IntegrationDeliveries({
         <div className="page-header-text">
           <p className="page-kicker">{t({ key: "Integrations" })}</p>
           <h1 className="page-title">{t({ key: "Delivery log" })}</h1>
-          <p className="page-description">{t({ key: "Every delivery attempt logged for this webhook subscription." })}</p>
+          <p className="page-description">{t({ key: "The most recent delivery attempts for this webhook subscription." })}</p>
         </div>
       </div>
       <DataTable

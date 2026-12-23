@@ -49,10 +49,13 @@ const Harness = forwardRef<
       <div>primary</div>
       <div
         data-testid="handle"
-        tabIndex={0}
-        onPointerDown={api.onHandlePointerDown}
-        onKeyDown={api.onHandleKeyDown}
-        onBlur={api.onHandleBlur}
+        {...(options?.orientation === 'vertical' ? api.handleProps : {
+          tabIndex: 0,
+          'aria-orientation': api.handleProps['aria-orientation'],
+          onPointerDown: api.onHandlePointerDown,
+          onKeyDown: api.onHandleKeyDown,
+          onBlur: api.onHandleBlur,
+        })}
       />
       <div>secondary</div>
     </div>
@@ -88,6 +91,58 @@ describe('useResizableSplitPane', () => {
     const ref = createRef<HarnessHandle>();
     render(<Harness ref={ref} options={{ storageKey: STORAGE_KEY }} />);
     expect(ref.current?.api.width).toBe(460);
+  });
+
+  it('grows a bottom pane upwards in RTL, flushes the final move and restores height separately from width', async () => {
+    const ref = createRef<HarnessHandle>();
+    const options = { orientation: 'vertical', defaultHeight: 200, minHeight: 100, handleHeight: 6, minSecondaryHeight: 150 } as const;
+    const { rerender } = render(<Harness ref={ref} options={options} />);
+    const container = screen.getByTestId('container');
+    container.style.direction = 'rtl';
+    const handle = screen.getByRole('separator', { name: 'Resize pane' });
+    expect(handle.getAttribute('aria-orientation')).toBe('horizontal');
+    expect(container.style.gridTemplateColumns).toBe('');
+    fireEvent.pointerDown(handle, { clientY: 300 });
+    fireEvent.pointerMove(window, { clientY: 240, clientX: 900 });
+    await act(flushRaf);
+    expect(container.style.gridTemplateRows).toBe('minmax(150px, 1fr) 6px 260px');
+    expect(container.style.getPropertyValue('--resizable-split-pane-primary-height')).toBe('260px');
+    fireEvent.pointerMove(window, { clientY: 250 });
+    fireEvent.pointerUp(window);
+    expect(ref.current!.api.height).toBe(250);
+    expect(window.localStorage.getItem('jini.resizable-split-pane.height')).toBe('250');
+    expect(window.localStorage.getItem('jini.resizable-split-pane.width')).toBeNull();
+    rerender(<Harness ref={ref} />);
+    expect(handle.getAttribute('aria-orientation')).toBe('vertical');
+    expect(ref.current!.api.width).toBe(460);
+    expect(container.style.gridTemplateRows).toBe('');
+    rerender(<Harness ref={ref} options={options} />);
+    expect(ref.current!.api.height).toBe(250);
+  });
+
+  it('steps only on vertical arrows and respects the measured height and configured limits', () => {
+    const ref = createRef<HarnessHandle>();
+    vi.stubGlobal('ResizeObserver', undefined);
+    render(<Harness ref={ref} options={{ orientation: 'vertical', storageKey: 'bottom', handleLabel: 'Resize details',
+      defaultHeight: 180, minHeight: 140, maxHeight: 300, minSecondaryHeight: 120, keyboardStep: 25 }} />);
+    const handle = screen.getByRole('separator', { name: 'Resize details' });
+    expect(handle.title).toBe('Resize details');
+    fireEvent.keyDown(handle, { key: 'ArrowLeft' });
+    expect(window.localStorage.getItem('bottom')).toBeNull();
+    fireEvent.keyDown(handle, { key: 'ArrowUp' });
+    expect(ref.current!.api.height).toBe(205);
+    fireEvent.keyDown(handle, { key: 'ArrowDown' });
+    expect(window.localStorage.getItem('bottom')).toBe('180');
+    fireEvent.keyDown(handle, { key: 'End' });
+    expect(ref.current!.api.height).toBe(300);
+    Object.defineProperty(screen.getByTestId('container'), 'clientHeight', { value: 360 });
+    fireEvent(window, new Event('resize'));
+    expect(ref.current!.api.maxHeight).toBe(232);
+    expect(handle.getAttribute('aria-valuenow')).toBe('232');
+    expect(handle.getAttribute('aria-valuemax')).toBe('232');
+    fireEvent.keyDown(handle, { key: 'Home' });
+    fireEvent.keyDown(handle, { key: 'ArrowDown' });
+    expect(ref.current!.api.height).toBe(140);
   });
 
   it('reads a valid persisted width from localStorage on mount', () => {

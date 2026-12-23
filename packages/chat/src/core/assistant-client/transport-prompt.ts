@@ -165,6 +165,15 @@ export function undeliveredUserPrompt({ history }: { history: readonly ChatMessa
   return [note, marker, ...distinct].filter(part => part !== null).join("\n\n");
 }
 
+/** Keep the transcript intact while excluding the explicitly interrupted turn from CLI input. */
+export function localCliReplayHistory({ history, continueAfterAssistantId }: StartRunInput): ChatMessage[] {
+  if (continueAfterAssistantId === undefined) return history;
+  const index = history.findIndex(message => message.id === continueAfterAssistantId
+    && message.role === 'assistant' && (message.runStatus === 'failed' || message.runStatus === 'canceled'));
+  if (index <= 0 || history[index - 1]?.role !== 'user') return history;
+  return [...history.slice(0, index - 1), ...history.slice(index + 1)];
+}
+
 /** Send a resumed agent only its unseen conversation tail, retaining other agents' outcomes.
  * Legacy rows without agent identity retain the existing unanswered-user delivery contract.
  * @complexity O(n) to find the last answered turn; transcript rendering is capped at 40 turns.
@@ -173,13 +182,14 @@ export function resolveLocalCliPrompt(
   { input, resumeCapableAgentIds }: { input: StartRunInput; resumeCapableAgentIds: ReadonlySet<string> | undefined },
   _optional: Record<string, never> = {},
 ): string {
+  const history = localCliReplayHistory(input);
   const carriesOwnMemory = input.agentId !== undefined && resumeCapableAgentIds?.has(input.agentId) === true;
-  if (!carriesOwnMemory) return runPrompt({ history: input.history });
+  if (!carriesOwnMemory) return runPrompt({ history });
   let lastOwnAnswer = -1;
-  input.history.forEach((message, index) => {
+  history.forEach((message, index) => {
     if (isOwnAssistantAnswer(message, input.agentId)) lastOwnAnswer = index;
   });
-  const unseen = input.history.slice(lastOwnAnswer + 1);
+  const unseen = history.slice(lastOwnAnswer + 1);
   const hasUnseenContext = unseen.some(message => needsTranscriptContext(message, input.agentId));
   // BEHAVIOR CHANGE (2026-09-11, Defect 2): the resume-capable branch was `latestUserPrompt` — the
   // single newest user turn, on the assumption that everything before it is already inside the
@@ -187,7 +197,7 @@ export function resolveLocalCliPrompt(
   // whose run died before the CLI read its prompt is in neither place, and nothing ever sent it
   // again. `undeliveredUserPrompt` returns the identical single string in the ordinary case and
   // differs only when there is genuinely something unanswered to catch up on.
-  return hasUnseenContext ? runPrompt({ history: unseen }) : undeliveredUserPrompt({ history: input.history });
+  return hasUnseenContext ? runPrompt({ history: unseen }) : undeliveredUserPrompt({ history });
 }
 
 

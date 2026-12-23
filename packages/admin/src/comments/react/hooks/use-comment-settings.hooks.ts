@@ -19,6 +19,8 @@ export interface CommentSettingsController {
   saving: boolean;
   notice: string | null;
   save: (form: FormData) => Promise<void>;
+  /** Reads the saved settings again. */
+  reload?: (() => unknown) | undefined;
 }
 /** No refresh-event subscription: background settings reads cannot re-seed an uncontrolled form.
  * The cache envelope is retained for observers of the existing KEYS.settings resource.
@@ -38,7 +40,7 @@ export function useCommentSettings(
   useEffect(() => { controller?.configure({ permissions: grants, t }); }, [controller, grants, t]);
   useEffect(() => { controller?.settleRead({ settings: list.data?.data ?? null, error: list.error }); }, [controller, list.data, list.error]);
   const { settings, error, saving, notice } = snapshot ?? BEFORE_FIRST_SNAPSHOT;
-  return { settings, error, saving, notice, save: async form => { await controller?.save({ form }); } };
+  return { settings, error, saving, notice, save: async form => { await controller?.save({ form }); }, reload: () => list.refetch() };
 }
 export function useWiredCommentSettings(
   { canConfigure }: { canConfigure: boolean },

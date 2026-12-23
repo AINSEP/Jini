@@ -291,6 +291,9 @@ describe('classifyAgentServiceFailure', () => {
     // A brief outage beside the bare word is not a sign-in problem.
     expect(classifyAgentServiceFailure({ text: 'server uses OAuth authentication\nstatus 503' })).toBe('UPSTREAM_UNAVAILABLE');
     expect(classifyAgentServiceFailure({ text: 'authentication ok\ntoo many requests' })).toBe('RATE_LIMITED');
+    // A refused request is not a sign-out, unless the output also says to sign in.
+    expect(classifyAgentServiceFailure({ text: 'server uses OAuth authentication\nunexpected status 403 Forbidden' })).toBeNull();
+    expect(classifyAgentServiceFailure({ text: 'HTTP 403 · Please run /login' })).toBe('AGENT_AUTH_REQUIRED');
   });
 
   it('returns null for ordinary unrelated text', () => {
@@ -446,7 +449,7 @@ describe('probeAgentAuthStatus', () => {
   });
 
   it('truncates a tail longer than 400 chars to its last 400 chars', async () => {
-    const long = 'a'.repeat(500) + 'TAIL_END';
+    const long = 'a'.repeat(500) + ' ' + 'b'.repeat(391) + ' TAIL_END';
     mockState.execFileImpl = (_f, _a, _o, cb) => cb(null, { stdout: `{"authenticated": false} ${long}`, stderr: '' });
     const result = await probeAgentAuthStatus({ def: { id: 'claude', name: 'Claude', authProbe: { args: ['x'] } }, resolvedBin: '/bin/claude', env: {} }
     );

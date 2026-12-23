@@ -118,9 +118,9 @@ function registerFind({ registry, signing, library, requireAccess, pageReader }:
     id: 'pdf.find_text', input: findInput, risk: 'read',
     description: 'Search a PDF for text runs, underscore blanks, horizontal rules, printed checkboxes, and (on scans) OCR matches.\nUse when: locating text on pages, finding blankId lines and checkboxes for pdf.add_field/pdf.fill_fields/pdf.fill_and_sign, or searching scanned pages with local OCR.\nDon\'t use when: detecting unlabeled signature rows without ruled lines — use pdf.detect_sign_fields instead; or viewing a page visually as an image — use pdf.page_image instead.\nArguments: id (PDF ID), optional query (case-insensitive search text up to 240 chars; omit for all text), optional pages (1-based page numbers, 1-1000), and optional includeLines (boolean, defaults true; lines and checkboxes return regardless of query). Bounds are normalized top-left fractions. A blankId with source "checkbox" takes only kind checkbox (value true to tick it), and near is the text beside the box.\nReturns: Array of PdfFindMatch sorted by page with text, bounds, source ("text" | line source | "ocr" | "ocr-skipped" | "lines-skipped"), optional near, blankId, confidence (0-1), and reason (for skipped OCR pages; up to 8 new OCR pages per call). At most 200 blank lines and checkboxes are listed; a lines-skipped entry says how many more were left out.\nSide effects: None; read-only.\nFails when: PDF access is denied or input fails validation (INPUT), or the command is unavailable (UNAVAILABLE).\nKeywords: search PDF, find text in PDF, locate blank lines.\nExamples: "Find where Total Due appears in this PDF"; "Locate all signature blanks on page 3."',
     apply: async ({ id, query, pages, includeLines }, caller) => {
-      requireAccess(id, caller);
+      await requireAccess(id, caller);
       const layout = await signing.layout({ id, pages, includeRules: includeLines });
-      requireAccess(id, caller);
+      await requireAccess(id, caller);
       const needle = normalize(query ?? '');
       const found = findMatches({ id, layout, needle, includeLines: includeLines !== false });
       const blankPages = layout.filter(({ text }) => !text.length).map(({ page }) => page);
@@ -128,7 +128,7 @@ function registerFind({ registry, signing, library, requireAccess, pageReader }:
       const file = await library.read({ id });
       if (!file) return found;
       const ocr = await ocrMatches({ reader: pageReader, bytes: file.bytes, pages: blankPages, query: needle, signal: caller.signal });
-      requireAccess(id, caller);
+      await requireAccess(id, caller);
       return [...found, ...ocr].sort((a, b) => a.page - b.page);
     },
   }));
@@ -167,8 +167,8 @@ function formFieldPage(fields: readonly PdfField[], { name, widget }: NonNullabl
   return target.page;
 }
 
-function signingFieldPage(signing: ViewPorts['signing'], id: string, fieldId: string) {
-  const field = signing.state({ id }).draft.fields.find((field) => field.id === fieldId);
+async function signingFieldPage(signing: ViewPorts['signing'], id: string, fieldId: string) {
+  const field = (await signing.state({ id })).draft.fields.find((field) => field.id === fieldId);
   if (!field) throw new CommandRefusal('INPUT', 'The signing field was removed.');
   return field.page;
 }
@@ -190,25 +190,25 @@ function registerViewState(ports: ViewPorts, { read, update }: PdfViews) {
   registry.register(command({ output: jsonOutput,
     id: 'pdf.view_state', input: pdfFileInput, risk: 'read',
     description: 'Read the PDF viewer’s current page, zoom, bottom sheet state, focused field, and signing preferences.\nUse when: checking what page, zoom level, bottom-sheet tab, or field is currently shown before calling pdf.set_view.\nDon\'t use when: changing the viewer state — use pdf.set_view instead; or inspecting signing field values and completion — use pdf.signing_state instead.\nArguments: id (PDF Library ID).\nReturns: PdfViewState object (page, pageNavigation, zoom, panel, panelOpen, sheetHeight, guided, findOpen, includeCertificate, focusedFieldId, focusedFormField).\nSide effects: None; read-only.\nFails when: PDF access is denied or id is invalid (INPUT), or the command is unavailable (UNAVAILABLE).\nKeywords: PDF viewer state, current PDF page, check zoom.\nExamples: "What page of the PDF am I currently viewing?"; "Is the Sign bottom sheet open right now?"',
-    apply: ({ id }, caller) => { requireAccess(id, caller); return read(id); },
+    apply: async ({ id }, caller) => { await requireAccess(id, caller); return read(id); },
   }));
   registry.register(command({ output: jsonOutput,
     id: 'pdf.set_view', input: viewInput, risk: 'local-reversible',
     description: 'Control the PDF viewer’s page, zoom, bottom sheet, field focus, Find bar, guided mode, and certificate toggle.\nUse when: scrolling to a page, adjusting zoom, opening/closing/resizing the bottom sheet or switching its tab, highlighting a signing or AcroForm field, or toggling Find/certificate preference.\nDon\'t use when: only reading the current viewer state — use pdf.view_state instead; starting manual guided signing on the sign route — use pdf.start_signing instead; or editing PDF pages — use pdf.rotate_pages or pdf.reorder_pages instead.\nArguments: id (PDF ID) plus any subset of page (1-based), zoom (50-250%), panel (tab ID; expands sheet unless panelOpen is false), panelOpen, sheetHeight, guided, findOpen, includeCertificate, focusedFieldId (UUID or null), and focusedFormField ({name, widget} or null).\nReturns: Updated PdfViewState object.\nSide effects: Updates viewer state and remembers sheetHeight preference; navigates back to pdfs/<id> when exiting guided mode; does not modify PDF content or apply field values.\nFails when: PDF access is denied, page is out of range, or focused signing/form field is unavailable (INPUT); or undo is running (BUSY).\nKeywords: scroll PDF, zoom PDF, focus field.\nExamples: "Scroll the PDF to page 4 and zoom to 150%"; "Highlight the signature box in the viewer."',
     apply: async ({ id, ...changes }, caller) => {
-      requireAccess(id, caller);
+      await requireAccess(id, caller);
       if (changes.focusedFormField) {
         const { fields } = await signing.inspect(id);
-        requireAccess(id, caller);
+        await requireAccess(id, caller);
         changes.page = formFieldPage(fields, changes.focusedFormField);
         changes.focusedFieldId = null;
       } else if (changes.focusedFieldId) {
-        changes.page = signingFieldPage(signing, id, changes.focusedFieldId);
+        changes.page = await signingFieldPage(signing, id, changes.focusedFieldId);
         changes.focusedFormField = null;
       }
       if (changes.page !== undefined) {
         const count = await signing.pageCount(id);
-        requireAccess(id, caller);
+        await requireAccess(id, caller);
         validatePage(changes.page, count);
       }
       const current = read(id);
@@ -225,9 +225,9 @@ function registerViewNavigation({ registry, signing, requireAccess, show }: View
     id: 'pdf.observe_page', input: pdfFileInput.extend({ page, pageNavigation: z.number().int().nonnegative() }), risk: 'read', uiOnly: true,
     description: 'Synchronize the PDF viewer state with the currently visible page during manual scrolling.\nUse when: the renderer reports a manual scroll position change to keep view state aligned.\nDon\'t use when: programmatically scrolling or changing viewer controls — use pdf.set_view instead; or reading the current page — use pdf.view_state instead.\nArguments: id (PDF ID), page (1-based visible page), and pageNavigation (non-negative sequence counter from current view state).\nReturns: Current or updated PdfViewState object.\nSide effects: Updates tracked visible page and clears focused field if pageNavigation matches; does not change document revisions; UI-only.\nFails when: Called by an agent (HUMAN_REQUIRED) or PDF access/input fails validation (INPUT).\nKeywords: sync scroll page, track PDF scroll, viewer page update.\nExamples: "Sync the viewer to the page the user scrolled to"; "Record the visible PDF page."',
     apply: async ({ id, page, pageNavigation }, caller) => {
-      requireAccess(id, caller);
+      await requireAccess(id, caller);
       const count = await signing.pageCount(id);
-      requireAccess(id, caller);
+      await requireAccess(id, caller);
       const current = read(id);
       if (current.pageNavigation !== pageNavigation || current.page === page || (count && page > count)) return current;
       return update(id, { page, focusedFieldId: null, focusedFormField: null });
@@ -236,9 +236,10 @@ function registerViewNavigation({ registry, signing, requireAccess, show }: View
   registry.register(command({ output: jsonOutput,
     id: 'pdf.start_signing', input: pdfFileInput, risk: 'local-reversible',
     description: 'Open the PDF signing view in manual guided signing mode for the user to sign themselves.\nUse when: the user asks to sign the PDF by hand in the signing interface.\nDon\'t use when: filling or signing on the user’s behalf — use pdf.signing_state with pdf.fill_fields or pdf.fill_and_sign instead; or adjusting general viewer controls — use pdf.set_view instead.\nArguments: id (PDF Library ID).\nReturns: Updated PdfViewState object with panel "sign", panelOpen true, and guided set to true if unfilled fields exist for the selected signer.\nSide effects: Opens the Sign tab, navigates to pdfs/<id>/sign, and enters guided mode when unfilled fields exist; does not apply signatures or modify the PDF.\nFails when: PDF access is denied or id is invalid (INPUT), or undo is running (BUSY).\nKeywords: start signing, sign PDF myself, open signing mode.\nExamples: "Open this PDF so I can sign it myself"; "Launch guided signing on this contract."',
-    apply: ({ id }, caller) => {
-      requireAccess(id, caller);
-      const { draft } = signing.state({ id });
+    apply: async ({ id }, caller) => {
+      await requireAccess(id, caller);
+      const { draft } = await signing.state({ id });
+      await requireAccess(id, caller);
       const signer = selectedPdfSigner(draft);
       const guided = !draft.signedCopy && draft.fields.some((field) => !field.value && field.signer === signer);
       const view = update(id, { panel: 'sign', panelOpen: true, guided, focusedFieldId: null });

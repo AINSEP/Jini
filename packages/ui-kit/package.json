@@ -18,6 +18,7 @@
       "./react": "browser",
       "./react/native": "browser",
       "./react/native/styles.css": "browser",
+      "./react/native/dialog.css": "browser",
       "./react/testing": "browser"
     }
   },
@@ -47,6 +48,7 @@
       "default": "./dist/react/native/index.js"
     },
     "./react/native/styles.css": "./src/react/native/styles.css",
+    "./react/native/dialog.css": "./src/react/native/dialog.css",
     "./react/testing": {
       "types": "./dist/react/testing/index.d.ts",
       "import": "./dist/react/testing/index.js",
@@ -56,6 +58,7 @@
   "files": [
     "dist",
     "src/react/native/styles.css",
+    "src/react/native/dialog.css",
     "README.md",
     "CHANGELOG.md",
     "docs",

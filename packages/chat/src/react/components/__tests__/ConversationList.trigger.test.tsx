@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { ConversationList, defaultConversationListHooks, type ConversationListProps } from '../ConversationList.js';
 import { conversationTriggerAttributes } from '../ConversationList.rules.js';
@@ -47,6 +47,31 @@ function renderList(extra: Partial<ConversationListProps> = {}) {
 }
 
 describe('ConversationList trigger', () => {
+  it('pins a host row above the scrollable results only while open', () => {
+    renderList({ pinnedRow: <button type="button" title="Saved">Saved</button> });
+    expect(screen.queryByText('Saved')).toBeNull();
+    fireEvent.click(screen.getByTestId('conversation-trigger'));
+    expect(screen.getByTestId('conversation-menu').firstElementChild).toBe(screen.getByText('Saved'));
+    expect(screen.getByTestId('conversation-list')).not.toContainElement(screen.getByText('Saved'));
+  });
+
+  it('leaves arrow keys to pinned controls and respects handled search events', () => {
+    renderList({ pinnedRow: <select aria-label="View"><option>Recent</option><option>Saved</option></select> });
+    fireEvent.click(screen.getByTestId('conversation-trigger'));
+    const select = screen.getByRole('combobox', { name: 'View' });
+    select.focus();
+    expect(fireEvent.keyDown(select, { key: 'ArrowDown' })).toBe(true);
+    expect(select).toHaveFocus();
+
+    const search = screen.getByTestId('conversation-search');
+    search.focus();
+    search.addEventListener('keydown', event => event.preventDefault(), { once: true });
+    fireEvent.keyDown(search, { key: 'ArrowDown' });
+    expect(search).toHaveFocus();
+    fireEvent.keyDown(search, { key: 'ArrowDown' });
+    expect(screen.getByTestId('conversation-select-c1')).toHaveFocus();
+  });
+
   it('keeps its native title by default', () => {
     renderList();
     const trigger = screen.getByTestId('conversation-trigger');

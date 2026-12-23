@@ -10,6 +10,7 @@ import type { useT } from '../../hooks/context.js';
 import type { useComposerHandlePublisher } from './components/ChatPane.js';
 import type { useChatPaneTranscriptProps } from './components/ChatPaneLayout.js';
 import type { useChatPaneSurface } from './hooks/useChatPaneSurface.hooks.js';
+import type { useMissingControlWarning } from './hooks/useMissingControlWarning.hooks.js';
 import type { useChatPaneComposerPlaceholder } from './hooks/useChatPaneComposerPlaceholder.hooks.js';
 import type { useChatPaneRuntimeInventory } from './hooks/useChatPaneRuntimeInventory.hooks.js';
 import type { useChatPane } from './hooks/useChatPane.hooks.js';
@@ -52,6 +53,8 @@ export interface ChatPaneAgent {
   id: string;
   name: string;
   available?: boolean;
+  /** Set to list a retired runtime in the picker, shown with this reason and not selectable. Omit to keep it hidden. */
+  retiredReason?: string;
   version?: string | null;
   authStatus?: 'ok' | 'missing' | 'unknown';
   models?: readonly ChatPaneAgentOption[];
@@ -108,6 +111,9 @@ export interface ChatPaneRuntimeAccess {
   rescanAgents: () => Promise<readonly ChatPaneAgent[]>;
   daemonOnline: () => Promise<boolean>;
 }
+
+/** The host-wired props whose absence hides a `ChatPane` control. */
+export type ChatPaneControlProp = 'runtimeAccess' | 'uploadAttachments' | 'workingDirectoryAccess' | 'composerSlots';
 
 export type ChatPaneActivity = 'unavailable' | 'ready' | 'queued' | 'streaming' | 'failed';
 export type ChatPaneVariant = 'workspace' | 'embed';
@@ -331,6 +337,8 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   composerHistoryScope?: string;
   /** Optional storage effects; omitted uses bounded browser storage with memory fallback. */
   composerHistoryStorage?: ComposerHistoryStoragePort;
+  /** Omit for a memory-only queue. Restored messages always require an explicit send. */
+  queueStorage?: import('./hooks/queue-storage.js').ChatQueueStoragePort;
   /** Recall retention; defaults to 100. */
   composerHistoryCap?: number;
   /**
@@ -417,6 +425,8 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
    * @default 'below'
    */
   workingDirectoryControlPlacement?: 'below' | 'composer' | 'none';
+  /** Remix Icon name for the composer's working-directory trigger. @default 'folder-line' */
+  workingDirectoryIcon?: string;
   projectFileNames?: ReadonlySet<string>;
   /**
    * Transcript display choices (a host's chat settings, 2026-10-11), passed straight to
@@ -435,6 +445,8 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   /** Shows a split-arrow "fork" button beside Copy on each message. The host opens a new chat seeded
    * with a short summary and a link back to this one. Omit it and no button renders. */
   onForkFromMessage?: ((input: { messageId: string; sessionId: string }) => void) | undefined;
+  /** Adds a Retry button to failed tool cards; the host decides what retrying does. */
+  onRetryToolCall?: MessageListProps['onRetryToolCall'];
   /** Host-owned live approval cards and receipts, keyed by assistant message ID. */
   approvalCardsByMessageId?: MessageListProps['approvalCardsByMessageId'];
   /** Hide prior automatic-usage chips immediately when the host selects Off. Loading policy stays server-owned. */
@@ -451,6 +463,8 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   runtimePickerPlacement?: RuntimePickerPlacement;
   /** Passed to the runtime picker as `modelMenuFooter`. */
   runtimeModelMenuFooter?: ReactNode;
+  /** Passed to the runtime picker as `effortMenuFooter`. */
+  runtimeEffortMenuFooter?: ReactNode;
   /**
    * `footerAccessories` AND `leadingAccessories` are both excluded here for the same reason:
    * `ChatPane` itself always owns both ends of the composer's slot row. The footer is always the
@@ -461,6 +475,14 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
    * into a compile error instead of a debugging session.
    */
   composerSlots?: Omit<ComposerSlots, 'footerAccessories' | 'leadingAccessories'>;
+  /**
+   * Control props left out on purpose. With `isDevMode`, `ChatPane` warns once per mount about any
+   * other of them that is missing.
+   */
+  omittedControls?: readonly ChatPaneControlProp[];
+  /** Your bundler's dev-build flag, such as `import.meta.env.DEV`. It turns that warning on. */
+  isDevMode?: boolean | undefined;
+  useMissingControlWarningHook?: typeof useMissingControlWarning;
   header?: ReactNode;
   /**
    * Content for the composer's pinned-context zone — the space above the input that a host
@@ -508,4 +530,6 @@ export interface AgentRuntimePickerProps {
   agentIconBasePath?: string;
   /** A host control shown under the model choices in the composer bar's model menu. */
   modelMenuFooter?: ReactNode;
+  /** A host control shown under the levels in the reasoning-effort menu. */
+  effortMenuFooter?: ReactNode;
 }

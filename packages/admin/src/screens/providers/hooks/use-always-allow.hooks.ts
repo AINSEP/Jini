@@ -1,3 +1,4 @@
+import { describeLoadError } from '../../../core/load-error.js';
 import { useEffect, useState } from "react";
 
 import type { useFetchMutation as UseFetchMutationHook, useFetchQuery as UseFetchQueryHook } from "../../../react/kit.js";
@@ -22,6 +23,10 @@ export interface AlwaysAllowController {
   /** `null` until the first load finishes. */
   groups: AlwaysAllowGroup[] | null;
   loadError: string | null;
+  /** The request's own reason and code, shown under `loadError`. */
+  loadErrorDetail?: string | null | undefined;
+  /** Reads the list again. */
+  reload?: (() => unknown) | undefined;
   revokeError: string | null;
   /** `serverId` + `toolName` of the revoke in flight, so only that row's button disables. */
   pendingKey: string | null;
@@ -89,6 +94,8 @@ export function useAlwaysAllow({ port, t, locale, useFetchQuery, useFetchMutatio
   return {
     groups: list.data && approvals ? groupAlwaysAllow(approvals, list.data.servers) : null,
     loadError: list.error && !list.data ? t("Couldn't load this list.") : null,
+    loadErrorDetail: list.error && !list.data ? describeLoadError({ e: list.error, fallback: t("Couldn't load this list.") }) : null,
+    reload: () => list.refetch(),
     revokeError,
     pendingKey,
     revoke,

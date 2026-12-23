@@ -1,4 +1,5 @@
 import type { AgentPluginConnectSignInPort, AgentPluginConnectHost, AgentPluginConnectDeps, AgentPluginConnectOptions, AgentPluginConnectResult, ConnectDeps } from './contracts.js';
+import { resolvePluginScope } from "../lifecycle/host-tools/scope.js";
 import { hasStoredAgentPluginCredential } from './catalog.js';
 import type { PluginCredentialCard } from "@jini-ai/core/contracts/credentials";
 import { adaptLegacyAuthorize } from "@jini-ai/core";
@@ -182,12 +183,13 @@ async function connectWithoutOAuth(
   return { status: "not-connected", reason: result.reason, ...(result.message ? { message: result.message } : {}) };
 }
 
-/** Deny an off plugin before provisioning or starting a sign-in.
+/** Deny an off plugin, in the workspace or the call's scope, before provisioning or starting a sign-in.
  * @throws ToolInputError naming the existing approval flow when activation is off/unverifiable.
  * @complexity One activation-owner read; for an off plugin one declaration read, no connection writes.
  */
-async function assertPluginCanConnect({ routeDeps, pluginId }: { routeDeps: ConnectDeps; pluginId: string }, _options = {}): Promise<void> {
-  const active = await routeDeps.isPluginEnabled(pluginId);
+async function assertPluginCanConnect({ routeDeps, pluginId, ctx }: { routeDeps: ConnectDeps; pluginId: string; ctx: ToolExecutionContext }, _options = {}): Promise<void> {
+  const pluginScope = await resolvePluginScope({ context: ctx, scopeFor: routeDeps.scopeFor });
+  const active = await (pluginScope === undefined ? routeDeps.isPluginEnabled(pluginId) : routeDeps.isPluginEnabled(pluginId, { pluginScope }));
   if (active) return;
   // Declarations are read as data only, so a plugin with no sign-in is pointed at its key card.
   const plugin = await routeDeps.resolveInstalledPlugin(pluginId).catch(() => null);
@@ -219,7 +221,7 @@ export async function runAgentPluginConnect<Surfaces, Connection>(
   ctx = { ...ctx, principal: { ...ctx.principal }, run: { ...ctx.run }, input: structuredClone(ctx.input) };
   await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: routeDeps.host.permissions.connect }, { entityType: routeDeps.host.entityType, entityId: pluginId });
 
-  await assertPluginCanConnect({ routeDeps, pluginId });
+  await assertPluginCanConnect({ routeDeps, pluginId, ctx });
 
   const plugin = await routeDeps.resolveInstalledPlugin(pluginId);
   if (!plugin) {
@@ -310,7 +312,7 @@ async function approveSignedInAccess({ routeDeps, surfaces, ctx, pluginId, serve
       details: [], description: 'Your existing sign-in is reused. Only the listed access is turned on.', confirmLabel: 'Allow access' }),
     run: async ({ ctx: bound, prepared }) => {
       await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: bound.principal.id, permission: routeDeps.host.permissions.connect }, { entityType: routeDeps.host.entityType, entityId: pluginId });
-      await assertPluginCanConnect({ routeDeps, pluginId });
+      await assertPluginCanConnect({ routeDeps, pluginId, ctx: bound });
       const current = await currentSignedInAccess({ routeDeps, pluginId, servers });
       if (current.preview.key !== prepared.key) throw new ToolInputError({ message: 'The plugin access changed while this card was open. Request the access change again. Nothing was granted.' });
       const granted: string[] = [];

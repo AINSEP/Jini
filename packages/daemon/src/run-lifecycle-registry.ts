@@ -1,3 +1,4 @@
+import type { RunSecretsRead } from './run-exact-secrets.js';
 import { statusEvidence } from './run-failure.js';
 import type { RunCancelRequest, RunProtocolEvent, RunState, RunStatus } from '@jini-ai/protocol';
 import type { InactivityWatchdog } from './close-status.js';
@@ -9,6 +10,10 @@ export interface RunRecord {
   failureTrace?: import('@jini-ai/core/contracts/ai-trace').AiTraceRunFinished;
   lastFailure?: import('@jini-ai/core/redaction').FailureRecord;
   stderrTail?: string;
+  /** The end of the last stderr chunk, while it could still be the start of an exact secret. */
+  heldStderr?: { readonly text: string; readonly secrets: readonly string[] };
+  /** The host's exact-secret read bound to this run; absent when the host supplied none. */
+  readSecrets?: RunSecretsRead;
   contextRef: string | undefined;
   /** The idempotency key this run was started with, if any — retained (not just indexed) so terminal-retention eviction can clean its `idempotencyIndex` entry without a reverse lookup. */
   idempotencyKey: string | undefined;

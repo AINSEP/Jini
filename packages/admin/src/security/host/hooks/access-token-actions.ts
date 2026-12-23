@@ -98,23 +98,36 @@ export function setExistingField({ context, rowId, patch }: { context: AccessTok
 export async function removeToken({ context, row }: { context: AccessTokenActionContext; row: AccessTokenRow }, _optional: Record<string, never> = {}): Promise<void> {
   const deps = context.args.deps;
   const { port, t, locale } = context.args;
-  const { setCustomCredentials } = context.stores;
   const { setExistingBusy } = context.drafts;
     setExistingBusy((prev) => ({ ...prev, [row.id]: { saving: true, error: null } }));
     try {
-      if (row.kind === "custom") {
-        await port.custom.remove({ id: row.id });
-        setCustomCredentials({ status: "ok", rows: (await port.custom.list()).credentials });
-      } else {
-        if (row.kind === "publish") await port.publish.remove({ id: row.id });
-        else await port.sourceControl.remove({ id: row.id });
-        await refetchStore({ context, kind: row.kind });
-      }
-      setExistingBusy((prev) => ({ ...prev, [row.id]: IDLE }));
+      if (row.kind === "custom") await port.custom.remove({ id: row.id });
+      else if (row.kind === "publish") await port.publish.remove({ id: row.id });
+      else await port.sourceControl.remove({ id: row.id });
     } catch (err) {
       setExistingBusy((prev) => ({ ...prev, [row.id]: { saving: false, error: accessTokenActionErrorMessage({ deps, err, t, locale, template: accessTokenRemoveErrorMessage }) } }));
+      return;
     }
+    dropRemovedRow({ context, row });
+    setExistingBusy((prev) => ({ ...prev, [row.id]: IDLE }));
+    // The token is already gone: a failing re-read is a load problem, so the full reload reports it as one.
+    try { await rereadAfterRemove({ context, kind: row.kind }); } catch { await context.refresh.reloadAllStores(); }
   }
+
+/** Takes a server-confirmed removal out of the local inventory without waiting for a re-read. */
+function dropRemovedRow({ context, row }: { context: AccessTokenActionContext; row: AccessTokenRow }, _optional: Record<string, never> = {}): void {
+  const { setPublishCredentials, setSourceControlCredentials, setCustomCredentials } = context.stores;
+  const without = <T extends { rows?: readonly { id: string }[] }>(prev: T): T =>
+    ({ ...prev, ...(prev.rows ? { rows: prev.rows.filter((item) => item.id !== row.id) } : {}) });
+  if (row.kind === "custom") setCustomCredentials(without);
+  else if (row.kind === "publish") setPublishCredentials(without);
+  else setSourceControlCredentials(without);
+}
+
+async function rereadAfterRemove({ context, kind }: { context: AccessTokenActionContext; kind: AccessTokenRow["kind"] }, _optional: Record<string, never> = {}): Promise<void> {
+  if (kind !== "custom") return refetchStore({ context, kind });
+  context.stores.setCustomCredentials({ status: "ok", rows: (await context.args.port.custom.list()).credentials });
+}
 
   /** Splices the server-confirmed promotion into the right store's local state, via
    *  `deployment/rules.ts`'s `withPromotedDefault` — the `makeDefault` counterpart of

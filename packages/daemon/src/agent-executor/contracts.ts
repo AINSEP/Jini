@@ -187,6 +187,8 @@ export interface AgentExecutorRunInput extends AgentConfigHomeOptions {
   readonly liveChat?: import('./live-chat/registry.js').LiveChatRunInput | false;
   /** @deprecated One-release alias of `liveChat`, with `siteName` as the label. */
   readonly warmChat?: { workspaceId: string; principalId: string; chatId: string; siteName: string };
+  /** The run's scheduled grant. A call approved with the schedule runs without a second card. */
+  readonly approvedSchedule?: Pick<import('@jini-ai/core').RunRef, 'scheduled' | 'actionGate'>;
   /** Optional argv-fit alternatives; `prompt` stays the base (history, context, mandatory content). */
   readonly argvPromptVariants?: ArgvPromptVariants;
   /** Host-selected mandatory filesystem boundary; no user grant may widen it. */
@@ -320,7 +322,7 @@ export interface AgentExecutor {
    * underlying run is always already transitioned to `'failed'` via
    * `lifecycle.finish()` before this rejects (see index.ts module doc's Invariant).
    */
-  run(requiredArgs: Pick<AgentExecutorRunInput, "runId" | "agentId" | "prompt" | "cwd">, optionalArgs?: Pick<AgentExecutorRunInput, "liveChat" | "warmChat" | "filesystemRoot" | "filesystemAccess" | "model" | "reasoning" | "nativeToolAccess" | "nativeCapabilities" | "cliParity" | "permissionMode" | "imagePaths" | "imageContents" | "extraAllowedDirs" | "readOnlyExtraDirs" | "uploadRoot" | "credentialEnv" | "env" | "resumeSessionId" | "coldStartContext" | "newSessionId" | "disallowedTools" | "allowedTools" | "disableNativeBuiltins" | "settingSources" | "settings" | "chromeIntegration" | "subagentStartContext" | "argvPromptVariants" | "systemPromptOverlay" | "replyLength"> & AgentConfigHomeOptions): Promise<void>;
+  run(requiredArgs: Pick<AgentExecutorRunInput, "runId" | "agentId" | "prompt" | "cwd">, optionalArgs?: Pick<AgentExecutorRunInput, "approvedSchedule" | "liveChat" | "warmChat" | "filesystemRoot" | "filesystemAccess" | "model" | "reasoning" | "nativeToolAccess" | "nativeCapabilities" | "cliParity" | "permissionMode" | "imagePaths" | "imageContents" | "extraAllowedDirs" | "readOnlyExtraDirs" | "uploadRoot" | "credentialEnv" | "env" | "resumeSessionId" | "coldStartContext" | "newSessionId" | "disallowedTools" | "allowedTools" | "disableNativeBuiltins" | "settingSources" | "settings" | "chromeIntegration" | "subagentStartContext" | "argvPromptVariants" | "systemPromptOverlay" | "replyLength"> & AgentConfigHomeOptions): Promise<void>;
   /**
    * Delivers a message the human sent while `runId` is going straight into its live agent process
    * (see {@link UserMessageDelivery} for each outcome). A stream-json agent queues the message
@@ -626,6 +628,17 @@ export interface FailureClassificationContext {
 export type ClassifyFailure = (context: FailureClassificationContext) => boolean | Promise<boolean>;
 
 export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
+  /**
+   * Asked before the person's own MCP tools spend, post, send or delete, so the host can show a card
+   * (`createPersonalToolApprovalGate` from `@jini-ai/mcp/federation/approvals`). Omit to leave those
+   * calls to the CLI. An agent whose live session can ask takes one for a single turn when the run keeps
+   * no chat process. A launch that can not ask (another agent, or a launch the live
+   * session can not take over) says so with a `personal_tool_approval_unsupported` status, or with
+   * `personal_tool_approval_refused` when it carries `ask` rules with nobody to ask, which refuses them.
+   */
+  readonly personalToolApproval?: import('@jini-ai/core').PersonalToolApprovalPort;
+  /** Hold native delete requests for the host's answer during an owner turn. */
+  readonly nativeDeleteApproval?: import('@jini-ai/core/contracts/agents/live-chat-session').DeleteApprovalPort;
   /** Keep each chat's agent up between turns ("Always on") and relay the local peer mailbox. */
   readonly liveChats?: import('./live-chat/options.js').LiveChatsOptions;
   /** @deprecated One-release alias of `liveChats` (one-hour idle, legacy `persist` record shape). Ignored when `liveChats` is set. */

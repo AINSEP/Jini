@@ -10,6 +10,7 @@ export type {
   ChatPaneAgentToolAction,
   ChatPaneAttachmentUploadOptions,
   ChatPaneComposerHandle,
+  ChatPaneControlProp,
   ChatPaneProps,
   ChatPaneRunContext,
   ChatPaneRunContextInput,
@@ -38,6 +39,16 @@ export {
   createDaemonAttachmentUploader,
   type CreateDaemonAttachmentUploaderOptions,
 } from './create-daemon-attachment-uploader.js';
+export {
+  createDaemonRuntimeAccess,
+  type DaemonConnection,
+  type DaemonRequestError,
+} from './create-daemon-runtime-access.js';
+export {
+  createDaemonChatPaneProps,
+  type CreateDaemonChatPanePropsOptions,
+  type DaemonChatPaneProps,
+} from './create-daemon-chat-pane-props.js';
 export {
   createMcpUiToolCaller,
   type CreateMcpUiToolCallerOptions,

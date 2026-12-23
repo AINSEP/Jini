@@ -711,7 +711,8 @@ async function writeCredentialFiles(tc: CredentialToolArgs, ctx: ToolHandlerCtx)
     throw new CustomCredentialNotFoundError(operations.messages.notFoundLabel({ label }));
   }
   const built = await sourceControlWrite.build({ workspaceId: routeDeps.workspaceId, baseUrl: summary.baseUrl });
-  if (!built.ok) throw new Error(operations.messages.writeFailure({ message: built.message }));
+  // Build and plan refusals name what the caller can change; a bare `Error` reaches them as a redacted 500.
+  if (!built.ok) throw new ToolInputError({ message: operations.messages.writeFailure({ message: built.message }) });
   const provider = built.provider;
   const target = await withSchemaOnRejection({ ...shapeRejection, fn: async () => sourceControlWrite.validateTarget({ provider, target: { owner: input.owner, repo: input.repo } }) });
   const validated: ValidatedWriteFilesInput = { ...request, ...target };
@@ -725,7 +726,7 @@ async function writeCredentialFiles(tc: CredentialToolArgs, ctx: ToolHandlerCtx)
   const planResult = await sourceControlWrite.planFileWrite({ provider, input: { ...writeTarget(resolved, validated), branch: validated.branch, files: validated.files } });
   if (!planResult.ok) {
     operations.diagnostics.writeFailure({ phase: "plan", failure: planResult });
-    throw new Error(operations.messages.writeFailure({ message: planResult.message }));
+    throw new ToolInputError({ message: operations.messages.writeFailure({ message: planResult.message }) });
   }
 
   // A run aborted during reconnaissance must not proceed to the external commit.

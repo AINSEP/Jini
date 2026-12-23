@@ -11,7 +11,7 @@ describe('TodoCard', () => {
       { content: 'step three', status: 'pending' as const },
     ];
     render(<TodoCard todos={todos} />);
-    expect(screen.getByText('2/3')).toBeInTheDocument();
+    expect(screen.getByText('1/3')).toBeInTheDocument();
     expect(screen.getByText('step one')).toBeInTheDocument();
     expect(screen.getByText('step three')).toBeInTheDocument();
   });
@@ -70,5 +70,30 @@ describe('TodoCard', () => {
     render(<TodoCard todos={todos} />);
     expect(screen.getByText('was cut short')).toBeInTheDocument();
     expect(screen.getByText('!')).toBeInTheDocument();
+  });
+
+  it('starts as defaultExpanded says, and the user\'s toggle wins over it', async () => {
+    const todos = [{ content: 'open work', status: 'pending' as const }];
+    const { rerender } = render(<TodoCard todos={todos} defaultExpanded={false} />);
+    const toggle = screen.getByRole('button', { name: /todos/i });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(toggle);
+    rerender(<TodoCard todos={todos} defaultExpanded={false} />);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('stays silent on mount, then announces a new current step and completion', () => {
+    const { container, rerender } = render(<TodoCard todos={[{ content: 'first', status: 'in_progress' }]} />);
+    const region = container.querySelector('[aria-live="polite"]');
+    expect(region).toBeEmptyDOMElement();
+    rerender(<TodoCard todos={[{ content: 'second', status: 'in_progress' }]} />);
+    expect(region).toHaveTextContent('Current todo: second');
+    rerender(<TodoCard todos={[{ content: 'second', status: 'completed' }]} />);
+    expect(region).toHaveTextContent('All todos are done');
+  });
+
+  it('announces on mount when asked to', () => {
+    const { container } = render(<TodoCard todos={[{ content: 'first', status: 'in_progress' }]} announceOnMount />);
+    expect(container.querySelector('[aria-live="polite"]')).toHaveTextContent('Current todo: first');
   });
 });

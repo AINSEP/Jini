@@ -17,7 +17,7 @@ export function chatPaneSessionProps({ dock, deps }: Parameters<typeof DockChatP
   const { principalId, t, agentPermissions, executionConfig, hasStoredAdminKey, handleExecutionModeChange, byokRuntime, handleByokModelChange, handleByokReasoningChange, localCliSelection, chats, daemonStarting, agentsPlaceholder, handleSelectionChange, failureSurface, refreshSignal, onForkFromMessage } = dock;
   return {
         transport: failureSurface.transport,
-        sendingLabel: daemonStarting ? t({ key: "Starting assistant…" }) : undefined,
+        ...(daemonStarting ? { sendingLabel: t({ key: "Starting assistant…" }) } : {}),
         deliverTypedAnswer: typedAnswerPoster,
         deliverMidRunMessage: midRunMessagePoster,
         onSecretRedacted,
@@ -28,7 +28,7 @@ export function chatPaneSessionProps({ dock, deps }: Parameters<typeof DockChatP
         // this literal used to hardcode, then follows saved changes after the ledger settles.
         selection: localCliSelection,
         onSelectionChange: handleSelectionChange,
-        initialMessages: failureSurface.initialMessages,
+        ...(failureSurface.initialMessages === undefined ? {} : { initialMessages: failureSurface.initialMessages }),
         subscribeToSurfaces: subscribeToAdminPageSurfaces,
         ...(onForkFromMessage === undefined ? {} : { onForkFromMessage }),
         // `agents`, `conversationId`, `refreshSignal` and `composerHistoryScope` are passed only
@@ -73,13 +73,13 @@ export function chatPaneSessionProps({ dock, deps }: Parameters<typeof DockChatP
          * the title where a history control is looked for.
          */
 /** The header, copy, run context and agent-control wiring. */
-export function chatPaneChromeProps({ dock, kit, hooks, deps, chatCleanup, additionalSettingsMenuSections }: Parameters<typeof DockChatPane>[0] & { chatCleanup: DockChatCleanup }, _optional = {}) {
+export function chatPaneChromeProps({ dock, kit, hooks, deps, chatCleanup, ...slots }: Parameters<typeof DockChatPane>[0] & { chatCleanup: DockChatCleanup }, _optional = {}) {
   const { DockCleanupHeader, ChatCleanupSelectionActions, ConversationTitle } = kit;
   const { useWiredAssistantSubagentsSettings } = hooks;
   const { translateAiAssistant, assistantTitleKey, toolCallOptions, replyLengthOptions } = deps;
   const { agentBridge, webMcpEnabled, locale, t, chatI18n, conversationDelete, chatDisplay, agentPlugins, runtime, agentPermissions, executionConfig, localCliSelection, chats, runContext, activeTitle, emptyState } = dock;
   return {
-        header: <DockCleanupHeader {...(additionalSettingsMenuSections ? { additionalSettingsMenuSections } : {})} ChatCleanupSelectionActions={ChatCleanupSelectionActions} chats={chats} activeTitle={activeTitle} mode={executionConfig.mode} agentId={localCliSelection.agentId}
+        header: <DockCleanupHeader {...slots} ChatCleanupSelectionActions={ChatCleanupSelectionActions} chats={chats} activeTitle={activeTitle} mode={executionConfig.mode} agentId={localCliSelection.agentId}
             locale={locale} t={t} chatI18n={chatI18n} conversationDelete={conversationDelete} chatDisplay={chatDisplay}
             agentPlugins={agentPlugins} runtime={runtime} onMoreSettings={agentPermissions.onMoreSettings} empty={emptyState.empty}
             toolCallOptions={toolCallOptions} replyLengthOptions={replyLengthOptions}
@@ -108,7 +108,7 @@ export function chatPaneChromeProps({ dock, kit, hooks, deps, chatCleanup, addit
         // daemon-relayed one above can press it — see plan §3 for the full gate. Nothing here makes
         // the Publish button agent-proof by keeping WebMCP off; it already is, regardless.
         // The owner's default now has a browser-local opt-out in Settings → Privacy.
-        agentControl: { enabled: true, bridgeAccess: agentBridge?.bridgeAccess, webmcp: webMcpEnabled },
+        agentControl: { enabled: true, ...(agentBridge ? { bridgeAccess: agentBridge.bridgeAccess } : {}), webmcp: webMcpEnabled },
   } satisfies PaneProps;
 }
 

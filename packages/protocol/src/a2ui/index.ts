@@ -113,6 +113,10 @@ export {
   A2UI_DISPLAY_ONLY_PROPERTY,
   a2uiSurfaceIdOf,
   displayOnlySurfaceIdOf,
+  A2UI_RENDER_RECEIPT_PROPERTY,
+  A2UI_RENDER_RECEIPT_ACTION,
+  buildRenderReceiptMessage,
+  type A2uiRenderReport,
 } from './surface-properties.js';
 
 export { evaluateNumericFormula, numericFormulaFunction, type NumericExpression } from './numeric-formula.js';

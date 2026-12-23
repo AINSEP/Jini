@@ -1,6 +1,6 @@
-import { useCallback, type ComponentProps, type ComponentType } from "react";
+import { useCallback, type ComponentProps, type ComponentType, type ReactNode } from "react";
 
-import { ChatSettingsSegmented, ConversationList, type I18nAdapter, type KitConversationListProps } from "../../../react/kit.js";
+import { useAdminKit, ChatSettingsSegmented, ConversationList, type I18nAdapter, type KitConversationListProps } from "../../../react/kit.js";
 import type { useConfirmRequest } from "../../../react/index.js";
 import { useTaxonomyRowMenu } from "../../../screens/taxonomy/TaxonomyRowMenu.hooks.js";
 import type { UseAssistantChats } from "../../hooks/use-assistant-chats.hooks.js";
@@ -17,17 +17,26 @@ type DockConversationRow = UseAssistantChats["conversations"][number];
 /**
  * What a host adds to the dock's conversation switcher: the extra switcher props it binds (list-view
  * hooks, pinning, row ticking and the actions over ticked rows) and a filter over the rows it shows
- * (e.g. rows the host just removed). The dock owns none of it. There is deliberately no slot beside
- * the switcher: the header row holds only icon buttons (owner, 2026-11-29).
+ * (e.g. rows the host just removed). The dock owns none of it. Selection actions stay inside the
+ * switcher. There is deliberately no slot for them beside the switcher: the header row holds only icon
+ * buttons (owner, 2026-11-29), which a host adds through `headerActions`.
  */
 export interface DockConversationTools {
   readonly listProps: Pick<KitConversationListProps, "hooks" | "selectable" | "selectedIds" | "onTogglePin" | "onSelectionChange" | "selectionActions" | "creationActions" | "createDisabled">;
   readonly visibleConversations: (required: { conversations: DockConversationRow[] }) => DockConversationRow[];
 }
 
-export interface DockHeaderProps {
-  /** Host-controlled sections shown after the stock gear controls. */
+export interface DockHeaderSlots {
+  /** Host icon buttons beside the title. Give each a name and tooltip. */
+  readonly headerActions?: ReactNode;
+  /** One host row above the search and scrolling conversation list. */
+  readonly pinnedChatRow?: ReactNode;
+  /** Host-controlled preferences appended to this dock’s gear menu.
+   * Host-controlled sections shown after the stock gear controls. */
   readonly additionalSettingsMenuSections?: readonly DockSettingsMenuSection[];
+}
+
+export interface DockHeaderProps extends DockHeaderSlots {
   /** The dock's conversation state; the switcher and the title editor drive it directly. */
   readonly chats: Pick<UseAssistantChats, "conversations" | "activeId" | "select" | "create" | "remove" | "rename">;
   /** The resolved display title (`resolveAssistantConversationTitle`), also the hover tooltip. */
@@ -55,12 +64,19 @@ export interface DockHeaderProps {
   readonly toolCallOptions: DockToolCallOptions;
   readonly replyLengthOptions: DockReplyLengthOptions;
   readonly translateAiAssistant: (input: { locale: string; key: string }) => string;
-  /** The host's subagents-settings hook, handed to the indicator (required prop, never imported here). */
+  /** The host's subagents-settings hook, handed to the indicator (required prop, never imported here).
+   * Return `{ tooltipKey: null }` from it to omit the subagents indicator. */
   readonly useSubagentsSettingsHook: UseSubagentsIndicatorSettings;
   /** The chat library's inline title editor (the kit has no slot for it), injected by the host. */
   readonly ConversationTitle: ComponentType<{ title: string | null; displayTitle: string; disabled: boolean; onRename: (title: string) => void | Promise<void> }>;
   /** Required, `null` for none: the host's switcher extras. */
   readonly conversationTools: DockConversationTools | null;
+  readonly useAdminKitHook?: typeof useAdminKit;
+}
+
+// Keep the original markup for kits that predate the shared dock header.
+function LegacyHeader({ className, title, children }: { className?: string; title?: ReactNode; children?: ReactNode }) {
+  return <div className={className}>{title}{children}</div>;
 }
 
 /** The conversations the switcher lists: the host's filtered view when it supplies one. */
@@ -91,15 +107,17 @@ function activeStoredTitle({ chats }: Pick<DockHeaderProps, "chats">): string | 
  * @complexity O(c) in the number of conversations (one `find` for the active title).
  */
 export function DockHeader({
-  chats, activeTitle, mode, agentId, locale, t, chatI18n, conversationDelete, chatDisplay, agentPlugins, runtime, onMoreSettings, empty,
+  headerActions, pinnedChatRow, chats, activeTitle, mode, agentId, locale, t, chatI18n, conversationDelete, chatDisplay, agentPlugins, runtime, onMoreSettings, empty,
   translateAiAssistant, useSubagentsSettingsHook, ConversationTitle, toolCallOptions, replyLengthOptions, conversationTools, additionalSettingsMenuSections = [],
+  useAdminKitHook = useAdminKit,
 }: DockHeaderProps) {
+  const Header = useAdminKitHook().chat.ChatDockHeader ?? LegacyHeader;
   const onSelect = useCallback((id: string) => chats.select({ id }), [chats.select]);
   const onDelete = useCallback((id: string) => chats.remove({ id }), [chats.remove]);
   const onRename = useCallback((id: string, title: string) => chats.rename({ id, title }), [chats.rename]);
   return (
     <>
-      <div className="jini-chat-pane__header">
+      <Header className="jini-chat-pane__header" title={
         <div className="jini-chat-pane__heading">
           {/* The "Workspace chat" eyebrow was removed (owner, 2026-10-06): title, switcher and
               close now share one row so the transcript gets that height back. */}
@@ -121,13 +139,16 @@ export function DockHeader({
             />
           </h2>
         </div>
+      }>
         {/* Beside the conversation switcher, not under the title (owner, 2026-10-10). */}
         <SubagentsIndicator mode={mode} agentId={agentId} useSettings={useSubagentsSettingsHook}
           t={(key) => translateAiAssistant({ locale, key })} />
+        {headerActions}
         {/* Each header button gets the subagents icon's white tip, under it (owner, 2026-10-11). */}
         <DockHeaderTip label={t({ key: "Chats" })}>
           <ConversationList
             {...conversationTools?.listProps}
+            pinnedRow={pinnedChatRow}
             conversations={dockConversations({ chats, conversationTools })}
             activeConversationId={chats.activeId}
             onSelect={onSelect}
@@ -151,7 +172,7 @@ export function DockHeader({
         <DockGear t={t} chatDisplay={chatDisplay} agentPlugins={agentPlugins} runtime={runtime}
           onMoreSettings={onMoreSettings} toolCallOptions={toolCallOptions} replyLengthOptions={replyLengthOptions}
           additionalSettingsMenuSections={additionalSettingsMenuSections} />
-      </div>
+      </Header>
       {empty ? (
         <div className="jini-assistant-empty-state" role="status">
           <p>{t({ key: "Hello! Ask me to help with your site." })}</p>

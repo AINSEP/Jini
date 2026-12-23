@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { PassThrough } from 'node:stream';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import { mailboxInstallPlans, serveMailbox } from '../../bin/mailbox.js';
-import { defaultPeerName, openMailbox } from '../mailbox.js';
+import { mailboxInstallPlans, runMailbox, serveMailbox } from '../../bin/mailbox.js';
+import { defaultPeerName, openMailbox } from '@jini-ai/daemon/live-chat/node';
 
 function fixture() {
   const directory = mkdtempSync(join(tmpdir(), 'jini-mailbox-'));
@@ -165,5 +165,13 @@ describe('local mailbox', () => {
     f.advance(86_400_000);
     replacement.heartbeat();
     expect(replacement.call({ tool: 'check_inbox', input: {} })).toEqual({ messages: [] });
+  });
+});
+
+it('names the package to install when the daemon peer is missing', async () => {
+  const absent = Object.assign(new Error("Cannot find package '@jini-ai/daemon' imported from mailbox.js"), { code: 'ERR_MODULE_NOT_FOUND' });
+  await expect(runMailbox({ client: 'codex' }, { importStore: () => Promise.reject(absent) })).rejects.toMatchObject({
+    code: 'MCP_MAILBOX_DAEMON_UNAVAILABLE',
+    message: 'Local peer mailbox could not load @jini-ai/daemon. It is not installed. Install @jini-ai/daemon to enable this feature.',
   });
 });

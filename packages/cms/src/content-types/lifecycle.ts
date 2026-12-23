@@ -40,18 +40,32 @@ export interface LifecycleTransitionInput {
   principalKind?: ActorPrincipalKind;
 }
 
-/** Saves a lifecycle transition and its revision in one transaction. */
+/** Saves a lifecycle transition and its revision in one transaction. The built-in adapters check
+ *  the version at the update, since a transaction's read alone may leave the row unlocked. */
 async function persistLifecycleTransition(
   { deps, input, updated, recordedAt }: { deps: { repo: ContentTypeRepoPort }; input: LifecycleTransitionInput; updated: ContentTypeRecord; recordedAt: string },
   _optional: Record<string, never> = {},
-): Promise<void> {
-  await deps.repo.transaction({ fn: async () => {
-    await persistWithRevision({
-      deps: { repo: deps.repo },
-      input: { workspaceId: input.workspaceId, key: input.key, actorId: input.actorId, ...(input.principalKind !== undefined ? { principalKind: input.principalKind } : {}) },
-      op: "field-change", row: updated, recordedAt,
-    });
-  } });
+): Promise<VersionConflictError | null> {
+  try {
+    return await deps.repo.transaction({ fn: async () => {
+      // Older host ports can still supply their own transaction isolation.
+      if (!deps.repo.saveIfVersion) {
+        const inTx = await deps.repo.findByKey({ workspaceId: input.workspaceId, key: input.key });
+        if (inTx?.version !== input.expectedVersion) {
+          return new VersionConflictError({ message: `expected version ${input.expectedVersion} for content type '${input.key}', found ${inTx?.version ?? "none"}` });
+        }
+      }
+      await persistWithRevision({
+        deps: { repo: deps.repo },
+        input: { workspaceId: input.workspaceId, key: input.key, actorId: input.actorId, ...(input.principalKind !== undefined ? { principalKind: input.principalKind } : {}) },
+        op: "field-change", row: updated, recordedAt,
+      }, { expectedVersion: input.expectedVersion });
+      return null;
+    } });
+  } catch (error) {
+    if (error instanceof VersionConflictError) return error;
+    throw error;
+  }
 }
 
 async function resolveActiveOrDeprecated(
@@ -90,7 +104,8 @@ async function transitionReversible(required: ReactivateContentTypeRequired & {
   const now = kernelNowIso({ clock: deps.clock });
   const updated: ContentTypeRecord = { ...current, status, version: current.version + 1 };
 
-  await persistLifecycleTransition({ deps, input, updated, recordedAt: now });
+  const conflict = await persistLifecycleTransition({ deps, input, updated, recordedAt: now });
+  if (conflict) return { ok: false, error: conflict };
 
   return { ok: true, value: { contentType: updated } };
 }
@@ -189,7 +204,8 @@ export async function tombstoneContentType(
   const now = kernelNowIso({ clock: deps.clock });
   const updated: ContentTypeRecord = { ...current, status: "tombstone", tombstonedAt: now, version: current.version + 1 };
 
-  await persistLifecycleTransition({ deps, input, updated, recordedAt: now });
+  const conflict = await persistLifecycleTransition({ deps, input, updated, recordedAt: now });
+  if (conflict) return { ok: false, error: conflict };
 
   // AFTER the save commits, never before (wm S5): teardown is not part of the repo transaction, so
   // tearing down first meant a save that threw left a still-'deprecated' type — whose entries stay

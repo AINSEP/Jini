@@ -18,6 +18,7 @@ const LABEL_CASES: readonly LabelCase[] = [
   { name: "uses DOM naming when dotLabel is omitted", decoration: { dot: true }, expected: null },
   { name: "uses DOM naming when dotLabel is empty", decoration: { dot: true, dotLabel: "" }, expected: null },
   { name: "omits undefined tag and count", decoration: { dot: true, dotLabel: "Connected" }, expected: "Provider, Connected" },
+  { name: "separates a tag from the label without a dot", decoration: { tag: "Soon" }, expected: "Provider Soon" },
   { name: "includes a tag without a count", decoration: { dot: true, dotLabel: "Connected", tag: "Soon" }, expected: "Provider, Connected Soon" },
   { name: "includes zero without a tag", decoration: { dot: true, dotLabel: "Connected", count: 0 }, expected: "Provider, Connected 0" },
   { name: "includes tag before count", decoration: { dot: true, dotLabel: "Connected", tag: "Soon", count: 3 }, expected: "Provider, Connected Soon 3" },

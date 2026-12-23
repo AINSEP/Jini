@@ -45,7 +45,8 @@ export interface SharedKeysPort {
 export interface OtherCredentialsPort {
   list(required: { store: OtherStoreId }, optional?: RequestOptions): Promise<readonly OtherCredentialSummary[]>;
   replace(required: { store: OtherStoreId; id: string; token: string }, optional?: RequestOptions): Promise<void>;
-  remove(required: { store: OtherStoreId; id: string }, optional?: RequestOptions): Promise<void>;
+  /** May answer `{ restartRequired: true }` when the running assistant keeps what was removed until a restart. */
+  remove(required: { store: OtherStoreId; id: string }, optional?: RequestOptions): Promise<{ restartRequired?: boolean } | void>;
 }
 /** The host's content-refresh subscription (OD-3 d: a field on `security()`'s optional args, not a
  * token). Both credential controllers subscribe when created and call the returned function on dispose. */

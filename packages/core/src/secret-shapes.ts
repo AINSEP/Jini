@@ -1,4 +1,5 @@
 /** Credential-shape vocabulary for secret-only redaction; no I/O or host dependencies. */
+import { KEY_SEPARATOR, PRIVATE_KEY_BLOCK_SOURCE, keyUnit } from './private-key-shape.js';
 
 export interface SecretShapePattern {
   readonly name: string;
@@ -11,8 +12,11 @@ export const PEM_PATTERN_NAME = "PEM private key block";
 
 const PRIVATE_KEY_HEADER = /-----BEGIN ([A-Z ]*)PRIVATE KEY-----/;
 // Consume the body before any token/label rule can erase the delimiters. A missing footer
-// masks through EOF; a different key type's footer cannot close this block.
-const PRIVATE_KEY_BLOCK = /-----BEGIN ([A-Z ]*)PRIVATE KEY-----[\s\S]*?(?:-----END \1PRIVATE KEY-----|$)/;
+// masks through EOF only while the text stays key-like; a different key type's footer cannot close this block.
+const PRIVATE_KEY_BLOCK = new RegExp(PRIVATE_KEY_BLOCK_SOURCE);
+// Key content at the start of a line, and what may follow it while the block stays open.
+const KEY_LINES = new RegExp(`^(?:${KEY_SEPARATOR}${keyUnit({ end: true })})+`);
+const ONLY_SEPARATORS = new RegExp(`^${KEY_SEPARATOR}$`);
 
 // Share data between static scans and runtime redactors without importing a CLI entry point:
 // top-level argv/path handling in a scanner can crash a daemon that imports it. Keeping the
@@ -35,6 +39,8 @@ export const SECRET_SHAPE_PATTERNS: readonly SecretShapePattern[] = [
 
 /**
  * Suppress PEM bodies across complete, ordered text lines before other redactors run.
+ * A BEGIN line opens a block only when key content or nothing follows it on the same line, and the
+ * block closes at the first line that is not key content, so a mention cannot swallow later output.
  * @param _required No ambient state; create one instance per framed output stream.
  * @param _options Reserved optional policy inputs.
  * @returns A line redactor and an EOF reset. Call reset after flushing the final line so a
@@ -47,22 +53,43 @@ export function createPrivateKeyLineRedactor(_required: Record<string, never>, _
   reset(required: Record<string, never>, optional?: Record<string, never>): void;
 } {
   let footer: string | undefined;
+
+  /** What is left of `text` once the open block has taken its share. */
+  function afterBlock(text: string): string {
+    const end = text.indexOf(footer!);
+    if (end !== -1) {
+      const rest = text.slice(end + footer!.length);
+      footer = undefined;
+      return rest;
+    }
+    const rest = text.slice(KEY_LINES.exec(text)?.[0].length ?? 0);
+    if (ONLY_SEPARATORS.test(rest)) return '';
+    footer = undefined;
+    return rest;
+  }
+
+  /** Whether the text after a BEGIN line makes it a key rather than a mention. */
+  function opensBlock(after: string, end: string): boolean {
+    return after.includes(end) || ONLY_SEPARATORS.test(after) || KEY_LINES.test(after);
+  }
+
   return {
     redact({ text }, _optional = {}) {
       let remaining = text;
       let out = '';
       while (remaining) {
         if (footer !== undefined) {
-          const end = remaining.indexOf(footer);
-          if (end === -1) return out;
-          remaining = remaining.slice(end + footer.length);
-          footer = undefined;
+          remaining = afterBlock(remaining);
+          continue;
         }
         const header = PRIVATE_KEY_HEADER.exec(remaining);
         if (!header) return out + remaining;
-        out += remaining.slice(0, header.index) + '[REDACTED:credential]';
-        footer = `-----END ${header[1]}PRIVATE KEY-----`;
-        remaining = remaining.slice(header.index + header[0].length);
+        const end = `-----END ${header[1]}PRIVATE KEY-----`;
+        const after = remaining.slice(header.index + header[0].length);
+        const opens = opensBlock(after, end);
+        out += opens ? remaining.slice(0, header.index) + '[REDACTED:credential]' : remaining.slice(0, header.index + header[0].length);
+        if (opens) footer = end;
+        remaining = after;
       }
       return out;
     },

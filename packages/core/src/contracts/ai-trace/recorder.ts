@@ -102,6 +102,8 @@ interface RecorderCtx {
   captureOptions: { mode: NonNullable<AiTraceRecorderOptions['capture']>; maxChars: AiTraceRecorderOptions['maxCapturedChars']; exactSecrets: AiTraceRecorderOptions['exactSecrets'] };
   pending: Map<string, PendingTool[]>;
   seenTools: Set<string>;
+  /** Recorded bridge calls by id, with whether each failed, so the CLI's own report of one is not counted again. */
+  bridged: Map<string, boolean>;
   totals: Totals;
   model: string | null;
   turn: OpenTurn | null;
@@ -266,13 +268,21 @@ function abandonedEvidence({ abandoned }: { abandoned?: true }): { abandoned?: t
   return abandoned === true ? { abandoned } : {};
 }
 
+/** One call through a CLI is reported twice: by the bridge that ran it and by the CLI that asked for
+ * it, linked by `delegatedToolUseId`. Both rows are kept; the totals count the call once. */
+function countTool(c: RecorderCtx, { tool, isError }: { tool: PendingTool; isError: boolean }): void {
+  if (tool.bridgeToolUseId) c.bridged.set(tool.bridgeToolUseId, isError);
+  const bridgeFailed = tool.delegatedToolUseId ? c.bridged.get(tool.delegatedToolUseId) : undefined;
+  if (bridgeFailed === undefined) c.totals.toolCalls += 1;
+  if (isError && bridgeFailed !== true) c.totals.toolErrors += 1;
+}
+
 function emitTool(c: RecorderCtx, { tool, result }: { tool: PendingTool; result: { content: string | null; isError: boolean; endedAt: number | null; failureStage?: unknown; media?: unknown; abandoned?: true } }): void {
   const content = result.content ?? '';
   const failureStage = result.isError ? readToolInputFailureStage({ stage: result.failureStage, name: tool.name, content }) : undefined;
   let errorClass: AiToolErrorClass | null = null;
   if (result.isError) errorClass = failureStage ? 'input_validation' : classifyToolError({ content });
-  c.totals.toolCalls += 1;
-  if (result.isError) c.totals.toolErrors += 1;
+  countTool(c, { tool, isError: result.isError });
   const media = mediaSummary({ media: result.media });
   record(c, { kind: 'tool_call', traceId: c.traceId, toolCallId: tool.id, turnId: tool.turnId,
     ...abandonedEvidence(result),
@@ -342,7 +352,9 @@ function onToolResult(c: RecorderCtx, event: AgentEvent): void {
   const tools = c.pending.get(id);
   const tool = tools?.shift() ?? { id: `${ensureTurn(c).id}:tool:${id}`, name: 'unknown', input: null, startedAt: c.now(), turnId: ensureTurn(c).id };
   if (!tools?.length) c.pending.delete(id);
-  emitTool(c, { tool, result: { content: typeof event.content === 'string' ? event.content : null, isError: event.isError === true, endedAt: c.now(), failureStage: event.failureStage, media: event.media } });
+  // Some CLI streams name the bridge call only on the result.
+  const link = safeCode(c, { code: str(event.delegatedToolUseId) });
+  emitTool(c, { tool: link ? { ...tool, delegatedToolUseId: link } : tool, result: { content: typeof event.content === 'string' ? event.content : null, isError: event.isError === true, endedAt: c.now(), failureStage: event.failureStage, media: event.media } });
 }
 
 // CLI streams (OpenCode step_finish, pi-rpc turn_end, ...) report per-step usage with no request
@@ -458,6 +470,7 @@ function createRecorderCtx(
     captureOptions: { mode, maxChars: options.maxCapturedChars, exactSecrets: options.exactSecrets },
     pending: new Map<string, PendingTool[]>(),
     seenTools: new Set<string>(),
+    bridged: new Map<string, boolean>(),
     totals: { turns: 0, toolCalls: 0, toolErrors: 0, inputTokens: null, outputTokens: null, costUsd: null },
     model: options.model ?? null,
     turn: null,

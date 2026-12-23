@@ -24,6 +24,7 @@ import { OPENCODE_CONFIG_ENV } from './defs/opencode/constants.js';
 import { openCodeToolCallReceipt } from './defs/opencode/tool-calls.js';
 import { MIMO_CONFIG_ENV } from './defs/mimo/constants.js';
 import { mergeEnvContentInstructions, mergeEnvContentMcpConfig, withOpenCodeHttpMcp } from './defs/opencode/mcp-config.js';
+import { openCodePersonalApproval } from './defs/opencode/personal-approval.js';
 
 /** Structurally the daemon port's `AgentRuntimeStrategies['mcpBridge']`; the host checks the binding against that port. */
 type McpBridgeSlot = { prepare(required: { delivery: { readonly kind: string } | null; serverName: string; fileLock: FileLockPort; writer: AtomicFileWriterPort }): Promise<void> };
@@ -105,6 +106,12 @@ const INSTRUCTIONS_DOCUMENT_BY_STRATEGY: ReadonlyMap<string, InstructionsDocumen
 const HTTP_MCP_ENV_BY_ID: ReadonlyMap<string, typeof withOpenCodeHttpMcp> = new Map([
   ['opencode', withOpenCodeHttpMcp],
   ['opencode-acp', withOpenCodeHttpMcp],
+]);
+
+/** OpenCode asks only over ACP, and only where a rule says so; this adds the rules for the person's own servers. */
+const PERSONAL_APPROVAL_BY_ID: ReadonlyMap<string, typeof openCodePersonalApproval> = new Map([
+  ['opencode', openCodePersonalApproval],
+  ['opencode-acp', openCodePersonalApproval],
 ]);
 
 /** Claude's folder-limit policy applies to every definition whose probe reports support; its temp and degrade steps are Claude's own. */
@@ -192,6 +199,8 @@ const CLAUDE_LIVE_CHAT = {
   liveChatWire: {
     accepts: acceptsLiveChatWire,
     createSession: createClaudeLiveSession,
+    personalToolApproval: 'supported' as const,
+    nativeDeleteApproval: 'supported' as const,
   },
 };
 
@@ -208,7 +217,7 @@ function prepareStdioStreamLaunch({ argv, mcpPath }: Parameters<typeof warmClaud
 type LiveChatSlots = {
   liveChatLaunch: typeof warmClaudeLaunch;
   warmClaudeLaunch?: typeof warmClaudeLaunch;
-  liveChatWire: { accepts: typeof acceptsLiveChatWire; createSession: typeof createClaudeLiveSession };
+  liveChatWire: { accepts: typeof acceptsLiveChatWire; createSession: typeof createClaudeLiveSession; personalToolApproval?: 'supported'; nativeDeleteApproval?: 'supported' };
 };
 
 type LiveChatTransport = NonNullable<RuntimeAgentDef['liveChat']>['transport'];
@@ -255,7 +264,7 @@ function stagingSlotsForDef({ def }: { def: StrategyDef }, _optional: Record<str
   return {
     ...(def.liveChat?.transport === 'codex-app-server' ? {
       liveChatLaunch: launchCodexAppServer,
-      liveChatWire: { launchStaging: 'run-home' as const, accepts: ({ format }: { format: string }) => format === 'json-event-stream', createSession: createCodexLiveSession },
+      liveChatWire: { launchStaging: 'run-home' as const, accepts: ({ format }: { format: string }) => format === 'json-event-stream', createSession: createCodexLiveSession, personalToolApproval: 'supported' as const, nativeDeleteApproval: 'supported' as const },
     } : {}),
     ...liveChatSlots({ def }),
     ...(configDir ? { configDir } : {}),
@@ -269,7 +278,9 @@ function stagingSlotsForDef({ def }: { def: StrategyDef }, _optional: Record<str
 function idSlots({ def }: { def: Pick<RuntimeAgentDef, 'id'> }, _optional: Record<string, never> = {}) {
   const mcpBridge = MCP_BRIDGE_BY_ID.get(def.id);
   const httpMcpEnv = HTTP_MCP_ENV_BY_ID.get(def.id);
-  return { filesystem: FILESYSTEM_BY_ID.get(def.id) ?? SHARED_FILESYSTEM_SLOT, ...(mcpBridge ? { mcpBridge } : {}), ...(httpMcpEnv ? { httpMcpEnv } : {}) };
+  const personalApproval = PERSONAL_APPROVAL_BY_ID.get(def.id);
+  return { filesystem: FILESYSTEM_BY_ID.get(def.id) ?? SHARED_FILESYSTEM_SLOT, ...(mcpBridge ? { mcpBridge } : {}), ...(httpMcpEnv ? { httpMcpEnv } : {}),
+    ...(personalApproval ? { personalApproval } : {}) };
 }
 
 /** Strategies for one definition. O(1): a handful of map lookups. A definition that declares nothing gets `{}`

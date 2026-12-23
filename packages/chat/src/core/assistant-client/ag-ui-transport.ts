@@ -13,6 +13,7 @@ import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/repo
  */
 import type { Message, RunAgentInput, RunStartedEvent } from "@ag-ui/core";
 import { EventType } from "@ag-ui/core";
+import { APPROVAL_DELIVERY_UNKNOWN_CODE, carriesApprovalDeliveryUnknown } from "../ag-ui/approval-delivery.js";
 import { createAgUiApprovalRelay, type AgUiApprovalPoster, type AgUiApprovalRelayPorts } from "./ag-ui-approval-relay.js";
 import { createAgUiToAgentTranslationState, translateAgUiEventToAgentEvent } from "../ag-ui/event-reduction.js";
 import type { AgUiToAgentTranslationState } from "../ag-ui/event-reduction.js";
@@ -22,7 +23,7 @@ import type { RunHandlers, StartRunInput } from "../transport.js";
 import type { DurableRunBinding } from "./durable-run-subscription.js";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
-import { AgUiFetchFailure, createAgUiFetchAgent } from "./ag-ui-fetch-agent.js";
+import { AgUiFetchFailure, createAgUiEndpointAgent } from "./ag-ui-fetch-agent.js";
 export { createAgUiFetchAgent } from "./ag-ui-fetch-agent.js";
 export type { AgUiFetchAgent } from "./ag-ui-fetch-agent.js";
 export { createAgUiBrowserDelivery } from "./ag-ui-browser-delivery.js";
@@ -361,7 +362,8 @@ function subscribeRun(
 
 function streamFrameError(frame: AgUiEvent): Error | undefined {
   if (frame.type !== EventType.RUN_ERROR || frame.code === "abort") return undefined;
-  return new Error(frame.message || "AG-UI run failed");
+  const error = new Error(frame.message || "AG-UI run failed");
+  return carriesApprovalDeliveryUnknown({ value: frame }) ? Object.assign(error, { code: APPROVAL_DELIVERY_UNKNOWN_CODE }) : error;
 }
 
 function observeFrame(
@@ -420,10 +422,10 @@ function runStreamError({ failure }: { failure: unknown }, { reporter }: { repor
   if (failure instanceof AgUiFetchFailure) return failure;
   const message = recordFailureCopy({ error: failure, step: "Read assistant response", operation: "chat.stream",
     message: "The assistant connection stopped. Send the message again." }, { reporter });
-  if (failure instanceof Error && "status" in failure && typeof failure.status === "number") {
-    return new AgUiFetchFailure({ message, status: failure.status });
-  }
-  return new Error(message);
+  const status = failure instanceof Error && "status" in failure && typeof failure.status === "number" ? failure.status : undefined;
+  // The public copy replaces the private failure, but its status and delivery code must survive.
+  if (status === undefined && !carriesApprovalDeliveryUnknown({ value: failure })) return new Error(message);
+  return new AgUiFetchFailure({ message, status }, { source: failure });
 }
 
 type ResumeRequest = Pick<Parameters<AgUiRunClient["resumeAgUiRun"]>[0], "threadId" | "parentRunId" | "resume">;
@@ -524,15 +526,7 @@ function createRunAgent(
   { ports, threadId }: { ports: AgUiClientPorts; threadId: string }, _optional = {},
 ): AgUiClient {
   if (ports.createAgent) return ports.createAgent({ url: ports.endpoint, threadId }, {});
-  const request = ports.fetch ?? globalThis.fetch;
-  return createAgUiFetchAgent({ request: ({ input, signal }) => request(ports.endpoint, {
-    method: 'POST', credentials: 'same-origin', signal,
-    headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-    body: JSON.stringify(input),
-  }).then(response => {
-    if (!response.ok) throw Object.assign(new Error("AG-UI run failed to start"), { status: response.status });
-    return response;
-  }) }, { reporter: ports.reporter });
+  return createAgUiEndpointAgent({ endpoint: ports.endpoint, fetch: ports.fetch ?? globalThis.fetch }, { reporter: ports.reporter });
 }
 
 /** Bind a host endpoint to the AG-UI lifecycle; the fetch agent is the default. */

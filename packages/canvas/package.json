@@ -28,6 +28,7 @@
       "./sql": "node",
       "./views": "browser",
       "./views/core": "universal",
+      "./settings-form": "browser",
       "./document-editor": "browser",
       "./document-editor/style.css": "browser",
       "./adapters/grida-snap": "universal"
@@ -52,7 +53,8 @@
         "./html-editor",
         "./views",
         "./sketch-editor",
-        "./document-editor"
+        "./document-editor",
+        "./settings-form"
       ],
       "react-dom": [
         "./adapters/excalidraw",
@@ -75,7 +77,7 @@
       "@excalidraw/excalidraw": "opt-in: sketch engine and font assets; import @jini-ai/canvas/adapters/excalidraw, import @jini-ai/canvas/adapters/excalidraw/fonts — Excalidraw adapter could not load @excalidraw/excalidraw. Install @excalidraw/excalidraw to enable this entry.",
       "@jini-ai/ui": "opt-in: canvas theme and translation helpers; import @jini-ai/canvas/adapters/excalidraw, import @jini-ai/canvas/adapters/grapesjs, import @jini-ai/canvas/sketch-editor, import @jini-ai/canvas/html-editor, import @jini-ai/canvas/annotation-canvas — Canvas theme and translation helpers could not load @jini-ai/ui. Install @jini-ai/ui to enable this entry.",
       "grapesjs": "opt-in: html editor engine; import @jini-ai/canvas/adapters/grapesjs — HTML editor engine could not load grapesjs. Install grapesjs to enable this entry.",
-      "react": "opt-in: react canvas editor and inspection panel; import @jini-ai/canvas/adapters/excalidraw, import @jini-ai/canvas/adapters/grapesjs, import @jini-ai/canvas/annotation-canvas, import @jini-ai/canvas/board, import @jini-ai/canvas/panels, import @jini-ai/canvas/prototype, import @jini-ai/canvas/html-editor, import @jini-ai/canvas/views, import @jini-ai/canvas/sketch-editor, import @jini-ai/canvas/document-editor — React Canvas editor could not load react. Install react to enable this entry.",
+      "react": "opt-in: react canvas editor and inspection panel; import @jini-ai/canvas/adapters/excalidraw, import @jini-ai/canvas/adapters/grapesjs, import @jini-ai/canvas/annotation-canvas, import @jini-ai/canvas/board, import @jini-ai/canvas/panels, import @jini-ai/canvas/prototype, import @jini-ai/canvas/html-editor, import @jini-ai/canvas/views, import @jini-ai/canvas/settings-form, import @jini-ai/canvas/sketch-editor, import @jini-ai/canvas/document-editor — React Canvas editor could not load react. Install react to enable this entry.",
       "react-dom": "opt-in: annotation overlay portal and sketch engine; import @jini-ai/canvas/adapters/excalidraw, import @jini-ai/canvas/annotation-canvas, import @jini-ai/canvas/document-editor — Install react-dom to render the annotation overlay.",
       "html2canvas-pro": "opt-in: browser screenshot rasterizer; import @jini-ai/canvas/adapters/browser-capture — Browser screenshot rasterizer could not load html2canvas-pro. Install html2canvas-pro to enable this entry.",
       "kysely": "opt-in: SQL canvas storage; import @jini-ai/canvas/sql — SQL canvas storage could not load kysely. Install kysely to enable this entry.",
@@ -96,7 +98,7 @@
       }
     },
     "isolation": {
-      "shared": ["src/board/GuidesOverlay.tsx", "src/board/ScreenFrame.tsx"],
+      "shared": ["src/board/GuidesOverlay.tsx", "src/board/ScreenFrame.tsx", "src/settings-form"],
       "entries": {
         "./adapters/excalidraw": "sketch-editor",
         "./adapters/grapesjs": "html-editor",
@@ -107,6 +109,7 @@
       },
       "forbidden": {
         "./panels": ["react-dom", "@jini-ai/ui", "@excalidraw/excalidraw", "grapesjs", "parse5", "html2canvas-pro", "kysely", "@jini-ai/db", "@grida/cmath"],
+        "./settings-form": ["react-dom", "@jini-ai/ui", "@excalidraw/excalidraw", "grapesjs", "parse5", "html2canvas-pro", "kysely", "@jini-ai/db", "@grida/cmath"],
         "./adapters/parse5": ["react", "react-dom", "@jini-ai/ui", "@excalidraw/excalidraw", "grapesjs", "html2canvas-pro", "kysely", "@jini-ai/db"],
         ".": [
           "react",
@@ -262,6 +265,11 @@
       "import": "./dist/views/core/index.js",
       "default": "./dist/views/core/index.js"
     },
+    "./settings-form": {
+      "types": "./dist/settings-form/index.d.ts",
+      "import": "./dist/settings-form/index.js",
+      "default": "./dist/settings-form/index.js"
+    },
     "./document-editor": {
       "types": "./dist/document-editor/index.d.ts",
       "import": "./dist/document-editor/index.js",
@@ -305,7 +313,7 @@
     "@jini-ai/protocol": "workspace:^",
     "zod": "^4.6.7",
     "zod-to-json-schema": "^3.25.2",
-    "parse5": "^7.3.0 || ^8.0.1"
+    "parse5": "8.1.1"
   },
   "devDependencies": {
     "@excalidraw/excalidraw": "0.18.1",

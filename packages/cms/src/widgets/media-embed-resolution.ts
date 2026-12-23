@@ -61,6 +61,12 @@ export function mediaIrSlug(record: ResolvedMediaRecord): string | null {
   return record.slug || null;
 }
 
+/** The library's own caption, which a Media item with no caption of its own renders. Omitted when
+ *  empty so an uncaptioned asset's IR is unchanged. */
+function libraryCaption(record: ResolvedMediaRecord): { caption?: string } {
+  return record.caption ? { caption: record.caption } : {};
+}
+
 /** Shape-narrows a media ref into a usable `{assetId, transformName}` pair, or `undefined` when the
  *  ref's `id`/`variant` fails {@link isPlausibleMediaRefId}'s check — split out of
  *  {@link resolveOneMediaEmbed} so that function's own branch count stays proportional to "which
@@ -120,6 +126,7 @@ async function buildMediaImageIr(
       transformName,
       version: definition.version,
       alt: record.alt,
+      ...libraryCaption(record),
       width: record.width,
       height: record.height,
       cssClass: record.cssClass,
@@ -177,6 +184,7 @@ function playerMediaIr({ canonicalAssetId, record, contentType, captionsTrack }:
       sha256: record.source.sha256,
       contentType,
       alt: record.alt,
+      ...libraryCaption(record),
       width: record.width,
       height: record.height,
       cssClass: record.cssClass,

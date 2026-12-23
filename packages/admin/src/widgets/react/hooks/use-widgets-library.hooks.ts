@@ -1,4 +1,4 @@
-import { describeApiError } from '@jini-ai/core/admin-runtime';
+import { describeLoadError } from '../../../core/load-error.js';
 import { useInvalidate } from '../../../react/kit.js';
 import { WIDGET_QUERY_KEYS, useWidgetsListQuery } from './WidgetsQuery.hooks.js';
 import type { AdminWidget, AdminWidgetType, WidgetsTranslate as Translate } from '../../models.js';
@@ -24,6 +24,8 @@ export interface WidgetsLibraryController {
   cancelTrash: () => void;
   /** Bound translator — `WidgetsLibrary.tsx`'s only source of UI copy; see this file's own header. */
   t: Translate;
+  /** Reads it again. */
+  reload?: (() => unknown) | undefined;
 }
 import { useEffect, useRef } from 'react';
 import { useWidgetsController } from './WidgetsPorts.hooks.js';
@@ -39,7 +41,8 @@ export function useWidgetsLibrary({ api }: { api: AdminWidgetsPort }, { t = widg
   const { controller, snapshot } = useWidgetsController({ create: () => createWidgetsLibraryController({ api: cached.api }, { t: key => latestT.current(key) }), dependencies: [cached.api] }, { start: ({ controller }) => { void controller.load(); } });
   useEffect(() => { if (!controller) return undefined;
     return events?.subscribe({ resource: WIDGETS_LIBRARY_RESOURCE, onRefresh: () => invalidate({ key: WIDGET_QUERY_KEYS.library }) }); }, [controller, events, invalidate]);
-  return { ...mergeLibraryState({ snapshot, data: cached.query.data, queryError: cached.query.error }),
+  const reload = () => { void controller?.load(); void cached.query.refetch(); };
+  return { reload, ...mergeLibraryState({ snapshot, data: cached.query.data, queryError: cached.query.error }),
     setCreateType: type => controller?.setCreateType({ type }), requestTrash: widget => controller?.requestTrash({ widget }),
     confirmTrash: async () => { await controller?.confirmTrash(); }, cancelTrash: () => controller?.cancelTrash(), t };
 }
@@ -48,7 +51,7 @@ const EMPTY_LIBRARY_STATE: WidgetsLibraryState = { widgets: null, error: null, s
 type LibraryListResult = Awaited<ReturnType<AdminWidgetsPort['listWidgets']>>;
 function mergeLibraryState({ snapshot, data, queryError }: { snapshot: WidgetsLibraryState | null; data: LibraryListResult | undefined; queryError: Error | null | undefined }, _optional: Record<string, never> = {}) {
   const state = snapshot ?? EMPTY_LIBRARY_STATE;
-  return { ...state, ...cachedListFields({ state, data }), error: state.error ?? (queryError ? describeApiError({ e: queryError, fallback: 'failed to load widgets' }) : null), trashing: state.pendingTrash !== null && state.trashingId === state.pendingTrash.id };
+  return { ...state, ...cachedListFields({ state, data }), error: state.error ?? (queryError ? describeLoadError({ e: queryError, fallback: 'failed to load widgets' }) : null), trashing: state.pendingTrash !== null && state.trashingId === state.pendingTrash.id };
 }
 function cachedListFields({ state, data }: { state: WidgetsLibraryState; data: LibraryListResult | undefined }, _optional: Record<string, never> = {}) {
   return { widgets: data?.widgets ?? state.widgets, skippedCount: data?.skippedCount ?? state.skippedCount, skippedIds: data?.skippedIds ?? state.skippedIds };

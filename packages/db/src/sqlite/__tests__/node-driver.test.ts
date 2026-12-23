@@ -1,8 +1,27 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { acquireSqliteLock, openNodeSqlite } from '../index.js';
+
+it('honours the read-only and must-exist options it is opened with', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'sqlite-options-'));
+  const file = join(dir, 'db.sqlite');
+  try {
+    expect(() => openNodeSqlite(file, { fileMustExist: true })).toThrow();
+    expect(() => openNodeSqlite(file, { readonly: true })).toThrow();
+    expect(existsSync(file)).toBe(false);
+    openNodeSqlite(file).close();
+    const db = openNodeSqlite(file, { readonly: true });
+    try {
+      expect(() => db.exec('CREATE TABLE entries (value INTEGER)')).toThrow(/readonly/);
+    } finally {
+      db.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 it('runs positional and named queries and exposes actual connection and transaction state', () => {
   const db = openNodeSqlite(':memory:');

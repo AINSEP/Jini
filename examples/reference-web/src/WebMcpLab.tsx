@@ -9,9 +9,8 @@ import {
 } from '@jini-ai/agentic';
 import { findCapabilityInputError, type CapabilityDef } from '@jini-ai/core/contracts/capabilities';
 import { getAgentModelContext } from '@jini-ai/agentic/dom';
-import { PLAYGROUND_ATTACHMENT_UPLOADER } from './attachment-uploader.js';
+import { PLAYGROUND_DAEMON_CHAT_PANE_PROPS } from './daemon-chat-pane-props.js';
 import { createDaemonChatTransport } from './daemon-transport.js';
-import { PLAYGROUND_RUNTIME_ACCESS } from './runtime-access.js';
 import { installWebMcpLabPolyfill } from './webmcp-lab-polyfill.js';
 import { WEBMCP_LAB_CAPABILITIES } from './webmcp-lab-capabilities.js';
 
@@ -427,11 +426,10 @@ export function WebMcpLab() {
         <ChatPane
           title="WebMCP lab"
           transport={WEBMCP_LAB_CHAT_TRANSPORT}
-          runtimeAccess={PLAYGROUND_RUNTIME_ACCESS}
+          {...PLAYGROUND_DAEMON_CHAT_PANE_PROPS}
           initialMessages={WEBMCP_LAB_INITIAL_MESSAGES}
           initialSelection={{ agentId: 'claude' }}
           placeholder="Ask about the notebook…"
-          uploadAttachments={PLAYGROUND_ATTACHMENT_UPLOADER}
           initialWorkingDirectory="examples/reference-web"
           runContext={runContext}
         />

@@ -552,10 +552,11 @@ describe('settling a claimed rendered surface', () => {
     { evidence: 'prior run placement', used: true, rendered: true, receipts: [{ ...placement, runId: 'previous' }], expected: 'failed' },
     { evidence: 'no placement', used: true, rendered: true, receipts: [], expected: 'failed' },
     { evidence: 'placed successful render', used: true, rendered: true, receipts: [placement], expected: 'succeeded' },
+    { evidence: 'placed unconfirmed render', used: true, rendered: undefined, receipts: [placement], expected: 'succeeded' },
   ] as const)('settles with $expected for $evidence', async ({ used, rendered, receipts, expected }) => {
     const ledger = await setup();
     const content = 'Here are the charts.';
-    const receipt: AgentEvent = { kind: 'tool_result', toolUseId: 'render', isError: false, content: JSON.stringify({ rendered }) };
+    const receipt: AgentEvent = { kind: 'tool_result', toolUseId: 'render', isError: false, content: JSON.stringify(rendered === undefined ? { delivered: true, renderStatus: 'unconfirmed' } : { rendered }) };
     const finalEvents: AgentEvent[] = used ? [call, surface, receipt] : [surface];
     finalEvents.push({ kind: 'text', text: content });
     expect(await ledger.settle({

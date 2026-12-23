@@ -46,13 +46,13 @@
 .jini-office-sticky-handle:active { cursor: grabbing; }
 .jini-office-sticky-choice select {
   max-width: 100%;
-  min-height: var(--jini-office-icon-button-size, var(--jini-icon-button-size));
+  min-height: var(--jini-office-icon-button-size, var(--jini-icon-button-size, 2rem));
   color: var(--jini-office-stickies-card-ink, var(--jini-foreground, CanvasText));
   background: var(--jini-office-surface, var(--jini-surface));
   border: var(--jini-office-border-width, var(--jini-border-width)) solid var(--jini-office-border, var(--jini-border));
-  border-radius: var(--jini-office-r-sm, var(--jini-r-sm));
+  border-radius: var(--jini-office-r-sm, var(--jini-r-sm, var(--jini-radius-sm, 6px)));
   font: inherit;
-  font-size: var(--jini-office-text-xs, var(--jini-text-xs));
+  font-size: var(--jini-office-text-xs, var(--jini-text-xs, var(--jini-font-size-xs, 0.75rem)));
 }
 .jini-office-sticky-editor {
   display: flex;
@@ -67,13 +67,13 @@
   padding: var(--jini-office-space-2, var(--jini-space-2));
   resize: vertical;
   border: var(--jini-office-border-width, var(--jini-border-width)) solid transparent;
-  border-radius: var(--jini-office-r-sm, var(--jini-r-sm));
+  border-radius: var(--jini-office-r-sm, var(--jini-r-sm, var(--jini-radius-sm, 6px)));
   color: inherit;
   background: transparent;
   font: inherit;
   line-height: var(--jini-office-leading-relaxed, var(--jini-leading-relaxed, 1.5));
 }
-.jini-office-sticky-edit-actions [role='alert'] { font-size: var(--jini-office-text-xs, var(--jini-text-xs)); }
+.jini-office-sticky-edit-actions [role='alert'] { font-size: var(--jini-office-text-xs, var(--jini-text-xs, var(--jini-font-size-xs, 0.75rem))); }
 .jini-office-sticky-window {
   box-sizing: border-box;
   height: 100vh;
@@ -82,10 +82,10 @@
 }
 .jini-office-sticky-window .jini-office-sticky-editor { height: 100%; }
 .jini-office-sticky-window-title {
-  min-height: var(--jini-office-icon-button-size, var(--jini-icon-button-size));
+  min-height: var(--jini-office-icon-button-size, var(--jini-icon-button-size, 2rem));
   padding-inline-start: var(--jini-office-space-2, var(--jini-space-2));
-  font-size: var(--jini-office-text-xs, var(--jini-text-xs));
-  font-weight: var(--jini-office-weight-medium, var(--jini-weight-medium));
+  font-size: var(--jini-office-text-xs, var(--jini-text-xs, var(--jini-font-size-xs, 0.75rem)));
+  font-weight: var(--jini-office-weight-medium, var(--jini-weight-medium, var(--jini-font-weight-medium, 500)));
 }
 .jini-office-sticky-window textarea { flex: 1; resize: none; }
 .jini-office-sticky-search { display: grid; gap: var(--jini-office-space-2, var(--jini-space-2)); margin-block-end: var(--jini-office-space-4, var(--jini-space-4)); }

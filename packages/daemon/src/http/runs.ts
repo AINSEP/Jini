@@ -20,8 +20,8 @@ import {
   type ReportRouteInternalError,
   type Result,
   type RouteInputContext,
-  type ServerMiddleware,
 } from '@jini-ai/core/contracts/server';
+import { authGated, CALLER_LOCAL } from './auth-gate.js';
 import type { DaemonRouteHost } from './route-host.js';
 import { gated, gatedJsonRoute, type DaemonRoute } from './route-table.js';
 import { createCommitLatch } from './sse-commit.js';
@@ -279,9 +279,6 @@ function parseRunCancel(input: RouteInputContext): Result<{ runId: string; reaso
   return ok({ value: { runId: parsedRunId.value, ...(reason === undefined ? {} : { reason }) } });
 }
 
-/** Where the auth gate leaves the caller for the handler behind it. */
-const RUN_CALLER_LOCAL = 'jiniRunCaller';
-
 export const runStartRoute = defineJsonRoute<RunCreateRequest, RunStartResponse, RunHttpDeps, unknown>({
   method: 'post', path: '/api/runs', parse: parseRunCreate, handle: async ({ input, deps, context: caller }) => {
     const startInput: StartRunInput = input;
@@ -300,7 +297,7 @@ export const runStartRoute = defineJsonRoute<RunCreateRequest, RunStartResponse,
     const run = (await deps.lifecycle.get({ runId: started.run.id })) ?? started.run;
     return ok({ value: { run, started: started.started } });
   }
-}, { requireSameOrigin: true, successStatus: 201, ports: { authenticate: ({ locals }) => locals[RUN_CALLER_LOCAL] } });
+}, { requireSameOrigin: true, successStatus: 201, ports: { authenticate: ({ locals }) => locals[CALLER_LOCAL] } });
 
 /** `GET /api/runs` — lists runs, optionally scoped to a `contextRef` query parameter. `limit` and `order` are optional too. */
 export const runListRoute = defineJsonRoute<RunListRequest, RunListResponse, RunHttpDeps>({ method: 'get', path: '/api/runs', parse: parseRunList, handle: async ({ input, deps }) => {
@@ -464,37 +461,13 @@ function runMediaRoute({ deps }: { readonly deps: RunHttpDeps }): DaemonRoute {
   });
 }
 
-function requireAuthMiddleware(
-  { requireAuth, deps }: { readonly requireAuth: NonNullable<RunHttpDeps['requireAuth']>; readonly deps: RunHttpDeps },
-): ServerMiddleware {
-  return async ({ request, locals, next }) => {
-    let decision: RunAuthDecision;
-    try {
-      decision = await requireAuth({ request });
-    } catch (error) {
-      return jsonErrorResponse({ error: reportInternalError({ deps, source: 'run-auth', error, runId: 'none' }) });
-    }
-    if (!decision.ok) return jsonErrorResponse({ error: decision.error });
-    locals[RUN_CALLER_LOCAL] = decision.caller;
-    return next();
-  };
-}
-
-/** Puts the host's auth check in front of each route's own gates. */
-function authGated({ routes, deps }: { readonly routes: DaemonRoute[]; readonly deps: RunHttpDeps }): DaemonRoute[] {
-  const { requireAuth } = deps;
-  if (requireAuth === undefined) return routes;
-  const gate = { name: 'require-auth', middleware: requireAuthMiddleware({ requireAuth, deps }) } as const;
-  return routes.map((route) => ({ ...gated({ route, gates: [gate] }), gates: [gate.name, ...route.gates] }));
-}
-
 /**
  * The create/list/status/cancel/message JSON endpoints and the SSE event stream as one run transport, as data.
  * Internal failures go through the host's reporter.
  */
 export function runRoutes({ deps, host }: { readonly deps: Omit<RunHttpDeps, 'reportInternalError'>; readonly host: DaemonRouteHost }, _optional: Record<string, never> = {}): DaemonRoute[] {
   const routeDeps = withHostReporter({ deps, host });
-  return authGated({ deps: routeDeps, routes: [
+  const routes = [
     gatedJsonRoute({ spec: runStartRoute, deps: routeDeps, host }),
     gatedJsonRoute({ spec: runListRoute, deps: routeDeps, host }),
     gatedJsonRoute({ spec: runStatusRoute, deps: routeDeps, host }),
@@ -502,5 +475,8 @@ export function runRoutes({ deps, host }: { readonly deps: Omit<RunHttpDeps, 're
     gatedJsonRoute({ spec: runMessageRoute, deps: routeDeps, host }),
     runEventStreamRoute({ deps: routeDeps, host }),
     runMediaRoute({ deps: routeDeps }),
-  ] });
+  ];
+  const { requireAuth } = routeDeps;
+  if (requireAuth === undefined) return routes;
+  return authGated({ routes, requireAuth, onError: ({ error }) => jsonErrorResponse({ error: reportInternalError({ deps: routeDeps, source: 'run-auth', error, runId: 'none' }) }) });
 }

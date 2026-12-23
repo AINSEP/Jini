@@ -8,7 +8,7 @@ import type { Clock } from '@jini-ai/core/primitives';
 import type { StorageKernel } from '@jini-ai/core/contracts/storage';
 import type { ChatMessage } from '../../core/messages.js';
 import { MID_RUN_USER_MESSAGE_EVENT_NAME } from '../../core/turn-usage.js';
-import type { ChatConversation, ChatHistoryReader, ChatMessagePageInput, ChatOwnerScope, ChatPageOptions } from '../ports.js';
+import type { ChatConversation, ChatHistoryReader, ChatMessagePageInput, ChatOwnerScope, ChatPageOptions, ChatRecentMessage } from '../ports.js';
 import type { ChatDatabase } from './tables.js';
 import { pageLimit, decodeCursor, encodeCursor } from './cursor.js';
 import { sqliteReadVersion } from './read-version.js';
@@ -111,6 +111,27 @@ export async function listMessages(
 ): Promise<ChatMessage[]> {
   const rows = await ctx.kernel.run(db => ownedMessages({ ctx, db, conversationId }, { includeEvents }).orderBy(MESSAGE_POSITION).execute());
   return rows.map(ctx.toMessage);
+}
+
+/** The newest owned messages across conversations; ties order by position, then ID.
+ * @complexity The database sorts the owner's messages; at most `limit` rows are returned.
+ */
+export async function listRecentMessages(
+  { ctx }: { ctx: SqlStoreContext },
+  { limit, includeEvents = false }: { limit?: number; includeEvents?: boolean } = {},
+): Promise<ChatRecentMessage[]> {
+  const bounded = pageLimit({ options: limit === undefined ? undefined : { limit } });
+  const { scopeId, ownerKind, ownerId } = ctx.scope;
+  const id = ordinalId({ dialect: ctx.kernel.dialect, column: 'm.id' });
+  const rows = await ctx.kernel.run(db => db.selectFrom('ai_chat_messages as m')
+    .innerJoin('ai_chats as c', 'c.id', 'm.conversation_id')
+    .select(['m.id', 'm.conversation_id', 'm.role', 'm.content', 'm.agent_id', 'm.agent_name', 'm.attachments_json',
+      'm.run_id', 'm.run_status', 'm.created_at', 'm.started_at', 'm.ended_at'])
+    .select(messageEventsColumn({ includeEvents }).as('events_json'))
+    .where('c.scope_id', '=', scopeId).where('c.owner_kind', '=', ownerKind).where('c.owner_id', '=', ownerId)
+    .orderBy('m.created_at', 'desc').orderBy(MESSAGE_POSITION, 'desc').orderBy(id, 'desc')
+    .limit(bounded).execute());
+  return rows.map(row => ({ ...ctx.toMessage(row), conversationId: row.conversation_id }));
 }
 
 /** One indexed, owner-scoped row; browser save fences do not need the conversation's history. */

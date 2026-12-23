@@ -4,8 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { fakeAdminKit } from "../../../react/testing-kit.js";
 import { navigateProvidersTab } from "../Providers.hooks.js";
-import { createProvidersBinding } from "../providers-binding.js";
-import { bindProviders, type ProvidersProps } from "../Providers.js";
+import { bindProvidersPanels, createProvidersBinding } from "../providers-binding.js";
+import { bindProviders, mcpServerProvidersTab, type ProvidersProps } from "../Providers.js";
 
 it("switches from a clean External MCP tab to the Always allow deep link without adding a history entry", async () => {
   const user = userEvent.setup();
@@ -49,4 +49,43 @@ it("switches from a clean External MCP tab to the Always allow deep link without
   } finally {
     history.replaceState(state, "", url);
   }
+});
+
+it("takes a host tab list and mounts External MCP alone as a panel", async () => {
+  const user = userEvent.setup();
+  const useExternalMcp = vi.fn(() => ({ dependencies: { port: { fetchSources: async () => [], addSource: async () => ({ ok: true }), removeSource: async () => true } }, restartRequired: false }));
+  const binding = createProvidersBinding({
+    kit: {
+      TabBar: fakeAdminKit().components.TabBar,
+      I18nProvider: ({ children }) => <>{children}</>,
+      ExternalMcpSettingsPanel: () => <p>Servers</p>,
+      McpServer: () => null,
+      Webhooks: () => null,
+      ComingSoonPanel: ({ children }) => <>{children}</>,
+    },
+    useAlwaysAllowHook: () => { throw new Error("not shown"); },
+    hooks: {
+      useAdminThemeBoundary: () => ({}), useAdminLocale: () => "en",
+      useExternalMcp,
+      useIntegrationsHook: () => { throw new Error("not shown"); },
+    },
+    deps: { dictionaries: {}, t: ({ key }) => key, tIntegrations: ({ key }) => key, restartLabel: () => "", mcpServerHandleLabel: "MCP server", onTabChange: () => {} },
+  });
+  const Bound = bindProviders(binding);
+  const page = render(<Bound tabs={[mcpServerProvidersTab, { id: "mine", label: "Mine", render: () => <p>Host body</p> }]} tabId="mine" />);
+  expect(screen.getAllByRole("tab")).toHaveLength(2);
+  expect(screen.getByText("Host body")).toBeInTheDocument();
+  page.unmount();
+
+  // With no tabId the screen keeps the selection itself; the first tab is the default.
+  const own = render(<Bound tabs={[mcpServerProvidersTab, { id: "mine", label: "Mine", render: () => <p>Host body</p> }]} />);
+  await user.click(screen.getByRole("tab", { name: "Mine" }));
+  expect(screen.getByText("Host body")).toBeInTheDocument();
+  own.unmount();
+  expect(useExternalMcp).not.toHaveBeenCalled();
+
+  const { ExternalMcp } = bindProvidersPanels(binding);
+  render(<ExternalMcp />);
+  expect(screen.getByText("Servers")).toBeInTheDocument();
+  expect(screen.queryByRole("tab")).toBeNull();
 });

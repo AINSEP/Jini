@@ -2,8 +2,8 @@ import * as fs from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import type { ProjectFilesystemPort } from '../core/project-filesystem.js';
-import { ProjectError, type ProjectLimits, type RevisionToken } from '../core/project.js';
-import { assertCandidatePaths, portablePathKey, type ProjectPaths } from './paths.js';
+import { ProjectError, type ProjectLimits, type RevisionToken, type SkippedProjectFile } from '../core/project.js';
+import { assertCandidatePaths, portablePathKey, splitWritablePaths, type ProjectPaths } from './paths.js';
 
 export interface ManifestFile { readonly path: string; readonly hash: string; readonly size: number }
 export interface Manifest { readonly version: 1; readonly files: readonly ManifestFile[] }
@@ -292,13 +292,15 @@ async function observations(context: StoreContext, { files }: Manifest): Promise
 }
 /** Capture hashes only files whose disk fingerprint changed; unchanged bytes reuse objects. */
 async function scan(context: StoreContext, { current }: { current: Current | null }): Promise<{
-  files: Map<string, Uint8Array>; observed: Record<string, Fingerprint>; verified: Set<string>;
+  files: Map<string, Uint8Array>; observed: Record<string, Fingerprint>; verified: Set<string>; skipped: readonly SkippedProjectFile[];
 }> {
   const { paths, limits } = context;
   const listed = paths.reader.list({});
   if (listed.truncated) throw new ProjectError({ code: 'LIMIT', message: 'tree traversal exceeded limits' });
-  // Host-disallowed files remain unmanaged; malformed allowed names are refused rather than hidden.
-  const names = listed.files.filter(relativePath => paths.allows({ relativePath }));
+  // Host-disallowed files remain unmanaged; malformed allowed names are refused rather than hidden:
+  // each is left out and reported, so one stray asset cannot make the whole project unusable.
+  const { names, skipped } = splitWritablePaths({ paths: listed.files.filter(relativePath => paths.allows({ relativePath })),
+    maxDepth: limits.maxDepth });
   assertCandidatePaths({ paths: names });
   const base = current ? await manifest(context, { revisionId: current.revision }) : { files: [] };
   const previous = new Map(base.files.map(file => [file.path, file]));
@@ -315,7 +317,7 @@ async function scan(context: StoreContext, { current }: { current: Current | nul
     observed[path] = scanned.observed;
     if (scanned.fromStore) verified.add(scanned.fromStore);
   }
-  return { files, observed, verified };
+  return { files, observed, verified, skipped };
 }
 async function scanFile(context: StoreContext, { path, previous, observed }: {
   path: string; previous: ManifestFile | undefined; observed: Fingerprint | undefined;

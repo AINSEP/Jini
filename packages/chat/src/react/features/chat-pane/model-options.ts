@@ -30,7 +30,7 @@ export function pickerCatalogNote(agent: ChatPaneAgent, t: I18nAdapter['t'] = pa
   // While the host is still probing, the live list has not failed yet: the rows are the
   // cached/fallback list the inventory contract says to show meanwhile, not an offline verdict.
   if (agent.discoveryPending) return undefined;
-  if (catalog?.freshness === 'offline-fallback' || !catalog && agent.models) return t('Offline fallback');
+  if (catalog?.freshness === 'offline-fallback' || !catalog && agent.models) return t('Suggested models');
   return undefined;
 }
 

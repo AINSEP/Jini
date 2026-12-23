@@ -39,4 +39,4 @@ export type { FileDropzoneLightboxProps } from './react/components/FileDropzoneL
 export { FileDropzoneNameList } from './react/components/FileDropzoneNameList.js';
 export type { FileDropzoneNameListProps } from './react/components/FileDropzoneNameList.js';
 export { FileDropzone } from './react/components/FileDropzone.js';
-export type { FileDropzoneProps, FileDropzoneSecondaryAction } from './react/components/FileDropzone.js';
+export type { FileDropzoneProps, FileDropzoneSecondaryAction, FileDropzonePicker } from './react/components/FileDropzone.js';

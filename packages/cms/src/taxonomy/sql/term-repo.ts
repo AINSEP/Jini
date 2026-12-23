@@ -23,6 +23,24 @@ export class SqlTermRepo implements TermRepoPort, TermListPort, ImportableTermRe
     this.workspaceId = workspaceId;
   }
 
+  async withMergeLock<T>({ termIds, fn }: { termIds: readonly string[]; fn: () => Promise<T> }): Promise<T> {
+    return this.kernel.transaction(async () => {
+      // SQLite takes a write lock at BEGIN IMMEDIATE. Postgres needs row locks in id order
+      // so overlapping merges leave the terms stable without issuing a term write.
+      if (this.kernel.dialect === "postgres" && termIds.length > 0) {
+        await this.kernel.run((db) => db.withTables<TermTableViews>()
+          .selectFrom(this.tables.terms)
+          .select("id")
+          .where("workspace_id", "=", this.workspaceId)
+          .where("id", "in", termIds)
+          .orderBy("id")
+          .forUpdate()
+          .execute());
+      }
+      return fn();
+    });
+  }
+
   async insert(row: Term): Promise<unknown> {
     await this.kernel.run((db) =>
       db.withTables<TermTableViews>().insertInto(this.tables.terms).values(toTermRow({ workspaceId: this.workspaceId, row })).execute()

@@ -51,6 +51,8 @@ interface WireAcpLifecycleContext extends TerminateChildTreeDeps {
    */
   readonly mcpServers: Extract<McpBridgeDelivery, { kind: 'acp-merge' }>['mcpServers'] | undefined;
   readonly onPermissionRequest: NonNullable<CreateAgentExecutorOptions['acpPermissionHandler']> | undefined;
+  /** Looked at before `onPermissionRequest`; see `acp-personal-tools.ts`. */
+  readonly personalToolPermission?: import('./acp-personal-tools.js').AcpPersonalToolPermission;
   readonly attachAcpSession: AgentRuntimePort['sessions']['attachAcp'];
   readonly identityKind: AgentRuntimePort['models']['identityKind'];
   readonly onCleanupFailure: (context: AgentCleanupFailureContext) => void;
@@ -71,6 +73,14 @@ function acpRepairOptions({ ctx, state }: { ctx: WireAcpLifecycleContext; state:
     beforeRelease: () => recordDescendants({ ctx, state }) };
 }
 
+/** Who answers the agent's permission requests; absent handlers leave the default policy. */
+function acpPermissionOptions({ onPermissionRequest, personalToolPermission }: WireAcpLifecycleContext) {
+  return {
+    ...(onPermissionRequest !== undefined ? { onPermissionRequest } : {}),
+    ...(personalToolPermission !== undefined ? { personalToolPermission } : {}),
+  };
+}
+
 /** Preserve ACP's distinction between absent fields and explicitly supplied empty values. */
 function acpSessionOptions({ ctx, state }: { ctx: WireAcpLifecycleContext; state: { descendantPids: number[] } }, _options = {}): Parameters<AgentRuntimePort['sessions']['attachAcp']>[1] {
   return {
@@ -84,7 +94,7 @@ function acpSessionOptions({ ctx, state }: { ctx: WireAcpLifecycleContext; state
     // nothing for every downstream ACP agent, and "no bridge configured" must stay byte-identical
     // to before this field existed.
     ...(ctx.mcpServers !== undefined && ctx.mcpServers.length > 0 ? { mcpServers: [...ctx.mcpServers] } : {}),
-    ...(ctx.onPermissionRequest !== undefined ? { onPermissionRequest: ctx.onPermissionRequest } : {}),
+    ...acpPermissionOptions(ctx),
     ...acpRepairOptions({ ctx, state }),
   };
 }
@@ -256,7 +266,7 @@ type RunAcpDispatchInput = Pick<WireAcpLifecycleContext,
 
 type RunAcpDispatchDeps = Pick<WireAcpLifecycleContext,
   keyof TerminateChildTreeDeps | 'registerMessageRelay' | 'lifecycle' | 'attachAcpSession' |
-  'identityKind' | 'onPermissionRequest' | 'onCleanupFailure' | 'reportIo' | 'cleanupStagedFiles' | 'journal' | 'classifyFailure' | 'shouldWarnUnsupportedModel' | 'startupTrace'
+  'identityKind' | 'onPermissionRequest' | 'personalToolPermission' | 'onCleanupFailure' | 'reportIo' | 'cleanupStagedFiles' | 'journal' | 'classifyFailure' | 'shouldWarnUnsupportedModel' | 'startupTrace'
 > & {
   readonly releaseStagedResources: () => Promise<void>;
   readonly failBeforeSpawn: FailBeforeSpawn;

@@ -1,0 +1,41 @@
+/**
+ * What counts as a private key after a BEGIN line. A block with an END line of the same key type is
+ * masked whole. Without one, only the key-like content after the header is masked, so prose that
+ * merely mentions the header keeps the rest of its text. Sources, not RegExps, so they compose and
+ * can be sent to a page script.
+ */
+
+/** A base64 character, including the `\/` JSON writes for a slash. */
+export const KEY_CHAR = String.raw`(?:[A-Za-z0-9+\/=]|\\\/)`;
+
+/** What may sit between key lines: space, quoting and comment marks, literal `\n` escapes and
+ * placeholders such as `...` or `<body>`. */
+export const KEY_SEPARATOR = String.raw`(?:[\s"'\x60,>|#*;.…]|\\+[nrt"]|<[^<>\r\n]{0,80}>|\+(?=[ \t])|\/\/(?=[ \t])|-(?!----))*`;
+
+export const KEY_HEADER_NAMES: readonly string[] = ['Proc-Type', 'DEK-Info', 'Version', 'Comment', 'Charset', 'Hash', 'MessageID', 'Subject'];
+
+/**
+ * One key line: a PEM header line, another END line, or base64. Short base64 counts only when its
+ * line ends there, so that a sentence after a mention is not taken for key text; a DER or OpenSSH
+ * start counts wherever it is.
+ * @param required `end`: whether the end of the text may close a line (false while streaming).
+ */
+export function keyUnit({ end }: { end: boolean }, _optional: Record<string, never> = {}): string {
+  const atEnd = end ? '|$' : '';
+  const headerLine = String.raw`(?:${KEY_HEADER_NAMES.join('|')})[ \t]*:[^\r\n\\"']*(?=[\r\n\\"']${atEnd})`;
+  const endLine = String.raw`-----END [A-Z ]*-----`;
+  const closes = String.raw`(?=[ \t]*(?:[\r\n"'\x60…]|\\(?=[^\/])|\.\.|-----${atEnd}))`;
+  const boundary = end ? '' : `(?!$)`;
+  const base64 = String.raw`(?:(?:MI|MH|MC|b3Bl)${KEY_CHAR}*(?!${KEY_CHAR})${boundary}|${KEY_CHAR}{16,}(?!${KEY_CHAR})${boundary}|${KEY_CHAR}+${closes})`;
+  // A cut-off key is often written with an ellipsis; it goes with the key.
+  return String.raw`(?:${headerLine}|${endLine}|${base64}(?:\.\.\.|…)?)`;
+}
+
+const HEADER = String.raw`-----BEGIN ([A-Z ]*)PRIVATE KEY-----`;
+// The END search stops at another BEGIN line: an earlier mention must not reach into a later block.
+const WHOLE_BLOCK = String.raw`(?:(?!-----BEGIN [A-Z ]*PRIVATE KEY-----)[\s\S])*?-----END \1PRIVATE KEY-----`;
+
+// Matches a full PEM block, including a truncated one with no `-----END-----` line (the
+// `$` alternative, key-like content only). `\1` backreferences the captured key type (e.g. "RSA ") so a
+// "BEGIN RSA PRIVATE KEY" block cannot be closed by an unrelated "END EC PRIVATE KEY" line.
+export const PRIVATE_KEY_BLOCK_SOURCE = `${HEADER}(?:${WHOLE_BLOCK}|(?:${KEY_SEPARATOR}${keyUnit({ end: true })})+)`;

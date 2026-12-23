@@ -48,7 +48,7 @@ function measureUsedBytes(db: SqliteTraceDatabase): () => Promise<number> {
 }
 
 /** Returns freed pages to the filesystem, once after a pass that removed rows. */
-async function reclaim(db: SqliteTraceDatabase): Promise<void> {
+export async function reclaim(db: SqliteTraceDatabase): Promise<void> {
   await db.exec({ sql: 'PRAGMA incremental_vacuum' });
   await checkpoint(db);
 }
@@ -58,6 +58,8 @@ interface MaintenanceOptions {
   retention: TraceRetention;
   serialize<T>(work: () => Promise<T>): Promise<T>;
   report(input: { error: unknown }): void;
+  /** More age-based removal, run while the pass still holds the connection. */
+  alsoPrune?: ((db: SqliteTraceDatabase, required: { before: number }) => Promise<void>) | undefined;
 }
 
 const PRUNE_INTERVAL_MS = 60 * 60 * 1_000;
@@ -68,7 +70,7 @@ const PASS_BUDGET_MS = 50;
 /** The pause after a pass is at least this many times its duration, so maintenance stays near a tenth of the process's time. */
 const BACKOFF_FACTOR = 10;
 
-export function createRetentionMaintenance({ tags, retention, serialize, report }: MaintenanceOptions) {
+export function createRetentionMaintenance({ tags, retention, serialize, report, alsoPrune }: MaintenanceOptions) {
   let timer: NodeJS.Timeout | undefined;
   let active: Promise<void> | undefined;
   let started = false;
@@ -85,7 +87,8 @@ export function createRetentionMaintenance({ tags, retention, serialize, report 
     const startedAt = performance.now();
     const { overBudget, removed } = await serializeTraceAccess(db, () => withLockWait(db, MAINTENANCE_LOCK_WAIT_MS, async () => {
       const result = await pruneHeld({ db, tags, ...retention, nowMs: Date.now(), usedBytes: measureUsedBytes(db),
-        includeStandalone: true, keepGoing: () => performance.now() - startedAt < PASS_BUDGET_MS });
+        includeStandalone: true, everyTag: true, keepGoing: () => performance.now() - startedAt < PASS_BUDGET_MS });
+      await alsoPrune?.(db, { before: Date.now() - retention.maxAgeMs });
       if (result.removed > 0) await reclaim(db);
       return result;
     }));

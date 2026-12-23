@@ -14,7 +14,12 @@ export interface FetchSseRequest {
   readonly history: readonly HistoryTurn[];
   readonly input: StartRunInput;
 }
-export type FetchSseFrameResult = { readonly event?: AgentEvent; readonly error?: Error; readonly done?: boolean };
+/** `canceled` marks an end frame that reports cancellation rather than failure. */
+export type FetchSseFrameResult = { readonly event?: AgentEvent; readonly error?: Error; readonly done?: boolean; readonly canceled?: boolean };
+/** How one run ended. `incomplete` means the stream closed without an end frame. */
+export type FetchSseOutcome =
+  | { readonly kind: 'completed' | 'canceled' | 'incomplete' }
+  | { readonly kind: 'failed'; readonly error: Error };
 export interface FetchSseTransportArgs {
   readonly endpoint: string;
   readonly agentId: string;
@@ -34,26 +39,50 @@ export interface FetchSseTransportArgs {
 export interface FetchSseTransportOptions {
   readonly createAbortController?: (args: Record<string, never>) => AbortController;
   readonly onLifecycle?: (args: { runId: string; phase: 'started' | 'settled' | 'error' | 'aborted' }) => void;
+  /** Delivered exactly once per started run, after onDone. onError and onDone are unaffected. */
+  readonly onSettled?: (args: { runId: string; outcome: FetchSseOutcome }) => void;
 }
 /** Default JSON wire request is an explicit host choice, never a hidden endpoint default. O(history). */
 export function buildJsonChatRequest({ message, history }: FetchSseRequest): RequestInit {
   return { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message, history }) };
 }
 /** Maps the text/error/end/directive JSON protocol with required directive vocabulary and copy. O(data). */
-export function mapJsonChatSseFrame({ frame, directiveEventName, streamError }: {
+export function mapJsonChatSseFrame({ frame, directiveEventName, streamError, toolEvents = false }: {
   frame: DecodedSseFrame; directiveEventName: string; streamError: string;
+  /** Also map `tool_use` and `tool_result` frames. Off by default; malformed ones are ignored. */
+  toolEvents?: boolean;
 }): FetchSseFrameResult {
   if (!frame.data) return {};
   const data: unknown = JSON.parse(frame.data);
-  const obj = typeof data === 'object' && data !== null ? data as Record<string, unknown> : {};
+  const obj = fieldsOf(data);
   switch (frame.event) {
     case 'text':
       if (typeof obj.delta !== 'string') throw new Error('Invalid text frame');
       return { event: { kind: 'text', text: obj.delta } };
     case 'error': return { error: new Error(nonEmptyString(obj.message) ?? streamError) };
     case 'end': return mapEndFrame(obj, streamError);
-    default: return frame.event === directiveEventName ? { event: { kind: 'ext', name: directiveEventName, data } } : {};
+    default:
+      if (frame.event === directiveEventName) return { event: { kind: 'ext', name: directiveEventName, data } };
+      return toolEvents ? mapToolFrame(frame.event, obj) : {};
   }
+}
+
+/** A frame body that is not an object has no fields to read. */
+function fieldsOf(data: unknown): Record<string, unknown> {
+  return typeof data === 'object' && data !== null ? data as Record<string, unknown> : {};
+}
+
+function mapToolFrame(name: string | null, obj: Record<string, unknown>): FetchSseFrameResult {
+  if (name === 'tool_use') {
+    const id = nonEmptyString(obj.id), tool = nonEmptyString(obj.name);
+    return id && tool ? { event: { kind: 'tool_use', id, name: tool, input: obj.input ?? {} } } : {};
+  }
+  if (name === 'tool_result') {
+    const toolUseId = nonEmptyString(obj.toolUseId);
+    return toolUseId && typeof obj.content === 'string'
+      ? { event: { kind: 'tool_result', toolUseId, content: obj.content, isError: obj.isError === true } } : {};
+  }
+  return {};
 }
 const UNSUCCESSFUL_ENDS: ReadonlySet<unknown> = new Set(['failed', 'cancelled', 'canceled']);
 
@@ -64,7 +93,9 @@ export function resolveChatEndError({ status, message }: { status: unknown; mess
 
 function mapEndFrame(frame: Record<string, unknown>, streamError: string): FetchSseFrameResult {
   const error = resolveChatEndError({ status: frame.status ?? frame.reason, message: nonEmptyString(frame.message) ?? streamError });
-  return error === undefined ? { done: true } : { done: true, error };
+  if (error === undefined) return { done: true };
+  const status = frame.status ?? frame.reason;
+  return status === 'cancelled' || status === 'canceled' ? { done: true, error, canceled: true } : { done: true, error };
 }
 
 const nonEmptyString = (value: unknown): string | undefined => (typeof value === 'string' && value ? value : undefined);
@@ -118,7 +149,8 @@ export function createFetchSseTransport(args: FetchSseTransportArgs, options: Fe
       const controller = options.createAbortController?.({}) ?? new AbortController();
       activeRuns.set(runId, controller);
       const run = openRun({ controller, input, handlers },
-        { observe: phase => observe(runId, phase), release: () => activeRuns.delete(runId) });
+        { observe: phase => observe(runId, phase), release: () => activeRuns.delete(runId),
+          settle: outcome => { try { options.onSettled?.({ runId, outcome }); } catch { /* An observer cannot break a run. */ } } });
       void pumpRun({ run, args, request });
       return { runId };
     },
@@ -136,6 +168,8 @@ interface ActiveRun {
   readonly collected: AgentEvent[];
   isSettled(): boolean;
   reportedError(): boolean;
+  /** Records the end frame, which decides the outcome when no error was reported. */
+  ended(kind: 'completed' | 'canceled'): void;
   finish(): void;
   report(error: Error): void;
 }
@@ -157,10 +191,18 @@ function priorHistory({ history, latestIndex, maxMessages, maxChars }: {
 
 /** Wires abort listeners and returns the settle-once handle; an already-aborted signal aborts at once. */
 function openRun({ controller, input, handlers }: { controller: AbortController; input: StartRunInput; handlers: RunHandlers },
-  { observe, release }: { observe: (phase: RunPhase) => void; release: () => void }): ActiveRun {
+  { observe, release, settle }: { observe: (phase: RunPhase) => void; release: () => void; settle: (outcome: FetchSseOutcome) => void }): ActiveRun {
   const collected: AgentEvent[] = [];
   let settled = false;
-  let reported = false;
+  let failure: Error | undefined;
+  let endKind: 'completed' | 'canceled' | undefined;
+  // A cancellation end frame wins over its own error; otherwise an error wins, then the end frame, then an abort.
+  const outcome = (): FetchSseOutcome => {
+    if (endKind === 'canceled') return { kind: 'canceled' };
+    if (failure) return { kind: 'failed', error: failure };
+    if (endKind) return { kind: endKind };
+    return { kind: controller.signal.aborted ? 'canceled' : 'incomplete' };
+  };
   const signals = [input.signal, ...(input.cancelSignal ? [input.cancelSignal] : [])];
   const finish = () => {
     if (settled) return;
@@ -169,7 +211,8 @@ function openRun({ controller, input, handlers }: { controller: AbortController;
     for (const signal of signals) signal.removeEventListener('abort', abort);
     controller.signal.removeEventListener('abort', onAborted);
     observe('settled');
-    handlers.onDone([...collected]);
+    const result = outcome();
+    try { handlers.onDone([...collected]); } finally { settle(result); }
   };
   const onAborted = () => { observe('aborted'); finish(); };
   const abort = () => controller.abort();
@@ -177,8 +220,8 @@ function openRun({ controller, input, handlers }: { controller: AbortController;
   for (const signal of signals) signal.addEventListener('abort', abort, { once: true });
   observe('started');
   if (signals.some(signal => signal.aborted)) abort();
-  const report = (error: Error) => { reported = true; observe('error'); handlers.onError(error); };
-  return { controller, handlers, collected, isSettled: () => settled, reportedError: () => reported, finish, report };
+  const report = (error: Error) => { failure = error; observe('error'); handlers.onError(error); };
+  return { controller, handlers, collected, isSettled: () => settled, reportedError: () => failure !== undefined, ended: kind => { endKind = kind; }, finish, report };
 }
 
 /** Performs the POST and streams frames; always settles the run exactly once when it returns. */
@@ -216,6 +259,7 @@ function dispatchFrame({ run, result }: { run: ActiveRun; result: FetchSseFrameR
   if (result.event) { run.collected.push(result.event); run.handlers.onEvent(result.event); }
   if (run.isSettled()) return false;
   // A failed end frame is a fallback for a server that did not already send an error.
+  if (result.done) run.ended(result.canceled ? 'canceled' : 'completed');
   if (result.error && !(result.done && run.reportedError())) run.report(result.error);
   if (run.isSettled() || result.done) { run.finish(); return false; }
   return true;

@@ -14,8 +14,16 @@
  */
 import { AGENT_TOOL_PRINCIPAL_KIND, optionalString, requireInputRecord, requireString, ToolInputError, type HumanConfirmer, type ToolExecutionContext, type ToolHandler, hostReadRef, resolveHostReadText } from "@jini-ai/core";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-permissions";
+import { forbiddenRule, reclassifyToolError, type ModelFacingErrorRule } from "@jini-ai/core/model-facing-tool-errors";
+import { ToolPermissionDeniedError } from "@jini-ai/core";
+import { ForbiddenError } from "../core/commands/command.js";
+import { ContentRecordNotFoundError, TaxonomyRecordNotFoundError, TermRecordNotFoundError } from "./write-validation.js";
+import {
+  ContentTypeMismatchError, HierarchyCycleDetectedError, ParentCrossTaxonomyError,
+  TaxonomyNotApplicableError, TaxonomyNotHierarchicalError, TermNotFoundError,
+} from "./validation-chain.js";
 import { listTaxonomiesWithTerms } from "./list.js";
-import { confirmMergeTerm, executeMergeTerm, planMergeTerm } from "./merge-term.js";
+import { confirmMergeTerm, executeMergeTerm, planMergeTerm, SameTermMergeError } from "./merge-term.js";
 import { toTaxonomyOutbox } from "./repo.memory.js";
 import type { TaxonomyHandlerArgs, TaxonomyMergePrepared, TaxonomyPackageToolDeps } from "./tool-handlers.types.js";
 import { assignTerms, isContentTypeOnAllowList, unassignTerms } from "./assignment-service.js";
@@ -23,6 +31,27 @@ import { createTaxonomy, createTerm, renameTerm } from "./write-service.js";
 import { type WriteServiceDeps } from "./write-contracts.js";
 
 export const MERGE_TOOL_ID = "taxonomy_execute_merge_term";
+
+/** The domain refusals safe to show a model: each message is fixed text plus the caller's own ids. */
+export const taxonomyModelFacingRules: readonly ModelFacingErrorRule[] = [
+  forbiddenRule({ domainPrefix: "TAXONOMY", error: ToolPermissionDeniedError }),
+  forbiddenRule({ domainPrefix: "TAXONOMY", error: ForbiddenError }),
+  { error: TaxonomyRecordNotFoundError, code: "TAXONOMY_NOT_FOUND" },
+  { error: TermRecordNotFoundError, code: "TAXONOMY_TERM_NOT_FOUND" },
+  { error: TermNotFoundError, code: "TAXONOMY_TERM_NOT_FOUND" },
+  { error: ContentRecordNotFoundError, code: "TAXONOMY_CONTENT_NOT_FOUND" },
+  { error: TaxonomyNotApplicableError, code: "TAXONOMY_NOT_APPLICABLE" },
+  { error: ContentTypeMismatchError, code: "TAXONOMY_CONTENT_TYPE_MISMATCH" },
+  { error: TaxonomyNotHierarchicalError, code: "TAXONOMY_NOT_HIERARCHICAL" },
+  { error: ParentCrossTaxonomyError, code: "TAXONOMY_PARENT_MISMATCH" },
+  { error: HierarchyCycleDetectedError, code: "TAXONOMY_HIERARCHY_CYCLE" },
+  { error: SameTermMergeError, code: "TAXONOMY_SAME_TERM_MERGE" },
+];
+
+/** For the confirmed merge's two steps: its handler cannot be wrapped from outside without losing
+ * the marker the registration kit requires. */
+const modelFacing = <T>(step: Promise<T>): Promise<T> =>
+  step.catch((err: unknown) => { throw reclassifyToolError({ err, rules: taxonomyModelFacingRules }); });
 
 /** Shared read/assignment validation: posts, pages and live collections can carry terms.
  * @throws {ToolInputError} For widget, unknown or tombstoned collection types.
@@ -240,6 +269,6 @@ async function mergeRun(
 export const taxonomyExecuteMergeTermHandler = ({ deps, surfaces }: TaxonomyHandlerArgs): ToolHandler =>
   deps.mergeConfirmedHandler(surfaces, {
     flag: "merged",
-    prepare: ({ ctx }) => mergePrepare({ deps, ctx }),
-    run: ({ ctx, prepared, confirmer }) => mergeRun({ deps, ctx, prepared, confirmer }),
+    prepare: ({ ctx }) => modelFacing(mergePrepare({ deps, ctx })),
+    run: ({ ctx, prepared, confirmer }) => modelFacing(mergeRun({ deps, ctx, prepared, confirmer })),
   });

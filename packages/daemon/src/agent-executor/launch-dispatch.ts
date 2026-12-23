@@ -2,6 +2,7 @@ import type { ChildProcess } from 'node:child_process';
 import type { ModelCatalogSnapshot, RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { ImagePromptDelivery } from '../image-prompt-delivery.js';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
+import { MASK_RUN_TEXT, type MaskingLifecycle } from '../run-exact-secrets.js';
 import { runAcpDispatch } from './acp-events.js';
 import { writePromptToStdin } from './child-input.js';
 import { wireChildLifecycle } from './child-lifecycle.js';
@@ -14,7 +15,11 @@ import type {
   SupportedStreamFormat,
   SystemPromptOverlayDelivery,
 } from './contracts.js';
-import type { ExecutorScope } from './launch.js';
+import type { ExecutorScope, StagedLaunch } from './launch.js';
+import { acpPersonalToolPermission } from './acp-personal-tools.js';
+import { liveChatOf } from './live-chat/registry.js';
+import { personalToolBinding } from './live-chat/personal-tools.js';
+import { turnChat } from './live-chat/single-turn.js';
 import { probeMcpBridge } from './mcp-bridge-probe.js';
 import { supportsMessageRelay, type RunMessageRelay } from './message-relay.js';
 import { runPiRpcDispatch } from './pi-rpc-events.js';
@@ -58,6 +63,12 @@ function runInputOptions({ scope, input, def, mcpBridge, httpMcp, modelCatalog }
   };
 }
 
+/** The probe's stderr is masked with the same exact secrets as the run's failure text. */
+function bridgeProbeOptions(lifecycle: ExecutorScope['lifecycle'], runId: string): { maskText?: (required: { readonly text: string }) => string } {
+  const mask = (lifecycle as ExecutorScope['lifecycle'] & MaskingLifecycle)[MASK_RUN_TEXT];
+  return mask === undefined ? {} : { maskText: ({ text }) => mask({ runId, text }) };
+}
+
 export function wireRunInput({ warm, scope, input, def, streamFormat, child, modelCatalog, cleanupStagedFiles, writtenMcpJsonPath, mcpBridge, httpMcp, resolveBridgeProbeEntry, newMessageId, scratchSession, childEnv }: { warm?: import('./live-chat/session.js').LiveTurn; scope: ExecutorScope;
   input: AgentExecutorRunInput; def: RuntimeAgentDef; streamFormat: SupportedStreamFormat; child: ChildProcess;
   modelCatalog: ModelCatalogSnapshot | undefined; cleanupStagedFiles: () => Promise<void>;
@@ -83,7 +94,7 @@ export function wireRunInput({ warm, scope, input, def, streamFormat, child, mod
         bufferedStdoutMaxBytes: scope.bufferedStdoutMaxBytes,
         expectsJiniBridge: writtenMcpJsonPath !== undefined || httpMcp === true,
         bridgeProbeEntry: resolveBridgeProbeEntry(),
-        probeMcpBridge: scope.options.probeMcpBridge ?? (({ entry }) => probeMcpBridge({ entry, spawn: scope.runtime.spawn, hostEnv: scope.hostEnv })),
+        probeMcpBridge: scope.options.probeMcpBridge ?? (({ entry }) => probeMcpBridge({ entry, spawn: scope.runtime.spawn, hostEnv: scope.hostEnv }, bridgeProbeOptions(scope.lifecycle, input.runId))),
       })
     : null;
 
@@ -97,7 +108,17 @@ export function wireRunInput({ warm, scope, input, def, streamFormat, child, mod
   return stdinHandle;
 }
 
-async function dispatchAcpPrompt({ live, scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery }: { scope: ExecutorScope;
+/** The port adapter for this run, when the CLI was told to ask before the person's own tools. */
+function personalPermission({ scope, input, servers }: { scope: ExecutorScope; input: AgentExecutorRunInput; servers: StagedLaunch['personalServers'] }) {
+  const binding = personalToolBinding({ scope, input });
+  if (!binding || !servers) return {};
+  const chat = liveChatOf(input) ?? turnChat({ input, multiPrincipal: scope.options.liveChats?.multiPrincipal === true });
+  return { personalToolPermission: acpPersonalToolPermission({ servers, binding,
+    turn: { chatId: chat.chatId, principalId: chat.principalId, turnId: input.runId } }) };
+}
+
+async function dispatchAcpPrompt({ live, scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, personalServers }: { scope: ExecutorScope;
+  personalServers?: StagedLaunch['personalServers'];
   live?: import('./live-chat/session.js').LiveTurn['rpc'];
   input: AgentExecutorRunInput; def: RuntimeAgentDef; child: ChildProcess; modelCatalog: ModelCatalogSnapshot | undefined;
   cleanupStagedFiles: () => Promise<void>; releaseStagedResources: () => Promise<void>;
@@ -132,6 +153,7 @@ async function dispatchAcpPrompt({ live, scope, input, def, child, modelCatalog,
       shouldWarnUnsupportedModel: sessionId => scope.shouldWarnAcpModelControl(def.id, sessionId),
       ...(canRegisterRunMessageRelay({ scope, def, mcpBridge, httpMcp: false }) ? { registerMessageRelay: (relay: RunMessageRelay) => scope.liveRunRelays.set(input.runId, relay) } : {}),
       onPermissionRequest: scope.options.acpPermissionHandler,
+      ...personalPermission({ scope, input, servers: personalServers }),
       releaseStagedResources,
       failBeforeSpawn: scope.failBeforeSpawn,
     } }
@@ -186,7 +208,8 @@ function dispatchStdinPrompt({ input, def, child, overlayDelivery, imageDelivery
 }
 
 /** Hand the prompt to the spawned child over its stream format's own channel. */
-export async function dispatchPrompt({ live, scope, streamFormat, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, imageDelivery, stdinHandle, liveTurn }: { scope: ExecutorScope;
+export async function dispatchPrompt({ live, scope, streamFormat, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, imageDelivery, stdinHandle, liveTurn, personalServers }: { scope: ExecutorScope;
+  personalServers?: StagedLaunch['personalServers'];
   live?: import('./live-chat/session.js').LiveTurn['rpc'];
   streamFormat: SupportedStreamFormat; input: AgentExecutorRunInput; def: RuntimeAgentDef; child: ChildProcess;
   modelCatalog: ModelCatalogSnapshot | undefined; cleanupStagedFiles: () => Promise<void>; releaseStagedResources: () => Promise<void>;
@@ -201,7 +224,7 @@ export async function dispatchPrompt({ live, scope, streamFormat, input, def, ch
     return;
   }
   if (streamFormat === 'acp-json-rpc') {
-    await dispatchAcpPrompt({ live, scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery }, {});
+    await dispatchAcpPrompt({ live, scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, personalServers }, {});
     return;
   }
   if (streamFormat === 'pi-rpc') {

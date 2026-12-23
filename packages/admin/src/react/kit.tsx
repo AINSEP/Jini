@@ -30,7 +30,7 @@ import type { CreateExecutionPortOptions, CursorPages, ExecutionCredentialContro
 import type { ExecutionPort, ProviderPreset } from '@jini-ai/core/contracts/execution';
 import type { QueryKey } from '@jini-ai/core/fetch';
 
-import type { KitAttrs, AgentAttrsPort, DialogProps, KitConfirmDialogProps, WidgetSelectOption, TabBarTab, HtmlEditorTarget, Locale, SettingsDialogTab, AdminKitComponents } from './kit-components.js';
+import type { KitAttrs, AgentAttrsPort, DialogProps, KitConfirmDialogProps, WidgetSelectOption, TabBarTab, HtmlEditorTarget, Locale, SettingsDialogTab, AdminKitComponents, KitCodeHighlighter } from './kit-components.js';
 export type * from './kit-components.js';
 
 /* ---------- hooks ---------- */
@@ -357,7 +357,7 @@ export type {
 export type { AgentInventoryEntry, AgentInventorySnapshot, AgentInventorySnapshotArgs, AssistantChatsClient, AssistantChatsClientPorts, AssistantChatsPort, AssistantConversation,
   AttemptResult, ChatAttachmentValidatorInput, ChatAttachmentValidatorOptions, ComposerDiscoveryArgument, ComposerDiscoveryGroup, ComposerDiscoveryItem, ComposerDiscoveryOutcome,
   ComposerDiscoverySelection, DeliverTypedAnswer, DurableRunBinding, DurableSubscriptionPorts, ExtEventRenderer, ExtEventRendererOptions,
-  ExtEventRendererRegistry, ExtEventSlotKey, LastConversationStorage, LastConversationStore, SaveFailureInput, SaveOutcome, UseAssistantChats, UserTextRedactionOptions } from './kit-chat-types.js';
+  ExtEventRendererRegistry, ExtEventSlotKey, LastConversationStorage, LastConversationStore, MessageSaveResult, SaveFailureInput, SaveOutcome, UseAssistantChats, UserTextRedactionOptions } from './kit-chat-types.js';
 export type { FrontendSessionBridge, KitByokRuntimeSummary, KitChatPaneAgentBridgeAccess, KitChatPaneAgentControlOptions, KitChatPaneAgentToolAction, KitChatPaneAttachmentUploadOptions,
   KitChatPaneComposerSlots, KitChatPaneProps, KitChatPaneRunContext, KitChatPermissionsPort, KitChatSettingsDialogProps, KitChatSettingsSection, KitChatSettingsSegmentedProps,
   KitA2uiSurfaceCardProps, KitConversationListHooks, KitConversationListItem, KitConversationListProps, KitDaemonAttachmentUploaderOptions, KitJiniChatProviderProps,
@@ -414,6 +414,8 @@ export interface AdminKitChat {
   ChatPane: ComponentType<KitChatPaneProps>;
   ChatSettingsDialog: ComponentType<KitChatSettingsDialogProps>;
   JiniChatProvider: ComponentType<KitJiniChatProviderProps>;
+  /** Supply ChatDockHeader for the shared title and action layout. Older kits keep their existing row. */
+  ChatDockHeader?: ComponentType<{ className?: string; title?: ReactNode; children?: ReactNode }>;
   ConversationList: ComponentType<KitConversationListProps>;
   ChatSettingsSegmented: ComponentType<KitChatSettingsSegmentedProps>;
   McpUiSurfaceCard: ComponentType<KitMcpUiSurfaceCardProps>;
@@ -435,6 +437,12 @@ export interface AdminFileTreeProps {
 export interface AdminKit {
   /** Optional for existing hosts which supply only useAgentPluginFileTree. */
   readonly fileTree?: { readonly FileTree: ComponentType<AdminFileTreeProps> };
+  /**
+   * Colors the source in the package-files viewer, which hands it to `components.CodeWithLines`.
+   * Usually `createCodeHighlighter()` from `@jini-ai/ui/renderers` (needs the optional `shiki` peer).
+   * Plain text when absent. Keep one instance per host: it owns its grammar engine and cache.
+   */
+  readonly codeHighlighter?: KitCodeHighlighter | undefined;
   readonly components: AdminKitComponents;
   readonly hooks: AdminKitHooks;
   readonly query: AdminQueryKit;

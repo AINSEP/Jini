@@ -16,6 +16,7 @@
       ".": "browser",
       "./core": "universal",
       "./file-diff": "universal",
+      "./code-editor": "browser",
       "./browser": "browser",
       "./visible-interval": "universal",
       "./mcp-ui": "browser",
@@ -32,6 +33,7 @@
       "./settings-dialog.css": "browser",
       "./tabbed-dialog.css": "browser",
       "./remixicon.css": "browser",
+      "./remixicon.woff2": "browser",
       "./admin-widgets": "browser",
       "./panel-kit": "browser",
       "./fetch-query": "browser",
@@ -90,7 +92,8 @@
         "src/features/panel-kit/hooks/use-serial-writes.hooks.ts",
         "src/theme/color-scheme.ts",
         "src/browser",
-        "src/renderers/react/i18n.tsx"
+        "src/renderers/react/i18n.tsx",
+        "src/renderers/code-scheme.ts"
       ]
     },
     "optionalPeerEntries": {
@@ -133,6 +136,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./code-editor": {
+      "types": "./dist/features/code-editor/index.d.ts",
+      "import": "./dist/features/code-editor/index.js",
+      "default": "./dist/features/code-editor/index.js"
     },
     "./file-diff": {
       "types": "./dist/file-diff.d.ts",
@@ -203,6 +211,7 @@
     "./settings-dialog.css": "./dist/features/settings/dialog/styles/settings-dialog.css",
     "./tabbed-dialog.css": "./dist/features/tabbed-dialog/styles/tabbed-dialog.css",
     "./remixicon.css": "./dist/react/components/remixicon-font/remixicon.css",
+    "./remixicon.woff2": "./dist/react/components/remixicon-font/remixicon.woff2",
     "./admin-widgets": {
       "types": "./dist/features/admin-widgets/index.d.ts",
       "import": "./dist/features/admin-widgets/index.js",
@@ -409,7 +418,7 @@
     "micromark-extension-gfm": "^3.0.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "parse5": "^7.3.0 || ^8.0.1",
+    "parse5": "8.1.1",
     "tailwind-merge": "^2.6.0"
   },
   "peerDependencies": {

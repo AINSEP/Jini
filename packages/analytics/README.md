@@ -22,6 +22,12 @@ always dropped (fail closed: an in-flight approval could not see a revoke), and 
 on the console; synchronous consent needs no revision. Global telemetry settings may use a single
 global revision.
 
+For events that must not identify anyone, such as onboarding steps, wrap the provider with
+`createAnonymousProductAnalytics({ inner, enabled: () => settings.analyticsOn })`. It needs no user
+or device id, files every event under one shared subject, drops `identify`, and sends nothing while
+`enabled` answers false. The host sets that switch's default. The provider still sees the sender's
+network address.
+
 This capability is independent of CMS content: any marketing, website or other application may
 supply the ports. The move from the former platform analytics entry preserves behavior and tests.
 

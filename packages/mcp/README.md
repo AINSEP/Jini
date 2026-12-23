@@ -17,7 +17,7 @@ sets this flag from its injected `componentCatalog` port. It never probes routes
 ## Install
 
 ```sh
-npm install @jini-ai/mcp @jini-ai/daemon
+npm install @jini-ai/mcp
 ```
 
 `@modelcontextprotocol/sdk`, `@cfworker/json-schema`, and `@jini-ai/platform` are optional
@@ -25,7 +25,8 @@ peers, needed only for the surfaces that use them. Nothing here needs a native c
 
 ## Local peer mailbox
 
-With Node 22.13 or later, run `jini-mcp mailbox install` once with both CLIs on PATH.
+The mailbox is the one surface here that needs `@jini-ai/daemon`, an optional peer: install it next to
+this package first. With Node 22.13 or later, run `jini-mcp mailbox install` once with both CLIs on PATH.
 The command uses each CLI's user configuration and leaves existing `jini-mailbox` entries alone.
 Restart Claude Code and Codex. For other stdio clients, launch `jini-mcp mailbox <client-name>`.
 The server uses the client name and a hash of the working directory, adding a suffix for concurrent
@@ -47,7 +48,8 @@ Without an explicit parent, a response to the same sender within one minute inhe
 Automatic delivery notices are stored at the hop cap, so they can not be answered.
 Every row is validated again on read; rows written directly to the file that fail validation are dropped.
 
-A host that keeps chats addressable while their agent sleeps uses `createMailboxInbox({ directory?, now?, heartbeatMs? })`:
+A host that keeps chats addressable while their agent sleeps uses `createMailboxInbox({ directory?, now?, heartbeatMs? })`
+from `@jini-ai/daemon/live-chat/node`:
 one database handle and one heartbeat for every address it holds, with `hold`, `release`, `pendingFor`, `ack`, `send` and `close`.
 
 ## What you get

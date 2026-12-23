@@ -2,6 +2,11 @@ import { createHash } from "node:crypto";
 import { expect, test, vi } from "vitest";
 import { InMemoryChangeSetRepo } from "../../core/commands/repo.memory.js";
 import { createMediaAccessEvidence } from "../../media/site/access-evidence.js";
+import { applyPublishContentReport } from "../../publish/content/apply-report.js";
+import { InMemoryPublishContentBaselineRepo } from "../../publish/content/baseline-repo.js";
+import { getPublishContentRunStatus, InMemoryPublishContentRunRepo } from "../../publish/content/run-repo.js";
+import { InMemoryPublishContentBundleRepo, stageBundle } from "../../publish/transfer/index.js";
+import type { PublishContentReport } from "../../publish/content/plan-rows.js";
 import { contentHash } from "../../publish/content/content-hash.js";
 import { collectBodyReferences } from "../../publish/content/content-references.js";
 import { applyRunActor, createRepoPublishHandler, gatewayDeps } from "../../publish/content/repo-handler.js";
@@ -146,6 +151,46 @@ test("apply transfers access and presentation while preserving destination-local
   expect(await f.repo.listRevisions({ workspaceId: "destination", postId: "story" })).toMatchObject([
     { actorId: "importer", seq: 1, op: "create" }, { actorId: "importer", seq: 2, op: "update" },
   ]);
+});
+
+test("publishes the same post again after permanent deletion with a new recorded command key", async () => {
+  const f = fixture();
+  const handler = contributePostPublish(policy).build(f.deps);
+  const { workspaceId, clock, idGen } = f.deps;
+  const bundleRepo = new InMemoryPublishContentBundleRepo();
+  const runRepo = new InMemoryPublishContentRunRepo();
+  const baselineRepo = new InMemoryPublishContentBaselineRepo();
+  const incoming = entity();
+  const { bundleId } = await stageBundle({
+    input: { workspaceId, sourcePrincipalId: "peer", artifactFormatVersion: 1, hashVersion: incoming.hashVersion, entities: [incoming], blobManifest: [] },
+    deps: { repo: bundleRepo, clock, idGen },
+  });
+  const report: PublishContentReport = { refused: false, refusalReason: null, applyOrder: ["post"], rows: [{
+    entityType: "post", entityId: incoming.id, entityLabel: "Story", destinationVersion: null, outcome: "created",
+    writes: true, reason: null, canOverwrite: false, retires: null,
+  }] };
+  const publish = () => applyPublishContentReport({
+    input: { workspaceId, clock, idGen, bundleRepo, runRepo, baselineRepo, publishContentDeps: f.deps },
+    host: {
+      catalog: { build: () => ({ handlers: [handler], handlerByType: new Map([["post", handler]]), applyOrder: ["post"] }) },
+      readBackstopMetadata: () => null,
+      pluginHooks: { isPluginHookFailure: (_error): _error is never => false, attachRefusedItem: () => new Error("Unexpected refusal") },
+    },
+    report, bundleId, principalId: "importer", actor: { id: "importer", kind: "user" }, restorePointId: "restore",
+  });
+  const first = await publish();
+  await f.repo.hardDelete(key);
+  const second = await publish();
+
+  expect(await f.repo.findById(key)).toMatchObject({ title: "Incoming", version: 1 });
+  const readRun = (runId: string) => getPublishContentRunStatus({ repo: runRepo, input: { workspaceId, runId } });
+  const firstItem = (await readRun(first.runId))?.items[0];
+  const secondItem = (await readRun(second.runId))?.items[0];
+  expect(firstItem).toBeDefined();
+  expect(secondItem).toBeDefined();
+  expect(secondItem?.idempotencyKey).not.toBe(firstItem?.idempotencyKey);
+  expect(await f.changes.findByIdempotencyKey({ workspaceId, idempotencyKey: secondItem!.idempotencyKey }))
+    .toMatchObject({ id: second.changeSetIds[0] });
 });
 
 test("apply refuses mismatched kind and missing rollback wiring without touching the destination", async () => {

@@ -41,3 +41,15 @@ it.each([
 ])('falls back when the %s exceeds the budget', (_limit, before, after) => {
   expect(fileDiff(before, after)).toEqual({ bounded: true, rows: [], added: undefined, removed: undefined });
 });
+
+it('folds distant context and emits all removals before additions in an edit', () => {
+  const result = fileDiff('a\nb\nc\nold1\nold2\nd\ne\nf', 'a\nb\nc\nnew1\nnew2\nd\ne\nf', {
+    contextLines: 1, layout: 'unified',
+  });
+  expect(result).toMatchObject({ bounded: false, added: 2, removed: 2 });
+  expect(result.rows.map(row => 'kind' in row ? row : row.left?.text ?? row.right?.text)).toEqual([
+    { kind: 'fold', length: 2, leftStart: 1, rightStart: 1 },
+    'c\n', 'old1\n', 'old2\n', 'new1\n', 'new2\n', 'd\n',
+    { kind: 'fold', length: 2, leftStart: 7, rightStart: 7 },
+  ]);
+});

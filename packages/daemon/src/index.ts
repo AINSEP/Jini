@@ -82,6 +82,7 @@ export * from './event-log.js';
 export * from './close-status.js';
 export * from './idle-monitor.js';
 export * from './run-lifecycle.js';
+export type { ExactSecretsReader } from './run-exact-secrets.js';
 export { formatRunLogLine } from './run-log-lines.js';
 export { createDaemonRunServices, type DaemonRunServices } from './run-services.js';
 export {
@@ -150,6 +151,7 @@ export * from './routines/spending.js';
 export { createRoutineActionGate } from './routines/action-gate.js';
 export * from './routines/routine-errors.js';
 export { createInMemoryRoutineStore, summarizeLastRun, type RoutineCreateInput, type RoutineUpdateInput, type RoutineStore, type InMemoryRoutineStore } from './routines/routine-store.js';
+export type { RoutineEraseRequest, RoutineEraseResult, RoutineEraseBlockers } from './routines/erase.js';
 export * from './routines/commands.js';
 export * from './routines/run-handler.js';
 export * from './routines/tools.js';

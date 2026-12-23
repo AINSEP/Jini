@@ -59,7 +59,7 @@ describe('createWidgetInstanceEditorController load', () => {
   it('shows the API error message when the read fails', async () => {
     const c = setup(createMemoryWidgetsApi({}));
     await c.load();
-    expect(c.getSnapshot()).toMatchObject({ error: 'fake widget not found: w1', loading: false });
+    expect(c.getSnapshot()).toMatchObject({ error: 'fake widget not found: w1 (NOT_FOUND)', loading: false });
   });
 
   it('shows the translated fallback when the read fails with a non-error value', async () => {
@@ -111,7 +111,7 @@ describe('createWidgetInstanceEditorController load', () => {
     await c.load();
     c.setParams({ params: { widgetId: null, widgetType: 'text' } });
     await flush();
-    expect(c.getSnapshot()).toMatchObject({ isNew: true, error: 'fake widget not found: w1' });
+    expect(c.getSnapshot()).toMatchObject({ isNew: true, error: 'fake widget not found: w1 (NOT_FOUND)' });
   });
 });
 

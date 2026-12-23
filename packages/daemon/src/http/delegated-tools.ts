@@ -46,6 +46,7 @@ import {
   withHostReporter,
   ClientFacingError,
   defineJsonRoute,
+  markOwnedRouteAnswer,
   err,
   ok,
   validationError,
@@ -300,12 +301,17 @@ function reportInternalError({ deps, report }: { readonly deps: DelegatedToolsHt
   // The executor owns this receipt. Give the describer the reference so it can reuse the original incident.
   const context = report.error instanceof ReportedToolError ? { ...report, errorId: report.error.errorId } : report;
   const described = describeSafely(deps, context);
-  if (described !== undefined) return createApiError({ code: 'INTERNAL_ERROR', message: described.message }, { requestId: described.errorId });
+  if (described !== undefined) return recorded(createApiError({ code: 'INTERNAL_ERROR', message: described.message }, { requestId: described.errorId }));
   const stamped = trustedStampedId(context);
   // The same words and id shape the reporter-mode `reportInternalError` gives, without its second write.
-  if (stamped !== undefined) return createApiError({ code: 'INTERNAL_ERROR', message: `${DELEGATED_TOOL_FAULT_MESSAGE} (error ${stamped})` }, { requestId: stamped });
+  if (stamped !== undefined) return recorded(createApiError({ code: 'INTERNAL_ERROR', message: `${DELEGATED_TOOL_FAULT_MESSAGE} (error ${stamped})` }, { requestId: stamped }));
   // Exceptions can echo credentials: the default line prints class and code only; the host sink gets the original.
   return deps.reportInternalError<DelegatedToolsInternalErrorContext>({ report, logSource: report.source, message: DELEGATED_TOOL_FAULT_MESSAGE });
+}
+
+/** Marks an answer whose fault already has its incident, so the route adapter does not record a second one. */
+function recorded(answer: ReturnType<typeof createApiError>): ReturnType<typeof createApiError> {
+  return markOwnedRouteAnswer({ answer, outcome: 'incident' });
 }
 
 /** The in-process stamped id of a settled result, spread-ready so an unstamped result adds no field. */

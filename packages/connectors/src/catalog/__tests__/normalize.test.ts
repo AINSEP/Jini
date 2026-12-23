@@ -23,6 +23,12 @@ describe('normalizeEntry', () => {
     expect(listing.source).toBe('registry');
   });
 
+  it('keeps display metadata separate from the publisher namespace', () => {
+    const src = 'https://images.example/logo.png';
+    const row = RegistryServerRowSchema.parse({ server: entry({ publisherName: 'Example Company', icons: [{ src }] }) });
+    expect(normalizeEntry({ entry: row.server })).toMatchObject({ publisher: 'acme', publisherName: 'Example Company', iconUrl: src });
+  });
+
   it('treats a name without a slash as both publisher and title', () => {
     const listing = normalizeEntry({ entry: entry({ name: 'solo' }) });
     expect(listing.publisher).toBe('solo');
@@ -51,9 +57,9 @@ describe('normalizeEntry', () => {
     expect(listing.auth).toBe('oauth');
   });
 
-  it('reports no auth for a plain remote', () => {
+  it('leaves auth unknown for a remote that states none', () => {
     const listing = normalizeEntry({ entry: entry({ remotes: [{ type: 'sse', url: 'https://mcp.example/sse' }] }) });
-    expect(listing.auth).toBe('none');
+    expect(listing.auth).toBe('unknown');
     expect(listing.requiredHeaders).toEqual([]);
   });
 

@@ -1,4 +1,6 @@
+import { createConsoleLogger } from '@jini-ai/core/primitives';
 import type { SqliteTraceDatabase, SqliteTraceRow, SqlValue } from './contract.js';
+import { Worker } from 'node:worker_threads';
 import type { DatabaseSync } from 'node:sqlite';
 import { validateTraceSchemaVersion } from './schema.js';
 
@@ -6,8 +8,9 @@ type TraceConnection = Pick<DatabaseSync, 'exec' | 'close'> & {
   prepare(sql: string): { get(): { user_version?: unknown } | undefined };
 };
 
-export function checkTraceSchema(db: Pick<TraceConnection, 'prepare'>): void {
-  validateTraceSchemaVersion(db.prepare('PRAGMA user_version').get()?.user_version);
+export function checkTraceSchema(db: { prepare(sql: string): { get(): unknown } }): void {
+  const row = db.prepare('PRAGMA user_version').get() as { user_version?: unknown } | undefined;
+  validateTraceSchemaVersion(row?.user_version);
 }
 
 /** Turn on WAL before returning an open database to the trace provider. */
@@ -55,8 +58,41 @@ async function transaction<T>(db: TraceDriver, work: () => T | Promise<T>): Prom
   }
 }
 
-export function adaptTraceDriver(db: TraceDriver) {
+// This script travels with the provider bundle. The path and statement are passed as data.
+const INDEX_WORKER = `
+  async function build() {
+    const { workerData } = await import('node:worker_threads');
+    const { createRequire } = await import('node:module');
+    const { path, driver, sql } = workerData;
+    const require = createRequire(path);
+    const Database = driver === 'node:sqlite' ? require(driver).DatabaseSync : require(driver);
+    const db = new Database(path, { timeout: 5000 });
+    try { db.exec(sql); } finally { db.close(); }
+  }
+  build().catch(error => queueMicrotask(() => { throw error; }));
+`;
+
+async function buildIndexOffThread({ path, resolveDriver, sql }: { path: string; resolveDriver: () => string; sql: string }): Promise<void> {
+  try {
+    await new Promise<void>((resolve, reject) => {
+      // SQLite still needs a write lock, but sorting existing spans does not occupy the host thread.
+      const worker = new Worker(INDEX_WORKER, { eval: true, workerData: { path, driver: resolveDriver(), sql } });
+      worker.once('error', reject);
+      worker.once('exit', code => {
+        if (code === 0) resolve();
+        else reject(new Error('SQLite index worker exited with code ' + code));
+      });
+    });
+  } catch {
+    // This index accelerates lookup. Queries can still run and a later open can retry.
+    createConsoleLogger({ prefix: '' }).warn({ message: 'Could not build the optional SQLite trace index.' });
+  }
+}
+
+export function adaptTraceDriver(db: TraceDriver, optional: { indexWorker?: { path: string; resolveDriver: () => string } } = {}) {
+  const settings = optional.indexWorker;
   return {
+    ...(settings === undefined ? {} : { buildIndex: ({ sql }: { sql: string }) => buildIndexOffThread({ ...settings, sql }) }),
     exec: ({ sql }) => { db.exec(sql); },
     run: ({ sql, params = [] }) => Number(db.prepare(sql).run(...params).changes),
     query: ({ sql, params = [] }) => db.prepare(sql).all(...params),

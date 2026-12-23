@@ -32,7 +32,8 @@ afterEach(() => { vi.unstubAllGlobals(); });
 describe("FormSubmissions states", () => {
   it("shows the load error alone when nothing has loaded", () => {
     const { container } = renderWith(controller({ submissions: null, error: "Could not load submissions." }));
-    expect(container.querySelector(".notice.error")?.textContent).toBe("Could not load submissions.");
+    expect(container.querySelector(".notice.error p")?.textContent).toBe("Could not load submissions.");
+    expect(screen.getByRole("button", { name: "Try again" })).not.toBeNull();
     expect(container.querySelector("table")).toBeNull();
   });
 

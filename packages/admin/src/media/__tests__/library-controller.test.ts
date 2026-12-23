@@ -7,7 +7,7 @@ import type { MediaAsset } from '../models.js';
 const image = { filename: 'photo.png', contentType: 'image/png', dataBase64: 'aA==' };
 const retryable = () => Object.assign(new Error('HTTP 503'), { retryable: true });
 afterEach(() => { vi.useRealTimers(); });
-async function seeded(): Promise<{ api: MediaApiPort; item: MediaAsset }> {
+async function seeded(): Promise<{ api: ReturnType<typeof createMemoryMediaApi>; item: MediaAsset }> {
   const api = createMemoryMediaApi({});
   const item = await api.upload(image);
   return { api, item };
@@ -247,7 +247,7 @@ describe('library controller writes', () => {
     const { api, item } = await seeded();
     const other = await api.upload(image);
     let finish!: () => void;
-    const trash = vi.fn<MediaApiPort['trash']>((required) =>
+    const trash = vi.fn<NonNullable<MediaApiPort['trash']>>((required) =>
       new Promise((resolve) => { finish = () => resolve({ ...item, ...required, status: 'trashed' }); }));
     const controller = createLibraryController({ api: { ...api, trash } });
     const first = controller.trash({ id: item.id });

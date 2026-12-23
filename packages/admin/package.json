@@ -36,6 +36,8 @@
       "./react/testing-kit": "browser",
       "./media": "universal",
       "./media/react": "browser",
+      "./media/react/media.css": "browser",
+      "./react/data-table.css": "browser",
       "./media/adapters/http": "universal",
       "./media/adapters/memory": "universal",
       "./media/conformance": "universal",
@@ -129,6 +131,9 @@
       "./screens/fs-files/use-native-folder-picker.hooks": "browser",
       "./screens/fs-files/use-folder-drop.hooks": "browser",
       "./screens/fs-files/folder-drop.rules": "browser",
+      "./screens/app-identity/AppIdentity": "browser",
+      "./screens/app-identity/rules": "universal",
+      "./screens/app-identity/hooks/use-app-identity.hooks": "browser",
       "./screens/workspace/Workspace": "browser",
       "./screens/workspace/rules": "browser",
       "./screens/workspace/hooks/workspace-port.hooks": "universal",
@@ -516,6 +521,10 @@
       "./screens/observability/hooks/recent-server-errors-dependencies.hooks": "universal",
       "./screens/observability/hooks/use-observability-status.hooks": "browser",
       "./screens/observability/hooks/use-recent-server-errors.hooks": "browser",
+      "./screens/observability/hooks/use-speed.hooks": "browser",
+      "./screens/observability/speed-rules": "browser",
+      "./screens/observability/speed-panel": "browser",
+      "./screens/observability/trace-port": "universal",
       "./screens/observability/hooks/use-queries-tab.hooks": "browser",
       "./screens/observability/hooks/use-observability-tab.hooks": "browser",
       "./screens/observability/hooks/use-recent-error-item.hooks": "browser",
@@ -618,6 +627,7 @@
       "./screens/menus/hooks/use-menu-editor.hooks": "browser",
       "./screens/menus/hooks/use-menu-editor-state.hooks": "browser",
       "./screens/menus/hooks/use-menu-editor-writes.hooks": "browser",
+      "./screens/themes/ThemeFileEditor": "browser",
       "./screens/menus/MenuEditor": "browser",
       "./screens/menus/menus-host-kit": "universal",
       "./screens/media/hooks/use-edit-media-modal.hooks": "browser",
@@ -839,6 +849,13 @@
         "src/react/components/RowMenu",
         "src/react/types.ts",
         "src/react/kit.tsx",
+        "src/react/components/truncated-table-value.tsx",
+        "src/react/hooks/use-overflow-title.ts",
+        "src/shell/hooks/use-content-refresh-subscription.hooks.ts",
+        "src/shell/lib/content-refresh-bus.ts",
+        "src/shell/lib/shell-failure-log.ts",
+        "src/shell/lib/shell-listeners.ts",
+        "src/shell/lib/version-conflict.ts",
         "src/shell/lib/merge-locale-overlays.ts",
         "src/shell/lib/viewer-time-zone.ts",
         "src/shell/lib/router.ts",
@@ -868,7 +885,8 @@
         "src/shell/components/AssistantDock/assistant-runtime-preferences.ts",
         "src/screens/skills/SkillInstallConfirmation.tsx",
         "src/screens/skills/skills-i18n.ts",
-        "src/screens/skills/skill-failure.ts"
+        "src/screens/skills/skill-failure.ts",
+        "src/screens/app-identity/rules.ts"
       ],
       "forbidden": {
         "universal": [
@@ -934,6 +952,9 @@
         "./screens/fs-files/use-native-folder-picker.hooks": "browser",
         "./screens/fs-files/use-folder-drop.hooks": "browser",
         "./screens/fs-files/folder-drop.rules": "browser",
+        "./screens/app-identity/AppIdentity": "browser",
+        "./screens/app-identity/rules": "universal",
+        "./screens/app-identity/hooks/use-app-identity.hooks": "browser",
         "./screens/workspace/Workspace": "browser",
         "./screens/workspace/rules": "browser",
         "./screens/workspace/hooks/workspace-port.hooks": "universal",
@@ -1126,6 +1147,10 @@
         "./screens/observability/hooks/use-observability-tab.hooks": "browser",
         "./screens/observability/hooks/use-recent-error-item.hooks": "browser",
         "./screens/observability/hooks/use-recent-server-errors.hooks": "browser",
+        "./screens/observability/hooks/use-speed.hooks": "browser",
+        "./screens/observability/speed-rules": "browser",
+        "./screens/observability/speed-panel": "browser",
+        "./screens/observability/trace-port": "universal",
         "./screens/observability/observability-i18n": "browser",
         "./screens/observability/observability-visuals": "browser",
         "./screens/observability/queries-panel": "browser",
@@ -1298,6 +1323,8 @@
     "./dist/screens/email/email.css",
     "./dist/screens/media/media.css",
     "./src/posts/*.css",
+    "./src/media/react/media.css",
+    "./src/react/data-table.css",
     "./src/shell/components/AssistantDock/dock.css"
   ],
   "main": "./dist/core/index.js",
@@ -1866,6 +1893,21 @@
       "types": "./dist/screens/fs-files/folder-drop.rules.d.ts",
       "import": "./dist/screens/fs-files/folder-drop.rules.js",
       "default": "./dist/screens/fs-files/folder-drop.rules.js"
+    },
+    "./screens/app-identity/AppIdentity": {
+      "types": "./dist/screens/app-identity/AppIdentity.d.ts",
+      "import": "./dist/screens/app-identity/AppIdentity.js",
+      "default": "./dist/screens/app-identity/AppIdentity.js"
+    },
+    "./screens/app-identity/rules": {
+      "types": "./dist/screens/app-identity/rules.d.ts",
+      "import": "./dist/screens/app-identity/rules.js",
+      "default": "./dist/screens/app-identity/rules.js"
+    },
+    "./screens/app-identity/hooks/use-app-identity.hooks": {
+      "types": "./dist/screens/app-identity/hooks/use-app-identity.hooks.d.ts",
+      "import": "./dist/screens/app-identity/hooks/use-app-identity.hooks.js",
+      "default": "./dist/screens/app-identity/hooks/use-app-identity.hooks.js"
     },
     "./screens/workspace/Workspace": {
       "types": "./dist/screens/workspace/Workspace.d.ts",
@@ -3770,6 +3812,26 @@
       "import": "./dist/screens/observability/hooks/use-recent-server-errors.hooks.js",
       "default": "./dist/screens/observability/hooks/use-recent-server-errors.hooks.js"
     },
+    "./screens/observability/hooks/use-speed.hooks": {
+      "types": "./dist/screens/observability/hooks/use-speed.hooks.d.ts",
+      "import": "./dist/screens/observability/hooks/use-speed.hooks.js",
+      "default": "./dist/screens/observability/hooks/use-speed.hooks.js"
+    },
+    "./screens/observability/speed-rules": {
+      "types": "./dist/screens/observability/speed-rules.d.ts",
+      "import": "./dist/screens/observability/speed-rules.js",
+      "default": "./dist/screens/observability/speed-rules.js"
+    },
+    "./screens/observability/speed-panel": {
+      "types": "./dist/screens/observability/speed-panel.d.ts",
+      "import": "./dist/screens/observability/speed-panel.js",
+      "default": "./dist/screens/observability/speed-panel.js"
+    },
+    "./screens/observability/trace-port": {
+      "types": "./dist/screens/observability/trace-port.d.ts",
+      "import": "./dist/screens/observability/trace-port.js",
+      "default": "./dist/screens/observability/trace-port.js"
+    },
     "./screens/observability/hooks/use-queries-tab.hooks": {
       "types": "./dist/screens/observability/hooks/use-queries-tab.hooks.d.ts",
       "import": "./dist/screens/observability/hooks/use-queries-tab.hooks.js",
@@ -4253,6 +4315,11 @@
       "import": "./dist/screens/menus/hooks/use-menu-editor-writes.hooks.js",
       "default": "./dist/screens/menus/hooks/use-menu-editor-writes.hooks.js"
     },
+    "./screens/themes/ThemeFileEditor": {
+      "types": "./dist/screens/themes/ThemeFileEditor.d.ts",
+      "import": "./dist/screens/themes/ThemeFileEditor.js",
+      "default": "./dist/screens/themes/ThemeFileEditor.js"
+    },
     "./screens/menus/MenuEditor": {
       "types": "./dist/screens/menus/MenuEditor.d.ts",
       "import": "./dist/screens/menus/MenuEditor.js",
@@ -4442,6 +4509,8 @@
     },
     "./screens/email/email.css": "./src/screens/email/email.css",
     "./screens/media/media.css": "./src/screens/media/media.css",
+    "./media/react/media.css": "./src/media/react/media.css",
+    "./react/data-table.css": "./src/react/data-table.css",
     "./screens/email/EmailProviderTab.hooks": {
       "types": "./dist/screens/email/EmailProviderTab.hooks.d.ts",
       "import": "./dist/screens/email/EmailProviderTab.hooks.js",
@@ -5503,6 +5572,15 @@
       ],
       "screens/observability/hooks/use-recent-server-errors.hooks": [
         "./dist/screens/observability/hooks/use-recent-server-errors.hooks.d.ts"
+      ],
+      "screens/observability/hooks/use-speed.hooks": [
+        "./dist/screens/observability/hooks/use-speed.hooks.d.ts"
+      ],
+      "screens/observability/speed-rules": [
+        "./dist/screens/observability/speed-rules.d.ts"
+      ],
+      "screens/observability/speed-panel": [
+        "./dist/screens/observability/speed-panel.d.ts"
       ],
       "screens/observability/hooks/use-queries-tab.hooks": [
         "./dist/screens/observability/hooks/use-queries-tab.hooks.d.ts"

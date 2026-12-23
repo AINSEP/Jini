@@ -60,7 +60,12 @@ export const CHAT_PANE_STYLES = `
   padding: 18px 22px 14px;
   border-bottom: 1px solid var(--jini-chat-border-soft);
 }
-.jini-chat-pane__heading { min-width: 0; }
+.jini-chat-pane__heading { flex: 1; min-width: 0; }
+.jini-chat-dock-header { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 8px 12px; border-bottom: 1px solid var(--jini-chat-border-soft); }
+.jini-chat-dock-header__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+.jini-chat-dock-header__button { display: grid; flex: none; place-items: center; width: 28px; height: 28px; padding: 0; color: var(--jini-chat-muted); background: transparent; border: 0; border-radius: var(--jini-chat-radius); cursor: pointer; }
+.jini-chat-dock-header__button:hover { color: var(--jini-chat-text-strong); background: var(--jini-chat-subtle); }
+.jini-chat-dock-header__button:focus-visible { outline: 2px solid var(--jini-chat-accent); outline-offset: 1px; }
 .jini-chat-pane__eyebrow {
   display: block;
   margin-bottom: 4px;
@@ -95,6 +100,33 @@ export const CHAT_PANE_STYLES = `
   overflow: hidden;
   overflow: clip;
 }
+/* The strip is an extra row. In the three-track grid it took the flexible one and pushed the body
+   over it, so a pane that shows it stacks as a column instead. */
+.jini-chat-pane:where(:has(> .jini-chat-plugin-usage)) { display: flex; flex-direction: column; }
+.jini-chat-pane > .jini-chat-pane__body { flex: 1 1 0; }
+.jini-chat-plugin-usage {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  font-size: 12px;
+  color: var(--jini-chat-muted);
+  background: var(--jini-chat-panel);
+  border-bottom: 1px solid var(--jini-chat-border-soft);
+}
+.jini-chat-plugin-usage__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  color: var(--jini-chat-text);
+  background: var(--jini-chat-subtle);
+  border: 1px solid var(--jini-chat-border);
+  border-radius: 12px;
+}
+.jini-chat-plugin-usage button { background: none; border: 0; color: inherit; cursor: pointer; padding: 0 2px; font-size: 16px; }
 .jini-chat-pane .jini-message-list {
   height: 100%;
   overflow-y: auto;
@@ -232,9 +264,16 @@ export const CHAT_PANE_STYLES = `
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   /* User bubbles share this style at every nesting depth, regardless of message length. */
-  background: var(--jini-chat-user-bubble, #1a1b1c);
-  color: var(--jini-chat-user-bubble-ink, #fff);
+  background: var(--jini-chat-user-bubble, var(--jini-chat-text));
+  color: var(--jini-chat-user-bubble-ink, var(--jini-chat-user-bubble-contrast, var(--jini-chat-bg)));
   border-radius: 12px 12px 3px 12px;
+}
+/* A host that supplies only the fill still needs readable ink. With no fill override this
+   custom property is invalid, so the built-in inverse palette still follows the pane theme. */
+@supports (color: contrast-color(black)) {
+  .jini-chat-pane .jini-message-user .jini-message-content {
+    --jini-chat-user-bubble-contrast: contrast-color(var(--jini-chat-user-bubble));
+  }
 }
 .jini-chat-pane .jini-message-user .jini-message-attachments {
   display: flex;
@@ -343,24 +382,19 @@ export const CHAT_PANE_STYLES = `
 }
 .jini-chat-pane .jini-message-queue-action:disabled { opacity: .45; cursor: default; }
 /*
- * Per-message action row (MessageRow.tsx's 'CopyMessageButton', Icon.tsx's 'copy' glyph): quiet,
- * icon-only, always present rather than a hover-only reveal, so keyboard and touch users get the
- * same access a mouse hover would give. The assistant variant carries a thin left rail (its own
- * left border) to read as attached to the turn above it without repeating that message's own
- * chrome; the user variant skips the rail and instead mirrors its bubble's own right alignment.
- * Copy is the only live button today — 'jini-message-actions--assistant' is an intentional
- * extension seam, not the finished row; see that row's own call-site comment in MessageRow.tsx.
+ * Keep copy and fork visible for keyboard and touch users. Finished replies already end
+ * in a row of controls, so they need less space before the next message.
  */
+.jini-chat-pane .jini-message-assistant[data-finished] {
+  margin-bottom: var(--jini-space-2, 8px);
+}
 .jini-chat-pane .jini-message-actions {
   display: flex;
   align-items: center;
   gap: 2px;
-  margin-top: 6px;
+  margin-top: var(--jini-space-1, 4px);
 }
-.jini-chat-pane .jini-message-actions--assistant {
-  padding-left: 8px;
-  border-left: 2px solid var(--jini-chat-border-soft);
-}
+.jini-chat-pane .jini-message-actions:empty { display: none; }
 .jini-chat-pane .jini-message-actions--user { justify-content: flex-end; }
 .jini-chat-pane .jini-message-notice { align-self: flex-end; font-size: 12px; color: var(--jini-chat-danger, #e5484d); }
 .jini-chat-pane .jini-message-action-btn {
@@ -370,13 +404,13 @@ export const CHAT_PANE_STYLES = `
   width: 24px;
   height: 24px;
   padding: 0;
-  color: var(--jini-chat-faint);
+  color: var(--jini-chat-text);
   background: none;
   border: 0;
   border-radius: 6px;
   cursor: pointer;
 }
-.jini-chat-pane .jini-message-action-btn:hover { color: var(--jini-chat-muted); background: var(--jini-chat-subtle); }
+.jini-chat-pane .jini-message-action-btn:hover { color: var(--jini-chat-text-strong); background: var(--jini-chat-subtle); }
 .jini-chat-pane .jini-message-action-btn:focus-visible { outline: 2px solid var(--jini-chat-accent); outline-offset: 1px; }
 .jini-chat-pane .jini-continue-notices { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .jini-chat-pane .jini-continue-notices__btn {
@@ -407,7 +441,7 @@ export const CHAT_PANE_STYLES = `
   left: 0;
   z-index: 4;
   padding: 0 16px 14px;
-  background: linear-gradient(to bottom, transparent, var(--jini-chat-bg) 22px);
+  background: linear-gradient(to bottom, transparent, var(--jini-chat-composer-fade, var(--jini-chat-bg)) 22px);
 }
 .jini-chat-pane__suggestions {
   display: flex;
@@ -601,6 +635,25 @@ export const CHAT_PANE_STYLES = `
 .jini-chat-pane .jini-composer-leading > * {
   flex: none;
   min-width: max-content;
+}
+/* A pinned to-do card needs more than the one row above, which cut its list off and kept its text on
+   one line. Only while a card is there: chips keep their look, the card takes a full row of its own
+   and wraps, and its list scrolls under a head that stays in view. */
+.jini-chat-pane .jini-composer-leading:has(.op-todo) {
+  --jini-chat-todo-list-max-height: none;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  row-gap: 6px;
+  max-height: min(240px, 40dvh);
+  overflow-y: auto;
+}
+.jini-chat-pane .jini-composer-leading > :is(.op-todo, :has(.op-todo)) {
+  flex: 1 0 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.jini-chat-pane .jini-composer-leading .op-todo .accordion-collapsible.open {
+  max-height: min(144px, 24dvh);
 }
 @media (prefers-reduced-motion: reduce) {
   .jini-chat-pane .jini-composer-leading { transition: none; }
@@ -892,6 +945,21 @@ export const CHAT_PANE_STYLES = `
   box-shadow: inset 3px 0 0 var(--jini-chat-accent);
 }
 .jini-chat-pane .jini-composer-discovery-item small { color: var(--jini-chat-muted); }
+.jini-chat-pane .jini-composer-discovery-item.jini-composer-plus-row { flex-direction: row; align-items: center; gap: 8px; }
+.jini-chat-pane .jini-composer-plus-rows { display: flex; flex-direction: column; gap: 2px; padding-inline-start: 12px; }
+.jini-chat-pane .jini-composer-plus-row-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.jini-chat-pane .jini-composer-plus-switch {
+  flex: none;
+  width: 26px;
+  height: 14px;
+  border: 1px solid var(--jini-chat-border);
+  border-radius: 999px;
+  background: radial-gradient(circle at 6px 50%, var(--jini-chat-muted) 4px, transparent 5px);
+}
+.jini-chat-pane .jini-composer-plus-switch[data-on='true'] {
+  border-color: var(--jini-chat-accent);
+  background: radial-gradient(circle at 18px 50%, var(--jini-chat-accent) 4px, transparent 5px);
+}
 /* The full description used to print under every row unconditionally, which is why the palette
    grew to dozens of multi-line rows on a bare "/" — kept in the accessibility tree at rest (never
    'display: none', which most screen readers drop from that tree) so 'aria-describedby' keeps
@@ -1033,6 +1101,10 @@ export const CHAT_PANE_STYLES = `
 .jini-composer-spinner,
 .jini-runtime-spinner,
 .jini-icon-spin { animation: jini-chat-spin .8s linear infinite; }
+.jini-runtime-loading { flex: none; color: var(--jini-chat-text); }
+@media (prefers-reduced-motion: reduce) {
+  .jini-runtime-spinner, .jini-runtime-loading { animation: none; }
+}
 @keyframes jini-chat-spin { to { transform: rotate(360deg); } }
 /* The model/effort cluster sits at the trailing edge beside send (owner, 2026-10-18); the "+"
    stays at the start. The auto margin takes the free space, and gives it back first when a narrow
@@ -1076,8 +1148,9 @@ export const CHAT_PANE_STYLES = `
   width: 28px;
   height: 28px;
   padding: 0;
-  color: var(--jini-chat-panel);
-  background: var(--jini-chat-accent);
+  /* A host may set --jini-chat-send-fill and --jini-chat-send-ink apart from the accent. */
+  color: var(--jini-chat-send-ink, var(--jini-chat-panel));
+  background: var(--jini-chat-send-fill, var(--jini-chat-accent));
   border: 0;
   border-radius: 999px;
   cursor: pointer;
@@ -1085,7 +1158,7 @@ export const CHAT_PANE_STYLES = `
 }
 .jini-chat-pane .jini-composer-send:focus-visible { outline: 2px solid var(--jini-chat-accent); outline-offset: 2px; }
 .jini-chat-pane .jini-composer-send--send:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--jini-chat-accent) 84%, var(--jini-chat-text-strong));
+  background: color-mix(in srgb, var(--jini-chat-send-fill, var(--jini-chat-accent)) 84%, var(--jini-chat-text-strong));
 }
 /* Nothing to send yet: the icon alone, in the theme's faint ink, so an empty composer carries no
    filled shape at all. */
@@ -1362,12 +1435,20 @@ export const CHAT_PANE_STYLES = `
   white-space: nowrap;
 }
 .jini-runtime-dropup {
+  /* Local covers scroll away to reveal a shadow only at edges with more choices. */
+  --dropup-surface: var(--jini-chat-popover-bg, var(--jini-chat-panel));
+  --dropup-shadow: color-mix(in srgb, var(--jini-chat-text) 18%, transparent);
   display: flex;
   flex-direction: column;
   gap: 1px;
   padding: 4px;
   color: var(--jini-chat-text);
-  background: var(--jini-chat-panel);
+  background:
+    linear-gradient(var(--dropup-surface) 50%, transparent) top / 100% 24px no-repeat local,
+    linear-gradient(transparent, var(--dropup-surface) 50%) bottom / 100% 24px no-repeat local,
+    linear-gradient(var(--dropup-shadow), transparent) top / 100% 10px no-repeat scroll,
+    linear-gradient(transparent, var(--dropup-shadow)) bottom / 100% 10px no-repeat scroll,
+    var(--dropup-surface);
   border: 1px solid var(--jini-chat-border);
   border-radius: 10px;
   box-shadow: var(--jini-chat-popover-shadow, 0 18px 46px rgba(13, 12, 10, .15), 0 2px 8px rgba(13, 12, 10, .06));
@@ -1664,7 +1745,8 @@ export const CHAT_PANE_STYLES = `
 .jini-chat-pane .jini-op-status { display: inline-flex; flex-shrink: 0; }
 .jini-chat-pane .jini-op-status-ok { color: #4e875f; }
 .jini-chat-pane .op-status-error { color: var(--danger); }
-.jini-chat-pane .jini-op-status-retried { color: var(--jini-chat-muted); }
+.jini-chat-pane .jini-op-status-retried,
+.jini-chat-pane .jini-op-status-unknown { color: var(--jini-chat-muted); }
 .jini-chat-pane .jini-op-status-running { color: var(--jini-chat-accent); }
 /* The name truncates before the target does (owner bug 11-01: "Content Read Content…" squeezed the
    target out — the target was flex: 1 with a 0 basis beside a name that would not shrink). A generic
@@ -1725,6 +1807,17 @@ export const CHAT_PANE_STYLES = `
 }
 /* The "Waiting for the result or answer…" / "Finished with no output." line in an expanded tool row (ToolCard.tsx's ToolCallDetail). */
 .jini-chat-pane .jini-op-detail-note { margin: 0; font-size: 12px; color: var(--jini-chat-muted); }
+.jini-chat-pane .jini-op-retry-call {
+  margin-top: 4px;
+  border: 1px solid var(--jini-chat-border-strong);
+  border-radius: 6px;
+  background: var(--jini-chat-panel);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
 .jini-chat-pane .jini-op-open {
   border: 1px solid var(--jini-chat-border-strong);
   border-radius: 6px;
@@ -1840,7 +1933,7 @@ export const CHAT_PANE_STYLES = `
   display: flex;
   justify-content: flex-end;
   padding: 3px;
-  background: var(--jini-chat-subtle);
+  background: var(--jini-chat-code-toolbar-bg, var(--jini-chat-subtle));
   border: 1px solid var(--jini-chat-border);
   border-bottom: 0;
   border-radius: 8px 8px 0 0;
@@ -2211,4 +2304,31 @@ ${DATA_TABLE_STYLES}
 .jini-folder-chips svg, .jini-folder-chips button { flex-shrink: 0; }
 .jini-folder-chips__remove { display: inline-flex; padding: 4px; background: transparent; border: 0; color: inherit; cursor: pointer; }
 .jini-folder-chips button:focus-visible { outline: 2px solid var(--jini-chat-accent); outline-offset: 2px; }
+/* Approval cards: a usable card without reference.css. Zero specificity, so that sheet and any
+   host rule always win. */
+:where(.jini-chat-pane .jini-approval-card) {
+  min-width: 0;
+  padding: var(--jini-chat-approval-card-padding, 0.75rem);
+  color: var(--jini-chat-approval-card-color, var(--jini-chat-text));
+  background: var(--jini-chat-approval-card-background, var(--jini-chat-panel));
+  border: 1px solid var(--jini-chat-border);
+  border-inline-start: 2px solid var(--jini-chat-approval-card-accent, var(--jini-chat-accent));
+  border-radius: var(--jini-chat-radius);
+}
+:where(.jini-chat-pane .jini-approval-card) :where(p, dl) { margin-block: 0.25rem; }
+:where(.jini-chat-pane .jini-approval-card dl > div) { display: flex; flex-wrap: wrap; column-gap: 0.5rem; }
+:where(.jini-chat-pane .jini-approval-card dt)::after { content: ':'; }
+:where(.jini-chat-pane .jini-approval-card dd) { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+:where(.jini-chat-pane .jini-approval-title) { font-weight: 600; }
+:where(.jini-chat-pane .jini-approval-items) { list-style: none; margin-block: 0.5rem; padding: 0; }
+:where(.jini-chat-pane .jini-approval-item, .jini-chat-pane .jini-approval-actions) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--jini-chat-approval-card-gap, 0.5rem);
+}
+:where(.jini-chat-pane .jini-approval-item) { padding-block: 0.5rem; }
+:where(.jini-chat-pane .jini-approval-item > div) { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+:where(.jini-chat-pane .jini-approval-item + .jini-approval-item) { border-block-start: 1px solid var(--jini-chat-border-soft); }
+:where(.jini-chat-pane .jini-approval-receipt) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 `;

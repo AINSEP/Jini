@@ -205,3 +205,11 @@ it('keeps the typed extension cause ahead of later generic status text', () => {
   expect(result?.reason).toContain('Denied');
   expect(JSON.stringify(result)).not.toContain('private-key');
 });
+
+it("adds no 'no cause' card to a failed turn whose run already says why it ended", async () => {
+  const h = harness();
+  await h.transport.reattachRun("run", h.sink);
+  h.emit().onError(new Error(""));
+  h.emit().onDone([{ kind: "status", code: "max_tool_turns", label: "Tool step limit reached" }]);
+  expect(h.completed[0]).toEqual([{ kind: "status", code: "max_tool_turns", label: "Tool step limit reached" }]);
+});

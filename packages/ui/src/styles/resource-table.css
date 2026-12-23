@@ -1,0 +1,49 @@
+/* Default look for `ResourceTable`, at zero specificity so host rules win. */
+:where(.jini-resources-table) {
+  inline-size: 100%;
+  border-collapse: collapse;
+  color: var(--jini-text, inherit);
+  font-size: var(--jini-font-size-sm, 0.875em);
+}
+:where(.jini-resources-table th, .jini-resources-table td) {
+  padding: var(--jini-space-2, 0.5rem);
+  border-block-end: var(--jini-border-width, 1px) solid var(--jini-border-soft, ButtonBorder);
+  text-align: start;
+  vertical-align: baseline;
+}
+:where(.jini-resources-table thead th) { color: var(--jini-text-muted, inherit); font-weight: var(--jini-font-weight-medium, 500); }
+:where(.jini-resources-table th.jini-resources-table__num, .jini-resources-table td.jini-resources-table__num) {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+:where(.jini-resources-table__group) { background: var(--jini-bg-subtle, transparent); font-weight: var(--jini-font-weight-semibold, 600); }
+:where(.jini-resources-table__warning) { color: var(--jini-warning, inherit); }
+:where(.jini-resources-table__process) { overflow-wrap: anywhere; }
+:where(.jini-resources-table__role) { margin-inline-start: var(--jini-space-2, 0.5rem); color: var(--jini-text-muted, inherit); font-size: var(--jini-font-size-xs, 0.85em); }
+:where(.jini-resources-table__action) { text-align: end; }
+:where(.jini-resources-table__action button) {
+  padding: var(--jini-space-1, 0.25rem) var(--jini-space-3, 0.75rem);
+  border: var(--jini-border-width, 1px) solid var(--jini-border, currentColor);
+  border-radius: var(--jini-radius-sm, 0.375rem);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+:where(.jini-resources-table__action button):disabled { cursor: default; opacity: 0.6; }
+:where(.jini-resources-table__action button):focus-visible { outline: 2px solid var(--jini-primary, currentColor); outline-offset: 2px; }
+/* Text for screen readers only: the caption, the actions heading and "unavailable". */
+:where(.jini-resources-table__hidden) {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* Narrow screens: tighter cells, and the process name gives way to the figures. */
+@media (max-width: 30rem) {
+  :where(.jini-resources-table th, .jini-resources-table td) { padding-inline: var(--jini-space-1, 0.25rem); }
+  :where(.jini-resources-table__role) { display: block; margin-inline-start: 0; }
+}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { contextContinueLevel, latestInputTokens, toolTurnCapMessageId } from '../continue-notices.js';
+import { parseUsageEvent } from '../run-events/entry.js';
 import type { ChatMessage } from '../messages.js';
 
 const usage = (inputTokens: number) => ({ kind: 'usage' as const, inputTokens });
@@ -39,4 +40,9 @@ describe('toolTurnCapMessageId', () => {
     expect(toolTurnCapMessageId({ messages: [{ id: 'n', role: 'assistant', content: '', runStatus: 'succeeded' }] })).toBeNull();
     expect(toolTurnCapMessageId({ messages: [capped('succeeded'), { id: 'u', role: 'user', content: 'go' }] })).toBeNull();
   });
+});
+
+it('reads the context size from the last model call of a reply, not the sum of its calls', () => {
+  const event = parseUsageEvent({ payload: { type: 'usage', usage: { input_tokens: 260_000 }, lastCallInputTokens: 140_000 } });
+  expect(latestInputTokens({ messages: [{ id: 'a', role: 'assistant', content: '', events: [event] }] })).toBe(140_000);
 });

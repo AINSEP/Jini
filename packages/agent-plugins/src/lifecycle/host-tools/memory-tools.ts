@@ -3,6 +3,7 @@ import { arg, defineTool, buildDomainRegistrations, indexCatalogById, requireInp
   type AgentToolDefinition, type AgentToolSideEffect, type ToolHandler, type ToolMetadataById, type ToolRegistration } from "@jini-ai/core";
 import type { PluginMemory } from "../../../core/persistent-state.js";
 import type { AgentPluginHostToolPorts, ApplyHostToolApprovalPolicy } from "./ports.js";
+import type { AgentPluginScopeContext } from "./scope.js";
 
 /** List this plugin's learned entries, or read one; only an absent file becomes exists:false.
  * Containment, permission and other filesystem errors still propagate from the storage owner.
@@ -24,7 +25,7 @@ interface Identity { readonly id: string; readonly pluginId: string; readonly ar
 export function buildPluginMemoryRegistrations(required: {
   withExtensionApprovalPolicy: ApplyHostToolApprovalPolicy;
   sources: readonly Identity[]; workspaceId: string; ports: Pick<AgentPluginHostToolPorts, "memory" | "permissions" | "metadata">;
-  gate: { isCallable(plugin: { pluginId: string; archiveDigest: string }): Promise<boolean> };
+  gate: { isCallable(plugin: { pluginId: string; archiveDigest: string }, context?: AgentPluginScopeContext): Promise<boolean> };
 }, _optional: {} = {}): ToolRegistration[] {
   const { withExtensionApprovalPolicy } = required;
   const catalog: AgentToolDefinition[] = [];
@@ -55,7 +56,7 @@ export function buildPluginMemoryRegistrations(required: {
     const owner = owners.get(registration.descriptor.id)!;
     const policy = registration.policy;
     return withExtensionApprovalPolicy({ registration: { ...registration, policy: { authorize: async ctx =>
-      (await required.gate.isCallable(owner)) ? policy.authorize(ctx) : "deny" } },
+      (await required.gate.isCallable(owner, ctx)) ? policy.authorize(ctx) : "deny" } },
       family: approvalFamilies.get(registration.descriptor.id)! });
   });
 }

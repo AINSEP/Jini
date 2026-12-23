@@ -30,6 +30,8 @@ export interface ConnectorToolDeps {
   readonly installer: ConnectorInstaller;
   /** Host-owned human confirmation transport for the prepared connector. */
   readonly askHuman?: ApprovalSteps<unknown, ConnectorApprovalPreview>['askHuman'];
+  /** The installer's plain-http rule, so the tool accepts the same typed addresses as the page. */
+  readonly allowPlainHttp?: (input: { url: string }) => boolean;
   /** Deliver a private sign-in link directly to the human through the host UI. */
   readonly deliverAuthUrl?: (required: { ctx: ToolExecutionContext; serverId: string; authUrl: string }, options: ToolExecutionOptions) => Promise<void>;
 }
@@ -43,7 +45,7 @@ export interface ConnectorToolView {
   readonly version: string;
   readonly transport: 'remote' | 'local';
   readonly url: string | null;
-  readonly auth: 'oauth' | 'headers' | 'none';
+  readonly auth: 'oauth' | 'headers' | 'none' | 'unknown';
   readonly requiredHeaders: readonly string[];
   readonly verifiedPublisher: boolean;
   readonly source: ConnectorListing['source'];
@@ -121,13 +123,16 @@ type ApprovedConnectorTarget =
   | { readonly listing: ConnectorListing; readonly catalogId: string }
   | { readonly listing: ConnectorListing; readonly url: string };
 
-async function prepareTarget(catalog: ConnectorCatalogPort, input: unknown): Promise<ApprovedConnectorTarget> {
+async function prepareTarget(
+  { catalog, allowPlainHttp }: Pick<ConnectorToolDeps, 'catalog' | 'allowPlainHttp'>,
+  input: unknown,
+): Promise<ApprovedConnectorTarget> {
   const record = requireInputRecord({ input });
   const id = optionalString({ input: record, key: 'id' });
   const url = optionalString({ input: record, key: 'url' });
   // Keep the same normalized URL for both the preview and the eventual request.
   if (id === undefined && url !== undefined) {
-    const listing = connectorListingFromUrl({ url });
+    const listing = connectorListingFromUrl({ url }, { allowPlainHttp: allowPlainHttp?.({ url: url.trim() }) === true });
     return { listing, url: listing.remoteUrl ?? url };
   }
   if (id === undefined || url !== undefined) {
@@ -179,11 +184,14 @@ const APPROVAL_REFUSAL_CODES = {
  * @throws {ConnectorError} `CONNECTOR_NOT_FOUND` when the id is not in the catalog.
  * @complexity O(catalog lookup) plus the installer's own work.
  */
-export function connectConnectorHandler({ catalog, installer, askHuman, deliverAuthUrl }: ConnectorToolDeps, _optional = {}): ToolHandler {
+export function connectConnectorHandler(
+  { catalog, installer, askHuman, deliverAuthUrl, allowPlainHttp }: ConnectorToolDeps,
+  _optional = {},
+): ToolHandler {
   return createApprovalHandler<ApprovedConnectorTarget, ConnectorApprovalPreview>({
     async prepare({ ctx }) {
       try {
-        return await prepareTarget(catalog, ctx.input);
+        return await prepareTarget({ catalog, ...(allowPlainHttp === undefined ? {} : { allowPlainHttp }) }, ctx.input);
       } finally {
         // The catalog read can outlive the caller's cancellation.
         checkInstallCancellation(ctx.signal);
@@ -216,6 +224,26 @@ export function connectConnectorHandler({ catalog, installer, askHuman, deliverA
 }
 
 /**
+ * `list_connectors` — the stored connections with the same status and reason the page shows.
+ *
+ * @complexity O(installed).
+ */
+export function listConnectorsHandler({ installer }: ConnectorToolDeps, _optional = {}): ToolHandler {
+  return async () => ({
+    connectors: (await installer.list()).map((row) => ({
+      id: row.id,
+      title: row.title,
+      transport: row.transport,
+      url: displayConnectorEndpoint({ url: row.url ?? undefined }) ?? null,
+      auth: row.auth,
+      status: row.status,
+      ...(row.reason === undefined ? {} : { reason: row.reason }),
+      ...(row.code === undefined ? {} : { code: row.code }),
+    })),
+  });
+}
+
+/**
  * @returns Handlers keyed by tool id, matching `./agent-tools.ts`.
  * @complexity O(1).
  */
@@ -223,5 +251,6 @@ export function createConnectorToolHandlers(deps: ConnectorToolDeps): Record<str
   return {
     find_connector: findConnectorHandler(deps),
     connect_connector: connectConnectorHandler(deps),
+    list_connectors: listConnectorsHandler(deps),
   };
 }

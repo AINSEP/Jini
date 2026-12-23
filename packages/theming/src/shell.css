@@ -1,0 +1,212 @@
+/*
+ * The frame a theme can give the admin shell and assistant dock: a picture behind the page,
+ * frosted panels with gaps between them, and a pill navigation with a separate top bar.
+ *
+ * Load it after Jini's admin and dock styles. Nothing here matches until `applyThemeLook` marks
+ * the root element, so a theme without frame tokens, pictures or layout looks as it always did:
+ *
+ *   data-shell             the theme asks for a frame; without a picture the page is a soft gradient
+ *   data-backdrop          it has a picture (--canvas-image)
+ *   data-nav="pill"        the collapsed sidebar floats as a pill (pass railDefaultCollapsed)
+ *   data-topbar="separate" the top bar is its own pill above the page
+ *
+ * Theme tokens, each optional (the clamps keep a theme from making the page unusable):
+ *   --shell-tint, --shell-opacity, --shell-blur, --shell-saturate, --shell-brightness,
+ *   --shell-gap, --shell-inset-block, --shell-inset-inline, --shell-radius, --shell-border,
+ *   --shell-shadow, --float-tint, --float-opacity, --card-sheen, --nav-pill-ink,
+ *   --canvas-from, --canvas-to, --canvas-glow (the gradient; each is --bg when unset)
+ *
+ * `themeLook` hands each theme token to this sheet as --jini-theming-<name>, so that is the name read here.
+ */
+:root:root[data-shell] {
+  --jini-theming-look-filter: blur(clamp(0px, var(--jini-theming-shell-blur, 0px), 40px))
+    saturate(clamp(0.5, var(--jini-theming-shell-saturate, 1), 2)) brightness(clamp(0.4, var(--jini-theming-shell-brightness, 1), 1.5));
+  --jini-theming-look-float-filter: var(--jini-theming-look-filter);
+  --jini-theming-look-gap: clamp(0px, var(--jini-theming-shell-gap, 0px), 40px);
+  --jini-theming-look-edge-block: clamp(0px, var(--jini-theming-shell-inset-block, var(--jini-theming-look-gap)), 64px);
+  --jini-theming-look-edge-inline: clamp(0px, var(--jini-theming-shell-inset-inline, var(--jini-theming-look-gap)), 160px);
+  --jini-theming-look-corner: clamp(0px, var(--jini-theming-shell-radius, 0px), 32px);
+  --jini-theming-look-float-fill: color-mix(in srgb, var(--jini-theming-float-tint, var(--jini-theming-surface)) var(--jini-theming-float-opacity, 100%), transparent);
+  --jini-theming-look-canvas: radial-gradient(120% 90% at 12% 0%, var(--jini-theming-canvas-glow, var(--jini-theming-bg)), transparent 62%),
+    linear-gradient(160deg, var(--jini-theming-canvas-from, var(--jini-theming-bg)), var(--jini-theming-canvas-to, var(--jini-theming-bg)));
+  --jini-theming-look-app-bg: var(--jini-theming-canvas-image, var(--jini-theming-look-canvas)) center / cover no-repeat fixed var(--jini-theming-bg);
+  --jini-theming-look-shell-bg: color-mix(in srgb, var(--jini-theming-shell-tint, var(--jini-theming-bg)) var(--jini-theming-shell-opacity, 100%), transparent);
+  --jini-theme-app-bg: var(--jini-theming-look-app-bg);
+  --jini-theme-shell-bg: var(--jini-theming-look-shell-bg);
+  --jini-theme-chat-panel: transparent;
+  --jini-chat-popover-bg: var(--jini-theming-look-float-fill);
+  --jini-chat-composer-fade: var(--jini-theming-look-float-fill);
+}
+
+/* The shorthand fixes only its last layer; the gradient has two. */
+:root[data-shell] body { background: var(--jini-theming-look-app-bg); background-attachment: fixed; }
+
+:root:root[data-shell] .jini-admin-layout {
+  gap: var(--jini-theming-look-gap);
+  padding: var(--jini-theming-look-edge-block) var(--jini-theming-look-edge-inline);
+  background: none;
+}
+
+:root:root[data-shell] :is(.cms-nav, .jini-admin-main-col, .admin-chat-dock:not(.is-page)) {
+  border: 1px solid var(--jini-theming-shell-border, var(--jini-theming-look-shell-bg));
+  border-radius: var(--jini-theming-look-corner);
+  box-shadow: var(--jini-theming-shell-shadow, none);
+}
+
+/* A see-through --nav-bg is laid over the panel colour, so navigation can be paler than the page. */
+:root:root[data-shell] .cms-nav {
+  height: auto;
+  background: linear-gradient(var(--jini-theming-nav-bg), var(--jini-theming-nav-bg)), var(--jini-theming-look-shell-bg);
+  -webkit-backdrop-filter: var(--jini-theming-look-filter);
+  backdrop-filter: var(--jini-theming-look-filter);
+}
+
+/* The page and the dock are frosted on a layer behind them: a filter on the box itself would
+   become the containing block of the fixed dialogs and menus inside it. */
+:root:root[data-shell] .jini-admin-main-col { position: relative; overflow: clip; background: none; }
+:root:root[data-shell] .admin-chat-dock { background: none; }
+:root:root[data-shell] :is(.jini-admin-main-col, .admin-chat-dock:not(.is-page))::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: var(--jini-theming-look-shell-bg);
+  -webkit-backdrop-filter: var(--jini-theming-look-filter);
+  backdrop-filter: var(--jini-theming-look-filter);
+}
+:root:root[data-shell] .jini-admin-topbar { background: none; }
+
+:root:root[data-shell] :is(.dash-panel, .jini-site-card, .list-table, .jini-appearance-card, .jini-ui-settings-section-card) {
+  background-image: linear-gradient(var(--jini-theming-card-sheen, transparent), transparent);
+}
+
+/* Dialogs, menus and pickers float above the panels, so they are nearly solid. */
+:root:root[data-shell] :is(dialog, [role="dialog"], [role="menu"], [role="listbox"], [role="tooltip"], .settings-dialog,
+  .jini-ui-select-panel, .jini-conv-menu, .jini-runtime-popover, .jini-runtime-dropup, .jini-tooltip-layer,
+  .cms-tooltip-portal, .jini-admin-skip-link, .jini-chart-tooltip) {
+  --surface: var(--jini-theming-look-float-fill);
+  --jini-surface: var(--jini-theming-look-float-fill);
+  --jini-bg-panel: var(--jini-theming-look-float-fill);
+  --jini-bg-elevated: var(--jini-theming-look-float-fill);
+  --jini-panel-bg: var(--jini-theming-look-float-fill);
+  --jini-chat-panel: var(--jini-theming-look-float-fill);
+  --jini-chart-surface: var(--jini-theming-look-float-fill);
+}
+:root:root[data-shell] :is(dialog[open], [role="menu"], .settings-dialog, .jini-ui-select-panel, .jini-conv-menu,
+  .jini-runtime-popover, .jini-runtime-dropup) {
+  -webkit-backdrop-filter: var(--jini-theming-look-float-filter);
+  backdrop-filter: var(--jini-theming-look-float-filter);
+}
+
+@media (max-width: 1200px) {
+  :root:root[data-shell] {
+    --jini-theming-look-gap: clamp(0px, var(--jini-theming-shell-gap, 0px), 14px);
+    --jini-theming-look-edge-block: clamp(0px, var(--jini-theming-shell-inset-block, var(--jini-theming-look-gap)), 14px);
+    --jini-theming-look-edge-inline: clamp(0px, var(--jini-theming-shell-inset-inline, var(--jini-theming-look-gap)), 14px);
+  }
+}
+
+@media (max-width: 900px) {
+  :root:root[data-shell] {
+    --jini-theming-look-gap: clamp(0px, var(--jini-theming-shell-gap, 0px), 6px);
+    --jini-theming-look-corner: clamp(0px, var(--jini-theming-shell-radius, 0px), 18px);
+  }
+  /* Here the sidebar is a drawer over the page. */
+  :root:root[data-shell] .cms-nav {
+    background: var(--jini-theming-look-float-fill);
+    -webkit-backdrop-filter: var(--jini-theming-look-float-filter);
+    backdrop-filter: var(--jini-theming-look-float-filter);
+  }
+}
+
+@media (max-width: 640px) {
+  /* The dock covers the page on a phone. */
+  :root:root[data-shell] .admin-chat-dock:not(.is-page)::before { background: var(--jini-theming-look-float-fill); }
+}
+
+@media (min-width: 901px) {
+  :root:root[data-nav="pill"] .cms-nav.is-rail {
+    --jini-theming-pill-item: clamp(28px, 4vh, 40px);
+    align-self: center;
+    width: calc(var(--jini-theming-pill-item) + 18px);
+    max-height: 100%;
+    padding: 8px;
+    border-radius: 999px;
+    scrollbar-width: none;
+  }
+  :root:root[data-nav="pill"] .cms-nav.is-rail .cms-item {
+    flex: none;
+    width: var(--jini-theming-pill-item);
+    height: var(--jini-theming-pill-item);
+    padding: 0;
+    justify-content: center;
+    border-radius: 50%;
+  }
+  :root:root[data-nav="pill"] .cms-nav.is-rail .cms-item > :is(i, svg) { color: inherit; }
+  :root:root[data-nav="pill"] .cms-nav.is-rail .cms-item.active {
+    background: var(--jini-theming-highlight);
+    color: var(--jini-theming-nav-pill-ink, var(--jini-theming-highlight-ink));
+  }
+  :root:root[data-nav="pill"] .cms-nav.is-rail .cms-item.active::before { display: none; }
+  :root:root[data-nav="pill"] .cms-nav.is-rail .cms-group { margin: 5px 10px; background: var(--jini-theming-border-strong); }
+  :root:root[data-nav="pill"] .cms-nav.is-rail .cms-foot { margin: 0; padding: 0; }
+
+  :root:root[data-topbar="separate"] .jini-admin-main-col {
+    --jini-theming-look-bar: 46px;
+    gap: var(--jini-theming-look-gap);
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  :root:root[data-topbar="separate"] .jini-admin-main-col::before {
+    top: calc(var(--jini-theming-look-bar) + var(--jini-theming-look-gap));
+    border-radius: var(--jini-theming-look-corner);
+  }
+  :root:root[data-topbar="separate"] :is(.jini-admin-content, .jini-admin-topbar) {
+    border: 1px solid var(--jini-theming-shell-border, var(--jini-theming-look-shell-bg));
+    border-radius: var(--jini-theming-look-corner);
+    box-shadow: var(--jini-theming-shell-shadow, none);
+  }
+  :root:root[data-topbar="separate"] .jini-admin-topbar {
+    position: relative;
+    z-index: 1;
+    height: var(--jini-theming-look-bar);
+    padding-inline: 14px;
+    border-radius: 999px;
+  }
+  :root:root[data-topbar="separate"] .jini-admin-topbar::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    background: var(--jini-theming-look-shell-bg);
+    -webkit-backdrop-filter: var(--jini-theming-look-filter);
+    backdrop-filter: var(--jini-theming-look-filter);
+  }
+}
+
+/* Solid panels and no picture for readers who ask for less transparency or more contrast, and for
+   browsers that cannot blur what is behind a panel. */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root:root[data-shell] {
+    --jini-theming-look-filter: none;
+    --jini-theming-look-float-filter: none;
+    --jini-theming-look-float-fill: var(--jini-theming-float-tint, var(--jini-theming-surface));
+    --jini-theming-look-app-bg: var(--jini-theming-bg);
+    --jini-theming-look-shell-bg: var(--jini-theming-bg);
+  }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root:root[data-shell] {
+    --jini-theming-look-filter: none;
+    --jini-theming-look-float-filter: none;
+    --jini-theming-look-float-fill: var(--jini-theming-float-tint, var(--jini-theming-surface));
+    --jini-theming-look-app-bg: var(--jini-theming-bg);
+    --jini-theming-look-shell-bg: var(--jini-theming-bg);
+  }
+}

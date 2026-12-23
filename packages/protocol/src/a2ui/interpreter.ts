@@ -40,6 +40,7 @@
  *    via `unattributedViolation` (a string, not sent over the wire) instead of forcing a fake
  *    identifier into a wire-conformant shape.
  */
+import { A2UI_RENDER_RECEIPT_ACTION } from './surface-properties.js';
 import { AGENT_TO_RENDERER_MESSAGE_KEYS, parseAgentToRendererMessage } from './agent-to-renderer.js';
 import type { AgentToRendererMessage, ComponentsList, ParseFailure } from './agent-to-renderer.js';
 import {
@@ -433,6 +434,10 @@ function buildAction({ ctx, surfaceId, componentId }: {
   // malformed third shape could never have made it into `component.props.action` in the first
   // place. (Not defensively branched-and-left-untested, per this package's own testing
   // discipline — see the zod-issues-array comments above for the same principle.)
+  // A host component with its own action schema never passed `ActionSchema`'s reserved-name check.
+  if (action.event.name === A2UI_RENDER_RECEIPT_ACTION) {
+    return { ok: false, reason: `Action name "${A2UI_RENDER_RECEIPT_ACTION}" is reserved for render receipts (RESERVED_ACTION_NAME).` };
+  }
   return buildAgentEventAction({
     ctx,
     surface,

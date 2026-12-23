@@ -1,13 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo } from "react";
 import type { FetchQueryAdapter } from "@jini-ai/core/fetch";
 
 import type { AssistantRuntimePreferences } from "../assistant-runtime-preferences.js";
+import { useSavedPreference } from "./use-chat-display-preferences.hooks.js";
 
 /** The shape of `assistantRuntimePreferencesPort`; a test passes a fake. */
-function sameRuntimePreferences(a: AssistantRuntimePreferences, b: AssistantRuntimePreferences): boolean {
-  return a.preferSubagents === b.preferSubagents && a.useClaudeInChrome === b.useClaudeInChrome && a.replyLength === b.replyLength;
-}
-
 export interface AssistantRuntimePreferencesPort {
   load(input?: Record<string, never>, options?: Record<string, never>): Promise<AssistantRuntimePreferences>;
   save(input: { next: AssistantRuntimePreferences; previous: AssistantRuntimePreferences }, options?: Record<string, never>): Promise<void>;
@@ -23,9 +20,9 @@ export interface AssistantRuntimePreferencesController {
 }
 
 /**
- * The gear's runtime switches and Reply length choice, live — the same
- * optimistic-then-stored flow as `useChatAgentPlugins`: a flip shows at once, is saved per person,
- * and the optimistic copy is dropped once the stored values agree, so a change made elsewhere shows up.
+ * The gear's runtime switches and Reply length choice, live — the optimistic-then-stored flow of
+ * {@link useSavedPreference}: a flip shows at once, is saved per person, and a change made elsewhere
+ * shows up.
  * `defaults` until the stored values arrive; a failed read keeps them.
  * @param input.namespace - The host's chat-display settings namespace; it scopes the query key.
  * @param input.defaults - The host's default runtime preferences.
@@ -40,46 +37,15 @@ export function useAssistantRuntimePreferences(
   },
   _options: Record<string, never> = {},
 ): AssistantRuntimePreferencesController {
-  // Stable per namespace, as the module-level key was, so the effects keyed on it do not re-run each render.
-  const queryKey = useMemo(() => ["settings", namespace, "assistant-runtime"], [namespace]);
-  const fetchPreferences = useCallback(() => port.load({}, {}), [port]);
-  const query = useFetchQuery({ key: queryKey, fetch: fetchPreferences }, { staleTime: 0 });
-  const invalidate = useInvalidate();
-  const [optimistic, setOptimistic] = useState<AssistantRuntimePreferences | null>(null);
-  const [saveFailed, setSaveFailed] = useState(false);
-  const lastRequested = useRef<AssistantRuntimePreferences | null>(null);
-  const pendingSaves = useRef(0);
-  const preferences = optimistic ?? query.data ?? defaults;
-
-  useEffect(() => port.subscribe({ listener: () => invalidate({ key: queryKey }) }, {}), [port, invalidate, queryKey]);
-  useEffect(() => {
-    if (pendingSaves.current === 0 && optimistic && query.data && sameRuntimePreferences(optimistic, query.data)) {
-      lastRequested.current = null;
-      setOptimistic(null);
-    }
-  }, [optimistic, query.data]);
-
-  const update = useCallback((patch: Partial<AssistantRuntimePreferences>) => {
+  const store = useMemo(() => ({
+    load: () => port.load({}, {}),
     // A quick second flip must diff against the last requested values, not a not-yet-re-read copy.
-    const previous = lastRequested.current ?? preferences;
-    const next = { ...previous, ...patch };
-    lastRequested.current = next;
-    pendingSaves.current += 1;
-    setOptimistic(next);
-    port.save({ next, previous }, {}).then(
-      () => {
-        pendingSaves.current -= 1;
-        setSaveFailed(false);
-        invalidate({ key: queryKey });
-      },
-      () => {
-        pendingSaves.current -= 1;
-        setSaveFailed(true);
-      },
-    );
-  }, [preferences, port, invalidate, queryKey]);
-
-  return { preferences, update, saveFailed };
+    save: (change: { next: AssistantRuntimePreferences; previous: AssistantRuntimePreferences }) => port.save(change, {}),
+    subscribe: (required: { listener: () => void }) => port.subscribe(required, {}),
+  }), [port]);
+  const { value, change, saveFailed } = useSavedPreference<AssistantRuntimePreferences>({ namespace, name: "assistant-runtime", store, fallback: defaults, useFetchQuery, useInvalidate });
+  const update = useCallback((patch: Partial<AssistantRuntimePreferences>) => change((previous) => ({ ...previous, ...patch })), [change]);
+  return { preferences: value, update, saveFailed };
 }
 
 export type { AssistantRuntimePreferences } from '../assistant-runtime-preferences.js';

@@ -121,7 +121,7 @@ describe('MediaProvidersTab', () => {
     await userEvent.type(screen.getByLabelText('Alpha Images API key'), 'sk-1');
     await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not save media providers.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not save media providers. quota exceeded');
     expect(screen.getByLabelText('Alpha Images API key')).toHaveValue('sk-1');
   });
 

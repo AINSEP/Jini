@@ -52,12 +52,16 @@ describe("FormSubmissionDetail rendering", () => {
     expect(screen.getByText("validation unknown")).toBeVisible();
   });
 
-  it("shows original consent and schema hash while formatting captured answers", () => {
+  it("shows original consent after the answers and keeps the schema hash closed", async () => {
     const evidence={version:1 as const,fields:[{id:'name',label:'Original name',type:'text' as const,required:false}],consent:[{fieldId:'accept',wording:'Exact consent',helpText:'Original help'}],schemaHash:'a'.repeat(64),capturedAt:'now',source:'native' as const};
     render(<FormSubmissionDetail {...props} useFormSubmissionDetailHook={hook({submission:{...submission,evidence}})} />);
     expect(screen.getByText('Original name')).toBeVisible();
     expect(screen.getByText('Exact consent — Original help')).toBeVisible();
-    expect(screen.getByText('a'.repeat(64))).toBeVisible();
+    const hash = screen.getByText('a'.repeat(64));
+    expect(hash).not.toBeVisible();
+    expect(screen.getByRole('table').compareDocumentPosition(hash) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await userEvent.click(screen.getByText('Technical details'));
+    expect(hash).toBeVisible();
     expect(screen.queryByText('original schema/consent unavailable')).toBeNull();
   });
 
@@ -88,7 +92,7 @@ describe("FormSubmissionDetail rendering", () => {
 
   it("shows only the load error while there is no submission", () => {
     render(<FormSubmissionDetail {...props} useFormSubmissionDetailHook={hook({ error: "failed to load submission" })} />);
-    expect(screen.getByText("failed to load submission")).toHaveClass("notice", "error");
+    expect(screen.getByText("failed to load submission").closest("[role=alert]")).toHaveClass("notice", "error");
     expect(screen.queryByRole("table")).toBeNull();
   });
 

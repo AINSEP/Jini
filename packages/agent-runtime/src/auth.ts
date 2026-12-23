@@ -18,7 +18,7 @@
  * `classifyAgentAuthFailure`/`probeAgentAuthStatus` thread `hostName`
  * through to whichever guidance function they call. See `archived provenance ledger`.
  */
-import { fromChildExit } from '@jini-ai/core/redaction';
+import { fromChildExit, keepTextEnd } from '@jini-ai/core/redaction';
 import { execAgentFile } from './invocation.js';
 import type { AgentServiceFailureCode, RuntimeAgentDef, RuntimeEnv } from '@jini-ai/core/contracts/agents';
 
@@ -101,8 +101,12 @@ const AGENT_AUTH_FAILURE_RE = new RegExp(
 );
 
 // The bare word also appears in ordinary text ("uses OAuth authentication"), so it decides only
-// when the output names no rate-limit or upstream failure.
+// when the output names no rate-limit, upstream or forbidden (403) failure.
 const AGENT_AUTH_WORD_RE = /\bauthenticat(?:e|ed|ion)\b/i;
+
+// A 403 means the server refused this request, not that the user is signed out. An explicit
+// sign-in phrase beside it still wins.
+const AGENT_FORBIDDEN_RE = new RegExp(`(\\b403 forbidden\\b|${STATUS_CTX}403\\b)`, 'i');
 
 // Quota / rate limit / billing balance — the wall a hosted gateway avoids.
 const AGENT_RATE_FAILURE_RE = new RegExp(
@@ -134,7 +138,7 @@ export function classifyAgentServiceFailure({ text }: { text: string }, _optiona
   if (AGENT_AUTH_FAILURE_RE.test(value)) return 'AGENT_AUTH_REQUIRED';
   if (AGENT_RATE_FAILURE_RE.test(value) || AGENT_SPENT_LIMIT_RE.test(value)) return 'RATE_LIMITED';
   if (AGENT_UPSTREAM_FAILURE_RE.test(value)) return 'UPSTREAM_UNAVAILABLE';
-  if (AGENT_AUTH_WORD_RE.test(value)) return 'AGENT_AUTH_REQUIRED';
+  if (AGENT_AUTH_WORD_RE.test(value) && !AGENT_FORBIDDEN_RE.test(value)) return 'AGENT_AUTH_REQUIRED';
   return null;
 }
 
@@ -149,7 +153,8 @@ const PROBE_TAIL_BYTES = 400;
 // code for every real caller. Narrowed to `string` to remove the
 // unreachable branch instead of padding a test around it.
 function tailString(value: string): string | undefined {
-  return fromChildExit({ stderrTail: value }).stderrTail?.slice(-PROBE_TAIL_BYTES);
+  const redacted = fromChildExit({ stderrTail: value }).stderrTail;
+  return redacted === undefined ? undefined : keepTextEnd({ text: redacted, max: PROBE_TAIL_BYTES });
 }
 
 function withProbeTails(base: AgentAuthProbeResult, stdoutText: string, stderrText: string): AgentAuthProbeResult {

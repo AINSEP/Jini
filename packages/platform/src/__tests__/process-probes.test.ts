@@ -1,8 +1,18 @@
 import { mockState, withPlatformAsync } from './process-fixtures.js';
 import { describe, expect, it, vi } from 'vitest';
 import { readProcessCensus, listProcessSnapshots, listProcessUsage, parseProcessFootprint, sampleProcessPrivateMemory } from '../process.js';
+import { DARWIN_FOOTPRINT_SCRIPT } from '../process-darwin-footprint.js';
 
 const POWERSHELL_PATH = /^[A-Za-z]:\\.*\\System32\\WindowsPowerShell\\v1\.0\\powershell\.exe$/i;
+
+/** What the macOS script prints: one `pid base64(uint64le)` line per process. */
+function footprintLines(rows: ReadonlyArray<readonly [number, number]>): string {
+  return rows.map(([pid, bytes]) => {
+    const field = Buffer.alloc(8);
+    field.writeBigUInt64LE(BigInt(bytes));
+    return `${pid} ${field.toString('base64')}`;
+  }).join('\n');
+}
 
 describe('@jini-ai/platform — process — listProcessSnapshots (POSIX)', () => {
   it('enumerates real running processes via ps, including the current test process', async () => {
@@ -224,11 +234,11 @@ describe('@jini-ai/platform — process — sampleProcessPrivateMemory', () => {
 
   it('defaults to the real executor when only the platform is injected', async () => {
     const calls: Array<{ command: string; args: readonly string[] }> = [];
-    mockState.execFileImpl = (command, args, _options, callback) => { calls.push({ command, args }); callback(null, 'PID MEM\n 9 2K\n', ''); };
+    mockState.execFileImpl = (command, args, _options, callback) => { calls.push({ command, args }); callback(null, footprintLines([[9, 2048]]), ''); };
     await expect(sampleProcessPrivateMemory({ pids: [9], platform: 'darwin' })).resolves.toEqual({
       metric: 'physical-footprint', readings: [{ pid: 9, bytes: 2048 }],
     });
-    expect(calls).toEqual([{ command: '/usr/bin/top', args: ['-l', '1', '-R', '-F', '-stats', 'pid,mem', '-pid', '9'] }]);
+    expect(calls).toEqual([{ command: '/usr/bin/osascript', args: ['-l', 'JavaScript', '-e', DARWIN_FOOTPRINT_SCRIPT, '9'] }]);
   });
 
   it('Windows private working set joins on PID rather than instance name', async () => {
@@ -247,36 +257,23 @@ describe('@jini-ai/platform — process — sampleProcessPrivateMemory', () => {
     });
   });
 
-  it('macOS samples footprint in one bounded top read and keeps unreadable results null', async () => {
+  it('macOS reads every unique PID in one bounded call and keeps unreadable results null', async () => {
     const run = vi.fn(async () => ({
-      code: undefined, error: null, ok: true, stderr: '', stdout: 'PID MEM\n101 1.5M\n102 --\n',
+      code: undefined, error: null, ok: true, stderr: '', stdout: `${footprintLines([[101, 1572864], [99, 7]])}\n102 -\n103 junk\n`,
     }));
-    await expect(sampleProcessPrivateMemory({ pids: [101, 102, 101], platform: 'darwin', run })).resolves.toEqual({
-      metric: 'physical-footprint', readings: [{ pid: 101, bytes: 1572864 }, { pid: 102, bytes: null }],
+    await expect(sampleProcessPrivateMemory({ pids: [101, 102, 103, 101], platform: 'darwin', run })).resolves.toEqual({
+      metric: 'physical-footprint', readings: [{ pid: 101, bytes: 1572864 }, { pid: 102, bytes: null }, { pid: 103, bytes: null }],
     });
-    expect(run).toHaveBeenCalledTimes(1);
-    expect(run).toHaveBeenCalledWith('/usr/bin/top', ['-l', '1', '-R', '-F', '-stats', 'pid,mem', '-pid', '101', '-pid', '102'], {
+    expect(run).toHaveBeenCalledExactlyOnceWith('/usr/bin/osascript', ['-l', 'JavaScript', '-e', DARWIN_FOOTPRINT_SCRIPT, '101', '102', '103'], {
       encoding: 'utf8', timeout: 5000, maxBuffer: 8 * 1024 * 1024, windowsHide: true,
     });
   });
 
-  it('batches all requested macOS PIDs and parses binary units and change suffixes', async () => {
-    const calls: unknown[] = [];
-    const result = await sampleProcessPrivateMemory({ pids: [12, 13, 14, 15, 12], platform: 'darwin', run: async (command, args, options) => {
-      calls.push({ command, args, timeout: options?.timeout, maxBuffer: options?.maxBuffer });
-      return { ok: true, stdout: 'Processes: 99 total\nPID MEM\n13 1.5M+\n12 123K-\n14 2G\n15 0B\n99 999M\n', stderr: '', code: 0, error: null };
-    } });
-    expect(calls).toEqual([{ command: '/usr/bin/top', args: ['-l', '1', '-R', '-F', '-stats', 'pid,mem', '-pid', '12', '-pid', '13', '-pid', '14', '-pid', '15'], timeout: 5000, maxBuffer: 8 * 1024 * 1024 }]);
-    expect(result).toEqual({ metric: 'physical-footprint', readings: [
-      { pid: 12, bytes: 125952 }, { pid: 13, bytes: 1572864 }, { pid: 14, bytes: 2147483648 }, { pid: 15, bytes: 0 },
-    ] });
-  });
-
-  it('top leaves missing, duplicate, malformed and unsafe readings unavailable per PID', async () => {
-    const result = await sampleProcessPrivateMemory({ pids: [1, 2, 3, 4, 5, 6, 7], platform: 'darwin', run: async () => ({
-      ok: true, stdout: 'PID MEM\n1 25M\n2 10M\n2 11M\n3 --\n4 -2G\n5 4Q\n6 999999999999999G\n', stderr: '', code: 0, error: null,
-    }) });
-    expect(result.readings).toEqual([{ pid: 1, bytes: 26214400 }, ...[2, 3, 4, 5, 6, 7].map(pid => ({ pid, bytes: null }))]);
+  it('macOS output that names a PID twice leaves that PID unknown', async () => {
+    const run = vi.fn(async () => ({ code: undefined, error: null, ok: true, stderr: '', stdout: footprintLines([[101, 1], [102, 2], [101, 3]]) }));
+    await expect(sampleProcessPrivateMemory({ pids: [101, 102], platform: 'darwin', run })).resolves.toEqual({
+      metric: 'physical-footprint', readings: [{ pid: 101, bytes: null }, { pid: 102, bytes: 2 }],
+    });
   });
 
   it.each(['null', '{broken', '{}', '[{"IDProcess":101,"WorkingSetPrivate":null}]', '[{"IDProcess":101,"WorkingSetPrivate":-1}]'])('missing Windows counters stay unavailable: %s', async (stdout) => {
@@ -287,7 +284,7 @@ describe('@jini-ai/platform — process — sampleProcessPrivateMemory', () => {
   });
 
   it.each(['darwin', 'win32'] as const)('failed or rejected %s probes never use partial output', async (platform) => {
-    const run = vi.fn(async () => ({ code: 1, error: new Error('timeout'), ok: false, stderr: '', stdout: 'PID MEM\n101 1M\n' }));
+    const run = vi.fn(async () => ({ code: 1, error: new Error('timeout'), ok: false, stderr: '', stdout: footprintLines([[101, 1048576]]) }));
     const expected = { metric: platform === 'darwin' ? 'physical-footprint' : 'private-working-set', readings: [{ pid: 101, bytes: null }] };
     await expect(sampleProcessPrivateMemory({ pids: [101], platform, run })).resolves.toEqual(expected);
     run.mockImplementation(async () => { throw new Error('unavailable'); });
@@ -319,12 +316,6 @@ it('enumeration treats a malformed PowerShell response as unavailable even when 
     '-NoProfile', '-NonInteractive', '-Command',
     "$ErrorActionPreference = 'Stop'; Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId, Name | ConvertTo-Json -Compress",
   ], { encoding: 'utf8', timeout: 400, maxBuffer: 8 * 1024 * 1024, windowsHide: true });
-});
-
-it('does not interpret preamble text as footprint rows when top omits the PID/MEM header', async () => {
-  const run = async () => ({ ok: true, stdout: 'Processes: 123 total\n81 17M\n34 2G\n', stderr: '', code: 0, error: null });
-  const result = await sampleProcessPrivateMemory({ pids: [81, 34], platform: 'darwin', run });
-  expect(result).toEqual({ metric: 'physical-footprint', readings: [{ pid: 81, bytes: null }, { pid: 34, bytes: null }] });
 });
 
 it('rejects invalid Windows sample limits before a probe and keeps a valid bounded PID sample', async () => {

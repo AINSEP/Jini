@@ -1,8 +1,8 @@
 /**
  * @file The connector domain's agent-tool catalog.
  *
- * Two tools, matching the two things a connector flow does: discover a
- * listing, then install one. `connect_connector` is the only write and the only
+ * Three tools, matching the things a connector flow does: discover a
+ * listing, then install one, then report what is installed. `connect_connector` is the only write and the only
  * tool that needs a human approval; its preview is built by
  * `./approval.ts`, which resolves the listing so the person sees the publisher,
  * trust mark and URL rather than an opaque id.
@@ -70,7 +70,7 @@ Don't use when: You need to search the registry or look up a connector id first 
 Arguments: Provide exactly one of id (a listing id returned by find_connector) or url (an absolute HTTPS MCP endpoint URL without embedded credentials).
 Returns: { status: "connected", serverId } when stored, { status: "needs_auth", serverId, authUrl? } when sign-in or credentials are needed (authUrl is returned only for HTTPS links without credentials, query parameters, or a fragment. Other links can be sent privately when the host supports it), or { status: "disabled", serverId } when the connection is disabled.
 Side effects: Can save or resume a connection and start sign-in. The installer can save an access token supplied by the host. When a new header-authenticated connector still needs a token, the installer returns needs_auth without saving it.
-Fails when: ToolInputError for malformed input or when neither or both of id and url are supplied. Connector errors include CONNECTOR_NOT_FOUND for a missing listing or local launch command, CONNECTOR_INVALID_URL for an invalid endpoint, CONNECTOR_APPROVAL_UNAVAILABLE, CONNECTOR_APPROVAL_DECLINED, CONNECTOR_APPROVAL_EXPIRED, CONNECTOR_APPROVAL_ABANDONED, CONNECTOR_APPROVAL_STALE for a changed listing, and CONNECTOR_INSTALL_CANCELLED for cancellation before dispatch. Installation can fail with CONNECTOR_ID_CONFLICT, CONNECTOR_LOCAL_NOT_ALLOWED, CONNECTOR_INVALID_ARGUMENTS, CONNECTOR_UNSUPPORTED_HEADERS, or CONNECTOR_AUTH_MODE_CONFLICT.`,
+Fails when: ToolInputError for malformed input or when neither or both of id and url are supplied. Connector errors include CONNECTOR_NOT_FOUND for a missing listing or local launch command, CONNECTOR_INVALID_URL for an invalid endpoint, CONNECTOR_APPROVAL_UNAVAILABLE, CONNECTOR_APPROVAL_DECLINED, CONNECTOR_APPROVAL_EXPIRED, CONNECTOR_APPROVAL_ABANDONED, CONNECTOR_APPROVAL_STALE for a changed listing, and CONNECTOR_INSTALL_CANCELLED for cancellation before dispatch. Installation can fail with CONNECTOR_ID_CONFLICT, CONNECTOR_LOCAL_NOT_ALLOWED, CONNECTOR_INVALID_ARGUMENTS, CONNECTOR_UNSUPPORTED_HEADERS, or CONNECTOR_AUTH_MODE_CONFLICT. A host may refuse a URL with CONNECTOR_URL_REFUSED and its own reason, and a failed sign-in reports an OAUTH_* code.`,
   sideEffects: 'mutates-durable-state',
   authorization: { permission: CONNECTORS_MANAGE_PERMISSION },
   metadata: {
@@ -89,10 +89,27 @@ Fails when: ToolInputError for malformed input or when neither or both of id and
   inputSchema: CONNECT_CONNECTOR_SCHEMA,
 };
 
+const LIST_CONNECTORS_TOOL: ConnectorsToolDefinition = {
+  name: 'list_connectors',
+  purpose: 'List the MCP connectors added to this workspace and whether each one works.',
+  description: `Lists the MCP connectors already added to this workspace with each one's current status.
+Use when: You need to know which connectors are added, or why a connector's tools are missing or failing.
+Don't use when: You want to discover connectors that are not added yet — use find_connector instead.
+Arguments: none.
+Returns: { connectors: [{ id, title, transport, url, auth, status, reason?, code? }] } where status is "connected", "needs_auth" (a person must sign in), "disabled" (switched off), "offline" (did not answer), "error" (broken; see reason) or "checking" (being tested now). reason and code are present when the installer knows why.
+Side effects: none. It reports what is already known and does not test connections.
+Fails when: ToolInputError for malformed input, or the installer cannot read the stored connections.
+Keywords: list connectors, installed integrations, connector status. Example requests: "which connectors do I have?", "why is the docs connector not working?"`,
+  sideEffects: 'none',
+  authorization: { permission: CONNECTORS_MANAGE_PERMISSION },
+  inputExample: {},
+  inputSchema: { type: 'object', additionalProperties: false, properties: {} },
+};
+
 /**
  * @returns The fixed catalog, find before connect.
  * @complexity O(1).
  */
 export function getConnectorsAgentToolCatalog(): ConnectorsToolDefinition[] {
-  return [FIND_CONNECTOR_TOOL, CONNECT_CONNECTOR_TOOL];
+  return [FIND_CONNECTOR_TOOL, CONNECT_CONNECTOR_TOOL, LIST_CONNECTORS_TOOL];
 }

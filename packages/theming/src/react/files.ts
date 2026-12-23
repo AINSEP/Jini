@@ -2,18 +2,24 @@ import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { unzipSync, zipSync } from 'fflate';
 import { decodeUtf8, type ThemeCssOptions } from '../css.js';
 import { asRecord, fail, isThemeFontPath, type PackageResult } from '../manifest.js';
+import { isThemeImagePath } from '../images.js';
 import { checkThemePackage, toBase64, type ExportedTheme, type ThemePackageUpload } from '../package.js';
 
 import { fontCountError, manifestSizeError, resolveThemePackageLimits, totalFontSizeError, type ThemePackageLimits } from '../package-limits.js';
 
 function entryName(path: string): string | undefined {
   // A zip may wrap its package in one directory, as a folder picker does.
-  const name = path.replace(/^[^/]+\/(?=(?:manifest\.json|theme\.css|fonts\/))/, '');
-  return name === 'manifest.json' || name === 'theme.css' || isThemeFontPath(name) ? name : undefined;
+  const name = path.replace(/^[^/]+\/(?=(?:manifest\.json|theme\.css|fonts\/|images\/))/, '');
+  return name === 'manifest.json' || name === 'theme.css' || isThemeFontPath(name) || isThemeImagePath(name)
+    ? name : undefined;
 }
 
-function fileLimit(name: string, { maxManifestBytes, maxThemeCssBytes, maxPackageFontBytes }: ThemePackageLimits): number {
+// manifest.json, theme.css, and one backdrop picture per colour mode, besides the fonts.
+const maxNonFontFiles = 4;
+
+function fileLimit(name: string, { maxManifestBytes, maxThemeCssBytes, maxPackageFontBytes, maxPackageImageBytes }: ThemePackageLimits): number {
   if (name === 'manifest.json') return maxManifestBytes;
+  if (isThemeImagePath(name)) return maxPackageImageBytes;
   return name === 'theme.css' ? maxThemeCssBytes : maxPackageFontBytes;
 }
 
@@ -29,18 +35,18 @@ function readZip(bytes: Uint8Array, limits: ThemePackageLimits): PackageResult<[
       // Check the aggregate of declared font sizes before inflating entries.
       if (isThemeFontPath(name)) fontBytes += originalSize;
       const exceedsFontBudget = fontBytes > limits.maxPackageTotalFontBytes;
-      if (names.has(name) || names.size >= limits.maxPackageFonts + 2 || originalSize > fileLimit(name, limits) || exceedsFontBudget) {
+      if (names.has(name) || names.size >= limits.maxPackageFonts + maxNonFontFiles || originalSize > fileLimit(name, limits) || exceedsFontBudget) {
         invalid = true;
         return false;
       }
       names.add(name);
       return true;
     } }),
-    step: 'read design-system archive',
+    step: 'read theme archive',
     fallback: undefined,
   });
-  if (!files) return fail('Choose a readable design-system zip file.');
-  if (invalid) return fail('The zip contains duplicate design-system files or exceeds the package limits.');
+  if (!files) return fail('Choose a readable theme zip file.');
+  if (invalid) return fail('The zip contains duplicate theme files or exceeds the package limits.');
   return { ok: true, value: Object.entries(files) };
 }
 
@@ -53,8 +59,8 @@ async function readFolder(files: readonly File[], limits: ThemePackageLimits): P
     const name = entryName(item.webkitRelativePath || item.name);
     return name ? [{ item, name }] : [];
   });
-  if (wanted.length > limits.maxPackageFonts + 2) return fail(fontCountError(limits.maxPackageFonts));
-  if (wanted.some(({ item, name }) => item.size > fileLimit(name, limits))) return fail('The folder exceeds the design-system file size limits.');
+  if (wanted.length > limits.maxPackageFonts + maxNonFontFiles) return fail(fontCountError(limits.maxPackageFonts));
+  if (wanted.some(({ item, name }) => item.size > fileLimit(name, limits))) return fail('The folder exceeds the theme file size limits.');
   // The aggregate budget also applies when picking files without an archive.
   const fontBytes = wanted.reduce((total, { item, name }) => total + (isThemeFontPath(name) ? item.size : 0), 0);
   if (fontBytes > limits.maxPackageTotalFontBytes) return fail(totalFontSizeError(limits.maxPackageTotalFontBytes));
@@ -71,36 +77,42 @@ function parseManifest(bytes: Uint8Array): unknown {
 
 function packageFromEntries(entries: [string, Uint8Array][], options: ThemeCssOptions, limits: ThemePackageLimits): PackageResult<ThemePackageUpload> {
   const names = entries.map(([path]) => entryName(path)!);
-  if (new Set(names).size !== names.length) return fail('The package contains duplicate design-system files.');
+  if (new Set(names).size !== names.length) return fail('The package contains duplicate theme files.');
   const files = Object.fromEntries(entries.map(([, data], index) => [names[index]!, data]));
   const raw = files['manifest.json'];
-  if (!raw) return fail('A design system needs a manifest.json file.');
+  if (!raw) return fail('A theme needs a manifest.json file.');
   if (raw.length > limits.maxManifestBytes) return fail(manifestSizeError(limits.maxManifestBytes));
   const manifest = parseManifest(raw);
   if (!manifest) return fail('manifest.json must be valid UTF-8 JSON.');
   const checked = checkThemePackage({ manifest, css: files['theme.css'], files }, options);
   if (!checked.ok) return checked;
   const fonts = Object.fromEntries(checked.value.fonts.map(({ file, data }) => [file, toBase64(data)]));
-  return { ok: true, value: { manifest, css: checked.value.css, fonts } };
+  const images = Object.fromEntries(checked.value.images.map(({ file, data }) => [file, toBase64(data)]));
+  return { ok: true, value: { manifest, css: checked.value.css, fonts, ...(checked.value.images.length ? { images } : {}) } };
 }
 
 export async function readThemeUpload(files: readonly File[], options: ThemeCssOptions = {}): Promise<PackageResult<ThemePackageUpload>> {
   const limits = resolveThemePackageLimits(options.packageLimits);
   const zip = files.length === 1 && /\.zip$/i.test(files[0]!.name) ? files[0] : undefined;
-  if (zip && zip.size > limits.maxZipBytes) return fail('The design-system zip is larger than the package allows.');
+  if (zip && zip.size > limits.maxZipBytes) return fail('The theme zip is larger than the package allows.');
   const entries = zip ? readZip(new Uint8Array(await zip.arrayBuffer()), limits) : await readFolder(files, limits);
   return entries.ok ? packageFromEntries(entries.value, options, limits) : entries;
 }
 
-export function downloadTheme({ manifest, css, fonts }: ExportedTheme): void {
+const fromBase64 = (value: string): Uint8Array => Uint8Array.from(atob(value), char => char.charCodeAt(0));
+
+export function downloadTheme({ manifest, css, fonts, images = {} }: ExportedTheme): void {
   const encoder = new TextEncoder();
   const entries = { 'manifest.json': encoder.encode(JSON.stringify(manifest, null, 2)), 'theme.css': encoder.encode(css) };
-  const files = manifest.fonts.map(({ file }) => [file, Uint8Array.from(atob(fonts[file]!), char => char.charCodeAt(0))]);
+  const files = [
+    ...manifest.fonts.map(({ file }) => [file, fromBase64(fonts[file]!)]),
+    ...Object.entries(images).map(([file, data]) => [file, fromBase64(data)]),
+  ];
   const data = zipSync({ ...entries, ...Object.fromEntries(files) });
   const url = URL.createObjectURL(new Blob([new Uint8Array(data)]));
   const link = document.createElement('a');
   link.href = url;
-  link.download = (manifest.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'design-system') + '.zip';
+  link.download = (manifest.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'theme') + '.zip';
   link.click();
   // Let the browser start the download before dropping its object URL.
   setTimeout(() => URL.revokeObjectURL(url), 0);

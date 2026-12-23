@@ -8,7 +8,8 @@
  * ---------------------------------------------------------------------------
  * Seeding is idempotent twice over: `installAgentPlugin` short-circuits when the content digest is
  * already published, and `recordBundledAgentPluginIfAbsent` never overwrites an existing decision.
- * Re-running it therefore costs one directory walk and one hash, and buys two things a one-shot
+ * Re-running it therefore costs a stat of each file (`seed-record.ts`; a changed or unrecorded
+ * folder is packed and hashed), and buys two things a one-shot
  * first-run seed would not:
  *
  * 1. A product upgrade that ships a NEW bundled plugin, or a NEW VERSION of one, reaches existing
@@ -59,6 +60,8 @@ import { createBundledDigestsModule } from "./bundled-digests.js";
 import { createBundledSourceArchiveModule } from "./bundled-source-archive.js";
 import type { PackAgentPluginDirectoryOptional } from "./bundled-source-archive.js";
 import { createInstallModule } from "./install.js";
+import { pruneSupersededBundledRevisions, type ShippedRevision } from "./prune-superseded-bundled.js";
+import { openSeedRecords } from "./seed-record.js";
 import type {  RetiredAgentPluginOutcome } from "./retire-bundled.js";
 import { createRetireBundledModule } from "./retire-bundled.js";
 import type { AgentPluginLifecyclePorts } from "./ports.js";
@@ -88,6 +91,12 @@ export interface SeedBundledAgentPluginsOptional {
   /** Bundled ids a maintenance step refused to clear (id -> plain-words reason). Each is reported
    *  failed with that reason and never reaches install, so no alternate path can admit it. */
   readonly heldPluginIds?: ReadonlyMap<string, string>;
+  /** Also remove earlier builds' revisions of each seeded plugin whose files are unchanged
+   *  (`prune-superseded-bundled.ts`). Edited, user-installed and mid-update copies stay. */
+  readonly pruneSupersededBundled?: boolean;
+  /** Names the shipped build. A new value repacks. It is the only way to skip packing for sources
+   *  inside an `.asar` archive, so it must change whenever their contents do. */
+  readonly sourceVersion?: string;
 }
 
 export interface SeedBundledAgentPluginsResult {
@@ -184,21 +193,55 @@ async function seedBundledAgentPlugins({ ports, required }: {
     };
   }
 
+  const records = await openSeedRecords({ ports: { ...ports, layout }, workspaceId }, { sourceVersion: optional.sourceVersion });
   const outcomes: SeededAgentPluginOutcome[] = [];
+  const encodings = new Map<string, PackAgentPluginDirectoryOptional['digestEncoding']>();
   for (const dirName of pluginDirNames) {
     const heldReason = optional.heldPluginIds?.get(dirName);
     if (heldReason !== undefined) { outcomes.push({ pluginId: dirName, status: "failed", reason: heldReason }); continue; }
     outcomes.push(await seedOne({
       ports,
       args: { layout, workspaceId, sourceDir: path.join(sourceRoot, dirName), dirName },
-    }, { optional }));
+    }, { records, optional, encodings }));
   }
+  await records.save();
 
   const ledgerFailure = await recordSeededDigests({ ports, workspaceRoot: layout.forWorkspace({ workspaceId }).root, outcomes });
+
+  await pruneWhenOptedIn({ ports, workspaceId, outcomes, encodings, ledgerFailure }, optional);
 
   const retirements = await createRetireBundledModule(ports).retireBundledAgentPlugins({ layout, workspaceId });
 
   return { sourceRoot, outcomes, retirements, ...(ledgerFailure !== undefined ? { ledgerFailure } : {}) };
+}
+
+/** Prunes only once the ledger names this boot's digests, so the copy kept is the one the read side
+ *  selects. */
+async function pruneWhenOptedIn({ ports, workspaceId, outcomes, encodings, ledgerFailure }: {
+  ports: AgentPluginLifecyclePorts;
+  workspaceId: string;
+  outcomes: readonly SeededAgentPluginOutcome[];
+  encodings: ReadonlyMap<string, PackAgentPluginDirectoryOptional['digestEncoding']>;
+  ledgerFailure: string | undefined;
+}, optional: SeedBundledAgentPluginsOptional = {}): Promise<void> {
+  if (!optional.pruneSupersededBundled || ledgerFailure !== undefined) return;
+  await pruneSupersededBundledRevisions({ ports, workspaceId, shipped: shippedRevisions(outcomes, encodings) });
+}
+
+/** The plugins this boot published exactly one digest for. Two directories naming one plugin are
+ *  left alone: neither copy may remove the other.
+ *  @complexity O(p). */
+function shippedRevisions(
+  outcomes: readonly SeededAgentPluginOutcome[],
+  encodings: ReadonlyMap<string, PackAgentPluginDirectoryOptional['digestEncoding']>,
+): readonly ShippedRevision[] {
+  const seeded = outcomes.flatMap(outcome => outcome.status === "seeded" ? [outcome] : []);
+  return seeded
+    .filter(outcome => seeded.every(other => other.pluginId !== outcome.pluginId || other === outcome))
+    .map(({ pluginId, archiveDigest }) => {
+      const digestEncoding = encodings.get(pluginId);
+      return { pluginId, archiveDigest, ...(digestEncoding ? { digestEncoding } : {}) };
+    });
 }
 
 /** Records which digest this boot published for each plugin that seeded successfully, and returns
@@ -253,23 +296,20 @@ async function seedOne({ ports, args }: {
   readonly sourceDir: string;
   readonly dirName: string;
 };
-}, { optional = {} }: {
+}, { records, optional = {}, encodings }: {
+  records: Awaited<ReturnType<typeof openSeedRecords>>;
   optional?: SeedBundledAgentPluginsOptional;
-} = {}): Promise<SeededAgentPluginOutcome> {
+  /** Filled with how each plugin was packed, which pruning needs to re-check older copies. */
+  encodings?: Map<string, PackAgentPluginDirectoryOptional['digestEncoding']>;
+}): Promise<SeededAgentPluginOutcome> {
   try {
     const packing = typeof optional.packing === 'function'
       ? await optional.packing({ sourceDir: args.sourceDir, dirName: args.dirName }, {}) : optional.packing;
-    const packed = await createBundledSourceArchiveModule(ports).packAgentPluginDirectory(args.sourceDir, packing);
-    // No revision pruning here, not even of the digest the ledger recorded last boot: that digest
-    // names the bytes this build once published, not what is on disk now, so an operator edit
-    // under it would be deleted. Every same-name copy stays; the ledger selects this build's.
-    const installed = await createInstallModule(ports).installAgentPlugin({
-      archive: packed.bytes,
-      expectedSha256: packed.sha256,
-      archiveReader: packed.archiveReader ?? createBundledSourceArchiveModule(ports).createBundledSourceArchiveReader(),
-      layout: args.layout,
-      workspaceId: args.workspaceId,
-    }, { pruneSupersededRevisions: false });
+    const seed = await records.check({ dirName: args.dirName, sourceDir: args.sourceDir, packing: packing ?? {} });
+    const installed = seed.match ?? await packAndInstall({ ports, args, packing });
+    if (!seed.match) await seed.remember(installed);
+
+    encodings?.set(installed.pluginId, packing?.digestEncoding);
 
     const { recorded } = await createActivationModule(ports).recordBundledAgentPluginIfAbsent(
       { workspaceRoot: args.layout.forWorkspace({ workspaceId: args.workspaceId }).root, pluginId: installed.pluginId },
@@ -289,6 +329,24 @@ async function seedOne({ ports, args }: {
       reason: describeSeedFailure({ err: error }),
     };
   }
+}
+
+async function packAndInstall({ ports, args, packing }: {
+  ports: AgentPluginLifecyclePorts;
+  args: { readonly layout: AgentPluginLayout; readonly workspaceId: string; readonly sourceDir: string };
+  packing: PackAgentPluginDirectoryOptional | undefined;
+}) {
+  const packed = await createBundledSourceArchiveModule(ports).packAgentPluginDirectory(args.sourceDir, packing);
+  // No revision pruning at install (only the opt-in, byte-checked step after the ledger), not even of the digest the ledger recorded last boot: that digest
+  // names the bytes this build once published, not what is on disk now, so an operator edit
+  // under it would be deleted. Every same-name copy stays; the ledger selects this build's.
+  return createInstallModule(ports).installAgentPlugin({
+    archive: packed.bytes,
+    expectedSha256: packed.sha256,
+    archiveReader: packed.archiveReader ?? createBundledSourceArchiveModule(ports).createBundledSourceArchiveReader(),
+    layout: args.layout,
+    workspaceId: args.workspaceId,
+  }, { pruneSupersededRevisions: false });
 }
 
 /** Safe, fixed boot-log copy per install error code. `AgentPluginInstallError.message` is written for

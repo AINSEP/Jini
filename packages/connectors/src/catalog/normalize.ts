@@ -26,6 +26,10 @@ const RegistryRemoteSchema = z.object({
 export const RegistryServerEntrySchema = z.object({
   name: z.string().min(1),
   title: z.string().optional(),
+  // Missing or malformed artwork must not hide an otherwise usable connector.
+  publisherName: z.string().optional().catch(undefined),
+  iconUrl: z.string().optional().catch(undefined),
+  icons: z.array(z.looseObject({ src: z.string() })).optional().catch(undefined),
   description: z.string().optional(),
   version: z.string().min(1),
   remotes: z.array(RegistryRemoteSchema).optional(),
@@ -65,9 +69,10 @@ function headerNames({ headers }: { headers: readonly (string | { name: string }
   return [...new Set(names)];
 }
 
+// An entry that names neither OAuth nor a header may still need sign-in, so it is not called `none`.
 function remoteAuth({ remote, requiredHeaders }: { remote: RegistryRemote; requiredHeaders: readonly string[] }): ConnectorListing['auth'] {
   if (/oauth/i.test(remote.type)) return 'oauth';
-  return requiredHeaders.length > 0 ? 'headers' : 'none';
+  return requiredHeaders.length > 0 ? 'headers' : 'unknown';
 }
 
 /** Checks syntax only. Namespace shape provides no evidence of ownership. */
@@ -89,6 +94,15 @@ export function isVerifiedPublisher({
   untrustedNamespaces = [],
 }: PublisherTrust & { publisher: string }): boolean {
   return verifiedNamespaces.includes(publisher) && !untrustedNamespaces.includes(publisher);
+}
+
+function cardDetails(entry: RegistryServerEntry) {
+  const publisherName = entry.publisherName?.trim();
+  const iconUrl = entry.iconUrl ?? entry.icons?.[0]?.src;
+  return {
+    ...(publisherName ? { publisherName } : {}),
+    ...(iconUrl ? { iconUrl } : {}),
+  };
 }
 
 /**
@@ -113,6 +127,7 @@ export function normalizeEntry({
     id: entry.name,
     name: entry.name,
     publisher,
+    ...cardDetails(entry),
     title: entry.title ?? title,
     description: entry.description ?? '',
     version: entry.version,

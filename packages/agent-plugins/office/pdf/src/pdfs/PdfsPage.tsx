@@ -267,7 +267,7 @@ function PdfOpen({ ui, id, signRoute, entry, notices, ...tools }: { id: string; 
 
 export default function PdfsPage(ports: Ports & { ui: DocumentsUi; usePdfListHook?: typeof usePdfList | undefined; usePageActionHook?: typeof usePageAction | undefined; useImportsHook?: typeof useImports | undefined }) {
   const { ui, usePdfListHook = usePdfList, usePageActionHook = usePageAction, useImportsHook = useImports } = ports;
-  const { useT, usePageHash, PageHeading, IconButton, Glyph } = ui;
+  const { useT, usePageHash, PageHeading, Glyph } = ui;
   const t = useT();
   const hash = usePageHash();
   const id = pdfIdFromHash(hash);
@@ -292,9 +292,7 @@ export default function PdfsPage(ports: Ports & { ui: DocumentsUi; usePdfListHoo
       if (!action.busy) imports.drop(Array.from(event.dataTransfer.files));
     }}>
     {id ? <PdfOpen ui={ui} id={id} signRoute={hash.split('?')[0]?.endsWith('/sign') === true} entry={entries?.find((entry) => entry.id === id)} notices={notices} {...tools} /> : <section className="jini-office-pdfs-list">
-      <PageHeading title={t('PDFs')} description={t(ui.signingAvailable === false ? 'Drop in PDFs to read and fill them.' : 'Drop in PDFs to read, fill and sign them.')}
-        actions={<IconButton className="jini-office-button is-primary jini-office-pdfs-pick" label={t('Choose PDFs to import')} icon="add-line"
-          disabled={action.busy} onClick={imports.pick} />} />
+      <PageHeading title={t('PDFs')} />
       <PageNotices ui={ui} notices={notices} />
       <DropZone ui={ui} busy={action.busy} importing={imports.importing} pick={imports.pick} drop={imports.drop} />
       <div className="jini-office-pdfs-filters">

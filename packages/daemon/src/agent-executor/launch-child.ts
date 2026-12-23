@@ -3,6 +3,7 @@ import type { ChildProcess, StdioOptions } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { CommandInvocation } from '@jini-ai/core/contracts/runtime';
+import { describeErrorForLog } from '@jini-ai/core';
 import { errorMessageOf } from '@jini-ai/core/primitives';
 import type { ProcessSpawnPort } from '../ports/process.js';
 import type { CreateAgentExecutorOptions, FailBeforeSpawn, McpBridgeDelivery, SpawnAgentChildProcessResult } from './contracts.js';
@@ -13,6 +14,7 @@ import { privateBridgeConfigPath } from './launch-mcp.js';
 import { measureChildSpawn } from './startup-timing.js';
 import { LiveChatLaunchError } from './live-chat/errors.js';
 import type { LiveTurn } from './live-chat/session.js';
+import { unaskedPersonalToolsStatus } from './unasked-personal-tools.js';
 
 /**
  * Resolves once `child` emits `'spawn'`, or rejects on `'error'`. Replicates
@@ -149,9 +151,9 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
   // A live session can take ownership of the staged home during acquire.
   const scratchSession = staged.prepared.resources.preparedRunHome?.sessionPersistence === 'scratch';
   let warm;
-  if (scope.warm && (input.liveChat || input.warmChat)) {
+  if (scope.warm) {
     try {
-      warm = await scope.warm.acquire({ scope, staged, spawn: command => {
+      warm = await acquireLiveTurn({ scope, staged, spawn: command => {
         const result = spawn(command);
         if (result.kind === 'error') throw result.error;
         return { child: result.child, ready: waitForSpawnOrError(result.child) };
@@ -160,7 +162,53 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
       return failWarmLaunch({ scope, staged, error });
     }
   }
+  try {
+    await reportUnaskedPersonalTools({ scope, staged, turn: warm?.turn });
+  } catch (error) {
+    // The turn already owns the live process, but no run input handler is attached yet.
+    await stopUndispatchedTurn({ scope, turn: warm?.turn });
+    return failWarmLaunch({ scope, staged, error });
+  }
   return dispatchChild({ scope, staged, warm, spawn, scratchSession });
+}
+
+async function stopUndispatchedTurn({ scope, turn }: { scope: ExecutorScope; turn: LiveTurn | undefined }) {
+  try {
+    await turn?.stop();
+  } catch (error) {
+    scope.logger.warn({ message: `Could not stop the undispatched turn: ${describeErrorForLog({ err: error })}` });
+  }
+}
+
+/** The chat's live process, or else one for this run alone when it has to ask before personal tools. */
+async function acquireLiveTurn(admission: Parameters<NonNullable<ExecutorScope['warm']>['acquire']>[0]) {
+  const { scope, staged: { prepared: { admitted: { input } } } } = admission;
+  const warm = scope.warm!;
+  const kept = input.liveChat || input.warmChat ? await warm.acquire(admission) : undefined;
+  if (kept || (!scope.options.personalToolApproval && !scope.options.nativeDeleteApproval)) return kept;
+  const turn = await warm.singleTurn(admission);
+  if (!turn) requireNativeHook(scope, admission.staged);
+  return turn;
+}
+
+// A plain one-shot process cannot hold a native action for a card.
+function requireNativeHook(scope: ExecutorScope, staged: StagedLaunch) {
+  const { input, def } = staged.prepared.admitted;
+  const browser = scope.options.personalToolApproval && input.chromeIntegration && staged.invocation.args.includes('--chrome');
+  const deletes = scope.options.nativeDeleteApproval
+    && scope.agentRuntime.strategies.for({ def }).liveChatWire?.nativeDeleteApproval === 'supported';
+  if (browser || deletes) throw new Error('Native approval requires a working tool hook.');
+}
+
+function asksOverAcp({ personalServers, prepared }: StagedLaunch, turn: LiveTurn | undefined) {
+  return !!personalServers && (turn?.rpc?.format ?? prepared.admitted.streamFormat) === 'acp-json-rpc';
+}
+
+/** A host that asked for approval cards is told when this launch can not show them. */
+async function reportUnaskedPersonalTools({ scope, staged, turn }: { scope: ExecutorScope; staged: StagedLaunch; turn: LiveTurn | undefined }) {
+  if (!scope.options.personalToolApproval || turn?.personalToolApproval === 'supported' || asksOverAcp(staged, turn)) return;
+  const { input: { runId }, def } = staged.prepared.admitted;
+  await scope.lifecycle.emit({ runId, input: { event: 'agent', data: unaskedPersonalToolsStatus({ agentName: def.name, servers: staged.personalServers }) } });
 }
 
 function dispatchStagedPrompt({ scope, staged, child, turn, stdinHandle }: {
@@ -171,7 +219,7 @@ function dispatchStagedPrompt({ scope, staged, child, turn, stdinHandle }: {
     cleanupStagedFiles, lock: { releaseStagedResources }, mcpBridge } = staged.prepared;
   return dispatchPrompt({ live: turn?.rpc, scope, streamFormat: turn?.rpc?.format ?? streamFormat, input,
     def: withLivePromptInput(def, turn), child, modelCatalog, cleanupStagedFiles, releaseStagedResources,
-    mcpBridge, overlayDelivery, imageDelivery, stdinHandle, liveTurn: turn });
+    mcpBridge, overlayDelivery, imageDelivery, stdinHandle, liveTurn: turn, personalServers: staged.personalServers });
 }
 
 async function dispatchChild({ scope, staged, warm, spawn, scratchSession }: {

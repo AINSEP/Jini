@@ -32,6 +32,19 @@ server-only public links, preview fallback, keyboard clamps/focus, optional repl
 settings, counts/order persistence, row menus and legacy handles. Host-only transport, routing,
 translations, security and cache lifecycle tests remain explicitly mapped below.
 
+## Hosts whose library is only files
+
+`MediaApiPort.trash` is optional. Without it, the card menu and the edit panel offer "Delete
+permanently" behind the existing confirm dialog (it needs `purge` support and `media.delete.force`),
+and the screen shows no Trash filter, count or "moved to Trash" text. Code that calls `port.trash`
+must handle its absence. "Replace file" appears on a card when the host allows replacement, and uses
+the edit panel's replace path. `MediaAsset` fields stay required; an empty `createdAt` hides the date.
+With `trash` present nothing changes.
+
+To mount the page, import from `@jini-ai/admin/media` and `@jini-ai/admin/media/react`, and load
+`@jini-ai/admin/themes/default/admin.css` for the general kit styles. Screen-specific styles travel
+with the compiled JS.
+
 ## Legacy test mapping
 
 The source inventory contains exactly 17 legacy test files. The table covers each file, including

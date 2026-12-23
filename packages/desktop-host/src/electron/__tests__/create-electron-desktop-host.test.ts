@@ -61,6 +61,33 @@ describe('createElectronDesktopHost', () => {
     expect(flushStorageData).toHaveBeenCalledTimes(1);
   });
 
+  it('runs beforeClose for its own windows and beforeQuit on before-quit', async () => {
+    const surfaces = fakeSurfaces();
+    let beforeQuitEvent: ((event: { preventDefault(): void }) => void) | undefined;
+    let close: ((event: { preventDefault(): void }) => void) | undefined;
+    const quit = vi.fn();
+    const beforeClose = vi.fn(async () => {});
+    const beforeQuit = vi.fn(async () => {});
+    const host = createElectronDesktopHost({
+      ...surfaces,
+      app: { ...surfaces.app, quit, onBeforeQuit: ({ listener }) => { beforeQuitEvent = listener; }, onBeforeQuitForUpdate: () => {} },
+      createBrowserWindow: (required, options) => ({
+        ...surfaces.createBrowserWindow(required, options),
+        onClose: ({ listener }) => { close = listener; },
+      }),
+    }, { beforeClose, beforeQuit });
+    await host.ports.windowLifecycle.createWindow({ url: 'https://site.example/' });
+    const preventDefault = vi.fn();
+
+    beforeQuitEvent?.({ preventDefault });
+    await vi.waitFor(() => expect(quit).toHaveBeenCalled());
+
+    expect(close).toBeDefined();
+    expect(preventDefault).toHaveBeenCalledTimes(1);
+    expect(beforeClose).toHaveBeenCalledTimes(1);
+    expect(beforeQuit).toHaveBeenCalledTimes(1);
+  });
+
   it('accepts port overrides', () => {
     const customSidecarLauncher = {
       launch: async () => {

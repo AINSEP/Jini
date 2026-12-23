@@ -42,6 +42,7 @@ export function TokenRow({ bindings,
           <button type="button" className="btn-danger" onClick={() => dialogRef.current?.showModal()} aria-label={`${translate(removeLabel)} — ${state.name}`}>
             {translate(removeLabel)}
           </button>
+          {state.error ? <p className="save-error" role="alert">{state.error}</p> : null}
         </div>
       ) : <ExistingTokenFields bindings={bindings} state={state} controller={controller} info={info} onRemoveClick={() => dialogRef.current?.showModal()} t={translate} />}
       <RemoveConfirmDialog bindings={bindings} ref={dialogRef} row={state.row} info={info} controller={controller} isLastForProvider={groupRowCount === 1} t={translate} />

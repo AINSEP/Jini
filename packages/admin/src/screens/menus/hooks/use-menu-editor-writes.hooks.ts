@@ -66,6 +66,7 @@ function commitSavedMenu({ state, saved }: { state: MenuEditorState; saved: Admi
   // A saved edit is no longer "unsaved" — re-baseline what the dirty check compares against,
   // or the guard would keep firing for a change the operator just persisted.
   state.setOriginal({ title, slug, items: saved.items, mode, html: savedHtml });
+  state.setError(null);
   state.setMessage(`Saved · version ${saved.version}`);
 }
 
@@ -76,7 +77,9 @@ interface MenuSaveArgs {
 }
 
 /** Save (create or compare-and-set update) behind a same-tick re-entry guard. */
-export function useMenuSave({ state, menuId, isNew, activeMenuIdRef, port, navigate, t, kit, pageChoices }: MenuSaveArgs, _optional = {}) {
+export function useMenuSave({ state, menuId, isNew, activeMenuIdRef, port, navigate, t, kit, pageChoices }: MenuSaveArgs,
+  { onSaveStart }: { onSaveStart?: () => void } = {},
+) {
   const { menu, title, slug, items, mode, html, setMessage, setError } = state;
   const write = useFetchMutation({ run: ({ input }: { input: () => Promise<unknown> }) => input() }, { invalidates: [["menus"]] });
   // Same-tick re-entry guard for `save()` (S4a, 2026-09-20) — see `MenuEditorController.saving`'s
@@ -87,6 +90,7 @@ export function useMenuSave({ state, menuId, isNew, activeMenuIdRef, port, navig
   // tick (a double click) both observe the first one's claim.
   const savingRef = useRef(false);
   const [saving, setSaving] = useState(false);
+  const start = menu || isNew ? onSaveStart : undefined;
 
   async function save() {
     // Drop a same-tick duplicate outright — see `savingRef`'s own comment above and
@@ -99,6 +103,8 @@ export function useMenuSave({ state, menuId, isNew, activeMenuIdRef, port, navig
     setMessage(null);
     setError(null);
     try {
+      // Claim the refresh hold before the write can trigger a notification in the same tick.
+      start?.();
       const saveItems = pageItemsForSave({ items, pages: pageChoices });
       const authoring = menuAuthoringForSave({ mode, html, storedMode: menu?.mode });
       if (isNew) {

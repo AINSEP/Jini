@@ -4,9 +4,10 @@ import { randomUUID } from 'node:crypto';
 import { defaultAppearance, isAccent, isMode, maxImportedThemes, type AppearanceSettings, type AppearanceState, type BuiltInTheme, type ImportedTheme } from '../appearance.js';
 import { validateThemeCss } from '../css.js';
 import { asRecord, readManifest, type ThemeFont } from '../manifest.js';
-import { checkThemePackage, exportPackage, type CheckedPackage, type ExportedTheme, type LookOptions } from '../package.js';
-import { decodeFonts, readFonts } from './font-data.js';
-import { appearanceState, fontAllowed, fontKey, readSettings, refuse, settingsKey, themeExists,
+import { imageMimeType, readBackdrop, type ThemeBackdrop } from '../images.js';
+import { checkThemePackage, exportPackage, toBase64, type CheckedPackage, type ExportedTheme, type LookOptions } from '../package.js';
+import { decodeFonts, decodeImages, readFonts, readImages } from './font-data.js';
+import { appearanceState, fontAllowed, fontKey, imageKey, readSettings, refuse, layeredLayout, settingsKey, themeExists, themeFileKeys,
   type AppearanceStore, type StoreContext, type Stored } from './storage.js';
 
 export { createAppearanceToolRegistrations } from './tools.js';
@@ -39,6 +40,8 @@ export interface AppearanceService {
   remove(input: Input, options?: CallOptions): Promise<AppearanceState>;
   exportActive(): Promise<ExportedTheme>;
   fonts(input: Input): Promise<{ fonts: StoredFont[] }>;
+  /** A theme's pictures as data: URLs, ready for `themeLook`; empty when it has none. */
+  backdrop(input: Input): Promise<{ backdrop?: ThemeBackdrop }>;
 }
 
 function chooseMode(stored: Stored, mode: unknown): void {
@@ -54,7 +57,7 @@ function migrateModeAction({ mode }: Input): Change {
 }
 
 function patchSettings(stored: Stored, { theme, mode, font, accent }: Input, context: StoreContext): void {
-  if (theme !== undefined) stored.theme = themeExists(theme, stored.imported, context) ? theme : refuse('Unknown design system. Use appearance.get to list them.', 'theme-not-found');
+  if (theme !== undefined) stored.theme = themeExists(theme, stored.imported, context) ? theme : refuse('Unknown theme. Use appearance.get to list them.', 'theme-not-found');
   if (mode !== undefined) chooseMode(stored, mode);
   if (font !== undefined) stored.font = fontAllowed(font, context.options) ? font : refuse('Choose a font from the appearance settings.', 'font-not-available');
   if (accent !== undefined) stored.accent = readAccent(accent);
@@ -76,17 +79,23 @@ function nextThemeId(stored: Stored, context: StoreContext, makeId: () => string
 
 function uploadedPackage(input: unknown, options: LookOptions): CheckedPackage {
   const raw = asRecord(input);
-  if (!raw) return refuse('A design system needs manifest.json and theme.css.');
+  if (!raw) return refuse('A theme needs manifest.json and theme.css.');
   const limits = resolveThemePackageLimits(options.packageLimits);
   const manifest = readManifest(raw.manifest, limits);
   if (!manifest.ok) return refuse(manifest.error);
-  const checked = checkThemePackage({ manifest: raw.manifest, css: raw.css, files: decodeFonts(raw.fonts, limits) }, options);
+  const files = { ...decodeFonts(raw.fonts, limits), ...decodeImages(raw.images, limits) };
+  const checked = checkThemePackage({ manifest: raw.manifest, css: raw.css, files }, options);
   return checked.ok ? checked.value : refuse(checked.error);
 }
 
-function packageRecord(id: string, base: string, { name, css, description, preview, fonts }: CheckedPackage): ImportedTheme {
+/** Stored pictures are named after the colour mode, never after the uploaded file. */
+const storedImage = (scheme: 'light' | 'dark', source: string): string => `images/${scheme}${source.slice(source.lastIndexOf('.'))}`;
+
+function packageRecord(id: string, base: string, { name, css, description, preview, fonts, backdrop, layout }: CheckedPackage): ImportedTheme {
   const files = fonts.map(({ family, weight, style }, index): ThemeFont => ({ family, weight, style, file: `fonts/${index}.woff2` }));
-  return { id, base, name, css, ...(description ? { description } : {}), ...(preview ? { preview } : {}), ...(files.length ? { fonts: files } : {}) };
+  const pictures = backdrop && { light: storedImage('light', backdrop.light), dark: storedImage('dark', backdrop.dark) };
+  return { id, base, name, css, ...(description ? { description } : {}), ...(preview ? { preview } : {}), ...(files.length ? { fonts: files } : {}),
+    ...(pictures ? { backdrop: pictures } : {}), ...(layout ? { layout } : {}) };
 }
 
 function activeCustom(stored: Stored): ImportedTheme | undefined {
@@ -102,15 +111,17 @@ function pastedRecord(input: Input, stored: Stored, id: string, context: StoreCo
   return { id, base: activeCustom(stored)?.base ?? stored.theme, name: name || 'Imported theme', css };
 }
 
-async function persistPackageFonts(store: AppearanceStore, id: string, fonts: CheckedPackage['fonts']): Promise<void> {
-  for (const [index, font] of fonts.entries()) await store.write(fontKey(id, `fonts/${index}.woff2`), font.data);
+async function persistPackageFiles(store: AppearanceStore, theme: ImportedTheme, { fonts, images, backdrop }: CheckedPackage): Promise<void> {
+  for (const [index, font] of fonts.entries()) await store.write(fontKey(theme.id, `fonts/${index}.woff2`), font.data);
+  if (!backdrop || !theme.backdrop) return;
+  for (const scheme of ['light', 'dark'] as const) {
+    const source = images.find(image => image.file === backdrop[scheme])!;
+    await store.write(imageKey(theme.id, theme.backdrop[scheme]), source.data);
+  }
 }
 
-async function deleteFonts(store: AppearanceStore, theme: ImportedTheme): Promise<Rollback> {
-  const backups = await Promise.all((theme.fonts ?? []).map(async font => {
-    const key = fontKey(theme.id, font.file);
-    return { key, bytes: (await store.read(key))?.slice() };
-  }));
+async function deleteThemeFiles(store: AppearanceStore, theme: ImportedTheme): Promise<Rollback> {
+  const backups = await Promise.all(themeFileKeys(theme).map(async key => ({ key, bytes: (await store.read(key))?.slice() })));
   const restore = async (): Promise<void> => {
     // Keep the original removal or settings error if restoration also encounters a storage fault.
     await Promise.allSettled(backups.flatMap(({ key, bytes }) => bytes ? [store.write(key, bytes)] : []));
@@ -129,28 +140,70 @@ function registerTheme(stored: Stored, theme: ImportedTheme): void {
   stored.theme = theme.id;
 }
 
-function exportLook(stored: Stored, context: StoreContext, custom: ImportedTheme | undefined): Parameters<typeof exportPackage>[0] {
-  const base = context.themes.find(item => item.id === (custom?.base ?? stored.theme));
+type Pictures = { backdrop: ThemeBackdrop; files: Readonly<Record<string, Uint8Array>> };
+
+/** A built-in's files live with the host; its pictures are used only when it hands over their bytes. */
+function builtInPictures({ manifest, images }: BuiltInTheme): Pictures | undefined {
+  const backdrop = readBackdrop(manifest.backdrop);
+  return backdrop && images?.[backdrop.light] && images[backdrop.dark] ? { backdrop, files: images } : undefined;
+}
+
+/** A theme keeps the pictures of the built-in it is layered on unless it brings its own. */
+async function customPictures(context: StoreContext, theme: ImportedTheme, base: BuiltInTheme | undefined): Promise<Pictures | undefined> {
+  if (theme.backdrop) return { backdrop: theme.backdrop, files: await readImages(context.store, theme) };
+  return base && builtInPictures(base);
+}
+
+function exportLook(stored: Stored, custom: ImportedTheme | undefined, base: BuiltInTheme | undefined,
+  pictures: Pictures | undefined): Parameters<typeof exportPackage>[0] {
+  const layout = layeredLayout(custom, base);
+  const frame = { ...(pictures ? { backdrop: pictures.backdrop } : {}), ...(layout ? { layout } : {}) };
   if (custom) {
     const sheets = base ? [base.css, custom.css] : [custom.css];
-    return { ...custom, sheets, look: stored };
+    return { ...custom, ...frame, sheets, look: stored };
   }
-  if (!base) return refuse('Provide a built-in design system before exporting the default look.', 'theme-not-found');
-  return { ...base.manifest, sheets: [base.css], look: stored, fonts: [] };
+  if (!base) return refuse('Provide a built-in theme before exporting the default look.', 'theme-not-found');
+  const { backdrop: _listed, ...manifest } = base.manifest;
+  return { ...manifest, ...frame, sheets: [base.css], look: stored, fonts: [] };
+}
+
+function exportImages(pictures: Pictures | undefined): { images?: Record<string, string> } {
+  if (!pictures) return {};
+  const { backdrop, files } = pictures;
+  return { images: Object.fromEntries([backdrop.light, backdrop.dark].map(path => [path, toBase64(files[path]!)])) };
+}
+
+function limitedPackage(look: Parameters<typeof exportPackage>[0], options: LookOptions): ReturnType<typeof exportPackage> {
+  try {
+    return exportPackage(look, options);
+  } catch (error) {
+    if (error instanceof RangeError && 'code' in error && error.code === 'export-too-large') return refuse(error.message, 'export-too-large');
+    throw error;
+  }
 }
 
 async function exportActive(context: StoreContext): Promise<ExportedTheme> {
   const stored = await readSettings(context);
   const custom = activeCustom(stored);
-  const look = exportLook(stored, context, custom);
-  let result: ReturnType<typeof exportPackage>;
-  try {
-    result = exportPackage(look, context.options);
-  } catch (error) {
-    if (error instanceof RangeError && 'code' in error && error.code === 'export-too-large') return refuse(error.message, 'export-too-large');
-    throw error;
-  }
-  return { ...result, fonts: custom ? await readFonts(context.store, custom) : {} };
+  const base = context.themes.find(item => item.id === (custom?.base ?? stored.theme));
+  const pictures = custom ? await customPictures(context, custom, base) : base && builtInPictures(base);
+  const look = exportLook(stored, custom, base, pictures);
+  return { ...limitedPackage(look, context.options), fonts: custom ? await readFonts(context.store, custom) : {}, ...exportImages(pictures) };
+}
+
+async function themePictures(context: StoreContext, id: unknown): Promise<Pictures | undefined> {
+  const custom = (await readSettings(context)).imported.find(item => item.id === id);
+  if (custom) return customPictures(context, custom, context.themes.find(item => item.id === custom.base));
+  const builtIn = context.themes.find(item => item.id === id);
+  return builtIn ? builtInPictures(builtIn) : refuse('That theme was removed.', 'theme-not-found');
+}
+
+async function themeBackdrop(context: StoreContext, input: Input): Promise<{ backdrop?: ThemeBackdrop }> {
+  const pictures = await themePictures(context, input.id);
+  if (!pictures) return {};
+  const { backdrop, files } = pictures;
+  const dataUrl = (path: string): string => `data:${imageMimeType(path)};base64,${toBase64(files[path]!)}`;
+  return { backdrop: { light: dataUrl(backdrop.light), dark: dataUrl(backdrop.dark) } };
 }
 
 async function listFonts(context: StoreContext, input: Input): Promise<{ fonts: StoredFont[] }> {
@@ -174,10 +227,10 @@ async function saveSettings(context: StoreContext, stored: Stored, rollback: voi
   }
 }
 
-function discardCandidateFonts(store: AppearanceStore, candidate: ImportedTheme): Rollback {
+function discardCandidateFiles(store: AppearanceStore, candidate: ImportedTheme): Rollback {
   return async () => {
     // Cleanup must not hide the original storage failure. Removing an absent key is harmless.
-    await Promise.allSettled((candidate.fonts ?? []).map(font => store.remove(fontKey(candidate.id, font.file))));
+    await Promise.allSettled(themeFileKeys(candidate).map(key => store.remove(key)));
   };
 }
 
@@ -203,7 +256,7 @@ function createMutator(context: StoreContext, lock: Lock = run => run()) {
 function checkThemeName(stored: Stored, name: string, { options }: StoreContext): void {
   if (!options.uniqueThemeNames) return;
   if (stored.imported.some(item => item.name.toLowerCase() === name.toLowerCase())) {
-    refuse('A design system with that name already exists. Choose another name.', 'theme-name-taken');
+    refuse('A theme with that name already exists. Choose another name.', 'theme-name-taken');
   }
 }
 
@@ -220,9 +273,9 @@ function importAction(context: StoreContext, input: Input, makeId: () => string)
     const checked = uploadedPackage(input.package, context.options);
     checkThemeName(stored, checked.name, context);
     const theme = packageRecord(id, context.defaults.theme, checked);
-    const rollback = discardCandidateFonts(context.store, theme);
+    const rollback = discardCandidateFiles(context.store, theme);
     try {
-      await persistPackageFonts(context.store, id, checked.fonts);
+      await persistPackageFiles(context.store, theme, checked);
     } catch (error) {
       await rollback();
       throw error;
@@ -238,9 +291,10 @@ function removeAction(context: StoreContext, input: Input): Change {
     if (index < 0) return refuse('That theme was already removed.', 'theme-not-found');
     const removed = stored.imported[index]!;
     // Delete owned files before publishing settings that forget their keys.
-    const restore = await deleteFonts(context.store, removed);
+    const restore = await deleteThemeFiles(context.store, removed);
     stored.imported.splice(index, 1);
-    if (stored.theme === removed.id) stored.theme = context.defaults.theme;
+    // Back to what it was layered on. A theme is only read while its base exists.
+    if (stored.theme === removed.id) stored.theme = removed.base;
     return restore;
   };
 }
@@ -253,7 +307,7 @@ function checkThemeLimit(limit: number | undefined): void {
 
 /** Per-install appearance state. Use one instance per store to serialize mutations. */
 export function createAppearance(store: AppearanceStore, options: AppearanceOptions): AppearanceService {
-  if (!options?.themes?.[0]) throw new TypeError('Provide at least one built-in design system.');
+  if (!options?.themes?.[0]) throw new TypeError('Provide at least one built-in theme.');
   const { themes, randomId = randomUUID } = options;
   const defaults = { ...defaultAppearance, theme: themes[0].id };
   const context = { store, options, themes, defaults };
@@ -266,6 +320,7 @@ export function createAppearance(store: AppearanceStore, options: AppearanceOpti
     importTheme: (input, call = {}) => mutate(importAction(context, input, randomId), call),
     remove: (input, call = {}) => mutate(removeAction(context, input), call),
     fonts: input => listFonts(context, input),
+    backdrop: input => themeBackdrop(context, input),
     exportActive: () => exportActive(context),
   };
 }

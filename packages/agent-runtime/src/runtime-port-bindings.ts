@@ -119,7 +119,7 @@ function bindSessionsAndStreams({ runtime }: { runtime: NativeAgentRuntime }, _o
     streams: {
       claude: (required: { onEvent: StreamSink }, optional: { costBasis?: 'session' | 'run'; nowMs?: () => number } = {}) => createClaudeStreamHandler(required, optional),
       qoder: (required: { onEvent: StreamSink }) => createQoderStreamHandler(required),
-      jsonEvents: (required: { kind: string; onEvent: StreamSink }, optional: { startupTrace?: StartupTrace | undefined } = {}) => createJsonEventStreamHandler(required, optional),
+      jsonEvents: (required: { kind: string; onEvent: StreamSink }, optional: { startupTrace?: StartupTrace | undefined; resumedSession?: boolean | undefined } = {}) => createJsonEventStreamHandler(required, optional),
     },
   };
 }

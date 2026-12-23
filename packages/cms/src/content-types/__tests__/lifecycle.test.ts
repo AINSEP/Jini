@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
+import { InMemoryContentTypeRepo } from "../repo.memory.js";
 import { deprecateContentType, reactivateContentType, tombstoneContentType } from "../lifecycle.js";
 
 /**
@@ -46,6 +47,19 @@ function fakeOutbox() {
   const events: unknown[] = [];
   return { events, enqueue: async (event: unknown) => { events.push(event); } };
 }
+
+test("overlapping lifecycle changes at one version record only one revision and event", async () => {
+  const repo = new InMemoryContentTypeRepo();
+  await repo.save(contentType("active"));
+  const outbox = fakeOutbox();
+  const input = { workspaceId: "ws-1", actorId: "editor", key: "recipe", expectedVersion: 1 };
+  const change = () => deprecateContentType({ deps: { repo, outbox, clock, authorize: alwaysAllow }, input });
+  const results = await Promise.all([change(), change()]);
+  assert.equal(results.filter((result) => result.ok).length, 1);
+  assert.equal(results.find((result) => !result.ok)?.error.name, "VersionConflictError");
+  assert.equal(repo.listRevisions().length, 1);
+  assert.equal(outbox.events.length, 1);
+});
 
 test("AC-13: active -> deprecated -> active (reactivate) both succeed; final status is 'active'", async () => {
   const repo = fakeRepo(contentType("active", 1));

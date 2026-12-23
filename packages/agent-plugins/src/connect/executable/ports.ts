@@ -1,4 +1,5 @@
 /** Executable tools consume local ports; the host supplies contribution and approval owners. */
+import type { AgentPluginScopeResolver } from '../../lifecycle/host-tools/scope.js';
 import type { ToolPermissionAuthorizationPort as AuthorizationPort, LegacyToolAuthorizeFn, ToolExecutionContext, ToolMetadata, ToolRegistration, ToolRegistry } from '@jini-ai/core';
 import type { SurfaceCardDetail } from '@jini-ai/core/contracts/cards';
 import type { HttpClientPort } from '@jini-ai/core/primitives';
@@ -57,7 +58,8 @@ export interface AgentPluginExecutableContributions<Registry extends AgentPlugin
   readonly toolIdFor: AgentPluginToolProjectionPorts['toolIdFor'];
   readonly buildRegistrations: (required: {
     readonly contributions: Registry;
-    readonly isEnabled: (required: { pluginId: string }) => Promise<boolean>;
+    readonly isEnabled: (required: { pluginId: string; pluginScope?: string | undefined }) => Promise<boolean>;
+    readonly scopeFor?: AgentPluginScopeResolver | undefined;
     readonly resolveAuth: (required: { pluginId: string; principalId: string }) => Promise<{ access: 'admin'; principalId: string; workspaceId: string }>;
     readonly metadata: ToolMetadata;
   }) => ToolRegistration[];
@@ -96,7 +98,11 @@ export type ApplyAgentPluginPolicy = (required: { readonly registration: ToolReg
 export interface AgentPluginDisclosureMessages { readonly withdrawn: string; readonly notConnected: string; readonly accountLabel: string; readonly affectsLabel: string }
 export interface AgentPluginExecutableRegistrationRequired<Registry extends AgentPluginExecutableContributionRegistry> {
   readonly registry: ToolRegistry; readonly workspaceId: string; readonly host: AgentPluginExecutableRuntimeHost;
-  readonly isActive: (required: { readonly pluginId: string }) => Promise<boolean>;
+  /** `pluginScope` is set when `scopeFor` put the call in one; answer false for a plugin that scope switched off. */
+  readonly isActive: (required: { readonly pluginId: string; readonly pluginScope?: string | undefined }) => Promise<boolean>;
+  /** Which plugin scope a call belongs to. `contributions.buildRegistrations` must pass it on, as
+   * `buildPluginContributionToolRegistrations` does. */
+  readonly scopeFor?: AgentPluginScopeResolver | undefined;
   readonly authorize: LegacyToolAuthorizeFn; readonly applyApproval: ApplyAgentPluginApproval;
   /**
    * @deprecated Ignored: any signed-in user may run ordinary plugin tools, so hosts can stop passing

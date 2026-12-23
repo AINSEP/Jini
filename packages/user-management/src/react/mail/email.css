@@ -1,0 +1,18 @@
+/* Layout for the `email-*` classes the mail views render. Spacing only: type and controls come from the
+   host's own field, hint and button rules. Import once: `@jini-ai/user-management/react/mail/email.css`. */
+.email-provider-form { display: flex; flex-direction: column; gap: 0.75rem; margin: 0; }
+.email-field { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+.email-input-row { display: flex; flex-wrap: wrap; gap: 0.5rem; min-width: 0; }
+.email-input-row > .jini-input,
+.email-input-row > .jini-secret { flex: 1 1 12rem; min-width: 0; }
+.email-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.email-list { display: flex; flex-direction: column; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+.email-providers { gap: 0.75rem; }
+.email-provider {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--jini-panel-border, rgb(128 128 128 / 0.35));
+  border-radius: 0.5rem;
+}

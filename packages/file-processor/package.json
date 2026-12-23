@@ -61,9 +61,11 @@
       "sharp": ["./metadata/image"],
       "pptxgenjs": ["./write/pptx"],
       "unpdf": ["./read/pdf", "./read/pdf-raster"],
+      "pdfjs-dist": ["./read/pdf", "./read/pdf-raster"],
       "@napi-rs/canvas": ["./read/pdf-raster"]
     },
     "optionalPeers": {
+      "pdfjs-dist": "opt-in: one shared pdf.js; import @jini-ai/file-processor/read/pdf, import @jini-ai/file-processor/read/pdf-raster — Install pdfjs-dist when the same process also reads PDFs with it, for example through @jini-ai/office.",
       "word-extractor": "opt-in: legacy Word and WordExtractor DOCX text in /read/docx — Install word-extractor to enable this file-processing feature.",
       "html-to-docx": "opt-in: import @jini-ai/file-processor/write/docx — rich HTML conversion. Install html-to-docx to enable this file-processing feature.",
       "dejavu-fonts-ttf": "opt-in: import @jini-ai/file-processor/write/pdf — default embedded font. Install dejavu-fonts-ttf to enable this file-processing feature.",
@@ -197,7 +199,7 @@
     "image-size": "2.3.0",
     "jszip": "3.10.2",
     "papaparse": "5.7.1",
-    "parse5": "7.3.0",
+    "parse5": "8.1.1",
     "saxes": "5.0.1",
     "yauzl": "^3.4.0"
   },
@@ -221,6 +223,7 @@
     "sharp": "^0.35.5",
     "pptxgenjs": "4.0.1",
     "unpdf": "1.9.1",
+    "pdfjs-dist": "6.5.438",
     "vitest": "^3.2.6",
     "@napi-rs/canvas": "1.2.1"
   },
@@ -239,6 +242,7 @@
     "sharp": "^0.35.3",
     "pptxgenjs": "^4.0.1",
     "unpdf": "^1.9.1",
+    "pdfjs-dist": "^6.5.438",
     "@napi-rs/canvas": "^1.2.1"
   },
   "peerDependenciesMeta": {
@@ -269,6 +273,9 @@
       "optional": true
     },
     "pptxgenjs": {
+      "optional": true
+    },
+    "pdfjs-dist": {
       "optional": true
     },
     "unpdf": {

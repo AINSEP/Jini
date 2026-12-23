@@ -160,19 +160,21 @@ export async function writeRemove(
     itemId: string;
   },
   _optional: Record<string, never> = {},
-): Promise<void> {
+): Promise<{ restartRequired: boolean }> {
+  const done = { restartRequired: false };
   if (storeId === "site-assistant") {
     await port.deleteSiteAssistantCredential();
-    return;
+    return done;
   }
   if (storeId === "admin-byok") {
     await port.deleteAdminByokCredential();
-    return;
+    return done;
   }
   if (storeId === "media-provider") {
     await port.removeMediaProvider({ providerId: itemId });
-    return;
+    return done;
   }
-  await port.deleteExternalMcpServer({ serverId: itemId });
+  const reply = await port.deleteExternalMcpServer({ serverId: itemId });
+  return { restartRequired: reply?.restartRequired === true };
 }
 

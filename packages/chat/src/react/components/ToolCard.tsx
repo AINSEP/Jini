@@ -51,6 +51,8 @@ export interface ToolCardProps {
   onRequestOpenFile?: (name: string) => void;
   /** A later call of the same tool in this turn succeeded (`retriedToolRowIds`): a failure shows a neutral "Retried" badge, not red. */
   retried?: boolean;
+  /** Retry this failed call. A button shows under a failed card once the run has stopped; omit for none. */
+  onRetry?: (() => void) | undefined;
 }
 
 /**
@@ -64,7 +66,7 @@ const ToolTitleContext = createContext<string | undefined>(undefined);
 /** A Jini registry tool id: dotted, lowercase, snake_case segments — `page.fill`, `daemon.db.vacuum`, `chat.send_message`. Never matches an agent-vendor tool name (`Bash`, `Write`, `mcp__jini__execute_delegated_tool`), which is the point — this is how a canonical delegated-tool event is told apart from everything else. */
 const JINI_TOOL_ID_PATTERN = /^[a-z][a-z_]*(\.[a-z][a-z_]*)+$/;
 
-export function ToolCard({ use, result, runStreaming, runSucceeded, projectFileNames, onRequestOpenFile, retried = false, report, useToolRendererRegistryHook = useToolRendererRegistry, useCopyToClipboardHook = useCopyToClipboard }: ToolCardProps & { useToolRendererRegistryHook?: typeof useToolRendererRegistry; useCopyToClipboardHook?: typeof useCopyToClipboard }) {
+export function ToolCard({ use, result, runStreaming, runSucceeded, projectFileNames, onRequestOpenFile, retried = false, onRetry, report, useToolRendererRegistryHook = useToolRendererRegistry, useCopyToClipboardHook = useCopyToClipboard }: ToolCardProps & { useToolRendererRegistryHook?: typeof useToolRendererRegistry; useCopyToClipboardHook?: typeof useCopyToClipboard }) {
   const registry = useToolRendererRegistryHook();
   // Resolve vendor dialects for rendering only; tool ids and stored events stay intact.
   const presentation = toolPresentation(use);
@@ -87,7 +89,28 @@ export function ToolCard({ use, result, runStreaming, runSucceeded, projectFileN
       <ToolTitleContext.Provider value={use.title}>
         <RetriedContext.Provider value={retried}>{content}</RetriedContext.Provider>
       </ToolTitleContext.Provider>
+      <RetryOffer callId={use.id} onRetry={onRetry} result={result} runStreaming={card.runStreaming} retried={retried} />
     </div>
+  );
+}
+
+/** While the run is live the assistant may still retry itself, or a later call may already have succeeded.
+ * An unknown outcome needs verification before another execution. */
+function offersRetry({ result, runStreaming, retried }: { result: ToolResultEvent | undefined; runStreaming: boolean; retried: boolean }, _optional: Record<string, never> = {}): boolean {
+  return result?.isError === true && result.outcome !== 'unknown' && !runStreaming && !retried;
+}
+
+function RetryOffer({ callId, onRetry, ...call }: { callId: string; onRetry: (() => void) | undefined } & Parameters<typeof offersRetry>[0]) {
+  return onRetry && offersRetry(call) ? <RetryCallButton callId={callId} onRetry={onRetry} /> : null;
+}
+
+/** Below the card, not in its head: the head is itself a button. */
+function RetryCallButton({ callId, onRetry, useTHook = useT }: { callId: string; onRetry: () => void; useTHook?: typeof useT }) {
+  const t = useTHook();
+  return (
+    <button type="button" className="jini-op-retry-call" data-agent-element={`tool-call-${callId}-retry`} data-agent-role="button" data-agent-label="Retry this failed tool call" onClick={onRetry}>
+      {t('Retry')}
+    </button>
   );
 }
 
@@ -193,7 +216,7 @@ function renderToolCardBody(args: ToolCardBodyArgs): ReactNode {
   const { use, card, fileCtx } = args;
   const name = use.name;
   // The timeline folds correlated wrapper events. A remaining wrapper may be the only record of the call.
-  if (isTodoWriteToolName({ name: name })) return <TodoCard todos={parseTodoWriteInput({ input: use.input })} runStreaming={card.runStreaming} />;
+  if (isTodoWriteToolName({ name: name })) return <TodoCard todos={parseTodoWriteInput({ input: use.input })} runStreaming={card.runStreaming} announceOnMount={card.runStreaming && !card.result} />;
   // Jini tool ids are dotted and wrapper names are `execute_*delegated_tool`, so neither ever
   // collides with a family name — the search/describe cards can sit in the same table as the rest
   // even though they are looked up ahead of the Jini-id check below.
@@ -475,6 +498,17 @@ function ErrorBadge({ result, useTHook = useT }: { result: ToolResultEvent } & {
   );
 }
 
+/** Only an interruption is known to have gone wrong; an unconfirmed outcome is not shown as a failure. */
+function UnsettledBadge({ interrupted, useTHook = useT }: { interrupted: boolean; useTHook?: typeof useT }) {
+  const t = useTHook();
+  const tone = interrupted ? 'op-status-error' : 'jini-op-status-unknown';
+  return (
+    <span className={`jini-op-status ${tone}`} title={interrupted ? t('Interrupted') : t('Outcome unknown')}>
+      <Icon name="close" size={14} />
+    </span>
+  );
+}
+
 function ResultBadge({ result, runStreaming, runSucceeded, useTHook = useT }: { result?: ToolResultEvent | undefined; runStreaming: boolean; runSucceeded: boolean } & { useTHook?: typeof useT }) {
   const t = useTHook();
   if (!result && runStreaming)
@@ -484,15 +518,8 @@ function ResultBadge({ result, runStreaming, runSucceeded, useTHook = useT }: { 
       </span>
     );
   // A successful run does not establish a result for each individual call.
-  if (!result || result.outcome === 'unknown') {
-    const title = !result && !runSucceeded ? t('Interrupted') : t('Outcome unknown');
-    return (
-      <span className="jini-op-status op-status-error" title={title}>
-        <Icon name="close" size={14} />
-      </span>
-    );
-  }
-  if (result?.isError) return <ErrorBadge result={result} />;
+  if (!result || result.outcome === 'unknown') return <UnsettledBadge interrupted={!result && !runSucceeded} useTHook={useTHook} />;
+  if (result.isError) return <ErrorBadge result={result} />;
   return (
     <span className="jini-op-status jini-op-status-ok" title={t('Done')}>
       <Icon name="check" size={14} />

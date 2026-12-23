@@ -18,9 +18,43 @@ export interface CliProbeProgress<T> {
   publish(required: { snapshot: T; pendingKeys: readonly string[] }, optional?: Record<string, never>): void;
 }
 
+/** The callers of `fresh` that share one scan not yet launched. */
+interface ScanWaiters<T> {
+  readonly promise: Promise<T>;
+  readonly follow: (scan: Promise<T>) => void;
+}
+
+function createScanWaiters<T>(): ScanWaiters<T> {
+  let follow!: ScanWaiters<T>['follow'];
+  const promise = new Promise<T>((resolve, reject) => { follow = scan => { scan.then(resolve, reject); }; });
+  return { promise, follow };
+}
+
+/** The callers of `fresh`, and whether the scan just launched can still answer them. */
+function createFreshCallers<T>() {
+  let waiters: ScanWaiters<T> | undefined;
+  // True from a forced scan's start until its probe is called: a `fresh` call can still join it.
+  let joinable = false;
+  return {
+    canJoin: (): boolean => joinable,
+    launched({ force }: { force: boolean }): void { joinable = force; },
+    wait(): Promise<T> {
+      waiters ??= createScanWaiters<T>();
+      return waiters.promise;
+    },
+    /** Hands the waiting `fresh` callers to the scan whose probe is about to be called. */
+    claim({ scan }: { scan: Promise<T> }): void {
+      joinable = false;
+      waiters?.follow(scan);
+      waiters = undefined;
+    },
+  };
+}
+
 /** One inventory per host port. Catalog expiry schedules a lazy background refresh.
  * Failed scans keep the snapshot until the optional retry cooldown; explicit Rescan always retries.
  * A rescan during a scan coalesces into one forced follow-up, never a second concurrent sweep.
+ * `fresh` waits for a scan that launches after the call, for a caller that must not act on older data.
  * The probe may publish settled items mid-scan (see {@link CliProbeProgress}), so one slow CLI does not
  * hold back the items that already answered.
  * @complexity O(1) bookkeeping; snapshot/probe cost belongs to the injected inventory port. */
@@ -39,6 +73,7 @@ export function createCliProbeCache<T>(
   let snapshotExpiresAt: number | undefined;
   // The keys the running scan has not settled; undefined until its probe first publishes.
   let pendingKeys: ReadonlySet<string> | undefined;
+  const freshCallers = createFreshCallers<T>();
 
   /** The progress port for one scan. A publish after that scan ended is ignored. */
   function progressFor({ scan }: { scan: Promise<T> }, _options: Record<string, never> = {}): CliProbeProgress<T> {
@@ -51,12 +86,14 @@ export function createCliProbeCache<T>(
   }
 
   function refresh({ force }: { force: boolean }): Promise<T> {
+    freshCallers.launched({ force });
     // Background reads hold the previous snapshot while this scan is pending.
     if (mode === "background") snapshotExpiresAt = Infinity;
     pendingKeys = undefined;
     // Let the request serialize its cached response before even launching the first CLI.
     const turn = mode === "background" ? new Promise<void>(resolve => { setImmediate(resolve); }) : undefined;
     const scan: Promise<T> = probeQueue.tail.then(() => turn).then(async () => {
+      if (force) freshCallers.claim({ scan });
       const result = await probe({ force }, progressFor({ scan }));
       snapshotExpiresAt = expiresAt?.({ snapshot: result }, {}) ?? Infinity;
       snapshot = Promise.resolve(result);
@@ -105,6 +142,17 @@ export function createCliProbeCache<T>(
     },
     read({ force = false }: { force?: boolean }, _options: Record<string, never> = {}): Promise<T> {
       return mode === "await" ? readAwaited(force) : readBackground(force);
+    },
+    /**
+     * The result of a forced scan whose probe is called after this call, or that scan's error, in both
+     * modes. Never an older snapshot or a scan already probing: it then waits for one follow-up scan.
+     * Callers waiting for the same scan share it.
+     */
+    fresh(_input: Record<string, never>, _options: Record<string, never> = {}): Promise<T> {
+      const promise = freshCallers.wait();
+      if (pending === undefined) refresh({ force: true });
+      else if (!freshCallers.canJoin()) rescanQueued = true;
+      return promise;
     },
     /** Explicit completion port for diagnostics/tests; HTTP readers never call it. */
     async settled(_input: Record<string, never>, _options: Record<string, never> = {}): Promise<void> {

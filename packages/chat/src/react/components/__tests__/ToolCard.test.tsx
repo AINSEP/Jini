@@ -15,6 +15,24 @@ vi.mock('../../../core/tool-output.js', async (importOriginal) => {
 afterEach(() => clearToolRenderers({}));
 
 describe('ToolCard', () => {
+  it('offers retry on a stopped failed call only when the host handles it', async () => {
+    const onRetry = vi.fn();
+    const use = { kind: 'tool_use' as const, id: 't', name: 'Bash', input: {} };
+    const result = { kind: 'tool_result' as const, toolUseId: 't', content: 'boom', isError: true };
+    const { rerender } = render(<ToolCard use={use} result={result} />);
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+
+    rerender(<ToolCard use={use} result={result} onRetry={onRetry} runStreaming />);
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+
+    rerender(<ToolCard use={use} result={{ ...result, outcome: 'unknown' }} onRetry={onRetry} />);
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+
+    rerender(<ToolCard use={use} result={result} onRetry={onRetry} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
   it('names a call by the host title instead of its raw id', () => {
     render(<ToolCard use={{ kind: 'tool_use', id: 't', name: 'addon_agent_plugin_79bbca7f', title: 'Ad library', input: {} }} runSucceeded />);
     expect(screen.getByText('Ad library')).toBeInTheDocument();
@@ -729,7 +747,7 @@ describe('ToolCard', () => {
 
     it('shows an unknown outcome for an unpaired call even when the run succeeded', () => {
       render(<ToolCard use={{ kind: 'tool_use', id: 'unpaired', name: 'CustomTool', input: {} }} runSucceeded />);
-      expect(screen.getByTitle('Outcome unknown')).toBeInTheDocument();
+      expect(screen.getByTitle('Outcome unknown')).toHaveClass('jini-op-status-unknown');
       expect(screen.queryByTitle('Done')).toBeNull();
     });
 

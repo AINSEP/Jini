@@ -28,19 +28,50 @@ describe('createRawChannelListener — stderr head and tail', () => {
     const head = 'h'.repeat(STDERR_LOG_MAX_BYTES);
     h.listener(head);
     h.listener('x'.repeat(40_000));
-    h.listener('y'.repeat(40_000));
+    h.listener('y '.repeat(20_000));
     h.listener('the real reason it died\n');
     await h.settled();
     expect(h.emitted).toEqual([head, `\n[jini] agent stderr passed the ${STDERR_LOG_MAX_BYTES}-byte run log limit; later stderr is left out except its last ${STDERR_LOG_TAIL_CHARS} characters, kept when the process exits.\n`]);
     h.listener.flush();
     await h.settled();
-    const tail = ('y'.repeat(40_000) + 'the real reason it died\n').slice(-STDERR_LOG_TAIL_CHARS);
+    const tail = ('y '.repeat(20_000) + 'the real reason it died\n').slice(-STDERR_LOG_TAIL_CHARS);
     expect(h.emitted[2]).toBe(`\n[jini] 80024 bytes of agent stderr were left out of the run log; the last ${STDERR_LOG_TAIL_CHARS} characters follow.\n${tail}`);
     expect(h.journaled.join('').length).toBe(STDERR_LOG_MAX_BYTES + 80_024);
     // A second flush has nothing left to release.
     h.listener.flush();
     await h.settled();
     expect(h.emitted).toHaveLength(3);
+  });
+
+  it('does not split a word between the head and what is left out', async () => {
+    const h = harness('stderr');
+    const head = 'w '.repeat((STDERR_LOG_MAX_BYTES - 10) / 2);
+    h.listener(head);
+    h.listener('made-up-');
+    h.listener('value rest\n');
+    h.listener.flush();
+    await h.settled();
+    expect(h.emitted[0]).toBe(head);
+    expect(h.emitted[1]).toContain('passed the');
+    expect(h.emitted[2]).toContain('follow.\nmade-up-value rest\n');
+  });
+
+  it('still ends the head between words when one large read crosses the limit', async () => {
+    const h = harness('stderr');
+    const head = 'w '.repeat((STDERR_LOG_MAX_BYTES - 40_000) / 2);
+    h.listener(`${head}made-up-`);
+    h.listener(`value ${'w '.repeat(30_000)}`);
+    await h.settled();
+    expect(h.emitted[0]).toBe(head);
+  });
+
+  it('releases a word still held near the limit when the child closes under it', async () => {
+    const h = harness('stderr');
+    const head = 'w '.repeat((STDERR_LOG_MAX_BYTES - 100) / 2);
+    h.listener(`${head}last`);
+    h.listener.flush();
+    await h.settled();
+    expect(h.emitted).toEqual([head, 'last']);
   });
 
   it('counts bytes, not characters', async () => {
@@ -95,9 +126,9 @@ describe('createRawChannelListener — UTF-8 split across reads', () => {
     h.listener('h'.repeat(STDERR_LOG_MAX_BYTES));
     // The emoji is 4 UTF-8 bytes and 2 UTF-16 code units; the tail window starts on its second unit,
     // so the kept tail must start after it instead.
-    h.listener(`\u{1F600}${'t'.repeat(STDERR_LOG_TAIL_CHARS - 1)}`);
+    h.listener(`\u{1F600} ${'t'.repeat(STDERR_LOG_TAIL_CHARS - 2)}`);
     h.listener.flush();
     await h.settled();
-    expect(h.emitted[2]).toBe(`\n[jini] ${4 + STDERR_LOG_TAIL_CHARS - 1} bytes of agent stderr were left out of the run log; the last ${STDERR_LOG_TAIL_CHARS - 1} characters follow.\n${'t'.repeat(STDERR_LOG_TAIL_CHARS - 1)}`);
+    expect(h.emitted[2]).toBe(`\n[jini] ${5 + STDERR_LOG_TAIL_CHARS - 2} bytes of agent stderr were left out of the run log; the last ${STDERR_LOG_TAIL_CHARS - 2} characters follow.\n${'t'.repeat(STDERR_LOG_TAIL_CHARS - 2)}`);
   });
 });

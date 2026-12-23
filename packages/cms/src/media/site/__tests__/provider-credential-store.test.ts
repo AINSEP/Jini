@@ -113,6 +113,14 @@ it("no canonical or legacy row returns null without opening a credential", async
   expect(s.findOne.mock.calls).toEqual([]);
 });
 
+it("settings for a provider with no key are refused by its display name", async () => {
+  const s = setup([]);
+  const providerCatalog = { findProvider: () => ({ id: "canonical", label: "Canonical Images" }) };
+  await expect(saveMediaProviderCredentials({ deps: { ...s.deps, providerCatalog }, input: { workspaceId: "w", providers: { canonical: { model: "m" } } } }))
+    .rejects.toThrow("Canonical Images needs a key before its settings can be saved.");
+  expect(s.records()).toEqual([]);
+});
+
 it("a malformed credential edit never prepares secrets or changes the stored set", async () => {
   const s = setup([row("canonical")]);
   type Providers = Parameters<typeof saveMediaProviderCredentials>[0]["input"]["providers"];

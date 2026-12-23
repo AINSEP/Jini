@@ -131,6 +131,31 @@ describe('useConnectorInstaller', () => {
     await waitFor(() => expect(installer.list).toHaveBeenCalled());
   });
 
+  it('never overlaps list reads for automatic re-reads, and reads once more afterwards', async () => {
+    let release!: (rows: []) => void;
+    const list = vi.fn().mockReturnValueOnce(new Promise<[]>((resolve) => { release = resolve; })).mockResolvedValue([]);
+    // One port for every render: a new one means a new workspace and resets the hook.
+    const installer = fakeInstaller({ list });
+    const { result } = renderHook(() => useConnectorInstaller({ installer }));
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(1));
+    act(() => { result.current.revalidate?.(); result.current.revalidate?.(); });
+    await act(async () => undefined);
+    expect(list).toHaveBeenCalledTimes(1);
+    await act(async () => release([]));
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+  });
+
+  it('preserves the error from a rejected check through its list refresh', async () => {
+    const list = vi.fn().mockResolvedValue([]);
+    const installer = fakeInstaller({ list, check: async () => { throw new Error('Check unavailable'); } });
+    const { result } = renderHook(() => useConnectorInstaller({ installer }));
+    await waitFor(() => expect(list).toHaveBeenCalledOnce());
+    await act(async () => { await expect(result.current.check!('docs')).rejects.toThrow('Check unavailable'); });
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    expect(result.current.failure).toMatchObject({ code: 'CONNECTOR_CHECK_FAILED' });
+    expect(result.current.failureTargetId).toBe('docs');
+  });
+
   it('refreshes the installed list on demand', async () => {
     const installer = fakeInstaller();
     const { result } = renderHook(() => useConnectorInstaller({ installer }));

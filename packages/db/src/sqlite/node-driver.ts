@@ -1,9 +1,11 @@
+import { resolve } from 'node:path';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
-import type { SqliteDb, SqliteSyncStatement, SqliteSyncTransaction } from '@jini-ai/core/contracts/storage';
+import { pathToFileURL } from 'node:url';
+import type { SqliteDb, SqliteOpenOptions, SqliteSyncStatement, SqliteSyncTransaction } from '@jini-ai/core/contracts/storage';
 import { withSyncSqliteTransaction } from '../core/sync-transaction.js';
 import { loadNodeSqlite } from './node-sqlite.js';
 
-function bindings(values: unknown[]): SQLInputValue[] {
+export function bindings(values: unknown[]): SQLInputValue[] {
   // A named binding object goes through this assertion unchanged. Node checks binding types.
   // Query builders supply a single positional array while raw statements use spread values.
   return values.length === 1 && Array.isArray(values[0]) ? values[0] as SQLInputValue[] : values as SQLInputValue[];
@@ -20,7 +22,7 @@ function prepare(db: DatabaseSync, sql: string): SqliteSyncStatement {
   };
 }
 
-function transaction<Args extends unknown[], Result>(
+export function transaction<Args extends unknown[], Result>(
   db: DatabaseSync, body: (...args: Args) => Result,
 ): SqliteSyncTransaction<Args, Result> {
   const scoped = (mode: 'DEFERRED' | 'IMMEDIATE' | 'EXCLUSIVE') => (...args: Args): Result => {
@@ -41,10 +43,18 @@ function transaction<Args extends unknown[], Result>(
   return Object.assign(deferred, { deferred, immediate: scoped('IMMEDIATE'), exclusive: scoped('EXCLUSIVE') });
 }
 
-/** Open an owned Node SQLite handle implementing the synchronous database driver contract. */
-export function openNodeSqlite(name: string): SqliteDb {
+/** Open the native handle. SQLite itself enforces both options, so no file appears between a check and the open. */
+export function openNodeDatabase(name: string, { readonly = false, fileMustExist = false }: SqliteOpenOptions = {}): DatabaseSync {
   const Database = loadNodeSqlite();
-  const db = new Database(name);
+  const memory = name === ':memory:' || name === '';
+  if (memory && readonly) throw new TypeError('In-memory and temporary databases cannot be readonly');
+  if (readonly) return new Database(name, { readOnly: true });
+  return new Database(fileMustExist && !memory ? `${pathToFileURL(resolve(name)).href}?mode=rw` : name);
+}
+
+/** Open an owned Node SQLite handle implementing the synchronous database driver contract. */
+export function openNodeSqlite(name: string, options: SqliteOpenOptions = {}): SqliteDb {
+  const db = openNodeDatabase(name, options);
   return {
     name,
     memory: db.location() === null,

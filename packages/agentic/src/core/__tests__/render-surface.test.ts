@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 import type { SurfaceEmission, SurfaceExchangeStore } from '@jini-ai/core';
-import { A2UI_DISPLAY_ONLY_PROPERTY, createLabCatalog, parseAgentToRendererMessage } from '@jini-ai/protocol/a2ui';
+import { A2UI_DISPLAY_ONLY_PROPERTY, createA2uiInterpreter, createLabCatalog, parseAgentToRendererMessage } from '@jini-ai/protocol/a2ui';
 import { createRenderUiToolRegistrations, renderA2uiSurface } from '../render-surface.js';
 
 // The host supplies the protocol collaborators; the helpers never import them.
@@ -21,29 +21,64 @@ function exchangesWith(answer?: unknown): { exchanges: SurfaceExchangeStore; clo
 const tree = [{ id: 'root', component: 'Text', text: 'hi' }];
 
 describe('renderA2uiSurface', () => {
-  test('silence within the grace period means rendered; the surface is display-only and the exchange closes', async () => {
+  test('silence within the grace period is unconfirmed, not rendered; the surface is display-only and the exchange closes', async () => {
     const emitted: SurfaceEmission[] = [];
     const { exchanges, closed } = exchangesWith();
     const outcome = await renderA2uiSurface({ exchanges, emitSurface: async (emission) => { emitted.push(emission); }, toolId: 't', principalId: 'p', components: tree, ...renderProtocol }, { rejectionGraceMs: 5 });
-    expect(outcome).toEqual({ rendered: true });
+    expect(outcome).toStrictEqual({ delivered: true, renderStatus: 'unconfirmed' });
     expect(emitted).toHaveLength(2);
     expect(JSON.stringify(emitted[0])).toContain('createSurface');
+    expect(JSON.stringify(emitted[0])).toContain('"renderReceipt":true');
     expect(closed()).toBe(1);
   });
 
   test('a relayed renderer error is reported with its message, or a generic detail', async () => {
     const withMessage = exchangesWith({ status: 'received', params: { message: { error: { message: 'missing prop' } } } });
     await expect(renderA2uiSurface({ exchanges: withMessage.exchanges, emitSurface: async () => undefined, toolId: 't', principalId: 'p', components: tree, ...renderProtocol }))
-      .resolves.toEqual({ rendered: false, reason: 'rejected-by-renderer', detail: 'missing prop' });
+      .resolves.toEqual({ rendered: false, renderStatus: 'failed', reason: 'rejected-by-renderer', detail: 'missing prop' });
     const bare = exchangesWith({ status: 'received', params: { message: { error: {} } } });
     await expect(renderA2uiSurface({ exchanges: bare.exchanges, emitSurface: async () => undefined, toolId: 't', principalId: 'p', components: tree, ...renderProtocol }))
-      .resolves.toEqual({ rendered: false, reason: 'rejected-by-renderer', detail: 'The browser rejected this surface.' });
+      .resolves.toEqual({ rendered: false, renderStatus: 'failed', reason: 'rejected-by-renderer', detail: 'The browser rejected this surface.' });
   });
 
-  test('a non-error answer settles at once as rendered; a schema-invalid tree is schema-rejected and still closes', async () => {
-    const action = exchangesWith({ status: 'received', params: { message: { action: {} } } });
-    await expect(renderA2uiSurface({ exchanges: action.exchanges, emitSurface: async () => undefined, toolId: 't', principalId: 'p', components: tree, ...renderProtocol }))
-      .resolves.toEqual({ rendered: true });
+  test('bounds renderer diagnostics and keeps only short identifier codes', async () => {
+    const render = (message: unknown) => renderA2uiSurface({
+      exchanges: exchangesWith({ status: 'received', params: { message } }).exchanges,
+      emitSurface: async () => undefined, toolId: 't', principalId: 'p', components: tree, ...renderProtocol,
+    });
+    await expect(render({ error: { code: 'VALIDATION_FAILED' } })).resolves.toMatchObject({ code: 'VALIDATION_FAILED' });
+    for (const code of ['not an identifier', 'ERROR\n', 'A'.repeat(65)]) {
+      await expect(render({ error: { code } })).resolves.not.toHaveProperty('code');
+    }
+    const reason = `\u001b[31mUnable to draw ${'word '.repeat(500)}`;
+    const receipt = await render({ action: { name: 'jini.surfaceMounted', context: { renderStatus: 'table', reason } } });
+    expect(receipt).toMatchObject({ renderStatus: 'table', detail: expect.stringContaining('[truncated]') });
+    if (receipt.renderStatus !== 'table') throw new Error('Expected table receipt');
+    expect(receipt.detail).toHaveLength(2000);
+    expect(receipt.detail).not.toContain('\u001b');
+  });
+
+  test('only a receipt confirms a draw: a click is ignored, then the first receipt wins', async () => {
+    const answers = [
+      { action: { name: 'go' } },
+      { action: { name: 'jini.surfaceMounted', context: { renderStatus: 'table', reason: 'no provider' } } },
+      { action: { name: 'jini.surfaceMounted', context: { renderStatus: 'drawn' } } },
+    ].map((message) => ({ status: 'received', params: { message } }));
+    const exchange = { id: 'surface-1', close: () => undefined,
+      receive: () => answers.length > 0 ? Promise.resolve(answers.shift()) : new Promise(() => undefined) };
+    await expect(renderA2uiSurface({ exchanges: { open: () => exchange } as unknown as SurfaceExchangeStore, emitSurface: async () => undefined, toolId: 't', principalId: 'p', components: tree, ...renderProtocol }))
+      .resolves.toStrictEqual({ rendered: true, renderStatus: 'table', detail: 'no provider' });
+  });
+
+  test('a surface may not declare the receipt action, and a schema-invalid tree still closes', async () => {
+    const forged = [{ id: 'root', component: 'Button', child: 'l', action: { event: { name: 'jini.surfaceMounted' } } }, { id: 'l', component: 'Text', text: 'x' }];
+    // The envelope parser reads components as opaque; the renderer checks them against its catalog.
+    const catalog = createLabCatalog({});
+    const renderer = createA2uiInterpreter({ catalog, clock: { nowMs: () => 0 }, ids: { next: () => 'id' } });
+    renderer.applyAgentMessage({ raw: { version: 'v1.0', createSurface: { surfaceId: 's', catalogId: catalog.catalogId } } });
+    const applied = renderer.applyAgentMessage({ raw: { version: 'v1.0', updateComponents: { surfaceId: 's', components: forged } } });
+    expect(JSON.stringify(applied.rendererMessages)).toContain('RESERVED_ACTION_NAME');
+    expect(renderer.getRoot({ surfaceId: 's' })).toBeUndefined();
     const empty = exchangesWith();
     const outcome = await renderA2uiSurface({ exchanges: empty.exchanges, emitSurface: async () => undefined, toolId: 't', principalId: 'p', components: [], ...renderProtocol }, { rejectionGraceMs: 5 });
     expect(outcome).toMatchObject({ rendered: false, reason: 'schema-rejected' });
@@ -58,7 +93,7 @@ describe('renderA2uiSurface when the opening message is refused', () => {
     const parseAgentMessage: typeof parseAgentToRendererMessage = ({ raw }) =>
       typeof raw === 'object' && raw !== null && 'createSurface' in raw ? { ok: false as const, code: 'VALIDATION_FAILED' as const, message: 'catalog not offered' } : parseAgentToRendererMessage({ raw });
     const outcome = await renderA2uiSurface({ exchanges, emitSurface: async (emission) => { emitted.push(emission); }, toolId: 't', principalId: 'p', components: tree, ...renderProtocol, parseAgentMessage }, { rejectionGraceMs: 5 });
-    expect(outcome).toEqual({ rendered: false, reason: 'schema-rejected', detail: 'catalog not offered' });
+    expect(outcome).toEqual({ rendered: false, renderStatus: 'failed', reason: 'schema-rejected', detail: 'catalog not offered' });
     expect(emitted).toEqual([]);
     expect(closed()).toBe(1);
   });
@@ -72,6 +107,7 @@ describe('a2uiActionOf', () => {
     expect(a2uiActionOf({ params: { message: { error: { message: 'x' } } } })).toBeUndefined();
     expect(a2uiActionOf({ params: { message: null } })).toBeUndefined();
     expect(a2uiActionOf({ params: {} })).toBeUndefined();
+    expect(a2uiActionOf({ params: { message: { action: { ...action, name: 'jini.surfaceMounted' } } } })).toBeUndefined();
   });
 });
 
@@ -148,12 +184,14 @@ describe('createRenderUiToolRegistrations', () => {
   }
 
   test('answers with the host copy for each outcome and never draws without a channel', async () => {
-    await expect(handlerFor()({ components: tree })).resolves.toEqual({ rendered: false, reason: 'no-surface-channel', note: 'no channel' });
-    await expect(handlerFor()({ components: tree }, async () => undefined)).resolves.toEqual({ rendered: true, confirmation: expect.stringContaining('Nothing confirms'), note: 'drawn' });
+    await expect(handlerFor()({ components: tree })).resolves.toEqual({ rendered: false, renderStatus: 'failed', reason: 'no-surface-channel', note: 'no channel' });
+    await expect(handlerFor()({ components: tree }, async () => undefined)).resolves.toStrictEqual({ delivered: true, renderStatus: 'unconfirmed', note: expect.stringContaining('Do not send it again') });
+    const drawn = { status: 'received', params: { message: { action: { name: 'jini.surfaceMounted', context: { renderStatus: 'drawn' } } } } };
+    await expect(handlerFor(drawn)({ components: tree }, async () => undefined)).resolves.toStrictEqual({ rendered: true, renderStatus: 'drawn', note: 'drawn' });
     await expect(handlerFor()({}, async () => undefined)).resolves.toMatchObject({ rendered: false, reason: 'schema-rejected' });
     const refused = { status: 'received', params: { message: { error: { message: 'bad prop' } } } };
     await expect(handlerFor(refused)({ components: tree }, async () => undefined))
-      .resolves.toEqual({ rendered: false, reason: 'rejected-by-renderer', detail: 'bad prop', note: 'refused' });
+      .resolves.toEqual({ rendered: false, reason: 'rejected-by-renderer', detail: 'bad prop', note: 'refused', renderStatus: 'failed' });
   });
 
   test('without a grace override it waits the default four seconds for a renderer refusal', async () => {
@@ -168,7 +206,7 @@ describe('createRenderUiToolRegistrations', () => {
       );
       const result = registration!.handler({ principal: { id: 'p' }, input: { components: tree } } as never, { emitSurface: async () => undefined });
       await vi.advanceTimersByTimeAsync(4_000);
-      await expect(result).resolves.toEqual({ rendered: false, reason: 'rejected-by-renderer', detail: 'late refusal', note: 'refused' });
+      await expect(result).resolves.toEqual({ rendered: false, reason: 'rejected-by-renderer', detail: 'late refusal', note: 'refused', renderStatus: 'failed' });
     } finally { vi.useRealTimers(); }
   });
 });

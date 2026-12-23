@@ -149,7 +149,8 @@ function adaptSpan({ span }: { span: Span }): TraceSpanPort {
     setAttribute: ({ name, value }) => { span.setAttribute(name, value); },
     setStatus: ({ description }) => { span.setStatus({ code: SpanStatusCode.ERROR, ...(description ? { message: description } : {}) }); },
     addEvent: ({ name, attributes }) => { span.addEvent(name, attributes); },
-    end: () => { ended = true; span.end(); },
+    // A Date, because the SDK reads a small number as an offset from process start.
+    end: ({ endTime }) => { ended = true; span.end(endTime === undefined ? undefined : new Date(endTime)); },
   };
   sdkSpans.set(port, span);
   return port;
@@ -173,11 +174,12 @@ function spanParentContext({ parent, traceparent }: { parent: TraceSpanPort | un
  */
 export function adaptTracer({ tracer }: { tracer: Tracer }, _options = {}): TracerPort {
   return {
-    startSpan: ({ name, kind, attributes }, { parent, traceparent, link } = {}) => {
+    startSpan: ({ name, kind, attributes, startTime }, { parent, traceparent, link } = {}) => {
       const context = spanParentContext({ parent, traceparent });
       const linked = link && { ...link, traceFlags: 0 };
       const links = linked && isSpanContextValid(linked) ? [{ context: linked }] : [];
-      return adaptSpan({ span: tracer.startSpan(name, { kind: SDK_SPAN_KINDS[kind], attributes, links }, context) });
+      const timed = startTime === undefined ? {} : { startTime: new Date(startTime) };
+      return adaptSpan({ span: tracer.startSpan(name, { kind: SDK_SPAN_KINDS[kind], attributes, links, ...timed }, context) });
     },
   };
 }

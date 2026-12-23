@@ -3,7 +3,7 @@ import type { PdfApi, PdfResult } from '../index.js';
 import { z } from 'zod';
 import { jsonOutput, command } from './command.js';
 import type { CommandCaller, DesktopRegistry } from './command.js';
-import type { PdfLibrary } from '../core/pdf-library.js';
+import type { PdfToolLibrary } from '../core/pdf-library.js';
 import type { PdfPageReader } from '../core/pdf-page-reader.js';
 import { pdfFileInput } from './schemas.js';
 import { filenameStem, saveDrafts } from './drafts.js';
@@ -24,7 +24,7 @@ const pageImageInput = pdfFileInput.extend({
 type Show = (caller: CommandCaller, page: string) => void;
 type Source = (id: string, caller: CommandCaller) => Promise<{ bytes: Uint8Array; name: string }>;
 type Ports = {
-  registry: DesktopRegistry; api: PdfApi; library: PdfLibrary; requireAccess: RequirePdf; pageReader?: PdfPageReader; show: Show;
+  registry: DesktopRegistry; api: PdfApi; library: PdfToolLibrary; requireAccess: RequirePdf; pageReader?: PdfPageReader; show: Show;
 };
 
 function bytesOf(result: PdfResult<Uint8Array>) {
@@ -34,7 +34,7 @@ function bytesOf(result: PdfResult<Uint8Array>) {
 
 /** Saves the edit as a new draft copy next to the original, then opens it. The original is never changed. */
 async function saveCopy({ library, show, caller, name, bytes, suffix }: {
-  library: PdfLibrary; show: Show; caller: CommandCaller; name: string; bytes: Uint8Array; suffix: string;
+  library: PdfToolLibrary; show: Show; caller: CommandCaller; name: string; bytes: Uint8Array; suffix: string;
 }) {
   const saved = await saveDrafts({ library, chatId: caller.chatScope?.libraryChatId,
     result: { kind: 'ok', value: [bytes] }, names: [`${filenameStem({ name })}-${suffix}.pdf`] });
@@ -46,7 +46,7 @@ async function saveCopy({ library, show, caller, name, bytes, suffix }: {
 
 export function registerPdfArrangeCommands({ registry, api, library, requireAccess, show, pageReader }: Ports) {
   const source: Source = async (id, caller) => {
-    requireAccess(id, caller);
+    await requireAccess(id, caller);
     const file = await library.read({ id });
     if (!file) throw new CommandRefusal('INPUT', 'PDF library item is unavailable.');
     return file;
@@ -56,7 +56,7 @@ export function registerPdfArrangeCommands({ registry, api, library, requireAcce
     apply: async ({ id, pages, degrees }, caller) => {
       const { bytes, name } = await source(id, caller);
       const edited = bytesOf(await api.rotate({ bytes, pages, degrees }));
-      requireAccess(id, caller);
+      await requireAccess(id, caller);
       const draft = await saveCopy({ library, show, caller, name, bytes: edited, suffix: 'rotated' });
       return { draft, sourceId: id, rotated: pages, degrees };
     } }));
@@ -65,7 +65,7 @@ export function registerPdfArrangeCommands({ registry, api, library, requireAcce
     apply: async ({ id, order }, caller) => {
       const { bytes, name } = await source(id, caller);
       const edited = bytesOf(await api.reorder({ bytes, pages: order }));
-      requireAccess(id, caller);
+      await requireAccess(id, caller);
       const draft = await saveCopy({ library, show, caller, name, bytes: edited, suffix: 'reordered' });
       return { draft, sourceId: id, order };
     } }));
@@ -87,7 +87,7 @@ function registerPageImage({ registry, requireAccess, pageReader, source }: Pick
       const { bytes, name } = await source(id, caller);
       const image = await pageReader.image({ bytes, page: number });
       if ('outOfRange' in image) throw new CommandRefusal('INPUT', `This PDF has ${image.pageCount} page(s).`);
-      requireAccess(id, caller);
+      await requireAccess(id, caller);
       const data = Buffer.from(image.png).toString('base64');
       if (caller.actor === 'user') return { dataUrl: `data:image/png;base64,${data}`, width: image.width, height: image.height };
       return { content: [{ type: 'image' as const, mimeType: 'image/png', data, title: `${name} page ${number}` },

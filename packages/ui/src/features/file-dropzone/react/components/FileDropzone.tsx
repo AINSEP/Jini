@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from 'react';
+import { useState, type ReactElement, useImperativeHandle, type Ref } from 'react';
 import { useGlobalKeydown } from '../../../../browser/useGlobalKeydown.js';
 import { useT } from '../../../i18n/index.js';
 import { useFileDropzone } from '../hooks/useFileDropzone.js';
@@ -61,6 +61,8 @@ export interface FileDropzoneProps {
 
   /** External browse-folder trigger (e.g. a desktop-host native folder picker), rendered as a button beside the zone. */
   onBrowseFolder?: () => void;
+  /** Receives a handle that opens the file dialog, for a button the host draws elsewhere. */
+  pickerRef?: Ref<FileDropzonePicker> | undefined;
   /** A host-injected secondary affordance rendered below the zone (e.g. "Select from library"). Renders only when supplied — replaces the origin's product-specific feature-flag gate with plain prop presence. */
   secondaryAction?: FileDropzoneSecondaryAction;
   /** Custom hook overrides for dependency injection / testing. */
@@ -69,6 +71,12 @@ export interface FileDropzoneProps {
   useFileDropzonePreviews?: typeof useFileDropzonePreviews;
   /** The other hooks the dropzone calls; defaults to the real ones, a test hands in fakes. */
   hooks?: FileDropzoneHooks | undefined;
+}
+
+/** Lets a host control outside the zone open the file dialog. */
+export interface FileDropzonePicker {
+  /** Does nothing while the zone is disabled or passive. Call it from a user gesture. */
+  open: () => void;
 }
 
 export const defaultFileDropzoneHooks = { useT, useGlobalKeydown };
@@ -105,13 +113,20 @@ function useFileDropzoneViewModel(props: FileDropzoneProps) {
   const [lightboxFile, setLightboxFile] = useState<File | null>(null);
   const useDropzone = props.useFileDropzone ?? useFileDropzone;
   const usePreviews = props.useFileDropzonePreviews ?? useFileDropzonePreviews;
-  const { onFiles, onZoneClick, onError, onProcessingStart, enablePaste = false, disabled = false } = props;
+  const { onFiles, onZoneClick, onError, onProcessingStart, enablePaste = false, disabled = false, passive = false } = props;
   const dropzone = useDropzone({ onFiles, onZoneClick, onError, onProcessingStart, enablePaste, disabled });
+  useFileDropzonePickerHandle({ pickerRef: props.pickerRef, openPicker: dropzone.openPicker, blocked: disabled || passive });
   const previews = usePreviews(props.files ?? NO_FILES);
   hooks.useGlobalKeydown({
     handler: (event) => { if (event.key === 'Escape') setLightboxFile(null); },
   }, { enabled: lightboxFile !== null });
   return { t, dropzone, previews, lightboxFile, setLightboxFile };
+}
+
+function useFileDropzonePickerHandle({ pickerRef, openPicker, blocked }: {
+  pickerRef: Ref<FileDropzonePicker> | undefined; openPicker: () => void; blocked: boolean;
+}) {
+  useImperativeHandle(pickerRef, () => ({ open: () => { if (!blocked) openPicker(); } }), [openPicker, blocked]);
 }
 
 export function FileDropzone({ useFileDropzoneViewModelHook = useFileDropzoneViewModel, ...props }: FileDropzoneProps): ReactElement {

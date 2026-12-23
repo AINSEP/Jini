@@ -81,6 +81,25 @@ const MONO_ICONS: ReadonlySet<string> = new Set([
  */
 const BUNDLED_ICON_URLS: Partial<Record<string, string>> = AGENT_ICON_DATA_URIS;
 
+/** Everything the masked mark needs to be visible, inline so no stylesheet is required. The mark
+ *  takes the surrounding text colour: a host recolours it with `color`. */
+function monoMarkStyle({ src, size }: { src: string; size: number }): CSSProperties {
+  return {
+    display: 'inline-block',
+    width: size,
+    height: size,
+    backgroundColor: 'currentColor',
+    WebkitMaskImage: `url("${src}")`,
+    maskImage: `url("${src}")`,
+    WebkitMaskRepeat: 'no-repeat',
+    maskRepeat: 'no-repeat',
+    WebkitMaskPosition: 'center',
+    maskPosition: 'center',
+    WebkitMaskSize: 'contain',
+    maskSize: 'contain',
+  };
+}
+
 /**
  * Renders a coding-agent's brand mark by id, with a graceful initial-letter
  * fallback for ids the host hasn't shipped artwork for. A host-supplied
@@ -94,12 +113,7 @@ export function AgentIcon({ id, size = 36, className, basePath }: Props) {
     const src = basePath !== undefined ? `${basePath}/${id}.${ext}` : BUNDLED_ICON_URLS[id];
     if (src !== undefined) {
       if (ext === 'svg' && MONO_ICONS.has(id)) {
-        const style: CSSProperties = {
-          width: size,
-          height: size,
-          WebkitMaskImage: `url("${src}")`,
-          maskImage: `url("${src}")`,
-        };
+        const style = monoMarkStyle({ src, size });
         return (
           <span
             className={cls + ' agent-icon-mono'}

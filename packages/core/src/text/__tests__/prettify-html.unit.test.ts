@@ -152,3 +152,8 @@ it("adds no space around an icon that sits in a line of text", () => {
   const input = "<p>Up<svg><path d='M0 0'/></svg><svg><path d='M1 1'/></svg></p>";
   expect(prettifyHtml({ html: input })).toBe("<p>Up<svg>\n    <path d='M0 0'/>\n  </svg><svg>\n    <path d='M1 1'/>\n  </svg>\n</p>");
 });
+
+it("does not indent what follows a <pre> one level deeper", () => {
+  expect(prettifyHtml({ html: "<div><p>a</p></div><pre>x</pre><section><p>b</p></section><p>c</p>" }))
+    .toBe("<div>\n  <p>a</p>\n</div>\n<pre>x</pre><section>\n  <p>b</p>\n</section>\n<p>c</p>");
+});

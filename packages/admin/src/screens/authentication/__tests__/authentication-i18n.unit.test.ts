@@ -4,9 +4,9 @@ import { describe, expect, it } from "vitest";
 import { providerBackendNote, t } from "../authentication-i18n.js";
 import { createAuthenticationTranslator } from "../Authentication.hooks.js";
 
-const ES_NOTE = "Aún no está conectado a un backend de autenticación de proveedor. Estos campos obligatorios se muestran para planificar la configuración; Acme no puede guardar credenciales ni habilitar el inicio de sesión con {provider} desde esta pantalla hoy.";
-const EN_NOTE = "Not connected to a provider authentication backend yet. These required fields are shown for setup planning; Acme cannot save credentials or enable {provider} sign-in from this screen today.";
-const HOME_KEY = "{product} currently signs administrators in with a local username and password. A provider authentication backend, secure provider-credential storage contract, callback handling, and token lifecycle are not implemented yet.";
+const ES_NOTE = "El inicio de sesión con {provider} aún no está disponible. Estos campos muestran lo que necesitarás; Acme no los guarda.";
+const EN_NOTE = "{provider} sign-in is not available yet. These fields show what you will need; Acme does not save them.";
+const HOME_KEY = "{product} signs administrators in with a local username and password. Signing in with another provider is not available yet.";
 
 // Author Checklist F4.3/F6.2/F7.5: real interpolation, non-default locales/providers,
 // independent literal notes, no mock, persistence, timer or shared mutable state.

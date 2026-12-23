@@ -9,6 +9,7 @@ import type { ClaimResult, DurableRoutine, DurableRoutineRun, RoutineDurablePers
 import { assertRoutineSpend } from '../spending.js';
 import { createSqliteRoutineSpendLedger } from './spend-ledger.js';
 import { decodeJobFields, decodeRoutineContext, encodeJobFields, encodeRoutineContext, mergeJobFields, type StoredJobFields } from './job-columns.js';
+import { prepareRoutineErase } from './erase.js';
 import { prepareHistoryRetention, type RoutineHistoryRetention } from './history-retention.js';
 import { nextRunAtForSchedule } from '../schedule.js';
 import { JINI_ROUTINES_LEDGER_TABLE, JINI_ROUTINES_MIGRATIONS } from './migrations/index.js';
@@ -68,24 +69,31 @@ function updatedNextRunAt(row: DurableRoutine, patch: RoutineUpdateInput, now: (
 type RunsPosition = { s: number; i: string };
 
 /** Decodes an opaque history cursor; any malformed cursor is the same client error. */
-function decodeRunsCursor(cursor: string): RunsPosition {
+function decodeRunsCursor(cursor: string, routineId: string): RunsPosition {
   try {
     if (!/^[A-Za-z0-9_-]+$/.test(cursor)) throw new Error();
     const decoded = Buffer.from(cursor, 'base64url');
     if (decoded.toString('base64url') !== cursor) throw new Error();
     const value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(decoded));
-    if (!value || Object.keys(value).sort().join(',') !== 'i,s' || !Number.isSafeInteger(value.s)
+    if (!hasRunsCursorScope(value, routineId) || !Number.isSafeInteger(value.s)
       || typeof value.i !== 'string' || !value.i) throw new Error();
     return value;
   } catch { throw new ToolInputError({ message: 'Invalid routine history cursor' }); }
+}
+
+function hasRunsCursorScope(value: { routine?: unknown } | null, routineId: string): boolean {
+  if (!value) return false;
+  const fields = Object.keys(value).sort().join(',');
+  // Legacy history cursors have no routine, and remain usable during an upgrade.
+  return fields === 'i,s' || (fields === 'i,routine,s' && value.routine === routineId);
 }
 
 function isBeforePosition(run: DurableRoutineRun, position: RunsPosition | undefined): boolean {
   return !position || run.startedAt < position.s || (run.startedAt === position.s && run.id < position.i);
 }
 
-function encodeRunsCursor(last: DurableRoutineRun): string {
-  return Buffer.from(JSON.stringify({ s: last.startedAt, i: last.id })).toString('base64url');
+function encodeRunsCursor(last: DurableRoutineRun, routineId: string): string {
+  return Buffer.from(JSON.stringify({ s: last.startedAt, i: last.id, routine: routineId })).toString('base64url');
 }
 
 type NumericRunFields = 'missedCount' | 'lastSlotAt' | 'sequence' | 'tokens' | 'costMicros' | 'spentMicros';
@@ -246,13 +254,13 @@ function createRoutineHistoryMethods({ db, scope, listRuns }: {
 }): Pick<RoutineStore, 'listRuns' | 'getLatestRun' | 'setApproval' | 'listRunEntries'> {
   return {
     async listRuns({ routineId, limit: legacyLimit }, { cursor, limit = legacyLimit ?? 20 } = {}) {
-      const position = cursor == null ? undefined : decodeRunsCursor(cursor);
+      const position = cursor == null ? undefined : decodeRunsCursor(cursor, routineId);
       if (!Number.isSafeInteger(limit) || limit < 1) throw new ToolInputError({ message: 'Invalid routine history limit' });
       const size = Math.min(50, limit);
       const found = listRuns(routineId).filter((r) => isBeforePosition(r, position));
       const items = found.slice(0, size).map(historyRun);
       const last = items.at(-1);
-      return { items, nextCursor: found.length > size && last ? encodeRunsCursor(last) : null };
+      return { items, nextCursor: found.length > size && last ? encodeRunsCursor(last, routineId) : null };
     },
     async getLatestRun({ routineId }) {
       const run = listRuns(routineId)[0];
@@ -438,14 +446,16 @@ export function createSqliteRoutineStore(
   RoutineHistoryRetention & { now?: () => number; newId?: () => string; holderId?: string; schemaSetup?: 'host'; observability?: NativeSqliteObservability } = {},
 ): { store: RoutineStore; persistence: RoutineDurablePersistence } {
   assertMigrationHistory({ db: borrowed, schemaSetup });
-  const db = observeNativeSqlite({ db: borrowed, tables: ['jini_routines', 'jini_routine_runs', 'jini_routine_leases', 'jini_routine_run_entries', 'jini_routine_spends'] }, { observability });
+  const db = observeNativeSqlite({ db: borrowed, tables: ['jini_routines', 'jini_routine_runs', 'jini_routine_leases', 'jini_routine_run_entries', 'jini_routine_spends', 'jini_routine_ahead'] }, { observability });
   const readers = prepareRoutineReaders({ db, scope });
   const prune = prepareHistoryRetention({ db, scope, listRuns: readers.listRuns, now, retention });
   const statements = prepareRunStatements({ db, scope, prune });
   const claimDueSlot = prepareDueSlotClaim({ db, scope, list: readers.list, statements });
   const recordSkipped = prepareSkipRecord({ db, scope, statements });
   const update = prepareRoutineUpdate({ db, scope, list: readers.list, now });
+  const erase = prepareRoutineErase({ db, scope });
   const store: RoutineStore = {
+    async erase(required) { return erase(required); },
     async list(filter = {}, _optional = {}) { return readers.list().filter((row) => matchesRoutineFilter(row, filter)); },
     async get({ id }, _optional = {}) { return readers.list().find((r) => r.id === id) ?? null; },
     ...createRoutineMutationMethods({ db, scope, list: readers.list, now, newId, update }),

@@ -17,6 +17,7 @@ import { useChatPane, type UseChatPaneResult } from '../hooks/useChatPane.hooks.
 import { useChatPaneAgentControl } from '../hooks/useChatPaneAgentControl.hooks.js';
 import { useChatPaneComposerPlaceholder } from '../hooks/useChatPaneComposerPlaceholder.hooks.js';
 import { useChatPaneSurface } from '../hooks/useChatPaneSurface.hooks.js';
+import { useMissingControlWarning } from '../hooks/useMissingControlWarning.hooks.js';
 import {
   useChatPaneFileDrop,
 } from '../hooks/useChatPaneFileDrop.hooks.js';
@@ -167,6 +168,7 @@ function buildChatPaneArguments({ p, transport, runtimeView, apiModeConfigured }
 }, _optional = {}) {
   return definedProps({ source: {
     transport,
+    disabled: p.disabled,
     useQueuedMessagesHook: p.useQueuedMessagesHook,
     report: p.report,
     reporter: p.reporter,
@@ -182,6 +184,7 @@ function buildChatPaneArguments({ p, transport, runtimeView, apiModeConfigured }
     initialDraft: p.initialDraft,
     composerHistoryScope: p.composerHistoryScope,
     composerHistoryStorage: p.composerHistoryStorage,
+    queueStorage: p.queueStorage,
     composerHistoryCap: p.composerHistoryCap,
     validateAttachments: p.validateAttachments,
     uploadAttachments: p.uploadAttachments,
@@ -205,6 +208,13 @@ function buildChatPaneArguments({ p, transport, runtimeView, apiModeConfigured }
 /** Nothing usable is selected and no configured BYOK turn can stand in (split out of `ChatPane` for its complexity budget). */
 function isChatPaneUnavailable({ selectedAgent, apiModeConfigured }: { selectedAgent: unknown; apiModeConfigured: boolean }, _optional: Record<string, never> = {}): boolean {
   return selectedAgent === undefined && !apiModeConfigured;
+}
+
+function resolveControlWarning({ props, useControlWarningHook = useMissingControlWarning }: {
+  props: ChatPaneProps;
+  useControlWarningHook: typeof useMissingControlWarning | undefined;
+}): { useControlWarningHook: typeof useMissingControlWarning; input: Parameters<typeof useMissingControlWarning>[0] } {
+  return { useControlWarningHook, input: { props } };
 }
 
 function resolvePaneFileDrop({ p, surface, unavailable, pane, useFileDropHook = useChatPaneFileDrop }: {
@@ -231,8 +241,10 @@ function resolvePaneFileDrop({ p, surface, unavailable, pane, useFileDropHook = 
 export function ChatPane({ useAgentHandleHook = useAgentHandle, useTHook = useT, useChatPaneSurfaceHook = useChatPaneSurface,
   useChatPaneComposerPlaceholderHook = useChatPaneComposerPlaceholder, useChatPaneRuntimeInventoryHook = useChatPaneRuntimeInventory,
   useChatPaneTransportHook = useChatPaneTransport, useChatPaneHook = useChatPane, useComposerHandlePublisherHook = useComposerHandlePublisher,
-  useChatPaneAgentControlHook = useChatPaneAgentControl, useChatPaneFileDropHook,
+  useChatPaneAgentControlHook = useChatPaneAgentControl, useMissingControlWarningHook, useChatPaneFileDropHook,
   useChatPaneControlsHeightHook, useChatPaneSuggestionHook, useChatPaneNewTabLinksHook, useChatPaneTranscriptPropsHook, ...props }: ChatPaneProps) {
+  const controlWarning = resolveControlWarning({ props, useControlWarningHook: useMissingControlWarningHook });
+  controlWarning.useControlWarningHook(controlWarning.input);
   const p = applyChatPaneDefaults(props);
   const transport = useChatPaneTransportHook(p);
   const base = useAgentHandleHook({ agentHandle: p.agentHandle });
@@ -265,7 +277,7 @@ export function ChatPane({ useAgentHandleHook = useAgentHandle, useTHook = useT,
       executionMode={p.executionMode} apiModeAvailable={p.apiModeAvailable} {...definedProps({ source: {
         onExecutionModeChange: p.onExecutionModeChange, byokRuntime: p.byokRuntime, onByokModelChange: p.onByokModelChange,
         onByokReasoningChange: p.onByokReasoningChange, nativeToolPolicy: p.nativeToolPolicy,
-        modelMenuFooter: p.runtimeModelMenuFooter,
+        modelMenuFooter: p.runtimeModelMenuFooter, effortMenuFooter: p.runtimeEffortMenuFooter,
       } })} />
   ) }, { leadingAccessory: p.leadingAccessory });
   return <ChatPaneLayout p={p} pane={pane} surface={surface} runtimeView={runtimeView} base={base} unavailable={unavailable}

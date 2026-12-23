@@ -280,6 +280,11 @@ describe('useInteractiveHtmlEditor — lossless splice (Bug C, Slice C2)', () =>
     expect(lastInitConfig?.telemetry).toBe(false);
   });
 
+  it('loads no icon stylesheet from a CDN', () => {
+    render(<SpliceTestHarness html={SPLICE_ORIGINAL_HTML} onChange={vi.fn()} />);
+    expect(lastInitConfig?.cssIcons).toBe('');
+  });
+
   it('emits no onChange at all while nothing has changed — mount, load, and a selection event only', () => {
     const onChange = vi.fn();
     render(<SpliceTestHarness html={SPLICE_ORIGINAL_HTML} onChange={onChange} />);

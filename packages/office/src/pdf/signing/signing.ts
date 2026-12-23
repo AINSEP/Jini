@@ -1,51 +1,21 @@
+import { requireImmediateCheck } from '../deferred.js';
 import { CommandRefusal } from '../command-errors.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { StaleInverseError } from '../command-errors.js';
-import { avoidPrintedText, type PdfApi, type PdfInspection, type PdfResult } from '../index.js';
+import type { PdfApi } from '../index.js';
 import type { PdfSigningBridge, PdfSigningDraft } from '../workspace.js';
 import type { PdfLibrary } from '../core/pdf-library.js';
-import { appearanceKey, checkAppearance, planSigningBatch, undoSigningBatch, updatedDraft, validateNewPages } from './signing-fields.js';
+import { checkAppearance, planSigningBatch, undoSigningBatch, updatedDraft, validateNewPages } from './signing-fields.js';
 import { requireReadyToFinish, type PdfSigningService, type SigningBatchTarget } from '../core/pdf-signing-service.js';
 import { createBlankCache } from './signing-blanks.js';
 import type { PdfSigningRepository } from './signing-store.js';
-
-function value<T>(result: PdfResult<T>) {
-  if (result.kind !== 'ok') throw new CommandRefusal('INPUT', result.message);
-  return result.value;
-}
+import { createInspectionLookup, editablePageCount, fieldPlacer, requireExpectedSignature, signedPdfBytes, signedPdfName, signingLayout, signingSummary, value } from './signing-shared.js';
 
 function sourcePdf(library: PdfLibrary, id: string) {
   const entry = library.entry({ id });
   if (!entry) throw new CommandRefusal('INPUT', 'PDF library item is unavailable.');
   if (entry.signed) throw new CommandRefusal('INPUT', 'Open the original PDF to work on the signing draft.');
   return entry;
-}
-
-function createInspectionLookup(api: PdfApi, library: PdfLibrary) {
-  const inspections = new Map<string, Promise<PdfInspection>>();
-  const inspect = async (id: string) => {
-    const file = await library.read({ id });
-    if (!file) throw new CommandRefusal('INPUT', 'PDF library item is unavailable.');
-    return value(await api.inspect(file));
-  };
-  return (id: string) => {
-    const known = inspections.get(id);
-    if (known) return known;
-    if (inspections.size >= 32) inspections.delete(inspections.keys().next().value!);
-    const result = inspect(id).catch((error: unknown) => {
-      if (inspections.get(id) === result) inspections.delete(id);
-      throw error;
-    });
-    inspections.set(id, result);
-    return result;
-  };
-}
-
-function editablePageCount({ encrypted, signed, xfa, acroFormFallback, pageCount }: PdfInspection) {
-  if (encrypted || signed || (xfa && !acroFormFallback) || !pageCount) {
-    throw new CommandRefusal('INPUT', 'This PDF is protected or does not support editing.');
-  }
-  return pageCount;
 }
 
 function finishSigning({ store, library, api, changed }: { store: PdfSigningRepository; library: PdfLibrary; api: PdfApi; changed: () => void }) {
@@ -57,10 +27,9 @@ function finishSigning({ store, library, api, changed }: { store: PdfSigningRepo
     requireReadyToFinish(draft, actor);
     const file = await library.read({ id });
     if (!file || file.signed) throw new CommandRefusal('INPUT', 'The original PDF is unavailable.');
-    const input = values && Object.keys(values).length ? value(await api.fillForm({ bytes: file.bytes, values })) : file.bytes;
     const certificate = { id: randomUUID(), sourceHash: createHash('sha256').update(file.bytes).digest('hex'), finalizedAt: new Date().toISOString() };
-    const bytes = value(await api.signCopy({ bytes: input, fields: draft.fields, appearances: draft.appearances, certificate, includeCertificate }));
-    const name = file.name.replace(/\.pdf$/iu, '').slice(0, 229) + '-signed.pdf';
+    const bytes = await signedPdfBytes({ api, file, draft, values, includeCertificate, certificate });
+    const name = signedPdfName(file.name);
     await library.addSigned({ id: certificate.id, file: { name, bytes }, link: chatId ? { kind: 'chat', targetId: chatId } : undefined, onInsert: (item) => {
       signal?.throwIfAborted();
       sourcePdf(library, id);
@@ -87,23 +56,6 @@ function draftUpdater({ store, library, inspect, changed, dateLocale }: {
     const result = store.write(id, updatedDraft({ current: store.requireRevision({ id, revision }), change, saved: store.saved(), locale: dateLocale?.() }));
     changed();
     return result;
-  };
-}
-
-function fieldPlacer(api: PdfApi, library: PdfLibrary): PdfSigningService['placeFields'] {
-  return async (id, fields) => {
-    const file = await library.read({ id });
-    if (!file) throw new CommandRefusal('INPUT', 'PDF library item is unavailable.');
-    const pages = [...new Set(fields.map(({ page }) => page))];
-    const layout = value(await api.layout({ bytes: file.bytes, pages, forSigning: true, includeRules: fields.some(({ kind }) => kind === 'signature') }));
-    const byPage = new Map(layout.map((page) => [page.page, page]));
-    return fields.map((field) => {
-      const page = byPage.get(field.page);
-      const { x, y, width, height } = field;
-      const rect = page && avoidPrintedText({ rect: { x, y, width, height }, kind: field.kind, page });
-      if (!rect) throw new CommandRefusal('INPUT', 'There is no clear writing space near this field. Use pdf.find_text to choose another location.');
-      return { ...field, ...rect };
-    });
   };
 }
 
@@ -176,24 +128,13 @@ function draftRestarter(store: PdfSigningRepository, library: PdfLibrary, change
   };
 }
 
-function signingLayout(api: PdfApi, library: PdfLibrary, blanks: ReturnType<typeof createBlankCache>): PdfSigningService['layout'] {
-  return async ({ id, pages, includeRules }) => {
-    const file = await library.read({ id });
-    if (!file) throw new CommandRefusal('INPUT', 'PDF library item is unavailable.');
-    return blanks.remember(id, value(await api.layout({ bytes: file.bytes, pages, includeRules, forSigning: includeRules !== false })));
-  };
-}
-
 export function createPdfSigning({ store, library, api, changed, dateLocale }: { store: PdfSigningRepository; library: PdfLibrary; api: PdfApi; changed: () => void; dateLocale?: (() => string) | undefined }): PdfSigningService {
-  const inspect = createInspectionLookup(api, library);
+  const read = (id: string) => library.read({ id });
+  const inspect = createInspectionLookup(api, read);
   const blanks = createBlankCache();
   const finish = finishSigning({ store, library, api, changed });
   const { forgetRemoved, ...removal } = removableFields(store, library, changed);
-  const checkSaved = (expectedAppearance?: string) => {
-    const saved = store.saved();
-    if (expectedAppearance !== undefined && expectedAppearance !== appearanceKey(saved)) throw new CommandRefusal('INPUT', 'The saved signature changed. Review the draft again.');
-    return saved;
-  };
+  const checkSaved = (expectedAppearance?: string) => requireExpectedSignature(store.saved(), expectedAppearance);
   const plan = ({ id, revision, batch, expectedAppearance }: SigningBatchTarget) => {
     sourcePdf(library, id);
     return planSigningBatch(store.requireRevision({ id, revision }), checkSaved(expectedAppearance), batch, new Date().toISOString(), dateLocale?.());
@@ -202,12 +143,7 @@ export function createPdfSigning({ store, library, api, changed, dateLocale }: {
     inspect,
     pageCount: async (id: string) => (await inspect(id)).pageCount,
     state: ({ id }: { id: string }) => { sourcePdf(library, id); return { draft: store.read(id), saved: store.saved() }; },
-    /** Signing progress for the PDFs list. Never includes signature appearances or values. */
-    summary: ({ id }: { id: string }) => {
-      const { fields, signedCopy } = store.read(id);
-      const pending = signedCopy ? 0 : fields.filter(({ value }) => !value).length;
-      return { fields: fields.length, pending, ...(signedCopy ? { signedCopyId: signedCopy.id } : {}) };
-    },
+    summary: ({ id }: { id: string }) => signingSummary(store.read(id)),
     detect: async ({ id }: { id: string }) => {
       sourcePdf(library, id);
       const file = await library.read({ id });
@@ -215,14 +151,14 @@ export function createPdfSigning({ store, library, api, changed, dateLocale }: {
       return value(await api.detectSignFields(file));
     },
     /** Text runs and blank lines (underscores and rules) with page-fraction bounds, to anchor fields. */
-    layout: signingLayout(api, library, blanks),
-    blank: blanks.read, placeFields: fieldPlacer(api, library), ...removal,
+    layout: signingLayout(api, read, blanks),
+    blank: blanks.read, placeFields: fieldPlacer(api, read), ...removal,
     newDraft: draftRestarter(store, library, changed, forgetRemoved),
     planBatch: plan,
     update: draftUpdater({ store, library, inspect, changed, dateLocale }),
     applyBatch: batchApplier({ store, library, plan, changed }),
     finishBatch: (input, actor, authorize, signal) => finish(input, actor, signal, { draft: plan(input).draft,
-      recheck: () => { authorize(); checkSaved(input.expectedAppearance); } }),
+      recheck: () => { requireImmediateCheck(authorize()); checkSaved(input.expectedAppearance); } }),
     adopt: ({ appearance }: Parameters<PdfSigningBridge['adopt']>[0]) => {
       checkAppearance(appearance);
       store.adopt(appearance);

@@ -199,6 +199,8 @@ function useTermDelete({ port, refetch, kit, selectedTermId, setSelectedTermId }
   function requestDeleteTerm(term: AdminTerm | null) {
     setPendingDeleteTermState(term);
     setDeleteTermBlocked(null);
+    // The last refusal stays on the mutation; only the blocked slot kept it out of the page banner.
+    deleteTermMutation.reset();
   }
 
   async function confirmDeleteTerm() {
@@ -254,6 +256,8 @@ function useTaxonomyDelete({ port, refetch, kit, selected, setSelectedTermId }: 
   function requestDeleteTaxonomy(taxonomy: AdminTaxonomy | null) {
     setPendingDeleteTaxonomyState(taxonomy);
     setDeleteTaxonomyBlocked(null);
+    // The last refusal stays on the mutation; only the blocked slot kept it out of the page banner.
+    deleteTaxonomyMutation.reset();
   }
 
   async function confirmDeleteTaxonomy() {

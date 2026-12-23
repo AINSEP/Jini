@@ -1,4 +1,5 @@
 import { agentHandle, type buildAgentListHandles } from "@jini-ai/core/agent-handles";
+import { TruncatedTableValue } from "../../react/components/truncated-table-value.js";
 import { DataTable } from "../../react/components/DataTable.js";
 import { RowMenu } from "../../react/components/RowMenu/RowMenu.js";
 import type { AdminContentType } from "./api/collections-api.types.js";
@@ -25,38 +26,39 @@ export function renderCollectionsTable(props: CollectionsTableProps) {
   return (
     <DataTable
       rows={types}
+      scrollLabel={t({ key: "Collections" })}
       rowKey={(ct) => ct.key}
       empty={renderCollectionsEmpty({ t })}
       columns={[
         // The label opens the entries too (mobile catalog CO-1, 2026-10-06): "Manage entries" sits
         // in the seventh column, off-screen in a phone's sideways scroller, so the row's own name
         // is the obvious way in.
-        { key: "label", header: t({ key: "Label" }), cell: (ct) => <a href={`/admin/collections/${ct.key}`}>{ct.label}</a> },
-        { key: "key", header: t({ key: "Key" }), cell: (ct) => <code>{ct.key}</code> },
-        { key: "fields", header: t({ key: "Fields" }), cell: (ct) => ct.fields.length },
+        { key: "label", header: t({ key: "Label" }), minWidth: "10rem", cell: (ct) => <a href={`/admin/collections/${ct.key}`}>{ct.label}</a> },
+        { key: "key", header: t({ key: "Key" }), minWidth: "11rem", cell: (ct) => <TruncatedTableValue value={ct.key} /> },
+        { key: "fields", header: t({ key: "Fields" }), minWidth: "4rem", cell: (ct) => ct.fields.length },
         {
           key: "queryable-fields",
-          header: t({ key: "Queryable fields" }),
+          header: t({ key: "Queryable fields" }), minWidth: "7rem",
           cell: (ct) => ct.fields.filter((f) => f.queryable).length,
         },
         {
           key: "status",
-          header: t({ key: "Status" }),
+          header: t({ key: "Status" }), minWidth: "6rem",
           cell: (ct) => <span className={`jini-status jini-status-${ct.status}`}><StatusLabel value={ct.status} /></span>,
         },
         {
           key: "entries",
-          header: t({ key: "Entries" }),
+          header: t({ key: "Entries" }), minWidth: "8rem",
           cell: (ct, index) => renderCollectionEntriesLink({ ct, rowHandles, index, t }),
         },
         {
           key: "embed",
-          header: t({ key: "Embed" }),
+          header: t({ key: "Embed" }), minWidth: "8rem",
           cell: (ct, index) => renderCollectionEmbed({ copyEmbedCode, ct, rowHandles, index, copiedKey, t, copyFallback }),
         },
         {
           key: "actions",
-          header: t({ key: "More" }),
+          header: t({ key: "More" }), minWidth: "4rem",
           cell: (ct, index) => renderCollectionMenu({ ...props, ct, index }),
         },
       ]}
@@ -109,7 +111,9 @@ function renderCollectionEmbed(
         {/* aria-live so the swap to "Copied" is announced, as StaticSiteTab's copy button does. */}
         <span aria-live="polite">{copiedKey === ct.key ? t({ key: "Copied" }) : t({ key: "Copy embed code" })}</span>
       </button>
-      {copyFallback?.key === ct.key && <code translate="no">{copyFallback.snippet}</code>}
+      {copyFallback?.key === ct.key && <code translate="no" style={{ display: "block", maxInlineSize: "19rem", overflowX: "auto", whiteSpace: "pre" }}>
+        {copyFallback.snippet}
+      </code>}
     </>
   );
 }
@@ -119,18 +123,20 @@ function renderCollectionMenu(
     Pick<CollectionsTableProps, "t" | "setEditingFieldsFor" | "setPendingLifecycle" | "runLifecycle" | "locale"
     | "rowHandles" | "contentTypeMenuItems"> & { ct: AdminContentType; index: number },
 ) {
+  const items = contentTypeMenuItems(
+    { contentType: ct, handlers: {
+      onEditFields: setEditingFieldsFor,
+      onDeprecate: ({ contentType }, _optional = {}) => setPendingLifecycle({ op: "deprecate", contentType }),
+      onReactivate: ({ contentType }, _optional = {}) => void runLifecycle(contentType, "reactivate"),
+      onTombstone: ({ contentType }, _optional = {}) => setPendingLifecycle({ op: "tombstone", contentType }),
+    }, locale },
+  );
+  if (items.length === 0) return null;
   return (
     <RowMenu
       triggerLabel={t({ key: 'Actions for content type "{label}"' }).replace("{label}", () => ct.label)}
       agentHandle={`${rowHandles[index]}-menu`}
-      items={contentTypeMenuItems(
-        { contentType: ct, handlers: {
-          onEditFields: setEditingFieldsFor,
-          onDeprecate: ({ contentType }, _optional = {}) => setPendingLifecycle({ op: "deprecate", contentType }),
-          onReactivate: ({ contentType }, _optional = {}) => void runLifecycle(contentType, "reactivate"),
-          onTombstone: ({ contentType }, _optional = {}) => setPendingLifecycle({ op: "tombstone", contentType }),
-        }, locale },
-      )}
+      items={items}
     />
   );
 }

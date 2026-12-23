@@ -50,7 +50,37 @@ import {
   type FileLockHolder,
   type HeldFileLock,
 } from "@jini-ai/core/contracts/runtime";
+import {
+  EMPTY_ACTIVATIONS,
+  SEED_ACTOR,
+  assertPluginId,
+  extractPluginsBag,
+  filterActiveAgentPlugins,
+  isAgentPluginActive,
+  isEnabledBundledDefault,
+  isLegacySystemDisabled,
+  isRecordedAsBundled,
+  mightBeActivePredecessor,
+  normalizeActivationEntry,
+  normalizeActivations,
+  normalizePluginsBag,
+  type AgentPluginActivations,
+  type AgentPluginOrigin,
+  type RawPluginsBag,
+} from "./activation-record.js";
+import { createAtomicActivationWriter } from "./activation-atomic-write.js";
 import type { AgentPluginLifecyclePorts } from "./ports.js";
+import {
+  SCOPE_ACTIVATIONS_FILENAME,
+  assertPluginScope,
+  disabledPluginIds,
+  readScopesStrict,
+  removePluginFromScopes,
+  switchPluginForScope,
+  type AgentPluginScopes,
+} from "./scope-activation.js";
+
+export type { AgentPluginActivationRecord, AgentPluginActivations, AgentPluginOrigin } from "./activation-record.js";
 
 /**
  * Where a workspace's activation record lives, relative to its own agent-plugin root.
@@ -62,30 +92,6 @@ export const ACTIVATIONS_FILENAME = "activations.json";
  *  see this file's header, "Concurrency", ACROSS processes.
  */
 export const ACTIVATIONS_LOCK_FILENAME = `${ACTIVATIONS_FILENAME}.lock`;
-
-/**
- * How a package came to be on disk. The whole reason the record is not just a boolean: it is what
- *  lets an operator (and a future admin screen) tell "the host shipped this, you have not enabled it"
- *  apart from "you installed this and then turned it off".
- */
-export type AgentPluginOrigin = "bundled" | "operator-installed";
-
-export interface AgentPluginActivationRecord {
-  readonly enabled: boolean;
-  readonly origin: AgentPluginOrigin;
-  readonly updatedAt: string;
-
-  readonly updatedBy: string;
-}
-
-/**
- * Who last changed it — an operator identifier, or `"system:seed"` for the seeder's own initial
- *  disabled record. Audit breadcrumb; never used for authorization.
- */
-export interface AgentPluginActivations {
-  readonly schemaVersion: 1;
-  readonly plugins: Readonly<Record<string, AgentPluginActivationRecord>>;
-}
 
 /**
  * A WRITER (or the strict provenance read) found the activations file present but unreadable, and
@@ -175,54 +181,12 @@ export interface DeleteAgentPluginActivationRequired {
   readonly pluginId: string;
 }
 
+export interface SetScopeAgentPluginEnabledRequired extends SetAgentPluginActivationRequired {
+  /** Opaque host-chosen string; see `scope-activation.ts`. */
+  readonly pluginScope: string;
+}
+
 type ActivationPorts = Pick<AgentPluginLifecyclePorts, "filesystem" | "fileLock" | "clock" | "ids" | "process" | "onEvent">;
-const EMPTY_ACTIVATIONS: AgentPluginActivations = { schemaVersion: 1, plugins: {} };
-
-/**
- * Same grammar `layout.ts` guards path segments with — an id that reaches this module is used as
- *  an object key, not a path, but validating in both places keeps a future caller from being the
- *  first one to find out the two disagreed.
- */
-const SAFE_PLUGIN_ID_PATTERN = /^[a-z0-9]+(?:[-.][a-z0-9]+)*$/;
-
-/**
- * Whether a plugin may be discovered, registered as a tool, or injected into a run.
- *
- * @param activations - This workspace's record, as returned by {@link readAgentPluginActivations}.
- * @param pluginId - The plugin's manifest `name`.
- * @returns `false` only when an explicit record says `enabled: false`. See this file's header for
- * why an absent record means active.
- * @complexity O(1).
- *
- * `Object.hasOwn`, not a plain lookup: `activations.plugins` comes straight from `JSON.parse` (via
- * `normalizeActivations`), so it still carries `Object.prototype`, and an id like `constructor` or
- * `hasownproperty` passes the plugin-name grammar and would otherwise resolve to an inherited
- * value rather than a missing entry — see `resolveAgentPluginActivation`'s identical guard.
- */
-function isAgentPluginActive(activations: AgentPluginActivations, pluginId: string): boolean {
-
-  if (!Object.hasOwn(activations.plugins, pluginId)) return true;
-  return activations.plugins[pluginId]!.enabled;
-}
-
-/**
- * Filters any list of plugin-shaped values down to the ones this workspace has active.
- *
- * Takes the id accessor rather than a concrete type so the three gate sites — which hold
- * `InstalledAgentPlugin`s, `AgentPluginToolSource`s, and capability cards respectively — all share
- * one implementation of the rule instead of three `filter` calls that could drift apart on what
- * "active" means.
- *
- * @complexity O(n) in the list length.
- */
-function filterActiveAgentPlugins<T>(
-  activations: AgentPluginActivations,
-  items: readonly T[],
-  pluginIdOf: (item: T) => string,
-): readonly T[] {
-  return items.filter((item) => isAgentPluginActive(activations, pluginIdOf(item)));
-}
-
 /**
  * What one workspace's activations file was found to be — the one place the difference between
  * "there is nothing recorded here" and "something is recorded and I cannot read it" survives.
@@ -252,109 +216,6 @@ function toActivationsBusyError(lockPath: string, error: unknown): unknown {
 }
 
 /**
- * Every `plugins` entry exactly as parsed — malformed ones included — which is what a writer edits
- *  so a malformed sibling entry survives a toggle of a different plugin byte-for-byte.
- */
-type RawPluginsBag = Readonly<Record<string, unknown>>;
-
-/**
- * Whether the RAW entry for `pluginId` records `origin: "bundled"` — read raw so a malformed
- *  entry's provenance still survives a toggle. `Object.hasOwn`, not a plain lookup, for the same
- *  `Object.prototype` reason {@link resolveAgentPluginActivation} uses it. @complexity O(1).
- */
-function isRecordedAsBundled(bag: RawPluginsBag, pluginId: string): boolean {
-  if (!Object.hasOwn(bag, pluginId)) return false;
-  const entry = bag[pluginId];
-  return isPlainObject(entry) && entry.origin === "bundled";
-}
-
-/**
- * Whether `value` is a plain (non-null, non-array) object — the shape every one of this file's
- *  JSON-adjacent values (the activations envelope, and each individual plugin entry) must have
- *  before its own fields are worth looking at.
- */
-function isPlainObject(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/**
- * The `plugins` bag out of an already-`JSON.parse`d activations value, or `undefined` when the
- *  top-level envelope doesn't match this schema version at all (wrong shape, wrong
- *  `schemaVersion`, or a non-object `plugins`) — collapsing the three top-level shape gates
- *  {@link normalizeActivations} used to inline into one lookup its loop can build on.
- */
-function extractPluginsBag(value: unknown): Readonly<Record<string, unknown>> | undefined {
-  if (!isPlainObject(value) || value.schemaVersion !== 1 || !isPlainObject(value.plugins)) return undefined;
-  return value.plugins;
-}
-
-/**
- * Fills in an activation record's optional fields from a (validated-boolean-`enabled`) raw entry.
- *  Pure defaulting: no field here can fail validation, only fall back to a safe default — matching
- *  the file's own "fail-OPEN per malformed field, never per entry" discipline (see this file's
- *  header).
- */
-function withActivationDefaults(record: Readonly<Record<string, unknown>>, enabled: boolean): AgentPluginActivationRecord {
-  return {
-    enabled,
-    origin: record.origin === "bundled" ? "bundled" : "operator-installed",
-    updatedAt: typeof record.updatedAt === "string" ? record.updatedAt : new Date(0).toISOString(),
-    updatedBy: typeof record.updatedBy === "string" ? record.updatedBy : "unknown",
-  };
-}
-
-/**
- * One `plugins` entry, normalized — or `undefined` when it does not match the shape (bad plugin
- *  id, non-object entry, or a non-boolean `enabled`), so {@link normalizeActivations}'s loop stays a
- *  simple accumulate-or-skip.
- */
-function normalizeActivationEntry(pluginId: string, entry: unknown): AgentPluginActivationRecord | undefined {
-  if (!SAFE_PLUGIN_ID_PATTERN.test(pluginId)) return undefined;
-  const record = isPlainObject(entry) ? entry : undefined;
-  if (record === undefined || typeof record.enabled !== "boolean") return undefined;
-  // Older builds persisted the maturity label as OFF even for operator-installed plugins.
-  return withActivationDefaults(record, record.enabled || record.updatedBy === "system:soon-lock");
-}
-
-/**
- * Validates an already-`JSON.parse`d activations value, dropping anything that does not match the
- * shape. Pure, so the parsing rules are assertable without touching a filesystem.
- *
- * Per-entry rather than all-or-nothing: one malformed entry must not discard the operator's other,
- * perfectly good decisions.
- *
- * @complexity O(p) in the entry count.
- */
-function normalizeActivations(value: unknown): AgentPluginActivations {
-  /**
-   * Provenance is a fact about how the package arrived, not about this decision (comment kept
-   * from the pre-F1.1 version): an existing value is preserved rather than overwritten by a
-   * toggle. Read raw (`isRecordedAsBundled`), not through normalization, so a malformed sibling
-   * entry does not lose its own provenance either.
-   */
-  const plugins = extractPluginsBag(value);
-  if (plugins === undefined) return EMPTY_ACTIVATIONS;
-  return normalizePluginsBag(plugins);
-}
-
-/**
- * The per-entry accumulate-or-skip loop itself, split out of {@link normalizeActivations} so
- *  {@link readAgentPluginActivations} can run it over an ALREADY shape-checked bag rather than
- *  re-deriving one — one implementation of "which entries survive", not two.
- *
- *  @complexity O(p) in the entry count.
- */
-function normalizePluginsBag(plugins: Readonly<Record<string, unknown>>): AgentPluginActivations {
-  const normalized: Record<string, AgentPluginActivationRecord> = {};
-  for (const [pluginId, entry] of Object.entries(plugins)) {
-    const record = normalizeActivationEntry(pluginId, entry);
-    if (record !== undefined) normalized[pluginId] = record;
-  }
-
-  return { schemaVersion: 1, plugins: normalized };
-}
-
-/**
  * Refuse a malformed target entry rather than guessing operator-installed origin. Guessing would
  * defeat bundled uninstall refusal and make seeding confuse a fabricated record with consent.
  * An undetermined entry stays intact. recordBundledAgentPluginIfAbsent reaches this writer only
@@ -366,29 +227,6 @@ function assertTargetEntryReadable(workspaceRoot: string, current: RawPluginsBag
   if (!Object.hasOwn(current, pluginId)) return;
   if (normalizeActivationEntry(pluginId, current[pluginId]) !== undefined) return;
   throw new AgentPluginActivationsUnreadableError({ filePath: path.join(workspaceRoot, ACTIVATIONS_FILENAME), reason: `${ACTIVATIONS_FILENAME} holds an unreadable record for '${pluginId}', so it cannot be safely toggled` });
-}
-
-/**
- * `updatedBy` of every record the boot seeder writes.
- */
-const SEED_ACTOR = "system:seed";
-
-function isEnabledBundledDefault(entry: AgentPluginActivationRecord | undefined): boolean {
-  return entry?.enabled === true && entry.origin === "bundled" && entry.updatedBy === SEED_ACTOR;
-}
-
-/**
- * Whether a raw entry is a legacy system-disabled record untouched by an operator.
- * @complexity O(1).
- */
-function isLegacySystemDisabled(entry: unknown): boolean {
-  return isPlainObject(entry) && entry.enabled === false && (entry.updatedBy === SEED_ACTOR || entry.updatedBy === "system:soon-lock");
-}
-
-function assertPluginId(pluginId: string): void {
-  if (!SAFE_PLUGIN_ID_PATTERN.test(pluginId) || pluginId.length > 64) {
-    throw new Error(`agent-plugin activation: '${pluginId}' is not a valid Agent Plugin id`);
-  }
 }
 
 /** File-fault messages can name host paths: keep these reasons in server logs,
@@ -510,18 +348,60 @@ function createActivationReads(args: { readonly ports: ActivationPorts }, _optio
    * @throws Nothing — every failure is folded into `undetermined`.
    * @complexity One file read plus O(1) lookup.
    */
-  async function resolveAgentPluginActivation(workspaceRoot: string, pluginId: string): Promise<AgentPluginActivationVerdict> {
+  async function resolveWorkspaceActivation(workspaceRoot: string, pluginId: string): Promise<AgentPluginActivationVerdict> {
+    return (await resolveAgentPluginActivations(workspaceRoot))(pluginId);
+  }
+
+  /** {@link resolveWorkspaceActivation} for many ids from one read of the file. */
+  async function resolveAgentPluginActivations(workspaceRoot: string): Promise<(pluginId: string) => AgentPluginActivationVerdict> {
     const document = await readActivationsDocument(workspaceRoot);
-    if (document.kind === "unreadable") return { verdict: "undetermined", reason: document.reason };
-    if (document.kind === "absent") return { verdict: "active" };
+    return pluginId => {
+      if (document.kind === "unreadable") return { verdict: "undetermined", reason: document.reason };
+      if (document.kind === "absent") return { verdict: "active" };
 
-    if (!Object.hasOwn(document.entries, pluginId)) return { verdict: "active" };
+      if (!Object.hasOwn(document.entries, pluginId)) return { verdict: "active" };
 
-    const record = normalizeActivationEntry(pluginId, document.entries[pluginId]);
-    if (record === undefined) {
-      return { verdict: "undetermined", reason: `${ACTIVATIONS_FILENAME} holds an unreadable record for '${pluginId}'` };
+      const record = normalizeActivationEntry(pluginId, document.entries[pluginId]);
+      if (record === undefined) {
+        return { verdict: "undetermined", reason: `${ACTIVATIONS_FILENAME} holds an unreadable record for '${pluginId}'` };
+      }
+      return record.enabled ? { verdict: "active" } : { verdict: "inactive" };
+    };
+  }
+
+  const readScopeDocument = (workspaceRoot: string): Promise<AgentPluginScopes> =>
+    readScopesStrict({ workspaceRoot, readFile: ports.filesystem.readFile.bind(ports.filesystem) });
+
+  /**
+   * The plugins switched off for one scope. Workspace-wide switches are not included.
+   *
+   * @throws {Error} `pluginScope` is empty.
+   * @throws {AgentPluginScopeActivationsUnreadableError} The scope record exists but cannot be read.
+   * @complexity One file read plus O(p) in that scope's off entries.
+   */
+  async function readScopeDisabledPlugins(
+    { workspaceRoot, pluginScope }: { readonly workspaceRoot: string; readonly pluginScope: string },
+  ): Promise<ReadonlySet<string>> {
+    assertPluginScope(pluginScope);
+    return disabledPluginIds(await readScopeDocument(workspaceRoot), pluginScope);
+  }
+
+  /**
+   * The workspace verdict first; a scope can only turn an active plugin off. With no scope the
+   * scope record is not read at all.
+   *
+   * @returns `undetermined` also when a scope is given and its record cannot be read.
+   * @throws Nothing — every failure is folded into `undetermined`.
+   */
+  async function resolveAgentPluginActivation(workspaceRoot: string, pluginId: string, pluginScope?: string): Promise<AgentPluginActivationVerdict> {
+    const verdict = await resolveWorkspaceActivation(workspaceRoot, pluginId);
+    if (verdict.verdict !== "active" || pluginScope === undefined) return verdict;
+    try {
+      const off = await readScopeDisabledPlugins({ workspaceRoot, pluginScope });
+      return off.has(pluginId) ? { verdict: "inactive" } : verdict;
+    } catch (error) {
+      return { verdict: "undetermined", reason: errorMessageOf({ error }) };
     }
-    return record.enabled ? { verdict: "active" } : { verdict: "inactive" };
   }
 
   /**
@@ -534,7 +414,7 @@ function createActivationReads(args: { readonly ports: ActivationPorts }, _optio
     return Object.hasOwn(bag, pluginId) && normalizeActivationEntry(pluginId, bag[pluginId])?.enabled === false && !isLegacySystemDisabled(bag[pluginId]);
   }
 
-  return { readActivationsDocument, readAgentPluginActivations, readPluginsBagStrict, isAgentPluginRecordedAsBundled, resolveAgentPluginActivation, isAgentPluginDisabledByOperator };
+  return { readActivationsDocument, readAgentPluginActivations, readPluginsBagStrict, isAgentPluginRecordedAsBundled, resolveAgentPluginActivation, resolveAgentPluginActivations, isAgentPluginDisabledByOperator, readScopeDocument, readScopeDisabledPlugins };
 }
 
 /**
@@ -619,87 +499,13 @@ function createActivationLock(args: { readonly ports: ActivationPorts }, _option
   return { lockedActivationsWrite };
 }
 
-/**
- * Commits the raw bag with temp-write, fsync, lock re-check, rename, then a best-effort directory
- * fsync. Callers must already hold the activation lock.
- */
-function createAtomicActivationWriter(ports: ActivationPorts) {
-  const randomUUID = () => ports.ids.newId();
-  const open = ports.filesystem.open.bind(ports.filesystem);
-  const rename = ports.filesystem.rename.bind(ports.filesystem);
-  const rm = ports.filesystem.rm.bind(ports.filesystem);
-
-  /**
-   * Best-effort fsync of a directory, so a rename that just landed in it survives a power loss rather
-   * than leaving a 0-byte or missing `activations.json` on the next boot (R5). Skipped entirely on
-   * win32, where a directory cannot be opened for this. Every failure is swallowed: the rename has
-   * already landed by the time this runs, so surfacing a failure here would tell the caller its write
-   * did not succeed when it did.
-   * @complexity One open, one fsync, one close.
-   */
-  async function syncDirectoryBestEffort(dir: string): Promise<void> {
-    if (ports.process.platform === "win32") return;
-    try {
-      const handle = await open(dir, "r");
-      try {
-        await handle.sync();
-      } finally {
-        await handle.close();
-      }
-    } catch {
-
-    }
-  }
-
-  /**
-   * Write-temp-then-`rename`, so a concurrent reader sees either the whole previous file or the whole
-   * new one and never a truncated JSON document. Same discipline `install.ts`'s `publish()` uses for
-   * a package tree, applied to a single small file.
-   *
-   * Takes the RAW `plugins` bag rather than a full {@link AgentPluginActivations} — every caller now
-   * builds one from a strict raw read (this file's header, "Writers never rewrite what they could not
-   * read"), so this is the one place that wraps it back in the `{ schemaVersion: 1, plugins }`
-   * envelope for serialization.
-   *
-   * Durability: the temp file is fsync'd before the rename, and the workspace
-   * directory is best-effort fsync'd after — see this file's header and `syncDirectoryBestEffort`'s
-   * own doc for why a power loss must never leave a 0-byte `activations.json` behind.
-   *
-   * `lock.assertHeld()` runs immediately before the rename — the fail-closed check that stops a
-   * holder who stalled past the stale threshold from committing after another process already judged
-   * it stale (this file's header, "failure modes").
-   *
-   * @throws {FileLockLostError} `lock` no longer owns the cross-process lock; `lockedActivationsWrite`
-   * maps this to {@link AgentPluginActivationsBusyError}.
-   * @complexity One open, one write, one fsync, one rename, one best-effort directory fsync.
-   */
-  return async function writeActivationsAtomically(workspaceRoot: string, plugins: RawPluginsBag, lock: HeldFileLock): Promise<void> {
-    const finalPath = path.join(workspaceRoot, ACTIVATIONS_FILENAME);
-    const tempPath = `${finalPath}.tmp-${ports.process.pid}-${randomUUID()}`;
-    try {
-      /**
-       * Best-effort only — see this function's own doc.
-       */
-      const handle = await open(tempPath, "wx", 0o600);
-      try {
-        await handle.writeFile(`${JSON.stringify({ schemaVersion: 1, plugins }, null, 2)}\n`, "utf8");
-        await handle.sync();
-      } finally {
-        await handle.close();
-      }
-      await lock.assertHeld({});
-      await rename(tempPath, finalPath);
-    } catch (error) {
-      await rm(tempPath, { force: true });
-      throw error;
-    }
-    await syncDirectoryBestEffort(workspaceRoot);
-  };
-}
-
 function createDurableActivationWrites(args: { readonly ports: ActivationPorts }, _optional: Record<string, never> = {}) {
   const { ports } = args;
-  const writeActivationsAtomically = createAtomicActivationWriter(ports);
+  const writeDocumentAtomically = createAtomicActivationWriter(ports);
+  const writeActivationsAtomically = (workspaceRoot: string, plugins: RawPluginsBag, lock: HeldFileLock): Promise<void> =>
+    writeDocumentAtomically({ workspaceRoot, filename: ACTIVATIONS_FILENAME, document: { schemaVersion: 1, plugins }, lock });
+  const writeScopesAtomically = (workspaceRoot: string, scopes: AgentPluginScopes, lock: HeldFileLock): Promise<void> =>
+    writeDocumentAtomically({ workspaceRoot, filename: SCOPE_ACTIVATIONS_FILENAME, document: { version: 1, scopes }, lock });
   /**
    * The write half of {@link setAgentPluginActivation}, over a bag the caller has ALREADY read strictly
    * inside its own {@link lockedActivationsWrite} turn — so {@link recordBundledAgentPluginIfAbsent} can
@@ -731,7 +537,7 @@ function createDurableActivationWrites(args: { readonly ports: ActivationPorts }
     return normalizePluginsBag(plugins);
   }
 
-  return { writeActivationDecision, writeActivationsAtomically };
+  return { writeActivationDecision, writeActivationsAtomically, writeScopesAtomically };
 }
 
 /** The three phases every writer composes: strict read, lock, durable write. */
@@ -742,10 +548,10 @@ interface ActivationWritePhases {
 }
 
 /** Operator writers: explicit decisions, mirror reconcile, record removal, and the writable pre-flight. */
-function createOperatorActivationWrites(args: ActivationWritePhases, _optional: Record<string, never> = {}) {
-  const { readPluginsBagStrict } = args.reads;
+function createOperatorActivationWrites(args: ActivationWritePhases & { readonly ports: ActivationPorts }, _optional: Record<string, never> = {}) {
+  const { readPluginsBagStrict, readScopeDocument } = args.reads;
   const { lockedActivationsWrite } = args.lock;
-  const { writeActivationDecision, writeActivationsAtomically } = args.durable;
+  const { writeActivationDecision, writeActivationsAtomically, writeScopesAtomically } = args.durable;
 
   /**
    * Pre-flight for a caller about to do work whose record it must then write — the boot seeder calls
@@ -809,6 +615,20 @@ function createOperatorActivationWrites(args: ActivationWritePhases, _optional: 
     });
   }
 
+  /** A failed write here is reported only; see {@link deleteAgentPluginActivation}. */
+  async function clearScopeEntries(
+    { workspaceRoot, pluginId, scopes, lock }: { workspaceRoot: string; pluginId: string; scopes: AgentPluginScopes; lock: HeldFileLock },
+  ): Promise<void> {
+    const next = removePluginFromScopes(scopes, pluginId);
+    if (next === undefined) return;
+    try {
+      await writeScopesAtomically(workspaceRoot, next, lock);
+    } catch (error) {
+      args.ports.onEvent?.({ event: "scope-activation-cleanup-failed", pluginId, message:
+        `[agent-plugins] could not remove the per-scope off entries of '${pluginId}'; they stay and keep it off in those scopes: ${errorMessageOf({ error })}` });
+    }
+  }
+
   /**
    * Removes a plugin's activation record entirely, rather than leaving a disabled tombstone.
    *
@@ -820,6 +640,11 @@ function createOperatorActivationWrites(args: ActivationWritePhases, _optional: 
    * (this file's header, above) the moment the SAME plugin id is ever reinstalled — the fresh install
    * would silently inherit a stale disabled flag about bytes that no longer exist. Deleting the record
    * makes a future reinstall of this id start exactly where any first-ever install starts.
+   *
+   * The plugin's per-scope off entries go in the same locked turn. Both records are read strictly
+   * before either is written, and the activation record is written first: if only the scope write
+   * then fails it is reported, not thrown, because a leftover off entry can only keep a plugin off,
+   * while a throw would make the uninstall put the files back without their recorded choice.
    *
    * A no-op, not an error, when no record exists — matches `recordBundledAgentPluginIfAbsent`'s own
    * idempotent style; a caller uninstalling a plugin that was never explicitly toggled should not have
@@ -840,26 +665,42 @@ function createOperatorActivationWrites(args: ActivationWritePhases, _optional: 
 
     await lockedActivationsWrite(workspaceRoot, async (lock) => {
       const current = await readPluginsBagStrict(workspaceRoot);
-      if (!Object.hasOwn(current, pluginId)) return;
-
-      const remaining: Record<string, unknown> = { ...current };
-      delete remaining[pluginId];
-
-      await writeActivationsAtomically(workspaceRoot, remaining, lock);
+      const scopes = await readScopeDocument(workspaceRoot);
+      if (Object.hasOwn(current, pluginId)) {
+        const remaining: Record<string, unknown> = { ...current };
+        delete remaining[pluginId];
+        await writeActivationsAtomically(workspaceRoot, remaining, lock);
+      }
+      await clearScopeEntries({ workspaceRoot, pluginId, scopes, lock });
     });
   }
 
-  return { assertAgentPluginActivationsWritable, setAgentPluginActivation, reconcileAgentPluginActivation, deleteAgentPluginActivation };
-}
+  /**
+   * Switches one plugin off (or back on) for one scope. Turning it on only removes the scope's off
+   * entry: it never writes an activation record, so a plugin off for the workspace stays off.
+   *
+   * @throws {Error} The plugin id or the scope is invalid.
+   * @throws {AgentPluginScopeActivationsUnreadableError} The scope record cannot be read; it is never replaced.
+   * @throws {AgentPluginActivationsBusyError} The shared write lock could not be taken or was lost.
+   * @complexity O(s) in the whole (small) scope record, which is rewritten.
+   */
+  async function setScopeAgentPluginEnabled(
+    required: SetScopeAgentPluginEnabledRequired,
+    optional: Pick<SetAgentPluginActivationOptional, "now"> = {},
+  ): Promise<void> {
+    const { workspaceRoot, pluginScope, pluginId, enabled, actor } = required;
+    assertPluginId(pluginId);
+    assertPluginScope(pluginScope);
+    await lockedActivationsWrite(workspaceRoot, async (lock) => {
+      const scopes = await readScopeDocument(workspaceRoot);
+      const record = enabled ? undefined
+        : { updatedBy: actor, updatedAt: (optional.now?.({}) ?? new Date(args.ports.clock.nowMs())).toISOString() };
+      const next = switchPluginForScope({ scopes, pluginScope, pluginId, record });
+      if (next !== undefined) await writeScopesAtomically(workspaceRoot, next, lock);
+    });
+  }
 
-function mightBeActivePredecessor(
-  current: RawPluginsBag,
-  { pluginId, installed }: { readonly pluginId: string; readonly installed: boolean },
-): boolean {
-  // With no record, an installed predecessor is active. With an unreadable record,
-  // leave the shared successor alone because that predecessor's intent is unknown.
-  if (!Object.hasOwn(current, pluginId)) return installed;
-  return normalizeActivationEntry(pluginId, current[pluginId])?.enabled !== false;
+  return { assertAgentPluginActivationsWritable, setAgentPluginActivation, reconcileAgentPluginActivation, deleteAgentPluginActivation, setScopeAgentPluginEnabled };
 }
 
 /** Bundled writers: the boot seeder's no-overwrite record and the retire path's conditional enable.
@@ -1005,12 +846,12 @@ function createRetirementDisableWrite({ reads, lock, durable }: ActivationWriteP
 function buildModule(ports: ActivationPorts) {
   const reads = createActivationReads({ ports });
   const phases: ActivationWritePhases = { reads, lock: createActivationLock({ ports }), durable: createDurableActivationWrites({ ports }) };
-  const { readAgentPluginActivations, isAgentPluginRecordedAsBundled, isAgentPluginDisabledByOperator, resolveAgentPluginActivation } = reads;
-  const { assertAgentPluginActivationsWritable, setAgentPluginActivation, reconcileAgentPluginActivation, deleteAgentPluginActivation } = createOperatorActivationWrites(phases);
+  const { readAgentPluginActivations, isAgentPluginRecordedAsBundled, isAgentPluginDisabledByOperator, resolveAgentPluginActivation, resolveAgentPluginActivations, readScopeDisabledPlugins } = reads;
+  const { assertAgentPluginActivationsWritable, setAgentPluginActivation, reconcileAgentPluginActivation, deleteAgentPluginActivation, setScopeAgentPluginEnabled } = createOperatorActivationWrites({ ...phases, ports });
   const bundled = createBundledActivationWrites(phases);
   const retirement = createRetirementActivationWrites(phases);
   const disableBundledAgentPluginOnRetirement = createRetirementDisableWrite(phases);
-  return { reconcileAgentPluginActivation, isAgentPluginActive, filterActiveAgentPlugins, readAgentPluginActivations, assertAgentPluginActivationsWritable, isAgentPluginRecordedAsBundled, isAgentPluginDisabledByOperator, resolveAgentPluginActivation, normalizeActivations, setAgentPluginActivation, ...bundled, ...retirement, disableBundledAgentPluginOnRetirement, deleteAgentPluginActivation };
+  return { reconcileAgentPluginActivation, isAgentPluginActive, filterActiveAgentPlugins, readAgentPluginActivations, assertAgentPluginActivationsWritable, isAgentPluginRecordedAsBundled, isAgentPluginDisabledByOperator, resolveAgentPluginActivation, resolveAgentPluginActivations, normalizeActivations, setAgentPluginActivation, ...bundled, ...retirement, disableBundledAgentPluginOnRetirement, deleteAgentPluginActivation, readScopeDisabledPlugins, setScopeAgentPluginEnabled };
 }
 
 const instances = new WeakMap<ActivationPorts, ReturnType<typeof buildModule>>();
@@ -1037,12 +878,14 @@ export function createAgentPluginActivations(
     recordBundledAgentPluginIfAbsent: activation.recordBundledAgentPluginIfAbsent,
     enableBundledAgentPluginUnlessOperatorDisabled: activation.enableBundledAgentPluginUnlessOperatorDisabled,
     deleteAgentPluginActivation: activation.deleteAgentPluginActivation,
+    readScopeDisabledPlugins: activation.readScopeDisabledPlugins,
+    setScopeAgentPluginEnabled: activation.setScopeAgentPluginEnabled,
     isAgentPluginActive: (input: { readonly activations: AgentPluginActivations; readonly pluginId: string }, _optional: Record<string, never> = {}) => activation.isAgentPluginActive(input.activations, input.pluginId),
     filterActiveAgentPlugins: <T>(input: { readonly activations: AgentPluginActivations; readonly items: readonly T[]; readonly pluginIdOf: (required: { readonly item: T }) => string }, _optional: Record<string, never> = {}) => activation.filterActiveAgentPlugins(input.activations, input.items, item => input.pluginIdOf({ item })),
     readAgentPluginActivations: (input: { readonly workspaceRoot: string }, _optional: Record<string, never> = {}) => activation.readAgentPluginActivations(input.workspaceRoot),
     assertAgentPluginActivationsWritable: (input: { readonly workspaceRoot: string }, _optional: Record<string, never> = {}) => activation.assertAgentPluginActivationsWritable(input.workspaceRoot),
     isAgentPluginRecordedAsBundled: (input: { readonly workspaceRoot: string; readonly pluginId: string }, _optional: Record<string, never> = {}) => activation.isAgentPluginRecordedAsBundled(input.workspaceRoot, input.pluginId),
-    resolveAgentPluginActivation: (input: { readonly workspaceRoot: string; readonly pluginId: string }, _optional: Record<string, never> = {}) => activation.resolveAgentPluginActivation(input.workspaceRoot, input.pluginId),
+    resolveAgentPluginActivation: (input: { readonly workspaceRoot: string; readonly pluginId: string; readonly pluginScope?: string | undefined }, _optional: Record<string, never> = {}) => activation.resolveAgentPluginActivation(input.workspaceRoot, input.pluginId, input.pluginScope),
     normalizeActivations: (input: { readonly value: unknown }, _optional: Record<string, never> = {}) => activation.normalizeActivations(input.value),
   };
 }

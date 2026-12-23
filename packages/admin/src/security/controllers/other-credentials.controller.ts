@@ -9,7 +9,7 @@ function createOtherStore() {
   return createControllerStore({ initial: { rows: [] as readonly OtherCredentialSummary[], drafts: {} as Readonly<Record<string, string>>, errors: {} as Readonly<Record<string, string>>,
     // `loaded`: stores whose last read settled, so an empty one is a fact a placeholder may state.
     // `pending` / `rowErrors`: per-row write feedback, keyed `store:id`.
-    rowErrors: {} as Readonly<Record<string, string>>, loaded: {} as Readonly<Record<string, boolean>>, pending: null as string | null, loading: false, saving: false } });
+    rowErrors: {} as Readonly<Record<string, string>>, loaded: {} as Readonly<Record<string, boolean>>, pending: null as string | null, loading: false, saving: false, restartRequired: false } });
 }
 export function createOtherCredentialsController({ api, permissions = [] }: { api: OtherCredentialsPort; permissions?: readonly string[] }, { refreshSignal, describeError, draftError }: CredentialControllerOptions = {}) {
   const grants = new Set(permissions); let generation = 0;
@@ -33,7 +33,10 @@ export function createOtherCredentialsController({ api, permissions = [] }: { ap
     // One exit after `finally`: a catch that returned left a fall-through path nothing could take.
     let saved = false;
     try {
-      if (remove) await api.remove({ store: row.store, id: row.id }, { signal: store.signal }); else await api.replace({ store: row.store, id: row.id, token }, { signal: store.signal });
+      if (remove) {
+        const outcome = (await api.remove({ store: row.store, id: row.id }, { signal: store.signal })) as { restartRequired?: boolean } | undefined;
+        if (outcome?.restartRequired) store.set({ patch: { restartRequired: true } });
+      } else await api.replace({ store: row.store, id: row.id, token }, { signal: store.signal });
       const s = store.getSnapshot(); store.set({ patch: { drafts: omitKeys({ source: s.drafts, keys: [key] }), rowErrors: omitKeys({ source: s.rowErrors, keys: [key] }) } });
       await read(row.store, generation); saved = !store.signal.aborted;
     } catch (error) {

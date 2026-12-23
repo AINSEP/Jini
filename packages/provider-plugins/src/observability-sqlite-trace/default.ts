@@ -1,13 +1,19 @@
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { noopAiTraceSink, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
+import {
+  createNoopObservabilityPort, type LocalTraceOpenOptions, type ObservabilityAdapter,
+  type TraceClearRequest, type TraceClearResult, type TraceTimingsReader,
+} from '@jini-ai/core/contracts/observability';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { createSqliteAiTraceSink } from './ai-trace-sink.js';
 import { defaultTraceRetention, readSqliteTraceConfiguration } from './configuration.js';
+import type { LaunchOptions } from './launch.js';
 import { adaptTraceDriver, enableTraceWal } from './node-database.js';
 import { createSqliteTraceObservabilityPort } from './observability-port.js';
-import type { LocalTraceOpenOptions } from '@jini-ai/core/contracts/observability';
 import { createSqliteTraceStore } from './store.js';
+import { createTraceTimingsReader } from './timings.js';
 
 type BetterSqliteConnection = Omit<Parameters<typeof adaptTraceDriver>[0], 'inTransaction' | 'prepare'> & {
   readonly inTransaction: boolean;
@@ -15,7 +21,7 @@ type BetterSqliteConnection = Omit<Parameters<typeof adaptTraceDriver>[0], 'inTr
     get(): { user_version?: unknown } | undefined;
   };
 };
-type BetterSqlite = new (path: string, options: { timeout: number }) => BetterSqliteConnection;
+type BetterSqlite = new (path: string, options: { timeout: number; readonly?: boolean }) => BetterSqliteConnection;
 const require = createRequire(import.meta.url);
 
 /** The newer options are redeclared so the type also holds with an older `@jini-ai/core` peer. */
@@ -24,12 +30,24 @@ export interface DefaultSqliteTraceOptions extends Omit<LocalTraceOpenOptions, '
   onFailure?: (failure: { error: Error }) => void;
   scenario?: string;
   commit?: string;
+  capture?: 'full' | 'metadata';
+  /** `'failed'` keeps only failed database queries; a number also keeps those slower than that many
+   * milliseconds. Request spans count every query either way. @default 'all' */
+  recordDbQueries?: 'all' | 'failed' | number;
 }
 
 /** Open the optional driver and compose both local trace ports over one store. */
 export function openDefaultLocalTrace(
+  required: { appName: string; dataDir: string },
+  options: DefaultSqliteTraceOptions = {},
+) {
+  return openLocalTrace(required, options);
+}
+
+function openLocalTrace(
   { appName, dataDir }: { appName: string; dataDir: string },
-  { path, retention, scenario, commit, onFailure }: DefaultSqliteTraceOptions = {},
+  { path, retention, scenario, commit, onFailure, capture, recordDbQueries }: DefaultSqliteTraceOptions,
+  launch?: Pick<LaunchOptions, 'appVersion' | 'windowsRoot'>,
 ) {
   // The host's reporter gets every failure; neither a throw nor a rejection from it may escape.
   const report = (error: Error) => {
@@ -58,11 +76,12 @@ export function openDefaultLocalTrace(
     // Validate overrides before retention can delete rows in an existing trace file.
     const settings = readSqliteTraceConfiguration({ settings: {
       path: path ?? join(dataDir, 'traces', `${encodeURIComponent(appName)}.sqlite`),
-      app: appName, scenario, commit,
+      app: appName, scenario, commit, capture, recordDbQueries,
       ...(retention === false ? {} : { ...defaultTraceRetention, ...retention }),
     } });
     const store = createSqliteTraceStore({
       path: settings.path,
+      capture: settings.capture,
       tags: { app: settings.app, scenario: settings.scenario, commit: settings.commit },
       ...(retention === false ? {} : { retention: settings.retention ?? defaultTraceRetention }),
       open: ({ path: tracePath }) => {
@@ -74,7 +93,7 @@ export function openDefaultLocalTrace(
           prepare: sql => db.prepare(sql),
           inTransaction: () => db.inTransaction,
           close: () => db.close(),
-        });
+        }, tracePath === ':memory:' ? {} : { indexWorker: { path: resolve(tracePath), resolveDriver: () => require.resolve('better-sqlite3') } });
       },
     }, { onFailure: ({ error }) => {
       // Store failures carry safe text: the operation and SQLite result code, no SQL or driver message.
@@ -82,10 +101,18 @@ export function openDefaultLocalTrace(
       const { message } = error;
       warn(message);
       report(error);
-    } });
+    }, ...(launch === undefined ? {} : { launch }) });
+    const timings = createTraceTimingsReader({
+      path: settings.path,
+      // The writer's own library: another one closing the file would drop the writer's locks.
+      open: ({ path: tracePath }) => new Database(tracePath, { readonly: true, timeout: 5000 }),
+      beforeRead: () => store.flush({}),
+    });
     return {
-      observability: createSqliteTraceObservabilityPort({ store }),
+      timings,
+      observability: createSqliteTraceObservabilityPort({ store }, { recordDbQueries: settings.recordDbQueries }),
       aiTraceSink: createSqliteAiTraceSink({ store }),
+      clear: (request: TraceClearRequest) => store.clear(request),
       close: () => store.close({}),
     };
   } catch (error) {
@@ -95,4 +122,88 @@ export function openDefaultLocalTrace(
     report(error instanceof Error ? error : new Error(detail));
     return;
   }
+}
+
+/** A host's trace settings. There is no `retention: false`: this file always has age and size limits. */
+export interface AppTraceOptions extends Omit<DefaultSqliteTraceOptions, 'retention'> {
+  retention?: Exclude<DefaultSqliteTraceOptions['retention'], false>;
+  /** Turns tracing on or off regardless of `development`; a production build opts in with `true`. */
+  enabled?: boolean;
+  /** The application's own version, kept on the launch record. */
+  appVersion?: string;
+  /** The folder Windows is installed in, `SystemRoot` in its environment; used to read the computer's model.
+   * @default 'C:\\Windows' */
+  windowsRoot?: string | undefined;
+}
+
+/** Both ports are always usable: when tracing is off or the file cannot be used they record nothing. */
+export interface AppTrace extends ObservabilityAdapter {
+  aiTraceSink: AiTraceSink;
+  /** Empties the trace file, or what is from before a time, and returns the space. The current launch
+   * stays recorded. A trace that is off removes nothing; a file that cannot be written rejects. */
+  clear(request?: TraceClearRequest): Promise<TraceClearResult>;
+  /** Reads this trace through the writer's own SQLite library; use it rather than a second reader
+   * over the file. A trace that is off reads as empty, with `recording: false` on reports. */
+  timings: Required<TraceTimingsReader>;
+}
+
+/** A trace that is off holds nothing. */
+function emptyTimings(): Required<TraceTimingsReader> {
+  return {
+    readTraceSpans: async () => ({ spans: [], truncated: false }),
+    readLaunches: async () => ({ launches: [], truncated: false, recording: false }),
+    readTimings: async () => ({ rows: [], truncated: false, recording: false }),
+    readSlowest: async () => [],
+    readExamples: async () => [],
+  };
+}
+
+function appTraceOf(trace: ReturnType<typeof openDefaultLocalTrace>): AppTrace {
+  if (!trace) {
+    return {
+      port: createNoopObservabilityPort({}), aiTraceSink: noopAiTraceSink,
+      clear: async () => ({ removed: 0 }), dispose: async () => {}, timings: emptyTimings(),
+    };
+  }
+  return {
+    port: trace.observability,
+    aiTraceSink: trace.aiTraceSink,
+    clear: (request = {}) => trace.clear(request),
+    timings: trace.timings,
+    // The port contract: dispose never throws. The store has already reported its own failures.
+    dispose: async () => { try { await trace.close(); } catch { /* shutdown must go on */ } },
+  };
+}
+
+/** A host's own trace file keeps more history than `openDefaultLocalTrace`, so builds can be compared. */
+const APP_TRACE_RETENTION = { maxAgeMs: 60 * 24 * 60 * 60 * 1_000, maxBytes: 250 * 1_048_576 };
+
+/** Field by field, so an explicit `undefined` or a single given limit keeps the other default. */
+function appTraceRetention(retention: AppTraceOptions['retention']) {
+  return {
+    maxAgeMs: retention?.maxAgeMs ?? APP_TRACE_RETENTION.maxAgeMs,
+    maxBytes: retention?.maxBytes ?? APP_TRACE_RETENTION.maxBytes,
+  };
+}
+
+/**
+ * The one call a host makes for its own trace file, `<dataDir>/traces/<appName>.sqlite`: on in
+ * development, off otherwise unless `enabled` is true. Outside development it defaults to `metadata`
+ * capture. Rows are kept for 60 days and up to 250 MiB, oldest dropped first. Database queries of
+ * 50 ms or less are only counted on their request span. Each process
+ * start is recorded as a launch, and disposing records its clean stop. It never throws: an unusable
+ * file or driver warns once and the app carries on.
+ */
+export function openAppTrace(
+  required: { appName: string; dataDir: string; development: boolean },
+  { enabled = required.development, appVersion, windowsRoot, ...options }: AppTraceOptions = {},
+): AppTrace {
+  if (!enabled) return appTraceOf(undefined);
+  return appTraceOf(openLocalTrace(required, {
+    ...options,
+    // `??` rather than a spread order: an explicit `undefined` must not widen what is captured.
+    capture: options.capture ?? (required.development ? 'full' : 'metadata'),
+    recordDbQueries: options.recordDbQueries ?? 50,
+    retention: appTraceRetention(options.retention),
+  }, { appVersion, windowsRoot }));
 }

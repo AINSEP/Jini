@@ -90,8 +90,8 @@
 }
 .jini-office-docs-editor-group select { max-width: min(100%, 14rem); }
 .jini-office-docs-editor button.jini-office-docs-editor-icon {
-  display: grid; place-items: center; width: var(--jini-office-docs-icon-button-size); height: var(--jini-office-docs-icon-button-size); padding: 0;
-  border-color: transparent; background: transparent; color: var(--jini-office-docs-muted, var(--jini-fg-muted, GrayText)); font-size: var(--jini-office-docs-icon-size); line-height: 1;
+  display: grid; place-items: center; width: var(--jini-office-docs-icon-button-size, 2rem); height: var(--jini-office-docs-icon-button-size, 2rem); padding: 0;
+  border-color: transparent; background: transparent; color: var(--jini-office-docs-muted, var(--jini-fg-muted, GrayText)); font-size: var(--jini-office-docs-icon-size, 1rem); line-height: 1;
 }
 .jini-office-docs-editor button.jini-office-docs-editor-icon:enabled:hover { background: var(--jini-office-docs-hover-bg, color-mix(in srgb, currentColor 7%, transparent)); color: var(--jini-office-docs-fg, inherit); }
 .jini-office-docs-editor button.jini-office-docs-editor-icon:is([aria-pressed="true"], [aria-expanded="true"]) {
@@ -178,7 +178,7 @@
 .jini-office-docs-word-processor .tiptap.ProseMirror {
   width: min(100%, 790px); min-height: 420px; box-sizing: border-box; margin: 0 auto;
   border-radius: var(--jini-office-docs-r-xs, 3px); border: var(--jini-office-docs-border-width, 1px) solid var(--jini-office-docs-border, color-mix(in srgb, CanvasText 14%, transparent)); background: var(--jini-office-docs-surface, Canvas); color: var(--jini-office-docs-fg, CanvasText);
-  padding: clamp(22px, 5%, 62px); font: var(--jini-office-docs-text-lg, 16px)/var(--jini-office-docs-leading-relaxed, 1.68) var(--jini-office-docs-font-ui, var(--jini-office-font-body, var(--jini-font-body, system-ui))); box-shadow: var(--jini-office-docs-shadow-sm);
+  padding: clamp(22px, 5%, 62px); font: var(--jini-office-docs-text-lg, 16px)/var(--jini-office-docs-leading-relaxed, 1.68) var(--jini-office-docs-font-ui, var(--jini-office-font-body, var(--jini-font-body, system-ui))); box-shadow: var(--jini-office-docs-shadow-sm, var(--jini-shadow-sm, none));
 }
 .jini-office-docs-word-processor[data-paged='false'] .tiptap.ProseMirror { width: 100%; padding: 12px; box-shadow: none; border-color: transparent; }
 .jini-office-docs-word-processor .tiptap.ProseMirror h1 { font-size: 2em; }

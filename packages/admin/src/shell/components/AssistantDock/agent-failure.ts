@@ -141,6 +141,13 @@ function safeEvent(event: AgentEvent): AgentEvent {
   return event;
 }
 
+/** True when the run already says why it ended (the same notices the chat shows on the message), so
+ *  a "no cause reported" card beside it would contradict it. */
+function hasTerminalNotice(event: AgentEvent): boolean {
+  return event.kind === "status" && (/^(?:run_terminal(?:_|$)|max_tool_turns$)/.test(event.code ?? "")
+    || /stopped|restarted|could not|not logged in/i.test(event.label));
+}
+
 /** Drops any earlier projection, redacts what remains and appends one failure card (or the generic notice) for failed runs. */
 function projectEvents(
   { events, failed, agentId }: { events: readonly AgentEvent[]; failed: boolean; agentId: string | undefined },
@@ -148,7 +155,7 @@ function projectEvents(
   const kept = events.filter(event => (event.kind !== "ext" || event.name !== AGENT_FAILURE_EVENT) &&
     !(failed && event.kind === "status" && event.label === GENERIC_AGENT_FAILURE));
   const failure = failed ? extractAgentFailure({ events: kept, ...agentIdField({ agentId }) }, {}) : null;
-  const fallback: AgentEvent[] = failed && !failure
+  const fallback: AgentEvent[] = failed && !failure && !kept.some(hasTerminalNotice)
     ? [failureEvent({ reason: GENERIC_AGENT_FAILURE, details: "The assistant stopped without reporting a cause.", ...agentIdField({ agentId }) })] : [];
   return [...kept.map(safeEvent), ...(failure ? [failureEvent(failure)] : fallback)];
 }
@@ -205,7 +212,9 @@ function wrapFailureHandlers({ handlers }: { handlers: RunHandlers }, { agentId 
       // The durable final event array is authoritative, not a replay of the collected prefix.
       if (finalEvents.length > 0) events = finalEvents;
       const pending = errorEvent;
-      if (pending && !events.some(event => event.kind === "status" && event.label === pending.label)) {
+      // An error with no text and no code says nothing; the terminal notice or the fallback card speaks for it.
+      const saysSomething = pending !== undefined && (pending.label !== "" || pending.failure !== undefined);
+      if (saysSomething && !events.some(event => event.kind === "status" && event.label === pending.label)) {
         events = [...events, pending];
       }
       handlers.onDone(projectEvents({ events, failed, agentId }));

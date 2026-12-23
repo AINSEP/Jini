@@ -97,6 +97,14 @@ describe('highlightCode', () => {
     expect(highlight).toHaveBeenCalledWith({ code: 'x', lang: 'javascript' });
   });
 
+  it('lets each call override the document scheme and caches the schemes separately', async () => {
+    setTheme('dark');
+    const { highlight } = createCodeHighlighter();
+    const input = { code: 'const sample = 1;', lang: 'javascript' };
+    expect(await highlight(input, { scheme: 'light' })).toContain('github-light-default');
+    expect(await highlight(input)).toContain('github-dark-default');
+  }, 20000);
+
   it('gives each created highlighter its own engine and cache', async () => {
     const a = createCodeHighlighter();
     const b = createCodeHighlighter();

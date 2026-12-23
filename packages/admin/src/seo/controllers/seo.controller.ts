@@ -1,3 +1,4 @@
+import { withErrorCode } from '../../core/load-error.js';
 import { createControllerStore } from '@jini-ai/core/admin-runtime';
 import type { AdminSeoPort } from '../ports.js';
 import { initialSeoState, describeSeoError } from '../models.js';
@@ -12,9 +13,10 @@ export function createSeoController(
   async function load(_required: Record<string, never> = {}, _optional: Record<string, never> = {}) {
     try {
       const settings = await api.getSeoSettings({});
-      store.set({ patch: { settings, defaultOgImage: settings.defaultOgImage ?? '' } });
+      // A first load that succeeds on retry drops its own failure; a refresh keeps a write's error.
+      store.set({ patch: { settings, defaultOgImage: settings.defaultOgImage ?? '', ...(store.getSnapshot().settings ? {} : { error: null }) } });
     } catch (error) {
-      store.set({ patch: { error: describeSeoError({ error, fallback: t('failed to load SEO settings') }) } });
+      store.set({ patch: { error: withErrorCode({ text: describeSeoError({ error, fallback: t('failed to load SEO settings') }), e: error }) } });
     }
   }
   async function save({ patch }: { patch: SeoSettingsPatch }, _optional: Record<string, never> = {}) {

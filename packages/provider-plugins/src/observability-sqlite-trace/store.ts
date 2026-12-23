@@ -5,11 +5,14 @@
 import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { serializeTraceAccess } from './contract.js';
 import type { AiContentCapture, AiTraceEvent, AiTracePayloadSizes } from '@jini-ai/core/contracts/ai-trace';
+import type { TraceClearRequest, TraceClearResult } from '@jini-ai/core/contracts/observability';
 import type { OpenSqliteTraceDatabase, ResourceSampleRecord, SqliteTraceDatabase, SqliteTraceTags, SpanEnd, SpanStart, TraceErrorRecord } from './contract.js';
 import { aiTraceStatement, failureStatement, fillRunModel, turnPayloadStatement } from './ai-trace-rows.js';
 import { errorStatement, resourceSampleStatement, spanEndStatement, spanStartStatement } from './observability-rows.js';
 import { createResourceSampler, type ResourceSampler, type ResourceSamplerOptions } from './resource-sampler.js';
 import { createRetentionMaintenance, type TraceRetention } from './retention.js';
+import { clearTrace } from './clear.js';
+import { createLaunchRecorder, pruneLaunches, type LaunchOptions, type LaunchRecorder } from './launch.js';
 import { migrate } from './schema.js';
 import { createWriteQueue } from './write-queue.js';
 import type { TraceErrorText } from './error-evidence.js';
@@ -31,6 +34,9 @@ export interface SqliteTraceStore {
   recordTurnPayload(required: AiTracePayloadSizes): void;
   droppedWrites(required: Record<string, never>): number;
   flush(required: Record<string, never>): Promise<void>;
+  /** Removes rows, all or those from before a time, and returns the space. Writes may continue.
+   * Rejects when the file cannot be opened or written, or the store is closed. */
+  clear(required: TraceClearRequest): Promise<TraceClearResult>;
   close(required: Record<string, never>): Promise<void>;
 }
 
@@ -54,13 +60,23 @@ function closeDatabase({ db, report }: { db: SqliteTraceDatabase; report: Failur
   return orFallback({ work: () => serializeTraceAccess(db, () => db.close({})), fallback: undefined, step: 'sqlite-trace.close' }, { observe: ({ error }) => report({ error: new SqliteTraceFailure('close', error) }) });
 }
 
-async function openDatabase({ options, report }: { options: DatabaseOptions; report: FailureReporter }): Promise<SqliteTraceDatabase> {
+/** A launch that cannot be recorded leaves tracing itself working. */
+async function attachLaunch(db: SqliteTraceDatabase, launch: LaunchRecorder, report: FailureReporter): Promise<void> {
+  try {
+    await launch.attach(db);
+  } catch (error) {
+    report({ error: new SqliteTraceFailure('launch', error) });
+  }
+}
+
+async function openDatabase({ options, report, launch }: { options: DatabaseOptions; report: FailureReporter; launch: LaunchRecorder | undefined }): Promise<SqliteTraceDatabase> {
   const db = await connectDatabase(options);
   try {
     await serializeTraceAccess(db, async () => {
       // SQLite can enable incremental page reclamation before the first table is written.
       if (options.retention !== undefined) await db.exec({ sql: 'PRAGMA auto_vacuum = INCREMENTAL' });
       await migrate({ db });
+      if (launch !== undefined) await attachLaunch(db, launch, report);
     });
     return db;
   } catch (error) {
@@ -116,24 +132,41 @@ function admitIdentifiers(report: FailureReporter) {
   };
 }
 
+/** No sampler unless the host asks for one; its failures go to the store's reporter unless it has its own. */
+function openSampler(sampling: ResourceSamplerOptions | undefined, { record, onFailure }: {
+  record: Parameters<typeof createResourceSampler>[0]['record']; onFailure: FailureReporter | undefined;
+}): ResourceSampler | undefined {
+  if (sampling === undefined) return undefined;
+  const reporter = sampling.onFailure ?? onFailure;
+  return createResourceSampler({ ...sampling, record, ...(reporter === undefined ? {} : { onFailure: reporter }) });
+}
+
 /** Opens on first use, writes in order through one queue, and closes once. A failed write is reported
  * through `onFailure` and never rejects into a run.
  */
 export function createSqliteTraceStore(required: DatabaseOptions & {
   tags: SqliteTraceTags; capture?: AiContentCapture; errorText?: TraceErrorText; exactSecrets?: readonly string[];
-}, optional: { onFailure?: FailureReporter; resourceSampling?: ResourceSamplerOptions; failureObservability?: SqliteTraceFailureObservability } = {}): SqliteTraceStore {
+}, optional: {
+  onFailure?: FailureReporter;
+  resourceSampling?: ResourceSamplerOptions;
+  failureObservability?: SqliteTraceFailureObservability;
+  /** Records this process start and stamps each new row with it. Opens the file straight away. */
+  launch?: LaunchOptions | undefined;
+} = {}): SqliteTraceStore {
   const capture = required.capture ?? 'full';
   const secrets = [...(required.exactSecrets ?? [])];
   const settings = { tags: { ...required.tags }, capture, secrets };
   const { report, shutdown } = createFailureDiagnostics(optional.onFailure, optional.failureObservability);
   const ids = createTraceIdentifiers(settings);
   const admit = admitIdentifiers(report);
+  const launch = optional.launch === undefined ? undefined : createLaunchRecorder({ tags: settings.tags }, optional.launch);
   const maintenance = required.retention === undefined ? undefined : createRetentionMaintenance({
     tags: settings.tags, retention: required.retention,
+    ...(launch === undefined ? {} : { alsoPrune: pruneLaunches }),
     serialize: work => schedule(required.open, work), report,
   });
   const queue = createWriteQueue({
-    connect: () => schedule(required.open, () => openDatabase({ options: required, report })),
+    connect: () => schedule(required.open, () => openDatabase({ options: required, report, launch })),
     serialize: work => schedule(required.open, work),
     afterCommit: db => maintenance?.start(db),
     close: async db => {
@@ -143,13 +176,9 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     report,
     shutdown,
   });
-  const sampler: ResourceSampler | undefined = optional.resourceSampling === undefined ? undefined
-    : createResourceSampler({
-      ...optional.resourceSampling,
-      record: sample => queue.write(() => resourceSampleStatement({ input: sample, settings })),
-      ...(optional.resourceSampling.onFailure === undefined && optional.onFailure === undefined
-        ? {} : { onFailure: optional.resourceSampling.onFailure ?? optional.onFailure }),
-    });
+  const sampler = openSampler(optional.resourceSampling, {
+    record: sample => queue.write(() => resourceSampleStatement({ input: sample, settings })), onFailure: optional.onFailure,
+  });
   const recordEvent = admit(ids.event, event => {
     queue.writeGroup(() => {
       const row = aiTraceStatement({ event, settings });
@@ -167,6 +196,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     else if (event.kind === 'run_finished') sampler?.runEnded({ traceId: event.traceId });
   });
   const writeError = admit(ids.error, input => queue.write(() => errorStatement({ input, settings }), true));
+  launch?.start(queue.write);
   return {
     capture,
     errorText: required.errorText ?? 'type',
@@ -182,7 +212,13 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
       if (hasPayloadMeasurements(input, report)) queue.write(() => turnPayloadStatement({ payload: input, settings }));
     }),
     flush: queue.flush,
+    clear: request => queue.use(db => clearTrace(db, request, report)),
     droppedWrites: queue.droppedWrites,
-    close: () => { sampler?.stop(); return queue.close(); },
+    close: () => {
+      sampler?.stop();
+      // Queued before the queue closes, so the drain writes it last.
+      launch?.stop(queue.write);
+      return queue.close();
+    },
   };
 }

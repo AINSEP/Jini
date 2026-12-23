@@ -6,6 +6,10 @@ import type { AgUiRunClient } from "./ag-ui-transport.js";
 import type { McpUiToolCallHandler } from "@jini-ai/protocol/mcp-ui";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 import { hasApprovalCardMarker, type ApprovalCardAnswer } from "../ag-ui/approval-cards.js";
+import { carriesApprovalDeliveryUnknown } from "../ag-ui/approval-delivery.js";
+
+/** For hosts that answer through their own path and receive the failure themselves. */
+export { APPROVAL_DELIVERY_UNKNOWN_CODE, carriesApprovalDeliveryUnknown } from "../ag-ui/approval-delivery.js";
 
 type Empty = Record<string, never>;
 const EXCHANGE_ID_PARAM = "__exchangeId";
@@ -35,7 +39,8 @@ interface ApprovalRelayLifecycle extends AgUiApprovalRelay {
 
 export interface AgUiApprovalRelayPorts {
   resume: AgUiRunClient["resumeAgUiRun"];
-  copy: { expired: string; unsent: string };
+  /** `maybeDelivered` is shown when the server cannot tell whether a verified answer arrived. */
+  copy: { expired: string; unsent: string; maybeDelivered?: string };
   isAccepted(required: { runId: string }, optional: Empty): boolean;
 }
 
@@ -119,7 +124,9 @@ export function createAgUiAnswerOnce<Choice, Result>(
   } };
 }
 
-type ApprovalOutcome = { sent: true } | { sent: false; reason: string; retryable?: true };
+type Refusal = { sent: false; reason: string; retryable?: true; mayHaveBeenDelivered?: true };
+type ApprovalOutcome = { sent: true } | Refusal;
+const MAYBE_DELIVERED = "Your answer may have been delivered. Check the conversation before answering again.";
 type AnswerWithOutcome = (required: { exchangeId: string; allow: boolean }) => Promise<ApprovalOutcome> | undefined;
 // Keep card-specific outcomes private while preserving the host-facing boolean poster contract.
 const detailedAnswers = new WeakMap<AgUiApprovalPoster, AnswerWithOutcome>();
@@ -155,17 +162,28 @@ interface RelayState {
   turns: Map<string, LogicalTurn>;
   runs: Map<string, LogicalTurn>;
   exchanges: Map<string, { turn: LogicalTurn; parked: ParkedInterrupt }>;
-  /** Remember only the ID and public copy, never a turn or claim, after an answer right is gone. */
-  retiredExchanges: Map<string, string>;
+  /** Remember only the ID and public refusal, never a turn or claim, after an answer right is gone. */
+  retiredExchanges: Map<string, Refusal>;
 }
 
 function isExpiredResume(error: unknown): boolean {
-  const visited = new Set<Error>();
-  for (let current = error; current instanceof Error && !visited.has(current); current = current.cause) {
-    visited.add(current);
+  for (const current of causeChain(error)) {
     const status = (current as { status?: unknown }).status;
     if (status === 400 || /\bHTTP 400\b/.test(current.message)) return true;
   }
+  return false;
+}
+
+function* causeChain(error: unknown): Generator<Error> {
+  const visited = new Set<Error>();
+  for (let current = error; current instanceof Error && !visited.has(current); current = current.cause) {
+    visited.add(current);
+    yield current;
+  }
+}
+
+function isDeliveryUnknown(error: unknown): boolean {
+  for (const current of causeChain(error)) if (carriesApprovalDeliveryUnknown({ value: current })) return true;
   return false;
 }
 
@@ -174,10 +192,10 @@ function durable(state: RelayState, turn: LogicalTurn): boolean {
 }
 
 /** Keep a recent refusal window without retaining all the exchanges a relay has ever seen. */
-function retireExchange(state: RelayState, exchangeId: string, reason: string): void {
+function retireExchange(state: RelayState, exchangeId: string, refusal: Refusal): void {
   state.exchanges.delete(exchangeId);
   const recent = state.retiredExchanges;
-  recent.set(exchangeId, reason);
+  recent.set(exchangeId, refusal);
   if (recent.size > MAX_RETIRED_EXCHANGES) {
     const oldest = recent.keys().next().value;
     if (oldest !== undefined) recent.delete(oldest);
@@ -190,7 +208,7 @@ function forgetTurn(state: RelayState, turn: LogicalTurn): void {
   for (const id of turn.runIds) if (state.runs.get(id) === turn) state.runs.delete(id);
   for (const id of turn.exchangeIds) {
     if (state.exchanges.get(id)?.turn !== turn) continue;
-    retireExchange(state, id, state.ports.copy.unsent);
+    retireExchange(state, id, { sent: false, reason: state.ports.copy.unsent });
   }
   turn.runIds.clear();
   turn.exchangeIds.clear();
@@ -238,11 +256,16 @@ function segmentHandlers(state: RelayState, turn: LogicalTurn): RunHandlers {
 
 const DURABLE_RESUME_SINK: RunHandlers = { onEvent: () => {}, onError: () => {}, onDone: () => {} };
 
-function expireResume(state: RelayState, turn: LogicalTurn, parked: ParkedInterrupt): void {
+/** End the answer right for good: no retry, and a repeat press gets this same refusal. */
+function closeResume(state: RelayState, turn: LogicalTurn, parked: ParkedInterrupt, refusal: Refusal): Refusal {
+  const owned = ownsParkedAnswer(turn, parked);
+  retireExchange(state, parked.exchangeId, refusal);
+  if (!owned) return refusal;
   turn.pending = undefined;
-  retireExchange(state, parked.exchangeId, state.ports.copy.expired);
-  turn.handlers.onError(new Error(state.ports.copy.expired));
+  // A delivered answer lets a durable run continue, and only its follower may report how it ends.
+  if (!(refusal.mayHaveBeenDelivered && durable(state, turn))) turn.handlers.onError(new Error(refusal.reason));
   if (turn.heldDone) settleTurn(state, turn, []);
+  return refusal;
 }
 
 function restoreParkedSegment(
@@ -262,7 +285,7 @@ function ownsParkedAnswer(turn: LogicalTurn, parked: ParkedInterrupt): boolean {
 }
 
 function acceptResumedSegment({ turn, parked, started, unsent }: {
-  turn: LogicalTurn; parked: ParkedInterrupt; started: { runId: string }; unsent: { sent: false; reason: string };
+  turn: LogicalTurn; parked: ParkedInterrupt; started: { runId: string }; unsent: Refusal;
 }): ApprovalOutcome {
   if (turn.stopped) return unsent;
   if (!turn.settled && turn.pending === parked) turn.resumeRunId = started.runId;
@@ -283,15 +306,26 @@ async function resumeParked(state: RelayState, turn: LogicalTurn, parked: Parked
     return acceptResumedSegment({ turn, parked, started, unsent });
   } catch (error) {
     parked.claimed = false;
-    if (!ownsParkedAnswer(turn, parked)) return unsent;
-    restoreParkedSegment(state, turn, prior);
-    if (isExpiredResume(error)) {
-      expireResume(state, turn, parked);
-      return { sent: false, reason: state.ports.copy.expired };
-    }
-    // The card owns this failure. The logical turn and its answer right remain open for retry.
-    return { ...unsent, retryable: true };
+    return failedResume(state, turn, parked, prior, error);
   }
+}
+
+function failedResume(
+  state: RelayState, turn: LogicalTurn, parked: ParkedInterrupt,
+  prior: Parameters<typeof restoreParkedSegment>[2], error: unknown,
+): Refusal {
+  const unsent = { sent: false, reason: state.ports.copy.unsent } as const;
+  const owned = ownsParkedAnswer(turn, parked);
+  if (owned) restoreParkedSegment(state, turn, prior);
+  // Even an abandoned turn must not call a possibly delivered answer "not sent".
+  if (isDeliveryUnknown(error)) {
+    const reason = state.ports.copy.maybeDelivered ?? MAYBE_DELIVERED;
+    return closeResume(state, turn, parked, { sent: false, reason, mayHaveBeenDelivered: true });
+  }
+  if (!owned) return unsent;
+  if (isExpiredResume(error)) return closeResume(state, turn, parked, { sent: false, reason: state.ports.copy.expired });
+  // The card owns this failure. The logical turn and its answer right remain open for retry.
+  return { ...unsent, retryable: true };
 }
 
 function parkedAnswer(state: RelayState, turn: LogicalTurn, readParked: () => ParkedInterrupt): AnswerOnce<boolean, ApprovalOutcome> {
@@ -376,8 +410,8 @@ export function createAgUiApprovalRelay(
   const answerWithOutcome: AnswerWithOutcome = ({ exchangeId, allow }) => {
     const live = state.exchanges.get(exchangeId);
     if (live) return live.parked.answer.answer({ choice: allow });
-    const reason = state.retiredExchanges.get(exchangeId);
-    return reason === undefined ? undefined : Promise.resolve({ sent: false, reason });
+    const refusal = state.retiredExchanges.get(exchangeId);
+    return refusal === undefined ? undefined : Promise.resolve(refusal);
   };
   const booleanAnswers = new WeakMap<Promise<ApprovalOutcome>, Promise<boolean>>();
   const relay: ApprovalRelayLifecycle = {
@@ -437,7 +471,8 @@ export function routeApprovalToolCall(
     const detailed = detailedAnswers.get(approvals)?.(required);
     if (detailed) {
       const outcome = await detailed;
-      return { isError: !outcome.sent, content: [{ type: "text", text: outcome.sent ? copy.sent : outcome.reason }] };
+      return { isError: !outcome.sent, content: [{ type: "text", text: outcome.sent ? copy.sent : outcome.reason }],
+        ...(!outcome.sent && outcome.mayHaveBeenDelivered ? { structuredContent: { mayHaveBeenDelivered: true } } : {}) };
     }
     if (!approvals.answersExchange({ exchangeId }, {})) return fallback(call);
     const sent = await approvals.answer(required, {});

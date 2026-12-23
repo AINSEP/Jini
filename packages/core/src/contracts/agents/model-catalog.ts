@@ -126,11 +126,14 @@ export interface DiscoveredModel extends RuntimeModelOption {
 }
 export interface ConfiguredModelProvider {
   readonly id: string;
-  readonly source: 'config-file';
+  /** `config-file`: declared in the CLI's merged settings. `cli`: absent there, but the CLI's own
+   *  model list offers its models (for example a provider set up by an environment variable). */
+  readonly source: 'config-file' | 'cli';
 }
 
 export interface ModelCatalogSnapshot {
-  /** Provider IDs verified from the CLI's merged settings. Absent when verification is unavailable. */
+  /** Provider IDs verified from the CLI's merged settings. Absent when verification is unavailable.
+   *  Also holds any provider only its model list names. */
   configuredProviders?: readonly ConfiguredModelProvider[];
   /** Default model declared by the CLI's merged settings, when present. */
   configuredDefaultModel?: { readonly id: string; readonly source: 'config-file' };

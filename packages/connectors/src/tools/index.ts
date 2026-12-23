@@ -5,6 +5,7 @@ export {
   connectConnectorHandler,
   createConnectorToolHandlers,
   findConnectorHandler,
+  listConnectorsHandler,
   toConnectorToolView,
 } from './handlers.js';
 export type { ConnectorToolDeps, ConnectorToolView } from './handlers.js';

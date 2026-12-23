@@ -46,6 +46,13 @@ describe("Integrations screen states", () => {
     expect(container.querySelector(".notice.error")).not.toBeNull();
   });
 
+  it("keeps the loaded list on screen under the notice when a write fails", () => {
+    const row = subscription({ id: "sub-a", label: "A", status: "active" });
+    renderWith(controller({ error: "delete failed", subscriptions: [row] }));
+    expect(screen.getByRole("alert").textContent).toBe("delete failed");
+    expect(screen.getByRole("link", { name: "A" })).not.toBeNull();
+  });
+
   it("shows the translated loading notice before subscriptions arrive", () => {
     const { container } = renderWith(controller({ subscriptions: null }));
     expect(container.textContent).toBe("t:Loading integrations…");

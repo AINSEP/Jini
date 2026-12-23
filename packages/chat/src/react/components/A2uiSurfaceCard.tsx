@@ -31,9 +31,10 @@ import { type UpdateDataModelMessage } from '@jini-ai/protocol/a2ui';
  * seam a host wires up once that backend capability exists — until then, a `message`-shaped action
  * surfaces as a visible, honest notice instead of vanishing or hitting the wrong endpoint.
  */
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
+import { useRenderReceipt } from './A2uiSurfaceCard.receipt.js';
 import type { Clock } from '@jini-ai/core/primitives';
-import { useChatSurfaces, type ChatSurfaceRegistry } from '../surfaces.js';
+import { useChatSurfaces, type ChatSurfaceRegistry, type ChatSurfaces, type ExpectChartDraw } from '../surfaces.js';
 import type { ExtEventRenderProps } from '../ext-event-renderer-registry.js';
 import { interpolate, useT } from '../hooks/context.js';
 import { useA2uiSurfaceCard } from './A2uiSurfaceCard.hooks.js';
@@ -138,21 +139,35 @@ function renderEmptySurface({ refusalNotice, t }: { refusalNotice: string | null
   );
 }
 
+/** Lets the charts inside report what they drew, when the host bound a way to. */
+function DrawReportScope({ Provider, expectDraw, children }: {
+  Provider: ChatSurfaces['interactiveUi']['DrawReportProvider'] | undefined; expectDraw: ExpectChartDraw; children: ReactNode;
+}) {
+  return Provider ? <Provider value={expectDraw}>{children}</Provider> : children;
+}
+
 /** Registered against `ext-event-renderer-registry.ts`'s `'a2ui'` name — see module doc. */
-export function A2uiSurfaceCard({ events, runId, onAgentAction, onDataModelChange, clock, registry: registryProp, hooks = defaultA2uiSurfaceCardHooks }: A2uiSurfaceCardProps & { hooks?: A2uiSurfaceCardHooks | undefined }) {
+export function A2uiSurfaceCard({ events, runId, runStreaming, onAgentAction, onDataModelChange, clock, registry: registryProp, hooks = defaultA2uiSurfaceCardHooks, useRenderReceiptHook = useRenderReceipt }: A2uiSurfaceCardProps & {
+  hooks?: A2uiSurfaceCardHooks | undefined; useRenderReceiptHook?: typeof useRenderReceipt;
+}) {
   const t = hooks.useT();
   const surfaces = hooks.useChatSurfaces();
   const registry = registryProp ?? surfaces.interactiveUi.defaultRegistry;
   const { interpreter, surfaceId, root, refusalNotice, pendingAgentAction, localActionResult,
-    deliveryFailureNotice, handleAction, formatLocalActionValue } = hooks.useA2uiSurfaceCard({
+    deliveryFailureNotice, handleAction, formatLocalActionValue, refusedRef } = hooks.useA2uiSurfaceCard({
     events, runId, onAgentAction, registry, t, clock, a2ui: surfaces.a2ui,
   });
+  const cardRef = useRef<HTMLDivElement>(null);
+  const { DrawReportProvider } = surfaces.interactiveUi;
+  const expectDraw = useRenderReceiptHook({ interpreter, surfaceId, runStreaming, mounted: Boolean(root), refusedRef, cardRef, runId, onAgentAction, clock,
+    registry, chartsReport: DrawReportProvider !== undefined });
 
   if (!root) return renderEmptySurface({ refusalNotice, t });
 
+  const content = <RenderComponent interpreter={interpreter} surfaceId={surfaceId!} componentId="root" t={t} ancestors={new Set()} onAction={handleAction} registry={registry} allowImageUrl={surfaces.a2ui.allowImageUrl} {...(onDataModelChange ? { onDataModelChange } : {})} />;
   return (
-    <div className="a2ui-surface-card" data-a2ui-surface-id={surfaceId}>
-      <RenderComponent interpreter={interpreter} surfaceId={surfaceId!} componentId="root" t={t} ancestors={new Set()} onAction={handleAction} registry={registry} allowImageUrl={surfaces.a2ui.allowImageUrl} {...(onDataModelChange ? { onDataModelChange } : {})} />
+    <div ref={cardRef} className="a2ui-surface-card" data-a2ui-surface-id={surfaceId}>
+      <DrawReportScope Provider={DrawReportProvider} expectDraw={expectDraw}>{content}</DrawReportScope>
       {refusalNotice ? (
         <div className="jini-a2ui-surface-notice a2ui-surface-notice-refused" role="status">
           {t('Action refused: {reason}', { reason: refusalNotice })}

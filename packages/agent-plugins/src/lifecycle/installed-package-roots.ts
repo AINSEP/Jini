@@ -7,19 +7,31 @@ import type { AgentPluginLifecyclePorts } from './ports.js';
 
 export const INSTALLED_PLUGIN_DIGEST_PATTERN = /^[a-f0-9]{64}$/;
 
+/** Whether a workspace directory name can be a plugin's folder. */
+export function isPluginFolderName(name: string): boolean {
+  return /^[a-z0-9]+(?:[-.][a-z0-9]+)*$/.test(name) && name.length <= 64;
+}
+
 export interface InstalledPackageRoot {
   readonly localId: string;
   readonly archiveDigest: string;
   readonly packageRoot: string;
 }
 
-/** Enumerates contained installed revisions; missing stores are empty. A corrupt slot is
+/** Which plugin folders to read. A folder left out is not read at all. */
+export interface InstalledRootsFilter {
+  readonly pluginId?: string | undefined;
+  readonly include?: ((pluginId: string) => boolean) | undefined;
+}
+
+/** Enumerates contained installed revisions (of one plugin when `pluginId` is given, or of those
+ * `include` accepts, reading no other plugin's folder); missing stores are empty. A corrupt slot is
  * isolated, matching the full installed-plugin index's existing recovery contract.
  * @complexity O(d) directory/containment operations for d revisions; no executable imports.
  */
 export async function listInstalledPackageRoots(
   { ports, workspaceRoot }: { ports: AgentPluginLifecyclePorts; workspaceRoot: string },
-  _optional: Record<string, never> = {},
+  filter: InstalledRootsFilter = {},
 ): Promise<readonly InstalledPackageRoot[]> {
   const effects: RevisionEffects = {
     readdir: ports.filesystem.readdir.bind(ports.filesystem),
@@ -34,10 +46,15 @@ export async function listInstalledPackageRoots(
   }
   const roots: InstalledPackageRoot[] = [];
   for (const folder of folders) {
-    if (!folder.isDirectory() || !/^[a-z0-9]+(?:[-.][a-z0-9]+)*$/.test(folder.name) || folder.name.length > 64) continue;
+    if (!folder.isDirectory() || !isPluginFolderName(folder.name) || !isWanted(folder.name, filter)) continue;
     roots.push(...await listFolderRevisions({ effects, workspaceRoot, localId: folder.name }));
   }
   return roots;
+}
+
+function isWanted(folderName: string, { pluginId, include }: InstalledRootsFilter): boolean {
+  if (pluginId !== undefined && folderName !== pluginId) return false;
+  return include?.(folderName) ?? true;
 }
 
 interface RevisionEffects {

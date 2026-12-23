@@ -178,7 +178,12 @@ export interface SettingsDialogChromeLabels {
   readonly closeLabel?: string; readonly fullscreenLabel?: string; readonly exitFullscreenLabel?: string;
   readonly collapseSidebarLabel?: string; readonly expandSidebarLabel?: string; readonly sidebarAriaLabel?: string;
 }
-export interface CodeWithLinesProps { readonly text: string; readonly wrap?: boolean }
+/** The shape of `createCodeHighlighter()` from `@jini-ai/ui/renderers`, restated so this package needs no dependency on it. */
+export interface KitCodeHighlighter {
+  highlight(required: { code: string; lang: string }, optional?: Record<string, never>): Promise<string>;
+}
+/** Mirrors the UI owner's `CodeWithLines`: highlighting needs both `language` and `highlighter`, else the text is plain. */
+export interface CodeWithLinesProps { readonly text: string; readonly wrap?: boolean; readonly language?: string | undefined; readonly highlighter?: KitCodeHighlighter | undefined }
 export interface CodeWrapToggleProps { readonly wrap: boolean; readonly onToggle: () => void; readonly t: Translate; readonly agentHandleId: string; readonly className?: string }
 export type KitPreviewModalIconName = 'close' | 'chevron-down' | 'fullscreen' | 'fullscreen-exit';
 export interface PreviewModalView {

@@ -6,20 +6,16 @@ import type { TabViewProps } from '@jini-ai/core/contracts/admin-module';
 import { useMediaController } from './MediaPorts.hooks.js';
 import { createLibraryController } from '../../controllers/library.controller.js';
 import { settleFromCache, useSharedMediaLibrary } from './MediaPage.hooks.js';
-import { useMediaPorts } from './MediaPorts.hooks.js';
-import { mediaMessagesEn } from '../../messages.en.js';
-import { canRestoreMedia } from '../../rules.js';
+import { useMediaMessages, useMediaPorts } from './MediaPorts.hooks.js';
+import type { MediaMessages } from '../../messages.en.js';
+import { canReplaceMedia, canRestoreMedia, canTrashMedia } from '../../rules.js';
 import type { MediaAsset, MediaContentTabId } from '../../models.js';
 import type { LibraryState } from '../../controllers/library.controller.js';
 import type { MediaApiPort } from '../../ports.js';
 import { omitKeys } from '@jini-ai/core/records';
 type LibraryController = ReturnType<typeof createLibraryController>;
 type Announce = (required: { message: string; focus: { id: string; index: number } }) => void;
-const EMPTY_LABELS: Readonly<Record<MediaContentTabId, string>> = {
-  images: 'No images yet. Upload an image to see it here.',
-  videos: 'No videos yet. Upload a video to see it here.',
-  all: 'No media found',
-};
+const EMPTY_LABELS: Readonly<Record<MediaContentTabId, keyof MediaMessages>> = { images: 'emptyImages', videos: 'emptyVideos', all: 'empty' };
 function contentFilter({ params }: { params: TabViewProps['params'] }, _optional: Record<string, never> = {}): MediaContentTabId {
   return params.filter === 'images' || params.filter === 'videos' ? params.filter : 'all';
 }
@@ -27,7 +23,8 @@ function libraryPermissions({ permissions, api }: { permissions: readonly string
   return {
     canUpload: permissions.includes('media.upload'),
     canEdit: permissions.includes('media.update'),
-    canTrash: permissions.includes('media.trash'),
+    canTrash: permissions.includes('media.trash') && canTrashMedia({ api }),
+    canReplace: permissions.includes('media.update') && canReplaceMedia({ api }),
     canRestore: permissions.includes('media.restore') && canRestoreMedia({ api }),
     canPurge: permissions.includes('media.delete.force'),
   };
@@ -57,6 +54,10 @@ function purgeDialogView({ snapshot }: { snapshot: LibraryState | null }, _optio
   const pending = snapshot?.pendingPurge;
   return { open: !!pending, pending: snapshot?.busy ?? false, ...(pending ? { filename: pending.title } : {}) };
 }
+function statusOptions({ api, t }: { api: MediaApiPort; t: MediaMessages }, _optional: Record<string, never> = {}) {
+  const options = [{ value: 'all', label: t.allStatuses }, { value: 'active', label: t.active }, { value: 'trashed', label: t.trash }];
+  return options.filter(option => option.value !== 'trashed' || canTrashMedia({ api }));
+}
 function queryHandlers({ controller }: { controller: LibraryController | null }, _optional: Record<string, never> = {}) {
   return {
     onStatus: ({ value }: { value: string }) => {
@@ -72,10 +73,10 @@ function queryHandlers({ controller }: { controller: LibraryController | null },
   };
 }
 function cardActions(
-  { items, pendingIds, can, controller, announce, onEdit, onPreview }: {
+  { items, pendingIds, can, controller, announce, onEdit, onReplace, onPreview }: {
     items: readonly MediaAsset[]; pendingIds: readonly string[];
     can: ReturnType<typeof libraryPermissions>; controller: LibraryController | null; announce: Announce;
-    onEdit: (item: MediaAsset) => void; onPreview: (index: number) => void;
+    onEdit: (item: MediaAsset) => void; onReplace: (item: MediaAsset) => void; onPreview: (index: number) => void;
   },
   _optional: Record<string, never> = {},
 ) {
@@ -87,6 +88,7 @@ function cardActions(
       item,
       busy: pendingIds.includes(item.id),
       ...(can.canEdit ? { onEdit: () => onEdit(item) } : {}),
+      ...(can.canReplace && item.status !== 'trashed' ? { onReplace: () => onReplace(item) } : {}),
       onPreview: () => onPreview(index),
       ...(can.canTrash ? { onTrash: () => write(controller?.trash({ id: item.id }), 'Trashed') } : {}),
       ...(can.canRestore ? { onRestore: () => write(controller?.restore({ id: item.id }), 'Restored') } : {}),
@@ -149,9 +151,10 @@ function useEditSession(
   },
   _optional: Record<string, never> = {},
 ) {
-  const [editing, setEditing] = useState<MediaAsset | null>(null);
+  const [session, setSession] = useState<{ item: MediaAsset; startAtReplace: boolean } | null>(null);
+  const editing = session?.item ?? null;
   function closeEdit() {
-    setEditing(null);
+    setSession(null);
   }
   async function saved({ message }: { message?: string } = {}) {
     const item = editing;
@@ -162,7 +165,25 @@ function useEditSession(
     if (message) setSuccess(message);
     if (item) setFocusAfterAction({ id: item.id, index: Math.max(0, items.findIndex(row => row.id === item.id)) });
   }
-  return { editing, setEditing, closeEdit, saved };
+  return {
+    editing,
+    startAtReplace: session?.startAtReplace ?? false,
+    edit: (item: MediaAsset) => setSession({ item, startAtReplace: false }),
+    replace: (item: MediaAsset) => setSession({ item, startAtReplace: true }),
+    closeEdit,
+    saved,
+  };
+}
+/** With no trash the edit panel removes the asset itself, through the same confirm dialog. */
+function editPanelDelete(
+  { api, can, controller, item, closeEdit }: {
+    api: MediaApiPort; can: ReturnType<typeof libraryPermissions>; controller: LibraryController | null;
+    item: MediaAsset | null; closeEdit: () => void;
+  },
+  _optional: Record<string, never> = {},
+) {
+  if (!item || !can.canPurge || canTrashMedia({ api })) return {};
+  return { onDeleteEditing: () => { closeEdit(); controller?.requestPurge({ item }); } };
 }
 /** Upload and purge writes of the library; announcements and focus return go through the passed setters. */
 function libraryWrites(
@@ -199,6 +220,7 @@ export function useLibraryTab(
   _optional: Record<string, never> = {},
 ) {
   const filter = contentFilter({ params });
+  const t = useMediaMessages({});
   const { mediaApi, controller, snapshot } = useLibraryController({ filter });
   const gridRef = useRef<HTMLDivElement>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -210,9 +232,9 @@ export function useLibraryTab(
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const can = libraryPermissions({ permissions, api: mediaApi });
   const announce: Announce = ({ message, focus }) => { setSuccess(message); setFocusAfterAction(focus); };
-  const actions = cardActions({ items, pendingIds, can, controller, announce, onEdit: edit.setEditing, onPreview: setLightboxIndex });
+  const actions = cardActions({ items, pendingIds, can, controller, announce, onEdit: edit.edit, onReplace: edit.replace, onPreview: setLightboxIndex });
   return {
-    emptyLabel: EMPTY_LABELS[filter],
+    emptyLabel: t[EMPTY_LABELS[filter]],
     canUpload: can.canUpload,
     success,
     gridRef,
@@ -224,6 +246,9 @@ export function useLibraryTab(
     items,
     mediaApi,
     editing: edit.editing,
+    startAtReplace: edit.startAtReplace,
+    ...editPanelDelete({ api: mediaApi, can, controller, item: edit.editing, closeEdit: edit.closeEdit }),
+    statusOptions: statusOptions({ api: mediaApi, t }),
     closeEdit: edit.closeEdit,
     saved: edit.saved,
     lightboxIndex,
@@ -234,6 +259,6 @@ export function useLibraryTab(
     ...progressView({ snapshot, filter }),
     purgeDialog: purgeDialogView({ snapshot }),
     ...libraryWrites({ controller, can, items, gridRef, setSuccess, setFocusAfterPurge }),
-    t: mediaMessagesEn,
+    t,
   };
 }

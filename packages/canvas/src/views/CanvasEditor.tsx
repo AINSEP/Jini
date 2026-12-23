@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { CANVAS_ROOT, canvasParent, type CanvasDocument, type CanvasEdit } from './core/index.js';
 import { canvasChildSlot } from './core/child-slots.js';
-import { DefaultSettings, NodeControls, Palette, ParentControl, selectionOrder } from './editor-controls.js';
+import { NodeControls, Palette, ParentControl, selectionOrder } from './editor-controls.js';
+import { CanvasNodeSettings } from './node-settings.js';
 import type { CanvasEditorPorts, CanvasPaletteItem, CanvasSettingsProps } from './ports.js';
 import { useCanvasPage } from './use-canvas-page.js';
 import { ViewCanvas } from './ViewCanvas.js';
@@ -19,13 +20,9 @@ type EditorProps = CanvasEditorProps & ReadyEditor & {
 const plainText = (text: string): string => text;
 
 function Settings({ ports, settings }: { ports: CanvasEditorPorts; settings: CanvasSettingsProps }): ReactNode {
-  const [invalid, setInvalid] = useState(false);
-  const t = ports.translate ?? plainText;
   if (ports.settings) return ports.settings(settings);
-  return <>
-    <DefaultSettings {...settings} t={t} onInvalid={() => setInvalid(true)} />
-    {invalid && <p role="alert">{t('Enter a JSON object for component properties.')}</p>}
-  </>;
+  return <CanvasNodeSettings {...settings} catalog={ports.catalog} dataOptions={ports.dataOptions}
+    schemaFor={ports.schemaFor} translate={ports.translate} />;
 }
 
 function SaveControls({ pageId, ports, document, saving, conflict, rebased, error, save, discardDraft }: EditorProps): ReactNode {
@@ -85,10 +82,15 @@ function EditorBody(props: EditorProps): ReactNode {
 function EditorPage({ pageId, ports, usePageHook = useCanvasPage }: CanvasEditorProps & { usePageHook?: typeof useCanvasPage }): ReactNode {
   const editor = usePageHook({ pageId, store: ports.store, catalog: ports.catalog, incomingRevision: ports.incomingRevision, appendOrder: ports.appendOrder });
   const t = ports.translate ?? plainText;
+  const draft = editor.state.status === 'ready' ? editor.state.draft : undefined;
+  // Only a new draft or page is news; a host passing a fresh callback each render is not.
+  useEffect(() => {
+    if (draft) ports.onDraftChange?.({ pageId, document: draft });
+  }, [pageId, draft]);
   if (editor.state.status === 'loading') return <p role="status">{t('Loading page…')}</p>;
   if (editor.state.status !== 'ready') return <p role="alert">{t('Could not load a valid page for this catalog.')}</p>;
-  const { draft, conflict, rebased } = editor.state;
-  return <EditorBody pageId={pageId} ports={ports} {...editor} document={draft} conflict={Boolean(conflict)} rebased={Boolean(rebased)} />;
+  const { conflict, rebased } = editor.state;
+  return <EditorBody pageId={pageId} ports={ports} {...editor} document={editor.state.draft} conflict={Boolean(conflict)} rebased={Boolean(rebased)} />;
 }
 
 export function CanvasEditor(props: CanvasEditorProps): ReactNode {

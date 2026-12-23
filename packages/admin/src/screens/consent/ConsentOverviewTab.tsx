@@ -1,4 +1,5 @@
 
+import { Fragment } from "react";
 import { LoadFailure } from "../../react/components/LoadFailure.js";
 import { adminHref } from "../../shell/lib/router.js";
 import { consentProblemTab } from "./rules.js";
@@ -70,6 +71,18 @@ function DeclarationsCard({ readiness, t }: Pick<ConsentOverviewTabProps, "readi
   );
 }
 
+/** One entry per distinct finding: the server reports the same text once for every tag it matches, some without a file name. */
+function groupWarnings({ warnings }: Pick<ConsentReadiness, "warnings">) {
+  const groups = new Map<string, { key: string; message: string; sources: Set<string> }>();
+  for (const warning of warnings) {
+    const key = JSON.stringify([warning.code ?? "", warning.message]);
+    const group = groups.get(key) ?? { key, message: warning.message, sources: new Set<string>() };
+    if (warning.source) group.sources.add(warning.source);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
+
 function GapsCard({ readiness, t }: Pick<ConsentOverviewTabProps, "readiness" | "t">) {
   if (!readiness) return null;
   return (
@@ -77,7 +90,14 @@ function GapsCard({ readiness, t }: Pick<ConsentOverviewTabProps, "readiness" | 
       <h2 id="consent-gaps-title" className="jini-card-title">{t("Unmanaged content")}</h2>
       <p className="jini-card-lead">{t("Review these gaps before moving an existing site. Stored pages are never converted automatically.")}</p>
       {readiness.warnings.length === 0 && <p>{t("No unmanaged content was found in this sample. Dynamic content still needs review.")}</p>}
-      <ul>{readiness.warnings.map((warning, index) => <li key={`${warning.code}:${index}`}>{warning.message}{warning.source && <> <code>{warning.source}</code></>}</li>)}</ul>
+      <ul className="jini-consent-gap-list">
+        {groupWarnings({ warnings: readiness.warnings }).map((group) => (
+          <li key={group.key}>
+            {group.message}
+            {[...group.sources].map((source) => <Fragment key={source}> <code>{source}</code></Fragment>)}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

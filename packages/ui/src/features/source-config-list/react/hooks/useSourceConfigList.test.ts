@@ -88,6 +88,7 @@ describe('useSourceConfigList', () => {
         await result.current.remove('a');
       });
       expect(result.current.sources).toEqual([SEED]);
+      expect(result.current.error).toBe('Failed to remove the source.');
     });
 
     it('clears the pending flag even when the port call throws', async () => {

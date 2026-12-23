@@ -241,6 +241,13 @@ sizing rather than a live handshake, and jsdom dropped the client's `border: non
 The distribution excludes both removed directories' compiled output, including stale files left
 by a build over an existing `dist` directory.
 
+## A2UI surface cards
+
+Bind `surfaces.interactiveUi.DrawReportProvider` to `ChartDrawReportContext.Provider` from
+`@jini-ai/ui/charts/react` so charts can say whether they drew or fell back to a table. Without it,
+a surface with registry components sends no render receipt, and the agent is told the draw is
+unconfirmed.
+
 ## MCP UI renderer
 
 `McpUiSurfaceCard` delegates to `@jini-ai/ui/mcp-ui`, which uses `@mcp-ui/client` to render
@@ -313,6 +320,21 @@ whose info tip carries `HISTORY_COMPACTION_INFO`; absent, no switch is shown. Th
 colors, controls, keyboard focus, and bounded scrolling. Bind its
 `--jini-chat-settings-*` custom properties to the host theme when needed; no
 reference or host stylesheet is required for the settings presentation.
+
+A `displaySections` item with `role: 'menuitem'` is drawn as a button that runs `onSelect` (set
+`hasPopup: 'dialog'` when it opens one), so a host needs no custom content for such a row. An item's
+`handle` publishes its control to agents, and the dialog's `agentHandle` publishes the tabs.
+
+## Optional to-do card presentation
+
+Import `@jini-ai/chat/react/styles/todo-card.css` to style `TodoCard`: the toggle, the list, status
+marks and the done button. A long list scrolls inside the card; set `--jini-chat-todo-list-max-height` on
+an ancestor to change where. Without the file, a collapsed card's list is hidden only by host CSS.
+
+`defaultExpanded` sets whether a card starts open. A polite live region announces a change of the
+current step, or that everything is done; `announceOnMount` also announces a plan that just arrived.
+A card placed in `leadingAccessories` takes a full row of the chat pane's pinned zone, wraps its text
+and scrolls its own list; chips beside it keep their look.
 
 ## Wiring
 
@@ -528,3 +550,9 @@ For one release, `{ transport: 'gen-ui' }` in `AssistantTransportOptions` explic
 `useForkFromMessage` creates a conversation, saves its seed, and then selects it
 through host ports. Supply `summarize` to use a host model. AssistantDock uses the
 shared client's default fork handler when the host does not provide an override.
+
+### Browser queue storage
+
+Use `createBrowserChatQueueStorage({ prefix })` with the chat pane's optional `queueStorage`.
+The same prefix keeps the same queue when the host renders again. Hosts with several users
+in one browser must choose a distinct prefix for each user.

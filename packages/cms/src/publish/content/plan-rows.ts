@@ -38,6 +38,8 @@ export type PublishContentOutcomeKind = PublishContentOutcomeKindDto;
 export interface PublishContentOutcomeRow extends Pick<PublishContentOutcomeRowDto, "entityType" | "entityId" | "outcome" | "writes" | "reason"> {
   /** Included in the confirmation hash; binds replacement to the reviewed live bytes/version. */
   readonly sourceReplacement?: MediaSourceReplacement;
+  /** Snapshot used for command identity across retries. Missing on older plans. */
+  readonly destinationVersion?: number | null;
   /** What a human calls this entity — see {@link entityDisplayLabel}. `null` when the packed state
    *  carries nothing human-readable, which is the ONLY case a caller may fall back to showing an id
    *  for. Never load-bearing: nothing compares, keys or authorizes on this field. */

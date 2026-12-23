@@ -14,12 +14,14 @@ export interface TraceSpanPort {
  setAttribute(required: { name: string; value: string | number }): void;
  setStatus(required: { code: 'error'; description?: string }): void;
  addEvent(required: { name: string; attributes: Record<string, string | number> }): void;
- end(required: Record<string, never>): void;
+ /** `endTime` is epoch milliseconds, for work measured elsewhere; absent means now. */
+ end(required: { endTime?: number }): void;
 }
 export type TraceSpanKind = 'server' | 'client' | 'internal';
 export interface TracerPort {
  /** `parent` is a span this tracer returned earlier; absent means a root span. */
- startSpan(required: { name: string; kind: TraceSpanKind; attributes: Record<string, string | number> }, optional?: { parent?: TraceSpanPort; traceparent?: string; link?: TraceIds }): TraceSpanPort;
+ /** `startTime` is epoch milliseconds, for work measured elsewhere; absent means now. */
+ startSpan(required: { name: string; kind: TraceSpanKind; attributes: Record<string, string | number>; startTime?: number }, optional?: { parent?: TraceSpanPort; traceparent?: string; link?: TraceIds }): TraceSpanPort;
 }
 export interface SpanScopePort {
  active(): TraceSpanPort | undefined;

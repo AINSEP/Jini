@@ -46,6 +46,23 @@ describe('advanced chat settings', () => {
     expect(change).toHaveBeenCalledWith({ key: 'shell', enabled: false });
     expect(within(dialog).getByText('Permission changes apply to the next run.')).toBeTruthy();
   });
+  it('draws a menuitem as a button and publishes the handles the host supplies', async () => {
+    const user = userEvent.setup(), open = vi.fn(), blocked = vi.fn();
+    render(<ChatSettingsDialog open onClose={vi.fn()} agentHandle="chat-settings" displaySections={[{ key: 'keys', items: [
+      { key: 'keys', label: 'API keys', role: 'menuitem', hasPopup: 'dialog', handle: 'chat-api-keys', onSelect: open },
+      { key: 'locked', label: 'Locked', role: 'menuitem', disabled: true, onSelect: blocked },
+    ] }]} permissions={{ enabled: true, canEdit: true, capabilities: [], onChange: vi.fn() }} />);
+    const button = screen.getByRole('button', { name: 'API keys' });
+    expect(button).toHaveAttribute('data-agent-element', 'chat-api-keys');
+    expect(button).toHaveAttribute('aria-haspopup', 'dialog');
+    button.focus();
+    await user.keyboard('{Enter}');
+    expect(open).toHaveBeenCalledOnce();
+    await user.click(screen.getByRole('button', { name: 'Locked' }));
+    expect(blocked).not.toHaveBeenCalled();
+    expect(screen.getByRole('tab', { name: 'Agent permissions' })).toHaveAttribute('data-agent-element', 'chat-settings-tab-permissions');
+  });
+
   it('shows personal CLI settings and sends changes to the app settings owner', async () => {
     const user = userEvent.setup(), onChange = vi.fn();
     render(<ChatSettingsDialog open onClose={vi.fn()} displaySections={[]} permissions={{
@@ -180,6 +197,19 @@ describe('host extras in the Display tab', () => {
     const toggle = screen.getByRole('switch', { name: 'Stop AI chat when you exit chat assistant' });
     expect(toggle).not.toBeChecked();
     expect(toggle).toHaveAccessibleDescription('Stops the current reply when you close the chat assistant.');
+    await user.click(toggle);
+    expect(change).toHaveBeenCalledWith({ on: true });
+  });
+  it('offers Use multiple agents with its explanation in an info tip', async () => {
+    const change = vi.fn(), permissions = { enabled: true, canEdit: true, capabilities: [], onChange: vi.fn() };
+    render(<ChatSettingsDialog open onClose={vi.fn()} displaySections={[]} permissions={permissions}
+      multipleAgents={{ on: false, error: 'The setting could not be saved. (SAVE_FAILED)', onChange: change }} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('tab', { name: 'Agent behavior' }));
+    const toggle = screen.getByRole('switch', { name: 'Use multiple agents' });
+    expect(toggle).not.toBeChecked();
+    expect(toggle).toHaveAccessibleDescription('When this is on, the main agent can use subagents for work.');
+    expect(screen.getByRole('alert').textContent).toBe('The setting could not be saved. (SAVE_FAILED)');
     await user.click(toggle);
     expect(change).toHaveBeenCalledWith({ on: true });
   });

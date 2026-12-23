@@ -1,4 +1,5 @@
-import { runErrorPayload, safeStderr } from './run-failure.js';
+import { runErrorPayload, safeStderrChunk, heldStderrPiece } from './run-failure.js';
+import { keepTextEnd } from '@jini-ai/core/redaction';
 import { RUN_PROTOCOL_VERSION, isTerminalRunState } from '@jini-ai/protocol';
 import type { RunProtocolEvent } from '@jini-ai/protocol';
 import type { EventLog, EventLogEntry } from './event-log.js';
@@ -89,18 +90,47 @@ export function notifySubscribers(record: RunRecord, event: RunProtocolEvent): v
   }
 }
 
+/** Rolling stderr kept until the run ends. Larger than what a failure record shows, so the final mask sees it whole. */
+const STDERR_TAIL_CHARS = 16_384;
+
 export function createRunEventWriter({ eventLog }: { eventLog: EventLog }) {
   return async function appendEvent({ runId, record, event, data }: { runId: string; record: RunRecord; event: string; data: unknown }): Promise<RunProtocolEvent> {
-    if (event === 'error') data = runErrorPayload(data as import('@jini-ai/protocol').RunErrorPayload, runId);
-    const chunk = event === 'stderr' ? (data as { chunk: string }).chunk : undefined;
-    if (chunk !== undefined) data = { chunk: safeStderr(chunk) };
-    const entry = await eventLog.append({ runId, event, data });
-    if (chunk !== undefined) record.stderrTail = ((record.stderrTail ?? '') + chunk).slice(-16_384);
+    const stderr = event === 'stderr' ? safeStderrChunk(record, (data as { chunk: string }).chunk) : undefined;
+    const entry = await eventLog.append({ runId, event, data: stderr === undefined ? loggedData({ runId, record, event, data }) : { chunk: stderr.shown } });
+    if (stderr !== undefined) commitStderr(record, stderr);
     const runEvent = toRunEvent({ runId, entry });
     if (runEvent.kind === 'error' && runEvent.payload.failure) record.lastFailure = runEvent.payload.failure;
     notifySubscribers(record, runEvent);
     return runEvent;
   };
+}
+
+/** An error is masked with the run's exact secrets before it is logged; other data is logged as given. */
+function loggedData({ runId, record, event, data }: { runId: string; record: RunRecord; event: string; data: unknown }): unknown {
+  if (event !== 'error') return data;
+  return runErrorPayload(data as import('@jini-ai/protocol').RunErrorPayload, runId, record.readSecrets === undefined ? [] : record.readSecrets());
+}
+
+/** Commit the next hold with the append so a rejected chunk leaves the previous hold intact. */
+function commitStderr(record: RunRecord, stderr: ReturnType<typeof safeStderrChunk>): void {
+  if (stderr.held === undefined) delete record.heldStderr;
+  else record.heldStderr = stderr.held;
+  keepStderrTail(record, stderr.kept);
+}
+
+function keepStderrTail(record: RunRecord, chunk: string): void {
+  record.stderrTail = keepTextEnd({ text: (record.stderrTail ?? '') + chunk, max: STDERR_TAIL_CHARS });
+}
+
+/** Logs the stderr still held back, before the run's 'end'. */
+export async function flushHeldStderr({ runId, record, eventLog }: { readonly runId: string; readonly record: RunRecord; readonly eventLog: EventLog }): Promise<void> {
+  const stderr = heldStderrPiece(record);
+  if (stderr === undefined) return;
+  const entry = await eventLog.append({ runId, event: 'stderr', data: { chunk: stderr.shown } });
+  // A retried finish still needs this piece if the append failed.
+  delete record.heldStderr;
+  keepStderrTail(record, stderr.kept);
+  notifySubscribers(record, toRunEvent({ runId, entry }));
 }
 
 /** An event's data as a preparer rewrote it, and how to undo what the rewrite saved if the event is then refused. */
@@ -139,9 +169,10 @@ function noteEmitActivity({ record, event, data }: { readonly record: RunRecord;
   if (event === 'agent') record.slowRunWatchdog?.noteActivity({});
 }
 
-/** With a preparer, an emit may wait on a store write; the run's queue keeps order and keeps 'end' last (see `run-emit-queue.ts`). */
+/** With a preparer, an emit may wait on a store write; the run's queue keeps order and keeps 'end' last
+ * (see `run-emit-queue.ts`). Exact stderr masking needs the same order without a preparer. */
 export interface PreparedEmitDeps {
-  readonly prepareData: RunEmitDataPreparer;
+  readonly prepareData?: RunEmitDataPreparer;
   readonly queue: RunEmitQueue;
 }
 
@@ -157,14 +188,14 @@ async function emitPrepared({ runId, record, input, appendEvent, prepared }: {
   const { queue, prepareData } = prepared;
   const refused = () => queue.isSealed(record) || isTerminalRunState({ state: record.status.state });
   if (refused()) throw terminalRunError({ runId, event: input.event });
-  const { data, discard } = await prepareData({ runId, event: input.event, data: input.data });
+  const preparedData = await prepareData?.({ runId, event: input.event, data: input.data });
   if (refused()) {
-    await discard();
+    await preparedData?.discard();
     throw terminalRunError({ runId, event: input.event });
   }
   noteEmitActivity({ record, event: input.event, data: input.data });
   // Checked and started in one synchronous step, so a seal cannot slip between them.
-  return queue.appending(record, () => appendEvent({ runId, record, event: input.event, data }));
+  return queue.appending(record, () => appendEvent({ runId, record, event: input.event, data: preparedData ? preparedData.data : input.data }));
 }
 
 export function createRunEmitMethod({ requireRun, appendEvent, prepared }: { requireRun: ReturnType<typeof createRunLookup>; appendEvent: ReturnType<typeof createRunEventWriter>; prepared?: PreparedEmitDeps }): RunLifecycle["emit"] {

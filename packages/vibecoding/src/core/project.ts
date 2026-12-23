@@ -70,12 +70,23 @@ export interface RevisionContents {
   readonly parts: Readonly<Record<string, string>>;
   readonly binaries: readonly RevisionBinary[];
 }
+/** A working-tree file the project leaves unmanaged because its name cannot be written back portably.
+ * It stays on disk untouched and is absent from every revision. A host that exports the project should
+ * refuse when its application source imports one of these paths.
+ */
+export interface SkippedProjectFile {
+  readonly relativePath: string;
+  readonly code: 'INVALID_PATH';
+  readonly message: string;
+}
 export interface FileTreeProject {
   readonly target: EditTarget;
   readonly history: EditHistory;
   getRevision(): Promise<RevisionToken>;
   /** Captures external edits as an ordinary undoable revision, without rewriting the tree. */
   capture(): Promise<RevisionToken>;
+  /** Files the latest working-tree capture left out, in listing order. Call capture() first to refresh. */
+  listSkippedFiles(): Promise<readonly SkippedProjectFile[]>;
   applyTurn(input: { readonly expectedRevision: RevisionToken; readonly changes: readonly FileChange[] },
     options?: { readonly label?: string; readonly signal?: AbortSignal }): Promise<TurnResult>;
   /** Session adapter: replacements share the same whole-candidate validation and history. */

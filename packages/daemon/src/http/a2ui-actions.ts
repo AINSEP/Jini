@@ -1,3 +1,4 @@
+import type { A2UI_RENDER_RECEIPT_ACTION } from '@jini-ai/protocol/a2ui';
 import type { parseRendererToAgentMessage, RendererToAgentMessage } from '@jini-ai/protocol/a2ui';
 import type { DeliverResult, SurfaceDeliveryRejectionReason, SurfaceExchangeStore } from '../surface-exchanges.js';
 import type { DaemonRouteHost } from './route-host.js';
@@ -106,7 +107,16 @@ export function deliverA2uiAction(
   { store, ...action }: { store: SurfaceExchangeStore } & { exchangeId: string; principalId: string; message: RendererToAgentMessage },
   _optional: Record<string, never> = {},
 ): DeliverResult {
-  return store.deliver({ exchangeId: action.exchangeId, principalId: action.principalId, params: { message: action.message } }, { channel: 'a2ui' });
+  const { exchangeId, principalId, message } = action;
+  const delivery = { exchangeId, principalId, params: { message } };
+  // A render receipt must never settle an exchange waiting for a person's answer.
+  if (isRenderReceipt(message)) return store.deliver(delivery, { channel: RENDER_RECEIPT_ACTION });
+  const result = store.deliver(delivery, { channel: 'a2ui' });
+  // Older renderers already send surface-scoped validation errors on this endpoint.
+  if (!result.ok && result.reason === 'binding-mismatch' && 'error' in message && 'surfaceId' in message.error) {
+    return store.deliver(delivery, { channel: RENDER_RECEIPT_ACTION });
+  }
+  return result;
 }
 
 /**
@@ -132,10 +142,17 @@ export interface A2uiActionsRouteDeps {
   readonly parseRendererMessage: typeof parseRendererToAgentMessage;
 }
 
+// Typed against the protocol's constant, keeping this module free of a value edge on that package.
+const RENDER_RECEIPT_ACTION: typeof A2UI_RENDER_RECEIPT_ACTION = 'jini.surfaceMounted';
+
+function isRenderReceipt(message: RendererToAgentMessage): boolean {
+  return 'action' in message && message.action.name === RENDER_RECEIPT_ACTION;
+}
+
 /**
  * Answers one A2UI post whose body the host has already parsed: 401 with no principal (checked
  * before the body is touched), 400 for a malformed post, 409 when nothing is waiting or the exchange
- * is another caller's or another channel's, else 202 `{ delivered: true }`. Deliberately not the
+ * is another caller's or another channel's (a late render receipt is dropped with 202 instead), else 202 `{ delivered: true }`. Deliberately not the
  * tool's eventual result: the agent's own call returns that, to the model, where it belongs. Refusals
  * keep the endpoint's flat bodies. An exception from the host's parser propagates to the host.
  *
@@ -150,7 +167,11 @@ export function answerA2uiAction(
   const action = readA2uiAction({ rawBody: request.body, parseRendererMessage: deps.parseRendererMessage });
   if (!action.ok) return surfaceReplyResponse({ reply: { status: 400, body: action.error } });
   const delivered = deliverA2uiAction({ store: deps.surfaceExchanges, exchangeId: action.exchangeId, principalId, message: action.message });
-  if (!delivered.ok) return surfaceReplyResponse({ reply: { status: 409, body: a2uiNotPendingBody({ reason: delivered.reason }) } });
+  if (!delivered.ok) {
+    // A second tab, a replay or a reload reports a draw the call has already heard about.
+    if (isRenderReceipt(action.message)) return surfaceReplyResponse({ reply: { status: 202, body: { delivered: false } } });
+    return surfaceReplyResponse({ reply: { status: 409, body: a2uiNotPendingBody({ reason: delivered.reason }) } });
+  }
   return surfaceReplyResponse({ reply: { status: 202, body: { delivered: true } } });
 }
 

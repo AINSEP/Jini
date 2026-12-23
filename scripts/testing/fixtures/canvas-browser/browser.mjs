@@ -16,7 +16,7 @@ try {
     await page.getByRole('textbox', { name: 'Page title' }).fill('Edited in Chromium');
     await page.getByRole('button', { name: 'Add component' }).click();
     await page.getByRole('button', { name: 'Component settings' }).click();
-    await page.getByLabel('Properties JSON').fill('{"text":"Saved component"}');
+    await page.getByRole('textbox', { name: 'text', exact: true }).fill('Saved component');
     await page.getByRole('button', { name: 'Apply settings' }).click();
     await page.getByRole('button', { name: 'Save page' }).click();
     const output = page.getByTestId('saved');

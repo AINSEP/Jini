@@ -8,6 +8,7 @@
 import type { ChatMessage } from './messages.js';
 import { isTerminalRunStatus } from './messages.js';
 import { MAX_TOOL_TURNS_REASON } from './run-events/entry.js';
+import { contextInputTokens } from './turn-usage.js';
 
 /** Input tokens at which a long chat first suggests a new one. Also the transcript's context-warning default. */
 export const CONTEXT_CONTINUE_FIRST_TOKENS = 200_000;
@@ -24,13 +25,14 @@ export function contextContinueLevel({ inputTokens }: { inputTokens: number }, _
   return 1 + Math.floor((inputTokens - CONTEXT_CONTINUE_FIRST_TOKENS) / CONTEXT_CONTINUE_STEP_TOKENS);
 }
 
-/** The most recent reported input-token count in the conversation, or 0 when none was reported. @complexity O(n) over messages' events. */
+/** The most recent reported input-token count in the conversation, or 0 when none was reported. @complexity O(n) over messages' events.
+ * It is the last model call's when that is reported, since that one is the context size. */
 export function latestInputTokens({ messages }: { messages: readonly ChatMessage[] }, _options = {}): number {
   for (let m = messages.length - 1; m >= 0; m -= 1) {
     const events = messages[m]?.events ?? [];
     for (let e = events.length - 1; e >= 0; e -= 1) {
-      const event = events[e];
-      if (event?.kind === 'usage' && typeof event.inputTokens === 'number') return event.inputTokens;
+      const tokens = contextInputTokens({ event: events[e]! });
+      if (tokens !== undefined) return tokens;
     }
   }
   return 0;

@@ -1,3 +1,4 @@
+import { describeLoadError } from '../../core/load-error.js';
 import { createControllerStore, hasPermission, describeApiError } from '@jini-ai/core/admin-runtime';
 import type { AdminComment, AdminCommentsPort, AdminCommentsQueuePage, CommentModerationAction, CommentStatus } from '../../core/ports/comments.js';
 import type { CommentQueueState } from '../models.js';
@@ -30,7 +31,7 @@ function publishPages({ ctx }: { ctx: QueueCtx }) {
   const { store, t } = ctx;
   store.set({ patch: {
     items: ctx.firstPage ? [...ctx.firstPage.items, ...ctx.morePages] : null,
-    error: ctx.moreError ?? (ctx.firstError ? describeApiError({ e: ctx.firstError, fallback: t('failed to load the moderation queue') }) : null),
+    error: ctx.moreError ?? (ctx.firstError ? describeLoadError({ e: ctx.firstError, fallback: t('failed to load the moderation queue') }) : null),
   } });
 }
 // Accumulated pages belong to the current first page. A status switch or refreshed page one

@@ -115,6 +115,14 @@ describe('confirmation controller/view binding', () => {
   });
 });
 describe('provider composition', () => {
+  it('translates the built-in confirmation text for every dialog below it', async () => {
+    const confirmLabels = { error: 'No se pudo completar.', cancelAccessibleName: ({ cancelLabel }: { cancelLabel: string }) => `${cancelLabel}: sin cambios` };
+    render(h(KitProvider, { cancelLabel: 'Cancelar', confirmLabels, children: h(ConfirmDialog, { open: true, title: 'Borrar', body: 'Registro', confirmLabel: 'Borrar',
+      onCancel: vi.fn(), onConfirm: async () => { throw new Error('x'); } }) }));
+    expect(screen.getByRole('button', { name: 'Cancelar: sin cambios' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Borrar/ }));
+    expect((await screen.findByRole('alert')).textContent).toBe('No se pudo completar.');
+  });
   it('shares the global context across independently evaluated modules and warns on skew', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const a = getSharedKitContext({ version: '0.1.0' }), b = getSharedKitContext({ version: '0.1.1-test' });

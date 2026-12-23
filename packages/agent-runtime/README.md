@@ -105,7 +105,9 @@ PKCE providers pass `{ verifierBytes: 64 }` to the main OAuth API. Fixed-issuer 
   `createCliProbeCache({ initial, probe }, { expiresAt, retryAfterMs })`, injecting `initial` (the
   empty/placeholder snapshot), `probe` (its detection/inventory port) and optionally the catalog
   expiry reader and failure cooldown (e.g. `MODEL_CATALOG_TTL_MS`/`MODEL_NEGATIVE_TTL_MS`). HTTP
-  readers call `read({})`; Rescan calls `read({ force: true })`. The probe gets a second argument,
+  readers call `read({})`; Rescan calls `read({ force: true })`. A caller that must not act on older
+  data calls `fresh({})`: it resolves with a scan whose probe starts after the call, or rejects with
+  that scan's error, in both modes. The probe gets a second argument,
   a `CliProbeProgress` port: a probe that drives `collectSettledAgents({ stream, current, progress })`
   over `runtime.detectAgentsStream({}, { force })` publishes each agent as it settles, so readers are
   served the fast agents mid-scan and `isPending({ key: agentId })` is true only for the agents still
@@ -327,6 +329,20 @@ The resolver canonicalizes parents, rejects traversal and uses lstat on the last
 
 ### Native tools
 
+A chat host can pass `personalToolApproval` and `nativeDeleteApproval` independently as
+executor options. The browser integration uses the first port for fresh cards. A known site
+comes from the latest browser result that confirms the tab's HTTP or HTTPS origin. Actions
+that can navigate clear the known site until the browser confirms it again. Unknown sites
+require approval on each acting call. A scheduled approval never creates a site grant.
+
+The second option accepts a `DeleteApprovalPort`. Live sessions hold each request while
+the host decides. Calls announced together in one assistant message share one card.
+External targets require individual review. A directory grant lasts for the current turn
+and covers resolved targets within that directory. Each raw command needs its own approval.
+Omit both options to retain the original session behavior.
+
+#### Direct native execution
+
 Call `executeNativeWithPolicy({ operation, execute }, native)` **before** launching a tool.
 Supply `{ kind: 'native', tool, paths }` for native file deletes or
 `{ kind: 'shell', command, cwd }` for shell requests. The callback receives the approved
@@ -494,6 +510,23 @@ idle processes after 15 minutes by default and resumes the saved CLI thread on
 the next turn. Peer mail is included in the next owner turn. Older CLIs use
 per-turn exec and report `CODEX_APP_SERVER_UNAVAILABLE`.
 
+### Codex token usage
+
+A reply reports one `usage` event.
+
+- Live chat: the counts cover every model call of that reply and nothing earlier. They are counted
+  from the thread's running total; a compaction that lowers the total adds nothing.
+- `codex exec`, new session: the counts cover that reply.
+- `codex exec`, resumed session: Codex restores the earlier replies' tokens, so the counts can
+  include them. Up to 0.177 it reports the thread's running total; 0.178 and 0.179 sum from zero in
+  each process, which starts from that restored total. The stream gives no starting point, so the
+  event carries `includesEarlierTurns: true`. Show it as a session figure; don't add it to other
+  replies.
+
+`input_tokens` is summed over the model calls, so it is not the size of the context window. A live
+chat event also carries `lastCallInputTokens`, the last call's input; use that for context size.
+`codex exec` does not report it.
+
 ## CLI isolation
 
 The daemon executor defaults to `cliIsolation: 'inherit-user'` for one-shot runs and live chats,
@@ -518,5 +551,23 @@ configuration. The executor logs `CLI_ISOLATION_PARTIAL:<runtime>:<what leaks>` 
 for each reported limitation and continues. CLI isolation scopes launch configuration. It does
 not grant or revoke filesystem access.
 
-Personal tools run outside the app's approval cards. In both modes, the transcript and any
+Personal tools run outside the app's approval cards unless the host passes the daemon's
+`personalToolApproval` port. Claude Code and Codex can then ask before a call that spends, posts,
+sends or deletes, and a timeout or a failing port refuses it.
+
+OpenCode can ask about the person's MCP tools too, over ACP. The runtime adds an `ask` rule per
+personal server to `OPENCODE_CONFIG_CONTENT` and keeps everything already there. It asks about every
+tool of such a server, and the port decides which calls need a card. Limits:
+
+- A server that one of your permission rules (or `tools` switches) already names, or any server
+  under a catch-all `deny`, gets no added rule: your rules decide, and other tools of that server
+  follow them, not the port.
+- Agent-level permission settings and managed or remote config are not read, and tools from
+  OpenCode plugins are not covered.
+- If a config file can not be read or parsed, nothing is added and the run is reported as unable to
+  ask.
+- The behaviour was taken from the OpenCode 1.18.31 source; newer major versions are not verified.
+
+Cursor and Antigravity are not supported: their own tools run under their own permissions, and the
+run is reported as unable to ask. In both modes, the transcript and any
 configured AI trace include observed native and MCP tool calls that the CLI reports on its stream.

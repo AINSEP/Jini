@@ -70,17 +70,20 @@ describe('ProjectLocationsTab characterization', () => {
 
   it.each([
     { status: 'save-error', key: 'saveErrorLabel', fallback: 'Could not save project locations.' },
+    { status: 'load-error', key: 'loadErrorLabel', fallback: 'Could not load project locations.' },
     { status: 'scan-error', key: 'scanErrorLabel', fallback: 'Could not scan the new folder for existing projects.' },
-  ] as const)('renders the fallback and overridden $key without exposing the port error', ({ status, key, fallback }) => {
-    state.result = { status, message: 'Private host detail' };
+  ] as const)('follows the $status label with the reason, and hides both for an empty label', ({ status, key, fallback }) => {
+    state.result = { status, message: 'disk full' };
     const { rerender } = render(<ProjectLocationsTab port={port} />);
-    expect(screen.getByRole('alert').textContent).toBe(fallback);
-    expect(screen.queryByText('Private host detail')).toBeNull();
+    expect(screen.getByRole('alert').textContent).toBe(`${fallback} disk full`);
     expect(screen.queryByRole('status')).toBeNull();
     rerender(<ProjectLocationsTab port={port} labels={{ [key]: 'Host error' }} />);
-    expect(screen.getByRole('alert').textContent).toBe('Host error');
+    expect(screen.getByRole('alert').textContent).toBe('Host error disk full');
     rerender(<ProjectLocationsTab port={port} labels={{ [key]: '' }} />);
     expect(screen.queryByRole('alert')).toBeNull();
+    state.result = { status, message: '' };
+    rerender(<ProjectLocationsTab port={port} />);
+    expect(screen.getByRole('alert').textContent).toBe(fallback);
   });
 
   it('renders no notices or built-in card when idle without a built-in root', () => {

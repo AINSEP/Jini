@@ -334,7 +334,7 @@ function migrationActionButton({ locale, busy, onClick, className, handle, label
 /** step === "idle": the entry point into the ceremony. */
 function PlanMigrationStep(props: { locale: string; busy: boolean; onStartPlan: () => void }) {
   return migrationActionButton({ locale: props.locale, busy: props.busy, onClick: props.onStartPlan,
-    className: "jini-btn-ghost", handle: "database-migrate-plan", label: "Plan the forward migration", idleKey: "Plan migration", busyKey: "Planning…" });
+    className: "jini-btn-secondary", handle: "database-migrate-plan", label: "Plan the forward migration", idleKey: "Plan migration", busyKey: "Planning…" });
 }
 
 /** step === "planned": nothing is migrated yet — confirming only issues a one-time execution
@@ -404,9 +404,9 @@ function MigrateForwardSection({ useMigrateForwardSectionHook }: MigrateForwardS
   const { step, busy, error, plan, confirmationToken, done, reset, startPlan, doConfirm, doExecute, t, locale } = useMigrateForwardSectionHook();
 
   return (
-    <div>
-      <div className="jini-editor-header">
-        <h2>{t("Migrate forward")}</h2>
+    <div className="jini-card">
+      <div className="jini-card-head">
+        <h2 className="jini-card-title">{t("Migrate forward")}</h2>
         {step !== "idle" ? (
           <button
             type="button"

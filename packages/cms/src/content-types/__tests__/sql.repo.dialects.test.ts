@@ -64,6 +64,16 @@ describeEachDialect<Bundle>({ title: "content-type repo", options: { tables: ["c
     assert.equal((await repo.listByWorkspace({ workspaceId: WS })).length, 1);
   });
 
+  test("concurrent conditional writes can replace a version only once", async () => {
+    const { repo } = make();
+    await repo.save(contentType("recipe"));
+    const first = contentType("recipe", { label: "First", version: 2 });
+    const second = contentType("recipe", { label: "Second", version: 2 });
+    const results = await Promise.all([repo.saveIfVersion(first, 1), repo.saveIfVersion(second, 1)]);
+    assert.equal(results.filter(Boolean).length, 1);
+    assert.deepEqual(await repo.findByKey({ workspaceId: WS, key: "recipe" }), results[0] ? first : second);
+  });
+
   test("saving a legacy record with no tombstone marker clears the previous marker to NULL", async () => {
     const { repo } = make();
     await repo.save(contentType("recipe", { status: "tombstone", tombstonedAt: "2026-09-28T00:00:00.000Z" }));

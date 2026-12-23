@@ -28,6 +28,8 @@ export interface WidgetInstanceEditorController {
   /** Bound translator — `WidgetInstanceEditor.tsx`'s only source of UI copy; see this file's own
    *  header. */
   t: Translate;
+  /** Reads it again. */
+  reload?: (() => unknown) | undefined;
 }
 import { useEffect, useRef } from 'react';
 import { useDirtyGuard } from '../../../react/kit.js';
@@ -59,7 +61,7 @@ export function useWidgetInstanceEditor(
   const state = snapshot ?? createWidgetEditorState({ params, defaultConfig });
   // New unsaved widgets have no original to compare with and leave without a prompt.
   const { confirmLeave } = useDirtyGuard({ current: { title: state.title, config: state.config }, original: state.widget ? { title: state.widget.title, config: state.widget.config } : null }, { host: window, translate: t });
-  return { ...state, widgetType: state.widgetType as AdminWidgetType | null, setTitle: title => controller?.setTitle({ title }), setConfig: config => controller?.setConfig({ config }), save: async () => { await controller?.save(); }, confirmLeave, t };
+  return { ...state, widgetType: state.widgetType as AdminWidgetType | null, setTitle: title => controller?.setTitle({ title }), setConfig: config => controller?.setConfig({ config }), save: async () => { await controller?.save(); }, reload: () => controller?.load(), confirmLeave, t };
 }
 export function useWiredWidgetInstanceEditor(params: WidgetEditorParams): WidgetInstanceEditorController {
   const { widgetsApi: api, widgetsNavigation } = useWidgetsPorts();

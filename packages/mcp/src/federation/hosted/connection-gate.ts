@@ -1,15 +1,22 @@
-import { ToolInputError } from "@jini-ai/core";
-import type { UUID } from "@jini-ai/core/primitives";
+import { ToolInputError, type Principal, type RunRef } from "@jini-ai/core";
+import { createConsoleLogger, type UUID } from "@jini-ai/core/primitives";
 import type { ExternalMcpRevocationReason, ExternalMcpServerRecord, ExternalMcpServerRepoPort } from "@jini-ai/core/contracts/hosted-mcp";
 import type { FederatedCallTarget, FederatedGateVerdict } from "../ports.js";
 import { rosterRefusalFor } from "./revocation.js";
 import { resolveExternalMcpAuthMode, resolveExternalMcpOAuthStatus } from "./auth.js";
 
+/** Who is calling, as the federation passes it to the gate. */
+export interface HostedMcpConnectionCallContext { readonly run?: RunRef | undefined; readonly principal?: Principal | undefined }
+
 /** Repository and authorization dependencies of {@link createHostedMcpConnectionGate}. */
 export interface ExternalMcpConnectionGateDeps {
   readonly workspaceId: UUID;
   readonly repo: Pick<ExternalMcpServerRepoPort, "findByServerId">;
-  readonly isPluginEnabled: (pluginId: string) => Promise<boolean>;
+  /** `pluginScope` is set when `scopeFor` put the call in one; answer false for a plugin that scope switched off. */
+  readonly isPluginEnabled: (pluginId: string, options?: { readonly pluginScope?: string | undefined }) => Promise<boolean>;
+  /** Which plugin scope a call belongs to. Absent, or answering `undefined`: no scope. A throw, or a
+   * call that arrives without its run and principal, denies a plugin-provisioned connection. */
+  readonly scopeFor?: ((required: { run: RunRef; principal: Principal }) => string | undefined | Promise<string | undefined>) | undefined;
   readonly assertSharedAuthorized?: (input: { serverId: string }) => Promise<boolean>;
 }
 
@@ -65,17 +72,10 @@ export interface HostedMcpConnectionGatePorts extends ExternalMcpConnectionGateD
  *   reintroduce the cross-process invisibility this exists to close, and the read is far cheaper
  *   than the network round trip it guards.
  */
-export function createHostedMcpConnectionGate(deps: HostedMcpConnectionGatePorts): (connectionId: string, call: FederatedCallTarget) => Promise<void | FederatedGateVerdict> {
-  return async (connectionId, call) => {
-    let record: ExternalMcpServerRecord | null;
-    try {
-      record = await deps.repo.findByServerId({ workspaceId: deps.workspaceId, serverId: connectionId });
-    } catch (error) {
-      // Keep unreadable-row details in host diagnostics; the model gets only the generic refusal.
-      deps.logUnreadableRow({ connectionId, error });
-      throw deps.revoked({ serverId: connectionId, label: null, remoteName: "", reason: "unverifiable" });
-    }
-    await assertProvisioningPluginEnabled({ deps, record });
+export function createHostedMcpConnectionGate(deps: HostedMcpConnectionGatePorts): (connectionId: string, call: FederatedCallTarget, context?: HostedMcpConnectionCallContext) => Promise<void | FederatedGateVerdict> {
+  return async (connectionId, call, context = {}) => {
+    const record = await readConnectionRow({ deps, connectionId });
+    await assertProvisioningPluginEnabled({ deps, record, context });
     const isPreset = call.origin?.kind === "preset";
     const refusal = isPreset ? null : rosterRefusalFor({ record, call });
     if (refusal !== null) {
@@ -90,6 +90,17 @@ export function createHostedMcpConnectionGate(deps: HostedMcpConnectionGatePorts
   };
 }
 
+/** @throws The host's `unverifiable` refusal when the row cannot be read. */
+async function readConnectionRow({ deps, connectionId }: { deps: HostedMcpConnectionGatePorts; connectionId: string }): Promise<ExternalMcpServerRecord | null> {
+  try {
+    return await deps.repo.findByServerId({ workspaceId: deps.workspaceId, serverId: connectionId });
+  } catch (error) {
+    // Keep unreadable-row details in host diagnostics; the model gets only the generic refusal.
+    deps.logUnreadableRow({ connectionId, error });
+    throw deps.revoked({ serverId: connectionId, label: null, remoteName: "", reason: "unverifiable" });
+  }
+}
+
 /** Point an active plugin with missing source/tool/write grants back to its existing single card.
  * @throws ToolInputError naming that review flow; no grant or configuration is changed here.
  * @complexity O(1), no I/O.
@@ -100,15 +111,28 @@ function offerPluginAccessCard({ deps, record, refusal }: { deps: HostedMcpConne
   throw new ToolInputError({ message: deps.recovery.accessHint({ pluginId, serverId: record!.serverId, refusal }) });
 }
 
-/** A surviving connection never overrides its provisioning plugin's OFF switch.
+/** The switch for this call: the workspace one, narrowed by the call's scope when there is one. */
+async function isPluginEnabledForCall({ deps, pluginId, context: { run, principal } }: { deps: HostedMcpConnectionGatePorts; pluginId: string; context: HostedMcpConnectionCallContext }): Promise<boolean> {
+  if (!deps.scopeFor) return deps.isPluginEnabled(pluginId);
+  try {
+    if (!run || !principal) throw new Error("the connection gate was given no run and principal to resolve the plugin scope from");
+    const pluginScope = await deps.scopeFor({ run, principal });
+    return await (pluginScope === undefined ? deps.isPluginEnabled(pluginId) : deps.isPluginEnabled(pluginId, { pluginScope }));
+  } catch (error) {
+    createConsoleLogger({ prefix: "[mcp]" }).warn({ message: `Plugin "${pluginId}" is treated as off: its scope could not be checked.` }, { error });
+    return false;
+  }
+}
+
+/** A surviving connection never overrides its provisioning plugin's OFF switch, or the call's scope.
  * @throws ToolInputError before any remote call when activation is off or cannot be verified.
  * @complexity One activation-owner check for plugin rows; no extra row read.
  */
-async function assertProvisioningPluginEnabled({ deps, record }: { deps: HostedMcpConnectionGatePorts; record: ExternalMcpServerRecord | null }, _options = {}): Promise<void> {
+async function assertProvisioningPluginEnabled({ deps, record, context }: { deps: HostedMcpConnectionGatePorts; record: ExternalMcpServerRecord | null; context: HostedMcpConnectionCallContext }, _options = {}): Promise<void> {
   const pluginId = record?.provisionedByPluginId;
   if (!pluginId) return;
   let enabled = false;
-  try { enabled = await deps.isPluginEnabled(pluginId); }
+  try { enabled = await isPluginEnabledForCall({ deps, pluginId, context }); }
   catch { /* An unreadable activation must not authorize a remote call. */ }
   if (!enabled) throw new ToolInputError({ message: deps.recovery.pluginOff({ pluginId }) });
 }

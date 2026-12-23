@@ -215,3 +215,24 @@ test('search keeps the first digest, skips broken content with safe default diag
     ]);
   } finally { warn.mockRestore(); await rm(root, { recursive: true, force: true }); }
 });
+
+test("search reports a plugin off for the run's scope, and every plugin off when the scope cannot be read", async () => {
+  const candidate = (pluginId: string) => ({ pluginId, id: pluginId, provides: [], enabled: true, keywords: [], skills: [], mcpServerIds: [] });
+  const warn = vi.fn();
+  const enabledFor = async (runId: string) => {
+    const [registration] = buildAgentPluginSearchRegistrations({ workspaceId: 'workspace-a', ports: { ...ports, report: { warn },
+      activations: { ...ports.activations, readScopeDisabledPlugins: async ({ pluginScope }) => {
+        if (pluginScope === 'broken') throw new Error('unreadable');
+        return new Set(['weather']);
+      } },
+    }, requirePermission: async () => {} }, { list: async () => [candidate('notes'), candidate('weather')], scopeFor: ({ run }) => run.id });
+    const result = await registration!.handler({ executionId: 'scoped-search', run: { id: runId }, principal: { id: 'allowed' },
+      input: {}, signal: new AbortController().signal }) as { matches: { pluginId: string; enabled: boolean }[] };
+    return result.matches.map(({ pluginId, enabled }) => [pluginId, enabled]);
+  };
+
+  await expect(enabledFor('app-a')).resolves.toEqual([['notes', true], ['weather', false]]);
+  expect(warn).not.toHaveBeenCalled();
+  await expect(enabledFor('broken')).resolves.toEqual([['notes', false], ['weather', false]]);
+  expect(warn).toHaveBeenCalledTimes(1);
+});

@@ -80,8 +80,10 @@ function tabDotAccessibleSuffix(tab: TabBarTab) {
 }
 
 function tabAccessibleLabel({ tab }: { tab: TabBarTab }, _optional: Record<string, never> = {}) {
-  if (!tab.dot || !tab.dotLabel) return undefined;
-  return [tab.label + ", " + tab.dotLabel, tab.tag, tab.count]
+  const dotted = tab.dot && tab.dotLabel;
+  // A tag needs the explicit name too: adjacent inline spans can be announced as one word.
+  if (!dotted && !tab.tag) return undefined;
+  return [dotted ? tab.label + ", " + tab.dotLabel : tab.label, tab.tag, tab.count]
     .filter((part) => part !== undefined)
     .join(" ");
 }

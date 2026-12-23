@@ -94,7 +94,8 @@ export interface AssistantTransportOptions {
    * exact user message, and the delta-driven `flush` can write the same ID afterward.
    * Its rejection is swallowed at the call site rather than failing the turn.
    */
-  persistUserTurn?: (required: { conversationId: string; message: ChatMessage }, optional: Record<string, never>) => Promise<void>;
+  persistUserTurn?: (required: { conversationId: string; message: ChatMessage }, optional: Record<string, never>) =>
+    Promise<void | { outcome: 'saved' } | { outcome: 'exhausted' | 'permanent' | 'missing'; reason: string; code: string }>;
 }
 
 export interface AssistantTransportPorts {

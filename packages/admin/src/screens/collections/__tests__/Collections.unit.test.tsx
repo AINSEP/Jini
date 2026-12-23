@@ -288,13 +288,9 @@ describe("row menu — status-driven visibility (mirrors contentTypeMenuItems)",
     expect(screen.getByRole("menuitem", { name: "Reactivate" })).toBeInTheDocument();
   });
 
-  it("tombstone: offers none of Deprecate/Reactivate/Tombstone", async () => {
-    const user = userEvent.setup();
+  it("tombstone: offers no actions at all, not even Edit fields", () => {
     renderCollections({ types: [TOMBSTONE_TYPE] });
-    await user.click(screen.getByRole("button", { name: 'Actions for content type "Gone Type"' }));
-    expect(screen.queryByRole("menuitem", { name: "Deprecate" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: "Reactivate" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: "Delete" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: 'Actions for content type "Gone Type"' })).not.toBeInTheDocument();
   });
 
   it("Edit fields calls setEditingFieldsFor with the row", async () => {
@@ -648,6 +644,13 @@ describe("LifecycleConfirmDialog", () => {
   it("uses jini-btn-danger for the tombstone confirm button", () => {
     renderCollections({ pendingLifecycle: { op: "tombstone", contentType: TYPE } });
     expect(screen.getByRole("button", { name: "Delete" })).toHaveClass("jini-btn-danger");
+  });
+
+  it.each([["deprecate", "Deprecate"], ["tombstone", "Delete"]] as const)("puts Cancel before the %s action, like every other confirm dialog", (op, confirm) => {
+    renderCollections({ pendingLifecycle: { op, contentType: TYPE } });
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    expect(cancel.compareDocumentPosition(screen.getByRole("button", { name: confirm })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(cancel.parentElement).toHaveClass("jini-confirm-dialog-actions");
   });
 
   it("confirming calls runLifecycle(contentType, op) then setPendingLifecycle(null)", async () => {

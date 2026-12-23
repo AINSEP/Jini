@@ -188,3 +188,27 @@ test.each([
   assert.deepEqual((await resolveDefaultForPublish(store, { workspaceId: 'site', providerId: 'host' }))?.connection,
     { providerId: 'host', token: 'original-token-2345', session: 'original-session' });
 });
+
+test('a key saved for one host is replaced, not duplicated, when saved again for another host it also serves', async () => {
+  const { deps: store, repo, registry } = storeFixture([credentialTarget('pages', 'vendor'), credentialTarget('workers', 'vendor')]);
+  const first = await createPublishCredential(store, { workspaceId: 'site', label: 'Shared', connection: { providerId: 'pages', token: 'demo-token-old-1111' } });
+  const defineSecretCardTool: SurfaceCardsPort['defineSecretCardTool'] = spec => ({ toolId: spec.toolId, secretFieldNames: () => ['token'], handler: () => async ctx => {
+    const prep = await spec.prepare({ ctx });
+    const saved = await spec.save({ prep, signal: ctx.signal, values: { token: 'demo-token-new-2222' } });
+    return spec.result({ prep, run: { status: 'saved', saved } });
+  } });
+  const deps = {
+    workspaceId: 'site', vendorCredentialSetRepo: repo, credentialStorePorts: store, loadDeployTargets: async () => registry,
+    siteAssistantSecretKeyring: store.keyring, siteAssistantSecretSealer: store.sealer, clock: store.clock, idGen: store.idGen,
+    abortGuardedCredentialRepo: ({ store }: { store: typeof repo }) => store,
+    credentialRowLabel: 'Connection', credentialSaveToolId: 'credential_save',
+    assertCredentialFreeField: store.assertCredentialFreeField, authorize: async () => ({ allowed: true }), requireToolPermission: async () => {},
+    resolveOperatorLocale: async () => 'en', findPluginCredentialCard: async () => undefined,
+    applyPluginCredentialCard: ({ form }: { form: unknown }) => form, defineSecretCardTool, secretCardOptions: {},
+    credentialText: ({ id }: { id: string }) => id, formatCredentialHint: () => 'hint',
+  } as unknown as StaticPublishToolDeps;
+  const ctx: ToolExecutionContext = { executionId: 'exec', principal: { id: 'person' }, run: { id: 'run' }, input: { target: 'workers' }, signal: new AbortController().signal };
+  const result = await buildPublishHostCredentialHandler({ deps, surfaces: {} as never })(ctx) as { credentialId: string };
+  assert.equal(result.credentialId, first.id);
+  assert.equal((await repo.listByWorkspace({ workspaceId: 'site' })).length, 1);
+});

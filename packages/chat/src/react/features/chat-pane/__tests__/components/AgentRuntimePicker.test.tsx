@@ -63,6 +63,13 @@ function PickerHarness({
 }
 
 describe('AgentRuntimePicker', () => {
+  it('lists a runtime with a retired reason as a disabled choice', async () => {
+    render(<AgentRuntimePicker agents={[...agents, { id: 'old', name: 'Old CLI', retiredReason: 'No longer maintained' }]}
+      value={{ agentId: 'codex' }} onChange={vi.fn()} />);
+    await userEvent.click(screen.getAllByRole('button')[0]!);
+    expect(screen.getByRole('radio', { name: 'Old CLI · No longer maintained' })).toBeDisabled();
+  });
+
   it('shows the discovered Claude default and emits concrete IDs from the dynamic model list', async () => {
     const onChange = vi.fn();
     const claude: ChatPaneAgent = { id: 'claude', name: 'Claude Code', available: true, models: [
@@ -84,7 +91,7 @@ describe('AgentRuntimePicker', () => {
   });
 
   it('uses the host translator for the trigger prompt and cached/offline catalog notes', async () => {
-    const dictionary: Record<string, string> = { 'Choose model': 'Elegir modelo', Cached: 'En caché', 'Offline fallback': 'Alternativa sin conexión' };
+    const dictionary: Record<string, string> = { 'Choose model': 'Elegir modelo', Cached: 'En caché', 'Suggested models': 'Modelos sugeridos' };
     const t = (key: string) => dictionary[key] || key;
     const catalog = { source: 'cli' as const, freshness: 'stale' as const, fetchedAt: '2026-10-06T00:00:00.000Z', expiresAt: '2026-10-06T00:15:00.000Z', coverage: 'account' as const, launchFingerprint: 'scope' };
     const pickerAgent: ChatPaneAgent = { ...agents[0]!, modelCatalog: catalog };
@@ -95,7 +102,7 @@ describe('AgentRuntimePicker', () => {
     await userEvent.click(screen.getByRole('button', { name: /^Model:/ }));
     expect(within(screen.getByRole('menu', { name: 'Model' })).getByText('En caché · 2026-10-06T00:00:00.000Z')).toBeInTheDocument();
     rerender(view({ ...pickerAgent, modelCatalog: { ...catalog, freshness: 'offline-fallback' } }));
-    expect(screen.getByText('Alternativa sin conexión')).toBeInTheDocument();
+    expect(screen.getByText('Modelos sugeridos')).toBeInTheDocument();
   });
   // Popover summary/meta text: rendered during every popover test above for other reasons, so
   // v8 counted it covered while nothing asserted it. See ChatPane.test.tsx's own note.
@@ -260,7 +267,7 @@ describe('AgentRuntimePicker', () => {
     ).toBeInTheDocument();
     // Model and Reasoning moved to the composer-bar drop-ups (owner 2026-10-18).
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
-    expect(screen.queryByText('Offline fallback')).not.toBeInTheDocument();
+    expect(screen.queryByText('Suggested models')).not.toBeInTheDocument();
   });
 
   it('emits agent, model, and reasoning selections without closing the agent menu', async () => {
@@ -318,6 +325,16 @@ describe('AgentRuntimePicker', () => {
     await user.click(model);
     expect(screen.getByRole('menu', { name: 'Model' })).toBeInTheDocument();
     expect(bubble()).toBeNull();
+  });
+
+  it('shows the host footer under the reasoning-effort levels', async () => {
+    const user = userEvent.setup();
+    render(<AgentRuntimePicker agents={agents} value={{ agentId: 'codex', model: 'gpt-5.6-terra', reasoning: 'medium' }}
+      onChange={vi.fn()} effortMenuFooter={<button type="button">Effort settings</button>} />);
+
+    await user.click(screen.getByRole('button', { name: 'Reasoning: Medium' }));
+
+    expect(screen.getByRole('button', { name: 'Effort settings' })).toBeInTheDocument();
   });
 
   it('picks model and reasoning effort from composer-bar drop-ups that open above the trigger', async () => {
@@ -855,7 +872,7 @@ describe('AgentRuntimePicker model names before the live list', () => {
     await user.click(model);
     const menu = screen.getByRole('menu', { name: 'Model' });
     expect(within(menu).getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual(['Claude Sonnet 5.5', 'Claude Opus 5.5']);
-    expect(menu).not.toHaveTextContent('Offline fallback');
+    expect(menu).not.toHaveTextContent('Suggested models');
   });
 });
 

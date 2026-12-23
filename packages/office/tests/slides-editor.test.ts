@@ -112,6 +112,7 @@ it('draws every default command as a named icon button without visible text', as
   expect(controls.map((control) => control.getAttribute('aria-label'))).toEqual([
     'Rename', 'Undo', 'Full screen', 'Present', 'Export', 'Add slide', 'Move up', 'Move down', 'Duplicate slide', 'Remove slide',
   ]);
+  expect([...host.querySelectorAll('.jini-office-slide-toolbar .is-primary')]).toEqual([button('Present')]);
   for (const control of controls) {
     expect(control.textContent).toBe('');
     expect(control.querySelector('svg')).not.toBeNull();

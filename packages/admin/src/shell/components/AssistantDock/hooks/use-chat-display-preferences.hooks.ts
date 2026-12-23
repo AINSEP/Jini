@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { FetchQueryAdapter } from "@jini-ai/core/fetch";
 
 import type { KitChatPaneProps } from "../../../../react/kit-chat-component-types.js";
@@ -12,7 +12,7 @@ export interface ChatDisplayPreferences {
   showThinking: boolean;
 }
 
-/** Whether two preference sets say the same thing (lets the hook drop its optimistic copy). */
+/** Whether two preference sets say the same thing (lets a host hook drop its optimistic copy). */
 export function sameChatDisplay({ a, b }: { a: ChatDisplayPreferences; b: ChatDisplayPreferences }): boolean {
   return a.toolCalls === b.toolCalls && a.showUsageLine === b.showUsageLine && a.showThinking === b.showThinking;
 }
@@ -31,11 +31,101 @@ export interface ChatDisplayPreferencesController {
   saveFailed: boolean;
 }
 
+/** Where one saved, per-person choice lives. Keep the object stable between renders. */
+export interface SavedPreferenceStore<T> {
+  load: () => Promise<T>;
+  save: (change: { next: T; previous: T }) => Promise<void>;
+  subscribe: (required: { listener: () => void }) => () => void;
+}
+
 /**
- * The dock's Chat settings → Display choices, live. A change applies on the spot through an
- * optimistic copy (the pane re-renders with the new props, no reload), is saved per operator, and the
- * copy is dropped once the stored values say the same thing — so a later change made elsewhere
- * (another tab's save echoing over the settings feed) shows up again.
+ * The optimistic-then-stored flow behind the dock's saved choices. A change shows at once and is
+ * saved. When the latest save succeeds, the first read begun after it replaces the optimistic copy
+ * whatever it says, so a store that adjusted the value, or a write made elsewhere, is not hidden.
+ * A failed last save keeps the choice on screen.
+ * @param input.name - The choice's name; with `namespace` it forms the query key.
+ * @param input.store - Stable load, save and change-feed functions.
+ * @complexity O(1) per change.
+ */
+export function useSavedPreference<T>(
+  { namespace, name, store, fallback, useFetchQuery, useInvalidate }: {
+    namespace: string; name: string; store: SavedPreferenceStore<T>; fallback: T;
+    useFetchQuery: FetchQueryAdapter["useFetchQuery"]; useInvalidate: FetchQueryAdapter["useInvalidate"];
+  },
+  _optional: Record<string, never> = {},
+): { value: T; change: (edit: (previous: T) => T) => void; saveFailed: boolean } {
+  // Stable per namespace, as the module-level key was, so the effects keyed on it do not re-run each render.
+  const queryKey = useMemo(() => ["settings", namespace, name], [namespace, name]);
+  const scope = useMemo(() => ({
+    active: false, requested: null as T | null, request: 0, savedAt: Number.POSITIVE_INFINITY,
+  }), [queryKey]);
+  const queues = useRef(new Map<string, Promise<void>>());
+  const queueKey = JSON.stringify(queryKey);
+  const reads = useRef(0);
+  const fetchStored = useCallback(async () => {
+    reads.current += 1;
+    const startedAt = reads.current;
+    return { value: await store.load(), startedAt, namespace, name };
+  }, [store, namespace, name]);
+  const query = useFetchQuery({ key: queryKey, fetch: fetchStored }, { staleTime: 0 });
+  const stored = query.data?.namespace === namespace && query.data.name === name ? query.data : undefined;
+  const invalidate = useInvalidate();
+  const [draft, setDraft] = useState<{ scope: typeof scope; value: T } | null>(null);
+  const [failedScope, setFailedScope] = useState<typeof scope | null>(null);
+  const optimistic = draft?.scope === scope ? draft.value : null;
+  const saveFailed = failedScope === scope;
+  const value = optimistic ?? stored?.value ?? fallback;
+
+  useLayoutEffect(() => {
+    scope.active = true;
+    return () => { scope.active = false; };
+  }, [scope]);
+  useEffect(() => store.subscribe({ listener: () => invalidate({ key: queryKey }) }), [store, invalidate, queryKey]);
+  useEffect(() => {
+    if (optimistic !== null && stored && stored.startedAt >= scope.savedAt) {
+      scope.requested = null;
+      setDraft(null);
+    }
+  }, [optimistic, stored, scope]);
+
+  const change = useCallback((edit: (previous: T) => T) => {
+    if (!scope.active) return;
+    // A quick second change must build on the last request, even before its re-read or render.
+    const previous = scope.requested ?? value;
+    const next = edit(previous);
+    scope.requested = next;
+    scope.request += 1;
+    const request = scope.request;
+    scope.savedAt = Number.POSITIVE_INFINITY;
+    setDraft({ scope, value: next });
+    const isLatest = () => scope.active && request === scope.request;
+    // Hosts diff consecutive requests. Queue those writes in the same order as the edits.
+    const queue = queues.current;
+    const tail = (queue.get(queueKey) ?? Promise.resolve()).then(() => store.save({ next, previous })).then(
+      () => {
+        if (!isLatest()) return;
+        scope.savedAt = reads.current + 1;
+        setFailedScope(null);
+        invalidate({ key: queryKey });
+      },
+      () => {
+        if (isLatest()) setFailedScope(scope);
+      },
+    );
+    queue.set(queueKey, tail);
+    void tail.finally(() => {
+      if (queue.get(queueKey) === tail) queue.delete(queueKey);
+    }).catch(() => undefined);
+  }, [value, store, invalidate, queryKey, queueKey, scope]);
+
+  return { value, change, saveFailed };
+}
+
+/**
+ * The dock's Chat settings → Display choices, live. A change applies on the spot (the pane
+ * re-renders with the new props, no reload) and is saved per operator through
+ * {@link useSavedPreference}, so a later change made elsewhere (another tab's save echoing over the
+ * settings feed) shows up again.
  *
  * `defaults` until the stored values arrive; a failed read keeps the defaults.
  * @param input.namespace - The host's settings namespace; it scopes the query key.
@@ -51,47 +141,15 @@ export function useChatDisplayPreferences(
   },
   _optional: Record<string, never> = {},
 ): ChatDisplayPreferencesController {
-  // Stable per namespace, so the effects keyed on it do not re-run each render.
-  const queryKey = useMemo(() => ["settings", namespace, "chat-display"], [namespace]);
-  const fetchPreferences = useCallback(() => port.load(), [port]);
-  const query = useFetchQuery({ key: queryKey, fetch: fetchPreferences }, { staleTime: 0 });
-  const invalidate = useInvalidate();
-  const [optimistic, setOptimistic] = useState<ChatDisplayPreferences | null>(null);
-  const [saveFailed, setSaveFailed] = useState(false);
-  const lastRequested = useRef<ChatDisplayPreferences | null>(null);
-  const pendingSaves = useRef(0);
-  const stored = query.data ?? defaults;
-  const preferences = optimistic ?? stored;
-
-  useEffect(() => port.subscribeToSettingsRefresh({ listener: () => invalidate({ key: queryKey }) }), [port, invalidate, queryKey]);
-  useEffect(() => {
-    if (pendingSaves.current === 0 && optimistic && query.data && sameChatDisplay({ a: optimistic, b: query.data })) {
-      lastRequested.current = null;
-      setOptimistic(null);
-    }
-  }, [optimistic, query.data]);
-
-  const update = useCallback((patch: Partial<ChatDisplayPreferences>) => {
+  const store = useMemo(() => ({
+    load: () => port.load(),
     // A reversal must undo the last requested write, even before its re-read (or React render).
-    const previous = lastRequested.current ?? preferences;
-    const next = { ...previous, ...patch };
-    lastRequested.current = next;
-    pendingSaves.current += 1;
-    setOptimistic(next);
-    port.save({ next, previous }).then(
-      () => {
-        pendingSaves.current -= 1;
-        setSaveFailed(false);
-        invalidate({ key: queryKey });
-      },
-      () => {
-        pendingSaves.current -= 1;
-        setSaveFailed(true);
-      },
-    );
-  }, [preferences, port, invalidate, queryKey]);
-
-  return { preferences, update, saveFailed };
+    save: (change: { next: ChatDisplayPreferences; previous: ChatDisplayPreferences }) => port.save(change),
+    subscribe: (required: { listener: () => void }) => port.subscribeToSettingsRefresh(required),
+  }), [port]);
+  const { value, change, saveFailed } = useSavedPreference({ namespace, name: "chat-display", store, fallback: defaults, useFetchQuery, useInvalidate });
+  const update = useCallback((patch: Partial<ChatDisplayPreferences>) => change((previous) => ({ ...previous, ...patch })), [change]);
+  return { preferences: value, update, saveFailed };
 }
 
 export type ChatToolCallDisplay = NonNullable<KitChatPaneProps["toolCallDisplay"]>;

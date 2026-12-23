@@ -1,8 +1,8 @@
 import { chmod, mkdir, open } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { ReleaseInstallError } from './errors.js';
+import { archiveEntries, type ArchiveEntry } from './archive.js';
+import { damagedArchive, ReleaseInstallError, unsafeArchive as refuse } from './errors.js';
 import { writeAll } from './files.js';
-import { tarEntries, type TarEntry } from './tar.js';
 
 /** The most entries an archive may hold, and the most bytes its files may write once unpacked. */
 export type UnpackLimits = { entries: number; bytes: number };
@@ -13,21 +13,23 @@ export type UnpackRequest = {
   target: string;
   /** The one top folder every entry must sit in. */
   root: string;
-  /** The program's name inside the top folder: the only file written executable. */
+  /** The program's name inside the top folder: the only file written executable, and only when
+   * `runnable`. It must be present. */
   executable: string;
+  /** Whether that file is the program, the only one written executable. */
+  runnable: boolean;
   signal: AbortSignal;
   limits: UnpackLimits;
 };
 
 type Item = { kind: 'file' | 'directory'; relative: string };
-const refuse = (detail: string) => new ReleaseInstallError('invalid_archive', 'The release archive is not safe to unpack: ' + detail + '.');
 
 /**
  * Unpack a verified release archive, one entry at a time. Every name must be a plain relative path inside the
  * expected top folder: no absolute paths, drive letters, backslashes, `.` or `..` segments, duplicates or names that
  * differ only by case. Symlinks and devices are refused. The entry count is capped, and so are the
- * bytes actually written (not the sizes the headers claim). Archive permissions are ignored: files get 0644 and only the
- * program gets 0755. Directories are created as needed; nothing outside `target` is touched.
+ * bytes actually written (not the sizes the headers claim). Archive permissions are ignored: files get 0644 and only a
+ * runnable program gets 0755. Directories are created as needed; nothing outside `target` is touched.
  */
 export async function unpack(request: UnpackRequest) {
   try { await unpackEntries(request); }
@@ -41,26 +43,32 @@ function damaged(error: unknown) {
   if (error instanceof ReleaseInstallError || !(error instanceof Error)) return error;
   const code = (error as NodeJS.ErrnoException).code;
   if (code !== undefined && !code.startsWith('Z_')) return error;
-  return refuse('it is damaged or malformed');
+  return damagedArchive();
 }
 
 async function unpackEntries(request: UnpackRequest) {
   const names = new Map<string, Item>();
   let written = 0;
   let count = 0;
-  for await (const entry of tarEntries(request.archive, request.signal)) {
+  const source = { path: request.archive, signal: request.signal, maxEntries: request.limits.entries };
+  for await (const entry of archiveEntries(source)) {
     request.signal.throwIfAborted();
     if (++count > request.limits.entries) throw refuse('it holds too many files');
     const item = classify(entry, request.root);
     remember(names, item);
     written += await place({ entry, item }, request, request.limits.bytes - written);
   }
-  const program = names.get(fold(request.executable));
-  if (program?.kind !== 'file' || program.relative !== request.executable) throw refuse('the program is missing');
+  requireFile(names, request);
+}
+
+function requireFile(names: Map<string, Item>, { executable, runnable }: UnpackRequest) {
+  const found = names.get(fold(executable));
+  if (found?.kind === 'file' && found.relative === executable) return;
+  throw refuse(runnable ? 'the program is missing' : 'a required file is missing');
 }
 
 /** Check the name and return its path inside the top folder. */
-function classify({ name, kind }: TarEntry, root: string): Item {
+function classify({ name, kind }: ArchiveEntry, root: string): Item {
   const segments = segmentsOf(name);
   const relative = segments.slice(1).join('/');
   if (segments[0] !== root || (kind === 'file' && !relative)) throw refuse('a file is outside the expected folder');
@@ -102,7 +110,7 @@ function remember(names: Map<string, Item>, item: Item) {
   });
 }
 
-type Placement = { entry: TarEntry; item: Item };
+type Placement = { entry: ArchiveEntry; item: Item };
 
 /** Create a folder, or stream a file into a new file and return the bytes written. */
 async function place({ entry, item }: Placement, request: UnpackRequest, budget: number) {
@@ -112,7 +120,7 @@ async function place({ entry, item }: Placement, request: UnpackRequest, budget:
     return 0;
   }
   await mkdir(dirname(path), { recursive: true, mode: 0o755 });
-  const mode = item.relative === request.executable ? 0o755 : 0o644;
+  const mode = request.runnable && item.relative === request.executable ? 0o755 : 0o644;
   const file = await open(path, 'wx', mode);
   let bytes = 0;
   try {

@@ -145,7 +145,10 @@ export function createRunStartAppender({ runs, input, idempotencyIndex, appendEv
   };
 }
 
-export function createRunRecordRehydrator({ runs, eventLog, idempotencyIndex, trackTerminalRun }: { runs: Map<string, RunRecord>; eventLog: EventLog; idempotencyIndex: Map<string, string>; trackTerminalRun: ReturnType<typeof createTerminalRunTracker> }) {
+/** The record fields that depend on the host's options, for a record entering the run index. */
+export type RunRecordExtras = (runId: string) => Pick<RunRecord, 'readSecrets'>;
+
+export function createRunRecordRehydrator({ runs, eventLog, idempotencyIndex, trackTerminalRun, recordExtras }: { runs: Map<string, RunRecord>; eventLog: EventLog; idempotencyIndex: Map<string, string>; trackTerminalRun: ReturnType<typeof createTerminalRunTracker>; recordExtras: RunRecordExtras }) {
   /**
    * Restores one run into the in-memory index from its durable log. Returns what the caller must do
    * about it: `'skipped'` for a run already resident or with no usable log, otherwise whether the
@@ -157,7 +160,7 @@ export function createRunRecordRehydrator({ runs, eventLog, idempotencyIndex, tr
     if (replay.kind !== 'ok' || replay.entries.length === 0) return 'skipped';
 
     const { record, idempotencyKey, terminalAt } = rehydratedRunRecord(runId, replay.entries);
-    runs.set(runId, record);
+    runs.set(runId, Object.assign(record, recordExtras(runId)));
     if (idempotencyKey !== undefined) idempotencyIndex.set(idempotencyKey, runId);
     // `eventLog.listRunIds()` returns every run id the durable log has ever seen, with no bound of
     // its own — without this, a restart would re-populate `runs` with the daemon's entire terminal
@@ -191,7 +194,7 @@ export function createRunRehydrateMethod({ eventLog, rehydrateOne, getLifecycle 
   };
 }
 
-export function createRunStartMethod({ idempotencyIndex, requireRun, runs, appendStartOrRollback, handleInactivityTimeout, slowRunThresholdMs, handleSlowRunNotice }: { idempotencyIndex: Map<string, string>; requireRun: ReturnType<typeof createRunLookup>; runs: Map<string, RunRecord>; appendStartOrRollback: ReturnType<typeof createRunStartAppender>; handleInactivityTimeout: ReturnType<typeof createInactivityTimeoutHandler>; slowRunThresholdMs: number | undefined; handleSlowRunNotice: ReturnType<typeof createSlowRunNoticeHandler> }): RunLifecycle["start"] {
+export function createRunStartMethod({ idempotencyIndex, requireRun, runs, appendStartOrRollback, handleInactivityTimeout, slowRunThresholdMs, handleSlowRunNotice, recordExtras }: { recordExtras: RunRecordExtras; idempotencyIndex: Map<string, string>; requireRun: ReturnType<typeof createRunLookup>; runs: Map<string, RunRecord>; appendStartOrRollback: ReturnType<typeof createRunStartAppender>; handleInactivityTimeout: ReturnType<typeof createInactivityTimeoutHandler>; slowRunThresholdMs: number | undefined; handleSlowRunNotice: ReturnType<typeof createSlowRunNoticeHandler> }): RunLifecycle["start"] {
   return async function start(requiredArgs: Pick<StartRunInput, "contextRef">, optionalArgs: Pick<StartRunInput, "agentId" | "idempotencyKey" | "runId" | "inactivityTimeoutMs" | "watchdog"> = {}): Promise<StartRunResult> {
     const startInput: StartRunInput = { ...requiredArgs, ...optionalArgs };
     // Synchronous on purpose: `resolveIdempotentReplayRunId` does no I/O, and the common case
@@ -214,7 +217,7 @@ export function createRunStartMethod({ idempotencyIndex, requireRun, runs, appen
       throw new Error(`RunLifecycle: run "${runId}" already exists`);
     }
 
-    const record = buildNewRunRecord({ startInput, runId, now: Date.now() });
+    const record = Object.assign(buildNewRunRecord({ startInput, runId, now: Date.now() }), recordExtras(runId));
     runs.set(runId, record);
     registerIdempotencyKeyIfPresent({ idempotencyIndex: idempotencyIndex, idempotencyKey: startInput.idempotencyKey, runId: runId });
 

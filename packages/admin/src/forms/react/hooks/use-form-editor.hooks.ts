@@ -127,6 +127,8 @@ export interface FormEditorController {
   /** An outside change is waiting (or a stale Save was refused): the notice, its confirmation, and
    *  the in-flight reload. `request`/`confirm`/`cancel` take no event or data. */
   reload: FormEditorReload;
+  /** Reads the form again after the first load failed. */
+  retryLoad?: (() => unknown) | undefined;
 }
 
 /** Load and save the editor through its injected port, preserving authoring and collection metadata.
@@ -170,7 +172,7 @@ export function useFormEditor(
     showTabs: !isNew && form !== null,
     tabRefs: tabs.tabRefs, onTabsKeyDown: tabs.onTabsKeyDown,
     handleSave: actions.handleSave, handleStatusToggle: actions.handleStatusToggle,
-    leave, t, reload: refresh.reload,
+    leave, t, reload: refresh.reload, retryLoad: () => list.refetch(),
   };
 }
 

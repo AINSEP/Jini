@@ -17,6 +17,9 @@ export interface UserPurgeSqlPorts {
   transaction<T>(required: { run: () => Promise<T> }): Promise<T>;
   deleteCounted(required: Scope & { table: CountedTable }): Promise<number>;
   deletePrincipalVault(required: Scope): Promise<void>;
+  /** Reads the frozen issuance-snapshot policies of this principal's API keys while the key rows still
+   *  name them, and returns the delete to run once those rows and the policy links are gone. */
+  prepareSnapshotPolicyDelete?(required: Scope): Promise<() => Promise<void>>;
   deleteIdentityUser(required: Scope): Promise<void>;
   deletePrincipal(required: Scope): Promise<void>;
   appendOutbox(required: { event: DomainEvent }): Promise<void>;
@@ -36,7 +39,8 @@ export interface UserPurgeSqlPorts {
  * different `principalId` and is untouched), `setting_values_user`,
  * principal-bound `secrets_vault` rows (their FK already cascades with `principals` below; deleted
  * explicitly anyway so this method's own behavior does not depend on cascade ordering for a
- * credential row), `identity_users`, `principals`.
+ * credential row), `identity_users`, `principals`. A deleted API key's frozen issuance-snapshot
+ * policy and its permissions go with it: nothing else can reach them afterwards.
  *
  * Deliberately does NOT touch any FK-less "created by"/"actor" attribution column
  * (`posts.created_by_principal_id`, `*_revisions.actor_id`, `redirects.created_by_principal`, …) —
@@ -49,7 +53,8 @@ export class SqlUserPurge implements UserPurgePort {
     this.ports = required.ports;
   }
 
-  /** @complexity O(1): eight fixed DELETE statements plus one INSERT, no loop over caller data. */
+  /** @complexity O(1): eight fixed DELETE statements plus one INSERT, no loop over caller data. The
+   * snapshot policy delete adds a few more, and binds one id per key. */
   async purgeUser(required: {
     workspaceId: UUID;
     principalId: UUID;
@@ -61,7 +66,9 @@ export class SqlUserPurge implements UserPurgePort {
       const roles = await this.ports.deleteCounted({ workspaceId, principalId, table: "principal_roles" });
       const policies = await this.ports.deleteCounted({ workspaceId, principalId, table: "principal_policies" });
       const sessionCount = await this.ports.deleteCounted({ workspaceId, principalId, table: "sessions" });
+      const deleteSnapshotPolicies = await this.ports.prepareSnapshotPolicyDelete?.({ workspaceId, principalId });
       const apiKeyCount = await this.ports.deleteCounted({ workspaceId, principalId, table: "api_keys" });
+      await deleteSnapshotPolicies?.();
       const userSettings = await this.ports.deleteCounted({ workspaceId, principalId, table: "setting_values_user" });
       await this.ports.deletePrincipalVault({ workspaceId, principalId });
       await this.ports.deleteIdentityUser({ workspaceId, principalId });

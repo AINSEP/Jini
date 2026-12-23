@@ -1,10 +1,10 @@
-import type { ChildProcess } from 'node:child_process';
 import { describeErrorForLog } from '@jini-ai/core';
 import { resolveLiveChatCapability, type LiveChatCapability, type LiveChatTransport, type RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { RunAgentPayload } from '@jini-ai/protocol';
 import type { AgentExecutorRunInput } from '../contracts.js';
 import type { ExecutorScope, StagedLaunch } from '../launch.js';
 import { streamSessionAdapter } from './adapters/stream-session.js';
+import { cancellation, sessionBinding, type Spawn } from './binding.js';
 import { legacyLiveChatBusyMessage, LiveChatLaunchError, toWarmChatError } from './errors.js';
 import { effectiveLaunchSelection } from './effective-selection.js';
 import { chatPeerIdentity, legacyPeerName, type LiveChatIdentity } from './identity.js';
@@ -13,6 +13,7 @@ import { createPeerRelay, type PeerRelay } from './peer-relay.js';
 import { liveChatPoolFullDetail } from './pool.js';
 import { holdScratchCleanup } from './scratch-hold.js';
 import type { BoundLiveTurn, LiveBinding, LiveChatAdapter, LiveLaunch, LiveSession } from './session.js';
+import { startSingleTurn, takesSingleTurn, turnChat } from './single-turn.js';
 
 /** Trusted host identity for one chat run, plus the chat's resolved "Always on" value. */
 export interface LiveChatRunInput extends LiveChatIdentity {
@@ -30,7 +31,6 @@ function adapterFor(state: RegistryState, def: RuntimeAgentDef, transport: LiveC
   return state.supportsLiveWire?.(def) ? streamSessionAdapter : undefined;
 }
 
-type Spawn = (invocation: StagedLaunch['invocation']) => { child: ChildProcess; ready: Promise<void> };
 type Admission = { scope: ExecutorScope; staged: StagedLaunch; spawn: Spawn };
 type LiveStatus = Extract<RunAgentPayload, { type: 'live_chat_status' }>;
 
@@ -128,13 +128,31 @@ function crashLooping(state: RegistryState, key: string) {
   return recent.length >= LIVE_CHAT_CRASH_LIMIT;
 }
 
-function awakeStatus({ status, launch, input }: { status: Pick<LiveStatus, 'peerTurns' | 'address'>; launch: LiveLaunch; input: AgentExecutorRunInput }) {
-  const selection = effectiveLaunchSelection({ args: launch.invocation.args ?? [], model: input.model, reasoning: input.reasoning });
+function awakeStatus({ status, launch, input, transport }: {
+  status: Pick<LiveStatus, 'peerTurns' | 'address'>; launch: LiveLaunch; input: AgentExecutorRunInput; transport: LiveChatTransport;
+}) {
+  // ACP selects the model and effort over its protocol, so its argv does not show what is applied.
+  const selection = effectiveLaunchSelection({ args: launch.invocation.args ?? [], model: input.model, reasoning: input.reasoning },
+    { fromArgv: transport !== 'acp' });
   return { ...status, ...selection, state: 'awake' as const };
 }
 
 function emitStatus({ scope, runId, status }: { scope: ExecutorScope; runId: string; status: Omit<LiveStatus, 'type'> }) {
   return scope.lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'live_chat_status', ...status } } });
+}
+
+async function publishBoundStatus({ scope, runId, status, session }: {
+  scope: ExecutorScope; runId: string; status: Omit<LiveStatus, 'type'>; session: LiveSession;
+}) {
+  try {
+    await emitStatus({ scope, runId, status });
+  } catch (error) {
+    // The caller never receives this bound turn if its status cannot be published.
+    await session.stop().catch((cause: unknown) => {
+      scope.logger.warn({ message: `Could not stop the unpublished live session: ${describeErrorForLog({ err: cause })}` });
+    });
+    throw error;
+  }
 }
 
 /**
@@ -149,15 +167,6 @@ function joinTurnQueue(turns: Map<string, Promise<void>>, key: string) {
   const tail = ready ? ready.then(() => mine) : mine;
   turns.set(key, tail);
   return { ready, release: () => { done(); if (turns.get(key) === tail) turns.delete(key); } };
-}
-
-/** Resolves when the cancel listener fires. The listener is removed by `unsubscribe`. */
-function cancellation(scope: ExecutorScope, runId: string) {
-  let cancelled = false;
-  let wake: () => void = () => {};
-  const signal = new Promise<void>(resolve => { wake = resolve; });
-  const unsubscribe = scope.lifecycle.onCancelRequested({ runId, listener: () => { cancelled = true; wake(); } });
-  return { signal, unsubscribe, cancelled: () => cancelled };
 }
 
 /**
@@ -187,19 +196,6 @@ function refuseOverlap(state: RegistryState, key: string) {
   if (state.turns.has(key) || state.entries.get(key)?.active()) {
     throw new LiveChatLaunchError(legacyLiveChatBusyMessage, 'LIVE_CHAT_BUSY');
   }
-}
-
-function sessionBinding({ input, launch, staged }: { input: LiveBinding['input']; launch: LiveLaunch; staged: StagedLaunch }): LiveBinding {
-  const endpoint = staged.prepared.resources.preparedHttpMcp;
-  const resources = staged.prepared.resources;
-  const home = resources.preparedRunHome;
-  const retain = () => {
-    // The first process keeps reading this home after the owner run's cleanup.
-    resources.preparedRunHome = null;
-    return home!.cleanup;
-  };
-  return { input, launch, staged: { closeToolConnection: endpoint?.cleanup,
-    ...(home ? { home: { path: home.path, retain } } : {}) } };
 }
 
 async function tryReuse({ previous, input, launch, staged }: LiveBinding & { previous: LiveSession }) {
@@ -266,8 +262,9 @@ async function reportStartFailure({ scope, runId, status, error }: { scope: Exec
 
 /** Start a process for the chat in a free pool slot. Undefined when the pool is full or the process
  *  did not start: run one-shot. */
-async function startLive(state: RegistryState, { scope, staged, spawn, chat, adapter, launch, status }: Admission & {
+async function startLive(state: RegistryState, { scope, staged, spawn, chat, adapter, launch, status, transport }: Admission & {
   chat: LiveChatRunInput; adapter: LiveChatAdapter; launch: LiveLaunch; status: Pick<LiveStatus, 'peerTurns' | 'address'>;
+  transport: LiveChatTransport;
 }): Promise<BoundLiveTurn | undefined> {
   const { input } = staged.prepared.admitted;
   if (state.disposed || state.entries.has(launch.key)) throw new LiveChatLaunchError('The chat changed during launch. Reopen it and send your message again.', 'LIVE_CHAT_CHANGED');
@@ -280,7 +277,7 @@ async function startLive(state: RegistryState, { scope, staged, spawn, chat, ada
   }
   let bound: BoundLiveTurn | undefined;
   try {
-    bound = await startReserved(state, { entry, spawn, ...sessionBinding({ input, launch, staged }) });
+    bound = await startReserved(state, { entry, spawn, ...sessionBinding({ scope, input, launch, staged }) });
   } catch (error) {
     if (!fallsBackOneShot(state, { scope, runId: input.runId, error })) {
       await scratch.settle();
@@ -294,7 +291,7 @@ async function startLive(state: RegistryState, { scope, staged, spawn, chat, ada
   else {
     await scratch.settle();
     await state.relay?.hold({ address: launch.name, chat, state: 'awake', aliases: [legacyPeerName(launch)] }).catch(() => state.logger.warn({ message: 'The chat’s peer address could not be marked awake.' }));
-    await emitStatus({ scope, runId: input.runId, status: awakeStatus({ status, launch, input }) });
+    await publishBoundStatus({ scope, runId: input.runId, session: entry, status: awakeStatus({ status, launch, input, transport }) });
   }
   return bound;
 }
@@ -319,12 +316,12 @@ async function launchLive(state: RegistryState, { scope, staged, spawn, chat, ad
   try {
     // Always on was locked while this turn launched or queued: run it one-shot.
     if (state.locked) return void await previous?.stop();
-    const reused = previous && await tryReuse({ previous, ...sessionBinding({ input, launch, staged }) });
+    const reused = previous && await tryReuse({ previous, ...sessionBinding({ scope, input, launch, staged }) });
     if (reused) {
-      await emitStatus({ scope, runId: input.runId, status: awakeStatus({ status, launch, input }) });
+      await publishBoundStatus({ scope, runId: input.runId, session: previous, status: awakeStatus({ status, launch, input, transport: capability.transport }) });
       return reused;
     }
-    return await startLive(state, { scope, staged, spawn, chat, adapter, launch, status });
+    return await startLive(state, { scope, staged, spawn, chat, adapter, launch, status, transport: capability.transport });
   } finally { release(); }
 }
 
@@ -355,6 +352,16 @@ async function acquire(state: RegistryState, { scope, staged, spawn }: Admission
     return;
   }
   return launchLive(state, { scope, staged, spawn, chat, adapter, capability });
+}
+
+/** A live session for this run alone, so it can ask before personal tool calls. Undefined: run one-shot. */
+async function singleTurn(state: RegistryState, { scope, staged, spawn }: Admission): Promise<BoundLiveTurn | undefined> {
+  const { input, def } = staged.prepared.admitted;
+  if (state.disposed || !takesSingleTurn({ scope, def })) return;
+  const adapter = adapterFor(state, def, resolveLiveChatCapability({ def }).transport);
+  if (!adapter) return;
+  const chat = liveChatOf(input) ?? turnChat({ input, multiPrincipal: state.live.multiPrincipal });
+  return startSingleTurn({ live: state.live, adapter, chat, scope, staged, spawn });
 }
 
 /**
@@ -445,6 +452,7 @@ export function createLiveChatRegistry(live: ResolvedLiveChats, { adapters, supp
       const bound = acquire(state, input);
       return live.legacy ? bound.catch(error => { throw toWarmChatError(error); }) : bound;
     },
+    singleTurn: (input: Admission) => singleTurn(state, input),
     close: (input: CloseInput) => closeChats(state, input),
     preparePrompt: (input: Parameters<typeof preparePrompt>[1]) => preparePrompt(state, input),
     /** After a run: `delivered` once its prompt reached the agent, so its peer messages are not offered again. */

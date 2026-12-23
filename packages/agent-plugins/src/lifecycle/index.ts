@@ -25,6 +25,7 @@ import { createPackagePathsModule } from './package-paths.js';
 import { createResolveAgentPluginRefsModule } from './resolve-agent-plugin-refs.js';
 import { createSearchModule } from './search.js';
 import { createSetEnabledModule } from './set-enabled.js';
+import { createInstalledStateModule } from './installed-state.js';
 import { createTrustedPluginFilesModule } from './trusted-plugin-files.js';
 import { createPluginContributionLoader } from './contribution-loader.js';
 import { createUninstallModule } from './uninstall.js';
@@ -45,12 +46,16 @@ export * from './mcp-provisioning.js';
 export * from './contribution-loader.js';
 export * from './provider-contribution.js';
 export { createAgentPluginActivations, ACTIVATIONS_FILENAME, ACTIVATIONS_LOCK_FILENAME, AgentPluginActivationsBusyError, AgentPluginActivationsUnreadableError } from './activation.js';
+export { SCOPE_ACTIVATIONS_FILENAME, AgentPluginScopeActivationsUnreadableError } from './scope-activation.js';
+export type { AgentPluginScopeOffRecord } from './scope-activation.js';
 export { BUNDLED_DIGESTS_FILENAME } from './bundled-digests.js';
 export { AgentPluginInstallError } from '../core/install-errors.js';
 export { PackagePathViolation } from './package-paths.js';
 export { AgentPluginNotInstalledError } from './set-enabled.js';
+export type { SetAgentPluginsEnabledInput, SetAgentPluginsEnabledOutcome } from './set-enabled.js';
+export type { InstalledAgentPluginState, InstalledAgentPluginName, InstalledAgentPluginQuery } from './installed-state.js';
 export { AgentPluginNotFoundError, AgentPluginNotUninstallableError, AgentPluginChangedSincePreviewError } from './uninstall.js';
-export type { AgentPluginOrigin, AgentPluginActivationRecord, AgentPluginActivations, AgentPluginActivationVerdict, SetAgentPluginActivationRequired, SetAgentPluginActivationOptional, BundledAgentPluginEnableOutcome, DeleteAgentPluginActivationRequired } from './activation.js';
+export type { AgentPluginOrigin, AgentPluginActivationRecord, AgentPluginActivations, AgentPluginActivationVerdict, SetAgentPluginActivationRequired, SetAgentPluginActivationOptional, BundledAgentPluginEnableOutcome, DeleteAgentPluginActivationRequired, SetScopeAgentPluginEnabledRequired } from './activation.js';
 export type { BundledAgentPluginDigests, SeededBundledAgentPluginDigest, InstalledDigestIdentity } from './bundled-digests.js';
 export type { PackedAgentPluginArchive, PackAgentPluginDirectoryOptional } from './bundled-source-archive.js';
 export type { InstallAgentPluginRequired, InstallAgentPluginOptional } from './install.js';
@@ -98,11 +103,15 @@ function lifecycleCoreFacade(context: AgentPluginLifecyclePorts, modules: Lifecy
     recordBundledAgentPluginIfAbsent: activation.recordBundledAgentPluginIfAbsent,
     enableBundledAgentPluginUnlessOperatorDisabled: activation.enableBundledAgentPluginUnlessOperatorDisabled,
     deleteAgentPluginActivation: activation.deleteAgentPluginActivation,
+    readScopeDisabledPlugins: activation.readScopeDisabledPlugins,
+    setScopeAgentPluginEnabled: activation.setScopeAgentPluginEnabled,
     recordBundledAgentPluginDigests: (input: { readonly workspaceRoot: string; readonly seeded: Parameters<typeof digests.recordBundledAgentPluginDigests>[0]['seeded'] }, optional: { readonly now?: (required: Record<string, never>) => Date } = {}) => digests.recordBundledAgentPluginDigests({ ...input, ...optional }),
     removeBundledAgentPluginDigest: digests.removeBundledAgentPluginDigest,
     installAgentPlugin: install.installAgentPlugin,
     installAgentPluginFromUrl: fromUrl.installAgentPluginFromUrl,
     setAgentPluginEnabled: enabled.setAgentPluginEnabled,
+    setAgentPluginsEnabled: enabled.setAgentPluginsEnabled,
+    ...createInstalledStateModule(context),
   };
 }
 
@@ -110,7 +119,7 @@ function lifecycleCoreFacade(context: AgentPluginLifecyclePorts, modules: Lifecy
 function lifecycleActivationFacade(context: AgentPluginLifecyclePorts, modules: LifecycleModules) {
   const { activation, digests, trusted, uninstall } = modules;
   return {
-    findTrustedPluginPackages: (input: Omit<Parameters<typeof trusted.findTrustedPluginPackages>[0], 'orderByPluginId' | 'onInactive'>, optional: Pick<Parameters<typeof trusted.findTrustedPluginPackages>[0], 'orderByPluginId' | 'onInactive'> = {}) => trusted.findTrustedPluginPackages({ ...input, ...optional }),
+    findTrustedPluginPackages: (input: Omit<Parameters<typeof trusted.findTrustedPluginPackages>[0], 'orderByPluginId' | 'onInactive' | 'listed'>, optional: Pick<Parameters<typeof trusted.findTrustedPluginPackages>[0], 'orderByPluginId' | 'onInactive' | 'listed'> = {}) => trusted.findTrustedPluginPackages({ ...input, ...optional }),
     previewAgentPluginUninstall: uninstall.previewAgentPluginUninstall,
     uninstallAgentPlugin: uninstall.uninstallAgentPlugin,
     stageForRemoval: (input: { readonly packagesDir: string; readonly packageRoot: string }, _optional: Record<string, never> = {}) => uninstall.stageForRemoval(input.packagesDir, input.packageRoot),
@@ -121,7 +130,7 @@ function lifecycleActivationFacade(context: AgentPluginLifecyclePorts, modules: 
     readAgentPluginActivations: (input: { readonly workspaceRoot: string }) => activation.readAgentPluginActivations(input.workspaceRoot),
     assertAgentPluginActivationsWritable: (input: { readonly workspaceRoot: string }) => activation.assertAgentPluginActivationsWritable(input.workspaceRoot),
     isAgentPluginRecordedAsBundled: (input: { readonly workspaceRoot: string; readonly pluginId: string }) => activation.isAgentPluginRecordedAsBundled(input.workspaceRoot, input.pluginId),
-    resolveAgentPluginActivation: (input: { readonly workspaceRoot: string; readonly pluginId: string }) => activation.resolveAgentPluginActivation(input.workspaceRoot, input.pluginId),
+    resolveAgentPluginActivation: (input: { readonly workspaceRoot: string; readonly pluginId: string; readonly pluginScope?: string | undefined }) => activation.resolveAgentPluginActivation(input.workspaceRoot, input.pluginId, input.pluginScope),
     normalizeActivations: (input: { readonly value: unknown }) => activation.normalizeActivations(input.value),
     readBundledAgentPluginDigests: (input: { readonly workspaceRoot: string }) => digests.readBundledAgentPluginDigests(input.workspaceRoot),
     normalizeBundledDigests: (input: { readonly value: unknown }) => digests.normalizeBundledDigests(input.value),

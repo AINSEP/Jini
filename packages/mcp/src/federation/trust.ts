@@ -1,3 +1,4 @@
+import { FEDERATED_TOOL_ID_PREFIX } from "../core/federated-tool-id.js";
 import type { AdminToolRefusalReason, AdminRemoteToolSurfaceEntry } from "@jini-ai/core/contracts/hosted-mcp";
 import { REMOTE_TOOL_NAME_PATTERN } from "./remote-tool-name.js";
 import { asRecord } from "./mcp-protocol.js";
@@ -118,11 +119,7 @@ import type { FederatedMcpConnectionConfig, RemoteToolDescriptor } from "./ports
  * See docs/decisions/DR-001-federation-admission.md.
  */
 
-/** R1's namespace. Double underscore, and native ids never contain one — every wired native id
- * matches `<domain>_<verb...>` with single separators (`tool-catalog-query.ts` derives a tool's
- * catalog `source` by splitting on the FIRST `_`, which is what makes this prefix legible there
- * too: every federated tool reports source `mcp`). */
-export const FEDERATED_TOOL_ID_PREFIX = "mcp__";
+export { FEDERATED_TOOL_ID_PREFIX };
 
 /**
  * The single host app permission every federated call is gated on, checked by the handler through the

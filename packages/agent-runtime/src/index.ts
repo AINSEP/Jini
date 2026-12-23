@@ -49,6 +49,7 @@ export * from './model-catalog-cache.js';
 
 // Registry + defs.
 export * from './registry.js';
+export * from './multiple-agents.js';
 // Stream parsers expose their event unions so consumers cannot guess nonexistent payload fields.
 // json-event-stream remains a generic ParserKind-dispatched parser with Record<string, unknown>;
 // an accurate union across its many CLI formats requires a separate contract decision.

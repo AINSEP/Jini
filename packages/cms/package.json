@@ -20,7 +20,7 @@
       "./media/site-import/bindings": "universal",
       "./entries/site/publish-content": "universal",
       "./posts/email-template-store": "node",
-      "./forms/site/publish-content": "universal",
+      "./forms/site/publish-content": "node",
       "./forms/site/protect-existing-files": "universal",
       "./content-types/site/publish-content": "universal",
       "./content-duplication/tool-registrations": "universal",
@@ -508,6 +508,7 @@
       "./admin-http/routes/system/observability-status": "universal",
       "./admin-http/routes/system/tool-gaps": "universal",
       "./admin-http/routes/system/server-logs": "universal",
+      "./admin-http/routes/system/timings": "universal",
       "./settings/site/admin-interface": "universal",
       "./settings/site/chart-provider": "universal",
       "./settings/site/form-delivery": "universal",
@@ -709,7 +710,7 @@
       "./admin-http/routes/widgets/agent-tools-create": "universal",
       "./admin-http/routes/widgets/agent-tools-remove": "universal",
       "./admin-http/routes/widgets/agent-tools-diagnose": "universal",
-      "./navigation/site/import-menu": "universal",
+      "./navigation/site/import-menu": "node",
       "./navigation/site/repoint-menu-refs": "universal",
       "./admin-http/routes/forms/pull-submissions": "universal",
       "./react/publish-content/criteria-publish-result": "universal",
@@ -817,7 +818,7 @@
       "./media/site/derived-media-link": "universal",
       "./media/site/import-video-conversion": "node",
       "./media/site/publish-content": "node",
-      "./navigation/site/publish-content": "universal",
+      "./navigation/site/publish-content": "node",
       "./pages/html-inverse": "universal",
       "./pages/html-change-recording": "universal",
       "./pages/html-reverter": "universal",
@@ -1484,7 +1485,8 @@
         "./trash/sql",
         "./forms/sql"
       ],
-      "express": ["./forms/express"]
+      "express": ["./forms/express"],
+      "pdfjs-dist": ["./media/plugins/document-text/unpdf"]
     },
     "optionalPeers": {
       "jsdom": "opt-in: server-side html and svg processing; import @jini-ai/cms/media — Server-side HTML and SVG processing could not load jsdom. Install jsdom to enable this feature, or check its installed version and native binaries.",
@@ -1492,7 +1494,8 @@
       "react-dom": "opt-in: react cms ui; import @jini-ai/cms/react/media — React CMS UI could not load react-dom. Install react-dom to enable this feature, or check its installed version.",
       "sharp": "opt-in: image transformations; import @jini-ai/cms/media/node — Image transformations could not load sharp. Install sharp to enable this feature, or check its installed version and native binaries.",
       "kysely": "opt-in: sql storage adapters; import @jini-ai/cms/entries/sql, import @jini-ai/cms/posts/sql, import @jini-ai/cms/posts/sql/repo, import @jini-ai/cms/publish/content/sql/raw-row-sqlite, import @jini-ai/cms/publish/transfer/sql/backstop-audit-repo, import @jini-ai/cms/taxonomy/sql, import @jini-ai/cms/trash/site/adapters/marker-sql, import @jini-ai/cms/trash/site/adapters/media, import @jini-ai/cms/trash/site/adapters/post, import @jini-ai/cms/trash/site/adapters/redirect, import @jini-ai/cms/trash/sql, import @jini-ai/cms/forms/sql — SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries.",
-      "express": "opt-in: express route adapters; import @jini-ai/cms/forms/express — Express route adapters could not load express. Install express to enable this feature, or check its installed version."
+      "express": "opt-in: express route adapters; import @jini-ai/cms/forms/express — Express route adapters could not load express. Install express to enable this feature, or check its installed version.",
+      "pdfjs-dist": "opt-in: one shared pdf.js; import @jini-ai/cms/media/plugins/document-text/unpdf — Install pdfjs-dist when the same process also reads PDFs with it, for example through @jini-ai/office."
     }
   },
   "type": "module",
@@ -4040,6 +4043,11 @@
       "import": "./dist/admin-http/routes/system/server-logs.js",
       "default": "./dist/admin-http/routes/system/server-logs.js"
     },
+    "./admin-http/routes/system/timings": {
+      "types": "./dist/admin-http/routes/system/timings.d.ts",
+      "import": "./dist/admin-http/routes/system/timings.js",
+      "default": "./dist/admin-http/routes/system/timings.js"
+    },
     "./settings/site/admin-interface": {
       "types": "./dist/settings/site/admin-interface.d.ts",
       "import": "./dist/settings/site/admin-interface.js",
@@ -5913,7 +5921,8 @@
     "fast-check": "4.3.0",
     "kysely": "^0.29.6",
     "mammoth": "^1.13.0",
-    "parse5": "^7.3.0",
+    "pdfjs-dist": "6.5.438",
+    "parse5": "8.1.1",
     "sharp": "^0.35.5",
     "typescript": "^5.6.0",
     "unpdf": "^1.9.1",
@@ -5922,8 +5931,9 @@
   },
   "dependencies": {
     "@jini-ai/core": "workspace:^",
+    "@noble/hashes": "^2.4.0",
     "@sindresorhus/slugify": "^3.0.1",
-    "parse5": "^7.3.0",
+    "parse5": "8.1.1",
     "unpdf": "^1.8.1",
     "mammoth": "^1.12.3",
     "dompurify": "^3.5.0",
@@ -5935,7 +5945,8 @@
     "express": "^4.21.0 || ^5.0.0",
     "kysely": "^0.29.6",
     "sharp": "^0.35.3",
-    "jsdom": ">=25.0.1 <30"
+    "jsdom": ">=25.0.1 <30",
+    "pdfjs-dist": "^6.5.438"
   },
   "peerDependenciesMeta": {
     "jsdom": {
@@ -5954,6 +5965,9 @@
       "optional": true
     },
     "express": {
+      "optional": true
+    },
+    "pdfjs-dist": {
       "optional": true
     }
   }

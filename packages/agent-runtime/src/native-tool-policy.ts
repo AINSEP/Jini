@@ -201,10 +201,12 @@ function validMcpSelector(tool: string): boolean {
 }
 
 /** Build restricted launch options for a runtime that supports native tool deny selectors.
- * The host supplies the explicit MCP bridge config and enforces its own tool authorization. */
+ * The host supplies the explicit MCP bridge config and enforces its own tool authorization.
+ * `subagents: true` lets the main agent delegate and read the result. Every other native tool stays
+ * denied, for subagents too, because they inherit the deny list. */
 export function createMcpOnlyToolPolicy(
   { allowedTools }: { allowedTools: readonly string[] },
-  { disallowedTools = [] }: { disallowedTools?: readonly string[] } = {},
+  { disallowedTools = [], subagents = false }: { disallowedTools?: readonly string[]; subagents?: boolean } = {},
 ) {
   // Only bridge selectors belong on the preapproval list.
   if (!allowedTools.every(tool => validMcpSelector(tool))) {
@@ -215,11 +217,13 @@ export function createMcpOnlyToolPolicy(
     cliParity: false,
     nativeToolAccess: false,
     nativeCapabilities: {
-      shell: false, fileWrite: false, web: false, workflows: false, subagents: false,
+      shell: false, fileWrite: false, web: false, workflows: false, subagents,
       userMcp: false, userSettings: false, loginEnvironment: false,
     } satisfies NativeCapabilities,
     allowedTools: [...allowedTools],
-    disallowedTools: [...new Set([...MCP_ONLY_NATIVE_DENIES, ...disallowedTools])],
+    disallowedTools: [...new Set([
+      ...MCP_ONLY_NATIVE_DENIES.filter(tool => !(subagents && tool === 'SubagentHandback')), ...disallowedTools,
+    ])],
     chromeIntegration: false,
     settingSources: [],
   } as const;

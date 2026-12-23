@@ -83,7 +83,7 @@ export class SqlCommentRepo implements CommentRepoPort {
     limit: number;
     cursor?: string | null;
   }, _optional: Record<string, never> = {}): Promise<ModerationQueuePage> {
-    const marker = required.cursor ? decodeKeysetCursor({ cursor: required.cursor }) : undefined;
+    const marker = required.cursor ? decodeKeysetCursor({ cursor: required.cursor }, { list: "comments" }) : undefined;
     const rows = await this.kernel.run(async (db) => {
       let query = this.selectByStatus({ db, scope: required }).selectAll();
       if (required.entryId !== undefined) query = query.where("entry_id", "=", required.entryId);
@@ -102,7 +102,7 @@ export class SqlCommentRepo implements CommentRepoPort {
     const hasMore = rows.length > required.limit;
     const page = rows.slice(0, required.limit).map((row) => toRecord(row));
     const last = page[page.length - 1];
-    return { items: page, nextCursor: hasMore && last ? encodeKeysetCursor(last) : null };
+    return { items: page, nextCursor: hasMore && last ? encodeKeysetCursor(last, { list: "comments" }) : null };
   }
 
   async countByStatus(required: { workspaceId: string; entryId?: string; status: CommentStatus }, _optional: Record<string, never> = {}): Promise<number> {

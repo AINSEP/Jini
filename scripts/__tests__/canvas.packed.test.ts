@@ -239,7 +239,7 @@ describe('packed Canvas consumers', () => {
       const manifest = readManifest(installed);
       expect(Object.keys(manifest.exports).sort()).toEqual([
         '.', './adapters/browser-capture', './adapters/excalidraw', './adapters/excalidraw/fonts', './adapters/grapesjs', './adapters/grida-snap', './adapters/parse5', './annotation-canvas',
-        './board', './document-editor', './document-editor/style.css', './html-editor', './panels', './prototype', './sketch-editor', './sql', './views', './views/core',
+        './board', './document-editor', './document-editor/style.css', './html-editor', './panels', './prototype', './settings-form', './sketch-editor', './sql', './views', './views/core',
       ]);
       for (const target of Object.values(manifest.exports)) {
         // A stylesheet export points directly to an asset and has no type declaration.

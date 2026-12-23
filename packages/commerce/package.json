@@ -26,24 +26,26 @@
       "./payments/ledger/sql": "node",
       "./payments/tools": "universal",
       "./money": "universal",
-      "./checkout-browser": "universal"
+      "./checkout-browser": "universal",
+      "./host": "node"
     },
     "isolation": {
       "entries": {
-        "./catalog/sql": "repo"
+        "./catalog/sql": "repo",
+        "./host": "$aggregate"
       },
       "shared": [
         "src/money"
       ]
     },
     "optionalPeerEntries": {
-      "kysely": ["./repo", "./payments/ledger/sql", "./catalog/sql"],
-      "express": ["./http"],
+      "kysely": ["./repo", "./payments/ledger/sql", "./catalog/sql", "./host"],
+      "express": ["./http", "./host"],
       "react": ["./react"]
     },
     "optionalPeers": {
-      "kysely": "opt-in: SQL storage adapters; import @jini-ai/commerce/repo, import @jini-ai/commerce/payments/ledger/sql, import @jini-ai/commerce/catalog/sql — SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries.",
-      "express": "opt-in: express commerce routes; import @jini-ai/commerce/http — Express commerce routes could not load express. Install express to enable this feature, or check its installed version.",
+      "kysely": "opt-in: SQL storage adapters; import @jini-ai/commerce/repo, import @jini-ai/commerce/payments/ledger/sql, import @jini-ai/commerce/host, import @jini-ai/commerce/catalog/sql — SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries.",
+      "express": "opt-in: express commerce routes; import @jini-ai/commerce/http, import @jini-ai/commerce/host — Express commerce routes could not load express. Install express to enable this feature, or check its installed version.",
       "react": "opt-in: react commerce ui; import @jini-ai/commerce/react — React commerce UI could not load react. Install react to enable this feature, or check its installed version."
     }
   },
@@ -119,6 +121,11 @@
       "types": "./dist/browser/checkout.d.ts",
       "import": "./dist/browser/checkout.js",
       "default": "./dist/browser/checkout.js"
+    },
+    "./host": {
+      "types": "./dist/host/index.d.ts",
+      "import": "./dist/host/index.js",
+      "default": "./dist/host/index.js"
     }
   },
   "files": [
@@ -154,6 +161,7 @@
   "devDependencies": {
     "@cfworker/json-schema": "^4.1.1",
     "@jini-ai/db": "workspace:*",
+    "@jini-ai/http-kit": "workspace:*",
     "kysely": "^0.29.6",
     "better-sqlite3": "^13.0.0",
     "@types/better-sqlite3": "^7.6.13",

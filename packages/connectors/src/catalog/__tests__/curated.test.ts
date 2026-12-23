@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ConnectorListing } from '../../ports/index.js';
-import { curatedConnectors, mergeCurated } from '../curated.js';
+import { curatedFromConfig, mergeCurated } from '../curated.js';
+import { sample } from './samples.js';
 
 function listing(overrides: Partial<ConnectorListing> = {}): ConnectorListing {
   return {
@@ -42,10 +43,30 @@ describe('mergeCurated', () => {
   });
 });
 
-it('loads the shipped verified connector definitions', () => {
-  expect(curatedConnectors.map(({ title, remoteUrl, verifiedPublisher, source }) => [title, remoteUrl, verifiedPublisher, source])).toEqual([
-    ['Notion', 'https://mcp.notion.com/mcp', true, 'curated'],
-    ['Linear', 'https://mcp.linear.app/mcp', true, 'curated'],
-    ['Composio', 'https://connect.composio.dev/mcp', true, 'curated'],
+it('turns the sample server definitions into verified curated listings', () => {
+  const listings = curatedFromConfig({ entries: [sample('notion'), sample('linear'), sample('composio')] });
+  expect(listings.map(({ title, remoteUrl, auth, verifiedPublisher, source }) => [title, remoteUrl, auth, verifiedPublisher, source])).toEqual([
+    ['Notion', 'https://mcp.notion.com/mcp', 'oauth', true, 'curated'],
+    ['Linear', 'https://mcp.linear.app/mcp', 'oauth', true, 'curated'],
+    ['Composio', 'https://connect.composio.dev/mcp', 'oauth', true, 'curated'],
   ]);
+});
+
+it('accepts an mcpServers block', () => {
+  const listings = curatedFromConfig({ entries: [{ mcpServers: { docs: { url: 'https://mcp.example/mcp' } } }] });
+  expect(listings).toMatchObject([{ title: 'docs', remoteUrl: 'https://mcp.example/mcp', source: 'curated' }]);
+});
+
+it('names the invalid entry in a typed error', () => {
+  expect(() => curatedFromConfig({ entries: [sample('notion'), { name: 'com.acme/broken' }] })).toThrow(
+    expect.objectContaining({ code: 'CONNECTOR_FILE_INVALID_SERVER', message: expect.stringContaining('entry 2 ("com.acme/broken")') }),
+  );
+});
+
+it('keeps a stated auth mode and lets the host leave publishers unverified', () => {
+  const listings = curatedFromConfig(
+    { entries: [{ mcpServers: { open: { url: 'https://mcp.example/mcp', auth: 'none' } } }] },
+    { verified: false },
+  );
+  expect(listings).toMatchObject([{ auth: 'none', verifiedPublisher: false, source: 'curated' }]);
 });

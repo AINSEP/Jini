@@ -19,7 +19,7 @@ import type { ApiConnectionHost } from "./host.js";
  * request so the connection's request budgets count every request, not one per delivery.
  *
  * Only a delivery code leaves this port on a refusal: the ledger keeps the bare code, so a refusal
- * the person must act on (reconnect, sign in again, switch back) is `authorization-required` and
+ * the person must act on (reconnect, sign in again, switch back, grant access again) is `authorization-required` and
  * not retried, and a refused budget charge is `rate-limited` with the host's wait.
  */
 
@@ -54,7 +54,7 @@ export type OAuthFormDeliveryErrorFactory = (required: {
 export type OAuthFormDeliveryHost = Pick<ApiConnectionHost, "declaredFor" | "accessTokensFor">;
 
 /** API-connection refusals no retry can fix: a person reconnects, signs in or switches back first. */
-const NEEDS_A_PERSON: ReadonlySet<string> = new Set(["connection-not-found", "not-connected", "reconnect-required", "revocation-pending", "account-changed"]);
+const NEEDS_A_PERSON: ReadonlySet<string> = new Set(["connection-not-found", "not-connected", "reconnect-required", "revocation-pending", "account-changed", "access-denied", "scope-not-granted"]);
 
 /**
  * The delivery code a token-read failure is recorded as; any other failure is returned unchanged

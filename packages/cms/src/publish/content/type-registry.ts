@@ -213,11 +213,16 @@ export interface PublishContentHandler {
     entity: PackedEntity;
     expectedVersion: number | undefined;
     principalId: string;
-    /** Stable for this source principal + exact entity schema/hash version; safe to reuse on retry. */
+    /** Stable for this source principal + exact entity schema/hash version, and the destination version
+     * the plan recorded; safe to reuse on retry. */
     idempotencyKey: string;
     /** Trusted apply-loop context, never read from PackedEntity.state. */
     sourceReplacement?: MediaSourceReplacement;
-  }, optional?: {}): Promise<{ changeSetId: string }>;
+  }, optional?: {}): Promise<{
+    changeSetId: string;
+    /** Hash of the stored content when the write normalizes the transferred state. */
+    storedHash?: string;
+  }>;
 
   /**
    * S4 (`publish-overwrite-live-plan-2026-09-24.md` §4/§5) — read-only, like {@link precheck}: reports

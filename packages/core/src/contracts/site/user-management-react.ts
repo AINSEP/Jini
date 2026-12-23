@@ -17,6 +17,8 @@ export interface AdminUser {
 }
 
 export interface AdminIdentityUser {
+  /** Capture this when opening an editor so a list refresh cannot advance its version. */
+  version?: number | undefined;
   principalId: string;
   workspaceId: string;
   username: string;
@@ -89,7 +91,7 @@ export interface UsersPort extends Pick<RolesPort, "listRoles" | "listPolicies">
   ): Promise<{ user: AdminIdentityUser }>;
   updateUser(
     target: { principalId: string },
-    options?: { email?: string | undefined; username?: string | undefined },
+    options?: { email?: string | undefined; username?: string | undefined; expectedVersion?: number | undefined },
   ): Promise<{ user: AdminIdentityUser }>;
   disableUser(required: { principalId: string }): Promise<{ user: AdminIdentityUser }>;
   enableUser(required: { principalId: string }): Promise<{ user: AdminIdentityUser }>;
@@ -126,7 +128,8 @@ export interface RolesPort {
 
 /** Pure error formatting stays outside the Members port. */
 export interface MembersPort {
-  listMembers(required: Record<string, never>): Promise<{ members: AdminMember[] }>;
+  /** `nextCursor` names the page after this one; absent or null on the last (or only) page. */
+  listMembers(required: Record<string, never>, optional?: { cursor?: string }): Promise<{ members: AdminMember[]; nextCursor?: string | null }>;
   getMember(required: { id: string }): Promise<{ member: AdminMember }>;
   disableMember(required: { id: string }): Promise<{ member: AdminMember }>;
   requestMemberMagicLink(input: { email: string }): Promise<{ delivered: true }>;

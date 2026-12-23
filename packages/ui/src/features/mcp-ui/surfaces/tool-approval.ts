@@ -1,9 +1,9 @@
 import type { HumanConfirmSpec } from '@jini-ai/core/contracts/site/human-confirm';
 import type { SurfaceDetail } from '@jini-ai/core/contracts/cards';
 import { approvalText } from '@jini-ai/core/contracts/site/approval-i18n';
-import { isNonArrayRecord, type ToolDescriptor } from '@jini-ai/core';
+import { isNonArrayRecord, redactApprovalInput, type ToolDescriptor } from '@jini-ai/core';
 import { surfaceDetailLabel } from './structured-details.js';
-import { approvalRows, hideSecrets } from './approval-rows.js';
+import { approvalRows } from './approval-rows.js';
 
 type ApprovalText = (required: { key: string }) => string;
 type ApprovalDescriptor = Pick<ToolDescriptor, 'id' | 'metadata' | 'inputSchema'>;
@@ -64,7 +64,7 @@ export function toolApprovalConfirmation({ descriptor, input, locale, details = 
 }, _options = {}): HumanConfirmSpec {
   const toolId = descriptor.id;
   const presentation = toolApprovalPresentation({ descriptor }, { text: ({ key }) => approvalText({ locale, key }) });
-  const shown = hideSecrets({ value: input, locale });
+  const shown = redactApprovalInput({ value: input, locale });
   const rows = approvalRows({ input: shown, details, labels: presentation.labels, locale });
   const detailsLabel = approvalText({ locale, key: 'Details' });
   return {

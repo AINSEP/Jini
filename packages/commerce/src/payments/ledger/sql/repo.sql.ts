@@ -70,6 +70,13 @@ function afterCursor({ after }: { after?: ScanCursor }, _optional: Record<string
   return sql<boolean>`(updated_at > ${at} OR (updated_at = ${at} AND id > ${after.id}))`;
 }
 
+/** Quarantine rows ordered after `after` by (`created_at`, `id`), or every row without a cursor. */
+function afterQuarantine({ after }: { after?: { createdAt: number; id: string } }, _optional: Record<string, never> = {}): RawBuilder<boolean> {
+  if (after === undefined) return sql<boolean>`1 = 1`;
+  const at = encodeMinor({ value: after.createdAt });
+  return sql<boolean>`(created_at > ${at} OR (created_at = ${at} AND id > ${after.id}))`;
+}
+
 /** Workspace + mode of a scan's optional scope, or every row without one. */
 function inScanScope({ scope }: { scope?: LedgerKeyScope }, _optional: Record<string, never> = {}): RawBuilder<boolean> {
   return scope === undefined ? sql<boolean>`1 = 1` : sql<boolean>`(workspace_id = ${scope.workspaceId} AND mode = ${scope.mode})`;
@@ -355,9 +362,9 @@ class SqlLedgerTx implements LedgerTx {
     await this.write({ table: LEDGER_TABLES.quarantine, fn: (db) => db.insertInto("commerce_quarantine").values(row).execute() });
   }
 
-  async listQuarantine({ workspaceId, mode }: LedgerKeyScope, optional: { unresolvedOnly?: boolean; limit?: number } = {}): Promise<QuarantineRecord[]> {
+  async listQuarantine({ workspaceId, mode }: LedgerKeyScope, optional: { unresolvedOnly?: boolean; limit?: number; after?: { createdAt: number; id: string } } = {}): Promise<QuarantineRecord[]> {
     const rows = await this.read((db) => {
-      let query = db.selectFrom("commerce_quarantine").selectAll().where("workspace_id", "=", workspaceId).where("mode", "=", mode);
+      let query = db.selectFrom("commerce_quarantine").selectAll().where("workspace_id", "=", workspaceId).where("mode", "=", mode).where(afterQuarantine(optional));
       if (optional.unresolvedOnly === true) query = query.where("resolved_at", "is", null);
       if (optional.limit !== undefined) query = query.limit(optional.limit);
       return query.orderBy("created_at").orderBy("id").execute();

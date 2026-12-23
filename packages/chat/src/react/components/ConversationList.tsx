@@ -21,6 +21,7 @@ import type { Logger } from '@jini-ai/core/primitives';
  * package — a host supplies the CSS.
  */
 import { useT } from '../hooks/context.js';
+import { ConversationRowMenu } from './ConversationRowMenu.js';
 import { Icon } from './Icon.js';
 import { useConversationListView } from './ConversationList.hooks.js';
 import { conversationTriggerAttributes } from './ConversationList.rules.js';
@@ -45,7 +46,7 @@ export interface ConversationCreationActions {
 }
 
 export interface ConversationListProps {
-  hooks: ConversationListHooks;
+  hooks?: ConversationListHooks | undefined;
   selectable?: boolean;
   selectedIds?: readonly string[];
   onTogglePin?: (required: { id: string; pinned: boolean }) => void;
@@ -75,6 +76,8 @@ export interface ConversationListProps {
   /** Disables the "New" action — e.g. while the current conversation is still empty. */
   createDisabled?: boolean;
   emptyState?: React.ReactNode;
+  /** The host's first row stays outside the filtered, scrolling results. */
+  pinnedRow?: React.ReactNode;
   /** Replaces the trigger's accessible name (default "Conversations — {active title}"). */
   triggerLabel?: string;
   /**
@@ -126,8 +129,9 @@ function PinButton({ item, t, onTogglePin }: {
 
 /** Only the host-supported actions are rendered; row selection remains independent. Icon-only, so
  *  each carries a hover tooltip naming what it does. */
-function ConversationActions({ itemId, editing, canRename, canDelete, onRename, onDelete, t }: {
+function ConversationActions({ itemId, title, editing, canRename, canDelete, onRename, onDelete, t }: {
   itemId: string;
+  title: string;
   editing: boolean;
   canRename: boolean;
   canDelete: boolean;
@@ -146,19 +150,8 @@ function ConversationActions({ itemId, editing, canRename, canDelete, onRename, 
     >
       <Icon name="pencil" size={12} />
     </button> : null}
-    {canDelete ? <button
-      type="button"
-      className="jini-conv-item-delete"
-      aria-label={t('Delete conversation')}
-      title={t('Delete conversation')}
-      data-testid={`conversation-delete-${itemId}`}
-      onClick={(event) => {
-        event.stopPropagation();
-        onDelete();
-      }}
-    >
-      <Icon name="close" size={12} />
-    </button> : null}
+    {canDelete ? <ConversationRowMenu itemId={itemId} label={t('More actions')} accessibleLabel={t('More actions') + ' ' + title} deleteLabel={t('Delete conversation')}
+      onDelete={onDelete} /> : null}
   </>;
 }
 
@@ -263,7 +256,7 @@ function ConversationRow({ item, view, t, activeConversationId, selectable, sele
       <ConversationItemBody item={item} view={view} t={t} onRename={onRename} />
       {/* After the title with rename and delete, so all row icons share one column. */}
       {onTogglePin ? <PinButton item={item} t={t} onTogglePin={onTogglePin} /> : null}
-      <ConversationActions itemId={item.id} editing={editingId === item.id}
+      <ConversationActions itemId={item.id} title={item.title ?? t('Untitled')} editing={editingId === item.id}
         canRename={Boolean(onRename)} canDelete={Boolean(onDelete)}
         onRename={() => startRename(item.id)} onDelete={() => requestDelete(item)} t={t} />
     </div>
@@ -333,8 +326,9 @@ export function ConversationList({
   confirmDelete,
   createDisabled = false,
   emptyState,
+  pinnedRow,
   triggerLabel,
-  nativeTitle = true, hooks, report, selectable, selectedIds, onTogglePin, onSelectionChange, selectionActions,
+  nativeTitle = true, hooks = defaultConversationListHooks, report, selectable, selectedIds, onTogglePin, onSelectionChange, selectionActions,
 }: ConversationListProps, _optional = {}) {
   const t = hooks.useT();
   const view = hooks.useConversationListView({ savedConversations, activeConversationId, onSelect, onCreate, creationActions, onDelete, onRename, onSearch, confirmDelete, emptyState, t }, { report });
@@ -359,6 +353,7 @@ export function ConversationList({
 
       {open ? (
         <div className="jini-conv-menu" role="menu" data-testid="conversation-menu">
+          {pinnedRow}
           <ConversationMenuHead view={view} t={t} createDisabled={createDisabled} creationActions={creationActions} />
 
           <ConversationRows view={view} t={t} activeConversationId={activeConversationId} selectable={selectable}

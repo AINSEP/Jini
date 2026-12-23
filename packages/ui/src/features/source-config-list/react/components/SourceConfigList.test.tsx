@@ -130,6 +130,18 @@ describe('SourceConfigList — MCP-server-shaped source', () => {
     expect(persisted[0]?.trust).toBe('trusted');
   });
 
+  it('shows a failed removal when the port rejects', async () => {
+    const dependencies = mcpDependencies([{ id: 'a', fields: { url: 'https://mcp.example/a' } }]);
+    vi.spyOn(dependencies.port, 'removeSource').mockRejectedValue(new Error('Storage unavailable'));
+    render(<SourceConfigList dependencies={dependencies} fieldSpecs={MCP_FIELD_SPECS} />);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'https://mcp.example/a' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+
+    expect(await screen.findByText('Failed to remove the source.')).toBeInTheDocument();
+    expect(screen.getByTestId('source-config-item-card')).toBeInTheDocument();
+  });
+
   it('refreshes and removes an item, and never renders a test control (this shape has no test capability)', async () => {
     const dependencies = mcpDependencies([{ id: 'a', fields: { url: 'https://mcp.example/a' } }]);
     render(<SourceConfigList<McpServerSource> dependencies={dependencies} fieldSpecs={MCP_FIELD_SPECS} />);

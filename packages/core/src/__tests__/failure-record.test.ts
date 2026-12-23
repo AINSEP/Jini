@@ -19,7 +19,8 @@ describe('failure evidence', () => {
     }), { status: 503 });
     const failure = await fromHttpResponse({ response });
     expect(failure.code).toBe('HTTP_503');
-    expect(failure.vendorMessage).toHaveLength(2048);
+    // The 2048th character falls inside a word, which is left out whole.
+    expect(failure.vendorMessage).toBe('unavailable '.repeat(170).trim());
     expect(cancelled).toBe(true);
   });
 
@@ -32,8 +33,8 @@ describe('failure evidence', () => {
   it('keeps the end of stderr, zero exit codes, and a signal, redacting before slicing', () => {
     const failure = fromChildExit({ exitCode: 0, signal: 'SIGTERM', stderrTail: 'a'.repeat(3000) + ' Bearer fragile\nlast line' });
     expect(failure).toMatchObject({ exitCode: 0, signal: 'SIGTERM' });
-    expect(failure.stderrTail).toHaveLength(2048);
-    expect(failure.stderrTail).toMatch(/last line$/);
+    // The 3000-character word broken by the cut is left out whole.
+    expect(failure.stderrTail).toMatch(/^Bearer \[REDACTED:[a-z_]+\]\nlast line$/);
     expect(failure.stderrTail).not.toContain('fragile');
   });
 

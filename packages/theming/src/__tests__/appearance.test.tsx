@@ -7,7 +7,7 @@ import { Appearance } from '../react/index.js';
 
 afterEach(cleanup);
 
-it('selects a design system, changes and resets the accent, and opens the contract', async () => {
+it('selects a theme, changes and resets the accent, and opens the contract', async () => {
   const state: AppearanceState = { ...defaultAppearance, imported: [], themes: [
     { id: 'glide', name: 'Glide', builtIn: true }, { id: 'classic', name: 'Classic', builtIn: true },
   ] };
@@ -25,16 +25,19 @@ it('selects a design system, changes and resets the accent, and opens the contra
   const dialog = document.querySelector('dialog')!;
   // jsdom lacks showModal; opening changes the same native open attribute.
   dialog.showModal = () => { dialog.open = true; };
+  fireEvent.click(screen.getByRole('tab', { name: 'Themes' }));
   fireEvent.click(screen.getByRole('button', { name: 'Classic' }));
   await waitFor(() => expect(screen.getByRole('button', { name: 'Classic' }).getAttribute('aria-pressed')).toBe('true'));
+  fireEvent.click(screen.getByRole('tab', { name: 'UI' }));
   await waitFor(() => expect((screen.getByLabelText('Accent colour') as HTMLInputElement).disabled).toBe(false));
   fireEvent.change(screen.getByLabelText('Accent colour'), { target: { value: '#223344' } });
   await waitFor(() => expect(saved).toHaveBeenLastCalledWith({ accent: '#223344' }));
   await waitFor(() => expect((screen.getByRole('button', { name: 'Reset to default' }) as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(screen.getByRole('button', { name: 'Reset to default' }));
   await waitFor(() => expect(saved).toHaveBeenLastCalledWith({ accent: null }));
-  fireEvent.click(screen.getByRole('button', { name: 'What a design system needs' }));
-  expect(screen.getByRole('dialog', { name: 'What a design system needs' })).toBeDefined();
+  fireEvent.click(screen.getByRole('tab', { name: 'Theme files' }));
+  fireEvent.click(screen.getByRole('button', { name: 'What a theme needs' }));
+  expect(screen.getByRole('dialog', { name: 'What a theme needs' })).toBeDefined();
   expect(screen.getByText('--font-ui')).toBeDefined();
   expect(screen.getByText('Font for everyday text: menus, buttons, forms.')).toBeDefined();
 });
@@ -60,6 +63,38 @@ it('shows the current dark palette’s accent in system mode', () => {
 it('shows actionable copy for a typed refusal without exposing its raw message', async () => {
   const set = async () => { throw { code: 'theme-not-found', message: 'private server details' }; };
   render(<Appearance state={systemState} client={{ ...client, set }} resolvedScheme="dark" />);
+  fireEvent.click(screen.getByRole('tab', { name: 'Themes' }));
   fireEvent.click(screen.getByRole('button', { name: 'Glide' }));
-  expect((await screen.findByRole('alert')).textContent).toBe('That design system is no longer available. Choose another one.');
+  expect((await screen.findByRole('alert')).textContent).toBe('That theme is no longer available. Choose another one.');
+});
+
+const tabNames = () => screen.getAllByRole('tab').map(tab => tab.textContent);
+const selectedTab = () => screen.getByRole('tab', { selected: true }).textContent;
+
+it('places a host tab among its own and moves with the arrow keys', () => {
+  render(<Appearance state={systemState} client={client} resolvedScheme="light" copy={{ themesTab: 'Looks' }}
+    extraTabs={[{ id: 'logo', label: 'Logo', content: <p>Logo settings</p>, before: 'themes' }]} />);
+  expect(tabNames()).toEqual(['UI', 'Logo', 'Looks', 'Theme files']);
+  fireEvent.keyDown(screen.getByRole('tab', { name: 'UI' }), { key: 'ArrowRight' });
+  expect(selectedTab()).toBe('Logo');
+  expect(screen.getByRole('tabpanel').textContent).toBe('Logo settings');
+  fireEvent.keyDown(screen.getByRole('tab', { name: 'Logo' }), { key: 'End' });
+  expect(selectedTab()).toBe('Theme files');
+});
+
+it('shows the tab the host chooses and reports a click without moving on its own', () => {
+  const change = vi.fn();
+  const view = render(<Appearance state={systemState} client={client} resolvedScheme="light" tab="themes" onTabChange={change} />);
+  expect(selectedTab()).toBe('Themes');
+  expect(screen.getByRole('button', { name: 'Glide' })).toBeDefined();
+  fireEvent.click(screen.getByRole('tab', { name: 'Theme files' }));
+  expect(change).toHaveBeenLastCalledWith('files');
+  expect(selectedTab()).toBe('Themes');
+  view.rerender(<Appearance state={systemState} client={client} resolvedScheme="light" tab="gone" />);
+  expect(selectedTab()).toBe('UI');
+});
+
+it('names the id when two tabs share one', () => {
+  expect(() => render(<Appearance state={systemState} client={client} resolvedScheme="light"
+    extraTabs={[{ id: 'themes', label: 'Again', content: null }]} />)).toThrow('"themes" is used twice');
 });

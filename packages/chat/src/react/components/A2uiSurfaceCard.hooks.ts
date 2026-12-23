@@ -70,6 +70,11 @@ function deliverSurfaceAction(
   }
 }
 
+function formatLocalActionValue({ value, t }: { value: unknown; t: ReturnType<typeof useT> }): string {
+  if (value === undefined) return t('(no return value)');
+  return typeof value === 'string' ? value : JSON.stringify(value);
+}
+
 /** Apply streamed surface events and report local or agent action outcomes. */
 export function useA2uiSurfaceCard({ events, runId, onAgentAction, registry, t, clock, a2ui }: {
   clock: Clock;
@@ -104,6 +109,7 @@ export function useA2uiSurfaceCard({ events, runId, onAgentAction, registry, t, 
   const [pendingAgentAction, setPendingAgentAction] = useState<string | null>(null);
   const [localActionResult, setLocalActionResult] = useState<{ componentId: string; value: unknown } | null>(null);
   const [deliveryFailureNotice, setDeliveryFailureNotice] = useState<string | null>(null);
+  const refusedRef = useRef(false);
 
   useEffect(() => {
     const unsubscribe = interpreter.subscribe({ listener: () => forceRender((n) => n + 1) });
@@ -122,6 +128,7 @@ export function useA2uiSurfaceCard({ events, runId, onAgentAction, registry, t, 
       if (surfaceId) surfaceIdRef.current = surfaceId;
       const result = interpreter.applyAgentMessage({ raw: message });
       if (result.unattributedViolation) {
+        refusedRef.current = true;
         setRefusalNotice(result.unattributedViolation);
       } else {
         // A catalog-validation refusal (e.g. an unrecognized component type, or a known type with a
@@ -135,6 +142,7 @@ export function useA2uiSurfaceCard({ events, runId, onAgentAction, registry, t, 
         // to describe: it actively tells the agent (and, downstream, the human) that a chart is on
         // screen when it never rendered at all.
         const errorMessage = result.rendererMessages.find((m): m is Extract<typeof m, { error: unknown }> => 'error' in m);
+        refusedRef.current = Boolean(errorMessage);
         if (errorMessage) {
           setRefusalNotice(errorMessage.error.message);
           void onAgentAction?.(runId, errorMessage);
@@ -198,10 +206,6 @@ export function useA2uiSurfaceCard({ events, runId, onAgentAction, registry, t, 
     else setPendingAgentAction(JSON.stringify(built.message));
   }
 
-  function formatLocalActionValue(value: unknown): string {
-    if (value === undefined) return t('(no return value)');
-    return typeof value === 'string' ? value : JSON.stringify(value);
-  }
-
-  return { interpreter, surfaceId, root, refusalNotice, pendingAgentAction, localActionResult, deliveryFailureNotice, handleAction, formatLocalActionValue };
+  return { refusedRef, interpreter, surfaceId, root, refusalNotice, pendingAgentAction, localActionResult, deliveryFailureNotice, handleAction,
+    formatLocalActionValue: (value: unknown) => formatLocalActionValue({ value, t }) };
 }

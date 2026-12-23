@@ -84,6 +84,14 @@ export function asString({ value }: { value: unknown }, _options: Record<string,
  */
 
 
+/** What the token counts cover, and how full the context was at the reply's last model call. */
+function tokenCountScope({ payload }: { payload: RunAgentPayload }): Pick<Extract<AgentEvent, { kind: 'usage' }>, 'includesEarlierTurns' | 'lastCallInputTokens'> {
+  return {
+    ...(payload.includesEarlierTurns === true ? { includesEarlierTurns: true } : {}),
+    ...(typeof payload.lastCallInputTokens === "number" ? { lastCallInputTokens: payload.lastCallInputTokens } : {}),
+  };
+}
+
 /** Keep numeric usage and the model's stop reason; omit absent or malformed fields. */
 export function parseUsageEvent({ payload }: { payload: RunAgentPayload }, _options: Record<string, never> = {}): AgentEvent {
   const usage = (payload.usage ?? {}) as Record<string, unknown>;
@@ -96,6 +104,7 @@ export function parseUsageEvent({ payload }: { payload: RunAgentPayload }, _opti
     ...(typeof payload.costSessionId === "string" ? { costSessionId: payload.costSessionId } : {}),
     ...(typeof payload.durationMs === "number" ? { durationMs: payload.durationMs } : {}),
     ...(typeof payload.stopReason === "string" ? { stopReason: payload.stopReason } : {}),
+    ...tokenCountScope({ payload }),
   };
 }
 /**

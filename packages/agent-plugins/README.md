@@ -286,6 +286,9 @@ reaches any file in that folder. Resolve the manifest (`require.resolve` or
 portable assets. Stage that directory beneath the host's bundled-source root, then call the existing
 `seedBundledAgentPlugins({ layout, workspaceId, sourceRoot })`. Read contributions through trusted
 installed-package readers. Seeding preserves digest selection and operator activation decisions.
+A folder is packed again only when a file in it or in its published copy changed (a stat stamp kept
+in `bundled-seed-records.json`). A host that ships sources inside an `.asar` archive, where stats are
+synthetic, passes `sourceVersion` to `seedBundledAgentPlugins` to get the same saving.
 
 A plugin folder imports nothing from a sibling plugin folder (`scripts/check-agent-plugin-content.ts`
 and the packed-isolation gate refuse it), so resolving one subpath never loads another plugin's
@@ -433,6 +436,11 @@ For a host that needs only activation, use `createAgentPluginActivations` with
 ports. Retain one returned object for the process lifetime. See `API.md` for the
 object-shaped reads, filters and optional legacy metadata reader.
 
+The installed-package index is cached in memory per ports object. A lifecycle built for one call
+(such as the `createLifecycle` override for an admitted update) starts cold, so route repeated reads
+(listing, reference resolution, activation changes) through the retained one. Listed plugin objects
+are shared between callers; treat them as read-only.
+
 ### Host plugin readers
 
 `lifecycle.resolveAgentPluginRefs({ pluginRefIds, workspaceLayout }, options)` uses the
@@ -504,6 +512,49 @@ the effect. Sync after activation changes: absent actions are withdrawn and held
 handlers are revoked. A host may collect its issued sign-in URLs around dispatch;
 return those URLs for the assistant to show. This adapter never opens a browser.
 
+## App playbook plugin (template)
+
+Guidance about one app (how it works, where each kind of request goes, what has gone wrong before)
+belongs in a plugin the app owns, not in patches to its system prompt.
+
+```
+<app>-playbook/
+├── plugin.json
+└── skills/<app>-playbook/SKILL.md
+```
+
+```json
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "<app>-playbook",
+  "extensions": { "jini": { "alwaysLoaded": true } }
+}
+```
+
+```markdown
+---
+name: <app>-playbook
+description: How <app> works, which tool or page handles each request, and known pitfalls.
+---
+
+## How the app works
+The main objects, how they relate, and what the person sees. A few lines each.
+
+## Where requests go
+| The person asks to... | Use | Not |
+| --- | --- | --- |
+| <request in their words> | <tool or page> | <the tempting wrong one, if any> |
+
+## Pitfalls
+- <rule>. Because: <what went wrong without it>.
+```
+
+- A hint about one tool goes in that tool's `usageNotes`. Routing across tools goes here.
+- `alwaysLoaded` is metadata only. The host reads it with `readAgentPluginMetadata` (under its own
+  extension namespace) and puts the skill body into the system prompt overlay on every turn.
+- Every line costs context on every turn. Keep a cause with each rule, so it can be removed when the
+  cause is gone.
+
 ## Wiring
 
 The lifecycle value contracts (`InstalledAgentPlugin`, `SetAgentPluginEnabledInput`/`Result`, the
@@ -519,6 +570,63 @@ host's create-form hook owns the inputs, the bridge and the copy; the receiving 
 `parsePluginTokenMap` and the host's limits.
 
 MCP trust admission: hosts bind the lifecycle owner's `classifyAgentPluginMcpServerTrust({ server })` into the planners' positional `classifyTrust` callback (`stdio` always `requires-confirmation`) and read installed skills/`mcp.json` through `readInstalledSkillMarkdown`/`readInstalledMcpServers`/`readInstalledMcpServerIds`; metadata warnings arrive on `onEvent` as `agent-plugin-metadata-warning`.
+
+## Plugin scopes
+
+A host that shares one tool registry between several apps or surfaces can switch a plugin off for one
+of them. A scope is a string the host chooses. It can only turn a plugin off: off for the workspace
+means off in every scope, and no scope behaves as before. The record is
+`scope-activations.json`, beside `activations.json`.
+
+```ts
+await lifecycle.setScopeAgentPluginEnabled({ workspaceRoot, pluginScope: 'app-b', pluginId: 'weather', enabled: false, actor });
+const scopeFor = ({ run }) => scopeOfRun(run.id); // undefined: no scope
+const gate = createAgentPluginToolGate({ workspaceId, ports }, { scopeFor });
+```
+
+`scopeFor` is also an option of `registerInstalledAgentPluginTools`,
+`buildAgentPluginSearchRegistrations`, the connect dependencies, `registerAgentPluginExecutableTools`,
+`buildPluginContributionToolRegistrations` (`@jini-ai/plugins/host`) and
+`createHostedMcpConnectionGate` (`@jini-ai/mcp/federation/hosted`). A lookup or record that cannot be
+read refuses the call.
+
+Two places only work if the host's own callback reads the record, for example with
+`lifecycle.resolveAgentPluginActivation({ workspaceRoot, pluginId, pluginScope })`:
+
+- **contribution tools:** `isEnabled({ pluginId, pluginScope })`, which is `isActive` for executable tools;
+- **MCP:** `isPluginEnabled(pluginId, { pluginScope })`. The host's `assertConnectionUsable` must pass
+  `run` and `principal` on to the gate as its third argument. Connections stay shared between scopes.
+
+The connect dependencies' `isPluginEnabled` takes `pluginScope` the same way. For guidance, pass
+`pluginScope` to `resolveForEntry`'s `bindAutomaticGuidanceResolver`, and give background guide reads
+their scope explicitly.
+
+### Keeping hidden tools out of listings
+
+The gate refuses a call. To also leave the tools out of a list, search or describe, take the ids from
+`listToolIdsHiddenForScope` (`./lifecycle/host-tools`) and apply them in the catalog hook the host
+already has. A plain `tools.catalog` hides nothing.
+
+```ts
+const hidden = await listToolIdsHiddenForScope({ activations: lifecycle, workspaceRoot, pluginScope, sources, descriptors: registry.list() });
+
+// daemon host: tools.catalogFor, per run
+const catalogFor = ({ registry }) => catalogOf(registry.list().filter(tool => !hidden.has(tool.id)));
+
+// @jini-ai/registry: createScopedToolCatalog
+const resolveScope = () => ({ workspaceId, principalId, allowedToolIds: new Set(permittedIds.filter(id => !hidden.has(id))) });
+```
+
+`allowedToolIds` must still hold the guidance ids the scope may read. `createScopedToolCatalog` keys its
+cache on workspace, principal, `permissionVersion` and `registryRevision`, not on the ids: put the scope
+and its switches into `permissionVersion`, or leave it undefined so nothing is cached.
+
+### What a scope does not cover
+
+`listInstalledPlugins` (the disk inventory), MCP connection provisioning and probing, Agent Skills
+(`createSkillRefresher`, `registerInstalledSkillTools`), the plugin host's `listProviders`, site
+capability tools and widgets ignore scopes. For linked site and assistant plugins, a scope covers the
+assistant half only. Updating a plugin keeps its scope switches; uninstalling it clears them.
 
 ## Recipe-backed engineering plugins
 

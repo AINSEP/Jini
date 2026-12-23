@@ -1,3 +1,4 @@
+import { describeLoadError } from '../core/load-error.js';
 import type { RowMenuItem } from "../react/components/RowMenu/RowMenu.js";
 import { AdminApiError as ApiError, describeApiError as describeCoreApiError } from '@jini-ai/core/admin-runtime';
 import type { AdminFormDefinition, AdminFormField } from "./models.js";
@@ -155,7 +156,7 @@ export function visibleFormEditorError(params: {
   if (params.createError) return describeApiError(params.createError, params.saveFallback);
   if (params.statusError) return describeApiError(params.statusError, params.statusUpdateFallback);
   if (params.hasForm) return null;
-  return params.listError ? describeApiError(params.listError, params.loadFormFallback) : null;
+  return params.listError ? describeLoadError({ e: params.listError, fallback: params.loadFormFallback }) : null;
 }
 
 /**
@@ -186,7 +187,7 @@ export function formsListError(params: {
   if (deleteMessage) return deleteMessage;
   if (params.toggleError) return describeApiError(params.toggleError, params.statusUpdateFallback);
   if (params.hasForms) return null;
-  return params.listError ? describeApiError(params.listError, params.loadFormsFallback) : null;
+  return params.listError ? describeLoadError({ e: params.listError, fallback: params.loadFormsFallback }) : null;
 }
 
 /**

@@ -221,19 +221,19 @@ function ChatPaneAttachmentError({ error, t }: { error: Error; t: (key: string) 
 
 /** A send the server never accepted. Its text went back into the composer if that was still empty;
  * Retry sends it again either way (see `useChatPane`'s `retrySend`). */
-function ChatPaneSendError({ sendError, onRetry, t }: { sendError: Error | null; onRetry: () => void; t: (key: string) => string }): ReactNode {
+function ChatPaneSendError({ sendError, onRetry, t }: { sendError: Error | null; onRetry: (() => void) | undefined; t: (key: string) => string }): ReactNode {
   if (!sendError) return null;
   return (
     <div className="jini-chat-pane__error" role="alert">
       {t('Not sent:')} {sendError.message}{' '}
-      <button type="button" className="jini-chat-pane__error-action" onClick={onRetry}>{t('Retry')}</button>
+      {onRetry && <button type="button" className="jini-chat-pane__error-action" onClick={onRetry}>{t('Retry')}</button>}
     </div>
   );
 }
 
 interface ChatPaneStatusMessagesProps extends ChatPaneAvailabilityStatusProps {
   sendError: Error | null;
-  onRetrySend: () => void;
+  onRetrySend: (() => void) | undefined;
   attachmentError: Error | null;
   dropReadError: string | null;
   workingDirectoryError: Error | null;

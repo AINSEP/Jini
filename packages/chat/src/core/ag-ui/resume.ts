@@ -45,6 +45,8 @@ export function readConfirmationResume(
   return decision ? { decision: decision === 'cancelled' ? 'deny' : decision } : undefined;
 }
 
+export { APPROVAL_DELIVERY_UNKNOWN_CODE } from './approval-delivery.js';
+
 type Caps = { global: number; perScope: number };
 type PauseAddress = { ownerKey: string; threadId: string; parentRunId: string };
 export interface AgUiResumeRecord<State> extends PauseAddress {

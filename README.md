@@ -74,6 +74,8 @@ run lifecycle or `createAiTraceRecorder`. Await `telemetry.close()` at shutdown.
 SQLite records to `<dataDir>/traces/<appName>.sqlite` with 7-day and 50 MiB retention.
 Without the native driver, the host logs `OBSERVABILITY_SQLITE_UNAVAILABLE` once
 and continues with any supplied sinks. The route uses your usual origin policy.
+A plain `node:http` host uses `createBrowserObservabilityHandler({ path, observability, adapter })`
+and calls the result with `{ incoming, out }`.
 
 ```ts
 import { createBrowserObservabilityPort } from '@jini-ai/diagnostics/observability';

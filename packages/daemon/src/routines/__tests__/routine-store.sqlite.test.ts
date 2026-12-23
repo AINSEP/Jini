@@ -90,6 +90,19 @@ describe('durable routine storage', () => {
     expect(await f.store.get({ id: row.id })).toBeNull();
     expect((await f.store.listRuns({ routineId: row.id }, {})).items[0]?.conversationId).toBe('real-chat');
   });
+  it('erases a deleted routine and its run text once, and refuses while it is live or running', async () => {
+    const f = fixture(); const row = await f.store.create(draft, { creatorId: 'owner' });
+    f.persistence.insertRun({ run: run(row.id) }, { holderId: 'a', now: clock });
+    f.persistence.appendRunEntry!({ runId: 'run', level: 'info', text: 'Call Sam', createdAt: clock });
+    const erase = () => f.store.erase!({ routineIds: [row.id] });
+    await expect(erase()).rejects.toMatchObject({ apiError: { details: { liveRoutineIds: [row.id], activeRunIds: ['run'] } } });
+    f.persistence.updateRun({ id: 'run', patch: { status: 'succeeded', summary: 'Called Sam' } });
+    await f.store.delete({ id: row.id });
+    expect(await erase()).toEqual({ routines: 1, runs: 1, runEntries: 1, upcomingNotices: 0 });
+    expect(f.db.prepare('SELECT name,prompt FROM jini_routines').get()).toEqual({ name: '', prompt: '' });
+    expect((await f.store.getLatestRun({ routineId: row.id }))?.summary).toBeNull();
+    expect(await erase()).toEqual({ routines: 0, runs: 0, runEntries: 0, upcomingNotices: 0 });
+  });
   it('concurrent pause versus claim', async () => {
     const f = fixture(); const row = await f.store.create(draft, { creatorId: 'owner' });
     await f.store.setEnabled({ id: row.id, enabled: false }, { expectedRevision: 1 });
@@ -215,10 +228,14 @@ it('pages past tied start times by run id without repeating or losing runs', asy
   }
   const first = await store.listRuns({ routineId: id }, { limit: 2 });
   expect(first.items.map(({ id: runId }) => runId)).toEqual(['q-new', 'b-tie']);
-  expect(first.nextCursor).toBe(Buffer.from(JSON.stringify({ s: clock, i: 'b-tie' })).toString('base64url'));
+  expect(first.nextCursor).toBe(Buffer.from(JSON.stringify({ s: clock, i: 'b-tie', routine: id })).toString('base64url'));
   const last = await store.listRuns({ routineId: id }, { limit: 2, cursor: first.nextCursor });
   expect(last.items.map(({ id: runId }) => runId)).toEqual(['a-tie', 'z-old']);
   expect(last.nextCursor).toBeNull();
+  await expect(store.listRuns({ routineId: 'another-routine' }, { cursor: first.nextCursor }))
+    .rejects.toThrow('Invalid routine history cursor');
+  const legacy = Buffer.from(JSON.stringify({ s: clock, i: 'b-tie' })).toString('base64url');
+  await expect(store.listRuns({ routineId: id }, { limit: 2, cursor: legacy })).resolves.toEqual(last);
 });
 
 const cursorOf = (text: string) => Buffer.from(text).toString('base64url');

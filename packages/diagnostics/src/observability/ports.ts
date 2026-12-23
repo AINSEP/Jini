@@ -17,7 +17,8 @@ export interface TraceSpanPort {
  setAttribute(required: { name: string; value: string | number }): void;
  setStatus(required: { code: 'error'; description?: string }): void;
  addEvent(required: { name: string; attributes: Record<string, string | number> }): void;
- end(required: Record<string, never>): void;
+ /** `endTime` is epoch milliseconds, for work measured elsewhere; absent means now. */
+ end(required: { endTime?: number }): void;
 }
 /** Host-owned active-span storage (Node: AsyncLocalStorage). Without one, every span is a root. */
 export interface SpanScopePort {

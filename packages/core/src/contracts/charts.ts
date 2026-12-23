@@ -6,7 +6,12 @@ export { resourceMethods as chartMethods, resourcePort as chartPort } from '../p
 export type ChartKind = 'bar' | 'line' | 'pie' | (string & {});
 export type ChartValue = string | number | boolean | null | ChartValue[] | { [key: string]: ChartValue };
 
-interface ChartFormat { locale?: string | undefined; notation?: 'standard' | 'compact' | undefined }
+interface ChartFormat {
+  locale?: string | undefined;
+  notation?: 'standard' | 'compact' | undefined;
+  /** Most fraction digits a chart label shows (0 to 20). The data table keeps exact values. */
+  precision?: number | undefined;
+}
 interface ChartAxis { label?: string | undefined; format?: ChartFormat | undefined }
 
 /** Serializable, provider-neutral specification; kind admission belongs to each provider. */

@@ -10,7 +10,7 @@ const asset = (patch: Partial<MediaAsset> = {}): MediaAsset => ({
   caption: '', credit: '', createdAt: '2026-01-02T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', version: 1, byteSize: 2048, ...patch,
 });
 // Only originalUrl is read by the card; the rest of the port is never touched here.
-const api = { originalUrl: ({ id, version }: { id: string; version?: number }) => `/media/${id}?v=${version}` } as unknown as MediaApiPort;
+const api = { originalUrl: ({ id, version }: { id: string; version?: number }) => `/media/${id}?v=${version}`, trash: () => undefined } as unknown as MediaApiPort;
 const mount = (props: Partial<MediaCardProps> = {}) =>
   renderHook((p: Partial<MediaCardProps>) => useMediaCard({ item: asset(), api, ...p }), { initialProps: props });
 

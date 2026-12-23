@@ -310,3 +310,28 @@ test("await mode waits for a complete snapshot when the successful TTL expires",
   assert.equal(await read, "complete");
   assert.equal(await cache.read({}), "complete");
 });
+
+test("fresh callers during a running scan share one follow-up scan and get its result", async () => {
+  const first = deferred<string[]>();
+  const started = deferred<void>();
+  let calls = 0;
+  const cache = createCliProbeCache({ probeQueue: createCliProbeQueue(), initial: () => ["previous"], probe: async () => {
+    started.resolve();
+    return ++calls === 1 ? first.promise : ["after-the-call"];
+  } });
+  await cache.read({});
+  await started.promise;
+  const waiting = [cache.fresh({}), cache.fresh({})];
+  first.resolve(["before-the-call"]);
+  assert.deepEqual(await Promise.all(waiting), [["after-the-call"], ["after-the-call"]]);
+  assert.equal(calls, 2);
+});
+
+test("fresh rejects with its scan's error in both modes", async () => {
+  for (const mode of ["background", "await"] as const) {
+    const cache = createCliProbeCache({ probeQueue: createCliProbeQueue(), initial: () => ["previous"],
+      probe: async () => { throw new Error("made-up probe failure"); } }, { mode });
+    await assert.rejects(cache.fresh({}), /made-up probe failure/);
+    await cache.settled({});
+  }
+});

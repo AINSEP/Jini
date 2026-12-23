@@ -301,12 +301,12 @@ export interface SetFormDefinitionStatusRequired {
 /** Status changes preserve the row; deletion requires the separate trash lifecycle. */
 export async function setFormDefinitionStatus(
   required: SetFormDefinitionStatusRequired,
-  optional: FormWriteOptional = {}
+  optional: SetFormDefinitionStatusOptional = {}
 ): Promise<{ definition: FormDefinitionRecord }> {
   const { deps, input } = required;
   return saveFormDefinitionUpdate({
     deps, input, summary: `Set form definition '${input.formId}' status to '${input.status}'`,
-    edit: ({ existing }) => ({ definition: { ...existing, status: input.status }, expectedVersion: existing.version }),
+    edit: ({ existing }) => ({ definition: { ...existing, status: input.status }, expectedVersion: optional.expectedVersion ?? existing.version }),
   }, optional);
 }
 
@@ -315,6 +315,7 @@ export interface FormWriteOptional {
   outbox?: import("@jini-ai/core/contracts/events").OutboxPort | undefined;
 }
 export interface CreateFormDefinitionOptional extends FormWriteOptional { notify?: NotifyConfig | undefined; authoring?: FormAuthoringPort; }
+export interface SetFormDefinitionStatusOptional extends FormWriteOptional { expectedVersion?: number; }
 export interface UpdateFormDefinitionOptional extends FormWriteOptional { authoring?: FormAuthoringPort; expectedVersion?: number; }
 
 /** Authoring pre-reads are authorized once; the audited gateway replays that decision.

@@ -74,8 +74,24 @@ describe('OpenCode discovery provenance', () => {
     const def = AGENT_DEFS.find(row => row.id === 'opencode')!;
     const catalog = await def.discoverModels!({ context }, { deps: fake.deps });
     expect(catalog.configuredDefaultModel).toEqual({ id: 'effective/selected', source: 'config-file' });
-    expect(catalog.configuredProviders).toEqual([{ id: 'effective', source: 'config-file' }]);
+    // `previous` is not declared in settings, but the CLI lists a model from it.
+    expect(catalog.configuredProviders).toEqual([{ id: 'effective', source: 'config-file' }, { id: 'previous', source: 'cli' }]);
     expect(catalog.recentModel).toEqual({ id: 'previous/used', source: 'history' });
+  });
+
+  it('adds a provider only the model list knows, and drops it when the listing fails', async () => {
+    const fake = fakeDeps();
+    let broken = false;
+    fake.deps.process.run = async ({ args }) => {
+      if (args[0] === 'models' && broken) throw new Error('listing failed');
+      return { stdout: args[0] === 'models' ? 'from-env/model\n' : '{}', stderr: '' };
+    };
+    const def = AGENT_DEFS.find(row => row.id === 'opencode')!;
+    const listed = await def.discoverModels!({ context }, { deps: fake.deps });
+    expect(listed.configuredProviders).toEqual([{ id: 'from-env', source: 'cli' }]);
+    broken = true;
+    const failed = await def.discoverModels!({ context }, { deps: fake.deps, force: true });
+    expect(failed.configuredProviders).toEqual([]);
   });
 
   it('reports merged provider IDs independently of recent model history', async () => {
@@ -94,7 +110,7 @@ describe('OpenCode discovery provenance', () => {
     const catalog = await def.discoverModels!({ context: scope }, { deps: fake.deps });
     expect(commands).toEqual([['debug', 'config'], ['models']]);
     expect(catalog.configuredProviders).toEqual([
-      { id: 'inline', source: 'config-file' }, { id: 'merged', source: 'config-file' },
+      { id: 'inline', source: 'config-file' }, { id: 'merged', source: 'config-file' }, { id: 'previous', source: 'cli' },
     ]);
     expect(catalog.recentModel).toEqual({ id: 'previous/used', source: 'history' });
     expect(catalog.configuredDefaultModel).toBeUndefined();
@@ -319,6 +335,23 @@ describe('launch compatibility and cache recovery', () => {
     await expect(select('/approved.json', 'example/missing')).rejects.toThrow('model is unavailable');
     await expect(select('/other.json', 'example/free')).rejects.toThrow('provider is missing');
     await expect(select('/blocked.json', 'example/free')).rejects.toThrow('could not load the model catalog');
+  });
+
+  it('launches a listed OpenCode model from an expired list without waiting for the refresh', async () => {
+    const fake = fakeDeps();
+    const def = AGENT_DEFS.find(row => row.id === 'opencode')!;
+    let held: Promise<void> | undefined;
+    fake.deps.process.run = async ({ args }) => {
+      if (args[0] === 'models') await held;
+      return { stdout: 'example/free\n', stderr: '' };
+    };
+    const select = () => resolveModelForLaunch({ def, context: { ...context, model: 'example/free' } }, { deps: fake.deps });
+    await select();
+    fake.advance(MODEL_CATALOG_TTL_MS);
+    let release!: () => void;
+    held = new Promise<void>(resolve => { release = resolve; });
+    expect(await select()).toMatchObject({ model: 'example/free', catalog: { freshness: 'stale' } });
+    release();
   });
 
   it('passes an explicit unlisted custom model unchanged unless the definition disables custom models', async () => {

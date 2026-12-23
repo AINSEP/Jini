@@ -18,7 +18,7 @@
   --color-border: var(--jini-border);
   --color-input: var(--jini-border);
   --color-ring: var(--jini-primary);
-  --color-background: var(--jini-bg);
+  --color-background: var(--jini-ui-interactive-bg, var(--jini-bg));
   --color-foreground: var(--jini-text);
   --color-card: var(--jini-bg-panel);
   --color-card-foreground: var(--jini-text);

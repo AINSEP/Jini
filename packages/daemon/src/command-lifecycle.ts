@@ -175,18 +175,23 @@ export function createCommandLifecycle(deps: CommandLifecycleOptions) {
   };
 }
 
-export function commandApproval(binding: Preview) {
-  const { action, tool, targets, inputJson } = binding;
+export function commandApproval(binding: Preview, normalized: unknown = JSON.parse(binding.inputJson)) {
+  const { action, tool, targets } = binding;
   const facts = targets.map(({ kind, id, version }) => ({
     label: kind,
     value: `${id} (version ${version})`,
   }));
   // A redacted target identifier would make the approval ambiguous.
-  if (facts.some(({ label, value }) => redactValue({ value: label }) !== label || redactValue({ value }) !== value)) {
+  if (targets.some(({ kind, id, version }) => [kind, id, version].some(value => redactValue({ value }) !== value))
+      || facts.some(({ value }) => redactValue({ value }) !== value)) {
     throw new TypeError('Command targets cannot be represented in an approval.');
   }
+  for (const label of binding.trashLabels ?? []) {
+    const value = redactValue({ value: label });
+    facts.push({ label: 'Moves to Trash', value: typeof value === 'string' ? value : 'Item' });
+  }
   return {
-    input: redactValue({ value: JSON.parse(inputJson) }),
+    input: redactValue({ value: normalized }),
     presentation: {
       toolId: tool,
       title: action === 'undo' ? 'Undo command' : tool,

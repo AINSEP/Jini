@@ -18,6 +18,7 @@
  * also not encoded here — see `catalog.ts`'s `createLabCatalog()`, which carries all 18 of the real
  * "basic" catalog's components with their closed, per-type property schemas.
  */
+import { A2UI_RENDER_RECEIPT_ACTION } from './surface-properties.js';
 import { z } from 'zod/v3';
 
 /** `common_types.json#/$defs/ComponentId` — "The unique identifier for a component, used for both definitions and references within the same surface." */
@@ -129,7 +130,10 @@ export const CheckRuleSchema = z
  */
 export const AgentActionEventSchema = z
   .object({
-    name: z.string(),
+    // The receipt name is the renderer's own; content using it could forge a "drawn" report.
+    name: z.string().refine((name) => name !== A2UI_RENDER_RECEIPT_ACTION, {
+      message: `Action name "${A2UI_RENDER_RECEIPT_ACTION}" is reserved for render receipts (RESERVED_ACTION_NAME).`,
+    }),
     context: z.record(z.string(), DynamicValueSchema).optional(),
     wantResponse: z.boolean().optional(),
     responsePath: z.string().optional(),

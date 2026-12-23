@@ -30,7 +30,7 @@ function defaultPaletteBody(selectors: string[]): string {
   return rule?.body ?? '';
 }
 
-const SLOTS = ['1', '2', '3', '4', '5', '6'];
+const SLOTS = Array.from({ length: 14 }, (_, index) => String(index + 1));
 
 describe('default chart palette', () => {
   it('seats series 1 on the warm orange in light mode, not near-black', () => {
@@ -48,7 +48,7 @@ describe('default chart palette', () => {
   it.each([
     ['light', ['.jini-chart[data-chart-provider="plugin.recharts"]']],
     ['dark', ['[data-color-scheme="dark"] .jini-chart[data-chart-provider="plugin.recharts"]', '[data-theme="dark"] .jini-chart[data-chart-provider="plugin.recharts"]']],
-  ])('declares all six series slots in %s mode', (_mode, selectors) => {
+  ])('declares all fourteen series slots in %s mode', (_mode, selectors) => {
     const body = defaultPaletteBody(selectors);
     for (const slot of SLOTS) expect(body, `slot ${slot}`).toMatch(new RegExp(`--jini-chart-default-${slot}:\\s*oklch\\(`));
   });

@@ -10,7 +10,7 @@ export function useMediaLibraryQuery({ api }: { api: MediaApiPort }, { enabled =
   const query = useFetchQuery({ key: MEDIA_QUERY_KEYS.library, fetch }, { enabled });
   const loader = useCachedLoader({ key: MEDIA_QUERY_KEYS.library, fetch }, { staleTime: 0 });
   const uploadMutation = useFetchMutation({ run: ({ input }: { input: Parameters<MediaApiPort['upload']> }) => api.upload(...input) }, { invalidates: [MEDIA_QUERY_KEYS.root] });
-  const trashMutation = useFetchMutation({ run: ({ input }: { input: Parameters<MediaApiPort['trash']> }) => api.trash(...input) }, { invalidates: [MEDIA_QUERY_KEYS.root] });
+  const trashMutation = useFetchMutation({ run: ({ input }: { input: Parameters<NonNullable<MediaApiPort['trash']>> }) => api.trash!(...input) }, { invalidates: [MEDIA_QUERY_KEYS.root] });
   const deleteMutation = useFetchMutation({ run: ({ input }: { input: Parameters<MediaApiPort['delete']> }) => api.delete(...input) }, { invalidates: [MEDIA_QUERY_KEYS.root] });
   const updateMutation = useFetchMutation({ run: ({ input }: { input: Parameters<MediaApiPort['update']> }) => api.update(...input) }, { invalidates: [MEDIA_QUERY_KEYS.root] });
   const restoreMutation = useFetchMutation({ run: ({ input }: { input: Parameters<NonNullable<MediaApiPort['restore']>> }) => api.restore!(...input) }, { invalidates: [MEDIA_QUERY_KEYS.root] });
@@ -19,9 +19,9 @@ export function useMediaLibraryQuery({ api }: { api: MediaApiPort }, { enabled =
   current.current = { loader, uploadMutation, trashMutation, deleteMutation, updateMutation, restoreMutation, replaceMutation };
   const cachedApi = useMemo<MediaApiPort>(() => ({ ...api, list: () => current.current.loader.load(),
     upload: (...input) => current.current.uploadMutation.mutate({ input }),
-    trash: (...input) => current.current.trashMutation.mutate({ input }),
     delete: (...input) => current.current.deleteMutation.mutate({ input }),
     update: (...input) => current.current.updateMutation.mutate({ input }),
+    ...(api.trash ? { trash: (...input: Parameters<NonNullable<MediaApiPort['trash']>>) => current.current.trashMutation.mutate({ input }) } : {}),
     ...(api.restore ? { restore: (...input: Parameters<NonNullable<MediaApiPort['restore']>>) => current.current.restoreMutation.mutate({ input }) } : {}),
     ...(api.replace ? { replace: (...input: Parameters<NonNullable<MediaApiPort['replace']>>) => current.current.replaceMutation.mutate({ input }) } : {}),
   }), [api]);

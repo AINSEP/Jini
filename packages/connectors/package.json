@@ -18,14 +18,22 @@
       "./mcp": "node",
       "./folder": "node",
       "./tools": "universal",
-      "./react": "browser"
+      "./react": "browser",
+      "./samples/*": "universal",
+      "./react/styles.css": "browser"
     },
     "isolation": {
-      "shared": ["src/catalog"]
+      "shared": [
+        "src/catalog"
+      ]
     },
     "optionalPeerEntries": {
-      "@jini-ai/mcp": ["./mcp"],
-      "react": ["./react"]
+      "@jini-ai/mcp": [
+        "./mcp"
+      ],
+      "react": [
+        "./react"
+      ]
     },
     "optionalPeers": {
       "@jini-ai/mcp": "opt-in: federation-backed connector installs; import @jini-ai/connectors/mcp — @jini-ai/mcp is needed to connect listings to the hosted federation store. Install @jini-ai/mcp to enable this feature.",
@@ -33,7 +41,9 @@
     }
   },
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "**/*.css"
+  ],
   "exports": {
     "./ports": {
       "types": "./dist/ports/index.d.ts",
@@ -64,7 +74,9 @@
       "types": "./dist/react/index.d.ts",
       "import": "./dist/react/index.js",
       "default": "./dist/react/index.js"
-    }
+    },
+    "./react/styles.css": "./src/react/styles.css",
+    "./samples/*": "./samples/*"
   },
   "typesVersions": {
     "*": {
@@ -90,8 +102,9 @@
   },
   "files": [
     "dist",
+    "src/react/styles.css",
     "skills",
-    "connectors",
+    "samples",
     "README.md",
     "CHANGELOG.md",
     "LICENSE",
@@ -132,6 +145,8 @@
   "devDependencies": {
     "@jini-ai/core": "workspace:^",
     "@jini-ai/mcp": "workspace:^",
+    "@jini-ai/oauth": "workspace:^",
+    "@jini-ai/ui-kit": "workspace:^",
     "@testing-library/react": "^16.3.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",

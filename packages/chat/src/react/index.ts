@@ -9,7 +9,7 @@ export type { IconName } from './components/Icon.js';
 export { ChatSettingsDialog } from './components/ChatSettingsDialog.js';
 export { ChatSettingsSegmented } from './components/ChatSettingsSegmented.js';
 export { useChatSettingsDialog } from './components/ChatSettingsDialog.hooks.js';
-export type { ChatAlwaysOnPort, ChatHistoryCompactionPort, ChatPermissionsPort, ChatSettingsSection, ChatSettingsTab, ChatStopOnExitPort } from './components/ChatSettingsDialog.hooks.js';
+export type { ChatAlwaysOnPort, ChatHistoryCompactionPort, ChatMultipleAgentsPort, ChatPermissionsPort, ChatSettingsSection, ChatSettingsTab, ChatStopOnExitPort } from './components/ChatSettingsDialog.hooks.js';
 export { HISTORY_COMPACTION_INFO } from '../core/history-compaction.js';
 // ChatTransport is a framework-free port owned by chat/core. This compatibility re-export
 // preserves existing imports; new hosts should import the port from chat/core directly.
@@ -48,6 +48,7 @@ export type {
   ComposerDiscoveryOutcome,
   ComposerDiscoverySelection,
   ComposerPlusItem,
+  ComposerPlusRow,
   ComposerSlots,
   FilePreviewSlot,
   I18nAdapter,
@@ -103,6 +104,8 @@ export {
   CHAT_PANE_AGENT_TOOLS,
   ChatPane,
   createDaemonAttachmentUploader,
+  createDaemonChatPaneProps,
+  createDaemonRuntimeAccess,
   createMcpUiToolCaller,
   createMidRunMessagePoster,
   createTypedAnswerPoster,
@@ -127,6 +130,7 @@ export type {
   ChatPaneAgentToolAction,
   ChatPaneAttachmentUploadOptions,
   ChatPaneComposerHandle,
+  ChatPaneControlProp,
   ChatPaneProps,
   ChatPaneReadiness,
   ChatPaneReadinessReason,
@@ -136,6 +140,10 @@ export type {
   ChatPaneVariant,
   ChatPaneWorkingDirectoryAccess,
   CreateDaemonAttachmentUploaderOptions,
+  CreateDaemonChatPanePropsOptions,
+  DaemonChatPaneProps,
+  DaemonConnection,
+  DaemonRequestError,
   CreateMcpUiToolCallerOptions,
   CreateMidRunMessagePosterOptions,
   CreateTypedAnswerPosterOptions,
@@ -154,6 +162,9 @@ export type {
   UseChatPaneWorkingDirectoryOptions,
   UseChatPaneWorkingDirectoryResult,
 } from './features/chat-pane/index.js';
+
+export { availableMessageId } from './hooks/available-message-id.js';
+export { preparedQueueText } from './hooks/prepared-queue-text.js';
 
 export {
   useRunStream,
@@ -313,6 +324,8 @@ export type { TodoCardProps } from './components/TodoCard.js';
 export { ConversationList, defaultConversationListHooks } from './components/ConversationList.js';
 export { ConversationTitle, ConversationTitleEditor } from './components/ConversationTitleEditor.js';
 export type { ConversationTitleProps, ConversationTitleEditorProps } from './components/ConversationTitleEditor.js';
+export { ChatDockHeader } from './components/ChatDockHeader.js';
+export type { ChatDockHeaderProps } from './components/ChatDockHeader.js';
 export type { ConversationListProps, ConversationListItem, ConversationCreationActions } from './components/ConversationList.js';
 /**
  * The conversation an operator last had open, per caller identity — so a host's switcher lands
@@ -377,6 +390,7 @@ export type {
 } from '../embed-widget/browser/frontend-session-bridge.js';
 
 export { createBrowserComposerHistoryStorage } from './hooks/composer-history-storage.js';
+export { createBrowserChatQueueStorage, type ChatQueueStoragePort } from './features/chat-pane/hooks/queue-storage.js';
 export type { ComposerHistoryStoragePort } from '../core/composer-history.js';
 
 // ChatPane consumers share the same redaction and draft/preview state owners.
@@ -410,7 +424,9 @@ export type { SurfaceRecoveryInfo } from '../core/surface-recovery.js';
 // Hosts bind the rich-surface implementations (MCP-UI iframe host, interactive registry, WebMCP probe) once, at the React root.
 export { ChatSurfacesProvider, useChatSurfaces, McpUiHost } from './surfaces.js';
 export type {
+  ChatChartDrawOutcome,
   ChatSurfaces,
+  ExpectChartDraw,
   McpUiHostProps,
   ChatSurfaceComponentEntry,
   ChatSurfaceRegistry,

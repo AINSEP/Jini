@@ -134,6 +134,11 @@ export interface AgentRuntimeStrategies {
   };
   /** Merges a run-scoped HTTP MCP endpoint into the spawn env's config document (`envVar` names it, from `mcpDelivery`); absent: the spawn env is kept. */
   readonly httpMcpEnv?: (required: { env: NodeJS.ProcessEnv; endpoint: { readonly url: string; readonly token: string }; envVar: string; serverName: string }) => NodeJS.ProcessEnv;
+  /** For a CLI that asks only where its config says so: the env with `ask` rules for the person's own MCP servers,
+   * keeping every rule already there, plus those servers. Undefined when its config can not be read. */
+  readonly personalApproval?: (required: { env: NodeJS.ProcessEnv; cwd: string | undefined; hostServerName: string }) => Promise<{
+    readonly env: NodeJS.ProcessEnv; readonly servers: readonly { readonly serverName: string; readonly toolPrefix: string }[];
+  } | undefined>;
   /** The definition's declared protection for explicit local access. */
   readonly localAccessProtection?: NonNullable<RuntimeAgentDef['localAccessProtection']>;
   /** The CLI's private filesystem policy hooks around a folder-limited launch: acquire a runtime temp, degrade when the
@@ -262,7 +267,7 @@ export interface AgentRuntimePort {
   readonly streams: {
     claude(required: { onEvent: AgentStreamSink }, optional?: { costBasis?: 'session' | 'run'; nowMs?: () => number }): AgentStreamHandler;
     qoder(required: { onEvent: AgentStreamSink }): AgentStreamHandler;
-    jsonEvents(required: { kind: string; onEvent: AgentStreamSink }, optional?: { startupTrace?: StartupTrace | undefined }): AgentStreamHandler;
+    jsonEvents(required: { kind: string; onEvent: AgentStreamSink }, optional?: { startupTrace?: StartupTrace | undefined; resumedSession?: boolean | undefined }): AgentStreamHandler;
   };
   readonly failures: {
     startupMessage(required: { stage: string; error: unknown }, optional?: { exactSecrets?: readonly string[]; notice?: string }): string;

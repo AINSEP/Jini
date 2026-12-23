@@ -58,6 +58,14 @@ describe("renderGallery", () => {
       + '<figure class="jini-gallery-item" data-jini-alt-missing="true"><img alt="" data-m="{"alt":""}"></figure></div>');
   });
 
+  it("shows the library caption only for a media item that has none of its own", () => {
+    const media = { a: { alt: "A", caption: "library" }, b: { alt: "B", caption: "library" } };
+    const html = renderGallery({ config: { mode: "media", items: [{ slug: "a" }, { slug: "b", caption: "own" }] }, media, renderImage });
+    expect(html).toContain("<figcaption>library</figcaption>");
+    expect(html).toContain("<figcaption>own</figcaption>");
+    expect(renderGallery({ config: { images: [{ mediaId: "a" }], layout: "grid" }, media, renderImage })).not.toContain("figcaption");
+  });
+
   it("treats a non-record media argument as no records", () => {
     expect(body(renderGallery({ config: { mode: "media", items: [{ slug: "s1" }] }, media: [{ alt: "x" }], renderImage })))
       .toBe('<div class="jini-gallery jini-gallery-single" role="region" aria-label="Media" style="--jini-gallery-columns:3"></div>');

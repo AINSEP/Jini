@@ -16,6 +16,7 @@ import { reportUnknownFilesystemCapability } from './event-cleanup.js';
 import type { ConfirmedAgentLaunchResolution } from './launch-admission.js';
 import { mcpDeliveryDep } from './launch-mcp.js';
 import { writeMcpJsonIfNeeded } from './mcp-bridge.js';
+import { takesSingleTurn } from './live-chat/single-turn.js';
 import { JINI_MCP_SERVER_KEY } from './mcp-json-file.js';
 import { prepareRunHomeIfNeeded } from './run-home.js';
 import { prepareStagedConfigDirIfNeeded, withStagedConfigDir, type StagedConfigDir } from './staged-config-dir.js';
@@ -90,13 +91,19 @@ function localFullRefusalMessage({ refusal, displayName }: { refusal: LocalFullR
   return `${text[refusal]} [FILESYSTEM_POLICY_UNSUPPORTED:${refusal}]`;
 }
 
+/** A kept chat process, or a single turn that has to ask before personal tools. */
+function mayStartLive(scope: ExecutorScope, input: MutableRunInput, def: RuntimeAgentDef) {
+  if (input.liveChat && scope.warm?.enabled(input.liveChat)) return true;
+  return !!scope.warm && takesSingleTurn({ scope, def });
+}
+
 async function prepareOwnerScratch({ scope, input, def, spawnEnv }: { scope: ExecutorScope;
   input: MutableRunInput; def: RuntimeAgentDef; spawnEnv: NodeJS.ProcessEnv;
 }): Promise<void> {
   // Only a gated peer transport uses the owner marker in private scratch.
   if (def.liveChat?.peerTurns === 'record-only') return;
   // The owner gate needs private scratch even for a host without a folder policy.
-  if (!(input.liveChat && scope.warm?.enabled(input.liveChat) && scope.agentRuntime.strategies.for({ def }).liveChatLaunch)) return;
+  if (!mayStartLive(scope, input, def) || !scope.agentRuntime.strategies.for({ def }).liveChatLaunch) return;
   const runtimeTemps: string[] = [];
   scope.filesystemTemps.set(input.runId, runtimeTemps);
   try {
@@ -444,10 +451,27 @@ export async function stageLaunchConfiguration({ scope, prepared }: { scope: Exe
     def, mcpHome, preparedRunHome: resources.preparedRunHome, preparedConfigDir: resources.preparedConfigDir, preparedSystemPromptOverlayFile: resources.preparedSystemPromptOverlayFile, systemPromptEnvOverrides: overlayDelivery.envOverrides, envContent: boundStrategies.envContent, instructionsDocument: boundStrategies.instructionsDocument,
   }, {}));
 
-  return { baseArgs, childEnv };
+  return { baseArgs, ...await withPersonalApproval({ scope, input, def, env: childEnv }) };
 }
 
-export async function prepareLaunchInvocation({ scope, prepared, baseArgs, childEnv }: { scope: ExecutorScope; prepared: PreparedLaunch; baseArgs: string[]; childEnv: NodeJS.ProcessEnv }, _optional: NoOptions = {}): Promise<StagedLaunch> {
+/** The spawn env with any ask rules for the person's own servers, and those servers. */
+async function withPersonalApproval(launch: Parameters<typeof personalApprovalFor>[0]) {
+  const personal = await personalApprovalFor(launch);
+  return { childEnv: personal?.env ?? launch.env, personalServers: personal?.servers };
+}
+
+/** The CLI's own ask rules, when this run can put a card in front of a call over ACP. */
+async function personalApprovalFor({ scope, input, def, env }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef; env: NodeJS.ProcessEnv }) {
+  if (!scope.options.personalToolApproval) return;
+  const { personalApproval } = scope.agentRuntime.strategies.for({ def });
+  if (!personalApproval) return;
+  // Isolated runs load none of the person's servers.
+  if (personalMcpExplicitlyOff(input) || input.cliIsolation === 'app') return;
+  if (def.streamFormat !== 'acp-json-rpc' && !mayStartLive(scope, input, def)) return;
+  return personalApproval({ env, cwd: input.cwd, hostServerName: JINI_MCP_SERVER_KEY });
+}
+
+export async function prepareLaunchInvocation({ scope, prepared, baseArgs, childEnv, personalServers }: { scope: ExecutorScope; prepared: PreparedLaunch; baseArgs: string[]; childEnv: NodeJS.ProcessEnv; personalServers?: StagedLaunch['personalServers'] }, _optional: NoOptions = {}): Promise<StagedLaunch> {
   const { admitted: { input, def, launch, overlay: { overlayDelivery, composePrompt } }, lock: { releaseStagedResources } } = prepared;
 
   // Argv prompt variants are fitted here, after the single `buildArgs` call and its staging: only
@@ -469,5 +493,5 @@ export async function prepareLaunchInvocation({ scope, prepared, baseArgs, child
   // before spawn; a refusal releases staging and fails here, so no process ever starts.
   await confirmArgvPromptSelection({ runId: input.runId, def, variants: input.argvPromptVariants, selectedId, releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn });
 
-  return { prepared, childEnv, invocation };
+  return { prepared, childEnv, invocation, personalServers };
 }

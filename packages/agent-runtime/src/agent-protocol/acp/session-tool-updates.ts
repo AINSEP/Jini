@@ -3,6 +3,7 @@ import { createDsmlArtifactTextSuppressor } from './text-suppression.js';
 import type { UnknownRecord } from './types.js';
 import { isAcpCompletedStatus, isAcpTerminalFailureStatus, acpToolCallId, isAcpArtifactWriteLabel, isAcpArtifactWriteUpdate, acpArtifactWritePath } from './updates.js';
 import { type AcpSessionState, type AcpSessionEffects } from './session-types.js';
+import { mirrorNativeToolEvent } from './session-native-tools.js';
 // Mirror artifact-write tool calls into the daemon's canonical
 // tool_use/tool_result event shape so a run-artifacts scanner can see
 // ACP file writes. Without this, an ACP agent that emits only
@@ -35,14 +36,8 @@ export function mirrorArtifactWriteToolEvent({
   update: UnknownRecord;
   toolCallId: string | null;
 }, _optional: Record<string, never> = {}): void {
-  if (!toolCallId) return;
-  const isWriteCall = isAcpArtifactWriteLabel({ update }) || state.acpArtifactWriteToolCallIds.has(toolCallId);
-  if (!isWriteCall) return;
-  let st = state.acpArtifactRunEventState.get(toolCallId);
-  if (!st) {
-    st = { path: null, emitted: false };
-    state.acpArtifactRunEventState.set(toolCallId, st);
-  }
+  if (!toolCallId || !isMirroredWriteCall({ state, update, toolCallId })) return;
+  const st = artifactRunEventState({ state, toolCallId });
   if (!st.path) st.path = acpArtifactWritePath({ update });
   const failed = isAcpTerminalFailureStatus({ update });
   const shouldEmit = !st.emitted && (failed || isAcpCompletedStatus({ update }));
@@ -56,6 +51,21 @@ export function mirrorArtifactWriteToolEvent({
   } });
   effects.send({ event: 'agent', payload: { type: 'tool_result', toolUseId: toolCallId, isError: failed } });
   state.emittedConcreteToolEvent = true;
+}
+
+function isMirroredWriteCall({ state, update, toolCallId }: { state: AcpSessionState; update: UnknownRecord; toolCallId: string }): boolean {
+  // A call already announced as the agent's own tool stays with that mirror to its end.
+  if (state.acpNativeToolCalls.get(toolCallId)?.started) return false;
+  return isAcpArtifactWriteLabel({ update }) || state.acpArtifactWriteToolCallIds.has(toolCallId);
+}
+
+/** What is known so far about one write call, created on its first frame. */
+function artifactRunEventState({ state, toolCallId }: { state: AcpSessionState; toolCallId: string }) {
+  const known = state.acpArtifactRunEventState.get(toolCallId);
+  if (known) return known;
+  const created = { path: null, emitted: false };
+  state.acpArtifactRunEventState.set(toolCallId, created);
+  return created;
 }
 
 function artifactWriteFilePath({ path, toolCallId }: { path: string | null; toolCallId: string }, _optional: Record<string, never> = {}): string { return path ?? toolCallId; }
@@ -87,6 +97,13 @@ export function updateDsmlSuppressorForToolCall({
   clearDsmlArtifactSuppression({ state });
 }
 
+/** Keeps a call's arguments for its permission request. A `pending` frame can carry an empty
+ * placeholder while the model is still writing them, so it is not evidence of what will run. */
+function recordToolCallInput({ state, update, toolCallId }: { state: AcpSessionState; update: UnknownRecord; toolCallId: string | null }): void {
+  if (!toolCallId || update.status === 'pending' || update.rawInput === undefined) return;
+  state.toolCallInputs.set(toolCallId, update.rawInput);
+}
+
 /** Translates a `tool_call` / `tool_call_update` update: tracks it as real turn output, mirrors artifact writes, and manages DSML suppressor arming. */
 export function handleToolCallUpdate({
   state,
@@ -105,6 +122,8 @@ export function handleToolCallUpdate({
   if (toolCallId && isAcpArtifactWriteLabel({ update })) {
     state.acpArtifactWriteToolCallIds.add(toolCallId);
   }
+  recordToolCallInput({ state, update, toolCallId });
   mirrorArtifactWriteToolEvent({ state, effects, update, toolCallId });
+  mirrorNativeToolEvent({ state, effects, update, toolCallId });
   updateDsmlSuppressorForToolCall({ state, update, toolCallId });
 }

@@ -1,11 +1,14 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import express, { type Express } from 'express';
 import { z } from 'zod';
-import { browserObservabilityBatchBytes, browserObservabilityBatchSize, type AgentRunTrackingOptions, type AgentRunTrackingOutcome, type ObservabilityPort } from '@jini-ai/core/contracts/observability';
-import { ok, type RouteHostContext } from '@jini-ai/core/contracts/server';
+import { browserObservabilityBatchBytes, browserObservabilityBatchSize, recordFinishedOperation, type AgentRunTrackingOptions, type AgentRunTrackingOutcome, type ObservabilityPort } from '@jini-ai/core/contracts/observability';
+import { jsonRoute, ok, type JsonRouteSpec, type RouteHostContext } from '@jini-ai/core/contracts/server';
 import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import { redactSecrets } from '@jini-ai/core/redaction';
 import { mountJsonRoute } from './adapter.js';
+import { finishedOperation } from './browser-observability-finished.js';
+import { reportRouteInternalError } from './internal-error.js';
+import { createNodeDispatcher, type NodeDispatcher } from './node-bridge.js';
 
 const redact = (input: string) => redactSecrets({ input });
 const label = z.string().max(256).transform(redact);
@@ -13,27 +16,47 @@ const attributes = z.record(z.string().regex(/^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$/), 
   .transform(value => Object.fromEntries(Object.entries(value).filter(([key]) => redact(key) === key)));
 const number = z.number().optional();
 const optionalLabel = label.optional();
+const MAX_DURATION_MS = 60 * 60 * 1000;
+const MAX_CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
+/** A page's clock can be wrong. A start more than a day from the server's time is replaced by it, so
+ * one bad clock cannot hide a row from time filters or make it outlive retention. */
+const timingShape = z.object({
+  startedAt: z.number().finite().min(0).transform(value => (Math.abs(value - Date.now()) > MAX_CLOCK_SKEW_MS ? Date.now() : value)),
+  durationMs: z.number().finite().min(0).transform(value => Math.min(value, MAX_DURATION_MS)),
+});
+// Optional so that a page loaded before this field existed keeps working.
+const timing = timingShape.optional();
 const events = z.array(z.discriminatedUnion('type', [
   z.object({
     type: z.literal('operation'),
     input: z.object({ name: label, attributes, traceparent: label.optional() }),
     outcome: z.object({ outcome: label, failed: z.boolean(), attributes }),
+    timing,
+  }),
+  z.object({
+    type: z.literal('finished'),
+    input: z.object({ kind: z.string().regex(/^[a-z][a-z0-9_.-]{0,63}$/), name: label, attributes, traceparent: label.optional() }),
+    outcome: z.object({ outcome: label, failed: z.boolean() }),
+    timing: timingShape,
   }),
   z.object({
     type: z.literal('request'),
     input: z.object({ method: label, path: label }),
     outcome: z.object({ statusCode: z.number().int(), routePattern: label }),
     requestId: label.optional(),
+    timing,
   }),
   z.object({
     type: z.literal('db'),
     input: z.object({ system: label }),
     outcome: z.object({ operation: label, table: optionalLabel, error: optionalLabel }),
+    timing,
   }),
   z.object({
     type: z.literal('outbound'),
     input: z.object({ method: label, url: label }),
     outcome: z.object({ statusCode: number, error: optionalLabel }),
+    timing,
   }),
   z.object({
     type: z.literal('agent'),
@@ -44,6 +67,7 @@ const events = z.array(z.discriminatedUnion('type', [
       error: optionalLabel,
       usage: z.object({ inputTokens: number, outputTokens: number, costUsd: number }).optional(),
     }),
+    timing,
   }),
   z.object({
     type: z.literal('error'),
@@ -113,7 +137,19 @@ function deliverRequest(port: ObservabilityPort, event: EventOf<'request'>): voi
   port.trackRequest(event.input, event.requestId === undefined ? {} : { requestId: event.requestId }).end(event.outcome);
 }
 
+type UntimedEvent = Exclude<Event, { type: 'error' | 'finished' }>;
+
 function deliver(port: ObservabilityPort, event: Exclude<Event, { type: 'error' }>) {
+  // Calling a tracker's start and end here would time the delivery, not the work the page measured.
+  if (event.type !== 'metric' && event.timing) {
+    recordFinishedOperation({ port, operation: finishedOperation({ event, timing: event.timing }) });
+    return;
+  }
+  return deliverUntimed(port, event as UntimedEvent);
+}
+
+/** A page from before timings were sent: the event is stored as before, with no real duration. */
+function deliverUntimed(port: ObservabilityPort, event: UntimedEvent) {
   switch (event.type) {
     case 'operation': deliverOperation(port, event); break;
     case 'request': deliverRequest(port, event); break;
@@ -132,32 +168,55 @@ function deliver(port: ObservabilityPort, event: Exclude<Event, { type: 'error' 
   }
 }
 
+interface IngressAnswer {
+  accepted: number;
+  receipts: BrowserErrorReceipt[];
+}
+
+/** The one route both mounts serve, so their validation, guard and delivery cannot drift apart. */
+function ingressSpec({ path, observability }: { path: string; observability: ObservabilityPort }): Omit<JsonRouteSpec<Event[], IngressAnswer, object>, 'ports'> {
+  return {
+    method: 'post', path, requireSameOrigin: true, maxBodyBytes: browserObservabilityBatchBytes,
+    parse: ({ body }) => {
+      const batch = events.safeParse(body);
+      // Refuse a malformed batch before recording any of its events.
+      if (!batch.success) return { ok: false, error: { code: 'OBSERVABILITY_INVALID_BATCH', message: 'Expected a bounded batch of browser observability events.' } };
+      return ok({ value: batch.data });
+    },
+    handle: async ({ input }) => {
+      const receipts: BrowserErrorReceipt[] = [];
+      for (const event of input) {
+        if (event.type !== 'error') await deliver(observability, event);
+        else {
+          const receipt = await deliverError(observability, event);
+          if (receipt) receipts.push(receipt);
+        }
+      }
+      // Receipts follow the order of the batch's error events.
+      return ok({ value: { accepted: input.length, receipts } });
+    },
+  };
+}
+
 /** Mounts the browser port's ingress with the usual HTTP route policy and a bounded body. */
 export function registerBrowserObservabilityRoute(
   { app, path, observability, adapter }: { app: Express; path: string; observability: ObservabilityPort; adapter: RouteHostContext },
 ): void {
-  mountJsonRoute({
-    app, deps: {}, adapter,
-    spec: {
-      method: 'post', path, requireSameOrigin: true, maxBodyBytes: browserObservabilityBatchBytes,
-      parse: ({ body }) => {
-        const batch = events.safeParse(body);
-        // Refuse a malformed batch before recording any of its events.
-        if (!batch.success) return { ok: false, error: { code: 'OBSERVABILITY_INVALID_BATCH', message: 'Expected a bounded batch of browser observability events.' } };
-        return ok({ value: batch.data });
-      },
-      handle: async ({ input }) => {
-        const receipts: BrowserErrorReceipt[] = [];
-        for (const event of input) {
-          if (event.type !== 'error') await deliver(observability, event);
-          else {
-            const receipt = await deliverError(observability, event);
-            if (receipt) receipts.push(receipt);
-          }
-        }
-        // Receipts follow the order of the batch's error events.
-        return ok({ value: { accepted: input.length, receipts } });
-      },
-    },
-  }, { bodyParsers: [express.json({ limit: browserObservabilityBatchBytes })] });
+  mountJsonRoute(
+    { app, deps: {}, adapter, spec: ingressSpec({ path, observability }) },
+    { bodyParsers: [express.json({ limit: browserObservabilityBatchBytes })] },
+  );
+}
+
+/**
+ * The same ingress for a plain `node:http` server: call the result with each request and response.
+ * A request for another route goes to `next` when given, else it is answered 404.
+ */
+export function createBrowserObservabilityHandler(
+  { path, observability, adapter }: { path: string; observability: ObservabilityPort; adapter: RouteHostContext },
+): NodeDispatcher['handle'] {
+  const dispatcher = createNodeDispatcher({}, adapter.errors ? { reporter: adapter.errors.reporter } : {});
+  const route = jsonRoute({ spec: ingressSpec({ path, observability }), deps: {}, reportInternalError: reportRouteInternalError }, { host: adapter });
+  dispatcher.server.route({ ...route, maxBodyBytes: browserObservabilityBatchBytes });
+  return dispatcher.handle;
 }

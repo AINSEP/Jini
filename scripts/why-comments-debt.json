@@ -3012,6 +3012,22 @@
     {
       "id": "d3fd8719edaa",
       "reason": "Obsolete behaviour: explained why a journal row is not marked after a boot restore, which no longer happens. The kept parts (audit list, run at open) are in the new doc. Was packages/db/src/data-modules/migration-recovery.ts."
+    },
+    {
+      "id": "ff68b2fe0d1b",
+      "reason": "Rewritten in place: purge no longer always requires a trashed asset, because trash is now optional on the port."
+    },
+    {
+      "id": "4a431c568e59",
+      "reason": "Moved and reworded: the run caller local is now CALLER_LOCAL in packages/daemon/src/http/auth-gate.ts, which carries its own why-comment."
+    },
+    {
+      "id": "5b1dcd0cd062",
+      "reason": "Reworded in place: the list-view hooks are no longer opaque, because KitConversationListHooks now matches the switcher's real type. The comment on the same field keeps that they are forwarded untouched, never called by the admin kit, and that absent means the host component's defaults."
+    },
+    {
+      "id": "3e198123d58e",
+      "reason": "Reworded in place: KitConversationListHooks is a real type now, so calling it opaque would be false. The comment above the type states the current contract."
     }
   ]
 }

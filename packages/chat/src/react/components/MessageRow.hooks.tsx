@@ -30,7 +30,7 @@ function answerRenderProps({ answeredCards, slot, answerText }: {
 
 type AssistantRendererInputs = {
   message: ChatMessage; rows: ToolTimelineRow[]; runStreaming: boolean; runSucceeded: boolean;
-  projectFileNames: MessageRowProps['projectFileNames']; onRequestOpenFile: MessageRowProps['onRequestOpenFile']; toolCallDisplay: ToolCallDisplay;
+  projectFileNames: MessageRowProps['projectFileNames']; onRequestOpenFile: MessageRowProps['onRequestOpenFile']; onRetryToolCall?: MessageRowProps['onRetryToolCall']; toolCallDisplay: ToolCallDisplay;
   registry: ExtEventRendererRegistry; answeredCards: AnsweredCards; runInProgress: boolean; awaitingAnswer: boolean;
   questionFormInteractive: boolean; questionFormSubmittedAnswers: MessageRowProps['questionFormSubmittedAnswers']; onQuestionFormSubmit: MessageRowProps['onQuestionFormSubmit'];
   usage: ReturnType<typeof usageLayout>; showUsageLine: boolean; showUsageTotal: boolean; lastFinishedReply: number;
@@ -93,8 +93,8 @@ export function useAssistantMessageRenderers(input: AssistantRendererInputs, log
 }
 
 function createToolRenderer({
-  rows, runStreaming, runSucceeded, projectFileNames, onRequestOpenFile, toolCallDisplay,
-}: Pick<AssistantRendererInputs, 'rows' | 'runStreaming' | 'runSucceeded' | 'projectFileNames' | 'onRequestOpenFile' | 'toolCallDisplay'>,
+  message, rows, runStreaming, runSucceeded, projectFileNames, onRequestOpenFile, onRetryToolCall, toolCallDisplay,
+}: Pick<AssistantRendererInputs, 'message' | 'rows' | 'runStreaming' | 'runSucceeded' | 'projectFileNames' | 'onRequestOpenFile' | 'onRetryToolCall' | 'toolCallDisplay'>,
 { report }: RendererLogging = {}): RenderTools {
   const retriedRows = retriedToolRowIds({ rows });
   const renderToolCard = (row: ToolTimelineRow) => (
@@ -107,6 +107,7 @@ function createToolRenderer({
       runSucceeded={runSucceeded}
       {...(projectFileNames !== undefined ? { projectFileNames } : {})}
       {...(onRequestOpenFile !== undefined ? { onRequestOpenFile } : {})}
+      {...(onRetryToolCall ? { onRetry: () => onRetryToolCall({ messageId: message.id, toolUseId: row.use.id, toolName: row.use.name }) } : {})}
     />
   );
 
@@ -183,6 +184,7 @@ function createSectionRenderer({
   input: Pick<AssistantRendererInputs, 'message' | 'footerUsage' | 'showUsageTotal' | 'terminalNotice' | 'pending' | 'runInProgress' | 'runStreaming' | 'runSending' | 'sendingLabel' | 'visibleContent' | 'answeredCards' | 'fallback' | 'AssistantMessageFooter' | 'renderMessageActions' | 'onFork'>;
   renderers: Pick<AssistantMessageRenderers, 'renderBlock' | 'renderExtGroup'> & { renderTextSegments: RenderTextSegments; renderTools: RenderTools };
 }): AssistantMessageRenderers['renderAssistantSection'] {
+  const finished = !pending && !runInProgress;
   // The live footer follows the run as transcript sections split; its clock must not remount.
   return ({ section, key, footer }) => (
     <div
@@ -190,6 +192,7 @@ function createSectionRenderer({
       className="jini-message jini-message-assistant"
       data-message-id={message.id}
       data-run-status={message.runStatus}
+      data-finished={footer && finished ? true : undefined}
       data-agent-element={`chat-message-${message.id}`}
       data-agent-role="region"
       data-agent-label="A reply from the assistant"

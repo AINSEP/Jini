@@ -16,7 +16,7 @@ it('renders each turn\'s own cost and the running total as of that turn, identic
     { id: 'c', role: 'assistant', agentId: 'pi', content: 'third', runStatus: 'succeeded',
       events: [{ kind: 'usage', costUsd: 0.25 }] },
   ];
-  const expected = ['●Done · $2.05 · total $2.05', '●Done · $0.45 · total $2.50', '●Done · $0.25 · total $2.75'];
+  const expected = ['●Done · $2.05', '●Done · $0.45 · total $2.50', '●Done · $0.25 · total $2.75'];
   const view = render(<MessageList messages={messages} />);
   expect([...view.container.querySelectorAll('.jini-message-usage')].map(row => row.textContent)).toEqual(expected);
   expect(view.container.querySelector('[data-message-id="b"] .jini-message-usage')).toHaveAttribute('title', '999 output tokens');
@@ -29,9 +29,10 @@ it('adds unrounded charges before rounding the displayed conversation total', ()
   const messages: ChatMessage[] = ['a', 'b'].map(id => ({ id, role: 'assistant', content: id,
     events: [{ kind: 'usage', costUsd: 0.004 }] }));
   const usage = conversationUsage({ messages });
+  expect(usage.get('b')?.totalCostUsd).toBe(0.008);
   const view = render(<>{messages.map(message => <MessageRow key={message.id} message={message} usageSummary={usage.get(message.id)!} />)}</>);
   expect([...view.container.querySelectorAll('.jini-message-usage')].map(row => row.textContent)).toEqual([
-    '●Done · $0.01 · total $0.01', '●Done · $0.01 · total $0.01',
+    '●Done · $0.01', '●Done · $0.01',
   ]);
 });
 
@@ -49,7 +50,7 @@ it('keeps each finished turn\'s Done line under its own reply while the next tur
   ];
   const view = render(<MessageList messages={messages} isStreaming />);
   const line = (id: string) => view.container.querySelector(`[data-message-id="${id}"] .jini-message-usage`);
-  expect(line('a1')?.textContent).toBe('●Done · 16s · $0.39 · total $0.39');
+  expect(line('a1')?.textContent).toBe('●Done · 16s · $0.39');
   expect(line('a2')?.textContent).toBe('●Done · 3s · $3.56 · total $3.95');
   expect(line('a3')).toBeNull();
   const liveTools = view.container.querySelector('[data-message-id="a3"] .jini-message-tools')!;
@@ -62,7 +63,7 @@ it('keeps each finished turn\'s Done line under its own reply while the next tur
     expect(own.compareDocumentPosition(liveTools) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   }
   view.rerender(<MessageList messages={[...messages.slice(0, -1), { ...running, runStatus: 'succeeded' }]} />);
-  expect(line('a1')?.textContent).toBe('●Done · 16s · $0.39 · total $0.39');
+  expect(line('a1')?.textContent).toBe('●Done · 16s · $0.39');
   expect(line('a2')?.textContent).toBe('●Done · 3s · $3.56 · total $3.95');
   expect(line('a3')?.textContent).toBe('●Done · $0.10 · total $4.05');
 });

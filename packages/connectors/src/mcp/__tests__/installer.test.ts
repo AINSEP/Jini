@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { VaultKind, VaultMetaParsers, VaultRecord, VaultRepoPort } from '@jini-ai/core/contracts/vault';
 import type { ExternalMcpOAuthService } from '@jini-ai/core/contracts/site/api-connections-hosted-mcp';
+import { discoverProtectedResourceMetadata } from '@jini-ai/oauth';
 import { InMemoryExternalMcpServerRepo } from '@jini-ai/mcp/federation/hosted';
 import type { HostedMcpStorePorts } from '@jini-ai/mcp/federation/hosted';
 import { createConnectorToolHandlers } from '../../tools/handlers.js';
@@ -8,6 +9,7 @@ import { ConnectorError } from '../../core/errors.js';
 import type { ConnectorListing } from '../../ports/index.js';
 import { connectorStoreAuthFields, connectorStoreInput, createMcpFederationInstaller, matchesConnectorTarget } from '../installer.js';
 import type { McpFederationInstallerDeps } from '../installer.js';
+import type { ConnectorStore, ConnectorStoreRow } from '../store.js';
 
 const WORKSPACE = 'ws-connectors';
 const NOW = '2030-01-01T00:00:00.000Z';
@@ -169,12 +171,27 @@ function localListing(overrides: Partial<ConnectorListing> = {}): ConnectorListi
 }
 
 interface SetupOptions {
+  checkConnection?: McpFederationInstallerDeps['checkConnection'];
   oauth?: Pick<ExternalMcpOAuthService, 'beginConnect' | 'disconnect'> | null;
   allowLocal?: boolean;
   localLaunch?: McpFederationInstallerDeps['localLaunch'];
   headerToken?: McpFederationInstallerDeps['headerToken'];
+  checkUrl?: McpFederationInstallerDeps['checkUrl'];
+  redirectUri?: McpFederationInstallerDeps['redirectUri'];
   allowedToolNames?: readonly string[];
+  fetchFn?: NonNullable<McpFederationInstallerDeps['http']>['fetchFn'];
+  guard?: NonNullable<McpFederationInstallerDeps['http']>['guard'];
+  omitDiscovery?: boolean;
 }
+
+const answering = (status: number, headers: Record<string, string> = { 'content-type': 'application/json' }) =>
+  async () => new Response(null, { status, headers });
+
+const answeringJson = (body: unknown) => async () =>
+  new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+
+const initializeResult = { protocolVersion: '2025-06-18', capabilities: {}, serverInfo: { name: 'Fixture', version: '1' } };
+const initialized = answeringJson({ jsonrpc: '2.0', id: 1, result: initializeResult });
 
 function setup(options: SetupOptions = {}) {
   const ports = createPorts();
@@ -188,10 +205,17 @@ function setup(options: SetupOptions = {}) {
     keyring,
     clock,
     ports,
+    ...(options.omitDiscovery ? {} : {
+      http: { fetchFn: options.fetchFn ?? initialized, guard: options.guard ?? { assertSafeUrl: ({ raw }) => new URL(raw) } },
+      discoverResourceMetadata: discoverProtectedResourceMetadata,
+    }),
+    ...(options.checkConnection === undefined ? {} : { checkConnection: options.checkConnection }),
     ...(oauth === null ? {} : { oauth }),
     ...(options.allowLocal === undefined ? {} : { allowLocal: options.allowLocal }),
     ...(options.localLaunch === undefined ? {} : { localLaunch: options.localLaunch }),
     ...(options.headerToken === undefined ? {} : { headerToken: options.headerToken }),
+    ...(options.checkUrl === undefined ? {} : { checkUrl: options.checkUrl }),
+    ...(options.redirectUri === undefined ? {} : { redirectUri: options.redirectUri }),
     ...(options.allowedToolNames === undefined ? {} : { allowedToolNames: options.allowedToolNames }),
   });
   return { installer, repo, oauth };
@@ -433,16 +457,65 @@ describe('createMcpFederationInstaller connect', () => {
   });
 });
 
+describe('createMcpFederationInstaller host address check and sign-in codes', () => {
+  it("refuses an address with the host's own message before writing", async () => {
+    const { installer, repo } = setup({ checkUrl: () => 'Ask your admin first.' });
+    const error = await captureError(installer.connect({ url: 'https://mcp.example/sse' }));
+    expect([error.code, error.message]).toEqual(['CONNECTOR_URL_REFUSED', 'Ask your admin first.']);
+    expect(await repo.listByWorkspaceId(WORKSPACE)).toEqual([]);
+  });
+
+  it("passes the host's callback address to the sign-in service", async () => {
+    const { installer, oauth } = setup({ redirectUri: ({ serverId }) => `https://host.example/callback/${serverId}` });
+    await installer.connect({ listing: listing({ auth: 'oauth' }) });
+    expect(oauth?.beginConnect).toHaveBeenCalledWith({
+      serverId: DOCS_ID, delivery: 'hosted', redirectUri: `https://host.example/callback/${DOCS_ID}`,
+    });
+  });
+
+  it("keeps the sign-in service's OAuth code in the typed field", async () => {
+    const failure = Object.assign(new Error('provider refused'), { code: 'OAUTH_ACCESS_DENIED' });
+    const { installer } = setup({ oauth: { beginConnect: async () => { throw failure; }, disconnect: async () => undefined } });
+    const error = await captureError(installer.connect({ listing: listing({ auth: 'oauth' }) }));
+    expect(error.code).toBe('OAUTH_ACCESS_DENIED');
+  });
+});
+
 describe('createMcpFederationInstaller list and disconnect', () => {
   it('lists saved rows with their connector state', async () => {
     const { installer } = setup();
     await installer.connect({ listing: listing() });
-    await installer.connect({ listing: listing({ id: 'com.acme/oauth', name: 'com.acme/oauth', auth: 'oauth' }) });
+    await installer.connect({ listing: listing({ id: 'com.acme/oauth', name: 'com.acme/oauth', remoteUrl: 'https://oauth.example/sse', auth: 'oauth' }) });
     const rows = await installer.list();
     expect(rows).toEqual([
       expect.objectContaining({ id: DOCS_ID, title: 'Docs', transport: 'remote', status: 'connected' }),
       expect.objectContaining({ id: 'com-acme-oauth-5f71565b21eabcca', auth: 'oauth', status: 'needs_auth' }),
     ]);
+  });
+
+  it('preserves an offline verdict when the next health check throws', async () => {
+    const checkConnection = vi.fn<NonNullable<McpFederationInstallerDeps['checkConnection']>>()
+      .mockResolvedValueOnce({ ok: false, failure: { kind: 'unreachable' } })
+      .mockRejectedValueOnce(new Error('Check unavailable'));
+    const { installer } = setup({ checkConnection });
+    await installer.connect({ listing: listing() });
+    await installer.check!(DOCS_ID);
+    const [offline] = await installer.list();
+    expect(offline).toMatchObject({ status: 'offline' });
+
+    await expect(installer.check!(DOCS_ID)).rejects.toThrow('Check unavailable');
+    expect(await installer.list()).toEqual([offline]);
+  });
+
+  it('turns a stored connector off and on without dropping its tool grants', async () => {
+    const { installer, repo } = setup({ allowedToolNames: ['search'] });
+    await installer.connect({ listing: listing() });
+    await installer.setEnabled!(DOCS_ID, false);
+    expect((await installer.list())[0]?.status).toBe('disabled');
+    await installer.setEnabled!(DOCS_ID, true);
+    expect((await installer.list())[0]?.status).toBe('connected');
+    const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: DOCS_ID });
+    expect(row?.allowedToolNames).toBe(JSON.stringify(['search']));
   });
 
   it('disconnects a stored connector', async () => {
@@ -502,7 +575,7 @@ it('projects the hosted credential fields for each listing authentication mode',
 
 it('builds a local hosted store input with wire arguments and connection grants', () => {
   expect(connectorStoreInput({
-    listing: localListing(), serverId: 'local-store', launch: { command: 'connector', args: ['--mode', 'local'] },
+    listing: { ...localListing(), auth: 'none' }, serverId: 'local-store', launch: { command: 'connector', args: ['--mode', 'local'] },
     headerToken: undefined, deps: { workspaceId: WORKSPACE, principalId: 'principal-1', allowedToolNames: ['list', 'read'] },
   })).toStrictEqual({
     workspaceId: WORKSPACE, serverId: 'local-store', label: 'Docs', transport: 'stdio', authMode: 'none', enabled: true, expectedVersion: 0,
@@ -592,14 +665,176 @@ describe('hosted connector creation and resume', () => {
     expect(await repo.findByServerId(key)).toEqual(before);
   });
 
+  it('finds the disabled saved address without probing or starting sign-in', async () => {
+    const { installer, oauth } = setup({ omitDiscovery: true });
+    await installer.connect({ listing: listing() });
+    await installer.setEnabled!(DOCS_ID, false);
+
+    await expect(installer.connect({ url: 'https://mcp.example/sse' })).resolves.toEqual({ status: 'disabled', serverId: DOCS_ID });
+    expect(oauth?.beginConnect).not.toHaveBeenCalled();
+  });
+
   it('refuses to resume a stored connection with a different authentication mode', async () => {
     const { installer, repo, oauth } = setup();
     await installer.connect({ listing: listing() });
     const before = await repo.listByWorkspaceId(WORKSPACE);
-    await expect(installer.connect({ listing: listing({ auth: 'oauth' }) })).rejects.toMatchObject({
+    await expect(installer.connect({ listing: listing({ auth: 'headers', requiredHeaders: ['Authorization'] }) })).rejects.toMatchObject({
       code: 'CONNECTOR_AUTH_MODE_CONFLICT',
     });
     expect(oauth?.beginConnect).not.toHaveBeenCalled();
     expect(await repo.listByWorkspaceId(WORKSPACE)).toEqual(before);
   });
+});
+
+describe('asking a server how it signs people in', () => {
+  const pasted = { url: 'https://mcp.example/sse' };
+
+  it('allows declared modes without discovery ports and reports missing ports only when asked to probe', async () => {
+    const { installer } = setup({ omitDiscovery: true });
+    await expect(installer.connect({ listing: listing() })).resolves.toMatchObject({ status: 'connected' });
+    await expect(installer.connect(pasted)).rejects.toMatchObject({ code: 'CONNECTOR_PROBE_UNCONFIGURED' });
+    expect(await installer.list()).toHaveLength(1);
+  });
+
+  it('uses the configured URL guard before probing a remote address', async () => {
+    const fetchFn = vi.fn(initialized);
+    const guard = { assertSafeUrl: () => { throw Object.assign(new Error('Refused by URL policy'), { code: 'OAUTH_UNSAFE_ENDPOINT' }); } };
+    const { installer } = setup({ fetchFn, guard });
+    await expect(installer.connect(pasted)).rejects.toMatchObject({ code: 'OAUTH_UNSAFE_ENDPOINT' });
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it('starts sign-in for a pasted address that challenges', async () => {
+    const { installer } = setup({ fetchFn: answering(401, { 'www-authenticate': 'Bearer realm="mcp"' }) });
+    await expect(installer.connect(pasted)).resolves.toMatchObject({
+      status: 'needs_auth',
+      authUrl: expect.stringContaining('https://auth.example/start'),
+    });
+  });
+
+  it('connects a pasted address that answers without sign-in', async () => {
+    const { installer, oauth } = setup();
+    await expect(installer.connect(pasted)).resolves.toMatchObject({ status: 'connected' });
+    expect(oauth?.beginConnect).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { id: 2, result: initializeResult },
+    { id: 1, result: { ...initializeResult, protocolVersion: 'unrecognized' } },
+  ])('refuses a JSON response that does not complete initialization (%o)', async (message) => {
+    const { installer, repo } = setup({ fetchFn: answeringJson({ jsonrpc: '2.0', ...message }) });
+    await expect(installer.connect(pasted)).rejects.toMatchObject({ code: 'CONNECTOR_CHECK_FAILED' });
+    expect(await repo.listByWorkspaceId(WORKSPACE)).toEqual([]);
+  });
+
+  it.each([true, false])('requires a matching initialize result in the event stream (%s)', async (matching) => {
+    const cancelled = vi.fn();
+    const stream = new ReadableStream({
+      start(controller) {
+        const send = (message: unknown) => controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(message)}\r\n\r\n`));
+        send({ jsonrpc: '2.0', method: 'notifications/message' });
+        send({ jsonrpc: '2.0', id: 2, result: initializeResult });
+        if (matching) send({ jsonrpc: '2.0', id: 1, result: initializeResult });
+        else controller.close();
+      },
+      cancel: cancelled,
+    });
+    const { installer, repo } = setup({ fetchFn: async () => new Response(stream, { headers: { 'content-type': 'text/event-stream' } }) });
+    if (matching) {
+      await expect(installer.connect(pasted)).resolves.toMatchObject({ status: 'connected' });
+      expect(cancelled).toHaveBeenCalledOnce();
+    } else {
+      await expect(installer.connect(pasted)).rejects.toMatchObject({ code: 'CONNECTOR_CHECK_FAILED' });
+      expect(await repo.listByWorkspaceId(WORKSPACE)).toEqual([]);
+    }
+  });
+
+  it('saves nothing for an ordinary JSON API that answers 200', async () => {
+    const { installer, repo } = setup({ fetchFn: answeringJson({ ok: true }) });
+    await expect(installer.connect(pasted)).rejects.toMatchObject({
+      code: 'CONNECTOR_CHECK_FAILED',
+      message: expect.stringContaining('not an MCP message'),
+    });
+    expect(await repo.listByWorkspaceId(WORKSPACE)).toEqual([]);
+  });
+
+  it('reports a malformed document from a server that advertised its metadata', async () => {
+    const refused = answering(401, { 'www-authenticate': 'DPoP resource_metadata="https://mcp.example/meta"' });
+    const { installer, repo } = setup({ fetchFn: ({ url }) => String(url).endsWith('/meta') ? answeringJson({ ok: true })() : refused() });
+    await expect(installer.connect(pasted)).rejects.toMatchObject({ code: 'OAUTH_MALFORMED_RESPONSE' });
+    expect(await repo.listByWorkspaceId(WORKSPACE)).toEqual([]);
+  });
+
+  it('saves nothing for an unreachable address', async () => {
+    const { installer, repo } = setup({ fetchFn: async () => { throw new Error('ECONNREFUSED'); } });
+    await expect(installer.connect(pasted)).rejects.toMatchObject({ code: 'CONNECTOR_UNREACHABLE' });
+    expect(await repo.listByWorkspaceId(WORKSPACE)).toEqual([]);
+  });
+
+  it('reconnects the saved row when the same endpoint arrives under another listing id', async () => {
+    const { installer } = setup();
+    await installer.connect({ listing: listing() });
+    await expect(installer.connect({ listing: listing({ id: 'com.other/docs' }) }))
+      .resolves.toEqual({ status: 'connected', serverId: DOCS_ID });
+    expect(await installer.list()).toHaveLength(1);
+  });
+
+  it('upgrades a credential-free row saved as needing no sign-in', async () => {
+    const { installer, repo } = setup();
+    await installer.connect({ listing: listing() });
+    await expect(installer.connect({ listing: listing({ auth: 'oauth' }) })).resolves.toMatchObject({ status: 'needs_auth' });
+    const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: DOCS_ID });
+    expect(row).toMatchObject({ authMode: 'oauth', label: 'Docs' });
+  });
+});
+
+describe('a host-owned connector store', () => {
+  it('receives every write instead of the hosted repo', async () => {
+    const rows = new Map<string, ConnectorStoreRow>();
+    const store: ConnectorStore = {
+      find: async (serverId) => rows.get(serverId) ?? null,
+      list: async () => [...rows.values()],
+      create: async ({ serverId, listing: created }) => {
+        rows.set(serverId, {
+          serverId, label: created.title, transport: 'streamable_http', url: created.remoteUrl ?? null,
+          command: null, args: null, enabled: true, auth: created.auth, authorized: true, hasCredentials: false,
+        });
+        return true;
+      },
+      useOAuth: async () => undefined,
+      setEnabled: async (serverId, enabled) => {
+        const row = rows.get(serverId);
+        if (row !== undefined) rows.set(serverId, { ...row, enabled });
+      },
+      remove: async (serverId) => rows.delete(serverId),
+    };
+    const installer = createMcpFederationInstaller({
+      store,
+      http: { fetchFn: initialized, guard: { assertSafeUrl: ({ raw }) => new URL(raw) } },
+      discoverResourceMetadata: discoverProtectedResourceMetadata,
+    });
+
+    await expect(installer.connect({ listing: listing() })).resolves.toEqual({ status: 'connected', serverId: DOCS_ID });
+    await installer.setEnabled!(DOCS_ID, false);
+    expect(rows.get(DOCS_ID)?.enabled).toBe(false);
+    expect(await installer.list()).toHaveLength(1);
+    await installer.disconnect(DOCS_ID);
+    expect(rows.size).toBe(0);
+  });
+});
+
+it('reports what a connection check found without saving it', async () => {
+  const ports = createPorts();
+  const repo = new InMemoryExternalMcpServerRepo(ports);
+  const installer = createMcpFederationInstaller({
+    workspaceId: WORKSPACE, principalId: 'principal-1', repo, sealer: sealer as never, keyring, clock, ports,
+    http: { fetchFn: initialized, guard: { assertSafeUrl: ({ raw }) => new URL(raw) } },
+    discoverResourceMetadata: discoverProtectedResourceMetadata,
+    checkConnection: async () => ({ ok: false, failure: { kind: 'unreachable' } }),
+  });
+  await installer.connect({ listing: listing() });
+  const saved = await repo.listByWorkspaceId(WORKSPACE);
+  await installer.check?.(DOCS_ID);
+  expect(await installer.list()).toMatchObject([{ status: 'offline', code: 'MCP_SERVER_UNREACHABLE' }]);
+  expect(await repo.listByWorkspaceId(WORKSPACE)).toEqual(saved);
 });

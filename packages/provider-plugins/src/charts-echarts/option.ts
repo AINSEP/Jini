@@ -20,7 +20,17 @@ export const CHART_SERIES_COLORS = [
   'var(--jini-chart-4, var(--jini-chart-default-4))',
   'var(--jini-chart-5, var(--jini-chart-default-5))',
   'var(--jini-chart-6, var(--jini-chart-default-6))',
+  'var(--jini-chart-7, var(--jini-chart-default-7))',
+  'var(--jini-chart-8, var(--jini-chart-default-8))',
+  'var(--jini-chart-9, var(--jini-chart-default-9))',
+  'var(--jini-chart-10, var(--jini-chart-default-10))',
+  'var(--jini-chart-11, var(--jini-chart-default-11))',
+  'var(--jini-chart-12, var(--jini-chart-default-12))',
+  'var(--jini-chart-13, var(--jini-chart-default-13))',
+  'var(--jini-chart-14, var(--jini-chart-default-14))',
 ] as const;
+/** Past the palette the colors repeat; each repeat gets its own dash pattern and symbol. */
+const CUE_SYMBOLS = ['diamond', 'triangle', 'rect'] as const;
 const TEXT_COLOR = 'var(--jini-chart-text, var(--jini-text, #171717))';
 const AXIS_COLOR = 'var(--jini-chart-axis, var(--jini-muted, #737373))';
 const GRID_COLOR = 'var(--jini-chart-grid, var(--jini-border, #e5e5e5))';
@@ -37,6 +47,23 @@ const NO_EMPHASIS = { disabled: true } as const;
 type ChartFormat = NonNullable<ChartSpec['format']>;
 type NumberFormatter = (value: number) => string;
 
+interface SeriesCue {
+  readonly dash: number[];
+  readonly symbol: (typeof CUE_SYMBOLS)[number];
+}
+
+/** The second cue of palette slot `slot`; the first pass through the palette has none. */
+function seriesCue({ slot }: { slot: number }): SeriesCue | undefined {
+  const repeat = Math.floor(slot / CHART_SERIES_COLORS.length);
+  if (repeat === 0) return undefined;
+  return { dash: [8, 3, ...Array.from({ length: repeat - 1 }, () => [2, 3]).flat()], symbol: CUE_SYMBOLS[(repeat - 1) % CUE_SYMBOLS.length]! };
+}
+
+/** Dashed outline in text ink for a repeated bar or slice. */
+function cueOutline({ cue }: { cue: SeriesCue }): { borderColor: string; borderWidth: number; borderType: number[] } {
+  return { borderColor: TEXT_COLOR, borderWidth: 2, borderType: cue.dash };
+}
+
 /** The accessible name: the spec's title, else what the chart plots against what. */
 export function chartTitle({ spec }: { spec: ChartSpec }, _options: Record<string, never> = {}): string {
   return spec.title ?? `${spec.series.map((series) => series.label ?? series.key).join(', ')} by ${spec.categoryKey}`;
@@ -50,7 +77,10 @@ function categoryLabel(value: ChartValue | undefined): string {
 
 function numberFormatter(format: ChartFormat | undefined): NumberFormatter | undefined {
   if (!format) return undefined;
-  const formatter = new Intl.NumberFormat(format.locale, format.notation ? { notation: format.notation } : {});
+  const formatter = new Intl.NumberFormat(format.locale, {
+    ...(format.notation ? { notation: format.notation } : {}),
+    ...(format.precision === undefined ? {} : { maximumFractionDigits: format.precision }),
+  });
   return (value) => formatter.format(value);
 }
 
@@ -92,6 +122,36 @@ function categoryAxis({ spec }: { spec: ChartSpec }): Record<string, unknown> {
   };
 }
 
+/**
+ * The names that each take a palette color, in ECharts' assignment order: series on the axes, categories
+ * on pie and donut rings. A repeated name shares one color and legend entry.
+ */
+function paletteNames({ spec }: { spec: ChartSpec }): string[] {
+  const names = isPartToWhole({ kind: spec.kind })
+    ? spec.data.map((row) => categoryLabel(row[spec.categoryKey!]))
+    : spec.series.map((series) => series.label ?? series.key);
+  return [...new Set(names)];
+}
+
+/** The plain legend, or with a symbol per repeated name once the palette repeats. */
+function legendOption({ names }: { names: readonly string[] }): Record<string, unknown> {
+  if (names.length <= CHART_SERIES_COLORS.length) return LEGEND;
+  const data = names.map((name, slot) => {
+    const cue = seriesCue({ slot });
+    return cue ? { name, icon: cue.symbol } : name;
+  });
+  return { ...LEGEND, data };
+}
+
+/** Adds the second cue to a repeated series: dashed bar outlines, or a point symbol and a dashed line. */
+function withAxisCue({ mapped, slot }: { mapped: BarSeriesOption | LineSeriesOption | ScatterSeriesOption; slot: number }): BarSeriesOption | LineSeriesOption | ScatterSeriesOption {
+  const cue = seriesCue({ slot });
+  if (!cue) return mapped;
+  if (mapped.type === 'bar') return { ...mapped, itemStyle: { ...mapped.itemStyle, ...cueOutline({ cue }) } };
+  if (mapped.type === 'scatter') return { ...mapped, symbol: cue.symbol };
+  return { ...mapped, symbol: cue.symbol, symbolSize: 9, lineStyle: { type: cue.dash } } as LineSeriesOption;
+}
+
 /** One series on the axes. Missing or non-numeric cells are gaps (supports() admitted only numbers or null). */
 function axisSeries({ spec, index }: { spec: ChartSpec; index: number }): BarSeriesOption | LineSeriesOption | ScatterSeriesOption {
   const series = spec.series[index]!;
@@ -131,7 +191,7 @@ function axisOption(spec: ChartSpec): EChartsCoreOption {
   return {
     grid: GRID, xAxis, yAxis: valueAxis({ name: spec.axes?.y?.label, format: y, integers: wholeNumbers(values) }),
     tooltip: { ...TOOLTIP, trigger: scatter ? 'item' : 'axis', ...(bars ? { axisPointer: { type: 'shadow', shadowStyle: { color: CURSOR_COLOR } } } : {}), ...tooltipValueFormatter({ x, y }) },
-    series: spec.series.map((_series, index) => axisSeries({ spec, index })),
+    series: spec.series.map((series, index) => withAxisCue({ mapped: axisSeries({ spec, index }), slot: paletteNames({ spec }).indexOf(series.label ?? series.key) })),
   };
 }
 
@@ -152,9 +212,12 @@ function partToWholeRadius({ spec, index }: { spec: ChartSpec; index: number }, 
  */
 function partToWholeSeries({ spec, index }: { spec: ChartSpec; index: number }, _options: Record<string, never> = {}): PieSeriesOption {
   const series = spec.series[index]!;
+  const names = paletteNames({ spec });
   const data = spec.data.map((row) => {
     const candidate = { value: row[series.key] };
-    return { name: categoryLabel(row[spec.categoryKey!]), value: isFiniteNumber(candidate) ? candidate.value : 0 };
+    const name = categoryLabel(row[spec.categoryKey!]);
+    const cue = seriesCue({ slot: names.indexOf(name) });
+    return { name, value: isFiniteNumber(candidate) ? candidate.value : 0, ...(cue ? { itemStyle: cueOutline({ cue }) } : {}) };
   });
   return {
     type: 'pie', name: series.label ?? series.key, radius: partToWholeRadius({ spec, index }), center: ['50%', '45%'],
@@ -190,7 +253,7 @@ export function buildEChartsOption({ spec }: { spec: ChartSpec }, _options: Reco
     aria: { enabled: true },
     title: { show: false, text: chartTitle({ spec }) },
     textStyle: { color: TEXT_COLOR },
-    legend: LEGEND,
+    legend: legendOption({ names: paletteNames({ spec }) }),
     ...(isPartToWhole({ kind: spec.kind }) ? partToWholeOption({ spec }) : axisOption(spec)),
   };
 }

@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import { test } from 'vitest';
+import { expect, test } from 'vitest';
 import { parseRendererToAgentMessage } from '@jini-ai/protocol/a2ui';
 
-import { a2uiNotPendingBody, deliverA2uiAction, readA2uiAction } from '../a2ui-actions.js';
+import { a2uiNotPendingBody, answerA2uiAction, deliverA2uiAction, readA2uiAction } from '../a2ui-actions.js';
+import { createSurfaceExchangeStore } from '../../surface-exchanges.js';
+import { createTimeoutScheduler } from '../../scheduler.js';
 
 const ACTION = { version: 'v1.0', action: { name: 'submit', surfaceId: 'ex-1', sourceComponentId: 'btn', timestamp: '2026-01-01T00:00:00Z', context: {} } };
 
@@ -56,4 +58,43 @@ test('checks a renderer error’s declared surface but accepts errors correlated
   } });
   const functionError = { version: 'v1.0', error: { code: 'CALL_FAILED', functionCallId: 'call-1', message: 'No result' } };
   assert.deepEqual(read(functionError), { ok: true, exchangeId: 'ex-2', message: functionError });
+});
+
+test('drops a late render receipt quietly, while a late click is still refused', async () => {
+  const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: { nowMs: () => Date.now() },
+    idGenerator: { newId: () => globalThis.crypto.randomUUID() }, defaultChannel: 'a2ui' });
+  const deps = { surfaceExchanges, principalHeader: 'x-principal', parseRendererMessage: parseRendererToAgentMessage };
+  const post = (name: string) => answerA2uiAction({ deps, request: { headers: new Headers({ 'x-principal': 'p' }),
+    body: { exchangeId: 'ex-1', message: { ...ACTION, action: { ...ACTION.action, name } } } } as never });
+  expect(post('jini.surfaceMounted').status).toBe(202);
+  expect(post('submit').status).toBe(409);
+});
+
+test('routes render receipts and user answers to distinct exchanges', async () => {
+  const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}),
+    clock: { nowMs: () => Date.now() }, idGenerator: { newId: () => globalThis.crypto.randomUUID() }, defaultChannel: 'a2ui' });
+  const deps = { surfaceExchanges, principalHeader: 'x-principal', parseRendererMessage: parseRendererToAgentMessage };
+  const open = (channel: string) => surfaceExchanges.open({ binding: { channel, toolId: 't', principalId: 'p' }, emit: async () => {} });
+  const interactive = open('a2ui');
+  const render = open('jini.surfaceMounted');
+  const post = (exchangeId: string, name: string) => answerA2uiAction({ deps, request: {
+    headers: new Headers({ 'x-principal': 'p' }),
+    body: { exchangeId, message: { ...ACTION, action: { ...ACTION.action, name, surfaceId: exchangeId } } },
+  } });
+  try {
+    await expect(post(interactive.id, 'jini.surfaceMounted').json()).resolves.toEqual({ delivered: false });
+    expect(post(render.id, 'submit').status).toBe(409);
+    expect(post(interactive.id, 'submit').status).toBe(202);
+    expect(post(render.id, 'jini.surfaceMounted').status).toBe(202);
+    await expect(render.receive({})).resolves.toMatchObject({ params: { message: { action: { name: 'jini.surfaceMounted' } } } });
+    const error = { code: 'VALIDATION_FAILED', surfaceId: render.id, path: '/components/0', message: 'Missing label' };
+    const refusal = answerA2uiAction({ deps, request: { headers: new Headers({ 'x-principal': 'p' }),
+      body: { exchangeId: render.id, message: { version: 'v1.0', error } } } });
+    expect(refusal.status).toBe(202);
+    await expect(render.receive({})).resolves.toMatchObject({ params: { message: { error } } });
+    await expect(interactive.receive({})).resolves.toMatchObject({ params: { message: { action: { name: 'submit' } } } });
+  } finally {
+    interactive.close({});
+    render.close({});
+  }
 });

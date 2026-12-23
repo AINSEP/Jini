@@ -88,3 +88,15 @@ it('records a local failure without host tracing and passes evidence only to a f
   expect(traced.readFailureTrace?.({ runId })?.error?.failure).toEqual(failure);
   expect(sink.events.at(-1)).toMatchObject({ kind: 'run_finished', error: { failure } });
 });
+
+describe('default session id', () => {
+  it.each([
+    [JSON.stringify({ conversationId: 'chat-9', userMessage: { content: 'private words' } }), 'chat-9'],
+    [JSON.stringify({ userMessage: { content: 'private words' } }), null],
+  ])('records only the conversation id of a structured launch ref', async (contextRef, sessionId) => {
+    const { sink, traced } = tracedLifecycle();
+    const { run } = await traced.start({ contextRef }, { agentId: 'claude' });
+    await traced.finish({ runId: run.id, status: 'succeeded', code: 0, signal: null, resumable: false });
+    expect(sink.events[0]).toMatchObject({ sessionId });
+  });
+});

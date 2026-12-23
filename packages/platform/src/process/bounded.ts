@@ -35,9 +35,13 @@ export class ProgramRefusal extends Error {
 }
 
 export class ProgramFailure extends Error {
-  constructor(message: string, readonly stderr: string) {
+  readonly exitCode: number | undefined;
+  readonly signal: NodeJS.Signals | undefined;
+  constructor(message: string, readonly stderr: string, exit: { readonly exitCode?: number; readonly signal?: NodeJS.Signals } = {}) {
     super(message);
     this.name = 'ProgramFailure';
+    this.exitCode = exit.exitCode;
+    this.signal = exit.signal;
   }
 }
 
@@ -111,9 +115,9 @@ function outputCollector(request: ProgramRequest) {
 function checkExit(request: ProgramRequest, code: number | null, signal: NodeJS.Signals | null, stderr: string) {
   if (code === 0) return;
   // Preserve diagnostic stderr for crashes while returning only the configured refusal text for input errors.
-  if (code === null || signal) throw new ProgramFailure(request.label + ' stopped with ' + (signal ?? 'no exit code') + '.', stderr);
+  if (code === null || signal) throw new ProgramFailure(request.label + ' stopped with ' + (signal ?? 'no exit code') + '.', stderr, signal ? { signal } : {});
   if (request.refuses?.(stderr) ?? true) throw new ProgramRefusal('refused', request.messages.refused);
-  throw new ProgramFailure(request.label + ' exited with code ' + code + '.', stderr);
+  throw new ProgramFailure(request.label + ' exited with code ' + code + '.', stderr, { exitCode: code });
 }
 
 export interface ProgramRun extends Promise<string> {

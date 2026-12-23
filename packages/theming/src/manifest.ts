@@ -1,12 +1,14 @@
 import { fontCountError, manifestSizeError, maxPackageFontBytes, resolveThemePackageLimits, type ThemePackageLimits } from './package-limits.js';
 export { maxManifestBytes, maxPackageFonts, maxPackageFontBytes, maxPackageTotalFontBytes } from './package-limits.js';
 import { utf8Bytes } from './css.js';
+import { readBackdrop, readLayout, type ThemeBackdrop, type ThemeLayout } from './images.js';
 
 export type Scheme = 'light' | 'dark';
 export type Swatch = { bg: string; surface: string; text: string; accent: string; border: string };
 export type Preview = Record<Scheme, Swatch>;
 export type ThemeFont = { family: string; weight: string; style: 'normal' | 'italic'; file: string };
-export type PackageManifest = { name: string; description?: string; schemes: Scheme[]; fonts: ThemeFont[]; preview?: Preview };
+export type PackageManifest = { name: string; description?: string; schemes: Scheme[]; fonts: ThemeFont[]; preview?: Preview;
+  backdrop?: ThemeBackdrop; layout?: ThemeLayout };
 export type PackageResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
 const hex = /^#[0-9a-f]{6}$/i;
@@ -112,8 +114,20 @@ function finishManifest({ raw, name, description }: {
   if (raw.preview !== undefined && !preview) return fail('manifest.json preview needs light and dark colours (bg, surface, text, accent, border) as #rrggbb.');
   const fonts = readFontList(raw.fonts, limits.maxPackageFonts);
   if (!fonts.ok) return fonts;
+  const look = manifestLook(raw);
+  if (!look.ok) return look;
   return { ok: true, value: { name, schemes: ['light', 'dark'], fonts: fonts.value,
-    ...(description ? { description } : {}), ...(preview ? { preview } : {}) } };
+    ...(description ? { description } : {}), ...(preview ? { preview } : {}), ...look.value } };
+}
+
+function manifestLook(raw: Record<string, unknown>): PackageResult<Pick<PackageManifest, 'backdrop' | 'layout'>> {
+  const backdrop = readBackdrop(raw.backdrop);
+  if (raw.backdrop !== undefined && !backdrop) {
+    return fail('manifest.json backdrop needs light and dark pictures, each a .webp, .png or .jpg file such as images/day.webp.');
+  }
+  const layout = readLayout(raw.layout);
+  if (raw.layout !== undefined && !layout) return fail('manifest.json layout can set navigation to "pill" and topbar to "separate".');
+  return { ok: true, value: { ...(backdrop ? { backdrop } : {}), ...(layout && Object.keys(layout).length ? { layout } : {}) } };
 }
 
 const WOFF2_HEADER_BYTES = 48;

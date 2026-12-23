@@ -60,7 +60,7 @@ import type { DataTableSortDirection, DataTableSortState } from '../../core/data
  * ## Styling contract
  *
  * Unstyled, like everything in this layer: `.table-scroll` and `.list-table` are emitted for the
- * host stylesheet to define. The wrapper is not decorative — `overflow-x: auto` on it is what makes
+ * host stylesheet to define, or import the optional `@jini-ai/admin/react/data-table.css`. The wrapper is not decorative — `overflow-x: auto` on it is what makes
  * a wide table scroll instead of breaking the page, and it is also why `RowMenu` portals its popup
  * out to `document.body` rather than positioning inside this box.
  */
@@ -103,6 +103,8 @@ export interface DataTableColumn<Row> {
   cell: (row: Row, index: number) => ReactNode;
   /** Class on this column's `<th>`. */
   headerClassName?: string;
+  /** Minimum width of the column, including on narrow screens. */
+  minWidth?: string;
   /** Class on this column's `<td>`. */
   cellClassName?: string;
   /** Makes this column's header clickable to sort. Omit for a column that never sorts — its `<th>`
@@ -132,6 +134,8 @@ export interface DataTableProps<Row> {
   rowDetail?: (row: Row, index: number) => ReactNode;
   /** Accessible name for the table itself. Worth setting when a screen has more than one. */
   label?: string;
+  /** Name of the keyboard-focusable horizontal scroll region when a table needs one. */
+  scrollLabel?: string;
   /** Appended to `.list-table`. */
   className?: string;
   /**
@@ -214,6 +218,7 @@ function TableColumnHeader<Row>(
     <th
       scope="col"
       className={column.headerClassName}
+      style={column.minWidth ? { minWidth: column.minWidth, overflowWrap: "normal", wordBreak: "normal" } : undefined}
       aria-sort={column.sort ? ariaSortValue(direction) : undefined}
       aria-label={!column.sort && column.header === undefined ? column.headerLabel : undefined}
     >
@@ -243,9 +248,16 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
   if (!props.loading && props.rows.length === 0 && props.empty !== undefined) return <>{props.empty}</>;
 
   const rows = sortedTableRows(props.rows, props.columns, props.sort);
+  const scrolls = props.scrollLabel !== undefined;
 
   return (
-    <div className="table-scroll">
+    <div
+      className="table-scroll"
+      role={scrolls ? "region" : undefined}
+      aria-label={props.scrollLabel}
+      tabIndex={scrolls ? 0 : undefined}
+      style={scrolls ? { minWidth: 0, maxWidth: "100%", overflowX: "auto" } : undefined}
+    >
       <table className={['list-table', props.className].filter(Boolean).join(' ')} aria-label={props.label}>
         <thead>
           <tr>
@@ -261,7 +273,11 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
               <Fragment key={props.rowKey(row, index)}>
                 <tr>
                   {props.columns.map((column) => (
-                    <td key={column.key} className={column.cellClassName}>
+                    <td
+                      key={column.key}
+                      className={column.cellClassName}
+                      style={column.minWidth ? { overflowWrap: "normal", wordBreak: "normal" } : undefined}
+                    >
                       {column.cell(row, index)}
                     </td>
                   ))}

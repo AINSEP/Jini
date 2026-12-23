@@ -146,7 +146,7 @@ describe('media components render from their injected hooks', () => {
 
   it('LibraryTab renders the success text and empty state of the fake hook without a ports provider', () => {
     const hook = fake<typeof import('../hooks/LibraryTab.hooks.js').useLibraryTab>({
-      canUpload: false, orderBy: 'created', search: '', statusFilter: 'all', success: 'FAKE-SUCCESS', untyped: true, loading: false, snapshot: null,
+      canUpload: false, orderBy: 'created', search: '', statusFilter: 'all', success: 'FAKE-SUCCESS', untyped: true, loading: false, snapshot: null, statusOptions: [],
       actions: [], emptyLabel: 'FAKE-EMPTY', mediaApi: api, items: [], lightboxIndex: null, editing: null, t: { untyped: 'FAKE-UNTYPED', loading: 'x' } as never,
       purgeDialog: { open: false, pending: false }, onOrder: vi.fn(), onSearch: vi.fn(), onStatus: vi.fn(), onNavigate: vi.fn(), closeLightbox: vi.fn(),
       cancelPurge: vi.fn(), confirmPurge: vi.fn(), onRetry: vi.fn(),

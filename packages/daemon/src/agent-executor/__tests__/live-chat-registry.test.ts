@@ -46,8 +46,8 @@ function fakeSession(ports: LiveSessionPorts) {
   return session;
 }
 
-function harness({ limit = 4, inbox, allow = true, legacy = false, multiPrincipal = false }: {
-  limit?: number; inbox?: PeerInboxPort; allow?: boolean; legacy?: boolean; multiPrincipal?: boolean;
+function harness({ limit = 4, inbox, allow = true, legacy = false, multiPrincipal = false, asks = false, deletes = false, failStatusFor }: {
+  limit?: number; inbox?: PeerInboxPort; allow?: boolean; legacy?: boolean; multiPrincipal?: boolean; asks?: boolean; deletes?: boolean; failStatusFor?: string;
 } = {}) {
   const warnings: string[] = [];
   let clock = 5_000_000;
@@ -66,10 +66,19 @@ function harness({ limit = 4, inbox, allow = true, legacy = false, multiPrincipa
   const filesystemTemps = new Map<string, string[]>();
   const removed: string[] = [];
   const scope = {
+    agentRuntime: { strategies: { for: () => ({ liveChatWire: { personalToolApproval: 'supported', nativeDeleteApproval: 'supported' } }) } },
+    options: {
+      ...(asks ? { personalToolApproval: { approve: async () => ({ approved: false }) } } : {}),
+      ...(deletes ? { nativeDeleteApproval: { requestApproval: async () => ({ approved: false }) } } : {}),
+    },
+    logger: { warn: ({ message }: { message: string }) => { warnings.push(message); } },
     filesystemTemps,
     cleanupFilesystemTemp: async ({ runId }: { runId: string }) => { removed.push(...filesystemTemps.get(runId) ?? []); filesystemTemps.delete(runId); },
     lifecycle: {
-      emit: async ({ runId, input }: { runId: string; input: { data: Record<string, unknown> } }) => { events.push({ runId, data: input.data }); },
+      emit: async ({ runId, input }: { runId: string; input: { data: Record<string, unknown> } }) => {
+        if (runId === failStatusFor && input.data.state === 'awake') throw new Error('Status append failed');
+        events.push({ runId, data: input.data });
+      },
       onCancelRequested: ({ runId, listener }: { runId: string; listener: () => void }) => { cancels.set(runId, listener); return () => { cancels.delete(runId); }; },
     },
   } as unknown as ExecutorScope;
@@ -78,8 +87,9 @@ function harness({ limit = 4, inbox, allow = true, legacy = false, multiPrincipa
   const staged = ({ runId, chat, def = LIVE_DEF }: { runId: string; chat: LiveChatRunInput; def?: object }) =>
     ({ prepared: { resources: {}, admitted: { input: { runId, cwd: '/w', agentId: 'claude', prompt: 'hi', liveChat: chat }, def } } }) as unknown as StagedLaunch;
   const acquire = (runId: string, chat: LiveChatRunInput, def?: object) => registry.acquire({ scope, staged: staged({ runId, chat, ...(def ? { def } : {}) }), spawn });
+  const singleTurn = (runId: string, chat: LiveChatRunInput) => registry.singleTurn({ scope, staged: staged({ runId, chat }), spawn });
   const statuses = (runId: string) => events.filter(event => event.runId === runId).map(event => event.data);
-  return { registry, acquire, sessions, spawn, filesystemTemps, removed, statuses, cancels, warnings, advance: (ms: number) => { clock += ms; } };
+  return { registry, acquire, singleTurn, sessions, spawn, filesystemTemps, removed, statuses, cancels, warnings, advance: (ms: number) => { clock += ms; } };
 }
 
 const chatA: LiveChatRunInput = { workspaceId: 'w', principalId: 'ana', chatId: 'a' };
@@ -93,6 +103,37 @@ describe('effective launch selection', () => {
       .toEqual({ model: 'gpt', effort: 'low' });
     expect(effectiveLaunchSelection({ args: ['acp'], model: 'picked', reasoning: 'medium' })).toEqual({ model: 'picked', effort: 'medium' });
     expect(effectiveLaunchSelection({ ...none, args: [] })).toEqual({});
+  });
+
+  it('reports a requested setting the launch argv cannot carry instead of claiming it', () => {
+    const selection = effectiveLaunchSelection({ args: ['-x', '--mode', 'deep'], model: 'deep', reasoning: 'high' }, { fromArgv: true });
+    expect(selection).toEqual({ model: 'deep', notApplied: [{ setting: 'effort', code: 'LIVE_CHAT_EFFORT_NOT_APPLIED',
+      reason: expect.stringContaining('"high"') }] });
+  });
+});
+
+describe('single turns for tool approvals', () => {
+  it.each([{ asks: true }, { deletes: true }])('runs and stops a single-turn session with %j', async (options) => {
+    const h = harness(options);
+    expect(await h.singleTurn('r1', chatA)).toBeDefined();
+    expect([h.sessions[0]!.chat, h.sessions[0]!.binds, h.sessions[0]!.stopped]).toEqual([chatA, ['r1'], false]);
+    h.sessions[0]!.finish();
+    await vi.waitFor(() => expect(h.sessions[0]!.stopped).toBe(true));
+  });
+
+  it('starts nothing without the approval port', async () => {
+    const h = harness();
+    expect(await h.singleTurn('r1', chatA)).toBeUndefined();
+    expect(h.spawn).not.toHaveBeenCalled();
+  });
+
+  it('goes one-shot, keeping the run\'s scratch folder, when the process does not start', async () => {
+    const h = harness({ asks: true });
+    h.filesystemTemps.set('r1', ['/tmp/r1']);
+    h.spawn.mockImplementationOnce(() => ({ child: {} as ChildProcess, ready: Promise.reject(new Error('spawn claude ENOENT')) }));
+    expect(await h.singleTurn('r1', chatA)).toBeUndefined();
+    expect([h.sessions[0]!.stopped, h.filesystemTemps.get('r1'), h.removed]).toEqual([true, ['/tmp/r1'], []]);
+    expect(h.warnings.at(-1)).toContain('PERSONAL_TOOL_APPROVAL_LAUNCH_FAILED');
   });
 });
 
@@ -119,6 +160,18 @@ describe('live chat registry', () => {
     expect(h.statuses('r1')[0]).toMatchObject({ type: 'live_chat_status', state: 'unavailable',
       reason: 'The agent could not stay on for this chat, so this message runs on its own: spawn claude ENOENT (LIVE_CHAT_LAUNCH_FAILED)' });
     expect(await h.acquire('r2', chatA)).toBeDefined();
+  });
+
+  it.each([false, true])('stops an undispatched session if publishing its awake status fails (reuse: %s)', async (reuse) => {
+    const h = harness({ failStatusFor: 'failed' });
+    if (reuse) {
+      expect(await h.acquire('first', chatA)).toBeDefined();
+      h.sessions[0]!.finish();
+    }
+    await expect(h.acquire('failed', chatA)).rejects.toThrow('Status append failed');
+    expect(h.sessions[0]!.stopped).toBe(true);
+    expect(await h.acquire('next', chatA)).toBeDefined();
+    expect(h.spawn).toHaveBeenCalledTimes(2);
   });
 
   it('queues an owner message behind the answer in progress and reuses the same process', async () => {

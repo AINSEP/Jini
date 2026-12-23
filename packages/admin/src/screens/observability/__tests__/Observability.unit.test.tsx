@@ -120,22 +120,23 @@ it("mounts only the selected tab and forwards tab navigation with its own subtit
   render(<Observability {...props} tabId="providers" />);
   expect(screen.getByRole("note")).toHaveTextContent("No provider connected yet");
   expect(screen.getByRole("note")).toHaveTextContent("Orchard does not fetch, configure, or send data to any provider yet.");
-  expect(screen.getByText("Where a monitoring connection will live.")).toHaveClass("host-description");
+  // Providers is now part of the Overview; its old link lands there.
+  expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
   expect(screen.queryByRole("tab", { name: "Queries" })).toBeNull();
   expect(useRecentServerErrorsHook.mock.calls).toEqual([]);
   expect(readToolGaps.mock.calls).toEqual([]);
 
-  await user.click(screen.getByRole("tab", { name: "Recent errors" }));
+  await user.click(screen.getByRole("tab", { name: "Errors and crashes" }));
   expect(within(screen.getByRole("region", { name: "Recent server errors" })).getByRole("status")).toHaveTextContent("No errors recorded.");
-  expect(screen.getByText("The newest errors this site's server logged.")).toHaveClass("host-description");
+  expect(screen.getByText("How each launch ended, and the newest errors the server logged.")).toHaveClass("host-description");
   expect(readToolGaps.mock.calls).toEqual([]);
 
-  await user.click(screen.getByRole("tab", { name: "Tool gaps" }));
+  await user.click(screen.getByRole("tab", { name: "AI" }));
   expect(await screen.findByText("No tool gaps recorded.")).toBeVisible();
   expect(readToolGaps.mock.calls).toEqual([[]]);
   expect(navigate.mock.calls).toEqual([
-    [{ routePath: "/observability?tab=recent-errors" }, { replace: true }],
-    [{ routePath: "/observability?tab=tool-gaps" }, { replace: true }],
+    [{ routePath: "/observability?tab=errors" }, { replace: true }],
+    [{ routePath: "/observability?tab=ai" }, { replace: true }],
   ]);
 });
 
@@ -146,7 +147,7 @@ it("exposes the default Queries panel only when allowed, preserving its read-onl
   const Cache: ObservabilityProps["QueryCachePanel"] = ({ theme }) => <p>Cache theme: {theme}</p>;
   render(<Observability {...props} useQueriesTabHook={() => ({ visible: true, readOnly: true })} QueryCachePanel={Cache} />);
   expect(screen.queryByText("Cache theme: light")).toBeNull();
-  await user.click(screen.getByRole("tab", { name: "Queries" }));
+  await user.click(screen.getByRole("tab", { name: "Database" }));
   const queries = screen.getByRole("region", { name: "Queries" });
   const content = within(queries).getByText("Cache theme: light");
   expect(content.closest("[inert]")).not.toBeNull();
@@ -170,7 +171,50 @@ it("lets the shell choose a tab when the host has no active selection and forwar
   expect(screen.getByRole("region", { name: "Observability Overview" })).toBeVisible();
   expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
   expect(screen.getByText("Choose an operations view")).toHaveClass("host-description");
-  await userEvent.setup().click(screen.getByRole("tab", { name: "Recent errors" }));
-  expect(onTabChange.mock.calls).toEqual([[{ nextTabId: "recent-errors" }]]);
+  await userEvent.setup().click(screen.getByRole("tab", { name: "Errors and crashes" }));
+  expect(onTabChange.mock.calls).toEqual([[{ nextTabId: "errors" }]]);
   expect(screen.getByRole("region", { name: "Recent server errors" })).toBeVisible();
+});
+
+it("places a host's tabs where asked and skips one that repeats a built-in id", () => {
+  const { props } = setup();
+  const tab = { icon: null, title: "Observability", subtitle: "", panel: <p>Host panel</p> };
+  render(<Observability {...props} extraTabs={[
+    { ...tab, id: "costs", label: "Costs", before: "ai" },
+    { ...tab, id: "overview", label: "Copy" },
+    { ...tab, id: "audit", label: "Audit" },
+  ]} />);
+  expect(screen.getAllByRole("tab").map((element) => element.textContent)).toEqual(
+    ["Overview", "Costs", "AI", "Errors and crashes", "Audit"],
+  );
+});
+
+it("leaves out hidden tabs and lets a host tab take a hidden id and its place", () => {
+  const { props, readToolGaps } = setup();
+  render(<Observability {...props} hiddenTabs={["ai"]} extraTabs={[
+    { id: "ai", label: "Our AI", icon: null, title: "Observability", subtitle: "", panel: <p>Host panel</p>, before: "errors" },
+  ]} />);
+  expect(screen.getAllByRole("tab").map((element) => element.textContent)).toEqual(["Overview", "Our AI", "Errors and crashes"]);
+  expect(readToolGaps.mock.calls).toEqual([]);
+});
+
+it("starts each timing tab with its own kind filter", async () => {
+  const user = userEvent.setup();
+  const { props } = setup();
+  const row = { count: 1, failed: 0, p50Ms: 1, p90Ms: 1, p95Ms: 1, p99Ms: 1, maxMs: 1, totalMs: 1, lastSeenAt: 1 };
+  const readSpeed: NonNullable<ObservabilityProps["readSpeed"]> = {
+    readTimings: async ({ kinds } = {}) => {
+      const kind = kinds?.[0] ?? "page";
+      return { truncated: false, rows: [{ ...row, kind, name: `${kind} work` }] };
+    },
+    readExamples: async () => [],
+  };
+  render(<Observability {...props} readSpeed={readSpeed} />);
+  await user.click(screen.getByRole("tab", { name: "Pages" }));
+  await screen.findByRole("button", { name: "page work" });
+  await user.selectOptions(within(screen.getByRole("region", { name: "Pages" })).getByRole("combobox"), "page");
+
+  await user.click(screen.getByRole("tab", { name: "AI" }));
+  expect(await screen.findByRole("button", { name: "turn work" })).toBeVisible();
+  expect(within(screen.getByRole("region", { name: "AI" })).getByRole("combobox")).toHaveValue("");
 });

@@ -52,6 +52,14 @@ it.each([['en-US', '1,040'], ['de-DE', '1.040']])('uses readable output-token un
   expect(result.current.ariaLabel).toBe(`Done · 1s · ${count} output tokens`);
 });
 
+it('labels a token figure that can include earlier replies', () => {
+  const wrapper = ({ children }: { children: ReactNode }) => createElement(I18nContext.Provider, {
+    value: { locale: 'en-US', t: (key, vars) => key.replace('{n}', String(vars?.n)) }, children,
+  });
+  const { result } = renderHook(() => useUsageSummary({ usage: { kind: 'usage', outputTokens: 40, durationMs: 1000, includesEarlierTurns: true } }), { wrapper });
+  expect(result.current.title).toBe('40 output tokens, including earlier replies');
+});
+
 const first: ChatUsageSummary = { kind: 'usage', costUsd: 0.25, totalCostUsd: 0.25 };
 const second: ChatUsageSummary = { kind: 'usage', costUsd: 0.5, totalCostUsd: 0.75 };
 const whole: ChatUsageSummary = { kind: 'usage', costUsd: 0.75, totalCostUsd: 0.75, segments: [first, second] };
@@ -107,12 +115,12 @@ it.each<{ name: string; usage: ChatUsageSummary; showTotal: boolean; text: strin
   const { result } = renderHook(() => useUsageSummary({ usage }, { showTotal }));
   expect(result.current.text).toBe(text);
   expect(result.current.title).toBe(usage.outputTokens === undefined ? undefined : '93 output tokens');
-  expect(result.current.ariaLabel).toBe(usage.outputTokens === undefined ? undefined : `Done · ${text} · 93 output tokens`);
+  expect(result.current.ariaLabel).toBe(usage.outputTokens === undefined ? undefined : text ? `Done · ${text} · 93 output tokens` : 'Done · 93 output tokens');
 });
 
-it('pairs a known reply cost with itself when no conversation total was supplied', () => {
+it('shows a known reply cost once when no conversation total was supplied', () => {
   const { result } = renderHook(() => useUsageSummary({
     usage: { kind: 'usage', durationMs: 65_000, costUsd: 0.35 },
   }));
-  expect(result.current).toEqual({ text: '1m 5s · $0.35 · total $0.35', title: undefined, ariaLabel: undefined });
+  expect(result.current).toEqual({ text: '1m 5s · $0.35', title: undefined, ariaLabel: undefined });
 });

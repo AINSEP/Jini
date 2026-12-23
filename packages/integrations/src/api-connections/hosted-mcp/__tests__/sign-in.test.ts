@@ -172,6 +172,13 @@ describe("reportAuthFailure (site-local)", () => {
     expect(error).toMatchObject({ message: "reauth:srv", label: "Server", cause: undefined });
     expect((await rowOf(rig))?.oauthStatus).toBe("needs_reauth");
   });
+  it("keeps a newer token when the refused call used an older one", async () => {
+    const rig = makeSignInService(configuredRow({ oauthStatus: "connected", sealedOAuth: sealed({ tokens: { accessToken: "new" } as never }) }));
+    await expect(rig.service.reportAuthFailure("srv", failure, { failedAccessToken: "old" })).rejects.toBe(failure);
+    expect((await rowOf(rig))?.oauthStatus).toBe("connected");
+    await expect(rig.service.reportAuthFailure("srv", failure, { failedAccessToken: "new" })).rejects.toThrow("reauth:srv");
+    expect((await rowOf(rig))?.oauthStatus).toBe("needs_reauth");
+  });
   it("does not rewrite a row already in needs_reauth", async () => {
     const rig = makeSignInService(configuredRow({ oauthStatus: "needs_reauth" }));
     await expect(rig.service.reportAuthFailure("srv", failure)).rejects.toThrow("reauth:srv");

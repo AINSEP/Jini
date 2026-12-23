@@ -60,6 +60,8 @@ export interface OtherCredentialsController {
   remove: (row: OtherCredentialRowState) => Promise<void>;
 
   t: Translate;
+  /** A removal left something loaded in the running assistant until it restarts. */
+  readonly restartRequired?: boolean;
 }
 
   // Initial reads and copy refreshes share the existing readers and write lane. A late initial
@@ -92,6 +94,8 @@ export function useOtherCredentials({ port, t, locale, filter, hooks, deps }: {
   );
   const [drafts, setDrafts] = useState<Record<string, { token: string; saving: boolean; error: string | null }>>({});
 
+  const [restartRequired, setRestartRequired] = useState(false);
+  const onRestartRequired = useCallback(() => setRestartRequired(true), []);
   const writes = hooks.useSerialWrites();
   const reloadStores = useCallback(() => {
     void writes.run({ task: () => Promise.all(deps.stores.map(store =>
@@ -109,7 +113,7 @@ export function useOtherCredentials({ port, t, locale, filter, hooks, deps }: {
   return { ...otherInventoryView({ stores: deps.stores, storeStates, drafts, filter, deps }),
     setDraftToken: input => setDraftToken({ ...input, setDrafts, locale, deps }),
     replace: row => writes.run({ task: () => replaceNow({ row, drafts, setDrafts, port, setStoreStates, t, locale, deps }) }),
-    remove: row => writes.run({ task: () => removeNow({ row, setDrafts, port, setStoreStates, t, locale, deps }) }), t };
+    remove: row => writes.run({ task: () => removeNow({ row, setDrafts, port, setStoreStates, onRestartRequired, t, locale, deps }) }), restartRequired, t };
 }
 
   // One lane for every Tier-2 write from this controller. Media writes now name exactly one provider
@@ -141,13 +145,15 @@ export function useOtherCredentials({ port, t, locale, filter, hooks, deps }: {
     }
   }
 
-  async function removeNow({ row, setDrafts, port, setStoreStates, t, locale, deps }: Pick<Parameters<typeof useOtherCredentials>[0], "port" | "t" | "locale" | "deps"> & {
+  async function removeNow({ row, setDrafts, port, setStoreStates, onRestartRequired, t, locale, deps }: Pick<Parameters<typeof useOtherCredentials>[0], "port" | "t" | "locale" | "deps"> & {
     row: OtherCredentialRowState;
     setDrafts: Dispatch<SetStateAction<Record<string, { token: string; saving: boolean; error: string | null }>>>;
     setStoreStates: Dispatch<SetStateAction<Record<string, operations.StoreState>>>;
+    onRestartRequired: () => void;
   }, _optional = {}): Promise<void> {
     try {
-      await operations.writeRemove({ port, storeId: row.store.id, itemId: row.itemId });
+      // Reported before the re-read, so a failing re-read cannot drop it.
+      if ((await operations.writeRemove({ port, storeId: row.store.id, itemId: row.itemId })).restartRequired) onRestartRequired();
       await operations.refetchOne({ port, store: row.store, setStoreStates, t, locale, deps });
     } catch (err) {
       setDrafts((prev) => ({ ...prev, [row.key]: { token: prev[row.key]?.token ?? "", saving: false, error: operations.otherCredentialSaveErrorMessage({ err, t, locale, deps }) } }));

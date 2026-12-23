@@ -34,7 +34,8 @@ export interface ToolCallDetailOptions {
   /** Defaults to the chat text policy, so a tool call never shows a key the rest of the chat would hide. */
   readonly redact?: RedactUserText;
   /**
-   * `"display"` (default) shows a refused-arguments or disconnected-page protocol error in plain words. `"copy-diagnostic"`
+   * `"display"` (default) shows a refused-arguments or disconnected-page protocol error in plain words;
+   * a refused call also keeps the first line of the original, which names the argument. `"copy-diagnostic"`
    * keeps that protocol text for a person who chose to copy it for support, still through the same
    * formatter, redactor, and cap. It must never be rendered: the protocol text is for the assistant
    * to repair its call, not a user-facing explanation.
@@ -58,7 +59,7 @@ export function describeToolCallDetail(
   { runStreaming = false, runSucceeded = false, maxChars = DEFAULT_MAX_CHARS, redact = redactUserText, resultPresentation = 'display' }: ToolCallDetailOptions = {},
 ): ToolCallDetail {
   const inputText = showSafely({ text: serializeInput(input), redact, maxChars });
-  const { text, noteKey } = selectOutputOrNote({ result, runStreaming, runSucceeded, resultPresentation });
+  const { text, noteKey } = selectOutputOrNote({ result, runStreaming, runSucceeded, resultPresentation, redact });
   return { inputText, outputText: showSafely({ text, redact, maxChars }), noteKey };
 }
 
@@ -72,17 +73,17 @@ export function showSafely(
 
 /** The unredacted output text to show, or the note explaining why there is none. */
 function selectOutputOrNote(
-  { result, runStreaming, runSucceeded, resultPresentation }: { result: Parameters<typeof describeToolCallDetail>[0]['result']; runStreaming: boolean; runSucceeded: boolean; resultPresentation: 'display' | 'copy-diagnostic' },
+  { result, runStreaming, runSucceeded, resultPresentation, redact }: { result: Parameters<typeof describeToolCallDetail>[0]['result']; runStreaming: boolean; runSucceeded: boolean; resultPresentation: 'display' | 'copy-diagnostic'; redact: RedactUserText },
   _optional = {},
 ): { text: string | null; noteKey: ToolCallDetailNote | null } {
   if (!result) return { text: null, noteKey: missingResultNote({ runStreaming, runSucceeded }) };
   // A transport interruption can carry diagnostics without establishing a tool outcome.
   if (result.outcome === 'unknown') return {
-    text: result.content.trim() ? resultText({ result, resultPresentation }) : null,
+    text: result.content.trim() ? resultText({ result, resultPresentation, redact }) : null,
     noteKey: 'The tool did not confirm whether the call completed.',
   };
   if (!result.content.trim()) return { text: null, noteKey: result.isError ? 'Failed without an error message.' : 'Finished with no output.' };
-  return { text: resultText({ result, resultPresentation }), noteKey: null };
+  return { text: resultText({ result, resultPresentation, redact }), noteKey: null };
 }
 
 /**
@@ -92,28 +93,44 @@ function selectOutputOrNote(
  * @complexity O(n) in the result length.
  */
 function resultText(
-  { result, resultPresentation }: { result: { readonly content: string; readonly isError?: boolean }; resultPresentation: 'display' | 'copy-diagnostic' },
+  { result, resultPresentation, redact }: { result: { readonly content: string; readonly isError?: boolean }; resultPresentation: 'display' | 'copy-diagnostic'; redact: RedactUserText },
   _optional: Record<string, never> = {},
 ): string {
-  const plainWords = resultPresentation === 'display' && result.isError === true ? plainWordsFor(result.content) : undefined;
+  const plainWords = resultPresentation === 'display' && result.isError === true ? plainWordsFor(result.content, redact) : undefined;
   return plainWords ?? formatToolOutputForDisplay({ text: result.content });
 }
 
-function plainWordsFor(content: string): string | undefined {
-  if (isRefusedArgumentsError(content)) return REFUSED_ARGUMENTS_SENTENCE;
+function plainWordsFor(content: string, redact: RedactUserText): string | undefined {
+  if (isRefusedArgumentsError(content)) return `${REFUSED_ARGUMENTS_SENTENCE}\n${refusedArgumentsLine(content, redact)}`;
   return FRONTEND_DISCONNECTED.test(content) ? FRONTEND_DISCONNECTED_SENTENCE : undefined;
 }
 
 /**
  * The tool server words a refused call for the model that made it ("invalid arguments for <tool>: change
  * `path`: ..." plus the accepted-argument contract) so it can repair the call. That text is protocol, not
- * something a person can act on, so the card says it in plain words; the model still receives the original.
+ * something a person can act on, so the card leads with plain words and keeps only the line naming the
+ * argument, without the contract; the model still receives the original.
  */
 const REFUSED_ARGUMENTS_PREFIX = 'invalid arguments for ';
 const REFUSED_ARGUMENTS_SENTENCE = 'This step did not run because the assistant sent details the tool could not use. It usually corrects itself and tries again.';
 
 function isRefusedArgumentsError(content: string): boolean {
   return content.trimStart().startsWith(REFUSED_ARGUMENTS_PREFIX);
+}
+
+/** Redacts the whole text before cutting it to one line, so a secret spanning lines is matched whole. */
+function refusedArgumentsLine(content: string, redact: RedactUserText): string {
+  const [line = ''] = redact({ text: content.trimStart() }).text.split('\n');
+  return cutArgumentContract(line);
+}
+
+/** Drops the contract tail. The marker is found on its own: a pattern that also absorbed the spaces
+ *  before it would backtrack badly on a long run of spaces in a tool's error. */
+function cutArgumentContract(line: string): string {
+  const at = line.search(/Input schema\b|Accepted arguments:/);
+  if (at < 0) return line;
+  const kept = line.slice(0, at).trimEnd();
+  return kept.endsWith(';') ? kept.slice(0, -1).trimEnd() : kept;
 }
 
 /**

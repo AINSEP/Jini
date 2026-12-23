@@ -1,4 +1,5 @@
 import type { ExecutionProfile } from './types.js';
+import type { AcpNativeToolCall } from './session-native-tools.js';
 import type { RuntimeBuildOptions } from '@jini-ai/core/contracts/agents';
 import type { ArtifactTextSuppressor } from '@jini-ai/core/text';
 import type { JsonRpcId, UnknownRecord, AcpChildProcess } from './types.js';
@@ -26,6 +27,11 @@ export interface AcpPermissionRequest {
   readonly options: readonly AcpPermissionOption[];
   /** Original ACP request parameters for forward-compatible audit storage. */
   readonly rawParams: UnknownRecord;
+  /** The call's arguments as the request or an earlier tool-call update gave them. Some agents send
+   * none with the request itself. Absent when none were seen. */
+  readonly toolInput?: unknown;
+  /** Aborts when the request is abandoned: the turn was cancelled or ended. */
+  readonly signal?: AbortSignal;
 }
 
 /** A host's response to an {@link AcpPermissionRequest}. */
@@ -79,6 +85,9 @@ export interface AttachAcpSessionOptions {
    * or picks an unoffered option cancels the request instead of failing the run.
    */
   onPermissionRequest?: AcpPermissionHandler;
+  /** Looked at first: answers a request about one of the person's own tools, or returns undefined
+   * to leave it to `onPermissionRequest` or the default policy. A throw or rejection cancels. */
+  personalToolPermission?: (request: AcpPermissionRequest) => Promise<AcpPermissionDecision> | undefined;
   /** Default policy when no handler is injected: bypass allows once; otherwise reject. */
   permissionMode?: RuntimeBuildOptions['permissionMode'];
   clientName?: string;
@@ -158,6 +167,8 @@ export interface AcpSessionState {
   // session/update: tool_call / tool_call_update.
   emittedToolCall: boolean;
   emittedConcreteToolEvent: boolean;
+  // Arguments by tool call id, kept for the permission request that follows.
+  toolCallInputs: Map<string, unknown>;
   dsmlArtifactSuppressor: ArtifactTextSuppressor | null;
   dsmlArtifactSuppressorLastSuppressedChars: number;
   dsmlArtifactSuppressorToolCallId: string | null;
@@ -168,6 +179,8 @@ export interface AcpSessionState {
   // across its frames and whether we have already mirrored it into canonical
   // tool_use/tool_result events. See `mirrorArtifactWriteToolEvent`.
   acpArtifactRunEventState: Map<string, { path: string | null; emitted: boolean }>;
+  /** The agent's own file and shell calls still being collected, see `mirrorNativeToolEvent`. */
+  acpNativeToolCalls: Map<string, AcpNativeToolCall>;
 }
 
 /**

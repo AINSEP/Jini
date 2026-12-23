@@ -63,6 +63,7 @@ export interface SourceConfigListController<TSource extends SourceConfigItem> {
 }
 
 const LOAD_FAILED_MESSAGE = 'Failed to load sources.';
+const REMOVE_FAILED_MESSAGE = 'Failed to remove the source.';
 
 type SetSources<TSource> = Dispatch<SetStateAction<TSource[]>>;
 type SetPendingKeys = Dispatch<SetStateAction<ReadonlySet<string>>>;
@@ -91,7 +92,7 @@ function useSourceListLoader<TSource extends SourceConfigItem>(port: SourceConfi
     // `reload` is port-derived, so its identity changes only when the port changes.
   }, [reload]);
 
-  return { sources, setSources, loading, error, reload };
+  return { sources, setSources, loading, error, setError, reload };
 }
 
 /** Marks `key`/`kind` pending for the duration of `task`, even if it throws. */
@@ -185,7 +186,8 @@ function useSourceMutations<TSource extends SourceConfigItem>({
   port,
   setSources,
   setPendingKeys,
-}: SourceMutationsDeps<TSource>) {
+  setError,
+}: SourceMutationsDeps<TSource> & { setError: (message: string | null) => void }) {
   const remove = useCallback(
     async (id: string) => {
       await runPending({
@@ -193,12 +195,19 @@ function useSourceMutations<TSource extends SourceConfigItem>({
         key: id,
         kind: 'remove',
         task: async () => {
-        const ok = await port.removeSource(id);
-        if (ok) setSources((current) => removeSourceById({ list: current, id }));
-      },
+          try {
+            const ok = await port.removeSource(id);
+            if (ok) setSources((current) => removeSourceById({ list: current, id }));
+            // A refused removal leaves the card in place, so say why nothing changed.
+            setError(ok ? null : REMOVE_FAILED_MESSAGE);
+          } catch (error) {
+            setError(REMOVE_FAILED_MESSAGE);
+            throw error;
+          }
+        },
       });
     },
-    [port, setSources, setPendingKeys],
+    [port, setSources, setPendingKeys, setError],
   );
 
   const update = useCallback(
@@ -231,13 +240,14 @@ export function useSourceConfigList<TSource extends SourceConfigItem>(
   params: UseSourceConfigListParams<TSource>,
 ): SourceConfigListController<TSource> {
   const { port } = params;
-  const { sources, setSources, loading, error, reload } = useSourceListLoader(port);
+  const { sources, setSources, loading, error, setError, reload } = useSourceListLoader(port);
   const [pendingKeys, setPendingKeys] = useState<ReadonlySet<string>>(new Set());
   const { testResults, test } = useSourceTester({ port, setPendingKeys });
   const { remove, update, refresh, setTrust } = useSourceMutations({
     port,
     setSources,
     setPendingKeys,
+    setError,
   });
 
   const addSourceToList = useCallback((source: TSource) => {

@@ -49,6 +49,7 @@ export function VisitorAssistantPanel(props: VisitorAssistantPanelProps) {
   const panel = props.useVisitorAssistantPanelHook({ settings, hasStoredKey: credential.hasStoredKey, setWidget });
   const widgetId = useId();
   const reasonId = useId();
+  const widgetSizeId = useId();
   const moreInfo = createVisitorMoreInfo({ t });
 
   if (credential.loadState.status === "loading") return <p role="status">{t("Loading saved settings…")}</p>;
@@ -85,21 +86,27 @@ export function VisitorAssistantPanel(props: VisitorAssistantPanelProps) {
           <div className="jini-visitor-step-head">
             <h3 className="jini-visitor-step-title"><label htmlFor={widgetId}>{t("Widget")}</label></h3>
             <InfoTip
-              label={t("React is the full widget. Pure JS is smaller and loads faster.")}
+              label={t("Choose the full widget for the complete chat experience, or the lightweight widget for faster loading.")}
               triggerLabel={moreInfo(t("Widget"))}
               agentHandle="ai-assistant-visitor-widget-info"
             />
             <select id={widgetId} className="jini-input jini-visitor-compact-select" value={panel.widget} disabled={saving}
+              aria-describedby={widgetSizeId}
               onChange={(event) => panel.chooseWidget({ value: event.target.value })}
               {...agentHandle({ handle: "ai-assistant-visitor-widget" }, { role: "field", label: "Visitor chat widget" })}>
-              {/* Labels name the build and its gzipped size; the stored values stay "react"/"vanilla".
-                  "beta" was dropped: nothing in code marks the vanilla build as beta any more.
-                  Sizes measured 2026-10-09 with gzip -9 on the host's site-chat build: site-assistant.js
-                  209,573 B, site-assistant-vanilla.js 36,031 B. Re-measure when either build moves. */}
-              <option value="react">React (~210 KB)</option>
-              <option value="vanilla">{t("Pure JS")} (~35 KB)</option>
+              <option value="react">{t("Full widget")}</option>
+              <option value="vanilla">{t("Lightweight widget (loads faster)")}</option>
             </select>
           </div>
+          {/* Approximate compressed download sizes. Re-measure when updating the widget builds. */}
+          <p id={widgetSizeId} className="jini-visitor-step-hint">
+            {/* The labels name the build in plain words and this line gives its gzipped size; the stored
+                values stay "react"/"vanilla". "beta" was dropped: nothing in code marks the vanilla
+                build as beta any more. Sizes measured 2026-10-09 with gzip -9 on the host's site-chat
+                build: site-assistant.js 209,573 B, site-assistant-vanilla.js 36,031 B. Re-measure when
+                either build moves. */}
+            {t("About {size} KB to download").replace("{size}", panel.widget === "vanilla" ? "35" : "210")}
+          </p>
         </li>
 
         <li className="jini-visitor-step">

@@ -29,8 +29,11 @@ describe('AgentIcon', () => {
 
   it('renders a mask-based span for mono icons', () => {
     const { container } = render(<AgentIcon id="opencode" />);
-    const span = container.querySelector('span.agent-icon-mono');
+    const span = container.querySelector<HTMLElement>('span.agent-icon-mono');
     expect(span).not.toBeNull();
+    // Visible with no stylesheet: an inline span with no paint would draw nothing.
+    expect(span?.style.display).toBe('inline-block');
+    expect(span?.style.backgroundColor.toLowerCase()).toBe('currentcolor');
     expect(container.querySelector('img')).toBeNull();
   });
 

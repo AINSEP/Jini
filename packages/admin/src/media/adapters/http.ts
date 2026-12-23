@@ -33,7 +33,7 @@ export function createHttpMediaApi(
     restorePath,
   }: { replacePath?: (required: { id: string }, optional?: Record<string, never>) => string;
     restorePath?: (required: { id: string }, optional?: Record<string, never>) => string } = {},
-): MediaApiPort {
+): MediaApiPort & Required<Pick<MediaApiPort, 'trash'>> {
   const base = basePath.replace(/\/$/, '');
   const path = (id: string) => `${base}/${encodeURIComponent(id)}`;
   const asset = createMediaAssetRequester(transport);

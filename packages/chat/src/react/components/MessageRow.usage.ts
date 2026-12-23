@@ -68,33 +68,36 @@ export function usageLineMeetsActions(
   { showTotal = true }: { showTotal?: boolean } = {},
 ): boolean {
   if (footer === undefined) return false;
-  const hasText = footer.durationMs !== undefined || footer.costUsd !== undefined || (showTotal && footer.totalCostUsd !== undefined);
+  const hasText = usageDuration({ durationMs: footer.durationMs }) !== undefined || footer.costUsd !== undefined || (showTotal && footer.totalCostUsd !== undefined);
   return hasText && !terminalNotice && !pending && !runInProgress;
 }
 
 /** Build footer display values outside JSX; token counts remain available in the tooltip and accessible footer label.
  * Each line carries the chat's running total as of that reply, "Done · 16s · $0.39 · total $3.95" (owner,
- * 2026-10-10: keep the total, always shown, even on the first turn). Known totals remain visible when
- * the current turn's cost is unknown. `showTotal: false` turns the total off. */
+ * 2026-10-10: keep the total), unless it reads the same as the reply's own cost, as on the first turn.
+ * Known totals remain visible when the current turn's cost is unknown. `showTotal: false` turns the total off. */
 export function useUsageSummary({ usage }: { usage: ChatUsageSummary }, { showTotal = true, label = 'Done', labelValues }: { showTotal?: boolean; label?: string; labelValues?: Record<string, number> | undefined } = {}) {
   const { t, locale } = useI18n();
   const parts = [usageDuration({ durationMs: usage.durationMs }), usageCost({ usage }, { showTotal })]
     .filter((part): part is string => part !== undefined);
   const text = parts.join(' · ');
-  const title = usage.outputTokens === undefined ? undefined : t('{n} output tokens', { n: usage.outputTokens.toLocaleString(locale) });
-  return { text, title, ariaLabel: title === undefined ? undefined : `${t(label, labelValues)} · ${text} · ${title}` };
+  const tokensKey = usage.includesEarlierTurns ? '{n} output tokens, including earlier replies' : '{n} output tokens';
+  const title = usage.outputTokens === undefined ? undefined : t(tokensKey, { n: usage.outputTokens.toLocaleString(locale) });
+  return { text, title, ariaLabel: title === undefined ? undefined : [t(label, labelValues), text, title].filter(Boolean).join(' · ') };
 }
 
 function usageDuration({ durationMs }: { durationMs: number | undefined }, _options = {}): string | undefined {
   if (durationMs === undefined) return undefined;
   const seconds = Math.round(durationMs / 1000);
+  if (seconds <= 0) return undefined;
   return seconds >= 60 ? `${Math.floor(seconds / 60)}m ${seconds % 60}s` : `${seconds}s`;
 }
 
 function usageCost({ usage }: { usage: ChatUsageSummary }, { showTotal = true }: { showTotal?: boolean } = {}): string | undefined {
-  if (usage.costUsd !== undefined) {
-    return formatUsageCost({ costUsd: usage.costUsd, ...(showTotal ? { totalCostUsd: usage.totalCostUsd ?? usage.costUsd } : {}) });
-  }
-  if (showTotal && usage.totalCostUsd !== undefined) return `total ${formatUsageCost({ costUsd: usage.totalCostUsd })}`;
-  return undefined;
+  const cost = usage.costUsd === undefined ? undefined : formatUsageCost({ costUsd: usage.costUsd });
+  if (!showTotal || usage.totalCostUsd === undefined) return cost;
+  // Different sub-cent amounts can still read as the same charge after rounding.
+  const total = formatUsageCost({ costUsd: usage.totalCostUsd });
+  if (total === cost) return cost;
+  return cost === undefined ? `total ${total}` : `${cost} · total ${total}`;
 }

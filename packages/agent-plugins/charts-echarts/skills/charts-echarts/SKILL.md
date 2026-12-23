@@ -63,7 +63,9 @@ ECharts draws `bar`, `line`, `area`, `pie`, `donut`, `scatter` and `stacked-bar`
 - Series keys are unique. There is at least one row and one series.
 - `spec.provider: "plugin.echarts"` asks for ECharts when several chart providers are enabled.
 - `axes.x.label` / `axes.y.label` name the axes. `format` (or `axes.x.format` / `axes.y.format`,
-  which win) takes `{ locale?, notation? }`, with `notation` `"standard"` or `"compact"` (1.5K).
+  which win) takes `{ locale?, notation?, precision? }`, with `notation` `"standard"` or `"compact"` (1.5K)
+  and `precision` the most fraction digits a label shows, a whole number from 0 to 20. When a donut's
+  total and its slices must agree, set both `notation` and `precision`.
 
 ## Kind rules
 

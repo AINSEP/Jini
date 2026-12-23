@@ -121,10 +121,13 @@ export interface ExternalMcpOAuthService {
    *
    * A row that is not OAuth-authenticated (or no longer exists) has no reauth state to record;
    * `error` propagates unchanged.
+   * Pass `failedAccessToken` (the token the refused call actually used) whenever it is known. A
+   * connection can outlive a reconnect with its old token; when the stored token differs, nothing
+   * is changed and `error` propagates.
    * @throws Always — either the original `error`, or {@link ExternalMcpReauthRequiredError}.
    */
   /** @agent-note Always throws: the original error, or the host's canonical re-authorization error. */
-  reportAuthFailure(serverId: string, error: Error): Promise<never>;
+  reportAuthFailure(serverId: string, error: Error, optional?: { failedAccessToken?: string | undefined }): Promise<never>;
   /** The port `readEnabledExternalMcpConfigs` takes, wired to this service's refresher. */
   /** @agent-note The same object the store's token resolver port receives. */
   readonly tokenResolver: ExternalMcpOAuthTokenResolverPort;

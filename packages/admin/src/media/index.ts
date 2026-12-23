@@ -15,7 +15,7 @@ export type {
   MediaContentTabId,
   MediaOrderBy,
 } from './models.js';
-export { mediaMessagesEn } from './messages.en.js';
+export { mediaMessagesEn, type MediaMessages } from './messages.en.js';
 export {
   filterMediaByTab,
   resolveActiveTab,

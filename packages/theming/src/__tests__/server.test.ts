@@ -139,15 +139,15 @@ it('restores the selected theme’s font bytes when saving its removal fails', a
 });
 
 it('refuses a missing or empty preset list at construction', () => {
-  expect(() => Reflect.apply(createAppearance, undefined, [memoryStore()])).toThrow('Provide at least one built-in design system.');
-  expect(() => Reflect.apply(createAppearance, undefined, [memoryStore(), { themes: [] }])).toThrow('Provide at least one built-in design system.');
+  expect(() => Reflect.apply(createAppearance, undefined, [memoryStore()])).toThrow('Provide at least one built-in theme.');
+  expect(() => Reflect.apply(createAppearance, undefined, [memoryStore(), { themes: [] }])).toThrow('Provide at least one built-in theme.');
 });
 
 it('returns a safe typed refusal an appearance client can display', async () => {
   const service = createAppearance(memoryStore(), themeOptions);
   await expect(service.set({ theme: 'not-an-installed-theme' })).rejects.toMatchObject({
     code: 'theme-not-found',
-    message: 'Unknown design system. Use appearance.get to list them.',
+    message: 'Unknown theme. Use appearance.get to list them.',
   });
 });
 

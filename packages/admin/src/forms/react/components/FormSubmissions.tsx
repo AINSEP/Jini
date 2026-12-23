@@ -1,3 +1,4 @@
+import { LoadFailure } from '../../../react/components/LoadFailure.js';
 import { useSubmissionsView } from "../hooks/forms-view.hooks.js";
 import type { FormAnswerColumn } from '../../html-rules.js';
 import { useWiredFormSubmissions } from '../hooks/use-form-submissions.hooks.js';
@@ -42,7 +43,7 @@ export function FormSubmissions({
     );
   }
 
-  if (error && !submissions) return <div className="notice error">{error}</div>;
+  if (error && !submissions) return <LoadFailure message={t("Could not load submissions.")} detail={error} onRetry={() => controller.load()} t={t} />;
   if (!submissions) return <div className="notice">{t("Loading submissions…")}</div>;
   if (submissions.length === 0) return <div className="empty-state">{t("No submissions yet.")}</div>;
 

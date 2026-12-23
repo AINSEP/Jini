@@ -61,6 +61,12 @@ describe("createSecurityDictionary", () => {
       .toBe("Inicia Blog una vez en Acme para actualizarlo y luego copia.");
   });
 
+  it("translates the saved-key dialog copy", () => {
+    const { t } = createSecurityDictionary({ commonDictionary: {}, productName: "Acme" });
+    expect(t({ locale: "es", key: "Use a saved key" })).toBe("Usar una clave guardada");
+    expect(t({ locale: "ja", key: "Use this key on this site" })).toBe("このサイトでこのキーを使う");
+  });
+
   it("names the credential and the product in the Remove dialog title", () => {
     const { removeDialogTitle } = createSecurityDictionary({ commonDictionary: {}, productName: "Acme" });
     expect(removeDialogTitle({ locale: "en", name: "Deploy bot" })).toBe('Remove "Deploy bot" from Acme?');

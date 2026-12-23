@@ -1,6 +1,14 @@
 /** Authenticated command identity. Undo may use a different run for the same owner. */
 export type Actor = Readonly<{ scope: string; principal: string; run: string }>;
 export type Target = Readonly<{ kind: string; id: string; version: string }>;
+/** Metadata recorded beside a private inverse. The store marks unavailable entries
+ * before projecting the same eligible entries it will apply on undo. */
+export type CommandInverse = Readonly<{
+  undoable?: boolean;
+  /** Single line, up to 120 characters. Omit when undo does not move an item to Trash. */
+  trashLabel?: string;
+}>;
+
 export type Preview = Readonly<{
   actor: Actor;
   operation: string;
@@ -9,6 +17,8 @@ export type Preview = Readonly<{
   action: 'apply' | 'undo';
   inputJson: string;
   targets: readonly Target[];
+  /** Only the names of items this undo would move to Trash, in undo order. */
+  trashLabels?: readonly string[];
   expiresAtMs: number;
 }>;
 export type CommandCommit = { resultJson: string; receiptId?: string };
@@ -16,6 +26,7 @@ export type CommandCommit = { resultJson: string; receiptId?: string };
 /** Host-owned transaction boundary. Inverse data stays in the host journal. */
 export interface CommandJournal {
   prepare(p: Preview): Promise<Preview>;
+  /** Project eligible records with undoTrashLabels. Never expose the stored inverse. */
   previewUndo(actor: Actor, operation: string, receiptId: string): Promise<Preview>;
   commit(approved: Preview): Promise<CommandCommit>;
 }
@@ -119,6 +130,36 @@ function freezeTargets(targets: readonly Target[]): readonly Target[] {
   return Object.freeze(ordered);
 }
 
+function suitableTrashLabel(value: unknown): value is string {
+  return typeof value === 'string' && !!value.trim()
+    && !/[\p{Cc}\p{Zl}\p{Zp}\uD800-\uDFFF]/u.test(value) && Array.from(value).length <= 120;
+}
+
+function trashLabel(value: string): string {
+  if (!suitableTrashLabel(value)) invalidPreview();
+  return value;
+}
+
+/** Project only labels, never spread records that may carry private restoration data.
+ * Supply records in undo order. Unmarked receipts retain the original preview shape.
+ * @complexity O(n) in records and label text. */
+export function undoTrashLabels(
+  { inverses }: { inverses: readonly CommandInverse[] }, _options = {},
+): Pick<Preview, 'trashLabels'> {
+  const labels = inverses.flatMap(({ undoable, trashLabel: label }) => {
+    if (undoable === false || label === undefined) return [];
+    // Older receipts can contain unsuitable display names. The receipt still identifies the item.
+    return [suitableTrashLabel(label) ? label : 'Item'];
+  });
+  return labels.length ? { trashLabels: Object.freeze(labels) } : {};
+}
+
+function snapshotTrashLabels({ action, trashLabels }: Preview): Pick<Preview, 'trashLabels'> {
+  if (trashLabels === undefined) return {};
+  if (action !== 'undo' || !Array.isArray(trashLabels)) invalidPreview();
+  return { trashLabels: Object.freeze(Array.from(trashLabels, trashLabel)) };
+}
+
 /** Validate the canonical preview envelope and snapshot its approval binding.
  * The registered tool schema must validate input before preview construction.
  */
@@ -141,6 +182,7 @@ export function validateCommandPreview(preview: Preview): Preview {
     action,
     inputJson,
     targets: freezeTargets(targets),
+    ...snapshotTrashLabels(preview),
     expiresAtMs,
   });
 }

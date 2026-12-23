@@ -1,6 +1,7 @@
 import { ToolInputError } from '@jini-ai/core';
 import { isAccent, isMode, type AppearanceRefusalCode, type AppearanceSettings, type AppearanceState, type BuiltInTheme, type FontChoice, type ImportedTheme, type ThemeCard } from '../appearance.js';
 import { decodeUtf8, validateThemeCss, type ThemeCssOptions } from '../css.js';
+import { readBackdrop, readLayout, type ThemeLayout } from '../images.js';
 import { asRecord, isThemeFont, readPreview, type ThemeFont } from '../manifest.js';
 import { previewFromCss } from '../package.js';
 
@@ -23,6 +24,13 @@ export type StoreContext = {
 export type Stored = AppearanceSettings & { imported: ImportedTheme[]; modeUnset?: true };
 export const settingsKey = 'appearance.json';
 export const fontKey = (id: string, file: string): string => `appearance-fonts/${id}/${file.slice('fonts/'.length)}`;
+export const imageKey = (id: string, file: string): string => `appearance-images/${id}/${file.slice('images/'.length)}`;
+
+/** Every stored file an imported theme owns. */
+export function themeFileKeys({ id, fonts = [], backdrop }: ImportedTheme): string[] {
+  const images = new Set(backdrop ? [backdrop.light, backdrop.dark] : []);
+  return [...fonts.map(font => fontKey(id, font.file)), ...[...images].map(file => imageKey(id, file))];
+}
 const customId = /^custom-[\w-]{1,40}$/;
 
 export function refuse(message: string, code: AppearanceRefusalCode = 'package-invalid'): never {
@@ -61,7 +69,13 @@ function storedTheme(input: unknown, context: StoreContext): ImportedTheme | und
   const { id, name, base, css } = raw;
   if (typeof id !== 'string' || !customId.test(id) || typeof name !== 'string') return undefined;
   if (!themeExists(base, [], context) || typeof css !== 'string' || !validateThemeCss(css, context.options).ok) return undefined;
-  return { id, name, base, css, ...themeMetadata(raw) };
+  return { id, name, base, css, ...themeMetadata(raw), ...themeFrame(raw) };
+}
+
+function themeFrame(raw: Record<string, unknown>): Pick<ImportedTheme, 'backdrop' | 'layout'> {
+  const backdrop = readBackdrop(raw.backdrop);
+  const layout = readLayout(raw.layout);
+  return { ...(backdrop ? { backdrop } : {}), ...(layout ? { layout } : {}) };
 }
 
 function themeMetadata({ description, preview: input, fonts: list }: Record<string, unknown>): Partial<ImportedTheme> {
@@ -99,8 +113,14 @@ export async function readSettings(context: StoreContext): Promise<Stored> {
   };
 }
 
-function card(id: string, name: string, builtIn: boolean, { description, preview }: { description?: string; preview?: ThemeCard['preview'] }): ThemeCard {
-  return { id, name, builtIn, ...(description ? { description } : {}), ...(preview ? { preview } : {}) };
+function card(id: string, name: string, builtIn: boolean,
+  { description, preview, layout }: { description?: string; preview?: ThemeCard['preview']; layout?: ThemeCard['layout'] }): ThemeCard {
+  return { id, name, builtIn, ...(description ? { description } : {}), ...(preview ? { preview } : {}), ...(layout ? { layout } : {}) };
+}
+
+/** A theme keeps the layout of the built-in it is layered on unless it sets its own. */
+export function layeredLayout(theme: ImportedTheme | undefined, base: BuiltInTheme | undefined): ThemeLayout | undefined {
+  return theme?.layout ?? base?.manifest.layout;
 }
 
 export function appearanceState(stored: Stored, { themes, options }: StoreContext): AppearanceState {
@@ -111,7 +131,8 @@ export function appearanceState(stored: Stored, { themes, options }: StoreContex
     const base = themes.find(item => item.id === theme.base);
     const sheets = base ? [base.css, theme.css] : [theme.css];
     const preview = theme.preview ?? previewFromCss(sheets, options);
-    return card(theme.id, theme.name, false, { ...theme, preview });
+    const layout = layeredLayout(theme, base);
+    return card(theme.id, theme.name, false, { ...theme, preview, ...(layout ? { layout } : {}) });
   });
   return { ...settings, themes: [...builtIn, ...custom] };
 }

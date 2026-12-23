@@ -43,7 +43,7 @@ for (const signingAvailable of [false, undefined]) {
     Object.assign(globalThis, globals);
     const root = createRoot(container);
     const listUi = { ...ui, signingAvailable,
-      PageHeading: ({ description }: { description?: string }) => <p>{description}</p>,
+      PageHeading: ({ description }: { description?: string }) => (description ? <p>{description}</p> : null),
       EmptyState: ({ hint }: { hint?: string }) => <p>{hint}</p>,
     } as unknown as DocumentsUi;
     const signed = { ...entry('signed', 1), signed: true, signing: { fields: 1, pending: 0, signedCopyId: 'copy' } } as PdfListEntry;
@@ -57,8 +57,11 @@ for (const signingAvailable of [false, undefined]) {
       assert.deepEqual(badges, signingAvailable === false ? [] : ['Signed copy', 'Signed']);
       await render([]);
       assert.deepEqual([...container.querySelectorAll('p')].map((line) => line.textContent), signingAvailable === false
-        ? ['Drop in PDFs to read and fill them.', 'Drop a PDF above to read or fill it.']
-        : ['Drop in PDFs to read, fill and sign them.', 'Drop a PDF above to read, fill or sign it.']);
+        ? ['Drop a PDF above to read or fill it.']
+        : ['Drop a PDF above to read, fill or sign it.']);
+      // The drop area is the only add control and the only sentence asking for a file.
+      assert.equal(container.querySelectorAll('.jini-office-pdfs-drop').length, 1);
+      assert.equal(container.querySelector('.jini-office-pdfs-pick'), null);
     } finally {
       await act(async () => root.unmount());
       dom.window.close();

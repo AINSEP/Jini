@@ -195,7 +195,7 @@ function SaveRow({
       ) : null}
       {save.status === 'save-error' ? (
         <span className="jini-hint jini-hint-error" role="alert">
-          {labels.saveErrorLabel}
+          {save.message ? `${labels.saveErrorLabel} ${save.message}` : labels.saveErrorLabel}
         </span>
       ) : null}
     </div>

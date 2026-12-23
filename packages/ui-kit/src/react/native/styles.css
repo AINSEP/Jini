@@ -1,6 +1,30 @@
 /* Hosts opt into these native defaults by importing this stylesheet. */
 [data-jini-part][hidden] { display: none; }
 
+.jini-spinner {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--jini-space-2, .5rem);
+  overflow-wrap: anywhere;
+}
+
+.jini-spinner::before {
+  content: "";
+  flex: none;
+  box-sizing: border-box;
+  width: 1.125em;
+  height: 1.125em;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .jini-spinner::before { animation: jini-kit-spin .8s linear infinite; }
+}
+
+@keyframes jini-kit-spin { to { transform: rotate(1turn); } }
+
 /* Match both kit classes so generic host button rules do not flatten the variants. */
 .jini-btn.jini-btn-primary {
   color: var(--jini-accent-ink, #fff);
@@ -12,6 +36,18 @@
   color: var(--jini-text, ButtonText);
   background: var(--jini-bg-panel, ButtonFace);
   border: 1px solid var(--jini-border-strong, currentColor);
+}
+
+.jini-btn.jini-btn-danger {
+  color: var(--jini-bg, #fff);
+  background: var(--jini-danger, #b42318);
+  border: 1px solid transparent;
+}
+
+.jini-btn.jini-btn-warning {
+  color: var(--jini-bg, #fff);
+  background: var(--jini-warning, #845800);
+  border: 1px solid transparent;
 }
 
 .jini-btn.jini-btn-ghost {
@@ -26,3 +62,119 @@
 
 /* Without this a disabled primary button looks exactly like a working one. */
 .jini-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Menu and tooltip. `:where()` keeps these at zero specificity, so any host rule wins.
+   The menu sets its own fixed position inline; without a background the page shows through it. */
+:where(.jini-row-menu) { display: inline-block; }
+:where(.jini-row-menu-trigger) {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 4px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--jini-radius-sm, 6px);
+  cursor: pointer;
+}
+:where(.jini-row-menu-trigger:hover:not(:disabled), .jini-row-menu-trigger[aria-expanded='true']) {
+  background: var(--jini-bg-subtle, color-mix(in srgb, currentColor 10%, transparent));
+}
+:where(.jini-row-menu-trigger:disabled, .jini-row-menu-item:disabled) { opacity: 0.5; cursor: not-allowed; }
+:where(.jini-row-menu-popup) {
+  z-index: var(--jini-z-dropdown, 1000);
+  display: grid;
+  min-width: 160px;
+  max-width: min(320px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  padding: 4px;
+  color: var(--jini-text, CanvasText);
+  background: var(--jini-bg-panel, var(--jini-surface, Canvas));
+  border: 1px solid var(--jini-border-strong, var(--jini-border, GrayText));
+  border-radius: var(--jini-radius, 8px);
+  box-shadow: var(--jini-overlay-menu-shadow, 0 8px 24px rgb(0 0 0 / 0.18));
+}
+:where(.jini-row-menu-item) {
+  width: 100%;
+  padding: 7px 10px;
+  font: inherit;
+  text-align: start;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: var(--jini-radius-sm, 6px);
+  cursor: pointer;
+}
+:where(.jini-row-menu-item:hover:not(:disabled), .jini-row-menu-item:focus-visible) {
+  background: var(--jini-bg-subtle, color-mix(in srgb, currentColor 10%, transparent));
+}
+/* A menu row, not a filled button: the danger class only colours its text. */
+.jini-row-menu-item.jini-btn-danger { color: var(--jini-danger, #b42318); background: transparent; }
+.jini-row-menu-item.jini-btn-danger:is(:hover, :focus-visible):not(:disabled) { background: var(--jini-danger-bg, color-mix(in srgb, currentColor 10%, transparent)); }
+:where(.jini-row-menu-trigger, .jini-row-menu-item):focus-visible { outline: 2px solid var(--jini-accent, Highlight); outline-offset: -2px; }
+
+:where(.jini-tooltip-container) { position: relative; display: inline-block; }
+:where(.jini-tooltip) {
+  position: absolute;
+  z-index: var(--jini-z-dropdown, 1000);
+  bottom: calc(100% + 6px);
+  left: 0;
+  width: max-content;
+  max-width: 240px;
+  padding: 5px 8px;
+  font-size: var(--jini-font-size-xs, 12px);
+  color: var(--jini-overlay-tooltip-text, Canvas);
+  background: var(--jini-overlay-tooltip-bg, CanvasText);
+  border: 1px solid var(--jini-overlay-tooltip-border, transparent);
+  border-radius: var(--jini-radius-sm, 6px);
+}
+
+/* Form fields. Scoped to the kit's own label, so a host's or a feature's raw `.jini-input` is left alone. */
+:where([data-jini-part='kit.field-label']) { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+:where([data-jini-part='kit.field-label']) :where(.jini-field-label) { font-size: var(--jini-font-size-xs, 12px); color: var(--jini-text-muted, inherit); }
+:where([data-jini-part='kit.field-label']) :where(.jini-input, .jini-textarea, .jini-select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--jini-ui-kit-control-h, 37px);
+  padding: 8px 10px;
+  font: inherit;
+  color: var(--jini-text, FieldText);
+  background-color: var(--jini-bg-panel, Field);
+  border: 1px solid var(--jini-border-strong, GrayText);
+  border-radius: var(--jini-radius-sm, 6px);
+}
+:where([data-jini-part='kit.field-label']) :where(.jini-textarea) { resize: vertical; }
+/* The two strokes of the arrow use the text colour, so it stays visible in every theme. */
+:where([data-jini-part='kit.field-label']) :where(select.jini-select) {
+  appearance: none;
+  padding-inline-end: 2rem;
+  cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 39%, currentColor 40% 60%, transparent 61%), linear-gradient(135deg, transparent 39%, currentColor 40% 60%, transparent 61%);
+  background-repeat: no-repeat;
+  background-position: right calc(0.7rem + 5px) center, right 0.7rem center;
+  background-size: 5px 5px;
+}
+:where([data-jini-part='kit.field-label']) :where(select.jini-select):dir(rtl) { background-position: left 0.7rem center, left calc(0.7rem + 5px) center; }
+:where([data-jini-part='kit.field-label']) :where(.jini-input, .jini-textarea, .jini-select):where(:disabled) { opacity: 0.5; cursor: not-allowed; }
+:where([data-jini-part='kit.field-label']) :where(.jini-input, .jini-textarea, .jini-select):where([aria-invalid='true']) { border-color: var(--jini-danger, #b42318); }
+:where([data-jini-part='kit.field-label']) :where(.jini-input, .jini-textarea, .jini-select):focus-visible { outline: 2px solid var(--jini-accent, Highlight); outline-offset: -1px; }
+@media (forced-colors: active) {
+  :where([data-jini-part='kit.field-label']) :where(select.jini-select) { appearance: auto; background-image: none; }
+}
+
+/* Notices. Only the toned classes get a box: a bare `.jini-notice` is also used for plain loading text. */
+:where(.jini-notice-info, .jini-notice-success, .jini-notice-warning, .jini-notice-error) {
+  padding: 10px 12px;
+  color: var(--jini-text, CanvasText);
+  background: var(--jini-bg-subtle, color-mix(in srgb, currentColor 6%, transparent));
+  border: 1px solid var(--jini-border-strong, currentColor);
+  border-radius: var(--jini-radius, 8px);
+  overflow-wrap: anywhere;
+}
+:where(.jini-notice-success) { background: var(--jini-success-bg, transparent); border-color: var(--jini-success, #176e45); }
+:where(.jini-notice-warning) { background: var(--jini-warning-bg, transparent); border-color: var(--jini-warning, #845800); }
+:where(.jini-notice-error) { background: var(--jini-danger-bg, transparent); border-color: var(--jini-danger, #b42318); }

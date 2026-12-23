@@ -3,7 +3,7 @@ import { requireToolPermission } from "@jini-ai/core";
 import { ToolInputError, type ToolExecutionOptions, type ToolExecutionContext, type ToolHandler } from "@jini-ai/core";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 
-import { AgentPluginActivationsBusyError, AgentPluginActivationsUnreadableError} from "../lifecycle/index.js";
+import { AgentPluginActivationsBusyError, AgentPluginActivationsUnreadableError, AgentPluginScopeActivationsUnreadableError } from "../lifecycle/index.js";
 import { AgentPluginUpdateError } from "../core/update-error.js";
 import { FileLockTimeoutError } from "@jini-ai/core/contracts/runtime";
 import {
@@ -199,6 +199,10 @@ function uninstallRefusedResult({ pluginId, error, copy, report }: { pluginId: s
         "keeps happening, the server log names the lock file.",
     };
   }
+  if (error instanceof AgentPluginScopeActivationsUnreadableError) {
+    report({ pluginId, reason: "activations-unreadable", error });
+    return scopeRecordRefusedResult({ pluginId });
+  }
   if (!(error instanceof AgentPluginActivationsUnreadableError)) throw toModelFacingUninstallError({ error });
   report({ pluginId, reason: "activations-unreadable", error });
   return {
@@ -212,6 +216,21 @@ function uninstallRefusedResult({ pluginId, error, copy, report }: { pluginId: s
       `bundled with ${copy.productName} cannot be established and it was NOT uninstalled. Tell the user an operator has to repair ` +
       "activations.json first (the server log names the file and the fault); until then every Agent Plugin tool call in " +
       "this workspace is refused.",
+  };
+}
+
+/** Same refusal reason as an unreadable activation record, but it names the file that needs repair. */
+function scopeRecordRefusedResult({ pluginId }: { pluginId: string }, _optional: Record<string, never> = {}): unknown {
+  return {
+    uninstalled: false,
+    cancelled: false,
+    pluginId,
+    restartRequired: false,
+    reason: "activations-unreadable",
+    note:
+      `Nothing was removed: this workspace's Agent Plugin per-scope record could not be read, so '${pluginId}' was NOT ` +
+      "uninstalled. Tell the user an operator has to repair scope-activations.json first (the server log names the file " +
+      "and the fault).",
   };
 }
 

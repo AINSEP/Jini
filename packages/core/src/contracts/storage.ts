@@ -8,4 +8,6 @@ export type * from "./storage/migration.js";
 export type * from "./storage/cleanup-preview.js";
 export type * from "./storage/sqlite-compaction.js";
 
-export { observeNativeSqlite, type NativeSqliteObservability } from "./storage/sqlite-observability.js";
+export { observeNativeSqlite, isObservedSqlite, sqliteQueryObserver, observeSqliteRows, type NativeSqliteObservability,
+  type SqliteQueryObserver } from "./storage/sqlite-observability.js";
+export { sqliteQueryLabel, type SqliteQueryLabel } from "./storage/sqlite-query-label.js";

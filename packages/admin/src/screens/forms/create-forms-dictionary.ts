@@ -23,6 +23,7 @@ import { FORMS_EDITOR_I18N } from "./forms-editor-i18n.js";
 import { FORMS_ATTRIBUTES_EXPLAINER_I18N } from "./forms-attributes-explainer-i18n.js";
 import { FORMS_FIELD_SETTINGS_I18N } from "./forms-field-settings-i18n.js";
 import { FORMS_LEAVE_GUARD_I18N } from "./forms-leave-guard-i18n.js";
+import { FORMS_PROVIDER_SETTINGS_I18N } from "./forms-provider-settings-i18n.js";
 
 /**
  * The composed Forms dictionary plus the translator the host's hooks and screens call: the
@@ -36,7 +37,7 @@ export function createFormsDictionary(
 ) {
   const dictionary = mergeLocaleOverlays(
     { base: FORMS_EDITOR_CHROME_I18N },
-    { overlays: [FORMS_LIST_I18N, FORMS_FIELD_EDITOR_I18N, FORMS_SUBMISSIONS_I18N, FORMS_EDITOR_I18N, FORMS_ATTRIBUTES_EXPLAINER_I18N, FORMS_FIELD_SETTINGS_I18N, FORMS_LEAVE_GUARD_I18N, productEntries] },
+    { overlays: [FORMS_LIST_I18N, FORMS_FIELD_EDITOR_I18N, FORMS_SUBMISSIONS_I18N, FORMS_EDITOR_I18N, FORMS_ATTRIBUTES_EXPLAINER_I18N, FORMS_FIELD_SETTINGS_I18N, FORMS_LEAVE_GUARD_I18N, FORMS_PROVIDER_SETTINGS_I18N, productEntries] },
   );
   const t = createDictionaryTranslator({ featureDictionary: dictionary }, { commonDictionary });
   return { dictionary, t };

@@ -1,4 +1,4 @@
-import { forwardRef } from "react";
+import { forwardRef, type ComponentType, type Ref } from "react";
 import { interpolate } from "@jini-ai/core/text";
 import { SecretInput as KitSecretInput, type SecretInputProps as KitSecretInputProps } from "../../../react/kit.js";
 import { t } from "../shared-components-i18n.js";
@@ -21,6 +21,8 @@ export type SecretInputProps = Omit<KitSecretInputProps, "toggleLabels"> & {
   /** `false` for a declared field that is not secret: a plain text input, no toggle, and
    *  `autoComplete="off"` (only a non-password field may use `off`; Chrome ignores it on passwords). */
   readonly secret?: boolean;
+  /** Draws the masked input. Default: the kit's `SecretInput`, which needs an `AdminKitProvider`. */
+  readonly KitSecretInputComponent?: ComponentType<KitSecretInputProps & { ref?: Ref<HTMLInputElement> }> | undefined;
 };
 
 /**
@@ -38,10 +40,10 @@ export function secretToggleLabels(required: { label: string }, optional: { loca
   return { show: name({ key: "Show {label}" }), hide: name({ key: "Hide {label}" }) };
 }
 
-export const SecretInput = forwardRef<HTMLInputElement, SecretInputProps>(function SecretInput({ secret = true, locale, ...props }, ref) {
+export const SecretInput = forwardRef<HTMLInputElement, SecretInputProps>(function SecretInput({ secret = true, locale, KitSecretInputComponent = KitSecretInput, ...props }, ref) {
   if (!secret) {
     const { label: _label, toggleAttrs: _toggleAttrs, revealed: _revealed, onRevealedChange: _onRevealedChange, ...inputProps } = props;
     return <input {...inputProps} ref={ref} type="text" autoComplete="off" />;
   }
-  return <KitSecretInput {...props} ref={ref} toggleLabels={secretToggleLabels({ label: props.label }, locale === undefined ? {} : { locale })} />;
+  return <KitSecretInputComponent {...props} ref={ref} toggleLabels={secretToggleLabels({ label: props.label }, locale === undefined ? {} : { locale })} />;
 });

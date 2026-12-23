@@ -1,3 +1,4 @@
+import { LoadFailure } from '../../../react/components/LoadFailure.js';
 import type { ReactNode } from "react";
 import { useSeoTabs } from "../hooks/SeoPage.hooks.js";
 import type { SeoTabController } from "../hooks/SeoPage.hooks.js";
@@ -116,11 +117,12 @@ export function Seo({
     openSitemapModal,
     closeSitemapModal,
     locale,
+    reload,
   } = useSeoHook();
 
   // Locale is a context-backed hook; it must run on the loading/error renders too.
   const { activeTabId, tabs } = useSeoTabsHook({ tabId });
-  if (error && !settings) return <div className="jini-page"><div className="jini-notice jini-notice-error">{error}</div></div>;
+  if (error && !settings) return <div className="jini-page"><LoadFailure message={t({ locale: locale, key: "Could not load SEO settings." })} detail={error} onRetry={reload} t={key => t({ locale: locale, key })} className="jini-notice jini-notice-error" /></div>;
   if (!settings) return <div className="jini-page"><div className="jini-notice">{t({ locale: locale, key: "Loading SEO settings…" })}</div></div>;
 
   const controller: SeoTabController = {

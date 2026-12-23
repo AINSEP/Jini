@@ -92,6 +92,12 @@ describe("TokenRow custom key usage", () => {
     expect(dialog).toHaveAttribute("open");
   });
 
+  it("shows a failed removal on a project key this site does not use", () => {
+    const state = rowState({ kind: "custom", scope: "project", usedBy: ["Blog"], usedByThisSite: false }, { error: "Remove failed" });
+    render(<TokenRow bindings={tabBindings()} state={state} info={customInfo} controller={fakeController()} groupRowCount={1} t={t} />);
+    expect(screen.getByRole("alert", { hidden: true })).toHaveTextContent("Remove failed");
+  });
+
   it("locks the attach action while it is saving and shows its error", () => {
     const controller = fakeController({ customKeyBusy: { "row-1": { saving: true, error: "Attach failed" } } });
     const state = rowState({ kind: "custom", scope: "project", usedBy: [], usedByThisSite: false });

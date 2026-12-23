@@ -61,6 +61,7 @@ export type ClaudeStreamEvent =
    *  the CLI reports a specific ending (today: its own turn ceiling, as `max_tool_turns`). */
   | { type: 'end'; reason: string }
   | { type: 'usage'; usage: unknown; costUsd: unknown; cumulativeCostUsd?: number; costSessionId?: string; durationMs: unknown; stopReason: string | null }
-  | { type: 'error'; message: string; code: string }
+  /** `resetsAtMs` (epoch milliseconds) is present only for a spent limit whose reset the CLI named. */
+  | { type: 'error'; message: string; code: string; resetsAtMs?: number }
   | { type: 'raw'; line: string }
   | RoleMarkerWarningEvent;
