@@ -91,6 +91,31 @@ it.each(['publish', 'plan'])('refuses undocumented removals from stable latest b
   expect(release.check).not.toHaveBeenCalled();
 });
 
+it.each(['publish', 'plan'])('stops on a required dependency npm has never seen: %s', async mode => {
+  if (mode === 'plan') process.argv.push('--plan');
+  const name = '@jini-ai/fixture';
+  const newcomer = '@jini-ai/newcomer';
+  const optional = '@jini-ai/optional-newcomer';
+  release.registry.mockReturnValue(new Map([
+    [name, { dir: scratch, pkg: { name, version: '0.7.10', dependencies: { [newcomer]: 'workspace:^' },
+      peerDependencies: { [optional]: '^0.7.0' }, peerDependenciesMeta: { [optional]: { optional: true } } } }],
+    [newcomer, { dir: scratch, pkg: { name: newcomer, version: '0.7.10' } }],
+    [optional, { dir: scratch, pkg: { name: optional, version: '0.7.10' } }],
+  ]));
+  release.registryView.mockImplementation((_command, args: string[]) => args[1]!.startsWith(`${name}@`)
+    ? { status: 0, stdout: JSON.stringify({ version: '0.7.8', versions: ['0.7.8'] }) }
+    : { status: 1, stderr: 'npm error code E404' });
+  const line = `${name} depends on ${newcomer}, which has never been published`;
+
+  if (mode === 'plan') await main();
+  else await expect(main()).rejects.toThrow(line);
+
+  const written = readFileSync(summary, 'utf8');
+  expect(written).toContain(mode === 'plan' ? `would stop before any upload: ${line}` : 'stopped before completion');
+  expect(written).not.toContain(`depends on ${optional}`);
+  expect(release.check).not.toHaveBeenCalled();
+});
+
 it('includes the error name, message and stack in the release log', () => {
   const error = new TypeError('Catalog fixture mismatch');
   const output = formatPublishError(error);
