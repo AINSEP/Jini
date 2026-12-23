@@ -1,6 +1,9 @@
 import type { ChatDictionary } from './en.js';
 
 export const AR: ChatDictionary = {
+  "Approve: {target}": "الموافقة: {target}",
+  "Deny: {target}": "الرفض: {target}",
+  "Could not send your decision for {target}.": "تعذّر إرسال قرارك بشأن {target}.",
   "Reply length limit reached": "بلغ الرد الحد الأقصى للطول",
   "Use memory": "استخدام الذاكرة",
   "Applies to the next message in this chat.": "يسري على الرسالة التالية في هذه المحادثة.",

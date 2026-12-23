@@ -1,6 +1,9 @@
 import type { ChatDictionary } from './en.js';
 
 export const ID: ChatDictionary = {
+  "Approve: {target}": "Setujui: {target}",
+  "Deny: {target}": "Tolak: {target}",
+  "Could not send your decision for {target}.": "Keputusan Anda untuk {target} tidak dapat dikirim.",
   "Reply length limit reached": "Batas panjang balasan tercapai",
   "Use memory": "Gunakan memori",
   "Applies to the next message in this chat.": "Berlaku mulai pesan berikutnya dalam chat ini.",

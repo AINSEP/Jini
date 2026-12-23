@@ -1,6 +1,9 @@
 import type { ChatDictionary } from './en.js';
 
 export const FR: ChatDictionary = {
+  "Approve: {target}": "Approuver : {target}",
+  "Deny: {target}": "Refuser : {target}",
+  "Could not send your decision for {target}.": "Impossible d’envoyer votre décision concernant {target}.",
   "Reply length limit reached": "Limite de longueur de la réponse atteinte",
   "Use memory": "Utiliser la mémoire",
   "Applies to the next message in this chat.": "S’applique dès le prochain message dans cette conversation.",
