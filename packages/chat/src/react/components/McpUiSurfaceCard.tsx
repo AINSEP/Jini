@@ -225,7 +225,7 @@ function useCancelledClick({ uri }: { uri: string | undefined }, _options = {}) 
 }
 
 /** Hooks McpUiSurfaceCard calls; defaults to the real ones, a test hands in fakes. */
-const defaultMcpUiSurfaceCardHooks = { useT, useSurfaceRecovery, useSurfaceQuestionCall, useSurfaceExpiry };
+const defaultMcpUiSurfaceCardHooks = { useT, useSurfaceRecovery, useSurfaceQuestionCall, useSurfaceExpiry, useCancelledClick };
 type McpUiSurfaceCardHooks = typeof defaultMcpUiSurfaceCardHooks;
 
 /** Registered against `ext-event-renderer-registry.ts`'s `'mcp-ui'` name — see module doc. */
@@ -239,7 +239,7 @@ export function McpUiSurfaceCard({ events, sandboxProxyUrl, onToolCall, onOpenLi
   // that card. A group holding several URIs has no single call to judge them by, and stays live.
   const single = resources.length === 1 ? resources[0] : undefined;
   const { displayCall, input, standalone } = hooks.useSurfaceQuestionCall({ events: currentEvents, call: currentCall });
-  const cancelClick = useCancelledClick({ uri: single?.resource.uri });
+  const cancelClick = hooks.useCancelledClick({ uri: single?.resource.uri });
   const { expiresAtMs, toolCall } = surfaceInteraction({ resource: single, answered, onToolCall: recovery.onToolCall, onAnswered, onAnswerText, onCancelled: cancelClick.onCancelled, call: displayCall });
   const expiry = hooks.useSurfaceExpiry(
     { expiresAtMs },
