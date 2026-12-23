@@ -1,3 +1,7 @@
+## 0.7.50
+
+- Clearing the trace history asks once. `observability_clear_trace` now declares `confirmation: 'policy'`, and `applyApprovalPolicy` leaves `requiresConfirmation` off a `'policy'` tool when the host asks for its declared class, so its card replaces the executor's gate.
+
 ## 0.7.48
 
 - The browser observability port now drops the oldest queued event when its queue is full, so the newest are kept, and `droppedCount()` reports how many were lost. Queued events are sent with `keepalive` when the page is hidden or unloaded; `dispose()` stops watching for that. A `true` from `reportError` means queued, and a later burst can still push that event out.

@@ -1,3 +1,27 @@
+## 0.7.50
+
+- Calendar stores now publish `calendar.event.changed` when an event is created or restored, so an open page and other subscribers see it without a manual refresh. A failing subscriber is reported and does not fail the save.
+
+- Calendar stores can now import saved events and empty a Trash. `importEvents` keeps each event's id, etag, updated time and deleted state, can be run again safely, never overwrites a saved event and reports what it refused. `purge` removes an already deleted event for good. Deleting an event returns its etag and deletion time, from the delete tool as well, and the `calendar.event.deleted` change carries the etag. The in-memory store now keeps deleted events, so it supports `restore`, `purge` and `importEvents` like the SQLite store.
+
+- One saved calendar event that cannot be read no longer makes the whole date range fail to load. The list returns the other events and names the skipped ids, through the store's `report` and `onSkipped` callbacks and a `skipped` field in the list tool's result. Reading, changing or deleting the damaged event is still refused.
+
+- Ship types for `calendar/lib/sqlite-store.mjs`, and add `publish`, `report` and the `CalendarChange` type to the calendar store options.
+
+- The SQLite calendar store now has a synchronous form, `createSqliteCalendarCore`, with `get`, `tombstone`, `list`, `remove`, `restore` and `purge`. A host can delete, restore or purge an event inside its own database transaction, where a refusal is thrown before the commit. It publishes nothing, so the host publishes the change after its commit.
+
+- The Expo guide example that saves a base64 image now waits for the file write, which returns a promise since Expo 58.
+
+- Keep schedule actions on one row in narrow panes and keep calendar event times visible in compact month and week views.
+
+- Reuse the installed identity scan during bundled seeding. A single-plugin toggle can opt out of dependency warnings and read only that plugin.
+
+- The note listing enabled agent plugins now stops adding full rows at 8 KiB. Plugins beyond that are named by id, so all stay loadable.
+
+- An install is refused with `IDENTITY_UNVERIFIABLE` (and retried first) when an installed plugin cannot be read, instead of leaving it out of the duplicate-id check. Uninstall, superseded-revision pruning and update recovery now take the workspace identity lock before the plugin lock, so they cannot change packages while an install is checking them.
+
+- Use the host’s primary button fill and text colors for primary actions in the workspace integration panels.
+
 ## 0.7.49
 
 - Keep a stable calendar status line and show the add icon when a day is hovered or focused. Adjacent dates in the month grid use plain day numbers.

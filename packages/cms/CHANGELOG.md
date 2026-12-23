@@ -1,3 +1,31 @@
+## 0.7.50
+
+- The navigation tool registrations now load the tool principal kind from `@jini-ai/core/registration-kit` instead of the core package root.
+
+- The page document stores no longer load post code to attribute their events. The actor helper now lives in the CMS core.
+
+- The page and post editors no longer offer a public "view" link for a draft or a not-yet-due scheduled entry, which answered 404.
+
+- Guard redirect and media changes with the loaded version. If someone else saves first, keep the draft and show a conflict.
+
+- Translate post save conflicts, slug refusals, preview prompts, and draft discard failures. Disable the conflict overwrite button while its save is pending.
+
+- The menu editor no longer builds trees deeper than the server saves: drags and "+ child" stop at the nesting limit (5 by default, `maxDepth` on `useMenuEditor` when the server's limit differs). Menu items can now be moved under another item, or to the top level, from the keyboard. An empty `children` list no longer counts as a level in the menu depth check.
+
+- An install is refused with `IDENTITY_UNVERIFIABLE` (and retried first) when an installed plugin cannot be read, instead of leaving it out of the duplicate-id check. Uninstall, superseded-revision pruning and update recovery now take the workspace identity lock before the plugin lock, so they cannot change packages while an install is checking them.
+
+- A post editor conflict choice that fails ("Save anyway" or "Load latest") now says so beside the notice, with the error's own message, and keeps the conflict and the draft.
+
+- Finding the posts that mention a media file works on Postgres: the JSON columns are compared as text.
+
+- The post template preview now renders an unsaved byline and featured image when the request body carries `author`, `showAuthor` or `featuredMediaId`. `PostPreview` takes an optional `pendingFields` prop that posts them with the body; a host passes it, counts those fields in `contentDirty` and resubmits the form when they change.
+
+- A provider settings save made from an out-of-date card is now refused instead of merged. The card carries a `revision` of its saved public values; a save that sends it back gets 409 `PROVIDER_SETTINGS_CONFLICT` when they changed, and the form keeps your entries and shows the latest values. A save without `revision` works as before. Hosts with their own `PluginsPort` adapter need to forward `revision`; a save rule that can lock its store can compare `expectedRevision` again inside the write. A field saved as empty now reopens empty instead of showing its default.
+
+- Carry attribution from trusted write channels into post and taxonomy history, member removal, and content events. Older writes with no attribution stay unknown.
+
+- Check a settings group reset against the same keys the reset clears. `@jini-ai/core/settings` exports `listNamespaceResetKeys`, and a reset at a scope a dedicated setting does not have is no longer refused.
+
 ## 0.7.49
 
 - The warning about an unknown embed type in a page now names the type when it is a short, plain lowercase word. Any other text is left out of the log.
