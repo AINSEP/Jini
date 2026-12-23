@@ -27,7 +27,7 @@ import { A2UI_RENDER_RECEIPT_ACTION } from './surface-properties.js';
 
 const PROTOCOL_VERSION = 'v1.0' as const;
 
-function declaresRenderReceipt({ action }: { action?: unknown }): boolean {
+function declaresRenderReceipt({ action }: Record<string, unknown>): boolean {
   if (typeof action !== 'object' || action === null || !('event' in action)) return false;
   const { event } = action;
   return typeof event === 'object' && event !== null && 'name' in event && event.name === A2UI_RENDER_RECEIPT_ACTION;
@@ -46,12 +46,7 @@ export const WireComponentSchema = z
     id: ComponentIdSchema,
     component: z.string().min(1),
   })
-  .passthrough()
-  // Reserve this name before catalog validation so custom components cannot declare it either.
-  .refine(component => !declaresRenderReceipt(component), {
-    message: 'This action name is reserved for render receipts',
-    path: ['action', 'event', 'name'],
-  });
+  .passthrough();
 
 /** `agent_to_renderer.json#/$defs/ComponentsList` — "A list containing UI components for the surface." `minItems: 1`. */
 export const ComponentsListSchema = z.array(WireComponentSchema).min(1);
@@ -186,6 +181,17 @@ export interface ParseSuccess {
   readonly message: AgentToRendererMessage;
 }
 
+/** The receipt name belongs to the renderer even when a custom catalog chooses an action schema. */
+function reservedComponentAction(message: AgentToRendererMessage): ParseFailure | undefined {
+  const kind = 'createSurface' in message ? 'createSurface' : 'updateComponents';
+  const components = 'createSurface' in message ? message.createSurface.components
+    : 'updateComponents' in message ? message.updateComponents.components : undefined;
+  const index = components?.findIndex(declaresRenderReceipt);
+  if (index === undefined || index < 0) return undefined;
+  const path = `/${kind}/components/${index}/action/event/name`;
+  return { ok: false, code: 'VALIDATION_FAILED', message: `${kind}: this action name is reserved for render receipts at ${path}`, path };
+}
+
 /**
  * Validates a raw (untrusted, possibly-malformed) value as one A2UI agent→renderer envelope.
  * Never throws — every failure mode (missing `version`, an unrecognized/absent message-type key,
@@ -238,7 +244,7 @@ export function parseAgentToRendererMessage({ raw }: { raw: unknown }, _optional
     const path = `/${firstIssue.path.join('/')}`;
     return { ok: false, code: 'VALIDATION_FAILED', message: `${key}: ${firstIssue.message} at ${path}`, path };
   }
-  return { ok: true, message: result.data };
+  return reservedComponentAction(result.data) ?? { ok: true, message: result.data };
 }
 
 export type WireComponent = z.infer<typeof WireComponentSchema> & Record<string, unknown>;
