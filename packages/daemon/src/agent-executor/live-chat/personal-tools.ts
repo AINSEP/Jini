@@ -13,8 +13,19 @@ function watched({ port, scope, runId }: { port: PersonalToolApprovalPort; scope
   return {
     async approve(call, context) {
       scope.lifecycle.suspendSlowRunNotice({ runId });
+      const { signal } = context;
+      let resumed = false;
+      const resume = () => {
+        if (resumed) return;
+        resumed = true;
+        signal.removeEventListener('abort', resume);
+        scope.lifecycle.resumeSlowRunNotice({ runId });
+      };
+      // Withdrawal ends the wait even if the host never settles its approval promise.
+      signal.addEventListener('abort', resume, { once: true });
+      if (signal.aborted) resume();
       try { return await port.approve(call, context); }
-      finally { scope.lifecycle.resumeSlowRunNotice({ runId }); }
+      finally { resume(); }
     },
   };
 }
