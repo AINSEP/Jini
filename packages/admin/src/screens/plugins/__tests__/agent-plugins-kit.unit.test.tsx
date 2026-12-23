@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { buildAgentListHandles } from "@jini-ai/core/agent-handles";
 import { renderWithAdminKit } from "../../../react/__tests__/render-with-admin-kit.js";
+import { AdminKitProvider } from "../../../react/kit.js";
+import { fakeAdminKit } from "../../../react/testing-kit.js";
 import { AgentPlugins, bindAgentPlugins, type AgentPluginsProps, type AgentPluginsController } from "../AgentPlugins.js";
 import { createAgentPluginsBinding, type AgentPluginsBinding } from "../agent-plugins-binding.js";
 import { AgentPluginsOverlays } from "../AgentPluginsOverlays.js";
@@ -253,6 +255,29 @@ it.each([false, true])("confirms an uninstall and refetches the list (delete mem
   expect(uninstallAgentPlugin).toHaveBeenCalledExactlyOnceWith({ pluginId: "example", input: { deleteMemory } });
   await waitFor(() => expect(listAgentPlugins).toHaveBeenCalledOnce());
   await waitFor(() => expect(screen.queryByRole("listitem", { name: "Example" })).toBeNull());
+});
+
+it("closes an open confirmation when the host port changes or the plugin stops being removable", async () => {
+  const base = uninstallScreenProps();
+  const user = userEvent.setup();
+  const port = () => ({ listAgentPlugins: vi.fn(), uninstallAgentPlugin: vi.fn(async () => {}) });
+  const first = port();
+  const second = port();
+  const adminKit = fakeAdminKit();
+  const screenWith = (screenBase: AgentPluginsProps, agentPluginsPort: ReturnType<typeof port>) =>
+    <AdminKitProvider kit={adminKit}><AgentPlugins {...screenBase} agentPluginsPort={agentPluginsPort} /></AdminKitProvider>;
+  const view = render(screenWith(base, first));
+  await user.click(screen.getByRole("button", { name: "Uninstall Example" }));
+  view.rerender(screenWith(base, second));
+  expect(screen.queryByRole("dialog", { name: "Uninstall Example" })).toBeNull();
+  // Returning to the first host must not bring the old confirmation back.
+  view.rerender(screenWith(base, first));
+  expect(screen.queryByRole("dialog", { name: "Uninstall Example" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Uninstall Example" }));
+  view.rerender(screenWith(uninstallScreenProps({ agentPlugins: [] }), first));
+  expect(screen.queryByRole("dialog", { name: "Uninstall Example" })).toBeNull();
+  expect(first.uninstallAgentPlugin).not.toHaveBeenCalled();
+  expect(second.uninstallAgentPlugin).not.toHaveBeenCalled();
 });
 
 it("hides uninstall without a port and reports a server refusal verbatim", async () => {

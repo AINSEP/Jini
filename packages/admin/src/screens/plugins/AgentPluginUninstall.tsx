@@ -8,6 +8,7 @@ import { t as pluginMemoryText } from "./plugins-memory-i18n.js";
 
 type Port = NonNullable<AgentPluginsProps["agentPluginsPort"]>;
 type Rows = AgentPluginsController["agentPlugins"];
+type Confirmation = { port: Port; plugin: AgentPluginListRow };
 
 interface AgentPluginUninstallState {
   readonly controller: AgentPluginsController;
@@ -20,7 +21,7 @@ interface AgentPluginUninstallState {
 }
 
 export function useAgentPluginUninstall({ port, controller }: { port: Port | undefined; controller: AgentPluginsController }): AgentPluginUninstallState {
-  const [pending, setPending] = useState<AgentPluginListRow | null>(null);
+  const [opened, setOpened] = useState<Confirmation | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reloaded, setReloaded] = useState<{ port: Port; before: Rows; rows: AgentPluginListRow[] }>();
@@ -28,11 +29,16 @@ export function useAgentPluginUninstall({ port, controller }: { port: Port | und
   const active = useRef(false);
   const { locale, agentPlugins } = controller;
   const removedIds = port && removed?.port === port ? removed.ids : undefined;
+  // The host remains the owner of later toggle and install updates.
+  const rows = uninstallRows({ reloaded, port, agentPlugins, removedIds });
+  // A confirmation answers for the host and row it was opened on; another host may list the same id.
+  const pending = removableConfirmation({ opened, port, rows });
+  if (opened && !pending) setOpened(null);
 
   const request = (plugin: AgentPluginListRow) => {
-    if (active.current || plugin.origin !== "operator-installed") return;
+    if (active.current || !port || plugin.origin !== "operator-installed") return;
     setError(null);
-    setPending(plugin);
+    setOpened({ port, plugin });
   };
 
   const confirm = async (deleteMemory: boolean) => {
@@ -40,7 +46,7 @@ export function useAgentPluginUninstall({ port, controller }: { port: Port | und
     const pluginId = pending.pluginId;
     active.current = true;
     setBusyId(pluginId);
-    setPending(null);
+    setOpened(null);
     let problem: string | null = null;
     try {
       try {
@@ -60,8 +66,6 @@ export function useAgentPluginUninstall({ port, controller }: { port: Port | und
     }
   };
 
-  // The host remains the owner of later toggle and install updates.
-  const rows = uninstallRows({ reloaded, port, agentPlugins, removedIds });
   const onInstalled = (plugin: AgentPluginListRow) => {
     setReloaded(undefined);
     setRemoved(previous => {
@@ -75,8 +79,15 @@ export function useAgentPluginUninstall({ port, controller }: { port: Port | und
   return {
     controller: { ...controller, onInstalled, agentPlugins: rows },
     request: port?.uninstallAgentPlugin ? request : undefined,
-    pending, busyId, error, confirm, cancel: () => setPending(null),
+    pending, busyId, error, confirm, cancel: () => setOpened(null),
   };
+}
+
+/** The plugin an open confirmation still applies to, or null once its host or row is gone. */
+function removableConfirmation({ opened, port, rows }: { opened: Confirmation | null; port: Port | undefined; rows: Rows }): AgentPluginListRow | null {
+  if (!opened || opened.port !== port || !port.uninstallAgentPlugin) return null;
+  const listed = rows?.some(row => row.pluginId === opened.plugin.pluginId && row.origin === "operator-installed");
+  return listed ? opened.plugin : null;
 }
 
 function uninstallRows({ reloaded, port, agentPlugins, removedIds }: {
