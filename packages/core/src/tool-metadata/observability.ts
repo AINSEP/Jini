@@ -89,4 +89,8 @@ export const toolMetadata = {
     search: { keywords: "export sentry opentelemetry sending monitoring service" },
     approval: { class: "read", confirmation: "direct" },
   },
+  observability_read_losses: {
+    search: { keywords: "lost records dropped records missing data incomplete counts" },
+    approval: { class: "read", confirmation: "direct" },
+  },
 } as const satisfies ToolMetadataById<ToolApprovalPolicy>;

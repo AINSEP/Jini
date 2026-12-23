@@ -155,6 +155,8 @@ mountObservabilityRoutes(
   {
     clear: observability.clear,
     exportStatus: () => observability.exportStatus(),
+    // How many records were recorded and then lost.
+    losses: () => observability.readLosses(),
     // Takes what the browser part sends. `origin` refuses a POST from another origin.
     ingest: { observability: observability.recorder.observability, signals: observability.recorder },
     origin,
@@ -174,7 +176,7 @@ import '@jini-ai/observability/react/styles.css';
 // Say `true` for each optional route that was mounted.
 const data = createObservabilityClient(
   { baseUrl: '/api/observability', fetch },
-  { clear: true, exportStatus: true },
+  { clear: true, exportStatus: true, losses: true },
 );
 
 // Without `confirm` there is no button that clears recorded data.
@@ -267,7 +269,8 @@ sends none; `capture` has no say in it.
 
 `contributeObservabilityTools` from `@jini-ai/observability/tool-registrations` gives an assistant the
 reads the page shows. Pass the server's `reader` as `traceTimings`, `clear` as `clearTrace`, and
-`() => observability.exportStatus()` as `readExportStatus` for the export status tool. The `@jini-ai/agent-plugins/observability` skill teaches how to investigate with them.
+`() => observability.exportStatus()` as `readExportStatus` for the export status tool, and
+`() => observability.readLosses()` as `readLosses` for the lost records tool. The `@jini-ai/agent-plugins/observability` skill teaches how to investigate with them.
 
 ## Local log capture
 

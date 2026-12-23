@@ -4,7 +4,7 @@ import type { TraceClearResult } from '../observability.js';
 import type { ServerLogFilters, ServerLogsResult } from '../site/platform-server-logs.js';
 import type { ObservabilityExportStatus } from './exporter.js';
 import type { ObservabilityUiSlots } from './slots.js';
-import type { ObservabilityReader } from './store.js';
+import type { ObservabilityLosses, ObservabilityReader } from './store.js';
 
 /** The tabs the module brings. */
 export type ObservabilityTabId =
@@ -32,6 +32,7 @@ export interface ObservabilityPageData extends Partial<ObservabilityReader> {
   readonly readServerLogs?: (filters?: ServerLogFilters) => Promise<ServerLogsResult>;
   readonly readToolGaps?: () => Promise<readonly ObservabilityToolGap[]>;
   readonly readExportStatus?: () => Promise<readonly ObservabilityExportStatus[]>;
+  readonly readLosses?: () => Promise<ObservabilityLosses>;
 }
 
 export interface ObservabilityTimeRange {

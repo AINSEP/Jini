@@ -219,16 +219,30 @@ describe('never throws', () => {
     expect(entries.map(entry => entry.message)).toContain(`[incident] the tracker did not accept the report for error ${ID}`);
   });
 
-  test('a failing ID port answers with the stand-in ID in the words, the wire field and the record', () => {
+  test('a failing ID port puts one freshly minted ID in the words, the wire field and the record', () => {
     const { described, entries } = run({ ids: { newId: boom } });
-    expect(described.error, 'ID-port failure preserves fallback words and next action').toMatchObject({ message: `${fallback.message} ${fallback.action} (error ${UNAVAILABLE_ERROR_ID})`, requestId: UNAVAILABLE_ERROR_ID });
-    expect(entries[0]!.meta!.errorId).toBe(UNAVAILABLE_ERROR_ID);
+    const errorId = entries[0]!.meta!.errorId;
+    expect(errorId).toMatch(/^ERR-[0-9A-F]{4}(-[0-9A-F]{4}){3}$/);
+    expect(errorId).not.toBe(UNAVAILABLE_ERROR_ID);
+    expect(described.error, 'ID-port failure preserves fallback words and next action').toMatchObject({ message: `${fallback.message} ${fallback.action} (error ${String(errorId)})`, requestId: errorId });
   });
 
-  test('a failing ID port still records the failure but gives UI boundaries no reference', () => {
+  test('a failing ID port gives each failure its own reference', () => {
     const base = ports();
     const reporter = createErrorReporter({ ...base, ids: { newId: boom } });
+    const reference = () => tryRecordFailureReference({ error: new Error('x'), step: STEP, operation: OPERATION }, { reporter });
+    const first = reference();
+    const second = reference();
+    expect(second).not.toBe(first);
+    expect(base.entries.map(entry => entry.meta?.errorId)).toEqual([first, second]);
+  });
+
+  test('with no random source either, the record carries the stand-in ID and UI boundaries get no reference', () => {
+    const base = ports();
+    const reporter = createErrorReporter({ ...base, ids: { newId: boom } });
+    const random = vi.spyOn(globalThis.crypto, 'getRandomValues').mockImplementation(boom);
     expect(tryRecordFailureReference({ error: new Error('x'), step: STEP, operation: OPERATION }, { reporter })).toBeUndefined();
+    random.mockRestore();
     expect(base.entries.map(entry => entry.meta?.errorId)).toEqual([UNAVAILABLE_ERROR_ID]);
   });
 

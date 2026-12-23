@@ -177,9 +177,12 @@ it('drops an oversized line whole (no prefix leaks) and still delivers the next 
   expect(output.join('')).not.toContain(secret.slice(-30));
 });
 
-it('bounds a long safe line to maxLength characters plus the newline', async () => {
-  const output = await pump(write => write('safe '.repeat(100)), { maxLength: 100 });
+it('bounds a long safe line to maxLength characters plus the newline, says it was cut and tells the host', async () => {
+  const onCut = vi.fn();
+  const output = await pump(write => write('safe '.repeat(100)), { maxLength: 100, onCut });
   expect(output[0]).toHaveLength(101);
+  expect(output[0]).toMatch(/ \[cut\]\n$/);
+  expect(onCut).toHaveBeenCalledTimes(1);
 });
 
 it('fails closed with a fixed placeholder when the redactor throws, never the raw text', async () => {
@@ -219,7 +222,7 @@ it('retains each emitted (redacted, bounded) line on the shared tail before mirr
   const output = await pump(write => write(`boot ${secret}\n` + 'y'.repeat(50)), { retain, maxLength: 20 });
   expect(retain.outputTail).toBe(output.join(''));
   expect(retain.outputTail).not.toContain(secret);
-  expect(output).toEqual(['boot [REDACTED]\n', `${'y'.repeat(20)}\n`]);
+  expect(output).toEqual(['boot [REDACTED]\n', `${'y'.repeat(14)} [cut]\n`]);
 });
 
 it('trims the shared tail to the latest tailKeepChars only once it grows past twice that', async () => {

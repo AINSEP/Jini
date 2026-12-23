@@ -24,6 +24,7 @@ import type { UserFacingError } from '../user-facing-error.js';
 import type { ApprovedCause } from './approved-cause.js';
 import type { ErrorCatalog, ErrorMatch } from './catalog.js';
 import { discloseIncident, type ErrorAudience } from './disclosure.js';
+import { mintToolErrorId } from './error-id.js';
 import { runInTracker, settleTracker, startTrackedLifecycle } from './idioms.js';
 import { describeThrownValue } from './incident-text.js';
 import { interpolateSentence } from './sentences.js';
@@ -110,7 +111,8 @@ export interface ErrorReporter {
 /** UI hosts record action failures and can optionally describe them for display. */
 export type ActionFailureReporter = Pick<ErrorReporter, 'record'> & Partial<Pick<ErrorReporter, 'describe'>>;
 
-/** Stands in when the host's ID port itself fails, so the record and the caller still agree on one value. */
+/** Means "no ID": the last stand-in, when neither the host's ID port nor the runtime's random source
+ * gives one, so the record and the caller still agree on one value. */
 export const UNAVAILABLE_ERROR_ID = 'ERR-0000-0000-0000-0000';
 
 /** Validate an incident reference carried by an upstream transport. */
@@ -353,11 +355,22 @@ function recordIncident(required: IncidentInput, optional: RecordFailureOptions 
   const incidents = incidentsFor({ context, occurrence: optional.occurrence ?? context.occurrence });
   const prior = key === undefined ? undefined : context.reporting.get(key) ?? incidents?.get(key);
   if (prior !== undefined) return prior;
-  const errorId = optional.errorId ?? attempt({ read: () => context.ports.ids.newId(), fallback: UNAVAILABLE_ERROR_ID });
+  const errorId = optional.errorId ?? newIncidentId(context.ports.ids);
   const details: IncidentDetails = { label: 'Error', time: undefined };
   const incident = new IncidentReceipt({ errorId, details });
   publishIncident({ input: required, key, incidents, incident, details }, optional);
   return incident;
+}
+
+/** A failing ID port must not give unrelated incidents one shared ID, so another is minted here. */
+function newIncidentId(ids: IdGenerator): string {
+  return attempt<string | undefined>({ read: () => ids.newId(), fallback: undefined })
+    ?? attempt({ read: () => mintToolErrorId({ randomHex: runtimeRandomHex }), fallback: UNAVAILABLE_ERROR_ID });
+}
+
+function runtimeRandomHex({ bytes }: { bytes: number }): string {
+  const values = globalThis.crypto.getRandomValues(new Uint8Array(bytes));
+  return Array.from(values, value => value.toString(16).padStart(2, '0')).join('');
 }
 
 /** Keep the incident visible to a reentrant sink while the host record and tracker copy are written. */

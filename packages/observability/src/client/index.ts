@@ -1,7 +1,7 @@
 /** @file What the observability page reads, fetched from the module's routes. The host passes `fetch`,
  * so its own sign-in, headers and base address apply. */
 import type { TraceClearResult } from '@jini-ai/core/contracts/observability';
-import type { ObservabilityExportStatus, ObservabilityPageData, ObservabilityReader } from '@jini-ai/core/contracts/observability-module';
+import type { ObservabilityExportStatus, ObservabilityLosses, ObservabilityPageData, ObservabilityReader } from '@jini-ai/core/contracts/observability-module';
 import { READS, type ReadDefinition } from '../routes/read-table.js';
 
 export type ObservabilityReadName = keyof ObservabilityReader;
@@ -91,14 +91,16 @@ function read({ fetch, baseUrl, definition }: {
 /** What the server mounts only when the app asks for it, so the page is told the same. */
 function extras(
   { fetch, baseUrl }: { fetch: ObservabilityFetch; baseUrl: string },
-  { clear, exportStatus }: { clear: boolean; exportStatus: boolean },
+  { clear, exportStatus, losses }: { clear: boolean; exportStatus: boolean; losses: boolean },
 ): ObservabilityPageData {
   const status = read({ fetch, baseUrl, definition: { path: '/export/status', wrap: 'exporters' } });
+  const lost = read({ fetch, baseUrl, definition: { path: '/losses' } });
   return {
     ...(clear ? {
       clearTrace: async () => await answered({ response: await send({ fetch, url: `${baseUrl}/clear`, body: {} }) }) as TraceClearResult,
     } : {}),
     ...(exportStatus ? { readExportStatus: async () => await status() as readonly ObservabilityExportStatus[] } : {}),
+    ...(losses ? { readLosses: async () => await lost() as ObservabilityLosses } : {}),
   };
 }
 
@@ -116,17 +118,18 @@ function unwrap({ body, wrap, status }: { body: object; wrap: string; status: nu
  * The page's `data` over HTTP. `baseUrl` is where the host mounted the routes.
  *
  * `reads` names what the server's reader has: a read left out gets no tab, instead of a tab whose
- * requests all answer 404. Absent offers every read. `clear` and `exportStatus` are `true` when the
+ * requests all answer 404. Absent offers every read. `clear`, `exportStatus` and `losses` are `true` when the
  * routes were mounted with them.
  */
 export function createObservabilityClient(
   { fetch, baseUrl }: { fetch: ObservabilityFetch; baseUrl: string },
-  { reads, clear = false, exportStatus = false }: {
+  { reads, clear = false, exportStatus = false, losses = false }: {
     reads?: readonly ObservabilityReadName[] | undefined; clear?: boolean | undefined; exportStatus?: boolean | undefined;
+    losses?: boolean | undefined;
   } = {},
 ): ObservabilityPageData {
   const offered = READS.filter(({ method }) => reads === undefined || reads.includes(method));
   const root = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
   const reading = Object.fromEntries(offered.map(definition => [definition.method, read({ fetch, baseUrl: root, definition })]));
-  return { ...reading as ObservabilityPageData, ...extras({ fetch, baseUrl: root }, { clear, exportStatus }) };
+  return { ...reading as ObservabilityPageData, ...extras({ fetch, baseUrl: root }, { clear, exportStatus, losses }) };
 }

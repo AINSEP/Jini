@@ -22,6 +22,7 @@ export interface ObservabilityToolDeps {
   traceTimings?: ObservabilityReader;
   /** Without it there is no export status tool. */
   readExportStatus?: ObservabilityPageData["readExportStatus"];
+  readLosses?: ObservabilityPageData["readLosses"];
   /** Clears the host's local trace, e.g. `openAppTrace(...).clear`. Without it the clear tool says it is unavailable. */
   clearTrace?: (query: TraceClearRequest) => Promise<TraceClearResult>;
 }
@@ -61,7 +62,9 @@ function timingHandler({ deps, name }: { deps: ObservabilityToolDeps; name: stri
 }
 
 function readHandlers({ deps }: { deps: ObservabilityToolDeps }): Record<string, ToolRegistration["handler"]> {
-  const runners = readToolRunners({ reader: deps.traceTimings, readExportStatus: deps.readExportStatus });
+  const runners = readToolRunners({
+    reader: deps.traceTimings, readExportStatus: deps.readExportStatus, readLosses: deps.readLosses,
+  });
   return Object.fromEntries([...runners].map(([name, run]) => [name, async ctx => {
     await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId,
       principalId: ctx.principal.id, permission: "system.read" }, { entityType: "observability" });

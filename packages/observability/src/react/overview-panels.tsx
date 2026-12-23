@@ -1,5 +1,6 @@
 /** @file The first tab: one count per area, the slowest operations and the latest errors, each only
- * when the reader has it. A count added up from listed rows says when the list was cut. */
+ * when the reader has it. A count added up from listed rows says when the list was cut. Records that
+ * were lost get a card of their own once there are any. */
 import type { ReactNode } from 'react';
 import type { ObservabilityCardProps, ObservabilityPageData, ObservabilityRows } from '@jini-ai/core/contracts/observability-module';
 import { errorColumns, slowestColumns } from './columns.js';
@@ -29,6 +30,17 @@ function shownAs({ bad, of, cut }: Counted, { translate, locale }: Words): Shown
   };
 }
 
+function FailedCard({ title, failure, retry, translate }: {
+  title: string; failure: unknown; retry: () => void; translate: Context['slots']['translate'];
+}) {
+  return (
+    <div className="jini-obs-card-failed">
+      <h3>{translate(title)}</h3>
+      <Failure failure={failure} retry={retry} translate={translate} />
+    </div>
+  );
+}
+
 function countCard<Value>({ title, load, count }: {
   title: string; load: (context: Context) => Promise<Value>; count: (value: Value) => Counted;
 }) {
@@ -36,14 +48,7 @@ function countCard<Value>({ title, load, count }: {
     const { useReadHook = useRead } = context;
     const { translate, Card } = context.slots;
     const { value, error, retry } = useReadHook(() => load(context), context.scope);
-    if (error !== undefined) {
-      return (
-        <div className="jini-obs-card-failed">
-          <h3>{translate(title)}</h3>
-          <Failure failure={error} retry={retry} translate={translate} />
-        </div>
-      );
-    }
+    if (error !== undefined) return <FailedCard title={title} failure={error} retry={retry} translate={translate} />;
     const shown = value === undefined ? { note: translate('Loading') } : shownAs(count(value), { translate, locale: context.locale });
     return <Card title={translate(title)} {...shown} />;
   };
@@ -82,12 +87,35 @@ const CARDS = [
   }) },
 ] as const;
 
+/** Not an area of its own, and shown only above zero: it warns that the other counts are short. */
+function lossCard({ title, load }: { title: string; load: (data: ObservabilityPageData) => Promise<number> }) {
+  return function LossCard(context: Context & ReadHooked) {
+    const { useReadHook = useRead } = context;
+    const { translate, Card } = context.slots;
+    const { value, error, retry } = useReadHook(() => load(context.data), context.scope);
+    if (error !== undefined) return <FailedCard title={title} failure={error} retry={retry} translate={translate} />;
+    if (value === undefined || value === 0) return null;
+    return <Card title={translate(title)} figure={{ value, unit: 'count' }} note={translate('Since the app started.')} tone="problem" />;
+  };
+}
+
+const LOSS_CARDS = [
+  { read: 'readLosses', Card: lossCard({
+    title: 'Records not saved',
+    load: async data => (await data.readLosses!()).notSaved,
+  }) },
+  { read: 'readExportStatus', Card: lossCard({
+    title: 'Records not sent',
+    load: async data => (await data.readExportStatus!()).reduce((sum, exporter) => sum + exporter.dropped, 0),
+  }) },
+] as const;
+
 export const OVERVIEW_READS: readonly (keyof ObservabilityPageData)[] = CARDS.map(card => card.read);
 
 export function OverviewCounts(context: Context) {
   return (
     <div className="jini-obs-cards">
-      {CARDS.filter(card => context.data[card.read] !== undefined).map(({ read, Card }) => <Card key={read} {...context} />)}
+      {[...CARDS, ...LOSS_CARDS].filter(card => context.data[card.read] !== undefined).map(({ read, Card }) => <Card key={read} {...context} />)}
     </div>
   );
 }

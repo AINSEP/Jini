@@ -50,8 +50,19 @@ interface State {
   dropped: number;
   timer: ReturnType<typeof setTimeout> | undefined;
   /** The batch now with the service, so that closing can wait for it and count it if it is lost. */
-  sending: { readonly done: Promise<void>; readonly records: number } | undefined;
+  sending: { readonly done: Promise<void>; readonly outgoing: Outgoing } | undefined;
   closing: boolean;
+}
+
+interface Outgoing {
+  readonly records: readonly ExportedRecord[];
+  /** Set once it is in `dropped`: closing and the failed send can both find it lost. */
+  counted: boolean;
+}
+
+function countLost(state: State, outgoing: Outgoing): void {
+  if (!outgoing.counted) state.dropped += outgoing.records.length;
+  outgoing.counted = true;
 }
 
 function within(work: Promise<void>, ms: number): Promise<void> {
@@ -66,24 +77,25 @@ function within(work: Promise<void>, ms: number): Promise<void> {
 }
 
 /** One batch. A batch the service does not take is dropped and counted, not tried again. A result
- * that arrives after the settings changed says nothing about the new ones, so it is ignored. */
+ * that arrives after the settings changed says nothing about the new ones, so it sets no
+ * `lastExport`; its records are lost all the same. */
 async function sendBatch(
-  state: State, active: Active, batch: readonly ExportedRecord[], timeoutMs: number,
+  state: State, active: Active, outgoing: Outgoing, timeoutMs: number,
 ): Promise<void> {
   const attempt = { at: new Date().toISOString(), host: active.host };
   try {
-    await within((async () => active.exporter.export(batch))(), timeoutMs);
+    await within((async () => active.exporter.export(outgoing.records))(), timeoutMs);
     if (state.active === active) state.lastExport = { outcome: 'ok', ...attempt };
   } catch (error) {
+    countLost(state, outgoing);
     if (state.active !== active) return;
-    state.dropped += batch.length;
     state.lastExport = { outcome: 'failed', ...attempt, ...describeTelemetryFailure({ error }) };
   }
 }
 
 async function sendNext(state: State, active: Active, timeoutMs: number): Promise<void> {
-  const batch = state.queue.splice(0, BATCH_SIZE);
-  const sending = { done: sendBatch(state, active, batch, timeoutMs), records: batch.length };
+  const outgoing = { records: state.queue.splice(0, BATCH_SIZE), counted: false };
+  const sending = { done: sendBatch(state, active, outgoing, timeoutMs), outgoing };
   state.sending = sending;
   await sending.done;
   state.sending = undefined;
@@ -129,12 +141,13 @@ function activate(required: ExportPipelineDependencies, settings: ObservabilityE
   return { exporter, host, kinds: new Set(settings.kinds), aiFields: { model, toolNames, tokens } };
 }
 
-/** Queued records were allowed by the old settings, so a change drops them. */
+/** Queued records were allowed by the old settings, so a change drops them, and counts them. */
 function apply(required: ExportPipelineDependencies, state: State, settings: ObservabilityExportSettings): void {
   const next = activate(required, settings);
   const previous = state.active;
   state.active = next;
   state.providerId = next?.exporter.providerId ?? state.providerId;
+  state.dropped += state.queue.length;
   state.queue = [];
   clearTimeout(state.timer);
   state.timer = undefined;
@@ -147,7 +160,7 @@ async function flush(state: State, active: Active): Promise<void> {
   const deadline = Date.now() + CLOSE_TIMEOUT_MS;
   const inFlight = state.sending;
   if (inFlight !== undefined) {
-    await within(inFlight.done, CLOSE_TIMEOUT_MS).catch(() => { state.dropped += inFlight.records; });
+    await within(inFlight.done, CLOSE_TIMEOUT_MS).catch(() => { countLost(state, inFlight.outgoing); });
   }
   while (state.sending === undefined && state.queue.length > 0 && Date.now() < deadline) {
     await sendNext(state, active, deadline - Date.now());

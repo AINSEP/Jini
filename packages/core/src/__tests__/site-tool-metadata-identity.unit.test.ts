@@ -142,6 +142,7 @@ test("the other moved maps keep their ids and approval classes", () => {
     "observability_read_page_paints read/direct",
     "observability_read_page_paint_totals read/direct",
     "observability_read_export_status read/direct",
+    "observability_read_losses read/direct",
   ]);
   assert.deepEqual(approvalsOf(pages), [
     "pages_move_region edit/direct",

@@ -64,7 +64,7 @@ describe("createRotatingLogFileSink", () => {
     expect(bytes).toEqual(Buffer.from(jsonl(entry(1, "{ password: '[REDACTED:labeled_secret]' }"))));
   });
 
-  it("drops oversized entries whole and can retain only the active file", () => {
+  it("drops an entry that cannot fit even when cut, and can retain only the active file", () => {
     const sink = createRotatingLogFileSink({ filePath }, { maxBytes: recordBytes, keepFiles: 1 });
     expect(sink.write({ entry: entry(1) })).toBe(true);
     expect(sink.write({ entry: entry(2, "🦊🦊") })).toBe(false);
@@ -73,6 +73,18 @@ describe("createRotatingLogFileSink", () => {
     expect(readFileSync(filePath, "utf8")).toBe(jsonl(entry(3)));
     expect(readdirSync(dir)).toEqual(["worker.log"]);
     expect(sink.isHealthy()).toBe(true);
+  });
+
+  it("writes an oversized record cut short, dropping its fields first, and counts the cuts", () => {
+    const maxBytes = recordBytes + 40;
+    const sink = createRotatingLogFileSink({ filePath }, { maxBytes, keepFiles: 1 });
+    expect(sink.write({ entry: entry(1), fields: { detail: "x".repeat(200) } })).toBe(true);
+    expect(JSON.parse(readFileSync(filePath, "utf8"))).toMatchObject({ message: "🦊", fields: "[cut]" });
+    expect(sink.write({ entry: entry(2, "word ".repeat(100)) })).toBe(true);
+    const written = readFileSync(filePath);
+    expect(written.byteLength).toBeLessThanOrEqual(maxBytes);
+    expect(JSON.parse(written.toString("utf8"))).toMatchObject({ seq: 2, message: expect.stringMatching(/^word .* \[cut\]$/) });
+    expect(sink.cutCount?.()).toBe(2);
   });
 
   it("starts a clean file after an interrupted write and prunes excess generations on restart", () => {
@@ -206,6 +218,15 @@ describe("plain lines and host fields", () => {
       expect(sink.write({ line })).toBe(true);
     }
     expect(readFileSync(filePath, "utf8")).toBe("start\n[REDACTED:credential]\npassword=[REDACTED:labeled_secret]\n");
+  });
+
+  it("cuts a plain line too long for a file and counts it", () => {
+    const sink = createRotatingTextLogSink({ filePath }, { maxBytes: 40 });
+    expect(sink.write({ line: "word ".repeat(50) })).toBe(true);
+    const written = readFileSync(filePath, "utf8");
+    expect(written).toMatch(/^word .* \[cut\]\n$/);
+    expect(Buffer.byteLength(written)).toBeLessThanOrEqual(40);
+    expect(sink.cutCount?.()).toBe(1);
   });
 
   it("keeps a host's extra fields, redacted", () => {

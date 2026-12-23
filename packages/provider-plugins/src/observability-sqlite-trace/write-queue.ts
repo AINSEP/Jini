@@ -68,6 +68,13 @@ function createFlushBarrier() {
   };
 }
 
+/** Losses since the last commit have no batch to travel with. */
+async function saveLosses(options: WriterOptions, { opened, count }: { opened: SqliteTraceDatabase; count: number }) {
+  if (count === 0) return;
+  // Closing goes on if this fails: whatever stopped the write has been reported already.
+  await options.serialize(() => commitBatch(opened, [], count)).catch(() => {});
+}
+
 export function createWriteQueue(options: WriterOptions) {
   const pending: CreateStatements[] = [];
   const barrier = createFlushBarrier();
@@ -117,8 +124,11 @@ export function createWriteQueue(options: WriterOptions) {
   }
 
   function enqueue(create: CreateStatements, incident = false): boolean {
-    // Shutdown refusals are outside overload accounting.
-    if (closing) return false;
+    // A record offered after shutdown started is as lost as one refused under load.
+    if (closing) {
+      dropped += 1;
+      return false;
+    }
     const limit = incident ? CAPACITY : CAPACITY - INCIDENT_RESERVE;
     // Include in-flight writes so opening a slow database cannot bypass backpressure.
     if (pending.length + inFlight >= limit) {
@@ -147,7 +157,10 @@ export function createWriteQueue(options: WriterOptions) {
     droppedWrites: () => dropped,
     flush: barrier.flush,
     close: () => closing ??= Promise.resolve(active).then(() => using).then(async () => {
-      if (db) await options.close(db);
+      if (db) {
+        await saveLosses(options, { opened: db, count: dropped - persisted });
+        await options.close(db);
+      }
       db = undefined;
       options.shutdown();
     }),

@@ -27,7 +27,7 @@ describe("createLogBuffer", () => {
     expect(Object.isFrozen(buffer.entries()[0])).toBe(true);
   });
 
-  it("counts serialized UTF-8 bytes and preserves history when a single record cannot fit", () => {
+  it("counts serialized UTF-8 bytes and cuts a single record too big for the whole buffer", () => {
     const line = JSON.stringify({ ...record, seq: 1, at, message: "🦊" }) + "\n";
     const buffer = createLogBuffer({ maxEntries: 10, maxBytes: Buffer.byteLength(line) * 2, now });
     buffer.append({ ...record, message: "🦊" });
@@ -39,7 +39,10 @@ describe("createLogBuffer", () => {
     expect(buffer.entries().map(({ seq }) => seq)).toEqual([3]);
 
     buffer.append({ ...record, message: "🦊".repeat(100) });
-    expect(buffer.entries().map(({ seq, message }) => [seq, message])).toEqual([[3, "🧵🧵"]]);
+    const [kept] = buffer.entries();
+    expect(kept).toMatchObject({ seq: 4, message: expect.stringMatching(/^(🦊)+ \[cut\]$/u) });
+    expect(Buffer.byteLength(`${JSON.stringify(kept)}\n`)).toBeLessThanOrEqual(Buffer.byteLength(line) * 2);
+    expect(buffer.cutCount?.()).toBe(1);
   });
 
   it("redacts formatted credentials before retaining the entry", () => {

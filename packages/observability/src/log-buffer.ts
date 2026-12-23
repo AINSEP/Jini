@@ -19,10 +19,13 @@ export interface LogBufferOptions {
 }
 
 export interface LogBuffer {
-  /** Redacts and returns the entry. An entry larger than the byte cap is omitted from the buffer. */
+  /** Redacts and returns the entry. One larger than the byte cap is kept cut short, and is omitted only
+   * when not even that fits. */
   append(input: LogInput): LogEntry;
   /** A snapshot of immutable entries, oldest first. */
   entries(): readonly LogEntry[];
+  /** How many entries were cut to fit. */
+  readonly cutCount?: () => number;
 }
 
 export function validateLogLimit(name: string, value: number, minimum = 1): void {
@@ -57,6 +60,52 @@ export function encodeLogEntry(entry: LogEntry): EncodedLogEntry {
   return { line, bytes: Buffer.byteLength(line) };
 }
 
+/** Ends any text that was cut to fit a size limit. */
+export const CUT_MARKER = " [cut]";
+
+/** A record ready to be stored: `cut` says part of it was left out to fit. */
+export interface FittedLogRecord<T> extends EncodedLogEntry {
+  readonly record: T;
+  readonly cut: boolean;
+}
+
+const isHighSurrogate = (code: number): boolean => code >= 0xd800 && code <= 0xdbff;
+
+/** The longest start of `text` that fits once marked, or `undefined` when the marker alone does not.
+ * `text` must be masked already, so that a cut cannot leave part of a secret unrecognised. */
+export function cutToFit<T>(
+  { text, maxBytes, encode }: { text: string; maxBytes: number; encode: (text: string) => FittedLogRecord<T> },
+): FittedLogRecord<T> | undefined {
+  const at = (length: number) => {
+    // Never half of a surrogate pair.
+    const end = isHighSurrogate(text.charCodeAt(length - 1)) ? length - 1 : length;
+    return encode(`${text.slice(0, end)}${CUT_MARKER}`);
+  };
+  if (at(0).bytes > maxBytes) return undefined;
+  let low = 0;
+  let high = text.length;
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (at(middle).bytes <= maxBytes) low = middle;
+    else high = middle - 1;
+  }
+  return at(low);
+}
+
+/** One record as a line of at most `maxBytes`. One that is too big loses its `fields` first, then the
+ * end of its message. */
+export function fitLogEntry<T extends LogEntry & { readonly fields?: unknown }>(
+  record: T, maxBytes: number,
+): FittedLogRecord<T> | undefined {
+  const fitted = (next: T, cut: boolean) => ({ record: next, cut, ...encodeLogEntry(next) });
+  const whole = fitted(record, false);
+  if (whole.bytes <= maxBytes) return whole;
+  const bare = record.fields === undefined ? record : { ...record, fields: CUT_MARKER.trim() };
+  const shorter = fitted(bare, true);
+  if (bare !== record && shorter.bytes <= maxBytes) return shorter;
+  return cutToFit({ text: record.message, maxBytes, encode: message => fitted({ ...bare, message }, true) });
+}
+
 /** The console tee can pass a record it has redacted straight to both destinations. */
 export function createLogBufferCapture({
   maxEntries = 2_000, maxBytes = 2_000_000, now = () => new Date(),
@@ -68,27 +117,33 @@ export function createLogBufferCapture({
   let count = 0;
   let totalBytes = 0;
   let seq = 0;
+  let cuts = 0;
 
-  function appendRedacted(input: LogInput): { entry: LogEntry; encoded: EncodedLogEntry } {
-    const entry = Object.freeze({ seq: ++seq, at: now().toISOString(), ...input });
-    const encoded = encodeLogEntry(entry);
-    if (encoded.bytes <= maxBytes) {
-      while (count === maxEntries || totalBytes + encoded.bytes > maxBytes) {
-        totalBytes -= slots[head]!.bytes;
-        slots[head] = undefined;
-        head = (head + 1) % maxEntries;
-        count -= 1;
-      }
-      slots[(head + count) % maxEntries] = { entry, bytes: encoded.bytes };
-      count += 1;
-      totalBytes += encoded.bytes;
+  function keep({ record, bytes, cut }: FittedLogRecord<LogEntry>): void {
+    while (count === maxEntries || totalBytes + bytes > maxBytes) {
+      totalBytes -= slots[head]!.bytes;
+      slots[head] = undefined;
+      head = (head + 1) % maxEntries;
+      count -= 1;
     }
-    return { entry, encoded };
+    slots[(head + count) % maxEntries] = { entry: Object.freeze(record), bytes };
+    count += 1;
+    totalBytes += bytes;
+    if (cut) cuts += 1;
+  }
+
+  /** `entry` is whole even when the buffer keeps it cut: another destination may have room. */
+  function appendRedacted(input: LogInput): { entry: LogEntry } {
+    const entry = Object.freeze({ seq: ++seq, at: now().toISOString(), ...input });
+    const fitted = fitLogEntry(entry, maxBytes);
+    if (fitted !== undefined) keep(fitted);
+    return { entry };
   }
 
   const buffer: LogBuffer = {
     append: input => appendRedacted(redactLogInput(input)).entry,
     entries: () => Array.from({ length: count }, (_, index) => slots[(head + index) % maxEntries]!.entry),
+    cutCount: () => cuts,
   };
   return { buffer, appendRedacted };
 }

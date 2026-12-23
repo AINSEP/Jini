@@ -2,7 +2,10 @@
  * @file The trace file: schema, `PRAGMA user_version` migrations, one serialized write queue and
  * the row mappers both ports share. The plugin owns this file; it is never the application database.
  */
+import { randomBytes } from 'node:crypto';
 import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
+import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 import { serializeTraceAccess } from './contract.js';
 import type { AiContentCapture, AiTraceEvent, AiTracePayloadSizes } from '@jini-ai/core/contracts/ai-trace';
 import type { TraceClearRequest, TraceClearResult } from '@jini-ai/core/contracts/observability';
@@ -193,6 +196,12 @@ function hasPayloadMeasurements(input: AiTracePayloadSizes, report: FailureRepor
   return measured;
 }
 
+/** A row that arrives with the "no ID" value gets one of its own, so it does not replace the last such row. */
+function ownErrorId(input: TraceErrorRecord): TraceErrorRecord {
+  if (input.errorId !== UNAVAILABLE_ERROR_ID) return input;
+  return { ...input, errorId: mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') }) };
+}
+
 function admitIdentifiers(report: FailureReporter) {
   return <Input, Result>(normalize: (input: Input) => Input, write: (input: Input) => Result) => (input: Input) => {
     // Validate before batching so an invalid identity cannot roll back unrelated records.
@@ -309,7 +318,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
   const launchId = optional.launch === undefined ? null : currentLaunchId();
   const signalSettings = { ...settings, launchId };
   const factSettings = { ...signalSettings, appRoot: required.appRoot, minifiedOrigins: required.minifiedOrigins };
-  const writeError = admit(ids.error, input => {
+  const writeError = admit((input: TraceErrorRecord) => ids.error(ownErrorId(input)), input => {
     // Read before queueing: the thrown value may change by the time the batch is written.
     // A self-test's row is never grouped, so it stores no facts.
     const facts = input.selfTest ? [] : reportedErrorFacts(input, factSettings);

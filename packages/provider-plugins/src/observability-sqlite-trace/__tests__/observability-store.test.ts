@@ -128,6 +128,15 @@ describe('observability records', () => {
     expect(await stuck({ byName: { import: 5_000 } }, 60_000)).toBe(true);
   });
 
+  it('saves each report that arrives without an ID under one of its own', async () => {
+    const { store, reader } = open();
+    const unidentified = { errorId: 'ERR-0000-0000-0000-0000', operation: 'save', message: 'failed' };
+    store.recordError({ ...unidentified, occurredAt: 1_000 });
+    store.recordError({ ...unidentified, occurredAt: 2_000 });
+    expect((await reader.readErrorGroups({ since: 0 })).rows).toMatchObject([{ count: 2 }]);
+    expect(failures).toEqual([]);
+  });
+
   it('groups errors and leaves unrecorded run figures null', async () => {
     const { store, reader } = open();
     store.recordError({ errorId: 'e1', operation: 'save', message: 'failed', occurredAt: 1_000 });

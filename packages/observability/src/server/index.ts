@@ -10,7 +10,7 @@ import {
   createNoopObservabilityPort, type ObservabilityPort, type TraceClearRequest, type TraceClearResult,
 } from '@jini-ai/core/contracts/observability';
 import type {
-  FatalCrashReporter, ObservabilityExporterFactory, ObservabilityExportSettings, ObservabilityExportStatus,
+  FatalCrashReporter, ObservabilityExporterFactory, ObservabilityExportSettings, ObservabilityExportStatus, ObservabilityLosses,
   ObservabilityProcessRole, ObservabilityReader, ObservabilitySignalSink, ObservabilityStore,
   ObservabilityStoreOpener, ObservabilityStoreOptions, StoredErrorText,
 } from '@jini-ai/core/contracts/observability-module';
@@ -79,6 +79,8 @@ export interface ObservabilityServer {
   readonly clear?: (request: TraceClearRequest) => Promise<TraceClearResult>;
   /** Empty when the app passed no exporter, or export was never turned on. */
   exportStatus(): Promise<readonly ObservabilityExportStatus[]>;
+  /** How many records were lost before saving, since this server was made. */
+  readLosses(): Promise<ObservabilityLosses>;
   /** Changes what is sent while running. Throws, and changes nothing, when the settings are refused.
    * Absent without an exporter. */
   readonly applyExportSettings?: (settings: ObservabilityExportSettings) => void;
@@ -100,8 +102,18 @@ function requireErrorText(store: ObservabilityStore, asked: StoredErrorText | un
   );
 }
 
+/** The store counts what it could not save; this adds what was left out before reaching it. */
+function countLosses(store: ObservabilityStore | undefined) {
+  let skipped = 0;
+  return {
+    countLost: ({ count }: { count: number }) => { skipped += count; },
+    readLosses: async (): Promise<ObservabilityLosses> => ({ notSaved: (store?.droppedWrites?.() ?? 0) + skipped }),
+  };
+}
+
 function recorderOver(
-  store: ObservabilityStore | undefined, watch: ProcessWatch, sending: ServerExport | undefined,
+  { store, watch, sending }: { store: ObservabilityStore | undefined; watch: ProcessWatch; sending: ServerExport | undefined },
+  { countLost }: Required<Pick<ObservabilityRecorder, 'countLost'>>,
 ): ObservabilityRecorder {
   const observability = store?.observability ?? createNoopObservabilityPort({});
   const aiTraceSink = store?.aiTraceSink ?? noopAiTraceSink;
@@ -109,6 +121,7 @@ function recorderOver(
     observability: sending?.port(observability) ?? observability,
     aiTraceSink: sending?.aiTraceSink(aiTraceSink) ?? aiTraceSink,
     record: signal => { store?.signals?.record(signal); },
+    countLost,
     measure: input => watch.measure(input),
   };
 }
@@ -214,9 +227,11 @@ export function createObservabilityServer(
     void sending?.pipeline.close();
     throw error;
   }
+  const losses = countLosses(store);
   return {
     recording: store !== undefined,
-    recorder: recorderOver(store, watch, sending),
+    recorder: recorderOver({ store, watch, sending }, losses),
+    readLosses: losses.readLosses,
     ...storeAccess(store),
     ...exportAccess(sending),
     ...selfTestAccess(store),

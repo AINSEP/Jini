@@ -161,4 +161,6 @@ export type ObservabilitySignal =
  * a sink ignores a `kind` it does not know, so kinds can be added later. */
 export interface ObservabilitySignalSink {
   record(signal: ObservabilitySignal): void;
+  /** Counts records the caller had to leave out before `record`, so they show as lost. */
+  readonly countLost?: (required: { count: number }) => void;
 }

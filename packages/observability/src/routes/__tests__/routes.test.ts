@@ -112,6 +112,24 @@ describe('mountObservabilityRoutes', () => {
     });
   });
 
+  it('skips events of a kind it does not know, counts them lost and keeps the rest', async () => {
+    const count = vi.fn();
+    const countLost = vi.fn();
+    const ingest = {
+      observability: { metric: count } as unknown as ObservabilityPort,
+      signals: { record: vi.fn(), countLost },
+    };
+    const origin = { originPolicy: { isSameOrigin: () => true } } as unknown as OriginContext;
+    const route = mount({ ingest, origin }).get('browser_measurements')!;
+    const known = { type: 'metric', input: { name: 'clicks', value: 1 }, options: {} };
+    const answer = await call(route, '/browser', [known, { type: 'from_the_future' }, { type: 'constructor' }, known]);
+    expect(answer).toMatchObject({ status: 200, body: { accepted: 2 } });
+    expect(count).toHaveBeenCalledTimes(2);
+    expect(countLost.mock.calls).toEqual([[{ count: 2 }]]);
+    await expect(call(route, '/browser', [known, { type: 7 }])).resolves.toMatchObject({ status: 400 });
+    expect(count).toHaveBeenCalledTimes(2);
+  });
+
   it('answers only known query codes as the caller\'s fault', async () => {
     const setting = Object.assign(new Error('bad setting'), { code: 'sqlite_trace_invalid_retention' });
     const failing = { ...reader, readTimings: async () => { throw setting; } } as ObservabilityReader;

@@ -154,7 +154,8 @@ export interface ObservabilityExportStatus {
   readonly enabled: boolean;
   /** `null` before the first attempt. */
   readonly lastExport: ObservabilityExportAttempt | null;
-  /** Records dropped because the service was slow or away. */
+  /** Records that never reached the service: it was slow or away, or the export settings changed
+   * before they were sent. */
   readonly dropped: number;
 }
 

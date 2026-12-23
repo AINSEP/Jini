@@ -9,8 +9,8 @@ import { createPrivateKeyLineRedactor, redactValue } from "@jini-ai/core/redacti
 import type { IngressReceipt } from "./renderer-fault.js";
 import { installConsoleTee, type InstallConsoleTeeOptional } from "./console-tee.js";
 import {
-  createLogBufferCapture, encodeLogEntry, redactLogInput, redactLogText, validateLogLimit,
-  type EncodedLogEntry, type LogBuffer, type LogBufferOptions, type LogEntry,
+  createLogBufferCapture, cutToFit, encodeLogEntry, fitLogEntry, redactLogInput, redactLogText, validateLogLimit,
+  type EncodedLogEntry, type FittedLogRecord, type LogBuffer, type LogBufferOptions, type LogEntry,
 } from "./log-buffer.js";
 
 export { createLogBuffer, type LogBuffer, type LogBufferOptions, type LogEntry, type LogInput } from "./log-buffer.js";
@@ -21,7 +21,8 @@ const READ_CHUNK_BYTES = 64 * 1024;
 const LF = 0x0a;
 
 export interface LogFileOptions {
-  /** Maximum UTF-8 bytes per file. An encoded record larger than this is dropped whole. */
+  /** Maximum UTF-8 bytes per file. A record larger than this is cut to fit, except by the incident
+   * sink, which refuses it. */
   readonly maxBytes?: number;
   /** Number of files including the active file. Defaults to 3. */
   readonly keepFiles?: number;
@@ -31,11 +32,14 @@ export interface LogFileOptions {
 export type LogFields = Readonly<Record<string, unknown>>;
 
 export interface LogFileSink {
-  /** Redacts the entry before writing. Returns false when the record is dropped.
+  /** Redacts the entry before writing. Returns false when the record is dropped. One too big for a file
+   * is written cut short, and says so; it is dropped only when not even that fits.
    * `fields` are the host's own values, stored redacted under the record's `fields` key. */
   write(required: { entry: LogEntry; fields?: LogFields }): boolean;
   /** A filesystem failure disables this instance. The caller can continue using the ring. */
   isHealthy(): boolean;
+  /** How many records were cut to fit. */
+  readonly cutCount?: () => number;
 }
 
 function isMissing(error: unknown): boolean {
@@ -103,9 +107,10 @@ function createLogFileCapture(
   const activePath = resolve(filePath);
   let state: ReturnType<typeof prepareLog> | undefined;
   let healthy = true;
+  let cuts = 0;
 
-  function writeRedacted({ line, bytes }: EncodedLogEntry): boolean {
-    if (!healthy || bytes > maxBytes) return false;
+  function writeLine({ line, bytes }: EncodedLogEntry): boolean {
+    if (!healthy) return false;
     try {
       state ??= prepareLog(activePath, keepFiles);
       // A restart after a torn write must start the next record on its own line.
@@ -123,11 +128,27 @@ function createLogFileCapture(
     }
   }
 
+  function writeFitted(fitted: FittedLogRecord<unknown> | undefined): boolean {
+    if (fitted === undefined || !writeLine(fitted)) return false;
+    if (fitted.cut) cuts += 1;
+    return true;
+  }
+
+  const writeEntry = (record: LogEntry & { readonly fields?: unknown }) => writeFitted(fitLogEntry(record, maxBytes));
   const sink: LogFileSink = {
-    write: ({ entry, fields }) => writeRedacted(encodeRedactedEntry(entry, fields)),
+    write: ({ entry, fields }) => writeEntry(redactedEntry(entry, fields)),
     isHealthy: () => healthy,
+    cutCount: () => cuts,
   };
-  return { sink, writeRedacted };
+  return { sink, writeEntry, writeText: (text: string) => writeFitted(fitLine(text, maxBytes)) };
+}
+
+/** A plain line, cut like any other record when it is too long for a file. */
+function fitLine(text: string, maxBytes: number): FittedLogRecord<string> | undefined {
+  const fitted = (next: string, cut: boolean) => ({ record: next, cut, line: `${next}\n`, bytes: Buffer.byteLength(next) + 1 });
+  const whole = fitted(text, false);
+  if (whole.bytes <= maxBytes) return whole;
+  return cutToFit({ text, maxBytes, encode: next => fitted(next, true) });
 }
 
 /** Creates a synchronous JSONL sink. Use one writer per file path. Rotation moves each generation
@@ -147,8 +168,8 @@ function redactedFields(fields: LogFields | undefined): object {
   return fields === undefined ? {} : { fields: redactValue({ value: fields }) };
 }
 
-function encodeRedactedEntry(entry: LogEntry, fields?: LogFields): EncodedLogEntry {
-  return encodeLogEntry({ ...redactedRecord(entry), ...redactedFields(fields) });
+function redactedEntry(entry: LogEntry, fields?: LogFields): LogEntry & { readonly fields?: unknown } {
+  return { ...redactedRecord(entry), ...redactedFields(fields) };
 }
 
 export interface TextLogSink {
@@ -157,13 +178,15 @@ export interface TextLogSink {
   write(required: { line: string }): boolean;
   /** A filesystem failure disables this instance. */
   isHealthy(): boolean;
+  /** How many lines were cut to fit. */
+  readonly cutCount?: () => number;
 }
 
 /** The plain-line form of {@link createRotatingLogFileSink}, with the same rotation, size limits
  * and file permissions. A private key written over several calls stays masked.
  */
 export function createRotatingTextLogSink(required: { filePath: string }, options: LogFileOptions = {}): TextLogSink {
-  const { sink, writeRedacted } = createLogFileCapture(required, options);
+  const { sink, writeText } = createLogFileCapture(required, options);
   const keys = createPrivateKeyLineRedactor({});
   return {
     write({ line }) {
@@ -171,10 +194,10 @@ export function createRotatingTextLogSink(required: { filePath: string }, option
       const visible = keys.redact({ text });
       // A line inside a key block leaves nothing to write, which is not a dropped record.
       if (visible === "" && text !== "") return sink.isHealthy();
-      const output = `${redactLogText(visible)}\n`;
-      return writeRedacted({ line: output, bytes: Buffer.byteLength(output) });
+      return writeText(redactLogText(visible));
     },
     isHealthy: sink.isHealthy,
+    cutCount: sink.cutCount!,
   };
 }
 
@@ -389,8 +412,7 @@ export function installConsoleLogFile(
   const untee = installConsoleTee({
     buffer: {
       append(input) {
-        const { encoded } = memory.appendRedacted(input);
-        disk.writeRedacted(encoded);
+        disk.writeEntry(memory.appendRedacted(input).entry);
       },
     },
   }, {

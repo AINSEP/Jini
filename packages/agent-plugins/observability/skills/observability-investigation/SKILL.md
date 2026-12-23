@@ -30,6 +30,7 @@ offer that read; say so and use what is there.
 | Pages load or respond slowly | `observability_read_page_paint_totals` | `observability_read_page_paints` |
 | What did one operation save? | `observability_read_examples` with its kind and name | |
 | Is anything sent to another service? | `observability_read_export_status` | |
+| Did anything go unrecorded? | `observability_read_losses` | |
 
 For the text of server log lines, use `system_read_server_logs` if you have it.
 

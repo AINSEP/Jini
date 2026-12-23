@@ -1,7 +1,7 @@
 import { format } from "node:util";
 import { Writable } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
-import { redactLogText } from "./log-buffer.js";
+import { CUT_MARKER, redactLogText } from "./log-buffer.js";
 
 /**
  * @file Formats console output once and redacts it before either the terminal or buffer sees it.
@@ -40,8 +40,10 @@ export interface RetainedOutputTail {
 export interface RedactedOutputSinkOptional {
   /** Longest input line kept for redaction; longer lines are dropped whole. */
   readonly maxLineLength?: number;
-  /** Longest rendered line, in characters, before the newline. */
+  /** Longest rendered line, in characters, before the newline. A longer one is cut and says so. */
   readonly maxLength?: number;
+  /** Called for each line that lost text to either limit, so that the host can count them. */
+  readonly onCut?: () => void;
   readonly onFailure?: CaptureFailureReporter;
   /** Receives each emitted (already redacted and bounded) line before the parent sink does. */
   readonly retain?: RetainedOutputTail;
@@ -73,7 +75,7 @@ function retainTail(
  */
 export function createRedactedOutputSink(
   { sink, redact }: { sink: Pick<Writable, "write">; redact: (required: { text: string }) => string },
-  { maxLineLength = 65_536, maxLength = 2_000, onFailure = ignoreFailure, retain, tailKeepChars = DEFAULT_TAIL_KEEP_CHARS }: RedactedOutputSinkOptional = {},
+  { maxLineLength = 65_536, maxLength = 2_000, onFailure = ignoreFailure, onCut, retain, tailKeepChars = DEFAULT_TAIL_KEEP_CHARS }: RedactedOutputSinkOptional = {},
 ): Writable {
   const decoder = new StringDecoder("utf8");
   let pending = "";
@@ -83,7 +85,10 @@ export function createRedactedOutputSink(
     try { safe = oversized ? "[oversized output line omitted]" : redact({ text: pending }); }
     catch (error) { onFailure({ stage: "redact", error }); } // Raw child bytes must never be the fallback.
     if (safe) {
-      const line = `${safe.slice(0, maxLength)}\n`;
+      const long = safe.length > maxLength;
+      if (long || oversized) onCut?.();
+      const shown = long ? `${safe.slice(0, Math.max(0, maxLength - CUT_MARKER.length))}${CUT_MARKER}`.slice(0, maxLength) : safe;
+      const line = `${shown}\n`;
       if (retain) retainTail({ retain, line }, { tailKeepChars });
       sink.write(line);
     }

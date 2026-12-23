@@ -88,7 +88,8 @@ it('flush waits for the writes already admitted without waiting for all later ba
 
 it('reports local error admission with the incident reserve and while closing', async () => {
   using database = openTestTraceDatabase();
-  const store = createSqliteTraceStore({ open: () => database.db, path: ':memory:', tags });
+  // Stays open after the store lets go of it, so the saved count can be read.
+  const store = createSqliteTraceStore({ open: () => ({ ...database.db, close: async () => {} }), path: ':memory:', tags });
   const port = createSqliteTraceObservabilityPort({ store });
   const report = () => port.reportError({ error: new Error('cause'), context: { operation: 'dispatch' } });
   try {
@@ -101,7 +102,9 @@ it('reports local error admission with the incident reserve and while closing', 
     expect(report()).toBe(false);
     await closing;
     expect(report()).toBe(false);
-    expect(store.droppedWrites({})).toBe(1);
+    expect(store.droppedWrites({})).toBe(3);
+    // The third refusal came after the database was let go, so only this process knows of it.
+    expect(await database.db.query({ sql: "SELECT value FROM trace_counters WHERE name = 'dropped'" })).toEqual([{ value: 2 }]);
   } finally {
     await store.close({});
   }

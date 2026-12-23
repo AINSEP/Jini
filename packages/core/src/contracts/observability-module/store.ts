@@ -122,7 +122,16 @@ export interface ObservabilityStore {
   /** What the store really does with error text. Absent on a store written before the option, which
    * ignores a requested `errorText`; a host that asked for `'type'` must check this. */
   readonly errorText?: StoredErrorText;
+  /** How many records this process made and then lost before saving them. Absent on a store that
+   * does not count them. */
+  readonly droppedWrites?: () => number;
   close(): Promise<void>;
+}
+
+/** What was recorded and then not saved since the app started. Records lost on the way to an outside
+ * service are on `ObservabilityExportStatus.dropped`. */
+export interface ObservabilityLosses {
+  readonly notSaved: number;
 }
 
 /** How much of an error is saved. `'type'` keeps its type, code and location and no message text;

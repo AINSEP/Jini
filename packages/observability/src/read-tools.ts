@@ -1,6 +1,6 @@
 /**
  * @file One read-only tool for each read the page has beyond timings and the slowest spans, plus export
- * status. A tool exists only when the host's reader has its read. They never open a file.
+ * status and lost records. A tool exists only when the host's reader has its read. They never open a file.
  */
 import { requireInputRecord, ToolInputError, type AgentToolDefinition } from "@jini-ai/core";
 import type {
@@ -13,6 +13,7 @@ import { readRefusalsAsInput } from "./timing-tools.js";
 export interface ReadToolSources {
   readonly reader?: ObservabilityReader | undefined;
   readonly readExportStatus?: ObservabilityPageData["readExportStatus"] | undefined;
+  readonly readLosses?: ObservabilityPageData["readLosses"] | undefined;
 }
 
 interface ReadToolText {
@@ -176,6 +177,16 @@ const EXPORT_STATUS: ReadToolText = {
   keywords: "export, sentry, opentelemetry, sending, monitoring service", example: "is our data reaching the monitoring service?",
 };
 
+const LOSSES: ReadToolText = {
+  suffix: "losses",
+  purpose: "Report how many records were made and then lost before they could be saved.",
+  what: "Returns one count for this app since it started. It does not include records an outside service missed.",
+  useWhen: "Figures look short, or the user asks whether anything went unrecorded.",
+  dontUse: "You want what an outside service missed (use observability_read_export_status).",
+  returns: "{ notSaved }",
+  keywords: "lost records, dropped records, missing data, incomplete counts", example: "did we lose any records?",
+};
+
 const stringArray = { type: "array", items: { type: "string" }, maxItems: 50 };
 const text = { type: "string", maxLength: 256 };
 const dateTime = { type: "string", format: "date-time" };
@@ -233,7 +244,8 @@ function readDefinition(tool: ReadToolText & { readonly method: keyof Observabil
 
 export const readToolCatalog: readonly AgentToolDefinition[] = [
   ...TEXTS.map(readDefinition),
-  definition(EXPORT_STATUS, { args: "Takes no arguments.", schema: { type: "object", additionalProperties: false, properties: {} } }),
+  ...[EXPORT_STATUS, LOSSES].map(read =>
+    definition(read, { args: "Takes no arguments.", schema: { type: "object", additionalProperties: false, properties: {} } })),
 ];
 
 export const readToolNames: readonly string[] = readToolCatalog.map(tool => tool.name);
@@ -300,7 +312,7 @@ function readerTool({ method, reader }: { method: keyof ObservabilityReader; rea
 }
 
 /** The read tools this host can serve, by name. */
-export function readToolRunners({ reader, readExportStatus }: ReadToolSources): ReadonlyMap<string, Run> {
+export function readToolRunners({ reader, readExportStatus, readLosses }: ReadToolSources): ReadonlyMap<string, Run> {
   const runners = new Map<string, Run>();
   for (const { suffix, method } of TEXTS) {
     if (reader && typeof reader[method] === "function") runners.set(`observability_read_${suffix}`, readerTool({ method, reader }));
@@ -308,5 +320,6 @@ export function readToolRunners({ reader, readExportStatus }: ReadToolSources): 
   if (readExportStatus) {
     runners.set("observability_read_export_status", async () => ({ exporters: await readExportStatus() }));
   }
+  if (readLosses) runners.set("observability_read_losses", async () => readLosses());
   return runners;
 }

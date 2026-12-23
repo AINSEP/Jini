@@ -277,7 +277,7 @@ failed tool's message is error text, so it is kept; a successful tool's result i
 | `spans` | span, trace and parent ids; kind; name; start and end time; outcome; failed flag; error type (the error's `name`); attributes (below) |
 | `errors` | error id; operation; label; level; trace and span ids; the error's type and code in place of its message; the code locations of its stack; the attributes the caller passed; time; placeholder flag |
 | `resource_samples` | only with `resourceSampling`: time, process role and id, memory figures, trace, run and turn ids |
-| `trace_counters` | how many writes overload dropped |
+| `trace_counters` | how many writes were lost |
 | `launches` | when launch recording is enabled: launch id; process id; application version (as the host passed it); OS platform and version; CPU architecture; processor model; computer model (e.g. `MacBookPro18,3`, empty when it cannot be read); memory size; Node and Electron versions; start, last seen and clean stop time |
 
 A launch row never holds the computer's name, a user name, a serial number or a path. The six
@@ -459,8 +459,9 @@ a real cause can replace that placeholder once.
 
 The writer defers work and commits up to 128 queued entries per transaction.
 Its 2,048-entry buffer reserves 128 entries for incident causes. The factory
-result's `droppedWrites({})` counts overload losses and rolled-back entries for
-that writer. The database counter is updated on successful batch commits.
+result's `droppedWrites({})` counts overload losses, rolled-back entries and writes
+refused after shutdown started, for that writer. The database counter is updated on
+successful batch commits and when the store closes.
 SQLite I/O executes where the host's injected driver runs.
 
 Writer failures sent to the factory's `onFailure(event)` include `event.kind`

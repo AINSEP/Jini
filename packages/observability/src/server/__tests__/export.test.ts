@@ -198,6 +198,17 @@ describe('export', () => {
     ]);
   });
 
+  it('counts the records still waiting when the settings change', () => {
+    const pipeline = createExportPipeline({
+      exporter: () => ({ providerId: 'test', shutdown: async () => {}, export: async () => {} }),
+      resolveCredential: async () => undefined, appVersion: null, role: null,
+    });
+    pipeline.apply(on());
+    for (let i = 0; i < 3; i += 1) pipeline.offer({ ...pipeline.base(), kind: 'metric', name: 'jobs', type: 'counter', value: 1, unit: '1' });
+    pipeline.apply({ ...on(), enabled: false });
+    expect(pipeline.status()).toEqual([expect.objectContaining({ dropped: 3, enabled: false })]);
+  });
+
   it('on close waits for the batch being sent, then sends the rest, and ignores a replaced exporter', async () => {
     const calls: { size: number; finish: () => void; fail: () => void }[] = [];
     const pipeline = createExportPipeline({
@@ -219,7 +230,8 @@ describe('export', () => {
     pipeline.apply(on('https://other.example.test/v1'));
     calls[0]!.fail();
     await new Promise(resolve => setTimeout(resolve));
-    expect(pipeline.status()).toEqual([expect.objectContaining({ dropped: 0, lastExport: null })]);
+    // The batch in flight never arrived, though its failure says nothing about the new target.
+    expect(pipeline.status()).toEqual([expect.objectContaining({ dropped: 100, lastExport: null })]);
 
     offer(100);
     await vi.waitFor(() => expect(calls).toHaveLength(2));
@@ -230,7 +242,7 @@ describe('export', () => {
     calls[2]!.finish();
     await closed;
     expect(calls.map(call => call.size)).toEqual([100, 100, 50]);
-    expect(pipeline.status()).toEqual([expect.objectContaining({ dropped: 0 })]);
+    expect(pipeline.status()).toEqual([expect.objectContaining({ dropped: 100 })]);
   });
 
   it('keeps the secret off the wire and out of saved settings', async () => {

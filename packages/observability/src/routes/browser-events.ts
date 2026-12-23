@@ -165,17 +165,21 @@ function eventShapes(now: () => number): Record<BrowserEvent['type'], EventShape
   };
 }
 
-/** @returns The whole batch, or throws before any of it is recorded. */
+/** @returns The batch without the events of a kind this server does not know, or throws before any
+ * of it is recorded. */
 export function batchCheck(now: () => number): Check<readonly BrowserEvent[]> {
   const shapes = eventShapes(now);
-  const kinds = oneOf(Object.keys(shapes) as BrowserEvent['type'][]);
   return (value, at) => {
     if (!Array.isArray(value) || value.length > browserObservabilityBatchSize) {
       return refuse(at, `a list of at most ${browserObservabilityBatchSize} events`);
     }
-    return value.map((event: unknown, index) => {
+    return value.flatMap((event: unknown, index) => {
       const here = `${at}[${index}]`;
-      return shapes[kinds(plainObject(event, here).type, `${here}.type`)](event, here);
+      const { type } = plainObject(event, here);
+      if (typeof type !== 'string') return refuse(`${here}.type`, 'an event type');
+      // A newer page may send a kind this server does not know; the rest of its batch still counts.
+      // Own keys only, so a name such as `constructor` is unknown too.
+      return Object.hasOwn(shapes, type) ? [shapes[type as BrowserEvent['type']](event, here)] : [];
     });
   };
 }

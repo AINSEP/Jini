@@ -12,7 +12,8 @@ import { jsonBody, RouteRefusal, type RouteDefinition } from './respond.js';
 export interface BrowserIngestOptions {
   /** Where the measurements go, usually the server part's `recorder.observability`. */
   readonly observability: ObservabilityPort;
-  /** Where page paints go, usually the server part's `recorder`. Absent drops them. */
+  /** Where page paints go, usually the server part's `recorder`. Absent drops them. It also counts
+   * events of a kind this server does not know. */
   readonly signals?: ObservabilitySignalSink | undefined;
   /** Saved as the origin of every error sent here, whatever the page says. @default 'page' */
   readonly errorOrigin?: ErrorOrigin | undefined;
@@ -34,7 +35,11 @@ export function browserIngestRoute(options: BrowserIngestOptions): RouteDefiniti
   return {
     id: 'browser_measurements', path: '/browser', method: 'POST', access: 'ingest',
     answer: async request => {
-      const events = accept(await jsonBody({ request, maxBytes: browserObservabilityBatchBytes }));
+      const body = await jsonBody({ request, maxBytes: browserObservabilityBatchBytes });
+      const events = accept(body);
+      // An accepted body is a list, and what it has beyond `events` are kinds nobody here can record.
+      const skipped = (body as readonly unknown[]).length - events.length;
+      if (skipped > 0) signals?.countLost?.({ count: skipped });
       const receipts = await deliverBatch({ observability, signals, errorOrigin, now }, events);
       return { accepted: events.length, receipts };
     },
