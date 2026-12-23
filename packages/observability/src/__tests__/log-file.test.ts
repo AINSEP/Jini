@@ -44,7 +44,7 @@ describe("createRotatingLogFileSink", () => {
 
   it("masks contact details in a message and in the host's fields", () => {
     const filePath = join(dir, "worker.log");
-    const sink = createRotatingLogFileSink({ filePath, maxBytes: 4_096, keepFiles: 2 });
+    const sink = createRotatingLogFileSink({ filePath }, { maxBytes: 4_096, keepFiles: 2 });
     expect(sink.write({ entry: entry(1, "mail jane.roe@example.com on port 3000") }, {
       fields: { owner: "jane.roe@example.com", phone: 5551234567, pid: 4242 },
     })).toBe(true);
