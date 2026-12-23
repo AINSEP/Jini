@@ -5,9 +5,9 @@
  */
 
 import { Switch } from '@jini-ai/ui-kit/react';
-import { useState, type ReactNode } from 'react';
-import { assertConnectorHttpsUrl } from '../core/url.js';
+import type { ReactNode } from 'react';
 import type { ConnectorListing, ConnectorsCopy } from '../ports/index.js';
+import { CardIcon } from './CardIcon.js';
 import { resolveCopy, sourceLabel, type ResolvedConnectorsCopy } from './copy.js';
 
 export type ConnectorCardState = 'idle' | 'connecting' | 'connected' | 'needs_auth' | 'disabled' | 'offline' | 'error' | 'checking';
@@ -135,31 +135,6 @@ function cardActions({
   );
 }
 
-function cardImageUrl(url: string | undefined): string | undefined {
-  if (!url) return undefined;
-  try {
-    // Hosts can supply listings directly, bypassing the registry parser.
-    return assertConnectorHttpsUrl({ url }).href;
-  } catch {
-    return undefined;
-  }
-}
-
-function CardIcon({ src }: { src: string | undefined }) {
-  const [failed, setFailed] = useState(false);
-  return (
-    <span className="jini-connectors-card__icon" aria-hidden="true">
-      {src && !failed ? (
-        <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" crossOrigin="anonymous" onError={() => setFailed(true)} />
-      ) : (
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round">
-          <path d="M8 3v5m8-5v5M5 8h14v3a7 7 0 0 1-14 0zM12 18v3" />
-        </svg>
-      )}
-    </span>
-  );
-}
-
 function TrustBadge({ listing, copy }: { listing: ConnectorListing; copy: ConnectorsCopy }) {
   return (
     <span
@@ -208,12 +183,11 @@ export function ConnectorCard({
   onRetry,
 }: ConnectorCardProps) {
   const labels = resolveCopy(copy);
-  const icon = cardImageUrl(listing.iconUrl);
   const publisher = listing.publisherName?.trim();
   return (
     <article className="jini-connectors-card" data-connector-id={listing.id} data-state={state}>
       <header className="jini-connectors-card__header">
-        <CardIcon key={icon} src={icon} />
+        <CardIcon key={listing.iconUrl} iconUrl={listing.iconUrl} />
         <h3 className="jini-connectors-card__title">{listing.title}</h3>
         <div className="jini-connectors-card__meta">
           {publisher && publisher !== listing.publisher ? <span className="jini-connectors-card__publisher">{publisher}</span> : null}
