@@ -122,6 +122,31 @@ test("stopped admission refuses a live writer, closes its probe, and re-admits a
   expect(handles.map(db => db.open)).toEqual([false, false, false]);
 });
 
+test("stopped inspection counts rows that already violate a foreign key", () => {
+  const file = stoppedFile();
+  const db = new Database(file);
+  try {
+    db.exec("PRAGMA foreign_keys = OFF; CREATE TABLE parent (id INTEGER PRIMARY KEY); CREATE TABLE child (parent_id INTEGER REFERENCES parent(id)); INSERT INTO child VALUES (1)");
+    expect(db.pragma("foreign_key_check")).toEqual([{ table: "child", rowid: 1, parent: "parent", fkid: 0 }]);
+  } finally { db.close(); }
+  expect(JSON.parse(inspectStoppedSqlite({ path: file, open: (name, options) => new Database(name, options) }))).toEqual([
+    { name: "child", rowCount: 1 }, { name: "empty", rowCount: 0 }, { name: 'odd " table', rowCount: 2 }, { name: "parent", rowCount: 0 },
+  ]);
+});
+
+test("stopped inspection names a refused row count check", () => {
+  const file = stoppedFile();
+  const db = new Database(file, { readonly: true });
+  const prepare = db.prepare.bind(db);
+  vi.spyOn(db, "prepare").mockImplementation(sql => {
+    if (sql.startsWith("SELECT count(*)")) throw new Error("unreadable page");
+    return prepare(sql);
+  });
+  expect(() => inspectStoppedSqlite({ path: file, open: () => db })).toThrow(
+    "SQLite verification failed for content.db: row count verification failed: unreadable page",
+  );
+});
+
 test("stopped admission propagates a non-lock error and closes the admitted probe", () => {
   const file = stoppedFile();
   const handle = new Database(file);
@@ -160,7 +185,7 @@ test.each(["integrity", "absent counts"] as const)("inspection rejects %s, close
   fs.writeFileSync(file + "-shm", "existing journal");
   const verifyIntegrity: NonNullable<NonNullable<Parameters<typeof inspectStoppedSqlite>[1]>["verifyIntegrity"]> = ({ db }, options) => {
     expect(db).toBe(handle);
-    expect(options).toEqual({ includeRowCounts: true });
+    expect(options).toEqual({ includeRowCounts: true, checkForeignKeys: false });
     fs.writeFileSync(file + "-wal", "created during inspection");
     return { ok: failure !== "integrity", mode: "integrity_check", elapsedMs: 0, generatedAt: 0,
       issues: failure === "integrity" ? [{ kind: "integrity", message: "page 7 is corrupt" }] : [] };
