@@ -5,6 +5,7 @@
  * A host that passes no port keeps today's behaviour.
  */
 import { APPROVAL_WAIT_TIMEOUT_MS } from './approval.js';
+import type { ToolActionCall } from './agent-tools.js';
 
 /** MCP's tool hints as the server declared them. Untrusted: they may add a card, never remove one. */
 export interface PersonalToolAnnotations {
@@ -42,6 +43,13 @@ export type PersonalToolDecision =
 
 export interface PersonalToolApprovalPort {
   approve(call: PersonalToolCall, context: PersonalToolContext): Promise<PersonalToolDecision>;
+}
+
+/** What one owner turn hands a live CLI session. */
+export interface PersonalToolBinding {
+  readonly approval: PersonalToolApprovalPort;
+  /** True when a person approved exactly this call with the run's schedule; asking uses it up. */
+  preapproved?(call: ToolActionCall): boolean;
 }
 
 /** Whether a launch can put a card in front of personal tool calls. */

@@ -1,3 +1,4 @@
+import type { PersonalToolApprovalSupport, PersonalToolBinding } from '../../personal-tool-approval.js';
 import type { LiveChatErrorCode, LiveChatLaunchError } from './live-chat-errors.js';
 
 export type Frame = Record<string, unknown>;
@@ -31,6 +32,8 @@ export interface LiveTurn<Platform extends LiveSessionPlatform> {
     cancel(interrupt: () => void): void;
   };
   readonly promptInputFormat?: 'stream-json';
+  /** `supported` when this turn asks before the person's own tools act. Absent means it does not. */
+  personalToolApproval?: PersonalToolApprovalSupport;
   ownerMessageId: string;
   sessionId: string | undefined;
   dispatch?(input: { prompt: string; imagePaths: readonly string[] }): void;
@@ -70,7 +73,9 @@ export type LiveBinding = {
   input: { runId: string; newSessionId?: string | null | undefined; resumeSessionId?: string | null | undefined };
   launch: { config: string; servers: Frame; invocation: { args: readonly string[] } };
   staged: { closeToolConnection: (() => Promise<void>) | undefined;
-    home?: { path: string; retain(): () => Promise<void> } };
+    home?: { path: string; retain(): () => Promise<void> };
+    /** Set when the host wants a card before the person's own tools spend, post, send or delete. */
+    personalTools?: PersonalToolBinding | undefined };
 };
 
 /** Process and persistence effects delegated back to the daemon that owns them. */

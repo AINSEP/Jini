@@ -12,6 +12,7 @@ import type { ResolvedLiveChats } from './options.js';
 import { createPeerRelay, type PeerRelay } from './peer-relay.js';
 import { liveChatPoolFullDetail } from './pool.js';
 import { holdScratchCleanup } from './scratch-hold.js';
+import { personalToolBinding } from './personal-tools.js';
 import type { BoundLiveTurn, LiveBinding, LiveChatAdapter, LiveLaunch, LiveSession } from './session.js';
 
 /** Trusted host identity for one chat run, plus the chat's resolved "Always on" value. */
@@ -189,7 +190,9 @@ function refuseOverlap(state: RegistryState, key: string) {
   }
 }
 
-function sessionBinding({ input, launch, staged }: { input: LiveBinding['input']; launch: LiveLaunch; staged: StagedLaunch }): LiveBinding {
+function sessionBinding({ scope, input, launch, staged }: {
+  scope: ExecutorScope; input: LiveBinding['input']; launch: LiveLaunch; staged: StagedLaunch;
+}): LiveBinding {
   const endpoint = staged.prepared.resources.preparedHttpMcp;
   const resources = staged.prepared.resources;
   const home = resources.preparedRunHome;
@@ -198,7 +201,8 @@ function sessionBinding({ input, launch, staged }: { input: LiveBinding['input']
     resources.preparedRunHome = null;
     return home!.cleanup;
   };
-  return { input, launch, staged: { closeToolConnection: endpoint?.cleanup,
+  const personalTools = personalToolBinding({ scope, input });
+  return { input, launch, staged: { closeToolConnection: endpoint?.cleanup, ...(personalTools ? { personalTools } : {}),
     ...(home ? { home: { path: home.path, retain } } : {}) } };
 }
 
@@ -280,7 +284,7 @@ async function startLive(state: RegistryState, { scope, staged, spawn, chat, ada
   }
   let bound: BoundLiveTurn | undefined;
   try {
-    bound = await startReserved(state, { entry, spawn, ...sessionBinding({ input, launch, staged }) });
+    bound = await startReserved(state, { entry, spawn, ...sessionBinding({ scope, input, launch, staged }) });
   } catch (error) {
     if (!fallsBackOneShot(state, { scope, runId: input.runId, error })) {
       await scratch.settle();
@@ -319,7 +323,7 @@ async function launchLive(state: RegistryState, { scope, staged, spawn, chat, ad
   try {
     // Always on was locked while this turn launched or queued: run it one-shot.
     if (state.locked) return void await previous?.stop();
-    const reused = previous && await tryReuse({ previous, ...sessionBinding({ input, launch, staged }) });
+    const reused = previous && await tryReuse({ previous, ...sessionBinding({ scope, input, launch, staged }) });
     if (reused) {
       await emitStatus({ scope, runId: input.runId, status: awakeStatus({ status, launch, input }) });
       return reused;

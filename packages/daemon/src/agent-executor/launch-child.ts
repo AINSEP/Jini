@@ -160,7 +160,15 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
       return failWarmLaunch({ scope, staged, error });
     }
   }
+  await reportUnaskedPersonalTools({ scope, runId: input.runId, turn: warm?.turn });
   return dispatchChild({ scope, staged, warm, spawn, scratchSession });
+}
+
+/** A host that asked for approval cards is told when this launch can not show them. */
+async function reportUnaskedPersonalTools({ scope, runId, turn }: { scope: ExecutorScope; runId: string; turn: LiveTurn | undefined }) {
+  if (!scope.options.personalToolApproval || turn?.personalToolApproval === 'supported') return;
+  await scope.lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'status', label: 'personal_tool_approval_unsupported',
+    detail: 'This answer can not ask before your own tools spend, post, send or delete. They run under the agent\'s usual permissions.' } } });
 }
 
 function dispatchStagedPrompt({ scope, staged, child, turn, stdinHandle }: {
