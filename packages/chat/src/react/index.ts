@@ -421,6 +421,9 @@ export { AGENT_PLUGIN_STATE_CHANGED, readAgentPluginChatState, writeAgentPluginC
 export type { AgentPluginUsage, AgentPluginUsage as Usage } from '../core/agent-plugin-chat-state.js';
 export { acceptedInputEvent, acceptedInputUserEvent, projectAcceptedInputEvents } from '../core/accepted-input.js';
 export type { AcceptedChatInput } from '../core/accepted-input.js';
+export { acceptedInputsFromMessages } from '../core/accepted-input.js';
+export { joinInputProvenance } from '../core/message-origin.js';
+export type { ChatInputProvenance } from '../core/message-origin.js';
 export { humanizeToolName, isAwaitingAnswer } from '../core/run-activity.js';
 export { createFrontendRequestCaller } from './features/chat-pane/create-frontend-request-caller.js';
 export type { FrontendRequestCallerRequired, FrontendRequestInput } from './features/chat-pane/create-frontend-request-caller.js';
