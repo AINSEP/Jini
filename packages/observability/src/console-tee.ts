@@ -1,6 +1,7 @@
 import { format } from "node:util";
 import { Writable } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
+import { redactLogText } from "./log-buffer.js";
 
 /**
  * @file Formats console output once and redacts it before either the terminal or buffer sees it.
@@ -139,7 +140,8 @@ export interface InstallConsoleTeeOptional {
   readonly target?: TeeableConsole;
   /** Tag stored with each line; defaults to `"server"`. */
   readonly source?: string;
-  /** Applied before both copies; defaults to identity. Redactor failure never exposes raw text. */
+  /** Applied before both copies; by default secrets and contact details are masked, as in every log.
+   * Redactor failure never exposes raw text. */
   readonly redact?: (required: { text: string }, optional?: Record<string, never>) => string;
   /** Hears each formatting, redaction or buffer failure; the console call is never interrupted by it. */
   readonly onFailure?: CaptureFailureReporter;
@@ -169,7 +171,7 @@ function safeAppend(
 export function installConsoleTee(required: InstallConsoleTeeRequired, optional: InstallConsoleTeeOptional = {}): () => void {
   const target = optional.target ?? (console as unknown as TeeableConsole);
   const source = optional.source ?? "server";
-  const redact = optional.redact ?? (({ text }) => text);
+  const redact = optional.redact ?? (({ text }) => redactLogText(text));
   const onFailure = optional.onFailure ?? ignoreFailure;
   const originals = new Map<ConsoleMethod, (...args: unknown[]) => void>();
   for (const method of Object.keys(LEVEL_BY_METHOD) as ConsoleMethod[]) {

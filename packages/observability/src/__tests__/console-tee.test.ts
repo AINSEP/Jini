@@ -71,13 +71,16 @@ it('formats once and runs the injected redactor once before either copy exists',
   expect(lines[0]!.message).toBe('safe %s');
 });
 
-it('defaults to identity redaction', () => {
+it('masks secrets and contact details by default, and keeps ids, times, ports and versions', () => {
   const { target, calls } = fakeConsole();
   const { buffer, lines } = fakeBuffer();
   installConsoleTee({ buffer }, { target });
-  target.log('password=hunter2hunter2');
-  expect(calls).toEqual([['log', ['password=hunter2hunter2']]]);
-  expect(lines[0]!.message).toBe('password=hunter2hunter2');
+  const readable = 'run 3f2b9c1e-7a44-4b8e-9d10-5c6f7a8b9c0d at 2026-12-18T12:00:00.000Z (1797595200000) port 3000 v1.2.3';
+  target.log(`password=hunter2hunter2 from jane.roe@example.com, 555-123-4567. ${readable}`);
+  const message = lines[0]!.message;
+  for (const hidden of ['hunter2', 'jane.roe', '555-123-4567']) expect(message).not.toContain(hidden);
+  expect(message).toContain(readable);
+  expect(calls).toEqual([['log', [message]]]);
 });
 
 it('emits only the fixed placeholder when the redactor throws, and never throws', () => {

@@ -18,7 +18,7 @@ Support ZIP assembly, log-source discovery, machine manifests, download constant
 - **Provides:** a line-framed child-output writable that redacts before anything is mirrored or retained, and keeps
   a bounded, interleaved tail of all of one child's streams for a boot-failure message.
 - **Never imports:** a host logger or console formatter, product names or CLI wording, or any other `@jini-ai/*`
-  implementation. Failure copy (what to call the child, how to parse its error line) stays in the host.
+  implementation beyond the core masking functions that `installConsoleTee` uses by default. Failure copy (what to call the child, how to parse its error line) stays in the host.
 
 ```ts
 import { createRedactedOutputSink } from "@jini-ai/observability/console-tee";
@@ -287,8 +287,11 @@ const diskHealthy = file.isHealthy();
 uninstall();
 ```
 
-Install once per console target and use one writer per file path. The helper redacts credentials
-with `redactSecretShapes` before the original console call, the ring, or disk. Each console call
+Install once per console target and use one writer per file path. Before the original console call,
+the ring or disk, the helper masks credentials (`redactSecretShapes`) and then runs the core masking
+function (`redactErrorText`), so email addresses, phone numbers and IP addresses are masked and user
+folders are written as `~`. Ids, times, ports and version numbers stay readable. `installConsoleTee`
+masks the same way unless the host passes its own `redact`. Each console call
 produces one JSONL record, with embedded newlines escaped. The ring evicts oldest entries first
 and counts the full UTF-8 record, including metadata and the newline. Each destination drops a
 record that exceeds its own byte cap.

@@ -1,5 +1,6 @@
 import { Buffer } from "node:buffer";
 import type { ConsoleTeeBuffer } from "./console-tee.js";
+import { redactErrorText } from "@jini-ai/core/redaction";
 import { redactSecretShapes } from "./core/secrets-only.js";
 
 export type LogInput = Parameters<ConsoleTeeBuffer["append"]>[0];
@@ -30,8 +31,16 @@ export function validateLogLimit(name: string, value: number, minimum = 1): void
   }
 }
 
+/** The core masking function reads this much of one text and leaves off the rest. */
+const MASKED_CHARS = 65_536;
+
+/** Credential values first, then the core masking function, which also masks contact details and writes a
+ * user folder as `~`. Ids, times, ports and version numbers stay readable. A very long text is cut, and
+ * says so. */
 export function redactLogText(text: string): string {
-  return redactSecretShapes({ text, policy: {} }).text;
+  const shaped = redactSecretShapes({ text, policy: {} }).text;
+  const masked = redactErrorText({ text: shaped });
+  return shaped.length > MASKED_CHARS ? `${masked} [cut]` : masked;
 }
 
 export function redactLogInput({ level, source, message }: LogInput): LogInput {

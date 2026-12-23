@@ -214,8 +214,14 @@ interface ReporterContext {
 interface Incident { readonly errorId: string; readonly label: string; readonly time?: string | undefined }
 
 function redactionFor({ context, exactSecrets }: { context: ReporterContext; exactSecrets?: readonly string[] | undefined }): SecretRedactionOptions {
-  // Whole fields are redacted before they are cut. PII stays readable in the operator record unless the host asks otherwise.
+  // Whole fields are redacted before they are cut. This is the reply's policy: a refusal can name the address
+  // a person just typed. What is written down uses `recordedRedactionFor`.
   return { redactPii: false, ...context.redaction, exactSecrets: [...(context.redaction.exactSecrets ?? []), ...(exactSecrets ?? [])] };
+}
+
+/** The policy for the host record and its attributes: contact details are masked there as well. */
+function recordedRedactionFor(required: { context: ReporterContext; exactSecrets?: readonly string[] | undefined }): SecretRedactionOptions {
+  return { ...redactionFor(required), redactPii: true };
 }
 
 /** The non-empty exact secrets of a merged policy; the policy type admits blank entries a caller may pass. */
@@ -381,7 +387,7 @@ function publishIncident(
 
 function writeIncident(required: IncidentInput & { incident: Incident }, optional: RecordFailureOptions): void {
   const { context, error, incident } = required;
-  const redaction = redactionFor({ context, exactSecrets: optional.exactSecrets });
+  const redaction = recordedRedactionFor({ context, exactSecrets: optional.exactSecrets });
   const step = redactSecrets({ input: required.step }, redaction).slice(0, 512);
   const level = optional.level ?? 'error';
   const attributes = admitAttributes({ attributes: optional.attributes, redaction });
@@ -479,7 +485,7 @@ export function createErrorReporter(required: ErrorReporterPorts, optional: Erro
       const incident = recordIncident({ context, ...args }, options);
       return withReceipt({ errorId: incident.errorId }, incident);
     },
-    operationAttributes: ({ attributes }, options = {}) => admitAttributes({ attributes, redaction: redactionFor({ context, exactSecrets: options.exactSecrets }) }),
+    operationAttributes: ({ attributes }, options = {}) => admitAttributes({ attributes, redaction: recordedRedactionFor({ context, exactSecrets: options.exactSecrets }) }),
   };
 }
 

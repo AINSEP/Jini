@@ -142,9 +142,9 @@ function redactedRecord(entry: LogEntry): LogEntry {
 }
 
 /** Field names count as labels, so a value under `password` is masked whatever its shape.
- * Addresses stay readable, as they do in the rest of the log. */
+ * Contact details are masked, as they are in the rest of the log. */
 function redactedFields(fields: LogFields | undefined): object {
-  return fields === undefined ? {} : { fields: redactValue({ value: fields }, { redactPii: false }) };
+  return fields === undefined ? {} : { fields: redactValue({ value: fields }) };
 }
 
 function encodeRedactedEntry(entry: LogEntry, fields?: LogFields): EncodedLogEntry {

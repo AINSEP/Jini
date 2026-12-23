@@ -131,6 +131,21 @@ describe('incident', () => {
     expect(operatorText).toContain('upstream said');
   });
 
+  test('the host record masks contact details and keeps ids, times, ports and versions, while a reply can still name an address', () => {
+    const built = build();
+    const readable = 'request 3f2b9c1e-7a44-4b8e-9d10-5c6f7a8b9c0d at 2026-12-18T12:00:00.000Z (1797595200000) port 5432 v1.2.3';
+    const error = new Error(`no mailbox for jane.roe@example.com, call 555-123-4567. ${readable}`);
+    built.reporter.record({ error, step: 'Invite jane.roe@example.com', operation: OPERATION });
+    const meta = built.entries[0]!.meta!;
+    for (const written of [built.entries[0]!.message, String(meta.step), String(meta.diagnostic)]) {
+      expect(written).not.toContain('jane.roe');
+      expect(written).not.toContain('555-123-4567');
+    }
+    expect(String(meta.diagnostic)).toContain(readable);
+    const reply = built.reporter.describe({ error: new MemberNotFoundError('jane.roe@example.com is not a member'), step: STEP, operation: OPERATION, tracker, scope: 'members', fallback }, { audience: 'signed-in' });
+    expect(JSON.stringify(reply)).toContain('jane.roe@example.com is not a member');
+  });
+
   test('a value that is not an Error is described from its own data: no getter, toJSON or inspector runs', () => {
     const calls: string[] = [];
     const thrown = {

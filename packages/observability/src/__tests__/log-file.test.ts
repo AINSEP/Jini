@@ -42,6 +42,19 @@ describe("createRotatingLogFileSink", () => {
     expect(readFileSync(filePath + ".2", "utf8")).toBe(jsonl(entry(3), entry(4)));
   });
 
+  it("masks contact details in a message and in the host's fields", () => {
+    const filePath = join(dir, "worker.log");
+    const sink = createRotatingLogFileSink({ filePath, maxBytes: 4_096, keepFiles: 2 });
+    expect(sink.write({ entry: entry(1, "mail jane.roe@example.com on port 3000") }, {
+      fields: { owner: "jane.roe@example.com", phone: 5551234567, pid: 4242 },
+    })).toBe(true);
+    const bytes = readFileSync(filePath, "utf8");
+    expect(bytes).not.toContain("jane.roe");
+    expect(bytes).not.toContain("5551234567");
+    expect(bytes).toContain("on port 3000");
+    expect(bytes).toContain('"pid":4242');
+  });
+
   it("writes only redacted bytes even when called directly", () => {
     const sink = createRotatingLogFileSink({ filePath });
     const secret = "fixture-sample-82";
