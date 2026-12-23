@@ -157,6 +157,16 @@ export interface CalendarDisplayOptions {
    * in and picked by the language of `locale`. Keys that take a value are functions.
    */
   messages?: Readonly<Record<string, string | ((value: never) => string)>>;
+  /** Starting view. Defaults to the root element's `data-view`, then "month". */
+  view?: CalendarView;
+  /** Starting date (YYYY-MM-DD). Defaults to today. */
+  date?: string;
+  /** Selected once the first range has loaded, so a link can open an event. */
+  selection?: CalendarSelection;
+  /** Called when the view, date, visible range or selection changes, so a host can keep the place. */
+  onChange?: (state: CalendarPageState) => void;
+  /** Extra attributes for a control or card. Asked for each of them at every draw. */
+  attributes?: (part: CalendarPagePart) => Record<string, string> | undefined;
   /** Read-only events the host owns, for the visible range. Asked again on every navigation and refresh. */
   hostEvents?: (range: CalendarBounds) => CalendarHostEvent[] | Promise<CalendarHostEvent[]>;
   /** How long to wait for hostEvents before drawing without them. Defaults to 10000. */
@@ -186,6 +196,36 @@ export interface CalendarHostEvent {
   note?: string;
   /** Label of the panel button that calls `openHostEvent`. Defaults to "Open". */
   actionLabel?: string;
+}
+export type CalendarSelection = { eventId: string; originalStart?: string } | { hostId: string };
+export interface CalendarPageState {
+  view: CalendarView;
+  date: string;
+  range: CalendarBounds;
+  selection?: CalendarSelection;
+}
+export interface CalendarPagePart {
+  /** The control's action, such as "prev", "today", "new", "select" or "host"; "view" for the picker. */
+  control: string;
+  /** The day, on a control that stands for one. */
+  date?: string;
+  /** The event's id, on a card. */
+  id?: string;
+  selected: boolean;
+}
+/** Returned by `mountCalendar`. Requests resolve to true once drawn, or false if not taken. */
+export interface CalendarPageController {
+  ready: Promise<unknown>;
+  refresh(): Promise<unknown>;
+  destroy(): void;
+  state(): CalendarPageState;
+  setView(view: CalendarView): Promise<boolean>;
+  goTo(date: string): Promise<boolean>;
+  previous(): Promise<boolean>;
+  next(): Promise<boolean>;
+  today(): Promise<boolean>;
+  /** Selects a shown event, or clears the selection when called with nothing. */
+  select(selection?: CalendarSelection): Promise<boolean>;
 }
 export type CalendarVisibleRange = CalendarBounds & { view: CalendarView };
 export type CalendarPanelTab = 'details' | 'sources';

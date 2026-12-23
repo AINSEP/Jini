@@ -106,6 +106,13 @@ publishes no changes: refresh an open page afterwards.
    (`hostEventsTimeoutMs`) for `hostEvents` before it draws a range; call `refresh()` when the host's data changes.
    Choose this occurrence or the whole series
    before confirming a recurring edit or deletion.
+   To drive the page, use what `mountCalendar` returns: `setView`, `goTo(date)`,
+   `previous`, `next`, `today`, `select({ eventId })` or `select({ hostId })`,
+   and `state()`. Each request resolves to true once drawn, and keeps a form
+   somebody is filling in. `onChange` reports the view, date, visible range and
+   selection; pass them back as `view`, `date` and `selection` to return to the
+   same place. `attributes(part)` adds the host's own attributes to controls and
+   cards.
 5. Styling. Load `@jini-ai/ui/styles/plugin-layers.css` before any other stylesheet
    and put the host's bare element rules (`button { … }`, `input { … }`) in
    `@layer host-base { … }` so the calendar's own controls win over them. Unlayered

@@ -1,4 +1,6 @@
-import { bindActions, editTarget } from './actions.mjs';
+import {
+  bindActions, controller, decorate, editTarget, isForm, pageState, views,
+} from './actions.mjs';
 import { calendarText, refusal } from './copy.mjs';
 import { bindDrag } from './drag.mjs';
 import { renderCalendarFragment } from './fragment.mjs';
@@ -13,6 +15,11 @@ export function mountCalendar(
     weekStart = localeWeekStart(locale),
     viewLabels,
     messages,
+    date,
+    view,
+    selection,
+    onChange,
+    attributes,
     ...host
   } = {},
 ) {
@@ -20,16 +27,16 @@ export function mountCalendar(
   // A host that sets data-today keeps it; otherwise today follows the clock past midnight.
   const pinned = Boolean(root.dataset.today);
   const today = root.dataset.today || wall(Date.now()).slice(0, 10);
-  const view = ['day', 'week', 'month', 'list'].includes(root.dataset.view) ? root.dataset.view : 'month';
   const text = calendarText(locale, messages);
   root.setAttribute('aria-label', text.calendar);
-  const state = { timeZone, locale, weekStart, viewLabels, messages, today, date: today, selected: root.dataset.selected, view, events: [], hostEvents: [],
+  const state = { timeZone, locale, weekStart, viewLabels, messages, today, ...startingPlace({ root, today, date, view }), selected: root.dataset.selected, events: [], hostEvents: [],
     canOpenHost: Boolean(host.openHostEvent), canMoveHost: Boolean(host.moveHostEvent) };
   const listeners = new root.ownerDocument.defaultView.AbortController();
   // The range whose opening scroll position has been set; redraws of it keep the reader's place.
   let shown;
   // False while that position could not be set, as in a calendar mounted in a hidden tab.
   let opened;
+  const report = changeReporter(onChange);
   function render() {
     const restoreForm = holdForm(root);
     Object.assign(root.dataset, { view: state.view, today: state.today, selected: state.selected ?? '' });
@@ -40,6 +47,8 @@ export function mountCalendar(
     const offset = previous && { top: previous.scrollTop, left: previous.scrollLeft };
     root.innerHTML = renderCalendarFragment(state);
     restoreForm();
+    decorate({ root, state, attributes });
+    report(state);
     const now = wall(Date.now());
     placeTimeline(root);
     markNow(root, now);
@@ -97,10 +106,35 @@ export function mountCalendar(
   bindDrag(context);
   keepTime({ document: root.ownerDocument, signal: listeners.signal, tick });
   watchSize({ root, signal: listeners.signal, resized });
-  return { ready: transport.refresh(), refresh: transport.refresh, destroy: transport.destroy };
+  const controls = controller(context);
+  const ready = transport.refresh();
+  return {
+    ...controls,
+    // The starting selection can only be made once its event is loaded.
+    ready: selection ? ready.then(() => controls.select(selection)) : ready,
+    refresh: transport.refresh,
+    destroy: transport.destroy,
+  };
 }
 
-const isForm = (mode) => mode === 'new' || mode === 'edit';
+function startingPlace({ root, today, date, view }) {
+  const shown = view ?? root.dataset.view;
+  return { date: date ?? today, view: views.includes(shown) ? shown : 'month' };
+}
+
+// Tells the host when the view, date, range or selection differs from what it was last told. The
+// call is made after the drawing, so a host that throws does not leave the page half drawn.
+function changeReporter(onChange) {
+  let told;
+  return (state) => {
+    if (!onChange) return;
+    const next = pageState(state);
+    const key = JSON.stringify(next);
+    if (key === told) return;
+    told = key;
+    queueMicrotask(() => onChange(next));
+  };
+}
 
 // An open form is unsaved work: the same element moves into the redraw, with its text and focus.
 function holdForm(root) {
@@ -212,7 +246,7 @@ function requests({ root, listeners, state, invoke, host, render, notify, text }
     const { days, range } = visibleRange(state);
     // A form outlives a reload; a question about an event that may have changed does not.
     if (!isForm(state.mode)) state.mode = state.master = state.scope = undefined;
-    Object.assign(state, { days, events: [], hostEvents: [], truncated: false, pending: true });
+    Object.assign(state, { days, range, events: [], hostEvents: [], truncated: false, pending: true });
     render();
     const [result, hosted] = await Promise.all([listEvents(invoke, range), listHostEvents({ host, range, text })]);
     // Navigation can overtake an earlier response, even if the bridge cannot cancel it.

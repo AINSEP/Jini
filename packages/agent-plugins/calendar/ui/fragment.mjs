@@ -282,8 +282,7 @@ export function renderCalendarFragment({
   const heading = calendarHeading({ locale, view, days, date });
   const monthDay = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' });
   const dayNumber = new Intl.NumberFormat(locale, { useGrouping: false });
-  const pressed = mode === 'host' ? hostSelected : undefined;
-  const all = dayChips({ text, entries, hosted: hostEvents, current, pressed, canMove: canMoveHost, wall });
+  const all = dayChips({ text, entries, hosted: hostEvents, current, pressed: hostSelected, canMove: canMoveHost, wall });
   const listDay = new Intl.DateTimeFormat(locale, {
     weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
   });
@@ -304,7 +303,7 @@ export function renderCalendarFragment({
       </button>${dayContent({ text, view, day, chips })}</div>`;
   }).join('');
   const panel = panelContent({ text, mode, draftDate, date, scope, event: events[selectedIndex], locale, timeZone,
-    item: hostEvents.find(({ id }) => id === pressed), canOpen: canOpenHost,
+    item: hostEvents.find(({ id }) => id === hostSelected), canOpen: canOpenHost,
     current: master && mode === 'edit' ? displayEvent(master, wall) : current });
   const names = viewNames({ text, locale, labels: viewLabels });
   return `${calendarToolbar({ text, view, heading, pending, names })}

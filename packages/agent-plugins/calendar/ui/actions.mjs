@@ -88,6 +88,79 @@ function navigationTarget(state, action) {
   }
 }
 
+export const isForm = (mode) => mode === 'new' || mode === 'edit';
+
+export const views = ['day', 'week', 'month', 'list'];
+
+/** @returns {import('../lib/types.js').CalendarPageState} */
+export function pageState({ view, date, range, selected, originalStart, hostSelected }) {
+  const event = selected ? { eventId: selected, ...(originalStart && { originalStart }) } : undefined;
+  return { view, date, range, selection: hostSelected ? { hostId: hostSelected } : event };
+}
+
+function selectEvent(state, { eventId, originalStart }) {
+  const index = state.events.findIndex((item) =>
+    item.id === eventId && (!originalStart || item.originalStart === originalStart));
+  return index >= 0 && openPanel(state, { action: 'select', index });
+}
+
+function selectHost(state, id) {
+  if (!state.hostEvents.some((item) => item.id === id)) return false;
+  reset(state);
+  Object.assign(state, { mode: 'host', hostSelected: id });
+  return true;
+}
+
+function applySelection(state, selection) {
+  if (selection) return selection.hostId ? selectHost(state, selection.hostId) : selectEvent(state, selection);
+  reset(state);
+  return true;
+}
+
+const isDate = (date) => /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date));
+
+// What a host or an assistant can ask of the page. Each resolves to true once the result is drawn, or
+// to false if the page could not take the request.
+export function controller({ state, render, refresh, saving }) {
+  // Unlike a click, a request from outside keeps a form somebody is filling in.
+  async function show(change) {
+    if (saving()) return false;
+    if (!isForm(state.mode)) reset(state);
+    Object.assign(state, change);
+    return (await refresh()) !== undefined;
+  }
+  const step = (by) => show({ date: changePeriod(state, by) });
+  return {
+    state: () => pageState(state),
+    setView: async (view) => views.includes(view) && show({ view }),
+    goTo: async (date) => isDate(date) && show({ date }),
+    previous: () => step(-1),
+    next: () => step(1),
+    today: () => show({ date: state.today }),
+    async select(selection) {
+      if (saving() || isForm(state.mode) || !applySelection(state, selection)) return false;
+      render();
+      return true;
+    },
+  };
+}
+
+function cardId(state, { index, host }) {
+  if (index !== undefined) return state.events[index]?.id;
+  if (host !== undefined) return state.hostEvents[host]?.id;
+}
+
+// The host's own attributes go on every control, and on the cards.
+export function decorate({ root, state, attributes }) {
+  if (!attributes) return;
+  for (const element of root.querySelectorAll('[data-action], select[data-view]')) {
+    const { action: control = 'view', date } = element.dataset;
+    const selected = element.getAttribute('aria-pressed') === 'true';
+    const part = { control, date, id: cardId(state, element.dataset), selected };
+    for (const [name, value] of Object.entries(attributes(part) ?? {})) element.setAttribute(name, value);
+  }
+}
+
 function activeButton(root, element, mode) {
   const button = element.closest('button[data-action]');
   if (!button || !root.contains(button)) return;

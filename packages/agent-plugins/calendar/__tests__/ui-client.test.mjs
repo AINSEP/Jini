@@ -112,6 +112,38 @@ test('a movable host item is moved by the host and shows its details', async (t)
   assert.deepEqual(calls.map((call) => call.name), ['calendar_list_events', 'calendar_list_events']);
 });
 
+test('a host can drive the page, follow it and mark its controls', async (t) => {
+  const changes = [];
+  const { app, find, window } = await mount(t, undefined, 'UTC', {
+    view: 'day',
+    selection: { eventId: 'event' },
+    onChange: (state) => changes.push(state),
+    attributes: ({ control, selected }) => ({ 'data-agent-element': selected ? 'selected' : control }),
+  });
+  assert.equal(find('aside h3').textContent, item.title);
+  assert.equal(find('[aria-pressed="true"]').getAttribute('data-agent-element'), 'selected');
+  assert.equal(find('select').getAttribute('data-agent-element'), 'view');
+  assert.equal(await app.goTo('2026-03-10'), true);
+  assert.equal(await app.setView('week'), true);
+  assert.equal(await app.goTo('soon'), false);
+  assert.equal(await app.select({ eventId: 'missing' }), false);
+  find('[data-action="new"]').click();
+  const form = find('form');
+  assert.equal(await app.previous(), true);
+  assert.equal(find('form'), form);
+  assert.equal(await app.select(), false);
+  form.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  await setImmediate();
+  assert.deepEqual(changes.map(({ view, date, selection }) => [view, date, selection?.eventId]), [
+    ['day', '2026-03-03', undefined],
+    ['day', '2026-03-03', 'event'],
+    ['day', '2026-03-10', undefined],
+    ['week', '2026-03-10', undefined],
+    ['week', '2026-03-03', undefined],
+  ]);
+  assert.equal(app.state().range.start, '2026-03-02T00:00:00.000Z');
+});
+
 test('drag cancellation leaves position unchanged and a drop updates by etag', async (t) => {
   const { action, find, calls, fire } = await mount(t);
   const entry = action('select');
