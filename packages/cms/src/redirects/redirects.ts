@@ -557,7 +557,7 @@ async function updateUnderWriteLock(
   const existing = await deps.repo.findById({ workspaceId: input.workspaceId, id: input.id });
   if (!existing) throw new RedirectNotFoundError(`redirect '${input.id}' was not found`);
   if (input.expectedVersion !== undefined && existing.version !== input.expectedVersion) {
-    throw new RedirectConflictError(CHANGED_DURING_WRITE);
+    throw new RedirectConflictError(CHANGED_DURING_WRITE, { currentVersion: existing.version });
   }
 
   const inTrash = await deps.isInTrash({ workspaceId: input.workspaceId, id: input.id });

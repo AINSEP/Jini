@@ -1,3 +1,5 @@
+import { isEditConflict } from "../../../core/edit-conflict.js";
+import { VERSION_CONFLICT_MESSAGE } from "../../../shell/lib/version-conflict.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { hasPermission } from "@jini-ai/core/admin-runtime";
 import { describeUploadOverLimit } from "@jini-ai/core/text";
@@ -277,38 +279,38 @@ function useLibraryTrash({ port, t, describeApiError, preview, closePreview, fee
 
 /** Inline rename and move-to-Trash, which share one row error and one notice. */
 function useLibraryRowActions({ port, t, describeApiError, preview, closePreview }: { port: LibraryDependencies["port"]; t: LibraryDependencies["t"]; describeApiError: LibraryDependencies["describeApiError"]; preview: LibraryPreview["preview"]; closePreview: LibraryPreview["closePreview"] }) {
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingItem, setEditingItem] = useState<AdminMedia | null>(null);
   const [draft, setDraft] = useState("");
   const [rowError, setRowError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const renameMutation = useFetchMutation({
-    run: ({ input }: { input: { id: string; title: string } }) => port.renameDocument({ target: { id: input.id }, input: { title: input.title } }),
+    run: ({ input }: { input: Parameters<LibraryPort["renameDocument"]>[0] }) => port.renameDocument(input),
   }, { invalidates: [LIBRARY_KEYS.documents] });
 
   const start = useCallback((item: AdminMedia) => {
     setRowError(null);
     setNotice(null);
-    setEditingId(item.id);
+    setEditingItem(item);
     setDraft(item.title);
   }, []);
-  const cancel = useCallback(() => setEditingId(null), []);
+  const cancel = useCallback(() => setEditingItem(null), []);
 
   async function save() {
-    if (!editingId || renameMutation.status === "pending") return;
+    if (!editingItem || renameMutation.status === "pending") return;
     const stem = validDocumentStem({ draft: draft });
     if (!stem) return;
     setRowError(null);
     try {
-      await renameMutation.mutate({ input: { id: editingId, title: stem } });
-      setEditingId(null);
+      await renameMutation.mutate({ input: { target: { id: editingItem.id }, input: { title: stem, expectedVersion: editingItem.version } } });
+      setEditingItem(null);
     } catch (failure) {
-      setRowError(describeApiError({ e: failure, fallback: t("Rename failed.") }));
+      setRowError(isEditConflict(failure) ? t(VERSION_CONFLICT_MESSAGE) : describeApiError({ e: failure, fallback: t("Rename failed.") }));
     }
   }
 
   const rename = {
-    editingId,
+    editingId: editingItem?.id ?? null,
     draft,
     setDraft,
     start,

@@ -1,3 +1,5 @@
+import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
+import { MediaVersionConflictError } from "../../../media/types.js";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import type { AdminMediaEnvelope } from "@jini-ai/core/contracts/site/cms-media";
 
@@ -94,6 +96,12 @@ export const mediaUpdateRoute = defineJsonRoute<{ mediaId: string; body: unknown
       });
       return ok({ value: { media: await describeMediaAsset({ deps, media }) } });
     } catch (err) {
+      if (err instanceof MediaVersionConflictError) {
+        throw new RouteRefusalError({
+          status: 409,
+          body: { code: "VERSION_CONFLICT", error: deps.outwardErrorMessage({ error: err }), currentVersion: err.currentVersion },
+        });
+      }
       return rejectMediaError({ err, mappings: MEDIA_UPDATE_ERRORS, outwardErrorMessage: deps.outwardErrorMessage });
     }
   },

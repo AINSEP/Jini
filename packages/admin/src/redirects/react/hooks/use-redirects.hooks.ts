@@ -1,3 +1,5 @@
+import { isEditConflict } from '../../../core/edit-conflict.js';
+import { VERSION_CONFLICT_MESSAGE } from '../../../shell/lib/version-conflict.js';
 import { useCallback, useEffect, useRef } from 'react';
 import type { FormEvent } from 'react';
 import { useFetchQuery, useFetchMutation, useInvalidate } from '../../../react/kit.js';
@@ -25,11 +27,12 @@ export function useRedirects(
   // Writes name their cache rather than calling a loader. Other views of the key refresh too,
   // and background reads keep the last successful table on screen.
   const createRule = useFetchMutation({ run: ({ input: form }: { input: FormData }) => api.createRedirect(buildCreateRedirectPayload({ form })) }, { invalidates: [KEYS.list] });
-  const toggleStatus = useFetchMutation({ run: ({ input: rule }: { input: AdminRedirect }) => api.updateRedirect({ id: rule.id }, { status: nextRedirectStatus({ currentStatus: rule.status }) }) }, { invalidates: [KEYS.list] });
+  const toggleStatus = useFetchMutation({ run: ({ input: rule }: { input: AdminRedirect }) => api.updateRedirect({ id: rule.id }, { status: nextRedirectStatus({ currentStatus: rule.status }), expectedVersion: rule.version }) }, { invalidates: [KEYS.list] });
   const removeRule = useFetchMutation({ run: ({ input: rule }: { input: AdminRedirect }) => api.tombstoneRedirect({ id: rule.id }) }, { invalidates: [KEYS.list] });
   const writes = [createRule, toggleStatus, removeRule];
   const saving = isAnyWritePending({ writes });
-  const error = visibleRedirectsError({ writeError: firstWriteError({ writes }), saving, listError: list.error });
+  const writeError = firstWriteError({ writes });
+  const error = visibleRedirectsError({ writeError: isEditConflict(writeError) ? new Error(t(VERSION_CONFLICT_MESSAGE)) : writeError, saving, listError: list.error });
   const actions = useRef<RedirectsActions>(null!);
   actions.current = {
     saving,
