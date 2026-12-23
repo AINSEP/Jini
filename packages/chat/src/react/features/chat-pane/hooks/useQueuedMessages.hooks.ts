@@ -51,7 +51,12 @@ async function sendReservedInput({ owner, token, setAction }: {
     const input = selectedInput({ owner, token });
     if (input === undefined) return;
     await owner.current.sendInput({ input });
-    if (selectedInput({ owner, token })) owner.current.removeInput({ id: input.id });
+    if (selectedInput({ owner, token })) {
+      // Acceptance can resolve before React commits the removal. Retire the ID before
+      // releasing the reservation so a second invocation cannot send that same snapshot.
+      owner.removed.add(input.id);
+      owner.current.removeInput({ id: input.id });
+    }
   } catch (error) {
     if (selectedInput({ owner, token }) === undefined) return;
     // A failed explicit action remains reserved. Natural completion must not silently retry it.
@@ -95,7 +100,7 @@ export function useQueuedMessages(options: UseQueuedMessagesOptions, {
   owner.current = options;
   useQueueReservationLifetimeHook({ owner, conversationId: options.conversationId, setAction });
   const sendNow = useCallback(({ id }: { id: string }, _options = {}): Promise<void> => {
-    if (!owner.current.ready() || (owner.reservation && !owner.reservation.failed)) return Promise.resolve();
+    if (!owner.mounted || !owner.current.ready() || (owner.reservation && !owner.reservation.failed)) return Promise.resolve();
     const input = owner.current.inputs.find(item => item.id === id && item.liveMessageId === undefined);
     if (!input || owner.removed.has(id)) return Promise.resolve();
     const token: Reservation = { id, conversationId: owner.current.conversationId, canceled: false, failed: false };
@@ -119,7 +124,9 @@ export function useQueuedMessages(options: UseQueuedMessagesOptions, {
     setAction(EMPTY_ACTION);
   }, [owner]);
   const beginFlush = useCallback(() => {
-    if (owner.reservation !== null) return null;
+    // A saved Continue or Retry callback belongs to the render that offered it.
+    if (!owner.mounted || owner.current !== options || owner.reservation !== null) return null;
+    if (options.inputs.some(input => owner.removed.has(input.id))) return null;
     const token: Reservation = { id: null, conversationId: owner.current.conversationId, canceled: false, failed: false };
     owner.reservation = token;
     return () => {
@@ -127,7 +134,7 @@ export function useQueuedMessages(options: UseQueuedMessagesOptions, {
       owner.reservation = null;
       if (owner.mounted) setAction({ ...EMPTY_ACTION });
     };
-  }, [owner]);
+  }, [owner, options]);
   return { ...action, sendNow, remove, reset, beginFlush,
     isReserved: () => owner.reservation !== null };
 }

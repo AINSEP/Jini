@@ -39,7 +39,12 @@ it('restores only unsent text by conversation and never auto-flushes it, even af
   expect(next.transport.calls.map(call => call.input.history.at(-1)?.content)).toEqual(['new run', 'fresh queue']);
   await act(async () => next.transport.finish());
   act(() => next.result.current.cancelQueuedMessage({ id: review!.id }));
-  await act(() => next.result.current.sendQueuedMessageNow({ id: another!.id }));
+  const sendNow = next.result.current.sendQueuedMessageNow;
+  await act(async () => {
+    await sendNow({ id: another!.id });
+    await sendNow({ id: another!.id });
+  });
+  expect(next.transport.calls).toHaveLength(3);
   expect(next.transport.calls.at(-1)?.input.history.at(-1)?.content).toBe('another');
   expect(storage.read({ conversationId: 'queue-a' })).toBeNull();
 });
