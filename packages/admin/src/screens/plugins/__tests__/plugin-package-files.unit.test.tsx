@@ -100,6 +100,20 @@ it("shows a load failure in an empty file viewer and retains extra content", () 
   expect(dialog.queryByRole("treeitem")).toBeNull();
 });
 
+it("asks before closing a viewer that holds unsaved text", async () => {
+  const close = vi.fn();
+  render(<PackageFilesModal title="Agent package" t={t} handlePrefix="agent-plugin-file" files={[]} selectedFile={null}
+    unsavedChanges onClose={close} onSelectFile={vi.fn()} status={null} />, { wrapper });
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Close" }));
+  expect(close).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Keep editing" }));
+  expect(screen.queryByRole("button", { name: "Discard changes" })).toBeNull();
+  await user.keyboard("{Escape}");
+  await user.click(screen.getByRole("button", { name: "Discard changes" }));
+  expect(close).toHaveBeenCalledTimes(1);
+});
+
 it("rejects a selected file that does not belong to the package listing", () => {
   expect(() => render(<PackageFilesModal title="Agent package" t={t} handlePrefix="agent-plugin-file"
     files={[{ relativePath: "plugin.json", content: "{}" }]} selectedFile={{ relativePath: "unlisted.md", content: "wrong package" }}
