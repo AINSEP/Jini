@@ -1,5 +1,4 @@
 ---
-"@jini-ai/core": patch
 "@jini-ai/desktop-host": patch
 ---
 
