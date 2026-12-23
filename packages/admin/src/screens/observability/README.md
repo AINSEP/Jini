@@ -1,9 +1,10 @@
 # Observability screen
 
-Operations > Observability: OpenTelemetry status (Overview), the newest server errors (Recent
-errors), the monitoring-provider placeholder (Providers), the owner-only tool-gap audit (Tool gaps)
-and, for an authorized TanStack host, the live query cache (Queries). `QUERIES.md` explains the
-Queries tab.
+Operations > Observability, one tab per kind of work: Overview (recording state, slowest work, recent
+failures, OpenTelemetry status and the monitoring-provider note), Pages, Server requests, Database (with
+the live query cache for an authorized TanStack host, see `QUERIES.md`), AI (with the owner-only tool-gap
+audit), Outside services, Background jobs, and Errors and crashes (launches and the newest server errors).
+The time window, app version and chip filters above the tabs apply to all of them.
 
 ## Wiring
 
@@ -21,11 +22,14 @@ through the kit (`I18nProvider`, `SettingsDialogShell`, `useFetchQuery`, `SETTIN
 - `useQueriesTabHook` — `useQueriesTab({ adapter, port }, { development })` bound to the host's identity read.
 - `QueryCachePanel` — the vendor cache panel the Queries tab embeds (lazy).
 - `readToolGaps` (`ToolGapsRead`) — the host-bound `api.getToolGaps`.
-- `readSpeed` (optional `SpeedReader`, for example `api`) — shows the Speed tab.
+- `readSpeed` (optional `TracePort`, for example `api`) — shows the timings, the launches and the
+  filters. `clearTrace` on it adds the Clear button; without it nothing can be removed.
 - `extraTabs` (optional) — the host's own tabs. Each is a settings-dialog tab plus an optional
   `before` (the tab id to go in front of; otherwise last). The `id` is what `?tab=` carries, so keep
-  it stable. A tab that repeats an id already listed is left out. Built-in ids: `overview`,
-  `recent-errors`, `providers`, `tool-gaps`, `speed`, `queries`.
+  it stable. A tab that repeats a shown id is left out. Built-in ids: `overview`, `pages`, `server`,
+  `database`, `ai`, `outside`, `jobs`, `errors`.
+- `hiddenTabs` (optional) — built-in ids to leave out; a host tab may then reuse one. The former ids
+  `recent-errors`, `tool-gaps`, `queries`, `speed` and `providers` still open the tab that now holds them.
 - `useAdminThemeBoundaryHook`, `useObservabilityTabHook` — the host's theme boundary and tab/URL adapter.
 - `useAdminKitValuesHook` — the host's `useAdminKitValues` (the screen reads `SETTINGS_DIALOG_DICTIONARIES`).
 - `layoutClassNames` (`ObservabilityProps["layoutClassNames"]`: `page`, `header`, `headerText`, `kicker`, `title`,
