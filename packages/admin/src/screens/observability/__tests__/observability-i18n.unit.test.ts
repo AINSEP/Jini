@@ -25,6 +25,11 @@ it("translates the Recent errors row controls", () => {
   expect(t({ locale: "ja", key: "First seen" })).toBe("初回発生");
 });
 
+it("translates the timing tabs and the Clear dialog", () => {
+  expect(t({ locale: "es", key: "Errors and crashes" })).toBe("Errores y cierres");
+  expect(t({ locale: "de", key: "Clear recorded data?" })).toBe("Aufgezeichnete Daten löschen?");
+});
+
 
 it("translates metric receipts in every supported observability locale", () => {
   for (const locale of ["es", "id", "de", "zh-CN", "zh-TW", "pt-BR", "ru", "fa", "ar", "ja", "ko", "pl", "hu", "fr", "uk", "tr", "th", "it", "hi", "ur", "bn"]) {
