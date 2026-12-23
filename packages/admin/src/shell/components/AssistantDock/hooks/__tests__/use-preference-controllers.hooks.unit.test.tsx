@@ -144,3 +144,22 @@ it("shows what was stored when it differs from what was asked for", async () => 
   await waitFor(() => expect(load.mock.calls.length).toBeGreaterThan(1));
   await waitFor(() => expect(result.current.mode).toBe("ask"));
 });
+
+
+it("starts a new namespace from its own value and ignores an earlier save completion", async () => {
+  const old = memoryPreferences<"auto" | "ask" | "off">("ask");
+  const current = memoryPreferences<"auto" | "ask" | "off">("auto");
+  const pending = Promise.withResolvers<void>();
+  old.save.mockReturnValueOnce(pending.promise);
+  const { result, rerender } = renderHook(({ key, port }) =>
+    useChatAgentPlugins({ ...port.query, namespace: key, port }),
+  { initialProps: { key: "old", port: old } });
+  await waitFor(() => expect(result.current.mode).toBe("ask"));
+  await act(async () => { result.current.update("off"); });
+  expect(result.current.mode).toBe("off");
+
+  rerender({ key: "current", port: current });
+  expect(result.current).toMatchObject({ mode: "auto", saveFailed: false });
+  await act(async () => { pending.reject(new Error("Unavailable")); });
+  expect(result.current).toMatchObject({ mode: "auto", saveFailed: false });
+});
