@@ -140,3 +140,17 @@ it('reads the published key when a concurrent cleanup has already removed the te
   expect(fs.readFileSync(filePath, 'utf8')).toBe('bb'.repeat(32));
   expect(fs.readdirSync(dir)).toEqual(['key.hex']);
 });
+
+it.skipIf(process.platform === "win32")("syncs the key directory after publishing and cleaning up the key", () => {
+  const dir = scratch();
+  const filePath = join(dir, "key.hex");
+  const syncedEntries: string[][] = [];
+  const fsyncSync: typeof fs.fsyncSync = fd => {
+    if (fs.fstatSync(fd).isDirectory()) syncedEntries.push(fs.readdirSync(dir));
+    fs.fsyncSync(fd);
+  };
+  const hex = "bb".repeat(32);
+  expect(atomicCreateSiteKeyFile({ filePath, hex, fs: { ...fs, fsyncSync },
+    pid: 123, randomHex: () => "d0618200", directoryMode: 0o700, fileMode: 0o600 })).toBe(hex);
+  expect(syncedEntries).toEqual([["key.hex"]]);
+});
