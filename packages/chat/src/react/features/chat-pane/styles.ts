@@ -60,7 +60,7 @@ export const CHAT_PANE_STYLES = `
   padding: 18px 22px 14px;
   border-bottom: 1px solid var(--jini-chat-border-soft);
 }
-.jini-chat-pane__heading { min-width: 0; }
+.jini-chat-pane__heading { flex: 1; min-width: 0; }
 .jini-chat-dock-header { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 8px 12px; border-bottom: 1px solid var(--jini-chat-border-soft); }
 .jini-chat-dock-header__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
 .jini-chat-dock-header__button { display: grid; flex: none; place-items: center; width: 28px; height: 28px; padding: 0; color: var(--jini-chat-muted); background: transparent; border: 0; border-radius: var(--jini-chat-radius); cursor: pointer; }
@@ -1429,12 +1429,20 @@ export const CHAT_PANE_STYLES = `
   white-space: nowrap;
 }
 .jini-runtime-dropup {
+  /* Local covers scroll away to reveal a shadow only at edges with more choices. */
+  --dropup-surface: var(--jini-chat-popover-bg, var(--jini-chat-panel));
+  --dropup-shadow: color-mix(in srgb, var(--jini-chat-text) 18%, transparent);
   display: flex;
   flex-direction: column;
   gap: 1px;
   padding: 4px;
   color: var(--jini-chat-text);
-  background: var(--jini-chat-popover-bg, var(--jini-chat-panel));
+  background:
+    linear-gradient(var(--dropup-surface) 50%, transparent) top / 100% 24px no-repeat local,
+    linear-gradient(transparent, var(--dropup-surface) 50%) bottom / 100% 24px no-repeat local,
+    linear-gradient(var(--dropup-shadow), transparent) top / 100% 10px no-repeat scroll,
+    linear-gradient(transparent, var(--dropup-shadow)) bottom / 100% 10px no-repeat scroll,
+    var(--dropup-surface);
   border: 1px solid var(--jini-chat-border);
   border-radius: 10px;
   box-shadow: var(--jini-chat-popover-shadow, 0 18px 46px rgba(13, 12, 10, .15), 0 2px 8px rgba(13, 12, 10, .06));

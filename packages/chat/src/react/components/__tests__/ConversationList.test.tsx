@@ -111,6 +111,7 @@ describe('the four actions', () => {
   it('deletes after confirmation, and does not select the row it deleted', async () => {
     const { props, user } = setup();
     await openMenu(user);
+    await user.click(screen.getByTestId('conversation-actions-c2'));
     await user.click(screen.getByTestId('conversation-delete-c2'));
     expect(props.onDelete).toHaveBeenCalledWith('c2');
     // The delete button sits inside the row; without stopPropagation this would also select it.
@@ -120,6 +121,7 @@ describe('the four actions', () => {
   it('does not delete when confirmation is declined', async () => {
     const { props, user } = setup({ confirmDelete: () => false });
     await openMenu(user);
+    await user.click(screen.getByTestId('conversation-actions-c2'));
     await user.click(screen.getByTestId('conversation-delete-c2'));
     expect(props.onDelete).not.toHaveBeenCalled();
   });
@@ -385,6 +387,7 @@ describe('rejected host effects are reported, not left as unhandled rejections',
     try {
       const { user } = setup({ onDelete });
       await openMenu(user);
+      await user.click(screen.getByTestId('conversation-actions-c2'));
       await user.click(screen.getByTestId('conversation-delete-c2'));
       expect(onDelete).toHaveBeenCalledWith('c2');
       await waitFor(() => {
@@ -417,7 +420,8 @@ describe('host-supported conversation actions', () => {
       {...(rename ? { onRename } : {})} {...(remove ? { onDelete } : {})} />);
     await openMenu(user);
     expect(screen.queryAllByRole('button', { name: 'Rename chat' })).toHaveLength(rename ? ITEMS.length : 0);
-    expect(screen.queryAllByRole('button', { name: 'Delete conversation' })).toHaveLength(remove ? ITEMS.length : 0);
+    expect(screen.queryAllByRole('button', { name: 'More actions' })).toHaveLength(remove ? ITEMS.length : 0);
+    expect(screen.queryByRole('menuitem', { name: 'Delete conversation' })).toBeNull();
     const row = screen.getByTestId('conversation-select-c2');
     if (rename) {
       expect(row).toHaveAttribute('title', 'Double-click to rename');
@@ -433,6 +437,7 @@ describe('host-supported conversation actions', () => {
       expect(onRename).not.toHaveBeenCalled();
     }
     if (remove) {
+      await user.click(screen.getByTestId('conversation-actions-c2'));
       await user.click(screen.getByTestId('conversation-delete-c2'));
       expect(onDelete).toHaveBeenCalledWith('c2');
     } else expect(onDelete).not.toHaveBeenCalled();

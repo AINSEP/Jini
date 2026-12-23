@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { ConversationList, defaultConversationListHooks, type ConversationListProps } from '../ConversationList.js';
 import { conversationTriggerAttributes } from '../ConversationList.rules.js';
@@ -47,6 +47,14 @@ function renderList(extra: Partial<ConversationListProps> = {}) {
 }
 
 describe('ConversationList trigger', () => {
+  it('pins a host row above the scrollable results only while open', () => {
+    renderList({ pinnedRow: <button type="button" title="Saved">Saved</button> });
+    expect(screen.queryByText('Saved')).toBeNull();
+    fireEvent.click(screen.getByTestId('conversation-trigger'));
+    expect(screen.getByTestId('conversation-menu').firstElementChild).toBe(screen.getByText('Saved'));
+    expect(screen.getByTestId('conversation-list')).not.toContainElement(screen.getByText('Saved'));
+  });
+
   it('keeps its native title by default', () => {
     renderList();
     const trigger = screen.getByTestId('conversation-trigger');
