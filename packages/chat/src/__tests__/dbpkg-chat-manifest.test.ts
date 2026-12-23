@@ -40,7 +40,7 @@ it('publishes every isolated extraction entry with its browser or universal clas
     '@jini-ai/agent-runtime': 'workspace:^',
     '@jini-ai/core': 'workspace:^',
     '@jini-ai/db': 'workspace:^',
-    '@jini-ai/diagnostics': 'workspace:^',
+    '@jini-ai/observability': 'workspace:^',
     // Wave B: core's run-activity reads A2UI surface ids from protocol, so it is required (7b601411).
     '@jini-ai/protocol': 'workspace:^',
     'kysely': '^0.29.6',

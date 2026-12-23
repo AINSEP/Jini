@@ -1,6 +1,6 @@
 ---
 '@jini-ai/core': minor
-'@jini-ai/diagnostics': minor
+'@jini-ai/observability': minor
 '@jini-ai/provider-plugins': minor
 ---
 

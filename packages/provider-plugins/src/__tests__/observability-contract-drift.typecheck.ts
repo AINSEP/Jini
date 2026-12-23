@@ -7,8 +7,8 @@
  * (`payments-stripe/__tests__/contract-drift.typecheck.ts`); both move into `packages/integration-tests` when that
  * package can be created (the install trap lifts 2026-11-19).
  */
-import type * as DomainObservability from "@jini-ai/diagnostics/observability";
-import type { ProviderTelemetryReport as DomainReport, observabilityProviderContract } from "@jini-ai/diagnostics/observability";
+import type * as DomainObservability from "@jini-ai/observability";
+import type { ProviderTelemetryReport as DomainReport, observabilityProviderContract } from "@jini-ai/observability";
 import type * as LocalOtel from "../observability-opentelemetry/contract.js";
 import type * as LocalSentry from "../observability-sentry/contract.js";
 import type * as LocalReporter from "../telemetry-reporter.js";

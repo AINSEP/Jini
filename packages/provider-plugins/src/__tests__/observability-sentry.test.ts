@@ -4,8 +4,8 @@ import { test, vi } from "vitest";
 import { NodeClient, createTransport, getCurrentScope } from "@sentry/node";
 import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace-base';
 import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
-import { combineObservabilityPorts } from '@jini-ai/diagnostics/observability';
-import { createTracker } from '@jini-ai/diagnostics/observability/node';
+import { combineObservabilityPorts } from '@jini-ai/observability';
+import { createTracker } from '@jini-ai/observability/node';
 import { OBSERVABILITY_CONTEXT, hostScope, withHost } from './observability-host.js';
 import { createOtelObservabilityAdapter as rawOtelAdapter } from '../observability-opentelemetry/opentelemetry.js';
 

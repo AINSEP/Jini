@@ -1,8 +1,8 @@
 /** Real SDK and recording transports: runtime eligibility never changes local admission. */
 import { expect, test, vi } from 'vitest';
 import { NodeClient, createTransport } from '@sentry/node';
-import { observabilityExportAllowed } from '@jini-ai/diagnostics/observability';
-import { reportErrorOnce, runWithErrorReportScope } from '@jini-ai/diagnostics/observability/node';
+import { observabilityExportAllowed } from '@jini-ai/observability';
+import { reportErrorOnce, runWithErrorReportScope } from '@jini-ai/observability/node';
 import { createSentryObservabilityAdapter } from '../observability-sentry/sentry.js';
 import { createSentryProvider } from '../observability-sentry/index.js';
 import { OBSERVABILITY_CONTEXT, hostScope, withHost } from "./observability-host.js";

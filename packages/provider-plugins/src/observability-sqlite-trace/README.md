@@ -243,7 +243,7 @@ file cannot be written. Deleting a large file's rows takes a moment, during whic
 and other writers of the file wait.
 
 The assistant tool `observability_clear_trace` (in
-`@jini-ai/diagnostics/observability/tool-registrations`) does the same when the host passes
+`@jini-ai/observability/tool-registrations`) does the same when the host passes
 `clearTrace: trace.clear`. It sets `requiresConfirmation`, so a person approves every call.
 
 Give `port` to whatever takes an `ObservabilityPort`, including the SQLite kernel's
@@ -394,7 +394,7 @@ create the tracker and reporter from the combined port. Put SQLite first so its
 trace and span IDs are the ones copied into the incident report.
 
 ```ts
-import { combineObservabilityPorts } from '@jini-ai/diagnostics/observability';
+import { combineObservabilityPorts } from '@jini-ai/observability';
 
 const observability = combineObservabilityPorts({ ports: [sqlitePort, sentryPort, otelPort] });
 const reporter = createErrorReporter({ ids, clock, logger, catalog, versions, observability });

@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
-import { trackFetch } from '@jini-ai/diagnostics/observability';
+import { trackFetch } from '@jini-ai/observability';
 import { createFrontendSessionBridge, openFetchFrontendStream } from '../frontend-session-bridge.js';
 import type { PageDriver } from '@jini-ai/agentic';
 import { createDriverPagePort } from '@jini-ai/agentic/dom';

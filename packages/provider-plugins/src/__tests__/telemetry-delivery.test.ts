@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { createTransport } from "@sentry/node";
-import { createTracker } from "@jini-ai/diagnostics/observability/node";
+import { createTracker } from "@jini-ai/observability/node";
 import type { ProviderTelemetryReport } from "../telemetry-reporter.js";
 import { createProviderTelemetryReporter as rawReporter } from "../telemetry-reporter.js";
 import { OBSERVABILITY_CONTEXT, describeTelemetryFailure, hostScope, withHost } from "./observability-host.js";

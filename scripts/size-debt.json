@@ -49,7 +49,7 @@
     "value": 85
   },
   {
-    "file": "packages/diagnostics/src/web-evidence/page-structure-script.ts",
+    "file": "packages/observability/src/web-evidence/page-structure-script.ts",
     "function": "collectPageStructure",
     "line": 56,
     "rule": "max-lines-per-function",

@@ -10,7 +10,7 @@ import { createNoopObservabilityPort, type ObservabilityPort } from '@jini-ai/co
 import { createErrorCatalog } from '@jini-ai/core/errors/catalog';
 import { createErrorReporter } from '@jini-ai/core/errors/reporter';
 import { createFixedClock, createRecordingLogger, createSequenceIds } from '@jini-ai/core/errors/testing';
-import { combineObservabilityPorts } from '@jini-ai/diagnostics/observability';
+import { combineObservabilityPorts } from '@jini-ai/observability';
 import { readTraceTimeline } from '../reader.js';
 import { openTestTraceDatabase, V1_SCHEMA } from './trace-database.js';
 

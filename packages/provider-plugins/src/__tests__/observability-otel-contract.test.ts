@@ -3,7 +3,7 @@ import { test } from "vitest";
 
 import { InMemorySpanExporter, createPort } from "./otel-fakes.js";
 
-import type { ObservabilityConfigEnabled } from "@jini-ai/diagnostics/observability";
+import type { ObservabilityConfigEnabled } from "@jini-ai/observability";
 import type {
   ObservabilityPort,
   RequestTrackingInput,

@@ -15,8 +15,8 @@ import { afterEach, test, vi } from "vitest";
 import { SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
 import { InMemorySpanExporter, SimpleSpanProcessor, type ReadableSpan } from "@opentelemetry/sdk-trace-base";
 import { OTLPExporterBase } from "@opentelemetry/otlp-exporter-base";
-import { createAsyncLocalSpanScope } from "@jini-ai/diagnostics/observability/node";
-import type { ObservabilityConfigEnabled } from "@jini-ai/diagnostics/observability";
+import { createAsyncLocalSpanScope } from "@jini-ai/observability/node";
+import type { ObservabilityConfigEnabled } from "@jini-ai/observability";
 import { PluginProviderStartupError } from "@jini-ai/core/contracts/plugin-sdk";
 
 import { OBSERVABILITY_CONTEXT, describeTelemetryFailure, hostScope, withHost } from "./observability-host.js";

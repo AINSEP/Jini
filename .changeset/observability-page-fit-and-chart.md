@@ -1,5 +1,5 @@
 ---
-"@jini-ai/diagnostics": minor
+"@jini-ai/observability": minor
 "@jini-ai/core": minor
 ---
 

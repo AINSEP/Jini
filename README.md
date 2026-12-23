@@ -78,7 +78,7 @@ A plain `node:http` host uses `createBrowserObservabilityHandler({ path, observa
 and calls the result with `{ incoming, out }`.
 
 ```ts
-import { createBrowserObservabilityPort } from '@jini-ai/diagnostics/observability';
+import { createBrowserObservabilityPort } from '@jini-ai/observability';
 
 const observability = createBrowserObservabilityPort({ path: '/api/observability' });
 // Use observability as the port supplied to instrumentStudioApi.

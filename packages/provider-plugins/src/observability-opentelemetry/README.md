@@ -13,7 +13,7 @@ then use the existing preview/install/enable/configure flow and provider artifac
 The `./plugins/*` export exposes the same artifact files; no new loader is required.
 The contribution remains `observability/opentelemetry`, contract version 1.
 
-The provider implements `@jini-ai/diagnostics/observability`, exporting traces and metrics
+The provider implements `@jini-ai/observability`, exporting traces and metrics
 to a host-configured OTLP/HTTP endpoint. Existing authentication and privacy behavior remains
 with the provider. This server-only plugin has no browser consent adapter.
 
@@ -27,6 +27,6 @@ and bundled dependency licenses inside the artifact before computing its integri
 
 The host must pass `exportEnabled: true` in provider factory options to permit outbound
 observability. Missing permission denies export while preserving local admission. Resolve the
-boolean using `observabilityExportAllowed` from `@jini-ai/diagnostics/observability`; runtime
+boolean using `observabilityExportAllowed` from `@jini-ai/observability`; runtime
 eligibility remains separate from configuration and consent. Rebuild this standalone artifact
 when its provider implementation changes; installed bundles do not read workspace sources.

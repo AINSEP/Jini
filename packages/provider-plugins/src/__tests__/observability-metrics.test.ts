@@ -4,8 +4,8 @@ import { createServer } from "node:http";
 import { test } from "vitest";
 import { metrics } from "@opentelemetry/api";
 import { AggregationTemporality, DataPointType, InMemoryMetricExporter, PeriodicExportingMetricReader } from "@opentelemetry/sdk-metrics";
-import { createTracker } from "@jini-ai/diagnostics/observability/node";
-import type { ProviderTelemetryReport } from "@jini-ai/diagnostics/observability";
+import { createTracker } from "@jini-ai/observability/node";
+import type { ProviderTelemetryReport } from "@jini-ai/observability";
 import { withHost } from "./observability-host.js";
 import { createOpenTelemetryProvider as openTelemetryProvider } from "../observability-opentelemetry/index.js";
 

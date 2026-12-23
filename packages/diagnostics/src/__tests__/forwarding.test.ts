@@ -53,7 +53,7 @@ describe('deprecated diagnostics forwarder', () => {
   it.each(released)('%s exposes the same names as its new path', async (subpath) => {
     const built: string = manifest.exports[subpath].default;
     expect(manifest.exports[subpath]).toEqual({ types: built.replace(/js$/, 'd.ts'), import: built, default: built });
-    const forwarded = await import(/* @vite-ignore */ built.replace('./dist/', '../'));
+    const forwarded = await import(/* @vite-ignore */ built.replace('./dist/', '../').replace(/js$/, 'ts'));
     const current = await import(/* @vite-ignore */ `@jini-ai/observability${newPath(subpath).slice(1)}`);
     expect(Object.keys(forwarded).sort()).toEqual(Object.keys(current).sort());
     for (const name of Object.keys(current)) expect(forwarded[name]).toBe(current[name]);

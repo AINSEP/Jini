@@ -254,9 +254,9 @@ test("LLM content setting is explicit and guarded by operator consent; input and
 });
 
 test.each([200, 401, 429])('PostHog factory reports real HTTP %i with no private response text', async status => {
-  const reports: import('@jini-ai/diagnostics/observability').ProviderTelemetryReport[] = [];
+  const reports: import('@jini-ai/observability').ProviderTelemetryReport[] = [];
   const resource = createPostHogProvider({ apiKey: 'phc_test_dummy', host: 'https://posthog.invalid' }, withHost({
-    reportTelemetry: (report: import('@jini-ai/diagnostics/observability').ProviderTelemetryReport) => { reports.push(report); },
+    reportTelemetry: (report: import('@jini-ai/observability').ProviderTelemetryReport) => { reports.push(report); },
     fetch: async () => ({ status, text: async () => 'private provider response', json: async () => ({}) }), flushAt: 1,
   }));
   resource.port.capture({ name: 'telemetry_test', userId: 'owner' });

@@ -811,9 +811,9 @@ importers:
       '@jini-ai/db':
         specifier: workspace:^
         version: link:../db
-      '@jini-ai/diagnostics':
+      '@jini-ai/observability':
         specifier: workspace:^
-        version: link:../diagnostics
+        version: link:../observability
       '@jini-ai/protocol':
         specifier: workspace:^
         version: link:../protocol
@@ -1381,12 +1381,12 @@ importers:
       '@jini-ai/db':
         specifier: workspace:*
         version: link:../db
-      '@jini-ai/diagnostics':
-        specifier: workspace:^
-        version: link:../diagnostics
       '@jini-ai/integrations':
         specifier: workspace:*
         version: link:../integrations
+      '@jini-ai/observability':
+        specifier: workspace:^
+        version: link:../observability
       '@jini-ai/platform':
         specifier: workspace:^
         version: link:../platform
@@ -1429,46 +1429,16 @@ importers:
 
   packages/diagnostics:
     dependencies:
-      '@jini-ai/core':
+      '@jini-ai/observability':
         specifier: workspace:^
-        version: link:../core
-      js-tokens:
-        specifier: ^9.0.1
-        version: 9.0.1
-      jszip:
-        specifier: ^3.10.1
-        version: 3.10.1
-      parse5:
-        specifier: 8.1.1
-        version: 8.1.1
+        version: link:../observability
     devDependencies:
-      '@jini-ai/analytics':
-        specifier: workspace:^
-        version: link:../analytics
-      '@testing-library/react':
-        specifier: ^16.3.0
-        version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
-      '@types/react':
-        specifier: ^19.2.0
-        version: 19.2.17
-      '@types/react-dom':
-        specifier: ^19.2.0
-        version: 19.2.3(@types/react@19.2.17)
       '@vitest/coverage-v8':
         specifier: ^3.2.6
         version: 3.2.7(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(jiti@2.7.0)(jsdom@29.1.1(@noble/hashes@2.4.0))(lightningcss@1.33.0)(sass@1.51.0)(tsx@4.23.1)(yaml@2.9.1))
-      jsdom:
-        specifier: '>=26 <30'
-        version: 26.1.0
       kysely:
         specifier: ^0.29.6
         version: 0.29.6
-      react:
-        specifier: ^19.2.0
-        version: 19.2.7
-      react-dom:
-        specifier: ^19.2.0
-        version: 19.2.7(react@19.2.7)
 
   packages/file-processor:
     dependencies:
@@ -1576,9 +1546,9 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
-      '@jini-ai/diagnostics':
+      '@jini-ai/observability':
         specifier: workspace:^
-        version: link:../diagnostics
+        version: link:../observability
       '@types/express':
         specifier: ^4.17.21
         version: 4.17.25
@@ -1783,6 +1753,49 @@ importers:
       fast-check:
         specifier: 4.3.0
         version: 4.3.0
+
+  packages/observability:
+    dependencies:
+      '@jini-ai/core':
+        specifier: workspace:^
+        version: link:../core
+      js-tokens:
+        specifier: ^9.0.1
+        version: 9.0.1
+      jszip:
+        specifier: ^3.10.1
+        version: 3.10.1
+      parse5:
+        specifier: 8.1.1
+        version: 8.1.1
+    devDependencies:
+      '@jini-ai/analytics':
+        specifier: workspace:^
+        version: link:../analytics
+      '@testing-library/react':
+        specifier: ^16.3.0
+        version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      '@types/react':
+        specifier: ^19.2.0
+        version: 19.2.17
+      '@types/react-dom':
+        specifier: ^19.2.0
+        version: 19.2.3(@types/react@19.2.17)
+      '@vitest/coverage-v8':
+        specifier: ^3.2.6
+        version: 3.2.7(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(jiti@2.7.0)(jsdom@29.1.1(@noble/hashes@2.4.0))(lightningcss@1.33.0)(sass@1.51.0)(tsx@4.23.1)(yaml@2.9.1))
+      jsdom:
+        specifier: '>=26 <30'
+        version: 26.1.0
+      kysely:
+        specifier: ^0.29.6
+        version: 0.29.6
+      react:
+        specifier: ^19.2.0
+        version: 19.2.7
+      react-dom:
+        specifier: ^19.2.0
+        version: 19.2.7(react@19.2.7)
 
   packages/office:
     dependencies:
@@ -2091,12 +2104,12 @@ importers:
       '@jini-ai/core':
         specifier: ^0.7.29
         version: link:../core
-      '@jini-ai/diagnostics':
-        specifier: workspace:^
-        version: link:../diagnostics
       '@jini-ai/integrations':
         specifier: workspace:^
         version: link:../integrations
+      '@jini-ai/observability':
+        specifier: workspace:^
+        version: link:../observability
       '@jini-ai/plugins':
         specifier: workspace:^
         version: link:../plugins
@@ -2295,15 +2308,15 @@ importers:
       '@jini-ai/db':
         specifier: workspace:^
         version: link:../db
-      '@jini-ai/diagnostics':
-        specifier: workspace:^
-        version: link:../diagnostics
       '@jini-ai/http-kit':
         specifier: workspace:^
         version: link:../http-kit
       '@jini-ai/node-adapters':
         specifier: workspace:^
         version: link:../node-adapters
+      '@jini-ai/observability':
+        specifier: workspace:^
+        version: link:../observability
       '@jini-ai/platform':
         specifier: workspace:^
         version: link:../platform

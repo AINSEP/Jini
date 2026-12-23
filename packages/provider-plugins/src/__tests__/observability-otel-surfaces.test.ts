@@ -6,8 +6,8 @@ import {
   createNoopObservabilityPort,
   isNoopObservabilityPort,
 } from "@jini-ai/core/contracts/observability";
-import { combineObservabilityPorts, observabilityProviderContract } from "@jini-ai/diagnostics/observability";
-import type { ObservabilityConfigEnabled } from "@jini-ai/diagnostics/observability";
+import { combineObservabilityPorts, observabilityProviderContract } from "@jini-ai/observability";
+import type { ObservabilityConfigEnabled } from "@jini-ai/observability";
 import { createOtelObservabilityPort } from "../observability-opentelemetry/otel-port.js";
 
 /**

@@ -97,7 +97,7 @@
     "value": 1
   },
   {
-    "file": "packages/diagnostics/src/observability/telemetry-test.ts",
+    "file": "packages/observability/src/telemetry-test.ts",
     "rule": "raw-error",
     "value": 1
   },
@@ -152,7 +152,7 @@
     "value": 1
   },
   {
-    "file": "packages/diagnostics/src/web-evidence/collect-page-evidence.ts",
+    "file": "packages/observability/src/web-evidence/collect-page-evidence.ts",
     "rule": "error-helper",
     "value": 1,
     "reason": "KEEP: the flagged identifier is the policy-redacted browser-unavailable reason passed to skip() inside report(), not a caught value."

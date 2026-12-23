@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { redactSecretShapes } from '@jini-ai/diagnostics/redaction/secrets-only';
+import { redactSecretShapes } from '@jini-ai/observability/redaction/secrets-only';
 import { buildTranscript } from '../transcript.js';
 import { guardUserText, redactUserMessage, redactUserText } from '../user-text-redaction.js';
 

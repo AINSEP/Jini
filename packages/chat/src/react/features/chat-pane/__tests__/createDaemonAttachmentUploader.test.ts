@@ -7,7 +7,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
-import { trackFetch } from '@jini-ai/diagnostics/observability';
+import { trackFetch } from '@jini-ai/observability';
 import { createDaemonAttachmentUploader } from '../create-daemon-attachment-uploader.js';
 
 const originalFetch = globalThis.fetch;

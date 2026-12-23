@@ -1,6 +1,6 @@
 import { parseNpmPackJson } from '../../../../scripts/lib/npm-pack-json.js';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
-import { observabilityProviderContract } from '@jini-ai/diagnostics/observability';
+import { observabilityProviderContract } from '@jini-ai/observability';
 import { paymentsProviderContract, type PaymentProvider, type ProviderContext } from '@jini-ai/commerce/payments/kernel';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';

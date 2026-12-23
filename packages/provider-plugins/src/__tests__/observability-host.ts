@@ -1,6 +1,6 @@
 /** What a real host binds for the observability providers: diagnostics' own helpers, exactly as its provider contract registers them. */
-import { observabilityProviderContract } from "@jini-ai/diagnostics/observability";
-import { createAsyncLocalSpanScope } from "@jini-ai/diagnostics/observability/node";
+import { observabilityProviderContract } from "@jini-ai/observability";
+import { createAsyncLocalSpanScope } from "@jini-ai/observability/node";
 
 export const OBSERVABILITY_CONTEXT = observabilityProviderContract.context;
 export const hostScope = () => createAsyncLocalSpanScope({});

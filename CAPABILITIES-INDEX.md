@@ -3297,12 +3297,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 
 ## `@jini-ai/diagnostics`
 
-| Entry point | Capability | Exports |
-|---|---|---|
-| `@jini-ai/diagnostics/observability` | Correlate renderer faults to an operation within the admitted owner and window, then acknowledge the stored incident. | `createRendererFaultRelay`, `handleRendererFaultV1`, `RendererOperationContext`, `RendererFaultScope`, `RendererFaultHandlerPorts` |
-| `@jini-ai/diagnostics/log-file` | Flush rotating incident records before acknowledging writes and report storage failures to the caller. | `createDurableIncidentFileSink`, `DurableIncidentFileSink`, `IncidentLogMetadata`, `IncidentWriteError` |
-
-<details><summary>Show entries</summary>
+Deprecated: every entry forwards to `@jini-ai/observability`.
 
 | Entry point | Key exports / assets | Runtime | Static imports |
 |---|---|---|---|
@@ -3314,10 +3309,6 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/diagnostics/log-file` | `createDurableIncidentFileSink`, `DurableIncidentFileSink`, `IncidentLogMetadata`, `IncidentWriteError`, `createRotatingLogFileSink`, `createRotatingTextLogSink`, `TextLogSink`, `LogFields`, `readLogFileTail`, `readLogFileIncidents`, `LogIncident`, `LogIncidentRead`, `installConsoleLogFile`, `createLogBuffer`, `LogFileSink`, `LogFileOptions`, `LogBuffer`, `LogBufferOptions`, `LogEntry`, `LogInput`, `ConsoleLogFileOptions` | node | — |
 | `@jini-ai/diagnostics/observability` | `RendererOperationContext`, `RendererFaultScope`, `RendererFaultHandlerPorts`, `resolveObservabilityConfig`, `combineObservabilityPorts`, `createHookObservabilityPort`, `instrumentStorageKernel`, `ObservabilityConfigDisabled`, `ObservabilityConfigEnabled`, `ObservabilityConfig`, `ObservabilityExportFacts`, `observabilityExportAllowed`, `RequestObservation`, `RequestLogPort`, `RequestMetricsPort`, `RequestIdGenerator`, `TraceSpanPort`, `SpanScopePort`, `redactOperationAttributes`, `errorType`, `redactLabel`, `ReportedErrorDescription`, `describeReportedError`, `installGlobalErrorReporting`, `GlobalErrorReport`, `GlobalErrorReportingArgs`, `GlobalErrorReportingOptions`, `GlobalErrorTarget`, `RequestHookOptions`, `QueryDescription`, `describeQueryNode`, `InstrumentableKernel`, `FetchLike`, `trackFetch`, `trackHttpClient`, `ProviderTelemetryReport`, `ProviderTelemetryStatus`, `ProviderDeliveryStatus`, `TelemetryDeliveryMonitor`, `describeTelemetryFailure`, `createTelemetryDeliveryMonitor`, `observabilityProviderContract`, `TelemetryTestResult`, `TelemetryTestSignal`, `TrackerOptions`, `TrackerProviders`, `createNoopTracker`, `safeErrorSummary`, `SafeErrorSummary`, `SafeErrorSummaryOptions`, `redactedError`, `ErrorRedactionOptions`, `createBrowserObservabilityPort`, `browserObservabilityBatchSize`, `browserObservabilityBatchBytes`, `BrowserObservabilityEvent`, `BrowserPage`, `BrowserTiming` | universal | Tovu, OM, DIFM, Jenzi |
 | `@jini-ai/diagnostics/observability/node` | `createAsyncLocalSpanScope`, `reportErrorOnce`, `redactedError`, `runWithErrorReportScope`, `ErrorReportScope`, `createTracker`, `createTrackerWarning`, `createTelemetryTestProbe`, `observabilityNodeProviderContext` | node | Tovu, OM, Jenzi |
-| `@jini-ai/diagnostics/observability/server` | `createObservabilityServer`, `ObservabilityServer`, `ObservabilityServerDependencies`, `ObservabilityServerOptions`, `ObservabilityRecorder`, `ObservabilityErrorTextMismatch`, `InvalidObservabilityInterval`, `ProcessSamplingOptions`, `FreezeWatchOptions`, `ProcessWatchHost` | node | |
-| `@jini-ai/diagnostics/observability/routes` | `mountObservabilityRoutes`, `ObservabilityRoutesDependencies`, `ObservabilityRoutesOptions`, `BrowserIngestOptions`, `BrowserErrorReceipt`, `ObservabilityRouteFailure` | universal | |
-| `@jini-ai/diagnostics/observability/client` | `createObservabilityClient`, `ObservabilityRequestError`, `ObservabilityFetch`, `ObservabilityReadName` | universal | |
-| `@jini-ai/diagnostics/observability/react` | `ObservabilityPage`, `ObservabilityPageProps`, `DEFAULT_RANGES`, `createObservabilityClient`, `ObservabilityRequestError`, `ObservabilityFetch`, `ObservabilityReadName` | browser | react |
 | `@jini-ai/diagnostics/observability/tool-registrations` | `createObservabilityAgentToolCatalog`, `buildObservabilityRegistrations`, `observabilityDerivedRisk`, `ObservabilityToolDeps`, `ObservabilityCatalogArgs`, `contributeObservabilityTools`, tools observability_read_timings, observability_read_slowest, observability_clear_trace (asks first) | universal | Tovu |
 | `@jini-ai/diagnostics/redaction/repo-secret-scan` | `scanTrackedRepo`, `scanRepoHistory`, `SecretScanViolation` | universal | — |
 | `@jini-ai/diagnostics/redaction/repo-secret-scan.node` | `createRepoSecretCheck`, `scanRepoForSecrets`, `scanGitHistoryForSecrets` | node | — |
@@ -3342,24 +3333,6 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/diagnostics/web-evidence/web-screenshot/agent-tools` | `createWebScreenshotCatalog`, `AgentToolDefinition` | universal | Tovu |
 | `@jini-ai/diagnostics/web-evidence/web-screenshot/tool-registrations` | `buildWebScreenshotRegistrations`, `webScreenshotDerivedRisk`, `contributeWebScreenshotTools`, `WebScreenshotToolDeps` | universal | Tovu |
 | `@jini-ai/diagnostics/tool-audit/tool-registrations` | `buildToolGapsRegistrations`, `toolGapsDerivedRisk`, `toolGapsAgentToolCatalog`, `ToolGapsRegistrationOptions` | universal | unscanned |
-
-</details>
-
-| Entry point | Capability |
-|---|---|
-| `@jini-ai/diagnostics` | Redact local text and paths; summarize process memory and detect growth. |
-| `@jini-ai/diagnostics/console-tee` | Redact then capture console output and child-process streams without ever breaking the original output. |
-| `@jini-ai/diagnostics/domain-dns` | Bounded public DNS/TLS/domain diagnostics over explicit resolver/network ports. |
-| `@jini-ai/diagnostics/local-text` | Redact credentials and mask the literal home directory in local child, native and gate output. |
-| `@jini-ai/diagnostics/observability` | Resolve runtime telemetry configuration and track requests/spans through ports. |
-| `@jini-ai/diagnostics/observability/node` | AsyncLocalStorage span scope for Node request tracing. |
-| `@jini-ai/diagnostics/observability/server` | One call that opens the app's trace store with no message content by default, samples memory and processor use, notices event-loop freezes, and returns what to record into, read from and clear. |
-| `@jini-ai/diagnostics/observability/routes` | HTTP handlers over a trace reader for any server: one read route per read it has, an optional clear route and a bounded route for browser measurements and errors. Each route names the access it needs; the app's mount function checks it. |
-| `@jini-ai/diagnostics/observability/client` | The page's reads over the routes: the host passes `fetch` and the mount address. A failed request throws with the server's text, code and error id. |
-| `@jini-ai/diagnostics/observability/react` | The observability page in React, with overview, page speed, server, database, AI (models, tools, tokens), outside services, jobs, errors (browser, server, crashes, with stacks), resources (memory, freezes) and start-up tabs, a time range and version filter, plain default parts and `styles.css` themed by the `--jini-*` variables. A tab whose read is absent is not shown. |
-| `@jini-ai/diagnostics/redaction/secrets-only` | Apply secret-only telemetry policy over core's canonical secret shapes. |
-| `@jini-ai/diagnostics/web-evidence` | Capture bounded page structure, network/storage/cookie evidence with trusted host URLs. |
-| `@jini-ai/diagnostics/web-evidence/playwright` | Adapt injected Playwright browser operations to web evidence capture. |
 
 ## `@jini-ai/file-processor`
 
@@ -3661,6 +3634,72 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/oauth/discovery-policy` | Validate the requested issuer through the host guard and bind advertised OAuth endpoints to its origin. |
 | `@jini-ai/oauth/dns-pinned-transport` | Pin guarded OAuth connections through host dispatcher ports or adapt a DNS-pinned HTTP client with redirect refusal and bounded responses. |
 | `@jini-ai/oauth/testing` | Single-process memory token, registration, and pending-authorization stores. |
+
+## `@jini-ai/observability`
+
+| Entry point | Capability | Exports |
+|---|---|---|
+| `@jini-ai/observability` | Correlate renderer faults to an operation within the admitted owner and window, then acknowledge the stored incident. | `createRendererFaultRelay`, `handleRendererFaultV1`, `RendererOperationContext`, `RendererFaultScope`, `RendererFaultHandlerPorts` |
+| `@jini-ai/observability/log-file` | Flush rotating incident records before acknowledging writes and report storage failures to the caller. | `createDurableIncidentFileSink`, `DurableIncidentFileSink`, `IncidentLogMetadata`, `IncidentWriteError` |
+
+<details><summary>Show entries</summary>
+
+| Entry point | Key exports / assets | Runtime | Static imports |
+|---|---|---|---|
+| `@jini-ai/observability/support-bundle` | `redactText`, `maskLocalPaths`, `selectProcessTree`, `aggregateProcessMemory`, `createMemoryGrowthDetector`, `createStallWatchdog`, `DIAGNOSTICS_CONTENT_TYPE`, `DIAGNOSTICS_EXPORT_PATH`, `DIAGNOSTICS_FILENAME_PREFIX`, `redactJsonValue`, `redactJsonText`, `RedactionOptions`, `collectLogSource`, `collectLogSources`, `findMacOSCrashReports`, `CollectedFile`, `CrashReportLookup`, `CrashReportOptions`, `LogSource`, `LogSourceKind`, `buildManifest`, `buildMachineInfo`, `diagnosticsFileName`, `DiagnosticsAppInfo`, `DiagnosticsContext`, `DiagnosticsManifest`, `MachineInfo`, `buildDiagnosticsZip`, `DiagnosticsExportInput`, `DiagnosticsExportOptions`, `DiagnosticsExportResult`, `buildRunEventLogSources`, `buildAgentCliLogSources`, `AgentCliLogOptions`, `createNodeDiagnosticsPorts`, `ProcessMemoryReading`, `MemoryKindSummary`, `MemoryGrowthWarning`, `DiagnosticsFilesystemPort`, `DiagnosticsSystemPort`, `DiagnosticsArchivePort`, `DiagnosticsArchiveFactoryPort`, `DiagnosticsPorts`, `safeErrorSummary`, `SafeErrorSummary`, `SafeErrorSummaryOptions`, `redactedError`, `ErrorRedactionOptions` | node | — |
+| `@jini-ai/observability/browser-diagnostics` | `browserDiagnosticsEnabled`, `receiveBrowserDiagnostics`, `siteBrowserDiagnosticsBridge`, `BrowserDiagnosticsConsentSetting`, `BrowserDiagnosticsDeps`, `siteBrowserDiagnosticsModule` | node | — |
+| `@jini-ai/observability/console-tee` | `installConsoleTee`, `createRedactedOutputSink`, `RetainedOutputTail`, `RedactedOutputSinkOptional`, `ConsoleTeeLevel`, `ConsoleTeeBuffer`, `TeeableConsole`, `InstallConsoleTeeRequired`, `InstallConsoleTeeOptional` | node | — |
+| `@jini-ai/observability/domain-dns` | `readPublicDomain`, `readPublicDnsName`, `createDomainDnsChecks`, `TlsStatus`, `DomainDnsInputError`, `DnsRecordType`, `DnsQuery`, `PublicDnsResolver`, `DomainDnsOperation`, `DomainDnsDependencies`, `DomainDnsChecks` | node | — |
+| `@jini-ai/observability/local-text` | `redactLocalText` | node | — |
+| `@jini-ai/observability/log-file` | `createDurableIncidentFileSink`, `DurableIncidentFileSink`, `IncidentLogMetadata`, `IncidentWriteError`, `createRotatingLogFileSink`, `createRotatingTextLogSink`, `TextLogSink`, `LogFields`, `readLogFileTail`, `readLogFileIncidents`, `LogIncident`, `LogIncidentRead`, `installConsoleLogFile`, `createLogBuffer`, `LogFileSink`, `LogFileOptions`, `LogBuffer`, `LogBufferOptions`, `LogEntry`, `LogInput`, `ConsoleLogFileOptions` | node | — |
+| `@jini-ai/observability` | `RendererOperationContext`, `RendererFaultScope`, `RendererFaultHandlerPorts`, `resolveObservabilityConfig`, `combineObservabilityPorts`, `createHookObservabilityPort`, `instrumentStorageKernel`, `ObservabilityConfigDisabled`, `ObservabilityConfigEnabled`, `ObservabilityConfig`, `ObservabilityExportFacts`, `observabilityExportAllowed`, `RequestObservation`, `RequestLogPort`, `RequestMetricsPort`, `RequestIdGenerator`, `TraceSpanPort`, `SpanScopePort`, `redactOperationAttributes`, `errorType`, `redactLabel`, `ReportedErrorDescription`, `describeReportedError`, `installGlobalErrorReporting`, `GlobalErrorReport`, `GlobalErrorReportingArgs`, `GlobalErrorReportingOptions`, `GlobalErrorTarget`, `RequestHookOptions`, `QueryDescription`, `describeQueryNode`, `InstrumentableKernel`, `FetchLike`, `trackFetch`, `trackHttpClient`, `ProviderTelemetryReport`, `ProviderTelemetryStatus`, `ProviderDeliveryStatus`, `TelemetryDeliveryMonitor`, `describeTelemetryFailure`, `createTelemetryDeliveryMonitor`, `observabilityProviderContract`, `TelemetryTestResult`, `TelemetryTestSignal`, `TrackerOptions`, `TrackerProviders`, `createNoopTracker`, `safeErrorSummary`, `SafeErrorSummary`, `SafeErrorSummaryOptions`, `redactedError`, `ErrorRedactionOptions`, `createBrowserObservabilityPort`, `browserObservabilityBatchSize`, `browserObservabilityBatchBytes`, `BrowserObservabilityEvent`, `BrowserPage`, `BrowserTiming` | universal | — |
+| `@jini-ai/observability/node` | `createAsyncLocalSpanScope`, `reportErrorOnce`, `redactedError`, `runWithErrorReportScope`, `ErrorReportScope`, `createTracker`, `createTrackerWarning`, `createTelemetryTestProbe`, `observabilityNodeProviderContext` | node | — |
+| `@jini-ai/observability/server` | `createObservabilityServer`, `ObservabilityServer`, `ObservabilityServerDependencies`, `ObservabilityServerOptions`, `ObservabilityRecorder`, `ObservabilityErrorTextMismatch`, `InvalidObservabilityInterval`, `ProcessSamplingOptions`, `FreezeWatchOptions`, `ProcessWatchHost` | node | — |
+| `@jini-ai/observability/routes` | `mountObservabilityRoutes`, `ObservabilityRoutesDependencies`, `ObservabilityRoutesOptions`, `BrowserIngestOptions`, `BrowserErrorReceipt`, `ObservabilityRouteFailure` | universal | — |
+| `@jini-ai/observability/client` | `createObservabilityClient`, `ObservabilityRequestError`, `ObservabilityFetch`, `ObservabilityReadName` | universal | — |
+| `@jini-ai/observability/react` | `ObservabilityPage`, `ObservabilityPageProps`, `DEFAULT_RANGES`, `createObservabilityClient`, `ObservabilityRequestError`, `ObservabilityFetch`, `ObservabilityReadName` | browser | — |
+| `@jini-ai/observability/tool-registrations` | `createObservabilityAgentToolCatalog`, `buildObservabilityRegistrations`, `observabilityDerivedRisk`, `ObservabilityToolDeps`, `ObservabilityCatalogArgs`, `contributeObservabilityTools`, tools observability_read_timings, observability_read_slowest, observability_clear_trace (asks first) | universal | — |
+| `@jini-ai/observability/redaction/repo-secret-scan` | `scanTrackedRepo`, `scanRepoHistory`, `SecretScanViolation` | universal | — |
+| `@jini-ai/observability/redaction/repo-secret-scan.node` | `createRepoSecretCheck`, `scanRepoForSecrets`, `scanGitHistoryForSecrets` | node | — |
+| `@jini-ai/observability/redaction/secrets-only` | `redactSecretShapes`, `SECRET_PATTERNS`, `SecretRedaction`, `RedactionRule`, `shannonEntropy`, `RedactionPolicy`, `PEM_PATTERN_NAME`, `SecretScanHit`, `scanTextForSecrets` | universal | — |
+| `@jini-ai/observability/server-logs/agent-tools` | `serverLogsAgentToolCatalog` | universal | — |
+| `@jini-ai/observability/server-logs/read-server-logs` | `parseServerLogFilters`, `readServerLogs`, `ServerLogFilterError`, `SERVER_LOG_LEVELS`, `DEFAULT_SERVER_LOG_LIMIT`, `MAX_SERVER_LOG_LIMIT`, `MAX_CONTAINS_LENGTH`, `ServerLogSourcePort` | universal | — |
+| `@jini-ai/observability/server-logs/tool-registrations` | `buildServerLogsRegistrations`, `serverLogsDerivedRisk`, `contributeServerLogsTools`, `ServerLogsToolDeps`, `ServerLogsContributorArgs` | universal | — |
+| `@jini-ai/observability/tool-audit/repo` | `SqlToolAttemptAuditSink`, `MAX_ROWS_PER_WORKSPACE`, `MAX_VISITOR_ROWS_PER_WORKSPACE`, `ToolAttemptTables`, `ToolAuditErrorReporter`, `SqlToolAttemptAuditSinkRequired`, `SqlToolAttemptAuditSinkOptions` | node | — |
+| `@jini-ai/observability/tool-audit/repo.memory` | `createInMemoryToolAttemptAuditSink`, `InMemoryToolAttemptAuditSink` | universal | — |
+| `@jini-ai/observability/tool-audit/tool-gaps.repo` | `createToolGapReader`, `ToolGapReaderRequired` | node | — |
+| `@jini-ai/observability/web-evidence` | `collectPageStructure`, `collectPageEvidence`, `normalizeSitePath`, `ObservationPhase`, `CookieEvidence`, `RequestEvidence`, `HeaderEvidence`, `LandmarkEvidence`, `HeadingEvidence`, `ImageEvidence`, `FormControlEvidence`, `ContrastSampleEvidence`, `AccessibilityEvidence`, `DocumentEvidence`, `PageObservation`, `ObservePageRequest`, `ObservePageResult`, `ObservePageOptions`, `SiteEvidenceBrowserPort`, `SiteEvidenceBrowserAvailability`, `SiteEvidenceBrowserFactory`, `SITE_EVIDENCE_LIMITS`, `SITE_EVIDENCE_DISCLAIMER`, `SkippedPageReason`, `SkippedPage`, `PageEvidence`, `BrowserAvailabilityReport`, `SiteEvidenceResult`, `ConsentTransitionReport`, `CollectPageEvidenceDeps`, `ObservationPolicy`, `CollectPageEvidenceOptions`, `VerifiedOrigin`, `VerifiedOriginPort`, `SitePathRejectionReason`, `NormalizeSitePathResult`, `verifiedOriginToBaseUrl`, `resolveSameOriginUrl`, `isSameOriginUrl`, `MAX_PATH_LENGTH`, `SameOriginPathError`, `assertNoTraversalSegment`, `assertRawPathShape`, `resolveWithinOrigin`, `PathnameVerdict`, `resolveSameOriginPath`, `readBoundedBody`, `CookieShape`, `toCookieShapes`, `PageStructureCapture`, `PageStructureLimits`, `collectPagePerformance`, `PagePerformanceEvidence` | universal | — |
+| `@jini-ai/observability/web-evidence/agent-tools` | `siteEvidenceAgentToolCatalog`, `SITE_EVIDENCE_TOOL_ID` | universal | — |
+| `@jini-ai/observability/web-evidence/capture-budget` | `captureBudget`, `CaptureRequest`, `CaptureBudget` | universal | — |
+| `@jini-ai/observability/web-evidence/capture-clock` | `REAL_CAPTURE_CLOCK`, `CaptureClock` | universal | — |
+| `@jini-ai/observability/web-evidence/live-url` | `listKnownLiveOrigins`, `fetchLiveUrl`, `LivePeerRow`, `LivePublishHistory`, `LivePeerRepo`, `LiveOriginPolicy`, `LiveHttpClient`, `LiveEgressRefusal`, `LiveOriginSourceDeps`, `FetchLiveUrlDeps`, `FetchLiveUrlInput`, `LivePageResult` | node | — |
+| `@jini-ai/observability/web-evidence/page-body` | `readPageBodyOptions`, `shapePageBody`, `DEFAULT_MAX_BODY_BYTES`, `MAX_MAX_BODY_BYTES`, `PageBodyOptions`, `ShapedPageBody` | node | — |
+| `@jini-ai/observability/web-evidence/playwright` | `openPlaywrightSiteEvidenceBrowser`, `openPlaywrightRenderBrowser`, `PUBLIC_RENDER_LAUNCH_OPTIONS`, `PlaywrightLike`, `PlaywrightAdapterOptions`, `RenderResponse`, `RenderLocator`, `RenderPage`, `RenderCookie`, `RenderContext`, `RenderBrowser`, `RenderSession`, `RenderPageOptions`, `RenderRequestRefused`, `OffOriginNavigationError`, `COOKIE_DISMISS_SELECTORS`, `dismissCookieBanners`, `renderPage`, `PageWorkTimeout`, `RouteLike`, `FetchedResource`, `OwnSiteFetch`, `MAX_REDIRECT_HOPS`, `decideRequest`, `RequestRouter`, `RequestRouterOptions`, `isMainFrameNavigation`, `createRequestRouter`, `fetchOwnSiteResource`, `ClosableBrowser`, `LazyBrowser`, `LazyBrowserTimers`, `createLazyBrowser`, `RenderBrowserLease`, `RenderBrowserPool`, `createRenderBrowserPool`, `renderPublicPage`, `createJsonCapture`, `publicPageExpression`, `PublicPageInput`, `PublicPageCapture`, `CapturedJsonResponse` | node | — |
+| `@jini-ai/observability/web-evidence/playwright-page-capture` | `createPlaywrightPageCapture`, `IDLE_CLOSE_MS`, `CapturePage`, `CaptureContext`, `CaptureContextOptions`, `CaptureBrowser`, `CaptureLaunchOptions`, `CaptureBrowserLauncher`, `CaptureHttpClient`, `CaptureChromium`, `PlaywrightPageCaptureDeps`, `PlaywrightPageCaptureOptions` | node | — |
+| `@jini-ai/observability/web-evidence/published-page` | `openLoopbackSiteServer`, `fetchPublishedPage`, `DEFAULT_FETCH_TIMEOUT_MS`, `PublishedPageResult`, `FetchPublishedPageDeps`, `PublishedPageFetchTracker`, `FetchPublishedPageOptions`, `LoopbackSiteServer` | node | — |
+| `@jini-ai/observability/web-evidence/site-path-policy` | `resolveSitePath` | universal | — |
+| `@jini-ai/observability/web-evidence/testing` | `FakeCaptureClock` | universal | — |
+| `@jini-ai/observability/web-evidence/web-screenshot/agent-tools` | `createWebScreenshotCatalog`, `AgentToolDefinition` | universal | — |
+| `@jini-ai/observability/web-evidence/web-screenshot/tool-registrations` | `buildWebScreenshotRegistrations`, `webScreenshotDerivedRisk`, `contributeWebScreenshotTools`, `WebScreenshotToolDeps` | universal | — |
+| `@jini-ai/observability/tool-audit/tool-registrations` | `buildToolGapsRegistrations`, `toolGapsDerivedRisk`, `toolGapsAgentToolCatalog`, `ToolGapsRegistrationOptions` | universal | — |
+
+</details>
+
+| Entry point | Capability |
+|---|---|
+| `@jini-ai/observability/support-bundle` | Redact local text and paths; summarize process memory and detect growth. |
+| `@jini-ai/observability/console-tee` | Redact then capture console output and child-process streams without ever breaking the original output. |
+| `@jini-ai/observability/domain-dns` | Bounded public DNS/TLS/domain diagnostics over explicit resolver/network ports. |
+| `@jini-ai/observability/local-text` | Redact credentials and mask the literal home directory in local child, native and gate output. |
+| `@jini-ai/observability` | Resolve runtime telemetry configuration and track requests/spans through ports. |
+| `@jini-ai/observability/node` | AsyncLocalStorage span scope for Node request tracing. |
+| `@jini-ai/observability/server` | One call that opens the app's trace store with no message content by default, samples memory and processor use, notices event-loop freezes, and returns what to record into, read from and clear. |
+| `@jini-ai/observability/routes` | HTTP handlers over a trace reader for any server: one read route per read it has, an optional clear route and a bounded route for browser measurements and errors. Each route names the access it needs; the app's mount function checks it. |
+| `@jini-ai/observability/client` | The page's reads over the routes: the host passes `fetch` and the mount address. A failed request throws with the server's text, code and error id. |
+| `@jini-ai/observability/react` | The observability page in React, with overview, page speed, server, database, AI (models, tools, tokens), outside services, jobs, errors (browser, server, crashes, with stacks), resources (memory, freezes) and start-up tabs, a time range and version filter, plain default parts and `styles.css` themed by the `--jini-*` variables. A tab whose read is absent is not shown. |
+| `@jini-ai/observability/redaction/secrets-only` | Apply secret-only telemetry policy over core's canonical secret shapes. |
+| `@jini-ai/observability/web-evidence` | Capture bounded page structure, network/storage/cookie evidence with trusted host URLs. |
+| `@jini-ai/observability/web-evidence/playwright` | Adapt injected Playwright browser operations to web evidence capture. |
 
 ## `@jini-ai/office`
 

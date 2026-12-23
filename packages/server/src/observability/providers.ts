@@ -2,8 +2,8 @@ import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { createNoopProductAnalytics, withProductAnalyticsGuards } from '@jini-ai/analytics/product';
 import { noopAiTraceSink, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { createNoopObservabilityPort, type LocalTraceOpener, type ObservabilityPort, type ProductAnalyticsPort } from '@jini-ai/core/contracts/observability';
-import { describeTelemetryFailure, observabilityProviderContract } from '@jini-ai/diagnostics/observability';
-import { createAsyncLocalSpanScope, createTracker, observabilityNodeProviderContext } from '@jini-ai/diagnostics/observability/node';
+import { describeTelemetryFailure, observabilityProviderContract } from '@jini-ai/observability';
+import { createAsyncLocalSpanScope, createTracker, observabilityNodeProviderContext } from '@jini-ai/observability/node';
 import type { PluginProviderHost, PluginProviderLease } from '@jini-ai/plugins/host';
 import { createDefaultLocalObservability, type DefaultLocalObservabilityOptions } from './default.js';
 

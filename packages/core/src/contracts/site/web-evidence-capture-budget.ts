@@ -1,6 +1,6 @@
 /**
  * @file Host-supplied screenshot capture time limits. Types only; this module owns the
- * declarations that `@jini-ai/diagnostics/web-evidence/capture-budget` (`capture-budget.ts`) used
+ * declarations that `@jini-ai/observability/web-evidence/capture-budget` (`capture-budget.ts`) used
  * to declare. That package imports them from here and keeps its runtime values.
  */
 

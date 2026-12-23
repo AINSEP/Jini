@@ -1,7 +1,7 @@
 import { createFanOutAiTraceSink, noopAiTraceSink, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import type { LocalTraceOpenOptions, LocalTraceOpener, ObservabilityPort } from '@jini-ai/core/contracts/observability';
-import { combineObservabilityPorts } from '@jini-ai/diagnostics/observability';
-import { createTracker } from '@jini-ai/diagnostics/observability/node';
+import { combineObservabilityPorts } from '@jini-ai/observability';
+import { createTracker } from '@jini-ai/observability/node';
 
 export interface DefaultLocalObservabilityOptions extends LocalTraceOpenOptions {
   extraSinks?: readonly ObservabilityPort[];

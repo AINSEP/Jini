@@ -38,7 +38,7 @@ import { OriginNotVerifiedError } from "@jini-ai/core/contracts/server/verified-
 /** Renders a `VerifiedOrigin` as a base URL with no trailing slash (`https://example.com`,
  *  `https://example.com/site`, `http://localhost:3000`).
  *
- *  Local copy, not a shared import — `packages/diagnostics/src/web-evidence/same-origin.ts`'s own
+ *  Local copy, not a shared import — `packages/observability/src/web-evidence/same-origin.ts`'s own
  *  `verifiedOriginToBaseUrl` (the same three-line join) documents why: `newsletter/unsubscribe.ts`,
  *  `newsletter/confirmation.ts`, `redirects/phase-handler.ts`, and `members/write-service.ts` each
  *  already keep a private copy rather than import one, because `features/origin` deliberately

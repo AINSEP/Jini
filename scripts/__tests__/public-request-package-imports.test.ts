@@ -16,7 +16,7 @@ const cmsFiles = [
 const files = [...cmsFiles,
   ...['anthropic-messages', 'openai-chat-request', 'google-messages', 'connection-guard', 'tool-turn']
     .map(file => `agent-runtime/src/providers/${file}.ts`),
-  'diagnostics/src/core/secrets-only.ts', 'integrations/src/api-connections/connect.ts',
+  'observability/src/core/secrets-only.ts', 'integrations/src/api-connections/connect.ts',
   'plugins/src/host/contributions.ts',
 ];
 

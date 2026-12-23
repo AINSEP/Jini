@@ -95,7 +95,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Read or change local access without exposing the shell credential | `@jini-ai/http-kit/local-access` | `createLocalAccessPack` with the host's settings tool policy |
 | Track runs and gate tool calls behind approval | `@jini-ai/daemon` | `createRunLifecycle`, `createToolExecutor` |
 | Format single-line run and bridge diagnostics | `@jini-ai/daemon` | `formatRunLogLine` |
-| Let the owner list redacted native tool use and tool gaps through the shared audit reader. | `@jini-ai/diagnostics/tool-audit/tool-registrations` | `buildToolGapsRegistrations`, `toolGapsAgentToolCatalog`, `toolGapsDerivedRisk` |
+| Let the owner list redacted native tool use and tool gaps through the shared audit reader. | `@jini-ai/observability/tool-audit/tool-registrations` | `buildToolGapsRegistrations`, `toolGapsAgentToolCatalog`, `toolGapsDerivedRisk` |
 | Keep saving and finalize an assistant run after the client disconnects. | `@jini-ai/chat/server/run-finalizer` | `createAssistantRunFinalizer`, `assistantRunFinalizerFor` |
 | Start the scripted MCP fixture as a Node subprocess. | `@jini-ai/agent-runtime/eval/fake-mcp-cli` | Resolve this entry and pass it to Node to start the stdio fixture. |
 | Run a scripted stdio MCP fixture and read its tool-call log. | `@jini-ai/agent-runtime/eval/fake-mcp` | `runFakeMcpServer`, `fakeMcpCalls` |
@@ -164,7 +164,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Show cookie consent and manage consent state on a website | `@jini-ai/cookie-consent/site/runtime` | `createSiteConsentRuntime`. Search for privacy preferences, cookie banner, public site consent. |
 | Read an event-stream response incrementally | `@jini-ai/core/primitives` | `decodeSseStream`, `decodeSseFrames`, `parseSseRecord`. Search for SSE, server-sent events, event framing. |
 | Connect a SQLite or Postgres-backed storage kernel | `@jini-ai/db/kernel` | `buildKernel`, `KyselyKernel`. Search for database driver, SQL, storage adapter, transactions. |
-| Group process memory by parent PID | `@jini-ai/diagnostics` | `selectProcessTree`, `aggregateProcessMemory`. Search for process descendants, RSS totals, memory diagnostics. |
+| Group process memory by parent PID | `@jini-ai/observability/support-bundle` | `selectProcessTree`, `aggregateProcessMemory`. Search for process descendants, RSS totals, memory diagnostics. |
 | Define and mount JSON HTTP routes | `@jini-ai/http-kit` | `defineJsonRoute`, `mountJsonRoute`, `mountPackHttp`. Search for route registration, Express, route packs. |
 | Enqueue an event transactionally with idempotency | `@jini-ai/infra/events/outbox/sql` | `createSqlFencedOutbox`, `withSqlFencedOutboxTransaction`. Search for event receipts, durable outbox, fenced claims. |
 | Load and validate app plugin manifests | `@jini-ai/plugins/host` | `validateManifest`, `createHookRegistry`. Search for extension hooks, plugin lifecycle, manifest validation. |
@@ -182,14 +182,14 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Consume run events and decode API errors | `@jini-ai/protocol` | `RunEvent`, `EventLog`, `decodeApiError`. Search for wire contract, run status, error envelope. |
 | Find and install an app connector | `@jini-ai/connectors/tools` | `getConnectorsAgentToolCatalog`, `createConnectorToolHandlers` wire the find_connector and connect_connector tools. Search for MCP registry, connector discovery, install, approval. |
 | Warn or stop when the disk or storage is nearly full before writing | `@jini-ai/db/data-modules`, `@jini-ai/db/sqlite` | `checkDiskHeadroom` reports free and required bytes; `assertDatabaseCopySpace` throws `DatabaseDiskSpaceError` before a database copy. These are checks before a write, not a background monitor or a UI banner. Search for low disk space, disk full, storage quota or free space. |
-| Screenshot a web page, including an unpublished draft | `@jini-ai/integrations/web-screenshot/web-screenshot`, `@jini-ai/diagnostics/web-evidence/web-screenshot/agent-tools` | `createWebScreenshotService` captures a URL or a draft target; `createWebScreenshotCatalog` describes the `web_screenshot_page` tool. For a draft, pass `createOwnSiteOpener` (`@jini-ai/integrations/web-screenshot/own-site-opener`) a `resolvePreviewPath` that returns your preview route. Search for capture a preview of a draft, visual check before publishing or screenshot by entry ID. |
+| Screenshot a web page, including an unpublished draft | `@jini-ai/integrations/web-screenshot/web-screenshot`, `@jini-ai/observability/web-evidence/web-screenshot/agent-tools` | `createWebScreenshotService` captures a URL or a draft target; `createWebScreenshotCatalog` describes the `web_screenshot_page` tool. For a draft, pass `createOwnSiteOpener` (`@jini-ai/integrations/web-screenshot/own-site-opener`) a `resolvePreviewPath` that returns your preview route. Search for capture a preview of a draft, visual check before publishing or screenshot by entry ID. |
 | Scrub keys and passwords out of saved chats, logs or errors | `@jini-ai/core/redaction`, `@jini-ai/chat/core` | `redactSecrets` for any text; `redactUserText` and `redactUserMessage` for chat messages. The chat SQLite store (`@jini-ai/chat/store/legacy/sqlite`) redacts user text on save. Search for remove API keys, mask tokens, sanitize transcript or secret leak. |
 | Redact secrets from streaming output as it arrives | `@jini-ai/core/redaction` | `createStreamingRedactor` catches a secret split across chunks. For live replies, `vendorKeys: true` masks provider keys and returns text during push; `redactVendorKeys` is the batch form. Search for streaming redaction, redact stream or mask live output. |
 | Drag and drop files or a whole folder into a chat | `@jini-ai/ui/browser`, `@jini-ai/admin/screens/fs-files/use-folder-drop.hooks` | `useFileDropTarget` expands dropped folders into files (the chat pane already uses it). On desktop, the admin folder-drop hook and `folder-drop-port` link the folder path instead. Search for drop a directory, folder upload or attach a folder. |
 | Show where an image or media file is used before deleting it | `@jini-ai/cms/media/site/where-used`, `@jini-ai/cms/admin-http/routes/media/where-used` | `findMediaWhereUsed` and `mediaWhereUsedRoute`. Search for is this image used, references, usage or orphaned media. |
 | Return one page of rows plus a next cursor | `@jini-ai/core/list-page`, `@jini-ai/core/keyset-cursor` | `parseListPageRequest`, `pageFromOverfetch`, `pageFromArray` and `listPageForModel`, which tells an agent the list is not complete. The limit counts rows, not bytes. Search for pagination, as many rows as fit, truncated results or load more. |
 | Keep local trace files small | `@jini-ai/provider-plugins/observability-sqlite-trace` | Set `maxAgeMs` and `maxBytes` in the `sqlite_trace` provider settings. Search for trace retention, prune old traces, database growing or log size limit. |
-| Write an error or incident log that rotates by size | `@jini-ai/diagnostics/log-file` | `createDurableIncidentFileSink` writes rotating JSONL and acknowledges each write. Search for rotating log file, log rotation or cap log size. |
+| Write an error or incident log that rotates by size | `@jini-ai/observability/log-file` | `createDurableIncidentFileSink` writes rotating JSONL and acknowledges each write. Search for rotating log file, log rotation or cap log size. |
 | Keep the selected tab in the page address | `@jini-ai/core/text` | `resolveActiveTabId` reads and checks the tab; admin screens write it back by replacing the current route with ?tab=…. Search for deep link to a tab, remember tab or tab in URL. |
 | Show a failed screen or lazy view with a Try again button | `@jini-ai/ui`, `@jini-ai/core/recoverable-lazy` | `KitErrorBoundary` (render errors, `onRetry`) and `createRecoverableLazy` (failed lazy imports). Search for could not load, try again, retry button or error boundary. |
 | List installed plugins and the skills inside them for an agent | `@jini-ai/agent-plugins/lifecycle/host-tools` | `buildAgentPluginSearchRegistrations` adds a local plugin search tool, which returns each plugin's bundled skills. Search for list plugin skills, what can my plugins do or skill discovery. |
@@ -201,7 +201,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Add checklists to a document editor | `@jini-ai/office/docs/tiptap` | The TipTap document editor includes task lists (the Checklist toolbar button). Search for checkbox list, to-do list or task list in documents. |
 | Restart a crashed daemon and reconnect to it | `@jini-ai/sidecar/supervisor`, `@jini-ai/sidecar/respawn-policy` | `createDaemonSupervisor` with `createRespawnPolicy` for capped restarts. Search for crash recovery, auto restart, watchdog or reconnect. |
 | Run AI tests (scripted eval scenarios) against your agent | `@jini-ai/agent-runtime/eval` | See also the fake model server and the Codex Cloud test chat rows above. Search for AI tests, agent evals or end-to-end model testing. |
-| Show how much memory background processes use | `@jini-ai/platform/process`, `@jini-ai/diagnostics` | `listProcessUsage` gives CPU and memory per process; `selectProcessTree` and `aggregateProcessMemory` total a tree. Search for memory usage, background processes, RAM or leak. |
+| Show how much memory background processes use | `@jini-ai/platform/process`, `@jini-ai/observability/support-bundle` | `listProcessUsage` gives CPU and memory per process; `selectProcessTree` and `aggregateProcessMemory` total a tree. Search for memory usage, background processes, RAM or leak. |
 | Let an agent see and control the desktop (computer use) | `@jini-ai/computer-use`, `@jini-ai/computer-use/cua` | `createComputerUseService` runs a person-granted, audited control session; `createCuaDriver` drives the desktop. Search for desktop control, screen control, click and type or GUI automation. |
 | Read or write subtitle files (SRT, WebVTT) | `@jini-ai/file-processor/captions` | `parseCaptions` and `writeCaptions`. Search for captions, subtitles or transcripts with timestamps. |
 | Strip location and other metadata from photos and PDFs | `@jini-ai/file-processor/metadata/image`, `@jini-ai/file-processor/metadata/pdf` | `stripImageMetadata` and `stripPdfMetadata`. Search for EXIF, GPS data, privacy or clean uploads. |
@@ -1675,27 +1675,45 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 
 ## tooling · `@jini-ai/diagnostics`
 
+Deprecated: every entry forwards to [`@jini-ai/observability`](CAPABILITIES-INDEX.md#jini-aiobservability). New code imports that package.
+
 [README](packages/diagnostics/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aidiagnostics)
 
 | Entry point | What it does | Key exports |
 |---|---|---|
-| `@jini-ai/diagnostics` | Redact paths and text, select process descendants from a snapshot, summarize process memory in bytes and rounded MB, detect growth, and attribute event-loop stalls with a host clock. | `redactText`, `maskLocalPaths`, `selectProcessTree`, `aggregateProcessMemory`, `createMemoryGrowthDetector`, `createStallWatchdog` |
-| `@jini-ai/diagnostics/redaction/secrets-only` | Apply secret policy or mask bounded page messages in a host and nonce-approved page script. | `redactSecretShapes`, `redactPageMessage`, `pageMessageRedactorSource` |
-| `@jini-ai/diagnostics`, `@jini-ai/diagnostics/observability` | Summarize thrown values with core redaction, bounded messages, and stable codes, or redact an error for an existing tracker, keeping a failed program's stderr tail, exit code and signal. | `safeErrorSummary`, `redactedError` |
-| `@jini-ai/diagnostics/observability` | Relay renderer faults to a host-admitted versioned ingress and return receipts for accepted incidents. | `createRendererFaultRelay`, `acceptRendererFault`, `handleRendererFaultV1`, `RendererFault`, `IngressReceipt`, `InvalidRendererFaultError`, `RendererFaultIngressPorts` |
-| `@jini-ai/diagnostics/observability` | Batch redacted browser telemetry for a same-origin host. | `createBrowserObservabilityPort` |
-| `@jini-ai/diagnostics/observability` | Correlate renderer faults to an operation within the admitted owner and window, then acknowledge the stored incident. | `createRendererFaultRelay`, `handleRendererFaultV1`, `RendererOperationContext`, `RendererFaultScope`, `RendererFaultHandlerPorts` |
-| `@jini-ai/diagnostics/log-file` | Flush rotating incident records before acknowledging writes and report storage failures to the caller. | `createDurableIncidentFileSink`, `DurableIncidentFileSink`, `IncidentLogMetadata`, `IncidentWriteError` |
-| `@jini-ai/diagnostics/redaction/secrets-only` | Apply the strict secret redaction policy inside a page with JSON-safe rule data. | `pageSecretRedactionRules`, `redactPageSecretText` |
-| `@jini-ai/diagnostics/observability/server` | Add observability to an app in one call: open its trace store with no message content by default, sample memory and processor use and notice event-loop freezes. Search for tracing, monitoring, error tracking or performance page. | `createObservabilityServer`, `ObservabilityServer`, `ObservabilityServerOptions` |
-| `@jini-ai/diagnostics/observability/routes` | Serve what the trace store reads over HTTP from any server, with an optional clear route and a bounded route for browser measurements. | `mountObservabilityRoutes`, `ObservabilityRoutesOptions` |
-| `@jini-ai/diagnostics/observability/client` | Read those routes from a page. A failed request keeps the server's text, code and error id. | `createObservabilityClient`, `ObservabilityRequestError` |
-| `@jini-ai/diagnostics/observability/react` | Show the observability page in React (slow pages and queries, AI models and tokens, jobs, errors); style it with `@jini-ai/diagnostics/observability/react/styles.css`. | `ObservabilityPage`, `ObservabilityPageProps`, `DEFAULT_RANGES` |
+| `@jini-ai/diagnostics` | Deprecated path of `@jini-ai/observability/support-bundle`, kept for installed hosts. | `redactText`, `maskLocalPaths` |
 
 | Prefix | Subpaths |
 |---|---|
 |`.`|`browser-diagnostics` `console-tee` `domain-dns` `local-text` `log-file` `observability` `web-evidence`|
-|`observability`|`client` `node` `react` `react/styles.css` `routes` `server` `tool-registrations`|
+|`observability`|`node` `tool-registrations`|
+|`redaction`|`repo-secret-scan` `repo-secret-scan.node` `secrets-only`|
+|`server-logs`|`agent-tools` `read-server-logs` `tool-registrations`|
+|`tool-audit`|`repo` `repo.memory` `tool-gaps.repo` `tool-registrations`|
+|`web-evidence`|`agent-tools` `capture-budget` `capture-clock` `live-url` `page-body` `playwright` `playwright-page-capture` `published-page` `site-path-policy` `testing` `web-screenshot/agent-tools` `web-screenshot/tool-registrations`|
+
+## tooling · `@jini-ai/observability`
+
+[README](packages/observability/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aiobservability)
+
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/observability/support-bundle` | Redact paths and text, select process descendants from a snapshot, summarize process memory in bytes and rounded MB, detect growth, and attribute event-loop stalls with a host clock. | `redactText`, `maskLocalPaths`, `selectProcessTree`, `aggregateProcessMemory`, `createMemoryGrowthDetector`, `createStallWatchdog` |
+| `@jini-ai/observability/redaction/secrets-only` | Apply secret policy or mask bounded page messages in a host and nonce-approved page script. | `redactSecretShapes`, `redactPageMessage`, `pageMessageRedactorSource` |
+| `@jini-ai/observability/support-bundle`, `@jini-ai/observability` | Summarize thrown values with core redaction, bounded messages, and stable codes, or redact an error for an existing tracker, keeping a failed program's stderr tail, exit code and signal. | `safeErrorSummary`, `redactedError` |
+| `@jini-ai/observability` | Relay renderer faults to a host-admitted versioned ingress and return receipts for accepted incidents. | `createRendererFaultRelay`, `acceptRendererFault`, `handleRendererFaultV1`, `RendererFault`, `IngressReceipt`, `InvalidRendererFaultError`, `RendererFaultIngressPorts` |
+| `@jini-ai/observability` | Batch redacted browser telemetry for a same-origin host. | `createBrowserObservabilityPort` |
+| `@jini-ai/observability` | Correlate renderer faults to an operation within the admitted owner and window, then acknowledge the stored incident. | `createRendererFaultRelay`, `handleRendererFaultV1`, `RendererOperationContext`, `RendererFaultScope`, `RendererFaultHandlerPorts` |
+| `@jini-ai/observability/log-file` | Flush rotating incident records before acknowledging writes and report storage failures to the caller. | `createDurableIncidentFileSink`, `DurableIncidentFileSink`, `IncidentLogMetadata`, `IncidentWriteError` |
+| `@jini-ai/observability/redaction/secrets-only` | Apply the strict secret redaction policy inside a page with JSON-safe rule data. | `pageSecretRedactionRules`, `redactPageSecretText` |
+| `@jini-ai/observability/server` | Add observability to an app in one call: open its trace store with no message content by default, sample memory and processor use and notice event-loop freezes. Search for tracing, monitoring, error tracking or performance page. | `createObservabilityServer`, `ObservabilityServer`, `ObservabilityServerOptions` |
+| `@jini-ai/observability/routes` | Serve what the trace store reads over HTTP from any server, with an optional clear route and a bounded route for browser measurements. | `mountObservabilityRoutes`, `ObservabilityRoutesOptions` |
+| `@jini-ai/observability/client` | Read those routes from a page. A failed request keeps the server's text, code and error id. | `createObservabilityClient`, `ObservabilityRequestError` |
+| `@jini-ai/observability/react` | Show the observability page in React (slow pages and queries, AI models and tokens, jobs, errors); style it with `@jini-ai/observability/react/styles.css`. | `ObservabilityPage`, `ObservabilityPageProps`, `DEFAULT_RANGES` |
+
+| Prefix | Subpaths |
+|---|---|
+|`.`|`browser-diagnostics` `client` `console-tee` `domain-dns` `local-text` `log-file` `node` `react` `react/styles.css` `routes` `server` `support-bundle` `tool-registrations` `web-evidence`|
 |`redaction`|`repo-secret-scan` `repo-secret-scan.node` `secrets-only`|
 |`server-logs`|`agent-tools` `read-server-logs` `tool-registrations`|
 |`tool-audit`|`repo` `repo.memory` `tool-gaps.repo` `tool-registrations`|

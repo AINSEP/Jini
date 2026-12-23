@@ -1,5 +1,5 @@
 /** One credential policy for chat text; secure card values must bypass this text-only boundary. */
-import { redactSecretShapes, shannonEntropy, type RedactionRule } from '@jini-ai/diagnostics/redaction/secrets-only';
+import { redactSecretShapes, shannonEntropy, type RedactionRule } from '@jini-ai/observability/redaction/secrets-only';
 import type { ChatMessage, SecretRedactionSignal } from './messages.js';
 export type { SecretRedactionSignal } from './messages.js';
 

@@ -5,7 +5,7 @@ import { SpanKind, SpanStatusCode } from "./otel-fakes.js";
 import { InMemorySpanExporter, createPort } from "./otel-fakes.js";
 
 import { createOtelObservabilityPort } from "../observability-opentelemetry/otel-port.js";
-import type { ObservabilityConfigEnabled } from "@jini-ai/diagnostics/observability";
+import type { ObservabilityConfigEnabled } from "@jini-ai/observability";
 
 /** Request-span characterization cases run against injected trace/exporter ports, without loading an SDK. */
 

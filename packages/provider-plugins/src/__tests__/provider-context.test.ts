@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-base";
-import { createAsyncLocalSpanScope } from "@jini-ai/diagnostics/observability/node";
-import { observabilityProviderContract } from "@jini-ai/diagnostics/observability";
+import { createAsyncLocalSpanScope } from "@jini-ai/observability/node";
+import { observabilityProviderContract } from "@jini-ai/observability";
 import { createProviderTelemetryReporter } from "../telemetry-reporter.js";
 import { readOpenTelemetryHost, OpenTelemetryProviderConfigError } from "../observability-opentelemetry/configuration.js";
 import { readSentryContext, SentryProviderConfigError } from "../observability-sentry/configuration.js";

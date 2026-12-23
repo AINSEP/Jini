@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { createTracker } from "@jini-ai/diagnostics/observability/node";
+import { createTracker } from "@jini-ai/observability/node";
 import { InMemorySpanExporter, createAsyncScope, createPort } from "./otel-fakes.js";
-import { observabilityProviderContract } from "@jini-ai/diagnostics/observability";
+import { observabilityProviderContract } from "@jini-ai/observability";
 import { createOtelObservabilityPort } from "../observability-opentelemetry/otel-port.js";
-import type { TraceSpanPort } from "@jini-ai/diagnostics/observability";
+import type { TraceSpanPort } from "@jini-ai/observability";
 
 describe("tracker over the OpenTelemetry adapter", () => {
   it("P29: preserves the reported exception type and emits one exception per failed trace", async () => {

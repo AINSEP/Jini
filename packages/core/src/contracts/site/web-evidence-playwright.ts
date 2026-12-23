@@ -1,7 +1,7 @@
 /**
  * @file Screenshot-browser request routing: the routed-request slice, routing decisions and the
  * per-capture router report. Types only; this module owns the declarations that
- * `@jini-ai/diagnostics/web-evidence/playwright` (`request-guard.ts`) used to declare. That package
+ * `@jini-ai/observability/web-evidence/playwright` (`request-guard.ts`) used to declare. That package
  * imports them from here and keeps its runtime values. The Buffer-carrying shapes (`RouteLike`,
  * `FetchedResource`, `OwnSiteFetch`, `RequestRouter`, `RequestRouterOptions`) stay in diagnostics.
  */

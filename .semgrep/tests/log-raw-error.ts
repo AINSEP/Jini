@@ -1,6 +1,6 @@
 import { redactSecrets } from '@jini-ai/core';
-import { redactText } from '@jini-ai/diagnostics';
-import { redactSecretShapes } from '@jini-ai/diagnostics/redaction/secrets-only';
+import { redactText } from '@jini-ai/observability/support-bundle';
+import { redactSecretShapes } from '@jini-ai/observability/redaction/secrets-only';
 
 async function unsafeLogs() {
   try { await provider.request(); } catch (error) {

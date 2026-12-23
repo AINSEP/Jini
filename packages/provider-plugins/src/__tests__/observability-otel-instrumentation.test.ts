@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { InMemorySpanExporter, createAsyncScope, createPort } from "./otel-fakes.js";
 
-import { describeQueryNode, instrumentStorageKernel, trackFetch, trackHttpClient } from "@jini-ai/diagnostics/observability";
+import { describeQueryNode, instrumentStorageKernel, trackFetch, trackHttpClient } from "@jini-ai/observability";
 import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
-import type { ObservabilityConfigEnabled } from "@jini-ai/diagnostics/observability";
+import type { ObservabilityConfigEnabled } from "@jini-ai/observability";
 import type { HttpClientPort, HttpRequest } from "@jini-ai/core/primitives";
 
 /**

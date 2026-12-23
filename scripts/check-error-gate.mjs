@@ -42,7 +42,7 @@ export const sanctionedModules = [
   'packages/core/src/errors/reporter.ts', 'packages/core/src/errors/idioms.ts', 'packages/core/src/errors/catalog.ts',
   'packages/core/src/errors/incident-text.ts', 'packages/core/src/primitives/logger.ts', 'packages/core/src/model-facing-tool-errors.ts',
   'packages/agent-runtime/src/diagnostics.ts', 'packages/daemon/src/core/tool-audit.ts', 'packages/desktop-host/src/sidecar.ts',
-  'packages/diagnostics/src/observability/report-error.ts', 'packages/plugins/src/host/provider-host.ts',
+  'packages/observability/src/report-error.ts', 'packages/plugins/src/host/provider-host.ts',
 ];
 /** Reviewed synchronous helpers with no I/O; a call to one keeps a `try` a pure parse. Added by review. */
 export const pureHelpers = [
