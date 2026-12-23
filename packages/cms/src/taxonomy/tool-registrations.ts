@@ -4,9 +4,9 @@
  * against in `tool-handlers.types.ts`. The host's search vocabulary and approval policy are applied
  * by the host, around the result.
  */
-import { buildDomainRegistrations, indexCatalogById, optionalOneOf, requireInputRecord, ToolInputError, ToolPermissionDeniedError, type AgentToolDefinition, type AgentToolSideEffect, type ToolHandler, type ToolRegistration, type HostReadVocabulary } from "@jini-ai/core";
+import { buildDomainRegistrations, indexCatalogById, optionalOneOf, requireInputRecord, ToolInputError, type AgentToolDefinition, type AgentToolSideEffect, type ToolHandler, type ToolRegistration, type HostReadVocabulary } from "@jini-ai/core";
 import { termAssignmentActions } from "./agent-tools.js";
-import { forbiddenRule, withModelFacingErrors } from "@jini-ai/core/model-facing-tool-errors";
+import { withModelFacingErrors } from "@jini-ai/core/model-facing-tool-errors";
 import {
   MERGE_TOOL_ID,
   taxonomyAssignTermsHandler,
@@ -16,6 +16,7 @@ import {
   taxonomyGetAssignedTermsHandler,
   taxonomyGetTermHandler,
   taxonomyListHandler,
+  taxonomyModelFacingRules,
   taxonomyPlanMergeTermHandler,
   taxonomyRenameTermHandler,
   taxonomyUnassignTermsHandler,
@@ -86,16 +87,18 @@ export function buildTaxonomyToolRegistrations(
   { hostReads }: { hostReads?: HostReadVocabulary | undefined } = {},
 ): ToolRegistration[] {
   const args: TaxonomyHandlerArgs = { deps, surfaces, hostReads };
-  const rules = [forbiddenRule({ domainPrefix: "TAXONOMY", error: ToolPermissionDeniedError })];
+  const rules = taxonomyModelFacingRules;
   const handlers: Record<string, ToolHandler> = {
     ...withModelFacingErrors({ handlers: { taxonomy_get_term: taxonomyGetTermHandler(args) }, rules }),
     taxonomy_list: taxonomyListHandler(args),
-    ...withModelFacingErrors({ handlers: { taxonomy_get_assigned_terms: taxonomyGetAssignedTermsHandler(args) }, rules }),
-    taxonomy_create_taxonomy: taxonomyCreateTaxonomyHandler(args),
-    taxonomy_create_term: taxonomyCreateTermHandler(args),
-    taxonomy_rename_term: taxonomyRenameTermHandler(args),
-    ...taxonomyAssignmentHandlers(args, catalog),
-    taxonomy_plan_merge_term: taxonomyPlanMergeTermHandler(args),
+    ...withModelFacingErrors({ handlers: {
+      taxonomy_get_assigned_terms: taxonomyGetAssignedTermsHandler(args),
+      taxonomy_create_taxonomy: taxonomyCreateTaxonomyHandler(args),
+      taxonomy_create_term: taxonomyCreateTermHandler(args),
+      taxonomy_rename_term: taxonomyRenameTermHandler(args),
+      ...taxonomyAssignmentHandlers(args, catalog),
+      taxonomy_plan_merge_term: taxonomyPlanMergeTermHandler(args),
+    }, rules }),
     [MERGE_TOOL_ID]: taxonomyExecuteMergeTermHandler(args),
   };
 

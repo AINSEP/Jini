@@ -239,3 +239,19 @@ it("both media and legacy gallery use the bound media editor with the original c
   fireEvent.click(mounted.getByRole("button", { name: "media editor" }));
   expect(onChange.mock.calls).toEqual([[{ images: ["/one.png"], alt: "new" }], [{ images: ["/one.png"], alt: "new" }]]);
 });
+
+it("recent entries over all collections offers only what the resolver honours, and refills a cleared max", () => {
+  const onChange = vi.fn();
+  const controller = { collection: "", sort: "", layout: "", columns: 3, fields: [], filterField: "", filterValue: "",
+    setCollection: vi.fn(), setSort: vi.fn(), setLayout: vi.fn(), setColumns: vi.fn(), toggleField: vi.fn(),
+    setFilterField: vi.fn(), setFilterValue: vi.fn() };
+  const mounted = render(<WidgetConfigFields {...configFixture()} widgetType="recent-entries" config={{ maxItems: undefined }}
+    onChange={onChange} useRecentEntriesConfigHook={() => controller} />);
+  expect(mounted.queryByRole("combobox", { name: "Sort" })).toBeNull();
+  expect(mounted.queryByRole("spinbutton", { name: "Columns" })).toBeNull();
+  expect(mounted.getByRole("option", { name: "Default (list)" }).getAttribute("value")).toBe("");
+  const max = mounted.getByRole("spinbutton", { name: "Max items" }) as HTMLInputElement;
+  expect(max.value).toBe("");
+  fireEvent.blur(max);
+  expect(onChange.mock.calls).toEqual([[{ maxItems: 5 }]]);
+});

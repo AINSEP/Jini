@@ -288,13 +288,9 @@ describe("row menu — status-driven visibility (mirrors contentTypeMenuItems)",
     expect(screen.getByRole("menuitem", { name: "Reactivate" })).toBeInTheDocument();
   });
 
-  it("tombstone: offers none of Deprecate/Reactivate/Tombstone", async () => {
-    const user = userEvent.setup();
+  it("tombstone: offers no actions at all, not even Edit fields", () => {
     renderCollections({ types: [TOMBSTONE_TYPE] });
-    await user.click(screen.getByRole("button", { name: 'Actions for content type "Gone Type"' }));
-    expect(screen.queryByRole("menuitem", { name: "Deprecate" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: "Reactivate" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: "Delete" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: 'Actions for content type "Gone Type"' })).not.toBeInTheDocument();
   });
 
   it("Edit fields calls setEditingFieldsFor with the row", async () => {

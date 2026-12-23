@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState, type RefObject } from "react";
 
 /**
  * @file `EmbedInsertControl`'s own state — the menu open/closed flag, the Media-picker-open flag,
@@ -79,6 +79,33 @@ export function useEmbedInsertControl<Type extends string, Port>(
   // `insertWidget` is returned too, not just consumed by the pinned controls above — the
   // "Widget…" full-flow path in the component's JSX calls it directly from its own `onResolved`.
   return { open, setOpen, widgetMode, setWidgetMode, mediaPicking, setMediaPicking, formControl, menuControl, galleryControl, insertWidget };
+}
+
+/** Closes the open Embed menu on Escape or on a pointer press outside `containerRef`, which holds
+ * both the trigger and the menu. `escaped` lets the caller hand focus back to the trigger. */
+export function useEmbedMenuDismiss(
+  { open, containerRef, onDismiss }: {
+    open: boolean;
+    containerRef: RefObject<HTMLElement | null>;
+    onDismiss: (required: { escaped: boolean }) => void;
+  },
+  _options: Record<string, never> = {},
+): void {
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointerDown = (event: Event) => {
+      if (!containerRef.current?.contains(event.target as Node)) onDismiss({ escaped: false });
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onDismiss({ escaped: true });
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, containerRef, onDismiss]);
 }
 
 /** Bind this screen's copy to the current locale through the host's dictionary translator. */

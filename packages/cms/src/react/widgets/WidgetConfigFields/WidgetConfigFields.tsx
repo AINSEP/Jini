@@ -214,6 +214,30 @@ function RecentEntriesConfigFields(props: FetchedConfigFieldsProps) {
   return <RecentEntriesConfigControls props={props} t={t} maxItems={maxItems} base={base} collections={collections} collectionsError={collectionsError} c={c} displayableFields={displayableFields} />;
 }
 
+/** A cleared box stays empty while the person types; leaving it empty restores the default, because
+ *  the config requires a value and would otherwise refuse to save. */
+function MaxItemsField({ props, t, maxItems, base }: {
+  props: FetchedConfigFieldsProps; t: Translate; maxItems: number; base: string | undefined;
+}) {
+  const cleared = "maxItems" in props.config && props.config.maxItems === undefined;
+  return (
+    <>
+      <label htmlFor="widget-field-maxItems">{t("Max items")}</label>
+      <input
+        id="widget-field-maxItems"
+        type="number"
+        min={1}
+        max={20}
+        step={1}
+        value={cleared ? "" : maxItems}
+        onChange={(e) => props.onChange({ ...props.config, maxItems: e.target.value === "" ? undefined : Number(e.target.value) })}
+        onBlur={cleared ? () => props.onChange({ ...props.config, maxItems: 5 }) : undefined}
+        {...agentHandleProps({}, { base: base || undefined, action: "max-items", role: "field", label: "Max items" })}
+      />
+    </>
+  );
+}
+
 function RecentEntriesConfigControls({ props, t, maxItems, base, collections, collectionsError, c, displayableFields }: {
   props: FetchedConfigFieldsProps; t: Translate; maxItems: number; base: string | undefined;
   collections: CollectionOption[] | null; collectionsError: string | null;
@@ -222,21 +246,12 @@ function RecentEntriesConfigControls({ props, t, maxItems, base, collections, co
 }) {
   return (
     <div className="widget-config-fields">
-      <label htmlFor="widget-field-maxItems">{t("Max items")}</label>
-      <input
-        id="widget-field-maxItems"
-        type="number"
-        min={1}
-        max={20}
-        step={1}
-        value={maxItems}
-        onChange={(e) => props.onChange({ ...props.config, maxItems: e.target.value === "" ? undefined : Number(e.target.value) })}
-        {...agentHandleProps({}, { base: base || undefined, action: "max-items", role: "field", label: "Max items" })}
-      />
+      <MaxItemsField props={props} t={t} maxItems={maxItems} base={base} />
 
       <CollectionSelect collections={collections} error={collectionsError} value={c.collection} onChange={(value) => c.setCollection({ value })} base={base} t={t} />
 
-      <SortSelect rules={props.rules} value={c.sort} fields={displayableFields} onChange={(value) => c.setSort({ value })} base={base} t={t} />
+      {/* "All collections" is always newest-updated first: the resolver reads no sort there. */}
+      {c.collection && <SortSelect rules={props.rules} value={c.sort} fields={displayableFields} onChange={(value) => c.setSort({ value })} base={base} t={t} />}
 
       <label htmlFor="widget-field-layout">{t("Layout")}</label>
       <select
@@ -245,12 +260,12 @@ function RecentEntriesConfigControls({ props, t, maxItems, base, collections, co
         onChange={(e) => c.setLayout({ value: e.target.value })}
         {...agentHandleProps({}, { base: base || undefined, action: "layout", role: "field", label: "Layout" })}
       >
-        <option value="">{t("Default (cards)")}</option>
+        <option value="">{t("Default (list)")}</option>
         <option value="cards">{t("Cards")}</option>
         <option value="list">{t("List")}</option>
       </select>
 
-      {c.layout !== "list" && (
+      {c.layout === "cards" && (
         <>
           <label htmlFor="widget-field-columns">{t("Columns")}</label>
           <input
