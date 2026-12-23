@@ -304,7 +304,8 @@ test("opens nested routing and message fields while retaining the redacted argum
 });
 
 test("shows a file-upload step next to a text step in the main approval rows", () => {
-  const upload = { action: "file_upload", paths: ["draft.pdf"] };
+  const file = "shared/reviews/quarterly-operations-summary-for-the-upcoming-meeting.pdf";
+  const upload = { action: "file_upload", paths: [file] };
   const steps = [{ action: "type", text: "draft" }, upload];
   const spec = buildFederatedCallConfirmSpec({ request: { ...request, arguments: { steps } },
     messages: defaultFederationMessages, errorCode: "E" });
@@ -312,6 +313,6 @@ test("shows a file-upload step next to a text step in the main approval rows", (
     { label: "steps.0.action", value: "type" },
     { label: "steps.0.text", value: "draft" },
     { label: "steps.1.action", value: "file_upload" },
-    { label: "steps.1.paths.0", value: "draft.pdf" },
+    { label: "steps.1.paths.0", value: file },
   ]);
 });

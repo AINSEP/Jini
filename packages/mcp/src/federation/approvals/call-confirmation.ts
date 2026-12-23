@@ -21,7 +21,8 @@ type ArgumentRow = FederatedConfirmationSpec["details"][number];
 
 function siblingRows(path: string, value: unknown): ArgumentRow[] {
   // Structured code rows are collapsed by the card renderer. Open each sibling's values.
-  const children = value !== null && typeof value === "object" ? Object.entries(value) : [];
+  if (value === null || typeof value !== "object") return [{ label: path, value: String(value) }];
+  const children = Object.entries(value);
   if (!children.length) return [argumentDetail(path, value)];
   return children.flatMap(([key, item]) => siblingRows(path + "." + key, item));
 }
