@@ -38,7 +38,6 @@ export interface CommandDefinition<Input = unknown> {
   readonly unavailableReason?: string;
   readonly input: Input;
   readonly example?: NonNullable<ToolDescriptor['inputExample']>;
-  readonly metadata?: ToolMetadata;
   readonly readOnly?: boolean;
   readonly keywords?: readonly string[];
   readonly usageNotes?: string;
