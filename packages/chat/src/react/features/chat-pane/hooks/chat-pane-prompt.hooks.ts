@@ -493,12 +493,15 @@ function attachQueuedInput({ inputs, inputId, attachment }: { inputs: QueuedChat
 }
 
 // Keep recovery labels local to the queue, including when the host records accepted inputs.
-function outgoingInput(input: AcceptedChatInput & Pick<QueuedChatInput, 'restored'>,
-  redact: PaneEnvironment['state']['guard']['redact'], messages: PaneEnvironment['controllers']['conversation']['messages']): AcceptedChatInput {
+function outgoingInput(input: AcceptedChatInput & Pick<QueuedChatInput, 'restored' | 'storedId'>,
+  redact: PaneEnvironment['state']['guard']['redact'], messages: PaneEnvironment['controllers']['conversation']['messages']): AcceptedChatInput & Pick<QueuedChatInput, 'storedId'> {
   if (!input.restored) return input;
   const redaction = redact({ text: input.text }, {});
   const secretRedaction = transportSecretRedaction({ redaction }) ?? input.secretRedaction;
   // A host can update its transcript after the queue has hydrated.
   const id = availableMessageId(input.id, new Set(messages.map(message => message.id)));
-  return { id, text: redaction.text, ...joinInputProvenance({ inputs: [input] }), ...(secretRedaction ? { secretRedaction } : {}) };
+  // The receipt keeps the saved id, so a failed cleanup cannot offer this entry again.
+  const saved = savedQueueId(input);
+  return { id, text: redaction.text, ...joinInputProvenance({ inputs: [input] }), ...(secretRedaction ? { secretRedaction } : {}),
+    ...(id === saved ? {} : { storedId: saved }) };
 }

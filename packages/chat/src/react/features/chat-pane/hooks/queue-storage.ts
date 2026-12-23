@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import { acceptedInputsFromMessages, type AcceptedChatInput } from '../../../../core/accepted-input.js';
 import type { ChatMessage } from '../../../../core/messages.js';
 import { availableMessageId } from '../../../hooks/available-message-id.js';
 import type { PaneEnvironment, QueuedChatInput } from './chat-pane-state.hooks.js';
@@ -101,15 +102,34 @@ export function reconcileRestoredQueueIds(restored: QueuedChatInput[], messages:
 }
 
 export function deliveredQueueEntries(restored: readonly QueuedChatInput[], messages: readonly ChatMessage[]) {
-  // The pane inserts a speculative user bubble before the transport accepts the run.
-  const sent = new Map(messages.filter(message => message.role === 'user' && !message.inputPending)
-    .map(message => [message.id, message.content]));
   const delivered = new Map<string, string>();
-  for (const input of restored) {
+  const recovered = restored.filter(input => input.restored);
+  if (recovered.length === 0) return delivered;
+  const accepted = acceptedIdentities(messages);
+  for (const input of recovered) {
     const id = savedQueueId(input);
-    if (input.restored && sent.get(id) === input.text) delivered.set(id, input.text);
+    if (accepted.has(acceptedIdentity(id, input.text))) delivered.set(id, input.text);
   }
   return delivered;
+}
+
+/** Every id and text an accepted send left in the transcript. A joined send has one new bubble id and
+ * keeps the queued ids in its receipts. The pane inserts a speculative user bubble before the transport
+ * accepts the run, so a pending message does not count. */
+function acceptedIdentities(messages: readonly ChatMessage[]): ReadonlySet<string> {
+  return new Set(messages.filter(message => !message.inputPending).flatMap(message => [
+    ...(message.role === 'user' ? [acceptedIdentity(message.id, message.content)] : []),
+    ...acceptedInputsFromMessages({ messages: [message] }).flatMap(receiptIdentities),
+  ]));
+}
+
+function receiptIdentities(input: AcceptedChatInput & { storedId?: unknown }): string[] {
+  const storedIds = typeof input.storedId === 'string' ? [input.storedId] : [];
+  return [input.id, ...(input.aliases ?? []), ...storedIds].map(id => acceptedIdentity(id, input.text));
+}
+
+function acceptedIdentity(id: string, text: string): string {
+  return JSON.stringify([id, text]);
 }
 
 export function savedQueueId(input: Pick<QueuedChatInput, 'id' | 'storedId'>): string {
