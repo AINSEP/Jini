@@ -189,6 +189,9 @@ button.jini-office-file-title:hover { text-decoration: underline; }
 .jini-office-empty { text-align: center; padding: 2.5rem var(--jini-space-2, .5rem); }
 .jini-office-empty p { margin: 0; }
 
+/* Keep the icon inside the same outline as the field when searching. */
+.jini-office-search:focus-within .jini-office-input { outline: none; }
+.jini-office-search:focus-within,
 .jini-office-file-list :focus-visible {
   outline: var(--jini-office-focus-width, var(--jini-focus-width, 2px)) solid var(--jini-office-focus, var(--jini-accent, Highlight));
   outline-offset: -2px;
