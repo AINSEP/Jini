@@ -227,30 +227,32 @@ function droppedReference(required: { scan: DropScan; page: string; reference: {
   if (reason === 'not-exported' && scan.written.has(url)) return undefined;
   return { page, url, attribute: reference.attribute, reason };
 }
-/** Dedupe per page + URL; a form replaces an earlier link to the same URL, and new keys stop at the cap. */
-function recordDrop(required: { dropped: Map<string, DroppedReference>; drop: DroppedReference }): void {
-  const { dropped, drop } = required;
+/** Keep a key even when its details exceed the report cap so repeated links count only once. */
+function recordDrop(dropped: Map<string, DroppedReference | null>, drop: DroppedReference): void {
   const key = drop.page + '\n' + drop.url;
-  const replacesEarlier = dropped.has(key) && drop.reason === 'needs-server';
-  const addsNew = !dropped.has(key) && dropped.size < MAX_DROPPED_REFERENCES;
-  if (replacesEarlier || addsNew) dropped.set(key, drop);
+  const earlier = dropped.get(key);
+  if (earlier === undefined) {
+    dropped.set(key, dropped.size < MAX_DROPPED_REFERENCES ? drop : null);
+  } else if (earlier !== null && drop.reason === 'needs-server') {
+    dropped.set(key, drop);
+  }
 }
 /** Compare written HTML with this run's outputs only; no requests or filesystem reads.
- * At most 200 drops are retained. O(output count + scanned HTML bytes) time; output paths plus
- * at most 200 dedupe keys are retained. Forms take precedence over links to the same URL.
+ * At most 200 detailed drops are retained. Space beyond the output paths is one key per unique
+ * drop. Forms take precedence over links to the same URL.
  */
-function droppedReferences(required: { routes: readonly ExportedRoute[]; assets: readonly ExportedAsset[]; basePath: string; baseUrl: string }): DroppedReference[] {
+function droppedReferences(required: { routes: readonly ExportedRoute[]; assets: readonly ExportedAsset[]; basePath: string; baseUrl: string }): { droppedReferences: DroppedReference[]; droppedReferenceCount: number } {
   const origin = required.baseUrl;
   const normalize = pathNormalizer({ origin });
   const scan: DropScan = { origin, basePath: required.basePath, normalize, written: writtenPaths({ routes: required.routes, assets: required.assets, normalize }) };
-  const dropped = new Map<string, DroppedReference>();
+  const dropped = new Map<string, DroppedReference | null>();
   for (const route of required.routes.filter(isHtmlRoute)) {
     for (const reference of extractHtmlReferences({ html: route.data })) {
       const drop = droppedReference({ scan, page: route.path, reference });
-      if (drop) recordDrop({ dropped, drop });
+      if (drop) recordDrop(dropped, drop);
     }
   }
-  return [...dropped.values()];
+  return { droppedReferences: [...dropped.values()].slice(0, MAX_DROPPED_REFERENCES).filter(drop => drop !== null), droppedReferenceCount: dropped.size };
 }
 /** The app session's origin. Anything but a bare http(s) origin without credentials is refused. */
 function sessionOrigin(required: { baseUrl: string }): string {
@@ -280,7 +282,7 @@ export async function exportSite(required: ExportSiteArgs, optional: ExportSiteO
     const explicitAssets = typeof required.assetUrls === 'function' ? await required.assetUrls() : required.assetUrls ?? [];
     const assets = await writeAssets({ ctx, initial: [...routes.assets, ...explicitAssets] });
     return { outputDir: required.outputDir, routes: { succeeded: routes.succeeded, failed: routes.failed }, assets, skippedManifestEntries: [...manifest.skipped, ...routes.skipped],
-      droppedReferences: droppedReferences({ routes: routes.succeeded, assets: assets.succeeded, basePath, baseUrl: ctx.baseUrl }),
+      ...droppedReferences({ routes: routes.succeeded, assets: assets.succeeded, basePath, baseUrl: ctx.baseUrl }),
       unreferencedThemeFiles: await unreferenced(ctx, manifest, assets.succeeded), ...(basePath ? { basePath, basePathRewriteWarning: BASE_PATH_REWRITE_WARNING } : {}) };
   } finally { await session.close({}); }
 }

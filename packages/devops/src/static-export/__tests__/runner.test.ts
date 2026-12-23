@@ -253,10 +253,11 @@ test('dropped reference diagnostics retain at most 200 entries', async () => {
   const f = fixture();
   const original = f.args.fetch;
   f.args.fetch = async (input, options) => new URL(input.url).pathname === '/'
-    ? new Response(Array.from({ length: 205 }, (_, i) => `<a href="/missing-${i}">missing</a>`).join(''), { headers: { 'content-type': 'text/html' } })
+    ? new Response(Array.from({ length: 207 }, (_, i) => `<a href="/missing-${i < 205 ? i : 204}">missing</a>`).join(''), { headers: { 'content-type': 'text/html' } })
     : original(input, options);
   const report = await exportSite(f.args);
   assert.equal(report.droppedReferences.length, 200);
+  assert.equal(report.droppedReferenceCount, 205);
   assert.deepEqual(report.droppedReferences.at(-1), { page: '/', url: '/missing-199', attribute: 'href', reason: 'not-exported' });
 });
 
