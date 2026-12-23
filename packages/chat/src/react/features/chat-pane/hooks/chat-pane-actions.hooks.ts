@@ -216,7 +216,10 @@ function retryAction({ conversation, queueActions, id, state }: {
   return { retryTurn: () => {
     if (state.startingPromptRef.current || state.deliveringTypedAnswerRef.current) return;
     const release = queueActions.beginFlush();
-    if (release) void conversation.retry(id).finally(release);
+    if (!release) return;
+    // Pending live input belongs to the interrupted run. A retry runs that turn on its own.
+    state.queuedForLiveDeliveryRef.current = false;
+    void conversation.retry(id).then(() => release(), (error: unknown) => release({ error }));
   } };
 }
 
