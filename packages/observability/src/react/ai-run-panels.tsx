@@ -20,7 +20,7 @@ export function AiRuns(context: Context & ReadHooked) {
     <Drill<AiRunRow>
       list={open => (
         <>
-          <AiFilters picked={picked} pick={pick} state={state} translate={context.slots.translate} />
+          <AiFilters picked={picked} pick={pick} state={state} translate={context.slots.translate} byResult />
           <RowList state={state} context={context} specs={aiRunColumns(columnContext(context))} rowKey={row => row.runId}
             text={{ caption: 'AI runs', empty }} onOpenRow={open} />
         </>

@@ -212,7 +212,7 @@ const SCHEMAS: Readonly<Record<QueryKey, Readonly<Record<string, unknown>>>> = {
   appVersion: text, arch: text, agentId: text, model: text, kind: text, name: text, nameContains: text, traceId: text,
   launchId: text, groupId: text, errorId: text, kinds: stringArray, roles: stringArray, origins: stringArray, excludeOrigins: stringArray,
   states: { type: "array", items: { type: "string", enum: ["queued", "running", "succeeded", "failed", "canceled", "interrupted"] } },
-  sort: { type: "string" },
+  sort: { type: "string" }, outcome: { type: "string", enum: ["succeeded", "failed", "cancelled"] },
 };
 
 const argumentName = (key: QueryKey): string => ARGUMENT[key] ?? key;

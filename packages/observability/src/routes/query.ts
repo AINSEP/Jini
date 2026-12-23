@@ -55,6 +55,7 @@ const PARSERS = {
   arch: single,
   agentId: single,
   model: single,
+  outcome: choice(['succeeded', 'failed', 'cancelled']),
   kind: single,
   name: single,
   nameContains: single,

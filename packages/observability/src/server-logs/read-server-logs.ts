@@ -37,10 +37,10 @@ function parseLevel({ raw }: { raw: unknown }, _optional = {}): ServerLogLevel |
   throw new ServerLogFilterError({ message: `level must be one of ${SERVER_LOG_LEVELS.join(", ")}` });
 }
 
-function parseSince({ raw }: { raw: unknown }, _optional = {}): string | undefined {
+function parseTime({ raw, field }: { raw: unknown; field: string }, _optional = {}): string | undefined {
   if (raw === undefined || raw === "") return undefined;
   if (typeof raw === "string" && !Number.isNaN(Date.parse(raw))) return new Date(raw).toISOString();
-  throw new ServerLogFilterError({ message: "sinceIso must be an ISO-8601 date-time, e.g. 2026-10-05T12:00:00Z" });
+  throw new ServerLogFilterError({ message: `${field} must be an ISO-8601 date-time, e.g. 2026-10-05T12:00:00Z` });
 }
 
 function parseContains({ raw }: { raw: unknown }, _optional = {}): string | undefined {
@@ -79,7 +79,7 @@ function parseLimit({ raw }: { raw: unknown }, _optional = {}): number | undefin
  */
 export function parseServerLogFilters(required: { raw: Record<string, unknown> }): ServerLogFilters {
   const { raw } = required;
-  return { level: parseLevel({ raw: raw.level }), sinceIso: parseSince({ raw: raw.sinceIso }), contains: parseContains({ raw: raw.contains }), ...parseIds(raw), limit: parseLimit({ raw: raw.limit }) };
+  return { level: parseLevel({ raw: raw.level }), sinceIso: parseTime({ raw: raw.sinceIso, field: "sinceIso" }), untilIso: parseTime({ raw: raw.untilIso, field: "untilIso" }), contains: parseContains({ raw: raw.contains }), ...parseIds(raw), limit: parseLimit({ raw: raw.limit }) };
 }
 
 /** A line logged before its error had an id still names it often enough to be found by the text. */
@@ -90,12 +90,16 @@ function linked({ entry, filters }: { entry: ServerLogEntry; filters: ServerLogF
   return !traceId || entry.traceId === traceId;
 }
 
+function inRange(at: number, { sinceIso, untilIso }: ServerLogFilters): boolean {
+  return !(sinceIso && at < Date.parse(sinceIso)) && !(untilIso && at > Date.parse(untilIso));
+}
+
 function matches(
-  { entry, filters, sinceMs, needle }: { entry: ServerLogEntry; filters: ServerLogFilters; sinceMs: number | null; needle: string | null },
+  { entry, filters, needle }: { entry: ServerLogEntry; filters: ServerLogFilters; needle: string | null },
   _optional = {}
 ): boolean {
   if (filters.level && SEVERITY[entry.level] < SEVERITY[filters.level]) return false;
-  if (sinceMs !== null && Date.parse(entry.at) < sinceMs) return false;
+  if (!inRange(Date.parse(entry.at), filters)) return false;
   if (!linked({ entry, filters })) return false;
   return needle === null || entry.message.toLowerCase().includes(needle);
 }
@@ -110,9 +114,8 @@ function matches(
  */
 export function readServerLogs(required: { logs: ServerLogSourcePort }, optional: ServerLogFilters = {}): ServerLogsResult {
   const { entries: all, capturing } = required.logs.read();
-  const sinceMs = optional.sinceIso ? Date.parse(optional.sinceIso) : null;
   const needle = optional.contains ? optional.contains.toLowerCase() : null;
-  const matching = all.filter(entry => matches({ entry, filters: optional, sinceMs, needle }));
+  const matching = all.filter(entry => matches({ entry, filters: optional, needle }));
   const limit = optional.limit ?? DEFAULT_SERVER_LOG_LIMIT;
   return {
     entries: matching.slice(-limit),

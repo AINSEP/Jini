@@ -32,6 +32,12 @@ it("sinceIso is inclusive and contains is case-insensitive", () => {
   expect(readServerLogs({ logs: source() }, { contains: "db LOCK" }).entries.map(e => e.seq)).toEqual([5]);
 });
 
+it("untilIso is inclusive and must be a date-time", () => {
+  const range = parseServerLogFilters({ raw: { sinceIso: "2026-10-05T12:00:02Z", untilIso: "2026-10-05T12:00:04Z" } });
+  expect(readServerLogs({ logs: source() }, range).entries.map(e => e.seq)).toEqual([2, 3, 4]);
+  expect(() => parseServerLogFilters({ raw: { untilIso: "later" } })).toThrow(/untilIso/);
+});
+
 it("limit keeps the NEWEST matches and reports truncation", () => {
   const result = readServerLogs({ logs: source() }, { limit: 2 });
   expect(result.entries.map(e => e.seq)).toEqual([4, 5]);

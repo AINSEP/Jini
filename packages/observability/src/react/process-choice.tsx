@@ -1,5 +1,5 @@
 /** @file Narrowing a panel to one of the app's processes. */
-import { Choice } from './filters.js';
+import { Choice, unnarrowed } from './filters.js';
 import type { ReadState } from './use-read.js';
 
 export const roleQuery = (role: string) => (role === '' ? {} : { roles: [role] });
@@ -12,8 +12,8 @@ export function ProcessChoice({ role, pick, state, translate }: {
 }) {
   return (
     <div className="jini-obs-filters">
-      <Choice label="Process" all="All processes" picked={role} pick={pick} found={(state.value?.rows ?? []).map(row => row.role)}
-        loading={state.loading} translate={translate} />
+      <Choice label="Process" all="All processes" picked={role} pick={pick} found={unnarrowed(state, role !== '')?.map(row => row.role)}
+        translate={translate} />
     </div>
   );
 }

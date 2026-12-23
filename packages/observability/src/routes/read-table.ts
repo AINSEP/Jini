@@ -15,7 +15,7 @@ export interface ReadDefinition {
 const RANGE = ['since', 'until', 'appVersion', 'limit'] as const;
 const LAUNCH = ['since', 'until', 'appVersion', 'arch', 'limit'] as const;
 const TIMING = [...LAUNCH, 'kinds', 'nameContains'] as const;
-const AI = [...RANGE, 'agentId', 'model'] as const;
+const AI = [...RANGE, 'agentId', 'model', 'outcome'] as const;
 const PROCESS = [...RANGE, 'roles'] as const;
 
 export const READS: readonly ReadDefinition[] = [

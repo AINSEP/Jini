@@ -40,6 +40,29 @@ describe('the host\'s own reads', () => {
     fireEvent.change(select, { target: { value: 'failed' } });
     await vi.waitFor(() => expect(screen.queryByText('two')).toBeNull());
     expect(screen.getAllByText('no reason given').length).toBeGreaterThan(0);
-    expect([...select.querySelectorAll('option')].map(option => option.value)).toEqual(['', 'failed', 'succeeded']);
+    const every = ['', 'canceled', 'failed', 'interrupted', 'queued', 'running', 'succeeded'];
+    expect([...select.querySelectorAll('option')].map(option => option.value)).toEqual(every);
+  });
+
+  it('keeps the same select, with every choice, when the filter goes back to all', async () => {
+    const run = (runId: string, agentId: string) => ({
+      runId, traceId: runId, launchId: null, agentId, provider: null, model: null, startedAt: 1, endedAt: 2, outcome: 'failed' as const,
+      usage: null, waitedMs: null, firstReplyMs: null, turns: 1, toolCalls: 0, toolErrors: 0, errorCode: null,
+    });
+    const readAiRuns = vi.fn(async ({ agentId }: { agentId?: string }) => ({
+      rows: [run('one', 'alpha'), run('two', 'beta')].filter(row => agentId === undefined || row.agentId === agentId),
+      truncated: false,
+    }));
+    render(<ObservabilityPage data={{ readAiRuns }} />);
+    const select = await screen.findByRole('combobox', { name: 'Agent' });
+    for (const value of ['alpha', '']) {
+      fireEvent.change(select, { target: { value } });
+      await vi.waitFor(() => expect(readAiRuns).toHaveBeenLastCalledWith(
+        value === '' ? expect.not.objectContaining({ agentId: expect.anything() }) : expect.objectContaining({ agentId: value })));
+    }
+    expect(screen.getByRole('combobox', { name: 'Agent' })).toBe(select);
+    expect([...select.querySelectorAll('option')].map(option => option.value)).toEqual(['', 'alpha', 'beta']);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Result' }), { target: { value: 'failed' } });
+    await vi.waitFor(() => expect(readAiRuns).toHaveBeenLastCalledWith(expect.objectContaining({ outcome: 'failed' })));
   });
 });

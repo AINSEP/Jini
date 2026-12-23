@@ -9,28 +9,33 @@ export interface ReadState<T> {
   readonly retry: () => void;
 }
 
-/** `key` says what is asked. The read itself is not watched, so a host that builds `data` on every
- * render does not start a request loop. */
 /** How a component is given its read hook, so a test or a host can supply its own. */
 export interface ReadHooked {
   readonly useReadHook?: typeof useRead | undefined;
 }
 
-/** `filter` is what the panel itself narrows by, so that it reads again while `key` still does. */
+/** `key` says what is asked. The read itself is not watched, so a host that builds `data` on every
+ * render does not start a request loop.
+ * `filter` is what the panel itself narrows by, so that it reads again while `key` still does.
+ * `loading` is true from the first render that asks something new: what is held then answers the
+ * question before. */
 export function useRead<T>(read: () => Promise<T>, key: unknown, filter = ''): ReadState<T> {
   const latest = useRef(read);
   latest.current = read;
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<Omit<ReadState<T>, 'retry'>>({ loading: true });
+  const asking = [key, filter, attempt] as const;
+  const answered = useRef<readonly unknown[]>(asking);
   useEffect(() => {
     // An answer that arrives after the question changed is dropped.
     let current = true;
     setState(previous => (previous.value === undefined ? { loading: true } : { value: previous.value, loading: true }));
     latest.current().then(
-      value => { if (current) setState({ value, loading: false }); },
-      (error: unknown) => { if (current) setState({ error: failureOf(error), loading: false }); },
+      value => { if (current) { answered.current = asking; setState({ value, loading: false }); } },
+      (error: unknown) => { if (current) { answered.current = asking; setState({ error: failureOf(error), loading: false }); } },
     );
     return () => { current = false; };
   }, [key, filter, attempt]);
-  return { ...state, retry: () => setAttempt(count => count + 1) };
+  const stale = asking.some((part, index) => !Object.is(part, answered.current[index]));
+  return { ...state, loading: state.loading || stale, retry: () => setAttempt(count => count + 1) };
 }

@@ -86,7 +86,7 @@ function runRow(row: SqliteTraceRow): AiRunRow {
 function runsNewestFirst(context: ReadContext, query: AiRunsQuery, rows: number): AiRunRow[] {
   const where = all([
     within('r.started_at', query, context), ofVersion('r.launch_id', query, context),
-    equals('r.agent_id', query.agentId), equals('r.model', query.model),
+    equals('r.agent_id', query.agentId), equals('r.model', query.model), equals('r.outcome', query.outcome),
   ]);
   return context.query(runSql(context, where.sql), [...where.params, rows]).map(runRow);
 }

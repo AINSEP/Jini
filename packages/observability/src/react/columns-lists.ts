@@ -29,6 +29,9 @@ export function aiRunColumns({ translate, locale }: ColumnContext): readonly Col
   ];
 }
 
+/** `seq` starts at 1 again with the process, so the time is part of which line this is. */
+export const logLineKey = ({ source, seq, at }: ServerLogEntry) => `${source}:${seq}:${at}`;
+
 export function serverLogColumns({ translate, locale }: ColumnContext): readonly ColumnSpec<ServerLogEntry>[] {
   return [
     { label: 'Message', primary: true, value: row => row.message },

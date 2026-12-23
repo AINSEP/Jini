@@ -51,6 +51,11 @@ export function JobCounts(context: Context & ReadHooked) {
   );
 }
 
+/** Every state, not those of the listed rows: the newest jobs may all have succeeded. */
+const JOB_STATES = Object.keys({
+  queued: true, running: true, succeeded: true, failed: true, canceled: true, interrupted: true,
+} satisfies Record<JobRunState, true>);
+
 export function JobRuns(context: Context & ReadHooked) {
   const { useReadHook = useRead } = context;
   const { translate } = context.slots;
@@ -61,8 +66,8 @@ export function JobRuns(context: Context & ReadHooked) {
   return (
     <>
       <div className="jini-obs-filters">
-        <Choice label="State" all="All states" picked={picked} pick={setPicked} found={(state.value?.rows ?? []).map(row => row.state)}
-          loading={state.loading} translate={translate} text={translate} />
+        <Choice label="State" all="All states" picked={picked} pick={setPicked} found={JOB_STATES}
+          translate={translate} text={translate} />
       </div>
       <RowList state={state} context={context} specs={jobColumns(columnContext(context))} rowKey={row => `${row.jobId}/${row.attempt}`}
         text={{ caption: 'Jobs', empty: picked === '' ? 'No jobs in this time range.' : NOTHING_MATCHES }} />

@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import type { ErrorGroupRow, ErrorOccurrenceRow, ObservabilityRows } from '@jini-ai/core/contracts/observability-module';
 import { place, titleOf } from './columns.js';
 import { DetailView, Drill } from './drill.js';
+import { LogsToggle } from './error-logs.js';
 import { formatTime, type ColumnSpec } from './model.js';
 import { Failure, RowList, timeQuery, type Context, type ListText } from './row-list.js';
 import { StepsToggle } from './trace-steps.js';
@@ -69,6 +70,7 @@ function Occurrence({ row, context, open }: { row: ErrorOccurrenceRow; context: 
       <Facts row={row} translate={translate} />
       {row.details ? <pre tabIndex={0}>{row.details}</pre> : null}
       <StepsToggle context={context} traceId={row.traceId} />
+      <LogsToggle context={context} row={row} />
     </details>
   );
 }

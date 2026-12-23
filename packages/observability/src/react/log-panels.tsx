@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import type { ObservabilityToolGap } from '@jini-ai/core/contracts/observability-module';
 import type { ServerLogLevel } from '@jini-ai/core/contracts/site/platform-server-logs';
-import { serverLogColumns, toolGapColumns } from './columns-lists.js';
+import { logLineKey, serverLogColumns, toolGapColumns } from './columns-lists.js';
 import { NOTHING_MATCHES, Search } from './filters.js';
 import { RowList, columnContext, type Context } from './row-list.js';
 import { useRead, type ReadHooked } from './use-read.js';
@@ -15,10 +15,11 @@ const LEVELS: readonly (readonly [string, string])[] = [
   ['', 'All levels'], ['info', 'Information and above'], ['warn', 'Warnings and errors'], ['error', 'Errors only'],
 ];
 
-function logQuery({ since }: Context['scope'], level: string, contains: string) {
+function logQuery({ since, until }: Context['scope'], level: string, contains: string) {
   return {
     limit: LISTED,
     ...(since === 0 ? {} : { sinceIso: new Date(since).toISOString() }),
+    ...(until === undefined ? {} : { untilIso: new Date(until).toISOString() }),
     ...(level === '' ? {} : { level: level as ServerLogLevel }),
     ...(contains === '' ? {} : { contains }),
   };
@@ -42,7 +43,7 @@ export function ServerLogs(context: Context & ReadHooked) {
         </select>
         <Search label={translate('Search messages')} search={setContains} />
       </div>
-      <RowList state={state} context={context} specs={serverLogColumns(columnContext(context))} rowKey={row => `${row.source}:${row.seq}`}
+      <RowList state={state} context={context} specs={serverLogColumns(columnContext(context))} rowKey={logLineKey}
         text={{ caption: 'Server logs', empty: narrowed ? NOTHING_MATCHES : 'No server logs in this time range.' }} />
     </>
   );

@@ -47,6 +47,8 @@ export interface ServerLogFilters {
   /** Minimum severity: "warn" returns warn and error. */
   readonly level?: ServerLogLevel | undefined;
   readonly sinceIso?: string | undefined;
+  /** The end of the range; a line logged at this time is in it. */
+  readonly untilIso?: string | undefined;
   /** Case-insensitive substring of the message. */
   readonly contains?: string | undefined;
   /** Lines carrying this error id, or naming it in their message. */

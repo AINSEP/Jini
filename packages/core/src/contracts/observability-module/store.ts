@@ -1,7 +1,7 @@
 /** @file The port a store implements and the port everything else reads through.
  * Draft, see `./index.ts`. Both extend what the local trace store already returns, so today's
  * stores and readers fit as they are: every new member is optional. */
-import type { AiTraceSink } from '../ai-trace/index.js';
+import type { AiRunOutcome, AiTraceSink } from '../ai-trace/index.js';
 import type {
   LocalTraceOpenOptions, ObservabilityPort, TraceClearRequest, TraceClearResult, TraceSpans, TraceTimingsReader,
 } from '../observability.js';
@@ -25,6 +25,8 @@ export interface ObservabilityQuery {
 export interface AiRunsQuery extends ObservabilityQuery {
   readonly agentId?: string;
   readonly model?: string;
+  /** Only runs that ended this way. A run with no result recorded matches none. */
+  readonly outcome?: AiRunOutcome;
 }
 export interface ErrorGroupsQuery extends ObservabilityQuery {
   readonly origins?: readonly ErrorOrigin[];

@@ -105,7 +105,6 @@ export function columnScale({ unit, values }: { unit: ObservabilityColumn['unit'
   return unit === 'percent' ? { suffix: '%', divide: 1, digits: 1 } : PLAIN;
 }
 
-/** One scale for each column, shared by the columns of one measure so their figures compare. */
 /** One duration in the unit that suits it. `null` stays unknown. */
 export function duration(value: number | null | undefined, locale: string | undefined): string | null {
   if (value === null || value === undefined) return null;
@@ -117,6 +116,7 @@ export function counted(value: number | null | undefined, locale: string | undef
   return value === null || value === undefined ? null : new Intl.NumberFormat(locale).format(value);
 }
 
+/** One scale for each column, shared by the columns of one measure so their figures compare. */
 export function columnScales({ columns, rows }: {
   columns: readonly ObservabilityColumn[]; rows: readonly (readonly TableCell[])[];
 }): readonly ColumnScale[] {

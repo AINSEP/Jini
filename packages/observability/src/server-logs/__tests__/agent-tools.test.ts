@@ -14,6 +14,7 @@ it("publishes one read-only system.read tool whose schema bounds come from the r
     additionalProperties: false,
     properties: {
       level: { type: "string", enum: [...SERVER_LOG_LEVELS] },
+      untilIso: { type: "string", format: "date-time" },
       sinceIso: { type: "string", format: "date-time" },
       contains: { type: "string", maxLength: MAX_CONTAINS_LENGTH },
       errorId: { type: "string", maxLength: MAX_ID_LENGTH },
