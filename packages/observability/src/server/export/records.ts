@@ -55,7 +55,7 @@ function usageDetails({ usage }: AiFacts): ExportedAiDetails {
 export function aiDetails(allowed: AiExportFields, facts: AiFacts): ExportedAiDetails | undefined {
   const details: ExportedAiDetails = {
     ...(allowed.model ? modelDetails(facts) : {}),
-    ...(allowed.toolNames && 'toolName' in facts ? { toolName: safeName(facts.toolName) ?? null } : {}),
+    ...(allowed.toolNames && 'toolName' in facts ? { toolName: safeModel(facts.toolName) ?? null } : {}),
     ...(allowed.tokens ? usageDetails(facts) : {}),
   };
   return Object.keys(details).length === 0 ? undefined : details;
@@ -91,7 +91,7 @@ const DIMENSION_CHECKS: Readonly<Record<keyof ExportedMetricDimensions, {
   readonly needs?: 'model' | 'toolNames'; readonly read: (value: unknown) => string | undefined;
 }>> = {
   agentId: { read: safeName }, provider: { needs: 'model', read: safeName },
-  model: { needs: 'model', read: safeModel }, toolName: { needs: 'toolNames', read: safeName },
+  model: { needs: 'model', read: safeModel }, toolName: { needs: 'toolNames', read: safeModel },
   operation: { read: safeName }, route: { read: safeRoute }, jobName: { read: safeName },
   outcome: { read: safeName }, origin: { read: safeName },
 };

@@ -139,7 +139,7 @@ describe('export', () => {
     const tool = { kind: 'tool_call', traceId: 'trace', toolCallId: 'call', name: 'read', startedAt: 1, endedAt: 2 };
     for (const event of [
       { kind: 'run_started', traceId: 'trace', runId: 'run', at: 1, agentId: 'agent' }, turn,
-      { ...tool, isError: true, errorClass: null, errorText: 'no such file' },
+      { ...tool, name: 'files/read', isError: true, errorClass: null, errorText: 'no such file' },
       { ...tool, isError: false, errorClass: null, output: { chars: 7, text: 'private' } },
       { kind: 'run_finished', traceId: 'trace', at: 3, outcome: 'failed', error: { message: 'refused again', code: null } },
     ]) subject.server.recorder.aiTraceSink.record(event as never);
@@ -150,6 +150,7 @@ describe('export', () => {
     ]);
     expect(JSON.stringify(sent)).not.toContain('jane');
     expect(JSON.stringify(sent)).not.toContain('private');
+    expect(sent[1]).toMatchObject({ ai: { toolName: 'files/read' } });
   });
 
   it('sends no error text for an app that saves none', async () => {

@@ -47,6 +47,9 @@ const BY_KEY: Readonly<Record<string, (value: unknown, filter: ExportFilter) => 
   'http.target': routeOrName,
   'server.address': exportSafeHost,
   model: exportSafeModel,
+  // A tool from a server is named `server/tool`, the same shape as `vendor/model`.
+  toolName: exportSafeModel,
+  'tool.id': exportSafeModel,
 };
 
 function routeOrName(value: unknown, filter: ExportFilter): string | undefined {
