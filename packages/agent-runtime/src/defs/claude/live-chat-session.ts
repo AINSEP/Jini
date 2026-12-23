@@ -366,20 +366,21 @@ class ClaudeStreamJsonSession implements LiveSession {
     this.route(frame, line + '\n');
   }
 
+  /** Let the approval ports read the calls and results the owner's turn announces. */
+  private observeApprovals(frame: Frame) {
+    this.browser?.observe(frame);
+    if (this.deletes && frame.type === 'assistant') observeDeletes(frame, this.deletes);
+  }
+
   private route(frame: Frame, chunk: string) {
     if (this.sink && (this.owner || (frame.type === 'system' && !this.peerTurn))) {
-      this.observeApprovalFrames(frame);
+      this.observeApprovals(frame);
       this.failed ||= frame.type === 'result' && frame.is_error === true;
       this.sink.stdout(chunk);
       return;
     }
     this.parser.feed({ chunk });
     if (frame.type === 'result') this.finishIdleResult(frame);
-  }
-
-  private observeApprovalFrames(frame: Frame) {
-    this.browser?.observe(frame);
-    if (this.deletes && frame.type === 'assistant') observeDeletes(frame, this.deletes);
   }
 
   private finishIdleResult(frame: Frame) {
