@@ -465,6 +465,27 @@ test("stdio arguments retain quoted spaces, empty arguments and literal embedded
   });
 });
 
+test("a saved server keeps its catalog name through a label edit and drops it when re-pointed", async () => {
+  const deps = setupStore();
+  const nameOf = async (serverId: string) =>
+    (await deps.repo.listByWorkspaceId(WS)).find(row => row.serverId === serverId)?.catalogListingId;
+  const listed = { ...hostedInput, authMode: "none", catalogListingId: "com.acme/docs" };
+  await entry.saveExternalMcpServer(deps, listed);
+  const edit = { ...hostedInput, authMode: "none" };
+  await entry.saveExternalMcpServer(deps, { ...edit, label: "Team docs" });
+  expect(await nameOf("docs")).toBe("com.acme/docs");
+  await entry.saveExternalMcpServer(deps, { ...edit, url: "https://elsewhere.example/mcp" });
+  expect(await nameOf("docs")).toBeNull();
+
+  await entry.saveExternalMcpServer(deps, listed);
+  await entry.saveExternalMcpServer(deps, { ...stdioInput, authMode: "none" });
+  expect(await nameOf("docs")).toBeNull();
+
+  await entry.saveExternalMcpServer(deps, { ...edit, serverId: "plain" });
+  await entry.saveExternalMcpServer(deps, { ...edit, serverId: "plain", url: "https://elsewhere.example/mcp" });
+  expect(await nameOf("plain")).toBeUndefined();
+});
+
 test.each([
   { patch: { args: '"unclosed' }, field: "args", message: "an argument opens a double quote that never closes" },
   { patch: { args: '"path"suffix' }, field: "args", message: "a closing double quote must be followed by a space or the end of the arguments" },
