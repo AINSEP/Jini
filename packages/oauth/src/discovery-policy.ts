@@ -1,4 +1,5 @@
 import { isIP } from 'node:net';
+import { isDeployedApiHostname } from '@jini-ai/core/net';
 import type { OAuthDiscoveryPolicy, OAuthEmptyArgs, OAuthUrlGuard } from '@jini-ai/core/contracts/oauth';
 export type { OAuthDiscoveryPolicy } from '@jini-ai/core/contracts/oauth';
 import { isLoopbackHost } from './endpoint-safety.js';
@@ -7,6 +8,12 @@ import { OAuthError } from './errors.js';
 type DiscoveryPolicyOptions = {
   readonly guard?: OAuthUrlGuard;
   readonly endpointOrigin?: 'same-origin' | 'same-site' | 'any';
+  /**
+   * Extra endpoint origins the strict modes accept, keyed by the exact requested issuer. Each entry
+   * is a full public https origin such as `https://registration.example.net`; there is no wildcard.
+   * It relaxes only the origin comparison: the URL guard and the other endpoint checks still apply.
+   */
+  readonly trustedIssuerOrigins?: Readonly<Record<string, readonly string[]>>;
 };
 
 function rejectMetadata({ message }: { message: string }, options: { cause?: unknown } = {}): never {
@@ -14,6 +21,26 @@ function rejectMetadata({ message }: { message: string }, options: { cause?: unk
     code: 'OAUTH_UNSAFE_ENDPOINT', message,
     operatorAction: 'Check the authorization server issuer and discovery endpoints before connecting.',
   }, options);
+}
+
+function isListableOrigin({ entry }: { entry: string }): boolean {
+  let url: URL;
+  try { url = new URL(entry); } catch { return false; }
+  // Equality with the parsed origin refuses paths, userinfo and alternate spellings.
+  if (url.origin !== entry || url.protocol !== 'https:') return false;
+  if (entry.includes('*') || url.hostname.endsWith('.')) return false;
+  return isDeployedApiHostname({ hostname: url.hostname });
+}
+
+/** Copied at construction, so later mutation of the host's lists cannot widen the policy. */
+function trustedOrigins({ lists }: { lists: Readonly<Record<string, readonly string[]>> }): ReadonlyMap<string, ReadonlySet<string>> {
+  return new Map(Object.entries(lists).map(([issuer, entries]) => {
+    const invalid = entries.findIndex(entry => !isListableOrigin({ entry }));
+    if (invalid >= 0) {
+      rejectMetadata({ message: `trustedIssuerOrigins[${JSON.stringify(issuer)}][${invalid}] is not an exact public https origin` });
+    }
+    return [issuer, new Set(entries)];
+  }));
 }
 
 function parseAbsoluteUrl({ endpoint, invalid }: { endpoint: unknown; invalid: string }): { url: URL; raw: string } {
@@ -67,9 +94,10 @@ function siteHostname(hostname: string): string {
   return host.split('.').slice(-2).join('.');
 }
 
-function assertEndpointOrigin({ url, issuer, label, origins }: {
-  url: URL; issuer: URL; label: string; origins: string;
+function assertEndpointOrigin({ url, issuer, label, origins, trusted }: {
+  url: URL; issuer: URL; label: string; origins: string; trusted: ReadonlySet<string> | undefined;
 }, { endpointOrigin = 'any' }: DiscoveryPolicyOptions): void {
+  if (trusted?.has(url.origin)) return;
   // The strict modes are opt-in because RFC 8414 allows endpoints on other origins.
   if (endpointOrigin === 'same-origin' && url.origin !== issuer.origin) {
     rejectMetadata({ message: `${label} failed endpointOrigin "same-origin" ${origins}` });
@@ -80,8 +108,8 @@ function assertEndpointOrigin({ url, issuer, label, origins }: {
   }
 }
 
-function assertMetadataEndpoint({ endpoint, key, issuer }: {
-  endpoint: unknown; key: string; issuer: URL;
+function assertMetadataEndpoint({ endpoint, key, issuer, trusted }: {
+  endpoint: unknown; key: string; issuer: URL; trusted: ReadonlySet<string> | undefined;
 }, options: DiscoveryPolicyOptions): void {
   if (endpoint === undefined || endpoint === null) return;
   const label = `OAuth metadata ${key}`;
@@ -99,7 +127,7 @@ function assertMetadataEndpoint({ endpoint, key, issuer }: {
   if (options.guard) {
     assertGuardedUrl({ guard: options.guard, raw, label: `discovered ${key.replaceAll('_', ' ')}` }, { key, origins });
   }
-  assertEndpointOrigin({ url, issuer, label, origins }, options);
+  assertEndpointOrigin({ url, issuer, label, origins, trusted }, options);
 }
 
 /**
@@ -112,6 +140,7 @@ function assertMetadataEndpoint({ endpoint, key, issuer }: {
 export function createIssuerBoundDiscoveryPolicy(
   _requiredArgs: OAuthEmptyArgs, options: DiscoveryPolicyOptions = {},
 ): OAuthDiscoveryPolicy {
+  const trustedByIssuer = trustedOrigins({ lists: options.trustedIssuerOrigins ?? {} });
   return {
     assertMetadata({ issuer, document }) {
       // RFC 8414 section 3.3: a mismatched issuer was previously silently adopted. When this
@@ -125,7 +154,7 @@ export function createIssuerBoundDiscoveryPolicy(
         ? parseAbsoluteUrl({ endpoint: issuer, invalid: `${label} is not an absolute URL` }).url
         : new URL(issuer);
       for (const key of ['authorization_endpoint', 'token_endpoint', 'registration_endpoint', 'device_authorization_endpoint']) {
-        assertMetadataEndpoint({ endpoint: document[key], key, issuer: issuerUrl }, options);
+        assertMetadataEndpoint({ endpoint: document[key], key, issuer: issuerUrl, trusted: trustedByIssuer.get(issuer) }, options);
       }
     },
   };

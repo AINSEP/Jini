@@ -76,3 +76,37 @@ describe('host-guarded metadata', () => {
     })).toThrow(denial);
   });
 });
+
+describe('trusted issuer origins', () => {
+  const issuer = 'https://auth.example.com';
+  const listed = 'https://register.example.net';
+  const policy = createIssuerBoundDiscoveryPolicy({}, {
+    endpointOrigin: 'same-origin', trustedIssuerOrigins: { [issuer]: [listed] },
+  });
+  const check = (from: string, endpoint: string) => () => policy.assertMetadata({
+    issuer: from, document: { registration_endpoint: endpoint },
+  });
+
+  it('accepts a listed origin for that issuer', () => {
+    expect(check(issuer, `${listed}/register`)).not.toThrow();
+  });
+
+  it.each([
+    [issuer, 'https://other.example.net/register'],
+    [issuer, 'https://register.example.net.evil.test/register'],
+    [issuer, 'https://register.example.net:8443/register'],
+    [issuer, 'http://register.example.net/register'],
+    ['https://auth.example.org', `${listed}/register`],
+    ['constructor:issuer', `${listed}/register`],
+  ])('still refuses %s registering at %s', (from, endpoint) => {
+    expect(check(from, endpoint)).toThrow(expect.objectContaining({ code: 'OAUTH_UNSAFE_ENDPOINT' }));
+  });
+
+  it.each([
+    'https://*.example.net', 'http://register.example.net', 'https://register.example.net/', 'https://localhost',
+    'https://localhost.', 'https://127.0.0.1', 'https://10.0.0.1', 'https://[fd00::1]',
+  ])('refuses to list %s', entry => {
+    expect(() => createIssuerBoundDiscoveryPolicy({}, { trustedIssuerOrigins: { [issuer]: [entry] } }))
+      .toThrow(expect.objectContaining({ code: 'OAUTH_UNSAFE_ENDPOINT' }));
+  });
+});
