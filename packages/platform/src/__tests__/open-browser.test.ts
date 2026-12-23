@@ -36,3 +36,13 @@ it('refuses other schemes and resolves asynchronous launcher errors', async () =
   child.emit('error', new Error('unavailable'));
   await expect(opening).resolves.toEqual({ ok: false, reason: 'launch-failed' });
 });
+
+it('keeps the confirmation timer referenced so a command-line caller gets its result', async () => {
+  const child = launcher();
+  const timers = vi.spyOn(globalThis, 'setTimeout');
+  const opening = openBrowser({ url: 'http://example.test' }, { platform: 'linux' });
+  expect((timers.mock.results.at(-1)?.value as NodeJS.Timeout).hasRef()).toBe(true);
+  child.emit('exit', 0);
+  await opening;
+  timers.mockRestore();
+});

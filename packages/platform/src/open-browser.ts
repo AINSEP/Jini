@@ -17,9 +17,9 @@ function browserCommand(platform: NodeJS.Platform, url: string): [string, string
 function launcherResult(child: ChildProcess): Promise<OpenBrowserResult> {
   return new Promise(resolve => {
     // An opener may wait for the browser to exit. Leave it alone and bound how long callers wait
-    // for confirmation. Neither the opener nor the timer should keep a CLI process running.
+    // for confirmation. The opener is unreferenced; the bounded timer stays referenced so a CLI
+    // awaiting this call cannot exit before it has a result.
     const timer = setTimeout(() => resolve({ ok: false, reason: 'unconfirmed' }), 5_000);
-    timer.unref();
     const finish = (result: OpenBrowserResult) => {
       clearTimeout(timer);
       resolve(result);
