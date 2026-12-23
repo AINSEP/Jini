@@ -389,6 +389,7 @@
         "src/records.ts",
         "src/tool-input-repairs.ts",
         "src/errors/idioms.ts",
+        "src/errors/error-id.ts",
         "src/errors/reporter.ts",
         "src/errors/disclosure.ts",
         "src/errors/incident-text.ts",
