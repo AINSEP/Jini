@@ -29,7 +29,7 @@ async function setup({ requireAuth, ownerIdFor = ({ caller }) => caller as strin
     deps: { requireAuth, agents: { listAgents, rescanAgents }, health: { getVersion: () => '1.0.0' }, attachments: { store }, ownerIdFor },
   });
   const all = [...lists.routes, ...lists.rawBodyRoutes];
-  return { lists, all, fetch: serveRoutes({ routes: all }), register, listAgents, rescanAgents };
+  return { lists, all, fetch: serveRoutes({ routes: all }), register, listAgents, rescanAgents, store };
 }
 
 function upload(headers: Record<string, string> = {}): Request {
@@ -55,6 +55,23 @@ describe('chatPaneRoutes', () => {
     const response = await fetch(upload({ 'x-owner-id': 'mallory' }));
     expect(response.status).toBe(201);
     expect(register.mock.calls[0]?.[0].input.ownerId).toBe('ada');
+  });
+
+  it('removes an unclaimed upload only for the authenticated owner', async () => {
+    let caller = 'ada';
+    const { fetch, register, store } = await setup({ requireAuth: () => ({ ok: true, caller }) });
+    expect((await fetch(upload())).status).toBe(201);
+    const pending = await store.listPendingForOwner({ ownerId: caller });
+    const body = JSON.stringify({ batchId: register.mock.calls[0]![0].input.batchId, paths: [pending[0]!.ref] });
+    const remove = () => fetch(new Request('http://local/api/attachments', {
+      method: 'DELETE', headers: { 'content-type': 'application/json' }, body,
+    }));
+    caller = 'other';
+    expect((await remove()).status).toBe(204);
+    expect(await store.listPendingForOwner({ ownerId: 'ada' })).toEqual(pending);
+    caller = 'ada';
+    expect((await remove()).status).toBe(204);
+    expect(await store.listPendingForOwner({ ownerId: 'ada' })).toEqual([]);
   });
 
   it('refuses an upload whose owner is empty or cannot be worked out', async () => {

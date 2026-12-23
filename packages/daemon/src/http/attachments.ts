@@ -377,7 +377,7 @@ export async function handleAttachmentUpload(
  * under a run that already claimed them. Answers `204` with no body.
  */
 export async function handleAttachmentCleanup(
-  { request, deps, host }: AttachmentCall & { readonly request: Request },
+  { request, locals = {}, deps, host }: AttachmentCall & { readonly request: Request; readonly locals?: Record<string, unknown> },
   _optional: Record<string, never> = {},
 ): Promise<Response> {
   const maxCleanupPaths = deps.maxCleanupPaths ?? 10;
@@ -393,7 +393,8 @@ export async function handleAttachmentCleanup(
     return failureAnswer({ status: 400, error: createApiError({ code: 'BAD_REQUEST', message: 'Invalid attachment cleanup request' }) });
   }
   try {
-    await deps.store.deleteUnclaimed({ batchId: body.batchId, paths: body.paths });
+    const ownerId = deps.resolveOwnerId?.({ request, locals });
+    await deps.store.deleteUnclaimed({ batchId: body.batchId, paths: body.paths, ...(ownerId === undefined ? {} : { ownerId }) });
     return jsonResponse({ status: 204, body: undefined });
   } catch (error) {
     return respondToUploadFailure({ host, error, batchId: body.batchId, source: 'attachment-cleanup' });

@@ -158,7 +158,7 @@ export interface AttachmentStore {
    */
   listPendingForOwner: ({ ownerId }: { readonly ownerId: string }, optional?: { readonly runId?: string }) => Promise<PendingAttachmentSummary[]>;
   /** Deletes the named still-unclaimed uploads, then the batch directory if it is now empty. */
-  deleteUnclaimed: ({ batchId, paths }: { readonly batchId: string; readonly paths: readonly string[] }, _optional?: Record<string, never>) => Promise<void>;
+  deleteUnclaimed: ({ batchId, paths, ownerId }: { readonly batchId: string; readonly paths: readonly string[]; readonly ownerId?: string }, _optional?: Record<string, never>) => Promise<void>;
   /** Deletes everything `runId` claimed. Safe to call for a run that claimed nothing. */
   cleanupRun: ({ runId }: { readonly runId: string }, _optional?: Record<string, never>) => Promise<void>;
   /** Deletes unclaimed uploads older than the retention window. */
