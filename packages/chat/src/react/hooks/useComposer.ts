@@ -346,9 +346,15 @@ function useComposerDraftActions({ options, draft: renderedDraft, setDraftState,
     // An empty composer has no origin of its own to keep.
     const kept = keepOrigin && latestDraftRef.current !== '';
     const previous = latestDraftRef.current;
-    const provenance = kept ? draftProvenance(previous, typedRef.current) : undefined;
-    restoreDraft({ draft: next, origin: kept ? originRef.current : 'programmatic', provenance });
-  }, [restoreDraft, originRef, typedRef]);
+    if (!kept) {
+      restoreDraft({ draft: next, origin: 'programmatic' });
+      return;
+    }
+    const mark = draftProvenance(previous, typedRef.current).allTextOwn ? '2' : '0';
+    const typed = editDraftProvenance({ previous, next, typed: typedRef.current, mark });
+    history.edit({});
+    commitDraft(next, originRef.current, typed);
+  }, [commitDraft, history.edit, restoreDraft, originRef, typedRef]);
   const typeDraft = useCallback((next: string, { source, caret, editStart }: { source?: 'external' | 'dictation'; caret?: number | undefined; editStart?: number | undefined } = {}) => {
     history.edit({});
     const mark = source === 'external' ? '0' : source === 'dictation' ? '2' : '1';

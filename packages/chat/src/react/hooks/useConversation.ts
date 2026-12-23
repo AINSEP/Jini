@@ -112,7 +112,7 @@ function pendingUserMessage(
   const safe = sendOptions[preparedQueueText] ? message : redactUserMessage({ message }, options).message;
   if (!sendOptions.provenance || sendOptions.acceptedInputs) return safe;
   return { ...safe, events: acceptedSendInputs({ sendOptions, userMessage: safe })
-    .map(input => acceptedInputUserEvent({ input }, { receipt: 'accepted' })) };
+    .map(input => acceptedInputUserEvent({ input })) };
 }
 
 /** A checkpoint's run id proves acceptance even if the original start request is still pending.

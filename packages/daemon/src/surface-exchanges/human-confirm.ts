@@ -1,4 +1,4 @@
-import { createApprovalHandler, createBatchApprovalHandler, type ApprovalSteps, type HumanConfirmer, type RememberedApprovalPort, type ToolHandler } from '@jini-ai/core';
+import { createApprovalHandler, createBatchApprovalHandler, declinedConfirmationResult, type ApprovalSteps, type HumanConfirmer, type RememberedApprovalPort, type ToolHandler } from '@jini-ai/core';
 import { ToolInputError, type AccessApprovalDescription, type SurfaceExchange, type SurfaceEmitter, type SurfaceMessage, type ToolExecutionContext, type ToolExecutionOptions } from "@jini-ai/core";
 import type { ChatDeleteSurfaceDeps, HumanConfirmSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { HumanConfirmSpec, HumanConfirmAlternative } from "@jini-ai/core/contracts/site/human-confirm";
@@ -142,7 +142,7 @@ export function notConfirmedResult(outcome: Extract<ConfirmationOutcome, { confi
   reason?: "expired" | "abandoned";
   note: string;
 } {
-  if (outcome.reason === "declined") return { cancelled: true, note: "The user cancelled. Nothing was changed." };
+  if (outcome.reason === "declined") return declinedConfirmationResult();
   return {
     cancelled: false,
     reason: outcome.reason,

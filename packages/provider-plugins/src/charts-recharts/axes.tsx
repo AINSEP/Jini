@@ -124,7 +124,7 @@ export function valueAxisSpec(
   { nice, format, title, columnSpec }: { readonly nice: { readonly ticks: number[]; readonly domain: [number, number] } | undefined; readonly format: ChartNumberFormat | undefined; readonly title: string | undefined; readonly columnSpec?: ChartSpec | undefined },
   _options: Record<string, never> = {},
 ): { readonly width: number; readonly props: object } {
-  const legacy = createTickFormatter({ format: columnSpec ? undefined : format });
+  const legacy = createTickFormatter({ format });
   const key = columnSpec ? chartValueAxisKey({ spec: columnSpec }) : undefined;
   const tickFormatter = (value: number) => key && columnSpec
     ? formatChartColumn({ spec: columnSpec, key, value }) ?? legacy(value)

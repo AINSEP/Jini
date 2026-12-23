@@ -39,28 +39,24 @@ function gifExtension(bytes: Buffer, start: number): { keep: boolean; end: numbe
   return { keep, end: subBlocksEnd(bytes, data + 11) };
 }
 
+function gifBlock(bytes: Buffer, start: number): { keep: boolean; end: number; image?: true } {
+  const type = bytes[start];
+  if (type === 0x2c) return { keep: true, end: imageEnd(bytes, start), image: true };
+  if (type === 0x21) return gifExtension(bytes, start);
+  return malformed();
+}
+
 export function stripGif(bytes: Buffer): Buffer {
   if (bytes.length < 13) return malformed();
   let start = 13 + colorTableLength(bytes[10]!);
   const chunks = [bytes.subarray(0, start)];
   let hasImage = false;
-  while (start < bytes.length) {
-    const type = bytes[start];
-    if (type === 0x3b) {
-      if (!hasImage || start + 1 !== bytes.length) return malformed();
-      return Buffer.concat([...chunks, bytes.subarray(start)]);
-    }
-    if (type === 0x2c) {
-      const end = imageEnd(bytes, start);
-      chunks.push(bytes.subarray(start, end));
-      start = end;
-      hasImage = true;
-      continue;
-    }
-    if (type !== 0x21) return malformed();
-    const { keep, end } = gifExtension(bytes, start);
+  while (start < bytes.length && bytes[start] !== 0x3b) {
+    const { keep, end, image } = gifBlock(bytes, start);
     if (keep) chunks.push(bytes.subarray(start, end));
+    if (image) hasImage = true;
     start = end;
   }
-  return malformed();
+  if (!hasImage || start + 1 !== bytes.length) return malformed();
+  return Buffer.concat([...chunks, bytes.subarray(start)]);
 }

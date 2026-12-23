@@ -34,7 +34,7 @@ describe('chart data-table fallback dashboard look', () => {
   it('injects the shared stylesheet next to the element and meets the dashboard contract', () => {
     const element = renderInto(spec);
     expect(document.head.querySelectorAll('style[data-jini-data-table-styles]')).toHaveLength(1);
-    const firstRow = element.querySelector('tbody tr')!;
+    const firstRow = element.querySelector<HTMLTableRowElement>('tbody tr')!;
     expectDashboardTable({
       frame: element,
       numericCell: firstRow.children[1],
@@ -89,6 +89,6 @@ it('validates and presents explicit date, currency and missing-value meanings', 
   expect(chartSpecPropsSchema.safeParse({ spec: {
     ...chart, columns: { cost: { meaning: { kind: 'currency', code: 'dollars' } } },
   } }).success).toBe(false);
-  const row = renderInto(chart).querySelector('tbody tr')!;
+  const row = renderInto(chart).querySelector<HTMLTableRowElement>('tbody tr')!;
   expect(Array.from(row.cells, cell => cell.textContent)).toEqual(['Feb 3, 2026', '-$12.50', '–']);
 });

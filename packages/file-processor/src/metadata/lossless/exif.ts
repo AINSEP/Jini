@@ -32,9 +32,7 @@ export function orientationOnly(bytes: Buffer): Buffer | undefined {
 }
 
 function readOrientation(tiff: Buffer): number | undefined {
-  if (tiff.length < 8) return malformed();
-  const order = tiff.toString('ascii', 0, 2);
-  if (order !== 'II' && order !== 'MM') return malformed();
+  const order = byteOrder(tiff);
   const short = (offset: number) => order === 'II' ? tiff.readUInt16LE(offset) : tiff.readUInt16BE(offset);
   const long = (offset: number) => order === 'II' ? tiff.readUInt32LE(offset) : tiff.readUInt32BE(offset);
   const offset = long(4);
@@ -49,6 +47,12 @@ function readOrientation(tiff: Buffer): number | undefined {
     orientation = orientationAt(at, short, long);
   }
   return orientation;
+}
+
+function byteOrder(tiff: Buffer): string {
+  const order = tiff.toString('ascii', 0, 2);
+  if (tiff.length < 8 || (order !== 'II' && order !== 'MM')) return malformed();
+  return order;
 }
 
 function orientationAt(offset: number, short: (offset: number) => number, long: (offset: number) => number): number {

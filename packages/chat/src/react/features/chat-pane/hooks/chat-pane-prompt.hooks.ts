@@ -254,7 +254,7 @@ function useGuardedPrompt({ options, state, controllers, composerState, recordAc
         context,
         folders: folders.length ? folders : undefined,
         acceptedInputs: inputs,
-        provenance: inputs ? undefined : provenance,
+        provenance: sentProvenance,
         continueAfterAssistantId,
         onAccepted: ({ inputs: acceptedInputs }: { inputs: AcceptedChatInput[] }) => {
           accepted = true;

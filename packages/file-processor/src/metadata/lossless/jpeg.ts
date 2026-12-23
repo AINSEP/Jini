@@ -56,33 +56,37 @@ function segmentEnd(bytes: Buffer, marker: number, after: number): number {
   return after + length;
 }
 
+function jpegSegment(bytes: Buffer, start: number) {
+  const { marker, after } = markerAt(bytes, start);
+  if (marker === EOI) return { marker, data: Buffer.alloc(0), end: after };
+  const end = segmentEnd(bytes, marker, after);
+  const data = bytes.subarray(after + 2, end);
+  return { marker, data, end: marker === SOS ? scanEnd(bytes, end) : end };
+}
+
+function jpegOutputSegment(marker: number, data: Buffer, buffer: Buffer, seen: { exif: boolean }): Buffer | undefined {
+  if (marker === APP1 && isExif(data)) {
+    if (seen.exif) return malformed();
+    seen.exif = true;
+    return jpegOrientation(data);
+  }
+  return keepSegment(marker, data) ? buffer : undefined;
+}
+
 export function stripJpeg(bytes: Buffer): Buffer {
   const chunks = [bytes.subarray(0, 2)];
-  let offset = 2;
-  let exifSeen = false;
+  const seen = { exif: false };
   let scanned = false;
-  while (offset < bytes.length) {
-    const { marker, after } = markerAt(bytes, offset);
+  for (let start = 2; start < bytes.length;) {
+    const { marker, data, end } = jpegSegment(bytes, start);
     if (marker === EOI) {
-      if (!scanned || after !== bytes.length) return malformed();
-      return Buffer.concat([...chunks, bytes.subarray(offset)]);
+      if (!scanned || end !== bytes.length) return malformed();
+      return Buffer.concat([...chunks, bytes.subarray(start)]);
     }
-    const end = segmentEnd(bytes, marker, after);
-    const data = bytes.subarray(after + 2, end);
-    if (marker === APP1 && isExif(data)) {
-      if (exifSeen) return malformed();
-      exifSeen = true;
-      const orientation = jpegOrientation(data);
-      if (orientation) chunks.push(orientation);
-    } else if (keepSegment(marker, data)) {
-      chunks.push(bytes.subarray(offset, end));
-    }
-    offset = end;
-    if (marker === SOS) {
-      scanned = true;
-      offset = scanEnd(bytes, end);
-      chunks.push(bytes.subarray(end, offset));
-    }
+    if (marker === SOS) scanned = true;
+    const segment = jpegOutputSegment(marker, data, bytes.subarray(start, end), seen);
+    if (segment) chunks.push(segment);
+    start = end;
   }
   return malformed();
 }

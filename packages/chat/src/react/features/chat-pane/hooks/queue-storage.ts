@@ -119,7 +119,8 @@ export function savedQueueId(input: Pick<QueuedChatInput, 'id' | 'storedId'>): s
 function queueEntry(input: QueuedChatInput, pending: Map<string, string[]>) {
   return {
     id: savedQueueId(input), text: input.text, count: input.secretRedaction?.count,
-    leadingCommandTyped: input.leadingCommandTyped, allTextOwn: input.allTextOwn,
+    ...(input.leadingCommandTyped === true ? { leadingCommandTyped: true } : {}),
+    ...(input.allTextOwn === true ? { allTextOwn: true } : {}),
     names: input.needsReattach ?? [...input.attachments.map(file => file.name),
       ...(input.folders ?? []).map(folder => folder.split(/[\\/]/).filter(Boolean).at(-1)),
       ...(pending.get(input.id) ?? [])],

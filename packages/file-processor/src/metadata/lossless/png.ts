@@ -35,26 +35,35 @@ function keepPngChunk(type: string): boolean {
   return false;
 }
 
+function pngOutputChunk(type: string, chunk: Buffer, seen: { exif: boolean }): Buffer | undefined {
+  if (type === 'eXIf') {
+    if (seen.exif) return malformed();
+    seen.exif = true;
+    return pngOrientation(chunk.subarray(8, -4));
+  }
+  return keepPngChunk(type) ? chunk : undefined;
+}
+
+function assertPngEnd({ size, end, hasPixels, length }: {
+  size: number; end: number; hasPixels: boolean; length: number;
+}): void {
+  if (size !== 0 || end !== length || !hasPixels) malformed();
+}
+
 export function stripPng(bytes: Buffer): Buffer {
   const chunks = [bytes.subarray(0, 8)];
-  let exifSeen = false;
+  const seen = { exif: false };
   let hasPixels = false;
   for (let start = 8; start < bytes.length;) {
     const { type, size, end } = pngChunk(bytes, start);
     if ((start === 8) !== (type === 'IHDR')) return malformed();
     if (type === 'IEND') {
-      if (size !== 0 || end !== bytes.length || !hasPixels) return malformed();
+      assertPngEnd({ size, end, hasPixels, length: bytes.length });
       return Buffer.concat([...chunks, bytes.subarray(start)]);
     }
     if (type === 'IDAT') hasPixels = true;
-    if (type === 'eXIf') {
-      if (exifSeen) return malformed();
-      exifSeen = true;
-      const orientation = pngOrientation(bytes.subarray(start + 8, end - 4));
-      if (orientation) chunks.push(orientation);
-    } else if (keepPngChunk(type)) {
-      chunks.push(bytes.subarray(start, end));
-    }
+    const chunk = pngOutputChunk(type, bytes.subarray(start, end), seen);
+    if (chunk) chunks.push(chunk);
     start = end;
   }
   return malformed();

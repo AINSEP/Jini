@@ -172,22 +172,35 @@ function withAxisCue({ mapped, slot }: { mapped: BarSeriesOption | LineSeriesOpt
   return { ...mapped, symbol: cue.symbol, symbolSize: 9, lineStyle: { type: cue.dash } } as LineSeriesOption;
 }
 
+function plotNumber(spec: ChartSpec, key: string, row: Record<string, ChartValue>): number | null {
+  const candidate = { value: chartColumnValue({ spec, key, value: row[key] }) };
+  return isFiniteNumber(candidate) ? candidate.value : null;
+}
+
+function scatterPoint(spec: ChartSpec, key: string, row: Record<string, ChartValue>): [number, number][] {
+  const x = plotNumber(spec, spec.categoryKey!, row);
+  const y = plotNumber(spec, key, row);
+  return x === null || y === null ? [] : [[x, y]];
+}
+
+function axisSeriesPresentation(spec: ChartSpec, series: ChartSpec['series'][number]) {
+  return {
+    name: series.label ?? series.key,
+    emphasis: NO_EMPHASIS,
+    ...seriesTooltip(spec, series.key, spec.axes?.y?.format ?? spec.format),
+    ...(series.color !== undefined ? { itemStyle: { color: series.color } } : {}),
+  };
+}
+
 /** One series on the axes. Missing or non-numeric cells are gaps (supports() admitted only numbers or null). */
 function axisSeries({ spec, index }: { spec: ChartSpec; index: number }): BarSeriesOption | LineSeriesOption | ScatterSeriesOption {
   const series = spec.series[index]!;
-  const shared = { name: series.label ?? series.key, emphasis: NO_EMPHASIS, ...seriesTooltip(spec, series.key, spec.axes?.y?.format ?? spec.format), ...(series.color !== undefined ? { itemStyle: { color: series.color } } : {}) };
+  const shared = axisSeriesPresentation(spec, series);
   if (spec.kind === 'scatter') {
-    const points = spec.data.flatMap((row): [number, number][] => {
-      const x = { value: chartColumnValue({ spec, key: spec.categoryKey!, value: row[spec.categoryKey!] }) };
-      const y = { value: chartColumnValue({ spec, key: series.key, value: row[series.key] }) };
-      return isFiniteNumber(x) && isFiniteNumber(y) ? [[x.value, y.value]] : [];
-    });
+    const points = spec.data.flatMap(row => scatterPoint(spec, series.key, row));
     return { ...shared, type: 'scatter', symbolSize: 10, data: points };
   }
-  const values = spec.data.map((row) => {
-    const candidate = { value: chartColumnValue({ spec, key: series.key, value: row[series.key] }) };
-    return isFiniteNumber(candidate) ? candidate.value : null;
-  });
+  const values = spec.data.map(row => plotNumber(spec, series.key, row));
   if (spec.kind === 'line' || spec.kind === 'area') {
     return { ...shared, type: 'line', symbol: 'circle', symbolSize: 6, data: values, ...(spec.kind === 'area' ? { areaStyle: { opacity: 0.2 } } : {}) };
   }
@@ -195,7 +208,7 @@ function axisSeries({ spec, index }: { spec: ChartSpec; index: number }): BarSer
 }
 
 function axisFormats(spec: ChartSpec): { x: NumberFormatter | undefined; y: NumberFormatter | undefined } {
-  const legacyY = spec.columns ? undefined : numberFormatter(spec.axes?.y?.format ?? spec.format);
+  const legacyY = numberFormatter(spec.axes?.y?.format ?? spec.format);
   const y = columnNumberFormatter(spec, chartValueAxisKey({ spec }), legacyY);
   const x = spec.kind === 'scatter'
     ? columnNumberFormatter(spec, spec.categoryKey, numberFormatter(spec.axes?.x?.format ?? spec.format))

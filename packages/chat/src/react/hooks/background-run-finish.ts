@@ -24,9 +24,10 @@ export function useBackgroundRunFinish({
   const observe = useCallback((conversationId: string | null, messages: ChatMessage[]) => {
     if (!conversationId || !latestPort.current) return;
     const last = messages.at(-1);
-    if (last?.role === 'assistant' && last.runId && isTerminalRunStatus({ status: last.runStatus })) {
-      if (tracked.get(last.runId)?.conversationId === conversationId) tracked.delete(last.runId);
-      settled.add(last.runId);
+    const finishedId = terminalRunId(last);
+    if (finishedId) {
+      if (tracked.get(finishedId)?.conversationId === conversationId) tracked.delete(finishedId);
+      settled.add(finishedId);
       return;
     }
     const runId = activeRunStub({ messages })?.runId;
@@ -73,4 +74,9 @@ export function useBackgroundRunFinish({
   }, [activeIdRef, enabled, settled, tracked]);
 
   return observe;
+}
+
+function terminalRunId(message: ChatMessage | undefined): string | undefined {
+  return message?.role === 'assistant' && isTerminalRunStatus({ status: message.runStatus })
+    ? message.runId : undefined;
 }

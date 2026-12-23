@@ -7,9 +7,10 @@ function commandAtStart(text: string): RegExpExecArray | null {
 export function draftProvenance(text: string, typed: string): ChatInputProvenance {
   const command = commandAtStart(text);
   const start = text.length - text.trimStart().length;
+  const end = text.trimEnd().length;
   return {
     leadingCommandTyped: command !== null && /^1+$/.test(typed.slice(start, command[0].length)),
-    allTextOwn: text.length > 0 && typed.length === text.length && !typed.includes('0'),
+    allTextOwn: end > start && typed.length === text.length && !typed.slice(start, end).includes('0'),
   };
 }
 

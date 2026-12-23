@@ -1,3 +1,4 @@
+import { declinedConfirmationResult } from "../approval.js";
 import { adaptLegacyAuthorize, ForbiddenError as PermissionDeniedError, requireToolPermission } from "../tool-permissions.js";
 import { ToolInputError, type ToolExecutionContext, type ToolExecutionOptions, type ToolHandler } from "../tool-registry.js";
 import type { JsonValue } from "../primitives/index.js";
@@ -212,10 +213,16 @@ async function confirmProtectedWrite(deps: SettingsToolDeps, request: WriteReque
   const confirmed = await deps.confirmWrite({ ctx, toolId, namespace: definition.namespace, key: definition.key, scope: target.scope, previous: structuredClone(previous), expectedRevisionSeq: layer === null ? 0 : layer.seq, ...(isSet ? { value: structuredClone(target.value!) } : {}), reason: rule.reason }, options);
   if (confirmed === false) return false;
   if (confirmed !== true) throw new ToolInputError({ message: `${toolId}: the human did not confirm the change. Nothing was changed.` });
-  const current = await resolveTarget(deps, target, isSet);
+  await assertConfirmationCurrent(deps, request, prepared);
+  return true;
+}
+
+async function assertConfirmationCurrent(deps: SettingsToolDeps, request: WriteRequest, prepared: PreparedWrite): Promise<void> {
+  const { target, toolId, ctx } = request;
+  const { definition, layer } = prepared;
+  const current = await resolveTarget(deps, target, toolId === "settings_set_value");
   const currentLayer = await readLayer(deps, target, current.settingId, ctx.principal.id);
   if (current.settingId !== definition.settingId || current.version !== definition.version || currentLayer?.seq !== layer?.seq) throw new ToolInputError({ message: `${toolId}: this setting changed while the confirmation card was open. Read it again and request a new confirmation. Nothing was changed by this call.` });
-  return true;
 }
 
 /** The service write itself; `write-service.ts` rechecks authorization inside its transaction. */
@@ -257,7 +264,7 @@ export function buildSettingsValueWriteHandler({ deps, toolId }: { deps: Setting
       assertRunActive(ctx, toolId);
       if (prepared.rule && !await confirmProtectedWrite(deps, request, { ...prepared, rule: prepared.rule }, options)) {
         // Saved approval cards use the standard cancellation marker to display the person's answer.
-        return { executed: false, cancelled: true, note: "The user cancelled. Nothing was changed." };
+        return { executed: false, ...declinedConfirmationResult() };
       }
       assertRunActive(ctx, toolId);
       return await applyWrite(deps, request, prepared);

@@ -95,10 +95,15 @@ it('keeps a typed command distinct from pasted text through queue storage and a 
   await act(() => first.result.current.send());
   act(() => first.result.current.composer.typeDraft!('follow up'));
   await act(() => first.result.current.send());
-  expect(JSON.parse(slot.get('provenance')!)[0]).toMatchObject({ leadingCommandTyped: true, allTextOwn: false });
+  const saved = slot.get('provenance')!;
+  expect(JSON.parse(saved)[0]).toMatchObject({ leadingCommandTyped: true });
+  await act(async () => transport.finish());
+  expect(contexts.at(-1)).toMatchObject({ prompt: '/review reference\n\nfollow up', leadingCommandTyped: true, allTextOwn: false });
   first.unmount();
 
+  slot.set('provenance', saved);
   const next = open();
-  await act(async () => {});
-  expect(contexts.at(-1)).toMatchObject({ leadingCommandTyped: true, allTextOwn: false });
+  const queued = next.result.current.queuedMessages[0]!;
+  await act(() => next.result.current.sendQueuedMessageNow({ id: queued.id }));
+  expect(contexts.at(-1)).toMatchObject({ prompt: '/review reference', leadingCommandTyped: true, allTextOwn: false });
 });

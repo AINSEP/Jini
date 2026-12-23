@@ -100,9 +100,16 @@ export function chartColumnValue({ spec, key, value }: {
   if (!column) return value;
   if (value == null) return column.missing === 'zero' ? 0 : null;
   if (column.meaning?.kind !== 'date') return value;
+  return chartDate(value);
+}
+
+function chartDate(value: ChartValue): number | null {
   if (typeof value === 'number') return Number.isFinite(new Date(value).getTime()) ? value : null;
   // Restrict text to ISO dates or timestamps with a timezone for deterministic charts.
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}(?:T.+(?:Z|[+-]\d{2}:\d{2}))?$/.test(value)) return null;
+  const day = value.slice(0, 10);
+  const midnight = new Date(`${day}T00:00:00Z`);
+  if (!Number.isFinite(midnight.getTime()) || !midnight.toISOString().startsWith(day)) return null;
   const timestamp = Date.parse(value);
   return Number.isFinite(timestamp) ? timestamp : null;
 }
@@ -132,10 +139,18 @@ export function formatChartColumn({ spec, key, value }: {
   const cell = chartColumnValue({ spec, key, value });
   if (cell == null) return '–';
   if (!column.meaning && value != null) return undefined;
-  const format = (key === spec.categoryKey ? spec.axes?.x?.format : spec.axes?.y?.format) ?? spec.format;
+  return formatColumnCell(cell, column.meaning, chartColumnFormat(spec, key));
+}
+
+function chartColumnFormat(spec: ChartSpec, key: string): ChartFormat | undefined {
+  const axis = key === spec.categoryKey ? spec.axes?.x : spec.axes?.y;
+  return axis?.format ?? spec.format;
+}
+
+function formatColumnCell(cell: ChartValue, meaning: ChartColumnMeaning | undefined, format: ChartFormat | undefined): string | undefined {
   if (typeof cell !== 'number') return typeof cell === 'string' ? cell : undefined;
   try {
-    return formatNumberOrDate(cell, column.meaning, format);
+    return formatNumberOrDate(cell, meaning, format);
   } catch {
     // Saved specs may come from external hosts without validation.
     return String(cell);
@@ -146,16 +161,20 @@ function formatNumberOrDate(value: number, meaning: ChartColumnMeaning | undefin
   if (meaning?.kind === 'date') {
     return new Intl.DateTimeFormat(format?.locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(value);
   }
+  const options = selectNumberOptions(meaning, format);
+  const scaled = meaning?.kind === 'percent' && meaning.scale === 'whole' ? value / 100 : value;
+  return new Intl.NumberFormat(format?.locale, options).format(scaled);
+}
+
+function selectNumberOptions(meaning: ChartColumnMeaning | undefined, format: ChartFormat | undefined): Intl.NumberFormatOptions {
+  const { notation, precision, style } = format ?? {};
   const options: Intl.NumberFormatOptions = {
-    ...(format?.notation !== undefined ? { notation: format.notation } : {}),
-    ...(format?.precision !== undefined ? { maximumFractionDigits: format.precision } : {}),
+    ...(notation !== undefined ? { notation } : {}),
+    ...(precision !== undefined ? { maximumFractionDigits: precision } : {}),
   };
-  if (meaning?.kind === 'currency') {
-    return new Intl.NumberFormat(format?.locale, { ...options, style: 'currency', currency: meaning.code }).format(value);
+  if (meaning?.kind === 'currency') return { ...options, style: 'currency', currency: meaning.code };
+  if ((meaning?.kind ?? style) === 'percent') {
+    return { maximumFractionDigits: 2, ...options, style: 'percent' };
   }
-  if (meaning?.kind === 'percent') {
-    return new Intl.NumberFormat(format?.locale, { maximumFractionDigits: 2, ...options, style: 'percent' })
-      .format(meaning.scale === 'whole' ? value / 100 : value);
-  }
-  return new Intl.NumberFormat(format?.locale, options).format(value);
+  return options;
 }

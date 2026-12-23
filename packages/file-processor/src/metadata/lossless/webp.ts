@@ -28,30 +28,35 @@ function sanitizedFlags(chunk: Buffer, hasOrientation: boolean): Buffer {
   return output;
 }
 
+interface WebpMetadata { extended: boolean; exifSeen: boolean; orientation: boolean }
+
+function webpOutputChunk(bytes: Buffer, start: number, chunk: ReturnType<typeof webpChunk>, metadata: WebpMetadata): Buffer | undefined {
+  const { type, size, end } = chunk;
+  if (type === 'VP8X') {
+    if (start !== 12 || size !== 10) return malformed();
+    metadata.extended = true;
+  }
+  if (type === 'EXIF') {
+    if (!metadata.extended || metadata.exifSeen) return malformed();
+    metadata.exifSeen = true;
+    const orientation = webpOrientation(bytes.subarray(start + 8, start + 8 + size));
+    metadata.orientation = orientation !== undefined;
+    return orientation;
+  }
+  return renderingChunks.some(chunk => chunk === type) ? bytes.subarray(start, end) : undefined;
+}
+
 export function stripWebp(bytes: Buffer): Buffer {
   if (bytes.length < 12 || bytes.readUInt32LE(4) !== bytes.length - 8) return malformed();
-  const header = Buffer.from(bytes.subarray(0, 12));
-  const chunks: Buffer[] = [header];
-  let extended = -1;
-  let exifSeen = false;
-  let orientation: Buffer | undefined;
+  const chunks: Buffer[] = [bytes.subarray(0, 12)];
+  const metadata: WebpMetadata = { extended: false, exifSeen: false, orientation: false };
   for (let start = 12; start < bytes.length;) {
-    const { type, size, end } = webpChunk(bytes, start);
-    if (type === 'VP8X') {
-      if (start !== 12 || size !== 10) return malformed();
-      extended = chunks.length;
-    }
-    if (type === 'EXIF') {
-      if (extended < 0 || exifSeen) return malformed();
-      exifSeen = true;
-      orientation = webpOrientation(bytes.subarray(start + 8, start + 8 + size));
-      if (orientation) chunks.push(orientation);
-    } else if (renderingChunks.some(chunk => chunk === type)) {
-      chunks.push(bytes.subarray(start, end));
-    }
-    start = end;
+    const chunk = webpChunk(bytes, start);
+    const output = webpOutputChunk(bytes, start, chunk, metadata);
+    if (output) chunks.push(output);
+    start = chunk.end;
   }
-  if (extended >= 0) chunks[extended] = sanitizedFlags(chunks[extended]!, !!orientation);
+  if (metadata.extended) chunks[1] = sanitizedFlags(chunks[1]!, metadata.orientation);
   const output = Buffer.concat(chunks);
   output.writeUInt32LE(output.length - 8, 4);
   return output;
