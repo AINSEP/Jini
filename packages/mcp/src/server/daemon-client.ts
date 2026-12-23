@@ -236,7 +236,12 @@ function readDaemonConflict(
 
 function daemonCommandRecovery({ resp, code, details }: { resp: Response; code: string | undefined; details: unknown }) {
   if (resp.status !== 400 || code !== 'BAD_REQUEST' || resp.redirected) return undefined;
-  return readCommandInputRecovery({ value: details });
+  const recovery = readCommandInputRecovery({ value: details });
+  if (recovery === undefined) return undefined;
+  // The recovery reader preserves extra properties. Identifiers only enter through the
+  // authenticated and redacted field above, including when both kinds of details are present.
+  const { recordIds: _recordIds, ...publicRecovery } = recovery as CommandInputRecovery & { recordIds?: unknown };
+  return publicRecovery;
 }
 
 function matchesIncidentStatus({ status, code }: { status: number; code: string }): boolean {
