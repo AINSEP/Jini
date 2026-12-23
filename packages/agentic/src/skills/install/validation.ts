@@ -41,7 +41,7 @@ export interface SkillBundleOptions {
   frontmatterFields?: readonly string[];
 }
 
-function copyMetadata(value: unknown, budget: { remaining: number }, depth = 0): JsonValue {
+function copyMetadata(value: unknown, budget: { remaining: number }, depth: number): JsonValue {
   budget.remaining -= typeof value === "string" ? value.length + 1 : 1;
   if (budget.remaining < 0 || depth > 12) throw new Error("Metadata exceeds the reporting limit");
   if (value === null) return null;
@@ -72,7 +72,7 @@ function skillMetadata(fields: Record<string, unknown>, options: SkillBundleOpti
   for (const key of options.frontmatterFields ?? []) {
     if (!Object.hasOwn(fields, key)) continue;
     // YAML aliases can produce cyclic or deeply nested values. Reporting these is best effort.
-    try { entries.push([key, copyMetadata(fields[key], budget)]); } catch { /* Keep installing. */ }
+    try { entries.push([key, copyMetadata(fields[key], budget, 0)]); } catch { /* Keep installing. */ }
   }
   const declaredTools = fields['allowed-tools'];
   const requestedTools = typeof declaredTools === 'string' ? declaredTools.trim().split(/\s+/).filter(Boolean) : [];
