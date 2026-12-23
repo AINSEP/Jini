@@ -39,7 +39,7 @@ import type { Logger } from '@jini-ai/core/primitives';
  * `runCancelRoute`).
  */
 import { randomUUID } from 'node:crypto';
-import { createApiError, readDelegatedOperationReceipt, type DelegatedOperationReceipt } from '@jini-ai/protocol';
+import { createApiError, isTerminalRunState, readDelegatedOperationReceipt, type DelegatedOperationReceipt } from '@jini-ai/protocol';
 import { batchOutcomeFor, CommandInvocationError, ToolInputError, type InvocationKey, type Principal, type ToolRegistry } from '@jini-ai/core';
 import { createDelegatedToolBridge, type RunLifecycle, type ToolExecutionResult, type ToolExecutor } from '../index.js';
 import type { DaemonRouteHost } from './route-host.js';
@@ -138,6 +138,12 @@ export interface DelegatedToolsHttpDeps {
    * deadline. A throw is contained; absent facts remain unknown. No calls on the success path.
    */
   readonly recoverInterruptedTool?: (required: { principal: Principal; runId: string; toolId: string; result: ToolExecutionResult }) => Promise<string | undefined>;
+  /**
+   * Redacts {@link recoverInterruptedTool}'s facts for a call that Stop (or the end of the run) cancelled.
+   * That is not a fault, so the answer does not go through {@link describeInternalError}, which records one.
+   * Omitted, the describer's words are used when there is a describer; otherwise the facts stay off the wire.
+   */
+  readonly redactRecoveryMessage?: (required: { text: string }) => string;
   readonly lifecycle: RunLifecycle;
   readonly toolExecutor: ToolExecutor;
   /** Host-owned: resolves the `Principal` a given delegated-tool-call request executes as. Mandatory — see module doc; there is no safe default identity this package could assume on a host's behalf. */
@@ -253,6 +259,9 @@ const DELEGATED_TOOL_FAULT_MESSAGE = 'The tool could not run because of a server
 
 /** The fixed words logged when the describer throws: never its error, which may carry what it exists to hide. */
 const DESCRIBER_BREACH_WARNING = '[@jini-ai/daemon] describeInternalError threw; the delegated route answered with its fallback words.';
+
+/** Read by the model: the call did not finish on purpose, but it may already have changed something. */
+const STOPPED_RUN_MESSAGE = 'The run was stopped before this tool call finished. Check the current state before repeating it.';
 
 /** One fixed warning through the host's logger. No console fallback: a global sink would bypass the host's scoped logger. */
 function warnDescriberBreach(deps: DelegatedToolsHttpDeps): void {
@@ -390,7 +399,8 @@ function delegatedDenial(result: ToolExecutionResult & { status: 'denied' | 'con
  * `denied`/`confirmation-denied` → `403 TOOL_OPERATION_DENIED`, `timed-out`/`cancelled` → a
  * SEC-005-redacted `500 INTERNAL_ERROR` (the real status/error goes to the injected `reportInternalError`, never the
  * wire — unless the host supplies `deps.describeInternalError`, whose text then replaces the generic
- * message on every redacted 500 below).
+ * message on every redacted 500 below). A `cancelled` result caused by Stop or by the run ending never
+ * reaches this function: see {@link stoppedRunResult}.
  *
  * `failed` is mapped by `result.errorKind`. A typed permission refusal is `403 FORBIDDEN` and
  * carries the required permission when available. `'validation'` means the CALLER's
@@ -424,6 +434,39 @@ function toolExecutionResultToApiResult(
     // Every status is handled; adding one must add its mapping above.
     default: return result.status satisfies never;
   }
+}
+
+/** Whether the whole run was stopped or has ended, not only this one call. Right after Stop the run
+ * is usually not terminal yet, so a pending cancel request counts too. */
+async function isRunStopped({ lifecycle, runId }: { readonly lifecycle: RunLifecycle; readonly runId: string }): Promise<boolean> {
+  const run = await lifecycle.get({ runId });
+  if (run === undefined || isTerminalRunState({ state: run.state })) return true;
+  let requested = false;
+  // A request made before this subscription is replayed at once, so subscribing and leaving reads it.
+  lifecycle.onCancelRequested({ runId, listener: () => { requested = true; } })();
+  return requested;
+}
+
+/** Recovery facts are host data: only words that passed the host's redaction may reach the wire. */
+function redactedRecoveryFacts(deps: DelegatedToolsHttpDeps, context: DelegatedToolsInternalErrorContext & { readonly recoveryMessage: string }): string | undefined {
+  if (deps.redactRecoveryMessage !== undefined) return deps.redactRecoveryMessage({ text: context.recoveryMessage });
+  return describeSafely(deps, context)?.message;
+}
+
+/**
+ * A cancellation caused by Stop, or by the run ending, is expected and not a server fault: no incident,
+ * and a `409` that the tool server passes on as a plain refusal. Every other result, including a
+ * cancellation while the run goes on, returns `undefined` and keeps its usual mapping.
+ */
+async function stoppedRunResult(
+  deps: DelegatedToolsHttpDeps,
+  { runId, toolId, result, recoveryMessage }: { readonly runId: string; readonly toolId: string; readonly result: ToolExecutionResult; readonly recoveryMessage: string | undefined },
+): Promise<Result<DelegatedToolExecuteResponse> | undefined> {
+  if (result.status !== 'cancelled' || !(await isRunStopped({ lifecycle: deps.lifecycle, runId }))) return undefined;
+  const facts = recoveryMessage
+    ? redactedRecoveryFacts(deps, { source: 'delegated-tool-execute', error: result.status, runId, toolId, recoveryMessage, status: result.status, ...stampedIdOf(result) })
+    : undefined;
+  return err({ error: createApiError({ code: 'CONFLICT', message: facts ? `${STOPPED_RUN_MESSAGE} ${facts}` : STOPPED_RUN_MESSAGE }) });
 }
 
 /** Existing domain adapters put their reviewed conflict code first in a ToolInputError. */
@@ -503,7 +546,8 @@ async function toolExecutionResultWithRecovery(deps: DelegatedToolsHttpDeps, req
       deps.reportInternalError({ report: { source: 'delegated-tool-recovery', error, runId }, logSource: step, message: 'The tool outcome could not be checked.' });
     } });
   }
-  return toolExecutionResultToApiResult(deps, { runId, toolId, result, ...(recoveryMessage ? { recoveryMessage } : {}) });
+  return (await stoppedRunResult(deps, { runId, toolId, result, recoveryMessage }))
+    ?? toolExecutionResultToApiResult(deps, { runId, toolId, result, ...(recoveryMessage ? { recoveryMessage } : {}) });
 }
 
 function deniedOperation(result: ToolExecutionResult & { status: 'denied' | 'confirmation-denied' }, operationId: string) {

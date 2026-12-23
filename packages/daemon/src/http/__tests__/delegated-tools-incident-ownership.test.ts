@@ -7,7 +7,9 @@ import { createDaemonRunServices } from '../../run-services.js';
 import { createInMemoryEventLog, createRunLifecycle, createToolExecutor, type ToolExecutionResult, type ToolExecutor } from '../../index.js';
 import { delegatedToolErrorDisclosure } from '../../tool-recovery/redaction.js';
 import { withToolCallObservability } from '../../tool-recovery/observability.js';
-import { delegatedToolExecuteRoute, type DelegatedToolsHttpDeps } from '../delegated-tools.js';
+import { delegatedToolExecuteRoute, delegatedToolRoutes, type DelegatedToolsHttpDeps } from '../delegated-tools.js';
+import { createRouteTestErrors, fakeDaemonRouteHost } from './fakes/route-host.js';
+import { serveRoutes } from './fakes/serve-routes.js';
 
 const PRINCIPAL: Principal = { id: 'test-principal' };
 const IDS = ['ERR-0001-0000-0000-0000', 'ERR-0002-0000-0000-0000', 'ERR-0003-0000-0000-0000'];
@@ -141,4 +143,74 @@ it('uses the default run services incident for a delegated failure without recor
   expect(result).toEqual({ ok: false, error: { code: 'INTERNAL_ERROR', message: `${GENERIC} (error ${IDS[0]})`, requestId: IDS[0] } });
   expect(handler).toHaveBeenCalledOnce();
   expect(rec.reports.map(report => report.context.incidentId)).toEqual(IDS.slice(0, 1));
+});
+
+describe('delegated tool route: a call cancelled because the run stopped', () => {
+  const STOPPED = 'The run was stopped before this tool call finished. Check the current state before repeating it.';
+  const cancelled: ToolExecutionResult = { executionId: 'x', status: 'cancelled' };
+
+  /** A run whose tool call comes back cancelled after `stop` has acted on the run. */
+  function stopping(
+    { stop }: { stop: (required: { lifecycle: ReturnType<typeof createRunLifecycle>; runId: string }) => Promise<unknown> },
+    overrides: Partial<DelegatedToolsHttpDeps> = {},
+  ) {
+    const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+    let runId = '';
+    const inner = executorDoing(async () => { await stop({ lifecycle, runId }); return cancelled; });
+    const rec = createRecordingReporter({ ids: IDS, iso: '2026-12-22T00:00:00.000Z' });
+    const deps: DelegatedToolsHttpDeps = {
+      lifecycle,
+      toolExecutor: withToolCallObservability({ inner, reporter: rec.reporter }, {}),
+      resolvePrincipal: () => PRINCIPAL,
+      reportInternalError: createReporterRouteInternalError({ reporter: rec.reporter }),
+      ...delegatedToolErrorDisclosure({ reporter: rec.reporter, redactSecretShapes: ({ text }) => ({ text: text.replaceAll('private-value', '[redacted]'), redactions: 0 }) }),
+      ...overrides,
+    };
+    const call = async () => {
+      const { run } = await lifecycle.start({ contextRef: 'ctx-stop' });
+      runId = run.id;
+      return delegatedToolExecuteRoute.handle({ input: { runId, toolUseId: 'tu-1', toolId: 'slow', input: {} }, deps });
+    };
+    return { rec, call };
+  }
+
+  const requestStop = ({ lifecycle, runId }: { lifecycle: ReturnType<typeof createRunLifecycle>; runId: string }) => lifecycle.cancel({ runId });
+  const endRun = ({ lifecycle, runId }: { lifecycle: ReturnType<typeof createRunLifecycle>; runId: string }) =>
+    lifecycle.finish({ runId, status: 'succeeded', code: 0, signal: null, resumable: false });
+
+  it.each([['Stop was pressed', requestStop], ['the run ended', endRun]])('answers a 409 and records nothing when %s', async (_name, stop) => {
+    const { rec, call } = stopping({ stop });
+    const result = await call();
+    expect(result).toEqual({ ok: false, error: { code: 'CONFLICT', message: STOPPED } });
+    expect(rec.entries).toHaveLength(0);
+    expect(rec.reports).toHaveLength(0);
+  });
+
+  it('still returns the recovery facts, redacted', async () => {
+    const recoverInterruptedTool = vi.fn(async () => 'Record r-1 may have been saved (private-value).');
+    const { rec, call } = stopping({ stop: requestStop }, { recoverInterruptedTool });
+    await expect(call()).resolves.toEqual({ ok: false, error: { code: 'CONFLICT', message: `${STOPPED} Record r-1 may have been saved ([redacted]).` } });
+    expect(recoverInterruptedTool).toHaveBeenCalledOnce();
+    expect(rec.reports).toHaveLength(0);
+  });
+});
+
+it('records one incident, not two, for a fault answered through the mounted route', async () => {
+  const { errors, reporter, reports, reportInternalError } = createRouteTestErrors();
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  const { run } = await lifecycle.start({ contextRef: 'ctx-mounted' });
+  const deps: DelegatedToolsHttpDeps = {
+    lifecycle,
+    reportInternalError,
+    toolExecutor: executorDoing(async () => ({ executionId: 'x', status: 'timed-out' })),
+    resolvePrincipal: () => PRINCIPAL,
+    ...delegatedToolErrorDisclosure({ reporter, redactSecretShapes: ({ text }) => ({ text, redactions: 0 }) }),
+  };
+  const host = fakeDaemonRouteHost();
+  const serve = serveRoutes({ routes: delegatedToolRoutes({ deps, host: { ...host, context: { ...host.context, errors } } }) });
+  const response = await serve(new Request('http://local/api/delegated-tool-calls', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ runId: run.id, toolUseId: 'tu-1', toolId: 'slow' }),
+  }));
+  expect(response.status).toBe(500);
+  expect(reports).toHaveLength(1);
 });
