@@ -85,21 +85,33 @@ export function visibleRange({ date, view, timeZone, locale, weekStart = localeW
   return { days, range: { start, end, timeZone } };
 }
 
+// The exclusive dates that cover the typed times. The times are kept on the form for the way back.
+function wholeDays(form, { start, end }) {
+  const day = start.slice(0, 10);
+  const last = end.slice(0, 10);
+  form.dataset.startTime = start.slice(10);
+  form.dataset.endTime = end.slice(10);
+  if (last > day && end.slice(11) === '00:00') return [day, last];
+  return [day, shiftDate({ date: last > day ? last : day, days: 1 })];
+}
+
+function timedSpan(form, { start, end }) {
+  const day = start.slice(0, 10);
+  const past = end.slice(0, 10);
+  const startTime = form.dataset.startTime || 'T09:00';
+  const endTime = form.dataset.endTime || 'T10:00';
+  // An end at midnight is already the exclusive date.
+  const last = past > day && endTime !== 'T00:00' ? shiftDate({ date: past, days: -1 }) : past;
+  return [day + startTime, (last > day ? last : day) + endTime];
+}
+
 export function toggleAllDay({ form }) {
   const { allDay, start, end } = form.elements;
-  const day = start.value.slice(0, 10);
-  const last = end.value.slice(0, 10);
-  const midnight = end.value.slice(11) === '00:00';
+  // Changing an input's type clears it, so read both values first.
+  const typed = { start: start.value, end: end.value };
   start.type = end.type = allDay.checked ? 'date' : 'datetime-local';
-  if (!day) return;
-  const inclusive = last > day ? last : day;
-  if (allDay.checked) {
-    start.value = day;
-    end.value = last > day && midnight ? last : shiftDate({ date: inclusive, days: 1 });
-  } else {
-    start.value = day + 'T09:00';
-    end.value = (last > day ? shiftDate({ date: last, days: -1 }) : day) + 'T10:00';
-  }
+  if (!typed.start) return;
+  [start.value, end.value] = (allDay.checked ? wholeDays : timedSpan)(form, typed);
 }
 
 export function readDraft({ form, timeZone }) {

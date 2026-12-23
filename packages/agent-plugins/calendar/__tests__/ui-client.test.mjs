@@ -120,6 +120,22 @@ test('the editor defaults to one hour, rejects bad spans, and saves exclusive al
   });
 });
 
+test('switching all day on and off again brings the typed times back', async (t) => {
+  const { find, action } = await mount(t);
+  action('new').click();
+  const { start, end, allDay } = find('form').elements;
+  for (const times of [
+    ['2026-03-03T14:30', '2026-03-03T15:15'],
+    ['2026-03-03T22:00', '2026-03-04T02:00'],
+    ['2026-03-03T22:00', '2026-03-04T00:00'],
+  ]) {
+    [start.value, end.value] = times;
+    allDay.click();
+    allDay.click();
+    assert.deepEqual([start.value, end.value], times);
+  }
+});
+
 test('server text is inert and a stale edit leaves the draft intact', async (t) => {
   const { action, calls, find, fire } = await mount(t, (name) =>
     name === 'calendar_list_events' ? { events: [item] } : { error: 'CHANGED' });
