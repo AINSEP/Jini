@@ -22,7 +22,7 @@ function useHighlight({ value, highlighter, language, scheme }: CodeEditorProps)
     value: string; language: string; highlighter: CodeHighlighter; scheme: ColorScheme | undefined; lines: string[];
   }>();
   useEffect(() => {
-    if (!highlighter || !language) return;
+    if (!highlighter || !language) return undefined;
     let active = true;
     const request = { code: value, lang: language };
     async function highlightLines(engine: CodeHighlighter, lang: string) {
@@ -39,6 +39,7 @@ function useHighlight({ value, highlighter, language, scheme }: CodeEditorProps)
   }, [value, highlighter, language, scheme]);
   if (result?.value === value && result.language === language &&
       result.highlighter === highlighter && result.scheme === scheme) return result.lines;
+  return undefined;
 }
 
 function useEditorViewport() {
@@ -55,7 +56,7 @@ function useEditorViewport() {
   }, []);
   useLayoutEffect(sync);
   useEffect(() => {
-    if (!input.current || typeof ResizeObserver === 'undefined') return;
+    if (!input.current || typeof ResizeObserver === 'undefined') return undefined;
     const observer = new ResizeObserver(sync);
     observer.observe(input.current);
     return () => observer.disconnect();

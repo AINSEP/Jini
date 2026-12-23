@@ -171,17 +171,17 @@ function appendEqualContext(output: (DiffRow | FoldedDiffRun)[], rows: DiffRow[]
 
 /** Align numbered lines, optionally folding context or emitting one row per changed line. */
 export function fileDiff(before: string | null, after: string | null, options?: FileDiffOptions & { contextLines?: undefined }): FileDiffResult;
-export function fileDiff(before: string | null, after: string | null, options: FileDiffOptions): FileDiffResult<DiffRow | FoldedDiffRun>;
+export function fileDiff(before: string | null, after: string | null, options?: FileDiffOptions): FileDiffResult<DiffRow | FoldedDiffRun>;
 export function fileDiff(before: string | null, after: string | null, options: FileDiffOptions = {}): FileDiffResult<DiffRow | FoldedDiffRun> {
   const result = alignFiles(before, after);
   const context = options.contextLines === undefined ? Infinity : Math.max(0, Math.floor(options.contextLines));
-  if (result.bounded) return result;
-  return { ...result, rows: formatRows(result.rows, context, options.layout === 'unified') };
+  const unified = options.layout === 'unified';
+  if (result.bounded || (!Number.isFinite(context) && !unified)) return result;
+  return { ...result, rows: formatRows(result.rows, context, unified) };
 }
 
 function formatRows(rows: DiffRow[], context: number, unified: boolean): (DiffRow | FoldedDiffRun)[] {
   const fold = Number.isFinite(context);
-  if (!fold && !unified) return rows;
   const output: (DiffRow | FoldedDiffRun)[] = [];
   for (let start = 0; start < rows.length;) {
     const changed = rows[start]!.changed;

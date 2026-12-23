@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import type { AgentHandleOptions, AgentHandleProps } from "@jini-ai/core/agent-handles";
-
 import type { PublishHistoryEntry } from "../site/static-publish/publish-history.js";
 
 export type HistoryTabRun = Pick<PublishHistoryEntry,
@@ -50,19 +49,27 @@ function HistoryRun({ run, text }: { run: HistoryTabRun; text: (key: string) => 
 
 function SuppliedHistory({ runs, loading, error, classes, text }: HistoryTabProps & { text: (key: string) => string }) {
   const ordered = runs?.toSorted((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+  let content: ReactNode;
+  if (error) {
+    content = <p role="alert" className={classes.body}>{error}</p>;
+  } else if (loading) {
+    content = <p role="status" className={classes.body}>{text("Loading publishing history…")}</p>;
+  } else if (ordered?.length) {
+    content = (
+      <ol>
+        {ordered.map((run, index) => (
+          <HistoryRun key={JSON.stringify([run.kind, run.target, run.projectName, run.publishedAt, index])} run={run} text={text} />
+        ))}
+      </ol>
+    );
+  } else {
+    content = <p className={classes.body}>{text("No deploys yet")}</p>;
+  }
   return (
     <div className={classes.tab}>
       <div className={classes.card}>
         <h2 className={classes.title}>{text("Publishing history")}</h2>
-        {error ? <p role="alert" className={classes.body}>{error}</p>
-          : loading ? <p role="status" className={classes.body}>{text("Loading publishing history…")}</p>
-          : ordered?.length ? (
-            <ol>
-              {ordered.map((run, index) => (
-                <HistoryRun key={JSON.stringify([run.kind, run.target, run.projectName, run.publishedAt, index])} run={run} text={text} />
-              ))}
-            </ol>
-          ) : <p className={classes.body}>{text("No deploys yet")}</p>}
+        {content}
       </div>
     </div>
   );
