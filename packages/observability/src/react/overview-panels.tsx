@@ -5,7 +5,8 @@ import type { ObservabilityCardProps, ObservabilityPageData, ObservabilityRows }
 import { errorColumns, slowestColumns } from './columns.js';
 import { ErrorList } from './error-panels.js';
 import { ENOUGH_SAMPLES } from './model.js';
-import { Failure, RowList, columnContext, timeQuery, type Context } from './row-list.js';
+import { Failure, columnContext, timeQuery, type Context } from './row-list.js';
+import { TimingList } from './timing-examples.js';
 import { useRead, type ReadHooked } from './use-read.js';
 
 const LISTED = 5;
@@ -108,7 +109,7 @@ export function Slowest(context: Context & ReadHooked) {
   return (
     <>
       <Heading text="Slowest operations" translate={context.slots.translate} />
-      <RowList state={state} context={context} specs={slowestColumns(columnContext(context))} rowKey={row => `${row.kind}/${row.name}`}
+      <TimingList state={state} context={context} specs={slowestColumns(columnContext(context))}
         text={{ caption: 'Slowest operations', empty: `Nothing was called ${ENOUGH_SAMPLES} times in this time range.` }} />
     </>
   );
