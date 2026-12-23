@@ -151,17 +151,17 @@ const LIMITS = {
 
 const SHA256_HEX_PATTERN = /^[a-f0-9]{64}$/;
 
-/** Publisher ids are metadata, never filesystem segments. The workspace identity lock
- * serializes installs under different local names competing for one qualified id.
- * @complexity O(d) manifest reads for d installed revisions; no executable imports. */
-async function assertIdentityAvailable({ ports, workspaceRoot, candidate }: {
+type InstalledIdentity = Parameters<typeof assertPluginIdentityAvailable>[0]["installed"][number];
+
+/** Read every installed revision while holding the workspace identity lock. */
+async function readInstalledIdentities({ ports, workspaceRoot }: {
   ports: AgentPluginLifecyclePorts;
   workspaceRoot: string;
-  candidate: InstalledAgentPlugin;
-}): Promise<void> {
+}): Promise<InstalledIdentity[]> {
   // Installed roots are canonical paths; compare against the same root even when the host
   // supplied an OS alias (macOS /var -> /private/var). Containment still rejects escaped links.
   workspaceRoot = await ports.filesystem.realpath(workspaceRoot);
+  const installed: InstalledIdentity[] = [];
   for (const root of await listInstalledPackageRoots({ ports, workspaceRoot })) {
     const manifestPath = path.join(root.packageRoot, 'plugin.json');
     await createPersistentStateModule(ports).assertOwnedPath({ workspaceRoot, entryPath: path.relative(workspaceRoot, manifestPath) });
@@ -175,11 +175,13 @@ async function assertIdentityAvailable({ ports, workspaceRoot, candidate }: {
       ports.onEvent?.({ event: 'agent-plugin-identity-warning', message: `Plugin '${root.localId}': installed identity manifest is unreadable or invalid; omitted from identity admission.` });
       continue;
     }
-    try {
-      assertPluginIdentityAvailable({ candidate: { id: candidate.id!, localId: candidate.pluginId, family: 'agent-plugin' },
-        installed: [{ ...identity, localId: root.localId, family: 'agent-plugin', version: typeof raw.version === 'string' ? raw.version : null, enabled: false }] });
-    } catch { throw new AgentPluginInstallError({ code: 'PLUGIN_ID_CONFLICT', message: 'The publisher-qualified plugin id conflicts with an installed package.' }); }
+    installed.push({ ...identity, localId: root.localId, family: 'agent-plugin', version: typeof raw.version === 'string' ? raw.version : null, enabled: false });
   }
+  return installed;
+}
+
+function installedIdentity(plugin: InstalledAgentPlugin): InstalledIdentity {
+  return { id: plugin.id!, localId: plugin.pluginId, family: 'agent-plugin', version: plugin.version ?? null, enabled: false, keywords: plugin.keywords ?? [], provides: plugin.provides ?? [] };
 }
 
 /** Retires only this plugin's superseded revisions after accepted publication, under the same
@@ -196,8 +198,8 @@ async function pruneSupersededRevisions({ ports, workspaceRoot, installed }: {
 }): Promise<void> {
   try {
     const removal = createUninstallModule(ports);
-    for (const root of await listInstalledPackageRoots({ ports, workspaceRoot })) {
-      if (root.localId !== installed.pluginId || root.archiveDigest === installed.archiveDigest) continue;
+    for (const root of await listInstalledPackageRoots({ ports, workspaceRoot }, { pluginId: installed.pluginId })) {
+      if (root.archiveDigest === installed.archiveDigest) continue;
       try {
         const staged = await removal.stageForRemoval(path.dirname(root.packageRoot), root.packageRoot);
         await removal.removeFrozenPackageTree(staged.quarantined);
@@ -280,10 +282,10 @@ async function publishPackage(scope: InstallScope): Promise<InstalledAgentPlugin
     return scope.published;
   }
   await publish({ ports, extractionRoot, finalRoot });
+  // Record the identity as soon as the revision is on disk, even if freezing later fails.
+  scope.published = { ...indexed, packageRoot: finalRoot };
   createInstalledIndexCache(ports).forget(digest);
   await freezeTree({ ports, root: finalRoot, executables: executablePaths });
-  /** Absolute, read-only (frozen) path to the extracted package root. */
-  scope.published = { ...indexed, packageRoot: finalRoot };
   return scope.published;
 }
 
@@ -317,13 +319,46 @@ function publishWithinPluginLock(scope: InstallScope) {
   } });
 }
 
-/** Publishes under the identity lock, asking the host's identity admission first when it has one. */
+/** Called only while the workspace identity lock is held. */
+async function admitAndPublish(scope: InstallScope, installed: InstalledIdentity[]): Promise<InstalledAgentPlugin> {
+  const { ports, indexed } = scope;
+  const candidate = installedIdentity(indexed);
+  try {
+    assertPluginIdentityAvailable({ candidate, installed });
+  } catch {
+    throw new AgentPluginInstallError({ code: 'PLUGIN_ID_CONFLICT', message: 'The publisher-qualified plugin id conflicts with an installed package.' });
+  }
+  try {
+    if (ports.identityAdmission) return await ports.identityAdmission({ id: candidate.id, localId: candidate.localId, run: () => publishWithinPluginLock(scope) }, {});
+    return await publishWithinPluginLock(scope);
+  } finally {
+    if (scope.published) installed.push(installedIdentity(scope.published));
+  }
+}
+
 function publishUnderIdentityLock(scope: InstallScope): Promise<InstalledAgentPlugin> {
-  const { ports, workspaceLayout, indexed } = scope;
-  return createPersistentStateModule(ports).withIdentityLock({ workspaceRoot: workspaceLayout.root, run: async () => {
-    await assertIdentityAvailable({ ports, workspaceRoot: workspaceLayout.root, candidate: indexed });
-    if (ports.identityAdmission) return ports.identityAdmission({ id: indexed.id!, localId: indexed.pluginId, run: () => publishWithinPluginLock(scope) }, {});
-    return publishWithinPluginLock(scope);
+  const { ports, workspaceLayout: { root: workspaceRoot } } = scope;
+  return createPersistentStateModule(ports).withIdentityLock({ workspaceRoot, run: async () =>
+    admitAndPublish(scope, await readInstalledIdentities({ ports, workspaceRoot })),
+  });
+}
+
+type SeedInstall = (required: InstallAgentPluginRequired) => Promise<InstalledAgentPlugin>;
+
+/** Keep the identity lock through the pass so an outside install cannot invalidate its snapshot. */
+function withSeedInstall<T>({ ports, workspaceRoot, run }: {
+  ports: AgentPluginLifecyclePorts;
+  workspaceRoot: string;
+  run: (install: SeedInstall) => Promise<T>;
+}): Promise<T> {
+  return createPersistentStateModule(ports).withIdentityLock({ workspaceRoot, run: () => {
+    let identities: InstalledIdentity[] | undefined;
+    const install: SeedInstall = required => installAgentPlugin({ ports, required }, { pruneSupersededRevisions: false }, async scope => {
+      // A seed pass that reuses every recorded digest needs no identity scan.
+      identities ??= await readInstalledIdentities({ ports, workspaceRoot });
+      return admitAndPublish(scope, identities);
+    });
+    return run(install);
   } });
 }
 
@@ -347,7 +382,7 @@ function publishUnderIdentityLock(scope: InstallScope): Promise<InstalledAgentPl
 async function installAgentPlugin({ ports, required }: {
   ports: AgentPluginLifecyclePorts;
   required: InstallAgentPluginRequired;
-}, optional: InstallAgentPluginOptional = {}): Promise<InstalledAgentPlugin> {
+}, optional: InstallAgentPluginOptional = {}, publishInstalled = publishUnderIdentityLock): Promise<InstalledAgentPlugin> {
   const { archive, expectedSha256, archiveReader, layout, workspaceId } = required;
   const workspaceLayout = layout.forWorkspace({ workspaceId });
   const digest = verifyArchiveBytes({ archive, expectedSha256 });
@@ -361,7 +396,7 @@ async function installAgentPlugin({ ports, required }: {
     const executablePaths = await extractEntries({ ports, entries: archiveReader.entries({ archive }), extractionRoot });
     const indexed = await indexInstalledRoot({ ports, packageRoot: extractionRoot, archiveDigest: digest });
     if (optional.previewOnly) return indexed;
-    return await publishUnderIdentityLock({ ports, required, optional, workspaceLayout, digest, indexed, extractionRoot, executablePaths, published: undefined });
+    return await publishInstalled({ ports, required, optional, workspaceLayout, digest, indexed, extractionRoot, executablePaths, published: undefined });
   } finally {
     await ports.filesystem.rm(transactionRoot, { recursive: true, force: true });
   }
@@ -684,6 +719,7 @@ function isErrnoException(error: unknown): error is NodeJS.ErrnoException {
 function buildModule(ports: AgentPluginLifecyclePorts) {
   return {
     maxAgentPluginInstallArchiveBytes,
+    withSeedInstall: <T>(workspaceRoot: string, run: (install: SeedInstall) => Promise<T>) => withSeedInstall({ ports, workspaceRoot, run }),
     installAgentPlugin: (required: InstallAgentPluginRequired, optional: InstallAgentPluginOptional = {}) => installAgentPlugin({ ports, required }, optional),
     indexInstalledRoot: (packageRoot: string, archiveDigest: string) => indexInstalledRoot({ ports, packageRoot, archiveDigest }),
   };
