@@ -38,6 +38,10 @@ export interface PageEditorDependencies extends EmbedMarkerReaders {
   pageRefreshMayHaveUnsavedEdits: typeof import("../page-editor-rules.js").pageRefreshMayHaveUnsavedEdits;
   pageEditableHtml: typeof import("../page-editor-rules.js").pageEditableHtml;
   pageAcceptsHtmlBody: typeof import("../page-editor-rules.js").pageAcceptsHtmlBody;
+  /** The host's post-address rule (`@jini-ai/cms/posts/slug` provides both). With both, a draft that was
+   *  never published keeps its automatic address in step with its title; without them it stays as stored. */
+  derivePostSlugBase?: (required: { title: string }) => string;
+  isAutomaticPostSlug?: (required: { title: string; slug: string }) => boolean;
   createEmbedPlaceholderDescriber: typeof import("../lib/embed-placeholder.js").createEmbedPlaceholderDescriber;
   slugRedirectPath: typeof import("../../shell/lib/slug-redirect-path.js").slugRedirectPath;
   editorTemplateOptions: typeof import("../../shell/lib/editor-template-options.rules.js").editorTemplateOptions;

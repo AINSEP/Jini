@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { writePage, PageBodyWriteError } from "@jini-ai/cms/react/pages/hooks/page-editor-save";
+import { derivePostSlugBase, isAutomaticPostSlug } from "@jini-ai/cms/posts/slug";
 import { AdminApiError } from "@jini-ai/core/admin-runtime";
 import type { ReactNode, ComponentProps } from "react";
 import userEvent from "@testing-library/user-event";
@@ -168,6 +169,7 @@ function editorBinding({ page = editorPage }: { page?: AdminPost } = {}) {
     parseEmbedMarkerConfig: () => ({ problem: "none" }), embedMarkerTarget: () => undefined,
     prettifyHtml, unchangedSaveHandlers, pageDirtyGuardBaseline, pageRefreshMayHaveUnsavedEdits,
     pageEditableHtml, pageAcceptsHtmlBody, createEmbedPlaceholderDescriber, slugRedirectPath,
+    derivePostSlugBase, isAutomaticPostSlug,
     editorTemplateOptions, pagePreviewFormTarget, buildPageAutosaveDraft, buildPageSavePlan,
     pagePartialSaveMessage, pageSaveSuccessMessage, pageUnchangedSaveMessage,
     writePage, applySavedPage, applySaveFailure, PageBodyWriteError, readVersionConflict,
@@ -938,6 +940,15 @@ test("an untitled page follows its title until the address field is edited", asy
   act(() => result.current.setSlug("custom"));
   act(() => result.current.setTitle("Another title"));
   expect(result.current.slug).toBe("custom");
+});
+
+test("without the host's address rule the address stays as stored", async () => {
+  const binding = editorBinding({ page: { ...editorPage, title: "Untitled", slug: "untitled" } });
+  Reflect.deleteProperty(binding.deps, "derivePostSlugBase");
+  const { result } = renderHook(() => binding.useWiredPageEditor({ routeSlug: "untitled" }));
+  await waitFor(() => expect(result.current.page?.slug).toBe("untitled"));
+  act(() => result.current.setTitle("A new page"));
+  expect(result.current.slug).toBe("untitled");
 });
 
 test("a page that disappears on refresh keeps its draft and rejects further saves", async () => {

@@ -1,4 +1,3 @@
-import { derivePostSlugBase, isAutomaticPostSlug } from "@jini-ai/cms/posts/slug";
 import { recordPageEditorPhase } from '../page-editor-diagnostics.js';
 import { useCallback, useRef, useState } from "react";
 import type { HeadlessThemeTier as ThemeTier } from "@jini-ai/core/contracts/headless/contracts";
@@ -29,10 +28,14 @@ export function computeContentDirty({ page, draft, pageAcceptsHtmlBody }: { page
   return metaDirty || (pageAcceptsHtmlBody({ page, html: draft.html }) && draft.html !== draft.savedHtml);
 }
 
-function pageAddressFollowsTitle(page: AdminPost | null, edited: boolean, slug: string): boolean {
-  if (!page || edited || slug !== page.slug || page.status !== "draft" || page.everPublished) return false;
+/** The host's title-to-address rule when this address should follow the title; otherwise `undefined`. */
+function followingSlugRule(rules: Pick<PageEditorDependencies, "derivePostSlugBase" | "isAutomaticPostSlug">, page: AdminPost | null, edited: boolean, slug: string) {
+  const { derivePostSlugBase, isAutomaticPostSlug } = rules;
+  if (!derivePostSlugBase || !isAutomaticPostSlug) return undefined;
+  if (!page || edited || slug !== page.slug || page.status !== "draft" || page.everPublished) return undefined;
   // Older reads lack a publication history flag. Their placeholder addresses can still follow a title.
-  return (page.everPublished === false || /^untitled(?:-\d+)?$/.test(page.slug)) && isAutomaticPostSlug(page);
+  return (page.everPublished === false || /^untitled(?:-\d+)?$/.test(page.slug)) && isAutomaticPostSlug(page)
+    ? derivePostSlugBase : undefined;
 }
 
 function usePageTrashState(page: AdminPost | null) {
@@ -63,8 +66,9 @@ export function usePageEditorWorkspace(input: ReturnType<typeof usePageEditorLoa
   const [title, setTitle] = useState("");
   const [storedSlug, setSlug] = useState("");
   const [editedAddressOf, setEditedAddressOf] = useState<string | undefined>();
-  const followsTitle = pageAddressFollowsTitle(page, page?.id === editedAddressOf, storedSlug);
-  const slug = followsTitle && title !== page?.title ? derivePostSlugBase({ title }) : storedSlug;
+  const titleSlug = followingSlugRule(deps, page, page?.id === editedAddressOf, storedSlug);
+  const followsTitle = titleSlug !== undefined;
+  const slug = titleSlug && title !== page?.title ? titleSlug({ title }) : storedSlug;
   const editSlug = (value: string) => { setEditedAddressOf(page?.id); setSlug(value); };
   const [status, setStatus] = useState<"draft" | "published">("draft");
   // Pages template picker (Task 4, 2026-08-11) — `savedTemplateChoice` is `templateChoice`'s own
