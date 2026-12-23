@@ -18,7 +18,7 @@ export function codexLiveFrames(method: unknown, params: Frame, usage: Frame, st
   switch (method) {
     case 'item/agentMessage/delta':
       streamed.add(params.itemId);
-      return [{ type: 'agent_message.delta', delta: params.delta }];
+      return [{ type: 'agent_message.delta', delta: params.delta, itemId: params.itemId }];
     case 'turn/started': return [{ type: 'turn.started' }];
     case 'item/started': return itemFrame('item.started', params, streamed);
     case 'item/completed': return itemFrame('item.completed', params, streamed);

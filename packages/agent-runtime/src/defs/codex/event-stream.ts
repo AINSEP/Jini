@@ -10,12 +10,15 @@ export type CodexStreamState = {
   errorEmitted: boolean;
   /** First `error` line not yet known to be fatal: the turn can still complete after it. */
   unsettledError: string | null;
-  previousEventWasAgentMessage: boolean;
-  lastAgentMessageEndedWithNewline: boolean;
+  /** Agent text already went out in this turn, so the next message needs a paragraph break. */
+  hasAgentText: boolean;
+  agentTextEndedWithNewline: boolean;
+  /** The app-server item the latest delta belonged to; a different id starts a new message. */
+  streamingItemId: unknown;
 };
 
 export function createCodexStreamState(): CodexStreamState {
-  return { toolUses: new Set<string>(), errorEmitted: false, unsettledError: null, previousEventWasAgentMessage: false, lastAgentMessageEndedWithNewline: false };
+  return { toolUses: new Set<string>(), errorEmitted: false, unsettledError: null, hasAgentText: false, agentTextEndedWithNewline: false, streamingItemId: undefined };
 }
 
 function parseJsonObjectsFromContent(value: string): JsonObject[] {
@@ -71,12 +74,11 @@ function isRecoverableCodexReconnect(message: string): boolean {
   );
 }
 
-function emitCodexTodoList({ item, onEvent, state }: { item: JsonObject; onEvent: StreamEventHandler; state: ParserState }): boolean {
+function emitCodexTodoList({ item, onEvent }: { item: JsonObject; onEvent: StreamEventHandler }): boolean {
   if (typeof item.id !== 'string' || item.type !== 'todo_list' || !Array.isArray(item.items)) return false;
   const input = todoWriteInputFromItems({ items: item.items });
   if (!input) return false;
   onEvent({ type: 'tool_use', id: item.id, name: 'TodoWrite', input });
-  resetCodexAgentMessageBoundary(state);
   return true;
 }
 
@@ -113,9 +115,15 @@ function claimCodexToolUse(state: ParserState, key: string): boolean {
   return true;
 }
 
-function resetCodexAgentMessageBoundary(state: ParserState): void {
-  state.codex.previousEventWasAgentMessage = false;
-  state.codex.lastAgentMessageEndedWithNewline = false;
+/** Messages are separate paragraphs, including across tool calls: the saved reply is their plain
+ *  concatenation, so without a break they read as one glued sentence. */
+function emitCodexAgentText(
+  { text, startsMessage, onEvent, state }: { text: string; startsMessage: boolean; onEvent: StreamEventHandler; state: ParserState },
+): void {
+  const separate = startsMessage && state.codex.hasAgentText && !state.codex.agentTextEndedWithNewline && !text.startsWith('\n');
+  onEvent({ type: 'text_delta', delta: separate ? `\n\n${text}` : text });
+  state.codex.hasAgentText = true;
+  state.codex.agentTextEndedWithNewline = text.endsWith('\n');
 }
 
 /** Emits a Codex `error` only for the first error of the stream; later ones are dropped.
@@ -203,7 +211,6 @@ function emitCodexCollabToolCall(item: CodexItem, completed: boolean, onEvent: S
 }
 
 function emitCodexWebSearch(item: CodexItem, completed: boolean, onEvent: StreamEventHandler, state: ParserState): boolean {
-  resetCodexAgentMessageBoundary(state);
   if (claimCodexToolUse(state, item.id)) {
     onEvent({ type: 'tool_use', id: item.id, name: 'WebSearch',
       input: typeof item.query === 'string' ? { query: item.query } : {} });
@@ -216,14 +223,12 @@ function emitCodexWebSearch(item: CodexItem, completed: boolean, onEvent: Stream
 }
 
 function handleCodexItemStarted(item: JsonObject, onEvent: StreamEventHandler, state: ParserState): boolean {
-  if (emitCodexTodoList({ item, onEvent, state })) return true;
+  if (emitCodexTodoList({ item, onEvent })) return true;
   if (item.type === 'command_execution' && hasStringId(item)) {
-    resetCodexAgentMessageBoundary(state);
     emitCodexBashToolUse(item, onEvent, state);
     return true;
   }
   if (item.type !== 'mcp_tool_call') return false;
-  resetCodexAgentMessageBoundary(state);
   return emitCodexMcpToolUse(item, onEvent, state);
 }
 
@@ -239,7 +244,6 @@ function completeCodexFileChange({ item, onEvent, state }: { item: CodexItem; on
 }
 
 function completeCodexCommand(item: CodexItem, onEvent: StreamEventHandler, state: ParserState): boolean {
-  resetCodexAgentMessageBoundary(state);
   emitCodexBashToolUse(item, onEvent, state);
   const content = stringifyContent({ value: item.aggregated_output ?? '' });
   onEvent({
@@ -276,7 +280,6 @@ function codexMcpFailureContent({ item }: { item: CodexItem }, _options = {}): s
 }
 
 function completeCodexMcpToolCall(item: CodexItem, onEvent: StreamEventHandler, state: ParserState): boolean {
-  resetCodexAgentMessageBoundary(state);
   // `item.started` normally already emitted the matching `tool_use` (see
   // `emitCodexMcpToolUse`); this call is a no-op then, and only actually emits one for a
   // call whose `item.started` frame this parser never saw (a truncated/mid-stream feed —
@@ -307,20 +310,13 @@ function completeCodexMcpToolCall(item: CodexItem, onEvent: StreamEventHandler, 
 function emitCodexAgentMessage(item: JsonObject, onEvent: StreamEventHandler, state: ParserState): boolean {
   const text = item.type === 'agent_message' ? nonEmptyString({ value: item.text }) : null;
   if (!text) return false;
-  const needsBoundary =
-    state.codex.previousEventWasAgentMessage &&
-    !state.codex.lastAgentMessageEndedWithNewline &&
-    !text.startsWith('\n');
-  const delta = needsBoundary ? `\n${text}` : text;
-  onEvent({ type: 'text_delta', delta });
-  state.codex.previousEventWasAgentMessage = true;
-  state.codex.lastAgentMessageEndedWithNewline = text.endsWith('\n');
+  emitCodexAgentText({ text, startsMessage: true, onEvent, state });
   return true;
 }
 
 function handleCodexItemCompleted(item: JsonObject, onEvent: StreamEventHandler, state: ParserState): boolean {
   if (item.type === 'file_change' && hasStringId(item)) return completeCodexFileChange({ item, onEvent, state });
-  if (emitCodexTodoList({ item, onEvent, state })) return true;
+  if (emitCodexTodoList({ item, onEvent })) return true;
   if (item.type === 'command_execution' && hasStringId(item)) return completeCodexCommand(item, onEvent, state);
   if (item.type === 'mcp_tool_call' && hasStringId(item)) return completeCodexMcpToolCall(item, onEvent, state);
   return emitCodexAgentMessage(item, onEvent, state);
@@ -381,7 +377,9 @@ function handleCodexThreadStarted(obj: JsonObject, onEvent: StreamEventHandler):
 }
 
 function handleCodexTurnStarted(_obj: JsonObject, onEvent: StreamEventHandler, state: ParserState): boolean {
-  resetCodexAgentMessageBoundary(state);
+  state.codex.hasAgentText = false;
+  state.codex.agentTextEndedWithNewline = false;
+  state.codex.streamingItemId = undefined;
   onEvent({ type: 'status', label: 'thinking' });
   return true;
 }
@@ -405,9 +403,11 @@ function handleCodexTurnCompleted(obj: JsonObject, onEvent: StreamEventHandler, 
   return true;
 }
 
-function handleCodexAppServerDelta(obj: JsonObject, onEvent: StreamEventHandler): boolean {
+function handleCodexAppServerDelta(obj: JsonObject, onEvent: StreamEventHandler, state: ParserState): boolean {
   if (typeof obj.delta !== 'string') return false;
-  onEvent({ type: 'text_delta', delta: obj.delta });
+  const startsMessage = obj.itemId !== state.codex.streamingItemId;
+  state.codex.streamingItemId = obj.itemId;
+  emitCodexAgentText({ text: obj.delta, startsMessage, onEvent, state });
   return true;
 }
 
