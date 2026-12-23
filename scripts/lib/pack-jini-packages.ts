@@ -155,16 +155,17 @@ export function computeClosure({ registry, rootNames }: { registry: Map<string, 
   return order;
 }
 
+export function catalogPublicationDependencies(name: string): readonly string[] {
+  // Catalog consumers need the payload versions it lists to be available when the catalog appears.
+  return name === '@jini-ai/plugin-catalog' ? ['@jini-ai/agent-plugins', '@jini-ai/provider-plugins'] : [];
+}
+
 export function publicationDependencies(registry: ReadonlyMap<string, JiniPackageEntry>, name: string): string[] {
   const { pkg } = registry.get(name)!;
   const peers = pkg.peerDependencies as Record<string, string> | undefined;
   const optional = pkg.optionalDependencies as Record<string, string> | undefined;
   const dependencies = Object.keys({ ...pkg.dependencies, ...optional, ...peers }).filter(dep => registry.has(dep));
-  // Catalog consumers need the payload versions it lists to be available when the catalog appears.
-  if (name === '@jini-ai/plugin-catalog') {
-    return [...new Set([...dependencies, '@jini-ai/agent-plugins', '@jini-ai/provider-plugins'])];
-  }
-  return dependencies;
+  return [...new Set([...dependencies, ...catalogPublicationDependencies(name)])];
 }
 
 /**

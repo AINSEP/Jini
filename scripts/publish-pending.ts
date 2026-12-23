@@ -20,11 +20,14 @@
  *   tsx scripts/publish-pending.ts --dry-run --only canvas # pack and run npm preflight, no upload
  */
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { appendFileSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { assertJiniPackagePublicationAllowed, discoverJiniPackages, publicationDependencies, publishOrder, tarballFileName, type JiniPackageEntry } from './lib/pack-jini-packages.js';
+import semver from 'semver';
+import { assertJiniPackagePublicationAllowed, catalogPublicationDependencies, discoverJiniPackages, publicationDependencies, publishOrder, tarballFileName, type JiniPackageEntry } from './lib/pack-jini-packages.js';
 import { forEachLimited } from './lib/for-each-limited.js';
 import { assertPackedExports } from './lib/packed-exports.js';
 import { assertCompatiblePeerRanges, assertDistributionPeersCurrent } from './lib/peer-range-compatibility.js';
@@ -44,8 +47,14 @@ type PublishedPackage = {
   readonly versions: string | string[];
 };
 
-function npmView<T>({ specifier, fields }: { specifier: string; fields: readonly string[] }): T | undefined {
-  const result = spawnSync('npm', ['view', specifier, ...fields, '--json'], { encoding: 'utf8' });
+function npmView<T>(
+  { specifier, fields }: { specifier: string; fields: readonly string[] },
+  { fresh = false }: { fresh?: boolean } = {},
+): T | undefined {
+  const args = ['view', specifier, ...fields, '--json'];
+  // Visibility must come from the registry, with a bound on each request as well as on retries.
+  if (fresh) args.push('--prefer-online', '--fetch-retries=0', '--fetch-timeout=5000');
+  const result = spawnSync('npm', args, fresh ? { encoding: 'utf8', timeout: 7_000 } : { encoding: 'utf8' });
   if (result.status === 0) return result.stdout.trim() ? JSON.parse(result.stdout) as T : undefined;
   const code = /^npm (?:error|ERR!) code ([A-Z][A-Z0-9_]+)\s*$/m.exec(result.stderr ?? '')?.[1];
   if (code === 'E404') return undefined;
@@ -191,23 +200,104 @@ export function publicationLevels(registry: Registry, pending: readonly string[]
   return levels.filter(Boolean);
 }
 
-function upload(name: string, version: string, tarball: string): Promise<void> {
+type PackedReleaseManifest = JiniPackageEntry['pkg'] & {
+  optionalDependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
+  peerDependenciesMeta?: Record<string, { optional?: boolean }>;
+};
+type Requirement = { name: string; range: string; pending: boolean };
+
+function requiredPackedRange(pkg: PackedReleaseManifest, name: string): string | undefined {
+  // npm lets an optional dependency override a dependency of the same name.
+  if (pkg.optionalDependencies?.[name] !== undefined) return undefined;
+  return pkg.dependencies?.[name] ?? (pkg.peerDependenciesMeta?.[name]?.optional ? undefined : pkg.peerDependencies?.[name]);
+}
+
+function packageRequirements(registry: Registry, tarballs: ReadonlyMap<string, string>, name: string): Requirement[] {
+  const dependencies = publicationDependencies(registry, name);
+  if (!dependencies.length) return [];
+  // Requirements must reflect the packed ranges, including pnpm's workspace protocol conversion.
+  const pkg = JSON.parse(execFileSync('tar', ['-xzOf', tarballs.get(name)!, 'package/package.json'],
+    { encoding: 'utf8' })) as PackedReleaseManifest;
+  const catalogDependencies = catalogPublicationDependencies(name);
+  return dependencies.flatMap(dep => {
+    const pending = tarballs.has(dep);
+    const range = pending || catalogDependencies.includes(dep) ? registry.get(dep)!.pkg.version : requiredPackedRange(pkg, dep);
+    return range === undefined ? [] : [{ name: dep, range, pending }];
+  });
+}
+
+async function waitForRegistry<T>(specifier: string, lookup: () => T | undefined): Promise<T> {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    if (attempt > 0) await delay(1_000 * 2 ** (attempt - 1));
+    const result = lookup();
+    if (result !== undefined) return result;
+  }
+  throw new Error(`${specifier}: required publication is not visible in the registry`);
+}
+
+async function requireRegistryVersions(requirements: readonly Requirement[], visible: Set<string>): Promise<void> {
+  const unique = new Map(requirements.map(requirement => [`${requirement.name}@${requirement.range}`, requirement]));
+  await forEachLimited([...unique], 4, async ([specifier, { range }]) => {
+    if (visible.has(specifier)) return;
+    if (!semver.validRange(range)) throw new Error(`${specifier}: invalid packed dependency range`);
+    await waitForRegistry(specifier, () => {
+      const versions = npmView<string | string[]>({ specifier, fields: ['version'] }, { fresh: true });
+      return [versions].flat().find(version => version !== undefined && semver.satisfies(version, range));
+    });
+    visible.add(specifier);
+  });
+}
+
+function isDuplicatePublish(output: string): boolean {
+  try {
+    const error = (JSON.parse(output) as { error?: { code?: string; summary?: string } } | null)?.error;
+    if (error?.code === 'EPUBLISHCONFLICT') return true;
+    if (!error?.summary || (error.code !== undefined && error.code !== 'E403')) return false;
+    return /\b(?:cannot publish over the previously published versions:|cannot publish over existing version\b)/i.test(error.summary);
+  } catch { return false; }
+}
+
+type UploadResult = 'published' | 'skipped: matching version already on npm';
+
+function upload(name: string, version: string, tarball: string): Promise<'published' | 'duplicate'> {
   return new Promise((resolve, reject) => {
-    const child = spawn('npm', npmPublishArgs({ tarball, version }), { stdio: 'inherit' });
+    const child = spawn('npm', [...npmPublishArgs({ tarball, version }), '--json'], { stdio: ['inherit', 'pipe', 'inherit'] });
+    let output = '';
+    child.stdout?.setEncoding('utf8').on('data', (chunk: string) => { output += chunk; });
     child.once('error', reject);
     child.once('close', (code, signal) => {
-      if (code === 0) resolve();
+      if (code === 0) resolve('published');
+      else if (isDuplicatePublish(output)) resolve('duplicate');
       else reject(new Error(`${name}@${version}: npm publish failed (${signal ?? code})`));
     });
   });
 }
 
+async function uploadAndConfirm(name: string, version: string, tarball: string): Promise<UploadResult> {
+  if (await upload(name, version, tarball) === 'published') return 'published';
+  const specifier = `${name}@${version}`;
+  const integrity = `sha512-${createHash('sha512').update(readFileSync(tarball)).digest('base64')}`;
+  const published = await waitForRegistry(specifier, () => npmView<{ version?: string; 'dist.integrity'?: string }>(
+    { specifier, fields: ['version', 'dist.integrity'] }, { fresh: true },
+  ));
+  if (published.version !== version || published['dist.integrity'] !== integrity) {
+    throw new Error(`${specifier}: duplicate publication does not match the release archive`);
+  }
+  return 'skipped: matching version already on npm';
+}
+
 async function uploadLevels(registry: Registry, tarballs: ReadonlyMap<string, string>, rows: Array<[string, string]>) {
+  const requirements = new Map([...tarballs.keys()].map(name => [name, packageRequirements(registry, tarballs, name)]));
+  const visible = new Set<string>();
+  // Resolve excluded dependencies before any upload can leave a partial release.
+  await requireRegistryVersions([...requirements.values()].flat().filter(requirement => !requirement.pending), visible);
   for (const level of publicationLevels(registry, [...tarballs.keys()])) {
+    await requireRegistryVersions(level.flatMap(name => requirements.get(name)!).filter(requirement => requirement.pending), visible);
     await forEachLimited(level, 4, async name => {
       const version = registry.get(name)!.pkg.version!;
-      await upload(name, version, tarballs.get(name)!);
-      rows.push([`${name}@${version}`, 'published']);
+      const result = await uploadAndConfirm(name, version, tarballs.get(name)!);
+      rows.push([`${name}@${version}`, result]);
     });
   }
 }
