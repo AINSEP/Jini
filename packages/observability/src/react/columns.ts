@@ -110,14 +110,14 @@ export function titleOf(type: string, message: string | null): string {
 
 /** `origin` adds where the error came from, for a list that mixes several. */
 export function errorColumns({ locale }: ColumnContext, { origin = false }: { origin?: boolean } = {}): readonly ColumnSpec<ErrorGroupRow>[] {
-  const from: ColumnSpec<ErrorGroupRow> = { label: 'From', value: row => row.origin };
+  const from: ColumnSpec<ErrorGroupRow> = { label: 'From', dropOrder: 3, value: row => row.origin };
   return [
     { label: 'Error', primary: true, value: row => titleOf(row.type, row.message) },
-    { label: 'Where', value: row => place(row.location) },
+    { label: 'Where', dropOrder: 4, value: row => place(row.location) },
     ...(origin ? [from] : []),
-    { label: 'Version', value: row => row.versions[0]?.appVersion ?? null },
-    { label: 'Times', unit: 'count', value: row => row.count },
-    { label: 'First seen', ...moment(row => row.firstSeenAt, locale) },
+    { label: 'Version', dropOrder: 2, value: row => row.versions[0]?.appVersion ?? null },
+    { label: 'Times', unit: 'count', dropOrder: 5, value: row => row.count },
+    { label: 'First seen', dropOrder: 1, ...moment(row => row.firstSeenAt, locale) },
     { label: 'Last seen', primary: true, sortFirst: true, ...moment(row => row.lastSeenAt, locale) },
   ];
 }
@@ -125,11 +125,11 @@ export function errorColumns({ locale }: ColumnContext, { origin = false }: { or
 export function crashColumns({ translate, locale }: ColumnContext): readonly ColumnSpec<ProcessCrashRow>[] {
   return [
     { label: 'Reason', primary: true, value: row => row.reason ?? translate('not known') },
-    { label: 'Process', value: row => row.role },
+    { label: 'Process', dropOrder: 3, value: row => row.role },
     { label: 'Error', value: row => (row.errorType === null ? null : titleOf(row.errorType, row.message)) },
-    { label: 'Where', value: row => place(row.locations[0]) },
-    { label: 'Last operation', value: row => row.lastOperation ?? null },
-    { label: 'Version', value: row => row.appVersion },
+    { label: 'Where', dropOrder: 4, value: row => place(row.locations[0]) },
+    { label: 'Last operation', dropOrder: 1, value: row => row.lastOperation ?? null },
+    { label: 'Version', dropOrder: 2, value: row => row.appVersion },
     { label: 'When', primary: true, sortFirst: true, ...moment(row => row.at, locale) },
   ];
 }

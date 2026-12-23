@@ -26,10 +26,10 @@ export function pageColumns({ translate }: ColumnContext): readonly ColumnSpec<P
   return [
     { label: 'Page', primary: true, value: row => row.page },
     { label: 'Views', unit: 'count', value: row => row.views },
-    { label: 'Main content, typical', unit: 'ms', hint: 'P50', measure: 'load', value: typical('largestContentMs') },
+    { label: 'Main content, typical', unit: 'ms', hint: 'P50', measure: 'load', dropOrder: 5, value: typical('largestContentMs') },
     { label: 'Main content, slow', unit: 'ms', hint: 'P95', measure: 'load', emphasis: 'slow', primary: true, sortFirst: true,
       ...slow('largestContentMs') },
-    { label: 'First content, slow', unit: 'ms', hint: 'P95', measure: 'load', ...slow('firstContentMs') },
+    { label: 'First content, slow', unit: 'ms', hint: 'P95', measure: 'load', dropOrder: 4, ...slow('firstContentMs') },
     { label: 'First byte, slow', unit: 'ms', hint: 'P95', measure: 'load', dropOrder: 3, ...slow('firstByteMs') },
     { label: 'Input delay, slow', unit: 'ms', hint: 'P95', dropOrder: 2, ...slow('interactionDelayMs') },
     { label: 'Layout shift, slow', hint: 'P95', dropOrder: 1, ...slow('layoutShift') },
@@ -40,11 +40,11 @@ export function jobColumns({ translate, locale }: ColumnContext): readonly Colum
   return [
     { label: 'Job', primary: true, value: row => row.name },
     { label: 'State', underName: true, tone: jobTone, value: row => (row.stuck ? `${translate('stuck')}, ${translate(row.state)}` : translate(row.state)) },
-    { label: 'Queue', value: row => row.queue },
-    { label: 'Attempt', unit: 'count', value: row => row.attempt },
-    { label: 'Waited', unit: 'ms', measure: 'job', value: row => row.waitedMs },
+    { label: 'Queue', dropOrder: 1, value: row => row.queue },
+    { label: 'Attempt', unit: 'count', dropOrder: 2, value: row => row.attempt },
+    { label: 'Waited', unit: 'ms', measure: 'job', dropOrder: 3, value: row => row.waitedMs },
     { label: 'Ran', unit: 'ms', measure: 'job', emphasis: 'slow', value: ranMs },
-    { label: 'Error', value: row => row.errorCode },
+    { label: 'Error', dropOrder: 4, value: row => row.errorCode },
     { label: 'When', primary: true, sortFirst: true, ...moment(row => row.at, locale) },
   ];
 }
