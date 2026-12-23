@@ -95,6 +95,10 @@ describe('ChartSpec to ECharts option', () => {
         'var(--jini-chart-1, var(--jini-chart-default-1))', 'var(--jini-chart-2, var(--jini-chart-default-2))',
         'var(--jini-chart-3, var(--jini-chart-default-3))', 'var(--jini-chart-4, var(--jini-chart-default-4))',
         'var(--jini-chart-5, var(--jini-chart-default-5))', 'var(--jini-chart-6, var(--jini-chart-default-6))',
+        'var(--jini-chart-7, var(--jini-chart-default-7))', 'var(--jini-chart-8, var(--jini-chart-default-8))',
+        'var(--jini-chart-9, var(--jini-chart-default-9))', 'var(--jini-chart-10, var(--jini-chart-default-10))',
+        'var(--jini-chart-11, var(--jini-chart-default-11))', 'var(--jini-chart-12, var(--jini-chart-default-12))',
+        'var(--jini-chart-13, var(--jini-chart-default-13))', 'var(--jini-chart-14, var(--jini-chart-default-14))',
       ],
       aria: { enabled: true }, title: { show: false, text: 'Posts by status' },
       textStyle: { color: 'var(--jini-chart-text, var(--jini-text, #171717))' },
@@ -166,6 +170,15 @@ describe('ChartSpec to ECharts option', () => {
     expect(option({ ...sales, title: 'Sales' }).title).toEqual({ show: false, text: 'Sales' });
     // ECharts cannot derive an emphasis color from var(); hover emphasis would erase the fill.
     for (const spec of [sales, shares]) expect(option(spec).series.every((series) => (series.emphasis as { disabled?: boolean }).disabled === true)).toBe(true);
+  });
+
+  it('gives series past the fourteen colors a dash pattern and symbol of their own, in the legend too', () => {
+    const series = Array.from({ length: 15 }, (_, index) => ({ key: `s${index}` }));
+    const result = option({ kind: 'line', categoryKey: 'month', series, data: [{ month: 'Jan' }] });
+    expect(result.series[13]).not.toHaveProperty('lineStyle');
+    expect(result.series[14]).toMatchObject({ symbol: 'diamond', lineStyle: { type: [8, 3] } });
+    const legend = (result as unknown as { legend: { data: unknown[] } }).legend;
+    expect(legend.data.slice(13)).toEqual(['s13', { name: 's14', icon: 'diamond' }]);
   });
 
   it('titles a chart from its series and category when the spec has no title', () => {

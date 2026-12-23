@@ -108,6 +108,13 @@
   border-radius: 2px;
 }
 
+/* A repeated palette color: a short dashed line and a marker shape instead of the square. */
+.jini-chart[data-chart-provider="plugin.recharts"] .jini-chart-swatch--cue {
+  width: 2.25rem;
+  height: 0.625rem;
+  border-radius: 0;
+}
+
 .jini-chart[data-chart-provider="plugin.recharts"] .jini-chart-tooltip-name {
   flex: 1;
   color: var(--jini-chart-axis, var(--jini-muted, #737373));

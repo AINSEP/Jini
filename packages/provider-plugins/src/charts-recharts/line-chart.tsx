@@ -1,9 +1,20 @@
 import { useId } from 'react';
 import { Area, CartesianGrid, ComposedChart, Line, Tooltip, YAxis } from 'recharts';
 import { CHART_ACTIVE_DOT, CHART_AXIS_PROPS, CHART_GRID_STROKE } from './chart-tokens.js';
-import { createChartConfig, niceYAxis, resolveSeries, type CartesianChartProps } from './chart-config.js';
+import { createChartConfig, niceYAxis, resolveSeries, type CartesianChartProps, type ChartSeries } from './chart-config.js';
 import { CategoryXAxis, valueAxisSpec } from './axes.js';
-import { ChartContainer, ChartTooltipContent } from './chart.js';
+import { ChartContainer, ChartTooltipContent, SeriesMarker } from './chart.js';
+
+/** A line is solid with no resting points until the palette repeats; then it is dashed and marked. */
+function cueLineProps({ color, cue }: ChartSeries) {
+  if (!cue) return {};
+  return {
+    strokeDasharray: cue.dash,
+    dot: ({ cx, cy, index }: { cx?: number | undefined; cy?: number | undefined; index?: number | undefined }) => (
+      cx == null || cy == null ? <g key={index} /> : <SeriesMarker key={index} cx={cx} cy={cy} color={color} shape={cue.shape} />
+    ),
+  };
+}
 
 export function LineChart({ data, categoryKey, valueKey, series, color, label, title: suppliedTitle, description = `Line chart with ${data.length} points. Use arrow keys to explore values.`, xAxisLabel, yAxisLabel, format }: CartesianChartProps) {
   const title = suppliedTitle ?? `${valueKey} by ${categoryKey}`;
@@ -37,7 +48,7 @@ export function LineChart({ data, categoryKey, valueKey, series, color, label, t
         {filled && <Area type="monotone" dataKey={plotted[0]!.key} stroke="none" fill={`url(#${gradientId})`} tooltipType="none" legendType="none" activeDot={false} isAnimationActive={false} />}
         {/* A value between two gaps has no line segment; only a series with gaps draws dots, so it stays visible. */}
         {plotted.map((entry) => (
-          <Line key={entry.key} type="monotone" dataKey={entry.key} stroke={config[entry.key]!.color} strokeWidth={2.5} dot={data.some((row) => row[entry.key] === null)} activeDot={CHART_ACTIVE_DOT} isAnimationActive={false} />
+          <Line key={entry.key} type="monotone" dataKey={entry.key} stroke={config[entry.key]!.color} strokeWidth={2.5} dot={data.some((row) => row[entry.key] === null)} {...cueLineProps(config[entry.key]!)} activeDot={CHART_ACTIVE_DOT} isAnimationActive={false} />
         ))}
       </ComposedChart>
     </ChartContainer>
