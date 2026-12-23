@@ -108,8 +108,11 @@ function withoutProseSuffix({ path, quoted }: { path: string; quoted: boolean })
   let depth = 0;
   let lastPairedClose = -1;
   for (let index = 0; index < path.length; index++) {
-    if (path[index] === '(') depth++;
-    else if (path[index] === ')' && depth > 0) {
+    if (path[index] === '(') {
+      depth++;
+      continue;
+    }
+    if (path[index] === ')' && depth > 0) {
       depth--;
       lastPairedClose = index;
     }

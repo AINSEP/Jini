@@ -12,8 +12,14 @@ export function elements({ nodes }: { nodes: readonly Node[] }, { includeTemplat
     if (!("tagName" in node)) continue;
     found.push(node);
     // Templates are inert and do not contribute successful controls.
-    if (node.tagName !== "template") stack.push(...[...node.childNodes].reverse());
-    else if (includeTemplates && "content" in node) stack.push(...[...(node as DefaultTreeAdapterMap["template"]).content.childNodes].reverse());
+    if (node.tagName === "template") {
+      if (includeTemplates && "content" in node) {
+        const { content } = node as DefaultTreeAdapterMap["template"];
+        stack.push(...[...content.childNodes].reverse());
+      }
+      continue;
+    }
+    stack.push(...[...node.childNodes].reverse());
   }
   return found;
 }

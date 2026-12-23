@@ -22,7 +22,7 @@ export function publishContentItemIdempotencyKey(input: {
     input.entity.hashVersion,
     input.entity.contentHash,
   ]);
-  // Older plans have no destination snapshot and must keep their original command key.
+  // Preserve the destination component of the key for plans without a snapshot.
   const destination = input.destinationVersion;
   const destinationSuffix = destination === undefined ? "" : `:destination:${destination ?? "absent"}`;
   const creationSuffix = input.creationGeneration === undefined ? "" : `:creation:${input.creationGeneration}`;

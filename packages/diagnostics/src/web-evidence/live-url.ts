@@ -158,7 +158,8 @@ function redirectTarget({ location, current, origin, basePath, reservedSegments 
   if (next.pathname !== basePath && !next.pathname.startsWith(basePath + "/")) return null;
   if (basePath) {
     // The deployment directory is outside the site's route namespace.
-    const sitePath = next.pathname.slice(basePath.length) || "/";
+    // Skip the separator with the directory and restore it even at the site root.
+    const sitePath = "/" + next.pathname.slice(basePath.length + 1);
     resolveLivePath({ path: sitePath + next.search, origin, reservedSegments });
   }
   next.hash = "";
