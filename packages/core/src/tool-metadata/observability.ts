@@ -18,7 +18,8 @@ export const toolMetadata = {
   },
   observability_clear_trace: {
     search: { keywords: "clear delete reset trace history timings performance data" },
-    // The registration itself sets `requiresConfirmation`, so no host wrapper is needed.
-    approval: { class: "delete", confirmation: "plan" },
+    // The registration itself sets `requiresConfirmation`, so no host wrapper is needed. A host
+    // whose `applyApprovalPolicy` asks for deletes shows its own card in place of that gate.
+    approval: { class: "delete", confirmation: "policy" },
   },
 } as const satisfies ToolMetadataById<ToolApprovalPolicy>;
