@@ -167,7 +167,7 @@ function noteEmitActivity({ record, event, data }: { readonly record: RunRecord;
 
 /** With a preparer, an emit may wait on a store write; the run's queue keeps order and keeps 'end' last (see `run-emit-queue.ts`). */
 export interface PreparedEmitDeps {
-  readonly prepareData: RunEmitDataPreparer;
+  readonly prepareData?: RunEmitDataPreparer;
   readonly queue: RunEmitQueue;
 }
 
@@ -183,14 +183,14 @@ async function emitPrepared({ runId, record, input, appendEvent, prepared }: {
   const { queue, prepareData } = prepared;
   const refused = () => queue.isSealed(record) || isTerminalRunState({ state: record.status.state });
   if (refused()) throw terminalRunError({ runId, event: input.event });
-  const { data, discard } = await prepareData({ runId, event: input.event, data: input.data });
+  const preparedData = await prepareData?.({ runId, event: input.event, data: input.data });
   if (refused()) {
-    await discard();
+    await preparedData?.discard();
     throw terminalRunError({ runId, event: input.event });
   }
   noteEmitActivity({ record, event: input.event, data: input.data });
   // Checked and started in one synchronous step, so a seal cannot slip between them.
-  return queue.appending(record, () => appendEvent({ runId, record, event: input.event, data }));
+  return queue.appending(record, () => appendEvent({ runId, record, event: input.event, data: preparedData ? preparedData.data : input.data }));
 }
 
 export function createRunEmitMethod({ requireRun, appendEvent, prepared }: { requireRun: ReturnType<typeof createRunLookup>; appendEvent: ReturnType<typeof createRunEventWriter>; prepared?: PreparedEmitDeps }): RunLifecycle["emit"] {

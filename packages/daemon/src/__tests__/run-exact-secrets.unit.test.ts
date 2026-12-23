@@ -63,6 +63,33 @@ describe('exact secrets in failure text', () => {
     expect(status.failure?.stderrTail).toBe(operation === 'finish' ? 'diagnostic made-up' : 'diagnostic [REDACTED:exact_secret]');
   });
 
+  it('waits for a pending stderr append before checking the next chunk or finishing', async () => {
+    const inner = createInMemoryEventLog({});
+    let release!: () => void;
+    let entered!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    const appending = new Promise<void>(resolve => { entered = resolve; });
+    const eventLog = { ...inner, append: vi.fn(inner.append) };
+    const lifecycle = createRunLifecycle({ eventLog }, { readExactSecrets: () => [SECRET] });
+    const { run } = await lifecycle.start({ contextRef: 'ctx' });
+    const emit = (chunk: string) => lifecycle.emit({ runId: run.id, input: { event: 'stderr', data: { chunk } } });
+    eventLog.append.mockImplementationOnce(async (input) => {
+      entered();
+      await pending;
+      return inner.append(input);
+    });
+    const first = emit('diagnostic made-up');
+    await appending;
+    const second = emit('-exact-value');
+    const finished = lifecycle.finish({ runId: run.id, status: 'failed', code: 1, signal: null, resumable: false });
+    await Promise.resolve();
+    release();
+    await Promise.all([first, second]);
+    const status = await finished;
+    expect(status.failure?.stderrTail).toBe('diagnostic [REDACTED:exact_secret]');
+    expect(eventLog.append.mock.calls.map(([entry]) => entry.event)).toEqual(['start', 'stderr', 'stderr', 'end']);
+  });
+
   it('keeps a value masked after the host rotates it', async () => {
     let current = SECRET;
     const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) }, { readExactSecrets: () => [current] });
