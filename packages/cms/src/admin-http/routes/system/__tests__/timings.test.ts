@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { timingExamplesRoute, timingsRoute, type TimingsRouteDeps } from '../timings.js';
+import { timingExamplesRoute, timingsClearRoute, timingsRoute, type TimingsRouteDeps } from '../timings.js';
 
 const authorize = async () => {};
 
@@ -25,5 +25,20 @@ describe('timing routes', () => {
     const result = await timingExamplesRoute.handle({ input: { query: { kind: 'view', name: '/a' } }, deps, authorize } as never, {});
     expect(asked).toEqual([{ kind: 'view', name: '/a' }]);
     expect(result).toEqual({ ok: true, value: { examples: [] } });
+  });
+
+  it('passes every filter and clears only after asking for write access', async () => {
+    const asked: unknown[] = [];
+    const permissions: string[] = [];
+    const deps: TimingsRouteDeps = {
+      timings: { readTimings: async (query) => { asked.push(query); return { rows: [], truncated: false }; }, readSlowest: async () => [], readExamples: async () => [] },
+      clearTimings: async () => ({ removed: 3 }),
+    };
+    const record = async ({ permission }: { permission: string }) => { permissions.push(permission); };
+    await timingsRoute.handle({ input: { query: { kind: 'turn,run', since: '0', sort: 'count', appVersion: '1.2.0', arch: 'arm64' } }, deps, authorize: record } as never, {});
+    const cleared = await timingsClearRoute.handle({ input: {}, deps, authorize: record } as never, {});
+    expect(asked).toEqual([{ since: 0, kinds: ['turn', 'run'], appVersion: '1.2.0', arch: 'arm64', sort: 'count', limit: 500 }]);
+    expect(permissions).toEqual(['system.read', 'system.write']);
+    expect(cleared).toEqual({ ok: true, value: { removed: 3 } });
   });
 });

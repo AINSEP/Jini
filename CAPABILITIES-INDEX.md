@@ -404,6 +404,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/admin/screens/observability/recent-errors.css` | asset | browser | Tovu, Jenzi |
 | `@jini-ai/admin/screens/observability/speed-panel` | `SpeedPanel` | browser | unscanned |
 | `@jini-ai/admin/screens/observability/speed-rules` | `formatDuration`, `speedSince`, `speedKindLabel`, `speedErrorText`, `SPEED_WINDOWS`, `SpeedWindow` | universal | unscanned |
+| `@jini-ai/admin/screens/observability/trace-port` | `TracePort` | universal | — |
 | `@jini-ai/admin/screens/observability/tool-gaps-panel` | `ToolGapsPanel`, `ToolGapsRead` | browser | — |
 | `@jini-ai/admin/screens/plugins/AddAgentPluginPanel` | `AddAgentPluginPanel` | browser | — |
 | `@jini-ai/admin/screens/plugins/AddPluginPanel` | `AddPluginPanel` | browser | — |
@@ -1772,7 +1773,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/cms/admin-http/routes/system/publish-site/targets` | `publishTargetsRoute`, `PublishTargetView`, `PublishTargetsListFn`, `PublishTargetsRouteDeps` | universal | Tovu |
 | `@jini-ai/cms/admin-http/routes/system/publish-site/trigger` | `registerPublishTriggerRoute`, `PublishTriggerDeps`, `createPublishTriggerRoute` | universal | Tovu |
 | `@jini-ai/cms/admin-http/routes/system/server-logs` | `serverLogsRoute`, `AdminServerLogsRouteDeps`, `ServerLogsPrincipal`, `ServerLogsInput` | universal | Tovu, Jenzi |
-| `@jini-ai/cms/admin-http/routes/system/timings` | `timingsRoute`, `timingExamplesRoute`, `TimingsRouteDeps`, `TimingsResult`, `TimingsInput`, `TimingsPrincipal` | universal | unscanned |
+| `@jini-ai/cms/admin-http/routes/system/timings` | `timingsRoute`, `timingExamplesRoute`, `timingSpansRoute`, `timingLaunchesRoute`, `timingsClearRoute`, `TimingsRouteDeps`, `TimingsResult`, `TimingsInput`, `TimingsPrincipal` | universal | unscanned |
 | `@jini-ai/cms/admin-http/routes/system/site-backups` | `siteBackupPlanRoute`, `siteBackupPushRoute`, `PUSH_POLL_WAIT_MS`, `SiteBackupRouteCall`, `SiteBackupPrincipal`, `SiteBackupRouteDeps`, `SiteBackupRoute` | universal | Tovu |
 | `@jini-ai/cms/admin-http/routes/system/site-imports` | `parseSiteImportListQuery`, `parseOwnerSetupBody`, `createSiteImportUploadLane`, `siteImportListRouteSpec`, `SiteImportReply`, `SiteImportFailureCollaborators`, `SiteImportIncident`, `mapImportFailure`, `importIncident`, `workspaceUnavailableReply`, `importUnavailableReply`, `uploadBusyReply`, `ownerSetupBody`, `OwnerSetupInput`, `importSiteBackup`, `completeSiteImportOwner`, `answerSiteImportFailure`, `registerSiteImportRoutes`, `importStep`, `readSiteImportOwner` | universal | Tovu |
 | `@jini-ai/cms/admin-http/routes/system/site-share-password` | `createSiteSharePasswordHandler`, `savedKeysSameOrigin`, `savedShareRefusalStatus`, `savedShareUploadRefusal`, `requireSavedKeysOwnerSession`, `sendSiteShareFailure` | universal | Tovu |
