@@ -182,6 +182,25 @@ it("renames only a valid trimmed stem, ignores another submit while busy, and le
   expect(result.current.rename.editingId).toBeNull();
 });
 
+it("keeps the editor on the row being saved until the reply arrives", async () => {
+  const { result, rename } = setup();
+  await waitFor(() => expect(result.current.documents).toHaveLength(2));
+  act(() => result.current.rename.start(guides));
+  act(() => result.current.rename.setDraft("New stem"));
+  const failed = deferred<{ media: AdminMedia }>();
+  rename.mockImplementationOnce(() => failed.promise);
+  let settling!: Promise<void>;
+  act(() => { settling = result.current.rename.save(); });
+  act(() => result.current.rename.start(notes));
+  act(() => result.current.rename.cancel());
+  expect(result.current.rename.editingId).toBe("Guides");
+  expect(result.current.rename.draft).toBe("New stem");
+  await act(async () => { failed.reject(new Error("Title already in use")); await settling; });
+  expect(result.current.rowError).toBe("Title already in use");
+  act(() => result.current.rename.start(notes));
+  expect(result.current.rename.editingId).toBe("Notes");
+});
+
 it("keeps an unrelated preview while trashing, blocks a second trash while pending, and closes the matching preview after retry", async () => {
   const { result, store, trash } = setup();
   const reply = deferred<{ media: AdminMedia }>();

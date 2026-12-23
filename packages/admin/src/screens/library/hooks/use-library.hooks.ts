@@ -288,16 +288,22 @@ function useLibraryRowActions({ port, t, describeApiError, preview, closePreview
     run: ({ input }: { input: Parameters<LibraryPort["renameDocument"]>[0] }) => port.renameDocument(input),
   }, { invalidates: [LIBRARY_KEYS.documents] });
 
+  // The editor stays on its row until its save answers, so the reply closes and reports on the editor that sent it.
+  const saving = renameMutation.status === "pending";
+
   const start = useCallback((item: AdminMedia) => {
+    if (saving) return;
     setRowError(null);
     setNotice(null);
     setEditingItem(item);
     setDraft(item.title);
-  }, []);
-  const cancel = useCallback(() => setEditingItem(null), []);
+  }, [saving]);
+  const cancel = useCallback(() => {
+    if (!saving) setEditingItem(null);
+  }, [saving]);
 
   async function save() {
-    if (!editingItem || renameMutation.status === "pending") return;
+    if (!editingItem || saving) return;
     const stem = validDocumentStem({ draft: draft });
     if (!stem) return;
     setRowError(null);
@@ -316,7 +322,7 @@ function useLibraryRowActions({ port, t, describeApiError, preview, closePreview
     start,
     cancel,
     save,
-    saving: renameMutation.status === "pending",
+    saving,
     invalid: validDocumentStem({ draft: draft }) === null,
   };
   const { trash, trashingId } = useLibraryTrash({ port, t, describeApiError, preview, closePreview, feedback: { setRowError, setNotice } });
