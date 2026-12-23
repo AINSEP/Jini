@@ -233,7 +233,7 @@ it("switches tabs, preserves disabled rows, and dispatches confirm-gated disable
 
 function uninstallScreenProps(overrides: Partial<AgentPluginsController> = {}): AgentPluginsProps {
   const base = screenProps(overrides);
-  return { ...base, kit: { ...base.kit, AgentPluginUpdateSlot: () => null } };
+  return { ...base, kit: { ...base.kit, AgentPluginUpdateSlot: () => <></> } };
 }
 
 it.each([false, true])("confirms an uninstall and refetches the list (delete memory: %s)", async deleteMemory => {
