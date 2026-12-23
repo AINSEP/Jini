@@ -1,5 +1,5 @@
 import path from "node:path";
-import { SkillInputError, validateSkillFiles } from "./validation.js";
+import { SkillInputError, validateSkillFiles, type SkillBundleOptions } from "./validation.js";
 import type { SkillInstallInput, SkillUploadFile } from "@jini-ai/core/contracts/site/skills-install";
 import { readSkillArchive } from "./archive.js";
 import { fetchGitHubSkill, type GitHubSkillSource } from "./github.js";
@@ -7,22 +7,27 @@ import { readSkillState } from "./state.js";
 import type { SkillInstallDeps, SkillPreparationDeps } from "./ports.js";
 import { hasSeparatorOrNul } from "./unsafe-chars.js";
 
-export interface ManagedSkill<Source extends object = GitHubSkillSource> { readonly toolId: string; readonly name: string; readonly description: string; readonly enabled: boolean; readonly source: "uploaded" | GitHubSkillSource | Source }
+interface SkillInstallMetadata {
+  readonly frontmatter?: Readonly<Record<string, unknown>>;
+  readonly requestedTools?: readonly string[];
+}
+
+export interface ManagedSkill<Source extends object = GitHubSkillSource> extends SkillInstallMetadata { readonly toolId: string; readonly name: string; readonly description: string; readonly enabled: boolean; readonly source: "uploaded" | GitHubSkillSource | Source }
 /** A fetched and fully validated skill package, not yet written. Holding the validated bytes (not
  * the source) means commitSkillInstall writes exactly what was validated, with no second fetch. */
-export interface PreparedSkillInstall<Source extends object = GitHubSkillSource> {
+export interface PreparedSkillInstall<Source extends object = GitHubSkillSource> extends SkillInstallMetadata {
   readonly toolId: string; readonly name: string; readonly description: string; readonly source: ManagedSkill<Source>["source"];
   readonly files: ReturnType<typeof validateSkillFiles>["files"];
 }
 /** Fetch/decode and validate before asking for mutation approval. No filesystem writes. */
-export async function prepareSkillInstall<Source extends object = GitHubSkillSource>(required: { input: SkillInstallInput; deps: SkillPreparationDeps<Source> }, _optional = {}): Promise<PreparedSkillInstall<Source>> {
+export async function prepareSkillInstall<Source extends object = GitHubSkillSource>(required: { input: SkillInstallInput; deps: SkillPreparationDeps<Source> }, options: SkillBundleOptions = {}): Promise<PreparedSkillInstall<Source>> {
   const { input, deps } = required;
   let upload: readonly SkillUploadFile[];
   let source: ManagedSkill<Source>["source"] = "uploaded";
   if ("url" in input || "githubUrl" in input) ({ files: upload, source } = await fetchRemoteSkill({ input, deps }));
   else if ("archiveBase64" in input) upload = await readSkillArchive({ base64: input.archiveBase64, archiveReader: deps.archiveReader });
   else upload = input.files;
-  const validated = validateSkillFiles({ files: upload, yamlReader: deps.yamlReader });
+  const validated = validateSkillFiles({ files: upload, yamlReader: deps.yamlReader }, options);
   return { ...validated, toolId: deps.toolId({ name: validated.name }), source };
 }
 /** Source selection only; installation validation and mutation stay in the existing lifecycle.
@@ -70,6 +75,7 @@ export interface PublishedSkillInstall<Source extends object = GitHubSkillSource
 }
 
 export interface SkillInstallerOptions<Source extends object = GitHubSkillSource> {
+  bundle?: SkillBundleOptions;
   onChanged?: OnChanged;
   /** Takes ownership of persistence and duplicate handling for validated installs. */
   publish?: (installed: PublishedSkillInstall<Source>) => Promise<void>;
@@ -167,7 +173,7 @@ async function commitSkillInstall<Source extends object>({ env, input }: { env: 
       await writeStagedSkill({ env, staged: { staging, layout, prepared: validated } });
       await filesystem.rename({ from: staging, to: path.join(layout.workspaceRoot, validated.name) });
       await notifyChanged({ env, workspaceId: input.workspaceId, toolId });
-      return { toolId, name: validated.name, description: validated.description, enabled: true, source };
+      return { toolId, name: validated.name, description: validated.description, enabled: true, source, ...installMetadata(validated) };
     } finally { await filesystem.remove({ path: staging }, { recursive: true, force: true }); }
   },
   });
@@ -225,7 +231,7 @@ export function createSkillInstaller<Source extends object = GitHubSkillSource>(
   // JavaScript callers can omit both persistence paths despite the overloads.
   if (!commit) throw new SkillInputError({ message: "A skill publisher or workspace layout is required." });
   const operations: SkillInstallOperations<Source> = {
-    prepareSkillInstall: input => prepareSkillInstall({ input, deps }),
+    prepareSkillInstall: input => prepareSkillInstall({ input, deps }, optional.bundle),
     async installSkill(input) {
       return operations.commitSkillInstall({ workspaceId: input.workspaceId, prepared: await operations.prepareSkillInstall(input) });
     },
@@ -247,10 +253,14 @@ async function publishSkillInstall<Source extends object>({ workspaceId, prepare
   onChanged: OnChanged | undefined;
 }): Promise<ManagedSkill<Source>> {
   const { toolId, name, description, source, files } = prepared;
-  const managed = { toolId, name, description, source, enabled: true };
+  const managed = { toolId, name, description, source, enabled: true, ...installMetadata(prepared) };
   await publish({ ...managed, workspaceId, files });
   await onChanged?.({ workspaceId, toolId });
   return managed;
+}
+
+function installMetadata({ frontmatter, requestedTools }: SkillInstallMetadata): SkillInstallMetadata {
+  return { ...(frontmatter && { frontmatter }), ...(requestedTools && { requestedTools }) };
 }
 
 /** Validate before writes; publish via rename, with instance-local queues keyed by resolved root.

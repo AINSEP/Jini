@@ -143,3 +143,16 @@ describe('refusal causes', () => {
     expect(() => validateSkillFiles({ files: [file('SKILL.md', SKILL), file('LICENSE', Buffer.from([0xc3]))], yamlReader })).toThrow(expect.objectContaining({ cause: expect.any(TypeError) }));
   });
 });
+
+it('accepts configured notice files and reports selected metadata and requested tools', () => {
+  const files = [
+    file('SKILL.md', md('name: ops-guide\ndescription: Example\nplatforms: desktop\nallowed-tools: Search Read')),
+    file('SKILL-LICENSE', 'Copyright notice'),
+  ];
+  const result = validateSkillFiles({ files, yamlReader }, {
+    noticeFiles: ['SKILL-LICENSE'], frontmatterFields: ['platforms'],
+  });
+  expect(result.files.get('SKILL-LICENSE')?.toString()).toBe('Copyright notice');
+  expect(result.frontmatter).toEqual({ platforms: 'desktop' });
+  expect(result.requestedTools).toEqual(['Search', 'Read']);
+});
