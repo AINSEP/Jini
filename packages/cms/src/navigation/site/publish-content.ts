@@ -3,6 +3,7 @@ import { executeCommand, ForbiddenError } from "@jini-ai/cms/core";
 import type { JsonObject } from "@jini-ai/core/primitives";
 import type { AuthorizeFn, ChangeSetRepoPort, OutboxPort } from "@jini-ai/core/contracts/events";
 
+import { contentHash } from "../../publish/content/content-hash.js";
 import type { applyRunActor, createRepoPublishHandler } from "@jini-ai/cms/publish/content/repo-handler";
 import type { PublishContentContributor, PublishContentDeps as EnginePublishContentDeps } from "@jini-ai/cms/publish/content/type-registry";
 import type { CmsPublishPorts } from "@jini-ai/cms/publish/content/publish-ports";
@@ -120,7 +121,10 @@ export const contributeMenusPublish = (required: { createRepoPublishHandler: typ
       }
       const record = menuRecordFromState({ id, workspaceId, state, now: clockNowIso({ clock: deps.clock }) });
       const importDeps = { clock: deps.clock, idGen: deps.idGen, repo: ports.repo, bindingRepo: ports.bindingRepo, outbox: deps.outbox };
-      await importMenuEntity({ deps: importDeps, input: { workspaceId, record, ...(expectedVersion === undefined ? {} : { expectedVersion }) } });
+      const { menu } = await importMenuEntity({ deps: importDeps, input: { workspaceId, record, ...(expectedVersion === undefined ? {} : { expectedVersion }) } });
+      const { slug, title, status, doc, locations } = menu;
+      // The import validates and balances markup before storing it, which can change the hash.
+      return { storedHash: contentHash({ entityType: "menu", state: { slug, title, status, doc, locations } }) };
     },
     errors: { blocked: [MenuValidationError], conflict: [MenuConflictError, MenuNotFoundError] },
     extend: ({ deps }) => menuReferenceMethods(deps, required),

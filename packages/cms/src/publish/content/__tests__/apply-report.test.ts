@@ -2,6 +2,11 @@ import { describe, it, expect, vi } from "vitest";
 import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { createHash } from "node:crypto";
 
+import { updateMenuTree } from "@jini-ai/cms/navigation/node";
+import { InMemoryMenuRepo, InMemoryNavLocationBindingRepo } from "../../../navigation/index.js";
+import { contributeMenusPublish } from "../../../navigation/site/publish-content.js";
+import { applyRunActor, createRepoPublishHandler } from "../repo-handler.js";
+import { contentHash, CONTENT_HASH_VERSION } from "../content-hash.js";
 import { applyPublishContentReport, type ApplyReportHost } from "../apply-report.js";
 import type { PluginHookFailure } from "../apply-failure.js";
 import { InMemoryPublishContentBaselineRepo } from "../baseline-repo.js";
@@ -172,6 +177,31 @@ it.each([
   const result = await s.run({ report: { ...reportOf(["n1"]), rows: [{ ...row("n1"), ...basis }] } });
   expect(result.report?.rows[0]?.outcome).toBe(expected);
   expect(s.store.get("n1")?.hash).toBe(expected === "conflict" ? "newer-content" : "hash-n1");
+});
+
+it("republishes a menu whose markup was normalized without reporting a destination edit", async () => {
+  const repo = new InMemoryMenuRepo({});
+  const bindingRepo = new InMemoryNavLocationBindingRepo({});
+  const handler = contributeMenusPublish({ createRepoPublishHandler, updateMenuTree, applyRunActor }).build({
+    workspaceId: "ws", clock: { nowMs: () => 0 }, idGen: { newId: () => "event" },
+    ports: { menu: { repo, bindingRepo } },
+    outbox: { enqueue: async () => {}, claimPending: async () => [], markDelivered: async () => {}, markFailed: async () => {} },
+  });
+  const state = { slug: "primary", title: "Primary", status: "published", locations: [],
+    doc: { type: "menu", version: 1, items: [], mode: "html", html: "<UL><LI>Home</UL>" } };
+  const menu = { ...entity("nav"), entityType: "menu", state, hashVersion: CONTENT_HASH_VERSION,
+    contentHash: contentHash({ entityType: "menu", state }) };
+  const s = await setup({ handler, entities: [menu] });
+  const report = { ...reportOf([]), applyOrder: ["menu"] };
+  const menuRow = { ...row(menu.id), entityType: "menu" };
+  await s.run({ report: { ...report, rows: [menuRow] } });
+  const destination = await handler.inspect({ id: menu.id });
+  expect((await repo.findById({ workspaceId: "ws", id: menu.id }))?.doc.html).toBe("<ul><li>Home</li></ul>");
+  expect(destination?.hash).not.toBe(menu.contentHash);
+  const second = await s.run({ report: {
+    ...report, rows: [{ ...menuRow, outcome: "applied", destinationVersion: destination?.version }],
+  } });
+  expect(second.report?.rows[0]?.outcome).toBe("applied");
 });
 
 it("persists each row's progress but lists a shared change set only once", async () => {

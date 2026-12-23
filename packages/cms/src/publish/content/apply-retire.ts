@@ -22,7 +22,7 @@ export interface ApplyRetireHandler<TEntity, TTarget extends ApplyRetireTarget> 
   retire?(input: { target: TTarget; principalId: string; idempotencyKey: string }, optional?: object):
     Promise<{ changeSetId: string; undo(): Promise<void> }>;
   apply(input: { entity: TEntity; expectedVersion: undefined; principalId: string; idempotencyKey: string }, optional?: object):
-    Promise<{ changeSetId: string }>;
+    Promise<{ changeSetId: string; storedHash?: string }>;
 }
 
 type RetireValidation<THandler extends { retire?: unknown }, TResult> =
@@ -54,7 +54,7 @@ export interface ApplyRetireCollaborators<TRow extends ApplyRetireRow, TEntity, 
   /** Stable command key for this row's source version (never run-scoped). */
   itemIdempotencyKey(input: { ctx: TCtx; entity: TEntity }): string;
   /** Remember what landed so the next plan compares against it. */
-  refreshBaseline(input: { row: TRow; entity: TEntity; ctx: TCtx }): Promise<void>;
+  refreshBaseline(input: { row: TRow; entity: TEntity; ctx: TCtx; storedHash?: string | undefined }): Promise<void>;
   /** Success result carrying both change set ids. */
   appliedResult(input: { row: TRow; changeSetId: string; retiredChangeSetId: string }): TResult;
   /** The operator-facing message of the error thrown when the create failed AND putting the retired
@@ -110,6 +110,7 @@ export async function applyRetiringRow<TRow extends ApplyRetireRow, TEntity, THa
   const itemIdempotencyKey = collaborators.itemIdempotencyKey({ ctx, entity });
   let retireResult: { changeSetId: string; undo(): Promise<void> } | undefined;
   let changeSetId: string;
+  let storedHash: string | undefined;
   try {
     retireResult = await handler.retire({
       target: row.retires,
@@ -119,7 +120,7 @@ export async function applyRetiringRow<TRow extends ApplyRetireRow, TEntity, THa
       // retire fail as "already executed".
       idempotencyKey: `${itemIdempotencyKey}:retire:${ctx.runId}`,
     });
-    ({ changeSetId } = await handler.apply({
+    ({ changeSetId, storedHash } = await handler.apply({
       entity,
       expectedVersion: undefined, // current === null (checked above) — this is always a create.
       principalId: ctx.principalId, // always the operator, never the source entity's author.
@@ -132,7 +133,7 @@ export async function applyRetiringRow<TRow extends ApplyRetireRow, TEntity, THa
   // Both writes landed. A failure from here on is accounting only, so it fails the run (keeping
   // `content_applied` and both change-set ids) instead of undoing anything.
   await ctx.recordContentApplied({ itemKey: key, changeSetId, retiredChangeSetId: retireResult.changeSetId });
-  await collaborators.refreshBaseline({ row, entity, ctx });
+  await collaborators.refreshBaseline({ row, entity, ctx, ...(storedHash === undefined ? {} : { storedHash }) });
   return collaborators.appliedResult({ row, changeSetId, retiredChangeSetId: retireResult.changeSetId });
 }
 

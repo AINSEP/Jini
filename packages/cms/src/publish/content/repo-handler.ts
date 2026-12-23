@@ -51,6 +51,7 @@ export interface RepoWriteContext<Row, Ports, P> {
 export interface RepoWriteResult {
   readonly changeSetId?: string;
   readonly version?: number;
+  readonly storedHash?: string;
   readonly [extra: string]: unknown;
 }
 
@@ -391,7 +392,7 @@ async function rollbackRepoWrite<Row, Ports, P>(
 async function applyRepoWithUndo<Row, Ports, P>(
   { run, undo }: { run: RepoApplyRun<Row, Ports, P>; undo: NonNullable<RepoPublishTypeConfig<Row, Ports, P>["undo"]> },
   _optional = {}
-): Promise<{ changeSetId: string }> {
+): ReturnType<PublishContentHandler["apply"]> {
   const { env, input } = run;
   const deps = gatewayDeps({ deps: env.deps, entityType: env.entityType });
 
@@ -428,7 +429,7 @@ async function applyRepoWithUndo<Row, Ports, P>(
 async function applyRepoEntity<Row, Ports, P>(
   { env, input }: { env: RepoEnv<Row, Ports, P>; input: RepoApplyInput },
   _optional = {}
-): Promise<{ changeSetId: string }> {
+): ReturnType<PublishContentHandler["apply"]> {
   const p = env.ports();
   if (!p) throw unwiredApply({ entityType: env.entityType, what: `PublishContentDeps.ports.${env.portsKey}` });
   const run: RepoApplyRun<Row, Ports, P> = { env, ports: p, input, rollbacks: [] };
