@@ -114,6 +114,8 @@ export const SETTINGS_DIALOG_BN: TranslationDict = {
   'Language': 'ভাষা',
   'Live from CLI': 'CLI থেকে লাইভ',
   'Loading install paths…': 'ইনস্টল পাথ লোড হচ্ছে…',
+  'Could not load this view.': "এই ভিউটি লোড করা যায়নি।",
+  'Try again': "আবার চেষ্টা করুন",
   'Loading…': 'লোড হচ্ছে…',
   'Local CLI': 'লোকাল CLI',
   'MCP server installed.': 'MCP সার্ভার ইনস্টল করা হয়েছে।',

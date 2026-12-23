@@ -114,6 +114,8 @@ export const SETTINGS_DIALOG_HI: TranslationDict = {
   'Language': 'भाषा',
   'Live from CLI': 'CLI से लाइव',
   'Loading install paths…': 'इंस्टॉल पाथ लोड हो रहे हैं…',
+  'Could not load this view.': "यह दृश्य लोड नहीं हो सका।",
+  'Try again': "फिर से कोशिश करें",
   'Loading…': 'लोड हो रहा है…',
   'Local CLI': 'लोकल CLI',
   'MCP server installed.': 'MCP सर्वर इंस्टॉल किया गया।',

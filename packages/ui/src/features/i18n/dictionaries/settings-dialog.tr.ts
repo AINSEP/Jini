@@ -124,6 +124,8 @@ export const SETTINGS_DIALOG_TR: TranslationDict = {
   'Language': 'Dil',
   'Live from CLI': 'CLI\'den canlı',
   'Loading install paths…': 'Kurulum yolları yükleniyor…',
+  'Could not load this view.': "Bu görünüm yüklenemedi.",
+  'Try again': "Tekrar deneyin",
   'Loading…': 'Yükleniyor…',
   'Local CLI': 'Yerel CLI',
   'MCP server installed.': 'MCP sunucusu yüklendi.',

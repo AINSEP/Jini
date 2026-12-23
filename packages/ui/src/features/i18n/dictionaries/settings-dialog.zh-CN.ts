@@ -125,6 +125,8 @@ export const SETTINGS_DIALOG_ZH_CN: TranslationDict = {
   'Language': '语言',
   'Live from CLI': '来自 CLI 的实时数据',
   'Loading install paths…': '正在加载安装路径…',
+  'Could not load this view.': "无法加载此视图。",
+  'Try again': "重试",
   'Loading…': '加载中…',
   'Local CLI': '本地 CLI',
   'MCP server installed.': 'MCP 服务器已安装。',

@@ -115,6 +115,8 @@ export const SETTINGS_DIALOG_JA: TranslationDict = {
   'Language': '言語',
   'Live from CLI': 'CLIからライブ取得',
   'Loading install paths…': 'インストールパスを読み込み中…',
+  'Could not load this view.': "このビューを読み込めませんでした。",
+  'Try again': "再試行",
   'Loading…': '読み込み中…',
   'Local CLI': 'ローカルCLI',
   'MCP server installed.': 'MCPサーバーをインストールしました。',

@@ -124,6 +124,8 @@ export const SETTINGS_DIALOG_ID: TranslationDict = {
   'Language': 'Bahasa',
   'Live from CLI': 'Live dari CLI',
   'Loading install paths…': 'Memuat jalur instalasi…',
+  'Could not load this view.': "Tampilan ini tidak dapat dimuat.",
+  'Try again': "Coba lagi",
   'Loading…': 'Memuat…',
   'Local CLI': 'CLI lokal',
   'MCP server installed.': 'Server MCP terinstal.',

@@ -114,6 +114,8 @@ export const SETTINGS_DIALOG_AR: TranslationDict = {
   'Language': 'اللغة',
   'Live from CLI': 'مباشرة من واجهة سطر الأوامر',
   'Loading install paths…': 'جارٍ تحميل مسارات التثبيت…',
+  'Could not load this view.': "تعذّر تحميل هذا العرض.",
+  'Try again': "حاول مرة أخرى",
   'Loading…': 'جارٍ التحميل…',
   'Local CLI': 'واجهة سطر أوامر محلية',
   'MCP server installed.': 'تم تثبيت خادم MCP.',

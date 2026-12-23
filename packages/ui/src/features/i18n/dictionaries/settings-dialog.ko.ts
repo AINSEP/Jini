@@ -114,6 +114,8 @@ export const SETTINGS_DIALOG_KO: TranslationDict = {
   'Language': '언어',
   'Live from CLI': 'CLI에서 실시간으로',
   'Loading install paths…': '설치 경로를 불러오는 중…',
+  'Could not load this view.': "이 보기를 불러올 수 없습니다.",
+  'Try again': "다시 시도",
   'Loading…': '불러오는 중…',
   'Local CLI': '로컬 CLI',
   'MCP server installed.': 'MCP 서버가 설치되었습니다.',

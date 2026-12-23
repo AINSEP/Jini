@@ -13,8 +13,9 @@
  * document before it is handed over (`surfaces/host-theme.ts`), and a theme change starts a fresh
  * session with the re-themed document — the same remount any changed document gets.
  */
-import { AppRenderer } from '@mcp-ui/client';
 import { useRef } from 'react';
+import { useT } from '../../features/i18n/context.js';
+import { useMcpUiRenderer } from './useMcpUiRenderer.js';
 import { useHostSurfaceTokens } from './useHostSurfaceTokens.js';
 import { isFrameHeightCapped, resolveFrameHeight, resolveThemedViewSession } from './mcp-ui-host-frame.js';
 import { useMcpUiHost, type McpUiHostOptions } from './useMcpUiHost.js';
@@ -41,12 +42,21 @@ export type McpUiHostHooks = typeof defaultMcpUiHostHooks;
  *
  * @param props - See {@link McpUiHostProps}.
  */
-export function McpUiHost({ hooks = defaultMcpUiHostHooks, ...props }: McpUiHostProps & { hooks?: McpUiHostHooks | undefined }) {
+export function McpUiHost({
+  hooks = defaultMcpUiHostHooks, useMcpUiRendererHook = useMcpUiRenderer, useTHook = useT, ...props
+}: McpUiHostProps & {
+  hooks?: McpUiHostHooks | undefined;
+  useMcpUiRendererHook?: typeof useMcpUiRenderer;
+  useTHook?: typeof useT;
+}) {
   const { title, className } = props;
+  const t = useTHook();
+  const { state: renderer, retry } = useMcpUiRendererHook();
+  const AppRenderer = renderer.status === 'ready' ? renderer.Renderer : undefined;
   const wrapperRef = useRef<HTMLDivElement>(null);
   const hostTokens = hooks.useHostSurfaceTokens(wrapperRef);
   const { html, sessionKey } = resolveThemedViewSession({ html: props.html, sessionKey: props.sessionKey, hostTokens });
-  const host = hooks.useMcpUiHost({ ...props, html, sessionKey });
+  const host = hooks.useMcpUiHost({ ...props, html, sessionKey, rendererPending: AppRenderer === undefined });
   const height = resolveFrameHeight({ reported: host.size?.height }, props);
   const capped = isFrameHeightCapped({ reported: host.size?.height }, props);
 
@@ -55,7 +65,7 @@ export function McpUiHost({ hooks = defaultMcpUiHostHooks, ...props }: McpUiHost
       ref={wrapperRef}
       className={className}
       data-mcpui-host=""
-      data-mcpui-state={host.state}
+      data-mcpui-state={renderer.status === 'failed' ? 'errored' : host.state}
       data-mcpui-capped={capped ? '' : undefined}
       aria-label={title}
       // `colorScheme: 'normal'` (inherited by the iframe) keeps the frame see-through on a dark
@@ -64,7 +74,12 @@ export function McpUiHost({ hooks = defaultMcpUiHostHooks, ...props }: McpUiHost
       // `:root { color-scheme: dark }` every card sat in a white 16px frame (owner, 2026-10-21).
       style={{ display: 'block', width: '100%', height, colorScheme: 'normal' }}
     >
-      {hostTokens !== undefined && <AppRenderer
+      {renderer.status === 'loading' && <p role="status">{t('Loading…')}</p>}
+      {renderer.status === 'failed' && <div role="alert">
+        <p>{t('Could not load this view.')}</p>
+        <button type="button" onClick={retry}>{t('Try again')}</button>
+      </div>}
+      {hostTokens !== undefined && AppRenderer && <AppRenderer
         // Keyed by the session so replacing the document remounts `AppRenderer` — a fresh
         // `AppBridge`, a fresh sandbox iframe, a fresh handshake. `AppRenderer` itself provides no
         // "replace the document in place" mode; remount via `key` is the supported way to start a

@@ -114,6 +114,8 @@ export const SETTINGS_DIALOG_HU: TranslationDict = {
   'Language': 'Nyelv',
   'Live from CLI': 'Élőben a CLI-ből',
   'Loading install paths…': 'Telepítési útvonalak betöltése…',
+  'Could not load this view.': "Nem sikerült betölteni ezt a nézetet.",
+  'Try again': "Próbálja újra",
   'Loading…': 'Betöltés…',
   'Local CLI': 'Helyi CLI',
   'MCP server installed.': 'MCP-szerver telepítve.',

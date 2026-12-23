@@ -114,6 +114,8 @@ export const SETTINGS_DIALOG_RU: TranslationDict = {
   'Language': 'Язык',
   'Live from CLI': 'В реальном времени из CLI',
   'Loading install paths…': 'Загрузка путей установки…',
+  'Could not load this view.': "Не удалось загрузить это представление.",
+  'Try again': "Повторить попытку",
   'Loading…': 'Загрузка…',
   'Local CLI': 'Локальный CLI',
   'MCP server installed.': 'Сервер MCP установлен.',

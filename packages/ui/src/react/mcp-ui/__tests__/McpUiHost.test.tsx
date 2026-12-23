@@ -11,9 +11,10 @@
  * `AppRenderer` would call, directly — see that file's own header for why that is still a genuine
  * exercise of this package's own adapter code, not a stub.
  */
-import { act, render, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { McpUiHost } from '../McpUiHost.js';
+import { useMcpUiRenderer } from '../useMcpUiRenderer.js';
 
 const SANDBOX_URL = new URL('https://sandbox.example.test/sandbox_proxy.html');
 
@@ -29,6 +30,22 @@ describe('McpUiHost', () => {
     expect(iframe.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin allow-forms');
     // Never a srcdoc document anymore — the View reaches the DOM only via the sandbox proxy relay.
     expect(iframe.hasAttribute('srcdoc')).toBe(false);
+  });
+
+  it('lets a failed client import be retried before starting the view handshake', async () => {
+    const load = vi.fn(() => import('@mcp-ui/client')).mockRejectedValueOnce(new Error('Unavailable'));
+    const useRenderer = () => useMcpUiRenderer(load);
+    const onEvent = vi.fn();
+    const view = <McpUiHost title="A view" html="<p>hi</p>" sandboxProxyUrl={SANDBOX_URL}
+      useMcpUiRendererHook={useRenderer} onEvent={onEvent} initializedTimeoutMs={0} />;
+    expect(load).not.toHaveBeenCalled();
+    const { container } = render(view);
+    expect(screen.getByRole('status').textContent).toBe('Loading…');
+    expect((await screen.findByRole('alert')).textContent).toContain('Could not load this view.');
+    expect(onEvent).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(container.querySelector('iframe')).not.toBeNull());
+    expect(load).toHaveBeenCalledTimes(2);
   });
 
   it('labels the wrapper with the given title and forwards className, and exposes the host state as a data attribute', () => {

@@ -124,6 +124,8 @@ export const SETTINGS_DIALOG_TH: TranslationDict = {
   'Language': 'ภาษา',
   'Live from CLI': 'แบบเรียลไทม์จาก CLI',
   'Loading install paths…': 'กำลังโหลดพาธการติดตั้ง…',
+  'Could not load this view.': "ไม่สามารถโหลดมุมมองนี้ได้",
+  'Try again': "ลองอีกครั้ง",
   'Loading…': 'กำลังโหลด…',
   'Local CLI': 'CLI ในเครื่อง',
   'MCP server installed.': 'ติดตั้งเซิร์ฟเวอร์ MCP แล้ว',

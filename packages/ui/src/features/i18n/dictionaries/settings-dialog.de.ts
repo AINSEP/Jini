@@ -124,6 +124,8 @@ export const SETTINGS_DIALOG_DE: TranslationDict = {
   'Language': 'Sprache',
   'Live from CLI': 'Live von der CLI',
   'Loading install paths…': 'Installationspfade werden geladen…',
+  'Could not load this view.': "Diese Ansicht konnte nicht geladen werden.",
+  'Try again': "Erneut versuchen",
   'Loading…': 'Wird geladen…',
   'Local CLI': 'Lokale CLI',
   'MCP server installed.': 'MCP-Server installiert.',

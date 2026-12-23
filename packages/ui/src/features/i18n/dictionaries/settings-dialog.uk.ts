@@ -124,6 +124,8 @@ export const SETTINGS_DIALOG_UK: TranslationDict = {
   'Language': 'Мова',
   'Live from CLI': 'Наживо з CLI',
   'Loading install paths…': 'Завантаження шляхів встановлення…',
+  'Could not load this view.': "Не вдалося завантажити це подання.",
+  'Try again': "Спробувати ще раз",
   'Loading…': 'Завантаження…',
   'Local CLI': 'Локальний CLI',
   'MCP server installed.': 'Сервер MCP встановлено.',
