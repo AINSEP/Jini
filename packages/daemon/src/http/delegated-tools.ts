@@ -39,10 +39,11 @@ import type { Logger } from '@jini-ai/core/primitives';
  * `runCancelRoute`).
  */
 import { randomUUID } from 'node:crypto';
-import { createApiError, isTerminalRunState, readDelegatedOperationReceipt, type DelegatedOperationReceipt } from '@jini-ai/protocol';
+import { createApiError, readDelegatedOperationReceipt, type DelegatedOperationReceipt, type RunCancelRequest } from '@jini-ai/protocol';
 import { batchOutcomeFor, CommandInvocationError, ToolInputError, type InvocationKey, type Principal, type ToolRegistry } from '@jini-ai/core';
 import { createDelegatedToolBridge, type RunLifecycle, type ToolExecutionResult, type ToolExecutor } from '../index.js';
 import type { DaemonRouteHost } from './route-host.js';
+import { INACTIVITY_WATCHDOG_CANCEL_REASON } from '../run-lifecycle-timers.js';
 import { gatedJsonRoute, type DaemonRoute } from './route-table.js';
 import {
   withHostReporter,
@@ -399,8 +400,8 @@ function delegatedDenial(result: ToolExecutionResult & { status: 'denied' | 'con
  * `denied`/`confirmation-denied` → `403 TOOL_OPERATION_DENIED`, `timed-out`/`cancelled` → a
  * SEC-005-redacted `500 INTERNAL_ERROR` (the real status/error goes to the injected `reportInternalError`, never the
  * wire — unless the host supplies `deps.describeInternalError`, whose text then replaces the generic
- * message on every redacted 500 below). A `cancelled` result caused by Stop or by the run ending never
- * reaches this function: see {@link stoppedRunResult}.
+ * message on every redacted 500 below). A `cancelled` result caused by Stop, or by a run that ended
+ * as cancelled or succeeded, never reaches this function: see {@link stoppedRunResult}.
  *
  * `failed` is mapped by `result.errorKind`. A typed permission refusal is `403 FORBIDDEN` and
  * carries the required permission when available. `'validation'` means the CALLER's
@@ -436,15 +437,18 @@ function toolExecutionResultToApiResult(
   }
 }
 
-/** Whether the whole run was stopped or has ended, not only this one call. Right after Stop the run
- * is usually not terminal yet, so a pending cancel request counts too. */
+/** Whether the whole run was stopped, not only this one call: a stop was requested, or the run ended as
+ * cancelled or succeeded. Right after Stop the run is usually not terminal yet, so a pending cancel
+ * request counts too. The inactivity watchdog ends a hung run through the same request, so its reason
+ * does not count: a run that failed keeps the record of which tool hung. */
 async function isRunStopped({ lifecycle, runId }: { readonly lifecycle: RunLifecycle; readonly runId: string }): Promise<boolean> {
   const run = await lifecycle.get({ runId });
-  if (run === undefined || isTerminalRunState({ state: run.state })) return true;
-  let requested = false;
+  if (run === undefined) return false;
+  const requests: RunCancelRequest[] = [];
   // A request made before this subscription is replayed at once, so subscribing and leaving reads it.
-  lifecycle.onCancelRequested({ runId, listener: () => { requested = true; } })();
-  return requested;
+  lifecycle.onCancelRequested({ runId, listener: (request) => { requests.push(request); } })();
+  if (requests.some((request) => request.reason !== INACTIVITY_WATCHDOG_CANCEL_REASON)) return true;
+  return run.state === 'cancelled' || run.state === 'succeeded';
 }
 
 /** Recovery facts are host data: only words that passed the host's redaction may reach the wire. */
@@ -454,9 +458,10 @@ function redactedRecoveryFacts(deps: DelegatedToolsHttpDeps, context: DelegatedT
 }
 
 /**
- * A cancellation caused by Stop, or by the run ending, is expected and not a server fault: no incident,
- * and a `409` that the tool server passes on as a plain refusal. Every other result, including a
- * cancellation while the run goes on, returns `undefined` and keeps its usual mapping.
+ * A cancellation caused by Stop, or by the run ending as cancelled or succeeded, is expected and not a
+ * server fault: no incident, and a `409` that the tool server passes on as a plain refusal. Every other
+ * result, including a cancellation while the run goes on or in a run that failed, returns `undefined`
+ * and keeps its usual mapping.
  */
 async function stoppedRunResult(
   deps: DelegatedToolsHttpDeps,

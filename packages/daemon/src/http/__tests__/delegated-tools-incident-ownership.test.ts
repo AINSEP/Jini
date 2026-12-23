@@ -186,6 +186,19 @@ describe('delegated tool route: a call cancelled because the run stopped', () =>
     expect(rec.reports).toHaveLength(0);
   });
 
+  const watchdog = ({ lifecycle, runId }: { lifecycle: ReturnType<typeof createRunLifecycle>; runId: string }) =>
+    lifecycle.cancel({ runId, reason: 'inactivity-watchdog' });
+  const watchdogFailsRun = async (stopped: { lifecycle: ReturnType<typeof createRunLifecycle>; runId: string }) => {
+    await watchdog(stopped);
+    await stopped.lifecycle.finish({ runId: stopped.runId, status: 'failed', code: null, signal: null, resumable: false });
+  };
+
+  it.each([['is ending', watchdog], ['has failed', watchdogFailsRun]])('keeps the record of a hung tool when the watchdog run %s', async (_name, stop) => {
+    const { rec, call } = stopping({ stop });
+    await expect(call()).resolves.toMatchObject({ ok: false, error: { code: 'INTERNAL_ERROR' } });
+    expect(rec.entries).toHaveLength(1);
+  });
+
   it('still returns the recovery facts, redacted', async () => {
     const recoverInterruptedTool = vi.fn(async () => 'Record r-1 may have been saved (private-value).');
     const { rec, call } = stopping({ stop: requestStop }, { recoverInterruptedTool });
