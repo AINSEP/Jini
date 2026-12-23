@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import { useState } from "react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import { EmbedInsertControl, type EmbedInsertControlState } from "../EmbedInsertControl.js";
@@ -185,25 +186,29 @@ test("a placement request after the editor has detached does not mint a placemen
   expect(live.commands.insertWidgetEmbed.mock.calls).toEqual([]);
 });
 
-test("the open menu closes on Escape and on a press outside it, not on one inside", () => {
+test("outside controls take focus while Escape and presses on the page return it to Embed", async () => {
   const control: WidgetAddControlState = { pickerType: null, error: null, setPickerType: () => {}, handleUseExisting: () => {}, handleCreateNew: () => {} };
   const setOpen = vi.fn();
   const state: EmbedInsertControlState = {
     open: true, setOpen, widgetMode: false, setWidgetMode: vi.fn(), mediaPicking: false, setMediaPicking: vi.fn(),
     formControl: control, menuControl: control, galleryControl: control, insertWidget: vi.fn(),
   };
-  render(<EmbedInsertControl editor={editor()} useEmbed={() => state} useAdminLocaleHook={() => "en"} translate={({ key }) => key} agentHandleAttributes={agentHandle}
-    MediaPickerDialog={() => null} WidgetPickerDialog={() => null} WidgetSelectionDialog={() => null} />);
+  render(<>
+    <EmbedInsertControl editor={editor()} useEmbed={() => state} useAdminLocaleHook={() => "en"} translate={({ key }) => key} agentHandleAttributes={agentHandle}
+      MediaPickerDialog={() => null} WidgetPickerDialog={() => null} WidgetSelectionDialog={() => null} />
+    <input aria-label="Other field" />
+  </>);
   fireEvent.pointerDown(screen.getByRole("menuitem", { name: "Form" }));
   expect(setOpen).not.toHaveBeenCalled();
   const trigger = screen.getByRole("button", { name: "Embed" });
   trigger.blur();
   const outsidePress = new Event("pointerdown", { bubbles: true, cancelable: true });
   fireEvent(document.body, outsidePress);
-  expect(outsidePress.defaultPrevented).toBe(true);
   expect(document.activeElement).toBe(trigger);
-  trigger.blur();
+  const field = screen.getByRole("textbox", { name: "Other field" });
+  await userEvent.click(field);
+  expect(field).toHaveFocus();
   fireEvent.keyDown(document, { key: "Escape" });
   expect(document.activeElement).toBe(trigger);
-  expect(setOpen.mock.calls).toEqual([[false], [false]]);
+  expect(setOpen.mock.calls).toEqual([[false], [false], [false]]);
 });
