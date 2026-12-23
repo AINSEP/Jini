@@ -293,8 +293,13 @@ one uses the same reader and the same access check as the page, and is left out 
 - **Timings, logs and tool gaps:** `readTimings` is `observability_read_timings`, `readSlowest` is
   `observability_read_slowest`, `readServerLogs` is `system_read_server_logs`, `readToolGaps` is `tool_gaps_list`.
 - **The rest** are each named `observability_read_` and then: `examples`, `trace_spans`, `launches`, `ai_runs`,
-  `ai_totals`, `error_groups`, `error_occurrences`, `crashes`, `resource_samples`, `resource_series`, `freezes`, `jobs`, `job_totals`,
+  `ai_totals`, `error_groups`, `error_occurrences`, `error`, `crashes`, `resource_samples`, `resource_series`, `freezes`, `jobs`, `job_totals`,
   `startup_steps`, `page_paints`, `page_paint_totals`, `export_status`.
+- **One error by its id:** `readError` answers `found`, `expired` (the age or size limit removed it) or
+  `unknown`. It never claims an id was not saved. The answer carries the steps of the error's trace, and the
+  tool adds related server log lines when `serverLogs` is given.
+- **Log lines by id:** server logs narrow by `errorId`, `runId` and `traceId`. A line carries them when the
+  host's `correlate` option of the console tee returns them.
 
 ## What counts as error text
 

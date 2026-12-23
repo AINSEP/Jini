@@ -28,6 +28,7 @@ export const READS: readonly ReadDefinition[] = [
   { id: 'ai_totals', path: '/ai/totals', method: 'readAiTotals', keys: AI },
   { id: 'error_groups', path: '/errors', method: 'readErrorGroups', keys: [...RANGE, 'origins', 'excludeOrigins'] },
   { id: 'error_occurrences', path: '/errors/occurrences', method: 'readErrorOccurrences', keys: [...RANGE, 'groupId'], required: ['groupId'] },
+  { id: 'error', path: '/errors/by-id', method: 'readError', keys: ['errorId'], required: ['errorId'] },
   { id: 'crashes', path: '/crashes', method: 'readCrashes', keys: PROCESS },
   { id: 'resource_samples', path: '/resources/samples', method: 'readResourceSamples', keys: PROCESS },
   { id: 'resource_series', path: '/resources/series', method: 'readResourceSeries', keys: [...PROCESS, 'bucketMs'], required: ['bucketMs'] },

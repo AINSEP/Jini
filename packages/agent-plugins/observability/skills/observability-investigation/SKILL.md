@@ -21,6 +21,7 @@ offer that read; say so and use what is there.
 | What is slow? | `observability_read_timings` | `observability_read_slowest` for single cases |
 | Where did one slow request spend its time? | `observability_read_slowest` | `observability_read_trace_spans` with its trace id |
 | What is failing? | `observability_read_error_groups` | `observability_read_error_occurrences` with a `groupId` |
+| What was error `ERR-…`? | `observability_read_error` with its `errorId` | |
 | It closed or restarted by itself | `observability_read_crashes` | `observability_read_launches` |
 | It hangs or stops responding | `observability_read_freezes` | `observability_read_resource_samples` around that time |
 | Is memory or processor use growing? | `observability_read_resource_series` | `observability_read_resource_samples` for exact readings |

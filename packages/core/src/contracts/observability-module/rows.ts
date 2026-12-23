@@ -100,6 +100,13 @@ export interface ErrorOccurrenceRow {
   readonly stack: string | null;
   readonly traceId: string | null;
   readonly appVersion: string | null;
+  readonly code?: string | null;
+  readonly level?: string | null;
+  readonly spanId?: string | null;
+  /** What the code that failed added about it, masked when saved. Usually JSON text. */
+  readonly details?: string | null;
+  /** The attributes saved with it, as JSON text, masked when saved. */
+  readonly attributes?: string | null;
 }
 
 /** One attempt of a job at its latest state. */

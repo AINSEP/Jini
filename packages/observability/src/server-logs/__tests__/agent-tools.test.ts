@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import { serverLogsAgentToolCatalog } from "../agent-tools.js";
-import { MAX_CONTAINS_LENGTH, MAX_SERVER_LOG_LIMIT, SERVER_LOG_LEVELS } from "../read-server-logs.js";
+import { MAX_CONTAINS_LENGTH, MAX_ID_LENGTH, MAX_SERVER_LOG_LIMIT, SERVER_LOG_LEVELS } from "../read-server-logs.js";
 
 it("publishes one read-only system.read tool whose schema bounds come from the read's own limits", () => {
   expect(serverLogsAgentToolCatalog).toHaveLength(1);
@@ -16,6 +16,9 @@ it("publishes one read-only system.read tool whose schema bounds come from the r
       level: { type: "string", enum: [...SERVER_LOG_LEVELS] },
       sinceIso: { type: "string", format: "date-time" },
       contains: { type: "string", maxLength: MAX_CONTAINS_LENGTH },
+      errorId: { type: "string", maxLength: MAX_ID_LENGTH },
+      runId: { type: "string", maxLength: MAX_ID_LENGTH },
+      traceId: { type: "string", maxLength: MAX_ID_LENGTH },
       limit: { type: "integer", minimum: 1, maximum: MAX_SERVER_LOG_LIMIT, clamp: true },
     },
   });

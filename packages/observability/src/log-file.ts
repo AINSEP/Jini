@@ -9,7 +9,7 @@ import { createPrivateKeyLineRedactor, redactValue } from "@jini-ai/core/redacti
 import type { IngressReceipt } from "./renderer-fault.js";
 import { installConsoleTee, type InstallConsoleTeeOptional } from "./console-tee.js";
 import {
-  createLogBufferCapture, cutToFit, encodeLogEntry, fitLogEntry, redactLogInput, redactLogText, validateLogLimit,
+  correlationOf, createLogBufferCapture, cutToFit, encodeLogEntry, fitLogEntry, redactLogInput, redactLogText, validateLogLimit,
   type EncodedLogEntry, type FittedLogRecord, type LogBuffer, type LogBufferOptions, type LogEntry,
 } from "./log-buffer.js";
 
@@ -212,11 +212,13 @@ export class IncidentWriteError extends Error {
 export type IncidentLogMetadata = ServerLogMetadata & Partial<IngressReceipt>;
 
 function encodeIncidentEntry(entry: LogEntry, metadata?: IncidentLogMetadata, fields?: LogFields): EncodedLogEntry {
-  const { ingressId, errorId, traceId, spanId, release, environment } = metadata ?? {};
+  const { ingressId, spanId, release, environment } = metadata ?? {};
   const record = {
     ...redactedRecord(entry),
     ...redactedFields(fields),
-    ingressId, errorId, traceId, spanId,
+    ingressId, spanId,
+    // Only the ids the metadata has: it must not erase one the line was logged with.
+    ...correlationOf(metadata ?? {}),
     release: release === undefined ? undefined : redactLogText(release),
     environment: environment === undefined ? undefined : redactLogText(environment),
   };
@@ -397,7 +399,7 @@ export function readLogFileIncidents(
   return { incidents, skipped };
 }
 
-export interface ConsoleLogFileOptions extends Pick<InstallConsoleTeeOptional, "target" | "source"> {
+export interface ConsoleLogFileOptions extends Pick<InstallConsoleTeeOptional, "target" | "source" | "correlate"> {
   readonly buffer?: LogBufferOptions;
   readonly file?: LogFileOptions;
 }
@@ -405,7 +407,7 @@ export interface ConsoleLogFileOptions extends Pick<InstallConsoleTeeOptional, "
 /** Installs one tee on the target console and sends each redacted record to both destinations. */
 export function installConsoleLogFile(
   required: { filePath: string },
-  { target, source = "server", buffer, file }: ConsoleLogFileOptions = {},
+  { target, source = "server", correlate, buffer, file }: ConsoleLogFileOptions = {},
 ): { buffer: LogBuffer; file: LogFileSink; uninstall: () => void } {
   const memory = createLogBufferCapture(buffer);
   const disk = createLogFileCapture(required, file);
@@ -417,6 +419,7 @@ export function installConsoleLogFile(
     },
   }, {
     ...(target === undefined ? {} : { target }),
+    ...(correlate === undefined ? {} : { correlate }),
     source: redactLogText(source),
     redact: ({ text }) => redactLogText(text),
   });

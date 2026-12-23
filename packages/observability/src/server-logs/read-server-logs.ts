@@ -13,6 +13,7 @@ export const SERVER_LOG_LEVELS = ["debug", "info", "warn", "error"] as const sat
 export const DEFAULT_SERVER_LOG_LIMIT = 100;
 export const MAX_SERVER_LOG_LIMIT = 500;
 export const MAX_CONTAINS_LENGTH = 200;
+export const MAX_ID_LENGTH = 128;
 
 const SEVERITY: Record<ServerLogLevel, number> = { debug: 0, info: 1, warn: 2, error: 3 };
 
@@ -48,6 +49,20 @@ function parseContains({ raw }: { raw: unknown }, _optional = {}): string | unde
   throw new ServerLogFilterError({ message: `contains must be a string of at most ${MAX_CONTAINS_LENGTH} characters` });
 }
 
+function parseId({ raw, field }: { raw: unknown; field: string }, _optional = {}): string | undefined {
+  if (raw === undefined || raw === "") return undefined;
+  if (typeof raw === "string" && raw.length <= MAX_ID_LENGTH) return raw;
+  throw new ServerLogFilterError({ message: `${field} must be a string of at most ${MAX_ID_LENGTH} characters` });
+}
+
+function parseIds(raw: Record<string, unknown>): Pick<ServerLogFilters, "errorId" | "runId" | "traceId"> {
+  return {
+    errorId: parseId({ raw: raw.errorId, field: "errorId" }),
+    runId: parseId({ raw: raw.runId, field: "runId" }),
+    traceId: parseId({ raw: raw.traceId, field: "traceId" }),
+  };
+}
+
 function parseLimit({ raw }: { raw: unknown }, _optional = {}): number | undefined {
   if (raw === undefined || raw === "") return undefined;
   const value = typeof raw === "string" && /^\d+$/.test(raw) ? Number(raw) : raw;
@@ -64,7 +79,15 @@ function parseLimit({ raw }: { raw: unknown }, _optional = {}): number | undefin
  */
 export function parseServerLogFilters(required: { raw: Record<string, unknown> }): ServerLogFilters {
   const { raw } = required;
-  return { level: parseLevel({ raw: raw.level }), sinceIso: parseSince({ raw: raw.sinceIso }), contains: parseContains({ raw: raw.contains }), limit: parseLimit({ raw: raw.limit }) };
+  return { level: parseLevel({ raw: raw.level }), sinceIso: parseSince({ raw: raw.sinceIso }), contains: parseContains({ raw: raw.contains }), ...parseIds(raw), limit: parseLimit({ raw: raw.limit }) };
+}
+
+/** A line logged before its error had an id still names it often enough to be found by the text. */
+function linked({ entry, filters }: { entry: ServerLogEntry; filters: ServerLogFilters }): boolean {
+  const { errorId, runId, traceId } = filters;
+  if (errorId && entry.errorId !== errorId && !entry.message.includes(errorId)) return false;
+  if (runId && entry.runId !== runId) return false;
+  return !traceId || entry.traceId === traceId;
 }
 
 function matches(
@@ -73,6 +96,7 @@ function matches(
 ): boolean {
   if (filters.level && SEVERITY[entry.level] < SEVERITY[filters.level]) return false;
   if (sinceMs !== null && Date.parse(entry.at) < sinceMs) return false;
+  if (!linked({ entry, filters })) return false;
   return needle === null || entry.message.toLowerCase().includes(needle);
 }
 

@@ -61,6 +61,7 @@ const PARSERS = {
   traceId: single,
   launchId: single,
   groupId: single,
+  errorId: single,
   kinds: list,
   roles: list,
   origins: list,

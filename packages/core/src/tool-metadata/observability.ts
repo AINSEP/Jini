@@ -49,6 +49,10 @@ export const toolMetadata = {
     search: { keywords: "error occurrences stack when did it fail" },
     approval: { class: "read", confirmation: "direct" },
   },
+  observability_read_error: {
+    search: { keywords: "error id reference look up one error" },
+    approval: { class: "read", confirmation: "direct" },
+  },
   observability_read_crashes: {
     search: { keywords: "crash crashed closed by itself killed" },
     approval: { class: "read", confirmation: "direct" },

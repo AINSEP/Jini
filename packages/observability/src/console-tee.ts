@@ -1,7 +1,8 @@
 import { format } from "node:util";
 import { Writable } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
-import { CUT_MARKER, redactLogText } from "./log-buffer.js";
+import type { ServerLogCorrelation } from "@jini-ai/core/contracts/site/platform-server-logs";
+import { CUT_MARKER, correlationOf, redactLogText } from "./log-buffer.js";
 
 /**
  * @file Formats console output once and redacts it before either the terminal or buffer sees it.
@@ -20,7 +21,7 @@ type ConsoleMethod = "debug" | "log" | "info" | "warn" | "error";
  * never print its message to an unredacted sink.
  */
 interface CaptureFailure {
-  readonly stage: "redact" | "format" | "append";
+  readonly stage: "redact" | "format" | "correlate" | "append";
   readonly error: unknown;
 }
 
@@ -126,7 +127,13 @@ export type ConsoleTeeLevel = "debug" | "info" | "warn" | "error";
  * union than `string` is still assignable (method parameters are compared bivariantly).
  */
 export interface ConsoleTeeBuffer {
-  append(input: { readonly level: ConsoleTeeLevel; readonly source: string; readonly message: string }): unknown;
+  append(input: ConsoleTeeLine): unknown;
+}
+
+export interface ConsoleTeeLine extends ServerLogCorrelation {
+  readonly level: ConsoleTeeLevel;
+  readonly source: string;
+  readonly message: string;
 }
 
 const LEVEL_BY_METHOD: Record<ConsoleMethod, ConsoleTeeLevel> = {
@@ -148,16 +155,33 @@ export interface InstallConsoleTeeOptional {
   /** Applied before both copies; by default secrets and contact details are masked, as in every log.
    * Redactor failure never exposes raw text. */
   readonly redact?: (required: { text: string }, optional?: Record<string, never>) => string;
+  /** The ids of whatever is running when a line is logged, asked once per line, so that the log can
+   * be narrowed to one error, run or trace. */
+  readonly correlate?: () => ServerLogCorrelation;
   /** Hears each formatting, redaction or buffer failure; the console call is never interrupted by it. */
   readonly onFailure?: CaptureFailureReporter;
 }
 
+/** A line without its ids is still worth keeping, so a failure here drops only them. */
+function correlated(
+  { correlate, redact }: Pick<InstallConsoleTeeOptional, "correlate"> & Required<Pick<InstallConsoleTeeOptional, "redact">>,
+  { onFailure = ignoreFailure }: { onFailure?: CaptureFailureReporter } = {},
+): ServerLogCorrelation {
+  if (!correlate) return {};
+  try {
+    return correlationOf(correlate(), text => redact({ text }));
+  } catch (error) {
+    onFailure({ stage: "correlate", error });
+    return {};
+  }
+}
+
 function safeAppend(
-  { buffer, level, source, message }: { buffer: ConsoleTeeBuffer; level: ConsoleTeeLevel; source: string; message: string },
+  { buffer, line }: { buffer: ConsoleTeeBuffer; line: ConsoleTeeLine },
   { onFailure = ignoreFailure }: { onFailure?: CaptureFailureReporter } = {},
 ): void {
   try {
-    buffer.append({ level, source, message });
+    buffer.append(line);
   } catch (error) {
     // Losing one captured line is acceptable; throwing out of console.error is not.
     onFailure({ stage: "append", error });
@@ -191,7 +215,8 @@ export function installConsoleTee(required: InstallConsoleTeeRequired, optional:
         onFailure({ stage: "format", error });
       }
       original.call(target, message);
-      safeAppend({ buffer: required.buffer, level: LEVEL_BY_METHOD[method], source, message }, { onFailure });
+      const ids = correlated({ correlate: optional.correlate, redact }, { onFailure });
+      safeAppend({ buffer: required.buffer, line: { level: LEVEL_BY_METHOD[method], source, message, ...ids } }, { onFailure });
     };
   }
   return () => {

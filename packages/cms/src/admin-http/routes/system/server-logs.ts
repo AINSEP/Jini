@@ -4,8 +4,8 @@ import type { ServerLogFilters, ServerLogsResult } from '@jini-ai/core/contracts
 
 /**
  * @file `GET /api/admin/v1/workspaces/:workspaceId/system/server-logs` — recent captured server log
- * lines (gap A-04). Query: `level`, `sinceIso`, `contains`, `limit`, the same filters and the same
- * `readServerLogs` call as the `system_read_server_logs` chat tool. Same workspace-404 -> authorize
+ * lines (gap A-04). Query: `level`, `sinceIso`, `contains`, `errorId`, `runId`, `traceId`, `limit`,
+ * the same filters and the same `readServerLogs` call as the `system_read_server_logs` chat tool. Same workspace-404 -> authorize
  * -> 403 shape as `observability-status.ts`.
  * Now: the filter parser, the log reader and the filter-error reply mapper are the host's server-log
  * feature, injected: this route owns only the order (authorize before validating, so an

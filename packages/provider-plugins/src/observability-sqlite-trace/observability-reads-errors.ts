@@ -8,6 +8,7 @@ import type {
 } from '@jini-ai/core/contracts/observability-module';
 import type { SqliteTraceRow } from './contract.js';
 import { errorGroup } from './error-facts.js';
+import { wasExpired } from './expired-errors.js';
 import {
   all, limitOf, numberOf, ofVersion, oneOf, page, textOf, within, type Condition, type ReadContext,
 } from './observability-read-context.js';
@@ -120,25 +121,38 @@ export function readErrorGroups(context: ReadContext, query: ErrorGroupsQuery): 
   return { rows: result.rows, truncated: result.truncated || errors.length > context.scanLimit };
 }
 
+type Evidence = Pick<ErrorOccurrenceRow, 'stack' | 'level' | 'spanId' | 'details' | 'attributes'>;
+
 /** Read one at a time: a stack is large, and only the listed errors need theirs. */
-function stackOf(context: ReadContext, row: SqliteTraceRow): string | null {
-  const [stored] = context.query('SELECT stack FROM errors WHERE app = ? AND scenario = ? AND "commit" = ? AND error_id = ?',
+function evidenceOf(context: ReadContext, row: SqliteTraceRow): Evidence {
+  // `details` arrived with `resource_samples`, as `code` did.
+  const details = context.tables.has('resource_samples') ? 'details' : 'NULL AS details';
+  const [stored] = context.query(`SELECT stack, level, span_id, attributes, ${details} FROM errors
+    WHERE app = ? AND scenario = ? AND "commit" = ? AND error_id = ?`,
     [String(row.app), String(row.scenario), String(row.commit), String(row.error_id)]);
-  return textOf(stored?.stack);
+  return {
+    stack: textOf(stored?.stack), level: textOf(stored?.level), spanId: textOf(stored?.span_id),
+    details: textOf(stored?.details), attributes: stored?.attributes === '{}' ? null : textOf(stored?.attributes),
+  };
 }
 
 function occurrenceRow(context: ReadContext, row: SqliteTraceRow): ErrorOccurrenceRow {
   return {
     errorId: String(row.error_id), at: Number(row.occurred_at), operation: String(row.operation),
-    message: textOf(row.message), stack: stackOf(context, row), traceId: textOf(row.trace_id),
-    appVersion: textOf(row.app_version),
+    message: textOf(row.message), traceId: textOf(row.trace_id), appVersion: textOf(row.app_version),
+    code: textOf(row.code), ...evidenceOf(context, row),
   };
+}
+
+/** Never says an id was not saved: it may still be waiting to be written, or be in another file. */
+function missing({ tables, query }: ReadContext, errorId: string): ErrorLookup {
+  return { row: null, outcome: tables.has('trace_counters') && wasExpired(query, errorId) ? 'expired' : 'unknown' };
 }
 
 /** One saved error by its id, a self-test's included. */
 export function readError(context: ReadContext, { errorId }: ErrorLookupQuery): ErrorLookup {
   const [row] = selectErrors(context, { sql: 'e.error_id = ?', params: [errorId] }, 1);
-  return { row: row === undefined ? null : occurrenceRow(context, row) };
+  return row === undefined ? missing(context, errorId) : { row: occurrenceRow(context, row), outcome: 'found' };
 }
 
 /** The newest errors of one group. A group is worked out from each row, so this filters after reading. */

@@ -3,7 +3,7 @@
  * stores and readers fit as they are: every new member is optional. */
 import type { AiTraceSink } from '../ai-trace/index.js';
 import type {
-  LocalTraceOpenOptions, ObservabilityPort, TraceClearRequest, TraceClearResult, TraceTimingsReader,
+  LocalTraceOpenOptions, ObservabilityPort, TraceClearRequest, TraceClearResult, TraceSpans, TraceTimingsReader,
 } from '../observability.js';
 import type { FatalCrashReporter } from './fatal.js';
 import type {
@@ -60,9 +60,16 @@ export interface ErrorLookupQuery {
   /** The incident id an app showed or returned, such as `ERR-1A2B-3C4D-5E6F-7A8B`. */
   readonly errorId: string;
 }
+/** `expired`: the age or size limit removed it. `unknown`: the store holds nothing under the id and
+ * cannot tell whether it was ever saved. */
+export type ErrorLookupOutcome = 'found' | 'expired' | 'unknown';
 export interface ErrorLookup {
   /** `null` when the store holds nothing under the id. */
   readonly row: ErrorOccurrenceRow | null;
+  /** Absent from a store that does not say. */
+  readonly outcome?: ErrorLookupOutcome;
+  /** The steps of the found error's trace. */
+  readonly steps?: TraceSpans;
   /** `false` when recording is off: the empty answer means nothing was measured. */
   readonly recording?: boolean;
 }

@@ -4,8 +4,10 @@
  */
 import { requireInputRecord, ToolInputError, type AgentToolDefinition } from "@jini-ai/core";
 import type {
-  JobRunRow, ObservabilityPageData, ObservabilityReader, ObservabilityRows,
+  ErrorLookup, ErrorOccurrenceRow, JobRunRow, ObservabilityPageData, ObservabilityReader, ObservabilityRows,
 } from "@jini-ai/core/contracts/observability-module";
+import type { ServerLogFilters } from "@jini-ai/core/contracts/site/platform-server-logs";
+import { readServerLogs, type ServerLogSourcePort } from "./server-logs/read-server-logs.js";
 import { READS, type ReadDefinition } from "./routes/read-table.js";
 import type { QueryKey } from "./routes/query.js";
 import { readRefusalsAsInput } from "./timing-tools.js";
@@ -14,6 +16,8 @@ export interface ReadToolSources {
   readonly reader?: ObservabilityReader | undefined;
   readonly readExportStatus?: ObservabilityPageData["readExportStatus"] | undefined;
   readonly readLosses?: ObservabilityPageData["readLosses"] | undefined;
+  /** Where log lines live. Without it a looked-up error comes without them. */
+  readonly serverLogs?: ServerLogSourcePort | undefined;
 }
 
 interface ReadToolText {
@@ -93,6 +97,14 @@ const TEXTS: readonly (ReadToolText & { readonly method: keyof ObservabilityRead
   dontUse: "You have no groupId yet (use observability_read_error_groups).",
   returns: `${ROWS}; message and stack hold only types and locations when the app saves no text`,
   keywords: "error occurrences, stack, when did it fail", example: "show each time that error happened",
+}, {
+  suffix: "error", method: "readError",
+  purpose: "Look up one error by its ERR id, with its steps and the server log lines around it.",
+  what: "Returns the saved error for one id, the steps of its trace and related server log lines.",
+  useWhen: "The user quotes an error id (it starts with ERR), or you have one from a log line or another read.",
+  dontUse: "You have no error id (use observability_read_error_groups).",
+  returns: `{ row, outcome, steps?, serverLogs?, recording? }. outcome "expired": the age or size limit removed it. "unknown": nothing is stored under the id, and it cannot be told whether it was ever saved. serverLogs.matchedBy "time" means the lines were only logged around the same time`,
+  keywords: "error id, reference, look up an error, ERR", example: "what was error ERR-1234?",
 }, {
   suffix: "crashes", method: "readCrashes",
   purpose: "List processes that ended without being asked to.",
@@ -198,7 +210,7 @@ const ARGUMENT: Partial<Record<QueryKey, string>> = { since: "sinceIso", until: 
 const SCHEMAS: Readonly<Record<QueryKey, Readonly<Record<string, unknown>>>> = {
   since: dateTime, until: dateTime, limit: { type: "integer", minimum: 1, maximum: 500, clamp: true }, bucketMs: count, stuckAfterMs: count,
   appVersion: text, arch: text, agentId: text, model: text, kind: text, name: text, nameContains: text, traceId: text,
-  launchId: text, groupId: text, kinds: stringArray, roles: stringArray, origins: stringArray, excludeOrigins: stringArray,
+  launchId: text, groupId: text, errorId: text, kinds: stringArray, roles: stringArray, origins: stringArray, excludeOrigins: stringArray,
   states: { type: "array", items: { type: "string", enum: ["queued", "running", "succeeded", "failed", "canceled", "interrupted"] } },
   sort: { type: "string" },
 };
@@ -311,12 +323,35 @@ function readerTool({ method, reader }: { method: keyof ObservabilityReader; rea
   };
 }
 
+const LOG_LINES = 50;
+const NEARBY_MS = 5_000;
+
+/** The lines naming the error or its trace. With none, the lines logged around it, marked as such. */
+function relatedLogs(logs: ServerLogSourcePort, row: ErrorOccurrenceRow): object {
+  const { entries, capturing } = logs.read();
+  const source: ServerLogSourcePort = { read: () => ({ entries, capturing }) };
+  const carrying = (filters: ServerLogFilters) => readServerLogs({ logs: source }, { ...filters, limit: LOG_LINES }).entries;
+  const linked = new Set([...carrying({ errorId: row.errorId }), ...(row.traceId ? carrying({ traceId: row.traceId }) : [])]);
+  if (linked.size > 0) return { entries: entries.filter(entry => linked.has(entry)).slice(-LOG_LINES), matchedBy: "id", capturing };
+  const nearby = entries.filter(entry => Math.abs(Date.parse(entry.at) - row.at) <= NEARBY_MS);
+  return { entries: nearby.slice(-LOG_LINES), matchedBy: "time", capturing };
+}
+
+function withLogs(run: Run, logs: ServerLogSourcePort): Run {
+  return async input => {
+    const found = await run(input) as ErrorLookup;
+    return found.row ? { ...found, serverLogs: relatedLogs(logs, found.row) } : found;
+  };
+}
+
 /** The read tools this host can serve, by name. */
-export function readToolRunners({ reader, readExportStatus, readLosses }: ReadToolSources): ReadonlyMap<string, Run> {
+export function readToolRunners({ reader, readExportStatus, readLosses, serverLogs }: ReadToolSources): ReadonlyMap<string, Run> {
   const runners = new Map<string, Run>();
   for (const { suffix, method } of TEXTS) {
     if (reader && typeof reader[method] === "function") runners.set(`observability_read_${suffix}`, readerTool({ method, reader }));
   }
+  const lookup = runners.get("observability_read_error");
+  if (lookup && serverLogs) runners.set("observability_read_error", withLogs(lookup, serverLogs));
   if (readExportStatus) {
     runners.set("observability_read_export_status", async () => ({ exporters: await readExportStatus() }));
   }

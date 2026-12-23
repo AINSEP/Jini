@@ -7,6 +7,7 @@ import { clearTraceTool, runClearTraceTool, runTimingTool, timingToolCatalog } f
 import type { ObservabilitySelfTestResult } from "./self-test-result.js";
 import type { TelemetryTestResult } from "./telemetry-test.js";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
+import type { ServerLogSourcePort } from "./server-logs/read-server-logs.js";
 import { toolMetadata } from "@jini-ai/core/tool-metadata/observability";
 
 export interface ObservabilityToolDeps {
@@ -23,6 +24,8 @@ export interface ObservabilityToolDeps {
   /** Without it there is no export status tool. */
   readExportStatus?: ObservabilityPageData["readExportStatus"];
   readLosses?: ObservabilityPageData["readLosses"];
+  /** The log lines `observability_read_error` shows with the error it finds. */
+  serverLogs?: ServerLogSourcePort;
   /** Clears the host's local trace, e.g. `openAppTrace(...).clear`. Without it the clear tool says it is unavailable. */
   clearTrace?: (query: TraceClearRequest) => Promise<TraceClearResult>;
 }
@@ -64,6 +67,7 @@ function timingHandler({ deps, name }: { deps: ObservabilityToolDeps; name: stri
 function readHandlers({ deps }: { deps: ObservabilityToolDeps }): Record<string, ToolRegistration["handler"]> {
   const runners = readToolRunners({
     reader: deps.traceTimings, readExportStatus: deps.readExportStatus, readLosses: deps.readLosses,
+    serverLogs: deps.serverLogs,
   });
   return Object.fromEntries([...runners].map(([name, run]) => [name, async ctx => {
     await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId,

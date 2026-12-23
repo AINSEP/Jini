@@ -132,6 +132,7 @@ test("the other moved maps keep their ids and approval classes", () => {
     "observability_read_ai_totals read/direct",
     "observability_read_error_groups read/direct",
     "observability_read_error_occurrences read/direct",
+    "observability_read_error read/direct",
     "observability_read_crashes read/direct",
     "observability_read_resource_samples read/direct",
     "observability_read_resource_series read/direct",

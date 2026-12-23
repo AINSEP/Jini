@@ -1,4 +1,6 @@
-/** @file An error table, and the stored errors of the group opened from it, each with its stack. */
+/** @file An error table, the stored errors of the group opened from it, each with its stack, and one
+ * error found by its id. */
+import { useState, type FormEvent } from 'react';
 import type { ErrorGroupRow, ErrorOccurrenceRow, ObservabilityRows } from '@jini-ai/core/contracts/observability-module';
 import { place, titleOf } from './columns.js';
 import { DetailView, Drill } from './drill.js';
@@ -64,12 +66,53 @@ function Occurrence({ row, context, open }: { row: ErrorOccurrenceRow; context: 
       </summary>
       {message === null ? null : <p>{message}</p>}
       {row.stack === null ? <p>{translate('No stack was stored.')}</p> : <pre tabIndex={0}>{row.stack}</pre>}
-      <dl>
-        <dt>{translate('Operation')}</dt><dd>{row.operation}</dd>
-        {row.traceId === null ? null : <><dt>{translate('Trace id')}</dt><dd>{row.traceId}</dd></>}
-        <dt>{translate('Error id')}</dt><dd>{row.errorId}</dd>
-      </dl>
+      <Facts row={row} translate={translate} />
+      {row.details ? <pre tabIndex={0}>{row.details}</pre> : null}
       <StepsToggle context={context} traceId={row.traceId} />
     </details>
   );
+}
+
+function Facts({ row, translate }: { row: ErrorOccurrenceRow; translate: (key: string) => string }) {
+  return (
+    <dl>
+      <dt>{translate('Operation')}</dt><dd>{row.operation}</dd>
+      {row.code ? <><dt>{translate('Code')}</dt><dd>{row.code}</dd></> : null}
+      {row.traceId === null ? null : <><dt>{translate('Trace id')}</dt><dd>{row.traceId}</dd></>}
+      <dt>{translate('Error id')}</dt><dd>{row.errorId}</dd>
+    </dl>
+  );
+}
+
+const EXPIRED = 'This error was removed by the age or size limit.';
+/** Not "never saved": the store cannot tell that apart from an error it no longer holds. */
+const UNKNOWN = 'No error is stored under this id. It may never have been saved, or it may have been removed.';
+
+export function FindError(context: Context) {
+  const { translate } = context.slots;
+  const [typed, setTyped] = useState('');
+  const [errorId, setErrorId] = useState('');
+  const find = (event: FormEvent) => {
+    event.preventDefault();
+    setErrorId(typed.trim());
+  };
+  return (
+    <>
+      <form className="jini-obs-filters" onSubmit={find}>
+        <input type="search" aria-label={translate('Error id')} placeholder={translate('Error id')} value={typed}
+          onChange={event => setTyped(event.target.value)} />
+        <button type="submit" className="jini-obs-button">{translate('Find')}</button>
+      </form>
+      {errorId === '' ? null : <Found key={errorId} context={context} errorId={errorId} />}
+    </>
+  );
+}
+
+function Found({ context, errorId, useReadHook = useRead }: ReadHooked & { context: Context; errorId: string }) {
+  const { translate } = context.slots;
+  const { value, error, retry } = useReadHook(() => context.data.readError!({ errorId }), context.scope);
+  if (error !== undefined) return <Failure failure={error} retry={retry} translate={translate} />;
+  if (value === undefined) return <p role="status" className="jini-obs-empty">{translate('Loading')}</p>;
+  if (value.row !== null) return <Occurrence row={value.row} context={context} open />;
+  return <p role="status" className="jini-obs-empty">{translate(value.outcome === 'expired' ? EXPIRED : UNKNOWN)}</p>;
 }

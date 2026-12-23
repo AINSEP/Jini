@@ -4,7 +4,8 @@
  * the transaction only rechecks the chosen rows by rowid and deletes them.
  */
 import { serializeTraceAccess } from './contract.js';
-import type { SqliteTraceDatabase, SqliteTraceRow } from './contract.js';
+import type { SqliteTraceDatabase, SqliteTraceRow, SqlValue } from './contract.js';
+import { noteExpired, trimExpired } from './expired-errors.js';
 import { SAME_TAGS, scopeValues, type TraceScope } from './scope.js';
 
 const BATCH_SIZE = 100;
@@ -45,6 +46,8 @@ interface Batch {
   closedChildren: string;
   includeStandalone: boolean;
   pressureBatchSize: number;
+  /** The file has `trace_counters`; one pruned before any migration does not. */
+  counted: boolean;
 }
 
 interface Candidate {
@@ -137,12 +140,17 @@ async function stillEligible(input: Batch, table: string, selected: readonly Can
   });
 }
 
-async function deleteRows({ db, scope }: Batch, table: string, rows: readonly SqliteTraceRow[]): Promise<number> {
+/** Remembers the errors about to be removed, inside the transaction that removes them. */
+async function noteRemoved({ db, counted }: Batch, table: string, where: string, params: readonly SqlValue[]): Promise<void> {
+  if (counted && table === 'errors') await noteExpired(db, { where, params });
+}
+
+async function deleteRows(input: Batch, table: string, rows: readonly SqliteTraceRow[]): Promise<number> {
+  const { db, scope } = input;
   const ids = rows.map(row => row.id as number | bigint);
-  const removed = await db.run({
-    sql: `DELETE FROM ${table} WHERE rowid IN (${marks(ids)}) AND ${within(scope, SAME_TAGS_BY_ROWID)}`,
-    params: [...ids, ...scope],
-  });
+  const where = `rowid IN (${marks(ids)}) AND ${within(scope, SAME_TAGS_BY_ROWID)}`;
+  await noteRemoved(input, table, where, [...ids, ...scope]);
+  const removed = await db.run({ sql: `DELETE FROM ${table} WHERE ${where}`, params: [...ids, ...scope] });
   if (removed !== ids.length) throw new IncompleteTraceDeletionError();
   return removed;
 }
@@ -155,7 +163,8 @@ async function deleteRuns(input: Batch, selected: readonly Candidate[]): Promise
 }
 
 /** A run owns only the rows that share its tag tuple, even when two tuples use one trace id. */
-async function deleteOwned({ db, children }: Batch, runs: readonly SqliteTraceRow[]): Promise<void> {
+async function deleteOwned(input: Batch, runs: readonly SqliteTraceRow[]): Promise<void> {
+  const { db, children } = input;
   const owners = new Map<string, { tags: string[]; traces: string[] }>();
   for (const run of runs) {
     const tags = [run.app, run.scenario, run.commit] as string[];
@@ -166,7 +175,9 @@ async function deleteOwned({ db, children }: Batch, runs: readonly SqliteTraceRo
   }
   for (const { tags, traces } of owners.values()) {
     for (const table of children) {
-      await db.run({ sql: `DELETE FROM ${table} WHERE ${SAME_TAGS} AND trace_id IN (${marks(traces)})`, params: [...tags, ...traces] });
+      const where = `${SAME_TAGS} AND trace_id IN (${marks(traces)})`;
+      await noteRemoved(input, table, where, [...tags, ...traces]);
+      await db.run({ sql: `DELETE FROM ${table} WHERE ${where}`, params: [...tags, ...traces] });
     }
   }
 }
@@ -219,7 +230,7 @@ async function prunedTables(db: SqliteTraceDatabase) {
   if (await hasColumn(db, 'resource_samples', 'ts')) children.push('resource_samples');
   const hasAbandoned = await hasColumn(db, 'tool_calls', 'abandoned');
   const closedChildren = ['turns', 'tool_calls', 'spans'].map(table => openChild(table, hasAbandoned)).join(' AND ');
-  return { children, closedChildren };
+  return { children, closedChildren, counted: await hasColumn(db, 'trace_counters', 'name') };
 }
 
 interface Pass extends Omit<Batch, 'pressure' | 'pressureBatchSize'> {
@@ -253,6 +264,7 @@ async function prunePass(pass: Pass) {
     }
     if (passIsDone({ bytes, target, pressure, selected: selected.length }) || !pass.keepGoing()) break;
   }
+  if (removed > 0 && pass.counted) await trimExpired(db);
   return { removed, overBudget: bytes > maxBytes };
 }
 

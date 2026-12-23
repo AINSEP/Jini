@@ -12,7 +12,7 @@ import { JobCounts, JobRuns } from './job-panels.js';
 import type { ColumnSpec, PageTab } from './model.js';
 import { LatestErrors, OVERVIEW_READS, OverviewCounts, Slowest } from './overview-panels.js';
 import { Pages } from './page-panels.js';
-import { ErrorList } from './error-panels.js';
+import { ErrorList, FindError } from './error-panels.js';
 import { ExportStatus } from './export-panels.js';
 import { ExportSettingsPanel } from './export-settings.js';
 import { ProcessChoice, roleQuery } from './process-choice.js';
@@ -129,6 +129,7 @@ export function moduleTabs({ data, translate, settings = false }: {
       panel('browser', 'Browser', 'readErrorGroups', BrowserErrors),
       panel('server', 'Server', 'readErrorGroups', ServerErrors),
       panel('crashes', 'Crashes', 'readCrashes', Crashes),
+      panel('find', 'Find by id', 'readError', FindError),
     ] },
     { id: 'resources', label: translate('Resources'), split: true, panels: [
       panel('memory', 'Memory', 'readResourceSeries', Memory),
