@@ -63,26 +63,37 @@ function tabContext(content: unknown) {
   const [header, executed, list, ...rows] = block.text.split(/\r?\n/);
   if (header !== 'Tab Context:') return;
   const match = /^( {3})?- Executed on tabId: (\d+)$/.exec(executed ?? '');
-  if (!match || !Number.isSafeInteger(Number(match[2]))) return;
+  if (!match) return;
   const [, indent = '', id] = match;
-  if (!id || list !== indent + '- Available tabs:') return;
+  return addressForTab({ rows, list, indent, id: id! });
+}
+
+function addressForTab({ rows, list, indent, id }: { rows: string[]; list: string | undefined; indent: string; id: string }) {
+  const tabId = Number(id);
+  if (!Number.isSafeInteger(tabId) || list !== indent + '- Available tabs:') return;
   const address = addressInRows(rows, id, indent);
-  if (address !== undefined) return { tabId: Number(id), origin: originOf(address) };
+  if (address !== undefined) return { tabId, origin: originOf(address) };
+}
+
+function parseTabRow(row: string, indent: string) {
+  if (!row.startsWith(indent)) return;
+  const match = TAB_ROW.exec(row.slice(indent.length));
+  if (!match) return;
+  try {
+    // JSON rejects raw control characters in the page-chosen title.
+    JSON.parse(match[2]!);
+    return { id: match[1]!, address: JSON.parse(match[3]!) as string };
+  } catch { return; }
 }
 
 function addressInRows(rows: string[], id: string, indent: string) {
   let address: string | undefined;
   for (const row of rows) {
-    if (!row.startsWith(indent)) return;
-    const match = TAB_ROW.exec(row.slice(indent.length));
-    if (!match) return;
-    if (match[1] !== id) continue;
+    const tab = parseTabRow(row, indent);
+    if (!tab) return;
+    if (tab.id !== id) continue;
     if (address !== undefined) return;
-    try {
-      // JSON parsing rejects raw control characters, including those supplied by a page title.
-      JSON.parse(match[2]!);
-      address = JSON.parse(match[3]!) as string;
-    } catch { return; }
+    address = tab.address;
   }
   return address;
 }
@@ -164,12 +175,15 @@ export class BrowserApprovals {
     this.awaiting.delete(id);
     if (!pending || block.is_error === true || pending.revision < this.reset) return;
     const context = tabContext(block.content);
-    if (!context || pending.revision < (this.navigation.get(context.tabId) ?? 0)) return;
-    if (!matchesResultTab(pending.steps, context.tabId)) return;
-    if (pending.revision < (this.lastResult.get(context.tabId) ?? 0)) return;
+    if (!context || !this.resultIsCurrent(pending, context.tabId)) return;
     this.lastResult.set(context.tabId, pending.revision);
     if (context.origin) this.tabs.set(context.tabId, context.origin);
     else this.tabs.delete(context.tabId);
+  }
+
+  private resultIsCurrent(pending: { steps: Step[]; revision: number }, tabId: number) {
+    return pending.revision >= Math.max(this.navigation.get(tabId) ?? 0, this.lastResult.get(tabId) ?? 0)
+      && matchesResultTab(pending.steps, tabId);
   }
 
   async decide(call: PersonalHookCall, binding: PersonalToolBinding, context: PersonalToolContext,

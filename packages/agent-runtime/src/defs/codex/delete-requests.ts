@@ -33,9 +33,13 @@ function requestsAdditionalAuthority({ kind, reason, additionalPermissions, netw
   if (typeof reason === 'string' && reason.trim()) return true;
   if (kind != null && kind !== 'command') return true;
   if (additionalPermissions != null || networkApprovalContext != null) return true;
-  if (grantRoot != null || (sandboxPermissions != null && sandboxPermissions !== 'use_default')) return true;
+  if (grantRoot != null || requestsSandboxOverride(sandboxPermissions)) return true;
   return Array.isArray(proposedNetworkPolicyAmendments)
     ? proposedNetworkPolicyAmendments.length > 0 : proposedNetworkPolicyAmendments != null;
+}
+
+function requestsSandboxOverride(value: unknown) {
+  return value != null && value !== 'use_default';
 }
 
 function deleteOperation(item: Frame, cwd: string): NativeOperation | undefined {
@@ -52,10 +56,15 @@ function matchingField(announced: unknown, requested: unknown) {
   return announced == null || requested == null || isDeepStrictEqual(announced, requested);
 }
 
+function announcedDetailsMatch(item: Frame, params: Frame) {
+  if (item.type === 'fileChange') return matchingField(item.changes, params.changes);
+  return matchingField(item.command, params.command);
+}
+
 function approvalDetails(item: Frame | undefined, params: Frame, type: string): Frame | undefined {
-  // A request can omit item details, but cannot change the operation already announced.
-  if (type === 'fileChange' && !matchingField(item?.changes, params.changes)) return;
-  if (type === 'commandExecution' && !matchingField(item?.command, params.command)) return;
+  if (requestsAdditionalAuthority(params)) return;
+  // Inspect both frames so request fields cannot mask an escalation or replace the announced action.
+  if (item && (item.type !== type || requestsAdditionalAuthority(item) || !announcedDetailsMatch(item, params))) return;
   return { ...item, ...params, type, command: params.command ?? item?.command, changes: params.changes ?? item?.changes };
 }
 
@@ -79,10 +88,7 @@ export class DeleteRequests {
     const id = String(params.itemId ?? '');
     const type = method === 'item/fileChange/requestApproval' ? 'fileChange' : 'commandExecution';
     const item = this.items.get(id);
-    if (item && item.type !== type) return false;
     this.items.delete(id);
-    // Inspect both frames independently so request fields cannot mask an escalation.
-    if (requestsAdditionalAuthority(params) || (item && requestsAdditionalAuthority(item))) return false;
     const request = approvalDetails(item, params, type);
     if (!request) return false;
     const ordinary = permitsOrdinaryWork(launchPolicy);

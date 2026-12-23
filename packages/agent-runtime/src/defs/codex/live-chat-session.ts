@@ -220,11 +220,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
   /** Asks for approvals when this Codex can; otherwise, or if it refuses, opens the thread as before. */
   private async openThread(resume: string | null | undefined, args: readonly string[], userAgent: unknown) {
     const canAsk = !!this.personal && codexCanAsk({ userAgent });
-    const launchPolicy = codexResumeOverrides({ args })?.approvalPolicy;
-    const config = canAsk || (this.deletes && launchPolicy === undefined) ? await this.readConfig() : undefined;
-    // The explicit launch override also takes precedence when resuming. Once the
-    // thread starts, its reported policy describes the approval interception.
-    this.launchApprovalPolicy = launchPolicy ?? configuredApprovalPolicy(config);
+    const config = await this.readLaunchPolicy(args, canAsk);
     const asking = canAsk ? await this.askingParams(config) : undefined;
     const asked = asking && await this.openAskingThread(resume, args, asking);
     const options = this.deletes ? { approvalPolicy: 'untrusted', approvalsReviewer: 'user' } : {};
@@ -246,6 +242,15 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
 
   private startOrResume(resume: string | null | undefined, args: readonly string[], params: Frame) {
     return resume ? this.resumeThread(resume, args, params) : this.rpc('thread/start', params);
+  }
+
+  private async readLaunchPolicy(args: readonly string[], canAsk: boolean) {
+    const launchPolicy = codexResumeOverrides({ args })?.approvalPolicy;
+    const config = canAsk || (this.deletes && launchPolicy === undefined) ? await this.readConfig() : undefined;
+    // The explicit launch override also takes precedence when resuming. Once the
+    // thread starts, its reported policy describes the approval interception.
+    this.launchApprovalPolicy = launchPolicy ?? configuredApprovalPolicy(config);
+    return config;
   }
 
   private async readConfig() {

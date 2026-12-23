@@ -77,19 +77,22 @@ export class NativeDeleteTurn {
     return snapshots;
   }
 
+  private async reviewMovedShell(entry: Entry | undefined, operation: NativeOperation, proposal: Proposal, scope: DeleteScope) {
+    if (!entry?.provisionalShellCwd || entry.operation.kind !== 'shell') return;
+    if (operation.kind !== 'shell' || operation.command !== entry.operation.command) {
+      return { approved: false, reason: 'Delete request changed' };
+    }
+    if (await realpath(operation.cwd) === await realpath(entry.operation.cwd)) return;
+    // The hook is authoritative about its own shell. Other calls in the message
+    // may run in a different directory and cannot share this corrected approval.
+    await this.review([proposal], scope, true);
+    return { approved: true };
+  }
+
   private async authorize(id: string, group: Group | undefined, operation: NativeOperation, proposal: Proposal, scope: DeleteScope) {
     const entry = group?.entries.find(candidate => candidate.id === id);
-    if (entry?.provisionalShellCwd && entry.operation.kind === 'shell') {
-      if (operation.kind !== 'shell' || operation.command !== entry.operation.command) {
-        return { approved: false, reason: 'Delete request changed' };
-      }
-      if (await realpath(operation.cwd) !== await realpath(entry.operation.cwd)) {
-        // The hook is authoritative about its own shell. Other calls in the message
-        // may run in a different directory and cannot share this corrected approval.
-        await this.review([proposal], scope, true);
-        return { approved: true };
-      }
-    }
+    const moved = await this.reviewMovedShell(entry, operation, proposal, scope);
+    if (moved) return moved;
     if (!group || group.entries.length === 1) {
       await this.review([proposal], scope);
     } else {
