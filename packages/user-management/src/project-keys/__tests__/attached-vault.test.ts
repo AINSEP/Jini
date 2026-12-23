@@ -44,13 +44,21 @@ it('granted find forwards the exact input and options to the owner vault', async
   expect(vault.find).toHaveBeenCalledWith({ workspaceId: 'project', id: 'a' }, {});
 });
 
-it('a failing grant check is reported and reads as missing', async () => {
+it('a failing grant check is reported without claiming the key is missing', async () => {
   const { attachments, view, report, vault } = grantedView({ rows: [row('a')], granted: ['a'] });
   const error = new Error('db down');
   vi.mocked(attachments.isAttached).mockRejectedValueOnce(error);
-  expect(await view.find({ workspaceId: 'project', id: 'a' })).toBeNull();
+  await expect(view.find({ workspaceId: 'project', id: 'a' })).rejects.toMatchObject({ message: 'Could not read the attached key.', cause: error });
   expect(report).toHaveBeenCalledWith({ kind: 'find', error });
   expect(vault.find).not.toHaveBeenCalled();
+});
+
+it('a failed owner vault read is reported without making an attached key look missing', async () => {
+  const { vault, view, report } = grantedView({ rows: [row('a')], granted: ['a'] });
+  const error = new Error('vault read failed');
+  vi.mocked(vault.find).mockRejectedValueOnce(error);
+  await expect(view.findByLabel?.({ workspaceId: 'project', label: 'a' })).rejects.toMatchObject({ message: 'Could not read the attached key.', cause: error });
+  expect(report).toHaveBeenCalledExactlyOnceWith({ kind: 'find', error });
 });
 
 it('list returns only granted rows inside the query scope and skips vanished grants', async () => {
@@ -77,7 +85,7 @@ it('findByLabel resolves a granted label, misses an unknown one, and reports a f
   expect(attachments.isAttached).toHaveBeenCalledTimes(1);
   const error = new Error('index gone');
   vi.mocked(attachments.keyForLabel!).mockRejectedValueOnce(error);
-  expect(await view.findByLabel?.({ workspaceId: 'project', label: 'Mail' })).toBeNull();
+  await expect(view.findByLabel?.({ workspaceId: 'project', label: 'Mail' })).rejects.toMatchObject({ message: 'Could not read the attached key.', cause: error });
   expect(report).toHaveBeenCalledWith({ kind: 'label', error });
 });
 
