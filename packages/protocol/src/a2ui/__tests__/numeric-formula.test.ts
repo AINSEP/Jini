@@ -82,3 +82,16 @@ it('supports subtraction, multiplication, decimal and negative constants without
     expression: { op: 'multiply', left: { op: 'subtract', left: 2.5, right: 3 }, right: -4 },
   } } })).toEqual({ ok: true, value: 2 });
 });
+
+it('rounds and formats the result of a power expression in a live form', () => {
+  const { interpreter, raw } = fixture();
+  interpreter.applyAgentMessage({ raw });
+  const value = { call: 'jini.formatCurrency', args: {
+    value: { call: 'jini.numericFormula', args: {
+      expression: { op: 'round', left: { op: 'power', left: { input: 'rate' }, right: 12 }, right: 2 },
+      rate: 1.01,
+    } },
+    currency: 'EUR', locale: 'de-DE',
+  } };
+  expect(interpreter.resolve({ surfaceId: 'trip', value })).toEqual({ ok: true, value: '1,13\u00a0€' });
+});

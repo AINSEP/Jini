@@ -109,10 +109,12 @@ Wire payloads and the existing Zod schemas are unchanged.
 
 A2UI includes the local `jini.numericFormula` catalog extension. Its `expression` argument is a
 bounded tree of finite numeric constants, `{ input: 'name' }` leaves, and
-`{ op: 'add' | 'subtract' | 'multiply' | 'divide', left, right }` nodes. Other arguments are named
+`{ op: 'add' | 'subtract' | 'multiply' | 'divide' | 'power' | 'round', left, right }` nodes. Other arguments are named
 inputs, typically data bindings such as `amount: { path: '/amount' }`. Existing binding resolution
 reads the current data model on every render. Invalid input, division by zero, overflow and excess
-work become normal resolution failures. The extension is callable only from the renderer.
+work become normal resolution failures. For `power`, the right operand is the exponent. For
+`round`, it is the number of decimal places, from 0 to 20. Use `jini.formatCurrency` with
+`{ value, currency: 'USD', locale: 'en-US' }` to display the result. Both extensions run only in the renderer.
 
 `writeNumericBinding` validates local edits to existing numeric fields and applies ordinary
 `updateDataModel` messages. Its optional `onChange` port lets a host append that same message to its
