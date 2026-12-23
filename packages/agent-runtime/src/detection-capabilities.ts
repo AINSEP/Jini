@@ -8,7 +8,8 @@ import {
 import { execAgentFile } from './invocation.js';
 import { defaultRuntimeState, type AgentRuntimeState } from './runtime-state.js';
 
-/** A failed probe disables declared flags until a retry succeeds, including gates whose unknown value allows native delivery. */
+/** Failed probes disable declared flags, including gates whose unknown value allows native delivery.
+ * A retry that succeeds replaces them. */
 function deniedCapabilities(flags: Readonly<Record<string, string>>): RuntimeCapabilityMap {
   return Object.fromEntries(Object.values(flags).map(key => [key, false]));
 }

@@ -76,19 +76,22 @@ async function settleEntry(kernel: PluginKernel, { id, pluginId, snapshotPath }:
   try {
     return await kernel.transaction(() => settleLocked(kernel, id));
   } catch (err) {
-    if (!isLockTimeout(err)) throw err;
+    const lockCode = lockTimeoutCode(err);
+    if (lockCode === undefined) throw err;
     return {
       pluginId,
       snapshotPath,
       action: "deferred",
-      reason: `JOURNAL_SETTLE_LOCKED: migration journal entry ${id} is unchanged because the database stayed locked (${String(err)}). The next open settles it.`,
+      reason: `JOURNAL_SETTLE_LOCKED: migration journal entry ${id} is unchanged because the database stayed locked (${lockCode}). The next open settles it.`,
     };
   }
 }
 
-function isLockTimeout(err: unknown): boolean {
+/** The driver's lock code, or undefined for any other error. Only the code is reported: native error text can carry data. */
+function lockTimeoutCode(err: unknown): string | undefined {
   const code = (err as { code?: unknown } | null)?.code;
-  return typeof code === "string" && (code.startsWith("SQLITE_BUSY") || code.startsWith("SQLITE_LOCKED"));
+  if (typeof code !== "string") return undefined;
+  return code.startsWith("SQLITE_BUSY") || code.startsWith("SQLITE_LOCKED") ? code : undefined;
 }
 
 /**
