@@ -165,7 +165,7 @@ function noteEmitActivity({ record, event, data }: { readonly record: RunRecord;
   if (event === 'agent') record.slowRunWatchdog?.noteActivity({});
 }
 
-/** With a preparer, an emit may wait on a store write; the run's queue keeps order and keeps 'end' last (see `run-emit-queue.ts`). */
+/** The queue orders writes when either an emit preparer or exact stderr masking needs it. */
 export interface PreparedEmitDeps {
   readonly prepareData?: RunEmitDataPreparer;
   readonly queue: RunEmitQueue;
