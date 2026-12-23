@@ -59,8 +59,24 @@ function handleGoogleToolUse(obj: JsonObject, onEvent: StreamEventHandler, state
   return true;
 }
 
-/** Error types whose `message` embeds the tool's own output. */
-const OUTPUT_QUOTING_ERRORS: ReadonlySet<string> = new Set(['mcp_tool_error', 'discovered_tool_execution_error']);
+/** Error types whose `message` is the CLI's own account of a failed file, search or shell step, by their
+ * names in Gemini CLI 0.58.0. An allow list: any other type's message may quote a tool's output, a page
+ * or a model's judgement, so a type added later is withheld until someone reads it. */
+const MESSAGE_ERRORS: ReadonlySet<string> = new Set([
+  'file_not_found', 'file_write_failure', 'read_content_failure', 'attempt_to_create_existing_file',
+  'file_too_large', 'target_is_directory', 'permission_denied', 'no_space_left', 'tool_not_registered',
+  'path_not_in_workspace', 'path_is_not_a_directory', 'search_path_not_found', 'search_path_not_a_directory',
+  'edit_preparation_failure', 'edit_no_occurrence_found', 'edit_expected_occurrence_mismatch', 'edit_no_change',
+  'glob_execution_error', 'grep_execution_error', 'ls_execution_error', 'read_many_files_search_error',
+  'shell_execute_error',
+]);
+const TYPE_NAME = /^\w{1,64}$/;
+
+/** A withheld failure still says which kind it was: its type name, in place of its message. */
+function toolErrorMessage(type: unknown, message: string): string {
+  if (typeof type === 'string' && MESSAGE_ERRORS.has(type)) return message;
+  return typeof type === 'string' && TYPE_NAME.test(type) ? type : '';
+}
 
 function handleGoogleToolResult(obj: JsonObject, onEvent: StreamEventHandler): boolean {
   if (typeof obj.tool_id !== 'string') return false;
@@ -69,12 +85,13 @@ function handleGoogleToolResult(obj: JsonObject, onEvent: StreamEventHandler): b
   const output = typeof obj.output === 'string'
     ? obj.output
     : errorMessage || stringifyContent({ value: obj.output });
+  const kept = error ? toolErrorMessage(error.type, errorMessage) : '';
   onEvent({
     type: 'tool_result',
     toolUseId: obj.tool_id,
     content: output,
     isError: obj.status === 'error' || Boolean(error),
-    ...(errorMessage && !OUTPUT_QUOTING_ERRORS.has(String(error?.type)) ? { errorMessage } : {}),
+    ...(kept ? { errorMessage: kept } : {}),
   });
   return true;
 }

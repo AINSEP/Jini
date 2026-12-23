@@ -98,3 +98,19 @@ it('gives a narrower destination a label for output that full capture keeps', as
   expect(JSON.stringify(narrow)).not.toContain('quoted reply text');
   expect(JSON.stringify(narrow)).not.toContain('process text');
 });
+
+it('saves output marked text as its label below full capture when events reach the store directly', async () => {
+  const database = openTestTraceDatabase();
+  using _database = database;
+  const store = createSqliteTraceStore({ tags, capture: 'metadata', open: () => database.db, path: ':memory:' });
+  const sink = createSqliteAiTraceSink({ store });
+  sink.record({ kind: 'model_turn', traceId: 'run', turnId: 'turn', index: 0, startedAt: 1, endedAt: 2, model: null,
+    input: null, output: null, reasoning: null, usage: null, costUsd: null, costSource: null, ttftMs: null,
+    stopReason: null, error: 'orchard-marker', errorIsOutput: true });
+  sink.record({ kind: 'run_finished', traceId: 'run', at: 3, outcome: 'failed',
+    error: { message: 'orchard-marker', code: 'E_STREAM', messageIsOutput: true },
+    totals: { turns: 1, toolCalls: 0, toolErrors: 0, inputTokens: null, outputTokens: null, costUsd: null } });
+  await store.flush({});
+  expect(await database.db.query({ sql: 'SELECT error_message FROM turns' })).toEqual([{ error_message: 'model_error' }]);
+  expect(await database.db.query({ sql: 'SELECT error_message FROM runs' })).toEqual([{ error_message: 'run_error' }]);
+});

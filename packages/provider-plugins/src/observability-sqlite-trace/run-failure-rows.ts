@@ -44,7 +44,7 @@ function failureFacts(event: AiTraceRunFinished, settings: Settings): FailureRec
 function runMessage(event: AiTraceRunFinished, facts: FailureRecord | undefined, settings: Settings): string | undefined {
   const error = event.error;
   if (!error || (error.messageIsOutput === true && settings.capture !== 'full')) return undefined;
-  const repeated = ['run_error', error.code, facts?.code, facts?.stderrTail];
+  const repeated = ['run_error', error.code, facts?.code];
   return repeated.includes(error.message) ? undefined : masked(error.message, settings);
 }
 

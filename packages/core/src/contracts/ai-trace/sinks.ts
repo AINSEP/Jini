@@ -8,9 +8,6 @@ import { keepTextStart } from '../../redaction-cut.js';
 import { ERROR_TEXT_LIMIT } from './capture.js';
 import type { AiCapturedText, AiContentCapture, AiTraceEvent, AiTracePayloadSizes, AiTraceSink } from './types.js';
 
-/** Preserve each destination's content policy when another sink opts into full capture.
- * No prompt, response, reasoning or tool result crosses a metadata-only boundary; error text does
- * only to a destination that keeps it. @complexity O(1); captured text is never copied. */
 /** One error message as a destination without full capture gets it. */
 function narrowText({ message, label, keep }: { message: string; label: string; keep: boolean }): string {
   return keep ? keepTextStart({ text: message, max: ERROR_TEXT_LIMIT }) : label;
@@ -40,6 +37,9 @@ function narrowTurn({ event, keepsErrorText, text }: {
   return { ...turn, input: text(event.input), output: text(event.output), reasoning: text(event.reasoning), errorContent: text(event.errorContent), error };
 }
 
+/** Preserve each destination's content policy when another sink opts into full capture.
+ * No prompt, response, reasoning or tool result crosses a metadata-only boundary; error text does
+ * only to a destination that keeps it. @complexity O(1); captured text is never copied. */
 function eventForCapture({ event, mode, keepsErrorText }: { event: AiTraceEvent; mode: AiContentCapture; keepsErrorText: boolean }): AiTraceEvent {
   if (mode === 'full') return event;
   const text = (value: AiCapturedText | null | undefined) => mode === 'off' || !value ? null

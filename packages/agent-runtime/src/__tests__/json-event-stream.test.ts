@@ -1044,16 +1044,19 @@ describe('createJsonEventStreamHandler (gemini)', () => {
 
   it('surfaces a tool_result error using the error object message and flags isError', () => {
     const events = feed('legacy-google-stream-json', [
-      { type: 'tool_result', tool_id: 'tool_8', error: { message: 'permission denied' } },
+      { type: 'tool_result', tool_id: 'tool_8', error: { type: 'permission_denied', message: 'permission denied' } },
     ]);
     expect(events[0]).toEqual({ type: 'tool_result', toolUseId: 'tool_8', content: 'permission denied', isError: true, errorMessage: 'permission denied' });
   });
 
-  it("takes no error message from an error type that embeds the tool's output", () => {
+  it.each([
+    ['mcp_tool_error', 'mcp_tool_error'], ['web_fetch_processing_error', 'web_fetch_processing_error'],
+    ['a_type_added_later', 'a_type_added_later'], ['not a type name', undefined], [undefined, undefined],
+  ])('takes only the type name from a tool error of type %s', (type, kept) => {
     const events = feed('legacy-google-stream-json', [
-      { type: 'tool_result', tool_id: 'tool_8b', error: { type: 'mcp_tool_error', message: 'failed with: file text' } },
+      { type: 'tool_result', tool_id: 'tool_8b', error: { type, message: 'failed with: file text' } },
     ]);
-    expect(events[0]).not.toHaveProperty('errorMessage');
+    expect((events[0] as { errorMessage?: string }).errorMessage).toBe(kept);
   });
 
   it('stringifies a non-string tool_result output', () => {

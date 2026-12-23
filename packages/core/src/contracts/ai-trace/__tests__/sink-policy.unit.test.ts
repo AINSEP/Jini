@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createAiTraceRecorder } from '../recorder.js';
 import { createFanOutAiTraceSink, createLazyAiTraceSink, createRecordingAiTraceSink, traceQueueEventCount } from '../sinks.js';
 import type { AiTraceEvent, AiTraceSink } from '../types.js';
 
@@ -31,6 +32,20 @@ describe('fan-out preserves destination capture policies', () => {
       { ...events[3], error: { message: 'run_error', code: 'E', content: captured } },
     ]);
     expect(events[1]).toHaveProperty('error', 'sensitive model error');
+  });
+
+  it('keeps the stderr of a run that only exited out of an error-text destination', () => {
+    const full = createRecordingAiTraceSink();
+    const narrow = createRecordingAiTraceSink();
+    const sink = createFanOutAiTraceSink({ sinks: [
+      { ...full, capture: 'full' }, { ...narrow, capture: 'off', keepsErrorText: true },
+    ] });
+    const recorder = createAiTraceRecorder({ sink, runId: 'r', agentId: 'a' });
+    recorder.start({});
+    recorder.finish({ outcome: 'failed' }, { failure: { code: 'E_EXIT', exitCode: 9, stderrTail: 'orchard-marker' } });
+    expect(JSON.stringify(narrow.events)).not.toContain('orchard-marker');
+    expect(narrow.events.at(-1)).toMatchObject({ error: { message: 'E_EXIT', code: 'E_EXIT', failure: { exitCode: 9 } } });
+    expect(full.events.at(-1)).toMatchObject({ error: { failure: { stderrTail: 'orchard-marker' } } });
   });
 
   it('keeps payload byte sizes when the text itself is stripped', () => {

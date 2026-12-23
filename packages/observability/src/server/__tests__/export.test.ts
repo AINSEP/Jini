@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
+import { createAiTraceRecorder, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import type {
   ExportedRecord, ObservabilityExporterFactory, ObservabilityExportSettings, ObservabilityStore,
   ObservabilityStoreOptions,
@@ -22,11 +23,12 @@ const on = (endpoint = 'https://telemetry.example.test/v1'): ObservabilityExport
 
 function setup(
   exportBatch: (batch: readonly ExportedRecord[]) => Promise<void>, settings = on(), keeps: ObservabilityStoreOptions = {},
+  storeSink: AiTraceSink = { record: () => {} },
 ) {
   let storeOptions: ObservabilityStoreOptions | undefined;
   const store = {
     observability: { ...createNoopObservabilityPort({}), recordFinished: () => {} },
-    aiTraceSink: { record: () => {} }, close: async () => {}, errorText: keeps.errorText,
+    aiTraceSink: storeSink, close: async () => {}, errorText: keeps.errorText,
   } as unknown as ObservabilityStore;
   const exporter: ObservabilityExporterFactory = () => ({ providerId: 'test', export: exportBatch, shutdown: async () => {} });
   const server = createObservabilityServer(
@@ -68,6 +70,20 @@ function recordEverything({ server, crash }: ReturnType<typeof setup>, bad: stri
 }
 
 describe('export', () => {
+  it('does not send the stderr of a run that only exited, when the store keeps all of it', async () => {
+    const sent: ExportedRecord[] = [];
+    const saved: unknown[] = [];
+    const subject = setup(async batch => { sent.push(...batch); }, on(), {},
+      { capture: 'full', record: event => { saved.push(event); } });
+    const recorder = createAiTraceRecorder({ sink: subject.server.recorder.aiTraceSink, runId: 'r', agentId: 'a' });
+    recorder.start({});
+    recorder.finish({ outcome: 'failed' }, { failure: { code: 'E_EXIT', exitCode: 9, stderrTail: 'orchard-marker' } });
+    await subject.server.close();
+    expect(JSON.stringify(saved)).toContain('orchard-marker');
+    expect(JSON.stringify(sent)).not.toContain('orchard-marker');
+    expect(JSON.stringify(sent)).toContain('E_EXIT');
+  });
+
   it.each(BAD)('never sends %s, or a cost', async (bad) => {
     const sent: ExportedRecord[] = [];
     // Type only, so no field at all may carry what was planted; the masked message is checked below.

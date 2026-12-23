@@ -529,7 +529,8 @@ function traceError(c: RecorderCtx, terminal: ReturnType<typeof terminalError>, 
   const quotesOutput = c.lastErrorIsOutput === true && evidence.vendorMessage !== undefined;
   return {
     ...terminal, ...(quotesOutput && { messageIsOutput: true as const }),
-    message: terminal?.message ?? evidence.vendorMessage ?? evidence.stderrTail ?? evidence.code,
+    // Never the stderr tail: it is process output, and a message is kept where output is not.
+    message: terminal?.message ?? evidence.vendorMessage ?? evidence.code,
     code: safeCode(c, { code: evidence.code }), content: terminal?.content ?? null, failure: evidence,
   };
 }

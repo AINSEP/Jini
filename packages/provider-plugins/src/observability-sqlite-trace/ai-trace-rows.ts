@@ -26,6 +26,15 @@ function errorText({ message, label, settings }: { message: string | null; label
   return settings.errorText === 'redacted' ? maskErrorText({ text: message, secrets: settings.secrets, homeDir: settings.homeDir }) : label;
 }
 
+/** A turn's or run's message. One marked as output is saved as its label below full capture, also when
+ * a host hands events to this store directly, with nothing before it to narrow them. */
+function messageText({ message, isOutput, label, settings }: {
+  message: string | null; isOutput: boolean | undefined; label: string; settings: AiTraceRowSettings;
+}): string | null {
+  const withheld = message !== null && isOutput === true && settings.capture !== 'full';
+  return errorText({ message: withheld ? label : message, label, settings });
+}
+
 /** A failed call's error message is kept at every capture level while error text is saved. Without
  * one (its source sent only output), `null` leaves the column to the capture policy. */
 function toolFailureText({ event, settings }: { event: AiTraceToolCall; settings: AiTraceRowSettings }): string | null {
@@ -83,7 +92,7 @@ function modelTurn({ event, settings }: { event: AiTraceModelTurn; settings: AiT
     cache_read_tokens: usage.cacheReadTokens, cache_write_tokens: usage.cacheWriteTokens,
     reasoning_tokens: usage.reasoningTokens,
     ttft_ms: event.ttftMs, first_event_ms: event.firstEventMs ?? null, stop_reason: event.stopReason === null ? null : mask({ text: event.stopReason, secrets: settings.secrets }),
-    error_message: errorText({ message: event.error, label: 'model_error', settings }), error_code: errorCode({ code: event.errorCode, settings }),
+    error_message: messageText({ message: event.error, isOutput: event.errorIsOutput, label: 'model_error', settings }), error_code: errorCode({ code: event.errorCode, settings }),
     tool_call_count: event.toolCallCount ?? null,
   } });
 }
@@ -123,7 +132,10 @@ export function turnPayloadStatement({ payload, settings }: { payload: AiTracePa
 function runFinish({ event, settings }: { event: AiTraceRunFinished; settings: AiTraceRowSettings }): Statement {
   return upsert({ table: 'runs', conflictOn: RUN_KEY, row: {
     ...settings.tags, trace_id: event.traceId, ended_at: event.at, outcome: event.outcome,
-    error_message: errorText({ message: event.error?.message ?? null, label: 'run_error', settings }), error_code: errorCode({ code: event.error?.code, settings }),
+    error_message: messageText({
+      message: event.error?.message ?? null, isOutput: event.error?.messageIsOutput, label: 'run_error', settings,
+    }),
+    error_code: errorCode({ code: event.error?.code, settings }),
     turns: event.totals.turns, tool_calls: event.totals.toolCalls, tool_errors: event.totals.toolErrors,
     input_tokens: event.totals.inputTokens, output_tokens: event.totals.outputTokens,
   } });

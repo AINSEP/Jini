@@ -304,13 +304,14 @@ failure stage, sizes, name and times, and its output is saved only under full ca
 
 - **Tools.** `tool_result.errorMessage` is the only source. It is set for a thrown error, for
   `ToolExecutionResult.error` when the status is not `completed`, and from a CLI's own structured error
-  field (Codex `item.error` on an MCP call, Gemini `error.message` except for the error types that embed
-  tool output). A shell command's output, a result's text blocks and structured content, a result flagged
+  field (Codex `item.error` on an MCP call, Gemini `error.message` for its file, search, shell, permission
+  and unregistered-tool error types only; any other Gemini type is kept as its type name, without the
+  message). A shell command's output, a result's text blocks and structured content, a result flagged
   `isError` and a failed batch are output.
 - **Model and run errors.** A provider's own message field (`error.message`; Ollama's `error` string) is
   kept, masked and at most 512 characters. A raw response body, assistant text that was already sent as
-  the reply, a stream delta and stderr are marked `messageIsOutput` where they are created, and are saved
-  only under full capture.
+  the reply and a stream delta are marked `messageIsOutput` where they are created, and are saved only
+  under full capture. Stderr is never used as a run's message.
 
 A provider's message is written by the provider and can still quote part of a prompt.
 
