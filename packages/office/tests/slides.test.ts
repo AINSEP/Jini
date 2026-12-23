@@ -8,7 +8,7 @@ import { parseHTML } from 'linkedom';
 import { createSlideRenderer } from '../src/slides/pptx.js';
 import type { PptxSummary, SlideCapture } from '../src/slides/slide-ports.js';
 import { readSlideText, slideTextScript, type SlideText } from '../src/slides/text-layer.js';
-import { blankSlide, createDeckStore, createDeckPort, createMemoryDeckPersistence, pointsFrom, slidesHash, deckIdFromHash, presentationFromHash } from '../src/slides.js';
+import { blankSlide, createDeckStore, createDeckPort, createMemoryDeckPersistence, pointsFrom, slidesHash, deckIdFromHash, presentationFromHash, OfficeError } from '../src/slides.js';
 import { deckChannels, chatDeckComponentId } from '../src/slides/compatibility.js';
 import { createSlideDocuments, compileSlideCss, sanitizeSlide, sanitizeSlideHtml, sanitizeStyle } from '../src/slides/html.js';
 import { registerDeckCommands, registerSlideReview, type SlideToolRegistry } from '../src/slides/tools.js';
@@ -475,6 +475,11 @@ describe('Slide text script', () => {
     expect(pictureText).toBe(true);
     expect(html).not.toContain('<jini-hide');
   });
+});
+
+it('exports the error its store throws from the slides entry', () => {
+  const store = createDeckStore({ storage: createMemoryDeckPersistence(), newId: randomUUID, changed: () => {}, sanitizer: { sanitizeSlide, sanitizeStyle } });
+  expect(() => store.get({ id: 'missing' })).toThrow(OfficeError);
 });
 
 describe('Optional slide limits', () => {
