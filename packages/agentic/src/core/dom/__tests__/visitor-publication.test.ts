@@ -171,3 +171,22 @@ it('selects a published radio only when the radio it would clear is published fo
   current.checked = false;
   await expect(driver.setChecked!({ handle: 'secret', checked: true })).resolves.toEqual({ checked: true, changed: true });
 });
+
+it.each([
+  ['<input type="checkbox" data-agent-element="toggle">'],
+  ['<input type="radio" data-agent-element="toggle">'],
+  ['<button type="button" role="switch" aria-checked="false" data-agent-element="toggle">Alerts</button>'],
+  ['<label data-agent-element="toggle"><input type="checkbox">Alerts</label>'],
+  ['<label><input type="checkbox"><span data-agent-element="toggle">Alerts</span></label>'],
+])('page.click never changes a checked state for a visitor: %s', async (markup) => {
+  const { root, driver } = setup(markup);
+  const clicked = vi.fn(); root.addEventListener('click', clicked);
+  await expect(driver.click({ handle: 'toggle' })).rejects.toThrow('use page.set_checked');
+  expect(clicked).not.toHaveBeenCalled();
+});
+
+it('page.click still toggles a checkbox for a driver without a publication', async () => {
+  const { root } = setup('<input type="checkbox" data-agent-element="toggle">');
+  await createDomPageDriver({ root, pages: {} }).click({ handle: 'toggle' });
+  expect(root.querySelector('input')!.checked).toBe(true);
+});

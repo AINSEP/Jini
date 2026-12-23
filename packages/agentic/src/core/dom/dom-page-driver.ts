@@ -1,6 +1,7 @@
-import { createPublicationFilter, publicElement, publishedText } from './publication-filter.js';
+import { clickChangesCheckedState, createPublicationFilter, publicElement, publishedText } from './publication-filter.js';
 import { bindDomPageInteractions } from './dom-page-interactions.js';
 import { waitForDomTarget } from './dom-page-wait.js';
+import { ToolInputError } from '@jini-ai/core';
 import { createDomVisualOperations, revealDomElement } from './dom-page-visual-operations.js';
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 import type { PagePublication } from '@jini-ai/core/contracts/site/agentic-core';
@@ -484,6 +485,9 @@ function createDomElementResolver(root: DomPageDriverRequired['root'], options: 
     if (action === 'scroll') return element;
     const control = controlOf(element, action);
     if (['click', 'fill', 'selectOption'].includes(action)) assertActiveControl({ element: control, handle, action });
+    if (publicationFilter && action === 'click' && clickChangesCheckedState({ element: control })) {
+      throw new ToolInputError({ message: 'page.click does not change checkboxes, radios or switches here; use page.set_checked.' });
+    }
     if (publicationFilter && !publicationFilter.allows({ element: control, action })) throw new Error('Published action unavailable');
     return element;
   };

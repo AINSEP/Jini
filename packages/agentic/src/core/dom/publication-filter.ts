@@ -27,6 +27,14 @@ export function publishedText({ element }: { element: Element }, _options = {}):
   return Array.from(element.childNodes).map(publicNodeText).join('');
 }
 
+/** Whether clicking `element` changes a checkbox, radio or switch: itself, one around it, or the one its
+ * label forwards to. A visitor changes those only through `page.set_checked`, which a person confirms. */
+export function clickChangesCheckedState({ element }: { element: Element }, _options = {}): boolean {
+  const ownClick = element.matches('input,select,textarea,button,a[href],summary');
+  const target = (ownClick ? null : element.closest('label')?.control) ?? element;
+  return target.matches('input[type="checkbox"],input[type="radio"]') || target.closest('[role="switch"]') !== null;
+}
+
 /** Snapshot identities and targets once; a re-rendered control needs a fresh publication/binding.
  * O(p × m) snapshot for p manifest entries and m scoped handles; O(depth) checks plus live duplicate detection per operation. */
 export function createPublicationFilter({ root, publication, fieldOf }: {
