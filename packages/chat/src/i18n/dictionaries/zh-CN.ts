@@ -62,6 +62,7 @@ export const ZH_CN: ChatDictionary = {
   "Default": "默认",
   "Delete \"{title}\"? This cannot be undone.": "删除“{title}”？此操作无法撤销。",
   "Delete conversation": "删除对话",
+  "Denied: {target}": "已拒绝：{target}",
   "Describe tool": "描述工具",
   "Desktop chat": "桌面聊天",
   "Details:": "详情：",
@@ -246,4 +247,6 @@ export const ZH_CN: ChatDictionary = {
   "⚠ no renderer yet for component type “{type}”": "⚠ 组件类型“{type}”尚无渲染器",
   "⚠ unresolved ({reason})": "⚠ 无法解析（{reason}）",
   "⚠ dynamic (template) child lists are not implemented by this port": "⚠ 此实现不支持模板生成的动态子列表",
+  "✓ Answered: {target}": "✓ 已回答：{target}",
+  "✓ Approved: {target}": "✓ 已批准：{target}",
 };

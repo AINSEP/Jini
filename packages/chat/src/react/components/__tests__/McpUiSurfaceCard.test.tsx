@@ -249,6 +249,20 @@ describe('McpUiSurfaceCard', () => {
       expect(getByRole('status').textContent).toBe('Cancelled');
     });
 
+    it("says \"Cancelled\" when the card's call is the agent CLI's own, which nests the result under `output`", () => {
+      const fake = fakeClock(DEADLINE + 5_000);
+      const content = '{"executionId":"e1","status":"completed","output":{"cancelled":true}}';
+      const { getByRole } = renderWithChatSurfaces(
+        <McpUiSurfaceCard
+          {...BASE_PROPS}
+          events={approval}
+          call={{ ...approveCall, result: { content, isError: false } }}
+          expiryClock={fake.clock}
+        />,
+      );
+      expect(getByRole('status').textContent).toBe('Cancelled');
+    });
+
     it('shows no countdown for a card without a deadline', async () => {
       const fake = fakeClock(DEADLINE);
       const { container, queryByRole } = renderWithChatSurfaces(

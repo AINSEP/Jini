@@ -62,6 +62,7 @@ export const RU: ChatDictionary = {
   "Default": "По умолчанию",
   "Delete \"{title}\"? This cannot be undone.": "Удалить «{title}»? Это действие нельзя отменить.",
   "Delete conversation": "Удалить беседу",
+  "Denied: {target}": "Отклонено: {target}",
   "Describe tool": "Описать инструмент",
   "Desktop chat": "Чат приложения",
   "Details:": "Подробности:",
@@ -246,4 +247,6 @@ export const RU: ChatDictionary = {
   "⚠ no renderer yet for component type “{type}”": "⚠ Для типа компонента «{type}» пока нет средства отображения",
   "⚠ unresolved ({reason})": "⚠ Не удалось разрешить ({reason})",
   "⚠ dynamic (template) child lists are not implemented by this port": "⚠ Эта реализация не поддерживает динамические списки дочерних элементов на основе шаблона",
+  "✓ Answered: {target}": "✓ Отвечено: {target}",
+  "✓ Approved: {target}": "✓ Одобрено: {target}",
 };

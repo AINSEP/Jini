@@ -62,6 +62,7 @@ export const UK: ChatDictionary = {
   "Default": "За замовчуванням",
   "Delete \"{title}\"? This cannot be undone.": "Видалити «{title}»? Цю дію не можна скасувати.",
   "Delete conversation": "Видалити розмову",
+  "Denied: {target}": "Відхилено: {target}",
   "Describe tool": "Описати інструмент",
   "Desktop chat": "Чат застосунку",
   "Details:": "Подробиці:",
@@ -246,4 +247,6 @@ export const UK: ChatDictionary = {
   "⚠ no renderer yet for component type “{type}”": "⚠ Для типу компонента «{type}» ще немає засобу відтворення",
   "⚠ unresolved ({reason})": "⚠ Не вдалося визначити ({reason})",
   "⚠ dynamic (template) child lists are not implemented by this port": "⚠ Ця реалізація не підтримує динамічні списки дочірніх елементів на основі шаблонів",
+  "✓ Answered: {target}": "✓ Є відповідь: {target}",
+  "✓ Approved: {target}": "✓ Схвалено: {target}",
 };

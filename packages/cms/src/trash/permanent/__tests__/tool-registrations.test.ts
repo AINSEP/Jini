@@ -69,6 +69,7 @@ it.each(["builder", "direct", "bound"] as const)("%s registration holds a fixed 
     .resolves.toEqual({ removed: false, cancelled: true, reason: "abandoned" });
   expect(cards).toEqual([expect.objectContaining({
     toolId: "media_purge_asset", errorCode: "PERMANENT_DELETE", danger: true, details,
+    description: "Review the exact saved items below.",
     warning: "Permanent deletion has no undo or restore.", confirmLabel: "Permanently delete",
   })]);
   expect(prepare).toHaveBeenCalledExactlyOnceWith("media_purge_asset", "asset-7", "owner");

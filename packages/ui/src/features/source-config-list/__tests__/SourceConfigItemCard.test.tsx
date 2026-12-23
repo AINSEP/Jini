@@ -347,6 +347,16 @@ describe('SourceConfigItemCard', () => {
       expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy();
     });
 
+    it("shows the plain sentence, not the exception's words, when the save throws", async () => {
+      const user = userEvent.setup();
+      const onUpdate = vi.fn().mockRejectedValue(new Error('internal detail'));
+      render(<SourceConfigItemCard {...baseProps({ onUpdate })} />);
+      await user.click(screen.getByRole('button', { name: 'https://a.example' }));
+      await user.click(screen.getByRole('button', { name: 'Edit' }));
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      expect((await screen.findByRole('alert')).textContent).toBe('Could not save changes.');
+    });
+
     it('discards edits when Cancel is clicked, without calling onUpdate', async () => {
       const source: SourceConfigItem = { id: 's1', fields: { url: 'https://a.example' } };
       const onUpdate = vi.fn();

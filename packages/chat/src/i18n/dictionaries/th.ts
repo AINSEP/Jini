@@ -62,6 +62,7 @@ export const TH: ChatDictionary = {
   "Default": "ค่าเริ่มต้น",
   "Delete \"{title}\"? This cannot be undone.": "ลบ \"{title}\" ใช่หรือไม่ การดำเนินการนี้ไม่สามารถย้อนกลับได้",
   "Delete conversation": "ลบการสนทนา",
+  "Denied: {target}": "ปฏิเสธแล้ว: {target}",
   "Describe tool": "อธิบายเครื่องมือ",
   "Desktop chat": "แชตเดสก์ท็อป",
   "Details:": "รายละเอียด:",
@@ -246,4 +247,6 @@ export const TH: ChatDictionary = {
   "⚠ no renderer yet for component type “{type}”": "⚠ ยังไม่มีตัวเรนเดอร์สำหรับคอมโพเนนต์ชนิด “{type}”",
   "⚠ unresolved ({reason})": "⚠ แก้ไขไม่ได้ ({reason})",
   "⚠ dynamic (template) child lists are not implemented by this port": "⚠ การใช้งานนี้ไม่รองรับรายการย่อยแบบไดนามิกจากเทมเพลต",
+  "✓ Answered: {target}": "✓ ตอบแล้ว: {target}",
+  "✓ Approved: {target}": "✓ อนุมัติแล้ว: {target}",
 };

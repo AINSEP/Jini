@@ -62,6 +62,7 @@ export const KO: ChatDictionary = {
   "Default": "기본값",
   "Delete \"{title}\"? This cannot be undone.": "\"{title}\"을(를) 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
   "Delete conversation": "대화 삭제",
+  "Denied: {target}": "거부됨: {target}",
   "Describe tool": "도구 설명",
   "Desktop chat": "데스크톱 채팅",
   "Details:": "세부 정보:",
@@ -246,4 +247,6 @@ export const KO: ChatDictionary = {
   "⚠ no renderer yet for component type “{type}”": "⚠ 컴포넌트 유형 “{type}”에 아직 렌더러가 없습니다",
   "⚠ unresolved ({reason})": "⚠ 확인할 수 없음 ({reason})",
   "⚠ dynamic (template) child lists are not implemented by this port": "⚠ 이 구현은 템플릿 기반 동적 하위 목록을 지원하지 않습니다",
+  "✓ Answered: {target}": "✓ 답변 완료: {target}",
+  "✓ Approved: {target}": "✓ 승인됨: {target}",
 };

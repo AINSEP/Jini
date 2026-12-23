@@ -23,6 +23,13 @@ export interface ServerReconnectDeps {
   probe: () => Promise<boolean>;
   sleep: (required: { ms: number }, optional?: Record<string, never>) => Promise<void>;
   now: () => number;
+  /**
+   * Calls `listener` each time the tab becomes visible and returns its unsubscribe, so a returning
+   * user is not left waiting for the next slow probe. Injected because this file has no browser
+   * access; in a browser, listen for `visibilitychange` and call it when `visibilityState` is
+   * `"visible"`.
+   */
+  onVisible?: (listener: () => void) => () => void;
 }
 
 export interface ServerReconnectOptional {
@@ -30,28 +37,36 @@ export interface ServerReconnectOptional {
   /** Long enough for a dev restart (tsc compile ~5-10s, plus a site's first boot), short enough that
    *  a server that is really down is reported within a minute. */
   timeoutMs?: number;
+  /** How often to probe once that timeout has passed, until the server answers. */
+  slowPollMs?: number;
 }
 
 export interface ServerReconnect {
   getStatus(): ServerConnectionStatus;
   subscribe(listener: () => void): () => void;
   /** Polls until the server answers or the timeout passes. Concurrent callers share one poll.
+   *  After a timeout a slow probe runs in the background until the server answers, so the status
+   *  recovers on an idle screen; a new call takes over from it.
    *  @returns whether the server is back. */
   waitUntilReachable(): Promise<boolean>;
   /** A request just reached the server: an "unreachable" status is over (A-2, 2026-10-22). Only the
    *  poll used to set "online", so after a timed-out outage the banner stayed up on a working admin
-   *  until the next outage. A running poll keeps "reconnecting" and settles it itself. */
+   *  until the next outage. A running poll keeps "reconnecting" and settles it itself. Also ends the
+   *  slow probe. */
   markReachable(): void;
 }
 
 /**
- * @complexity O(timeoutMs / pollMs) probes per outage, shared by every waiting request.
+ * @complexity O(timeoutMs / pollMs) probes per outage, shared by every waiting request, then one
+ * every `slowPollMs` until the server answers.
  */
 export function createServerReconnect(deps: ServerReconnectDeps, optional: ServerReconnectOptional = {}): ServerReconnect {
   const pollMs = optional.pollMs ?? 500;
   const timeoutMs = optional.timeoutMs ?? 60_000;
+  const slowPollMs = optional.slowPollMs ?? 5_000;
   let status: ServerConnectionStatus = "online";
   let inFlight: Promise<boolean> | null = null;
+  let stopSlowProbe: (() => void) | null = null;
   const listeners = new Set<() => void>();
 
   // Listeners hear only real transitions. `waitUntilReachable` publishes the shared poll before it
@@ -63,11 +78,41 @@ export function createServerReconnect(deps: ServerReconnectDeps, optional: Serve
     for (const listener of listeners) listener();
   }
 
+  function goOnline(): void {
+    stopSlowProbe?.();
+    setStatus("online");
+  }
+
+  // Nothing else probes once requests have given up, so without this the banner stays up after the
+  // server returns. A sleep already pending when this is stopped fires once more and does nothing.
+  function probeSlowly(): void {
+    let active = true;
+    const check = async (): Promise<void> => {
+      // A probe that throws must not end the loop.
+      const reachable = active && (await deps.probe().catch(() => false));
+      if (reachable && active) goOnline();
+    };
+    const stopWatching = deps.onVisible?.(() => void check());
+    stopSlowProbe = () => {
+      active = false;
+      stopSlowProbe = null;
+      stopWatching?.();
+    };
+    void (async () => {
+      while (active) {
+        await deps.sleep({ ms: slowPollMs });
+        await check();
+      }
+    })();
+  }
+
   async function poll(): Promise<boolean> {
     setStatus("reconnecting");
     const deadline = deps.now() + timeoutMs;
     while (!(await deps.probe())) {
       if (deps.now() >= deadline) {
+        // Started before listeners hear "unreachable", so one that calls `markReachable` ends it.
+        probeSlowly();
         setStatus("unreachable");
         return false;
       }
@@ -85,6 +130,7 @@ export function createServerReconnect(deps: ServerReconnectDeps, optional: Serve
     },
     waitUntilReachable() {
       if (inFlight) return inFlight;
+      stopSlowProbe?.();
       // Assign the shared promise before `poll` runs: its first `setStatus` notifies synchronously.
       let start!: (polled: Promise<boolean>) => void;
       inFlight = new Promise<boolean>((resolve) => (start = resolve)).finally(() => (inFlight = null));
@@ -92,7 +138,7 @@ export function createServerReconnect(deps: ServerReconnectDeps, optional: Serve
       return inFlight;
     },
     markReachable() {
-      if (status === "unreachable") setStatus("online");
+      if (status === "unreachable") goOnline();
     },
   };
 }
