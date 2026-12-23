@@ -26,7 +26,7 @@ it("narrows by error id, carried or named, and by run and trace id", () => {
 
 it("keeps the ids the host gives each captured line", () => {
   const buffer = createLogBuffer();
-  const silent = () => undefined;
+  const silent = (..._args: unknown[]) => undefined;
   const target = { debug: silent, log: silent, info: silent, warn: silent, error: silent };
   const uninstall = installConsoleTee({ buffer }, { target, correlate: () => ({ errorId: "ERR-1", runId: "run-1" }) });
   target.error("boom");
