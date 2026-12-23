@@ -179,9 +179,15 @@ function noReplyDetails({ code, reason }: { code: string; reason: unknown }): { 
 export function translateErrorEvent({ rawEvent }: { readonly rawEvent: Record<string, unknown> }): AgentRuntimeEventTranslation {
   const code = asOptionalString({ value: rawEvent.code });
   const message = asString({ value: rawEvent.message }, { fallback: 'Unknown agent error' });
+  const resetsAtMs = asOptionalNumber(rawEvent.resetsAtMs);
   return {
     kind: 'error',
-    payload: { message, ...streamFailure(rawEvent), ...(code !== undefined ? { error: { code, message, ...noReplyDetails({ code, reason: rawEvent.reason }) } } : {}) },
+    payload: {
+      message,
+      ...streamFailure(rawEvent),
+      ...(code !== undefined ? { error: { code, message, ...noReplyDetails({ code, reason: rawEvent.reason }) } } : {}),
+      ...(resetsAtMs !== undefined ? { resetsAtMs } : {}),
+    },
   };
 }
 

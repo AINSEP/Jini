@@ -7,6 +7,8 @@
 import { createBoundedLineStream } from './core/bounded-line-stream.js';
 import { createRoleMarkerGuard, type RoleMarkerGuard } from './role-marker-guard.js';
 import { createClaudeSegmentUsage } from './claude-segment-usage.js';
+import { classifyAgentServiceFailure } from './auth.js';
+import { limitTextResetMs, rateLimitEventResetMs } from './claude-limit-reset.js';
 import { cliTurnLimitVerdict } from './turn-limit.js';
 import {
   applyInputJsonDelta,
@@ -26,6 +28,7 @@ import {
   type RuntimeTask,
   type TaskRegistry,
 } from './claude-stream-frames.js';
+import type { ClaudeStreamEvent } from './claude-stream.js';
 
 export interface ClaudeStreamHandlerOptions {
   /** Clock used only when an interrupted segment omits its duration. */
@@ -87,6 +90,11 @@ interface StreamCtx {
   artifactOpenCandidate: string;
   duplicateArtifactCandidate: string;
   recentWriteContents: string[];
+  // Set once this turn has reported an `error`, so the failed `result` that follows does not
+  // report the same failure again. Cleared by every `result` frame.
+  turnErrorReported: boolean;
+  // When the spent plan limit resets, from the latest `rate_limit_event`.
+  limitResetsAtMs: number | undefined;
 }
 
 function createStreamCtx({ onEvent, options }: {
@@ -118,6 +126,8 @@ function createStreamCtx({ onEvent, options }: {
     artifactOpenCandidate: '',
     duplicateArtifactCandidate: '',
     recentWriteContents: [],
+    turnErrorReported: false,
+    limitResetsAtMs: undefined,
   };
   return s;
 }
@@ -386,9 +396,35 @@ function handleAssistantMessage(s: StreamCtx, { obj }: { obj: Record<string, unk
   if (stopReason) {
     emitTurnEnd(s, { stopReason });
   }
-  emitAssistantErrorIfPresent({ obj, content: message.content, onEvent: s.onEvent });
+  emitAssistantErrorIfPresent({ obj, content: message.content, onEvent: event => emitTurnError(s, { event }) });
   s.currentMessageStreamedText = false;
   s.currentMessageStreamedThinking = false;
+}
+
+/** Reports a turn's failure, adding the reset time when the failure is a spent limit that names one. */
+function emitTurnError(s: StreamCtx, { event }: { event: ClaudeStreamEvent }): void {
+  if (event.type !== 'error') {
+    s.onEvent(event);
+    return;
+  }
+  s.turnErrorReported = true;
+  const limited = event.code === 'rate_limit' || classifyAgentServiceFailure({ text: event.message }) === 'RATE_LIMITED';
+  const resetsAtMs = limited ? s.limitResetsAtMs ?? limitTextResetMs({ text: event.message }) : undefined;
+  s.onEvent(resetsAtMs === undefined ? event : { ...event, resetsAtMs });
+}
+
+/**
+ * A failed `result` carries its reason in `result`. Without this, a failure that no assistant
+ * frame reported reaches the host only as an exit code. A stop the user asked for is not a failure.
+ */
+function emitFailedResultError(s: StreamCtx, { obj, stopReason }: { obj: Record<string, unknown>; stopReason: string | null }): void {
+  // Either field can say the user stopped: a turn stopped mid-tool keeps `stop_reason: 'tool_use'`.
+  const stopped = [stopReason, obj.terminal_reason].some((reason) => typeof reason === 'string' && reason.startsWith('aborted'));
+  if (s.turnErrorReported || obj.is_error !== true || stopped) return;
+  const message = typeof obj.result === 'string' ? obj.result.trim() : '';
+  if (!message) return;
+  const code = classifyAgentServiceFailure({ text: message }) ?? 'AGENT_EXECUTION_FAILED';
+  emitTurnError(s, { event: { type: 'error', message, code } });
 }
 
 function handleResultMessage(s: StreamCtx, { obj }: { obj: Record<string, unknown> }): void {
@@ -416,6 +452,9 @@ function handleResultMessage(s: StreamCtx, { obj }: { obj: Record<string, unknow
   // The same terminal event the direct-provider loop emits for a capped turn. The daemon carries
   // its reason onto the run's end payload, which is what a host reads to offer "Continue".
   if (turnLimit) s.onEvent({ type: 'end', reason: turnLimit });
+  // A capped turn already ends with its own verdict above.
+  else emitFailedResultError(s, { obj, stopReason });
+  s.turnErrorReported = false;
 }
 
 function handleObject(s: StreamCtx, { obj }: { obj: unknown }) {
@@ -436,6 +475,10 @@ function handleObject(s: StreamCtx, { obj }: { obj: unknown }) {
       return;
     case 'result':
       handleResultMessage(s, { obj });
+      return;
+    case 'rate_limit_event':
+      // Also clears an earlier time once the CLI reports the limit is open again.
+      s.limitResetsAtMs = rateLimitEventResetMs({ frame: obj });
       return;
   }
 }
