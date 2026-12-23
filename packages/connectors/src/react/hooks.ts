@@ -196,8 +196,12 @@ function reconcileUrlConnect(
   rows: ReadonlyMap<string, InstalledConnector>,
 ): LastConnect | undefined {
   // When the host reports the persisted sign-in is complete, retire the transient URL.
-  if (pending?.result.status !== 'needs_auth' || rows.get(pending.result.serverId)?.status !== 'connected') return pending;
-  return { ...pending, result: { status: 'connected', serverId: pending.result.serverId } };
+  if (!pending || pending.result.status === 'connected') return pending;
+  const { serverId } = pending.result;
+  const status = rows.get(serverId)?.status;
+  if (status === 'connected') return { ...pending, result: { status, serverId } };
+  if (pending.result.status === 'disabled' && status === 'needs_auth') return { ...pending, result: { status, serverId } };
+  return pending;
 }
 
 function withoutConnection(state: InstallerState, id: string): InstallerState {

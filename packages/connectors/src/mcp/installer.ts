@@ -208,6 +208,8 @@ async function resume(context: InstallerContext, existing: ConnectorStoreRow, ta
   // Refuse another endpoint before asking any server about it.
   assertSameTarget(existing, target);
   const { serverId } = target;
+  // A pasted address for a disabled row should offer enablement before it tries discovery.
+  if (!existing.enabled && target.listing.auth === 'unknown') return { status: 'disabled', serverId };
   const listing = await resolveAuth(context, target.listing, existing);
   if (isUpgradable(existing, listing)) {
     await store.useOAuth(serverId);

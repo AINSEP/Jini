@@ -129,6 +129,7 @@ export interface ConnectorsCopy {
   readonly noneAddedState?: string;
   /** Label of the on/off switch on an added connector. */
   readonly enabledLabel?: string;
+  readonly disabledStatus?: string;
   readonly closeAction?: string;
   readonly configInputLabel?: string;
   readonly previewAction?: string;

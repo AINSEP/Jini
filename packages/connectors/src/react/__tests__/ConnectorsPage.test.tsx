@@ -469,6 +469,25 @@ describe('connector sign-in resume', () => {
     expect(link.getAttribute('href')).toBe('https://auth.example/resumed');
   });
 
+  it('offers to enable a disabled pasted connection before sign-in', async () => {
+    const endpoint = 'https://direct.example/mcp';
+    const saved: InstalledConnector = { id: 'direct', title: 'Direct', transport: 'remote', url: endpoint, auth: 'none', status: 'disabled' };
+    let row = saved;
+    const setEnabled = vi.fn(async () => { row = { ...saved, status: 'connected' }; });
+    const installer = fakeInstaller({ list: async () => [row], setEnabled,
+      connect: async () => ({ status: 'disabled', serverId: saved.id }) });
+    page({ installer });
+    const input = screen.getByLabelText(copy.pasteUrlLabel) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: endpoint } });
+    fireEvent.submit(input.closest('form')!);
+
+    expect(await within(addDialog()).findByText('Turned off')).toBeTruthy();
+    expect(within(addDialog()).queryByText(copy.needsAuthStatus)).toBeNull();
+    fireEvent.click(within(addDialog()).getByRole('switch', { name: 'Enabled' }));
+    await waitFor(() => expect(setEnabled).toHaveBeenCalledWith(saved.id, true));
+    expect(await within(addDialog()).findByText(copy.connectedStatus)).toBeTruthy();
+  });
+
   it('resumes and completes a pasted URL flow without a catalog card', async () => {
     const endpoint = 'https://direct.example/mcp';
     const catalog = fakeCatalog({ list: async () => ({ listings: [], nextCursor: null, dropped: 0, stale: false }) });

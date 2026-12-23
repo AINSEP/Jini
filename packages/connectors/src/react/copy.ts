@@ -13,6 +13,7 @@ export const defaultConnectorLabels = {
   manageConnectorsAction: 'Manage connectors',
   noneAddedState: 'No connectors added yet',
   enabledLabel: 'Enabled',
+  disabledStatus: 'Turned off',
   closeAction: 'Close',
   configInputLabel: 'MCP URL or JSON configuration',
   previewAction: 'Preview',

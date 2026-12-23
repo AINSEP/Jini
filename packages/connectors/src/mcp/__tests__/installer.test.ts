@@ -664,6 +664,15 @@ describe('hosted connector creation and resume', () => {
     expect(await repo.findByServerId(key)).toEqual(before);
   });
 
+  it('finds the disabled saved address without probing or starting sign-in', async () => {
+    const { installer, oauth } = setup({ omitDiscovery: true });
+    await installer.connect({ listing: listing() });
+    await installer.setEnabled!(DOCS_ID, false);
+
+    await expect(installer.connect({ url: 'https://mcp.example/sse' })).resolves.toEqual({ status: 'disabled', serverId: DOCS_ID });
+    expect(oauth?.beginConnect).not.toHaveBeenCalled();
+  });
+
   it('refuses to resume a stored connection with a different authentication mode', async () => {
     const { installer, repo, oauth } = setup();
     await installer.connect({ listing: listing() });
