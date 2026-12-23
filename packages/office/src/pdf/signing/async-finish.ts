@@ -68,8 +68,11 @@ export function asyncFinisher(deps: Deps) {
       signedDraft: (signedId) => ({ ...draft, revision: revision + 1, appearances: {}, signedCopy: { id: signedId, name, status: 'local', signed: true } }),
       audit: { certificateId: certificate.id, actor, finalizedAt: certificate.finalizedAt, fields: auditFields(draft) },
     });
-    requireLibraryId(published.id);
+    const publishedId = requireLibraryId(published.id);
     changed();
-    return access.draft(id);
+    // A concurrent edit can advance the draft as soon as the publication commits.
+    const saved = await access.draft(id);
+    if (saved.signedCopy?.id !== publishedId) throw staleDraft();
+    return saved;
   };
 }
