@@ -105,6 +105,8 @@ export interface FormEditorController {
    *  `?tab=` screens' `replace: true` view-filter switches. */
   onTabChange: (tab: "fields" | "submissions") => void;
   error: string | null;
+  /** The server's reason per field from a refused save, shown beside each input. */
+  fieldErrors?: Readonly<Record<string, string>> | undefined;
   saving: boolean;
   /** Already-persisted field ids on the loaded form — see `existingFieldIdsOf`. */
   existingFieldIds: string[];
