@@ -42,6 +42,8 @@ export const RU: ChatDictionary = {
   "Code agent": "Агент программирования",
   "Collapse": "Свернуть",
   "Collapse todos": "Свернуть задачи",
+  "Current todo: {todo}": "Текущая задача: {todo}",
+  "All todos are done": "Все задачи выполнены",
   "Composer commands": "Команды редактора",
   "Confirm": "Подтвердить",
   "Connecting to the assistant…": "Подключение к помощнику…",

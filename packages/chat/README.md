@@ -318,6 +318,17 @@ A `displaySections` item with `role: 'menuitem'` is drawn as a button that runs 
 `hasPopup: 'dialog'` when it opens one), so a host needs no custom content for such a row. An item's
 `handle` publishes its control to agents, and the dialog's `agentHandle` publishes the tabs.
 
+## Optional to-do card presentation
+
+Import `@jini-ai/chat/react/styles/todo-card.css` to style `TodoCard`: the toggle, the list, status
+marks and the done button. A long list scrolls inside the card; set `--jini-todo-list-max-height` on
+an ancestor to change where. Without the file, a collapsed card's list is hidden only by host CSS.
+
+`defaultExpanded` sets whether a card starts open. A polite live region announces a change of the
+current step, or that everything is done; `announceOnMount` also announces a plan that just arrived.
+A card placed in `leadingAccessories` takes a full row of the chat pane's pinned zone, wraps its text
+and scrolls its own list; chips beside it keep their look.
+
 ## Wiring
 
 `AgentEvent` and `ToolResultMediaBlock` are declared in `@jini-ai/core/contracts/site/chat-core`;

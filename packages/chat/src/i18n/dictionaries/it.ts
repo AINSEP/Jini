@@ -42,6 +42,8 @@ export const IT: ChatDictionary = {
   "Code agent": "Agente di programmazione",
   "Collapse": "Comprimi",
   "Collapse todos": "Comprimi attività",
+  "Current todo: {todo}": "Attività corrente: {todo}",
+  "All todos are done": "Tutte le attività sono completate",
   "Composer commands": "Comandi di composizione",
   "Confirm": "Conferma",
   "Connecting to the assistant…": "Connessione all’assistente…",

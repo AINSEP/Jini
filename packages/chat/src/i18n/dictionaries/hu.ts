@@ -42,6 +42,8 @@ export const HU: ChatDictionary = {
   "Code agent": "Programozóügynök",
   "Collapse": "Összecsukás",
   "Collapse todos": "Teendők összecsukása",
+  "Current todo: {todo}": "Aktuális teendő: {todo}",
+  "All todos are done": "Minden teendő elkészült",
   "Composer commands": "Üzenetszerkesztő parancsai",
   "Confirm": "Megerősítés",
   "Connecting to the assistant…": "Csatlakozás az asszisztenshez…",

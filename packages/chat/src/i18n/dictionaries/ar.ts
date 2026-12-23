@@ -42,6 +42,8 @@ export const AR: ChatDictionary = {
   "Code agent": "وكيل البرمجة",
   "Collapse": "طي",
   "Collapse todos": "طيّ المهام",
+  "Current todo: {todo}": "المهمة الحالية: {todo}",
+  "All todos are done": "اكتملت جميع المهام",
   "Composer commands": "أوامر محرر الرسائل",
   "Confirm": "تأكيد",
   "Connecting to the assistant…": "جارٍ الاتصال بالمساعد…",

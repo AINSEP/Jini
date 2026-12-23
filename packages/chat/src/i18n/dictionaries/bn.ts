@@ -42,6 +42,8 @@ export const BN: ChatDictionary = {
   "Code agent": "কোডিং এজেন্ট",
   "Collapse": "সংক্ষিপ্ত করুন",
   "Collapse todos": "কাজের তালিকা গুটিয়ে নিন",
+  "Current todo: {todo}": "বর্তমান কাজ: {todo}",
+  "All todos are done": "সব কাজ শেষ হয়েছে",
   "Composer commands": "বার্তা সম্পাদকের কমান্ড",
   "Confirm": "নিশ্চিত করুন",
   "Connecting to the assistant…": "সহকারীর সঙ্গে সংযোগ হচ্ছে…",

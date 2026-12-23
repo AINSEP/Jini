@@ -42,6 +42,8 @@ export const ZH_TW: ChatDictionary = {
   "Code agent": "程式設計代理程式",
   "Collapse": "摺疊",
   "Collapse todos": "收合待辦事項",
+  "Current todo: {todo}": "目前的待辦事項：{todo}",
+  "All todos are done": "所有待辦事項已完成",
   "Composer commands": "輸入框指令",
   "Confirm": "確認",
   "Connecting to the assistant…": "正在連線至助理…",

@@ -41,6 +41,8 @@ export const EN = {
   "Code agent": "Code agent",
   "Collapse": "Collapse",
   "Collapse todos": "Collapse todos",
+  "Current todo: {todo}": "Current todo: {todo}",
+  "All todos are done": "All todos are done",
   "Composer commands": "Composer commands",
   "Confirm": "Confirm",
   "Connecting to the assistant…": "Connecting to the assistant…",
