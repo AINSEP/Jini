@@ -312,7 +312,11 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
   const writeError = admit(ids.error, input => {
     // Read before queueing: the thrown value may change by the time the batch is written.
     const facts = reportedErrorFacts(input, factSettings);
-    return queue.writeGroup(() => [errorStatement({ input, settings }), ...facts], true);
+    return queue.writeGroup(() => {
+      const row = errorStatement({ input, settings });
+      // The facts of a report that must not replace a row look for that row, so they run first.
+      return input.keepExisting ? [...facts, row] : [row, ...facts];
+    }, true);
   });
   launch?.start(queue.write);
   const fatal = createFatalCrashReporter({

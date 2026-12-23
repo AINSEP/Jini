@@ -280,6 +280,7 @@ function errorReporter({ store, now, mint, scope }: {
     return store.recordError({
       errorId: context.incidentId ?? `local-${mintHex({ bytes: SPAN_ID_BYTES, mint })}`,
       synthetic: context.synthetic,
+      keepExisting: context.keepExisting,
       operation: context.operation, label: context.label, level: context.level,
       traceId: trace?.traceId, spanId: trace?.spanId,
       ...errorEvidence({ error, keepMessage: store.errorText === 'redacted' }),

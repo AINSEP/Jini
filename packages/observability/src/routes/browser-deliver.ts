@@ -5,6 +5,7 @@ import {
   type OperationAttributes,
 } from '@jini-ai/core/contracts/observability';
 import type { ObservabilitySignalSink } from '@jini-ai/core/contracts/observability-module';
+import { rebuiltError } from '../browser-error.js';
 import type { BrowserEvent, BrowserTiming, TimedBrowserEvent } from './browser-events.js';
 import { newErrorId } from './respond.js';
 
@@ -114,14 +115,12 @@ function deliverTimed(ports: BrowserDeliveryPorts, event: TimedBrowserEvent & { 
 }
 
 async function deliverError({ observability, errorOrigin }: BrowserDeliveryPorts, event: EventOf<'error'>): Promise<BrowserErrorReceipt | undefined> {
-  const error = new Error(event.error.message);
-  // The server-generated stack describes the relay. Only retain a supplied, redacted browser stack.
-  if (event.error.stack === undefined) delete error.stack;
-  else error.stack = event.error.stack;
-  const { operation, attributes, level } = event.context;
-  const errorId = newErrorId();
+  const { operation, attributes, level, incidentId } = event.context;
+  const errorId = incidentId ?? newErrorId();
+  // A page can send any ID, so its report never replaces what is already saved under one.
   const admitted = await observability.reportError({
-    error, context: { operation, attributes, incidentId: errorId, origin: errorOrigin, ...(level === undefined ? {} : { level }) },
+    error: rebuiltError(event.error),
+    context: { operation, attributes, incidentId: errorId, keepExisting: true, origin: errorOrigin, ...(level === undefined ? {} : { level }) },
   });
   // A refused report was not stored, so there is no incident to hand back.
   return admitted === false ? undefined : { ingressId: globalThis.crypto.randomUUID(), errorId };

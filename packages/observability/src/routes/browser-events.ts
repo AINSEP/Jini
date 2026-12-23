@@ -4,15 +4,17 @@ import {
   browserObservabilityBatchSize, type AgentRunStatus, type OperationAttributes,
 } from '@jini-ai/core/contracts/observability';
 import type { PagePaintSignal } from '@jini-ai/core/contracts/observability-module';
+import { isIncidentId, UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 import { redactSecrets } from '@jini-ai/core/redaction';
+import { ERROR_CODE, ERROR_NAME, MAX_CAUSE_DEPTH, MAX_LINKED_ERRORS, type BrowserError } from '../browser-error.js';
 import { fields, finite, flag, nullable, oneOf, optional, plainObject, refuse, textUpTo, type Check } from './check.js';
 
 const MAX_DURATION_MS = 60 * 60 * 1000;
 const MAX_CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
 
 export interface BrowserTiming { startedAt: number; durationMs: number }
-export interface BrowserError { message: string; stack?: string }
-export interface BrowserErrorContext { operation: string; attributes: OperationAttributes; level?: 'warning' | 'error' }
+export type { BrowserError };
+export interface BrowserErrorContext { operation: string; attributes: OperationAttributes; level?: 'warning' | 'error'; incidentId?: string }
 
 export type TimedBrowserEvent =
   | { type: 'operation'; input: { name: string; attributes: OperationAttributes; traceparent?: string }; outcome: { outcome: string; failed: boolean; attributes: OperationAttributes } }
@@ -88,6 +90,36 @@ const paint = fields<Omit<PagePaintSignal, 'kind' | 'at'>>({
   firstByteMs: maybeFigure, interactionDelayMs: maybeFigure, layoutShift: maybeFigure,
 });
 
+/** A name or code that redaction would change is left out. */
+function errorLabel(pattern: RegExp): Check<string | undefined> {
+  const check = optional(matching(pattern, 'a short name or code'));
+  return (value, at) => {
+    const text = check(value, at);
+    return text !== undefined && redact(text) === text ? text : undefined;
+  };
+}
+
+/** An error with its causes and grouped errors, held to a depth and a total count. */
+const browserError: Check<BrowserError> = (value, at) => {
+  let seen = 0;
+  const atDepth = (depth: number): Check<BrowserError> => (entry, where) => {
+    if (depth > MAX_CAUSE_DEPTH || seen > MAX_LINKED_ERRORS) refuse(where, `an error with at most ${MAX_LINKED_ERRORS} causes`);
+    seen += 1;
+    const next = atDepth(depth + 1);
+    const members: Check<BrowserError[]> = (list, here) => (Array.isArray(list) && list.length <= MAX_LINKED_ERRORS
+      ? list.map((member: unknown, index) => next(member, `${here}[${index}]`))
+      : refuse(here, `a list of at most ${MAX_LINKED_ERRORS} errors`));
+    return fields<BrowserError>({
+      name: errorLabel(ERROR_NAME), code: errorLabel(ERROR_CODE), message: cleanText(1024), stack: optional(cleanText(2048)),
+      cause: optional(next), errors: optional(members),
+    })(entry, where);
+  };
+  return atDepth(0)(value, at);
+};
+
+/** The ID the page already showed. Anything else is not used, so the report gets a new one. */
+const incidentId: Check<string | undefined> = value => (isIncidentId(value) && value !== UNAVAILABLE_ERROR_ID ? value : undefined);
+
 type EventShape = Check<BrowserEvent>;
 
 function eventShapes(now: () => number): Record<BrowserEvent['type'], EventShape> {
@@ -119,8 +151,8 @@ function eventShapes(now: () => number): Record<BrowserEvent['type'], EventShape
       timing: maybeTiming,
     }),
     error: shape({
-      error: fields({ message: cleanText(1024), stack: optional(cleanText(2048)) }),
-      context: fields({ operation: label, attributes, level: optional(oneOf(['warning', 'error'])) }),
+      error: browserError,
+      context: fields({ operation: label, attributes, level: optional(oneOf(['warning', 'error'])), incidentId }),
     }),
     metric: shape({
       input: fields({ name: label, value: finite }),

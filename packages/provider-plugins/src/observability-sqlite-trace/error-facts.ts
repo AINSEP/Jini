@@ -45,14 +45,16 @@ export function errorGroup({ type, code, operation, locations }: GroupFacts) {
   };
 }
 
-/** One row beside an error. `synthetic` follows the error row: only a real cause replaces a placeholder. */
-export function errorFactStatements({ errorId, facts, origin, synthetic, occurredAt, tags, launchId }: {
+/** One row beside an error. `synthetic` follows the error row: only a real cause replaces a placeholder.
+ * With `keepExisting` it is written only for a new error, so it must run before the error's own row. */
+export function errorFactStatements({ errorId, facts, origin, synthetic, occurredAt, tags, launchId, keepExisting }: {
   errorId: string; facts: GroupFacts; origin: string | null; synthetic: boolean; occurredAt: number;
-  tags: SqliteTraceTags; launchId: string | null;
+  tags: SqliteTraceTags; launchId: string | null; keepExisting?: boolean | undefined;
 }): readonly Statement[] {
   const group = errorGroup(facts);
   return [...createSignalTable('error_facts'), upsert({
     table: 'error_facts', conflictOn: ERROR_KEY,
+    unless: keepExisting ? { table: 'errors', where: { ...tags, error_id: errorId } } : undefined,
     updateWhere: 'error_facts.synthetic = 1 AND excluded.synthetic = 0', row: {
       ...tags, launch_id: launchId, error_id: errorId, group_id: group.groupId, grouped_by: group.groupedBy, origin,
       type: group.type, code: group.code, file: group.location?.file ?? null, line: group.location?.line ?? null,
@@ -90,6 +92,7 @@ export function reportedErrorFacts(input: TraceErrorRecord, settings: ErrorFactS
   return errorFactStatements({
     errorId: input.errorId, origin: text(input.origin), synthetic: input.synthetic ?? false,
     occurredAt: input.occurredAt, tags: settings.tags, launchId: settings.launchId,
+    keepExisting: input.keepExisting,
     facts: {
       type: text(found.errorType), code: text(input.code ?? found.errorCode),
       operation: text(input.operation, 256) ?? 'unknown', locations,

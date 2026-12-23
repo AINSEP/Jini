@@ -1,9 +1,8 @@
 import type { FinishedOperation, ObservabilityPort, OperationAttributes, OperationTrackingInput, OperationTrackingOutcome, ErrorReport, MetricInput, MetricOptions, RequestTrackingInput, RequestTrackingOutcome, RequestTrackingOptions, AgentRunTrackingInput, AgentRunTrackingOptions, AgentRunTrackingOutcome, DbQueryTrackingInput, DbQueryTrackingOutcome, OutboundCallTrackingInput, OutboundCallTrackingOutcome } from '@jini-ai/core/contracts/observability';
 import type { PagePaintSignal } from '@jini-ai/core/contracts/observability-module';
 import { redactSecrets } from '@jini-ai/core/redaction';
-import { describeReportedError } from './errors.js';
+import { browserErrorOf, type BrowserError } from './browser-error.js';
 import { errorType, redactLabel, redactOperationAttributes } from './otel.js';
-import { redactedError } from './redacted-error.js';
 
 import { browserObservabilityBatchBytes, browserObservabilityBatchSize } from '@jini-ai/core/contracts/observability';
 
@@ -29,7 +28,7 @@ export type BrowserObservabilityEvent =
   | { type: 'outbound'; input: OutboundCallTrackingInput; outcome: Omit<OutboundCallTrackingOutcome, 'error'> & { error?: string }; timing: BrowserTiming }
   | { type: 'agent'; input: AgentRunTrackingInput; options: AgentRunTrackingOptions; outcome: Omit<AgentRunTrackingOutcome, 'error'> & { error?: string }; timing: BrowserTiming }
   | { type: 'finished'; input: Pick<FinishedOperation, 'kind' | 'name' | 'attributes' | 'traceparent'>; outcome: Pick<FinishedOperation, 'outcome' | 'failed'>; timing: BrowserTiming }
-  | { type: 'error'; error: { message: string; stack?: string }; context: Omit<ErrorReport['context'], 'exactSecrets'> }
+  | { type: 'error'; error: BrowserError; context: Omit<ErrorReport['context'], 'exactSecrets'> }
   | { type: 'metric'; input: MetricInput; options: MetricOptions }
   | { type: 'page_paint'; paint: Omit<PagePaintSignal, 'kind' | 'at'> };
 
@@ -133,14 +132,16 @@ function browserOutboundOrigin(url: string): string {
 
 function browserError({ error, context }: ErrorReport, secrets: readonly string[]): BrowserObservabilityEvent {
   const exactSecrets = [...secrets, ...(context.exactSecrets ?? [])];
-  const { message, stack } = describeReportedError({ error: redactedError({ error }, { exactSecrets }) });
+  // An ID the page already showed. The server checks it.
+  const { incidentId } = context;
   return {
     type: 'error',
-    error: { message, ...(stack ? { stack: stack.slice(0, 2048) } : {}) },
+    error: browserErrorOf({ error, exactSecrets }),
     context: {
       operation: safeLabel(context.operation, exactSecrets),
       attributes: redactOperationAttributes({ attributes: context.attributes ?? {} }, { exactSecrets }),
       ...(context.level ? { level: context.level } : {}),
+      ...(incidentId ? { incidentId: incidentId.slice(0, 64) } : {}),
     },
   };
 }

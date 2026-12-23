@@ -3,6 +3,7 @@
 import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import type { PagePaintSignal } from '@jini-ai/core/contracts/observability-module';
 import { settleTracker } from '@jini-ai/core/errors/idioms';
+import { localError } from '../local-error.js';
 import { createPagePaintRecorder, type PageEnvironment, type PageEvent } from './paint.js';
 import { createPageTimings, type CreatePageTimingsOptions, type PageTimings } from './timings.js';
 
@@ -20,24 +21,6 @@ export interface RecordPageOptions {
   readonly environment?: PageEnvironment | undefined;
   readonly clock?: CreatePageTimingsOptions['clock'];
   readonly performance?: CreatePageTimingsOptions['performance'];
-}
-
-/** An error from another window, such as a frame's, is not an `Error` in this one, so it would be
- * reported without its message or stack. It is copied into a local `Error`. */
-function localError(value: unknown): unknown {
-  if (value instanceof Error || typeof value !== 'object' || value === null) return value;
-  try {
-    const { name, message, stack } = value as { name?: unknown; message?: unknown; stack?: unknown };
-    if (typeof name !== 'string' || typeof message !== 'string') return value;
-    const local = new Error(message);
-    local.name = name;
-    if (typeof stack === 'string') local.stack = stack;
-    else delete local.stack;
-    return local;
-  } catch {
-    // A field that cannot be read leaves the value as it was thrown.
-    return value;
-  }
 }
 
 /** Reports the uncaught errors of one window without taking them over: the browser still shows each in

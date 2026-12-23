@@ -110,6 +110,8 @@ export interface ErrorReport { error: unknown; context: {
  origin?: ErrorOrigin;
  /** The producer has an incident ID but only a placeholder for its underlying cause. */
  synthetic?: boolean;
+ /** `incidentId` came from outside, such as a page: the report is saved only when nothing is saved under it. */
+ keepExisting?: boolean;
  /** Private, in-process redaction input: exact values (a token the request carried) the adapter
   * blanks from the error before export. An adapter consumes it before projecting provider-bound
   * context and never serializes, logs or forwards the array itself. */

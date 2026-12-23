@@ -68,6 +68,11 @@ it('reports an error thrown in another window with its message and stack', () =>
   const { error } = reportError.mock.calls[0]![0] as { error: Error };
   expect(error).toBeInstanceOf(Error);
   expect(error).toMatchObject({ name: 'TypeError', message: 'frame failed', stack: foreign.stack });
+
+  const grouped = runInNewContext('Object.assign(new Error("all failed", { cause: "offline" }), { code: "E_ALL", errors: [new Error("one")] })') as unknown;
+  frame.emit('error', { error: grouped });
+  expect((reportError.mock.calls[1]![0] as { error: unknown }).error)
+    .toMatchObject({ code: 'E_ALL', cause: 'offline', errors: [{ message: 'one' }] });
   detach();
   expect(frame.listeners.size).toBe(0);
 });

@@ -65,7 +65,7 @@ export function errorStatement({ input, settings }: { input: TraceErrorRecord; s
   const masked: Masked = text => maskErrorText({ text, secrets, homeDir: settings.homeDir });
   // Retry reports share an ID. Only an actual cause can upgrade a placeholder.
   return upsert({ table: 'errors', conflictOn: ERROR_KEY,
-    updateWhere: 'errors.synthetic = 1 AND excluded.synthetic = 0', assign: RUN_TRACE_KEPT, row: {
+    updateWhere: input.keepExisting ? '0' : 'errors.synthetic = 1 AND excluded.synthetic = 0', assign: RUN_TRACE_KEPT, row: {
     synthetic: input.synthetic ? 1 : 0,
     ...settings.tags, error_id: input.errorId, operation: mask({ text: input.operation, secrets }),
     label: optionalText(input.label, masked),

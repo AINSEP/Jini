@@ -324,6 +324,17 @@ interrupted runs are not.
   kept in the `incident.trace_id` attribute. An error the run recovered from keeps its own row.
 - **Without an id** the row is `run.failure:<trace id>`, updated if the run is delivered again.
 
+## Errors from a page
+
+A page sends an error's name, code, message, stack, causes and grouped errors, masked in the page. The server
+checks each one again, holds them to 5 levels and 8 causes, and rebuilds the error, so a report keeps its real
+type and code. A code or name that does not look like a label is not sent. An error from another window, such
+as a frame's, is read the same way.
+
+A report that already carries an error ID, such as one the page showed, keeps it. `ERR-0000-0000-0000-0000`
+and text that is not an error ID are not used, and the report gets a new one. A page can send any ID, so its
+report never replaces a saved one: when an error is already saved under that ID, the page's copy is not saved.
+
 ## What export sends
 
 An error goes with its type, code, message and stack. Message and stack pass through `redactErrorText`,

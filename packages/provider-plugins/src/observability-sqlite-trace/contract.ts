@@ -69,6 +69,8 @@ export interface SpanEnd {
 /** One reported error, as the observability port's `reportError` received it. */
 export interface TraceErrorRecord {
   readonly synthetic?: boolean | undefined;
+  /** Save only when no error has this ID; a row already there is left as it is. */
+  readonly keepExisting?: boolean | undefined;
   readonly errorId: string;
   readonly operation: string;
   readonly label?: string | undefined;
