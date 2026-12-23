@@ -1,5 +1,5 @@
 import { resolveAgentPluginLifecycleNamespace } from '../core/identity-namespace.js';
-import { listInstalledPackageRoots } from "./installed-package-roots.js";
+import { isUnreadableFault, listInstalledPackageRoots, type InstalledPackageRoot } from "./installed-package-roots.js";
 import { createUninstallModule } from "./uninstall.js";
 import { AgentPluginInstallError } from "../core/install-errors.js";
 import { createInstalledIndexCache } from "./installed-index-cache.js";
@@ -153,8 +153,57 @@ const SHA256_HEX_PATTERN = /^[a-f0-9]{64}$/;
 
 type InstalledIdentity = Parameters<typeof assertPluginIdentityAvailable>[0]["installed"][number];
 
+const IDENTITY_READ_ATTEMPTS = 3;
+const IDENTITY_READ_RETRY_MS = 50;
+
+/** Retries a read that failed with a fault that may pass. One that keeps failing refuses the
+ * install: an identity list with a hole in it would admit a duplicate id. */
+async function readForIdentity<T>({ ports, subject, read }: {
+  ports: AgentPluginLifecyclePorts;
+  subject: string;
+  read: () => Promise<T>;
+}): Promise<T> {
+  for (let attempt = 1; ; attempt += 1) {
+    try { return await read(); }
+    catch (error) {
+      if (!isUnreadableFault(error)) throw error;
+      if (attempt === IDENTITY_READ_ATTEMPTS) throw identityUnverifiable({ ports, subject, cause: error });
+      await ports.clock.sleep({ ms: IDENTITY_READ_RETRY_MS });
+    }
+  }
+}
+
+function identityUnverifiable({ ports, subject, cause }: { ports: AgentPluginLifecyclePorts; subject: string; cause: unknown }): AgentPluginInstallError {
+  const message = `${subject} could not be read (${(cause as NodeJS.ErrnoException).code}), so a duplicate plugin id cannot be ruled out. Nothing was installed. Check the installed plugin files and their permissions, then try again.`;
+  ports.onEvent?.({ event: 'agent-plugin-identity-warning', message });
+  return new AgentPluginInstallError({ code: 'IDENTITY_UNVERIFIABLE', message }, { cause });
+}
+
+/** One installed revision's identity, or undefined for a package that is settled damage. */
+async function readInstalledIdentity({ ports, workspaceRoot, root }: {
+  ports: AgentPluginLifecyclePorts;
+  workspaceRoot: string;
+  root: InstalledPackageRoot;
+}): Promise<InstalledIdentity | undefined> {
+  const manifestPath = path.join(root.packageRoot, 'plugin.json');
+  const subject = `Plugin '${root.localId}': its installed plugin.json`;
+  await readForIdentity({ ports, subject, read: () =>
+    createPersistentStateModule(ports).assertOwnedPath({ workspaceRoot, entryPath: path.relative(workspaceRoot, manifestPath) }) });
+  try {
+    const raw: Record<string, unknown> = JSON.parse(await readForIdentity({ ports, subject, read: () => ports.filesystem.readFile(manifestPath, 'utf8') }));
+    const identity = readPluginIdentity({ manifest: raw, name: root.localId, namespace: resolveAgentPluginLifecycleNamespace({ value: raw, extensionNamespace: ports.extensionNamespace }, { legacyIdentity: ports.legacyIdentity }) });
+    return { ...identity, localId: root.localId, family: 'agent-plugin', version: typeof raw.version === 'string' ? raw.version : null, enabled: false };
+  } catch (error) {
+    if (error instanceof AgentPluginInstallError) throw error;
+    // A damaged unrelated install must not block fresh installs or bundled seeding.
+    ports.onEvent?.({ event: 'agent-plugin-identity-warning', message: `Plugin '${root.localId}': installed identity manifest is unreadable or invalid; omitted from identity admission.` });
+    return undefined;
+  }
+}
+
 /** Publisher ids are metadata, so every installed revision is checked. The workspace identity
- * lock serializes publications under different local names that could claim the same id. */
+ * lock serializes publications under different local names that could claim the same id. The
+ * list is complete or this throws, so a caller may keep it. */
 async function readInstalledIdentities({ ports, workspaceRoot }: {
   ports: AgentPluginLifecyclePorts;
   workspaceRoot: string;
@@ -163,20 +212,11 @@ async function readInstalledIdentities({ ports, workspaceRoot }: {
   // supplied an OS alias (macOS /var -> /private/var). Containment still rejects escaped links.
   workspaceRoot = await ports.filesystem.realpath(workspaceRoot);
   const installed: InstalledIdentity[] = [];
-  for (const root of await listInstalledPackageRoots({ ports, workspaceRoot })) {
-    const manifestPath = path.join(root.packageRoot, 'plugin.json');
-    await createPersistentStateModule(ports).assertOwnedPath({ workspaceRoot, entryPath: path.relative(workspaceRoot, manifestPath) });
-    let raw: Record<string, unknown>;
-    let identity: ReturnType<typeof readPluginIdentity>;
-    try {
-      raw = JSON.parse(await ports.filesystem.readFile(manifestPath, 'utf8'));
-      identity = readPluginIdentity({ manifest: raw, name: root.localId, namespace: resolveAgentPluginLifecycleNamespace({ value: raw, extensionNamespace: ports.extensionNamespace }, { legacyIdentity: ports.legacyIdentity }) });
-    } catch {
-      // A damaged unrelated install must not block fresh installs or bundled seeding.
-      ports.onEvent?.({ event: 'agent-plugin-identity-warning', message: `Plugin '${root.localId}': installed identity manifest is unreadable or invalid; omitted from identity admission.` });
-      continue;
-    }
-    installed.push({ ...identity, localId: root.localId, family: 'agent-plugin', version: typeof raw.version === 'string' ? raw.version : null, enabled: false });
+  const roots = await readForIdentity({ ports, subject: 'The installed plugin folders', read: () =>
+    listInstalledPackageRoots({ ports, workspaceRoot }, { strict: true }) });
+  for (const root of roots) {
+    const identity = await readInstalledIdentity({ ports, workspaceRoot, root });
+    if (identity) installed.push(identity);
   }
   return installed;
 }
@@ -355,7 +395,8 @@ function withSeedInstall<T>({ ports, workspaceRoot, run }: {
   return createPersistentStateModule(ports).withIdentityLock({ workspaceRoot, run: () => {
     let identities: InstalledIdentity[] | undefined;
     const install: SeedInstall = required => installAgentPlugin({ ports, required }, { pruneSupersededRevisions: false }, async scope => {
-      // A seed pass that reuses every recorded digest needs no identity scan.
+      // A seed pass that reuses every recorded digest needs no identity scan. A scan that fails
+      // assigns nothing, so the next install in the pass reads again.
       identities ??= await readInstalledIdentities({ ports, workspaceRoot });
       return admitAndPublish(scope, identities);
     });

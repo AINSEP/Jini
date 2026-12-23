@@ -392,6 +392,7 @@ const SAFE_INSTALL_FAILURE_COPY: Record<AgentPluginInstallErrorCode, string> = {
   TOTAL_SIZE_EXCEEDED: "The plugin archive expands beyond its total size limit.",
   MANIFEST_MISSING: "The plugin manifest is missing.",
   MANIFEST_INVALID: "The plugin manifest is invalid.",
+  IDENTITY_UNVERIFIABLE: "An installed plugin could not be read, so a duplicate plugin id could not be ruled out.",
   PUBLISH_FAILED: "The plugin package could not be published.",
 };
 

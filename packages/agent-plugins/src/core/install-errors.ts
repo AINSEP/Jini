@@ -15,6 +15,7 @@ export type AgentPluginInstallErrorCode =
   | "TOTAL_SIZE_EXCEEDED"
   | "MANIFEST_MISSING"
   | "MANIFEST_INVALID"
+  | "IDENTITY_UNVERIFIABLE"
   | "PUBLISH_FAILED";
 
 export class AgentPluginInstallError extends Error {

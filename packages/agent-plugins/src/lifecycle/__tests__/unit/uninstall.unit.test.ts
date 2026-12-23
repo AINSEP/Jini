@@ -486,3 +486,21 @@ test('uninstall revokes the installed plugin approval scope without touching ano
     await forceRemove(cwd);
   }
 });
+
+test("takes the workspace identity lock before the plugin lock, the order an install takes them", async () => {
+  const { cwd, instanceLayout } = await freshLayout();
+  try {
+    await installTestPackage(instanceLayout, "lock-order", "archive-lock-order");
+    const locks: string[] = [];
+    const fileLock = { ...ports.fileLock, withFileLock: ((required, optional) => {
+      locks.push(path.basename(required.lockPath));
+      return ports.fileLock.withFileLock(required, optional);
+    }) as typeof ports.fileLock.withFileLock };
+
+    await createUninstallModule({ ...ports, fileLock }).uninstallAgentPlugin({ layout: instanceLayout, workspaceId: WORKSPACE_ID, pluginId: "lock-order" });
+
+    assert.deepEqual(locks.slice(0, 2), [".publisher-identity.lock", ".plugin-state-lock-order.lock"]);
+  } finally {
+    await forceRemove(cwd);
+  }
+});
