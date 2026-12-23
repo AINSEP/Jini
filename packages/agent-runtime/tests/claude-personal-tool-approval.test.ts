@@ -84,6 +84,22 @@ test('calls without a tool-use id give the schedule distinct execution ids', asy
   expect(preapproved.mock.calls.map(([call]) => call.executionId)).toEqual(['control:request-1', 'control:request-2']);
 });
 
+test('a personal call or native delete without a request id is refused, never asked about', async () => {
+  const approve = vi.fn(async () => ({ approved: true as const }));
+  const requestApproval = vi.fn(async () => ({ approved: true, reason: '' }));
+  const { sent, feed } = await openTurn({ approval: { approve } }, [], { requestApproval });
+  for (const input of [{ tool_name: 'mcp__mail__send', tool_input: {} }, { tool_name: 'Bash', tool_input: { command: 'rm first' } }]) {
+    for (const id of [{}, { request_id: '' }]) {
+      const before = sent.length;
+      feed({ type: 'control_request', ...id, request: { subtype: 'hook_callback', callback_id: 'owner-turn', input } });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sent.slice(before).map(frame => frame.response?.response)).toMatchObject([{ hookSpecificOutput: { permissionDecision: 'deny' } }]);
+    }
+  }
+  expect(approve).not.toHaveBeenCalled();
+  expect(requestApproval).not.toHaveBeenCalled();
+});
+
 test('a silent approval port is answered with a refusal before Claude gives up on the hook', async () => {
   const { sent, hook, answer } = await openTurn({ approval: { approve: () => new Promise(() => {}) } });
   const hooks = (sent[0]!.request!.hooks as { PreToolUse: { timeout: number }[] }).PreToolUse;
