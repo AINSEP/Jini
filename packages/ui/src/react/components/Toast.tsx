@@ -196,8 +196,10 @@ function ToastActionButton({ actionLabel, actionAriaLabel, onAction }: {
 }
 
 /** A code toast is pinned open, so it gets a labelled "Dismiss" button instead of the close glyph. */
-function ToastDismissButton({ code, onDismiss }: { code: string | null | undefined; onDismiss: (() => void) | undefined }) {
-  const t = useT();
+function ToastDismissButton({ code, onDismiss, useTHook = useT }: {
+  code: string | null | undefined; onDismiss: (() => void) | undefined; useTHook?: typeof useT;
+}) {
+  const t = useTHook();
   if (!onDismiss) return null;
   const label = t('Dismiss');
   return (

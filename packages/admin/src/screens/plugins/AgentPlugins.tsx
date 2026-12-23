@@ -65,6 +65,7 @@ export interface AgentPluginsProps {
   tabId?: string | null | undefined;
   agentPluginInstallPort?: AgentPluginInstallPort | undefined;
   agentPluginsPort?: Pick<AgentPluginsPort, "listAgentPlugins" | "uninstallAgentPlugin"> | undefined;
+  useAgentPluginUninstallHook?: typeof useAgentPluginUninstall;
   hooks: {
     useAdminThemeBoundaryHook: (required: Record<string, never>, optional: Record<string, never>) => { "data-theme"?: string; style?: CSSProperties };
     useAgentPluginTabHook: typeof useAgentPluginTab;
@@ -103,13 +104,13 @@ export interface AgentPluginsProps {
   };
 }
 /** List installed packages together so disabled plugins can be enabled from the same screen. */
-function AgentPluginsScreen(props: AgentPluginsProps) {
+function AgentPluginsScreen({ useAgentPluginUninstallHook = useAgentPluginUninstall, ...props }: AgentPluginsProps) {
   const { tabId, agentPluginInstallPort = props.deps.agentPluginInstallPort, deps } = props;
   const { isApiError, folderZip, pluginRules } = deps;
 
   const themeBoundary = props.hooks.useAdminThemeBoundaryHook({}, {});
   const tab = props.hooks.useAgentPluginTabHook({ tabId } as Parameters<typeof useAgentPluginTab>[0]);
-  const uninstall = useAgentPluginUninstall({
+  const uninstall = useAgentPluginUninstallHook({
     port: props.agentPluginsPort ?? deps.agentPluginsPort, controller: props.hooks.useAgentPluginsHook(),
   });
   const { controller } = uninstall;
@@ -181,7 +182,7 @@ export function AgentPlugins(props: AgentPluginsProps, _optional = {}) {
 }
 
 export function bindAgentPlugins({ kit, hooks, deps }: Pick<AgentPluginsProps, "kit" | "hooks" | "deps">, _optional = {}) {
-  return function BoundAgentPlugins(props: Partial<AgentPluginsProps["hooks"]> & Pick<AgentPluginsProps, "tabId" | "agentPluginInstallPort" | "agentPluginsPort">, _optional = {}) {
+  return function BoundAgentPlugins(props: Partial<AgentPluginsProps["hooks"]> & Pick<AgentPluginsProps, "tabId" | "agentPluginInstallPort" | "agentPluginsPort" | "useAgentPluginUninstallHook">, _optional = {}) {
     return <AgentPlugins {...props} kit={kit} hooks={{ ...hooks, ...props }} deps={deps} />;
   };
 }
