@@ -30,7 +30,7 @@ export function ClearRecorded({ data, slots, onCleared }: {
       setState({ busy: false, removed });
       onCleared();
     } catch (error) {
-      setState({ busy: false, failure: failureOf(error) });
+      setState({ busy: false, failure: failureOf(error, 'observability_clear_failed') });
     }
   };
   return (
