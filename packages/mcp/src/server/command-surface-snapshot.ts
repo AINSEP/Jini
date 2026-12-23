@@ -99,8 +99,7 @@ function prepareRow({ original, schema, byId, reservedId }: {
   try {
     const availability = prepareCommand(original, schema);
     byId.set(id, { original, availability });
-    // Keep quarantined descriptors available for diagnosis without indexing them as candidates.
-    return 'reason' in availability ? [] : [indexedRow({ original, descriptor: availability.descriptor })];
+    return [indexedRow({ original, descriptor: availability.descriptor })];
   } catch (cause) {
     throw new SnapshotCommandError(id, 'prepare', { cause });
   }
