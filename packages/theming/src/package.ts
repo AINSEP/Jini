@@ -180,12 +180,12 @@ function checkedImages(backdrop: ThemeBackdrop | undefined, files: Record<string
 }
 
 function checkedCss(input: unknown, options: ThemeCssOptions): PackageResult<string> {
-  if (typeof input !== 'string' && !(input instanceof Uint8Array)) return fail('A design system needs a theme.css file.');
+  if (typeof input !== 'string' && !(input instanceof Uint8Array)) return fail('A theme needs a theme.css file.');
   const checked = validateThemeCss(input, options);
   if (!checked.ok) return fail('theme.css: ' + checked.error);
   const css = themeCssText(input)!;
   const blocks = readThemeTokens(css, options);
-  if (!blocks.dark.size) return fail('theme.css needs a :root[data-color-scheme="dark"] block, so the design system also works in dark mode.');
+  if (!blocks.dark.size) return fail('theme.css needs a :root[data-color-scheme="dark"] block, so the theme also works in dark mode.');
   const missing = requiredTokens.filter(name => !blocks.root.has(name) && !(blocks.light.has(name) && blocks.dark.has(name)));
   if (missing.length) return fail('Set each required token in :root or in both scheme blocks. Missing: ' + missing.join(', ') + '.');
   return { ok: true, value: css };

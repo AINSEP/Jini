@@ -1,9 +1,9 @@
 /**
- * The design-system token contract: every token a theme.css can set, in one list.
- * The package validator (src/shared/theme-package.ts), the "What a design system needs" dialog
+ * The theme token contract: every token a theme.css can set, in one list.
+ * The package validator (src/shared/theme-package.ts), the "What a theme needs" dialog
  * and the downloadable template all read this list, so they can never disagree.
- * Required tokens are the identity of a design system. Every other token falls back to the
- * default design system, then to Jini's own default theme.
+ * Required tokens are the identity of a theme. Every other token falls back to the
+ * default theme, then to Jini's own default theme.
  */
 export type ThemeTokenGroup = 'Type' | 'Colour' | 'Accent' | 'Sidebar' | 'Status' | 'Shape' | 'Space' | 'Frame';
 export type ThemeToken = { name: string; group: ThemeTokenGroup; required: boolean; description: string };

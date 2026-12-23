@@ -1,6 +1,6 @@
 # @jini-ai/theming
 
-Portable design systems for Jini hosts. The browser and Node entry point exports the
+Portable themes for Jini hosts. The browser and Node entry point exports the
 [complete token table](src/contract.ts) as `themeTokens` and the required subset as
 `requiredTokens`. The validator and the settings dialog both use that list.
 
@@ -92,6 +92,12 @@ in `{ code }`; the component supplies its own copy. Import `@jini-ai/theming/rea
 the state after mutations. Use `composeThemeCss` with the active base, any imported layer,
 and the saved font and accent to update the host style. The host resolves system mode and
 can register package fonts from `service.fonts({ id })` using `FontFace`.
+
+The page has three tabs, `ui`, `themes` and `files`. Add your own with
+`extraTabs={[{ id: 'logo', label: 'Logo', content: <Logo />, before: 'themes' }]}` (leave `before`
+out to add at the end). To control the current tab pass `tab` and `onTabChange`, for example from
+your router. `copy` replaces any of the words; `defaultAppearanceCopy` lists them. Token names,
+token descriptions and package validation messages are not part of it.
 
 ## File storage example
 
