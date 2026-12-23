@@ -1,3 +1,4 @@
+import { LoadFailure } from "../../react/components/LoadFailure.js";
 import type { ComponentType } from "react";
 import type { AdminPluginDto } from "@jini-ai/core/contracts/site/cms-plugins";
 import { buildAgentListHandles } from "@jini-ai/core/agent-handles";
@@ -159,7 +160,7 @@ function PluginsScreen({ tabId, focusPluginId, hooks, kit, deps }: PluginsProps)
   // (no `plugins` yet) is still fatal — there is nothing else to show. But once the list has loaded
   // once, a later reload failure (a toggle's post-write re-fetch) must not blank the whole screen —
   // see `LoadedPlugins`'s own error notice below, and `use-plugins.hooks.ts`'s `reload()` header.
-  if (error && !plugins) return <div className="notice error">{error}</div>;
+  if (error && !plugins) return <LoadFailure message={t("Could not load plugins.")} detail={error} onRetry={controller.reload} t={t} />;
   if (!plugins) return <div className="notice">{t("Loading plugins…")}</div>;
   return <LoadedPlugins {...{ kit, hooks, deps }} plugins={plugins} controller={controller} activeTabId={resolvePluginsTabId({ tabId, canInstall: controller.canInstallFolder === true })} focusPluginId={focusPluginId} />;
 }

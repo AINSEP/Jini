@@ -24,7 +24,11 @@ export interface KitChatPaneAgentBridgeAccess {
   respondError: (invocationId: string, message: string) => Promise<void>;
 }
 export interface KitChatPaneAgentControlOptions { enabled?: boolean; bridgeAccess?: KitChatPaneAgentBridgeAccess | undefined; webmcp?: boolean }
-interface KitChatPaneRunContextInput { prompt: string; selection: ChatPaneAgentSelection; workingDirectory: string | null }
+interface KitChatPaneRunContextInput {
+  prompt: string; selection: ChatPaneAgentSelection; workingDirectory: string | null;
+  /** Absent reads as `'programmatic'`. */
+  origin?: 'composer' | 'programmatic';
+}
 /** Builds the daemon's opaque run context from the composer's state at send time. */
 export type KitChatPaneRunContext = (input: KitChatPaneRunContextInput) => Record<string, unknown> | undefined;
 export interface KitByokRuntimeSummary {

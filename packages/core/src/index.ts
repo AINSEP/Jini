@@ -18,7 +18,7 @@ export {
 } from './command-lifecycle.js';
 export * from './tool-metadata.js';
 export { ApprovalChangedError, type ApprovalPrecondition, type ApprovalPreconditionPort } from './approval-precondition.js';
-export { commandInputIssue, commandInputRecovery, commandRecoveryText, commandValueAt, describeCommandInput, readCommandInputRecovery,
+export { commandInputIssue, commandInputRecovery, commandIssueSummary, commandRecoveryText, commandValueAt, describeCommandInput, readCommandInputRecovery,
   type CommandInputIssue, type CommandInputRecovery } from './tool-command-contract.js';
 export * from './pack.js';
 export * from './bindings.js';

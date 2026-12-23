@@ -9,7 +9,13 @@ https://www.googleapis.com/auth/gmail.compose for draft operations. Resolve
 the authorized token through the host credential port as
 **JINI_GMAIL_ACCESS_TOKEN**.
 
-For **mail.create_draft**, **mail.update_draft**, and **mail.send_draft**, require
+**mail.attach_file** is offered only with a files port: `createMailboxTools({ files })`,
+or **JINI_GMAIL_FILES_MODULE**, a file URL of a module exporting `files`. The port is
+`files.read(fileId, { maxBytes, signal })` returning `{ name, mimeType, bytes }`. The
+host decides which files an ID may reach; the model never supplies a path.
+
+For **mail.create_draft**, **mail.update_draft**, **mail.send_draft**, **mail.delete_draft**,
+and **mail.attach_file**, require
 host approval for the exact tool and arguments before issuing a one-call credential
 grant. For those grants, the host sets **JINI_GMAIL_APPROVED_TOOL** to the approved
 tool name. Read grants omit this variable. Keep both values out of model inputs and

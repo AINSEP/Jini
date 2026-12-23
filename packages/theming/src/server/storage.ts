@@ -1,5 +1,5 @@
 import { ToolInputError } from '@jini-ai/core';
-import { isAccent, isMode, maxImportedThemes, type AppearanceRefusalCode, type AppearanceSettings, type AppearanceState, type BuiltInTheme, type FontChoice, type ImportedTheme, type ThemeCard } from '../appearance.js';
+import { isAccent, isMode, type AppearanceRefusalCode, type AppearanceSettings, type AppearanceState, type BuiltInTheme, type FontChoice, type ImportedTheme, type ThemeCard } from '../appearance.js';
 import { decodeUtf8, validateThemeCss, type ThemeCssOptions } from '../css.js';
 import { asRecord, isThemeFont, readPreview, type ThemeFont } from '../manifest.js';
 import { previewFromCss } from '../package.js';
@@ -14,13 +14,16 @@ export type AppearanceStore = {
 
 export type StoreContext = {
   store: AppearanceStore; themes: readonly BuiltInTheme[]; defaults: AppearanceSettings;
-  options: ThemeCssOptions & { fontChoices?: readonly FontChoice[] };
+  options: ThemeCssOptions & {
+    fontChoices?: readonly FontChoice[]; maxImportedThemes?: number; uniqueThemeNames?: boolean; keepModeUnset?: boolean;
+  };
 };
 
-export type Stored = AppearanceSettings & { imported: ImportedTheme[] };
+/** `modeUnset` marks that no color mode has been stored yet; it is never persisted or returned. */
+export type Stored = AppearanceSettings & { imported: ImportedTheme[]; modeUnset?: true };
 export const settingsKey = 'appearance.json';
 export const fontKey = (id: string, file: string): string => `appearance-fonts/${id}/${file.slice('fonts/'.length)}`;
-const customId = /^custom-[a-z0-9-]{1,40}$/;
+const customId = /^custom-[\w-]{1,40}$/;
 
 export function refuse(message: string, code: AppearanceRefusalCode = 'package-invalid'): never {
   throw Object.assign(new ToolInputError({ message }), { code });
@@ -41,9 +44,15 @@ export function themeExists(id: unknown, imported: ImportedTheme[], { themes, de
   return id === defaults.theme || themes.some(theme => theme.id === id) || imported.some(theme => theme.id === id);
 }
 
+/** Some settings files name a stored font `0.woff2`; the bytes live under the same key as `fonts/0.woff2`. */
+function withFontFolder(font: unknown): unknown {
+  const raw = asRecord(font);
+  return raw && typeof raw.file === 'string' && /^\d+\.woff2$/.test(raw.file) ? { ...raw, file: `fonts/${raw.file}` } : font;
+}
+
 function storedFonts(input: unknown): ThemeFont[] {
   if (!Array.isArray(input)) return [];
-  return input.filter(isThemeFont).filter(font => /^fonts\/\d+\.woff2$/.test(font.file));
+  return input.map(withFontFolder).filter(isThemeFont).filter(font => /^fonts\/\d+\.woff2$/.test(font.file));
 }
 
 function storedTheme(input: unknown, context: StoreContext): ImportedTheme | undefined {
@@ -52,7 +61,7 @@ function storedTheme(input: unknown, context: StoreContext): ImportedTheme | und
   const { id, name, base, css } = raw;
   if (typeof id !== 'string' || !customId.test(id) || typeof name !== 'string') return undefined;
   if (!themeExists(base, [], context) || typeof css !== 'string' || !validateThemeCss(css, context.options).ok) return undefined;
-  return { id, name: name.slice(0, 60), base, css, ...themeMetadata(raw) };
+  return { id, name, base, css, ...themeMetadata(raw) };
 }
 
 function themeMetadata({ description, preview: input, fonts: list }: Record<string, unknown>): Partial<ImportedTheme> {
@@ -64,10 +73,15 @@ function themeMetadata({ description, preview: input, fonts: list }: Record<stri
 
 function readImported(input: unknown, context: StoreContext): ImportedTheme[] {
   if (!Array.isArray(input)) return [];
-  return input.slice(0, maxImportedThemes).flatMap(value => {
+  // The import limit is not applied here: a cut on read would erase the rest at the next save.
+  return input.flatMap(value => {
     const parsed = storedTheme(value, context);
     return parsed ? [parsed] : [];
   });
+}
+
+function storedMode(mode: unknown, defaults: AppearanceSettings): Pick<Stored, 'mode' | 'modeUnset'> {
+  return isMode(mode) ? { mode } : { mode: defaults.mode, modeUnset: true };
 }
 
 export async function readSettings(context: StoreContext): Promise<Stored> {
@@ -78,7 +92,7 @@ export async function readSettings(context: StoreContext): Promise<Stored> {
   const imported = readImported(raw.imported, context);
   return {
     theme: themeExists(raw.theme, imported, context) ? raw.theme : defaults.theme,
-    mode: isMode(raw.mode) ? raw.mode : defaults.mode,
+    ...storedMode(raw.mode, defaults),
     font: fontAllowed(raw.font, options) ? raw.font : defaults.font,
     accent: isAccent(raw.accent) ? raw.accent.toLowerCase() : null,
     imported,
@@ -89,7 +103,9 @@ function card(id: string, name: string, builtIn: boolean, { description, preview
   return { id, name, builtIn, ...(description ? { description } : {}), ...(preview ? { preview } : {}) };
 }
 
-export function appearanceState(settings: Stored, { themes, options }: StoreContext): AppearanceState {
+export function appearanceState(stored: Stored, { themes, options }: StoreContext): AppearanceState {
+  const settings: Stored = { ...stored };
+  delete settings.modeUnset;
   const builtIn = themes.map(({ id, manifest }) => card(id, manifest.name, true, manifest));
   const custom = settings.imported.map(theme => {
     const base = themes.find(item => item.id === theme.base);

@@ -23,3 +23,6 @@
 .jini-btn.jini-btn-ghost:hover:not(:disabled) {
   background: var(--jini-bg-subtle, color-mix(in srgb, currentColor 10%, transparent));
 }
+
+/* Without this a disabled primary button looks exactly like a working one. */
+.jini-btn:disabled { opacity: 0.5; cursor: not-allowed; }

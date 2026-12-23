@@ -61,11 +61,15 @@ function RecoveryKit({ port, t, describeFailure, FailureNotice, filename, create
   useRecoveryKitHook: OwnerRecoveryKitHook; }) {
   const { password, setPassword, code, setCode, codes, setCodes, busy, error, submit } = useRecoveryKitHook({ port, t, describeFailure });
   return <div>
-    <form onSubmit={submit}>
-      <label htmlFor="recovery-current-password">{t('Current owner password')}</label>
-      <SecretInput id="recovery-current-password" label={t('Current owner password')} autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} {...{ [AGENT_PRIVATE_ATTRIBUTE]: '' }} />
-      <label>{t('Authenticator code (if enabled)')}<input autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} data-agent-private="" value={code} onChange={event => setCode(event.target.value)} /></label>
-      <button className="jini-btn-primary" disabled={busy || !password}>{t('Generate recovery codes')}</button>
+    <form className="jini-field-group" onSubmit={submit}>
+      <div className="field jini-field">
+        <label className="jini-field-label" htmlFor="recovery-current-password">{t('Current owner password')}</label>
+        <SecretInput id="recovery-current-password" className="jini-input" label={t('Current owner password')} autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} {...{ [AGENT_PRIVATE_ATTRIBUTE]: '' }} />
+      </div>
+      <label className="field jini-field"><span className="jini-field-label">{t('Authenticator code (if enabled)')}</span><input className="jini-input" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} data-agent-private="" value={code} onChange={event => setCode(event.target.value)} /></label>
+      <div className="jini-editor-actions">
+        <button className="jini-btn-primary" disabled={busy || !password}>{t('Generate recovery codes')}</button>
+      </div>
       <p>{t('Generating a new set invalidates all previous codes. Codes are shown only now.')}</p>
     </form>
     {error ? <FailureNotice failure={error} t={t} /> : null}
@@ -80,8 +84,10 @@ function RecoveryKitOutput({ codes, dismiss, t, filename, createDownloadHook }: 
   const download = createDownloadHook({ codes, dismiss, filename });
   return <div {...{ [AGENT_PRIVATE_ATTRIBUTE]: '' }}>
     <pre>{codes.join('\n')}</pre>
-    <button type="button" className="jini-btn-secondary" onClick={download}>{t('Download codes')}</button>
-    <button type="button" className="jini-btn-secondary" onClick={dismiss}>{t('I saved these codes')}</button>
+    <div className="jini-editor-actions">
+      <button type="button" className="jini-btn-secondary" onClick={download}>{t('Download codes')}</button>
+      <button type="button" className="jini-btn-secondary" onClick={dismiss}>{t('I saved these codes')}</button>
+    </div>
   </div>;
 }
 
@@ -94,12 +100,18 @@ function DesktopOwnerReset({ port, t, describeFailure, FailureNotice,
   const { password, setPassword, confirmation, setConfirmation, busy, message, failure, submit } = useDesktopOwnerResetHook({ port, t, describeFailure });
   return <details><summary>{t('Reset owner password')}</summary>
     <p>{t('Your desktop launch restored your owner session. Choose a new password; this signs out all sessions and invalidates recovery codes.')}</p>
-    <form onSubmit={submit}>
-      <label htmlFor="desktop-owner-password">{t('New owner password')}</label>
-      <SecretInput id="desktop-owner-password" label={t('New owner password')} autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} {...{ [AGENT_PRIVATE_ATTRIBUTE]: '' }} />
-      <label htmlFor="desktop-owner-confirm">{t('Confirm new owner password')}</label>
-      <SecretInput id="desktop-owner-confirm" label={t('Confirm new owner password')} autoComplete="new-password" value={confirmation} onChange={event => setConfirmation(event.target.value)} {...{ [AGENT_PRIVATE_ATTRIBUTE]: '' }} />
-      <button className="jini-btn-primary" disabled={busy || !password}>{t('Reset password and sign out sessions')}</button>
+    <form className="jini-field-group" onSubmit={submit}>
+      <div className="field jini-field">
+        <label className="jini-field-label" htmlFor="desktop-owner-password">{t('New owner password')}</label>
+        <SecretInput id="desktop-owner-password" className="jini-input" label={t('New owner password')} autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} {...{ [AGENT_PRIVATE_ATTRIBUTE]: '' }} />
+      </div>
+      <div className="field jini-field">
+        <label className="jini-field-label" htmlFor="desktop-owner-confirm">{t('Confirm new owner password')}</label>
+        <SecretInput id="desktop-owner-confirm" className="jini-input" label={t('Confirm new owner password')} autoComplete="new-password" value={confirmation} onChange={event => setConfirmation(event.target.value)} {...{ [AGENT_PRIVATE_ATTRIBUTE]: '' }} />
+      </div>
+      <div className="jini-editor-actions">
+        <button className="jini-btn-primary" disabled={busy || !password}>{t('Reset password and sign out sessions')}</button>
+      </div>
     </form>
     {failure ? <FailureNotice failure={failure} t={t} /> : null}
     {message ? <p className="jini-notice" role="status">{message}</p> : null}

@@ -1,5 +1,6 @@
 import { DataTable, type DataTableColumn } from "../react/components/DataTable.js";
 import { RowMenu } from "../react/components/RowMenu/RowMenu.js";
+import { ListTitleLink } from "../react/components/ListTitleLink.js";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import { formatTimestamp } from "@jini-ai/core/text";
 import type { PostsProps } from "./Posts.js";
@@ -18,10 +19,8 @@ function postColumns(input: ColumnsInput, _options = {}): DataTableColumn<AdminP
       // DataTable owns header buttons and aria-sort; the host owns comparators and labels.
       sort: { compare: deps.sorting.compareAdminPostsByTitle, label: (direction) => deps.sorting.columnSortLabel({ t, columnName: t("Title"), direction }) },
       cell: (post) => (
-        <a href={deps.postAdminPath({ slug: post.slug })}
-          {...agentHandle({ handle: `${rowMenuHandleById.get(post.id)}-edit` }, { role: "link", label: "Open this post's editor" })}>
-          {post.title}
-        </a>
+        <ListTitleLink title={post.title} untitled={t("Untitled")} href={deps.postAdminPath({ slug: post.slug })}
+          {...agentHandle({ handle: `${rowMenuHandleById.get(post.id)}-edit` }, { role: "link", label: "Open this post's editor" })} />
       ),
     },
     {
@@ -40,7 +39,7 @@ function postColumns(input: ColumnsInput, _options = {}): DataTableColumn<AdminP
       cell: (post) => <span className={`status status-${post.status}`}><kit.ServerLabel value={post.status} /></span>,
     },
     {
-      key: "updated", header: t("Updated"),
+      key: "updated", cellClassName: "date-cell", header: t("Updated"),
       // Updated starts newest first; the other columns start ascending.
       sort: { compare: deps.sorting.compareAdminPostsByUpdated, defaultDirection: "desc", label: (direction) => deps.sorting.updatedColumnSortLabel({ t, direction }) },
       cell: (post) => formatTimestamp({ iso: post.updatedAt }, { viewerTimeZone: deps.viewerTimeZone }),
@@ -102,6 +101,13 @@ export function PostsColumns({ posts, error, creating, createPost, rowMenuHandle
             <div className="empty-state">
               <p>{t("No posts yet.")}</p>
               <p className="page-description">{t("Create your first post to get started.")}</p>
+              <button
+                onClick={createPost}
+                disabled={creating}
+                {...agentHandle({ handle: "posts-new-empty" }, { role: "button", label: "Create a new post" })}
+              >
+                {creating ? t("Creating…") : t("New Post")}
+              </button>
             </div>
           </div>
         }

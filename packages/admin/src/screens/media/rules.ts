@@ -367,6 +367,14 @@ export function mediaUploadAccept({ tab }: { tab: MediaContentTabId }, _optional
   return tab === "videos" ? VIDEO_ACCEPT : `${IMAGE_ACCEPT},${VIDEO_ACCEPT}`;
 }
 
+/** Whether a file passes a picker's `accept` list, for files that arrive without the picker (a drop).
+ *  A file with no reported type passes: it cannot be judged here and the server decides. */
+export function mediaFileAccepted({ file, accept }: { file: File; accept: string }, _optional: Record<string, never> = {}): boolean {
+  if (!file.type) return true;
+  const name = file.name.toLowerCase();
+  return accept.split(",").some((kind) => (kind.startsWith(".") ? name.endsWith(kind) : file.type === kind));
+}
+
 /** Landscape shapes (owner design, 2026-11-01) fill the grid preview edge to edge: within this
  *  width:height range `cover` trims at most ~20% of one side of the 16:10 box, so the usual
  *  screen recording or photo shows no gray bands. Anything outside it (a 9:16 video, a tall

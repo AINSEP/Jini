@@ -2,12 +2,16 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createHash } from "node:crypto";
+import { readdir } from "node:fs/promises";
 import { test } from "vitest";
 
 import type { BlobStorePort } from "../ports.js";
 import { InMemoryBlobStore } from "../blob-store.memory.js";
 import { LocalFsBlobStore } from "../blob-store.fs.js";
 import { computeBlobStorageKey } from "../blob-key.js";
+import { blobStoreFromObjectStore } from "../blob-store.object-store.js";
+import { createLocalFsObjectStore } from "@jini-ai/platform/object-store";
 
 /**
  * One contract exercised against both `BlobStorePort` adapters (port/adapter
@@ -171,4 +175,36 @@ test("LocalFsBlobStore.putIfAbsent surfaces a write failure other than EEXIST in
     assert.equal((err as NodeJS.ErrnoException).code, "ENAMETOOLONG");
     return true;
   });
+});
+
+const adapters: [string, (rootDir: string) => BlobStorePort][] = [
+  ["fs", rootDir => new LocalFsBlobStore({ rootDir })],
+  ["object store", rootDir => blobStoreFromObjectStore({ store: createLocalFsObjectStore({ rootDir }) })],
+];
+
+test.each(adapters)("%s putIfAbsent repairs a short file, but only with bytes that match its hash", async (_name, create) => {
+  const rootDir = await mkdtemp(join(tmpdir(), "media-blobstore-repair-"));
+  const store = create(rootDir);
+  const bytes = new TextEncoder().encode("the whole file");
+  const input = { workspaceId: "repair", sha256: createHash("sha256").update(bytes).digest("hex"), bytes };
+  const { storageKey } = await store.put(input);
+  await writeFile(join(rootDir, storageKey), bytes.slice(0, 3));
+  assert.equal(await store.sizeOf!({ storageKey }), 3);
+
+  await store.putIfAbsent({ ...input, bytes: new Uint8Array([1]) });
+  assert.equal((await store.get({ storageKey })).byteLength, 3);
+  assert.equal((await store.putIfAbsent(input)).written, false);
+  assert.deepEqual(new Uint8Array(await store.get({ storageKey })), bytes);
+  assert.equal(await store.sizeOf!({ storageKey }), bytes.byteLength);
+  await rm(rootDir, { recursive: true, force: true });
+});
+
+test.each(adapters)("%s concurrent putIfAbsent calls create the blob once and leave no temporary file", async (_name, create) => {
+  const rootDir = await mkdtemp(join(tmpdir(), "media-blobstore-concurrent-"));
+  const store = create(rootDir);
+  const input = { workspaceId: "concurrent", sha256: "e".repeat(64), bytes: new Uint8Array([1, 2, 3]) };
+  const results = await Promise.all([store.putIfAbsent(input), store.putIfAbsent(input)]);
+  assert.equal(results.filter(result => result.written).length, 1);
+  assert.deepEqual(await readdir(join(rootDir, "ws/concurrent/blobs/ee")), [input.sha256]);
+  await rm(rootDir, { recursive: true, force: true });
 });

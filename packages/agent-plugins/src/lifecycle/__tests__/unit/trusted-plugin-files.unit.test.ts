@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "../legacy-test.js";
@@ -15,7 +15,8 @@ import type { AgentPluginArchiveEntry } from "@jini-ai/core/contracts/site/agent
 const MAIL_ADAPTERS_FILENAME = "fixture-adapters.json";
 import { resolveAgentPluginLayout } from "../test-support.js";
 
-import { findTrustedPluginPackages } from "../test-support.js";
+import { findTrustedPluginPackages, ports } from "../test-support.js";
+import { createTrustedPluginFilesModule } from "../../trusted-plugin-files.js";
 import { type TrustedPluginPackage } from "../../trusted-plugin-files.js";
 import { forceRemove } from "../fixtures/force-remove.js";
 
@@ -165,3 +166,73 @@ test('trusted file reads reject traversal outside the package root', async () =>
     assert.equal(await readTrustedPluginFile(first.trusted, SEAM_FILE), '{}');
   });
 });
+
+/** Publishes one more revision, keeping the earlier ones as bundled seeding does. */
+async function installRevision(pluginId: string, version: string) {
+  const entries = [
+    fileEntry("plugin.json", JSON.stringify({ $schema: "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json", name: pluginId, version })),
+    fileEntry(SEAM_FILE, "{}"),
+  ];
+  const archive = new Uint8Array(Buffer.from(`${pluginId}:${version}`));
+  return installAgentPlugin({
+    archive,
+    expectedSha256: createHash("sha256").update(archive).digest("hex"),
+    archiveReader: { async *entries() { yield* entries; } },
+    layout: resolveAgentPluginLayout(),
+    workspaceId: WORKSPACE_ID,
+  }, { pruneSupersededRevisions: false });
+}
+
+async function seedTwoRevisions(workspaceRoot: string, pluginId: string) {
+  const older = await installRevision(pluginId, "1.0.0");
+  const shipped = await installRevision(pluginId, "2.0.0");
+  await recordBundledAgentPluginDigests({ workspaceRoot, seeded: [{ pluginId, archiveDigest: shipped.archiveDigest }] });
+  await setAgentPluginActivation({ workspaceRoot, pluginId, enabled: true, actor: "test" }, { origin: "bundled" });
+  return { older, shipped };
+}
+
+/** Runs the gate and records every package manifest it opened, one per indexed revision. */
+async function findCountingIndexedRoots(pluginId?: string) {
+  const indexed: string[] = [];
+  const counting = createTrustedPluginFilesModule({ ...ports, filesystem: { ...ports.filesystem, readFile: (async (file: string, encoding: "utf8") => {
+    if (path.basename(file) === "plugin.json") indexed.push(path.basename(path.dirname(file)));
+    return readFile(file, encoding);
+  }) as typeof ports.filesystem.readFile } });
+  const verdicts = await counting.findTrustedPluginPackages({ workspaceId: WORKSPACE_ID, filename: SEAM_FILE, contribution: "fixtures", requireActive: true, pluginId });
+  return { verdicts, indexed };
+}
+
+test("superseded revisions of a shipped plugin are never indexed, and pluginId narrows to one plugin", async () => {
+  await withWorkspace(async (workspaceRoot) => {
+    const first = await seedTwoRevisions(workspaceRoot, "first-seam");
+    const second = await seedTwoRevisions(workspaceRoot, "second-seam");
+
+    const all = await findCountingIndexedRoots();
+    assert.deepEqual(trustedIds(all.verdicts).sort(), ["first-seam", "second-seam"]);
+    assert.deepEqual([...all.indexed].sort(), [first.shipped.archiveDigest, second.shipped.archiveDigest].sort());
+
+    const one = await findCountingIndexedRoots("second-seam");
+    assert.deepEqual(trustedIds(one.verdicts), ["second-seam"]);
+    assert.deepEqual(one.indexed, [second.shipped.archiveDigest]);
+  });
+});
+
+for (const [fault, manifest] of [
+  ["is corrupt", "{"],
+  ["names another plugin", JSON.stringify({ $schema: "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json", name: "impostor-seam", version: "2.0.0" })],
+] as const) {
+  test(`a shipped copy that ${fault} still falls back to the older revision's refusal`, async () => {
+    await withWorkspace(async (workspaceRoot) => {
+      const { older, shipped } = await seedTwoRevisions(workspaceRoot, "broken-seam");
+      const file = path.join(shipped.packageRoot, "plugin.json");
+      await chmod(file, 0o644);
+      await writeFile(file, manifest);
+
+      const { verdicts, indexed } = await findCountingIndexedRoots();
+
+      assert.equal(verdicts.length, 1);
+      assert.match(trustedIds(verdicts)[0]!, new RegExp(`installed digest ${older.archiveDigest.slice(0, 12)} is not the one this build shipped`));
+      assert.deepEqual([...indexed].sort(), [older.archiveDigest, shipped.archiveDigest].sort());
+    });
+  });
+}

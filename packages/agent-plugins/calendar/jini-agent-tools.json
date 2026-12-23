@@ -297,12 +297,23 @@
     },
     {
       "name": "calendar_update_event",
-      "description": "Change an existing event, a repeating series, or one date in a series.\nUse when: You need to move an appointment or change its name, location, notes, or repeat schedule.\nDon't use when: You want to remove it from the calendar. Use Delete a calendar event.\nArguments: Get the latest version marker first. For a single date, select occurrence and supply its original start. Editing only the start preserves duration. Set recurrence to null to stop repeating.\nReturns: The saved event or revised repetition.\nSide effects: Updates the requested calendar event or repetition.\nFails when: The event changed since you read it (CHANGED), the repetition is missing (NOT_FOUND), or a change is invalid (INVALID_INPUT or INVALID_SPAN).",
+      "description": "Change an existing event, a repeating series, or one date in a series.\nUse when: You need to move an appointment or change its name, location, notes, or repeat schedule.\nDon't use when: You want to remove it from the calendar. Use Delete a calendar event.\nArguments: Read the event first and pass its latest version marker, plus its name and start as currentTitle and currentStart. For a single date, select occurrence and supply its original start. Editing only the start preserves duration. Set recurrence to null to stop repeating.\nReturns: The saved event or revised repetition.\nSide effects: Updates the requested calendar event or repetition.\nFails when: The event changed since you read it (CHANGED), currentTitle or currentStart do not match it (EVENT_MISMATCH), the repetition is missing (NOT_FOUND), or a change is invalid (INVALID_INPUT or INVALID_SPAN).",
       "effect": "write",
       "module": "tools/update-event.mjs",
       "inputSchema": {
         "type": "object",
         "properties": {
+          "currentTitle": {
+            "type": "string",
+            "maxLength": 160,
+            "description": "The event name as read back by the get or list tool."
+          },
+          "currentStart": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 35,
+            "description": "The event start as read back by the get or list tool."
+          },
           "eventId": {
             "type": "string",
             "minLength": 1,
@@ -498,13 +509,13 @@
             "description": "The schedule on which the event repeats."
           }
         },
-        "required": ["eventId", "etag"],
+        "required": ["eventId", "etag", "currentTitle", "currentStart"],
         "additionalProperties": false,
-        "minProperties": 3,
+        "minProperties": 5,
         "examples": [
           {
             "eventId": "event-12",
-            "etag": "1",
+            "etag": "1", "currentTitle": "Team meeting", "currentStart": "2026-03-09T15:00:00.000Z",
             "title": "Revised meeting"
           }
         ]
@@ -520,12 +531,23 @@
     },
     {
       "name": "calendar_delete_event",
-      "description": "Remove a calendar event or a whole series, or cancel a single date in a series.\nUse when: You want an appointment removed or one upcoming repetition skipped.\nDon't use when: You want to keep the event and change its details. Use Edit a calendar event.\nArguments: Get the latest version marker first. Select occurrence and give the original start to cancel just one date. Otherwise the whole event or series is removed.\nReturns: A deleted flag confirming the removal or cancellation.\nSide effects: Removes the event or series, or records a cancellation for a single date.\nFails when: The event is missing (NOT_FOUND), its version changed (CHANGED), or the original start and scope do not match (INVALID_INPUT).",
+      "description": "Remove a calendar event or a whole series, or cancel a single date in a series.\nUse when: You want an appointment removed or one upcoming repetition skipped.\nDon't use when: You want to keep the event and change its details. Use Edit a calendar event.\nArguments: Read the event first and pass its latest version marker, plus its name and start as currentTitle and currentStart. Select occurrence and give the original start to cancel just one date. Otherwise the whole event or series is removed.\nReturns: A deleted flag confirming the removal or cancellation.\nSide effects: Removes the event or series, or records a cancellation for a single date.\nFails when: The event is missing (NOT_FOUND), its version changed (CHANGED), currentTitle or currentStart do not match it (EVENT_MISMATCH), or the original start and scope do not match (INVALID_INPUT).",
       "effect": "destructive",
       "module": "tools/delete-event.mjs",
       "inputSchema": {
         "type": "object",
         "properties": {
+          "currentTitle": {
+            "type": "string",
+            "maxLength": 160,
+            "description": "The event name as read back by the get or list tool."
+          },
+          "currentStart": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 35,
+            "description": "The event start as read back by the get or list tool."
+          },
           "eventId": {
             "type": "string",
             "minLength": 1,
@@ -550,12 +572,12 @@
             "description": "Latest version marker returned with the event details."
           }
         },
-        "required": ["eventId", "etag"],
+        "required": ["eventId", "etag", "currentTitle", "currentStart"],
         "additionalProperties": false,
         "examples": [
           {
             "eventId": "event-12",
-            "etag": "1"
+            "etag": "1", "currentTitle": "Team meeting", "currentStart": "2026-03-09T15:00:00.000Z"
           }
         ]
       },

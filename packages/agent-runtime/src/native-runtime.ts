@@ -10,6 +10,7 @@ import { resolveAgentLaunch } from './launch.js';
 import { getAgentDef } from './registry.js';
 import { createAcpDiscoveryAdapter } from './model-discovery-adapters.js';
 import { createAgentRuntimeState, type AgentRuntimeState } from './runtime-state.js';
+import type { CapabilityProbeFailureReporter } from './capability-probe-failure.js';
 import { bindRuntimeAgentDef } from './runtime-def-binding.js';
 import { codexDefOptionsFromEnv, codexOptionsWithAppStore, type CodexDefOptions } from './defs/codex/options.js';
 import { piDefOptionsFromEnv, type PiDefOptions } from './defs/pi/options.js';
@@ -76,6 +77,13 @@ function providerEnvField({ providerEnv }: { providerEnv: ProviderEnvResolver | 
   return providerEnv ? { providerEnv } : {};
 }
 
+function attachCapabilityProbeReporter(
+  state: AgentRuntimeState,
+  { onCapabilityProbeFailure }: { onCapabilityProbeFailure?: CapabilityProbeFailureReporter | undefined },
+): void {
+  if (onCapabilityProbeFailure) state.onCapabilityProbeFailure = onCapabilityProbeFailure;
+}
+
 /** Bind existing runtime owners to a host; copies env without performing I/O.
  * @param required - The host's selected environment, used instead of ambient process configuration.
  * @param optional - An existing state, ACP transport, or explicit policies overriding env defaults.
@@ -90,7 +98,9 @@ function providerEnvField({ providerEnv }: { providerEnv: ProviderEnvResolver | 
 export function createNativeAgentRuntime(
   { env }: { env: RuntimeEnv },
   options: ExternalDriverOptions & { state?: AgentRuntimeState; acpModelProbe?: AcpModelProbe; codex?: CodexDefOptions; pi?: PiDefOptions;
-    appDataDir?: string | undefined; codexSessionStoreDir?: string | undefined; providerEnv?: NativeProviderEnvOptions } = {},
+    appDataDir?: string | undefined; codexSessionStoreDir?: string | undefined; providerEnv?: NativeProviderEnvOptions;
+    /** Told once about each failed CLI `--help` probe. */
+    onCapabilityProbeFailure?: CapabilityProbeFailureReporter | undefined } = {},
 ): NativeAgentRuntime {
   const { state = createAgentRuntimeState({}), acpModelProbe = state.acpModelProbe ?? nativeAcpModelProbe,
     codex: codexOptions = codexDefOptionsFromEnv({ env }), pi = piDefOptionsFromEnv({ env }), appDataDir, codexSessionStoreDir,
@@ -111,6 +121,7 @@ export function createNativeAgentRuntime(
     state.discoveryDeps = { ...state.discoveryDeps, acp: createAcpDiscoveryAdapter({ probe: acpModelProbe }) };
   }
   state.acpModelProbe = acpModelProbe;
+  attachCapabilityProbeReporter(state, options);
   const pending = new Set<Promise<unknown>>();
   let disposal: Promise<void> | undefined;
   /** Retain operations until disposal can wait for their final cache writes. */
@@ -180,13 +191,13 @@ export interface HostedAgentRuntimeOptions extends ExternalDriverOptions {
 /** Resolve the host's native policies and retain only the remaining options for its executor. */
 export function createHostedAgentRuntime<Options extends HostedAgentRuntimeOptions>(
   { env, hostOptions }: { env: RuntimeEnv; hostOptions: Options },
-  { appDataDir }: { appDataDir?: string | undefined } = {},
+  { appDataDir, onCapabilityProbeFailure }: { appDataDir?: string | undefined; onCapabilityProbeFailure?: CapabilityProbeFailureReporter | undefined } = {},
 ) {
   const { runtimeState, codexDisablePlugins, piGracefulShutdownMs, codexSessionStoreDir,
     allowExternalDriver, isPackaged, externalDriverTimeoutMs, ...executorOptions } = hostOptions;
   // Only absence inherits the native policy. Explicit false and zero are intentional overrides.
   const runtime = createNativeAgentRuntime({ env }, {
-    appDataDir, codexSessionStoreDir, allowExternalDriver, isPackaged, externalDriverTimeoutMs,
+    appDataDir, codexSessionStoreDir, allowExternalDriver, isPackaged, externalDriverTimeoutMs, onCapabilityProbeFailure,
     ...(runtimeState ? { state: runtimeState } : {}),
     ...(codexDisablePlugins !== undefined ? { codex: { disablePlugins: codexDisablePlugins } } : {}),
     ...(piGracefulShutdownMs !== undefined ? { pi: { gracefulShutdownMs: piGracefulShutdownMs } } : {}),

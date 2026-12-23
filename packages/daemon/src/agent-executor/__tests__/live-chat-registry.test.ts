@@ -63,7 +63,11 @@ function harness({ limit = 4, inbox, allow = true, legacy = false, multiPrincipa
     launch: async ({ chat }) => ({ key: 'key-' + chat.chatId, name: 'addr-' + chat.chatId, config: 'cfg', invocation: {} as never, servers: {}, setOwner: () => {} }),
     createSession: ports => { const session = fakeSession(ports); sessions.push(session); return session; },
   };
+  const filesystemTemps = new Map<string, string[]>();
+  const removed: string[] = [];
   const scope = {
+    filesystemTemps,
+    cleanupFilesystemTemp: async ({ runId }: { runId: string }) => { removed.push(...filesystemTemps.get(runId) ?? []); filesystemTemps.delete(runId); },
     lifecycle: {
       emit: async ({ runId, input }: { runId: string; input: { data: Record<string, unknown> } }) => { events.push({ runId, data: input.data }); },
       onCancelRequested: ({ runId, listener }: { runId: string; listener: () => void }) => { cancels.set(runId, listener); return () => { cancels.delete(runId); }; },
@@ -75,7 +79,7 @@ function harness({ limit = 4, inbox, allow = true, legacy = false, multiPrincipa
     ({ prepared: { resources: {}, admitted: { input: { runId, cwd: '/w', agentId: 'claude', prompt: 'hi', liveChat: chat }, def } } }) as unknown as StagedLaunch;
   const acquire = (runId: string, chat: LiveChatRunInput, def?: object) => registry.acquire({ scope, staged: staged({ runId, chat, ...(def ? { def } : {}) }), spawn });
   const statuses = (runId: string) => events.filter(event => event.runId === runId).map(event => event.data);
-  return { registry, acquire, sessions, spawn, statuses, cancels, warnings, advance: (ms: number) => { clock += ms; } };
+  return { registry, acquire, sessions, spawn, filesystemTemps, removed, statuses, cancels, warnings, advance: (ms: number) => { clock += ms; } };
 }
 
 const chatA: LiveChatRunInput = { workspaceId: 'w', principalId: 'ana', chatId: 'a' };
@@ -104,6 +108,17 @@ describe('live chat registry', () => {
       'LIVE_CHAT_UNSUPPORTED:aider No live chat adapter is available for aider. Each turn starts its own CLI process.',
       'LIVE_CHAT_UNSUPPORTED:pi No live chat adapter is available for pi. Each turn starts its own CLI process.',
     ]);
+  });
+
+  it('runs one-shot with a reason, keeping the run\'s scratch folder, when the process does not start', async () => {
+    const h = harness();
+    h.filesystemTemps.set('r1', ['/tmp/r1']);
+    h.spawn.mockImplementationOnce(() => ({ child: {} as ChildProcess, ready: Promise.reject(new Error('spawn claude ENOENT')) }));
+    expect(await h.acquire('r1', chatA)).toBeUndefined();
+    expect([h.sessions[0]!.stopped, h.filesystemTemps.get('r1'), h.removed]).toEqual([true, ['/tmp/r1'], []]);
+    expect(h.statuses('r1')[0]).toMatchObject({ type: 'live_chat_status', state: 'unavailable',
+      reason: 'The agent could not stay on for this chat, so this message runs on its own: spawn claude ENOENT (LIVE_CHAT_LAUNCH_FAILED)' });
+    expect(await h.acquire('r2', chatA)).toBeDefined();
   });
 
   it('queues an owner message behind the answer in progress and reuses the same process', async () => {
@@ -280,7 +295,8 @@ describe('live chat registry', () => {
     expect(addresses).toContain('addr-a');
     const input = { runId: 'r2', agentId: 'claude', cwd: '/w', prompt: 'hi', liveChat: { ...chatB, principalId: 'ben' } };
     expect(await h.registry.preparePrompt({ def: LIVE_DEF, input })).toBe('hi');
-    expect(h.sessions[0]!.stopped).toBe(true);
+    // r1 is still answering, so its process stays up until that turn ends.
+    expect(h.sessions[0]!.stopped).toBe(false);
     expect(inbox.release).toHaveBeenCalledWith({ address: 'addr-a' });
     expect(held).toEqual(addresses);
     expect(await h.acquire('r3', chatA)).toBeUndefined();
@@ -292,6 +308,35 @@ describe('live chat registry', () => {
       expect(held).toEqual(addresses);
       expect(locked.warnings).toEqual([]);
     }
+    h.sessions[0]!.finish();
+    await vi.waitFor(() => expect(h.sessions[0]!.stopped).toBe(true));
+  });
+
+  it('runs a queued turn one-shot, without rebinding, when the lock lands during the running turn', async () => {
+    const h = harness();
+    await h.acquire('r1', chatA);
+    const queued = h.acquire('r2', chatA);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await h.registry.preparePrompt({ def: LIVE_DEF, input: { runId: 'r3', agentId: 'claude', cwd: '/w', prompt: 'hi', liveChat: { ...chatB, principalId: 'ben' } } });
+    expect(h.sessions[0]!.stopped).toBe(false);
+    h.sessions[0]!.finish();
+    expect(await queued).toBeUndefined();
+    expect(h.sessions[0]!.binds).toEqual(['r1']);
+    expect(h.sessions[0]!.stopped).toBe(true);
+    expect(h.sessions).toHaveLength(1);
+  });
+
+  it('gives a run with liveChat false no identity, so it cannot lock the owner out', async () => {
+    const h = harness();
+    await h.acquire('r1', chatA);
+    h.sessions[0]!.finish();
+    const input = { runId: 'r2', agentId: 'claude', cwd: '/w', prompt: 'hi', liveChat: false as const, resumeSessionId: 's1',
+      warmChat: { workspaceId: 'w', principalId: 'ben', chatId: 'b', siteName: 'site' } };
+    expect(h.registry.derive(input)).toBeUndefined();
+    expect(await h.registry.preparePrompt({ def: LIVE_DEF, input })).toBe('hi');
+    expect(h.sessions[0]!.stopped).toBe(false);
+    expect(h.warnings).toEqual([]);
+    expect(await h.acquire('r3', chatA)).toBeDefined();
   });
 });
 

@@ -136,6 +136,7 @@ test('the consent diagnostic tools preserve the caller’s path and refuse malfo
   const service = {
     readiness: readiness as unknown as ReturnType<typeof createSiteConsentService>['readiness'],
     read: vi.fn(), deploymentCheck: vi.fn(), publish: vi.fn(), preview: vi.fn(), saveDraft: vi.fn(),
+    deploymentWarnings: vi.fn(), decideHost: vi.fn(),
   } satisfies ReturnType<typeof createSiteConsentService>;
   const host: ConsentToolHost = {
     approvalToolHandler: () => async () => { throw new Error('diagnostics must not require write confirmation'); },

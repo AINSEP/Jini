@@ -47,6 +47,10 @@ export interface RevisionedTransaction<Row, Ref = OfficeRef<'row'>> {
   appendHistory(ref: Ref, entry: HistoryEntry): Promise<void>;
   readHistory(ref: Ref): Promise<HistoryEntry[]>;
   setTrash(ref: Ref, expectedRevision: number, trashed: boolean): Promise<Versioned<Row, Ref>>;
+  /** Permanently remove a row and its history. It can't be undone, so ask for the person's approval first.
+   * Optional so that existing host stores still type-check; the bundled memory and SQLite stores have it.
+   */
+  delete?(ref: Ref, expectedRevision: number): Promise<void>;
 }
 
 export interface OfficeTransaction<Rows> {

@@ -169,7 +169,7 @@
 .jini-office-sign-tab:is([data-active="true"], :hover, :focus-within) .jini-office-sign-delete { opacity: 1; }
 
 .jini-office-pdfs { min-height: 100%; display: grid; align-content: start; gap: var(--jini-office-pdf-space-3, var(--jini-space-3, 12px)); }
-.jini-office-pdfs-list { width: 100%; box-sizing: border-box; display: grid; gap: var(--jini-office-pdf-section-gap, var(--jini-section-gap)); }
+.jini-office-pdfs-list { width: 100%; box-sizing: border-box; display: grid; gap: var(--jini-office-pdf-section-gap, var(--jini-section-gap, var(--jini-space-4, 1rem))); }
 .jini-office-pdfs-pick { width: var(--jini-office-pdf-control-size, var(--jini-control-size)); padding: 0; }
 .jini-office-pdfs-status { margin: 0; justify-self: start; white-space: normal; }
 

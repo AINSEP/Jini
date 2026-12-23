@@ -1,0 +1,20 @@
+/* Header of the media edit dialog: the title wraps in its own column, so the close button stays
+ * at the top right with a full-size touch target whatever the host's `.editor-header` does. */
+.media-edit-modal-body .editor-header {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--jini-admin-space-2, 0.5rem);
+}
+.media-edit-modal-body .editor-header h2 { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.media-edit-modal-body .media-edit-close {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  margin-inline-start: auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+}

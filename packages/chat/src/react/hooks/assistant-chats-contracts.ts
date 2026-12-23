@@ -80,9 +80,9 @@ export interface UseAssistantChats {
    * Writes one user turn durably, awaited by `assistant-transport.ts`'s `startRun` BEFORE it
    * dispatches the run — see the implementation's own doc for the defect (a failed run's user
    * message reaching no agent and no later prompt). Never rejects; a failed write releases the id
-   * so the delta-driven `flush` can still pick it up.
+   * so the delta-driven `flush` can still pick it up, and resolves with the failure.
    */
-  persistUserTurn: (required: { conversationId: string; message: ChatMessage }, optional?: Record<string, never>) => Promise<void>;
+  persistUserTurn: (required: { conversationId: string; message: ChatMessage }, optional?: Record<string, never>) => Promise<MessageSaveResult>;
 }
 
 
@@ -110,6 +110,26 @@ export interface AssistantChatsClientPorts {
  */
 export type SaveOutcome = "saved" | "exhausted" | "permanent" | "missing";
 
+/** How saving one message ended. A failure carries the store's own words and code. */
+export type MessageSaveResult =
+  | { outcome: "saved" }
+  | { outcome: Exclude<SaveOutcome, "saved">; reason: string; code: string };
+
+export interface MessageSaveReport {
+  conversationId: string;
+  messageId: string;
+  result: MessageSaveResult;
+}
+
+export interface UseAssistantChatsOptions {
+  /** Reopens the remembered chat. */
+  lastConversation?: import("./last-conversation-store.js").LastConversationStore;
+  /** Chooses the chat to open when none is remembered. */
+  pickConversation?: import("./pick-conversation.js").PickConversation;
+  /** Called after every message save, including the retries a later transcript change makes. */
+  onMessageSave?: (report: MessageSaveReport) => void;
+}
+
 /** One attempt's outcome: either the retry loop is DONE (a final {@link SaveOutcome} to return),
  *  or it should try again on the next iteration. A discriminated union rather than `SaveOutcome |
  *  null`/`undefined`, so "keep retrying" cannot be confused with any real outcome value — none of
@@ -124,5 +144,5 @@ export interface AssistantChatsClient {
   attemptSave(required: Omit<SaveFailureInput, "error"> & { port: AssistantChatsPort }, optional?: Record<string, never>): Promise<AttemptResult>;
   summarizeFlushOutcomes(required: { results: readonly { message: ChatMessage; outcome: SaveOutcome }[]; isConversationStillActive: boolean }, optional?: Record<string, never>): { idsToRelease: string[]; shouldRefresh: boolean };
   resolveRememberedConversation(required: { remembered: string | null; conversations: readonly AssistantConversation[]; listFailed: boolean }, optional?: Record<string, never>): "restore" | "forget" | "keep";
-  useAssistantChats(required: { port: AssistantChatsPort }, optional?: { lastConversation?: import("./last-conversation-store.js").LastConversationStore }): UseAssistantChats;
+  useAssistantChats(required: { port: AssistantChatsPort }, optional?: UseAssistantChatsOptions): UseAssistantChats;
 }

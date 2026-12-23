@@ -3,6 +3,7 @@ import type { SurfaceDetail } from '@jini-ai/core/contracts/cards';
 import { approvalText } from '@jini-ai/core/contracts/site/approval-i18n';
 import { isNonArrayRecord, type ToolDescriptor } from '@jini-ai/core';
 import { surfaceDetailLabel } from './structured-details.js';
+import { approvalRows, hideSecrets } from './approval-rows.js';
 
 type ApprovalText = (required: { key: string }) => string;
 type ApprovalDescriptor = Pick<ToolDescriptor, 'id' | 'metadata' | 'inputSchema'>;
@@ -63,11 +64,15 @@ export function toolApprovalConfirmation({ descriptor, input, locale, details = 
 }, _options = {}): HumanConfirmSpec {
   const toolId = descriptor.id;
   const presentation = toolApprovalPresentation({ descriptor }, { text: ({ key }) => approvalText({ locale, key }) });
+  const shown = hideSecrets({ value: input, locale });
+  const rows = approvalRows({ input: shown, details, labels: presentation.labels, locale });
+  const detailsLabel = approvalText({ locale, key: 'Details' });
   return {
     toolId, errorCode: 'TOOL_APPROVAL', title: presentation.title,
-    ...(presentation.summary ? { description: presentation.summary } : {}), details, danger,
-    detailDisclosure: { label: approvalText({ locale, key: 'Details' }), details: [
-      { label: approvalText({ locale, key: 'Input' }), value: input ?? {}, labels: presentation.labels,
+    ...(presentation.summary ? { description: presentation.summary } : {}), danger,
+    details: rows.details,
+    detailDisclosure: { label: rows.more ? `${detailsLabel} (${rows.more})` : detailsLabel, details: [
+      { label: approvalText({ locale, key: 'Input' }), value: shown ?? {}, labels: presentation.labels,
         description: `${approvalText({ locale, key: 'Technical name' })}: ${toolId}` },
     ] },
     confirmLabel: presentation.confirmLabel, cancelLabel: approvalText({ locale, key: 'Cancel' }),

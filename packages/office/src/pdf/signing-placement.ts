@@ -7,6 +7,17 @@ const clamp = (value: number, max: number) => Math.max(0, Math.min(max, value));
 const intersects = (a: PdfSigningRect, b: PdfSigningRect) =>
   a.x < right(b) && b.x < right(a) && a.y < bottom(b) && b.y < bottom(a);
 
+/** The run sharing the box's row that is printed closest to it. Here `y` is the box's bottom edge. */
+export function closestOnRow<T extends PdfSigningRect>(box: PdfSigningRect, runs: readonly T[]): T | undefined {
+  const top = box.y - box.height;
+  const gap = (run: T) => Math.max(0, run.x - right(box), box.x - right(run));
+  let closest: T | undefined;
+  for (const run of runs) {
+    if (run.y < box.y && bottom(run) > top && (!closest || gap(run) < gap(closest))) closest = run;
+  }
+  return closest;
+}
+
 function freeSpans({ y, height, min, max, boxes }: {
   y: number; height: number; min: number; max: number; boxes: readonly PdfSigningRect[];
 }) {

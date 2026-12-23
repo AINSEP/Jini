@@ -118,11 +118,14 @@ it.each([
   expect(allowsMissingPackedPeer({ manifest: metadataWithoutSubpath, subpath, peer })).toBe(false);
 });
 
-it('ships the email editor stylesheet beside the built entry and marks it as a side effect', () => {
+it.each([
+  ['./screens/email/EmailTemplateEditor', 'email.css'],
+  ['./screens/media/Media', 'media.css'],
+])('ships the %s stylesheet beside the built entry and marks it as a side effect', (subpath, sheet) => {
   const admin = new URL('../../packages/admin/', import.meta.url);
   const manifest = JSON.parse(readFileSync(new URL('package.json', admin), 'utf8'));
-  const target = manifest.exports['./screens/email/EmailTemplateEditor'].import as string;
-  const stylesheet = `./${posix.join(posix.dirname(target), 'email.css')}`;
+  const target = manifest.exports[subpath!].import as string;
+  const stylesheet = `./${posix.join(posix.dirname(target), sheet!)}`;
   expect(existsSync(new URL(stylesheet, admin)), stylesheet).toBe(true);
   expect(manifest.sideEffects).toContain(stylesheet);
 });

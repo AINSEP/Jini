@@ -149,7 +149,7 @@ async function finishPiRpcOnClose({ ctx, state, getTail, unsubscribeCancel, outp
   // A child exit before a live protocol terminal frame fails the owner turn.
   const finalStatus = ctx.live && code !== 0 && !state.cancelRequested
     ? 'failed' : piRpcCloseStatus({ cancelRequested: state.cancelRequested, getSession });
-  const status = await output.settle({ status: finalStatus });
+  const status = await output.settle({ status: finalStatus }, { terminalReason: state.terminalReason });
   const resumable =
     status === 'failed' && classifyFailure !== undefined
       ? await classifyFailureSafely({ ctx, classifyFailure, context: {
@@ -161,7 +161,7 @@ async function finishPiRpcOnClose({ ctx, state, getTail, unsubscribeCancel, outp
         } })
       : false;
   ctx.startupTrace?.({ name: 'run.complete', phase: 'point' });
-  await lifecycle.finish({ runId, status, code, signal: observedSignal, resumable }, childFinishOptions(state.capturedSessionId, state.terminalReason));
+  await lifecycle.finish({ runId, status, code, signal: observedSignal, resumable }, childFinishOptions(state.capturedSessionId, state.terminalReason, status));
 }
 
 type RunPiRpcDispatchInput = Pick<WirePiRpcLifecycleContext,

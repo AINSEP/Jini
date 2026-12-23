@@ -144,3 +144,27 @@ describe('pageFromArray numeric keyset', () => {
     expect(pageFromArray({ rows, limit: 5, cursor: first.nextCursor, positionOf: (r) => [r.n], shape: ['number'] }).items).toEqual([{ n: 30 }, { n: 200 }]);
   });
 });
+
+describe('pages cut by output size', () => {
+  const rows = [1, 2, 3].map(row);
+  const size = new TextEncoder().encode(JSON.stringify(rows[0])).length;
+
+  it('returns the whole rows that fit and resumes at the first one left out', () => {
+    const first = pageFromArray({ rows, limit: 10, cursor: null, positionOf, shape: ['string', 'string'] }, { maxBytes: size * 2 + 1 });
+    expect(first.items).toEqual(rows.slice(0, 2));
+    const rest = pageFromArray({ rows, limit: 10, cursor: first.nextCursor, positionOf, shape: ['string', 'string'] }, { maxBytes: size * 2 });
+    expect(rest).toEqual({ items: [rows[2]], nextCursor: null });
+  });
+
+  it('returns a row larger than the budget alone, so the scan always moves on', () => {
+    const page = pageFromOverfetch({ rows, limit: 10, positionOf }, { maxBytes: 1 });
+    expect(page.items).toEqual([rows[0]]);
+    expect(page.nextCursor).toBe(encodeListCursor({ position: positionOf(rows[0]!) }));
+  });
+
+  it('counts UTF-8 bytes, not characters', () => {
+    const wide = [{ id: 'éé', createdAt: 'a' }, { id: 'éé', createdAt: 'b' }];
+    const characters = JSON.stringify(wide[0]).length * 2;
+    expect(pageFromOverfetch({ rows: wide, limit: 10, positionOf }, { maxBytes: characters }).items).toHaveLength(1);
+  });
+});

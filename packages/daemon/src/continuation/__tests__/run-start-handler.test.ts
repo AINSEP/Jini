@@ -34,6 +34,16 @@ describe('createDefaultRunStartHandler', () => {
     expect(calls).toEqual([{ runId: 'run-1', agentId: 'claude', prompt: 'prompt for ctx-1', cwd: '/work', liveChat, env: { FOO: 'bar' } }]);
   });
 
+  it('forwards liveChat false so the run is not treated as a live chat', async () => {
+    const { executor, calls } = fakeExecutor();
+    const handler = createDefaultRunStartHandler({ agentExecutor: executor,
+      resolveRunInput: () => ({ agentId: 'claude', prompt: 'p', cwd: '/work', liveChat: false }) });
+
+    await handler({ request: { contextRef: 'ctx-1' }, run: { id: 'run-1' } });
+
+    expect(calls).toEqual([{ runId: 'run-1', agentId: 'claude', prompt: 'p', cwd: '/work', liveChat: false }]);
+  });
+
   it('omits agentId from the resolveRunInput context when the request has none, and omits env from the executor call when unresolved', async () => {
     const { executor, calls } = fakeExecutor();
     const resolveRunInput = vi.fn((ctx: ResolveRunInputContext) => ({

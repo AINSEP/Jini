@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createCommandValidation } from '../tool-command-validation.js';
 import type { ToolDescriptor } from '../tool-registry.js';
+import { commandIssueSummary } from '../tool-command-contract.js';
 
 describe('host-injected command validation', () => {
   it('drops a non-object example without synthesizing a replacement or skipping call validation', () => {
@@ -155,4 +156,9 @@ describe('host-injected command validation', () => {
     expect(() => checked.validate({})).toThrow('Private validator details');
     expect(validate).toHaveBeenCalledTimes(2);
   });
+});
+
+it('names the first three bad fields and counts the rest, without received values', () => {
+  const issues = ['/a', '/b', '/c', '/d', '/e'].map(path => ({ path, kind: 'missing' as const, schema: {}, receivedType: 'undefined' }));
+  expect(commandIssueSummary({ issues })).toBe('Missing required field "/a". Missing required field "/b". Missing required field "/c". And 2 more.');
 });

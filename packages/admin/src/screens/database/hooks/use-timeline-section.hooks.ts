@@ -87,6 +87,8 @@ export function navigateToRecoveryWithDeepLink(
 }
 
 export interface TimelineSectionController {
+  /** Re-reads after a failed load; the box's Try again. */
+  reload?: (() => unknown) | undefined;
   rows: AdminLedgerRow[] | null;
   nextCursor: string | null;
   error: string | null;
@@ -130,6 +132,8 @@ interface TimelineCursorPagesRequired {
 
 /** The part of the injected hook's result this list reads (restated, see above). */
 interface TimelineCursorPages {
+  /** Re-reads after a failed load; the box's Try again. */
+  reload?: (() => unknown) | undefined;
   rows: AdminLedgerRow[] | null;
   nextCursor: string | null;
   failure: { error: unknown } | null;
@@ -212,6 +216,7 @@ export function useTimelineSection(deps: TimelineSectionDependencies, _optional:
     loadingMore: pages.loadingMore,
     applyFilters,
     loadMore: pages.loadMore,
+    reload: pages.reload,
     t: boundT,
     locale,
   };

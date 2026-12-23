@@ -44,6 +44,8 @@ import { resolveSystemPromptOverlayDelivery } from './launch-arguments.js';
 import { defaultLiveChats, resolveLiveChatsOptions } from './live-chat/options.js';
 import { createLiveChatRegistry, type LiveChatRegistry } from './live-chat/registry.js';
 import { handoffLaunch } from './launch-child.js';
+import { createChatAttachments } from './live-chat/chat-attachments.js';
+import { liveChatControls, sweepEndedAttachmentFolders, useChatAttachmentFolder } from './live-chat/launch-attachments.js';
 import { computeRuntimeContext, enforceFilesystemRuntime, prepareLaunchInvocation, sessionRuntimeContext, stageLaunchConfiguration } from './launch-configuration.js';
 import { prepareLaunchMcp, withPrivateMcpJsonPath, type LaunchMcpResources } from './launch-mcp.js';
 import { createFilesystemCleanup, defaultCleanupFailureSink } from './event-cleanup.js';
@@ -143,6 +145,7 @@ export interface ExecutorScope {
   readonly failBeforeSpawn: FailBeforeSpawn;
   readonly cleanupFilesystemTemp: (required: { runId: string }, optional?: NoOptions) => Promise<void>;
   readonly filesystemTemps: Map<string, string[]>;
+  readonly chatAttachments: ReturnType<typeof createChatAttachments>;
   readonly liveRunInputs: Map<string, StdinCloseHandle['sendUserMessage']>;
   readonly liveRunRelays: Map<string, RunMessageRelay>;
   readonly shouldWarnAcpModelControl: (agentId: string, sessionId: string) => boolean;
@@ -408,6 +411,7 @@ async function admitLaunch({ scope, context }: {
   await prepareLaunchWorkspace(scope, input, def);
   // Resolve peer mail with the same workspace that will identify the live process.
   if (scope.warm) input.prompt = await scope.warm.preparePrompt({ input, def });
+  await useChatAttachmentFolder({ scope, input, def });
 
   // Computed once, before anything downstream ever looks at "the prompt" or "the allowed
   // dirs" — a no-op (`{prompt: input.prompt, extraAllowedDirs: input.extraAllowedDirs}`,
@@ -433,8 +437,8 @@ async function admitLaunch({ scope, context }: {
   const modelCatalog = await selectRunModel({ scope, input, def, launch, spawnEnv }, {});
   // Fill the def's `--help` capability gate before `buildArgs` reads it. Without this, only a
   // host that happened to call `detectAgents` in THIS process ever had the gate filled, so e.g.
-  // `claude` never got `--include-partial-messages` (no streamed text). Probes once per binary;
-  // never rejects (a failed probe keeps the safe no-optional-flags baseline).
+  // `claude` never got `--include-partial-messages` (no streamed text). A read is kept per binary;
+  // never rejects (a failed probe keeps the safe no-optional-flags baseline until a later run retries).
   await scope.agentRuntime.defs.ensureCapabilities({ def, launchPath: launch.launchPath, env: spawnEnv });
   reportCliIsolationCapabilities(scope, input, def);
   const overlay = resolveRunOverlay({ scope, input, def, imageDelivery });
@@ -628,12 +632,13 @@ function createExecutorScope({ options }: { options: CreateAgentExecutorOptions 
   const liveRunRelays = new Map<string, RunMessageRelay>();
   // One warning per agent/session across spawned turns. Bound retention in long-lived daemons.
   const warnedAcpSessions = new Set<string>();
+  sweepEndedAttachmentFolders({ enabled: Boolean(liveChats), logger });
   return {
     options, logger, lifecycle, agentRuntime, runtime, hostEnv, failBeforeSpawn, cleanupFilesystemTemp,
     ...(liveChats ? { warm: createLiveChatRegistry(liveChats, {
       logger, supportsLiveWire: def => Boolean(agentRuntime.strategies.for({ def }).liveChatWire),
     }) } : {}),
-    filesystemTemps, liveRunInputs, liveRunRelays,
+    filesystemTemps, chatAttachments: createChatAttachments(), liveRunInputs, liveRunRelays,
     shouldWarnAcpModelControl: (agentId, sessionId) => {
       const key = JSON.stringify([agentId, sessionId]);
       if (warnedAcpSessions.has(key)) return false;
@@ -711,5 +716,5 @@ export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOption
     },
   });
 
-  return { run, ...messaging, ...(scope.warm ? { closeLiveChats: scope.warm.close, closeWarmSessions: scope.warm.close } : {}) };
+  return { run, ...messaging, ...liveChatControls({ scope }) };
 }

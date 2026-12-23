@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test, vi } from 'vitest';
+import { StorageFullError } from '@jini-ai/core/primitives/errors';
 import { assertDatabaseCopySpace, DatabaseDiskSpaceError, pruneDatabaseCopies } from '../../sqlite/backup-policy.js';
 
 test('copy preflight preserves errors other than a missing destination directory', async () => {
@@ -43,7 +44,7 @@ test('disk budget accepts equality and rejects one byte below source size times 
   try {
     await assert.doesNotReject(assertDatabaseCopySpace({ sourcePath, destinationPath }));
     probe.mockResolvedValue({ ...space, bavail: requiredBytes - 1, bsize: 1 });
-    await assert.rejects(assertDatabaseCopySpace({ sourcePath, destinationPath }), DatabaseDiskSpaceError);
+    await assert.rejects(assertDatabaseCopySpace({ sourcePath, destinationPath }), (error: unknown) => error instanceof DatabaseDiskSpaceError && error instanceof StorageFullError);
     assert.equal(probe.mock.calls[0]?.[0], dir, 'inspect the destination filesystem');
   } finally { probe.mockRestore(); await fs.rm(dir, { recursive: true, force: true }); }
 });

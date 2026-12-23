@@ -7,6 +7,8 @@ export interface ElectronAppLike {
   requestSingleInstanceLock(): boolean;
   quit(): void;
   on({ event, listener }: { event: 'second-instance'; listener: () => void }): void;
+  /** Real Electron: `app.on('will-quit', listener)`. Bind it to have window storage saved before quit. */
+  onWillQuit?({ listener }: { listener: () => void }): void;
   /** Real Electron: `app.getRecentDocuments()` — the OS-tracked recently-opened list (macOS Dock menu / Windows Jump List). Backs `ShellPort.recentDirs`. */
   getRecentDocuments(): string[];
 }
@@ -28,6 +30,8 @@ export interface ElectronWebRequestLike {
 
 export interface ElectronSessionLike {
   webRequest: ElectronWebRequestLike;
+  /** Real Electron: `session.flushStorageData()`. */
+  flushStorageData?(): void;
   /** URL capture requires these native operations before a pooled session can be reused. */
   clearStorageData?(): Promise<void>;
   clearCache?(): Promise<void>;

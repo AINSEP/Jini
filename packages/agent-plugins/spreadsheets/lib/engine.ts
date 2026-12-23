@@ -4,6 +4,7 @@ import type { WorkerInput, WorkerTable } from "./import-worker.js";
 import { describeTable } from "./describe.js";
 import { loadTable, type LoadedTable } from "./loaded-table.js";
 import { frameOf, type RowBudget } from "./frame.js";
+import { rankColumns } from "./signals.js";
 import type { SheetAnalysis } from "./ports.js";
 export type { SheetAnalysis, SheetResult, SheetRow, SheetTable, SheetValue } from "./ports.js";
 import { recipeFrame, runQuery } from "./query.js";
@@ -57,6 +58,12 @@ export function createSpreadsheetEngine(required: { limits?: Partial<Limits>; sq
     describe(selection: Selection) {
       const loaded = select(selection);
       return loaded.ok ? { ok: true as const, value: describeTable({ loaded: loaded.value }) } : loaded;
+    },
+    async signals({ target, positive, signal = new AbortController().signal, ...selection }: Selection & {
+      target: string; positive?: string | undefined; signal?: AbortSignal;
+    }) {
+      const loaded = select(selection);
+      return loaded.ok ? rankColumns({ loaded: loaded.value, target, positive, signal }) : loaded;
     },
     query({ steps, resultRows = limits.resultRows, offset, budget, signal = new AbortController().signal, ...selection }: Selection & {
       steps: unknown; resultRows?: number; offset?: number; budget?: RowBudget; signal?: AbortSignal;

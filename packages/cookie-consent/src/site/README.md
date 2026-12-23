@@ -18,13 +18,14 @@ binding plus boot readiness (`settings`), and admin declaration diagnostics over
   host logs (and redacts) the failure; this package never writes to a console.
 - **Service, tools, plugins and bootstrap need injected (all REQUIRED):**
   `./site/service`'s `ConsentServicePorts` takes `consentPagePath` (the host's local page path
-  boundary), `deploymentRefusal` (the host's refusal envelope, typed `ConsentDeploymentRefusal`) and
+  boundary) and
   `reportConsentFailure({ message, error })`. `./site/tool-registrations`' `contributeConsentTools({ host })`
   takes a `ConsentToolHost`: `approvalToolHandler` (the host's held-confirmation lifecycle), plus the
   host's closed request contract `readConsentRequest` / `consentRevisionToken`. `./site/region-plugins`
   takes the host's `loadContributions` (`LoadConsentContributions`) and, for readers and bridges,
   `reportFailure({ message, error })`. `./site/ensure-privacy-defaults` takes `createPost({ input })`
-  bound to the host's post owners. Every reporter receives a plain message with no prefix; the host
+  bound to the host's post owners. Consent never refuses a deployment or export: `deploymentCheck`
+  only authorizes, and `deploymentWarnings` lists what to tell the owner. Every reporter receives a plain message with no prefix; the host
   owns the console line, its prefix and redaction.
 - **Provides:** `SITE_CONSENT_*` constants and `SiteConsentSettings`, `withSiteConsentDefaultCss`,
   `toSiteCookieConsent`/`renderSiteConsentPreview`/`siteBannerMode`,

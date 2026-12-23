@@ -140,11 +140,13 @@ async function attemptSave(ports: AssistantChatsClientPorts,
   message: ChatMessage,
   attempt: number,
   isDisposed: () => boolean,
+  onError?: (error: unknown) => void,
 ): Promise<AttemptResult> {
   try {
     await port.saveMessage({ conversationId, message }, {});
     return { done: true, outcome: "saved" };
   } catch (error) {
+    onError?.(error);
     return handleSaveFailure(ports, error, conversationId, message, attempt, isDisposed);
   }
 }
@@ -165,17 +167,18 @@ async function saveWithRetry(ports: AssistantChatsClientPorts,
   conversationId: string,
   message: ChatMessage,
   isDisposed: () => boolean,
+  onError?: (error: unknown) => void,
 ): Promise<SaveOutcome> {
   let attempt = 0;
   let result: AttemptResult;
   do {
-    result = await attemptSave(ports, port, conversationId, message, attempt, isDisposed);
+    result = await attemptSave(ports, port, conversationId, message, attempt, isDisposed, onError);
     attempt += 1;
   } while (!result.done);
   return result.outcome;
 }
 
-export type SaveWithRetry = (port: AssistantChatsPort, conversationId: string, message: ChatMessage, isDisposed: () => boolean) => Promise<SaveOutcome>;
+export type SaveWithRetry = (port: AssistantChatsPort, conversationId: string, message: ChatMessage, isDisposed: () => boolean, onError?: (error: unknown) => void) => Promise<SaveOutcome>;
 type SaveAttempts = {
   giveUpOutcome: (error: unknown) => SaveOutcome;
   handleSaveFailure: (error: unknown, conversationId: string, message: ChatMessage, attempt: number, isDisposed: () => boolean) => Promise<AttemptResult>;
@@ -190,6 +193,6 @@ export function createAssistantSaveAttempts({ ports }: { ports: AssistantChatsCl
       handleSaveFailure(ports, error, conversationId, message, attempt, isDisposed),
     attemptSave: (port, conversationId, message, attempt, isDisposed) =>
       attemptSave(ports, port, conversationId, message, attempt, isDisposed),
-    saveWithRetry: (port, conversationId, message, isDisposed) => saveWithRetry(ports, port, conversationId, message, isDisposed),
+    saveWithRetry: (port, conversationId, message, isDisposed, onError) => saveWithRetry(ports, port, conversationId, message, isDisposed, onError),
   };
 }

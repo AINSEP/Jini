@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AdminApiError, describeApiError } from "@jini-ai/core/admin-runtime";
 import type { Translate } from "@jini-ai/core/text";
 import type { AdminPost } from "../../posts/api/posts-api.types.js";
@@ -98,7 +98,10 @@ export function usePageEditorLoad(input: { routeSlug: string; deps: PageEditorDe
       throw error;
     }
   } }, { invalidates: [["pages"]] });
-  return { ...input, port, themeCanvasPort, navigate, t, locale, boundT, embedPlaceholderDescriber, readPage, initial, hydratedRoute, write };
+  // Counts the failed-load box's Try again presses; the hydration effect reads again on each.
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const reload = useCallback(() => setLoadAttempt((attempt) => attempt + 1), []);
+  return { ...input, port, themeCanvasPort, navigate, t, locale, boundT, embedPlaceholderDescriber, readPage, initial, hydratedRoute, write, loadAttempt, reload };
 }
 
 /** The server's own text and code, led by a plain sentence when the page does not exist. */
@@ -110,7 +113,7 @@ function describePageLoadError({ error, t }: { error: unknown; t: (key: string) 
 }
 
 export function usePageEditorHydration(input: ReturnType<typeof usePageEditorWorkspace>, _optional = {}): void {
-  const { routeSlug, deps, navigate, t, locale, initial, hydratedRoute, setPage, setError, setTitle, setSlug, setStatus, setTemplateChoice, setSavedTemplateChoice, setAvailableTemplates, setActiveThemeId, setActiveThemeApiVersion, setActiveThemeTier, setHtml, setSavedHtml } = input;
+  const { routeSlug, deps, navigate, t, locale, initial, hydratedRoute, setPage, setError, setTitle, setSlug, setStatus, setTemplateChoice, setSavedTemplateChoice, setAvailableTemplates, setActiveThemeId, setActiveThemeApiVersion, setActiveThemeTier, setHtml, setSavedHtml, loadAttempt } = input;
 
   const { editorTemplateOptions, pageEditableHtml, slugRedirectPath } = deps;
 
@@ -129,6 +132,7 @@ export function usePageEditorHydration(input: ReturnType<typeof usePageEditorWor
     if (hydratedRoute.current === routeSlug) return undefined;
     // Reopening must hydrate from this mount's settled read, never the retained cache snapshot.
     // Once hydrated, background invalidations must not replace the operator's local draft.
+    setError(null);
     initial.load()
       .then(([{ post }, { activeThemeTemplates, activeThemeId: themeId, activeThemeApiVersion: themeApiVersion, activeThemeTier: themeTier }]) => {
         if (cancelled) return;
@@ -150,5 +154,5 @@ export function usePageEditorHydration(input: ReturnType<typeof usePageEditorWor
     return () => {
       cancelled = true;
     };
-  }, [routeSlug, initial, editorTemplateOptions, pageEditableHtml, slugRedirectPath]);
+  }, [routeSlug, initial, editorTemplateOptions, pageEditableHtml, slugRedirectPath, loadAttempt]);
 }

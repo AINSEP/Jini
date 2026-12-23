@@ -33,6 +33,7 @@ import { normalizeToolInput, type ToolInputNormalizer } from './tool-input-norma
 import type { CommandInspection } from './tool-command-validation.js';
 import type { ToolApprovalFormatter } from './tool-approval-presentation.js';
 import { warnIfApprovalPolicyMissing } from './approval-mark.js';
+import { DENIAL_EXPLANATION } from './denial-mark.js';
 
 /** A structural run reference — anything with a stable `id` satisfies this (e.g. `@jini-ai/protocol`'s `RunStatus`). No import needed to satisfy it; see the module doc. */
 export interface RunRef {
@@ -307,6 +308,14 @@ type RegistryState = {
 
 const registryState = new WeakMap<object, RegistryState>();
 
+/** A listing carries descriptor data only, not the refusal wiring hung on a registration. */
+function listed(descriptor: ToolDescriptor): ToolDescriptor {
+  if (!(DENIAL_EXPLANATION in descriptor)) return descriptor;
+  const plain: ToolDescriptor & { [DENIAL_EXPLANATION]?: unknown } = { ...descriptor };
+  delete plain[DENIAL_EXPLANATION];
+  return plain;
+}
+
 function registerCommand(state: RegistryState, descriptor: ToolDescriptor): void {
   if (state.inspect) state.commands.set(descriptor.id, state.inspect(descriptor));
 }
@@ -396,7 +405,7 @@ export function createToolRegistry(_required: Record<string, never>): ToolRegist
       return registrations.has(toolId);
     },
     list(_required: Record<string, never>): readonly ToolDescriptor[] {
-      return Array.from(registrations.values(), ({ descriptor }) => state.commands.get(descriptor.id)?.descriptor ?? descriptor);
+      return Array.from(registrations.values(), ({ descriptor }) => listed(state.commands.get(descriptor.id)?.descriptor ?? descriptor));
     },
   };
 

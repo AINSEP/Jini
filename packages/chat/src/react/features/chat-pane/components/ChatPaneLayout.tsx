@@ -106,6 +106,7 @@ interface ChatPaneTranscriptProps {
   renderMessageActions: ChatPaneProps['renderMessageActions'];
   onForkFromMessage: ChatPaneProps['onForkFromMessage'];
   approvalCardsByMessageId: ChatPaneProps['approvalCardsByMessageId'];
+  messageNotices: ChatPaneProps['messageNotices'];
   onContinueRun: (() => void) | undefined;
   emptyState: ReactNode;
   embed: boolean;
@@ -121,7 +122,7 @@ interface ChatPaneTranscriptProps {
 
 function ChatPaneTranscript({
   pane,
-  sendingLabel, renderMessageActions, onForkFromMessage, approvalCardsByMessageId,
+  sendingLabel, renderMessageActions, onForkFromMessage, approvalCardsByMessageId, messageNotices,
   onContinueRun,
   emptyState,
   embed,
@@ -145,7 +146,7 @@ function ChatPaneTranscript({
   return (
     <MessageList
       messages={pane.conversation.messages}
-      {...definedProps({ source: { sendingLabel, renderMessageActions, approvalCardsByMessageId, onFork: bindFork({ onForkFromMessage, sessionId: pane.conversation.conversationId }) } })}
+      {...definedProps({ source: { sendingLabel, renderMessageActions, approvalCardsByMessageId, messageNotices, onFork: bindFork({ onForkFromMessage, sessionId: pane.conversation.conversationId }) } })}
       isStreaming={pane.conversation.isStreaming}
       scrollIntent={pane.conversation.scrollIntent}
       onScrolled={pane.conversation.acknowledgeScroll}
@@ -196,7 +197,7 @@ export function ChatPaneLayout({ p, pane, surface, runtimeView, base, unavailabl
       {p.header ?? defaultHeader(p.title, pane.reset, t)}
       {p.agentPluginsMode !== 'off' && <AgentPluginUsage conversationId={pane.conversation.conversationId} messages={pane.conversation.messages} />}
       <div className="jini-chat-pane__body">
-        <ChatPaneTranscript pane={pane} sendingLabel={p.sendingLabel} approvalCardsByMessageId={p.approvalCardsByMessageId} onContinueRun={onContinueRun}
+        <ChatPaneTranscript pane={pane} sendingLabel={p.sendingLabel} approvalCardsByMessageId={p.approvalCardsByMessageId} messageNotices={p.messageNotices} onContinueRun={onContinueRun}
           emptyState={p.emptyState} embed={surface.embed}
           suggestions={p.suggestions} onSelectSuggestion={selectSuggestion} pendingPrompts={pendingPrompts}
           projectFileNameSet={projectFileNameSet} toolCallDisplay={p.toolCallDisplay}
@@ -218,11 +219,11 @@ function ChatPaneControls({ p, pane, surface, runtimeView, base, unavailable, fi
       {showsControlsSuggestions(surface.embed, pane.conversation.messages.length, p.emptyState) && (
         <ChatPaneSuggestionsRow suggestions={p.suggestions} onSelect={selectSuggestion} t={t} />
       )}
-      <ChatPaneControlNotices p={p} pane={pane} runtimeView={runtimeView} unavailable={unavailable}
+      <ChatPaneControlNotices p={p} pane={pane} surface={surface} base={base} runtimeView={runtimeView} unavailable={unavailable}
         fileDrop={fileDrop} inventory={inventory} t={t} />
       <ChatPaneComposerArea report={p.report} agentHandle={base ? `${base}-composer` : false} fileDrop={fileDrop}
         uploadAttachments={surface.uploadAttachments} pane={pane} disabled={p.disabled} unavailable={unavailable}
-        placeholder={composerPlaceholder} slots={slots} attachmentAccept={p.attachmentAccept}
+        placeholder={composerPlaceholder} slots={slots} attachmentAccept={p.attachmentAccept} attachmentDescription={p.attachmentDescription}
         workingDirectoryAccess={p.workingDirectoryAccess} workingDirectoryControlPlacement={surface.workingDirectoryControlPlacement}
         catalogStalled={runtimeView.catalogStalled || inventory.runtimeInventoryError !== null}
         onRetryCatalog={runtimeView.scanningAgents ? undefined : runtimeView.rescanAgents} t={t} />
@@ -230,8 +231,8 @@ function ChatPaneControls({ p, pane, surface, runtimeView, base, unavailable, fi
   );
 }
 
-function ChatPaneControlNotices({ p, pane, runtimeView, unavailable, fileDrop, inventory, t }: Pick<ChatPaneLayoutProps,
-  'p' | 'pane' | 'runtimeView' | 'unavailable' | 'fileDrop' | 'inventory' | 't'>, _options = {}) {
+function ChatPaneControlNotices({ p, pane, surface, base, runtimeView, unavailable, fileDrop, inventory, t }: Pick<ChatPaneLayoutProps,
+  'p' | 'pane' | 'surface' | 'base' | 'runtimeView' | 'unavailable' | 'fileDrop' | 'inventory' | 't'>, _options = {}) {
   return (
     <>
       {pane.secretRedacted ? (
@@ -244,6 +245,7 @@ function ChatPaneControlNotices({ p, pane, runtimeView, unavailable, fileDrop, i
         {t('Queued message could not be sent. Try Send now again.')} {pane.queuedMessageError.message}
       </div>}
       <ChatPaneStatusMessages
+        chooseAgent={surface.embed ? undefined : { base }}
         unavailable={unavailable}
         scanningAgents={runtimeView.scanningAgents}
         connectingAgents={runtimeView.connectingAgents}

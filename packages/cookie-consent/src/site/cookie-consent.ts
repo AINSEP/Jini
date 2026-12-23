@@ -14,14 +14,20 @@ export interface SiteConsentSource {
   title: string; message: string; acceptLabel: string; rejectLabel: string; preferencesLabel: string;
   secondaryLinkLabel?: string; secondaryLinkUrl?: string; placement?: string;
   appearance?: object; customCss?: string; bannerMode?: SiteConsentBannerMode;
+  hostChoices?: RenderBannerOptions['hostChoices'];
 }
 
-export interface SiteCookieConsent { banner: RenderBannerConfig; options: Pick<RenderBannerOptions, 'placement' | 'reopen' | 'appearance' | 'customCss'> }
+export interface SiteCookieConsent { banner: RenderBannerConfig; options: Pick<RenderBannerOptions, 'placement' | 'reopen' | 'appearance' | 'customCss' | 'hostChoices'> }
 
 /** The on/off switch still rules: off = no banner. On, the saved mode applies, and an older config
  * without one gets the Jini banner. @complexity O(1). */
 export function siteBannerMode({ config }: { config: Pick<SiteConsentSource, 'enabled' | 'bannerMode'> }, _optional = {}): SiteConsentBannerMode {
   return config.enabled ? config.bannerMode ?? 'jini' : 'off';
+}
+
+/** The second link needs both its label and its address. */
+function secondaryLink({ secondaryLinkLabel, secondaryLinkUrl }: SiteConsentSource) {
+  return secondaryLinkLabel && secondaryLinkUrl ? { secondaryLinkLabel, secondaryLinkUrl } : {};
 }
 
 /** One site config → `renderBanner` input. `policy` is the published policy id (owner
@@ -34,7 +40,7 @@ export function toSiteCookieConsent({ config, policy }: { config: SiteConsentSou
     copy: {
       title: config.title, message: config.message, acceptLabel: config.acceptLabel, rejectLabel: config.rejectLabel,
       preferencesLabel: config.preferencesLabel, privacyPolicyUrl: config.privacyPolicyUrl,
-      ...(config.secondaryLinkLabel && config.secondaryLinkUrl ? { secondaryLinkLabel: config.secondaryLinkLabel, secondaryLinkUrl: config.secondaryLinkUrl } : {}),
+      ...secondaryLink(config),
     },
   };
   const requestedPlacement = config.placement;
@@ -47,6 +53,7 @@ export function toSiteCookieConsent({ config, policy }: { config: SiteConsentSou
       ...(placement ? { placement } : {}),
       ...(config.appearance ? { appearance: config.appearance } : {}),
       ...(config.customCss ? { customCss: config.customCss } : {}),
+      ...(config.hostChoices ? { hostChoices: config.hostChoices } : {}),
     },
   };
 }

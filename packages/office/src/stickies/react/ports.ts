@@ -32,6 +32,8 @@ export type StickySearchUi = StickyReadUi & {
 };
 export type StickyBoardUi = StickyEditorUi & StickySearchUi & {
   navigate: (hash: string) => void;
+  /** `false` hides the To-do conversion for hosts without tasks. */
+  tasksAvailable?: boolean | undefined;
   EmptyState: ComponentType<{ title: string; hint?: string }>;
   WorkspaceConfirmation: ComponentType<{ title: string; body: ReactNode; confirmLabel: string;
     onCancel: () => void; onConfirm: () => Promise<void> }>;

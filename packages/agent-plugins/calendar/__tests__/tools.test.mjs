@@ -76,20 +76,23 @@ test('workspace today, list filter, moves, switches, etag conflicts and deletion
     (await call('list_events', { range: { ...range, end: '2026-04-28T08:00Z' } })).error,
     'INVALID_RANGE'
   );
-  const ref = { eventId: event.id, etag: event.etag };
+  const ref = { eventId: event.id, etag: event.etag, currentTitle: 'Review', currentStart: event.start };
+  assert.equal((await call('delete_event', { ...ref, currentTitle: 'Other' })).error, 'EVENT_MISMATCH');
+  assert.equal((await call('update_event', { ...ref, title: 'x', currentStart: '2026-03-08T10:00:00.000Z' })).error, 'EVENT_MISMATCH');
   const moved = await call('update_event', { ...ref, start: '2026-03-09T10:00' });
   assert.equal(moved.event.end, '2026-03-09T18:00:00.000Z');
   assert.equal((await call('update_event', { ...ref, title: 'stale' })).error, 'CHANGED');
   const changed = await call('update_event', {
     ...ref,
     etag: moved.event.etag,
+    currentStart: moved.event.start,
     start: '2026-03-09',
     end: '2026-03-10',
     allDay: true,
   });
   assert.equal(changed.event.allDay, true);
   assert.equal((await call('delete_event', { eventId: event.id })).error, 'INVALID_INPUT');
-  assert.deepEqual(await call('delete_event', { ...ref, etag: changed.event.etag }), { deleted: true });
+  assert.deepEqual(await call('delete_event', { ...ref, etag: changed.event.etag, currentStart: changed.event.start }), { deleted: true });
   assert.equal((await call('get_event', { eventId: event.id })).error, 'NOT_FOUND');
 });
 
@@ -102,7 +105,7 @@ test('lookup uses original start and removal of recurrence leaves a single maste
   assert.equal((await call('get_event', { eventId, occurrenceStart })).event.originalStart, occurrenceStart);
   assert.equal((await call('list_events')).events.length, 1);
   assert.equal(
-    (await call('update_event', { eventId, etag: event.etag, recurrence: null })).event.recurrence,
+    (await call('update_event', { eventId, etag: event.etag, currentTitle: 'Daily', currentStart: event.start, recurrence: null })).event.recurrence,
     undefined
   );
   assert.deepEqual((await call('list_events')).events, []);
@@ -161,7 +164,8 @@ test('one occurrence can be edited, moved, cancelled and restored without changi
   const recurrence = { timing: { kind: 'daily', time: '09:00' }, timeZone: zone };
   const { event } = await call('create_event', { title: 'Daily', start: '2026-03-01T09:00', recurrence });
   const occurrenceStart = '2026-03-08T16:00:00.000Z';
-  const ref = { eventId: event.id, occurrenceStart, etag: event.etag, scope: 'occurrence' };
+  const ref = { eventId: event.id, occurrenceStart, etag: event.etag, scope: 'occurrence',
+    currentTitle: 'Daily', currentStart: occurrenceStart };
   const edit = { ...ref, title: 'Only today', location: 'Hall', start: '2026-03-08T11:00' };
   for (const input of [edit, ref]) {
     const schema = declaration.tools.find(tool => tool.name === (input.title ? 'calendar_update_event' : 'calendar_delete_event')).inputSchema;
@@ -179,14 +183,15 @@ test('one occurrence can be edited, moved, cancelled and restored without changi
   assert.equal((await call('get_event', { eventId: event.id, occurrenceStart })).event.location, 'Hall');
   assert.equal((await call('get_event', { eventId: event.id, occurrenceStart: '2026-03-09T16:00Z' })).event.title, 'Daily');
   assert.equal((await call('delete_event', ref)).error, 'CHANGED');
-  const current = { ...ref, etag: moved.event.etag };
+  const current = { ...ref, etag: moved.event.etag, currentTitle: 'Only today', currentStart: moved.event.start };
   assert.equal((await call('delete_event', { ...current, scope: 'series' })).error, 'INVALID_INPUT');
   assert.deepEqual(await call('delete_event', current), { deleted: true });
   assert.deepEqual(await call('list_events'), { events: [] });
   const master = (await call('get_event', { eventId: event.id })).event;
   const restored = await context.store.removeException({ id: event.id, etag: master.etag, originalStart: occurrenceStart });
   assert.equal((await call('list_events')).events[0].start, occurrenceStart);
-  assert.deepEqual(await call('delete_event', { eventId: event.id, scope: 'series', etag: restored.etag }), { deleted: true });
+  assert.deepEqual(await call('delete_event', { eventId: event.id, scope: 'series', etag: restored.etag,
+    currentTitle: 'Daily', currentStart: event.start }), { deleted: true });
 });
 
 test('list collects bounded rows before doing one global sort and limit', async t => {
@@ -212,7 +217,7 @@ test('search includes a later occurrence with an edited title even at limit one'
   const recurrence = { timing: { kind: 'hourly', minute: 0 }, timeZone: zone };
   const { event } = await call('create_event', { title: 'Daily', start: '2026-03-08T09:00', recurrence });
   await call('update_event', { eventId: event.id, etag: event.etag, scope: 'occurrence',
-    occurrenceStart: '2026-03-08T20:00Z', title: 'Lunch' });
+    occurrenceStart: '2026-03-08T20:00Z', currentTitle: 'Daily', currentStart: '2026-03-08T20:00:00.000Z', title: 'Lunch' });
   const result = await call('list_events', { query: 'Lunch', limit: 1 });
   assert.deepEqual(result.events.map(row => row.title), ['Lunch']);
 });
@@ -224,19 +229,20 @@ test('all-day tool writes omit the workspace zone even when a timed event change
   const captured = bind({ store: { create: ({ event }) => event }, timeZone: zone });
   assert.deepEqual((await captured('create_event', { ...day, timeZone: zone })).event, day);
   const { event } = await call('create_event', { title: 'Timed', start: '2026-03-08T10:00' });
-  const changed = await call('update_event', { eventId: event.id, etag: event.etag, ...day });
+  const changed = await call('update_event', { eventId: event.id, etag: event.etag, currentTitle: 'Timed', currentStart: event.start, ...day });
   assert.equal(Object.hasOwn(changed.event, 'timeZone'), false);
   assert.equal(Object.hasOwn(await context.store.get({ id: event.id }), 'timeZone'), false);
 });
 
 test('updates look up a zone only for unzoned wall times, including end-only edits', async () => {
   const reads = [];
+  const workshop = { title: 'Workshop', start: '2026-03-08T09:00:00.000Z', etag: '42' };
   const store = {
-    get({ id }) { reads.push(id); return { timeZone: 'Asia/Tokyo' }; },
+    get({ id }) { reads.push(id); return { ...workshop, timeZone: 'Asia/Tokyo' }; },
     update({ event }) { return event; },
   };
   const call = bind({ store, timeZone: zone });
-  const ref = { eventId: 'workshop', etag: '42' };
+  const ref = { eventId: 'workshop', etag: '42', currentTitle: workshop.title, currentStart: workshop.start };
   const end = '2026-03-08T10:00';
   for (const patch of [{ end, timeZone: 'UTC' }, { end: end + 'Z' }, { title: 'Later' }]) {
     assert.deepEqual(await call('update_event', { ...ref, ...patch }), { event: patch });
@@ -244,9 +250,10 @@ test('updates look up a zone only for unzoned wall times, including end-only edi
   for (const patch of [{ start: '2026-03-08' }, { allDay: true }]) {
     assert.deepEqual(await call('update_event', { ...ref, ...patch, timeZone: zone }), { event: patch });
   }
-  assert.deepEqual(reads, []);
+  // Each update reads the event once, to check it is the one named; the zone needs no second read.
+  assert.deepEqual(reads, Array(5).fill(ref.eventId));
   assert.deepEqual(await call('update_event', { ...ref, end }), { event: { end, timeZone: 'Asia/Tokyo' } });
-  assert.deepEqual(reads, [ref.eventId]);
+  assert.deepEqual(reads, Array(6).fill(ref.eventId));
 });
 
 for (const timeZone of ['America/Los_Angeles', 'Asia/Tokyo']) {

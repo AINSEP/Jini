@@ -75,3 +75,23 @@ it('retains sticky window bounds through trash and restore and preserves convert
   expect(notes.get({ id: first.id })).toMatchObject({ body: 'First', links: [{ kind: 'task', id: task.id }] });
   expect(notes.backlinks({ kind: 'task', id: task.id })).toMatchObject([{ id: first.id }]);
 });
+
+it('refuses To-do conversion with a coded error and keeps the sticky when tasks are not connected', () => {
+  const db = openNodeSqlite(':memory:');
+  open.push(db);
+  db.exec(notesSchemaV1);
+  migrateStickies(db);
+  db.exec('CREATE TABLE trash (id TEXT PRIMARY KEY)');
+  const live = (column: string) => `NOT EXISTS (SELECT 1 FROM trash WHERE trash.id = ${column})`;
+  const transaction = ({ work }: { work: () => void }) => withSyncSqliteTransaction({ db, work }, { mode: 'savepoint' });
+  const id = '00000000-0000-4000-8000-000000000001';
+  const notes = createNotes({ storage: createSqliteNotesStorage({ db, live, transaction }), now: () => 1, newId: () => id });
+  const stickies = createStickies({
+    storage: createSqliteStickies({ db, live }), notes, transaction, changed() {}, moveToTrash() {},
+  });
+  stickies.create({ text: 'First', color: 'yellow' });
+  expect(() => stickies.toTodo({ id }, { actor: 'agent' })).toThrow(
+    expect.objectContaining({ code: 'missing-capability', message: 'The host has not connected tasks.' }),
+  );
+  expect(stickies.get(id).text).toBe('First');
+});

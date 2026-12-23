@@ -10,15 +10,18 @@
  * contained while every syscall follows the link out of the root. So each operation also checks
  * the key's parent *physically* (realpath of its nearest existing ancestor against the realpath
  * of the root), and the final component is opened with `O_NOFOLLOW` / `lstat`ed, so a symlink
- * planted as the object itself is refused rather than followed.
+ * planted as the object itself is refused rather than followed. Writes never open it: they link or
+ * rename a finished file over the name.
  */
 import { constants } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
-import { lstat, mkdir, open, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, open, readFile, realpath, rename, rm } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import type { ObjectStore, ObjectStoreProvider, StagedObjectWriter } from '@jini-ai/core/object-store';
 import { providerOk } from '@jini-ai/core/provider-registry';
+
+import { createFileAtomicAsync, writeFileAtomicAsync } from '../fs/atomic-write.js';
 
 /** Node's errno-carrying error, narrowed without a cast at each call site. */
 function errnoCode(error: unknown): string | undefined {
@@ -48,8 +51,16 @@ function contained(required: { readonly rootDir: string; readonly key: string })
 // parent check alone.
 const NOFOLLOW = constants.O_NOFOLLOW;
 const READ_FLAGS = constants.O_RDONLY | NOFOLLOW;
-const WRITE_FLAGS = constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | NOFOLLOW;
 const CREATE_ONLY_FLAGS = constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | NOFOLLOW;
+
+/** A rename would replace a planted symlink silently; keep refusing it as an open with `O_NOFOLLOW` does. */
+async function refuseSymlink({ path }: { readonly path: string }): Promise<void> {
+  const info = await lstat(path).catch((error: unknown) => {
+    if (errnoCode(error) === 'ENOENT') return undefined;
+    throw error;
+  });
+  if (info?.isSymbolicLink()) throw Object.assign(new Error(`object path '${path}' is a symbolic link`), { code: 'ELOOP' });
+}
 
 /**
  * Realpath of `path`, or of its nearest existing ancestor with the missing tail re-appended.
@@ -124,20 +135,13 @@ export function createLocalFsObjectStore(required: { readonly rootDir: string },
     async put({ key, bytes }, options = {}) {
       const path = await pathOf(key);
       await mkdir(dirname(path), { recursive: true });
-      if (!options.ifAbsent) {
-        await writeFile(path, bytes, { flag: WRITE_FLAGS });
-        return { written: true };
-      }
-      // `O_CREAT | O_EXCL` (`"wx"`) makes create-only a kernel-enforced atomic op: of two racing
-      // opens of the same path exactly one succeeds and the other gets `EEXIST`, so there is no
-      // window between "check" and "write" for a concurrent writer to land in.
-      try {
-        await writeFile(path, bytes, { flag: CREATE_ONLY_FLAGS });
-        return { written: true };
-      } catch (error) {
-        if (errnoCode(error) === 'EEXIST') return { written: false };
-        throw error;
-      }
+      // Both writes complete a temporary file first, so a failed one (disk full) neither leaves a
+      // partial object nor destroys the one already there. Create-only stays kernel-enforced: of two
+      // racing writers exactly one gets the key.
+      if (options.ifAbsent) return { written: (await createFileAtomicAsync({ filePath: path, content: bytes })).created };
+      await refuseSymlink({ path });
+      await writeFileAtomicAsync({ filePath: path, content: bytes }, { defaultMode: 0o644, tempPath: () => join(dirname(path), `.${randomUUID()}.tmp`) });
+      return { written: true };
     },
     async get({ key }) {
       try {

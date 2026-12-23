@@ -55,7 +55,9 @@ test('reviewed names require the active bundled digest and an exact endpoint mat
   lifecycle.listInstalledPlugins.mockResolvedValueOnce([stale]);
   expect(await resolveAgentPluginReadOnlyRemoteNames(input)).toEqual(new Set());
   expect(await resolveAgentPluginReadOnlyRemoteNames({ ...input, pluginId: 'p2' })).toEqual(new Set());
-  expect(lifecycle.listInstalledPlugins.mock.calls).toEqual(Array(3).fill([{ workspaceRoot: '/ws/ws-1' }]));
+  const bundled = new Map([['p1', pinned.archiveDigest]]);
+  // p2 has no bundled digest, so it is refused before any listing.
+  expect(lifecycle.listInstalledPlugins.mock.calls).toEqual(Array(3).fill([{ workspaceRoot: '/ws/ws-1' }, { bundled, pluginId: 'p1' }]));
   expect(lifecycle.readInstalledMcpServers.mock.calls).toEqual(Array(2).fill([{ packageRoot: '/pkg/bundled' }]));
 });
 
@@ -71,6 +73,6 @@ test('boot declaration listing reads the first selected copy once per id and mar
 test('an absent installed id returns no declarations without reading another package', async () => {
   const lifecycle = registry();
   expect(await resolveAgentPluginMcpServers({ agentPluginLayout: strictLayout, lifecycle, workspaceId: 'ws-1', pluginId: 'absent' })).toEqual({});
-  expect(lifecycle.listInstalledPlugins.mock.calls).toEqual([[{ workspaceRoot: '/ws/ws-1' }]]);
+  expect(lifecycle.listInstalledPlugins.mock.calls).toEqual([[{ workspaceRoot: '/ws/ws-1' }, { bundled: new Map([['p1', pinned.archiveDigest]]), pluginId: 'absent' }]]);
   expect(lifecycle.readInstalledMcpServers.mock.calls).toEqual([]);
 });

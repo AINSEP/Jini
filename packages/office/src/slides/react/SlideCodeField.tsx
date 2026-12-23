@@ -7,8 +7,8 @@ function format({ html, maxLength }: { html: string; maxLength: number }): strin
 }
 
 /** An HTML source box that shows its markup indented. Only typing changes the saved HTML. */
-export function SlideCodeField({ label, value, maxLength, rows, onChange }: {
-  label: string; value: string; maxLength: number; rows: number; onChange: (html: string) => void;
+export function SlideCodeField({ label, value, maxLength, rows, collapsed = false, onChange }: {
+  label: string; value: string; maxLength: number; rows: number; collapsed?: boolean; onChange: (html: string) => void;
 }) {
   const [text, setText] = useState(() => format({ html: value, maxLength }));
   const known = useRef(value);
@@ -17,11 +17,13 @@ export function SlideCodeField({ label, value, maxLength, rows, onChange }: {
     known.current = value;
     setText(format({ html: value, maxLength }));
   }, [value, maxLength]);
-  return <label>{label}<textarea className="jini-office-slide-code" value={text} maxLength={maxLength} rows={rows} spellCheck={false} wrap="off"
+  const box = <textarea className="jini-office-slide-code" aria-label={label} value={text} maxLength={maxLength} rows={rows} spellCheck={false} wrap="off"
     onBlur={() => setText((current) => format({ html: current, maxLength }))}
     onChange={(event) => {
       known.current = event.currentTarget.value;
       setText(known.current);
       onChange(known.current);
-    }} /></label>;
+    }} />;
+  if (!collapsed) return <label>{label}{box}</label>;
+  return <details className="jini-office-slide-source"><summary>{label}</summary>{box}</details>;
 }

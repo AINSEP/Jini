@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { routeReply } from "@jini-ai/core/contracts/server";
 import type { BlobFence } from "@jini-ai/core/contracts/blob-gc";
 
-import { computeBlobStorageKey, InMemoryBlobStore, MAX_DOCUMENT_BYTES } from "../../../../media/index.js";
+import { computeBlobStorageKey, InMemoryBlobStore, MAX_DOCUMENT_BYTES, MediaDiskSpaceError } from "../../../../media/index.js";
 import { blobGetRoute, type BlobGetRouteDeps } from "../blob-get.js";
 import { blobPutRoute, decodeBlobBytes, type BlobPutRouteDeps } from "../blob-put.js";
 
@@ -108,6 +108,14 @@ function putDeps() {
 const putInput = (body: unknown, sha = SHA) => ({ claimedSha256: sha, rawBody: body });
 
 describe("blobPutRoute", () => {
+  it("answers 507 with the store's own sentence when the disk is full", async () => {
+    const full = new MediaDiskSpaceError({ neededBytes: BYTES.byteLength });
+    const deps = { ...putDeps().deps, blobStore: { putIfAbsent: async () => { throw full; } } };
+    const body = { dataBase64: Buffer.from(BYTES).toString("base64") };
+    expect(await refusalOfAsync(() => blobPutRoute.handle({ input: putInput(body), deps, context: PRINCIPAL, authorize: recordingAuthorize().authorize })))
+      .toEqual({ status: 507, body: { error: full.message, code: "MEDIA_STORAGE_FULL" } });
+  });
+
   it("blob PUT refuses a short or same-length corrupt stored object", async () => {
     for (const corrupt of [BYTES.slice(1), new TextEncoder().encode("HELLO BLOB")]) {
       const { deps, store } = putDeps();

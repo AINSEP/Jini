@@ -275,10 +275,13 @@ async function enterShareDirectory(required: { sink: WalkSink; absDir: string; r
   return true;
 }
 
+// The temporary file of an atomic write (`….<uuid>.tmp`), mid-write or left by a crash: never content.
+const ATOMIC_WRITE_TEMPORARY = /\.[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp$/;
+
 function skippedWalkEntry(required: { sink: WalkSink; relDir: string; name: string }, optional: { excludeTopLevel?: ReadonlySet<string> | undefined }): boolean {
   const { name } = required;
   // Finder writes .DS_Store into any folder it opens; it is junk, never content, so drop it before the share refusal list sees it.
-  if (name === ".DS_Store") return true;
+  if (name === ".DS_Store" || ATOMIC_WRITE_TEMPORARY.test(name)) return true;
   if (required.sink.profile === "share" && required.sink.deps.sharePolicy.excludedSharePath({ path: `${required.relDir}/${name}` }, { notices: required.sink.notices })) return true;
   // A nested credential file is archive content in the share profile; its scan only warns.
   const ignored = IGNORED_NAMES.has(name) && !(required.sink.profile === "share" && name === ".storage-secret.json");

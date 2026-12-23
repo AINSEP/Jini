@@ -88,6 +88,7 @@ export * from './model-discovery-native.js';
 export { getRuntimeModelDiscoveryDeps, defaultModelDiscoveryDeps, parseClaudeInitializeMetadata, parsePiRpcMetadata } from './model-discovery-adapters.js';
 
 export { agentCapabilities, createAgentRuntimeState, defaultRuntimeState, type AgentRuntimeState } from './runtime-state.js';
+export type { CapabilityProbeFailure, CapabilityProbeFailureReporter, CapabilityProbeRetry } from './capability-probe-failure.js';
 
 export * from './native-runtime.js';
 export type { CodexDefOptions, CodexProfileState } from './defs/codex/options.js';
@@ -138,7 +139,7 @@ export * from './model-registry.js';
 export * from './prompt-augmenter.js';
 export { DeleteApprovalError, readDeleteRevision } from './delete-approval.js';
 export type { DeleteTargetKind, ResolvedDeleteTarget, DeleteApprovalProposal, DeleteApprovalDecision,
-  DeleteContext, DeleteApprovalPort, DeleteScope } from './delete-approval.js';
+  DeleteContext, DeleteApprovalPort, DeleteScope, DeleteProposalCall } from './delete-approval.js';
 export { prepareDeleteMessage, createMcpDeleteHook } from './delete-message.js';
 export type { DeleteBinding, DeleteCall, DeleteAction, DeleteExecutor, DeleteOutcome } from './delete-message.js';
 export { createNativeDeleteHook } from './native-delete-hook.js';

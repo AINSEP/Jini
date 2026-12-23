@@ -9,11 +9,12 @@ export type { IconName } from './components/Icon.js';
 export { ChatSettingsDialog } from './components/ChatSettingsDialog.js';
 export { ChatSettingsSegmented } from './components/ChatSettingsSegmented.js';
 export { useChatSettingsDialog } from './components/ChatSettingsDialog.hooks.js';
-export type { ChatAlwaysOnPort, ChatHistoryCompactionPort, ChatPermissionsPort, ChatSettingsSection } from './components/ChatSettingsDialog.hooks.js';
+export type { ChatAlwaysOnPort, ChatHistoryCompactionPort, ChatPermissionsPort, ChatSettingsSection, ChatSettingsTab, ChatStopOnExitPort } from './components/ChatSettingsDialog.hooks.js';
 export { HISTORY_COMPACTION_INFO } from '../core/history-compaction.js';
 // ChatTransport is a framework-free port owned by chat/core. This compatibility re-export
 // preserves existing imports; new hosts should import the port from chat/core directly.
 export type {
+  ChatMessageOrigin,
   ChatTransport,
   DuplicateRunSettlement,
   FeedbackChange,
@@ -25,6 +26,7 @@ export type {
   TurnTerminalEvent,
   UserTextRedaction,
 } from '../core/index.js';
+export { joinMessageOrigins } from '../core/index.js';
 export {
   RendererRegistry,
 } from './artifact-types.js';
@@ -385,7 +387,8 @@ export { cacheAttachmentPreviewSource } from './hooks/attachment-preview-cache.j
 export { readCachedAttachmentBatchId, writeCachedAttachmentBatchId } from './hooks/composer-draft-cache.js';
 
 export { createAssistantChatsClient } from "./hooks/assistant-chats.js";
-export type { AssistantChatsPort, AssistantChatsClientPorts, AssistantChatsClient, UseAssistantChats } from "./hooks/assistant-chats-contracts.js";
+export { pickNewestIdleConversation, type PickConversation } from "./hooks/pick-conversation.js";
+export type { AssistantChatsPort, AssistantChatsClientPorts, AssistantChatsClient, UseAssistantChats, UseAssistantChatsOptions, MessageSaveResult, MessageSaveReport } from "./hooks/assistant-chats-contracts.js";
 
 export { useFabPosition } from "./hooks/fab-position.js";
 export type { FabPositionInput, FabPositionResult } from "./hooks/fab-position.js";

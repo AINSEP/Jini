@@ -20,7 +20,7 @@ import { openSqliteConnection } from '@jini-ai/db/sqlite';
 import { observeNativeSqlite, type NativeSqliteObservability, type SqliteClient, type SqliteDb, type SqliteSyncOpener } from '@jini-ai/core/contracts/storage';
 import { join } from 'node:path';
 import {
-  createAgentRuntimeBindings, createHostedAgentRuntime, type HostedAgentRuntimeOptions, type NativeAgentRuntime,
+  createAgentRuntimeBindings, createHostedAgentRuntime, type CapabilityProbeFailure, type HostedAgentRuntimeOptions, type NativeAgentRuntime,
 } from '@jini-ai/agent-runtime';
 import type { AgentRuntimePort } from '@jini-ai/daemon/ports/agent-runtime';
 import { type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
@@ -47,7 +47,8 @@ import {
   type ToolResultMediaStoreOptions,
 } from '@jini-ai/daemon';
 import { openSqliteEventLog } from '@jini-ai/daemon/store/event-log/sqlite';
-import type { Clock } from '@jini-ai/core/primitives';
+import { createConsoleLogger, type Clock, type Logger } from '@jini-ai/core/primitives';
+import { redactSecrets } from '@jini-ai/core/redaction';
 import type { AgentExecutorRuntimePorts } from '@jini-ai/daemon/ports/runtime';
 
 /** Where a composition's durable state lives. */
@@ -157,12 +158,25 @@ async function closeFailedAcquisition(
   await Promise.allSettled(opened.map(async (log) => log.close?.({})));
 }
 
+/** Say why a CLI's optional flags are off, through the logger the agent executor also uses. */
+function capabilityProbeWarning({ logger = createConsoleLogger({ prefix: '[agent-executor]' }) }: { logger?: Pick<Logger, 'warn'> | undefined }) {
+  return ({ agentId, reason, exitCode, detail, retryAfterMs }: CapabilityProbeFailure): void => {
+    const why = exitCode === undefined ? reason : `${reason} ${exitCode}`;
+    logger.warn({
+      message: redactSecrets({
+        input: `${agentId}: the --help capability probe failed (${why}: ${detail}). Optional CLI flags stay off; a run after ${retryAfterMs / 1000}s probes again.`,
+      }),
+    });
+  };
+}
+
 function createKernelAgentRuntime(
   { options }: { options: CreateJiniKernelBaseOptions },
   _optional: Record<string, never> = {},
 ) {
   const hostOptions = options.agentExecutor ?? {};
   return createHostedAgentRuntime({ env: hostOptions.hostEnv ?? process.env, hostOptions }, {
+    onCapabilityProbeFailure: capabilityProbeWarning(hostOptions),
     // Memory-only composition has no persistent directory to delegate unless the host supplies one.
     appDataDir: options.storage.kind === 'sqlite' ? options.storage.dataDir : undefined,
   });

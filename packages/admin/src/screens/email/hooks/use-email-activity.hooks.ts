@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { EmailApi, MailActivityDetail, MailActivityFilter, MailActivityPage, MailSuppressionEntry, MailSuppressionRemovalPlan } from "../email-api.types.js";
 import { MAIL_CAPTURE_CLEAR_PERMISSION, type MailCaptureClearPlan } from "@jini-ai/core/contracts/mail";
 import type { MailFeedbackSetupReport } from "@jini-ai/core/contracts/site/platform-mail";
-import { errorMessage, isForbidden, type useLoad, type LoadView, type EmailLoadApiError } from "./email-load.hooks.js";
+import { errorMessage, isForbidden, readReason, type useLoad, type LoadView, type EmailLoadApiError } from "./email-load.hooks.js";
 
 /**
  * @file Activity tab state: recent sends (`GET …/mail-activity`, filters + cursor paging + one
@@ -72,6 +72,9 @@ export interface EmailActivityController {
   cancelRemoval: () => void;
   removedNotice: string | null;
   feedback: LoadView<MailFeedbackSetupReport>;
+  /** Re-reads after a failed load of the feedback setup or the open send's details. */
+  reloadFeedback?: (() => void) | undefined;
+  reloadDetail?: (() => void) | undefined;
   capture: CaptureClearFlow;
 }
 
@@ -251,6 +254,14 @@ export function useEmailActivity(
   const [openId, setOpenId] = useState<string | null>(null);
   const [detail, setDetail] = useState<LoadView<MailActivityDetail> | null>(null);
   const detailFor = useRef<string | null>(null);
+  const readDetail = useCallback((id: string) => {
+    setDetail({ kind: "loading" });
+    detailFor.current = id;
+    api.getActivity({ id }).then(
+      (data) => { if (detailFor.current === id) setDetail({ kind: "loaded", data }); },
+      (error: unknown) => { if (detailFor.current === id) setDetail(isForbidden({ error, ApiError }) ? { kind: "forbidden" } : { kind: "error", message: readReason({ error, ApiError }) }); },
+    );
+  }, [api]);
   const toggleDetail = useCallback((id: string) => {
     if (openId === id) {
       setOpenId(null);
@@ -258,13 +269,9 @@ export function useEmailActivity(
       return;
     }
     setOpenId(id);
-    setDetail({ kind: "loading" });
-    detailFor.current = id;
-    api.getActivity({ id }).then(
-      (data) => { if (detailFor.current === id) setDetail({ kind: "loaded", data }); },
-      (error: unknown) => { if (detailFor.current === id) setDetail(isForbidden({ error, ApiError }) ? { kind: "forbidden" } : { kind: "error", message: errorMessage({ error, ApiError }) }); },
-    );
-  }, [api, openId]);
+    readDetail(id);
+  }, [openId, readDetail]);
+  const reloadDetail = useCallback(() => { if (openId) readDetail(openId); }, [openId, readDetail]);
 
   const [search, setSearch] = useState("");
   const settledSearch = useDebounced({ value: search.trim(), ms: debounceMs });
@@ -273,11 +280,11 @@ export function useEmailActivity(
 
   const { removal, startRemoval, setRemovalReason, continueRemoval, cancelRemoval, removedNotice } = useRemovalFlow({ api, reloadSuppressions: suppressions.reload, ApiError });
 
-  const { view: feedback } = useLoadHook({ ApiError, load: useCallback(() => api.readFeedback(), [api]) });
+  const { view: feedback, reload: reloadFeedback } = useLoadHook({ ApiError, load: useCallback(() => api.readFeedback(), [api]) });
   const capture = useCaptureClearFlowHook({ api, permissions: optional.permissions, ApiError }, { onCleared: activity.reload });
 
   return {
     filter, setFilter, activity, openId, detail, toggleDetail, search, setSearch, suppressions,
-    removal, startRemoval, setRemovalReason, continueRemoval, cancelRemoval, removedNotice, feedback, capture,
+    removal, startRemoval, setRemovalReason, continueRemoval, cancelRemoval, removedNotice, feedback, capture, reloadFeedback, reloadDetail,
   };
 }

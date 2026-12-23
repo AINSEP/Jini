@@ -13,12 +13,14 @@ import type { Logger } from '@jini-ai/core/primitives';
  * picker" or "session mode" is.
  */
 import { FolderChips } from './FolderChips.js';
+import { isPersonEvent } from '../util/person-event.js';
 import {
   useId,
   type ChangeEvent,
   type CSSProperties,
   type ReactNode,
   type RefObject,
+  useRef,
 } from 'react';
 import { RemixIcon, useAgentHandle } from '@jini-ai/ui';
 import { agentHandleProps, agentHandleSegment } from '@jini-ai/core/agent-handles';
@@ -51,6 +53,8 @@ export interface ComposerProps {
   attachmentPicker?: {
     onFiles: (files: File[]) => void | Promise<void>;
     accept?: string;
+    /** What can be attached: the attach control's tooltip and accessible description. */
+    description?: string;
     uploading?: boolean;
   };
   /**
@@ -153,7 +157,7 @@ function ComposerInput({ base, composer, disabled, placeholder, view, t }: {
         placeholder={placeholder ?? t('Send a message…')}
         disabled={disabled}
         onChange={(e) => {
-          composer.setDraft(e.target.value);
+          writeFieldDraft({ composer, event: e });
           setSlashActiveIndex(0);
           setDismissedSlashDraft(null);
         }}
@@ -201,6 +205,14 @@ function ComposerFooterLeading({ base, attachmentPicker, disabled, view, t, work
           onPickWorkingDirectory={onPickWorkingDirectory} disabled={disabled} open={workdirOpen} draft={workdirDraft} position={pickerMenuPosition}
           onToggle={toggleWorkdir} onDraftChange={setWorkdirDraft} onConfirm={confirmWorkdir} onClose={() => setWorkdirOpen(false)} t={t} />
   </>;
+}
+
+/** Scripted input, and undo or redo (which can bring code's text back), lose the composer origin. */
+function writeFieldDraft({ composer, event }: { composer: UseComposerResult; event: ChangeEvent<HTMLTextAreaElement> }): void {
+  const native = event.nativeEvent as Event & { inputType?: string };
+  const typed = isPersonEvent({ event: native }) && !native.inputType?.startsWith('history');
+  const write = (typed && composer.typeDraft) || composer.setDraft;
+  write(event.target.value);
 }
 
 function ComposerFooterTrailing({ base, view, t, composer, running, disabled, sendDisabled, onSend, onCancel, sendDisabledReason, sendDisabledReasonId, report }: {
@@ -254,6 +266,16 @@ function ComposerAttachmentRow({ base, composer, attachmentPicker }: {
   );
 }
 
+function AttachIcon({ uploading }: { uploading: boolean | undefined }) {
+  return (
+    <RemixIcon
+      name={uploading ? 'refresh-line' : 'add-line'}
+      size={20}
+      {...(uploading ? { className: 'jini-composer-spinner' } : {})}
+    />
+  );
+}
+
 /** The plain paperclip, shown only when there is no "+" discovery menu to carry attaching instead. */
 function ComposerAttachButton({ base, attachmentPicker, hidden, disabled, inputRef, onChange, t }: {
   base: string | undefined;
@@ -265,8 +287,9 @@ function ComposerAttachButton({ base, attachmentPicker, hidden, disabled, inputR
   t: Translate;
 }) {
   const inputId = useId();
+  const descriptionId = useId();
   if (!attachmentPicker || hidden) return null;
-  const uploading = attachmentPicker.uploading;
+  const { uploading, description } = attachmentPicker;
   const label = t(uploading ? 'Attaching files…' : 'Attach files');
   return (
     <div className="jini-composer-attachment-picker">
@@ -288,16 +311,14 @@ function ComposerAttachButton({ base, attachmentPicker, hidden, disabled, inputR
         className="jini-composer-attach"
         disabled={disabled || uploading}
         aria-controls={inputId}
+        aria-describedby={description ? descriptionId : undefined}
         onClick={() => inputRef.current?.click()}
-        title={label}
+        title={(!uploading && description) || label}
         aria-label={label}
       >
-        <RemixIcon
-          name={uploading ? 'refresh-line' : 'add-line'}
-          size={20}
-          {...(uploading ? { className: 'jini-composer-spinner' } : {})}
-        />
+        <AttachIcon uploading={uploading} />
       </button>
+      {description ? <span id={descriptionId} className="jini-composer-attach-description">{description}</span> : null}
     </div>
   );
 }
@@ -317,10 +338,14 @@ function ComposerWorkdirControl({ base, workingDirectory, onChangeWorkingDirecto
   onClose: () => void;
   t: Translate;
 }) {
+  const triggerRef = useRef<HTMLButtonElement>(null);
   if (!onChangeWorkingDirectory && !onPickWorkingDirectory) return null;
+  // The popover holds focus, so closing it hands focus back rather than dropping it on the page body.
+  const thenFocusTrigger = (action: () => void) => () => { action(); triggerRef.current?.focus(); };
   return (
     <div className="jini-composer-workdir" data-testid="composer-workdir">
       <button
+        ref={triggerRef}
         type="button"
         className="jini-composer-attach"
         {...agentHandleProps({}, { base, action: 'workdir', role: 'button', label: t('Set working directory') })}
@@ -338,7 +363,7 @@ function ComposerWorkdirControl({ base, workingDirectory, onChangeWorkingDirecto
         <RemixIcon name="folder-line" size={20} />
       </button>
       {!onPickWorkingDirectory && open ? <ComposerWorkdirPopover base={base} draft={draft} position={position}
-        onDraftChange={onDraftChange} onConfirm={onConfirm} onClose={onClose} t={t} /> : null}
+        onDraftChange={onDraftChange} onConfirm={thenFocusTrigger(onConfirm)} onClose={thenFocusTrigger(onClose)} t={t} /> : null}
     </div>
   );
 }

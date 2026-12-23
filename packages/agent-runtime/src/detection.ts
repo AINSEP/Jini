@@ -608,6 +608,10 @@ function sortedEnv(env: NodeJS.ProcessEnv) {
   return Object.entries(env).sort(([a], [b]) => a.localeCompare(b));
 }
 
+function shareCapabilityProbeReporter({ from, to }: { from: AgentRuntimeState; to: AgentRuntimeState }): void {
+  if (from.onCapabilityProbeFailure) to.onCapabilityProbeFailure = from.onCapabilityProbeFailure;
+}
+
 function policyProbeOptions({ def, configuredEnv, options }: {
   def: RuntimeAgentDef; configuredEnv: Record<string, string>; options: DetectionOptions;
 }, policy: NativeDiscoveryPolicy): DetectionOptions {
@@ -626,6 +630,7 @@ function policyProbeOptions({ def, configuredEnv, options }: {
   const state = scopes.get(key) ?? createAgentRuntimeState({});
   scopes.set(key, state);
   Object.assign(state.executable.envNames, host.executable.envNames);
+  shareCapabilityProbeReporter({ from: host, to: state });
   return {
     ...options, state, deps: { ...options.deps, cache: state.modelCatalog },
     discoveryPolicy: { admitAgent: () => true, allowProbe: ({ stage }) => allowed.includes(stage), missingVersion: () => missingVersion,

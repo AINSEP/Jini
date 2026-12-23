@@ -37,6 +37,9 @@ test('mounts the optional TipTap editor and applies revision-checked formatted u
   } finally {
     editor.destroy();
     await new Promise(resolve => window.requestAnimationFrame(resolve));
+    // React finishes unmounting in a later immediate, which still reads the globals removed below.
+    await new Promise(resolve => setTimeout(resolve));
+    await new Promise(resolve => setImmediate(resolve));
     window.close();
   }
 });

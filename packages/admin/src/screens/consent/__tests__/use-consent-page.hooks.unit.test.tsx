@@ -261,7 +261,7 @@ describe('useConsentReadiness', () => {
     const readiness = vi.fn(() => Promise.resolve(ready));
     const port = fakeConsentPort({ readiness });
     const { result, rerender } = renderHook(({ refresh }) => useConsentReadiness({ port, refresh, t, errors: consentErrors }), { initialProps: { refresh: '0:' } });
-    await waitFor(() => expect(result.current).toEqual({ readiness: ready, error: null }));
+    await waitFor(() => expect(result.current).toEqual({ readiness: ready, error: null, reload: expect.any(Function) }));
     rerender({ refresh: '1:' });
     await waitFor(() => expect(readiness).toHaveBeenCalledTimes(2));
   });
@@ -269,7 +269,7 @@ describe('useConsentReadiness', () => {
   it('reports a failed check', async () => {
     const port = fakeConsentPort({ readiness: () => Promise.reject(new RequestFailure({ message: '', status: 503 })) });
     const { result } = renderHook(() => useConsentReadiness({ port, refresh: '', t, errors: consentErrors }));
-    await waitFor(() => expect(result.current).toEqual({ readiness: null, error: "Couldn't check readiness." }));
+    await waitFor(() => expect(result.current).toEqual({ readiness: null, error: "Couldn't check readiness.", reload: expect.any(Function) }));
   });
 
   it('ignores a check that settles after unmount', async () => {
@@ -333,7 +333,7 @@ it('discards an old readiness rejection after a newer refresh succeeds', async (
   rerender({ refresh: '2:d2' });
   await waitFor(() => expect(result.current.readiness?.enabled).toBe(true));
   await act(async () => { first.reject(new Error('Old check failed')); });
-  expect(result.current).toEqual({ readiness: { ...next, enabled: true }, error: null });
+  expect(result.current).toEqual({ readiness: { ...next, enabled: true }, error: null, reload: expect.any(Function) });
 });
 
 it('reports the published revision as live even when the draft changes while Publish is pending', async () => {

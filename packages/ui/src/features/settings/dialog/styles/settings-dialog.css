@@ -4193,6 +4193,18 @@ button.jini-connector-action.is-loading { cursor: wait; }
   border-radius: var(--jini-radius-sm);
 }
 
+.jini-ui-source-config-field input::placeholder,
+.jini-ui-source-config-field textarea::placeholder {
+  color: var(--jini-text-muted);
+  opacity: 1;
+}
+
+.jini-source-config-field-row > .jini-secret--multiline,
+.jini-source-config-field-row > textarea {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .jini-ui-source-config-field textarea {
   min-height: 64px;
   resize: vertical;
@@ -4375,6 +4387,7 @@ button.jini-connector-action.is-loading { cursor: wait; }
 
 .jini-ui-source-config-item-card-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
@@ -4386,9 +4399,11 @@ button.jini-connector-action.is-loading { cursor: wait; }
 
 .jini-source-config-item-card-summary {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  flex: 1 1 auto;
+  /* A basis, so on a narrow screen the actions wrap instead of squeezing the name to nothing. */
+  flex: 1 1 12rem;
   min-width: 0;
   padding: 0;
   font: inherit;

@@ -57,6 +57,7 @@ export { turnUsage, conversationUsage, replySegments, isReplyBoundary, MID_RUN_U
 export { formatUsageCost } from './usage-format.js';
 
 export * from './accepted-input.js';
+export { joinMessageOrigins, type ChatMessageOrigin } from './message-origin.js';
 export * from './question-answer.js';
 
 export { checkpointIntervalMs, checkpointProgress } from './checkpoint-interval.js';

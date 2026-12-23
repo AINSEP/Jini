@@ -16,6 +16,8 @@ import { errorMessage, useLoad, type LoadView, type EmailLoadApiError } from "./
 type PreviewMode = "admin" | "sent";
 
 export interface EmailTemplateEditorController {
+  /** Re-reads after a failed load; the box's Try again. */
+  reload?: (() => unknown) | undefined;
   view: LoadView<EmailTemplateDetail>;
   html: string;
   setHtml: (html: string) => void;
@@ -59,7 +61,7 @@ export function useEmailTemplateEditor(
   optional: { debounceMs?: number } = {},
 ): EmailTemplateEditorController {
   const {
-    api, ApiError, debounceMs, view, setData, detail, html, setHtml, values, setValues, mode, setMode, preview, setPreview, saving, setSaving, saveError, setSaveError,
+    api, ApiError, debounceMs, view, setData, reload, detail, html, setHtml, values, setValues, mode, setMode, preview, setPreview, saving, setSaving, saveError, setSaveError,
     savedAt, setSavedAt, name, setName, renameError, setRenameError, loadedId,
   } = useEmailTemplateWorkingCopy({ required, optional });
   useEmailTemplatePreview({ loadedId, html, setPreview, api, ApiError, values, mode, debounceMs });
@@ -73,7 +75,7 @@ export function useEmailTemplateEditor(
   const { save, commitName } = useEmailTemplateWrites({ detail, saving, dirty, setSaving, setSaveError, api, ApiError, html, setData, setHtml, setSavedAt, name, setName, setRenameError });
 
   return {
-    view, html, setHtml, dirty, values, setValue, fieldNames, mode, setMode, preview, saving, saveError, savedAt, save, name, setName, commitName, renameError,
+    view, reload, html, setHtml, dirty, values, setValue, fieldNames, mode, setMode, preview, saving, saveError, savedAt, save, name, setName, commitName, renameError,
   };
 }
 
@@ -154,7 +156,7 @@ function useEmailTemplateWorkingCopy(
 ) {
   const { api, id, ApiError } = required;
   const debounceMs = optional.debounceMs ?? 400;
-  const { view, setData } = useLoad({ ApiError, load: useCallback(() => api.getTemplate({ id }), [api, id]) });
+  const { view, setData, reload } = useLoad({ ApiError, load: useCallback(() => api.getTemplate({ id }), [api, id]) });
   const detail = view.kind === "loaded" ? view.data : null;
   const [html, setHtml] = useState("");
   const [values, setValues] = useState<Record<string, string>>({});
@@ -181,7 +183,7 @@ function useEmailTemplateWorkingCopy(
     // Keyed on the id on purpose: a save's refreshed detail must not replace the working copy.
   }, [detail, loadedId]);
   return {
-    api, ApiError, debounceMs, view, setData, detail, html, setHtml, values, setValues, mode, setMode, preview, setPreview, saving, setSaving, saveError, setSaveError,
+    api, ApiError, debounceMs, view, setData, reload, detail, html, setHtml, values, setValues, mode, setMode, preview, setPreview, saving, setSaving, saveError, setSaveError,
     savedAt, setSavedAt, name, setName, renameError, setRenameError, loadedId,
   };
 }

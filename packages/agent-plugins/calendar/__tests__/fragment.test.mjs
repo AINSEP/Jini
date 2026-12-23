@@ -319,6 +319,8 @@ test('the month grid marks both adjacent months as outside, including today', ()
     '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06',
   ]);
   assert.equal(fragment.querySelector('[data-today="true"]').dataset.outside, 'true');
+  assert.equal(fragment.querySelector('[data-day="2026-10-31"] strong').textContent, '31 Oct');
+  assert.equal(fragment.querySelector('[data-day="2026-11-21"] strong').textContent, '21');
 });
 
 test('week start defaults to the display locale or navigator language', (t) => {
@@ -357,4 +359,20 @@ test('week start falls back to Sunday in the US and Monday elsewhere without Int
   assert.equal(localeWeekStart('en-GB'), 1);
   assert.equal(localeWeekStart('de-DE'), 1);
   assert.equal(localeWeekStart('en-u-ca-gregory'), 1);
+});
+
+test('day and week views place events on an hour axis, month cells fold extras and view names follow the locale', () => {
+  const events = [9, 11, 13].map((hour) => ({
+    id: String(hour), title: 'Sync', start: `2026-03-08T${hour + 7}:30:00Z`, end: `2026-03-08T${hour + 8}:00:00Z`, allDay: false,
+  }));
+  const render = (options) => JSDOM.fragment(renderCalendarFragment({ today, timeZone, locale: 'de-DE', events, ...options }));
+  const week = render({ view: 'week', weekStart: 0, viewLabels: { list: 'Liste' } });
+  assert.equal(week.querySelectorAll('.jini-calendar__axis .jini-calendar__tick').length, 24);
+  assert.deepEqual([...week.querySelectorAll('.jini-calendar__event')].map(chip => chip.closest('[data-hour]').dataset.hour),
+    ['9', '11', '13']);
+  assert.deepEqual([...week.querySelectorAll('option')].map(option => option.textContent), ['Tag', 'Woche', 'Monat', 'Liste']);
+  const month = render({ view: 'month' });
+  const cell = month.querySelector('[data-day="2026-03-08"]');
+  assert.equal(cell.querySelectorAll('.jini-calendar__event').length, 2);
+  assert.equal(cell.querySelector('[data-action="day"]').textContent, '+1 more');
 });

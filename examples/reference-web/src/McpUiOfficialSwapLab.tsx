@@ -75,7 +75,7 @@ export function McpUiOfficialSwapLab() {
   });
 
   return (
-    <div style={{ padding: 24, fontFamily: 'sans-serif', display: 'grid', gap: 32, gridTemplateColumns: '1fr 1fr' }}>
+    <div style={{ padding: 24, fontFamily: 'sans-serif', display: 'grid', gap: 32, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))', overflowWrap: 'anywhere' }}>
       <section>
         <h2>content_post_delete (confirmation)</h2>
         <McpUiHost

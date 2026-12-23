@@ -31,6 +31,8 @@ export interface MessageListProps extends Pick<MessageRowProps, 'projectFileName
   questionFormSubmittedAnswersByMessageId?: Record<string, Record<string, string | string[]>>;
   onQuestionFormSubmit?: (messageId: string, text: string, answers: Record<string, string | string[]>) => void;
   approvalCardsByMessageId?: Readonly<Record<string, NonNullable<MessageRowProps['approvalCards']>>>;
+  /** Host text shown under the named user messages, keyed by message id. Remove a key to clear it. */
+  messageNotices?: Readonly<Record<string, string>> | undefined;
   /**
    * MOVE: Pending inputs render as the newest transcript entries, never persisted ChatMessages.
    * Their accepted ids identify cancellations; the singular prop remains a host compatibility seam.
@@ -44,6 +46,17 @@ export interface MessageListProps extends Pick<MessageRowProps, 'projectFileName
 type TranscriptRowProps = Omit<MessageListProps, 'messages' | 'isStreaming' | 'scrollIntent' | 'onScrolled'
   | 'pendingPrompt' | 'pendingPrompts' | 'onContinueRun' | 'useTHook' | 'useAttachmentGalleryHook'>;
 
+function questionFormProps({ messageId, submittedAnswers, onSubmit }: {
+  messageId: string;
+  submittedAnswers: Record<string, string | string[]> | undefined;
+  onSubmit: MessageListProps['onQuestionFormSubmit'];
+}) {
+  return {
+    ...(submittedAnswers !== undefined ? { questionFormSubmittedAnswers: submittedAnswers } : {}),
+    ...(onSubmit !== undefined ? { onQuestionFormSubmit: (text: string, answers: Record<string, string | string[]>) => onSubmit(messageId, text, answers) } : {}),
+  };
+}
+
 function renderMessageRow(
   { message, isLast, isStreaming, usageSummary, sending, showAccessNotice }: {
     message: ChatMessage;
@@ -53,7 +66,7 @@ function renderMessageRow(
     isStreaming: boolean;
     usageSummary: ChatUsageSummary | undefined;
   },
-  { activeQuestionFormMessageId, questionFormSubmittedAnswersByMessageId, onQuestionFormSubmit, approvalCardsByMessageId, ...rowProps }: TranscriptRowProps = {},
+  { activeQuestionFormMessageId, questionFormSubmittedAnswersByMessageId, onQuestionFormSubmit, approvalCardsByMessageId, messageNotices, ...rowProps }: TranscriptRowProps = {},
 ) {
   const runStreaming = isLast && isStreaming && !isTerminalRunStatus({ status: message.runStatus });
   const approvalCards = approvalCardsByMessageId?.[message.id];
@@ -64,14 +77,14 @@ function renderMessageRow(
       // MessageRow owns the display defaults; forward host overrides without duplicating them here.
       {...rowProps}
       {...(approvalCards ? { approvalCards } : {})}
+      notice={messageNotices?.[message.id]}
       showAccessNotice={showAccessNotice}
       {...(usageSummary === undefined ? {} : { usageSummary })}
       runStreaming={runStreaming}
       runSending={sending}
       runSucceeded={message.runStatus === 'succeeded'}
       questionFormInteractive={message.id === activeQuestionFormMessageId}
-      {...(questionFormSubmittedAnswersByMessageId?.[message.id] !== undefined ? { questionFormSubmittedAnswers: questionFormSubmittedAnswersByMessageId[message.id] } : {})}
-      {...(onQuestionFormSubmit !== undefined ? { onQuestionFormSubmit: (text: string, answers: Record<string, string | string[]>) => onQuestionFormSubmit(message.id, text, answers) } : {})}
+      {...questionFormProps({ messageId: message.id, submittedAnswers: questionFormSubmittedAnswersByMessageId?.[message.id], onSubmit: onQuestionFormSubmit })}
     />
   );
 }

@@ -6,6 +6,7 @@ import { expect, test, vi } from 'vitest';
 import { createNodePdf } from '../src/pdf/adapters/node.js';
 import type { DocumentLibrary, LibraryItem } from '../src/pdf/core/library-ports.js';
 import { createPdfLibrary } from '../src/pdf/core/pdf-library.js';
+import { planSigningBatch } from '../src/pdf/signing/signing-fields.js';
 import { createPdfSigning } from '../src/pdf/signing/signing.js';
 import { signingStore } from '../src/pdf/signing/signing-store.js';
 import { runPdfCommand, type PdfCommandDefinition } from '../src/pdf/tools/command.js';
@@ -143,5 +144,28 @@ test('a signing revision change during publication rolls back the copy and audit
     const retry = await run('pdf.fill_and_sign', { id, revision: 2 });
     expect(retry.output).toMatchObject({ revision: 3, signedCopy: { signed: true } });
     expect(db.prepare('SELECT * FROM pdf_signing_audit').all()).toHaveLength(1);
+  } finally { db.close(); }
+});
+
+test('a batch dates only the owner\'s own Date signed boxes', () => {
+  const empty = { revision: 1, signer: null, fields: [], appearances: {} };
+  const saved = { kind: 'type', name: 'Sam Rivera', initials: 'SR', font: 'Allura' } as const;
+  const at = '2026-12-22T12:00:00.000Z';
+  const date = { ...position, kind: 'date' } as const;
+  const { draft } = planSigningBatch(empty, saved, { placements: [date, { ...date, signer: 'Alex Tenant' }, { ...date, label: 'Date of birth' }] }, at);
+  expect(draft.fields.map(({ value }) => Boolean(value))).toEqual([true, false, false]);
+  expect(() => planSigningBatch(empty, saved, { placements: [{ ...date, signer: 'Alex Tenant', initialValue: '2026-12-22' }] }, at))
+    .toThrow('Only the owner');
+  const other = { ...empty, fields: [{ ...date, signer: 'Alex Tenant', id: 'field-1' }] };
+  expect(() => planSigningBatch(other, saved, { values: [{ fieldId: 'field-1', value: '2026-12-22' }] }, at)).toThrow('Only the owner');
+});
+
+test('signature detection lists 200 suggestions and counts the rest', async () => {
+  const { db, signing, run } = await fixture();
+  try {
+    vi.spyOn(signing, 'detect').mockResolvedValue(Array.from({ length: 205 }, () => ({ ...position, kind: 'signature' as const, source: 'text' as const, label: 'Signature' })));
+    const { output } = await run('pdf.detect_sign_fields', { id });
+    expect(output).toMatchObject({ omittedSuggestions: 5 });
+    expect((output as { suggestions: unknown[] }).suggestions).toHaveLength(200);
   } finally { db.close(); }
 });

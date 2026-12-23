@@ -1,14 +1,16 @@
-/** Admin-only declaration diagnostics. Sampled HTML is inspected, never converted or returned rewritten. */
+/** Admin-only declaration diagnostics. Sampled HTML is inspected, never converted or returned rewritten.
+ * Holding pasted tracker tags is a separate helper the host calls itself (`hold-trackers.ts`). */
 import type { BannerMode, DeclaredScript } from '../contract.js';
 import { consentCategoryRows } from '../contracts/policy.js';
 import { scriptsDeliveredWhenConsentOff, validateScripts } from '../contracts/scripts.js';
+import { trackerHold, type HostChoices } from '../contracts/trackers.js';
 import { parse, type DefaultTreeAdapterMap } from 'parse5';
 import type { ConsentProblem } from '@jini-ai/core/contracts/site/core-consent-refusal';
 
 type Node = DefaultTreeAdapterMap['childNode'];
-export interface ConsentWarning extends ConsentProblem { source?: string | null; tag?: string; attributes?: string[] }
+export interface ConsentWarning extends ConsentProblem { source?: string | null; tag?: string; attributes?: string[]; host?: string }
 export interface ConsentDeclarationEvidence { scripts: unknown; runtimeSlot: boolean; problems?: readonly (string | ConsentProblem)[] }
-type ConsentDeclarationPolicy = { bannerMode?: BannerMode; heldWhenConsentOff?: boolean | undefined };
+type ConsentDeclarationPolicy = { bannerMode?: BannerMode; heldWhenConsentOff?: boolean | undefined; hostChoices?: HostChoices | undefined };
 const LIMIT = 200;
 
 /** Diagnostics never disclose URL credentials, query values, fragments or inline code. */
@@ -70,22 +72,36 @@ function heldScriptWarning({ src, consent }: DeclaredScript, _optional = {}): Co
     message: `${label} is held because the consent banner is off. Turn the banner on, mark the script necessary only if it is essential, or set heldWhenConsentOff: false to deliver it without consent.` };
 }
 
-function declarationInventory({ scripts, available, bannerMode, heldWhenConsentOff }: {
+/** A paused tracker has its own code so the host can offer Keep. A removed one is already decided. */
+function heldWarning(script: DeclaredScript, choices: HostChoices | undefined): ConsentWarning | null {
+  const hold = trackerHold({ src: script.src }, { choices });
+  if (!hold) return heldScriptWarning(script);
+  if (hold.category === '') return null;
+  return { code: 'KNOWN_TRACKER_PAUSED', source: script.src, host: hold.tracker.host,
+    message: 'Tracking is paused until you choose Keep or turn the banner on.' };
+}
+
+function declaredSource(script: DeclaredScript): string {
+  const src = sourceLabel({ value: script.src });
+  if (src === null) throw new Error('Consent readiness has a declaration with no source');
+  return src;
+}
+
+function declarationInventory({ scripts, available, bannerMode, heldWhenConsentOff, hostChoices }: {
   scripts: readonly DeclaredScript[]; available: number;
 } & ConsentDeclarationPolicy, _optional = {}) {
-  const delivered = bannerMode === 'off' ? new Set(scriptsDeliveredWhenConsentOff({ scripts, config: { heldWhenConsentOff } })) : undefined;
+  const delivered = bannerMode === 'off' ? new Set(scriptsDeliveredWhenConsentOff({ scripts, config: { heldWhenConsentOff, hostChoices } })) : undefined;
   const declarations: DeclaredScript[] = [];
   const warnings: ConsentWarning[] = [];
   for (const script of scripts) {
-    const held = delivered?.has(script) === false;
-    const entries = held ? 2 : 1;
+    const warning = delivered?.has(script) === false ? heldWarning(script, hostChoices) : null;
+    const entries = warning ? 2 : 1;
     if (entries > available) break;
     available -= entries;
-    const src = sourceLabel({ value: script.src });
-    if (src === null) throw new Error('Consent readiness has a declaration with no source');
+    const src = declaredSource(script);
     const declaration = { ...script, src };
     declarations.push(declaration);
-    if (held) warnings.push(heldScriptWarning(declaration));
+    if (warning) warnings.push({ ...warning, source: src });
   }
   return { declarations, warnings, available, truncated: declarations.length < scripts.length };
 }

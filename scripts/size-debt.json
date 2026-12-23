@@ -32,7 +32,7 @@
     "function": "useRuntimeDropUp",
     "line": 80,
     "rule": "max-lines-per-function",
-    "value": 98
+    "value": 95
   },
   {
     "file": "packages/chat/src/react/hooks/fab-position.ts",

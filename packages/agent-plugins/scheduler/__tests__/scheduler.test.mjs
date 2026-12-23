@@ -87,7 +87,7 @@ test('plugin loading accepts all scheduler descriptors', async () => {
   assert.equal(result.ok, true, result.reason);
   assert.deepEqual(result.descriptors.map(tool => tool.name), [
     'scheduler_context', 'scheduler_create', 'scheduler_list', 'scheduler_history',
-    'scheduler_update', 'scheduler_pause', 'scheduler_resume', 'scheduler_cancel',
+    'scheduler_update', 'scheduler_pause', 'scheduler_resume', 'scheduler_cancel', 'scheduler_delete',
   ]);
 });
 
@@ -117,7 +117,7 @@ test('every declared tool runs its scheduler operation, and writes name what the
   });
   const draft = { name: 'Morning brief', schedule: row.schedule, job: { kind: 'reminder', input: { text: 'Brief' } } };
   const inputs = { context: {}, create: draft, list: {}, history: {}, update: { id: 'job', patch: { name: 'Brief' } },
-    pause: { id: 'job' }, resume: { id: 'job' }, cancel: { id: 'job' } };
+    pause: { id: 'job' }, resume: { id: 'job' }, cancel: { id: 'job', runId: 'run' }, delete: { id: 'job' } };
   assert.deepEqual(tools.map(tool => tool.name), Object.keys(inputs).map(key => `scheduler_${key}`));
   for (const { name, module, effect } of tools) {
     const key = name.slice('scheduler_'.length);
@@ -126,7 +126,7 @@ test('every declared tool runs its scheduler operation, and writes name what the
     const result = await tool.invoke({ input: inputs[key] });
     // `context` reports the registered job types; every other tool passes its input straight through.
     if (key === 'context') assert.deepEqual(result.handlers, { method: 'handlers' });
-    else assert.deepEqual(calls, [[key, inputs[key]]]);
+    else assert.deepEqual(calls, [[key === 'delete' ? 'cancel' : key, inputs[key]]]);
     assert.equal(typeof tool.describeAffectedResources, effect === 'read' ? 'undefined' : 'function', name);
     if (effect === 'read') continue;
     const expected = key === 'update' ? 'Brief' : 'Morning brief';
@@ -137,4 +137,13 @@ test('every declared tool runs its scheduler operation, and writes name what the
 test('a tool without a workspace scheduler says so', async () => {
   const list = (await import('../tools/list.mjs')).default;
   assert.equal((await list.invoke({ input: {} })).error, 'SCHEDULER_UNAVAILABLE');
+});
+
+test('only deleting is destructive, and stopping a run cannot delete a schedule', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { tools } = JSON.parse(await readFile(new URL('../jini-agent-tools.json', import.meta.url), 'utf8'));
+  assert.deepEqual(tools.filter(tool => tool.effect === 'destructive').map(tool => tool.name), ['scheduler_delete']);
+  const cancel = (await import('../tools/cancel.mjs')).default;
+  const tool = cancel.withWorkspace({ scheduler: { cancel: assert.fail } });
+  assert.equal((await tool.invoke({ input: { id: 'job' } })).error, 'ROUTINE_RUN_ID_REQUIRED');
 });

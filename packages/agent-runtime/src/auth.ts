@@ -110,6 +110,13 @@ const AGENT_RATE_FAILURE_RE = new RegExp(
   'i',
 );
 
+// A spent plan limit, as CLIs word it: "You've hit your limit", "hit your 5-hour limit",
+// "reached your weekly limit". The words after "limit" are restricted so that ordinary text
+// ("hit your limit switch") does not match; punctuation and the end of a line always pass.
+// A context or recursion limit is not a plan limit.
+const AGENT_SPENT_LIMIT_RE =
+  /\b(?:hit|reached)[ \t]+your[ \t]+(?:(?!(?:context|recursion)\b)[\w-]+[ \t]+){0,2}limit\b(?!-)(?![ \t]+(?!(?:resets?|for|on|until|today|and|so|in|at|please|try)\b)\w)/i;
+
 // Upstream model/provider problems: overloaded, 5xx, temporarily unavailable.
 const AGENT_UPSTREAM_FAILURE_RE = new RegExp(
   `(\\b(overloaded(?:_error)?|service (?:is )?(?:temporarily )?unavailable|bad gateway|gateway timeout|internal server error|upstream (?:error|unavailable)|provider (?:error|unavailable)|temporarily unavailable|model is currently overloaded|5xx)\\b|${STATUS_CTX}5\\d\\d\\b|\\b5\\d\\d\\s+(?:bad gateway|service unavailable|internal server error|gateway timeout))`,
@@ -125,7 +132,7 @@ export function classifyAgentServiceFailure({ text }: { text: string }, _optiona
   const value = String(text || '');
   if (!value.trim()) return null;
   if (AGENT_AUTH_FAILURE_RE.test(value)) return 'AGENT_AUTH_REQUIRED';
-  if (AGENT_RATE_FAILURE_RE.test(value)) return 'RATE_LIMITED';
+  if (AGENT_RATE_FAILURE_RE.test(value) || AGENT_SPENT_LIMIT_RE.test(value)) return 'RATE_LIMITED';
   if (AGENT_UPSTREAM_FAILURE_RE.test(value)) return 'UPSTREAM_UNAVAILABLE';
   if (AGENT_AUTH_WORD_RE.test(value)) return 'AGENT_AUTH_REQUIRED';
   return null;

@@ -31,6 +31,7 @@ describe('owner recovery card (SEC-3, ported from the host)', () => {
   it('uses the current password for proof, one-time-code for the authenticator and new-password for the reset, all agent-private', async () => {
     mount(port());
     await screen.findByText('Generate recovery codes');
+    expect(screen.getByText('Generate recovery codes').parentElement).toHaveClass('jini-editor-actions');
     expect(input('recovery-current-password')).toHaveAttribute('autocomplete', 'current-password');
     const code = screen.getByLabelText('Authenticator code (if enabled)');
     expect(code).toHaveAttribute('autocomplete', 'one-time-code');

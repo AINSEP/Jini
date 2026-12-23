@@ -215,21 +215,22 @@ function commandGateway(tool: McpToolDef, { legacy, readOnly }: { legacy: boolea
   if (legacy) return tool;
   const { operationId: _operation, ...properties } = tool.inputSchema.properties ?? {};
   const description = readOnly
-    ? 'Run a read-only command by toolId. Send its arguments under input. This tool cannot run writes.\n' +
-      'Use when: You have found a read-only command via search_tools or describe_tool and are ready to execute it.\n' +
-      'Don\'t use when: The command can make changes — use execute_delegated_tool instead. If you do not yet know the toolId or input schema, use search_tools and describe_tool first.\n' +
-      'Arguments: toolId is the required command ID; input is an optional object containing that command\'s arguments (omit for no arguments).\n' +
-      'Returns: The command\'s output, which can be paged when result paging is available. Invalid command arguments can return a recovery payload with issues and an input example when available.\n' +
-      'Side effects: None — enforces read-only classification and refuses any command that can mutate state.\n' +
-      'Fails when: Throws ToolInputError when the command ID is unknown ("Command not found. Use search_tools to find a registered command."), when the command requires the standard execution gateway, when the registered input schema cannot be checked, or when input is not an object ("Command arguments must be an object."); host dispatch errors propagate.'
-    : 'Run a command by toolId. Send its arguments under input. Use search_tools and describe_tool to find its schema and any example.\n' +
-      'Use when: You have found a command via search_tools or describe_tool that may make changes and are ready to execute it.\n' +
-      'Don\'t use when: The command is read-only — use execute_readonly_delegated_tool instead. If you do not yet know the toolId or input schema, use search_tools and describe_tool first.\n' +
-      'Arguments: toolId is the required command ID; input is an optional object containing that command\'s arguments (omit for no arguments).\n' +
-      'Returns: The command\'s output, which can be paged when result paging is available. Invalid command arguments can return a recovery payload with issues and an input example when available.\n' +
-      'Side effects: Depends on the target command and may modify state or require confirmation.\n' +
-      'Fails when: Throws ToolInputError when the command ID is unknown ("Command not found. Use search_tools to find a registered command."), when the registered input schema cannot be checked, or when input is not an object ("Command arguments must be an object."); host dispatch errors propagate.';
-  return { ...tool, description, inputSchema: { ...tool.inputSchema, properties } };
+    ? 'Run a read-only command by toolId.\n' +
+      'Use when: You found it with search_tools or describe_tool.\n' +
+      'Don\'t use when: It can make changes: use execute_delegated_tool. No toolId yet: search_tools first.\n' +
+      'Arguments: toolId, plus its arguments under input (omit if none).\n' +
+      'Returns: Command output. If arguments are invalid, fix input from the returned issues and retry.\n' +
+      'Side effects: None; a command that can change state is refused.\n' +
+      'Fails when: Unknown toolId or schema, non-object input, a command needing the standard gateway, or a host error.'
+    : 'Run a command by toolId.\n' +
+      'Use when: The command you found may make changes.\n' +
+      'Don\'t use when: It only reads: use execute_readonly_delegated_tool. No toolId yet: search_tools first.\n' +
+      'Arguments: toolId, plus its arguments under input (omit if none).\n' +
+      'Returns: Command output. If arguments are invalid, fix input from the returned issues and retry.\n' +
+      'Side effects: May change state or need confirmation.\n' +
+      'Fails when: Unknown toolId or schema, non-object input, or a host error.';
+  const { examples: _example, ...inputSchema } = tool.inputSchema;
+  return { ...tool, description, inputSchema: { ...inputSchema, properties } };
 }
 
 function boundCommandResult(output: unknown): unknown {

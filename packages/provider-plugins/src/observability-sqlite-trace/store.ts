@@ -12,11 +12,14 @@ import { createResourceSampler, type ResourceSampler, type ResourceSamplerOption
 import { createRetentionMaintenance, type TraceRetention } from './retention.js';
 import { migrate } from './schema.js';
 import { createWriteQueue } from './write-queue.js';
+import type { TraceErrorText } from './error-evidence.js';
 import { createTraceIdentifiers } from './identifiers.js';
 import { createFailureDiagnostics, SqliteTraceFailure, type SqliteTraceDiagnostic, type SqliteTraceFailureObservability } from './failures.js';
 
 export interface SqliteTraceStore {
   readonly capture: AiContentCapture;
+  /** What a reported error keeps when `capture` is not `full`. */
+  readonly errorText: TraceErrorText;
   readonly tags: SqliteTraceTags;
   recordAiTrace(required: { readonly event: AiTraceEvent }): void;
   turnStarted(required: { readonly traceId: string; readonly turnId: string }): void;
@@ -117,7 +120,7 @@ function admitIdentifiers(report: FailureReporter) {
  * through `onFailure` and never rejects into a run.
  */
 export function createSqliteTraceStore(required: DatabaseOptions & {
-  tags: SqliteTraceTags; capture?: AiContentCapture; exactSecrets?: readonly string[];
+  tags: SqliteTraceTags; capture?: AiContentCapture; errorText?: TraceErrorText; exactSecrets?: readonly string[];
 }, optional: { onFailure?: FailureReporter; resourceSampling?: ResourceSamplerOptions; failureObservability?: SqliteTraceFailureObservability } = {}): SqliteTraceStore {
   const capture = required.capture ?? 'full';
   const secrets = [...(required.exactSecrets ?? [])];
@@ -166,6 +169,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
   const writeError = admit(ids.error, input => queue.write(() => errorStatement({ input, settings }), true));
   return {
     capture,
+    errorText: required.errorText ?? 'type',
     tags: settings.tags,
     recordAiTrace: ({ event }) => recordEvent(event),
     turnStarted: admit(ids.turn<{ traceId: string; turnId: string }>, input => sampler?.turnStarted(input)),

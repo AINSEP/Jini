@@ -19,7 +19,6 @@ function AgentPluginRowActivation({ vm }: { vm: RowViewModel }) {
 }
 function AgentPluginRowDetails({ vm }: { vm: RowViewModel }) {
   return <div id={vm.detailId} hidden={vm.detailHidden}>
-      {vm.description && <p>{vm.description}</p>}
       {vm.hasSkills && <section aria-label="Portable components"><h4>Portable components</h4><ul>{vm.skills.map(skill => <li key={skill.name}><strong>{skill.name}</strong><p>{skill.summary}</p></li>)}</ul></section>}
       {vm.hasServers && <section aria-label="MCP servers"><h4>MCP servers</h4><ul>{vm.servers.map(id => <li key={id}>{id}</li>)}</ul></section>}
       {vm.hasKeywords && <section aria-label="Keywords"><h4>Keywords</h4><ul>{vm.keywords.map(word => <li key={word}>{word}</li>)}</ul></section>}

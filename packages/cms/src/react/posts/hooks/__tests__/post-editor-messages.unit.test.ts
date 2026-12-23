@@ -60,3 +60,12 @@ test("load failure separates server refusals, shared server notices and local di
     step: "Open post in the editor", cause: local,
   });
 });
+
+test("an unexpected server error keeps the plain line and adds the server's text and code", () => {
+  const error = Object.assign(new Error("Database is locked"), { code: "STORE_BUSY", status: 503 });
+  const ports = { t, isUnexpectedServerFailure: () => true, isApiError: (e: unknown): e is Error => e === error, publishLocalFailure: vi.fn() };
+  expect(reportPostLoadFailure({ ...ports, error }))
+    .toBe("This post didn't finish loading. Reload the page; nothing was changed. Database is locked (STORE_BUSY)");
+  expect(formatSaveErrorMessage({ t, isUnexpectedServerFailure: ports.isUnexpectedServerFailure, error, statusOverride: "draft" }))
+    .toBe("Not saved. Your edits are still here. Database is locked (STORE_BUSY)");
+});

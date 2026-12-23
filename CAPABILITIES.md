@@ -22,17 +22,19 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Measure process CPU or memory for a process tree | `@jini-ai/platform/process` | `listProcessUsage` returns cumulative CPU and RSS by PID and parent PID. Follow parent IDs from the root to aggregate descendants and compare CPU readings across samples for utilization. Search for process metrics, CPU percent, RSS, PPID, child processes. |
 | Run something later with a cancellable timer | `@jini-ai/daemon/scheduler` | `createTimeoutScheduler`, `SchedulerPort`. Search for delay, timeout, timer, deferred callback. |
 | Parse cron, calculate timezone-aware runs, or validate a once instant or timezone | `@jini-ai/core/routine-schedule` | `parseCron`, `nextCronRunAt`, `validateOnceInstant`, `validateRoutineTimezone`. |
-| Schedule a daily job, run every N minutes, or run weekly | `@jini-ai/daemon` | `RoutineService`, `nextRunAtForSchedule`, `validateSchedule`. Use a cron expression for minute intervals or a wall-clock schedule for daily, weekday and weekly jobs. Search for recurring jobs, timezone, DST, cron, automation. |
+| Schedule a daily job, run every N minutes, or run weekly | `@jini-ai/daemon` | `RoutineService`, `nextRunAtForSchedule`, `validateSchedule`. Use a cron expression for minute intervals or a wall-clock schedule for daily, weekday and weekly jobs. Search for recurring jobs, timezone, DST, cron, automation. Also search for scheduled jobs or reminders. |
 | Save scheduled routines and their run history in SQLite | `@jini-ai/daemon/routines/sqlite` | `createSqliteRoutineStore`, `migrateJiniRoutines`. Search for durable schedule, job persistence, routine history. |
 | Register host-defined scheduled jobs with schemas, execution limits and notification delivery | `@jini-ai/daemon` | `RoutineService`, `RoutineHandlerSet`, `RoutineJobHandler`, `RoutineDeliveryPort` |
 | Approve payments in unattended runs or enforce a capped auto-pay budget | `@jini-ai/daemon` | `createRoutineSpendGate`, `RoutineSpendGate`, `RoutineSpendLedger`, `ToolExecutor` |
 | Drain queued events on a schedule and retry failed deliveries | `@jini-ai/infra/events/outbox` | `startOutboxDrainer`, `processOutbox`, `createNodeOutboxScheduler`. Search for periodic polling, outbox worker, retry, backoff. |
+| Run one timer for several outbox queues | `@jini-ai/infra/events/outbox` | `checkOutboxDue`, `fencedDueQueue` |
 | Import or parse a CSV file into rows and headers | `@jini-ai/file-processor` | `createFileReader` and `buildFileReadTool` recognize CSV by extension, MIME or comma-separated content. Hosts can configure page, row, and byte limits. Search for tabular import, comma-separated values, pagination, TSV, tab-separated values, delimiter detection. The reader treats TSV as text. Track structured TSV and delimiter support in [PR #255](https://github.com/AINSEP/Jini/pull/255). |
 | Import an Excel workbook or read .xlsx sheets | `@jini-ai/file-processor/read/xlsx` | `readXlsx` returns typed cells, formulas and cached results. `xlsxExtractor` returns paged display values. Search for spreadsheet import, worksheet, rows, cells. |
 | Read a PowerPoint deck, or follow a .pptx template | `@jini-ai/file-processor/read/pptx` | `readPptx` returns slides, notes, theme colors and fonts, layouts with placeholder positions, and embedded pictures. `pptxExtractor` returns the same as text. Search for PowerPoint import, presentation template, slide layout. |
 | Evaluate feature availability | `@jini-ai/core` | `evaluateFeatureFlag` defaults on when no environment, runtime or workspace override is supplied. |
 | Load a site-runtime plugin with future manifest keys | `@jini-ai/plugins/host` | Manifest validation ignores unknown contribution keys and validates recognized contributions. |
 | Enable Agent Plugins on installation | `@jini-ai/agent-plugins` | Bundled seeds and new uploads default on. Existing operator decisions are preserved during reseeding or replacement. |
+| Validate a host's bundled-plugin selection file (shipped, default-enabled, soon and retired ids) | `@jini-ai/agent-plugins/site/bundled-selection` | `readBundledPluginSelection` returns the sets and maps the lifecycle takes and reports the bad row and field. No imports, so build scripts can use it. |
 | Mount the Office plugin with host-selected page adapters and catalog tools | `@jini-ai/agent-plugins/office` | `mountOffice` in `office/ui/office.mjs`, optional `office/styles.css`, host callbacks `deleteDeck` and `onRequestDelete` for Slides, `onSaveFailed` for edits that could not be saved when a page closed, and workspace-bound `doc_list` / `sheet_list`. |
 | Generate or edit OpenAI images | `@jini-ai/integrations/media-providers` | `createMediaDispatchEngine` for GPT Image medium quality, exact sizes, and batches of 1–4 |
 | Generate or edit DeepInfra images | `@jini-ai/integrations/media-providers` | `createMediaDispatchEngine` for seeded batches and bounded asset downloads |
@@ -54,7 +56,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Preserve an admitted model alias or pick the first concrete catalog model for a new launch | `@jini-ai/agent-runtime/model-discovery` | `resolveModelForLaunch` with the context launch policy "preserve-or-first-concrete" |
 | Pick the model to launch, with an offline fallback | `@jini-ai/agent-runtime/model-discovery` | `createAgentModelDiscovery`, `resolveModelForLaunch` |
 | Cache and queue slow CLI probes | `@jini-ai/agent-runtime/cli-probe-cache` | `createCliProbeCache`, `createCliProbeQueue` |
-| Review all delete targets in one assistant message | `@jini-ai/agent-runtime` | `runProviderToolTurn`, `prepareDeleteMessage`, `DeleteApprovalPort`, `readDeleteRevision`, `createNativeDeleteHook`, `createMcpDeleteHook` |
+| Review all delete targets in one assistant message | `@jini-ai/agent-runtime` | `runProviderToolTurn`, `prepareDeleteMessage`, `DeleteApprovalPort`, `readDeleteRevision`, `createNativeDeleteHook`, `createMcpDeleteHook` Search for approve one delete that covers several files or bulk delete approval. |
 | Check shell and native file deletes before launch | `@jini-ai/agent-runtime/native-tool-policy` | `executeNativeWithPolicy`, `classifyDeleteShell` |
 | Gate direct and delegated MCP deletes before dispatch | `@jini-ai/mcp` | `createMcpToolServer`, `assembleRunToolHost` |
 | Start a restricted OpenCode run with a fresh config home and an admitted provider map | `@jini-ai/daemon` | the agent executor run option openCodeIsolatedProviders (built on isolatedOpenCodeEnv from @jini-ai/agent-runtime) |
@@ -74,8 +76,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Encrypt stored secrets | `@jini-ai/platform/secrets` | `AesGcmSecretSealer`, `sealWithPassphrase` |
 | Let the agent search tools instead of loading every schema | `@jini-ai/mcp` | `createToolCatalogTools` |
 | Set or clear the working directory for a local MCP server in Admin | `@jini-ai/admin/screens/settings/rules` | Optional Working directory control for stdio connections |
-| Verify a saved local MCP command before granting access | `@jini-ai/mcp/federation/external-mcp-probe` | `createExternalMcpProbe` with host-bound stdio verification and the access review's workspace-scoped listing cache |
-| Verify a saved local MCP command before granting access | `@jini-ai/mcp/federation/external-mcp-probe` | `createExternalMcpProbe` with `createExternalMcpStdioVerification` for host approval, saved credentials, local launch, and the access review cache |
+| Verify a saved local MCP command before granting access | `@jini-ai/mcp/federation/external-mcp-probe` | `createExternalMcpProbe` with `createExternalMcpStdioVerification` covers host approval, saved credentials, local launch and the access review's workspace-scoped listing cache. |
 | Refresh roster MCP connections and tool schemas without restarting the host | `@jini-ai/mcp/federation` | `createFederationReloadCoordinator` and the existing roster-change notification |
 | Resolve run-granted chat attachments for plugin MCP calls | `@jini-ai/mcp/federation` | `resolvePluginChatAttachment`, `FederationChatAttachmentPorts.maxBytes` (32 MiB default) |
 | Permit an approved credential-free MCP endpoint on the LAN | `@jini-ai/mcp/federation/hosted` | Bind `HostedMcpStorePorts.allowLanHttp` for the exact endpoint at save and resolution |
@@ -106,7 +107,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Install, activate and remove plugins | `@jini-ai/agent-plugins/lifecycle` | `createAgentPluginLifecycle` |
 | Serve an agent plugin over stdio | `@jini-ai/agent-plugins/lifecycle` | `servePluginStdio` |
 | Queue a fenced delivery in a synchronous SQLite transaction | `@jini-ai/infra/events/outbox/sql` | `createSyncSqliteFencedEnqueue` writes to the same table as the fenced worker. |
-| Keep a desktop notification inbox and route clicks | `@jini-ai/infra/notifications` | `createDesktopNotifications` and `createSqliteNotificationStore` preserve read state, honor quiet hours, and resolve stable delivery IDs. |
+| Keep a desktop notification inbox | `@jini-ai/infra/notifications` | `createDesktopNotifications` and `createSqliteNotificationStore` preserve read state, honor quiet hours, and give each delivery a stable ID. There is no Electron system-notification channel or click callback yet: the host shows the alert and opens the page. Search for desktop notification or alert. |
 | Keep legacy plugin stdio error responses | `@jini-ai/agent-plugins/lifecycle` | Pass `legacyErrors: true` to `servePluginStdio`. |
 | Render a page heading with optional context, description and actions | `@jini-ai/admin/react/shell` | `PageHeader`, `PageHeaderProps` |
 | Discover browser drivers by their declared plugin capability | `@jini-ai/agent-plugins/lifecycle` | `providesBrowserDriver` |
@@ -139,14 +140,14 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Publish a deploy | `@jini-ai/devops/deploy` | `publishDeploy` |
 | Deliver webhooks with retries | `@jini-ai/integrations/webhooks` | `startWebhookDeliveryWorker` |
 | Send a plain-text message to an allowlisted incoming webhook | `@jini-ai/integrations/webhooks` | `sendTextNotification` |
-| Send a Slack message from an agent with an authorized connection | `@jini-ai/agent-plugins/composio` | The exported `jini/composio` manifest is marked “soon.” In hosts that enable it, connect Slack and approve the post through Composio. Search for Slack posting, chat integrations, connected apps. |
+| Send a Slack message from an agent | `@jini-ai/agent-plugins/slack` | The `jini/slack` plugin receives direct and allowed channel messages over Socket Mode and sends approved threaded replies. Search for Slack posting, chat integrations, connected apps. |
 | Build an admin shell and side navigation | `@jini-ai/admin/react/shell` | `AdminShell`, `useAdminShellSession`. Search for dashboard layout, admin navigation, sidebar. |
 | Collect privacy-aware web analytics or record a page view | `@jini-ai/analytics` | `ingestHit`, `AnalyticsPrivacyPolicy`. Search for analytics beacon, traffic, pageview, UTM. |
 | Store and track generated files from an agent run | `@jini-ai/artifacts` | `ArtifactStore`, `createInMemoryArtifactStore`. Search for generated assets, deliverables, artifact metadata. |
 | Build a visual design canvas with screens and flows | `@jini-ai/canvas` | `createDesignCanvas`, `stepFlow`, `arrangeBoard`. Search for board layout, prototypes, screen flows. |
 | Supply interchangeable auth, storage, or payment providers | `@jini-ai/capability-providers` | `AuthProviderToken`, `StorageProviderToken`, `PaymentsProviderToken`. Search for provider ports, adapters, dependency injection. |
 | Register CLI commands and parse flags | `@jini-ai/cli` | `CommandRegistry`, `parseFlags`, `positionalArgs`. Search for command-line arguments, options, subcommands. |
-| Accept public form submissions and validate field values | `@jini-ai/cms-forms` | `submitForm`, `validateSubmissionPayload`. Search for contact forms, anonymous submissions, field validation. |
+| Accept public form submissions and validate field values | `@jini-ai/cms-forms` | `submitForm`, `validateSubmissionPayload`. To keep forms in the host's own store, implement `FormDefinitionRepoPort` and `FormSubmissionRepoPort`; the admin screens reach your routes through the admin package's forms client. Search for contact forms, anonymous submissions, field validation or bring your own database. |
 | Start a hosted checkout or pay an order | `@jini-ai/commerce` | `checkout`, `payOrder`. Search for payment provider, storefront, commerce order. |
 | Show cookie consent and manage consent state on a website | `@jini-ai/cookie-consent/site/runtime` | `createSiteConsentRuntime`. Search for privacy preferences, cookie banner, public site consent. |
 | Read an event-stream response incrementally | `@jini-ai/core/primitives` | `decodeSseStream`, `decodeSseFrames`, `parseSseRecord`. Search for SSE, server-sent events, event framing. |
@@ -165,6 +166,39 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | List installable Jini plugins in a marketplace | `@jini-ai/plugin-catalog/catalog` | The catalog JSON asset lists independently installed plugins. Search for plugin discovery, extension catalog, marketplace metadata. |
 | Consume run events and decode API errors | `@jini-ai/protocol` | `RunEvent`, `EventLog`, `decodeApiError`. Search for wire contract, run status, error envelope. |
 | Find and install an app connector | `@jini-ai/connectors/tools` | `getConnectorsAgentToolCatalog`, `createConnectorToolHandlers` wire the find_connector and connect_connector tools. Search for MCP registry, connector discovery, install, approval. |
+| Warn or stop when the disk or storage is nearly full before writing | `@jini-ai/db/data-modules`, `@jini-ai/db/sqlite` | `checkDiskHeadroom` reports free and required bytes; `assertDatabaseCopySpace` throws `DatabaseDiskSpaceError` before a database copy. These are checks before a write, not a background monitor or a UI banner. Search for low disk space, disk full, storage quota or free space. |
+| Screenshot a web page, including an unpublished draft | `@jini-ai/integrations/web-screenshot/web-screenshot`, `@jini-ai/diagnostics/web-evidence/web-screenshot/agent-tools` | `createWebScreenshotService` captures a URL or a draft target; `createWebScreenshotCatalog` describes the `web_screenshot_page` tool. For a draft, pass `createOwnSiteOpener` (`@jini-ai/integrations/web-screenshot/own-site-opener`) a `resolvePreviewPath` that returns your preview route. Search for capture a preview of a draft, visual check before publishing or screenshot by entry ID. |
+| Scrub keys and passwords out of saved chats, logs or errors | `@jini-ai/core/redaction`, `@jini-ai/chat/core` | `redactSecrets` for any text; `redactUserText` and `redactUserMessage` for chat messages. The chat SQLite store (`@jini-ai/chat/store/legacy/sqlite`) redacts user text on save. Search for remove API keys, mask tokens, sanitize transcript or secret leak. |
+| Redact secrets from streaming output as it arrives | `@jini-ai/core/redaction` | `createStreamingRedactor` catches a secret split across chunks. Search for streaming redaction, redact stream or mask live output. |
+| Drag and drop files or a whole folder into a chat | `@jini-ai/ui/browser`, `@jini-ai/admin/screens/fs-files/use-folder-drop.hooks` | `useFileDropTarget` expands dropped folders into files (the chat pane already uses it). On desktop, the admin folder-drop hook and `folder-drop-port` link the folder path instead. Search for drop a directory, folder upload or attach a folder. |
+| Show where an image or media file is used before deleting it | `@jini-ai/cms/media/site/where-used`, `@jini-ai/cms/admin-http/routes/media/where-used` | `findMediaWhereUsed` and `mediaWhereUsedRoute`. Search for is this image used, references, usage or orphaned media. |
+| Return one page of rows plus a next cursor | `@jini-ai/core/list-page`, `@jini-ai/core/keyset-cursor` | `parseListPageRequest`, `pageFromOverfetch`, `pageFromArray` and `listPageForModel`, which tells an agent the list is not complete. The limit counts rows, not bytes. Search for pagination, as many rows as fit, truncated results or load more. |
+| Keep local trace files small | `@jini-ai/provider-plugins/observability-sqlite-trace` | Set `maxAgeMs` and `maxBytes` in the `sqlite_trace` provider settings. Search for trace retention, prune old traces, database growing or log size limit. |
+| Write an error or incident log that rotates by size | `@jini-ai/diagnostics/log-file` | `createDurableIncidentFileSink` writes rotating JSONL and acknowledges each write. Search for rotating log file, log rotation or cap log size. |
+| Keep the selected tab in the page address | `@jini-ai/core/text` | `resolveActiveTabId` reads and checks the tab; admin screens write it back by replacing the current route with ?tab=…. Search for deep link to a tab, remember tab or tab in URL. |
+| Show a failed screen or lazy view with a Try again button | `@jini-ai/ui`, `@jini-ai/core/recoverable-lazy` | `KitErrorBoundary` (render errors, `onRetry`) and `createRecoverableLazy` (failed lazy imports). Search for could not load, try again, retry button or error boundary. |
+| List installed plugins and the skills inside them for an agent | `@jini-ai/agent-plugins/lifecycle/host-tools` | `buildAgentPluginSearchRegistrations` adds a local plugin search tool, which returns each plugin's bundled skills. Search for list plugin skills, what can my plugins do or skill discovery. |
+| Give runs on an API key (no CLI) web search | `@jini-ai/agent-plugins/web-search`, `@jini-ai/daemon/http` | Activate the `jini/web-search` plugin for the `web_search` tool, or mount `createResearchSearchRoute` for a host search endpoint. Search for web search for BYOK, internet search or research tool. |
+| Close a person's live chat processes (sign-out, access removed) | `@jini-ai/daemon` | The agent executor from `createAgentExecutor` closes live chats by principal or chat id: only idle ones, after the current turn, or for a full shutdown. Search for end sessions for a user, kill warm sessions or revoke access. |
+| Fetch a public image or URL safely and check what came back | `@jini-ai/cms/media/import`, `@jini-ai/platform` | `fetchImage` enforces https, type and size rules through your guarded HTTP client; `assertSafePublicUrl` and `createValidatingLookup` block private addresses. Search for SSRF, safe download, remote image import or validate content type. |
+| Let an agent download files and keep a receipt with each SHA-256 | `@jini-ai/cms/media` | `createDownloadToolRegistrations` saves to the library or a folder and returns a `DownloadReceipt` with the hash; persist it from the saved callback. Search for download history, checksum, remember downloads or hash. |
+| Draft an email for review and send it as a separate approved step | `@jini-ai/agent-plugins/gmail` | The `jini/gmail` tools `mail.create_draft`, `mail.update_draft` and `mail.send_draft`. Search for email draft, approve before sending or send later. |
+| Add checklists to a document editor | `@jini-ai/office/docs/tiptap` | The TipTap document editor includes task lists (the Checklist toolbar button). Search for checkbox list, to-do list or task list in documents. |
+| Restart a crashed daemon and reconnect to it | `@jini-ai/sidecar/supervisor`, `@jini-ai/sidecar/respawn-policy` | `createDaemonSupervisor` with `createRespawnPolicy` for capped restarts. Search for crash recovery, auto restart, watchdog or reconnect. |
+| Run AI tests (scripted eval scenarios) against your agent | `@jini-ai/agent-runtime/eval` | See also the fake model server and the Codex Cloud test chat rows above. Search for AI tests, agent evals or end-to-end model testing. |
+| Show how much memory background processes use | `@jini-ai/platform/process`, `@jini-ai/diagnostics` | `listProcessUsage` gives CPU and memory per process; `selectProcessTree` and `aggregateProcessMemory` total a tree. Search for memory usage, background processes, RAM or leak. |
+| Let an agent see and control the desktop (computer use) | `@jini-ai/computer-use`, `@jini-ai/computer-use/cua` | `createComputerUseService` runs a person-granted, audited control session; `createCuaDriver` drives the desktop. Search for desktop control, screen control, click and type or GUI automation. |
+| Read or write subtitle files (SRT, WebVTT) | `@jini-ai/file-processor/captions` | `parseCaptions` and `writeCaptions`. Search for captions, subtitles or transcripts with timestamps. |
+| Strip location and other metadata from photos and PDFs | `@jini-ai/file-processor/metadata/image`, `@jini-ai/file-processor/metadata/pdf` | `stripImageMetadata` and `stripPdfMetadata`. Search for EXIF, GPS data, privacy or clean uploads. |
+| Open a terminal (PTY) from your app | `@jini-ai/platform` | `createTerminalService` manages PTY sessions. Search for terminal, shell, console or command line panel. |
+| Write files so a crash never leaves half a file | `@jini-ai/platform/fs` | `writeFileAtomic` and `writeFileAtomicAsync`, plus file locks. Search for atomic write, safe save or corrupted file. |
+| Recover a forgotten owner password | `@jini-ai/user-management/server` | `issueRecoveryCodes`, `recoverOwner` and `resetOwnerPassword`. Search for recovery codes, forgot password, locked out or account reset. |
+| Run a local program with only the folders you allow | `@jini-ai/platform/sandbox` | `createConfinement` and `runConfined`, with macOS and Linux adapters. Search for sandbox, confine, isolate or untrusted program. |
+| Keep a calendar with repeating events | `@jini-ai/agent-plugins/calendar` | The `jini/calendar` plugin stores workspace events and expands recurrences. Search for calendar, events, appointments, reminders or recurring events. |
+| Read an email inbox and send approved replies (IMAP and SMTP) | `@jini-ai/agent-plugins/email` | The `jini/email` plugin reads authenticated messages and sends only approved threaded replies. Search for mail, inbox, support email or reply to email. |
+| Talk to the agent over Slack, Telegram or other chat apps | `@jini-ai/agent-plugins/slack`, `@jini-ai/agent-plugins/telegram` | The `jini/slack` and `jini/telegram` plugins receive allowed messages and send approved replies; the plugin tables below list more channels. Search for chat bot, messaging, DM or bridge. |
+| Record a meeting and let the agent use the transcript | `@jini-ai/agent-plugins/meetings` | The `jini/meetings` plugin records private microphone audio and asks before sharing the transcript. Search for meeting notes, recorder or minutes. |
+| Add standing instructions the user wrote to every run | `@jini-ai/agent-runtime/custom-instructions` | `resolveCustomInstructions` and `formatCustomInstructionsOverlay`. Search for custom instructions, system prompt preferences or user rules. |
 
 ## Jini first
 
@@ -213,7 +247,7 @@ branch and approve the PR with the gap label.
 | Supply tree teardown on Node | `@jini-ai/sidecar/supervisor/node` | `createNodeDaemonProcessAdapter` |
 | Decode inbound SSE with the canonical framing implementation | `@jini-ai/core/primitives` | `decodeSseFrames`, `decodeSseStream`, `parseSseRecord` |
 | Interpret provider SSE as JSON | `@jini-ai/agent-runtime/providers/sse-decode` | Re-exports core framing and adds `parseSseJsonRecord` |
-| Notifications inbox | `@jini-ai/rn-app-modules/notifications` | `NotificationsInboxView`. Only rn-app-modules has one. Web and desktop have none yet. |
+| Notifications inbox | `@jini-ai/infra/notifications`, `@jini-ai/rn-app-modules/notifications` | Desktop: `createDesktopNotifications` keeps the inbox and read state (the host draws it). React Native: `NotificationsInboxView`. There is no ready-made web inbox screen. |
 
 [More tasks](CAPABILITIES-INDEX.md#looking-for-x) · [All exports, runtimes and app imports](CAPABILITIES-INDEX.md)
 
@@ -224,6 +258,30 @@ Jini defines ports for storage, AI providers, transport and rendering. Supply im
 ### Unreleased changes and host upgrades
 
 This checkout may be ahead of npm. Check the package archive and changelog for your pinned release before upgrading related packages together.
+
+**Not yet released (not in 0.7.46).** These are merged or in review. Do not rely on them until a later version is on npm.
+
+Host upgrade notes:
+
+- `@jini-ai/daemon`: a consent-only run now fails with `NATIVE_TOOL_APPROVAL_REQUIRED` and lists the keys in `error.details.keys` (it was `NATIVE_TOOL_POLICY_UNSUPPORTED`). Update any check on the old code.
+- `@jini-ai/cms`: page HTML saves are atomic and the `defaultPageSkeleton` route dependency is no longer read.
+
+New and changed behavior:
+
+- `@jini-ai/core`: `redactCardNumbers` masks payment card numbers; `isRetiredAgentId`; `stripControlSequences` accepts `sgrOnly`; a warning when a `confirmation: 'policy'` tool is registered without `applyApprovalPolicy`.
+- `@jini-ai/core`, `@jini-ai/cms`: model detection passes `identityKind` and `resolvedId`, so an alias and its resolved model show as one picker entry.
+- `@jini-ai/core`, `@jini-ai/cms`, `@jini-ai/user-management`: members can be created and re-enabled (`memberCreateRoute`, `memberEnableRoute`, `enableMember`, `members_enable`).
+- `@jini-ai/daemon`: `lifecycle.start()` takes optional `watchdog` settings; the inactivity watchdog also stops agent CLI processes; chat uploads survive removal of the attachment folder.
+- `@jini-ai/agent-runtime`: a failed ACP or OpenCode run says why; the Antigravity offline model list includes the Gemini Neon, Carbon, Helium and Hydrogen models, with XHigh as an effort level.
+- `@jini-ai/chat`: a failed turn shows one short message with a code and keeps the details behind "Copy details"; plain wording for a disconnected frontend and "Finished with N tool errors"; host tool titles in the transcript; better automatic chat titles; `ChatPane` accepts `reporter`.
+- `@jini-ai/ui`: `KitErrorBoundary` accepts `resetKey`; saving an API key sends protocol, provider and base URL; the source editor stays open when a save is refused.
+- `@jini-ai/admin`: the page editor shows the server's message and code on load errors; the external server tool picker handles a `*` grant.
+- `@jini-ai/cms`, `@jini-ai/admin`: the widget "where used" list shows kinds and titles; route hosts can pass `postRepo`.
+- `@jini-ai/mcp`: tool descriptions say approval cards appear on their own.
+- `@jini-ai/agentic`: the render tool result says the visual is not confirmed as drawn.
+- `@jini-ai/vibecoding`: capture reads an unchanged object once.
+- `@jini-ai/agent-plugins`: the Office editors save the last edits when a tab or window closes (the Slides editor takes an optional `guardClose` port).
+- Canvas document editor: font, size and color are kept when a saved document is reopened.
 
 In compact rows, join the package, prefix and **one** space-separated subpath with `/`. A dot omits the prefix. For example, under `@jini-ai/core`, prefix `errors` and leaf `error-id` mean `@jini-ai/core/errors/error-id`. Wildcards denote file families. The guard requires a row for every public path in both files and checks documented export names against source.
 
@@ -499,6 +557,8 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/desktop-host/electron` | Register custom scheme privileges before readiness, then install an authority-checked proxy with request rules, credential forwarding, redirect rejection and a host-defined failure response. | `createElectronProtocolHandlerPort` |
 | `@jini-ai/desktop-host/electron/navigation-policy` | Pin navigation to the app or renderer, with an optional development origin and a deny mode for foreign popups, frames and redirects. | `installAppWindowNavigationPolicy`, `installRendererNavigationPolicy` |
 | `@jini-ai/desktop-host/electron/memory-sampler` | Batch process memory readings with RSS fallback | `readDesktopMemory`, `groupMemoryMetric` |
+| `@jini-ai/desktop-host/electron` | Show desktop notifications as system notifications; a click focuses the window and hands the host the delivery id. | `createSystemNotificationChannel` |
+| `@jini-ai/desktop-host/electron/usability` | Zoom, reload and developer-tools actions on the window, as functions and assistant tools. | `createWindowActionTools`, `zoomInWindow`, `reloadWindow`, `openWindowDevTools` |
 
 | Prefix | Subpaths |
 |---|---|
@@ -564,7 +624,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 
 | Prefix | Subpaths |
 |---|---|
-|`.`|`asset-cache` `child-environment` `command` `fetch-with-timeout` `fs/file-lock` `http/guarded` `http/multipart` `image/png-encode` `mail` `net` `process` `proxy-env` `retention` `retention/routes` `secrets` `shell` `system` `toolchain`|
+|`.`|`asset-cache` `child-environment` `command` `fetch-with-timeout` `fs/file-lock` `http/guarded` `http/multipart` `http/public-image` `image/png-encode` `mail` `net` `process` `proxy-env` `retention` `retention/routes` `secrets` `shell` `system` `toolchain`|
 |`.`|`web` `web/tool-registrations`|
 |`mail`|`email-template` `email-template-agent-tools` `email-template-operations` `email-template-tool-registrations` `feedback-setup` `senders` `smtp` `sql` `test-send` `use-readiness`|
 |`object-store`|`site/artifact-provider` `site/registry` `site/setting`|
@@ -694,7 +754,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 |`.`|`vanilla` `vanilla/style.css`|
 |`browser`|`agent-inventory` `embed-send-bridge` `lazy-loader`|
 |`react`|`admin-execution/ai-agent-presentation` `admin-execution/hooks/use-ai-agent-presentation.hooks` `bridged-chat` `chat-cleanup/ChatCleanupPanel` `chat-cleanup/chat-cleanup.hooks` `chat-pane`|
-|`react`|`components/RoutedA2uiSurfaceCard` `conversation-chat-pane` `styles/chat-settings.css`|
+|`react`|`components/RoutedA2uiSurfaceCard` `conversation-chat-pane` `styles/chat-settings.css` `styles/conversation-list.css`|
 |`server`|`ag-ui` `ag-ui/resume` `chat-cleanup-routes` `durable-runs`|
 
 ## admin · `@jini-ai/admin`
@@ -766,7 +826,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 |`screens/import-export`|`GitBackupCard` `ImportExport` `api/import-export-api` `git-backup-rules` `hooks/git-backup-port.hooks` `hooks/use-git-backup.hooks` `hooks/use-import-export.hooks` `import-export-i18n` `import-export-links`|
 |`screens/integrations`|`IntegrationsRedirect` `agent-plugin-ports` `api/integrations-api` `hooks/use-integrations-redirect.hooks` `integrations-i18n`|
 |`screens/library`|`Library` `Library.hooks` `hooks/library-api-port.hooks` `hooks/library-port.hooks` `hooks/use-library.hooks` `library-i18n/create-library-dictionary` `library-i18n/library-i18n-data` `rules`|
-|`screens/media`|`Media` `api/media-api` `grid-size` `media-providers-port` `media-tabs.hooks` `pinned-media-providers` `rules`|
+|`screens/media`|`Media` `api/media-api` `grid-size` `media-providers-port` `media-tabs.hooks` `media.css` `pinned-media-providers` `rules`|
 |`screens/media/hooks`|`fake-media-port` `media-port.hooks` `use-edit-media-modal.hooks` `use-edit-media-panel.hooks` `use-media-card-details.hooks` `use-media-card-metadata.hooks` `use-media-grid-size.hooks` `use-media-item-link.hooks`|
 |`screens/media/hooks`|`use-media-preview.hooks` `use-media-tabs.hooks` `use-media.hooks`|
 |`screens/media/media-i18n`|`create-media-dictionary` `media-addons-i18n` `media-dialogs-i18n` `media-edit-panel-i18n` `media-hooks-i18n` `media-html-attributes-i18n` `media-library-i18n` `media-toolbar-i18n`|
@@ -909,7 +969,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | Prefix | Subpaths |
 |---|---|
 |`.`|`a2ui` `admin-widgets` `admin-widgets.css` `app-version` `browser` `build-identity` `canvas-support` `charts` `charts/browser` `charts/react` `core` `fetch-query` `fetch-query/tanstack` `find` `find-bar` `import-handoff` `interactive-ui`|
-|`.`|`interactive-ui.css` `interactive-ui/manifests` `live-views` `mcp-ui` `number-stepper` `panel-kit` `preview-modal-shell` `react-kit` `react/testing` `remixicon.css` `renderers` `resource-monitor` `settings-dialog.css`|
+|`.`|`interactive-ui.css` `interactive-ui/manifests` `live-views` `load-failure.css` `mcp-ui` `number-stepper` `panel-kit` `preview-modal-shell` `react-kit` `react/testing` `remixicon.css` `renderers` `resource-monitor` `settings-dialog.css`|
 |`.`|`site-card` `site-card.css` `sortable` `sortable/react` `sortable/style.css` `styles/*` `tab-strip` `tabbed-dialog.css` `theme` `visible-interval` `zoom` `diagrams` `diagrams/browser` `diagrams/react`|
 |`mcp-ui`|`cards` `credential-card` `secret-card` `sign-in-card` `surfaces`|
 
@@ -1086,7 +1146,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 |`taxonomy`|`publish-ports` `render-entry` `site/content-targets` `site/publish-content` `site/publish-term-ids` `site/tool-metadata` `sql`|
 |`themes`|`layout` `manifest-v2` `preview/refresh` `preview/roster` `preview/watcher` `template-applicability` `theme-slots` `token-aliases`|
 |`themes/files`|`atomic-write` `moves` `original-source` `originals` `read-content` `reviewed-write` `trash`|
-|`trash`|`adapters/directory` `permanent/agent-tools` `permanent/tool-registrations` `sql` `visibility`|
+|`trash`|`adapters/directory` `adapters/file-registry` `permanent/agent-tools` `permanent/tool-registrations` `sql` `visibility`|
 |`trash/site`|`directory-rollback-log` `move-to-trash` `ports` `remove-without-blocker` `scheduler.node` `widget-removal`|
 |`trash/site/adapters`|`marker-sql` `media` `member` `member-credential-sql` `plugin` `post` `redirect` `theme`|
 |`widgets`|`capability-card` `content-markers` `date-label` `document-markers` `html` `html/gallery-render` `html/html-embeds` `html/media-html` `markers` `media-attributes` `media-tags` `page-embed-types` `publish-ports` `resolvers`|
@@ -1135,8 +1195,8 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 
 | Prefix | Subpaths |
 |---|---|
-|`.`|`banner.css` `client` `client.min.js` `contract` `extensions.min.js` `node` `plugins` `policy` `react` `render` `server`|
-|`site`|`config` `cookie-consent` `document-assets` `document-state` `ensure-privacy-defaults` `http` `pre-consent-cache` `privacy-page-template` `readiness` `region-plugins` `request` `revisions` `revisions.repo` `runtime` `service`|
+|`.`|`banner.css` `client` `client.min.js` `contract` `extensions.min.js` `node` `plugins` `policy` `react` `render` `server` `trackers`|
+|`site`|`config` `cookie-consent` `cookie-list` `document-assets` `document-state` `ensure-privacy-defaults` `hold-trackers` `http` `pre-consent-cache` `privacy-page-template` `readiness` `region-plugins` `request` `revisions` `revisions.repo` `runtime` `service`|
 |`site`|`settings` `tool-registrations` `validation`|
 
 ## capability · `@jini-ai/devops`
@@ -1485,6 +1545,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `jini/gmail` | Search and read mail threads, list unread messages, and prepare, revise or send approved drafts | `@jini-ai/agent-plugins/gmail` |
 | Calendar month grid | Navigate with labeled controls, inspect full event titles, and theme adjacent-month dates with `--jini-calendar-outside-bg` | `@jini-ai/agent-plugins/calendar/ui/calendar.css` |
 | Calendar week start | Mount week and month views with a locale default or a Sunday-through-Saturday override | `@jini-ai/agent-plugins/calendar/ui/calendar.mjs` |
+| Calendar host events | Show the host's own read-only events (scheduled publications, say) and get the id back when one is opened, via `hostEvents` and `openHostEvent` | `@jini-ai/agent-plugins/calendar/ui/calendar.mjs` |
 | Remote calendar | List remote events, find common free time, and draft, create or update events with host approval | `@jini-ai/agent-plugins/calendar/mcp.json` |
 | `jini/signal` | Read private messages and send approved replies through a linked bridge | `@jini-ai/agent-plugins/signal` |
 | `jini/calendly` | Embed Calendly booking | `@jini-ai/agent-plugins/calendly` |
@@ -1691,6 +1752,8 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Migrate a legacy static MCP grant using the issuer configured by the host | `@jini-ai/integrations/api-connections` | Pass `GrantMigrationDeps.configuredIssuer` with guarded discovery when the grant has no resource or discovery URL. Exact metadata matches preserve `resource: null` for refresh. |
 
 ## capability · `@jini-ai/office`
+
+Notes: `mountNotes` and `NotesPage` take a Markdown editor through their `RichTextEditor` port. Use `RichTextEditor` from `@jini-ai/canvas/document-editor`, with its stylesheet `@jini-ai/canvas/document-editor/style.css`.
 
 | Entry point | Capability | Use |
 |---|---|---|

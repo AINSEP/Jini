@@ -65,6 +65,12 @@ describe("trashListRoute", () => {
     expect(kindsAsked).toEqual([[post, comment]]);
   });
 
+  it("reports no countdown and no window for entries kept forever", async () => {
+    const kept = fakeItem({ purgeAfter: "9999-12-31T23:59:59.999Z" });
+    const d = deps({ trash: { list: async () => ({ items: [kept], nextCursor: null }) }, userRepo: { list: async () => [] }, retentionDays: "forever" });
+    expect(await run(d)).toMatchObject({ value: { items: [{ id: "trash-1", daysRemaining: null }], retentionDays: null } });
+  });
+
   it("skips the username lookup on an empty visible page", async () => {
     expect(await run(deps({ trash: { list: async () => ({ items: [fakeItem()], nextCursor: null }) }, filterVisible: async () => [] })))
       .toEqual({ ok: true, value: { items: [], nextCursor: null, retentionDays: 30 } });

@@ -23,6 +23,7 @@
  * independent of the entries model, so no scope adjustment was needed there.
  */
 import type { ISODateTime, UUID } from "@jini-ai/core/primitives";
+import { StorageFullError } from "@jini-ai/core/primitives/errors";
 import { MEDIA_UPLOAD_TOO_LARGE, type VideoCodec, type MediaSource as CoreMediaSource, type MediaRecord as CoreMediaRecord } from "@jini-ai/core/contracts/site/cms-media";
 
 export type { MediaStatus, MediaKind, MediaProvenance } from "@jini-ai/core/contracts/site/cms-media";
@@ -146,6 +147,21 @@ export class MediaUploadSizeError extends MediaValidationError {
     super({ message }, optionalArgs);
     this.fileBytes = fileBytes;
     this.limitBytes = limitBytes;
+  }
+}
+/** The media store ran out of disk space or quota. The message carries only sizes, never a path,
+ *  so routes may show it as it is. */
+export class MediaDiskSpaceError extends StorageFullError {
+  static readonly code = "MEDIA_STORAGE_FULL";
+  override readonly code = MediaDiskSpaceError.code;
+  constructor({ neededBytes }: { neededBytes: number }, options: ErrorOptions & { freeBytes?: number | undefined } = {}) {
+    const needed = `needs ${Math.ceil(neededBytes / 1_048_576)} MB`;
+    const free = options.freeBytes === undefined ? "" : `, ${Math.floor(options.freeBytes / 1_048_576)} MB free`;
+    super({ freeBytes: options.freeBytes, requiredBytes: neededBytes }, {
+      message: `The server ran out of disk space while saving this file (${needed}${free}). Free space or grow the disk.`,
+      cause: options.cause,
+    });
+    this.name = "MediaDiskSpaceError";
   }
 }
 export class MediaConflictError extends Error {

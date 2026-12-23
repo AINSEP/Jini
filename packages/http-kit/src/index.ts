@@ -13,7 +13,7 @@ export type { JsonRouteSpec, JsonRoutePorts, RawRouteSpec, RouteMountOptions, Ro
 export { defineJsonRoute, mountJsonRoute } from './adapter.js';
 export { defineRawRoute, mountRawRoute } from './raw-route.js';
 export { defineCloseLiveChatRoute } from './live-chat-route.js';
-export type { CloseLiveChatDeps, CloseLiveChatResult, CloseLiveChats } from './live-chat-route.js';
+export type { CloseLiveChatDeps, CloseLiveChatRequest, CloseLiveChatResult, CloseLiveChats } from './live-chat-route.js';
 export type { RouteInternalErrorContext } from './internal-error.js';
 export { reportRouteInternalError } from './internal-error.js';
 export { createExpressErrorResponder } from './error-responder.js';

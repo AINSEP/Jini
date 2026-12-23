@@ -258,6 +258,32 @@ describe('classifyAgentServiceFailure', () => {
     expect(classifyAgentServiceFailure({ text: 'status 429' })).toBe('RATE_LIMITED');
   });
 
+  it.each([
+    "You've hit your limit \u00b7 resets 3pm",
+    'You\u2019ve hit your limit',
+    "You've hit your weekly limit",
+    'You\u2019ve hit your weekly limit \u00b7 resets Monday',
+    'hit your 5-hour limit.',
+    'You have reached your weekly limit for this model',
+    "You've reached your 5 hour limit\nprocess exited with code 1",
+  ])('reads a spent plan limit as rate limiting: %s', (text) => {
+    expect(classifyAgentServiceFailure({ text })).toBe('RATE_LIMITED');
+  });
+
+  it.each([
+    'the arm hit your limit switch',
+    'hit your limit-switch handler',
+    'the rate at which you hit limits',
+    'you reached your recursion limit',
+    'you hit your context limit',
+  ])('leaves ordinary text about limits alone: %s', (text) => {
+    expect(classifyAgentServiceFailure({ text })).toBeNull();
+  });
+
+  it('still reads auth before a spent limit', () => {
+    expect(classifyAgentServiceFailure({ text: "please log in; you've hit your limit" })).toBe('AGENT_AUTH_REQUIRED');
+  });
+
   it('matches overloaded/gateway phrasing for upstream unavailability', () => {
     expect(classifyAgentServiceFailure({ text: 'overloaded_error' })).toBe('UPSTREAM_UNAVAILABLE');
     expect(classifyAgentServiceFailure({ text: 'bad gateway' })).toBe('UPSTREAM_UNAVAILABLE');

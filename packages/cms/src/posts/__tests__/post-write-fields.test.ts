@@ -83,6 +83,8 @@ it("does not convert a raw HTML page when updating ordinary post fields", () => 
 it("enforces title length without rejecting valid boundary values or explicit resets", () => {
   expect([199, 200].map(length => assertTitleWithinLimit({ trimmedTitle: "x".repeat(length) }))).toEqual([undefined, undefined]);
   assert.throws(() => assertTitleWithinLimit({ trimmedTitle: "x".repeat(201) }), { constructor: PostValidationError, message: "title must be 200 characters or fewer" });
+  expect(assertTitleWithinLimit({ trimmedTitle: "x".repeat(300) }, { maxTitleLength: 300 })).toBeUndefined();
+  assert.throws(() => assertTitleWithinLimit({ trimmedTitle: "x".repeat(61) }, { maxTitleLength: 60 }), { constructor: PostValidationError, message: "title must be 60 characters or fewer" });
   expect(assertPostPresentationFields({})).toBeUndefined();
   expect(assertPostPresentationFields({ templateChoice: null, overridesThemePage: null })).toBeUndefined();
   expect(assertPostPresentationFields({ templateChoice: "", overridesThemePage: false })).toBeUndefined();

@@ -81,6 +81,9 @@ export interface AgentPluginLifecyclePorts {
   readonly readServerMetadata?: AgentPluginServerMetadataReader | undefined;
   readonly legacyIdentity?: LegacyAgentPluginIdentity | undefined;
   readonly legacyMcpAliases?: LegacyMcpAliases | undefined;
+  /** For a host that signs in through a plugin's local proxy. By default a server named as an OAuth
+   * `proxyServer` is not provisioned, and a row the plugin created for it earlier is turned off. */
+  readonly includeLoginProxyServers?: boolean | undefined;
   readonly deliveryMode: AgentPluginDeliveryMode;
   readonly mcpProvisioning: AgentPluginMcpProvisioningPort;
   readonly fetch: AgentPluginFetchPort;
@@ -88,5 +91,5 @@ export interface AgentPluginLifecyclePorts {
 }
 
 /** Application policy/effects are required; observers and metadata translators are optional. */
-export type AgentPluginLifecycleRequired = Omit<AgentPluginLifecyclePorts, 'approvalScopes' | 'onActivationChanged' | 'onEvent' | 'readServerMetadata' | 'legacyMcpAliases' | 'legacyIdentity' | 'migrateBeforeSeed' | 'formatBundledUninstallRecovery' | 'identityAdmission'>;
-export type AgentPluginLifecycleOptional = Pick<AgentPluginLifecyclePorts, 'approvalScopes' | 'onActivationChanged' | 'onEvent' | 'readServerMetadata' | 'legacyMcpAliases' | 'legacyIdentity' | 'migrateBeforeSeed' | 'formatBundledUninstallRecovery' | 'identityAdmission'>;
+export type AgentPluginLifecycleRequired = Omit<AgentPluginLifecyclePorts, 'approvalScopes' | 'onActivationChanged' | 'onEvent' | 'readServerMetadata' | 'legacyMcpAliases' | 'legacyIdentity' | 'migrateBeforeSeed' | 'formatBundledUninstallRecovery' | 'identityAdmission' | 'includeLoginProxyServers'>;
+export type AgentPluginLifecycleOptional = Pick<AgentPluginLifecyclePorts, 'approvalScopes' | 'onActivationChanged' | 'onEvent' | 'readServerMetadata' | 'legacyMcpAliases' | 'legacyIdentity' | 'migrateBeforeSeed' | 'formatBundledUninstallRecovery' | 'identityAdmission' | 'includeLoginProxyServers'>;

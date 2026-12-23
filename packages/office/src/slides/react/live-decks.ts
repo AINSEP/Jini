@@ -1,33 +1,16 @@
 import type { DocumentsUi, Translate } from './ports.js';
 import { useCallback, useEffect, useState } from 'react';
+import { SAVE_TIMEOUT } from '../../core/limit-save.js';
 import type { DecksBridge, DeckSummary, SlideDeck } from '../../slides.js';
 
 export function slideError(error: unknown, fallback: string) {
   return error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': Error: /u, '') : fallback;
 }
 
-const saveLimitMs = 10_000;
-const saveTimeout = 'OFFICE_SAVE_TIMEOUT';
-
-/**
- * Rejects when a save hangs, so nothing waits for it forever. The request itself goes on: it carries
- * the revision it was based on, so the server refuses it once a newer edit is saved.
- */
-export async function limitSave(saving: Promise<unknown>): Promise<void> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(Object.assign(
-      new Error('Saving took too long, so your last changes may be missing.'), { code: saveTimeout },
-    )), saveLimitMs);
-  });
-  try { await Promise.race([saving, late]); }
-  finally { clearTimeout(timer); }
-}
-
 /** A save that ran out of time may still have worked, so only a real failure says "not saved". */
 export function leaveSaveText({ problem, title, t }: { problem: unknown; title: string; t: Translate }) {
   const reason = t(slideError(problem, ''));
-  const timedOut = problem instanceof Error && 'code' in problem && problem.code === saveTimeout;
+  const timedOut = problem instanceof Error && 'code' in problem && problem.code === SAVE_TIMEOUT;
   return `${title}: ${timedOut ? reason : `${t('Your last slide changes were not saved.')} ${reason}`}`.trim();
 }
 

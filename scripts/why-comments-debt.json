@@ -2897,7 +2897,10 @@
       "id": "7986724c0871",
       "reason": "Obsolete: the hand-written token pattern it explained is gone. es-module-lexer finds the specifiers now, and the new comment says why."
     },
-    { "id": "ecc72a44ba06", "reason": "Obsolete: ChatPane has a `reporter` prop now, so the test passes one instead of wrapping the queue hook." },
+    {
+      "id": "ecc72a44ba06",
+      "reason": "Obsolete: ChatPane has a `reporter` prop now, so the test passes one instead of wrapping the queue hook."
+    },
     {
       "id": "36b7c3f953fa",
       "reason": "Obsolete: the route no longer reads defaultPageSkeleton (a doc page is born with the submitted HTML); the field is marked deprecated."
@@ -2914,10 +2917,22 @@
       "id": "831098ccce18",
       "reason": "Obsolete: the key patch now carries the endpoint with the key; the replacement comment states what it must never send."
     },
-    { "id": "f1ab94178ba5", "reason": "Obsolete: a removed source no longer keeps its snapshot. Its session is closed and the snapshot dropped, and the test's new comment says so." },
-    { "id": "c210bea29f2a", "reason": "Obsolete: the collapse button draws a panel icon with a chevron per state, so nothing is flipped by CSS any more. The new comment explains the inline transform." },
-    { "id": "f0741a59002b", "reason": "Obsolete: the rule it stated was wrong, because the dialog's own padding also targets the dialog. The new comment states the press-and-release rule." },
-    { "id": "dc8ed3d687ca", "reason": "Obsolete: the Add server button is removed while the form is open, so its aria-expanded no longer mirrors this flag. The new comment says so." },
+    {
+      "id": "f1ab94178ba5",
+      "reason": "Obsolete: a removed source no longer keeps its snapshot. Its session is closed and the snapshot dropped, and the test's new comment says so."
+    },
+    {
+      "id": "c210bea29f2a",
+      "reason": "Obsolete: the collapse button draws a panel icon with a chevron per state, so nothing is flipped by CSS any more. The new comment explains the inline transform."
+    },
+    {
+      "id": "f0741a59002b",
+      "reason": "Obsolete: the rule it stated was wrong, because the dialog's own padding also targets the dialog. The new comment states the press-and-release rule."
+    },
+    {
+      "id": "dc8ed3d687ca",
+      "reason": "Obsolete: the Add server button is removed while the form is open, so its aria-expanded no longer mirrors this flag. The new comment says so."
+    },
     {
       "id": "e7ff4f95f006",
       "reason": "Obsolete: candidates are now read outside the write transaction so that no write waits for the scan, and each delete checks eligibility again. The header of retention-pruning.ts says so. The sentence about an expired batch and younger rows is kept there."
@@ -2929,6 +2944,74 @@
     {
       "id": "0ca2494e6bc7",
       "reason": "Obsolete: the function that measured the WAL file is gone. Storage is measured from the pages in use, so databases without a WAL need no special case."
+    },
+    {
+      "id": "f1ab94178ba5",
+      "reason": "Obsolete: a removed source no longer keeps its snapshot. Its session is closed and the snapshot dropped, and the test's new comment says so."
+    },
+    {
+      "id": "3f6a5debca50",
+      "reason": "Obsolete: putIfAbsent now links a complete temporary file into place, so a half-written file no longer occupies the key. The new doc comment states the kernel-enforced create-only guarantee."
+    },
+    {
+      "id": "e4efceb5d6d9",
+      "reason": "Obsolete: repairing an incomplete blob takes more than one object-store call. The complexity note says so."
+    },
+    {
+      "id": "e6e8eff7abfb",
+      "reason": "Rewritten in place: create-only now goes through createFileAtomicAsync (link, or wx without hard links), and the new comment keeps that exactly one racing writer gets the key."
+    },
+    {
+      "id": "f1ab94178ba5",
+      "reason": "Obsolete: a removed source no longer keeps its snapshot. Its session is closed and the snapshot dropped, and the test's new comment says so."
+    },
+    {
+      "id": "1144ead74316",
+      "reason": "Long prose no longer uses a three-line summary; the escaping half is kept in the current renderText comment."
+    },
+    {
+      "id": "c2ab077c6c67",
+      "reason": "Reworded: an unanswered card now behaves like a denial here, and the new comment names both."
+    },
+    {
+      "id": "ac4c4ebd330b",
+      "reason": "Obsolete: initials are now cut by whole visible characters, so the indexing it explained is gone. The non-empty guarantee is kept in the new comment."
+    },
+    {
+      "id": "38cdf0c24379",
+      "reason": "Obsolete: initials are now cut by whole visible characters, so the indexing it explained is gone. The non-empty guarantee is kept in the new comment."
+    },
+    {
+      "id": "a4bc66b583da",
+      "reason": "Obsolete: consent no longer refuses or blocks a deployment (the check only authorizes, problems are warnings), so the port that wraps a refusal is unused and marked deprecated."
+    },
+    {
+      "id": "7ed62053088c",
+      "reason": "Obsolete: consent no longer refuses or blocks a deployment (the check only authorizes, problems are warnings), so unknown configuration no longer remains blocking."
+    },
+    {
+      "id": "3a8e297c9283",
+      "reason": "Obsolete: consent no longer refuses or blocks a deployment (the check only authorizes, problems are warnings), so there is no default-only early return to explain."
+    },
+    {
+      "id": "bf592870a059",
+      "reason": "Obsolete: consent no longer refuses or blocks a deployment (the check only authorizes, problems are warnings), so no host refusal is awaited."
+    },
+    {
+      "id": "2b1f50b30adf",
+      "reason": "Reworded in place: the side table keyed by descriptor object it described is gone; the header now says the explanation travels on the descriptor."
+    },
+    {
+      "id": "27de135ae367",
+      "reason": "Reworded in place: a delete the running assistant applied no longer needs a restart, so the flag is not set by every write."
+    },
+    {
+      "id": "f69af1acf4ac",
+      "reason": "Obsolete behaviour: the header said SQLite boot recovery restores snapshots. Automatic recovery now settles journal entries from the ledger and never restores; the new header says why. Was packages/db/src/data-modules/migration-recovery.ts."
+    },
+    {
+      "id": "d3fd8719edaa",
+      "reason": "Obsolete behaviour: explained why a journal row is not marked after a boot restore, which no longer happens. The kept parts (audit list, run at open) are in the new doc. Was packages/db/src/data-modules/migration-recovery.ts."
     }
   ]
 }

@@ -16,6 +16,7 @@ export * from './electron-process-memory.js';
 export * from './electron-shell.js';
 export * from './create-electron-desktop-host.js';
 export * from './app-version.js';
+export * from './system-notification-channel.js';
 export * from './testing.js';
 
 export * from '../core/ipc-boundary.js';

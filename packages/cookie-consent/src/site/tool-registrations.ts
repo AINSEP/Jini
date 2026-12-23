@@ -38,7 +38,7 @@ const PATH = { type: 'string', description: 'One local public page path, default
 const TOKEN = { type: ['string', 'null'], description: 'The exact revision id from consent_get_settings, or null for no revision.' };
 const CONFIG = {
   type: 'object',
-  description: 'Full ConsentConfig: banner text, enabled, policyVersion, links, placement, regionMode, appearance tokens, customCss, optional legacy allowUnsafeEval boolean retained without effect. Four engine-owned categories cannot be changed.',
+  description: 'Full ConsentConfig: banner text, enabled, policyVersion, links, placement, regionMode, appearance tokens, customCss, optional legacy allowUnsafeEval boolean retained without effect. Keep hostChoices and enabledSource as read; remove enabledSource when you change enabled. Four engine-owned categories cannot be changed.',
   properties: { heldWhenConsentOff: { type: 'boolean', description: 'Defaults to true. Set false to deliver all declared scripts without consent when the banner is off.' } },
 };
 /** Full schemas are also checked inside the shared service; no input can approve its own write. */

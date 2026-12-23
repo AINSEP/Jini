@@ -50,6 +50,16 @@ The host closes the database.
    locale week data is unavailable, it uses Sunday for US locales and Monday
    elsewhere. Direct callers of `renderCalendarFragment` can pass the same
    `locale` and `weekStart` options.
+   The view picker shows the locale's words for day, week and month; set
+   `viewLabels` to replace any name, including `list`. Day and week views have an
+   hour axis, and a month cell with more than two events offers the rest in the
+   day view.
+   To show events the host owns (scheduled publications, say), pass
+   `hostEvents(range)`, returning `{ id, title, start, end?, allDay? }` items (or
+   a promise of them) for `range.start` to `range.end`, and `openHostEvent(id)`.
+   They are drawn with a dashed outline, cannot be edited or dragged, and opening
+   one only calls `openHostEvent`. The calendar waits up to 10 seconds
+   (`hostEventsTimeoutMs`) for `hostEvents` before it draws a range; call `refresh()` when the host's data changes.
    Choose this occurrence or the whole series
    before confirming a recurring edit or deletion.
 5. Styling. Load `@jini-ai/ui/styles/plugin-layers.css` before any other stylesheet

@@ -25,6 +25,8 @@ export interface RuntimeDropUpProps {
   /** Menu width cap in px; the menu is also clamped to the viewport. */
   width: number;
   className?: string;
+  /** A host control shown under the choices, such as a settings button. Tab reaches it. */
+  footer?: ReactNode;
 }
 
 type RuntimeDropUpTip = ReturnType<typeof useInfoTip>;
@@ -53,9 +55,10 @@ interface RuntimeDropUpMenuProps {
   options: RuntimeDropUpProps['options'];
   onSelect: (id: string) => void;
   note: string | undefined;
+  footer: ReactNode;
 }
 
-function RuntimeDropUpMenu({ base, dropUp, label, value, options, onSelect, note }: RuntimeDropUpMenuProps): ReactNode {
+function RuntimeDropUpMenu({ base, dropUp, label, value, options, onSelect, note, footer }: RuntimeDropUpMenuProps): ReactNode {
   if (!dropUp.open || !dropUp.position) return null;
   return (
     <div
@@ -85,6 +88,7 @@ function RuntimeDropUpMenu({ base, dropUp, label, value, options, onSelect, note
           </button>
         );
       })}
+      {footer ? <div className="jini-runtime-dropup__footer">{footer}</div> : null}
     </div>
   );
 }
@@ -107,6 +111,7 @@ export function RuntimeDropUp({
   note,
   width,
   className,
+  footer,
 }: RuntimeDropUpProps): ReactNode {
   const base = useAgentHandleHook({ agentHandle });
   const dropUp = useRuntimeDropUpHook({ width });
@@ -124,7 +129,7 @@ export function RuntimeDropUp({
       <RuntimeDropUpTrigger base={base} dropUp={dropUp} tip={tip} shortened={shortened} showTip={showTip}
         label={label} valueLabel={valueLabel} triggerLabel={triggerLabel} className={className} />
       {tip.open && tipVisible ? <RuntimeDropUpTipBubble tip={tip} valueLabel={valueLabel} /> : null}
-      <RuntimeDropUpMenu base={base} dropUp={dropUp} label={label} value={value} options={options} onSelect={onSelect} note={note} />
+      <RuntimeDropUpMenu base={base} dropUp={dropUp} label={label} value={value} options={options} onSelect={onSelect} note={note} footer={footer} />
     </>
   );
 }

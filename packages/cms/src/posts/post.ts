@@ -267,6 +267,13 @@ export interface PostRepoPort {
   findById(required: { workspaceId: UUID; id: UUID }): Promise<PostRecord | null>;
   findBySlug(required: { workspaceId: UUID; slug: string }): Promise<PostRecord | null>;
   list(required: { workspaceId: UUID }): Promise<PostRecord[]>;
+  /**
+   * Optional narrowing of {@link list} for reference lookups: every post (trashed included) whose
+   * stored body or SEO text could reference one of `keys`, plus every post named in `ids`. Extra
+   * rows are allowed, missing ones are not. An override of `list` that filters rows must apply the
+   * same filter here.
+   */
+  listMentioning?(required: { workspaceId: string; keys: readonly string[]; ids: readonly string[] }, options?: Record<string, never>): Promise<PostRecord[]>;
   /** Bounded live HTML rows, filtered before body reads; timestamp/id keyset pagination. */
   listHtmlByKind?(required: { workspaceId: string; kind: PostKind; limit: number; before?: { updatedAt: string; id: string } }, options?: Record<string, never>): Promise<PostRecord[]>;
   /**

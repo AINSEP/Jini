@@ -244,8 +244,9 @@ export function usePageEditorFlush(input: ReturnType<typeof usePageEditorRestore
 }
 
 export function pageEditorWorkspaceView(input: ReturnType<typeof usePageEditorFlush>, _optional = {}) {
-  const { boundT, embedPlaceholderDescriber, page, error, message, title, setTitle, slug, setSlug, status, setStatus, templateChoice, availableTemplates, activeThemeId, activeThemeApiVersion, activeThemeTier, showTemplateModal, setShowTemplateModal, html, setHtml, view, interactiveEditorRef, setHtmlFromCanvas, device, setDevice, previewExpanded, saving, draftHtml, setDraftHtml, onHtmlScroll, onInteractiveSourceError, onRequestEditHtml, htmlTextareaRef, togglePreviewExpanded, frameRef, paneWidth, onPreviewFrameLoad, setViewAfterFlush, setTemplateChoiceAfterFlush } = input;
+  const { boundT, embedPlaceholderDescriber, page, error, message, title, setTitle, slug, setSlug, status, setStatus, templateChoice, availableTemplates, activeThemeId, activeThemeApiVersion, activeThemeTier, showTemplateModal, setShowTemplateModal, html, setHtml, view, interactiveEditorRef, setHtmlFromCanvas, device, setDevice, previewExpanded, saving, draftHtml, setDraftHtml, onHtmlScroll, onInteractiveSourceError, onRequestEditHtml, htmlTextareaRef, togglePreviewExpanded, frameRef, paneWidth, onPreviewFrameLoad, setViewAfterFlush, setTemplateChoiceAfterFlush, reload } = input;
   return {
+    reload,
     page,
     error,
     message,

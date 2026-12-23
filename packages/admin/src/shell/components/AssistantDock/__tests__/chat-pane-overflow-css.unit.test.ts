@@ -40,7 +40,7 @@ describe("chat dock composer stays at the bottom", () => {
   });
 
   it("draws the row pin as a 22px transparent icon beside rename and delete, kept visible once pinned", () => {
-    const pin = ruleFor(".admin-chat-dock .jini-conv-item-pin");
+    const pin = ruleFor(".jini-conv .jini-conv-item-pin");
     expect(lastDeclaration(pin, "width")).toBe("22px");
     expect(lastDeclaration(pin, "height")).toBe("22px");
     expect(lastDeclaration(pin, "padding")).toBe("0");
@@ -48,22 +48,22 @@ describe("chat dock composer stays at the bottom", () => {
     expect(lastDeclaration(pin, "background")).toBe("transparent");
     // Hidden at rest in the rename/delete group itself (the touch media query shows it again, so the
     // last-declaration helper cannot read the at-rest value).
-    expect(stylesheet).toMatch(/\.admin-chat-dock \.jini-conv-item-rename,\s*\.admin-chat-dock \.jini-conv-item-pin\s*\{[^}]*opacity:\s*0;/);
-    expect(lastDeclaration(ruleFor(".admin-chat-dock .jini-conv-item:hover .jini-conv-item-pin"), "opacity")).toBe("1");
-    expect(lastDeclaration(ruleFor(".admin-chat-dock .jini-conv-item-pin--pinned"), "opacity")).toBe("1");
+    expect(stylesheet).toMatch(/\.jini-conv \.jini-conv-item-rename,\s*\.jini-conv \.jini-conv-item-pin\s*\{[^}]*opacity:\s*0;/);
+    expect(lastDeclaration(ruleFor(".jini-conv .jini-conv-item:hover .jini-conv-item-pin"), "opacity")).toBe("1");
+    expect(lastDeclaration(ruleFor(".jini-conv .jini-conv-item-pin--pinned"), "opacity")).toBe("1");
   });
 
   it("draws the select tick as an outlined box, not a filled button", () => {
-    const check = ruleFor(".admin-chat-dock .jini-conv-item-check");
+    const check = ruleFor(".jini-conv .jini-conv-item-check");
     expect(lastDeclaration(check, "width")).toBe("16px");
     expect(lastDeclaration(check, "padding")).toBe("0");
     expect(lastDeclaration(check, "background")).toBe("transparent");
     expect(lastDeclaration(check, "border")).toBe("var(--jini-border-width) solid var(--jini-chat-border)");
-    expect(lastDeclaration(ruleFor('.admin-chat-dock .jini-conv-item-check[aria-checked="true"]'), "border-color")).toBe("var(--jini-chat-accent)");
+    expect(lastDeclaration(ruleFor('.jini-conv .jini-conv-item-check[aria-checked="true"]'), "border-color")).toBe("var(--jini-chat-accent)");
   });
 
   it("sets the selection actions apart as a footer row under the list", () => {
-    const foot = ruleFor(".admin-chat-dock .jini-conv-selection-actions");
+    const foot = ruleFor(".jini-conv .jini-conv-selection-actions");
     expect(lastDeclaration(foot, "display")).toBe("flex");
     expect(lastDeclaration(foot, "border-block-start")).toBe("var(--jini-border-width) solid var(--jini-chat-border)");
   });

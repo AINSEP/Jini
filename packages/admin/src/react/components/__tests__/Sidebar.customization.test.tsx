@@ -25,7 +25,7 @@ const groups = [
 ];
 const defaults: SidebarPreferences = { order: { version: 1, groups: [] }, hiddenItemIds: [] };
 
-function fixture(initial = defaults) {
+function fixture(initial = defaults, options: { linksScroll?: 'page' } = {}) {
   let current = initial;
   const load = vi.fn(async () => current);
   const save = vi.fn(async (prefs: SidebarPreferences) => { current = prefs; });
@@ -34,7 +34,7 @@ function fixture(initial = defaults) {
     modelContext: { registerTool: async ({ tool }: { tool: AgentModelContextToolRegistration }) => { tools.set(tool.name, tool); } },
     isEnabled: () => true,
   };
-  const customization = createSidebarCustomization({ port: { load, save }, agent }, { kit: sidebarKit });
+  const customization = createSidebarCustomization({ port: { load, save }, agent, ...options }, { kit: sidebarKit });
   const mount = () => render(<Sidebar activeId="inbox" railOverride={false}>
     <Sidebar.CustomizableNav groups={groups} customization={customization} />
   </Sidebar>);
@@ -271,4 +271,14 @@ it('persists a mouse-dragged item, a mouse-dragged group, and a hidden link acro
   } finally {
     restoreGeometry();
   }
+});
+
+it('leaves scrolling to the host page on request and draws themed checkboxes', async () => {
+  fixture(defaults, { linksScroll: 'page' }).mount();
+  await openLinks();
+  const checkbox = screen.getByRole('checkbox', { name: 'Tasks' });
+  expect(checkbox).toHaveClass('jini-checkbox');
+  const list = checkbox.closest<HTMLElement>('.jini-admin-sidebar-link-options');
+  expect(list?.style.maxHeight).toBe('');
+  expect(list?.style.overflow).toBe('');
 });

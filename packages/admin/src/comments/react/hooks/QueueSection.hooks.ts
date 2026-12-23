@@ -48,7 +48,7 @@ export function queueColumns(props: {
       cell: (comment) => createElement('span', { className: `status status-${comment.status}` }, props.t(comment.status)),
     },
     { key: "depth", header: props.t("Depth"), cell: (comment) => comment.depth },
-    { key: "created", header: props.t("Created"), cell: (comment) => formatTimestamp({ iso: comment.createdAt }, { viewerTimeZone: props.viewerTimeZone }) },
+    { key: "created", cellClassName: "date-cell", header: props.t("Created"), cell: (comment) => formatTimestamp({ iso: comment.createdAt }, { viewerTimeZone: props.viewerTimeZone }) },
     {
       key: "actions",
       header: props.t("More"),

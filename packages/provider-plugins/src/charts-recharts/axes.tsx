@@ -19,6 +19,12 @@ export function yAxisTitle({ label }: { readonly label: string | undefined }, _o
   return label ? { label: { value: label, angle: -90, position: 'insideLeft', offset: 8, style: { ...TITLE_STYLE, textAnchor: 'middle' } } } : {};
 }
 
+/**
+ * Gap between a value tick and the plot. Recharts adds a 6px tick length even with tick lines off, so the
+ * shared 10px margin used 16 of the 14px `yAxisWidth` keeps and the SVG cut the first digit ("200" read "00").
+ */
+const VALUE_TICK_MARGIN = 4;
+
 /** Narrowest slot a category label gets before neighbouring labels are skipped. */
 const MIN_TICK_WIDTH = 40;
 /** Air kept between neighbouring labels' slots. */
@@ -119,5 +125,5 @@ export function valueAxisSpec(
 ): { readonly width: number; readonly props: object } {
   const tickFormatter = createTickFormatter({ format });
   const width = yAxisWidth({ tickTexts: (nice?.ticks ?? [0, 1000]).map(tickFormatter), hasTitle: title !== undefined });
-  return { width, props: { width, tickFormatter, ...nice, ...yAxisTitle({ label: title }) } };
+  return { width, props: { width, tickMargin: VALUE_TICK_MARGIN, tickFormatter, ...nice, ...yAxisTitle({ label: title }) } };
 }

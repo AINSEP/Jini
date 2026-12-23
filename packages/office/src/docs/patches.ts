@@ -1,7 +1,7 @@
 import { parseHTML } from 'linkedom/worker';
 import { OfficeError } from '../core/errors.js';
 import type { DocSelection, DocumentContent, DocumentPatch, DocumentRead } from './types.js';
-import { cleanDocument, fromMarkdown } from './transforms.js';
+import { cleanDocument, fromMarkdown, legalStyle } from './transforms.js';
 
 const headingSelector = 'h1,h2,h3,h4,h5,h6';
 
@@ -180,48 +180,95 @@ function replaceText(root: HTMLElement, { find, replace, occurrence = 'all' }: E
   }
 }
 
-function markText(root: HTMLElement, block: Element, tag: string, enabled: boolean | undefined, style?: string) {
-  const equivalent = ({ strong: 'strong,b', em: 'em,i', span: 'span[style*="font-family"]' } as Record<string, string>)[tag] ?? tag;
+function markText(root: HTMLElement, block: Element, tag: string, enabled: boolean | undefined) {
+  const equivalent = ({ strong: 'strong,b', em: 'em,i' } as Record<string, string>)[tag] ?? tag;
   if (enabled === false) {
     for (const mark of block.querySelectorAll(equivalent)) mark.replaceWith(...mark.childNodes);
   } else if (enabled) {
     for (const node of unmarkedText(block, equivalent)) {
       const mark = root.ownerDocument!.createElement(tag);
-      if (style) mark.setAttribute('style', style);
       node.replaceWith(mark);
       mark.append(node);
     }
   }
 }
 
-function unmarkedText(block: Element, selector: string) {
+function unmarkedText(block: Element, selector?: string) {
   const walker = block.ownerDocument.createTreeWalker(block, 4);
   const text: Text[] = [];
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (node.textContent?.trim() && !node.parentElement?.closest(selector)) text.push(node as Text);
+    if (node.textContent?.trim() && !(selector && node.parentElement?.closest(selector))) text.push(node as Text);
   }
   return text;
 }
 
-function alignBlock(block: Element, align: string) {
+// One span carries every typeface style: the editor's typeface mark cannot nest, so an inner span drops the outer styles.
+function setTypeface(block: Element, property: string, value: string) {
+  if (value === 'none') {
+    for (const span of block.querySelectorAll<HTMLElement>('span[style]')) span.style.removeProperty(property);
+    return;
+  }
+  for (const node of unmarkedText(block)) {
+    let span = node.parentElement?.closest<HTMLElement>('span[style]');
+    if (!span) {
+      span = block.ownerDocument.createElement('span');
+      node.replaceWith(span);
+      span.append(node);
+    }
+    span.style.setProperty(property, value);
+  }
+}
+
+function highlight(block: Element, color: string) {
+  for (const mark of block.querySelectorAll('mark')) mark.replaceWith(...mark.childNodes);
+  if (color === 'none') return;
+  for (const node of unmarkedText(block)) {
+    const mark = block.ownerDocument.createElement('mark');
+    mark.setAttribute('style', `background-color: ${color}`);
+    node.replaceWith(mark);
+    mark.append(node);
+  }
+}
+
+function setParagraphs(block: Element, property: string, value: string) {
   const paragraph = 'p,h1,h2,h3,h4,h5,h6';
   const children = Array.from(block.querySelectorAll<HTMLElement>(paragraph));
   if (block.matches(paragraph)) children.unshift(block as HTMLElement);
-  for (const child of children) child.style.setProperty('text-align', align);
+  for (const child of children) child.style.setProperty(property, value);
+}
+
+const styles = { font: 'font-family', size: 'font-size', color: 'color', highlight: 'background-color',
+  spacing: 'line-height', align: 'text-align' } as const;
+
+/** Cleaning strips a value it does not allow, which would report success for a change that never happened. */
+function checkStyles(patch: Extract<DocumentPatch, { op: 'doc.format' }>) {
+  for (const [field, property] of Object.entries(styles)) {
+    const value = patch[field as keyof typeof styles];
+    const reset = value === 'none' && (field === 'color' || field === 'highlight');
+    if (value && !reset && !legalStyle[property].some((allowed) => allowed.test(value))) {
+      throw new OfficeError('invalid-data', `Documents do not allow the ${field} "${value}".`);
+    }
+  }
+}
+
+function formatBlock(root: HTMLElement, block: Element, patch: Extract<DocumentPatch, { op: 'doc.format' }>) {
+  markText(root, block, 'strong', patch.bold);
+  markText(root, block, 'em', patch.italic);
+  markText(root, block, 'u', patch.underline);
+  if (patch.font) setTypeface(block, 'font-family', patch.font);
+  if (patch.size) setTypeface(block, 'font-size', patch.size);
+  if (patch.color) setTypeface(block, 'color', patch.color);
+  if (patch.highlight) highlight(block, patch.highlight);
+  if (patch.align) setParagraphs(block, 'text-align', patch.align);
+  if (patch.spacing) setParagraphs(block, 'line-height', patch.spacing);
 }
 
 function format(root: HTMLElement, patch: Extract<DocumentPatch, { op: 'doc.format' }>) {
+  checkStyles(patch);
   // Zero is reserved for prepending with doc.insert. Formatting uses numbered sections.
   const blocks = patch.section === undefined ? Array.from(root.children) : sectionBlocks(root, patch.section);
   for (const block of blocks) {
-    markText(root, block, 'strong', patch.bold);
-    markText(root, block, 'em', patch.italic);
-    markText(root, block, 'u', patch.underline);
-    if (patch.font) {
-      for (const span of block.querySelectorAll<HTMLElement>('span[style]')) span.style.removeProperty('font-family');
-      markText(root, block, 'span', true, `font-family: ${patch.font}`);
-    }
-    if (patch.align) alignBlock(block, patch.align);
+    formatBlock(root, block, patch);
   }
 }
 

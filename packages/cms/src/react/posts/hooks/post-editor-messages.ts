@@ -1,4 +1,5 @@
 import { type Translate, interpolate } from "@jini-ai/core/text";
+import { withServerDetail } from "../../server-detail.js";
 
 /**
  * @file The save-flow status copy of the post editor: the success toast, the "changed outside" notice
@@ -52,7 +53,8 @@ export function formatSaveErrorMessage({ error, statusOverride, t, isUnexpectedS
 ): string {
   // A server or network failure already raised the shared failure notice with plain words and
   // copyable details; repeating its raw message here would show the same string twice.
-  if (isUnexpectedServerFailure({ error })) return t(statusOverride === "published" ? "Not published. Your edits are still here." : "Not saved. Your edits are still here.");
+  // A server error's own text and code still follow the plain line, so the line alone can be reported.
+  if (isUnexpectedServerFailure({ error })) return withServerDetail({ line: t(statusOverride === "published" ? "Not published. Your edits are still here." : "Not saved. Your edits are still here."), error });
   if (error instanceof Error) return error.message;
   return t(statusOverride === "published" ? "publish failed" : "save failed");
 }
@@ -67,7 +69,8 @@ export const POST_NOT_LOADED_SAVE_REFUSED = "This post hasn't finished loading, 
  * The load effect's failure line (client report 2026-11-21: the raw JavaScript message "Cannot read
  * properties of null (reading 'commands')" was shown next to Delete). A server refusal (4xx) keeps
  * the server's own plain reason ("post not found"). A server or network failure already raised the
- * shared notice with copyable details, so it gets only the plain line. Anything else is a defect in
+ * shared notice with copyable details, so it gets only the plain line, followed by the server's text
+ * and code when there are any. Anything else is a defect in
  * this app: the plain line inline, and the technical cause goes to the shared notice's Copy details
  * instead of the screen.
  * @complexity O(1) plus the shared notice's bounded redaction.
@@ -77,7 +80,7 @@ export function reportPostLoadFailure({ error, t, isUnexpectedServerFailure, isA
   isApiError(error: unknown): error is Error;
   publishLocalFailure(required: { message: string; action: string; step: string; cause: unknown }): void;
 }, _options: Record<string, never> = {}): string {
-  if (isApiError(error)) return isUnexpectedServerFailure({ error }) ? t(POST_LOAD_FAILED) : error.message || t(POST_LOAD_FAILED);
+  if (isApiError(error)) return isUnexpectedServerFailure({ error }) ? withServerDetail({ line: t(POST_LOAD_FAILED), error }) : error.message || t(POST_LOAD_FAILED);
   publishLocalFailure({
     message: "The post editor could not show this post.",
     action: "Reload the page. If it keeps happening, copy details and report this problem.",

@@ -287,7 +287,7 @@ export function EmailTemplateEditor({ useEditorKeysHook = useEditorKeys, useEdit
       <Header controller={controller} locale={locale} pageEditorT={pageEditorT} kit={kit} />
       {controller.renameError ? <p className="jini-field-error" role="alert">{t({ locale, key: controller.renameError })}</p> : null}
       {controller.saveError ? <div className="notice error" role="alert">{t({ locale, key: controller.saveError })}</div> : null}
-      <Loaded view={controller.view} locale={locale}>
+      <Loaded view={controller.view} locale={locale} retry={controller.reload}>
         {() => (
           <>
             <Toolbar controller={controller} view={view} locale={locale} useTabBarKeyboardHook={useTabBarKeyboardHook} pageEditorT={pageEditorT} kit={kit} />

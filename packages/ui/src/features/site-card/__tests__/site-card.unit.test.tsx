@@ -51,6 +51,14 @@ describe("SiteCard", () => {
     expect(container.querySelector(".jini-site-card__head")!.children[1]!.className).toBe("jini-site-card__menu");
   });
 
+  it("puts the host's picture in the tile in place of the capture and placeholder", () => {
+    const { container } = render(<SiteCard name="Atlas" previewSrc="/shot.png" picture={<span>my tile</span>} />);
+    const tile = container.querySelector(".jini-site-card__tile")!;
+    expect(tile.textContent).toBe("my tile");
+    expect(tile.querySelector("img, svg")).toBeNull();
+    expect(tile.hasAttribute("aria-hidden")).toBe(false);
+  });
+
   it("shows the capture when there is one and a neutral placeholder otherwise", () => {
     const onError = vi.fn();
     const { container, rerender } = render(<SiteCard name="Atlas" previewSrc="/shot.png" onPreviewError={onError} />);

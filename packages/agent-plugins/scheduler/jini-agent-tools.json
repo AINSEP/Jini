@@ -952,9 +952,45 @@
     },
     {
       "name": "scheduler_cancel",
-      "description": "Cancel an active run or delete a schedule.\nUse when: The person wants a run stopped or a schedule removed.\nDon't use when: You want to stop it only for now. Use scheduler_pause.\nArguments: id, plus optional expectedRevision. Give runId to cancel that run; without it the schedule is deleted.\nReturns: The cancel or delete result.\nSide effects: Stops the run, or permanently deletes the schedule.\nFails when: the workspace has no scheduler (SCHEDULER_UNAVAILABLE), or the schedule, run or revision does not match.",
+      "description": "Stop one scheduled run that is in progress.\nUse when: The person wants a run that is in progress stopped.\nDon't use when: You want to remove the schedule. Use scheduler_delete. To stop future runs for now, use scheduler_pause.\nArguments: id and runId (from scheduler_history).\nReturns: ok.\nSide effects: Stops that run. The schedule and its run history stay.\nFails when: the workspace has no scheduler (SCHEDULER_UNAVAILABLE), runId is missing (ROUTINE_RUN_ID_REQUIRED), or that run is not active (ROUTINE_RUN_NOT_ACTIVE).",
       "effect": "write",
       "module": "tools/cancel.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "runId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id",
+          "runId"
+        ],
+        "additionalProperties": false
+      },
+      "metadata": {
+        "title": "Stop a scheduled run",
+        "search": {
+          "keywords": "schedule cancel stop abort running run in progress job",
+          "queries": [
+            "Stop the scheduled run that is in progress right now.",
+            "Cancel the job that is currently running.",
+            "Abort this run but keep the schedule."
+          ]
+        }
+      },
+      "purpose": "Stop one scheduled run that is in progress."
+    },
+    {
+      "name": "scheduler_delete",
+      "description": "Permanently delete a schedule and its run history.\nUse when: The person wants a schedule or reminder removed for good.\nDon't use when: You want to stop it only for now (scheduler_pause), or stop one run (scheduler_cancel).\nArguments: id, plus optional expectedRevision.\nReturns: The delete result.\nSide effects: Permanently deletes the schedule. Its run history can no longer be read; tell the person that the history goes too.\nFails when: the workspace has no scheduler (SCHEDULER_UNAVAILABLE), or the schedule or revision does not match.",
+      "effect": "destructive",
+      "module": "tools/delete.mjs",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -965,10 +1001,6 @@
           "expectedRevision": {
             "type": "integer",
             "minimum": 1
-          },
-          "runId": {
-            "type": "string",
-            "minLength": 1
           }
         },
         "required": [
@@ -977,17 +1009,17 @@
         "additionalProperties": false
       },
       "metadata": {
-        "title": "Cancel a schedule or run",
+        "title": "Delete a schedule",
         "search": {
-          "keywords": "schedule cancel delete remove reminder job stop running run permanently",
+          "keywords": "schedule delete remove reminder job routine permanently history",
           "queries": [
             "Cancel my reminder about the invoice.",
             "Delete this scheduled job permanently.",
-            "Stop the scheduled run that is in progress right now."
+            "Remove the weekly report schedule."
           ]
         }
       },
-      "purpose": "Cancel an active run or delete a schedule."
+      "purpose": "Permanently delete a schedule and its run history."
     }
   ]
 }

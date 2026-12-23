@@ -116,6 +116,8 @@ export interface MessageRowProps {
   /** Host-supplied renderer for a `ChatAttachment` chip. Falls back to a plain filename chip. */
   renderAttachment?: (attachment: ChatAttachment) => ReactNode;
   renderMessageActions?: ((message: ChatMessage) => ReactNode) | undefined;
+  /** A short host notice for this message; shown on user messages. */
+  notice?: string | undefined;
   /** Shows a fork button beside Copy; omit it and no button renders. Bound to the conversation by
    * the caller (`ChatPane`'s `onForkFromMessage` adds the session id). */
   onFork?: ForkMessageHandler | undefined;
@@ -309,11 +311,24 @@ function resolveDisplayProps(props: MessageRowProps, _options = {}): ResolvedMes
   return { ...props, showUsageTotal, showUsageLine, toolCallDisplay, showThinking, runStreaming, runSending, runSucceeded, questionFormInteractive };
 }
 
+function SentAttachments({ message, onOpen, renderAttachment }: Pick<MessageRowProps, 'message'> & { renderAttachment: MessageRowProps['renderAttachment']; onOpen: ReturnType<typeof useAttachmentGallery>['open'] }) {
+  if (!message.attachments?.length && !message.folders?.length) return null;
+  return (
+    <div className="jini-message-attachments">
+      {/* Images this browser still holds draw as thumbnails; everything else is a filename chip. */}
+      <FolderChips folders={message.folders} />
+      {(message.attachments ?? []).map((a) => (
+        <SentAttachmentButton key={a.path} attachment={a} onOpen={onOpen} renderAttachment={renderAttachment} />
+      ))}
+    </div>
+  );
+}
+
 /** Hooks UserMessageRow calls; defaults to the real ones, a test hands in fakes. */
 const defaultUserMessageRowHooks = { useT, useAttachmentGallery };
 type UserMessageRowHooks = typeof defaultUserMessageRowHooks;
 
-function UserMessageRow({ message, renderAttachment, renderMessageActions, onFork, hooks = defaultUserMessageRowHooks }: Pick<MessageRowProps, 'message' | 'renderAttachment' | 'renderMessageActions' | 'onFork'> & { hooks?: UserMessageRowHooks | undefined }) {
+function UserMessageRow({ message, notice, renderAttachment, renderMessageActions, onFork, hooks = defaultUserMessageRowHooks }: Pick<MessageRowProps, 'message' | 'notice' | 'renderAttachment' | 'renderMessageActions' | 'onFork'> & { hooks?: UserMessageRowHooks | undefined }) {
   const t = hooks.useT();
   // Which attachment chip (if any) this row's preview modal is open for. Row-local, not
   // module-level: two attachments in the same message can never be "open" at once, but two
@@ -328,16 +343,9 @@ function UserMessageRow({ message, renderAttachment, renderMessageActions, onFor
       data-agent-role="region"
       data-agent-label="A message from the user"
     >
-      {(message.attachments?.length || message.folders?.length) ? (
-        <div className="jini-message-attachments">
-          {/* Images this browser still holds draw as thumbnails; everything else is a filename chip. */}
-          <FolderChips folders={message.folders} />
-          {(message.attachments ?? []).map((a) => (
-            <SentAttachmentButton key={a.path} attachment={a} onOpen={gallery.open} renderAttachment={renderAttachment} />
-          ))}
-        </div>
-      ) : null}
+      <SentAttachments message={message} onOpen={gallery.open} renderAttachment={renderAttachment} />
       <div className="jini-message-content">{message.content}</div>
+      {notice ? <div className="jini-message-notice" role="status">{notice}</div> : null}
       <div className="jini-message-actions jini-message-actions--user">
         <CopyMessageButton text={message.content} label={t('Copy message')} />
         <ForkMessageButton messageId={message.id} onFork={onFork} />{renderMessageActions?.(message)}

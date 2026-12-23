@@ -275,6 +275,11 @@ describe('useInteractiveHtmlEditor — lossless splice (Bug C, Slice C2)', () =>
     expect(lastInitConfig?.parser).toEqual({ optionsHtml: { allowScripts: false, keepEmptyTextNodes: true } });
   });
 
+  it('turns GrapesJS telemetry off in grapesjs.init', () => {
+    render(<SpliceTestHarness html={SPLICE_ORIGINAL_HTML} onChange={vi.fn()} />);
+    expect(lastInitConfig?.telemetry).toBe(false);
+  });
+
   it('emits no onChange at all while nothing has changed — mount, load, and a selection event only', () => {
     const onChange = vi.fn();
     render(<SpliceTestHarness html={SPLICE_ORIGINAL_HTML} onChange={onChange} />);

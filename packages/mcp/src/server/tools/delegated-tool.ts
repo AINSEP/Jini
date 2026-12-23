@@ -49,7 +49,7 @@ interface DelegatedToolExecuteResponse {
 }
 
 /** Shared by legacy gateways and concrete definitions for every MCP-capable agent CLI. */
-const APPROVAL_GUIDANCE = 'Never say an action has started until its tool result explicitly says it started. An approval-gated action waiting for Confirm has not started. While approval is pending, other writes in the same run are refused with awaiting_approval and started:false; reads may continue. Wait for the final result before reporting an outcome. The host shows any required approval card by itself, so never write that a card "may" or "might" appear.';
+const APPROVAL_GUIDANCE = 'Never say an action has started until its tool result explicitly says it started. Before Confirm, a gated action has not started; other writes in the run get awaiting_approval with started:false, reads may continue. Report only the final result. The host shows any required approval card by itself; never say one "may" appear.';
 
 /**
  * Unwraps a completed delegated call's `{executionId, status, output, ...}` envelope down to just
@@ -210,10 +210,10 @@ function delegatedGatewayDescription({ variant, options, example }: { variant: D
     variant.purpose,
     `Use when: ${variant.useWhen}`,
     `Don't use when: ${variant.dontUseWhen}`,
-    `Arguments: Send one JSON object, for example ${JSON.stringify(example)}. Use a toolId from discovery or an advertised local command name. Put the chosen tool’s fields inside the input object. Use {} if it has no fields.`,
-    `Returns: The tool’s status and result, or its display content when present.${operationGuidance(options)}`,
+    `Arguments: ${JSON.stringify(example)}. toolId comes from search_tools or an advertised local command; the tool's own fields go inside input ({} if none).`,
+    `Returns: The tool’s status and result.${operationGuidance(options)}`,
     `Side effects: ${variant.effects} ${APPROVAL_GUIDANCE}`,
-    `Fails when: A missing toolId raises ToolInputError. Daemon errors include BAD_REQUEST for invalid arguments, TOOL_OPERATION_DENIED for denial, TOOL_APPROVAL_TIMEOUT for expired approval, and TOOL_EXECUTION_FAILED or INTERNAL_ERROR for execution failures. ${variant.extraRefusal}`.trimEnd(),
+    `Fails when: BAD_REQUEST means invalid arguments: check describe_tool, fix input and retry. ${variant.extraRefusal} A missing toolId raises ToolInputError; other daemon errors carry their own code.`,
   ].join('\n');
 }
 
@@ -335,10 +335,10 @@ export function createExecuteDelegatedToolTool(requiredArgs: CreateExecuteDelega
       title: 'Execute a Jini-registered tool',
       discoveryTitle: 'Run a tool with changes',
       purpose: 'Run a known tool that can make changes.',
-      useWhen: 'You have chosen a tool to create, update, delete, send, or publish something.',
-      dontUseWhen: 'The chosen tool only reads. Use execute_readonly_delegated_tool.',
-      effects: 'Depends on the chosen tool and may require approval.',
-      extraRefusal: 'If approval expires, wait for a new user request before asking again.',
+      useWhen: 'You have chosen a tool that creates, updates, deletes, sends or publishes.',
+      dontUseWhen: 'It only reads: use execute_readonly_delegated_tool.',
+      effects: 'Depends on the tool; may need approval.',
+      extraRefusal: 'TOOL_OPERATION_DENIED is a refusal. After TOOL_APPROVAL_TIMEOUT, wait for a new user request before asking again.',
       search: { keywords: 'execute invoke run tool command write change update create delete publish action mutate', queries: [
         'Run the tool I found to update this record.',
         'Execute this write command with the arguments I have.',
@@ -385,10 +385,10 @@ export function createExecuteReadonlyDelegatedToolTool(requiredArgs: CreateExecu
       title: 'Execute a read-only Jini-registered tool',
       discoveryTitle: 'Run a read-only tool',
       purpose: 'Run a known tool that only reads information.',
-      useWhen: 'The selected tool is marked read-only and you are ready to call it.',
-      dontUseWhen: 'The chosen tool can make changes. Use execute_delegated_tool.',
-      effects: 'Only tools marked read-only can run through this command.',
-      extraRefusal: 'A tool without a read-only classification is refused with 403 TOOL_OPERATION_DENIED.',
+      useWhen: 'The chosen tool is marked read-only.',
+      dontUseWhen: 'It can make changes: use execute_delegated_tool.',
+      effects: 'Only tools marked read-only run.',
+      extraRefusal: 'A tool not marked read-only gets 403 TOOL_OPERATION_DENIED.',
       search: { keywords: 'execute invoke run tool command readonly read-only fetch inspect retrieve lookup output', queries: [
         'Invoke the read-only tool I found with these inputs.',
         'Fetch the data using this known read-only command.',

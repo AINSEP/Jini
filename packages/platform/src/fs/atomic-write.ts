@@ -258,3 +258,77 @@ export async function writeJsonFileAtomicAsync(
   const { data, ...writer } = required;
   await writeFileAtomicAsync({ ...writer, content: serializeJson({ data }, options) + (options.trailingNewline ? "\n" : "") }, options);
 }
+
+export type CreateOnlyFilesystem = Pick<typeof fsPromises, "link" | "lstat" | "open" | "rm">;
+// What filesystems without hard links answer to link(2).
+const HARD_LINK_UNSUPPORTED = ["EPERM", "ENOTSUP", "EOPNOTSUPP", "ENOSYS"];
+
+/**
+ * Creates `filePath` only if nothing is there, and never leaves it half written: the bytes go to a
+ * temporary file beside it, which is then hard-linked into place. `link` fails with EEXIST instead
+ * of replacing, so two writers cannot both create. Where hard links are unsupported the bytes are
+ * written straight to `filePath` with "wx" and removed again if that write fails.
+ * The temporary name is `.<uuid>.tmp`; only a crash can leave one behind.
+ * @complexity O(1) filesystem calls beyond the write itself.
+ */
+export async function createFileAtomicAsync(
+  required: { filePath: string; content: Uint8Array },
+  options: { fs?: CreateOnlyFilesystem; platform?: NodeJS.Platform } = {},
+): Promise<{ created: boolean }> {
+  const { filePath } = required;
+  const filesystem = options.fs ?? fsPromises;
+  // Only saves a write (and a disk-full failure) for an occupied path; `link` still decides.
+  if ((await ignoreMissingAsync(() => filesystem.lstat(filePath))) !== undefined) return { created: false };
+  const created = await linkIntoPlace({ ...required, filesystem });
+  if (created) {
+    await syncDirectoryBestEffortAsync({ directory: path.dirname(filePath), open: (path, flags) => filesystem.open(path, flags) },
+      { platform: options.platform ?? process.platform });
+  }
+  return { created };
+}
+
+type CreateOnlyWrite = { filePath: string; content: Uint8Array; filesystem: CreateOnlyFilesystem };
+
+async function linkIntoPlace({ filePath, content, filesystem }: CreateOnlyWrite): Promise<boolean> {
+  const temporary = path.join(path.dirname(filePath), `.${randomUUID()}.tmp`);
+  try {
+    await writeNewFile({ filePath: temporary, content, filesystem });
+    await filesystem.link(temporary, filePath);
+    return true;
+  } catch (error) {
+    if (errorCodeOf({ error }) === "EEXIST") return false;
+    if (!hasErrorCode(error, HARD_LINK_UNSUPPORTED)) throw error;
+    return writeInPlace({ filePath, content, filesystem });
+  } finally {
+    await attemptAsync(() => filesystem.rm(temporary, { force: true }));
+  }
+}
+
+async function writeInPlace(required: CreateOnlyWrite): Promise<boolean> {
+  try {
+    await writeNewFile(required);
+    return true;
+  } catch (error) {
+    if (errorCodeOf({ error }) === "EEXIST") return false;
+    throw error;
+  }
+}
+
+/** "wx" write that removes its own partial file on failure, and only its own: the inode is checked
+ * because another writer may have replaced the path in the meantime. */
+async function writeNewFile({ filePath, content, filesystem }: CreateOnlyWrite): Promise<void> {
+  const handle = await filesystem.open(filePath, "wx");
+  let inode: number | undefined;
+  try {
+    inode = (await handle.stat()).ino;
+    await handle.writeFile(content);
+    await handle.sync();
+    await handle.close();
+  } catch (error) {
+    await attemptAsync(() => handle.close());
+    await attemptAsync(async () => {
+      if ((await filesystem.lstat(filePath)).ino === inode) await filesystem.rm(filePath, { force: true });
+    });
+    throw error;
+  }
+}

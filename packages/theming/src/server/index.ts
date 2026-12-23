@@ -17,6 +17,14 @@ export type AppearanceOptions = LookOptions & {
   themes: readonly [BuiltInTheme, ...BuiltInTheme[]];
   /** The default is a UUID. Injected sources are still checked for collisions. */
   randomId?: () => string;
+  /** How many imported themes `importTheme` allows (default 20). Stored themes above it are kept. */
+  maxImportedThemes?: number;
+  /** Refuse an import whose name (ignoring case) is already used by an imported theme. */
+  uniqueThemeNames?: boolean;
+  /** Leave the color mode out of the settings file until the user or `migrateMode` chooses one. */
+  keepModeUnset?: boolean;
+  /** Wraps each read-modify-write, for a store shared between processes (for example a file lock). */
+  lock?: <T>(run: () => Promise<T>) => Promise<T>;
 };
 type Input = Record<string, unknown>;
 type CallOptions = { signal?: AbortSignal };
@@ -25,15 +33,29 @@ type StoredFont = Omit<ThemeFont, 'file'> & { data: string };
 export interface AppearanceService {
   get(): Promise<AppearanceState>;
   set(input: Input, options?: CallOptions): Promise<AppearanceState>;
+  /** Adopt a color mode saved elsewhere. Does nothing once the settings file has one. */
+  migrateMode(input: Input, options?: CallOptions): Promise<AppearanceState>;
   importTheme(input: Input, options?: CallOptions): Promise<AppearanceState>;
   remove(input: Input, options?: CallOptions): Promise<AppearanceState>;
   exportActive(): Promise<ExportedTheme>;
   fonts(input: Input): Promise<{ fonts: StoredFont[] }>;
 }
 
+function chooseMode(stored: Stored, mode: unknown): void {
+  stored.mode = isMode(mode) ? mode : refuse('Color mode must be light, dark or system.', 'mode-invalid');
+  delete stored.modeUnset;
+}
+
+function migrateModeAction({ mode }: Input): Change {
+  return stored => {
+    if (!isMode(mode)) return refuse('Color mode must be light, dark or system.', 'mode-invalid');
+    if (stored.modeUnset) chooseMode(stored, mode);
+  };
+}
+
 function patchSettings(stored: Stored, { theme, mode, font, accent }: Input, context: StoreContext): void {
   if (theme !== undefined) stored.theme = themeExists(theme, stored.imported, context) ? theme : refuse('Unknown design system. Use appearance.get to list them.', 'theme-not-found');
-  if (mode !== undefined) stored.mode = isMode(mode) ? mode : refuse('Color mode must be light, dark or system.', 'mode-invalid');
+  if (mode !== undefined) chooseMode(stored, mode);
   if (font !== undefined) stored.font = fontAllowed(font, context.options) ? font : refuse('Choose a font from the appearance settings.', 'font-not-available');
   if (accent !== undefined) stored.accent = readAccent(accent);
 }
@@ -143,7 +165,9 @@ type Change = (stored: Stored) => void | Promise<void | Rollback>;
 
 async function saveSettings(context: StoreContext, stored: Stored, rollback: void | Rollback): Promise<void> {
   try {
-    await context.store.write(settingsKey, new TextEncoder().encode(JSON.stringify(stored)));
+    const { modeUnset, ...settings } = stored;
+    const saved = modeUnset && context.options.keepModeUnset ? { ...settings, mode: undefined } : settings;
+    await context.store.write(settingsKey, new TextEncoder().encode(JSON.stringify(saved)));
   } catch (error) {
     await rollback?.();
     throw error;
@@ -157,29 +181,44 @@ function discardCandidateFonts(store: AppearanceStore, candidate: ImportedTheme)
   };
 }
 
-function createMutator(context: StoreContext) {
+type Lock = NonNullable<AppearanceOptions['lock']>;
+
+function createMutator(context: StoreContext, lock: Lock = run => run()) {
   // Serialize read/modify/write for one service instance; atomic writes alone do not prevent lost updates.
   let previous: Promise<unknown> = Promise.resolve();
   return (change: Change, { signal }: CallOptions): Promise<AppearanceState> => {
-    const result = previous.then(async () => {
+    const result = previous.then(() => lock(async () => {
       signal?.throwIfAborted();
       const stored = await readSettings(context);
       signal?.throwIfAborted();
       const rollback = await change(stored);
       await saveSettings(context, stored, rollback);
       return appearanceState(stored, context);
-    });
+    }));
     previous = afterSettled({ promise: result });
     return result;
   };
 }
 
+function checkThemeName(stored: Stored, name: string, { options }: StoreContext): void {
+  if (!options.uniqueThemeNames) return;
+  if (stored.imported.some(item => item.name.toLowerCase() === name.toLowerCase())) {
+    refuse('A design system with that name already exists. Choose another name.', 'theme-name-taken');
+  }
+}
+
 function importAction(context: StoreContext, input: Input, makeId: () => string): Change {
   return async (stored): Promise<void | Rollback> => {
-    if (stored.imported.length >= maxImportedThemes) return refuse('Remove an imported theme before adding another.', 'theme-limit');
+    const { maxImportedThemes: limit = maxImportedThemes } = context.options;
+    if (stored.imported.length >= limit) return refuse('Remove an imported theme before adding another.', 'theme-limit');
     const id = nextThemeId(stored, context, makeId);
-    if (input.package === undefined) return registerTheme(stored, pastedRecord(input, stored, id, context));
+    if (input.package === undefined) {
+      const pasted = pastedRecord(input, stored, id, context);
+      checkThemeName(stored, pasted.name, context);
+      return registerTheme(stored, pasted);
+    }
     const checked = uploadedPackage(input.package, context.options);
+    checkThemeName(stored, checked.name, context);
     const theme = packageRecord(id, context.defaults.theme, checked);
     const rollback = discardCandidateFonts(context.store, theme);
     try {
@@ -206,16 +245,24 @@ function removeAction(context: StoreContext, input: Input): Change {
   };
 }
 
+function checkThemeLimit(limit: number | undefined): void {
+  if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 0)) {
+    throw new RangeError('maxImportedThemes must be a nonnegative safe integer.');
+  }
+}
+
 /** Per-install appearance state. Use one instance per store to serialize mutations. */
 export function createAppearance(store: AppearanceStore, options: AppearanceOptions): AppearanceService {
   if (!options?.themes?.[0]) throw new TypeError('Provide at least one built-in design system.');
   const { themes, randomId = randomUUID } = options;
   const defaults = { ...defaultAppearance, theme: themes[0].id };
   const context = { store, options, themes, defaults };
-  const mutate = createMutator(context);
+  checkThemeLimit(options.maxImportedThemes);
+  const mutate = createMutator(context, options.lock);
   return {
     get: async () => appearanceState(await readSettings(context), context),
     set: (input, call = {}) => mutate(stored => patchSettings(stored, input, context), call),
+    migrateMode: (input, call = {}) => mutate(migrateModeAction(input), call),
     importTheme: (input, call = {}) => mutate(importAction(context, input, randomId), call),
     remove: (input, call = {}) => mutate(removeAction(context, input), call),
     fonts: input => listFonts(context, input),

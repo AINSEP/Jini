@@ -15,7 +15,7 @@ export function PasskeySignIn({ port, pendingToken, onComplete, translate: t, ce
   port: PasskeySignInPort; pendingToken: string; onComplete: () => void | Promise<void>; translate: Translate; ceremony?: Ceremony;
 } & { usePasskeySignInHook?: PasskeyHook<typeof usePasskeySignIn> }) {
   const { busy, error, chunkFailed, signIn } = usePasskeySignInHook({ port, pendingToken, onComplete, t, ceremony });
-  return <div><button type="button" disabled={busy} onClick={signIn}>{t(busy ? 'Waiting for passkey…' : 'Use a passkey')}</button>
+  return <div><button type="button" className="jini-btn-secondary" disabled={busy} onClick={signIn}>{t(busy ? 'Waiting for passkey…' : 'Use a passkey')}</button>
     <PasskeyError error={error} chunkFailed={chunkFailed} t={t} /></div>;
 }
 
@@ -25,12 +25,16 @@ export function PasskeySignIn({ port, pendingToken, onComplete, translate: t, ce
 export function PasskeySettings({ port, translate: t, ceremony = runPasskeyCeremony, usePasskeySettingsHook = usePasskeySettings }: { port: PasskeySettingsPort; translate: Translate; ceremony?: Ceremony } & { usePasskeySettingsHook?: PasskeyHook<typeof usePasskeySettings> }) {
   const { status, error, chunkFailed, busy, password, setPassword, code, setCode, action } = usePasskeySettingsHook({ port, t, ceremony });
   if (!status?.isOwner) return error ? <p role="alert">{error}</p> : null;
-  return <section className="card"><h3>{t('Passkeys')}</h3>
+  return <section className="jini-card"><h3>{t('Passkeys')}</h3>
     <p>{t('Use a passkey after your password instead of an authenticator code. Keep your authenticator app and recovery codes as a fallback.')}</p>
-    <label>{t('Current owner password')}<input type="password" autoComplete="current-password" data-agent-private="" value={password} onChange={event => setPassword(event.target.value)} /></label>
-    <label>{t('Authenticator code')}<input inputMode="numeric" autoComplete="one-time-code" maxLength={6} data-agent-private="" value={code} onChange={event => setCode(event.target.value)} /></label>
-    <button type="button" disabled={busy || !password || !code || status.credentials.length >= 5} onClick={() => action()}>{t('Add passkey')}</button>
-    <ul>{status.credentials.map((credential, index) => <li key={credential.id}>{t('Passkey')} {index + 1} <button type="button" disabled={busy || !password || !code} onClick={() => action(credential.id)}>{t('Remove passkey')} {index + 1}</button></li>)}</ul>
+    <div className="jini-field-group">
+      <label className="field jini-field"><span className="jini-field-label">{t('Current owner password')}</span><input className="jini-input" type="password" autoComplete="current-password" data-agent-private="" value={password} onChange={event => setPassword(event.target.value)} /></label>
+      <label className="field jini-field"><span className="jini-field-label">{t('Authenticator code')}</span><input className="jini-input" inputMode="numeric" autoComplete="one-time-code" maxLength={6} data-agent-private="" value={code} onChange={event => setCode(event.target.value)} /></label>
+      <div className="jini-editor-actions">
+        <button type="button" className="jini-btn-primary" disabled={busy || !password || !code || status.credentials.length >= 5} onClick={() => action()}>{t('Add passkey')}</button>
+      </div>
+    </div>
+    <ul className="jini-field-group">{status.credentials.map((credential, index) => <li key={credential.id}>{t('Passkey')} {index + 1} <button type="button" className="jini-btn-danger" disabled={busy || !password || !code} onClick={() => action(credential.id)}>{t('Remove passkey')} {index + 1}</button></li>)}</ul>
     <PasskeyError error={error} chunkFailed={chunkFailed} t={t} />
   </section>;
 }

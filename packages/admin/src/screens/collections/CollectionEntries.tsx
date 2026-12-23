@@ -1,4 +1,5 @@
 import { agentHandle, buildAgentListHandles } from "@jini-ai/core/agent-handles";
+import { LoadFailure } from "../../react/components/LoadFailure.js";
 import { formatTimestamp } from "@jini-ai/core/text";
 import { DataTable } from "../../react/components/DataTable.js";
 import type { CollectionsChromeParts } from "./collections-screen-parts.js";
@@ -30,9 +31,10 @@ type EntriesView = Pick<CollectionEntriesController, "t"> & Pick<CollectionEntri
 
 export function CollectionEntries(props: CollectionEntriesProps) {
   const { contentTypeKey, StatusLabel, publishButton } = props;
-  const { contentType, entries, error, t } = props.useCollectionEntriesHook({ contentTypeKey });
+  const { contentType, entries, error, t, reload } = props.useCollectionEntriesHook({ contentTypeKey });
 
-  if (error && !entries) return <div className="jini-notice jini-notice-error">{error}</div>;
+  const failure = error ? <LoadFailure message={t({ key: "Could not load entries." })} detail={error} onRetry={reload} t={(key) => t({ key })} className="jini-notice jini-notice-error" /> : null;
+  if (failure && !entries) return failure;
   if (!entries || contentType === undefined) return <div className="jini-notice">{t({ key: "Loading entries…" })}</div>;
   // `contentType === null` means the lookup finished and found nothing — a bogus/typo'd
   // `contentTypeKey` (e.g. a stale bookmark). Previously nothing checked this case, so the screen
@@ -63,7 +65,7 @@ export function CollectionEntries(props: CollectionEntriesProps) {
       </p>
       {renderCollectionEntriesHeader({ t, label, contentTypeKey, publishButton })}
 
-      {error ? <div className="jini-notice jini-notice-error">{error}</div> : null}
+      {failure}
 
       {renderCollectionEntriesTable({ entries, t, label, contentTypeKey, rowHandles, StatusLabel })}
     </div>
@@ -105,7 +107,7 @@ function renderCollectionEntriesTable(
           header: t({ key: "Status" }),
           cell: (entry) => <span className={`jini-status jini-status-${entry.status}`}><StatusLabel value={entry.status} /></span>,
         },
-        { key: "updated", header: t({ key: "Updated" }), cell: (entry) => formatTimestamp({ iso: entry.updatedAt }, { viewerTimeZone: VIEWER_TIME_ZONE }) },
+        { key: "updated", cellClassName: "date-cell", header: t({ key: "Updated" }), cell: (entry) => formatTimestamp({ iso: entry.updatedAt }, { viewerTimeZone: VIEWER_TIME_ZONE }) },
       ]}
     />
   );

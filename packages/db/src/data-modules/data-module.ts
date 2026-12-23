@@ -15,9 +15,9 @@
  *      and the journal write are in-transaction too, not just the DDL) so a failure rolls the live
  *      db AND the journal back together to a working, truthfully-recorded state (§9: recoverable,
  *      not zero-loss) — SQLite's own transaction rollback handles this same-process, non-crash
- *      case; the snapshot/journal exist for the CRASH case, recovered at next boot by
- *      `migration-recovery.ts` (see that file and `restore.ts` for why restore only ever runs
- *      there, never live).
+ *      case; the journal exists for the CRASH case, settled at next boot by
+ *      `migration-recovery.ts`, and the snapshot is kept for a restore a person asks for (see that
+ *      file and `restore.ts` for why a restore never runs live).
  *
  * CURRENT RULES (historical fixes are retained in git):
  *
@@ -43,8 +43,8 @@
  * catch path can truthfully record ROLLED_BACK while retaining the snapshot for forensics.
  * Writing COMMITTED with the DDL closes the crash window between database commit and return
  * to JavaScript: recovery can never see committed DDL with an uncommitted completion marker.
- * Never leave a recoverable non-terminal marker after a caught post-commit error: next boot
- * would restore the whole pre-DDL file and erase unrelated writes accepted in the meantime.
+ * Settle the marker as soon as an error is caught. Boot recovery never restores the whole pre-DDL
+ * file (that would erase unrelated writes accepted in the meantime): it reads the ledger.
  * Older non-terminal phases, including VERIFYING, remain recognized by boot recovery.
  *
  * CHECKPOINT ORDER: stageJournalPhase writes the marker without checkpointing inside the
@@ -55,8 +55,8 @@
  * STORAGE KERNEL: SQLite, PGlite and Postgres use kernel introspection and dialect-specific DDL.
  * Only file-backed SQLite needs headroom, snapshot and recovery-journal work. In-memory SQLite
  * and Postgres/PGlite rely on the transaction; their snapshotPath and journalId remain null.
- * No live restore or exclusive file-lock mode runs here. Whole-file restore runs only at boot,
- * before serving traffic and with the old connection closed; snapshots tolerate live writers.
+ * No live restore or exclusive file-lock mode runs here. A whole-file restore is never automatic:
+ * a person asks for it, with every connection closed; snapshots tolerate live writers.
  *
  * Regressions: __tests__/snapshot-recovery.test.ts covers journal/checkpoint and crash recovery;
  * the host's data-module tests cover reconciliation, rollback and writes surviving restart.
@@ -547,7 +547,7 @@ async function runPreflightChecks(
 }
 
 /**
- * Opens the phase journal only when there's a real file behind `snapshotPath` to recover to — an
+ * Opens the phase journal only when there's a real file behind `snapshotPath` to recover — an
  * in-memory db has no next boot to recover at (see this file's header comment), so `journalId`
  * stays null and every phase transition below becomes a no-op for that case.
  */
@@ -695,13 +695,28 @@ async function applyPlanAtomically(
   } catch (err) {
     // The transaction rolled back DDL and its marker together. Retain the snapshot for forensics;
     // never restore a live file here. In-memory databases need only this transaction rollback.
-    await advancePhaseIfJournaled(kernel, journalId, "ROLLED_BACK");
     // The native DDL error goes to the reporter only; the result names the plugin and the rollback.
     const error = reportedFailure({ code: "DDL_FAILED", message: `The tables for plugin ${decl.pluginId} could not be created or altered; the change was rolled back.`, err, logger });
+    await recordRollback({ kernel, journalId, pluginId: decl.pluginId, logger });
     return { ok: false, created: [], altered: [], snapshotPath, recoveryPoint: snapshotPath ?? undefined, error };
   }
 
   return { ok: true, created, altered, snapshotPath };
+}
+
+/** Marks a failed attempt ROLLED_BACK. A failure to do so is reported beside the DDL error, never instead of it. */
+async function recordRollback(
+  { kernel, journalId, pluginId, logger }: { kernel: PluginKernel; journalId: number | null; pluginId: string; logger: Pick<Logger, "error"> },
+  _optional: Record<string, never> = {}
+): Promise<void> {
+  try {
+    await advancePhaseIfJournaled(kernel, journalId, "ROLLED_BACK");
+  } catch (err) {
+    logger.error(
+      { message: `JOURNAL_WRITE_FAILED: the rolled-back change for plugin ${pluginId} could not be recorded in migration journal entry ${journalId}; the next boot's recovery settles it.` },
+      { error: err }
+    );
+  }
 }
 
 /** A declaration refusal keeps its own text; anything else is reported and named without native text. */
@@ -755,9 +770,9 @@ export async function declareDataModule(
     return { ok: true, created: [], altered: [], snapshotPath: null }; // idempotent no-op — nothing to snapshot
   }
 
-  // Snapshot + journal exist for next-boot restore of a whole SQLite file (this file's header,
+  // Snapshot + journal exist for recovery of a whole SQLite file (this file's header,
   // STORAGE KERNEL): nothing to restore for an in-memory db or a Postgres/PGlite kernel.
-  // The snapshot, its boot restore and the headroom check bind to the file this connection has open,
+  // The snapshot, any restore of it and the headroom check bind to the file this connection has open,
   // not to the named path. Identity is the filesystem's (dev, ino): two paths (a second bind mount,
   // a hard link) can name one file. A path naming another file warns and never blocks the install.
   const openDbPath = await resolveOpenDbPath({ kernel, dbPath, logger, pluginId: decl.pluginId });
@@ -772,7 +787,7 @@ export async function declareDataModule(
   // no file was ever written, so there is nothing to journal a recovery pointer to.
   const snapshotPath = recoverable ? await snapshotDb({ db: kernel, dbPath: openDbPath, label: decl.pluginId }) : null;
 
-  // The phase-journal (§2/T3) exists solely to let `migration-recovery.ts` restore a crash-
+  // The phase-journal (§2/T3) exists solely to let `migration-recovery.ts` settle a crash-
   // interrupted attempt at NEXT BOOT. An in-memory db has no next boot — the whole database
   // vanishes with the process — so there is nothing for the journal to ever recover, and
   // `_plugin_migration_journal.snapshot_path` is `NOT NULL` (see `migration-journal.ts`) and could

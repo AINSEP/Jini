@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createExecutionHttpAdapter, type ExecutionProbeTransport } from '../http-adapter.js';
-import type { ByokConfig } from '@jini-ai/core/contracts/execution';
+import { createAgentsRescanSignal, type ByokConfig } from '@jini-ai/core/contracts/execution';
 
 const config: ByokConfig = { protocol: 'openai', providerId: null, baseUrl: 'https://example.test', apiKey: '', model: 'model' };
 
@@ -52,6 +52,22 @@ describe('execution HTTP adapter contracts', () => {
     await rejection;
     await port.detectLocalAgents();
     expect(calls).toBe(2);
+  });
+
+  it('drops its cache and tells mounted panels when a rescan is announced elsewhere', async () => {
+    let calls = 0;
+    const adapter = createExecutionHttpAdapter({ transport: transport({
+      detectExecutionAgents: async () => { calls++; return { data: [] }; },
+    }) }, {});
+    const port = adapter.createPort({}, {});
+    await port.detectLocalAgents();
+    const onRescan = vi.fn();
+    const stop = port.subscribeAgentsRescan!({ onRescan });
+    createAgentsRescanSignal().announce();
+    await vi.waitFor(() => expect(onRescan).toHaveBeenCalledOnce());
+    await port.detectLocalAgents();
+    expect(calls).toBe(2);
+    stop();
   });
 
   it('keeps stored-site/admin probes opt-in and distinct in the outbound body', async () => {

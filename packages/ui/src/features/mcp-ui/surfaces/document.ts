@@ -241,11 +241,14 @@ const STRUCTURED_DETAILS_CSS = `
 .mcpui-detail-disclosure > summary:focus-visible { outline: 2px solid var(--jini-mcpui-accent-ring); outline-offset: 2px; }
 .mcpui-detail-disclosure > .mcpui-code, .mcpui-detail-disclosure > .mcpui-detail-group,
 .mcpui-detail-full { margin-top: 8px; }
-.mcpui-detail-preview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; color: var(--jini-mcpui-text); }
+.mcpui-detail-preview { display: block; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--jini-mcpui-text); }
+.mcpui-detail-full { white-space: pre-wrap; }
+.mcpui-detail-cut { margin-inline-end: 8px; }
 .mcpui-detail-long > summary { list-style: none; }
 .mcpui-detail-long > summary::-webkit-details-marker { display: none; }
 .mcpui-detail-less, .mcpui-detail-long[open] .mcpui-detail-more,
-.mcpui-detail-long[open] .mcpui-detail-preview { display: none; }
+.mcpui-detail-long[open] .mcpui-detail-preview,
+.mcpui-detail-long[open] .mcpui-detail-cut { display: none; }
 .mcpui-detail-long[open] .mcpui-detail-less { display: inline; }
 .mcpui-detail-change { display: flex; flex-direction: column; gap: 8px; }
 .mcpui-detail-change > div > .mcpui-hint { display: block; }

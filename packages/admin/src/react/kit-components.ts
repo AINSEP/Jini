@@ -197,6 +197,17 @@ export interface PreviewModalShellProps {
   readonly icons?: Partial<Record<KitPreviewModalIconName, () => ReactElement>> | undefined; readonly className?: string | undefined;
 }
 
+/** Props of the "could not load" box. `message` is what failed; `detail` is the server's own reason. */
+export interface LoadFailureNoticeProps {
+  readonly message: string;
+  readonly detail?: string | undefined;
+  readonly onRetry: () => unknown;
+  readonly retryLabel: string;
+  readonly retryingLabel: string;
+  readonly size?: 'page' | 'inline' | undefined;
+  readonly className?: string | undefined;
+}
+
 export interface AdminKitComponents {
   Button: ComponentType<ButtonProps>; IconButton: ComponentType<IconButtonProps>; TextField: ComponentType<TextFieldProps>;
   TextArea: ComponentType<TextAreaProps>; Select: ComponentType<SelectProps>; Switch: ComponentType<SwitchProps>;
@@ -217,4 +228,6 @@ export interface AdminKitComponents {
   SearchableModelSelect: ComponentType<SearchableModelSelectProps>;
   /** A drag/drop/click-to-browse zone that resolves whatever the user hands it to a flat `File[]`. */
   FileDropzone: ComponentType<FileDropzoneProps>;
+  /** `@jini-ai/ui/panel-kit`'s LoadFailureNotice. Optional: without it admin draws a plain box. */
+  LoadFailureNotice?: ComponentType<LoadFailureNoticeProps>;
 }

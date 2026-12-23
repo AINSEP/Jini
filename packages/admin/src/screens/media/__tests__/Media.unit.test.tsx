@@ -72,7 +72,7 @@ function setup(overrides: Partial<MediaController> = {}, hookOverrides: Partial<
       counts: { all: 41, images: 12, videos: 29, trash: 0 }, retentionDays: null, error: null, uploading: false,
       uploadOpen, openUpload: () => setUploadOpen(true), closeUpload: () => setUploadOpen(false),
       uploadError: null, conversionNotice: null, canUpload: !!selectedFileName && !overrides.uploading, altDraft, setAltDraft,
-      fileInputRef, selectedFileName, upload: asyncNoop,
+      fileInputRef, selectedFileName, takeFiles: (files) => setSelectedFileName(files?.[0]?.name ?? ""), upload: asyncNoop,
       hasUntypedActive: false, hasMore: false, loadingMore: false, loadMoreError: null, loadMore: asyncNoop,
       toggleEditing: (item) => setEditingId((id) => id === item.id ? null : item.id),
       onMetadataSaved: () => setEditingId(null), trash: asyncNoop, restore: asyncNoop, pendingPurge, setPendingPurge,
@@ -190,6 +190,14 @@ it("renders loaded shape, bytes and the viewer-local upload date, but no metadat
   expect(within(beachCard as HTMLElement).getByText("100×400").closest(".media-card-specs"))
     .toHaveTextContent("Long image · 100×400 · 2 KB");
   expect(beachImage).toHaveClass("media-card-media--long");
+});
+
+it("says a trashed asset without a deadline is kept until deleted", () => {
+  const trashed = { ...beach, status: "trashed" as const, trashDaysRemaining: null };
+  const { view } = setup({ media: [trashed] });
+  render(view({ tabId: "trash" }));
+  expect(screen.getByText("Kept until deleted")).toBeVisible();
+  expect(screen.queryByText(/days left/)).toBeNull();
 });
 
 it("targets purge to the named trashed asset and clears the confirmation on Cancel", async () => {

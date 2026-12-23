@@ -1,11 +1,12 @@
 import type { JsonValue } from '../primitives/json.js';
 
-interface CommandIdentity {
+/** A type alias, so a host's emitted declarations expand it instead of naming an unexported interface (TS4058). */
+type CommandIdentity = {
   /** Stable host operation identity, never an authorization grant. */
   readonly id: string;
   readonly actor: string;
   readonly label: string;
-}
+};
 
 export type CommandHistoryStep<Payload = JsonValue> = CommandIdentity & (
   | { readonly undo: Payload; readonly redo: Payload; readonly reason?: never }

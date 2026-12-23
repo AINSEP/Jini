@@ -48,6 +48,23 @@ it('replaces stale post index entries with current bodies and finds retired-slug
   expect(listRetiredSlugs.mock.calls).toEqual([[{ workspaceId, mediaId }], [{ workspaceId, mediaId }]]);
 });
 
+it('a narrowing post reader is given the keys and indexed sources and yields the same answer', async () => {
+  const entryRefsRepo = new InMemoryEntryRefsRepo();
+  await entryRefsRepo.replaceForSource({ workspaceId, sourceEntryId: 'edited-away', refs: [row('edited-away', 'bodyHtml', slug)] });
+  const posts = [
+    { id: 'live-html', bodyFormat: 'html' as const, bodyJson: null, bodyHtml: '<img src="/m/old-photo/original">' },
+    { id: 'edited-away', bodyFormat: 'html' as const, bodyJson: null, bodyHtml: '<p>gone</p>' },
+  ];
+  const list = vi.fn(async () => posts);
+  const listMentioning = vi.fn(async () => posts);
+  const mediaRepo = { listRetiredSlugs: async () => [retired] };
+
+  expect(await findMediaWhereUsed({ deps: { entryRefsRepo, mediaRepo, postRepo: { list, listMentioning } }, input }))
+    .toEqual({ count: 1, references: [row('live-html', 'bodyHtml', mediaId)] });
+  expect(listMentioning.mock.calls).toEqual([[{ workspaceId, keys: [mediaId, slug, retired], ids: ['edited-away'] }]]);
+  expect(list).not.toHaveBeenCalled();
+});
+
 it('site purge is blocked by a restorable post and succeeds only after that reference is gone', async () => {
   const asset: MediaRecord = {
     id: mediaId, workspaceId, title: 'Photo', slug, status: 'trashed', source: { sha256: 'a'.repeat(64) },

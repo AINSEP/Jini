@@ -88,6 +88,20 @@
   border: var(--jini-office-border-width, var(--jini-border-width, 1px)) solid var(--jini-office-border, var(--jini-border, ButtonBorder));
 }
 
+.jini-office-search,
+.jini-office-name-form .jini-office-input {
+  box-sizing: border-box;
+  min-height: 2.25rem;
+  border: var(--jini-office-border-width, var(--jini-border-width, 1px)) solid var(--jini-office-border, var(--jini-border, ButtonBorder));
+  border-radius: var(--jini-office-radius, var(--jini-radius-sm, .5rem));
+  background: var(--jini-office-surface, var(--jini-surface, Canvas));
+}
+
+/* The box belongs to the label, so the icon sits inside it beside a borderless field. */
+.jini-office-search { padding-inline-start: var(--jini-space-2, .5rem); }
+.jini-office-search .jini-office-input { border: 0; }
+.jini-office-search .jini-office-icon { color: var(--jini-office-muted, var(--jini-muted, GrayText)); }
+
 .jini-office-button,
 .jini-office-filter {
   flex: none;

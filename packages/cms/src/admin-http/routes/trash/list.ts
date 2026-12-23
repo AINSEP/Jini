@@ -31,14 +31,14 @@ export interface TrashListRouteDeps {
   loadPostDisplayKinds: TrashPostDisplayKindsFn;
   /** The host's retention window (the same value it passes `createTrashService`), echoed on every page
    *  so the admin can state it instead of hard-coding a number that drifts from the policy. */
-  retentionDays: number;
+  retentionDays: number | "forever";
 }
 
 /** The parsed query. */
 interface TrashListInput { limit: number; entityTypes: string[] | undefined; cursor: string | null }
 
 /** One page of rows; `displayKind` only on a post row whose subtype resolved. */
-interface AdminTrashListEnvelope { items: (AdminTrashRow & { displayKind?: string })[]; nextCursor: string | null; retentionDays: number }
+interface AdminTrashListEnvelope { items: (AdminTrashRow & { displayKind?: string })[]; nextCursor: string | null; retentionDays: number | null }
 
 /** @complexity O(n) in the filter's length. Unknown kinds are left in — the per-row filter drops them. */
 function readEntityTypes({ raw }: { raw: unknown }, _optional: Record<string, never> = {}): string[] | undefined {
@@ -92,6 +92,6 @@ export const trashListRoute = defineJsonRoute<TrashListInput, AdminTrashListEnve
       const displayKind = item.entityType === "post" ? postKindById.get(item.entityId) : undefined;
       return { ...toAdminTrashResponse({ item, now, usernameByPrincipalId }), ...(displayKind ? { displayKind } : {}) };
     });
-    return ok({ value: { items, nextCursor: page.nextCursor, retentionDays: deps.retentionDays } });
+    return ok({ value: { items, nextCursor: page.nextCursor, retentionDays: deps.retentionDays === "forever" ? null : deps.retentionDays } });
   },
 });

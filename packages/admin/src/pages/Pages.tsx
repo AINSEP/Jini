@@ -1,4 +1,5 @@
 import { createPagesTabSelect } from "./Pages.hooks.js";
+import { LoadFailure } from "../react/components/LoadFailure.js";
 import { DataTable, type DataTableColumn } from "../react/components/DataTable.js";
 import { RowMenu } from "../react/components/RowMenu/RowMenu.js";
 import { ListTrashConfirm } from "../react/components/ConfirmDialog/ListTrashConfirm.js";
@@ -8,6 +9,7 @@ import { useState, type ComponentType, type ReactNode } from "react";
 
 import { adminHref, navigate } from "../shell/lib/router.js";
 import { TabBar } from "../react/kit.js";
+import { ListTitleLink } from "../react/components/ListTitleLink.js";
 import { pageRowMenuItems } from "./pages-list-rules.js";
 import type { PagesController } from "./hooks/use-pages.hooks.js";
 import type { PageListRow } from "./hooks/pages-port.hooks.js";
@@ -98,8 +100,8 @@ export interface PagesProps<Row extends PageListRow, Theme extends PagesThemeTab
  * `postsListNotice`, matching this pair's existing "twin screens" convention (this file's own
  * header).
  */
-export function pagesListNotice({ pages, error, t }: { pages: readonly PageListRow[] | null; error: string | null; t: Translate }, _options = {}): ReactNode {
-  if (error && !pages) return <div className="notice error">{error}</div>;
+export function pagesListNotice({ pages, error, t }: { pages: readonly PageListRow[] | null; error: string | null; t: Translate }, options: { onRetry?: (() => unknown) | undefined } = {}): ReactNode {
+  if (error && !pages) return <LoadFailure message={t("Could not load pages.")} detail={error} onRetry={options.onRetry} t={t} />;
   if (!pages) return <div className="notice">{t("Loading pages…")}</div>;
   return null;
 }
@@ -119,6 +121,7 @@ export function Pages<Row extends PageListRow, Theme extends PagesThemeTabContro
     t,
     locale,
     rowMenuHandleById,
+    reload,
   } = props.usePagesHook();
   const themePages = props.useThemePagesHook();
   // Owner ruling (2026-08-14): pure interactive DOM-chrome state — which tab is showing, no I/O
@@ -143,7 +146,7 @@ export function Pages<Row extends PageListRow, Theme extends PagesThemeTabContro
   // without an `as`/`!` assertion. (The earlier `if (notice) return notice; if (!pages) return null;`
   // pair restored that narrowing with a second `!pages` check that was unreachable in practice.)
   // Now: the rows type is the generic `Row[]`.
-  if (!pages) return pagesListNotice({ pages, error, t });
+  if (!pages) return pagesListNotice({ pages, error, t }, { onRetry: reload });
 
   return (
     <div className="page">
@@ -165,6 +168,8 @@ export function Pages<Row extends PageListRow, Theme extends PagesThemeTabContro
           t={t}
           sort={sort}
           setSort={setSort}
+          createPage={createPage}
+          creating={creating}
           columns={pagesListColumns({ props, t, locale, rowMenuHandleById, togglePagePublish, setPendingDelete })}
         />
       ) : (
@@ -207,8 +212,8 @@ function PagesHeader(
 /** "My Pages": the inline post-load error banner above the sortable table (see
  *  {@link pagesListNotice} for why a later failure is a banner, not a blank screen). */
 function PagesMineTab<Row extends PageListRow>(
-  { pages, error, t, sort, setSort, columns }:
-    { pages: Row[]; error: string | null; t: Translate; sort: DataTableSortState; setSort: (next: DataTableSortState) => void; columns: DataTableColumn<Row>[] }
+  { pages, error, t, sort, setSort, columns, createPage, creating }:
+    { pages: Row[]; error: string | null; createPage: () => void; creating: boolean; t: Translate; sort: DataTableSortState; setSort: (next: DataTableSortState) => void; columns: DataTableColumn<Row>[] }
 ) {
   return (
     <>
@@ -223,6 +228,13 @@ function PagesMineTab<Row extends PageListRow>(
             <div className="empty-state">
               <p>{t("No pages yet.")}</p>
               <p className="page-description">{t("Create your first page to get started.")}</p>
+              <button
+                onClick={createPage}
+                disabled={creating}
+                {...agentHandle({ handle: "pages-new-empty" }, { role: "button", label: "Create a new page" })}
+              >
+                {creating ? t("Creating…") : t("New Page")}
+              </button>
             </div>
           </div>
         }
@@ -270,12 +282,12 @@ function pagesLinkColumns<Row extends PageListRow, Theme extends PagesThemeTabCo
       // one. `adminHref` (`lib/router.ts`) turns the bare route path into a real `<a href>`.
       // Now: `pageAdminPath` is a host rule and `adminHref` is `shell/lib/router.ts`.
       cell: (page: Row) => (
-        <a
+        <ListTitleLink
+          title={page.title}
+          untitled={t("Untitled")}
           href={adminHref({ routePath: pageAdminPath(page) })}
           {...agentHandle({ handle: `${rowMenuHandleById.get(page.id)}-edit` }, { role: "link", label: "Open this page's editor" })}
-        >
-          {page.title}
-        </a>
+        />
       ),
     },
     {
@@ -315,6 +327,7 @@ function pagesRowStateColumns<Row extends PageListRow, Theme extends PagesThemeT
     },
     {
       key: "updated",
+      cellClassName: "date-cell",
       header: t("Updated"),
       // "desc" (newest first) is this column's own starting direction, unlike the other
       // three's ascending default — unchanged from the pre-existing Updated-only feature.

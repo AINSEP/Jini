@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
+import type { ChatMessageOrigin } from '../../../../core/message-origin.js';
 import type { ChatAttachment, ChatMessage } from '@jini-ai/chat';
 import { acceptedInputEvent, projectAcceptedInputEvents, type AcceptedChatInput } from '../../../../core/accepted-input.js';
 import type { UserTextRedaction } from '../../../../core/user-text-redaction.js';
@@ -18,6 +19,7 @@ type Setter<T> = Dispatch<SetStateAction<T>>;
 interface RefusedSend {
   redaction: UserTextRedaction;
   draft: string;
+  origin: ChatMessageOrigin;
   attachments: ChatAttachment[];
   folders: string[];
 }

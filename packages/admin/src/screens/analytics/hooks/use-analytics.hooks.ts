@@ -1,3 +1,4 @@
+import { loadFailureReason } from "../../../react/components/load-failure-reason.js";
 import { useCallback as useQueryFetchCallback } from "react";
 import type { AdminQueryKit } from "../../../react/kit.js";
 
@@ -28,6 +29,8 @@ import type { AnalyticsPort } from "./analytics-port.hooks.js";
  */
 
 export interface AnalyticsController {
+  /** Re-reads after a failed load; the box's Try again. */
+  reload?: (() => unknown) | undefined;
   /** `null` until the initial load settles — the caller renders a loading state. */
   hits: AdminAnalyticsHit[] | null;
   error: string | null;
@@ -46,7 +49,7 @@ export function useAnalytics({ port, t, useFetchQueryHook }: { port: AnalyticsPo
   }, [port]);
   const query = useFetchQueryHook({ key: ["analytics", "recent-hits"], fetch: queryFetch }, { staleTime: 0 });
   const hits = query.data ?? null;
-  const error = query.error?.message ?? null;
+  const error = query.error ? loadFailureReason({ error: query.error, fallback: query.error.message }) : null;
 
-  return { hits, error, t };
+  return { hits, error, t, reload: query.refetch };
 }

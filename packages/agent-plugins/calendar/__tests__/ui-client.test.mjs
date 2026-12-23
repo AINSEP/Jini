@@ -82,7 +82,7 @@ test('drag cancellation leaves position unchanged and a drop updates by etag', a
   fire(destination, 'drop');
   assert.deepEqual(calls[1], {
     name: 'calendar_update_event',
-    input: { eventId: 'event', etag: '42', start: '2026-03-04T09:00:00', timeZone: 'UTC' },
+    input: { eventId: 'event', etag: '42', currentTitle: item.title, currentStart: item.start, start: '2026-03-04T09:00:00', timeZone: 'UTC' },
   });
 });
 
@@ -94,7 +94,7 @@ test('invalid resize is refused and valid resize updates the end only', async (t
   assert.equal(find('[role="status"]').textContent, 'Choose an end after the start.');
   fire(find('[data-resize]'), 'dragstart');
   fire(find('[data-day="2026-03-04"]'), 'drop');
-  assert.deepEqual(calls[1].input, { eventId: 'event', etag: '42', end: '2026-03-04T10:00:00', timeZone: 'UTC' });
+  assert.deepEqual(calls[1].input, { eventId: 'event', etag: '42', currentTitle: item.title, currentStart: item.start, end: '2026-03-04T10:00:00', timeZone: 'UTC' });
 });
 
 test('the editor defaults to one hour, rejects bad spans, and saves exclusive all-day ends', async (t) => {
@@ -132,7 +132,7 @@ test('server text is inert and a stale edit leaves the draft intact', async (t) 
   fire(form, 'submit');
   await setImmediate();
   assert.deepEqual(calls[1].input, {
-    title: 'Changed title', eventId: 'event', etag: '42', allDay: false, notes: '', location: '',
+    title: 'Changed title', eventId: 'event', etag: '42', currentTitle: item.title, currentStart: item.start, allDay: false, notes: '', location: '',
   });
   assert.match(find('[role="status"]').textContent, /event changed/i);
   assert.equal(find('form').elements.title.value, 'Changed title');
@@ -144,7 +144,7 @@ test('delete needs an explicit confirmation and carries the selection revision',
   action('delete').click();
   assert.equal(calls.length, 1);
   action('confirm-delete').click();
-  assert.deepEqual(calls[1], { name: 'calendar_delete_event', input: { eventId: item.id, etag: item.etag } });
+  assert.deepEqual(calls[1], { name: 'calendar_delete_event', input: { eventId: item.id, etag: item.etag, currentTitle: item.title, currentStart: item.start } });
 });
 
 test('slower range responses cannot replace the newest result', async (t) => {
@@ -198,7 +198,7 @@ test('recurring actions require a scope choice and an explicit save or delete co
   action('series').click();
   assert.equal(calls.length, 3);
   action('confirm-delete').click();
-  assert.deepEqual(calls[3].input, { eventId: item.id, etag: item.etag, scope: 'series' });
+  assert.deepEqual(calls[3].input, { eventId: item.id, etag: item.etag, currentTitle: item.title, currentStart: item.start, scope: 'series' });
 });
 
 test('whole series editing loads the master before confirming a change', async t => {
@@ -292,4 +292,40 @@ test('uses the host page timezone to load a local day', async t => {
     name: 'calendar_list_events',
     input: { range: { start: '2026-03-02T11:00:00.000Z', end: '2026-03-03T11:00:00.000Z', timeZone: 'Pacific/Apia' }, limit: 200 },
   }]);
+});
+
+test('host events are read-only: they cannot be dragged, and opening one hands its id to the host', async (t) => {
+  const opened = [];
+  const ranges = [];
+  const { root, calls, find } = await mount(t, undefined, 'UTC', {
+    hostEvents(range) {
+      ranges.push(range);
+      return [{ id: 'post-1', title: 'Scheduled post', start: '2026-03-04T00:00:00Z' }];
+    },
+    openHostEvent: (id) => opened.push(id),
+  });
+  const chip = find('.jini-calendar__host');
+  assert.equal(ranges[0], calls[0].input.range);
+  assert.equal(chip.closest('[data-day]').dataset.day, '2026-03-04');
+  assert.equal(chip.getAttribute('draggable'), 'false');
+  assert.equal(root.querySelectorAll('.jini-calendar__resize').length, 1);
+  chip.click();
+  assert.deepEqual(opened, ['post-1']);
+  assert.equal(find('.jini-calendar__panel'), null);
+  assert.equal(calls.length, 1);
+});
+
+test('a host event failure keeps its text and code and leaves the calendar events in place', async (t) => {
+  const { find } = await mount(t, undefined, 'UTC', {
+    hostEvents() { throw Object.assign(new Error('queue offline'), { code: 'QUEUE_DOWN' }); },
+  });
+  assert.equal(find('[role="status"]').textContent, 'Some events could not be loaded: queue offline (QUEUE_DOWN)');
+  assert.ok(find('.jini-calendar__event'));
+});
+
+test('a host that never answers is given up on, and the calendar events still show', async (t) => {
+  const { find } = await mount(t, undefined, 'UTC', { hostEvents: () => new Promise(() => {}), hostEventsTimeoutMs: 1 });
+  assert.equal(find('[role="status"]').textContent,
+    'Some events could not be loaded: the host did not answer within 0.001 seconds (HOST_EVENTS_TIMEOUT)');
+  assert.ok(find('.jini-calendar__event'));
 });

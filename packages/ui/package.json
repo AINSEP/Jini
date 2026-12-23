@@ -46,6 +46,7 @@
       "./live-views": "browser",
       "./import-handoff": "browser",
       "./site-card.css": "browser",
+      "./load-failure.css": "browser",
       "./admin-widgets.css": "browser",
       "./theme": "browser",
       "./styles/*": "browser",
@@ -263,6 +264,7 @@
       "default": "./dist/features/import-handoff/use-import-handoff.js"
     },
     "./site-card.css": "./dist/features/site-card/site-card.css",
+    "./load-failure.css": "./dist/features/panel-kit/load-failure.css",
     "./tab-strip": {
       "types": "./dist/features/tab-strip/index.d.ts",
       "import": "./dist/features/tab-strip/index.js",
@@ -363,7 +365,7 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build": "node scripts/generate-agent-icon-data-uris.mjs && tsc -p tsconfig.json && mkdir -p dist/react/components/remixicon-font dist/features/settings/dialog/styles dist/features/tabbed-dialog/styles && cp src/react/components/remixicon-font/remixicon.css src/react/components/remixicon-font/remixicon.woff2 dist/react/components/remixicon-font/ && cp src/features/settings/dialog/styles/settings-dialog.css dist/features/settings/dialog/styles/ && cp src/features/tabbed-dialog/styles/tabbed-dialog.css dist/features/tabbed-dialog/styles/ && npx @tailwindcss/cli -i src/features/interactive-ui/styles.css -o dist/features/interactive-ui/interactive-ui.css --minify && mkdir -p dist/features/admin-widgets/styles && cp src/features/admin-widgets/styles/admin-widgets.css dist/features/admin-widgets/styles/ && mkdir -p dist/styles && cp src/styles/*.css dist/styles/ && mkdir -p dist/features/site-card && cp src/features/site-card/site-card.css dist/features/site-card/ && cp src/features/sortable/style.css dist/features/sortable/style.css && cp scripts/dist.npmignore dist/.npmignore",
+    "build": "node scripts/generate-agent-icon-data-uris.mjs && tsc -p tsconfig.json && mkdir -p dist/react/components/remixicon-font dist/features/settings/dialog/styles dist/features/tabbed-dialog/styles && cp src/react/components/remixicon-font/remixicon.css src/react/components/remixicon-font/remixicon.woff2 dist/react/components/remixicon-font/ && cp src/features/settings/dialog/styles/settings-dialog.css dist/features/settings/dialog/styles/ && cp src/features/tabbed-dialog/styles/tabbed-dialog.css dist/features/tabbed-dialog/styles/ && npx @tailwindcss/cli -i src/features/interactive-ui/styles.css -o dist/features/interactive-ui/interactive-ui.css --minify && mkdir -p dist/features/admin-widgets/styles && cp src/features/admin-widgets/styles/admin-widgets.css dist/features/admin-widgets/styles/ && mkdir -p dist/styles && cp src/styles/*.css dist/styles/ && mkdir -p dist/features/site-card && cp src/features/site-card/site-card.css dist/features/site-card/ && mkdir -p dist/features/panel-kit && cp src/features/panel-kit/load-failure.css dist/features/panel-kit/ && cp src/features/sortable/style.css dist/features/sortable/style.css && cp scripts/dist.npmignore dist/.npmignore",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"

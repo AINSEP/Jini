@@ -162,44 +162,81 @@ test("journal begin and advance checkpoint the live file, while a staged termina
   } finally { clock.mockRestore(); db.close(); clean(); }
 });
 
-test("SQLite boot unwinds only pending snapshots newest-first and removes stale sidecars", async () => {
+test("SQLite boot settles interrupted attempts from the ledger and never restores over later writes", async () => {
+  const { dir, clean } = scratch();
+  const older = join(dir, "older.snapshot");
+  const newer = join(dir, "newer.snapshot");
+  const db = new Database(join(dir, "content.db"));
+  const store = sqliteKernel<PluginCoreTables>({ source: db });
+  try {
+    db.exec("CREATE TABLE notes (value TEXT); INSERT INTO notes VALUES ('written after the attempts')");
+    writeDatabase(older, "before either migration");
+    const restoreSnapshots = vi.fn(async () => { throw new Error("automatic recovery must not restore"); });
+    expect(await recoverIncompleteDataModuleMigrations({ store, restoreSnapshots })).toEqual({ recovered: 0, entries: [] });
+    await ensureMigrationJournal({ store });
+    const first = await beginJournalEntry({ db: store, pluginId: "first", snapshotPath: older });
+    const last = await beginJournalEntry({ db: store, pluginId: "last", snapshotPath: newer });
+    await advanceJournalPhase({ db: store, id: last, phase: "VERIFYING" });
+    db.exec(`CREATE TABLE _plugin_migrations (id INTEGER PRIMARY KEY, plugin_id TEXT, table_name TEXT, ddl TEXT, snapshot_path TEXT, at INTEGER)`);
+    db.prepare("INSERT INTO _plugin_migrations (plugin_id, snapshot_path) VALUES (?, ?)").run("last", newer);
+    // A snapshot file that is gone does not stop the open: recovery never reads one.
+    expect(existsSync(newer)).toBe(false);
+    expect(await recoverIncompleteDataModuleMigrations({ store, restoreSnapshots })).toEqual({
+      recovered: 2,
+      entries: [
+        { pluginId: "first", snapshotPath: older, action: "rolled-back", reason: expect.stringContaining("journal phase was PREPARED_SNAPSHOT") },
+        { pluginId: "last", snapshotPath: newer, action: "kept", reason: expect.stringContaining("journal phase was VERIFYING") },
+      ],
+    });
+    expect(db.prepare("SELECT id, phase FROM _plugin_migration_journal ORDER BY id").all())
+      .toEqual([{ id: first, phase: "ROLLED_BACK" }, { id: last, phase: "COMMITTED" }]);
+    expect(db.prepare("SELECT value FROM notes").all()).toEqual([{ value: "written after the attempts" }]);
+    expect(restoreSnapshots.mock.calls).toEqual([]);
+  } finally { db.close(); clean(); }
+});
+
+test("SQLite recovery defers while another connection holds the write lock, and a live commit still wins", async () => {
+  const { dir, clean } = scratch();
+  const dbPath = join(dir, "content.db");
+  const db = new Database(dbPath);
+  db.pragma("journal_mode = WAL");
+  const store = sqliteKernel<PluginCoreTables>({ source: db });
+  const other = new Database(dbPath);
+  try {
+    await ensureMigrationJournal({ store });
+    const id = await beginJournalEntry({ db: store, pluginId: "live", snapshotPath: join(dir, "gone.snapshot") });
+    db.pragma("busy_timeout = 0");
+    other.exec("BEGIN IMMEDIATE");
+    expect(await recoverIncompleteDataModuleMigrations({ store })).toMatchObject({
+      recovered: 0, entries: [{ pluginId: "live", action: "deferred", reason: expect.stringContaining("JOURNAL_SETTLE_LOCKED") }],
+    });
+    other.exec("ROLLBACK");
+    expect(await findIncompleteJournalEntries({ store })).toMatchObject([{ id, phase: "PREPARED_SNAPSHOT" }]);
+
+    expect(await recoverIncompleteDataModuleMigrations({ store })).toMatchObject({ recovered: 1, entries: [{ action: "rolled-back" }] });
+    // The attempt was live after all: its own transaction writes the final phase over recovery's.
+    await store.transaction(() => stageJournalPhase({ db: store, id, phase: "COMMITTED" }));
+    expect(db.prepare("SELECT phase FROM _plugin_migration_journal").all()).toEqual([{ phase: "COMMITTED" }]);
+  } finally { other.close(); db.close(); clean(); }
+});
+
+test("a requested SQLite restore unwinds newest-first and removes stale sidecars", () => {
   const { dir, clean } = scratch();
   const dbPath = join(dir, "content.db");
   const older = join(dir, "older.snapshot");
   const newer = join(dir, "newer.snapshot");
-  const db = new Database(dbPath);
-  const store = sqliteKernel<PluginCoreTables>({ source: db });
-  const clock = vi.spyOn(Date, "now").mockReturnValue(8300);
   try {
-    db.exec("CREATE TABLE notes (value TEXT); INSERT INTO notes VALUES ('after both migrations')");
+    writeDatabase(dbPath, "after both migrations");
     writeDatabase(older, "before either migration");
     writeDatabase(newer, "after the first migration");
-    const unused = vi.fn(async () => { throw new Error("restore should not run"); });
-    expect(await recoverIncompleteDataModuleMigrations({ store, restoreSnapshots: unused })).toEqual({ recovered: 0, entries: [] });
-    await ensureMigrationJournal({ store });
-    const first = await beginJournalEntry({ db: store, pluginId: "first", snapshotPath: older });
-    const terminal = await beginJournalEntry({ db: store, pluginId: "done", snapshotPath: join(dir, "never-read") });
-    await advanceJournalPhase({ db: store, id: terminal, phase: "COMMITTED" });
-    const last = await beginJournalEntry({ db: store, pluginId: "last", snapshotPath: newer });
-    await advanceJournalPhase({ db: store, id: last, phase: "VERIFYING" });
-    const restoreSnapshots = vi.fn((entries: Parameters<typeof restoreSqliteSnapshots>[0]["entries"]) => {
-      db.close();
-      writeFileSync(dbPath + "-wal", "stale WAL");
-      writeFileSync(dbPath + "-shm", "stale SHM");
-      restoreSqliteSnapshots({ dbPath, entries });
-    });
-    expect(await recoverIncompleteDataModuleMigrations({ store, restoreSnapshots })).toEqual({
-      recovered: 2, entries: [{ pluginId: "first", snapshotPath: older }, { pluginId: "last", snapshotPath: newer }],
-    });
-    expect(unused.mock.calls).toEqual([]);
-    expect(restoreSnapshots.mock.calls).toEqual([[
-      [{ id: first, pluginId: "first", phase: "PREPARED_SNAPSHOT", snapshotPath: older, startedAt: 8300, updatedAt: 8300 },
-       { id: last, pluginId: "last", phase: "VERIFYING", snapshotPath: newer, startedAt: 8300, updatedAt: 8300 }],
-    ]]);
+    writeFileSync(dbPath + "-wal", "stale WAL");
+    writeFileSync(dbPath + "-shm", "stale SHM");
+    const entry = { id: 1, pluginId: "first", phase: "VERIFYING" as const, snapshotPath: older, startedAt: 1, updatedAt: 1 };
+    restoreSqliteSnapshots({ dbPath, entries: [entry, { ...entry, id: 2, snapshotPath: newer }] });
     expect(existsSync(dbPath + "-wal")).toBe(false);
     expect(existsSync(dbPath + "-shm")).toBe(false);
     expect(readRows(dbPath)).toEqual([{ value: "before either migration" }]);
-  } finally { clock.mockRestore(); if (db.open) db.close(); clean(); }
+  } finally { clean(); }
 });
 
 test("PGlite boot marks each pending attempt rolled back without filesystem restore and is idempotent", async () => {
@@ -211,7 +248,10 @@ test("PGlite boot marks each pending attempt rolled back without filesystem rest
     const second = await beginJournalEntry({ db: store, pluginId: "second", snapshotPath: "never-open-second" });
     await advanceJournalPhase({ db: store, id: second, phase: "DDL_IN_PROGRESS" });
     expect(await recoverIncompleteDataModuleMigrations({ store, restoreSnapshots })).toEqual({
-      recovered: 2, entries: [{ pluginId: "first", snapshotPath: "never-open-first" }, { pluginId: "second", snapshotPath: "never-open-second" }],
+      recovered: 2, entries: [
+        { pluginId: "first", snapshotPath: "never-open-first", action: "rolled-back", reason: expect.any(String) },
+        { pluginId: "second", snapshotPath: "never-open-second", action: "rolled-back", reason: expect.any(String) },
+      ],
     });
     expect(await store.run(db => db.selectFrom("_plugin_migration_journal").select(["id", "phase"]).orderBy("id").execute()))
       .toEqual([{ id: first, phase: "ROLLED_BACK" }, { id: second, phase: "ROLLED_BACK" }]);

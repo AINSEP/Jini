@@ -1,0 +1,54 @@
+.jini-load-failure {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--jini-space-2, 0.5rem);
+  color: var(--jini-text, inherit);
+}
+
+.jini-load-failure--page {
+  align-items: center;
+  justify-content: center;
+  min-height: 16rem;
+  padding: var(--jini-space-6, 1.5rem);
+  text-align: center;
+}
+
+.jini-load-failure p { margin: 0; max-width: 60ch; }
+.jini-load-failure-message,
+.jini-load-failure-detail { overflow-wrap: anywhere; }
+
+.jini-load-failure-reference {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--jini-space-2, 0.5rem);
+  color: var(--jini-muted, inherit);
+  font-size: 0.875em;
+}
+
+.jini-load-failure--page .jini-load-failure-reference { justify-content: center; }
+.jini-load-failure-id { overflow-wrap: anywhere; user-select: all; }
+
+.jini-load-failure button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  padding: 0.3em 0.9em;
+  border: 1px solid var(--jini-border, currentColor);
+  border-radius: var(--jini-radius-sm, 6px);
+  background: transparent;
+}
+
+.jini-load-failure button:hover { background: var(--jini-surface, transparent); }
+.jini-load-failure button:focus-visible { outline: 2px solid var(--jini-primary, currentColor); outline-offset: 2px; }
+.jini-load-failure button[aria-disabled='true'] { cursor: progress; opacity: 0.65; }
+
+.jini-load-failure-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

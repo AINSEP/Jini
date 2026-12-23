@@ -1,4 +1,5 @@
 
+import { LoadFailure } from "../../react/components/LoadFailure.js";
 import { adminHref } from "../../shell/lib/router.js";
 import { consentProblemTab } from "./rules.js";
 import type { ConsentReadiness } from "./settings.hooks.js";
@@ -13,6 +14,8 @@ export interface ConsentOverviewTabProps {
   hasUnpublished: boolean;
   readiness: ConsentReadiness | null;
   readinessError: string | null;
+  /** Checks readiness again after a failed check. */
+  onRetryReadiness?: (() => unknown) | undefined;
   t: Translate;
 }
 
@@ -29,12 +32,12 @@ function StatusCard({ liveEnabled, hasUnpublished, t }: Pick<ConsentOverviewTabP
   );
 }
 
-function BlockersCard({ readiness, readinessError, t }: Pick<ConsentOverviewTabProps, "readiness" | "readinessError" | "t">) {
+function BlockersCard({ readiness, readinessError, onRetryReadiness, t }: Pick<ConsentOverviewTabProps, "readiness" | "readinessError" | "onRetryReadiness" | "t">) {
   const problems = readiness?.blockingProblems ?? [];
   return (
     <section className="jini-card jini-consent-card" aria-labelledby="consent-blockers-title">
       <h2 id="consent-blockers-title" className="jini-card-title">{t("Before you turn it on")}</h2>
-      {readinessError && <p className="jini-notice jini-notice-error" role="alert">{readinessError}</p>}
+      {readinessError && <LoadFailure message={t("Could not check readiness.")} detail={readinessError} onRetry={onRetryReadiness} t={t} className="jini-notice jini-notice-error" />}
       {!readiness && !readinessError && <p className="jini-card-lead">{t("Checking…")}</p>}
       {readiness && problems.length === 0 && <p className="jini-card-lead">{t("Nothing blocks the banner.")}</p>}
       {problems.length > 0 && (
@@ -83,7 +86,7 @@ export function ConsentOverviewTab(props: ConsentOverviewTabProps) {
   return (
     <div className="jini-consent-overview">
       <StatusCard liveEnabled={props.liveEnabled} hasUnpublished={props.hasUnpublished} t={props.t} />
-      <BlockersCard readiness={props.readiness} readinessError={props.readinessError} t={props.t} />
+      <BlockersCard readiness={props.readiness} readinessError={props.readinessError} onRetryReadiness={props.onRetryReadiness} t={props.t} />
       <DeclarationsCard readiness={props.readiness} t={props.t} />
       <GapsCard readiness={props.readiness} t={props.t} />
     </div>

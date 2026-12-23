@@ -21,7 +21,8 @@ import type { Logger } from "@jini-ai/core/primitives";
 import type { DomainEvent, EventBusPort } from "@jini-ai/core/contracts/events";
 import type { MailerPort, MailerSendResult, EmailAddress } from "./ports.js";
 import type { FormDefinitionRepoPort, FormSubmissionRepoPort } from "./ports.js";
-import { FormDeliveryError } from "./delivery/errors.js";
+import { redactSecrets } from "@jini-ai/core";
+import { FormDeliveryError, safeFormDeliveryErrorCode } from "./delivery/errors.js";
 import { FORM_SUBMISSION_RECEIVED_EVENT } from "./types.js";
 
 interface FormSubmissionReceivedPayload {
@@ -45,18 +46,62 @@ export const FORM_NOTIFY_DELIVERY_EVENT = "form.notification.deliver";
 
 /** Safe outbox failure: provider messages can contain secrets or submitted answers.
  * Unknown acceptance stops automatic resend; definitive failures retain the bounded retry hint.
+ * `errorCode` is the mailer's own; only an allowlisted code reaches the delivery record. `cause` must
+ * already be redacted.
  * @complexity O(1) time and space; no I/O. */
 export class FormNotificationError extends FormDeliveryError {
   constructor({ submissionId, retryable, retryAfterMs, outcome }: {
     submissionId: string; retryable: boolean; retryAfterMs?: number | undefined; outcome?: "not-applied" | "unknown";
-  }, _optional = {}) {
+  }, { errorCode, cause }: { errorCode?: string | undefined; cause?: unknown } = {}) {
     const unknown = outcome === "unknown";
-    super({ code: unknown ? "outcome-unknown" : "delivery-failed", retryable: unknown ? false : retryable,
+    super({ code: unknown ? "outcome-unknown" : ledgerCode({ errorCode }), retryable: unknown ? false : retryable,
       ...(retryAfterMs === undefined ? {} : { retryAfterMs }), ...(outcome === undefined ? {} : { outcome }) });
     this.message = `Form notification failed for submission ${submissionId}. Check the email delivery log and provider settings, then retry the notification.`;
     if (unknown) this.message = `Form notification outcome is unknown for submission ${submissionId}. Check the email delivery log before sending another notification.`;
     this.name = "FormNotificationError";
+    if (cause !== undefined) this.cause = cause;
   }
+}
+
+/** Mail error codes that have a delivery-record equivalent. */
+const MAIL_LEDGER_CODES: ReadonlyMap<string, string> = new Map<string, string>([
+  ["MAIL_RATE_LIMITED", "rate-limited"], ["RATE_LIMITED", "rate-limited"], ["MAIL_UNCONFIGURED", "configuration-invalid"],
+]);
+
+function ledgerCode({ errorCode }: { errorCode: string | undefined }): string {
+  return safeFormDeliveryErrorCode({ code: MAIL_LEDGER_CODES.get(errorCode ?? "") ?? errorCode });
+}
+
+/** A provider message, stack or property can echo the recipient address or a credential. */
+function scrub({ text, recipient }: { text: string; recipient: string }): string {
+  const address = new RegExp(recipient.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+  return redactSecrets({ input: text.replace(address, "[recipient]") }, { redactPii: false });
+}
+
+/** Whether nothing on the error (message, stack, own properties) needs redacting, so it can be logged as is. */
+function isClean({ error, recipient }: { error: Error; recipient: string }): boolean {
+  if (error.cause !== undefined) return false;
+  try {
+    const text = JSON.stringify([error.message, error.stack, { ...error }]);
+    return scrub({ text, recipient }) === text;
+  } catch { return false; }
+}
+
+/** The mailer's failure with the recipient and secrets removed, keeping its name, stack and code. */
+function safeMailError({ error, recipient }: { error: unknown; recipient: string }): Error | undefined {
+  if (error === undefined) return undefined;
+  if (!(error instanceof Error)) return new Error(scrub({ text: String(error), recipient }));
+  if (isClean({ error, recipient })) return error;
+  const safe = new Error(scrub({ text: error.message, recipient }));
+  safe.name = error.name;
+  if (error.stack) safe.stack = scrub({ text: error.stack, recipient });
+  const code = errorCodeOf({ error });
+  return code === undefined ? safe : Object.assign(safe, { code });
+}
+
+function errorCodeOf({ error }: { error: unknown }): string | undefined {
+  const code = (error as { code?: unknown } | undefined)?.code;
+  return typeof code === "string" ? code : undefined;
 }
 
 /** Register source planning plus isolated recipient delivery on the existing outbox.
@@ -65,6 +110,7 @@ export async function registerFormNotifySubscriber(
   deps: RegisterFormNotifySubscriberDeps,
   _optional: Record<string, never> = {},
 ): Promise<() => Promise<void>> {
+  const logger = guardedLogger({ logger: deps.logger });
   const stopDelivery = await deps.bus.subscribe<FormSubmissionReceivedPayload & { recipient: string }>({
     eventName: FORM_NOTIFY_DELIVERY_EVENT,
     handler: async ({ payload }) => {
@@ -84,7 +130,7 @@ export async function registerFormNotifySubscriber(
           // Legacy hosts have no retry store: isolate errors from sibling handlers. Durable hosts
           // must fail source planning so missing recipient jobs are retried with stable ids.
           if (deps.outbox) throw err;
-          warn({ logger: deps.logger, message: "[forms:notify] subscriber failed:" }, { error: err });
+          logger.warn({ message: "[forms:notify] subscriber failed:" }, { error: err });
         }
       }
     }
@@ -120,8 +166,10 @@ async function handleSubmissionReceived({ deps, event }: { deps: RegisterFormNot
 /** Provider refusals can echo credentials or private input without throwing. The message carries
  * fixed words and IDs only; the refusal travels as the error object to the host's logger.
  * Failure reporting is isolated too, so a logger cannot interrupt sibling event subscribers. */
-function warn({ logger, message }: { logger: Pick<Logger, 'warn'>; message: string }, { error }: { error?: unknown } = {}): void {
-  try { logger.warn({ message }, error === undefined ? {} : { error }); } catch { /* Host logging failure is terminal. */ }
+function guardedLogger({ logger }: { logger: Pick<Logger, 'warn'> }): Pick<Logger, 'warn'> {
+  return { warn: (required, optional) => {
+    try { logger.warn(required, optional?.error === undefined ? {} : optional); } catch { /* Host logging failure is terminal. */ }
+  } };
 }
 
 /** Legacy delivery isolates recipients; durable jobs propagate a safe typed failure to the outbox.
@@ -133,6 +181,7 @@ async function sendNotification({ deps, definition, submission, recipient, paylo
   recipient: string;
   payload: FormSubmissionReceivedPayload;
 }, { durable = false } = {}): Promise<void> {
+  const logger = guardedLogger({ logger: deps.logger });
   let result: MailerSendResult;
   try {
     result = await deps.mailer.send({
@@ -155,17 +204,19 @@ async function sendNotification({ deps, definition, submission, recipient, paylo
       }
     });
   } catch (err) {
-    if (durable) throw err instanceof FormNotificationError ? err : new FormNotificationError({ submissionId, retryable: true });
-    // A send failure is terminal for this delivery: log, never retry inline or alter
+    // A send failure is terminal for a legacy delivery: log, never retry inline or alter
     // the persisted submission, and continue so the other recipients can still receive it.
-    warn({ logger: deps.logger, message: `[forms:notify] mail send threw for submission '${submissionId}' (recipient address withheld from logs)` }, { error: err });
-    return;
+    const error = safeMailError({ error: err, recipient });
+    logger.warn({ message: `[forms:notify] mail send threw for submission '${submissionId}' (recipient address withheld from logs)` }, { error });
+    if (!durable) return;
+    throw err instanceof FormNotificationError ? err : new FormNotificationError({ submissionId, retryable: true }, { errorCode: errorCodeOf({ error: err }), cause: error });
   }
   if (result.ok) return;
-  if (durable) throw new FormNotificationError({ submissionId, retryable: result.retryable,
-    retryAfterMs: result.retryAfterMs,
-    outcome: result.unknown ? "unknown" : "not-applied" });
-  warn({ logger: deps.logger, message: `[forms:notify] mail send failed for submission '${submissionId}' (recipient address withheld from logs)` }, { error: Object.assign(new Error(result.message), { code: result.errorCode }) });
+  const error = Object.assign(new Error(scrub({ text: result.message, recipient })), { code: result.errorCode });
+  logger.warn({ message: `[forms:notify] mail send failed for submission '${submissionId}' (recipient address withheld from logs)` }, { error });
+  if (!durable) return;
+  throw new FormNotificationError({ submissionId, retryable: result.retryable, retryAfterMs: result.retryAfterMs,
+    outcome: result.unknown ? "unknown" : "not-applied" }, { errorCode: result.errorCode, cause: error });
 }
 
 /** Captured labels/options make a delayed notification describe the form the visitor answered.

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ComponentProps, type ComponentType, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ComponentProps, type ComponentType, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useEditorState, type Editor } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
@@ -24,10 +24,10 @@ const marks = [
   ['Subscript', 'subscript', <span>x<sub>2</sub></span>], ['Superscript', 'superscript', <span>x<sup>2</sup></span>],
 ] as const;
 
-function MarkButtons({ editor, bubble, useEditorStateHook = useEditorState }: { editor: Editor; bubble?: boolean; useEditorStateHook?: typeof useEditorState }) {
+function MarkButtons({ editor, from = 0, to, useEditorStateHook = useEditorState }: { editor: Editor; from?: number; to?: number | undefined; useEditorStateHook?: typeof useEditorState }) {
   const active = useEditorStateHook({ editor, selector: ({ editor }) => marks.map(([, mark]) => editor.isActive(mark)) });
-  return <>{marks.slice(0, bubble ? 3 : undefined).map(([label, mark, icon], index) =>
-    <ToolButton key={mark} icon={icon} label={label} pressed={active[index]} onClick={() => editor.chain().focus().toggleMark(mark).run()} />)}</>;
+  return <>{marks.slice(from, to).map(([label, mark, icon], index) =>
+    <ToolButton key={mark} icon={icon} label={label} pressed={active[from + index]} onClick={() => editor.chain().focus().toggleMark(mark).run()} />)}</>;
 }
 
 const headingLevels = [1, 2, 3, 4, 5, 6] as const;
@@ -78,7 +78,19 @@ function LinkFields({ editor }: { editor: Editor }) {
 const fonts = ['Arial', 'Calibri', 'Cambria', 'Georgia', 'Helvetica', 'Verdana', 'Courier New', 'Times New Roman'];
 const aligns = [['left', AlignLeftIcon], ['center', AlignCenterIcon], ['right', AlignRightIcon], ['justify', AlignJustifyIcon]] as const;
 
-function Styles({ editor, Glyph, useEditorStateHook = useEditorState }: { editor: Editor; Glyph: EditorIcon; useEditorStateHook?: typeof useEditorState }) {
+function FontSizeButtons({ editor, Glyph, useEditorStateHook = useEditorState }: { editor: Editor; Glyph: EditorIcon; useEditorStateHook?: typeof useEditorState }) {
+  const current = useEditorStateHook({ editor, selector: ({ editor: active }) => active.getAttributes('typeface')['size'] as string | null });
+  const resize = (change: number) => {
+    const size = Math.min(96, Math.max(8, (Number.parseInt(current ?? '12', 10) || 12) + change));
+    editor.chain().focus().setMark('typeface', { size: size + 'pt' }).run();
+  };
+  return <>
+    <ToolButton label="Decrease font size" icon={<Glyph name="font-size-2" />} onClick={() => resize(-1)} />
+    <ToolButton label="Increase font size" icon={<Glyph name="font-size" />} onClick={() => resize(1)} />
+  </>;
+}
+
+function Styles({ editor, Glyph, narrow, useEditorStateHook = useEditorState }: { editor: Editor; Glyph: EditorIcon; narrow: boolean; useEditorStateHook?: typeof useEditorState }) {
   const state = useEditorStateHook({ editor, selector: ({ editor: current }) => ({
     font: current.getAttributes('typeface')['font'] as string | null,
     size: current.getAttributes('typeface')['size'] as string | null,
@@ -88,10 +100,6 @@ function Styles({ editor, Glyph, useEditorStateHook = useEditorState }: { editor
   }) });
   const update = (attributes: Record<string, string | number>) =>
     editor.chain().focus().updateAttributes('paragraph', attributes).updateAttributes('heading', attributes).run();
-  const resize = (change: number) => {
-    const size = Math.min(96, Math.max(8, (Number.parseInt(state.size ?? '12', 10) || 12) + change));
-    editor.chain().focus().setMark('typeface', { size: size + 'pt' }).run();
-  };
   return <>
     <ToolMenu label="Font and size" icon={<span className="document-font-icon">Aa</span>}>
       <div className="document-simple-fields">
@@ -103,8 +111,7 @@ function Styles({ editor, Glyph, useEditorStateHook = useEditorState }: { editor
         </select></label>
       </div>
     </ToolMenu>
-    <ToolButton label="Decrease font size" icon={<Glyph name="font-size-2" />} onClick={() => resize(-1)} />
-    <ToolButton label="Increase font size" icon={<Glyph name="font-size" />} onClick={() => resize(1)} />
+    {!narrow && <FontSizeButtons editor={editor} Glyph={Glyph} />}
     <ToolMenu label="Alignment" icon={<AlignLeftIcon />}>
       {aligns.map(([align, Icon]) => <button key={align} type="button" data-close-menu aria-pressed={(state.align ?? 'left') === align}
         onMouseDown={(event) => event.preventDefault()} onClick={() => editor.chain().focus().updateAttributes('paragraph', { align }).updateAttributes('heading', { align }).run()}>
@@ -191,25 +198,34 @@ async function readImageChunks(body: ReadableStream<Uint8Array>) {
       if (received > IMAGE_LIMIT) throw new Error('The image is larger than 2 MB.');
       chunks.push(new Uint8Array(value));
     }
-  } finally { await reader.cancel().catch(() => {}); }
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
   return chunks;
 }
 
-function ImageUrl({ editor, fetchImage }: { editor: Editor; fetchImage: typeof fetch }) {
+function ImageUrl({ editor, toolbar, fetchImage }: { editor: Editor; toolbar: RefObject<HTMLDivElement | null>; fetchImage: typeof fetch }) {
   const [url, setUrl] = useState('');
   const [status, setStatus] = useState('');
+  // A URL insert may finish after the menu closes, while the toolbar still owns the editor.
+  const isCurrent = () => toolbar.current !== null && !editor.isDestroyed;
   const insert = async () => {
     setStatus('Reading image…');
     try {
       const blob = await readPublicImage(url, fetchImage);
+      if (!isCurrent()) return;
       const reader = new FileReader();
-      reader.onerror = () => setStatus('Could not read the image.');
+      reader.onerror = () => { if (isCurrent()) setStatus('Could not read the image.'); };
       reader.onload = () => {
-        if (!editor.isDestroyed) editor.chain().focus().setImage({ src: String(reader.result), alt: 'Image' }).run();
+        if (!isCurrent()) return;
+        editor.chain().focus().setImage({ src: String(reader.result), alt: 'Image' }).run();
         setStatus('Image inserted.');
       };
       reader.readAsDataURL(blob);
-    } catch (error) { setStatus(error instanceof Error ? error.message : 'Could not load the image URL.'); }
+    } catch (error) {
+      if (isCurrent()) setStatus(error instanceof Error ? error.message : 'Could not load the image URL.');
+    }
   };
   return <form className="document-simple-fields" onSubmit={(event) => { event.preventDefault(); void insert(); }}>
     <label>Image URL <input type="url" value={url} onChange={(event) => setUrl(event.target.value)} /></label>
@@ -219,18 +235,24 @@ function ImageUrl({ editor, fetchImage }: { editor: Editor; fetchImage: typeof f
 
 function useCompactToolbar() {
   const ref = useRef<HTMLDivElement>(null);
-  const [compact, setCompact] = useState(false);
+  const [width, setWidth] = useState(Number.POSITIVE_INFINITY);
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
-    const observer = new ResizeObserver(([entry]) => setCompact((entry?.contentRect.width ?? 0) < 965));
+    const observer = new ResizeObserver(([entry]) => setWidth(entry?.contentRect.width ?? 0));
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  return { ref, compact };
+  // Below `narrow` the less used buttons move into "More tools", so the toolbar fits in two rows.
+  return { ref, compact: width < 965, narrow: width < 560 };
 }
 
 const toolbarHooks = { useEditorState, useCompactToolbar };
+
+function ClearFormatting({ editor, Glyph }: { editor: Editor; Glyph: EditorIcon }) {
+  return <ToolButton label="Clear formatting" icon={<Glyph name="format-clear" />} onClick={() => editor.chain().focus().unsetAllMarks().clearNodes()
+        .updateAttributes('paragraph', { align: null, spacing: null, indent: 0, paragraphStyle: null }).run()} />;
+}
 
 export function SimpleToolbar({ editor, images, upload, Glyph, extras, fetchImage, hooks = toolbarHooks }: {
   hooks?: typeof toolbarHooks;
@@ -239,12 +261,12 @@ export function SimpleToolbar({ editor, images, upload, Glyph, extras, fetchImag
 }) {
   const state = hooks.useEditorState({ editor, selector: ({ editor }) => ({ undo: editor.can().undo(), redo: editor.can().redo() }) });
   const actions = blockActions(editor);
-  const { ref, compact } = hooks.useCompactToolbar();
+  const { ref, compact, narrow } = hooks.useCompactToolbar();
   const insert = <ToolbarGroup aria-label="Insert">
     <ToolMenu label="Link" icon={<LinkIcon />}><LinkFields editor={editor} /></ToolMenu>
     <ToolMenu label="Image" icon={<ImagePlusIcon />}>
       <MenuAction name="Upload image" run={upload} />
-      <ImageUrl editor={editor} fetchImage={fetchImage} />
+      <ImageUrl editor={editor} toolbar={ref} fetchImage={fetchImage} />
       {images.map((image) => <MenuAction key={image.id} name={image.label} run={() => editor.chain().focus()
         .setImage({ src: imageReference(image), alt: image.label }).run()} />)}
     </ToolMenu>
@@ -253,13 +275,15 @@ export function SimpleToolbar({ editor, images, upload, Glyph, extras, fetchImag
     <StructureMenu editor={editor} Glyph={Glyph} />
   </ToolbarGroup>;
   const tools = <ToolbarGroup aria-label="Document tools"><CommentMenu editor={editor} Glyph={Glyph} />{extras}</ToolbarGroup>;
+  const rare = narrow && <ToolbarGroup aria-label="More formatting">
+    <MarkButtons editor={editor} from={3} /><FontSizeButtons editor={editor} Glyph={Glyph} /><ClearFormatting editor={editor} Glyph={Glyph} />
+  </ToolbarGroup>;
   return <div ref={ref} className="document-word-tools"><Toolbar>
     <ToolbarGroup aria-label="History">
       <ToolButton label="Undo" icon={<Undo2Icon />} disabled={!state.undo} onClick={() => editor.chain().focus().undo().run()} />
       <ToolButton label="Redo" icon={<Redo2Icon />} disabled={!state.redo} onClick={() => editor.chain().focus().redo().run()} />
       <PaintFormat editor={editor} Glyph={Glyph} />
-      <ToolButton label="Clear formatting" icon={<Glyph name="format-clear" />} onClick={() => editor.chain().focus().unsetAllMarks().clearNodes()
-        .updateAttributes('paragraph', { align: null, spacing: null, indent: 0, paragraphStyle: null }).run()} />
+      {!narrow && <ClearFormatting editor={editor} Glyph={Glyph} />}
     </ToolbarGroup>
     <ToolbarGroup aria-label="Paragraph">
       <ToolMenu label="Paragraph style" icon={<HeadingIcon />}>
@@ -269,10 +293,10 @@ export function SimpleToolbar({ editor, images, upload, Glyph, extras, fetchImag
       <ToolMenu label="Lists and blocks" icon={<ListIcon />}>
         {actions.filter(({ name }) => /list|nest/iu.test(name)).map((action) => <MenuAction key={action.name} {...action} />)}
       </ToolMenu>
-      <Styles editor={editor} Glyph={Glyph} />
+      <Styles editor={editor} Glyph={Glyph} narrow={narrow} />
     </ToolbarGroup>
-    <ToolbarGroup aria-label="Text marks"><MarkButtons editor={editor} /><ColorTools editor={editor} Glyph={Glyph} /></ToolbarGroup>
-    {compact ? <ToolbarOverflow Glyph={Glyph}>{insert}{tools}</ToolbarOverflow> : <>{insert}{tools}</>}
+    <ToolbarGroup aria-label="Text marks"><MarkButtons editor={editor} to={narrow ? 3 : undefined} /><ColorTools editor={editor} Glyph={Glyph} /></ToolbarGroup>
+    {compact ? <ToolbarOverflow Glyph={Glyph}>{rare}{insert}{tools}</ToolbarOverflow> : <>{insert}{tools}</>}
   </Toolbar></div>;
 }
 
@@ -346,7 +370,7 @@ export function SimpleMenus({ editor }: { editor: Editor }) {
   return <>
     <EditorBubbleMenu editor={editor} pluginKey={`format-${id}`} options={{ placement: 'top', offset: 8 }}
       shouldShow={({ state }) => editor.isEditable && !state.selection.empty}>
-      <Toolbar variant="floating" aria-label="Selection formatting"><MarkButtons editor={editor} bubble />
+      <Toolbar variant="floating" aria-label="Selection formatting"><MarkButtons editor={editor} to={3} />
         <ToolMenu label="Selection link" icon={<LinkIcon />}><LinkFields editor={editor} /></ToolMenu></Toolbar>
     </EditorBubbleMenu>
     <SlashMenu editor={editor} />

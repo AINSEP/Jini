@@ -83,9 +83,9 @@ export async function snapshotDb(
  * `newsletter`, `comments`), each the full size of `content.db`.
  *
  * The retention rule that replaces "forever" is not a heuristic or a count — it falls out of who
- * reads these files. The only consumer is `migration-recovery.ts`, which acts exclusively on
- * journal entries in a NON-terminal phase (see `findIncompleteJournalEntries`). The instant an
- * entry reaches `COMMITTED`, its snapshot is unreachable by every code path that exists. Deleting
+ * reads these files. The only consumer is a person restoring after an attempt that did not finish
+ * (`restoreSqliteSnapshots` in `migration-recovery.ts`; boot recovery itself never restores). The
+ * instant an entry reaches `COMMITTED`, its snapshot is unreachable by every code path that exists. Deleting
  * it there removes zero recovery capability: the never-brick guarantee covers the window between
  * "snapshot taken" and "DDL committed", and that window has closed.
  *

@@ -7,6 +7,7 @@ import type {
 import type { BudgetRecord, GuardIncidentRecord, SpanEnd } from './contract.js';
 import { assertBudget, assertGuardIncident, describeGuardIncident, guardAttributes, guardDetails } from './memory-events.js';
 import type { SqliteTraceStore } from './store.js';
+import { errorEvidence } from './error-evidence.js';
 
 /** Host seams: a clock and an id source, so spans are deterministic in tests. */
 export interface SqliteTraceObservabilityOptions {
@@ -14,6 +15,9 @@ export interface SqliteTraceObservabilityOptions {
   readonly now?: (() => number) | undefined;
   /** @default cryptographically random hex from the platform */
   readonly mintId?: ((required: { readonly bytes: number }) => string) | undefined;
+  /** `'failed'` records only failed database queries; a number also records those slower than that many
+   * milliseconds. The rest are never written. @default 'all' */
+  readonly recordDbQueries?: 'all' | 'failed' | number | undefined;
 }
 
 /** The shared port plus the two memory-observability signals the trace file owns. */
@@ -97,6 +101,33 @@ function createSpanStarter({ store, now, mint, context }: {
   };
 }
 
+type StartDbSpan = (required: SpanAttributes) => Pick<ReturnType<StartSpan>, 'run' | 'end'>;
+
+/** Writes nothing until the outcome shows the query is worth keeping. A dropped query has no span,
+ * so it takes no place in the async context and an error inside it belongs to the parent. */
+function createFilteredSpanStarter({ store, now, mint, context, slowerThanMs }: {
+  store: SqliteTraceStore; now: () => number; mint: MintId; context: AsyncLocalStorage<TraceIds>; slowerThanMs: number;
+}): StartDbSpan {
+  return ({ kind, name, attributes }) => {
+    const parent = context.getStore();
+    const startedAt = now();
+    let ended = false;
+    return {
+      run: work => work(),
+      end(outcome): void {
+        if (ended) return;
+        ended = true;
+        const endedAt = now();
+        if (!outcome.failed && endedAt - startedAt <= slowerThanMs) return;
+        const spanId = mintHex({ bytes: SPAN_ID_BYTES, mint });
+        const traceId = parent?.traceId ?? mintHex({ bytes: TRACE_ID_BYTES, mint });
+        store.recordSpan({ spanId, traceId, parentSpanId: parent?.spanId ?? null, kind, name, startedAt, attributes });
+        store.finishSpan({ ...outcome, spanId, endedAt, attributes: { ...attributes, ...outcome.attributes } });
+      },
+    };
+  };
+}
+
 function requestTracking({ span }: { span: StartSpan }): ObservabilityPort['trackRequest'] {
   return ({ method, path }, { requestId } = {}) => {
     const tracked = span({ kind: 'http.request', name: `${method} ${path}`, attributes: definedAttributes({ entries: {
@@ -126,7 +157,7 @@ function queryLabel(value: string | undefined): string | undefined {
   return value !== undefined && /^[a-z_][a-z0-9_.-]{0,127}$/i.test(value) ? value : undefined;
 }
 
-function databaseTracking({ span }: { span: StartSpan }): ObservabilityPort['trackDbQuery'] {
+function databaseTracking({ span }: { span: StartDbSpan }): ObservabilityPort['trackDbQuery'] {
   return ({ system }) => {
     const tracked = span({ kind: 'db.query', name: 'db', attributes: definedAttributes({ entries: { 'db.system': queryLabel(system) } }) });
     return {
@@ -189,8 +220,7 @@ function errorReporter({ store, now, mint, scope }: {
       synthetic: context.synthetic,
       operation: context.operation, label: context.label, level: context.level,
       traceId: trace?.traceId, spanId: trace?.spanId,
-      message: error instanceof Error ? error.message : String(error),
-      stack: error instanceof Error ? error.stack : undefined,
+      ...errorEvidence({ error, keepMessage: store.capture === 'full' || store.errorText === 'redacted' }),
       attributes: context.attributes,
       exactSecrets: context.exactSecrets,
       occurredAt: now(),
@@ -244,13 +274,16 @@ export function createSqliteTraceObservabilityPort({ store }: { readonly store: 
   const mint = options.mintId ?? platformMint;
   const context = new AsyncLocalStorage<TraceIds>();
   const span = createSpanStarter({ store, now, mint, context });
+  const recordDbQueries = options.recordDbQueries ?? 'all';
+  const dbSpan = recordDbQueries === 'all' ? span : createFilteredSpanStarter({ store, now, mint, context,
+    slowerThanMs: recordDbQueries === 'failed' ? Number.POSITIVE_INFINITY : recordDbQueries });
   return {
     activeTraceIds: () => context.getStore(),
     supportsMetric: false,
     // The schema has no metrics table; a no-op is the port's documented adapter behavior.
     metric: () => {},
     trackRequest: requestTracking({ span }),
-    trackDbQuery: databaseTracking({ span }),
+    trackDbQuery: databaseTracking({ span: dbSpan }),
     trackOutboundCall: outboundTracking({ span }),
     trackAgentRun: runTracking({ span }),
     trackOperation: operationTracking({ span }),

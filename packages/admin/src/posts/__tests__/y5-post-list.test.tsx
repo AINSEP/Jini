@@ -59,7 +59,8 @@ test("the list notice distinguishes initial failure from action failure", async 
   const { render, screen } = await import("@testing-library/react");
   const { postsListNotice } = await import("../Posts.js");
   const mounted = render(postsListNotice({ posts: null, error: "initial", t: key => key }));
-  expect(screen.getByText("initial").className).toBe("notice error");
+  expect(screen.getByRole("alert").className).toBe("notice error");
+  expect(screen.getByRole("alert").textContent).toBe("Could not load posts.initial");
   mounted.rerender(postsListNotice({ posts: [post], error: "action", t: key => key }));
   expect(screen.queryByText("action")).toBeNull();
   mounted.rerender(postsListNotice({ posts: null, error: null, t: key => key }));
@@ -68,7 +69,7 @@ test("the list notice distinguishes initial failure from action failure", async 
 
 test("the list columns preserve all sorting choices and use host URL builders", async () => {
   const { PostsColumns } = await import("../PostsColumns.js");
-  const { render, screen, fireEvent } = await import("@testing-library/react");
+  const { render, screen, fireEvent } = await import("../../__tests__/fetch-query-support.js");
   const setSort = vi.fn();
   render(<PostsColumns posts={[post, { ...post, id: "two", title: "Alpha", slug: "two" }]}
     creating={false} createPost={vi.fn()} error={null} rowMenuHandleById={new Map([["one", "one"], ["two", "two"]])}
@@ -199,4 +200,19 @@ test("renders the host-localized list, handles a loaded error inline, and opens 
   view.rerender(<BoundPosts hooks={locale} />);
   await user.click(screen.getByRole("button", { name: "es/New Post" }));
   expect(createPost).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: "click" }));
+});
+
+test("an empty list offers the create action inside the empty state", async () => {
+  const { PostsColumns } = await import("../PostsColumns.js");
+  const { render, fireEvent } = await import("@testing-library/react");
+  const createPost = vi.fn();
+  const { container } = render(<PostsColumns posts={[]}
+    creating={false} createPost={createPost} error={null} rowMenuHandleById={new Map()}
+    togglePostPublish={vi.fn()} setPendingDelete={vi.fn()} locale="en" t={key => key}
+    sort={{ column: "updated", direction: "desc" }} setSort={vi.fn()}
+    kit={{ ServerLabel: ({ value }) => <>{value}</>, PublishSectionButton: () => null }}
+    deps={{ sorting, translate: ({ key }) => key, siteUrl: ({ path }) => path, postAdminPath: ({ slug }) => slug,
+      postEditorRoute: ({ slug }) => slug, navigate: vi.fn(), postRowMenuItems: () => [], viewerTimeZone: "UTC" }} />);
+  fireEvent.click(container.querySelector(".empty-state button")!);
+  expect(createPost).toHaveBeenCalledOnce();
 });

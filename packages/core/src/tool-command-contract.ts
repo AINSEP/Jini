@@ -99,6 +99,12 @@ function issueText({ path, kind, expectedType, receivedType }: CommandInputIssue
   }
 }
 
+/** Names the first three bad fields and what is wrong with each, without their received values. */
+export function commandIssueSummary({ issues }: { issues: readonly CommandInputIssue[] }): string {
+  const named = issues.slice(0, 3).map(issueText).join(' ');
+  return issues.length > 3 ? `${named} And ${issues.length - 3} more.` : named;
+}
+
 export function commandRecoveryText({ recovery }: { recovery: CommandInputRecovery }): string {
   const summary = recovery.issues.slice(0, 3).map(issueText).join(' ');
   return `[jini:invalid_command_arguments] Correct the nested input and retry. ${summary}\n${JSON.stringify(recovery)}`;

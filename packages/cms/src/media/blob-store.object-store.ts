@@ -14,11 +14,13 @@
 import type { ObjectStore } from "@jini-ai/core/object-store";
 
 import { computeBlobStorageKey } from "./blob-key.js";
+import { replacesDamagedBlob } from "./blob-repair.js";
+import { reportingDiskFull } from "./disk-space.js";
 import type { BlobStorePort } from "./ports.js";
 
 /**
  * Wraps `store` as a `BlobStorePort`.
- * @complexity Each call delegates to exactly one object-store call.
+ * @complexity Each call delegates to one object-store call; repairing an incomplete blob takes three.
  */
 export function blobStoreFromObjectStore(required: { readonly store: ObjectStore }, _optional: Record<string, never> = {}): BlobStorePort {
   const { store } = required;
@@ -34,14 +36,19 @@ export function blobStoreFromObjectStore(required: { readonly store: ObjectStore
     },
     async put(input) {
       const storageKey = computeBlobStorageKey(input);
-      await store.put({ key: storageKey, bytes: input.bytes });
+      await reportingDiskFull({ neededBytes: input.bytes.byteLength, work: () => store.put({ key: storageKey, bytes: input.bytes }) });
       return { storageKey };
     },
     // Content-addressed, so whichever concurrent writer's identical bytes land is correct; the
     // store's `ifAbsent` is the atomic create-only write `BlobStorePort.putIfAbsent` requires.
     async putIfAbsent(input) {
       const storageKey = computeBlobStorageKey(input);
-      const { written } = await store.put({ key: storageKey, bytes: input.bytes }, { ifAbsent: true });
+      const neededBytes = input.bytes.byteLength;
+      const { written } = await reportingDiskFull({ neededBytes, work: () => store.put({ key: storageKey, bytes: input.bytes }, { ifAbsent: true }) });
+      // A repair still reports `written: false`, so no rollback removes a key this call did not create.
+      if (!written && await replacesDamagedBlob({ input, storedSize: (await store.head({ key: storageKey }))?.size ?? null })) {
+        await reportingDiskFull({ neededBytes, work: () => store.put({ key: storageKey, bytes: input.bytes }) });
+      }
       return { storageKey, written };
     },
     async get({ storageKey }) {

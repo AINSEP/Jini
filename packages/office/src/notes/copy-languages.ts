@@ -1,0 +1,21 @@
+// Machine translations that no native speaker has reviewed.
+export { notesId } from './languages/id.js';
+export { notesDe } from './languages/de.js';
+export { notesZhCn } from './languages/zh-cn.js';
+export { notesZhTw } from './languages/zh-tw.js';
+export { notesPtBr } from './languages/pt-br.js';
+export { notesRu } from './languages/ru.js';
+export { notesFa } from './languages/fa.js';
+export { notesAr } from './languages/ar.js';
+export { notesJa } from './languages/ja.js';
+export { notesKo } from './languages/ko.js';
+export { notesPl } from './languages/pl.js';
+export { notesHu } from './languages/hu.js';
+export { notesFr } from './languages/fr.js';
+export { notesUk } from './languages/uk.js';
+export { notesTr } from './languages/tr.js';
+export { notesTh } from './languages/th.js';
+export { notesIt } from './languages/it.js';
+export { notesHi } from './languages/hi.js';
+export { notesUr } from './languages/ur.js';
+export { notesBn } from './languages/bn.js';

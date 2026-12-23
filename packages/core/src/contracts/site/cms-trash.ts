@@ -38,8 +38,9 @@ export interface AdminTrashItemDto {
   readonly subtitle: string | null;
   readonly trashedAt: string;
   readonly purgeAfter: string;
-  /** Whole days until auto-purge, floored at 0. Server-computed, so the clock is the server's. */
-  readonly daysRemaining: number;
+  /** Whole days until auto-purge, floored at 0. Server-computed, so the clock is the server's.
+   *  `null` for an entry kept until someone deletes it permanently. */
+  readonly daysRemaining: number | null;
   readonly actorPrincipalId: string;
   readonly actorPluginId: string | null;
   /** The server-resolved username for `actorPrincipalId`, or `null` when no user record matches it
@@ -58,8 +59,8 @@ export interface AdminTrashPageDto {
   readonly nextCursor: string | null;
   /** The host's retention window for items trashed NOW, in days, so the screen can state it without
    *  hard-coding it. Rows trashed under an earlier window keep their own stamped `purgeAfter`, which
-   *  each row's `daysRemaining` already reflects. */
-  readonly retentionDays: number;
+   *  each row's `daysRemaining` already reflects. `null` when items are kept until deleted. */
+  readonly retentionDays: number | null;
 }
 
 /** Per-item restore outcomes. `forbidden` means the operator lacks THAT ROW'S kind's permission. */

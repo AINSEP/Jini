@@ -148,7 +148,7 @@ function lifecycleInstallFacade(context: AgentPluginLifecyclePorts, modules: Lif
     migratePluginLayout: (input: { readonly workspaceId: string }) => createPersistentStateModule(context).migrate({
       workspaceRoot: context.layout.forWorkspace({ workspaceId: input.workspaceId }).root,
     }),
-    listInstalledPlugins: (input: { readonly workspaceRoot: string }) => refs.listInstalledPlugins(input.workspaceRoot),
+    listInstalledPlugins: (input: { readonly workspaceRoot: string }, optional: Parameters<typeof refs.listInstalledPlugins>[1] = {}) => refs.listInstalledPlugins(input.workspaceRoot, optional),
     isInstalledDigestPresent: (input: { readonly packagesDir: string; readonly archiveDigest: string }) => refs.isInstalledDigestPresent(input.packagesDir, input.archiveDigest),
     rankInstalledAgentPlugins: (input: { readonly query: string; readonly candidates: Parameters<typeof search.rankInstalledAgentPlugins>[1]; readonly limit: number }, optional: { readonly automatic?: boolean } = {}) => search.rankInstalledAgentPlugins(input.query, input.candidates, input.limit, optional.automatic),
     readTrustedPluginFile: (input: { readonly plugin: Parameters<typeof trusted.readTrustedPluginFile>[0]; readonly filename: string }) => trusted.readTrustedPluginFile(input.plugin, input.filename),

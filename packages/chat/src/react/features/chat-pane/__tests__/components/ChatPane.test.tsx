@@ -364,6 +364,18 @@ describe('ChatPane', () => {
     expect(transport.calls[0]?.input.attachments).toEqual([uploaded]);
   });
 
+  it('passes the attachment description to the attach button', () => {
+    renderWithChatSurfaces(
+      <ChatPane
+        transport={createFakeChatTransport()}
+        agents={agents}
+        uploadAttachments={vi.fn(async () => [])}
+        attachmentDescription="Images up to 5 MB"
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Attach files' })).toHaveAccessibleDescription('Images up to 5 MB');
+  });
+
   it('accepts file drops across the composer area and ignores non-file drags', async () => {
     const transport = createFakeChatTransport();
     const uploadAttachments = vi.fn(async (files: File[]) => files.map((file) => ({
@@ -896,7 +908,34 @@ describe('ChatPane', () => {
     expect(screen.queryByRole('button', { name: 'Switch to BYOK' })).not.toBeInTheDocument();
   });
 
+  it('offers to open the agent picker when BYOK is not a way forward', async () => {
+    const transport = createFakeChatTransport();
+    renderWithChatSurfaces(<ChatPane transport={transport} agents={[]} agentHandle="help" />);
+
+    const button = screen.getByRole('button', { name: 'Select an agent' });
+    expect(button).toHaveAttribute('data-agent-element', 'help-choose-agent');
+    await userEvent.click(button);
+    expect(screen.getByRole('dialog', { name: 'Choose agent' })).toBeInTheDocument();
+  });
+
   describe('composerHandle', () => {
+    it('stopRun() stops the running reply like the Stop button, and does nothing when idle', async () => {
+      const transport = createFakeChatTransport();
+      transport.stopRun = vi.fn(async () => {});
+      const composerHandle = createRef<ChatPaneComposerHandle | null>();
+      renderWithChatSurfaces(<ChatPane transport={transport} agents={agents} composerHandle={composerHandle} />);
+
+      act(() => composerHandle.current?.stopRun());
+      expect(transport.stopRun).not.toHaveBeenCalled();
+
+      await userEvent.type(screen.getByRole('textbox'), 'go{Enter}');
+      await waitFor(() => expect(transport.calls).toHaveLength(1));
+      act(() => composerHandle.current?.stopRun());
+      await waitFor(() => expect(transport.stopRun).toHaveBeenCalledTimes(1));
+      act(() => composerHandle.current?.stopRun());
+      expect(transport.stopRun).toHaveBeenCalledTimes(1);
+    });
+
     it('publishes insertText once mounted, appends onto an existing draft, and clears on unmount', () => {
       const composerHandle = createRef<ChatPaneComposerHandle | null>();
       const { unmount } = renderWithChatSurfaces(

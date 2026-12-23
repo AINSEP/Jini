@@ -1,3 +1,4 @@
+import { describeWrite, namedEvent } from '../lib/identity.mjs';
 import { getOccurrence } from '../lib/recurrence.mjs';
 import { fields, normalizeEvent } from '../lib/schemas.mjs';
 import { calendarTool, check, target, timeKind } from '../lib/validate.mjs';
@@ -22,24 +23,19 @@ function movedException(master, current, event, occurrenceStart) {
 
 export default calendarTool(
   async ({ store, input, signal, zone }) => {
-    target(input, ['eventId', 'etag', 'occurrenceStart', 'scope', ...fields], true);
-    const { eventId: id, etag, scope, occurrenceStart, ...event } = input;
+    target(input, ['eventId', 'etag', 'occurrenceStart', 'scope', 'currentTitle', 'currentStart', ...fields], true);
+    const { eventId: id, etag, scope, occurrenceStart, currentTitle, currentStart, ...event } = input;
     check(Object.keys(event).length);
+    const { master, current } = await namedEvent({ store, input, signal });
     if (isAllDayUpdate(event)) delete event.timeZone;
-    if (needsTimeZone(event)) {
-      const current = await store.get({ id, signal });
-      event.timeZone = current?.timeZone ?? zone;
-    }
+    if (needsTimeZone(event)) event.timeZone = master.timeZone ?? zone;
     if (scope === 'occurrence') {
       check(event.recurrence === undefined);
-      const master = await store.get({ id, signal });
-      const current = master?.recurrence && getOccurrence({ event: master, originalStart: occurrenceStart });
-      check(current, 'NOT_FOUND');
       const exception = movedException(master, current, event, occurrenceStart);
       const saved = await store.addException({ id, etag, exception, signal });
       return { event: getOccurrence({ event: saved, originalStart: occurrenceStart }) };
     }
     return { event: await store.update({ id, etag, event, signal }) };
   },
-  ({ input }) => [`Calendar event or series: ${input.eventId}`]
+  ({ input }) => describeWrite('Change', input)
 );

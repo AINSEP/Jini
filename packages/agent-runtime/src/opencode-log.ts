@@ -108,6 +108,7 @@ function readFileTail({ file, maxBytes }: { file: string; maxBytes: number }): s
 // Split by theme only to keep each pattern readable; any one matching is enough.
 const SERVICE_ERROR_MESSAGE_PATTERNS: readonly RegExp[] = [
   /usage limit|rate[ _-]?limit|quota|limit reached|exhaust|too many requests/i,
+  /\b(?:hit|reached) your (?:(?!(?:context|recursion)\b)[\w-]+ ){0,2}limit\b/i,
   /insufficient|credit|balance|overloaded|unavailable/i,
   /unauthor|authenticat|invalid[ _-]?(?:api[ _-]?)?key|api key|\/login/i,
 ];

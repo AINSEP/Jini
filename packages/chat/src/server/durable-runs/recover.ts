@@ -405,4 +405,6 @@ const HUMAN_REPAIR_PATTERNS = [
   /another answer in this chat is still running|invalid[_ -]?request|context[_ -](length|window)|maximum context/i,
   /model.*(?:not[_ -]found|does not exist|not supported)|unsupported|does not support|permission denied|forbidden/i,
   /insufficient[_ -]?(quota|balance|credit|funds)|credit balance is too low|exceeded your current quota|quota[_ -]?exceeded|usage limit|billing|payment required/i,
+  // A spent plan limit ("hit your weekly limit"). Rate and request throttles stay retryable.
+  /\b(?:hit|reached) your (?:(?!(?:rate|request)\b)[\w-]+ ){0,2}limit(?=$|\s*[^\w\s-]| (?:resets?|for|on|until|today)\b)/im,
 ];

@@ -199,9 +199,10 @@ export async function loadAgentPluginSearchCandidates(ctx: AgentPluginSearchTool
   // The first-encountered-digest rule below is a fallback for an ambiguity nothing can resolve. An
   // upgraded BUNDLED plugin is no longer one of those cases: its superseded package is dropped here,
   // so this lists the version the running build ships (`bundled-digests.ts`).
+  const bundled = await lifecycle.readBundledAgentPluginDigests({ workspaceRoot: workspaceLayout.root });
   const installed = lifecycle.preferBundledAgentPluginDigests({
-    installed: await lifecycle.listInstalledPlugins({ workspaceRoot: workspaceLayout.root }),
-    bundled: await lifecycle.readBundledAgentPluginDigests({ workspaceRoot: workspaceLayout.root }),
+    installed: await lifecycle.listInstalledPlugins({ workspaceRoot: workspaceLayout.root }, { bundled }),
+    bundled,
   });
   const activations = await ctx.ports.activations.readAgentPluginActivations({ workspaceRoot: workspaceLayout.root });
 
