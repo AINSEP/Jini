@@ -168,7 +168,8 @@ export function undeliveredUserPrompt({ history }: { history: readonly ChatMessa
 /** Keep the transcript intact while excluding the explicitly interrupted turn from CLI input. */
 export function localCliReplayHistory({ history, continueAfterAssistantId }: StartRunInput): ChatMessage[] {
   if (continueAfterAssistantId === undefined) return history;
-  const index = history.findIndex(message => message.id === continueAfterAssistantId && message.role === 'assistant');
+  const index = history.findIndex(message => message.id === continueAfterAssistantId
+    && message.role === 'assistant' && (message.runStatus === 'failed' || message.runStatus === 'canceled'));
   if (index <= 0 || history[index - 1]?.role !== 'user') return history;
   return [...history.slice(0, index - 1), ...history.slice(index + 1)];
 }

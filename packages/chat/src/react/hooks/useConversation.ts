@@ -406,7 +406,8 @@ async function retryConversationMessage({ session, assistantMessageId }: {
   const history = redactUserHistory({ history: messagesRef.current.slice(0, idx) }, options);
   // Each explicit Retry starts a fresh attempt. Keep the old tail for a refused or duplicate start.
   const failedAgentId = messagesRef.current[idx]!.agentId;
-  const resetAssistant = pendingAssistantMessage({ id: createMessageId() }, { agentId: failedAgentId });
+  const occupied = new Set(messagesRef.current.map(message => message.id));
+  const resetAssistant = pendingAssistantMessage({ id: availableMessageId(createMessageId(), occupied) }, { agentId: failedAgentId });
   const attempt: ConversationAttempt = { assistantId: resetAssistant.id, replaced: messagesRef.current.slice(idx), duplicate: false };
   attemptRef.current = attempt;
   activeAssistantIdRef.current = resetAssistant.id;
@@ -420,10 +421,14 @@ async function retryConversationMessage({ session, assistantMessageId }: {
   const sendOptions = retrySendOptions({ priorUser, context });
   const accepted = await run.start(runStartInput({ userMessageId: priorUser.id, assistantMessageId: resetAssistant.id,
     history, conversationId: options.conversationId ?? null, sendOptions }, { agentId: resolvedAgentId }));
-  if (accepted || attemptRef.current !== attempt) return;
-  attemptRef.current = null;
-  activeAssistantIdRef.current = null;
-  setMessagesState(previous => previous.flatMap(message => message.id === resetAssistant.id ? attempt.replaced : [message]));
+  if (!accepted) restoreRefusedRetry(session, attempt);
+}
+
+function restoreRefusedRetry(session: ConversationSession, attempt: ConversationAttempt): void {
+  if (session.attemptRef.current !== attempt) return;
+  session.attemptRef.current = null;
+  session.activeAssistantIdRef.current = null;
+  session.setMessagesState(previous => previous.flatMap(message => message.id === attempt.assistantId ? attempt.replaced : [message]));
   session.setRefusal('retry');
 }
 

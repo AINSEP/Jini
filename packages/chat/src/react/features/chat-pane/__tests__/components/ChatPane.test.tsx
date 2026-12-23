@@ -1572,12 +1572,15 @@ describe('ChatPane per-message queue', () => {
     expect(screen.getAllByTestId('chat-pane-queued')).toHaveLength(2);
     expect(screen.getByRole('textbox')).toHaveValue('new draft');
 
+    await userEvent.upload(screen.getByTestId('composer-attachment-input'), new File(['new pixels'], 'footer.png', { type: 'image/png' }));
+    await waitFor(() => expect(screen.getByTestId('composer-attachment-tray')).toBeInTheDocument());
     shouldThrow = false;
     await userEvent.click(screen.getByRole('button', { name: 'Continue queue' }));
     expect(transport.calls).toHaveLength(2);
     expect(transport.calls[1]!.input.attachments).toEqual([image]);
     expect(screen.queryByTestId('chat-pane-queued')).toBeNull();
     expect(screen.getByRole('textbox')).toHaveValue('new draft');
+    expect(screen.getByTestId('composer-attachment-tray')).toHaveTextContent('footer.png');
   });
 
   it('restores the original partial reply and reports a refused retry separately', async () => {

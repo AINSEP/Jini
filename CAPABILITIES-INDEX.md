@@ -1466,7 +1466,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/chat/vanilla` | `createVanillaChatController`, `mountVanillaChat`, `VanillaChatControllerArgs`, `VanillaChatState`, `VanillaChatCopy`, `MountVanillaChatArgs` | browser | Tovu |
 | `@jini-ai/chat/vanilla/style.css` | asset | browser | Tovu |
 | `@jini-ai/chat/server/run-finalizer` | `createAssistantRunFinalizer`, `assistantRunFinalizerFor`, `AssistantRunFinalizer`, `AssistantRunFinalizerOptions`, `RunDaemonClient`, `RunDaemonRequest`, `RunFinalizerLedger`, `TranslateRunFrame` | node | unscanned |
-| `@jini-ai/chat/react` | `ChatQueueStoragePort`, `createBrowserChatQueueStorage` | browser | — |
+| `@jini-ai/chat/react` | `ChatQueueStoragePort`, `createBrowserChatQueueStorage` (optional serialized updates) | browser | — |
 
 </details>
 

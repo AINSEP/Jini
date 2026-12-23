@@ -450,7 +450,7 @@ function isWithdrawnFederatedTool(id: string, admitted: ReadonlySet<string> | un
 // Wire names and budgets remain pinned for the session. Only visibility changes, and all
 // additions go through the run's normal delegated executor, including its approval checks.
 function syncFederatedTools({ index, options, delta, visible }: {
-  index: Map<string, McpToolDef>; options: McpDelegatedToolsOptions; delta: ToolExposurePromotion; visible: Set<string>;
+  index: Map<string, McpToolDef>; options: McpDelegatedToolsOptions; delta: ToolExposurePromotion; visible: ReadonlySet<string>;
 }): boolean {
   let changed = false;
   for (const tool of delta.snapshot.tools) {

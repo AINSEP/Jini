@@ -18,10 +18,24 @@ type QueueScope = {
   hydratingFrom: PaneState['storedQueuedInputs'] | undefined;
 };
 
+function hydrateQueue(scope: QueueScope, { state, controllers }: PaneEnvironment): void {
+  const restored = readQueue(scope.storage, scope.id);
+  if (restored === null) return;
+  const { storedQueuedInputs, hydratedQueueRef, queuedConversationIdRef, setQueuedInputs } = state;
+  const local = scope.hydratingFrom === storedQueuedInputs ? [] : storedQueuedInputs;
+  const reconciled = reconcileRestoredQueueIds(restored, controllers.conversation.messages, local);
+  scope.inputs = reconciled;
+  scope.hydratingFrom = storedQueuedInputs;
+  hydratedQueueRef.current = scope;
+  queuedConversationIdRef.current = scope.id;
+  setQueuedInputs(local.length ? [...reconciled, ...local] : reconciled);
+}
+
 /** Run after the old conversation's cancellation effect. Never write its rows to the new key. */
-export function useQueuePersistence({ options, state, controllers }: PaneEnvironment, _optional = {}) {
+export function useQueuePersistence(environment: PaneEnvironment, _optional = {}) {
+  const { options, state } = environment;
   const { conversationId, queueStorage } = options;
-  const { storedQueuedInputs, queuedConversationIdRef, hydratedQueueRef, setQueuedInputs } = state;
+  const { storedQueuedInputs, hydratedQueueRef } = state;
   const scope = useRef<QueueScope | undefined>(undefined);
   useEffect(() => {
     if (!queueStorage || !conversationId) {
@@ -35,15 +49,7 @@ export function useQueuePersistence({ options, state, controllers }: PaneEnviron
     }
     const current = scope.current;
     if (current.inputs === null) {
-      const restored = readQueue(queueStorage, conversationId);
-      if (restored === null) return;
-      const local = current.hydratingFrom === storedQueuedInputs ? [] : storedQueuedInputs;
-      const reconciled = reconcileRestoredQueueIds(restored, controllers.conversation.messages, local);
-      current.inputs = reconciled;
-      hydratedQueueRef.current = current;
-      current.hydratingFrom = storedQueuedInputs;
-      queuedConversationIdRef.current = conversationId;
-      setQueuedInputs(local.length ? [...reconciled, ...local] : reconciled);
+      hydrateQueue(current, environment);
       return;
     }
     // Strict Mode can repeat the mount effect before the restored rows have committed.

@@ -123,8 +123,16 @@ function useRecordAcceptedInput({ state, controllers }: PaneEnvironment, _option
 function useConsumeDeliveredAttachments({ state, composerState }: PaneEnvironment, _optional = {}) {
   const { activeUploadsRef, attachmentBatchIdRef } = state;
   const { latestComposerRef } = composerState;
-  return useCallback(({ attachments }: { attachments: ChatAttachment[] }, _options = {}) => {
-    for (const attachment of attachments) latestComposerRef.current.composer.removeAttachment(attachment.path);
+  return useCallback(({ attachments, queued = false }: { attachments: ChatAttachment[]; queued?: boolean }, _options = {}) => {
+    const composer = latestComposerRef.current;
+    // Queued files already left the composer. A matching path may belong to a newer draft.
+    if (queued) {
+      if (composer.attachments.length === 0 && activeUploadsRef.current.size === 0 && attachments.length > 0) {
+        attachmentBatchIdRef.current = createChatLocalId({});
+      }
+      return;
+    }
+    for (const attachment of attachments) composer.composer.removeAttachment(attachment.path);
     if (deliveredEveryStagedAttachment({
       sent: attachments, staged: latestComposerRef.current.attachments, activeUploadCount: activeUploadsRef.current.size,
     })) attachmentBatchIdRef.current = createChatLocalId({});
@@ -193,7 +201,7 @@ function useFinishPromptSend({ state, composerState, consumeDeliveredAttachments
     if (composerDraft === undefined && inputs === undefined) {
       for (const path of folders) latestComposerRef.current.composer.removeFolder({ path });
     }
-    consumeDeliveredAttachments({ attachments });
+    consumeDeliveredAttachments({ attachments, queued: inputs !== undefined });
   }, [consumeDeliveredAttachments, restoreQueuedDraft, restoreRefusedDraft]);
 }
 
@@ -203,11 +211,21 @@ function promptOrigin({ inputs, sentOrigin }: { inputs: AcceptedChatInput[] | un
 }
 
 /** A composer draft was already taken before sending. Only a refusal puts its text back. */
+function currentPrompt(state: PaneEnvironment['state'], generation: number): boolean {
+  return state.mountedRef.current && generation === state.typedAnswerGenerationRef.current;
+}
+
+function settleReservedRefusal(accepted: boolean, onAccepted?: () => void, onRefused?: () => void): void {
+  if (accepted || !onAccepted) return;
+  if (!onRefused) throw new Error('Queued turn was not accepted.');
+  onRefused();
+}
+
 function useGuardedPrompt({ options, state, controllers, composerState, recordAcceptedInput, finishPromptSend }: PaneEnvironment & {
   recordAcceptedInput: ReturnType<typeof useRecordAcceptedInput>;
   finishPromptSend: ReturnType<typeof useFinishPromptSend>;
 }, _optional = {}) {
-  const { startingPromptRef, typedAnswerGenerationRef, mountedRef } = state;
+  const { startingPromptRef, typedAnswerGenerationRef } = state;
   const { latestComposerRef, sendBlocker } = composerState;
   const { composer, conversation, selection, workingDirectoryState } = controllers;
   return useCallback(async (
@@ -239,13 +257,12 @@ function useGuardedPrompt({ options, state, controllers, composerState, recordAc
         onAccepted: ({ inputs: acceptedInputs }: { inputs: AcceptedChatInput[] }) => {
           accepted = true;
           onTransportAccepted?.();
-          if (mountedRef.current && generation === typedAnswerGenerationRef.current) recordAcceptedInput({ inputs: acceptedInputs });
+          if (currentPrompt(state, generation)) recordAcceptedInput({ inputs: acceptedInputs });
         },
       } }));
-      if (!mountedRef.current || generation !== typedAnswerGenerationRef.current) return;
+      if (!currentPrompt(state, generation)) return;
       // A reserved batch still owns its files and text. The caller decides how to recover it.
-      if (!accepted && onTransportAccepted) onTransportRefused?.();
-      if (!accepted && onTransportAccepted && !onTransportRefused) throw new Error('Queued turn was not accepted.');
+      settleReservedRefusal(accepted, onTransportAccepted, onTransportRefused);
       finishPromptSend({ accepted, inputs, redaction, origin, submittedDraft, attachments, composerDraft, folders });
     } finally { startingPromptRef.current = false; }
   }, [composer, conversation, options.onActivityChange, options.runContext, recordAcceptedInput, finishPromptSend,
@@ -315,7 +332,9 @@ function usePaneQueueActions({ options, controllers, state, composerState, queue
     setQueuedInputs(inputs => inputs.filter(input => input.id !== id));
   }, [discardQueuedUploads]);
   const useQueuedMessagesHook = options.useQueuedMessagesHook ?? useQueuedMessages;
-  const queueActions = useQueuedMessagesHook({ inputs: queuedInputs, reporter: options.reporter, conversationId: options.conversationId, storageOwner: options.queueStorage,
+  // Actions from a prior scope cannot reserve or retire rows during hydration.
+  const inScope = state.queuedStorageRef.current === options.queueStorage && state.queuedConversationIdRef.current === options.conversationId;
+  const queueActions = useQueuedMessagesHook({ inputs: inScope ? queuedInputs : [], reporter: options.reporter, conversationId: options.conversationId, storageOwner: options.queueStorage,
     ready: () => !options.disabled && activeUploadsRef.current.size === 0 && attachmentError === null
       && !startingPromptRef.current && !deliveringTypedAnswerRef.current
       && (sendBlocker === null || isChatPaneQueueableBlocker({ blocker: sendBlocker })),

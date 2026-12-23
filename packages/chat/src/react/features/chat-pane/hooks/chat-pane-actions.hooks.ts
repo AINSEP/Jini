@@ -121,7 +121,7 @@ function useQueuedFlushEffect({ options, state, controllers, composerState, queu
   const { conversation } = controllers;
   const { sendBlocker } = composerState;
   const last = conversation.messages.findLast(message => message.role === 'assistant' && message.runStatus);
-  const interrupted = last?.runStatus === 'failed' || last?.runStatus === 'canceled';
+  const interrupted = interruptedReply(last);
   // The click and the completion effect share the same synchronous reservation. Only the
   // completion effect may steer, and neither path can take a restored message.
   const drain = (target: ReturnType<typeof queuedMidRunTarget>, recovery = false) => {
@@ -166,7 +166,24 @@ function useQueuedFlushEffect({ options, state, controllers, composerState, queu
     if (target === null && waitingForOutcome(last, sendBlocker)) return;
     drain(target);
   });
+  return queueRecoveryActions({ options, blocked, sendBlocker, queueActions, queuedTurn, last, drain, conversation, state });
+}
+
+function interruptedReply(message: ChatMessage | undefined): message is ChatMessage {
+  return message?.runStatus === 'failed' || message?.runStatus === 'canceled';
+}
+
+function queueRecoveryActions({ options, blocked, sendBlocker, queueActions, queuedTurn, last, drain, conversation, state }:
+  Pick<PaneEnvironment, 'options' | 'state'> & Pick<PanePrompt, 'queueActions'> & {
+    blocked: boolean;
+    sendBlocker: ChatPaneSendBlocker | null;
+    queuedTurn: PaneEnvironment['queue']['queuedTurn'];
+    last: ChatMessage | undefined;
+    drain: (target: null, recovery: true) => void;
+    conversation: UseConversationResult;
+  }) {
   if (options.disabled || blocked || sendBlocker !== null || queueActions.isReserved()) return {};
+  const interrupted = interruptedReply(last);
   return {
     ...(queuedTurn && (interrupted || queueActions.error) ? { continueQueue: () => drain(null, true) } : {}),
     ...(interrupted ? retryAction({ conversation, queueActions, id: last.id, state }) : {}),

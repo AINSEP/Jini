@@ -147,15 +147,19 @@ function useFinishMidRunSend({ state, restoreQueuedDraft, retainAcceptedMidRunIn
       setTypedAnswerNotice('failed');
       return;
     }
-    if (outcome === 'delivered' || typeof outcome === 'object') {
+    if (isDeliveredMidRun(outcome)) {
       retainAcceptedMidRunInput({ outcome, inputs, turn, origin, attachments, afterInputId, atEventCount });
       clearDeliveredDraft({ inputs, submittedDraft });
-      consumeDeliveredAttachments({ attachments });
+      consumeDeliveredAttachments({ attachments, queued: inputs !== undefined });
       return;
     }
     if (inputs === undefined) enqueueTurn({ turn, origin, attachments });
     clearDeliveredDraft({ inputs, submittedDraft });
   }, [enqueueTurn, retainAcceptedMidRunInput, clearDeliveredDraft, consumeDeliveredAttachments, restoreQueuedDraft]);
+}
+
+function isDeliveredMidRun(outcome: MidRunMessageDelivery): outcome is Extract<MidRunMessageDelivery, 'delivered' | object> {
+  return outcome === 'delivered' || typeof outcome === 'object';
 }
 
 // A failed steer retains its draft so retry cannot silently turn into a new run.
@@ -183,7 +187,7 @@ function useSendIntoRunningTurn({ state, controllers, composerState, finishMidRu
       ...(attachments.length ? { attachments } : {}),
     });
     deliveringTypedAnswerRef.current = false;
-    if (outcome === 'delivered' || typeof outcome === 'object') retireFromStorage?.();
+    if (isDeliveredMidRun(outcome)) retireFromStorage?.();
     if (!mountedRef.current || generation !== typedAnswerGenerationRef.current) return;
     // The reply may stream before HTTP 202 resolves. Anchor the bubble to send time, not response time.
     finishMidRunSend({ outcome, inputs, turn, origin, attachments, afterInputId, submittedDraft, atEventCount: priorEvents.length, restoreToDraft });

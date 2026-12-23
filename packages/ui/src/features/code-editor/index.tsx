@@ -21,14 +21,19 @@ export interface CodeEditorProps {
 function noSchemeSubscription() { return () => {}; }
 function serverCodeScheme(): ColorScheme { return 'light'; }
 
-function useHighlight({ value, highlighter, language, scheme: explicitScheme }: CodeEditorProps) {
+function useHighlightScheme({ highlighter, language, scheme: explicitScheme }: CodeEditorProps): ColorScheme {
   const trackDocument = explicitScheme === undefined && !!highlighter && !!language;
   const ambientScheme = useSyncExternalStore(
     trackDocument ? subscribeDocumentCodeScheme : noSchemeSubscription,
     trackDocument ? documentCodeScheme : serverCodeScheme,
     serverCodeScheme,
   );
-  const scheme = explicitScheme ?? ambientScheme;
+  return explicitScheme ?? ambientScheme;
+}
+
+function useHighlight(props: CodeEditorProps) {
+  const { value, highlighter, language } = props;
+  const scheme = useHighlightScheme(props);
   const [result, setResult] = useState<{
     value: string; language: string; highlighter: CodeHighlighter; scheme: ColorScheme; lines: string[];
   }>();
