@@ -12,7 +12,7 @@ function stepPolicy({ tool, input }: Step): Policy {
   if (tool === 'form_input') return 'site';
   // Uploads, scripts, shortcuts, browser selection and future tools all need a fresh answer.
   if (tool !== 'computer' || typeof input.action !== 'string') return 'always';
-  if (['screenshot', 'scroll', 'hover', 'wait', 'zoom'].includes(input.action)) return 'never';
+  if (['screenshot', 'scroll', 'scroll_to', 'hover', 'wait', 'zoom'].includes(input.action)) return 'never';
   return ['click', 'left_click', 'right_click', 'double_click', 'triple_click', 'middle_click',
     'type', 'key', 'drag', 'left_click_drag'].includes(input.action) ? 'site' : 'always';
 }
@@ -32,25 +32,57 @@ function steps(tool: string, input: Frame): Step[] {
   });
 }
 
-function originOf(url: unknown) {
-  if (typeof url !== 'string') return;
+function originOf(url: string) {
   try {
-    const parsed = new URL(url);
+    const hasScheme = /^[a-z][\w+.-]*:/i.test(url) && !/^[^/:]+:\d+(?:[/?#]|$)/.test(url);
+    const parsed = new URL(hasScheme ? url : 'https://' + url.replace(/^\/\//, ''));
     if (['https:', 'http:'].includes(parsed.protocol)) return parsed.origin;
-  } catch { /* Relative and history navigation leave the destination unknown. */ }
+  } catch { /* An unrecognized address leaves the destination unknown. */ }
 }
 
-const resetsTabs = (tool: string) => ['select_browser', 'switch_browser', 'tabs_close_mcp', 'tabs_create_mcp'].includes(tool);
+const resetsTabs = (tool: string) => ['select_browser', 'switch_browser'].includes(tool);
 
-function trackSite(tabs: Map<unknown, string>, { tool, input }: Step) {
-  if (tool === 'navigate') {
-    if (input.tabId == null) tabs.clear();
-    const origin = originOf(input.url);
-    if (origin) tabs.set(input.tabId, origin);
-    else tabs.delete(input.tabId);
-  } else if (resetsTabs(tool)) {
-    tabs.clear();
+function mayMoveTab(step: Step) {
+  return stepPolicy(step) !== 'never' || ['navigate', 'resize_window'].includes(step.tool)
+    || (step.tool === 'computer' && ['scroll', 'scroll_to', 'hover'].includes(String(step.input.action)));
+}
+
+function trackSite(tabs: Map<unknown, string>, step: Step) {
+  const { tool, input: { tabId } } = step;
+  if (resetsTabs(tool) || (tabId == null && mayMoveTab(step))) tabs.clear();
+  else if (tool === 'tabs_close_mcp' || mayMoveTab(step)) tabs.delete(tabId);
+}
+
+// Match a whole extension footer, treating the page-chosen title as a JSON string
+// so a title cannot introduce another tab row or replace the address.
+const TAB_ROW = /^  • tabId (\d+): ("(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4}))*") \(("(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4}))*")\)$/u;
+
+function tabContext(content: unknown) {
+  const block = Array.isArray(content) ? record(content.at(-1)) : {};
+  if (block.type !== 'text' || typeof block.text !== 'string') return;
+  const [header, executed, list, ...rows] = block.text.split(/\r?\n/);
+  if (header !== 'Tab Context:') return;
+  const match = /^( {3})?- Executed on tabId: (\d+)$/.exec(executed ?? '');
+  if (!match || !Number.isSafeInteger(Number(match[2]))) return;
+  const [, indent = '', id] = match;
+  if (!id || list !== indent + '- Available tabs:') return;
+  const address = addressInRows(rows, id, indent);
+  if (address !== undefined) return { tabId: Number(id), origin: originOf(address) };
+}
+
+function addressInRows(rows: string[], id: string, indent: string) {
+  let address: string | undefined;
+  for (const row of rows) {
+    if (!row.startsWith(indent)) return;
+    const match = TAB_ROW.exec(row.slice(indent.length));
+    if (!match) return;
+    if (match[1] !== id) continue;
+    if (address !== undefined) return;
+    // Both the title and the address were checked against the JSON string grammar.
+    JSON.parse(match[2]!);
+    address = JSON.parse(match[3]!) as string;
   }
+  return address;
 }
 
 /** A batch is one indivisible call. Mixed or unknown sites cannot earn a reusable grant. */
@@ -59,11 +91,12 @@ export function classifyBrowserCall(tool: string, input: Frame, current: Readonl
   const sites = new Set<string | undefined>();
   let policy: Policy = 'never';
   for (const step of steps(tool, input)) {
-    trackSite(tabs, step);
     const next = stepPolicy(step);
-    if (next === 'never') continue;
-    sites.add(tabs.get(step.input.tabId));
-    if (policy !== 'always') policy = next;
+    if (next !== 'never') {
+      sites.add(tabs.get(step.input.tabId));
+      if (policy !== 'always') policy = next;
+    }
+    trackSite(tabs, step);
   }
   const origin = sites.size === 1 ? [...sites][0] : undefined;
   if (policy === 'site' && !origin) policy = 'always';
@@ -77,6 +110,8 @@ export class BrowserApprovals {
   private readonly pending = new Map<string, Promise<PersonalToolDecision>>();
 
   private readonly navigation = new Map<unknown, number>();
+  private readonly lastResult = new Map<number, number>();
+  private readonly awaiting = new Map<string, { steps: Step[]; revision: number }>();
   private revision = 0;
   private reset = 0;
 
@@ -91,16 +126,44 @@ export class BrowserApprovals {
         this.tabs.get(tabId) === origin && this.navigation.get(tabId) === navigation);
   }
 
-  private track(callSteps: Step[]) {
+  private track(callId: string, callSteps: Step[]) {
+    const revision = ++this.revision;
     for (const step of callSteps) {
-      if (resetsTabs(step.tool) || (step.tool === 'navigate' && step.input.tabId == null)) {
-        this.reset = ++this.revision;
+      if (resetsTabs(step.tool) || (mayMoveTab(step) && step.input.tabId == null)) {
+        this.reset = revision;
         this.navigation.clear();
-      } else if (step.tool === 'navigate') {
-        this.navigation.set(step.input.tabId, ++this.revision);
+        this.lastResult.clear();
+      } else if (mayMoveTab(step) || step.tool === 'tabs_close_mcp') {
+        this.navigation.set(step.input.tabId, revision);
       }
       trackSite(this.tabs, step);
     }
+    this.awaiting.set(callId, { steps: callSteps, revision });
+  }
+
+  observe(frame: Frame) {
+    if (frame.type !== 'user') return;
+    const content = record(frame.message).content;
+    if (!Array.isArray(content)) return;
+    for (const block of content.map(record)) {
+      if (block.type === 'tool_result' && typeof block.tool_use_id === 'string') {
+        this.observeResult(block.tool_use_id, block);
+      }
+    }
+  }
+
+  private observeResult(id: string, block: Frame) {
+    const pending = this.awaiting.get(id);
+    this.awaiting.delete(id);
+    if (!pending || block.is_error === true || pending.revision < this.reset) return;
+    const context = tabContext(block.content);
+    if (!context || pending.revision < (this.navigation.get(context.tabId) ?? 0)) return;
+    if (!pending.steps.some(step => step.input.tabId == null || step.input.tabId === context.tabId)) return;
+    if (pending.steps.some(step => step.tool === 'tabs_close_mcp' && step.input.tabId === context.tabId)) return;
+    if (pending.revision < (this.lastResult.get(context.tabId) ?? 0)) return;
+    this.lastResult.set(context.tabId, pending.revision);
+    if (context.origin) this.tabs.set(context.tabId, context.origin);
+    else this.tabs.delete(context.tabId);
   }
 
   async decide(call: PersonalHookCall, binding: PersonalToolBinding, context: PersonalToolContext,
@@ -113,7 +176,7 @@ export class BrowserApprovals {
     const finish = (answer: PersonalToolDecision) => {
       // Send the hook response synchronously with the last check, before handling more browser frames.
       if (!fresh()) return release(changed);
-      if (answer.approved && !context.signal.aborted) this.track(callSteps);
+      if (answer.approved && !context.signal.aborted) this.track(call.callId, callSteps);
       release(answer);
     };
     if (policy === 'never') return finish({ approved: true });

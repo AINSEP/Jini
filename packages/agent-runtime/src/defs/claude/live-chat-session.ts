@@ -368,6 +368,7 @@ class ClaudeStreamJsonSession implements LiveSession {
 
   private route(frame: Frame, chunk: string) {
     if (this.sink && (this.owner || (frame.type === 'system' && !this.peerTurn))) {
+      this.browser?.observe(frame);
       if (this.deletes && frame.type === 'assistant') observeDeletes(frame, this.deletes);
       this.failed ||= frame.type === 'result' && frame.is_error === true;
       this.sink.stdout(chunk);

@@ -89,16 +89,20 @@ function respondToPermission(reply: PermissionReply, decision: AcpPermissionDeci
   logPermissionDecision({ run, toolCall }, selected === undefined ? {} : { selected });
 }
 
-/** The arguments of the call asked about: the request's, or an earlier update's when omitted. */
+function suppliedInput(value: unknown): unknown {
+  if (value == null || (typeof value === 'object' && Object.keys(value).length === 0)) return;
+  return value;
+}
+
+/** The arguments used for a card must be supported by the frames that carry input. */
 function permissionToolInput({ run, toolCall }: { run: AcpRun; toolCall: UnknownRecord | null }): unknown {
   const id = typeof toolCall?.toolCallId === 'string' ? toolCall.toolCallId : null;
-  const seen = id === null ? undefined : run.state.toolCallInputs.get(id);
-  const sent = toolCall?.rawInput;
-  // A decision must cover the same arguments in both frames when both carry input.
-  if (sent !== undefined && seen !== undefined && !isDeepStrictEqual(sent, seen)) {
-    throw new Error('The permission request arguments differ from the tool update.');
-  }
-  return sent === undefined ? seen : sent;
+  const seen = suppliedInput(id === null ? undefined : run.state.toolCallInputs.get(id));
+  const sent = suppliedInput(toolCall?.rawInput);
+  // Agents can send empty placeholders. Conflicting real inputs leave the card
+  // without arguments, while requests that need no card still reach host policy.
+  if (sent !== undefined && seen !== undefined && !isDeepStrictEqual(sent, seen)) return;
+  return seen ?? sent;
 }
 
 function permissionRequestFor(reply: PermissionReply, params: UnknownRecord, signal: AbortSignal): AcpPermissionRequest {
