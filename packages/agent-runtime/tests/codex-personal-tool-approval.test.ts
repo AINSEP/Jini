@@ -120,9 +120,10 @@ test('a directory approval releases ordinary deletes but declines additional com
   const method = 'item/commandExecution/requestApproval';
   for (const [id, decision, extra] of [
     [93, 'accept', {}],
-    [94, 'accept', {}],
+    [94, 'accept', { kind: 'command', proposedNetworkPolicyAmendments: [] }],
     [95, 'decline', { additionalPermissions: { network: { enabled: true } } }],
     [96, 'decline', { networkApprovalContext: { host: 'example.test', protocol: 'https' } }],
+    [97, 'decline', { reason: 'Requires network access for the requested command.' }],
   ] as const) {
     feed({ id, method, params: { ...owner, itemId: String(id), command: 'rm draft.txt', ...extra } });
     await vi.waitFor(() => expect(sent).toContainEqual({ id, result: { decision } }));

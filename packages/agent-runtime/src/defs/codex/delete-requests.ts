@@ -15,9 +15,14 @@ function deletedPaths(value: unknown) {
   return paths;
 }
 
-function requestsAdditionalAuthority(frame: Frame) {
-  return ['additionalPermissions', 'networkApprovalContext', 'proposedExecpolicyAmendment',
-    'proposedNetworkPolicyAmendments'].some(key => frame[key] != null);
+function requestsAdditionalAuthority({ kind, reason, additionalPermissions, networkApprovalContext,
+  proposedExecpolicyAmendment, proposedNetworkPolicyAmendments }: Frame) {
+  // Older requests may carry the permission justification only as prose.
+  if (typeof reason === 'string' && reason.trim()) return true;
+  if (kind != null && kind !== 'command') return true;
+  if (additionalPermissions != null || networkApprovalContext != null || proposedExecpolicyAmendment != null) return true;
+  return Array.isArray(proposedNetworkPolicyAmendments)
+    ? proposedNetworkPolicyAmendments.length > 0 : proposedNetworkPolicyAmendments != null;
 }
 
 function operation(item: Frame, cwd: string): NativeOperation | undefined {
