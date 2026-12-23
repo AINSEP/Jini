@@ -86,13 +86,16 @@ function findCompleteArtifactBlock(
  * returned unchanged (refusing to strip is safer than truncating to
  * end-of-string when a tag is malformed or still streaming).
  *
+ * Ordered transcript blocks can opt out of trimming to keep their original Markdown indentation.
+ *
  * @complexity O(n) in `content.length` — one skip-range computation plus a
  *   pair of linear scans for the open/close tags.
  */
-export function stripArtifact({ content }: { content: string }): string {
+export function stripArtifact({ content }: { content: string }, { trim = true }: { trim?: boolean } = {}): string {
   const block = findCompleteArtifactBlock({ content, ranges: completeContentSkipRanges({ content }) });
   if (!block) return content;
-  return (content.slice(0, block.open) + content.slice(block.close + CLOSE.length)).trim();
+  const visible = content.slice(0, block.open) + content.slice(block.close + CLOSE.length);
+  return trim ? visible.trim() : visible;
 }
 
 function findSingleRecoverableHtmlFence(content: string): MarkdownFenceRange | null {
