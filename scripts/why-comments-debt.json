@@ -3016,6 +3016,10 @@
     {
       "id": "ff68b2fe0d1b",
       "reason": "Rewritten in place: purge no longer always requires a trashed asset, because trash is now optional on the port."
+    },
+    {
+      "id": "4a431c568e59",
+      "reason": "Moved and reworded: the run caller local is now CALLER_LOCAL in packages/daemon/src/http/auth-gate.ts, which carries its own why-comment."
     }
   ]
 }

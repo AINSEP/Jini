@@ -9,7 +9,7 @@ import {
   createFrontendSessionBridge,
   type FrontendSessionBridge,
 } from '@jini-ai/chat/react';
-import { PLAYGROUND_ATTACHMENT_UPLOADER } from './attachment-uploader.js';
+import { PLAYGROUND_DAEMON_CHAT_PANE_PROPS } from './daemon-chat-pane-props.js';
 import { createDaemonChatTransport } from './daemon-transport.js';
 import { EMPTY_SUBMISSION, LabSignupForm, LabSummary, type SignupSubmission } from './LabPages.js';
 import { LAB_NAV_ITEMS, LabNav } from './LabNav.js';
@@ -21,7 +21,6 @@ import {
   type ExpenseForm,
   type ExpenseReceipt,
 } from './LabExpense.js';
-import { PLAYGROUND_RUNTIME_ACCESS } from './runtime-access.js';
 import { createLabPagePort } from './page-screenshot.js';
 
 /**
@@ -416,11 +415,10 @@ export function AgentLab() {
         <ChatPane
           title="Agent lab"
           transport={LAB_CHAT_TRANSPORT}
-          runtimeAccess={PLAYGROUND_RUNTIME_ACCESS}
+          {...PLAYGROUND_DAEMON_CHAT_PANE_PROPS}
           initialMessages={LAB_INITIAL_MESSAGES}
           initialSelection={{ agentId: 'claude' }}
           placeholder="Ask about this page…"
-          uploadAttachments={PLAYGROUND_ATTACHMENT_UPLOADER}
           initialWorkingDirectory="examples/reference-web"
           // No `suggestions`: the row sits in normal flow directly above the composer and never
           // goes away, so in a pane this narrow it costs the transcript a line for the whole life

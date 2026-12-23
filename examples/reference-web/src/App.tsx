@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import type { ChatMessage } from '@jini-ai/chat/core';
 import { ChatPane } from '@jini-ai/chat/react';
-import { PLAYGROUND_ATTACHMENT_UPLOADER } from './attachment-uploader.js';
+import { PLAYGROUND_DAEMON_CHAT_PANE_PROPS } from './daemon-chat-pane-props.js';
 import { createDaemonChatTransport } from './daemon-transport.js';
 import { getDesktopBridge } from './desktop-bridge.js';
 import { ProjectPreview } from './ProjectPreview.js';
-import { PLAYGROUND_RUNTIME_ACCESS } from './runtime-access.js';
 
 interface SampleProject {
   id: 'starter-site' | 'bug-hunt';
@@ -156,7 +155,7 @@ export function App() {
           key={selectedProject.id}
           title={selectedProject.name}
           transport={PLAYGROUND_CHAT_TRANSPORT}
-          runtimeAccess={PLAYGROUND_RUNTIME_ACCESS}
+          {...PLAYGROUND_DAEMON_CHAT_PANE_PROPS}
           initialMessages={INITIAL_MESSAGES}
           initialSelection={{
             agentId: 'codex',
@@ -165,7 +164,6 @@ export function App() {
           }}
           suggestions={selectedProject.prompts}
           placeholder={`Ask Jini about ${selectedProject.name}…`}
-          uploadAttachments={PLAYGROUND_ATTACHMENT_UPLOADER}
           initialWorkingDirectory={`examples/sample-projects/${selectedProject.id}`}
           {...(desktopBridge === undefined ? {} : { workingDirectoryAccess: desktopBridge })}
           runContext={({ selection, workingDirectory }) => ({
