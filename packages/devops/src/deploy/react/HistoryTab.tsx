@@ -23,8 +23,10 @@ export interface HistoryTabProps {
 }
 
 function historyUrl(value: string): string | undefined {
-  const url = URL.parse(value);
-  if (url?.protocol === "https:" || url?.protocol === "http:") return url.href;
+  try {
+    const url = new URL(value);
+    if (url.protocol === "https:" || url.protocol === "http:") return url.href;
+  } catch { /* Older browsers support URL construction but not URL.parse. */ }
 }
 
 function historyStatus(run: HistoryTabRun): string {
@@ -48,7 +50,7 @@ function HistoryRun({ run, text }: { run: HistoryTabRun; text: (key: string) => 
 }
 
 function SuppliedHistory({ runs, loading, error, classes, text }: HistoryTabProps & { text: (key: string) => string }) {
-  const ordered = runs?.toSorted((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+  const ordered = runs && [...runs].sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
   let content: ReactNode;
   if (error) {
     content = <p role="alert" className={classes.body}>{error}</p>;
