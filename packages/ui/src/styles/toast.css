@@ -1,0 +1,78 @@
+/* Default look for `Toast`. Every rule is at zero specificity, so a host's own `.jini-toast*`
+   rules win in any load order. */
+:where(.jini-toast) {
+  position: fixed;
+  z-index: 1000;
+  inset-inline: 0;
+  inset-block-end: var(--jini-space-4, 1rem);
+  margin-inline: auto;
+  box-sizing: border-box;
+  inline-size: fit-content;
+  max-inline-size: min(32rem, calc(100vw - 2 * var(--jini-space-4, 1rem)));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--jini-space-2, 0.5rem);
+  padding: var(--jini-space-3, 0.75rem) var(--jini-space-4, 1rem);
+  border: var(--jini-border-width, 1px) solid var(--jini-border, CanvasText);
+  border-radius: var(--jini-radius-md, 0.5rem);
+  background: var(--jini-bg-elevated, Canvas);
+  color: var(--jini-text, CanvasText);
+  box-shadow: var(--jini-shadow-lg, none);
+}
+:where(.jini-toast.placement-top) { inset-block: var(--jini-space-4, 1rem) auto; }
+:where(.jini-toast.leaving) { opacity: 0; transition: opacity 160ms ease; }
+:where(.jini-toast-body) { display: flex; flex: 1 1 auto; align-items: center; gap: var(--jini-space-2, 0.5rem); min-inline-size: 0; }
+:where(.jini-toast-icon) { display: inline-flex; flex: none; }
+:where(.jini-toast.tone-success .jini-toast-icon) { color: var(--jini-success, currentColor); }
+:where(.jini-toast.tone-error .jini-toast-icon) { color: var(--jini-danger, currentColor); }
+:where(.jini-toast.tone-loading .jini-toast-icon) { animation: jini-toast-spin 0.8s linear infinite; }
+:where(.jini-toast-message) { min-inline-size: 0; overflow-wrap: anywhere; }
+/* Details and code take their own row, under the message and above the buttons' wrap point. */
+:where(.jini-toast-details) {
+  flex-basis: 100%;
+  order: 1;
+  color: var(--jini-text-muted, inherit);
+  font-size: var(--jini-font-size-sm, 0.875em);
+  overflow-wrap: anywhere;
+}
+:where(.jini-toast-code) {
+  flex-basis: 100%;
+  order: 1;
+  box-sizing: border-box;
+  max-block-size: 40vh;
+  margin: 0;
+  overflow: auto;
+  padding: var(--jini-space-2, 0.5rem);
+  border-radius: var(--jini-radius-sm, 0.375rem);
+  background: var(--jini-bg-subtle, transparent);
+  font-family: var(--jini-font-mono);
+  font-size: var(--jini-font-size-xs, 0.8em);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+:where(.jini-toast-action, .jini-toast-dismiss, .jini-toast-close) {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 2rem;
+  padding: var(--jini-space-1, 0.25rem) var(--jini-space-3, 0.75rem);
+  border: var(--jini-border-width, 1px) solid var(--jini-border, currentColor);
+  border-radius: var(--jini-radius-sm, 0.375rem);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+:where(.jini-toast-action) { color: var(--jini-primary, inherit); }
+:where(.jini-toast-close) { min-inline-size: 2rem; padding: 0; border-color: transparent; color: var(--jini-text-muted, inherit); }
+:where(.jini-toast-action, .jini-toast-dismiss, .jini-toast-close):hover { background: var(--jini-bg-subtle, transparent); }
+:where(.jini-toast-action, .jini-toast-dismiss, .jini-toast-close):focus-visible { outline: 2px solid var(--jini-primary, currentColor); outline-offset: 2px; }
+/* A code or details row pushes the buttons onto the last line. */
+:where(.jini-toast-details ~ button, .jini-toast-code ~ button) { order: 2; }
+@keyframes jini-toast-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  :where(.jini-toast.leaving) { transition: none; }
+  :where(.jini-toast.tone-loading .jini-toast-icon) { animation: none; }
+}
