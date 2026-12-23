@@ -15,7 +15,7 @@ import {
  type AgentRunStatus, type AgentRunTrackingOutcome, type FinishedOperation, type ObservabilityPort, type TraceIds,
 } from '@jini-ai/core/contracts/observability';
 import { redactThrownText } from '@jini-ai/core/redaction';
-import { exportAttributes, exportId, exportName, type AllowedAiFields } from '../export-attributes.js';
+import { exportAttributes, exportId, exportName, exportOperationName, type AllowedAiFields } from '../export-attributes.js';
 
 
 export type { ExporterFactory, TraceSpanKind, TracerPort, TracerProviderFactory } from './contract.js';
@@ -101,7 +101,7 @@ function spanAttributes({ ctx, attributes }: { ctx: OtelCtx; attributes: Readonl
 /** `invoke_agent <id>` is the one operation name the engine builds with a space in it. */
 function spanName(name: string): string {
  const agent = name.startsWith('invoke_agent ') ? exportName(name.slice('invoke_agent '.length)) : undefined;
- return agent ? `invoke_agent ${agent}` : exportName(name) ?? (name.startsWith('invoke_agent') ? 'invoke_agent' : 'operation');
+ return agent ? `invoke_agent ${agent}` : exportOperationName(name) ?? (name.startsWith('invoke_agent') ? 'invoke_agent' : 'operation');
 }
 
 function outcomeLabel({ ctx, outcome }: { ctx: OtelCtx; outcome: string }): string {
@@ -244,7 +244,7 @@ function reportedNames({ ctx, error, context }: { ctx: OtelCtx; error: unknown; 
  const { exactSecrets } = context;
  const label = context.incidentId ? exportName(context.label, { exactSecrets }) : undefined;
  return {
-  operation: exportName(context.operation, { exactSecrets }) ?? 'unknown',
+  operation: exportOperationName(context.operation, { exactSecrets }) ?? 'unknown',
   type: label ?? exportName(ctx.helpers.errorType({ error }), { exactSecrets }) ?? 'Error',
   incidentId: exportId(context.incidentId, { exactSecrets }),
  };

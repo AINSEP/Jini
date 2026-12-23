@@ -13,6 +13,9 @@ export {
   PRIVATE_KEY_RULE, VENDOR_KEY_RULES, DOTTED_VENDOR_KEY_RULES, redactVendorKeys, type VendorKeyRule,
 } from './redaction-vendor-keys.js';
 export * from './failure-record.js';
+export {
+  exportSafeHost, exportSafeModel, exportSafeName, exportSafeRequestName, exportSafeRoute, type ExportNameOptions,
+} from './redaction-export-names.js';
 export { keepTextStart, keepTextEnd, dropBrokenStart } from './redaction-cut.js';
 export { redactDiagnosticDetail } from './diagnostic-redaction.js';
 export {

@@ -1,6 +1,7 @@
 ---
 '@jini-ai/provider-plugins': minor
 '@jini-ai/observability': patch
+'@jini-ai/core': patch
 ---
 
 The Sentry and OpenTelemetry adapters now send less. This changes what current users receive:
@@ -11,6 +12,7 @@ The Sentry and OpenTelemetry adapters now send less. This changes what current u
 - OpenTelemetry: an exception event now carries the masked message and stack, and the code. No cost metric is sent, and token metrics only with `aiFields.tokens`.
 - Both: only a fixed list of attribute names is sent, on errors, spans and metric labels. A host's own attribute names are dropped.
 - Both: a value that does not look like a name from code is left out; an operation then shows as `operation` and an error type as `Error`.
+- Both, and the built-in export: one rule in `@jini-ai/core/redaction` decides what counts as a name (`exportSafeName` and its model, route, host and request forms). A file path, a phone number or a tool name with a slash is left out.
 - Both: provider, model and tool names are sent only when the host passes them in the new `aiFields` factory option. Token counts likewise.
 - OpenTelemetry: no cost and no conversation id.
 

@@ -1,6 +1,7 @@
 /** @file What an exporting adapter may send as a name or an attribute: a closed list of attribute
  * names, and values that look like names from code. Text a person typed does not look like one. */
 import { redactSecrets } from '@jini-ai/core';
+import { exportSafeHost, exportSafeModel, exportSafeName, exportSafeRequestName, exportSafeRoute } from '@jini-ai/core/redaction';
 import type { AiExportFields } from '@jini-ai/core/contracts/observability-module';
 
 /** What a host allows about AI work to be sent. Absent sends none of it. */
@@ -15,27 +16,41 @@ const AI: readonly (readonly [keyof AiExportFields, readonly string[]])[] = [
   ['toolNames', ['toolName', 'tool.id']],
 ];
 
-/** Spaces only after a request method, so sentences and postal addresses do not pass. */
-const NAME = /^(?:[A-Z]{3,7} )?[A-Za-z0-9_$.:/{}()[\]*-]{1,128}$/;
-/** A web address, or a long run of digits or hex such as a phone number or a key. */
-const NOT_A_NAME = /:\/\/|\d{9,}|[0-9a-f]{24,}/i;
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 export interface ExportFilter {
   readonly exactSecrets?: readonly string[] | undefined;
 }
 
-const clean = (input: string, { exactSecrets = [] }: ExportFilter) => redactSecrets({ input }, { exactSecrets }) === input;
-
 /** The value when it is a name, otherwise nothing: a doubtful name is left out whole, never cut up. */
 export function exportName(value: unknown, filter: ExportFilter = {}): string | undefined {
-  if (typeof value !== 'string' || !NAME.test(value) || NOT_A_NAME.test(value)) return undefined;
-  return clean(value, filter) ? value : undefined;
+  return exportSafeName(value, filter);
+}
+
+/** An operation or span name, which may be a request such as `GET /runs/:id`. */
+export function exportOperationName(value: unknown, filter: ExportFilter = {}): string | undefined {
+  return exportSafeName(value, filter) ?? exportSafeRequestName(value, filter);
 }
 
 /** A request, run or incident id. */
 export function exportId(value: unknown, filter: ExportFilter = {}): string | undefined {
-  return typeof value === 'string' && ID.test(value) && clean(value, filter) ? value : undefined;
+  return typeof value === 'string' && ID.test(value) && redactSecrets({ input: value }, { exactSecrets: filter.exactSecrets ?? [] }) === value
+    ? value : undefined;
+}
+
+/** The attributes that hold something wider than a name, and the rule for each. */
+const BY_KEY: Readonly<Record<string, (value: unknown, filter: ExportFilter) => string | undefined>> = {
+  operation: exportOperationName,
+  'operation.name': exportOperationName,
+  route: routeOrName,
+  'http.route': routeOrName,
+  'http.target': routeOrName,
+  'server.address': exportSafeHost,
+  model: exportSafeModel,
+};
+
+function routeOrName(value: unknown, filter: ExportFilter): string | undefined {
+  return exportSafeRoute(value, filter) ?? exportSafeName(value, filter);
 }
 
 export interface ExportAttributeOptions extends ExportFilter {
@@ -51,7 +66,8 @@ export function exportAttributes(
   const names = [...ALWAYS, ...also, ...AI.flatMap(([field, listed]) => (aiFields[field] === true ? listed : []))];
   return Object.fromEntries(names.flatMap(name => {
     const value = attributes[name];
-    const safe = typeof value === 'number' && Number.isFinite(value) ? value : exportName(value, { exactSecrets });
+    const rule = Object.hasOwn(BY_KEY, name) ? BY_KEY[name]! : exportName;
+    const safe = typeof value === 'number' && Number.isFinite(value) ? value : rule(value, { exactSecrets });
     return safe === undefined ? [] : [[name, safe] as const];
   }));
 }

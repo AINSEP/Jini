@@ -50,7 +50,7 @@ import {
 import { createProviderTelemetryReporter, type ProviderTelemetryOptions } from "../telemetry-reporter.js";
 import { redactThrownText, type RedactedThrownText } from '@jini-ai/core/redaction';
 import { trimCharsEnd } from '@jini-ai/core/text';
-import { exportAttributes, exportId, exportName, type AllowedAiFields } from '../export-attributes.js';
+import { exportAttributes, exportId, exportName, exportOperationName, type AllowedAiFields } from '../export-attributes.js';
 
 export interface SentryConfigEnabled {
   enabled: true; dsn: string; environment?: string; tracesSampleRate: number;
@@ -137,7 +137,7 @@ interface Allowed { readonly helpers: SentryProviderContext; readonly aiFields: 
 /** The code and incident id are tags, so that either can be searched for. */
 function reportTags({ context, code, incidentId }: { context: ErrorReport['context']; code: string; incidentId: string | undefined }): Record<string, string> {
   return {
-    operation: exportName(context.operation, context) ?? 'unknown',
+    operation: exportOperationName(context.operation, context) ?? 'unknown',
     ...(code === '' ? {} : { 'error.code': code }),
     ...(incidentId === undefined ? {} : { 'incident.id': incidentId }),
   };
@@ -259,7 +259,7 @@ function createSentryOperationTracker({ exportEnabled, active, helpers, aiFields
     if (!exportEnabled) return createNoopObservabilityPort({}).trackOperation({ name, attributes });
     const parentSpan = active.getStore();
     const safe = safeAttributes(attributes);
-    const spanName = exportName(name) ?? 'operation';
+    const spanName = exportOperationName(name) ?? 'operation';
     const span = inClient(() => (parentSpan
       ? startInactiveSpan({ name: spanName, op: spanName, attributes: safe, parentSpan })
       : startNewTrace(() => startInactiveSpan({ name: spanName, op: spanName, attributes: safe, forceTransaction: true }))));
