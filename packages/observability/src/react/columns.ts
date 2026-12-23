@@ -2,7 +2,7 @@
  * and slowest 1%, with the percentile in the heading's tooltip. */
 import type { AiTotalsRow, ErrorGroupRow, ErrorLocation, ProcessCrashRow } from '@jini-ai/core/contracts/observability-module';
 import type { TraceTimingRow } from '@jini-ai/core/contracts/observability';
-import type { Translate } from '@jini-ai/core/text/dictionary-translator';
+import type { Translate } from '@jini-ai/core/text';
 import { ENOUGH_SAMPLES, formatShortTime, formatTime, type ColumnSpec } from './model.js';
 
 export interface ColumnContext {

@@ -5,7 +5,7 @@ import type {
   ObservabilityScope, ObservabilityTab, ObservabilityTabId, ObservabilityTimeRange,
 } from '@jini-ai/core/contracts/observability-module';
 import type { TableCell, TableData } from '@jini-ai/core/contracts/table';
-import type { Translate } from '@jini-ai/core/text/dictionary-translator';
+import type { Translate } from '@jini-ai/core/text';
 
 export const DEFAULT_RANGES: readonly ObservabilityTimeRange[] = [
   { id: '1h', label: 'Last hour', durationMs: 3_600_000 },
