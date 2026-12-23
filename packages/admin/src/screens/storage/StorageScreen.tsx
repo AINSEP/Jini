@@ -5,6 +5,7 @@ import type { ScreenshotCleanupClient } from "./api/screenshot-cleanup-api.js";
 import type { useWiredStorage, StorageLink } from "./hooks/use-storage.hooks.js";
 import type { useScreenshotCleanup } from "./hooks/use-screenshot-cleanup.hooks.js";
 import { ScreenshotCleanupSection } from "./ScreenshotCleanupSection.js";
+import { headerT } from "./storage-screen-i18n.js";
 
 /**
  * @file Storage screen (P11 ST-17) — the `/admin/storage` route. Composes Jini's `StoragePanel` with
@@ -43,7 +44,9 @@ export function StorageScreen({ client, screenshotClient, reportErrors, now, loc
   return <div className="jini-page">
     <div className="jini-page-header">
       <div className="jini-page-header-text">
+        <p className="jini-page-kicker">{headerT({ locale, key: "Operations" })}</p>
         <h1 className="jini-page-title">{t({ locale, key: "Storage" })}</h1>
+        <p className="jini-page-description">{headerT({ locale, key: "See what uses disk space and clean up what is safe to remove." })}</p>
       </div>
     </div>
     <StoragePanel useStorage={useStorage} kit={{ Button: KitButton }} copy={copy} links={links} />

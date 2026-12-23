@@ -4352,6 +4352,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/user-management/react/mail/EmailProviderTab` | `shownProviderId`, `segmentLabel`, `EmailProviderTab`, `ADD_PROVIDER_PART`, `CAPABILITIES_PART`, `EmailProviderTabProps` | browser | — |
 | `@jini-ai/user-management/react/mail/EmailTemplateEditor` | `editorStatus`, `EmailTemplateEditor`, `EmailTemplateTab`, `EmailPreviewMode`, `EmailTemplateEditorControl`, `EmailTemplateViewControl`, `EmailTemplateEditorKit`, `EmailTemplateEditorHooks`, `EmailTemplateEditorCopy`, `EmailTemplateEditorKeysArgs`, `EmailTemplateEditorProps` | browser | Tovu |
 | `@jini-ai/user-management/react/mail/email-view.types` | `EmailTone`, `EmailTranslate`, `EmailSummary`, `EmailLoadView`, `EmailStatusView`, `EmailStatusShape`, `EmailStatusControl`, `EmailProviderField`, `EmailProviderView`, `EmailProviderChoice`, `EmailCredentialKey`, `EmailProviderControl`, `EmailTypes`, `EmailTabHooks`, `EmailParts`, `EmailTabBarProps`, `EmailSegmentedProps`, `EmailLoadedProps`, `EmailKit`, `EmailRules`, `EmailCopy`, `EmailTabId`, `EmailNavigate`, `EmailThemeBoundaryHook` | browser | Tovu |
+| `@jini-ai/user-management/react/mail/email.css` | asset | browser | — |
 | `@jini-ai/user-management/react/members/api/members-api` | `createMembersApi`, `MembersApiDeps` | browser | Tovu |
 | `@jini-ai/user-management/react/members/members-i18n` | `createMembersTranslator`, `MEMBERS_DICT` | browser | Tovu |
 | `@jini-ai/user-management/react/roles/api/roles-api` | `createRolesApi`, `RolesApiDeps` | browser | Tovu |

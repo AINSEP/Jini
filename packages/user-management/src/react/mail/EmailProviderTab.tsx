@@ -126,7 +126,7 @@ function ProviderSwitch<P extends EmailProviderView, Ch extends EmailProviderCho
       {/* MOVE: Credential presence is structured state; refusal text contains server internals. */}
       {provider.selectable || !provider.refusal ? null : <span className="jini-field-hint">{copy.t({ locale, key: provider.credential.required && !provider.credential.saved ? "Add this provider's key first." : 'Not set up' })}</span>}
       <div className="email-row">
-        <button type="button" disabled={controller.busyId === provider.id || !provider.selectable} onClick={() => controller.askSwitch(provider)}
+        <button type="button" className="btn-secondary" disabled={controller.busyId === provider.id || !provider.selectable} onClick={() => controller.askSwitch(provider)}
           {...agentHandle({ handle: `email-provider-${provider.id}-use` }, { role: 'button', label: `Send all mail with ${provider.label}` })}>
           {copy.t({ locale, key: 'Use this provider' })}
         </button>
