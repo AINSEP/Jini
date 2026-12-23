@@ -78,6 +78,7 @@ export interface ApplyRowContext {
   readonly baselineRepo: PublishContentBaselineRepoPort;
   readonly getSeedHash: PublishContentSeedHashFn;
   readonly clock: ClockPort;
+  readonly findItemIdempotencyKey?: (itemKey: string) => string | undefined;
   readonly recordContentApplied: (input: {
     itemKey: string;
     changeSetId: string;
@@ -108,6 +109,11 @@ export function checkExistence({ step }: { step: ApplyRowStep }, _optional = {})
   }
   if (row.outcome !== "created" && current === null) {
     return downgradedRow({ row, outcome: "conflict", reason: `${row.entityType} '${row.entityId}' was removed from the destination between plan and apply` });
+  }
+  // Another import may have refreshed the baseline too, so matching its hash alone
+  // cannot authorize a write planned against an earlier version.
+  if (row.outcome === "applied" && row.destinationVersion !== undefined && row.destinationVersion !== current?.version) {
+    return downgradedRow({ row, outcome: "conflict", reason: `${row.entityType} '${row.entityId}' changed on the destination between plan and apply` });
   }
   return null;
 }
@@ -144,27 +150,35 @@ export async function applyOrdinaryRow({ step }: { step: ApplyRowStep }, _option
   const { row, ctx, key, entity, handler, current } = step;
   try {
     const expectedBaseline = await readBaseline({ row, ctx });
-    const { changeSetId } = await handler.apply({
+    const { changeSetId, storedHash } = await handler.apply({
       entity,
       // This row is the server-verified report, not bundle flags or writes:true.
       ...(row.outcome === "forced" && row.canOverwrite && row.sourceReplacement
         ? { sourceReplacement: row.sourceReplacement } : {}),
       expectedVersion: current?.version, // `created` -> undefined (current is null); applied/forced -> fresh version just read above.
       principalId: ctx.principalId, // always the operator — see this file's header.
-      idempotencyKey: publishContentItemIdempotencyKey({
-        workspaceId: ctx.workspaceId,
-        sourcePrincipalId: ctx.sourcePrincipalId,
-        entity, sourceReplacement: row.sourceReplacement,
-      }) + (handler.idempotencyScope === "run" ? `:${ctx.runId}` : ""),
+      idempotencyKey: plannedItemIdempotencyKey({ step, expectedBaseline }) + (handler.idempotencyScope === "run" ? `:${ctx.runId}` : ""),
     });
     // Persist the change-set id BEFORE the baseline write. If that next write fails, status lookup
     // still proves exactly which content mutation landed and a retry can use the same command key.
     await ctx.recordContentApplied({ itemKey: key, changeSetId });
-    await refreshBaseline({ row, entity, ctx, expectedBaseline });
+    await refreshBaseline({ row, entity, ctx, expectedBaseline, storedHash });
     return { row, changeSetId, retiredChangeSetId: null };
   } catch (error) {
     return downgradeOrRethrow({ error, row, handler }, { reporter: ctx.reporter });
   }
+}
+
+function plannedItemIdempotencyKey({ step, expectedBaseline }: {
+  step: ApplyRowStep; expectedBaseline: PublishContentBaselineRecord | null;
+}): string {
+  const { ctx, key, entity, row } = step;
+  // The ledger key is fixed before the first write, including when it predates destination snapshots.
+  return ctx.findItemIdempotencyKey?.(key) ?? publishContentItemIdempotencyKey({
+    workspaceId: ctx.workspaceId, sourcePrincipalId: ctx.sourcePrincipalId, entity,
+    sourceReplacement: row.sourceReplacement, destinationVersion: row.destinationVersion,
+    creationGeneration: row.outcome === "created" || row.retires ? expectedBaseline?.runId : undefined,
+  });
 }
 
 function readBaseline({ row, ctx }: { row: PublishContentOutcomeRow; ctx: ApplyRowContext }): Promise<PublishContentBaselineRecord | null> {
@@ -172,20 +186,21 @@ function readBaseline({ row, ctx }: { row: PublishContentOutcomeRow; ctx: ApplyR
     entityType: row.entityType, entityId: row.entityId });
 }
 
-/** Replacement sanitizing may normalize source metadata; remember what actually landed.
- * The snapshot predates content writes and ledger awaits, so a newer run wins even if this
- * run completes later. Replacement rows also need one indexed inspect for the normalized hash. */
-export async function refreshBaseline({ row, entity, ctx, expectedBaseline }: {
+/** Prefer the write's stored hash so a concurrent edit cannot become the sync baseline.
+ * The baseline snapshot predates the write, so a newer run can still win the compare-and-set.
+ * Replacement handlers without a stored hash retain their post-write inspection. */
+export async function refreshBaseline({ row, entity, ctx, expectedBaseline, storedHash }: {
   row: PublishContentOutcomeRow; entity: PackedEntity; ctx: ApplyRowContext;
   expectedBaseline: PublishContentBaselineRecord | null;
+  storedHash?: string | undefined;
 }, _optional = {}): Promise<void> {
-  const destination = row.sourceReplacement ? await ctx.handlerByType.get(row.entityType)?.inspect({ id: row.entityId }) : null;
+  const destination = storedHash === undefined && row.sourceReplacement ? await ctx.handlerByType.get(row.entityType)?.inspect({ id: row.entityId }) : null;
   return ctx.baselineRepo.upsert({ expected: expectedBaseline, record: {
     workspaceId: ctx.workspaceId,
     peerPrincipalId: ctx.sourcePrincipalId,
     entityType: row.entityType,
     entityId: row.entityId,
-    hashAtLastSync: destination?.hash ?? entity.contentHash,
+    hashAtLastSync: storedHash ?? destination?.hash ?? entity.contentHash,
     hashVersion: entity.hashVersion,
     syncedAt: clockNowIso({ clock: ctx.clock }),
     runId: ctx.runId,
@@ -235,11 +250,7 @@ export async function applyRetiringRow({ step }: { step: RetiringRowStep }, _opt
     collaborators: {
       downgradedRow,
       downgradeOrRethrow: (input) => downgradeOrRethrow(input, { reporter: step.ctx.reporter }),
-      itemIdempotencyKey: ({ ctx, entity }) => publishContentItemIdempotencyKey({
-        workspaceId: ctx.workspaceId,
-        sourcePrincipalId: ctx.sourcePrincipalId,
-        entity,
-      }),
+      itemIdempotencyKey: () => plannedItemIdempotencyKey({ step, expectedBaseline }),
       refreshBaseline: (input) => refreshBaseline({ ...input, expectedBaseline }),
       appliedResult: ({ row, changeSetId, retiredChangeSetId }) => ({ row, changeSetId, retiredChangeSetId }),
       rollbackFailureMessage: ({ row, createCause, undoCause }) =>

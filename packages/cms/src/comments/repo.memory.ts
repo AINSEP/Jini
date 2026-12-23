@@ -65,13 +65,13 @@ export class InMemoryCommentRepo implements CommentRepoPort {
     // Same keyset contract as `repo.ts`: the cursor carries the last row's position itself, so the
     // page resumes after it even if that comment has since left this status or been purged, and a
     // malformed cursor is refused.
-    const marker = required.cursor ? decodeKeysetCursor({ cursor: required.cursor }) : undefined;
+    const marker = required.cursor ? decodeKeysetCursor({ cursor: required.cursor }, { list: "comments" }) : undefined;
     const startIndex = marker
       ? scoped.filter((c) => c.createdAt < marker.createdAt || (c.createdAt === marker.createdAt && c.id.localeCompare(marker.id) <= 0)).length
       : 0;
     const page = scoped.slice(startIndex, startIndex + required.limit);
     const last = page[page.length - 1];
-    const nextCursor = startIndex + required.limit < scoped.length && last ? encodeKeysetCursor(last) : null;
+    const nextCursor = startIndex + required.limit < scoped.length && last ? encodeKeysetCursor(last, { list: "comments" }) : null;
     return { items: page, nextCursor };
   }
 

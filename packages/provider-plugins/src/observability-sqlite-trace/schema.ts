@@ -147,9 +147,19 @@ const RETENTION_INDEXES = [
   // Timing reports read one time window, across every tag tuple. Not partial: the column is never
   // null, and SQLite would not use a partial index for a range on it.
   'CREATE INDEX IF NOT EXISTS spans_by_started ON spans (started_at)',
-  // A drill-down has a trace id and no tags, which `spans_by_trace` cannot search.
-  'CREATE INDEX IF NOT EXISTS spans_by_trace_id ON spans (trace_id)',
 ];
+
+async function ensureSpanTraceIndex(db: SqliteTraceDatabase): Promise<void> {
+  // A drill-down has a trace id and no tags, which spans_by_trace cannot search.
+  const sql = 'CREATE INDEX IF NOT EXISTS spans_by_trace_id ON spans (trace_id)';
+  const existing = await db.query({ sql: "SELECT 1 FROM sqlite_schema WHERE type = 'index' AND name = 'spans_by_trace_id'" });
+  if (existing.length > 0) return;
+  if (db.buildIndex !== undefined && (await db.query({ sql: 'SELECT 1 FROM spans LIMIT 1' })).length > 0) {
+    await db.buildIndex({ sql });
+  } else {
+    await db.exec({ sql });
+  }
+}
 
 /** Runs the versioned migrations once per file, inside one transaction. */
 export async function migrate({ db }: { db: SqliteTraceDatabase }): Promise<void> {
@@ -168,4 +178,5 @@ export async function migrate({ db }: { db: SqliteTraceDatabase }): Promise<void
   await db.exec({ sql: `CREATE INDEX IF NOT EXISTS runs_by_session
     ON runs (app, scenario, "commit", session_id, started_at DESC, trace_id)` });
   for (const sql of RETENTION_INDEXES) await db.exec({ sql });
+  await ensureSpanTraceIndex(db);
 }

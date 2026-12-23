@@ -50,8 +50,9 @@ function fromBase64Url(text: string): string {
  * Builds the opaque cursor for the row a page ended on.
  * @complexity O(position size).
  */
-export function encodeListCursor(required: { position: ListPosition }, _optional: Record<string, never> = {}): string {
-  return toBase64Url(JSON.stringify(required.position));
+export function encodeListCursor(required: { position: ListPosition }, optional: { list?: string } = {}): string {
+  const { list } = optional;
+  return toBase64Url(JSON.stringify(list === undefined ? required.position : { list, position: required.position }));
 }
 
 /**
@@ -62,7 +63,7 @@ export function encodeListCursor(required: { position: ListPosition }, _optional
  * @throws {ToolInputError} `invalid cursor` (a 400 on HTTP, a correctable input error for a tool).
  * @complexity O(cursor length).
  */
-export function decodeListCursor(required: { cursor: string; shape: ListPositionShape }, _optional: Record<string, never> = {}): ListPosition {
+export function decodeListCursor(required: { cursor: string; shape: ListPositionShape }, optional: { list?: string } = {}): ListPosition {
   let parsed: unknown;
   try {
     parsed = JSON.parse(fromBase64Url(required.cursor));
@@ -70,6 +71,7 @@ export function decodeListCursor(required: { cursor: string; shape: ListPosition
     // Decode failures share the shape guard's refusal; neither restarts the scan.
     parsed = undefined;
   }
+  parsed = positionForList(parsed, optional.list);
   if (
     !Array.isArray(parsed) ||
     parsed.length !== required.shape.length ||
@@ -78,6 +80,14 @@ export function decodeListCursor(required: { cursor: string; shape: ListPosition
     throw new ToolInputError({ message: 'invalid cursor: pass the nextCursor value from the previous page unchanged' });
   }
   return parsed as ListPosition;
+}
+
+/** Old cursors have only a position. Accept them so an in-progress scan survives an upgrade. */
+function positionForList(value: unknown, list: string | undefined): unknown {
+  if (Array.isArray(value)) return value;
+  if (list === undefined || value === null || typeof value !== 'object') return undefined;
+  const envelope = value as { list?: unknown; position?: unknown };
+  return envelope.list === list ? envelope.position : undefined;
 }
 
 /**
@@ -124,6 +134,8 @@ export interface ListPageByteBudget {
    * than refused, so a scan always moves on.
    */
   readonly maxBytes?: number | undefined;
+  /** Stable identifier for the list that issues and reads this cursor. */
+  readonly list?: string;
 }
 
 /** How many of the rows fit the budget; at least one when there is one. */
@@ -147,13 +159,14 @@ function rowsWithinBytes({ rows, maxBytes }: { rows: readonly unknown[]; maxByte
  */
 export function pageFromOverfetch<T>(
   required: { rows: readonly T[]; limit: number; positionOf: (row: T) => ListPosition },
-  { maxBytes }: ListPageByteBudget = {},
+  optional: ListPageByteBudget = {},
 ): ListPage<T> {
+  const { maxBytes } = optional;
   const counted = required.rows.slice(0, required.limit);
   const items = maxBytes === undefined ? counted : counted.slice(0, rowsWithinBytes({ rows: counted, maxBytes }));
   const last = items[items.length - 1];
   const hasMore = required.rows.length > items.length;
-  return { items, nextCursor: hasMore && last !== undefined ? encodeListCursor({ position: required.positionOf(last) }) : null };
+  return { items, nextCursor: hasMore && last !== undefined ? encodeListCursor({ position: required.positionOf(last) }, optional) : null };
 }
 
 function comparePositions(left: ListPosition, right: ListPosition): number {
@@ -184,7 +197,7 @@ export function pageFromArray<T>(
   optional: ListPageByteBudget = {},
 ): ListPage<T> {
   // The shape comes from the caller, never from a row, so an empty list still validates the cursor.
-  const marker = required.cursor === null ? null : decodeListCursor({ cursor: required.cursor, shape: required.shape });
+  const marker = required.cursor === null ? null : decodeListCursor({ cursor: required.cursor, shape: required.shape }, optional);
   const sorted = [...required.rows].sort((a, b) => comparePositions(required.positionOf(a), required.positionOf(b)));
   const after = marker === null ? sorted : sorted.filter((row) => comparePositions(required.positionOf(row), marker) > 0);
   return pageFromOverfetch({ rows: after.slice(0, required.limit + 1), limit: required.limit, positionOf: required.positionOf }, optional);

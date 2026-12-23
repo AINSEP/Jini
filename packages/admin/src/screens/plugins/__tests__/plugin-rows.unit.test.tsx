@@ -202,6 +202,7 @@ it("keeps healthy plugin facts readable without inventing Settings or problems",
   render(<ul><PluginRow plugin={cms} expanded t={t} agentHandleBase="row-site-reports" onInspect={vi.fn()} action={null}
     useAdminLocaleHook={() => "en"} onToggleExpanded={vi.fn()} /></ul>, { wrapper });
   const row = within(screen.getByRole("listitem", { name: "Site Reports" }));
+  expect(row.getByText("Installed on this site · Runs with full access · No problems found")).toBeVisible();
   const details = row.getByRole("group", { name: "Plugin details" });
   expect(details).toHaveTextContent("site-reports");
   expect(row.queryByRole("button", { name: /Settings/ })).toBeNull();

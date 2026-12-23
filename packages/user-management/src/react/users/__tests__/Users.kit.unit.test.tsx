@@ -110,7 +110,10 @@ describe("Users through the user-management kit (driven controller)", () => {
     const { container } = renderWithUmKit(withController(controller({ formOpen: true, password: "pw" })));
     const fields = slots(container, "SecretInput");
     expect(fields).toHaveLength(1);
-    expect(fields[0]!.querySelector("input")).toHaveValue("pw");
+    const input = fields[0]!.querySelector("input");
+    expect(input).toHaveValue("pw");
+    expect(input).toHaveAttribute("minlength", "1");
+    expect(input).toHaveAccessibleDescription("Use 1–512 characters.");
   });
 
   it("mounts three closed ConfirmDialog slots: disable, delete and reset password", () => {

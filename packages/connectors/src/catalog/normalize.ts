@@ -26,6 +26,10 @@ const RegistryRemoteSchema = z.object({
 export const RegistryServerEntrySchema = z.object({
   name: z.string().min(1),
   title: z.string().optional(),
+  // Missing or malformed artwork must not hide an otherwise usable connector.
+  publisherName: z.string().optional().catch(undefined),
+  iconUrl: z.string().optional().catch(undefined),
+  icons: z.array(z.looseObject({ src: z.string() })).optional().catch(undefined),
   description: z.string().optional(),
   version: z.string().min(1),
   remotes: z.array(RegistryRemoteSchema).optional(),
@@ -92,6 +96,15 @@ export function isVerifiedPublisher({
   return verifiedNamespaces.includes(publisher) && !untrustedNamespaces.includes(publisher);
 }
 
+function cardDetails(entry: RegistryServerEntry) {
+  const publisherName = entry.publisherName?.trim();
+  const iconUrl = entry.iconUrl ?? entry.icons?.[0]?.src;
+  return {
+    ...(publisherName ? { publisherName } : {}),
+    ...(iconUrl ? { iconUrl } : {}),
+  };
+}
+
 /**
  * Normalizes one validated registry entry.
  *
@@ -114,6 +127,7 @@ export function normalizeEntry({
     id: entry.name,
     name: entry.name,
     publisher,
+    ...cardDetails(entry),
     title: entry.title ?? title,
     description: entry.description ?? '',
     version: entry.version,

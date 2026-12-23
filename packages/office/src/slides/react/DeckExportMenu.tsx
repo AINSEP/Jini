@@ -26,9 +26,18 @@ function useActionMenu() {
     const list = root.current?.querySelector('[role="menu"]');
     const editor = root.current?.closest('.jini-office-slides-editor');
     if (!list || !editor) return;
-    const { left, right } = list.getBoundingClientRect();
-    const bounds = editor.getBoundingClientRect();
-    list.toggleAttribute('data-align-start', left < bounds.left || right > bounds.right);
+    const align = () => {
+      // A panel resize can move the trigger to another line while the menu is open.
+      list.removeAttribute('data-align-start');
+      const { left, right } = list.getBoundingClientRect();
+      const bounds = editor.getBoundingClientRect();
+      list.toggleAttribute('data-align-start', left < bounds.left || right > bounds.right);
+    };
+    align();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(align);
+    observer.observe(editor);
+    return () => observer.disconnect();
   }, [open]);
   useEffect(() => {
     if (!open) return;

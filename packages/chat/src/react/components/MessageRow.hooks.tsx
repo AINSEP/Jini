@@ -184,6 +184,7 @@ function createSectionRenderer({
   input: Pick<AssistantRendererInputs, 'message' | 'footerUsage' | 'showUsageTotal' | 'terminalNotice' | 'pending' | 'runInProgress' | 'runStreaming' | 'runSending' | 'sendingLabel' | 'visibleContent' | 'answeredCards' | 'fallback' | 'AssistantMessageFooter' | 'renderMessageActions' | 'onFork'>;
   renderers: Pick<AssistantMessageRenderers, 'renderBlock' | 'renderExtGroup'> & { renderTextSegments: RenderTextSegments; renderTools: RenderTools };
 }): AssistantMessageRenderers['renderAssistantSection'] {
+  const finished = !pending && !runInProgress;
   // The live footer follows the run as transcript sections split; its clock must not remount.
   return ({ section, key, footer }) => (
     <div
@@ -191,6 +192,7 @@ function createSectionRenderer({
       className="jini-message jini-message-assistant"
       data-message-id={message.id}
       data-run-status={message.runStatus}
+      data-finished={footer && finished ? true : undefined}
       data-agent-element={`chat-message-${message.id}`}
       data-agent-role="region"
       data-agent-label="A reply from the assistant"

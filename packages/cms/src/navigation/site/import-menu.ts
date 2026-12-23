@@ -4,7 +4,9 @@ import { nowIso as clockNowIso } from "@jini-ai/core/primitives";
 import type { Clock as ClockPort, IdGenerator as IdGeneratorPort, UUID } from "@jini-ai/core/primitives";
 import type { DomainEvent, OutboxPort } from "@jini-ai/core/contracts/events";
 
-import { MenuConflictError, MenuNotFoundError, validateAndCloneTree } from "../menu-service.js";
+import { mergeMenuHtml } from "../node/index.js";
+import { menuHtmlInputProblem } from "../menu-html.js";
+import { MenuConflictError, MenuNotFoundError, MenuValidationError, validateAndCloneTree } from "../menu-service.js";
 import type { NavMenuEntry } from "../types.js";
 import type { MenuRepoPort } from "../repo.memory.js";
 import type { NavLocationBindingRepoPort } from "../ports.js";
@@ -50,7 +52,7 @@ export interface ImportMenuEntityDeps {
 
 export interface ImportMenuEntityInput {
   workspaceId: UUID;
-  /** The SOURCE instance's own `NavMenuEntry`, carried verbatim — `id` is preserved (S3's whole
+  /** The SOURCE instance's `NavMenuEntry` — `id` is preserved (S3's whole
    *  point: menu ids are shared across instances seeded from the same `content.seed.db`).
    *  `version`/`updatedAt`/`workspaceId` are destination-local write bookkeeping and are recomputed
    *  here, never copied from the wire. */
@@ -97,6 +99,14 @@ async function rebindLocation(
   );
 
   return displacedMenu;
+}
+
+function checkedMenuDoc(doc: NavMenuEntry["doc"]): NavMenuEntry["doc"] {
+  const problem = menuHtmlInputProblem(doc);
+  if (problem) throw new MenuValidationError({ message: problem });
+  const items = validateAndCloneTree({ items: doc.items });
+  // Store the same markup that was checked.
+  return { ...doc, ...mergeMenuHtml({ input: doc }), items };
 }
 
 type ExistingMenu = Awaited<ReturnType<MenuRepoPort["findById"]>>;
@@ -197,12 +207,12 @@ export async function importMenuEntity(required: {
   assertImportBasis({ record, existing, expectedVersion: input.expectedVersion });
   await assertSlugAvailable({ deps, workspaceId, record, existing });
 
-  const items = validateAndCloneTree({ items: record.doc.items });
+  const doc = checkedMenuDoc(record.doc);
   const now = clockNowIso({ clock: deps.clock });
   const menu: NavMenuEntry = {
     ...record,
     workspaceId,
-    doc: { ...record.doc, items },
+    doc,
     updatedAt: now,
     version: (existing?.version ?? 0) + 1,
   };

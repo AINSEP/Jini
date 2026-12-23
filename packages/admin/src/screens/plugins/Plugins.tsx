@@ -30,7 +30,7 @@ import { PluginsOverlays } from "./PluginsOverlays.js";
  * one-line subline, an expander, then right-aligned controls), the sibling screen's own
  * plain-table-to-row redesign from the same night, but is not byte-for-byte identical and imports
  * nothing from that file: `AdminPluginDto` has no free-text description (its subline is
- * `source · tier · status` instead, via `pluginSubline`) and a `host-format plugin package` row exposes exactly
+ * a summary of its source, access and health instead) and a `host-format plugin package` row exposes exactly
  * ONE tab-specific control at a time (after the eye button every row carries, 2026-09-13) — the
  * Enabled toggle on Installed, or Remove on Downloaded —
  * never both, since that split is what replaced the single unified table `Plugins.tsx` used to

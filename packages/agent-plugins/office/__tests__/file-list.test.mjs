@@ -61,6 +61,15 @@ async function mount(t, { hooks = allTools, adapter, params, reply = () => undef
 
 const commands = calls => calls.filter(([name]) => name !== 'doc_list');
 
+test('keeps the full file name in the accessible action and the tooltip short', async t => {
+  const title = 'A long report name '.repeat(6).trim();
+  const page = await mount(t, { reply: () => [{ ref: 'a', title, revision: 1 }] });
+  await page.mounted;
+  const duplicate = page.root.querySelector('[data-action="duplicate"]');
+  assert.equal(duplicate.getAttribute('aria-label'), `Duplicate ${title}`);
+  assert.equal(duplicate.title, 'Duplicate');
+});
+
 test('filters by all, recent, trash and search, with an empty state for each', async t => {
   const page = await mount(t);
   await page.mounted;

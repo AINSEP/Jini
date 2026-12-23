@@ -122,6 +122,21 @@ describe("DockHeader", () => {
 });
 
 describe("DockHeader conversation tools", () => {
+  it("keeps host buttons outside the heading and passes the pinned row to Chats", () => {
+    const listKit = fakeAdminKit({ chat: {
+      ChatDockHeader: ({ title, children }) => <header>{title}{children}</header>,
+      ConversationList: ({ triggerLabel, pinnedRow }) => <><button type="button">{triggerLabel}</button>{pinnedRow}</>,
+    } });
+    rtlRender(<DockHeader {...headerProps()} headerActions={<button type="button" title="Expand">Expand</button>}
+      pinnedChatRow={<button type="button" title="Saved">Saved</button>} />, {
+      wrapper: ({ children }) => <AdminKitProvider kit={listKit}>{children}</AdminKitProvider>,
+    });
+    const heading = screen.getByRole("heading", { level: 2, name: "Assistant" });
+    expect(heading.textContent).toBe("Assistant");
+    expect(within(screen.getByRole("banner")).getAllByRole("button").slice(0, 3).map(button => button.textContent))
+      .toEqual(["Expand", "Chats", "Saved"]);
+  });
+
   it("forwards host-owned desktop/site creation and row kinds without using the dock's default create", async () => {
     const seen: KitConversationListProps[] = [];
     const listKit = fakeAdminKit({ chat: { ConversationList: (props: KitConversationListProps) => { seen.push(props); return null; } } });

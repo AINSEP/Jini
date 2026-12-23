@@ -107,13 +107,13 @@ test('an HTML-mode form carries its markup to the write port only when the marku
     changeSets: new InMemoryChangeSetRepo(), authorize: async () => ({ allowed: true, reason: 'fixture' }),
     outbox: { enqueue: async () => {}, claimPending: async () => [], markDelivered: async () => {}, markFailed: async () => {} } });
   const base = { name: 'Signup', slug: 'signup', fields: [field], status: 'active' };
-  for (const state of [{ ...base, mode: 'html', html: '<form data-x></form>' }, { ...base, mode: 'html', html: null }, { ...base, mode: 'builder', html: '<form></form>' }]) {
+  for (const state of [{ ...base, mode: 'html', html: '<form><label>Email<input name=email type=email REQUIRED></label></form>' }, { ...base, mode: 'html', html: null }, { ...base, mode: 'builder', html: '<form></form>' }]) {
     await handler.apply({ entity: { entityType: 'form', id: 'signup', schemaVersion: 1, hashVersion: 1, contentHash: 'h', requiredBlobs: [], state },
       expectedVersion: undefined, principalId: 'owner', idempotencyKey: `publish-${calls.length}` });
   }
   const sent = { workspaceId: 'ws', actor: { id: 'owner', kind: 'user' }, name: 'Signup', slug: 'signup', fields: [field] };
   assert.deepEqual(calls, [
-    { ...sent, mode: 'html', html: '<form data-x></form>' },
+    { ...sent, mode: 'html', html: '<label>Email<input name="email" type="email" REQUIRED></label>' },
     { ...sent, mode: 'html' },
     { ...sent, mode: 'builder' },
   ]);

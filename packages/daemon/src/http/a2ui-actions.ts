@@ -107,7 +107,16 @@ export function deliverA2uiAction(
   { store, ...action }: { store: SurfaceExchangeStore } & { exchangeId: string; principalId: string; message: RendererToAgentMessage },
   _optional: Record<string, never> = {},
 ): DeliverResult {
-  return store.deliver({ exchangeId: action.exchangeId, principalId: action.principalId, params: { message: action.message } }, { channel: 'a2ui' });
+  const { exchangeId, principalId, message } = action;
+  const delivery = { exchangeId, principalId, params: { message } };
+  // A render receipt must never settle an exchange waiting for a person's answer.
+  if (isRenderReceipt(message)) return store.deliver(delivery, { channel: RENDER_RECEIPT_ACTION });
+  const result = store.deliver(delivery, { channel: 'a2ui' });
+  // Older renderers already send surface-scoped validation errors on this endpoint.
+  if (!result.ok && result.reason === 'binding-mismatch' && 'error' in message && 'surfaceId' in message.error) {
+    return store.deliver(delivery, { channel: RENDER_RECEIPT_ACTION });
+  }
+  return result;
 }
 
 /**

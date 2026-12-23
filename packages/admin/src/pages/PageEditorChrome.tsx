@@ -178,14 +178,10 @@ export function PageEditorActions({ dirty, message, error, status, setStatus, sa
  * both as "No template chosen". They now diverge — `null` still renders through the theme's page shell
  * ("Theme default"), `""` renders ONLY this Page's own HTML (no theme styles, scripts, header or
  * footer) — so the picker routes through {@link pagePickerValue}/{@link pickerValueToChoice} (`rules.ts`)
- * rather than `templateChoice ?? ""` directly, and shows a hint line under the `<select>` whenever the
- * bare option is selected.
+ * rather than `templateChoice ?? ""` directly.
  *
- * "View Template" eye button (2026-09-24, parity with `PostEditor.tsx`'s identical control): left of
- * the `<select>`, same shared `ViewTemplateButton` (`@jini-ai/admin/shell/components/TemplateSource/ViewTemplateButton`)
- * Posts renders, disabled whenever nothing is chosen ({@link templateChoice} falsy — covers both
- * "Theme default" (`null`) and the explicit bare "No template" (`""`), neither of which names a real
- * file to show). Opens `TemplateSourceModal` (`PageEditor`'s own `PageEditorTemplateModalGate` below).
+ * View Template uses the picker's resolved filename. A theme default can name a real file,
+ * while bare HTML and the synthetic default option have no source file to open.
  */
 export function PageEditorToolbarEnd({ kit, deps,
   view,
@@ -211,7 +207,7 @@ export function PageEditorToolbarEnd({ kit, deps,
     <div className="page-editor-toolbar-end">
       {view === "preview" ? <WiredThemePreviewReloadButton /> : null}
       {bodyFormat === "html" ? (
-        <PageEditorTemplatePicker deps={deps} availableTemplates={availableTemplates} templateChoice={templateChoice} setTemplateChoice={setTemplateChoice} onViewTemplateClick={onViewTemplateClick} t={t} pickerValue={pickerValue} ViewTemplateButton={ViewTemplateButton} />
+        <PageEditorTemplatePicker deps={deps} availableTemplates={availableTemplates} setTemplateChoice={setTemplateChoice} onViewTemplateClick={onViewTemplateClick} t={t} pickerValue={pickerValue} ViewTemplateButton={ViewTemplateButton} />
       ) : null}
     </div>
   );
@@ -327,15 +323,17 @@ function PageEditorStatusSelect({ status, setStatus, t }: Pick<Parameters<typeof
   );
 }
 
-function PageEditorTemplatePicker({ deps, availableTemplates, templateChoice, setTemplateChoice, onViewTemplateClick, t, pickerValue, ViewTemplateButton }: Pick<Parameters<typeof PageEditorToolbarEnd>[0], "availableTemplates" | "templateChoice" | "setTemplateChoice" | "onViewTemplateClick" | "t" | "deps"> & { pickerValue: string; ViewTemplateButton: PageEditorProps["kit"]["ViewTemplateButton"] }, _optional = {}) {
+function PageEditorTemplatePicker({ deps, availableTemplates, setTemplateChoice, onViewTemplateClick, t, pickerValue, ViewTemplateButton }: Pick<Parameters<typeof PageEditorToolbarEnd>[0], "availableTemplates" | "setTemplateChoice" | "onViewTemplateClick" | "t" | "deps"> & { pickerValue: string; ViewTemplateButton: PageEditorProps["kit"]["ViewTemplateButton"] }, _optional = {}) {
   return (
     <div className="editor-template-picker">
-          <ViewTemplateButton
-            disabled={!templateChoice}
-            onClick={onViewTemplateClick}
-            t={t}
-            agentHandleId="page-view-template"
-          />
+          {pickerValue && pickerValue !== deps.THEME_DEFAULT_SENTINEL ? (
+            <ViewTemplateButton
+              disabled={false}
+              onClick={onViewTemplateClick}
+              t={t}
+              agentHandleId="page-view-template"
+            />
+          ) : null}
           {availableTemplates.length > 0 ? (
             <PageEditorTemplateOptions deps={deps} availableTemplates={availableTemplates} setTemplateChoice={setTemplateChoice} t={t} pickerValue={pickerValue} />
           ) : (

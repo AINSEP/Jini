@@ -95,6 +95,18 @@ it("applies only the verified source replacement for the acting operator and syn
     hashVersion: CONTENT_HASH_VERSION, syncedAt: "2026-01-02T00:00:00.000Z", runId: "run-5" });
 });
 
+it("uses the command key fixed in the run ledger after the live version changes", async () => {
+  const f = rowFixture();
+  const row = { ...f.row, destinationVersion: 7 };
+  // Use a different persisted key so recomputing from the row cannot satisfy the assertion.
+  const persistedKey = "recorded-command-key";
+  const ctx = { ...f.ctx, findItemIdempotencyKey: (itemKey: string) => itemKey === f.key ? persistedKey : undefined };
+  await applyOrdinaryRow({ step: { ...f.step, row, ctx } });
+  await applyOrdinaryRow({ step: { ...f.step, row, ctx, current: { ...f.current, version: 9 } } });
+  expect(f.apply.mock.calls.map(([input]) => [input.expectedVersion, input.idempotencyKey]))
+    .toEqual([[8, persistedKey], [9, persistedKey]]);
+});
+
 it("leaves the baseline and change ledger unchanged when apply refuses the row", async () => {
   const f = rowFixture();
   const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
