@@ -15,6 +15,7 @@ interface FileSnapshot {
   content: string;
   hash?: string;
   editable?: boolean;
+  supportsExpectedHash?: true;
 }
 
 /** Edit one theme source using the host's authenticated admin request. */
@@ -22,6 +23,13 @@ export function ThemeFileEditor({ workspaceId, themeId, path, request, t }: Edit
   const endpoint = `/workspaces/${encodeURIComponent(workspaceId)}/themes/${encodeURIComponent(themeId)}/file`;
   // Switching files must discard the old request callbacks along with the old hash.
   return <FileEditor key={JSON.stringify([endpoint, path])} {...{ endpoint, path, request, t }} />;
+}
+
+function saveError(cause: unknown) {
+  const code = (cause as { code?: unknown } | null)?.code;
+  if (code === "VERSION_CONFLICT") return VERSION_CONFLICT_MESSAGE;
+  if (code === "VERSION_CHECK_UNAVAILABLE") return "This host cannot check the file version before saving.";
+  return "Could not save this file.";
 }
 
 type FileProps = Pick<EditorProps, "request" | "path" | "t"> & { endpoint: string };
@@ -54,13 +62,12 @@ function FileEditor({ endpoint, path, request, t }: FileProps) {
     if (!file || pending || file.editable === false) return;
     setPending(true);
     try {
-      const body = JSON.stringify({ path, content: draft, expectedHash: file.hash });
+      const body = JSON.stringify({ path, content: draft, expectedHash: file.supportsExpectedHash ? file.hash : undefined });
       const saved = await request<{ hash?: string }>({ path: endpoint }, { init: { method: "PUT", body } });
-      setFile({ content: draft, ...saved });
+      setFile({ ...file, content: draft, ...saved });
       setError(undefined);
     } catch (cause) {
-      const conflict = (cause as { code?: unknown } | null)?.code === "VERSION_CONFLICT";
-      setError(conflict ? VERSION_CONFLICT_MESSAGE : "Could not save this file.");
+      setError(saveError(cause));
     } finally {
       setPending(false);
     }

@@ -23,6 +23,11 @@ describe("themeFileGetRoute", () => {
     expect(calls).toEqual([THEME_SET]);
   });
 
+  it("advertises conditional saves when the host provides version checks on PUT", async () => {
+    const d = { ...deps(), supportsExpectedHash: true };
+    expect(await run(d, "pages/index.html")).toMatchObject({ ok: true, value: { supportsExpectedHash: true } });
+  });
+
   it("answers an inherited template source read-only, without touching disk", async () => {
     let reads = 0;
     const d = deps(() => { reads += 1; return ""; });

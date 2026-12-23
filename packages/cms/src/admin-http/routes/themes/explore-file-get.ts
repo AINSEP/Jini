@@ -7,12 +7,14 @@ import {
 } from "./explore-shared.js";
 
 /** One file's source: a physical file, or a read-only source the theme inherits from its bundle. */
-type ThemeFileGetResponse = { path: string; content: string; hash: string } | { path: string; content: string; hash: string; inherited: true; editable: false };
+type ThemeFileGetResponse = { path: string; content: string; hash: string; supportsExpectedHash?: true } | { path: string; content: string; hash: string; inherited: true; editable: false };
 
 /** The deps this route reads. */
 export interface ThemeFileGetRouteDeps extends ExploreThemeLookupDeps, ThemeFileErrorDeps {
   /** Reads one file's UTF-8 text through the host's containment helper (refuses escapes and oversized files). */
   readThemeFile(required: { theme: ExploreTheme; path: string }): string;
+  /** Advertise conditional writes only when PUT has a reader for the same file contents. */
+  supportsExpectedHash?: boolean;
 }
 
 /**
@@ -34,7 +36,8 @@ export const themeFileGetRoute = defineJsonRoute<{ themeId: string; path: string
     }
     try {
       const content = deps.readThemeFile({ theme, path });
-      return ok({ value: { path, content, hash: themeFileHash({ content }) } });
+      const conditional = deps.supportsExpectedHash ? { supportsExpectedHash: true as const } : {};
+      return ok({ value: { path, content, hash: themeFileHash({ content }), ...conditional } });
     } catch (err) {
       return rejectThemeFileError({ err, deps });
     }

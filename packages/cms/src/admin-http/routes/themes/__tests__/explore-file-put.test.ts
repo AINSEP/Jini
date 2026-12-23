@@ -85,7 +85,13 @@ it("checks the loaded text immediately before writing and refuses a stale or mis
     expect(await refusalOf(() => run(stale, parsed.value))).toMatchObject({ status: 409, body: { code: "VERSION_CONFLICT" } });
     expect(stale.log).toEqual(["find:t1"]);
   }
+});
+
+it("refuses conditional writes without a reader and still accepts ordinary saves", async () => {
   const legacy = deps();
-  await run(legacy, parsed.value);
-  expect(legacy.log).toContain("write:a.css:a{}:false");
+  expect(await refusalOf(() => run(legacy, input({ expectedHash: "a".repeat(64) }))))
+    .toMatchObject({ status: 501, body: { code: "VERSION_CHECK_UNAVAILABLE" } });
+  expect(legacy.log).toEqual(["find:t1"]);
+  await run(legacy, input());
+  expect(legacy.log).toContain("write:styles.css:a{}:false");
 });

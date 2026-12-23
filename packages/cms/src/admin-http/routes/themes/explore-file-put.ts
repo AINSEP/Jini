@@ -45,7 +45,10 @@ function hashInput(value: unknown): { expectedHash?: string } {
 }
 
 function checkFileVersion({ deps, theme, input }: { deps: ThemeFilePutRouteDeps; theme: ExploreTheme; input: ThemeFilePutInput }): void {
-  if (input.expectedHash === undefined || !deps.readThemeFile) return;
+  if (input.expectedHash === undefined) return;
+  if (!deps.readThemeFile) {
+    rejectRoute({ status: 501, code: "VERSION_CHECK_UNAVAILABLE", error: "This host cannot check the file version before saving." });
+  }
   try {
     const content = deps.readThemeFile({ theme, path: input.path });
     if (content != null && themeFileHash({ content }) === input.expectedHash) return;
