@@ -46,8 +46,8 @@ function fakeSession(ports: LiveSessionPorts) {
   return session;
 }
 
-function harness({ limit = 4, inbox, allow = true, legacy = false, multiPrincipal = false, asks = false }: {
-  limit?: number; inbox?: PeerInboxPort; allow?: boolean; legacy?: boolean; multiPrincipal?: boolean; asks?: boolean;
+function harness({ limit = 4, inbox, allow = true, legacy = false, multiPrincipal = false, asks = false, failStatusFor }: {
+  limit?: number; inbox?: PeerInboxPort; allow?: boolean; legacy?: boolean; multiPrincipal?: boolean; asks?: boolean; failStatusFor?: string;
 } = {}) {
   const warnings: string[] = [];
   let clock = 5_000_000;
@@ -72,7 +72,10 @@ function harness({ limit = 4, inbox, allow = true, legacy = false, multiPrincipa
     filesystemTemps,
     cleanupFilesystemTemp: async ({ runId }: { runId: string }) => { removed.push(...filesystemTemps.get(runId) ?? []); filesystemTemps.delete(runId); },
     lifecycle: {
-      emit: async ({ runId, input }: { runId: string; input: { data: Record<string, unknown> } }) => { events.push({ runId, data: input.data }); },
+      emit: async ({ runId, input }: { runId: string; input: { data: Record<string, unknown> } }) => {
+        if (runId === failStatusFor && input.data.state === 'awake') throw new Error('Status append failed');
+        events.push({ runId, data: input.data });
+      },
       onCancelRequested: ({ runId, listener }: { runId: string; listener: () => void }) => { cancels.set(runId, listener); return () => { cancels.delete(runId); }; },
     },
   } as unknown as ExecutorScope;
@@ -154,6 +157,18 @@ describe('live chat registry', () => {
     expect(h.statuses('r1')[0]).toMatchObject({ type: 'live_chat_status', state: 'unavailable',
       reason: 'The agent could not stay on for this chat, so this message runs on its own: spawn claude ENOENT (LIVE_CHAT_LAUNCH_FAILED)' });
     expect(await h.acquire('r2', chatA)).toBeDefined();
+  });
+
+  it.each([false, true])('stops an undispatched session if publishing its awake status fails (reuse: %s)', async (reuse) => {
+    const h = harness({ failStatusFor: 'failed' });
+    if (reuse) {
+      expect(await h.acquire('first', chatA)).toBeDefined();
+      h.sessions[0]!.finish();
+    }
+    await expect(h.acquire('failed', chatA)).rejects.toThrow('Status append failed');
+    expect(h.sessions[0]!.stopped).toBe(true);
+    expect(await h.acquire('next', chatA)).toBeDefined();
+    expect(h.spawn).toHaveBeenCalledTimes(2);
   });
 
   it('queues an owner message behind the answer in progress and reuses the same process', async () => {
