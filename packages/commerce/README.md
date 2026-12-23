@@ -18,6 +18,7 @@ below. The host owns their DDL.
 | `@jini-ai/commerce/payments/client` | Browser `openCheckout`: safe redirect or injected client-action handler |
 | `@jini-ai/commerce/payments/ledger/sql` | Opt-in SQL ledger adapter and migrations (install `kysely` and `@jini-ai/db` in the host) |
 | `@jini-ai/commerce/payments/testkit` | Provider conformance cases and the deterministic LiPay fake |
+| `@jini-ai/commerce/host` | What a host needs to mount the store: the catalog migration (install `kysely`; pass your migration runner and ledger table) |
 | `@jini-ai/commerce/http` | Explicit raw-body payment webhook registrar |
 | `@jini-ai/commerce/tools` | Explicit read-only status contributor |
 | `@jini-ai/commerce/react` | Unregistered, read-only Payments overview; locale injected as a prop |
@@ -44,8 +45,9 @@ The order becomes paid only through `settleOrderPayment`, after its association,
 reference, amount, currency and captured total match verified payment truth. A return-page visit
 never establishes payment success.
 
-Before enabling `payOrder`, the host must migrate its catalog schema. For the first host this is a
-TypeScript host migration; this package does not ship or run that host migration.
+Before enabling `payOrder`, the host must migrate its catalog schema. `migrateCommerceCatalog` from
+`@jini-ai/commerce/host` creates it, recording step `0000_catalog` in the ledger table the host names.
+A host that already ran that step keeps its ledger table, and nothing runs again.
 The two required tables, in addition to the original six, are:
 
 ```sql
