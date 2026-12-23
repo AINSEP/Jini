@@ -4,10 +4,10 @@ import type { AdminPost } from "../../posts/api/posts-api.types.js";
 
 import type { usePageEditorPreviewWorkspace } from "./page-editor-preview.hooks.js";
 function savedPagePublicationState(updated: AdminPost, basis: AdminPost, followsTitle: boolean): AdminPost {
-  if (updated.status === "published" || basis.status === "published" || basis.everPublished === true) {
+  if (updated.status === "published" || updated.everPublished !== undefined) return updated;
+  if (basis.status === "published" || basis.everPublished === true) {
     return { ...updated, everPublished: true };
   }
-  if (updated.everPublished !== undefined) return updated;
   return followsTitle || basis.everPublished === false ? { ...updated, everPublished: false } : updated;
 }
 

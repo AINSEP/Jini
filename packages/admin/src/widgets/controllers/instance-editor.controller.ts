@@ -108,7 +108,7 @@ export function createWidgetInstanceEditorController(
     }
   }
   return {
-    getSnapshot: store.getSnapshot, subscribe: store.subscribe, load, save, checkForTrash,
+    getSnapshot: store.getSnapshot, subscribe: store.subscribe, load, save,
     setParams({ params: next }: { params: WidgetEditorParams }, _optional: Record<string, never> = {}) {
       params = next;
       activeKey = widgetEntityKey({ params });
