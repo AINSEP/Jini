@@ -78,6 +78,8 @@ export interface ColumnScale {
 }
 
 const PLAIN: ColumnScale = { suffix: '', divide: 1, digits: 0 };
+/** A score such as layout shift is a fraction, mostly under 1: whole numbers would show it as 0. */
+const SCORE: ColumnScale = { suffix: '', divide: 1, digits: 2, fineBelow: 0.01 };
 
 function byteScale(largest: number): ColumnScale {
   const scale = { digits: 1, wholeFrom: 100 };
@@ -99,6 +101,7 @@ export function columnScale({ unit, values }: { unit: ObservabilityColumn['unit'
   const largest = known.reduce((most, value) => Math.max(most, value), 0);
   if (unit === 'ms') return timeScale(known);
   if (unit === 'bytes') return byteScale(largest);
+  if (unit === undefined && !known.every(Number.isInteger)) return SCORE;
   return unit === 'percent' ? { suffix: '%', divide: 1, digits: 1 } : PLAIN;
 }
 
