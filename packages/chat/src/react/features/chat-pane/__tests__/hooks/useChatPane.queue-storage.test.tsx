@@ -117,3 +117,18 @@ it('persists the reserved rows until the next run is accepted', async () => {
   expect(pane.result.current.queuedMessages).toEqual([]);
   expect(storage.read()).toBeNull();
 });
+
+it('merges additions and removals by id across two panes on the same conversation', async () => {
+  const storage = memoryStorage([{ id: 'saved', text: 'earlier input' }]);
+  const first = open(storage);
+  const second = open(storage);
+  await first.send('first run');
+  await second.send('second run');
+  await first.send('first pane input');
+  await second.send('second pane input');
+  const savedTexts = () => JSON.parse(storage.read()!).map((entry: { text: string }) => entry.text);
+  expect(savedTexts()).toEqual(['earlier input', 'first pane input', 'second pane input']);
+  act(() => first.result.current.cancelQueuedMessage({ id: 'saved' }));
+  act(() => second.result.current.cancelQueuedMessage({ id: second.result.current.queuedMessages.find(input => input.text === 'second pane input')!.id }));
+  expect(savedTexts()).toEqual(['first pane input']);
+});

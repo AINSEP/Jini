@@ -4,11 +4,13 @@ import type { QueuedChatInput } from './chat-pane-state.hooks.js';
 export interface ChatQueueStoragePort {
   read(input: { conversationId: string }): string | null;
   write(input: { conversationId: string; value: string | null }): void;
+  /** Optional serialization across clients that share this storage. Invoke apply exactly once under the lock. */
+  update?(input: { conversationId: string; apply: (current: string | null) => string | null }): void | Promise<void>;
 }
 
 /** Opt in per host. Access is lazy because reading localStorage itself can throw. */
 export function createBrowserChatQueueStorage({ prefix = 'chat.queue.v1:' }: { prefix?: string } = {}): ChatQueueStoragePort {
-  return {
+  const storage: ChatQueueStoragePort = {
     read({ conversationId }) {
       try { return window.localStorage.getItem(prefix + conversationId); }
       catch { return null; }
@@ -21,7 +23,19 @@ export function createBrowserChatQueueStorage({ prefix = 'chat.queue.v1:' }: { p
         // A quota or privacy setting must never prevent an in-memory send.
       }
     },
+    update({ conversationId, apply }) {
+      const updateSlot = () => {
+        const key = prefix + conversationId;
+        const current = window.localStorage.getItem(key);
+        writeChangedSlot({ storage, conversationId, current, next: apply(current) });
+      };
+      // Local synchronous operations serialize in one realm; Web Locks extend that to tabs.
+      const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+      if (locks) return locks.request(prefix + conversationId, updateSlot);
+      updateSlot();
+    },
   };
+  return storage;
 }
 
 function restoredInput(value: unknown, seen: Set<string>): QueuedChatInput[] {
@@ -54,32 +68,62 @@ export function readQueue(storage: ChatQueueStoragePort, conversationId: string)
   }
 }
 
-export function writeQueue(storage: ChatQueueStoragePort, conversationId: string, inputs: QueuedChatInput[],
-  pending: Map<string, string[]>): void {
-  // Live receipts already belong to the running turn. Restoring one would offer a second send.
-  const entries = inputs.filter(input => input.liveMessageId === undefined).map(input => ({
+function queueEntry(input: QueuedChatInput, pending: Map<string, string[]>) {
+  return {
     id: input.id, text: input.text, count: input.secretRedaction?.count,
     names: input.needsReattach ?? [...input.attachments.map(file => file.name),
       ...(input.folders ?? []).map(folder => folder.split(/[\\/]/).filter(Boolean).at(-1)),
       ...(pending.get(input.id) ?? [])],
-  }));
-  try {
-    storage.write({ conversationId, value: entries.length ? JSON.stringify(entries) : null });
-  } catch {
-    // Custom storage is best effort too. React still owns the live queue.
-  }
+  };
+}
+
+/** Apply this pane's own additions, changes and removals to the latest snapshot. */
+export function writeQueue(storage: ChatQueueStoragePort, conversationId: string, previous: QueuedChatInput[],
+  inputs: QueuedChatInput[], pending: Map<string, string[]>): void {
+  // Live receipts already belong to the running turn. Restoring one would offer a second send.
+  const before = new Map(previous.filter(input => input.liveMessageId === undefined).map(input => [input.id, input]));
+  const after = new Map(inputs.filter(input => input.liveMessageId === undefined).map(input => [input.id, input]));
+  const removed = new Set([...before.keys()].filter(id => !after.has(id)));
+  const changed = [...after.values()].filter(input => before.get(input.id) !== input);
+  if (removed.size === 0 && changed.length === 0) return;
+  updateQueueEntries(storage, conversationId, entries => {
+    for (const id of removed) entries.delete(id);
+    for (const input of changed) {
+      // An update to a previously saved row must not resurrect another pane's removal.
+      if (entries.has(input.id) || !before.has(input.id)) entries.set(input.id, queueEntry(input, pending));
+    }
+  });
 }
 
 /** Acceptance belongs to the dispatch scope even if its pane has switched or unmounted. */
 export function removeStoredQueueIds(storage: ChatQueueStoragePort, conversationId: string, ids: ReadonlySet<string>): void {
+  updateQueueEntries(storage, conversationId, entries => {
+    for (const id of ids) entries.delete(id);
+  });
+}
+
+function updateQueueEntries(storage: ChatQueueStoragePort, conversationId: string, update: (entries: Map<string, unknown>) => void): void {
+  const apply = (current: string | null) => {
+    const saved: unknown = JSON.parse(current ?? '[]');
+    if (!Array.isArray(saved)) return current;
+    const entries = new Map<string, unknown>(saved.filter(entry => typeof entry?.id === 'string').map(entry => [entry.id, entry]));
+    update(entries);
+    return entries.size ? JSON.stringify([...entries.values()]) : null;
+  };
   try {
-    const saved: unknown = JSON.parse(storage.read({ conversationId }) ?? 'null');
-    if (!Array.isArray(saved)) return;
-    const remaining = saved.filter(entry => !ids.has(entry?.id));
-    if (remaining.length !== saved.length) {
-      storage.write({ conversationId, value: remaining.length ? JSON.stringify(remaining) : null });
+    if (storage.update) {
+      void Promise.resolve(storage.update({ conversationId, apply })).catch(() => undefined);
+      return;
     }
+    const current = storage.read({ conversationId });
+    writeChangedSlot({ storage, conversationId, current, next: apply(current) });
   } catch {
-    // A failed read cannot prove which other inputs own this storage slot.
+    // Storage remains best effort. Never write a delta over an unreadable snapshot.
   }
+}
+
+function writeChangedSlot({ storage, conversationId, current, next }: {
+  storage: ChatQueueStoragePort; conversationId: string; current: string | null; next: string | null;
+}): void {
+  if (current !== next) storage.write({ conversationId, value: next });
 }

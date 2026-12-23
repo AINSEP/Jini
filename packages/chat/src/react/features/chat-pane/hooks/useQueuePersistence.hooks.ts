@@ -32,7 +32,8 @@ export function useQueuePersistence({ options, state }: PaneEnvironment, _option
     if (scope.current.hydratingFrom === storedQueuedInputs) return;
     scope.current.hydratingFrom = undefined;
     if (scope.current.inputs === storedQueuedInputs) return;
+    const previous = scope.current.inputs;
     scope.current.inputs = storedQueuedInputs;
-    writeQueue(queueStorage, conversationId, storedQueuedInputs, pendingNames(state));
+    writeQueue(queueStorage, conversationId, previous, storedQueuedInputs, pendingNames(state));
   }, [conversationId, queueStorage, storedQueuedInputs]);
 }

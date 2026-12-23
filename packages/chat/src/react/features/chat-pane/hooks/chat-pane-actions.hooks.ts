@@ -126,7 +126,7 @@ function useQueuedFlushEffect({ options, state, controllers, composerState, queu
   // completion effect may steer, and neither path can take a restored message.
   const drain = (target: ReturnType<typeof queuedMidRunTarget>, recovery = false) => {
     if (options.disabled || queuedTurn === null || startingPromptRef.current || queuedConversationIdRef.current !== options.conversationId) return;
-    const release = queueActions.beginFlush({ recover: recovery });
+    const release = queueActions.beginFlush({ recover: recovery, ids: new Set(queuedInputs.map(input => input.id)) });
     if (release === null) return;
     queuedForLiveDeliveryRef.current = false;
     const settled = dispatchQueuedBatch({
@@ -169,7 +169,7 @@ function useQueuedFlushEffect({ options, state, controllers, composerState, queu
   if (options.disabled || blocked || sendBlocker !== null || queueActions.isReserved()) return {};
   return {
     ...(queuedTurn && (interrupted || queueActions.error) ? { continueQueue: () => drain(null, true) } : {}),
-    ...(interrupted ? retryAction({ conversation, queueActions, id: last.id, state, disabled: options.disabled === true }) : {}),
+    ...(interrupted ? retryAction({ conversation, queueActions, id: last.id, state }) : {}),
   };
 }
 
@@ -208,13 +208,13 @@ function waitingForOutcome(last: ChatMessage | undefined, blocker: ChatPaneSendB
 }
 
 // Retry replaces the transcript tail. Never offer it on an older failure with newer replies.
-function retryAction({ conversation, queueActions, id, state, disabled }: {
-  conversation: UseConversationResult; queueActions: PanePrompt['queueActions']; id: string; state: PaneEnvironment['state']; disabled: boolean;
+function retryAction({ conversation, queueActions, id, state }: {
+  conversation: UseConversationResult; queueActions: PanePrompt['queueActions']; id: string; state: PaneEnvironment['state'];
 }) {
   const { messages } = conversation;
   if (messages.at(-1)?.id !== id || messages.at(-2)?.role !== 'user') return {};
   return { retryTurn: () => {
-    if (disabled || state.startingPromptRef.current || state.deliveringTypedAnswerRef.current) return;
+    if (state.startingPromptRef.current || state.deliveringTypedAnswerRef.current) return;
     const release = queueActions.beginFlush();
     if (release) void conversation.retry(id).finally(release);
   } };

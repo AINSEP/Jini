@@ -20,7 +20,7 @@ interface Reservation {
   canceled: boolean;
   failed: boolean;
 }
-interface QueueActionState { busyId: string | null; error: Error | null }
+interface QueueActionState { busyId: string | null; error: Error | null; pendingBatchIds?: ReadonlySet<string> }
 const EMPTY_ACTION: QueueActionState = { busyId: null, error: null };
 
 type QueueActionOwner = {
@@ -138,12 +138,13 @@ export function useQueuedMessages(options: UseQueuedMessagesOptions, {
     owner.reservation = null;
     setAction(EMPTY_ACTION);
   }, [owner]);
-  const beginFlush = useCallback(({ recover = false }: { recover?: boolean } = {}) => {
+  const beginFlush = useCallback(({ recover = false, ids }: { recover?: boolean; ids?: ReadonlySet<string> } = {}) => {
     // A saved Continue or Retry callback belongs to the render that offered it.
     if (!owner.mounted || owner.current !== options || blocksFlush(owner.reservation, recover)) return null;
     if (options.inputs.some(input => owner.removed.has(input.id))) return null;
     const token: Reservation = { id: null, conversationId: owner.current.conversationId, storageOwner: owner.current.storageOwner, canceled: false, failed: false };
     owner.reservation = token;
+    if (ids?.size) setAction({ ...EMPTY_ACTION, pendingBatchIds: ids });
     return (failure?: { error: unknown; pause?: boolean }) => {
       if (owner.reservation !== token) return;
       token.failed = failure?.pause === true;

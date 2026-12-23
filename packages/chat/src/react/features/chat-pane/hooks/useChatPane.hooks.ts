@@ -182,6 +182,7 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
   const { activity, queuedInputs } = queue;
   const { setSelection, canSend, sendBlocker } = composerState;
   const { queueActions, sendPrompt, addAttachments } = prompt;
+  const visibleQueue = queuedInputs.filter(input => !queueActions.pendingBatchIds?.has(input.id));
   useEffect(() => { live.current = { conversationId: () => conversation.conversationId, sendPrompt }; });
   useEffect(() => observer?.mount(pane), [observer, pane]);
 
@@ -198,9 +199,9 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     addAttachments,
     ...actions,
     sendPrompt,
-    queuedPrompt: queuedInputs.map(input => input.text).join('\n\n') || null,
+    queuedPrompt: visibleQueue.map(input => input.text).join('\n\n') || null,
     // The transcript already shows live-accepted inputs. Their fallback copies cannot be canceled locally.
-    queuedMessages: queuedInputs.filter(input => input.liveMessageId === undefined),
+    queuedMessages: visibleQueue.filter(input => input.liveMessageId === undefined),
     sendQueuedMessageNow: queueActions.sendNow,
     queuedMessageBusyId: queueActions.busyId,
     queuedMessageError: queueActions.error,
