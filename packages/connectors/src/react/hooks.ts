@@ -228,7 +228,7 @@ export function useConnectorInstaller(props: UseConnectorInstallerProps = {}): U
 }
 
 function useWorkspaceInstaller(installer: ConnectorInstaller): UseConnectorInstallerResult {
-  const generation = useMemo(() => ({ installer, actionRevision: 0, reading: 0, rereadWanted: false }), [installer]);
+  const generation = useMemo(() => ({ installer, actionRevision: 0, reading: 0, rereadWanted: false, urlAttempt: undefined as symbol | undefined }), [installer]);
   const [state, setState] = useState(() => emptyInstaller(generation));
   const [reloadToken, setReloadToken] = useState(0);
   const activeGeneration = useRef<typeof generation | undefined>(undefined);
@@ -307,6 +307,7 @@ interface InstallerGeneration {
   actionRevision: number;
   reading: number;
   rereadWanted: boolean;
+  urlAttempt: symbol | undefined;
 }
 
 function installerActions(
@@ -378,8 +379,17 @@ function installerActions(
     check,
     connect(request) {
       const targetId = 'listing' in request ? request.listing.id : request.url;
-      return run('connect', targetId, () => installer.connect(request), (state, result) =>
-        storeConnectResult(state, { targetId, result }, 'url' in request));
+      const fromUrl = 'url' in request;
+      const perform = () => installer.connect(request);
+      if (!fromUrl) return run('connect', targetId, perform, (state, result) => storeConnectResult(state, { targetId, result }, false));
+
+      const attempt = Symbol();
+      return run('connect', targetId, () => {
+        generation.urlAttempt = attempt;
+        return perform();
+      }, (state, result) => generation.urlAttempt === attempt
+        ? storeConnectResult(state, { targetId, result }, true)
+        : state);
     },
     disconnect(id) {
       return run('disconnect', id, () => installer.disconnect(id), (state) => ({

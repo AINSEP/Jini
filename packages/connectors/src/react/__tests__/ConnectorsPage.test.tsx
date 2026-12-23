@@ -107,6 +107,19 @@ describe('ConnectorsPage', () => {
     await waitFor(() => expect(input.value).toBe(''));
   });
 
+  it('keeps a replacement URL and hides the result for the previous input', async () => {
+    const pending = Promise.withResolvers<{ status: 'connected'; serverId: string }>();
+    page({ installer: fakeInstaller({ connect: () => pending.promise }) });
+    const input = screen.getByLabelText(copy.pasteUrlLabel) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: 'https://first.example/mcp' } });
+    fireEvent.submit(input.closest('form')!);
+    fireEvent.change(input, { target: { value: 'https://second.example/mcp' } });
+    await act(async () => pending.resolve({ status: 'connected', serverId: 'first' }));
+
+    expect(input.value).toBe('https://second.example/mcp');
+    expect(within(addDialog()).queryByText(copy.connectedStatus)).toBeNull();
+  });
+
   it('shows the invalid-URL copy for a typed URL refusal', async () => {
     const installer = fakeInstaller({
       connect: vi.fn(async () => {

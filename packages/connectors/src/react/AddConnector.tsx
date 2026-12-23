@@ -56,10 +56,10 @@ function ConnectorSearch({ context }: { context: ConnectorsTabContext }) {
   );
 }
 
-function UrlConnectStatus({ context }: { context: ConnectorsTabContext }) {
+function UrlConnectStatus({ context, target }: { context: ConnectorsTabContext; target: string | undefined }) {
   const { installer, copy } = context;
   const pending = installer.urlConnect;
-  if (pending === undefined) return null;
+  if (pending === undefined || pending.targetId !== target) return null;
   if (pending.result.status === 'connected') return <p role="status">{copy.connectedStatus}</p>;
   // Only a sign-in result can carry a link.
   const authUrl = pending.result.status === 'needs_auth' ? pending.result.authUrl : undefined;
@@ -80,7 +80,7 @@ function UrlConnectStatus({ context }: { context: ConnectorsTabContext }) {
 function ConnectorsUrlForm({ context }: { context: ConnectorsTabContext }) {
   const { installer, copy } = context;
   const [url, setUrl] = useState('');
-  const [submitted, setSubmitted] = useState<string>();
+  const [submitted, setSubmitted] = useState(installer.urlConnect?.targetId);
   const urlInputId = useId();
   const busy = installer.pendingIds?.has(url.trim()) ?? false;
   const submit = (event: FormEvent<HTMLFormElement>): void => {
@@ -90,7 +90,7 @@ function ConnectorsUrlForm({ context }: { context: ConnectorsTabContext }) {
     if (trimmed === '' || busy) return;
     setSubmitted(trimmed);
     void installer.connect({ url: trimmed }).then(
-      () => setUrl(''),
+      () => setUrl((current) => current === url ? '' : current),
       () => undefined,
     );
   };
@@ -102,17 +102,21 @@ function ConnectorsUrlForm({ context }: { context: ConnectorsTabContext }) {
           id={urlInputId}
           className="jini-connectors-page__url-input"
           value={url}
-          onChange={(event) => setUrl(event.target.value)}
+          onChange={(event) => {
+            const next = event.target.value;
+            setUrl(next);
+            if (next.trim() !== submitted) setSubmitted(undefined);
+          }}
           placeholder={copy.urlPlaceholder}
         />
         <button type="submit" className="jini-connectors-page__url-submit" disabled={busy}>
           {busy ? copy.connectingAction : copy.connectAction}
         </button>
       </form>
-      {failedOn(installer, submitted, installer.urlConnect?.targetId)
+      {submitted !== undefined && failedOn(installer, submitted)
         ? <InstallerAlert installer={installer} copy={copy} errorText={context.errorText} />
         : null}
-      <UrlConnectStatus context={context} />
+      <UrlConnectStatus context={context} target={submitted} />
     </>
   );
 }
