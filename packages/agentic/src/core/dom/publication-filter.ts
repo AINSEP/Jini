@@ -61,7 +61,7 @@ export function createPublicationFilter({ root, publication, fieldOf }: {
       if (['read', 'highlight', 'scrollTo'].includes(action)) return true;
       if (element.matches(':disabled,[aria-disabled="true"]')) return false;
       if (action === 'fill') return entry.action === 'fill';
-      if (action === 'setChecked') return entry.action === 'fill' && element.matches('input[type="checkbox"],input[type="radio"],[role="switch"][aria-checked="true"],[role="switch"][aria-checked="false"]');
+      if (action === 'setChecked') return allowedSetChecked({ element, entry });
       if (action === 'selectOption') return entry.action === 'select';
       return action === 'click' && allowedClick({ element, entry, fieldOf });
     },
@@ -87,8 +87,25 @@ function visibleInDetails(element: Element): boolean {
   return true;
 }
 
+function allowedSetChecked({ element, entry }: { element: Element; entry: PublishedPageElement }): boolean {
+  return entry.action === 'fill' && !activatesAnotherControl(element)
+    && element.matches('input[type="checkbox"],input[type="radio"],[role="switch"][aria-checked="true"],[role="switch"][aria-checked="false"]');
+}
+
+/** A click on content that is not itself a control runs the native action of the control around it,
+ * such as the checkbox an enclosing label belongs to. Publishing the content does not publish that. */
+function activatesAnotherControl(element: Element): boolean {
+  const controls = 'label,button,summary,a[href],area[href]';
+  if (element.matches(`input,select,textarea,${controls}`)) return false;
+  const owner = element.parentElement?.closest(controls);
+  if (!owner) return false;
+  if (owner instanceof HTMLLabelElement) return owner.control !== null && owner.control !== element;
+  if (owner instanceof HTMLButtonElement) return owner.type !== 'button' && owner.form !== null;
+  return true;
+}
+
 function allowedClick({ element, entry, fieldOf }: { element: Element; entry: PublishedPageElement; fieldOf: (element: Element) => FieldDescriptor | null }): boolean {
-  if (element.matches('a[href]')) return false;
+  if (element.matches('a[href]') || activatesAnotherControl(element)) return false;
   if (isSubmitter(element) && entry.action !== 'submit') return false;
   if (entry.action === 'submit' && !safeSubmission({ element, entry, fieldOf })) return false;
   return ['menu', 'tab', 'accordion', 'carousel', 'media', 'submit'].includes(entry.action);

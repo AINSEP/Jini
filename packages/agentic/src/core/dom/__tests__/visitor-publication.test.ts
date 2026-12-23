@@ -153,3 +153,12 @@ it('published controls still refuse disabled-fieldset and active-modal backgroun
   await expect(driver.click({ handle: 'toggle' })).rejects.toThrow(/modal/);
   expect(clicked).not.toHaveBeenCalled();
 });
+
+it.each([
+  ['<label><input type="checkbox" id="other"><div role="switch" aria-checked="false" data-agent-element="secret">On</div></label>'],
+  ['<input type="checkbox" id="other"><label for="other"><span><div role="switch" aria-checked="false" data-agent-element="secret">On</div></span></label>'],
+])('never changes an unpublished control through a label around a published switch: %s', async (markup) => {
+  const { root, driver } = setup(markup);
+  await expect(driver.setChecked!({ handle: 'secret', checked: true })).rejects.toThrow('Published action unavailable');
+  expect(root.querySelector<HTMLInputElement>('#other')!.checked).toBe(false);
+});
