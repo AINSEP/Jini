@@ -5,7 +5,7 @@ import { setImmediate } from 'node:timers/promises';
 import { JSDOM } from 'jsdom';
 import { mountCalendar } from '../ui/calendar.mjs';
 import { renderCalendarFragment } from '../ui/fragment.mjs';
-import { daySpan, layoutDay } from '../ui/timeline.mjs';
+import { clampTitles, daySpan, layoutDay } from '../ui/timeline.mjs';
 
 const html = await readFile(new URL('../ui/calendar.html', import.meta.url), 'utf8');
 const timed = (id, start, end, extra) => ({ id, title: id, start, end, allDay: false, etag: '1', ...extra });
@@ -295,6 +295,34 @@ test('the new end is not drawn while the pointer is outside every day, and is ag
   }
   over();
   assert.equal(boxes(), 1);
+});
+
+test('a title is clamped to the whole lines its card has room for', () => {
+  const styles = new Map([['card', { paddingBlockStart: '2px', paddingBlockEnd: '4px' }]]);
+  const label = (height) => {
+    const set = {};
+    const span = { set, style: { setProperty: (name, value) => { set[name] = value; } } };
+    span.parentElement = { clientHeight: height };
+    styles.set(span, { lineHeight: '14px' });
+    styles.set(span.parentElement, styles.get('card'));
+    return span;
+  };
+  // 41px of card leaves 35px, two lines; 10px leaves none, so nothing is set.
+  const labels = [label(41), label(10)];
+  clampTitles({
+    ownerDocument: { defaultView: { getComputedStyle: (element) => styles.get(element) } },
+    querySelectorAll: () => labels,
+  });
+  assert.deepEqual(labels.map((span) => span.set), [{ '--jini-calendar-lines': '2' }, {}]);
+});
+
+test('showing the resize handle leaves the title where it was', async () => {
+  const sheet = await readFile(new URL('../ui/calendar.css', import.meta.url), 'utf8');
+  const rules = [...sheet.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+  const shown = rules.filter(([, selectors]) => /:(hover|focus-within)/.test(selectors) && /jini-calendar__entry/.test(selectors));
+  assert.ok(shown.length > 0);
+  for (const [, selectors, body] of shown) assert.doesNotMatch(body, /padding|margin|inline-size/, selectors.trim());
+  assert.match(sheet, /-webkit-line-clamp: var\(--jini-calendar-lines, none\);/);
 });
 
 test('dragging a long event by its middle moves it by the hours dragged', async (t) => {

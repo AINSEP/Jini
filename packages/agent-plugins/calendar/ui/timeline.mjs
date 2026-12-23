@@ -101,6 +101,20 @@ export function placeTimeline(root) {
   const tracks = [...grid.querySelectorAll('.jini-calendar__day')].map(track);
   grid.style.setProperty('--jini-calendar-tracks', tracks.join(' '));
   measureHead(grid);
+  clampTitles(grid);
+}
+
+// An ellipsis needs a line count, which depends on the card's height and the font, so it is measured.
+// Without layout nothing is set and the titles are only cut off.
+export function clampTitles(grid) {
+  const view = grid.ownerDocument.defaultView;
+  for (const label of grid.querySelectorAll('.jini-calendar__timed > .jini-calendar__entry:not([data-short]) .jini-calendar__label')) {
+    const card = label.parentElement;
+    const { paddingBlockStart, paddingBlockEnd } = view.getComputedStyle(card);
+    const room = card.clientHeight - parseFloat(paddingBlockStart) - parseFloat(paddingBlockEnd);
+    const lines = Math.floor(room / parseFloat(view.getComputedStyle(label).lineHeight));
+    if (lines > 0) label.style.setProperty('--jini-calendar-lines', String(lines));
+  }
 }
 
 /** Draw or move the current-time line. `now` is a wall-clock string in the calendar's zone. */

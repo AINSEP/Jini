@@ -5,7 +5,7 @@ import { calendarText, refusal } from './copy.mjs';
 import { bindDrag } from './drag.mjs';
 import { renderCalendarFragment } from './fragment.mjs';
 import { calendarLocale, localeWeekStart, visibleRange, wallClock } from './pickers.mjs';
-import { markNow, measureHead, placeTimeline, scrollToOpening, timeGrid } from './timeline.mjs';
+import { clampTitles, markNow, measureHead, placeTimeline, scrollToOpening, timeGrid } from './timeline.mjs';
 
 export function mountCalendar(
   { root, invoke, page },
@@ -79,6 +79,7 @@ export function mountCalendar(
     const grid = timeGrid(root);
     if (!grid) return;
     measureHead(grid);
+    clampTitles(grid);
     if (!opened) opened = scrollToOpening(grid, wall(Date.now()));
   }
 
