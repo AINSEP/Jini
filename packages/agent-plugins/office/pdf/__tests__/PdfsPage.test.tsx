@@ -57,8 +57,11 @@ for (const signingAvailable of [false, undefined]) {
       assert.deepEqual(badges, signingAvailable === false ? [] : ['Signed copy', 'Signed']);
       await render([]);
       assert.deepEqual([...container.querySelectorAll('p')].map((line) => line.textContent), signingAvailable === false
-        ? ['Drop in PDFs to read and fill them.', 'Drop a PDF above to read or fill it.']
-        : ['Drop in PDFs to read, fill and sign them.', 'Drop a PDF above to read, fill or sign it.']);
+        ? ['Drop a PDF above to read or fill it.']
+        : ['Drop a PDF above to read, fill or sign it.']);
+      // The drop area is the only add control and the only sentence asking for a file.
+      assert.equal(container.querySelectorAll('.jini-office-pdfs-drop').length, 1);
+      assert.equal(container.querySelector('.jini-office-pdfs-pick'), null);
     } finally {
       await act(async () => root.unmount());
       dom.window.close();
