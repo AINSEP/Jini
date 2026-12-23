@@ -99,6 +99,17 @@ test('draft filling runs without a card and stale signing requests fail before r
   } finally { db.close(); }
 });
 
+test('the finish card lists each filled field with its page and value', async () => {
+  const { db, signing, run, review } = await fixture();
+  try {
+    const added = await signing.update({ id, revision: 0, change: { action: 'add', fields: [{ ...position, kind: 'text', label: 'Tenant' }] } });
+    await run('pdf.fill_fields', { id, revision: 1, values: [{ fieldId: added.fields[0]!.id, value: 'Sam Rivera' }] });
+    review.mockResolvedValueOnce(false);
+    await expect(run('pdf.finish_signing', { id, revision: 2 })).rejects.toMatchObject({ code: 'APPROVAL_DECLINED' });
+    expect(review).toHaveBeenCalledWith(expect.objectContaining({ rows: [{ label: 'Tenant · Page 1 (1)', value: 'Sam Rivera' }] }));
+  } finally { db.close(); }
+});
+
 test('signing reports explicit approval outcomes without applying the command', async () => {
   const { db, signing, run, review } = await fixture();
   try {
@@ -175,6 +186,17 @@ test('a batch dates only the owner\'s own Date signed boxes', () => {
     .toThrow('Only the owner');
   const other = { ...empty, fields: [{ ...date, signer: 'Alex Tenant', id: 'field-1' }] };
   expect(() => planSigningBatch(other, saved, { values: [{ fieldId: 'field-1', value: '2026-12-22' }] }, at)).toThrow('Only the owner');
+});
+
+test('finishing dates the owner\'s Date signed boxes already on the page and no other date', () => {
+  const saved = { kind: 'type', name: 'Sam Rivera', initials: 'SR', font: 'Allura' } as const;
+  const date = { ...position, kind: 'date' } as const;
+  const fields = [{ ...date, id: 'own' }, { ...date, id: 'other', signer: 'Alex Tenant' }, { ...date, id: 'birth', label: 'Date of birth' }];
+  const onPage = { revision: 1, signer: null, fields, appearances: {} };
+  const at = '2026-12-22T12:00:00.000Z';
+  const { draft } = planSigningBatch(onPage, saved, { finish: true }, at);
+  expect(draft.fields.map(({ value }) => Boolean(value))).toEqual([true, false, false]);
+  expect(planSigningBatch(onPage, saved, {}, at).updates.size).toBe(0);
 });
 
 test('signature detection lists 200 suggestions and counts the rest', async () => {

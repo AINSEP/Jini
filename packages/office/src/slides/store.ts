@@ -6,6 +6,9 @@ import {
 } from './schema.js';
 
 
+/** Earlier versions kept per deck; every one is a full copy inside the stored row. */
+const undoSteps = 20;
+
 export type DeckRecord = { id?: string; slug?: string; draft: DeckDraft; history: DeckDraft[]; revision: number };
 type DeckEdit = DeckEditRequest;
 export type DeckDeleteRequest = { deckId: string; workspaceId: string; expectedRevision: number };
@@ -139,7 +142,7 @@ export function createDeckStore({ storage, changed, newId, sanitizer, workspaceI
     const next = nextDraft(draft, change);
     authorize?.(next, draft);
     if (JSON.stringify(next) === JSON.stringify(draft)) return reply(change.id, record);
-    return commit({ id: record.id ?? change.id, revision }, next, [...history, draft]);
+    return commit({ id: record.id ?? change.id, revision }, next, [...history, draft].slice(-undoSteps));
   };
   function deleteDeck({ deckId, workspaceId: requestedWorkspace, expectedRevision }: DeckDeleteRequest) {
     // A store bound to one workspace must never resolve a deck for another.

@@ -94,7 +94,7 @@ async function reviewPdfCommand<Input extends z.ZodType>({ definition, input, ca
   assertApproval(decision, caller.translate);
   const after = await binding?.freshness.readRevision(caller, json).catch(() => undefined);
   if (JSON.stringify(before) !== JSON.stringify(after)) {
-    throw new CommandRefusal('CHANGED', 'The signing draft or appearance changed during approval. Review it again.');
+    throw new CommandRefusal('CHANGED', 'The signing draft, appearance or file changed during approval. Review it again.');
   }
 }
 

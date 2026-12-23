@@ -164,7 +164,7 @@ function useWordEditor({ html, label, imageSource, allowLocalLink, onChange, onS
 }
 
 function toolbarImageProps(source: Props['imageSource']) {
-  return { images: source?.images ?? [], fetchImage: source?.fetch };
+  return { images: source?.images ?? [], fetchImage: source?.fetch, readLink: source?.readLink?.bind(source) };
 }
 
 export function WordProcessor({

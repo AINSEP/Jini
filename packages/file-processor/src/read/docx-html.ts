@@ -7,6 +7,8 @@ const tags: readonly string[] = ['p', 'div', 'span', 'h1', 'h2', 'h3', 'h4', 'h5
   'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td'];
 const blockTags: readonly string[] = ['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'pre', 'blockquote', 'li', 'hr', 'img', 'tr'];
 const rasterTypes: Readonly<Record<string, string>> = { png: 'image/png', jpg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
+// Editors rewrite hex colors as rgb() once a document is reloaded. Both converters read these forms.
+const color = /^(?:#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?|rgb\(\d{1,3}, ?\d{1,3}, ?\d{1,3}\)|black|silver|gray|grey|white|maroon|red|purple|fuchsia|green|lime|olive|yellow|navy|blue|teal|aqua|orange)$/u;
 const styles: Readonly<Record<string, RegExp>> = {
   'font-family': /^[\p{L}\d ,'"-]{1,100}$/u,
   'font-size': /^\d{1,3}(?:\.\d{1,2})?(?:px|pt)$/u,
@@ -14,8 +16,8 @@ const styles: Readonly<Record<string, RegExp>> = {
   'font-style': /^(?:normal|italic)$/u,
   'text-align': /^(?:left|right|center|justify)$/u,
   'text-decoration': /^(?:underline|line-through)$/u,
-  color: /^#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?$/u,
-  'background-color': /^#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?$/u,
+  color,
+  'background-color': color,
   'line-height': /^(?:1|1\.15|1\.5|2)$/u,
   'margin-inline-start': /^(?:24|48|72|96|120|144|168|192)px$/u,
 };
@@ -36,7 +38,7 @@ function safeStyle(value: string): string {
     const [property = '', content = '', extra] = declaration.split(':');
     const key = property.trim().toLowerCase();
     const token = content.trim();
-    // CSS escapes, URLs, functions and declarations outside the supported formatting subset are dropped.
+    // CSS escapes, URLs, other functions and declarations outside the supported formatting subset are dropped.
     if (extra === undefined && Object.hasOwn(styles, key) && styles[key]!.test(token)) declarations.push(`${key}: ${token}`);
   }
   return declarations.join('; ');
@@ -60,7 +62,7 @@ function safeImageAttribute(name: string, value: string, validation: RasterValid
 }
 
 function safeAnchorAttribute({ name, value, externalLinks }: { name: string; value: string; externalLinks: boolean }): boolean {
-  // DOCX output must remain offline, including future versions of the HTML converter.
+  // Web and mail links are kept only for callers that ask. Without that, output holds nothing that points outside it.
   if (name === 'href') return safeLink(value) && (externalLinks || value.startsWith('#'));
   return name === 'id' && /^[\w-]+$/u.test(value);
 }
