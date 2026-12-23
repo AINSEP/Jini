@@ -18,8 +18,7 @@ import { formatTimestamp, type Translate } from '@jini-ai/core/text';
  * sign-in link, and a click-to-expand detail panel — all calling the 3
  * already-existing, already-unused the host admin API client client methods
  * (`disableMember`, `requestMemberMagicLink`, `getMember`). No new backend
- * contract needed. Pagination is explicitly deferred (ADR-PIPE-013 Decision
- * §7) — not part of this screen yet.
+ * contract needed. The list arrives one page at a time; "Load more" reads the next one.
  *
  * Per-row in-flight state disables only the clicked control (not the whole
  * table), and errors surface via the existing `notice error` convention
@@ -201,6 +200,24 @@ function renderMembersRoster({ controller, members, memberMenuBases, emptyDescri
   );
 }
 
+function renderMembersPager({ hasMore, loadingMore, loadMoreError, loadMore, t }: Pick<MembersController, 't' | 'hasMore' | 'loadingMore' | 'loadMoreError' | 'loadMore'>) {
+  if (!hasMore || !loadMore) return null;
+  return (
+    <>
+      {loadMoreError ? <div className="notice error" role="alert">{loadMoreError}</div> : null}
+      <button
+        type="button"
+        className="btn-secondary"
+        onClick={() => void loadMore()}
+        disabled={loadingMore}
+        {...agentHandle({ handle: "members-load-more" }, { role: "button", label: "Load more members" })}
+      >
+        {t("Load more")}
+      </button>
+    </>
+  );
+}
+
 function renderMemberDisableDialog({ t, confirmingDisable, stateFor, confirmDisable, setConfirmingDisable }: Pick<MembersController, 't' | 'confirmingDisable' | 'stateFor' | 'confirmDisable' | 'setConfirmingDisable'>) {
   return (
       <ConfirmDialog
@@ -242,6 +259,7 @@ export function Members(props: MembersProps) {
     <div className="page">
       {renderMembersHeader({ t, description })}
       {renderMembersRoster({ controller, members, memberMenuBases, emptyDescription, renderServerLabel })}
+      {renderMembersPager(controller)}
       {renderMemberDisableDialog(controller)}
     </div>
   );

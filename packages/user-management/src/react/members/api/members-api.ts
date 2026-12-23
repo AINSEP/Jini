@@ -12,8 +12,8 @@ export interface MembersApiDeps {
  *  @example const membersApi = createMembersApi({ request, workspaceId }); */
 export function createMembersApi({ request, workspaceId }: MembersApiDeps, _optional: Record<string, never> = {}) {
   return {
-    listMembers: () =>
-      request<{ members: AdminMember[] }>({ path: `/workspaces/${workspaceId}/members` }),
+    listMembers: (_required: Record<string, never> = {}, { cursor }: { cursor?: string } = {}) =>
+      request<{ members: AdminMember[]; nextCursor?: string | null }>({ path: `/workspaces/${workspaceId}/members${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}` }),
     getMember: ({ id }: { id: string }, _optional: Record<string, never> = {}) =>
       request<{ member: AdminMember }>({ path: `/workspaces/${workspaceId}/members/${encodeURIComponent(id)}` }),
     disableMember: ({ id }: { id: string }, _optional: Record<string, never> = {}) =>

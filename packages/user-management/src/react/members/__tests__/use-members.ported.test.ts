@@ -267,3 +267,18 @@ describe('Members shared query ownership', () => {
     });
   });
 });
+
+describe("useMembers — paging", () => {
+  it("adds the next page to the rows already shown", async () => {
+    const second: AdminMember = { ...MEMBER, id: "m2", email: "bob@example.com" };
+    const port = createFakeMembersPort({}, { members: [MEMBER] });
+    port.listMembers = async (_required, options) => options?.cursor
+      ? { members: [second], nextCursor: null }
+      : { members: [MEMBER], nextCursor: "c1" };
+    const { result } = renderHook(() => useMembers({ port, translate }));
+    await waitFor(() => expect(result.current.hasMore).toBe(true));
+    await act(async () => { await result.current.loadMore!(); });
+    await waitFor(() => expect(result.current.members).toEqual([MEMBER, second]));
+    expect(result.current.hasMore).toBe(false);
+  });
+});
