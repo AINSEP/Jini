@@ -417,6 +417,8 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
    * @default 'below'
    */
   workingDirectoryControlPlacement?: 'below' | 'composer' | 'none';
+  /** Remix Icon name for the composer's working-directory trigger. @default 'folder-line' */
+  workingDirectoryIcon?: string;
   projectFileNames?: ReadonlySet<string>;
   /**
    * Transcript display choices (a host's chat settings, 2026-10-11), passed straight to

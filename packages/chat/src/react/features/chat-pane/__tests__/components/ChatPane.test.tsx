@@ -1111,12 +1111,14 @@ describe('ChatPane', () => {
           initialWorkingDirectory="/Users/test/current"
           workingDirectoryAccess={access}
           workingDirectoryControlPlacement="composer"
+          workingDirectoryIcon="folder-upload-line"
         />,
       );
 
       expect(screen.getByTestId('composer-workdir-trigger')).toHaveAccessibleName(
         'Working directory: /Users/test/current',
       );
+      expect(screen.getByTestId('composer-workdir-trigger').querySelector('.ri-folder-upload-line')).not.toBeNull();
       expect(screen.queryByTestId('working-dir-trigger')).not.toBeInTheDocument();
       expect(screen.queryByText('Select working directory')).not.toBeInTheDocument();
     });

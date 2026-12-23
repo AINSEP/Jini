@@ -9,7 +9,7 @@ const search = {
     'Find available daemon tools matching a search query. Use describe_tool with a hit id for its schema.\n' +
     'Use when: You need to discover which tools exist on the connected daemon before inspecting a tool schema with describe_tool or invoking it.\n' +
     "Don't use when: You already know the exact tool id and need its input schema — call describe_tool instead, or invoke the tool directly once you have its schema.\n" +
-    'Arguments: query is a required search string. An optional numeric limit is forwarded to the daemon when supplied.\n' +
+    'Arguments: query is a required search string. An optional numeric limit (or max_results) is forwarded to the daemon when supplied.\n' +
     'Returns: The daemon /api/tools/search JSON response listing matching tool hits (pass a hit id to describe_tool), or { isError: true, status, error } on HTTP error.\n' +
     'Side effects: None — read-only HTTP GET to the loopback daemon /api/tools/search endpoint.\n' +
     'Fails when: Missing/non-string query throws `Expected search query` (caught and returned as { isError: true, error: \'No confirmed result. Verify state before retrying.\' }); aborted turn signal rethrows the abort reason; HTTP non-2xx returns { isError: true, status, error }.\n' +
@@ -53,12 +53,21 @@ function describe(request: Request, id: unknown): Promise<unknown> {
   return request('/api/tools/' + encodeURIComponent(id));
 }
 
+/** Read an argument under its own name or another spelling the tool server also accepts; two different values are refused. */
+function argument(input: Record<string, unknown>, names: readonly string[]): unknown {
+  const values = [...new Set(names.map(name => input[name]).filter(value => value !== undefined))];
+  if (values.length > 1) throw new Error('Expected one value for ' + names[0]);
+  return values[0];
+}
+
 function invoke(request: Request, runId: string, { name, input }: Call): Promise<unknown> {
-  if (name === 'describe_tool') return describe(request, input.id);
+  if (name === 'describe_tool') return describe(request, argument(input, ['id', 'toolId', 'tool_id', 'name']));
   if (name === 'search_tools') {
     if (typeof input.query !== 'string') throw new Error('Expected search query');
     const params = new URLSearchParams({ q: input.query });
-    if (typeof input.limit === 'number') params.set('limit', String(input.limit));
+    const limit = argument(input, ['limit', 'max_results']);
+    // Models also send the number as text, which the tool server reads as the number it spells.
+    if (typeof limit === 'number' || (typeof limit === 'string' && /^(?:0|[1-9]\d{0,14})$/u.test(limit))) params.set('limit', String(limit));
     return request('/api/tools/search?' + params);
   }
   return request('/api/delegated-tool-calls', { runId, toolUseId: randomUUID(), toolId: name, input });

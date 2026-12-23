@@ -63,7 +63,7 @@ export interface KitChatPaneProps {
   composerHistoryScope?: string; validateAttachments?: (attachments: readonly ChatAttachment[]) => Promise<readonly ChatAttachment[]>;
   composerHandle?: RefObject<ChatPaneComposerHandle | null>; deliverTypedAnswer?: KitDeliverTypedAnswer; deliverMidRunMessage?: KitDeliverMidRunMessage;
   redactUserText?: KitRedactUserText; onSecretRedacted?: (signal: KitSecretRedactionSignal) => void; placeholder?: string;
-  workingDirectoryAccess?: ChatPaneWorkingDirectoryAccess; workingDirectoryControlPlacement?: 'below' | 'composer' | 'none';
+  workingDirectoryAccess?: ChatPaneWorkingDirectoryAccess; workingDirectoryControlPlacement?: 'below' | 'composer' | 'none'; workingDirectoryIcon?: string;
   toolCallDisplay?: KitToolCallDisplay; showUsageLine?: boolean; showThinking?: boolean; agentPluginsMode?: 'auto' | 'ask' | 'off';
   uploadAttachments?: KitUploadAttachments; composerSlots?: KitChatPaneComposerSlots;
   header?: ReactNode; leadingAccessory?: ReactNode; footer?: ReactNode; className?: string; style?: CSSProperties;

@@ -68,6 +68,20 @@ it('pins the callback to loopback before minting any credential', async () => {
   expect(credential).not.toHaveBeenCalled();
 });
 
+it('accepts the other spellings of the search and describe arguments', async () => {
+  const fetcher = vi.fn(async (_url: string | URL | globalThis.Request) => Response.json({ ok: true }));
+  const { call } = await runTools({ ...turn('spellings'), bridge: { daemonUrl: 'http://127.0.0.1:4321' } }, fetcher);
+  for (const name of ['id', 'toolId', 'tool_id', 'name']) await call({ name: 'describe_tool', input: { [name]: 'posts.read' } });
+  await call({ name: 'search_tools', input: { query: 'posts', max_results: 3 } });
+  await call({ name: 'search_tools', input: { query: 'posts', limit: '8' } });
+  const origin = 'http://127.0.0.1:4321/api/tools/';
+  expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+    ...Array(4).fill(origin + 'posts.read'), origin + 'search?q=posts&limit=3', origin + 'search?q=posts&limit=8',
+  ]);
+  expect(await call({ name: 'describe_tool', input: { id: 'posts.read', name: 'posts.write' } })).toMatchObject({ isError: true });
+  expect(fetcher).toHaveBeenCalledTimes(6);
+});
+
 it('round trips the four shell commands, rejects replays and retires the private ticket', async () => {
   const { dir, runtime, command } = await fixture();
   const input = turn('chat');
