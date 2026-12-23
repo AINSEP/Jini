@@ -60,7 +60,7 @@ it("bindAgentPlugins selects the supplied rules provider and preserves the rules
   expect(output.props.rules).toBe(rules);
 });
 
-it.each(["installed", "downloaded"] as const)("threads row, manage and update slots through the %s tab", (tab) => {
+it("threads row, manage and update slots through the single plugin list", () => {
   const Row: typeof AgentPluginRow = ({ manage, update, agentHandleBase }) => (
     <li data-testid="host-row" data-handle={agentHandleBase}>
       {usePluginRules() === rules ? "shared rules" : "wrong rules"}{manage}{update}
@@ -74,9 +74,10 @@ it.each(["installed", "downloaded"] as const)("threads row, manage and update sl
     installController: {} as Parameters<typeof AddAgentPluginPanel>[0]["controller"],
     onRequestToggleEnabled: vi.fn(), onRequestRemove: vi.fn(),
   });
+  expect(tabs.map(tab => tab.id)).toEqual(["installed", "add", "marketplace"]);
   const view = renderWithAdminKit(
     <PluginRulesProvider rules={rules}>
-      {tabs.find((item) => item.id === tab)!.panel}
+      {tabs.find((item) => item.id === "installed")!.panel}
     </PluginRulesProvider>,
   );
   expect(view.getByTestId("host-row").textContent).toBe("shared ruleshost managehost update digest");
@@ -208,16 +209,15 @@ it("switches tabs, preserves disabled rows, and dispatches confirm-gated disable
     expect(toggle).toHaveBeenCalledExactlyOnceWith(plugin);
     expect(await screen.findByRole("switch", { name: "Enable Example" })).not.toBeChecked();
 
-    await user.click(screen.getByRole("tab", { name: "Downloaded" }));
-    expect(window.location.search).toBe("?tab=downloaded");
-    await user.click(screen.getByRole("button", { name: "Enable Off Package" }));
+    expect(screen.queryByRole("tab", { name: "Downloaded" })).toBeNull();
+    await user.click(screen.getByRole("switch", { name: "Enable Off Package" }));
     expect(toggle.mock.calls).toEqual([[plugin], [off]]);
-    await user.click(await screen.findByRole("button", { name: "Turn off Off Package" }));
-    expect(screen.getByRole("dialog", { name: "Turn off Off Package?" })).toBeVisible();
+    await user.click(await screen.findByRole("switch", { name: "Disable Off Package" }));
+    expect(screen.getByRole("dialog", { name: "Disable Off Package for this site?" })).toBeVisible();
     expect(toggle).toHaveBeenCalledTimes(2);
-    await user.click(screen.getByRole("button", { name: "Turn off" }));
+    await user.click(screen.getByRole("button", { name: "Disable" }));
     expect(toggle).toHaveBeenLastCalledWith({ ...off, enabled: true });
-    expect(await screen.findByRole("button", { name: "Enable Off Package" })).toBeVisible();
+    expect(await screen.findByRole("switch", { name: "Enable Off Package" })).not.toBeChecked();
 
     await user.click(screen.getByRole("tab", { name: "Marketplace" }));
     expect(screen.getByRole("heading", { name: "Nothing to browse yet" })).toBeVisible();
@@ -229,6 +229,45 @@ it("switches tabs, preserves disabled rows, and dispatches confirm-gated disable
   } finally {
     window.history.replaceState(null, "", original);
   }
+});
+
+function uninstallScreenProps(overrides: Partial<AgentPluginsController> = {}): AgentPluginsProps {
+  const base = screenProps(overrides);
+  return { ...base, kit: { ...base.kit, AgentPluginUpdateSlot: () => null } };
+}
+
+it.each([false, true])("confirms an uninstall and refetches the list (delete memory: %s)", async deleteMemory => {
+  const bundled = { ...plugin, pluginId: "built-in", origin: "bundled" as const };
+  const base = uninstallScreenProps({ agentPlugins: [plugin, bundled] });
+  const user = userEvent.setup();
+  const uninstallAgentPlugin = vi.fn(async () => {});
+  const listAgentPlugins = vi.fn(async () => ({ agentPlugins: [bundled] }));
+  renderWithAdminKit(<AgentPlugins {...base} agentPluginsPort={{ listAgentPlugins, uninstallAgentPlugin }} />);
+  expect(within(screen.getByRole("listitem", { name: "Built In" })).getByText("Built in")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Uninstall Built In" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Uninstall Example" }));
+  const dialog = within(screen.getByRole("dialog", { name: "Uninstall Example" }));
+  expect(dialog.getByText("The plugin’s files are permanently removed. Saved keys and connections are kept.")).toBeVisible();
+  expect(uninstallAgentPlugin).not.toHaveBeenCalled();
+  await user.click(dialog.getByRole("button", { name: deleteMemory ? "Uninstall and delete memory" : "Uninstall · keep memory" }));
+  expect(uninstallAgentPlugin).toHaveBeenCalledExactlyOnceWith({ pluginId: "example", input: { deleteMemory } });
+  await waitFor(() => expect(listAgentPlugins).toHaveBeenCalledOnce());
+  await waitFor(() => expect(screen.queryByRole("listitem", { name: "Example" })).toBeNull());
+});
+
+it("hides uninstall without a port and reports a server refusal verbatim", async () => {
+  const base = uninstallScreenProps();
+  renderWithAdminKit(<AgentPlugins {...base} />);
+  expect(screen.queryByRole("button", { name: /^Uninstall/ })).toBeNull();
+  cleanup();
+  const listAgentPlugins = vi.fn();
+  const uninstallAgentPlugin = vi.fn(async () => { throw new Error("A required dependency still uses this package."); });
+  renderWithAdminKit(<AgentPlugins {...base} agentPluginsPort={{ listAgentPlugins, uninstallAgentPlugin }} />);
+  await userEvent.click(screen.getByRole("button", { name: "Uninstall Example" }));
+  await userEvent.click(screen.getByRole("button", { name: "Uninstall · keep memory" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("A required dependency still uses this package.");
+  expect(screen.getByRole("listitem", { name: "Example" })).toBeVisible();
+  expect(listAgentPlugins).toHaveBeenCalledOnce();
 });
 
 it("opens the eye on package files and Manage on the selected row's loaded admin surfaces", async () => {

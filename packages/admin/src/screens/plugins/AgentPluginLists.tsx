@@ -63,31 +63,29 @@ function updateSlotFor(required: { plugin: AgentPluginListRow; controller: Agent
   return <AgentPluginUpdateSlot {...{ hooks, deps }} plugin={plugin} expectedOldDigest={expectedOldDigest} t={controller.t} agentHandleBase={agentHandleBase} onUpdated={controller.onInstalled} port={port} />;
 }
 
-/** The row list itself, scoped to whichever tab is rendering it. Rendered only when there is at
- *  least one row, so it carries no emptiness branch of its own — {@link AgentPluginsStatus} owns
- *  that case.
- *
- * `stateControlFor` replaced a direct `controller.onToggleEnabled` call here (2026-09-09): once
- * Installed kept the real switch and Downloaded traded it for a Remove/Enable action (see
- * `AgentPluginRow`'s own header on the split), the two tabs need genuinely different per-row
- * `AgentPluginRowStateControl` values, not the same callback rendered two ways — so this list asks
- * its caller (a factory, computed once per tab in `AgentPlugins`) for one, per plugin, rather than
- * hard-coding either shape itself. */
+/** Row handles follow plugin ids so reloads preserve the automation target. */
+interface UninstallControls {
+  uninstallNoteId?: string | undefined;
+  onRequestUninstall?: ((plugin: AgentPluginListRow) => void) | undefined;
+  uninstallingId?: string | null | undefined;
+}
+
 function AgentPluginList({ hooks, deps, kit,
   agentPlugins,
   controller,
   uninstallNoteId,
+  onRequestUninstall,
+  uninstallingId,
   stateControlFor,
   updatePort,
 
 }: {
   agentPlugins: AgentPluginListRow[];
   controller: AgentPluginsController;
-  uninstallNoteId: string;
   stateControlFor: (plugin: AgentPluginListRow) => AgentPluginRowStateControl;
   /** The upload transport an operator-installed row's Update control sends through. */
   updatePort: AgentPluginInstallPort;
-} & Pick<AgentPluginsProps, "hooks" | "deps" | "kit">) {
+} & Pick<AgentPluginsProps, "hooks" | "deps" | "kit"> & UninstallControls) {
 
   // Plugin ids are stable and unique, same per-row-handle derivation every other list on this
   // workstream uses (`buildAgentListHandles`). Derived from each id alone (see that function's own
@@ -98,21 +96,20 @@ function AgentPluginList({ hooks, deps, kit,
   return (
     <ul className="agent-plugin-rows">
       {agentPlugins.map((plugin, index) => (
-        AgentPluginListRowView({ hooks, deps, kit, plugin, controller, uninstallNoteId, stateControlFor, updatePort, agentHandleBase: rowHandles[index]! })
+        AgentPluginListRowView({ hooks, deps, kit, plugin, controller, uninstallNoteId, onRequestUninstall, uninstallingId, stateControlFor, updatePort, agentHandleBase: rowHandles[index]! })
       ))}
     </ul>
   );
 }
 
-/** Both tabs show every installed package; only their copy and activation controls differ. */
-export function AgentPluginListPanel({ hooks, deps, kit, controller, uninstallNoteId, stateControlFor, sectionLabel, lede, updatePort }: {
+export function AgentPluginListPanel({ hooks, deps, kit, controller, uninstallNoteId, onRequestUninstall, uninstallingId, uninstallError, stateControlFor, sectionLabel, lede, updatePort }: {
   controller: AgentPluginsController;
-  uninstallNoteId: string;
   stateControlFor: (plugin: AgentPluginListRow) => AgentPluginRowStateControl;
   updatePort: AgentPluginInstallPort;
   sectionLabel: string;
   lede: string;
-} & Pick<AgentPluginsProps, "hooks" | "deps" | "kit">) {
+  uninstallError?: string | null | undefined;
+} & Pick<AgentPluginsProps, "hooks" | "deps" | "kit"> & UninstallControls) {
 
   const { t, agentPlugins, error, toggleError } = controller;
 
@@ -125,12 +122,15 @@ export function AgentPluginListPanel({ hooks, deps, kit, controller, uninstallNo
         toggleError={toggleError}
         t={t}
       />
+      {uninstallError ? <p className="agent-plugins-alert" role="alert">{uninstallError}</p> : null}
       {agentPlugins && agentPlugins.length > 0 ? (
         <AgentPluginList
           {...{ hooks, deps, kit }}
           agentPlugins={agentPlugins}
           controller={controller}
           uninstallNoteId={uninstallNoteId}
+          onRequestUninstall={onRequestUninstall}
+          uninstallingId={uninstallingId}
           stateControlFor={stateControlFor}
           updatePort={updatePort}
         />
@@ -158,7 +158,7 @@ export function MarketplacePanel({ t, deps }: { t: Translate; deps: AgentPlugins
         </span>
         <h3>{t("Nothing to browse yet")}</h3>
         <p>{t(deps.marketplaceNote)}</p>
-        <p className="jini-field-hint">{t(deps.downloadedNote)}</p>
+        {deps.downloadedNote ? <p className="jini-field-hint">{t(deps.downloadedNote)}</p> : null}
         {/* On its own line rather than trailing a centered sentence — a link that wraps mid-
             paragraph in a centered block reads as part of the prose instead of as the next step. */}
         <a
@@ -178,18 +178,10 @@ export function MarketplacePanel({ t, deps }: { t: Translate; deps: AgentPlugins
   );
 }
 
-function AgentPluginFootnotes({ uninstallNoteId, t, deps }: { uninstallNoteId: string; t: Translate; deps: AgentPluginsProps["deps"] }, _optional = {}) {
+function AgentPluginFootnotes({ uninstallNoteId, t, deps }: { uninstallNoteId: string | undefined; t: Translate; deps: AgentPluginsProps["deps"] }, _optional = {}) {
   return <>
-      {/* `.agent-plugins-footnotes` (styles.css): section-wide facts, not per-plugin details, so
-          they stay siblings of the list — but with their own separation, so they read as a footer
-          rather than a stray line butted against the last row. Both list tabs share this exact
-          footnote (and its handle) rather than each carrying their own — only one tab's panel is
-          ever mounted at a time (`TabbedDialog` renders `activeTab.panel` alone), so there is no id
-          collision in the live DOM. */}
       <div className="agent-plugins-footnotes">
-        <p id={uninstallNoteId} className="jini-field-hint">
-          {t(deps.uninstallNote)}
-        </p>
+        {deps.uninstallNote ? <p id={uninstallNoteId} className="jini-field-hint">{t(deps.uninstallNote)}</p> : null}
         <p className="jini-field-hint">
           {t("Package format:")}{" "}
           <a
@@ -205,7 +197,7 @@ function AgentPluginFootnotes({ uninstallNoteId, t, deps }: { uninstallNoteId: s
   </>;
 }
 
-function AgentPluginListRowView({ hooks, deps, kit, plugin, controller, uninstallNoteId, stateControlFor, updatePort, agentHandleBase }: Omit<Parameters<typeof AgentPluginList>[0], "agentPlugins"> & { plugin: AgentPluginListRow; agentHandleBase: string }, _optional = {}) {
+function AgentPluginListRowView({ hooks, deps, kit, plugin, controller, uninstallNoteId, onRequestUninstall, uninstallingId, stateControlFor, updatePort, agentHandleBase }: Omit<Parameters<typeof AgentPluginList>[0], "agentPlugins"> & { plugin: AgentPluginListRow; agentHandleBase: string }, _optional = {}) {
   const { agentPluginDisplayName, defaultAgentPluginSurfacesPort } = deps;
   const { AgentPluginRow, AgentPluginManageButton } = kit;
   return (
@@ -215,7 +207,7 @@ function AgentPluginListRowView({ hooks, deps, kit, plugin, controller, uninstal
           t={controller.t}
           locale={controller.locale}
           expanded={controller.expandedIds.has(plugin.pluginId)}
-          busy={controller.togglingIds.has(plugin.pluginId)}
+          busy={controller.togglingIds.has(plugin.pluginId) || uninstallingId === plugin.pluginId}
           onToggleExpanded={() => controller.onToggleExpanded({ pluginId: plugin.pluginId })}
           stateControl={stateControlFor(plugin)}
           onInspect={() =>
@@ -232,6 +224,7 @@ function AgentPluginListRowView({ hooks, deps, kit, plugin, controller, uninstal
             />
           ) : undefined}
           uninstallNoteId={uninstallNoteId}
+          onUninstall={onRequestUninstall && (() => onRequestUninstall(plugin))}
           agentHandleBase={agentHandleBase}
           update={updateSlotFor({ plugin, controller, agentHandleBase: agentHandleBase, port: updatePort, hooks, deps, kit })}
         />

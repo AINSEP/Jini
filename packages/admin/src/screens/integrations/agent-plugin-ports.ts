@@ -33,6 +33,8 @@ export interface AgentPluginInstallPort {
 export interface AgentPluginsPort {
   listAgentPlugins(): Promise<{ agentPlugins: AgentPluginListRow[] }>;
   setAgentPluginEnabled(required: { pluginId: string; input: { enabled: boolean } }, optional?: Record<string, never>): Promise<{ agentPlugin: AgentPluginListRow }>;
+  /** Reject with the server's refusal when uninstall is unavailable for this package. */
+  uninstallAgentPlugin?(required: { pluginId: string; input: { deleteMemory?: boolean } }, optional?: Record<string, never>): Promise<unknown>;
   /** `AGENT_PLUGIN_FILES` — the read-only package-files listing behind the row's eye button
    *  (`use-agent-plugin-details-modal.hooks.ts`). */
   getAgentPluginFiles(required: { pluginId: string }, optional?: Record<string, never>): Promise<AgentPluginFiles>;

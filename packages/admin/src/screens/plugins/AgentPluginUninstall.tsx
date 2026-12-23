@@ -1,0 +1,93 @@
+import { useRef, useState } from "react";
+import { errorMessageOf } from "@jini-ai/core/primitives";
+import type { Translate } from "@jini-ai/core/text";
+import type { AgentPluginListRow } from "../../agent-plugins/models.js";
+import { Dialog } from "../../react/kit.js";
+import type { AgentPluginsController, AgentPluginsProps } from "./AgentPlugins.js";
+import { t as pluginMemoryText } from "./plugins-memory-i18n.js";
+
+type Port = NonNullable<AgentPluginsProps["agentPluginsPort"]>;
+type Rows = AgentPluginsController["agentPlugins"];
+
+export function useAgentPluginUninstall({ port, controller }: { port: Port | undefined; controller: AgentPluginsController }) {
+  const [pending, setPending] = useState<AgentPluginListRow | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [reloaded, setReloaded] = useState<{ port: Port; before: Rows; rows: AgentPluginListRow[] }>();
+  const [removed, setRemoved] = useState<{ port: Port; ids: ReadonlySet<string> }>();
+  const active = useRef(false);
+  const { locale, agentPlugins } = controller;
+  const removedIds = removed?.port === port ? removed?.ids : undefined;
+
+  const request = (plugin: AgentPluginListRow) => {
+    if (active.current || plugin.origin !== "operator-installed") return;
+    setError(null);
+    setPending(plugin);
+  };
+
+  const confirm = async (deleteMemory: boolean) => {
+    if (!pending || !port?.uninstallAgentPlugin || active.current) return;
+    const pluginId = pending.pluginId;
+    active.current = true;
+    setBusyId(pluginId);
+    setPending(null);
+    let problem: string | null = null;
+    try {
+      try {
+        await port.uninstallAgentPlugin({ pluginId, input: { deleteMemory } });
+        setRemoved({ port, ids: new Set([...(removedIds ?? []), pluginId]) });
+      } catch (failure) {
+        problem = uninstallFailureMessage(failure, locale);
+      }
+      const { agentPlugins: rows } = await port.listAgentPlugins();
+      setReloaded({ port, before: agentPlugins, rows });
+    } catch {
+      problem ??= pluginMemoryText({ locale, key: "Could not reload Agent Plugins." });
+    } finally {
+      setError(problem);
+      setBusyId(null);
+      active.current = false;
+    }
+  };
+
+  // The host remains the owner of later toggle and install updates.
+  const rows = reloaded && reloaded.port === port && reloaded.before === agentPlugins ? reloaded.rows : agentPlugins;
+  const onInstalled = (plugin: AgentPluginListRow) => {
+    setReloaded(undefined);
+    setRemoved(previous => {
+      if (!previous?.ids.has(plugin.pluginId)) return previous;
+      const ids = new Set(previous.ids);
+      ids.delete(plugin.pluginId);
+      return { ...previous, ids };
+    });
+    controller.onInstalled(plugin);
+  };
+  return {
+    controller: { ...controller, onInstalled, agentPlugins: rows && removedIds ? rows.filter(row => !removedIds.has(row.pluginId)) : rows },
+    request: port?.uninstallAgentPlugin ? request : undefined,
+    pending, busyId, error, confirm, cancel: () => setPending(null),
+  };
+}
+
+function uninstallFailureMessage(error: unknown, locale: string): string {
+  const message = error instanceof Error || typeof error === "string" ? errorMessageOf({ error }).trim() : "";
+  return message || pluginMemoryText({ locale, key: "Could not uninstall the plugin." });
+}
+
+export function AgentPluginUninstallDialog({ name, locale, t, onConfirm, onCancel }: {
+  name: string; locale: string; t: Translate;
+  onConfirm: (deleteMemory: boolean) => void | Promise<void>; onCancel: () => void;
+}) {
+  return <Dialog open title={`${t("Uninstall")} ${name}`} onClose={onCancel} closeLabel={t("Cancel")}>
+    <p>{pluginMemoryText({ locale, key: "The plugin’s files are permanently removed. Saved keys and connections are kept." })}</p>
+    <div className="editor-actions confirm-dialog-actions">
+      <button type="button" className="btn-secondary" autoFocus onClick={onCancel}>{t("Cancel")}</button>
+      <button type="button" className="btn-danger" onClick={() => void onConfirm(false)}>
+        {pluginMemoryText({ locale, key: "Uninstall · keep memory" })}
+      </button>
+      <button type="button" className="btn-danger" onClick={() => void onConfirm(true)}>
+        {pluginMemoryText({ locale, key: "Uninstall and delete memory" })}
+      </button>
+    </div>
+  </Dialog>;
+}
