@@ -226,7 +226,7 @@ function runTracking({ span }: { span: StartSpan }): ObservabilityPort['trackAge
       end: ({ status, error, usage }) => tracked.end({
         outcome: status, failed: FAILED_AGENT_STATUSES.has(status),
         attributes: definedAttributes({ entries: { 'agent.run.status': status, 'gen_ai.usage.input_tokens': usage?.inputTokens,
-          'gen_ai.usage.output_tokens': usage?.outputTokens, 'gen_ai.usage.cost_usd': usage?.costUsd } }),
+          'gen_ai.usage.output_tokens': usage?.outputTokens } }),
         errorType: errorTypeOf({ error }),
       }),
     };

@@ -73,7 +73,7 @@ function agentRun({ input, options, outcome }: TimedOf<'agent'>): Work {
     failed: FAILED_AGENT_STATUSES.has(status), ...traceparentOf(traceparent),
     attributes: defined({ 'agent.run.id': input.runId, 'gen_ai.agent.name': agentName, 'gen_ai.conversation.id': conversationId,
       'agent.run.status': status, 'gen_ai.usage.input_tokens': usage?.inputTokens, 'gen_ai.usage.output_tokens': usage?.outputTokens,
-      'gen_ai.usage.cost_usd': usage?.costUsd, 'error.type': error }) };
+      'error.type': error }) };
 }
 
 function work(event: TimedBrowserEvent): Work {

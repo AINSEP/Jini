@@ -21,7 +21,7 @@ export type TimedBrowserEvent =
   | { type: 'db'; input: { system: string }; outcome: { operation: string; table?: string; error?: string } }
   | { type: 'outbound'; input: { method: string; url: string }; outcome: { statusCode?: number; error?: string } }
   | { type: 'agent'; input: { runId: string }; options: { traceparent?: string; conversationId?: string; agentName?: string };
-      outcome: { status: AgentRunStatus; error?: string; usage?: { inputTokens?: number; outputTokens?: number; costUsd?: number } } };
+      outcome: { status: AgentRunStatus; error?: string; usage?: { inputTokens?: number; outputTokens?: number } } };
 
 export type BrowserEvent =
   | (TimedBrowserEvent & { timing?: BrowserTiming })
@@ -105,7 +105,7 @@ function eventShapes(now: () => number): Record<BrowserEvent['type'], EventShape
       options: fields({ traceparent: maybeLabel, conversationId: maybeLabel, agentName: maybeLabel }),
       outcome: fields({
         status: oneOf(['succeeded', 'failed', 'canceled', 'interrupted', 'abandoned']), error: maybeLabel,
-        usage: optional(fields({ inputTokens: maybeNumber, outputTokens: maybeNumber, costUsd: maybeNumber })),
+        usage: optional(fields({ inputTokens: maybeNumber, outputTokens: maybeNumber })),
       }),
       timing: maybeTiming,
     }),

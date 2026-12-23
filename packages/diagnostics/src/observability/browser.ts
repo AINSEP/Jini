@@ -160,7 +160,6 @@ function agentEvent({ runId, options, status, usage, timing, label, failure }: {
       usage: {
         ...(usage.inputTokens === undefined ? {} : { inputTokens: usage.inputTokens }),
         ...(usage.outputTokens === undefined ? {} : { outputTokens: usage.outputTokens }),
-        ...(usage.costUsd === undefined ? {} : { costUsd: usage.costUsd }),
       },
     }), ...failure },
   };
