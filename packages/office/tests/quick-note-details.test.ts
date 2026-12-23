@@ -16,9 +16,10 @@ const { window } = await vi.hoisted(async () => {
   return { window: dom.window as unknown as JSDOM['window'] };
 });
 
-it('keeps typed tags when the note is saved elsewhere, and saves once for two presses', async () => {
+it('keeps typed tags until they are saved, saves once for two presses, then follows the note again', async () => {
   let note: Note = { id: '00000000-0000-4000-8000-000000000001', title: 'Plan', body: '', tags: [], links: [], revision: 3, updatedAt: 0 };
   const sent: NotesMutation[] = [];
+  let finish: (stored: Note) => void = () => {};
   const bridge = { get: async () => note, links: async () => [], backlinks: async () => [] } as unknown as NotesOperations;
   const ui = {
     useT: () => (text: string) => text,
@@ -27,8 +28,8 @@ it('keeps typed tags when the note is saved elsewhere, and saves once for two pr
       useEffect(() => { void read().then((value) => setResult({ value })); }, [read, note.revision]);
       return result;
     },
-    // Never settles, so the first save is still running when the second press lands.
-    mutateNote: (input: NotesMutation) => { sent.push(input); return new Promise(() => {}); },
+    // Settles only when the test says so, so the first save is still running when the second press lands.
+    mutateNote: (input: NotesMutation) => { sent.push(input); return new Promise<Note>((resolve) => { finish = resolve; }); },
     notesError: ({ error }: { error: unknown }) => String(error),
     linkHref: () => '#/notes',
     IconButton: ({ label, onClick }: { label: string; onClick: () => void }) => createElement('button', { type: 'button', 'aria-label': label, onClick }),
@@ -50,5 +51,11 @@ it('keeps typed tags when the note is saved elsewhere, and saves once for two pr
   const press = () => container.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
   await act(async () => { press(); press(); });
   expect(sent).toMatchObject([{ revision: 4, body: 'More', tags: ['draft'] }]);
+  await act(async () => finish({ ...note, tags: ['draft'], revision: 5 }));
+  // The note on screen has not been read again yet: its old tags must not come back.
+  expect(tags().value).toBe('draft');
+  note = { ...note, tags: ['draft', 'added'], revision: 6 };
+  await show();
+  expect(tags().value).toBe('draft, added');
   await act(async () => root.unmount());
 });
