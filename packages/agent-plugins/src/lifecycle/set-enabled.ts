@@ -43,23 +43,24 @@ export interface SetAgentPluginsEnabledInput {
 /** One decision's result, or what the single call would have thrown for it. */
 export type SetAgentPluginsEnabledOutcome = SetAgentPluginEnabledResult | { readonly pluginId: string; readonly error: unknown };
 
+/** Each target revision may declare a different host range. */
+function isAgentPluginHostCompatible(plugin: InstalledAgentPlugin): boolean {
+  return checkAgentPluginCompatibility({ manifest: plugin, hostVersion: AGENT_PLUGIN_CONTRACT_VERSION, activeProvides: [] }).hostOk;
+}
+
+function pickInstalled(installed: readonly InstalledAgentPlugin[], pluginId: string) {
+  const plugin = installed.find(candidate => candidate.pluginId === pluginId);
+  if (!plugin) throw new AgentPluginNotInstalledError({ pluginId });
+  return { installed, plugin };
+}
+
 function buildModule(ports: AgentPluginLifecyclePorts) {
   const { setAgentPluginActivation, readAgentPluginActivations, resolveAgentPluginActivation, enableBundledAgentPluginUnlessOperatorDisabled, isAgentPluginDisabledByOperator } = createActivationModule(ports);
   const { listInstalledPlugins } = createResolveAgentPluginRefsModule(ports);
   const persistentState = createPersistentStateModule(ports);
 
   async function findInstalled({ workspaceRoot, pluginId }: { readonly workspaceRoot: string; readonly pluginId: string }, listing: { readonly pluginId?: string } = {}) {
-    const installed = await listInstalledPlugins(workspaceRoot, listing);
-    const plugin = installed.find(candidate => candidate.pluginId === pluginId);
-    if (!plugin) {
-      throw new AgentPluginNotInstalledError({ pluginId });
-    }
-    return { installed, plugin };
-  }
-
-  /** Each target revision may declare a different host range. */
-  function isAgentPluginHostCompatible(plugin: InstalledAgentPlugin): boolean {
-    return checkAgentPluginCompatibility({ manifest: plugin, hostVersion: AGENT_PLUGIN_CONTRACT_VERSION, activeProvides: [] }).hostOk;
+    return pickInstalled(await listInstalledPlugins(workspaceRoot, listing), pluginId);
   }
 
   /** Refuses a host-incompatible enable; otherwise returns advisory warnings, never blocking. */
