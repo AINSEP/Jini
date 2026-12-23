@@ -8,7 +8,7 @@ import {
 /** The deps this route reads. Callbacks taking the host's prior record are methods (the host's record type is wider). */
 interface PageDeleteRouteDeps extends ContentWriteBaseDeps, PageLookupDeps {
   /** The host's soft delete (the same trash marker as a post's). */
-  trashEntry: (required: { workspaceId: string; id: string; actorId: string }) => Promise<{ post: ContentEntry }>;
+  trashEntry: (required: { workspaceId: string; id: string; actorId: string; kind?: "page" }) => Promise<{ post: ContentEntry }>;
   restoreEntry(required: { prior: ContentEntry; actorId: string }): Promise<void>;
   postErrors: { isNotFound: ContentErrorTest; isConflict: ContentErrorTest };
 }
@@ -33,7 +33,7 @@ export const pageDeleteRoute = defineJsonRoute<{ pageId: string; idempotencyKey:
           prior = await findPageOrNotFound({ deps, pageId });
           return { deletedAt: null };
         },
-        execute: () => deps.trashEntry({ workspaceId: deps.workspaceId, id: pageId, actorId }),
+        execute: () => deps.trashEntry({ workspaceId: deps.workspaceId, id: pageId, actorId, kind: "page" }),
         // The gateway completes captureInverse before executing or rolling back the mutation.
         rollback: () => deps.restoreEntry({ prior, actorId }),
       } });
