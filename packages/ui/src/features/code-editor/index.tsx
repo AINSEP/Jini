@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import type { ColorScheme } from '../../core/theme/types.js';
+import { documentCodeScheme, subscribeDocumentCodeScheme } from '../../renderers/code-scheme.js';
 import type { CodeHighlighter } from '../../renderers/shiki.js';
 
 export interface CodeEditorProps {
@@ -17,9 +18,19 @@ export interface CodeEditorProps {
   jumpToLine?: number;
 }
 
-function useHighlight({ value, highlighter, language, scheme }: CodeEditorProps) {
+function noSchemeSubscription() { return () => {}; }
+function serverCodeScheme(): ColorScheme { return 'light'; }
+
+function useHighlight({ value, highlighter, language, scheme: explicitScheme }: CodeEditorProps) {
+  const trackDocument = explicitScheme === undefined && !!highlighter && !!language;
+  const ambientScheme = useSyncExternalStore(
+    trackDocument ? subscribeDocumentCodeScheme : noSchemeSubscription,
+    trackDocument ? documentCodeScheme : serverCodeScheme,
+    serverCodeScheme,
+  );
+  const scheme = explicitScheme ?? ambientScheme;
   const [result, setResult] = useState<{
-    value: string; language: string; highlighter: CodeHighlighter; scheme: ColorScheme | undefined; lines: string[];
+    value: string; language: string; highlighter: CodeHighlighter; scheme: ColorScheme; lines: string[];
   }>();
   useEffect(() => {
     if (!highlighter || !language) return undefined;
@@ -27,7 +38,7 @@ function useHighlight({ value, highlighter, language, scheme }: CodeEditorProps)
     const request = { code: value, lang: language };
     async function highlightLines(engine: CodeHighlighter, lang: string) {
       try {
-        const html = await (scheme === undefined ? engine.highlight(request) : engine.highlight(request, { scheme }));
+        const html = await engine.highlight(request, { scheme });
         const lines = /<code[^>]*>([\s\S]*)<\/code>/.exec(html)?.[1]?.split('\n');
         if (active && lines) setResult({ value, language: lang, highlighter: engine, scheme, lines });
       } catch {

@@ -26,3 +26,24 @@ it('passes the scheme to the highlighter and replaces stale colors with the curr
   rerender(<CodeEditor label="Source" language="text" scheme="dark" highlighter={highlighter} value="new" />);
   expect(container.querySelector('.jini-code-editor__line')?.textContent).toBe('new');
 });
+
+it('recolors the same code when the document scheme changes', async () => {
+  const root = document.documentElement;
+  const saved = root.getAttribute('data-theme');
+  const highlighter = {
+    highlight: vi.fn(async (_request: { code: string; lang: string }, options?: { scheme?: string }) =>
+      '<pre><code><span data-scheme="' + options?.scheme + '">const x</span></code></pre>'),
+  };
+  try {
+    root.setAttribute('data-theme', 'light');
+    const { container } = render(<CodeEditor label="Source" language="text" highlighter={highlighter} value="const x" />);
+    await waitFor(() => expect(container.querySelector('[data-scheme="light"]')).toHaveTextContent('const x'));
+    root.setAttribute('data-theme', 'dark');
+    await waitFor(() => expect(container.querySelector('[data-scheme="dark"]')).toHaveTextContent('const x'));
+    expect(container.querySelector('[data-scheme="light"]')).toBeNull();
+    expect(highlighter.highlight).toHaveBeenLastCalledWith({ code: 'const x', lang: 'text' }, { scheme: 'dark' });
+  } finally {
+    if (saved === null) root.removeAttribute('data-theme');
+    else root.setAttribute('data-theme', saved);
+  }
+});
