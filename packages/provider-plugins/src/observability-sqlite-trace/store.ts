@@ -250,9 +250,10 @@ function aiRecordingPorts({ queue, settings, sampler, ids, admit, report }: AiRe
   };
 }
 
-/** Absent follows `capture`, as stores did before the option: only full capture keeps error messages. */
-function appliedErrorText({ errorText, capture }: { errorText: TraceErrorText | undefined; capture: AiContentCapture }): TraceErrorText {
-  return errorText ?? (capture === 'full' ? 'redacted' : 'type');
+/** A saved error has to say what went wrong, so a host that chooses nothing keeps the masked message.
+ * `capture` decides about prompts and replies only. */
+function appliedErrorText({ errorText }: { errorText: TraceErrorText | undefined }): TraceErrorText {
+  return errorText ?? 'redacted';
 }
 
 /** A structured failure is full of message text, so it needs full capture and a kept message. */
@@ -265,8 +266,8 @@ function keepsFailure({ capture, errorText }: { capture: AiContentCapture; error
  */
 export function createSqliteTraceStore(required: DatabaseOptions & {
   tags: SqliteTraceTags; capture?: AiContentCapture; exactSecrets?: readonly string[];
-  /** What a reported error keeps when `capture` is not `full`.
-   * Absent follows `capture`. Given, it wins over `capture`, in a `full` capture too. */
+  /** What a saved error keeps, whatever `capture` is. Absent is `'redacted'`: the masked message and
+   * stack. `'type'` keeps the type, code and location only. */
   errorText?: TraceErrorText | undefined;
   /** The user's home folder, hidden in stored error messages and stacks. */
   homeDir?: string | undefined;
@@ -286,7 +287,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
 } = {}): SqliteTraceStore & { readonly signals: ObservabilitySignalSink; readonly samplesResources?: true } {
   const capture = required.capture ?? 'full';
   const secrets = [...(required.exactSecrets ?? [])];
-  const errorText = appliedErrorText({ errorText: required.errorText, capture });
+  const errorText = appliedErrorText({ errorText: required.errorText });
   const settings = { tags: { ...required.tags }, capture, errorText, secrets, homeDir: required.homeDir };
   const { report, shutdown } = createFailureDiagnostics(optional.onFailure, optional.failureObservability);
   const ids = createTraceIdentifiers(settings);

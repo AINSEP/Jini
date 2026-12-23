@@ -49,8 +49,8 @@ interface TraceSettingsOptions extends Omit<LocalTraceOpenOptions, 'retention'> 
   /** `'failed'` keeps only failed database queries; a number also keeps those slower than that many
    * milliseconds. Request spans count every query either way. @default 'all' */
   recordDbQueries?: 'all' | 'failed' | number;
-  /** What a saved error keeps. Absent follows `capture`; given, it wins, so `'type'` keeps no message
-   * text even in a `full` capture. */
+  /** What a saved error keeps, whatever `capture` is. Absent is `'redacted'`: the masked message and
+   * stack. `'type'` keeps no message text, even in a `full` capture. */
   errorText?: TraceErrorText | undefined;
   /** Secrets the application holds, masked in every stored string. */
   exactSecrets?: readonly string[] | undefined;

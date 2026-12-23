@@ -104,8 +104,9 @@ Adding the types breaks nothing. The design keeps it that way:
 
 These later steps **would break or change** something, so each needs its own release note:
 
-- **Not saving message text.** `openDefaultLocalTrace` and `openAppTrace` take `errorText`; given, it wins
-  over `capture`, and absent, only a `full` capture keeps messages, as before. An older store ignores the
+- **Saving message text.** `openDefaultLocalTrace` and `openAppTrace` take `errorText`; absent, the masked
+  message and stack are kept, whatever `capture` says, and `'type'` keeps no message. A `metadata` app that
+  kept none before must now ask for `'type'`. An older store ignores the
   option and **saves messages anyway**, so a store reports the setting it applies, and the server part must
   refuse to go on if they differ.
 - **What the new server part keeps.** It always passes `capture: 'metadata'`, so prompts and results are
@@ -185,7 +186,7 @@ A queued row that is already there keeps its text, so role, exit code and reason
 same id. The next launch's "ended unexpectedly" notice adds a crash only if that launch has none for the same
 process role after the import. A crash goes to an outside service once, on import, never from the handler.
 
-**Left out of the record:** the message (unless `errorText` is `'redacted'`, and then with secrets removed),
+**Left out of the record:** the message (only when `errorText` is `'type'`; otherwise it is kept with secrets removed),
 the error's other properties, prompts and replies, request addresses and bodies, command-line arguments,
 environment variables, user and computer names, and folders outside the app. Locations are paths inside
 the app. Today's stored stacks keep full paths, so they cannot be reused as they are: the crash record
@@ -224,8 +225,9 @@ OpenTelemetry adapter for the same service, or everything arrives twice.
 const observability = createObservabilityServer(
   { appName, dataDir, openStore: openDefaultLocalTrace },
   {
-    // `capture` is left out, so it is 'metadata': no prompts or results are saved.
-    store: { errorText: 'redacted', appVersion },
+    // `capture` is left out, so it is 'metadata': no prompts or results are saved. Errors keep their
+    // masked message and stack.
+    store: { appVersion },
     exporter: createOtlpExporter,
     exportSettings: { enabled: false },
   },

@@ -25,7 +25,7 @@ it('hides private details in a stored error message and stack', async () => {
   await store.close({});
 });
 
-it('follows capture without errorText, and lets a given errorText win over full capture', async () => {
+it('keeps the masked message without errorText, whatever the capture, unless the host asks for type', async () => {
   // What the store says it applies, and what it then saves for a reported error.
   const applied = async (options: Partial<Parameters<typeof createSqliteTraceStore>[0]>) => {
     using memory = openTestTraceDatabase();
@@ -43,7 +43,8 @@ it('follows capture without errorText, and lets a given errorText win over full 
   const dropped = { errorText: 'type', rows: [{ message: 'Error', stack: 'Error\n    at save (/srv/app/store.js:1:2)' }] };
 
   expect(await applied({})).toEqual(kept);
-  expect(await applied({ capture: 'metadata' })).toEqual(dropped);
+  expect(await applied({ capture: 'metadata' })).toEqual(kept);
+  expect(await applied({ capture: 'off' })).toEqual(kept);
   expect(await applied({ errorText: 'type' })).toEqual(dropped);
   expect(await applied({ capture: 'full', errorText: 'type' })).toEqual(dropped);
   expect(await applied({ capture: 'metadata', errorText: 'redacted' })).toEqual(kept);

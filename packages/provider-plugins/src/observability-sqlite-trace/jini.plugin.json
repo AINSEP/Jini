@@ -52,9 +52,9 @@
               { "value": "metadata", "label": "Metadata" },
               { "value": "full", "label": "Full" }
             ],
-            "hint": "Full keeps redacted prompt, response and tool text and error messages; metadata keeps character counts, and error types and code locations without their messages."
+            "hint": "Full keeps redacted prompt, response and tool text; metadata keeps character counts. Error messages are set by Error text."
           },
-          { "name": "errorText", "label": "Error text", "options": [{ "value": "capture", "label": "Follow content capture" }, { "value": "type", "label": "Type only" }, { "value": "redacted", "label": "Redacted message" }], "hint": "Follow content capture keeps messages only with full capture; Type only keeps none, even then. Redacted messages have secrets removed but can still hold text from a request." }
+          { "name": "errorText", "label": "Error text", "default": "redacted", "options": [{ "value": "redacted", "label": "Redacted message" }, { "value": "type", "label": "Type only" }, { "value": "capture", "label": "Follow content capture" }], "hint": "Redacted message keeps what went wrong with secrets removed, though it can still hold text from a request. Type only keeps no message. Follow content capture keeps messages only with full capture." }
         ]
       },
       {
@@ -68,8 +68,8 @@
           { "name": "app", "label": "App tag", "hint": "Stored on every row. Defaults to jini." },
           { "name": "scenario", "label": "Scenario tag", "hint": "Stored on every row. Defaults to default." },
           { "name": "commit", "label": "Commit tag", "hint": "Stored on every row. Defaults to unknown." },
-          { "name": "capture", "label": "Content capture", "default": "full", "options": [{ "value": "off", "label": "Off" }, { "value": "metadata", "label": "Metadata" }, { "value": "full", "label": "Full" }], "hint": "Full stores reported error messages and stacks; otherwise only error types and code locations." },
-          { "name": "errorText", "label": "Error text", "options": [{ "value": "capture", "label": "Follow content capture" }, { "value": "type", "label": "Type only" }, { "value": "redacted", "label": "Redacted message" }], "hint": "Follow content capture keeps messages only with full capture; Type only keeps none, even then. Redacted messages have secrets removed but can still hold text from a request." },
+          { "name": "capture", "label": "Content capture", "default": "full", "options": [{ "value": "off", "label": "Off" }, { "value": "metadata", "label": "Metadata" }, { "value": "full", "label": "Full" }], "hint": "Full stores prompt, response and tool text. Error messages are set by Error text." },
+          { "name": "errorText", "label": "Error text", "default": "redacted", "options": [{ "value": "redacted", "label": "Redacted message" }, { "value": "type", "label": "Type only" }, { "value": "capture", "label": "Follow content capture" }], "hint": "Redacted message keeps what went wrong with secrets removed, though it can still hold text from a request. Type only keeps no message. Follow content capture keeps messages only with full capture." },
           { "name": "recordDbQueries", "label": "Database queries", "default": "all", "hint": "all, failed, or a number of milliseconds to record failed queries and slower ones. Others are never written." }
         ]
       }

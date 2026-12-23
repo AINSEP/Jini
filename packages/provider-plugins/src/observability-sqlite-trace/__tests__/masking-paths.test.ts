@@ -9,7 +9,7 @@ import { openTestTraceDatabase } from './trace-database.js';
 
 const tags = { app: 'test', scenario: 'masking', commit: 'one' };
 
-it('leaves errorText unset when the host gives none, so capture decides', () => {
+it('leaves errorText unset when the host gives none, so the store default applies', () => {
   expect(readSqliteTraceConfiguration({ settings: { path: 'trace.db' } })).not.toHaveProperty('errorText');
   expect(readSqliteTraceConfiguration({ settings: { path: 'trace.db', errorText: '' } })).not.toHaveProperty('errorText');
   expect(readSqliteTraceConfiguration({ settings: { path: 'trace.db', errorText: 'type' } }).errorText).toBe('type');

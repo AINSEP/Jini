@@ -37,10 +37,11 @@ function captureOf({ value }: { value: unknown }): AiContentCapture {
   throw new TypeError("capture must be 'off', 'metadata' or 'full'");
 }
 
-/** Unset stays unset, so the store follows `capture`; the settings form saves `'capture'` for that,
- * and an empty value means the same. */
-function errorTextOf({ value }: { value: unknown }): TraceErrorText | undefined {
-  if (value === undefined || value === '' || value === 'capture') return undefined;
+/** Unset or empty stays unset, so the store keeps its default, the masked message. `'capture'` is the
+ * settings form's choice to follow the capture level instead. */
+function errorTextOf({ value, capture }: { value: unknown; capture: AiContentCapture }): TraceErrorText | undefined {
+  if (value === undefined || value === '') return undefined;
+  if (value === 'capture') return capture === 'full' ? 'redacted' : 'type';
   if (value === 'type' || value === 'redacted') return value;
   throw new TypeError("errorText must be 'capture', 'type' or 'redacted'");
 }
@@ -91,7 +92,8 @@ export function readSqliteTraceConfiguration(required: { readonly settings: Read
   const path = textOf({ value: settings.path, name: 'path' });
   const retention = readRetention(settings);
   const recordDbQueries = recordDbQueriesOf({ value: settings.recordDbQueries });
-  const errorText = errorTextOf({ value: settings.errorText });
+  const capture = captureOf({ value: settings.capture });
+  const errorText = errorTextOf({ value: settings.errorText, capture });
   return {
     path,
     ...(retention === undefined ? {} : { retention }),
@@ -99,7 +101,7 @@ export function readSqliteTraceConfiguration(required: { readonly settings: Read
     app: textOf({ value: settings.app, name: 'app' }, { fallback: 'jini' }),
     scenario: textOf({ value: settings.scenario, name: 'scenario' }, { fallback: 'default' }),
     commit: textOf({ value: settings.commit, name: 'commit' }, { fallback: 'unknown' }),
-    capture: captureOf({ value: settings.capture }),
+    capture,
     ...(errorText === undefined ? {} : { errorText }),
   };
 }

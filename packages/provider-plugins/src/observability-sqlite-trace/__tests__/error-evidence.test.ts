@@ -44,6 +44,6 @@ it.each([['full', 'redacted'], ['metadata', 'type']] as const)("the 'capture' ch
   const settings = readSqliteTraceConfiguration({ settings: { path: ':memory:', capture, errorText: 'capture' } });
   const store = createSqliteTraceStore({ open: () => openTestTraceDatabase(':memory:').db, path: ':memory:', tags, capture, errorText: settings.errorText });
 
-  expect(settings).not.toHaveProperty('errorText');
+  expect(settings.errorText).toBe(kept);
   expect(store.errorText).toBe(kept);
 });

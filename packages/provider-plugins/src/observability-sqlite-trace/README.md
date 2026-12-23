@@ -132,9 +132,9 @@ It returns `undefined` when the store cannot be opened.
 | `scenario`, `commit` | Tags on every record; default `default` and `unknown` |
 | `retention` | `{ maxAgeMs, maxBytes }`, or `false` to keep every record |
 | `onFailure` | Receives `{ error }` for every storage failure; the console warns once |
-| `capture` | `full` (default) or `metadata` |
+| `capture` | `full` (default) or `metadata`: whether prompt, reply and tool text is saved |
 | `recordDbQueries` | `all` (default), `failed`, or a number of milliseconds |
-| `errorText` | `type` keeps an error's type, code and location; `redacted` also keeps its masked message. Absent follows `capture`; given, it wins, so `type` keeps no message even in `full` |
+| `errorText` | `redacted` (default) keeps an error's masked message and stack; `type` keeps only its type, code and location, even in `full`. `capture` does not change it |
 | `homeDir` | The user's home folder, hidden in stored error messages and stacks |
 | `appVersion`, `windowsRoot` | With `appVersion`, this process start is recorded as a launch |
 | `appRoot` | The application's own folder; a saved crash keeps code locations relative to it |
@@ -226,7 +226,7 @@ is also reported through `reportError`, so the two are counted once.
 
 The record waits in `<trace file>.crashes`, readable only by its owner, and is imported when the trace is next
 opened, into `crashes` and `errors`. It holds the error's type, code and code locations, plus the masked
-message when `errorText` is `'redacted'`. At most 20 wait at a time; a further one returns
+message unless `errorText` is `'type'`. At most 20 wait at a time; a further one returns
 `errorCode: 'sqlite_trace_crash_limit'`. `clear` removes waiting records too, except one
 still being written, which counts as after the clear.
 
@@ -258,7 +258,6 @@ own databases.
 - the text of prompts, replies, reasoning, tool input and tool results (only character
   counts, and byte counts for tools)
 - model and run error messages (the words `model_error` and `run_error` are stored instead)
-- the message of a reported error, unless `errorText: 'redacted'`
 - the `run.failure` incident
 - SQL text and bound values
 - an outbound call's path, query string and user info
@@ -408,16 +407,14 @@ const { errorId } = reporter.record({ error, step, operation, tracker });
 - `path` (required) — the trace file.
 - `app`, `scenario`, `commit` — tag columns on every row (defaults `jini`, `default`, `unknown`).
 - `capture` — `off`, `metadata` or `full` (default `full`).
-- `errorText` — `type` or `redacted`. Absent (the settings form's `capture` choice, or an empty value)
-  follows `capture`, so only `full` keeps error messages;
-  given, it wins, so `type` keeps no message even in `full`.
+- `errorText` — `redacted` (default) or `type`. `type` keeps no message even in `full`. The settings
+  form also offers `capture`, which follows the capture level: only `full` keeps error messages.
 - `recordDbQueries` (observability entry) — `all` (default), `failed`, or a number of milliseconds: record
   only failed database queries and those slower than that. The rest are never written.
 
-**Metadata and off traces no longer hold error messages.** A reported error keeps its type,
-its code, its ids and the code locations of its stack, including those of `cause` and
-`AggregateError` members. Set `errorText: 'redacted'` to keep the message and stack after
-secret redaction; a message can still hold text from someone's request. Guard incident
+**Error messages are kept whatever `capture` is,** with secrets removed; a message can still hold
+text from someone's request. With `errorText: 'type'`, a reported error keeps only its type, its code,
+its ids and the code locations of its stack, including those of `cause` and `AggregateError` members. Guard incident
 messages are written by the guard and stay. Other caller-supplied values are stored as
 given, after secret redaction: span names and attributes, request paths, tags and a guard
 `message` the host passes itself.

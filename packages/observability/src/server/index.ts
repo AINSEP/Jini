@@ -33,7 +33,8 @@ export interface ObservabilityServerDependencies {
 }
 
 export interface ObservabilityServerOptions {
-  /** Passed to the opener. `capture` left out is `'metadata'`: no prompts or results are saved. */
+  /** Passed to the opener. `capture` left out is `'metadata'`: no prompts or results are saved.
+   * `errorText` left out is `'redacted'`: errors keep their masked message and stack. */
   readonly store?: ObservabilityStoreOptions | undefined;
   /** Which process this is, on samples and freezes. @default 'main' */
   readonly role?: ObservabilityProcessRole | undefined;
@@ -107,8 +108,7 @@ function recorderOver(
 /** What the app itself saves decides what an export may carry. A store that does not say what it
  * keeps is taken at what it was asked for. */
 function savesErrorText(store: ObservabilityStore | undefined, asked: ObservabilityStoreOptions | undefined): boolean {
-  const followingCapture = asked?.capture === 'full' ? 'redacted' : 'type';
-  return (store?.errorText ?? asked?.errorText ?? followingCapture) === 'redacted';
+  return (store?.errorText ?? asked?.errorText ?? 'redacted') === 'redacted';
 }
 
 function exportFor(options: ObservabilityServerOptions, saved: () => boolean): ServerExport | undefined {
@@ -133,6 +133,8 @@ function exportAccess(sending: ServerExport | undefined): Pick<ObservabilityServ
 function storeOptions(options: ObservabilityServerOptions, sending: ServerExport | undefined): ObservabilityStoreOptions {
   const base = {
     ...options.store, capture: options.store?.capture ?? 'metadata',
+    // Asked for by name, so an opener cannot drop messages just because prompts are not saved.
+    errorText: options.store?.errorText ?? 'redacted',
     // Kept on the launch record: the next start under this role reports one that never stopped.
     processRole: options.store?.processRole ?? options.role ?? 'main',
   };

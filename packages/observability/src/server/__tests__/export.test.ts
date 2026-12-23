@@ -70,7 +70,8 @@ function recordEverything({ server, crash }: ReturnType<typeof setup>, bad: stri
 describe('export', () => {
   it.each(BAD)('never sends %s, or a cost', async (bad) => {
     const sent: ExportedRecord[] = [];
-    const subject = setup(async batch => { sent.push(...batch); });
+    // Type only, so no field at all may carry what was planted; the masked message is checked below.
+    const subject = setup(async batch => { sent.push(...batch); }, on(), { errorText: 'type' });
     recordEverything(subject, bad);
     await subject.server.close();
     expect(new Set(sent.map(record => record.kind))).toEqual(new Set(['span', 'metric', 'error']));
@@ -101,9 +102,23 @@ describe('export', () => {
     for (const piece of planted) expect(JSON.stringify(sent)).not.toContain(piece);
   });
 
-  it('sends no error text for an app that saves none', async () => {
+  it('saves and sends the masked message and stack when the app sets no store options', async () => {
     const sent: ExportedRecord[] = [];
     const subject = setup(async batch => { sent.push(...batch); });
+    const error = new Error('disk full for jane.roe@example.com');
+    error.stack = `Error: ${error.message}\n    at save (/Users/jane/app/save.js:3:7)`;
+    void subject.server.recorder.observability.reportError({ error, context: { operation: 'save' } });
+    await subject.server.close();
+    expect(subject.opened()).toMatchObject({ capture: 'metadata', errorText: 'redacted' });
+    expect(sent).toEqual([expect.objectContaining({
+      kind: 'error', message: expect.stringContaining('disk full for'), stack: expect.stringContaining('app/save.js:3:7'),
+    })]);
+    expect(JSON.stringify(sent)).not.toContain('jane');
+  });
+
+  it('sends no error text for an app that saves none', async () => {
+    const sent: ExportedRecord[] = [];
+    const subject = setup(async batch => { sent.push(...batch); }, on(), { errorText: 'type' });
     void subject.server.recorder.observability.reportError({ error: new Error('disk full'), context: { operation: 'save' } });
     await subject.server.close();
     expect(sent).toEqual([expect.objectContaining({ kind: 'error', message: null, stack: null })]);

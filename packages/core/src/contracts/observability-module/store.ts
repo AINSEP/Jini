@@ -124,7 +124,6 @@ export interface JobStuckLimits {
   readonly byName?: Readonly<Record<string, number>> | undefined;
 }
 
-/** `errorText` is a choice the host makes out loud, so it has no default here. */
 export interface ObservabilityStoreOptions extends LocalTraceOpenOptions {
   /** The module's server part always passes this: `'metadata'`, unless the host asks for `'full'`,
    * which also keeps prompts and results. Openers called directly keep their own default. */
@@ -145,8 +144,8 @@ export interface ObservabilityStoreOptions extends LocalTraceOpenOptions {
   readonly minifiedOrigins?: readonly ErrorOrigin[] | undefined;
   /** Absent applies the store's one default limit to every job. */
   readonly jobStuckLimits?: JobStuckLimits | undefined;
-  /** Absent keeps what the store does today. When given it wins over `capture`, so `'type'` keeps no
-   * message text even in a `'full'` capture. */
+  /** Absent is `'redacted'`: the server part asks for it, and the local trace store applies it on its
+   * own. `capture` has no say here, so `'type'` keeps no message text even in a `'full'` capture. */
   readonly errorText?: StoredErrorText | undefined;
   /** Called once for each crash the store brings in from its waiting files, after it is saved. Never
    * from a crash handler. */

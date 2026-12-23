@@ -46,8 +46,9 @@ import { openDefaultLocalTrace } from '@jini-ai/provider-plugins/observability-s
 
 const observability = createObservabilityServer(
   { appName, dataDir, openStore: openDefaultLocalTrace },
-  // `capture` left out is 'metadata': no prompts or results are saved.
-  { store: { appVersion, errorText: 'redacted' } },
+  // `capture` left out is 'metadata': no prompts or results are saved. Errors keep their masked
+  // message and stack; add `errorText: 'type'` to keep neither message.
+  { store: { appVersion } },
 );
 
 // Record through `observability.recorder`. Call `await observability.close()` on the way out.
@@ -186,8 +187,8 @@ the page, save them in the app and hand them to `observability.applyExportSettin
 
 An error goes with its message and stack. Keys, email addresses, phone numbers and home folder paths
 are masked; prompts, replies and cost are never sent. A library that quotes user input inside its own
-error message would still have that input sent. An app that saves no error text
-(`errorText: 'type'`, or capture `'metadata'` with no `errorText`) sends none.
+error message would still have that input sent. An app that saves no error text (`errorText: 'type'`)
+sends none; `capture` has no say in it.
 
 ### Assistant tools
 
