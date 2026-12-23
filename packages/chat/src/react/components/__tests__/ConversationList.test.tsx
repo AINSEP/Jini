@@ -118,6 +118,16 @@ describe('the four actions', () => {
     expect(props.onSelect).not.toHaveBeenCalled();
   });
 
+  it('cancels the delete menu pointer focus change before the click', async () => {
+    const { user, props } = setup();
+    await openMenu(user);
+    await user.click(screen.getByTestId('conversation-actions-c2'));
+    const item = screen.getByTestId('conversation-delete-c2');
+    expect(fireEvent.mouseDown(item)).toBe(false);
+    fireEvent.click(item);
+    expect(props.onDelete).toHaveBeenCalledWith('c2');
+  });
+
   it('does not delete when confirmation is declined', async () => {
     const { props, user } = setup({ confirmDelete: () => false });
     await openMenu(user);

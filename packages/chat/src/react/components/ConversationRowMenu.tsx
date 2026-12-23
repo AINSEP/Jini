@@ -25,7 +25,11 @@ export function ConversationRowMenu({ itemId, label, deleteLabel, onDelete }: {
       aria-haspopup="menu" aria-expanded={open} aria-label={label} title={label} onClick={() => setOpen(!open)}>
       <Icon name="more" size={16} />
     </button>
-    {open && <div role="menu" aria-label={label} className="jini-conv-item-menu">
+    {open && <div role="menu" aria-label={label} className="jini-conv-item-menu"
+      onMouseDown={event => {
+        // WebKit can blur a menu button on mouse down, closing the menu before click.
+        event.preventDefault();
+      }}>
       <button type="button" role="menuitem" autoFocus className="jini-conv-item-delete" title={deleteLabel}
         data-testid={`conversation-delete-${itemId}`} onClick={event => {
           event.stopPropagation();
