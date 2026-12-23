@@ -1,6 +1,7 @@
 import { Cell, Pie, PieChart as RechartsPieChart, Tooltip } from 'recharts';
 import { createChartConfig, formatChartValue, type ChartNumberFormat } from './chart-config.js';
 import { ChartContainer, ChartTooltipContent } from './chart.js';
+import { cueOutline } from './chart-tokens.js';
 
 interface PieDatum {
   readonly name: string;
@@ -28,7 +29,7 @@ export function PieChart({ data, color, title: suppliedTitle, description: suppl
         {/* Animation off by default — same reasoning as bar-chart.tsx's `Bar`. */}
         <Pie data={slices} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius="55%" outerRadius="78%" paddingAngle={3} cornerRadius={5} stroke="none" label={false} labelLine={false} isAnimationActive={false}>
           {slices.map((entry) => (
-            <Cell key={entry._jiniChartKey} fill={config[entry._jiniChartKey]!.color} />
+            <Cell key={entry._jiniChartKey} fill={config[entry._jiniChartKey]!.color} {...cueOutline({ cue: config[entry._jiniChartKey]!.cue })} />
           ))}
         </Pie>
         <text x="50%" y="50%" textAnchor="middle" dominantBaseline="middle" className="jini-chart-total" aria-hidden="true">

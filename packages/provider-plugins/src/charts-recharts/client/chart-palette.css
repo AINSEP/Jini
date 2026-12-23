@@ -1,10 +1,10 @@
-/* Default chart palette — what `--jini-chart-1`..`-6` fall back to when a host sets none (see
+/* Default chart palette — what `--jini-chart-1`..`-14` fall back to when a host sets none (see
    chart-tokens.ts). Separate `-default-` names, so a host's own
    `--jini-chart-N` always wins regardless of cascade order. Series 1 is the warm Claude orange, not
    the near-black `--jini-primary` ("Claude orange should be the default color", owner, 2026-10-05);
-   2-6 are fixed-order categorical hues at matched lightness. Each mode was run through the dataviz
+   2-14 are fixed-order categorical hues. Each mode was run through the dataviz
    palette validator against Jini's own surfaces (light #ffffff/#f5f5f5, dark #171717/#242424):
-   lightness band, chroma floor, CVD >= 8 (worst 10.1 deutan light, 10.9 dark), normal-vision >= 15,
+   lightness band, chroma floor, neighbouring slots CVD >= 8 (worst 10.1 light, 10.9 dark), normal-vision >= 15,
    >= 3:1 contrast — all pass. Dark is stepped for the dark surface, not a flip of light: dark
    series 1 sits a step lighter, because the light orange's chroma reads grey as a large fill on a
    near-black surface. This was an adopting admin shell's palette first (host commit b183ca5a8). */
@@ -15,6 +15,14 @@
   --jini-chart-default-4: oklch(58% 0.15 350);
   --jini-chart-default-5: oklch(50% 0.11 155);
   --jini-chart-default-6: oklch(48% 0.12 295);
+  --jini-chart-default-7: oklch(61% 0.115 175);
+  --jini-chart-default-8: oklch(44% 0.175 260);
+  --jini-chart-default-9: oklch(63% 0.105 220);
+  --jini-chart-default-10: oklch(45% 0.105 60);
+  --jini-chart-default-11: oklch(65% 0.115 310);
+  --jini-chart-default-12: oklch(63% 0.155 125);
+  --jini-chart-default-13: oklch(44% 0.175 345);
+  --jini-chart-default-14: oklch(58% 0.175 290);
 }
 
 /* Both dark attributes: the base tokens above flip on `data-color-scheme`, while hosts that follow
@@ -28,6 +36,14 @@
   --jini-chart-default-4: oklch(65% 0.14 350);
   --jini-chart-default-5: oklch(56% 0.12 155);
   --jini-chart-default-6: oklch(64% 0.12 295);
+  --jini-chart-default-7: oklch(69% 0.125 175);
+  --jini-chart-default-8: oklch(55% 0.175 260);
+  --jini-chart-default-9: oklch(69% 0.125 220);
+  --jini-chart-default-10: oklch(55% 0.125 60);
+  --jini-chart-default-11: oklch(56% 0.165 310);
+  --jini-chart-default-12: oklch(69% 0.165 125);
+  --jini-chart-default-13: oklch(57% 0.175 345);
+  --jini-chart-default-14: oklch(69% 0.175 290);
 }
 
 /* Local neutral-theme tokens, confined to this provider; host chart tokens still win. */
@@ -43,4 +59,12 @@
   --jini-chart-default-4: oklch(58% 0.15 350);
   --jini-chart-default-5: oklch(50% 0.11 155);
   --jini-chart-default-6: oklch(48% 0.12 295);
+  --jini-chart-default-7: oklch(61% 0.115 175);
+  --jini-chart-default-8: oklch(44% 0.175 260);
+  --jini-chart-default-9: oklch(63% 0.105 220);
+  --jini-chart-default-10: oklch(45% 0.105 60);
+  --jini-chart-default-11: oklch(65% 0.115 310);
+  --jini-chart-default-12: oklch(63% 0.155 125);
+  --jini-chart-default-13: oklch(44% 0.175 345);
+  --jini-chart-default-14: oklch(58% 0.175 290);
 }

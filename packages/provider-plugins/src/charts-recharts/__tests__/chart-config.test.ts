@@ -3,7 +3,7 @@ import { CHART_PRIMARY_COLOR, CHART_SERIES_COLORS } from '../chart-tokens.js';
 import { chartTickFormatter, createChartConfig, formatChartValue, wholeNumberTicks } from '../chart-config.js';
 
 describe('chart config', () => {
-  it('exports all six host-overridable series tokens in the private provider implementation', () => {
+  it('exports all fourteen host-overridable series tokens in the private provider implementation', () => {
     expect(CHART_SERIES_COLORS).toEqual([
       'var(--jini-chart-1, var(--jini-chart-default-1))',
       'var(--jini-chart-2, var(--jini-chart-default-2))',
@@ -11,6 +11,14 @@ describe('chart config', () => {
       'var(--jini-chart-4, var(--jini-chart-default-4))',
       'var(--jini-chart-5, var(--jini-chart-default-5))',
       'var(--jini-chart-6, var(--jini-chart-default-6))',
+      'var(--jini-chart-7, var(--jini-chart-default-7))',
+      'var(--jini-chart-8, var(--jini-chart-default-8))',
+      'var(--jini-chart-9, var(--jini-chart-default-9))',
+      'var(--jini-chart-10, var(--jini-chart-default-10))',
+      'var(--jini-chart-11, var(--jini-chart-default-11))',
+      'var(--jini-chart-12, var(--jini-chart-default-12))',
+      'var(--jini-chart-13, var(--jini-chart-default-13))',
+      'var(--jini-chart-14, var(--jini-chart-default-14))',
     ]);
     expect(CHART_PRIMARY_COLOR).toBe(CHART_SERIES_COLORS[0]);
   });
@@ -33,10 +41,14 @@ describe('chart config', () => {
     });
   });
 
-  it('repeats the six-slot palette for larger datasets', () => {
-    const config = createChartConfig({ series: Array.from({ length: 7 }, (_, index) => ({ key: `series-${index}`, label: String(index) })) });
-    expect(config['series-5']?.color).toBe('var(--jini-chart-6, var(--jini-chart-default-6))');
-    expect(config['series-6']?.color).toBe('var(--jini-chart-1, var(--jini-chart-default-1))');
+  it('repeats the fourteen-slot palette for larger datasets, telling each repeat apart by a second cue', () => {
+    const config = createChartConfig({ series: Array.from({ length: 43 }, (_, index) => ({ key: `series-${index}`, label: String(index) })) });
+    expect(config['series-13']?.color).toBe('var(--jini-chart-14, var(--jini-chart-default-14))');
+    expect(config['series-13']).not.toHaveProperty('cue');
+    expect(config['series-14']?.color).toBe('var(--jini-chart-1, var(--jini-chart-default-1))');
+    expect(config['series-14']?.cue).toEqual({ dash: '8 3', shape: 'diamond' });
+    expect(config['series-28']?.cue).toEqual({ dash: '8 3 2 3', shape: 'triangle' });
+    expect(config['series-42']?.cue).toEqual({ dash: '8 3 2 3 2 3', shape: 'square' });
   });
 
   it('supports arbitrary agent keys without treating prototype properties as config entries', () => {

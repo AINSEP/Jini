@@ -1,4 +1,4 @@
-import { CHART_SERIES_COLORS } from './chart-tokens.js';
+import { CHART_SERIES_COLORS, seriesCue, type SeriesCue } from './chart-tokens.js';
 
 /** Number display options from `ChartSpec.format` / `axes.y.format`; both fields are optional. */
 export interface ChartNumberFormat {
@@ -34,6 +34,8 @@ export interface ChartSeries {
   readonly label: string;
   readonly color: string;
   readonly value?: number;
+  /** Set once the palette has repeated. */
+  readonly cue?: SeriesCue;
 }
 
 /** Provider-local configuration shared by marks, tooltip swatches and the legend. */
@@ -57,11 +59,15 @@ export function createChartConfig(
   { series }: { readonly series: readonly SeriesInput[] },
   { color }: { readonly color?: string | undefined } = {},
 ): ChartConfig {
-  return Object.fromEntries(series.map((entry, index) => [entry.key, {
-    label: entry.label,
-    color: entry.color ?? color ?? CHART_SERIES_COLORS[index % CHART_SERIES_COLORS.length]!,
-    ...(entry.value === undefined ? {} : { value: entry.value }),
-  }]));
+  return Object.fromEntries(series.map((entry, index) => {
+    const cue = seriesCue({ index });
+    return [entry.key, {
+      label: entry.label,
+      color: entry.color ?? color ?? CHART_SERIES_COLORS[index % CHART_SERIES_COLORS.length]!,
+      ...(entry.value === undefined ? {} : { value: entry.value }),
+      ...(cue ? { cue } : {}),
+    }];
+  }));
 }
 
 /**

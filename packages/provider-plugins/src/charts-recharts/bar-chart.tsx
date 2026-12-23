@@ -1,5 +1,5 @@
 import { Bar, BarChart as RechartsBarChart, CartesianGrid, Tooltip, YAxis } from 'recharts';
-import { CHART_AXIS_PROPS, CHART_CURSOR, CHART_GRID_STROKE } from './chart-tokens.js';
+import { CHART_AXIS_PROPS, CHART_CURSOR, CHART_GRID_STROKE, cueOutline } from './chart-tokens.js';
 import { createChartConfig, niceYAxis, resolveSeries, type CartesianChartProps } from './chart-config.js';
 import { CategoryXAxis, valueAxisSpec } from './axes.js';
 import { ChartContainer, ChartTooltipContent } from './chart.js';
@@ -21,7 +21,7 @@ export function BarChart({ data, categoryKey, valueKey, series, color, label, ti
             each time reads as flicker rather than motion, so it's off by default. Rounded data
             end, square at the baseline; capped width so a 2-bar chart is not two slabs. */}
         {plotted.map((entry) => (
-          <Bar key={entry.key} dataKey={entry.key} fill={config[entry.key]!.color} radius={[6, 6, 0, 0]} maxBarSize={40} isAnimationActive={false} />
+          <Bar key={entry.key} dataKey={entry.key} fill={config[entry.key]!.color} {...cueOutline({ cue: config[entry.key]!.cue })} radius={[6, 6, 0, 0]} maxBarSize={40} isAnimationActive={false} />
         ))}
       </RechartsBarChart>
     </ChartContainer>

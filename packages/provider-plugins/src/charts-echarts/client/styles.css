@@ -3,8 +3,8 @@
    below applies only where a host sets no `--jini-chart-N` of its own. */
 
 /* Default chart palette: the same owner-approved, validated light/dark values as the Recharts provider
-   (series 1 is the warm Claude orange, owner 2026-10-05; 2-6 are fixed-order categorical hues at matched
-   lightness, CVD >= 8, >= 3:1 contrast on Jini's light and dark surfaces). Kept here rather than shared
+   (series 1 is the warm Claude orange, owner 2026-10-05; 2-14 are fixed-order categorical hues,
+   neighbouring slots CVD >= 8, >= 3:1 contrast on Jini's light and dark surfaces). Kept here rather than shared
    because each provider artifact is self-contained and plugins never import each other. */
 .jini-chart[data-chart-provider="plugin.echarts"] {
   --jini-chart-default-1: oklch(55.29% 0.1129 43.4);
@@ -13,6 +13,14 @@
   --jini-chart-default-4: oklch(58% 0.15 350);
   --jini-chart-default-5: oklch(50% 0.11 155);
   --jini-chart-default-6: oklch(48% 0.12 295);
+  --jini-chart-default-7: oklch(61% 0.115 175);
+  --jini-chart-default-8: oklch(44% 0.175 260);
+  --jini-chart-default-9: oklch(63% 0.105 220);
+  --jini-chart-default-10: oklch(45% 0.105 60);
+  --jini-chart-default-11: oklch(65% 0.115 310);
+  --jini-chart-default-12: oklch(63% 0.155 125);
+  --jini-chart-default-13: oklch(44% 0.175 345);
+  --jini-chart-default-14: oklch(58% 0.175 290);
 }
 
 /* Both dark attributes: the base tokens flip on `data-color-scheme`, while hosts that follow the
@@ -26,6 +34,14 @@
   --jini-chart-default-4: oklch(65% 0.14 350);
   --jini-chart-default-5: oklch(56% 0.12 155);
   --jini-chart-default-6: oklch(64% 0.12 295);
+  --jini-chart-default-7: oklch(69% 0.125 175);
+  --jini-chart-default-8: oklch(55% 0.175 260);
+  --jini-chart-default-9: oklch(69% 0.125 220);
+  --jini-chart-default-10: oklch(55% 0.125 60);
+  --jini-chart-default-11: oklch(56% 0.165 310);
+  --jini-chart-default-12: oklch(69% 0.165 125);
+  --jini-chart-default-13: oklch(57% 0.175 345);
+  --jini-chart-default-14: oklch(69% 0.175 290);
 }
 
 /* Local neutral-theme tokens, confined to this provider; host chart tokens still win. */
@@ -41,6 +57,14 @@
   --jini-chart-default-4: oklch(58% 0.15 350);
   --jini-chart-default-5: oklch(50% 0.11 155);
   --jini-chart-default-6: oklch(48% 0.12 295);
+  --jini-chart-default-7: oklch(61% 0.115 175);
+  --jini-chart-default-8: oklch(44% 0.175 260);
+  --jini-chart-default-9: oklch(63% 0.105 220);
+  --jini-chart-default-10: oklch(45% 0.105 60);
+  --jini-chart-default-11: oklch(65% 0.115 310);
+  --jini-chart-default-12: oklch(63% 0.155 125);
+  --jini-chart-default-13: oklch(44% 0.175 345);
+  --jini-chart-default-14: oklch(58% 0.175 290);
 }
 
 .jini-chart[data-chart-provider="plugin.echarts"] {
