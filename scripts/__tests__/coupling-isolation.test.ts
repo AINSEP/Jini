@@ -38,7 +38,7 @@ describe('platform OS helper import isolation', () => {
     // ddc1e606b added the keyed provider registry (no imports), used by the launched-child registry.
     core('provider-registry'),
     // de09c6ed1 split process.ts into probe and footprint siblings.
-    ...['process', 'shell', 'windows-system-tools', 'process-probes', 'process-top-footprint'].map(platform),
+    ...['process', 'shell', 'windows-system-tools', 'process-probes', 'process-darwin-footprint'].map(platform),
     // ba9bfd620 added child-stop and parent-watchdog; neither loads a process, file or network module.
     platform('process/child-stop'),
     platform('process/parent-watchdog'),
