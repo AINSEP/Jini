@@ -18,6 +18,7 @@ import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { recordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 import { describeLogMeta, type LogDiagnosticsSink, type Logger } from '@jini-ai/core/primitives';
+import { redactSecrets, type SecretRedactionOptions } from '@jini-ai/core/redaction';
 
 type LogLevel = 'error' | 'info' | 'warn';
 
@@ -108,7 +109,7 @@ function reportWriteFailure(error: unknown, out: LogConsole, diagnostics: LogDia
  * call unchanged, after the file line; a throwing sink is recorded (class only) and never throws.
  * @complexity O(projected meta, see `describeLogMeta`) per call plus one append.
  */
-export function createFileLogger({ logPath }: { logPath: string }, options: { echoToConsole?: boolean; append?: LogAppend; console?: LogConsole; diagnostics?: LogDiagnosticsSink; fileErrorRedaction?: NonNullable<Parameters<typeof describeErrorForLog>[1]>["fileRedaction"] } = {}): Logger {
+export function createFileLogger({ logPath }: { logPath: string }, options: { echoToConsole?: boolean; append?: LogAppend; console?: LogConsole; diagnostics?: LogDiagnosticsSink; fileErrorRedaction?: SecretRedactionOptions } = {}): Logger {
   const echo = options.echoToConsole ?? true;
   const out = options.console ?? console;
   const appendOptions = { append: createLoggerAppend(logPath, out, options.diagnostics, options.append) };
@@ -137,10 +138,26 @@ export function createFileLogger({ logPath }: { logPath: string }, options: { ec
 /** Project the explicit error separately so opt-in file detail cannot reach the console echo. */
 function fileErrorMeta({ safe, error, redaction }: {
   safe: Record<string, unknown> | undefined; error: unknown;
-  redaction: NonNullable<Parameters<typeof describeErrorForLog>[1]>["fileRedaction"];
+  redaction: SecretRedactionOptions | undefined;
 }): Record<string, unknown> | undefined {
   if (error === undefined || redaction === undefined) return safe;
-  return { ...safe, error: describeErrorForLog({ err: error }, { fileRedaction: redaction }) };
+  const label = describeErrorForLog({ err: error });
+  const message = redactedFileMessage({ err: error, redaction });
+  return { ...safe, error: message ? `${label}: ${message}` : label };
+}
+
+/** Read only native error message data. A hostile accessor must never run during a file write.
+ * It lives here rather than in core's describer, which every logger and process helper loads. */
+function redactedFileMessage({ err, redaction }: { err: unknown; redaction: SecretRedactionOptions }): string {
+  try {
+    if (!(err instanceof Error)) return '';
+    const message: unknown = Object.getOwnPropertyDescriptor(err, 'message')?.value;
+    if (typeof message !== 'string') return '';
+    // Scrub before truncating so a secret crossing the output limit is still fully recognised.
+    return redactSecrets({ input: message }, redaction).slice(0, 1000);
+  } catch {
+    return '';
+  }
 }
 
 function deliverDiagnostics(
