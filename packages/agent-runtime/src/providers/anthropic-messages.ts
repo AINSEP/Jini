@@ -85,7 +85,7 @@ import { createStrictToolRetry } from './openai-chat.js';
 import { type StrictToolRetryState } from './openai-chat-types.js';
 import type { ProviderToolSnapshotOptions, ProviderSchemaFallback } from './provider-tool-policy.js';
 import { trimCharsEnd } from '@jini-ai/core/text';
-import { toolLoopVerdict, providerToolLoopExitReason } from './tool-loop-verdict.js';
+import { emitPendingToolUseEvents, toolLoopVerdict, providerToolLoopExitReason } from './tool-loop-verdict.js';
 import { watchStreamBreak, streamBreakMessage } from './stream-break.js';
 import { omitKeys } from '@jini-ai/core/records';
 
@@ -603,9 +603,10 @@ async function runSingleAnthropicRequest(
     usage: null,
   };
 
-  // Deltas carry a running total. Keep the snapshot in state until this request settles.
+  // Deltas carry a running total. Keep the snapshot in state until this request settles. A later
+  // stop reason can invalidate parsed calls, so only forward them after the loop verdict.
   const onFrameEvent = (event: AnthropicTurnEvent) => {
-    if (event.type !== 'usage') onEvent(event);
+    if (event.type !== 'usage' && event.type !== 'tool_use') onEvent(event);
   };
 
   /** The handler's verdict for one frame, or `null` when the frame carries nothing to act on. */
@@ -619,7 +620,7 @@ async function runSingleAnthropicRequest(
   };
 
   let earlyEnd: AnthropicTurnEndReason | undefined;
-  const watched = watchStreamBreak({ body }, { ...(options.signal ? { signal: options.signal } : {}) });
+  const watched = watchStreamBreak({ body }, { signal: options.signal });
   try {
     for await (const frame of decodeSseStream({ source: watched.chunks })) {
       const outcome = handleFrame(frame);
@@ -700,10 +701,16 @@ export async function runAnthropicToolTurn(requiredArgs: Pick<AnthropicTurnOptio
     lastStopReason = outcome.stopReason;
     const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => providerToolLoopExitReason({ requestsTools: outcome.stopReason === 'tool_use', toolCallCount: outcome.toolCalls.length, toolTurns: toolTurns, maxToolTurns: maxToolTurns }, { finishReason: outcome.stopReason }) });
     if (verdict.stop || !executeTool) {
+      // A completed provider request still reports its calls at the host tool-step limit.
+      // Output truncation can cut the arguments short, so that verdict publishes none.
+      if (verdict.emit === 'stop' || verdict.emit === 'max_tool_turns') {
+        emitPendingToolUseEvents({ toolCalls: outcome.toolCalls, onEvent: options.onEvent });
+      }
       if (verdict.emit) emitEnd(verdict.emit);
       break;
     }
     toolTurns += 1;
+    emitPendingToolUseEvents({ toolCalls: outcome.toolCalls, onEvent: options.onEvent });
 
     const assistantContent = buildAnthropicAssistantContent({ text: outcome.text, toolCalls: outcome.toolCalls });
     const toolResultBlocks = await executeAnthropicToolCalls({ executeTool: executeTool, calls: outcome.toolCalls, onEvent: options.onEvent });

@@ -521,7 +521,7 @@ async function runSingleGoogleRequest(
     if (event.type !== 'tool_use') onEvent(event);
   };
   let earlyEnd: GoogleTurnEndReason | undefined;
-  const watched = watchStreamBreak({ body }, { ...(options.signal ? { signal: options.signal } : {}) });
+  const watched = watchStreamBreak({ body }, { signal: options.signal });
   try {
     for await (const frame of decodeSseStream({ source: watched.chunks })) {
       const data = parseSseJsonRecord({ raw: frame.data });

@@ -167,7 +167,7 @@ async function reduceOpenAiCompatibleStream({ init, body }: { init: OpenAiCompat
     usage: null,
   };
 
-  const watched = watchStreamBreak({ body }, { ...(init.signal ? { signal: init.signal } : {}) });
+  const watched = watchStreamBreak({ body }, { signal: init.signal });
   let sawDone = false;
   for await (const frame of decodeSseStream({ source: watched.chunks })) {
     // No `hasEnded()` re-check at the top of this loop: the only in-loop call to `emitEnd`

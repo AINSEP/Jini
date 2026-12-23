@@ -18,7 +18,7 @@ interface WatchedBody {
  */
 export function watchStreamBreak(
   { body }: { body: AsyncIterable<BodyChunk> },
-  { signal }: { signal?: AbortSignal } = {},
+  { signal }: { signal?: AbortSignal | undefined } = {},
 ): WatchedBody {
   let failure: { readonly error: unknown } | null = null;
   async function* chunks(): AsyncGenerator<BodyChunk> {
