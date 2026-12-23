@@ -1,0 +1,66 @@
+import { malformed } from './exif.js';
+
+function colorTableLength(flags: number): number {
+  return flags & 0x80 ? 3 * (2 << (flags & 7)) : 0;
+}
+
+function subBlocksEnd(bytes: Buffer, start: number): number {
+  let offset = start;
+  while (offset < bytes.length) {
+    const size = bytes[offset]!;
+    if (size === 0) return offset + 1;
+    offset += 1 + size;
+  }
+  return malformed();
+}
+
+function imageEnd(bytes: Buffer, start: number): number {
+  if (start + 10 >= bytes.length) return malformed();
+  const codeSize = start + 10 + colorTableLength(bytes[start + 9]!);
+  const size = bytes[codeSize];
+  if (size === undefined || size < 2 || size > 8) return malformed();
+  return subBlocksEnd(bytes, codeSize + 1);
+}
+
+function gifExtension(bytes: Buffer, start: number): { keep: boolean; end: number } {
+  const label = bytes[start + 1];
+  const headerSize = bytes[start + 2];
+  const data = start + 3;
+  if (label === 0xfe) return { keep: false, end: subBlocksEnd(bytes, start + 2) };
+  if (label === 0xf9) {
+    if (headerSize !== 4 || bytes[data + 4] !== 0) return malformed();
+    return { keep: true, end: data + 5 };
+  }
+  // Plain Text is a GIF rendering block, unlike a comment. Its graphics control must stay with it.
+  if (label === 0x01 && headerSize === 12) return { keep: true, end: subBlocksEnd(bytes, data + 12) };
+  if (label !== 0xff || headerSize !== 11) return malformed();
+  const application = bytes.toString('latin1', data, data + 11);
+  const keep = ['NETSCAPE2.0', 'ANIMEXTS1.0', 'ICCRGBG1012'].includes(application);
+  return { keep, end: subBlocksEnd(bytes, data + 11) };
+}
+
+export function stripGif(bytes: Buffer): Buffer {
+  if (bytes.length < 13) return malformed();
+  let start = 13 + colorTableLength(bytes[10]!);
+  const chunks = [bytes.subarray(0, start)];
+  let hasImage = false;
+  while (start < bytes.length) {
+    const type = bytes[start];
+    if (type === 0x3b) {
+      if (!hasImage || start + 1 !== bytes.length) return malformed();
+      return Buffer.concat([...chunks, bytes.subarray(start)]);
+    }
+    if (type === 0x2c) {
+      const end = imageEnd(bytes, start);
+      chunks.push(bytes.subarray(start, end));
+      start = end;
+      hasImage = true;
+      continue;
+    }
+    if (type !== 0x21) return malformed();
+    const { keep, end } = gifExtension(bytes, start);
+    if (keep) chunks.push(bytes.subarray(start, end));
+    start = end;
+  }
+  return malformed();
+}
