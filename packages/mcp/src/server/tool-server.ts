@@ -1,3 +1,4 @@
+import { FEDERATED_TOOL_ID_PREFIX } from '../federation/trust.js';
 import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { ToolInputError } from '@jini-ai/core';
 /**
@@ -10,6 +11,7 @@ import { ToolInputError } from '@jini-ai/core';
  * with nominal private fields; default adapters translate those contracts to the real SDK.
  */
 import type { Readable, Writable } from 'node:stream';
+import { isDeepStrictEqual } from 'node:util';
 import { createToolExposure, type ToolDescriptor, type ToolExposurePromotion } from '@jini-ai/core';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
@@ -97,6 +99,8 @@ export interface McpDelegatedToolsOptions extends CreateExecuteDelegatedToolTool
   readonly runId: string;
   /** Resolve these through the authenticated daemon before running a client without refresh. */
   readonly initialTools?: readonly ToolDescriptor[];
+  /** Bound by the run host to authenticated discovery. Supply a full admitted snapshot. */
+  readonly subscribeFederatedDescriptors?: (install: (descriptors: readonly ToolDescriptor[]) => Promise<void>, signal: AbortSignal) => void;
   /** Defaults to F0's 64 tools and 256 KiB of schemas; new entries are skipped at the cap. */
   readonly maxTools?: number;
   readonly maxSchemaBytes?: number;
@@ -352,7 +356,7 @@ function reportStartupPublicationSkips({ skipped, logger }: {
 /**
  * Own only the MCP projection/dispatch index. F0 owns immutable exposure, and the daemon catalog
  * supplies each descriptor; the temporary source below is not another definition catalog.
- * @returns An install-before-notify publisher, or undefined for a static server.
+ * @returns An install-before-notify publisher and a connection-scoped subscription.
  * @throws On invalid exposure limits or an embedding without notification support. A malformed lazy
  * descriptor returns its recorded reason to the caller instead of publishing.
  * @complexity O(n + s) per promotion for n bounded exposed tools and s schema bytes; no daemon I/O.
@@ -360,8 +364,8 @@ function reportStartupPublicationSkips({ skipped, logger }: {
 function createToolPublisher({ index, server, options, ctx, diagnostics }: {
   index: Map<string, McpToolDef>; server: McpServerLike; options: McpDelegatedToolsOptions | undefined; ctx: McpToolContext;
   diagnostics: ReturnType<typeof createCommandDiagnostics>;
-}): McpToolContext['publishTool'] {
-  if (!options) return undefined;
+}) {
+  if (!options) return { context: {}, subscribe: (_signal: AbortSignal) => {} };
   const notify = server.sendToolListChanged?.bind(server);
   if (!notify) throw new Error('delegated publication requires tools/list_changed support');
   const { report, reportIgnoredExample } = diagnostics;
@@ -378,8 +382,12 @@ function createToolPublisher({ index, server, options, ctx, diagnostics }: {
   if (initial.skipped.length > 0) reportStartupPublicationSkips({ skipped: initial.skipped, logger: diagnostics.logger });
   for (const tool of initial.snapshot.tools) index.set(tool.wireName, createTypedDelegatedToolTool({ runId: options.runId, tool }, options));
   descriptors = [];
-  let notificationPending = false;
-  return async ({ descriptor }, _optional = {}) => {
+  const changed = toolListNotifier(notify);
+  let admittedFederatedIds: ReadonlySet<string> | undefined;
+  const changedContracts = new Set<string>();
+  const publishTool: NonNullable<McpToolContext['publishTool']> = async ({ descriptor }, _optional = {}) => {
+    // A describe request may have started before the host withdrew this connection.
+    if (isWithdrawnFederatedTool(descriptor.id, admittedFederatedIds)) return { skipped: 'not-found' };
     if (descriptor.unavailableReason !== undefined) {
       remember({ descriptor, reason: descriptor.unavailableReason });
       return { skipped: 'not-found' };
@@ -389,16 +397,79 @@ function createToolPublisher({ index, server, options, ctx, diagnostics }: {
     reasons.delete(descriptor.id);
     const delta = exposure.promote({ toolIds: [descriptor.id] });
     descriptors = [];
-    for (const tool of delta.snapshot.tools) {
-      if (!index.has(tool.wireName)) index.set(tool.wireName, createTypedDelegatedToolTool({ runId: options.runId, tool }, options));
-    }
-    if (delta.added.length > 0) notificationPending = true;
-    if (notificationPending) {
-      // Clear before awaiting: a concurrent promotion must retain its own unsent notification.
-      notificationPending = false;
-      try { await notify({}); } catch (error) { notificationPending = true; throw error; }
-    }
+    const published = delta.snapshot.tools.find(tool => tool.descriptor.id === descriptor.id);
+    // A lazy describe of another tool must not reinstall withdrawn entries from the pinned snapshot.
+    if (published && !index.has(published.wireName)) {
+      index.set(published.wireName, createTypedDelegatedToolTool({ runId: options.runId, tool: published }, options));
+      await changed(true);
+    } else await changed(false);
     return publicationOutcome({ toolId: descriptor.id, delta });
+  };
+  const install = async (snapshot: readonly ToolDescriptor[]) => {
+    descriptors = snapshot.filter(item => item.id.startsWith(FEDERATED_TOOL_ID_PREFIX))
+      .flatMap(descriptor => startupDescriptor({ descriptor, remember, reportIgnoredExample }));
+    const ids = compatibleFederatedIds({ descriptors, pinned: exposure.getSnapshot({}), changedContracts });
+    const delta = exposure.promote({ toolIds: ids });
+    descriptors = [];
+    for (const id of ids) reasons.delete(id);
+    if (delta.skipped.length) reportStartupPublicationSkips({ skipped: delta.skipped, logger: diagnostics.logger });
+    admittedFederatedIds = new Set(ids);
+    await changed(syncFederatedTools({ index, options, delta, visible: admittedFederatedIds }));
+  };
+  return { context: { publishTool }, subscribe: (signal: AbortSignal) => options.subscribeFederatedDescriptors?.(install, signal) };
+}
+
+// A concrete contract is pinned for the connection. Once it changes, a fresh connection
+// is needed to publish it, even if subsequent refreshes describe the same replacement.
+function compatibleFederatedIds({ descriptors, pinned, changedContracts }: {
+  descriptors: readonly ToolDescriptor[];
+  pinned: ToolExposurePromotion['snapshot'];
+  changedContracts: Set<string>;
+}): string[] {
+  const previous = new Map(pinned.tools.map(tool => [tool.descriptor.id, tool.descriptor]));
+  const ids: string[] = [];
+  for (const descriptor of descriptors) {
+    const prior = previous.get(descriptor.id);
+    if (prior && !isDeepStrictEqual(federatedContract(prior), federatedContract(descriptor))) {
+      changedContracts.add(descriptor.id);
+    }
+    if (!changedContracts.has(descriptor.id)) ids.push(descriptor.id);
+  }
+  return ids;
+}
+
+function federatedContract(descriptor: ToolDescriptor) {
+  const { inputSchema, outputSchema, inputExample, description, readOnly, sideEffects, requiresConfirmation, scheduledSpendApproval } = descriptor;
+  return { inputSchema, outputSchema, inputExample, description, readOnly, sideEffects, requiresConfirmation, scheduledSpendApproval };
+}
+
+function isWithdrawnFederatedTool(id: string, admitted: ReadonlySet<string> | undefined): boolean {
+  return admitted !== undefined && id.startsWith(FEDERATED_TOOL_ID_PREFIX) && !admitted.has(id);
+}
+
+// Wire names and budgets remain pinned for the session. Only visibility changes, and all
+// additions go through the run's normal delegated executor, including its approval checks.
+function syncFederatedTools({ index, options, delta, visible }: {
+  index: Map<string, McpToolDef>; options: McpDelegatedToolsOptions; delta: ToolExposurePromotion; visible: ReadonlySet<string>;
+}): boolean {
+  let changed = false;
+  for (const tool of delta.snapshot.tools) {
+    const { id } = tool.descriptor;
+    if (!id.startsWith(FEDERATED_TOOL_ID_PREFIX) || visible.has(id) === index.has(tool.wireName)) continue;
+    if (visible.has(id)) index.set(tool.wireName, createTypedDelegatedToolTool({ runId: options.runId, tool }, options));
+    else index.delete(tool.wireName);
+    changed = true;
+  }
+  return changed;
+}
+
+function toolListNotifier(notify: NonNullable<McpServerLike['sendToolListChanged']>) {
+  let notificationPending = false;
+  return async (changed: boolean) => {
+    if (!changed && !notificationPending) return;
+    // Clear before awaiting: a concurrent promotion must retain its own unsent notification.
+    notificationPending = false;
+    try { await notify({}); } catch (error) { notificationPending = true; throw error; }
   };
 }
 
@@ -506,8 +577,8 @@ async function connectHost(cfg: HostConfig, { transport, withActivity }: {
 
   const diagnostics = createCommandDiagnostics({ ctx, logger: options.logger });
   reportProjectedExamples(toolIndex, diagnostics.reportIgnoredExample);
-  const publishTool = createToolPublisher({ index: toolIndex, server, options: options.delegatedTools, ctx, diagnostics });
-  ctx = { ...ctx, reportIgnoredExample: diagnostics.reportIgnoredExample, ...(publishTool === undefined ? {} : { publishTool }) };
+  const publisher = createToolPublisher({ index: toolIndex, server, options: options.delegatedTools, ctx, diagnostics });
+  ctx = { ...ctx, reportIgnoredExample: diagnostics.reportIgnoredExample, ...publisher.context };
 
   bindSdkToolHandlers({ server,
     listTools: withActivity(async () => ({ tools: toolsToList({ tools: [...toolIndex.values()] }) })),
@@ -520,6 +591,7 @@ async function connectHost(cfg: HostConfig, { transport, withActivity }: {
     const onclose = transport.onclose;
     const dispose = () => { lifetime.abort(); resultPages?.clear({}); };
     transport.onclose = () => { dispose(); onclose?.(); };
+    publisher.subscribe(lifetime.signal);
     return dispose;
   } catch (error) {
     lifetime.abort();

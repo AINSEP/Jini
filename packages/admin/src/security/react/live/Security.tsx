@@ -120,13 +120,13 @@ export function Security({ tabId, useAdminLocaleHook, useSecurityPermissionsHook
       <Totp translate={key => t({ locale, key })} />
       <RecoveryCodes t={key => t({ locale, key })} />
       <Passkeys translate={key => t({ locale, key })} />
-      <TabBar
+      {tabs.length > 1 && <TabBar
         ariaLabel={t({ locale: locale, key: "Secrets" })}
         tabs={tabs}
         activeId={activeTabId}
         onChange={(nextTabId) => onTabChange({ nextTabId }, {})}
         containerHandle="security-tab-bar"
-      />
+      />}
       {activeTabId === ACCESS_TOKENS_TAB ? <AccessTokens /> : null}
       {activeTabId === "site-key" ? <SiteKey /> : null}
     </div>

@@ -1,0 +1,154 @@
+import type { ChatMessage } from '../../../../core/messages.js';
+import { availableMessageId } from '../../../hooks/available-message-id.js';
+import type { PaneEnvironment, QueuedChatInput } from './chat-pane-state.hooks.js';
+
+/** One opaque snapshot per conversation. A null write deletes the slot. */
+export interface ChatQueueStoragePort {
+  read(input: { conversationId: string }): string | null;
+  write(input: { conversationId: string; value: string | null }): void;
+  /** Optional serialization across clients that share this storage. Invoke apply exactly once under the lock. */
+  update?(input: { conversationId: string; apply: (current: string | null) => string | null }): void | Promise<void>;
+}
+
+/** Opt in per host. Access is lazy because reading localStorage itself can throw. */
+export function createBrowserChatQueueStorage({ prefix = 'chat.queue.v1:' }: { prefix?: string } = {}): ChatQueueStoragePort {
+  const storage: ChatQueueStoragePort = {
+    read({ conversationId }) {
+      // Re-throw access errors so hydration can distinguish blocked storage from an empty slot.
+      return window.localStorage.getItem(prefix + conversationId);
+    },
+    write({ conversationId, value }) {
+      try {
+        if (value === null) window.localStorage.removeItem(prefix + conversationId);
+        else window.localStorage.setItem(prefix + conversationId, value);
+      } catch {
+        // A quota or privacy setting must never prevent an in-memory send.
+      }
+    },
+    update({ conversationId, apply }) {
+      const updateSlot = () => {
+        const key = prefix + conversationId;
+        const current = window.localStorage.getItem(key);
+        writeChangedSlot({ storage, conversationId, current, next: apply(current) });
+      };
+      // Local synchronous operations serialize in one realm; Web Locks extend that to tabs.
+      const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+      if (locks) return locks.request(prefix + conversationId, updateSlot);
+      updateSlot();
+    },
+  };
+  return storage;
+}
+
+function restoredInput(value: unknown, seen: Set<string>): QueuedChatInput[] {
+  if (!value || typeof value !== 'object') return [];
+  const { id, text, names, count } = value as Record<string, unknown>;
+  if (typeof id !== 'string' || !id || seen.has(id) || typeof text !== 'string' || !text.trim()) return [];
+  seen.add(id);
+  // Stored text cannot vouch for its author or grant access to staged files and folders.
+  return [{ id, text, attachments: [], restored: true, needsReattach: fileNames(names),
+    ...redaction(count) }];
+}
+
+function fileNames(names: unknown): string[] {
+  return Array.isArray(names) ? names.filter((name): name is string => typeof name === 'string') : [];
+}
+
+function redaction(count: unknown) {
+  return typeof count === 'number' && Number.isSafeInteger(count) && count > 0
+    ? { secretRedaction: { secretRedacted: true as const, count } } : {};
+}
+
+export function readQueue(storage: ChatQueueStoragePort, conversationId: string): QueuedChatInput[] | null {
+  try {
+    const snapshot: unknown = JSON.parse(storage.read({ conversationId }) ?? '[]');
+    const seen = new Set<string>();
+    return Array.isArray(snapshot) ? snapshot.flatMap(value => restoredInput(value, seen)) : null;
+  } catch {
+    // The pane can still chat in memory. Only a readable slot establishes a write baseline.
+    return null;
+  }
+}
+
+/** Keep storage identity separate when the transcript already owns an imported id. */
+export function reconcileRestoredQueueIds(restored: QueuedChatInput[], messages: readonly ChatMessage[], local: QueuedChatInput[]) {
+  const occupied = new Set([...messages, ...local].map(input => input.id));
+  const reserved = new Set([...occupied, ...restored.map(input => input.id)]);
+  return restored.map(input => {
+    if (!occupied.has(input.id)) return input;
+    const id = availableMessageId(input.id, reserved);
+    reserved.add(id);
+    return { ...input, id, storedId: input.id };
+  });
+}
+
+export function savedQueueId(input: Pick<QueuedChatInput, 'id' | 'storedId'>): string {
+  return input.storedId ?? input.id;
+}
+
+function queueEntry(input: QueuedChatInput, pending: Map<string, string[]>) {
+  return {
+    id: savedQueueId(input), text: input.text, count: input.secretRedaction?.count,
+    names: input.needsReattach ?? [...input.attachments.map(file => file.name),
+      ...(input.folders ?? []).map(folder => folder.split(/[\\/]/).filter(Boolean).at(-1)),
+      ...(pending.get(input.id) ?? [])],
+  };
+}
+
+/** Apply this pane's own additions, changes and removals to the latest snapshot. */
+export function writeQueue(storage: ChatQueueStoragePort, conversationId: string, previous: QueuedChatInput[],
+  inputs: QueuedChatInput[], pending: Map<string, string[]>): void {
+  // Live receipts already belong to the running turn. Restoring one would offer a second send.
+  const before = new Map(previous.filter(input => input.liveMessageId === undefined).map(input => [savedQueueId(input), input]));
+  const after = new Map(inputs.filter(input => input.liveMessageId === undefined).map(input => [savedQueueId(input), input]));
+  const removed = new Set([...before.keys()].filter(id => !after.has(id)));
+  const changed = [...after.values()].filter(input => before.get(savedQueueId(input)) !== input);
+  if (removed.size === 0 && changed.length === 0) return;
+  updateQueueEntries(storage, conversationId, entries => {
+    for (const id of removed) entries.delete(id);
+    for (const input of changed) {
+      const id = savedQueueId(input);
+      // An update to a previously saved row must not resurrect another pane's removal.
+      if (entries.has(id) || !before.has(id)) entries.set(id, queueEntry(input, pending));
+    }
+  });
+}
+
+/** Capture the hydrated scope before awaiting transport so settlement cannot cross storage owners. */
+export function hydratedQueueScope(state: PaneEnvironment['state'], options: PaneEnvironment['options']) {
+  const scope = state.hydratedQueueRef.current;
+  return scope?.id === options.conversationId && scope?.storage === options.queueStorage ? scope : undefined;
+}
+
+/** Acceptance belongs to the dispatch scope even if its pane has switched or unmounted. */
+export function removeStoredQueueIds(storage: ChatQueueStoragePort, conversationId: string, ids: ReadonlySet<string>): void {
+  updateQueueEntries(storage, conversationId, entries => {
+    for (const id of ids) entries.delete(id);
+  });
+}
+
+function updateQueueEntries(storage: ChatQueueStoragePort, conversationId: string, update: (entries: Map<string, unknown>) => void): void {
+  const apply = (current: string | null) => {
+    const saved: unknown = JSON.parse(current ?? '[]');
+    if (!Array.isArray(saved)) return current;
+    const entries = new Map<string, unknown>(saved.filter(entry => typeof entry?.id === 'string').map(entry => [entry.id, entry]));
+    update(entries);
+    return entries.size ? JSON.stringify([...entries.values()]) : null;
+  };
+  try {
+    if (storage.update) {
+      void Promise.resolve(storage.update({ conversationId, apply })).catch(() => undefined);
+      return;
+    }
+    const current = storage.read({ conversationId });
+    writeChangedSlot({ storage, conversationId, current, next: apply(current) });
+  } catch {
+    // Storage remains best effort. Never write a delta over an unreadable snapshot.
+  }
+}
+
+function writeChangedSlot({ storage, conversationId, current, next }: {
+  storage: ChatQueueStoragePort; conversationId: string; current: string | null; next: string | null;
+}): void {
+  if (current !== next) storage.write({ conversationId, value: next });
+}

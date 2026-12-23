@@ -43,7 +43,7 @@ function useEnqueueTurn({ state, controllers, composerState, options, recordAcce
     const accepted: QueuedChatInput[] = inputs ?? [newQueuedInput({ turn, attachments, folders: composer.folders ?? [] }, { origin })];
     const sameConversation = queuedConversationIdRef.current === options.conversationId;
     queuedConversationIdRef.current = options.conversationId;
-    for (const controller of activeUploadsRef.current) {
+    for (const controller of activeUploadsRef.current.keys()) {
       if (!queuedUploadOwnersRef.current.has(controller)) queuedUploadOwnersRef.current.set(controller, accepted.at(-1)!.id);
     }
     recordAcceptedInput({ inputs: accepted });
@@ -117,7 +117,9 @@ function useRetainAcceptedMidRunInput({ options, state, recordAcceptedInput }: P
       liveMessageId: id, deliveryState: 'queued' as const,
     }));
     queuedConversationIdRef.current = options.conversationId;
-    setQueuedInputs(queued => [...queued, ...retained]);
+    // The reservation kept these inputs recoverable through the asynchronous delivery.
+    const replaced = new Set(inputs?.map(input => input.id));
+    setQueuedInputs(queued => [...queued.filter(input => !replaced.has(input.id)), ...retained]);
     recordAcceptedInput({ inputs: retained,
       bubble: { text: turn.text, atEventCount, ...(afterInputId === undefined ? {} : { afterInputId }) } },
     typeof outcome === 'object' ? { receipt: 'accepted' } : {});
@@ -132,26 +134,32 @@ function useFinishMidRunSend({ state, restoreQueuedDraft, retainAcceptedMidRunIn
   }, _optional = {}) {
   const { setTypedAnswerNotice } = state;
   return useCallback((
-    { outcome, inputs, turn, origin, attachments, afterInputId, submittedDraft, atEventCount }: {
+    { outcome, inputs, turn, origin, attachments, afterInputId, submittedDraft, atEventCount, restoreToDraft }: {
       origin: ChatMessageOrigin | undefined;
       outcome: MidRunMessageDelivery; inputs: QueuedChatInput[] | undefined; turn: UserTextRedaction;
-      attachments: ChatAttachment[]; afterInputId: string | undefined; submittedDraft: string; atEventCount: number;
+      attachments: ChatAttachment[]; afterInputId: string | undefined; submittedDraft: string; atEventCount: number; restoreToDraft: (() => void) | undefined;
     }, _options = {},
   ) => {
     if (outcome === 'failed') {
+      if (inputs && !restoreToDraft) throw new Error('Queued turn was not accepted.');
+      restoreToDraft?.();
       restoreQueuedDraft({ inputs, text: turn.text, attachments });
       setTypedAnswerNotice('failed');
       return;
     }
-    if (outcome === 'delivered' || typeof outcome === 'object') {
+    if (isDeliveredMidRun(outcome)) {
       retainAcceptedMidRunInput({ outcome, inputs, turn, origin, attachments, afterInputId, atEventCount });
       clearDeliveredDraft({ inputs, submittedDraft });
-      consumeDeliveredAttachments({ attachments });
+      consumeDeliveredAttachments({ attachments, queued: inputs !== undefined });
       return;
     }
-    enqueueTurn({ turn, origin, attachments, ...(inputs === undefined ? {} : { inputs }) });
+    if (inputs === undefined) enqueueTurn({ turn, origin, attachments });
     clearDeliveredDraft({ inputs, submittedDraft });
   }, [enqueueTurn, retainAcceptedMidRunInput, clearDeliveredDraft, consumeDeliveredAttachments, restoreQueuedDraft]);
+}
+
+function isDeliveredMidRun(outcome: MidRunMessageDelivery): outcome is Extract<MidRunMessageDelivery, 'delivered' | object> {
+  return outcome === 'delivered' || typeof outcome === 'object';
 }
 
 // A failed steer retains its draft so retry cannot silently turn into a new run.
@@ -162,8 +170,8 @@ function useSendIntoRunningTurn({ state, controllers, composerState, finishMidRu
   const { composer, conversation } = controllers;
   const { latestComposerRef } = composerState;
   return useCallback(async (
-    { deliver, runId, turn, inputs, origin, attachments = composer.attachments }: {
-      deliver: DeliverMidRunMessage; runId: string; turn: UserTextRedaction; inputs?: QueuedChatInput[]; origin?: ChatMessageOrigin; attachments?: ChatAttachment[];
+    { deliver, runId, turn, inputs, origin, attachments = composer.attachments, retireFromStorage, restoreToDraft }: {
+      deliver: DeliverMidRunMessage; runId: string; turn: UserTextRedaction; inputs?: QueuedChatInput[]; origin?: ChatMessageOrigin; attachments?: ChatAttachment[]; retireFromStorage?: () => void; restoreToDraft?: () => void;
     },
     _options = {},
   ) => {
@@ -179,9 +187,10 @@ function useSendIntoRunningTurn({ state, controllers, composerState, finishMidRu
       ...(attachments.length ? { attachments } : {}),
     });
     deliveringTypedAnswerRef.current = false;
+    if (isDeliveredMidRun(outcome)) retireFromStorage?.();
     if (!mountedRef.current || generation !== typedAnswerGenerationRef.current) return;
     // The reply may stream before HTTP 202 resolves. Anchor the bubble to send time, not response time.
-    finishMidRunSend({ outcome, inputs, turn, origin, attachments, afterInputId, submittedDraft, atEventCount: priorEvents.length });
+    finishMidRunSend({ outcome, inputs, turn, origin, attachments, afterInputId, submittedDraft, atEventCount: priorEvents.length, restoreToDraft });
   }, [composer, conversation, finishMidRunSend]);
 }
 

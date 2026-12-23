@@ -1467,6 +1467,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/chat/vanilla` | `createVanillaChatController`, `mountVanillaChat`, `VanillaChatControllerArgs`, `VanillaChatState`, `VanillaChatCopy`, `MountVanillaChatArgs` | browser | Tovu |
 | `@jini-ai/chat/vanilla/style.css` | asset | browser | Tovu |
 | `@jini-ai/chat/server/run-finalizer` | `createAssistantRunFinalizer`, `assistantRunFinalizerFor`, `AssistantRunFinalizer`, `AssistantRunFinalizerOptions`, `RunDaemonClient`, `RunDaemonRequest`, `RunFinalizerLedger`, `TranslateRunFrame` | node | unscanned |
+| `@jini-ai/chat/react` | `ChatQueueStoragePort`, `createBrowserChatQueueStorage` (optional serialized updates) | browser | — |
 
 </details>
 
@@ -3169,6 +3170,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/devops/deploy/admin-http/site-update-status` | `siteUpdateStatusRoute`, `SiteUpdateStatusRouteDeps` | universal | Tovu |
 | `@jini-ai/devops/deploy/node` | `createNodeReachabilityPorts`, `ValidatingLookup`, `ReachabilityLookupRequired`, `NodeReachabilityRequired`, `createReachabilityLookup`, `createReachabilityDispatcher` | node | Tovu |
 | `@jini-ai/devops/deploy/react` | `useDeploymentOverview`, `bindStaticSiteTab`, `createStaticSiteTabProps`, `PublishRunResult`, `HistoryTab`, `DeploymentOverviewController`, `DeploymentOverviewArgs`, `StaticSiteTab`, `StaticSiteTabProps`, `StaticSiteTabBinding` | browser | Tovu |
+| `@jini-ai/devops/deploy/react` | `HistoryTabProps`, `HistoryTabRun` | browser | — |
 | `@jini-ai/devops/deploy/react/Deployment` | `Deployment`, `DeploymentProps` | browser | Tovu |
 | `@jini-ai/devops/deploy/react/DockerfileTab` | `DockerfileTab`, `DockerfileTabProps` | browser | — |
 | `@jini-ai/devops/deploy/react/OverviewTab` | `OverviewTab`, `OverviewTabProps` | browser | — |
@@ -4151,13 +4153,15 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/ui/sortable` | `parseSortableOrder`, `applySortableCommand`, `describeSortable`, `SORTABLE_ORDER_VERSION`, `addDefaultIds`, `emptySortableOrder`, `mergeSortableOrder`, `sameGroups`, `toSortableOrder`, `SortableGroupOrder`, `SortableLayout`, `SortableOrder`, `SortableCommandError`, `itemGroupCommands`, `parseSortableHandle`, `sortableHandle`, `stepSortableCommand`, `SortableCommand`, `SortablePosition`, `SortableTarget`, `dropCommand`, `previewItemMove` | universal | Jenzi |
 | `@jini-ai/ui/sortable/react` | `SortableGroups`, `SortableGroup`, `SortableItem`, `useSortableOrder`, `SortableGroupsProps`, `SortableGroupProps`, `SortableItemProps`, `RowKeyboardSensor`, `RowMouseSensor`, `RowTouchSensor`, `useSortableSensors`, `createSortableCollision`, `sortableKeyboardCoordinates`, `SORTABLE_TRANSLATION_KEYS`, `englishTranslate`, `SortableTranslate`, `SortableOrderController`, `SortableOrderPort`, `UseSortableOrderOptions` | browser | Jenzi |
 | `@jini-ai/ui/sortable/style.css` | stylesheet | browser | Jenzi |
-| `@jini-ai/ui/styles/*` | `variables.css`, `admin.css`, `header-actions-menu.css`, `command-palette.css` | browser | — |
+| `@jini-ai/ui/styles/*` | `variables.css`, `admin.css`, `header-actions-menu.css`, `command-palette.css`, `code-editor.css` | browser | — |
 | `@jini-ai/ui/tab-strip` | `TabBar`, `useTabBarKeyboard`, `useScrollableTabStrip`, `TabStripDropEdge`, `TabStripDragTarget`, `TabStripTab`, `TabStripReorderTiming`, `TabStripElementRect`, `TAB_STRIP_DRAG_HAPTIC_MS`, `TAB_STRIP_DROP_HAPTIC_MS`, `TAB_STRIP_ITEM_ID_ATTRIBUTE`, `dropEdgeFromPointerX`, `coercePinnedDropTarget`, `reorderTabIds`, `arraysEqual`, `dragTargetKey`, `findNearestDropTarget`, `pinnedTabIdSet`, `isTabDraggable`, `isTabClosable`, `TabStripHapticsPort`, `noopTabStripHaptics`, `createBrowserTabStripHaptics`, `useTabStripDragReorder`, `UseTabStripDragReorderOptions`, `UseTabStripDragReorderResult`, `TabStripItemDragProps`, `TabStripItem`, `TabStripItemProps`, `TabStrip`, `TabStripProps`, `TabBarProps`, `TabKeyOptions`, `TabBarTab`, `resolveTabBarKeyTarget`, `resolveTabBarTabIndex`, `tabHandleProps`, `tabOverflow`, `revealActiveTab`, `rovingTabIndex`, `nextTabListIndex`, `navigateTabList` | browser | Tovu, OM, DIFM, Jenzi, Sanaa |
 | `@jini-ai/ui/tabbed-dialog.css` | stylesheet | browser | Tovu, Jenzi |
 | `@jini-ai/ui/theme` | `AdminTheme`, `defaultAdminTheme`, `applyAdminTheme`, `resolveColorScheme`, `AdminThemeColors`, `AdminThemeTarget`, `AdminThemeDocument`, `ColorScheme`, `ColorSchemePreference`, `MatchMediaPort`, `ThemeGalleryPicker`, `ThemeGalleryPickerProps`, `ThemeGalleryItem`, `PLUGIN_UI_LAYERS`, `PLUGIN_UI_LAYER_ORDER`, `PluginUiLayer` | browser | Tovu, OM, DIFM, Jenzi, Sanaa |
 | `@jini-ai/ui/visible-interval` | `startVisibleInterval`, `VisibilitySource`, `IntervalTimers` | universal | Tovu, OM |
 | `@jini-ai/ui/zoom` | `resolveZoomTarget`, `readStoredZoom`, `applyStoredZoom`, `ZoomableGuest`, `ZoomBridge`, `ZoomStorage`, `windowZoomStorage`, `ZoomTarget`, `nextZoomLevel`, `writeStoredZoom`, `applyZoomCommand`, `UseZoom`, `useZoom` | browser | Tovu |
-| `@jini-ai/ui/file-diff` | `fileDiff`, `DiffRow`, `FileDiffResult` | universal | unscanned |
+| `@jini-ai/ui/code-editor` | `CodeEditor`, `CodeEditorProps` | browser | — |
+| `@jini-ai/ui/file-diff` | `fileDiff`, `DiffRow`, `FileDiffResult`, `FileDiffOptions`, `FoldedDiffRun` | universal | unscanned |
+| `@jini-ai/ui` | `useRunCompletionNotifications` | browser | — |
 
 </details>
 
