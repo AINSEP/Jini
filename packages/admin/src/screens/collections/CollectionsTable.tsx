@@ -119,18 +119,20 @@ function renderCollectionMenu(
     Pick<CollectionsTableProps, "t" | "setEditingFieldsFor" | "setPendingLifecycle" | "runLifecycle" | "locale"
     | "rowHandles" | "contentTypeMenuItems"> & { ct: AdminContentType; index: number },
 ) {
+  const items = contentTypeMenuItems(
+    { contentType: ct, handlers: {
+      onEditFields: setEditingFieldsFor,
+      onDeprecate: ({ contentType }, _optional = {}) => setPendingLifecycle({ op: "deprecate", contentType }),
+      onReactivate: ({ contentType }, _optional = {}) => void runLifecycle(contentType, "reactivate"),
+      onTombstone: ({ contentType }, _optional = {}) => setPendingLifecycle({ op: "tombstone", contentType }),
+    }, locale },
+  );
+  if (items.length === 0) return null;
   return (
     <RowMenu
       triggerLabel={t({ key: 'Actions for content type "{label}"' }).replace("{label}", () => ct.label)}
       agentHandle={`${rowHandles[index]}-menu`}
-      items={contentTypeMenuItems(
-        { contentType: ct, handlers: {
-          onEditFields: setEditingFieldsFor,
-          onDeprecate: ({ contentType }, _optional = {}) => setPendingLifecycle({ op: "deprecate", contentType }),
-          onReactivate: ({ contentType }, _optional = {}) => void runLifecycle(contentType, "reactivate"),
-          onTombstone: ({ contentType }, _optional = {}) => setPendingLifecycle({ op: "tombstone", contentType }),
-        }, locale },
-      )}
+      items={items}
     />
   );
 }

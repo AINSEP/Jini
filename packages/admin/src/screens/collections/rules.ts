@@ -339,6 +339,8 @@ export function contentTypeMenuItems(
   _optional = {},
 ): RowMenuItem[] {
   const t = ({ key }: { key: string }, _optional = {}): string => kit.translate({ locale: locale, key: key });
+  // A deleted (tombstoned) type accepts no further change, so it gets no actions at all.
+  if (contentType.status === "tombstone") return [];
   const items: RowMenuItem[] = [
     { key: "edit-fields", label: t({ key: "Edit fields" }), onSelect: () => handlers.onEditFields(contentType) },
   ];
@@ -348,14 +350,12 @@ export function contentTypeMenuItems(
   if (contentType.status === "deprecated") {
     items.push({ key: "reactivate", label: t({ key: "Reactivate" }), onSelect: () => handlers.onReactivate({ contentType }) });
   }
-  if (contentType.status !== "tombstone") {
-    items.push({
-      key: "tombstone",
-      label: t({ key: "Delete" }),
-      destructive: true,
-      onSelect: () => handlers.onTombstone({ contentType }),
-    });
-  }
+  items.push({
+    key: "tombstone",
+    label: t({ key: "Delete" }),
+    destructive: true,
+    onSelect: () => handlers.onTombstone({ contentType }),
+  });
   return items;
 }
 
