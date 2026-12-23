@@ -228,27 +228,8 @@ function firstUnconnectedProviderId(rows: readonly SourceControlCredentialRowSta
  * reader's own manual expand/collapse clicks survive re-renders of sibling rows — typing a token
  * into THIS row does not fight the accordion state of another.
  *
- * ## Seam for the not-yet-built "reuse the publish token" affordance
- *
- * 2026-08-16 owner decision: when a not-yet-connected row's provider already has a matching
- * Deployment publish credential saved (checked directly against the database this session — e.g.
- * `publish_credential_sets` already has a static-hosting provider row for a workspace whose
- * `source_control_credential_sets` is empty), this row should offer a one-click "reuse that
- * credential" path instead of asking the operator to paste the same token twice. NOT built here —
- * it needs a server-side read across both credential stores plus a decrypt-and-reseal from one
- * sealed store into the other, both squarely outside this feature's fence (`lib/api.ts` wire types,
- * `src/**`). Dispatched separately.
- *
- * The affordance's insertion point, once that data exists: directly below {@link
- * SourceControlRowSummary}, ABOVE {@link SourceControlCredentialFields} — same "settled fact first,
- * fields second" order the connected summary already establishes, so a reader sees "a hosting provider
- * credential already exists" before being asked to type a new token into the fields underneath. It
- * needs to read, per provider, from the controller: whether a matching publish credential exists,
- * and when it was saved (same shape `AdminSourceControlCredentialSummary.updatedAt` already carries
- * for THIS store's own rows) — `SourceControlCredentialsController`/`useSourceControlCredentialsHook`
- * (`hooks/use-source-control-credentials.hooks.ts`) has neither field today; adding them is that
- * follow-up's job, not this pass's. No placeholder button renders here in the meantime — an inert
- * "Reuse token" control pointing at nothing would be a worse defect than the wait.
+ * Reuse sits above the manual fields so the existing credential is discoverable before typing.
+ * The host performs the transfer on the server and returns only updated row state.
  */
 function SourceControlProviderRow({
   row,
@@ -277,12 +258,27 @@ function SourceControlProviderRow({
       <SourceControlRowSummary row={row} t={translate} viewerTimeZone={props.viewerTimeZone} CredentialHint={props.CredentialHint} kit={props.kit} lineIcon={props.lineIcon} />
       {/* An unlisted host (plugin off or missing) takes no new token; Access tokens can remove it. */}
       {info.listed ? (
-        <SourceControlCredentialFields row={row} controller={controller} t={translate} kit={props.kit} lineIcon={props.lineIcon} fieldHelpText={props.fieldHelpText} fieldNameHandleSegment={props.fieldNameHandleSegment} copy={props.copy} />
+        <>
+          <ReusePublishToken row={row} reuse={controller.reuse} t={translate} />
+          <SourceControlCredentialFields row={row} controller={controller} t={translate} kit={props.kit} lineIcon={props.lineIcon} fieldHelpText={props.fieldHelpText} fieldNameHandleSegment={props.fieldNameHandleSegment} copy={props.copy} />
+        </>
       ) : (
         <p className="field-hint">{translate("Its plugin is off or missing. Remove this token on the Access tokens page.")}</p>
       )}
     </details>
   );
+}
+
+function ReusePublishToken({ row, reuse, t }: {
+  row: SourceControlCredentialRowState;
+  reuse: SourceControlCredentialsController["reuse"];
+  t: Translate;
+}) {
+  if (!row.reusable || !reuse) return null;
+  return <div className="source-control-action">
+    <button type="button" disabled={row.saving} aria-busy={row.saving}
+      onClick={() => void reuse(row.providerId)}>{t("Use the saved publish token")}</button>
+  </div>;
 }
 
 /**
