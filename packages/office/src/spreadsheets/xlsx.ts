@@ -158,14 +158,20 @@ export async function exportXlsx(
   const names = new Set(sheets.map(({ name }) => name));
   for (const existing of workbook.worksheets) if (!names.has(existing.name)) workbook.removeWorksheet(existing.id);
   for (const sheet of sheets) {
-    const target = workbook.getWorksheet(sheet.name) ?? workbook.addWorksheet(sheet.name);
-    const finish = prepareLayout(grid, target, sheet, Boolean(original));
-    putWorksheet(target, sheet, finish ? [] : formats?.get(sheet.name) ?? []);
-    finish?.();
+    writeSheetLayout(workbook, { sheet, grid, hasOriginal: Boolean(original), formats });
   }
   workbook.calcProperties.fullCalcOnLoad = true;
   const bytes = new Uint8Array(await workbook.xlsx.writeBuffer());
   return bytes;
+}
+
+function writeSheetLayout(workbook: ExcelJS.Workbook, { sheet, grid, hasOriginal, formats }: {
+  sheet: ReturnType<typeof readSheet>; grid: Partial<IWorkbookData>; hasOriginal: boolean; formats: Map<string, NumberFormat[]> | undefined;
+}) {
+  const target = workbook.getWorksheet(sheet.name) ?? workbook.addWorksheet(sheet.name);
+  const finish = prepareLayout(grid, target, sheet, hasOriginal);
+  putWorksheet(target, sheet, finish ? [] : formats?.get(sheet.name) ?? []);
+  finish?.();
 }
 
 async function writeNewWorkbook(sheets: ReturnType<typeof readSheets>, writeXlsx: WorkbookFileProcessor['writeXlsx'], formats?: Map<string, NumberFormat[]>) {
@@ -193,7 +199,7 @@ function putWorksheet(target: ExcelSheet, sheet: ReturnType<typeof readSheet>, f
   for (const source of sheet.cells) putCell(target, source);
   for (const { row, column, pattern } of formats) {
     const cell = target.getCell(row + 1, column + 1);
-    cell.style = { ...cell.style, numFmt: pattern };
+    cell.style = { ...structuredClone(cell.style), numFmt: pattern };
   }
 }
 

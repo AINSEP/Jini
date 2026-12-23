@@ -45,7 +45,7 @@ async function loadWorkbook(
   if (!includeColumns) ignoreNodes.push('cols');
   // Workbook loading preserves sparse rows and names even when archive parts are out of order.
   try {
-    const checked = await preflightXlsxArchive({ bytes, limits, xlsxByteBudget, signal: options.signal });
+    const checked = await preflightXlsxArchive({ bytes, limits, xlsxByteBudget, includeColumns, signal: options.signal });
     await workbook.xlsx.load(Uint8Array.from(checked).buffer, { ignoreNodes });
   } catch (cause) {
     options.signal?.throwIfAborted();

@@ -106,8 +106,16 @@ function ImportButton({ ui, disabled, receive }: { ui: DocumentsUi; disabled: bo
   </>;
 }
 
+function DeckListResults({ ui, decks, error }: { ui: DocumentsUi; decks: DeckSummary[] | undefined; error: string }) {
+  const { useT, EmptyState } = ui;
+  const t = useT();
+  if (!decks) return error ? null : <p role="status">{t('Loading decks…')}</p>;
+  if (!decks.length) return <EmptyState title={t('No decks yet')} hint={t('Create a deck or ask the assistant to outline one.')} />;
+  return <ul>{decks.map(deck => <DeckTile ui={ui} key={deck.id} deck={deck} />)}</ul>;
+}
+
 function DeckList({ ui, useDeckListHook = useDeckList, usePresentationDropHook = usePresentationDrop, bridge }: { bridge: OfficeBridge } & { ui: DocumentsUi; useDeckListHook?: typeof useDeckList; usePresentationDropHook?: typeof usePresentationDrop }) {
-  const { useT, PageHeading, IconButton, EmptyState } = ui;
+  const { useT, PageHeading, IconButton } = ui;
   const t = useT();
   const { value: decks, error, refresh } = useDeckListHook(bridge.decks);
   const { library, importPresentation } = bridge;
@@ -122,8 +130,7 @@ function DeckList({ ui, useDeckListHook = useDeckList, usePresentationDropHook =
     {error && <div><p role="alert">{t(error)}</p><button className="jini-office-button" type="button" onClick={refresh}>{t('Retry')}</button></div>}
     <PresentationDropStatus ui={ui} drop={drop} />
     {library && <ImportedPresentations ui={ui} library={library} />}
-    {decks ? (decks.length ? <ul>{decks.map((deck) => <DeckTile ui={ui} key={deck.id} deck={deck} />)}</ul>
-      : <EmptyState title={t('No decks yet')} hint={t('Create a deck or ask the assistant to outline one.')} />) : !error && <p role="status">{t('Loading decks…')}</p>}
+    <DeckListResults ui={ui} decks={decks} error={error} />
     {creating && <DeckTitleDialog ui={ui} onClose={() => setCreating(false)} onSave={async (title) => {
       const { id, slug } = await ui.createDeck(title);
       location.hash = slidesHash(slug ?? id);

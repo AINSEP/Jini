@@ -8,4 +8,3 @@ export function withinExportLimit(bytes: Uint8Array, format: string, limit = def
   }
   return bytes;
 }
-

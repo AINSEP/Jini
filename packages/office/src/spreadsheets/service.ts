@@ -51,9 +51,15 @@ export function createSheets({ codec, analysis, sheetLimits }: {
     return { sheets: sheets.map(({ name }) => name), sheet: sheet.name,
       table: sheetTable({ sheet, csv: input.format === 'csv' }) };
   };
+  const loadWorkbook = codec.importWorkbook;
+  const importWorkbook: SheetCodec['importWorkbook'] = loadWorkbook && (async input => {
+    const workbook = await loadWorkbook({ ...input, maxGridBytes: input.maxGridBytes ?? limits.gridBytes });
+    for (const sheet of workbook.worksheets) checkWorksheet(limits, sheet);
+    return workbook;
+  });
   return {
     open,
-    ...(codec.importWorkbook && { importWorkbook: codec.importWorkbook }),
+    ...(importWorkbook && { importWorkbook }),
     save,
     inspect: async (input: Selection) => {
       const { table: data, ...source } = await table(input);

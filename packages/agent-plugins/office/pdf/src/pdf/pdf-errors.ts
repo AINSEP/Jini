@@ -21,20 +21,22 @@ function identifier(value: unknown) {
   return typeof value === 'string' && /^[\w:-]{1,128}$/u.test(value) ? value : undefined;
 }
 
-export function describePdfError(error: unknown, fallback: string, documentId?: string) {
-  const details = typeof error === 'object' && error !== null
-    ? error as { code?: unknown; errorId?: unknown; id?: unknown; requestId?: unknown; message?: unknown }
-    : undefined;
-  const raw = typeof details?.message === 'string' ? details.message : '';
-  const parsed = /^(?:Error invoking remote method '[^']+': Error: )?(?:\[([A-Z_]+)\] )?(.*)$/u.exec(raw);
-  const code = identifier(details?.code) ?? parsed?.[1];
-  const id = identifier(details?.errorId ?? details?.requestId ?? details?.id ?? documentId);
-  const reason = parsed?.[2] ?? '';
-  const message = plainMessages.has(reason) ? reason : messages.get(code ?? '') ?? fallback;
-  return [message, code, id].filter(Boolean).join('\n');
+function errorDetails(error: unknown) {
+  const fields = typeof error === 'object' && error !== null ? error as Record<string, unknown> : {};
+  const raw = typeof fields.message === 'string' ? fields.message : '';
+  const [, transportCode, reason = ''] = /^(?:Error invoking remote method '[^']+': Error: )?(?:\[([A-Z_]+)\] )?(.*)$/u.exec(raw) ?? [];
+  const id = [fields.errorId, fields.requestId, fields.id].map(identifier).find(Boolean);
+  return { code: identifier(fields.code) ?? transportCode, id, reason };
 }
 
-export function pdfErrorText(value: string, t: Translate) {
+export function describePdfError(error: unknown, fallback: string, documentId?: string) {
+  const { code, id, reason } = errorDetails(error);
+  const message = plainMessages.has(reason) ? reason : messages.get(code ?? '') ?? fallback;
+  return [message, code, id ?? identifier(documentId)].filter(Boolean).join('\n');
+}
+
+export function pdfErrorText(value: string, t: Translate, diagnostic: (value: string) => string = t) {
+  if (!value.includes('\n')) return diagnostic(value);
   const [message = '', ...details] = value.split('\n');
   return [t(message), ...details].join(' · ');
 }

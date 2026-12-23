@@ -12,7 +12,6 @@ import { usePdfView, type PdfView } from './view-state.js';
 
 type PdfSource = Awaited<ReturnType<PdfBridge['read']>>;
 
-
 function usePdfFile({ bridge, id }: { bridge: PdfBridge; id: string }) {
   const [file, setFile] = useState<PdfSource>();
   const [error, setError] = useState('');
@@ -149,7 +148,7 @@ function PdfDocumentContent(props: DocumentProps & { ui: DocumentsUi }) {
   const notice = file.electronicSigned ? 'Signed copy with flattened fields.' : pdfNotice({ inspection });
   return <>
     {notice && <p className="jini-office-pdf-notice" role="status">{t(notice)}</p>}
-    {edits.status && <p className="jini-office-pdf-notice" role="status">{diagnostic(edits.status, t)}</p>}
+    {edits.status && <p className="jini-office-pdf-notice" role="status">{pdfErrorText(edits.status, t, value => diagnostic(value, t))}</p>}
     <div className="jini-office-pdf-workspace">
       {inspection.kind === 'ok' ? <PdfDocumentViewer {...props} info={inspection.value} />
         : <PdfSheet ui={props.ui} view={props.view} onClose={props.onClose} title={props.title} fileSheet={props.fileSheet}><div className="jini-office-pdf-viewer" /></PdfSheet>}

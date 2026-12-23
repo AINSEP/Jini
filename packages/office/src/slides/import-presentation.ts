@@ -22,7 +22,7 @@ type Theme = Surface & { fonts: { heading?: string; body?: string }; titleStyle?
 type Slide = Surface & { layout?: string; layoutKey?: string; notes: readonly string[] };
 type Picture = { path: string; mime: string; bytes: Uint8Array };
 
-/** Structural contract for an injected PowerPoint reader. Dimensions are in points and boxes in percent. */
+/** structural contract for an injected presentation reader. Dimensions are in points and boxes in percent. */
 export interface PresentationSource {
   size: { width: number; height: number };
   themes: readonly Theme[];
@@ -99,6 +99,11 @@ function parentShape(surface: Surface | undefined, kind: string, index: number) 
   return surface?.shapes.filter(shape => placeholderKind(shape.placeholder) === kind)[index];
 }
 
+function themeText(theme: Theme | undefined, title: boolean) {
+  const font = title ? theme?.fonts.heading : theme?.fonts.body;
+  return { ...(font && { font }), ...(title ? theme?.titleStyle : theme?.bodyStyle) };
+}
+
 function inheritedShape(shape: Shape, theme: Theme | undefined, layout: Layout | undefined, seen: Map<string, number>): Shape {
   const kind = placeholderKind(shape.placeholder);
   if (!kind) return shape;
@@ -106,9 +111,8 @@ function inheritedShape(shape: Shape, theme: Theme | undefined, layout: Layout |
   seen.set(kind, index + 1);
   const master = parentShape(theme, kind, index);
   const parent = parentShape(layout, kind, index);
-  const themeStyle = kind === 'title' ? theme?.titleStyle : theme?.bodyStyle;
-  const font = kind === 'title' ? theme?.fonts.heading : theme?.fonts.body;
-  const style = { ...(font && { font }), ...themeStyle, ...master?.style, ...parent?.style, ...shape.style };
+  const defaults = themeText(theme, kind === 'title');
+  const style = { ...defaults, ...master?.style, ...parent?.style, ...shape.style };
   const align = shape.text.map((_, i) => shape.align?.[i] ?? parent?.align?.[i] ?? master?.align?.[i] ?? null);
   return { ...master, ...parent, ...shape, style, align };
 }
@@ -121,7 +125,12 @@ function templates(source: PresentationSource, slide: Slide) {
   return { theme: source.themes[0], layout: undefined };
 }
 
-type Scene = { image(path: string): string | undefined; omitted: DeckImportCounts; scale: number };
+type Scene = { image(path: string): string | undefined; omitted: DeckImportCounts; scale: number; width: number; height: number };
+
+function slideFrame(body: string, scene: Scene) {
+  const positionCss = position({ x: (100 - scene.width) / 2, y: (100 - scene.height) / 2, width: scene.width, height: scene.height });
+  return '<div style="' + positionCss + '">' + body + '</div>';
+}
 
 function shapePicture(scene: Scene, shape: Shape) {
   if (!shape.image && shape.kind !== 'picture' && shape.fill !== 'picture') return '';
@@ -131,14 +140,14 @@ function shapePicture(scene: Scene, shape: Shape) {
   return '';
 }
 
-function renderShape(scene: Scene, shape: Shape) {
+function renderShape(scene: Scene, shape: Shape, order: number) {
   if (shape.kind === 'chart') { scene.omitted.charts++; return ''; }
   if (shape.kind === 'graphic') { scene.omitted.drawings++; return ''; }
   const img = shapePicture(scene, shape);
   const fill = background(shape.fill);
   const text = shape.text.map((text, index) => paragraph({ text, align: shape.align, index })).join('');
   if (!text && !fill && !img) return '';
-  const css = [shape.box && position(shape.box), fill, textCss(shape.style ?? {}, scene.scale)].filter(Boolean).join(';');
+  const css = [shape.box ? position(shape.box) : 'position:relative', 'z-index:' + order, fill, textCss(shape.style ?? {}, scene.scale)].filter(Boolean).join(';');
   return '<div style="' + css + '">' + img + text + '</div>';
 }
 
@@ -154,8 +163,8 @@ function renderBackground(scene: Scene, surface?: Surface) {
 function renderLayer(scene: Scene, shapes: readonly Shape[]) {
   const positioned: string[] = [];
   const stacked: string[] = [];
-  for (const shape of shapes) {
-    const markup = renderShape(scene, shape);
+  for (const [order, shape] of shapes.entries()) {
+    const markup = renderShape(scene, shape, order + 1);
     if (markup) (shape.box ? positioned : stacked).push(markup);
   }
   return positioned.join('') + (stacked.length ? '<div style="position:absolute;left:5%;top:5%;width:90%">' + stacked.join('') + '</div>' : '');
@@ -167,7 +176,7 @@ function slideContent(scene: Scene, source: PresentationSource, slide: Slide): S
   const seen = new Map<string, number>();
   const templateShapes = [theme, layout].flatMap(surface => surface?.shapes.filter(shape => !shape.placeholder) ?? []);
   const ownShapes = slide.shapes.map(shape => inheritedShape(shape, theme, layout, seen));
-  const html = renderBackground(scene, backing) + renderLayer(scene, [...templateShapes, ...ownShapes]);
+  const html = slideFrame(renderBackground(scene, backing) + renderLayer(scene, [...templateShapes, ...ownShapes]), scene);
   if (html.length > maxSlideHtml) throw new OfficeError('invalid-data', 'An imported slide exceeds the slide size limit.');
   const title = slide.shapes.find(shape => shape.placeholder === 'title')?.text.join(' ').slice(0, 120) ?? '';
   return { layout: 'html', html, title, notes: slide.notes.join('\n').slice(0, 6000), chrome: false, footnote: '', section: '' };
@@ -187,7 +196,9 @@ export function convertPresentation(source: PresentationSource, references: Read
   };
   const { width, height } = source.size;
   const scale = Math.min(slideSize.width / width, slideSize.height / height);
-  const slides = source.slides.map(slide => slideContent({ image, omitted, scale }, source, slide));
+  if (!Number.isFinite(scale) || !(width > 0 && height > 0)) throw new OfficeError('bad-format', 'The presentation has an invalid slide size.');
+  const scene = { image, omitted, scale, width: scale * width / slideSize.width * 100, height: scale * height / slideSize.height * 100 };
+  const slides = source.slides.map(slide => slideContent(scene, source, slide));
   return { slides, omitted, pictures: source.images.filter(({ path }) => used.has(path)) };
 }
 

@@ -23,7 +23,7 @@ const address = (row: number, column: number) => `${columnName(column)}${row + 1
 
 /** Only the top-left cell of a merge shows, and an export fails on content in any other. Clearing such a cell is allowed. */
 function hides({ startRow, endRow, startColumn, endColumn }: MergeRange, { row, column, value, formula }: SheetCell) {
-  if (value === null && !formula) return false;
+  if ((value === null || value === '') && !formula) return false;
   return row >= startRow && row <= endRow && column >= startColumn && column <= endColumn
     && (row !== startRow || column !== startColumn);
 }

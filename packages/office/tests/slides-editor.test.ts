@@ -12,12 +12,12 @@ import { SlideCodeField } from '../src/slides/react/SlideCodeField.js';
 
 const { window } = await vi.hoisted(async () => {
   const { JSDOM: Dom } = await import('jsdom');
-  const dom = new Dom('<!doctype html><body></body>', { url: 'https://example.test/' });
+  const dom = new Dom('<!doctype html><body></body>', { url: 'https://example.test/', pretendToBeVisual: true });
   // React reads the DOM globals when it is first imported.
   for (const name of ['window', 'document', 'navigator', 'location', 'HTMLElement', 'HTMLButtonElement', 'Node', 'Element', 'MutationObserver'] as const) {
     Object.defineProperty(globalThis, name, { value: name === 'window' ? dom.window : dom.window[name], configurable: true, writable: true });
   }
-  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, requestAnimationFrame: dom.window.requestAnimationFrame.bind(dom.window) });
   dom.window.HTMLCanvasElement.prototype.getContext = () => null;
   // jsdom has no modal dialogs.
   dom.window.HTMLDialogElement.prototype.showModal = function showModal() { this.setAttribute('open', ''); };
@@ -716,8 +716,8 @@ it('counts dialog padding in its width, so the full-window presenter fits', asyn
   const style = document.head.appendChild(document.createElement('style'));
   style.textContent = await readFile(new URL('../src/slides/styles.css', import.meta.url), 'utf8');
   try {
-    await render(editor(fakeHost()));
-    await press(button('Present'));
+    const fake = fakeHost();
+    await render(createElement(DeckEditor, { ...fake, id: uuid(1), presentation: { mode: 'presenter', slideId: uuid(100) } }));
     expect(window.getComputedStyle(host.querySelector('dialog')!).boxSizing).toBe('border-box');
   } finally { style.remove(); }
 });

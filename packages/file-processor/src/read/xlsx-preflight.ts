@@ -30,6 +30,14 @@ function inspectRow(ref: string | undefined): void {
   requireWithin({ count: Number(ref), max: maxRow, message: 'An Excel row address exceeds the format row limit.' });
 }
 
+function inspectColumns({ min, max }: Record<string, string>) {
+  const first = Number(min);
+  const last = Number(max);
+  if (!Number.isSafeInteger(first) || !Number.isSafeInteger(last) || first < 1 || first > last || last > maxColumn) {
+    deny('An XLSX worksheet contains invalid column bounds.');
+  }
+}
+
 function mergeSize(ref: string | undefined): number {
   const parts = ref?.split(':');
   if (parts?.length !== 2) deny('An Excel worksheet contains an invalid merged-cell range.');
@@ -54,7 +62,7 @@ function scanXml({ xml, parser, signal }: { xml: string; parser: SaxesParser; si
 type SheetBudget = { cells: number; mergedCells: number };
 
 function scanWorksheet(
-  { xml, budget, signal }: { xml: string; budget: SheetBudget; signal?: AbortSignal | undefined },
+  { xml, budget, signal, includeColumns }: { xml: string; budget: SheetBudget; signal?: AbortSignal | undefined; includeColumns: boolean },
 ): void {
   const parser = new SaxesParser();
   let mergedRanges = 0;
@@ -62,7 +70,7 @@ function scanWorksheet(
     switch (name) {
       case 'col':
         // Column declarations are expanded by the layout reader, even when a sheet is empty.
-        requireWithin({ count: Number(attributes.max), max: 16_384, message: 'An Excel worksheet has a column outside its bounds.' });
+        if (includeColumns) inspectColumns(attributes);
         break;
       case 'row':
         inspectRow(attributes.r);
@@ -114,7 +122,9 @@ function removeDefinedNames({ xml, signal }: { xml: string; signal?: AbortSignal
 
 /** Inspect the verified ZIP before ExcelJS can expand cell and range declarations. */
 export async function preflightXlsxArchive(
-  { bytes, limits, xlsxByteBudget, signal }: { bytes: Uint8Array; limits: FileReadLimits; xlsxByteBudget?: boolean | undefined; signal?: AbortSignal | undefined },
+  { bytes, limits, xlsxByteBudget, signal, includeColumns = false }: {
+    bytes: Uint8Array; limits: FileReadLimits; xlsxByteBudget?: boolean | undefined; signal?: AbortSignal | undefined; includeColumns?: boolean | undefined;
+  },
 ): Promise<Buffer> {
   // Reopen only the verified copy whose entries and expanded byte count the Office guard has bounded.
   const checked = await guardOfficeArchive({ bytes, limits, format: 'xlsx', xlsxByteBudget }, { signal });
@@ -123,7 +133,7 @@ export async function preflightXlsxArchive(
   for (const entry of Object.values(archive.files)) {
     // Match the same worksheet-part path pattern ExcelJS uses, including unusual nested paths.
     if (!entry.dir && /xl\/worksheets\/sheet\d+\.xml/u.test(entry.name)) {
-      scanWorksheet({ xml: await entry.async('string'), budget, signal });
+      scanWorksheet({ xml: await entry.async('string'), budget, signal, includeColumns });
     }
   }
   const workbook = archive.file('xl/workbook.xml');

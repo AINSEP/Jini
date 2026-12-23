@@ -184,7 +184,7 @@ function formatCells(content: WorkbookContent, patch: FormatPatch) {
 export async function patchWorkbook(content: WorkbookContent, patch: SheetPatch, calculate?: (document: SheetDocument) => Promise<SheetDocument>) {
   const next = structuredClone(content);
   if (patch.op === 'sheet.grid') return applyGridChanges(next, patch);
-  if (patch.op === 'sheet.capture') return captureNative(next, patch.grid);
+  if (patch.op === 'sheet.capture') return captureNative(next, patch);
   if (patch.op === 'sheet.format') return formatCells(next, patch);
   if (patch.op === 'sheet.manage_sheet') return manageSheet(next, patch);
   applyPatch(next, patch);
@@ -207,7 +207,8 @@ function applyPatch(next: WorkbookContent, patch: Exclude<SheetPatch, { op: 'she
   }
 }
 
-function captureNative(next: WorkbookContent, grid: string) {
+function captureNative(next: WorkbookContent, { grid, spans }: Extract<SheetPatch, { op: 'sheet.capture' }>) {
+  if (spans?.length) applyGridChanges(next, { op: 'sheet.grid', spans, tabs: [] });
   const previous = next.workbook;
   next.workbook = captureWorkbook(grid, previous.format);
   const oldTabs = new Set(previous.worksheets.map(({ name }) => name));

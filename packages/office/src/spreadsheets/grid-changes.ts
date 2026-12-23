@@ -87,16 +87,21 @@ function readObject<T extends object>(data: string): T {
   throw new OfficeError('invalid-data', 'The spreadsheet change must contain an object.');
 }
 
+function changedCell(previousCell: ICellData | undefined, change: SheetGridChange['cells'][number]) {
+  const { s: previousStyle, ...previous } = previousCell ?? {};
+  const cell: ICellData = change.value === undefined ? previous : change.value === null ? {} : readObject<ICellData>(change.value);
+  const style = change.style === undefined ? previousStyle : change.style === null ? undefined : readObject<IStyleData>(change.style);
+  if (style) cell.s = style;
+  else delete cell.s;
+  return cell;
+}
+
 function applyCells(tab: Tab, cells: SheetGridChange['cells']) {
   const data = (tab.cellData ??= {});
   for (const change of cells) {
     checkCoordinates(change.row, change.column);
     const row = (data[change.row] ??= {});
-    const { s: previousStyle, ...previous } = row[change.column] ?? {};
-    const cell: ICellData = change.value === undefined ? previous : change.value === null ? {} : readObject<ICellData>(change.value);
-    const style = change.style === undefined ? previousStyle : change.style === null ? undefined : readObject<IStyleData>(change.style);
-    if (style) cell.s = style;
-    else delete cell.s;
+    const cell = changedCell(row[change.column], change);
     if (Object.keys(cell).length) row[change.column] = cell;
     else {
       delete row[change.column];

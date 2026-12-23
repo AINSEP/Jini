@@ -26,7 +26,7 @@ export type SheetGridPatch = { op: 'sheet.grid'; spans: SheetGridSpan[]; tabs: S
 
 export type SheetPatch =
   | SheetGridPatch
-  | { op: 'sheet.capture'; grid: string }
+  | { op: 'sheet.capture'; grid: string; spans?: SheetGridSpan[] | undefined }
   | { op: 'sheet.edit'; edits: SheetEdit[] }
   | { op: 'sheet.set_range'; sheet?: string | undefined; range: string; values: Matrix }
   | { op: 'sheet.add_rows'; sheet?: string | undefined; values: Matrix }

@@ -76,6 +76,16 @@ function DeckOverlays({ ui, deck, bridge, presentation, controller }: Pick<Sessi
   </>;
 }
 
+function DeckContent({ ui, deck, write, controller, children, notices }: Pick<SessionProps, 'ui' | 'deck' | 'write' | 'children'> & {
+  controller: ReturnType<typeof useDeckController>; notices: ReactNode;
+}) {
+  const panels = controller.renaming !== undefined || controller.tool === 'style';
+  return <div className="jini-office-slide-session" data-forms={panels || undefined}>
+    <div className="jini-office-slide-session-content">{withNotices(children === undefined ? defaultLayout : children, notices)}</div>
+    {panels && <DeckForms ui={ui} deck={deck} write={write} controller={controller} />}
+  </div>;
+}
+
 function DeckSession({ ui, deck, bridge, write, presentation, onRequestDelete, children, headingLevel, useDeckControllerHook = useDeckController,
   useSlideDropHook = useSlideDrop, useEditorFullscreenHook = ui.useFullscreen ?? useEditorFullscreen }: SessionProps) {
   // The slides root also holds the drag preview, so it goes full screen when there is one around the editor.
@@ -89,15 +99,11 @@ function DeckSession({ ui, deck, bridge, write, presentation, onRequestDelete, c
     ui, bridge, write, run, openTool, onRequestDelete, deleteDeck: bridge.deleteDeck, presenting: Boolean(presentation), headingLevel,
   };
   const notices = <DeckNotices ui={ui} action={action} droppable={Boolean(library)} over={drop.over} />;
-  const panels = controller.renaming !== undefined || controller.tool === 'style';
   return <DeckContext.Provider value={{ editor, internals }}>
     <section className="jini-office-slides-editor" ref={root} tabIndex={-1} data-fullscreen={fullscreen ? 'true' : undefined}
       data-fullscreen-fallback={fullscreen && fallback ? '' : undefined}
       {...drop.handlers}>
-      <div className="jini-office-slide-session" data-forms={panels || undefined}>
-        <div className="jini-office-slide-session-content">{withNotices(children === undefined ? defaultLayout : children, notices)}</div>
-        {panels && <DeckForms ui={ui} deck={deck} write={write} controller={controller} />}
-      </div>
+      <DeckContent ui={ui} deck={deck} write={write} controller={controller} notices={notices}>{children}</DeckContent>
       <DeckOverlays ui={ui} deck={deck} bridge={bridge} presentation={presentation} controller={controller} />
     </section>
   </DeckContext.Provider>;

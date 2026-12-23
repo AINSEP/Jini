@@ -34,7 +34,7 @@ it('converts editable text, inherits nth placeholders, layers pictures and count
   expect(slides[0]).toMatchObject({ title: '<Deck>', notes: 'Notes', layout: 'html', chrome: false });
   const html = (slides[0] as Extract<typeof slides[number], { layout: 'html' }>).html;
   expect(html).toContain('linear-gradient(90deg,#112233,#445566)');
-  expect(html).toContain('left:10%;top:20%;width:80%;height:40%;overflow:hidden;color:#abcdef;font-size:24px;font-weight:bold;font-family:Serif');
+  expect(html).toContain('left:10%;top:20%;width:80%;height:40%;overflow:hidden;z-index:3;color:#abcdef;font-size:24px;font-weight:bold;font-family:Serif');
   expect(html).toContain('left:20%;top:60%');
   expect(html).toContain('&#60;Deck&#62;');
   expect(html).toContain('R&#38;D');

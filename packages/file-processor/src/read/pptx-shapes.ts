@@ -192,6 +192,11 @@ function imageOf({ element, part }: { element: XmlElement | undefined; part: Ppt
 
 type Scene = { readonly part: PptxPart; readonly size: Size; readonly palette: Palette };
 
+function shapeStyles(style: PptxTextStyle | undefined, fill: string | undefined, image: string | undefined) {
+  const pictureFill = fill ?? (image && 'picture');
+  return { ...(pictureFill && { fill: pictureFill }), ...(style && { style }), ...(image && { image }) };
+}
+
 function readShape({ shape, box }: Placed, { part, size, palette }: Scene): PptxShape {
   const placeholder = placeholderOf(shape);
   const properties = childAt({ element: shape, path: ['spPr'] });
@@ -201,7 +206,7 @@ function readShape({ shape, box }: Placed, { part, size, palette }: Scene): Pptx
     ?? descendants({ element: shape, name: 'rPr' })[0] });
   const image = imageOf({ element: shape.name === 'pic' ? shape : properties, part });
   return { kind: kindOf(shape), text: shapeText(shape), ...textAlign(shape), ...(placeholder && { placeholder }), ...(box && { box: percentBox({ box, size }) }),
-    ...((fill || image) && { fill: fill ?? 'picture' }), ...(style && { style }), ...(image && { image }) };
+    ...shapeStyles(style, fill, image) };
 }
 
 /** Read what a slide, layout or master draws, from back to front. */

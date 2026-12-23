@@ -36,6 +36,10 @@ function assertSlideLimit(count: number, previous: number, limit = Infinity) {
   }
 }
 
+function staleDelete() {
+  return new OfficeError('stale-delete-revision', 'This deck changed. Load the latest revision before deleting it.');
+}
+
 function staleDeck() {
   return new OfficeError('stale-revision', 'This deck changed. Load the latest revision before applying your edit.');
 }
@@ -173,12 +177,11 @@ export function createDeckStore({ storage, changed, newId, sanitizer, workspaceI
     // Legacy persistence adapters can still open and edit decks without supporting deletion.
     if (!storage.delete && !trash) throw new OfficeError('missing-capability', 'This deck store does not support deletion.');
     const record = read({ id: deckId });
+    if (record.revision !== expectedRevision) throw staleDelete();
     const id = record.id ?? deckId;
     // The chosen adapter must compare and move or delete atomically if another writer edits the deck.
     const deleted = trash ? trash({ deckId: id, workspaceId, expectedRevision }) : storage.delete!({ id, revision: expectedRevision });
-    if (!deleted) {
-      throw new OfficeError('stale-delete-revision', 'This deck changed. Load the latest revision before deleting it.');
-    }
+    if (!deleted) throw staleDelete();
     changed();
   }
   return { list: storage.list, get, create, validateCreate, edit, deleteDeck, get workspaceId() { return workspaceId; } };

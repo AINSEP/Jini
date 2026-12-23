@@ -1,6 +1,5 @@
 import type { Cell, Style, Workbook, Worksheet } from 'exceljs';
 import type { ICellData, IRange, IStyleData, IWorkbookData, IWorksheetData } from '@univerjs/core';
-import { OfficeError } from '../core/errors.js';
 import { checkCoordinates } from './limits.js';
 import { assertVisible, nonOverlappingMerges } from './merges.js';
 import type { Worksheet as Sheet } from './ports.js';
@@ -122,18 +121,20 @@ function readOrigin(custom: unknown): Origin | undefined {
   return custom as Origin;
 }
 
+function styleAtOrigin(grid: Grid, sheet: Worksheet, [row, column, residualId]: Origin) {
+  checkCoordinates(row, column);
+  const original = sheet.findCell(row + 1, column + 1);
+  if (original) return remainingStyle(original.style);
+  return (grid.custom?.xlsxResidual as Array<Partial<Style>> | undefined)?.[residualId] ?? {};
+}
+
 function originalStyles(grid: Grid, tab: Tab, sheet: Worksheet) {
   const styles = new Map<string, Partial<Style>>();
   for (const cells of Object.values(tab.cellData ?? {})) {
     for (const cell of Object.values(cells as Record<string, ICellData | undefined>)) {
       const origin = readOrigin(cell?.custom?.xlsx);
       if (!origin) continue;
-      const [row, column, residualId] = origin;
-      checkCoordinates(row, column);
-      const key = row + ':' + column;
-      const original = sheet.findCell(row + 1, column + 1);
-      const fallback = (grid.custom?.xlsxResidual as Array<Partial<Style>> | undefined)?.[residualId];
-      styles.set(key, original ? remainingStyle(original.style) : fallback ?? {});
+      styles.set(origin[0] + ':' + origin[1], styleAtOrigin(grid, sheet, origin));
     }
   }
   return styles;
@@ -181,16 +182,22 @@ function applySizes(tab: Tab, sheet: Worksheet) {
   }
 }
 
+function restoredStyle(grid: Grid, cell: ICellData, origins: ReturnType<typeof originalStyles>) {
+  const style = typeof cell.s === 'string' ? grid.styles?.[cell.s] : cell.s;
+  const origin = readOrigin(cell.custom?.xlsx);
+  if (!style && !origin) return undefined;
+  const residual = origin && origins.get(origin[0] + ':' + origin[1]);
+  return fromGridStyle({ grid: style ?? {}, residual: residual ?? {} });
+}
+
 function applyStyles(grid: Grid, tab: Tab, sheet: Worksheet, origins: ReturnType<typeof originalStyles>) {
   for (const [row, cells] of Object.entries(tab.cellData ?? {})) {
     for (const [column, cell] of Object.entries(cells as Record<string, ICellData | undefined>)) {
       if (!cell) continue;
-      const style = typeof cell.s === 'string' ? grid.styles?.[cell.s] : cell.s;
-      const origin = readOrigin(cell.custom?.xlsx);
-      if (!style && !origin) continue;
+      const style = restoredStyle(grid, cell, origins);
+      if (!style) continue;
       checkCoordinates(Number(row), Number(column));
-      const residual = origin && origins.get(origin[0] + ':' + origin[1]);
-      sheet.getCell(Number(row) + 1, Number(column) + 1).style = fromGridStyle({ grid: style ?? {}, residual: residual || {} });
+      sheet.getCell(Number(row) + 1, Number(column) + 1).style = style;
     }
   }
 }

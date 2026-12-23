@@ -32,10 +32,11 @@ The in-memory fixture stores structured-cloneable data and assigns revision 1 at
 ## Slides
 
 Bind one deck store to each workspace. Apply `slidesMigrations` in order with your
-host migration runner, recording each migration ID and running its SQL in a
+host migration runner, recording each migration ID and running each step in a
 transaction. Use the slug migration's `apply(port)` in that transaction to
 support databases that already have a slug column. For hosts without a migration
-runner, use `ensureSchema(port)`.
+runner, use `ensureSchema(port)`. Pass `trash` to delegate revision-checked deck
+removal to the host's active-storage and trash implementation.
 Existing decks, aliases and review markups migrate to workspace `default`.
 
 ```ts
@@ -256,7 +257,7 @@ and a workbook service backed by a host `RevisionedStore`. The browser grid, for
 engine, file codec, and SQL engine are separate subpaths under `spreadsheets`.
 Install the optional peers required for the adapters selected by the host.
 
-- `spreadsheets/xlsx` provides `createNodeSheetCodec` and `encodeWorkbook` for CSV/XLSX. Pass the file processor’s `readXlsx`, `xlsxExporter.write`, and `detectCsvDelimiter` as host bindings.
+- `spreadsheets/xlsx` provides `createNodeSheetCodec` and `encodeWorkbook` for CSV/XLSX. Pass the file processor’s `readXlsx`, `xlsxExporter.write`, and `detectCsvDelimiter` as host bindings. Preserve the original file on duplication if the import fell back to a grid without cell styles. Conditional formatting and data validation remain at their original coordinates after structural edits.
 - `spreadsheets/univer-calc` provides headless formula calculation.
 - `spreadsheets/univer` mounts the selected workbook in a browser.
 - `spreadsheets/sql` defines the engine-neutral `WorkbookSqlEngine` port.

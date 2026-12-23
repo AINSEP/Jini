@@ -14,13 +14,21 @@ function unionKeys(before: object, after: object) {
 }
 
 function cellValue(cell?: ICellData) {
-  const { s, ...value } = cell ?? {};
+  const { s: _style, ...value } = cell ?? {};
   return Object.keys(value).length ? encoding(value) : null;
 }
 
 function cellStyle(grid: Grid, cell?: ICellData) {
   const style = cell?.s;
   return encoding(typeof style === 'string' ? grid.styles?.[style] : style);
+}
+
+function diffCell(before: ICellData | undefined, after: ICellData | undefined, older: Grid, newer: Grid) {
+  const value = cellValue(after);
+  const style = cellStyle(newer, after);
+  const edited = value !== cellValue(before);
+  const formatted = style !== cellStyle(older, before);
+  return edited || formatted ? { ...(edited && { value }), ...(formatted && { style }) } : undefined;
 }
 
 function changedCells(before: Tab, after: Tab, previousGrid: Grid, newGrid: Grid) {
@@ -31,14 +39,8 @@ function changedCells(before: Tab, after: Tab, previousGrid: Grid, newGrid: Grid
     const older = previous[Number(row)] ?? {};
     const newer = current[Number(row)] ?? {};
     for (const column of unionKeys(older, newer)) {
-      const oldCell = older[Number(column)];
-      const nextCell = newer[Number(column)];
-      const value = cellValue(nextCell);
-      const style = cellStyle(newGrid, nextCell);
-      const edited = value !== cellValue(oldCell);
-      const formatted = style !== cellStyle(previousGrid, oldCell);
-      if (edited || formatted) changes.push({ row: Number(row), column: Number(column),
-        ...(edited && { value }), ...(formatted && { style }) });
+      const change = diffCell(older[Number(column)], newer[Number(column)], previousGrid, newGrid);
+      if (change) changes.push({ row: Number(row), column: Number(column), ...change });
     }
   }
   return changes;
@@ -66,12 +68,13 @@ function changedDimensions(before: Tab, after: Tab) {
 }
 
 function tabMeta(tab: Tab) {
-  const { cellData, rowData, columnData, mergeData, rowCount, columnCount, freeze, ...rest } = tab;
+  const { cellData: _cells, rowData: _rows, columnData: _columns, mergeData: _merges,
+    rowCount: _rowCount, columnCount: _columnCount, freeze: _freeze, ...rest } = tab;
   return rest;
 }
 
 function gridMeta(grid: Grid) {
-  const { styles, rev, sheets, ...rest } = grid;
+  const { styles: _styles, rev: _revision, sheets: _sheets, ...rest } = grid;
   return rest;
 }
 
@@ -88,17 +91,24 @@ function tabChanges(before: Tab, after: Tab, older: Grid, newer: Grid): SheetGri
 }
 
 export function diffGrid(before: Grid, after: Grid, spans: SheetGridSpan[]): SheetGridPatch | undefined {
-  if (encoding(gridMeta(before)) !== encoding(gridMeta(after))) return undefined;
   const base = spans.length ? structuredClone(before) : before;
   applyGridSpans(base, spans, before);
+  if (encoding(gridMeta(before)) !== encoding(gridMeta(after))) return undefined;
+  const tabs = diffTabs(base, after);
+  if (tabs) return { op: 'sheet.grid', spans, tabs };
+}
+
+function diffTabs(base: Grid, after: Grid) {
   const tabs: SheetGridChange[] = [];
+  const previousTabs = base.sheets ?? {};
+  const currentTabs = after.sheets ?? {};
   for (const id of after.sheetOrder ?? []) {
-    const previous = base.sheets?.[id];
-    const current = after.sheets?.[id];
+    const previous = previousTabs[id];
+    const current = currentTabs[id];
     if (!previous || !current?.name) return undefined;
     if (encoding(tabMeta(previous)) !== encoding(tabMeta(current))) return undefined;
     const change = tabChanges(previous, current, base, after);
     if (change) tabs.push(change);
   }
-  return { op: 'sheet.grid', spans, tabs };
+  return tabs;
 }

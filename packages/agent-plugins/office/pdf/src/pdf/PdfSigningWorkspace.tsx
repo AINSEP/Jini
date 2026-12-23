@@ -458,6 +458,11 @@ function showSigningError({ view: { state: { panelOpen, panel } }, popup, signin
   return (!panelOpen || !['fields', 'signers', 'sign'].includes(panel)) && !popup && Boolean(signing.error);
 }
 
+function activeSettings({ popup, fields }: Workspace) {
+  const id = popup?.kind === 'edit' ? popup.fieldId : undefined;
+  return fields.find(field => field.id === id);
+}
+
 export function PdfSigningWorkspace({ ui, useSigningWorkspaceHook = useSigningWorkspace, useAppearancesHook = useAppearances, children, form, ...props }: WorkspaceProps & { ui: DocumentsUi; useSigningWorkspaceHook?: typeof useSigningWorkspace | undefined; useAppearancesHook?: typeof useAppearances | undefined }) {
   const { useT } = ui;
   const t = useT();
@@ -469,8 +474,7 @@ export function PdfSigningWorkspace({ ui, useSigningWorkspaceHook = useSigningWo
   useEffect(() => { if (!placing) { setPlacement(undefined); setDragging(false); } }, [placing, setPlacement, setDragging]);
   const summary = signingSummary(ui, workspace);
   const showError = showSigningError(workspace);
-  const settingsId = workspace.popup?.kind === 'edit' && workspace.popup.fieldId;
-  const field = workspace.fields.find(field => field.id === settingsId);
+  const field = activeSettings(workspace);
   return <div className="jini-office-sign-workspace" data-settings={Boolean(field) || undefined}>
     <div>{children(previewPage(ui, workspace, t), {
       summary, content: <SigningPanelContent ui={ui} workspace={workspace} appearances={appearances} form={form} />,

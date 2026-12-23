@@ -46,6 +46,7 @@ const cellStyle = z.strictObject({
 const nativeIndex = z.number().int().min(0);
 const nativeRange = z.strictObject({ startRow: nativeIndex, endRow: nativeIndex, startColumn: nativeIndex, endColumn: nativeIndex });
 const nativeAxis = z.enum(['row', 'column']);
+const nativeSpan = z.strictObject({ sheet: sheetName, action: z.enum(['insert', 'delete']), axis: nativeAxis, from: nativeIndex, to: nativeIndex });
 const nativeCell = z.strictObject({ row: nativeIndex, column: nativeIndex,
   value: z.string().max(6_000_000).nullable().optional(), style: z.string().max(120_000).nullable().optional() });
 const nativeTab = z.strictObject({
@@ -59,8 +60,8 @@ const nativeTab = z.strictObject({
 
 export const sheetPatchSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('sheet.grid'), tabs: z.array(nativeTab),
-    spans: z.array(z.strictObject({ sheet: sheetName, action: z.enum(['insert', 'delete']), axis: nativeAxis, from: nativeIndex, to: nativeIndex })) }),
-  z.strictObject({ op: z.literal('sheet.capture'), grid: z.string().min(2).max(6_000_000) }),
+    spans: z.array(nativeSpan) }),
+  z.strictObject({ op: z.literal('sheet.capture'), grid: z.string().min(2).max(6_000_000), spans: z.array(nativeSpan).optional() }),
   z.strictObject({ op: z.literal('sheet.edit'), edits: z.array(edit) }),
   rangeInput.extend({ op: z.literal('sheet.set_range'), values: rows }),
   z.strictObject({ op: z.literal('sheet.add_rows'), sheet: sheetName.optional(), values: rows }),

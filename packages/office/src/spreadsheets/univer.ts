@@ -128,12 +128,25 @@ function gridCapture(workbook: FWorkbook) {
     change(incremental: boolean) {
       const snapshot = structuredClone(workbook.save());
       const count = spans.length;
-      const delta = incremental ? diffGrid(saved, snapshot, spans.slice(0, count)) : undefined;
-      const patch: SheetPatch = delta ?? { op: 'sheet.capture', grid: JSON.stringify(snapshot) };
+      const pending = incremental ? spans.slice(0, count) : [];
+      const delta = incremental ? diffGrid(saved, snapshot, pending) : undefined;
+      const patch: SheetPatch = delta ?? { op: 'sheet.capture', grid: JSON.stringify(snapshot), ...(pending.length && { spans: pending }) };
       // Keep the baseline until the host acknowledges this exact revision.
       return { patch, accept: () => { saved = snapshot; spans = spans.slice(count); } };
     },
   };
+}
+
+function bindGridChanges(
+  workbook: FWorkbook, univerAPI: ReturnType<typeof createUniver>['univerAPI'], onChange: GridOptions['onChange'],
+  capture?: ReturnType<typeof gridCapture>,
+) {
+  if (!capture) return onChange && univerAPI.addEvent(univerAPI.Event.SheetValueChanged, onChange);
+  return workbook.onCommandExecuted(({ id, type, params }) => {
+    if (!nativeChanges(id, type)) return;
+    capture.record(id, params);
+    onChange?.();
+  });
 }
 
 export function mountSheetGrid({ container, name, document, onChange, onEditing, onSelection, initialSelection, full = false, dark = false, locale = 'en' }: GridOptions) {
@@ -146,13 +159,7 @@ export function mountSheetGrid({ container, name, document, onChange, onEditing,
     const workbook = univerAPI.createWorkbook(restoreWorkbook(document, name));
     restoreSelection(workbook, initialSelection);
     const capture = full ? gridCapture(workbook) : undefined;
-    const changes = full
-      ? workbook.onCommandExecuted(({ id, type, params }) => {
-        if (!nativeChanges(id, type)) return;
-        capture?.record(id, params);
-        onChange?.();
-      })
-      : onChange && univerAPI.addEvent(univerAPI.Event.SheetValueChanged, onChange);
+    const changes = bindGridChanges(workbook, univerAPI, onChange, capture);
     const started = onEditing && univerAPI.addEvent(univerAPI.Event.SheetEditStarted, onEditing);
     const ended = onEditing && univerAPI.addEvent(univerAPI.Event.SheetEditEnded, () => onChange?.());
     const selection = () => {

@@ -49,12 +49,12 @@ export function toGridStyle({ font, fill, alignment = {}, numFmt }: Partial<Styl
 }
 
 function remainingFont(font: Style['font'] = {}) {
-  const { bold, italic, underline, strike, size, name, color, ...rest } = font;
+  const { bold: _bold, italic: _italic, underline: _underline, strike: _strike, size: _size, name: _name, color, ...rest } = font;
   return { ...rest, ...(color && !gridColor(color) && { color: { ...color } }) };
 }
 
 function remainingAlignment(alignment: Partial<Alignment> = {}) {
-  const { horizontal: h, vertical: v, wrapText, ...rest } = alignment;
+  const { horizontal: h, vertical: v, wrapText: _wrap, ...rest } = alignment;
   return { ...rest,
     ...(h && !horizontal.some(value => value === h) && { horizontal: h }),
     ...(v && !vertical.some(value => value === v) && { vertical: v }),
@@ -63,7 +63,7 @@ function remainingAlignment(alignment: Partial<Alignment> = {}) {
 
 /** Keep the properties the grid cannot represent, including on copies without a template. */
 export function remainingStyle(source: Partial<Style>): Partial<Style> {
-  const { numFmt, font, alignment, fill, ...rest } = source;
+  const { numFmt: _numFmt, font, alignment, fill, ...rest } = source;
   const nextFont = remainingFont(font);
   const nextAlignment = remainingAlignment(alignment);
   return {
@@ -88,12 +88,15 @@ function fontFromGrid(style: IStyleData, base?: Style['font']): Style['font'] {
   };
 }
 
-export function fromGridStyle({ grid, residual }: { grid: IStyleData; residual: Partial<Style> }): Partial<Style> {
-  const fgColor = excelColor(grid.bg);
+function excelAlignment(grid: IStyleData, base?: Partial<Alignment>) {
   const h = horizontal[grid.ht ?? 0];
   const v = vertical[grid.vt ?? 0];
-  const alignment = { ...residual.alignment, ...(h && { horizontal: h }), ...(v && { vertical: v }),
-    ...(grid.tb === 3 && { wrapText: true }) };
+  return { ...base, ...(h && { horizontal: h }), ...(v && { vertical: v }), ...(grid.tb === 3 && { wrapText: true }) };
+}
+
+export function fromGridStyle({ grid, residual }: { grid: IStyleData; residual: Partial<Style> }): Partial<Style> {
+  const fgColor = excelColor(grid.bg);
+  const alignment = excelAlignment(grid, residual.alignment);
   const font = fontFromGrid(grid, residual.font);
   // ExcelJS shares imported style objects across cells and with rows and columns.
   return structuredClone({
