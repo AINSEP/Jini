@@ -6,7 +6,7 @@ import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { serializeTraceAccess } from './contract.js';
 import type { AiContentCapture, AiTraceEvent, AiTracePayloadSizes } from '@jini-ai/core/contracts/ai-trace';
 import type { TraceClearRequest, TraceClearResult } from '@jini-ai/core/contracts/observability';
-import type { FatalCrashReporter } from '@jini-ai/core/contracts/observability-module';
+import type { ErrorOrigin, FatalCrashReporter, ObservabilitySignalSink } from '@jini-ai/core/contracts/observability-module';
 import type { OpenSqliteTraceDatabase, ResourceSampleRecord, SqliteTraceDatabase, SqliteTraceTags, SpanEnd, SpanStart, TraceErrorRecord } from './contract.js';
 import { aiTraceStatement, failureStatement, fillRunModel, turnPayloadStatement } from './ai-trace-rows.js';
 import { errorStatement, resourceSampleStatement, spanEndStatement, spanStartStatement } from './observability-rows.js';
@@ -16,6 +16,9 @@ import { clearTrace } from './clear.js';
 import { crashDirectory, removeCrashFiles } from './crash-files.js';
 import { importCrashes, removeCrashRows } from './crash-import.js';
 import { createFatalCrashReporter } from './fatal.js';
+import { reportedErrorFacts } from './error-facts.js';
+import { createSignalSink } from './signal-sink.js';
+import { removeSignalRows } from './signal-tables.js';
 import { createLaunchRecorder, currentLaunchId, label, pruneLaunches, type LaunchOptions, type LaunchRecorder } from './launch.js';
 import { migrate } from './schema.js';
 import { createWriteQueue } from './write-queue.js';
@@ -30,6 +33,8 @@ export interface SqliteTraceStore {
   readonly tags: SqliteTraceTags;
   /** Saves one crash before returning, for a crash handler. Absent for a trace held only in memory. */
   readonly fatal?: FatalCrashReporter;
+  /** Takes job runs, start-up steps, freezes, page paints, samples and run timing. */
+  readonly signals?: ObservabilitySignalSink;
   recordAiTrace(required: { readonly event: AiTraceEvent }): void;
   turnStarted(required: { readonly traceId: string; readonly turnId: string }): void;
   recordSpan(required: SpanStart): void;
@@ -101,6 +106,7 @@ function agePrune(launch: LaunchRecorder | undefined) {
   return async (db: SqliteTraceDatabase, required: { before: number }): Promise<void> => {
     if (launch !== undefined) await pruneLaunches(db, required);
     await removeCrashRows(db, required.before);
+    await removeSignalRows(db, required.before);
   };
 }
 
@@ -205,13 +211,15 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
   /** The application's own folder. A saved crash keeps code locations relative to it, and only file
    * names for code outside it. */
   appRoot?: string | undefined;
+  /** Errors from these origins arrive with no usable code locations, so they group by operation. */
+  minifiedOrigins?: readonly ErrorOrigin[] | undefined;
 }, optional: {
   onFailure?: FailureReporter;
   resourceSampling?: ResourceSamplerOptions;
   failureObservability?: SqliteTraceFailureObservability;
   /** Records this process start and stamps each new row with it. Opens the file straight away. */
   launch?: LaunchOptions | undefined;
-} = {}): SqliteTraceStore {
+} = {}): SqliteTraceStore & { readonly signals: ObservabilitySignalSink } {
   const capture = required.capture ?? 'full';
   const secrets = [...(required.exactSecrets ?? [])];
   const errorText = appliedErrorText({ errorText: required.errorText, capture });
@@ -255,13 +263,25 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     else if (event.kind === 'model_turn') sampler?.turnEnded({ traceId: event.traceId, turnId: event.turnId });
     else if (event.kind === 'run_finished') sampler?.runEnded({ traceId: event.traceId });
   });
-  const writeError = admit(ids.error, input => queue.write(() => errorStatement({ input, settings }), true));
+  const launchId = optional.launch === undefined ? null : currentLaunchId();
+  const signalSettings = { ...settings, launchId };
+  const factSettings = { ...signalSettings, appRoot: required.appRoot, minifiedOrigins: required.minifiedOrigins };
+  const writeError = admit(ids.error, input => {
+    // Read before queueing: the thrown value may change by the time the batch is written.
+    const facts = reportedErrorFacts(input, factSettings);
+    return queue.writeGroup(() => [errorStatement({ input, settings }), ...facts], true);
+  });
   launch?.start(queue.write);
   const fatal = createFatalCrashReporter({
     ...settings, path: required.path, appRoot: required.appRoot, launch: crashLaunch(optional.launch),
   });
+  const signals = createSignalSink({
+    queue, settings: signalSettings, normalize: ids.signal, report,
+    crash: { ...settings, appRoot: required.appRoot, launch: crashLaunch(optional.launch) },
+  });
   return {
     ...(fatal === undefined ? {} : { fatal }),
+    signals,
     capture,
     errorText,
     tags: settings.tags,

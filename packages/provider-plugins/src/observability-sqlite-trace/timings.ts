@@ -113,7 +113,7 @@ function samples({ hasAbandoned }: FileShape, launches: { cte: string; only: str
   )`;
 }
 
-function boundedLimit({ limit, fallback, max }: { limit: number | undefined; fallback: number; max: number }): number {
+export function boundedLimit({ limit, fallback, max }: { limit: number | undefined; fallback: number; max: number }): number {
   if (limit === undefined) return fallback;
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > max) {
     throw new TraceTimingError('sqlite_trace_invalid_timing_query', `Trace timing limit must be a whole number from 1 to ${max}, got ${limit}.`);
@@ -127,7 +127,7 @@ function epoch({ value, name }: { value: number | undefined; name: 'since' | 'un
 }
 
 /** The inclusive start and end of the rows a read covers. */
-function windowOf({ since, until }: TraceTimingFilter, now: () => number = Date.now): [number, number] {
+export function windowOf({ since, until }: TraceTimingFilter, now: () => number = Date.now): [number, number] {
   const start = epoch({ value: since, name: 'since' });
   const end = epoch({ value: until, name: 'until' });
   return [start ?? (end ?? now()) - DEFAULT_WINDOW_MS, end ?? Number.MAX_SAFE_INTEGER];
@@ -143,7 +143,7 @@ function conditions({ kinds, nameContains }: TraceTimingFilter): { sql: string; 
   return { sql: used.length ? `WHERE ${used.map(([sql]) => sql).join(' AND ')}` : '', params: used.map(([, value]) => value) };
 }
 
-type Query = (sql: string, params?: readonly SqlValue[]) => SqliteTraceRow[];
+export type Query = (sql: string, params?: readonly SqlValue[]) => SqliteTraceRow[];
 
 const openWithNodeSqlite: OpenTraceReadConnection = ({ path }) => {
   // Loaded here so that importing the reader's other functions does not load the SQLite module.
@@ -152,7 +152,7 @@ const openWithNodeSqlite: OpenTraceReadConnection = ({ path }) => {
 };
 
 /** Runs `work` on one read snapshot, so a writing app cannot change the data between its queries. */
-async function withTraceFile<T>(
+export async function withTraceFile<T>(
   { path, open = openWithNodeSqlite, beforeRead }: TraceTimingSource, work: (query: Query, shape: FileShape) => T,
 ): Promise<T> {
   await beforeRead?.();

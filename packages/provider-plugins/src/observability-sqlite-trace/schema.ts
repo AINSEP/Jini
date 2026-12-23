@@ -147,6 +147,7 @@ const RETENTION_INDEXES = [
   // Timing reports read one time window, across every tag tuple. Not partial: the column is never
   // null, and SQLite would not use a partial index for a range on it.
   'CREATE INDEX IF NOT EXISTS spans_by_started ON spans (started_at)',
+  'CREATE INDEX IF NOT EXISTS runs_by_started ON runs (started_at)',
 ];
 
 async function ensureSpanTraceIndex(db: SqliteTraceDatabase): Promise<void> {

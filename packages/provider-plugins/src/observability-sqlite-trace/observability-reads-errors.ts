@@ -1,0 +1,102 @@
+/**
+ * @file Errors in groups. An error stored with no facts is grouped by its code and operation. Groups
+ * are built from at most `scanLimit` of the newest errors in the range.
+ */
+import type { ErrorGroupRow, ErrorGroupsQuery, ErrorOrigin, ObservabilityRows } from '@jini-ai/core/contracts/observability-module';
+import type { SqliteTraceRow } from './contract.js';
+import { errorGroup } from './error-facts.js';
+import {
+  all, limitOf, numberOf, ofVersion, oneOf, page, textOf, within, type Condition, type ReadContext,
+} from './observability-read-context.js';
+
+const FACT_COLUMNS = ['group_id', 'grouped_by', 'origin', 'type', 'code', 'file', 'line', 'function_name'];
+
+function factSql({ tables }: ReadContext): { columns: string; join: string } {
+  const present = tables.has('error_facts');
+  return {
+    columns: FACT_COLUMNS.map(column => `${present ? `f.${column}` : 'NULL'} AS fact_${column}`).join(', '),
+    join: present ? `LEFT JOIN error_facts f ON f.app = e.app AND f.scenario = e.scenario
+      AND f."commit" = e."commit" AND f.error_id = e.error_id` : '',
+  };
+}
+
+function ofOrigin({ origins }: ErrorGroupsQuery, { tables }: ReadContext): Condition | undefined {
+  if (origins === undefined) return undefined;
+  return tables.has('error_facts') ? oneOf('f.origin', origins) : { sql: '0', params: [] };
+}
+
+function errorsNewestFirst(context: ReadContext, query: ErrorGroupsQuery): SqliteTraceRow[] {
+  const where = all([
+    within('e.occurred_at', query, context), ofVersion('e.launch_id', query, context), ofOrigin(query, context),
+  ]);
+  const facts = factSql(context);
+  // `errors.code` arrived in the same schema version as `resource_samples`; an older file read before
+  // a newer store has written to it has neither.
+  const code = context.tables.has('resource_samples') ? 'e.code' : 'NULL AS code';
+  const version = context.hasLaunches ? '(SELECT app_version FROM launches l WHERE l.launch_id = e.launch_id)' : 'NULL';
+  return context.query(`SELECT e.operation, ${code}, e.message, e.trace_id, e.occurred_at, ${version} AS app_version, ${facts.columns}
+    FROM errors e ${facts.join} WHERE ${where.sql} ORDER BY e.occurred_at DESC LIMIT ?`,
+  [...where.params, context.scanLimit + 1]);
+}
+
+type Grouping = Pick<ErrorGroupRow, 'groupId' | 'groupedBy' | 'origin' | 'type' | 'code' | 'location'>;
+
+function locationOf(row: SqliteTraceRow): ErrorGroupRow['location'] {
+  const file = textOf(row.fact_file);
+  return file === null ? null : { file, line: numberOf(row.fact_line), functionName: textOf(row.fact_function_name) };
+}
+
+function storedGrouping(row: SqliteTraceRow): Grouping {
+  return {
+    groupId: String(row.fact_group_id), groupedBy: row.fact_grouped_by === 'location' ? 'location' : 'operation',
+    origin: textOf(row.fact_origin) as ErrorOrigin | null, type: String(row.fact_type),
+    code: textOf(row.fact_code), location: locationOf(row),
+  };
+}
+
+function groupingOf(row: SqliteTraceRow): Grouping {
+  if (textOf(row.fact_group_id) !== null) return storedGrouping(row);
+  const group = errorGroup({ type: null, code: textOf(row.code), operation: String(row.operation), locations: [] });
+  return { ...group, origin: null };
+}
+
+interface Group {
+  readonly grouping: Grouping;
+  /** The newest error of the group, which the rows arrive with first. */
+  readonly newest: SqliteTraceRow;
+  count: number;
+  firstSeenAt: number;
+  lastTraceId: string | null;
+  readonly versions: Map<string | null, number>;
+}
+
+function addTo(groups: Map<string, Group>, row: SqliteTraceRow): void {
+  const grouping = groupingOf(row);
+  const group = groups.get(grouping.groupId)
+    ?? { grouping, newest: row, count: 0, firstSeenAt: 0, lastTraceId: null, versions: new Map() };
+  const version = textOf(row.app_version);
+  group.count += 1;
+  group.firstSeenAt = Number(row.occurred_at);
+  group.lastTraceId ??= textOf(row.trace_id);
+  group.versions.set(version, (group.versions.get(version) ?? 0) + 1);
+  groups.set(grouping.groupId, group);
+}
+
+function groupRow({ grouping, newest, versions, ...counts }: Group): ErrorGroupRow {
+  return {
+    ...grouping, ...counts,
+    message: textOf(newest.message),
+    lastSeenAt: Number(newest.occurred_at),
+    versions: [...versions].map(([appVersion, count]) => ({ appVersion, count })),
+  };
+}
+
+export function readErrorGroups(context: ReadContext, query: ErrorGroupsQuery): ObservabilityRows<ErrorGroupRow> {
+  const limit = limitOf(query, 50, 500);
+  const errors = errorsNewestFirst(context, query);
+  const groups = new Map<string, Group>();
+  for (const row of errors.slice(0, context.scanLimit)) addTo(groups, row);
+  // Insertion order is newest first, by each group's newest error.
+  const result = page([...groups.values()].map(groupRow), limit);
+  return { rows: result.rows, truncated: result.truncated || errors.length > context.scanLimit };
+}

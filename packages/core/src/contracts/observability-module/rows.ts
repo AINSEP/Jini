@@ -102,7 +102,7 @@ export interface JobTotals {
   /** The backlog as it is now, including jobs from before the query's range. */
   readonly queued: number;
   readonly running: number;
-  /** Those of the two above that are stuck. `null` when the query gave no `stuckAfterMs`. */
+  /** Those of the two above that are stuck. `null` when the store has no way to tell. */
   readonly stuck: number | null;
   readonly oldestQueuedAt: number | null;
   /** Ended inside the query's range. */

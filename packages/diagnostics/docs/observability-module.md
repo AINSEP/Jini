@@ -1,7 +1,8 @@
 # One observability module: proposed layout
 
-Status: proposal. The types are in `@jini-ai/core/contracts/observability-module`. No code has moved,
-and no function named in the example below has been written.
+Status: being built. The types are in `@jini-ai/core/contracts/observability-module`, and the local trace
+store keeps the new records and answers the new reads. No code has moved, there is no exporter or page, and
+not every function named in the example below has been written.
 
 The aim is that an app adds observability once, from `@jini-ai/diagnostics`, and picks its own tabs,
 time ranges, labels and extra panels.
@@ -267,7 +268,7 @@ address with a user name, password, query string or fragment is refused.
 
 ## Open questions
 
-5. How long may a job wait or run before it is "stuck"? The type takes one limit for all jobs; real use may
-   need one per job type.
+5. Answered: the store has one default limit (15 minutes) and the host may give its own, plus one per job
+   name (`jobStuckLimits`). A read may pass `stuckAfterMs`, which a job name's own limit still overrides.
 6. Should the draft types be published before the first part is built? Once released, changing them can
    break anyone who used them.

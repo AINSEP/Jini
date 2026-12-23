@@ -1,6 +1,7 @@
 import { createHash, createHmac } from 'node:crypto';
 import type { AiTraceEvent, AiTraceRunStarted } from '@jini-ai/core/contracts/ai-trace';
 import type { OperationAttributes } from '@jini-ai/core/contracts/observability';
+import type { ObservabilitySignal } from '@jini-ai/core/contracts/observability-module';
 import type { ResourceSampleRecord, SqliteTraceTags, SpanEnd, SpanStart, TraceErrorRecord } from './contract.js';
 import { isIdentityAttribute, isTracePseudonym, mask } from './redaction.js';
 
@@ -96,12 +97,27 @@ function details(input: TraceErrorRecord['details'], protect: ProtectId): TraceE
   };
 }
 
+/** The ids an observability signal is joined by. */
+function signalIds(input: ObservabilitySignal, protect: ProtectId): ObservabilitySignal {
+  switch (input.kind) {
+    case 'ai_run_timing':
+    case 'ai_run_retry':
+      return { ...input, traceId: protect('traceId', input.traceId), runId: protect('runId', input.runId) };
+    case 'job_run':
+      return { ...input, jobId: protect('jobId', input.jobId),
+        ...(input.traceId == null ? {} : { traceId: protect('traceId', input.traceId) }) };
+    default:
+      return input;
+  }
+}
+
 export function createTraceIdentifiers(settings: { tags: SqliteTraceTags; secrets: readonly string[] }) {
   const protect = protectId(settings);
   return {
     event: (event: AiTraceEvent) => aiEvent(event, protect),
     turn: <T extends { traceId: string; turnId: string }>(input: T) => traceTurn(input, protect),
     sample: (input: ResourceSampleRecord) => sample(input, protect),
+    signal: (input: ObservabilitySignal) => signalIds(input, protect),
     span: (input: SpanStart): SpanStart => ({
       ...input,
       spanId: protect('spanId', input.spanId),

@@ -475,6 +475,27 @@ For an archived `traces.db`, open the file read-only and use
 `readTraceTimeline({ db, by: { incidentId } })` without a tag filter. The
 result contains the stored incident cause.
 
+## Observability records and reads
+
+`store.signals.record(signal)` saves the signals of `@jini-ai/core/contracts/observability-module`: run
+timing and retries, job runs, start-up steps, freezes, page paints, resource samples with processor use, and
+crashes. A store opened with `openDefaultLocalTrace` or `openAppTrace` exposes it as `signals`, and
+`openSqliteTrace` does when the loaded plugin provides it. Like every trace write it never throws into the
+caller: a signal that cannot be saved is reported through `onFailure`.
+
+Each kind has its own table, made with the first signal of that kind, so the file stays at schema version 5
+and a host that sends none gains none. An error report that carries its `origin` or thrown value also gets a
+row of grouping facts: origin, type, code, file, function and group id. The thrown value itself is not stored.
+`minifiedOrigins` groups those origins' errors by operation instead of by file and function.
+
+`timings` on an opened store, or `createTraceObservabilityReader({ path })` from the `reader` entry, reads
+AI runs and totals, error groups, crashes, resource samples and series, freezes, jobs and totals, start-up
+steps and page paints. Every read covers the last 24 hours unless given `since`, returns at most `limit`
+rows with `truncated` set when more exist, and gives `null` for a figure nobody recorded. A job still queued
+or running is returned whatever its age. It is `stuck` after `jobStuckLimits.byName[name]`, else the read's
+`stuckAfterMs`, else `jobStuckLimits.afterMs`, else 15 minutes. Error reads return the masked message; no
+read is an export.
+
 ## Timings
 
 ### Which reader to use

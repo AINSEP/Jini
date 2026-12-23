@@ -277,6 +277,8 @@ function errorReporter({ store, now, mint, scope }: {
       attributes: context.attributes,
       exactSecrets: context.exactSecrets,
       occurredAt: now(),
+      origin: context.origin,
+      thrown: error,
     });
   };
 }

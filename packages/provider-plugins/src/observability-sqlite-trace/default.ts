@@ -6,7 +6,9 @@ import {
   createNoopObservabilityPort, type LocalTraceOpenOptions, type ObservabilityAdapter,
   type TraceClearRequest, type TraceClearResult, type TraceTimingsReader,
 } from '@jini-ai/core/contracts/observability';
-import type { FatalCrashReporter } from '@jini-ai/core/contracts/observability-module';
+import type {
+  ErrorOrigin, FatalCrashReporter, JobStuckLimits, ObservabilityReader, ObservabilitySignalSink,
+} from '@jini-ai/core/contracts/observability-module';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { createSqliteAiTraceSink } from './ai-trace-sink.js';
 import { defaultTraceRetention, readSqliteTraceConfiguration, type SqliteTraceSettings } from './configuration.js';
@@ -16,7 +18,7 @@ import type { LaunchOptions } from './launch.js';
 import { adaptTraceDriver, enableTraceWal } from './node-database.js';
 import { createSqliteTraceObservabilityPort } from './observability-port.js';
 import { createSqliteTraceStore } from './store.js';
-import { createTraceTimingsReader } from './timings.js';
+import { createTraceObservabilityReader } from './observability-reader.js';
 
 type BetterSqliteConnection = Omit<Parameters<typeof adaptTraceDriver>[0], 'inTransaction' | 'prepare'> & {
   readonly inTransaction: boolean;
@@ -47,6 +49,10 @@ export interface DefaultSqliteTraceOptions extends Omit<LocalTraceOpenOptions, '
   appRoot?: string | undefined;
   /** The application's own version. Given, this process start is recorded as a launch. */
   appVersion?: string | undefined;
+  /** Origins whose code is minified with no source map; their errors are grouped by operation. */
+  minifiedOrigins?: readonly ErrorOrigin[] | undefined;
+  /** How long a job may wait, or run, before the reads call it stuck. @default 15 minutes */
+  jobStuckLimits?: JobStuckLimits | undefined;
   /** The folder Windows is installed in, `SystemRoot` in its environment; used to read the computer's model.
    * @default 'C:\\Windows' */
   windowsRoot?: string | undefined;
@@ -62,8 +68,8 @@ export function openDefaultLocalTrace(
 }
 
 /** An option the host left out stays out, so the store keeps its own behaviour. */
-function errorOptions({ errorText, homeDir, appRoot }: DefaultSqliteTraceOptions, settings: SqliteTraceSettings) {
-  return { homeDir, appRoot, ...(errorText === undefined ? {} : { errorText: settings.errorText }) };
+function errorOptions({ errorText, homeDir, appRoot, minifiedOrigins }: DefaultSqliteTraceOptions, settings: SqliteTraceSettings) {
+  return { homeDir, appRoot, minifiedOrigins, ...(errorText === undefined ? {} : { errorText: settings.errorText }) };
 }
 
 function openLocalTrace(
@@ -126,7 +132,8 @@ function openLocalTrace(
       warn(message);
       report(error);
     }, ...(launch === undefined ? {} : { launch }) });
-    const timings = createTraceTimingsReader({
+    const timings = createTraceObservabilityReader({
+      stuck: options.jobStuckLimits,
       path: settings.path,
       // The writer's own library: another one closing the file would drop the writer's locks.
       open: ({ path: tracePath }) => new Database(tracePath, { readonly: true, timeout: 5000 }),
@@ -137,6 +144,7 @@ function openLocalTrace(
       // For a crash handler; see `FatalCrashReporter`.
       ...fatalOf(store),
       timings,
+      signals: store.signals,
       observability: createSqliteTraceObservabilityPort({ store }, { recordDbQueries: settings.recordDbQueries }),
       aiTraceSink: createSqliteAiTraceSink({ store }),
       clear: (request: TraceClearRequest) => store.clear(request),
@@ -166,14 +174,24 @@ export interface AppTrace extends ObservabilityAdapter {
   clear(request?: TraceClearRequest): Promise<TraceClearResult>;
   /** Reads this trace through the writer's own SQLite library; use it rather than a second reader
    * over the file. A trace that is off reads as empty, with `recording: false` on reports. */
-  timings: Required<TraceTimingsReader>;
+  timings: Required<TraceTimingsReader> & ObservabilityReader;
+  /** Records jobs, start-up steps, freezes, page paints, samples and run timing. Absent when the
+   * trace is off. */
+  signals?: ObservabilitySignalSink;
   /** Saves one crash before returning, for a crash handler. Absent when the trace is off. */
   fatal?: FatalCrashReporter;
 }
 
 /** A trace that is off holds nothing. */
-function emptyTimings(): Required<TraceTimingsReader> {
+function emptyTimings(): Required<ObservabilityReader> {
+  const none = async () => ({ rows: [], truncated: false, recording: false });
   return {
+    readAiRuns: none, readAiTotals: none, readErrorGroups: none, readCrashes: none, readResourceSamples: none,
+    readResourceSeries: none, readFreezes: none, readJobs: none, readStartupSteps: none, readPagePaints: none,
+    readJobTotals: async () => ({
+      queued: 0, running: 0, stuck: null, oldestQueuedAt: null,
+      succeeded: 0, failed: 0, canceled: 0, interrupted: 0, recording: false,
+    }),
     readTraceSpans: async () => ({ spans: [], truncated: false }),
     readLaunches: async () => ({ launches: [], truncated: false, recording: false }),
     readTimings: async () => ({ rows: [], truncated: false, recording: false }),
@@ -194,6 +212,7 @@ function appTraceOf(trace: ReturnType<typeof openDefaultLocalTrace>): AppTrace {
     aiTraceSink: trace.aiTraceSink,
     clear: (request = {}) => trace.clear(request),
     timings: trace.timings,
+    signals: trace.signals,
     ...fatalOf(trace),
     // The port contract: dispose never throws. The store has already reported its own failures.
     dispose: async () => { try { await trace.close(); } catch { /* shutdown must go on */ } },

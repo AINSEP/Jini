@@ -8,6 +8,7 @@ import { removeCrashRows } from './crash-import.js';
 import { SqliteTraceFailure } from './failures.js';
 import { clearLaunches, LAUNCH_TABLES } from './launch.js';
 import { reclaim } from './retention.js';
+import { removeSignalRows } from './signal-tables.js';
 
 /** When a row is from, for a partial clear. A row with no time at all counts as old. */
 const ROW_TIMES: Readonly<Record<(typeof LAUNCH_TABLES)[number], string>> = {
@@ -32,6 +33,7 @@ async function removeRows(db: SqliteTraceDatabase, before: number | undefined): 
       : { sql: `DELETE FROM ${table} WHERE ${ROW_TIMES[table]} < ?`, params: [before] });
   }
   removed += await removeCrashRows(db, before);
+  removed += await removeSignalRows(db, before);
   // The dropped-write counter belongs to the history as a whole, so only a full clear resets it.
   if (before === undefined) await db.run({ sql: 'DELETE FROM trace_counters' });
   if (await hasLaunches(db)) await clearLaunches(db, { before, now: Date.now() });

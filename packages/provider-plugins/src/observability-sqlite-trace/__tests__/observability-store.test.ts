@@ -1,0 +1,156 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { ObservabilitySignal } from '@jini-ai/core/contracts/observability-module';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { openAppTrace } from '../default.js';
+import { createTraceObservabilityReader } from '../observability-reader.js';
+import { createSqliteTraceStore } from '../store.js';
+import { openTestTraceDatabase, V1_SCHEMA } from './trace-database.js';
+
+const tags = { app: 'test', scenario: 'unit', commit: 'abc' };
+const NOW = 100_000_000;
+const SIGNAL_TABLES = [
+  'error_facts', 'freezes', 'job_runs', 'page_paints', 'process_samples', 'run_retries', 'run_timings', 'startup_steps',
+];
+
+const job = {
+  kind: 'job_run', at: 1_000, jobId: 'j1', name: 'import', queue: null, state: 'running', attempt: 1,
+  maxAttempts: null, enqueuedAt: 500, startedAt: 1_000, endedAt: null, errorCode: null,
+} as const;
+
+/** One of every kind that has a table of its own. */
+const signals: readonly ObservabilitySignal[] = [
+  job,
+  { kind: 'freeze', at: 1_000, role: 'daemon', operation: null, durationMs: 700 },
+  { kind: 'startup_step', step: 'server', name: 'api', role: 'daemon', startedAt: 1_000, durationMs: 5, outcome: 'ready', errorCode: null },
+  { kind: 'page_paint', at: 1_000, page: '/runs', firstContentMs: 10, largestContentMs: null },
+  { kind: 'resource_sample', at: 1_000, role: 'daemon', pid: 1, rss: 100, heapUsed: 50, external: null, arrayBuffers: null, cpuCores: null },
+  { kind: 'ai_run_timing', traceId: 't1', runId: 'r1', waitedMs: 20, firstReplyMs: null },
+  { kind: 'ai_run_retry', traceId: 't1', runId: 'r1', at: 1_000, attempt: 1, errorCode: null, delayMs: null },
+];
+
+let folder: string;
+let path: string;
+let failures: unknown[];
+let closers: (() => Promise<void>)[];
+
+beforeEach(() => {
+  folder = mkdtempSync(join(tmpdir(), 'trace-observability-'));
+  path = join(folder, 'trace.sqlite');
+  failures = [];
+  closers = [];
+});
+
+afterEach(async () => {
+  for (const close of closers) await close();
+  rmSync(folder, { recursive: true, force: true });
+});
+
+function open() {
+  const store = createSqliteTraceStore(
+    { open: ({ path: file }) => openTestTraceDatabase(file).db, path, tags, errorText: 'redacted' },
+    { onFailure: failure => { failures.push(failure); } },
+  );
+  closers.push(() => store.close({}));
+  const reader = createTraceObservabilityReader({ path, beforeRead: () => store.flush({}), now: () => NOW });
+  return { store, reader };
+}
+
+async function tableNames(): Promise<string[]> {
+  using trace = openTestTraceDatabase(path);
+  const rows = await trace.db.query({ sql: "SELECT name FROM sqlite_master WHERE type = 'table'" });
+  return rows.map(row => String(row.name));
+}
+
+describe('observability records', () => {
+  it('writes no signal table when no signal arrives', async () => {
+    const { store, reader } = open();
+    store.recordError({ errorId: 'e1', operation: 'save', message: 'failed', occurredAt: 1_000 });
+    expect(await reader.readJobs({ since: 0 })).toEqual({ rows: [], truncated: false });
+    expect(await reader.readJobTotals({ since: 0 })).toMatchObject({ queued: 0, running: 0, stuck: null });
+    expect((await tableNames()).filter(name => SIGNAL_TABLES.includes(name))).toEqual([]);
+    expect(failures).toEqual([]);
+  });
+
+  it('reads back each signal and clears every table', async () => {
+    const { store, reader } = open();
+    for (const signal of signals) store.signals.record(signal);
+
+    expect((await reader.readJobs({ since: 0 })).rows).toMatchObject([{ jobId: 'j1', waitedMs: 500, stuck: true }]);
+    expect((await reader.readFreezes({ since: 0 })).rows).toMatchObject([{ durationMs: 700 }]);
+    expect((await reader.readStartupSteps({ since: 0 })).rows).toMatchObject([{ name: 'api', outcome: 'ready' }]);
+    expect((await reader.readPagePaints({ since: 0 })).rows).toMatchObject([{ page: '/runs', largestContentMs: null }]);
+    expect((await reader.readResourceSamples({ since: 0 })).rows).toMatchObject([{ rss: 100, cpuCores: null }]);
+    expect((await reader.readResourceSeries({ since: 0, bucketMs: 1_000 })).rows).toMatchObject([{ samples: 1, rssMax: 100 }]);
+
+    await store.clear({});
+    expect((await reader.readJobs({ since: 0 })).rows).toEqual([]);
+    using trace = openTestTraceDatabase(path);
+    for (const name of SIGNAL_TABLES.filter(name => name !== 'error_facts')) {
+      expect(await trace.db.query({ sql: `SELECT count(*) AS rows FROM ${name}` })).toMatchObject([{ rows: 0 }]);
+    }
+    expect(failures).toEqual([]);
+  });
+
+  it('clears only what is from before the given time', async () => {
+    const { store, reader } = open();
+    store.signals.record({ kind: 'freeze', at: 1_000, role: 'daemon', operation: null, durationMs: 1 });
+    store.signals.record({ kind: 'freeze', at: 5_000, role: 'daemon', operation: null, durationMs: 2 });
+    await store.clear({ before: 2_000 });
+    expect((await reader.readFreezes({ since: 0 })).rows).toMatchObject([{ durationMs: 2 }]);
+  });
+
+  it('prefers a job name limit, then the query, then the store', async () => {
+    const { store } = open();
+    store.signals.record(job);
+    await store.flush({});
+    const stuck = async (limits: { afterMs?: number; byName?: Record<string, number> }, stuckAfterMs?: number) => {
+      const reader = createTraceObservabilityReader({ path, now: () => 11_000, stuck: limits });
+      return (await reader.readJobs({ since: 0, ...(stuckAfterMs === undefined ? {} : { stuckAfterMs }) })).rows[0]?.stuck;
+    };
+    expect(await stuck({ afterMs: 5_000 })).toBe(true);
+    expect(await stuck({ afterMs: 5_000 }, 60_000)).toBe(false);
+    expect(await stuck({ byName: { import: 5_000 } }, 60_000)).toBe(true);
+  });
+
+  it('groups errors and leaves unrecorded run figures null', async () => {
+    const { store, reader } = open();
+    store.recordError({ errorId: 'e1', operation: 'save', message: 'failed', occurredAt: 1_000 });
+    store.recordError({ errorId: 'e2', operation: 'save', message: 'failed again', occurredAt: 2_000 });
+    expect((await reader.readErrorGroups({ since: 0 })).rows).toMatchObject([
+      { count: 2, message: 'failed again', firstSeenAt: 1_000, lastSeenAt: 2_000, origin: null, location: null },
+    ]);
+    using trace = openTestTraceDatabase(path);
+    await trace.db.run({
+      sql: `INSERT INTO runs (app, scenario, "commit", trace_id, started_at) VALUES ('test', 'unit', 'abc', 't1', 1000)`,
+    });
+    expect((await reader.readAiRuns({ since: 0 })).rows).toMatchObject([
+      { agentId: 'unknown', usage: null, waitedMs: null, retries: null, outcome: null },
+    ]);
+    expect((await reader.readAiTotals({ since: 0 })).rows).toMatchObject([{ runs: 1, retries: null, waitedP50Ms: null }]);
+    expect(failures).toEqual([]);
+  });
+
+  it('reads as empty and records nothing when the trace is off', async () => {
+    const trace = openAppTrace({ appName: 'test', dataDir: folder, development: false });
+    expect(trace.signals).toBeUndefined();
+    expect(await trace.timings.readJobs?.()).toEqual({ rows: [], truncated: false, recording: false });
+    expect(await trace.timings.readJobTotals?.()).toMatchObject({ queued: 0, stuck: null, recording: false });
+    await trace.dispose();
+  });
+
+  it('opens a file written by the first schema version', async () => {
+    {
+      using old = openTestTraceDatabase(path);
+      await old.db.exec({ sql: V1_SCHEMA });
+    }
+    const { store, reader } = open();
+    expect((await reader.readResourceSamples({ since: 0 })).rows).toEqual([]);
+    expect((await reader.readErrorGroups({ since: 0 })).rows).toEqual([]);
+
+    store.signals.record(job);
+    expect((await reader.readJobs({ since: 0 })).rows).toMatchObject([{ jobId: 'j1' }]);
+    expect(failures).toEqual([]);
+  });
+});

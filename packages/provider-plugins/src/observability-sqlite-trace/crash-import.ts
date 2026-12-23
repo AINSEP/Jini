@@ -6,6 +6,7 @@ import { rmSync } from 'node:fs';
 import type { SqliteTraceDatabase } from './contract.js';
 import { readWaitingCrashes } from './crash-files.js';
 import type { CrashRecord } from './crash-record.js';
+import { errorFactStatements } from './error-facts.js';
 import { ERROR_KEY, upsert, type Statement } from './statements.js';
 
 const CREATE_CRASHES = `CREATE TABLE IF NOT EXISTS crashes (
@@ -29,7 +30,7 @@ function crashStatement(record: CrashRecord): Statement {
 }
 
 /** A crash whose message is not kept is described by its type and code, or by its reason. */
-function summary({ errorType, errorCode, reason }: CrashRecord): string {
+export function crashSummary({ errorType, errorCode, reason }: Pick<CrashRecord, 'errorType' | 'errorCode' | 'reason'>): string {
   if (errorType === null) return reason === null ? 'process_crash' : `process_crash: ${reason}`;
   return errorCode === null ? errorType : `${errorType} [${errorCode}]`;
 }
@@ -40,7 +41,7 @@ function errorStatement(record: CrashRecord, stamped: boolean): Statement {
     updateWhere: 'errors.synthetic = 1 AND excluded.synthetic = 0', row: {
     synthetic: 0, ...record.tags, error_id: record.crashId, operation: 'process.crash', label: record.role,
     level: 'fatal', code: record.errorCode, trace_id: record.traceId,
-    message: record.message ?? summary(record), stack: record.stack, occurred_at: record.at,
+    message: record.message ?? crashSummary(record), stack: record.stack, occurred_at: record.at,
     launch_id: stamped ? record.launchId ?? undefined : undefined,
   } });
 }
@@ -53,12 +54,18 @@ async function addError(db: SqliteTraceDatabase, record: CrashRecord, stamped: b
   if (queued.length === 0 && stamped && record.launchId === null) {
     await db.run({ sql: `UPDATE errors SET launch_id = NULL WHERE ${ERROR_ROW}`, params: key });
   }
+  for (const statement of errorFactStatements({
+    errorId: record.crashId, origin: null, synthetic: false, occurredAt: record.at, tags: record.tags,
+    launchId: record.launchId,
+    facts: { type: record.errorType, code: record.errorCode, operation: 'process.crash', locations: record.locations },
+  })) await db.run(statement);
 }
 
 /** All in one transaction. The caller holds the connection. Importing a crash again changes nothing. */
 export async function storeCrashes(db: SqliteTraceDatabase, records: readonly CrashRecord[]): Promise<void> {
   await db.transaction({ work: async () => {
     await db.exec({ sql: CREATE_CRASHES });
+    await db.exec({ sql: 'CREATE INDEX IF NOT EXISTS crashes_by_occurred_at ON crashes (occurred_at)' });
     const columns = await db.query({ sql: 'PRAGMA table_info(errors)' });
     const stamped = columns.some(column => column.name === 'launch_id');
     for (const record of records) {

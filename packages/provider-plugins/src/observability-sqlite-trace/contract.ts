@@ -5,6 +5,7 @@
  */
 import type { AiContentCapture, AiTraceEvent } from '@jini-ai/core/contracts/ai-trace';
 import type { OperationAttributes } from '@jini-ai/core/contracts/observability';
+import type { ErrorOrigin } from '@jini-ai/core/contracts/observability-module';
 
 /** One value a `?` placeholder may bind. SQLite represents booleans as integers. */
 export type SqlValue = string | number | bigint | null | Uint8Array;
@@ -83,6 +84,10 @@ export interface TraceErrorRecord {
   readonly attributes?: OperationAttributes | undefined;
   readonly occurredAt: number;
   readonly exactSecrets?: readonly string[] | undefined;
+  /** Where the error came from. */
+  readonly origin?: ErrorOrigin | undefined;
+  /** The raw thrown value. Read once for what the error is grouped by, and never stored. */
+  readonly thrown?: unknown;
 }
 
 /** The process a resource sample came from. One process can host several roles in tests. */

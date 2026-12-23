@@ -34,7 +34,8 @@ export interface ProcessQuery extends ObservabilityQuery {
 }
 export interface JobsQuery extends ObservabilityQuery {
   readonly states?: readonly JobRunState[];
-  /** How long a job may wait, or run, before its row says `stuck`. Without it none does. */
+  /** How long a job may wait, or run, before its row says `stuck`. A job name with its own limit in
+   * the store's `jobStuckLimits` keeps that one; without either, the store's default applies. */
   readonly stuckAfterMs?: number;
 }
 /** A total has no row limit, and always covers every state. */
@@ -97,6 +98,14 @@ export interface ObservabilityStore {
  * `'redacted'` also keeps the message with secrets removed. */
 export type StoredErrorText = 'type' | 'redacted';
 
+/** How long a job may wait, or run, before it is called stuck. */
+export interface JobStuckLimits {
+  /** For every job name with no limit of its own. */
+  readonly afterMs?: number | undefined;
+  /** By job name, for job types that are slower or faster than the rest. */
+  readonly byName?: Readonly<Record<string, number>> | undefined;
+}
+
 /** `errorText` is a choice the host makes out loud, so it has no default here. */
 export interface ObservabilityStoreOptions extends LocalTraceOpenOptions {
   /** The module's server part always passes this: `'metadata'`, unless the host asks for `'full'`,
@@ -107,6 +116,8 @@ export interface ObservabilityStoreOptions extends LocalTraceOpenOptions {
   /** Origins whose code is minified with no source map to read it by. Their errors are grouped by
    * operation; see `ErrorGroupRow.groupId`. Code with a map is resolved to its own names first. */
   readonly minifiedOrigins?: readonly ErrorOrigin[] | undefined;
+  /** Absent applies the store's one default limit to every job. */
+  readonly jobStuckLimits?: JobStuckLimits | undefined;
   /** Absent keeps what the store does today. When given it wins over `capture`, so `'type'` keeps no
    * message text even in a `'full'` capture. */
   readonly errorText?: StoredErrorText | undefined;

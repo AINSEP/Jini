@@ -2,7 +2,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
-import type { FatalCrashReporter } from '@jini-ai/core/contracts/observability-module';
+import type { ErrorOrigin, FatalCrashReporter, ObservabilitySignalSink } from '@jini-ai/core/contracts/observability-module';
 import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import type { PluginProviderResource } from '@jini-ai/core/contracts/plugin-sdk';
 import { adaptTraceDriver, checkTraceSchema, enableTraceWal } from './node-database.js';
@@ -40,6 +40,8 @@ export interface OpenSqliteTraceOptions {
   homeDir?: string | undefined;
   /** The application's own folder. A saved crash keeps code locations relative to it. */
   appRoot?: string | undefined;
+  /** Origins whose code is minified with no source map; their errors are grouped by operation. */
+  minifiedOrigins?: readonly ErrorOrigin[] | undefined;
 }
 
 export type SqliteTraceProviderLoader = (
@@ -77,6 +79,9 @@ export interface SqliteTraceHandle {
   observability: ObservabilityPort;
   /** For a crash handler; see `FatalCrashReporter`. Absent for a trace held only in memory. */
   fatal?: FatalCrashReporter;
+  /** Records jobs, start-up steps, freezes, page paints, samples and run timing. Absent when the
+   * loaded plugin is older than the signals. */
+  signals?: ObservabilitySignalSink;
   close(): Promise<void>;
 }
 
@@ -130,23 +135,26 @@ export async function openSqliteTrace(
     id: 'sqlite_trace', settings: { ...settings },
   };
   let fatal: FatalCrashReporter | undefined;
+  let signals: ObservabilitySignalSink | undefined;
   const factoryOptions = {
     open: openSqliteTraceDatabase, exactSecrets: options.exactSecrets ?? [], failureObservability: options.failureObservability,
     onFailure: (event: SqliteTraceDiagnostic) => options.onFailure?.(event.error, event),
     // Both ports write one file, so either reporter will do.
     onFatalReporter: (reporter: FatalCrashReporter) => { fatal ??= reporter; },
+    onSignalSink: (sink: ObservabilitySignalSink) => { signals ??= sink; },
     ...storeOptions(options),
   };
   // Existing single-contract adapters remain usable. A batch adapter owns one plugin setup.
   const handle = loadProviders
     ? await openBatchProviders(required, loadProviders, factoryOptions)
     : await openSeparateProviders(required, loadProvider, factoryOptions);
-  return fatal === undefined ? handle : { ...handle, fatal };
+  return { ...handle, ...(fatal === undefined ? {} : { fatal }), ...(signals === undefined ? {} : { signals }) };
 }
 
 /** An option the host left out stays out, so the factories keep their own behaviour. */
-function storeOptions({ launch, homeDir, appRoot }: OpenSqliteTraceOptions) {
+function storeOptions({ launch, homeDir, appRoot, minifiedOrigins }: OpenSqliteTraceOptions) {
   return {
+    ...(minifiedOrigins === undefined ? {} : { minifiedOrigins }),
     ...(launch === undefined ? {} : { launch }),
     ...(homeDir === undefined ? {} : { homeDir }),
     ...(appRoot === undefined ? {} : { appRoot }),

@@ -1,0 +1,128 @@
+/**
+ * @file AI runs and their totals. Totals are added up from at most `scanLimit` of the newest runs in
+ * the range, and say so with `truncated`.
+ */
+import type { AiTokenUsage } from '@jini-ai/core/contracts/ai-trace';
+import type { AiIdentity, AiRunRow, AiRunsQuery, AiTotalsRow, ObservabilityRows } from '@jini-ai/core/contracts/observability-module';
+import type { SqliteTraceRow } from './contract.js';
+import {
+  all, equals, limitOf, numberOf, ofVersion, page, sumOf, textOf, within, type ReadContext,
+} from './observability-read-context.js';
+
+const OUTCOMES = ['succeeded', 'failed', 'cancelled'] as const;
+const sameRun = (alias: string) => (
+  `${alias}.app = r.app AND ${alias}.scenario = r.scenario AND ${alias}."commit" = r."commit" AND ${alias}.trace_id = r.trace_id`);
+const ofTurns = (value: string) => `(SELECT ${value} FROM turns t WHERE ${sameRun('t')})`;
+const ofTools = (value: string) => `(SELECT ${value} FROM tool_calls c WHERE ${sameRun('c')})`;
+
+function timingSql({ tables }: ReadContext): { columns: string; join: string } {
+  return tables.has('run_timings')
+    ? { columns: 'w.waited_ms, w.first_reply_ms, w.approval_wait_ms, w.trace_id AS timed',
+      join: `LEFT JOIN run_timings w ON ${sameRun('w')}` }
+    : { columns: 'NULL AS waited_ms, NULL AS first_reply_ms, NULL AS approval_wait_ms, NULL AS timed', join: '' };
+}
+
+function runSql(context: ReadContext, where: string): string {
+  const timing = timingSql(context);
+  const retries = context.tables.has('run_retries') ? `(SELECT count(*) FROM run_retries x WHERE ${sameRun('x')})` : '0';
+  return `SELECT r.trace_id, r.run_id, r.agent_id, r.provider, r.model, ${context.hasLaunches ? 'r.launch_id' : 'NULL AS launch_id'},
+      r.started_at, r.ended_at, r.outcome, r.error_code,
+      coalesce(r.turns, ${ofTurns('count(*)')}) AS turns,
+      coalesce(r.tool_calls, ${ofTools('count(*)')}) AS tool_calls,
+      coalesce(r.tool_errors, ${ofTools('coalesce(sum(c.is_error), 0)')}) AS tool_errors,
+      coalesce(r.input_tokens, ${ofTurns('sum(t.input_tokens)')}) AS input_tokens,
+      coalesce(r.output_tokens, ${ofTurns('sum(t.output_tokens)')}) AS output_tokens,
+      ${ofTurns('sum(t.cache_read_tokens)')} AS cache_read_tokens,
+      ${ofTurns('sum(t.cache_write_tokens)')} AS cache_write_tokens,
+      ${ofTurns('sum(t.reasoning_tokens)')} AS reasoning_tokens,
+      ${timing.columns}, ${retries} AS retry_count
+    FROM runs r ${timing.join} WHERE ${where} ORDER BY r.started_at DESC LIMIT ?`;
+}
+
+function usageOf(row: SqliteTraceRow): AiTokenUsage | null {
+  const usage = {
+    inputTokens: numberOf(row.input_tokens), outputTokens: numberOf(row.output_tokens),
+    cacheReadTokens: numberOf(row.cache_read_tokens), cacheWriteTokens: numberOf(row.cache_write_tokens),
+    reasoningTokens: numberOf(row.reasoning_tokens),
+  };
+  return Object.values(usage).every(value => value === null) ? null : usage;
+}
+
+/** A run that sent any timing has its retries counted, so none is `0`; otherwise nobody said. */
+function retriesOf(row: SqliteTraceRow): number | null {
+  const count = Number(row.retry_count);
+  if (count > 0) return count;
+  return row.timed === null ? null : 0;
+}
+
+function runRow(row: SqliteTraceRow): AiRunRow {
+  return {
+    agentId: textOf(row.agent_id) ?? 'unknown', provider: textOf(row.provider), model: textOf(row.model),
+    runId: textOf(row.run_id) ?? String(row.trace_id), traceId: String(row.trace_id), launchId: textOf(row.launch_id),
+    startedAt: Number(row.started_at), endedAt: numberOf(row.ended_at),
+    outcome: OUTCOMES.find(outcome => outcome === row.outcome) ?? null,
+    usage: usageOf(row),
+    waitedMs: numberOf(row.waited_ms), firstReplyMs: numberOf(row.first_reply_ms),
+    approvalWaitMs: numberOf(row.approval_wait_ms), retries: retriesOf(row),
+    turns: Number(row.turns), toolCalls: Number(row.tool_calls), toolErrors: Number(row.tool_errors),
+    errorCode: textOf(row.error_code),
+  };
+}
+
+function runsNewestFirst(context: ReadContext, query: AiRunsQuery, rows: number): AiRunRow[] {
+  const where = all([
+    within('r.started_at', query, context), ofVersion('r.launch_id', query, context),
+    equals('r.agent_id', query.agentId), equals('r.model', query.model),
+  ]);
+  return context.query(runSql(context, where.sql), [...where.params, rows]).map(runRow);
+}
+
+export function readAiRuns(context: ReadContext, query: AiRunsQuery): ObservabilityRows<AiRunRow> {
+  const limit = limitOf(query, 100, 1_000);
+  return page(runsNewestFirst(context, query, limit + 1), limit);
+}
+
+/** Nearest rank: the smallest value with at least `share` percent of the values at or below it. */
+function percentile(values: readonly (number | null)[], share: number): number | null {
+  const sorted = values.filter(value => value !== null).sort((left, right) => left - right);
+  return sorted[Math.max(0, Math.ceil(sorted.length * share / 100) - 1)] ?? null;
+}
+
+function totalUsage(runs: readonly AiRunRow[]): AiTokenUsage {
+  const sum = (field: keyof AiTokenUsage) => sumOf(runs.map(run => run.usage?.[field] ?? null));
+  return {
+    inputTokens: sum('inputTokens'), outputTokens: sum('outputTokens'), cacheReadTokens: sum('cacheReadTokens'),
+    cacheWriteTokens: sum('cacheWriteTokens'), reasoningTokens: sum('reasoningTokens'),
+  };
+}
+
+function totalsRow(identity: AiIdentity, runs: readonly AiRunRow[]): AiTotalsRow {
+  const firstReplies = runs.map(run => run.firstReplyMs);
+  const waits = runs.map(run => run.waitedMs);
+  return {
+    ...identity,
+    runs: runs.length,
+    failedRuns: runs.filter(run => run.outcome === 'failed').length,
+    usage: totalUsage(runs),
+    retries: sumOf(runs.map(run => run.retries)),
+    firstReplyP50Ms: percentile(firstReplies, 50), firstReplyP95Ms: percentile(firstReplies, 95),
+    waitedP50Ms: percentile(waits, 50), waitedP95Ms: percentile(waits, 95),
+  };
+}
+
+export function readAiTotals(context: ReadContext, query: AiRunsQuery): ObservabilityRows<AiTotalsRow> {
+  const limit = limitOf(query, 100, 1_000);
+  const runs = runsNewestFirst(context, query, context.scanLimit + 1);
+  const groups = new Map<string, { identity: AiIdentity; runs: AiRunRow[] }>();
+  for (const run of runs.slice(0, context.scanLimit)) {
+    const identity = { agentId: run.agentId, provider: run.provider, model: run.model };
+    const key = JSON.stringify(Object.values(identity));
+    const group = groups.get(key) ?? { identity, runs: [] };
+    group.runs.push(run);
+    groups.set(key, group);
+  }
+  const rows = [...groups.values()].map(group => totalsRow(group.identity, group.runs))
+    .sort((left, right) => right.runs - left.runs);
+  const result = page(rows, limit);
+  return { rows: result.rows, truncated: result.truncated || runs.length > context.scanLimit };
+}
