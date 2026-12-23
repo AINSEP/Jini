@@ -25,7 +25,7 @@ interface RefusedSend {
 }
 
 /** Staged files belong to one queued message, including a message without any files. */
-export type QueuedChatInput = AcceptedChatInput & { attachments: ChatAttachment[]; liveMessageId?: string; restored?: boolean; needsReattach?: string[] };
+export type QueuedChatInput = AcceptedChatInput & { attachments: ChatAttachment[]; liveMessageId?: string; restored?: boolean; needsReattach?: string[]; storedId?: string };
 
 export interface PaneState {
   guard: ReturnType<typeof useUserTextGuard>;

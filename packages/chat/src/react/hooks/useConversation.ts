@@ -19,6 +19,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type 
 import type { ChatAttachment, ChatMessage, ChatRunStatus } from '../../core/index.js';
 import { assistantContentFromEvents, isTerminalRunStatus } from '../../core/index.js';
 import type { ChatTransport, DuplicateRunSettlement, RunContext } from '../../core/index.js';
+import { availableMessageId } from './available-message-id.js';
 import { preparedQueueText } from './prepared-queue-text.js';
 import { restoreDuplicateAttempt, type ConversationAttempt } from './conversation-attempt.js';
 import { useRunStream, type StartRunOptions, type UseRunStreamResult } from './useRunStream.js';
@@ -92,19 +93,19 @@ function defaultCreateMessageId({ random }: { random: () => number }, _options =
 }
 
 function pendingUserMessage(
-  { content, sendOptions, createMessageId }: { content: string; sendOptions: SendMessageOptions; createMessageId: () => string },
+  { content, sendOptions, userMessageId }: { content: string; sendOptions: SendMessageOptions; userMessageId: string },
   options: UserTextRedactionOptions = {},
 ): ChatMessage {
   const message: ChatMessage = {
-  id: sendOptions.acceptedInputs?.length === 1 ? sendOptions.acceptedInputs[0]!.id : createMessageId(),
-  role: 'user',
-  inputPending: true,
-  ...(sendOptions.acceptedInputs ? { events: sendOptions.acceptedInputs.map(input => acceptedInputUserEvent({ input }, { receipt: 'accepted' })) } : {}),
-  content,
-  createdAt: Date.now(),
-  ...(sendOptions.secretRedaction ? { secretRedaction: sendOptions.secretRedaction } : {}),
-  ...(sendOptions.folders ? { folders: sendOptions.folders } : {}),
-  ...(sendOptions.attachments ? { attachments: sendOptions.attachments } : {}),
+    id: userMessageId,
+    role: 'user',
+    inputPending: true,
+    ...(sendOptions.acceptedInputs ? { events: sendOptions.acceptedInputs.map(input => acceptedInputUserEvent({ input }, { receipt: 'accepted' })) } : {}),
+    content,
+    createdAt: Date.now(),
+    ...(sendOptions.secretRedaction ? { secretRedaction: sendOptions.secretRedaction } : {}),
+    ...(sendOptions.folders ? { folders: sendOptions.folders } : {}),
+    ...(sendOptions.attachments ? { attachments: sendOptions.attachments } : {}),
   };
   return sendOptions[preparedQueueText] ? message : redactUserMessage({ message }, options).message;
 }
@@ -330,12 +331,13 @@ async function sendConversationMessage({ session, content, sendOptions }: {
 }, _options = {}): Promise<void> {
   const { options, run, createMessageId, messagesRef, activeAssistantIdRef, attemptRef, setMessagesState, setScrollIntent, setRefusal } = session;
   if (options.turnReady === false) return;
-  const userMessage = reusableRefusedInput({ session, content, sendOptions })
-    ?? pendingUserMessage({ content, sendOptions, createMessageId }, options);
+  const occupied = new Set(messagesRef.current.map(message => message.id));
+  const userMessage = nextUserMessage({ session, content, sendOptions, occupied });
+  occupied.add(userMessage.id);
   sendOptions = correlatedSendOptions({ session, userMessage, sendOptions });
   session.refusedInputRef.current = null;
   const resolvedAgentId = sendOptions.agentId ?? options.agentId;
-  const assistantMessage = pendingAssistantMessage({ id: createMessageId() }, { agentId: resolvedAgentId });
+  const assistantMessage = pendingAssistantMessage({ id: availableMessageId(createMessageId(), occupied) }, { agentId: resolvedAgentId });
   const attempt: ConversationAttempt = { assistantId: assistantMessage.id, replaced: [], duplicate: false };
   attemptRef.current = attempt;
   activeAssistantIdRef.current = assistantMessage.id;
@@ -348,14 +350,29 @@ async function sendConversationMessage({ session, content, sendOptions }: {
     history, conversationId: options.conversationId ?? null, sendOptions }, { agentId: resolvedAgentId }));
   if (!accepted && !attempt.duplicate) {
     // Retain the refusal reason beside the composer after its speculative bubbles are removed.
-    setMessagesState(previous => previous.filter(message => message.id !== userMessage.id && message.id !== assistantMessage.id));
-    session.refusedInputRef.current = userMessage;
-    setRefusal('send');
+    setMessagesState(previous => previous.filter(message => message !== userMessage && message.id !== assistantMessage.id));
+    if (attemptRef.current === attempt) {
+      attemptRef.current = null;
+      activeAssistantIdRef.current = null;
+      session.refusedInputRef.current = userMessage;
+      setRefusal('send');
+    }
     return;
   }
   const inputs = acceptedSendInputs({ sendOptions, userMessage });
-  setMessagesState(previous => previous.map(message => message.id === userMessage.id ? { ...message, inputPending: false } : message));
+  setMessagesState(previous => previous.map(message => message === userMessage ? { ...message, inputPending: false } : message));
   sendOptions.onAccepted?.({ inputs });
+}
+
+function nextUserMessage({ session, content, sendOptions, occupied }: {
+  session: ConversationSession; content: string; sendOptions: SendMessageOptions; occupied: ReadonlySet<string>;
+}): ChatMessage {
+  const refused = reusableRefusedInput({ session, content, sendOptions });
+  if (refused && !occupied.has(refused.id)) return refused;
+  const inputs = sendOptions.acceptedInputs;
+  const requested = inputs?.length === 1 ? inputs[0]!.id : session.createMessageId();
+  const userMessageId = availableMessageId(requested, occupied);
+  return pendingUserMessage({ content, sendOptions, userMessageId }, session.options);
 }
 
 function currentSendHistory({ previous, userMessage, sendOptions }: {

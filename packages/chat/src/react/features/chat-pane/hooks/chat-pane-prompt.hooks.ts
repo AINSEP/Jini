@@ -3,6 +3,7 @@ import type { ChatAttachment, RunContext } from '@jini-ai/chat';
 import { acceptedInputUserEvent, projectAcceptedInputEvents, type AcceptedChatInput } from '../../../../core/accepted-input.js';
 import { joinMessageOrigins, type ChatMessageOrigin } from '../../../../core/message-origin.js';
 import type { UserTextRedaction } from '../../../../core/user-text-redaction.js';
+import { availableMessageId } from '../../../hooks/available-message-id.js';
 import { preparedQueueText } from '../../../hooks/prepared-queue-text.js';
 import { cacheAttachmentPreviewSource } from '../../../hooks/attachment-preview-cache.js';
 import { writeCachedAttachmentBatchId } from '../../../hooks/composer-draft-cache.js';
@@ -12,7 +13,7 @@ import type { ChatPaneAttachmentUploadOptions, ChatPaneRunContext, ChatPaneRunCo
 import { createChatLocalId } from './chat-pane-local-id.js';
 import type { PaneEnvironment, QueuedChatInput } from './chat-pane-state.hooks.js';
 import type { UseChatPaneResult } from './useChatPane.hooks.js';
-import { hydratedQueueScope, removeStoredQueueIds } from './queue-storage.js';
+import { hydratedQueueScope, removeStoredQueueIds, savedQueueId } from './queue-storage.js';
 import { useQueuedMessages } from './useQueuedMessages.hooks.js';
 
 export interface PanePrompt {
@@ -269,9 +270,9 @@ function useSendQueuedInput({ options, state, controllers, composerState }: Pane
   const { activeUploadsRef, startingPromptRef, guard } = state;
   const { sendBlocker } = composerState;
   const { conversation, selection, workingDirectoryState } = controllers;
-  return useCallback(async ({ input }: { input: AcceptedChatInput & Pick<QueuedChatInput, 'restored'> }, _options = {}) => {
+  return useCallback(async ({ input }: { input: AcceptedChatInput & Pick<QueuedChatInput, 'restored' | 'storedId'> }, _options = {}) => {
     const blocker = isChatPaneQueueableBlocker({ blocker: sendBlocker }) ? null : sendBlocker;
-    const outgoing = outgoingInput(input, guard.redact);
+    const outgoing = outgoingInput(input, guard.redact, conversation.messages);
     const saved = hydratedQueueScope(state, options);
     assertPromptSendable({ trimmed: outgoing.text.trim(), sendBlocker: blocker });
     if (activeUploadsRef.current.size > 0) throw new Error('Attachments are still uploading. Retry Send now.');
@@ -289,14 +290,14 @@ function useSendQueuedInput({ options, state, controllers, composerState }: Pane
           secretRedaction: outgoing.secretRedaction, agentId: selection.agentId, context,
           onAccepted: () => {
             accepted = true;
-            if (saved) removeStoredQueueIds(saved.storage, saved.id, new Set([input.id]));
+            if (saved) removeStoredQueueIds(saved.storage, saved.id, new Set([savedQueueId(input)]));
           },
         } }),
         ...(input.restored ? { [preparedQueueText]: true } : {}),
       });
       if (!accepted) throw new Error('Queued message was not accepted. Retry Send now.');
     } finally { startingPromptRef.current = false; }
-  }, [conversation.sendMessage, guard.redact, options.conversationId, options.queueStorage, options.onActivityChange, options.runContext, selection,
+  }, [conversation.messages, conversation.sendMessage, guard.redact, options.conversationId, options.queueStorage, options.onActivityChange, options.runContext, selection,
     sendBlocker, workingDirectoryState.workingDirectory]);
 }
 
@@ -465,9 +466,12 @@ function attachQueuedInput({ inputs, inputId, attachment }: { inputs: QueuedChat
 }
 
 // Keep recovery labels local to the queue, including when the host records accepted inputs.
-function outgoingInput(input: AcceptedChatInput & Pick<QueuedChatInput, 'restored'>, redact: PaneEnvironment['state']['guard']['redact']): AcceptedChatInput {
+function outgoingInput(input: AcceptedChatInput & Pick<QueuedChatInput, 'restored'>,
+  redact: PaneEnvironment['state']['guard']['redact'], messages: PaneEnvironment['controllers']['conversation']['messages']): AcceptedChatInput {
   if (!input.restored) return input;
   const redaction = redact({ text: input.text }, {});
   const secretRedaction = transportSecretRedaction({ redaction }) ?? input.secretRedaction;
-  return { id: input.id, text: redaction.text, ...(secretRedaction ? { secretRedaction } : {}) };
+  // A host can update its transcript after the queue has hydrated.
+  const id = availableMessageId(input.id, new Set(messages.map(message => message.id)));
+  return { id, text: redaction.text, ...(secretRedaction ? { secretRedaction } : {}) };
 }

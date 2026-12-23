@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
+import type { ChatMessage } from '../../../../../core/messages.js';
 import { createFakeChatTransport } from '../../../../hooks/testing/fake-transport.js';
 import { createBrowserChatQueueStorage, type ChatQueueStoragePort } from '../../hooks/queue-storage.js';
 import { acceptedInputEvent } from '../../../../../core/accepted-input.js';
@@ -158,4 +159,26 @@ it('keeps the stored snapshot through read failures and hydrates once reads work
   pane.rerender('queue-a');
   expect(pane.result.current.queuedMessages.map(input => input.text)).toEqual(['stored input', 'local input']);
   expect(JSON.parse(memory.read()!).map((input: { text: string }) => input.text)).toEqual(['stored input', 'local input']);
+});
+
+it('keeps the transcript and saved queue intact when a restored id collides and the start is refused', async () => {
+  const ledger: ChatMessage[] = [
+    { id: 'shared', role: 'user', content: 'prior request' },
+    { id: 'reply', role: 'assistant', content: 'prior reply', runStatus: 'succeeded' },
+  ];
+  const storage = memoryStorage([{ id: 'shared', text: 'saved input' }]);
+  const pane = open(storage, { initialMessages: ledger });
+  const [restored] = pane.result.current.queuedMessages;
+  expect(restored?.id).not.toBe('shared');
+
+  const start = pane.transport.startRun;
+  pane.transport.startRun = vi.fn<typeof start>().mockRejectedValueOnce(new Error('Start unavailable')).mockImplementation(start);
+  await act(() => pane.result.current.sendQueuedMessageNow({ id: restored!.id }));
+  expect(pane.result.current.conversation.messages).toEqual(ledger);
+  expect(pane.result.current.queuedMessages.map(input => input.id)).toEqual([restored!.id]);
+  expect(storage.read()).toBe(JSON.stringify([{ id: 'shared', text: 'saved input' }]));
+
+  await act(() => pane.result.current.sendQueuedMessageNow({ id: restored!.id }));
+  expect(pane.transport.calls[0]?.input.history.map(input => input.id)).toEqual(['shared', 'reply', restored!.id]);
+  expect(storage.read()).toBeNull();
 });

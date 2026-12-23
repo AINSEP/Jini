@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { PaneEnvironment, PaneState } from './chat-pane-state.hooks.js';
-import { readQueue, writeQueue } from './queue-storage.js';
+import { readQueue, reconcileRestoredQueueIds, writeQueue } from './queue-storage.js';
 
 function pendingNames(state: PaneState) {
   const pending = new Map<string, string[]>();
@@ -19,7 +19,7 @@ type QueueScope = {
 };
 
 /** Run after the old conversation's cancellation effect. Never write its rows to the new key. */
-export function useQueuePersistence({ options, state }: PaneEnvironment, _optional = {}) {
+export function useQueuePersistence({ options, state, controllers }: PaneEnvironment, _optional = {}) {
   const { conversationId, queueStorage } = options;
   const { storedQueuedInputs, queuedConversationIdRef, hydratedQueueRef, setQueuedInputs } = state;
   const scope = useRef<QueueScope | undefined>(undefined);
@@ -38,11 +38,12 @@ export function useQueuePersistence({ options, state }: PaneEnvironment, _option
       const restored = readQueue(queueStorage, conversationId);
       if (restored === null) return;
       const local = current.hydratingFrom === storedQueuedInputs ? [] : storedQueuedInputs;
-      current.inputs = restored;
+      const reconciled = reconcileRestoredQueueIds(restored, controllers.conversation.messages, local);
+      current.inputs = reconciled;
       hydratedQueueRef.current = current;
       current.hydratingFrom = storedQueuedInputs;
       queuedConversationIdRef.current = conversationId;
-      setQueuedInputs(local.length ? [...restored, ...local] : restored);
+      setQueuedInputs(local.length ? [...reconciled, ...local] : reconciled);
       return;
     }
     // Strict Mode can repeat the mount effect before the restored rows have committed.

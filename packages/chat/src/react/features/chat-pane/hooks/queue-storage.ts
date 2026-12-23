@@ -1,3 +1,5 @@
+import type { ChatMessage } from '../../../../core/messages.js';
+import { availableMessageId } from '../../../hooks/available-message-id.js';
 import type { PaneEnvironment, QueuedChatInput } from './chat-pane-state.hooks.js';
 
 /** One opaque snapshot per conversation. A null write deletes the slot. */
@@ -68,9 +70,25 @@ export function readQueue(storage: ChatQueueStoragePort, conversationId: string)
   }
 }
 
+/** Keep storage identity separate when the transcript already owns an imported id. */
+export function reconcileRestoredQueueIds(restored: QueuedChatInput[], messages: readonly ChatMessage[], local: QueuedChatInput[]) {
+  const occupied = new Set([...messages, ...local].map(input => input.id));
+  const reserved = new Set([...occupied, ...restored.map(input => input.id)]);
+  return restored.map(input => {
+    if (!occupied.has(input.id)) return input;
+    const id = availableMessageId(input.id, reserved);
+    reserved.add(id);
+    return { ...input, id, storedId: input.id };
+  });
+}
+
+export function savedQueueId(input: Pick<QueuedChatInput, 'id' | 'storedId'>): string {
+  return input.storedId ?? input.id;
+}
+
 function queueEntry(input: QueuedChatInput, pending: Map<string, string[]>) {
   return {
-    id: input.id, text: input.text, count: input.secretRedaction?.count,
+    id: savedQueueId(input), text: input.text, count: input.secretRedaction?.count,
     names: input.needsReattach ?? [...input.attachments.map(file => file.name),
       ...(input.folders ?? []).map(folder => folder.split(/[\\/]/).filter(Boolean).at(-1)),
       ...(pending.get(input.id) ?? [])],
@@ -81,16 +99,17 @@ function queueEntry(input: QueuedChatInput, pending: Map<string, string[]>) {
 export function writeQueue(storage: ChatQueueStoragePort, conversationId: string, previous: QueuedChatInput[],
   inputs: QueuedChatInput[], pending: Map<string, string[]>): void {
   // Live receipts already belong to the running turn. Restoring one would offer a second send.
-  const before = new Map(previous.filter(input => input.liveMessageId === undefined).map(input => [input.id, input]));
-  const after = new Map(inputs.filter(input => input.liveMessageId === undefined).map(input => [input.id, input]));
+  const before = new Map(previous.filter(input => input.liveMessageId === undefined).map(input => [savedQueueId(input), input]));
+  const after = new Map(inputs.filter(input => input.liveMessageId === undefined).map(input => [savedQueueId(input), input]));
   const removed = new Set([...before.keys()].filter(id => !after.has(id)));
-  const changed = [...after.values()].filter(input => before.get(input.id) !== input);
+  const changed = [...after.values()].filter(input => before.get(savedQueueId(input)) !== input);
   if (removed.size === 0 && changed.length === 0) return;
   updateQueueEntries(storage, conversationId, entries => {
     for (const id of removed) entries.delete(id);
     for (const input of changed) {
+      const id = savedQueueId(input);
       // An update to a previously saved row must not resurrect another pane's removal.
-      if (entries.has(input.id) || !before.has(input.id)) entries.set(input.id, queueEntry(input, pending));
+      if (entries.has(id) || !before.has(id)) entries.set(id, queueEntry(input, pending));
     }
   });
 }
