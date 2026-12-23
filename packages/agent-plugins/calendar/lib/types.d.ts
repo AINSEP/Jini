@@ -136,8 +136,12 @@ export type CalendarSourceEvent = {
 export type CalendarEventInput = Pick<CalendarEventFields, 'title' | 'start'> &
   Partial<Omit<CalendarEventFields, 'title' | 'start'>> &
   Pick<CalendarEvent, 'recurrence' | 'exceptions'>;
-export type CalendarEventPatch = Partial<Omit<CalendarEventInput, 'recurrence'>> & {
+/** In an update, null removes the saved value. */
+export type CalendarEventPatch = Partial<Omit<CalendarEventInput, 'recurrence' | 'timeZone' | 'location' | 'notes'>> & {
   recurrence?: CalendarRecurrence | null;
+  timeZone?: string | null;
+  location?: string | null;
+  notes?: string | null;
 };
 export type CalendarSpan = Pick<CalendarEventFields, 'start' | 'end'>;
 export type CalendarBounds = CalendarSpan & { timeZone?: string };

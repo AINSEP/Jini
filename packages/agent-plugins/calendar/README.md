@@ -7,6 +7,14 @@ workspace ID. Workspaces can share the connection. Construction initializes
 `agent_plugin_calendar_events` and `agent_plugin_calendar_migrations` in a savepoint.
 The host closes the database.
 
+## Removing a field
+
+In `update`, `null` for `timeZone`, `location` or `notes` removes that field, and
+`recurrence: null` stops the repetition. Removing the zone does not move the event,
+because timed events are saved as instants. `create`, and a change to one date of a
+series, refuse `null`. A field left out of an update stays as it was; `undefined` is
+refused.
+
 ## Trash and import
 
 Both stores keep a deleted event until it is purged. `delete` returns
