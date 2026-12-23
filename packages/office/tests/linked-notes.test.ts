@@ -10,7 +10,7 @@ import type { SourceRef } from '../src/storage.js';
 const open: ReturnType<typeof openNodeSqlite>[] = [];
 afterEach(() => { for (const db of open.splice(0)) db.close(); });
 
-function fixture(options: { taskLimits?: { text: number; links: number } } = {}) {
+function fixture(options: { taskLimits?: { text: number; links: number }; noteLimits?: { body: number; results: number } } = {}) {
   const tasks: unknown[] = [];
   const db = openNodeSqlite(':memory:');
   open.push(db);
@@ -21,10 +21,10 @@ function fixture(options: { taskLimits?: { text: number; links: number } } = {})
   const transaction = ({ work }: { work: () => void }) => withSyncSqliteTransaction({ db, work }, { mode: 'savepoint' });
   let sequence = 0;
   const makeId = () => `00000000-0000-4000-8000-${String(++sequence).padStart(12, '0')}`;
-  const notes = createNotes({ storage: createSqliteNotesStorage({ db, live, transaction }), now: () => sequence, newId: makeId });
+  const notes = createNotes({ storage: createSqliteNotesStorage({ db, live, transaction }), now: () => sequence, newId: makeId, limits: options.noteLimits });
   const storage = createSqliteStickies({ db, live });
   const stickies = createStickies({
-    ...options, storage, notes, transaction, changed() {}, desktopAvailable: true,
+    taskLimits: options.taskLimits, storage, notes, transaction, changed() {}, desktopAvailable: true,
     moveToTrash(id) {
       transaction({ work() {
         const { color, order, bounds } = stickies.get(id);
@@ -87,6 +87,16 @@ it('shortens the to-do text and holds the note link limit on conversion', () => 
   stickies.toTodo({ id }, { actor: 'user' });
   expect(tasks).toMatchObject([{ title: 'Buy milk', fields: { notes: 'Buy' } }]);
   expect(notes.get({ id }).links).toEqual(links);
+});
+
+it('holds optional note length limits and caps results', () => {
+  const { notes } = fixture({ noteLimits: { body: 5, results: 1 } });
+  const first = notes.create({ title: 'One', body: 'plan', tags: [], links: [] });
+  notes.create({ title: 'Two', body: 'plan', tags: [], links: [] });
+  expect(() => notes.append({ id: first.id, revision: 1, markdown: 'more' })).toThrow(
+    expect.objectContaining({ code: 'invalid-data', message: 'A note can have at most 5 body characters. This one has 10.' }),
+  );
+  expect(notes.find({ query: 'plan' })).toMatchObject({ truncated: true, notes: [expect.anything()] });
 });
 
 it('refuses To-do conversion with a coded error and keeps the sticky when tasks are not connected', () => {
