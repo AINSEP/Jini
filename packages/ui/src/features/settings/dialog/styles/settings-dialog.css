@@ -1231,11 +1231,10 @@ select.jini-input {
    ============================================================
    `NotificationsTab.tsx`'s `jini-settings-notify-card` /
    `jini-settings-notify-card-header` had no rules, so the title and its
-   On/Off pill (a `.jini-seg-control` with `--seg-cols: 1`) stacked instead
-   of sharing a row, and the pill stretched to the panel's full width instead
-   of sizing to its own label. Reference: `od-settings-notifications.png` —
-   title and pill share one row inside a bordered card, description below
-   both, still inside the same card. */
+   On/Off control stacked instead of sharing a row, and it stretched to the
+   panel's full width instead of sizing to its own content. Reference:
+   `od-settings-notifications.png` — title and control share one row inside a
+   bordered card, description below both, still inside the same card. */
 
 .jini-settings-subsection {
   display: flex;
@@ -1267,9 +1266,24 @@ select.jini-input {
   color: var(--jini-text-strong);
 }
 
-/* A flex item's default main-axis size is its content size, which is what
-   keeps the header's `.jini-seg-control` pill-sized instead of stretching —
-   no explicit width needed once the header above is a flex row. */
+/* The header's on/off control is the `jini-toggle-row` switch without its card: state word, then switch.
+   Two or more classes, so a host's scoped `.jini-toggle-row` card rule does not put the box back. */
+.jini-settings-notify-card .jini-toggle-row.jini-settings-notify-switch {
+  width: auto;
+  flex: 0 0 auto;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0;
+  font-size: 12px;
+  color: var(--jini-text-muted);
+  background: transparent;
+  border: 0;
+}
+
+.jini-settings-notify-switch:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 
 .jini-settings-field {
   display: flex;

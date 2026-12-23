@@ -147,20 +147,20 @@ function NotificationToggle({
   action: 'sound-toggle' | 'desktop-toggle';
   disabled?: boolean;
 }) {
+  // Looks like every other on/off setting: the state in words, then a switch.
   return (
-    <div className="jini-seg-control" role="group" aria-label={title} style={{ '--seg-cols': 1 } as CSSProperties}>
-      <button
-        type="button"
-        className={'jini-seg-btn' + (enabled ? ' active' : '')}
-        aria-pressed={enabled}
-        aria-label={title}
-        disabled={disabled}
-        onClick={() => { void onToggle(); }}
-        {...agentHandleProps({}, { base: agentHandle, action, role: 'button', label: title })}
-      >
-        <span className="jini-seg-title">{enabled ? activeLabel : offLabel}</span>
-      </button>
-    </div>
+    <button
+      type="button"
+      className={'jini-toggle-row jini-settings-notify-switch' + (enabled ? ' on' : '')}
+      aria-pressed={enabled}
+      aria-label={title}
+      disabled={disabled}
+      onClick={() => { void onToggle(); }}
+      {...agentHandleProps({}, { base: agentHandle, action, role: 'button', label: title })}
+    >
+      <span>{enabled ? activeLabel : offLabel}</span>
+      <span className="jini-toggle-row-switch" aria-hidden />
+    </button>
   );
 }
 
