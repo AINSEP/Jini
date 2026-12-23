@@ -4188,7 +4188,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/ui-kit` | Framework-free component contract, agent attrs, guarded confirmation controller. |
 | `@jini-ai/ui-kit/react` | Injectable component facades, provider, overlays, guarded confirmation. |
 | `@jini-ai/ui-kit/react/native` | Native default implementations of the 16 implemented kit controls. |
-| `@jini-ai/ui-kit/react/native/styles.css` | Optional Button variant (danger and warning included), Menu and Tooltip styles, and hidden-state rules. |
+| `@jini-ai/ui-kit/react/native/styles.css` | Optional Button variant (danger and warning included), Menu, Tooltip, form field, Select and Notice styles, and hidden-state rules. |
 
 ## `@jini-ai/user-management`
 

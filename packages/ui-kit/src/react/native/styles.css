@@ -107,3 +107,50 @@
   border: 1px solid var(--jini-overlay-tooltip-border, transparent);
   border-radius: var(--jini-radius-sm, 6px);
 }
+
+/* Form fields. Scoped to the kit's own label, so a host's or a feature's raw `.jini-input` is left alone. */
+:where([data-jini-part='kit.field-label']) { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+:where([data-jini-part='kit.field-label']) :where(.jini-field-label) { font-size: var(--jini-font-size-xs, 12px); color: var(--jini-text-muted, inherit); }
+:where([data-jini-part='kit.field-label']) :where(.jini-input, .jini-textarea, .jini-select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--jini-control-h, 37px);
+  padding: 8px 10px;
+  font: inherit;
+  color: var(--jini-text, FieldText);
+  background-color: var(--jini-bg-panel, Field);
+  border: 1px solid var(--jini-border-strong, GrayText);
+  border-radius: var(--jini-radius-sm, 6px);
+}
+:where([data-jini-part='kit.field-label']) :where(.jini-textarea) { resize: vertical; }
+/* The two strokes of the arrow use the text colour, so it stays visible in every theme. */
+:where([data-jini-part='kit.field-label']) :where(select.jini-select) {
+  appearance: none;
+  padding-inline-end: 2rem;
+  cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 39%, currentColor 40% 60%, transparent 61%), linear-gradient(135deg, transparent 39%, currentColor 40% 60%, transparent 61%);
+  background-repeat: no-repeat;
+  background-position: right calc(0.7rem + 5px) center, right 0.7rem center;
+  background-size: 5px 5px;
+}
+:where([data-jini-part='kit.field-label']) :where(select.jini-select):dir(rtl) { background-position: left 0.7rem center, left calc(0.7rem + 5px) center; }
+:where([data-jini-part='kit.field-label']) :where(.jini-input, .jini-textarea, .jini-select):where(:disabled) { opacity: 0.5; cursor: not-allowed; }
+:where([data-jini-part='kit.field-label']) :where(.jini-input, .jini-textarea, .jini-select):where([aria-invalid='true']) { border-color: var(--jini-danger, #b42318); }
+:where([data-jini-part='kit.field-label']) :where(.jini-input, .jini-textarea, .jini-select):focus-visible { outline: 2px solid var(--jini-accent, Highlight); outline-offset: -1px; }
+@media (forced-colors: active) {
+  :where([data-jini-part='kit.field-label']) :where(select.jini-select) { appearance: auto; background-image: none; }
+}
+
+/* Notices. Only the toned classes get a box: a bare `.jini-notice` is also used for plain loading text. */
+:where(.jini-notice-info, .jini-notice-success, .jini-notice-warning, .jini-notice-error) {
+  padding: 10px 12px;
+  color: var(--jini-text, CanvasText);
+  background: var(--jini-bg-subtle, color-mix(in srgb, currentColor 6%, transparent));
+  border: 1px solid var(--jini-border-strong, currentColor);
+  border-radius: var(--jini-radius, 8px);
+  overflow-wrap: anywhere;
+}
+:where(.jini-notice-success) { background: var(--jini-success-bg, transparent); border-color: var(--jini-success, #176e45); }
+:where(.jini-notice-warning) { background: var(--jini-warning-bg, transparent); border-color: var(--jini-warning, #845800); }
+:where(.jini-notice-error) { background: var(--jini-danger-bg, transparent); border-color: var(--jini-danger, #b42318); }
