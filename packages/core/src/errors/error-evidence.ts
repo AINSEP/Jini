@@ -1,4 +1,6 @@
-import { errorChain, thrownStack } from '@jini-ai/core/redaction';
+/** @file What a reported error says about itself: its type and code, its code locations and, when the
+ * app keeps error text, its message and stack. */
+import { errorChain, thrownStack } from '../redaction.js';
 
 /** What a reported error leaves in the `errors` row when the capture policy keeps no content. */
 export type TraceErrorText = 'type' | 'redacted';

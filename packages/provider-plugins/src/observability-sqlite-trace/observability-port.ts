@@ -8,7 +8,7 @@ import {
 import type { BudgetRecord, GuardIncidentRecord, SpanEnd } from './contract.js';
 import { assertBudget, assertGuardIncident, describeGuardIncident, guardAttributes, guardDetails } from './memory-events.js';
 import type { SqliteTraceStore } from './store.js';
-import { errorEvidence } from './error-evidence.js';
+import { errorEvidence } from '@jini-ai/core/errors/group';
 
 /** Host seams: a clock and an id source, so spans are deterministic in tests. */
 export interface SqliteTraceObservabilityOptions {

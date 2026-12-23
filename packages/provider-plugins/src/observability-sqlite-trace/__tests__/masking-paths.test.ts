@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { createSqliteAiTraceSink } from '../ai-trace-sink.js';
 import { readSqliteTraceConfiguration } from '../configuration.js';
-import { crashFacts } from '../crash-locations.js';
+import { crashFacts } from '@jini-ai/core/errors/group';
 import { createTraceIdentifiers } from '../identifiers.js';
 import { mask } from '../redaction.js';
 import { createSqliteTraceStore } from '../store.js';

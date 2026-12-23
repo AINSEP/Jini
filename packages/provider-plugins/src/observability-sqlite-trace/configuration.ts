@@ -2,7 +2,7 @@ import { PluginProviderStartupError } from '@jini-ai/core/contracts/plugin-sdk';
 import type { AiContentCapture } from '@jini-ai/core/contracts/ai-trace';
 import type { TraceRetention } from './retention.js';
 import type { SqliteTraceTags } from './contract.js';
-import type { TraceErrorText } from './error-evidence.js';
+import type { TraceErrorText } from '@jini-ai/core/errors/group';
 
 /** The settings shared by both provider entries of this plugin. */
 export interface SqliteTraceSettings extends SqliteTraceTags {

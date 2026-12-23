@@ -112,13 +112,21 @@ function savesErrorText(store: ObservabilityStore | undefined, asked: Observabil
   return (store?.errorText ?? asked?.errorText ?? 'redacted') === 'redacted';
 }
 
+/** Export reads error text and group ids with the settings the store was given. */
+function exportedTextSettings(store: ObservabilityStoreOptions | undefined, saved: () => boolean) {
+  return {
+    saved, homeDir: store?.homeDir, exactSecrets: store?.exactSecrets ?? [],
+    appRoot: store?.appRoot, minifiedOrigins: store?.minifiedOrigins,
+  };
+}
+
 function exportFor(options: ObservabilityServerOptions, saved: () => boolean): ServerExport | undefined {
   const { exporter, exportSettings, store, role } = options;
   if (exporter === undefined) return undefined;
   return createServerExport({
     exporter, resolveCredential: options.resolveCredential ?? (async () => undefined),
     appVersion: store?.appVersion ?? null, role: role ?? 'main',
-    text: { saved, homeDir: store?.homeDir, exactSecrets: store?.exactSecrets ?? [] },
+    text: exportedTextSettings(store, saved),
   }, { settings: exportSettings, onFailure: store?.onFailure });
 }
 

@@ -5,7 +5,7 @@ import type {
   ImportedCrash, ObservabilityExporterFactory, ObservabilityExportSettings,
 } from '@jini-ai/core/contracts/observability-module';
 import { createExportingAiTraceSink } from './ai-sink.js';
-import { exportedThrownText, type ExportErrorText } from './error-text.js';
+import { exportedThrownText, groupIdOf, type ExportErrorText } from './error-text.js';
 import { createExportPipeline, type ExportPipeline, type ExportPipelineDependencies } from './pipeline.js';
 import { createExportingPort } from './port.js';
 import { errorRecord } from './records.js';
@@ -24,7 +24,11 @@ function sendImportedCrash(pipeline: ExportPipeline, text: ExportErrorText, cras
   if (pipeline.allowed() === undefined) return;
   const base = { at: crash.at, appVersion: crash.appVersion, role: crash.role };
   pipeline.offer(errorRecord(base, {
-    type: crash.errorType ?? 'process_crash', code: crash.errorCode, operation: 'process.crash', origin: null,
+    // The store says where it listed the crash. One that does not gets the rule with no code location.
+    groupId: crash.groupId ?? groupIdOf({
+      type: crash.errorType, code: crash.errorCode, operation: 'process.crash', locations: [],
+    }),
+    type: crash.errorType ?? 'process_crash', code: crash.errorCode, origin: null,
     traceId: crash.traceId,
     // Saved masked already; masked again so that no store can hand text past this rule.
     ...exportedThrownText(text, { error: crash }),

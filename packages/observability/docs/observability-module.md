@@ -144,6 +144,10 @@ A group id is a hash of the error's type, file and function. It leaves out the l
 edit, so a group survives a new version. Renaming the function or moving the file starts a new group, and two
 faults of one type in one function share one.
 
+The saved copy and the exported copy have one id: both use core's `errorGroup` rule, with the same home
+folder, app folder, secrets and `minifiedOrigins`. A failed AI run is exported as an error only when an
+incident was reported for it; otherwise it is a span, with no group id.
+
 Minified code needs its source map to do this, and packaged desktop builds here strip maps by default. With no
 map, the app lists that origin in `minifiedOrigins`, and its errors are grouped by type, code and operation
 label. That is coarser but stable, and the row says so in `groupedBy`. If the app does not list it, nothing is

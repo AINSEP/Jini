@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { readSqliteTraceConfiguration } from '../configuration.js';
-import { errorEvidence } from '../error-evidence.js';
+import { errorEvidence } from '@jini-ai/core/errors/group';
 import { createSqliteTraceStore } from '../store.js';
 import { createSqliteTraceObservabilityPort } from '../observability-port.js';
 import { openTestTraceDatabase } from './trace-database.js';

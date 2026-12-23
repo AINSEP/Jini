@@ -69,6 +69,6 @@ it('tells about each crash once, on its first import, with the text its record k
   }
   expect(imported.mock.calls).toEqual([
     [{ at: 5, role: 'renderer', appVersion: '1.0.0', errorType: 'RangeError', errorCode: null, traceId: null,
-      message: 'private', stack: 'private' }],
+      message: 'private', stack: 'private', groupId: expect.stringMatching(/^[0-9a-f]{32}$/) }],
   ]);
 });

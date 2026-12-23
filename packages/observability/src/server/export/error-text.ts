@@ -1,5 +1,9 @@
 /** @file The error text a record carries: only while the app saves it, and masked by the function the
- * saved copy goes through, with the same home folder and secrets. */
+ * saved copy goes through, with the same home folder and secrets. Its group id is read with the same
+ * settings too, so that a saved error and its exported copy have one. */
+import { createHash } from 'node:crypto';
+import type { ErrorOrigin } from '@jini-ai/core/contracts/observability-module';
+import { errorGroup, errorGroupFacts, type GroupFacts, type ReportedError } from '@jini-ai/core/errors/group';
 import { redactThrownText, thrownMessages, type RedactedThrownText } from '@jini-ai/core/redaction';
 
 export interface ExportErrorText {
@@ -7,6 +11,21 @@ export interface ExportErrorText {
   readonly saved: () => boolean;
   readonly homeDir?: string | undefined;
   readonly exactSecrets: readonly string[];
+  readonly appRoot?: string | undefined;
+  readonly minifiedOrigins?: readonly ErrorOrigin[] | undefined;
+}
+
+const sha256Hex = (text: string): string => createHash('sha256').update(text).digest('hex');
+
+export function groupIdOf(facts: GroupFacts): string {
+  return errorGroup(facts, { sha256Hex }).groupId;
+}
+
+/** The group the saved copy of a reported error is listed under. It needs no saved error text. */
+export function exportedGroupId(text: ExportErrorText, { error, operation, origin, exactSecrets = [] }: ReportedError & {
+  readonly exactSecrets?: readonly string[] | undefined;
+}): string {
+  return groupIdOf(errorGroupFacts({ error, operation, origin }, { ...text, exactSecrets: [...text.exactSecrets, ...exactSecrets] }));
 }
 
 export function exportedThrownText(text: ExportErrorText, { error, exactSecrets = [] }: {

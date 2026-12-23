@@ -105,8 +105,11 @@ describe('export', () => {
   it('keeps two errors apart when neither name may be sent', async () => {
     const sent: ExportedRecord[] = [];
     const subject = setup(async batch => { sent.push(...batch); });
-    for (const name of ['jane.roe@example.com', 'john.roe@example.com']) {
+    // A name that is not a label is in no group id, so where each was thrown is what tells them apart.
+    const names = ['jane.roe@example.com', 'john.roe@example.com'];
+    for (const [index, name] of names.entries()) {
       const error = Object.assign(new Error('down'), { name });
+      error.stack = `Error: down\n    at save${index} (/app/save.js:3:7)`;
       void subject.server.recorder.observability.reportError({ error, context: { operation: 'save' } });
     }
     await subject.server.close();

@@ -130,9 +130,10 @@ export function metricRecord(base: ExportedRecordBase, allowed: AiExportFields, 
 }
 
 export interface ErrorFields {
+  /** The id the saved copy is grouped under: `exportedGroupId`. */
+  readonly groupId: string;
   readonly type: unknown;
   readonly code: unknown;
-  readonly operation: unknown;
   readonly origin: unknown;
   readonly traceId: string | null | undefined;
   /** Masked by `exportedThrownText`; `null` when the app saves no error text. */
@@ -143,12 +144,9 @@ export interface ErrorFields {
 export function errorRecord(base: ExportedRecordBase, fields: ErrorFields): ExportedError {
   const type = safeName(fields.type) ?? 'Error';
   const code = safeName(fields.code) ?? null;
-  const operation = safeName(fields.operation) ?? 'operation';
-  // Hashed from what was thrown: two errors whose names may not leave are still two groups.
-  const identity = JSON.stringify([fields.type ?? type, fields.code ?? code, fields.operation ?? operation]);
   return {
     kind: 'error', at: base.at, appVersion: base.appVersion, role: base.role,
-    groupId: createHash('sha256').update(identity).digest('hex').slice(0, 16),
+    groupId: fields.groupId,
     origin: safeName(fields.origin) ?? null, type, code,
     traceId: typeof fields.traceId === 'string' ? hexTraceId(fields.traceId) : null,
     message: fields.message, stack: fields.stack,

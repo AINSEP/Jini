@@ -13,7 +13,7 @@ import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { createSqliteAiTraceSink } from './ai-trace-sink.js';
 import { defaultTraceRetention, readSqliteTraceConfiguration, type SqliteTraceSettings } from './configuration.js';
 import type { OpenSqliteTraceDatabase } from './contract.js';
-import type { TraceErrorText } from './error-evidence.js';
+import type { TraceErrorText } from '@jini-ai/core/errors/group';
 import { fatalOf } from './fatal.js';
 import type { LaunchOptions } from './launch.js';
 import { adaptTraceDriver, checkPendingWal, enableTraceWal } from './node-database.js';

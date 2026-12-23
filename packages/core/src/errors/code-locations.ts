@@ -2,7 +2,7 @@
  * @file What a crash record may keep about the thrown value: its type, code and code locations, with
  * every path cut to one inside the application.
  */
-import type { ErrorLocation } from '@jini-ai/core/contracts/observability-module';
+import type { ErrorLocation } from '../contracts/observability-module/index.js';
 import { errorEvidence } from './error-evidence.js';
 
 export interface CrashFacts {

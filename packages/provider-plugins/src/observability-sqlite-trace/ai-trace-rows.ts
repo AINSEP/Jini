@@ -3,7 +3,7 @@ import type {
   AiTraceRunFinished, AiTraceRunStarted, AiTraceToolCall, AiTokenUsage,
 } from '@jini-ai/core/contracts/ai-trace';
 import type { SqliteTraceTags } from './contract.js';
-import type { TraceErrorText } from './error-evidence.js';
+import type { TraceErrorText } from '@jini-ai/core/errors/group';
 import { mask, maskErrorText } from './redaction.js';
 import { RUN_KEY, TOOL_KEY, TURN_KEY, update, upsert, type Statement } from './statements.js';
 

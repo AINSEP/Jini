@@ -4,8 +4,7 @@
  */
 import type { ErrorLocation, FatalCrashReport } from '@jini-ai/core/contracts/observability-module';
 import type { SqliteTraceTags } from './contract.js';
-import { crashFacts } from './crash-locations.js';
-import type { TraceErrorText } from './error-evidence.js';
+import { crashFacts, type TraceErrorText } from '@jini-ai/core/errors/group';
 import { createTraceIdentifiers } from './identifiers.js';
 import { mask, maskErrorText } from './redaction.js';
 

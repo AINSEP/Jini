@@ -165,6 +165,8 @@ export interface ImportedCrash {
   readonly message: string | null;
   /** Code locations under each error's type, never the message. `null` with `message`. */
   readonly stack: string | null;
+  /** The group the saved crash is listed under. Absent from a store written before it. */
+  readonly groupId?: string | undefined;
 }
 
 /** Opens a store, or returns `undefined` when it cannot, so a missing driver never stops the app. */

@@ -2776,6 +2776,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/core/errors/catalog` | `createErrorCatalog`, `ErrorMatch`, `ErrorCatalog`, `ErrorCatalogOptions` | universal | Tovu, OM, DIFM, Jenzi, Sanaa |
 | `@jini-ai/core/errors/disclosure` | `discloseIncident`, `INCIDENT_CAUSE_SENTENCE`, `ErrorAudience`, `DiscloseIncidentOptions` | universal | — |
 | `@jini-ai/core/errors/error-id` | `mintToolErrorId` | universal | Tovu, OM, DIFM, Jenzi |
+| `@jini-ai/core/errors/group` | `errorGroup`, `errorGroupFacts`, `errorEvidence`, `crashFacts`, `GroupFacts`, `ErrorGroupSettings`, `ReportedError`, `ErrorEvidence`, `CrashFacts`, `TraceErrorText` | universal | — |
 | `@jini-ai/core/errors/idioms` | `readTrackerValue`, `startTrackedLifecycle`, `runInTracker`, `FallbackOptions`, `observed`, `afterSettled`, `orFallback`, `orFallbackSync`, `bestEffort`, `absentWhen`, `observeTrackerReturn`, `settleTracker` | universal | Tovu, OM, DIFM, Jenzi |
 | `@jini-ai/core/errors/reporter` | `createErrorReporter`, `startOperation`, `runTracedOperation`, `ErrorReporterPorts`, `ErrorReporterOptions`, `DescribeFailureOptions`, `RecordFailureOptions`, `DescribedFailure`, `ErrorReporter`, `ActionFailureReporter`, `UNAVAILABLE_ERROR_ID`, `isIncidentId`, `formatIncidentCopy`, `recordFailureCopy`, `recordFailureOutcome`, `recordFailureReference`, `tryRecordFailureReference`, `describeActionFailureCopy`, `OperationVerdict`, `OperationRunResult`, `NOOP_OPERATION_TRACKER`, `endOnce`, `runOperation` | universal | Tovu, OM, DIFM, Jenzi, Sanaa |
 | `@jini-ai/core/errors/route-refusal` | `rejectRoute`, `RouteRefusalError` | universal | Tovu, Jenzi |
@@ -2904,6 +2905,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/core/contracts/site/site-serving-gate` | Mount recovery gating through host middleware and response ports. |
 | `@jini-ai/core/contribution-registry` | Own a contribution collection with replacement by key and detached snapshots. |
 | `@jini-ai/core/errors/error-id` | Mint a portable ERR incident ID |
+| `@jini-ai/core/errors/group` | Read an error's type, code and masked code locations and give it one group id, for saved and exported copies. |
 | `@jini-ai/core/extension-capability-vocabulary` | The capability strings a host's plugin runtime and site glue share, declared once and frozen. |
 | `@jini-ai/core/fetch` | Framework-neutral query keys, transport callbacks, cache and host clock/scheduler/environment ports. |
 | `@jini-ai/core/filesystem` | Shared guarded-reader contracts and path-refusal identity; native operations stay in platform. |

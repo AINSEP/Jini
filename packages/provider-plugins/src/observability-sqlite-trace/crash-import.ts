@@ -6,7 +6,7 @@ import type { ImportedCrash } from '@jini-ai/core/contracts/observability-module
 import type { SqliteTraceDatabase } from './contract.js';
 import { hasCrashFiles, readWaitingCrashes, removeCrashFile, type WaitingCrash } from './crash-files.js';
 import type { CrashRecord } from './crash-record.js';
-import { errorFactStatements } from './error-facts.js';
+import { errorFactStatements, errorGroup } from './error-facts.js';
 import { ERROR_KEY, upsert, type Statement } from './statements.js';
 
 const CREATE_CRASHES = `CREATE TABLE IF NOT EXISTS crashes (
@@ -105,10 +105,13 @@ export async function storeCrashes(db: SqliteTraceDatabase, records: readonly Cr
 export type CrashImported = (crash: ImportedCrash) => void;
 
 export function announce(records: readonly CrashRecord[], imported: CrashImported, report: (input: { error: unknown }) => void): void {
-  for (const { at, role, appVersion, errorType, errorCode, traceId, message, stack } of records) {
+  for (const { at, role, appVersion, errorType, errorCode, traceId, message, stack, locations } of records) {
     try {
+      const { groupId } = errorGroup({ type: errorType, code: errorCode, operation: 'process.crash', locations });
       // A record saved without its message was saved by an app that keeps no error text.
-      imported({ at, role, appVersion, errorType, errorCode, traceId, message, stack: message === null ? null : stack });
+      imported({
+        at, role, appVersion, errorType, errorCode, traceId, message, stack: message === null ? null : stack, groupId,
+      });
     } catch (error) {
       report({ error });
     }

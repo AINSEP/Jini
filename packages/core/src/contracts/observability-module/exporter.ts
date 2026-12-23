@@ -92,6 +92,7 @@ export interface ExportedMetric extends ExportedRecordBase {
 /** An error. Its text is masked by the same rules, homes and exact secrets as the saved copy. */
 export interface ExportedError extends ExportedRecordBase {
   readonly kind: 'error';
+  /** The group the saved copy is listed under, as `ErrorGroupRow.groupId`. */
   readonly groupId: string;
   readonly origin: ErrorOrigin | null;
   readonly type: string;
