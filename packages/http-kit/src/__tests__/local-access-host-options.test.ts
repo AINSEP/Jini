@@ -121,3 +121,18 @@ it.each([
     expect(result.ok ? 200 : result.status).toBe(expected);
   }
 });
+
+it('identifies only a verified launcher credential after browser admission', () => {
+  const launcherCredential = { header: 'X-Launch-Key', token: 'launch-key' };
+  const policy = { origin, secret: createLocalAccessSecretStore() };
+  const check = (headers: string[], enabled = true) => decideLocalAccess({
+    method: 'GET', rawHeaders: ['Host', new URL(origin).host, ...headers],
+  }, { ...policy, ...(enabled && { launcherCredential }) });
+  const credential = ['x-launch-key', 'launch-key'];
+  expect(check(credential, false)).toMatchObject({ code: 'SECRET_MISSING' });
+  expect(check(credential)).toEqual({ ok: true, launcher: true });
+  expect(check(['X-Launch-Key', 'wrong'])).toMatchObject({ code: 'SECRET_INVALID' });
+  expect(check([...credential, 'X-Launch-Key', 'launch-key'])).toMatchObject({ code: 'HEADER_DUPLICATE' });
+  expect(check([...credential, 'Origin', 'https://foreign.example'])).toMatchObject({ code: 'ORIGIN_MISMATCH' });
+  expect(check([...credential, 'Origin', 'null'])).toMatchObject({ code: 'ORIGIN_NULL' });
+});

@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { parseExactOrigin } from '@jini-ai/core/origin-validation';
 import { bearerTokenFromHeader } from '@jini-ai/core/contracts/server';
 import { z } from 'zod';
@@ -9,8 +9,19 @@ export const localAccessMode = z.enum(['open', 'locked']);
 export type LocalAccessMode = z.infer<typeof localAccessMode>;
 const opaqueOriginMode = z.enum(['refuse', 'bearer-only']);
 const shellCookieNameSchema = z.string().regex(/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/);
+const launcherHeaderSchema = z.string().regex(/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+(?![\s\S])/)
+  .refine(name => {
+    const lower = name.toLowerCase();
+    // Launcher credentials must use a dedicated field so stripping cannot change browser checks or framing.
+    return !/^(?:sec-|content-|proxy-)/.test(lower) &&
+      !['authorization', 'connection', 'cookie', 'host', 'origin', 'trailer', 'transfer-encoding', 'upgrade'].includes(lower);
+  });
 const accessModes = z.object({
   shellCookieName: shellCookieNameSchema.optional(),
+  launcherCredential: z.object({
+    header: launcherHeaderSchema,
+    token: z.string().regex(/^[!-+\x2d-~]+(?![\s\S])/),
+  }).optional(),
   mode: localAccessMode.default('locked'),
   credential: z.enum(['shell-cookie', 'mcp-bearer']).optional(),
   opaqueOrigin: opaqueOriginMode.default('refuse'),
@@ -38,6 +49,8 @@ export interface LocalAccessPolicy {
   readonly secret: LocalAccessSecretStore;
   /** Open ordinary non-API GETs. Keep every protected read under the API prefix. */
   readonly allowUnauthenticatedPages?: boolean;
+  /** Accept a launcher token from a dedicated header after browser admission checks. */
+  readonly launcherCredential?: { readonly header: string; readonly token: string };
   /** Cookie name to read. Defaults to local_access_ followed by the listener port. */
   readonly shellCookieName?: string;
   /** Credential accepted in locked mode. Defaults to accepting either credential. */
@@ -77,7 +90,7 @@ const refusals = {
   SECRET_INVALID: [401, 'The supplied credential does not match this launch.'],
 } as const;
 export type LocalAccessCode = keyof typeof refusals;
-export type LocalAccessOutcome = { ok: true; rewritePath?: string } | {
+export type LocalAccessOutcome = { ok: true; rewritePath?: string; launcher?: true } | {
   ok: false; code: LocalAccessCode; status: number; message: string;
 };
 
@@ -284,13 +297,30 @@ function checkBrowserRequest({ request, headers, url, modes, policy }: {
   const origin = headers.get('origin')?.join(',');
   const opaque = origin === 'null';
   const fetchAllowed = allowsFetchSite({ headers, opaque });
-  if (opaque && fetchAllowed) {
+  if (opaque && fetchAllowed && !hasLauncherHeader(headers, policy)) {
     const asset = admitOpaqueAsset(request, headers, policy);
     if (asset) return asset;
   }
   const originRefusal = checkOrigin({ headers, origin, url, opaqueMode: modes.opaqueOrigin, policy });
   if (originRefusal) return refuse({ code: originRefusal, policy });
   return checkRouteAccess({ request, headers, url, policy, opaque, mode: modes.mode, fetchAllowed });
+}
+
+function hasLauncherHeader(headers: Headers, policy: LocalAccessPolicy) {
+  return policy.launcherCredential !== undefined && headers.has(policy.launcherCredential.header.toLowerCase());
+}
+
+function checkLauncher(headers: Headers, policy: LocalAccessPolicy): LocalAccessOutcome | undefined {
+  const credential = policy.launcherCredential;
+  if (!credential) return undefined;
+  const values = headers.get(credential.header.toLowerCase());
+  if (!values) return undefined;
+  if (values.length !== 1) return refuse({ code: 'HEADER_DUPLICATE', policy });
+  // Fixed-size digests let the native comparison run even when the token lengths differ.
+  const digest = (value: string) => createHash('sha256').update(value).digest();
+  return timingSafeEqual(digest(values[0]!), digest(credential.token))
+    ? { ok: true, launcher: true }
+    : refuse({ code: 'SECRET_INVALID', policy });
 }
 
 function checkRouteAccess({ request, headers, url, policy, opaque, mode, fetchAllowed }: {
@@ -302,6 +332,15 @@ function checkRouteAccess({ request, headers, url, policy, opaque, mode, fetchAl
     return refuse({ code: 'FETCH_SITE', policy });
   }
   if (requiresJson(request) && !isJson({ headers })) return refuse({ code: 'JSON_REQUIRED', policy });
+  return finishRouteAccess({ headers, url, policy, opaque, mode, publicPage });
+}
+
+function finishRouteAccess({ headers, url, policy, opaque, mode, publicPage }: {
+  headers: Headers; url: URL; policy: LocalAccessPolicy;
+  opaque: boolean; mode: LocalAccessMode; publicPage: boolean;
+}): LocalAccessOutcome {
+  const launcher = checkLauncher(headers, policy);
+  if (launcher) return launcher;
   if (publicPage) return { ok: true };
   const code = checkLockedCredential({ headers, url, policy, opaque, mode });
   return code ? refuse({ code, policy }) : { ok: true };
