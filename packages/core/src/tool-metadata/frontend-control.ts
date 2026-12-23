@@ -82,6 +82,7 @@ export const toolMetadata = {
         "review before publishing without publishing dry run " +
         // Questions distinguish unpublished changes from previewing a draft.
         "hasn't haven't been published yet",
+      queries: ["What changes are waiting to be published?", "Show the unpublished changes."],
     },
     approval: { class: 'edit', confirmation: 'direct' },
   },
