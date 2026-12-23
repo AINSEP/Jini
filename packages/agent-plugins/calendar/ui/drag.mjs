@@ -2,11 +2,7 @@ import { target } from './actions.mjs';
 import { shiftDate, wallClock } from './pickers.mjs';
 import { hourHeight } from './timeline.mjs';
 
-// A drop on an hour row also changes the hour, keeping the minutes.
-function movedTime({ start, hour, allDay }) {
-  const time = start.slice(10);
-  return allDay || hour === undefined ? time : `T${hour.padStart(2, '0')}${time.slice(3)}`;
-}
+const hourMs = 3_600_000;
 
 // Cards cover the hour cells, so the hour comes from the pointer's height in the column. The compact
 // week list has no time scale: there a card stands for its own start hour.
@@ -20,20 +16,28 @@ function hourAt(event) {
   return hour === undefined ? undefined : Number(hour);
 }
 
-// How far below its first hour a card was picked up, so that moving it does not jump.
-function grabbedHours(event) {
-  const card = event.target.closest('[data-start]');
-  if (!card || !(hourHeight(card.parentElement) > 0)) return 0;
-  return hourAt(event) - Math.floor(card.dataset.start / 60);
+// The day and hour under the pointer; the month view has no hours.
+function dropCell(event) {
+  return { day: event.target.closest('[data-day]')?.dataset.day, hour: hourAt(event) };
 }
 
-// The day and hour a card was dropped on; the month view has no hours.
-function dropCell(event, grabbed) {
-  const at = hourAt(event);
-  return {
-    day: event.target.closest('[data-day]')?.dataset.day,
-    hour: at === undefined ? undefined : String(Math.min(23, Math.max(0, at - grabbed))),
-  };
+// Where a card was picked up. The hour matters only on a time scale.
+function grabPoint(event) {
+  const card = event.target.closest('[data-start]');
+  const scaled = card && hourHeight(card.parentElement) > 0;
+  return { day: event.target.closest('[data-day]')?.dataset.day, hour: scaled ? hourAt(event) : undefined };
+}
+
+// A card can be picked up on any day or hour that it covers, so the event moves by the distance
+// dragged. Without a time scale at pick-up, a drop on a timed card names the hour itself.
+function movedStart({ start, allDay, grab, day, hour }) {
+  const days = (Date.parse(day) - Date.parse(grab.day)) / (24 * hourMs);
+  const date = shiftDate({ date: start.slice(0, 10), days });
+  if (allDay) return date;
+  const moved = date + start.slice(10);
+  if (hour === undefined) return moved;
+  if (grab.hour === undefined) return `${date}T${String(hour).padStart(2, '0')}${start.slice(13)}`;
+  return new Date(Date.parse(`${moved}Z`) + (hour - grab.hour) * hourMs).toISOString().slice(0, 19);
 }
 
 export function bindDrag({ listen, state, save, notify }) {
@@ -45,7 +49,7 @@ export function bindDrag({ listen, state, save, notify }) {
     const handle = event.target.closest('[draggable="true"]');
     if (!handle || state.mode === 'new' || state.mode === 'edit') return event.preventDefault();
     const { index, resize } = handle.dataset;
-    source = { handle, item: state.events[index ?? resize], resizing: resize !== undefined, grabbed: grabbedHours(event) };
+    source = { handle, item: state.events[index ?? resize], resizing: resize !== undefined, grab: grabPoint(event) };
     event.dataTransfer?.setData('text/plain', 'Calendar event');
   });
   listen('dragend', () => { source = undefined; });
@@ -53,10 +57,10 @@ export function bindDrag({ listen, state, save, notify }) {
     if (source && event.target.closest('[data-day]')) event.preventDefault();
   });
   listen('drop', (event) => {
-    const { day, hour } = dropCell(event, source?.grabbed);
+    const { day, hour } = dropCell(event);
     if (!day || !source?.handle.isConnected) return;
     event.preventDefault();
-    const { item, resizing } = source;
+    const { item, resizing, grab } = source;
     source = undefined;
     const patch = target({ event: item });
     const start = item.allDay ? item.start : wall(item.start);
@@ -64,7 +68,7 @@ export function bindDrag({ listen, state, save, notify }) {
       patch.end = item.allDay ? shiftDate({ date: day, days: 1 }) : day + wall(item.end).slice(10);
       if (patch.end <= start) return notify('INVALID_SPAN');
     } else {
-      patch.start = day + movedTime({ start, hour, allDay: item.allDay });
+      patch.start = movedStart({ start, allDay: item.allDay, grab, day, hour });
     }
     if (!item.allDay) patch.timeZone = state.timeZone;
     save('calendar_update_event', patch);

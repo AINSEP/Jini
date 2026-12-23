@@ -209,3 +209,19 @@ test('a new range opens near now; redrawing the same range keeps the reader posi
   await setImmediate();
   assert.equal(grid().scrollTop, 8 * 40);
 });
+
+test('dragging the second day of an overnight event moves the whole event by the distance dragged', async (t) => {
+  const overnight = timed('overnight', '2026-03-03T22:00:00Z', '2026-03-04T02:00:00Z');
+  const { find, calls, fire } = await mount(t, { events: [overnight] });
+  fire(find('[data-day="2026-03-04"] [data-action="select"]'), 'dragstart', 1.5 * 40);
+  fire(find('[data-day="2026-03-05"] [data-hour="1"]'), 'drop', 1.5 * 40);
+  assert.equal(calls[1].input.start, '2026-03-04T22:00:00');
+});
+
+test('dragging a later day of an all-day event moves it by the days dragged', async (t) => {
+  const offsite = { id: 'offsite', title: 'offsite', start: '2026-03-03', end: '2026-03-06', allDay: true, etag: '1' };
+  const { find, calls, fire } = await mount(t, { view: 'month', events: [offsite] });
+  fire(find('[data-day="2026-03-04"] [data-action="select"]'), 'dragstart', 0);
+  fire(find('[data-day="2026-03-05"]'), 'drop', 0);
+  assert.equal(calls[1].input.start, '2026-03-04');
+});

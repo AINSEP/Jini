@@ -89,8 +89,8 @@ publishes no changes: refresh an open page afterwards.
    today, else at its first timed event, else at 08:00; the date and all-day events
    stay above the hours. In a week view 24rem wide or narrower there is no time
    scale: each day lists its events in time order, without the line.
-   Dropping a dragged event on the hours moves it by the hours dragged and keeps
-   its minutes.
+   A dragged event moves by the days dragged and, on the hours, by the hours
+   dragged, wherever it was picked up; it keeps its minutes.
    To show events the host owns (scheduled publications, say), pass
    `hostEvents(range)`, returning `{ id, title, start, end?, allDay? }` items (or
    a promise of them) for `range.start` to `range.end`, and `openHostEvent(id)`.
