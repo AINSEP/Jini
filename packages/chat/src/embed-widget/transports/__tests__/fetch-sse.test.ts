@@ -121,6 +121,21 @@ function makeHandlers(): {
   return { handlers, events, errors, doneCount: () => doneCount, doneEvents: () => doneEvents, donePromise };
 }
 
+it('reports one typed outcome, and incomplete when the stream closes without an end frame', async () => {
+  fetchPort = async () => streamResponse([sseFrame('text', { delta: 'partial' })]);
+  const outcomes: string[] = [];
+  const transport = createFetchSseTransport({ endpoint: CHAT_URL, agentId: 'agent', fetch: (url, init) => fetchPort(url, init),
+    ids: () => 'outcome-run', decode: decodeSseStream, requestBuilder: buildJsonChatRequest,
+    frameMapper: ({ frame }) => mapJsonChatSseFrame({ frame, directiveEventName: 'page', streamError: 'failure' }),
+    maxHistoryMessages: 2, maxHistoryMessageChars: 10,
+    copy: { noUserMessage: 'none', missingBody: 'none', requestFailed: () => 'none' },
+  }, { onSettled: ({ outcome }) => outcomes.push(outcome.kind) });
+  const { handlers, donePromise } = makeHandlers();
+  await transport.startRun(baseInput([userMessage('hi')]), handlers);
+  await donePromise;
+  assert.deepEqual(outcomes, ['incomplete']);
+});
+
 describe("createTransport", () => {
   let savedFetch: typeof fetch;
   let transport: ChatTransport;
@@ -724,6 +739,9 @@ describe('mapping and setup failures', () => {
     assert.deepEqual(map(null, '{"delta":"unknown"}'), {});
     assert.deepEqual(map('page', '{"action":"x"}'), { event: { kind: 'ext', name: 'page', data: { action: 'x' } } });
     assert.equal(map('error', '{}').error!.message, 'failure');
+    const tools = (data: string) => mapJsonChatSseFrame({ frame: { event: 'tool_use', data }, directiveEventName: 'page', streamError: 'failure', toolEvents: true });
+    assert.deepEqual(tools('{"id":"t1","name":"search","input":{"q":1}}'), { event: { kind: 'tool_use', id: 't1', name: 'search', input: { q: 1 } } });
+    assert.deepEqual(tools('{"id":"t1"}'), {});
   });
 });
 

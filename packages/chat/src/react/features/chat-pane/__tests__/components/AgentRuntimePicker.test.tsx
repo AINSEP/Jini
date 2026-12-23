@@ -63,6 +63,13 @@ function PickerHarness({
 }
 
 describe('AgentRuntimePicker', () => {
+  it('lists a runtime with a retired reason as a disabled choice', async () => {
+    render(<AgentRuntimePicker agents={[...agents, { id: 'old', name: 'Old CLI', retiredReason: 'No longer maintained' }]}
+      value={{ agentId: 'codex' }} onChange={vi.fn()} />);
+    await userEvent.click(screen.getAllByRole('button')[0]!);
+    expect(screen.getByRole('radio', { name: 'Old CLI · No longer maintained' })).toBeDisabled();
+  });
+
   it('shows the discovered Claude default and emits concrete IDs from the dynamic model list', async () => {
     const onChange = vi.fn();
     const claude: ChatPaneAgent = { id: 'claude', name: 'Claude Code', available: true, models: [

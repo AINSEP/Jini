@@ -61,6 +61,11 @@ export const CHAT_PANE_STYLES = `
   border-bottom: 1px solid var(--jini-chat-border-soft);
 }
 .jini-chat-pane__heading { min-width: 0; }
+.jini-chat-dock-header { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 8px 12px; border-bottom: 1px solid var(--jini-chat-border-soft); }
+.jini-chat-dock-header__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+.jini-chat-dock-header__button { display: grid; flex: none; place-items: center; width: 28px; height: 28px; padding: 0; color: var(--jini-chat-muted); background: transparent; border: 0; border-radius: var(--jini-chat-radius); cursor: pointer; }
+.jini-chat-dock-header__button:hover { color: var(--jini-chat-text-strong); background: var(--jini-chat-subtle); }
+.jini-chat-dock-header__button:focus-visible { outline: 2px solid var(--jini-chat-accent); outline-offset: 1px; }
 .jini-chat-pane__eyebrow {
   display: block;
   margin-bottom: 4px;
@@ -1076,8 +1081,9 @@ export const CHAT_PANE_STYLES = `
   width: 28px;
   height: 28px;
   padding: 0;
-  color: var(--jini-chat-panel);
-  background: var(--jini-chat-accent);
+  /* A host may set --jini-chat-send-fill and --jini-chat-send-ink apart from the accent. */
+  color: var(--jini-chat-send-ink, var(--jini-chat-panel));
+  background: var(--jini-chat-send-fill, var(--jini-chat-accent));
   border: 0;
   border-radius: 999px;
   cursor: pointer;
@@ -1085,7 +1091,7 @@ export const CHAT_PANE_STYLES = `
 }
 .jini-chat-pane .jini-composer-send:focus-visible { outline: 2px solid var(--jini-chat-accent); outline-offset: 2px; }
 .jini-chat-pane .jini-composer-send--send:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--jini-chat-accent) 84%, var(--jini-chat-text-strong));
+  background: color-mix(in srgb, var(--jini-chat-send-fill, var(--jini-chat-accent)) 84%, var(--jini-chat-text-strong));
 }
 /* Nothing to send yet: the icon alone, in the theme's faint ink, so an empty composer carries no
    filled shape at all. */

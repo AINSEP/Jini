@@ -32,6 +32,7 @@
       "./settings-dialog.css": "browser",
       "./tabbed-dialog.css": "browser",
       "./remixicon.css": "browser",
+      "./remixicon.woff2": "browser",
       "./admin-widgets": "browser",
       "./panel-kit": "browser",
       "./fetch-query": "browser",
@@ -203,6 +204,7 @@
     "./settings-dialog.css": "./dist/features/settings/dialog/styles/settings-dialog.css",
     "./tabbed-dialog.css": "./dist/features/tabbed-dialog/styles/tabbed-dialog.css",
     "./remixicon.css": "./dist/react/components/remixicon-font/remixicon.css",
+    "./remixicon.woff2": "./dist/react/components/remixicon-font/remixicon.woff2",
     "./admin-widgets": {
       "types": "./dist/features/admin-widgets/index.d.ts",
       "import": "./dist/features/admin-widgets/index.js",
