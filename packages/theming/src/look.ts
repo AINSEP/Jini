@@ -17,7 +17,7 @@ export type ThemeLookInput = {
   backdrop?: ThemeBackdrop | undefined;
 };
 
-const frameToken = /^--(?:shell-|float-|card-sheen$)/;
+const frameToken = /^--(?:shell-|float-|card-sheen$|canvas-(?:from|to|glow)$)/;
 const styleId = 'jini-theme-look';
 
 function setsFrameTokens(sheets: readonly string[], options: ThemeCssOptions): boolean {

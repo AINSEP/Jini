@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { glassTheme } from '../glass.js';
+import { createGlassTheme, glassTheme } from '../glass.js';
 import { checkThemePackage, composeThemeCss, effectiveTokens } from '../package.js';
 import { createAppearance } from '../server/index.js';
 import { css, themeOptions } from './fixtures.js';
@@ -39,6 +39,21 @@ it('keeps pictures and layout through import and export, and removes the files w
   expect([...saved.keys()]).toEqual(['appearance.json']);
 });
 
+it('takes the pictures of a host for Glass, checks them, and serves them to the page', async () => {
+  const picture = { type: 'png' as const, bytes: png };
+  const theme = createGlassTheme({ pictures: { light: picture, dark: picture } });
+  expect(theme.manifest.backdrop).toEqual({ light: 'images/light.png', dark: 'images/dark.png' });
+  const memory = { read: async () => undefined, write: async () => {}, remove: async () => {} };
+  const service = createAppearance(memory, { themes: [theme] });
+  const url = `data:image/png;base64,${btoa(String.fromCharCode(...png))}`;
+  expect(await service.backdrop({ id: 'glass' })).toEqual({ backdrop: { light: url, dark: url } });
+  expect(await createAppearance(memory, { themes: [glassTheme] }).backdrop({ id: 'glass' })).toEqual({});
+  expect(() => createGlassTheme({ pictures: { light: picture, dark: { type: 'webp', bytes: png } } }))
+    .toThrow('Glass dark picture: A backdrop picture does not match its file type.');
+  expect(() => createGlassTheme({ pictures: { light: picture, dark: picture }, packageLimits: { maxPackageImageBytes: 4 } }))
+    .toThrow('Glass light picture: Each backdrop picture can be up to 4 bytes.');
+});
+
 it('gives the pill navigation readable ink when the owner picks an accent', () => {
   const composed = composeThemeCss([glassTheme.css], { font: 'theme', accent: '#102030' });
   expect(effectiveTokens([composed], 'light').get('--nav-pill-ink')).toBe('#ffffff');
@@ -66,27 +81,31 @@ function luminance(colour: Rgb): number {
 const ratio = (a: Rgb, b: Rgb): number => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05);
 
 // Text colours and the layers each is drawn on, bottom first, above a panel.
-const plain = [[], ['--surface'], ['--surface', '--surface-2']];
+// --card-sheen is strongest at the top edge of a card, over its surface.
+const plain = [[], ['--surface'], ['--surface', '--surface-2'],
+  ['--surface', '--card-sheen'], ['--surface', '--card-sheen', '--surface-2']];
 const layers: Record<string, string[][]> = {
   '--fg': [...plain, ['--surface', '--surface-3'], ['--nav-bg'], ['--nav-bg', '--nav-active-bg'], ['--chat-user-bubble']],
-  '--fg-2': plain, '--muted': plain, '--faint': plain, '--warning': [[], ['--surface']],
+  '--fg-2': plain, '--muted': plain, '--faint': plain, '--warning': plain,
   '--ok': [['--ok-bg']], '--danger': [['--danger-bg']],
 };
 
-// The worst a picture can be is all black or all white; brightness is the only filter step that
-// changes those two, so compositing the panel over them bounds every other picture.
+// The worst that can sit behind a panel is all black or all white; brightness is the only filter step
+// that changes those two, so compositing over them bounds every host picture and the gradient.
 it.each(['light', 'dark'] as const)('keeps %s Glass text at 4.5:1 over any picture', scheme => {
   const tokens = effectiveTokens([glassTheme.css], scheme);
-  const panel = { ...paint(tokens.get('--shell-tint')!, tokens), alpha: parseFloat(tokens.get('--shell-opacity')!) / 100 };
+  const fill = (name: string): Paint =>
+    ({ ...paint(tokens.get(`--${name}-tint`)!, tokens), alpha: parseFloat(tokens.get(`--${name}-opacity`)!) / 100 });
   const low: string[] = [];
-  for (const picture of [0, 255]) {
+  // The large panels, then the nearly solid dialogs and menus.
+  for (const [name, picture] of [['shell', 0], ['shell', 255], ['float', 0], ['float', 255]] as const) {
     const behind = Math.min(255, picture * Number(tokens.get('--shell-brightness')));
-    const sheet = over(panel, [behind, behind, behind]);
+    const sheet = over(fill(name), [behind, behind, behind]);
     for (const [ink, stacks] of Object.entries(layers)) {
       for (const stack of stacks) {
         const ground = stack.reduce((under, name) => over(paint(tokens.get(name)!, tokens), under), sheet);
         const contrast = ratio(paint(tokens.get(ink)!, tokens).colour, ground);
-        if (contrast < 4.5) low.push(`${ink} on ${stack.join('+') || 'panel'} over ${picture}: ${contrast.toFixed(2)}`);
+        if (contrast < 4.5) low.push(`${ink} on ${stack.join('+') || 'panel'} over ${name} ${picture}: ${contrast.toFixed(2)}`);
       }
     }
   }

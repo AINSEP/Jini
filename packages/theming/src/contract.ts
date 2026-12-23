@@ -77,6 +77,9 @@ export const themeTokens: readonly ThemeToken[] = [
     ['--float-opacity', 'How solid dialogs and menus are, from 0% to 100%.'],
     ['--card-sheen', 'Colour of the light fading down from the top edge of a card.'],
     ['--nav-pill-ink', 'Icon colour on the current page in the pill navigation.'],
+    ['--canvas-from', 'First colour of the soft gradient behind the panels, used when there is no picture.'],
+    ['--canvas-to', 'Last colour of that gradient.'],
+    ['--canvas-glow', 'Colour of the soft light in its upper left corner.'],
   ] as const).map(([name, description]) => token('Frame', false)(name, description)),
 
   token('Status', false)('--ok', 'Success text and icons.'),

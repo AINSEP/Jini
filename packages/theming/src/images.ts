@@ -2,6 +2,8 @@
  * The pictures and frame choices a theme may bring besides its tokens. Theme CSS cannot load
  * anything (no url()), so pictures are listed in manifest.json and checked here as files.
  */
+import { imageSizeError } from './package-limits.js';
+
 export type ThemeBackdrop = { light: string; dark: string };
 export type ThemeLayout = { navigation?: 'pill'; topbar?: 'separate' };
 
@@ -35,6 +37,12 @@ export function themeImageExtension(path: string): string {
 export function isThemeImage(path: string, bytes: Uint8Array, maxBytes: number): boolean {
   if (!isThemeImagePath(path) || bytes.length < 12 || bytes.length > maxBytes) return false;
   return imageChecks[themeImageExtension(path)]!(bytes);
+}
+
+/** Why a backdrop picture is refused, or undefined when it can be used. `path` names its type. */
+export function imageProblem(path: string, bytes: Uint8Array, maxBytes: number): string | undefined {
+  if (bytes.byteLength > maxBytes) return imageSizeError(maxBytes);
+  return isThemeImage(path, bytes, maxBytes) ? undefined : 'A backdrop picture does not match its file type.';
 }
 
 export function imageMimeType(path: string): string {
