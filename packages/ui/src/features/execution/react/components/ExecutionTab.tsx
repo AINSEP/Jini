@@ -123,7 +123,7 @@ export function ExecutionTab({
   const { tab, selectedPreset, setMode, commitBaseUrl, isBaseUrlApproved } = useExecutionTabViewHook({ config, onConfigChange, port, presets, canDiscoverModels, describeProbeError });
 
   const modes: ReadonlyArray<{ id: ExecutionMode; title: string; meta: string }> = [
-    { id: 'local-cli', title: t('Local CLI'), meta: t('Run an agent installed on this machine') },
+    { id: 'local-cli', title: t('Local CLI'), meta: localCliScopeLabel ?? t('Runs a code-agent CLI detected by the host.') },
     { id: 'byok', title: t('API key'), meta: t('Use your own API credentials') },
   ];
 
