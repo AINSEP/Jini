@@ -37,9 +37,10 @@
  *  - Change-listener exceptions are isolated from the write path: a
  *    throwing listener cannot make an already-committed write look like a
  *    failed API call.
- *  - Every mutation holds one lock per folder around its whole
- *    read-check-write, so two stores (or two processes) cannot act on each
- *    other's stale reads. Reads take no lock.
+ *  - A store runs its own mutations one at a time per folder. With the
+ *    injected `fileLock`, every mutation also holds one lock per folder
+ *    around its whole read-check-write, so two stores (or two processes)
+ *    cannot act on each other's stale reads. Reads take no lock.
  */
 import { promises as nodeFilesystem } from 'node:fs';
 import path from 'node:path';
@@ -65,7 +66,7 @@ export interface NoteStoreOptionalArgs {
   /** Single safe segment under each supplied data root. */
   subdir?: string;
   filesystem?: NoteStoreFilesystemPort;
-  /** Cross-process folder lock. Defaults to an exclusively created lock file on the local disk. */
+  /** Folder lock, needed when more than one store or process changes the same folder. Without it, only this store's own changes take turns. */
   fileLock?: NoteStoreLockPort;
   now?: () => number;
   /** Unique, safe filename segment for an atomic-write temporary file. */
@@ -400,7 +401,8 @@ async function listEntries(s: NoteStoreState, { dataDir }: { dataDir: string }, 
   for (const name of entryFiles) {
     const id = name.slice(0, -3);
     const filePath = path.join(base, name);
-    // A best-effort listing can skip an unreadable file so it doesn't shadow the rest.
+    // A best-effort listing can skip unreadable/malformed/non-regular (e.g. symlink) files rather
+    // than let one shadow the rest or read through a planted symlink.
     const found = await readRegularFileOrNull(s, { filePath }, { strict });
     if (found) out.push(summarize(s, { id, raw: found.raw, mtime: found.mtimeMs }).summary);
   }

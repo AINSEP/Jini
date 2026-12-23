@@ -281,6 +281,12 @@ export { definedProps } from './util/defined-props.js';
 export type { DefinedProps } from './util/defined-props.js';
 
 /**
+ * Public for the same R10 reason: `ChatPane`'s card actions add a server error's incident id to its
+ * words with this, and a host building its own MCP-UI tool caller needs the same wording.
+ */
+export { withErrorReference } from '../core/error-reference.js';
+
+/**
  * Newly public for the same R10 reason as `definedProps`/`useLatestOperation` above:
  * `ChatPane`'s `composerHandle.insertText` (see `types.ts`'s `ChatPaneComposerHandle`) joins
  * inserted text onto the existing draft with `appendComposerDiscovery` — the same joining rule the

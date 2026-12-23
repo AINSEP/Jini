@@ -82,7 +82,8 @@ export function useEmbedInsertControl<Type extends string, Port>(
 }
 
 /** Closes the open Embed menu on Escape or on a pointer press outside `containerRef`, which holds
- * both the trigger and the menu. The caller can prevent the outside press from moving focus. */
+ * both the trigger and the menu. `escaped` lets the caller hand focus back to the trigger, and
+ * `outsidePress` lets it keep that press from moving focus. */
 export function useEmbedMenuDismiss(
   { open, containerRef, onDismiss }: {
     open: boolean;

@@ -14,7 +14,9 @@ export interface PluginsPort {
   useProjectKey?(required: { keyId: string; use: boolean }, optional?: Record<string, never>): Promise<{ keyId: string; usedByThisSite: boolean; usedBy: string[]; appliesAt: "now" | "restart" | "failed"; message?: string }>;
   listPlugins(): Promise<{ plugins: AdminPluginDto[]; installSources?: string[] }>;
   /** The route's own response is a partial patch echo (`id`/`version`/`enabled`/`updatedAt`) plus a
-   *  `changeSetId` and an optional publisher notice. The authoritative list is re-fetched afterward. */
+   *  `changeSetId` and an optional publisher notice, not a full `AdminPluginDto` — the host's plugins
+   *  hook reads only the notice, always re-fetching the authoritative list via `reload()` afterward.
+   *  Kept exactly as narrow as the real route and the one caller need. */
   setPluginEnabled(
     required: { id: string; patch: { enabled: boolean } },
     optional?: Record<string, never>

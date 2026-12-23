@@ -114,8 +114,8 @@ async function readCollectionRows({ kernel, collection, keys, holds }: { kernel:
  * kernel is borrowed through the `posts` slice search reads.
  * @example createCmsSearchAccessPort({ kernel, now, isLiveAt, resolveMemberAccess }).visibleKeys({ siteId, keys, audiences })
  * @param optional.agentHold - Reads the site's workspace pause to recheck agent schedules at query time.
- * @complexity visibleKeys: one hold read per workspace when configured and at most two indexed
- * queries per collection, O(k) work.
+ * @complexity visibleKeys: one indexed query per collection present among the keys, O(k) work. A
+ * configured hold adds one read per workspace and at most one more query per collection.
  */
 export function createCmsSearchAccessPort<DB>(
   required: { readonly kernel: StorageKernel<Kysely<DB>, DB>; readonly now: () => number } & CmsSearchRules,

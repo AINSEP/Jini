@@ -100,7 +100,7 @@ function arrowTarget({ root, key, from }: { root: HTMLElement; key: 'ArrowDown' 
   if (!list || !from) return null;
   const search = root.querySelector<HTMLElement>(':scope > .jini-conv-menu > .jini-conv-search > input');
   const row = rowWalkStart({ list, from });
-  // Keep focus on the opener until an arrow moves it to the search field or a result.
+  // The opener keeps focus when the panel opens, so either arrow can enter the results.
   const trigger = root.querySelector(':scope > .jini-conv-trigger');
   if (from !== search && from !== trigger && !row) return null;
   const rows = [...list.querySelectorAll<HTMLElement>('.jini-conv-item-select')];

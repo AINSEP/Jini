@@ -14,4 +14,12 @@ describe('/api/agents model catalogs', () => {
       expect(JSON.stringify(result)).not.toContain('gemini');
     }
   });
+
+  it('sends a retired entry that carries a reason on list and rescan', async () => {
+    const retired: AgentSummary = { id: 'gemini', name: 'Retired', available: false, retiredReason: 'Replaced by Antigravity' };
+    const deps = { listAgents: () => [retired] };
+    for (const route of [agentListRoute, agentRescanRoute]) {
+      expect(await route.handle({ input: undefined, deps })).toEqual({ ok: true, value: { agents: [retired] } });
+    }
+  });
 });

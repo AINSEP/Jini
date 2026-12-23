@@ -144,7 +144,7 @@ interface ModelProxyStreamEvent extends SseEvent {
   readonly data: ProviderTurnEventRecord;
 }
 
-/** The event kind names the SSE frame and lets the stream close after an end event. */
+/** Wraps a raw turn-runner event for the SSE stream: `kind` drives both the wire `event:` field and the stream's `isEndEvent` auto-close, `data` preserves the exact event shape agent-runtime produced, plus the status older clients need. */
 function toStreamEvent(seq: number, event: ProviderTurnEventRecord): ModelProxyStreamEvent {
   // Older clients need the established status to recognize a successful partial response.
   const data = event.type === 'end' && 'reason' in event && event.reason === 'output_limit' && !('status' in event)

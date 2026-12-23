@@ -73,8 +73,15 @@ describe("resolveHtmlPageEmbeds", () => {
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(
       "[widgets] resolveHtmlPageEmbeds: unknown embed type, every occurrence degrades to the placeholder",
-      { occurrences: 2 },
+      { type: "carousel", occurrences: 2 },
     );
+  });
+
+  it("shortens a very long unknown type in the warning", async () => {
+    const html = `<div data-embed-config='{"type":"${"x".repeat(200)}","id":"x"}'></div>`;
+    await resolveHtmlPageEmbeds({ deps: await taxonomyDeps(), input: { workspaceId: WS, html } });
+
+    expect(warn).toHaveBeenCalledWith(expect.any(String), { type: "x".repeat(80), occurrences: 1 });
   });
 
   it("names the page and the bad reference, and warns once per page+reference across renders", async () => {

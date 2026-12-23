@@ -53,7 +53,8 @@ function createTable(db: ToolSearchFts5Db, sequence: { next: number }, fieldCoun
   return table;
 }
 
-/** Probe each term once so rarity and coverage use the same tokenizer as BM25. */
+/** Query terms per document id, each probed alone. Every document of an OR query matches one.
+ * Probe each term once so rarity and coverage use the same tokenizer as BM25. */
 function probeQuery(db: ToolSearchFts5Db, table: string, size: number, terms: readonly string[]) {
   const probe = db.prepare(`SELECT rowid AS id FROM ${table} WHERE ${table.slice('temp.'.length)} MATCH ?`);
   const matched = new Map<number, string[]>();

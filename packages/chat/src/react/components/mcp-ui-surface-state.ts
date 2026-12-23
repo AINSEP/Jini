@@ -63,6 +63,11 @@ function batchLabel(t: Translate, items: readonly BatchItemOutcome[], { itemInde
     const cancelled = items.filter(isCancelledItem).length;
     return cancelled > 0 && (cancelled === items.length || cancelled === callSurfaceCount) ? t('Cancelled') : t('Done');
   }
+  return batchItemLabel(t, own);
+}
+
+/** The label of the one item a card belongs to. @complexity O(r) for its result text. */
+function batchItemLabel(t: Translate, own: BatchItemOutcome): string {
   if (isCancelledItem(own)) return t('Cancelled');
   if (own.ok !== true) return UNANSWERED_RESULT.test(String(own.error)) ? t('This question expired') : t('Done');
   return UNANSWERED_RESULT.test(String(own.result?.reason)) ? t('This question expired') : t('Answered');

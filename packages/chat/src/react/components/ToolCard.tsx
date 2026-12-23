@@ -154,7 +154,14 @@ function CopyToolDetails({ result, choice, useTHook = useT, useCopyToClipboardHo
   </div>;
 }
 
-/** Keep failed choice protocol text out of the card and its collapsed reader. */
+/**
+ * A failed `assistant_ask_choice`. Failed tool protocol text (the choice schema, the assistant's own
+ * inputs) is for the assistant to repair its call, not a user-facing explanation, so the row,
+ * badge, collapsed reader and panel only ever get a safe projection carrying the plain sentence.
+ * The redacted diagnostic is built on click (`CopyToolDetails`) and handed straight to the clipboard
+ * hook — never rendered, logged, or stored in an attribute. The two representations stay separate so
+ * a new renderer cannot accidentally publish the diagnostic.
+ */
 function FailedChoiceCard({ result, useTHook = useT }: { result: ToolResultEvent; useTHook?: typeof useT }) {
   const t = useTHook();
   const sentence = choiceFailureSentence(t);
@@ -188,7 +195,8 @@ function resolveToolCard(args: ToolCardBodyArgs, useCopyToClipboardHook: typeof 
   if (!result?.isError) return { content: renderToolCardBody(args, null), diagnostics: null };
   const choice = isChoiceToolName({ name: args.use.name });
   const diagnostics = <CopyToolDetails result={result} choice={choice} useCopyToClipboardHook={useCopyToClipboardHook} />;
-  // A failed choice's protocol text must stay out of even a host-registered renderer.
+  // Classified on the normalized name and ahead of every registered or family renderer: a failed
+  // choice's protocol text must not reach any renderer, including one a host registers later.
   const content = choice ? <FailedChoiceCard result={result} /> : renderToolCardBody(args, diagnostics);
   return { content, diagnostics };
 }

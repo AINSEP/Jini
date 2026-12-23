@@ -40,8 +40,9 @@ export interface McpRosterChangeNotifyOptions {
 
 /** Collaborators the host injects into {@link createMcpRosterChangeBus}. */
 export interface McpRosterChangeBusDeps {
-  /** Builds the safe, actionable error a failed or timed-out lowering rejects with. Keep the listener’s
-   * own failure text out of the public message. A mutable error can carry the cause for diagnostics. */
+  /** Builds the safe, actionable error a failed or timed-out lowering rejects with. Its message must not
+   *  carry the listener's own failure text (that may hold secrets or internal detail). A mutable error can
+   *  carry the cause for diagnostics. */
   readonly createLoweringError: () => Error;
   /** Default cap for one `notify` call. */
   readonly defaultWaitMs?: number;

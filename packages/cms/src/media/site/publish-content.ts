@@ -273,7 +273,9 @@ export const contributeMediaPublish = (required: { createRepoPublishHandler: typ
       return legacyState;
     },
     requiredBlobs: ({ row }, _optional = {}) => [row.source.sha256],
-    // Posters and caption tracks travel with their video so both resolve on the destination.
+    // Other media this item names by a `/m/{key}/` URL in its own `htmlAttributes` — a video's
+    // `poster`, chiefly — travel with it, or the destination renders a poster URL that 404s. A caption
+    // track named by its asset id travels for the same reason.
     references: ({ entity }, _optional = {}) => {
       const { htmlAttributes, captions } = entity.state;
       const keys = typeof htmlAttributes === "string" ? collectMediaUrlKeys({ text: htmlAttributes }) : [];

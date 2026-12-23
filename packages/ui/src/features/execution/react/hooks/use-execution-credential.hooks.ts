@@ -121,7 +121,10 @@ export interface ExecutionCredentialController<TStored extends ExecutionCredenti
    *  `lib/stored-credential-endpoint.ts`'s `storedKeyIsForOtherEndpoint`; `false` until the stored
    *  view loads. */
   storedKeyIsForOtherEndpoint: boolean;
-  /** `false` only when nothing is typed and the stored key belongs to another endpoint. It says
+  /** Feeds `ExecutionTab`'s `canDiscoverModels`: `false` only when nothing is typed and the stored key
+   *  belongs to another endpoint, the one discovery the server can only refuse. `ExecutionTab` reads
+   *  it but never probes merely because it turned `true` — "Save settings" re-pointing the stored row
+   *  flips it, and that must not send the old provider's key to the new endpoint unasked. It says
    *  nothing about the initial read or a missing key; {@link credentialRead} carries those. */
   canDiscoverModels: boolean;
   /** Forwarded to `ExecutionTab`, this holds model discovery until the initial read settles and, when
@@ -441,7 +444,7 @@ export function useExecutionCredential<TStored extends ExecutionCredentialView>(
     setLegacyDismissed(true);
   }
 
-  // These rules read the current endpoint so they follow a provider switch on the same render.
+  // All of these read the form's CURRENT endpoint, so they follow a provider switch on the same render.
   const storedKeyIsForOtherEndpoint = effects.storedKeyIsForOtherEndpoint({ stored, baseUrl: byok.baseUrl }, {});
   const apiKeyPlaceholder = effects.credentialHint({ stored, storedKeyIsForOtherEndpoint }, { locale });
   const canSaveKey = effects.hasTypedKey({ apiKey: byok.apiKey }, {});

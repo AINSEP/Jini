@@ -208,7 +208,8 @@ function updateSlugInput(input: UpdatePostInput, existing: PostRecord): string {
 }
 
 /**
- * Re-derive only for a changed title on a never-published entry whose slug is still automatic.
+ * Whether a `slugFromTitle` rename re-derives the slug: only for a changed title on a never-published
+ * post or page whose slug is still the automatic one. Published URLs keep their address.
  * @complexity O(1), plus one revision-ledger read when every cheaper condition holds.
  */
 async function followsTitleSlug(

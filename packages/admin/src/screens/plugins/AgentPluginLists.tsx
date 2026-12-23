@@ -102,6 +102,7 @@ function AgentPluginList({ hooks, deps, kit,
   );
 }
 
+/** Both tabs show every installed package; only their copy and activation controls differ. */
 export function AgentPluginListPanel({ hooks, deps, kit, controller, uninstallNoteId, onRequestUninstall, uninstallingId, uninstallError, stateControlFor, sectionLabel, lede, updatePort }: {
   controller: AgentPluginsController;
   stateControlFor: (plugin: AgentPluginListRow) => AgentPluginRowStateControl;

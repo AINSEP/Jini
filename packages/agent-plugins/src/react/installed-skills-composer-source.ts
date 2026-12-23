@@ -96,10 +96,21 @@ function toCapability(summary: InstalledSkillSummary): ComposerCapability {
 /**
  * Builds a {@link ComposerCapabilitySource} backed by the installed-Skills route.
  *
- * Existing callers receive the last good list on failure. A composer that can surface a failure
- * and keep other sources available can request the original rejection. Aborts are silent.
+ * By default, degrades to the last good list (else an empty list) on ANY failure — non-2xx, network
+ * error, or a body that isn't the expected `{skills: [...]}` shape — rather than throwing.
+ * Load-bearing, not defensive polish (INV-001): `projectComposerCapabilities` awaits every source's
+ * `list()` through one `Promise.all`, so a single REJECTING source takes the WHOLE projection down
+ * with it, including the bundled catalog's always-available `/search` and `/mcp` rows. A workspace
+ * with zero installed skills, an unauthorized session, or a route that 500s on a
+ * duplicate-frontmatter-name conflict must cost this one capability — never the rest of the composer.
+ * A composer that surfaces failures and keeps the other sources itself can pass `throwOnFailure` for
+ * the original rejection.
  *
  * @example createInstalledSkillsComposerCapabilitySource().list();
+ * @param options.request - Authenticated request port, replaceable for direct failure-path tests.
+ * @returns A source whose list uses its cache; reload conditionally revalidates. Force supersedes
+ * pending work but still sends the validator. Failures resolve to the last good list (else empty)
+ * unless the caller asked for the rejection; aborts are silent.
  * @complexity Cached reads O(1); revalidation O(n) time/space for n installed skills, one request.
  */
 export function createInstalledSkillsComposerCapabilitySource(
@@ -122,6 +133,7 @@ export function createInstalledSkillsComposerCapabilitySource(
       if (current === generation) cached = snapshot;
       return snapshot.capabilities;
     }).catch((error: unknown) => {
+      // Leaving the page cancels the shared transport; it does not mean skill enumeration failed.
       if (isAbortError({ error })) return cached?.capabilities ?? [];
       throw error;
     }).finally(() => { if (current === generation) pending = undefined; });
@@ -132,6 +144,8 @@ export function createInstalledSkillsComposerCapabilitySource(
   const reload = (_required: Record<string, never> = {}, { force = false, throwOnFailure = false } = {}) => {
     if (force || !pending) pending = beginRead();
     if (throwOnFailure) return pending.read;
+    // Every failure costs this capability alone: Promise.all must retain the bundled catalog.
+    // A failed 60 s revalidation keeps the last good list rather than blanking typed skills.
     pending.fallback ??= pending.read.catch((error: unknown) => {
       reportFailure(
         "[installed-skills-composer-source] installed-skills enumeration failed; falling back to the bundled catalog only",

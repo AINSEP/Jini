@@ -196,6 +196,8 @@ function createPluginActions(
     Pick<Parameters<typeof usePlugins>[0], "port" | "locale" | "t" | "translate" | "rules">
 ) {
   async function writeRow({ plugin, input, fallbackKey }: { plugin: AdminPluginDto; input: () => Promise<unknown>; fallbackKey: string }) {
+    // EC-11: a second activation of this row's own toggle while its request is outstanding is a
+    // no-op — the client-side single-flight discipline is the guard, no `Idempotency-Key` is sent.
     // Take the lock synchronously so repeated activations before React renders share it.
     const pending = pendingRows.current;
     if (pending.has(plugin.id)) return;

@@ -377,7 +377,7 @@ async function main(): Promise<void> {
     codexDisablePlugins: runtime.codex.disablePlugins === true, piGracefulShutdownMs: runtime.pi.gracefulShutdownMs ?? 5000 };
   const mediaTaskStore = await createSqliteMediaTaskStore({ dbPath: resolve(dataDir, 'media-tasks.db') });
   const memoryRoutesDeps = {
-    notes: createNoteStore({ validTypes: ['note'], defaultType: 'note' }),
+    notes: createNoteStore({ validTypes: ['note'], defaultType: 'note' }, { fileLock: { withFileLock } }),
     extractions: createExtractionLog({}),
     verifications: createVerifyLog({}),
     dataDir,
