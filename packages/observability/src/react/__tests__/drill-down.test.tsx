@@ -30,12 +30,27 @@ describe('one trace', () => {
   });
 
   it('opens from a timing row, through the calls behind it', async () => {
-    const readTimings = answer([{ kind: 'http.request', name: 'GET /account', count: 1, failed: 0, p50Ms: 1, p95Ms: 1, p99Ms: 1, totalMs: 1, maxMs: 1 }]);
+    const readTimings = answer([{ kind: 'http.request', name: 'GET /account', count: 1, failed: 0, p50Ms: 1, p90Ms: 1, p95Ms: 1, p99Ms: 1, totalMs: 1, maxMs: 1, lastSeenAt: 5 }]);
     const readExamples = vi.fn(async () => [{ at: 5, durationMs: 40, outcome: null, failed: false, attributes: {}, traceId: 't2' }]);
     render(<ObservabilityPage data={{ readTimings, readExamples, readTraceSpans: spans }} activeTab="server" />);
     fireEvent.click(await screen.findByRole('button', { name: 'GET /account' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Show steps' }));
     expect(await screen.findByText('load account')).toBeDefined();
     expect(readExamples).toHaveBeenCalledWith(expect.objectContaining({ kind: 'http.request', name: 'GET /account' }));
+  });
+
+  it('opens from an AI run, with what is not known said so', async () => {
+    const usage = { inputTokens: null, outputTokens: null, cacheReadTokens: null, cacheWriteTokens: null, reasoningTokens: null };
+    const run = {
+      runId: 'r1', traceId: 't3', launchId: null, agentId: 'agent', provider: null, model: 'small', startedAt: 1, endedAt: null,
+      outcome: null, usage, waitedMs: null, firstReplyMs: null, retries: null, turns: 1, toolCalls: 0, toolErrors: 0, errorCode: null,
+    };
+    const readTraceSpans = vi.fn(spans);
+    render(<ObservabilityPage data={{ readAiRuns: answer([run]), readTraceSpans }} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'small' }));
+    expect(await screen.findByText('load account')).toBeDefined();
+    expect(screen.getByText('r1')).toBeDefined();
+    expect(screen.getAllByText('not known').length).toBeGreaterThan(5);
+    expect(readTraceSpans).toHaveBeenCalledWith({ traceId: 't3', limit: 500 });
   });
 });

@@ -131,6 +131,9 @@
 .jini-obs-occurrence pre { overflow-x: auto; margin: 0.5rem 0; font-family: var(--jini-font-mono, monospace); font-size: 0.8125rem; line-height: 1.6; }
 .jini-obs-occurrence dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.125rem 0.75rem; margin: 0; color: var(--jini-observability-muted); font-size: 0.8125rem; }
 .jini-obs-occurrence dd { margin: 0; overflow-wrap: anywhere; }
+.jini-obs-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(10rem, 100%), 1fr)); gap: 0.5rem 1rem; margin: 0.75rem; }
+.jini-obs-facts dt { color: var(--jini-observability-muted); font-size: 0.8125rem; }
+.jini-obs-facts dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .jini-obs-example { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 0 0 0.5rem; font-variant-numeric: tabular-nums; }
 .jini-obs-fact { display: contents; }
 .jini-obs-toggle { margin-block-start: 0.5rem; }

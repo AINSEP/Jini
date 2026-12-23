@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import type { AiTotalsRow, ObservabilityPageData, ObservabilityPanel } from '@jini-ai/core/contracts/observability-module';
 import type { ErrorOrigin } from '@jini-ai/core/contracts/observability';
+import { AiRuns } from './ai-run-panels.js';
 import { ENDED_UNEXPECTEDLY, aiModelColumns, crashColumns, errorColumns, tokenColumns } from './columns.js';
 import { JobCounts, JobRuns } from './job-panels.js';
 import type { PageTab } from './model.js';
@@ -98,6 +99,7 @@ export function moduleTabs({ data, translate, settings = false }: {
     // Timings alone are not an AI tab, so this one names the reads it is about.
     { id: 'ai', label: translate('AI'), split: true, needs: ['readAiTotals', 'readAiRuns'], panels: [
       panel('models', 'Models', 'readAiTotals', Models),
+      panel('runs', 'Runs', 'readAiRuns', AiRuns),
       panel('tools', 'Tools', 'readTimings', Tools),
       panel('tokens', 'Tokens', 'readAiTotals', Tokens),
     ] },
