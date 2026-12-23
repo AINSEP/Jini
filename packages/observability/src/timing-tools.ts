@@ -132,5 +132,5 @@ export async function runClearTraceTool(
   if (Object.keys(record).some(key => key !== "beforeIso")) throw invalid("Only beforeIso is accepted.");
   const before = time(record.beforeIso, "beforeIso");
   if (!clear) throw new ToolInputError({ message: "No local trace is configured on this server, so there is nothing to clear. (observability_timings_unavailable)" });
-  return read(() => clear(before === undefined ? {} : { before }));
+  return readRefusalsAsInput(() => clear(before === undefined ? {} : { before }));
 }
