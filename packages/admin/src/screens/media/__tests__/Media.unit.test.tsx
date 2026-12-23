@@ -396,7 +396,7 @@ it("keeps only failed files selected and reports why each failed", async () => {
   await user.keyboard(" ");
   await user.click(secondCheckbox);
   expect(screen.getByRole("status")).toHaveTextContent("2 selected");
-  await user.click(screen.getByRole("button", { name: "Move to Trash", exact: true }));
+  await user.click(screen.getByRole("button", { name: "Move to Trash" }));
   await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Second — Still in use"));
   expect(trashMany).toHaveBeenCalledExactlyOnceWith([beach, second]);
   expect(firstCheckbox).not.toBeChecked();
