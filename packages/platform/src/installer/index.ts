@@ -1,4 +1,4 @@
-import { lstat, mkdir, mkdtemp, rename, rm, statfs } from 'node:fs/promises';
+import { lstat, mkdir, rename, rm, statfs } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { errorCodeOf } from '../fs/errno.js';
 import { withFileLock } from '../fs/file-lock.js';
@@ -6,14 +6,21 @@ import { downloadToStage, type DownloadPinnedReleaseOptions, type ReleasePin } f
 import { ReleaseInstallError } from './errors.js';
 import { isDiskFull } from './files.js';
 import { segmentsOf, unpack, type UnpackLimits } from './unpack.js';
+import { withWorkDir } from './work-dir.js';
 
 export { ReleaseInstallError, type ReleaseInstallErrorCode } from './errors.js';
 export { downloadPinnedRelease, type DownloadPinnedReleaseOptions, type DownloadTimeouts, type ReleasePin, type UrlPolicy } from './download.js';
+export { removeInstallLeftovers, type RemoveInstallLeftoversOptions } from './work-dir.js';
 export type { UnpackLimits };
 
 export interface PinnedRelease extends ReleasePin {
   root: string;
+  /** A file the release must contain, relative to `root`. */
   executable: string;
+  /** `false` when that file is data rather than a program, so the release holds nothing to run. Defaults to `true`. */
+  runnable?: boolean;
+  /** The unpacked byte count, when known. The free-disk check uses it in place of `limits.bytes`. */
+  unpackedSize?: number;
 }
 
 export interface InstallReleaseOptions extends Omit<DownloadPinnedReleaseOptions, 'progress'> {
@@ -29,7 +36,7 @@ function positive(value: number): void {
 }
 
 function validateInputs(release: PinnedRelease, options: InstallReleaseOptions, target: string): void {
-  [release.size, options.limits.entries, options.limits.bytes].forEach(positive);
+  [release.size, release.unpackedSize ?? options.limits.bytes, options.limits.entries, options.limits.bytes].forEach(positive);
   // A pin is mandatory and must be a full SHA-256 before any network or disk work.
   if (!/^[a-fA-F0-9]{64}$/.test(release.sha256)) throw new TypeError('A SHA-256 hex pin is required.');
   if (segmentsOf(release.root).length !== 1 || release.root.includes('/')) throw new TypeError('Expected a single archive root directory.');
@@ -72,8 +79,14 @@ async function publish(staged: string, target: string, signal: AbortSignal): Pro
   } }, { staleMs: Infinity });
 }
 
-function diskFull(cause?: unknown): ReleaseInstallError {
-  return new ReleaseInstallError('disk_full', 'There is not enough disk space to install the release.', { cause });
+/** Room for the download and its unpacked files, which exist side by side until publication. */
+function spaceNeeded(release: PinnedRelease, limits: UnpackLimits): number {
+  return release.size + (release.unpackedSize ?? limits.bytes);
+}
+
+function diskFull(bytesNeeded: number, cause?: unknown): ReleaseInstallError {
+  const message = 'There is not enough disk space to install the release. It needs about ' + Math.ceil(bytesNeeded / 1_000_000) + ' MB free.';
+  return new ReleaseInstallError('disk_full', message, { cause, bytesNeeded });
 }
 
 async function prepare(release: PinnedRelease, options: InstallReleaseOptions, work: string): Promise<string> {
@@ -81,35 +94,35 @@ async function prepare(release: PinnedRelease, options: InstallReleaseOptions, w
   const report = (phase: Parameters<NonNullable<InstallReleaseOptions['progress']>>[0]['phase'], bytes = release.size) =>
     options.progress?.({ phase, bytes, total: release.size });
   const volume = await statfs(work, { bigint: true });
-  if (volume.bsize * volume.bavail < BigInt(release.size) + BigInt(limits.bytes)) throw diskFull();
-  const archive = join(work, 'download.tar.gz');
+  const needed = spaceNeeded(release, limits);
+  if (volume.bsize * volume.bavail < BigInt(needed)) throw diskFull(needed);
+  const archive = join(work, 'download.archive');
   report('download', 0);
   await downloadToStage(release, { ...options, target: archive, progress: bytes => report('download', bytes) });
   report('verify');
   const directory = join(work, 'release');
   await mkdir(directory, { mode: 0o755 });
   report('unpack');
-  await unpack({ archive, target: directory, root: release.root, executable: release.executable, signal, limits });
+  const { root, executable, runnable = true } = release;
+  await unpack({ archive, target: directory, root, executable, runnable, signal, limits });
   report('check');
   await options.validate?.({ directory, executable: join(directory, release.executable), signal });
   report('publish');
   return directory;
 }
 
-/** Stream and verify a pinned HTTPS tar.gz release, validate its private stage, then publish by rename. */
+/** Stream and verify a pinned HTTPS tar.gz or ZIP release, validate its private stage, then publish by rename. */
 export async function installPinnedRelease(release: PinnedRelease, options: InstallReleaseOptions): Promise<string> {
   const target = resolve(options.target);
   validateInputs(release, options, target);
   options.signal.throwIfAborted();
   await mkdir(dirname(target), { recursive: true, mode: 0o755 });
-  const work = await mkdtemp(join(dirname(target), '.release-'));
   try {
-    const staged = await prepare(release, options, work);
-    await publish(staged, target, options.signal);
+    await withWorkDir(dirname(target), '.release-', async work => {
+      await publish(await prepare(release, options, work), target, options.signal);
+    });
     return target;
   } catch (error) {
-    throw isDiskFull(error) ? diskFull(error) : error;
-  } finally {
-    await rm(work, { recursive: true, force: true });
+    throw isDiskFull(error) ? diskFull(spaceNeeded(release, options.limits), error) : error;
   }
 }

@@ -1,16 +1,10 @@
 import { createReadStream } from 'node:fs';
 import { addAbortSignal } from 'node:stream';
 import { createGunzip } from 'node:zlib';
-import { ReleaseInstallError } from './errors.js';
-
-export type TarEntry = {
-  name: string;
-  kind: 'file' | 'directory';
-  stream(): Promise<AsyncIterable<Buffer>>;
-};
+import type { ArchiveEntry } from './archive.js';
+import { damagedArchive as damaged, unsafeArchive } from './errors.js';
 
 const blockSize = 512;
-const damaged = () => new ReleaseInstallError('invalid_archive', 'The release archive is not safe to unpack: it is damaged or malformed.');
 
 function field(header: Buffer, start: number, end: number) {
   return header.toString('utf8', start, end).split('\0', 1)[0] ?? '';
@@ -36,10 +30,10 @@ function headerName(header: Buffer) {
   return prefix ? prefix + '/' + name : name;
 }
 
-function entryKind(type: number | undefined): TarEntry['kind'] {
+function entryKind(type: number | undefined): ArchiveEntry['kind'] {
   if (type === 0 || type === 48) return 'file';
   if (type === 53) return 'directory';
-  throw new ReleaseInstallError('invalid_archive', 'The release archive is not safe to unpack: it holds a link or an unsupported entry.');
+  throw unsafeArchive('it holds a link or an unsupported entry');
 }
 
 /** Read a tar stream a block or file chunk at a time, retaining only the current gzip chunk. */
@@ -107,7 +101,7 @@ async function readEntry(input: ReturnType<typeof reader>, header: Buffer) {
 }
 
 /** Read regular files and directories from tar.gz; accept GNU long names but refuse links and other metadata entries. */
-export async function* tarEntries(path: string, signal: AbortSignal): AsyncGenerator<TarEntry> {
+export async function* tarEntries(path: string, signal: AbortSignal): AsyncGenerator<ArchiveEntry> {
   signal.throwIfAborted();
   const source = createReadStream(path);
   const gzip = addAbortSignal(signal, createGunzip());
