@@ -866,7 +866,7 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
     const retained = operation({ id: 'mcp__live__retained' });
     const removed = operation({ id: 'mcp__live__removed' });
     const fixture = await daemonFixture([retained, removed].map(descriptor => ({
-      descriptor, handler: async () => ({}),
+      descriptor, policy: { authorize: () => 'allow' as const }, handler: async () => ({}),
     })));
     let refresh!: Parameters<NonNullable<RunToolHostOptions['subscribeFederation']>>[0];
     let offline = false;
@@ -879,8 +879,7 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
     const titles = async () => (await client.listTools()).tools.map(tool => tool.annotations?.title);
     expect(await titles()).toEqual(expect.arrayContaining([retained.id, removed.id]));
     offline = true;
-    const reports = [{ connectionId: 'live', isPreset: false, report: { admitted: [{ toolId: retained.id }] } }]
-      as Parameters<typeof refresh>[0];
+    const reports = [{ connectionId: 'live', isPreset: false, report: { admitted: [{ toolId: retained.id }] } }] as Parameters<typeof refresh>[0];
     await refresh(reports);
     expect(await titles()).toContain(retained.id);
     expect(await titles()).not.toContain(removed.id);

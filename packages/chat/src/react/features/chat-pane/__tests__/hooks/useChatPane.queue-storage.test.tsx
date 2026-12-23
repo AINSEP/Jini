@@ -216,7 +216,8 @@ it('keeps queued messages live when a browser storage adapter is recreated on re
     act(() => pane.result.current.composer.setDraft(text));
     await act(() => pane.result.current.send());
   }
-  expect(pane.result.current.queuedMessages).toMatchObject([{ text: 'next', restored: undefined }]);
+  expect(pane.result.current.queuedMessages).toMatchObject([{ text: 'next' }]);
+  expect(pane.result.current.queuedMessages[0]?.restored).toBeUndefined();
   await act(async () => transport.finish());
   expect(transport.calls.map(call => call.input.history.at(-1)?.content)).toEqual(['start', 'next']);
   expect(createBrowserChatQueueStorage({ prefix }).read({ conversationId: 'queue-a' })).toBeNull();

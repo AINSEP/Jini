@@ -55,7 +55,7 @@ function trackSite(tabs: Map<unknown, string>, step: Step) {
 
 // Match a whole extension footer, treating the page-chosen title as a JSON string
 // so a title cannot introduce another tab row or replace the address.
-const TAB_ROW = /^  • tabId (\d+): ("(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4}))*") \(("(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4}))*")\)$/u;
+const TAB_ROW = /^  • tabId (\d+): ("(?:[^"\\]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4}))*") \(("(?:[^"\\]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4}))*")\)$/u;
 
 function tabContext(content: unknown) {
   const block = Array.isArray(content) ? record(content.at(-1)) : {};
@@ -78,11 +78,18 @@ function addressInRows(rows: string[], id: string, indent: string) {
     if (!match) return;
     if (match[1] !== id) continue;
     if (address !== undefined) return;
-    // Both the title and the address were checked against the JSON string grammar.
-    JSON.parse(match[2]!);
-    address = JSON.parse(match[3]!) as string;
+    try {
+      // JSON parsing rejects raw control characters, including those supplied by a page title.
+      JSON.parse(match[2]!);
+      address = JSON.parse(match[3]!) as string;
+    } catch { return; }
   }
   return address;
+}
+
+function matchesResultTab(steps: Step[], tabId: number) {
+  return steps.some(step => step.input.tabId == null || step.input.tabId === tabId)
+    && !steps.some(step => step.tool === 'tabs_close_mcp' && step.input.tabId === tabId);
 }
 
 /** A batch is one indivisible call. Mixed or unknown sites cannot earn a reusable grant. */
@@ -158,8 +165,7 @@ export class BrowserApprovals {
     if (!pending || block.is_error === true || pending.revision < this.reset) return;
     const context = tabContext(block.content);
     if (!context || pending.revision < (this.navigation.get(context.tabId) ?? 0)) return;
-    if (!pending.steps.some(step => step.input.tabId == null || step.input.tabId === context.tabId)) return;
-    if (pending.steps.some(step => step.tool === 'tabs_close_mcp' && step.input.tabId === context.tabId)) return;
+    if (!matchesResultTab(pending.steps, context.tabId)) return;
     if (pending.revision < (this.lastResult.get(context.tabId) ?? 0)) return;
     this.lastResult.set(context.tabId, pending.revision);
     if (context.origin) this.tabs.set(context.tabId, context.origin);

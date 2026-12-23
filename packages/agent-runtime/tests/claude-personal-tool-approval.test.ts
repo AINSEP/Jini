@@ -228,7 +228,7 @@ test('one held decision covers sibling deletes and gives both hooks a refusal re
 });
 
 test('delete hooks use the shell folder when it differs from the announced folder', async () => {
-  const requestApproval = vi.fn(async () => ({ approved: true }));
+  const requestApproval = vi.fn<DeleteApprovalPort['requestApproval']>(async () => ({ approved: true }));
   const { feed, answer } = await openTurn(undefined, [], { requestApproval });
   const cwd = join(process.cwd(), 'src');
   const content = ['first', 'second'].map(id => ({ id, type: 'tool_use', name: 'Bash', input: { command: 'rm ' + id } }));
@@ -245,5 +245,5 @@ test('delete hooks use the shell folder when it differs from the announced folde
     });
   });
   expect(requestApproval).toHaveBeenCalledOnce();
-  expect(requestApproval.mock.calls[0]).toMatchObject([{ mode: 'targets', targets: [{ requestedPath: join(cwd, 'first') }] }]);
+  expect(requestApproval.mock.calls[0]?.[0]).toMatchObject({ mode: 'targets', targets: [{ requestedPath: join(cwd, 'first') }] });
 });
