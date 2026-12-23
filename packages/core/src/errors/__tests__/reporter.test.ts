@@ -14,6 +14,7 @@ import { INCIDENT_CAUSE_SENTENCE, type ErrorAudience } from '../disclosure.js';
 import { createErrorReporter, describeActionFailureCopy, isIncidentId, NOOP_OPERATION_TRACKER, recordFailureCopy, recordFailureOutcome, runOperation, runTracedOperation, tryRecordFailureReference, UNAVAILABLE_ERROR_ID, type ErrorReporterPorts } from '../reporter.js';
 import { defineErrorSentences } from '../sentences.js';
 import { createFixedClock, createRecordingLogger, createRecordingReporter, createRecordingObservability, createSequenceIds } from '../testing.js';
+import { errorGroupFacts, reportedErrorType } from '../error-group.js';
 
 const ID = 'ERR-0123-4567-89AB-CDEF';
 const NOW = '2026-02-21T12:00:00.000Z';
@@ -70,6 +71,15 @@ describe('incident', () => {
     expect(built.entries[0]!.meta!.attributes).toEqual({ 'operation.kind': 'site.export' });
     expect(String(built.entries[0]!.meta!.diagnostic)).not.toContain('standing-secret');
     expect(String(built.entries[0]!.meta!.diagnostic)).not.toContain('call-secret');
+  });
+
+  test('a custom-named error the reporter labels by its class reads as its own name', () => {
+    const built = build();
+    const error = Object.assign(new Error('refused'), { name: 'LedgerError' });
+    built.reporter.record({ error, step: STEP, operation: OPERATION, tracker });
+    const { label } = built.reports[0]!.context;
+    expect(reportedErrorType({ error }, { label })).toBe('LedgerError');
+    expect(errorGroupFacts({ error, operation: OPERATION, label }, { exactSecrets: [] }).type).toBe('LedgerError');
   });
 
   test('an unknown error gets one ID from the ID port, the time from the clock, one host record and one tracker report', () => {
