@@ -53,3 +53,20 @@ it('keeps a late saved reply, stream event, and tool card in the chat that owns 
   expect(chats.initialMessages).toEqual([savedB]);
   expect(port.saveMessage).not.toHaveBeenCalledWith(expect.objectContaining({ conversationId: 'b' }), expect.anything());
 });
+
+it('does not hand a superseded pane the conversation now on screen', async () => {
+  const { port } = createFakePort({ conversations: [conv('b')] });
+  const { client } = makeClient();
+  let chats!: ReturnType<typeof client.useAssistantChats>;
+  function Switcher() {
+    chats = client.useAssistantChats({ port });
+    return null;
+  }
+  render(<Switcher />);
+  await settle();
+  const stale = chats.ensureConversationId;
+  act(() => chats.select({ id: 'b' }));
+  await settle();
+  await expect(stale({})).resolves.toBeNull();
+  await expect(chats.ensureConversationId({})).resolves.toBe('b');
+});

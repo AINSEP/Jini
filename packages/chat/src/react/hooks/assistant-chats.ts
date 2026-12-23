@@ -990,7 +990,9 @@ function useAssistantChats(
       fork.observeMessages(messages);
       onMessagesChange(messages);
     },
-    ensureConversationId: (_required: Record<string, never>, _options: Record<string, never> = {}) => ensureConversationId(),
+    // Pane-scoped like `onMessagesChange`: a superseded pane must not be handed the id of the chat now on screen.
+    ensureConversationId: (_required: Record<string, never>, _options: Record<string, never> = {}) =>
+      adoptionGenRef.current === paneGeneration ? ensureConversationId() : Promise.resolve(null),
     persistUserTurn: ({ conversationId, message }: { conversationId: string; message: ChatMessage }, _options: Record<string, never> = {}) => persistUserTurn(conversationId, message),
   }), [select, create, remove, rename, onMessagesChange, ensureConversationId, persistUserTurn, fork.observeMessages, observeBackgroundRun, activeIdRef, adoptionGenRef, disposedRef, paneGeneration]);
   return { conversations, activeId, paneKey, initialMessages, ...actions,

@@ -74,6 +74,9 @@ export interface UseAssistantChats {
    * `assistant-transport.ts`'s `startRun` so turn 1's run carries the identity its agent-CLI session
    * id gets filed under — see the hook's own implementation doc for the amnesia defect that needs it.
    * Resolves `null` (never rejects) when creation fails.
+   *
+   * Belongs to the pane that was on screen when it was read, like `onMessagesChange`: held across a
+   * chat switch it resolves `null` rather than naming the other chat.
    */
   ensureConversationId: (required: Record<string, never>, optional?: Record<string, never>) => Promise<string | null>;
   /**
