@@ -1,7 +1,7 @@
 import { ToolInputError } from '@jini-ai/core';
 import { isAccent, isMode, type AppearanceRefusalCode, type AppearanceSettings, type AppearanceState, type BuiltInTheme, type FontChoice, type ImportedTheme, type ThemeCard } from '../appearance.js';
 import { decodeUtf8, validateThemeCss, type ThemeCssOptions } from '../css.js';
-import { readBackdrop, readLayout } from '../images.js';
+import { readBackdrop, readLayout, type ThemeLayout } from '../images.js';
 import { asRecord, isThemeFont, readPreview, type ThemeFont } from '../manifest.js';
 import { previewFromCss } from '../package.js';
 
@@ -118,6 +118,11 @@ function card(id: string, name: string, builtIn: boolean,
   return { id, name, builtIn, ...(description ? { description } : {}), ...(preview ? { preview } : {}), ...(layout ? { layout } : {}) };
 }
 
+/** A theme keeps the layout of the built-in it is layered on unless it sets its own. */
+export function layeredLayout(theme: ImportedTheme | undefined, base: BuiltInTheme | undefined): ThemeLayout | undefined {
+  return theme?.layout ?? base?.manifest.layout;
+}
+
 export function appearanceState(stored: Stored, { themes, options }: StoreContext): AppearanceState {
   const settings: Stored = { ...stored };
   delete settings.modeUnset;
@@ -126,7 +131,8 @@ export function appearanceState(stored: Stored, { themes, options }: StoreContex
     const base = themes.find(item => item.id === theme.base);
     const sheets = base ? [base.css, theme.css] : [theme.css];
     const preview = theme.preview ?? previewFromCss(sheets, options);
-    return card(theme.id, theme.name, false, { ...theme, preview });
+    const layout = layeredLayout(theme, base);
+    return card(theme.id, theme.name, false, { ...theme, preview, ...(layout ? { layout } : {}) });
   });
   return { ...settings, themes: [...builtIn, ...custom] };
 }

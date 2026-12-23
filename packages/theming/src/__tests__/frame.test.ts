@@ -18,13 +18,15 @@ it('accepts pictures and a layout, and refuses a missing or mislabelled picture'
   expect(checkThemePackage({ manifest: { name: 'No', layout: { navigation: 'top' } }, css, files }).ok).toBe(false);
 });
 
+const mapStore = (saved = new Map<string, Uint8Array>()) => ({
+  read: async (key: string) => saved.get(key),
+  write: async (key: string, bytes: Uint8Array) => { saved.set(key, bytes); },
+  remove: async (key: string) => { saved.delete(key); },
+});
+
 it('keeps pictures and layout through import and export, and removes the files with the theme', async () => {
   const saved = new Map<string, Uint8Array>();
-  const service = createAppearance({
-    read: async key => saved.get(key),
-    write: async (key, bytes) => { saved.set(key, bytes); },
-    remove: async key => { saved.delete(key); },
-  }, themeOptions);
+  const service = createAppearance(mapStore(saved), themeOptions);
   const encoded = btoa(String.fromCharCode(...png));
   const state = await service.importTheme({ package: {
     manifest, css, images: { 'images/day.png': encoded, 'images/night.png': encoded },
@@ -52,6 +54,27 @@ it('takes the pictures of a host for Glass, checks them, and serves them to the 
     .toThrow('Glass dark picture: A backdrop picture does not match its file type.');
   expect(() => createGlassTheme({ pictures: { light: picture, dark: picture }, packageLimits: { maxPackageImageBytes: 4 } }))
     .toThrow('Glass light picture: Each backdrop picture can be up to 4 bytes.');
+});
+
+it('keeps the pictures and layout of the built-in under a pasted theme', async () => {
+  const picture = { type: 'png' as const, bytes: png };
+  const theme = createGlassTheme({ pictures: { light: picture, dark: picture } });
+  const service = createAppearance(mapStore(), { themes: [theme] });
+  const state = await service.importTheme({ name: 'Copy', css });
+  const layout = { navigation: 'pill', topbar: 'separate' };
+  expect(state.themes.find(item => item.id === state.theme)?.layout).toEqual(layout);
+  const encoded = btoa(String.fromCharCode(...png));
+  expect((await service.backdrop({ id: state.theme })).backdrop?.dark).toBe(`data:image/png;base64,${encoded}`);
+  const exported = await service.exportActive();
+  expect(exported.manifest.layout).toEqual(layout);
+  expect(exported.images).toEqual({ 'images/light.png': encoded, 'images/dark.png': encoded });
+});
+
+it('returns to the theme a removed one was layered on, not to the default', async () => {
+  const service = createAppearance(mapStore(), themeOptions);
+  await service.set({ theme: 'mono' });
+  const { theme } = await service.importTheme({ name: 'Copy', css });
+  expect((await service.remove({ id: theme })).theme).toBe('mono');
 });
 
 it('gives the pill navigation readable ink when the owner picks an accent', () => {

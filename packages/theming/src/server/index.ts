@@ -7,7 +7,7 @@ import { asRecord, readManifest, type ThemeFont } from '../manifest.js';
 import { imageMimeType, readBackdrop, type ThemeBackdrop } from '../images.js';
 import { checkThemePackage, exportPackage, toBase64, type CheckedPackage, type ExportedTheme, type LookOptions } from '../package.js';
 import { decodeFonts, decodeImages, readFonts, readImages } from './font-data.js';
-import { appearanceState, fontAllowed, fontKey, imageKey, readSettings, refuse, settingsKey, themeExists, themeFileKeys,
+import { appearanceState, fontAllowed, fontKey, imageKey, readSettings, refuse, layeredLayout, settingsKey, themeExists, themeFileKeys,
   type AppearanceStore, type StoreContext, type Stored } from './storage.js';
 
 export { createAppearanceToolRegistrations } from './tools.js';
@@ -148,44 +148,52 @@ function builtInPictures({ manifest, images }: BuiltInTheme): Pictures | undefin
   return backdrop && images?.[backdrop.light] && images[backdrop.dark] ? { backdrop, files: images } : undefined;
 }
 
-function exportLook(stored: Stored, context: StoreContext, custom: ImportedTheme | undefined): Parameters<typeof exportPackage>[0] {
-  const base = context.themes.find(item => item.id === (custom?.base ?? stored.theme));
+/** A theme keeps the pictures of the built-in it is layered on unless it brings its own. */
+async function customPictures(context: StoreContext, theme: ImportedTheme, base: BuiltInTheme | undefined): Promise<Pictures | undefined> {
+  if (theme.backdrop) return { backdrop: theme.backdrop, files: await readImages(context.store, theme) };
+  return base && builtInPictures(base);
+}
+
+function exportLook(stored: Stored, custom: ImportedTheme | undefined, base: BuiltInTheme | undefined,
+  pictures: Pictures | undefined): Parameters<typeof exportPackage>[0] {
+  const layout = layeredLayout(custom, base);
+  const frame = { ...(pictures ? { backdrop: pictures.backdrop } : {}), ...(layout ? { layout } : {}) };
   if (custom) {
     const sheets = base ? [base.css, custom.css] : [custom.css];
-    return { ...custom, sheets, look: stored };
+    return { ...custom, ...frame, sheets, look: stored };
   }
   if (!base) return refuse('Provide a built-in theme before exporting the default look.', 'theme-not-found');
   const { backdrop: _listed, ...manifest } = base.manifest;
-  const pictures = builtInPictures(base);
-  const carried = pictures ? { backdrop: pictures.backdrop } : {};
-  return { ...manifest, ...carried, sheets: [base.css], look: stored, fonts: [] };
+  return { ...manifest, ...frame, sheets: [base.css], look: stored, fonts: [] };
 }
 
-async function exportImages(context: StoreContext, custom: ImportedTheme | undefined, stored: Stored,
-  backdrop: ThemeBackdrop | undefined): Promise<{ images?: Record<string, string> }> {
-  if (!backdrop) return {};
-  const files = custom ? await readImages(context.store, custom) : context.themes.find(item => item.id === stored.theme)!.images!;
+function exportImages(pictures: Pictures | undefined): { images?: Record<string, string> } {
+  if (!pictures) return {};
+  const { backdrop, files } = pictures;
   return { images: Object.fromEntries([backdrop.light, backdrop.dark].map(path => [path, toBase64(files[path]!)])) };
+}
+
+function limitedPackage(look: Parameters<typeof exportPackage>[0], options: LookOptions): ReturnType<typeof exportPackage> {
+  try {
+    return exportPackage(look, options);
+  } catch (error) {
+    if (error instanceof RangeError && 'code' in error && error.code === 'export-too-large') return refuse(error.message, 'export-too-large');
+    throw error;
+  }
 }
 
 async function exportActive(context: StoreContext): Promise<ExportedTheme> {
   const stored = await readSettings(context);
   const custom = activeCustom(stored);
-  const look = exportLook(stored, context, custom);
-  let result: ReturnType<typeof exportPackage>;
-  try {
-    result = exportPackage(look, context.options);
-  } catch (error) {
-    if (error instanceof RangeError && 'code' in error && error.code === 'export-too-large') return refuse(error.message, 'export-too-large');
-    throw error;
-  }
-  return { ...result, fonts: custom ? await readFonts(context.store, custom) : {},
-    ...await exportImages(context, custom, stored, result.manifest.backdrop) };
+  const base = context.themes.find(item => item.id === (custom?.base ?? stored.theme));
+  const pictures = custom ? await customPictures(context, custom, base) : base && builtInPictures(base);
+  const look = exportLook(stored, custom, base, pictures);
+  return { ...limitedPackage(look, context.options), fonts: custom ? await readFonts(context.store, custom) : {}, ...exportImages(pictures) };
 }
 
 async function themePictures(context: StoreContext, id: unknown): Promise<Pictures | undefined> {
   const custom = (await readSettings(context)).imported.find(item => item.id === id);
-  if (custom) return custom.backdrop && { backdrop: custom.backdrop, files: await readImages(context.store, custom) };
+  if (custom) return customPictures(context, custom, context.themes.find(item => item.id === custom.base));
   const builtIn = context.themes.find(item => item.id === id);
   return builtIn ? builtInPictures(builtIn) : refuse('That theme was removed.', 'theme-not-found');
 }
@@ -285,7 +293,8 @@ function removeAction(context: StoreContext, input: Input): Change {
     // Delete owned files before publishing settings that forget their keys.
     const restore = await deleteThemeFiles(context.store, removed);
     stored.imported.splice(index, 1);
-    if (stored.theme === removed.id) stored.theme = context.defaults.theme;
+    // Back to what it was layered on. A theme is only read while its base exists.
+    if (stored.theme === removed.id) stored.theme = removed.base;
     return restore;
   };
 }
