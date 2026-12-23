@@ -492,7 +492,7 @@ function versionConflictReply(whatChanged?: string) {
 function delegatedValidationError({ error, inputRecovery, recordIds }: Pick<ToolExecutionResult, 'error' | 'inputRecovery' | 'recordIds'>) {
   const message = error ?? 'invalid tool input';
   const safeIds = ToolInputError.validateRecordIds(recordIds);
-  if (safeIds) return createApiError({ code: 'BAD_REQUEST', message }, { details: { ...inputRecovery, recordIds: safeIds } });
+  if (safeIds) return createApiError({ code: 'BAD_REQUEST', message }, { details: { ...inputRecovery, recordIds: [...safeIds] } });
   if (inputRecovery !== undefined) return createApiError({ code: 'BAD_REQUEST', message }, { details: inputRecovery });
   return delegatedVersionConflict(message) ?? createApiError({ code: 'BAD_REQUEST', message });
 }
