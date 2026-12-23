@@ -974,6 +974,12 @@
           "kysely",
           "parse5"
         ],
+        "./react/posts/editor/notices/PostEditorNotices": [
+          "node:",
+          "express",
+          "kysely",
+          "parse5"
+        ],
         "./react/pages/PageExternalChangeBanner": [
           "node:",
           "express",
