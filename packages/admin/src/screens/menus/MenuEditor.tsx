@@ -110,9 +110,9 @@ function menuRowMoves(editor: MenuEditorController, onMoved: (id: string) => voi
 }
 
 /** The recursive item tree plus the root "+ Add item" button. */
-function MenuItemTree({ editor, rowHooks }: { editor: MenuEditorController; rowHooks: MenuItemRowHooks }) {
+function MenuItemTree({ editor, rowHooks, useMenuTreeDragHook = useMenuTreeDrag }: { editor: MenuEditorController; rowHooks: MenuItemRowHooks; useMenuTreeDragHook?: typeof useMenuTreeDrag }) {
   const { items, pageChoices, changeAt, removeAt, addChildAt, moveAt, addRootItem, t } = editor;
-  const drag = useMenuTreeDrag({ editor });
+  const drag = useMenuTreeDragHook({ editor });
   const tree = useRef<HTMLDivElement>(null);
   // A row moved to another parent is remounted, which would drop keyboard focus to the page.
   const movedId = useRef<string | null>(null);

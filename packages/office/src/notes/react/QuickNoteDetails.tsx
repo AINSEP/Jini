@@ -43,12 +43,12 @@ function useFieldEdit<T>(revision: number) {
   };
 }
 
-function NoteMetadata({ notes, note, ui }: { notes: NotesOperations; note: Note; ui: NotesUi }) {
+function NoteMetadata({ notes, note, ui, useFieldEditHook = useFieldEdit }: { notes: NotesOperations; note: Note; ui: NotesUi; useFieldEditHook?: typeof useFieldEdit }) {
   const { useT, notesError } = ui;
   const t = useT();
   // A field the person has not changed keeps following the note.
-  const tagsEdit = useFieldEdit<string>(note.revision);
-  const linksEdit = useFieldEdit<NoteLink[]>(note.revision);
+  const tagsEdit = useFieldEditHook<string>(note.revision);
+  const linksEdit = useFieldEditHook<NoteLink[]>(note.revision);
   const tags = tagsEdit.value ?? note.tags.join(', ');
   const links = linksEdit.value ?? note.links;
   const [message, report] = useState('');

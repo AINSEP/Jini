@@ -17,21 +17,23 @@ type PostVersionConflictBannerComponent = (props: {
 
 /** A rejected conflict choice, tied to the version its notice reported so it never carries over to a later one. */
 function useConflictChoiceFailure(noticeVersion: number | null, noticeOpen: boolean) {
-  const [failure, setFailure] = useState<{ message: string; detail: string; version: number | null } | null>(null);
+  const [failure, setFailure] = useState<{ message: string; rejection: unknown; version: number | null } | null>(null);
 
   async function attempt(message: string, choose: () => Promise<void>) {
     setFailure(null);
     try {
       await choose();
     } catch (error) {
-      setFailure({ message, detail: error instanceof Error ? error.message : String(error), version: noticeVersion });
+      setFailure({ message, rejection: error, version: noticeVersion });
     }
   }
   return { attempt, failure: noticeOpen && failure?.version === noticeVersion ? failure : null };
 }
 
-function ConflictChoiceAlert({ failure, t }: { failure: { message: string; detail: string } | null; t: Translate }) {
-  return failure ? <p role="alert" className="notice error">{t(failure.message)} {failure.detail}</p> : null;
+function ConflictChoiceAlert({ failure, t }: { failure: { message: string; rejection: unknown } | null; t: Translate }) {
+  if (!failure) return null;
+  const { message, rejection } = failure;
+  return <p role="alert" className="notice error">{t(message)} {rejection instanceof Error ? rejection.message : String(rejection)}</p>;
 }
 
 /**
@@ -110,7 +112,9 @@ export function PostEditorNotices({
   loadExternalChange,
   dismissExternalChange,
   t, PostAutosaveRecoveryBanner, PostAutosaveStaleBanner, PostVersionConflictBanner, PageExternalChangeBanner, standingDraftRecoveryMessage, pageExternalChangeBindings,
+  usePostNoticeActionsHook = usePostNoticeActions,
 }: {
+  usePostNoticeActionsHook?: typeof usePostNoticeActions;
   PostAutosaveRecoveryBanner: PostAutosaveRecoveryBannerComponent;
   PostAutosaveStaleBanner: PostAutosaveStaleBannerComponent;
   PostVersionConflictBanner: PostVersionConflictBannerComponent;
@@ -131,7 +135,7 @@ export function PostEditorNotices({
   dismissExternalChange: () => void;
   t: Translate;
 }, _optional = {}) {
-  const actions = usePostNoticeActions({ recoverableDraft, discardRecoveredDraft, saveOverwritingConflict, loadExternalChange, saving, saveConflict, pendingExternalVersion });
+  const actions = usePostNoticeActionsHook({ recoverableDraft, discardRecoveredDraft, saveOverwritingConflict, loadExternalChange, saving, saveConflict, pendingExternalVersion });
   return (
     <>
       {recoverableDraft ? (
