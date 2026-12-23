@@ -40,7 +40,7 @@ describe('describeToolCallDetail', () => {
     const key = 'sk-' + 'AbCdEf0123456789'.repeat(2);
     const raw = `invalid arguments for assistant_ask_choice: change \`options\`: Expected array. token ${key}`;
     const result = { content: raw, isError: true };
-    // Default and explicit display lead with the plain words, and redact the line under them.
+    // Default and explicit display keep the plain-words substitution, with the failing line redacted under it.
     const sentence = 'This step did not run because the assistant sent details the tool could not use. It usually corrects itself and tries again.';
     const shown = describeToolCallDetail({ input: undefined, result }).outputText;
     expect(shown?.startsWith(`${sentence}\ninvalid arguments for assistant_ask_choice: change \`options\`: Expected array.`)).toBe(true);

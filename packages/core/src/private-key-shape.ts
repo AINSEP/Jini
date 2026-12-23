@@ -35,4 +35,7 @@ const HEADER = String.raw`-----BEGIN ([A-Z ]*)PRIVATE KEY-----`;
 // The END search stops at another BEGIN line: an earlier mention must not reach into a later block.
 const WHOLE_BLOCK = String.raw`(?:(?!-----BEGIN [A-Z ]*PRIVATE KEY-----)[\s\S])*?-----END \1PRIVATE KEY-----`;
 
+// Matches a full PEM block, including a truncated one with no `-----END-----` line (the
+// `$` alternative, key-like content only). `\1` backreferences the captured key type (e.g. "RSA ") so a
+// "BEGIN RSA PRIVATE KEY" block cannot be closed by an unrelated "END EC PRIVATE KEY" line.
 export const PRIVATE_KEY_BLOCK_SOURCE = `${HEADER}(?:${WHOLE_BLOCK}|(?:${KEY_SEPARATOR}${keyUnit({ end: true })})+)`;

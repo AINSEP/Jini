@@ -11,13 +11,17 @@ export const RENDER_RECEIPT_ACTION: typeof A2UI_RENDER_RECEIPT_ACTION = 'jini.su
 const RENDER_RECEIPT_PROPERTY: typeof A2UI_RENDER_RECEIPT_PROPERTY = 'renderReceipt';
 
 /**
- * How long to wait, after sending a surface's components, for the renderer to say what happened: a
- * receipt that it drew, or a catalog-validation refusal.
+ * How long to wait, after sending a surface's components, for the renderer to report it rejected them
+ * or drew them before giving up waiting and reporting the draw as `unconfirmed`.
  *
- * Silence proves nothing. An older renderer sends no receipt, and a tab may be closed or a chart
- * still loading, so the result is then `unconfirmed`. The wait is short so that those cases do not
- * stall the model: long enough for a same-origin round trip (interpreter validation is synchronous;
- * the only latency is the relay POST).
+ * There is no guaranteed success acknowledgment on this channel: an older renderer sends no receipt,
+ * and a tab may be closed or a chart still loading. Only a renderer relaying a catalog-validation
+ * refusal (through the same action pipe a button click uses) or a receipt ever sends anything back. So
+ * `exchange.receive()` alone would hang for the full idle TTL on every silent render. Racing it
+ * against a short timer turns "wait forever for a message that isn't coming" into "wait a bit, then
+ * say nothing confirmed it": long enough for a same-origin round trip (interpreter
+ * validation is synchronous; the only latency is the relay POST), short enough not to stall the
+ * model on every ordinary, successful draw.
  */
 const DEFAULT_RENDER_REJECTION_GRACE_MS = 4000;
 
@@ -33,7 +37,9 @@ export type RenderA2uiSurfaceOutcome =
     };
 
 /** What one inbound message says about the draw; `undefined` when it says nothing about it.
- * `ack.params.message` is the renderer's relayed `RendererToAgentMessage`. */
+ * `ack.params.message` is the renderer's relayed `RendererToAgentMessage`. Only its `error` shape means
+ * "refused"; an `action`/`functionResponse` can never mean refusal here (this renders once and never
+ * asks a question a click would answer). One reserved `action` is the renderer's receipt. */
 function renderAnswerOf({ ack }: { ack: SurfaceMessage }, _optional = {}): RenderA2uiSurfaceOutcome | undefined {
   if (ack.status !== 'received') return undefined;
   const inbound = ack.params['message'] as { error?: { message?: unknown; code?: unknown }; action?: { name?: unknown; context?: unknown } } | null;
@@ -63,8 +69,9 @@ function receiptOf(context: unknown): RenderA2uiSurfaceOutcome | undefined {
   return { rendered: true, renderStatus, detail: typeof reason === 'string' ? reason : 'A chart could not be drawn (CHART_RENDER_FAILED).' };
 }
 
-/** The first receipt or refusal within `graceMs`, else unconfirmed. A pending `receive()` left by the
- * timeout is resolved `abandoned` by the caller's `exchange.close()`, which nothing here reads. */
+/** Resolves with the next inbound message that is a receipt or refusal, or `unconfirmed` if none arrives
+ * within `graceMs`. The loser of the race is not cancelled: the caller's `exchange.close()` resolves any
+ * still-pending `receive()` with `{status: "abandoned"}` moments later, which nothing here reads. */
 async function awaitRenderAnswer({ exchange, graceMs }: { exchange: SurfaceExchange; graceMs: number }, _optional = {}): Promise<RenderA2uiSurfaceOutcome> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), graceMs); });

@@ -178,7 +178,7 @@ export interface UseAgentRuntimePickerResult {
   position: CSSProperties | undefined;
   triggerRef: RefObject<HTMLButtonElement | null>;
   popoverRef: RefObject<HTMLDivElement | null>;
-  /** Unavailable agents removed, then ordered, listed retired ones last: what the radio group renders. */
+  /** Unavailable agents removed, then ordered — what the radio group renders. Listed retired ones come last. */
   orderedAgents: readonly ChatPaneAgent[];
   selectedAgent: ChatPaneAgent | undefined;
   modelLabel: string;

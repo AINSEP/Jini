@@ -3,7 +3,8 @@ import { SECRET_SHAPE_PATTERNS } from '@jini-ai/core';
 import { SECRET_PATTERNS, redactSecretShapes } from '../redaction/secrets-only.js';
 import { redactText } from '../redaction.js';
 
-// PARITY: reviewed credential sources; PEM consumes complete or truncated bodies, never a bare mention.
+// PARITY: reviewed credential sources; PEM consumes complete or truncated bodies, not only headers,
+// and leaves a bare mention alone.
 it('pins all eleven credential regex sources byte for byte', () => {
   const expected = [
   "(?<![A-Za-z0-9_-])AIza[0-9A-Za-z_-]{35}(?![A-Za-z0-9_-])",

@@ -1,7 +1,8 @@
 import type { ToolMetadataById } from "../tool-metadata-types.js";
 import type { ToolApprovalPolicy } from "../contracts/site/tool-metadata-approval-policy.js";
 
-/** Authorization is mandatory everywhere. Only clearing the trace history needs a person's approval. */
+/** A fixed, safe diagnostic; authorization is mandatory, additional confirmation is unnecessary.
+ * The exception is clearing the trace history, which needs a person's approval. */
 export const toolMetadata = {
   observability_send_test_error: {
     search: { keywords: "observability telemetry test error analytics delivery" },

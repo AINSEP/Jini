@@ -11,6 +11,8 @@ import { ConnectorUiProvider } from '../context.js';
 import { defaultConnectorsTabs } from '../default-tabs.js';
 import { copy, fakeCatalog, fakeInstaller, listing } from './fixtures.js';
 
+// jsdom does not implement the dialog methods.
+// The kit's own Dialog opens without them, so no stand-in is needed.
 const kit = { Dialog, Switch };
 
 /** The page as a host mounts it, with the ui-kit parts it must supply. */

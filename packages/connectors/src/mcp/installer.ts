@@ -2,12 +2,13 @@
  * @file `ConnectorInstaller` over a `ConnectorStore`, by default the existing
  * `@jini-ai/mcp` hosted federation store.
  *
- * This is an adapter, not a second connection system: a connect is one store
- * write, a list reads the store, a disconnect removes the row and asks the
- * sign-in service to forget it. OAuth is not re-implemented either: when a
- * server needs it, the row is saved and the host's
- * `ExternalMcpOAuthService.beginConnect` starts the real sign-in, whose URL is
- * what the caller gets back.
+ * This is an adapter, not a second connection system: in the default store a connect is one
+ * `saveExternalMcpServer` write (the same validated row the admin form writes),
+ * a list is `ExternalMcpServerRepoPort.listByWorkspaceId`, a disconnect is the
+ * store's `deleteExternalMcpServer` plus the sign-in service's own
+ * `disconnect`. OAuth is not re-implemented either: when a server needs it, the
+ * row is saved and the host's `ExternalMcpOAuthService.beginConnect` starts the
+ * real sign-in, whose URL is what the caller gets back.
  */
 
 import type { OAuthHttpPorts } from '@jini-ai/core/contracts/oauth';
@@ -291,9 +292,9 @@ async function check(context: InstallerContext, { id, checkConnection }: { id: s
 /**
  * Creates the installer.
  *
- * @param deps - Host-bound ports plus either a `store` or the workspace and principal
- *   the default store writes under. Its `repo` must be the instance the sign-in service gets.
- * @returns A `ConnectorInstaller` that opens no tool connection of its own: MCP's
+ * @param deps - Host-bound ports plus the workspace and principal the writes
+ *   happen under, or a `store`. `repo` must be the instance the sign-in service also gets.
+ * @returns A `ConnectorInstaller` that never opens its own connection to call tools: MCP's
  *   federation does that from the saved row.
  * @complexity O(1) per call plus the store's own work.
  */

@@ -12,7 +12,7 @@ export interface ChatDisplayPreferences {
   showThinking: boolean;
 }
 
-/** Whether two preference sets say the same thing. */
+/** Whether two preference sets say the same thing (lets a host hook drop its optimistic copy). */
 export function sameChatDisplay({ a, b }: { a: ChatDisplayPreferences; b: ChatDisplayPreferences }): boolean {
   return a.toolCalls === b.toolCalls && a.showUsageLine === b.showUsageLine && a.showThinking === b.showThinking;
 }
@@ -54,7 +54,7 @@ export function useSavedPreference<T>(
   },
   _optional: Record<string, never> = {},
 ): { value: T; change: (edit: (previous: T) => T) => void; saveFailed: boolean } {
-  // Stable per namespace, so the effects keyed on it do not re-run each render.
+  // Stable per namespace, as the module-level key was, so the effects keyed on it do not re-run each render.
   const queryKey = useMemo(() => ["settings", namespace, name], [namespace, name]);
   // Each read notes when it began, to tell one made after the last save from an older one.
   const fetchStored = useCallback(async () => {

@@ -25,8 +25,9 @@ export interface RedactionRule {
 type BuiltInRule = Omit<RedactionRule, "replacement"> & { readonly replacement: string };
 type PageRule = { readonly source: string; readonly flags: string; readonly replacement: string };
 
-/** Adds the `g` flag to a caller's rule pattern that lacks it — `String.replace` only replaces every
- *  match when the pattern is global. */
+/** Adds the `g` flag when a source pattern (e.g. a caller's rule, authored for a
+ *  single `RegExp.exec` caller) does not already carry it — `String.replace` only replaces every
+ *  match when the pattern is global. Mirrors `secret-scan-guard.ts`'s own `scanTextForSecrets`. */
 function withGlobalFlag(flags: string): string {
   return flags.includes("g") ? flags : `${flags}g`;
 }
@@ -54,8 +55,9 @@ const AUTH_HEADER_VALUE_RE = new RegExp(
 );
 
 /**
- * Every rule this module applies, in order. Order matters: core's private-key rule must run before
- * its reused PEM pattern so a full block keeps the private_key marker; `auth_header` must run
+ * Every rule this module applies, in order. Order matters: `private_key` must run before the
+ * reused vendor patterns (inside {@link VENDOR_KEY_RULES}) so a full block keeps this
+ * policy's private_key marker rather than the generic credential marker; `auth_header` must run
  * before the bare `bearer_token` rule so a header's own scheme+token is not ALSO caught by the
  * looser bare-token rule. The vendor key formats live in core, which the live-reply stream shares.
  */
@@ -106,6 +108,9 @@ const REDACTION_RULES: readonly BuiltInRule[] = [
     pattern: /:\/\/(?<=\b[a-z][a-z0-9+.-]*:\/\/)(?!\[REDACTED)[^\s/@:]+:[^\s/?]+@/gi,
     replacement: "://[REDACTED:url_credentials]@",
   },
+  /** {@link SECRET_SHAPE_PATTERNS} reused for redaction — see this file's header. Each vendor pattern is
+   *  wrapped in the same `RedactionRule` shape as every rule below, so the loop in
+   *  {@link redactSecretShapes} treats them identically. */
   ...VENDOR_KEY_RULES,
   {
     kind: "bearer_token",

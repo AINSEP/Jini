@@ -1,8 +1,8 @@
 /**
  * @file The connector domain's agent-tool catalog.
  *
- * Three tools: discover a listing, install one, and report what is installed.
- * `connect_connector` is the only write and the only
+ * Three tools, matching the things a connector flow does: discover a
+ * listing, then install one, then report what is installed. `connect_connector` is the only write and the only
  * tool that needs a human approval; its preview is built by
  * `./approval.ts`, which resolves the listing so the person sees the publisher,
  * trust mark and URL rather than an opaque id.

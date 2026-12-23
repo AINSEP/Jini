@@ -241,6 +241,9 @@ export function useDockerfileSource(
   const source = useDockerfileDraft({ port, locale, useFetchQueryHook, describeFailure });
   const { snapshot, draft, setDraft, error } = source;
   // `translate` words the guard's leave-confirm, which the Deployment shell asks on a tab switch.
+  // Without such a caller pass
+  // no `translate`: this hook reads only `isDirty`, never the guard's translated leave-confirm, so
+  // the identity translator it used to pass was never called (and equals the guard's own default).
   const { isDirty, confirmLeave } = useDirtyGuardHook({ current: draft, original: snapshot ? (snapshot.contents ?? "") : null }, { translate: t });
 
   const { copied, copy } = useDockerfileCopy({ draft, writeClipboard });

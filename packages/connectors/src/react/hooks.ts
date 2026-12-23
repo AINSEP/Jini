@@ -144,7 +144,7 @@ const ACTION_FAILURES = {
 function actionFailure(action: InstallerAction, cause: unknown): ConnectorError {
   // A typed failure carries its own text and code, written to be reported.
   if (cause instanceof ConnectorError) return cause;
-  // A raw port exception can contain credentials or workspace data, so only a stable code is shown.
+  // Port messages can contain credentials or workspace data. Preserve their stable codes for the UI.
   const [code, message] = ACTION_FAILURES[action];
   return new ConnectorError({ code, message, cause });
 }

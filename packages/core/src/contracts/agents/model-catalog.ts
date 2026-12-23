@@ -132,8 +132,8 @@ export interface ConfiguredModelProvider {
 }
 
 export interface ModelCatalogSnapshot {
-  /** Provider IDs verified from the CLI's merged settings, plus any its model list adds. Absent when
-   *  settings verification is unavailable. */
+  /** Provider IDs verified from the CLI's merged settings. Absent when verification is unavailable.
+   *  Also holds any provider only its model list names. */
   configuredProviders?: readonly ConfiguredModelProvider[];
   /** Default model declared by the CLI's merged settings, when present. */
   configuredDefaultModel?: { readonly id: string; readonly source: 'config-file' };

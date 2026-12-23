@@ -35,7 +35,8 @@ export interface KernelUserPurgeRequired {
 
 /**
  * Build the purge ports over one kernel.
- * @complexity O(1) statements per port call.
+ * @complexity O(1) per port call (one statement each).
+ * Preparing and running the snapshot policy delete takes a few statements instead.
  */
 export function createKernelUserPurgePorts({ kernel, eventValues }: KernelUserPurgeRequired, _optional: Record<string, never> = {}): UserPurgeSqlPorts {
   const run = <T>(fn: (db: Kysely<PurgeTables>) => Promise<T>): Promise<T> => kernel.run((db) => fn(db.withTables<PurgeTables>()));

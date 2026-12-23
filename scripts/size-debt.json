@@ -11,7 +11,7 @@
     "function": "useComposerView",
     "line": 10,
     "rule": "max-lines-per-function",
-    "value": 166
+    "value": 153
   },
   {
     "file": "packages/chat/src/react/features/chat-pane/hooks/useChatPaneRuntimeInventory.hooks.ts",

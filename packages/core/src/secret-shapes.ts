@@ -11,8 +11,8 @@ export interface SecretShapePattern {
 export const PEM_PATTERN_NAME = "PEM private key block";
 
 const PRIVATE_KEY_HEADER = /-----BEGIN ([A-Z ]*)PRIVATE KEY-----/;
-// Consume the body before any token/label rule can erase the delimiters. A different key type's
-// footer cannot close a block; with no footer only key-like content is consumed.
+// Consume the body before any token/label rule can erase the delimiters. A missing footer
+// masks through EOF only while the text stays key-like; a different key type's footer cannot close this block.
 const PRIVATE_KEY_BLOCK = new RegExp(PRIVATE_KEY_BLOCK_SOURCE);
 // Key content at the start of a line, and what may follow it while the block stays open.
 const KEY_LINES = new RegExp(`^(?:${KEY_SEPARATOR}${keyUnit({ end: true })})+`);

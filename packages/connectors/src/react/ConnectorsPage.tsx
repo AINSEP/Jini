@@ -1,8 +1,10 @@
 /**
- * @file The connector page shell: header, tabs and the context each tab renders from.
+ * @file The connector browser: search, trust filter, paste-a-URL, and a grid of
+ * cards whose state follows the installer, in host-extendable tabs.
  *
- * Ports and strings are props or context ports; this file owns only the wiring.
- * The default tab lists added connectors and offers one "Add connector" action.
+ * Ports and strings are props or context ports; this file owns only the wiring
+ * between the hooks and the cards. The sections are separate small components
+ * so no one function carries the whole screen. The default tab lists added connectors and offers one "Add connector" action.
  */
 
 import { useId, useMemo, useState, type ComponentType, type ReactNode } from 'react';

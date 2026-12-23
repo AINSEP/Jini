@@ -131,6 +131,7 @@ describe('ACP agents (Gemini CLI / Codex / others over ACP) — real session-upd
       effects.finishCleanPrompt({ inputTokens: 300, outputTokens: 20, thoughtTokens: 7 });
     }, 'gemini-acp') as Awaited<ReturnType<typeof traceOf>>;
     expect(trace.turns[0]).toMatchObject({ model: 'gemini-2.5-pro', costUsd: null, usage: { inputTokens: 300, outputTokens: 20, reasoningTokens: 7 } });
+    // This was a "GAP (measured): the failed shell call never reaches the normalized stream — ACP mirrors only artifact writes."
     // Native calls are mirrored with their failure; ACP reports no result text for an artifact write.
     const byId = new Map(trace.tools.map((tool) => [tool.toolCallId, tool]));
     expect(byId.get('gemini-acp:turn:0:tool:shell-1')).toMatchObject({ name: 'Bash', isError: true, errorClass: 'input_validation', output: { chars: 20 } });

@@ -297,8 +297,8 @@ async function scan(context: StoreContext, { current }: { current: Current | nul
   const { paths, limits } = context;
   const listed = paths.reader.list({});
   if (listed.truncated) throw new ProjectError({ code: 'LIMIT', message: 'tree traversal exceeded limits' });
-  // Host-disallowed files remain unmanaged. So do allowed files with unwritable names, but those are
-  // reported rather than hidden, so one stray asset cannot make the whole project unusable.
+  // Host-disallowed files remain unmanaged; malformed allowed names are refused rather than hidden:
+  // each is left out and reported, so one stray asset cannot make the whole project unusable.
   const { names, skipped } = splitWritablePaths({ paths: listed.files.filter(relativePath => paths.allows({ relativePath })),
     maxDepth: limits.maxDepth });
   assertCandidatePaths({ paths: names });
