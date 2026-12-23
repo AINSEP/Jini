@@ -414,6 +414,8 @@ export interface AdminKitChat {
   ChatPane: ComponentType<KitChatPaneProps>;
   ChatSettingsDialog: ComponentType<KitChatSettingsDialogProps>;
   JiniChatProvider: ComponentType<KitJiniChatProviderProps>;
+  /** Supply ChatDockHeader for the shared title and action layout. Older kits keep their existing row. */
+  ChatDockHeader?: ComponentType<{ className?: string; title?: ReactNode; children?: ReactNode }>;
   ConversationList: ComponentType<KitConversationListProps>;
   ChatSettingsSegmented: ComponentType<KitChatSettingsSegmentedProps>;
   McpUiSurfaceCard: ComponentType<KitMcpUiSurfaceCardProps>;

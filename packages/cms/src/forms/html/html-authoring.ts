@@ -2,7 +2,7 @@ import { elements, attribute } from "./form-tree.js";
 /** HTML authoring adapter. Unsanitized, admin/owner trusted markup, like HTML Pages.
  * parse5 supplies real HTML semantics (comments/scripts are never mistaken for inputs).
  * Prototype belongs in @jini-ai/cms/forms later; its published release lacks HTML authoring. */
-import { parseFragment, serialize, type DefaultTreeAdapterMap } from "parse5";
+import { defaultTreeAdapter, html as htmlSyntax, parseFragment, serialize, type DefaultTreeAdapterMap } from "parse5";
 import { FormFieldValidationError } from "../errors.js";
 import type { FieldDescriptor } from "../types.js";
 import { FIELD_TYPE_REGISTRY } from "../field-registry.js";
@@ -50,6 +50,22 @@ function groupLabel({ element }: { element: Element }): string | undefined {
   return undefined;
 }
 
+function hadAuthoredNewline({ element, html }: { element: Element; html: string }): boolean {
+  const start = element.sourceCodeLocation?.startTag?.endOffset;
+  return start !== undefined && (html[start] === "\n" || html[start] === "\r");
+}
+
+/** HTML parsing discards the first newline after these start tags. Restore it before serializing
+ * so the next parse keeps the same text, including when that text itself starts with a newline. */
+function preservePreformattedNewline({ element, html }: { element: Element; html: string }): void {
+  if (element.namespaceURI !== htmlSyntax.NS.HTML || !["textarea", "pre", "listing"].includes(element.tagName)) return;
+  const [first] = element.childNodes;
+  const textStartsWithNewline = first && defaultTreeAdapter.isTextNode(first) && first.value.startsWith("\n");
+  if (!hadAuthoredNewline({ element, html }) && !textStartsWithNewline) return;
+  if (first) defaultTreeAdapter.insertTextBefore(element, "\n", first);
+  else defaultTreeAdapter.insertText(element, "\n");
+}
+
 /** Keep the author's required-attribute spelling while retaining parser normalization that
  * discards dangling outer form closers. Both attribute ranges come from parse5, not a regex
  * that could mistake a script string for a control. No attribute value is synthesized here. */
@@ -57,6 +73,9 @@ function serializeAuthoredRequired({ fragment, html }: { fragment: DefaultTreeAd
   const required = elements({ nodes: fragment.childNodes }).filter((element) => attribute({ node: element, name: "required" }) !== undefined)
     .map((element) => element.sourceCodeLocation?.attrs?.required)
     .map((location) => location ? html.slice(location.startOffset, location.endOffset) : undefined);
+  for (const element of elements({ nodes: fragment.childNodes }, { includeTemplates: true })) {
+    preservePreformattedNewline({ element, html });
+  }
   let output = serialize(fragment);
   const generated = elements({ nodes: parseFragment(output, { sourceCodeLocationInfo: true }).childNodes })
     .filter((element) => attribute({ node: element, name: "required" }) !== undefined);
@@ -68,12 +87,11 @@ function serializeAuthoredRequired({ fragment, html }: { fragment: DefaultTreeAd
   return output;
 }
 
-/** Forms saved before 2026-10-13 store native `type="url"` controls, served as-is on the public page.
- * Upgrade them on read so bare domains stop being blocked without an owner re-save; other markup is untouched. */
+/** Forms saved before 2026-10-13 store native `type="url"` controls.
+ * Upgrade them on read so bare domains stop being blocked without an owner re-save. */
 export function upgradeLegacyUrlControls({ html }: { html: string }, _optional: Record<string, never> = {}): string {
   const fragment = parseFragment(html, { sourceCodeLocationInfo: true });
   const legacy = elements({ nodes: fragment.childNodes }).filter((element) => element.tagName === "input" && attribute({ node: element, name: "type" })?.toLowerCase() === "url");
-  if (legacy.length === 0) return html;
   legacy.forEach(toUrlTextControl);
   return serializeAuthoredRequired({ fragment, html });
 }

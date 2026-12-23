@@ -175,11 +175,13 @@ export function UsageSummary({ usage, showTotal, message, awaitingAnswer, hooks 
   const label = usageEndLabel({ usage, ...(message === undefined ? {} : { message }), ...(awaitingAnswer === undefined ? {} : { awaitingAnswer }) });
   const end = toolErrorEndLabel({ label, ...(message === undefined ? {} : { message }) });
   const { text, title, ariaLabel } = hooks.useUsageSummary({ usage }, { showTotal, label: end.key, labelValues: end.values });
-  if (!text) return null;
+  // An empty success summary stays hidden, but a terminal label or token count is useful on its own.
+  if (!text && title === undefined && end.key === 'Done') return null;
+  const footerText = [t(end.key, end.values), text].filter(Boolean).join(' · ');
   return (
     <div className="jini-message-usage" title={title} role="note" aria-label={ariaLabel}>
       {label === 'Done' ? <span className="jini-message-usage-dot" aria-hidden>●</span> : null}
-      {t(end.key, end.values)} · {text}
+      {footerText}
     </div>
   );
 }

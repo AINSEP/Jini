@@ -23,6 +23,7 @@ describe('ConversationList without a host confirmer', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     const { props, user } = setup();
     await user.click(screen.getByTestId('conversation-trigger'));
+    await user.click(screen.getByTestId('conversation-actions-h'));
     await user.click(screen.getByTestId('conversation-delete-h'));
     expect(confirm).toHaveBeenCalledWith('Delete "Two hours old"? This cannot be undone.');
     await waitFor(() => expect(props.onDelete).toHaveBeenCalledWith('h'));
@@ -32,6 +33,7 @@ describe('ConversationList without a host confirmer', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     const { props, user } = setup();
     await user.click(screen.getByTestId('conversation-trigger'));
+    await user.click(screen.getByTestId('conversation-actions-d'));
     await user.click(screen.getByTestId('conversation-delete-d'));
     expect(confirm).toHaveBeenCalledWith('Delete "Untitled"? This cannot be undone.');
     await Promise.resolve();

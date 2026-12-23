@@ -64,10 +64,10 @@
   min-width: 0;
 }
 
-/* One row at every width: the search field gives up space first, then the filters scroll. */
+/* Keep the filters scrollable for translations that exceed the available space. */
 .jini-office-toolbar { flex-wrap: nowrap; gap: var(--jini-space-2, .5rem); }
 .jini-office-filters { flex: 0 1 auto; overflow-x: auto; }
-.jini-office-search { flex: 1 1 8rem; }
+.jini-office-search { flex: 1 0 13rem; }
 .jini-office-new { margin-inline-start: auto; }
 
 .jini-office-input,
@@ -98,9 +98,25 @@
 }
 
 /* The box belongs to the label, so the icon sits inside it beside a borderless field. */
-.jini-office-search { padding-inline-start: var(--jini-space-2, .5rem); }
+.jini-office-search {
+  padding-inline-start: var(--jini-space-2, .5rem);
+  border-color: var(--jini-office-border, var(--jini-border-strong, ButtonBorder));
+  min-height: 2.5rem;
+}
+.jini-office-search input[type="search"] {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.25rem;
+  line-height: 1.5;
+  background: transparent;
+}
 .jini-office-search .jini-office-input { border: 0; }
-.jini-office-search .jini-office-icon { color: var(--jini-office-muted, var(--jini-muted, GrayText)); }
+/* Native placeholder opacity compounds the muted color, especially on dark surfaces. */
+.jini-office-search .jini-office-icon,
+.jini-office-search .jini-office-input::placeholder {
+  color: var(--jini-office-muted, var(--jini-text-muted, var(--jini-muted, currentColor)));
+  opacity: 1;
+}
 
 .jini-office-button,
 .jini-office-filter {
@@ -173,6 +189,9 @@ button.jini-office-file-title:hover { text-decoration: underline; }
 .jini-office-empty { text-align: center; padding: 2.5rem var(--jini-space-2, .5rem); }
 .jini-office-empty p { margin: 0; }
 
+/* Keep the icon inside the same outline as the field when searching. */
+.jini-office-search:focus-within .jini-office-input { outline: none; }
+.jini-office-search:focus-within,
 .jini-office-file-list :focus-visible {
   outline: var(--jini-office-focus-width, var(--jini-focus-width, 2px)) solid var(--jini-office-focus, var(--jini-accent, Highlight));
   outline-offset: -2px;
@@ -180,8 +199,22 @@ button.jini-office-file-title:hover { text-decoration: underline; }
 
 .jini-office-file-list [hidden] { display: none; }
 
-@container (max-width: 30rem) {
+@container (max-width: 32rem) {
+  /* Give search and the name their own lines even inside a narrow desktop panel. */
+  .jini-office-toolbar { flex-wrap: wrap; }
+  .jini-office-search { order: 1; flex-basis: 100%; }
+  .jini-office-file {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    row-gap: var(--jini-space-1, .25rem);
+    padding-block: var(--jini-space-2, .5rem);
+  }
+  .jini-office-file-title, .jini-office-name-form { grid-column: 2 / -1; }
+  .jini-office-file-date { grid-column: 1 / 3; }
+  .jini-office-file-actions { grid-column: 3; }
+  .jini-office-name-form { flex-wrap: wrap; }
+  .jini-office-name-form .jini-office-input { flex-basis: 100%; }
+
   .jini-office-new span { display: none; }
   .jini-office-filter { padding-inline: var(--jini-space-1, .25rem); }
-  .jini-office-file-date { display: none; }
 }

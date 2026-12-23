@@ -21,6 +21,14 @@ function harness() {
   return { deps, events };
 }
 
+test("import stores the serialized menu fragment", async () => {
+  const { deps } = harness();
+  const record = menu({ doc: { ...menu().doc, mode: "html", html: '<nav><a href=/overview>Overview' } });
+  await importMenuEntity({ deps, input: { workspaceId: "destination", record } });
+  const saved = await deps.repo.findById({ workspaceId: "destination", id: record.id });
+  assert.equal(saved?.doc.html, '<nav><a href="/overview">Overview</a></nav>');
+});
+
 test("import removes a dropped location even when its binding was already absent", async () => {
   const { deps, events } = harness();
   await deps.repo.save(menu({ locations: ["missing-binding"] }));

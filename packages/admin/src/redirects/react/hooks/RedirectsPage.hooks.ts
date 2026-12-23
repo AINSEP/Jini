@@ -1,4 +1,5 @@
 import { createElement } from 'react';
+import { TruncatedTableValue } from '../../../react/components/truncated-table-value.js';
 import { RowMenu } from '../../../react/components/RowMenu/RowMenu.js';
 import type { AdminRedirect } from '../../../core/ports/redirects.js';
 import { redirectRowMenuItems } from '../../rules.js';
@@ -13,15 +14,15 @@ export function useRedirectsPage(
   const { renderMessage, headerActions } = useRedirectsOptions();
   const { t, onToggleStatus, onRequestDelete, rowMenuHandles, pendingDelete } = state;
   const columns = [
-    { key: 'from', header: t('From'), cell: (rule: AdminRedirect) => rule.fromPattern },
-    { key: 'to', header: t('To'), cell: (rule: AdminRedirect) => rule.toTarget },
-    { key: 'type', header: t('Type'), cell: (rule: AdminRedirect) => t(rule.matchType, { serverLabel: rule.matchType }) },
-    { key: 'code', header: t('Code'), cell: (rule: AdminRedirect) => rule.statusCode },
-    { key: 'source', header: t('Source'), cell: (rule: AdminRedirect) => t(rule.source, { serverLabel: rule.source }) },
+    { key: 'from', header: t('From'), minWidth: '11rem', cell: (rule: AdminRedirect) => createElement(TruncatedTableValue, { value: rule.fromPattern }) },
+    { key: 'to', header: t('To'), minWidth: '11rem', cell: (rule: AdminRedirect) => createElement(TruncatedTableValue, { value: rule.toTarget }) },
+    { key: 'type', header: t('Type'), minWidth: '7rem', cell: (rule: AdminRedirect) => t(rule.matchType, { serverLabel: rule.matchType }) },
+    { key: 'code', header: t('Code'), minWidth: '4.5rem', cell: (rule: AdminRedirect) => rule.statusCode },
+    { key: 'source', header: t('Source'), minWidth: '6rem', cell: (rule: AdminRedirect) => t(rule.source, { serverLabel: rule.source }) },
     // The host's shared serverLabel owns enum localization, including unknown-value passthrough.
-    { key: 'status', header: t('Status'), cell: (rule: AdminRedirect) => createElement('span', { className: `status status-${rule.status}` }, t(rule.status, { serverLabel: rule.status })) },
-    { key: 'hits', header: t('Hits'), cell: (rule: AdminRedirect, index: number) => createElement(HitCountCell, { t, redirectId: rule.id, ...(rowMenuHandles[index] ? { agentHandleBase: rowMenuHandles[index] } : {}) }) },
-    { key: 'actions', header: t('More'), cell: (rule: AdminRedirect, index: number) => createElement(RowMenu, {
+    { key: 'status', header: t('Status'), minWidth: '6rem', cell: (rule: AdminRedirect) => createElement('span', { className: `status status-${rule.status}` }, t(rule.status, { serverLabel: rule.status })) },
+    { key: 'hits', header: t('Hits'), minWidth: '4rem', cell: (rule: AdminRedirect, index: number) => createElement(HitCountCell, { t, redirectId: rule.id, ...(rowMenuHandles[index] ? { agentHandleBase: rowMenuHandles[index] } : {}) }) },
+    { key: 'actions', header: t('More'), minWidth: '4rem', cell: (rule: AdminRedirect, index: number) => createElement(RowMenu, {
       triggerLabel: t('Actions for redirect rule from "{fromPattern}"', { fromPattern: rule.fromPattern }),
       agentHandle: `${rowMenuHandles[index]}-menu`,
       items: redirectRowMenuItems({ rule, handlers: { onToggleStatus, onRequestDelete } }, { t }),

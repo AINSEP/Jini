@@ -11,14 +11,14 @@ const KINDS = ['media', 'image', 'video', 'audio', 'document', 'other'];
 
 /** Validate tool bounds before storage reads. @throws ToolInputError for invalid filters/paging.
  * @complexity O(query + cursor length). */
-function listOptions({ input }: { input: Record<string, unknown> }, _options = {}) {
+function listOptions(input: Record<string, unknown>, cursorList: { list: string }) {
   const { query = '', kind, limit = 50, cursor } = input;
   const normalizedQuery = normalizeQuery({ query });
   if (kind !== undefined && !KINDS.includes(kind as string)) throw new ToolInputError({ message: `kind must be ${KINDS.join('|')}` });
   if (cursor !== undefined && typeof cursor !== 'string') throw new ToolInputError({ message: 'cursor must be a string' });
   return {
     query: normalizedQuery, kind: kind as string | undefined, limit: pageLimit({ limit }),
-    after: cursor === undefined ? undefined : decodeKeysetCursor({ cursor })
+    after: cursor === undefined ? undefined : decodeKeysetCursor({ cursor }, cursorList)
   };
 }
 
@@ -63,7 +63,8 @@ function requireFolderId(folderId: unknown): asserts folderId is string | null {
 export async function listMediaPage(required: {
   mediaRepo: MediaRepoPort; workspaceId: string; input: Record<string, unknown>; library: boolean;
 }, optional: { contentTypes?: MediaListTypeStore | undefined; folders?: Pick<FolderRepo, 'listAssets'> | undefined } = {}): Promise<{ media: MediaRecord[]; nextCursor: string | null }> {
-  const options = listOptions({ input: required.input });
+  const cursorList = { list: mediaListTag(required.library, required.input.folderId) };
+  const options = listOptions(required.input, cursorList);
   const { folderId } = required.input;
   if (folderId !== undefined) {
     requireFolderId(folderId);
@@ -71,7 +72,7 @@ export async function listMediaPage(required: {
     const matching = await optional.folders.listAssets({ scope: required.workspaceId, folderId, library: required.library,
       ...options, limit: options.limit + 1 });
     const media = matching.slice(0, options.limit);
-    return { media, nextCursor: continuation({ matching, media }) };
+    return { media, nextCursor: continuation({ matching, media }, cursorList) };
   }
   const rows = await required.mediaRepo.list({ workspaceId: required.workspaceId });
   const types = optional.contentTypes && options.kind
@@ -85,11 +86,16 @@ export async function listMediaPage(required: {
     .filter(row => !options.after || comparePosition(row, options.after) > 0)
     .sort(comparePosition);
   const media = matching.slice(0, options.limit);
-  return { media, nextCursor: continuation({ matching, media }) };
+  return { media, nextCursor: continuation({ matching, media }, cursorList) };
 }
 
 /** Never advertise a continuation for an exhausted or empty result set. */
-function continuation({ matching, media }: { matching: readonly MediaRecord[]; media: readonly MediaRecord[] }, _options = {}): string | null {
+function continuation({ matching, media }: { matching: readonly MediaRecord[]; media: readonly MediaRecord[] }, cursorList: { list: string }): string | null {
   const last = media.at(-1);
-  return matching.length > media.length && last ? encodeKeysetCursor(last) : null;
+  return matching.length > media.length && last ? encodeKeysetCursor(last, cursorList) : null;
+}
+
+function mediaListTag(library: boolean, folderId: unknown): string {
+  const list = library ? 'library' : 'media';
+  return folderId === null || typeof folderId === 'string' ? list + ':' + JSON.stringify(folderId) : list;
 }

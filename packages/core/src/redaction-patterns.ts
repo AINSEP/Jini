@@ -224,6 +224,13 @@ export const PROVIDER_API_KEY_QUERY = /([?&]key=)([^&\s"']+)/gi;
 // 10 MiB of `'eyJ-'`, and a 32-character scheme lookbehind missed longer schemes.
 // The same authority syntax also appears in scheme-relative URLs (`//user:pw@host`).
 export const URL_CREDENTIALS_RE = /\/\/([^/\s?#]+)@/g;
+// A labeled path segment can carry credentials as well. Scan the URL path independently so
+// ordinary file paths and query values do not acquire the path's credential labels.
+// Consume the authority even without a path so successive candidates cannot rescan it.
+export const HTTP_URL_PATH_RE = /https?:\/\/[^/\s?#<>"'(),]+(\/[^\s?#<>"]*)?/gi;
+export const URL_PATH_CREDENTIAL_RE = new RegExp(
+  `/(?:${SECRET_LABELS}|token|signature|credential)[/=]([^/]+)`, 'gi',
+);
 export const SIGNED_QUERY_RE = /([?&](?:signature|sig|x-amz-signature|x-goog-signature|access_token|refresh_token)=)([^&#\s,;"']+)/gi;
 // A secret word must END a name segment (split at . _ - or the name's end): api_key, apiKey,
 // authtoken, X-Amz-Signature and custom.Token-value are masked, while author, keyword, design,

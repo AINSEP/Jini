@@ -15,6 +15,10 @@ export interface ConnectorListing {
   readonly name: string;
   /** Namespace before the first `/` (the URL host for a URL listing). */
   readonly publisher: string;
+  /** Display copy only. Verification always uses the namespace. */
+  readonly publisherName?: string | undefined;
+  /** Optional HTTPS artwork for the card. */
+  readonly iconUrl?: string | undefined;
   /** Short human title, e.g. `docs` for `acme/docs`. */
   readonly title: string;
   readonly description: string;

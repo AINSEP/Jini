@@ -89,7 +89,7 @@ async function awaitRenderAnswer({ exchange, graceMs }: { exchange: SurfaceExcha
 }
 
 /**
- * Opens one exchange bound to `toolId`/`principalId` on the `a2ui` channel, creates a display-only
+ * Opens one exchange bound to `toolId`/`principalId` on the render receipt channel, creates a display-only
  * surface, sends `components`, then waits up to the grace period for a renderer receipt or refusal. Always closes
  * the exchange.
  * @complexity O(components) validation; one exchange and one timer per call.
@@ -106,7 +106,7 @@ export async function renderA2uiSurface(
   },
   { rejectionGraceMs = DEFAULT_RENDER_REJECTION_GRACE_MS }: { rejectionGraceMs?: number } = {},
 ): Promise<RenderA2uiSurfaceOutcome> {
-  const exchange = exchanges.open({ binding: { toolId, principalId, channel: 'a2ui' }, emit: emitSurface });
+  const exchange = exchanges.open({ binding: { toolId, principalId, channel: RENDER_RECEIPT_ACTION }, emit: emitSurface });
   const surfaceId = exchange.id;
 
   const emitA2ui = async (message: AgentToRendererMessage): Promise<{ ok: true } | { ok: false; reason: string }> => {
@@ -118,7 +118,7 @@ export async function renderA2uiSurface(
 
   try {
     // Display-only: this draws and asks nothing, so a chat must not read the surface as a question
-    // while the call waits out its refusal grace period. `surfaceProperties` is an open record;
+    // while the call waits for a render result. `surfaceProperties` is an open record;
     // renderers ignore it.
     const created = await emitA2ui({
       version: 'v1.0',

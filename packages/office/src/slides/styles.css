@@ -48,6 +48,8 @@
 .jini-office-slide-source textarea { width: 100%; }
 .jini-office-slide-theme { display: inline-flex; align-items: center; gap: var(--jini-office-slides-space-2, var(--jini-space-2, 0.5rem)); color: var(--jini-office-slides-fg-2, var(--jini-text-secondary, CanvasText)); }
 .jini-office-slide-workspace {
+  /* Paint the full stage column, including the space below a short slide. The side panels keep their surface. */
+  background: var(--jini-bg, Canvas);
   display: grid; grid-template-columns: minmax(112px, 154px) minmax(0, 1fr) minmax(232px, 286px);
   flex: 1; min-height: 0;
 }
@@ -269,6 +271,11 @@
   .jini-office-slide-properties { grid-column: 1 / -1; }
 }
 @container jini-office-slides-content (max-width: 479.98px) {
+  /* Keep the menu beside Present when space is tight. Translated controls can still wrap. */
+  .jini-office-slide-toolbar { padding-inline: var(--jini-office-slides-space-2, var(--jini-space-2, .5rem)); }
+  .jini-office-slide-toolbar .jini-office-slide-actions {
+    gap: var(--jini-office-slides-space-1, var(--jini-space-1, .25rem)); justify-content: flex-end;
+  }
   .jini-office-slide-workspace { grid-template-columns: 1fr; }
   /* The slide comes first. Only its place on screen changes: the stage holds nothing to tab to, so
      keyboard order still matches what is seen, and a screen reader meets the slide list before the slide. */

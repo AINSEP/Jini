@@ -88,6 +88,7 @@ export interface KitJiniChatProviderProps {
 }
 export type KitConversationListItem = Pick<AssistantConversation, 'id' | 'title' | 'kind'> & { messageCount?: number; updatedAt?: number; pinned?: boolean };
 export interface KitConversationListProps {
+  pinnedRow?: ReactNode;
   report?: { error: (...args: never[]) => void } | undefined; conversations: KitConversationListItem[]; activeConversationId: string | null;
   onSelect: (id: string) => void; onCreate: () => void | Promise<void>; onDelete?: (id: string) => void | Promise<void>;
   /** Explicit host-owned destinations replace New; disabled states can differ by destination. */

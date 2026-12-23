@@ -27,3 +27,11 @@ test("a malformed cursor is refused with ToolInputError 'invalid cursor'", () =>
     );
   }
 });
+
+test("a tagged cursor belongs to one list and an old cursor can still resume", () => {
+  const position = { createdAt: "2026-09-28T00:00:00.000Z", id: "a::b" };
+  const cursor = encodeKeysetCursor(position, { list: "comments" });
+  assert.deepEqual(decodeKeysetCursor({ cursor }, { list: "comments" }), position);
+  assert.throws(() => decodeKeysetCursor({ cursor }, { list: "media" }), { message: "invalid cursor" });
+  assert.deepEqual(decodeKeysetCursor({ cursor: encodeKeysetCursor(position) }, { list: "comments" }), position);
+});

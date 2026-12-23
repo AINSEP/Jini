@@ -368,7 +368,7 @@ export function createMemoryMembersApi({ workspaceId }: { workspaceId: string },
             if (o.afterId !== undefined && o.cursor != null) fail('VALIDATION_ERROR', 'Pass cursor or afterId, not both.');
             const limit = Math.min(o.limit !== undefined && Number.isFinite(o.limit) && o.limit > 0 ? Math.floor(o.limit) : 100, 100);
             const cursor = o.afterId === undefined ? o.cursor ?? null : encodeListCursor({ position: [o.afterId] });
-            const page = pageFromArray({ rows: [...rows.values()], limit, cursor, positionOf: m => [m.id], shape: ['string'] });
+            const page = pageFromArray({ rows: [...rows.values()], limit, cursor, positionOf: m => [m.id], shape: ['string'] }, { list: 'members' });
             return { members: page.items.map(m => ({ ...m })), nextCursor: page.nextCursor };
         },
         async getMember(r, o = {}) { check(o); return { member: { ...get(r.id) } }; },

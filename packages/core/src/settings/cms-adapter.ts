@@ -1,14 +1,14 @@
 import { listSettingsDefinitions, readEffectiveSettings, readRawSetting } from "./read-service.js";
 import { registerDefinitions, type SettingsWriteServiceDeps } from "./write-service.js";
 import { clear } from "./write-values.js";
-import { resetNamespace } from "./write-reset.js";
+import { resetNamespace, type ResetNamespaceRequired } from "./write-reset.js";
 import type { SettingsService, SettingsPermissions } from "./route-policy.js";
 
-import type { DefinitionInput } from "./settings.js";
+import { resolveDefinitionRaw, type DefinitionInput } from "./settings.js";
 import { NON_REGISTER_DEFINITION_OPS, parseNonRegisterDefinitionOp, type DefinitionOpRequestItem } from "./definitions-dispatch.js";
 import { collectChangedNamespaces, type ChangeFeedViewer, type ChangeFeedBatch } from "./change-feed.js";
 import type { SettingsRepoPort } from "./ports.js";
-import type { SettingOwnerKind, SettingValueSchema } from "./types.js";
+import { SCOPE_BIT, type SettingOwnerKind, type SettingValueSchema } from "./types.js";
 import type { JsonValue } from "../primitives/index.js";
 
 export type DefinitionResult = { applied: Array<{ key: string; op: string; status: string }> } | { unknownOp: string };
@@ -61,13 +61,45 @@ export function createCmsSettingsService(required: {
     effective: (input) => readEffectiveSettings({ repo, ...input }),
     raw: (input) => readRawSetting({ repo, ...input }),
     clear: (input) => clear({ deps, input }),
-    reset: async (input) => {
-      const definitions = await repo.listActiveDefinitions({ workspaceId: input.scope === "global" ? null : (input.workspaceId ?? input.authWorkspaceId ?? null) });
-      const keys = definitions.filter((d) => d.namespace === input.namespace).map((d) => d.key);
-      return resetNamespace({ deps, input, keysInNamespace: keys });
+    reset: (request) => {
+      const input = { ...request, workspaceId: request.workspaceId ?? request.authWorkspaceId };
+      // Global values live in the platform partition. Site definitions cannot allow that scope.
+      const definitionWorkspaceId = input.scope === "global" ? null : (input.workspaceId ?? null);
+      return resetNamespace({ deps, input, keysInNamespace: [] }, {
+        selectSavedKeys: () => savedResetKeys(repo, input, definitionWorkspaceId),
+      });
     },
     definitions: ({ items, callerPrincipalId, authWorkspaceId }) => applyDefinitions({ deps, items, callerPrincipalId, authWorkspaceId }),
   };
+}
+
+async function savedResetKeys(
+  repo: SettingsRepoPort, input: ResetNamespaceRequired["input"], workspaceId: string | null,
+): Promise<ReadonlyMap<string, number>> {
+  const definitions = workspaceId === null
+    ? await repo.listActiveDefinitions({ workspaceId })
+    : await listSettingsDefinitions({ repo, workspaceId });
+  const keys = new Set(definitions.filter((row) => row.namespace === input.namespace).map((row) => row.key));
+  const seen = new Set<string>();
+  const selected = new Map<string, number>();
+  for (const key of keys) {
+    // Resolve as the write will, so a site definition takes precedence and aliases share the same value.
+    const definition = await resolveDefinitionRaw({ repo }, { namespace: input.namespace, key, workspaceId });
+    if (!definition || definition.status === "tombstone" || !(definition.scopes & SCOPE_BIT[input.scope])) continue;
+    if (seen.has(definition.settingId)) continue;
+    seen.add(definition.settingId);
+    const value = await readResetValue(repo, input, definition.settingId);
+    if (value?.state === "set") selected.set(key, value.seq);
+  }
+  return selected;
+}
+
+function readResetValue(repo: SettingsRepoPort, input: ResetNamespaceRequired["input"], settingId: string) {
+  if (input.scope === "global") return repo.getGlobalValue(settingId);
+  if (input.workspaceId === undefined) return null;
+  const address = { workspaceId: input.workspaceId, settingId };
+  if (input.scope === "workspace") return repo.getWorkspaceValue(address);
+  return repo.getUserValue({ ...address, principalId: input.principalId ?? input.callerPrincipalId });
 }
 
 /** Preserve register batching and ordered non-register writes over existing CMS operation contracts.

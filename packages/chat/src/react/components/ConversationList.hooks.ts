@@ -87,20 +87,20 @@ function useDelayedConversationSelection({ onSelect, setOpen }: Pick<Conversatio
   return { scheduleSelect, cancelPendingSelect };
 }
 
-/** Arrows inside the rename field belong to its text cursor. */
-function rowWalkStart({ root, search, from }: { root: HTMLElement; search: HTMLElement | null; from: EventTarget | null }): HTMLElement | null {
-  if (!(from instanceof HTMLElement) || !root.contains(from)) return null;
-  return from === search || !from.matches('input') ? from : null;
+/** Only rendered conversation buttons take part; host controls and the rename field own their keys. */
+function rowWalkStart({ list, from }: { list: HTMLElement; from: EventTarget | null }): HTMLElement | null {
+  if (!(from instanceof HTMLButtonElement) || !list.contains(from)) return null;
+  return from.closest('.jini-conv-item')?.querySelector('.jini-conv-item-select') ?? null;
 }
 
 /** Up/Down walk the chat rows; Up from the first row returns to the search field. Null: not ours to handle. */
-function arrowTarget({ root, key, from }: { root: HTMLElement; key: string; from: EventTarget | null }): HTMLElement | null {
-  if (key !== 'ArrowDown' && key !== 'ArrowUp') return null;
-  const rows = [...root.querySelectorAll<HTMLElement>('.jini-conv-item-select')];
-  const search = root.querySelector<HTMLElement>('.jini-conv-search input');
-  const start = rowWalkStart({ root, search, from });
-  if (!start) return null;
-  const row = start.closest('.jini-conv-item')?.querySelector<HTMLElement>('.jini-conv-item-select');
+function arrowTarget({ root, key, from }: { root: HTMLElement; key: 'ArrowDown' | 'ArrowUp'; from: EventTarget | null }): HTMLElement | null {
+  const list = root.querySelector<HTMLElement>(':scope > .jini-conv-menu > .jini-conv-list');
+  if (!list || !from) return null;
+  const search = root.querySelector<HTMLElement>(':scope > .jini-conv-menu > .jini-conv-search > input');
+  const row = rowWalkStart({ list, from });
+  if (from !== search && !row) return null;
+  const rows = [...list.querySelectorAll<HTMLElement>('.jini-conv-item-select')];
   const index = row ? rows.indexOf(row) : -1;
   if (key === 'ArrowDown') return rows[Math.min(index + 1, rows.length - 1)] ?? null;
   return index > 0 ? rows[index - 1]! : search;
@@ -123,8 +123,11 @@ function useCloseConversationList({ open, rootRef, setOpen }: {
       if (!root.contains(event.target as Node)) setOpen(false);
     }
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') setOpen(false);
-      const next = arrowTarget({ root, key: event.key, from: event.target });
+      if (event.defaultPrevented) return;
+      const { key } = event;
+      if (key === 'Escape') setOpen(false);
+      if (key !== 'ArrowDown' && key !== 'ArrowUp') return;
+      const next = arrowTarget({ root, key, from: event.target });
       if (!next) return;
       event.preventDefault();
       next.focus();

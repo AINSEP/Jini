@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { parseAgentToRendererMessage } from '../agent-to-renderer.js';
+import { A2UI_RENDER_RECEIPT_ACTION } from '../surface-properties.js';
+
+it.each(['createSurface', 'updateComponents'])('reports the reserved action marker in %s validation', kind => {
+  const result = parseAgentToRendererMessage({ raw: {
+    version: 'v1.0',
+    [kind]: { surfaceId: 's1', ...(kind === 'createSurface' ? { catalogId: 'cat' } : {}),
+      components: [{ id: 'root', component: 'Button', action: { event: { name: A2UI_RENDER_RECEIPT_ACTION } } }] },
+  } });
+  expect(result).toMatchObject({
+    ok: false, code: 'VALIDATION_FAILED',
+    message: expect.stringContaining('RESERVED_ACTION_NAME'),
+    path: '/' + kind + '/components/0/action/event/name',
+  });
+});
 
 describe('parseAgentToRendererMessage — valid envelopes', () => {
   it('parses a minimal createSurface message', () => {

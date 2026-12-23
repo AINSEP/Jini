@@ -1,11 +1,14 @@
 import { createTurnChangeReceipt, type TurnChangeReceipt, type TurnContentChange } from './turn-change-receipts.js';
+import { afterContent, beforeContent, captureBinaryContent, contentChange, decodeTurnText, sameTurnContent,
+  type TurnBinaryContent } from './turn-content.js';
 
 export type TurnSnapshot =
-  | { complete: true; files: ReadonlyMap<string, string> }
+  | { complete: true; files: ReadonlyMap<string, string>; binaries?: ReadonlyMap<string, TurnBinaryContent> }
   | { complete: false; reason: 'limit' | 'invalid' | 'read' };
 
 type SignalOptions = { signal?: AbortSignal };
-type Entry = { id: string; maxBytes: number };
+type CaptureOptions = SignalOptions & { includeBinary?: boolean };
+type Entry = { id: string; maxBytes: number; binary?: true };
 interface Source {
   list: (input: SignalOptions) => AsyncIterable<Entry>;
   read: (input: Entry & SignalOptions) => Promise<Uint8Array>;
@@ -17,44 +20,49 @@ function validLimit(value: number) {
   return Number.isSafeInteger(value) && value >= 0;
 }
 
-function decode(bytes: Uint8Array) {
-  if (bytes.includes(0)) return undefined;
-  try {
-    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
-  } catch {
-    return undefined;
-  }
+function validEntry(id: string, maxBytes: number, seen: ReadonlySet<string>) {
+  return typeof id === 'string' && id.length > 0 && !seen.has(id) && validLimit(maxBytes);
 }
 
-function validEntry(id: string, maxBytes: number, files: ReadonlyMap<string, string>) {
-  return typeof id === 'string' && id.length > 0 && !files.has(id) && validLimit(maxBytes);
+async function storeFile({ files, binaries, id, data, binary, includeBinary }: {
+  files: Map<string, string>; binaries: Map<string, TurnBinaryContent>; id: string;
+  data: Uint8Array; binary: true | undefined; includeBinary: boolean;
+}): Promise<boolean> {
+  const text = binary ? undefined : decodeTurnText(data);
+  if (text !== undefined) files.set(id, text);
+  else if (includeBinary) binaries.set(id, await captureBinaryContent(data));
+  else return false;
+  return true;
 }
 
-async function collect(source: Source, options: SignalOptions): Promise<TurnSnapshot> {
+async function collect(source: Source, options: SignalOptions, includeBinary: boolean): Promise<TurnSnapshot> {
   const files = new Map<string, string>();
+  const binaries = new Map<string, TurnBinaryContent>();
+  const seen = new Set<string>();
   let remaining = source.maxTreeBytes;
-  for await (const { id, maxBytes } of source.list(options)) {
+  for await (const { id, maxBytes, binary } of source.list(options)) {
     options.signal?.throwIfAborted();
-    if (files.size >= source.maxFiles) return { complete: false, reason: 'limit' };
-    if (!validEntry(id, maxBytes, files)) return { complete: false, reason: 'invalid' };
+    if (seen.size >= source.maxFiles) return { complete: false, reason: 'limit' };
+    if (!validEntry(id, maxBytes, seen)) return { complete: false, reason: 'invalid' };
     const cap = Math.min(remaining, maxBytes);
     const data = await source.read({ ...options, id, maxBytes: cap });
     options.signal?.throwIfAborted();
     if (data.byteLength > cap) return { complete: false, reason: 'limit' };
-    const text = decode(data);
-    if (text === undefined) return { complete: false, reason: 'invalid' };
-    files.set(id, text);
+    if (!await storeFile({ files, binaries, id, data, binary, includeBinary })) return { complete: false, reason: 'invalid' };
+    seen.add(id);
     remaining -= data.byteLength;
   }
-  return { complete: true, files };
+  return { complete: true, files, ...(binaries.size && { binaries }) };
 }
 
-/** The host holds a stable generation and authorizes every listed ID and bounded read. */
-export async function captureTurnSnapshot(source: Source, options: SignalOptions = {}): Promise<TurnSnapshot> {
+/** The host holds a stable generation and authorizes every listed ID and bounded read.
+ * With includeBinary, known binary entries can set binary: true to skip UTF-8 decoding.
+ */
+export async function captureTurnSnapshot(source: Source, { includeBinary = false, ...options }: CaptureOptions = {}): Promise<TurnSnapshot> {
   options.signal?.throwIfAborted();
   if (!validLimit(source.maxTreeBytes) || !validLimit(source.maxFiles)) return { complete: false, reason: 'invalid' };
   try {
-    return await collect(source, options);
+    return await collect(source, options, includeBinary);
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') throw error;
     return { complete: false, reason: 'read' };
@@ -75,8 +83,9 @@ function attributedEndpoints({ turnId, attributed }: Evidence) {
   const receipt = createTurnChangeReceipt({ turnId, changes: attributed });
   const endpoints = new Map(receipt.changes.map(change => [change.id, change]));
   // Only continuous, unflagged round trips were filtered. Their first value is also their last.
-  for (const { id, before } of attributed) {
-    if (!endpoints.has(id)) endpoints.set(id, { id, before, after: before });
+  for (const change of attributed) {
+    const before = beforeContent(change);
+    if (!endpoints.has(change.id)) endpoints.set(change.id, contentChange(change.id, before, before));
   }
   return endpoints;
 }
@@ -91,22 +100,27 @@ export function receiptFromSnapshots(input: Evidence): TurnChangeReceipt {
     return createTurnChangeReceipt({ turnId, changes }, { untrackedChanges: true });
   }
 
-  const ids = new Set([...before.files.keys(), ...after.files.keys(), ...owned.keys(), ...foreignIds]);
+  const ids = new Set([...snapshotPaths(before), ...snapshotPaths(after), ...owned.keys(), ...foreignIds]);
   const changes: TurnContentChange[] = [];
   for (const id of ids) {
-    const start = before.files.get(id) ?? null;
-    const end = after.files.get(id) ?? null;
-    changes.push(reconcile({ id, before: start, after: end }, owned.get(id), foreignIds.has(id)));
+    const start = before.binaries?.get(id) ?? before.files.get(id) ?? null;
+    const end = after.binaries?.get(id) ?? after.files.get(id) ?? null;
+    changes.push(reconcile(contentChange(id, start, end), owned.get(id), foreignIds.has(id)));
   }
   return createTurnChangeReceipt({ turnId, changes });
 }
 
+function snapshotPaths(snapshot: Extract<TurnSnapshot, { complete: true }>) {
+  return [...snapshot.files.keys(), ...(snapshot.binaries?.keys() ?? [])];
+}
+
 function reconcile(observed: TurnContentChange, change: TurnContentChange | undefined, foreign: boolean): TurnContentChange {
   if (change) {
-    const overlap = foreign || change.before !== observed.before || change.after !== observed.after;
+    const overlap = foreign || !sameTurnContent(beforeContent(change), beforeContent(observed))
+      || !sameTurnContent(afterContent(change), afterContent(observed));
     return overlap ? { ...change, interleaved: true } : change;
   }
   return { ...observed,
-    ...(observed.before !== observed.after ? { unverified: true } : {}),
+    ...(!sameTurnContent(beforeContent(observed), afterContent(observed)) ? { unverified: true } : {}),
     ...(foreign ? { interleaved: true } : {}) };
 }

@@ -15,6 +15,8 @@ export type SqliteTraceRow = Readonly<Record<string, unknown>>;
 export interface SqliteTraceDatabase {
   /** DDL or a connection PRAGMA; no parameters. */
   exec(required: { readonly sql: string }): void | Promise<void>;
+  /** Builds an expensive index using a separate connection off the host thread when available. */
+  buildIndex?(required: { readonly sql: string }): Promise<void>;
   /** One statement; resolves the number of affected rows. */
   run(required: { readonly sql: string; readonly params?: readonly SqlValue[] }): number | Promise<number>;
   /** One statement; resolves its rows as plain objects. */

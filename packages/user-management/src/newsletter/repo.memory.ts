@@ -58,7 +58,7 @@ export class InMemoryNewsletterCampaignRepo implements NewsletterCampaignRepoPor
   async list(required: { workspaceId: string }, optional: { limit?: number; cursor?: string | null } = {}): Promise<ListPage<CampaignRecord>> {
     const limit = Math.min(optional.limit ?? DEFAULT_LIST_LIMIT, DEFAULT_LIST_LIMIT);
     return pageFromArray({ rows: this.campaigns.filter(c => c.workspaceId === required.workspaceId),
-      limit, cursor: optional.cursor ?? null, positionOf: campaign => [campaign.id], shape: ['string'] });
+      limit, cursor: optional.cursor ?? null, positionOf: campaign => [campaign.id], shape: ['string'] }, { list: 'newsletter-campaigns' });
   }
 
   async saveCampaignRow(campaign: CampaignRecord): Promise<void> {
@@ -174,7 +174,7 @@ export class InMemoryNewsletterSubscriptionRepo implements NewsletterSubscriptio
   }, optional: { limit?: number; cursor?: string | null } = {}): Promise<ListPage<SubscriptionRow>> {
     const limit = Math.min(optional.limit ?? DEFAULT_LIST_LIMIT, DEFAULT_LIST_LIMIT);
     return pageFromArray({ rows: this.rows.filter(r => r.workspaceId === required.workspaceId && r.listId === required.listId).map(row => ({ ...row })),
-      limit, cursor: optional.cursor ?? null, positionOf: row => [row.id], shape: ['string'] });
+      limit, cursor: optional.cursor ?? null, positionOf: row => [row.id], shape: ['string'] }, { list: `newsletter-subscriptions:${required.listId}` });
   }
 
   async listSubscribed(required: { workspaceId: string; listId: string }): Promise<SubscriptionRow[]> {

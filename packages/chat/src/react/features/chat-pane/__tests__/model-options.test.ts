@@ -15,8 +15,8 @@ describe('concrete starting-model choices', () => {
   it('translates picker copy through the host locale without translating model names or timestamps', () => {
     // Chat supports arbitrary host locales through I18nAdapter, with no packaged dictionaries.
     const dictionaries = {
-      es: { 'Choose model': 'Elegir modelo', Cached: 'En caché', 'Offline fallback': 'Alternativa sin conexión' },
-      ja: { 'Choose model': 'モデルを選択', Cached: 'キャッシュ', 'Offline fallback': 'オフラインの代替' },
+      es: { 'Choose model': 'Elegir modelo', Cached: 'En caché', 'Suggested models': 'Modelos sugeridos' },
+      ja: { 'Choose model': 'モデルを選択', Cached: 'キャッシュ', 'Suggested models': 'おすすめのモデル' },
     };
     for (const dictionary of Object.values(dictionaries)) {
       const t = (key: string) => dictionary[key as keyof typeof dictionary] || key;
@@ -24,8 +24,8 @@ describe('concrete starting-model choices', () => {
       expect(pickerModelLabel({ ...agent, defaultModelResolution: { status: 'unresolved', reason: 'missing' } }, undefined, t)).toBe(dictionary['Choose model']);
       expect(pickerModelLabel(agent, 'gpt-new', t)).toBe('GPT New');
       expect(pickerCatalogNote({ ...agent, modelCatalog: { ...agent.modelCatalog!, freshness: 'stale' } }, t)).toBe(`${dictionary.Cached} · 2026-10-06T00:00:00.000Z`);
-      expect(pickerCatalogNote({ ...agent, modelCatalog: { ...agent.modelCatalog!, freshness: 'offline-fallback' } }, t)).toBe(dictionary['Offline fallback']);
-      expect(pickerCatalogNote({ id: 'host', name: 'Host', models: agent.models! }, t)).toBe(dictionary['Offline fallback']);
+      expect(pickerCatalogNote({ ...agent, modelCatalog: { ...agent.modelCatalog!, freshness: 'offline-fallback' } }, t)).toBe(dictionary['Suggested models']);
+      expect(pickerCatalogNote({ id: 'host', name: 'Host', models: agent.models! }, t)).toBe(dictionary['Suggested models']);
     }
   });
   it('preselects the CLI configured concrete entry using its display name without a Default prefix', () => {
@@ -112,7 +112,7 @@ describe('concrete starting-model choices', () => {
   it('shows freshness separately from the exact model name', () => {
     expect(pickerCatalogNote(agent)).toBeUndefined();
     expect(pickerCatalogNote({ ...agent, modelCatalog: { ...agent.modelCatalog!, freshness: 'stale' } })).toBe('Cached · 2026-10-06T00:00:00.000Z');
-    expect(pickerCatalogNote({ ...agent, modelCatalog: { ...agent.modelCatalog!, freshness: 'offline-fallback' } })).toBe('Offline fallback');
+    expect(pickerCatalogNote({ ...agent, modelCatalog: { ...agent.modelCatalog!, freshness: 'offline-fallback' } })).toBe('Suggested models');
   });
   it('does not select the retired CLI from an old browser snapshot', () => {
     expect(resolveChatPaneSelection({ agents: [{ id: 'gemini', name: 'Retired' }, agent], requested: { agentId: 'gemini' } })).toEqual({ agentId: 'codex', model: 'gpt-other' });
@@ -149,7 +149,7 @@ describe('shortModelLabel (composer bar)', () => {
 });
 
 // Demo practice run (2026-11-02): the picker first listed raw ids ("claude-sonnet-5-5") under an
-// "Offline fallback" note while the host was still probing for the live list.
+// "Suggested models" note while the host was still probing for the live list.
 describe('model picker before the live list arrives', () => {
   it.each([
     ['claude-opus-5-5', 'Claude Opus 5.5'],
@@ -170,6 +170,6 @@ describe('model picker before the live list arrives', () => {
     expect(pickerCatalogNote(pending)).toBeUndefined();
     expect(pickerCatalogNote({ id: 'host', name: 'Host', models: agent.models!, discoveryPending: true })).toBeUndefined();
     expect(pickerCatalogNote({ ...pending, modelCatalog: { ...pending.modelCatalog!, freshness: 'stale' } })).toBe('Cached · 2026-10-06T00:00:00.000Z');
-    expect(pickerCatalogNote({ ...pending, discoveryPending: false })).toBe('Offline fallback');
+    expect(pickerCatalogNote({ ...pending, discoveryPending: false })).toBe('Suggested models');
   });
 });

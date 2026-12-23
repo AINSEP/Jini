@@ -218,13 +218,13 @@ async function planCheckedEntity<P>({ entity, handler, baseline, deps, identity 
 }, _options = {}): Promise<PublishContentOutcomeRow> {
   const destination = await handler.inspect({ id: entity.id });
   if (!destination) {
-    return { ...identity, outcome: "created", writes: true, reason: null, canOverwrite: false, retires: null };
+    return { ...identity, destinationVersion: null, outcome: "created", writes: true, reason: null, canOverwrite: false, retires: null };
   }
   if (destination.hash === entity.contentHash) {
     return { ...identity, outcome: "unchanged", writes: false, reason: null, canOverwrite: false, retires: null };
   }
   if (baseline && destination.hash === baseline.hashAtLastSync) {
-    return { ...identity, outcome: "applied", writes: true, reason: null, canOverwrite: false, retires: null };
+    return { ...identity, destinationVersion: destination.version, outcome: "applied", writes: true, reason: null, canOverwrite: false, retires: null };
   }
 
   // D1 (2026-09-24 owner decision, see this module's header and `getSeedHash`'s own doc): no
@@ -239,11 +239,12 @@ async function planCheckedEntity<P>({ entity, handler, baseline, deps, identity 
   if (!baseline) {
     const seedHash = await entitySeedHash({ entity, handler, deps });
     if (seedHash !== null && destination.hash === seedHash) {
-      return { ...identity, outcome: "applied", writes: true, reason: null, canOverwrite: false, retires: null };
+      return { ...identity, destinationVersion: destination.version, outcome: "applied", writes: true, reason: null, canOverwrite: false, retires: null };
     }
   }
 
-  return planConflict({ entity, baseline, deps, identity });
+  const conflict = planConflict({ entity, baseline, deps, identity });
+  return { ...conflict, destinationVersion: destination.version };
 }
 
 /** Requires explicit operator choice for destination drift. @complexity O(1). */

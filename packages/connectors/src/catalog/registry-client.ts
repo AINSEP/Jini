@@ -94,6 +94,8 @@ const CachedPage = z.object({
     id: z.string().min(1),
     name: z.string().min(1),
     publisher: z.string(),
+    publisherName: z.string().optional(),
+    iconUrl: z.string().optional(),
     title: z.string(),
     description: z.string(),
     version: z.string().min(1),
