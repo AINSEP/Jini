@@ -1,0 +1,192 @@
+/** @file What the page shows, worked out without React: ranges, tabs, column units, table views and
+ * failures. */
+import type {
+  ObservabilityAddedPanel, ObservabilityAddedTab, ObservabilityCellMark, ObservabilityColumn, ObservabilityPanel,
+  ObservabilityScope, ObservabilityTab, ObservabilityTabId, ObservabilityTimeRange,
+} from '@jini-ai/core/contracts/observability-module';
+import type { TableCell, TableData } from '@jini-ai/core/contracts/table';
+import type { Translate } from '@jini-ai/core/text/dictionary-translator';
+
+export const DEFAULT_RANGES: readonly ObservabilityTimeRange[] = [
+  { id: '1h', label: 'Last hour', durationMs: 3_600_000 },
+  { id: '24h', label: 'Last 24 hours', durationMs: 86_400_000 },
+  { id: '7d', label: 'Last 7 days', durationMs: 604_800_000 },
+  { id: '30d', label: 'Last 30 days', durationMs: 2_592_000_000 },
+  { id: 'all', label: 'Everything', durationMs: null },
+];
+
+/** `since: 0` for everything: a reader given no `since` answers for the last 24 hours only. */
+export function scopeOf({ ranges, rangeId, now }: { ranges: readonly ObservabilityTimeRange[]; rangeId: string; now: number }): ObservabilityScope {
+  const range = ranges.find(candidate => candidate.id === rangeId) ?? ranges[0] ?? DEFAULT_RANGES[1]!;
+  return { rangeId: range.id, since: range.durationMs === null ? 0 : Math.max(0, now - range.durationMs) };
+}
+
+/** A tab whose panels are shown one at a time, picked from a second row, or stacked. */
+export type PageTab<Node> = ObservabilityTab<Node>;
+
+function insert<T extends { readonly id: string }>(list: readonly T[], item: T, before: string | undefined): T[] {
+  const at = before === undefined ? -1 : list.findIndex(entry => entry.id === before);
+  return at < 0 ? [...list, item] : [...list.slice(0, at), item, ...list.slice(at)];
+}
+
+export interface TabChoices<Node> {
+  readonly tabs?: readonly ObservabilityTabId[] | undefined;
+  readonly labels?: Readonly<Partial<Record<ObservabilityTabId, string>>> | undefined;
+  readonly addedTabs?: readonly ObservabilityAddedTab<Node>[] | undefined;
+  readonly addedPanels?: readonly ObservabilityAddedPanel<Node>[] | undefined;
+  readonly hiddenPanels?: readonly string[] | undefined;
+}
+
+function chosen<Node>(builtIn: readonly PageTab<Node>[], { tabs, labels }: TabChoices<Node>): PageTab<Node>[] {
+  const picked = tabs === undefined ? builtIn : tabs.flatMap(id => builtIn.filter(tab => tab.id === id));
+  return picked.map(tab => ({ ...tab, label: labels?.[tab.id as ObservabilityTabId] ?? tab.label }));
+}
+
+function withPanels<Node>(tab: PageTab<Node>, { addedPanels = [], hiddenPanels = [] }: TabChoices<Node>): PageTab<Node> {
+  const panels = addedPanels
+    .filter(panel => panel.tab === tab.id)
+    .reduce<readonly ObservabilityPanel<Node>[]>((list, panel) => insert(list, panel, panel.before), tab.panels);
+  return { ...tab, panels: panels.filter(panel => !hiddenPanels.includes(panel.id)) };
+}
+
+/** The tabs to show. One left with no panel is dropped. */
+export function resolveTabs<Node>(builtIn: readonly PageTab<Node>[], choices: TabChoices<Node>): readonly PageTab<Node>[] {
+  const all = (choices.addedTabs ?? []).reduce<PageTab<Node>[]>((list, tab) => insert(list, tab, tab.before), chosen(builtIn, choices));
+  return all.map(tab => withPanels(tab, choices)).filter(tab => tab.panels.length > 0);
+}
+
+/** Which tab and second-row panel an address such as `ai/tokens` opens; the first of each when it
+ * names none that is there. */
+export function openTarget<Node>(tabs: readonly PageTab<Node>[], address: string | undefined) {
+  const [tabId = '', panelId] = (address ?? '').split('/');
+  const tab = tabs.find(candidate => candidate.id === tabId || candidate.formerIds?.includes(tabId) === true) ?? tabs[0];
+  const panel = tab?.panels.find(candidate => candidate.id === panelId) ?? tab?.panels[0];
+  return { tab, panel };
+}
+
+/** Fewer runs than this say nothing about the slow end. */
+export const ENOUGH_SAMPLES = 20;
+
+export interface ColumnScale {
+  readonly suffix: string;
+  readonly divide: number;
+  readonly digits: number;
+}
+
+const PLAIN: ColumnScale = { suffix: '', divide: 1, digits: 0 };
+
+function byteScale(largest: number): ColumnScale {
+  if (largest >= 1e9) return { suffix: 'GB', divide: 1e9, digits: 1 };
+  return largest >= 1e6 ? { suffix: 'MB', divide: 1e6, digits: 1 } : { suffix: 'kB', divide: 1e3, digits: 1 };
+}
+
+/** Seconds only when every figure is at least one, so a short time never reads as `0.0`. */
+function timeScale(known: readonly number[]): ColumnScale {
+  const positive = known.filter(value => value > 0);
+  return positive.length > 0 && positive.every(value => value >= 1000) ? { suffix: 's', divide: 1000, digits: 1 } : { suffix: 'ms', divide: 1, digits: 0 };
+}
+
+/** One unit for a whole column, so figures line up and compare. */
+export function columnScale({ unit, values }: { unit: ObservabilityColumn['unit']; values: readonly TableCell[] }): ColumnScale {
+  const known = values.filter(value => typeof value === 'number');
+  const largest = known.reduce((most, value) => Math.max(most, value), 0);
+  if (unit === 'ms') return timeScale(known);
+  if (unit === 'bytes') return byteScale(largest);
+  return unit === 'percent' ? { suffix: '%', divide: 1, digits: 1 } : PLAIN;
+}
+
+/** `null` stays `null`, so a table can say "not known" instead of `0`. */
+export function formatCell({ value, scale, locale }: { value: TableCell; scale: ColumnScale; locale?: string | undefined }): string | null {
+  if (value === null || typeof value !== 'number') return value === null ? null : String(value);
+  const digits = { minimumFractionDigits: scale.digits, maximumFractionDigits: scale.digits };
+  return new Intl.NumberFormat(locale, digits).format(value / scale.divide);
+}
+
+export function formatTime({ at, locale }: { at: number; locale?: string | undefined }): string {
+  return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(at);
+}
+
+export interface ColumnSpec<Row> extends ObservabilityColumn {
+  readonly value: (row: Row) => TableCell;
+  /** `failures` turns red above 0; `slow` draws a bar against the column's largest. */
+  readonly emphasis?: 'failures' | 'slow';
+  /** What to order by when the shown text does not order by itself, such as a time. */
+  readonly order?: (row: Row) => number;
+}
+
+export interface Sort {
+  readonly column: number;
+  readonly descending: boolean;
+}
+
+/** A second click turns the order round; a new column starts with the largest first. */
+export function nextSort(current: Sort | undefined, column: number): Sort {
+  return { column, descending: current?.column === column ? !current.descending : true };
+}
+
+function compare(a: TableCell, b: TableCell): number {
+  return typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b));
+}
+
+/** Unknown and "too few" go last whichever way the column is ordered. */
+function ordered(a: TableCell, b: TableCell, { numeric, descending }: { numeric: boolean; descending: boolean }): number {
+  const missing = (value: TableCell) => value === null || (numeric && typeof value !== 'number');
+  if (missing(a) || missing(b)) return Number(missing(a)) - Number(missing(b));
+  return descending ? compare(b, a) : compare(a, b);
+}
+
+export function sortRows<Row>(rows: readonly Row[], spec: ColumnSpec<Row> | undefined, descending: boolean): readonly Row[] {
+  if (spec === undefined) return rows;
+  const key = spec.order ?? spec.value;
+  const numeric = spec.order !== undefined || spec.unit !== undefined;
+  return [...rows].sort((a, b) => ordered(key(a), key(b), { numeric, descending }));
+}
+
+function markOf<Row>(spec: ColumnSpec<Row>, value: TableCell, largest: number): ObservabilityCellMark | undefined {
+  if (typeof value !== 'number' || value <= 0) return undefined;
+  if (spec.emphasis === 'failures') return { tone: 'problem' };
+  return spec.emphasis === 'slow' && largest > 0 ? { share: value / largest } : undefined;
+}
+
+export interface TableView {
+  readonly data: TableData;
+  readonly columns: readonly ObservabilityColumn[];
+  readonly mark: (rowIndex: number, columnIndex: number) => ObservabilityCellMark | undefined;
+}
+
+/** Rows as the table takes them: headings translated, rows in the chosen order. */
+export function tableView<Row>(
+  { rows, specs, translate, truncated }: { rows: readonly Row[]; specs: readonly ColumnSpec<Row>[]; translate: Translate; truncated: boolean },
+  { sort }: { sort?: Sort | undefined } = {},
+): TableView {
+  const cells = sortRows(rows, sort === undefined ? undefined : specs[sort.column], sort?.descending ?? true)
+    .map(row => specs.map(spec => spec.value(row)));
+  const largest = specs.map((_, column) => cells.reduce((most, row) => Math.max(most, Number(row[column]) || 0), 0));
+  return {
+    data: { schemaVersion: 1, truncated, rows: cells, columns: specs.map(spec => ({ name: spec.label, type: spec.unit === undefined ? 'string' : 'number' })) },
+    columns: specs.map(({ label, unit, hint, primary }) => ({
+      label: translate(label),
+      ...(unit === undefined ? {} : { unit }),
+      ...(hint === undefined ? {} : { hint }),
+      ...(primary === undefined ? {} : { primary }),
+    })),
+    mark: (rowIndex, column) => markOf(specs[column]!, cells[rowIndex]![column]!, largest[column]!),
+  };
+}
+
+export interface ReadFailure {
+  readonly message: string;
+  readonly code: string;
+  readonly errorId?: string;
+}
+
+/** A failure in its own words, with the code and id a report needs. */
+export function failureOf(error: unknown): ReadFailure {
+  const { code, errorId, requestId } = (error ?? {}) as { code?: unknown; errorId?: unknown; requestId?: unknown };
+  const id = errorId ?? requestId;
+  return {
+    message: error instanceof Error ? error.message : String(error),
+    code: typeof code === 'string' && code !== '' ? code : 'observability_read_failed',
+    ...(typeof id === 'string' && id !== '' ? { errorId: id } : {}),
+  };
+}

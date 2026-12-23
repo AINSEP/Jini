@@ -1,0 +1,76 @@
+/** @file The observability page: its tabs, the time range and Refresh. It asks no sign-in of its own
+ * and shows no status row; the host places it in its own frame. */
+import { useId, useMemo, useState, type ReactNode } from 'react';
+import type { ObservabilityPageOptions, ObservabilityUiSlots } from '@jini-ai/core/contracts/observability-module';
+import { TranslateContext, pageSlots } from './kit.js';
+import { DEFAULT_RANGES, openTarget, resolveTabs, scopeOf } from './model.js';
+import { moduleTabs } from './panels.js';
+import { TabRow } from './tabs.js';
+
+export type ObservabilityPageProps = Omit<ObservabilityPageOptions<ReactNode>, 'slots'> & {
+  /** Any of the host's own parts; the rest are the package's plain ones. */
+  readonly slots?: Partial<ObservabilityUiSlots<ReactNode>> | undefined;
+};
+
+/** The open address, kept here unless the host keeps it through `activeTab`. */
+function useAddress({ activeTab, defaultTab, onTabChange }: ObservabilityPageProps) {
+  const [own, setOwn] = useState(defaultTab);
+  const open = (id: string) => {
+    setOwn(id);
+    onTabChange?.(id);
+  };
+  return [activeTab ?? own, open] as const;
+}
+
+/** The time asked about. Refresh takes "now" again, so every read is asked again. */
+function useScope({ ranges = DEFAULT_RANGES, defaultRange = '24h' }: ObservabilityPageProps) {
+  const [rangeId, setRangeId] = useState(defaultRange);
+  const [refreshes, setRefreshes] = useState(0);
+  // `ranges` is left out: a host that builds it on every render would ask again without end.
+  const scope = useMemo(() => scopeOf({ ranges, rangeId, now: Date.now() }), [rangeId, refreshes]);
+  return { ranges, scope, setRangeId, refresh: () => setRefreshes(count => count + 1) };
+}
+
+function RangeControls({ time, translate }: { time: ReturnType<typeof useScope>; translate: (key: string) => string }) {
+  return (
+    <div className="jini-obs-controls">
+      <select aria-label={translate('Time range')} value={time.scope.rangeId} onChange={event => time.setRangeId(event.target.value)}>
+        {time.ranges.map(range => <option key={range.id} value={range.id}>{translate(range.label)}</option>)}
+      </select>
+      <button type="button" className="jini-obs-button" onClick={time.refresh}>{translate('Refresh')}</button>
+    </div>
+  );
+}
+
+export function ObservabilityPage(props: ObservabilityPageProps) {
+  const { data, locale } = props;
+  const slots = pageSlots(props.slots);
+  const { translate } = slots;
+  const tabs = resolveTabs(moduleTabs({ data, translate }), props);
+  const [address, openTab] = useAddress(props);
+  const time = useScope(props);
+  const ids = useId();
+  const { tab, panel } = openTarget(tabs, address);
+  if (tab === undefined || panel === undefined) return <p className="jini-obs jini-obs-empty">{translate('Nothing is recorded here to show.')}</p>;
+  const context = { scope: time.scope, data, slots, openTab, ...(locale === undefined ? {} : { locale }) };
+  const panelId = `${ids}-panel`;
+  const split = tab.split === true && tab.panels.length > 1;
+  const shown = tab.split === true ? [panel] : tab.panels;
+  return (
+    <TranslateContext.Provider value={translate}>
+      <div className="jini-obs">
+        <div className="jini-obs-bar-row">
+          <TabRow items={tabs} selected={tab.id} label={translate('Observability')} idPrefix={`${ids}-tab`} panelId={panelId} onSelect={openTab} />
+          <RangeControls time={time} translate={translate} />
+        </div>
+        {split ? (
+          <TabRow second items={tab.panels.map(entry => ({ id: entry.id, label: entry.title ?? entry.id }))} selected={panel.id}
+            label={tab.label} idPrefix={`${ids}-part`} panelId={panelId} onSelect={id => openTab(`${tab.id}/${id}`)} />
+        ) : null}
+        <div role="tabpanel" id={panelId} aria-labelledby={split ? `${ids}-part-${panel.id}` : `${ids}-tab-${tab.id}`} className="jini-obs-panel">
+          {shown.map(entry => <entry.Panel key={`${tab.id}/${entry.id}`} {...context} />)}
+        </div>
+      </div>
+    </TranslateContext.Provider>
+  );
+}
