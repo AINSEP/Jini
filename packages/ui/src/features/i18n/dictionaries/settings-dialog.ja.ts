@@ -62,6 +62,7 @@ export const SETTINGS_DIALOG_JA: TranslationDict = {
   'Custom accent color': 'カスタムアクセントカラー',
   'Custom endpoint': 'カスタムエンドポイント',
   'Custom instructions': 'カスタム指示',
+  'Could not save instructions.': "指示を保存できませんでした。",
   'Custom model id': 'カスタムモデルID',
   'Custom…': 'カスタム…',
   'Charcoal': 'チャコール',

@@ -71,6 +71,7 @@ export const SETTINGS_DIALOG_TH: TranslationDict = {
   'Custom accent color': 'สีเน้นที่กำหนดเอง',
   'Custom endpoint': 'เอนด์พอยต์ที่กำหนดเอง',
   'Custom instructions': 'คำสั่งที่กำหนดเอง',
+  'Could not save instructions.': "บันทึกคำสั่งไม่ได้",
   'Custom model id': 'รหัสโมเดลที่กำหนดเอง',
   'Custom…': 'กำหนดเอง…',
   'Charcoal': 'ถ่าน',

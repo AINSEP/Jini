@@ -71,6 +71,7 @@ export const SETTINGS_DIALOG_UK: TranslationDict = {
   'Custom accent color': 'Власний акцентний колір',
   'Custom endpoint': 'Власна кінцева точка',
   'Custom instructions': 'Власні інструкції',
+  'Could not save instructions.': "Не вдалося зберегти інструкції.",
   'Custom model id': 'Власний ідентифікатор моделі',
   'Custom…': 'Власний…',
   'Charcoal': 'Вугільний',

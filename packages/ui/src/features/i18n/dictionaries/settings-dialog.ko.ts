@@ -61,6 +61,7 @@ export const SETTINGS_DIALOG_KO: TranslationDict = {
   'Custom accent color': '사용자 지정 강조 색상',
   'Custom endpoint': '사용자 지정 엔드포인트',
   'Custom instructions': '사용자 지정 지침',
+  'Could not save instructions.': "지침을 저장할 수 없습니다.",
   'Custom model id': '사용자 지정 모델 ID',
   'Custom…': '사용자 지정…',
   'Charcoal': '차콜',

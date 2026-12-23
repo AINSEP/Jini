@@ -61,6 +61,7 @@ export const SETTINGS_DIALOG_RU: TranslationDict = {
   'Custom accent color': 'Пользовательский акцентный цвет',
   'Custom endpoint': 'Пользовательская конечная точка',
   'Custom instructions': 'Пользовательские инструкции',
+  'Could not save instructions.': "Не удалось сохранить инструкции.",
   'Custom model id': 'Пользовательский id. модели',
   'Custom…': 'Другое…',
   'Charcoal': 'Угольный',

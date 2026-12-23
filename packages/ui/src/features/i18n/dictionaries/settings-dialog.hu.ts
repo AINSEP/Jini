@@ -61,6 +61,7 @@ export const SETTINGS_DIALOG_HU: TranslationDict = {
   'Custom accent color': 'Egyéni kiemelőszín',
   'Custom endpoint': 'Egyéni végpont',
   'Custom instructions': 'Egyéni utasítások',
+  'Could not save instructions.': "Nem sikerült menteni az utasításokat.",
   'Custom model id': 'Egyéni modellazonosító',
   'Custom…': 'Egyéni…',
   'Charcoal': 'Grafit',

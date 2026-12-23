@@ -61,6 +61,7 @@ export const SETTINGS_DIALOG_UR: TranslationDict = {
   'Custom accent color': 'کسٹم نمایاں رنگ',
   'Custom endpoint': 'کسٹم اینڈ پوائنٹ',
   'Custom instructions': 'کسٹم ہدایات',
+  'Could not save instructions.': "ہدایات محفوظ نہیں ہو سکیں۔",
   'Custom model id': 'کسٹم ماڈل آئی ڈی',
   'Custom…': 'کسٹم…',
   'Charcoal': 'کوئلہ',

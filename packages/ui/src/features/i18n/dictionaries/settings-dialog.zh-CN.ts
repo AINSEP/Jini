@@ -72,6 +72,7 @@ export const SETTINGS_DIALOG_ZH_CN: TranslationDict = {
   'Custom accent color': '自定义强调色',
   'Custom endpoint': '自定义终结点',
   'Custom instructions': '自定义指令',
+  'Could not save instructions.': "无法保存指令。",
   'Custom model id': '自定义模型 ID',
   'Custom…': '自定义…',
   'Charcoal': '炭灰',
