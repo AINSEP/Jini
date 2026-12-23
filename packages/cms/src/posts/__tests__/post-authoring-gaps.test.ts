@@ -34,6 +34,16 @@ it.each([
   expect(s.events).toEqual([]);
 });
 
+it("rejects a supplied HTML body before creating an empty document", async () => {
+  const s = setup();
+  const input = { ...createInput, bodyHtml: "<p>Written content</p>" };
+  await assert.rejects(createPost({ deps: s.deps, input }), {
+    constructor: PostValidationError,
+    message: /HTML bodies cannot be saved on create/,
+  });
+  expect(await s.repo.findById(scope)).toBeNull();
+});
+
 it("uses a scoped account for the default credit but never replaces an explicit author or clear", async () => {
   const s = setup();
   const findByPrincipalId = vi.fn<PostAuthorAccountPort["findByPrincipalId"]>(async ({ workspaceId, principalId }) =>
