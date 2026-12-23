@@ -236,6 +236,20 @@ describe("useFocusTrap", () => {
     expect(tab(button("outside any container")).defaultPrevented).toBe(false);
   });
 
+  it("returns focus to a neighbouring control when closing also removes the opener", () => {
+    function Screen({ opener, open }: { opener: boolean; open: boolean }) {
+      return <>{opener && <button>Open</button>}<button>Next action</button>{open && <Dialog label="A" />}</>;
+    }
+    const { rerender } = render(<Screen opener open={false} />);
+    button("Open").focus();
+    rerender(<Screen opener open />);
+    button("A first").focus();
+
+    rerender(<Screen opener={false} open={false} />);
+
+    expect(document.activeElement).toBe(button("Next action"));
+  });
+
   it("restores nothing on close when focus already started inside the dialog", () => {
     function AutoFocused({ open }: { open: boolean }) {
       const ref = useRef<HTMLDivElement | null>(null);
