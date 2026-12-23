@@ -437,8 +437,8 @@ async function admitLaunch({ scope, context }: {
   const modelCatalog = await selectRunModel({ scope, input, def, launch, spawnEnv }, {});
   // Fill the def's `--help` capability gate before `buildArgs` reads it. Without this, only a
   // host that happened to call `detectAgents` in THIS process ever had the gate filled, so e.g.
-  // `claude` never got `--include-partial-messages` (no streamed text). Probes once per binary;
-  // never rejects (a failed probe keeps the safe no-optional-flags baseline).
+  // `claude` never got `--include-partial-messages` (no streamed text). A read is kept per binary;
+  // never rejects (a failed probe keeps the safe no-optional-flags baseline until a later run retries).
   await scope.agentRuntime.defs.ensureCapabilities({ def, launchPath: launch.launchPath, env: spawnEnv });
   reportCliIsolationCapabilities(scope, input, def);
   const overlay = resolveRunOverlay({ scope, input, def, imageDelivery });
