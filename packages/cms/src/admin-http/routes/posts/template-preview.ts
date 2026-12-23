@@ -145,6 +145,20 @@ function extractPendingBodyHtml({ body }: { body: unknown }, _options: Record<st
   return typeof raw === "string" ? raw : undefined;
 }
 
+/** The unsaved byline and featured image a `POST` body may carry, in either transport's shape (a form sends every
+ *  value as a string). An absent or wrong-shaped field is left out, so the saved value renders; an empty string
+ *  clears the field. */
+function extractPendingPostFields({ body }: { body: unknown }, _options: Record<string, never> = {}): Record<string, string | boolean | null> {
+  const candidate = { value: body };
+  if (!isJsonObject(candidate)) return {};
+  const { author, featuredMediaId, showAuthor } = candidate.value;
+  const fields: Record<string, string | boolean | null> = {};
+  if (typeof author === "string") fields.author = author.trim() || null;
+  if (typeof featuredMediaId === "string") fields.featuredMediaId = featuredMediaId || null;
+  if (String(showAuthor) === "true" || String(showAuthor) === "false") fields.showAuthor = String(showAuthor) === "true";
+  return fields;
+}
+
 /** The preview is author-controlled HTML served from the admin origin. The editors' iframe already
  *  sandboxes it (`PAGE_PREVIEW_IFRAME_SANDBOX` in the admin app's pages rules); this header
  *  applies the same flags when the URL is opened on its own, as a top-level tab. Never
@@ -212,7 +226,9 @@ export async function renderAuthorizedTemplatePreview<Post>(
   // existed" behavior this file's header promises for `GET`.
   const pendingBodyJson = extractPendingBodyJson({ body });
   const pendingBodyHtml = extractPendingBodyHtml({ body });
-  return await deps.renderPreview({ post, templateChoice: overrideTemplateChoice, bodyJson: pendingBodyJson, bodyHtml: pendingBodyHtml });
+  // Laid over a copy of the row for this render only, so the host's `renderPreview` needs no new input.
+  const draft = { ...(post as object), ...extractPendingPostFields({ body }) } as Post;
+  return await deps.renderPreview({ post: draft, templateChoice: overrideTemplateChoice, bodyJson: pendingBodyJson, bodyHtml: pendingBodyHtml });
 }
 
 /**
