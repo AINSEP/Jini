@@ -1,6 +1,7 @@
 import { createElement } from 'react';
 import { cleanup, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { NativeDialog } from '../Dialog.js';
 import { useNativeDialog } from '../Dialog.hooks.js';
 import type { DialogProps } from '../../types.js';
 
@@ -91,4 +92,12 @@ describe('native dialog lifecycle characterization', () => {
     if (alreadyOpen) dialog.removeAttribute('open');
     unmount(); expect(close).toHaveBeenCalledTimes(alreadyOpen ? 0 : 1);
   });
+});
+
+it('puts the close button first in the dialog header', () => {
+  modalApi({});
+  render(createElement(NativeDialog, { open: true, title: 'Editor', onClose() {}, children: 'Body' }));
+  const header = screen.getByRole('dialog').firstElementChild;
+  expect(header?.className).toBe('jini-dialog-header');
+  expect(header?.firstElementChild?.getAttribute('data-jini-part')).toBe('kit.dialog-close');
 });
