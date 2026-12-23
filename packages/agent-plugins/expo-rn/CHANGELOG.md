@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.5
+
+- The base64 image example in `expo-native-ui` now waits for `File.write`, which returns a promise since Expo 58.
+
 ## 0.1.4
 
 - `expo-project-structure` now keeps features in `core/<feature>/` with Orc-BASH; the app folder holds routes, screens, navigation, config, server routes and platform-only files.
