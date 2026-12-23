@@ -24,6 +24,15 @@ export interface DownloadHtmlSourceEdits {
 }
 type WithEdits = { sourceEdits: DownloadHtmlSourceEdits };
 
+/** This freshly parsed URL names an exported file. Strip its serving prefix before file lookup;
+ * the ZIP's page map is rooted at the artifact, while canonical/feed URLs retain their public base.
+ */
+export function withoutExportPrefix({ url, basePath }: { url: URL; basePath?: string | undefined }, _options = {}): URL {
+  const prefix = basePath?.replace(/\/$/, "");
+  if (prefix && (url.pathname === prefix || url.pathname.startsWith(prefix + "/"))) url.pathname = url.pathname.slice(prefix.length) || "/";
+  return url;
+}
+
 /** Local form actions address a backend, including empty actions that post to the page itself. */
 function serverAction({ action, publicOrigin, page }: { action: string; publicOrigin?: string | undefined; page: string }, _options = {}): URL | undefined {
   const base = publicOrigin ?? "https://static-copy.invalid";
@@ -90,13 +99,13 @@ function backendFormTarget({ node, publicOrigin, page, sourceEdits }: { node: El
  * Retained sign-in links are reported separately for the download's server-dependency notes.
  * @complexity O(HTML bytes + edits log edits); returned removals are the machine-report evidence.
  */
-export function downloadForms({ html, page, publicOrigin, sourceEdits }: { html: string; page: string; publicOrigin?: string | undefined } & WithEdits, _options = {}): { html: string; removed: DroppedReference[]; serverLinks: DroppedReference[] } {
+export function downloadForms({ html, page, publicOrigin, basePath, sourceEdits }: { html: string; page: string; publicOrigin?: string | undefined; basePath?: string | undefined } & WithEdits, _options = {}): { html: string; removed: DroppedReference[]; serverLinks: DroppedReference[] } {
   const nodes = sourceEdits.elements({ html });
   const alternative = emailAlternative({ nodes, sourceEdits });
   const disabled = new Set<Element>();
   const edits: Edit[] = [], removed: DroppedReference[] = [], serverLinks: DroppedReference[] = [];
   for (const node of nodes) {
-    const signin = signInReference({ node, page, publicOrigin, sourceEdits });
+    const signin = signInReference({ node, page, publicOrigin, basePath, sourceEdits });
     if (signin) serverLinks.push(signin);
     const target = backendFormTarget({ node, publicOrigin, page, sourceEdits });
     if (!target) continue;
@@ -113,12 +122,12 @@ export function downloadForms({ html, page, publicOrigin, sourceEdits }: { html:
 }
 
 /** Account entry points need a backend even when their link remains visible in the download. */
-function signInReference({ node, page, publicOrigin, sourceEdits }: { node: Element; page: string; publicOrigin?: string | undefined } & WithEdits, _options = {}): DroppedReference | undefined {
+function signInReference({ node, page, publicOrigin, basePath, sourceEdits }: { node: Element; page: string; publicOrigin?: string | undefined; basePath?: string | undefined } & WithEdits, _options = {}): DroppedReference | undefined {
   if (node.tagName !== "a") return undefined;
   const href = sourceEdits.attribute({ node, name: "href" });
   if (href === undefined) return undefined;
   const target = serverAction({ action: href, publicOrigin, page });
-  if (target?.pathname !== "/signin") return undefined;
+  if (!target || withoutExportPrefix({ url: target, basePath }).pathname !== "/signin") return undefined;
   return { page, url: "/signin", attribute: "href", reason: "needs-server" };
 }
 

@@ -1,5 +1,5 @@
 import path from "node:path";
-import { downloadDocumentBase, type DownloadHtmlSourceEdits } from "./static-download-html.js";
+import { downloadDocumentBase, withoutExportPrefix, type DownloadHtmlSourceEdits } from "./static-download-html.js";
 import type { StaticExportTheme } from "./static-export-selection.js";
 import { readmeText, type StaticSiteMetadata } from "./static-copy.js";
 import { LANDING_FILE, landingPages, type ExtractPlainText, type LandingRenderer, type LandingTheme } from "./static-download-landing.js";
@@ -55,15 +55,6 @@ function localUrl({ value, file, publicOrigin, basePath }: { value: string; file
     const url = new URL(value, `${origin}/${file}`);
     return url.origin === origin ? withoutExportPrefix({ url, basePath }) : undefined;
   } catch { return undefined; }
-}
-
-/** This freshly parsed URL names an exported file. Strip its serving prefix before file lookup;
- * the ZIP's page map is rooted at the artifact, while canonical/feed URLs retain their public base.
- */
-function withoutExportPrefix({ url, basePath }: { url: URL; basePath?: string | undefined }, _options = {}): URL {
-  const prefix = basePath?.replace(/\/$/, "");
-  if (prefix && (url.pathname === prefix || url.pathname.startsWith(prefix + "/"))) url.pathname = url.pathname.slice(prefix.length) || "/";
-  return url;
 }
 
 /** The index just past the comma that ends the candidate at `from`, or the end of the list. */
