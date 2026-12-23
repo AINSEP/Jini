@@ -109,10 +109,12 @@ function publishConnectionValues({ targetId, credential, values }: {
   return connection;
 }
 
-/** An explicit default wins; a sole visible row is also an unambiguous update target. */
+/** An explicit default wins; a sole visible row is also an unambiguous update target.
+ *  A row counts for every host its key serves (as the capability list reports it), not only the first
+ *  one its summary names; otherwise a shared vendor key is duplicated and the old one stays default. */
 function publishCredentialToUpdate({ rows, targetId }: { rows: Awaited<ReturnType<typeof listPublishCredentials>>; targetId: string }, _optional = {}) {
-  const candidates = rows.filter(row => row.providerId === targetId);
-  return candidates.find(row => row.isDefault) ?? (candidates.length === 1 ? candidates[0] : undefined);
+  const candidates = rows.filter(row => row.providerId === targetId || row.publishHosts.includes(targetId));
+  return candidates.find(row => row.defaultFor.includes(targetId)) ?? (candidates.length === 1 ? candidates[0] : undefined);
 }
 
 /**

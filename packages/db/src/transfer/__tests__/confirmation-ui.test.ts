@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { describeTransferApproval } from "../confirmation-ui.js";
+import { describeTransferApproval, formatSnapshotTime } from "../confirmation-ui.js";
+import { LEFT_OUT_REASON } from "../table-catalog.js";
 import type { DatabaseTransferPlan } from "../../tools/plan-store.js";
 
 it("replacement warning only for a replacement", () => {
@@ -19,7 +20,7 @@ it("prints original timestamp text when unavailable and uses singular row counts
     connectionString: "private-credential-do-not-display", destination: { host: "db.example", port: "5432", database: "copy", user: "writer" },
     replaces: "prior copy time unknown", snapshot: Buffer.alloc(0), snapshotAt: "capture time unknown",
     site: "site", schema: "copy_area", tableCount: 2, rowCount: 1,
-    leftOut: [{ table: "keys", reason: "private", rows: 1 }, { table: "sessions", reason: "private", rows: 0 }],
+    leftOut: [{ table: "keys", reason: LEFT_OUT_REASON.secret, rows: 1 }, { table: "sessions", reason: LEFT_OUT_REASON.secret, rows: 0 }],
   };
   const confirmation = describeTransferApproval({ plan });
   expect(confirmation).toEqual({
@@ -37,4 +38,17 @@ it("prints original timestamp text when unavailable and uses singular row counts
     confirmLabel: "Copy", cancelLabel: "Cancel",
   });
   expect(JSON.stringify(confirmation)).not.toContain(plan.connectionString);
+});
+
+it("calls only secret-bearing rows saved keys and names the other reasons", () => {
+  const plan: DatabaseTransferPlan = {
+    planId: "plan", principalId: "principal", workspaceId: "workspace", expiresAtMs: 100,
+    connectionString: "private", destination: { host: "db.example", port: "5432", database: "copy", user: "writer" },
+    replaces: null, snapshot: Buffer.alloc(0), snapshotAt: "2026-09-27T15:41:00Z", site: "site", schema: "private",
+    tableCount: 1, rowCount: 2,
+    leftOut: [{ table: "keys", reason: LEFT_OUT_REASON.secret, rows: 2 }, { table: "drafts", reason: "drafts stay here", rows: 3 }],
+  };
+  const leftOut = describeTransferApproval({ plan }).details?.find(detail => detail.label === "Left out");
+  expect(leftOut?.value).toBe("Logins and saved keys (2 rows); 3 rows (drafts stay here). Photos and files stay where they are.");
+  expect(formatSnapshotTime({ iso: plan.snapshotAt })).toMatch(/ [A-Z]{2,5}$| GMT[+-]/);
 });

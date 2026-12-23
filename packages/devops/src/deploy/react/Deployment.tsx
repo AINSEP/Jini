@@ -1,4 +1,4 @@
-import type { ComponentType } from "react";
+import { useRef, type ComponentType } from "react";
 import type { agentHandle } from "@jini-ai/core/agent-handles";
 import type { resolveActiveTabId } from "@jini-ai/core/text";
 import type { SourceControlTabBarProps } from "../../source-control/react/SourceControl.js";
@@ -40,10 +40,10 @@ type DeploymentTabId = (typeof DEPLOYMENT_TAB_IDS)[number];
  *  reason: a component's OWN cyclomatic/cognitive score counts a ternary or `&&` written directly in
  *  its JSX, not one delegated to a plain function like this.
  *  @complexity O(1) — four mutually exclusive branches, no iteration. */
-function deploymentTabPanel(activeTabId: DeploymentTabId, { StaticSiteTab, HistoryTab, overview, dockerfile }: Pick<DeploymentProps, "StaticSiteTab" | "HistoryTab" | "overview" | "dockerfile">) {
+function deploymentTabPanel(activeTabId: DeploymentTabId, { StaticSiteTab, HistoryTab, overview, dockerfile }: Pick<DeploymentProps, "StaticSiteTab" | "HistoryTab" | "overview" | "dockerfile">, leaveGuardRef: { current: (() => boolean) | null }) {
   if (activeTabId === "overview") return <OverviewTab {...overview} />;
   if (activeTabId === "static-site") return <StaticSiteTab />;
-  if (activeTabId === "dockerfile") return <DockerfileTab {...dockerfile} />;
+  if (activeTabId === "dockerfile") return <DockerfileTab {...dockerfile} leaveGuardRef={leaveGuardRef} />;
   return <HistoryTab />;
 }
 
@@ -66,6 +66,8 @@ export interface DeploymentProps {
 
 export function Deployment(props: DeploymentProps) {
   const { useAdminLocaleHook, t, onTabChange, TabBar, agentHandle, resolveActiveTabId, lineIcon } = props;
+  // Set by the Dockerfile tab only while it is mounted; asked before a switch unmounts its draft.
+  const leaveGuardRef = useRef<(() => boolean) | null>(null);
   // No hook file of its own — this shell owns no fetch/state (each tab owns its own), matching
   // `Database.tsx`'s own carve-out for a top-level screen with nothing to inject.
   const locale = useAdminLocaleHook();
@@ -123,10 +125,13 @@ export function Deployment(props: DeploymentProps) {
         ariaLabel={t({ locale: locale, key: "Deployment" })}
         tabs={tabs}
         activeId={activeTabId}
-        onChange={(nextTabId) => onTabChange({ nextTabId })}
+        onChange={(nextTabId) => {
+          if (nextTabId !== activeTabId && leaveGuardRef.current?.() === false) return;
+          onTabChange({ nextTabId });
+        }}
         containerHandle="deployment-tab-bar"
       />
-      {deploymentTabPanel(activeTabId, props)}
+      {deploymentTabPanel(activeTabId, props, leaveGuardRef)}
     </div>
   );
 }

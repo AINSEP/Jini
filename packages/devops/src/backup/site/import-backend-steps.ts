@@ -177,7 +177,9 @@ async function reconcileCreatingRow<W>(required: { row: SiteImportRecord; worksp
  * @complexity O(display name length), no I/O.
  */
 export function importSiteSlug(required: { displayName: string; host: Pick<SiteImportStepsHost, "assertPortableName"> }, _optional = {}): string {
-  required.host.assertPortableName({ name: required.displayName });
+  // A title may end in a period or space ("Acme Inc."), which no folder name may. The folder name is the
+  // slug below, so only those trailing characters are ignored here; refusing them would fail every retry.
+  required.host.assertPortableName({ name: required.displayName.replace(/(?<![. ])[. ]+$/, "") });
   const slug = required.displayName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80) || "imported-site";
   required.host.assertPortableName({ name: slug });
   return slug;

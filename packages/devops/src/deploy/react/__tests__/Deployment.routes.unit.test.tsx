@@ -33,5 +33,18 @@ test("unknown tabs fall back to overview and every route mounts only its active 
   if (!docker) throw new Error("Missing Dockerfile tab");
   await act(async () => { docker.click(); });
   expect(onTabChange.mock.calls).toEqual([[{ nextTabId: "dockerfile" }]]);
+
+  // Leaving the Dockerfile tab unmounts its draft, so the tab's own leave-confirm is asked first.
+  onTabChange.mockClear();
+  const confirmLeave = vi.fn(() => false);
+  const source = props.dockerfile.useDockerfileSourceHook;
+  await act(async () => { root.render(<Deployment {...props} tabId="dockerfile" dockerfile={{ ...props.dockerfile, useDockerfileSourceHook: () => ({ ...source(), confirmLeave }) }} />); });
+  const history = [...node.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(tab => tab.textContent === "History");
+  if (!history) throw new Error("Missing History tab");
+  await act(async () => { history.click(); });
+  expect(onTabChange).not.toHaveBeenCalled();
+  confirmLeave.mockReturnValue(true);
+  await act(async () => { history.click(); });
+  expect(onTabChange.mock.calls).toEqual([[{ nextTabId: "history" }]]);
   await act(async () => { root.unmount(); });
 });

@@ -125,7 +125,7 @@ describe('the frozen account fails closed', () => {
 });
 
 describe('first token read failures become a bare delivery code', () => {
-  it.each(['connection-not-found', 'not-connected', 'reconnect-required', 'revocation-pending', 'account-changed'] as ApiConnectionErrorCode[])(
+  it.each(['connection-not-found', 'not-connected', 'reconnect-required', 'revocation-pending', 'account-changed', 'access-denied', 'scope-not-granted'] as ApiConnectionErrorCode[])(
     'maps API-connection code %s to non-retryable authorization-required', async (code) => {
       const { attempt } = setup({ read: async () => { throw new ApiConnectionError({ code, message: 'secret detail' }); } });
       await expect(attempt()).rejects.toEqual(refusal({ code: 'authorization-required', retryable: false }));
