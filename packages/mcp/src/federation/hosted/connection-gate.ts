@@ -37,7 +37,7 @@ export interface HostedMcpConnectionGatePorts extends ExternalMcpConnectionGateD
   readonly recovery: {
     readonly accessHint: (input: { pluginId: string; serverId: string; refusal: ExternalMcpRevocationReason }) => string;
     readonly pluginOff: (input: { pluginId: string }) => string;
-    /** Offer the host’s access-review card for this manual connection. The card must still require human approval. */
+    /** Publish the host’s access-review card, then return. The card’s usual authorization and human approval still apply. */
     readonly offerWriteAccess?: (input: { serverId: string; remoteName: string; run: RunRef; principal: Principal }) => void | Promise<void>;
   };
   readonly logUnreadableRow: (input: { connectionId: string; error: unknown }) => void;
