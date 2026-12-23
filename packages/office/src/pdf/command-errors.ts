@@ -1,3 +1,5 @@
+import { translateKey, type Translate } from '@jini-ai/core/text';
+
 export type CommandRefusalCode = 'INPUT' | 'UNAVAILABLE' | 'HUMAN_REQUIRED' | 'BUSY' | 'CHANGED';
 
 export class CommandRefusal extends Error {
@@ -22,9 +24,9 @@ const approvalErrors = {
 export class CommandApprovalError extends Error {
   readonly code: typeof approvalErrors[keyof typeof approvalErrors]['code'];
 
-  constructor(readonly status: keyof typeof approvalErrors, options?: { unspecifiedReason?: boolean }) {
+  constructor(readonly status: keyof typeof approvalErrors, { unspecifiedReason, translate = translateKey }: { unspecifiedReason?: boolean; translate?: Translate | undefined } = {}) {
     const { code, message } = approvalErrors[status];
-    super(options?.unspecifiedReason ? 'Command approval was declined or expired.' : message);
+    super(translate(unspecifiedReason ? 'Command approval was declined or expired.' : message));
     this.code = code;
   }
 }

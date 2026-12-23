@@ -1,3 +1,4 @@
+import type { Translate } from '@jini-ai/core/text';
 import { z } from 'zod';
 import type { Inverse } from './output.js';
 
@@ -9,6 +10,7 @@ export { revisionBinding } from './revision-reader.js';
 export type CommandCaller = {
   actor: 'user' | 'agent';
   signal?: AbortSignal | undefined;
+  translate?: Translate | undefined;
   chatScope?: { libraryChatId?: string; openPage?: (page: string) => void;
     chooseInChat?: (input: { title: string; prompt: string; signal: AbortSignal; options?: { label: string; value: string }[] | undefined }) =>
       Promise<{ text: string } | { choice: string } | undefined>;
@@ -88,21 +90,20 @@ async function reviewPdfCommand<Input extends z.ZodType>({ definition, input, ca
   if (!review || !definition.approval) throw new CommandRefusal('HUMAN_REQUIRED');
   const decision = await review(await definition.approval(input, caller));
   // A transport cancellation can arrive alongside an accepted review.
-  if (caller.signal?.aborted) throw new CommandApprovalError('cancelled');
-  assertApproval(decision);
+  if (caller.signal?.aborted) throw new CommandApprovalError('cancelled', { translate: caller.translate });
+  assertApproval(decision, caller.translate);
   const after = await binding?.freshness.readRevision(caller, json).catch(() => undefined);
   if (JSON.stringify(before) !== JSON.stringify(after)) {
     throw new CommandRefusal('CHANGED', 'The signing draft or appearance changed during approval. Review it again.');
   }
 }
 
-
-function assertApproval(decision: ReviewResult): void {
+function assertApproval(decision: ReviewResult, translate: Translate | undefined): void {
   if (typeof decision === 'boolean') {
-    if (!decision) throw new CommandApprovalError('declined', { unspecifiedReason: true });
+    if (!decision) throw new CommandApprovalError('declined', { unspecifiedReason: true, translate });
     return;
   }
-  if (!decision.accepted) {
-    throw new CommandApprovalError(decision.reason ?? 'declined', { unspecifiedReason: decision.reason === undefined });
+  if (decision.accepted !== true) {
+    throw new CommandApprovalError(decision.reason ?? 'declined', { unspecifiedReason: decision.reason === undefined, translate });
   }
 }

@@ -6,6 +6,7 @@ import type { Inverse } from './output.js';
 export interface PdfToolHost {
   register(registration: ToolRegistration): void;
   policy: ToolRegistration['policy'];
+  translate?(context: ToolExecutionContext, key: string): string;
   chatScope?(context: ToolExecutionContext): CommandCaller['chatScope'];
   review?(context: ToolExecutionContext, copy: Parameters<NonNullable<Parameters<typeof runPdfCommand>[3]>>[0]): ReturnType<NonNullable<Parameters<typeof runPdfCommand>[3]>>;
   recordUndo?(context: ToolExecutionContext, inverse: Inverse): void;
@@ -38,8 +39,9 @@ function registration<Input extends z.ZodType>(host: PdfToolHost, definition: Pd
     async handler(context) {
       const chatScope = host.chatScope?.(context);
       const review = host.review && ((copy: Parameters<NonNullable<PdfToolHost['review']>>[1]) => host.review!(context, copy));
+      const translate = host.translate && ((key: string) => host.translate!(context, key));
       const { output, inverse } = await runPdfCommand(definition, context.input,
-        { actor: 'agent', signal: context.signal, ...(chatScope && { chatScope }) }, review);
+        { actor: 'agent', signal: context.signal, translate, ...(chatScope && { chatScope }) }, review);
       if (inverse) host.recordUndo?.(context, inverse);
       return output;
     },
