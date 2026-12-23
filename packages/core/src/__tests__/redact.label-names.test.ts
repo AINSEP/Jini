@@ -18,6 +18,16 @@ const PREFIXED = [
   'secret-access-key', 'ssh_private_key',
 ];
 
+// Secrets that begin like code, a count or a field name.
+const openCall = ['horse', '(battery9'].join('');
+const openGeneric = ['corn', '<cob7'].join('');
+const digits = ['4829', '1377'].join('');
+const lowercase = ['qwertyuiop', 'asdfgh'].join('');
+const LOOKALIKES = [
+  { name: 'DB_PASSWORD', text: openCall }, { name: 'db_password', text: openGeneric },
+  { name: 'otp_token', text: digits }, { name: 'slack_token', text: lowercase },
+];
+
 const UNTOUCHED = [
   'sort_key=name', 'primary_key=id', 'primaryKey=id', 'dataKey=revenue', 'series-key: total',
   'next_token=42', 'max_token=100', 'max_tokens=100', 'csrf_token=authenticity_token',
@@ -40,6 +50,22 @@ describe('@jini-ai/core — redact — a secret label ending a longer name', () 
 
   it.each(PREFIXED)('masks the structured field %s', (name) => {
     expect(redactValue({ value: { [name]: value, page: 2 } })).toEqual({ [name]: MASK, page: 2 });
+  });
+
+  it.each(LOOKALIKES)('masks a $name value that only looks ordinary', ({ name, text }) => {
+    expect(redact(assign(name, text))).toBe(assign(name, MASK));
+    expect(redact(`${name}: ${text}`)).toBe(`${name}: ${MASK}`);
+    expect(redactValue({ value: { [name]: text } })).toEqual({ [name]: MASK });
+  });
+
+  it('masks a numeric token field', () => {
+    expect(redactValue({ value: { otp_token: Number(digits) } })).toEqual({ otp_token: MASK });
+  });
+
+  it('reads a closed call as code only after a gap', () => {
+    const call = `${openCall})`;
+    expect(redact(assign('db_password', call))).toBe(assign('db_password', MASK));
+    expect(redact(`db_password = ${call}`)).toBe(`db_password = ${call}`);
   });
 
   it.each(UNTOUCHED)('leaves %s as written', (input) => {
@@ -77,10 +103,6 @@ describe('@jini-ai/core — redact — a secret label ending a longer name', () 
     expect(redact(`my-x-api-key=${value} tail`)).toBe('my-x-api-key=[REDACTED:api_key_header] tail');
   });
 
-  it('leaves a header already masked under a longer header name alone', () => {
-    expect(redact(`my-x-api-key=${value} tail`)).toBe('my-x-api-key=[REDACTED:api_key_header] tail');
-  });
-
   it('masks a dotted value that does not refer to a label', () => {
     expect(redact(`db_password=${value}.${second}`)).toBe(`db_password=${MASK}`);
   });
@@ -101,6 +123,7 @@ describe('@jini-ai/core — redact — a secret label ending a longer name', () 
   it.each([
     { name: 'prefixed labels in one run', unit: 'a_token=a,', control: 'a_tokem=a ' },
     { name: 'glued label words', unit: 'xsecret=', control: 'xsecreT_ ' },
+    { name: 'brackets that never close', unit: 'a_secret: b( ', control: 'a_secret: bx ' },
     { name: 'escaped quotes that never close', unit: "a_secret=\\' ", control: "a_secreT=\\' " },
   ])('stays linear on $name', ({ unit, control }) => {
     const fill = (piece: string): string => piece.repeat(Math.ceil(65536 / piece.length)).slice(0, 65536);

@@ -44,28 +44,53 @@ export function secretFieldLabel({ key }: { key: string }): { label: string; pos
 
 // What a longer name ending in a label often holds instead of a secret.
 const SWITCH_VALUE_RE = /^(?:true|false|null|undefined|none|yes|no|on|off|\d{1,3})[)\].,;}]*$/i;
-// After `token`: a count, or a field name such as a form's `authenticity_token`.
-const COUNT_OR_FIELD_NAME_RE = /^(?:\d+|[a-z_]+)[)\].,;}]*$/;
+// After `token`: a field name such as a form's `authenticity_token`, which joins words with `_`.
+// A number or a single word is read as a secret; short counts are covered above.
+const WORD_CHARS_RE = /^[a-z_]+[)\].,;}]*$/;
+const JOINED_WORDS_RE = /[a-z]_[a-z]/;
 // After `pwd`: a working directory.
 const PATH_VALUE_RE = /^~?\//;
 // Paging cursors and tokenizer markers are named `..._token` and are not credentials.
 const PLAIN_TOKEN_NAME_RE = /(?:next|prev|previous|page|continuation|sync|resume|stop|pad|eos|bos|unk|sep|cls|max|min)[-_]?token$/i;
 
 // Unquoted source code after a longer name, as in pasted files and stack traces: an arrow function,
-// an opening bracket of nested data, a type name, a call, generic or index, or a reference that
-// itself ends in a label. All flat and bounded.
+// an opening bracket of nested data, a type name, or a reference that itself ends in a label. Each
+// must end where code would, so a secret that only starts this way stays masked. All flat and bounded.
 const CODE_VALUE_RE = new RegExp(
-  '(?:\\(\\)|\\([\\w$, ]{0,64}\\) ?=>|[{\\[](?=[\\s"\'{\\]}]|$)|(?:string|number|boolean|unknown|never|void|object)(?=[\\s)\\]}>,;|\\[]|$)'
-    + '|[A-Za-z_$][A-Za-z_$.?]{0,127}[(<\\[]'
-    + '|[A-Za-z_$][A-Za-z_$?]{0,63}\\.[A-Za-z_$?.]{0,127}?(?:token|password|secret|cookie|api_?key)(?![\\w$]))',
+  '(?:\\(\\)(?=[\\s)\\]}>,;.:=]|$)|\\([\\w$, ]{0,64}\\) ?=>|[{\\[](?=[\\s"\'{\\]}]|$)'
+    + '|(?:string|number|boolean|unknown|never|void|object)(?=[\\s)\\]}>,;|\\[]|$)'
+    + '|[A-Za-z_$][A-Za-z_$?]{0,63}\\.[A-Za-z_$?.]{0,127}?(?:token|password|secret|cookie|api_?key)(?=[\\s)\\]}>,;]|$))',
   'iy',
 );
+// A call, generic or index, up to its opening bracket; it is code only when that bracket closes.
+const OPEN_BRACKET_RE = /[A-Za-z_$][A-Za-z_$.?]{0,127}[(<[]/y;
+const MAX_BRACKET_SPAN = 160;
+
+/** True when the bracket at `at` has its partner on the same line. @complexity O(MAX_BRACKET_SPAN). */
+function closesNearby(text: string, at: number): boolean {
+  const open = text.charAt(at);
+  const close = ')>]'.charAt('(<['.indexOf(open));
+  const limit = Math.min(text.length, at + MAX_BRACKET_SPAN);
+  let depth = 0;
+  for (let index = at; index < limit; index++) {
+    const char = text.charAt(index);
+    if (char === '\n' || char === '\r') return false;
+    if (char === open) depth++;
+    else if (char === close && --depth === 0) return true;
+  }
+  return false;
+}
 
 /** True when the unquoted text at `start` reads as source code rather than a value. */
 export function isCodeValue({ text, start }: { text: string; start: number }): boolean {
+  // `NAME=value` with no gap assigns a value; only spaced text reads as code.
+  if (!/\s/.test(text.charAt(start - 1))) return false;
   const code = new RegExp(CODE_VALUE_RE.source, CODE_VALUE_RE.flags);
   code.lastIndex = start;
-  return code.test(text);
+  if (code.test(text)) return true;
+  const call = new RegExp(OPEN_BRACKET_RE.source, OPEN_BRACKET_RE.flags);
+  call.lastIndex = start;
+  return call.test(text) && closesNearby(text, call.lastIndex - 1);
 }
 
 /** True when the name that ends at `labelEnd` is a paging or tokenizer `token`. */
@@ -81,6 +106,6 @@ export function isPlainTokenName({ text, labelEnd }: { text: string; labelEnd: n
 export function isOrdinaryValue({ label, value }: { label: string; value: string }): boolean {
   if (SWITCH_VALUE_RE.test(value)) return true;
   const word = label.toLowerCase();
-  if (word === 'token') return COUNT_OR_FIELD_NAME_RE.test(value);
+  if (word === 'token') return WORD_CHARS_RE.test(value) && JOINED_WORDS_RE.test(value);
   return word === 'pwd' && PATH_VALUE_RE.test(value);
 }
