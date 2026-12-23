@@ -78,6 +78,7 @@ test("clearing the trace asks first, needs system.write and never widens a misty
     clearTrace: async query => { cleared.push(query); return { removed: 3 }; } });
   const tool = registrations.find(entry => entry.descriptor.id === "observability_clear_trace")!;
   assert.equal(tool.descriptor.requiresConfirmation, true);
+  assert.deepEqual(tool.descriptor.metadata?.approval, { class: "delete", confirmation: "policy" });
   assert.deepEqual(registrations.filter(entry => entry.descriptor.requiresConfirmation), [tool]);
   assert.deepEqual(await tool.handler(context({ beforeIso: "2026-01-01T00:00:00Z" })), { removed: 3 });
   assert.deepEqual(cleared, [{ before: Date.parse("2026-01-01T00:00:00Z") }]);

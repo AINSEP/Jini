@@ -92,7 +92,9 @@ function clearHandler({ deps }: { deps: ObservabilityToolDeps }): ToolRegistrati
   };
 }
 
-/** The executor asks a person before this one runs, and refuses it when nobody can be asked. */
+/** The executor asks a person before this one runs. With no one to answer, the call waits until the
+ * approval time limit and then does not run. A host's `applyApprovalPolicy` that asks for its class
+ * takes the question over and drops this flag. */
 function askFirst(registration: ToolRegistration): ToolRegistration {
   if (registration.descriptor.id !== clearTraceTool.name) return registration;
   return { ...registration, descriptor: { ...registration.descriptor, requiresConfirmation: true } };
