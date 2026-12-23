@@ -862,6 +862,31 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
     expect(lifetime.aborted).toBe(true);
   });
 
+  it('keeps a withdrawn tool out of the list when an earlier describe completes', async () => {
+    const descriptor = operation({ id: 'mcp__live__inspect' });
+    const describing = deferred<void>();
+    const response = deferred<Response>();
+    let refresh!: (descriptors: readonly ToolDescriptor[]) => Promise<void>;
+    const { client } = await bootWireServer({
+      tools: TOOL_CATALOG_TOOLS,
+      fetchImpl: async () => { describing.resolve(); return response.promise; },
+      delegatedTools: {
+        runId: 'run', initialTools: [descriptor],
+        subscribeFederatedDescriptors(install) { refresh = install; },
+      },
+    });
+    const before = await client.listTools();
+    expect(before.tools.some(tool => tool.annotations?.title === descriptor.id)).toBe(true);
+    const pending = client.callTool({ name: 'describe_tool', arguments: { id: descriptor.id } });
+    await describing.promise;
+    await refresh([]);
+    const withdrawn = await client.listTools();
+    expect(withdrawn.tools).toHaveLength(before.tools.length - 1);
+    response.resolve(Response.json(descriptor));
+    await pending;
+    expect(await client.listTools()).toEqual(withdrawn);
+  });
+
   it('keeps federation frozen at connect when upstream tools later change', async () => {
     let remoteTools = [{ name: 'inspect', inputSchema: { type: 'object' as const }, annotations: { readOnlyHint: true } }];
     const list = vi.fn(async () => remoteTools);

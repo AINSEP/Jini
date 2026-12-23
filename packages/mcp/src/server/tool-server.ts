@@ -382,7 +382,10 @@ function createToolPublisher({ index, server, options, ctx, diagnostics }: {
   for (const tool of initial.snapshot.tools) index.set(tool.wireName, createTypedDelegatedToolTool({ runId: options.runId, tool }, options));
   descriptors = [];
   const changed = toolListNotifier(notify);
+  let admittedFederatedIds: ReadonlySet<string> | undefined;
   const publishTool: NonNullable<McpToolContext['publishTool']> = async ({ descriptor }, _optional = {}) => {
+    // A describe request may have started before the host withdrew this connection.
+    if (isWithdrawnFederatedTool(descriptor.id, admittedFederatedIds)) return { skipped: 'not-found' };
     if (descriptor.unavailableReason !== undefined) {
       remember({ descriptor, reason: descriptor.unavailableReason });
       return { skipped: 'not-found' };
@@ -408,9 +411,14 @@ function createToolPublisher({ index, server, options, ctx, diagnostics }: {
     descriptors = [];
     for (const id of ids) reasons.delete(id);
     if (delta.skipped.length) reportStartupPublicationSkips({ skipped: delta.skipped, logger: diagnostics.logger });
-    await changed(syncFederatedTools({ index, options, delta, visible: new Set(ids) }));
+    admittedFederatedIds = new Set(ids);
+    await changed(syncFederatedTools({ index, options, delta, visible: admittedFederatedIds }));
   };
   return { context: { publishTool }, subscribe: (signal: AbortSignal) => options.subscribeFederatedDescriptors?.(install, signal) };
+}
+
+function isWithdrawnFederatedTool(id: string, admitted: ReadonlySet<string> | undefined): boolean {
+  return admitted !== undefined && id.startsWith(FEDERATED_TOOL_ID_PREFIX) && !admitted.has(id);
 }
 
 // Wire names and budgets remain pinned for the session. Only visibility changes, and all
