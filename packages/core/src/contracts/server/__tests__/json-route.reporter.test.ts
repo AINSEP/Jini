@@ -14,6 +14,7 @@
  *   M second-describe                       a second boundary mints a second ID       → single-id row
  */
 import { describe, expect, it, vi } from 'vitest';
+import { routeReply } from '../route-reply.js';
 import { err, ok } from '../result.js';
 import { ClientFacingError } from '../client-facing-error.js';
 import { jsonRoute, markRouteErrorAnswer, recordRouteIncident, type JsonRouteSpec, type ReportRouteInternalError, type RouteErrorPorts, type RouteHostContext } from '../json-route.js';
@@ -100,6 +101,31 @@ describe('jsonRoute reporter mode', () => {
     expect(h.ends).toEqual([verdict('completed', false, 200)]);
     // The operation ends before the response is handed back, never after.
     expect(h.log).toEqual(['start', 'end', 'returned']);
+  });
+
+  it.each([[409, 'refused', false], [502, 'failed', true]] as const)(
+    'classifies explicit HTTP %s replies as %s', async (status, outcome, failed) => {
+      const h = harness();
+      const body = { message: 'Request could not be completed.' };
+      const response = await h.mount({ handle: () => ok({ value: routeReply({ status, body }) }) }).fetch(post({}));
+      expect([response.status, await response.json()]).toEqual([status, body]);
+      expect(h.ends).toEqual([verdict(outcome, failed, status)]);
+      expect(h.calls).toEqual({ describe: 0, record: failed ? 1 : 0 });
+    },
+  );
+
+  it('preserves a producer-owned incident on an explicit error reply', async () => {
+    const h = harness();
+    const response = await h.mount({ handle: () => {
+      const error = recordRouteIncident({
+        error: new Error('Upstream failure'), step: 'Read service', message: 'The service did not respond.',
+        reporter: h.errors.reporter,
+      });
+      return ok({ value: routeReply({ status: 502, body: { error } }) });
+    } }).fetch(post({}));
+    expect([response.status, (await errorOf(response)).requestId]).toEqual([502, IDS[0]]);
+    expect(h.ends).toEqual([verdict('failed', true, 502)]);
+    expect(h.calls).toEqual({ describe: 0, record: 1 });
   });
 
   it('a returned refusal ends the operation as refused with no report', async () => {
