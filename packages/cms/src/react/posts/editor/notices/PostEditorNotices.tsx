@@ -15,6 +15,25 @@ type PostVersionConflictBannerComponent = (props: {
   saving?: boolean; onSaveAnyway: () => void; onLoadLatest: () => void; onDismiss: () => void; t: Translate;
 }) => ReactNode;
 
+/** A rejected conflict choice, tied to the version its notice reported so it never carries over to a later one. */
+function useConflictChoiceFailure(noticeVersion: number | null, noticeOpen: boolean) {
+  const [failure, setFailure] = useState<{ message: string; detail: string; version: number | null } | null>(null);
+
+  async function attempt(message: string, choose: () => Promise<void>) {
+    setFailure(null);
+    try {
+      await choose();
+    } catch (error) {
+      setFailure({ message, detail: error instanceof Error ? error.message : String(error), version: noticeVersion });
+    }
+  }
+  return { attempt, failure: noticeOpen && failure?.version === noticeVersion ? failure : null };
+}
+
+function ConflictChoiceAlert({ failure, t }: { failure: { message: string; detail: string } | null; t: Translate }) {
+  return failure ? <p role="alert" className="notice error">{t(failure.message)} {failure.detail}</p> : null;
+}
+
 /**
  * The four "something happened to your work" notices, grouped into one component so their four
  * independent render decisions are scored in this scope instead of accumulating onto `PostEditor`'s
@@ -37,25 +56,6 @@ type PostVersionConflictBannerComponent = (props: {
  * then the stale-basis notice (a condition still true right now), then the rejected save (the most
  * recent thing the operator personally did), then the outside change awaiting a choice.
  */
-/** A rejected conflict choice, tied to the version its notice reported so it never carries over to a later one. */
-function useConflictChoiceFailure(noticeVersion: number | null, noticeOpen: boolean) {
-  const [failure, setFailure] = useState<{ message: string; detail: string; version: number | null } | null>(null);
-
-  async function attempt(message: string, choose: () => Promise<void>) {
-    setFailure(null);
-    try {
-      await choose();
-    } catch (error) {
-      setFailure({ message, detail: error instanceof Error ? error.message : String(error), version: noticeVersion });
-    }
-  }
-  return { attempt, failure: noticeOpen && failure?.version === noticeVersion ? failure : null };
-}
-
-function ConflictChoiceAlert({ failure, t }: { failure: { message: string; detail: string } | null; t: Translate }) {
-  return failure ? <p role="alert" className="notice error">{t(failure.message)} {failure.detail}</p> : null;
-}
-
 function usePostNoticeActions({ recoverableDraft, discardRecoveredDraft, saveOverwritingConflict, loadExternalChange, saving, saveConflict, pendingExternalVersion }: {
   recoverableDraft: StandingDraftAutosaveSnapshot | null;
   discardRecoveredDraft: () => Promise<void>;
