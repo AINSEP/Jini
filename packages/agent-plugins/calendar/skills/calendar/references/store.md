@@ -23,3 +23,15 @@ assistant tool.
 SQLite scopes all reads and writes by the nonblank workspaceId bound at
 construction. The host may share a database across workspaces. In memory,
 each instance represents one workspace.
+
+A host that changes an event inside its own synchronous database transaction,
+for example together with its own Trash entry, uses `createSqliteCalendarCore`
+from `lib/sqlite-store.mjs`. It takes `db`, `workspaceId`, `nowMs` and `report`
+and offers `get`, `tombstone`, `list`, `remove`, `restore` and `purge`. These
+apply the same rules as the store and throw its refusal codes at the call, so a
+refusal stops the transaction before its commit. They open no transaction and
+publish nothing: after its commit the host publishes the change itself, with
+`{ type: 'calendar.event.deleted', id, etag }` after `remove` and
+`{ type: 'calendar.event.changed', id, event }` after `restore`
+(`publishCalendarChange` in `lib/store.mjs` does this and reports a subscriber
+failure). `purge` publishes nothing in either form.

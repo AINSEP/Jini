@@ -1,6 +1,6 @@
 import { migrateCalendar } from './schema.mjs';
 import { normalizeEvent } from './schemas.mjs';
-import { bindCalendarStore } from './store.mjs';
+import { bindCalendarCore, bindCalendarStore } from './store.mjs';
 import { CalendarRefusal, check } from './validate.mjs';
 
 function decode(row) {
@@ -42,7 +42,7 @@ function values(event, workspaceId) {
 // Previously the contract assumed "The workspace owns the database and its lifetime."
 // The host now owns the shared connection. No runtime needs to load a
 // database driver just to work with the in-memory store.
-export function createSqliteCalendarStore({ db, workspaceId, nowMs = Date.now, newId, publish, report } = {}) {
+function sqliteRows({ db, workspaceId }) {
   if (typeof workspaceId !== 'string' || !workspaceId.trim()) {
     throw new CalendarRefusal('INVALID_WORKSPACE_ID', 'Calendar SQLite storage requires a non-empty workspaceId.');
   }
@@ -119,5 +119,17 @@ export function createSqliteCalendarStore({ db, workspaceId, nowMs = Date.now, n
       }
     }),
   };
-  return bindCalendarStore({ rows, nowMs, newId, publish, report });
+  return rows;
+}
+
+export function createSqliteCalendarStore({ db, workspaceId, nowMs = Date.now, newId, publish, report } = {}) {
+  return bindCalendarStore({ rows: sqliteRows({ db, workspaceId }), nowMs, newId, publish, report });
+}
+
+/**
+ * The same rules as the store, synchronous: for a host that changes an event inside its own transaction.
+ * It opens no transaction and publishes nothing; the host publishes after its commit.
+ */
+export function createSqliteCalendarCore({ db, workspaceId, nowMs = Date.now, report } = {}) {
+  return bindCalendarCore({ rows: sqliteRows({ db, workspaceId }), nowMs, report });
 }

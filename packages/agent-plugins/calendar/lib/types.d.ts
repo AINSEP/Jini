@@ -37,6 +37,31 @@ export interface CalendarHostStore extends CalendarStore {
   importEvents(input: { events: readonly CalendarImportEvent[]; signal?: AbortSignal }): Promise<CalendarImportResult>;
 }
 
+export type SqliteCalendarCoreOptions = Omit<SqliteCalendarStoreOptions, 'newId'> & {
+  report?: (error: unknown) => void;
+};
+
+/**
+ * What createSqliteCalendarCore returns, for a host that changes an event inside its own synchronous
+ * transaction. Refusals are thrown directly. Nothing is published: the host does that after its commit.
+ */
+export interface CalendarSyncCore {
+  get(input: { id: string }): CalendarEvent | undefined;
+  /** A deleted event that has not been purged. */
+  tombstone(input: { id: string }): CalendarEvent | undefined;
+  list(input: {
+    start: string;
+    end: string;
+    timeZone?: string;
+    /** Called for each saved event that could not be read. The others are still returned. */
+    onSkipped?: (event: { id: string }) => void;
+  }): readonly CalendarEvent[];
+  remove(input: { id: string; etag: string }): CalendarTombstone;
+  restore(input: { id: string; etag: string }): CalendarEvent;
+  /** Removes an already deleted event for good. */
+  purge(input: { id: string; etag: string }): { id: string };
+}
+
 /** The etag of a deleted event is what restore and purge take. */
 export type CalendarTombstone = { id: string; etag: string; deletedAt: string };
 

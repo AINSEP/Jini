@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { migrateCalendar } from '../lib/schema.mjs';
-import { createSqliteCalendarStore } from '../lib/sqlite-store.mjs';
+import { createSqliteCalendarCore, createSqliteCalendarStore } from '../lib/sqlite-store.mjs';
 import { createCalendarStore } from '../lib/store.mjs';
 import deleteEvent from '../tools/delete-event.mjs';
 import listEvents from '../tools/list-events.mjs';
@@ -258,3 +258,28 @@ for (const [kind, open] of [
     await assert.rejects(store.restore({ id, etag: '2' }), { code: 'NOT_FOUND' });
   });
 }
+
+test('the synchronous core refuses at the call and follows the host transaction', async t => {
+  const db = database(t);
+  const changes = [];
+  const store = createSqliteCalendarStore({ workspaceId: 'A', db, publish: change => { changes.push(change.type); } });
+  const core = createSqliteCalendarCore({ workspaceId: 'A', db });
+  const saved = await store.create({ event: day });
+  const input = { id: saved.id, etag: saved.etag };
+
+  assert.throws(() => core.remove({ id: saved.id, etag: '9' }), { code: 'CHANGED' });
+  assert.throws(() => core.restore(input), { code: 'NOT_FOUND' });
+  assert.throws(() => core.purge(input), { code: 'NOT_FOUND' });
+
+  db.exec('BEGIN');
+  const removed = core.remove(input);
+  assert.equal(core.get({ id: saved.id }), undefined);
+  assert.equal(core.tombstone({ id: saved.id }).etag, removed.etag);
+  db.exec('ROLLBACK');
+  assert.deepEqual(core.get({ id: saved.id }), saved);
+  assert.equal(core.tombstone({ id: saved.id }), undefined);
+  assert.deepEqual(changes, ['calendar.event.changed'], 'the core published nothing');
+
+  await store.delete(input);
+  assert.deepEqual(changes, ['calendar.event.changed', 'calendar.event.deleted']);
+});
