@@ -18,6 +18,8 @@ export interface CredentialSummary {
   readonly configured: boolean; readonly isDefault: boolean; readonly createdAt: string; readonly updatedAt: string;
   readonly accountLabel?: string | null; readonly category?: CredentialCategory; readonly baseUrl?: string;
   readonly additionalHosts?: readonly string[]; readonly username?: string;
+  /** Publish rows: every host the token works for, and the hosts that use it by default. */
+  readonly publishHosts?: readonly string[]; readonly defaultFor?: readonly string[];
   /** Publish and custom rows: a vendor or a custom provider stores them, and the plugin ids they serve. */
   readonly credentialType?: 'vendor' | 'custom'; readonly worksFor?: readonly string[];
   /** The verify result a create, update or verify call returned. The server keeps it in memory only. */

@@ -9,8 +9,12 @@ type RawRow = Omit<CredentialSummary, 'kind' | 'providerId' | 'lastVerification'
 function verificationOf({ verification: v }: { verification: AdminPublishCredentialVerification }, _optional = {}): AdminPublishCredentialVerification {
   return { status: v.status, message: v.message, checkedAt: v.checkedAt, ...(v.accountLabel !== undefined ? { accountLabel: v.accountLabel } : {}) };
 }
+/** Which hosts a publish token works for and is the default on; absent fields stay absent. */
+function hostFacts({ row }: { row: { publishHosts?: readonly string[] | undefined; defaultFor?: readonly string[] | undefined } }, _optional = {}) {
+  return { ...(row.publishHosts ? { publishHosts: [...row.publishHosts] } : {}), ...(row.defaultFor ? { defaultFor: [...row.defaultFor] } : {}) };
+}
 function rowFacts({ row }: { row: RawRow }, { verification }: { verification?: AdminPublishCredentialVerification | undefined } = {}) {
-  return { ...(row.credentialType ? { credentialType: row.credentialType } : {}), ...(row.worksFor ? { worksFor: Object.freeze([...row.worksFor]) } : {}), ...(verification ? { lastVerification: verificationOf({ verification }) } : {}), ...tokenHintOf({ hint: row.tokenHint }) };
+  return { ...(row.credentialType ? { credentialType: row.credentialType } : {}), ...(row.worksFor ? { worksFor: Object.freeze([...row.worksFor]) } : {}), ...(verification ? { lastVerification: verificationOf({ verification }) } : {}), ...tokenHintOf({ hint: row.tokenHint }), ...hostFacts({ row }) };
 }
 /** Custom storage facts (OD-3 c), copied field by field: where the key lives and which sites use it. */
 function storageFacts({ row }: { row: RawRow }, _optional = {}) {
@@ -107,7 +111,7 @@ export function createHttpCredentialCopy({ transport, workspacePath }: { transpo
 function tokenHintOf({ hint }: { hint: CredentialTokenHint | null | undefined }, _optional = {}) { return hint ? { tokenHint: { length: hint.length, last4: hint.last4 } } : hint === null ? { tokenHint: null } : {}; }
 /** Explicit projection for the shared publish client: no token, ciphertext or connection ever leaves it. */
 function publishSummary({ row }: { row: AdminPublishCredentialSummary }, _optional = {}): AdminPublishCredentialSummary {
-  return { credentialType: row.credentialType, worksFor: [...row.worksFor], ...tokenHintOf({ hint: row.tokenHint }), id: row.id, providerId: row.providerId, label: row.label, configured: true, isDefault: row.isDefault, createdAt: row.createdAt, updatedAt: row.updatedAt, accountLabel: row.accountLabel ?? null };
+  return { credentialType: row.credentialType, worksFor: [...row.worksFor], ...tokenHintOf({ hint: row.tokenHint }), id: row.id, providerId: row.providerId, ...hostFacts({ row }), label: row.label, configured: true, isDefault: row.isDefault, createdAt: row.createdAt, updatedAt: row.updatedAt, accountLabel: row.accountLabel ?? null };
 }
 function publishWrite({ reply: r }: { reply: { credential: AdminPublishCredentialSummary; verification?: AdminPublishCredentialVerification } }, _optional = {}) {
   return { credential: publishSummary({ row: r.credential }), ...(r.verification ? { verification: verificationOf({ verification: r.verification }) } : {}) };

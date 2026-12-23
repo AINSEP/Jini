@@ -2,7 +2,7 @@ import { forwardRef } from "react";
 import { agentHandle, agentHandleSegment } from "@jini-ai/core/agent-handles";
 import { type Translate } from "@jini-ai/core/text";
 import { removeDialogLastRowNote } from "../security-i18n.js";
-import type { AccessTokenRowCategoryId, AccessTokenRow } from "../access-token-rows.js";
+import { accessTokenRowElementId, type AccessTokenRowCategoryId, type AccessTokenRow } from "../access-token-rows.js";
 import { invalidAdditionalHosts } from "../credential-forms.rules.js";
 import { type AccessTokenProviderInfo } from "../access-token-providers.js";
 import type { AccessTokensController } from "./hooks/use-access-tokens.hooks.js";
@@ -37,7 +37,7 @@ export const RemoveConfirmDialog = forwardRef<HTMLDialogElement, { row: AccessTo
     // one of this page's per-row remove dialogs reads to an accessibility tree as an unnamed
     // "dialog", indistinguishable from any other open dialog on the page. Scoped by `row.id` (not a
     // static id) because one `RemoveConfirmDialog` is mounted per token row, all in the DOM at once.
-    const titleId = `security-access-tokens-remove-title-${agentHandleSegment({ value: row.id })}`;
+    const titleId = `security-access-tokens-remove-title-${agentHandleSegment({ value: accessTokenRowElementId({ row }) })}`;
     return (
       <dialog ref={ref} className="confirm-dialog" aria-labelledby={titleId}>
         <h2 id={titleId}>{removeDialogTitle({ locale, name: row.name })}</h2>
@@ -51,7 +51,7 @@ export const RemoveConfirmDialog = forwardRef<HTMLDialogElement, { row: AccessTo
             href={info.tokenPageUrl}
             target="_blank"
             rel="noreferrer"
-            {...agentHandle({ handle: `security-access-tokens-revoke-page-${agentHandleSegment({ value: row.id })}` }, { role: "link", label: `Open ${info.vendorLabel} to revoke this token at the source` })}
+            {...agentHandle({ handle: `security-access-tokens-revoke-page-${agentHandleSegment({ value: accessTokenRowElementId({ row }) })}` }, { role: "link", label: `Open ${info.vendorLabel} to revoke this token at the source` })}
           >
             {translate("Revoke it on")} <span translate="no">{info.vendorLabel}</span> ↗
           </a>
@@ -173,7 +173,7 @@ function RemoveConfirmActions({ bindings, row, close, confirm, translate }: { bi
           <button
             type="button"
             onClick={close}
-            {...agentHandle({ handle: `security-access-tokens-remove-cancel-${agentHandleSegment({ value: row.id })}` }, { role: "button", label: "Close this dialog without removing the token" })}
+            {...agentHandle({ handle: `security-access-tokens-remove-cancel-${agentHandleSegment({ value: accessTokenRowElementId({ row }) })}` }, { role: "button", label: "Close this dialog without removing the token" })}
           >
             {translate("Cancel")}
           </button>

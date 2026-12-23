@@ -51,6 +51,7 @@ export function useAccessTokenGroups({ context }: { context: AccessTokenActionCo
   }, [rows, existingDrafts, existingBusy, addForms, query, category, customGroups, providers, publishCredentials, sourceControlCredentials]);
 
   const totalCount = rows?.length ?? 0;
-  const matchCount = rows === undefined ? 0 : rows.filter((row) => accessTokenRowMatchesQuery({ row, info: accessTokenRowProviderInfo({ providers, copy: ACCESS_TOKEN_PROVIDER_COPY, row }), query })).length;
+  // A row counts as a match when any host it is listed under matches, so the count agrees with the cards.
+  const matchCount = rows === undefined ? 0 : rows.filter((row) => [row.providerId, ...(row.publishHosts ?? [])].some((providerId) => accessTokenRowMatchesQuery({ row, info: accessTokenRowProviderInfo({ providers, copy: ACCESS_TOKEN_PROVIDER_COPY, row: { ...row, providerId } }), query }))).length;
   return { groups, totalCount, matchCount };
 }
