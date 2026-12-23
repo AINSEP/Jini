@@ -169,17 +169,20 @@ export function createLaunchRecorder({ tags }: { tags: SqliteTraceTags }, option
     /** Prepares a new connection: the schema, this launch's row and the row stamps. */
     async attach(db: SqliteTraceDatabase): Promise<void> {
       await addLaunchSchema(db);
-      await stampRows(db, id);
       const columns = Object.keys(row) as (keyof typeof row)[];
-      await db.run({
-        // Opening the file again in the same process continues the same launch.
-        sql: `INSERT INTO launches (${columns.map(column => `"${column}"`).join(', ')}, active_connections)
-          VALUES (${columns.map(() => '?').join(', ')}, 1)
-          ON CONFLICT(launch_id) DO UPDATE SET stopped_at = NULL, last_seen_at = excluded.last_seen_at,
-            app_version = coalesce(launches.app_version, excluded.app_version),
-            active_connections = launches.active_connections + 1`,
-        params: columns.map(column => row[column]),
-      });
+      // A failed launch write must also roll back the connection's row stamps.
+      await db.transaction({ work: async () => {
+        await stampRows(db, id);
+        await db.run({
+          // Opening the file again in the same process continues the same launch.
+          sql: `INSERT INTO launches (${columns.map(column => `"${column}"`).join(', ')}, active_connections)
+            VALUES (${columns.map(() => '?').join(', ')}, 1)
+            ON CONFLICT(launch_id) DO UPDATE SET stopped_at = NULL, last_seen_at = excluded.last_seen_at,
+              app_version = coalesce(launches.app_version, excluded.app_version),
+              active_connections = launches.active_connections + 1`,
+          params: columns.map(column => row[column]),
+        });
+      } });
       attached = true;
     },
     /** Queues the first write, which opens the file without delaying the caller, then keeps the row fresh. */
