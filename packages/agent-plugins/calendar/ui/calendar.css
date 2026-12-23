@@ -212,7 +212,9 @@
 .jini-calendar__day[data-picked] { background: var(--jini-calendar-soft); }
 .jini-calendar__draft {
   position: absolute;
-  inset-inline: 0;
+  box-sizing: border-box;
+  inset-inline-start: calc(var(--jini-calendar-column, 0) / var(--jini-calendar-columns, 1) * 100%);
+  inline-size: calc(var(--jini-calendar-width, 1) / var(--jini-calendar-columns, 1) * 100%);
   inset-block-start: calc(var(--jini-calendar-start, 0) / 60 * var(--jini-calendar-hour));
   block-size: calc((var(--jini-calendar-end, 0) - var(--jini-calendar-start, 0)) / 60 * var(--jini-calendar-hour));
   background: color-mix(in srgb, var(--jini-calendar-accent) 25%, transparent);

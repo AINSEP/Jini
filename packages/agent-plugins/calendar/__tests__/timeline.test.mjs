@@ -210,6 +210,17 @@ test('mounting applies each card position, keeps quiet days readable and widens 
   assert.equal(tracks.match(/minmax\(6rem, 1fr\)/g).length, 6);
 });
 
+test('a resize preview keeps the column of its event, and a day without its card takes the whole width', async (t) => {
+  const other = timed('other', '2026-03-03T09:30:00Z', '2026-03-03T10:00:00Z');
+  const { find, fire } = await mount(t, { events: [meeting, other] });
+  const lane = (day) => ['column', 'width', 'columns']
+    .map((key) => find(`[data-day="${day}"] .jini-calendar__draft`).style.getPropertyValue(`--jini-calendar-${key}`));
+  fire(find('[data-resize="1"]'), 'dragstart', 10 * 40);
+  fire(find('[data-day="2026-03-04"] [data-hour="1"]'), 'dragover', 1.2 * 40);
+  assert.deepEqual(lane('2026-03-03'), ['1', '1', '2']);
+  assert.deepEqual(lane('2026-03-04'), ['', '', '']);
+});
+
 test('dragging a long event by its middle moves it by the hours dragged', async (t) => {
   const { find, calls, fire } = await mount(t, { events: [meeting] });
   // Picked up in its 10:00 hour, dropped on another card's column at 14:00.

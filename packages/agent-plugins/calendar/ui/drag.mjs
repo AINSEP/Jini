@@ -80,23 +80,23 @@ function nudged(value, { days = 0, minutes = 0 }, allDay) {
 function resizePreview({ root, text, wall }) {
   let shown = '';
   // Redrawn only when the range changes: dragover fires continually.
-  function show(span) {
+  function show(span, resize) {
     const key = span ? `${span.start}/${span.end}` : '';
     if (key === shown) return;
     shown = key;
     // The browser scrolls during a drag; scrolling to the box as well would fight the pointer.
-    markPicked(root, span, { text, follow: false });
+    markPicked(root, span, { text, resize, follow: false });
   }
   const covered = (start, end) =>
     ({ allDay: true, start: start.slice(0, 10), end: shiftDate({ date: wallAt(end, -1).slice(0, 10), days: 1 }) });
   return {
     clear: () => show(),
-    over({ item }, cell) {
+    over({ item, handle }, cell) {
       const start = item.allDay ? item.start : wall(item.start);
       const end = draggedEnd({ item, ...cell }, wall);
       if (end <= start) return show();
       const scaled = item.allDay || root.querySelector('.jini-calendar__timed');
-      show(scaled ? { allDay: item.allDay, start, end } : covered(start, end));
+      show(scaled ? { allDay: item.allDay, start, end } : covered(start, end), handle.dataset.resize);
     },
   };
 }
@@ -193,8 +193,16 @@ function pickedSpan(one, other) {
   return { allDay: false, start: wallAt(from.day, from.minute), end: wallAt(to.day, to.minute + slot) };
 }
 
+// A stretched event keeps the place its card has among the events beside it. A day it does not
+// reach yet, and a new range, take the whole width.
+function keepColumn(box, cell, resize) {
+  const card = cell.querySelector(`[data-resize="${resize}"]`)?.parentElement;
+  if (!card) return;
+  for (const key of ['column', 'width', 'columns']) box.style.setProperty(`--jini-calendar-${key}`, card.dataset[key]);
+}
+
 // The part of a timed range that falls in one day's column.
-function drawSlot(cell, span, { text, follow }) {
+function drawSlot(cell, span, { text, follow, resize }) {
   const column = cell.querySelector('.jini-calendar__timed');
   const within = (wall) => (Date.parse(`${wall}Z`) - Date.parse(cell.dataset.day)) / minuteMs;
   const start = Math.max(0, within(span.start));
@@ -205,17 +213,18 @@ function drawSlot(cell, span, { text, follow }) {
   box.style.setProperty('--jini-calendar-start', String(start));
   box.style.setProperty('--jini-calendar-end', String(end));
   box.textContent = `${text.clock(span.start)} – ${text.clock(span.end)}`;
+  keepColumn(box, cell, resize);
   column.append(box);
   if (follow) box.scrollIntoView?.({ block: 'nearest' });
 }
 
 // Show the range being chosen, or nothing.
-function markPicked(root, span, { text, follow = true } = {}) {
+function markPicked(root, span, { text, resize, follow = true } = {}) {
   for (const box of root.querySelectorAll('.jini-calendar__draft')) box.remove();
   for (const cell of root.querySelectorAll('.jini-calendar__day')) {
     delete cell.dataset.picked;
     if (!span) continue;
-    if (!span.allDay) drawSlot(cell, span, { text, follow });
+    if (!span.allDay) drawSlot(cell, span, { text, follow, resize });
     else if (cell.dataset.day >= span.start && cell.dataset.day < span.end) cell.dataset.picked = '';
   }
 }
