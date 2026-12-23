@@ -20,6 +20,14 @@ describe('PublishRunResult', () => {
     expect(html).toContain('<p class="save-warning">Translated Review consent settings.</p>');
   });
 
+  it('shows the provider message for a partial publish', () => {
+    const run = {
+      status: 'completed', result: { ok: 'partial', url: 'https://site.example/', message: 'The site is still becoming reachable.' },
+    } as const;
+    expect(renderToStaticMarkup(<PublishRunResult run={run} {...presentation} />))
+      .toBe('<p class="save-error" role="alert">The site is still becoming reachable.</p>');
+  });
+
   it('prefers a structured failure on an errored run over its fallback error', () => {
     const run: PublishRunResultProps['run'] = {
       status: 'errored',

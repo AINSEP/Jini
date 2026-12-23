@@ -10,7 +10,7 @@ export interface PublishRunResultProps {
   readonly classes: { readonly success: string; readonly error: string };
   run: {
     status: 'idle' | 'running' | 'completed' | 'errored';
-    result?: { ok: true; url: string; formsWarning?: { message: string }; consentWarning?: string } | { ok: false; message: string };
+    result?: { ok: true; url: string; formsWarning?: { message: string }; consentWarning?: string } | { ok: 'partial'; url?: string; message: string } | { ok: false; message: string };
     error?: string;
   };
   publishedLabel: string;
@@ -30,7 +30,7 @@ export function PublishRunResult({ run, publishedLabel, linkLabel, linkHandle, c
   // FIRST regardless of `status` is what a naive `status === "errored" -> run.error` branch gets
   // wrong — verified live against a real triggered publish with no credential configured, which
   // settles to `status: "errored"` with a full `result.message`, not an empty `run.error`.
-  if (run.result?.ok) {
+  if (run.result?.ok === true) {
     const { consentWarning, formsWarning } = run.result;
     const warning = formsWarning?.message;
     const link = (

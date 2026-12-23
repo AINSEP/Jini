@@ -340,11 +340,12 @@ export function ownerPasswordLabelKey({ defaultOwnerPasswordUnsafe, copy }: { de
  *  routes failed, or a publish `StaticPublishOutcome` with `ok: false`). @complexity O(1). */
 export function runStatusTone(
   { status }: { status: "idle" | "running" | "completed" | "errored" },
-  { ok = true }: { ok?: boolean | undefined } = {},
+  { ok = true }: { ok?: boolean | 'partial' | undefined } = {},
 ): "neutral" | "warning" | "ok" | "error" {
   if (status === "idle") return "neutral";
   if (status === "running") return "warning";
   if (status === "errored") return "error";
+  if (ok === 'partial') return "warning";
   return ok === false ? "error" : "ok";
 }
 
@@ -363,11 +364,16 @@ export function exportRunStatusLabelKey({ run }: { run: Pick<ExportRunSnapshot, 
  *  {@link exportRunStatusLabelKey} documents, and the same `result.ok` distinction for a completed
  *  run that nonetheless failed (bad config, no credential, a rejected provider call — see
  *  `StaticPublishOutcome`'s own `code` union). @complexity O(1). */
-export function publishRunStatusLabelKey({ run }: { run: { status: "idle" | "running" | "completed" | "errored"; result?: { ok: boolean } } | undefined }, _options = {}): string {
+export function publishRunStatusLabelKey({ run }: { run: { status: "idle" | "running" | "completed" | "errored"; result?: { ok: boolean | 'partial' } } | undefined }, _options = {}): string {
   const status = run?.status ?? "idle";
   const fixedLabel = PUBLISH_RUN_FIXED_LABEL_KEYS[status];
   if (fixedLabel) return fixedLabel;
-  return run?.result?.ok === false ? "Publish failed" : "Published";
+  switch (run?.result?.ok) {
+    case true: return "Published";
+    case false: return "Publish failed";
+    case 'partial': return "Partially published";
+    default: return "Publish finished";
+  }
 }
 
 /** The statuses whose label does not depend on the run's result. */
