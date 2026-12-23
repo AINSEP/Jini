@@ -131,7 +131,7 @@ function alignFiles(before: string | null, after: string | null): FileDiffResult
   };
 }
 
-function appendUnified(output: DiffRow[], edits: DiffRow[]) {
+function appendUnified(output: (DiffRow | FoldedDiffRun)[], edits: DiffRow[]) {
   // Keep the original side and line number even when the display uses one column.
   for (const { left } of edits) {
     if (left) output.push({ left, changed: true });
@@ -161,6 +161,7 @@ function foldAt(row: DiffRow, length: number): FoldedDiffRun {
 
 function appendEqualContext(output: (DiffRow | FoldedDiffRun)[], rows: DiffRow[], context: number) {
   const end = rows.length - context;
+  // An entirely unchanged file has no edits to anchor context, so keep both edges.
   if (end <= context) {
     output.push(...rows);
     return;
