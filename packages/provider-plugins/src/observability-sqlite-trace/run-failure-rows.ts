@@ -7,7 +7,8 @@ import { failureReason, fromThrown, type FailureRecord } from '@jini-ai/core/red
 import type { AiTraceRunFinished } from '@jini-ai/core/contracts/ai-trace';
 import { isIncidentId, UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 import type { AiTraceRowSettings } from './ai-trace-rows.js';
-import { errorFactStatements } from './error-facts.js';
+import { errorFactStatements, supersededFactStatements } from './error-facts.js';
+import { REPLACEABLE_ERROR } from './observability-rows.js';
 import { maskErrorText } from './redaction.js';
 import { ERROR_KEY, upsert, type Statement } from './statements.js';
 
@@ -77,12 +78,15 @@ export function runFailureStatements({ event, settings }: { event: AiTraceRunFin
   const rawCode = facts?.code ?? event.error?.code;
   const code = rawCode ? masked(rawCode, settings) : null;
   const row = upsert({ table: 'errors', conflictOn: ERROR_KEY,
-    ...(synthetic && { updateWhere: 'errors.synthetic = 1 AND excluded.synthetic = 0' }), row: {
-      ...settings.tags, synthetic: synthetic ? 1 : 0, error_id: errorId, trace_id: event.traceId,
+    // A placeholder replaces only a row whose ID came from outside, and none of that row's text stays.
+    ...(synthetic && { updateWhere: REPLACEABLE_ERROR }), row: {
+      ...settings.tags, provisional: null, stack: null, label: null, details: null, span_id: null, synthetic: synthetic ? 1 : 0, error_id: errorId, trace_id: event.traceId,
       operation: OPERATION, occurred_at: event.at, level: 'error', code,
       message: rowMessage({ event, facts, code, settings }).slice(0, 8192), attributes: JSON.stringify(facts ?? {}),
     } });
   return [
+    // Does nothing for the run's own ID, which nothing outside can have written.
+    ...supersededFactStatements({ errorId, tags: settings.tags }),
     row,
     ...(synthetic ? [runTraceLink({ errorId, traceId: event.traceId, settings })] : []),
     ...errorFactStatements({

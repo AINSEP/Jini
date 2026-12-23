@@ -28,6 +28,17 @@ export function errorGroup(facts: GroupFacts) {
   return groupOf(facts, { sha256Hex });
 }
 
+/** Drops the facts of a row saved under an ID from outside, which is about to be replaced. Run it
+ * before the replacing row, which clears the mark. */
+export function supersededFactStatements({ errorId, tags }: { errorId: string; tags: SqliteTraceTags }): readonly Statement[] {
+  const row = 'app = ? AND scenario = ? AND "commit" = ? AND error_id = ?';
+  const key = [tags.app, tags.scenario, tags.commit, errorId];
+  return [...createSignalTable('error_facts'), {
+    sql: `DELETE FROM error_facts WHERE ${row} AND EXISTS (SELECT 1 FROM errors WHERE ${row} AND provisional = 1)`,
+    params: [...key, ...key],
+  }];
+}
+
 /** One row beside an error. `synthetic` follows the error row: only a real cause replaces a placeholder.
  * With `keepExisting` it is written only for a new error, so it must run before the error's own row. */
 export function errorFactStatements({ errorId, facts, origin, synthetic, occurredAt, tags, launchId, keepExisting }: {

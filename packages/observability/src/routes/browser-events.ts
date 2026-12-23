@@ -14,6 +14,8 @@ const MAX_CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
 
 export interface BrowserTiming { startedAt: number; durationMs: number }
 export type { BrowserError };
+/** As accepted: `causesCut` is set here, never taken from the page. */
+export type AcceptedBrowserError = BrowserError & { causesCut?: true };
 export interface BrowserErrorContext { operation: string; attributes: OperationAttributes; level?: 'warning' | 'error'; incidentId?: string }
 
 export type TimedBrowserEvent =
@@ -27,7 +29,7 @@ export type TimedBrowserEvent =
 
 export type BrowserEvent =
   | (TimedBrowserEvent & { timing?: BrowserTiming })
-  | { type: 'error'; error: BrowserError; context: BrowserErrorContext }
+  | { type: 'error'; error: AcceptedBrowserError; context: BrowserErrorContext }
   | { type: 'metric'; input: { name: string; value: number }; options: { kind?: 'counter' | 'gauge' | 'histogram'; unit?: string; attributes: OperationAttributes } }
   | { type: 'page_paint'; paint: Omit<PagePaintSignal, 'kind' | 'at'> };
 
@@ -90,31 +92,32 @@ const paint = fields<Omit<PagePaintSignal, 'kind' | 'at'>>({
   firstByteMs: maybeFigure, interactionDelayMs: maybeFigure, layoutShift: maybeFigure,
 });
 
-/** A name or code that redaction would change is left out. */
+/** A name or code that is not a short label, or that redaction would change, is left out. */
 function errorLabel(pattern: RegExp): Check<string | undefined> {
-  const check = optional(matching(pattern, 'a short name or code'));
-  return (value, at) => {
-    const text = check(value, at);
-    return text !== undefined && redact(text) === text ? text : undefined;
-  };
+  return value => (typeof value === 'string' && pattern.test(value) && redact(value) === value ? value : undefined);
 }
 
-/** An error with its causes and grouped errors, held to a depth and a total count. */
-const browserError: Check<BrowserError> = (value, at) => {
+/** An error with its causes and grouped errors, held to a depth and a total count. A longer chain is
+ * cut there and marked, so one unusual error does not cost the page its whole batch. */
+const browserError: Check<AcceptedBrowserError> = (value, at) => {
   let seen = 0;
+  let cut = false;
   const atDepth = (depth: number): Check<BrowserError> => (entry, where) => {
-    if (depth > MAX_CAUSE_DEPTH || seen > MAX_LINKED_ERRORS) refuse(where, `an error with at most ${MAX_LINKED_ERRORS} causes`);
     seen += 1;
-    const next = atDepth(depth + 1);
-    const members: Check<BrowserError[]> = (list, here) => (Array.isArray(list) && list.length <= MAX_LINKED_ERRORS
-      ? list.map((member: unknown, index) => next(member, `${here}[${index}]`))
-      : refuse(here, `a list of at most ${MAX_LINKED_ERRORS} errors`));
+    const linked = (member: unknown, here: string): BrowserError[] => {
+      if (depth >= MAX_CAUSE_DEPTH || seen > MAX_LINKED_ERRORS) { cut = true; return []; }
+      return [atDepth(depth + 1)(member, here)];
+    };
+    const members: Check<BrowserError[]> = (list, here) => (Array.isArray(list)
+      ? list.flatMap((member: unknown, index) => linked(member, `${here}[${index}]`))
+      : refuse(here, 'a list of errors'));
     return fields<BrowserError>({
       name: errorLabel(ERROR_NAME), code: errorLabel(ERROR_CODE), message: cleanText(1024), stack: optional(cleanText(2048)),
-      cause: optional(next), errors: optional(members),
+      cause: optional((cause, here) => linked(cause, here)[0]), errors: optional(members),
     })(entry, where);
   };
-  return atDepth(0)(value, at);
+  const error = atDepth(0)(value, at);
+  return cut ? { ...error, causesCut: true } : error;
 };
 
 /** The ID the page already showed. Anything else is not used, so the report gets a new one. */

@@ -117,10 +117,11 @@ function deliverTimed(ports: BrowserDeliveryPorts, event: TimedBrowserEvent & { 
 async function deliverError({ observability, errorOrigin }: BrowserDeliveryPorts, event: EventOf<'error'>): Promise<BrowserErrorReceipt | undefined> {
   const { operation, attributes, level, incidentId } = event.context;
   const errorId = incidentId ?? newErrorId();
+  const saved = event.error.causesCut ? { ...attributes, 'error.causes_cut': 'true' } : attributes;
   // A page can send any ID, so its report never replaces what is already saved under one.
   const admitted = await observability.reportError({
     error: rebuiltError(event.error),
-    context: { operation, attributes, incidentId: errorId, keepExisting: true, origin: errorOrigin, ...(level === undefined ? {} : { level }) },
+    context: { operation, attributes: saved, incidentId: errorId, keepExisting: true, origin: errorOrigin, ...(level === undefined ? {} : { level }) },
   });
   // A refused report was not stored, so there is no incident to hand back.
   return admitted === false ? undefined : { ingressId: globalThis.crypto.randomUUID(), errorId };

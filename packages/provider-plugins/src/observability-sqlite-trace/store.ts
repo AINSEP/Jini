@@ -17,7 +17,7 @@ import { clearTrace } from './clear.js';
 import { crashDirectory, removeCrashFiles } from './crash-files.js';
 import { importCrashes, removeCrashRows, type CrashImported } from './crash-import.js';
 import { createFatalCrashReporter } from './fatal.js';
-import { reportedErrorFacts } from './error-facts.js';
+import { reportedErrorFacts, supersededFactStatements } from './error-facts.js';
 import { createSignalSink } from './signal-sink.js';
 import { removeSignalRows } from './signal-tables.js';
 import { noticeUnexpectedEnds } from './unexpected-end.js';
@@ -316,7 +316,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     return queue.writeGroup(() => {
       const row = errorStatement({ input, settings });
       // The facts of a report that must not replace a row look for that row, so they run first.
-      return input.keepExisting ? [...facts, row] : [row, ...facts];
+      return input.keepExisting ? [...facts, row] : [...supersededFactStatements({ errorId: input.errorId, tags: settings.tags }), row, ...facts];
     }, true);
   });
   launch?.start(queue.write);

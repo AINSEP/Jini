@@ -204,20 +204,24 @@ async function ensureTurnColumns(db: SqliteTraceDatabase): Promise<void> {
   } });
 }
 
-async function lacksSelfTestMark(db: SqliteTraceDatabase): Promise<boolean> {
+// Additive, so they need no schema version bump either: older installed versions name the columns
+// they write. Each mark is separate from `synthetic`, which marks a placeholder a real cause replaces.
+// `provisional` marks a row saved under an ID someone outside supplied: a later report replaces it.
+const ERROR_COLUMNS: Readonly<Record<string, string>> = {
+  self_test: 'INTEGER NOT NULL DEFAULT 0 CHECK (self_test IN (0, 1))',
+  provisional: 'INTEGER CHECK (provisional IN (0, 1))',
+};
+
+async function missingErrorColumns(db: SqliteTraceDatabase): Promise<readonly string[]> {
   const columns = await db.query({ sql: 'PRAGMA table_info(errors)' });
-  return !columns.some(column => column.name === 'self_test');
+  return Object.keys(ERROR_COLUMNS).filter(name => !columns.some(column => column.name === name));
 }
 
-// Additive with a default, so it needs no schema version bump either. Separate from `synthetic`, which
-// marks a placeholder that a real report may replace.
 async function ensureErrorColumns(db: SqliteTraceDatabase): Promise<void> {
-  if (!(await lacksSelfTestMark(db))) return;
+  if ((await missingErrorColumns(db)).length === 0) return;
   await db.transaction({ work: async () => {
-    // Another process may have added it while this one waited for the write lock.
-    if (await lacksSelfTestMark(db)) {
-      await db.exec({ sql: 'ALTER TABLE errors ADD COLUMN self_test INTEGER NOT NULL DEFAULT 0 CHECK (self_test IN (0, 1))' });
-    }
+    // Another process may have added them while this one waited for the write lock.
+    for (const name of await missingErrorColumns(db)) await db.exec({ sql: `ALTER TABLE errors ADD COLUMN ${name} ${ERROR_COLUMNS[name]}` });
   } });
 }
 

@@ -46,8 +46,27 @@ it.each(['ERR-0000-0000-0000-0000', 'not an id'])('does not use %s as an ID', as
   expect(report.context.incidentId).not.toBe(shown);
 });
 
-it('refuses a chain deeper than the limit', () => {
-  let error: Record<string, unknown> = { message: 'root' };
-  for (let depth = 0; depth < 6; depth += 1) error = { message: 'wrapper', cause: error };
-  expect(() => batchCheck(() => 0)([{ type: 'error', error, context: { operation: 'save' } }], 'events')).toThrow('causes');
+it('cuts a chain at the limit, marks the saved report and keeps the rest of the batch', async () => {
+  let error: Record<string, unknown> = { message: 'root', name: 'not a name', code: 7 };
+  for (let depth = 0; depth < 7; depth += 1) error = { message: 'wrapper', cause: error };
+  const reportError = vi.fn<(report: ErrorReport) => boolean>(() => true);
+  const context = { operation: 'save' };
+  const receipts = await deliverBatch({ observability: { reportError } as unknown as ObservabilityPort, errorOrigin: 'page', now: () => 0 },
+    batchCheck(() => 0)([{ type: 'error', error, context }, { type: 'error', error: { message: 'next', name: 'no label' }, context }], 'events'));
+  expect(receipts).toHaveLength(2);
+  const [deep, next] = reportError.mock.calls.map(([report]) => report);
+  let link = deep!.error as Error;
+  let depth = 0;
+  while (link.cause instanceof Error) { link = link.cause; depth += 1; }
+  expect(depth).toBe(5);
+  expect(deep!.context.attributes).toEqual({ 'error.causes_cut': 'true' });
+  expect((next!.error as Error).name).toBe('Error');
+  expect(next!.context.attributes).toEqual({});
+});
+
+it('cuts grouped errors at the total limit', () => {
+  const errors = Array.from({ length: 12 }, (_, index) => ({ message: `member ${index}` }));
+  const [event] = batchCheck(() => 0)([{ type: 'error', error: { message: 'many', errors }, context: { operation: 'save' } }], 'events');
+  expect(event).toMatchObject({ error: { causesCut: true } });
+  expect(event?.type === 'error' && event.error.errors).toHaveLength(8);
 });

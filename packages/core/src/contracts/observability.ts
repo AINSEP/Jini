@@ -110,7 +110,8 @@ export interface ErrorReport { error: unknown; context: {
  origin?: ErrorOrigin;
  /** The producer has an incident ID but only a placeholder for its underlying cause. */
  synthetic?: boolean;
- /** `incidentId` came from outside, such as a page: the report is saved only when nothing is saved under it. */
+ /** `incidentId` came from outside, such as a page: the report is saved only when nothing is saved under it,
+  * and the saved row gives way to a later report without this flag. */
  keepExisting?: boolean;
  /** A self-test's own made-up error. A store saves it marked, leaves it out of lists, counts and export,
   * and still returns it to a lookup by its id. */

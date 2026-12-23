@@ -50,12 +50,18 @@ function errorDetails({ details, masked }: { details: TraceErrorRecord['details'
   return json.length <= MAX_DETAILS_CHARS ? json : '{"truncated":true}';
 }
 
+/** A saved row gives way only to the real cause of a placeholder, or, when its ID came from outside
+ * (`provisional`), to any later report that may replace a row. */
+export const REPLACEABLE_ERROR = '(errors.synthetic = 1 AND excluded.synthetic = 0) OR errors.provisional = 1';
+
 // A failed run's placeholder holds the trace that opens the run's steps. The incident that replaces it
 // keeps that trace, with its own (a request's, say) beside it in the attributes.
 const RUN_TRACE_KEPT = {
-  trace_id: `CASE WHEN errors.operation = 'run.failure' AND errors.trace_id IS NOT NULL THEN errors.trace_id
+  trace_id: `CASE WHEN errors.provisional = 1 THEN excluded.trace_id
+    WHEN errors.operation = 'run.failure' AND errors.trace_id IS NOT NULL THEN errors.trace_id
     ELSE COALESCE(excluded.trace_id, errors.trace_id) END`,
-  attributes: `CASE WHEN errors.operation = 'run.failure' AND excluded.trace_id <> errors.trace_id
+  attributes: `CASE WHEN errors.provisional = 1 THEN excluded.attributes
+    WHEN errors.operation = 'run.failure' AND excluded.trace_id <> errors.trace_id
     THEN json_set(excluded.attributes, '$."incident.trace_id"', excluded.trace_id) ELSE excluded.attributes END`,
 };
 
@@ -65,7 +71,8 @@ export function errorStatement({ input, settings }: { input: TraceErrorRecord; s
   const masked: Masked = text => maskErrorText({ text, secrets, homeDir: settings.homeDir });
   // Retry reports share an ID. Only an actual cause can upgrade a placeholder.
   return upsert({ table: 'errors', conflictOn: ERROR_KEY,
-    updateWhere: input.keepExisting ? '0' : 'errors.synthetic = 1 AND excluded.synthetic = 0', assign: RUN_TRACE_KEPT, row: {
+    updateWhere: input.keepExisting ? '0' : REPLACEABLE_ERROR, assign: RUN_TRACE_KEPT, row: {
+    provisional: input.keepExisting ? 1 : null,
     synthetic: input.synthetic ? 1 : 0,
     self_test: input.selfTest ? 1 : 0,
     ...settings.tags, error_id: input.errorId, operation: mask({ text: input.operation, secrets }),
