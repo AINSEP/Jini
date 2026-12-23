@@ -1631,6 +1631,18 @@ describe('ChatPane per-message queue', () => {
     expect(transport.calls).toHaveLength(1);
   });
 
+  it('can retry the failed turn while a refused queue batch is held', async () => {
+    const { transport } = await queueOwnerMessages({});
+    const start = transport.startRun;
+    transport.startRun = vi.fn<typeof start>().mockRejectedValueOnce(new Error('Batch refused')).mockImplementation(start);
+    act(() => transport.fail(new Error('Interrupted')));
+    await userEvent.click(screen.getByRole('button', { name: 'Continue queue' }));
+    expect(await screen.findByText(/Batch refused/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Retry turn' }));
+    expect(transport.calls.map(call => call.input.history.at(-1)?.content)).toEqual(['first turn', 'first turn']);
+    expect(screen.getAllByTestId('chat-pane-queued')).toHaveLength(2);
+  });
+
   it('retries only the interrupted turn and waits for success before draining', async () => {
     const { transport, transcript } = await queueOwnerMessages({});
     act(() => transport.fail(new Error('Connection lost')));

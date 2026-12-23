@@ -235,7 +235,7 @@ function retryAction({ conversation, queueActions, id, state }: {
   if (messages.at(-1)?.id !== id || messages.at(-2)?.role !== 'user') return {};
   return { retryTurn: () => {
     if (state.startingPromptRef.current || state.deliveringTypedAnswerRef.current) return;
-    const release = queueActions.beginFlush();
+    const release = queueActions.beginFlush({ recover: true });
     if (!release) return;
     // Pending live input belongs to the interrupted run. A retry runs that turn on its own.
     state.queuedForLiveDeliveryRef.current = false;
