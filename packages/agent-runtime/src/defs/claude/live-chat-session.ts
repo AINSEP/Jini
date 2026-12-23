@@ -2,7 +2,7 @@ import type { ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { StringDecoder } from 'node:string_decoder';
-import { askPersonalToolApproval, PERSONAL_TOOL_APPROVAL_TIMEOUT_MS, type PersonalToolBinding, type PersonalToolContext } from '@jini-ai/core';
+import { askPersonalToolApproval, PERSONAL_TOOL_APPROVAL_TIMEOUT_MS, type PersonalToolBinding, type PersonalToolContext, type PersonalToolDecision } from '@jini-ai/core';
 import { deleteTurn, type NativeDeleteTurn } from '../../native-delete-turn.js';
 import { deleteRequest, observeDeletes } from './delete-hook.js';
 import { BrowserApprovals } from './browser-approval.js';
@@ -238,22 +238,28 @@ class ClaudeStreamJsonSession implements LiveSession {
     const deletes = this.deletes;
     const native = deletes && deleteRequest(request, deletes);
     if (native && deletes) return void this.holdHook(requestId,
-      signal => deletes.decide(native.id, native.operation, signal));
+      (signal, finish) => deletes.decide(native.id, native.operation, signal).then(finish));
     const binding = this.personal;
     const call = binding && personalHookCall({ request, hostServerName: this.ports.requiredServerName });
-    if (call && binding) return void this.holdHook(requestId, signal => this.askPersonal(signal, call, binding));
+    if (call && binding) return void this.holdHook(requestId,
+      (signal, finish) => this.askPersonal(signal, call, binding, finish));
     this.respond(requestId, {});
   }
 
-  private async holdHook(requestId: string, ask: (signal: AbortSignal) => Promise<string | undefined>) {
+  private async holdHook(requestId: string, ask: (signal: AbortSignal, finish: (refusal?: string) => void) => Promise<void>) {
     const turn = new AbortController();
     this.asking.set(requestId, turn);
-    const refusal = await ask(turn.signal).catch(() => 'Tool approval unavailable.');
-    this.asking.delete(requestId);
-    if (this.closing) return;
-    // A late yes must not run a tool in a turn that has since ended or been handed to a peer.
-    const stillOpen = !turn.signal.aborted && this.toolsOpen();
-    this.respond(requestId, this.hookResult(stillOpen ? refusal : PEER_TOOLS_REFUSAL));
+    let answered = false;
+    const finish = (refusal?: string) => {
+      if (answered) return;
+      answered = true;
+      if (this.asking.get(requestId) === turn) this.asking.delete(requestId);
+      if (this.closing) return;
+      // A late yes must not run a tool in a turn that has since ended or been handed to a peer.
+      const stillOpen = !turn.signal.aborted && this.toolsOpen();
+      this.respond(requestId, this.hookResult(stillOpen ? refusal : PEER_TOOLS_REFUSAL));
+    };
+    await ask(turn.signal, finish).catch(() => finish('Tool approval unavailable.'));
   }
 
   /** Read once per turn. Without it a call is still judged by its name and input. */
@@ -261,13 +267,15 @@ class ClaudeStreamJsonSession implements LiveSession {
     return this.status ??= this.control({ subtype: 'mcp_status' }).then(reply => reply.body);
   }
 
-  private async askPersonal(signal: AbortSignal, hooked: PersonalHookCall, binding: PersonalToolBinding) {
+  private async askPersonal(signal: AbortSignal, hooked: PersonalHookCall, binding: PersonalToolBinding, finish: (refusal?: string) => void) {
     const { principalId, chatId } = this.ports.chat;
     const context = { conversationId: chatId, principalId, turnId: this.runId, signal };
-    const decision = this.browser && hooked.serverName === 'claude-in-chrome'
-      ? await this.browser.decide(hooked, binding, context)
-      : await this.personalDecision(hooked, binding, context);
-    return decision.approved ? undefined : decision.reason;
+    const release = (decision: PersonalToolDecision) => finish(decision.approved ? undefined : decision.reason);
+    if (this.browser && hooked.serverName === 'claude-in-chrome') {
+      await this.browser.decide(hooked, binding, context, release);
+    } else {
+      release(await this.personalDecision(hooked, binding, context));
+    }
   }
 
   private async personalDecision(hooked: PersonalHookCall, binding: PersonalToolBinding, context: PersonalToolContext) {

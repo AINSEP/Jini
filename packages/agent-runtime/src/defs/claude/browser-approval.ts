@@ -44,6 +44,7 @@ const resetsTabs = (tool: string) => ['select_browser', 'switch_browser', 'tabs_
 
 function trackSite(tabs: Map<unknown, string>, { tool, input }: Step) {
   if (tool === 'navigate') {
+    if (input.tabId == null) tabs.clear();
     const origin = originOf(input.url);
     if (origin) tabs.set(input.tabId, origin);
     else tabs.delete(input.tabId);
@@ -71,7 +72,7 @@ export function classifyBrowserCall(tool: string, input: Frame, current: Readonl
 
 /** Owned by one bound turn, including its delegated calls. */
 export class BrowserApprovals {
-  private tabs = new Map<unknown, string>();
+  private readonly tabs = new Map<unknown, string>();
   private readonly grants = new Set<string>();
   private readonly pending = new Map<string, Promise<PersonalToolDecision>>();
 
@@ -95,7 +96,6 @@ export class BrowserApprovals {
       if (resetsTabs(step.tool) || (step.tool === 'navigate' && step.input.tabId == null)) {
         this.reset = ++this.revision;
         this.navigation.clear();
-        this.tabs.clear();
       } else if (step.tool === 'navigate') {
         this.navigation.set(step.input.tabId, ++this.revision);
       }
@@ -103,32 +103,34 @@ export class BrowserApprovals {
     }
   }
 
-  async decide(call: PersonalHookCall, binding: PersonalToolBinding, context: PersonalToolContext) {
+  async decide(call: PersonalHookCall, binding: PersonalToolBinding, context: PersonalToolContext,
+    release: (decision: PersonalToolDecision) => void) {
     const callSteps = steps(call.toolName, call.input);
     const { policy, origin } = classifyBrowserCall(call.toolName, call.input, this.tabs);
-    if (policy === 'never') {
-      this.track(callSteps);
-      return { approved: true as const };
-    }
     const global = callSteps.some(step => step.input.tabId == null || resetsTabs(step.tool));
     const fresh = this.freshness(callSteps, global);
-    const current = () => fresh() && !context.signal.aborted;
-    const site = policy === 'site' ? origin : undefined;
     const changed = { approved: false as const, reason: 'The browser tab changed while awaiting approval. Try the action again.' };
+    const finish = (answer: PersonalToolDecision) => {
+      // Send the hook response synchronously with the last check, before handling more browser frames.
+      if (!fresh()) return release(changed);
+      if (answer.approved && !context.signal.aborted) this.track(callSteps);
+      release(answer);
+    };
+    if (policy === 'never') return finish({ approved: true });
+    const site = policy === 'site' ? origin : undefined;
     // A second call can wait on a site grant, but it still belongs to its own tab.
     while (site && this.pending.has(site)) {
       await this.pending.get(site);
-      if (!current()) return changed;
+      if (!fresh()) return release(changed);
+      if (context.signal.aborted) return finish({ approved: false, reason: 'Browser approval cancelled.' });
     }
-    const answer = site && this.grants.has(site) ? { approved: true as const }
-      : await this.request(call, binding, context, { origin, site, current });
-    if (!current()) return changed;
-    if (answer.approved) this.track(callSteps);
-    return answer;
+    if (site && this.grants.has(site)) return finish({ approved: true });
+    await this.request(call, binding, context, { origin, site, fresh, finish });
   }
 
   private async request({ toolId, ...call }: PersonalHookCall, binding: PersonalToolBinding, context: PersonalToolContext,
-    { origin, site, current }: { origin: string | undefined; site: string | undefined; current: () => boolean }) {
+    { origin, site, fresh, finish }: { origin: string | undefined; site: string | undefined; fresh: () => boolean;
+      finish: (decision: PersonalToolDecision) => void }) {
     let scheduled = false;
     const preapproved = () => {
       scheduled ||= binding.preapproved?.({ executionId: call.callId, toolId, input: call.input }) === true;
@@ -140,7 +142,7 @@ export class BrowserApprovals {
     const answer = await response;
     if (site) this.pending.delete(site);
     // A scheduled approval covers exactly its call, never the next action on this site.
-    if (answer.approved && !scheduled && site && current()) this.grants.add(site);
-    return answer;
+    if (answer.approved && !scheduled && site && fresh() && !context.signal.aborted) this.grants.add(site);
+    finish(answer);
   }
 }
