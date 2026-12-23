@@ -100,10 +100,13 @@ const VISIBLE_REASON_LIMIT = 200;
 
 type SavedFailure = NonNullable<ReturnType<typeof savedFailureRecord>>;
 
+/** What a CLI prints as it starts, not why it failed: often the last stderr line when it dies early. */
+const STARTUP_NOTICE = /^Reading (?:prompt|additional input) from stdin\b/;
+
 function reportedFailureLine({ failure }: { failure: SavedFailure }): string | undefined {
   const { vendorMessage, stderrTail } = failure;
   return vendorMessage?.split('\n', 1)[0]?.trim()
-    || stderrTail?.split('\n').findLast((entry) => entry.trim())?.trim();
+    || stderrTail?.split('\n').map((entry) => entry.trim()).findLast((entry) => entry && !STARTUP_NOTICE.test(entry));
 }
 
 /** The one line that says what went wrong, from whatever the record has. */

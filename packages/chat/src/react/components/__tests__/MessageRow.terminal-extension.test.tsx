@@ -58,3 +58,12 @@ it('shows the last stderr line when a failure has no message of its own', () => 
   render(<MessageRow message={message} />);
   expect(screen.getByRole('status')).toHaveTextContent('disk is full (AGENT_EXECUTION_FAILED)');
 });
+
+it('does not headline a failure with the line a CLI prints as it starts', () => {
+  const message: ChatMessage = { id: 'n', role: 'assistant', content: '', runStatus: 'failed', events: [{
+    kind: 'status', code: 'AGENT_EXECUTION_FAILED', label: 'raw',
+    failure: { code: 'AGENT_EXECUTION_FAILED', exitCode: 7, stderrTail: 'Reading prompt from stdin...\n' },
+  }] };
+  render(<MessageRow message={message} />);
+  expect(screen.getByRole('status')).toHaveTextContent('exit 7 (AGENT_EXECUTION_FAILED)');
+});

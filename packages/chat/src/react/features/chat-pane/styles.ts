@@ -1664,7 +1664,8 @@ export const CHAT_PANE_STYLES = `
 .jini-chat-pane .jini-op-status { display: inline-flex; flex-shrink: 0; }
 .jini-chat-pane .jini-op-status-ok { color: #4e875f; }
 .jini-chat-pane .op-status-error { color: var(--danger); }
-.jini-chat-pane .jini-op-status-retried { color: var(--jini-chat-muted); }
+.jini-chat-pane .jini-op-status-retried,
+.jini-chat-pane .jini-op-status-unknown { color: var(--jini-chat-muted); }
 .jini-chat-pane .jini-op-status-running { color: var(--jini-chat-accent); }
 /* The name truncates before the target does (owner bug 11-01: "Content Read Content…" squeezed the
    target out — the target was flex: 1 with a 0 basis beside a name that would not shrink). A generic
