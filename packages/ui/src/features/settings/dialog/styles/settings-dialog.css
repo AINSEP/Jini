@@ -114,10 +114,10 @@ select.jini-input {
   appearance: none;
   padding-right: 2rem;
   cursor: pointer;
-  /* A data-URL SVG cannot inherit the select's color. The two strokes are painted on the
-     control itself so its text color also drives the chevron in every theme. */
-  background-image: linear-gradient(45deg, transparent 39%, currentColor 40% 60%, transparent 61%),
-                    linear-gradient(135deg, transparent 39%, currentColor 40% 60%, transparent 61%);
+  /* Painting the strokes on the control lets the host theme override the chevron colour. */
+  --jini-select-chevron-color: var(--jini-theme-control-chevron-color, currentColor);
+  background-image: linear-gradient(45deg, transparent 39%, var(--jini-select-chevron-color) 40% 60%, transparent 61%),
+                    linear-gradient(135deg, transparent 39%, var(--jini-select-chevron-color) 40% 60%, transparent 61%);
   background-repeat: no-repeat;
   background-position: right calc(0.7rem + 5px) center, right 0.7rem center;
   background-size: 5px 5px;
