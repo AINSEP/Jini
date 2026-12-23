@@ -245,9 +245,8 @@ export interface ToolExecutionOptions {
    * transport gates. Rejects on denial, failed confirmation, validation or execution failure.
    * A composition-owned registry may retain a source registration behind a derived catalog card.
    * Batch wrappers use this port for each final merged input; every supplied registry is gated.
-   * `batchItem` is the input's index in its batch; the transport marks the call's cards with it.
    */
-  readonly invokeTool?: (required: { toolId: string; input: unknown }, optional?: { registry?: ToolRegistry; batchItem?: number }) => Promise<unknown>;
+  readonly invokeTool?: (required: { toolId: string; input: unknown }, optional?: { registry?: ToolRegistry }) => Promise<unknown>;
 }
 
 /** Runs the tool's actual side effect. Only ever invoked by `ToolExecutor`, never called directly by a route/agent holding the registry. */

@@ -388,7 +388,7 @@ export function withBatchInput(
         notes = normalized.notes;
         tool.validateItem?.({ input: normalized.input });
         if (!options?.invokeTool) throw new Error(`${toolId}: batch items require the gated ToolExecutor invocation port`);
-        const output = await options.invokeTool({ toolId, input: normalized.input }, { registry: itemRegistry, batchItem: index });
+        const output = await options.invokeTool({ toolId, input: normalized.input }, { registry: itemRegistry });
         const result = batchItemResult({ index, output: withoutItemImages(output), notes: normalized.notes });
         results.push(result);
         if (result.ok) collectBatchImages({ output, images });

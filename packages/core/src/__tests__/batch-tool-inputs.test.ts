@@ -157,7 +157,6 @@ describe('withBatchInput item mode', () => {
     const result = await wrapped.handler(context({ path: 'shared', items: [{}, { path: 'own', count: '7' }] }), { invokeTool });
 
     expect(invokeTool.mock.calls.map(([required]) => required.input)).toEqual([{ path: 'shared', count: 1 }, { path: 'own', count: 7 }]);
-    expect(invokeTool.mock.calls.map(([, optional]) => optional?.batchItem)).toEqual([0, 1]);
     expect(result).toEqual({
       batch: true, outcome: 'completed', total: 2, succeeded: 2, failed: 0,
       results: [
