@@ -36,6 +36,16 @@ function fixture() {
 }
 
 describe('daemon peer inbox', () => {
+  it('exposes synchronous factory handles and inbox types through the public entry', () => {
+    const f = fixture();
+    const inbox = f.inbox();
+    const state: MailboxAddressState = 'asleep';
+    inbox.hold({ address: 'chat', state });
+    f.open('sender').send({ to: 'chat', text: 'hello' });
+    const messages: MailboxInboxMessage[] = inbox.pendingFor({ addresses: ['chat'] });
+    const [message]: PeerMail[] = messages;
+    expect(message).toMatchObject({ recipient: 'chat', sender: 'sender', text: 'hello' });
+  });
   it('migrates a store created with the old schema in place, and again without error', () => {
     const f = fixture();
     const old = new DatabaseSync(join(f.directory, 'mail.sqlite'));

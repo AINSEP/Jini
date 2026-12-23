@@ -7,7 +7,7 @@ import type { PersonalToolAnnotations } from '@jini-ai/core';
 import type { Frame } from '@jini-ai/core/contracts/agents/live-chat-session';
 
 export interface PersonalHookCall {
-  readonly callId?: string;
+  readonly callId: string;
   /** Claude's full name for the tool, `mcp__<server>__<tool>`. */
   readonly toolId: string;
   readonly serverName: string;
@@ -28,7 +28,7 @@ const idPart = (name: string): string => name.replace(/[^\w-]/g, '_');
  * the host's. Server names may themselves hold `__`, so a host-prefixed id with another `__` after
  * the prefix is returned too, for {@link resolveHookCall} to settle against the known servers.
  */
-export function personalHookCall({ request, hostServerName, requestId }: { request: Frame; hostServerName: string; requestId?: string }): PersonalHookCall | undefined {
+export function personalHookCall({ request, hostServerName, requestId }: { request: Frame; hostServerName: string; requestId: string }): PersonalHookCall | undefined {
   const input = record(request.input);
   const match = typeof input.tool_name === 'string' ? /^mcp__(.+?)__(.+)$/.exec(input.tool_name) : null;
   if (!match) return;
@@ -38,8 +38,7 @@ export function personalHookCall({ request, hostServerName, requestId }: { reque
   if (toolId.startsWith(hostPrefix) && !rest.startsWith('_') && !rest.includes('__')) return;
   const callId = [request.tool_use_id, input.tool_use_id].find(value => typeof value === 'string' && value) as string | undefined;
   // Without a tool-use id, the control request still identifies this one execution.
-  const executionId = callId ?? requestId;
-  return { ...(executionId === undefined ? {} : { callId: executionId }), toolId, serverName, toolName, input: record(input.tool_input) };
+  return { callId: callId ?? `control:${requestId}`, toolId, serverName, toolName, input: record(input.tool_input) };
 }
 
 /**

@@ -50,7 +50,9 @@ describe('ComposerDiscoveryMenu', () => {
       return <ComposerDiscoveryMenu t={t} groups={[{ id: 'tools', label: 'Tools', items: [item] }]}
         open={open} disabled={false} attachmentInputRef={createRef()} onToggle={() => setOpen(!open)}
         onClose={() => setOpen(false)} onSelect={vi.fn()} onAttachmentChange={vi.fn()}
-        submenus={[{ id: 'more', label: 'More', submenu: [{ id: 'first', label: 'First' }, { id: 'last', label: 'Last' }] }]} />;
+        submenus={[{ id: 'more', label: 'More', onSelect: () => {}, submenu: [
+          { id: 'first', label: 'First', onSelect: () => {} }, { id: 'last', label: 'Last', onSelect: () => {} },
+        ] }]} />;
     }
     const user = userEvent.setup();
     render(<ControlledMenu />);

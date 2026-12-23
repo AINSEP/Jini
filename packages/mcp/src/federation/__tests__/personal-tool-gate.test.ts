@@ -50,9 +50,9 @@ test("a payment asks every time and ignores a schedule's approval", async () => 
 test("unreadable input asks every time and leaves the schedule approval unused", async () => {
   const { port, specs } = harness();
   const preapproved = vi.fn(() => true);
-  let input: Record<string, unknown> = { value: true };
+  let input: Record<string, unknown> = { tool: "get_thing" };
   for (let depth = 0; depth < 8; depth++) input = { next: input };
-  const unreadableCall = { ...call("execute"), input };
+  const unreadableCall = { ...call("execute_tool"), input };
   await port.approve(unreadableCall, context({ preapproved }));
   await port.approve(unreadableCall, context({ preapproved }));
   assert.deepEqual(specs.map(spec => spec.alternatives), [undefined, undefined]);

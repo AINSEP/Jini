@@ -1354,7 +1354,7 @@ describe('attachAcpSession', () => {
 
     it.each([{}, { to: 'another recipient' }])('cancels when the permission request changes the tool arguments to %j', (rawInput) => {
       const child = new FakeAcpChild();
-      const personalToolPermission = vi.fn(() => ({ outcome: 'selected' as const, optionId: 'once' }));
+      const personalToolPermission = vi.fn(async () => ({ outcome: 'selected' as const, optionId: 'once' }));
       const onPermissionRequest = vi.fn(() => ({ outcome: 'selected' as const, optionId: 'once' }));
       attachAcpSession({ child: child as any, prompt: 'hello', send: vi.fn() }, { personalToolPermission, onPermissionRequest });
       handshakeToSessionNew(child);

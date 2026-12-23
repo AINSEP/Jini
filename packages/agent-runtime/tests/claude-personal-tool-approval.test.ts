@@ -78,7 +78,7 @@ test('calls without a tool-use id give the schedule distinct execution ids', asy
   for (const requestId of ['request-1', 'request-2']) {
     await hook('mcp__mail__send', { requestId, includeToolUseId: false });
   }
-  expect(preapproved.mock.calls.map(([call]) => call.executionId)).toEqual(['request-1', 'request-2']);
+  expect(preapproved.mock.calls.map(([call]) => call.executionId)).toEqual(['control:request-1', 'control:request-2']);
 });
 
 test('a silent approval port is answered with a refusal before Claude gives up on the hook', async () => {
