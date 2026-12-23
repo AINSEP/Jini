@@ -46,7 +46,7 @@ export function Memory(context: Context & ReadHooked) {
   const state = useReadHook(() => context.data.readResourceSeries!({ ...query, ...roleQuery(role), bucketMs: bucketMsFor(context.scope) }),
     context.scope, role);
   const { value, ...rest } = state;
-  const summary = value === undefined ? rest : { ...rest, value: { ...value, rows: memoryByRole(value.rows) } };
+  const summary: ReadState<{ rows: ReturnType<typeof memoryByRole>; truncated: boolean }> = value === undefined ? rest : { ...rest, value: { ...value, rows: memoryByRole(value.rows) } };
   return (
     <>
       <ProcessChoice role={role} pick={setRole} state={summary} translate={context.slots.translate} />
