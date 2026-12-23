@@ -1,3 +1,4 @@
+import { describePdfError, pdfErrorText } from './pdf-errors.js';
 import { PdfLink } from './PdfLink.js';
 import type { DocumentsUi } from '../ports.js';
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
@@ -11,9 +12,6 @@ import { usePdfView, type PdfView } from './view-state.js';
 
 type PdfSource = Awaited<ReturnType<PdfBridge['read']>>;
 
-function displayError({ error }: { error: unknown }) {
-  return error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': Error: /u, '') : 'The PDF operation failed.';
-}
 
 function usePdfFile({ bridge, id }: { bridge: PdfBridge; id: string }) {
   const [file, setFile] = useState<PdfSource>();
@@ -21,7 +19,7 @@ function usePdfFile({ bridge, id }: { bridge: PdfBridge; id: string }) {
   useEffect(() => {
     let active = true;
     void bridge.read({ id }).then((result) => { if (active) setFile(result); })
-      .catch((error: unknown) => { if (active) setError(displayError({ error })); });
+      .catch((error: unknown) => { if (active) setError(describePdfError(error, 'The PDF operation failed.', id)); });
     return () => { active = false; };
   }, [bridge, id]);
   return { file, error };
@@ -64,7 +62,7 @@ function useFormEdits({ bridge, id, invoke }: { bridge: PdfBridge; id: string; i
           setStatus('PDF draft saved. The original was kept.');
         }
       }
-    } catch (error) { setStatus(displayError({ error })); }
+    } catch (error) { setStatus(describePdfError(error, 'The PDF operation failed.', id)); }
     finally { setBusy(false); }
   };
   return { values, preview, busy, status, savedId, change, run };
@@ -193,7 +191,7 @@ export default function PdfFile({ ui, usePdfViewHook = usePdfView, usePdfFileHoo
   const viewer = useMemo(() => ui.bindPdfViewer({ bridge }), [bridge, ui]);
   if (!file) return <div className="jini-office-pdf-document">
     <PdfSheet ui={ui} view={view} onClose={closeSheet} title={title} fileSheet={linkedSheet}>
-      <div className="jini-office-pdf-viewer">{error ? <p role="alert">{diagnostic(error, t)}</p> : <p role="status">{t('Reading PDF…')}</p>}</div>
+      <div className="jini-office-pdf-viewer">{error ? <p role="alert">{pdfErrorText(error, t)}</p> : <p role="status">{t('Reading PDF…')}</p>}</div>
     </PdfSheet>
   </div>;
   return <section className="jini-office-pdf-document">

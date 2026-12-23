@@ -10,6 +10,7 @@ import type { AsyncPdfSigningService, PdfSigningService } from '../core/pdf-sign
 import { type PdfBridge } from '../workspace.js';
 import { pdfEdits, pdfFileInput } from './schemas.js';
 import type { PdfToolLibrary } from '../core/pdf-library.js';
+import { checkPdfBytes } from '../core/pdf-library.js';
 import { createPdfCatalog } from '../core/pdf-catalog.js';
 import { registerPdfPageCommands } from './page-commands.js';
 import type { DocumentFailure } from '../core/library-ports.js';
@@ -26,6 +27,8 @@ export interface PdfCommandPorts {
   api: PdfApi;
   /** Register one set of commands for each signing scope: viewer state and signature requests are kept per set. */
   signing: PdfSigningService | AsyncPdfSigningService;
+  maxPdfBytes?: number | undefined;
+  maxPageCountBytes?: number | undefined;
   importPdfs: () => Promise<{ name: string; bytes: Uint8Array }[]>;
   exportPdf: (input: { name: string; bytes: Uint8Array }) => Promise<boolean>;
   loadAsset: (input: PdfAssetRequest) => Promise<Uint8Array>;
@@ -39,10 +42,11 @@ export interface PdfCommandPorts {
   sheetHeight?: { read(): number | undefined; write(height: number): void };
 }
 
-function pdfMethods({ library, api, importPdfs, exportPdf, loadAsset }: PdfCommandPorts): Pick<PdfBridge, 'import' | 'read' | 'share' | 'preview' | 'save' | 'loadAsset'> {
+function pdfMethods({ library, api, importPdfs, exportPdf, loadAsset, maxPdfBytes }: PdfCommandPorts): Pick<PdfBridge, 'import' | 'read' | 'share' | 'preview' | 'save' | 'loadAsset'> {
   const file = async ({ id }: { id: string }) => {
     const entry = await library.read({ id });
     if (!entry) throw new CommandRefusal('INPUT', 'PDF library item is unavailable.');
+    checkPdfBytes(entry.bytes.byteLength, maxPdfBytes);
     return entry;
   };
   const preview: PdfBridge['preview'] = async ({ id, values }) => {
@@ -50,7 +54,11 @@ function pdfMethods({ library, api, importPdfs, exportPdf, loadAsset }: PdfComma
     return values && Object.keys(values).length ? api.fillForm({ bytes, values }) : { kind: 'ok', value: bytes };
   };
   return {
-    import: async () => library.add({ files: await importPdfs(), status: 'local' }),
+    import: async () => {
+      const files = await importPdfs();
+      for (const file of files) checkPdfBytes(file.bytes.byteLength, maxPdfBytes);
+      return library.add({ files, status: 'local' });
+    },
     read: async ({ id }) => {
       const { bytes, signed } = await file({ id });
       return { bytes, inspection: await api.inspect({ bytes }), electronicSigned: signed };
@@ -73,7 +81,7 @@ export function registerPdfCommands(ports: PdfCommandPorts) {
 
   const empty = z.strictObject({});
   const { registry } = ports;
-  const catalog = createPdfCatalog({ library: ports.library, api: ports.api, signing: ports.signing, report: ports.report });
+  const catalog = createPdfCatalog({ library: ports.library, api: ports.api, signing: ports.signing, report: ports.report, maxPageCountBytes: ports.maxPageCountBytes });
   // Stays synchronous over a synchronous library, so checks made inside a write still take effect there.
   const requireAccess = (id: string, caller: CommandCaller) => {
     const allow = (entry: unknown) => {

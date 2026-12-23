@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { formatPdfSigningDate, pdfSigningDateFormats, pdfSigningLabels, type PdfSignatureAppearance, type PdfSigningField, type PdfSigningFieldInput } from '@jini-ai/office/pdf';
 import type { PdfSigningChange } from '@jini-ai/office/pdf';
 import { SignaturePreview } from './SignatureDialog.js';
+import { pdfErrorText } from './pdf-errors.js';
 import { SigningDialog } from './signing-dialog.js';
 
 type BaseProps = { field: PdfSigningField; busy: boolean; error: string; close: () => void };
@@ -10,31 +11,34 @@ export function fieldInput({ kind, signer, required, page, x, y, width, height, 
   return { kind, signer, required, page, x, y, width, height, label, dateFormat };
 }
 
-export function EditSigningField({ ui, field, close, busy, error, change }: BaseProps & { change: (change: PdfSigningChange) => void } & { ui: DocumentsUi }) {
+export type FieldSettingsDraft = Pick<PdfSigningFieldInput, 'signer' | 'required' | 'dateFormat'>;
+
+export function EditSigningField({ ui, field, close, busy, error, change, draft, update }: BaseProps & {
+  change: (change: PdfSigningChange) => void; draft: FieldSettingsDraft; update: (draft: FieldSettingsDraft) => void; ui: DocumentsUi;
+}) {
   const { useT, IconButton } = ui;
   const t = useT();
-  const [signer, setSigner] = useState(field.signer);
-  const [required, setRequired] = useState(field.required);
-  const [dateFormat, setDateFormat] = useState(field.dateFormat);
+  const { signer, required, dateFormat } = draft;
   const completed = Boolean(field.value);
   const requiredSigner = field.kind !== 'signature' && field.kind !== 'initials';
-  return <SigningDialog ui={ui} title={t('{label} · Page {page}', { label: t(pdfSigningLabels[field.kind]), page: field.page })} close={close} busy={busy}>
+  return <aside className="jini-office-sign-settings" aria-label={t('Field settings')}>
+    <h2>{t('{label} · Page {page}', { label: t(pdfSigningLabels[field.kind]), page: field.page })}</h2>
     <form className="jini-office-sign-form" onSubmit={(event) => {
       event.preventDefault();
       change({ action: 'edit', fieldId: field.id, field: { ...fieldInput(field), signer, required, dateFormat: field.kind === 'date' ? dateFormat : undefined } });
     }}>
-      <label>{t('Assigned signer')} <input value={signer} onChange={(event) => setSigner(event.currentTarget.value)} maxLength={120} required={requiredSigner} disabled={completed || busy} /></label>
+      <label>{t('Assigned signer')} <input value={signer} onChange={(event) => update({ ...draft, signer: event.currentTarget.value })} maxLength={120} required={requiredSigner} disabled={completed || busy} /></label>
       {field.kind === 'date' && <label>{t('Date format')} <select value={dateFormat ?? ''} disabled={completed || busy}
-        onChange={(event) => setDateFormat(pdfSigningDateFormats.find((format) => format === event.currentTarget.value))}>
+        onChange={(event) => update({ ...draft, dateFormat: pdfSigningDateFormats.find(format => format === event.currentTarget.value) })}>
         <option value="">{t('Local date format')}</option>
         {pdfSigningDateFormats.map((format) => <option key={format}>{format}</option>)}
       </select></label>}
-      <label className="jini-office-sign-check"><input type="checkbox" checked={required} onChange={(event) => setRequired(event.currentTarget.checked)} disabled={completed || busy} /> {t('Required')}</label>
+      <label className="jini-office-sign-check"><input type="checkbox" checked={required} onChange={(event) => update({ ...draft, required: event.currentTarget.checked })} disabled={completed || busy} /> {t('Required')}</label>
       {completed && <p>{t('Clear the applied value to edit or remove this field.')}</p>}
-      {error && <p role="alert">{t(error)}</p>}
+      {error && <p role="alert">{pdfErrorText(error, t)}</p>}
       <EditFieldActions {...{ t, field, busy, close, change, completed, IconButton }} signerRequired={requiredSigner} signer={signer} />
     </form>
-  </SigningDialog>;
+  </aside>;
 }
 
 function EditFieldActions({ t, IconButton, field, busy, close, change, completed, signerRequired, signer }: Omit<BaseProps, 'error'> & {
@@ -53,8 +57,9 @@ function EditFieldActions({ t, IconButton, field, busy, close, change, completed
 
 type ApplyProps = BaseProps & { appearance?: PdfSignatureAppearance | undefined; apply: (change: PdfSigningChange) => void; adopt: () => void };
 
-function ApplyInput({ ui, field, appearance, adopt, text, checked, setText, setChecked, busy }: Pick<ApplyProps, 'field' | 'appearance' | 'adopt' | 'busy'> & {
+function ApplyInput({ ui, field, appearance, adopt, text, checked, setText, setChecked, busy, date, pickDate }: Pick<ApplyProps, 'field' | 'appearance' | 'adopt' | 'busy'> & {
   text: string; checked: boolean; setText: (text: string) => void; setChecked: (checked: boolean) => void;
+  date: string; pickDate: (date: string) => void;
 } & { ui: DocumentsUi }) {
   const { useT, Glyph } = ui;
   const t = useT();
@@ -70,7 +75,13 @@ function ApplyInput({ ui, field, appearance, adopt, text, checked, setText, setC
     case 'checkbox':
       return <label className="jini-office-sign-check"><input type="checkbox" checked={checked} onChange={(event) => setChecked(event.currentTarget.checked)} /> {t('Checked')}</label>;
     case 'date':
-      return <label>{t('Date signed')} <input required maxLength={100} value={text} onChange={(event) => setText(event.currentTarget.value)} /></label>;
+      return <>
+        <label>{t('Choose a date')} <input type="date" value={date} disabled={busy} onChange={event => pickDate(event.currentTarget.value)} /></label>
+        <label>{t('Date signed')} <input required maxLength={100} value={text} disabled={busy} onChange={event => {
+          pickDate('');
+          setText(event.currentTarget.value);
+        }} /></label>
+      </>;
     case 'name':
       return <p>{field.signer}</p>;
   }
@@ -97,7 +108,12 @@ export function ApplySigningField(props: ApplyProps & { ui: DocumentsUi }) {
   const { useT } = ui;
   const t = useT();
   const { field, appearance, close, busy, error, apply } = props;
-  const [text, setText] = useState(() => field.kind === 'date' ? formatPdfSigningDate(new Date().toLocaleDateString('sv-SE'), field.dateFormat) : '');
+  const [date, setDate] = useState(() => field.kind === 'date' ? new Date().toLocaleDateString('sv-SE') : '');
+  const [text, setText] = useState(() => date ? formatPdfSigningDate(date, field.dateFormat) : '');
+  const pickDate = (value: string) => {
+    setDate(value);
+    setText(value);
+  };
   const [checked, setChecked] = useState(false);
   const mark = field.kind === 'signature' || field.kind === 'initials';
   const { disabled, label } = applyButton({ field, appearance, text, checked, busy });
@@ -107,9 +123,9 @@ export function ApplySigningField(props: ApplyProps & { ui: DocumentsUi }) {
       if (!disabled) apply(makeApply(field, mark ? appearance : undefined, text, checked));
     }}>
       <p>{appearance?.name ?? (field.signer || t('You'))} · {field.required ? t('Required') : t('Optional')}</p>
-      <ApplyInput {...props} text={text} checked={checked} setText={setText} setChecked={setChecked} />
+      <ApplyInput {...props} text={text} checked={checked} setText={setText} setChecked={setChecked} date={date} pickDate={pickDate} />
       {mark && appearance && <button type="button" className="jini-office-button" disabled={busy} onClick={props.adopt}>{t('Use a different signature')}</button>}
-      {error && <p role="alert">{t(error)}</p>}
+      {error && <p role="alert">{pdfErrorText(error, t)}</p>}
       <div className="jini-office-pdf-controls">
         <button type="button" className="jini-office-button" disabled={busy} onClick={close}>{t('Cancel')}</button>
         <button className="jini-office-button is-primary" disabled={disabled}>{t(label)}</button>

@@ -3675,6 +3675,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/office/pdf/fonts` | `pdfSignatureFontFiles` | universal | — |
 | `@jini-ai/office/pdf/worker` | side-effect module | browser | — |
 | `@jini-ai/office/pdf/fonts/*` | files under this path | universal | — |
+| `@jini-ai/office/pdf` | Default byte cap for PDF reading and import. | `defaultPdfBytes` |
 | `@jini-ai/office/pdf/tools` | `PdfToolLibrary`, `registerSigningCommands`, `registerPdfAgentCommands`, `runPdfCommand`, `PdfToolRegistry`, `PdfCommandDefinition`, `CommandCaller`, `registerPdfCommands`, `PdfCommandPorts`, `createViews`, `createPdfPageReader`, `PdfPageReader`, `bindPdfToolCommands`, `PdfToolHost` | node | — |
 | `@jini-ai/office/pdf/signing` | `createPdfSigning`, `createAsyncPdfSigning`, `AsyncPdfSigningService`, `AsyncPdfSigningStore`, `PdfSigningPublication`, `PdfSigningAudit`, `PdfSigningScope`, `PdfSigningSource`, `PdfSigningLibraryIdError`, `createPdfLibrary`, `createPdfSigningPort`, `PdfSigningRepository`, `PdfSigningService`, `SigningBatchTarget`, `PdfLibrary`, `DocumentLibrary`, `CommandRefusal`, `StaleInverseError`, `pdfMime`, `pdfDraftSource`, `pdfSignedSource` | node | — |
 | `@jini-ai/office/pdf/signing-sqlite` | `signingStore`, `PdfSigningRepository` | node | — |

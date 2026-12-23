@@ -8,10 +8,11 @@ import type { AsyncPdfSigningService, PdfSigningService } from './pdf-signing-se
 const maxCached = 1000;
 
 /** Lists PDFs with page counts and signing progress. Library PDFs never change their bytes, so counts are cached by ID. */
-export function createPdfCatalog({ library, api, signing, report }: { library: PdfToolLibrary; api: PdfApi; signing?: Pick<PdfSigningService, 'summary'> | Pick<AsyncPdfSigningService, 'summary'>; report?: DocumentFailure | undefined }) {
+export function createPdfCatalog({ library, api, signing, report, maxPageCountBytes = 16 * 1024 * 1024 }: { library: PdfToolLibrary; api: PdfApi; signing?: Pick<PdfSigningService, 'summary'> | Pick<AsyncPdfSigningService, 'summary'>; report?: DocumentFailure | undefined; maxPageCountBytes?: number | undefined }) {
   const counts = new Map<string, number | null>();
   const count = async (entry: PdfLibraryEntry) => {
     if (counts.has(entry.id)) return counts.get(entry.id) ?? null;
+    if ((entry.size ?? 0) > maxPageCountBytes) return null;
     const pages = await inspectPages(entry.id);
     if (counts.size >= maxCached) counts.delete(counts.keys().next().value!);
     counts.set(entry.id, pages);
@@ -20,8 +21,8 @@ export function createPdfCatalog({ library, api, signing, report }: { library: P
   const inspectPages = async (id: string) => {
     try {
       const file = await library.read({ id });
-      const result = file && await api.inspect({ bytes: file.bytes });
-      return result?.kind === 'ok' ? result.value.pageCount : null;
+      const result = file && file.bytes.byteLength <= maxPageCountBytes && await api.inspect({ bytes: file.bytes });
+      return result && result.kind === 'ok' ? result.value.pageCount : null;
     } catch (error) {
       report?.({ operation: 'pdf.list', error });
       return null;
