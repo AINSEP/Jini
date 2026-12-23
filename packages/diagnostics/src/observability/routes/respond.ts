@@ -31,7 +31,7 @@ function refusal({ status, error }: { status: number; error: ServerApiError }): 
   return jsonResponse({ status, body: { error } });
 }
 
-function newErrorId(): string {
+export function newErrorId(): string {
   return mintToolErrorId({
     randomHex: ({ bytes }) => Array.from(globalThis.crypto.getRandomValues(new Uint8Array(bytes)), byte => byte.toString(16).padStart(2, '0')).join(''),
   });

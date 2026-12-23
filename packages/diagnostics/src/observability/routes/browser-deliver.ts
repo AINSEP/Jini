@@ -5,8 +5,8 @@ import {
   type OperationAttributes,
 } from '@jini-ai/core/contracts/observability';
 import type { ObservabilitySignalSink } from '@jini-ai/core/contracts/observability-module';
-import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import type { BrowserEvent, BrowserTiming, TimedBrowserEvent } from './browser-events.js';
+import { newErrorId } from './respond.js';
 
 export interface BrowserDeliveryPorts {
   readonly observability: ObservabilityPort;
@@ -119,9 +119,7 @@ async function deliverError({ observability, errorOrigin }: BrowserDeliveryPorts
   if (event.error.stack === undefined) delete error.stack;
   else error.stack = event.error.stack;
   const { operation, attributes, level } = event.context;
-  const errorId = mintToolErrorId({
-    randomHex: ({ bytes }) => Array.from(globalThis.crypto.getRandomValues(new Uint8Array(bytes)), byte => byte.toString(16).padStart(2, '0')).join(''),
-  });
+  const errorId = newErrorId();
   const admitted = await observability.reportError({
     error, context: { operation, attributes, incidentId: errorId, origin: errorOrigin, ...(level === undefined ? {} : { level }) },
   });
