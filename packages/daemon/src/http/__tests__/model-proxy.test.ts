@@ -1198,6 +1198,20 @@ describe('model-proxy pins — azure required fields', () => {
 
 // XC-4: every route calls the host-bound runner from `deps.toolTurns`, never a package-imported one.
 describe('modelProxyRoutes — host-bound tool-turn runners', () => {
+  it('sends the established success status with an output-limit end reason', async () => {
+    const port = fakeProviderToolTurnPort({ events: [{ type: 'end', reason: 'output_limit' }] });
+    const fetch = serveRoutes({ routes: modelProxyRoutes({ deps: { toolTurns: port, providers }, host: proxyHost() }) });
+    const response = await fetch(new Request('http://local/api/proxy/openai/stream', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ apiKey: 'fixture', model: 'model', messages: [{ role: 'user', content: 'hi' }] }),
+    }));
+    const frame = (await response.text()).split('\n').find(line => line.startsWith('data: '));
+    expect(JSON.parse(frame!.slice('data: '.length))).toEqual({
+      type: 'end', reason: 'output_limit', status: 'succeeded',
+    });
+  });
+
   it('dispatches each fixed route to the injected runner and relays its events', async () => {
     const port = fakeProviderToolTurnPort({ events: [{ type: 'text_delta', delta: 'from-port' }, { type: 'end', reason: 'stop' }] });
     const fetch = serveRoutes({ routes: modelProxyRoutes({ deps: { toolTurns: port, providers }, host: proxyHost() }) });
