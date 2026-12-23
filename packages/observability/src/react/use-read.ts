@@ -16,7 +16,8 @@ export interface ReadHooked {
   readonly useReadHook?: typeof useRead | undefined;
 }
 
-export function useRead<T>(read: () => Promise<T>, key: unknown): ReadState<T> {
+/** `filter` is what the panel itself narrows by, so that it reads again while `key` still does. */
+export function useRead<T>(read: () => Promise<T>, key: unknown, filter = ''): ReadState<T> {
   const latest = useRef(read);
   latest.current = read;
   const [attempt, setAttempt] = useState(0);
@@ -30,6 +31,6 @@ export function useRead<T>(read: () => Promise<T>, key: unknown): ReadState<T> {
       (error: unknown) => { if (current) setState({ error: failureOf(error), loading: false }); },
     );
     return () => { current = false; };
-  }, [key, attempt]);
+  }, [key, filter, attempt]);
   return { ...state, retry: () => setAttempt(count => count + 1) };
 }

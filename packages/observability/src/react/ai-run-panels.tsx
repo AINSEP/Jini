@@ -1,7 +1,10 @@
 /** @file Single AI runs, and everything known about the one opened: its figures and its steps. */
+import { useState } from 'react';
 import type { AiRunRow } from '@jini-ai/core/contracts/observability-module';
+import { ANY_AI, AiFilters, aiKey, aiQuery, narrowedAi } from './ai-filter.js';
 import { aiRunColumns, runName, runResult, runTook } from './columns-lists.js';
 import { DetailView, Drill } from './drill.js';
+import { NOTHING_MATCHES } from './filters.js';
 import { columnScale, formatCell, formatTime } from './model.js';
 import { RowList, columnContext, timeQuery, type Context } from './row-list.js';
 import { TraceSteps } from './trace-steps.js';
@@ -9,11 +12,19 @@ import { useRead, type ReadHooked } from './use-read.js';
 
 export function AiRuns(context: Context & ReadHooked) {
   const { useReadHook = useRead } = context;
-  const state = useReadHook(() => context.data.readAiRuns!(timeQuery(context.scope)), context.scope);
+  const [picked, pick] = useState(ANY_AI);
+  const state = useReadHook(() => context.data.readAiRuns!({ ...timeQuery(context.scope), ...aiQuery(picked) }),
+    context.scope, aiKey(picked));
+  const empty = narrowedAi(picked) ? NOTHING_MATCHES : 'No AI runs in this time range.';
   return (
     <Drill<AiRunRow>
-      list={open => <RowList state={state} context={context} specs={aiRunColumns(columnContext(context))} rowKey={row => row.runId}
-        text={{ caption: 'AI runs', empty: 'No AI runs in this time range.' }} onOpenRow={open} />}
+      list={open => (
+        <>
+          <AiFilters picked={picked} pick={pick} state={state} translate={context.slots.translate} />
+          <RowList state={state} context={context} specs={aiRunColumns(columnContext(context))} rowKey={row => row.runId}
+            text={{ caption: 'AI runs', empty }} onOpenRow={open} />
+        </>
+      )}
       detail={(run, close) => <RunDetail key={run.runId} context={context} run={run} close={close} />}
     />
   );

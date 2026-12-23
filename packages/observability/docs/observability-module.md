@@ -64,8 +64,13 @@ the `--jini-*` variables. Only `data` is needed; `createObservabilityClient` bui
 - Typical is the median; Slow and Slowest 1% are the 95th and 99th percentile. With fewer than 20 samples
   the page says there are too few to tell.
 - A button clears what was recorded. It is there only with `clearTrace` and the `confirm` part.
-- Not on the page yet: server logs, missing tools, single AI runs, one trace's steps, and filters by agent,
-  model, operation name, process or job state.
+- A row in a timing table opens the single calls behind it (`readExamples`). A stored call, an error and an AI
+  run show their trace's steps (`readTraceSpans`). The AI tab lists single runs (`readAiRuns`).
+- The AI tab shows missing tools with `readToolGaps`, and the Server tab shows logs with `readServerLogs`.
+  The module's own routes serve neither: the host passes both reads itself.
+- Filters: agent and model on the AI runs and totals, a name search on timing tables, the process on crashes,
+  memory, freezes and start-up, the state on jobs, and the level and text on server logs. A list of choices
+  appears only when the rows hold more than one.
 
 ## What moves
 

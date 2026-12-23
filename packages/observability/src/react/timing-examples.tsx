@@ -1,4 +1,5 @@
 /** @file A table of durations by name, and the single calls behind the row opened from it. */
+import type { ReactNode } from 'react';
 import type { TraceTimingExample, TraceTimingRow } from '@jini-ai/core/contracts/observability';
 import type { ObservabilityRows } from '@jini-ai/core/contracts/observability-module';
 import { DetailView, Drill } from './drill.js';
@@ -9,17 +10,23 @@ import { useRead, type ReadHooked, type ReadState } from './use-read.js';
 
 const LISTED = 20;
 
-export function TimingList({ context, state, specs, text }: {
+export function TimingList({ context, state, specs, text, filters = null }: {
   context: Context;
   state: ReadState<ObservabilityRows<TraceTimingRow>>;
   specs: readonly ColumnSpec<TraceTimingRow>[];
   text: ListText;
+  filters?: ReactNode;
 }) {
   const key = (row: TraceTimingRow) => `${row.kind}/${row.name}`;
   return (
     <Drill<TraceTimingRow>
-      list={open => <RowList state={state} context={context} specs={specs} rowKey={key} text={text}
-        {...(context.data.readExamples === undefined ? {} : { onOpenRow: open })} />}
+      list={open => (
+        <>
+          {filters}
+          <RowList state={state} context={context} specs={specs} rowKey={key} text={text}
+            {...(context.data.readExamples === undefined ? {} : { onOpenRow: open })} />
+        </>
+      )}
       detail={(row, close) => <Examples key={key(row)} context={context} row={row} close={close} />}
     />
   );

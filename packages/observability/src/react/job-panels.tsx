@@ -1,8 +1,10 @@
 /** @file Background jobs: how many wait, run and fail, then each attempt. The counts come from the
  * totals read, never from the listed rows, which a row limit cuts. */
 import type { ObservabilityCardProps, JobTotals } from '@jini-ai/core/contracts/observability-module';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import type { JobRunState } from '@jini-ai/core/contracts/observability-module';
 import { jobColumns } from './columns-system.js';
+import { Choice, NOTHING_MATCHES } from './filters.js';
 import { formatTime } from './model.js';
 import { Failure, RowList, columnContext, timeQuery, type Context } from './row-list.js';
 import { useRead, type ReadHooked } from './use-read.js';
@@ -51,7 +53,19 @@ export function JobCounts(context: Context & ReadHooked) {
 
 export function JobRuns(context: Context & ReadHooked) {
   const { useReadHook = useRead } = context;
-  const state = useReadHook(() => context.data.readJobs!(timeQuery(context.scope)), context.scope);
-  return <RowList state={state} context={context} specs={jobColumns(columnContext(context))}
-    rowKey={row => `${row.jobId}/${row.attempt}`} text={{ caption: 'Jobs', empty: 'No jobs in this time range.' }} />;
+  const { translate } = context.slots;
+  const [picked, setPicked] = useState('');
+  const state = useReadHook(() => context.data.readJobs!(
+    { ...timeQuery(context.scope), ...(picked === '' ? {} : { states: [picked as JobRunState] }) },
+  ), context.scope, picked);
+  return (
+    <>
+      <div className="jini-obs-filters">
+        <Choice label="State" all="All states" picked={picked} pick={setPicked} found={(state.value?.rows ?? []).map(row => row.state)}
+          loading={state.loading} translate={translate} text={translate} />
+      </div>
+      <RowList state={state} context={context} specs={jobColumns(columnContext(context))} rowKey={row => `${row.jobId}/${row.attempt}`}
+        text={{ caption: 'Jobs', empty: picked === '' ? 'No jobs in this time range.' : NOTHING_MATCHES }} />
+    </>
+  );
 }

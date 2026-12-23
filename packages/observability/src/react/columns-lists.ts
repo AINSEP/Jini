@@ -1,5 +1,6 @@
-/** @file The columns for single AI runs. */
-import type { AiRunRow } from '@jini-ai/core/contracts/observability-module';
+/** @file The columns for single AI runs, server logs and missing tools. */
+import type { AiRunRow, ObservabilityToolGap } from '@jini-ai/core/contracts/observability-module';
+import type { ServerLogEntry } from '@jini-ai/core/contracts/site/platform-server-logs';
 import { moment, type ColumnContext } from './columns.js';
 import type { ColumnSpec } from './model.js';
 
@@ -25,5 +26,27 @@ export function aiRunColumns({ translate, locale }: ColumnContext): readonly Col
     { label: 'Tool calls', unit: 'count', dropOrder: 2, value: row => row.toolCalls },
     { label: 'Failed tool calls', unit: 'count', emphasis: 'failures', dropOrder: 5, value: row => row.toolErrors },
     { label: 'When', primary: true, sortFirst: true, ...moment(row => row.startedAt, locale) },
+  ];
+}
+
+export function serverLogColumns({ translate, locale }: ColumnContext): readonly ColumnSpec<ServerLogEntry>[] {
+  return [
+    { label: 'Message', primary: true, value: row => row.message },
+    { label: 'Level', underName: true, tone: row => LEVEL_TONES.get(row.level), value: row => translate(row.level) },
+    { label: 'Process', dropOrder: 1, value: row => row.source },
+    { label: 'When', primary: true, sortFirst: true, ...moment(row => Date.parse(row.at), locale) },
+  ];
+}
+
+const LEVEL_TONES: ReadonlyMap<string, 'warning' | 'problem'> = new Map([['warn', 'warning'], ['error', 'problem']]);
+
+/** The agent's own explanation says more than the summary, when it gave one. */
+export function toolGapColumns({ translate, locale }: ColumnContext): readonly ColumnSpec<ObservabilityToolGap>[] {
+  return [
+    { label: 'What was missing', primary: true, value: row => row.gapLine ?? row.summary },
+    { label: 'Used instead', underName: true, value: row => row.toolUsed },
+    { label: 'Kind', underName: true, value: row => translate(row.type === 'tool_gap' ? 'No tool for it' : 'Used a built-in tool') },
+    { label: 'Provider', dropOrder: 1, value: row => row.provider },
+    { label: 'When', primary: true, sortFirst: true, ...moment(row => Date.parse(row.at), locale) },
   ];
 }

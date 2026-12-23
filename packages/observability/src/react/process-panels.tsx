@@ -1,7 +1,10 @@
 /** @file The app's processes: memory and processor use, the times they froze, and start-up. */
+import { useState } from 'react';
 import type { ResourceSeriesRow } from '@jini-ai/core/contracts/observability-module';
 import { freezeColumns, memoryColumns, startupColumns } from './columns-system.js';
+import { NOTHING_MATCHES } from './filters.js';
 import { formatTime } from './model.js';
+import { ProcessChoice, roleQuery } from './process-choice.js';
 import { RowList, columnContext, timeQuery, type Context } from './row-list.js';
 import { memoryByRole, memoryChart, processorChart } from './series.js';
 import { useRead, type ReadHooked, type ReadState } from './use-read.js';
@@ -36,13 +39,16 @@ function ResourceCharts({ state, context }: { state: ReadState<{ rows: readonly 
 export function Memory(context: Context & ReadHooked) {
   const { useReadHook = useRead } = context;
   const { limit: _, ...query } = timeQuery(context.scope);
-  const state = useReadHook(() => context.data.readResourceSeries!({ ...query, bucketMs: bucketMsFor(context.scope) }), context.scope);
+  const [role, setRole] = useState('');
+  const state = useReadHook(() => context.data.readResourceSeries!({ ...query, ...roleQuery(role), bucketMs: bucketMsFor(context.scope) }),
+    context.scope, role);
   const { value, ...rest } = state;
   const summary = value === undefined ? rest : { ...rest, value: { ...value, rows: memoryByRole(value.rows) } };
   return (
     <>
+      <ProcessChoice role={role} pick={setRole} state={summary} translate={context.slots.translate} />
       <RowList state={summary} context={context} specs={memoryColumns(columnContext(context))} rowKey={row => row.role}
-        text={{ caption: 'Memory and processor use by process', empty: 'No memory readings in this time range.' }} />
+        text={{ caption: 'Memory and processor use by process', empty: role === '' ? 'No memory readings in this time range.' : NOTHING_MATCHES }} />
       <ResourceCharts state={state} context={context} />
     </>
   );
@@ -50,15 +56,30 @@ export function Memory(context: Context & ReadHooked) {
 
 export function Freezes(context: Context & ReadHooked) {
   const { useReadHook = useRead } = context;
-  const state = useReadHook(() => context.data.readFreezes!(timeQuery(context.scope)), context.scope);
-  return <RowList state={state} context={context} specs={freezeColumns(columnContext(context))}
-    rowKey={row => `${row.role}/${row.at}`} text={{ caption: 'Freezes', empty: 'No freezes in this time range.' }} />;
+  const [role, setRole] = useState('');
+  const state = useReadHook(() => context.data.readFreezes!({ ...timeQuery(context.scope), ...roleQuery(role) }),
+    context.scope, role);
+  return (
+    <>
+      <ProcessChoice role={role} pick={setRole} state={state} translate={context.slots.translate} />
+      <RowList state={state} context={context} specs={freezeColumns(columnContext(context))}
+        rowKey={row => `${row.role}/${row.at}`}
+        text={{ caption: 'Freezes', empty: role === '' ? 'No freezes in this time range.' : NOTHING_MATCHES }} />
+    </>
+  );
 }
 
 export function Startup(context: Context & ReadHooked) {
   const { useReadHook = useRead } = context;
-  const state = useReadHook(() => context.data.readStartupSteps!(timeQuery(context.scope)), context.scope);
-  return <RowList state={state} context={context} specs={startupColumns(columnContext(context))}
-    rowKey={row => `${row.launchId}/${row.role}/${row.step}/${row.name}/${row.startedAt}`}
-    text={{ caption: 'Start-up steps', empty: 'No start-up was recorded in this time range.' }} />;
+  const [role, setRole] = useState('');
+  const state = useReadHook(() => context.data.readStartupSteps!({ ...timeQuery(context.scope), ...roleQuery(role) }),
+    context.scope, role);
+  return (
+    <>
+      <ProcessChoice role={role} pick={setRole} state={state} translate={context.slots.translate} />
+      <RowList state={state} context={context} specs={startupColumns(columnContext(context))}
+        rowKey={row => `${row.launchId}/${row.role}/${row.step}/${row.name}/${row.startedAt}`}
+        text={{ caption: 'Start-up steps', empty: role === '' ? 'No start-up was recorded in this time range.' : NOTHING_MATCHES }} />
+    </>
+  );
 }

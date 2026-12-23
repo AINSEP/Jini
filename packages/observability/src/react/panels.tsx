@@ -1,17 +1,21 @@
 /** @file The module's tabs, and the AI and errors panels. Each panel has the shape a host's panel
  * has, and shows only what the reader returns. */
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { AiTotalsRow, ObservabilityPageData, ObservabilityPanel } from '@jini-ai/core/contracts/observability-module';
 import type { ErrorOrigin } from '@jini-ai/core/contracts/observability';
 import { AiRuns } from './ai-run-panels.js';
+import { NOTHING_MATCHES } from './filters.js';
+import { ServerLogs, ToolGaps } from './log-panels.js';
+import { ANY_AI, AiFilters, aiKey, aiQuery, narrowedAi } from './ai-filter.js';
 import { ENDED_UNEXPECTEDLY, aiModelColumns, crashColumns, errorColumns, tokenColumns } from './columns.js';
 import { JobCounts, JobRuns } from './job-panels.js';
-import type { PageTab } from './model.js';
+import type { ColumnSpec, PageTab } from './model.js';
 import { LatestErrors, OVERVIEW_READS, OverviewCounts, Slowest } from './overview-panels.js';
 import { Pages } from './page-panels.js';
 import { ErrorList } from './error-panels.js';
 import { ExportStatus } from './export-panels.js';
 import { ExportSettingsPanel } from './export-settings.js';
+import { ProcessChoice, roleQuery } from './process-choice.js';
 import { Freezes, Memory, Startup } from './process-panels.js';
 import { RowList, columnContext, timeQuery, type Context } from './row-list.js';
 import { OutsideCalls, Queries, Requests, Tools } from './timing-panels.js';
@@ -19,19 +23,25 @@ import { useRead, type ReadHooked } from './use-read.js';
 
 const modelKey = (row: AiTotalsRow) => JSON.stringify([row.agentId, row.provider, row.model]);
 
-function Models(context: Context & ReadHooked) {
-  const { useReadHook = useRead } = context;
-  const state = useReadHook(() => context.data.readAiTotals!(timeQuery(context.scope)), context.scope);
-  return <RowList state={state} context={context} specs={aiModelColumns(columnContext(context))} rowKey={modelKey}
-    text={{ caption: 'AI models', empty: 'No AI runs in this time range.' }} />;
+/** Totals by model, with the choice of one agent or one model above them. */
+function AiTotals({ specs, caption, useReadHook = useRead, ...context }: Context & ReadHooked & {
+  specs: readonly ColumnSpec<AiTotalsRow>[];
+  caption: string;
+}) {
+  const [picked, pick] = useState(ANY_AI);
+  const state = useReadHook(() => context.data.readAiTotals!({ ...timeQuery(context.scope), ...aiQuery(picked) }),
+    context.scope, aiKey(picked));
+  return (
+    <>
+      <AiFilters picked={picked} pick={pick} state={state} translate={context.slots.translate} />
+      <RowList<AiTotalsRow> state={state} context={context} specs={specs} rowKey={modelKey}
+        text={{ caption, empty: narrowedAi(picked) ? NOTHING_MATCHES : 'No AI runs in this time range.' }} />
+    </>
+  );
 }
 
-function Tokens(context: Context & ReadHooked) {
-  const { useReadHook = useRead } = context;
-  const state = useReadHook(() => context.data.readAiTotals!(timeQuery(context.scope)), context.scope);
-  return <RowList<AiTotalsRow> state={state} context={context} specs={tokenColumns()} rowKey={modelKey}
-    text={{ caption: 'Tokens by model', empty: 'No AI runs in this time range.' }} />;
-}
+const Models = (context: Context) => <AiTotals {...context} specs={aiModelColumns(columnContext(context))} caption="AI models" />;
+const Tokens = (context: Context) => <AiTotals {...context} specs={tokenColumns()} caption="Tokens by model" />;
 
 /** Errors thrown in the app's own pages. Every other origin, or none, is the server's side. */
 const BROWSER_ORIGINS: readonly ErrorOrigin[] = ['page', 'window'];
@@ -50,12 +60,15 @@ const ServerErrors = (context: Context) => <Errors context={context} browser={fa
 
 function Crashes(context: Context & ReadHooked) {
   const { useReadHook = useRead } = context;
-  const state = useReadHook(() => context.data.readCrashes!(timeQuery(context.scope)), context.scope);
+  const [role, setRole] = useState('');
+  const state = useReadHook(() => context.data.readCrashes!({ ...timeQuery(context.scope), ...roleQuery(role) }),
+    context.scope, role);
   const ended = state.value?.rows.some(row => row.reason === ENDED_UNEXPECTEDLY) ?? false;
   return (
     <>
+      <ProcessChoice role={role} pick={setRole} state={state} translate={context.slots.translate} />
       <RowList state={state} context={context} specs={crashColumns(columnContext(context))} rowKey={row => row.crashId}
-        text={{ caption: 'Crashes', empty: 'No crashes in this time range.' }} />
+        text={{ caption: 'Crashes', empty: role === '' ? 'No crashes in this time range.' : NOTHING_MATCHES }} />
       {ended ? <p className="jini-obs-note">{context.slots.translate('A forced quit or a killed development server also counts as ended unexpectedly.')}</p> : null}
     </>
   );
@@ -94,14 +107,18 @@ export function moduleTabs({ data, translate, settings = false }: {
   const tabs: readonly ModuleTab[] = [
     { id: 'overview', label: translate('Overview'), panels: overview },
     { id: 'pages', label: translate('Pages'), panels: [panel('speed', 'Speed', 'readPagePaintTotals', Pages)] },
-    { id: 'server', label: translate('Server'), panels: [panel('requests', 'Requests', 'readTimings', Requests)] },
+    { id: 'server', label: translate('Server'), split: true, panels: [
+      panel('requests', 'Requests', 'readTimings', Requests),
+      panel('logs', 'Logs', 'readServerLogs', ServerLogs),
+    ] },
     { id: 'database', label: translate('Database'), panels: [panel('queries', 'Queries', 'readTimings', Queries)] },
     // Timings alone are not an AI tab, so this one names the reads it is about.
-    { id: 'ai', label: translate('AI'), split: true, needs: ['readAiTotals', 'readAiRuns'], panels: [
+    { id: 'ai', label: translate('AI'), split: true, needs: ['readAiTotals', 'readAiRuns', 'readToolGaps'], panels: [
       panel('models', 'Models', 'readAiTotals', Models),
       panel('runs', 'Runs', 'readAiRuns', AiRuns),
       panel('tools', 'Tools', 'readTimings', Tools),
       panel('tokens', 'Tokens', 'readAiTotals', Tokens),
+      panel('gaps', 'Missing tools', 'readToolGaps', ToolGaps),
     ] },
     { id: 'outside', label: translate('Outside services'), panels: [panel('calls', 'Calls', 'readTimings', OutsideCalls)] },
     { id: 'jobs', label: translate('Jobs'), panels: [

@@ -1,6 +1,8 @@
 /** @file Durations grouped by name: server requests, database queries, calls to outside services and
  * the AI's tool calls. They differ only in the kind asked for and the words used. */
+import { useState } from 'react';
 import { timingColumns, type TimingWords } from './columns.js';
+import { NOTHING_MATCHES, Search } from './filters.js';
 import { columnContext, timeQuery, type Context, type ListText } from './row-list.js';
 import { TimingList } from './timing-examples.js';
 import { useRead, type ReadHooked } from './use-read.js';
@@ -9,8 +11,13 @@ import { useRead, type ReadHooked } from './use-read.js';
 function timingPanel({ kind, words, text }: { kind: string; words: TimingWords; text: ListText }) {
   return function Timings(context: Context & ReadHooked) {
     const { useReadHook = useRead } = context;
-    const state = useReadHook(() => context.data.readTimings!({ ...timeQuery(context.scope), kinds: [kind] }), context.scope);
-    return <TimingList state={state} context={context} specs={timingColumns(columnContext(context), words)} text={text} />;
+    const [name, setName] = useState('');
+    const state = useReadHook(() => context.data.readTimings!(
+      { ...timeQuery(context.scope), kinds: [kind], ...(name === '' ? {} : { nameContains: name }) },
+    ), context.scope, name);
+    return <TimingList state={state} context={context} specs={timingColumns(columnContext(context), words)}
+      text={name === '' ? text : { ...text, empty: NOTHING_MATCHES }}
+      filters={<div className="jini-obs-filters"><Search label={context.slots.translate('Search by name')} search={setName} /></div>} />;
   };
 }
 
