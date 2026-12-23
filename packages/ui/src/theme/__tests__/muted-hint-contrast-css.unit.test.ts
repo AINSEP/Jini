@@ -11,3 +11,9 @@ describe('hint text contrast', () => {
     expect(css).toMatch(/\.jini-ui-info-tip-icon \{[^}]*color: var\(--jini-text-muted\)/);
   });
 });
+
+it('lets hosts override the select chevron without losing the inherited fallback', () => {
+  const css = readFileSync(path.resolve(__dirname, '../../styles/admin.css'), 'utf8');
+  const chevron = css.match(/\.jini-ui-select-trigger-chevron\s*\{([^}]*)\}/)?.[1];
+  expect(chevron).toContain('background-color: var(--jini-theme-control-chevron-color, currentColor);');
+});
