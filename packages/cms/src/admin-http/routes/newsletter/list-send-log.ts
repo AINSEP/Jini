@@ -31,11 +31,12 @@ export const newsletterListSendLogRoute = defineJsonRoute<{ id: string; query: R
     if (!campaign) rejectCampaignNotFound({ id: campaignId });
 
     const { limit, cursor } = parseListPageRequest({ value: input.query }, { defaultLimit: 100, maxLimit: 100 });
-    const after = cursor != null ? decodeListCursor({ cursor, shape: ["string"] }, { list: `newsletter-send-log:${campaignId}` }) : null;
+    const cursorList = { list: `newsletter-send-log:${campaignId}` };
+    const after = cursor != null ? decodeListCursor({ cursor, shape: ["string"] }, cursorList) : null;
     const afterId = after ? String(after[0]) : undefined;
     // One row past the limit only proves another page exists; pageFromOverfetch never returns it.
     const rows = await deps.newsletterSendRepo.listByCampaign({ workspaceId: deps.workspaceId, campaignId, afterId, limit: limit + 1 });
-    const page = pageFromOverfetch({ rows, limit, positionOf: (row) => [row.id] }, { list: `newsletter-send-log:${campaignId}` });
+    const page = pageFromOverfetch({ rows, limit, positionOf: (row) => [row.id] }, cursorList);
     return ok({ value: { data: [...page.items], nextCursor: page.nextCursor } });
   } }, { listPaging: true }),
 });

@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { resolve, dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { noopAiTraceSink, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import {
   createNoopObservabilityPort, type LocalTraceOpenOptions, type ObservabilityAdapter,

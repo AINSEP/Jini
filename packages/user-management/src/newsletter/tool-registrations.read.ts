@@ -136,7 +136,8 @@ export function createNewsletterListSendLogHandler({ deps }: { deps: NewsletterT
     { value: input },
     { defaultLimit: 100, maxLimit: 100 },
   );
-  const after = cursor != null ? decodeListCursor({ cursor, shape: ["string"] }, { list: `newsletter-send-log:${campaignId}` }) : null;
+  const cursorList = { list: `newsletter-send-log:${campaignId}` };
+  const after = cursor != null ? decodeListCursor({ cursor, shape: ["string"] }, cursorList) : null;
   const afterId = after ? String(after[0]) : undefined;
   // One extra row proves continuation.
   const rows = await deps.newsletterSendRepo.listByCampaign({
@@ -145,7 +146,7 @@ export function createNewsletterListSendLogHandler({ deps }: { deps: NewsletterT
     ...(afterId === undefined ? {} : { afterId }),
     limit: limit + 1,
   });
-  const page = pageFromOverfetch({ rows, limit, positionOf: (row) => [row.id] }, { list: `newsletter-send-log:${campaignId}` });
+  const page = pageFromOverfetch({ rows, limit, positionOf: (row) => [row.id] }, cursorList);
   const { items, ...continuation } = listPageForModel({
     page,
     toolId: "newsletter_list_send_log",

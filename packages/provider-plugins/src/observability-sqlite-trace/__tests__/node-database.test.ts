@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { expect, it, vi } from 'vitest';
 import * as traceLoader from '../load.js';
 import { enableTraceWal } from '../node-database.js';
+import { migrate } from '../schema.js';
 
 it('keeps the WAL setup failure when closing also fails', async () => {
   const wal = new Error('cannot set WAL mode');
@@ -86,6 +87,30 @@ it.each(['DELETE', 'WAL'])('defers schema validation to the provider in %s mode 
       original.close();
     }
   } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it('builds the lookup index inline for a new file and off thread for an existing populated file', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'trace-index-'));
+  const db = traceLoader.openSqliteTraceDatabase({ path: join(root, 'trace.sqlite') });
+  try {
+    const buildIndex = vi.spyOn(db, 'buildIndex');
+    const lookup = { sql: 'EXPLAIN QUERY PLAN SELECT span_id FROM spans WHERE trace_id = ?', params: ['trace'] };
+    await migrate({ db });
+    expect(buildIndex).not.toHaveBeenCalled();
+    expect(db.query(lookup)).toEqual([expect.objectContaining({ detail: expect.stringContaining('USING INDEX spans_by_trace_id') })]);
+
+    db.exec({ sql: 'DROP INDEX spans_by_trace_id' });
+    db.run({ sql: `INSERT INTO spans (app, scenario, "commit", span_id, trace_id, kind, name, started_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, params: ['a', 's', 'c', 'span', 'trace', 'operation', 'sample', 1] });
+    await migrate({ db });
+    expect(buildIndex).toHaveBeenCalledTimes(1);
+    expect(db.query(lookup)).toEqual([expect.objectContaining({ detail: expect.stringContaining('USING INDEX spans_by_trace_id') })]);
+    await migrate({ db });
+    expect(buildIndex).toHaveBeenCalledTimes(1);
+  } finally {
+    db.close();
     await rm(root, { recursive: true, force: true });
   }
 });

@@ -99,7 +99,7 @@ export class SqlNewsletterCampaignRepo implements NewsletterCampaignRepoPort {
         .limit(limit + 1)
         .execute();
     });
-    return pageFromOverfetch({ rows: rows.map(row => toCampaignRecord({ row, onUnreadableBody: this.onUnreadableBody }, { list: 'newsletter-campaigns' })), limit, positionOf: campaign => [campaign.id] });
+    return pageFromOverfetch({ rows: rows.map(row => toCampaignRecord({ row, onUnreadableBody: this.onUnreadableBody })), limit, positionOf: campaign => [campaign.id] }, { list: 'newsletter-campaigns' });
   }
 
   async saveCampaignRow(campaign: CampaignRecord): Promise<void> {

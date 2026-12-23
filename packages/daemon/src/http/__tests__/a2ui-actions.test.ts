@@ -87,6 +87,11 @@ test('routes render receipts and user answers to distinct exchanges', async () =
     expect(post(interactive.id, 'submit').status).toBe(202);
     expect(post(render.id, 'jini.surfaceMounted').status).toBe(202);
     await expect(render.receive({})).resolves.toMatchObject({ params: { message: { action: { name: 'jini.surfaceMounted' } } } });
+    const error = { code: 'VALIDATION_FAILED', surfaceId: render.id, path: '/components/0', message: 'Missing label' };
+    const refusal = answerA2uiAction({ deps, request: { headers: new Headers({ 'x-principal': 'p' }),
+      body: { exchangeId: render.id, message: { version: 'v1.0', error } } } });
+    expect(refusal.status).toBe(202);
+    await expect(render.receive({})).resolves.toMatchObject({ params: { message: { error } } });
     await expect(interactive.receive({})).resolves.toMatchObject({ params: { message: { action: { name: 'submit' } } } });
   } finally {
     interactive.close({});

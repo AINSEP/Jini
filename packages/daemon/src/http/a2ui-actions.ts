@@ -113,7 +113,7 @@ export function deliverA2uiAction(
   if (isRenderReceipt(message)) return store.deliver(delivery, { channel: RENDER_RECEIPT_ACTION });
   const result = store.deliver(delivery, { channel: 'a2ui' });
   // Older renderers already send surface-scoped validation errors on this endpoint.
-  if (!result.ok && 'error' in message && 'surfaceId' in message.error) {
+  if (!result.ok && result.reason === 'binding-mismatch' && 'error' in message && 'surfaceId' in message.error) {
     return store.deliver(delivery, { channel: RENDER_RECEIPT_ACTION });
   }
   return result;
