@@ -248,6 +248,8 @@ export interface AdminMediaDto {
    * fabricated guess.
    */
   publicUrl: string | null;
+  /** Editable WebVTT reference, present on video records served by a captions-aware host. */
+  captions?: { assetId: string; srclang: string; label?: string | null | undefined } | null;
   /** Confirmed video codec of the current source bytes; omitted when unknown or not a video. */
   videoCodec?: VideoCodec;
 }

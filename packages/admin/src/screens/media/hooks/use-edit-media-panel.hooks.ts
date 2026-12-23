@@ -99,7 +99,7 @@ export function withDescriptionPatch(
 }
 
 /** The fields edited through the shared draft; `description` is tracked separately so an untouched one never reaches the patch. */
-type MediaDraft = Required<Omit<MediaMetadataPatch, "description">>;
+type MediaDraft = Required<Omit<MediaMetadataPatch, "description" | "captions" | "expectedVersion">>;
 
 /** The shared draft seeded from the stored item (everything but `description`, which is tracked apart). @complexity O(1). */
 function initialMediaDraft({ item }: { item: AdminMedia }, _optional: Record<string, never> = {}): MediaDraft {
@@ -118,6 +118,12 @@ function initialMediaDraft({ item }: { item: AdminMedia }, _optional: Record<str
 
 export interface EditMediaPanelController {
   draft: MediaDraft;
+  captionTrack?: {
+    value: AdminMedia["captions"];
+    setValue: (value: AdminMedia["captions"]) => void;
+    choices: readonly AdminMedia[];
+    failed: boolean;
+  };
   /** The description as shown in the field: the stored text, or "" when never described. */
   description: string;
   setDescription: (value: string) => void;
@@ -191,12 +197,17 @@ async function copyText({ text, setCopied, deps }: {
   }
 }
 
-  async function save({ baselineRef, draft, editedDescription, onCancel, onSaved, saveMutation, item }: {
-    baselineRef: RefObject<AdminMedia>; draft: MediaDraft; editedDescription: string | undefined;
+  async function save({ baselineRef, draft, editedCaptions, editedDescription, onCancel, onSaved, saveMutation, item }: {
+    baselineRef: RefObject<AdminMedia>; draft: MediaDraft; editedCaptions: AdminMedia["captions"]; editedDescription: string | undefined;
     onCancel: () => void; onSaved: () => void; item: AdminMedia;
     saveMutation: MutationResult<{ target: { id: string }; patch: MediaMetadataPatch }, { media: AdminMedia }>;
   }, _optional = {}) {
     const patch = withDescriptionPatch({ patch: diffMediaMetadata({ item: baselineRef.current, draft }), stored: baselineRef.current.description, edited: editedDescription });
+    // Guard caption edits with the version that seeded the draft. Ordinary metadata retains its merge behavior.
+    if (editedCaptions !== undefined) {
+      patch.captions = editedCaptions;
+      patch.expectedVersion = baselineRef.current.version;
+    }
     if (Object.keys(patch).length === 0) {
       onCancel();
       return;
@@ -218,6 +229,18 @@ export function useEditMediaPanel({ hooks, deps, ...props }: EditMediaPanelHookP
   const baselineRef = useRef<AdminMedia>(item);
   // `undefined` until the operator types, so an untouched field never reaches the patch.
   const [editedDescription, setEditedDescription] = useState<string | undefined>(undefined);
+  const [editedCaptions, setEditedCaptions] = useState<AdminMedia["captions"]>();
+  const supportsCaptions = baselineRef.current.captions !== undefined;
+  const captionFiles = hooks.useFetchQuery({
+    key: ["media", "caption-files"],
+    fetch: async () => (await port.listMedia()).media.filter(asset => asset.status === "active" && asset.contentType === "text/vtt" && asset.kind !== "document"),
+  }, { enabled: supportsCaptions });
+  const captionTrack = supportsCaptions ? {
+    value: editedCaptions === undefined ? baselineRef.current.captions : editedCaptions,
+    setValue: setEditedCaptions,
+    choices: captionFiles.data ?? [],
+    failed: Boolean(captionFiles.error),
+  } : undefined;
   const saveMutation = hooks.useFetchMutation({
     run: ({ input }: { input: { target: { id: string }; patch: MediaMetadataPatch } }) => port.updateMedia(input.target, input.patch),
   }, {
@@ -248,6 +271,7 @@ export function useEditMediaPanel({ hooks, deps, ...props }: EditMediaPanelHookP
   const createdByLabel = mediaCreatedByLabel({ item, unknownLabel: deps.translate({ locale: locale, key: "Unknown" }) }, { userNames });
   return {
     draft,
+    ...(captionTrack ? { captionTrack } : {}),
     setTitle: value => updateDraft({ field: "title", value: value, setDraft }), setSlug: value => updateDraft({ field: "slug", value: value, setDraft }),
     setAlt: value => updateDraft({ field: "alt", value: value, setDraft }), setCaption: value => updateDraft({ field: "caption", value: value, setDraft }), setCredit: value => updateDraft({ field: "credit", value: value, setDraft }),
     description: editedDescription ?? baselineRef.current.description ?? "", setDescription: setEditedDescription,
@@ -256,7 +280,7 @@ export function useEditMediaPanel({ hooks, deps, ...props }: EditMediaPanelHookP
     htmlAttributesError, saving: saveMutation.status === "pending", error, hashCopied, urlCopied, embedCopied, publicUrl, embedSnippet,
     copyHash: () => copyText({ text: item.sha256, setCopied: setHashCopied, deps }), copyUrl: () => copyText({ text: publicUrl, setCopied: setUrlCopied, deps }),
     copyEmbedCode: () => copyText({ text: embedSnippet, setCopied: setEmbedCopied, deps }), createdByLabel,
-    save: () => save({ baselineRef, draft, editedDescription, onCancel, onSaved, saveMutation, item }),
+    save: () => save({ baselineRef, draft, editedCaptions, editedDescription, onCancel, onSaved, saveMutation, item }),
   };
 }
 
