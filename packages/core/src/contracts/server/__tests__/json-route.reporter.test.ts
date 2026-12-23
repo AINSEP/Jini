@@ -58,9 +58,13 @@ function harness(options: HarnessOptions = {}) {
     return { code: 'INTERNAL_ERROR', message, requestId: 'req-legacy' };
   };
   let handled = 0;
-  const mount = (spec: Partial<Spec> = {}, { withErrors = true }: { withErrors?: boolean } = {}) => {
+  const mount = (spec: Partial<Spec> = {}, { withErrors = true, ownsReturnedIncident }: {
+    withErrors?: boolean; ownsReturnedIncident?: NonNullable<RouteHostContext['ownsReturnedIncident']>;
+  } = {}) => {
     const app = createInMemoryServer();
-    const host: RouteHostContext = { originPolicy, onInternalError, ...(withErrors ? { errors } : {}) };
+    const host: RouteHostContext = { originPolicy, onInternalError, ...(withErrors ? { errors } : {}),
+      ...(ownsReturnedIncident ? { ownsReturnedIncident } : {}),
+    };
     const handle = spec.handle ?? (({ input }) => ok({ value: input }));
     app.server.route(jsonRoute({ deps: null, reportInternalError, spec: {
       method: 'post', path: '/r', parse: ({ body }) => ok({ value: body }), ...spec,
@@ -126,6 +130,17 @@ describe('jsonRoute reporter mode', () => {
     expect([response.status, (await errorOf(response)).requestId]).toEqual([502, IDS[0]]);
     expect(h.ends).toEqual([verdict('failed', true, 502)]);
     expect(h.calls).toEqual({ describe: 0, record: 1 });
+  });
+
+  it('respects host-owned receipts on explicit failure replies', async () => {
+    const h = harness();
+    const error = { code: 'UPSTREAM_UNAVAILABLE', message: 'Unavailable.', requestId: IDS[0]! };
+    const response = await h.mount({
+      handle: () => ok({ value: routeReply({ status: 502, body: { error } }) }),
+    }, { ownsReturnedIncident: ({ error: returned }) => returned === error }).fetch(post({}));
+    expect(await errorOf(response)).toEqual(error);
+    expect(h.ends).toEqual([verdict('failed', true, 502)]);
+    expect(h.calls).toEqual({ describe: 0, record: 0 });
   });
 
   it('a returned refusal ends the operation as refused with no report', async () => {

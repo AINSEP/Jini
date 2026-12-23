@@ -519,17 +519,21 @@ function finalAnswer<I, O, D, C>({ spec, result, request }: { readonly spec: Jso
   return tag({ response: jsonResponse({ status: spec.successStatus ?? 200, body: result.value }), verdict: COMPLETED });
 }
 
-function replyBodyOutcome(body: unknown): RouteOutcome | undefined {
+function replyBodyOutcome(body: unknown, host: RouteHostContext | undefined): RouteOutcome | undefined {
   if (typeof body !== 'object' || body === null) return undefined;
   const outcome = routeErrorOutcome({ answer: body });
   if (outcome || !('error' in body) || typeof body.error !== 'object' || body.error === null) return outcome;
-  return routeErrorOutcome({ answer: body.error });
+  const error = body.error;
+  if ('code' in error && typeof error.code === 'string' && 'message' in error && typeof error.message === 'string') {
+    if (host?.ownsReturnedIncident?.({ error: error as ServerApiError })) return 'incident';
+  }
+  return routeErrorOutcome({ answer: error });
 }
 
 function explicitReplyVerdict({ reply, host }: { reply: RouteReply; host: RouteHostContext | undefined }): OperationVerdict {
   const { status, body } = reply;
   if (status < 400) return COMPLETED;
-  const outcome = routeErrorOutcome({ answer: reply }) ?? replyBodyOutcome(body);
+  const outcome = routeErrorOutcome({ answer: reply }) ?? replyBodyOutcome(body, host);
   if (status < 500 || outcome === 'refused') return REFUSED;
   const reporter = host?.errors?.reporter;
   // A receipt belongs to the producer. Any synthetic record carries only the response status.
