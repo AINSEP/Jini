@@ -1,4 +1,4 @@
-import type { ComponentType } from "react";
+import { useState, type ComponentType } from "react";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import { I18nProvider, SettingsDialogShell, type AdminKitValues, type SettingsDialogTab } from "../../react/kit.js";
 
@@ -9,7 +9,11 @@ import { RecentErrorsPanel, type RecentErrorItemHook, type RecentServerErrorsHoo
 import { ToolGapsPanel, type ToolGapsRead } from "./tool-gaps-panel.js";
 import { QueriesPanel, type QueryCachePanel } from "./queries-panel.js";
 import { SpeedPanel } from "./speed-panel.js";
-import type { SpeedReader } from "./hooks/use-speed.hooks.js";
+import { LaunchesPanel } from "./launches-panel.js";
+import { TraceOverview } from "./trace-overview.js";
+import { TraceScopeBar } from "./trace-scope-bar.js";
+import { INITIAL_SCOPE, TIMING_TABS, type TraceScope } from "./speed-rules.js";
+import type { TracePort } from "./trace-port.js";
 
 import { type Translate } from '@jini-ai/core/text';
 const OTEL_DOCS_URL = "https://opentelemetry.io/docs/";
@@ -151,7 +155,7 @@ function OverviewPanel({ controller, productName }: { controller: ObservabilityS
 }
 
 /**
- * Providers tab: an honest not-yet-built state, explicitly modeled on `AgentPlugins.tsx`'s own
+ * Providers: an honest not-yet-built note under the Overview, modeled on `AgentPlugins.tsx`'s own
  * `MarketplacePanel` (same designed-empty-state tone, same reasoning) — see that component's own
  * header for why a plain "not built yet" beats a functional-looking form that does nothing.
  *
@@ -160,7 +164,7 @@ function OverviewPanel({ controller, productName }: { controller: ObservabilityS
  * 2026-09-09: "let's set that up with another subagent"). Building the appearance of
  * that feature here would be worse than stating plainly that it isn't built.
  */
-function ProvidersPanel({ t, productName }: { t: Translate; productName: string }) {
+function ProvidersNote({ t, productName }: { t: Translate; productName: string }) {
   return (
     <section className="jini-settings-section" aria-label={t("Observability Providers")}>
       <div className="jini-observability-providers-empty" role="note">
@@ -169,7 +173,6 @@ function ProvidersPanel({ t, productName }: { t: Translate; productName: string 
         </span>
         <h3>{t("No provider connected yet")}</h3>
         <p>{withProduct({ text: t("Monitoring integrations are planned. {product} does not fetch, configure, or send data to any provider yet."), productName })}</p>
-        <p className="jini-field-hint">{t("Until then, the Overview tab reports whether OpenTelemetry itself is on or off.")}</p>
       </div>
     </section>
   );
@@ -230,10 +233,12 @@ export interface ObservabilityProps {
   QueriesPanelComponent?: ComponentType<{ readOnly: boolean; t: Translate }>;
   /** The host-bound tool-gap read. */
   readToolGaps: ToolGapsRead;
-  /** The host-bound duration reads; the Speed tab is shown only when the host supplies them. */
-  readSpeed?: SpeedReader | undefined;
+  /** The host-bound trace reads; the timing tabs are shown only when the host supplies them. */
+  readSpeed?: TracePort | undefined;
   /** The host's own tabs, placed among the built-in ones. */
   extraTabs?: readonly ObservabilityExtraTab[] | undefined;
+  /** Ids of built-in tabs to leave out. A host tab may then reuse such an id. */
+  hiddenTabs?: readonly string[] | undefined;
   useAdminThemeBoundaryHook: ObservabilityThemeBoundaryHook;
   useObservabilityTabHook: ObservabilityTabHook;
   /** The host's admin-kit values read (its `useAdminKitValues`). */
@@ -242,52 +247,103 @@ export interface ObservabilityProps {
   layoutClassNames: ObservabilityLayoutClassNames;
 }
 
-/** Adds the host's tabs in order. A tab that repeats an id already listed is left out, so `?tab=` stays unambiguous. */
-function withExtraTabs({ tabs, extraTabs }: { tabs: readonly SettingsDialogTab[]; extraTabs: readonly ObservabilityExtraTab[] }): SettingsDialogTab[] {
+/**
+ * Adds the host's tabs in order and drops the hidden built-ins. A tab that repeats a shown id is
+ * left out, so `?tab=` stays unambiguous. Hidden tabs stay in place until the end so that a host
+ * tab can still be put in front of one.
+ */
+function arrangeTabs({ tabs, extraTabs, hiddenTabs }: {
+  tabs: readonly SettingsDialogTab[]; extraTabs: readonly ObservabilityExtraTab[]; hiddenTabs: readonly string[];
+}): SettingsDialogTab[] {
+  const hidden = new Set(tabs.filter((tab) => hiddenTabs.includes(tab.id)));
   const result = [...tabs];
   for (const { before, ...tab } of extraTabs) {
-    if (result.some((existing) => existing.id === tab.id)) continue;
+    if (result.some((existing) => existing.id === tab.id && !hidden.has(existing))) continue;
     const at = result.findIndex((existing) => existing.id === before);
     result.splice(at < 0 ? result.length : at, 0, tab);
   }
-  return result;
+  return result.filter((tab) => !hidden.has(tab));
 }
 
-/** The Speed tab, present only when the host binds the duration reads. */
-function speedTabs({ readSpeed, t, locale }: { readSpeed: SpeedReader | undefined; t: Translate; locale: string | undefined }): SettingsDialogTab[] {
-  if (!readSpeed) return [];
-  return [{
-    id: 'speed', label: t('Speed'), icon: <GaugeIcon />,
-    title: t('Observability'), subtitle: t('What is slow, slowest first.'),
-    panel: <SpeedPanel t={t} read={readSpeed} locale={locale} />,
-  }];
+/** Tab ids earlier versions of this screen used, so saved links still open the right place. */
+const RENAMED_TABS: ReadonlyMap<string, string> = new Map([
+  ["recent-errors", "errors"], ["tool-gaps", "ai"], ["queries", "database"], ["speed", "server"], ["providers", "overview"],
+]);
+
+function currentTabId({ tabId, tabs }: { tabId: string | null | undefined; tabs: readonly SettingsDialogTab[] }): string | null | undefined {
+  if (!tabId || tabs.some((tab) => tab.id === tabId)) return tabId;
+  return RENAMED_TABS.get(tabId) ?? tabId;
 }
 
-/** The owner-only Queries tab, present only when the host's visibility hook allows it. */
-function queriesTabs({ queriesTab, t, QueryCachePanel, QueriesPanelComponent }: {
-  queriesTab: QueriesTabController; t: Translate; QueryCachePanel: QueryCachePanel;
-  QueriesPanelComponent: ObservabilityProps["QueriesPanelComponent"];
-}, _optional: Record<string, never> = {}): SettingsDialogTab[] {
-  if (!queriesTab.visible) return [];
-  return [{
-    id: "queries",
-    label: t("Queries"),
-    icon: <QueriesIcon />,
-    title: t("Observability"),
-    subtitle: t("The live data cache for this admin session."),
-    panel: QueriesPanelComponent
-      ? <QueriesPanelComponent readOnly={queriesTab.readOnly} t={t} />
-      : <QueriesPanel readOnly={queriesTab.readOnly} t={t} Panel={QueryCachePanel} />,
-  }];
+interface TabContext {
+  props: ObservabilityProps;
+  controller: ObservabilityStatusController;
+  queriesTab: QueriesTabController;
+  scope: TraceScope;
+}
+
+/** One tab; its sections are stacked in the order given. */
+function screenTab({ id, label, subtitle, icon, t }: {
+  id: string; label: string; subtitle: string; icon: SettingsDialogTab["icon"]; t: Translate;
+}, panel: SettingsDialogTab["panel"]): SettingsDialogTab {
+  return { id, label: t(label), icon, title: t("Observability"), subtitle: t(subtitle), panel };
+}
+
+function overviewTab({ props, controller, scope }: TabContext): SettingsDialogTab {
+  const { t, locale } = controller;
+  return screenTab({ id: "overview", label: "Overview", subtitle: "What OpenTelemetry is, and whether it's on right now.", icon: <PulseIcon />, t }, <>
+    {props.readSpeed ? <TraceOverview t={t} locale={locale} read={props.readSpeed} scope={scope} /> : null}
+    <OverviewPanel controller={controller} productName={props.productName} />
+    <ProvidersNote t={t} productName={props.productName} />
+  </>);
+}
+
+/** The owner-only live cache, shown only when the host's visibility hook allows it. */
+function queriesSection({ props, controller, queriesTab }: TabContext) {
+  if (!queriesTab.visible) return null;
+  const { QueriesPanelComponent, QueryCachePanel } = props;
+  const { t } = controller;
+  return QueriesPanelComponent
+    ? <QueriesPanelComponent readOnly={queriesTab.readOnly} t={t} />
+    : <QueriesPanel readOnly={queriesTab.readOnly} t={t} Panel={QueryCachePanel} />;
+}
+
+/** What a tab shows besides its timing table. */
+function extraSection({ id, context }: { id: string; context: TabContext }) {
+  const { props, controller } = context;
+  if (id === "database") return queriesSection(context);
+  if (id === "ai") return <ToolGapsPanel t={controller.t} read={props.readToolGaps} locale={controller.locale} />;
+  return null;
+}
+
+/** The timing tabs. Database and AI also stand without trace reads, for what else they hold. */
+function timingTabs(context: TabContext): SettingsDialogTab[] {
+  const { props, controller, scope } = context;
+  const { t, locale } = controller;
+  const read = props.readSpeed;
+  return TIMING_TABS.flatMap(({ id, label, subtitle, kinds }) => {
+    const extra = extraSection({ id, context });
+    if (!read && !extra) return [];
+    const table = read ? <SpeedPanel t={t} label={label} read={read} kinds={kinds} scope={scope} locale={locale} /> : null;
+    const icon = id === "database" ? <QueriesIcon /> : <GaugeIcon />;
+    return [screenTab({ id, label, subtitle, icon, t }, <>{table}{extra}</>)];
+  });
+}
+
+function errorsTab({ props, controller, scope }: TabContext): SettingsDialogTab {
+  const { t, locale } = controller;
+  const readLaunches = props.readSpeed?.readLaunches;
+  return screenTab({ id: "errors", label: "Errors and crashes", subtitle: "How each launch ended, and the newest errors the server logged.", icon: <AlertIcon />, t }, <>
+    {readLaunches ? <LaunchesPanel t={t} locale={locale} read={readLaunches} scope={scope} /> : null}
+    <RecentErrorsPanel useRecentServerErrorsHook={props.useRecentServerErrorsHook} useRecentErrorItemHook={props.useRecentErrorItemHook} />
+  </>);
 }
 
 /**
- * Operations > Observability. A `SettingsDialogShell`-shaped page with three tabs: Overview (real,
- * API-backed OpenTelemetry status), Recent errors (captured server error lines, gap A-04) and
- * Providers (an honest not-yet-built placeholder) — see
- * `development/todos.md`'s "Observability admin page" entry (owner, 2026-09-09) for the scope this
- * first pass deliberately stops at. The owner-only Queries tab (2026-10-09) adds live
- * in-process cache tooling only for a TanStack host, loaded when that tab opens.
+ * Operations > Observability. A `SettingsDialogShell`-shaped page: Overview, one tab of timings for
+ * each kind of work (pages, server requests, database, AI, outside services, background jobs) and
+ * Errors and crashes. The filters above the tabs apply to all of them. Hosts can hide tabs and add
+ * their own.
  *
  * Header structure (2026-09-13, owner report: the title "needs to be more to the top left...
  * should look more like Secrets as far as the spacing" — screenshots `12-observability-header.png`
@@ -311,49 +367,18 @@ function queriesTabs({ queriesTab, t, QueryCachePanel, QueriesPanelComponent }: 
  */
 export function Observability(props: ObservabilityProps) {
   // Host hooks are required props, called through `props` (never imported or defaulted).
-  const { tabId, productName, useRecentServerErrorsHook, useRecentErrorItemHook, QueryCachePanel, QueriesPanelComponent, readToolGaps } = props;
   const themeBoundary = props.useAdminThemeBoundaryHook({}, {});
   const { SETTINGS_DIALOG_DICTIONARIES } = props.useAdminKitValuesHook({}, {});
   const controller = props.useObservabilityStatusHook();
   const queriesTab = props.useQueriesTabHook();
+  const [scope, setScope] = useState(INITIAL_SCOPE);
   const { t, locale } = controller;
 
-  const builtInTabs: SettingsDialogTab[] = [
-    {
-      id: "overview",
-      label: t("Overview"),
-      icon: <PulseIcon />,
-      title: t("Observability"),
-      subtitle: t("What OpenTelemetry is, and whether it's on right now."),
-      panel: <OverviewPanel controller={controller} productName={productName} />,
-    },
-    {
-      id: "recent-errors",
-      label: t("Recent errors"),
-      icon: <AlertIcon />,
-      title: t("Observability"),
-      subtitle: t("The newest errors this site's server logged."),
-      panel: <RecentErrorsPanel useRecentServerErrorsHook={useRecentServerErrorsHook} useRecentErrorItemHook={useRecentErrorItemHook} />,
-    },
-    {
-      id: "providers",
-      label: t("Providers"),
-      icon: <GaugeIcon />,
-      title: t("Observability"),
-      subtitle: t("Where a monitoring connection will live."),
-      panel: <ProvidersPanel t={t} productName={productName} />,
-    },
-    {
-      id: 'tool-gaps', label: t('Tool gaps'), icon: <AlertIcon />,
-      title: t('Observability'), subtitle: t('Native CLI fallbacks recorded for the owner.'),
-      panel: <ToolGapsPanel t={t} read={readToolGaps} locale={locale} />,
-    },
-    ...speedTabs({ readSpeed: props.readSpeed, t, locale }),
-    ...queriesTabs({ queriesTab, t, QueryCachePanel, QueriesPanelComponent }),
-  ];
-  const tabs = withExtraTabs({ tabs: builtInTabs, extraTabs: props.extraTabs ?? [] });
+  const context: TabContext = { props, controller, queriesTab, scope };
+  const builtInTabs = [overviewTab(context), ...timingTabs(context), errorsTab(context)];
+  const tabs = arrangeTabs({ tabs: builtInTabs, extraTabs: props.extraTabs ?? [], hiddenTabs: props.hiddenTabs ?? [] });
 
-  const { activeTabId, onTabChange, subtitle } = props.useObservabilityTabHook({ tabs, tabId });
+  const { activeTabId, onTabChange, subtitle } = props.useObservabilityTabHook({ tabs, tabId: currentTabId({ tabId: props.tabId, tabs }) });
   const layout = props.layoutClassNames;
   return (
     <div className={`${layout.page} jini-observability-page`}>
@@ -375,6 +400,7 @@ export function Observability(props: ObservabilityProps) {
       <I18nProvider initialLocale={locale} dictionaries={SETTINGS_DIALOG_DICTIONARIES} fallbackLocale="en" syncDocumentAttributes={false}>
         {/* Classic keeps its unverified-dark light pin; Glass follows the document scheme. */}
         <div className={`${layout.section} jini-observability-section`} {...themeBoundary}>
+          {props.readSpeed ? <TraceScopeBar t={t} read={props.readSpeed} scope={scope} onScope={setScope} /> : null}
           <SettingsDialogShell
             tabs={tabs}
             {...(activeTabId === undefined ? {} : { activeTabId })}

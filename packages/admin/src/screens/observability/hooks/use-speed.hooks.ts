@@ -1,41 +1,40 @@
 import { useState } from 'react';
 
-import type { TraceTimingsReader, TraceTimingsReport } from '@jini-ai/core/contracts/observability';
+import type { TraceTimingsReport } from '@jini-ai/core/contracts/observability';
 
 import { useFetchQuery } from '../../../react/kit.js';
-import { speedSince, type SpeedWindow } from '../speed-rules.js';
+import { nextSort, scopeKey, scopeQuery, speedErrorText, type TimingColumn, type TimingSortState, type TraceScope } from '../speed-rules.js';
+import type { TracePort } from '../trace-port.js';
 
 /** `recording: false` is how the timing routes say no trace store is wired; a reader may omit it. */
-type SpeedReport = TraceTimingsReport & { recording?: boolean };
+export type SpeedReport = TraceTimingsReport & { recording?: boolean };
 
-// The store's largest report, because the kind filter is applied here.
+// The store's largest report, because sorting and the kind filter are applied here.
 const MAX_GROUPS = 500;
 
-/** The reads the Speed tab needs; any `TraceTimingsReader` satisfies it. */
-export type SpeedReader = Pick<TraceTimingsReader, 'readTimings' | 'readExamples'>;
+type QueryOptions = { useFetchQueryHook?: typeof useFetchQuery; now?: () => number };
 
 /** One row of the report: the pair that identifies a group. */
 export interface SpeedGroup { kind: string; name: string }
 
-/**
- * The Speed tab's filters, report and open row. The kind filter is applied here, not by the read,
- * so choosing one does not shrink the list of kinds to choose from.
- */
+/** One tab's report, its sort order, kind filter and open row. */
 export function useSpeed(
-  { read }: { read: SpeedReader },
-  { useFetchQueryHook = useFetchQuery, now = Date.now }: { useFetchQueryHook?: typeof useFetchQuery; now?: () => number } = {},
+  { read, kinds, scope }: { read: TracePort; kinds: readonly string[]; scope: TraceScope },
+  { useFetchQueryHook = useFetchQuery, now = Date.now }: QueryOptions = {},
 ) {
-  const [window, setWindow] = useState<SpeedWindow>('day');
+  const [sort, setSort] = useState<TimingSortState>({ column: 'p95Ms', descending: true });
   const [kind, setKind] = useState('');
   const [open, setOpen] = useState<SpeedGroup | null>(null);
-  const query = useFetchQueryHook({ key: ['observability', 'speed', window], fetch: (): Promise<SpeedReport> => read.readTimings({ ...speedSince({ window, now: now() }), sort: 'p95', limit: MAX_GROUPS }) }, { staleTime: 0 });
+  const query = useFetchQueryHook({
+    key: ['observability', 'speed', kinds.join(','), ...scopeKey({ scope })],
+    fetch: (): Promise<SpeedReport> => read.readTimings({ ...scopeQuery({ scope, now: now() }), kinds, sort: 'p95', limit: MAX_GROUPS }),
+  }, { staleTime: 0 });
   const all = query.data?.rows ?? [];
   return {
-    window,
-    setWindow,
+    sort,
+    sortBy: (column: TimingColumn) => setSort(nextSort({ sort, column })),
     kind,
     setKind,
-    kinds: [...new Set([...all.map((row) => row.kind), ...(kind ? [kind] : [])])].sort(),
     rows: kind ? all.filter((row) => row.kind === kind) : all,
     open,
     toggle: (group: SpeedGroup) => setOpen(open?.kind === group.kind && open.name === group.name ? null : { kind: group.kind, name: group.name }),
@@ -45,11 +44,57 @@ export function useSpeed(
 
 /** The slowest recorded examples of one group, read when its row is opened. */
 export function useSlowestExamples(
-  { read, group, window }: { read: SpeedReader; group: SpeedGroup; window: SpeedWindow },
-  { useFetchQueryHook = useFetchQuery, now = Date.now }: { useFetchQueryHook?: typeof useFetchQuery; now?: () => number } = {},
+  { read, group, scope }: { read: TracePort; group: SpeedGroup; scope: TraceScope },
+  { useFetchQueryHook = useFetchQuery, now = Date.now }: QueryOptions = {},
 ) {
-  return useFetchQueryHook(
-    { key: ['observability', 'speed', 'slowest', window, group.kind, group.name], fetch: () => read.readExamples({ ...group, ...speedSince({ window, now: now() }) }) },
-    { staleTime: 0 },
-  );
+  return useFetchQueryHook({
+    key: ['observability', 'speed', 'slowest', group.kind, group.name, ...scopeKey({ scope })],
+    fetch: () => read.readExamples({ ...group, ...scopeQuery({ scope, now: now() }) }),
+  }, { staleTime: 0 });
+}
+
+/** The steps of one example's trace. */
+export function useTraceSteps(
+  { read, traceId }: { read: NonNullable<TracePort['readTraceSpans']>; traceId: string },
+  { useFetchQueryHook = useFetchQuery }: QueryOptions = {},
+) {
+  return useFetchQueryHook({ key: ['observability', 'spans', traceId], fetch: () => read({ traceId }) }, { staleTime: 0 });
+}
+
+/** The launches inside the scope, newest first. */
+export function useLaunches(
+  { read, scope }: { read: NonNullable<TracePort['readLaunches']>; scope: TraceScope },
+  { useFetchQueryHook = useFetchQuery, now = Date.now }: QueryOptions = {},
+) {
+  return useFetchQueryHook({
+    key: ['observability', 'launches', ...scopeKey({ scope })],
+    fetch: () => read(scopeQuery({ scope, now: now() })),
+  }, { staleTime: 0 });
+}
+
+/** The Clear button's dialog: whether it is open, under way, failed or done. */
+export function useClearTrace({ clear, onCleared }: { clear: NonNullable<TracePort['clearTrace']>; onCleared: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  const [cleared, setCleared] = useState(false);
+  const confirm = async () => {
+    setPending(true);
+    setError('');
+    try {
+      await clear();
+      setOpen(false);
+      setCleared(true);
+      onCleared();
+    } catch (cause) {
+      setError(speedErrorText({ error: cause instanceof Error ? cause : new Error(String(cause)) }));
+    } finally {
+      setPending(false);
+    }
+  };
+  return {
+    open, pending, error, cleared, confirm,
+    show: () => { setError(''); setCleared(false); setOpen(true); },
+    hide: () => setOpen(false),
+  };
 }

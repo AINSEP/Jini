@@ -201,3 +201,36 @@
   padding-inline-start: 20px;
   line-height: 1.7;
 }
+
+.jini-observability-speed-sort {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.jini-observability-steps {
+  margin: 6px 0 0;
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+.jini-observability-overview-kinds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: var(--jini-space-2);
+}
+
+.jini-observability-overview-kinds :is(ul, li) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+/* The expanded examples sit in a no-wrap table; let their text wrap on narrow screens. */
+.jini-observability-speed-table td[colspan] {
+  white-space: normal;
+}
