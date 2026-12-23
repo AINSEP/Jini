@@ -91,7 +91,8 @@ export interface BatchResult {
  */
 export function batchOutcomeFor({ output }: { output: unknown }, _options = {}): BatchResult['outcome'] | undefined {
   if (!isPlainObject(output) || output.batch !== true || !Array.isArray(output.results) || output.results.length === 0) return undefined;
-  const failed = output.results.filter(item => isPlainObject(item) && item.ok === false).length;
+  // An older envelope returned a declined item as `ok: true`; the refusal in its result still counts.
+  const failed = output.results.filter(item => isPlainObject(item) && (item.ok === false || isDeclinedResult(item.result))).length;
   return outcomeFor({ failed, total: output.results.length });
 }
 
