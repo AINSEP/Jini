@@ -265,7 +265,7 @@ export function ChatPane({ useAgentHandleHook = useAgentHandle, useTHook = useT,
       executionMode={p.executionMode} apiModeAvailable={p.apiModeAvailable} {...definedProps({ source: {
         onExecutionModeChange: p.onExecutionModeChange, byokRuntime: p.byokRuntime, onByokModelChange: p.onByokModelChange,
         onByokReasoningChange: p.onByokReasoningChange, nativeToolPolicy: p.nativeToolPolicy,
-        modelMenuFooter: p.runtimeModelMenuFooter,
+        modelMenuFooter: p.runtimeModelMenuFooter, effortMenuFooter: p.runtimeEffortMenuFooter,
       } })} />
   ) }, { leadingAccessory: p.leadingAccessory });
   return <ChatPaneLayout p={p} pane={pane} surface={surface} runtimeView={runtimeView} base={base} unavailable={unavailable}

@@ -455,6 +455,8 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   runtimePickerPlacement?: RuntimePickerPlacement;
   /** Passed to the runtime picker as `modelMenuFooter`. */
   runtimeModelMenuFooter?: ReactNode;
+  /** Passed to the runtime picker as `effortMenuFooter`. */
+  runtimeEffortMenuFooter?: ReactNode;
   /**
    * `footerAccessories` AND `leadingAccessories` are both excluded here for the same reason:
    * `ChatPane` itself always owns both ends of the composer's slot row. The footer is always the
@@ -512,4 +514,6 @@ export interface AgentRuntimePickerProps {
   agentIconBasePath?: string;
   /** A host control shown under the model choices in the composer bar's model menu. */
   modelMenuFooter?: ReactNode;
+  /** A host control shown under the levels in the reasoning-effort menu. */
+  effortMenuFooter?: ReactNode;
 }

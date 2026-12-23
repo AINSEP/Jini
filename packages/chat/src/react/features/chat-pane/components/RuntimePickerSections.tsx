@@ -234,6 +234,7 @@ interface RuntimeBarMenusProps {
   modelLabel: string;
   t: (key: string) => string;
   modelMenuFooter: ReactNode;
+  effortMenuFooter: ReactNode;
 }
 
 /**
@@ -243,7 +244,7 @@ interface RuntimeBarMenusProps {
  * selection, so nothing else changed. Either one renders nothing when the agent publishes no
  * choices for it, rather than an empty menu.
  */
-export function RuntimeBarMenus({ base, selectedAgent, value, onChange, modelLabel, t, modelMenuFooter }: RuntimeBarMenusProps): ReactNode {
+export function RuntimeBarMenus({ base, selectedAgent, value, onChange, modelLabel, t, modelMenuFooter, effortMenuFooter }: RuntimeBarMenusProps): ReactNode {
   if (!selectedAgent) return null;
   // Raw catalog ids (an offline fallback list's rows) read as friendly names in the bar and its list.
   const models = concreteModelOptions(selectedAgent).map((row) => ({ ...row, label: friendlyModelLabel({ label: row.label }) }));
@@ -266,7 +267,7 @@ export function RuntimeBarMenus({ base, selectedAgent, value, onChange, modelLab
           }) : { agentId: value.agentId, model })}
         />
       ) : null}
-      <RuntimeEffortMenu base={base} value={value.reasoning} options={efforts} defaultValue={defaultEffort} t={t}
+      <RuntimeEffortMenu base={base} value={value.reasoning} options={efforts} defaultValue={defaultEffort} t={t} footer={effortMenuFooter}
         onSelect={(reasoning) => onChange({
           agentId: value.agentId,
           ...(value.model ? { model: value.model } : {}),
@@ -286,6 +287,7 @@ interface RuntimeEffortMenuProps {
   useDefaultLabel?: boolean;
   /** The level the CLI runs at when none is named; an unset or stale value shows it. */
   defaultValue?: string | undefined;
+  footer: ReactNode;
 }
 
 type EffortMenuSelection = { valueLabel: string; menuValue: string | undefined };
@@ -309,7 +311,7 @@ function cliEffortSelection({ value, options, defaultValue, firstLabel }: {
 }
 
 function RuntimeEffortMenu({
-  base, value, options, onSelect, t, useDefaultLabel, defaultValue,
+  base, value, options, onSelect, t, useDefaultLabel, defaultValue, footer,
 }: RuntimeEffortMenuProps): ReactNode {
   const firstChoice = options[0];
   if (!firstChoice || !onSelect) return null;
@@ -320,22 +322,23 @@ function RuntimeEffortMenu({
     <RuntimeDropUp
       agentHandle={base ? `${base}-reasoning` : false}
       label={t('Reasoning')} valueLabel={valueLabel}
-      value={menuValue} options={options} width={180}
+      value={menuValue} options={options} width={180} footer={footer}
       className="jini-runtime-dropup-trigger--effort" onSelect={onSelect}
     />
   );
 }
 
-export function RuntimeByokEffort({ base, byokRuntime, onSelect, t }: {
+export function RuntimeByokEffort({ base, byokRuntime, onSelect, t, effortMenuFooter }: {
   base: string | undefined;
   byokRuntime: ByokRuntimeSummary | undefined;
   onSelect: RuntimeEffortMenuProps['onSelect'];
   t: RuntimeEffortMenuProps['t'];
+  effortMenuFooter: ReactNode;
 }): ReactNode {
   const reasoning = byokRuntime?.reasoning;
   if (!reasoning) return null;
   return <RuntimeEffortMenu base={base} value={reasoning.value} options={reasoning.options}
-    onSelect={onSelect} t={t} useDefaultLabel />;
+    onSelect={onSelect} t={t} useDefaultLabel footer={effortMenuFooter} />;
 }
 
 interface RuntimeByokDetailsProps {

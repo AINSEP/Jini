@@ -165,6 +165,7 @@ export function AgentRuntimePicker({
   // its own asset directory can pass this explicitly, same as before.
   agentIconBasePath,
   modelMenuFooter,
+  effortMenuFooter,
 }: AgentRuntimePickerProps & { useAgentHandleHook?: typeof useAgentHandle; useAgentRuntimePickerHook?: typeof useAgentRuntimePicker; useTHook?: typeof useT; useOverlayContainerHook?: typeof useOverlayContainer }) {
   const base = useAgentHandleHook({ agentHandle });
   const t = useTHook();
@@ -182,9 +183,9 @@ export function AgentRuntimePicker({
       <RuntimeTrigger base={base} picker={picker} isApi={isApi} byokRuntime={byokRuntime} agentIconBasePath={agentIconBasePath} t={t} />
       {/* Each menu owns its keyboard focus, so API effort sits beside the runtime trigger. */}
       {isApi ? (
-        <RuntimeByokEffort base={base} byokRuntime={byokRuntime} onSelect={onByokReasoningChange} t={t} />
+        <RuntimeByokEffort base={base} byokRuntime={byokRuntime} onSelect={onByokReasoningChange} t={t} effortMenuFooter={effortMenuFooter} />
       ) : (
-        <RuntimeBarMenus base={base} selectedAgent={picker.selectedAgent} value={value} onChange={onChange} modelLabel={picker.modelLabel} t={t} modelMenuFooter={modelMenuFooter} />
+        <RuntimeBarMenus base={base} selectedAgent={picker.selectedAgent} value={value} onChange={onChange} modelLabel={picker.modelLabel} t={t} modelMenuFooter={modelMenuFooter} effortMenuFooter={effortMenuFooter} />
       )}
       <NativeToolPolicyWarning agent={picker.selectedAgent} policy={nativeToolPolicy} isApi={isApi} t={t} />
 
