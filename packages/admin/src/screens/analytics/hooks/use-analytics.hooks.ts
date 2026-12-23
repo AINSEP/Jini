@@ -34,6 +34,11 @@ export interface AnalyticsController {
   /** `null` until the initial load settles — the caller renders a loading state. */
   hits: AdminAnalyticsHit[] | null;
   error: string | null;
+  /**
+   * Whether the site is recording visits, as far as the host knows; this screen cannot tell by itself.
+   * Absent, the empty state stays neutral about it. `setupHref` is where tracking is turned on, used as given.
+   */
+  tracking?: { active: boolean; setupHref?: string | undefined } | undefined;
   /** Bound translator — `key` already resolved against the caller's locale, so `Analytics.tsx`
    *  never imports `useAdminLocale`/`analytics-i18n` itself. See this file's header. */
   t: (required: { key: string }, optional?: Record<string, never>) => string;
