@@ -164,16 +164,12 @@ export class InMemoryPublishHistoryStore implements PublishHistoryStore {
     for (let i = rows.length - 1; i >= 0; i--) {
       const row = rows[i]!;
       if (!row.url || newest.has(row.url)) continue;
-      // An accepted deploy can still be pending. Keep the address as evidence, but
-      // only completed publications can choose the active directory.
+      // An accepted deploy can still be pending. Only completed publications choose the active directory.
       if (row.status === "started") continue;
       newest.set(row.url, { url: row.url, publishedAt: row.publishedAt });
       if (newest.size > 200) return [...newest.values()];
     }
-    for (const { url } of rows) {
-      if (url && !newest.has(url)) newest.set(url, { url });
-      if (newest.size > 200) break;
-    }
+    addKnownPublicationUrls(rows, newest);
     return [...newest.values()];
   }
 
@@ -181,6 +177,14 @@ export class InMemoryPublishHistoryStore implements PublishHistoryStore {
     const rows = this.entriesByWorkspace.get(input.workspaceId) ?? [];
     rows.push(input.entry);
     this.entriesByWorkspace.set(input.workspaceId, rows);
+  }
+}
+
+// Keep pending addresses as publication evidence without letting them choose the active directory.
+function addKnownPublicationUrls(rows: PublishHistoryEntry[], newest: Map<string, { url: string; publishedAt?: string }>) {
+  for (const { url } of rows) {
+    if (url && !newest.has(url)) newest.set(url, { url });
+    if (newest.size > 200) break;
   }
 }
 

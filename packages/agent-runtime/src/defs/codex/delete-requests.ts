@@ -3,14 +3,17 @@ import type { Frame } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { classifyDeleteShell, type NativeOperation } from '../../native-delete-policy.js';
 import type { NativeDeleteTurn } from '../../native-delete-turn.js';
 
+function patchChangeKind(change: Frame) {
+  return change.kind?.type ?? change.kind ?? change.type;
+}
+
 function patchChanges(value: unknown) {
   if (!Array.isArray(value) || !value.length) return;
   const paths: string[] = [];
   let edits = false;
   for (const change of value) {
-    const kind = change?.kind?.type ?? change?.kind ?? change?.type;
     if (typeof change?.path !== 'string') return;
-    switch (kind) {
+    switch (patchChangeKind(change)) {
       case 'delete': paths.push(change.path); break;
       case 'add':
       case 'update': edits = true; break;
@@ -64,8 +67,9 @@ function announcedDetailsMatch(item: Frame, params: Frame) {
 function approvalDetails(item: Frame | undefined, params: Frame, type: string): Frame | undefined {
   if (requestsAdditionalAuthority(params)) return;
   // Inspect both frames so request fields cannot mask an escalation or replace the announced action.
-  if (item && (item.type !== type || requestsAdditionalAuthority(item) || !announcedDetailsMatch(item, params))) return;
-  return { ...item, ...params, type, command: params.command ?? item?.command, changes: params.changes ?? item?.changes };
+  if (!item) return { ...params, type };
+  if (requestsAdditionalAuthority(item) || !announcedDetailsMatch(item, params)) return;
+  return { ...item, ...params, type, command: params.command ?? item.command, changes: params.changes ?? item.changes };
 }
 
 /** The request may carry only an item id. Use details announced on this owner turn alone. */
@@ -88,6 +92,7 @@ export class DeleteRequests {
     const id = String(params.itemId ?? '');
     const type = method === 'item/fileChange/requestApproval' ? 'fileChange' : 'commandExecution';
     const item = this.items.get(id);
+    if (item && item.type !== type) return false;
     this.items.delete(id);
     const request = approvalDetails(item, params, type);
     if (!request) return false;
