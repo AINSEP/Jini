@@ -371,6 +371,13 @@ export async function handleAttachmentUpload(
   }
 }
 
+function isAttachmentCleanupBody(value: unknown, maxPaths: number): value is { batchId: string; paths: string[] } {
+  if (typeof value !== 'object' || value === null) return false;
+  const { batchId, paths } = value as { batchId?: unknown; paths?: unknown };
+  return typeof batchId === 'string' && Array.isArray(paths) && paths.length <= maxPaths
+    && paths.every((path) => typeof path === 'string');
+}
+
 /**
  * Handles a client abandoning a batch (a failed multi-file upload, a cleared composer). Only
  * *unclaimed* uploads can be deleted this way, so a caller cannot use it to pull files out from
@@ -383,13 +390,8 @@ export async function handleAttachmentCleanup(
   const maxCleanupPaths = deps.maxCleanupPaths ?? 10;
   const read = await readJsonBody({ request }, { maxBytes: host.jsonBodyMaxBytes });
   if (!read.ok) return failureAnswer({ status: statusForError({ error: read.error }), error: read.error });
-  const body = read.value as { batchId?: unknown; paths?: unknown } | undefined;
-  if (
-    typeof body?.batchId !== 'string'
-    || !Array.isArray(body.paths)
-    || body.paths.length > maxCleanupPaths
-    || !body.paths.every((path) => typeof path === 'string')
-  ) {
+  const body = read.value;
+  if (!isAttachmentCleanupBody(body, maxCleanupPaths)) {
     return failureAnswer({ status: 400, error: createApiError({ code: 'BAD_REQUEST', message: 'Invalid attachment cleanup request' }) });
   }
   try {
