@@ -103,3 +103,27 @@ it("parked draft recovery shows the saved title and handles a rejected discard",
   rerender(<PostEditorNotices {...props} recoverableDraft={null} />);
   expect(screen.queryByRole("button", { name: "Restore draft" })).toBeNull();
 });
+
+it("reports a rejected overwrite or load beside the conflict and drops it once the conflict is gone", async () => {
+  const saveConflict = { expectedVersion: 2, currentVersion: 3, attemptedStatus: "draft" as const };
+  const props: ComponentProps<typeof PostEditorNotices> = {
+    recoverableDraft: null, serverUpdatedAt: "2026-01-01", restoreRecoveredDraft: () => {}, discardRecoveredDraft: async () => {},
+    autosaveStaleBasis: null, saveConflict, dismissSaveConflict: () => {}, dismissExternalChange: () => {},
+    saveOverwritingConflict: async () => { throw new Error("Storage is read-only"); },
+    loadExternalChange: async () => { throw new Error("Network unreachable"); },
+    pendingExternalVersion: null, t: key => key,
+    PostAutosaveRecoveryBanner: () => null, PostAutosaveStaleBanner: () => null,
+    PostVersionConflictBanner: ({ onSaveAnyway, onLoadLatest }) =>
+      <div><button onClick={onSaveAnyway}>Save anyway</button><button onClick={onLoadLatest}>Load from conflict</button></div>,
+    PageExternalChangeBanner, standingDraftRecoveryMessage: () => "Recovery",
+    pageExternalChangeBindings: { agentHandle, copy: { messageKey: "Outside", regionAgentLabel: "Outside", loadLatestAgentLabel: "Load", keepEditsAgentLabel: "Keep" } },
+  };
+  const { rerender } = render(<PostEditorNotices {...props} />);
+  fireEvent.click(screen.getByRole("button", { name: "Save anyway" }));
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Could not save over the newer version. Storage is read-only"));
+  fireEvent.click(screen.getByRole("button", { name: "Load from conflict" }));
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Could not load the latest version. Network unreachable"));
+  expect(screen.getByRole("button", { name: "Save anyway" })).toBeInTheDocument();
+  rerender(<PostEditorNotices {...props} saveConflict={null} />);
+  expect(screen.queryByRole("alert")).toBeNull();
+});

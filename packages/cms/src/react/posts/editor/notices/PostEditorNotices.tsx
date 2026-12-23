@@ -37,12 +37,35 @@ type PostVersionConflictBannerComponent = (props: {
  * then the stale-basis notice (a condition still true right now), then the rejected save (the most
  * recent thing the operator personally did), then the outside change awaiting a choice.
  */
-function usePostNoticeActions({ recoverableDraft, discardRecoveredDraft, saveOverwritingConflict, saving }: {
+/** A rejected conflict choice, tied to the version its notice reported so it never carries over to a later one. */
+function useConflictChoiceFailure(noticeVersion: number | null, noticeOpen: boolean) {
+  const [failure, setFailure] = useState<{ message: string; detail: string; version: number | null } | null>(null);
+
+  async function attempt(message: string, choose: () => Promise<void>) {
+    setFailure(null);
+    try {
+      await choose();
+    } catch (error) {
+      setFailure({ message, detail: error instanceof Error ? error.message : String(error), version: noticeVersion });
+    }
+  }
+  return { attempt, failure: noticeOpen && failure?.version === noticeVersion ? failure : null };
+}
+
+function ConflictChoiceAlert({ failure, t }: { failure: { message: string; detail: string } | null; t: Translate }) {
+  return failure ? <p role="alert" className="notice error">{t(failure.message)} {failure.detail}</p> : null;
+}
+
+function usePostNoticeActions({ recoverableDraft, discardRecoveredDraft, saveOverwritingConflict, loadExternalChange, saving, saveConflict, pendingExternalVersion }: {
   recoverableDraft: StandingDraftAutosaveSnapshot | null;
   discardRecoveredDraft: () => Promise<void>;
   saveOverwritingConflict: () => Promise<void>;
+  loadExternalChange: () => Promise<void>;
   saving: boolean | undefined;
+  saveConflict: PostSaveConflict | null;
+  pendingExternalVersion: number | null;
 }) {
+  const choice = useConflictChoiceFailure(saveConflict ? saveConflict.currentVersion : pendingExternalVersion, saveConflict !== null || pendingExternalVersion != null);
   const [discardFailure, setDiscardFailure] = useState<StandingDraftAutosaveSnapshot | null>(null);
   const [overwriting, setOverwriting] = useState(false);
   const pending = useRef(false);
@@ -60,13 +83,17 @@ function usePostNoticeActions({ recoverableDraft, discardRecoveredDraft, saveOve
     pending.current = true;
     setOverwriting(true);
     try {
-      await saveOverwritingConflict();
+      await choice.attempt("Could not save over the newer version.", saveOverwritingConflict);
     } finally {
       pending.current = false;
       setOverwriting(false);
     }
   }
-  return { discard, overwrite, saving: Boolean(saving) || overwriting, discardFailed: discardFailure !== null && discardFailure === recoverableDraft };
+  return {
+    discard, overwrite, saving: Boolean(saving) || overwriting, discardFailed: discardFailure !== null && discardFailure === recoverableDraft,
+    loadLatest: () => choice.attempt("Could not load the latest version.", loadExternalChange),
+    choiceFailure: choice.failure,
+  };
 }
 
 export function PostEditorNotices({
@@ -104,7 +131,7 @@ export function PostEditorNotices({
   dismissExternalChange: () => void;
   t: Translate;
 }, _optional = {}) {
-  const actions = usePostNoticeActions({ recoverableDraft, discardRecoveredDraft, saveOverwritingConflict, saving });
+  const actions = usePostNoticeActions({ recoverableDraft, discardRecoveredDraft, saveOverwritingConflict, loadExternalChange, saving, saveConflict, pendingExternalVersion });
   return (
     <>
       {recoverableDraft ? (
@@ -125,15 +152,16 @@ export function PostEditorNotices({
           versionConflictMessage={conflict => postVersionConflictMessage(conflict, { t })}
           saving={actions.saving}
           onSaveAnyway={() => void actions.overwrite()}
-          onLoadLatest={() => void loadExternalChange()}
+          onLoadLatest={() => void actions.loadLatest()}
           onDismiss={() => { dismissSaveConflict(); dismissExternalChange(); }}
           t={t}
         />
       ) : null}
       {pendingExternalVersion != null && !saveConflict ? (
-        <PageExternalChangeBanner onLoadLatest={() => void loadExternalChange()} onKeepEdits={dismissExternalChange} t={t} {...pageExternalChangeBindings}
+        <PageExternalChangeBanner onLoadLatest={() => void actions.loadLatest()} onKeepEdits={dismissExternalChange} t={t} {...pageExternalChangeBindings}
           copy={{ ...pageExternalChangeBindings.copy, messageKey: "This post changed outside the editor. Loading the latest version discards your unsaved edits." }} />
       ) : null}
+      <ConflictChoiceAlert failure={actions.choiceFailure} t={t} />
     </>
   );
 }
