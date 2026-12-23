@@ -52,11 +52,15 @@ it('restores only unsent text by conversation and never auto-flushes it, even af
 });
 
 it('continues sending from memory when storage reads and writes throw', async () => {
-  const pane = open({ read() { throw new Error('blocked'); }, write() { throw new Error('full'); } });
+  const read = vi.fn(() => { throw new Error('blocked'); });
+  const write = vi.fn(() => { throw new Error('full'); });
+  const pane = open({ read, write });
   await pane.send('start');
   await pane.send('next');
   await act(async () => pane.transport.finish());
   expect(pane.transport.calls.map(call => call.input.history.at(-1)?.content)).toEqual(['start', 'next']);
+  expect(read).toHaveBeenCalled();
+  expect(write).not.toHaveBeenCalled();
 });
 
 it('uses the current guard once for restored text, receipts and host context', async () => {
@@ -131,4 +135,27 @@ it('merges additions and removals by id across two panes on the same conversatio
   act(() => first.result.current.cancelQueuedMessage({ id: 'saved' }));
   act(() => second.result.current.cancelQueuedMessage({ id: second.result.current.queuedMessages.find(input => input.text === 'second pane input')!.id }));
   expect(savedTexts()).toEqual(['first pane input']);
+});
+
+it('keeps the stored snapshot through read failures and hydrates once reads work again', async () => {
+  const memory = memoryStorage([{ id: 'saved', text: 'stored input' }]);
+  let readable = false;
+  const storage = {
+    read: () => {
+      if (!readable) throw new Error('Read temporarily unavailable');
+      return memory.read();
+    },
+    write: memory.write,
+  };
+  const pane = open(storage);
+  await pane.send('start');
+  await pane.send('local input');
+  expect(pane.result.current.queuedMessages.map(input => input.text)).toEqual(['local input']);
+  expect(memory.write).not.toHaveBeenCalled();
+  expect(memory.read()).toBe(JSON.stringify([{ id: 'saved', text: 'stored input' }]));
+
+  readable = true;
+  pane.rerender('queue-a');
+  expect(pane.result.current.queuedMessages.map(input => input.text)).toEqual(['stored input', 'local input']);
+  expect(JSON.parse(memory.read()!).map((input: { text: string }) => input.text)).toEqual(['stored input', 'local input']);
 });

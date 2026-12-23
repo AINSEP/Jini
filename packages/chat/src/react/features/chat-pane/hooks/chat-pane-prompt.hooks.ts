@@ -12,7 +12,7 @@ import type { ChatPaneAttachmentUploadOptions, ChatPaneRunContext, ChatPaneRunCo
 import { createChatLocalId } from './chat-pane-local-id.js';
 import type { PaneEnvironment, QueuedChatInput } from './chat-pane-state.hooks.js';
 import type { UseChatPaneResult } from './useChatPane.hooks.js';
-import { removeStoredQueueIds } from './queue-storage.js';
+import { hydratedQueueScope, removeStoredQueueIds } from './queue-storage.js';
 import { useQueuedMessages } from './useQueuedMessages.hooks.js';
 
 export interface PanePrompt {
@@ -272,6 +272,7 @@ function useSendQueuedInput({ options, state, controllers, composerState }: Pane
   return useCallback(async ({ input }: { input: AcceptedChatInput & Pick<QueuedChatInput, 'restored'> }, _options = {}) => {
     const blocker = isChatPaneQueueableBlocker({ blocker: sendBlocker }) ? null : sendBlocker;
     const outgoing = outgoingInput(input, guard.redact);
+    const saved = hydratedQueueScope(state, options);
     assertPromptSendable({ trimmed: outgoing.text.trim(), sendBlocker: blocker });
     if (activeUploadsRef.current.size > 0) throw new Error('Attachments are still uploading. Retry Send now.');
     if (startingPromptRef.current) throw new Error('Another message is still being sent. Retry Send now.');
@@ -288,9 +289,7 @@ function useSendQueuedInput({ options, state, controllers, composerState }: Pane
           secretRedaction: outgoing.secretRedaction, agentId: selection.agentId, context,
           onAccepted: () => {
             accepted = true;
-            if (options.queueStorage && options.conversationId) {
-              removeStoredQueueIds(options.queueStorage, options.conversationId, new Set([input.id]));
-            }
+            if (saved) removeStoredQueueIds(saved.storage, saved.id, new Set([input.id]));
           },
         } }),
         ...(input.restored ? { [preparedQueueText]: true } : {}),

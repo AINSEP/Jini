@@ -6,7 +6,7 @@ import type { UseConversationResult } from '../../../hooks/useConversation.js';
 import { findAwaitedTypedAnswerId, isChatPaneQueueableBlocker, type ChatPaneSendBlocker } from '../rules.js';
 import type { DeliverMidRunMessage, DeliverTypedAnswer } from '../types.js';
 import { createChatLocalId } from './chat-pane-local-id.js';
-import { removeStoredQueueIds } from './queue-storage.js';
+import { hydratedQueueScope, removeStoredQueueIds } from './queue-storage.js';
 import type { PanePrompt } from './chat-pane-prompt.hooks.js';
 import type { PaneEnvironment, QueuedChatInput } from './chat-pane-state.hooks.js';
 import { findMidRunTarget, type PaneTurns } from './chat-pane-turns.hooks.js';
@@ -189,8 +189,9 @@ function dispatchQueuedBatch({ options, state, target, turn, inputs, sendGuarded
       state.setQueuedInputs(current => current.filter(input => !ids.has(input.id)));
     }
   };
+  const saved = hydratedQueueScope(state, options);
   const retireFromStorage = () => {
-    if (options.queueStorage && options.conversationId) removeStoredQueueIds(options.queueStorage, options.conversationId, ids);
+    if (saved) removeStoredQueueIds(saved.storage, saved.id, ids);
   };
   if (target !== null) {
     return sendIntoRunningTurn({ ...target, turn, inputs, attachments, retireFromStorage,

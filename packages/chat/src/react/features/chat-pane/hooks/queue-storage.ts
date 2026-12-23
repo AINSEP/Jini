@@ -1,4 +1,4 @@
-import type { QueuedChatInput } from './chat-pane-state.hooks.js';
+import type { PaneEnvironment, QueuedChatInput } from './chat-pane-state.hooks.js';
 
 /** One opaque snapshot per conversation. A null write deletes the slot. */
 export interface ChatQueueStoragePort {
@@ -12,8 +12,8 @@ export interface ChatQueueStoragePort {
 export function createBrowserChatQueueStorage({ prefix = 'chat.queue.v1:' }: { prefix?: string } = {}): ChatQueueStoragePort {
   const storage: ChatQueueStoragePort = {
     read({ conversationId }) {
-      try { return window.localStorage.getItem(prefix + conversationId); }
-      catch { return null; }
+      // Re-throw access errors so hydration can distinguish blocked storage from an empty slot.
+      return window.localStorage.getItem(prefix + conversationId);
     },
     write({ conversationId, value }) {
       try {
@@ -57,14 +57,14 @@ function redaction(count: unknown) {
     ? { secretRedaction: { secretRedacted: true as const, count } } : {};
 }
 
-export function readQueue(storage: ChatQueueStoragePort, conversationId: string): QueuedChatInput[] {
+export function readQueue(storage: ChatQueueStoragePort, conversationId: string): QueuedChatInput[] | null {
   try {
-    const snapshot: unknown = JSON.parse(storage.read({ conversationId }) ?? 'null');
+    const snapshot: unknown = JSON.parse(storage.read({ conversationId }) ?? '[]');
     const seen = new Set<string>();
-    return Array.isArray(snapshot) ? snapshot.flatMap(value => restoredInput(value, seen)) : [];
+    return Array.isArray(snapshot) ? snapshot.flatMap(value => restoredInput(value, seen)) : null;
   } catch {
-    // An unreadable host slot must not block opening the conversation.
-    return [];
+    // The pane can still chat in memory. Only a readable slot establishes a write baseline.
+    return null;
   }
 }
 
@@ -93,6 +93,12 @@ export function writeQueue(storage: ChatQueueStoragePort, conversationId: string
       if (entries.has(input.id) || !before.has(input.id)) entries.set(input.id, queueEntry(input, pending));
     }
   });
+}
+
+/** Capture the hydrated scope before awaiting transport so settlement cannot cross storage owners. */
+export function hydratedQueueScope(state: PaneEnvironment['state'], options: PaneEnvironment['options']) {
+  const scope = state.hydratedQueueRef.current;
+  return scope?.id === options.conversationId && scope?.storage === options.queueStorage ? scope : undefined;
 }
 
 /** Acceptance belongs to the dispatch scope even if its pane has switched or unmounted. */
