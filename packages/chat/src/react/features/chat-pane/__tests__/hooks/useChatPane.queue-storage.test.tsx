@@ -204,3 +204,20 @@ it('drops restored inputs already in the transcript and keeps a collision with d
   expect(JSON.parse(storage.read()!)).toEqual([{ id: 'collision', text: 'unsent text' }]);
   expect(pane.transport.calls).toHaveLength(0);
 });
+
+it('keeps queued messages live when a browser storage adapter is recreated on render', async () => {
+  const transport = createFakeChatTransport();
+  const agents = [{ id: 'agent', name: 'Agent', available: true }];
+  const prefix = 'queue-inline:';
+  const pane = renderHook(() => useChatPane({
+    conversationId: 'queue-a', transport, agents, queueStorage: createBrowserChatQueueStorage({ prefix }),
+  }));
+  for (const text of ['start', 'next']) {
+    act(() => pane.result.current.composer.setDraft(text));
+    await act(() => pane.result.current.send());
+  }
+  expect(pane.result.current.queuedMessages).toMatchObject([{ text: 'next', restored: undefined }]);
+  await act(async () => transport.finish());
+  expect(transport.calls.map(call => call.input.history.at(-1)?.content)).toEqual(['start', 'next']);
+  expect(createBrowserChatQueueStorage({ prefix }).read({ conversationId: 'queue-a' })).toBeNull();
+});

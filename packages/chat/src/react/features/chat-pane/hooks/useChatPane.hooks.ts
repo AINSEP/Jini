@@ -18,6 +18,7 @@ import type {
 import { queuedActionsDisabled, usePaneActions } from './chat-pane-actions.hooks.js';
 import { usePanePrompt } from './chat-pane-prompt.hooks.js';
 import { usePaneComposerState, usePaneControllers, usePaneQueue, usePaneState } from './chat-pane-state.hooks.js';
+import { useQueueStorageOwner } from './queue-storage.js';
 import { usePaneTurns } from './chat-pane-turns.hooks.js';
 import type { UseChatPaneWorkingDirectoryResult } from './useChatPaneWorkingDirectory.hooks.js';
 import { useQueuePersistence } from './useQueuePersistence.hooks.js';
@@ -162,7 +163,9 @@ export interface UseChatPaneResult extends UseChatPaneWorkingDirectoryResult {
   reset: () => void;
 }
 
-export function useChatPane(options: UseChatPaneOptions, { useConversationHook = useConversation }: { useConversationHook?: typeof useConversation } = {}): UseChatPaneResult {
+export function useChatPane(required: UseChatPaneOptions, { useConversationHook = useConversation }: { useConversationHook?: typeof useConversation } = {}): UseChatPaneResult {
+  const queueStorage = useQueueStorageOwner(required.queueStorage);
+  const options = queueStorage ? { ...required, queueStorage } : required;
   const state = usePaneState(options);
   const observer = useChatObserver();
   const live = useRef<ObservedChatPane | null>(null);

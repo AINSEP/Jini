@@ -1,18 +1,24 @@
+import { useRef } from 'react';
 import type { ChatMessage } from '../../../../core/messages.js';
 import { availableMessageId } from '../../../hooks/available-message-id.js';
 import type { PaneEnvironment, QueuedChatInput } from './chat-pane-state.hooks.js';
 
+const browserQueuePrefix = Symbol('browserQueuePrefix');
+
 /** One opaque snapshot per conversation. A null write deletes the slot. */
 export interface ChatQueueStoragePort {
+  readonly [browserQueuePrefix]?: string;
   read(input: { conversationId: string }): string | null;
   write(input: { conversationId: string; value: string | null }): void;
   /** Optional serialization across clients that share this storage. Invoke apply exactly once under the lock. */
   update?(input: { conversationId: string; apply: (current: string | null) => string | null }): void | Promise<void>;
 }
 
-/** Opt in per host. Access is lazy because reading localStorage itself can throw. */
+/** Opt in per host. Access is lazy because reading localStorage itself can throw.
+ * Hosts serving several users in one browser must give each user a distinct prefix. */
 export function createBrowserChatQueueStorage({ prefix = 'chat.queue.v1:' }: { prefix?: string } = {}): ChatQueueStoragePort {
   const storage: ChatQueueStoragePort = {
+    [browserQueuePrefix]: prefix,
     read({ conversationId }) {
       // Re-throw access errors so hydration can distinguish blocked storage from an empty slot.
       return window.localStorage.getItem(prefix + conversationId);
@@ -38,6 +44,14 @@ export function createBrowserChatQueueStorage({ prefix = 'chat.queue.v1:' }: { p
     },
   };
   return storage;
+}
+
+/** An inline browser adapter keeps its owner while the storage prefix is unchanged. */
+export function useQueueStorageOwner(storage: ChatQueueStoragePort | undefined) {
+  const key = storage?.[browserQueuePrefix] ?? storage;
+  const owner = useRef({ key, storage });
+  if (owner.current.key !== key) owner.current = { key, storage };
+  return owner.current.storage;
 }
 
 function restoredInput(value: unknown, seen: Set<string>): QueuedChatInput[] {
