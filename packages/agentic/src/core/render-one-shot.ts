@@ -54,11 +54,18 @@ function refusalTextOf({ error }: { error: { message?: unknown } | undefined }):
   return sanitizeUntrustedText({ text: error.message }, { keepIdentifiers: true, maxLength: 2000 });
 }
 
+function rendererCode(value: unknown): string | undefined {
+  if (typeof value !== 'string' || !/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(value) || /\s/.test(value)) return undefined;
+  // Even identifier-shaped strings can match credential patterns.
+  return sanitizeUntrustedText({ text: value }, { keepIdentifiers: true, maxLength: 64 }) === value ? value : undefined;
+}
+
 function refusalOf(error: { message?: unknown; code?: unknown } | undefined): RenderA2uiSurfaceOutcome {
+  const code = rendererCode(error?.code);
   return {
     rendered: false, renderStatus: 'failed', reason: 'rejected-by-renderer',
     detail: refusalTextOf({ error }),
-    ...(typeof error?.code === 'string' ? { code: error.code } : {}),
+    ...(code === undefined ? {} : { code }),
   };
 }
 
@@ -66,7 +73,10 @@ function receiptOf(context: unknown): RenderA2uiSurfaceOutcome | undefined {
   const { renderStatus, reason } = (context ?? {}) as { renderStatus?: unknown; reason?: unknown };
   if (renderStatus === 'drawn') return { rendered: true, renderStatus };
   if (renderStatus !== 'table') return undefined;
-  return { rendered: true, renderStatus, detail: typeof reason === 'string' ? reason : 'A chart could not be drawn (CHART_RENDER_FAILED).' };
+  const detail = typeof reason === 'string'
+    ? sanitizeUntrustedText({ text: reason }, { keepIdentifiers: true, maxLength: 2000 })
+    : 'A chart could not be drawn (CHART_RENDER_FAILED).';
+  return { rendered: true, renderStatus, detail };
 }
 
 /** Resolves with the next inbound message that is a receipt or refusal, or `unconfirmed` if none arrives
