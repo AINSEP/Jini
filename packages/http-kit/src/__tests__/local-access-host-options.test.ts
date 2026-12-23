@@ -96,3 +96,28 @@ it('consults the opaque asset callback only for eligible GET requests', () => {
   }
   expect(admitOpaqueAsset).toHaveBeenCalledOnce();
 });
+
+it.each([
+  ['same-origin page', '/page', ['Sec-Fetch-Site', 'same-origin'], false, 401, 200],
+  ['external link', '/page', ['Sec-Fetch-Site', 'cross-site', 'Sec-Fetch-Mode', 'navigate', 'Sec-Fetch-Dest', 'document'], false, 403, 200],
+  ['same-site external link', '/page', ['Sec-Fetch-Site', 'same-site', 'Sec-Fetch-Mode', 'navigate', 'Sec-Fetch-Dest', 'document'], false, 403, 200],
+  ['foreign origin', '/page', ['Origin', 'https://foreign.example'], false, 403, 403],
+  ['opaque origin', '/page', ['Origin', 'null'], false, 403, 403],
+  ['external frame', '/page', ['Sec-Fetch-Site', 'cross-site', 'Sec-Fetch-Mode', 'navigate', 'Sec-Fetch-Dest', 'iframe'], false, 403, 403],
+  ['external subresource', '/page', ['Sec-Fetch-Site', 'cross-site', 'Sec-Fetch-Mode', 'no-cors', 'Sec-Fetch-Dest', 'script'], false, 403, 403],
+  ['external API link', '/api', ['Sec-Fetch-Site', 'cross-site', 'Sec-Fetch-Mode', 'navigate', 'Sec-Fetch-Dest', 'document'], false, 403, 403],
+  ['API route', '/API/status', [], false, 401, 401],
+  ['encoded route', '/%61pi/status', [], false, 401, 401],
+  ['mounted API route', '/status', [], false, 401, 401],
+  ['upgrade', '/page', [], true, 401, 401],
+] as const)('scopes public page admission to ordinary non-API reads (%s)', (name, path, headers, upgrade, off, on) => {
+  const request = {
+    method: 'GET', path, upgrade,
+    ...(name === 'mounted API route' && { basePath: '/api' }),
+    rawHeaders: ['Host', new URL(origin).host, ...headers],
+  };
+  for (const [options, expected] of [[{}, off], [{ allowUnauthenticatedPages: true }, on]] as const) {
+    const result = decideLocalAccess(request, { origin, secret: createLocalAccessSecretStore(), ...options });
+    expect(result.ok ? 200 : result.status).toBe(expected);
+  }
+});

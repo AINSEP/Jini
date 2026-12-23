@@ -26,6 +26,7 @@ function admit({ request, options, upload, upgrade = false }: {
   const result = decideLocalAccess({
     rawHeaders: request.rawHeaders,
     path,
+    basePath: expressBaseUrl(request),
     upgrade,
     method: request.method ?? '',
     route: upload ? 'upload' : 'json',

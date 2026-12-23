@@ -36,6 +36,8 @@ export interface LocalAccessPolicy {
     path: string; fetchDest?: string; fetchMode?: string;
   }) => boolean | string | undefined;
   readonly secret: LocalAccessSecretStore;
+  /** Open ordinary non-API GETs. Keep every protected read under the API prefix. */
+  readonly allowUnauthenticatedPages?: boolean;
   /** Cookie name to read. Defaults to local_access_ followed by the listener port. */
   readonly shellCookieName?: string;
   /** Credential accepted in locked mode. Defaults to accepting either credential. */
@@ -53,6 +55,7 @@ const requestSchema = z.object({
   rawHeaders: z.array(z.string()).refine(values => values.length % 2 === 0),
   route: z.enum(['json', 'upload']).optional(),
   path: z.string().optional(),
+  basePath: z.string().optional(),
   upgrade: z.boolean().optional(),
 });
 export type LocalAccessRequest = z.input<typeof requestSchema>;
@@ -217,11 +220,29 @@ function checkOrigin({ headers, origin, url, opaqueMode, policy }: {
 }
 
 function isOrdinaryGet(request: LocalAccessRequest, headers: Headers) {
-  return request.method === 'GET' && !request.upgrade && !headers.has('upgrade');
+  return request.method === 'GET' && !request.upgrade && !headers.has('upgrade') &&
+    !headers.get('connection')?.join(',').split(',').some(value => value.trim().toLowerCase() === 'upgrade');
 }
 
 function isOriginPath(path: string | undefined): path is string {
   return path !== undefined && /^\/(?!\/)[^\\?#\x00-\x20\x7f]*(?![\s\S])/.test(path);
+}
+
+function isPublicPage(request: LocalAccessRequest, headers: Headers, policy: LocalAccessPolicy) {
+  if (!policy.allowUnauthenticatedPages || !isOrdinaryGet(request, headers) || !isOriginPath(request.path)) {
+    return false;
+  }
+  const path = (request.basePath ?? '') + request.path;
+  // Treat ambiguous targets as protected because downstream routers may normalize them.
+  if (!isOriginPath(path) || /[%:;]/.test(path) || path.includes('//')) return false;
+  return !/^\/api(?:\/|$)/i.test(path) && !/(?:^|\/)\.{1,2}(?:\/|$)/.test(path);
+}
+
+function isExternalPageNavigation(headers: Headers) {
+  const site = headers.get('sec-fetch-site')?.join(',');
+  return (site === 'cross-site' || site === 'same-site') && !headers.has('origin') &&
+    headers.get('sec-fetch-mode')?.join(',') === 'navigate' &&
+    headers.get('sec-fetch-dest')?.join(',') === 'document';
 }
 
 function admitOpaqueAsset(request: LocalAccessRequest, headers: Headers, policy: LocalAccessPolicy) {
@@ -269,9 +290,20 @@ function checkBrowserRequest({ request, headers, url, modes, policy }: {
   }
   const originRefusal = checkOrigin({ headers, origin, url, opaqueMode: modes.opaqueOrigin, policy });
   if (originRefusal) return refuse({ code: originRefusal, policy });
-  if (!fetchAllowed) return refuse({ code: 'FETCH_SITE', policy });
+  return checkRouteAccess({ request, headers, url, policy, opaque, mode: modes.mode, fetchAllowed });
+}
+
+function checkRouteAccess({ request, headers, url, policy, opaque, mode, fetchAllowed }: {
+  request: LocalAccessRequest; headers: Headers; url: URL; policy: LocalAccessPolicy;
+  opaque: boolean; mode: LocalAccessMode; fetchAllowed: boolean;
+}): LocalAccessOutcome {
+  const publicPage = !opaque && isPublicPage(request, headers, policy);
+  if (!fetchAllowed && !(publicPage && isExternalPageNavigation(headers))) {
+    return refuse({ code: 'FETCH_SITE', policy });
+  }
   if (requiresJson(request) && !isJson({ headers })) return refuse({ code: 'JSON_REQUIRED', policy });
-  const code = checkLockedCredential({ headers, url, policy, opaque, mode: modes.mode });
+  if (publicPage) return { ok: true };
+  const code = checkLockedCredential({ headers, url, policy, opaque, mode });
   return code ? refuse({ code, policy }) : { ok: true };
 }
 
