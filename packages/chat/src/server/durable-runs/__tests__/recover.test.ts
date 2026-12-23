@@ -175,6 +175,12 @@ describe("durable recovery: diagnostics never end a live attempt", () => {
     expect(h.settlements[0]!.status).toBe("canceled");
     expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", label: "Not logged in. Saved work is above.", detail: "Not logged in · Please run /login" });
   });
+
+  it("fails, and does not cancel as signed out, a dead attempt refused with a 403", async () => {
+    const h = harness({ events: [{ kind: "raw", line: "authentication: unexpected status 403 Forbidden" }], probe: "dead" });
+    expect(await h.recovery.recover({ messageId: "answer", trigger: "attempt-failed" }, {})).toBe("finalized");
+    expect(h.settlements[0]!.status).toBe("failed");
+  });
 });
 
 describe("durable recovery: successful CLI summaries are not failure diagnostics", () => {
