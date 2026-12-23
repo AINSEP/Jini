@@ -376,6 +376,25 @@ test("completeIfDrained flips a drained sending campaign to sent and nothing els
   assert.deepEqual(await drained.campaigns.findById({ workspaceId: WS, id: "camp-1" }), campaign({ status: "sent" }));
 });
 
+test("completion leaves a pause confirmed during the delivery count in place", async () => {
+  const h = harness({ campaigns: [campaign({ status: "sending" })] });
+  const counting = Promise.withResolvers<void>();
+  const count = Promise.withResolvers<number>();
+  h.deps.sendRepo.countPendingByCampaign = () => {
+    counting.resolve();
+    return count.promise;
+  };
+
+  const finishing = completeIfDrained({ deps: h.deps, input });
+  await counting.promise;
+  const { campaign: paused } = await pauseCampaign({ deps: h.deps, input });
+  assert.equal(paused.status, "paused");
+  count.resolve(0);
+
+  assert.deepEqual(await finishing, { campaign: null });
+  assert.deepEqual(await h.deps.campaignRepo.findById({ workspaceId: input.workspaceId, id: input.campaignId }), paused);
+});
+
 test("completeIfDrained does not overwrite a pause committed before its transaction", async () => {
   const h = harness({ sends: [sendRow({ status: "delivered" })] });
   const transaction = h.campaigns.transaction.bind(h.campaigns);
