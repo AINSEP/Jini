@@ -115,33 +115,34 @@ export interface UseConnectorInstallerResult {
   readonly connectResults?: ReadonlyMap<string, ConnectResult>;
   readonly connectionIds?: ReadonlyMap<string, string>;
   readonly failure?: ConnectorError;
+  /** What the failed action was on (listing id, URL or connection id); absent for a failed list read. */
+  readonly failureTargetId?: string | undefined;
   readonly lastConnect: LastConnect | undefined;
   readonly error: Error | undefined;
   connect(request: { readonly listing: ConnectorListing } | { readonly url: string }): Promise<ConnectResult>;
   disconnect(id: string): Promise<void>;
+  /** Present only when the installer port can turn a connection on or off. */
+  setEnabled?(id: string, enabled: boolean): Promise<void>;
   refresh(): void;
+  /** `refresh` for automatic triggers: never starts a second list read while one is running. */
+  revalidate?(): void;
 }
 
-type InstallerAction = 'list' | 'connect' | 'disconnect';
+type InstallerAction = 'list' | 'connect' | 'disconnect' | 'toggle';
 
 const ACTION_FAILURES = {
   list: ['CONNECTOR_LIST_FAILED', 'Could not load installed connectors.'],
   connect: ['CONNECTOR_CONNECT_FAILED', 'Could not connect this connector.'],
   disconnect: ['CONNECTOR_DISCONNECT_FAILED', 'Could not disconnect this connector.'],
+  toggle: ['CONNECTOR_TOGGLE_FAILED', 'Could not turn this connector on or off.'],
 } as const;
 
-const CONNECTION_MESSAGES: Partial<Record<ConnectorError['code'], string>> = {
-  CONNECTOR_ID_CONFLICT: 'The connector conflicts with an existing connection.',
-  CONNECTOR_LOCAL_NOT_ALLOWED: 'Local connector installation is disabled.',
-  CONNECTOR_NOT_FOUND: 'The connector could not be found.',
-  CONNECTOR_CONTEXT_CHANGED: 'The connector workspace changed during the operation.',
-};
-
 function actionFailure(action: InstallerAction, cause: unknown): ConnectorError {
-  const [fallbackCode, message] = ACTION_FAILURES[action];
-  // Port messages can contain credentials or workspace data. Preserve their stable codes for the UI.
-  const code = cause instanceof ConnectorError ? cause.code : fallbackCode;
-  return new ConnectorError({ code, message: CONNECTION_MESSAGES[code] ?? message, cause });
+  // A typed failure carries its own text and code, written to be reported.
+  if (cause instanceof ConnectorError) return cause;
+  // A raw port exception can contain credentials or workspace data, so only a stable code is shown.
+  const [code, message] = ACTION_FAILURES[action];
+  return new ConnectorError({ code, message, cause });
 }
 
 function contextChanged(): ConnectorError {
@@ -156,6 +157,7 @@ interface InstallerState {
   readonly connectionIds: ReadonlyMap<string, string>;
   readonly error?: Error | undefined;
   readonly failure?: ConnectorError | undefined;
+  readonly failureTargetId?: string | undefined;
   readonly lastConnect?: LastConnect | undefined;
   readonly urlConnect?: LastConnect | undefined;
 }
@@ -175,7 +177,7 @@ function reconcileInstalled(state: InstallerState, rows: InstalledConnector[], c
   const latest = state.lastConnect;
   return {
     ...state, installed: rows, results,
-    ...(clearFailure ? { error: undefined, failure: undefined } : {}),
+    ...(clearFailure ? { error: undefined, failure: undefined, failureTargetId: undefined } : {}),
     lastConnect: latest && results.has(latest.targetId) ? latest : undefined,
     urlConnect: reconcileUrlConnect(state.urlConnect, saved),
   };
@@ -218,7 +220,7 @@ export function useConnectorInstaller(props: UseConnectorInstallerProps = {}): U
 }
 
 function useWorkspaceInstaller(installer: ConnectorInstaller): UseConnectorInstallerResult {
-  const generation = useMemo(() => ({ installer, actionRevision: 0 }), [installer]);
+  const generation = useMemo(() => ({ installer, actionRevision: 0, reading: 0, rereadWanted: false }), [installer]);
   const [state, setState] = useState(() => emptyInstaller(generation));
   const [reloadToken, setReloadToken] = useState(0);
   const activeGeneration = useRef<typeof generation | undefined>(undefined);
@@ -237,6 +239,15 @@ function useWorkspaceInstaller(installer: ConnectorInstaller): UseConnectorInsta
   useEffect(() => {
     let active = true;
     const actionRevision = generation.actionRevision;
+    generation.reading += 1;
+    const settled = () => {
+      generation.reading -= 1;
+      // A trigger that arrived mid-read may be newer than what was read.
+      if (generation.reading === 0 && generation.rereadWanted) {
+        generation.rereadWanted = false;
+        setReloadToken((token) => token + 1);
+      }
+    };
     void Promise.resolve().then(() => installer.list()).then(
       (rows) => {
         // A newer refresh or workspace change supersedes this read.
@@ -246,14 +257,18 @@ function useWorkspaceInstaller(installer: ConnectorInstaller): UseConnectorInsta
       },
       (caught: unknown) => {
         if (active && generation === activeGeneration.current) {
-          update((previous) => ({ ...previous, error: asError({ caught }), failure: actionFailure('list', caught) }));
+          update((previous) => ({ ...previous, error: asError({ caught }), failure: actionFailure('list', caught), failureTargetId: undefined }));
         }
       },
-    );
+    ).finally(settled);
     return () => { active = false; };
   }, [generation, installer, reloadToken, update]);
 
   const refresh = useCallback(() => setReloadToken((token) => token + 1), []);
+  const revalidate = useCallback(() => {
+    if (generation.reading > 0) generation.rereadWanted = true;
+    else refresh();
+  }, [generation, refresh]);
   const act = installerActions(generation, activeGeneration, update, refresh);
 
   return {
@@ -265,15 +280,18 @@ function useWorkspaceInstaller(installer: ConnectorInstaller): UseConnectorInsta
     connectResults: state.results,
     connectionIds: state.connectionIds,
     error: state.error,
-    ...(state.failure === undefined ? {} : { failure: state.failure }),
+    ...(state.failure === undefined ? {} : { failure: state.failure, failureTargetId: state.failureTargetId }),
     ...act,
     refresh,
+    revalidate,
   };
 }
 
 interface InstallerGeneration {
   readonly installer: ConnectorInstaller;
   actionRevision: number;
+  reading: number;
+  rereadWanted: boolean;
 }
 
 function installerActions(
@@ -281,11 +299,11 @@ function installerActions(
   activeGeneration: { readonly current: InstallerGeneration | undefined },
   setState: (update: (state: InstallerState) => InstallerState) => void,
   refresh: () => void,
-): Pick<UseConnectorInstallerResult, 'connect' | 'disconnect'> {
+): Pick<UseConnectorInstallerResult, 'connect' | 'disconnect' | 'setEnabled'> {
   const { installer } = generation;
 
   async function run<T>(
-    action: 'connect' | 'disconnect',
+    action: 'connect' | 'disconnect' | 'toggle',
     target: string,
     perform: () => Promise<T>,
     apply: (state: InstallerState, result: T) => InstallerState,
@@ -305,13 +323,23 @@ function installerActions(
     } catch (caught) {
       if (!isCurrent()) throw contextChanged();
       setState((state) => updateAction(state, target, token, () => ({
-        ...state, error: asError({ caught }), failure: actionFailure(action, caught),
+        ...state, error: asError({ caught }), failure: actionFailure(action, caught), failureTargetId: target,
       })));
       throw caught;
     }
   }
 
+  const toggle = installer.setEnabled === undefined ? {} : {
+    setEnabled(id: string, enabled: boolean) {
+      // The refresh that follows a success reads the stored state back.
+      return run('toggle', id, async () => installer.setEnabled?.(id, enabled), (state) => ({
+        ...state, error: undefined, failure: undefined,
+      }));
+    },
+  };
+
   return {
+    ...toggle,
     connect(request) {
       const targetId = 'listing' in request ? request.listing.id : request.url;
       return run('connect', targetId, () => installer.connect(request), (state, result) =>

@@ -2,10 +2,12 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConnectorError } from '../../core/errors.js';
+import { ConnectorCard } from '../ConnectorCard.js';
 import type { ConnectorServerFile } from '../../catalog/connector-file.js';
 import type { ConnectorFolderPort, ConnectorFolderRow, ConnectorListing, InstalledConnector } from '../../ports/index.js';
 import { connectorAuthCard, ConnectorsPage, settledConnectorCard } from '../ConnectorsPage.js';
 import { ConnectorUiProvider } from '../context.js';
+import { defaultConnectorsTabs } from '../default-tabs.js';
 import { copy, fakeCatalog, fakeInstaller, listing } from './fixtures.js';
 
 afterEach(() => {
@@ -17,12 +19,21 @@ function page(overrides: { catalog?: ReturnType<typeof fakeCatalog>; installer?:
   const catalog = overrides.catalog ?? fakeCatalog();
   const installer = overrides.installer ?? fakeInstaller();
   render(<ConnectorsPage catalog={catalog} installer={installer} copy={copy} />);
+  openAdd();
   return { catalog, installer };
 }
 
+function openAdd(): void {
+  fireEvent.click(screen.getByRole('button', { name: 'Add connector' }));
+}
+
+function addDialog(): HTMLElement {
+  return screen.getByRole('dialog');
+}
+
 async function cardFor(item: ConnectorListing): Promise<HTMLElement> {
-  await screen.findByRole('heading', { name: item.title });
-  const card = document.querySelector(`[data-connector-id="${item.id}"]`);
+  await within(addDialog()).findByRole('heading', { name: item.title });
+  const card = addDialog().querySelector(`[data-connector-id="${item.id}"]`);
   if (!(card instanceof HTMLElement)) throw new Error('card not rendered');
   return card;
 }
@@ -43,6 +54,7 @@ describe('ConnectorsPage', () => {
         <ConnectorsPage />
       </ConnectorUiProvider>,
     );
+    openAdd();
     expect(screen.getByRole('heading', { name: copy.pageTitle })).toBeDefined();
     await screen.findByRole('heading', { name: 'Docs' });
   });
@@ -120,7 +132,7 @@ describe('ConnectorsPage', () => {
         { id: 'docs-server', listingId: listing().id, title: 'Docs', transport: 'remote' as const, url: 'https://mcp.example/sse', auth: 'none' as const, status: 'connected' as const },
       ]),
     });
-    page({ installer });
+    render(<ConnectorsPage catalog={fakeCatalog()} installer={installer} copy={copy} />);
     await screen.findByText(copy.connectedStatus);
     fireEvent.click(screen.getByRole('button', { name: copy.disconnectAction }));
     await waitFor(() => expect(installer.disconnect).toHaveBeenCalledWith('docs-server'));
@@ -147,7 +159,7 @@ describe('ConnectorsPage', () => {
         { id: 'com-acme-docs-f3dd392a59cbc6a4', title: 'Renamed', transport: 'local', url: null, auth: 'none', status: 'connected' },
       ],
     });
-    page({ catalog, installer });
+    render(<ConnectorsPage catalog={catalog} installer={installer} copy={copy} />);
     fireEvent.click(await screen.findByRole('button', { name: copy.disconnectAction }));
     expect(installer.disconnect).toHaveBeenCalledWith('com-acme-docs-f3dd392a59cbc6a4');
   });
@@ -208,6 +220,40 @@ describe('ConnectorsPage', () => {
   it('names the missing copy', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     expect(() => render(<ConnectorsPage catalog={fakeCatalog()} installer={fakeInstaller()} />)).toThrow(/pass copy/);
+  });
+});
+
+describe('host control of the page', () => {
+  const row: InstalledConnector = { id: 'saved', title: 'Docs', url: null, transport: 'remote', auth: 'oauth', status: 'needs_auth' };
+
+  it('drops the header, follows the tab id and highlights the target connector', async () => {
+    const tabs = [...defaultConnectorsTabs, { id: 'secrets', label: 'Secrets', render: () => <p>host secrets</p> }];
+    const installer = fakeInstaller({ list: vi.fn(async () => [row]) });
+    const view = (tabId: string) => (
+      <ConnectorsPage installer={installer} copy={copy} curated={[]} tabs={tabs} tabId={tabId} chrome="panel"
+        targetServerId="saved" scopeId="app-a" slots={{ beforeList: <p>host card</p> }} />
+    );
+    const rendered = render(view('unknown'));
+    await waitFor(() => expect(document.querySelector('[aria-current="true"]')).not.toBeNull());
+    expect(screen.getByText('host card')).toBeDefined();
+    expect(screen.queryByRole('heading', { name: copy.pageTitle })).toBeNull();
+    expect(installer.list).toHaveBeenCalledWith({ scopeId: 'app-a' });
+    rendered.rerender(view('secrets'));
+    expect(screen.getByText('host secrets')).toBeDefined();
+  });
+
+  it('re-reads on focus and says which connector signed in', async () => {
+    const list = vi.fn().mockResolvedValueOnce([row]).mockResolvedValue([{ ...row, status: 'connected' }]);
+    render(<ConnectorsPage catalog={fakeCatalog()} installer={fakeInstaller({ list })} copy={copy} />);
+    await screen.findAllByText(copy.needsAuthStatus);
+    act(() => { window.dispatchEvent(new Event('focus')); });
+    expect(await screen.findByText('Signed in: Docs')).toBeDefined();
+  });
+
+  it("words a failure with the host's text and keeps the code", async () => {
+    const installer = fakeInstaller({ list: vi.fn(async () => { throw new Error('private'); }) });
+    render(<ConnectorsPage catalog={fakeCatalog()} installer={installer} copy={copy} errorText={(code) => `translated ${code}`} />);
+    expect(await screen.findByText('translated CONNECTOR_LIST_FAILED')).toBeDefined();
   });
 });
 
@@ -306,6 +352,7 @@ describe('workspace and action lifecycle', () => {
     });
     const next = fakeInstaller({ list: vi.fn(() => replacement.promise) });
     const rendered = render(<ConnectorsPage catalog={workspaceCatalog} installer={old} copy={copy} />);
+    openAdd();
     const a = await cardFor(docs);
     const b = await cardFor(other);
     const c = await cardFor(third);
@@ -313,7 +360,7 @@ describe('workspace and action lifecycle', () => {
     expect((await within(b).findByRole('link', { name: copy.needsAuthStatus })).getAttribute('href')).toBe('https://auth.example/settled');
     fireEvent.click(within(c).getByRole('button', { name: copy.connectAction }));
     fireEvent.click(within(a).getByRole('button', { name: copy.disconnectAction }));
-    expect(screen.getAllByText(copy.connectedStatus)).toHaveLength(1);
+    expect(within(addDialog()).getAllByText(copy.connectedStatus)).toHaveLength(1);
 
     rendered.rerender(<ConnectorsPage catalog={workspaceCatalog} installer={next} copy={copy} />);
     expect(screen.queryByText(copy.connectedStatus)).toBeNull();
@@ -377,6 +424,7 @@ describe('connector sign-in resume', () => {
       connect: vi.fn(async () => ({ status: 'needs_auth' as const, serverId: row.id, authUrl: 'https://auth.example/resumed' })),
     });
     render(<ConnectorsPage catalog={catalog} installer={installer} copy={hostCopy} />);
+    openAdd();
     expect(screen.getByRole('heading', { name: hostCopy.pageTitle }).textContent).toBe(hostCopy.pageTitle);
     expect(screen.getByRole('link', { name: hostCopy.settingsLabel }).getAttribute('href')).toBe(hostCopy.settingsLink);
     const card = await cardFor(item);
@@ -396,6 +444,7 @@ describe('connector sign-in resume', () => {
         .mockResolvedValueOnce({ status: 'connected', serverId: 'direct' }),
     });
     render(<ConnectorsPage catalog={catalog} installer={installer} copy={hostCopy} />);
+    openAdd();
     const input = screen.getByLabelText(hostCopy.pasteUrlLabel) as HTMLInputElement;
     fireEvent.change(input, { target: { value: endpoint } });
     fireEvent.submit(input.closest('form')!);
@@ -410,7 +459,7 @@ describe('connector sign-in resume', () => {
   });
 });
 
-it('opens Marketplace, ranks Notion first, and reads live folder rows', async () => {
+it('searches the registry from the add dialog, ranks curated first, and reads live folder rows', async () => {
   const notion = listing({ id: 'io.smithery/notion', name: 'io.smithery/notion', title: 'Notion wrapper', verifiedPublisher: false });
   const registry = { list: vi.fn(async () => ({ listings: [notion], nextCursor: null, stale: false, dropped: 0 })) };
   let rows: readonly ConnectorFolderRow[] = [];
@@ -422,9 +471,10 @@ it('opens Marketplace, ranks Notion first, and reads live folder rows', async ()
       return () => { notify = () => {}; };
     },
   };
-  render(<ConnectorsPage catalog={fakeCatalog()} installer={fakeInstaller()} copy={copy} marketplace={{ registry, folder }} />);
-  fireEvent.keyDown(screen.getByRole('tab', { name: 'Connectors' }), { key: 'ArrowRight' });
-  expect(screen.getByRole('tab', { name: 'Marketplace', selected: true })).toBe(document.activeElement);
+  const curated = [listing({ id: 'com.notion/mcp', name: 'com.notion/mcp', title: 'Notion', source: 'curated' })];
+  render(<ConnectorsPage catalog={fakeCatalog()} installer={fakeInstaller()} copy={copy} marketplace={{ registry, folder }} curated={curated} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Add connector' }));
+  expect(screen.getAllByRole('searchbox')).toHaveLength(1);
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'notion' } });
   await screen.findByRole('heading', { name: 'Notion wrapper' });
   const cards = screen.getAllByRole('article');
@@ -442,15 +492,7 @@ it('opens Marketplace, ranks Notion first, and reads live folder rows', async ()
 
 it('previews a pasted URL and saves the server file through the host', async () => {
   const save = vi.fn(async (_servers: readonly ConnectorServerFile[]) => {});
-  const { container } = render(
-    <ConnectorsPage catalog={fakeCatalog()} installer={fakeInstaller()} copy={copy} saveConnectorFiles={save} />,
-  );
-  const dialog = container.querySelector('dialog')!;
-  // jsdom does not implement the dialog methods.
-  Object.defineProperties(dialog, {
-    showModal: { value: () => dialog.setAttribute('open', '') },
-    close: { value: () => dialog.removeAttribute('open') },
-  });
+  render(<ConnectorsPage catalog={fakeCatalog()} installer={fakeInstaller()} copy={copy} saveConnectorFiles={save} />);
   fireEvent.click(screen.getByRole('button', { name: 'Add connector' }));
   fireEvent.change(screen.getByLabelText('MCP URL or JSON configuration'), { target: { value: 'https://example.com/mcp' } });
   fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
@@ -462,4 +504,78 @@ it('previews a pasted URL and saves the server file through the host', async () 
     name: 'example.com/mcp',
     remotes: [{ type: 'streamable-http', url: 'https://example.com/mcp' }],
   })]);
+});
+
+it('renders host tabs, a replaced card and card actions, and switches an added connector off', async () => {
+  let rows: InstalledConnector[] = [
+    { id: 'docs-server', listingId: listing().id, title: 'Docs', transport: 'remote', url: 'https://mcp.example/sse', auth: 'none', status: 'connected' },
+  ];
+  const setEnabled = vi.fn(async (_id: string, enabled: boolean) => {
+    rows = rows.map((row) => ({ ...row, status: enabled ? 'connected' as const : 'disabled' as const }));
+  });
+  render(
+    <ConnectorsPage
+      catalog={fakeCatalog()}
+      installer={fakeInstaller({ list: async () => rows, setEnabled })}
+      copy={copy}
+      tabs={[...defaultConnectorsTabs, { id: 'mine', label: 'Mine', render: () => <p>Host content</p> }]}
+      cardActions={(item) => <button type="button">Inspect {item.title}</button>}
+      components={{ Card: (card) => <><span>Host card for {card.listing.title}</span><ConnectorCard {...card} /></> }}
+      headerActions={<button type="button">Help</button>}
+    />,
+  );
+  expect(screen.getByRole('button', { name: 'Help' })).toBeDefined();
+  const toggle = await screen.findByRole('switch', { name: 'Enabled: Docs' });
+  expect(screen.getByRole('button', { name: 'Inspect Docs' })).toBeDefined();
+  expect(screen.getByText('Host card for Docs')).toBeDefined();
+  fireEvent.click(toggle);
+  expect(setEnabled).toHaveBeenCalledExactlyOnceWith('docs-server', false);
+  await waitFor(() => expect(screen.getByRole('switch', { name: 'Enabled: Docs' })).toHaveProperty('checked', false));
+  fireEvent.keyDown(screen.getByRole('tab', { name: 'Connectors' }), { key: 'ArrowRight' });
+  expect(screen.getByRole('tab', { name: 'Mine', selected: true })).toBe(document.activeElement);
+  expect(screen.getByText('Host content')).toBeDefined();
+});
+
+describe('host gaps', () => {
+  const saved = { id: 'saved-elsewhere', title: 'Saved', transport: 'remote' as const, url: 'https://mcp.example/sse', auth: 'none' as const, status: 'connected' as const };
+
+  it('drops the heading and settings link on request', async () => {
+    render(<ConnectorsPage catalog={fakeCatalog()} installer={fakeInstaller()} copy={copy} showTitle={false} showSettingsLink={false} />);
+    expect(screen.queryByRole('heading', { name: copy.pageTitle })).toBeNull();
+    expect(screen.queryByRole('link', { name: copy.settingsLabel })).toBeNull();
+  });
+
+  it("shows the installer's typed text beside the card that failed", async () => {
+    const connect = vi.fn().mockRejectedValue(new ConnectorError({ code: 'CONNECTOR_CHECK_FAILED', message: 'server answered 500' }));
+    page({ installer: fakeInstaller({ connect }) });
+    const card = await cardFor(listing());
+    fireEvent.click(within(card).getByRole('button', { name: copy.connectAction }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('server answered 500');
+    expect(alert.textContent).toContain('CONNECTOR_CHECK_FAILED');
+    expect(card.nextElementSibling).toBe(alert);
+  });
+
+  it('matches a saved server to its card by endpoint after a reload', async () => {
+    page({ installer: fakeInstaller({ list: vi.fn(async () => [saved]) }) });
+    const card = await cardFor(listing());
+    await waitFor(() => expect(within(card).getByRole('button', { name: copy.disconnectAction })).toBeDefined());
+  });
+
+  it('shows bad curated rows and a catalog failure without hiding good entries', async () => {
+    const good = listing({ id: 'com.host/notes', title: 'Notes', source: 'curated', remoteUrl: 'https://notes.example/mcp' });
+    render(
+      <ConnectorsPage
+        catalog={fakeCatalog({ list: vi.fn(async () => { throw new Error('down'); }) })}
+        installer={fakeInstaller()}
+        copy={copy}
+        curated={[good]}
+        curatedProblems={[new ConnectorError({ code: 'CONNECTOR_FILE_INVALID_SERVER', message: 'Connector entry 2 is invalid' })]}
+      />,
+    );
+    openAdd();
+    await screen.findByText(copy.errorState);
+    expect(screen.getByText('Connector entry 2 is invalid')).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Notes' })).toBeDefined();
+  });
 });

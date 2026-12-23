@@ -99,7 +99,7 @@ const CachedPage = z.object({
     version: z.string().min(1),
     transport: z.enum(['local', 'remote']),
     remoteUrl: z.string().min(1).optional(),
-    auth: z.enum(['oauth', 'headers', 'none']),
+    auth: z.enum(['oauth', 'headers', 'none', 'unknown']),
     requiredHeaders: z.array(z.string()),
     verifiedPublisher: z.boolean(),
     source: z.enum(['registry', 'curated', 'url']),

@@ -17,8 +17,11 @@ import { assertConnectorHttpsUrl } from './url.js';
  * @throws {ConnectorError} `CONNECTOR_INVALID_URL` for anything but https.
  * @complexity O(n) in the URL length.
  */
-export function connectorListingFromUrl({ url }: { readonly url: string }): ConnectorListing {
-  const parsed = assertConnectorHttpsUrl({ url });
+export function connectorListingFromUrl(
+  { url }: { readonly url: string },
+  options: { readonly allowPlainHttp?: boolean } = {},
+): ConnectorListing {
+  const parsed = assertConnectorHttpsUrl({ url }, options);
   const name = `${parsed.hostname}${parsed.pathname}`.replace(/\/+$/, '');
   return {
     id: `url:${name}`,
@@ -29,7 +32,7 @@ export function connectorListingFromUrl({ url }: { readonly url: string }): Conn
     version: '0.0.0',
     transport: 'remote',
     remoteUrl: parsed.toString(),
-    auth: 'none',
+    auth: 'unknown',
     requiredHeaders: [],
     verifiedPublisher: false,
     source: 'url',

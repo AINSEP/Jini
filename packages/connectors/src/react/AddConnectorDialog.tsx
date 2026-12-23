@@ -1,84 +1,31 @@
-import { useId, useRef, useState } from 'react';
-import { parseConnectorInput, type ConnectorFilePreview, type SaveConnectorFiles } from '../catalog/connector-file.js';
-import { ConnectorError } from '../core/errors.js';
-import { displayConnectorEndpoint } from '../core/url.js';
+/** @file A standalone "Add connector" button that opens the save-to-folder form. */
+
+import { Dialog } from '@jini-ai/ui-kit/react';
+import { useState } from 'react';
+import type { SaveConnectorFiles } from '../catalog/connector-file.js';
+import { ConnectorFilesForm } from './ConnectorFilesForm.js';
+import { defaultConnectorLabels, resolveCopy } from './copy.js';
+import type { ConnectorErrorText } from './error-text.js';
+import type { ConnectorsCopy } from '../ports/index.js';
 
 export interface AddConnectorDialogProps {
   readonly save: SaveConnectorFiles;
+  readonly copy?: ConnectorsCopy | undefined;
+  /** The host's wording for a failure code. */
+  readonly errorText?: ConnectorErrorText | undefined;
 }
 
-export function ConnectorFailure({ error }: { error: ConnectorError | undefined }) {
-  return error === undefined ? null : <p role="alert">{error.message} <code>{error.code}</code></p>;
-}
-
-function showFailure(cause: unknown): ConnectorError {
-  // The host may send a generic transport exception. Keep its private details out of the dialog.
-  if (cause instanceof ConnectorError) return cause;
-  return new ConnectorError({ code: 'CONNECTOR_FILE_WRITE_FAILED', message: 'Could not save the connector files to your folder' });
-}
-
-export function AddConnectorDialog({ save }: AddConnectorDialogProps) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-  const [input, setInput] = useState('');
-  const [preview, setPreview] = useState<ConnectorFilePreview[]>([]);
-  const [error, setError] = useState<ConnectorError>();
-  const [saving, setSaving] = useState(false);
-
-  const previewInput = () => {
-    try {
-      setPreview(parseConnectorInput(input));
-      setError(undefined);
-    } catch (cause) {
-      setPreview([]);
-      setError(showFailure(cause));
-    }
-  };
-  const saveInput = async () => {
-    setSaving(true);
-    setError(undefined);
-    try {
-      await save(preview.map(({ server }) => server));
-      dialog.current?.close();
-      setInput('');
-      setPreview([]);
-    } catch (cause) {
-      setError(showFailure(cause));
-    } finally {
-      setSaving(false);
-    }
-  };
-
+export function AddConnectorDialog({ save, copy, errorText }: AddConnectorDialogProps) {
+  const [open, setOpen] = useState(false);
+  const labels = copy === undefined ? defaultConnectorLabels : resolveCopy(copy);
   return (
     <>
-      <button type="button" onClick={() => dialog.current?.showModal()}>Add connector</button>
-      <dialog ref={dialog} aria-labelledby={titleId} onCancel={(event) => {
-        // Keep the result visible while a file write is outstanding.
-        if (saving) event.preventDefault();
-      }}>
-        <h3 id={titleId}>Add connector</h3>
-        <label>
-          MCP URL or JSON configuration
-          <textarea value={input} disabled={saving} onChange={(event) => {
-            setInput(event.target.value);
-            setError(undefined);
-            setPreview([]);
-          }} />
-        </label>
-        <button type="button" onClick={previewInput} disabled={saving}>Preview</button>
-        <ConnectorFailure error={error} />
-        <ul>
-          {preview.map(({ listing }, index) => (
-            <li key={`${listing.id}:${index}`}>
-              {listing.title} · {displayConnectorEndpoint({ url: listing.remoteUrl }) ?? 'Local command'}
-            </li>
-          ))}
-        </ul>
-        <button type="button" disabled={saving || preview.length === 0} onClick={() => { void saveInput(); }}>
-          {saving ? 'Saving…' : 'Save to your folder'}
-        </button>
-        <button type="button" disabled={saving} onClick={() => dialog.current?.close()}>Cancel</button>
-      </dialog>
+      <button type="button" onClick={() => setOpen(true)}>{labels.addConnectorAction}</button>
+      {open ? (
+        <Dialog open title={labels.addConnectorAction} closeLabel={labels.closeAction} className="jini-connectors-dialog" onClose={() => setOpen(false)}>
+          <ConnectorFilesForm save={save} copy={labels} errorText={errorText} onDone={() => setOpen(false)} />
+        </Dialog>
+      ) : null}
     </>
   );
 }
