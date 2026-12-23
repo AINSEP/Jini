@@ -9,6 +9,7 @@ import type { AdminKitChat, ChatPaneComposerHandle, MessageSaveResult, UseAssist
 export function bindRealChatExports(
   react: typeof chatReact, core: typeof chatCore, inventoryModule: typeof inventory, transport: typeof http,
 ): AdminKitChat {
+  const { createExtEventRendererRegistry } = react;
   return {
     useT: react.useT,
     createMidRunMessagePoster: react.createMidRunMessagePoster,
@@ -25,7 +26,7 @@ export function bindRealChatExports(
     SECRET_REDACTED_NOTICE: core.SECRET_REDACTED_NOTICE,
     CREDENTIAL_CARD_GUIDANCE: core.CREDENTIAL_CARD_GUIDANCE,
     isTerminalRunStatus: core.isTerminalRunStatus,
-    createExtEventRendererRegistry: react.createExtEventRendererRegistry,
+    createExtEventRendererRegistry,
     createLastConversationStore: react.createLastConversationStore,
     createAssistantChatsClient: react.createAssistantChatsClient,
     createAgentInventorySnapshot: inventoryModule.createAgentInventorySnapshot,
