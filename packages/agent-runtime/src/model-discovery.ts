@@ -497,7 +497,7 @@ export async function resolveModelForLaunch(
   if (def.supportsConcreteModelSelection === false) throw new Error('This CLI cannot pin a concrete starting model.');
   const discovery = modelDiscoveryForDef({ def, deps });
   const { catalogSelection, ...probeOptions } = optional;
-  const catalog = await launchCatalog({ def, context, deps, discovery, probeOptions }, { catalogSelection });
+  const catalog = await launchCatalog({ def, context, deps, discovery, probeOptions }, optional);
   checkLaunchModel({ def, model: context.model, catalog });
   const pinned = unverifiedPin({ def, model: context.model, catalog }, optional);
   if (pinned) return unverifiedLaunch({ def, pinned, catalog, deps, effort });
