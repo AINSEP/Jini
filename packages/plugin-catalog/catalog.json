@@ -1580,7 +1580,7 @@
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
       "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-e72db37118aa6d857e3d06012ac7c95c8901bf3f74620f06c2ecdd6d579c2427",
-      "server/index.mjs": "sha256-6e6e01a7906b1bbf1d4205e3435922cdbc07bf4f24b7329fa46d21320d498e4c",
+      "server/index.mjs": "sha256-ceb429bfad88953c607b70b71a1ceeb85c4bc528652783bea744bba1136d17a9",
       "trace-run.mjs": "sha256-79fbd2d77f798621a8829a489a6d2757226e3c67ac5dfd36063a04043534cbc5"
     }
   },
