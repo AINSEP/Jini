@@ -59,7 +59,8 @@ function indexedRow({ original, descriptor }: { original: SurfaceCommand; descri
   // Every row carries keywords and usage notes, even empty, so all rows index the same fields.
   return { id, inputSchema, inputSignature: discoveryInputSignature({ inputSchema }), source: 'command',
     ...catalogProvenance(commandSource(original), metadata),
-    description, ...(purpose === undefined ? {} : { purpose }), keywords, usageNotes: original.usageNotes ?? '' };
+    description, ...(purpose === undefined ? {} : { purpose }), keywords, usageNotes: original.usageNotes ?? '',
+    ...(metadata?.search?.queries === undefined ? {} : { searchPhrases: metadata.search.queries }) };
 }
 
 function createDefaultIndex(rows: readonly ReturnType<typeof indexedRow>[], engine: ToolSearchEngine | undefined) {

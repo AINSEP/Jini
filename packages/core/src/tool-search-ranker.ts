@@ -250,6 +250,37 @@ function rankHits(
   return hits.sort((a, b) => b.score * weights[b.index]! - a.score * weights[a.index]! || a.index - b.index);
 }
 
+/** Retain function words here: dropping them first would turn an exact question into a generic query. */
+function searchPhraseKey(value: string): string {
+  if (value.length > 512) return '';
+  const words = splitSearchWords({ text: value });
+  return words.length > 1 ? words.join(' ') : '';
+}
+
+function indexSearchPhrases(rows: readonly object[]): ReadonlyMap<string, ReadonlySet<number>> {
+  const phrases = new Map<string, Set<number>>();
+  rows.forEach((row, index) => {
+    if (!('searchPhrases' in row) || !Array.isArray(row.searchPhrases)) return;
+    for (const phrase of row.searchPhrases) {
+      const key = typeof phrase === 'string' ? searchPhraseKey(phrase) : '';
+      if (!key) continue;
+      const matches = phrases.get(key) ?? new Set<number>();
+      matches.add(index);
+      phrases.set(key, matches);
+    }
+  });
+  return phrases;
+}
+
+function prioritizeSearchPhrases(hits: ToolSearchHit[], matches: ReadonlySet<number>, weights: readonly number[]): ToolSearchHit[] {
+  const byIndex = new Map(hits.map(hit => [hit.index, hit]));
+  const topScore = (hits[0]?.score ?? 0) * (weights[hits[0]?.index ?? 0] ?? 1);
+  const exact = [...matches].map(index => ({
+    index, score: Math.max(byIndex.get(index)?.score ?? 0, (topScore + 1) / weights[index]!), matchedTermCoverage: 1,
+  }));
+  return [...exact, ...hits.filter(hit => !matches.has(hit.index))];
+}
+
 /**
  * Analyzes the rows once and builds the engine's index; searches are read-only and may run any
  * number of times. The engine defaults to the built-in BM25F engine.
@@ -264,6 +295,7 @@ export function createToolSearchIndex(
 ): ToolSearchIndex {
   const documents = rows.map(row => fields.map(field => analyzeField(fieldText(row, field), field)));
   const weights = rows.map(provenanceWeight);
+  const phrases = indexSearchPhrases(rows);
   const engineIndex = engine.build({
     fields: fields.map(({ key, weight }) => ({ name: key, weight })),
     documents: documents.map((document, id) => ({ id, fields: document.map(field => field.terms) })),
@@ -272,7 +304,9 @@ export function createToolSearchIndex(
     size: rows.length,
     engine: engine.name,
     search({ query }: { query: string }, { limit }: { limit?: number | undefined } = {}) {
-      const hits = rankHits(engineIndex, documents, query, weights);
+      const matches = phrases.get(searchPhraseKey(query));
+      const lexical = rankHits(engineIndex, documents, query, weights);
+      const hits = matches === undefined ? lexical : prioritizeSearchPhrases(lexical, matches, weights);
       return limit === undefined ? hits : hits.slice(0, limit);
     },
   };

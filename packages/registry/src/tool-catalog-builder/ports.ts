@@ -22,10 +22,11 @@ export interface ToolCatalogEntry extends ToolCatalogProvenance {
   readonly description: string;
   readonly keywords?: string;
   readonly usageNotes?: string;
+  readonly searchPhrases?: readonly string[];
   readonly purpose?: string;
   readonly inputSchema?: unknown;
 }
-export interface ToolCatalogHit extends Omit<ToolCatalogEntry, 'inputSchema' | 'purpose' | 'usageNotes' | 'keywords'> {
+export interface ToolCatalogHit extends Omit<ToolCatalogEntry, 'inputSchema' | 'purpose' | 'usageNotes' | 'keywords' | 'searchPhrases'> {
   readonly score: number;
   /** Bounded one-line argument signature; describe_tool has the schema. */
   readonly inputSignature: string;
