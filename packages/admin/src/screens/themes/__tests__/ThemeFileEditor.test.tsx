@@ -10,7 +10,7 @@ it("follows the saved hash, retains a conflicting draft and reloads only on requ
     .mockResolvedValueOnce({ hash: "b".repeat(64) })
     .mockRejectedValueOnce({ status: 409, code: "VERSION_CONFLICT" })
     .mockResolvedValueOnce({ content: "newer", hash: "c".repeat(64) });
-  render(<ThemeFileEditor workspaceId="w" themeId="t" path="a.css" request={request} t={key => key} />);
+  render(<ThemeFileEditor workspaceId="w" themeId="t" path="a.css" request={request as AdminRequestFn} t={key => key} />);
   const editor = await screen.findByRole("textbox");
   for (const [index, text, hash] of [[1, "saved", "a"], [2, "draft", "b"]] as const) {
     await waitFor(() => expect(editor).not.toHaveAttribute("readonly"));
