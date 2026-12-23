@@ -54,9 +54,10 @@ describe('createNoteStore', () => {
       store.createEntry!({ dataDir, input }),
       store.createEntry!({ dataDir, input: { ...input, body: 'second request' } }),
     ]);
-    expect(results).toEqual([{ kind: 'created', entry: expect.objectContaining({ body: input.body }) }, { kind: 'exists' }]);
+    const body = `${input.body}\n`;
+    expect(results).toEqual([{ kind: 'created', entry: expect.objectContaining({ body }) }, { kind: 'exists' }]);
     const id = store.deriveId(input);
-    expect(await store.readEntry({ dataDir, id })).toMatchObject({ body: input.body });
+    expect(await store.readEntry({ dataDir, id })).toMatchObject({ body });
     expect(changes.filter(({ kind }) => kind === 'upsert')).toHaveLength(1);
   });
 
