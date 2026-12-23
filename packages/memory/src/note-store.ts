@@ -29,11 +29,11 @@
  *    cannot redirect reads/writes/deletes outside the intended root.
  *  - Individual file reads reject symlinks (`lstat`-checked) rather than
  *    following them.
- *  - Entry/index/config writes go through write-to-temp-then-rename so a
+ *  - Entry/index/config replacement goes through write-to-temp-then-rename so a
  *    reader never observes a torn/partial file, and (because `rename`
  *    replaces the destination *name*, not whatever it points to) a
  *    pre-existing symlink at the destination path is atomically replaced
- *    rather than written-through.
+ *    rather than written-through. New entries use an exclusive publish.
  *  - Change-listener exceptions are isolated from the write path: a
  *    throwing listener cannot make an already-committed write look like a
  *    failed API call.
@@ -55,7 +55,8 @@ export interface NoteStoreConfig {
 
 /** Native filesystem adapter contract; its methods retain the Node protocol. */
 export type NoteStoreFilesystemPort = Pick<typeof nodeFilesystem,
-  'mkdir' | 'realpath' | 'lstat' | 'readFile' | 'readdir' | 'open' | 'rename' | 'unlink'>;
+  'mkdir' | 'realpath' | 'lstat' | 'readFile' | 'readdir' | 'open' | 'rename' | 'unlink'>
+  & Partial<Pick<typeof nodeFilesystem, 'link'>>;
 
 export interface NoteStoreOptionalArgs {
   /** Single safe segment under each supplied data root. */
@@ -275,6 +276,35 @@ async function readRegularFileOrNull(s: NoteStoreState, { filePath }: { filePath
   }
 }
 
+async function syncNoteFile(handle: Awaited<ReturnType<NoteStoreFilesystemPort['open']>>, data: string): Promise<void> {
+  try {
+    await handle.writeFile(data);
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+}
+
+function alreadyExists(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException | null)?.code === 'EEXIST';
+}
+
+/** Older adapters can still reserve the destination with open('wx'). */
+async function writeExclusiveFile({ fsp, filePath, data }: { fsp: NoteStoreFilesystemPort; filePath: string; data: string }): Promise<boolean> {
+  const handle = await fsp.open(filePath, 'wx').catch(error => {
+    if (alreadyExists(error)) return null;
+    throw error;
+  });
+  if (!handle) return false;
+  try {
+    await syncNoteFile(handle, data);
+    return true;
+  } catch (error) {
+    await fsp.unlink(filePath).catch(() => {});
+    throw error;
+  }
+}
+
 /**
  * Write `data` to `filePath` via a same-directory temp file plus atomic
  * rename, so a concurrent reader or a crash mid-write never observes a
@@ -284,8 +314,9 @@ async function readRegularFileOrNull(s: NoteStoreState, { filePath }: { filePath
  * the symlink itself with the new regular file instead of writing through
  * it to whatever it pointed at.
  */
-async function atomicWriteFile(s: NoteStoreState, { filePath, data }: { filePath: string; data: string }): Promise<void> {
+async function atomicWriteFile(s: NoteStoreState, { filePath, data }: { filePath: string; data: string }, { exclusive = false } = {}): Promise<boolean> {
   const { fsp, ids } = s;
+  if (exclusive && !fsp.link) return writeExclusiveFile({ fsp, filePath, data });
   const tempId = ids();
   if (!/^[a-zA-Z0-9_.-]+$/.test(tempId)) throw new Error('invalid temporary note file id');
   const dirName = path.dirname(filePath);
@@ -295,16 +326,18 @@ async function atomicWriteFile(s: NoteStoreState, { filePath, data }: { filePath
   );
   const handle = await fsp.open(tmpPath, 'wx');
   try {
-    await handle.writeFile(data);
-    await handle.sync();
+    await syncNoteFile(handle, data);
+    if (!exclusive) {
+      await fsp.rename(tmpPath, filePath);
+      return true;
+    }
+    // Link the complete file without replacing a name another store has already claimed.
+    return await fsp.link!(tmpPath, filePath).then(() => true, error => {
+      if (alreadyExists(error)) return false;
+      throw error;
+    });
   } finally {
-    await handle.close();
-  }
-  try {
-    await fsp.rename(tmpPath, filePath);
-  } catch (err) {
     await fsp.unlink(tmpPath).catch(() => {});
-    throw err;
   }
 }
 
@@ -516,20 +549,31 @@ function checkedEntryId(s: NoteStoreState, { id, name, type }: NoteUpsertInput):
   return resolveUpsertEntryId({ id, type, name, isId: ({ id }) => isValidId(id), deriveId: (required) => deriveId({ state: s, ...required }) });
 }
 
-async function upsertEntry(s: NoteStoreState, { dataDir, input }: { dataDir: string; input: NoteUpsertInput }, { silent, source }: { silent?: boolean; source?: string } = {}): Promise<NoteEntry> {
+async function writeEntryFile(s: NoteStoreState, { dataDir, id, input }: { dataDir: string; id: string; input: NoteUpsertInput }, { exclusive = false } = {}): Promise<boolean> {
   const { name, type, body } = input;
   const description = input.description ?? '';
-  const id = checkedEntryId(s, input);
   const filePath = await containedEntryPath(s, { dataDir, id, create: true });
-  await atomicWriteFile(s, {
+  return atomicWriteFile(s, {
     filePath,
     data: renderEntryFrontmatter({ fields: { name, description, type }, body: body ?? '' }),
-  });
+  }, { exclusive });
+}
+
+async function finishEntryWrite(s: NoteStoreState, { dataDir, id, input }: { dataDir: string; id: string; input: NoteUpsertInput },
+  { silent, source, strict = false }: { silent?: boolean; source?: string; strict?: boolean } = {},
+): Promise<NoteEntry> {
+  const { name, description = '' } = input;
   await ensureIndexHasEntry(s, { dataDir, id, name, description });
-  const entry = await readEntry(s, { dataDir, id });
+  const entry = await readEntry(s, { dataDir, id }, { strict });
   if (!entry) throw new Error('failed to read note entry after write');
   if (!silent) emitChange(s, buildUpsertChangeEvent({ entry }, { source }));
   return entry;
+}
+
+async function upsertEntry(s: NoteStoreState, { dataDir, input }: { dataDir: string; input: NoteUpsertInput }, optional: { silent?: boolean; source?: string } = {}): Promise<NoteEntry> {
+  const id = checkedEntryId(s, input);
+  await writeEntryFile(s, { dataDir, id, input });
+  return finishEntryWrite(s, { dataDir, id, input }, optional);
 }
 
 async function createEntry(s: NoteStoreState, { dataDir, input }: { dataDir: string; input: NoteUpsertInput },
@@ -542,7 +586,9 @@ async function createEntry(s: NoteStoreState, { dataDir, input }: { dataDir: str
   const existing = entries.find(note => note.type === type && note.name === name)
     ?? await readEntry(s, { dataDir, id }, { strict: true });
   if (existing && !replace) return { kind: 'exists' };
-  const entry = await upsertEntry(s, { dataDir, input: { ...input, id: existing?.id ?? id } });
+  const target = { dataDir, id: existing?.id ?? id, input };
+  if (!await writeEntryFile(s, target, { exclusive: !existing })) return { kind: 'exists' };
+  const entry = await finishEntryWrite(s, target, { strict: true });
   return { kind: existing ? 'replaced' : 'created', entry };
 }
 

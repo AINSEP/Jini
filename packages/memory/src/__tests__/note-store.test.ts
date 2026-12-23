@@ -61,6 +61,39 @@ describe('createNoteStore', () => {
     expect(changes.filter(({ kind }) => kind === 'upsert')).toHaveLength(1);
   });
 
+  it('gives only one of two stores ownership of a new note', async () => {
+    const input = { type: 'user', name: 'Preferences', body: 'first request' };
+    const id = store.deriveId(input);
+    await store.writeIndex({ dataDir, body: '# Notes' });
+
+    const bothChecked = Promise.withResolvers<void>();
+    let missingChecks = 0;
+    const lstat = (async (target: PathLike) => {
+      try {
+        return await filesystem.lstat(target);
+      } catch (error) {
+        if (String(target).endsWith(`/${id}.md`) && (error as NodeJS.ErrnoException).code === 'ENOENT') {
+          // Both stores must observe absence before either can publish a body.
+          if (++missingChecks === 2) bothChecked.resolve();
+          await bothChecked.promise;
+        }
+        throw error;
+      }
+    }) as typeof filesystem.lstat;
+    const first = createNoteStore(config, { filesystem: { ...filesystem, lstat } });
+    const second = createNoteStore(config, { filesystem: { ...filesystem, lstat } });
+
+    const results = await Promise.all([
+      first.createEntry!({ dataDir, input }),
+      second.createEntry!({ dataDir, input: { ...input, body: 'second request' } }),
+    ]);
+    expect(results.map(result => result.kind).sort()).toEqual(['created', 'exists']);
+    expect(await store.readEntry({ dataDir, id })).toMatchObject({
+      body: results[0]?.kind === 'created' ? 'first request\n' : 'second request\n',
+    });
+    expect(await store.listActiveEntries({ dataDir })).toEqual([expect.objectContaining({ id })]);
+  });
+
   it.each(['readdir', 'readFile'] as const)('reports a %s failure before creating a note', async (method) => {
     const input = { type: 'user', name: 'Budget', body: 'saved body' };
     const original = await store.upsertEntry({ dataDir, input });
