@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react';
-import { activeRunStub } from '../../core/assistant-client/messages.js';
 import { isTerminalRunStatus, type ChatMessage } from '../../core/messages.js';
 import type { UseAssistantChatsOptions } from './assistant-chats-contracts.js';
 
@@ -23,14 +22,15 @@ export function useBackgroundRunFinish({
 
   const observe = useCallback((conversationId: string | null, messages: ChatMessage[]) => {
     if (!conversationId || !latestPort.current) return;
-    const last = messages.at(-1);
+    const last = messages.findLast(message => message.role === 'assistant' && message.runId !== undefined);
     const finishedId = terminalRunId(last);
     if (finishedId) {
       if (tracked.get(finishedId)?.conversationId === conversationId) tracked.delete(finishedId);
       settled.add(finishedId);
       return;
     }
-    const runId = activeRunStub({ messages })?.runId;
+    // Legacy rows with an id but no status may have completed before this page opened.
+    const runId = pendingRunId(last);
     if (runId && !settled.has(runId) && !tracked.has(runId)) {
       tracked.set(runId, { conversationId, querying: false });
     }
@@ -79,4 +79,8 @@ export function useBackgroundRunFinish({
 function terminalRunId(message: ChatMessage | undefined): string | undefined {
   return message?.role === 'assistant' && isTerminalRunStatus({ status: message.runStatus })
     ? message.runId : undefined;
+}
+
+function pendingRunId(message: ChatMessage | undefined): string | undefined {
+  return message?.runStatus === 'queued' || message?.runStatus === 'running' ? message.runId : undefined;
 }

@@ -7,7 +7,11 @@ it('reports one offscreen finish after reconnect and ignores runs already saved 
   try {
     const { port } = createFakePort({
       conversations: [conv('a'), conv('b')],
-      messages: { a: [reply('old', { runId: 'old-run' }), reply('live', { runId: 'live-run', runStatus: 'running' })] },
+      messages: {
+        a: [reply('old', { runId: 'old-run' }), reply('live', { runId: 'live-run', runStatus: 'running' }),
+          { id: 'peer', role: 'assistant', content: 'A peer update' }],
+        b: [{ id: 'legacy', runId: 'legacy-run', role: 'assistant', content: 'Old reply without a status' }],
+      },
     });
     const onRunFinished = vi.fn();
     const fetchRunStatus = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue('succeeded');
