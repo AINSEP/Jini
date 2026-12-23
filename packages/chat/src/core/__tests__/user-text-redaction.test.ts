@@ -127,6 +127,9 @@ describe('a brace placeholder in a person\'s own message', () => {
   it('is kept when it is only a name, and masked when it could be a value', () => {
     const template = 'why does password={pwd} fail?';
     expect(redactUserText({ text: template })).toEqual({ text: template, secretRedacted: false, count: 0 });
+    const quoted = 'why does password="{pwd}" fail?';
+    expect(redactUserText({ text: quoted })).toEqual({ text: quoted, secretRedacted: false, count: 0 });
+    expect(redactUserText({ text: 'password="made up value"' }).text).toBe('password="[token removed]"');
     expect(redactUserText({ text: 'password={hunter2}' }).secretRedacted).toBe(true);
   });
 });

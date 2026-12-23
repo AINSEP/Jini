@@ -54,19 +54,46 @@ const AUTH_HEADER_VALUE_RE = new RegExp(
   "gi",
 );
 
+const ASSIGNMENT_START = String.raw`(?<![A-Za-z0-9])(${LABELED_SECRET_LABELS})(\s*=\s*)`;
+
 /** Assignment form only — never a bare prose colon (`password: must be...` is untouched). `keep`
- *  adds a lookahead for values to leave alone. */
+ *  adds a lookahead for values to leave alone. A value behind `\"` belongs to the quoted rules. */
 function assignmentRule(keep: string): BuiltInRule {
   return {
     kind: "labeled_secret",
-    pattern: new RegExp(`(?<![A-Za-z0-9])(${LABELED_SECRET_LABELS})(\\s*=\\s*)(?!\\[REDACTED)${keep}([^\\s"'&,;})]+)`, "gi"),
+    pattern: new RegExp(String.raw`${ASSIGNMENT_START}(?!\[REDACTED)(?!\\["'])${keep}([^\s"'&,;})]+)`, "gi"),
     replacement: `$1$2[REDACTED:labeled_secret]`,
   };
 }
-const ASSIGNMENT_RULE = assignmentRule("");
+
+/** `label="value"`: the quotes stay and only the value is masked. The closing quote is never
+ *  consumed, so a value cut off before it is masked to the end of its line and no further. */
+function quotedAssignmentRules(keep: string): readonly BuiltInRule[] {
+  const rule = (opening: string, character: string): BuiltInRule => ({
+    kind: "labeled_secret",
+    // A value that is one whole marker was already masked. A marker with more text beside it is
+    // masked again: `"sk-…;hunter2"` would otherwise keep `hunter2`.
+    pattern: new RegExp(
+      String.raw`${ASSIGNMENT_START}${opening}(?!\[REDACTED:[\w:-]+\](?:\3|[\r\n]|$))${keep}(?:${character})+`, "gi",
+    ),
+    replacement: `$1$2$3[REDACTED:labeled_secret]`,
+  });
+  return [
+    rule(String.raw`(["'])`, String.raw`\\[^\r\n]?|(?!\3)[^\\\r\n]`),
+    // The same inside a JSON string, where each quote arrives as `\"`.
+    rule(String.raw`(\\(["']))`, String.raw`\\\\(?:\\["'])?|\\(?!\4)[^\\\r\n]?|[^\\\r\n]`),
+  ];
+}
+
 // `password={pwd}` is a template naming its variable: a bare name in braces, with no digits and
-// nothing but punctuation after it, stays. `{hunter2}` is masked.
-const PLACEHOLDER_KEEPING_RULE = assignmentRule(`(?!\\{[A-Za-z_]+\\}[.,;!)\\]}"']*(?:[\\s&]|$))`);
+// nothing but punctuation after it (or nothing but the braces inside quotes), stays. `{hunter2}` is masked.
+const assignmentRules = (keep: { readonly bare: string; readonly quoted: string }): readonly BuiltInRule[] =>
+  [assignmentRule(keep.bare), ...quotedAssignmentRules(keep.quoted)];
+const ASSIGNMENT_RULES = assignmentRules({ bare: "", quoted: "" });
+const PLACEHOLDER_KEEPING_RULES = assignmentRules({
+  bare: String.raw`(?!\{[A-Za-z_]+\}[.,;!)\]}"']*(?:[\s&]|$))`,
+  quoted: String.raw`(?!\{[A-Za-z_]+\}\3)`,
+});
 
 /**
  * Every rule this module applies, in order. Order matters: `private_key` must run before the
@@ -134,7 +161,7 @@ const REDACTION_RULES: readonly BuiltInRule[] = [
     pattern: /\b(Bearer|Basic|Token)\s+(?!\[REDACTED)(?=[A-Za-z0-9._~+/=:-]*\d)[A-Za-z0-9._~+/=:-]{16,}/g,
     replacement: `$1 [REDACTED:bearer_token]`,
   },
-  ASSIGNMENT_RULE,
+  ...ASSIGNMENT_RULES,
   {
     kind: "labeled_secret",
     // JSON form: `"label":"value"`.
@@ -431,8 +458,8 @@ export interface RedactionPolicy {
    *  field labels ("API token": "Token de API") and placeholders (`Authorization: Bearer <API_KEY>`)
    *  are not owner secrets. Applies vendor key formats, PEM, JWT and `additionalRules` only. */
   readonly vendorOnly?: boolean;
-  /** Opt in only for text a person reads back as they wrote it: a bare `password={pwd}` template
-   *  stays. Logs, saved errors and exports stay strict. Applies to the default scan only. */
+  /** Opt in only for text a person reads back as they wrote it: a bare `password={pwd}` template,
+   *  quoted or not, stays. Logs, saved errors and exports stay strict. Applies to the default scan only. */
   readonly keepPlaceholders?: boolean;
 }
 
@@ -460,7 +487,8 @@ export function redactSecretShapes({ text, policy }: { text: string; policy: Red
 
   // Preserve the original policy slot: vendor/JWT matches take precedence over host formats.
   const builtIn = policy.keepPlaceholders
-    ? REDACTION_RULES.map(rule => (rule === ASSIGNMENT_RULE ? PLACEHOLDER_KEEPING_RULE : rule)) : REDACTION_RULES;
+    ? REDACTION_RULES.map(rule => PLACEHOLDER_KEEPING_RULES[ASSIGNMENT_RULES.indexOf(rule)] ?? rule)
+    : REDACTION_RULES;
   const applicationRuleSlot = builtIn.findIndex(rule => rule.kind === "bearer_token");
   const rules = [
     ...builtIn.slice(0, applicationRuleSlot),
