@@ -3,6 +3,8 @@
 A timed event stores instants. Supply a timestamp with an explicit offset or a
 local time and an IANA zone. The default duration is one hour. Floating dates
 default to one day. Supply both endpoints and the allDay flag to switch forms.
+All-day events do not keep a time zone: one that is supplied is checked and then
+dropped, so their dates mean the same day everywhere.
 
 Keep queries to 50 days or less. Include the time zone for accurate date boundaries.
 Results are capped at 200. Narrow the range if it fills the limit.
