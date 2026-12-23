@@ -46,7 +46,7 @@ export function FormEditor({ formId, tab, useFormEditorHook }: FormEditorProps) 
     <div className="page">
       <FormEditorHeader isNew={isNew} name={name} onBack={leave.onBack} t={t} />
       {error ? <div className="notice error">{error}</div> : null}
-      <FormEditorReloadNotice reload={reload} t={t} />
+      {editor.inTrash ? <p role="status">{t("This form is in Trash. Your draft is still here.")}</p> : <FormEditorReloadNotice reload={reload} t={t} />}
 
       <FormEditorTabStrip showTabs={showTabs} tab={activeTab} onTabChange={onTabChange} tabRefs={tabRefs} onTabsKeyDown={onTabsKeyDown} t={t} />
 

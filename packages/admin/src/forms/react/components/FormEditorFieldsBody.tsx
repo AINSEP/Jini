@@ -6,6 +6,7 @@ import type { AdminFormDefinition, AdminFormField } from '../../models.js';
 import { agentHandle } from '@jini-ai/core/agent-handles';
 import { FormEditorActions, FormEditorModeSwitch } from "./FormEditorFieldsBodyParts.js";
 export interface FormEditorFieldsBodyProps {
+  inTrash?: boolean | undefined;
   providers?: readonly FormProviderDescription[] | undefined;
   providersError?: string | null | undefined;
   provider?: AdminFormProviderSelection;

@@ -74,6 +74,7 @@ import { useFormEditorGeneration, useFormEditorRefresh, type FormEditorReload } 
  */
 
 export interface FormEditorController {
+  inTrash?: boolean;
   isNew: boolean;
   /** `null` until the initial load settles (or always, for `isNew`) — the caller renders a loading
    *  state or the empty create form accordingly. */
@@ -161,6 +162,7 @@ export function useFormEditor(
 
   return {
     isNew,
+    inTrash: refresh.inTrash,
     form, provider, setProvider: setters.setProvider,
     providers: discovery.data?.data,
     providersError: discovery.error ? `${t("Could not load form providers")}: ${describeApiError({ e: discovery.error, fallback: t("The settings service did not respond. Try opening this editor again.") })}` : null,

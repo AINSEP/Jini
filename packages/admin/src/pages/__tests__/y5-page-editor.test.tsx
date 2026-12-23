@@ -929,6 +929,20 @@ test("document pages pass their original structured body to the preview embed re
   expect(link).toHaveAttribute("href", "https://www.youtube.com/watch?v=doc-video");
 });
 
+test("a page that disappears on refresh keeps its draft and rejects further saves", async () => {
+  const binding = editorBinding();
+  const { result } = renderHook(() => binding.useWiredPageEditor({ routeSlug: "page" }));
+  await waitFor(() => expect(result.current.page?.id).toBe(editorPage.id));
+  act(() => result.current.setHtml("<p>Unsaved</p>"));
+  vi.mocked(binding.port.getPage).mockRejectedValue(Object.assign(new Error("Not found"), { status: 404 }));
+  await act(async () => { binding.refresh(); });
+  await waitFor(() => expect(result.current.inTrash).toBe(true));
+  await act(async () => { await result.current.save(); });
+  expect(result.current.html).toBe("<p>Unsaved</p>");
+  expect(binding.port.updatePost).not.toHaveBeenCalled();
+  expect(binding.port.updatePageHtml).not.toHaveBeenCalled();
+});
+
 test("saving a source edit keeps the surrounding markup verbatim", async () => {
   const binding = editorBinding();
   const source = '<div></div><div style="display:inline-block">Old</div><div style="white-space:pre-wrap"> x </div><pre>  y </pre><div>z</div>';

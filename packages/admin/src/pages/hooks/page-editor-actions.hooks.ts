@@ -1,3 +1,4 @@
+import { isReadNotFound } from "../../core/load-error.js";
 import { useCallback } from "react";
 import type { AdminPost } from "../../posts/api/posts-api.types.js";
 
@@ -31,6 +32,7 @@ export function usePageEditorSave(input: ReturnType<typeof usePageEditorPreviewW
       // Claim this call's generation BEFORE the first `await` — see `useSettlementGeneration`'s own
       // doc for why a synchronous ref bump, not `useState`, is what makes two overlapping calls each
       // see the other's claim.
+      if (input.blockedPageId.current === basis.id) return;
       const generation = settlement.next();
       const bodyHtml = htmlOverride ?? html;
       setSaving(true);
@@ -118,7 +120,7 @@ export function usePageEditorActions(input: ReturnType<typeof usePageEditorSave>
    */
   const save = useCallback(
     async (nextStatus?: "draft" | "published") => {
-      if (!page) return;
+      if (!page || input.blockedPageId.current === page.id) return;
       // Interactive flush (2026-09-23 plan) — closes any RTE session still open on the Interactive
       // tab so its pending edit is part of this save, not lost. See `runSave`'s `htmlOverride` doc for
       // why the result is threaded through explicitly rather than left to `runSave`'s own `html`
@@ -143,9 +145,12 @@ export function usePageEditorActions(input: ReturnType<typeof usePageEditorSave>
    * a draft. Mirrors `usePostEditor`'s `saveOverwritingConflict` verbatim.
    */
   const saveOverwritingConflict = useCallback(async () => {
-    if (!page) return;
+    if (!page || input.blockedPageId.current === page.id) return;
     const attemptedStatus = saveConflict?.attemptedStatus;
-    const fresh = await readPage(page.id).then(({ post }) => post, () => null);
+    const fresh = await readPage(page.id).then(({ post }) => post, (error: unknown) => {
+      if (isReadNotFound({ error })) input.markPageTrashed(page.id);
+      return null;
+    });
     if (!fresh) {
       setError(t({ locale, key: "could not re-read the current version — your changes are still here, try again" }));
       return;
@@ -162,7 +167,7 @@ export function usePageEditorActions(input: ReturnType<typeof usePageEditorSave>
   const dismissSaveConflict = useCallback(() => setSaveConflict(null), []);
 
   const remove = useCallback(async () => {
-    if (!page) return;
+    if (!page || input.blockedPageId.current === page.id) return;
     setDeleting(true);
     setError(null);
     try {

@@ -38,6 +38,13 @@ export function usePageEditorWorkspace(input: ReturnType<typeof usePageEditorLoa
   const { useDevicePreviewDevice, useSettlementGeneration, useStandingDraftAutosave, useWiredInteractiveEditorFlush } = deps.hooks;
 
   const [page, setPage] = useState<AdminPost | null>(null);
+  const [trashedPageId, setTrashedPageId] = useState<string | null>(null);
+  const blockedPageId = useRef<string | null>(null);
+  const markPageTrashed = (id: string) => {
+    blockedPageId.current = id;
+    setTrashedPageId(id);
+  };
+  const inTrash = page !== null && page.id === trashedPageId;
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [title, setTitle] = useState("");
@@ -98,8 +105,8 @@ export function usePageEditorWorkspace(input: ReturnType<typeof usePageEditorLoa
   // for the ordering guarantee `clearStandingDraft` relies on. `entryId`/`enabled` both key off
   // `page` rather than `routeSlug`: the recovery check needs the row's REAL id (routeSlug can be a
   // stale/legacy bookmark), and must not run at all before the id is known.
-  const autosave = useStandingDraftAutosave({ port, entryId: page?.id ?? null, enabled: page !== null, serverUpdatedAt: page?.updatedAt });
-  return { ...input, page, setPage, error, setError, message, setMessage, title, setTitle, slug, setSlug, editSlug, followsTitle, status, setStatus, templateChoice, setTemplateChoice, savedTemplateChoice, setSavedTemplateChoice, availableTemplates, setAvailableTemplates, activeThemeId, setActiveThemeId, activeThemeApiVersion, setActiveThemeApiVersion, activeThemeTier, setActiveThemeTier, showTemplateModal, setShowTemplateModal, html, setHtml, savedHtml, setSavedHtml, view, setView, interactiveEditorRef, flushInteractiveEdits, setHtmlFromCanvas, device, setDevice, previewExpanded, setPreviewExpanded, saving, setSaving, saveSettlement, setSaveSettlement, confirmingDelete, setConfirmingDelete, confirmingUnchangedSave, setConfirmingUnchangedSave, deleting, setDeleting, saveConflict, setSaveConflict, settlement, autosave };
+  const autosave = useStandingDraftAutosave({ port, entryId: page?.id ?? null, enabled: page !== null && !inTrash, serverUpdatedAt: page?.updatedAt });
+  return { ...input, page, setPage, inTrash, markPageTrashed, blockedPageId, error, setError, message, setMessage, title, setTitle, slug, setSlug, editSlug, followsTitle, status, setStatus, templateChoice, setTemplateChoice, savedTemplateChoice, setSavedTemplateChoice, availableTemplates, setAvailableTemplates, activeThemeId, setActiveThemeId, activeThemeApiVersion, setActiveThemeApiVersion, activeThemeTier, setActiveThemeTier, showTemplateModal, setShowTemplateModal, html, setHtml, savedHtml, setSavedHtml, view, setView, interactiveEditorRef, flushInteractiveEdits, setHtmlFromCanvas, device, setDevice, previewExpanded, setPreviewExpanded, saving, setSaving, saveSettlement, setSaveSettlement, confirmingDelete, setConfirmingDelete, confirmingUnchangedSave, setConfirmingUnchangedSave, deleting, setDeleting, saveConflict, setSaveConflict, settlement, autosave };
 }
 
 export function usePageEditorHtmlWorkspace(input: ReturnType<typeof usePageEditorWorkspace>, _optional = {}) {
@@ -249,6 +256,7 @@ export function pageEditorWorkspaceView(input: ReturnType<typeof usePageEditorFl
   return {
     reload,
     page,
+    inTrash: input.inTrash,
     error,
     message,
     title,

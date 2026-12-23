@@ -84,6 +84,22 @@ describe("useFormEditor — version-aware refresh", () => {
     expect(api.forms[0]!.name).toBe("Assistant edit");
   });
 
+  it("keeps the draft readable and stops writes after a form is moved to Trash", async () => {
+    const port = createMemoryFormsApi({}, { forms: [definition()] });
+    const get = vi.spyOn(port, "getFormDefinition");
+    const update = vi.spyOn(port, "updateFormDefinition");
+    const { events, fire } = fakeEvents();
+    const { result } = mount({ port, events });
+    await waitFor(() => expect(result.current.editor.form?.id).toBe("f1"));
+    act(() => result.current.editor.setName("My draft"));
+    get.mockRejectedValue(Object.assign(new Error("Not found"), { status: 404 }));
+    await fire();
+    await waitFor(() => expect(result.current.editor.inTrash).toBe(true));
+    await act(async () => { await result.current.editor.handleSave(); await result.current.editor.handleStatusToggle(); });
+    expect(result.current.editor.name).toBe("My draft");
+    expect(update).not.toHaveBeenCalled();
+  });
+
   it("late result for the previous form is ignored after switching forms", async () => {
     const api = createMemoryFormsApi({}, { forms: [definition({ name: "Old A" }), definition({ id: "f2", slug: "b", name: "Form B" })] });
     const late = deferred<AdminFormDefinition>();

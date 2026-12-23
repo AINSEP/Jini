@@ -21,6 +21,7 @@ export function FormEditorFieldsSlot({ editor }: { editor: ReturnType<typeof use
       onFieldsChange={setFields}
       form={form}
       saving={saving}
+      inTrash={editor.inTrash}
       onStatusToggle={handleStatusToggle}
       onSave={handleSave}
       t={t}

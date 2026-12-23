@@ -54,7 +54,7 @@ export function FormEditorActions({ props }: { props: FormEditorFieldsBodyProps 
         <button
           type="button"
           className={form.status === "active" ? "btn-warning" : "btn-secondary"}
-          disabled={saving}
+          disabled={saving || props.inTrash}
           onClick={onStatusToggle}
           {...agentHandle({ handle: "form-editor-status-toggle" }, {
             role: "button",
@@ -67,7 +67,7 @@ export function FormEditorActions({ props }: { props: FormEditorFieldsBodyProps 
       ) : null}
       <button
         type="button"
-        disabled={saving}
+        disabled={saving || props.inTrash}
         onClick={onSave}
         {...agentHandle({ handle: "form-editor-save" }, {
           role: "button",

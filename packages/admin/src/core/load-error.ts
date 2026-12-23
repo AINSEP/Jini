@@ -19,3 +19,9 @@ export function describeLoadError({ e, fallback }: { e: unknown; fallback: strin
   const text = e instanceof Error && isRequestFailure({ e }) ? e.message || fallback : describeApiError({ e, fallback });
   return withErrorCode({ text, e });
 }
+
+
+/** A known record disappearing from an editor read uses the host transport's HTTP status. */
+export function isReadNotFound({ error }: { error: unknown }): error is Error & { status: 404 } {
+  return error instanceof Error && 'status' in error && error.status === 404;
+}

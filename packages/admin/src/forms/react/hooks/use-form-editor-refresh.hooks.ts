@@ -20,7 +20,9 @@ import type { FormsEventsPort } from "../../ports.js";
 
 type StateController = ReturnType<typeof createFormEditorController> | null;
 export interface FormReadTag { readonly formId: string; readonly token: object }
-export interface TaggedFormRead { readonly data: AdminFormDefinition; readonly read: FormReadTag }
+export type TaggedFormRead =
+  | { readonly data: AdminFormDefinition; readonly read: FormReadTag; readonly missing?: never }
+  | { readonly missing: Error; readonly read: FormReadTag; readonly data?: never };
 interface RouteState { readonly formId: string; token: object; writes: number }
 export type FormEditorGeneration = ReturnType<typeof useFormEditorGeneration>;
 
@@ -61,8 +63,8 @@ type ListQuery = { data: TaggedFormRead | undefined; isFetching: boolean; refetc
 type Refs = { list: { current: ListQuery }; pendingRefresh: { current: boolean }; forceToken: { current: object | null }; sawFetch: { current: boolean } };
 
 /** One read result: drop other routes and stale generations, defer while busy, else apply. */
-function consumeRead({ tagged, formId, generation, refs, requestRead, applyIncoming, setReload }: {
-  tagged: TaggedFormRead; formId: string; generation: FormEditorGeneration; refs: Refs; requestRead: () => void;
+function consumeRead({ tagged, formId, generation, refs, requestRead, applyIncoming, setReload, onMissing }: {
+  onMissing: () => void; tagged: TaggedFormRead; formId: string; generation: FormEditorGeneration; refs: Refs; requestRead: () => void;
   applyIncoming: (input: { form: AdminFormDefinition; force?: boolean }) => FormRefreshDecision; setReload: (update: (r: ReloadState) => ReloadState) => void;
 }) {
   if (tagged.read.formId !== formId) return;
@@ -70,7 +72,8 @@ function consumeRead({ tagged, formId, generation, refs, requestRead, applyIncom
   if (generation.busy()) { refs.pendingRefresh.current = true; return; }
   const force = refs.forceToken.current === tagged.read.token;
   if (force) { refs.forceToken.current = null; setReload(r => ({ ...r, pending: false })); }
-  applyIncoming({ form: tagged.data, force });
+  if (tagged.missing) onMissing();
+  else applyIncoming({ form: tagged.data, force });
 }
 
 /** Seeds the section controller from the loaded definition. Apply-or-prompt for every read of
@@ -84,6 +87,15 @@ export function useFormEditorRefresh({ stateController, formId, isNew, list, eve
   refs.list.current = list;
   const handledRef = useRef<TaggedFormRead | null>(null);
   const seededRouteRef = useRef<string | null>(null);
+  const [trashedRoute, setTrashedRoute] = useState<string | null>(null);
+  const trashedRouteRef = useRef<string | null>(null);
+  const inTrash = trashedRoute === formId;
+  const onMissing = () => {
+    if (seededRouteRef.current !== formId) return;
+    trashedRouteRef.current = formId;
+    setTrashedRoute(formId);
+    setReload(IDLE);
+  };
   useEffect(() => { setReload(IDLE); refs.pendingRefresh.current = false; refs.forceToken.current = null; }, [formId]);
   const requestRead = useCallback(() => {
     if (generation.busy()) { refs.pendingRefresh.current = true; return; }
@@ -108,7 +120,7 @@ export function useFormEditorRefresh({ stateController, formId, isNew, list, eve
     const tagged = list.data;
     if (!stateController || isNew || !tagged || handledRef.current === tagged) return;
     handledRef.current = tagged;
-    consumeRead({ tagged, formId, generation, refs, requestRead, applyIncoming, setReload });
+    consumeRead({ tagged, formId, generation, refs, requestRead, applyIncoming, setReload, onMissing });
   }, [list.data, stateController, isNew, formId, generation, requestRead, applyIncoming]);
   useEffect(() => {
     if (!reload.pending) { refs.sawFetch.current = false; return; }
@@ -129,6 +141,8 @@ export function useFormEditorRefresh({ stateController, formId, isNew, list, eve
     else confirm();
   };
   return {
+    inTrash,
+    isInTrash: () => trashedRouteRef.current === formId,
     reload: { ...reload, request, confirm, cancel: () => setReload(r => ({ ...r, confirmOpen: false })) } satisfies FormEditorReload,
     applyIncoming,
     /** A typed 409: keep the draft, show the notice, and ask for a fresh read. */
