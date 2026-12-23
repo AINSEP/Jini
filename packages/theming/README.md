@@ -76,6 +76,9 @@ left as it was.
    For a theme of your own you can also give addresses the page can load, such as `/day.webp`.
 4. For the pill navigation, give `AdminShell` `railDefaultCollapsed`.
 
+A theme pasted or imported on top of a built-in keeps that built-in's pictures and layout unless it
+brings its own. Removing the active theme returns to the built-in it was layered on.
+
 Picture addresses are written into a `<style>` element, so a content security policy must allow
 them (`data:` for the ones `service.backdrop` returns). The panels turn solid, and the picture is dropped, when the
 reader asks for reduced transparency or more contrast, or the browser cannot blur behind a panel.
