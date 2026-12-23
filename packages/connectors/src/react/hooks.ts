@@ -127,6 +127,8 @@ export interface UseConnectorInstallerResult {
   check?(id: string): Promise<void>;
   readonly checkingIds?: ReadonlySet<string>;
   refresh(): void;
+  /** Retry the failed mutation, or reload if the list read failed. */
+  retry?(): void;
   /** `refresh` for automatic triggers: never starts a second list read while one is running. */
   revalidate?(): void;
 }
@@ -163,6 +165,7 @@ interface InstallerState {
   readonly error?: Error | undefined;
   readonly failure?: ConnectorError | undefined;
   readonly failureTargetId?: string | undefined;
+  readonly retryAction?: (() => Promise<unknown>) | undefined;
   readonly lastConnect?: LastConnect | undefined;
   readonly urlConnect?: LastConnect | undefined;
 }
@@ -182,7 +185,7 @@ function reconcileInstalled(state: InstallerState, rows: InstalledConnector[], c
   const latest = state.lastConnect;
   return {
     ...state, installed: rows, results,
-    ...(clearFailure ? { error: undefined, failure: undefined, failureTargetId: undefined } : {}),
+    ...(clearFailure ? { error: undefined, failure: undefined, failureTargetId: undefined, retryAction: undefined } : {}),
     lastConnect: latest && results.has(latest.targetId) ? latest : undefined,
     urlConnect: reconcileUrlConnect(state.urlConnect, saved),
   };
@@ -291,6 +294,10 @@ function useWorkspaceInstaller(installer: ConnectorInstaller): UseConnectorInsta
     ...(state.failure === undefined ? {} : { failure: state.failure, failureTargetId: state.failureTargetId }),
     ...act,
     refresh,
+    retry: () => {
+      if (state.retryAction && state.failureTargetId !== undefined) void state.retryAction().catch(() => undefined);
+      else refresh();
+    },
     revalidate,
   };
 }
@@ -332,6 +339,7 @@ function installerActions(
       if (!isCurrent()) throw contextChanged();
       setState((state) => updateAction(state, target, token, () => ({
         ...state, error: asError({ caught }), failure: actionFailure(action, caught), failureTargetId: target,
+        retryAction: () => run(action, target, perform, apply),
       })));
       throw caught;
     }
@@ -341,7 +349,7 @@ function installerActions(
     setEnabled(id: string, enabled: boolean) {
       // The refresh that follows a success reads the stored state back.
       return run('toggle', id, async () => installer.setEnabled?.(id, enabled), (state) => ({
-        ...state, error: undefined, failure: undefined, failureTargetId: undefined,
+        ...state, error: undefined, failure: undefined, failureTargetId: undefined, retryAction: undefined,
       }));
     },
   };
@@ -353,10 +361,10 @@ function installerActions(
     setState((state) => ({ ...state, checking: new Set(state.checking).add(id) }));
     try {
       await installer.check?.(id);
-      setState((state) => ({ ...state, error: undefined, failure: undefined, failureTargetId: undefined }));
+      setState((state) => ({ ...state, error: undefined, failure: undefined, failureTargetId: undefined, retryAction: undefined }));
     } catch (caught) {
       setState((state) => ({
-        ...state, error: asError({ caught }), failure: actionFailure('check', caught), failureTargetId: id,
+        ...state, error: asError({ caught }), failure: actionFailure('check', caught), failureTargetId: id, retryAction: () => check(id),
       }));
       throw caught;
     } finally {
@@ -375,14 +383,14 @@ function installerActions(
     },
     disconnect(id) {
       return run('disconnect', id, () => installer.disconnect(id), (state) => ({
-        ...withoutConnection(state, id), error: undefined, failure: undefined, failureTargetId: undefined,
+        ...withoutConnection(state, id), error: undefined, failure: undefined, failureTargetId: undefined, retryAction: undefined,
       }));
     },
   };
 }
 
 function storeConnectResult(state: InstallerState, latest: LastConnect, fromUrl: boolean): InstallerState {
-  const settled = { ...state, error: undefined, failure: undefined, failureTargetId: undefined };
+  const settled = { ...state, error: undefined, failure: undefined, failureTargetId: undefined, retryAction: undefined };
   // URL imports have their own result surface and cannot grant catalog card ownership.
   if (fromUrl) return { ...settled, urlConnect: latest };
   return {

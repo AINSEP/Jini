@@ -17,7 +17,7 @@ export function InstallerAlert({ installer, copy, errorText }: {
     <div className="jini-connectors-page__error" role="alert">
       <span>{message}</span>{' '}
       <code>{failure.code}</code>{' '}
-      <button type="button" onClick={installer.refresh}>{copy.retryAction}</button>
+      <button type="button" onClick={installer.retry ?? installer.refresh}>{copy.retryAction}</button>
     </div>
   );
 }

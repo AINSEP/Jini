@@ -401,9 +401,10 @@ describe('workspace and action lifecycle', () => {
     try {
       const list = vi.fn().mockResolvedValue([row]);
       const error = new Error('private failure');
+      const action = vi.fn().mockRejectedValueOnce(error).mockResolvedValue({ status: 'connected', serverId: row.id });
       const installer = fakeInstaller(operation === 'list'
         ? { list: list.mockRejectedValueOnce(error) }
-        : { list: operation === 'connect' ? async () => [] : list, [operation]: vi.fn().mockRejectedValue(error) });
+        : { list: operation === 'connect' ? async () => [] : list, [operation]: action });
       page({ installer });
       const card = await cardFor(docs);
       if (operation !== 'list') {
@@ -414,6 +415,8 @@ describe('workspace and action lifecycle', () => {
       expect(alert.textContent).not.toContain('private failure');
       fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
       await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+      if (operation === 'list') expect(list).toHaveBeenCalledTimes(2);
+      else expect(action.mock.calls).toEqual([action.mock.calls[0], action.mock.calls[0]]);
       expect(unhandled).not.toHaveBeenCalled();
     } finally {
       window.removeEventListener('unhandledrejection', unhandled);
