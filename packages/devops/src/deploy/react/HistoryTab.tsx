@@ -75,13 +75,31 @@ function SuppliedHistory({ runs, loading, error, classes, text }: HistoryTabProp
   );
 }
 
+/**
+ * @file History tab — a real empty state, no fake data. There is no builds/deploys backend this
+ * screen can reach by itself: the host owns retrieval and passes `runs`. The Full Site tab and
+ * never-written deployment table reader were retired on 2026-10-03; without `runs` this placeholder
+ * does not fetch plugin deploys or static publish history.
+ *
+ * ## Second pass (2026-08-15) — what changed and why
+ *
+ * It was two grey sentences centered in a tall blank card. That is what `.empty-state` gives you,
+ * and it is the right default for a list that merely happens to be empty right now — Media with
+ * nothing uploaded, Integrations with no webhooks. This tab without a host's history is a different
+ * thing: it will not fill up by itself. An empty state for a durable condition has to do more than
+ * say "nothing here", or it reads as an unfinished screen rather than an honest one.
+ *
+ * So: a mark, a title, one sentence saying what WOULD appear here, and a real next step pointing at
+ * the thing that does exist today. What it deliberately does NOT do is draw an empty table header,
+ * a filter bar, or a set of placeholder rows — scaffolding for data that has never existed would
+ * imply a capability this instance does not have.
+ */
 export function HistoryTab(props: HistoryTabProps) {
   const { useAdminLocaleHook, t, historyIcon, publishHref, agentHandle, classes } = props;
   const locale = useAdminLocaleHook({});
   if (props.runs !== undefined || props.loading || props.error) {
     return <SuppliedHistory {...props} text={key => t({ locale, key })} />;
   }
-  // Hosts without history keep the explanatory empty state and its publishing link.
   return (
     <div className={classes.tab}>
       <div

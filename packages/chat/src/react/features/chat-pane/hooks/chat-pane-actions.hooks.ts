@@ -122,8 +122,10 @@ function useQueuedFlushEffect({ options, state, controllers, composerState, queu
   const { sendBlocker } = composerState;
   const last = conversation.messages.findLast(message => message.role === 'assistant' && message.runStatus);
   const interrupted = interruptedReply(last);
-  // The click and the completion effect share the same synchronous reservation. Only the
-  // completion effect may steer, and neither path can take a restored message.
+  // Upload-waiting sends can steer once the image arrives. Other queued turns wait for a fully
+  // clear blocker. The click and the completion effect share the same synchronous reservation, taken
+  // before awaiting so re-renders cannot send it twice. Only the completion effect may steer, and
+  // neither path can take a restored message.
   const drain = (target: ReturnType<typeof queuedMidRunTarget>, recovery = false) => {
     if (options.disabled || queuedTurn === null || startingPromptRef.current || queuedConversationIdRef.current !== options.conversationId) return;
     const release = queueActions.beginFlush({ recover: recovery, ids: new Set(queuedInputs.map(input => input.id)) });
@@ -145,7 +147,9 @@ function useQueuedFlushEffect({ options, state, controllers, composerState, queu
       return;
     }
     if (queuedConversationIdRef.current !== options.conversationId && queue.queuedInputs.length) {
-      // A prompt belongs to the pane that queued it. Never post it into the next conversation.
+      // The conversation changed while this prompt waited behind a streaming run — sending it now
+      // would post it into a conversation the user never saw it queued against. Drop it instead
+      // (same as `cancelQueued`) rather than misrouting it. A stored queue keeps its saved copy.
       cancelQueued();
       return;
     }
@@ -161,8 +165,10 @@ function useQueuedFlushEffect({ options, state, controllers, composerState, queu
       blocker: sendBlocker,
       messages: conversation.messages,
     });
-    // Streaming clears one render before the transcript receives the terminal outcome.
-    // Wait for that projection even for plain text, or a failed turn can look successful.
+    // The conversation copies run events onto its messages one effect after streaming stops, so a
+    // consumed receipt can still be missing from the transcript when the send blocker clears. A
+    // live-accepted copy therefore waits until the run's own message reaches a terminal status, and
+    // so does plain text, or a failed turn can look successful.
     if (target === null && waitingForOutcome(last, sendBlocker)) return;
     drain(target);
   });

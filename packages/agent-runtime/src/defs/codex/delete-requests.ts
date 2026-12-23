@@ -2,14 +2,18 @@ import type { Frame } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { classifyDeleteShell, type NativeOperation } from '../../native-delete-policy.js';
 import type { NativeDeleteTurn } from '../../native-delete-turn.js';
 
+/** The kind arrives as an object, a string or a flat `type`, depending on the CLI version. */
+function changeKind({ kind, type }: { kind?: { type?: unknown } | null; type?: unknown }): unknown {
+  return kind?.type ?? kind ?? type;
+}
+
 function patchChanges(value: unknown) {
   if (!Array.isArray(value) || !value.length) return;
   const paths: string[] = [];
   let edits = false;
   for (const change of value) {
-    const kind = change?.kind?.type ?? change?.kind ?? change?.type;
     if (typeof change?.path !== 'string') return;
-    switch (kind) {
+    switch (changeKind(change)) {
       case 'delete': paths.push(change.path); break;
       case 'add':
       case 'update': edits = true; break;
@@ -70,10 +74,14 @@ export class DeleteRequests {
     if (item && item.type !== type) return false;
     this.items.delete(id);
     // Inspect both frames independently so request fields cannot mask an escalation.
-    if (requestsAdditionalAuthority(params) || (item && requestsAdditionalAuthority(item))) return false;
+    if ([params, item].some(frame => frame && requestsAdditionalAuthority(frame))) return false;
     const request: Frame = { ...item, ...params, type };
     const ordinary = permitsOrdinaryWork(launchPolicy);
     if (type === 'fileChange') return this.approvePatch(id, request, ordinary);
+    return this.approveCommand(id, request, ordinary);
+  }
+
+  private async approveCommand(id: string, request: Frame, ordinary: boolean) {
     if (typeof request.command !== 'string') return false;
     const op = deleteOperation(request, this.turn.cwd ?? '');
     return op ? !await this.turn.decide(id, op) : ordinary;

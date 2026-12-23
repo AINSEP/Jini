@@ -92,7 +92,8 @@
         "src/features/panel-kit/hooks/use-serial-writes.hooks.ts",
         "src/theme/color-scheme.ts",
         "src/browser",
-        "src/renderers/react/i18n.tsx"
+        "src/renderers/react/i18n.tsx",
+        "src/renderers/code-scheme.ts"
       ]
     },
     "optionalPeerEntries": {

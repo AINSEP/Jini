@@ -120,8 +120,9 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
 
   private respond(frame: Frame) {
     const ownerTurn = this.isOwnerTurn(frame.params as Frame | undefined);
-    // As with exec, interactive escalation is declined. A delete card cannot authorize
-    // other permission changes, and ordinary work keeps the owner's launch policy.
+    // As with exec, interactive escalation is declined. Configured owner permissions apply directly:
+    // a delete card cannot authorize other permission changes, and ordinary work keeps the owner's
+    // launch policy.
     const message = ownerTurn ? 'Interactive approval is unavailable (CODEX_LIVE_APPROVAL_DECLINED).'
       : 'No owner turn can authorize this request (CODEX_LIVE_OWNER_REQUIRED).';
     switch (frame.method) {
@@ -218,15 +219,21 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
   /** Asks for approvals when this Codex can; otherwise, or if it refuses, opens the thread as before. */
   private async openThread(resume: string | null | undefined, args: readonly string[], userAgent: unknown) {
     const canAsk = !!this.personal && codexCanAsk({ userAgent });
+    const config = await this.recordLaunchPolicy(args, canAsk);
+    const asking = canAsk ? await this.askingParams(config) : undefined;
+    const asked = asking && await this.openAskingThread(resume, args, asking);
+    const options = this.deletes ? { approvalPolicy: 'untrusted', approvalsReviewer: 'user' } : {};
+    return asked ?? this.startOrResume(resume, args, options);
+  }
+
+  /** @returns the owner's configuration, read only when this thread needs it. */
+  private async recordLaunchPolicy(args: readonly string[], canAsk: boolean) {
     const launchPolicy = codexResumeOverrides({ args })?.approvalPolicy;
     const config = canAsk || (this.deletes && launchPolicy === undefined) ? await this.readConfig() : undefined;
     // The explicit launch override also takes precedence when resuming. Once the
     // thread starts, its reported policy describes the approval interception.
     this.launchApprovalPolicy = launchPolicy ?? configuredApprovalPolicy(config);
-    const asking = canAsk ? await this.askingParams(config) : undefined;
-    const asked = asking && await this.openAskingThread(resume, args, asking);
-    const options = this.deletes ? { approvalPolicy: 'untrusted', approvalsReviewer: 'user' } : {};
-    return asked ?? this.startOrResume(resume, args, options);
+    return config;
   }
 
   /** `undefined` when Codex refuses the approval settings. */

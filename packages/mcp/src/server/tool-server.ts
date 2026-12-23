@@ -1,4 +1,3 @@
-import { FEDERATED_TOOL_ID_PREFIX } from '../federation/trust.js';
 import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { ToolInputError } from '@jini-ai/core';
 /**
@@ -10,8 +9,8 @@ import { ToolInputError } from '@jini-ai/core';
  * Narrow object-shaped server/transport ports permit DI fakes without requiring SDK class instances
  * with nominal private fields; default adapters translate those contracts to the real SDK.
  */
+import { compatibleFederatedIds, isFederatedToolId, isWithdrawnFederatedTool, syncFederatedTools } from './federated-publication.js';
 import type { Readable, Writable } from 'node:stream';
-import { isDeepStrictEqual } from 'node:util';
 import { createToolExposure, type ToolDescriptor, type ToolExposurePromotion } from '@jini-ai/core';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
@@ -406,7 +405,7 @@ function createToolPublisher({ index, server, options, ctx, diagnostics }: {
     return publicationOutcome({ toolId: descriptor.id, delta });
   };
   const install = async (snapshot: readonly ToolDescriptor[]) => {
-    descriptors = snapshot.filter(item => item.id.startsWith(FEDERATED_TOOL_ID_PREFIX))
+    descriptors = snapshot.filter(item => isFederatedToolId(item.id))
       .flatMap(descriptor => startupDescriptor({ descriptor, remember, reportIgnoredExample }));
     const ids = compatibleFederatedIds({ descriptors, pinned: exposure.getSnapshot({}), changedContracts });
     const delta = exposure.promote({ toolIds: ids });
@@ -414,53 +413,10 @@ function createToolPublisher({ index, server, options, ctx, diagnostics }: {
     for (const id of ids) reasons.delete(id);
     if (delta.skipped.length) reportStartupPublicationSkips({ skipped: delta.skipped, logger: diagnostics.logger });
     admittedFederatedIds = new Set(ids);
-    await changed(syncFederatedTools({ index, options, delta, visible: admittedFederatedIds }));
+    await changed(syncFederatedTools({ index, delta, visible: admittedFederatedIds,
+      createTool: tool => createTypedDelegatedToolTool({ runId: options.runId, tool }, options) }));
   };
   return { context: { publishTool }, subscribe: (signal: AbortSignal) => options.subscribeFederatedDescriptors?.(install, signal) };
-}
-
-// A concrete contract is pinned for the connection. Once it changes, a fresh connection
-// is needed to publish it, even if subsequent refreshes describe the same replacement.
-function compatibleFederatedIds({ descriptors, pinned, changedContracts }: {
-  descriptors: readonly ToolDescriptor[];
-  pinned: ToolExposurePromotion['snapshot'];
-  changedContracts: Set<string>;
-}): string[] {
-  const previous = new Map(pinned.tools.map(tool => [tool.descriptor.id, tool.descriptor]));
-  const ids: string[] = [];
-  for (const descriptor of descriptors) {
-    const prior = previous.get(descriptor.id);
-    if (prior && !isDeepStrictEqual(federatedContract(prior), federatedContract(descriptor))) {
-      changedContracts.add(descriptor.id);
-    }
-    if (!changedContracts.has(descriptor.id)) ids.push(descriptor.id);
-  }
-  return ids;
-}
-
-function federatedContract(descriptor: ToolDescriptor) {
-  const { inputSchema, outputSchema, inputExample, description, readOnly, sideEffects, requiresConfirmation, scheduledSpendApproval } = descriptor;
-  return { inputSchema, outputSchema, inputExample, description, readOnly, sideEffects, requiresConfirmation, scheduledSpendApproval };
-}
-
-function isWithdrawnFederatedTool(id: string, admitted: ReadonlySet<string> | undefined): boolean {
-  return admitted !== undefined && id.startsWith(FEDERATED_TOOL_ID_PREFIX) && !admitted.has(id);
-}
-
-// Wire names and budgets remain pinned for the session. Only visibility changes, and all
-// additions go through the run's normal delegated executor, including its approval checks.
-function syncFederatedTools({ index, options, delta, visible }: {
-  index: Map<string, McpToolDef>; options: McpDelegatedToolsOptions; delta: ToolExposurePromotion; visible: ReadonlySet<string>;
-}): boolean {
-  let changed = false;
-  for (const tool of delta.snapshot.tools) {
-    const { id } = tool.descriptor;
-    if (!id.startsWith(FEDERATED_TOOL_ID_PREFIX) || visible.has(id) === index.has(tool.wireName)) continue;
-    if (visible.has(id)) index.set(tool.wireName, createTypedDelegatedToolTool({ runId: options.runId, tool }, options));
-    else index.delete(tool.wireName);
-    changed = true;
-  }
-  return changed;
 }
 
 function toolListNotifier(notify: NonNullable<McpServerLike['sendToolListChanged']>) {

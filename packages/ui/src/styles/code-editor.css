@@ -1,6 +1,6 @@
 .jini-code-editor {
-  --editor-padding: 0.625rem;
-  --editor-gutter: calc(var(--editor-digits) * 1ch + 2 * var(--editor-padding));
+  --jini-ui-editor-padding: 0.625rem;
+  --jini-ui-editor-gutter: calc(var(--jini-ui-editor-digits) * 1ch + 2 * var(--jini-ui-editor-padding));
   position: relative;
   overflow: hidden;
   isolation: isolate;
@@ -33,7 +33,7 @@
   display: block;
   width: 100%;
   min-height: 12em;
-  padding: var(--editor-padding) var(--editor-padding) var(--editor-padding) var(--editor-gutter);
+  padding: var(--jini-ui-editor-padding) var(--jini-ui-editor-padding) var(--jini-ui-editor-padding) var(--jini-ui-editor-gutter);
   outline: none;
   resize: vertical;
   overflow: auto;
@@ -48,26 +48,26 @@
 .jini-code-editor__mirror {
   position: absolute;
   inset: 0 auto auto 0;
-  width: var(--editor-width, 100%);
-  padding-block: var(--editor-padding);
+  width: var(--jini-ui-editor-width, 100%);
+  padding-block: var(--jini-ui-editor-padding);
   pointer-events: none;
-  transform: translateY(var(--editor-y, 0px));
+  transform: translateY(var(--jini-ui-editor-y, 0px));
 }
 .jini-code-editor__row {
   display: grid;
-  grid-template-columns: var(--editor-gutter) minmax(0, 1fr);
+  grid-template-columns: var(--jini-ui-editor-gutter) minmax(0, 1fr);
 }
 .jini-code-editor__number {
-  padding-inline: var(--editor-padding);
+  padding-inline: var(--jini-ui-editor-padding);
   color: var(--jini-text-muted, GrayText);
   text-align: end;
 }
 .jini-code-editor__clip {
   overflow: hidden;
-  padding-right: var(--editor-padding);
+  padding-right: var(--jini-ui-editor-padding);
 }
 .jini-code-editor__line {
-  transform: translateX(var(--editor-x, 0px));
+  transform: translateX(var(--jini-ui-editor-x, 0px));
 }
 /* Highlighting may color glyphs, but its spans must use the textarea's metrics. */
 .jini-code-editor__line span {

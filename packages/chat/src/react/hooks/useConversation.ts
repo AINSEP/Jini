@@ -404,7 +404,8 @@ async function retryConversationMessage({ session, assistantMessageId }: {
   if (!priorUser || priorUser.role !== 'user') return;
   const context = retryRequestContext({ session, userMessageId: priorUser.id });
   const history = redactUserHistory({ history: messagesRef.current.slice(0, idx) }, options);
-  // Each explicit Retry starts a fresh attempt. Keep the old tail for a refused or duplicate start.
+  // Each explicit Retry is a fresh reply/provider attempt; retain the replaced tail for duplicates
+  // and for a refused start.
   const failedAgentId = messagesRef.current[idx]!.agentId;
   const occupied = new Set(messagesRef.current.map(message => message.id));
   const resetAssistant = pendingAssistantMessage({ id: availableMessageId(createMessageId(), occupied) }, { agentId: failedAgentId });

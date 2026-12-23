@@ -16,6 +16,8 @@ export interface CodeEditorProps {
   scheme?: ColorScheme;
   /** One-based line to select and reveal when this value changes. */
   jumpToLine?: number;
+  useHighlightHook?: typeof useHighlight;
+  useEditorViewportHook?: typeof useEditorViewport;
 }
 
 function noSchemeSubscription() { return () => {}; }
@@ -66,9 +68,9 @@ function useEditorViewport() {
     const layer = mirror.current;
     if (!field || !layer) return;
     // Copy the usable width so both layers wrap before the same scrollbar.
-    layer.style.setProperty('--editor-width', `${field.clientWidth}px`);
-    layer.style.setProperty('--editor-x', `${-field.scrollLeft}px`);
-    layer.style.setProperty('--editor-y', `${-field.scrollTop}px`);
+    layer.style.setProperty('--jini-ui-editor-width', `${field.clientWidth}px`);
+    layer.style.setProperty('--jini-ui-editor-x', `${-field.scrollLeft}px`);
+    layer.style.setProperty('--jini-ui-editor-y', `${-field.scrollTop}px`);
   }, []);
   useLayoutEffect(sync);
   useEffect(() => {
@@ -104,20 +106,20 @@ function EditorLine({ line, number, html }: { line: string; number: number; html
   );
 }
 
-export function CodeEditor(props: CodeEditorProps) {
+export function CodeEditor({ useHighlightHook = useHighlight, useEditorViewportHook = useEditorViewport, ...props }: CodeEditorProps) {
   // Textareas normalize newlines. Count and highlight the same text that the browser edits.
   const value = props.value.replace(/\r\n?/g, '\n');
   const { label, onChange, readOnly, wrap, jumpToLine } = props;
   const lines = value.split('\n');
-  const highlighted = useHighlight({ ...props, value });
+  const highlighted = useHighlightHook({ ...props, value });
   const alignedHighlights = highlighted?.length === lines.length ? highlighted : undefined;
-  const { input, mirror, sync } = useEditorViewport();
+  const { input, mirror, sync } = useEditorViewportHook();
   useEffect(() => {
     if (jumpToLine === undefined || !Number.isFinite(jumpToLine) || !input.current || !mirror.current) return;
     revealLine(input.current, mirror.current, jumpToLine);
     sync();
   }, [jumpToLine, input, mirror, sync]);
-  const style = { '--editor-digits': String(lines.length).length } as CSSProperties;
+  const style = { '--jini-ui-editor-digits': String(lines.length).length } as CSSProperties;
   return (
     <div className="jini-code-editor" data-wrap={wrap || undefined} style={style}>
       <div className="jini-code-editor__mirror" ref={mirror} aria-hidden="true">

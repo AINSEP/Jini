@@ -60,14 +60,17 @@ const TAB_ROW = /^  • tabId (\d+): ("(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[\da
 function tabContext(content: unknown) {
   const block = Array.isArray(content) ? record(content.at(-1)) : {};
   if (block.type !== 'text' || typeof block.text !== 'string') return;
-  const [header, executed, list, ...rows] = block.text.split(/\r?\n/);
+  const [header, executed = '', list, ...rows] = block.text.split(/\r?\n/);
   if (header !== 'Tab Context:') return;
-  const match = /^( {3})?- Executed on tabId: (\d+)$/.exec(executed ?? '');
-  if (!match || !Number.isSafeInteger(Number(match[2]))) return;
-  const [, indent = '', id] = match;
-  if (!id || list !== indent + '- Available tabs:') return;
+  const { indent, id } = executedTab(executed);
+  if (id === undefined || list !== indent + '- Available tabs:') return;
   const address = addressInRows(rows, id, indent);
   if (address !== undefined) return { tabId: Number(id), origin: originOf(address) };
+}
+
+function executedTab(line: string): { indent: string; id: string | undefined } {
+  const [, indent = '', id] = /^( {3})?- Executed on tabId: (\d+)$/.exec(line) ?? [];
+  return { indent, id: Number.isSafeInteger(Number(id)) ? id : undefined };
 }
 
 function addressInRows(rows: string[], id: string, indent: string) {
@@ -101,6 +104,12 @@ export function classifyBrowserCall(tool: string, input: Frame, current: Readonl
   const origin = sites.size === 1 ? [...sites][0] : undefined;
   if (policy === 'site' && !origin) policy = 'always';
   return { policy, origin, tabs };
+}
+
+/** The call addressed this tab, or named none, and did not close it. */
+function leavesTabOpen(callSteps: readonly Step[], tabId: number) {
+  return callSteps.some(step => step.input.tabId == null || step.input.tabId === tabId)
+    && !callSteps.some(step => step.tool === 'tabs_close_mcp' && step.input.tabId === tabId);
 }
 
 /** Owned by one bound turn, including its delegated calls. */
@@ -152,15 +161,17 @@ export class BrowserApprovals {
     }
   }
 
+  /** No later navigation or result has replaced what this call saw of the tab. */
+  private isCurrent(tabId: number, revision: number) {
+    return revision >= (this.navigation.get(tabId) ?? 0) && revision >= (this.lastResult.get(tabId) ?? 0);
+  }
+
   private observeResult(id: string, block: Frame) {
     const pending = this.awaiting.get(id);
     this.awaiting.delete(id);
     if (!pending || block.is_error === true || pending.revision < this.reset) return;
     const context = tabContext(block.content);
-    if (!context || pending.revision < (this.navigation.get(context.tabId) ?? 0)) return;
-    if (!pending.steps.some(step => step.input.tabId == null || step.input.tabId === context.tabId)) return;
-    if (pending.steps.some(step => step.tool === 'tabs_close_mcp' && step.input.tabId === context.tabId)) return;
-    if (pending.revision < (this.lastResult.get(context.tabId) ?? 0)) return;
+    if (!context || !this.isCurrent(context.tabId, pending.revision) || !leavesTabOpen(pending.steps, context.tabId)) return;
     this.lastResult.set(context.tabId, pending.revision);
     if (context.origin) this.tabs.set(context.tabId, context.origin);
     else this.tabs.delete(context.tabId);

@@ -163,6 +163,9 @@ export type {
   UseChatPaneWorkingDirectoryResult,
 } from './features/chat-pane/index.js';
 
+export { availableMessageId } from './hooks/available-message-id.js';
+export { preparedQueueText } from './hooks/prepared-queue-text.js';
+
 export {
   useRunStream,
 } from './hooks/useRunStream.js';
