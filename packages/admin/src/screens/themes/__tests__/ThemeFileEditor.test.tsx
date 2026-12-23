@@ -53,7 +53,7 @@ it("shows the server's message when saving the theme file fails", async () => {
   const request = vi.fn<AdminRequestFn>()
     .mockResolvedValueOnce({ content: "start" })
     .mockRejectedValueOnce({ status: 422, message: "This stylesheet is read-only." });
-  render(<ThemeFileEditor workspaceId="w" themeId="t" path="a.css" request={request} t={key => key} />);
+  render(<ThemeFileEditor workspaceId="w" themeId="t" path="a.css" request={request as AdminRequestFn} t={key => key} />);
   const editor = await screen.findByRole("textbox");
   await waitFor(() => expect(editor).not.toHaveAttribute("readonly"));
   fireEvent.change(editor, { target: { value: "draft" } });
