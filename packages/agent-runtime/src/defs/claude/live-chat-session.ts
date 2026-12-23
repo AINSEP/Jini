@@ -3,6 +3,9 @@ import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { StringDecoder } from 'node:string_decoder';
 import { askPersonalToolApproval, PERSONAL_TOOL_APPROVAL_TIMEOUT_MS, type PersonalToolBinding, type PersonalToolContext } from '@jini-ai/core';
+import { deleteTurn, type NativeDeleteTurn } from '../../native-delete-turn.js';
+import { deleteRequest, observeDeletes } from './delete-hook.js';
+import { BrowserApprovals } from './browser-approval.js';
 import { personalHookCall, resolveHookCall, toolHints, type PersonalHookCall, type ToolHints } from './personal-tool-hook.js';
 import type { BoundLiveTurn as RuntimeBoundLiveTurn, Frame, LiveBinding, LiveChatLaunchError, LiveTurnSink as RuntimeLiveTurnSink, RuntimeLiveSession, RuntimeLiveSessionPorts } from '@jini-ai/core/contracts/agents/live-chat-session';
 
@@ -81,6 +84,8 @@ class ClaudeStreamJsonSession implements LiveSession {
   private denied = true;
   private failed = false;
   private readonly pending = new Map<string, (reply: ControlReply) => void>();
+  private deletes: NativeDeleteTurn | undefined;
+  private browser: BrowserApprovals | undefined;
   private personal: PersonalToolBinding | undefined;
   /** Hook requests waiting on a person, by request id. */
   private readonly asking = new Map<string, AbortController>();
@@ -225,9 +230,30 @@ class ClaudeStreamJsonSession implements LiveSession {
     if (request?.subtype !== 'hook_callback' || request.callback_id !== 'owner-turn') {
       return this.respond(frame.request_id, { behavior: 'deny', message: PEER_TOOLS_REFUSAL });
     }
-    const call = allowed && this.personal ? personalHookCall({ request, hostServerName: this.ports.requiredServerName }) : undefined;
-    if (call) return void this.askPersonal(String(frame.request_id), call, this.personal!);
-    this.respond(frame.request_id, this.hookResult(allowed ? undefined : PEER_TOOLS_REFUSAL));
+    if (!allowed) return this.respond(frame.request_id, this.hookResult(PEER_TOOLS_REFUSAL));
+    this.handleOwnerHook(request, String(frame.request_id));
+  }
+
+  private handleOwnerHook(request: Frame, requestId: string) {
+    const deletes = this.deletes;
+    const native = deletes && deleteRequest(request, deletes);
+    if (native && deletes) return void this.holdHook(requestId,
+      signal => deletes.decide(native.id, native.operation, signal));
+    const binding = this.personal;
+    const call = binding && personalHookCall({ request, hostServerName: this.ports.requiredServerName });
+    if (call && binding) return void this.holdHook(requestId, signal => this.askPersonal(signal, call, binding));
+    this.respond(requestId, {});
+  }
+
+  private async holdHook(requestId: string, ask: (signal: AbortSignal) => Promise<string | undefined>) {
+    const turn = new AbortController();
+    this.asking.set(requestId, turn);
+    const refusal = await ask(turn.signal).catch(() => 'Tool approval unavailable.');
+    this.asking.delete(requestId);
+    if (this.closing) return;
+    // A late yes must not run a tool in a turn that has since ended or been handed to a peer.
+    const stillOpen = !turn.signal.aborted && this.toolsOpen();
+    this.respond(requestId, this.hookResult(stillOpen ? refusal : PEER_TOOLS_REFUSAL));
   }
 
   /** Read once per turn. Without it a call is still judged by its name and input. */
@@ -235,21 +261,19 @@ class ClaudeStreamJsonSession implements LiveSession {
     return this.status ??= this.control({ subtype: 'mcp_status' }).then(reply => reply.body);
   }
 
-  private async askPersonal(requestId: string, hooked: PersonalHookCall, binding: PersonalToolBinding) {
-    const turn = new AbortController();
-    this.asking.set(requestId, turn);
+  private async askPersonal(signal: AbortSignal, hooked: PersonalHookCall, binding: PersonalToolBinding) {
     const { principalId, chatId } = this.ports.chat;
-    const turnId = this.runId;
+    const context = { conversationId: chatId, principalId, turnId: this.runId, signal };
+    const decision = this.browser && hooked.serverName === 'claude-in-chrome'
+      ? await this.browser.decide(hooked, binding, context)
+      : await this.personalDecision(hooked, binding, context);
+    return decision.approved ? undefined : decision.reason;
+  }
+
+  private async personalDecision(hooked: PersonalHookCall, binding: PersonalToolBinding, context: PersonalToolContext) {
     const body = await this.readStatus();
     const resolved = resolveHookCall({ call: hooked, body, hostServerName: this.ports.requiredServerName });
-    const decision = resolved ? await this.decide(resolved, binding, {
-      conversationId: chatId, principalId, turnId, signal: turn.signal,
-    }, toolHints({ body })) : { approved: true as const };
-    this.asking.delete(requestId);
-    if (this.closing) return;
-    // A late yes must not run a tool in a turn that has since ended or been handed to a peer.
-    const stillOpen = !turn.signal.aborted && this.toolsOpen();
-    this.respond(requestId, this.hookResult(!decision.approved ? decision.reason : stillOpen ? undefined : PEER_TOOLS_REFUSAL));
+    return resolved ? this.decide(resolved, binding, context, toolHints({ body })) : { approved: true as const };
   }
 
   private decide({ toolId, ...call }: PersonalHookCall, { approval, preapproved }: PersonalToolBinding,
@@ -329,6 +353,7 @@ class ClaudeStreamJsonSession implements LiveSession {
 
   private route(frame: Frame, chunk: string) {
     if (this.sink && (this.owner || (frame.type === 'system' && !this.peerTurn))) {
+      if (this.deletes && frame.type === 'assistant') observeDeletes(frame, this.deletes);
       this.failed ||= frame.type === 'result' && frame.is_error === true;
       this.sink.stdout(chunk);
       return;
@@ -376,6 +401,7 @@ class ClaudeStreamJsonSession implements LiveSession {
     this.owner = false;
     for (const turn of this.asking.values()) turn.abort();
     this.asking.clear();
+    this.deletes?.end();
     this.ports.clearRun({ runId: this.runId });
     return current;
   }
@@ -457,7 +483,7 @@ class ClaudeStreamJsonSession implements LiveSession {
   /** @returns the refusal to report, or `undefined` once this session has the owner-turn hook. */
   private async installOwnerTurnHook(): Promise<LiveChatLaunchError | undefined> {
     if (!this.initialized && !this.closing) {
-      const timeout = this.personal ? { timeout: APPROVAL_HOOK_TIMEOUT_SECONDS } : {};
+      const timeout = this.personal || this.deletes ? { timeout: APPROVAL_HOOK_TIMEOUT_SECONDS } : {};
       const reply = await this.control({ subtype: 'initialize', hooks: { PreToolUse: [{ hookCallbackIds: ['owner-turn'], ...timeout }] } });
       this.initialized = reply.ok;
       if (!reply.ok) return this.refused('the permission hook', reply);
@@ -523,6 +549,8 @@ class ClaudeStreamJsonSession implements LiveSession {
     this.ownerMessageId = randomUUID();
     this.failed = false;
     this.personal = staged.personalTools;
+    this.deletes = deleteTurn(input, staged);
+    this.browser = launch.invocation.args.includes('--chrome') ? new BrowserApprovals() : undefined;
     this.status = undefined;
     const unsubscribe = this.ports.onCancelRequested({ runId: this.runId, listener: () => { void this.stop(); } });
     try {

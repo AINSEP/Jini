@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import type { PersonalToolBinding } from '@jini-ai/core';
 import type { Frame, LiveBinding, LiveTurnSink, RuntimeLiveSession, RuntimeLiveSessionPorts } from '@jini-ai/core/contracts/agents/live-chat-session';
+import { deleteTurn } from '../../native-delete-turn.js';
+import { DeleteRequests } from './delete-requests.js';
 import { codexResumeOverrides } from './live-launch.js';
 import { codexLiveFrames } from './live-stream.js';
 import { addCodexUsage, type CodexReplyUsage } from './live-usage.js';
@@ -33,6 +35,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
   private sink: LiveTurnSink<Platform> | undefined;
   private owner = false;
   private ownerApprovalPolicy: unknown;
+  private deletes: DeleteRequests | undefined;
   private personal: PersonalToolBinding | undefined;
   private asks = false;
   private unlistedPlugins = false;
@@ -111,8 +114,9 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
   }
 
   private respond(frame: Frame) {
-    // As with exec, interactive escalation is declined. Configured owner permissions apply directly.
-    const message = this.isOwnerTurn(frame.params as Frame | undefined) ? 'Interactive approval is unavailable (CODEX_LIVE_APPROVAL_DECLINED).'
+    const ownerTurn = this.isOwnerTurn(frame.params as Frame | undefined);
+    // A delete card cannot authorize other permission changes.
+    const message = ownerTurn ? 'Interactive approval is unavailable (CODEX_LIVE_APPROVAL_DECLINED).'
       : 'No owner turn can authorize this request (CODEX_LIVE_OWNER_REQUIRED).';
     switch (frame.method) {
       case 'mcpServer/elicitation/request':
@@ -120,12 +124,19 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
         return this.send({ id: frame.id, error: { code: -32601, message } });
       case 'item/commandExecution/requestApproval':
       case 'item/fileChange/requestApproval':
-        return this.send({ id: frame.id, result: { decision: 'decline' } });
+        return void this.respondDelete(frame, ownerTurn ? this.deletes : undefined);
       case 'item/permissions/requestApproval':
         return this.send({ id: frame.id, result: { permissions: {}, scope: 'turn' } });
       default:
         return this.send({ id: frame.id, error: { code: -32601, message } });
     }
+  }
+
+  private async respondDelete(frame: Frame, deletes: DeleteRequests | undefined) {
+    const accepted = deletes && await deletes.approve(frame.method, frame.params as Frame).catch(() => false);
+    if (this.closing) return;
+    const open = this.owner && !this.cancelPending && this.deletes === deletes;
+    this.send({ id: frame.id, result: { decision: accepted && open ? 'accept' : 'decline' } });
   }
 
   private async elicit(frame: Frame) {
@@ -149,6 +160,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
     // Thread status, sibling tasks and notifications after a turn ends are not run output.
     if (!this.owner || !params || params.threadId !== this.threadId) return;
     if (!this.matchesTurn(method, params)) return;
+    this.deletes?.observe(method, params);
     this.routeNotification(method, params);
   }
 
@@ -200,7 +212,8 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
   private async openThread(resume: string | null | undefined, args: readonly string[], userAgent: unknown) {
     const asking = this.personal && codexCanAsk({ userAgent }) ? await this.askingParams() : undefined;
     const asked = asking && await this.openAskingThread(resume, args, asking);
-    return asked ?? this.startOrResume(resume, args, {});
+    const options = this.deletes ? { approvalPolicy: 'untrusted', approvalsReviewer: 'user' } : {};
+    return asked ?? this.startOrResume(resume, args, options);
   }
 
   /** `undefined` when Codex refuses the approval settings. */
@@ -227,7 +240,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
       const plugins = await listCodexPluginServers({ rpc: (method, params) => this.rpc(method, params), cwd: this.cwd });
       this.unlistedPlugins = !plugins.complete;
       if (this.unlistedPlugins) this.ports.warn({ message: 'Codex could not list every plugin MCP server (CODEX_LIVE_PLUGIN_APPROVAL_UNSUPPORTED).' });
-      return codexAskingThreadParams({ config: read.config, hostServerName: this.ports.requiredServerName, pluginServers: plugins.servers });
+      return codexAskingThreadParams({ config: read.config, hostServerName: this.ports.requiredServerName, pluginServers: plugins.servers, nativeDeletes: !!this.deletes });
     } catch {
       this.ports.warn({ message: 'Codex could not list the personal MCP servers (CODEX_LIVE_PERSONAL_APPROVAL_UNSUPPORTED).' });
       return undefined;
@@ -254,6 +267,8 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
     this.runId = input.runId;
     this.bound = true;
     this.personal = staged.personalTools;
+    const deletes = deleteTurn(input, staged);
+    this.deletes = deletes && new DeleteRequests(deletes);
     this.cwd = input.cwd;
     let cancelled = false;
     const unsubscribe = this.ports.onCancelRequested({ runId: input.runId, listener: () => {
@@ -345,6 +360,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
 
   private async interrupt() {
     this.cancelPending = true;
+    this.deletes?.end();
     // Cancellation can arrive before the turn ID. Recheck after the start reply.
     if (!this.turnId || this.cancelInterruptTimer) return;
     const cancelTimer = this.ports.live.scheduler.schedule({ delayMs: 15_000, callback: () => {
@@ -370,6 +386,8 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
     this.sink = undefined;
     this.owner = false;
     this.approvals.endTurn();
+    this.deletes?.end();
+    this.deletes = undefined;
     this.turnId = undefined;
     this.cancelPending = false;
     this.cancelInterruptTimer?.();

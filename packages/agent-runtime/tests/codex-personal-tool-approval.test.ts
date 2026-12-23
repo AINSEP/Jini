@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { expect, test, vi } from 'vitest';
-import type { RuntimeLiveSessionPorts } from '@jini-ai/core/contracts/agents/live-chat-session';
+import type { DeleteApprovalPort, RuntimeLiveSessionPorts } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { createCodexLiveSession } from '../src/defs/codex/live-chat-session.js';
 import {
   CodexPersonalApprovals, codexAskingThreadParams, codexCanAsk, codexThreadAsks,
@@ -59,15 +59,15 @@ test('approves only a named tool call whose turn is still open', async () => {
   expect(await late).toBe(false);
 });
 
-test("reads the config for the thread's working folder, so project servers are included", async () => {
+async function openSession(cwd: string, nativeDeleteApproval?: DeleteApprovalPort) {
   const sent: { id?: number; method: string; params?: unknown }[] = [];
   const stdout = new EventEmitter();
-  const results: Record<string, unknown> = { initialize: { userAgent: 'jini/0.170.0' }, 'config/read': { config: {} },
+  const results: Record<string, unknown> = { 'turn/start': { turn: { id: 't' } }, initialize: { userAgent: 'jini/0.170.0' }, 'config/read': { config: {} },
     'thread/start': { thread: { id: 'thread-1' } } };
   const stdin = { write: (line: string) => {
     const frame = JSON.parse(line) as { id?: number; method: string; params?: unknown };
     sent.push(frame);
-    if (frame.id !== undefined) queueMicrotask(() => stdout.emit('data', `${JSON.stringify({ id: frame.id, result: results[frame.method] })}\n`));
+    if (frame.method && frame.id !== undefined) queueMicrotask(() => stdout.emit('data', `${JSON.stringify({ id: frame.id, result: results[frame.method] })}\n`));
   } };
   const child = Object.assign(new EventEmitter(), { stdin, stdout, stderr: new EventEmitter() });
   const ports = {
@@ -77,7 +77,34 @@ test("reads the config for the thread's working folder, so project servers are i
   } as unknown as RuntimeLiveSessionPorts<never>;
   const session = createCodexLiveSession(ports);
   session.start({ child: child as never, runId: 'run-1', release: () => {} });
-  await session.bind({ input: { runId: 'run-1', cwd: '/work/project' }, launch: { config: 'c', servers: {}, invocation: { args: [] } },
-    staged: { closeToolConnection: undefined, personalTools: { approval: { approve: async () => ({ approved: true }) } } } });
-  expect(sent.find(frame => frame.method === 'config/read')?.params).toEqual({ includeLayers: false, cwd: '/work/project' });
+  const bound = await session.bind({ input: { runId: 'run-1', cwd }, launch: { config: 'c', servers: {}, invocation: { args: [] } },
+    staged: { closeToolConnection: undefined, ...(nativeDeleteApproval ? { nativeDeleteApproval } : {}), personalTools: { approval: { approve: async () => ({ approved: true }) } } } });
+  const feed = (frame: object) => stdout.emit('data', JSON.stringify(frame) + '\n');
+  return { sent, feed, turn: bound!.turn };
+}
+
+test("reads the config for the thread's working folder, so project servers are included", async () => {
+  const cwd = process.cwd();
+  const { sent } = await openSession(cwd);
+  expect(sent.find(frame => frame.method === 'config/read')?.params).toEqual({ includeLayers: false, cwd });
+});
+
+test('only owner requests can approve a command or the announced file deletions', async () => {
+  const requestApproval = vi.fn().mockResolvedValueOnce({ approved: false }).mockResolvedValueOnce({ approved: true });
+  const { turn, feed, sent } = await openSession(process.cwd(), { requestApproval });
+  turn.attach({ stdout() {}, stderr() {}, fail() {}, finish: async () => {} });
+  turn.dispatch!({ prompt: 'clean', imagePaths: [] });
+  const params = { threadId: 'thread-1', turnId: 't' };
+  feed({ method: 'turn/started', params: { ...params, turn: { id: 't' } } });
+  const method = 'item/commandExecution/requestApproval';
+  feed({ id: 90, method, params: { ...params, command: 'rm a', turnId: 'other' } });
+  feed({ id: 91, method, params: { ...params, command: 'rm a' } });
+  await vi.waitFor(() => expect(sent).toContainEqual({ id: 91, result: { decision: 'decline' } }));
+  expect(sent).toContainEqual({ id: 90, result: { decision: 'decline' } });
+  const changes = ['first', 'second'].map(path => ({ path, kind: { type: 'delete' } }));
+  feed({ method: 'item/started', params: { ...params, item: { id: 'files', type: 'fileChange', changes } } });
+  feed({ id: 92, method: 'item/fileChange/requestApproval', params: { ...params, itemId: 'files' } });
+  await vi.waitFor(() => expect(sent).toContainEqual({ id: 92, result: { decision: 'accept' } }));
+  expect(requestApproval).toHaveBeenCalledTimes(2);
+  expect(requestApproval.mock.calls[1]![0].targets).toHaveLength(2);
 });

@@ -22,7 +22,7 @@ function confirmationRequest(call: PersonalToolCall, risk: PersonalToolRisk): Fe
     remoteName: call.toolName,
     // Prefixed so a remembered approval can never match a connected server of the same name.
     connectionId: `personal:${call.serverName}`,
-    connectionLabel: call.serverName,
+    connectionLabel: call.browserOrigin ? `${call.serverName} (${call.browserOrigin})` : call.serverName,
     arguments: call.input,
     destructive: risk.confirmation === "confirm-destructive",
     declaredAnnotations: call.annotations,
@@ -56,10 +56,12 @@ export function createPersonalToolApprovalGate<Context extends FederatedConfirma
   return {
     async approve(call, context) {
       const risk = classifyPersonalToolCall({ toolName: call.toolName, args: call.input, annotations: call.annotations });
-      if (risk.confirmation === "none") return { approved: true };
+      const browser = call.browserOrigin !== undefined;
+      if (!browser && risk.confirmation === "none") return { approved: true };
       // A schedule's approval never covers a payment, so it is not even consulted for one.
       if (!risk.spends && context.preapproved?.()) return { approved: true };
-      const confirm = risk.spends || risk.unreadable ? everyTime : remembering;
+      // Only the adapter knows which site and turn the person approved.
+      const confirm = browser || risk.spends || risk.unreadable ? everyTime : remembering;
       return decision(await confirm({ context: await required.contextFor({ call, context }), request: confirmationRequest(call, risk) }));
     },
   };

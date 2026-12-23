@@ -20,6 +20,8 @@ export interface PersonalToolCall {
   readonly serverName: string;
   readonly toolName: string;
   readonly input: Readonly<Record<string, unknown>>;
+  /** Set by the browser adapter when this call needs a fresh card. Null means the site is unknown. */
+  readonly browserOrigin?: string | null;
   readonly annotations?: PersonalToolAnnotations | undefined;
   readonly description?: string | undefined;
   readonly inputSchema?: Readonly<Record<string, unknown>> | undefined;

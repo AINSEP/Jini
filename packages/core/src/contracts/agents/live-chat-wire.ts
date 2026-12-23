@@ -75,7 +75,8 @@ export type LiveBinding = {
   staged: { closeToolConnection: (() => Promise<void>) | undefined;
     home?: { path: string; retain(): () => Promise<void> };
     /** Set when the host wants a card before the person's own tools spend, post, send or delete. */
-    personalTools?: PersonalToolBinding | undefined };
+    personalTools?: PersonalToolBinding | undefined;
+    nativeDeleteApproval?: import('./delete-approval.js').DeleteApprovalPort };
 };
 
 /** Process and persistence effects delegated back to the daemon that owns them. */

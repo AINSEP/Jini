@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { bindDeleteTurn, createMcpDeleteHook, prepareDeleteMessage, type DeleteBinding } from '../delete-message.js';
 import type { DeleteApprovalProposal, DeleteApprovalPort } from '../delete-approval.js';
+import { NativeDeleteTurn } from '../native-delete-turn.js';
 import { createNativeDeleteHook } from '../native-delete-hook.js';
 import { executeNativeWithPolicy } from '../native-tool-policy.js';
 import { providerTurnAdapters, runProviderToolTurn } from '../providers/tool-turn.js';
@@ -333,3 +334,38 @@ it.each(['exact', 'trailing slash', 'dot', 'symlink', 'letter case'])(
     expect(prompts).toBe(2);
   },
 );
+
+it('scopes raw and resolved grants to one turn and still asks about external targets', async () => {
+  const folder = realpathSync(root);
+  const cards: DeleteApprovalProposal[] = [];
+  const open = () => new NativeDeleteTurn({ requestApproval: async proposal => {
+    cards.push(proposal);
+    return { approved: true, allowDirectoryForTurn: folder };
+  } }, 'turn', folder);
+  const turn = open();
+  const shell = (command: string) => ({ kind: 'shell' as const, command, cwd: folder });
+  for (const command of ['git status', 'ls -la', 'npm test']) expect(await turn.decide(command, shell(command))).toBeUndefined();
+  expect(cards).toEqual([]);
+  expect(await turn.decide('first', shell('rm a'))).toBeUndefined();
+  expect(await turn.decide('second', shell('rm *'))).toBeUndefined();
+  expect(await turn.decide('third', shell('rm b'))).toBeUndefined();
+  expect(cards).toHaveLength(1);
+  expect(await turn.decide('external', shell('rm ../external'))).toBeUndefined();
+  turn.end();
+  expect(await open().decide('next', shell('rm *'))).toBeUndefined();
+  expect(cards.map(card => card.mode)).toEqual(['targets', 'targets', 'raw-command']);
+});
+
+it('checks each serial sibling against the message the person approved', async () => {
+  const cards: DeleteApprovalProposal[] = [];
+  const turn = new NativeDeleteTurn({ requestApproval: async proposal => {
+    cards.push(proposal);
+    return { approved: true };
+  } }, 'turn', root);
+  const command = (name: string) => ({ kind: 'shell' as const, command: 'rm ' + name, cwd: root });
+  for (const id of ['a', 'b']) turn.observe([{ id, operation: command(id) }], 'message');
+  expect(await turn.decide('a', command('a'))).toBeUndefined();
+  writeFileSync(path('b'), 'changed');
+  expect(await turn.decide('b', command('b'))).toContain('changed');
+  expect(cards).toHaveLength(1);
+});

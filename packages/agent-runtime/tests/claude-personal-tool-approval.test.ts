@@ -1,7 +1,8 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { PERSONAL_TOOL_APPROVAL_TIMEOUT_MS, type PersonalToolBinding } from '@jini-ai/core';
-import type { RuntimeLiveSessionPorts } from '@jini-ai/core/contracts/agents/live-chat-session';
+import type { DeleteApprovalPort, RuntimeLiveSessionPorts } from '@jini-ai/core/contracts/agents/live-chat-session';
+import { classifyBrowserCall } from '../src/defs/claude/browser-approval.js';
 import { createClaudeLiveSession } from '../src/defs/claude/live-chat-session.js';
 
 type Sent = { request_id: string; type: string; request?: Record<string, unknown>; uuid?: string; response?: { request_id: string; response: Record<string, any> } };
@@ -10,7 +11,7 @@ beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
 /** A live session over a fake child that answers every control request. */
-async function openTurn(personalTools: PersonalToolBinding) {
+async function openTurn(personalTools: PersonalToolBinding | undefined, args: string[] = [], nativeDeleteApproval?: DeleteApprovalPort) {
   const sent: Sent[] = [];
   const stdout = new EventEmitter();
   const feed = (frame: object) => { stdout.emit('data', `${JSON.stringify(frame)}\n`); };
@@ -36,17 +37,17 @@ async function openTurn(personalTools: PersonalToolBinding) {
   } as unknown as RuntimeLiveSessionPorts<never>;
   const session = createClaudeLiveSession(ports);
   session.start({ child: child as never, runId: 'run-1', release: () => {} });
-  const bound = await session.bind({ input: { runId: 'run-1' }, launch: { config: 'c', servers: {}, invocation: { args: [] } },
-    staged: { closeToolConnection: undefined, personalTools } });
+  const bound = await session.bind({ input: { runId: 'run-1', cwd: process.cwd() }, launch: { config: 'c', servers: {}, invocation: { args } },
+    staged: { closeToolConnection: undefined, personalTools, ...(nativeDeleteApproval ? { nativeDeleteApproval } : {}) } });
   bound!.turn.attach({ stdout: () => {}, stderr: () => {}, fail: () => {}, finish: async () => {} });
   feed({ type: 'user', uuid: bound!.turn.ownerMessageId });
-  const hook = async (tool_name: string) => {
+  const hook = async (tool_name: string, tool_input = {}, extra = {}) => {
     feed({ type: 'control_request', request_id: tool_name, request: { subtype: 'hook_callback', callback_id: 'owner-turn',
-      tool_use_id: 'use-1', input: { hook_event_name: 'PreToolUse', tool_name, tool_input: {} } } });
+      tool_use_id: 'use-1', input: { hook_event_name: 'PreToolUse', tool_name, tool_input, ...extra } } });
     await vi.advanceTimersByTimeAsync(0);
   };
   const answer = (id: string) => sent.find(frame => frame.response?.request_id === id)?.response?.response;
-  return { sent, hook, answer, turn: bound!.turn };
+  return { sent, feed, hook, answer, turn: bound!.turn };
 }
 
 test('a personal tool is asked about with its hints, and built-in and host tools are not', async () => {
@@ -68,7 +69,8 @@ test('a personal server whose name starts like the host server is still asked ab
   const approve = vi.fn(async () => ({ approved: true as const }));
   const { hook } = await openTurn({ approval: { approve } });
   await hook('mcp__host__x__send');
-  expect(approve).toHaveBeenCalledWith(expect.objectContaining({ serverName: 'host__x', toolName: 'send' }), expect.anything());
+  expect(approve).toHaveBeenCalledWith(expect.objectContaining({ serverName: 'host__x', toolName: 'send' }),
+    expect.objectContaining({ turnId: 'run-1', principalId: 'person' }));
 });
 
 test('a silent approval port is answered with a refusal before Claude gives up on the hook', async () => {
@@ -78,4 +80,64 @@ test('a silent approval port is answered with a refusal before Claude gives up o
   await vi.advanceTimersByTimeAsync(PERSONAL_TOOL_APPROVAL_TIMEOUT_MS);
   expect(PERSONAL_TOOL_APPROVAL_TIMEOUT_MS).toBeLessThan(hooks[0]!.timeout * 1_000);
   expect(answer('mcp__mail__send')!.hookSpecificOutput.permissionDecision).toBe('deny');
+});
+
+test('browser policy uses the strictest step and asks again for unknown sites', () => {
+  const site = new Map([[undefined, 'https://one.test']]);
+  const click = { tool: 'computer', input: { action: 'left_click' } };
+  const rows: [string, Record<string, unknown>, string][] = [
+    ...['read_page', 'get_page_text', 'find', 'tabs_context_mcp', 'tabs_create_mcp', 'tabs_close_mcp',
+      'read_console_messages', 'read_network_requests', 'resize_window', 'gif_creator', 'list_connected_browsers',
+      'navigate'].map(name => [name, {}, 'never'] as [string, {}, string]),
+    ...['file_upload', 'upload_image', 'javascript_tool', 'shortcuts_list', 'shortcuts_execute',
+      'select_browser', 'switch_browser', 'unknown'].map(name => [name, {}, 'always'] as [string, {}, string]),
+    ...['screenshot', 'scroll', 'hover', 'wait', 'zoom'].map(action => ['computer', { action }, 'never'] as [string, { action: string }, string]),
+    ...['left_click', 'type', 'key', 'left_click_drag'].map(action => ['computer', { action }, 'site'] as [string, { action: string }, string]),
+    ['computer', { action: 'unknown' }, 'always'], ['form_input', {}, 'site'], ['form_input', { tabId: 2 }, 'always'],
+    ['browser_batch', { steps: [{ tool: 'find' }] }, 'never'],
+    ['browser_batch', { steps: [click, { tool: 'read_page' }] }, 'site'],
+    ['browser_batch', { steps: [click, { tool: 'file_upload' }] }, 'always'],
+    ['browser_batch', { steps: [] }, 'always'],
+  ];
+  for (const [name, args, expected] of rows) expect(classifyBrowserCall(name, args, site).policy, name).toBe(expected);
+});
+
+test('delegated actions share only a human grant for the same origin in this turn', async () => {
+  const preapproved = vi.fn().mockReturnValueOnce(true).mockReturnValue(false);
+  const approve = vi.fn(async (_, context) => { context.preapproved(); return { approved: true as const }; });
+  const { hook } = await openTurn({ approval: { approve }, preapproved }, ['--chrome']);
+  const browser = (name: string, args: object) => hook('mcp__claude-in-chrome__' + name, { tabId: 1, ...args }, { agent_id: 'worker' });
+  await browser('navigate', { url: 'https://one.test/start' });
+  await browser('computer', { action: 'left_click' });
+  await browser('form_input', {});
+  await browser('computer', { action: 'type' });
+  await browser('navigate', { url: 'https://two.test/' });
+  await browser('form_input', {});
+  await browser('javascript_tool', {});
+  expect(approve.mock.calls.map(([call]) => call.browserOrigin)).toEqual([
+    'https://one.test', 'https://one.test', 'https://two.test', 'https://two.test',
+  ]);
+  expect(preapproved.mock.calls[0]![0]).toMatchObject({ toolId: 'mcp__claude-in-chrome__computer', input: { tabId: 1, action: 'left_click' } });
+});
+
+test('one held decision covers sibling deletes and gives both hooks a refusal reason', async () => {
+  const pending = Promise.withResolvers<{ approved: boolean; reason: string }>();
+  const requestApproval = vi.fn(() => pending.promise);
+  const { feed, answer } = await openTurn(undefined, [], { requestApproval });
+  const content = ['first', 'second'].map(id => ({ id, type: 'tool_use', name: 'Bash', input: { command: 'rm ' + id } }));
+  feed({ type: 'assistant', message: { content } });
+  for (const { id, input } of content) {
+    feed({ type: 'control_request', request_id: id, request: { subtype: 'hook_callback', callback_id: 'owner-turn',
+      tool_use_id: id, input: { tool_name: 'Bash', tool_input: input } } });
+  }
+  await vi.waitFor(() => expect(requestApproval).toHaveBeenCalledOnce());
+  expect(requestApproval.mock.calls[0]).toMatchObject([{ mode: 'targets', targets: [{}, {}] }, { turnId: 'run-1' }]);
+  expect(answer('first')).toBeUndefined();
+  pending.resolve({ approved: false, reason: 'Keep both' });
+  await vi.waitFor(() => {
+    for (const { id } of content) expect(answer(id)?.hookSpecificOutput).toMatchObject({
+      permissionDecision: 'deny', permissionDecisionReason: expect.stringContaining('Keep both'),
+    });
+  });
+  expect(requestApproval).toHaveBeenCalledOnce();
 });

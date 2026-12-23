@@ -18,9 +18,11 @@ import type { BoundLiveTurn, LiveChatAdapter, LiveLaunch, LiveSession } from './
 /** Whether a run of this definition takes a single-turn session when it gets no chat process. An ACP
  * CLI takes one only when the runtime knows how to make it ask. */
 export function takesSingleTurn({ scope, def }: { scope: Pick<ExecutorScope, 'options' | 'agentRuntime'>; def: RuntimeAgentDef }): boolean {
+  const { transport } = resolveLiveChatCapability({ def });
+  if (scope.options.nativeDeleteApproval && (transport === 'claude-stream-json' || transport === 'codex-app-server')) return true;
   if (!scope.options.personalToolApproval) return false;
   const { liveChatWire, personalApproval } = scope.agentRuntime.strategies.for({ def });
-  return liveChatWire?.personalToolApproval === 'supported' || (!!personalApproval && resolveLiveChatCapability({ def }).transport === 'acp');
+  return liveChatWire?.personalToolApproval === 'supported' || (transport === 'acp' && !!personalApproval);
 }
 
 /**
