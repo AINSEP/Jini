@@ -127,6 +127,11 @@ export interface FrontendSessionRegistry {
   /** HTTP response authentication; possession of a URL session id grants nothing. */
   ownsSession(args: { sessionId: string; owner: FrontendSessionOwner; bindToken: string }): boolean;
   /**
+   * After `ownsSession` said no: which half failed. Diagnostic only, for the host's own logs; never
+   * send it to the caller. Optional so a host's own registry keeps working without it.
+   */
+  sessionRefusal?(args: { sessionId: string; owner: FrontendSessionOwner; bindToken: string }): 'bind-token' | 'owner';
+  /**
    * Registers a surface and the function that pushes invocations to it (an SSE write, a WebSocket
    * send, an in-process call for a browser-resident caller that needs no relay at all).
    *
@@ -494,7 +499,10 @@ function createFrontendSessionAccess(state: ReturnType<typeof createFrontendRegi
   function ownsSession({ sessionId, owner, bindToken }: { sessionId: string; owner: FrontendSessionOwner; bindToken: string }): boolean {
     return bindTokens.get(bindToken) === sessionId && sameFrontendOwner({ expected: sessions.get(sessionId)?.descriptor.owner, actual: owner });
   }
-  return { progress, settle, sessionFor, capabilitiesFor, ownsSession,
+  function sessionRefusal({ sessionId, bindToken }: { sessionId: string; bindToken: string }): 'bind-token' | 'owner' {
+    return bindTokens.get(bindToken) === sessionId ? 'owner' : 'bind-token';
+  }
+  return { progress, settle, sessionFor, capabilitiesFor, ownsSession, sessionRefusal,
     begin: ({ runId, invocationId, owner }: { runId: string; invocationId: string; owner: FrontendSessionOwner }, _optional: Record<string, never> = {}): boolean => {
       const session = runBindings.get(runId)?.session;
       if (!session || !sameFrontendOwner({ expected: session.descriptor.owner, actual: owner })) return false;
@@ -522,7 +530,7 @@ export function createFrontendSessionRegistry(requiredArgs: Record<string, never
   const attach = createSessionAttachment(state, options, newBindToken);
   const { bindRun, bindRunByToken } = createRunBindings(state);
   const invoke = createFrontendInvoker(state, newInvocationId);
-  const { settle, progress, capabilitiesFor, sessionFor, ownsSession, begin } = createFrontendSessionAccess(state);
+  const { settle, progress, capabilitiesFor, sessionFor, ownsSession, sessionRefusal, begin } = createFrontendSessionAccess(state);
 
-  return { attach, bindRun, bindRunByToken, invoke, settle, progress, capabilitiesFor, sessionFor, ownsSession, begin };
+  return { attach, bindRun, bindRunByToken, invoke, settle, progress, capabilitiesFor, sessionFor, ownsSession, sessionRefusal, begin };
 }
