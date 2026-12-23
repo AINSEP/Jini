@@ -55,6 +55,8 @@ export interface ExtEventRenderProps {
   runId: string | undefined;
   /** See {@link ExtEventCall}. Absent when the group's first event arrived outside any tool call. */
   call?: ExtEventCall;
+  /** How many render slots of this `name` the same call filled. One batched call can show several cards. */
+  callSurfaceCount?: number;
   /** Whether this card already reported its answer delivered (see {@link onAnswered}). */
   answered?: boolean;
   /**

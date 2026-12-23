@@ -27,6 +27,55 @@ function wasCancelled({ content }: { content: string }, _options = {}): boolean 
   } catch { return false; }
 }
 
+/** One entry of a batched call's `results`. */
+interface BatchItemOutcome {
+  readonly index?: unknown;
+  readonly ok?: unknown;
+  readonly error?: unknown;
+  readonly result?: { readonly cancelled?: unknown; readonly reason?: unknown } | null;
+}
+
+type ResultBody = { batch?: unknown; results?: unknown; output?: ResultBody | null } | null;
+
+/** The per-item outcomes of a batched call, at the top or under the daemon's envelope. @complexity O(r). */
+function batchItems({ content }: { content: string }, _options = {}): readonly BatchItemOutcome[] | undefined {
+  try {
+    const parsed = JSON.parse(content) as ResultBody;
+    const body = [parsed, parsed?.output].find((value) => value?.batch === true);
+    return Array.isArray(body?.results) ? body.results as BatchItemOutcome[] : undefined;
+  } catch { return undefined; }
+}
+
+function isCancelledItem(item: BatchItemOutcome): boolean {
+  return item.result?.cancelled === true;
+}
+
+/**
+ * The label of one card of a batched call, judged by its own item: one call can show several cards
+ * with different answers. A card with no item index (saved before cards carried one) reads
+ * "Cancelled" only when no other reading is possible: every item was cancelled, or exactly as many
+ * were cancelled as the call showed cards. Otherwise it reads "Done", never "Answered".
+ * @complexity O(n) for n items.
+ */
+function batchLabel(t: Translate, items: readonly BatchItemOutcome[], { itemIndex, callSurfaceCount }: CardIdentity): string {
+  const own = typeof itemIndex === 'number' ? items.find((item) => item.index === itemIndex) : undefined;
+  if (own === undefined) {
+    const cancelled = items.filter(isCancelledItem).length;
+    return cancelled > 0 && (cancelled === items.length || cancelled === callSurfaceCount) ? t('Cancelled') : t('Done');
+  }
+  if (isCancelledItem(own)) return t('Cancelled');
+  if (own.ok !== true) return UNANSWERED_RESULT.test(String(own.error)) ? t('This question expired') : t('Done');
+  return UNANSWERED_RESULT.test(String(own.result?.reason)) ? t('This question expired') : t('Answered');
+}
+
+/** What ties one card to its call's result. */
+interface CardIdentity {
+  /** The batch item whose call raised the card; absent outside a batch and in older chats. */
+  readonly itemIndex?: unknown;
+  /** How many cards the owning call showed. */
+  readonly callSurfaceCount?: number | undefined;
+}
+
 /**
  * Why a card can no longer be answered, or `undefined` while it still can.
  *
@@ -44,11 +93,14 @@ function settledLabel(
   call: ExtEventCall | undefined,
   runStreaming: boolean,
   documentsForUri: number,
+  card: CardIdentity,
 ): string | undefined {
   if (call === undefined) return undefined;
   // MOVE: Replayed surface documents cannot keep an orphaned question live after its run ends.
   if (call.result === undefined) return runStreaming ? undefined : t('This question expired');
   if (documentsForUri > 1) return undefined;
+  const items = batchItems(call.result);
+  if (items !== undefined) return batchLabel(t, items, card);
   if (wasCancelled(call.result)) return t('Cancelled');
   return UNANSWERED_RESULT.test(call.result.content) ? t('This question expired') : t('Answered');
 }
@@ -67,8 +119,8 @@ export function closedSurfaceLabel({ t, call, runStreaming, documentsForUri, exp
   runStreaming: boolean;
   documentsForUri: number;
   expired: boolean;
-}): string | undefined {
-  return settledLabel(t, call, runStreaming, documentsForUri) ?? (expired ? t('This question expired') : undefined);
+}, card: CardIdentity = {}): string | undefined {
+  return settledLabel(t, call, runStreaming, documentsForUri, card) ?? (expired ? t('This question expired') : undefined);
 }
 
 /**

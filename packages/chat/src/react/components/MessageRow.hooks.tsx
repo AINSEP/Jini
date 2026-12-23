@@ -28,6 +28,13 @@ function answerRenderProps({ answeredCards, slot, answerText }: {
     ...(answerText === undefined ? {} : { answerText }) };
 }
 
+/** The owning call, and how many slots of this renderer it filled (one batched call, several cards). */
+function callRenderProps({ group, groups }: { group: ExtEventGroup; groups: readonly ExtEventGroup[] }, _options = {}) {
+  const { call, name } = group;
+  if (call === undefined) return {};
+  return { call, callSurfaceCount: groups.filter(other => other.name === name && other.call?.id === call.id).length };
+}
+
 type AssistantRendererInputs = {
   message: ChatMessage; rows: ToolTimelineRow[]; runStreaming: boolean; runSucceeded: boolean;
   projectFileNames: MessageRowProps['projectFileNames']; onRequestOpenFile: MessageRowProps['onRequestOpenFile']; onRetryToolCall?: MessageRowProps['onRetryToolCall']; toolCallDisplay: ToolCallDisplay;
@@ -118,9 +125,9 @@ function createToolRenderer({
 }
 
 function createExtGroupRenderer({
-  input: { message, registry, answeredCards, runInProgress, awaitingAnswer, runSucceeded }, reporter,
+  input: { message, registry, answeredCards, runInProgress, awaitingAnswer, runSucceeded, extGroups }, reporter,
 }: {
-  input: Pick<AssistantRendererInputs, 'message' | 'registry' | 'answeredCards' | 'runInProgress' | 'awaitingAnswer' | 'runSucceeded'>;
+  input: Pick<AssistantRendererInputs, 'message' | 'registry' | 'answeredCards' | 'runInProgress' | 'awaitingAnswer' | 'runSucceeded' | 'extGroups'>;
   reporter: ChatExtensionReporter | undefined;
 }, { report }: RendererLogging = {}): AssistantMessageRenderers['renderExtGroup'] {
   return (group) => {
@@ -138,7 +145,7 @@ function createExtGroupRenderer({
       runSucceeded,
       awaitingAnswer,
       runId: message.runId,
-      ...(group.call === undefined ? {} : { call: group.call }),
+      ...callRenderProps({ group, groups: extGroups }),
       answered: answeredCards.isAnswered(group.slot),
       onAnswered: () => answeredCards.markAnswered(group.slot),
       onAnswerText: (text) => answeredCards.markAnswered(group.slot, text),

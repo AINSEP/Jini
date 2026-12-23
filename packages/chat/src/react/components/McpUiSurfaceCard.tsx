@@ -64,6 +64,7 @@ import { MidRunUserMessage } from './MidRunUserMessage.js';
 import { Fragment, useMemo, useState } from 'react';
 import { McpUiHost } from '../surfaces.js';
 import {
+  MCP_UI_BATCH_ITEM_META_KEY,
   parseUIResource,
   readActionPlan,
   readExpiresAt,
@@ -184,6 +185,11 @@ function ClosedSurface({ call, label }: { call: ExtEventCall | undefined; label:
   );
 }
 
+/** What ties this card to its call's result: the batch item that raised it, and the call's card count. */
+function cardIdentity({ resource, callSurfaceCount }: { resource: UIResource | undefined; callSurfaceCount: number | undefined }, _options = {}) {
+  return { itemIndex: resource?.resource._meta?.[MCP_UI_BATCH_ITEM_META_KEY], callSurfaceCount };
+}
+
 /** The live card's answer lifecycle: its deadline and delivery notification, using their existing owners. */
 function surfaceInteraction(
   { resource, answered, onToolCall, onAnswered, onAnswerText, onCancelled, call }: {
@@ -223,7 +229,7 @@ const defaultMcpUiSurfaceCardHooks = { useT, useSurfaceRecovery, useSurfaceQuest
 type McpUiSurfaceCardHooks = typeof defaultMcpUiSurfaceCardHooks;
 
 /** Registered against `ext-event-renderer-registry.ts`'s `'mcp-ui'` name — see module doc. */
-export function McpUiSurfaceCard({ events, sandboxProxyUrl, onToolCall, onOpenLink, maxHeight, call, runStreaming, expiryClock, answered, onAnswered, onAnswerText, answerText, answerRecorded, hooks = defaultMcpUiSurfaceCardHooks }: McpUiSurfaceCardProps & { hooks?: McpUiSurfaceCardHooks | undefined }) {
+export function McpUiSurfaceCard({ events, sandboxProxyUrl, onToolCall, onOpenLink, maxHeight, call, runStreaming, expiryClock, answered, onAnswered, onAnswerText, answerText, answerRecorded, callSurfaceCount, hooks = defaultMcpUiSurfaceCardHooks }: McpUiSurfaceCardProps & { hooks?: McpUiSurfaceCardHooks | undefined }) {
   const t = hooks.useT();
   const originalResources = useMemo(() => latestResourcesByUri(events), [events]);
   const recovery = hooks.useSurfaceRecovery({ resource: originalResources.length === 1 ? originalResources[0] : undefined,
@@ -242,7 +248,7 @@ export function McpUiSurfaceCard({ events, sandboxProxyUrl, onToolCall, onOpenLi
   const closed = single === undefined
     ? undefined
     : closedSurfaceLabel({ t, call: currentCall, runStreaming: recovery.live || runStreaming,
-      documentsForUri: currentEvents.length, expired: expiry?.expired === true });
+      documentsForUri: currentEvents.length, expired: expiry?.expired === true }, cardIdentity({ resource: single, callSurfaceCount }));
   // A completed call answered the original document; a replacement outcome or retry owns its view.
   const answer = recordedOrTypedAnswer({ events: currentEvents, call: currentCall, input, answerText });
   return <SurfaceCardContent resources={resources} single={single} answerRecorded={answerRecorded}
