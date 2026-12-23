@@ -1,6 +1,6 @@
 /** @file The error text a record carries: only while the app saves it, and masked by the function the
  * saved copy goes through, with the same home folder and secrets. */
-import { redactThrownText, type RedactedThrownText } from '@jini-ai/core/redaction';
+import { redactThrownText, thrownMessages, type RedactedThrownText } from '@jini-ai/core/redaction';
 
 export interface ExportErrorText {
   /** `false` while the app saves no error text; none of it is then sent. */
@@ -18,9 +18,10 @@ export function exportedThrownText(text: ExportErrorText, { error, exactSecrets 
   return redactThrownText({ error }, { homeDir: text.homeDir, exactSecrets: [...text.exactSecrets, ...exactSecrets] });
 }
 
-/** A failed span's own message, under the same rules. The recorder's bare labels are not messages. */
+/** A failed span's message and its causes', under the same rules. A span has no stack to carry them.
+ * The recorder's bare labels are not messages. */
 export function spanErrorMessage(text: ExportErrorText, { error }: { readonly error: unknown }): { errorMessage?: string } {
   if (error === undefined || error === null || error === 'model_error' || error === 'run_error') return {};
-  const { message } = exportedThrownText(text, { error });
+  const { message } = exportedThrownText(text, { error: thrownMessages({ error }) });
   return message === null ? {} : { errorMessage: message };
 }

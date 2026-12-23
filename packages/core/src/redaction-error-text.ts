@@ -5,6 +5,7 @@
  */
 import { redactSecrets } from './redact.js';
 import { keepTextStart } from './redaction-cut.js';
+import { textAt, thrownStack } from './redaction-error-chain.js';
 import { collectMatches, mergeSpans, type Span } from './redaction-spans.js';
 import { escapeRegExp } from './text/escape.js';
 
@@ -44,30 +45,27 @@ export interface RedactedThrownText {
   readonly stack: string | null;
 }
 
-function textAt(value: unknown, key: string): string | null {
-  try {
-    const found: unknown = (value as Record<string, unknown> | null | undefined)?.[key];
-    return typeof found === 'string' && found !== '' ? found : null;
-  } catch {
-    return null;
-  }
-}
-
 /** Masked first and cut after, so a cut never leaves a secret too short to match. */
 function maskedUpTo(text: string | null, max: number, options: ErrorTextRedactionOptions): string | null {
   return text === null ? null : keepTextStart({ text: redactErrorText({ text }, options), max });
 }
 
+export interface ThrownTextOptions extends ErrorTextRedactionOptions {
+  /** `false` keeps only the thrown value's own stack, for a reader that parses its frames. */
+  causes?: boolean | undefined;
+}
+
 /**
- * A thrown value's message and stack as they may leave the app: masked by `redactErrorText`. A
- * thrown string is its own message. Never throws.
+ * A thrown value's message and stack as they may leave the app: masked by `redactErrorText`. The
+ * stack goes on with the `cause` chain and `AggregateError` members. A thrown string is its own
+ * message. Never throws.
  * @complexity O(min(text length, 65,536)) per text.
  */
-export function redactThrownText({ error }: { error: unknown }, options: ErrorTextRedactionOptions = {}): RedactedThrownText {
+export function redactThrownText({ error }: { error: unknown }, options: ThrownTextOptions = {}): RedactedThrownText {
   const message = typeof error === 'string' ? error || null : textAt(error, 'message');
   return {
     message: maskedUpTo(message, MAX_KEPT_MESSAGE, options),
-    stack: maskedUpTo(textAt(error, 'stack'), MAX_KEPT_STACK, options),
+    stack: maskedUpTo(options.causes === false ? textAt(error, 'stack') : thrownStack({ error }), MAX_KEPT_STACK, options),
   };
 }
 

@@ -1,3 +1,5 @@
+import { errorChain, thrownStack } from '@jini-ai/core/redaction';
+
 /** What a reported error leaves in the `errors` row when the capture policy keeps no content. */
 export type TraceErrorText = 'type' | 'redacted';
 
@@ -6,8 +8,6 @@ export interface ErrorEvidence {
   readonly stack?: string | undefined;
 }
 
-const MAX_CHAIN_DEPTH = 5;
-const MAX_MEMBERS = 10;
 // The frame pattern takes quadratic time on a long line, and a stack can be any text.
 const MAX_LINES = 100;
 const MAX_LINE_CHARS = 1_024;
@@ -40,30 +40,15 @@ function frames(error: unknown): string[] {
   return rest.split('\n', MAX_LINES + 1).slice(1).filter(line => line.length <= MAX_LINE_CHARS && FRAME.test(line));
 }
 
-function linked(error: unknown): { title: string; error: unknown }[] {
-  const cause = read(error, 'cause');
-  const members = read(error, 'errors');
-  return [
-    ...(cause === undefined ? [] : [{ title: 'Caused by', error: cause }]),
-    ...(Array.isArray(members) ? members.slice(0, MAX_MEMBERS) : [])
-      .map((member: unknown, index) => ({ title: `Member ${index + 1}`, error: member })),
-  ];
-}
-
-function locations(error: unknown, title: string, depth: number, seen: Set<unknown>): string[] {
-  if (depth > MAX_CHAIN_DEPTH || seen.has(error)) return [];
-  seen.add(error);
-  return [
-    `${title}${typeLabel(error)}`, ...frames(error),
-    ...linked(error).flatMap(next => locations(next.error, `${next.title}: `, depth + 1, seen)),
-  ];
+function locations(error: unknown): string[] {
+  return errorChain({ error }).flatMap(link => [`${link.title}${typeLabel(link.error)}`, ...frames(link.error)]);
 }
 
 /** `type` keeps the error's type, code and code locations, including causes; never a message. */
 export function errorEvidence({ error, keepMessage }: { readonly error: unknown; readonly keepMessage: boolean }): ErrorEvidence {
-  if (!keepMessage) return { message: typeLabel(error), stack: locations(error, '', 0, new Set()).join('\n') };
+  if (!keepMessage) return { message: typeLabel(error), stack: locations(error).join('\n') };
   return {
     message: error instanceof Error ? error.message : String(error),
-    stack: error instanceof Error ? error.stack : undefined,
+    stack: error instanceof Error ? thrownStack({ error }) ?? undefined : undefined,
   };
 }

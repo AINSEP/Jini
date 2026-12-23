@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { redactErrorText, redactSecrets } from '../redaction.js';
+import { redactErrorText, redactSecrets, redactThrownText, thrownMessages } from '../redaction.js';
 
 // Built at runtime; no credential literal enters the repository.
 const key = ['sk', 'abcdefghijklmnopqrstuvwxyz0123'].join('-');
@@ -86,5 +86,23 @@ describe('redactErrorText limits', () => {
 
   it('returns a note instead of throwing or returning unmasked input', () => {
     expect(redactErrorText({ text: undefined as unknown as string })).toBe('[unreadable]');
+  });
+});
+
+describe('redactThrownText keeps what a failure was caused by', () => {
+  it('adds the causes and members to the stack, masked, and visits a cycle once', () => {
+    const refused = Object.assign(new Error('connect ECONNREFUSED for person@example.com'), { code: 'ECONNREFUSED' });
+    const group = new AggregateError([refused, 'second address'], 'no address answered', { cause: refused });
+    const error = new TypeError('fetch failed', { cause: group });
+    Object.assign(refused, { cause: error });
+
+    const { message, stack } = redactThrownText({ error });
+    expect(message).toBe('fetch failed');
+    expect(stack).toContain('Caused by: AggregateError: no address answered');
+    expect(stack).toContain('connect ECONNREFUSED for [REDACTED:email]');
+    expect(stack?.match(/connect ECONNREFUSED/g)).toHaveLength(1);
+    expect(stack).toContain('Member 2: second address');
+    expect(redactThrownText({ error }, { causes: false }).stack).not.toContain('Caused by');
+    expect(thrownMessages({ error })).toContain('Caused by: no address answered');
   });
 });

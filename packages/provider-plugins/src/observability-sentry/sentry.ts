@@ -48,7 +48,7 @@ import {
   type ObservabilityAdapter,
 } from "@jini-ai/core/contracts/observability";
 import { createProviderTelemetryReporter, type ProviderTelemetryOptions } from "../telemetry-reporter.js";
-import { redactThrownText, type RedactedThrownText } from '@jini-ai/core/redaction';
+import { redactThrownText, thrownCauses, type RedactedThrownText } from '@jini-ai/core/redaction';
 import { trimCharsEnd } from '@jini-ai/core/text';
 import { exportAttributes, exportId, exportName, exportOperationName, type AllowedAiFields } from '../export-attributes.js';
 
@@ -112,9 +112,16 @@ function errorCode({ error, context }: ErrorReport): string {
   return exportName((error as { code?: unknown } | null | undefined)?.code, context) ?? '';
 }
 
-/** The thrown value's message and stack as the saved copy holds them. */
+/** The thrown value's own message and stack. Its causes are kept apart: their frames would read as
+ * its own. */
 function maskedText({ error, context }: ErrorReport): RedactedThrownText {
-  return redactThrownText({ error }, { exactSecrets: context.exactSecrets });
+  return redactThrownText({ error }, { exactSecrets: context.exactSecrets, causes: false });
+}
+
+/** What the failure was caused by, masked, as a context field. */
+function causeContext({ error, context }: ErrorReport): { causes?: { chain: string } } {
+  const { message } = redactThrownText({ error: thrownCauses({ error }) }, { exactSecrets: context.exactSecrets });
+  return message === null ? {} : { causes: { chain: message } };
 }
 
 /** A copy of the thrown value holding its type, masked message and frames; causes and custom fields
@@ -152,6 +159,7 @@ function captureReport(report: ErrorReport, { helpers, aiFields }: Allowed): voi
   const incidentId = exportId(context.incidentId, context);
   const details = { ...(context.level ? { level: context.level } : {}), tags: reportTags({ context, code, incidentId }), contexts: {
     operation: helpers.redactOperationAttributes({ attributes }),
+    ...causeContext(report),
     ...(context.trace ? { otel: { trace_id: context.trace.traceId, span_id: context.trace.spanId } } : {}),
   } };
   if (incidentId === undefined) {
