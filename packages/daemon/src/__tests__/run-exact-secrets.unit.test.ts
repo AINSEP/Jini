@@ -69,6 +69,20 @@ describe('exact secrets in failure text', () => {
     expect(onInternalError.mock.calls.map(([context]) => [context.source, context.runId])).toEqual([['exact-secrets', 'run-1']]);
   });
 
+  it('does not restore unreadable stderr after the secret reader recovers', async () => {
+    let readable = false;
+    const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) }, {
+      onInternalError: () => {},
+      readExactSecrets: () => {
+        if (!readable) throw new Error('store is down');
+        return [];
+      },
+    });
+    const { status, log } = await failedRun(lifecycle, ['unreadable text', 'later diagnostic'], () => { readable = true; });
+    expect(log).not.toContain('unreadable text');
+    expect(status.failure?.stderrTail).toBe('later diagnostic');
+  });
+
   it('masks the reason given to finish, and leaves it out when the read throws', async () => {
     for (const [read, expected] of [
       [() => [SECRET], 'stopped: [REDACTED:exact_secret]'],

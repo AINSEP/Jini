@@ -82,7 +82,7 @@ export interface StderrPiece {
 }
 
 function stderrPiece(text: string, secrets: readonly string[] | undefined): StderrPiece {
-  if (secrets === undefined) return { shown: SECRETS_UNREADABLE_NOTE, kept: text };
+  if (secrets === undefined) return { shown: SECRETS_UNREADABLE_NOTE, kept: '' };
   const kept = secrets.length === 0 ? text : redactSecrets({ input: text }, { exactSecrets: secrets, policy: 'exact-only' });
   return { shown: safeStderr(text, secrets), kept };
 }
