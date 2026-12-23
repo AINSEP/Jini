@@ -65,6 +65,12 @@ jobs:
         with:
           checksum: ${{ needs.build.outputs.checksum }}
 
+      # Cache registry content only. The probe always creates isolated consumers.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.npm/_cacache
+          key: packed-npm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: packed-npm-${{ runner.os }}-
       - run: pnpm check:packed-install
 
   candidate-import:
