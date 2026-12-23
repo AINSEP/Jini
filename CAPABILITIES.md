@@ -376,7 +376,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 |`contracts/site`|`publish-ports` `recovery-operation-lock` `recovery-reconcile-interrupted-migration` `request-facts` `routines` `search` `secrets-credential-sets` `secrets-credential-token` `seo-content-analysis`|
 |`contracts/site`|`site-assistant-visitor-tools-management` `site-import-history` `site-key` `site-serving-gate` `skill-install` `skills-install` `soft-delete` `source-control-credentials` `strict-base64` `tool-metadata-approval-policy`|
 |`contracts/site`|`user-management` `user-management-react` `user-management-server` `vault-context` `vendor-credentials` `web-evidence-capture-budget` `web-evidence-playwright` `web-screenshot` `widgets-html`|
-|`errors`|`approved-cause` `bindings` `catalog` `disclosure` `idioms` `reporter` `route-refusal` `sentences` `testing`|
+|`errors`|`approved-cause` `bindings` `catalog` `disclosure` `group` `idioms` `reporter` `route-refusal` `sentences` `testing`|
 |`tool-metadata`|`agent-pause` `agent-plugins` `analytics` `change-sets` `comments` `commerce` `consent` `content-duplication` `content-types` `custom-credentials` `database` `database-transfer` `deploy-ops` `deployments` `domain-dns`|
 |`tool-metadata`|`email-templates` `entries` `external-mcp` `files-copy` `forms` `frontend-control` `fs-files` `identity` `image-transform` `mail-status` `media` `media-generation` `media-import` `media-video-conversion` `members` `navigation`|
 |`tool-metadata`|`newsletter` `observability` `pages` `permanent-delete` `plugin-runtime` `post` `recovery` `redirects` `routines` `search` `seo` `server-logs` `settings` `site-backup` `site-evidence` `site-guide` `site-inspection` `site-update` `sites`|
@@ -1545,6 +1545,7 @@ connector-catalog · [README](packages/connectors/README.md)
 | `@jini-ai/agent-plugins/office/styles.css` | Opt-in token-based Office shell stylesheet. | CSS |
 | `@jini-ai/agent-plugins/ui-ux-design/*` | Plugin manifests and skill files. | `plugin.json`, `mcp.json`, `skills/*/SKILL.md` |
 | `@jini-ai/agent-plugins/apply-to-jobs/*` | Bundled tool contributions and optional MCP embedding. | `jini-agent-tools.json`, `rpc.mjs` |
+| `@jini-ai/agent-plugins/observability/*` | Files of the skill that finds out why an app is slow, failing or crashing. | asset |
 | `@jini-ai/agent-plugins/notion/*` | Bundled tool contributions and optional MCP embedding. | `jini-agent-tools.json`, `rpc.mjs` |
 | `@jini-ai/agent-plugins/security-guidance/*` | Bundled tool contributions and optional MCP embedding. | `jini-agent-tools.json`, `rpc.mjs` |
 | `@jini-ai/agent-plugins/web-search/*` | Bundled tool contributions and optional MCP embedding. | `jini-agent-tools.json`, `rpc.mjs` |
