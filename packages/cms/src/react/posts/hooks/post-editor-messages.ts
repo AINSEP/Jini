@@ -55,8 +55,14 @@ export function formatSaveErrorMessage({ error, statusOverride, t, isUnexpectedS
   // copyable details; repeating its raw message here would show the same string twice.
   // A server error's own text and code still follow the plain line, so the line alone can be reported.
   if (isUnexpectedServerFailure({ error })) return withServerDetail({ line: t(statusOverride === "published" ? "Not published. Your edits are still here." : "Not saved. Your edits are still here."), error });
-  if (error instanceof Error) return error.message;
+  if (error instanceof Error) return postSaveRefusal({ message: error.message, t });
   return t(statusOverride === "published" ? "publish failed" : "save failed");
+}
+
+function postSaveRefusal({ message, t }: { message: string; t: Translate }): string {
+  if (message === "slug must use lowercase letters, numbers, and dashes") return t(message);
+  if (/^slug (?:'|must be )/.test(message)) return t("Choose a different URL slug for this post.");
+  return message;
 }
 
 /** The editor's inline line when a post could not be opened. Also the dictionary key. */

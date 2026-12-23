@@ -1,5 +1,5 @@
 import type { StandingDraftAutosaveSnapshot, StandingDraftStaleBasis } from "@jini-ai/core/contracts/standing-draft";
-import type { ComponentProps, ReactNode } from "react";
+import { useRef, useState, type ComponentProps, type ReactNode } from "react";
 import type { PageExternalChangeBanner as PageExternalChangeBannerType } from "../../../pages/PageExternalChangeBanner.js";
 import { type PostSaveConflict, postAutosaveStaleBasisMessage, postVersionConflictMessage } from "../../post-editor-rules.js";
 import { type Translate } from "@jini-ai/core/text";
@@ -12,7 +12,7 @@ type PostAutosaveRecoveryBannerComponent = (props: {
 type PostAutosaveStaleBannerComponent = (props: { staleBasis: StandingDraftStaleBasis; staleBasisMessage: (staleBasis: StandingDraftStaleBasis) => string }) => ReactNode;
 type PostVersionConflictBannerComponent = (props: {
   saveConflict: PostSaveConflict; versionConflictMessage: (conflict: PostSaveConflict) => string;
-  onSaveAnyway: () => void; onLoadLatest: () => void; onDismiss: () => void; t: Translate;
+  saving?: boolean; onSaveAnyway: () => void; onLoadLatest: () => void; onDismiss: () => void; t: Translate;
 }) => ReactNode;
 
 /**
@@ -37,6 +37,37 @@ type PostVersionConflictBannerComponent = (props: {
  * then the stale-basis notice (a condition still true right now), then the rejected save (the most
  * recent thing the operator personally did), then the outside change awaiting a choice.
  */
+function usePostNoticeActions({ recoverableDraft, discardRecoveredDraft, saveOverwritingConflict }: {
+  recoverableDraft: StandingDraftAutosaveSnapshot | null;
+  discardRecoveredDraft: () => Promise<void>;
+  saveOverwritingConflict: () => Promise<void>;
+}) {
+  const [discardFailure, setDiscardFailure] = useState<StandingDraftAutosaveSnapshot | null>(null);
+  const [overwriting, setOverwriting] = useState(false);
+  const pending = useRef(false);
+
+  async function discard() {
+    setDiscardFailure(null);
+    try {
+      await discardRecoveredDraft();
+    } catch {
+      setDiscardFailure(recoverableDraft);
+    }
+  }
+  async function overwrite() {
+    if (pending.current) return;
+    pending.current = true;
+    setOverwriting(true);
+    try {
+      await saveOverwritingConflict();
+    } finally {
+      pending.current = false;
+      setOverwriting(false);
+    }
+  }
+  return { discard, overwrite, overwriting, discardFailed: discardFailure !== null && discardFailure === recoverableDraft };
+}
+
 export function PostEditorNotices({
   recoverableDraft,
   serverUpdatedAt,
@@ -45,6 +76,7 @@ export function PostEditorNotices({
   autosaveStaleBasis,
   saveConflict,
   saveOverwritingConflict,
+  saving = false,
   dismissSaveConflict,
   pendingExternalVersion,
   loadExternalChange,
@@ -64,12 +96,14 @@ export function PostEditorNotices({
   autosaveStaleBasis: StandingDraftStaleBasis | null;
   saveConflict: PostSaveConflict | null;
   saveOverwritingConflict: () => Promise<void>;
+  saving?: boolean;
   dismissSaveConflict: () => void;
   pendingExternalVersion: number | null;
   loadExternalChange: () => Promise<void>;
   dismissExternalChange: () => void;
   t: Translate;
 }, _optional = {}) {
+  const actions = usePostNoticeActions({ recoverableDraft, discardRecoveredDraft, saveOverwritingConflict });
   return (
     <>
       {recoverableDraft ? (
@@ -77,24 +111,27 @@ export function PostEditorNotices({
           recoverableDraft={recoverableDraft}
           serverUpdatedAt={serverUpdatedAt}
           onRestore={restoreRecoveredDraft}
-          onDiscard={discardRecoveredDraft}
+          onDiscard={() => void actions.discard()}
           t={t}
           standingDraftRecoveryMessage={standingDraftRecoveryMessage}
         />
       ) : null}
+      {actions.discardFailed && <p role="alert" className="notice error">{t("Could not discard the recovered draft. Try again.")}</p>}
       {autosaveStaleBasis && pendingExternalVersion == null && !saveConflict ? <PostAutosaveStaleBanner staleBasis={autosaveStaleBasis} staleBasisMessage={postAutosaveStaleBasisMessage} /> : null}
       {saveConflict ? (
         <PostVersionConflictBanner
           saveConflict={saveConflict}
-          versionConflictMessage={postVersionConflictMessage}
-          onSaveAnyway={() => void saveOverwritingConflict()}
+          versionConflictMessage={conflict => postVersionConflictMessage(conflict, { t })}
+          saving={saving || actions.overwriting}
+          onSaveAnyway={() => { if (!saving) void actions.overwrite(); }}
           onLoadLatest={() => void loadExternalChange()}
           onDismiss={() => { dismissSaveConflict(); dismissExternalChange(); }}
           t={t}
         />
       ) : null}
       {pendingExternalVersion != null && !saveConflict ? (
-        <PageExternalChangeBanner onLoadLatest={() => void loadExternalChange()} onKeepEdits={dismissExternalChange} t={t} {...pageExternalChangeBindings} />
+        <PageExternalChangeBanner onLoadLatest={() => void loadExternalChange()} onKeepEdits={dismissExternalChange} t={t} {...pageExternalChangeBindings}
+          copy={{ ...pageExternalChangeBindings.copy, messageKey: "This post changed outside the editor. Loading the latest version discards your unsaved edits." }} />
       ) : null}
     </>
   );

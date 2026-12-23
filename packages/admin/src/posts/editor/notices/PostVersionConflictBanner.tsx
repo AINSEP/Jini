@@ -22,6 +22,7 @@ export function PostVersionConflictBanner<TConflict>({
   saveConflict,
   versionConflictMessage,
   onSaveAnyway,
+  saving = false,
   onLoadLatest,
   onDismiss,
   t,
@@ -29,6 +30,7 @@ export function PostVersionConflictBanner<TConflict>({
   saveConflict: TConflict;
   versionConflictMessage: (conflict: TConflict) => string;
   onSaveAnyway: () => void;
+  saving?: boolean;
   onLoadLatest: () => void;
   onDismiss: () => void;
   t: Translate;
@@ -51,6 +53,7 @@ export function PostVersionConflictBanner<TConflict>({
         type="button"
         className="jini-post-notice__btn"
         onClick={onSaveAnyway}
+        disabled={saving}
         {...agentHandle({ handle: "post-version-conflict-overwrite" }, {
           role: "button",
           label: "Save these changes anyway, replacing the version the other operator saved",
