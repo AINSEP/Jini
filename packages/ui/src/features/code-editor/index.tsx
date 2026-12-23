@@ -1,0 +1,109 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import type { ColorScheme } from '../../core/theme/types.js';
+import type { CodeHighlighter } from '../../renderers/shiki.js';
+
+export interface CodeEditorProps {
+  value: string;
+  /** Accessible name of the native editor. */
+  label: string;
+  onChange?: (value: string) => void;
+  readOnly?: boolean;
+  wrap?: boolean;
+  language?: string;
+  /** A trusted HTML highlighter, such as createCodeHighlighter from the renderers subpath. */
+  highlighter?: CodeHighlighter;
+  scheme?: ColorScheme;
+  /** One-based line to select and reveal when this value changes. */
+  jumpToLine?: number;
+}
+
+function useHighlight({ value, highlighter, language, scheme }: CodeEditorProps) {
+  const [result, setResult] = useState<{
+    value: string; language: string; highlighter: CodeHighlighter; scheme: ColorScheme | undefined; lines: string[];
+  }>();
+  useEffect(() => {
+    if (!highlighter || !language) return;
+    let active = true;
+    highlighter.highlight({ code: value, lang: language }, scheme === undefined ? undefined : { scheme }).then(html => {
+      const lines = /<code[^>]*>([\s\S]*)<\/code>/.exec(html)?.[1]?.split('\n');
+      if (active && lines) setResult({ value, language, highlighter, scheme, lines });
+    }).catch(() => {
+      // The native editor remains usable if the optional syntax engine fails to load.
+    });
+    return () => { active = false; };
+  }, [value, highlighter, language, scheme]);
+  if (result?.value === value && result.language === language &&
+      result.highlighter === highlighter && result.scheme === scheme) return result.lines;
+}
+
+function useEditorViewport() {
+  const input = useRef<HTMLTextAreaElement>(null);
+  const mirror = useRef<HTMLDivElement>(null);
+  const sync = useCallback(() => {
+    const field = input.current;
+    const layer = mirror.current;
+    if (!field || !layer) return;
+    // Copy the usable width so both layers wrap before the same scrollbar.
+    layer.style.setProperty('--editor-width', `${field.clientWidth}px`);
+    layer.style.setProperty('--editor-x', `${-field.scrollLeft}px`);
+    layer.style.setProperty('--editor-y', `${-field.scrollTop}px`);
+  }, []);
+  useLayoutEffect(sync);
+  useEffect(() => {
+    if (!input.current || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(sync);
+    observer.observe(input.current);
+    return () => observer.disconnect();
+  }, [sync]);
+  return { input, mirror, sync };
+}
+
+function revealLine(field: HTMLTextAreaElement, mirror: HTMLDivElement, line: number) {
+  const lines = field.value.split('\n');
+  const index = Math.min(lines.length, Math.max(1, Math.trunc(line))) - 1;
+  const start = lines.slice(0, index).reduce((offset, text) => offset + text.length + 1, 0);
+  const row = mirror.children.item(index) as HTMLElement | null;
+  field.focus({ preventScroll: true });
+  field.setSelectionRange(start, start + lines[index]!.length);
+  field.scrollTop = row?.offsetTop ?? 0;
+  field.scrollLeft = 0;
+}
+
+function EditorLine({ line, number, html }: { line: string; number: number; html: string | undefined }) {
+  return (
+    <div className="jini-code-editor__row">
+      <span className="jini-code-editor__number">{number}</span>
+      <div className="jini-code-editor__clip">
+        {html && line
+          ? <div className="jini-code-editor__line" dangerouslySetInnerHTML={{ __html: html }} />
+          : <div className="jini-code-editor__line">{line || '\u00a0'}</div>}
+      </div>
+    </div>
+  );
+}
+
+export function CodeEditor(props: CodeEditorProps) {
+  // Textareas normalize newlines. Count and highlight the same text that the browser edits.
+  const value = props.value.replace(/\r\n?/g, '\n');
+  const { label, onChange, readOnly, wrap, jumpToLine } = props;
+  const lines = value.split('\n');
+  const highlighted = useHighlight({ ...props, value });
+  const { input, mirror, sync } = useEditorViewport();
+  useEffect(() => {
+    if (jumpToLine === undefined || !Number.isFinite(jumpToLine) || !input.current || !mirror.current) return;
+    revealLine(input.current, mirror.current, jumpToLine);
+    sync();
+  }, [jumpToLine, input, mirror, sync]);
+  const style = { '--editor-digits': String(lines.length).length } as CSSProperties;
+  return (
+    <div className="jini-code-editor" data-wrap={wrap || undefined} style={style}>
+      <div className="jini-code-editor__mirror" ref={mirror} aria-hidden="true">
+        {lines.map((line, i) => <EditorLine key={i} line={line} number={i + 1}
+          html={highlighted?.length === lines.length ? highlighted[i] : undefined} />)}
+      </div>
+      <textarea className="jini-code-editor__input" ref={input} aria-label={label} value={value}
+        readOnly={readOnly || !onChange} wrap={wrap ? 'soft' : 'off'} spellCheck={false}
+        onChange={event => onChange?.(event.currentTarget.value)} onScroll={sync} />
+    </div>
+  );
+}

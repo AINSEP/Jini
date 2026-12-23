@@ -4155,6 +4155,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/ui/theme` | `AdminTheme`, `defaultAdminTheme`, `applyAdminTheme`, `resolveColorScheme`, `AdminThemeColors`, `AdminThemeTarget`, `AdminThemeDocument`, `ColorScheme`, `ColorSchemePreference`, `MatchMediaPort`, `ThemeGalleryPicker`, `ThemeGalleryPickerProps`, `ThemeGalleryItem`, `PLUGIN_UI_LAYERS`, `PLUGIN_UI_LAYER_ORDER`, `PluginUiLayer` | browser | Tovu, OM, DIFM, Jenzi, Sanaa |
 | `@jini-ai/ui/visible-interval` | `startVisibleInterval`, `VisibilitySource`, `IntervalTimers` | universal | Tovu, OM |
 | `@jini-ai/ui/zoom` | `resolveZoomTarget`, `readStoredZoom`, `applyStoredZoom`, `ZoomableGuest`, `ZoomBridge`, `ZoomStorage`, `windowZoomStorage`, `ZoomTarget`, `nextZoomLevel`, `writeStoredZoom`, `applyZoomCommand`, `UseZoom`, `useZoom` | browser | Tovu |
+| `@jini-ai/ui/code-editor` | `CodeEditor`, `CodeEditorProps` | browser | — |
 | `@jini-ai/ui/file-diff` | `fileDiff`, `DiffRow`, `FileDiffResult` | universal | unscanned |
 
 </details>
