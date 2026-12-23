@@ -23,16 +23,10 @@ export function collectLabeledSecrets({ text, add, hints, earlier }: SpanPass & 
       regex.lastIndex = match.index + 1;
       continue;
     }
-    // The URL collector owns complete unquoted parameter values, including quote boundaries.
-    // A generic unquoted label would consume the URL's enclosing quote as a secret byte.
-    urlField.lastIndex = Math.max(0, nameStart(text, match.index, position) - 1);
-    if (urlField.exec(text)) {
-      regex.lastIndex = urlField.lastIndex;
-      continue;
-    }
     const start = match.index + match[0].length - 1;
-    if (chained(start)) {
-      regex.lastIndex = start;
+    const resume = foreignValueResume({ text, start, name: nameStart(text, match.index, position), urlField, chained });
+    if (resume !== undefined) {
+      regex.lastIndex = resume;
       continue;
     }
     const value = extentOf(start);
@@ -43,6 +37,17 @@ export function collectLabeledSecrets({ text, add, hints, earlier }: SpanPass & 
     addLabelValue({ text, add, start, value });
     regex.lastIndex = value.end;
   }
+}
+
+/** Where the scan resumes when another rule owns the value at `start`; undefined when this label does. */
+function foreignValueResume({ text, start, name, urlField, chained }: {
+  text: string; start: number; name: number; urlField: RegExp; chained: (start: number) => boolean;
+}): number | undefined {
+  // The URL collector owns complete unquoted parameter values, including quote boundaries.
+  // A generic unquoted label would consume the URL's enclosing quote as a secret byte.
+  urlField.lastIndex = Math.max(0, name - 1);
+  if (urlField.exec(text)) return urlField.lastIndex;
+  return chained(start) ? start : undefined;
 }
 
 /** True when the value at `start` is itself a label, so the scan should read it as one. */
