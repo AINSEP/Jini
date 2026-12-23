@@ -28,7 +28,8 @@ function arithmetic({ op, left, right }: { op: unknown; left: number; right: num
 
 function roundDecimal(value: number, digits: number): number {
   if (!Number.isInteger(digits) || digits < 0 || digits > 20) throw new Error('Formula rounding requires 0 to 20 decimal places');
-  return Number(value.toFixed(digits));
+  // Use decimal rounding for ties such as 1.005, which binary toFixed rounds down.
+  return Number(new Intl.NumberFormat('en-US', { useGrouping: false, maximumFractionDigits: digits }).format(value));
 }
 
 function expressionRecord({ node }: { node: unknown }, _options = {}): Record<string, unknown> {
