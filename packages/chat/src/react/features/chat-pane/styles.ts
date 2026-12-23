@@ -2211,4 +2211,31 @@ ${DATA_TABLE_STYLES}
 .jini-folder-chips svg, .jini-folder-chips button { flex-shrink: 0; }
 .jini-folder-chips__remove { display: inline-flex; padding: 4px; background: transparent; border: 0; color: inherit; cursor: pointer; }
 .jini-folder-chips button:focus-visible { outline: 2px solid var(--jini-chat-accent); outline-offset: 2px; }
+/* Approval cards: a usable card without reference.css. Zero specificity, so that sheet and any
+   host rule always win. */
+:where(.jini-chat-pane .jini-approval-card) {
+  min-width: 0;
+  padding: var(--jini-chat-approval-card-padding, 0.75rem);
+  color: var(--jini-chat-approval-card-color, var(--jini-chat-text));
+  background: var(--jini-chat-approval-card-background, var(--jini-chat-panel));
+  border: 1px solid var(--jini-chat-border);
+  border-inline-start: 2px solid var(--jini-chat-approval-card-accent, var(--jini-chat-accent));
+  border-radius: var(--jini-chat-radius);
+}
+:where(.jini-chat-pane .jini-approval-card) :where(p, dl) { margin-block: 0.25rem; }
+:where(.jini-chat-pane .jini-approval-card dl > div) { display: flex; flex-wrap: wrap; column-gap: 0.5rem; }
+:where(.jini-chat-pane .jini-approval-card dt)::after { content: ':'; }
+:where(.jini-chat-pane .jini-approval-card dd) { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+:where(.jini-chat-pane .jini-approval-title) { font-weight: 600; }
+:where(.jini-chat-pane .jini-approval-items) { list-style: none; margin-block: 0.5rem; padding: 0; }
+:where(.jini-chat-pane .jini-approval-item, .jini-chat-pane .jini-approval-actions) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--jini-chat-approval-card-gap, 0.5rem);
+}
+:where(.jini-chat-pane .jini-approval-item) { padding-block: 0.5rem; }
+:where(.jini-chat-pane .jini-approval-item > div) { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+:where(.jini-chat-pane .jini-approval-item + .jini-approval-item) { border-block-start: 1px solid var(--jini-chat-border-soft); }
+:where(.jini-chat-pane .jini-approval-receipt) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 `;
