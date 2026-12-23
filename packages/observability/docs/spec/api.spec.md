@@ -5,11 +5,11 @@ Hash: sha256:5619379bf59dcf103e8ae1a4a5a337d321f2279e9db58b60463b102b733e420c
 spec_mode: reverse_spec
 
 
-# Diagnostics API contract
+# Observability API contract
 
 Scope: all six `package.json` exports. Signatures below describe current source. Required inputs occupy the first object; optional settings occupy the second object with `{}` as default where implemented. Required-only functions currently have one argument; do not pass an invented options object. Clocks use core `Clock`; request correlation IDs retain their dedicated generator.
 
-## Root: `@jini-ai/diagnostics`
+## Support bundle: `@jini-ai/observability/support-bundle`
 
 | Entry point | Current signature and return |
 |---|---|
@@ -47,7 +47,7 @@ Consumer ports (also exported):
 Constants: `DIAGNOSTICS_EXPORT_PATH = '/api/diagnostics/export'`, `DIAGNOSTICS_CONTENT_TYPE = 'application/zip'`, `DIAGNOSTICS_FILENAME_PREFIX = 'jini-diagnostics'`. They do not register an HTTP endpoint.
 
 ```ts
-import { buildManifest, collectLogSources, createNodeDiagnosticsPorts, redactJsonValue } from '@jini-ai/diagnostics';
+import { buildManifest, collectLogSources, createNodeDiagnosticsPorts, redactJsonValue } from '@jini-ai/observability/support-bundle';
 const ports = createNodeDiagnosticsPorts({});
 const files = await collectLogSources({ filesystem: ports.filesystem, sources: [
   { name: 'logs/runtime.log', absolutePath: '/srv/logs/runtime.log', kind: 'text' },
@@ -63,7 +63,7 @@ const manifest = redactJsonValue({ value: buildManifest({
 `redactSecretShapes({ text: string, policy: RedactionPolicy }) => SecretRedaction`, where result is readonly `{ text: string; redactions: number }`. `RedactionPolicy = { additionalRules?: readonly RedactionRule[] }`; each `RedactionRule` has `kind`, `pattern: RegExp`, and `replacement({ match: readonly (string | undefined)[] }) => string`. Custom rules must be idempotent. `SECRET_PATTERNS` is an ordered readonly `SecretPattern[]` (`name`, `pattern`); `PEM_PATTERN_NAME` names the PEM rule. No filesystem or transport port is required.
 
 ```ts
-import { redactSecretShapes } from '@jini-ai/diagnostics/redaction/secrets-only';
+import { redactSecretShapes } from '@jini-ai/observability/redaction/secrets-only';
 const safe = redactSecretShapes({ text: 'password=hunter2hunter2', policy: {} });
 ```
 
@@ -82,7 +82,7 @@ const safe = redactSecretShapes({ text: 'password=hunter2hunter2', policy: {} })
 `RequestHookOptions` supplies optional `logger: RequestLogPort.log(event)`, `metrics: RequestMetricsPort.recordRequest(event)`, and `tracing: ObservabilityPort`. `Clock.nowMs() => number`; `RequestIdGenerator.generate({}) => string`. `ExporterFactory.create({ endpoint }) => unknown`; `TracerProviderFactory.create({ serviceName, exporter }) => TracerProviderPort`; provider `getTracer({ name }) => TracerPort`. Tracer `startSpan({ name, kind: 'server', attributes }) => TraceSpanPort`; span methods: `updateName({ name })`, `setAttribute({ name, value: string | number })`, `setStatus({ code: 'error' })`, `end({})`. All are synchronous. Host SDK wrappers supply these effects.
 
 ```ts
-import { createHookObservabilityPort } from '@jini-ai/diagnostics/observability';
+import { createHookObservabilityPort } from '@jini-ai/observability';
 const tracking = createHookObservabilityPort({ clock, requestIdGenerator }, { logger });
 tracking.trackRequest({ method: 'GET', path: '/items/123' }).end({ statusCode: 200, routePattern: '/items/:id' });
 // clock, requestIdGenerator and logger are host-owned port implementations.
@@ -108,7 +108,7 @@ tracking.trackRequest({ method: 'GET', path: '/items/123' }).end({ statusCode: 2
 `PageStructureLimits` requires maxTextExcerptChars, maxNodesPerCategory, maxContrastSamples, collectAccessibility. `PageStructureCapture` contains title/lang/textExcerpt/textTruncated/accessibility. `SITE_EVIDENCE_LIMITS` and `SITE_EVIDENCE_DISCLAIMER` are public constants; reason unions are specified in [errors.spec.md](errors.spec.md).
 
 ```ts
-import { collectPageEvidence } from '@jini-ai/diagnostics/web-evidence';
+import { collectPageEvidence } from '@jini-ai/observability/web-evidence';
 const evidence = await collectPageEvidence({ workspaceId: 'workspace-1', paths: ['/'], originRegistry, openBrowser, observationPolicy });
 // Supply verified-origin lookup, bounded browser and host redaction ports.
 ```
@@ -118,7 +118,7 @@ const evidence = await collectPageEvidence({ workspaceId: 'workspace-1', paths: 
 `openPlaywrightSiteEvidenceBrowser({}, optional: PlaywrightAdapterOptions = {}) => Promise<SiteEvidenceBrowserAvailability>`. Options: `moduleLoader.load({ moduleName: string }) => Promise<PlaywrightLike>` and `launchOptions: { headless?: boolean; args?: string[] }`. `PlaywrightLike` structurally describes Chromium launch, browser/context/page/route/cookie operations. Default loader dynamically imports `playwright`; browser availability includes launch failures. Host installs Chromium independently.
 
 ```ts
-import { openPlaywrightSiteEvidenceBrowser } from '@jini-ai/diagnostics/web-evidence/playwright';
+import { openPlaywrightSiteEvidenceBrowser } from '@jini-ai/observability/web-evidence/playwright';
 const capability = await openPlaywrightSiteEvidenceBrowser({});
 if (capability.available) await capability.browser.close({});
 ```
@@ -138,7 +138,7 @@ if (capability.available) await capability.browser.close({});
 `DnsQuery = { type; status: 'ok' | 'not-found' | 'no-data'; records: { value: string; ttl: number }[] }`; `TlsStatus = { status: 'verified' | 'invalid' | 'unavailable'; httpStatus: number | null }`.
 
 ```ts
-import { createDomainDnsChecks } from '@jini-ai/diagnostics/domain-dns';
+import { createDomainDnsChecks } from '@jini-ai/observability/domain-dns';
 const checks = createDomainDnsChecks({ authorize, resolver, listExpectedHosts, probeTls });
 const answers = await checks.lookupDns({ domain: 'example.com' }, { types: ['A', 'AAAA'] });
 ```

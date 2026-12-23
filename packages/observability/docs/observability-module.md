@@ -8,7 +8,7 @@ reader, clear it and accept browser measurements; they check no sign-in themselv
 and timing routes are marked deprecated. The page is described under [The page](#the-page). There is no
 exporter, and not every function named in the example below has been written.
 
-The aim is that an app adds observability once, from `@jini-ai/diagnostics`, and picks its own tabs,
+The aim is that an app adds observability once, from `@jini-ai/observability`, and picks its own tabs,
 time ranges, labels and extra panels.
 
 **The rule.** No module imports another module. Types live in `@jini-ai/core`; everything else is
@@ -18,19 +18,19 @@ passed in by the app. So this package may import `@jini-ai/core` and nothing els
 
 | Entry point | Runs in | Does | The app passes in |
 |---|---|---|---|
-| `./observability` (exists) | anywhere | recording, error capture, sending one event to several places | where to record |
-| `./observability/browser` (new) | browser | page load, view, long-task and paint times; window errors | where to record |
-| `./observability/server` (new) | Node | saving, memory and processor samples, freezes, crash capture, export | the store opener, exporters, credential lookup |
-| `./observability/routes` (new) | anywhere | HTTP handlers over a reader | a mount function that applies its sign-in check |
-| `./observability/react` (new) | browser | the page and its tabs | data, table, card, chart, translate |
+| `.` (exists) | anywhere | recording, error capture, sending one event to several places | where to record |
+| `./browser` (new) | browser | page load, view, long-task and paint times; window errors | where to record |
+| `./server` (new) | Node | saving, memory and processor samples, freezes, crash capture, export | the store opener, exporters, credential lookup |
+| `./routes` (new) | anywhere | HTTP handlers over a reader | a mount function that applies its sign-in check |
+| `./react` (new) | browser | the page and its tabs | data, table, card, chart, translate |
 
 The browser entry belongs to the recording part. It is separate so that a server never loads it.
-React becomes an optional peer of `./observability/react` only, the way `kysely` already is for
-`./tool-audit/repo`. `./observability/node` stays as it is.
+React becomes an optional peer of `./react` only, the way `kysely` already is for
+`./tool-audit/repo`. `./node` stays as it is.
 
 ## The page
 
-`ObservabilityPage` from `./observability/react`, styled by `./observability/react/styles.css` and themed by
+`ObservabilityPage` from `./react`, styled by `./react/styles.css` and themed by
 the `--jini-*` variables. Only `data` is needed; `createObservabilityClient` builds it over the routes, and
 `slots` replaces any of the plain translation, table, card and chart parts.
 
@@ -68,12 +68,12 @@ the `--jini-*` variables. Only `data` is needed; `createObservabilityClient` bui
 
 | Today | Proposed | Old entry point |
 |---|---|---|
-| `diagnostics/src/observability/*`, `server-logs/*`, `memory-growth.ts`, `stall-watchdog.ts` | stay; the server part uses them | unchanged |
-| `server/src/observability/{default,providers}.ts` | `observability/server/` | stays, deprecated. `server` already imports this package, so the rule is broken there today |
-| `http-kit/src/browser-observability*.ts` | `observability/routes/browser-ingest.ts` (written) | `@jini-ai/http-kit`, deprecated |
-| `cms/src/admin-http/routes/system/{timings,observability-status,server-logs,browser-telemetry}` | `observability/routes/` (timings written) | the four `@jini-ai/cms` entries: timings deprecated; the other three have no replacement yet |
-| `ui/src/browser/page-timings.ts` | `observability/browser/` | `@jini-ai/ui/browser`: see below |
-| `ui/src/react/observability/*`, `admin/src/screens/observability/*` | `observability/react/` | the `ui` exports and about 20 `@jini-ai/admin/screens/observability/*` entries: see below |
+| `diagnostics/src/*` | `observability/src/` (moved) | every `@jini-ai/diagnostics` entry that was released, deprecated, forwarding here |
+| `server/src/observability/{default,providers}.ts` | `observability/src/server/` | stays, deprecated. `server` already imports this package, so the rule is broken there today |
+| `http-kit/src/browser-observability*.ts` | `observability/src/routes/browser-ingest.ts` (written) | `@jini-ai/http-kit`, deprecated |
+| `cms/src/admin-http/routes/system/{timings,observability-status,server-logs,browser-telemetry}` | `observability/src/routes/` (timings written) | the four `@jini-ai/cms` entries: timings deprecated; the other three have no replacement yet |
+| `ui/src/browser/page-timings.ts` | `observability/src/browser/` | `@jini-ai/ui/browser`: see below |
+| `ui/src/react/observability/*`, `admin/src/screens/observability/*` | `observability/src/react/` | the `ui` exports and about 20 `@jini-ai/admin/screens/observability/*` entries: see below |
 | `provider-plugins/src/observability-sqlite-trace/*` | **stays** | unchanged |
 | `provider-plugins` OpenTelemetry, Sentry, Langfuse | **stay** | unchanged |
 
@@ -83,10 +83,10 @@ native driver, and gain nothing.
 
 ### No re-exports
 
-If `http-kit`, `cms`, `ui` or `admin` re-exported from `diagnostics`, each would import another module,
+If `http-kit`, `cms`, `ui` or `admin` re-exported from `observability`, each would import another module,
 and none of them does today outside tests. So the old files stay in place, unchanged, marked `@deprecated`
 once their replacement exists, and are deleted after every app has switched. The cost is two copies of some
-code for a while, and fixes made twice. `chat` also imports `diagnostics` today, for secret redaction. That is
+code for a while, and fixes made twice. `chat` also imports this package today, for secret redaction. That is
 a separate exception this work does not fix.
 
 ## Existing apps
@@ -324,7 +324,8 @@ address with a user name, password, query string or fragment is refused.
    place, just before saving. Exports never get error text.
 3. Exports carry the AI model, tool names and tokens, as far as the host's `AiExportFields` allows.
 4. Old entry points stay where they are, unchanged, and are marked `@deprecated` once their replacement
-   exists. Nothing is re-exported.
+   exists. Nothing is re-exported, except that `@jini-ai/diagnostics` forwards to this
+   package.
 
 ## Open questions
 

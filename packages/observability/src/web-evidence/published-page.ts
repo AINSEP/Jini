@@ -30,7 +30,7 @@ import { resolveSitePath } from "./site-path-policy.js";
  * Express app on an ephemeral `127.0.0.1` port, exactly the way the host's static site exporter already
  * renders the site for a static export. Nothing in the input can steer that origin. Even a caller
  * that smuggles an absolute URL past the string checks would fail the explicit
- * `url.origin === base.origin` assertion in `resolveSameOriginPath` (`@jini-ai/diagnostics/web-evidence`), which compares against
+ * `url.origin === base.origin` assertion in `resolveSameOriginPath` (`@jini-ai/observability/web-evidence`), which compares against
  * the origin this module minted rather than against a pattern.
  *
  * On top of that, the path itself is validated allowlist-style before it is used
@@ -48,7 +48,7 @@ import { resolveSitePath } from "./site-path-policy.js";
  * - **All response headers except `set-cookie`.** An allowlist would defeat the point: "does this
  *   site emit an unexpected header" is exactly the kind of question this tool exists to answer.
  *   These are headers this site's own code emits; none of them is a stored credential.
- * - **`set-cookie` is projected to name + attributes, never a value** (`toCookieShapes` in `@jini-ai/diagnostics/web-evidence`).
+ * - **`set-cookie` is projected to name + attributes, never a value** (`toCookieShapes` in `@jini-ai/observability/web-evidence`).
  *   For the compliance case the cookie NAME and its `Secure`/`HttpOnly`/`SameSite`/`Max-Age`
  *   attributes are the whole signal; the value is the only part that could carry a session token.
  * - **The body, capped** at {@link DEFAULT_MAX_BODY_BYTES} with an explicit `truncated` flag. The
@@ -102,7 +102,7 @@ export interface FetchPublishedPageDeps {
   readonly observability?: ObservabilityPort;
   /**
    * Wraps the transport so the loopback render is one outbound span. The host binds
-   * `trackFetch` from `@jini-ai/diagnostics/observability`; it is injected rather than imported so
+   * `trackFetch` from `@jini-ai/observability`; it is injected rather than imported so
    * this evidence module stays out of the observability domain. Called once per request with the
    * per-call `fetch` and `observability` (the no-op port when {@link observability} is omitted).
    */

@@ -11,7 +11,7 @@ import { createRequestRouter, fetchOwnSiteResource, type OwnSiteFetch, type Requ
 
 /**
  * @file `web_screenshot_page`'s {@link PageCapturePort}: headless Chromium through Playwright, on the
- * shared lazy-browser core (`createLazyBrowser`, `@jini-ai/diagnostics/web-evidence/playwright`) the Sites card previews use.
+ * shared lazy-browser core (`createLazyBrowser`, `@jini-ai/observability/web-evidence/playwright`) the Sites card previews use.
  *
  * Isolation, per capture: a FRESH browser context (no cookies, storage or cache from any other
  * call), service workers blocked (so every request reaches the router), downloads refused,

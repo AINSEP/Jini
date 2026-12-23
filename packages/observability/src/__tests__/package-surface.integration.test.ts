@@ -13,16 +13,16 @@ import * as serverLogs from "../server-logs/read-server-logs.js";
 import * as toolGaps from "../tool-audit/tool-registrations.js";
 
 vi.mock("parse5", () => {
-  throw new Error("The existing diagnostics entries must not load the page-body parser leaf.");
+  throw new Error("The existing entries must not load the page-body parser leaf.");
 });
 
 const packageRoot = new URL("../../", import.meta.url);
 const manifest = JSON.parse(readFileSync(new URL("package.json", packageRoot), "utf8"));
 const entries = {
-  ".": ["index", "node"],
+  "./support-bundle": ["support-bundle/index", "node"],
   "./redaction/secrets-only": ["redaction/secrets-only", "universal"],
-  "./observability": ["observability/index", "universal"],
-  "./observability/node": ["observability/node", "node"],
+  ".": ["index", "universal"],
+  "./node": ["node", "node"],
   "./web-evidence": ["web-evidence/index", "universal"],
   "./web-evidence/page-body": ["web-evidence/page-body", "node"],
   "./web-evidence/playwright": ["web-evidence/playwright-browser", "node"],
@@ -32,11 +32,11 @@ const entries = {
   "./log-file": ["log-file", "node"],
   "./server-logs/read-server-logs": ["server-logs/read-server-logs", "universal"],
   "./server-logs/tool-registrations": ["server-logs/tool-registrations", "universal"],
-  "./observability/tool-registrations": ["observability/tool-registrations", "universal"],
+  "./tool-registrations": ["tool-registrations", "universal"],
   "./tool-audit/tool-registrations": ["tool-audit/tool-registrations", "universal"],
 } as const;
 
-describe("published diagnostics surface", () => {
+describe("published observability surface", () => {
   it("keeps the parser leaf outside the existing evidence entry", () => {
     expect(evidence).not.toHaveProperty("readPageBodyOptions");
     expect(evidence).not.toHaveProperty("shapePageBody");

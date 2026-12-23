@@ -32,7 +32,7 @@ Architecture: [DR-005 portable package boundaries](../../../../docs/decisions/DR
   no server-framework type is named here, and the tests use a plain `node:http` listener.
 - `trackFetch` (`FetchPublishedPageDeps`, type `PublishedPageFetchTracker`) — wraps the loopback
   transport as one outbound span. The host passes `trackFetch` from
-  `@jini-ai/diagnostics/observability`; it is injected so this folder stays outside the
+  `@jini-ai/observability`; it is injected so this folder stays outside the
   observability isolation domain. `observability` stays optional: without it the tracker gets
   the no-op port.
 
@@ -66,8 +66,8 @@ registration binds `reservedSegments` and `isEgressRefusal` in its handler and
 `selectConnectedDestination` where its tool contributor builds `listKnownOrigins`.
 
 ```ts
-import { fetchPublishedPage } from "@jini-ai/diagnostics/web-evidence/published-page";
-import { trackFetch } from "@jini-ai/diagnostics/observability";
+import { fetchPublishedPage } from "@jini-ai/observability/web-evidence/published-page";
+import { trackFetch } from "@jini-ai/observability";
 
 const page = await fetchPublishedPage(
   { deps: { createSiteApp, observability, reservedSegments: RESERVED_SEGMENTS, trackFetch }, input: { path: "/privacy" } },

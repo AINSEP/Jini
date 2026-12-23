@@ -1,11 +1,11 @@
-# Diagnostics API and migration
+# Observability API and migration
 
 Public standalone functions and factories accept a required-argument object followed, when needed, by an optional-settings object. Tracker methods follow the same required/optional object rule. Redaction export names are retained; the clock types now come from `@jini-ai/core/primitives`. The previous positional signatures have no compatibility wrappers.
 
 ## Report-safe error summaries
 
-Import `safeErrorSummary` and `redactedError` from either `@jini-ai/diagnostics`
-or `@jini-ai/diagnostics/observability`.
+Import `safeErrorSummary` and `redactedError` from either
+`@jini-ai/observability/support-bundle` or `@jini-ai/observability`.
 
 ```ts
 const { code, message, truncated } = safeErrorSummary(
@@ -61,8 +61,8 @@ The unused support ZIP, log collection, manifest, download constants, and reques
 | `log-file` | node | `createLogBuffer(options)`, `createRotatingLogFileSink({ filePath }, options)`, `readLogFileTail({ filePath }, options)` and `installConsoleLogFile({ filePath }, options)`. See [local log capture](README.md#local-log-capture) for limits and lifecycle. |
 
 ```ts
-import { redactSecretShapes } from '@jini-ai/diagnostics/redaction/secrets-only';
-import { resolveObservabilityConfig, createNoopObservabilityPort } from '@jini-ai/diagnostics/observability';
+import { redactSecretShapes } from '@jini-ai/observability/redaction/secrets-only';
+import { resolveObservabilityConfig, createNoopObservabilityPort } from '@jini-ai/observability';
 const safeError = redactSecretShapes({ text: 'password=example-secret', policy: {} });
 const config = resolveObservabilityConfig(
   { serviceName: 'example-service', tracerName: 'example-http' },
@@ -93,7 +93,7 @@ Off-origin redirect messages identify "the inspected origin"; the origin boundar
 
 ## Tracker facade
 
-`createTracker` from `@jini-ai/diagnostics/observability/node` composes optional existing
+`createTracker` from `@jini-ai/observability/node` composes optional existing
 `ProductAnalyticsPort` and `ObservabilityPort` providers. `createNoopTracker` is available from
 the universal `observability` entry; the `Tracker` contract types live in
 `@jini-ai/core/contracts/site/diagnostics-observability`. Supply analytics after the existing

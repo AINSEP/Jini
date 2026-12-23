@@ -29,7 +29,7 @@ then `readServerLogs`, so a filter means the same thing in the UI and in chat.
 
   ```ts
   import { parseServerLogFilters, readServerLogs, ServerLogFilterError, type ServerLogSourcePort }
-    from "@jini-ai/diagnostics/server-logs/read-server-logs";
+    from "@jini-ai/observability/server-logs/read-server-logs";
 
   const logs: ServerLogSourcePort = { read: () => myLogBuffer.snapshot() };
   try {

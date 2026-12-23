@@ -1,23 +1,23 @@
 {
-  "name": "@jini-ai/diagnostics",
+  "name": "@jini-ai/observability",
   "version": "0.7.48",
-  "description": "Diagnostics-bundle tooling: JSON/text secret redaction, log-source collection, manifest building, and zip packaging for support exports.",
+  "description": "Observability for agent apps: tracing and tracker ports, trace routes and page, secret redaction, log collection, web evidence and support-bundle zips.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "https://github.com/AINSEP/Jini.git",
-    "directory": "packages/diagnostics"
+    "directory": "packages/observability"
   },
   "jini": {
     "domain": "tooling",
-    "kind": "diagnostics",
+    "kind": "observability",
     "entries": {
       "./web-evidence/testing": "universal",
       "./redaction/repo-secret-scan": "universal",
-      ".": "node",
+      "./support-bundle": "node",
       "./redaction/secrets-only": "universal",
-      "./observability": "universal",
-      "./observability/node": "node",
+      ".": "universal",
+      "./node": "node",
       "./web-evidence": "universal",
       "./web-evidence/playwright": "node",
       "./web-evidence/page-body": "node",
@@ -35,7 +35,7 @@
       "./server-logs/read-server-logs": "universal",
       "./server-logs/agent-tools": "universal",
       "./server-logs/tool-registrations": "universal",
-      "./observability/tool-registrations": "universal",
+      "./tool-registrations": "universal",
       "./tool-audit/repo.memory": "universal",
       "./tool-audit/repo": "node",
       "./tool-audit/tool-gaps.repo": "node",
@@ -44,11 +44,11 @@
       "./web-evidence/web-screenshot/agent-tools": "universal",
       "./web-evidence/web-screenshot/tool-registrations": "universal",
       "./redaction/repo-secret-scan.node": "node",
-      "./observability/server": "node",
-      "./observability/routes": "universal",
-      "./observability/client": "universal",
-      "./observability/react": "browser",
-      "./observability/react/styles.css": "browser"
+      "./server": "node",
+      "./routes": "universal",
+      "./client": "universal",
+      "./react": "browser",
+      "./react/styles.css": "browser"
     },
     "runtime": "node",
     "isolation": {
@@ -62,12 +62,12 @@
         "./tool-audit/repo"
       ],
       "react": [
-        "./observability/react"
+        "./react"
       ]
     },
     "optionalPeers": {
-      "kysely": "opt-in: sql storage adapters; import @jini-ai/diagnostics/tool-audit/repo — SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries.",
-      "react": "opt-in: the observability page; import @jini-ai/diagnostics/observability/react — the observability page could not load react. Install react to enable this feature, or check its installed version."
+      "kysely": "opt-in: sql storage adapters; import @jini-ai/observability/tool-audit/repo — SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries.",
+      "react": "opt-in: the observability page; import @jini-ai/observability/react — the observability page could not load react. Install react to enable this feature, or check its installed version."
     }
   },
   "type": "module",
@@ -87,25 +87,25 @@
       "import": "./dist/redaction/repo-secret-scan.js",
       "default": "./dist/redaction/repo-secret-scan.js"
     },
-    ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "default": "./dist/index.js"
+    "./support-bundle": {
+      "types": "./dist/support-bundle/index.d.ts",
+      "import": "./dist/support-bundle/index.js",
+      "default": "./dist/support-bundle/index.js"
     },
     "./redaction/secrets-only": {
       "types": "./dist/redaction/secrets-only.d.ts",
       "import": "./dist/redaction/secrets-only.js",
       "default": "./dist/redaction/secrets-only.js"
     },
-    "./observability": {
-      "types": "./dist/observability/index.d.ts",
-      "import": "./dist/observability/index.js",
-      "default": "./dist/observability/index.js"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
     },
-    "./observability/node": {
-      "types": "./dist/observability/node.d.ts",
-      "import": "./dist/observability/node.js",
-      "default": "./dist/observability/node.js"
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "import": "./dist/node.js",
+      "default": "./dist/node.js"
     },
     "./web-evidence": {
       "types": "./dist/web-evidence/index.d.ts",
@@ -192,10 +192,10 @@
       "import": "./dist/server-logs/tool-registrations.js",
       "default": "./dist/server-logs/tool-registrations.js"
     },
-    "./observability/tool-registrations": {
-      "types": "./dist/observability/tool-registrations.d.ts",
-      "import": "./dist/observability/tool-registrations.js",
-      "default": "./dist/observability/tool-registrations.js"
+    "./tool-registrations": {
+      "types": "./dist/tool-registrations.d.ts",
+      "import": "./dist/tool-registrations.js",
+      "default": "./dist/tool-registrations.js"
     },
     "./tool-audit/repo.memory": {
       "types": "./dist/tool-audit/repo.memory.d.ts",
@@ -237,31 +237,31 @@
       "import": "./dist/redaction/repo-secret-scan.node.js",
       "default": "./dist/redaction/repo-secret-scan.node.js"
     },
-    "./observability/server": {
-      "types": "./dist/observability/server/index.d.ts",
-      "import": "./dist/observability/server/index.js",
-      "default": "./dist/observability/server/index.js"
+    "./server": {
+      "types": "./dist/server/index.d.ts",
+      "import": "./dist/server/index.js",
+      "default": "./dist/server/index.js"
     },
-    "./observability/routes": {
-      "types": "./dist/observability/routes/index.d.ts",
-      "import": "./dist/observability/routes/index.js",
-      "default": "./dist/observability/routes/index.js"
+    "./routes": {
+      "types": "./dist/routes/index.d.ts",
+      "import": "./dist/routes/index.js",
+      "default": "./dist/routes/index.js"
     },
-    "./observability/client": {
-      "types": "./dist/observability/client/index.d.ts",
-      "import": "./dist/observability/client/index.js",
-      "default": "./dist/observability/client/index.js"
+    "./client": {
+      "types": "./dist/client/index.d.ts",
+      "import": "./dist/client/index.js",
+      "default": "./dist/client/index.js"
     },
-    "./observability/react": {
-      "types": "./dist/observability/react/index.d.ts",
-      "import": "./dist/observability/react/index.js",
-      "default": "./dist/observability/react/index.js"
+    "./react": {
+      "types": "./dist/react/index.d.ts",
+      "import": "./dist/react/index.js",
+      "default": "./dist/react/index.js"
     },
-    "./observability/react/styles.css": "./src/observability/react/styles.css"
+    "./react/styles.css": "./src/react/styles.css"
   },
   "files": [
     "dist",
-    "src/observability/react/styles.css",
+    "src/react/styles.css",
     "README.md",
     "CHANGELOG.md",
     "LICENSE",

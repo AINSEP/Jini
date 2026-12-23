@@ -1,16 +1,16 @@
-# `@jini-ai/diagnostics`
+# `@jini-ai/observability`
 
-The Node `./web-evidence/page-body` entry gets `parse5` from Diagnostics dependencies.
+The Node `./web-evidence/page-body` entry gets `parse5` from this package's dependencies.
 
 Local text redaction, process-memory diagnostics, observability, browser diagnostics, and bounded web evidence over injected host ports.
 
-The root exports `redactText`, `maskLocalPaths`, `RedactionOptions`, `aggregateProcessMemory`, `createMemoryGrowthDetector`, and their memory reading, summary and warning types. See [API.md](API.md) for the current entry points.
+The root entry is the observability module: ports, error capture and reporting. `./support-bundle` exports `redactText`, `maskLocalPaths`, `RedactionOptions`, `aggregateProcessMemory`, `createMemoryGrowthDetector`, and their memory reading, summary and warning types. See [API.md](API.md) for the current entry points.
 
 Support ZIP assembly, log-source discovery, machine manifests, download constants, and the old request-hook adapter were retired after both checkouts had no production consumers. [The cut log](../../development/cut-log/w2-117.md) records each removed operation and how to restore it. Shared redaction and live telemetry remain.
 
 ## Wiring
 
-`@jini-ai/diagnostics/console-tee` (architecture: [`extraction-plan.md`](../../ADS-memory/reports/jini-port/extraction-plan.md)).
+`@jini-ai/observability/console-tee` (architecture: [`extraction-plan.md`](../../ADS-memory/reports/jini-port/extraction-plan.md)).
 
 - **Needs injected:** a `ConsoleTeeBuffer` (for `installConsoleTee`); for `createRedactedOutputSink`, the parent
   sink (`Pick<Writable, "write">`), the host's `redact` function, and optionally a shared
@@ -21,7 +21,7 @@ Support ZIP assembly, log-source discovery, machine manifests, download constant
   implementation. Failure copy (what to call the child, how to parse its error line) stays in the host.
 
 ```ts
-import { createRedactedOutputSink } from "@jini-ai/diagnostics/console-tee";
+import { createRedactedOutputSink } from "@jini-ai/observability/console-tee";
 
 const state = { outputTail: "" }; // read by the host's failure message
 for (const stream of ["stdout", "stderr"] as const) {
@@ -34,15 +34,15 @@ for (const stream of ["stdout", "stderr"] as const) {
 
 ## Observability page
 
-`@jini-ai/diagnostics/observability/react` is a React page over the recorded data: import its
+`@jini-ai/observability/react` is a React page over the recorded data: import its
 `styles.css`, and pass `createObservabilityClient({ baseUrl, fetch })` as `data`. The tabs, options and what
 is not built yet are in
-[the module notes](https://github.com/AINSEP/Jini/blob/main/packages/diagnostics/docs/observability-module.md#the-page).
+[the module notes](https://github.com/AINSEP/Jini/blob/main/packages/observability/docs/observability-module.md#the-page).
 
 ## Local log capture
 
 ```ts
-import { installConsoleLogFile, readLogFileTail } from "@jini-ai/diagnostics/log-file";
+import { installConsoleLogFile, readLogFileTail } from "@jini-ai/observability/log-file";
 
 const filePath = "/path/to/private/logs/server.log";
 const { buffer, file, uninstall } = installConsoleLogFile({ filePath }, {
@@ -73,7 +73,7 @@ own inputs. Pass the same `keepFiles` to the sink and the tail reader when overr
 
 ## Runtime
 
-The root has Node runtime metadata; universal observability and redaction entry points remain separately available.
+The root entry is universal. `./support-bundle` has Node runtime metadata.
 ESM only — ships `"type": "module"` with no CommonJS `require` build.
 
 ## Provenance
@@ -81,17 +81,17 @@ ESM only — ships `"type": "module"` with no CommonJS `require` build.
 See the archived provenance ledger for per-file provenance and scope decisions. Apache-2.0,
 inherited from Open Design — see the repo `NOTICE`.
 
-See [API.md](https://github.com/AINSEP/Jini/blob/main/packages/diagnostics/API.md) for the additive redaction, observability, web-evidence and domain-dns subpaths and host adapter contracts.
+See [API.md](https://github.com/AINSEP/Jini/blob/main/packages/observability/API.md) for the additive redaction, observability, web-evidence and domain-dns subpaths and host adapter contracts.
 
 ## Design decisions
 
 - [Build evidence URLs from verified host configuration](docs/decisions/DR-001-trusted-evidence-addresses.md).
 
-Web evidence uses `Clock` from `@jini-ai/core/primitives` (`nowMs()` with no empty argument). Credential regexes come only from core's eleven-entry `SECRET_SHAPE_PATTERNS`; diagnostics keeps its own redaction policies and existing scanner/redactor export names. See [API.md](https://github.com/AINSEP/Jini/blob/main/packages/diagnostics/API.md) for migration details.
+Web evidence uses `Clock` from `@jini-ai/core/primitives` (`nowMs()` with no empty argument). Credential regexes come only from core's eleven-entry `SECRET_SHAPE_PATTERNS`; this package keeps its own redaction policies and existing scanner/redactor export names. See [API.md](https://github.com/AINSEP/Jini/blob/main/packages/observability/API.md) for migration details.
 
 ## Wiring (site browser diagnostics)
 
-`@jini-ai/diagnostics/browser-diagnostics`: the host injects `consentSetting` (the settings
+`@jini-ai/observability/browser-diagnostics`: the host injects `consentSetting` (the settings
 `{ namespace, key }` whose explicit `true` is the operator's telemetry consent) into
 `browserDiagnosticsEnabled`'s first arg and `receiveBrowserDiagnostics`'s `deps`, plus its settings repo,
 workspace id and observability port; it serves `siteBrowserDiagnosticsModule` at the bridge's `src` and
@@ -99,7 +99,7 @@ mounts the intake route itself.
 
 ## Wiring
 
-**Global error reporting** (`installGlobalErrorReporting` from `./observability`). The host injects
+**Global error reporting** (`installGlobalErrorReporting` from the root entry). The host injects
 `target` (its `window`) and `report` — its own sink that maps `{ message, stack }` onto its telemetry
 vocabulary (payload kind, IPC channel, bridge) and swallows bridge failures. Optional
 `maxMessageLength`/`maxStackLength`/`rejectionFallback` override the 1000/8000/"Unhandled rejection"

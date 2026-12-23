@@ -4,7 +4,7 @@ Last Edited: 2026-10-03T04:10:53Z
 Hash: sha256:6549176a59529eddca6f167e74738e68dd8289e14f8c4b9f7b65c5bd0c00c11f
 spec_mode: reverse_spec
 
-# UI contract: @jini-ai/diagnostics
+# UI contract: @jini-ai/observability
 
 The package is headless. Observability/logging/redaction/evidence/DNS helpers expose structured reports; Playwright is an injected/dynamic evidence adapter, not user UI. Accessibility evidence is a bounded observation rather than a conformance verdict. Hosts present redacted results, availability/consent observations and operator errors, with no package-owned dashboard or stylesheet.
 

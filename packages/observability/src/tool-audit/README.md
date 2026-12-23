@@ -25,9 +25,9 @@ Storage adapters for the daemon's tool-attempt audit contract
 - **Host wiring example:**
 
   ```ts
-  import { createInMemoryToolAttemptAuditSink } from "@jini-ai/diagnostics/tool-audit/repo.memory";
-  import { SqlToolAttemptAuditSink } from "@jini-ai/diagnostics/tool-audit/repo";
-  import { createToolGapReader } from "@jini-ai/diagnostics/tool-audit/tool-gaps.repo";
+  import { createInMemoryToolAttemptAuditSink } from "@jini-ai/observability/tool-audit/repo.memory";
+  import { SqlToolAttemptAuditSink } from "@jini-ai/observability/tool-audit/repo";
+  import { createToolGapReader } from "@jini-ai/observability/tool-audit/tool-gaps.repo";
   import { TOOL_GAP_AUDIT_ID, decodeToolGapEntry } from "@jini-ai/daemon/tool-audit";
 
   const memorySink = createInMemoryToolAttemptAuditSink({});
