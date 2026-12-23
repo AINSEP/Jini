@@ -197,7 +197,9 @@ jobs:
         with:
           checksum: ${{ needs.build.outputs.checksum }}
           require-core-output: ${{ inputs.force != true }}
-      - run: npm install -g npm@11
+          # The upload job can request publishing credentials. Lifecycle hooks ran in prepare.
+          ignore-scripts: 'true'
+      - run: npm install -g npm@11 --ignore-scripts
       - uses: ./.github/actions/restore-release-archives
         with:
           checksum: ${{ needs.prepare.outputs.checksum }}

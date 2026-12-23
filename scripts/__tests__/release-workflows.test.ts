@@ -41,8 +41,8 @@ it('generates the catalog after the workspace build and before saving the candid
   expect(candidate).toContain('pnpm --filter @jini-ai/plugin-catalog run test');
 });
 
-function actionScript(name: string): string {
-  return releaseFile(`actions/${name}/action.yml`).split('run: |\n')[1]!.split(/^    - /m)[0]!;
+function actionScripts(name: string): string[] {
+  return releaseFile(`actions/${name}/action.yml`).split('run: |\n').slice(1).map(script => script.split(/^    - /m)[0]!);
 }
 
 it('allows missing core output in force mode while still requiring the commit and checksum', () => {
@@ -56,7 +56,7 @@ it('allows missing core output in force mode while still requiring the commit an
     const sha = git(['rev-parse', 'HEAD']).stdout.trim();
     const output = join(scratch, 'output');
     const run = (name: string, required: string, overrides: Record<string, string> = {}) => spawnSync(
-      'bash', ['-ec', actionScript(name)], { cwd: scratch, env: {
+      'bash', ['-ec', actionScripts(name).at(-1)!], { cwd: scratch, env: {
         ...process.env, GITHUB_SHA: sha, GITHUB_OUTPUT: output, RUNNER_TEMP: scratch, REQUIRE_CORE_OUTPUT: required, ...overrides,
       } },
     );
@@ -69,4 +69,16 @@ it('allows missing core output in force mode while still requiring the commit an
     expect(run('restore-build', 'false', { CHECKSUM: '0'.repeat(64) }).status).toBe(1);
     expect(run('restore-build', 'false', { CHECKSUM, GITHUB_SHA: 'wrong' }).status).toBe(1);
   } finally { rmSync(scratch, { recursive: true, force: true }); }
+});
+
+it('disables dependency lifecycle scripts only in the credentialed upload job', () => {
+  const [beforeUpload, upload] = releaseFile('workflows/publish.yml').split('\n  publish:\n');
+  expect(beforeUpload).not.toContain("ignore-scripts: 'true'");
+  expect(upload).toContain("ignore-scripts: 'true'");
+  expect(upload).toContain('npm install -g npm@11 --ignore-scripts');
+  const install = actionScripts('restore-build')[0]!;
+  const args = (ignore: string) => spawnSync('bash', ['-ec', `pnpm() { printf '%s\\n' "$@"; }\n${install}`],
+    { encoding: 'utf8', env: { ...process.env, IGNORE_SCRIPTS: ignore } }).stdout.trim().split('\n');
+  expect(args('true')).toEqual(['install', '--frozen-lockfile', '--ignore-scripts']);
+  expect(args('false')).toEqual(['install', '--frozen-lockfile']);
 });

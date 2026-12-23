@@ -7,6 +7,9 @@ inputs:
   require-core-output:
     description: Require a built core entry point
     default: "true"
+  ignore-scripts:
+    description: Disable dependency lifecycle scripts during installation
+    default: "false"
 runs:
   using: composite
   steps:
@@ -16,8 +19,15 @@ runs:
         node-version: 24
         registry-url: https://registry.npmjs.org
         cache: pnpm
-    - run: pnpm install --frozen-lockfile
-      shell: bash
+    - shell: bash
+      env:
+        IGNORE_SCRIPTS: ${{ inputs.ignore-scripts }}
+      run: |
+        install_flags=(--frozen-lockfile)
+        if [[ "$IGNORE_SCRIPTS" == true ]]; then
+          install_flags+=(--ignore-scripts)
+        fi
+        pnpm install "${install_flags[@]}"
     # No run-id or token: downloads are confined to the current workflow run.
     - uses: actions/download-artifact@v4
       with:
