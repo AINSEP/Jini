@@ -98,16 +98,8 @@ export function usePageEditorHtmlWorkspace(input: ReturnType<typeof usePageEdito
   const { useWiredEditorHtmlJump } = deps.hooks;
   const { prettifyHtml, pageEditableHtml } = deps;
 
-  // HTML tab pretty-printing (owner-reported regression, 2026-08-11 — verified nothing formatted this
-  // view before either; see `lib/prettify-html.ts`'s file header). `draftHtml` is a LOCAL, display-only
-  // copy of `html`: merely switching to the HTML tab reformats and shows it here, but never calls
-  // `setHtml` itself, so `dirty` (computed above from `html !== savedHtml`) stays exactly what it was
-  // before the operator looked at this tab — a display concern must never by itself mark the page as
-  // having unsaved changes. `PageEditor.tsx`'s textarea writes straight through to BOTH `draftHtml` and
-  // the real `setHtml` on every keystroke, unchanged from how the textarea always worked, so the only
-  // way the prettified whitespace becomes part of the saved page is if the operator actually edits on
-  // top of it. `prevViewRef` is what makes this fire only on the TRANSITION into the HTML tab, never on
-  // every render while already on it — reformatting mid-edit would fight the operator's cursor position.
+  // Keep the textarea's working value separate from persisted HTML so switching views alone
+  // cannot dirty the document. The default adapter seeds the textarea with verbatim source.
   const [draftHtml, setDraftHtml] = useState(() => prettifyHtml({ html }));
 
   // Per-tab scroll memory (2026-09-16) — see `PageEditorController.htmlTextareaRef`'s own doc for the

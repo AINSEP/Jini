@@ -940,9 +940,9 @@ test("saving a source edit keeps the surrounding markup verbatim", async () => {
   expect(input.value).toBe(source);
   const edited = source.replace("Old", "New");
   fireEvent.change(input, { target: { value: input.value.replace("Old", "New") } });
-  fireEvent.click(screen.getByRole("button", { name: "Save", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Save •" }));
   await waitFor(() => expect(binding.port.updatePageHtml).toHaveBeenCalledWith(
-    expect.anything(), expect.objectContaining({ bodyHtml: edited }),
+    expect.objectContaining({ html: edited }),
   ));
 });
 
