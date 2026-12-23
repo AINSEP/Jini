@@ -84,6 +84,25 @@ const FILE_ICON_GLYPH: Readonly<Record<PackageFileIconKind, string>> = {
   file: "file-line",
 };
 
+/** Grammar per file extension, limited to the grammars `createCodeHighlighter` loads. A `Map`, so a
+ *  file named e.g. `x.constructor` cannot pick up an object's inherited member. */
+const CODE_LANGUAGE_BY_EXTENSION: ReadonlyMap<string, string> = new Map([
+  ["js", "javascript"], ["mjs", "javascript"], ["cjs", "javascript"], ["jsx", "jsx"],
+  ["ts", "typescript"], ["mts", "typescript"], ["cts", "typescript"], ["tsx", "tsx"],
+  ["json", "json"], ["md", "markdown"], ["markdown", "markdown"], ["yml", "yaml"], ["yaml", "yaml"],
+  ["html", "html"], ["htm", "html"], ["css", "css"], ["xml", "xml"], ["svg", "xml"],
+  ["sh", "bash"], ["bash", "bash"], ["zsh", "bash"], ["py", "python"], ["sql", "sql"], ["php", "php"],
+  ["java", "java"], ["c", "c"], ["h", "c"], ["cpp", "cpp"], ["cc", "cpp"], ["hpp", "cpp"],
+  ["graphql", "graphql"], ["gql", "graphql"],
+]);
+
+/** The highlighting grammar for a package file, or undefined to leave it plain. */
+function packageFileLanguage({ path }: { path: string }): string | undefined {
+  const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
+  const dot = name.lastIndexOf(".");
+  return dot < 0 ? undefined : CODE_LANGUAGE_BY_EXTENSION.get(name.slice(dot + 1));
+}
+
 /** Folder state and file type determine only the decorative tree glyphs. */
 function PackageTreeIcon({ folder, expanded, name }: { folder: boolean; expanded: boolean; name: string }) {
   if (folder) return <>
@@ -226,7 +245,10 @@ function PackageFileContent({
   );
 }
 
-function PackageFileBody({ file, wrap }: { file: PackageFileView; wrap: boolean }) {
+function PackageFileBody({ file, wrap, useAdminKitHook = useAdminKit }: {
+  file: PackageFileView; wrap: boolean; useAdminKitHook?: typeof useAdminKit;
+}) {
+  const highlighter = useAdminKitHook().codeHighlighter;
   if (file.content === null) {
     return (
       <p className="notice" role="status">
@@ -234,7 +256,7 @@ function PackageFileBody({ file, wrap }: { file: PackageFileView; wrap: boolean 
       </p>
     );
   }
-  return <CodeWithLines text={file.content} wrap={wrap} />;
+  return <CodeWithLines text={file.content} wrap={wrap} language={packageFileLanguage({ path: file.relativePath })} highlighter={highlighter} />;
 }
 
 interface PackageSourceBrowserProps extends Pick<PackageFilesModalProps, "files" | "selectedFile" | "onSelectFile" | "status" | "listNotice" | "handlePrefix" | "t"> {

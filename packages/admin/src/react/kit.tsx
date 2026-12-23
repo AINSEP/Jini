@@ -30,7 +30,7 @@ import type { CreateExecutionPortOptions, CursorPages, ExecutionCredentialContro
 import type { ExecutionPort, ProviderPreset } from '@jini-ai/core/contracts/execution';
 import type { QueryKey } from '@jini-ai/core/fetch';
 
-import type { KitAttrs, AgentAttrsPort, DialogProps, KitConfirmDialogProps, WidgetSelectOption, TabBarTab, HtmlEditorTarget, Locale, SettingsDialogTab, AdminKitComponents } from './kit-components.js';
+import type { KitAttrs, AgentAttrsPort, DialogProps, KitConfirmDialogProps, WidgetSelectOption, TabBarTab, HtmlEditorTarget, Locale, SettingsDialogTab, AdminKitComponents, KitCodeHighlighter } from './kit-components.js';
 export type * from './kit-components.js';
 
 /* ---------- hooks ---------- */
@@ -435,6 +435,12 @@ export interface AdminFileTreeProps {
 export interface AdminKit {
   /** Optional for existing hosts which supply only useAgentPluginFileTree. */
   readonly fileTree?: { readonly FileTree: ComponentType<AdminFileTreeProps> };
+  /**
+   * Colors the source in the package-files viewer, which hands it to `components.CodeWithLines`.
+   * Usually `createCodeHighlighter()` from `@jini-ai/ui/renderers` (needs the optional `shiki` peer).
+   * Plain text when absent. Keep one instance per host: it owns its grammar engine and cache.
+   */
+  readonly codeHighlighter?: KitCodeHighlighter | undefined;
   readonly components: AdminKitComponents;
   readonly hooks: AdminKitHooks;
   readonly query: AdminQueryKit;
