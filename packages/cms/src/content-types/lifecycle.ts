@@ -47,12 +47,12 @@ async function persistLifecycleTransition(
   _optional: Record<string, never> = {},
 ): Promise<VersionConflictError | null> {
   try {
-    await deps.repo.transaction({ fn: async () => {
+    return await deps.repo.transaction({ fn: async () => {
       // Older host ports can still supply their own transaction isolation.
       if (!deps.repo.saveIfVersion) {
         const inTx = await deps.repo.findByKey({ workspaceId: input.workspaceId, key: input.key });
         if (inTx?.version !== input.expectedVersion) {
-          throw new VersionConflictError({ message: `expected version ${input.expectedVersion} for content type '${input.key}', found ${inTx?.version ?? "none"}` });
+          return new VersionConflictError({ message: `expected version ${input.expectedVersion} for content type '${input.key}', found ${inTx?.version ?? "none"}` });
         }
       }
       await persistWithRevision({
@@ -60,8 +60,8 @@ async function persistLifecycleTransition(
         input: { workspaceId: input.workspaceId, key: input.key, actorId: input.actorId, ...(input.principalKind !== undefined ? { principalKind: input.principalKind } : {}) },
         op: "field-change", row: updated, recordedAt,
       }, { expectedVersion: input.expectedVersion });
+      return null;
     } });
-    return null;
   } catch (error) {
     if (error instanceof VersionConflictError) return error;
     throw error;
