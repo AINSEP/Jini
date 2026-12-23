@@ -31,3 +31,31 @@ it("history, success and a failed run use the bound layout roles", () => {
     expect(html).toContain('No deploys yet');
   }
 });
+
+describe("host-supplied history", () => {
+  const props = {
+    classes: { tab: "tab", card: "card", empty: "empty", mark: "mark", title: "title", body: "body", secondaryButton: "button" },
+    useAdminLocaleHook: () => "en",
+    t: ({ key }: { key: string }) => key,
+    historyIcon: "+",
+    publishHref: "/publish",
+    agentHandle,
+  };
+
+  it("shows newest first and only links runs with a URL", () => {
+    const runs = [
+      { target: "host", projectName: "Published site", url: "https://example.test/site", reachable: true, status: "ready", publishedAt: "2026-01-01T00:00:00Z", triggeredBy: "admin_ui" },
+      { kind: "deploy", target: "host", projectName: "Pending site", url: "", reachable: false, status: "started", publishedAt: "2026-01-02T00:00:00Z", triggeredBy: "agent_tool" },
+    ] as const;
+    const html = renderToStaticMarkup(<HistoryTab {...props} runs={runs} />);
+    expect(html).toMatch(/Pending site.*Accepted.*Published site.*Reachable/);
+    expect(html.match(/<a href=/g)).toHaveLength(1);
+    expect(html).toContain('href="https://example.test/site"');
+    expect(runs[0].projectName).toBe("Published site");
+  });
+
+  it("announces the host's loading and error states", () => {
+    expect(renderToStaticMarkup(<HistoryTab {...props} loading />)).toContain('role="status"');
+    expect(renderToStaticMarkup(<HistoryTab {...props} error="History unavailable" />)).toMatch(/role="alert"[^>]*>History unavailable/);
+  });
+});

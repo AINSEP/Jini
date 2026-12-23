@@ -5,6 +5,7 @@
  */
 import { loadBrowserChunk } from '@jini-ai/core/stale-chunk';
 import { loadOptionalPeer } from '@jini-ai/core/optional-peer';
+import type { ColorScheme } from '../core/theme/types.js';
 import type { BundledLanguage, BundledTheme, HighlighterGeneric } from 'shiki/bundle/web';
 
 type ShikiHighlighter = HighlighterGeneric<BundledLanguage, BundledTheme>;
@@ -39,7 +40,7 @@ function isDarkMode(): boolean {
 
 /** One lazily loaded shiki highlighter plus its bounded HTML cache. */
 export interface CodeHighlighter {
-  highlight(required: { code: string; lang: string }, optional?: Record<string, never>): Promise<string>;
+  highlight(required: { code: string; lang: string }, optional?: { scheme?: ColorScheme }): Promise<string>;
 }
 
 /**
@@ -50,8 +51,8 @@ export interface CodeHighlighter {
 export function createCodeHighlighter(_required: Record<string, never> = {}, _optional: Record<string, never> = {}): CodeHighlighter {
   let highlighterPromise: Promise<ShikiHighlighter> | null = null;
   const cache = new Map<string, string>();
-  async function highlight({ code, lang }: { code: string; lang: string }, _options: Record<string, never> = {}): Promise<string> {
-    const dark = isDarkMode();
+  async function highlight({ code, lang }: { code: string; lang: string }, { scheme }: { scheme?: ColorScheme } = {}): Promise<string> {
+    const dark = scheme === undefined ? isDarkMode() : scheme === 'dark';
     const cacheKey = `${dark ? 'd' : 'l'}:${lang}:${code}`;
     const cached = cache.get(cacheKey);
     if (cached) return cached;

@@ -22,8 +22,8 @@ export function SecurityPage({ useSecurityPageHook, ...props }: TabbedPageProps 
           <div data-jini-part="security.owner-controls" hidden={tabFailed}
             style={tabFailed ? { display: 'none' } : undefined}>{vm.ownerControls}</div>
         )}
-        <TabBar ariaLabel={vm.tabsLabel} tabs={vm.tabs} activeId={vm.active}
-          onChange={(value) => vm.onValueChange({ value })} containerHandle={SECURITY_TAB_BAR_HANDLE} />
+        {vm.tabs.length > 1 && <TabBar ariaLabel={vm.tabsLabel} tabs={vm.tabs} activeId={vm.active}
+          onChange={(value) => vm.onValueChange({ value })} containerHandle={SECURITY_TAB_BAR_HANDLE} />}
         <Suspense fallback={<Spinner label={vm.loadingLabel} />}>
           {vm.ActiveTab && (
             <vm.ActiveTab key={vm.active} params={vm.params} permissions={vm.permissions} onLoadFailureChange={setTabFailed} />
