@@ -143,3 +143,15 @@ test("tombstone: the stored row and the returned record carry status='tombstone'
   assert.deepEqual(h.teardowns, [{ workspaceId: "ws-1", contentTypeKey: "recipe" }]);
   assert.deepEqual(h.events, [{ name: "content_type.tombstoned", payload: { workspaceId: "ws-1", key: "recipe" } }]);
 });
+
+test("deprecate: an edit committed after the version check is a conflict, not overwritten", async () => {
+  const h = await harness(seedRecord("active"));
+  const newer = { ...seedRecord("active"), label: "Renamed meanwhile", version: 4 };
+  const transaction = h.repo.transaction.bind(h.repo);
+  h.repo.transaction = async (required) => { await h.repo.save(newer); return transaction(required); };
+
+  const result = await run("deprecate", h);
+
+  assert.ok(!result.ok && result.error instanceof VersionConflictError);
+  await assertNothingWritten(h, newer);
+});

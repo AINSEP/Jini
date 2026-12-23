@@ -50,3 +50,15 @@ test('counts and optional reason report exactly the completed deletes', async ()
     assert.equal(f.calls[9], `event:${JSON.stringify(reason === undefined ? {} : { reason })}`);
   }
 });
+
+test('the issuance snapshot policy is read before the keys go and deleted after them', async () => {
+  const calls: string[] = [];
+  const ports: UserPurgeSqlPorts = {
+    transaction: ({ run }) => run(),
+    async deleteCounted({ table }) { calls.push(table); return 0; },
+    async deletePrincipalVault() {}, async deleteIdentityUser() {}, async deletePrincipal() {}, async appendOutbox() {},
+    async prepareSnapshotPolicyDelete() { calls.push('read snapshot ids'); return async () => { calls.push('delete snapshot policies'); }; },
+  };
+  await new SqlUserPurge({ ports }).purgeUser({ workspaceId: 'ws', principalId: 'principal', buildEvent: () => ({ name: 'identity.user.purged' }) as DomainEvent });
+  assert.deepEqual(calls, ['principal_roles', 'principal_policies', 'sessions', 'read snapshot ids', 'api_keys', 'delete snapshot policies', 'setting_values_user']);
+});

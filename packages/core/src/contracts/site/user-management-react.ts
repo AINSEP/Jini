@@ -126,7 +126,8 @@ export interface RolesPort {
 
 /** Pure error formatting stays outside the Members port. */
 export interface MembersPort {
-  listMembers(required: Record<string, never>): Promise<{ members: AdminMember[] }>;
+  /** `nextCursor` names the page after this one; absent or null on the last (or only) page. */
+  listMembers(required: Record<string, never>, optional?: { cursor?: string }): Promise<{ members: AdminMember[]; nextCursor?: string | null }>;
   getMember(required: { id: string }): Promise<{ member: AdminMember }>;
   disableMember(required: { id: string }): Promise<{ member: AdminMember }>;
   requestMemberMagicLink(input: { email: string }): Promise<{ delivered: true }>;

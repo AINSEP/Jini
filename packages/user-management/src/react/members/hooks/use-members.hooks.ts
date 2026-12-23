@@ -76,6 +76,13 @@ export interface MembersController {
   /** Raw resolved locale — `rules.ts`'s `memberRowMenuItems` takes `locale` directly rather than a
    *  bound translator. See this file's header. */
   translate: Translate;
+
+  /** Paging past the first page; optional so a host's own controller need not provide it. */
+  hasMore?: boolean;
+  loadingMore?: boolean;
+  /** A later page that failed to load; the rows already shown stay, and `loadMore` retries. */
+  loadMoreError?: string | null;
+  loadMore?: () => Promise<void>;
 }
 
 export interface MembersOptions { refresh?: IdentityRefreshPort | undefined }
@@ -90,6 +97,37 @@ function detailLoadingIdFor(
   return expandedId !== null && !detail.data && detail.isFetching ? expandedId : null;
 }
 
+/** The first `pageCount` pages as one roster, so a refresh or a disable re-reads every row on
+ *  screen. A failure after the first page keeps the rows already read. */
+async function readMemberPages(port: MembersPort, pageCount: number) {
+  let { members, nextCursor = null } = await port.listMembers({});
+  let pages = 1;
+  let moreError: unknown = null;
+  while (pages < pageCount && nextCursor && !moreError) {
+    try {
+      const page = await port.listMembers({}, { cursor: nextCursor });
+      members = [...members, ...page.members];
+      nextCursor = page.nextCursor ?? null;
+      pages += 1;
+    } catch (error) { moreError = error; }
+  }
+  return { members, nextCursor, pages, moreError };
+}
+
+/** How many pages are on screen for this scope, and the one action that reads another. */
+function useMemberPageCount(queryScope: string) {
+  const pagesRef = useRef({ scope: queryScope, count: 1 });
+  if (pagesRef.current.scope !== queryScope) pagesRef.current = { scope: queryScope, count: 1 };
+  const [loadingMore, setLoadingMore] = useState(false);
+  async function readOneMore(loaded: number, reload: () => Promise<unknown>) {
+    pagesRef.current.count = loaded + 1;
+    setLoadingMore(true);
+    await afterSettled({ promise: reload() }); // The list query owns a failed read.
+    setLoadingMore(false);
+  }
+  return { pagesRef, loadingMore, readOneMore };
+}
+
 function useMemberList(port: MembersPort, translate: Translate, queryScope: string) {
   const scopeRef = useRef(queryScope); scopeRef.current = queryScope;
   const describeError = (error: unknown, fallback: string) => describeMembersError({ error, fallback, translate });
@@ -100,7 +138,8 @@ function useMemberList(port: MembersPort, translate: Translate, queryScope: stri
   const invalidate = useInvalidate();
   // One request description shared by the observer and the imperative loader, so both read the
   // same key through the same fetch.
-  const listRequest = { key: listKey, fetch: () => port.listMembers({}) };
+  const { pagesRef, loadingMore, readOneMore } = useMemberPageCount(queryScope);
+  const listRequest = { key: listKey, fetch: () => readMemberPages(port, pagesRef.current.count) };
   // Mount reads and assistant refreshes can overlap; the shared cache owns list settlement
   // order so a slow earlier success or failure cannot replace a newer roster.
   const list = useFetchQuery(listRequest);
@@ -110,7 +149,13 @@ function useMemberList(port: MembersPort, translate: Translate, queryScope: stri
   const disable = useFetchMutation({ run: ({ input: id }: { input: string }) => port.disableMember({ id }) }, { invalidates: [listKey, detailRoot] });
   // Sending a link changes no list/detail fields; do not refetch the roster on success.
   const resend = useFetchMutation({ run: ({ input: email }: { input: string }) => port.requestMemberMagicLink({ email }) });
-  return { scopeRef, describeError, describeIfError, listKey, detailRoot, invalidate, members, error, listLoader, disable, resend };
+  const paging = {
+    hasMore: Boolean(list.data?.nextCursor),
+    loadingMore,
+    loadMoreError: describeIfError(list.data?.moreError, translate("failed to load members")),
+    loadMore: () => readOneMore(list.data?.pages ?? 1, () => listLoader.load()),
+  };
+  return { scopeRef, describeError, describeIfError, listKey, detailRoot, invalidate, members, error, listLoader, disable, resend, paging };
 }
 
 function useMemberPanelState(port: MembersPort, queryScope: string, detailRoot: readonly string[]) {
@@ -262,6 +307,8 @@ export function useMembers({ port, translate, queryScope = "members" }: MembersD
     confirmingDisable,
     setConfirmingDisable,
     confirmDisable,
+
+    ...listState.paging,
 
     t: translate,
     translate,

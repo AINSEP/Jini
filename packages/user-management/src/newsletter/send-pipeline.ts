@@ -374,27 +374,31 @@ export async function recordResult(required: {
   return { sendRow: recorded };
 }
 
-/** REQ-18 — flips to `sent` when 0 pending remain. Naturally idempotent — safe to call redundantly. */
+/** REQ-18 — flips to `sent` when 0 pending remain. Naturally idempotent — safe to call redundantly.
+ *  Read, check and write share the campaign transaction, so a pause or cancel committed by another
+ *  caller is seen here and never overwritten. */
 export async function completeIfDrained(required: {
   deps: SendPipelineDeps;
   input: { workspaceId: string; campaignId: string };
 }, _optional: Record<string, never> = {}): Promise<{ campaign: CampaignRecord | null }> {
   const { deps, input } = required;
-  const campaign = await deps.campaignRepo.findById({ workspaceId: input.workspaceId, id: input.campaignId });
-  if (!campaign) return { campaign: null };
+  return deps.campaignRepo.transaction({ fn: async () => {
+    const campaign = await deps.campaignRepo.findById({ workspaceId: input.workspaceId, id: input.campaignId });
+    if (!campaign) return { campaign: null };
 
-  // The state machine is the single guard: for the pipeline tier, `-> sent` is allowed only from
-  // `sending`, so a draft/paused/already-sent campaign returns null here before any ledger read.
-  const decision = transitionCampaignStatus({ from: campaign.status, to: "sent", actorTier: "pipeline" });
-  if (!decision.allowed) return { campaign: null };
+    // The state machine is the single guard: for the pipeline tier, `-> sent` is allowed only from
+    // `sending`, so a draft/paused/already-sent campaign returns null here before any ledger read.
+    const decision = transitionCampaignStatus({ from: campaign.status, to: "sent", actorTier: "pipeline" });
+    if (!decision.allowed) return { campaign: null };
 
-  const pending = await deps.sendRepo.countPendingByCampaign({ workspaceId: input.workspaceId, campaignId: input.campaignId });
-  if (pending > 0) return { campaign: null };
+    const pending = await deps.sendRepo.countPendingByCampaign({ workspaceId: input.workspaceId, campaignId: input.campaignId });
+    if (pending > 0) return { campaign: null };
 
-  const now = deps.clock.nowIso();
-  const updated: CampaignRecord = { ...campaign, status: "sent", updatedAt: now };
-  await deps.campaignRepo.saveCampaignRow(updated);
-  return { campaign: updated };
+    const now = deps.clock.nowIso();
+    const updated: CampaignRecord = { ...campaign, status: "sent", updatedAt: now };
+    await deps.campaignRepo.saveCampaignRow(updated);
+    return { campaign: updated };
+  } });
 }
 
 /** REQ-19 — admin-triggered pause/resume (`admin.newsletter.campaign.send` tier). `claimBatch` no-ops while paused (checked by the caller before invoking `claimBatch`). */

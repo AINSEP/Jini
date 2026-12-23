@@ -24,3 +24,9 @@ test("disable and magic-link requests are POSTs with the exact body", async () =
     [{ path: "/workspaces/ws1/members/request-magic-link" }, { init: { method: "POST", body: JSON.stringify({ email: "b@example.test" }) } }],
   ]);
 });
+
+test("a later members page is read with the previous page's cursor", async () => {
+  const { request, members } = api();
+  await members.listMembers({}, { cursor: "c 1" });
+  expect(request.mock.calls).toEqual([[{ path: "/workspaces/ws1/members?cursor=c%201" }]]);
+});
