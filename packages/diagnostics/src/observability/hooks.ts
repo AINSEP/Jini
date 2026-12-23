@@ -24,7 +24,7 @@ export function createHookObservabilityPort(
   trackRequest(input, options = {}) {
    const requestId = options.requestId ?? requestIdGenerator.generate({});
    const startedAt = clock.nowMs();
-   const tracker = tracing?.trackRequest(input, { requestId });
+   const tracker = tracing?.trackRequest(input, { ...options, requestId });
    let ended = false;
    return { requestId, run: <T>(fn: () => T): T => (tracker?.run ? tracker.run(fn) : fn()), end(outcome) {
     if (ended) return;

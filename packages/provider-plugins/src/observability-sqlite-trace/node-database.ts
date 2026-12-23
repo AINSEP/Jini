@@ -6,8 +6,9 @@ type TraceConnection = Pick<DatabaseSync, 'exec' | 'close'> & {
   prepare(sql: string): { get(): { user_version?: unknown } | undefined };
 };
 
-export function checkTraceSchema(db: Pick<TraceConnection, 'prepare'>): void {
-  validateTraceSchemaVersion(db.prepare('PRAGMA user_version').get()?.user_version);
+export function checkTraceSchema(db: { prepare(sql: string): { get(): unknown } }): void {
+  const row = db.prepare('PRAGMA user_version').get() as { user_version?: unknown } | undefined;
+  validateTraceSchemaVersion(row?.user_version);
 }
 
 /** Turn on WAL before returning an open database to the trace provider. */

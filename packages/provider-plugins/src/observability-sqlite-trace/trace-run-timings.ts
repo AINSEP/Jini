@@ -13,7 +13,7 @@ export const TIMING_OPTIONS = {
   sort: { type: 'string' },
 } as const;
 
-export const TIMING_USAGE = 'node trace-run.mjs <trace.sqlite> (--timings [--sort p95] | --slowest) [--since <time>] [--until <time>] [--kind <kind>]... [--name <text>] [--limit <n>] [--json]';
+export const TIMING_USAGE = 'node trace-run.mjs <trace.sqlite> (--timings [--sort p95] | --slowest) [--since <time> (default 24h ago, 0 = all)] [--until <time>] [--kind <kind>]... [--name <text>] [--limit <n>] [--json]';
 
 export interface TimingArguments {
   timings?: boolean; slowest?: boolean; since?: string; until?: string; kind?: string[]; name?: string; limit?: string; sort?: string;
