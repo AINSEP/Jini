@@ -180,6 +180,7 @@ interface SetupOptions {
   redirectUri?: McpFederationInstallerDeps['redirectUri'];
   allowedToolNames?: readonly string[];
   fetchFn?: NonNullable<McpFederationInstallerDeps['http']>['fetchFn'];
+  guard?: NonNullable<McpFederationInstallerDeps['http']>['guard'];
   omitDiscovery?: boolean;
 }
 
@@ -205,7 +206,7 @@ function setup(options: SetupOptions = {}) {
     clock,
     ports,
     ...(options.omitDiscovery ? {} : {
-      http: { fetchFn: options.fetchFn ?? initialized, guard: { assertSafeUrl: ({ raw }) => new URL(raw) } },
+      http: { fetchFn: options.fetchFn ?? initialized, guard: options.guard ?? { assertSafeUrl: ({ raw }) => new URL(raw) } },
       discoverResourceMetadata: discoverProtectedResourceMetadata,
     }),
     ...(options.checkConnection === undefined ? {} : { checkConnection: options.checkConnection }),
@@ -693,6 +694,14 @@ describe('asking a server how it signs people in', () => {
     await expect(installer.connect({ listing: listing() })).resolves.toMatchObject({ status: 'connected' });
     await expect(installer.connect(pasted)).rejects.toMatchObject({ code: 'CONNECTOR_PROBE_UNCONFIGURED' });
     expect(await installer.list()).toHaveLength(1);
+  });
+
+  it('uses the configured URL guard before probing a remote address', async () => {
+    const fetchFn = vi.fn(initialized);
+    const guard = { assertSafeUrl: () => { throw Object.assign(new Error('Refused by URL policy'), { code: 'OAUTH_UNSAFE_ENDPOINT' }); } };
+    const { installer } = setup({ fetchFn, guard });
+    await expect(installer.connect(pasted)).rejects.toMatchObject({ code: 'OAUTH_UNSAFE_ENDPOINT' });
+    expect(fetchFn).not.toHaveBeenCalled();
   });
 
   it('starts sign-in for a pasted address that challenges', async () => {

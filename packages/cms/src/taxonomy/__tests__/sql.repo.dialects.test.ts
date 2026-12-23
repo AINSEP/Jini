@@ -60,17 +60,19 @@ describeEachDialect<Bundle>({ title: "taxonomy repo", options: { tables: TABLES,
       await taxonomies.insert(taxonomy("topics"));
       const row = term("middle", "topics");
       await terms.insert(row);
-      const locked = Promise.withResolvers<void>();
-      const release = Promise.withResolvers<void>();
+      let signalLocked!: () => void;
+      const locked = new Promise<void>((resolve) => { signalLocked = resolve; });
+      let finishWrite!: () => void;
+      const release = new Promise<void>((resolve) => { finishWrite = resolve; });
 
       const first = terms.withMergeLock({ termIds: [row.id], fn: async () => {
-        locked.resolve();
-        await release.promise;
+        signalLocked();
+        await release;
         await terms.update({ ...row, status: "deprecated", version: 2 });
       } });
-      await locked.promise;
+      await locked;
       const second = terms.withMergeLock({ termIds: [row.id], fn: () => terms.findByIdFull({ id: row.id }) });
-      release.resolve();
+      finishWrite();
 
       const [, updated] = await Promise.all([first, second]);
       assert.equal(updated?.status, "deprecated");

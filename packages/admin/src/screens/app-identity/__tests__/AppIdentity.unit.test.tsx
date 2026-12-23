@@ -27,12 +27,14 @@ describe('AppIdentity', () => {
 
   it('keeps edits after the newest of two retries loads', async () => {
     const identity = { name: 'Current', iconUrl: '', webAddress: '' };
-    const slow = Promise.withResolvers<typeof identity>();
-    const fast = Promise.withResolvers<typeof identity>();
+    let releaseSlow!: (value: typeof identity) => void;
+    let releaseFast!: (value: typeof identity) => void;
+    const slow = new Promise<typeof identity>((resolve) => { releaseSlow = resolve; });
+    const fast = new Promise<typeof identity>((resolve) => { releaseFast = resolve; });
     const load = vi.fn<AppIdentityPort['load']>()
       .mockRejectedValueOnce(new Error('offline'))
-      .mockReturnValueOnce(slow.promise)
-      .mockReturnValueOnce(fast.promise);
+      .mockReturnValueOnce(slow)
+      .mockReturnValueOnce(fast);
     const port: AppIdentityPort = { load, save: async () => {} };
     const { unmount } = render(<AppIdentity useAppIdentityHook={() => useAppIdentity({ port })} />);
 
@@ -40,10 +42,10 @@ describe('AppIdentity', () => {
     await userEvent.click(retry);
     await userEvent.click(retry);
     expect(load.mock.calls[1]?.[0]?.signal?.aborted).toBe(true);
-    await act(async () => fast.resolve(identity));
+    await act(async () => releaseFast(identity));
     const name = await screen.findByLabelText('Name');
     await userEvent.type(name, ' edited');
-    await act(async () => slow.resolve({ ...identity, name: 'Old' }));
+    await act(async () => releaseSlow({ ...identity, name: 'Old' }));
 
     expect(name).toHaveValue('Current edited');
     unmount();

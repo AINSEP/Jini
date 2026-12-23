@@ -378,18 +378,20 @@ test("completeIfDrained flips a drained sending campaign to sent and nothing els
 
 test("completion leaves a pause confirmed during the delivery count in place", async () => {
   const h = harness({ campaigns: [campaign({ status: "sending" })] });
-  const counting = Promise.withResolvers<void>();
-  const count = Promise.withResolvers<number>();
+  let signalCounting!: () => void;
+  const counting = new Promise<void>((resolve) => { signalCounting = resolve; });
+  let finishCount!: (value: number) => void;
+  const count = new Promise<number>((resolve) => { finishCount = resolve; });
   h.deps.sendRepo.countPendingByCampaign = () => {
-    counting.resolve();
-    return count.promise;
+    signalCounting();
+    return count;
   };
 
   const finishing = completeIfDrained({ deps: h.deps, input });
-  await counting.promise;
+  await counting;
   const { campaign: paused } = await pauseCampaign({ deps: h.deps, input });
   assert.equal(paused.status, "paused");
-  count.resolve(0);
+  finishCount(0);
 
   assert.deepEqual(await finishing, { campaign: null });
   assert.deepEqual(await h.deps.campaignRepo.findById({ workspaceId: input.workspaceId, id: input.campaignId }), paused);

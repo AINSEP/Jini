@@ -105,14 +105,16 @@ test("overlapping merges cannot repoint to a target the first merge deprecates",
     await termRepo.insert({ id, taxonomyId: "topics", parentId: null, name: id, status: "active", updatedAt: AT, version: 1 });
   }
   await assignments.upsert({ contentType: "post", contentId: "p", termId: "first", addedAt: AT });
-  const reachedRepoint = Promise.withResolvers<void>();
-  const releaseRepoint = Promise.withResolvers<void>();
+  let releaseReached!: () => void;
+  const reachedRepoint = new Promise<void>((resolve) => { releaseReached = resolve; });
+  let finishRepoint!: () => void;
+  const releaseRepoint = new Promise<void>((resolve) => { finishRepoint = resolve; });
   const entryTermRepo = {
     countOverlap: (params: { fromTermId: string; intoTermId: string }) => assignments.countOverlap(params),
     repointTerm: async (params: { fromTermId: string; intoTermId: string }) => {
       if (params.fromTermId === "middle") {
-        reachedRepoint.resolve();
-        await releaseRepoint.promise;
+        releaseReached();
+        await releaseRepoint;
       }
       return assignments.repointTerm(params);
     },
@@ -124,10 +126,10 @@ test("overlapping merges cannot repoint to a target the first merge deprecates",
   });
   const deprecating = hooks("middle", "last");
   const first = deprecating.executeMutation(await deprecating.computePlan({}));
-  await reachedRepoint.promise;
+  await reachedRepoint;
   const assigning = hooks("first", "middle");
   const second = assert.rejects(assigning.executeMutation(await assigning.computePlan({})), { name: "TermRecordNotFoundError" });
-  releaseRepoint.resolve();
+  finishRepoint();
   await Promise.all([first, second]);
   assert.equal(await assignments.countByTerm({ termId: "first" }), 1);
   assert.equal(await assignments.countByTerm({ termId: "middle" }), 0);

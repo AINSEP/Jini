@@ -29,7 +29,9 @@ export function useAppIdentity({ port }: { port: AppIdentityPort }, { t = sameKe
   // The error stays up until a retry settles, so the retry button keeps focus.
   const load = (): Promise<void> => {
     pendingLoad.current?.abort();
-    const { signal } = pendingLoad.current = new AbortController();
+    const controller = new AbortController();
+    pendingLoad.current = controller;
+    const { signal } = controller;
     return port.load({ signal }).then(
       (identity) => {
         // Some hosts cannot cancel their transport, so ignore their eventual reply too.

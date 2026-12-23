@@ -108,7 +108,7 @@ describe('ConnectorsPage', () => {
   });
 
   it('keeps a replacement URL and hides the result for the previous input', async () => {
-    const pending = Promise.withResolvers<{ status: 'connected'; serverId: string }>();
+    const pending = deferred<{ status: 'connected'; serverId: string }>();
     page({ installer: fakeInstaller({ connect: () => pending.promise }) });
     const input = screen.getByLabelText(copy.pasteUrlLabel) as HTMLInputElement;
     fireEvent.change(input, { target: { value: 'https://first.example/mcp' } });

@@ -2,7 +2,7 @@
 
 import type { ConnectorListing, ConnectorsCopy } from '../ports/index.js';
 
-export type ResolvedConnectorsCopy = Required<ConnectorsCopy>;
+export type ResolvedConnectorsCopy = Required<Omit<ConnectorsCopy, 'disabledStatus'>> & Pick<ConnectorsCopy, 'disabledStatus'>;
 
 export const defaultConnectorLabels = {
   retryAction: 'Retry',

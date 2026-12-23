@@ -55,7 +55,7 @@ test.each([false, true])("records streamed rows once at completion, cancellation
     const cancelled = stream();
     await cancelled.next();
     expect(observability.end).toHaveBeenCalledTimes(1);
-    await cancelled.return(undefined);
+    await cancelled.return?.(undefined);
     await cancelled.next();
     expect(observability.end.mock.calls).toEqual([[expected], [expected]]);
 

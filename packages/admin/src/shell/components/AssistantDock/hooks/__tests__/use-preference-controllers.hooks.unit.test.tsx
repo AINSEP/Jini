@@ -37,6 +37,13 @@ function memoryPreferences<T>(initial: T) {
   };
 }
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((done, fail) => { resolve = done; reject = fail; });
+  return { promise, resolve, reject };
+}
+
 it("chains runtime edits against the latest request and adopts external changes after the save echo", async () => {
   const defaults = { preferSubagents: false, useClaudeInChrome: false, replyLength: "normal" } as const;
   const stored = { ...defaults, replyLength: "detailed" } as const;
@@ -145,11 +152,10 @@ it("shows what was stored when it differs from what was asked for", async () => 
   await waitFor(() => expect(result.current.mode).toBe("ask"));
 });
 
-
 it("starts a new namespace from its own value and ignores an earlier save completion", async () => {
   const old = memoryPreferences<"auto" | "ask" | "off">("ask");
   const current = memoryPreferences<"auto" | "ask" | "off">("auto");
-  const pending = Promise.withResolvers<void>();
+  const pending = deferred<void>();
   old.save.mockReturnValueOnce(pending.promise);
   const { result, rerender } = renderHook(({ key, port }) =>
     useChatAgentPlugins({ ...port.query, namespace: key, port }),
@@ -164,12 +170,11 @@ it("starts a new namespace from its own value and ignores an earlier save comple
   expect(result.current).toMatchObject({ mode: "auto", saveFailed: false });
 });
 
-
 it.each([true, false])("orders overlapping preference saves (first fails: %s)", async (firstFails) => {
   const memory = memoryPreferences<"auto" | "ask" | "off">("ask");
-  const first = Promise.withResolvers<void>();
-  const second = Promise.withResolvers<void>();
-  const staleRead = Promise.withResolvers<"ask">();
+  const first = deferred<void>();
+  const second = deferred<void>();
+  const staleRead = deferred<"ask">();
   memory.save.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
   const { result } = renderHook(() => useChatAgentPlugins({ ...memory.query, namespace, port: memory }));
   await waitFor(() => expect(result.current.mode).toBe("ask"));

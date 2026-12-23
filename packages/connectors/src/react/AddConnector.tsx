@@ -4,6 +4,7 @@ import { useId, useState, type FormEvent } from 'react';
 import { marketplaceListings } from '../catalog/marketplace.js';
 import { CatalogResults, ConnectorGrid } from './ConnectorGrid.js';
 import { ConnectorFailure, ConnectorFilesForm } from './ConnectorFilesForm.js';
+import { defaultConnectorLabels } from './copy.js';
 import { failedOn, InstallerAlert } from './InstallerAlert.js';
 import { FolderFailures, Marketplace, useFolderRows } from './Marketplace.js';
 import type { ConnectorsTabContext } from './tabs.js';
@@ -61,10 +62,10 @@ function DisabledUrlStatus({ context, serverId }: { context: ConnectorsTabContex
   const enable = installer.setEnabled;
   return (
     <div className="jini-connectors-page__url-status">
-      <p role="status">{copy.disabledStatus}</p>
+      <p role="status">{copy.disabledStatus ?? defaultConnectorLabels.disabledStatus}</p>
       {enable === undefined
         ? <a href={copy.settingsLink}>{copy.settingsLabel}</a>
-        : <Switch label={copy.enabledLabel} checked={false} disabled={installer.pendingIds?.has(serverId) ?? false}
+        : <Switch label={copy.enabledLabel} attrs={{ 'aria-label': copy.enabledLabel }} checked={false} disabled={installer.pendingIds?.has(serverId) ?? false}
             onCheckedChange={({ checked }) => { void enable(serverId, checked).catch(() => undefined); }} />}
     </div>
   );
