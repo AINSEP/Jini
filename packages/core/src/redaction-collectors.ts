@@ -1,8 +1,9 @@
 import { SECRET_SHAPE_PATTERNS } from './secret-shapes.js';
-import { PATTERNS, CATEGORY, CARD_CANDIDATE, API_KEY_HEADER, API_KEY_QUERY, SHORT_BEARER_RE, NON_BEARER_AUTH_RE, CUSTOM_AUTH_HEADER_RE, COOKIE_HEADER_RE, PROVIDER_API_KEY_QUERY, URL_CREDENTIALS_RE, HTTP_URL_PATH_RE, URL_PATH_CREDENTIAL_RE, SIGNED_QUERY_RE, URL_SECRET_PARAM_RE, LABELED_URL_PARAM_NAME_RE, OPAQUE_TOKEN_RE, NON_SECRET_TOKEN_RE, EPOCH_TIME_RE, isMaskedValue, type SecretRedactionPattern, type SecretRedactionOptions } from './redaction-patterns.js';
+import { PATTERNS, CATEGORY, CARD_CANDIDATE, API_KEY_HEADER, API_KEY_QUERY, SHORT_BEARER_RE, NON_BEARER_AUTH_RE, CUSTOM_AUTH_HEADER_RE, COOKIE_HEADER_RE, PROVIDER_API_KEY_QUERY, URL_CREDENTIALS_RE, HTTP_URL_PATH_RE, URL_PATH_CREDENTIAL_RE, SIGNED_QUERY_RE, URL_SECRET_PARAM_RE, LABELED_URL_PARAM_NAME_RE, OPAQUE_TOKEN_RE, NON_SECRET_TOKEN_RE, EPOCH_TIME_RE, NO_AREA_CODE_RE, ENCODED_URL_CREDENTIALS_RE, CLOSED_STRING_RE, URL_DELIMITER_RE, COMPLETE_AUTHORITY_RE, isMaskedValue, type SecretRedactionPattern, type SecretRedactionOptions } from './redaction-patterns.js';
 import { collectMatches, trailingValue, type Span, type AddSpan, type SpanPass } from './redaction-spans.js';
 import { collectLabeledSecrets, collectEmptyQuotedAssignments } from './redaction-labels.js';
 import { collectExactSecrets } from './redaction-exact-secrets.js';
+import { JSON_ESCAPED_RE, unescapeJsonText } from './redaction-escaped.js';
 
 // The length guard and the per-digit `d < 0 || d > 9` guard from the origin
 // were both dropped here (a documented deviation from the otherwise-verbatim
@@ -27,8 +28,29 @@ function isLuhnValid(digits: string): boolean {
   return sum % 10 === 0;
 }
 
+type CollectOptions = SecretRedactionOptions & { wholeTokensOnly?: boolean };
+
+// Text escaped more than this many times over is not read back.
+const MAX_ESCAPE_DEPTH = 3;
+
 /** Every rule's spans over the original text, in rule-precedence order (see {@link mergeSpans}). */
-export function collectSpans({ text }: { text: string }, options: SecretRedactionOptions & { wholeTokensOnly?: boolean }): Span[] {
+export function collectSpans({ text }: { text: string }, options: CollectOptions): Span[] {
+  return collectEveryView({ text, depth: MAX_ESCAPE_DEPTH }, options);
+}
+
+/** The text as written, then, for JSON-escaped text, the same rules over its unescaped reading. */
+function collectEveryView({ text, depth }: { text: string; depth: number }, options: CollectOptions): Span[] {
+  const spans = collectViewSpans({ text }, options);
+  if (depth === 0 || options.policy === 'exact-only' || !JSON_ESCAPED_RE.test(text)) return spans;
+  const { decoded, originalIndex } = unescapeJsonText({ text });
+  for (const { start, end, category } of collectEveryView({ text: decoded, depth: depth - 1 }, options)) {
+    // An empty value has nothing to hide, and a restored quote would need its backslashes back.
+    if (end > start) spans.push({ start: originalIndex(start), end: originalIndex(end), category });
+  }
+  return spans;
+}
+
+function collectViewSpans({ text }: { text: string }, options: CollectOptions): Span[] {
   const spans: Span[] = [];
   const add: AddSpan = (start, end, category, suffix) => {
     if (end > start || (end === start && suffix !== undefined)) spans.push({ start, end, category, suffix });
@@ -77,13 +99,30 @@ function collectUrlCredentials(pass: SpanPass): void {
     pass, regex: URL_CREDENTIALS_RE,
     spanOf: (match, index) => {
       const userinfo = match[1] ?? '';
+      if (isMaskedValue({ value: userinfo }) || runsPastUrl({ userinfo })) return undefined;
+      const end = index + match[0].length - '@'.length;
+      return { start: end - userinfo.length, end, category: CATEGORY.urlCredentials };
+    },
+  });
+  collectMatches({
+    pass, regex: ENCODED_URL_CREDENTIALS_RE,
+    spanOf: (match, index) => {
+      const userinfo = match[1] ?? '';
       if (isMaskedValue({ value: userinfo })) return undefined;
-      const start = index + '//'.length;
+      const start = index + '%2F%2F'.length;
       return { start, end: start + userinfo.length, category: CATEGORY.urlCredentials };
     },
   });
   collectUrlPathCredentials(pass);
   collectMatches({ pass, regex: SIGNED_QUERY_RE, spanOf: trailingValue({ category: CATEGORY.signedQuery, group: 2 }) });
+}
+
+/** True when the text before `@` is not one URL's userinfo (see {@link CLOSED_STRING_RE}). */
+function runsPastUrl({ userinfo }: { userinfo: string }): boolean {
+  if (CLOSED_STRING_RE.test(userinfo)) return true;
+  const delimiter = userinfo.search(URL_DELIMITER_RE);
+  if (delimiter < 0 || /["']/.test(userinfo[delimiter]!)) return false;
+  return COMPLETE_AUTHORITY_RE.test(userinfo.slice(0, delimiter));
 }
 
 function collectUrlPathCredentials({ text, add }: SpanPass): void {
@@ -142,12 +181,21 @@ function collectKeyedCredentials(pass: SpanPass & { hints: ReadonlySet<number> }
     pass, regex: SHORT_BEARER_RE,
     spanOf: (match, index) => {
       const start = index + match[0].length;
-      return { start, end: start + (match[1] ?? '').length, category: CATEGORY.bearerToken };
+      const value = withoutQuoteEscape({ text: pass.text, value: match[1] ?? '', start });
+      return { start, end: start + value.length, category: CATEGORY.bearerToken };
     },
   });
   collectMatches({ pass, regex: NON_BEARER_AUTH_RE, spanOf: trailingValue({ category: CATEGORY.labeledSecret, group: 1 }) });
   collectMatches({ pass, regex: COOKIE_HEADER_RE, spanOf: trailingValue({ category: CATEGORY.labeledSecret, group: 1 }) });
   collectUrlSecretParams(pass);
+}
+
+/** In `Bearer \"x\"` the backslashes before each quote escape it and are no part of the value. */
+function withoutQuoteEscape({ text, value, start }: { text: string; value: string; start: number }): string {
+  if (!/["']/.test(text[start + value.length] ?? '')) return value;
+  let kept = value.length;
+  while (value[kept - 1] === '\\') kept -= 1;
+  return (value.length - kept) % 2 === 1 ? value.slice(0, kept) : value;
 }
 
 /** Keep quotes and neighboring fields intact when masking a credential-named custom header. */
@@ -221,7 +269,7 @@ function collectPii(pass: SpanPass, earlier: readonly Span[]): void {
   for (const { name, regex } of PII_PATTERNS) {
     collectMatches({
       pass, regex,
-      spanOf: (match, index) => (name === 'email' && userinfoEnds.has(index)) || (name === 'phone' && isEpochTime({ match, index })) ? undefined
+      spanOf: (match, index) => (name === 'email' && userinfoEnds.has(index)) || (name === 'phone' && isMachineNumber({ match, index })) ? undefined
         : { start: index - (match.groups?.local?.length ?? 0), end: index + match[0].length, category: name },
     });
   }
@@ -231,6 +279,20 @@ function collectPii(pass: SpanPass, earlier: readonly Span[]): void {
 /** A timestamp rather than a phone or card number. A leading `+` marks the digits as a phone. */
 function isEpochTime({ match, index }: { match: RegExpMatchArray; index: number }): boolean {
   return EPOCH_TIME_RE.test(match[0]) && match.input?.[index - 1] !== '+';
+}
+
+/** Bare digits that are no phone number: a time, a size or integer limit, or an impossible area code. */
+function isMachineNumber({ match, index }: { match: RegExpMatchArray; index: number }): boolean {
+  if (match.input?.[index - 1] === '+') return false;
+  return isEpochTime({ match, index }) || NO_AREA_CODE_RE.test(match[0]) || isBinarySize({ digits: match[0] });
+}
+
+/** Byte sizes and integer limits (2^31 - 1, 2^32, 10 GiB) sit on a 2^20 boundary, which a phone
+ * number does about twice in a million. */
+function isBinarySize({ digits }: { digits: string }): boolean {
+  if (!/^\d{10,13}$/.test(digits)) return false;
+  const value = Number(digits);
+  return value % 1_048_576 === 0 || (value + 1) % 1_048_576 === 0;
 }
 
 function collectCardNumberMatches({ pass }: { pass: SpanPass }): void {

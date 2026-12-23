@@ -90,10 +90,14 @@ export const PATTERNS: readonly SecretRedactionPattern[] = [
   },
 ];
 
-// A bare 10 or 13 digit run starting with 1 is a current-era Unix time in seconds or milliseconds
-// (2001 to 2033), which the phone and card rules would otherwise mask. No North American number
-// starts with 1 in its ten-digit form, and card numbers of 13 digits start with 4.
-export const EPOCH_TIME_RE = /^1\d{9}(?:\d{3})?$/;
+// A bare run of 10, 13, 16 or 19 digits starting with 1 is a current-era Unix time in seconds,
+// milliseconds, microseconds or nanoseconds (2001 to 2033), which the phone and card rules would
+// otherwise mask. No North American number starts with 1 in its ten-digit form, and no card
+// network issues 13, 16 or 19 digits starting with 1.
+export const EPOCH_TIME_RE = /^1\d{9}(?:\d{3}){0,3}$/;
+// Eleven bare digits starting 10 or 11 are no phone number: `+1` is followed by an area code, and
+// no area code starts with 0 or 1.
+export const NO_AREA_CODE_RE = /^1[01]\d{9}$/;
 
 // Categories the pipeline names directly; pattern rules carry their own names. Masked-value
 // checks and exact-secret masking derive the set of markers redact can generate from these
@@ -228,7 +232,17 @@ export const PROVIDER_API_KEY_QUERY = /([?&]key=)([^&\s"']+)/gi;
 // (`'a.'.repeat(20000)` blocked ~3.6 s), trying a bounded scheme at every position cost ~2 s on
 // 10 MiB of `'eyJ-'`, and a 32-character scheme lookbehind missed longer schemes.
 // The same authority syntax also appears in scheme-relative URLs (`//user:pw@host`).
-export const URL_CREDENTIALS_RE = /\/\/([^/\s?#]+)@/g;
+// Either slash may be written `\/`, as JSON encoders write it.
+export const URL_CREDENTIALS_RE = /(?:\\?\/){2}([^/\s?#]+)@/g;
+// The same userinfo in a percent-encoded URL (`https%3A%2F%2Fuser%3Apw%40host`), read up to the
+// last `%40` before the next encoded delimiter; a scan never passes the next `%2F`.
+export const ENCODED_URL_CREDENTIALS_RE = /%2F%2F((?:(?!%(?:2F|3F|23))[^/\s?#&"'<>,{}])+)%40/gi;
+// Where a match of `URL_CREDENTIALS_RE` has run out of its URL into the text after it: a quote that
+// closes a string (`"https://a.example","email":"b@c.example"`), or a `,` `{` `}` after a complete
+// host. A password may hold those characters, so on their own they do not end the userinfo.
+export const CLOSED_STRING_RE = /["'][,}\]);>]/;
+export const URL_DELIMITER_RE = /["',{}]/;
+export const COMPLETE_AUTHORITY_RE = /^(?:[\w-]+(?:\.[\w-]+)+|localhost|\[[\dA-Fa-f:.]+\])(?::\d{1,5})?$/;
 // A labeled path segment can carry credentials as well. Scan the URL path independently so
 // ordinary file paths and query values do not acquire the path's credential labels.
 // Consume the authority even without a path so successive candidates cannot rescan it.
