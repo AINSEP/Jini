@@ -36,11 +36,15 @@ it('marks a running check, and drops its result once the row was forgotten', asy
   expect(checks.apply('docs', 'connected')).toEqual({ status: 'connected' });
 });
 
-it('clears an earlier failure when the next check passes or cannot run', async () => {
+it('clears an earlier failure when the next check passes, and keeps one when it cannot run', async () => {
   const checks = createConnectionChecks();
   await checks.run('docs', failing({ kind: 'timeout' }));
   await checks.run('docs', async () => ({ ok: true, tools: [] }) as unknown as ExternalMcpProbeResult);
   expect(checks.apply('docs', 'connected')).toEqual({ status: 'connected' });
   await expect(checks.run('docs', async () => { throw new Error('no probe'); })).rejects.toThrow('no probe');
-  expect(checks.apply('docs', 'connected')).toEqual({ status: 'connected' });
+  expect(checks.apply('docs', 'connected')).toEqual({
+    status: 'error', reason: 'The connection check could not finish.', code: 'MCP_SERVER_UNREACHABLE' });
+  await checks.run('docs', failing({ kind: 'timeout' }));
+  await expect(checks.run('docs', async () => { throw new Error('no probe'); })).rejects.toThrow('no probe');
+  expect(checks.apply('docs', 'connected')).toMatchObject({ status: 'offline', code: 'MCP_TIMEOUT' });
 });

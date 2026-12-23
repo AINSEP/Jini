@@ -1,3 +1,55 @@
+## 0.7.48
+
+- Tag new pagination cursors for the list that issued them and reject cursors tagged for another list. Existing untagged cursors can still resume pagination during an upgrade.
+
+- Plainer admin screens. The authentication intro and provider tabs say what signing in looks like today instead of developer notes. The form editor's provider and spam-protection notes are plain, translated and spaced. The own-key form no longer shows a red error before a key has been entered. Cookie consent lists a repeated finding once, with each file it was found in. A form submission shows the answers first and keeps its schema hash under "Technical details".
+
+- Store the same markup that was checked.
+
+- Apply a content type lifecycle transition only while its expected version still matches.
+
+- Revalidate a taxonomy merge target during the merge and protect it against concurrent merges.
+
+- Return a content hash when reading or saving a theme file. Hosts can supply the file reader on save to reject changes to a newer or removed file. The theme file editor keeps conflicting drafts until the editor chooses to reload.
+
+- The editor's Embed menu now closes on Escape and on a click outside it.
+
+- Preserve leading newlines in preformatted form markup across reads and saves.
+
+- PDF reading no longer fails when one process also reads PDFs with `pdfjs-dist` (as the `@jini-ai/office` PDF adapter does). When `pdfjs-dist` is installed, the readers built on unpdf use it instead of unpdf's bundled copy. It is a new optional peer dependency. Rendering a page works with either engine. A host that passes unpdf's own canvas factory to that `pdfjs-dist` should leave it out, since the newer renderer asks it for a method it does not have.
+
+- Update HTML parsing and serialization to parse5 8.1.1.
+
+- Use the planned destination version when identifying a content publish command.
+
+- Use the stored menu markup as the sync baseline so normalization does not report a destination edit.
+
+- Allow a bundle to create previously published content again after permanent deletion.
+
+- Report a conflict when a destination version has changed since an ordinary content update was planned.
+
+- Base a published form's sync record on the final stored definition, including its updated status.
+
+- Purging a user now removes the frozen permission snapshot policies that belonged to that user's API keys. The Members screen can load members past the first page with "Load more". Finishing a newsletter send no longer overwrites a pause, and deprecating, reactivating or tombstoning a content type now reports a version conflict when another edit committed first.
+
+- The recent entries widget settings now match what the page shows: the default layout is named "List", Sort and Columns appear only when they have an effect, and a cleared "Max items" no longer blocks saving.
+
+- A failed save in the media providers tabs (`@jini-ai/ui` and `@jini-ai/admin`) now shows the reason after the label, and so does a failed load, scan or save in the project locations tab. Saving settings for a media provider that has no stored key is still refused, and the message now names the provider and says it needs a key.
+
+- The warning for an unknown embed type now carries one `[widgets]` label on the default console logger instead of two. A host that passes its own `report` receives the message without the label.
+
+- The Observability screen is now split by kind of work: Overview, Pages, Server requests, Database, AI, Outside services, Background jobs, and Errors and crashes. The timing tabs appear when the host passes `readSpeed`; they show count, failures, percentiles and the slowest run, each example can be opened into its steps, and time window, app version and chip filters apply across tabs. Errors and crashes lists how each launch ended. New server routes serve these reads. Hosts: `readSpeed` is a `TracePort`. A Clear button appears only when it has `clearTrace`; the clear route needs `system.write` and `clearTimings`. Use `hiddenTabs` to leave tabs out and `extraTabs` to add your own at any position. Queries now sits under Database, tool gaps under AI, recent errors under Errors and crashes, and the providers note under Overview; old `?tab=` links still open the right tab.
+
+- Taxonomy tools now tell the assistant why a change was refused (for example a term that was not found) instead of reporting an internal error. A term merge is refused when the target is not a live term of the same taxonomy. `buildMergeTermHooks` accepts an optional `transaction` so the merge's writes commit or roll back together; pass the taxonomy repository's `transaction` to turn this on.
+
+- Theme file saves with an expected hash require version checking. The editor sends a precondition when the host advertises support and can still save on hosts without version checking.
+
+- - A failed pause or delete on the webhooks tab now shows above the list instead of replacing the whole tab.
+  - The delivery log no longer says it lists every attempt; it shows the most recent ones.
+  - A Media widget item with no caption of its own now renders the library caption, as the editor's placeholder shows.
+
+- The widget region tools (`widgets_get_region`, `widgets_bind_region`, `widgets_set_region_placements`) accept a widget area's id as well as its region key. Binding with an existing area's id returns that area instead of creating a second one. Publishing a form now passes the version it compared to the form write service, so an edit made while the publish runs is reported as a conflict and kept. `contributeFormPublish` calls the host's `updateFormDefinition` and `setFormDefinitionStatus` with a second argument, `{ expectedVersion }`. Hosts must pass it on to the write service's options to get the check. `setFormDefinitionStatus` accepts `expectedVersion`.
+
 ## 0.7.47
 
 - A media file is no longer left half written when a write fails, for example on a full disk, and replacing a file can no longer destroy the old one. Backups skip the temporary files used while writing.
