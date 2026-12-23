@@ -5,8 +5,8 @@ store keeps the new records and answers the new reads. The server part opens the
 every 30 seconds and saves event-loop freezes over 500 ms; it installs no crash handler, so the app calls
 `fatal` from its own, and a computer waking from sleep may be saved as one long freeze. The routes serve the
 reader, clear it and accept browser measurements; they check no sign-in themselves. The older browser ingress
-and timing routes are marked deprecated. There is no exporter or page, and not every function named in the
-example below has been written.
+and timing routes are marked deprecated. The page is described under [The page](#the-page). There is no
+exporter, and not every function named in the example below has been written.
 
 The aim is that an app adds observability once, from `@jini-ai/diagnostics`, and picks its own tabs,
 time ranges, labels and extra panels.
@@ -27,6 +27,37 @@ passed in by the app. So this package may import `@jini-ai/core` and nothing els
 The browser entry belongs to the recording part. It is separate so that a server never loads it.
 React becomes an optional peer of `./observability/react` only, the way `kysely` already is for
 `./tool-audit/repo`. `./observability/node` stays as it is.
+
+## The page
+
+`ObservabilityPage` from `./observability/react`, styled by `./observability/react/styles.css` and themed by
+the `--jini-*` variables. Only `data` is needed; `createObservabilityClient` builds it over the routes, and
+`slots` replaces any of the plain translation, table, card and chart parts.
+
+| Tab id | Second row | Reads |
+|---|---|---|
+| `overview` | | counts, slowest operations and latest errors from the reads of the other tabs; shown when at least two of those areas have a read |
+| `pages` | | `readPagePaintTotals` |
+| `server`, `database`, `outside` | | `readTimings` |
+| `ai` | `models`, `tools`, `tokens` | `readAiTotals`, `readTimings` (tools) |
+| `jobs` | | `readJobTotals`, `readJobs` |
+| `errors` | `browser`, `server`, `crashes` | `readErrorGroups`, `readErrorOccurrences` (opens a group to its errors and stacks), `readCrashes` |
+| `resources` | `memory`, `freezes` | `readResourceSeries`, `readFreezes` |
+| `startup` | | `readStartupSteps` |
+
+- A tab, or one part of it, is left out when its read is absent. A failed read shows the server's text, code
+  and error id, with Retry.
+- A tab with a second row is addressed as `tab/sub`, such as `errors/crashes`. Keep it in the address with
+  `activeTab` and `onTabChange`, or start on one with `defaultTab`.
+- `tabs` picks and orders the tabs, `labels` renames them, `addedTabs` and `addedPanels` add the app's own,
+  and `hiddenPanels` leaves single parts out. `ranges`, `defaultRange` and `locale` set the time choices and
+  the number and time format.
+- With `readLaunches`, a version filter appears when more than one app version ran in the time range.
+- Typical is the median; Slow and Slowest 1% are the 95th and 99th percentile. With fewer than 20 samples
+  the page says there are too few to tell.
+- Not on the page yet: clearing recorded data (`clearTrace` and the `confirm` part are not used), server
+  logs, missing tools, export status, single AI runs, one trace's steps, and filters by agent, model,
+  operation name, process or job state.
 
 ## What moves
 
@@ -197,7 +228,7 @@ mountObservabilityRoutes({ host, reader: observability.reader });
 // Page
 <ObservabilityPage
   data={createObservabilityClient({ baseUrl: '/api/observability', fetch })}
-  slots={{ translate, Table: AppTable, Card: AppCard, Chart: AppChart, confirm: askFirst }}
+  slots={{ translate, Table: AppTable, Card: AppCard, Chart: AppChart }}
   tabs={['overview', 'ai', 'errors', 'jobs']}
   labels={{ ai: 'Assistant' }}
   ranges={[{ id: 'day', label: 'Last day', durationMs: 86_400_000 }]}

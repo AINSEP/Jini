@@ -32,6 +32,13 @@ for (const stream of ["stdout", "stderr"] as const) {
 }
 ```
 
+## Observability page
+
+`@jini-ai/diagnostics/observability/react` is a React page over the recorded data: import its
+`styles.css`, and pass `createObservabilityClient({ baseUrl, fetch })` as `data`. The tabs, options and what
+is not built yet are in
+[the module notes](https://github.com/AINSEP/Jini/blob/main/packages/diagnostics/docs/observability-module.md#the-page).
+
 ## Local log capture
 
 ```ts

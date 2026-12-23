@@ -2,7 +2,6 @@
  * Draft, see `./index.ts`. */
 import type { TraceClearResult } from '../observability.js';
 import type { ServerLogFilters, ServerLogsResult } from '../site/platform-server-logs.js';
-import type { ToolGapEntry } from '../site/daemon-tool-audit.js';
 import type { ObservabilityExportStatus } from './exporter.js';
 import type { ObservabilityUiSlots } from './slots.js';
 import type { ObservabilityReader } from './store.js';
@@ -12,12 +11,26 @@ export type ObservabilityTabId =
   | 'overview' | 'pages' | 'server' | 'database' | 'ai' | 'outside' | 'jobs' | 'errors'
   | 'resources' | 'startup';
 
+/** A call an assistant had no registered tool for, or did with a built-in one instead. Redacted:
+ * never tool output or file content. */
+export interface ObservabilityToolGap {
+  readonly type: 'tool_gap' | 'native_tool_used';
+  readonly id: string;
+  readonly at: string;
+  readonly runId: string;
+  readonly chatId: string;
+  readonly provider: string;
+  readonly toolUsed: string;
+  readonly summary: string;
+  readonly gapLine: string | null;
+}
+
 /** What the page reads, over HTTP or directly. Every read is optional: a tab whose reads are all
  * absent is left out, and a missing read inside a tab says "not recorded". */
 export interface ObservabilityPageData extends Partial<ObservabilityReader> {
   readonly clearTrace?: () => Promise<TraceClearResult>;
   readonly readServerLogs?: (filters?: ServerLogFilters) => Promise<ServerLogsResult>;
-  readonly readToolGaps?: () => Promise<readonly ToolGapEntry[]>;
+  readonly readToolGaps?: () => Promise<readonly ObservabilityToolGap[]>;
   readonly readExportStatus?: () => Promise<readonly ObservabilityExportStatus[]>;
 }
 
