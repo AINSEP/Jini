@@ -116,9 +116,8 @@ select.jini-input {
   cursor: pointer;
   /* A data-URL SVG cannot inherit the select's colour. Paint the strokes on the control
      so they can use the theme token and fall back to the select's foreground. */
-  --jini-select-chevron-color: var(--jini-theme-control-chevron-color, currentColor);
-  background-image: linear-gradient(45deg, transparent 39%, var(--jini-select-chevron-color) 40% 60%, transparent 61%),
-                    linear-gradient(135deg, transparent 39%, var(--jini-select-chevron-color) 40% 60%, transparent 61%);
+  background-image: linear-gradient(45deg, transparent 39%, var(--jini-theme-control-chevron-color, currentColor) 40% 60%, transparent 61%),
+                    linear-gradient(135deg, transparent 39%, var(--jini-theme-control-chevron-color, currentColor) 40% 60%, transparent 61%);
   background-repeat: no-repeat;
   background-position: right calc(0.7rem + 5px) center, right 0.7rem center;
   background-size: 5px 5px;
