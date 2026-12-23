@@ -196,4 +196,15 @@ describe('ObservabilityPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Back to errors' }));
     expect(screen.queryByText(/at save/)).toBeNull();
   });
+
+  it('asks every read for the picked version, offering the versions that ran in the time range', async () => {
+    const launch = (appVersion: string | null) => ({ appVersion }) as never;
+    const readLaunches = async () => ({ launches: [launch('2.0.0'), launch('1.0.0'), launch('2.0.0'), launch(null)], truncated: false });
+    const readCrashes = vi.fn(answer([]));
+    render(<ObservabilityPage data={{ readLaunches, readCrashes }} activeTab="errors/crashes" />);
+    const select = await screen.findByRole('combobox', { name: 'Version' });
+    expect([...select.querySelectorAll('option')].map(option => option.textContent)).toEqual(['All versions', '2.0.0', '1.0.0']);
+    fireEvent.change(select, { target: { value: '1.0.0' } });
+    await waitFor(() => expect(readCrashes).toHaveBeenLastCalledWith(expect.objectContaining({ appVersion: '1.0.0' })));
+  });
 });

@@ -6,6 +6,7 @@ import { LocaleContext, TranslateContext, pageSlots } from './kit.js';
 import { DEFAULT_RANGES, openTarget, resolveTabs, scopeOf } from './model.js';
 import { moduleTabs } from './panels.js';
 import { TabRow } from './tabs.js';
+import { useVersions, VersionFailure, VersionSelect } from './version-filter.js';
 
 export type ObservabilityPageProps = Omit<ObservabilityPageOptions<ReactNode>, 'slots'> & {
   /** Any of the host's own parts; the rest are the package's plain ones. */
@@ -22,18 +23,22 @@ function useAddress({ activeTab, defaultTab, onTabChange }: ObservabilityPagePro
   return [activeTab ?? own, open] as const;
 }
 
-/** The time asked about. Refresh takes "now" again, so every read is asked again. */
-function useScope({ ranges = DEFAULT_RANGES, defaultRange = '24h' }: ObservabilityPageProps) {
+/** The time and version asked about. Refresh takes "now" again, so every read is asked again. */
+function useScope({ data, ranges = DEFAULT_RANGES, defaultRange = '24h' }: ObservabilityPageProps) {
   const [rangeId, setRangeId] = useState(defaultRange);
   const [refreshes, setRefreshes] = useState(0);
   // `ranges` is left out: a host that builds it on every render would ask again without end.
-  const scope = useMemo(() => scopeOf({ ranges, rangeId, now: Date.now() }), [rangeId, refreshes]);
-  return { ranges, scope, setRangeId, refresh: () => setRefreshes(count => count + 1) };
+  const time = useMemo(() => scopeOf({ ranges, rangeId, now: Date.now() }), [rangeId, refreshes]);
+  const versions = useVersions({ data, since: time.since, asked: `${rangeId} ${refreshes}` });
+  const { picked } = versions;
+  const scope = useMemo(() => (picked === undefined ? time : { ...time, appVersion: picked }), [time, picked]);
+  return { ranges, scope, versions, setRangeId, refresh: () => setRefreshes(count => count + 1) };
 }
 
 function RangeControls({ time, translate }: { time: ReturnType<typeof useScope>; translate: (key: string) => string }) {
   return (
     <div className="jini-obs-controls">
+      <VersionSelect versions={time.versions} translate={translate} />
       <select aria-label={translate('Time range')} value={time.scope.rangeId} onChange={event => time.setRangeId(event.target.value)}>
         {time.ranges.map(range => <option key={range.id} value={range.id}>{translate(range.label)}</option>)}
       </select>
@@ -68,6 +73,7 @@ export function ObservabilityPage(props: ObservabilityPageProps) {
           <TabRow second items={tab.panels.map(entry => ({ id: entry.id, label: entry.title ?? entry.id }))} selected={panel.id}
             label={tab.label} idPrefix={`${ids}-part`} panelId={panelId} onSelect={id => openTab(`${tab.id}/${id}`)} />
         ) : null}
+        <VersionFailure versions={time.versions} translate={translate} />
         <div role="tabpanel" id={panelId} aria-labelledby={split ? `${ids}-part-${panel.id}` : `${ids}-tab-${tab.id}`} className="jini-obs-panel">
           {shown.map(entry => <entry.Panel key={`${tab.id}/${entry.id}`} {...context} />)}
         </div>
