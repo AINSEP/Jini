@@ -1,6 +1,6 @@
 import type { IRouter } from "express";
 
-import type { formatErrorForLog } from "@jini-ai/core";
+import type { formatErrorForLog, ToolRegistration } from "@jini-ai/core";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { Clock, HttpClientPort, IdGenerator } from "@jini-ai/core/primitives";
@@ -11,6 +11,7 @@ import type { CommerceServer } from "../catalog/index.js";
 import type { commerceStorefrontFor } from "../catalog/sql/repo.js";
 import type { CommerceWorkerOptional, PaymentProviderConfigReader, WebhookReceiver, createKernelProviderRegistry } from "../payments/kernel.js";
 import type { PaymentsMigrationRunner } from "../payments/ledger/sql/migrations/index.js";
+import type { CommerceToolPorts } from "./tools.js";
 import type { CommerceHostScope } from "./worker.js";
 
 /** Everything the store takes from the application it is mounted in. */
@@ -56,6 +57,8 @@ export interface CommerceRuntime {
   pay: CommerceServer["pay"];
   readOrder: CommerceServer["readOrder"];
   activate: CommerceServer["activate"];
+  /** The operator's view: admission plus the orders that need a person. */
+  status(): Promise<CommerceStorefrontStatus & { needsAttention?: string[] }>;
   storefrontStatus(): Promise<CommerceStorefrontStatus>;
   checkoutOrigin(): Promise<string | null>;
   resolveReceiver(): WebhookReceiver | null;
@@ -73,6 +76,7 @@ export interface CommerceCatalogReader {
 export interface CommerceModule {
   runtime: CommerceRuntime;
   catalog: CommerceCatalogReader;
+  toolRegistrations(required: CommerceToolPorts): ToolRegistration[];
   /** Mount before any body parser: providers sign the bytes they sent. */
   registerWebhooks(router: IRouter, optional?: { prefix?: string }): void;
   /** Waits for a running settlement pass. Safe to call twice. */

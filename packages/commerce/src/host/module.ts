@@ -1,11 +1,13 @@
 import { formatErrorForLog } from "@jini-ai/core";
 
 import { registerPaymentsWebhookRoute } from "../http/payments-webhook.js";
+import { createPaymentsOperator } from "../payments/kernel.js";
 import { createCommerceBinding, type CommerceBindings } from "./binding.js";
 import { createCommerceCatalogReader } from "./catalog-reader.js";
 import { createCommerceParts, type CommerceParts } from "./parts.js";
 import { createCommerceRuntime } from "./runtime.js";
 import { createSettlement } from "./settlement.js";
+import { createCommerceToolRegistrations } from "./tools.js";
 import type { CommerceModule, CommerceModuleHost, CommerceModuleOptional } from "./types.js";
 import { createCommerceHostWorker } from "./worker.js";
 
@@ -68,6 +70,7 @@ export function createCommerceModule(host: CommerceModuleHost, optional: Commerc
   const runtime = createCommerceRuntime({ parts, bindings, kick });
   return {
     runtime,
+    toolRegistrations: createCommerceToolRegistrations({ parts, runtime, operator: createPaymentsOperator(bindings.payments.sharedDeps, { alerts: bindings.payments.alerts }) }),
     catalog: createCommerceCatalogReader({ parts, bindings }, optional),
     registerWebhooks: (router, options = {}) => {
       registerPaymentsWebhookRoute({ app: router, deps: { resolveReceiver: runtime.resolveReceiver } }, { prefix: options.prefix ?? "/api" });

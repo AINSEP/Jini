@@ -6,3 +6,4 @@ export type {
   CommerceCatalogReader, CommerceModule, CommerceModuleHost, CommerceModuleOptional,
   CommerceReadiness, CommerceRuntime, CommerceStorefrontStatus,
 } from "./types.js";
+export { commerceToolContribution, describeResolutionApproval, type CommerceToolPorts } from "./tools.js";
