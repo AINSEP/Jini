@@ -1,7 +1,10 @@
 /** C1 packed consumers: plain Node resolution in disposable isolated installs, never bundler erasure. */
 import { parseNpmPackJson } from '../../../../../scripts/lib/npm-pack-json.js';
-import { execFileSync, spawnSync } from 'node:child_process';
-import { constants, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { execFile, spawnSync } from 'node:child_process';
+import { rm } from 'node:fs/promises';
+import { setImmediate } from 'node:timers/promises';
+import { promisify } from 'node:util';
+import { constants, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 import { createRequire, isBuiltin } from 'node:module';
@@ -32,14 +35,19 @@ function run(dir:string,source:string){return spawnSync(process.execPath,['--inp
 // clone can share storage, but installing a driver must affect only its own consumer.
 function cloneInstall(source: string, destination: string) {
  cpSync(source, destination, { recursive: true, mode: constants.COPYFILE_FICLONE });
+ // Yield once per install so the worker can report progress without an async hop per file.
+ return setImmediate();
 }
 
 function registerPackedConsumers() {
 let root:string;
 let dirs:Record<string,string>;
-beforeAll(()=>{
+beforeAll(async () => {
  root=mkdtempSync(join(tmpdir(),'chat-packed-'));
- const pack=parseNpmPackJson({ stdout: execFileSync('npm',['pack','--offline','--ignore-scripts','--json','--cache',join(root,'npm-cache'),'--pack-destination',root],{cwd:packageRoot,encoding:'utf8'}) }).filename;
+ // Allow the test worker to deliver progress updates while the package and trees are copied.
+ const execute = promisify(execFile);
+ const { stdout } = await execute('npm',['pack','--offline','--ignore-scripts','--json','--cache',join(root,'npm-cache'),'--pack-destination',root],{cwd:packageRoot,encoding:'utf8'});
+ const pack = parseNpmPackJson({ stdout }).filename;
  const store = join(root, 'store');
  const neutral = join(root, 'neutral');
  const sqlite = join(root, 'sqlite');
@@ -47,22 +55,22 @@ beforeAll(()=>{
  const dest = join(store, 'node_modules/@jini-ai/chat');
  mkdirSync(dest, { recursive: true });
  writeFileSync(join(store, 'package.json'), JSON.stringify({ type: 'module' }));
- execFileSync('tar', ['-xzf', join(root, pack), '-C', dest, '--strip-components', '1']);
+ await execute('tar', ['-xzf', join(root, pack), '-C', dest, '--strip-components', '1']);
  // The neutral store's declarations import core's list-page types, so every entry needs core.
  copyPackage('@jini-ai/core', join(packageRoot, '../core'), store);
 
  // Keep the store peer-free. Both core and SQL redact via diagnostics and need its tokenizer.
- cloneInstall(store, neutral);
+ await cloneInstall(store, neutral);
  copyRuntimeTree('@jini-ai/diagnostics', join(packageRoot, '../diagnostics'), neutral);
  // Only the core activity projection needs protocol and its dependencies. Fork SQL first.
- cloneInstall(neutral, sqlite);
+ await cloneInstall(neutral, sqlite);
  copyRuntimeTree('@jini-ai/protocol', join(packageRoot, '../protocol'), neutral);
  copyPackage('@jini-ai/db', dbRoot, sqlite);
  copyPackage('kysely', join(dbRoot, 'node_modules/kysely'), sqlite);
- cloneInstall(sqlite, dirs.pglite!);
- cloneInstall(sqlite, dirs.postgres!);
-},120_000);
-afterAll(()=>{if(root)rmSync(root,{recursive:true,force:true});});
+ await cloneInstall(sqlite, dirs.pglite!);
+ await cloneInstall(sqlite, dirs.postgres!);
+}, 120_000);
+afterAll(async () => { if (root) await rm(root, { recursive: true, force: true }); });
 it('neutral store loads without any optional peer installed',()=>{
  const result=run(dirs.store!,`const {ChatStoreError}=await import('@jini-ai/chat/store');const error=new ChatStoreError({code:'conflict'});console.log(JSON.stringify([error.name,error.code]));`);
  expect(result.stderr).toBe('');expect(result.status).toBe(0);expect(JSON.parse(result.stdout)).toEqual(['ChatStoreError','conflict']);
