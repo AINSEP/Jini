@@ -3,10 +3,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const release = vi.hoisted(() => ({ check: vi.fn(), registry: vi.fn(), registryView: vi.fn() }));
+const release = vi.hoisted(() => ({ check: vi.fn(), pack: vi.fn(), registry: vi.fn(), registryView: vi.fn() }));
 vi.mock('node:child_process', async importOriginal => ({
   ...await importOriginal<typeof import('node:child_process')>(),
   spawnSync: release.registryView,
+  execFileSync: release.pack,
 }));
 vi.mock('../check-plugin-packages.js', () => ({ checkPluginReleaseConsistency: release.check }));
 vi.mock('../lib/pack-jini-packages.js', async importOriginal => ({
@@ -26,6 +27,7 @@ beforeEach(() => {
   release.check.mockReset().mockResolvedValue(undefined);
   release.registry.mockReset().mockReturnValue(new Map());
   release.registryView.mockReset();
+  release.pack.mockReset().mockImplementation(() => { throw new Error('Reached packing'); });
 });
 afterEach(() => {
   process.argv = argv;
@@ -91,29 +93,41 @@ it.each(['publish', 'plan'])('refuses undocumented removals from stable latest b
   expect(release.check).not.toHaveBeenCalled();
 });
 
-it.each(['publish', 'plan'])('stops on a required dependency npm has never seen: %s', async mode => {
+it.each(['publish', 'plan'])('names every never-published requirement until npm has them: %s', async mode => {
   if (mode === 'plan') process.argv.push('--plan');
-  const name = '@jini-ai/fixture';
-  const newcomer = '@jini-ai/newcomer';
-  const optional = '@jini-ai/optional-newcomer';
+  const [first, second, newcomer, base, optional] = ['first', 'second', 'newcomer', 'newcomer-base', 'optional-newcomer']
+    .map(short => `@jini-ai/${short}`) as [string, string, string, string, string];
+  const entry = (name: string, extra: object = {}) => [name, { dir: scratch, pkg: { name, version: '0.7.10', ...extra } }] as const;
   release.registry.mockReturnValue(new Map([
-    [name, { dir: scratch, pkg: { name, version: '0.7.10', dependencies: { [newcomer]: 'workspace:^' },
-      peerDependencies: { [optional]: '^0.7.0' }, peerDependenciesMeta: { [optional]: { optional: true } } } }],
-    [newcomer, { dir: scratch, pkg: { name: newcomer, version: '0.7.10' } }],
-    [optional, { dir: scratch, pkg: { name: optional, version: '0.7.10' } }],
+    entry(first, { dependencies: { [newcomer]: 'workspace:^' }, peerDependencies: { [optional]: '^0.7.0' },
+      peerDependenciesMeta: { [optional]: { optional: true } } }),
+    entry(second, { peerDependencies: { [newcomer]: '^0.7.0' } }),
+    entry(newcomer, { dependencies: { [base]: 'workspace:^' } }),
+    entry(base),
+    entry(optional),
   ]));
-  release.registryView.mockImplementation((_command, args: string[]) => args[1]!.startsWith(`${name}@`)
+  const onNpm = new Set([first, second]);
+  release.registryView.mockImplementation((_command, args: string[]) => onNpm.has(args[1]!.slice(0, args[1]!.lastIndexOf('@')))
     ? { status: 0, stdout: JSON.stringify({ version: '0.7.8', versions: ['0.7.8'] }) }
     : { status: 1, stderr: 'npm error code E404' });
-  const line = `${name} depends on ${newcomer}, which has never been published`;
+  const lines = [`${newcomer} has never been published; needed by ${first}, ${second}`,
+    `${base} has never been published; needed by ${newcomer}`];
 
   if (mode === 'plan') await main();
-  else await expect(main()).rejects.toThrow(line);
+  else await expect(main()).rejects.toThrow(lines.join('\n'));
 
-  const written = readFileSync(summary, 'utf8');
-  expect(written).toContain(mode === 'plan' ? `would stop before any upload: ${line}` : 'stopped before completion');
-  expect(written).not.toContain(`depends on ${optional}`);
-  expect(release.check).not.toHaveBeenCalled();
+  const blocked = readFileSync(summary, 'utf8');
+  expect(blocked).toContain(mode === 'plan' ? `would stop before any upload: ${lines[1]}` : 'stopped before completion');
+  expect(blocked).not.toContain(`${optional} has never been published; needed`);
+  expect(release.pack).not.toHaveBeenCalled();
+
+  // Publishing by hand changes only what npm answers; the same command then gets past the check.
+  onNpm.add(newcomer).add(base);
+  rmSync(summary);
+  if (mode === 'plan') await main();
+  else await expect(main()).rejects.toThrow('Reached packing');
+
+  expect(readFileSync(summary, 'utf8')).not.toContain('would stop before any upload');
 });
 
 it('includes the error name, message and stack in the release log', () => {

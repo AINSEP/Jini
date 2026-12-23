@@ -6,7 +6,8 @@
  * version on npm are skipped, so re-running after a partial failure is safe. A package that has
  * never been published is skipped with a warning too: it has no npm settings page yet, so no
  * trusted publisher, and this workflow cannot authenticate for it. If a pending package requires one
- * of those (a dependency or a non-optional peer), the run stops before any upload.
+ * of those (a dependency or a non-optional peer), the run stops before any upload and names them all.
+ * npm is asked on every run, so after they are published by hand a plain rerun continues.
  *
  * Each package is `pnpm pack`ed (which rewrites `workspace:*` to real versions), the tarball is
  * checked for a leftover `workspace:` range, `.map` files and compiled tests, and then `npm publish <tarball>
@@ -162,9 +163,10 @@ function requiredDependencies(pkg: JiniPackageEntry['pkg']): string[] {
   return Object.keys({ ...pkg.dependencies, ...peers }).filter(name => pkg.dependencies?.[name] !== undefined || !meta[name]?.optional);
 }
 
-/** A package that requires one npm has never seen cannot be installed. `--only` can leave that
- * dependency out of the states already read, so it is looked up then.
- * @returns One line per pending package and never-published dependency. */
+/** A package that requires one npm has never seen cannot be installed. Never-published packages'
+ * own requirements are followed too, so one run names everything to publish by hand. `--only` can
+ * leave a dependency out of the states already read; it is looked up then.
+ * @returns One line per never-published package, naming the packages that need it. */
 function unpublishedDependencies({ registry, pending, states, changesets }: {
   registry: ReadonlyMap<string, JiniPackageEntry>; pending: readonly string[];
   states: Map<string, NpmState>; changesets: readonly string[];
@@ -174,9 +176,22 @@ function unpublishedDependencies({ registry, pending, states, changesets }: {
     states.set(name, state);
     return state;
   };
-  return pending.flatMap(name => requiredDependencies(registry.get(name)!.pkg)
-    .filter(dependency => registry.has(dependency) && stateOf(dependency) === 'never-published')
-    .map(dependency => `${name} depends on ${dependency}, which has never been published`));
+  const neededBy = new Map<string, string[]>();
+  const dependents = [...pending];
+  // The loop also visits the never-published packages appended while it runs.
+  for (const name of dependents) {
+    for (const dependency of requiredDependencies(registry.get(name)!.pkg)) {
+      if (!registry.has(dependency) || stateOf(dependency) !== 'never-published') continue;
+      const needers = neededBy.get(dependency);
+      if (needers) {
+        needers.push(name);
+        continue;
+      }
+      neededBy.set(dependency, [name]);
+      dependents.push(dependency);
+    }
+  }
+  return [...neededBy].map(([dependency, needers]) => `${dependency} has never been published; needed by ${needers.join(', ')}`);
 }
 
 /** @returns Summary rows for a read-only plan, including what would stop the real run. */
@@ -236,7 +251,7 @@ export async function main(): Promise<void> {
       rows.push(...planRows({ registry, pending, blocked }));
       return;
     }
-    if (blocked.length > 0) throw new Error(`Nothing was published; publish each new package by hand first:\n${blocked.join('\n')}`);
+    if (blocked.length > 0) throw new Error(`Nothing was published; publish these by hand first, then run again:\n${blocked.join('\n')}`);
     const tarballs = await preparePluginRelease({ repoRoot, registry, pending });
     for (const name of pending) {
       const tarball = tarballs.get(name)!;
