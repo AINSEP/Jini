@@ -48,10 +48,12 @@ export interface RepoWriteContext<Row, Ports, P> {
 
 /** What `write` may return. `version` is the row's version after the write (the change set's revert
  *  guard when `undo` is set); other fields pass through on `apply()`'s result (media's `blobWritten`). */
-export interface RepoWriteResult {
+export interface RepoWriteResult<Row = unknown> {
   readonly changeSetId?: string;
   readonly version?: number;
   readonly storedHash?: string;
+  /** The exact row written when its transferred state can differ after normalization. */
+  readonly storedRow?: Row;
   readonly [extra: string]: unknown;
 }
 
@@ -116,7 +118,7 @@ export interface RepoPublishTypeConfig<Row, Ports, P> {
 
   /** The one write. Throws domain errors, which `errors` maps. Without `undo`, a returned
    *  `changeSetId` is the report's (else the packed id); with `undo`, the gateway's id wins. */
-  readonly write: (ctx: RepoWriteContext<Row, Ports, P>, optional?: {}) => Promise<RepoWriteResult | void>;
+  readonly write: (ctx: RepoWriteContext<Row, Ports, P>, optional?: {}) => Promise<RepoWriteResult<Row> | void>;
   /** When set, `write` runs inside `executeCommand` (inverse = the prior row; rollback = `restore`
    *  or, for a create, `remove`). When unset, the domain write keeps its own revision (redirect, menu). */
   readonly undo?: {
@@ -372,7 +374,9 @@ async function writeRepoRow<Row, Ports, P>(
   const mismatch = versionMismatch({ expectedVersion: input.expectedVersion, found: existing ? env.versionOf({ row: existing }) : null });
   if (mismatch) throw env.conflict({ id: input.entity.id, detail: mismatch });
   try {
-    return (await env.config.write(repoWriteContext({ run, existing }))) ?? {};
+    const { storedRow, ...written } = (await env.config.write(repoWriteContext({ run, existing }))) ?? {};
+    // Use the same field projection as pack and inspect so the baseline agrees with future reads.
+    return storedRow === undefined ? written : { ...written, storedHash: env.hashOf({ row: storedRow }) };
   } catch (err) {
     throw env.toRowError({ err, id: input.entity.id });
   }
