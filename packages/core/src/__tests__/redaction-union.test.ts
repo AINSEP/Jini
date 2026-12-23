@@ -102,6 +102,7 @@ describe('redaction union', () => {
       'See (https://example.com/release(v2),stable/token/[REDACTED:url_credentials]).'],
     ['https://example.com/token/part(a),/file?page=2',
       'https://example.com/token/[REDACTED:url_credentials]/file?page=2'],
+    ["'https://example.com/token/part'other'.", "'https://example.com/token/[REDACTED:url_credentials]'."],
     ['https://example.com/token/part(a),?page=2',
       'https://example.com/token/[REDACTED:url_credentials]?page=2'],
   ])('redacts full URL segments while retaining prose punctuation', (input, redacted) => {

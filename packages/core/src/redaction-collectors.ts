@@ -92,7 +92,8 @@ function collectUrlPathCredentials({ text, add }: SpanPass): void {
     if (!rawPath) continue;
     const end = match.index + match[0].length;
     const delimiter = text[end];
-    const path = delimiter === '?' || delimiter === '#' ? rawPath : withoutProseSuffix(rawPath);
+    const quoted = text[match.index - 1] === "'";
+    const path = delimiter === '?' || delimiter === '#' ? rawPath : withoutProseSuffix({ path: rawPath, quoted });
     const offset = end - rawPath.length;
     collectMatches({
       pass: { text: path, add: (start, end, category) => add(offset + start, offset + end, category) },
@@ -103,7 +104,7 @@ function collectUrlPathCredentials({ text, add }: SpanPass): void {
 }
 
 /** Keep interior punctuation and balanced path parentheses; peel off only a prose suffix. */
-function withoutProseSuffix(path: string): string {
+function withoutProseSuffix({ path, quoted }: { path: string; quoted: boolean }): string {
   let depth = 0;
   let lastPairedClose = -1;
   for (let index = 0; index < path.length; index++) {
@@ -113,8 +114,9 @@ function withoutProseSuffix(path: string): string {
       lastPairedClose = index;
     }
   }
+  const suffix = quoted ? /[),.;!']/ : /[),.;!]/;
   let end = path.length;
-  while (end > 0 && end - 1 !== lastPairedClose && /[),.;!]/.test(path[end - 1]!)) end--;
+  while (end > lastPairedClose + 1 && suffix.test(path[end - 1]!)) end--;
   return path.slice(0, end);
 }
 

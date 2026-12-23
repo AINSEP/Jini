@@ -227,7 +227,7 @@ export const URL_CREDENTIALS_RE = /\/\/([^/\s?#]+)@/g;
 // A labeled path segment can carry credentials as well. Scan the URL path independently so
 // ordinary file paths and query values do not acquire the path's credential labels.
 // Consume the authority even without a path so successive candidates cannot rescan it.
-export const HTTP_URL_PATH_RE = /https?:\/\/[^/\s?#<>"'(),]+(\/[^\s?#<>"']*)?/gi;
+export const HTTP_URL_PATH_RE = /https?:\/\/[^/\s?#<>"'(),]+(\/[^\s?#<>"]*)?/gi;
 export const URL_PATH_CREDENTIAL_RE = new RegExp(
   `/(?:${SECRET_LABELS}|token|signature|credential)[/=]([^/]+)`, 'gi',
 );
