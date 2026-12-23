@@ -1598,6 +1598,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `jini/langfuse` | Connect the Langfuse tracing provider | `@jini-ai/agent-plugins/langfuse` |
 | `jini/meilisearch` | Index public content for search (soon) | `@jini-ai/agent-plugins/meilisearch` |
 | `jini/netlify` | Preview and publish to Netlify (soon) | `@jini-ai/agent-plugins/netlify` |
+| `jini/observability` | Find out why an app is slow, failing or crashing from what it recorded | `@jini-ai/agent-plugins/observability` |
 | `jini/opentelemetry` | Export traces to an OpenTelemetry backend | `@jini-ai/agent-plugins/opentelemetry` |
 | `jini/operations` | Deploy, monitor and recover services | `@jini-ai/agent-plugins/operations` |
 | `jini/posthog` | Send product analytics to PostHog | `@jini-ai/agent-plugins/posthog` |

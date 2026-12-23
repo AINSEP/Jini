@@ -103,7 +103,7 @@ export const agentPluginPackages = defineAgentPluginPackages({ rows: [
   'ai-engineering', 'ainsep-browser', 'apply-to-jobs', 'calendar', 'calendly', 'charts-echarts', 'charts-recharts', 'cloudflare', 'commerce',
   'composio', 'computer-use', 'database', 'design-taste', 'diagrams', 'discord', 'email', 'expo-rn', 'ffmpeg-transcode', 'fly', 'formspree',
   'github', 'github-pages', 'gmail', 'google-forms', 'google-login', 'google-workspace', 'higgsfield-media', 'home-assistant', 'jev', 'kuinetic',
-  'langfuse', 'meetings', 'meilisearch', 'netlify', 'notion', 'office', 'opentelemetry', 'operations', 'posthog', 'railway', 'react', 'render',
+  'langfuse', 'meetings', 'meilisearch', 'netlify', 'notion', 'observability', 'office', 'opentelemetry', 'operations', 'posthog', 'railway', 'react', 'render',
   'resend', 's3-compatible', 'scheduler', 'security-guidance', 'sentry', 'shadcn-ui', 'shopify', 'signal', 'site-compliance', 'site-import', 'slack',
   'slide-design', 'software-engineering', 'spreadsheets', 'stripe', 'supabase', 'telegram', 'ui-ux-design', 'vercel', 'weather', 'web-search',
   'whatsapp', 'wordpress',

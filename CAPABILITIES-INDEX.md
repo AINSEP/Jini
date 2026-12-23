@@ -1007,6 +1007,8 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/meilisearch/*` | files under this path | universal | — |
 | `@jini-ai/agent-plugins/netlify` | asset | universal | — |
 | `@jini-ai/agent-plugins/netlify/*` | files under this path | universal | — |
+| `@jini-ai/agent-plugins/observability` | asset | universal | — |
+| `@jini-ai/agent-plugins/observability/*` | files under this path | universal | — |
 | `@jini-ai/agent-plugins/office` | asset | universal | — |
 | `@jini-ai/agent-plugins/office/*` | files under this path | universal | — |
 | `@jini-ai/agent-plugins/office/docs` | `default`, `createDocsPage` | universal | — |
@@ -1167,6 +1169,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/manifest` | Strict plugin/MCP manifest parsing and namespace metadata readers. |
 | `@jini-ai/agent-plugins/meilisearch` | Index public content for search (soon) |
 | `@jini-ai/agent-plugins/netlify` | Preview and publish to Netlify (soon) |
+| `@jini-ai/agent-plugins/observability` | Find out why an app is slow, failing or crashing from what it recorded |
 | `@jini-ai/agent-plugins/opentelemetry` | Export traces to an OpenTelemetry backend |
 | `@jini-ai/agent-plugins/operations` | Deploy, monitor and recover services |
 | `@jini-ai/agent-plugins/persistent-state` | Locked plugin-owned memory/data paths and Layout B migration; state survives uninstall by default. |
