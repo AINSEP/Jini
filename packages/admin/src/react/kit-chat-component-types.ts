@@ -100,7 +100,7 @@ export interface KitConversationListProps {
   onRename?: (id: string, title: string) => void | Promise<void>; onSearch?: (query: string) => Promise<KitConversationListItem[]>;
   confirmDelete?: (item: KitConversationListItem) => boolean | Promise<boolean>; createDisabled?: boolean; emptyState?: ReactNode;
   triggerLabel?: string; nativeTitle?: boolean;
-  /** Optional overrides for the switcher's list-view hooks. */
+  /** The switcher's own list-view hooks, forwarded untouched: the admin kit never calls them. Absent means the host component's defaults. */
   hooks?: KitConversationListHooks | undefined;
   /** Row ticking and pinning, when the host injects them (see `DockHeader`'s `conversationTools`). */
   selectable?: boolean; selectedIds?: readonly string[];
@@ -109,7 +109,7 @@ export interface KitConversationListProps {
   /** The host's actions over ticked rows, at the foot of the open list while `selectable` is on. */
   selectionActions?: ReactNode;
 }
-/** Optional list-view hooks accepted by the conversation switcher. */
+/** List-view hooks a host's conversation switcher understands, typed to match it; see {@link KitConversationListProps.hooks}. */
 export type KitConversationListHooks = {
   useT(): KitChatTranslator;
   useConversationListView(input: {
