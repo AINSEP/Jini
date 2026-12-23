@@ -52,6 +52,20 @@ it('restores only unsent text by conversation and never auto-flushes it, even af
   expect(storage.read({ conversationId: 'queue-a' })).toBeNull();
 });
 
+it('keeps a message submitted behind a host Stop held after a reload', async () => {
+  const storage = createBrowserChatQueueStorage({ prefix: 'stopped-reload' });
+  const first = open(storage);
+  first.transport.stopRun = () => new Promise<void>(() => {});
+  await first.send('start');
+  act(() => { void first.result.current.conversation.cancelAndWait().catch(() => {}); });
+  await first.send('after the stop');
+  first.unmount();
+
+  const next = open(storage);
+  expect(next.result.current.queuedMessages).toMatchObject([{ text: 'after the stop', restored: true }]);
+  expect(next.transport.calls).toHaveLength(0);
+});
+
 it.each([true, false])('continues sending from memory when storage fails (blocked read: %s)', async blocked => {
   const read = vi.fn(() => {
     if (blocked) throw new Error('blocked');

@@ -17,7 +17,7 @@ import type {
 } from '../types.js';
 import { queuedActionsDisabled, usePaneActions } from './chat-pane-actions.hooks.js';
 import { usePanePrompt } from './chat-pane-prompt.hooks.js';
-import { usePaneComposerState, usePaneControllers, usePaneQueue, usePaneState } from './chat-pane-state.hooks.js';
+import { useHostConversation, usePaneComposerState, usePaneControllers, usePaneQueue, usePaneState } from './chat-pane-state.hooks.js';
 import { useQueueStorageOwner } from './queue-storage.js';
 import { usePaneTurns } from './chat-pane-turns.hooks.js';
 import type { UseChatPaneWorkingDirectoryResult } from './useChatPaneWorkingDirectory.hooks.js';
@@ -187,6 +187,7 @@ export function useChatPane(required: UseChatPaneOptions, { useConversationHook 
   const actions = usePaneActions({ environment, prompt, turns });
   useQueuePersistence(environment);
   useTakeParkedQueue(environment);
+  const hostConversation = useHostConversation({ conversation: controllers.conversation, stopRequestedReplyRef: state.stopRequestedReplyRef });
   const { guard, activeUploadCount, attachmentError, typedAnswerNotice } = state;
   const { conversation, composer, selection, selectedAgent, readiness, workingDirectoryState } = controllers;
   const { activity, queuedInputs } = queue;
@@ -199,7 +200,7 @@ export function useChatPane(required: UseChatPaneOptions, { useConversationHook 
   return {
     secretRedacted: guard.secretRedacted,
     dismissSecretRedacted: guard.clearNotice,
-    conversation, composer, selection, selectedAgent, agents: options.agents, activity, readiness,
+    conversation: hostConversation, composer, selection, selectedAgent, agents: options.agents, activity, readiness,
     canSend: canSend && !queueActions.isReserved(),
     sendBlocker,
     isUploadingAttachments: activeUploadCount > 0,

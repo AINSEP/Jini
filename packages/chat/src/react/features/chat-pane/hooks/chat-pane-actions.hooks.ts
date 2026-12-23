@@ -125,6 +125,7 @@ function useQueuedFlushEffect({ options, state, controllers, composerState, queu
   const { sendBlocker } = composerState;
   const last = conversation.messages.findLast(message => message.role === 'assistant' && message.runStatus);
   const interrupted = interruptedReply(last);
+  const held = interrupted && !releasedByStop(last, queue.queuedInputs);
   // Upload-waiting sends can steer once the image arrives. Other queued turns wait for a fully
   // clear blocker. The click and the completion effect share the same synchronous reservation, taken
   // before awaiting so re-renders cannot send it twice. Only the completion effect may steer, and
@@ -162,7 +163,7 @@ function useQueuedFlushEffect({ options, state, controllers, composerState, queu
       queuedForLiveDeliveryRef.current = false;
       return;
     }
-    if (blocked || interrupted) return;
+    if (blocked || held) return;
     const target = queuedMidRunTarget({
       liveDelivery: queuedForLiveDeliveryRef.current,
       queuedInputs,
@@ -182,6 +183,12 @@ function useQueuedFlushEffect({ options, state, controllers, composerState, queu
 
 function interruptedReply(message: ChatMessage | undefined): message is ChatMessage {
   return message?.runStatus === 'failed' || message?.runStatus === 'canceled';
+}
+
+// A message submitted after the host asked to stop this reply was not waiting on its outcome. One
+// older row holds the whole queue, so nothing overtakes it.
+function releasedByStop(reply: ChatMessage, inputs: readonly QueuedChatInput[]) {
+  return reply.runStatus === 'canceled' && inputs.every(input => input.afterStopOf === reply.id);
 }
 
 function queueRecoveryActions({ options, blocked, sendBlocker, queueActions, queuedTurn, last, drain, conversation, state }:
