@@ -19,7 +19,7 @@ describe('probeConnectorAuth', () => {
   it('stops reading an event stream at its initialize result, as a server without sign-in', async () => {
     const reply = JSON.stringify({ jsonrpc: '2.0', id: 1, result: {
       protocolVersion: '2025-06-18', capabilities: {}, serverInfo: { name: 'docs', version: '1' } } });
-    // The body never ends; reading past the result would hang the check.
+    // The body never ends; reading it would hang the check, so the probe must stop at the result.
     const endless = new ReadableStream<Uint8Array>({
       start: controller => controller.enqueue(new TextEncoder().encode(`data: ${reply}\n\n`)),
       pull: () => new Promise(() => undefined),
