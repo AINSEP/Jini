@@ -191,6 +191,30 @@ describe('runGoogleToolTurn', () => {
     ]);
   });
 
+  it('reports the final usage snapshot once per request across tool rounds', async () => {
+    const reply = (input: number, finish: string) => sseBody(
+      usageChunk({ promptTokenCount: input, candidatesTokenCount: 1 }),
+      finish,
+      usageChunk({ promptTokenCount: input, candidatesTokenCount: 4 }),
+    );
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(okResponse(reply(10, functionCallCandidate('lookup', {}, 'call-1'))))
+      .mockResolvedValueOnce(okResponse(reply(20, textCandidate('Done', 'STOP'))));
+    const events: GoogleTurnEvent[] = [];
+    await runGoogleToolTurn({
+      apiKey: 'test-key', model: 'test-model', contents: baseContents,
+      onEvent: (event) => events.push(event),
+    }, {
+      fetchImpl,
+      dnsLookup: async () => [{ address: '8.8.8.8', family: 4 }],
+      executeTool: async () => ({ content: 'result' }),
+    });
+    expect(events.filter((event) => event.type === 'usage')).toEqual([
+      { type: 'usage', usage: { promptTokenCount: 10, candidatesTokenCount: 4, input_tokens: 10, output_tokens: 4 } },
+      { type: 'usage', usage: { promptTokenCount: 20, candidatesTokenCount: 4, input_tokens: 20, output_tokens: 4 } },
+    ]);
+  });
+
   it('merges caller-supplied extraHeaders verbatim (never a hardcoded product-identity header)', async () => {
     const fetchMock = vi.fn().mockResolvedValue(okResponse(sseBody(textCandidate('hi', 'STOP'))));
     vi.mocked(pinnedFetch).mockImplementation(fetchMock);

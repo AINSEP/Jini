@@ -303,8 +303,8 @@ export interface GoogleStreamState {
   usage: Record<string, unknown> | null;
 }
 
-/** Adds the shared `input_tokens`/`output_tokens` fields (the only ones the chat usage reducers read) to raw Gemini `usageMetadata` and emits usage. */
-export function applyGoogleUsage({ state, data, onEvent }: { state: GoogleStreamState; data: Record<string, unknown>; onEvent: (event: GoogleTurnEvent) => void }, _optional: Record<string, never> = {}): void {
+/** Adds the shared `input_tokens`/`output_tokens` fields (the only ones the chat usage reducers read) to raw Gemini `usageMetadata` and emits usage unless the request will emit the final snapshot. */
+export function applyGoogleUsage({ state, data, onEvent }: { state: GoogleStreamState; data: Record<string, unknown>; onEvent: (event: GoogleTurnEvent) => void }, { deferUsage = false }: { deferUsage?: boolean } = {}): void {
   if (!isRecord(data.usageMetadata)) return;
   const usage = data.usageMetadata;
   const candidateTokens = typeof usage.candidatesTokenCount === 'number' ? usage.candidatesTokenCount : undefined;
@@ -316,7 +316,7 @@ export function applyGoogleUsage({ state, data, onEvent }: { state: GoogleStream
     ...(typeof usage.promptTokenCount === 'number' ? { input_tokens: usage.promptTokenCount } : {}),
     ...(candidateTokens !== undefined || thoughtsTokens !== undefined ? { output_tokens: (candidateTokens ?? 0) + (thoughtsTokens ?? 0) } : {}),
   };
-  onEvent({ type: 'usage', usage: state.usage });
+  if (!deferUsage) onEvent({ type: 'usage', usage: state.usage });
 }
 
 /** The frame's first candidate, unnarrowed — `processGoogleFrame` distinguishes "no candidate at all" (checks `promptFeedback` for a blocked-prompt error) from "a candidate that isn't a record" (silently skipped), so this deliberately does not collapse both into one `null`. */
@@ -379,8 +379,8 @@ export type GoogleFrameOutcome = { readonly action: 'continue' } | { readonly ac
  * nesting-penalized top-level `if`s into one function call plus one outcome check — see
  * `runSingleGoogleRequest`'s loop below.
  */
-export function processGoogleFrame({ state, data, onEvent }: { state: GoogleStreamState; data: Record<string, unknown>; onEvent: (event: GoogleTurnEvent) => void }, _optional: Record<string, never> = {}): GoogleFrameOutcome {
-  applyGoogleUsage({ state: state, data: data, onEvent: onEvent });
+export function processGoogleFrame({ state, data, onEvent }: { state: GoogleStreamState; data: Record<string, unknown>; onEvent: (event: GoogleTurnEvent) => void }, { deferUsage = false }: { deferUsage?: boolean } = {}): GoogleFrameOutcome {
+  applyGoogleUsage({ state, data, onEvent }, { deferUsage });
 
   const rawCandidate = firstGoogleCandidate(data);
   if (!rawCandidate) {
@@ -509,20 +509,20 @@ async function runSingleGoogleRequest(
     usage: null,
   };
 
+  let earlyEnd: GoogleTurnEndReason | undefined;
   for await (const frame of decodeSseStream({ source: body })) {
-    // No re-check of an "ended" flag at the top of this loop: the only way this loop calls
-    // `emitEnd` is the `outcome.action === 'end'` branch below, immediately followed by
-    // `break` — same reachability proof as
-    // `anthropic-messages.ts#runSingleAnthropicRequest`.
     const data = parseSseJsonRecord({ raw: frame.data });
     // A malformed/empty keep-alive frame, or a non-object payload, carries nothing to process.
-    const outcome = data ? processGoogleFrame({ state: state, data: data, onEvent: onEvent }) : null;
+    const outcome = data ? processGoogleFrame({ state, data, onEvent }, { deferUsage: true }) : null;
     if (outcome?.action === 'end') {
-      emitEnd(outcome.reason);
+      earlyEnd = outcome.reason;
       break;
     }
   }
 
+  // Each stream reports running totals. Publish one snapshot per request, including tool rounds.
+  if (state.usage) onEvent({ type: 'usage', usage: state.usage });
+  if (earlyEnd) emitEnd(earlyEnd);
   return { finishReason: state.finishReason, toolCalls: state.toolCalls, text: state.fullText };
 }
 
