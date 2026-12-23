@@ -1,4 +1,4 @@
-import { useState, type ComponentType, type ReactNode } from 'react';
+import { useId, useState, type ComponentType, type ReactNode } from 'react';
 import { BindingPicker } from './binding-picker.js';
 import { resolveField, samePath, useSchemaForm, type ControlProps, type FieldProps, type FormContext } from './context.js';
 import { BooleanControl, ChoiceControl, JsonControl, NumberControl, TextControl } from './controls.js';
@@ -74,7 +74,8 @@ export function Field({ useSchemaFormHook = useSchemaForm, ...props }: FieldProp
   const { shape, root } = resolveField(context, props);
   const { offered, bound } = binding(context, props, shape);
   const kind = drawnKind({ field: props, shape });
-  const id = `${context.idPrefix}-${props.path.map(part => encodeURIComponent(part)).join('-')}`; // ids are space-separated in ARIA
+  // Field ids identify controls, even when distinct paths have the same display spelling.
+  const id = `${context.idPrefix}-${useId()}`;
   const problems = fieldProblems(context, { path: props.path, deep: kind === 'json', bound: bound !== null });
   const hint = typeof shape.schema['description'] === 'string' ? shape.schema['description'] : undefined;
   const described: Described = { id, kind, hint, problems };
