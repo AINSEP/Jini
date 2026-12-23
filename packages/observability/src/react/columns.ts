@@ -71,7 +71,7 @@ export function timingColumns({ translate }: ColumnContext, words: TimingWords):
 
 export const KIND_WORDS: ReadonlyMap<string, string> = new Map([
   ['http.request', 'Server request'], ['db.query', 'Database query'], ['http.outbound', 'Outside service'],
-  ['tool_call', 'Tool call'], ['turn', 'AI turn'], ['run', 'AI run'], ['agent.run', 'AI run'],
+  ['tool_call', 'Tool call'], ['turn', 'AI turn'], ['run', 'AI run'], ['agent.run', 'AI run'], ['startup', 'Start-up step'],
 ]);
 
 export function slowestColumns({ translate }: ColumnContext): readonly ColumnSpec<TraceTimingRow>[] {

@@ -59,6 +59,18 @@ notice tell processes apart, pass `processRole` to the store:
 `openStore: (required, options) => openDefaultLocalTrace(required, { ...options, processRole: 'main' })`.
 An app that exits without `close()`, including one restarted by killing it, gets a crash record.
 
+### AI run start-up steps
+
+To see in a run's trace what happened before its first model turn (spawning the agent, connecting its
+tools, waiting on the provider), give the agent executor this sink:
+
+```ts
+import { createStartupStepRecorder } from '@jini-ai/observability/server';
+
+const startupSpanSink = createStartupStepRecorder({ port: observability.recorder.observability, now: Date.now });
+createAgentExecutor({ lifecycle, runtime, hostEnv, agentRuntime }, { startupSpanSink });
+```
+
 ### Crash handler
 
 The module installs none. Call `fatal` from the app's own; it returns only when the crash is saved or has

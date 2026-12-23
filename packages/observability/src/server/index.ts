@@ -24,6 +24,7 @@ export {
   InvalidObservabilityInterval, type FreezeWatchOptions, type ProcessSamplingOptions, type ProcessWatchHost,
 } from './process-watch.js';
 export { InvalidObservabilityExportTarget } from './export/index.js';
+export { createStartupStepRecorder, type StartupStepRecorderOptions, type StartupStepRecorderRequired } from './startup-steps.js';
 
 export interface ObservabilityServerDependencies {
   readonly appName: string;

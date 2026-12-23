@@ -74,6 +74,9 @@ export interface FinishedOperation {
  failed: boolean;
  attributes?: OperationAttributes;
  traceparent?: string;
+ /** The trace to save it under when there is no `traceparent`, for work whose trace id is the app's
+  * own (a run's id). Optional to honor: a port that only understands `traceparent` ignores it. */
+ traceId?: string;
 }
 /** Which part of the app an error came from. */
 export type ErrorOrigin = 'server' | 'page' | 'window' | 'ai' | 'job' | 'outside' | (string & {});

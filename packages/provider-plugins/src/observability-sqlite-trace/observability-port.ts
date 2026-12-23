@@ -251,11 +251,11 @@ function slowQueryThreshold({ recordDbQueries }: { recordDbQueries: 'all' | 'fai
 function finishedRecording({ store, mint, keepDbQuery }: {
   store: SqliteTraceStore; mint: MintId; keepDbQuery: (required: Pick<FinishedOperation, 'failed' | 'durationMs'>) => boolean;
 }): NonNullable<ObservabilityPort['recordFinished']> {
-  return ({ kind, name, startedAt, durationMs, outcome, failed, attributes, traceparent }) => {
+  return ({ kind, name, startedAt, durationMs, outcome, failed, attributes, traceparent, traceId: ownTraceId }) => {
     if (kind === 'db.query' && !keepDbQuery({ failed, durationMs })) return;
     const parent = traceIdsFromTraceparent({ traceparent });
     const spanId = mintHex({ bytes: SPAN_ID_BYTES, mint });
-    const traceId = parent?.traceId ?? mintHex({ bytes: TRACE_ID_BYTES, mint });
+    const traceId = parent?.traceId ?? ownTraceId ?? mintHex({ bytes: TRACE_ID_BYTES, mint });
     // The time columns are strict integers; a monotonic clock reports fractions of a millisecond.
     const start = Math.round(startedAt);
     store.recordSpan({ spanId, traceId, parentSpanId: parent?.spanId ?? null, kind, name, startedAt: start, attributes });
