@@ -199,7 +199,7 @@ function useRestoreFlowState(
     port
       .computeRecoveryDisclosure({ restorePointId: point.id })
       .then((next) => { if (!cancelled) setDisclosure(next); })
-      .catch((e) => { if (!cancelled) setError(describeError({ e, fallback: t({ locale: locale, key: "Failed to compute the discarded-write-window disclosure" }) })); });
+      .catch((e) => { if (!cancelled) setError(describeError({ e, fallback: t({ locale: locale, key: "Couldn't work out what a restore would discard" }) })); });
     return () => { cancelled = true; };
   }, [point.id, port]);
   return {
