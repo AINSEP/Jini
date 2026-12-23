@@ -34,7 +34,7 @@ export interface UseResizableSplitPaneOptions {
   minSecondaryHeight?: number;
   /** localStorage key the last-committed size persists under. Omit to use a generic, package-neutral default key. */
   storageKey?: string;
-  /** Width (px) used before any persisted value is read, and as the Home-key target. Default 460. */
+  /** Width (px) used before any persisted value is read, and not as the Home-key target. Default 460. Home goes to `minWidth`. */
   defaultWidth?: number;
   /** Hard floor (px) the primary pane's width is clamped to. Default 345. */
   minWidth?: number;
@@ -44,7 +44,7 @@ export interface UseResizableSplitPaneOptions {
   handleWidth?: number;
   /** Minimum width (px) the secondary pane keeps; the primary pane's effective max shrinks to preserve it. Default 400. */
   minSecondaryWidth?: number;
-  /** Pixels moved per ArrowLeft/ArrowRight keypress on the handle (ArrowUp/ArrowDown on a vertical split). Default 16. */
+  /** Pixels moved per ArrowLeft/ArrowRight keypress on the handle. Default 16. A vertical split uses ArrowUp/ArrowDown. */
   keyboardStep?: number;
 }
 
@@ -76,7 +76,7 @@ export interface ResizableSplitPaneController {
   secondaryMinWidth: number;
   /** True while a pointer drag is in progress. */
   isResizing: boolean;
-  /** Attach to the split container element (the one whose grid-template-columns, or rows, this hook manages). */
+  /** Attach to the split container element (the one whose grid-template-columns this hook manages). A vertical split manages its rows. */
   containerRef: RefObject<HTMLDivElement | null>;
   /** Attach to the drag handle element's onPointerDown. */
   onHandlePointerDown: (event: ReactPointerEvent<HTMLElement>) => void;

@@ -126,10 +126,9 @@ export function discardCountLine({ locale, count, categoryLabelText, classNames 
   );
 }
 
-/** The baseline-unavailable warning no longer names the literal word "unknown" used in the count lines
- *  above, but it's translated as one static block rather than a flat key, keeping both mentions of
- *  "desconocido"/"unknown" in agreement with it: unknown counts still mean that restoring can
- *  discard changes. */
+/** The baseline-unavailable warning explains the literal word "unknown" used in the count lines
+ *  above, so it's translated as one static block rather than a flat key — keeping both mentions of
+ *  an uncertain count in agreement. Unknown counts still mean that restoring can discard changes. */
 const BASELINE_UNAVAILABLE_TEXT: Record<string, string> = {
   en: "Restoring may discard changes. We can’t tell how many.",
   es: "La restauración puede descartar cambios. No podemos determinar cuántos.",
