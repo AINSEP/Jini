@@ -109,7 +109,7 @@ describe("BrowserAgentSettingsPanel", () => {
     render(<BrowserAgentSettingsPanel locale="en" t={t} useBrowserAgentSettingsHook={useBound} />);
     const toggle = screen.getByRole("checkbox", { name: "Browser-agent access (WebMCP)" });
     expect(toggle).toBeChecked();
-    // The host stylesheet combines the switch row and its enabled state.
+    // The shared switch stylesheet draws the on state from `.jini-toggle-row.on`.
     expect(toggle).toHaveClass("jini-toggle-row", "on");
     expect(toggle).not.toHaveAttribute("data-agent-element");
     expect(screen.getByText(/this browser/)).toBeInTheDocument();
