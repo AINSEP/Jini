@@ -27,7 +27,9 @@ function fixture(describeApproval?: ToolApprovalDescriber) {
     descriptor: { id: 'update', description: 'Update records', inputSchema: { type: 'object',
       properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
     policy: { authorize: () => allowed ? 'allow' : 'deny' },
-    ...(describeApproval ? { describeApproval } : {}),
+    ...(describeApproval ? { describeApproval, normalizeInput: ({ input }) => ({
+      input: { name: String(input.name).trim() }, notes: [],
+    }) } : {}),
     handler: () => { throw new Error('The legacy handler must never receive a reversible command'); },
   });
   const registration = {
@@ -84,7 +86,7 @@ describe('durable tool commands', () => {
   });
 
   it('describes durable commands from the normalized input and shows only redacted input', async () => {
-    const input = { name: 'owner@example.test' };
+    const input = { name: ' owner@example.test ' };
     const described: unknown[] = [];
     const f = fixture(async ({ input: normalized }) => {
       described.push(structuredClone(normalized));
@@ -99,7 +101,7 @@ describe('durable tool commands', () => {
     expect(cards[0]?.presentation).toMatchObject({ summary: 'Update the selected record', facts: [
       { label: 'record', value: 'first (version 1)' }, { label: 'record', value: 'second (version 2)' },
     ] });
-    expect(input.name).toBe('owner@example.test');
+    expect(input.name).toBe(' owner@example.test ');
   });
 
   it('reads back a committed result after a lost reply without resolving or confirming again', async () => {

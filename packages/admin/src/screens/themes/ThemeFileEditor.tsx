@@ -64,7 +64,8 @@ function FileEditor({ endpoint, path, request, t }: FileProps) {
     try {
       const body = JSON.stringify({ path, content: draft, expectedHash: file.supportsExpectedHash ? file.hash : undefined });
       const saved = await request<{ hash?: string }>({ path: endpoint }, { init: { method: "PUT", body } });
-      setFile({ ...file, content: draft, ...saved });
+      const conditional = file.supportsExpectedHash ? { supportsExpectedHash: true as const } : {};
+      setFile({ content: draft, ...saved, ...conditional });
       setError(undefined);
     } catch (cause) {
       setError(saveError(cause));
