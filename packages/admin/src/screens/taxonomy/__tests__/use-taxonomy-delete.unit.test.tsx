@@ -97,6 +97,16 @@ describe("useTaxonomy delete term", () => {
     expect(hook.result.current.deleteTermBlocked).toBeNull();
   });
 
+  it("does not bring a blocked refusal back as a page banner on the next request", async () => {
+    const hook = await loaded({ blocked: ["c1"] });
+    act(() => hook.result.current.requestDeleteTerm(pick(hook, "c1")));
+    await act(async () => { await hook.result.current.confirmDeleteTerm(); });
+    await waitFor(() => expect(hook.result.current.deleteTermBlocked).not.toBeNull());
+    act(() => hook.result.current.requestDeleteTerm(pick(hook, "c2")));
+    await waitFor(() => expect(hook.result.current.deleteTermBlocked).toBeNull());
+    expect(hook.result.current.error).toBeNull();
+  });
+
   it("treats a 404 as already gone: clears the selection and re-reads the list", async () => {
     const hook = await loaded({ override: { trashTerm: vi.fn(async () => { throw new FakeApiError(404, "NOT_FOUND"); }) } });
     const reads = vi.mocked(hook.port.listTaxonomies).mock.calls.length;
