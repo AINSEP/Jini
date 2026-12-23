@@ -141,9 +141,11 @@ export function errorRecord(base: ExportedRecordBase, fields: ErrorFields): Expo
   const type = safeName(fields.type) ?? 'Error';
   const code = safeName(fields.code) ?? null;
   const operation = safeName(fields.operation) ?? 'operation';
+  // Hashed from what was thrown: two errors whose names may not leave are still two groups.
+  const identity = JSON.stringify([fields.type ?? type, fields.code ?? code, fields.operation ?? operation]);
   return {
     kind: 'error', at: base.at, appVersion: base.appVersion, role: base.role,
-    groupId: createHash('sha256').update(JSON.stringify([type, code, operation])).digest('hex').slice(0, 16),
+    groupId: createHash('sha256').update(identity).digest('hex').slice(0, 16),
     origin: safeName(fields.origin) ?? null, type, code,
     traceId: typeof fields.traceId === 'string' ? hexTraceId(fields.traceId) : null,
     message: fields.message, stack: fields.stack,

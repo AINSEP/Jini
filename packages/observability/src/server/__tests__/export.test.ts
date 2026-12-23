@@ -102,6 +102,19 @@ describe('export', () => {
     for (const piece of planted) expect(JSON.stringify(sent)).not.toContain(piece);
   });
 
+  it('keeps two errors apart when neither name may be sent', async () => {
+    const sent: ExportedRecord[] = [];
+    const subject = setup(async batch => { sent.push(...batch); });
+    for (const name of ['jane.roe@example.com', 'john.roe@example.com']) {
+      const error = Object.assign(new Error('down'), { name });
+      void subject.server.recorder.observability.reportError({ error, context: { operation: 'save' } });
+    }
+    await subject.server.close();
+    const groups = sent.map(record => (record.kind === 'error' ? [record.type, record.groupId] : []));
+    expect(groups.map(([type]) => type)).toEqual(['Error', 'Error']);
+    expect(new Set(groups.map(([, groupId]) => groupId)).size).toBe(2);
+  });
+
   it('saves and sends the masked message and stack when the app sets no store options', async () => {
     const sent: ExportedRecord[] = [];
     const subject = setup(async batch => { sent.push(...batch); });
