@@ -134,6 +134,7 @@ export interface UseChatPaneResult extends UseChatPaneWorkingDirectoryResult {
   /** Stops the current reply, then sends only this unsent local input. */
   sendQueuedMessageNow: (input: { id: string }, options?: {}) => Promise<void>;
   queuedMessageBusyId: string | null;
+  queuedBatchPaused?: boolean;
   queuedMessageError: Error | null;
   queuedMessageActionsDisabled: boolean;
   /** Drops only the named queued message. */
@@ -204,6 +205,7 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     queuedMessages: visibleQueue.filter(input => input.liveMessageId === undefined),
     sendQueuedMessageNow: queueActions.sendNow,
     queuedMessageBusyId: queueActions.busyId,
+    queuedBatchPaused: queueActions.isBatchPaused(),
     queuedMessageError: queueActions.error,
     queuedMessageActionsDisabled: options.disabled === true || queuedActionsDisabled({ sendBlocker, activeUploadCount, attachmentError, queueActions }),
     typedAnswerNotice,

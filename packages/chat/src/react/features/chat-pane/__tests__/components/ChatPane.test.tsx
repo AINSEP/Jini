@@ -1583,6 +1583,19 @@ describe('ChatPane per-message queue', () => {
     expect(screen.getByTestId('composer-attachment-tray')).toHaveTextContent('footer.png');
   });
 
+  it('retries a refused queued batch from the error banner without sending the draft', async () => {
+    const { transport } = await queueOwnerMessages({});
+    const start = transport.startRun;
+    transport.startRun = vi.fn<typeof start>().mockRejectedValueOnce(new Error('Batch refused')).mockImplementation(start);
+    act(() => transport.fail(new Error('Interrupted')));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'unfinished draft' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Continue queue' }));
+    const banner = (await screen.findByText(/Batch refused/)).closest('[role="alert"]')!;
+    await userEvent.click(within(banner as HTMLElement).getByRole('button', { name: 'Retry' }));
+    expect(transport.calls.at(-1)?.input.history.at(-1)?.content).toBe('were you stuck?\n\nadd the footer icons');
+    expect(screen.getByRole('textbox')).toHaveValue('unfinished draft');
+  });
+
   it('restores the original partial reply and reports a refused retry separately', async () => {
     const transport = createFakeChatTransport();
     transport.startRun = vi.fn<typeof transport.startRun>().mockRejectedValue(new Error('Replacement unavailable'));

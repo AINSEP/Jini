@@ -77,6 +77,7 @@ function useRetryAndNewMessage({ state, controllers, composerState, send, queueA
   const { latestComposerRef, sendBlocker } = composerState;
   const { refusedSendRef, startingPromptRef, deliveringTypedAnswerRef, submittedComposerRef, setTypedAnswerNotice, guard } = state;
   const retrySend = useCallback(async () => {
+    if (queueActions.isBatchPaused()) return;
     const refused = refusedSendRef.current;
     if (refused === null || latestComposerRef.current.draft === refused.draft) {
       await send();
@@ -134,7 +135,8 @@ function useQueuedFlushEffect({ options, state, controllers, composerState, queu
       continueAfterAssistantId: recovery && interrupted ? last.id : undefined,
       restoreToDraft: !recovery && !options.queueStorage,
     });
-    void settled.then(() => release(), (error: unknown) => release({ error, pause: !recovery }));
+    // Both an automatic refusal and a refused Continue leave the batch held.
+    void settled.then(() => release(), (error: unknown) => release({ error, pause: true }));
   };
   const blocked = uploadsBlockFlush({ activeUploadCount, attachmentError });
   useEffect(() => {
