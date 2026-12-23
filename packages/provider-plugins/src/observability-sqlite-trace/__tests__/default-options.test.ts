@@ -34,6 +34,8 @@ it('hands store failures to onFailure and contains a throwing reporter', () => {
     const error = new Error('write failed: SQLITE_FULL');
     expect(() => { failures({ error } as never); failures({ error } as never); }).not.toThrow();
     expect(onFailure.mock.calls).toEqual([[{ error }], [{ error }]]);
+    // Every failure reaches the host; the console hears of it once.
+    expect(warn.mock.calls).toEqual([['OBSERVABILITY_SQLITE_UNAVAILABLE: write failed: SQLITE_FULL']]);
   } finally { warn.mockRestore(); }
 });
 
@@ -72,4 +74,10 @@ it('records a launch only when given the app version', () => {
 it('passes errorText and the home folder to the store, and leaves errorText out when not given', () => {
   expect(open({})[0]).not.toHaveProperty('errorText');
   expect(open({ errorText: 'type', homeDir: '/srv/people/dana' })[0]).toMatchObject({ errorText: 'type', homeDir: '/srv/people/dana' });
+});
+
+it('passes exact secrets, the app folder and minified origins to the store', () => {
+  expect(open({})[0]).not.toHaveProperty('exactSecrets');
+  expect(open({ exactSecrets: ['orchid-lantern'], appRoot: '/srv/app', minifiedOrigins: ['page'] })[0])
+    .toMatchObject({ exactSecrets: ['orchid-lantern'], appRoot: '/srv/app', minifiedOrigins: ['page'] });
 });

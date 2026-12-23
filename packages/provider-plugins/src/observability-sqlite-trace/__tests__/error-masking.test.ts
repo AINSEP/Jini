@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { createSqliteTraceObservabilityPort } from '../observability-port.js';
 import { createSqliteTraceStore } from '../store.js';
 import { openTestTraceDatabase } from './trace-database.js';
 
@@ -25,14 +26,25 @@ it('hides private details in a stored error message and stack', async () => {
 });
 
 it('follows capture without errorText, and lets a given errorText win over full capture', async () => {
-  const open = () => { throw new Error('never opened'); };
+  // What the store says it applies, and what it then saves for a reported error.
   const applied = async (options: Partial<Parameters<typeof createSqliteTraceStore>[0]>) => {
-    const store = createSqliteTraceStore({ open, path: ':memory:', tags, ...options });
+    using memory = openTestTraceDatabase();
+    const db = { ...memory.db, close: () => {} };
+    const store = createSqliteTraceStore({ open: () => db, path: ':memory:', tags, ...options });
+    const error = new Error('private note');
+    error.stack = 'Error: private note\n    at save (/srv/app/store.js:1:2)';
+    createSqliteTraceObservabilityPort({ store }).reportError({ error, context: { operation: 'save' } });
+    await store.flush({});
+    const rows = await db.query({ sql: 'SELECT message, stack FROM errors' });
     await store.close({});
-    return store.errorText;
+    return { errorText: store.errorText, rows };
   };
-  expect(await applied({})).toBe('redacted');
-  expect(await applied({ capture: 'metadata' })).toBe('type');
-  expect(await applied({ errorText: 'type' })).toBe('type');
-  expect(await applied({ capture: 'metadata', errorText: 'redacted' })).toBe('redacted');
+  const kept = { errorText: 'redacted', rows: [{ message: 'private note', stack: 'Error: private note\n    at save (/srv/app/store.js:1:2)' }] };
+  const dropped = { errorText: 'type', rows: [{ message: 'Error', stack: 'Error\n    at save (/srv/app/store.js:1:2)' }] };
+
+  expect(await applied({})).toEqual(kept);
+  expect(await applied({ capture: 'metadata' })).toEqual(dropped);
+  expect(await applied({ errorText: 'type' })).toEqual(dropped);
+  expect(await applied({ capture: 'full', errorText: 'type' })).toEqual(dropped);
+  expect(await applied({ capture: 'metadata', errorText: 'redacted' })).toEqual(kept);
 });
