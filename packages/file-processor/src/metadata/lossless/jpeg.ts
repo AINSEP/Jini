@@ -7,6 +7,7 @@ const APP14 = 0xee;
 const APP15 = 0xef;
 const EOI = 0xd9;
 const SOS = 0xda;
+const COMMENT = 0xfe;
 /** JFIF up to and including the thumbnail's width and height. */
 const JFIF_HEADER = 14;
 const ADOBE_LENGTH = 12;
