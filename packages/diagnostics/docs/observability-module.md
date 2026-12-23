@@ -3,8 +3,10 @@
 Status: being built. The types are in `@jini-ai/core/contracts/observability-module`, and the local trace
 store keeps the new records and answers the new reads. The server part opens the store, samples the process
 every 30 seconds and saves event-loop freezes over 500 ms; it installs no crash handler, so the app calls
-`fatal` from its own, and a computer waking from sleep may be saved as one long freeze. No code has moved,
-there is no exporter or page, and not every function named in the example below has been written.
+`fatal` from its own, and a computer waking from sleep may be saved as one long freeze. The routes serve the
+reader, clear it and accept browser measurements; they check no sign-in themselves. The older browser ingress
+and timing routes are marked deprecated. There is no exporter or page, and not every function named in the
+example below has been written.
 
 The aim is that an app adds observability once, from `@jini-ai/diagnostics`, and picks its own tabs,
 time ranges, labels and extra panels.
@@ -32,8 +34,8 @@ React becomes an optional peer of `./observability/react` only, the way `kysely`
 |---|---|---|
 | `diagnostics/src/observability/*`, `server-logs/*`, `memory-growth.ts`, `stall-watchdog.ts` | stay; the server part uses them | unchanged |
 | `server/src/observability/{default,providers}.ts` | `observability/server/` | stays, deprecated. `server` already imports this package, so the rule is broken there today |
-| `http-kit/src/browser-observability*.ts` | `observability/routes/browser-ingest.ts` | `@jini-ai/http-kit/observability`: see below |
-| `cms/src/admin-http/routes/system/{timings,observability-status,server-logs,browser-telemetry}` | `observability/routes/` | the four `@jini-ai/cms` entries: see below |
+| `http-kit/src/browser-observability*.ts` | `observability/routes/browser-ingest.ts` (written) | `@jini-ai/http-kit`, deprecated |
+| `cms/src/admin-http/routes/system/{timings,observability-status,server-logs,browser-telemetry}` | `observability/routes/` (timings written) | the four `@jini-ai/cms` entries: timings deprecated; the other three have no replacement yet |
 | `ui/src/browser/page-timings.ts` | `observability/browser/` | `@jini-ai/ui/browser`: see below |
 | `ui/src/react/observability/*`, `admin/src/screens/observability/*` | `observability/react/` | the `ui` exports and about 20 `@jini-ai/admin/screens/observability/*` entries: see below |
 | `provider-plugins/src/observability-sqlite-trace/*` | **stays** | unchanged |

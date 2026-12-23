@@ -1,0 +1,137 @@
+/** @file What a page may send, and the check that accepts it. Text is redacted as it is accepted and
+ * fields not named here are dropped, including any `origin`: the server says where a report is from. */
+import {
+  browserObservabilityBatchSize, type AgentRunStatus, type OperationAttributes,
+} from '@jini-ai/core/contracts/observability';
+import type { PagePaintSignal } from '@jini-ai/core/contracts/observability-module';
+import { redactSecrets } from '@jini-ai/core/redaction';
+import { fields, finite, flag, nullable, oneOf, optional, plainObject, refuse, textUpTo, type Check } from './check.js';
+
+const MAX_DURATION_MS = 60 * 60 * 1000;
+const MAX_CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
+
+export interface BrowserTiming { startedAt: number; durationMs: number }
+export interface BrowserError { message: string; stack?: string }
+export interface BrowserErrorContext { operation: string; attributes: OperationAttributes; level?: 'warning' | 'error' }
+
+export type TimedBrowserEvent =
+  | { type: 'operation'; input: { name: string; attributes: OperationAttributes; traceparent?: string }; outcome: { outcome: string; failed: boolean; attributes: OperationAttributes } }
+  | { type: 'finished'; input: { kind: string; name: string; attributes: OperationAttributes; traceparent?: string }; outcome: { outcome: string; failed: boolean } }
+  | { type: 'request'; input: { method: string; path: string }; outcome: { statusCode: number; routePattern: string }; requestId?: string }
+  | { type: 'db'; input: { system: string }; outcome: { operation: string; table?: string; error?: string } }
+  | { type: 'outbound'; input: { method: string; url: string }; outcome: { statusCode?: number; error?: string } }
+  | { type: 'agent'; input: { runId: string }; options: { traceparent?: string; conversationId?: string; agentName?: string };
+      outcome: { status: AgentRunStatus; error?: string; usage?: { inputTokens?: number; outputTokens?: number; costUsd?: number } } };
+
+export type BrowserEvent =
+  | (TimedBrowserEvent & { timing?: BrowserTiming })
+  | { type: 'error'; error: BrowserError; context: BrowserErrorContext }
+  | { type: 'metric'; input: { name: string; value: number }; options: { kind?: 'counter' | 'gauge' | 'histogram'; unit?: string; attributes: OperationAttributes } }
+  | { type: 'page_paint'; paint: Omit<PagePaintSignal, 'kind' | 'at'> };
+
+const redact = (input: string) => redactSecrets({ input });
+
+function cleanText(max: number): Check<string> {
+  const check = textUpTo(max);
+  return (value, at) => redact(check(value, at));
+}
+
+const label = cleanText(256);
+const maybeLabel = optional(label);
+const maybeNumber = optional(finite);
+
+function matching(pattern: RegExp, what: string): Check<string> {
+  return (value, at) => (typeof value === 'string' && pattern.test(value) ? value : refuse(at, what));
+}
+
+const attributes: Check<OperationAttributes> = (value, at) => {
+  if (value === undefined) return {};
+  const attributeKey = matching(/^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$/, 'named with letters, digits, dots and dashes');
+  const entries = Object.entries(plainObject(value, at)).map(([key, entry]) => {
+    const name = attributeKey(key, `${at}.${key.slice(0, 64)}`);
+    return [name, typeof entry === 'number' ? finite(entry, `${at}.${name}`) : label(entry, `${at}.${name}`)] as const;
+  });
+  // A key that is itself a secret cannot be masked in place, so its entry is dropped.
+  return Object.fromEntries(entries.filter(([key]) => redact(key) === key));
+};
+
+/** A page's clock can be wrong. A start more than a day from the server's time is replaced by it, so
+ * one bad clock cannot hide a row from time filters or make it outlive retention. */
+function timing(now: () => number): Check<BrowserTiming> {
+  const shape = fields<BrowserTiming>({ startedAt: finite, durationMs: finite });
+  return (value, at) => {
+    const { startedAt, durationMs } = shape(value, at);
+    if (startedAt < 0 || durationMs < 0) refuse(at, 'a start and a duration of zero or more');
+    const skewed = Math.abs(startedAt - now()) > MAX_CLOCK_SKEW_MS;
+    return { startedAt: skewed ? now() : startedAt, durationMs: Math.min(durationMs, MAX_DURATION_MS) };
+  };
+}
+
+/** A route pattern or a path. A query or fragment is cut, and a full address is refused. */
+const pagePath: Check<string> = (value, at) => {
+  const path = label(value, at).replace(/[?#][\s\S]*$/, '');
+  return path.startsWith('/') && !path.startsWith('//') ? path : refuse(at, 'a path that starts with one /');
+};
+
+const maybeFigure = nullable(finite);
+const paint = fields<Omit<PagePaintSignal, 'kind' | 'at'>>({
+  page: pagePath, firstContentMs: maybeFigure, largestContentMs: maybeFigure, navigation: optional(oneOf(['first_load', 'in_app'])),
+  firstByteMs: maybeFigure, interactionDelayMs: maybeFigure, layoutShift: maybeFigure,
+});
+
+type EventShape = Check<BrowserEvent>;
+
+function eventShapes(now: () => number): Record<BrowserEvent['type'], EventShape> {
+  const type: Check<string> = value => value as string;
+  const timed = timing(now);
+  const maybeTiming = optional(timed);
+  const shape = (rest: Record<string, Check<unknown>>) => fields<Record<string, unknown>>({ type, ...rest }) as unknown as EventShape;
+  const traced = { name: label, attributes, traceparent: maybeLabel };
+  const verdict = { outcome: label, failed: flag };
+  return {
+    operation: shape({ input: fields(traced), outcome: fields({ ...verdict, attributes }), timing: maybeTiming }),
+    finished: shape({
+      input: fields({ kind: matching(/^[a-z][a-z0-9_.-]{0,63}$/, 'a lower-case kind name'), ...traced }),
+      outcome: fields(verdict), timing: timed,
+    }),
+    request: shape({
+      input: fields({ method: label, path: label }),
+      outcome: fields({ statusCode: finite, routePattern: label }), requestId: maybeLabel, timing: maybeTiming,
+    }),
+    db: shape({ input: fields({ system: label }), outcome: fields({ operation: label, table: maybeLabel, error: maybeLabel }), timing: maybeTiming }),
+    outbound: shape({ input: fields({ method: label, url: label }), outcome: fields({ statusCode: maybeNumber, error: maybeLabel }), timing: maybeTiming }),
+    agent: shape({
+      input: fields({ runId: label }),
+      options: fields({ traceparent: maybeLabel, conversationId: maybeLabel, agentName: maybeLabel }),
+      outcome: fields({
+        status: oneOf(['succeeded', 'failed', 'canceled', 'interrupted', 'abandoned']), error: maybeLabel,
+        usage: optional(fields({ inputTokens: maybeNumber, outputTokens: maybeNumber, costUsd: maybeNumber })),
+      }),
+      timing: maybeTiming,
+    }),
+    error: shape({
+      error: fields({ message: cleanText(1024), stack: optional(cleanText(2048)) }),
+      context: fields({ operation: label, attributes, level: optional(oneOf(['warning', 'error'])) }),
+    }),
+    metric: shape({
+      input: fields({ name: label, value: finite }),
+      options: fields({ kind: optional(oneOf(['counter', 'gauge', 'histogram'])), unit: maybeLabel, attributes }),
+    }),
+    page_paint: shape({ paint }),
+  };
+}
+
+/** @returns The whole batch, or throws before any of it is recorded. */
+export function batchCheck(now: () => number): Check<readonly BrowserEvent[]> {
+  const shapes = eventShapes(now);
+  const kinds = oneOf(Object.keys(shapes) as BrowserEvent['type'][]);
+  return (value, at) => {
+    if (!Array.isArray(value) || value.length > browserObservabilityBatchSize) {
+      return refuse(at, `a list of at most ${browserObservabilityBatchSize} events`);
+    }
+    return value.map((event: unknown, index) => {
+      const here = `${at}[${index}]`;
+      return shapes[kinds(plainObject(event, here).type, `${here}.type`)](event, here);
+    });
+  };
+}

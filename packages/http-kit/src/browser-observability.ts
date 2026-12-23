@@ -108,7 +108,8 @@ function deliverAgent(port: ObservabilityPort, event: EventOf<'agent'>): void {
   port.trackAgentRun(event.input, options).end(outcome);
 }
 
-/** The IDs of one stored browser error. `errorId` is the incident ID the port was given. */
+/** The IDs of one stored browser error. `errorId` is the incident ID the port was given.
+ * @deprecated Use `BrowserErrorReceipt` from `@jini-ai/diagnostics/observability/routes`. */
 export type BrowserErrorReceipt = { ingressId: string; errorId: string };
 
 async function deliverError(port: ObservabilityPort, event: EventOf<'error'>): Promise<BrowserErrorReceipt | undefined> {
@@ -198,7 +199,8 @@ function ingressSpec({ path, observability }: { path: string; observability: Obs
   };
 }
 
-/** Mounts the browser port's ingress with the usual HTTP route policy and a bounded body. */
+/** Mounts the browser port's ingress with the usual HTTP route policy and a bounded body.
+ * @deprecated Use the `ingest` option of `mountObservabilityRoutes` from `@jini-ai/diagnostics/observability/routes`. */
 export function registerBrowserObservabilityRoute(
   { app, path, observability, adapter }: { app: Express; path: string; observability: ObservabilityPort; adapter: RouteHostContext },
 ): void {
@@ -211,6 +213,7 @@ export function registerBrowserObservabilityRoute(
 /**
  * The same ingress for a plain `node:http` server: call the result with each request and response.
  * A request for another route goes to `next` when given, else it is answered 404.
+ * @deprecated Use the `ingest` option of `mountObservabilityRoutes` from `@jini-ai/diagnostics/observability/routes`.
  */
 export function createBrowserObservabilityHandler(
   { path, observability, adapter }: { path: string; observability: ObservabilityPort; adapter: RouteHostContext },
