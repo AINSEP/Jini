@@ -110,6 +110,11 @@ export function checkExistence({ step }: { step: ApplyRowStep }, _optional = {})
   if (row.outcome !== "created" && current === null) {
     return downgradedRow({ row, outcome: "conflict", reason: `${row.entityType} '${row.entityId}' was removed from the destination between plan and apply` });
   }
+  // Another import may have refreshed the baseline too, so matching its hash alone
+  // cannot authorize a write planned against an earlier version.
+  if (row.outcome === "applied" && row.destinationVersion !== undefined && row.destinationVersion !== current?.version) {
+    return downgradedRow({ row, outcome: "conflict", reason: `${row.entityType} '${row.entityId}' changed on the destination between plan and apply` });
+  }
   return null;
 }
 
