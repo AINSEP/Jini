@@ -1,6 +1,7 @@
 import type { ChatDictionary } from './en.js';
 
 export const ZH_CN: ChatDictionary = {
+  "Reply length limit reached": "回复已达到长度上限",
   "Use memory": "使用记忆",
   "Applies to the next message in this chat.": "从此聊天的下一条消息开始生效。",
   "(no return value)": "(无返回值)",

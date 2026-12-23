@@ -1,6 +1,7 @@
 import type { ChatDictionary } from './en.js';
 
 export const HU: ChatDictionary = {
+  "Reply length limit reached": "A válasz elérte a megengedett hosszúságot",
   "Use memory": "Memória használata",
   "Applies to the next message in this chat.": "A beszélgetés következő üzenetétől érvényes.",
   "(no return value)": "(nincs visszatérési érték)",

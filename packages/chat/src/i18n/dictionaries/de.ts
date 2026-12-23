@@ -1,6 +1,7 @@
 import type { ChatDictionary } from './en.js';
 
 export const DE: ChatDictionary = {
+  "Reply length limit reached": "Maximale Antwortlänge erreicht",
   "Use memory": "Gedächtnis verwenden",
   "Applies to the next message in this chat.": "Gilt ab der nächsten Nachricht in diesem Chat.",
   "(no return value)": "(kein Rückgabewert)",

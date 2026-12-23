@@ -1,5 +1,6 @@
 /** Chat-owned copy, including labels selected through rules and runtime state. */
 export const EN = {
+  "Reply length limit reached": "Reply length limit reached",
   "Use memory": "Use memory",
   "Applies to the next message in this chat.": "Applies to the next message in this chat.",
   "(no return value)": "(no return value)",

@@ -1,6 +1,7 @@
 import type { ChatDictionary } from './en.js';
 
 export const FA: ChatDictionary = {
+  "Reply length limit reached": "پاسخ به حداکثر طول رسید",
   "Use memory": "استفاده از حافظه",
   "Applies to the next message in this chat.": "از پیام بعدی در این گفتگو اعمال می‌شود.",
   "(no return value)": "(بدون مقدار بازگشتی)",

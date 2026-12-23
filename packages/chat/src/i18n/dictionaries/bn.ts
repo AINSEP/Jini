@@ -1,6 +1,7 @@
 import type { ChatDictionary } from './en.js';
 
 export const BN: ChatDictionary = {
+  "Reply length limit reached": "উত্তর দৈর্ঘ্যের সীমায় পৌঁছেছে",
   "Use memory": "মেমরি ব্যবহার করুন",
   "Applies to the next message in this chat.": "এই চ্যাটের পরের বার্তা থেকে প্রযোজ্য।",
   "(no return value)": "(কোনো ফেরত মান নেই)",

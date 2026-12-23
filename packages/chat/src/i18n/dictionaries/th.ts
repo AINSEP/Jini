@@ -1,6 +1,7 @@
 import type { ChatDictionary } from './en.js';
 
 export const TH: ChatDictionary = {
+  "Reply length limit reached": "คำตอบยาวถึงขีดจำกัดแล้ว",
   "Use memory": "ใช้หน่วยความจำ",
   "Applies to the next message in this chat.": "มีผลตั้งแต่ข้อความถัดไปในแชตนี้",
   "(no return value)": "(ไม่มีค่าที่ส่งคืน)",

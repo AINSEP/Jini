@@ -1,6 +1,7 @@
 import type { ChatDictionary } from './en.js';
 
 export const TR: ChatDictionary = {
+  "Reply length limit reached": "Yanıt uzunluğu sınırına ulaşıldı",
   "Use memory": "Belleği kullan",
   "Applies to the next message in this chat.": "Bu sohbetin bir sonraki mesajından itibaren geçerlidir.",
   "(no return value)": "(dönüş değeri yok)",
