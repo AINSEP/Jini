@@ -83,6 +83,8 @@ export interface ContentTypeRevisionInput {
 
 export interface ContentTypeRepoPort {
   save(row: ContentTypeRecord): Promise<void>;
+  /** Atomically replace an existing row at the expected version. */
+  saveIfVersion?(row: ContentTypeRecord, expectedVersion: number): Promise<boolean>;
   appendRevision(revision: ContentTypeRevisionInput): Promise<void>;
   findByKey(params: { workspaceId: string; key: string }): Promise<ContentTypeRecord | null>;
   transaction<T>(required: { fn: () => Promise<T> }): Promise<T>;
@@ -236,9 +238,18 @@ export async function persistWithRevision(required: {
   op: ContentTypeRevisionInput["op"];
   row: ContentTypeRecord;
   recordedAt: string;
-}): Promise<void> {
+}, { expectedVersion }: { expectedVersion?: number } = {}): Promise<void> {
   const { deps, input, op, row, recordedAt } = required;
-  await deps.repo.save(row);
+  if (expectedVersion !== undefined && deps.repo.saveIfVersion) {
+    const saved = await deps.repo.saveIfVersion(row, expectedVersion);
+    if (!saved) {
+      const current = await deps.repo.findByKey({ workspaceId: input.workspaceId, key: input.key });
+      throw new VersionConflictError({ message: `expected version ${expectedVersion} for content type '${input.key}', found ${current?.version ?? "none"}` });
+    }
+  } else {
+    await deps.repo.save(row);
+  }
+
   await deps.repo.appendRevision({
     contentTypeKey: input.key,
     workspaceId: input.workspaceId,
