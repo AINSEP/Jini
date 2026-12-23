@@ -183,6 +183,8 @@ function useExternalRefreshCheck<Row extends ExternalEntryRevision>(
         if (!generations.isCurrent({ generation })) return;
         const current = latestRef.current;
         if (current.routeIdentity !== routeIdentity || current.loaded?.id !== loaded.id) return;
+        // Best-effort background check: unless the host handles the failure, stay silent. The editor
+        // keeps the last row it knows about, so nothing on screen becomes untrue.
         if (current.onReadFailed?.({ id: loaded.id, error })) setNotifiedVersion(null);
       });
   }, [generations]);
