@@ -552,7 +552,7 @@ it('projects the hosted credential fields for each listing authentication mode',
 
 it('builds a local hosted store input with wire arguments and connection grants', () => {
   expect(connectorStoreInput({
-    listing: localListing(), serverId: 'local-store', launch: { command: 'connector', args: ['--mode', 'local'] },
+    listing: { ...localListing(), auth: 'none' }, serverId: 'local-store', launch: { command: 'connector', args: ['--mode', 'local'] },
     headerToken: undefined, deps: { workspaceId: WORKSPACE, principalId: 'principal-1', allowedToolNames: ['list', 'read'] },
   })).toStrictEqual({
     workspaceId: WORKSPACE, serverId: 'local-store', label: 'Docs', transport: 'stdio', authMode: 'none', enabled: true, expectedVersion: 0,
@@ -729,7 +729,7 @@ describe('a host-owned connector store', () => {
     });
 
     await expect(installer.connect({ listing: listing() })).resolves.toEqual({ status: 'connected', serverId: DOCS_ID });
-    await installer.setEnabled(DOCS_ID, false);
+    await installer.setEnabled!(DOCS_ID, false);
     expect(rows.get(DOCS_ID)?.enabled).toBe(false);
     expect(await installer.list()).toHaveLength(1);
     await installer.disconnect(DOCS_ID);

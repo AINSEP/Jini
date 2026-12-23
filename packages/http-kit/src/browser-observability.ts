@@ -174,7 +174,7 @@ interface IngressAnswer {
 }
 
 /** The one route both mounts serve, so their validation, guard and delivery cannot drift apart. */
-function ingressSpec({ path, observability }: { path: string; observability: ObservabilityPort }): JsonRouteSpec<Event[], IngressAnswer, object> {
+function ingressSpec({ path, observability }: { path: string; observability: ObservabilityPort }): Omit<JsonRouteSpec<Event[], IngressAnswer, object>, 'ports'> {
   return {
     method: 'post', path, requireSameOrigin: true, maxBodyBytes: browserObservabilityBatchBytes,
     parse: ({ body }) => {

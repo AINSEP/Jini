@@ -1,4 +1,4 @@
-import type { SqliteDb } from '@jini-ai/core/contracts/storage';
+import type { SqliteDb, SqliteSyncStatement } from '@jini-ai/core/contracts/storage';
 import { assertRoutineEraseAllowed, type RoutineEraseRequest, type RoutineEraseResult } from '../erase.js';
 
 /** A pending delivery checkpoint holds a copy of the routine and notification text, and rewrites the outcome. */
@@ -11,16 +11,16 @@ function prepareEraseStatements({ db }: { db: SqliteDb }) {
     runsOf: db.prepare<[string, string], { id: string }>('SELECT id FROM jini_routine_runs WHERE scope=? AND routine_id=?'),
     active: db.prepare<[string, string], { id: string }>(
       `SELECT id FROM jini_routine_runs WHERE scope=? AND id=? AND ${ACTIVE_RUN}`),
-    entries: db.prepare('DELETE FROM jini_routine_run_entries WHERE scope=? AND run_id=?'),
-    run: db.prepare(`UPDATE jini_routine_runs SET summary=NULL,error=NULL
+    entries: db.prepare<[string, string]>('DELETE FROM jini_routine_run_entries WHERE scope=? AND run_id=?'),
+    run: db.prepare<[string, string]>(`UPDATE jini_routine_runs SET summary=NULL,error=NULL
       WHERE scope=? AND id=? AND (summary IS NOT NULL OR error IS NOT NULL)`),
     // Job input, grants, delivery metadata, anchors and warnings are host text too; a deleted routine never reads them.
-    routine: db.prepare(`UPDATE jini_routines SET name='',prompt='',job_json=NULL,delivery_json=NULL,grants_json=NULL,
+    routine: db.prepare<[string, string]>(`UPDATE jini_routines SET name='',prompt='',job_json=NULL,delivery_json=NULL,grants_json=NULL,
       anchor_json=NULL,import_issue=NULL,context=json_remove(context,'$.routineWarnings') WHERE scope=? AND id=?
       AND deleted_at IS NOT NULL AND (name<>'' OR prompt<>'' OR job_json IS NOT NULL OR delivery_json IS NOT NULL
       OR grants_json IS NOT NULL OR anchor_json IS NOT NULL OR import_issue IS NOT NULL
       OR json_type(context,'$.routineWarnings') IS NOT NULL)`),
-    notices: db.prepare('DELETE FROM jini_routine_ahead WHERE scope=? AND routine_id=?'),
+    notices: db.prepare<[string, string]>('DELETE FROM jini_routine_ahead WHERE scope=? AND routine_id=?'),
   };
 }
 
@@ -33,7 +33,7 @@ export function prepareRoutineErase({ db, scope }: { db: SqliteDb; scope: string
       liveRoutineIds: routineIds.filter((id) => sql.live.get(scope, id)),
       activeRunIds: targets.filter((id) => sql.active.get(scope, id)),
     });
-    const changed = (statement: ReturnType<SqliteDb['prepare']>, ids: readonly string[]) =>
+    const changed = (statement: SqliteSyncStatement<[string, string]>, ids: readonly string[]) =>
       ids.reduce((total, id) => total + Number(statement.run(scope, id).changes), 0);
     return {
       routines: changed(sql.routine, routineIds),

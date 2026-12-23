@@ -39,7 +39,7 @@ function memoryPort() {
     patchMediaProvider: vi.fn(async ({ providerId, fields }: { providerId: string; fields: { apiKey: string } }) => { state.media[providerId] = { apiKeyConfigured: true, apiKeyTail: fields.apiKey.slice(-2) }; return state.media; }),
     removeMediaProvider: vi.fn(async ({ providerId }: { providerId: string }) => { delete state.media[providerId]; return state.media; }),
     listExternalMcpServers: vi.fn(async () => ({ servers: [...state.servers] })),
-    deleteExternalMcpServer: vi.fn(async ({ serverId }: { serverId: string }) => { state.servers = state.servers.filter((s) => s.serverId !== serverId); }),
+    deleteExternalMcpServer: vi.fn(async ({ serverId }: { serverId: string }) => { state.servers = state.servers.filter((s) => s.serverId !== serverId); return { removed: true, restartRequired: false }; }),
   };
   return { state, port, typed: port as unknown as OtherCredentialsPort };
 }

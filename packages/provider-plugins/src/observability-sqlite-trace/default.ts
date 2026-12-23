@@ -105,7 +105,7 @@ function openLocalTrace(
       path: settings.path,
       // The writer's own library: another one closing the file would drop the writer's locks.
       open: ({ path: tracePath }) => new Database(tracePath, { readonly: true, timeout: 5000 }),
-      beforeRead: () => store.flush(),
+      beforeRead: () => store.flush({}),
     });
     return {
       timings,

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { test } from 'vitest';
+import { expect, test } from 'vitest';
 import { parseRendererToAgentMessage } from '@jini-ai/protocol/a2ui';
 
 import { a2uiNotPendingBody, answerA2uiAction, deliverA2uiAction, readA2uiAction } from '../a2ui-actions.js';
 import { createSurfaceExchangeStore } from '../../surface-exchanges.js';
+import { createTimeoutScheduler } from '../../scheduler.js';
 
 const ACTION = { version: 'v1.0', action: { name: 'submit', surfaceId: 'ex-1', sourceComponentId: 'btn', timestamp: '2026-01-01T00:00:00Z', context: {} } };
 
@@ -60,7 +61,9 @@ test('checks a renderer error’s declared surface but accepts errors correlated
 });
 
 test('drops a late render receipt quietly, while a late click is still refused', async () => {
-  const deps = { surfaceExchanges: createSurfaceExchangeStore({}), principalHeader: 'x-principal', parseRendererMessage: parseRendererToAgentMessage };
+  const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: { nowMs: () => Date.now() },
+    idGenerator: { newId: () => globalThis.crypto.randomUUID() }, defaultChannel: 'a2ui' });
+  const deps = { surfaceExchanges, principalHeader: 'x-principal', parseRendererMessage: parseRendererToAgentMessage };
   const post = (name: string) => answerA2uiAction({ deps, request: { headers: new Headers({ 'x-principal': 'p' }),
     body: { exchangeId: 'ex-1', message: { ...ACTION, action: { ...ACTION.action, name } } } } as never });
   expect(post('jini.surfaceMounted').status).toBe(202);

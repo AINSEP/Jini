@@ -2,6 +2,7 @@ import type { getDocumentProxy } from 'unpdf';
 import { loadEngine } from '../base/optional-engine.js';
 import { FileProcessingError, type FileReadLimits } from '../base/contracts.js';
 import { requireWithin, resolveLimits } from '../base/limits.js';
+import { loadUnpdf } from './unpdf-engine.js';
 
 export interface PdfRasterOptions {
   readonly page: number;

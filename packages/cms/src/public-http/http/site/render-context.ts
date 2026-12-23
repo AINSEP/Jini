@@ -30,7 +30,7 @@ export interface SiteProduct {
   stock?: number;
   /** Integer minor units. `undefined` = not on sale — degrades to no strikethrough price shown, matching
    * `fashion-modern/templates/products.liquid`'s own documented fallback. */
-  compareAtPrice?: number;
+  compareAtPrice?: number | undefined;
   /**
    * ISO-4217 (e.g. `"USD"`) when known. `undefined` for a product source with no
    * currency concept (the sample store plugin). Safe to pass through as-is: `product.liquid`'s
@@ -51,7 +51,7 @@ export interface SiteProduct {
    * reaching this type today has ever been through a sanitizer. Adding the field to `SiteProduct`
    * would silently invite a future caller to wire it straight into that trust boundary.
    */
-  specs?: { label: string; value: string }[];
+  specs?: { label: string; value: string }[] | undefined;
 }
 
 /** Everything a template + its components need to render one page. */

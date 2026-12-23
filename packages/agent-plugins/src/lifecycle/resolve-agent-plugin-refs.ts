@@ -148,7 +148,7 @@ async function resolveAgentPluginSelection(
   const sections: string[] = [];
   for (const pluginRefId of pluginRefIds) {
 
-    const activation = await readGuidanceActivation({ ports, workspaceRoot: workspaceLayout.root, pluginId: pluginRefId }, { isEnabled, pluginScope });
+    const activation = await readGuidanceActivation({ ports, workspaceRoot: workspaceLayout.root, pluginId: pluginRefId }, { pluginScope, ...(isEnabled ? { isEnabled } : {}) });
     const inactiveRead = allowInactiveGuidance && activation.verdict === 'inactive';
     const refusal = activationRefusal({ pluginRefId, verdict: activation }, { allowInactiveGuidance, inactiveMessage });
     if (refusal !== undefined) return { ok: false, reason: refusal };

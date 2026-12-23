@@ -64,7 +64,7 @@ const spanLine = (span: TimedTraceSpan) =>
 async function slowestText({ path, values }: TimingInvocation, json: boolean): Promise<string> {
   const traces = await readSlowestTraces({ path }, filterOf(values));
   if (json) return `${JSON.stringify({ traces }, null, 2)}\n`;
-  return traces.map(trace => [`${spanLine(trace.span)} trace ${clean(trace.traceId)}`,
+  return traces.map(trace => [`${spanLine(trace.span)} trace ${clean(trace.traceId ?? '-')}`,
     ...trace.children.map(child => `  ${spanLine(child)}`),
     ...(trace.childrenTruncated ? ['  (more children not shown)'] : [])].join('\n') + '\n').join('');
 }

@@ -16,7 +16,7 @@ export interface AlwaysAllowPanelProps {
 }
 
 export function AlwaysAllowPanel({ useAlwaysAllowHook }: AlwaysAllowPanelProps) {
-  const { groups, loadError, revokeError, pendingKey, revoke, rowKey, formatDate, t } = useAlwaysAllowHook();
+  const { groups, loadError, loadErrorDetail, reload, revokeError, pendingKey, revoke, rowKey, formatDate, t } = useAlwaysAllowHook();
 
   if (loadError) return <LoadFailure message={loadError} detail={loadErrorDetail} onRetry={reload} t={t} />;
   if (!groups) return <div className="notice">{t("Loading…")}</div>;

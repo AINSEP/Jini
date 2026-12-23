@@ -4,7 +4,8 @@ import type { SchemaShape } from './schema-shape.js';
 import type { SchemaBinding, SchemaDataOption } from './types.js';
 
 type Choices =
-  | { readonly status: 'closed' | 'loading' }
+  | { readonly status: 'closed' }
+  | { readonly status: 'loading' }
   | { readonly status: 'ready'; readonly options: readonly SchemaDataOption[] }
   | { readonly status: 'failed'; readonly message: string };
 
