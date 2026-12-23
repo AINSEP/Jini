@@ -20,7 +20,12 @@ export { execFileBytes, type BinaryCommandResult } from "./shell-bytes.js";
 
 export type BufferedCommandResult<Stdout = string> = {
   code: string | number | null | undefined;
-  error: Error | null;
+  /** `execFile`'s error with the extras Node sets on it. `signal` is null when the command exited by itself. */
+  error: (Error & {
+    code?: string | number | null | undefined;
+    killed?: boolean | undefined;
+    signal?: NodeJS.Signals | null | undefined;
+  }) | null;
   ok: boolean;
   stderr: string;
   stdout: Stdout;
