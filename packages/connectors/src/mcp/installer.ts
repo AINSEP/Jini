@@ -203,8 +203,24 @@ async function resolveAuth(
   return { ...listing, auth: await probe(context, listing.remoteUrl) };
 }
 
+async function resumeSignIn(
+  context: InstallerContext, existing: ConnectorStoreRow, { serverId, auth }: { serverId: string; auth: ConnectorListing['auth'] },
+): Promise<ConnectResult> {
+  const { deps, checks } = context;
+  if (!existing.enabled) return { status: 'disabled', serverId };
+  const rejected = checks.rejected(serverId);
+  // The server refused the stored grant, so drop it: the row reads as signed out until the new sign-in lands.
+  if (rejected && auth === 'oauth' && deps.oauth !== undefined) {
+    await deps.oauth.disconnect({ serverId });
+    checks.forget(serverId);
+    return beginOAuth(context, { serverId });
+  }
+  const status = rejected ? 'needs_auth' : connectionStatus(existing);
+  if (status === 'needs_auth' && auth === 'oauth') return beginOAuth(context, { serverId });
+  return { status, serverId };
+}
+
 async function resume(context: InstallerContext, existing: ConnectorStoreRow, target: InstallTarget): Promise<ConnectResult> {
-  const { deps, store, checks } = context;
   // Refuse another endpoint before asking any server about it.
   assertSameTarget(existing, target);
   const { serverId } = target;
@@ -212,20 +228,11 @@ async function resume(context: InstallerContext, existing: ConnectorStoreRow, ta
   if (!existing.enabled && target.listing.auth === 'unknown') return { status: 'disabled', serverId };
   const listing = await resolveAuth(context, target.listing, existing);
   if (isUpgradable(existing, listing)) {
-    await store.useOAuth(serverId);
+    await context.store.useOAuth(serverId);
     return existing.enabled ? beginOAuth(context, { serverId }) : { status: 'disabled', serverId };
   }
   assertAuthMode(existing, { ...target, listing });
-  const rejected = existing.enabled && checks.rejected(serverId);
-  // The server refused the stored grant, so drop it: the row then reads as signed out until the new sign-in lands.
-  if (rejected && listing.auth === 'oauth' && deps.oauth !== undefined) {
-    await deps.oauth.disconnect({ serverId });
-    checks.forget(serverId);
-    return beginOAuth(context, { serverId });
-  }
-  const status = rejected ? 'needs_auth' : connectionStatus(existing);
-  if (status === 'needs_auth' && listing.auth === 'oauth') return beginOAuth(context, { serverId });
-  return { status, serverId };
+  return resumeSignIn(context, existing, { serverId, auth: listing.auth });
 }
 
 async function save(context: InstallerContext, target: InstallTarget): Promise<ConnectResult> {

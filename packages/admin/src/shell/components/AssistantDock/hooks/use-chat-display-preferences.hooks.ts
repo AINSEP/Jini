@@ -62,7 +62,8 @@ export function useSavedPreference<T>(
   const queueKey = JSON.stringify(queryKey);
   const reads = useRef(0);
   const fetchStored = useCallback(async () => {
-    const startedAt = ++reads.current;
+    reads.current += 1;
+    const startedAt = reads.current;
     return { value: await store.load(), startedAt, namespace, name };
   }, [store, namespace, name]);
   const query = useFetchQuery({ key: queryKey, fetch: fetchStored }, { staleTime: 0 });
@@ -92,7 +93,8 @@ export function useSavedPreference<T>(
     const previous = scope.requested ?? value;
     const next = edit(previous);
     scope.requested = next;
-    const request = ++scope.request;
+    scope.request += 1;
+    const request = scope.request;
     scope.savedAt = Number.POSITIVE_INFINITY;
     setDraft({ scope, value: next });
     const isLatest = () => scope.active && request === scope.request;

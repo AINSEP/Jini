@@ -126,8 +126,8 @@ function jsonProblem(text: string): string | null {
 function validInitialize(result: unknown): boolean {
   if (!isObject(result)) return false;
   const { protocolVersion, capabilities, serverInfo } = result;
-  return typeof protocolVersion === 'string' && MCP_VERSIONS.has(protocolVersion) && isObject(capabilities)
-    && isObject(serverInfo) && typeof serverInfo['name'] === 'string' && typeof serverInfo['version'] === 'string';
+  if (typeof protocolVersion !== 'string' || !MCP_VERSIONS.has(protocolVersion) || !isObject(capabilities)) return false;
+  return isObject(serverInfo) && typeof serverInfo['name'] === 'string' && typeof serverInfo['version'] === 'string';
 }
 
 async function readJsonProblem(response: Response, signal: AbortSignal): Promise<string | null> {
@@ -141,7 +141,8 @@ async function readStreamProblem(response: Response, signal: AbortSignal): Promi
   const source = answerChunks(response, signal);
   for await (const { data } of decodeSseFrames({ source }, { flushFinalFrame: false, maxBufferChars: MAX_ANSWER_BYTES })) {
     if (jsonProblem(data) === null) return null;
-    if (++events >= MAX_ANSWER_EVENTS) break;
+    events += 1;
+    if (events >= MAX_ANSWER_EVENTS) break;
   }
   return 'its event stream did not send a matching MCP initialize result';
 }

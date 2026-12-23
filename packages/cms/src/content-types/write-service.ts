@@ -226,6 +226,16 @@ function fieldSchemaError(required: { key: string; fields: ContentTypeFieldDef[]
   return null;
 }
 
+async function writeContentType(
+  { repo, row }: { repo: ContentTypeRepoPort; row: ContentTypeRecord },
+  { expectedVersion }: { expectedVersion?: number } = {},
+): Promise<void> {
+  if (expectedVersion === undefined || !repo.saveIfVersion) return repo.save(row);
+  if (await repo.saveIfVersion(row, expectedVersion)) return;
+  const current = await repo.findByKey({ workspaceId: row.workspaceId, key: row.key });
+  throw new VersionConflictError({ message: `expected version ${expectedVersion} for content type '${row.key}', found ${current?.version ?? "none"}` });
+}
+
 /**
  * Writes the row and its revision (+ watermark stamp when that port is supplied). Must be called
  * inside `deps.repo.transaction` so all three land or none do.
@@ -238,18 +248,9 @@ export async function persistWithRevision(required: {
   op: ContentTypeRevisionInput["op"];
   row: ContentTypeRecord;
   recordedAt: string;
-}, { expectedVersion }: { expectedVersion?: number } = {}): Promise<void> {
+}, optional: { expectedVersion?: number } = {}): Promise<void> {
   const { deps, input, op, row, recordedAt } = required;
-  if (expectedVersion !== undefined && deps.repo.saveIfVersion) {
-    const saved = await deps.repo.saveIfVersion(row, expectedVersion);
-    if (!saved) {
-      const current = await deps.repo.findByKey({ workspaceId: input.workspaceId, key: input.key });
-      throw new VersionConflictError({ message: `expected version ${expectedVersion} for content type '${input.key}', found ${current?.version ?? "none"}` });
-    }
-  } else {
-    await deps.repo.save(row);
-  }
-
+  await writeContentType({ repo: deps.repo, row }, optional);
   await deps.repo.appendRevision({
     contentTypeKey: input.key,
     workspaceId: input.workspaceId,
