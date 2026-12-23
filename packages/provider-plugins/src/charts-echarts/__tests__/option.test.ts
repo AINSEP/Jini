@@ -193,3 +193,19 @@ describe('ChartSpec to ECharts option', () => {
     expect(chartTitle({ spec: shares })).toBe('Posts by status');
   });
 });
+
+it('uses explicit currency and date meanings with missing points in a one-row series', () => {
+  const generated = option({
+    kind: 'line', categoryKey: 'day', series: [{ key: 'cost' }, { key: 'refund' }],
+    data: [{ day: '2026-02-03', cost: -12.5 }], format: { locale: 'en-US' },
+    columns: {
+      day: { meaning: { kind: 'date' } },
+      cost: { meaning: { kind: 'currency', code: 'USD' } },
+      refund: { meaning: { kind: 'currency', code: 'USD' }, missing: 'zero' },
+    },
+  });
+  expect(generated.xAxis?.data).toEqual(['Feb 3, 2026']);
+  expect(generated.series.map(series => series.data)).toEqual([[-12.5], [0]]);
+  expect(generated.yAxis?.axisLabel.formatter?.(-12.5)).toBe('-$12.50');
+  expect((generated.series[0]?.tooltip as Option['tooltip']).valueFormatter?.(-12.5)).toBe('-$12.50');
+});

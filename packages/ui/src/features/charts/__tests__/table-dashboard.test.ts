@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { ChartSpec } from '@jini-ai/core/contracts/charts';
 import { renderChartTable } from '../table.js';
 import { chartSpecSchema } from '../contract.js';
+import { chartSpecPropsSchema } from '../wire.js';
 import { expectDashboardTable } from '../../interactive-ui/__tests__/dashboard-table-expectations.js';
 
 const LONG_NAME = 'Spring launch - prospecting - lookalike 3% - EU';
@@ -71,4 +72,23 @@ describe('chart data-table fallback dashboard look', () => {
   it('draws no footer when the spec has no totals', () => {
     expect(renderInto({ ...spec, totals: undefined }).querySelector('tfoot')).toBeNull();
   });
+});
+
+it('validates and presents explicit date, currency and missing-value meanings', () => {
+  const chart: ChartSpec = {
+    kind: 'bar', categoryKey: 'day', series: [{ key: 'cost' }, { key: 'rate' }],
+    data: [{ day: '2026-02-03', cost: -12.5 }],
+    format: { locale: 'en-US' },
+    columns: {
+      day: { meaning: { kind: 'date' } },
+      cost: { meaning: { kind: 'currency', code: 'USD' } },
+      rate: { meaning: { kind: 'percent', scale: 'whole' }, missing: 'gap' },
+    },
+  };
+  expect(chartSpecPropsSchema.safeParse({ spec: chart }).success).toBe(true);
+  expect(chartSpecPropsSchema.safeParse({ spec: {
+    ...chart, columns: { cost: { meaning: { kind: 'currency', code: 'dollars' } } },
+  } }).success).toBe(false);
+  const row = renderInto(chart).querySelector('tbody tr')!;
+  expect(Array.from(row.cells, cell => cell.textContent)).toEqual(['Feb 3, 2026', '-$12.50', '–']);
 });

@@ -3,7 +3,7 @@ import {
   getNumericColumnKeys, numericColumnFractionDigits, tableCellDisplay, tableTotalsCells, type TableCellDisplay,
 } from '../interactive-ui/table-data.js';
 import { ensureDataTableStyles } from '../interactive-ui/table-styles.js';
-import type { ChartSpec, ChartTheme } from '@jini-ai/core/contracts/charts';
+import { formatChartColumn, type ChartSpec, type ChartTheme, type ChartValue } from '@jini-ai/core/contracts/charts';
 
 /** Apply only chart tokens; a provider cannot use theme input to style unrelated host chrome. */
 export function applyChartTheme(
@@ -67,9 +67,13 @@ export function renderChartTable(
   const columns = chartTableColumns({ spec });
   const numeric = getNumericColumnKeys({ columns, rows: spec.data });
   const digits = numericColumnFractionDigits({ columns, rows: spec.data, totals: spec.totals, numericKeys: numeric });
-  const displayOf = (key: string, value: unknown): TableCellDisplay => key === spec.categoryKey
-    ? tableCellDisplay({ value: typeof value === 'number' ? String(value) : value, numeric: numeric.has(key) })
-    : tableCellDisplay({ value, numeric: numeric.has(key), locale, fractionDigits: digits.get(key) });
+  const displayOf = (key: string, value: ChartValue | undefined): TableCellDisplay => {
+    const formatted = formatChartColumn({ spec, key, value });
+    if (formatted !== undefined) return tableCellDisplay({ value: formatted, numeric: false });
+    return key === spec.categoryKey
+      ? tableCellDisplay({ value: typeof value === 'number' ? String(value) : value, numeric: numeric.has(key) })
+      : tableCellDisplay({ value, numeric: numeric.has(key), locale, fractionDigits: digits.get(key) });
+  };
   const scroll = doc.createElement('div'); scroll.className = 'jini-ui-data-table-scroll';
   const table = doc.createElement('table'); table.className = 'jini-ui-data-table';
   const caption = table.createCaption(); caption.textContent = spec.title ?? 'Chart data';
@@ -88,7 +92,12 @@ export function renderChartTable(
     cell.className = 'jini-ui-data-table-empty'; cell.textContent = 'No results.';
   }
   if (spec.totals && columns.length > 0) {
-    appendTotalsRow({ table, cells: tableTotalsCells({ columns, totals: spec.totals, numericKeys: numeric, locale, fractionDigits: digits }) });
+    const totals = spec.totals;
+    const cells = tableTotalsCells({ columns, totals, numericKeys: numeric, locale, fractionDigits: digits });
+    appendTotalsRow({ table, cells: cells.map(cell => {
+      const formatted = formatChartColumn({ spec, key: cell.key, value: totals[cell.key] });
+      return formatted === undefined ? cell : { ...cell, text: formatted };
+    }) });
   }
   scroll.append(table); element.className = 'jini-ui-data-table-frame'; element.dataset.tableProvider = 'native';
   element.replaceChildren(scroll);

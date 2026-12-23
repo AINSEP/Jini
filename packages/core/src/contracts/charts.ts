@@ -6,6 +6,18 @@ export { resourceMethods as chartMethods, resourcePort as chartPort } from '../p
 export type ChartKind = 'bar' | 'line' | 'pie' | (string & {});
 export type ChartValue = string | number | boolean | null | ChartValue[] | { [key: string]: ChartValue };
 
+export type ChartColumnMeaning =
+  | { readonly kind: 'date' }
+  | { readonly kind: 'currency'; readonly code: string }
+  | { readonly kind: 'percent'; readonly scale: 'fraction' | 'whole' }
+  | { readonly kind: 'number' };
+
+export interface ChartColumn {
+  readonly meaning?: ChartColumnMeaning | undefined;
+  /** A gap leaves an absent point or bar; zero explicitly supplies a value. */
+  readonly missing?: 'gap' | 'zero' | undefined;
+}
+
 interface ChartFormat {
   /** Percent displays fractional values such as 0.0312 as 3.12%. */
   style?: 'percent' | undefined;
@@ -20,6 +32,8 @@ interface ChartAxis { label?: string | undefined; format?: ChartFormat | undefin
 export interface ChartSpec {
   readonly kind: ChartKind;
   data: Record<string, ChartValue>[];
+  /** Optional semantics by data key. Undeclared columns retain their legacy behavior. */
+  columns?: Record<string, ChartColumn> | undefined;
   categoryKey?: string | undefined;
   series: { key: string; label?: string | undefined; color?: string | undefined }[];
   title?: string | undefined;
@@ -71,4 +85,77 @@ export interface ChartProviderEntry<E = unknown> {
   /** Optional stricter admission, e.g. rejecting multi-series specs until implemented. */
   readonly supports?: (input: { readonly spec: ChartSpec }, options?: Record<string, never>) => boolean;
   load(input: Record<string, never>, options?: Record<string, never>): Promise<ChartProvider<E>>;
+}
+
+/** Resolve a declared column safely even when the key names a property on Object.prototype. */
+function chartColumn(spec: ChartSpec, key: string): ChartColumn | undefined {
+  return spec.columns && Object.hasOwn(spec.columns, key) ? spec.columns[key] : undefined;
+}
+
+/** Normalize an opted-in cell for plotting. Dates use epoch milliseconds, including ISO date text. */
+export function chartColumnValue({ spec, key, value }: {
+  spec: ChartSpec; key: string; value: ChartValue | undefined;
+}): ChartValue | undefined {
+  const column = chartColumn(spec, key);
+  if (!column) return value;
+  if (value == null) return column.missing === 'zero' ? 0 : null;
+  if (column.meaning?.kind !== 'date') return value;
+  if (typeof value === 'number') return Number.isFinite(new Date(value).getTime()) ? value : null;
+  // Restrict text to ISO dates or timestamps with a timezone for deterministic charts.
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}(?:T.+(?:Z|[+-]\d{2}:\d{2}))?$/.test(value)) return null;
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) ? timestamp : null;
+}
+
+/** Explicit meaning for a shared value axis only when every series declares the same unit. */
+export function chartValueAxisKey({ spec }: { spec: ChartSpec }): string | undefined {
+  const first = spec.series[0];
+  const meaning = first && chartColumn(spec, first.key)?.meaning;
+  if (!first || !meaning) return undefined;
+  const unit = columnUnit(meaning);
+  return spec.series.every(({ key }) => columnUnit(chartColumn(spec, key)?.meaning) === unit) ? first.key : undefined;
+}
+
+function columnUnit(meaning: ChartColumnMeaning | undefined): string | undefined {
+  if (meaning?.kind === 'currency') return meaning.code;
+  if (meaning?.kind === 'percent') return meaning.scale;
+  return meaning?.kind;
+}
+
+/** Format explicit column semantics for axes, tooltips, and tables. Undefined leaves presentation
+ * to the caller's legacy path. An axis may set its own locale and precision. */
+export function formatChartColumn({ spec, key, value }: {
+  spec: ChartSpec; key: string; value: ChartValue | undefined;
+}): string | undefined {
+  const column = chartColumn(spec, key);
+  if (!column) return undefined;
+  const cell = chartColumnValue({ spec, key, value });
+  if (cell == null) return '–';
+  if (!column.meaning && value != null) return undefined;
+  const format = (key === spec.categoryKey ? spec.axes?.x?.format : spec.axes?.y?.format) ?? spec.format;
+  if (typeof cell !== 'number') return typeof cell === 'string' ? cell : undefined;
+  try {
+    return formatNumberOrDate(cell, column.meaning, format);
+  } catch {
+    // Saved specs may come from external hosts without validation.
+    return String(cell);
+  }
+}
+
+function formatNumberOrDate(value: number, meaning: ChartColumnMeaning | undefined, format: ChartFormat | undefined): string {
+  if (meaning?.kind === 'date') {
+    return new Intl.DateTimeFormat(format?.locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(value);
+  }
+  const options: Intl.NumberFormatOptions = {
+    ...(format?.notation !== undefined ? { notation: format.notation } : {}),
+    ...(format?.precision !== undefined ? { maximumFractionDigits: format.precision } : {}),
+  };
+  if (meaning?.kind === 'currency') {
+    return new Intl.NumberFormat(format?.locale, { ...options, style: 'currency', currency: meaning.code }).format(value);
+  }
+  if (meaning?.kind === 'percent') {
+    return new Intl.NumberFormat(format?.locale, { maximumFractionDigits: 2, ...options, style: 'percent' })
+      .format(meaning.scale === 'whole' ? value / 100 : value);
+  }
+  return new Intl.NumberFormat(format?.locale, options).format(value);
 }

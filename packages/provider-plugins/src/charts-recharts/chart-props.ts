@@ -1,5 +1,5 @@
 /** Pure translation of a generic chart spec into the props the Recharts chart components take. */
-import type { ChartSpec } from '@jini-ai/core/contracts/charts';
+import { chartColumnValue, formatChartColumn, type ChartSpec, type ChartValue } from '@jini-ai/core/contracts/charts';
 import type { CartesianChartProps, ChartNumberFormat } from './chart-config.js';
 
 /** `{ [key]: value }`, or nothing when the value is absent (`exactOptionalPropertyTypes` forbids explicit undefined). */
@@ -20,19 +20,38 @@ export function sharedChartProps(spec: ChartSpec) {
     ...optionalProp('color', series.color), ...optionalProp('label', series.label),
     ...optionalProp('title', spec.title), ...optionalProp('description', spec.description),
     ...optionalProp('format', specFormat(spec)),
+    ...optionalProp('columnSpec', spec.columns ? spec : undefined),
   };
 }
 
 /** Pie slices: one per row, named by the category column. */
 export function pieSlices(spec: ChartSpec): { name: string; value: number }[] {
   const key = spec.series[0]!.key;
-  return spec.data.map((row) => ({ name: String(row[spec.categoryKey!] ?? ''), value: row[key] as number }));
+  return spec.data.map(row => ({
+    name: categoryLabel({ spec, row }),
+    value: chartColumnValue({ spec, key, value: row[key] }) as number,
+  }));
 }
 
 /** Props for bar and line: every series plus the axis titles the spec supplied. */
 export function cartesianChartProps(spec: ChartSpec): CartesianChartProps {
   return {
-    ...sharedChartProps(spec), series: spec.series,
+    ...sharedChartProps(spec), data: cartesianRows(spec), series: spec.series,
     ...optionalProp('xAxisLabel', spec.axes?.x?.label), ...optionalProp('yAxisLabel', spec.axes?.y?.label),
   };
+}
+
+function categoryLabel({ spec, row }: { spec: ChartSpec; row: Record<string, ChartValue> }): string {
+  const key = spec.categoryKey!;
+  return formatChartColumn({ spec, key, value: row[key] }) ?? String(row[key] ?? '');
+}
+
+function cartesianRows(spec: ChartSpec): readonly Record<string, unknown>[] {
+  if (!spec.columns) return spec.data;
+  return spec.data.map(row => {
+    const points = spec.series.map(({ key }) => [key, chartColumnValue({ spec, key, value: row[key] })]);
+    const categoryKey = spec.categoryKey!;
+    const label = formatChartColumn({ spec, key: categoryKey, value: row[categoryKey] });
+    return { ...row, ...Object.fromEntries(points), ...(label === undefined ? {} : { [categoryKey]: label }) };
+  });
 }

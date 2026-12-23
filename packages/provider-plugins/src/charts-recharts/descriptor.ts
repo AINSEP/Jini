@@ -1,5 +1,5 @@
 /** Headless capabilities and admission for the initial, single-series Recharts implementation, which now also draws multi-series bar and line charts, axis titles and number formats (2026-12-14). */
-import type { ChartSpec } from '@jini-ai/core/contracts/charts';
+import { chartColumnValue, type ChartSpec } from '@jini-ai/core/contracts/charts';
 export const RECHARTS_PROVIDER_ID = 'plugin.recharts';
 export const RECHARTS_KINDS = ['bar', 'line', 'pie'] as const;
 
@@ -17,7 +17,10 @@ function hasUnsupportedRechartsShape({ spec }: { spec: ChartSpec }, _options: Re
 export function rechartsCellProblem({ spec }: { spec: ChartSpec }, _options: Record<string, never> = {}): string | undefined {
   const gaps = spec.kind !== 'pie';
   for (const [index, row] of spec.data.entries()) {
-    const bad = spec.series.find(({ key }) => !(Number.isFinite(row[key]) || (gaps && row[key] === null)));
+    const bad = spec.series.find(({ key }) => {
+      const value = chartColumnValue({ spec, key, value: row[key] });
+      return !(Number.isFinite(value) || (gaps && value === null));
+    });
     if (bad) return `data row ${index + 1}, column "${bad.key}" must be a finite number${gaps ? ' or null' : ''}`;
   }
   return undefined;
@@ -30,7 +33,7 @@ export function rechartsCellProblem({ spec }: { spec: ChartSpec }, _options: Rec
  */
 export function supportsRechartsSpec({ spec }: { spec: ChartSpec }, _options: Record<string, never> = {}): boolean {
   if (hasUnsupportedRechartsShape({ spec }) || rechartsCellProblem({ spec }) !== undefined) return false;
-  const values = spec.data.flatMap(row => spec.series.map(({ key }) => row[key])).filter((value): value is number => value !== null);
+  const values = spec.data.flatMap(row => spec.series.map(({ key }) => chartColumnValue({ spec, key, value: row[key] }))).filter((value): value is number => value !== null);
   if (values.length === 0) return false;
   // A pie needs actual non-negative shares; the host table preserves data it cannot draw.
   return spec.kind !== 'pie' || (values.every(value => value >= 0) && values.some(value => value > 0));
