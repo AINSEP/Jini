@@ -77,7 +77,7 @@ vi.mock('../../client/client.js', () => ({
 import { createMcpToolServer, type McpToolServerRequiredArgs, type McpToolServerOptions, type McpTransportLike } from '../tool-server.js';
 import type { McpToolDef } from '../tool-protocol.js';
 import type { McpResourceDef } from '../resource-protocol.js';
-import { assembleRunToolHost } from '../run-tool-host.js';
+import { assembleRunToolHost, type RunToolHostOptions } from '../run-tool-host.js';
 import { TOOL_CATALOG_TOOLS } from '../tools/tool-catalog-tools.js';
 import { createExecuteDelegatedToolTool, createExecuteReadonlyDelegatedToolTool } from '../tools/delegated-tool.js';
 
@@ -817,6 +817,49 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
       const envelope = JSON.parse((concrete.content as { text: string }[])[0]!.text);
       expect(envelope).toMatchObject({ output, isError: true, status: 'partial_failure' });
     }
+  });
+
+  it('refreshes an attached client from admitted tools and keeps the live permission gate', async () => {
+    const fixture = await daemonFixture([]);
+    let refresh!: Parameters<NonNullable<RunToolHostOptions['subscribeFederation']>>[0];
+    let lifetime!: AbortSignal;
+    const host = await assembleRunToolHost({ runId: fixture.run.id, resolveBaseUrl: () => 'https://daemon.invalid' }, {
+      fetchImpl: fixture.fetchImpl, credential: 'callback',
+      subscribeFederation(update, signal) { refresh = update; lifetime = signal; },
+    });
+    const { client, runPromise } = await bootWireServer({ ...host.required, ...host.options });
+    const before = (await client.listTools()).tools;
+    const session = new InMemoryMcpSession({ tools: ['inspect', 'other'].map(name => ({
+      name, inputSchema: { type: 'object' }, annotations: { readOnlyHint: true },
+    })) });
+    onTestFinished(() => session.close({}));
+    const permissionGate = vi.fn(async () => {});
+    const { registrations, report } = await federateSession({ session, nativeToolIds: new Set(),
+      config: { connectionId: 'live', label: 'Live', allowedToolNames: ['inspect'], writeAllowedToolNames: [],
+        connectTimeoutMs: 100, callTimeoutMs: 100, maxResultBytes: 4096, readOnlyRemoteNames: new Set(['inspect']) },
+      deps: { messages: defaultFederationMessages, errorCode: 'EXTERNAL_MCP', permissionGate },
+    });
+    fixture.scope.replace({ registrations });
+    const reports = [{ connectionId: 'live', isPreset: false, report }];
+    const observed = deferred<Awaited<ReturnType<Client['listTools']>>>();
+    const changed = vi.fn(async () => { observed.resolve(await client.listTools()); });
+    client.setNotificationHandler(ToolListChangedNotificationSchema, changed);
+    await refresh(reports);
+    expect((await observed.promise).tools).toHaveLength(before.length + 1);
+    await refresh(reports);
+    const name = registrations[0]!.descriptor.id;
+    expect((await client.callTool({ name, arguments: {} })).isError).toBeUndefined();
+    expect(changed).toHaveBeenCalledOnce();
+    permissionGate.mockRejectedValueOnce(new Error('Permission changed'));
+    expect((await client.callTool({ name, arguments: {} })).isError).toBe(true);
+    expect(session.calls.map(call => call.name)).toEqual(['inspect']);
+    expect(fixture.requests.every(request => new Headers(request.init.headers).get('authorization') === 'Bearer callback')).toBe(true);
+    fixture.scope.replace({ registrations: [] });
+    await refresh([]);
+    expect((await client.listTools()).tools).toEqual(before);
+    expect(changed).toHaveBeenCalledTimes(2);
+    await closeDown(runPromise);
+    expect(lifetime.aborted).toBe(true);
   });
 
   it('keeps federation frozen at connect when upstream tools later change', async () => {
