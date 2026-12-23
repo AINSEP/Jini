@@ -277,7 +277,7 @@ failed tool's message is error text, so it is kept; a successful tool's result i
 | `spans` | span, trace and parent ids; kind; name; start and end time; outcome; failed flag; error type (the error's `name`); attributes (below) |
 | `errors` | error id; operation; label; level; trace and span ids; the error's type and code in place of its message; the code locations of its stack; the attributes the caller passed; time; placeholder flag |
 | `resource_samples` | only with `resourceSampling`: time, process role and id, memory figures, trace, run and turn ids |
-| `trace_counters` | how many writes were lost |
+| `trace_counters` | how many writes were lost, and one `expired:<error id>` row for each error that retention removed (the newest 10,000) |
 | `launches` | when launch recording is enabled: launch id; process id; application version (as the host passed it); OS platform and version; CPU architecture; processor model; computer model (e.g. `MacBookPro18,3`, empty when it cannot be read); memory size; Node and Electron versions; start, last seen and clean stop time |
 
 A launch row never holds the computer's name, a user name, a serial number or a path. The six
@@ -452,7 +452,9 @@ half of `runs`; observability signals fill `spans`, `errors` and correlation col
 `resource_samples` holds the memory timeline. `user_version` versions the file: v1 is the
 five-table layout, v2 adds `resource_samples`, the payload-size columns, and
 `errors.code`/`errors.details`. v3 rebuilds the trace tables as `STRICT`, adds the incident placeholder flag and
-stores the writer's overload count in `trace_counters`. Earlier schemas migrate
+stores the writer's overload count in `trace_counters`. The same table now also holds the
+`expired:<error id>` rows, at most 10,000, so that a lookup by id can tell a removed error from one
+that was never saved. Earlier schemas migrate
 in a transaction on first write. A repeated incident keeps its first cause.
 The producer can mark its placeholder with `reportError.context.synthetic`;
 a real cause can replace that placeholder once.
