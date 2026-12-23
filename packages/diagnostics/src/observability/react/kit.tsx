@@ -14,6 +14,9 @@ const identity = (key: string) => key;
  * parts one component each, so an open row survives the page rendering again. */
 export const TranslateContext = createContext<(key: string) => string>(identity);
 
+/** The page's `locale`, for the default parts that are not passed one. */
+export const LocaleContext = createContext<string | undefined>(undefined);
+
 interface Shape extends ObservabilityTableProps {
   readonly translate: (key: string) => string;
   readonly scales: readonly ColumnScale[];
@@ -83,7 +86,7 @@ function Name({ shape, row, open, onToggle }: { shape: Shape; row: number; open:
         </button>
       </span>
       {shape.columns.map((spec, column) => (spec.underName === true
-        ? <span key={spec.label} className="jini-obs-under">{figure(shape, shape.data.rows[row]![column]!, column)}</span>
+        ? <span key={spec.label} className={classes('jini-obs-under', toneClass(shape.mark?.(row, column)?.tone))}>{figure(shape, shape.data.rows[row]![column]!, column)}</span>
         : null))}
     </th>
   );
@@ -161,10 +164,12 @@ function DefaultTable(props: ObservabilityTableProps) {
 }
 
 function DefaultCard({ title, figure: shown, note, tone = 'neutral', children }: ObservabilityCardProps<ReactNode>) {
+  const locale = useContext(LocaleContext);
+  const value = shown?.value;
   return (
     <section className={`jini-obs-card jini-obs-card--${tone}`}>
       <h3>{title}</h3>
-      {shown === undefined ? null : <p className="jini-obs-figure">{shown.value ?? UNKNOWN}</p>}
+      {shown === undefined ? null : <p className="jini-obs-figure">{typeof value === 'number' ? new Intl.NumberFormat(locale).format(value) : value ?? UNKNOWN}</p>}
       {note === undefined ? null : <p className="jini-obs-note">{note}</p>}
       {children}
     </section>
@@ -179,9 +184,9 @@ function DefaultChart({ spec, emptyText }: ObservabilityChartProps) {
     <div className="jini-obs-scroll">
       <table className="jini-obs-table">
         {spec.title === undefined ? null : <caption>{spec.title}</caption>}
-        <thead><tr>{keys.map(({ key, label }) => <th key={key} scope="col">{label ?? key}</th>)}</tr></thead>
+        <thead><tr>{keys.map(({ key, label }) => <th key={key} scope="col" className={typeof spec.data[0]![key] === 'number' ? 'jini-obs-num' : undefined}>{label ?? key}</th>)}</tr></thead>
         <tbody>
-          {spec.data.map((row, index) => <tr key={index}>{keys.map(({ key }) => <td key={key}>{String(row[key] ?? UNKNOWN)}</td>)}</tr>)}
+          {spec.data.map((row, index) => <tr key={index}>{keys.map(({ key }) => <td key={key} className={typeof row[key] === 'number' ? 'jini-obs-num' : undefined}>{String(row[key] ?? UNKNOWN)}</td>)}</tr>)}
         </tbody>
       </table>
     </div>

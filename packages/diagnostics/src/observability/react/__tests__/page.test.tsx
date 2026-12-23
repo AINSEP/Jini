@@ -116,4 +116,39 @@ describe('ObservabilityPage', () => {
     fireEvent.click(tab('Mine')!);
     expect(screen.getByText('Host content')).toBeDefined();
   });
+
+  it('offers the tabs for what the reader has, each timing tab asking for its own kind', async () => {
+    const readTimings = vi.fn(answer([]));
+    render(<ObservabilityPage data={{ readTimings }} />);
+    expect(tab('Server')).not.toBeNull();
+    expect(tab('Database')).not.toBeNull();
+    expect(tab('Outside services')).not.toBeNull();
+    expect(tab('AI')).toBeNull();
+    expect(tab('Jobs')).toBeNull();
+    fireEvent.click(tab('Database')!);
+    expect(await screen.findByText('No database queries in this time range.')).toBeDefined();
+    expect(readTimings).toHaveBeenLastCalledWith(expect.objectContaining({ kinds: ['db.query'] }));
+  });
+
+  it('takes the job counts from the totals read, not from the listed jobs', async () => {
+    const totals = async () => ({
+      queued: 1204, running: 0, stuck: null, oldestQueuedAt: null, succeeded: 0, failed: 0, canceled: 0, interrupted: 0, truncated: false,
+    });
+    render(<ObservabilityPage data={{ readJobTotals: totals, readJobs: answer([]) }} locale="en-US" />);
+    expect(await screen.findByText('1,204')).toBeDefined();
+    expect(screen.getByText('Waiting')).toBeDefined();
+    expect(screen.getByText('\u2014')).toBeDefined();
+  });
+
+  it('adds up memory readings by process, weighted by how many each point holds', async () => {
+    const point = (bucketStart: number, samples: number, rssAverage: number, rssMax: number) => ({
+      bucketStart, bucketMs: 60_000, role: 'daemon', samples, rssAverage, rssMax,
+      heapUsedAverage: null, heapUsedMax: null, cpuCoresAverage: null, cpuCoresMax: null,
+    });
+    const Chart = () => null;
+    render(<ObservabilityPage data={{ readResourceSeries: answer([point(1, 30, 100e6, 150e6), point(2, 10, 200e6, 400e6)]) }}
+      slots={{ Chart }} locale="en-US" />);
+    expect(await screen.findByText('125.0')).toBeDefined();
+    expect(screen.getByText('400.0')).toBeDefined();
+  });
 });

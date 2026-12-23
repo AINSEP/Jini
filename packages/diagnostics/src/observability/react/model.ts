@@ -132,6 +132,8 @@ export interface ColumnSpec<Row> extends ObservabilityColumn {
   readonly order?: (row: Row) => number;
   /** The rows are ordered by this column, largest first, until the person picks another. */
   readonly sortFirst?: boolean;
+  /** Sets a cell apart for what it says, such as a failed state. */
+  readonly tone?: (row: Row) => 'warning' | 'problem' | undefined;
   /** Why the cell has no figure, when it has none for a reason worth saying. */
   readonly muted?: (row: Row) => string | undefined;
   /** A shorter text for a narrow screen. */
@@ -185,6 +187,8 @@ function emphasisMark<Row>(spec: ColumnSpec<Row>, value: TableCell, largest: num
 function markOf<Row>(spec: ColumnSpec<Row>, { row, value, largest }: { row: Row; value: TableCell; largest: number }): ObservabilityCellMark | undefined {
   const reason = spec.muted?.(row);
   if (reason !== undefined) return { tone: 'muted', hint: reason };
+  const tone = spec.tone?.(row);
+  if (tone !== undefined) return { tone };
   if (spec.short !== undefined) return { short: spec.short(row), hint: String(value) };
   return emphasisMark(spec, value, largest);
 }

@@ -1,0 +1,55 @@
+/** @file The app's processes: memory and processor use, the times they froze, and start-up. */
+import type { ResourceSeriesRow } from '@jini-ai/core/contracts/observability-module';
+import type { ChartSpec } from '@jini-ai/core/contracts/charts';
+import { freezeColumns, memoryColumns, startupColumns } from './columns-system.js';
+import { formatTime } from './model.js';
+import { RowList, columnContext, timeQuery, type Context } from './row-list.js';
+import { memoryByRole, memoryChart } from './series.js';
+import { useRead, type ReadState } from './use-read.js';
+
+const POINTS = 60;
+const MINUTE = 60_000;
+const DAY = 86_400_000;
+
+/** About sixty points over the range. Everything has no known length, so it starts at a day a point;
+ * the reader widens a point rather than dropping part of the range. */
+function bucketMsFor({ since }: Context['scope']): number {
+  return since === 0 ? DAY : Math.max(MINUTE, Math.round((Date.now() - since) / POINTS));
+}
+
+function MemoryChart({ state, context }: { state: ReadState<{ rows: readonly ResourceSeriesRow[] }>; context: Context }) {
+  const { translate, Chart } = context.slots;
+  const rows = state.value?.rows ?? [];
+  if (rows.length === 0) return null;
+  const spec: ChartSpec = memoryChart({
+    rows, title: translate('Memory over time'), time: translate('Time'), label: at => formatTime({ at, locale: context.locale }),
+  });
+  return <Chart spec={spec} emptyText={translate('No memory readings in this time range.')} />;
+}
+
+export function Memory(context: Context) {
+  const { limit: _, ...query } = timeQuery(context.scope);
+  const state = useRead(() => context.data.readResourceSeries!({ ...query, bucketMs: bucketMsFor(context.scope) }), context.scope);
+  const { value, ...rest } = state;
+  const summary = value === undefined ? rest : { ...rest, value: { ...value, rows: memoryByRole(value.rows) } };
+  return (
+    <>
+      <RowList state={summary} context={context} specs={memoryColumns(columnContext(context))} rowKey={row => row.role}
+        text={{ caption: 'Memory and processor use by process', empty: 'No memory readings in this time range.' }} />
+      <MemoryChart state={state} context={context} />
+    </>
+  );
+}
+
+export function Freezes(context: Context) {
+  const state = useRead(() => context.data.readFreezes!(timeQuery(context.scope)), context.scope);
+  return <RowList state={state} context={context} specs={freezeColumns(columnContext(context))}
+    rowKey={row => `${row.role}/${row.at}`} text={{ caption: 'Freezes', empty: 'No freezes in this time range.' }} />;
+}
+
+export function Startup(context: Context) {
+  const state = useRead(() => context.data.readStartupSteps!(timeQuery(context.scope)), context.scope);
+  return <RowList state={state} context={context} specs={startupColumns(columnContext(context))}
+    rowKey={row => `${row.launchId}/${row.role}/${row.step}/${row.name}/${row.startedAt}`}
+    text={{ caption: 'Start-up steps', empty: 'No start-up was recorded in this time range.' }} />;
+}

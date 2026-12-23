@@ -1,5 +1,5 @@
-/** @file The columns of the AI and errors tables. P50, P95 and P99 are shown as typical, slow and
- * slowest 1%, with the percentile in the heading's tooltip. */
+/** @file The columns of the AI, errors and timing tables. P50, P95 and P99 are shown as typical, slow
+ * and slowest 1%, with the percentile in the heading's tooltip. */
 import type { AiTotalsRow, ErrorGroupRow, ErrorLocation, ProcessCrashRow } from '@jini-ai/core/contracts/observability-module';
 import type { TraceTimingRow } from '@jini-ai/core/contracts/observability';
 import type { Translate } from '@jini-ai/core/text/dictionary-translator';
@@ -24,7 +24,7 @@ function slowEnd<Row>(
 }
 
 /** A time: short on a narrow screen, ordered by the moment itself. */
-function moment<Row>(at: (row: Row) => number, locale: string | undefined): Pick<ColumnSpec<Row>, 'value' | 'order' | 'short'> {
+export function moment<Row>(at: (row: Row) => number, locale: string | undefined): Pick<ColumnSpec<Row>, 'value' | 'order' | 'short'> {
   return {
     value: row => formatTime({ at: at(row), locale }),
     order: at,
@@ -49,11 +49,17 @@ export function aiModelColumns({ translate }: ColumnContext): readonly ColumnSpe
   ];
 }
 
-export function toolColumns({ translate }: ColumnContext): readonly ColumnSpec<TraceTimingRow>[] {
+/** What the rows of a timing table are, and what one of them counts. */
+export interface TimingWords {
+  readonly name: string;
+  readonly count: string;
+}
+
+export function timingColumns({ translate }: ColumnContext, words: TimingWords): readonly ColumnSpec<TraceTimingRow>[] {
   const calls = (row: TraceTimingRow) => row.count;
   return [
-    { label: 'Tool', primary: true, value: row => row.name },
-    { label: 'Calls', unit: 'count', value: calls },
+    { label: words.name, primary: true, value: row => row.name },
+    { label: words.count, unit: 'count', value: calls },
     { label: 'Failed', unit: 'count', emphasis: 'failures', value: row => row.failed },
     { label: 'Typical', unit: 'ms', hint: 'P50', measure: 'call', value: row => row.p50Ms },
     { label: 'Slow', unit: 'ms', hint: 'P95', measure: 'call', emphasis: 'slow', primary: true, sortFirst: true,

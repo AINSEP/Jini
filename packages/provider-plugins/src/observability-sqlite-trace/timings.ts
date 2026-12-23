@@ -69,8 +69,11 @@ const SORT_COLUMNS: ReadonlyMap<TraceTimingSort, string> = new Map<TraceTimingSo
 
 const ATTRIBUTES = `CASE WHEN json_valid(attributes) THEN attributes ELSE '{}' END`;
 // A request's stored name holds the raw path, which would make one group per id. Group by the route.
+// Every query is stored under one name, so group them by operation and table instead.
 const SPAN_NAME = `CASE WHEN kind = 'http.request' THEN
     coalesce(json_extract(${ATTRIBUTES}, '$."http.method"') || ' ', '') || coalesce(json_extract(${ATTRIBUTES}, '$."http.route"'), '(unmatched)')
+  WHEN kind = 'db.query' THEN coalesce(nullif(trim(coalesce(json_extract(${ATTRIBUTES}, '$."db.operation"'), '') || ' '
+    || coalesce(json_extract(${ATTRIBUTES}, '$."db.table"'), '')), ''), name)
   ELSE name END`;
 
 // The window goes into each branch, so the time index is used whether or not SQLite pushes a filter down.

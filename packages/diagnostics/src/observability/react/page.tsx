@@ -2,7 +2,7 @@
  * and shows no status row; the host places it in its own frame. */
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import type { ObservabilityPageOptions, ObservabilityUiSlots } from '@jini-ai/core/contracts/observability-module';
-import { TranslateContext, pageSlots } from './kit.js';
+import { LocaleContext, TranslateContext, pageSlots } from './kit.js';
 import { DEFAULT_RANGES, openTarget, resolveTabs, scopeOf } from './model.js';
 import { moduleTabs } from './panels.js';
 import { TabRow } from './tabs.js';
@@ -58,6 +58,7 @@ export function ObservabilityPage(props: ObservabilityPageProps) {
   const shown = tab.split === true ? [panel] : tab.panels;
   return (
     <TranslateContext.Provider value={translate}>
+      <LocaleContext.Provider value={locale}>
       <div className="jini-obs">
         <div className="jini-obs-bar-row">
           <TabRow items={tabs} selected={tab.id} label={translate('Observability')} idPrefix={`${ids}-tab`} panelId={panelId} onSelect={openTab} />
@@ -71,6 +72,7 @@ export function ObservabilityPage(props: ObservabilityPageProps) {
           {shown.map(entry => <entry.Panel key={`${tab.id}/${entry.id}`} {...context} />)}
         </div>
       </div>
+      </LocaleContext.Provider>
     </TranslateContext.Provider>
   );
 }
