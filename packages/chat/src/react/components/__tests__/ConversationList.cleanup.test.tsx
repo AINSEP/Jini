@@ -69,7 +69,7 @@ it('row icon buttons share the pin tooltip treatment and sit together after the 
   render(<ConversationList hooks={defaultConversationListHooks} conversations={[{ id: 'a', title: 'A' }]} activeConversationId={null} onSelect={vi.fn()} onCreate={vi.fn()} onTogglePin={vi.fn()} onRename={vi.fn()} onDelete={vi.fn()} />);
   await userEvent.click(screen.getByTestId('conversation-trigger'));
   expect(screen.getByRole('button', { name: 'Rename chat' }).getAttribute('title')).toBe('Rename chat');
-  const more = screen.getByRole('button', { name: 'More actions' });
+  const more = screen.getByRole('button', { name: 'More actions A' });
   expect(more).toHaveAttribute('title', 'More actions');
   more.focus();
   await userEvent.keyboard('{Enter}');
