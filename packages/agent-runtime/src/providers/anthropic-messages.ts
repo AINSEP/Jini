@@ -602,6 +602,11 @@ async function runSingleAnthropicRequest(
     usage: null,
   };
 
+  // Deltas carry a running total. Keep the snapshot in state until this request settles.
+  const onFrameEvent = (event: AnthropicTurnEvent) => {
+    if (event.type !== 'usage') onEvent(event);
+  };
+
   /** The handler's verdict for one frame, or `null` when the frame carries nothing to act on. */
   const handleFrame = (frame: DecodedSseEvent) => {
     const data = parseSseJsonRecord({ raw: frame.data });
@@ -609,22 +614,23 @@ async function runSingleAnthropicRequest(
     const kind = anthropicFrameKind({ data: data, frameEvent: frame.event });
     const handler = Object.hasOwn(ANTHROPIC_FRAME_HANDLERS, kind) ? ANTHROPIC_FRAME_HANDLERS[kind] : undefined;
     if (!handler) return null; // `message_stop`, `ping`, or a future event type — nothing to do
-    return handler(state, data, onEvent, options.apiKey);
+    return handler(state, data, onFrameEvent, options.apiKey);
   };
 
-  for await (const frame of decodeSseStream({ source: body })) {
-    // No `isEnded()` re-check at the top of this loop: every `emitEnd(...)` call site below is
-    // immediately followed by `break`, so `ended` can never be true when a new iteration starts
-    // — traced across all six call sites in this function and its handlers (the four pre-stream
-    // early returns inside `openAnthropicResponseStream` plus the two in-loop
-    // contamination/error branches below). Verified, not assumed; see
-    // `__tests__/anthropic-messages.test.ts`'s duplicate-end-event regression case.
-    const outcome = handleFrame(frame);
-    if (outcome?.action === 'end') {
-      emitEnd(outcome.reason);
-      break;
+  let earlyEnd: AnthropicTurnEndReason | undefined;
+  try {
+    for await (const frame of decodeSseStream({ source: body })) {
+      const outcome = handleFrame(frame);
+      if (outcome?.action === 'end') {
+        earlyEnd = outcome.reason;
+        break;
+      }
     }
+  } finally {
+    // Publish before the terminal frame closes the stream, even if the request was interrupted.
+    if (state.usage) onEvent({ type: 'usage', usage: state.usage });
   }
+  if (earlyEnd) emitEnd(earlyEnd);
 
   return { stopReason: state.stopReason, toolCalls: state.toolCalls, text: state.fullText };
 }
