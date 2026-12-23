@@ -63,15 +63,19 @@ export function createCmsSettingsService(required: {
     clear: (input) => clear({ deps, input }),
     reset: (request) => {
       const input = { ...request, workspaceId: request.workspaceId ?? request.authWorkspaceId };
-      return resetNamespace({ deps, input, keysInNamespace: [] }, { selectSavedKeys: () => savedResetKeys(repo, input) });
+      // Global values live in the platform partition. Site definitions cannot allow that scope.
+      const definitionWorkspaceId = input.scope === "global" ? null : (input.workspaceId ?? null);
+      return resetNamespace({ deps, input, keysInNamespace: [] }, {
+        selectSavedKeys: () => savedResetKeys(repo, input, definitionWorkspaceId),
+      });
     },
     definitions: ({ items, callerPrincipalId, authWorkspaceId }) => applyDefinitions({ deps, items, callerPrincipalId, authWorkspaceId }),
   };
 }
 
-async function savedResetKeys(repo: SettingsRepoPort, input: ResetNamespaceRequired["input"]): Promise<ReadonlyMap<string, number>> {
-  const workspaceId = input.scope === "global" ? null : (input.workspaceId ?? null);
-  // Global values live in the platform partition. Site definitions cannot allow that scope.
+async function savedResetKeys(
+  repo: SettingsRepoPort, input: ResetNamespaceRequired["input"], workspaceId: string | null,
+): Promise<ReadonlyMap<string, number>> {
   const definitions = workspaceId === null
     ? await repo.listActiveDefinitions({ workspaceId })
     : await listSettingsDefinitions({ repo, workspaceId });
