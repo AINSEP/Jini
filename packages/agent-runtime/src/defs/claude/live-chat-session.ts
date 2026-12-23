@@ -239,13 +239,18 @@ class ClaudeStreamJsonSession implements LiveSession {
     if (!deletes && !binding) return this.respond(requestId, {});
     // An approval answers one request, so a request without an id cannot be approved.
     if (typeof requestId !== 'string' || requestId === '') return this.respond(requestId, this.hookResult(PEER_TOOLS_REFUSAL));
-    const native = deletes && deleteRequest(request, deletes);
-    if (native && deletes) return void this.holdHook(requestId,
-      (signal, finish) => deletes.decide(native.id, native.operation, signal).then(finish));
+    if (deletes && this.askDelete(request, requestId, deletes)) return;
     const call = binding && personalHookCall({ request, requestId, hostServerName: this.ports.requiredServerName });
     if (call && binding) return void this.holdHook(requestId,
       (signal, finish) => this.askPersonal(signal, call, binding, finish));
     this.respond(requestId, {});
+  }
+
+  /** @returns true when the call is a native delete, which now waits on its card. */
+  private askDelete(request: Frame, requestId: string, deletes: NativeDeleteTurn): boolean {
+    const native = deleteRequest(request, deletes);
+    if (native) void this.holdHook(requestId, (signal, finish) => deletes.decide(native.id, native.operation, signal).then(finish));
+    return native !== undefined;
   }
 
   private async holdHook(requestId: string, ask: (signal: AbortSignal, finish: (refusal?: string) => void) => Promise<void>) {

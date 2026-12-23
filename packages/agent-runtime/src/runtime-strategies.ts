@@ -200,6 +200,7 @@ const CLAUDE_LIVE_CHAT = {
     accepts: acceptsLiveChatWire,
     createSession: createClaudeLiveSession,
     personalToolApproval: 'supported' as const,
+    nativeDeleteApproval: 'supported' as const,
   },
 };
 
@@ -216,7 +217,7 @@ function prepareStdioStreamLaunch({ argv, mcpPath }: Parameters<typeof warmClaud
 type LiveChatSlots = {
   liveChatLaunch: typeof warmClaudeLaunch;
   warmClaudeLaunch?: typeof warmClaudeLaunch;
-  liveChatWire: { accepts: typeof acceptsLiveChatWire; createSession: typeof createClaudeLiveSession; personalToolApproval?: 'supported' };
+  liveChatWire: { accepts: typeof acceptsLiveChatWire; createSession: typeof createClaudeLiveSession; personalToolApproval?: 'supported'; nativeDeleteApproval?: 'supported' };
 };
 
 type LiveChatTransport = NonNullable<RuntimeAgentDef['liveChat']>['transport'];
@@ -263,7 +264,7 @@ function stagingSlotsForDef({ def }: { def: StrategyDef }, _optional: Record<str
   return {
     ...(def.liveChat?.transport === 'codex-app-server' ? {
       liveChatLaunch: launchCodexAppServer,
-      liveChatWire: { launchStaging: 'run-home' as const, accepts: ({ format }: { format: string }) => format === 'json-event-stream', createSession: createCodexLiveSession, personalToolApproval: 'supported' as const },
+      liveChatWire: { launchStaging: 'run-home' as const, accepts: ({ format }: { format: string }) => format === 'json-event-stream', createSession: createCodexLiveSession, personalToolApproval: 'supported' as const, nativeDeleteApproval: 'supported' as const },
     } : {}),
     ...liveChatSlots({ def }),
     ...(configDir ? { configDir } : {}),

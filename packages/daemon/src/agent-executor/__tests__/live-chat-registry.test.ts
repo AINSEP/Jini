@@ -66,7 +66,7 @@ function harness({ limit = 4, inbox, allow = true, legacy = false, multiPrincipa
   const filesystemTemps = new Map<string, string[]>();
   const removed: string[] = [];
   const scope = {
-    agentRuntime: { strategies: { for: () => ({ liveChatWire: { personalToolApproval: 'supported' } }) } },
+    agentRuntime: { strategies: { for: () => ({ liveChatWire: { personalToolApproval: 'supported', nativeDeleteApproval: 'supported' } }) } },
     options: {
       ...(asks ? { personalToolApproval: { approve: async () => ({ approved: false }) } } : {}),
       ...(deletes ? { nativeDeleteApproval: { requestApproval: async () => ({ approved: false }) } } : {}),

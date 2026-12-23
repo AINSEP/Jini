@@ -19,9 +19,9 @@ import type { BoundLiveTurn, LiveChatAdapter, LiveLaunch, LiveSession } from './
  * CLI takes one only when the runtime knows how to make it ask. */
 export function takesSingleTurn({ scope, def }: { scope: Pick<ExecutorScope, 'options' | 'agentRuntime'>; def: RuntimeAgentDef }): boolean {
   const { transport } = resolveLiveChatCapability({ def });
-  if (scope.options.nativeDeleteApproval && (transport === 'claude-stream-json' || transport === 'codex-app-server')) return true;
-  if (!scope.options.personalToolApproval) return false;
   const { liveChatWire, personalApproval } = scope.agentRuntime.strategies.for({ def });
+  if (scope.options.nativeDeleteApproval && liveChatWire?.nativeDeleteApproval === 'supported') return true;
+  if (!scope.options.personalToolApproval) return false;
   return liveChatWire?.personalToolApproval === 'supported' || (transport === 'acp' && !!personalApproval);
 }
 

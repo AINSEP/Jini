@@ -95,23 +95,27 @@ const STDERR_TAIL_CHARS = 16_384;
 
 export function createRunEventWriter({ eventLog }: { eventLog: EventLog }) {
   return async function appendEvent({ runId, record, event, data }: { runId: string; record: RunRecord; event: string; data: unknown }): Promise<RunProtocolEvent> {
-    if (event === 'error') {
-      data = runErrorPayload(data as import('@jini-ai/protocol').RunErrorPayload, runId, record.readSecrets === undefined ? [] : record.readSecrets());
-    }
     const stderr = event === 'stderr' ? safeStderrChunk(record, (data as { chunk: string }).chunk) : undefined;
-    if (stderr !== undefined) data = { chunk: stderr.shown };
-    const entry = await eventLog.append({ runId, event, data });
-    if (stderr !== undefined) {
-      // Commit the next hold with the append so a rejected chunk leaves the previous hold intact.
-      if (stderr.held === undefined) delete record.heldStderr;
-      else record.heldStderr = stderr.held;
-      keepStderrTail(record, stderr.kept);
-    }
+    const entry = await eventLog.append({ runId, event, data: stderr === undefined ? loggedData({ runId, record, event, data }) : { chunk: stderr.shown } });
+    if (stderr !== undefined) commitStderr(record, stderr);
     const runEvent = toRunEvent({ runId, entry });
     if (runEvent.kind === 'error' && runEvent.payload.failure) record.lastFailure = runEvent.payload.failure;
     notifySubscribers(record, runEvent);
     return runEvent;
   };
+}
+
+/** An error is masked with the run's exact secrets before it is logged; other data is logged as given. */
+function loggedData({ runId, record, event, data }: { runId: string; record: RunRecord; event: string; data: unknown }): unknown {
+  if (event !== 'error') return data;
+  return runErrorPayload(data as import('@jini-ai/protocol').RunErrorPayload, runId, record.readSecrets === undefined ? [] : record.readSecrets());
+}
+
+/** Commit the next hold with the append so a rejected chunk leaves the previous hold intact. */
+function commitStderr(record: RunRecord, stderr: ReturnType<typeof safeStderrChunk>): void {
+  if (stderr.held === undefined) delete record.heldStderr;
+  else record.heldStderr = stderr.held;
+  keepStderrTail(record, stderr.kept);
 }
 
 function keepStderrTail(record: RunRecord, chunk: string): void {

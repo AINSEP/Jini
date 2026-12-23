@@ -132,6 +132,8 @@ export interface RuntimeLiveChatWire<Platform extends LiveSessionPlatform> {
   readonly launchStaging?: 'run-home';
   /** `supported` when its sessions ask before the person's own tools act, with no extra launch configuration. */
   readonly personalToolApproval?: PersonalToolApprovalSupport;
+  /** `supported` when its sessions hold a native delete until the person answers its card. */
+  readonly nativeDeleteApproval?: 'supported';
   readonly accepts: (input: { format: string; prompt: string | undefined }) => boolean;
   readonly createSession: RuntimeLiveSessionFactory<Platform>;
 }

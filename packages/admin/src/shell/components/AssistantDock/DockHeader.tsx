@@ -71,6 +71,7 @@ export interface DockHeaderProps extends DockHeaderSlots {
   readonly ConversationTitle: ComponentType<{ title: string | null; displayTitle: string; disabled: boolean; onRename: (title: string) => void | Promise<void> }>;
   /** Required, `null` for none: the host's switcher extras. */
   readonly conversationTools: DockConversationTools | null;
+  readonly useAdminKitHook?: typeof useAdminKit;
 }
 
 // Keep the original markup for kits that predate the shared dock header.
@@ -108,8 +109,9 @@ function activeStoredTitle({ chats }: Pick<DockHeaderProps, "chats">): string | 
 export function DockHeader({
   headerActions, pinnedChatRow, chats, activeTitle, mode, agentId, locale, t, chatI18n, conversationDelete, chatDisplay, agentPlugins, runtime, onMoreSettings, empty,
   translateAiAssistant, useSubagentsSettingsHook, ConversationTitle, toolCallOptions, replyLengthOptions, conversationTools, additionalSettingsMenuSections = [],
+  useAdminKitHook = useAdminKit,
 }: DockHeaderProps) {
-  const Header = useAdminKit().chat.ChatDockHeader ?? LegacyHeader;
+  const Header = useAdminKitHook().chat.ChatDockHeader ?? LegacyHeader;
   const onSelect = useCallback((id: string) => chats.select({ id }), [chats.select]);
   const onDelete = useCallback((id: string) => chats.remove({ id }), [chats.remove]);
   const onRename = useCallback((id: string, title: string) => chats.rename({ id, title }), [chats.rename]);

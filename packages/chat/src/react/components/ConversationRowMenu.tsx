@@ -1,5 +1,5 @@
-import { RemixIcon } from '@jini-ai/ui';
 import { useRef, useState, type KeyboardEvent } from 'react';
+import { Icon } from './Icon.js';
 
 /** Keep this single-item menu within the row so the list cannot clip it at either scroll edge. */
 export function ConversationRowMenu({ itemId, label, deleteLabel, onDelete }: {
@@ -23,7 +23,7 @@ export function ConversationRowMenu({ itemId, label, deleteLabel, onDelete }: {
     onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
     <button type="button" ref={trigger} className="jini-conv-item-more" data-testid={`conversation-actions-${itemId}`}
       aria-haspopup="menu" aria-expanded={open} aria-label={label} title={label} onClick={() => setOpen(!open)}>
-      <RemixIcon name="more-2-line" size={16} />
+      <Icon name="more" size={16} />
     </button>
     {open && <div role="menu" aria-label={label} className="jini-conv-item-menu">
       <button type="button" role="menuitem" autoFocus className="jini-conv-item-delete" title={deleteLabel}

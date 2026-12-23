@@ -43,6 +43,7 @@ interface PluginRowProps {
    * Retained for host bindings: the bound translator now supplies the localized copy. */
   readonly useAdminLocaleHook: () => string;
   hooks?: { usePluginRowFocus: typeof usePluginRowFocus };
+  usePluginRulesHook?: typeof usePluginRules;
   readonly plugin: AdminPluginDto;
   readonly t: Translate;
   readonly expanded: boolean;
@@ -118,8 +119,8 @@ function PluginRowProblems({ plugin, t, usePluginRulesHook = usePluginRules }: {
   );
 }
 
-export function PluginRow({ plugin, t, expanded, onToggleExpanded, agentHandleBase, action, onInspect, onSettings, focused = false, hooks = { usePluginRowFocus } }: PluginRowProps) {
-  const { pluginSubline } = usePluginRules();
+export function PluginRow({ plugin, t, expanded, onToggleExpanded, agentHandleBase, action, onInspect, onSettings, focused = false, hooks = { usePluginRowFocus }, usePluginRulesHook = usePluginRules }: PluginRowProps) {
+  const { pluginSubline } = usePluginRulesHook();
   const detailId = useId();
   const headingId = useId();
   const rowRef = hooks.usePluginRowFocus({ focused, summarySelector: ".jini-plugin-row-summary" });

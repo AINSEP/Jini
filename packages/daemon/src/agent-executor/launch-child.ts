@@ -1,7 +1,7 @@
 import { launchChild } from '@jini-ai/platform/process';
 import type { ChildProcess, StdioOptions } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { resolveLiveChatCapability, type RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
+import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { CommandInvocation } from '@jini-ai/core/contracts/runtime';
 import { describeErrorForLog } from '@jini-ai/core';
 import { errorMessageOf } from '@jini-ai/core/primitives';
@@ -195,8 +195,8 @@ async function acquireLiveTurn(admission: Parameters<NonNullable<ExecutorScope['
 function requireNativeHook(scope: ExecutorScope, staged: StagedLaunch) {
   const { input, def } = staged.prepared.admitted;
   const browser = scope.options.personalToolApproval && input.chromeIntegration && staged.invocation.args.includes('--chrome');
-  const { transport } = resolveLiveChatCapability({ def });
-  const deletes = scope.options.nativeDeleteApproval && ['claude-stream-json', 'codex-app-server'].includes(transport);
+  const deletes = scope.options.nativeDeleteApproval
+    && scope.agentRuntime.strategies.for({ def }).liveChatWire?.nativeDeleteApproval === 'supported';
   if (browser || deletes) throw new Error('Native approval requires a working tool hook.');
 }
 
