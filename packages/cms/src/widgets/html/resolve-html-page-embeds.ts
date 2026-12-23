@@ -60,7 +60,7 @@ export async function resolveHtmlPageEmbeds(
   _optional: Record<string, never> = {},
 ): Promise<ResolveHtmlPageEmbedsResult> {
   const { deps, input } = required;
-  const report = deps.report ?? createConsoleLogger({ prefix: "widgets" });
+  const report = deps.report ?? createConsoleLogger({ prefix: "[widgets]" });
   const context: WidgetResolveContext = { workspaceId: input.workspaceId, preview: false, report, ...(input.page ? { page: input.page } : {}) };
   const refs = scanHtmlEmbeds({ html: input.html });
 
@@ -79,7 +79,7 @@ export async function resolveHtmlPageEmbeds(
       // by design, to `static-render.ts`'s later pass (see `THEME_OWNED_MARKER_TYPES`'s own doc). Only
       // a type genuinely unowned anywhere is worth the loud warning.
       if (!THEME_OWNED_MARKER_TYPES.has(type)) {
-        report.warn({ message: "[widgets] resolveHtmlPageEmbeds: unknown embed type, every occurrence degrades to the placeholder" }, {
+        report.warn({ message: "resolveHtmlPageEmbeds: unknown embed type, every occurrence degrades to the placeholder" }, {
           meta: { occurrences: typeRefs.length },
         });
       }

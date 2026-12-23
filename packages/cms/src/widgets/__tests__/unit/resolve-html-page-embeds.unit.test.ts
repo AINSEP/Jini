@@ -72,7 +72,7 @@ describe("resolveHtmlPageEmbeds", () => {
     expect(result.size).toBe(0);
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(
-      "widgets [widgets] resolveHtmlPageEmbeds: unknown embed type, every occurrence degrades to the placeholder",
+      "[widgets] resolveHtmlPageEmbeds: unknown embed type, every occurrence degrades to the placeholder",
       { occurrences: 2 },
     );
   });
