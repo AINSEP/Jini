@@ -422,8 +422,7 @@ interface CheckedFrontendBinding {
  * Which owner-gate check failed, or `undefined` when none did. For the host's sink only: the caller
  * gets the same 403 whichever it was, so a probe learns nothing from it.
  */
-function ownerRefusal({ deps, sessionId, checked }: { readonly deps: FrontendSessionsHttpDeps; readonly sessionId: string; readonly checked: CheckedFrontendBinding | undefined }): string | undefined {
-  if (!checked) return 'the owner hook resolved no owner';
+function ownerRefusal({ deps, sessionId, checked }: { readonly deps: FrontendSessionsHttpDeps; readonly sessionId: string; readonly checked: CheckedFrontendBinding }): string | undefined {
   const claim = { sessionId, owner: checked, bindToken: checked.bindToken };
   if (deps.registry.ownsSession(claim)) return undefined;
   if (!checked.bindToken) return 'the request carried no bind token';
@@ -439,9 +438,9 @@ function sessionOwnerGate({ deps, host, resolveOwner }: { readonly deps: Fronten
   return async ({ request, params, locals, next }) => {
     try {
       const owner = await resolveOwner({ request, locals });
-      const checked: CheckedFrontendBinding | undefined = owner
-        ? { workspaceId: owner.workspaceId, principalId: owner.principalId, tabId: owner.tabId, bindToken: request.headers.get('x-frontend-bind-token') ?? '' }
-        : undefined;
+      // No owner is just an unauthenticated request: not reported, so anyone's probes cannot flood the host's sink.
+      if (!owner) return plainStatus({ status: 403, text: 'Forbidden' });
+      const checked: CheckedFrontendBinding = { workspaceId: owner.workspaceId, principalId: owner.principalId, tabId: owner.tabId, bindToken: request.headers.get('x-frontend-bind-token') ?? '' };
       const refusal = ownerRefusal({ deps, sessionId: String(params['sessionId']), checked });
       if (refusal) {
         host.reportInternalError({ report: { source: 'frontend-session-owner', error: new Error(`frontend session request refused: ${refusal}`) }, logSource: 'frontend-sessions:owner', message: 'Forbidden' });
