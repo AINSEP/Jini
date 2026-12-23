@@ -90,6 +90,7 @@
       "./react/mail/Email": "browser",
       "./react/mail/EmailProviderTab": "browser",
       "./react/mail/EmailTemplateEditor": "browser",
+      "./react/mail/email.css": "browser",
       "./react/mail/email-view.types": "browser",
       "./members/auth-mail": "universal",
       "./newsletter/errors": "universal",
@@ -623,6 +624,7 @@
       "import": "./dist/react/mail/EmailTemplateEditor.js",
       "default": "./dist/react/mail/EmailTemplateEditor.js"
     },
+    "./react/mail/email.css": "./src/react/mail/email.css",
     "./react/mail/email-view.types": {
       "types": "./dist/react/mail/email-view.types.d.ts",
       "import": "./dist/react/mail/email-view.types.js",
@@ -1021,6 +1023,7 @@
   },
   "files": [
     "dist",
+    "src/react/mail/email.css",
     "README.md",
     "CHANGELOG.md",
     "LICENSE",
