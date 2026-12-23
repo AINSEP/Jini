@@ -6,13 +6,17 @@ import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { serializeTraceAccess } from './contract.js';
 import type { AiContentCapture, AiTraceEvent, AiTracePayloadSizes } from '@jini-ai/core/contracts/ai-trace';
 import type { TraceClearRequest, TraceClearResult } from '@jini-ai/core/contracts/observability';
+import type { FatalCrashReporter } from '@jini-ai/core/contracts/observability-module';
 import type { OpenSqliteTraceDatabase, ResourceSampleRecord, SqliteTraceDatabase, SqliteTraceTags, SpanEnd, SpanStart, TraceErrorRecord } from './contract.js';
 import { aiTraceStatement, failureStatement, fillRunModel, turnPayloadStatement } from './ai-trace-rows.js';
 import { errorStatement, resourceSampleStatement, spanEndStatement, spanStartStatement } from './observability-rows.js';
 import { createResourceSampler, type ResourceSampler, type ResourceSamplerOptions } from './resource-sampler.js';
 import { createRetentionMaintenance, type TraceRetention } from './retention.js';
 import { clearTrace } from './clear.js';
-import { createLaunchRecorder, pruneLaunches, type LaunchOptions, type LaunchRecorder } from './launch.js';
+import { crashDirectory, removeCrashFiles } from './crash-files.js';
+import { importCrashes, removeCrashRows } from './crash-import.js';
+import { createFatalCrashReporter } from './fatal.js';
+import { createLaunchRecorder, currentLaunchId, label, pruneLaunches, type LaunchOptions, type LaunchRecorder } from './launch.js';
 import { migrate } from './schema.js';
 import { createWriteQueue } from './write-queue.js';
 import type { TraceErrorText } from './error-evidence.js';
@@ -24,6 +28,8 @@ export interface SqliteTraceStore {
   /** What a saved error keeps: its type and code locations, or also its masked message. */
   readonly errorText: TraceErrorText;
   readonly tags: SqliteTraceTags;
+  /** Saves one crash before returning, for a crash handler. Absent for a trace held only in memory. */
+  readonly fatal?: FatalCrashReporter;
   recordAiTrace(required: { readonly event: AiTraceEvent }): void;
   turnStarted(required: { readonly traceId: string; readonly turnId: string }): void;
   recordSpan(required: SpanStart): void;
@@ -69,6 +75,40 @@ async function attachLaunch(db: SqliteTraceDatabase, launch: LaunchRecorder, rep
   }
 }
 
+/** A crash that cannot be imported keeps its file and leaves tracing itself working. */
+async function importWaiting(db: SqliteTraceDatabase, path: string, report: FailureReporter): Promise<void> {
+  const directory = crashDirectory(path);
+  if (directory === undefined) return;
+  try {
+    await importCrashes({ db, directory, report: ({ error }) => report({ error: new SqliteTraceFailure('crash', error) }) });
+  } catch (error) {
+    report({ error: new SqliteTraceFailure('crash', error) });
+  }
+}
+
+/** Clears the rows, then the crashes still waiting beside the file. */
+async function clearEverything(db: SqliteTraceDatabase, { request, path, report }: {
+  request: TraceClearRequest; path: string; report: FailureReporter;
+}): Promise<TraceClearResult> {
+  const result = await clearTrace(db, request, report);
+  const directory = crashDirectory(path);
+  if (directory !== undefined) removeCrashFiles(directory, request.before);
+  return result;
+}
+
+/** What retention removes by age besides the recorded rows. */
+function agePrune(launch: LaunchRecorder | undefined) {
+  return async (db: SqliteTraceDatabase, required: { before: number }): Promise<void> => {
+    if (launch !== undefined) await pruneLaunches(db, required);
+    await removeCrashRows(db, required.before);
+  };
+}
+
+/** The launch a crash is filed under when its report names none. */
+function crashLaunch(launch: LaunchOptions | undefined) {
+  return launch === undefined ? undefined : { launchId: currentLaunchId(), appVersion: label(launch.appVersion, 64) };
+}
+
 async function openDatabase({ options, report, launch }: { options: DatabaseOptions; report: FailureReporter; launch: LaunchRecorder | undefined }): Promise<SqliteTraceDatabase> {
   const db = await connectDatabase(options);
   try {
@@ -77,6 +117,8 @@ async function openDatabase({ options, report, launch }: { options: DatabaseOpti
       if (options.retention !== undefined) await db.exec({ sql: 'PRAGMA auto_vacuum = INCREMENTAL' });
       await migrate({ db });
       if (launch !== undefined) await attachLaunch(db, launch, report);
+      // Before the first batch, so a crash is visible as soon as anything else is.
+      await importWaiting(db, options.path, report);
     });
     return db;
   } catch (error) {
@@ -160,6 +202,9 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
   errorText?: TraceErrorText | undefined;
   /** The user's home folder, hidden in stored error messages and stacks. */
   homeDir?: string | undefined;
+  /** The application's own folder. A saved crash keeps code locations relative to it, and only file
+   * names for code outside it. */
+  appRoot?: string | undefined;
 }, optional: {
   onFailure?: FailureReporter;
   resourceSampling?: ResourceSamplerOptions;
@@ -177,7 +222,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
   const launch = optional.launch === undefined ? undefined : createLaunchRecorder({ tags: settings.tags }, optional.launch);
   const maintenance = required.retention === undefined ? undefined : createRetentionMaintenance({
     tags: settings.tags, retention: required.retention,
-    ...(launch === undefined ? {} : { alsoPrune: pruneLaunches }),
+    alsoPrune: agePrune(launch),
     serialize: work => schedule(required.open, work), report,
   });
   const queue = createWriteQueue({
@@ -212,7 +257,11 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
   });
   const writeError = admit(ids.error, input => queue.write(() => errorStatement({ input, settings }), true));
   launch?.start(queue.write);
+  const fatal = createFatalCrashReporter({
+    ...settings, path: required.path, appRoot: required.appRoot, launch: crashLaunch(optional.launch),
+  });
   return {
+    ...(fatal === undefined ? {} : { fatal }),
     capture,
     errorText,
     tags: settings.tags,
@@ -227,7 +276,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
       if (hasPayloadMeasurements(input, report)) queue.write(() => turnPayloadStatement({ payload: input, settings }));
     }),
     flush: queue.flush,
-    clear: request => queue.use(db => clearTrace(db, request, report)),
+    clear: request => queue.use(db => clearEverything(db, { request, path: required.path, report })),
     droppedWrites: queue.droppedWrites,
     close: () => {
       sampler?.stop();

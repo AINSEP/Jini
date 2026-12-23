@@ -6,6 +6,7 @@ import {
   createNoopObservabilityPort, type LocalTraceOpenOptions, type ObservabilityAdapter,
   type TraceClearRequest, type TraceClearResult, type TraceTimingsReader,
 } from '@jini-ai/core/contracts/observability';
+import type { FatalCrashReporter } from '@jini-ai/core/contracts/observability-module';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { createSqliteAiTraceSink } from './ai-trace-sink.js';
 import { defaultTraceRetention, readSqliteTraceConfiguration, type SqliteTraceSettings } from './configuration.js';
@@ -40,6 +41,9 @@ export interface DefaultSqliteTraceOptions extends Omit<LocalTraceOpenOptions, '
   errorText?: TraceErrorText | undefined;
   /** The user's home folder, hidden in stored error messages and stacks. */
   homeDir?: string | undefined;
+  /** The application's own folder. A saved crash keeps code locations relative to it, and only file
+   * names for code outside it. */
+  appRoot?: string | undefined;
   /** The application's own version. Given, this process start is recorded as a launch. */
   appVersion?: string | undefined;
   /** The folder Windows is installed in, `SystemRoot` in its environment; used to read the computer's model.
@@ -57,8 +61,13 @@ export function openDefaultLocalTrace(
 }
 
 /** An option the host left out stays out, so the store keeps its own behaviour. */
-function errorOptions({ errorText, homeDir }: DefaultSqliteTraceOptions, settings: SqliteTraceSettings) {
-  return { homeDir, ...(errorText === undefined ? {} : { errorText: settings.errorText }) };
+function errorOptions({ errorText, homeDir, appRoot }: DefaultSqliteTraceOptions, settings: SqliteTraceSettings) {
+  return { homeDir, appRoot, ...(errorText === undefined ? {} : { errorText: settings.errorText }) };
+}
+
+/** Adds the crash reporter only where there is one. */
+function fatalOf({ fatal }: { readonly fatal?: FatalCrashReporter }): { fatal?: FatalCrashReporter } {
+  return fatal === undefined ? {} : { fatal };
 }
 
 function openLocalTrace(
@@ -129,6 +138,8 @@ function openLocalTrace(
     });
     return {
       errorText: store.errorText,
+      // For a crash handler; see `FatalCrashReporter`.
+      ...fatalOf(store),
       timings,
       observability: createSqliteTraceObservabilityPort({ store }, { recordDbQueries: settings.recordDbQueries }),
       aiTraceSink: createSqliteAiTraceSink({ store }),
@@ -160,6 +171,8 @@ export interface AppTrace extends ObservabilityAdapter {
   /** Reads this trace through the writer's own SQLite library; use it rather than a second reader
    * over the file. A trace that is off reads as empty, with `recording: false` on reports. */
   timings: Required<TraceTimingsReader>;
+  /** Saves one crash before returning, for a crash handler. Absent when the trace is off. */
+  fatal?: FatalCrashReporter;
 }
 
 /** A trace that is off holds nothing. */
@@ -185,6 +198,7 @@ function appTraceOf(trace: ReturnType<typeof openDefaultLocalTrace>): AppTrace {
     aiTraceSink: trace.aiTraceSink,
     clear: (request = {}) => trace.clear(request),
     timings: trace.timings,
+    ...fatalOf(trace),
     // The port contract: dispose never throws. The store has already reported its own failures.
     dispose: async () => { try { await trace.close(); } catch { /* shutdown must go on */ } },
   };

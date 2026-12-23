@@ -104,7 +104,7 @@ lost, but every release starts new groups.
 A crash handler has only until it returns. Today's store waits for the event loop before each batch, so
 an error reported there is never written. `FatalCrashReporter.reportFatal` is the way around it: it takes
 one crash, returns only when the record is saved or has failed, says which, and never throws. A store that
-cannot do this leaves `fatal` out, as today's stores do.
+cannot do this leaves `fatal` out. The SQLite trace store has it, except for a trace held only in memory.
 
 The crash can land in the middle of a batch. The store's connection is then inside a transaction, so
 starting another there fails, and adding to the open one loses the crash when the process ends and SQLite
@@ -121,10 +121,12 @@ rolls it back. Two other ways:
 **Pick: the file, on its own.** It works in the one case the other cannot, and trying the connection first
 would add a wait and a second path to test. The steps are:
 
-1. Redact, then write to a temporary file beside the trace, readable only by its owner. Flush it to disk and
-   rename it, so a half-written file is never imported. The file name comes from a hash of `crashId`.
-2. When the store next opens the trace, it imports finished files before its first batch, in one
-   transaction, and deletes each file only after that commits.
+1. Redact, then write to a temporary file in `<trace file>.crashes`, readable only by its owner. Flush it to
+   disk and rename it, so a half-written file is never imported. The file name comes from a hash of the store
+   tags and `crashId`.
+2. When the store next opens the trace (on its first write or clear, or at once when it records launches), it
+   imports finished files before its first batch, in one transaction, and deletes each file only after that
+   commits. A damaged file is removed; one from a newer version of the package is left.
 3. The file carries the crashed launch's id, version and store tags. Import must write those, because
    the store otherwise stamps rows with the launch doing the importing.
 
@@ -142,12 +144,18 @@ process role after the import. A crash goes to an outside service once, on impor
 **Left out of the record:** the message (unless `errorText` is `'redacted'`, and then with secrets removed),
 the error's other properties, prompts and replies, request addresses and bodies, command-line arguments,
 environment variables, user and computer names, and folders outside the app. Locations are paths inside
-the app. Today's stored stacks keep full paths, so they cannot be reused as they are.
+the app. Today's stored stacks keep full paths, so they cannot be reused as they are: the crash record
+rebuilds each frame, keeping a path under the host's `appRoot` or from `node_modules/`, and otherwise the file
+name alone. Without `appRoot`, the application's own files keep only their names.
 
 **What it cannot catch.** A killed process, a native crash or running out of memory may never reach a handler.
 Those still show only as a launch that ended unexpectedly. A crash before the store is opened is not saved
 either. Writing to a stalled network folder can block, since a file write has no timeout. Clearing recorded data
-must also delete waiting files, and their number needs a limit, in case an app crashes at every start.
+also deletes waiting files. At most 20 wait at a time, and a further crash is refused (`saved: false`), so an
+app that crashes at every start keeps its first ones. Imported crashes are in the `crashes` table, added when
+the first one arrives, and are removed by age with the other rows.
+
+**Not built yet:** the "ended unexpectedly" notice and sending a crash outside, both described above.
 
 ## One app, wired
 

@@ -1,0 +1,88 @@
+/**
+ * @file Brings waiting crashes into the trace. The `crashes` table is added when the first one is
+ * imported, not by the versioned migrations, so an older version of this package keeps opening the file.
+ */
+import { rmSync } from 'node:fs';
+import type { SqliteTraceDatabase } from './contract.js';
+import { readWaitingCrashes } from './crash-files.js';
+import type { CrashRecord } from './crash-record.js';
+import { ERROR_KEY, upsert, type Statement } from './statements.js';
+
+const CREATE_CRASHES = `CREATE TABLE IF NOT EXISTS crashes (
+  app TEXT NOT NULL, scenario TEXT NOT NULL, "commit" TEXT NOT NULL, crash_id TEXT NOT NULL,
+  occurred_at INTEGER NOT NULL, role TEXT NOT NULL, launch_id TEXT, app_version TEXT, reason TEXT,
+  exit_code INTEGER, last_operation TEXT, trace_id TEXT, error_type TEXT, error_code TEXT,
+  locations TEXT NOT NULL DEFAULT '[]', PRIMARY KEY (app, scenario, "commit", crash_id)
+) STRICT`;
+
+const ERROR_ROW = 'app = ? AND scenario = ? AND "commit" = ? AND error_id = ?';
+
+function crashStatement(record: CrashRecord): Statement {
+  const row = {
+    ...record.tags, crash_id: record.crashId, occurred_at: record.at, role: record.role,
+    launch_id: record.launchId, app_version: record.appVersion, reason: record.reason, exit_code: record.exitCode,
+    last_operation: record.lastOperation, trace_id: record.traceId, error_type: record.errorType,
+    error_code: record.errorCode, locations: JSON.stringify(record.locations),
+  };
+  // With no column left to update, a crash already stored is left as it is.
+  return upsert({ table: 'crashes', conflictOn: Object.keys(row), row });
+}
+
+/** A crash whose message is not kept is described by its type and code, or by its reason. */
+function summary({ errorType, errorCode, reason }: CrashRecord): string {
+  if (errorType === null) return reason === null ? 'process_crash' : `process_crash: ${reason}`;
+  return errorCode === null ? errorType : `${errorType} [${errorCode}]`;
+}
+
+/** A row already there keeps its text, unless it is only a placeholder. */
+function errorStatement(record: CrashRecord, stamped: boolean): Statement {
+  return upsert({ table: 'errors', conflictOn: ERROR_KEY,
+    updateWhere: 'errors.synthetic = 1 AND excluded.synthetic = 0', row: {
+    synthetic: 0, ...record.tags, error_id: record.crashId, operation: 'process.crash', label: record.role,
+    level: 'fatal', code: record.errorCode, trace_id: record.traceId,
+    message: record.message ?? summary(record), stack: record.stack, occurred_at: record.at,
+    launch_id: stamped ? record.launchId ?? undefined : undefined,
+  } });
+}
+
+async function addError(db: SqliteTraceDatabase, record: CrashRecord, stamped: boolean): Promise<void> {
+  const key = [record.tags.app, record.tags.scenario, record.tags.commit, record.crashId];
+  const queued = await db.query({ sql: `SELECT 1 FROM errors WHERE ${ERROR_ROW}`, params: key });
+  await db.run(errorStatement(record, stamped));
+  // The row stamps would otherwise give an unknown launch the one doing the importing.
+  if (queued.length === 0 && stamped && record.launchId === null) {
+    await db.run({ sql: `UPDATE errors SET launch_id = NULL WHERE ${ERROR_ROW}`, params: key });
+  }
+}
+
+/** All in one transaction. The caller holds the connection. Importing a crash again changes nothing. */
+export async function storeCrashes(db: SqliteTraceDatabase, records: readonly CrashRecord[]): Promise<void> {
+  await db.transaction({ work: async () => {
+    await db.exec({ sql: CREATE_CRASHES });
+    const columns = await db.query({ sql: 'PRAGMA table_info(errors)' });
+    const stamped = columns.some(column => column.name === 'launch_id');
+    for (const record of records) {
+      await db.run(crashStatement(record));
+      await addError(db, record, stamped);
+    }
+  } });
+}
+
+/** Each file is removed only after its rows are committed. */
+export async function importCrashes({ db, directory, report }: {
+  db: SqliteTraceDatabase; directory: string; report: (input: { error: unknown }) => void;
+}): Promise<void> {
+  const waiting = readWaitingCrashes(directory, report);
+  if (waiting.length === 0) return;
+  await storeCrashes(db, waiting.map(crash => crash.record));
+  for (const { file } of waiting) rmSync(file, { force: true });
+}
+
+/** Removes crash rows, all or those from before a time, and returns how many. */
+export async function removeCrashRows(db: SqliteTraceDatabase, before: number | undefined): Promise<number> {
+  const table = await db.query({ sql: "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'crashes'" });
+  if (table.length === 0) return 0;
+  return db.run(before === undefined
+    ? { sql: 'DELETE FROM crashes' }
+    : { sql: 'DELETE FROM crashes WHERE occurred_at < ?', params: [before] });
+}

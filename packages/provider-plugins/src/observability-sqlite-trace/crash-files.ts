@@ -1,0 +1,118 @@
+/**
+ * @file The crashes waiting beside a trace file. Every call is synchronous: the writer runs inside a
+ * crash handler, which has only until it returns.
+ */
+import { createHash } from 'node:crypto';
+import { closeSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { parseCrashRecord, type CrashRecord, type ParsedCrash } from './crash-record.js';
+
+/** An app that crashes at every start must not fill the disk. The first ones are kept. */
+export const MAX_WAITING_CRASHES = 20;
+const MAX_FILE_BYTES = 512 * 1_024;
+/** A temporary file this old belongs to a write that will never finish. */
+const ABANDONED_AFTER_MS = 10 * 60_000;
+
+class CrashLimitError extends RangeError {
+  readonly code = 'sqlite_trace_crash_limit' as const;
+
+  constructor() {
+    super(`SQLite trace already has ${MAX_WAITING_CRASHES} crashes waiting to be imported.`);
+  }
+}
+
+export interface WaitingCrash { readonly file: string; readonly record: CrashRecord }
+
+/** A trace held only in memory has no place beside it. */
+export function crashDirectory(tracePath: string): string | undefined {
+  return tracePath === ':memory:' ? undefined : `${resolve(tracePath)}.crashes`;
+}
+
+/** One name per crash in one set of tags, so writing it again replaces it. */
+export function crashFileName({ tags, crashId }: Pick<CrashRecord, 'tags' | 'crashId'>): string {
+  const hash = createHash('sha256').update(JSON.stringify([tags.app, tags.scenario, tags.commit, crashId])).digest('hex');
+  return `${hash.slice(0, 32)}.json`;
+}
+
+function names(directory: string): string[] {
+  try {
+    return readdirSync(directory);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw error;
+  }
+}
+
+/** Written whole or not at all: a temporary file, flushed to disk, then renamed. */
+export function writeCrashFile({ directory, name, text }: { directory: string; name: string; text: string }): void {
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const waiting = names(directory).filter(entry => entry.endsWith('.json'));
+  if (!waiting.includes(name) && waiting.length >= MAX_WAITING_CRASHES) throw new CrashLimitError();
+  const target = join(directory, name);
+  const temporary = `${target}.${process.pid}.tmp`;
+  rmSync(temporary, { force: true });
+  const file = openSync(temporary, 'wx', 0o600);
+  try {
+    try {
+      writeFileSync(file, text);
+      fsyncSync(file);
+    } finally {
+      closeSync(file);
+    }
+    renameSync(temporary, target);
+  } catch (error) {
+    rmSync(temporary, { force: true });
+    throw error;
+  }
+}
+
+function readCrashFile(file: string): ParsedCrash {
+  if (statSync(file).size > MAX_FILE_BYTES) return { kind: 'damaged' };
+  return parseCrashRecord(readFileSync(file, 'utf8'));
+}
+
+function removeAbandoned(file: string): void {
+  if (Date.now() - statSync(file).mtimeMs > ABANDONED_AFTER_MS) rmSync(file, { force: true });
+}
+
+/** A damaged file is removed, so it neither blocks later ones nor counts toward the limit. */
+function waitingCrash(file: string): WaitingCrash | undefined {
+  if (file.endsWith('.tmp')) removeAbandoned(file);
+  if (!file.endsWith('.json')) return undefined;
+  const parsed = readCrashFile(file);
+  if (parsed.kind === 'damaged') rmSync(file, { force: true });
+  return parsed.kind === 'record' ? { file, record: parsed.record } : undefined;
+}
+
+/** One file that cannot be read is reported and left; the rest are still returned. */
+export function readWaitingCrashes(directory: string, report: (input: { error: unknown }) => void): WaitingCrash[] {
+  return names(directory).flatMap(name => {
+    try {
+      const crash = waitingCrash(join(directory, name));
+      return crash === undefined ? [] : [crash];
+    } catch (error) {
+      // Another importer may have removed it since the folder was listed.
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') report({ error });
+      return [];
+    }
+  });
+}
+
+/** With `before`, a waiting crash from that time or later stays; anything unreadable goes. */
+function keptByClear(file: string, before: number | undefined): boolean {
+  if (before === undefined || !file.endsWith('.json')) return false;
+  try {
+    const parsed = readCrashFile(file);
+    return parsed.kind === 'newer' || (parsed.kind === 'record' && parsed.record.at >= before);
+  } catch {
+    // Removing it is right both for a file that cannot be read and for one already gone.
+    return false;
+  }
+}
+
+export function removeCrashFiles(directory: string, before: number | undefined): void {
+  for (const name of names(directory)) {
+    const file = join(directory, name);
+    if (!keptByClear(file, before)) rmSync(file, { force: true });
+  }
+}

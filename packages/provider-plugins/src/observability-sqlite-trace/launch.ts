@@ -40,7 +40,7 @@ export function currentLaunchId(): string {
 }
 
 /** A single line of bounded length, or null when nothing is left. */
-function label(value: string | undefined, max = 128): string | null {
+export function label(value: string | undefined, max = 128): string | null {
   const text = value?.replace(/\p{Cc}+/gu, ' ').trim().slice(0, max);
   return text ? text : null;
 }

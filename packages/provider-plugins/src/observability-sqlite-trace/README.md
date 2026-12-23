@@ -132,6 +132,7 @@ It returns `undefined` when the store cannot be opened.
 | `errorText` | `type` keeps an error's type, code and location; `redacted` also keeps its masked message. Absent follows `capture`; given, it wins, so `type` keeps no message even in `full` |
 | `homeDir` | The user's home folder, hidden in stored error messages and stacks |
 | `appVersion`, `windowsRoot` | With `appVersion`, this process start is recorded as a launch |
+| `appRoot` | The application's own folder; a saved crash keeps code locations relative to it |
 
 The result's `errorText` is what the store applies.
 
@@ -177,6 +178,25 @@ screen does not show "nothing measured" as "nothing slow".
   `db.query_time_ms`. Change the threshold with `recordDbQueries`.
 - **It never stops the app.** A missing driver or an unusable file warns once; `dispose`
   never throws.
+
+### Saving a crash
+
+A queued write needs the event loop to run again, which a dying process never does. `fatal.reportFatal` saves
+one crash before it returns, and never throws. It is on the result of both openers and on
+`createSqliteTraceStore`, and absent when the trace is off or held only in memory.
+
+```ts
+const result = trace.fatal?.reportFatal({ crash, error });
+if (!result?.saved) writeToAppLog('crash not saved');
+```
+
+`crash` is a `ProcessCrashSignal`. Make `crashId` once per crash and pass it as `incidentId` too if the error
+is also reported through `reportError`, so the two are counted once.
+
+The record waits in `<trace file>.crashes`, readable only by its owner, and is imported when the trace is next
+opened, into `crashes` and `errors`. It holds the error's type, code and code locations, plus the masked
+message when `errorText` is `'redacted'`. At most 20 wait at a time; a further one returns
+`errorCode: 'sqlite_trace_crash_limit'`. `clear` removes waiting records too.
 
 ### Clearing the trace
 
@@ -387,6 +407,8 @@ A file that has recorded a launch also has the `launches` table and a `launch_id
 six tables below. Both are added when first needed and leave `user_version` alone, so an older
 version of this package still opens the file. Rows written before, or by a connection that
 records no launch, have no `launch_id`.
+
+The `crashes` table is added the same way, when the first [saved crash](#saving-a-crash) is imported.
 
 Six tables: `runs`, `turns`, `tool_calls`, `spans`, `errors`, `resource_samples`, each
 carrying `app`, `scenario` and `commit`. AI trace events fill the first three and the run

@@ -1,4 +1,4 @@
-/** @file Saving one crash while the process is ending. Draft, see `./index.ts`.
+/** @file Saving one crash while the process is ending.
  *
  * Every other write here is queued and needs the event loop to run again, which a dying process
  * never does. This port is separate, and optional on a store, so one that cannot write before

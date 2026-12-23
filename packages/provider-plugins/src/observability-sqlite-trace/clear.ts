@@ -4,6 +4,7 @@
  */
 import type { TraceClearRequest, TraceClearResult } from '@jini-ai/core/contracts/observability';
 import { serializeTraceAccess, type SqliteTraceDatabase } from './contract.js';
+import { removeCrashRows } from './crash-import.js';
 import { SqliteTraceFailure } from './failures.js';
 import { clearLaunches, LAUNCH_TABLES } from './launch.js';
 import { reclaim } from './retention.js';
@@ -30,6 +31,7 @@ async function removeRows(db: SqliteTraceDatabase, before: number | undefined): 
       ? { sql: `DELETE FROM ${table}` }
       : { sql: `DELETE FROM ${table} WHERE ${ROW_TIMES[table]} < ?`, params: [before] });
   }
+  removed += await removeCrashRows(db, before);
   // The dropped-write counter belongs to the history as a whole, so only a full clear resets it.
   if (before === undefined) await db.run({ sql: 'DELETE FROM trace_counters' });
   if (await hasLaunches(db)) await clearLaunches(db, { before, now: Date.now() });

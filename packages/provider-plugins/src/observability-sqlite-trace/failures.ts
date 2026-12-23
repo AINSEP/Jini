@@ -16,7 +16,7 @@ export interface SqliteTraceDiagnostic {
 }
 
 export type SqliteTraceFailureObservability = Pick<ObservabilityPort, 'trackOperation' | 'reportError'>;
-type Phase = 'open' | 'migration' | 'launch' | 'batch' | 'retention' | 'clear' | 'close';
+type Phase = 'open' | 'migration' | 'launch' | 'crash' | 'batch' | 'retention' | 'clear' | 'close';
 
 const numericKinds: ReadonlyMap<number, SqliteTraceFailureKind> = new Map([
   [5, 'busy_locked'], [6, 'busy_locked'], [11, 'database_corrupt'],
@@ -40,6 +40,7 @@ const operations: Record<Phase, string> = {
   open: 'open the database',
   migration: 'prepare the schema',
   launch: 'record the launch',
+  crash: 'import a saved crash',
   batch: 'commit a batch',
   retention: 'apply retention',
   clear: 'clear the trace',
