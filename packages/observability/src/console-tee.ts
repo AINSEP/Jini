@@ -164,7 +164,7 @@ export interface InstallConsoleTeeOptional {
 
 /** A line without its ids is still worth keeping, so a failure here drops only them. */
 function correlated(
-  { correlate, redact }: Pick<InstallConsoleTeeOptional, "correlate"> & Required<Pick<InstallConsoleTeeOptional, "redact">>,
+  { correlate, redact }: { readonly correlate: InstallConsoleTeeOptional["correlate"] | undefined } & Required<Pick<InstallConsoleTeeOptional, "redact">>,
   { onFailure = ignoreFailure }: { onFailure?: CaptureFailureReporter } = {},
 ): ServerLogCorrelation {
   if (!correlate) return {};
