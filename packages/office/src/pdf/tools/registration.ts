@@ -7,7 +7,7 @@ export interface PdfToolHost {
   register(registration: ToolRegistration): void;
   policy: ToolRegistration['policy'];
   chatScope?(context: ToolExecutionContext): CommandCaller['chatScope'];
-  review?(context: ToolExecutionContext, copy: Parameters<NonNullable<Parameters<typeof runPdfCommand>[3]>>[0]): Promise<boolean>;
+  review?(context: ToolExecutionContext, copy: Parameters<NonNullable<Parameters<typeof runPdfCommand>[3]>>[0]): ReturnType<NonNullable<Parameters<typeof runPdfCommand>[3]>>;
   recordUndo?(context: ToolExecutionContext, inverse: Inverse): void;
 }
 
