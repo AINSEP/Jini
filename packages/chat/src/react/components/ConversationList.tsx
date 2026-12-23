@@ -21,6 +21,7 @@ import type { Logger } from '@jini-ai/core/primitives';
  * package — a host supplies the CSS.
  */
 import { useT } from '../hooks/context.js';
+import { ConversationRowMenu } from './ConversationRowMenu.js';
 import { Icon } from './Icon.js';
 import { useConversationListView } from './ConversationList.hooks.js';
 import { conversationTriggerAttributes } from './ConversationList.rules.js';
@@ -148,19 +149,8 @@ function ConversationActions({ itemId, editing, canRename, canDelete, onRename, 
     >
       <Icon name="pencil" size={12} />
     </button> : null}
-    {canDelete ? <button
-      type="button"
-      className="jini-conv-item-delete"
-      aria-label={t('Delete conversation')}
-      title={t('Delete conversation')}
-      data-testid={`conversation-delete-${itemId}`}
-      onClick={(event) => {
-        event.stopPropagation();
-        onDelete();
-      }}
-    >
-      <Icon name="close" size={12} />
-    </button> : null}
+    {canDelete ? <ConversationRowMenu itemId={itemId} label={t('More actions')} deleteLabel={t('Delete conversation')}
+      onDelete={onDelete} /> : null}
   </>;
 }
 
