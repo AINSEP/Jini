@@ -27,6 +27,21 @@ export type PdfSigningService = Pick<PdfSigningBridge, 'update'> & {
   finishBatch(input: SigningBatchTarget, actor: 'user' | 'agent', authorize: () => void, signal?: AbortSignal): Promise<PdfSigningDraft>;
 };
 
+type Undoable = Promise<{ draft: PdfSigningDraft; undo: () => Promise<void> }>;
+
+/** `PdfSigningService` for a host with an asynchronous store: the same members, awaited. */
+export type AsyncPdfSigningService = Pick<PdfSigningService, 'update' | 'inspect' | 'pageCount' | 'detect' | 'layout' | 'finish' | 'blank' | 'placeFields'> & {
+  state(input: { id: string }): ReturnType<PdfSigningBridge['state']>;
+  adopt(input: Parameters<PdfSigningBridge['adopt']>[0]): Promise<void>;
+  summary(input: { id: string }): Promise<ReturnType<PdfSigningService['summary']>>;
+  newDraft(input: PdfSigningTarget): Undoable;
+  restoreField(input: { id: string; fieldId: string }): Promise<PdfSigningDraft>;
+  removeField(input: PdfSigningTarget & { fieldId: string }): Undoable;
+  planBatch(input: SigningBatchTarget): Promise<SigningBatchPlan>;
+  applyBatch(input: SigningBatchTarget): Undoable;
+  finishBatch(input: SigningBatchTarget, actor: 'user' | 'agent', authorize: () => void | Promise<void>, signal?: AbortSignal): Promise<PdfSigningDraft>;
+};
+
 export function signingFinishBlocker(draft: PdfSigningDraft) {
   if (draft.fields.some(({ required, value }) => required && !value)) return 'Complete the required fields before finishing.';
   if (!draft.fields.some(({ value }) => value?.kind === 'mark')) return 'Apply a signature or initials before finishing.';

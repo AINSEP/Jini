@@ -1,12 +1,13 @@
 import type { PdfViewState } from '../workspace.js';
-import type { PdfLibrary } from '../core/pdf-library.js';
-import type { PdfSigningService } from '../core/pdf-signing-service.js';
+import type { PdfToolLibrary } from '../core/pdf-library.js';
+import type { AsyncPdfSigningService, PdfSigningService } from '../core/pdf-signing-service.js';
 import type { CommandCaller, DesktopRegistry } from './command.js';
 
-export type RequirePdf = (id: string, caller: CommandCaller) => void;
+/** Refuses by throwing or rejecting. Always await it. */
+export type RequirePdf = (id: string, caller: CommandCaller) => void | Promise<void>;
 
 export type PdfSigningCommands = {
-  registry: DesktopRegistry; signing: PdfSigningService; library: PdfLibrary; requireAccess: RequirePdf;
+  registry: DesktopRegistry; signing: PdfSigningService | AsyncPdfSigningService; library: PdfToolLibrary; requireAccess: RequirePdf;
 };
 
 export type PdfViews = {

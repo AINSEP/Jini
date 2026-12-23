@@ -3,7 +3,7 @@ import type { PdfApi, PdfPageText } from '../index.js';
 import { command, type DesktopRegistry, type CommandCaller } from './command.js';
 import { jsonResult } from './command.js';
 import { z } from 'zod';
-import type { PdfLibrary } from '../core/pdf-library.js';
+import type { PdfToolLibrary } from '../core/pdf-library.js';
 import { pdfFileId, pdfValues } from './schemas.js';
 import { filenameStem, saveDrafts } from './drafts.js';
 
@@ -49,7 +49,7 @@ function clippedText({ pages }: { pages: PdfPageText[] }) {
   return { pages: output, truncated };
 }
 
-export function registerPdfAgentCommands({ registry, api, library, allowed }: { registry: DesktopRegistry; api: PdfApi; library: PdfLibrary; allowed: Allow }) {
+export function registerPdfAgentCommands({ registry, api, library, allowed }: { registry: DesktopRegistry; api: PdfApi; library: Pick<PdfToolLibrary, 'read' | 'add'>; allowed: Allow }) {
   const read = async ({ caller, id }: { caller: CommandCaller; id: string }) => {
     const file = caller.actor === 'user' || allowed(id, caller) ? await library.read({ id }) : undefined;
     if (file) return file;

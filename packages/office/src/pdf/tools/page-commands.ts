@@ -6,11 +6,11 @@ import type { CommandCaller, DesktopRegistry } from './command.js';
 import { pdfFileIdPattern } from '../workspace.js';
 import type { PdfCatalog } from '../core/pdf-catalog.js';
 import type { RequirePdf } from './command-ports.js';
-import type { PdfLibrary } from '../core/pdf-library.js';
+import { requirePdfEntry, type PdfToolLibrary } from '../core/pdf-library.js';
 import { pdfFileInput } from './schemas.js';
 
 type Ports = {
-  registry: DesktopRegistry; library: PdfLibrary; catalog: PdfCatalog; canAccess: (id: string, caller: CommandCaller) => boolean;
+  registry: DesktopRegistry; library: PdfToolLibrary; catalog: PdfCatalog; canAccess: (id: string, caller: CommandCaller) => boolean;
   requireAccess: RequirePdf; show: (caller: CommandCaller, page: string) => void;
   readPdf: (input: { filePath: string }) => Promise<{ name: string; bytes: Uint8Array }>;
 };
@@ -41,15 +41,20 @@ export function registerPdfPageCommands({ registry, library, catalog, canAccess,
     id: 'pdf.open', input: openInput, risk: 'local-reversible',
     description: 'Open a shared or chat-approved PDF in the Office › PDFs viewer.\nUse when: showing a specific PDF (or newly signed copy) to the user in the PDFs page viewer.\nDon\'t use when: opening a non-PDF file or folder (use files.open), entering guided manual signing (use pdf.start_signing), or reading signing fields without navigating (use pdf.signing_state).\nArguments: `id` accepts a PDF library UUID or a `PDF:`, `LIB:`, or `library:` prefixed UUID.\nReturns: `{ opened }` containing the catalog description of the opened PDF.\nSide effects: navigates the UI to `pdfs/<id>`; does not modify the PDF or its signing draft.\nFails when: CommandRefusal(\'INPUT\') if id does not match a UUID/reference; ToolInputError if the PDF does not exist or is not shared/accessible in this chat; CommandRefusal(\'BUSY\') during undo.\nKeywords: open pdf, view pdf, show signed pdf. Example requests: "open the signed copy of my NDA"; "show that lease PDF in the viewer".',
     apply: async ({ id }, caller) => {
-      requireAccess(id, caller);
+      await requireAccess(id, caller);
+      const entry = await requirePdfEntry(library, id);
       show(caller, pdfPageRoute(id));
-      return { opened: await catalog.describe(library.entry({ id })!) };
+      return { opened: await catalog.describe(entry) };
     },
   }));
   registry.register(command({ output: jsonOutput,
     id: 'pdf.rename', input: renameInput, risk: 'local-reversible',
     description: 'Rename an accessible PDF in the PDF Library.\nUse when: the user asks to rename a PDF by its PDF library UUID (`.pdf` is appended automatically if omitted).\nDon\'t use when: renaming a non-PDF file, doc, sheet, deck, or folder (use files.rename or files.folder.rename).\nArguments: `id` is the PDF library UUID from pdf.list; `name` is the new file name (1–240 chars).\nReturns: the updated PDF library entry from library.rename.\nSide effects: updates the PDF\'s stored filename in Library; does not modify PDF bytes or signing drafts.\nFails when: CommandRefusal(\'INPUT\') if id or name fails validation; ToolInputError if the PDF is not accessible to the caller; CommandRefusal(\'BUSY\') during undo.\nKeywords: rename pdf, change pdf filename, edit pdf name. Example requests: "rename this PDF to Signed Lease 2026"; "change the name of that W-9 PDF".',
-    apply: ({ id, name }, caller) => library.rename({ id, name, authorize: () => requireAccess(id, caller) }),
+    apply: async ({ id, name }, caller) => {
+      await requireAccess(id, caller);
+      // Checked again inside the write: the library awaits this, or refuses a check it cannot wait for.
+      return library.rename({ id, name, authorize: () => requireAccess(id, caller) });
+    },
   }));
   registerPdfImport({ registry, library, catalog, readPdf, requireAccess });
 }
@@ -63,8 +68,8 @@ function registerPdfImport({ registry, library, catalog, readPdf, requireAccess 
     apply: async ({ path: file, reference }, caller) => {
       if (reference) {
         const id = reference.slice(4);
-        requireAccess(id, caller);
-        return { imported: await catalog.describe(library.entry({ id })!), note: 'This attachment is already listed on the PDFs page.' };
+        await requireAccess(id, caller);
+        return { imported: await catalog.describe(await requirePdfEntry(library, id)), note: 'This attachment is already listed on the PDFs page.' };
       }
       if (!file || !path.isAbsolute(file) || !/\.pdf$/iu.test(file)) throw new CommandRefusal('INPUT', 'Give an absolute path to a .pdf file.');
       const chatId = caller.chatScope?.libraryChatId;
@@ -72,7 +77,7 @@ function registerPdfImport({ registry, library, catalog, readPdf, requireAccess 
         link: chatId ? { kind: 'chat', targetId: chatId } : undefined });
       if (!entry) throw new CommandRefusal('UNAVAILABLE', 'The PDF import did not create a Library item.');
       if (caller.actor !== 'user') await library.share({ id: entry.id, shared: true });
-      return { imported: await catalog.describe(library.entry({ id: entry.id }) ?? entry) };
+      return { imported: await catalog.describe(await library.entry({ id: entry.id }) ?? entry) };
     },
   }));
 }

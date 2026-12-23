@@ -5,11 +5,11 @@ import type { z } from 'zod';
 import type { placedBlank } from './signing-schemas.js';
 
 /** The printed text beside a blank, to judge a field that was placed without a label. Empty when nothing names the blank. */
-export function blankCaption(signing: PdfSigningService, id: string, blankId: string) {
+export function blankCaption(signing: Pick<PdfSigningService, 'blank'>, id: string, blankId: string) {
   return signing.blank(id, blankId)?.caption ?? '';
 }
 
-export function resolveBlank(signing: PdfSigningService, id: string, { blankId, value, ...properties }: z.output<typeof placedBlank>) {
+export function resolveBlank(signing: Pick<PdfSigningService, 'blank'>, id: string, { blankId, value, ...properties }: z.output<typeof placedBlank>) {
   const blank = signing.blank(id, blankId);
   if (!blank) throw new CommandRefusal('INPUT', 'placements.blankId is unavailable for this PDF. Read pdf.find_text again and use a returned blankId.');
   if (properties.dateFormat && properties.kind !== 'date') throw new CommandRefusal('INPUT', 'Only a date placement can specify dateFormat.');
