@@ -67,7 +67,10 @@ function readableText({ html }: { html: string }, _options = {}): string {
 }
 
 function isHtmlBody(path: string, value: unknown): value is string {
-  return approvalArgumentKind({ path }) === 'body' && typeof value === 'string' && isHtml({ value });
+  // An explicitly named email body or HTML argument is meant to be read as
+  // prose. Generic message fields can contain markup the recipient needs verbatim.
+  const words = path.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase().split(/[^a-z0-9]+/);
+  return words.some(word => word === 'body' || word === 'html') && typeof value === 'string' && isHtml({ value });
 }
 
 /** An HTML message gets its words in the open, above the closed source. */
@@ -102,6 +105,7 @@ function afterHostRows(
   { all, details, labels, locale }: { all: readonly Field[]; details: readonly SurfaceDetail[]; labels: Labels; locale: string },
   _options = {},
 ): SurfaceDetail[] {
+  const bodyValues = new Set(all.filter(field => isHtmlBody(field.path, field.value)).map(field => field.value));
   const texts = details.flatMap((detail) => detailTexts(detail.value));
   const isShown = (part: string): boolean => isLongText({ text: part })
     ? texts.some((text) => text.includes(part))
@@ -110,7 +114,7 @@ function afterHostRows(
   const long = missing.filter((field) => isHtmlBody(field.path, field.value) || field.parts.some((text) => isLongText({ text })));
   const names = missing.filter((field) => !long.includes(field)).map((field) => field.path || approvalText({ locale, key: 'Input' }));
   return [
-    ...details.flatMap(detail => bodyRows(detail, detail.label)),
+    ...details.flatMap(detail => bodyRows(detail, bodyValues.has(detail.value) ? 'body' : detail.label)),
     ...long.flatMap((field) => fieldRows({ field, labels, locale })),
     ...(names.length ? [{ label: approvalText({ locale, key: 'Not shown above' }), value: names.join(', ') }] : []),
   ];

@@ -262,7 +262,7 @@ function ChatPaneControlNotices({ p, pane, surface, base, runtimeView, unavailab
         apiModeAvailable={p.apiModeAvailable}
         onExecutionModeChange={p.onExecutionModeChange}
         sendError={pane.conversation.sendError}
-        onRetrySend={() => void pane.retrySend()}
+        onRetrySend={pane.queuedBatchPaused ? pane.continueQueue : () => void pane.retrySend()}
         attachmentError={pane.attachmentError}
         dropReadError={fileDrop.dropReadError}
         workingDirectoryError={pane.workingDirectoryError}

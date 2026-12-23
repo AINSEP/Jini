@@ -1,18 +1,24 @@
+import { useRef } from 'react';
 import type { ChatMessage } from '../../../../core/messages.js';
 import { availableMessageId } from '../../../hooks/available-message-id.js';
 import type { PaneEnvironment, QueuedChatInput } from './chat-pane-state.hooks.js';
 
+const browserQueuePrefix = Symbol('browserQueuePrefix');
+
 /** One opaque snapshot per conversation. A null write deletes the slot. */
 export interface ChatQueueStoragePort {
+  readonly [browserQueuePrefix]?: string;
   read(input: { conversationId: string }): string | null;
   write(input: { conversationId: string; value: string | null }): void;
   /** Optional serialization across clients that share this storage. Invoke apply exactly once under the lock. */
   update?(input: { conversationId: string; apply: (current: string | null) => string | null }): void | Promise<void>;
 }
 
-/** Opt in per host. Access is lazy because reading localStorage itself can throw. */
+/** Opt in per host. Access is lazy because reading localStorage itself can throw.
+ * Hosts serving several users in one browser must give each user a distinct prefix. */
 export function createBrowserChatQueueStorage({ prefix = 'chat.queue.v1:' }: { prefix?: string } = {}): ChatQueueStoragePort {
   const storage: ChatQueueStoragePort = {
+    [browserQueuePrefix]: prefix,
     read({ conversationId }) {
       // Re-throw access errors so hydration can distinguish blocked storage from an empty slot.
       return window.localStorage.getItem(prefix + conversationId);
@@ -38,6 +44,14 @@ export function createBrowserChatQueueStorage({ prefix = 'chat.queue.v1:' }: { p
     },
   };
   return storage;
+}
+
+/** An inline browser adapter keeps its owner while the storage prefix is unchanged. */
+export function useQueueStorageOwner(storage: ChatQueueStoragePort | undefined) {
+  const key = storage?.[browserQueuePrefix] ?? storage;
+  const owner = useRef({ key, storage });
+  if (owner.current.key !== key) owner.current = { key, storage };
+  return owner.current.storage;
 }
 
 function restoredInput(value: unknown, seen: Set<string>): QueuedChatInput[] {
@@ -72,14 +86,29 @@ export function readQueue(storage: ChatQueueStoragePort, conversationId: string)
 
 /** Keep storage identity separate when the transcript already owns an imported id. */
 export function reconcileRestoredQueueIds(restored: QueuedChatInput[], messages: readonly ChatMessage[], local: QueuedChatInput[]) {
+  const delivered = deliveredQueueEntries(restored, messages);
   const occupied = new Set([...messages, ...local].map(input => input.id));
   const reserved = new Set([...occupied, ...restored.map(input => input.id)]);
-  return restored.map(input => {
-    if (!occupied.has(input.id)) return input;
+  const inputs = restored.flatMap(input => {
+    if (delivered.has(input.id)) return [];
+    if (!occupied.has(input.id)) return [input];
     const id = availableMessageId(input.id, reserved);
     reserved.add(id);
-    return { ...input, id, storedId: input.id };
+    return [{ ...input, id, storedId: input.id }];
   });
+  return { inputs, delivered };
+}
+
+export function deliveredQueueEntries(restored: readonly QueuedChatInput[], messages: readonly ChatMessage[]) {
+  // The pane inserts a speculative user bubble before the transport accepts the run.
+  const sent = new Map(messages.filter(message => message.role === 'user' && !message.inputPending)
+    .map(message => [message.id, message.content]));
+  const delivered = new Map<string, string>();
+  for (const input of restored) {
+    const id = savedQueueId(input);
+    if (input.restored && sent.get(id) === input.text) delivered.set(id, input.text);
+  }
+  return delivered;
 }
 
 export function savedQueueId(input: Pick<QueuedChatInput, 'id' | 'storedId'>): string {
@@ -124,6 +153,17 @@ export function hydratedQueueScope(state: PaneEnvironment['state'], options: Pan
 export function removeStoredQueueIds(storage: ChatQueueStoragePort, conversationId: string, ids: ReadonlySet<string>): void {
   updateQueueEntries(storage, conversationId, entries => {
     for (const id of ids) entries.delete(id);
+  });
+}
+
+/** Recheck the text under the storage lock before removing a delivered snapshot. */
+export function removeDeliveredQueueEntries(storage: ChatQueueStoragePort, conversationId: string, delivered: ReadonlyMap<string, string>) {
+  if (!delivered.size) return;
+  updateQueueEntries(storage, conversationId, entries => {
+    for (const [id, text] of delivered) {
+      const current = entries.get(id) as { text?: unknown } | undefined;
+      if (current?.text === text) entries.delete(id);
+    }
   });
 }
 

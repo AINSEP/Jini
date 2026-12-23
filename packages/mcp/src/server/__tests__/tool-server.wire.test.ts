@@ -875,6 +875,29 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
     expect(lifetime.aborted).toBe(true);
   });
 
+  it('withdraws removed tools when the remaining descriptors cannot be refreshed', async () => {
+    const retained = operation({ id: 'mcp__live__retained' });
+    const removed = operation({ id: 'mcp__live__removed' });
+    const fixture = await daemonFixture([retained, removed].map(descriptor => ({
+      descriptor, policy: { authorize: () => 'allow' as const }, handler: async () => ({}),
+    })));
+    let refresh!: Parameters<NonNullable<RunToolHostOptions['subscribeFederation']>>[0];
+    let offline = false;
+    const host = await assembleRunToolHost({ runId: fixture.run.id, resolveBaseUrl: () => 'https://daemon.invalid' }, {
+      startupToolIds: [retained.id, removed.id], credential: 'callback',
+      fetchImpl: (...args) => offline ? Promise.reject(new Error('Descriptor unavailable')) : fixture.fetchImpl(...args),
+      subscribeFederation(update) { refresh = update; },
+    });
+    const { client } = await bootWireServer({ ...host.required, ...host.options });
+    const titles = async () => (await client.listTools()).tools.map(tool => tool.annotations?.title);
+    expect(await titles()).toEqual(expect.arrayContaining([retained.id, removed.id]));
+    offline = true;
+    const reports = [{ connectionId: 'live', isPreset: false, report: { admitted: [{ toolId: retained.id }] } }] as Parameters<typeof refresh>[0];
+    await refresh(reports);
+    expect(await titles()).toContain(retained.id);
+    expect(await titles()).not.toContain(removed.id);
+  });
+
   it('keeps a withdrawn tool out of the list when an earlier describe completes', async () => {
     const descriptor = operation({ id: 'mcp__live__inspect' });
     const describing = deferred<void>();

@@ -155,5 +155,6 @@ export function useQueuedMessages(options: UseQueuedMessagesOptions, {
     };
   }, [owner, options]);
   return { ...action, sendNow, remove, reset, beginFlush,
-    isReserved: () => blocksFlush(owner.reservation, true) };
+    isReserved: () => blocksFlush(owner.reservation, true),
+    isBatchPaused: () => owner.reservation?.id === null && owner.reservation.failed };
 }

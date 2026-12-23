@@ -106,7 +106,9 @@ describe('message text on approval cards', () => {
     const to = { label: 'Recipient', value: 'sam@example.com' };
     const bodyRows = [{ label: 'Body', value: 'Hi Sam & Kim.' }, { label: 'Body', value: html }];
     expect(approve({ to: to.value, body: html }, [to]).details).toEqual([to, ...bodyRows]);
-    expect(approve({ to: to.value, body: html }, [to, bodyRows[1]!]).details).toEqual([to, ...bodyRows]);
+    expect(approve({ to: to.value, body: html }, [to, { label: 'Mensaje', value: html }]).details).toEqual([
+      to, ...bodyRows.map(row => ({ ...row, label: 'Mensaje' })),
+    ]);
   });
 
   it('reads a crafted run of colons once and keeps prose after a # or @ open', () => {

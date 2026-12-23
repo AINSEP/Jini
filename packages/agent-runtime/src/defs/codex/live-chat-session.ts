@@ -40,6 +40,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
   private owner = false;
   private threadApprovalPolicy: unknown;
   private launchApprovalPolicy: unknown;
+  private readOnly = false;
   private deletes: DeleteRequests | undefined;
   private personal: PersonalToolBinding | undefined;
   private asks = false;
@@ -140,7 +141,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
   }
 
   private async respondDelete(frame: Frame, deletes: DeleteRequests | undefined) {
-    const accepted = deletes && await deletes.approve(frame.method, frame.params as Frame, this.launchApprovalPolicy).catch(() => false);
+    const accepted = deletes && await deletes.approve(frame.method, frame.params as Frame, { launchPolicy: this.launchApprovalPolicy, readOnly: this.readOnly }).catch(() => false);
     if (this.closing) return;
     const open = this.owner && !this.cancelPending && this.deletes === deletes;
     // Plain acceptance decides only this call. Applying a proposed rule needs a different reply.
@@ -209,31 +210,22 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
     const thread = result?.thread as Frame | undefined;
     if (typeof thread?.id !== 'string') throw new Error('Codex app-server returned no thread ID (CODEX_LIVE_THREAD_ID_MISSING).');
     this.threadId = thread.id;
-    // Reassert the owner approval policy on every turn. Keep the thread's sandbox profile,
+    // Reassert the effective thread approval policy on every turn. Keep the thread's sandbox profile,
     // since app-server's legacy sandbox response cannot describe every permission profile.
     // The sandbox is set when the thread starts or resumes, so turns do not repeat it.
     this.threadApprovalPolicy = result.approvalPolicy;
+    this.readOnly = (result.sandbox as Frame | undefined)?.type === 'readOnly';
     return true;
   }
 
   /** Asks for approvals when this Codex can; otherwise, or if it refuses, opens the thread as before. */
   private async openThread(resume: string | null | undefined, args: readonly string[], userAgent: unknown) {
     const canAsk = !!this.personal && codexCanAsk({ userAgent });
-    const config = await this.recordLaunchPolicy(args, canAsk);
+    const config = await this.readLaunchPolicy(args, canAsk);
     const asking = canAsk ? await this.askingParams(config) : undefined;
     const asked = asking && await this.openAskingThread(resume, args, asking);
     const options = this.deletes ? { approvalPolicy: 'untrusted', approvalsReviewer: 'user' } : {};
     return asked ?? this.startOrResume(resume, args, options);
-  }
-
-  /** @returns the owner's configuration, read only when this thread needs it. */
-  private async recordLaunchPolicy(args: readonly string[], canAsk: boolean) {
-    const launchPolicy = codexResumeOverrides({ args })?.approvalPolicy;
-    const config = canAsk || (this.deletes && launchPolicy === undefined) ? await this.readConfig() : undefined;
-    // The explicit launch override also takes precedence when resuming. Once the
-    // thread starts, its reported policy describes the approval interception.
-    this.launchApprovalPolicy = launchPolicy ?? configuredApprovalPolicy(config);
-    return config;
   }
 
   /** `undefined` when Codex refuses the approval settings. */
@@ -251,6 +243,15 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
 
   private startOrResume(resume: string | null | undefined, args: readonly string[], params: Frame) {
     return resume ? this.resumeThread(resume, args, params) : this.rpc('thread/start', params);
+  }
+
+  private async readLaunchPolicy(args: readonly string[], canAsk: boolean) {
+    const launchPolicy = codexResumeOverrides({ args })?.approvalPolicy;
+    const config = canAsk || (this.deletes && launchPolicy === undefined) ? await this.readConfig() : undefined;
+    // The explicit launch override also takes precedence when resuming. Once the
+    // thread starts, its reported policy describes the approval interception.
+    this.launchApprovalPolicy = launchPolicy ?? configuredApprovalPolicy(config);
+    return config;
   }
 
   private async readConfig() {

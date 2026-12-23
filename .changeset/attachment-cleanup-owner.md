@@ -1,5 +1,6 @@
 ---
 '@jini-ai/daemon': patch
+'@jini-ai/core': patch
 ---
 
-Report when attachment cleanup cannot identify an owner on an ownership-aware host.
+Allow guest cleanup of ownerless uploads on hosts that also support authenticated uploads. The disk store reports how many attachments it removed.

@@ -131,9 +131,15 @@ function federationSubscription({ options, resolveBaseUrl, serverOptions }: Omit
       revision += 1;
       const current = revision;
       const toolIds = admittedToolIds(reports);
-      const descriptors = await resolveStartupTools({ toolIds, resolveBaseUrl, serverOptions }, {
-        batch: options.batchToolDescriptors === true && serverOptions.authHeaders !== undefined && toolIds.length > 0,
-      });
+      const batch = options.batchToolDescriptors === true && serverOptions.authHeaders !== undefined && toolIds.length > 0;
+      let descriptors: readonly ToolDescriptor[];
+      try {
+        descriptors = toolIds.length ? await resolveStartupTools({ toolIds, resolveBaseUrl, serverOptions }, { batch }) : [];
+      } catch {
+        // The admission snapshot is authoritative even if describing it fails.
+        if (!signal.aborted && current === revision) await install([], { keepAdmitted: new Set(toolIds) });
+        return;
+      }
       // A slower lookup must not reinstate a connection removed by a newer reload.
       if (!signal.aborted && current === revision) await install(descriptors);
     }, signal);

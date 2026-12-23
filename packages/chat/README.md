@@ -564,3 +564,9 @@ in separate events. Tool and card events retain their ordering. This option cove
 owner-scoped transcript and run projections. It leaves live streams, separate daemon logs,
 legacy stores, and existing history outside a new write as they are. When omitted, assistant
 reply persistence keeps its existing behavior.
+
+### Browser queue storage
+
+Use `createBrowserChatQueueStorage({ prefix })` with the chat pane's optional `queueStorage`.
+The same prefix keeps the same queue when the host renders again. Hosts with several users
+in one browser must choose a distinct prefix for each user.
