@@ -108,6 +108,7 @@ const AGENT_AUTH_WORD_RE = /\bauthenticat(?:e|ed|ion)\b/i;
 // sign-in phrase beside it still wins.
 const AGENT_FORBIDDEN_RE = new RegExp(`(\\b403 forbidden\\b|${STATUS_CTX}403\\b)`, 'i');
 
+// Quota / rate limit / billing balance — the wall a hosted gateway avoids.
 // Keep provider quota and plan wording distinct from local disk and context limits.
 const AGENT_RATE_FAILURE_RE = new RegExp(
   String.raw`\b(?:rate[ _-]?limit|too many requests|(?<!\bdisk[ \t]+)quota|insufficient[ _-]?(?:quota|balance|credit|funds)|credit balance is too low|exceeded your current quota)\b` +

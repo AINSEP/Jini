@@ -31,7 +31,7 @@ export class OwnerRecoveryFailureError extends Error {
 export const MFA_PROOF_REFUSED_MESSAGE = 'The authenticator code was not accepted or has expired. Enter a fresh code, or sign in again to start a new attempt.';
 
 /**
- * A refused MFA proof with fixed public text for the login route.
+ * A refused MFA proof: a failure whose text a login route may put in a response body.
  * Its message is always {@link MFA_PROOF_REFUSED_MESSAGE}, so no proof, token or collaborator text can
  * reach the caller through it. Extends {@link IdentityValidationError} so existing 400 mappings hold.
  */

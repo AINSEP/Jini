@@ -43,7 +43,8 @@ function createPageStore(generateId: () => string) {
       evictScope(scope);
     }
   }
-  /** Apply the caller quota first so one caller's run churn cannot fill the shared store. */
+  /** Evict oldest entries until the new result fits; limits are per scope, plus one total cap.
+   * Apply the caller quota first so one caller's run churn cannot fill the shared store. */
   function save(scope: ResultScope, owner: ResultScope | undefined, texts: string[], chars: number) {
     const ids = texts.map(() => generateId());
     const bucket = scopes.get(scope) ?? new Map<string, string>();

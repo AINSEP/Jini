@@ -37,6 +37,7 @@ export function bindRoutineSchedulePicker(
     return {
       ...recurring,
       setKind(kind) {
+        // The underlying picker has no editor for one-time or cron schedules.
         if (isPickerKind(kind)) picker.setKind(kind);
       },
     };

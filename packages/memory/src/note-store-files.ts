@@ -26,7 +26,8 @@ export function isMissingFile(error: unknown): boolean {
   return (error as NodeJS.ErrnoException | null)?.code === 'ENOENT';
 }
 
-/** Best-effort reads can skip inaccessible entries. A create must distinguish missing files from read failures. */
+/** Same regular-file guard as `readRegularFileStrict`, but reports "not found/unreadable" as `null` instead of throwing — for best-effort read paths.
+ * Best-effort reads can skip inaccessible entries. A create must distinguish missing files from read failures. */
 export async function readRegularFileOrNull(s: ReadState, { filePath }: { filePath: string }, { strict = false } = {}): Promise<{ raw: string; mtimeMs: number } | null> {
   try {
     return await readRegularFileStrict(s, { filePath });

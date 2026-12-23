@@ -105,6 +105,7 @@ async function invokeHost<Ctx>({ host, bound, dispatch, legacy }: {
 
 function resultScopeFor<Ctx>(host: CommandSurfaceHost<Ctx>, context: Ctx, bound: object | undefined) {
   const legacyScope = host.resultScope?.(context);
+  // Retain any host liveness check, then bind durable pages to all authenticated actor fields.
   // Resolve the run and quota owner from the same authenticated identity.
   if (host.commandInvocation) {
     const actor = host.commandInvocation(context)?.actor;

@@ -400,7 +400,8 @@ async function listEntries(s: NoteStoreState, { dataDir }: { dataDir: string }, 
   for (const name of entryFiles) {
     const id = name.slice(0, -3);
     const filePath = path.join(base, name);
-    // A best-effort listing can skip an unreadable file so it doesn't shadow the rest.
+    // A best-effort listing can skip unreadable/malformed/non-regular (e.g. symlink) files rather
+    // than let one shadow the rest or read through a planted symlink.
     const found = await readRegularFileOrNull(s, { filePath }, { strict });
     if (found) out.push(summarize(s, { id, raw: found.raw, mtime: found.mtimeMs }).summary);
   }
