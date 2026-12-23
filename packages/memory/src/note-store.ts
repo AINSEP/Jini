@@ -37,6 +37,9 @@
  *  - Change-listener exceptions are isolated from the write path: a
  *    throwing listener cannot make an already-committed write look like a
  *    failed API call.
+ *  - Every mutation holds one lock per folder around its whole
+ *    read-check-write, so two stores (or two processes) cannot act on each
+ *    other's stale reads. Reads take no lock.
  */
 import { promises as nodeFilesystem } from 'node:fs';
 import path from 'node:path';
@@ -46,8 +49,10 @@ import { randomUUID } from 'node:crypto';
 import { buildUpsertChangeEvent, isValidUpsertInput, resolveUpsertEntryId } from './note-upsert.js';
 import { assertSafeSubdir } from './note-subdir.js';
 import { atomicWriteFile, isMissingFile, readRegularFileOrNull, readRegularFileStrict, type NoteStoreFilesystemPort } from './note-store-files.js';
+import { withNoteFolderLock, type NoteStoreLockPort } from './note-store-lock.js';
 
 export type { NoteStoreFilesystemPort } from './note-store-files.js';
+export type { NoteStoreLockPort } from './note-store-lock.js';
 
 export interface NoteStoreConfig {
   /** The entry-type buckets a host's notes may declare (host-owned taxonomy). */
@@ -60,6 +65,8 @@ export interface NoteStoreOptionalArgs {
   /** Single safe segment under each supplied data root. */
   subdir?: string;
   filesystem?: NoteStoreFilesystemPort;
+  /** Cross-process folder lock. Defaults to an exclusively created lock file on the local disk. */
+  fileLock?: NoteStoreLockPort;
   now?: () => number;
   /** Unique, safe filename segment for an atomic-write temporary file. */
   ids?: () => string;
@@ -198,6 +205,9 @@ interface NoteStoreState {
   readonly events: EventEmitter;
   readonly mutationTails: Map<string, Promise<void>>;
   readonly config: NoteStoreConfig;
+  readonly fileLock: NoteStoreLockPort | undefined;
+  /** Present only inside a locked mutation; rejects once another writer has taken the lock over. */
+  readonly assertHeld?: () => Promise<void>;
 }
 
 /**
@@ -209,12 +219,20 @@ interface NoteStoreState {
  */
 function serializeMutation<T>(s: NoteStoreState, { dataDir, operation }: {
   dataDir: string;
-  operation: () => Promise<T>;
-}, { _optional = {} }: { _optional?: Record<string, never> } = {}): Promise<T> {
+  operation: (locked: NoteStoreState) => Promise<T>;
+}, { check }: { check?: () => unknown } = {}): Promise<T> {
   const { mutationTails } = s;
   const key = path.resolve(dir(s, { dataDir }));
   const previous = mutationTails.get(key) ?? Promise.resolve();
-  const result = previous.then(operation);
+  const result = previous.then(async () => {
+    // A request that is going to be refused must be refused before it creates the folder or waits.
+    await check?.();
+    const folder = await resolveContainedDir({ state: s, dataDir, create: true });
+    return withNoteFolderLock({
+      folder,
+      run: assertHeld => operation(assertHeld ? { ...s, assertHeld } : s),
+    }, { fileLock: s.fileLock });
+  });
   const tail = result.then(() => undefined, () => undefined);
   mutationTails.set(key, tail);
   void tail.then(() => {
@@ -516,6 +534,7 @@ async function createEntry(s: NoteStoreState, { dataDir, input }: { dataDir: str
 
 async function deleteEntry(s: NoteStoreState, { dataDir, id }: { dataDir: string; id: string }): Promise<void> {
   const { fsp } = s;
+  await s.assertHeld?.();
   try {
     // `unlink` removes the directory entry itself and never dereferences
     // a symlink to delete its target, so this is safe even if the path
@@ -531,11 +550,16 @@ async function deleteEntry(s: NoteStoreState, { dataDir, id }: { dataDir: string
   emitChange(s, { kind: 'delete', id });
 }
 
-async function updateTreeNode(s: NoteStoreState, { dataDir, id, patch }: { dataDir: string; id: string; patch: NoteTreePatch },
-): Promise<NoteEntry> {
+async function readEditableEntry(s: NoteStoreState, { dataDir, id }: { dataDir: string; id: string }): Promise<NoteEntry> {
   if (id.startsWith('folder:')) throw new Error('note tree folders are derived and cannot be edited');
   const current = await readEntry(s, { dataDir, id });
   if (!current) throw new Error('note not found');
+  return current;
+}
+
+async function updateTreeNode(s: NoteStoreState, { dataDir, id, patch }: { dataDir: string; id: string; patch: NoteTreePatch },
+): Promise<NoteEntry> {
+  const current = await readEditableEntry(s, { dataDir, id });
   const nextType = isValidType(s, patch.type) ? patch.type : current.type;
   return upsertEntry(s, {
     dataDir,
@@ -630,6 +654,7 @@ export function createNoteStore(config: NoteStoreConfig, optional: NoteStoreOpti
     ids: optional.ids ?? (() => `${process.pid}.${now().toString(36)}.${randomUUID()}`),
     validTypes: new Set(config.validTypes),
     subdir, events, mutationTails: new Map<string, Promise<void>>(), config,
+    fileLock: optional.fileLock,
   };
 
   return {
@@ -637,16 +662,16 @@ export function createNoteStore(config: NoteStoreConfig, optional: NoteStoreOpti
     dir: (required) => dir(s, required),
     deriveId: (required) => deriveId({ state: s, ...required }),
     readConfig: (required) => readConfig(s, required),
-    writeConfig: (required, _optional = {}) => serializeMutation(s, { dataDir: required.dataDir, operation: () => writeConfig(s, required) }),
+    writeConfig: (required, _optional = {}) => serializeMutation(s, { dataDir: required.dataDir, operation: held => writeConfig(held, required) }, { check: () => readConfig(s, required) }),
     readIndex: (required) => readIndex(s, required),
-    writeIndex: (required, optional = {}) => serializeMutation(s, { dataDir: required.dataDir, operation: () => writeIndex(s, required, optional) }),
+    writeIndex: (required, optional = {}) => serializeMutation(s, { dataDir: required.dataDir, operation: held => writeIndex(held, required, optional) }),
     listEntries: (required) => listEntries(s, required),
     listActiveEntries: (required) => listActiveEntries({ state: s, ...required }),
     readEntry: (required) => readEntry(s, required),
-    createEntry: (required, optional = {}) => serializeMutation(s, { dataDir: required.dataDir, operation: () => createEntry(s, required, optional) }),
-    upsertEntry: (required, optional = {}) => serializeMutation(s, { dataDir: required.dataDir, operation: () => upsertEntry(s, required, optional) }),
-    deleteEntry: (required, _optional = {}) => serializeMutation(s, { dataDir: required.dataDir, operation: () => deleteEntry(s, required) }),
-    updateTreeNode: (required, _optional = {}) => serializeMutation(s, { dataDir: required.dataDir, operation: () => updateTreeNode(s, required) }),
+    createEntry: (required, optional = {}) => serializeMutation(s, { dataDir: required.dataDir, operation: held => createEntry(held, required, optional) }, { check: () => checkedEntryId(s, required.input) }),
+    upsertEntry: (required, optional = {}) => serializeMutation(s, { dataDir: required.dataDir, operation: held => upsertEntry(held, required, optional) }, { check: () => checkedEntryId(s, required.input) }),
+    deleteEntry: (required, _optional = {}) => serializeMutation(s, { dataDir: required.dataDir, operation: held => deleteEntry(held, required) }),
+    updateTreeNode: (required, _optional = {}) => serializeMutation(s, { dataDir: required.dataDir, operation: held => updateTreeNode(held, required) }, { check: () => readEditableEntry(s, required) }),
     buildTree: (required) => buildTree(s, required),
   };
 }

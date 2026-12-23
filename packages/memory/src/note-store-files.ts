@@ -7,7 +7,7 @@ export type NoteStoreFilesystemPort = Pick<typeof nodeFilesystem,
   & Partial<Pick<typeof nodeFilesystem, 'link'>>;
 
 type ReadState = { readonly fsp: NoteStoreFilesystemPort };
-type WriteState = ReadState & { readonly ids: () => string };
+type WriteState = ReadState & { readonly ids: () => string; readonly assertHeld?: () => Promise<void> };
 
 /** Reads a file only if it is a regular file (not a symlink/directory/device), rejecting via `lstat` rather than following. */
 export async function readRegularFileStrict(s: ReadState, { filePath }: { filePath: string }): Promise<{ raw: string; mtimeMs: number }> {
@@ -76,7 +76,10 @@ async function writeExclusiveFile({ fsp, filePath, data }: { fsp: NoteStoreFiles
  */
 export async function atomicWriteFile(s: WriteState, { filePath, data }: { filePath: string; data: string }, { exclusive = false } = {}): Promise<boolean> {
   const { fsp, ids } = s;
-  if (exclusive && !fsp.link) return writeExclusiveFile({ fsp, filePath, data });
+  if (exclusive && !fsp.link) {
+    await s.assertHeld?.();
+    return writeExclusiveFile({ fsp, filePath, data });
+  }
   const tempId = ids();
   if (!/^[a-zA-Z0-9_.-]+$/.test(tempId)) throw new Error('invalid temporary note file id');
   const dirName = path.dirname(filePath);
@@ -87,6 +90,8 @@ export async function atomicWriteFile(s: WriteState, { filePath, data }: { fileP
   const handle = await fsp.open(tmpPath, 'wx');
   try {
     await syncNoteFile(handle, data);
+    // Publishing is the step that must never happen after the folder lock was taken over.
+    await s.assertHeld?.();
     if (!exclusive) {
       await fsp.rename(tmpPath, filePath);
       return true;

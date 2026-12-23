@@ -68,6 +68,8 @@ describe('createNoteStore', () => {
 
     let bothChecked!: () => void;
     const waitForBothChecks = new Promise<void>(resolve => { bothChecked = resolve; });
+    // The folder lock keeps the second store from checking until the first is done, so stop waiting.
+    const giveUp = setTimeout(() => bothChecked(), 50);
     let missingChecks = 0;
     const lstat = (async (target: PathLike) => {
       try {
@@ -88,6 +90,7 @@ describe('createNoteStore', () => {
       first.createEntry!({ dataDir, input }),
       second.createEntry!({ dataDir, input: { ...input, body: 'second request' } }),
     ]);
+    clearTimeout(giveUp);
     expect(results.map(result => result.kind).sort()).toEqual(['created', 'exists']);
     expect(await store.readEntry({ dataDir, id })).toMatchObject({
       body: results[0]?.kind === 'created' ? 'first request\n' : 'second request\n',
