@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { AgentPluginUsage } from '../../components/AgentPluginUsage.js';
+import { CHAT_PANE_STYLES } from '../../styles.js';
 import { readAgentPluginChatState } from '../../../../../core/agent-plugin-chat-state.js';
 import type { ChatMessage } from '../../../../../core/messages.js';
 const messages: ChatMessage[] = [{ id: 'm', role: 'assistant', content: '', createdAt: 1,
@@ -14,6 +15,13 @@ describe('automatic plugin usage chip', () => {
     expect(screen.queryByText('Tovu Theme')).not.toBeInTheDocument();
     expect(screen.getByText('UI/UX Design')).toBeInTheDocument();
     expect(readAgentPluginChatState({ conversationId: 'c' }).excluded).toEqual(['theme']);
+  });
+  it('takes its look from the pane stylesheet, on a solid background', () => {
+    render(<AgentPluginUsage conversationId="c" messages={messages} />);
+    const bar = screen.getByRole('status');
+    expect(bar).toHaveClass('jini-chat-plugin-usage');
+    expect(bar.querySelector('[style]')).toBeNull();
+    expect(CHAT_PANE_STYLES).toMatch(/\.jini-chat-plugin-usage \{[^}]*background: var\(--jini-chat-panel\);/);
   });
   it('shows a chip that only has an id as words', () => {
     render(<AgentPluginUsage conversationId="c" messages={[{ ...messages[0]!, events: [{ kind: 'ext', name: 'agent_plugins', data: { conversationId: 'c', state: { decision: null, excluded: [] }, plugins: [{ id: 'email-lifecycle', name: 'email-lifecycle' }] } }] }]} />);
