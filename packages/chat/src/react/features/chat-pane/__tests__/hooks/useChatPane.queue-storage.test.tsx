@@ -191,3 +191,16 @@ it('keeps the transcript and saved queue intact when a restored id collides and 
   expect(pane.transport.calls[0]?.input.history.map(input => input.id)).toEqual(['shared', 'reply', restored!.id]);
   expect(storage.read()).toBeNull();
 });
+
+it('drops restored inputs already in the transcript and keeps a collision with different text', () => {
+  const storage = memoryStorage([{ id: 'sent', text: 'already delivered' }, { id: 'collision', text: 'unsent text' }]);
+  const pane = open(storage, { initialMessages: [
+    { id: 'sent', role: 'user', content: 'already delivered' },
+    { id: 'collision', role: 'user', content: 'different text' },
+  ] });
+  expect(pane.result.current.queuedMessages.map(({ id, text }) => [id, text])).toEqual([
+    [expect.not.stringMatching(/^collision$/), 'unsent text'],
+  ]);
+  expect(JSON.parse(storage.read()!)).toEqual([{ id: 'collision', text: 'unsent text' }]);
+  expect(pane.transport.calls).toHaveLength(0);
+});

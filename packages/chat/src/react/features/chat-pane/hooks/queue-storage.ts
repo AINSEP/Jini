@@ -72,14 +72,21 @@ export function readQueue(storage: ChatQueueStoragePort, conversationId: string)
 
 /** Keep storage identity separate when the transcript already owns an imported id. */
 export function reconcileRestoredQueueIds(restored: QueuedChatInput[], messages: readonly ChatMessage[], local: QueuedChatInput[]) {
+  const sent = new Map(messages.filter(message => message.role === 'user').map(message => [message.id, message.content]));
   const occupied = new Set([...messages, ...local].map(input => input.id));
   const reserved = new Set([...occupied, ...restored.map(input => input.id)]);
-  return restored.map(input => {
-    if (!occupied.has(input.id)) return input;
+  const delivered = new Map<string, string>();
+  const inputs = restored.flatMap(input => {
+    if (sent.get(input.id) === input.text) {
+      delivered.set(input.id, input.text);
+      return [];
+    }
+    if (!occupied.has(input.id)) return [input];
     const id = availableMessageId(input.id, reserved);
     reserved.add(id);
-    return { ...input, id, storedId: input.id };
+    return [{ ...input, id, storedId: input.id }];
   });
+  return { inputs, delivered };
 }
 
 export function savedQueueId(input: Pick<QueuedChatInput, 'id' | 'storedId'>): string {
@@ -124,6 +131,17 @@ export function hydratedQueueScope(state: PaneEnvironment['state'], options: Pan
 export function removeStoredQueueIds(storage: ChatQueueStoragePort, conversationId: string, ids: ReadonlySet<string>): void {
   updateQueueEntries(storage, conversationId, entries => {
     for (const id of ids) entries.delete(id);
+  });
+}
+
+/** Recheck the text under the storage lock before removing a delivered snapshot. */
+export function removeDeliveredQueueEntries(storage: ChatQueueStoragePort, conversationId: string, delivered: ReadonlyMap<string, string>) {
+  if (!delivered.size) return;
+  updateQueueEntries(storage, conversationId, entries => {
+    for (const [id, text] of delivered) {
+      const current = entries.get(id) as { text?: unknown } | undefined;
+      if (current?.text === text) entries.delete(id);
+    }
   });
 }
 

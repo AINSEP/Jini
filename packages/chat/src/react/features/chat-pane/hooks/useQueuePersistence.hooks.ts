@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { PaneEnvironment, PaneState } from './chat-pane-state.hooks.js';
-import { readQueue, reconcileRestoredQueueIds, writeQueue } from './queue-storage.js';
+import { readQueue, reconcileRestoredQueueIds, removeDeliveredQueueEntries, writeQueue } from './queue-storage.js';
 
 function pendingNames(state: PaneState) {
   const pending = new Map<string, string[]>();
@@ -23,7 +23,8 @@ function hydrateQueue(scope: QueueScope, { state, controllers }: PaneEnvironment
   if (restored === null) return;
   const { storedQueuedInputs, hydratedQueueRef, queuedConversationIdRef, setQueuedInputs } = state;
   const local = scope.hydratingFrom === storedQueuedInputs ? [] : storedQueuedInputs;
-  const reconciled = reconcileRestoredQueueIds(restored, controllers.conversation.messages, local);
+  const { inputs: reconciled, delivered } = reconcileRestoredQueueIds(restored, controllers.conversation.messages, local);
+  removeDeliveredQueueEntries(scope.storage, scope.id, delivered);
   scope.inputs = reconciled;
   scope.hydratingFrom = storedQueuedInputs;
   hydratedQueueRef.current = scope;
