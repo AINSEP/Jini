@@ -82,7 +82,15 @@ test('merge preserves repoint, deprecation and revision order with host ceremony
   assert.equal(plan.planHash, 'host-hash:2');
   assert.deepEqual(await hooks.executeMutation(plan), { mergedCount: 3 });
   assert.deepEqual(effects, [
-    'repoint', 'read', ['update', { id: 'from', taxonomyId: 't', parentId: null, name: 'From', status: 'deprecated', updatedAt: AT, version: 10 }],
+    'read', 'read', 'repoint', 'read', ['update', { id: 'from', taxonomyId: 't', parentId: null, name: 'From', status: 'deprecated', updatedAt: AT, version: 10 }],
     ['revision', { taxonomyId: 't', op: 'deprecate', previousState: { mergedInto: 'into', fromTermId: 'from', repointedCount: 3 }, actorId: 'actor', recordedAt: '2026-09-29T12:00:01.000Z' }],
   ]);
+});
+
+test("a merge into a term of another taxonomy is refused at planning time", async () => {
+  const terms = new InMemoryTermRepo();
+  await terms.insert({ id: "from", taxonomyId: "tags", parentId: null, name: "Old", status: "active", updatedAt: "before", version: 1 });
+  await terms.insert({ id: "into", taxonomyId: "categories", parentId: null, name: "New", status: "active", updatedAt: "before", version: 1 });
+  const hooks = buildMergeTermHooks({ ...ceremony, workspaceId: "ws", fromTermId: "from", intoTermId: "into", actorId: "actor", clock: { nowMs: () => Date.parse(AT) }, termRepo: terms, entryTermRepo: new InMemoryEntryTermRepo(), taxonomyRevisionRepo: { insert: async (row) => row } });
+  await assert.rejects(hooks.computePlan({}), { name: "TermRecordNotFoundError" });
 });

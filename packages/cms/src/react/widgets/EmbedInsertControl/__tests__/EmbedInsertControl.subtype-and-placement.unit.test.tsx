@@ -184,3 +184,19 @@ test("a placement request after the editor has detached does not mint a placemen
   expect(mintPlacementId.mock.calls).toEqual([]);
   expect(live.commands.insertWidgetEmbed.mock.calls).toEqual([]);
 });
+
+test("the open menu closes on Escape and on a press outside it, not on one inside", () => {
+  const control: WidgetAddControlState = { pickerType: null, error: null, setPickerType: () => {}, handleUseExisting: () => {}, handleCreateNew: () => {} };
+  const setOpen = vi.fn();
+  const state: EmbedInsertControlState = {
+    open: true, setOpen, widgetMode: false, setWidgetMode: vi.fn(), mediaPicking: false, setMediaPicking: vi.fn(),
+    formControl: control, menuControl: control, galleryControl: control, insertWidget: vi.fn(),
+  };
+  render(<EmbedInsertControl editor={editor()} useEmbed={() => state} useAdminLocaleHook={() => "en"} translate={({ key }) => key} agentHandleAttributes={agentHandle}
+    MediaPickerDialog={() => null} WidgetPickerDialog={() => null} WidgetSelectionDialog={() => null} />);
+  fireEvent.pointerDown(screen.getByRole("menuitem", { name: "Form" }));
+  expect(setOpen).not.toHaveBeenCalled();
+  fireEvent.pointerDown(document.body);
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(setOpen.mock.calls).toEqual([[false], [false]]);
+});

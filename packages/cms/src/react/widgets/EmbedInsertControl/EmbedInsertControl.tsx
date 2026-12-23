@@ -1,6 +1,6 @@
 import { useRef, type ComponentType, type Dispatch, type SetStateAction } from "react";
 import type { AgentElementRole, AgentHandleOptions, AgentHandleProps } from "@jini-ai/core/agent-handles";
-import { createEmbedInsertControlTranslator, type EmbedEditor, type WidgetAddControlState } from "./EmbedInsertControl.hooks.js";
+import { createEmbedInsertControlTranslator, useEmbedMenuDismiss, type EmbedEditor, type WidgetAddControlState } from "./EmbedInsertControl.hooks.js";
 
 /**
  * @file `EmbedInsertControl` — quick-and-dirty per the owner's explicit instruction (2026-08-05,
@@ -205,11 +205,16 @@ export function EmbedInsertControl<Type extends string>({ useEmbed, agentHandle:
   const t = createEmbedInsertControlTranslator({ locale, translate });
   const state = useEmbed({ editor: props.editor });
   const { open, setOpen, setWidgetMode, setMediaPicking, formControl, menuControl, galleryControl } = state;
+  const containerRef = useRef<HTMLSpanElement>(null);
+  useEmbedMenuDismiss({ open, containerRef, onDismiss: ({ escaped }) => {
+    setOpen(false);
+    if (escaped) triggerRef.current?.focus();
+  } });
 
   if (!props.editor) return null;
 
   return (
-    <span className="embed-insert-control">
+    <span className="embed-insert-control" ref={containerRef}>
       <button
         ref={triggerRef}
         type="button"

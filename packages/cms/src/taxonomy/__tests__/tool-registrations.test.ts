@@ -295,3 +295,9 @@ test("the registered commands each produce a validated discovery example", () =>
   const catalog = createTaxonomyAgentToolCatalog({ termListToolId: "content_read.taxonomy" });
   expectCommandConformance(buildTaxonomyToolRegistrations({ deps: makeFixture().deps, surfaces: { surfaceExchanges: {} as never }, catalog }));
 });
+
+test("a write's domain refusal reaches the model with its own message", async () => {
+  const fixture = makeFixture();
+  await assert.rejects(fixture.call("taxonomy_rename_term", { termId: "missing", newName: "X" }),
+    (error: unknown) => error instanceof ToolInputError && error.message.startsWith("TAXONOMY_TERM_NOT_FOUND: "));
+});
