@@ -458,7 +458,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/admin/screens/plugins/rules-context` | `usePluginRules`, `PluginRulesProvider` | browser | Jenzi |
 | `@jini-ai/admin/screens/plugins/selected-skills` | `selectedSkillsFromContext`, `promptWithSelectedSkills`, `draftAfterSkillSelection`, `SelectedComposerSkill` | universal | Tovu, OM |
 | `@jini-ai/admin/screens/providers/AlwaysAllowPanel` | `AlwaysAllowPanel`, `AlwaysAllowPanelProps` | browser | — |
-| `@jini-ai/admin/screens/providers/Providers` | `bindProviders`, `Providers`, `ProvidersProps` | browser | Tovu |
+| `@jini-ai/admin/screens/providers/Providers` | `bindProviders`, `Providers`, `ProvidersProps`, `ProvidersTab`, `ProvidersTabContext`, `defaultProvidersTabs`, `externalMcpProvidersTab`, `alwaysAllowProvidersTab`, `mcpServerProvidersTab`, `webhooksProvidersTab` | browser | Tovu |
 | `@jini-ai/admin/screens/providers/Providers.hooks` | `navigateProvidersTab` | browser | — |
 | `@jini-ai/admin/screens/providers/always-allow-ports` | `AlwaysAllowPort` | universal | Tovu |
 | `@jini-ai/admin/screens/providers/always-allow-rules` | `groupAlwaysAllow`, `formatGrantedAt`, `ALWAYS_ALLOW_LIST_KEY`, `AlwaysAllowGroup` | universal | — |
@@ -466,7 +466,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/admin/screens/providers/api/providers-api` | `createProvidersApi`, `ProvidersRequestFn`, `ProvidersApiDeps`, `ProjectKeyUseResult` | universal | Tovu |
 | `@jini-ai/admin/screens/providers/hooks/use-always-allow.hooks` | `useAlwaysAllow`, `AlwaysAllowController` | browser | Tovu |
 | `@jini-ai/admin/screens/providers/hooks/use-providers.hooks` | `useProviders`, `ProvidersController` | browser | — |
-| `@jini-ai/admin/screens/providers/providers-binding` | `createProvidersBinding`, `ProvidersBinding` | browser | Tovu |
+| `@jini-ai/admin/screens/providers/providers-binding` | `createProvidersBinding`, `bindProvidersPanels`, `ProvidersBinding` | browser | Tovu |
 | `@jini-ai/admin/screens/providers/providers-i18n` | `createProvidersDictionary` | universal | Tovu |
 | `@jini-ai/admin/screens/redirects` | `Redirects` | browser | Tovu |
 | `@jini-ai/admin/screens/redirects/redirects-i18n` | `t`, `importRulesLabel`, `importResultSummary`, `createdLabel`, `failedItemLabel`, `deleteRedirectBody`, `actionsForRedirectLabel` | browser | Tovu |
