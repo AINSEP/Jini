@@ -126,6 +126,25 @@ describe('export', () => {
     ]);
   });
 
+  it('keeps the secret off the wire and out of saved settings', async () => {
+    const { server } = setup(async () => {});
+    const apply = (target: object) => () => server.applyExportSettings?.(
+      { ...on(), target: { endpoint: 'https://telemetry.example.test/v1', credentialRef: null, ...target } } as ObservabilityExportSettings,
+    );
+    const key = 'sk-live-4f9a8b7c6d5e4f3a2b1c0d9e';
+
+    expect(apply({ endpoint: 'http://telemetry.example.test/v1' })).toThrow(/https:\/\//);
+    for (const local of ['http://localhost:4318', 'http://127.0.0.1:4318', 'http://[::1]:4318'])
+      expect(apply({ endpoint: local })).not.toThrow();
+    expect(apply({ headers: { 'x-honeycomb-team': { value: 'abc123' } } })).toThrow(InvalidObservabilityExportTarget);
+    expect(apply({ headers: { 'x-honeycomb-team': { credentialRef: 'telemetry/team' }, 'x-honeycomb-dataset': { value: 'app' } } })).not.toThrow();
+    for (const pasted of [{ credentialRef: key }, { headers: { 'x-api': { credentialRef: key } } }]) {
+      expect(apply(pasted)).toThrow(InvalidObservabilityExportTarget);
+      expect(apply(pasted)).not.toThrow(key);
+    }
+    await server.close();
+  });
+
   it('stays off, and builds nothing, for an address that holds a secret', async () => {
     const exportBatch = vi.fn(async () => {});
     const { server } = setup(exportBatch, on('https://user:secret@telemetry.example.test/v1'));

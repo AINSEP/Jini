@@ -106,16 +106,19 @@ export type ObservabilityExportHeader = { readonly value: string } | { readonly 
  * them can give a secret back. The secret itself comes only from the factory's `resolveCredential`. */
 export interface ObservabilityExportTarget {
   /** The factory refuses, before sending anything, an address with a user name, password, query string
-   * or fragment, and its error does not repeat the address. It cannot recognise a secret in the path,
-   * so a service that puts one there must take it through `credentialRef`. */
+   * or fragment, and its error does not repeat the address. `http://` is allowed only for localhost,
+   * 127.0.0.1 and [::1]; anywhere else it must be `https://`. It cannot recognise a secret in the
+   * path, so a service that puts one there must take it through `credentialRef`. */
   readonly endpoint: string;
-  /** Extra headers by name. The factory refuses a plain `value` for a header that signs in, such as
-   * `authorization`, `cookie` or an API key. */
+  /** Extra headers by name. A header names a stored secret (`credentialRef`). Only `accept`,
+   * `content-type`, `user-agent`, `x-axiom-dataset`, `x-honeycomb-dataset` and `x-scope-orgid` may
+   * hold a plain `value`, because services sign in with header names of their own. */
   readonly headers?: Readonly<Record<string, ObservabilityExportHeader>>;
   /** The service's own settings that are not secret, such as a user name or a data set. The factory
    * refuses a name it does not know, so a secret cannot be saved here by mistake. */
   readonly options?: Readonly<Record<string, string>>;
-  /** The host's own name for a stored secret. `null` when the service needs none. */
+  /** The host's own name for a stored secret. `null` when the service needs none. A name the masking
+   * rules would change is refused, so a pasted key is not saved as a name. */
   readonly credentialRef: string | null;
 }
 
