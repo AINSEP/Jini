@@ -79,6 +79,7 @@
       "./contracts/agents/live-chat-session": "universal",
       "./contracts/ai-trace": "universal",
       "./contracts/observability": "universal",
+      "./contracts/observability-module": "universal",
       "./contracts/storage": "universal",
       "./contracts/events": "universal",
       "./contracts/capabilities": "universal",
@@ -762,6 +763,11 @@
       "types": "./dist/contracts/observability.d.ts",
       "import": "./dist/contracts/observability.js",
       "default": "./dist/contracts/observability.js"
+    },
+    "./contracts/observability-module": {
+      "types": "./dist/contracts/observability-module/index.d.ts",
+      "import": "./dist/contracts/observability-module/index.js",
+      "default": "./dist/contracts/observability-module/index.js"
     },
     "./contracts/storage": {
       "types": "./dist/contracts/storage.d.ts",
