@@ -249,6 +249,11 @@
   border-inline-start: .2em solid;
   padding: var(--jini-space-1, .25rem);
 }
+/* The fill alone is too faint to show where a card ends, above all on today's column, so it has an
+   edge in the full accent or its source's colour. A host's card has its own dashed border. */
+.jini-calendar button.jini-calendar__event:not(.jini-calendar__host) {
+  box-shadow: inset 0 0 0 1px var(--jini-calendar-source, var(--jini-calendar-accent));
+}
 .jini-calendar .jini-calendar__primary,
 .jini-calendar button.jini-calendar__event[aria-pressed="true"] {
   color: var(--jini-calendar-on-accent);

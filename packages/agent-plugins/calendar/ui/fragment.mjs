@@ -103,13 +103,16 @@ function placement(place) {
 
 const timeLabel = (text, event) => event.allDay ? text.allDay : text.clock(event.start);
 
+// A card on the hours can be too narrow or short for its time, which its tooltip then gives.
+const tooltip = ({ title, time, place }) => place ? `${title}, ${escape(time)}` : title;
+
 function entry({ text, event, index, active, place }) {
   const movable = !event.originalStart && !event.recurrence;
   const time = timeLabel(text, event);
   const title = escape(event.title);
   return `<div class="jini-calendar__entry"${placement(place)}>
     <button type="button" class="jini-calendar__event" data-action="select" data-index="${index}" data-source="workspace"
-      draggable="${movable}" aria-pressed="${active}" title="${title}">
+      draggable="${movable}" aria-pressed="${active}" title="${tooltip({ title, time, place })}">
       ${card(time, title, place)}
     </button>
     ${movable ? `<span class="jini-calendar__resize" title="${escape(text.resize)}" draggable="true" data-resize="${index}">↔</span>` : ''}
@@ -139,7 +142,7 @@ function hostEntry({ text, event, index, active, movable, place }) {
   const source = event.source ? ` data-source="${escape(event.source)}"` : '';
   return `<div class="jini-calendar__entry"${placement(place)}>
     <button type="button" class="jini-calendar__event jini-calendar__host" data-action="host" data-host="${index}"${source}
-      draggable="${movable}"${active ? ' aria-pressed="true"' : ''} title="${title}">
+      draggable="${movable}"${active ? ' aria-pressed="true"' : ''} title="${tooltip({ title, time, place })}">
       ${card(time, title, place)}
     </button>
   </div>`;

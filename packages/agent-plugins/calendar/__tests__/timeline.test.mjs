@@ -28,6 +28,8 @@ test('event cards are filled differently from the today column they sit on', asy
   assert.notEqual(fill('.jini-calendar button.jini-calendar__event'),
     fill('.jini-calendar__day[data-today="true"]:not([data-outside="true"])'));
   assert.match(css, /--jini-calendar-card: color-mix\(/);
+  // The fills are faint, so the card's edge is what has to stand out.
+  assert.match(css, /button\.jini-calendar__event:not\(\.jini-calendar__host\) \{[^}]*box-shadow: inset 0 0 0 1px var\(--jini-calendar-source, var\(--jini-calendar-accent\)\);/);
 });
 
 test('hours are compact, and a short card sets its line close enough to fit a quarter hour', async () => {
@@ -88,14 +90,14 @@ test('no two overlapping events share a column', () => {
 
 test('the fragment lays out calendar and host events together, in time order and in the calendar zone', () => {
   const fragment = JSDOM.fragment(renderCalendarFragment({
-    today: '2026-03-03', view: 'day', timeZone: 'Europe/Berlin',
+    today: '2026-03-03', view: 'day', timeZone: 'Europe/Berlin', locale: 'en-GB',
     events: [timed('later', '2026-03-03T10:00:00Z', '2026-03-03T11:00:00Z'), timed('first', '2026-03-03T08:15:00Z', '2026-03-03T10:30:00Z')],
     hostEvents: [{ id: 'post', title: 'post', start: '2026-03-03T09:00:00Z' }],
   }));
   const cards = [...fragment.querySelectorAll('.jini-calendar__timed > .jini-calendar__entry')];
   assert.deepEqual(cards.map(({ dataset }) => [dataset.start, dataset.end, dataset.column, dataset.columns]),
     [['555', '690', '0', '2'], ['600', '630', '1', '2'], ['660', '720', '1', '2']]);
-  assert.deepEqual(cards.map(card => card.querySelector('button').title), ['first', 'post', 'later']);
+  assert.deepEqual(cards.map(card => card.querySelector('button').title), ['first, 09:15', 'post, 10:00', 'later, 11:00']);
   assert.doesNotMatch(fragment.querySelector('.jini-calendar__timed').innerHTML, /\sstyle=/);
 });
 
@@ -106,7 +108,7 @@ test('a short card keeps its title on its one line and in its accessible name', 
   }));
   const [short, long] = fragment.querySelectorAll('.jini-calendar__timed > .jini-calendar__entry');
   assert.equal(short.querySelector('.jini-calendar__label').textContent, 'call 09:00');
-  assert.equal(short.querySelector('button').title, 'call');
+  assert.equal(short.querySelector('button').title, 'call, 09:00');
   assert.ok(short.hasAttribute('data-short'));
   assert.equal(long.querySelector('.jini-calendar__label').textContent, '11:00 long');
   assert.ok(!long.hasAttribute('data-short'));
