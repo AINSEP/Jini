@@ -1,6 +1,7 @@
+import { joinInputProvenance, type ChatInputProvenance } from '../../core/message-origin.js';
 import type { ObservedChatPane } from '@jini-ai/core/contracts/site/chat-core';
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
-import { acceptedInputUserEvent, projectAcceptedInputEvents, type AcceptedChatInput } from '../../core/accepted-input.js';
+import { acceptedInputsFromMessages, acceptedInputUserEvent, projectAcceptedInputEvents, type AcceptedChatInput } from '../../core/accepted-input.js';
 import { redactUserHistory, redactUserMessage, type UserTextRedactionOptions } from '../../core/user-text-redaction.js';
 import { preserveAssistantContent, mergeRunEvents } from '../../core/durable-projection.js';
 /**
@@ -32,7 +33,7 @@ export interface UseConversationOptions extends UserTextRedactionOptions {
   turnReady?: boolean;
   /** Restore opaque grant context after reload, using V1's original user identity.
    * Return current authorized grants only; this hook never persists context or grants in messages. */
-  resolveRetryContext?: (required: { userMessageId: string }, options?: {}) => RunContext | undefined;
+  resolveRetryContext?: (required: { userMessageId: string } & ChatInputProvenance, options?: {}) => RunContext | undefined;
   transport: ChatTransport;
   initialMessages?: ChatMessage[];
   /** Optional host loader and browser ports, e.g. `{ loadMessages, visibility: document, focus: window }`; refresh stays passive. */
@@ -50,6 +51,7 @@ export interface SendMessageOptions {
   continueAfterAssistantId?: string;
   /** Queue flushes reuse the input receipts recorded when they were queued. */
   acceptedInputs?: AcceptedChatInput[];
+  provenance?: ChatInputProvenance;
   /** Called after transport acceptance; rejection never consumes the draft or recall slot. */
   onAccepted?: (input: { inputs: AcceptedChatInput[] }) => void;
   /** Non-secret signal from a composer that already sanitized the content before this boundary. */
@@ -107,7 +109,10 @@ function pendingUserMessage(
     ...(sendOptions.folders ? { folders: sendOptions.folders } : {}),
     ...(sendOptions.attachments ? { attachments: sendOptions.attachments } : {}),
   };
-  return sendOptions[preparedQueueText] ? message : redactUserMessage({ message }, options).message;
+  const safe = sendOptions[preparedQueueText] ? message : redactUserMessage({ message }, options).message;
+  if (!sendOptions.provenance || sendOptions.acceptedInputs) return safe;
+  return { ...safe, events: acceptedSendInputs({ sendOptions, userMessage: safe })
+    .map(input => acceptedInputUserEvent({ input }, { receipt: 'accepted' })) };
 }
 
 /** A checkpoint's run id proves acceptance even if the original start request is still pending.
@@ -322,7 +327,7 @@ function reconcileConversationRun({ session }: { session: ConversationSession },
 
 function acceptedSendInputs({ sendOptions, userMessage }: { sendOptions: SendMessageOptions; userMessage: ChatMessage }, _optional = {}): AcceptedChatInput[] {
   return sendOptions.acceptedInputs ?? [
-    { id: userMessage.id, text: userMessage.content, ...(userMessage.folders ? { folders: userMessage.folders } : {}) },
+    { id: userMessage.id, text: userMessage.content, ...sendOptions.provenance, ...(userMessage.folders ? { folders: userMessage.folders } : {}) },
   ];
 }
 
@@ -402,7 +407,7 @@ async function retryConversationMessage({ session, assistantMessageId }: {
   if (idx <= 0) return;
   const priorUser = messagesRef.current[idx - 1];
   if (!priorUser || priorUser.role !== 'user') return;
-  const context = retryRequestContext({ session, userMessageId: priorUser.id });
+  const context = retryRequestContext({ session, userMessage: priorUser });
   const history = redactUserHistory({ history: messagesRef.current.slice(0, idx) }, options);
   // Each explicit Retry is a fresh reply/provider attempt; retain the replaced tail for duplicates
   // and for a refused start.
@@ -474,7 +479,7 @@ function reusableRefusedInput({ session, content, sendOptions }: {
   if (!prior || sendOptions.acceptedInputs) return null;
   const redacted = redactUserMessage<ChatMessage>({ message: { ...prior, content } }, session.options).message;
   if (redacted.content !== prior.content) return null;
-  if (!sameStagedInput({ prior, sendOptions })) return null;
+  if (!sameStagedInput({ prior, sendOptions }) || !sameInputProvenance(prior, sendOptions.provenance)) return null;
   return prior;
 }
 
@@ -483,18 +488,31 @@ function correlatedSendOptions({ session, userMessage, sendOptions }: {
   session: ConversationSession; userMessage: ChatMessage; sendOptions: SendMessageOptions;
 }, _options = {}): SendMessageOptions {
   const isRetry = session.refusedInputRef.current?.id === userMessage.id;
-  const context = isRetry ? retryRequestContext({ session, userMessageId: userMessage.id }) : sendOptions.context;
+  const context = isRetry ? retryRequestContext({ session, userMessage }) : sendOptions.context;
   if (context !== undefined) session.requestContexts.set(userMessage.id, context);
   const { context: _previousContext, ...rest } = sendOptions;
   return { ...rest, ...(context === undefined ? {} : { context }) };
 }
 
+function sameInputProvenance(message: ChatMessage, next?: ChatInputProvenance): boolean {
+  const prior = retryProvenance(message);
+  return (prior.leadingCommandTyped === true) === (next?.leadingCommandTyped === true)
+    && (prior.allTextOwn === true) === (next?.allTextOwn === true);
+}
+
+function retryProvenance(message: ChatMessage): ChatInputProvenance {
+  const inputs = acceptedInputsFromMessages({ messages: [{ ...message, inputPending: false }] });
+  if (!inputs.some(input => input.leadingCommandTyped !== undefined || input.allTextOwn !== undefined)) return {};
+  return joinInputProvenance({ inputs });
+}
+
 /** A host resolver replaces cached authority, including an explicit absence after revocation. */
-function retryRequestContext({ session, userMessageId }: {
-  session: ConversationSession; userMessageId: string;
+function retryRequestContext({ session, userMessage }: {
+  session: ConversationSession; userMessage: ChatMessage;
 }, _options = {}): RunContext | undefined {
+  const userMessageId = userMessage.id;
   if (!session.options.resolveRetryContext) return session.requestContexts.get(userMessageId);
-  const context = session.options.resolveRetryContext({ userMessageId }, {});
+  const context = session.options.resolveRetryContext({ userMessageId, ...retryProvenance(userMessage) }, {});
   if (context === undefined) session.requestContexts.delete(userMessageId);
   else session.requestContexts.set(userMessageId, context);
   return context;

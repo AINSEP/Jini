@@ -149,6 +149,7 @@ function ComposerInput({ base, composer, disabled, placeholder, view, t }: {
   base: string | undefined; composer: UseComposerResult; disabled: boolean; placeholder: string | undefined;
   view: ReturnType<typeof useComposerView>; t: Translate;
 }) {
+  const pasteStart = useRef<number | undefined>(undefined);
   const { textareaRef, setSlashActiveIndex, setDismissedSlashDraft, handleKeyDown, handleAttachmentPaste,
     slashOpen, slashActiveOption, slash, selectSlashItem, slashMenuPosition } = view;
   return <>
@@ -160,7 +161,8 @@ function ComposerInput({ base, composer, disabled, placeholder, view, t }: {
         placeholder={placeholder ?? t('Send a message…')}
         disabled={disabled}
         onChange={(e) => {
-          writeFieldDraft({ composer, event: e });
+          writeFieldDraft({ composer, event: e, pasteStart: pasteStart.current });
+          pasteStart.current = undefined;
           setSlashActiveIndex(0);
           setDismissedSlashDraft(null);
         }}
@@ -168,7 +170,10 @@ function ComposerInput({ base, composer, disabled, placeholder, view, t }: {
         // Draft persistence is debounced (see `DRAFT_PERSIST_DEBOUNCE_MS`); leaving the field is a
         // natural point to make it durable now.
         onBlur={() => composer.flushDraft?.()}
-        onPaste={handleAttachmentPaste}
+        onPaste={event => {
+          handleAttachmentPaste(event);
+          pasteStart.current = event.defaultPrevented ? undefined : event.currentTarget.selectionStart;
+        }}
         {...slashTextareaAria(slashOpen, slashActiveOption)}
         rows={3}
       />
@@ -215,11 +220,19 @@ function ComposerFooterLeading({ base, attachmentPicker, disabled, view, t, work
 }
 
 /** Scripted input, and undo or redo (which can bring code's text back), lose the composer origin. */
-function writeFieldDraft({ composer, event }: { composer: UseComposerResult; event: ChangeEvent<HTMLTextAreaElement> }): void {
-  const native = event.nativeEvent as Event & { inputType?: string };
+function writeFieldDraft({ composer, event, pasteStart }: { composer: UseComposerResult; event: ChangeEvent<HTMLTextAreaElement>; pasteStart: number | undefined }): void {
+  const native = event.nativeEvent as InputEvent;
   const typed = isPersonEvent({ event: native }) && !native.inputType?.startsWith('history');
-  const write = (typed && composer.typeDraft) || composer.setDraft;
-  write(event.target.value);
+  if (!typed || !composer.typeDraft) {
+    composer.setDraft(event.target.value);
+    return;
+  }
+  const external = native.inputType === 'insertFromPaste' || native.inputType === 'insertFromDrop';
+  composer.typeDraft(event.target.value, {
+    ...(external ? { source: 'external' } : {}),
+    caret: event.target.selectionEnd,
+    editStart: native.inputType === 'insertFromPaste' ? pasteStart : undefined,
+  });
 }
 
 function ComposerFooterTrailing({ base, view, t, composer, running, disabled, sendDisabled, onSend, onCancel, sendDisabledReason, sendDisabledReasonId, report }: {

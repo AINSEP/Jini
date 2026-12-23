@@ -41,9 +41,10 @@ function usePaneSend({ options, state, controllers, composerState, queueActions,
     setTypedAnswerNotice(null);
     guard.clearNotice();
     const origin = readComposerOrigin({ composer });
+    const provenance = composer.readDraftProvenance?.();
     // Until upload completes, an empty attachment list is not evidence of a text-only answer.
     if (uploadingWhileStreaming) {
-      await sendOrdinaryTurn(prompt, { origin });
+      await sendOrdinaryTurn(prompt, { origin, provenance });
       return;
     }
     const typedAnswer = unansweredTypedAnswerTarget({
@@ -54,10 +55,10 @@ function usePaneSend({ options, state, controllers, composerState, queueActions,
       answeredQuestionId: answeredQuestionIdRef.current,
     });
     if (typedAnswer !== null) {
-      await answerWaitingQuestion({ ...typedAnswer, text: prompt, origin });
+      await answerWaitingQuestion({ ...typedAnswer, text: prompt, origin, provenance });
       return;
     }
-    await sendOrdinaryTurn(prompt, { origin });
+    await sendOrdinaryTurn(prompt, { origin, provenance });
   }, [
     answerWaitingQuestion,
     composer,
@@ -86,7 +87,7 @@ function useRetryAndNewMessage({ state, controllers, composerState, send, queueA
     if (queueActions.isReserved() || sendBlocker !== null || startingPromptRef.current) return;
     const origin = joinMessageOrigins({ origins: [refused.origin,
       ...(latestComposerRef.current.draft ? [readComposerOrigin({ composer: latestComposerRef.current.composer })] : [])] });
-    await sendGuardedPrompt({ redaction: refused.redaction, origin, attachments: refused.attachments, composerDraft: refused.draft, folders: refused.folders });
+    await sendGuardedPrompt({ redaction: refused.redaction, origin, provenance: refused.provenance, attachments: refused.attachments, composerDraft: refused.draft, folders: refused.folders });
   }, [send, sendBlocker, sendGuardedPrompt, queueActions]);
 
   const sendAsNewMessage = useCallback(async () => {
@@ -94,7 +95,7 @@ function useRetryAndNewMessage({ state, controllers, composerState, send, queueA
     if (queueActions.isReserved() || !prompt || composerDeliveryBlocked({ delivering: deliveringTypedAnswerRef.current, starting: startingPromptRef.current, composer, submitted: submittedComposerRef.current })) return;
     setTypedAnswerNotice(null);
     guard.clearNotice();
-    await sendOrdinaryTurn(prompt, { origin: readComposerOrigin({ composer }) });
+    await sendOrdinaryTurn(prompt, { origin: readComposerOrigin({ composer }), provenance: composer.readDraftProvenance?.() });
   }, [composer, guard.clearNotice, sendOrdinaryTurn, queueActions]);
 
   // A send shortcut must honor the same mid-run delivery contract as the Send button.

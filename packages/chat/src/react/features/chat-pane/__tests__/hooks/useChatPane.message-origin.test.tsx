@@ -69,3 +69,36 @@ it.each([
   expect(result.current.composer.draft).toBe('queued');
   expect(result.current.composer.readDraftOrigin!()).toBe(origin);
 });
+
+it('keeps a typed command distinct from pasted text through queue storage and a joined send', async () => {
+  const transport = createFakeChatTransport();
+  const contexts: unknown[] = [];
+  const slot = new Map<string, string>();
+  const queueStorage = {
+    read: ({ conversationId }: { conversationId: string }) => slot.get(conversationId) ?? null,
+    write: ({ conversationId, value }: { conversationId: string; value: string | null }) => {
+      if (value === null) slot.delete(conversationId);
+      else slot.set(conversationId, value);
+    },
+  };
+  const open = () => renderHook(() => useChatPane({
+    transport, agents, conversationId: 'provenance', queueStorage,
+    runContext: input => { contexts.push(input); return {}; },
+  }));
+  const first = open();
+  act(() => first.result.current.composer.typeDraft!('start'));
+  await act(() => first.result.current.send());
+  act(() => {
+    first.result.current.composer.typeDraft!('/review ');
+    first.result.current.composer.typeDraft!('/review reference', { source: 'external', caret: 17, editStart: 8 });
+  });
+  await act(() => first.result.current.send());
+  act(() => first.result.current.composer.typeDraft!('follow up'));
+  await act(() => first.result.current.send());
+  expect(JSON.parse(slot.get('provenance')!)[0]).toMatchObject({ leadingCommandTyped: true, allTextOwn: false });
+  first.unmount();
+
+  const next = open();
+  await act(async () => {});
+  expect(contexts.at(-1)).toMatchObject({ leadingCommandTyped: true, allTextOwn: false });
+});

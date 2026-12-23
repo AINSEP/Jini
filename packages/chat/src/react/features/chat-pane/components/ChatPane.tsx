@@ -130,7 +130,7 @@ export function useComposerHandlePublisher(
     composerHandle.current = {
       addFolders: pane.composer.addFolders,
       insertText: (text) => pane.composer.setDraft(appended(text)),
-      insertDictation: (text) => (pane.composer.typeDraft ?? pane.composer.setDraft)(appended(text)),
+      insertDictation: (text) => pane.composer.typeDraft ? pane.composer.typeDraft(appended(text), { source: 'dictation' }) : pane.composer.setDraft(appended(text)),
       // `cancel` marks an idle conversation canceled too, hence the guard the Stop button gets by
       // only showing while streaming.
       stopRun: () => { if (conversationRef.current.isStreaming) conversationRef.current.cancel(); },

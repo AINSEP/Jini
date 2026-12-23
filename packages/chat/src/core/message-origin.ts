@@ -18,3 +18,20 @@ export function joinMessageOrigins({ origins }: { origins: readonly (ChatMessage
 export function draftOriginAfterWrite({ next, written }: { next: string; written: ChatMessageOrigin }, _options = {}): ChatMessageOrigin {
   return next === '' ? 'composer' : written;
 }
+
+/** Positive signals only. Older input and unknown sources make neither claim. */
+export interface ChatInputProvenance {
+  leadingCommandTyped?: boolean;
+  allTextOwn?: boolean;
+}
+
+/** A batch starts with its first nonblank input. Every nonblank input must vouch for its text. */
+export function joinInputProvenance({ inputs }: {
+  inputs: readonly (ChatInputProvenance & { text: string })[];
+}): ChatInputProvenance {
+  const parts = inputs.filter(input => input.text.trim());
+  return {
+    leadingCommandTyped: parts[0]?.leadingCommandTyped === true,
+    allTextOwn: parts.length > 0 && parts.every(input => input.allTextOwn === true),
+  };
+}

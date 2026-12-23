@@ -1,5 +1,5 @@
 import type { ByokRuntimeSummary } from './byok-runtime-types.js';
-import type { ChatMessageOrigin } from '../../../core/message-origin.js';
+import type { ChatInputProvenance, ChatMessageOrigin } from '../../../core/message-origin.js';
 import type { ChatPaneTransportInput, useChatPaneTransport } from './hooks/useChatPaneTransport.hooks.js';
 import type { ChatPaneReadiness } from './readiness.js';
 import type { useQueuedMessages } from './hooks/useQueuedMessages.hooks.js';
@@ -188,7 +188,7 @@ export interface ChatPaneAgentControlOptions {
   webmcp?: boolean;
 }
 
-export interface ChatPaneRunContextInput {
+export interface ChatPaneRunContextInput extends ChatInputProvenance {
   prompt: string;
   selection: ChatPaneAgentSelection;
   workingDirectory: string | null;

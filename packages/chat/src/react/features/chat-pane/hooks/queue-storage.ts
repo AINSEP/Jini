@@ -56,12 +56,13 @@ export function useQueueStorageOwner(storage: ChatQueueStoragePort | undefined) 
 
 function restoredInput(value: unknown, seen: Set<string>): QueuedChatInput[] {
   if (!value || typeof value !== 'object') return [];
-  const { id, text, names, count } = value as Record<string, unknown>;
+  const { id, text, names, count, leadingCommandTyped, allTextOwn } = value as Record<string, unknown>;
   if (typeof id !== 'string' || !id || seen.has(id) || typeof text !== 'string' || !text.trim()) return [];
   seen.add(id);
-  // Stored text cannot vouch for its author or grant access to staged files and folders.
+  // Restore recorded provenance explicitly. A stored queue never restores access to staged files or folders.
   return [{ id, text, attachments: [], restored: true, needsReattach: fileNames(names),
-    ...redaction(count) }];
+    ...(leadingCommandTyped === true ? { leadingCommandTyped: true } : {}),
+    ...(allTextOwn === true ? { allTextOwn: true } : {}), ...redaction(count) }];
 }
 
 function fileNames(names: unknown): string[] {
@@ -118,6 +119,7 @@ export function savedQueueId(input: Pick<QueuedChatInput, 'id' | 'storedId'>): s
 function queueEntry(input: QueuedChatInput, pending: Map<string, string[]>) {
   return {
     id: savedQueueId(input), text: input.text, count: input.secretRedaction?.count,
+    leadingCommandTyped: input.leadingCommandTyped, allTextOwn: input.allTextOwn,
     names: input.needsReattach ?? [...input.attachments.map(file => file.name),
       ...(input.folders ?? []).map(folder => folder.split(/[\\/]/).filter(Boolean).at(-1)),
       ...(pending.get(input.id) ?? [])],

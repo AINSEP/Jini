@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import type { ChatAttachment, RunContext } from '@jini-ai/chat';
 import { acceptedInputUserEvent, projectAcceptedInputEvents, type AcceptedChatInput } from '../../../../core/accepted-input.js';
-import { joinMessageOrigins, type ChatMessageOrigin } from '../../../../core/message-origin.js';
+import { joinInputProvenance, joinMessageOrigins, type ChatInputProvenance, type ChatMessageOrigin } from '../../../../core/message-origin.js';
 import type { UserTextRedaction } from '../../../../core/user-text-redaction.js';
 import { availableMessageId } from '../../../hooks/available-message-id.js';
 import { preparedQueueText } from '../../../hooks/prepared-queue-text.js';
@@ -160,14 +160,14 @@ function useRestoreRefusedDraft({ state, composerState }: PaneEnvironment, _opti
   const { refusedSendRef } = state;
   const { latestComposerRef } = composerState;
   return useCallback((
-    { redaction, draft, origin, attachments, folders = [] }: {
-      redaction: UserTextRedaction; draft: string; origin: ChatMessageOrigin; attachments: ChatAttachment[]; folders?: string[];
+    { redaction, draft, origin, provenance, attachments, folders = [] }: {
+      redaction: UserTextRedaction; draft: string; origin: ChatMessageOrigin; provenance?: ChatInputProvenance | undefined; attachments: ChatAttachment[]; folders?: string[];
     }, _options = {},
   ) => {
-    refusedSendRef.current = { redaction, draft, origin, attachments, folders };
+    refusedSendRef.current = { redaction, draft, origin, provenance, attachments, folders };
     latestComposerRef.current.composer.addFolders({ folders });
     if (latestComposerRef.current.draft.trim() !== '' || latestComposerRef.current.attachments.length > 0) return;
-    restoreComposerText({ composer: latestComposerRef.current.composer, draft, origin });
+    restoreComposerText({ composer: latestComposerRef.current.composer, draft, origin, provenance });
     for (const attachment of attachments) latestComposerRef.current.composer.addAttachment(attachment);
   }, []);
 }
@@ -180,14 +180,14 @@ function useFinishPromptSend({ state, composerState, consumeDeliveredAttachments
   const { refusedSendRef } = state;
   const { latestComposerRef } = composerState;
   return useCallback((
-    { accepted, inputs, redaction, origin, submittedDraft, attachments, composerDraft, folders }: {
-      accepted: boolean; inputs: AcceptedChatInput[] | undefined; redaction: UserTextRedaction; origin: ChatMessageOrigin;
+    { accepted, inputs, redaction, origin, provenance, submittedDraft, attachments, composerDraft, folders }: {
+      accepted: boolean; inputs: AcceptedChatInput[] | undefined; redaction: UserTextRedaction; origin: ChatMessageOrigin; provenance?: ChatInputProvenance | undefined;
       submittedDraft: string; attachments: ChatAttachment[]; composerDraft: string | undefined; folders: string[];
     }, _options = {},
   ) => {
     if (!accepted) {
       if (composerDraft === undefined) restoreQueuedDraft({ inputs, text: redaction.text, attachments });
-      else restoreRefusedDraft({ redaction, draft: composerDraft, origin, attachments, folders });
+      else restoreRefusedDraft({ redaction, draft: composerDraft, origin, provenance, attachments, folders });
       return;
     }
     refusedSendRef.current = null;
@@ -229,8 +229,8 @@ function useGuardedPrompt({ options, state, controllers, composerState, recordAc
   const { latestComposerRef, sendBlocker } = composerState;
   const { composer, conversation, selection, workingDirectoryState } = controllers;
   return useCallback(async (
-    { redaction, inputs, continueAfterAssistantId, onTransportAccepted, onTransportRefused, origin: sentOrigin, attachments = composer.attachments, composerDraft, folders = turnFolders({ inputs }, { composerFolders: composer.folders }) }: {
-      redaction: UserTextRedaction; inputs?: AcceptedChatInput[]; continueAfterAssistantId?: string; onTransportAccepted?: () => void; onTransportRefused?: () => void; origin?: ChatMessageOrigin; attachments?: ChatAttachment[]; composerDraft?: string; folders?: string[];
+    { redaction, inputs, continueAfterAssistantId, onTransportAccepted, onTransportRefused, origin: sentOrigin, provenance: sentProvenance, attachments = composer.attachments, composerDraft, folders = turnFolders({ inputs }, { composerFolders: composer.folders }) }: {
+      redaction: UserTextRedaction; inputs?: AcceptedChatInput[]; continueAfterAssistantId?: string; onTransportAccepted?: () => void; onTransportRefused?: () => void; origin?: ChatMessageOrigin; provenance?: ChatInputProvenance | undefined; attachments?: ChatAttachment[]; composerDraft?: string; folders?: string[];
     }, _options = {},
   ) => {
     const trimmed = redaction.text.trim();
@@ -240,9 +240,10 @@ function useGuardedPrompt({ options, state, controllers, composerState, recordAc
     const generation = typedAnswerGenerationRef.current;
     const submittedDraft = latestComposerRef.current.draft;
     const origin = promptOrigin({ inputs, sentOrigin });
+    const provenance = inputs ? joinInputProvenance({ inputs }) : sentProvenance;
     try {
       const context = resolveRunContext({ context: options.runContext,
-        input: { prompt: trimmed, selection, workingDirectory: workingDirectoryState.workingDirectory, origin } });
+        input: { prompt: trimmed, selection, workingDirectory: workingDirectoryState.workingDirectory, origin, ...provenance } });
       options.onActivityChange?.('queued');
       let accepted = false;
       await conversation.sendMessage(trimmed, definedProps({ source: {
@@ -253,6 +254,7 @@ function useGuardedPrompt({ options, state, controllers, composerState, recordAc
         context,
         folders: folders.length ? folders : undefined,
         acceptedInputs: inputs,
+        provenance: inputs ? undefined : provenance,
         continueAfterAssistantId,
         onAccepted: ({ inputs: acceptedInputs }: { inputs: AcceptedChatInput[] }) => {
           accepted = true;
@@ -263,7 +265,7 @@ function useGuardedPrompt({ options, state, controllers, composerState, recordAc
       if (!currentPrompt(state, generation)) return;
       // A reserved batch still owns its files and text. The caller decides how to recover it.
       settleReservedRefusal(accepted, onTransportAccepted, onTransportRefused);
-      finishPromptSend({ accepted, inputs, redaction, origin, submittedDraft, attachments, composerDraft, folders });
+      finishPromptSend({ accepted, inputs, redaction, origin, provenance, submittedDraft, attachments, composerDraft, folders });
     } finally { startingPromptRef.current = false; }
   }, [composer, conversation, options.onActivityChange, options.runContext, recordAcceptedInput, finishPromptSend,
     selection, sendBlocker, workingDirectoryState.workingDirectory]);
@@ -298,7 +300,7 @@ function useSendQueuedInput({ options, state, controllers, composerState }: Pane
     try {
       const context = resolveRunContext({ context: options.runContext,
         input: { prompt: outgoing.text, selection, workingDirectory: workingDirectoryState.workingDirectory,
-          origin: joinMessageOrigins({ origins: [input.origin] }) } });
+          origin: joinMessageOrigins({ origins: [input.origin] }), ...joinInputProvenance({ inputs: [outgoing] }) } });
       let accepted = false;
       options.onActivityChange?.('queued');
       await conversation.sendMessage(outgoing.text, {
@@ -359,7 +361,7 @@ function useComposerPrompt({ state, composerState, sendGuardedPrompt, restoreRef
 }, _optional = {}) {
   const { guard, startingPromptRef } = state;
   const { sendBlocker, latestComposerRef } = composerState;
-  return useCallback(async (prompt: string, { origin }: { origin: ChatMessageOrigin }) => {
+  return useCallback(async (prompt: string, { origin, provenance }: { origin: ChatMessageOrigin; provenance?: ChatInputProvenance | undefined }) => {
     if (sendBlocker !== null || startingPromptRef.current) return;
     const draft = latestComposerRef.current.draft;
     const attachments = latestComposerRef.current.attachments;
@@ -374,20 +376,20 @@ function useComposerPrompt({ state, composerState, sendGuardedPrompt, restoreRef
     latestComposerRef.current.attachments = [];
     const redaction = guard.redact({ text: prompt.trim() }, {});
     try {
-      await sendGuardedPrompt({ redaction, origin, attachments, folders, composerDraft: draft });
+      await sendGuardedPrompt({ redaction, origin, provenance, attachments, folders, composerDraft: draft });
     } catch (error) {
       // A host hook that throws (run context, activity) must not cost the typed text either.
-      restoreRefusedDraft({ redaction, draft, origin, attachments, folders });
+      restoreRefusedDraft({ redaction, draft, origin, provenance, attachments, folders });
       throw error;
     }
   }, [guard.redact, restoreRefusedDraft, sendBlocker, sendGuardedPrompt]);
 }
 
 /** Puts text back with the origin it had; a host-made controller without that can only write it as code. */
-function restoreComposerText({ composer, draft, origin }: {
-  composer: UseChatPaneResult['composer']; draft: string; origin: ChatMessageOrigin;
+function restoreComposerText({ composer, draft, origin, provenance }: {
+  composer: UseChatPaneResult['composer']; draft: string; origin: ChatMessageOrigin; provenance?: ChatInputProvenance | undefined;
 }, _options = {}): void {
-  if (composer.restoreDraft) composer.restoreDraft({ draft, origin });
+  if (composer.restoreDraft) composer.restoreDraft({ draft, origin, provenance });
   else composer.setDraft(draft);
 }
 
@@ -397,7 +399,10 @@ function restoreQueuedText({ inputs, text, latest }: {
 }, _options = {}): void {
   const current = latest.draft ? [latest.composer.readDraftOrigin?.()] : [];
   const origin = joinMessageOrigins({ origins: [...inputs.map(input => input.origin), ...current] });
-  restoreComposerText({ composer: latest.composer, draft: [text, latest.draft].filter(Boolean).join('\n\n'), origin });
+  const provenance = joinInputProvenance({
+    inputs: [...inputs, { text: latest.draft, ...latest.composer.readDraftProvenance?.() }],
+  });
+  restoreComposerText({ composer: latest.composer, draft: [text, latest.draft].filter(Boolean).join('\n\n'), origin, provenance });
 }
 
 function resolveRunContext(
@@ -492,5 +497,5 @@ function outgoingInput(input: AcceptedChatInput & Pick<QueuedChatInput, 'restore
   const secretRedaction = transportSecretRedaction({ redaction }) ?? input.secretRedaction;
   // A host can update its transcript after the queue has hydrated.
   const id = availableMessageId(input.id, new Set(messages.map(message => message.id)));
-  return { id, text: redaction.text, ...(secretRedaction ? { secretRedaction } : {}) };
+  return { id, text: redaction.text, ...joinInputProvenance({ inputs: [input] }), ...(secretRedaction ? { secretRedaction } : {}) };
 }
