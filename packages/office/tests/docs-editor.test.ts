@@ -34,6 +34,41 @@ it('keeps both lines of a header inside the header when it is reopened', async (
   expect(html).toMatch(/<div data-page-region="header">First line<br>Second line<\/div>/u);
 });
 
+it('passes every editor text through translate, and names the image that is loading', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  const translate = (key: string, vars?: Record<string, string | number>) =>
+    '~' + key.replace(/\{(\w+)\}/gu, (token, name: string) => String(vars?.[name] ?? token));
+  await act(async () => root.render(createElement(WordProcessor, {
+    html: '<p>Text</p><span data-library-image="library-image:one" aria-label="Photo"></span>',
+    label: 'Draft', translate, Glyph: () => null, onChange: vi.fn(), onSelection: vi.fn(),
+    imageSource: { images: [], resolve: () => new Promise<string>(() => {}), readLink: async () => new Blob() },
+  })));
+  await vi.waitFor(() => expect(host.querySelector('.jini-office-docs-editable')?.textContent).toContain('~Loading Photo…'));
+  // Menus stay open side by side, because a scripted click sends no outside pointer event.
+  for (const trigger of host.querySelectorAll<HTMLButtonElement>('.jini-office-docs-simple-menu > button')) {
+    await act(async () => trigger.click());
+  }
+  const find = [...host.querySelectorAll('button')].find((button) => button.textContent === '~Find next')!;
+  await act(async () => find.click());
+  expect(host.querySelector('[role="status"]')?.textContent).toBe('~Enter text to find.');
+
+  const shown: string[] = [];
+  for (const element of host.querySelectorAll('*')) {
+    if (element.closest('.jini-office-docs-editable')) continue;
+    shown.push(element.getAttribute('aria-label') ?? '', element.getAttribute('title') ?? '',
+      ...[...element.childNodes].filter((node) => node.nodeType === 3).map((node) => node.textContent ?? ''));
+  }
+  // Font names, sizes, colour codes and the letters drawn as icons are not words to translate.
+  const untranslatable = /^(?:Arial|Calibri|Cambria|Georgia|Helvetica|Verdana|Courier New|Times New Roman|\d+pt|#[0-9a-f]{6}|Aa|x)$/u;
+  expect(shown.map((text) => text.trim()).filter((text) => /[a-z]/iu.test(text) && !text.startsWith('~') && !untranslatable.test(text))).toEqual([]);
+  expect(host.querySelector<HTMLElement>('.jini-office-docs-word-processor')!.style.getPropertyValue('--jini-office-docs-page-break-label')).toBe('"~Page break"');
+  await act(async () => root.unmount());
+  host.remove();
+});
+
 it('refuses an image from a link that is over the size limit', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });

@@ -1,4 +1,7 @@
 import { createContext } from 'react';
 import type { EditorTranslate } from './presentation-types.js';
 
-export const EditorCopy = createContext<EditorTranslate>(text => text);
+/** The host's translate function fills the {names} in a key the same way. */
+export const english: EditorTranslate = (key, vars) => key.replace(/\{(\w+)\}/gu, (token, name: string) => String(vars?.[name] ?? token));
+
+export const EditorCopy = createContext<EditorTranslate>(english);

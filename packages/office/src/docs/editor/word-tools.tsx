@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from 'react';
+import { useContext, useState, type ReactNode } from 'react';
 import { useEditorState, type Editor } from '@tiptap/react';
+import { EditorCopy } from './copy.js';
 import { MenuAction, ToolButton, ToolMenu } from './tool-primitives.js';
 import type { EditorIcon } from './toolbar.js';
 import { defaultPage, pageMargins, pageSizes, type PageSetup } from './word-extensions.js';
@@ -8,11 +9,12 @@ const symbols = ['—', '–', '…', '•', '©', '®', '™', '°', '±', '×'
 const emoji = ['😀', '🙂', '🎉', '✅', '📌', '💡', '📅', '⭐', '❤️', '👏', '🔍', '✍️'];
 
 export function CharacterMenu({ editor, Glyph }: { editor: Editor; Glyph: EditorIcon }) {
+  const t = useContext(EditorCopy);
   const insert = (value: string) => editor.chain().focus().insertContent([{ type: 'text', text: value }]).run();
   return <ToolMenu label="Characters and date" icon={<Glyph name="emotion-line" />}>
     <div className="jini-office-docs-character-menu">
-      <strong>Emoji</strong><div>{emoji.map((value) => <MenuAction key={value} name={value} run={() => insert(value)} />)}</div>
-      <strong>Special characters</strong><div>{symbols.map((value) => <MenuAction key={value} name={value} run={() => insert(value)} />)}</div>
+      <strong>{t('Emoji')}</strong><div>{emoji.map((value) => <MenuAction key={value} name={value} run={() => insert(value)} />)}</div>
+      <strong>{t('Special characters')}</strong><div>{symbols.map((value) => <MenuAction key={value} name={value} run={() => insert(value)} />)}</div>
       <MenuAction name="Insert date" run={() => insert(new Intl.DateTimeFormat(undefined, { dateStyle: 'long' }).format(new Date()))} />
     </div>
   </ToolMenu>;
@@ -44,6 +46,7 @@ function findBlock(editor: Editor, name: string, region?: string) {
 }
 
 export function StructureMenu({ editor, Glyph }: { editor: Editor; Glyph: EditorIcon }) {
+  const t = useContext(EditorCopy);
   const [notice, report] = useState('');
   const [note, setNote] = useState('');
   const insertFootnote = () => {
@@ -58,16 +61,17 @@ export function StructureMenu({ editor, Glyph }: { editor: Editor; Glyph: Editor
     <MenuAction name="Two columns" run={() => editor.chain().focus().wrapIn('columns', { count: 2 }).run()} />
     <MenuAction name="Three columns" run={() => editor.chain().focus().wrapIn('columns', { count: 3 }).run()} />
     <MenuAction name="Remove columns" run={() => editor.chain().focus().lift('columns').run()} />
-    <button type="button" onClick={() => report(contents(editor))}>Insert or refresh table of contents</button>
+    <button type="button" onClick={() => report(contents(editor))}>{t('Insert or refresh table of contents')}</button>
     <form className="jini-office-docs-simple-fields" onSubmit={(event) => { event.preventDefault(); insertFootnote(); }}>
-      <label>Footnote <input maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} /></label>
-      <button type="submit">Insert footnote</button>
+      <label>{t('Footnote')} <input maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} /></label>
+      <button type="submit">{t('Insert footnote')}</button>
     </form>
-    {notice && <p role="status">{notice}</p>}
+    {notice && <p role="status">{t(notice)}</p>}
   </ToolMenu>;
 }
 
 export function CommentMenu({ editor, Glyph, useEditorStateHook = useEditorState }: { editor: Editor; Glyph: EditorIcon; useEditorStateHook?: typeof useEditorState }) {
+  const t = useContext(EditorCopy);
   const [comment, setComment] = useState('');
   const state = useEditorStateHook({ editor, selector: ({ editor: live }) => ({
     selected: !live.state.selection.empty, active: String(live.getAttributes('documentComment')['text'] ?? ''),
@@ -80,8 +84,8 @@ export function CommentMenu({ editor, Glyph, useEditorStateHook = useEditorState
       editor.chain().focus().setMark('documentComment', { text: comment.trim() }).run();
       setComment('');
     }}>
-      <label>Comment on selection <input maxLength={500} value={comment} onChange={(event) => setComment(event.target.value)} /></label>
-      <button type="submit" disabled={!state.selected || !comment.trim()}>Add comment</button>
+      <label>{t('Comment on selection')} <input maxLength={500} value={comment} onChange={(event) => setComment(event.target.value)} /></label>
+      <button type="submit" disabled={!state.selected || !comment.trim()}>{t('Add comment')}</button>
     </form>
     {state.active && <MenuAction name="Resolve comment" run={() => editor.chain().focus().extendMarkRange('documentComment').unsetMark('documentComment').run()} />}
   </ToolMenu>;
@@ -118,6 +122,7 @@ function applySetup(editor: Editor, settings: PageSetup) {
 }
 
 function PageFields({ editor }: { editor: Editor }) {
+  const t = useContext(EditorCopy);
   const initial = editor.state.doc.firstChild;
   const config = initial?.type.name === 'pageProperties' ? initial.attrs as PageSetup : defaultPage;
   const [setup, setSetup] = useState(config);
@@ -129,32 +134,33 @@ function PageFields({ editor }: { editor: Editor }) {
     pageRegion(editor, 'header', header);
     pageRegion(editor, 'footer', footer);
   }}>
-    <label>Paper size <select value={setup.size} onChange={(event) => setSetup({ ...setup, size: event.target.value as PageSetup['size'] })}>
-      {pageSizes.map((size) => <option key={size} value={size}>{size === 'a4' ? 'A4' : size[0]!.toUpperCase() + size.slice(1)}</option>)}
+    <label>{t('Paper size')} <select value={setup.size} onChange={(event) => setSetup({ ...setup, size: event.target.value as PageSetup['size'] })}>
+      {pageSizes.map((size) => <option key={size} value={size}>{t(size === 'a4' ? 'A4' : size[0]!.toUpperCase() + size.slice(1))}</option>)}
     </select></label>
-    <label>Margins <select value={setup.margin} onChange={(event) => setSetup({ ...setup, margin: event.target.value as PageSetup['margin'] })}>
-      {pageMargins.map((margin) => <option key={margin}>{margin}</option>)}
+    <label>{t('Margins')} <select value={setup.margin} onChange={(event) => setSetup({ ...setup, margin: event.target.value as PageSetup['margin'] })}>
+      {pageMargins.map((margin) => <option key={margin} value={margin}>{t(margin)}</option>)}
     </select></label>
-    <label>Orientation <select value={setup.orientation} onChange={(event) => setSetup({ ...setup, orientation: event.target.value as PageSetup['orientation'] })}>
-      <option value="portrait">Portrait</option><option value="landscape">Landscape</option>
+    <label>{t('Orientation')} <select value={setup.orientation} onChange={(event) => setSetup({ ...setup, orientation: event.target.value as PageSetup['orientation'] })}>
+      <option value="portrait">{t('Portrait')}</option><option value="landscape">{t('Landscape')}</option>
     </select></label>
-    <label>Header <textarea rows={2} value={header} maxLength={240} onChange={(event) => setHeader(event.target.value)} /></label>
-    <label>Footer <textarea rows={2} value={footer} maxLength={240} onChange={(event) => setFooter(event.target.value)} /></label>
-    <button type="submit">Apply page setup</button>
+    <label>{t('Header')} <textarea rows={2} value={header} maxLength={240} onChange={(event) => setHeader(event.target.value)} /></label>
+    <label>{t('Footer')} <textarea rows={2} value={footer} maxLength={240} onChange={(event) => setFooter(event.target.value)} /></label>
+    <button type="submit">{t('Apply page setup')}</button>
   </form>;
 }
 
 export function PageTools({ editor, Glyph, zoom, setZoom, spellcheck, setSpellcheck }: {
   editor: Editor; Glyph: EditorIcon; zoom: number; setZoom: (zoom: number) => void; spellcheck: boolean; setSpellcheck: (enabled: boolean) => void;
 }) {
+  const t = useContext(EditorCopy);
   return <>
     <ToolMenu label="Page setup" icon={<Glyph name="pages-line" />}><PageFields editor={editor} /></ToolMenu>
     <ToolMenu label="Zoom and proofing" icon={<Glyph name="zoom-in-line" />}>
       <div className="jini-office-docs-simple-fields">
-        <label>Zoom <select value={zoom} onChange={(event) => setZoom(Number(event.target.value))}>
+        <label>{t('Zoom')} <select value={zoom} onChange={(event) => setZoom(Number(event.target.value))}>
           {[60, 75, 90, 100, 110, 125, 150, 175, 200].map((value) => <option key={value} value={value}>{value}%</option>)}
         </select></label>
-        <label><input type="checkbox" checked={spellcheck} onChange={(event) => setSpellcheck(event.target.checked)} /> Spellcheck</label>
+        <label><input type="checkbox" checked={spellcheck} onChange={(event) => setSpellcheck(event.target.checked)} /> {t('Spellcheck')}</label>
       </div>
     </ToolMenu>
   </>;

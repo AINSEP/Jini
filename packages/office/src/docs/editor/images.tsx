@@ -1,5 +1,5 @@
-import { createContext, useContext, useEffect, useState } from 'react';
-import type { EditorTranslate } from './presentation-types.js';
+import { useContext, useEffect, useState } from 'react';
+import { EditorCopy } from './copy.js';
 import { checkDocumentImageSize, documentImageData, documentImageId } from '../asset-ref.js';
 import { Image } from '@tiptap/extension-image';
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
@@ -21,8 +21,6 @@ export async function embeddedImage(file: Blob) {
   return documentImageData(new Uint8Array(await file.arrayBuffer()));
 }
 
-export const EditorTranslation = createContext<EditorTranslate>((key) => key);
-
 const scheme = 'library-image:';
 export const imageReference = ({ id }: { id: string }) => scheme + id;
 
@@ -35,7 +33,7 @@ function imageSource(state: { value: unknown; embedded: boolean; id: string | un
 }
 
 function ImageView({ node, resolve, embedded }: NodeViewProps & { resolve: EditorImageSource['resolve']; embedded: boolean }) {
-  const t = useContext(EditorTranslation);
+  const t = useContext(EditorCopy);
   const id = documentImageId(node.attrs['src']);
   const label = String(node.attrs['alt'] ?? '');
   const [asset, setAsset] = useState<{ id: string; src: string | undefined }>();
