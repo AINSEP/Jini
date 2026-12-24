@@ -22,7 +22,6 @@ import { importCrashes, removeCrashRows, type CrashImported } from './crash-impo
 import { createFatalCrashReporter } from './fatal.js';
 import { reportedErrorFacts, supersededFactStatements } from './error-facts.js';
 import { createSignalSink } from './signal-sink.js';
-import { removeSignalRows } from './signal-tables.js';
 import { noticeUnexpectedEnds } from './unexpected-end.js';
 import { createLaunchRecorder, currentLaunchId, label, pruneLaunches, type LaunchOptions, type LaunchRecorder } from './launch.js';
 import { assertTraceFile, migrate } from './schema.js';
@@ -117,10 +116,11 @@ function clearEverything(db: SqliteTraceDatabase, { request, path, report }: {
 
 /** What retention removes by age besides the recorded rows. */
 function agePrune(launch: LaunchRecorder | undefined) {
-  return async (db: SqliteTraceDatabase, required: { before: number }): Promise<void> => {
-    if (launch !== undefined) await pruneLaunches(db, required);
-    await removeCrashRows(db, required.before);
-    await removeSignalRows(db, required.before);
+  return async (db: SqliteTraceDatabase, required: { before: number; keepGoing: () => boolean }): Promise<number> => {
+    // Signal tables already participate in the main age and space pass.
+    const crashes = await removeCrashRows(db, required.before, required.keepGoing);
+    const launches = launch === undefined ? 0 : await pruneLaunches(db, required);
+    return crashes + launches;
   };
 }
 

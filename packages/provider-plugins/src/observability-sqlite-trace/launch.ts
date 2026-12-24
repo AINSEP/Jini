@@ -1,3 +1,4 @@
+import { deleteBatches } from './delete-batches.js';
 /**
  * @file Launch records: one row per process start, so a timing can be traced to the build and the
  * machine that produced it, and a start that never stopped cleanly can be found. A row never holds
@@ -155,18 +156,18 @@ export const RUNNING_WITHIN_MS = 3 * HEARTBEAT_MS;
 /** Removes finished launches, keeping this process's own and any other that is still running. */
 export async function clearLaunches(db: SqliteTraceDatabase, { before, now }: { before: number | undefined; now: number }): Promise<void> {
   const older = before === undefined ? '' : ' AND coalesce(stopped_at, last_seen_at) < ?';
-  await db.run({
-    sql: `DELETE FROM launches WHERE launch_id <> ? AND (stopped_at IS NOT NULL OR last_seen_at < ?)${older}`,
+  await deleteBatches(db, {
+    table: 'launches', where: `launch_id <> ? AND (stopped_at IS NOT NULL OR last_seen_at < ?)${older}`,
     params: [currentLaunchId(), now - RUNNING_WITHIN_MS, ...(before === undefined ? [] : [before])],
   });
 }
 
 /** Drops launches last seen before `before`, keeping this process's own. */
-export async function pruneLaunches(db: SqliteTraceDatabase, { before }: { before: number }): Promise<void> {
-  await db.run({
-    sql: 'DELETE FROM launches WHERE launch_id <> ? AND coalesce(stopped_at, last_seen_at) < ?',
+export function pruneLaunches(db: SqliteTraceDatabase, { before, keepGoing }: { before: number; keepGoing: () => boolean }): Promise<number> {
+  return deleteBatches(db, {
+    table: 'launches', where: 'launch_id <> ? AND coalesce(stopped_at, last_seen_at) < ?',
     params: [currentLaunchId(), before],
-  });
+  }, keepGoing);
 }
 
 type Write = (create: () => Statement, incident?: boolean) => unknown;

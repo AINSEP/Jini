@@ -174,3 +174,36 @@ it.each([
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+it('yields between batches of expired signal rows and reclaims their pages', async () => {
+  using database = openTestTraceDatabase();
+  const { db } = database;
+  await migrate({ db });
+  await db.exec({ sql: `CREATE TABLE freezes (app TEXT, scenario TEXT, "commit" TEXT, at INTEGER, duration_ms INTEGER);
+    WITH RECURSIVE rows(n) AS (VALUES(1) UNION ALL SELECT n + 1 FROM rows WHERE n < 130)
+    INSERT INTO freezes SELECT 'test', 'retention', 'one', n, 100 FROM rows;` });
+  let elapsed = 0;
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => elapsed);
+  const run = db.run;
+  db.run = async input => {
+    if (input.sql.startsWith('DELETE FROM freezes')) elapsed += 60;
+    return run(input);
+  };
+  const exec = vi.spyOn(db, 'exec');
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const store = createSqliteTraceStore({ open: () => db, path: ':memory:', tags,
+    retention: { maxAgeMs: 60_000, maxBytes: 10_000_000 } });
+  try {
+    const count = () => serializeTraceAccess(db, () => db.query({ sql: 'SELECT count(*) AS count FROM freezes' }));
+    store.recordError({ errorId: 'recent', operation: 'dispatch', message: 'recent', occurredAt: Date.now() });
+    await store.flush({});
+    expect(await count()).toEqual([{ count: 30 }]);
+    expect(exec).toHaveBeenCalledWith({ sql: 'PRAGMA incremental_vacuum' });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await count()).toEqual([{ count: 0 }]);
+  } finally {
+    await store.close({});
+    vi.useRealTimers();
+    clock.mockRestore();
+  }
+});

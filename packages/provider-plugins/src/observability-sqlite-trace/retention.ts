@@ -59,7 +59,7 @@ interface MaintenanceOptions {
   serialize<T>(work: () => Promise<T>): Promise<T>;
   report(input: { error: unknown }): void;
   /** More age-based removal, run while the pass still holds the connection. */
-  alsoPrune?: ((db: SqliteTraceDatabase, required: { before: number }) => Promise<void>) | undefined;
+  alsoPrune?: ((db: SqliteTraceDatabase, required: { before: number; keepGoing: () => boolean }) => Promise<number>) | undefined;
 }
 
 const PRUNE_INTERVAL_MS = 60 * 60 * 1_000;
@@ -85,15 +85,17 @@ export function createRetentionMaintenance({ tags, retention, serialize, report,
 
   async function pass(db: SqliteTraceDatabase): Promise<number> {
     const startedAt = performance.now();
-    const { overBudget, removed } = await serializeTraceAccess(db, () => withLockWait(db, MAINTENANCE_LOCK_WAIT_MS, async () => {
+    const keepGoing = () => performance.now() - startedAt < PASS_BUDGET_MS;
+    const retry = await serializeTraceAccess(db, () => withLockWait(db, MAINTENANCE_LOCK_WAIT_MS, async () => {
       const result = await pruneHeld({ db, tags, ...retention, nowMs: Date.now(), usedBytes: measureUsedBytes(db),
-        includeStandalone: true, everyTag: true, keepGoing: () => performance.now() - startedAt < PASS_BUDGET_MS });
-      await alsoPrune?.(db, { before: Date.now() - retention.maxAgeMs });
-      if (result.removed > 0) await reclaim(db);
-      return result;
+        includeStandalone: true, everyTag: true, keepGoing });
+      const extra = await alsoPrune?.(db, { before: Date.now() - retention.maxAgeMs, keepGoing }) ?? 0;
+      const shouldResume = result.pending || !keepGoing() || (result.overBudget && result.removed > 0);
+      if (result.removed + extra > 0) await reclaim(db);
+      return shouldResume;
     }));
     // Continue after yielding to writers if a bounded pass made progress and more work remains.
-    if (!overBudget || removed === 0) return PRUNE_INTERVAL_MS;
+    if (!retry) return PRUNE_INTERVAL_MS;
     return Math.max(RETRY_INTERVAL_MS, Math.ceil((performance.now() - startedAt) * BACKOFF_FACTOR));
   }
 

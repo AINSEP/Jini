@@ -1,3 +1,4 @@
+import { deleteBatches } from './delete-batches.js';
 /**
  * @file The tables beside the trace that hold observability signals. Each one is created with its
  * first row, not by the versioned migrations: a file that gets no such signal keeps its shape, and an
@@ -99,9 +100,9 @@ export async function removeSignalRows(db: SqliteTraceDatabase, before: number |
   let removed = 0;
   for (const [name, { time }] of Object.entries(TABLES)) {
     if (!present.has(name)) continue;
-    removed += await db.run(before === undefined
-      ? { sql: `DELETE FROM ${name}` }
-      : { sql: `DELETE FROM ${name} WHERE ${time} < ?`, params: [before] });
+    removed += await deleteBatches(db, before === undefined
+      ? { table: name }
+      : { table: name, where: `${time} < ?`, params: [before] });
   }
   return removed;
 }
