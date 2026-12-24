@@ -112,11 +112,16 @@ function refuse({ code, policy }: { code: LocalAccessCode; policy: LocalAccessPo
  * credential, so the response omits it and the log keeps only its class and code.
  */
 export function refuseFailedCallback({ callback, error, policy }: {
-  callback: 'admitOpaqueAsset' | 'credentialForRequest'; error: unknown; policy: LocalAccessPolicy;
+  callback: 'admitOpaqueAsset' | 'credentialForRequest' | 'isUpload'; error: unknown; policy: LocalAccessPolicy;
 }): LocalAccessOutcome {
+  logFailedCallback({ callback, error });
+  return refuse({ code: 'CALLBACK_FAILED', policy });
+}
+
+/** Log a host callback's exception without its message. */
+export function logFailedCallback({ callback, error }: { callback: string; error: unknown }): void {
   // eslint-disable-next-line no-console
   console.error('[@jini-ai/http-kit] local access callback failed (' + callback + ')', describeErrorForLog({ err: error }));
-  return refuse({ code: 'CALLBACK_FAILED', policy });
 }
 
 function boundOrigin({ origin }: { origin: string }) {

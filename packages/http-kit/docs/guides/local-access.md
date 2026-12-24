@@ -46,9 +46,11 @@ The Express middleware, raw Node listener and upgrade guard use the same local
 access policy. Keep admission ahead of body parsers and routing. Each option
 below is independent and defaults to the existing behavior.
 
-If `admitOpaqueAsset` or `credentialForRequest` throws, the request is refused
-with HTTP 500 (`CALLBACK_FAILED`). The response leaves out the exception. The
-server log names the callback and the exception class.
+If `admitOpaqueAsset`, `credentialForRequest` or `isUpload` throws, the request
+is refused with HTTP 500 (`CALLBACK_FAILED`). The response leaves out the
+exception. The server log names the callback and the exception class.
+`onLauncherRequest` only observes an admitted request: if it throws, the log
+records it the same way and the request continues.
 
 - `admitOpaqueAsset` receives the router-relative `path`, `fetchSite`, `fetchDest`
   and `fetchMode` for an eligible `Origin: null` GET without an Authorization

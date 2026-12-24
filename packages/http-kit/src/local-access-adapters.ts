@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
 import {
-  decideLocalAccess, refuseFailedCallback, type LocalAccessMode, type LocalAccessOutcome, type LocalAccessPolicy,
+  decideLocalAccess, logFailedCallback, refuseFailedCallback, type LocalAccessMode, type LocalAccessOutcome, type LocalAccessPolicy,
 } from './local-access-policy.js';
 
 export interface LocalAccessModeStore {
@@ -24,7 +24,13 @@ function admit({ request, options, upgrade = false }: {
 }) {
   const { modes, credentialForRequest, isUpload, onLauncherRequest, ...policy } = options;
   const originalHeaders = stripLauncherHeader(request, policy.launcherCredential?.header);
-  const route = classifyRoute(request, upgrade, isUpload);
+  let route: ReturnType<typeof classifyRoute>;
+  try {
+    route = classifyRoute(request, upgrade, isUpload);
+  } catch (error) {
+    // Guessing "not an upload" would apply another route's rules to this request.
+    return refuseFailedCallback({ callback: 'isUpload', error, policy });
+  }
   let credential: LocalAccessPolicy['credential'];
   try {
     credential = credentialForRequest?.(request);
@@ -62,7 +68,13 @@ function applyAdmission(
 ) {
   if (!result.ok) return;
   if (result.rewritePath !== undefined) rewriteRequestPath(request, result.rewritePath + query);
-  if (result.launcher) onLauncherRequest?.(request);
+  if (!result.launcher) return;
+  try {
+    onLauncherRequest?.(request);
+  } catch (error) {
+    // The callback observes an admitted request, so its failure does not change the admission.
+    logFailedCallback({ callback: 'onLauncherRequest', error });
+  }
 }
 
 function stripLauncherHeader(request: IncomingMessage, configuredName: string | undefined) {

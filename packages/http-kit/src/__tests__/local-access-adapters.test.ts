@@ -13,7 +13,7 @@ import {
 
 type FixtureSettings = {
   policy?: Pick<LocalAccessOptions, 'admitOpaqueAsset' | 'allowUnauthenticatedPages' | 'launcherCredential' |
-    'jsonBodyPolicy' | 'onLauncherRequest' | 'credentialForRequest'>;
+    'jsonBodyPolicy' | 'onLauncherRequest' | 'credentialForRequest' | 'isUpload'>;
   shellCookiePath?: string;
 };
 
@@ -50,7 +50,7 @@ async function fixture(rawNode = false, localAgentsEnabled = false, settings: Fi
   };
   if (rawNode) {
     const guarded = createNodeLocalAccess({
-      ...options, isUpload, request: (req, res) => {
+      isUpload, ...options, request: (req, res) => {
         seen(req);
         res.writeHead(204).end();
       }, upgrade: upgradeHandler,
@@ -58,7 +58,7 @@ async function fixture(rawNode = false, localAgentsEnabled = false, settings: Fi
     server.on('request', guarded.request);
     server.on('upgrade', guarded.upgrade);
   } else {
-    app.use(createLocalAccessMiddleware({ ...options, isUpload }));
+    app.use(createLocalAccessMiddleware({ isUpload, ...options }));
     app.use((req, res) => {
       seen(req);
       res.sendStatus(204);
@@ -367,6 +367,47 @@ it.each([false, true])('refuses with 500 when a host access callback throws (raw
     expect(body).not.toContain('private detail');
     expect(seen).not.toHaveBeenCalled();
     expect(log).toHaveBeenCalledTimes(3);
+    expect(JSON.stringify(log.mock.calls)).not.toContain('private detail');
+  } finally {
+    log.mockRestore();
+    server.close();
+  }
+});
+
+it.each([false, true])('refuses with 500 when isUpload throws (raw Node: %s)', async rawNode => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const { server, origin, seen } = await fixture(rawNode, false, { policy: {
+    isUpload: () => { throw new URIError('private detail'); },
+  } });
+  try {
+    const response = await fetch(origin + '/upload', { method: 'POST' });
+    expect(response.status).toBe(500);
+    const body = await response.text();
+    expect(JSON.parse(body)).toEqual({ ok: false, status: 500, code: 'CALLBACK_FAILED', message: expect.any(String) });
+    expect(body).not.toContain('private detail');
+    expect(seen).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('(isUpload)'), expect.anything());
+    expect(JSON.stringify(log.mock.calls)).not.toContain('private detail');
+  } finally {
+    log.mockRestore();
+    server.close();
+  }
+});
+
+it.each([false, true])('continues the request when onLauncherRequest throws (raw Node: %s)', async rawNode => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const { server, origin, modes, seen } = await fixture(rawNode, false, { policy: {
+    launcherCredential: { header: 'X-Launch-Key', token: 'key' },
+    onLauncherRequest: () => { throw new URIError('private detail'); },
+  } });
+  try {
+    await modes.set({ mode: 'locked' });
+    const headers = { 'X-Launch-Key': 'key' };
+    expect(await probe(origin, { path: '/run', headers })).toBe(204);
+    expect(await probe(origin, { path: '/run', headers, websocket: true })).toBe(101);
+    expect(seen).toHaveBeenCalledTimes(2);
+    expect(log).toHaveBeenCalledTimes(2);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('(onLauncherRequest)'), expect.anything());
     expect(JSON.stringify(log.mock.calls)).not.toContain('private detail');
   } finally {
     log.mockRestore();
