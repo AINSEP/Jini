@@ -267,28 +267,29 @@ test("removing a package tree never chmods through a symlink to a file outside i
   }
 });
 
-test("a failed uninstall puts every staged package tree back — no digest is left half-deleted", {
-  skip: process.getuid?.() === 0,
-}, async () => {
+test("a failed uninstall puts every staged package tree back — no digest is left half-deleted", async () => {
   const { cwd, instanceLayout, workspaceLayout } = await freshLayout();
   try {
     const first = await installTestPackage(instanceLayout, "multi-digest", "archive-multi-digest-a");
     const second = await installLegacyRevision({ packagesDir: workspaceLayout.pluginPackagesDir({ pluginId: "multi-digest" }), install: () => installTestPackage(instanceLayout, "multi-digest", "archive-multi-digest-b") });
     await setAgentPluginActivation({ workspaceRoot: workspaceLayout.root, pluginId: "multi-digest", enabled: true, actor: "op-1" });
 
-    // Freeze the workspace ROOT only. `<pluginId>/package/sha256/` keeps its own mode, so every digest can be
-    // staged successfully and the failure lands on the activation record's write-temp-then-rename —
-    // the one ordering under which "did the rollback actually run?" is a real question. A rollback
-    // that only ever fires on the FIRST digest (i.e. before anything is staged) is a no-op, and the
-    // two assertions below it would pass for an implementation that never staged anything at all.
-    await chmod(workspaceLayout.root, 0o555);
+    // Fail ONLY the activation record's write-temp-then-rename. Every digest is staged by then, which is the
+    // one ordering under which "did the rollback actually run?" is a real question. A rollback that only ever
+    // fires on the FIRST digest (i.e. before anything is staged) is a no-op, and the assertions below it would
+    // pass for an implementation that never staged anything at all. Freezing the workspace root no longer
+    // gets this far: the identity lock is created there before any package is touched.
+    const activationsPath = path.join(workspaceLayout.root, ACTIVATIONS_FILENAME);
+    const rename = ports.filesystem.rename.bind(ports.filesystem);
+    const failing = createUninstallModule({ ...ports, filesystem: { ...ports.filesystem, rename: async (from, to) => {
+      if (String(to) === activationsPath) throw new Error(`EACCES: permission denied, rename '${String(from)}' -> '${String(to)}'`);
+      await rename(from, to);
+    } } });
     let failure: unknown = null;
     try {
-      await uninstallAgentPlugin({ layout: instanceLayout, workspaceId: WORKSPACE_ID, pluginId: "multi-digest" });
+      await failing.uninstallAgentPlugin({ layout: instanceLayout, workspaceId: WORKSPACE_ID, pluginId: "multi-digest" });
     } catch (error) {
       failure = error;
-    } finally {
-      await chmod(workspaceLayout.root, 0o700);
     }
 
     assert.notEqual(failure, null, "uninstall must reject when the activation record cannot be rewritten");
@@ -314,6 +315,34 @@ test("a failed uninstall puts every staged package tree back — no digest is le
 
     const activations = await readAgentPluginActivations(workspaceLayout.root);
     assert.equal(activations.plugins["multi-digest"]?.enabled, true, "the activation record must survive, so it still describes real bytes");
+  } finally {
+    await forceRemove(cwd);
+  }
+});
+
+test("an uninstall refused because it cannot take its lock leaves every package and the activation record untouched", {
+  skip: process.getuid?.() === 0,
+}, async () => {
+  const { cwd, instanceLayout, workspaceLayout } = await freshLayout();
+  try {
+    const installed = await installTestPackage(instanceLayout, "frozen-root", "archive-frozen-root");
+    await setAgentPluginActivation({ workspaceRoot: workspaceLayout.root, pluginId: "frozen-root", enabled: true, actor: "op-1" });
+    const activationsPath = path.join(workspaceLayout.root, ACTIVATIONS_FILENAME);
+    const before = await readFile(activationsPath, "utf8");
+
+    await chmod(workspaceLayout.root, 0o555);
+    try {
+      await assert.rejects(
+        () => uninstallAgentPlugin({ layout: instanceLayout, workspaceId: WORKSPACE_ID, pluginId: "frozen-root" }),
+        { code: "EACCES" },
+      );
+    } finally {
+      await chmod(workspaceLayout.root, 0o700);
+    }
+
+    assert.equal((await stat(installed.packageRoot)).mode & 0o777, 0o555);
+    assert.deepEqual(await readdir(workspaceLayout.pluginPackagesDir({ pluginId: "frozen-root" })), [installed.archiveDigest]);
+    assert.equal(await readFile(activationsPath, "utf8"), before);
   } finally {
     await forceRemove(cwd);
   }
@@ -482,6 +511,24 @@ test('uninstall revokes the installed plugin approval scope without touching ano
     assert.equal(first.signal.aborted, true);
     assert.equal(other.signal.aborted, false);
     assert.notEqual(approvalScopes.activate(scope).id, first.id);
+  } finally {
+    await forceRemove(cwd);
+  }
+});
+
+test("takes the workspace identity lock before the plugin lock, the order an install takes them", async () => {
+  const { cwd, instanceLayout } = await freshLayout();
+  try {
+    await installTestPackage(instanceLayout, "lock-order", "archive-lock-order");
+    const locks: string[] = [];
+    const fileLock = { ...ports.fileLock, withFileLock: ((required, optional) => {
+      locks.push(path.basename(required.lockPath));
+      return ports.fileLock.withFileLock(required, optional);
+    }) as typeof ports.fileLock.withFileLock };
+
+    await createUninstallModule({ ...ports, fileLock }).uninstallAgentPlugin({ layout: instanceLayout, workspaceId: WORKSPACE_ID, pluginId: "lock-order" });
+
+    assert.deepEqual(locks.slice(0, 2), [".publisher-identity.lock", ".plugin-state-lock-order.lock"]);
   } finally {
     await forceRemove(cwd);
   }

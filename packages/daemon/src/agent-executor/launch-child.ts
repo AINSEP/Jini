@@ -3,6 +3,7 @@ import type { ChildProcess, StdioOptions } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { CommandInvocation } from '@jini-ai/core/contracts/runtime';
+import { describeErrorForLog } from '@jini-ai/core';
 import { errorMessageOf } from '@jini-ai/core/primitives';
 import type { ProcessSpawnPort } from '../ports/process.js';
 import type { CreateAgentExecutorOptions, FailBeforeSpawn, McpBridgeDelivery, SpawnAgentChildProcessResult } from './contracts.js';
@@ -161,8 +162,22 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
       return failWarmLaunch({ scope, staged, error });
     }
   }
-  await reportUnaskedPersonalTools({ scope, staged, turn: warm?.turn });
+  try {
+    await reportUnaskedPersonalTools({ scope, staged, turn: warm?.turn });
+  } catch (error) {
+    // The turn already owns the live process, but no run input handler is attached yet.
+    await stopUndispatchedTurn({ scope, turn: warm?.turn });
+    return failWarmLaunch({ scope, staged, error });
+  }
   return dispatchChild({ scope, staged, warm, spawn, scratchSession });
+}
+
+async function stopUndispatchedTurn({ scope, turn }: { scope: ExecutorScope; turn: LiveTurn | undefined }) {
+  try {
+    await turn?.stop();
+  } catch (error) {
+    scope.logger.warn({ message: `Could not stop the undispatched turn: ${describeErrorForLog({ err: error })}` });
+  }
 }
 
 /** The chat's live process, or else one for this run alone when it has to ask before personal tools. */
@@ -170,7 +185,19 @@ async function acquireLiveTurn(admission: Parameters<NonNullable<ExecutorScope['
   const { scope, staged: { prepared: { admitted: { input } } } } = admission;
   const warm = scope.warm!;
   const kept = input.liveChat || input.warmChat ? await warm.acquire(admission) : undefined;
-  return kept ?? (scope.options.personalToolApproval ? warm.singleTurn(admission) : undefined);
+  if (kept || (!scope.options.personalToolApproval && !scope.options.nativeDeleteApproval)) return kept;
+  const turn = await warm.singleTurn(admission);
+  if (!turn) requireNativeHook(scope, admission.staged);
+  return turn;
+}
+
+// A plain one-shot process cannot hold a native action for a card.
+function requireNativeHook(scope: ExecutorScope, staged: StagedLaunch) {
+  const { input, def } = staged.prepared.admitted;
+  const browser = scope.options.personalToolApproval && input.chromeIntegration && staged.invocation.args.includes('--chrome');
+  const deletes = scope.options.nativeDeleteApproval
+    && scope.agentRuntime.strategies.for({ def }).liveChatWire?.nativeDeleteApproval === 'supported';
+  if (browser || deletes) throw new Error('Native approval requires a working tool hook.');
 }
 
 function asksOverAcp({ personalServers, prepared }: StagedLaunch, turn: LiveTurn | undefined) {
@@ -180,8 +207,8 @@ function asksOverAcp({ personalServers, prepared }: StagedLaunch, turn: LiveTurn
 /** A host that asked for approval cards is told when this launch can not show them. */
 async function reportUnaskedPersonalTools({ scope, staged, turn }: { scope: ExecutorScope; staged: StagedLaunch; turn: LiveTurn | undefined }) {
   if (!scope.options.personalToolApproval || turn?.personalToolApproval === 'supported' || asksOverAcp(staged, turn)) return;
-  const { runId } = staged.prepared.admitted.input;
-  await scope.lifecycle.emit({ runId, input: { event: 'agent', data: unaskedPersonalToolsStatus({ servers: staged.personalServers }) } });
+  const { input: { runId }, def } = staged.prepared.admitted;
+  await scope.lifecycle.emit({ runId, input: { event: 'agent', data: unaskedPersonalToolsStatus({ agentName: def.name, servers: staged.personalServers }) } });
 }
 
 function dispatchStagedPrompt({ scope, staged, child, turn, stdinHandle }: {

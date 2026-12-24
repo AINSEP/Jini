@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/office",
-  "version": "0.7.47",
+  "version": "0.7.50",
   "description": "Host-neutral Office contracts, in-memory fixtures and opt-in SQLite storage.",
   "license": "Apache-2.0",
   "repository": {
@@ -524,7 +524,7 @@
     "@fontsource-variable/dm-sans": "^5.2.8",
     "@fontsource-variable/space-grotesk": "^5.2.10",
     "electron": "^43.0.0",
-    "parse5": "^8.0.0",
+    "parse5": "8.1.1",
     "@napi-rs/canvas": "1.2.1",
     "@pdf-lib/fontkit": "1.1.1",
     "dejavu-fonts-ttf": "2.37.3",
@@ -564,7 +564,7 @@
     "@fontsource-variable/dm-sans": "^5.2.8",
     "@fontsource-variable/space-grotesk": "^5.2.10",
     "electron": "^43.0.0",
-    "parse5": "^8.0.0",
+    "parse5": "8.1.1",
     "@napi-rs/canvas": "^1.2.1",
     "@pdf-lib/fontkit": "^1.1.1",
     "dejavu-fonts-ttf": "^2.37.3",

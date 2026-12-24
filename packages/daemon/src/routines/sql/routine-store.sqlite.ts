@@ -69,24 +69,31 @@ function updatedNextRunAt(row: DurableRoutine, patch: RoutineUpdateInput, now: (
 type RunsPosition = { s: number; i: string };
 
 /** Decodes an opaque history cursor; any malformed cursor is the same client error. */
-function decodeRunsCursor(cursor: string): RunsPosition {
+function decodeRunsCursor(cursor: string, routineId: string): RunsPosition {
   try {
     if (!/^[A-Za-z0-9_-]+$/.test(cursor)) throw new Error();
     const decoded = Buffer.from(cursor, 'base64url');
     if (decoded.toString('base64url') !== cursor) throw new Error();
     const value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(decoded));
-    if (!value || Object.keys(value).sort().join(',') !== 'i,s' || !Number.isSafeInteger(value.s)
+    if (!hasRunsCursorScope(value, routineId) || !Number.isSafeInteger(value.s)
       || typeof value.i !== 'string' || !value.i) throw new Error();
     return value;
   } catch { throw new ToolInputError({ message: 'Invalid routine history cursor' }); }
+}
+
+function hasRunsCursorScope(value: { routine?: unknown } | null, routineId: string): boolean {
+  if (!value) return false;
+  const fields = Object.keys(value).sort().join(',');
+  // Legacy history cursors have no routine, and remain usable during an upgrade.
+  return fields === 'i,s' || (fields === 'i,routine,s' && value.routine === routineId);
 }
 
 function isBeforePosition(run: DurableRoutineRun, position: RunsPosition | undefined): boolean {
   return !position || run.startedAt < position.s || (run.startedAt === position.s && run.id < position.i);
 }
 
-function encodeRunsCursor(last: DurableRoutineRun): string {
-  return Buffer.from(JSON.stringify({ s: last.startedAt, i: last.id })).toString('base64url');
+function encodeRunsCursor(last: DurableRoutineRun, routineId: string): string {
+  return Buffer.from(JSON.stringify({ s: last.startedAt, i: last.id, routine: routineId })).toString('base64url');
 }
 
 type NumericRunFields = 'missedCount' | 'lastSlotAt' | 'sequence' | 'tokens' | 'costMicros' | 'spentMicros';
@@ -247,13 +254,13 @@ function createRoutineHistoryMethods({ db, scope, listRuns }: {
 }): Pick<RoutineStore, 'listRuns' | 'getLatestRun' | 'setApproval' | 'listRunEntries'> {
   return {
     async listRuns({ routineId, limit: legacyLimit }, { cursor, limit = legacyLimit ?? 20 } = {}) {
-      const position = cursor == null ? undefined : decodeRunsCursor(cursor);
+      const position = cursor == null ? undefined : decodeRunsCursor(cursor, routineId);
       if (!Number.isSafeInteger(limit) || limit < 1) throw new ToolInputError({ message: 'Invalid routine history limit' });
       const size = Math.min(50, limit);
       const found = listRuns(routineId).filter((r) => isBeforePosition(r, position));
       const items = found.slice(0, size).map(historyRun);
       const last = items.at(-1);
-      return { items, nextCursor: found.length > size && last ? encodeRunsCursor(last) : null };
+      return { items, nextCursor: found.length > size && last ? encodeRunsCursor(last, routineId) : null };
     },
     async getLatestRun({ routineId }) {
       const run = listRuns(routineId)[0];

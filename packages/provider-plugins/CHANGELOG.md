@@ -1,3 +1,54 @@
+## 0.7.50
+
+- Allow chart columns to declare date, currency, percent, or plain number meanings and how missing data is drawn. These meanings format axes, tooltips, and table values consistently.
+
+- Percent series declared on different scales now share one plot scale in the ECharts and Recharts providers, so 0.5 and 50 are both drawn as 50%. New `chartPlotSpec` does the rescaling.
+
+## 0.7.49
+
+- Format fractional chart values as percentages on axes, labels, and tooltips with an optional percent style.
+
+## 0.7.48
+
+- - `openAppTrace({ appName, dataDir, development })` opens a host's own SQLite trace file: on in
+    development, off otherwise unless `enabled`, `metadata` capture outside development, database
+    queries over 50 ms recorded one by one. It never throws.
+  - Request spans carry `db.query_count` and `db.query_time_ms`.
+  - `openDefaultLocalTrace` accepts `recordDbQueries`.
+  - The SQLite kernel treats the disabled observability port as none, so it adds no timing work.
+
+- Chart specs take `format.precision` (and `axes.*.format.precision`), the most fraction digits a chart label shows. With `notation` set too, a donut's centre total reads like its legend and tooltip. The data table still shows exact values.
+
+- Charts (Recharts and ECharts) have fourteen series colors instead of six. The first six are unchanged. New host tokens `--jini-chart-7` to `--jini-chart-14` have light and dark defaults. From the fifteenth series the colors repeat with a second cue: a dash pattern, plus a marker shape on lines and points. A host that overrides only `--jini-chart-1` to `-6` gets Jini's defaults for the new slots.
+
+- Browser timings are now stored with the duration the page measured, not about 0 ms. Adds an optional `ObservabilityPort.recordFinished`, percentile and slowest-span reports over the SQLite trace file (`readTraceTimings`, `readSlowestTraces`, `trace-run.mjs --timings`), and two read-only assistant tools. `openDefaultLocalTrace` accepts `capture`. SQLite trace provider retention now trims the oldest rows of the whole file, not only those of its own app, scenario and commit, so an older commit can no longer force out the newest rows.
+
+- Request spans join the trace named by a valid incoming `traceparent` header, and all-zero ids are rejected. `RequestTrackingOptions` takes an optional `traceparent`, and `traceIdsFromTraceparent` reads one. An incoming request is recorded even when its header says the caller did not sample it. The OpenTelemetry port now implements `recordFinished`, so finished work keeps its own start and end times and its named parent; its span ports take an optional `startTime` and `endTime`.
+
+- Keep SQLite tracing available when the optional background lookup index fails to build.
+
+- The Recharts provider now draws a `null` cell on a bar or line chart as a gap instead of refusing the whole chart. Pie charts still need a number in every row. A refused cell's row and column are named in the `UnsupportedChartSpecError` message, which now carries the code `UNSUPPORTED_CHART_SPEC`.
+
+- Timing reports, the slowest-span list and their examples now read the last 24 hours unless `since` is given (`since: 0` reads everything), use an index on span start times, and a report ranks at most the newest 200,000 rows, setting `truncated` when it left some out.
+
+- `openAppTrace` now keeps 60 days and 250 MiB of trace history by default, so timings can be compared across builds. `openDefaultLocalTrace` keeps seven days and 50 MiB.
+
+- The local trace can be emptied: `openAppTrace(...).clear({ before? })` removes all rows, or those from before a time, and returns the disk space while the app keeps writing. New assistant tool `observability_clear_trace`, which asks for approval before it runs; pass `clearTrace` to enable it.
+
+- Build the span trace lookup index off the host thread when upgrading a populated trace file with a bundled SQLite opener.
+
+- New `readTraceLaunches` reader (and `readLaunches` on the timings reader) lists process starts and which ones ended unexpectedly. The timing, slowest-trace and example reads accept `appVersion` and `arch` filters.
+
+- `openAppTrace` records one row per process start in its trace file (application version, OS, architecture, processor and computer model, memory, Node and Electron versions, start and clean stop), and each row written afterwards carries that launch's id. No computer name, user name, serial number or path is stored. New options: `appVersion`, and `windowsRoot` for a computer where Windows is not in `C:\Windows` (used to read the computer model).
+
+- A trace that is off now marks its timing and launch reports `recording: false`, so a screen or tool can say recording is off instead of showing the empty report as if nothing were slow.
+
+- Let both SQLite trace provider factories record and share one launch per process and trace file.
+
+- `openAppTrace` and `openDefaultLocalTrace` return `timings`, a reader that uses the writer's own SQLite library. `TraceTimingSource` accepts `open` so other hosts can do the same. Reading a trace with `node:sqlite` in a process that writes it with `better-sqlite3` could drop the writer's file locks: use `trace.timings` there instead of `createTraceTimingsReader({ path })`.
+
+- `readTraceSpans({ path }, { traceId, limit })` returns the spans of one trace, oldest first, as `{ spans, truncated }`, for a drill-down from a timing report. Readers from `createTraceTimingsReader` have it as `readTraceSpans`; it is optional on `TraceTimingsReader`. It applies no time window.
+
 ## 0.7.47
 
 - Stop charts from cutting off the first digit of value axis numbers.

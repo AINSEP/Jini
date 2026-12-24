@@ -464,6 +464,18 @@ test("a raw transport failure (not a timeout or an abort) is reported as a reque
   await assert.rejects(session.listTools(), /the request failed — ECONNREFUSED: connection refused/);
 });
 
+test("a transport failure names the underlying cause, not just fetch's wrapper message", async () => {
+  const exchange = new ScriptedMcpHttpExchange({
+    respond: ({ request }) => {
+      if (request.message?.method === "tools/list") throw new TypeError("fetch failed", { cause: new Error("getaddrinfo ENOTFOUND mcp.invalid") });
+      return politeServer()(request);
+    },
+  });
+  const session = await connect(exchange, 5_000);
+
+  await assert.rejects(session.listTools(), /the request failed — fetch failed \(getaddrinfo ENOTFOUND mcp\.invalid\)/);
+});
+
 test("a raw transport failure that throws a non-Error value still produces a readable message, via String()", async () => {
   const exchange = new ScriptedMcpHttpExchange({
     respond: ({ request }) => {

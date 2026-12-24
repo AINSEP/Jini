@@ -57,8 +57,8 @@ export function attachmentUploadRoutes({ deps, host }: AttachmentCall, _optional
 export function attachmentCleanupRoutes({ deps, host }: AttachmentCall, _optional: Record<string, never> = {}): DaemonRoute[] {
   const route = {
     method: 'DELETE' as const, path: ATTACHMENTS_ROUTE_PATH,
-    handler: ({ request }: { readonly request: Request }) =>
-      admitted({ request, deps, host, source: 'attachment-cleanup' }, () => handleAttachmentCleanup({ request, deps, host })),
+    handler: ({ request, locals }: { readonly request: Request; readonly locals?: Record<string, unknown> }) =>
+      admitted({ request, deps, host, source: 'attachment-cleanup' }, () => handleAttachmentCleanup({ request, locals: locals ?? {}, deps, host })),
   };
   return [{ ...route, gates: originGate(deps) }];
 }

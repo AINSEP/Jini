@@ -375,8 +375,7 @@ export async function recordResult(required: {
 }
 
 /** REQ-18 — flips to `sent` when 0 pending remain. Naturally idempotent — safe to call redundantly.
- *  Read, check and write share the campaign transaction, so a pause or cancel committed by another
- *  caller is seen here and never overwritten. */
+ *  Repositories without isolated transactions also check the status at the final write. */
 export async function completeIfDrained(required: {
   deps: SendPipelineDeps;
   input: { workspaceId: string; campaignId: string };
@@ -396,6 +395,9 @@ export async function completeIfDrained(required: {
 
     const now = deps.clock.nowIso();
     const updated: CampaignRecord = { ...campaign, status: "sent", updatedAt: now };
+    if (deps.campaignRepo.finishSendingCampaign) {
+      return { campaign: await deps.campaignRepo.finishSendingCampaign(updated) };
+    }
     await deps.campaignRepo.saveCampaignRow(updated);
     return { campaign: updated };
   } });

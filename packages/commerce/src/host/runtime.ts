@@ -1,5 +1,3 @@
-import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
-
 import { CommerceUnavailableError, readOwnedCommerceOrder, type CommerceServer } from "../catalog/index.js";
 import { createCommerceAttentionReader } from "./attention.js";
 import { commerceWebhookUrl, type CommerceBinding, type CommerceBindings } from "./binding.js";
@@ -27,10 +25,10 @@ async function readStatus({ parts, bindings }: Pick<RuntimeContext, "parts" | "b
     const status = await current.server.status();
     const problem = status.active ? parts.storage.poolProblem ?? await current.problem() : null;
     const checkoutOrigin = new URL(current.config.publicOrigin).origin;
-    const webhookUrl = commerceWebhookUrl({ origin: checkoutOrigin, siteId: parts.host.scope.siteId, config: current.config });
+    const webhookUrl = commerceWebhookUrl({ origin: checkoutOrigin, siteId: parts.host.scope.siteId, config: current.config, prefix: parts.webhooks.publicPrefix });
     return { ...status, ...(problem ? { ready: false, reason: problem } : {}), webhookUrl, checkoutOrigin };
   } catch (error) {
-    parts.warn(`Commerce configuration could not be read; checkout remains unavailable. Cause: ${describeErrorForLog({ err: error })}`);
+    parts.logger.warn({ message: "Commerce configuration could not be read; checkout remains unavailable." }, { error });
     return { ...UNREADABLE };
   }
 }
@@ -42,7 +40,7 @@ function operatorStatus({ parts, bindings }: Pick<RuntimeContext, "parts" | "bin
     try {
       return { ...await readStatus({ parts, bindings }), needsAttention: await needsAttention() };
     } catch (error) {
-      parts.warn(`Commerce status could not be read; checkout remains unavailable. Cause: ${describeErrorForLog({ err: error })}`);
+      parts.logger.warn({ message: "Commerce status could not be read; checkout remains unavailable." }, { error });
       return { ...UNREADABLE };
     }
   };

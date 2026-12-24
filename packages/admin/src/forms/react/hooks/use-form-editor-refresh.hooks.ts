@@ -19,30 +19,33 @@ import type { FormsEventsPort } from "../../ports.js";
  */
 
 type StateController = ReturnType<typeof createFormEditorController> | null;
-export interface FormReadTag { readonly formId: string; readonly token: object }
+export interface FormReadTag { readonly formId: string; readonly token: symbol }
 export interface TaggedFormRead { readonly data: AdminFormDefinition; readonly read: FormReadTag }
-interface RouteState { readonly formId: string; token: object; writes: number }
+type FormReadResult = NonNullable<ReturnType<typeof import("./use-form-editor-parts.hooks.js").useFormEditorQueries>["list"]["data"]>;
+interface RouteState { readonly formId: string; token: symbol; writes: number }
 export type FormEditorGeneration = ReturnType<typeof useFormEditorGeneration>;
 
 /** Per-route read/write generation, shared by the read, the refresh rule and the write actions.
+ * The token must be a symbol: the query cache's structural sharing treats any two `{}` as equal and
+ * would hand back a cached read with its old token, which is never applied ("Loading form…").
  * @complexity O(1) per call; no I/O. */
 export function useFormEditorGeneration({ formId }: { formId: string }, _optional = {}) {
-  const ref = useRef<RouteState>({ formId, token: {}, writes: 0 });
+  const ref = useRef<RouteState>({ formId, token: Symbol(), writes: 0 });
   // Reset during render, before the new key's read can start, so nothing begun for an earlier
   // route (or an earlier visit to this same route) can carry the current route's identity.
-  if (ref.current.formId !== formId) ref.current = { formId, token: {}, writes: 0 };
+  if (ref.current.formId !== formId) ref.current = { formId, token: Symbol(), writes: 0 };
   return useMemo(() => ({
     readTag: (): FormReadTag => ({ formId: ref.current.formId, token: ref.current.token }),
     isCurrentRead: ({ read }: { read: FormReadTag }) => read.token === ref.current.token && read.formId === ref.current.formId,
     busy: () => ref.current.writes > 0,
-    beginWrite: (): object => { const route = ref.current; route.writes += 1; route.token = {}; return route; },
+    beginWrite: (): object => { const route = ref.current; route.writes += 1; route.token = Symbol(); return route; },
     /** False when the route changed since `beginWrite`: that completion belongs to another form. */
     settleWrite: (route: object): boolean => {
       if (route !== ref.current) return false;
-      ref.current.writes -= 1; ref.current.token = {};
+      ref.current.writes -= 1; ref.current.token = Symbol();
       return true;
     },
-    invalidateReads: (): object => { ref.current.token = {}; return ref.current.token; },
+    invalidateReads: (): symbol => { ref.current.token = Symbol(); return ref.current.token; },
   }), []);
 }
 
@@ -57,12 +60,12 @@ export interface FormEditorReload {
 }
 const IDLE = { available: false, confirmOpen: false, pending: false };
 type ReloadState = typeof IDLE;
-type ListQuery = { data: TaggedFormRead | undefined; isFetching: boolean; refetch: () => void };
-type Refs = { list: { current: ListQuery }; pendingRefresh: { current: boolean }; forceToken: { current: object | null }; sawFetch: { current: boolean } };
+type ListQuery = { data: FormReadResult | undefined; isFetching: boolean; refetch: () => void };
+type Refs = { list: { current: ListQuery }; pendingRefresh: { current: boolean }; forceToken: { current: symbol | null }; sawFetch: { current: boolean } };
 
 /** One read result: drop other routes and stale generations, defer while busy, else apply. */
-function consumeRead({ tagged, formId, generation, refs, requestRead, applyIncoming, setReload }: {
-  tagged: TaggedFormRead; formId: string; generation: FormEditorGeneration; refs: Refs; requestRead: () => void;
+function consumeRead({ tagged, formId, generation, refs, requestRead, applyIncoming, setReload, onMissing }: {
+  onMissing: () => void; tagged: FormReadResult; formId: string; generation: FormEditorGeneration; refs: Refs; requestRead: () => void;
   applyIncoming: (input: { form: AdminFormDefinition; force?: boolean }) => FormRefreshDecision; setReload: (update: (r: ReloadState) => ReloadState) => void;
 }) {
   if (tagged.read.formId !== formId) return;
@@ -70,7 +73,8 @@ function consumeRead({ tagged, formId, generation, refs, requestRead, applyIncom
   if (generation.busy()) { refs.pendingRefresh.current = true; return; }
   const force = refs.forceToken.current === tagged.read.token;
   if (force) { refs.forceToken.current = null; setReload(r => ({ ...r, pending: false })); }
-  applyIncoming({ form: tagged.data, force });
+  if (tagged.missing) onMissing();
+  else applyIncoming({ form: tagged.data, force });
 }
 
 /** Seeds the section controller from the loaded definition. Apply-or-prompt for every read of
@@ -80,11 +84,26 @@ export function useFormEditorRefresh({ stateController, formId, isNew, list, eve
   stateController: StateController; formId: string; isNew: boolean; list: ListQuery; events?: FormsEventsPort | undefined; generation: FormEditorGeneration;
 }, _optional = {}) {
   const [reload, setReload] = useState<ReloadState>(IDLE);
-  const refs: Refs = { list: useRef(list), pendingRefresh: useRef(false), forceToken: useRef<object | null>(null), sawFetch: useRef(false) };
+  const refs: Refs = { list: useRef(list), pendingRefresh: useRef(false), forceToken: useRef<symbol | null>(null), sawFetch: useRef(false) };
   refs.list.current = list;
-  const handledRef = useRef<TaggedFormRead | null>(null);
+  const handledRef = useRef<FormReadResult | null>(null);
   const seededRouteRef = useRef<string | null>(null);
-  useEffect(() => { setReload(IDLE); refs.pendingRefresh.current = false; refs.forceToken.current = null; }, [formId]);
+  const [trashedRoute, setTrashedRoute] = useState<string | null>(null);
+  const trashedRouteRef = useRef<string | null>(null);
+  const inTrash = trashedRoute === formId;
+  const onMissing = useCallback(() => {
+    if (seededRouteRef.current !== formId) return;
+    trashedRouteRef.current = formId;
+    setTrashedRoute(formId);
+    setReload(IDLE);
+  }, [formId]);
+  useEffect(() => {
+    setReload(IDLE);
+    setTrashedRoute(null);
+    trashedRouteRef.current = null;
+    refs.pendingRefresh.current = false;
+    refs.forceToken.current = null;
+  }, [formId]);
   const requestRead = useCallback(() => {
     if (generation.busy()) { refs.pendingRefresh.current = true; return; }
     refs.sawFetch.current = false;
@@ -106,10 +125,10 @@ export function useFormEditorRefresh({ stateController, formId, isNew, list, eve
   // mistake its settled fetch for a failure.
   useEffect(() => {
     const tagged = list.data;
-    if (!stateController || isNew || !tagged || handledRef.current === tagged) return;
+    if (!stateController || isNew || inTrash || !tagged || handledRef.current === tagged) return;
     handledRef.current = tagged;
-    consumeRead({ tagged, formId, generation, refs, requestRead, applyIncoming, setReload });
-  }, [list.data, stateController, isNew, formId, generation, requestRead, applyIncoming]);
+    consumeRead({ tagged, formId, generation, refs, requestRead, applyIncoming, setReload, onMissing });
+  }, [list.data, stateController, isNew, formId, generation, requestRead, applyIncoming, inTrash, onMissing]);
   useEffect(() => {
     if (!reload.pending) { refs.sawFetch.current = false; return; }
     if (list.isFetching) { refs.sawFetch.current = true; return; }
@@ -129,6 +148,8 @@ export function useFormEditorRefresh({ stateController, formId, isNew, list, eve
     else confirm();
   };
   return {
+    inTrash,
+    isInTrash: () => trashedRouteRef.current === formId,
     reload: { ...reload, request, confirm, cancel: () => setReload(r => ({ ...r, confirmOpen: false })) } satisfies FormEditorReload,
     applyIncoming,
     /** A typed 409: keep the draft, show the notice, and ask for a fresh read. */

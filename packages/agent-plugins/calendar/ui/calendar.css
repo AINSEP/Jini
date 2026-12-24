@@ -90,6 +90,8 @@
   margin-top: var(--jini-space-3, .75rem);
   font-size: var(--jini-font-size-base, .875rem);
 }
+/* Reserve a status line when there is no message so updates leave the grid in place. */
+.jini-calendar [role="status"] { min-block-size: 1lh; }
 .jini-calendar__legend::before { content: '● '; color: var(--jini-calendar-accent); }
 .jini-calendar__layout { align-items: stretch; gap: var(--jini-space-4, 1rem); flex-wrap: wrap; }
 .jini-calendar__grid {
@@ -180,6 +182,18 @@
   padding: 0;
   border-color: transparent;
 }
+/* Give the add glyph a fixed spot without shifting the day number on hover. */
+.jini-calendar__day > button[data-action="new"] {
+  display: flex;
+  align-items: center;
+  gap: var(--jini-space-1, .25rem);
+  inline-size: 100%;
+}
+.jini-calendar__add {
+  margin-inline-start: auto;
+  visibility: hidden;
+}
+.jini-calendar__day:is(:hover, :focus-within) .jini-calendar__add { visibility: visible; }
 .jini-calendar__day[data-outside="true"] {
   background: var(--jini-calendar-outside-bg, color-mix(in srgb, var(--jini-calendar-muted) 10%, var(--jini-calendar-base)));
   color: var(--jini-calendar-muted);
@@ -261,7 +275,8 @@
   .jini-calendar__grid:not([data-view="day"]) .jini-calendar__day { padding-inline: var(--jini-space-1, .25rem); font-size: var(--jini-font-size-xs, .75rem); }
   .jini-calendar__weekdays .jini-calendar__dow-long { display: none; }
   .jini-calendar__weekdays .jini-calendar__dow-narrow { display: inline; }
-  .jini-calendar__grid:not([data-view="day"]) button.jini-calendar__event strong { display: none; }
+  /* The leading HH:mm stays readable while the title truncates. */
+  .jini-calendar__grid:not([data-view="day"]) button.jini-calendar__event strong { font-size: .9em; font-variant-numeric: tabular-nums; }
 }
 @container (24rem < width <= 40rem) {
   .jini-calendar__grid:not([data-view="day"]) .jini-calendar__entry > .jini-calendar__resize { display: none; }
@@ -283,6 +298,5 @@
   }
   .jini-calendar__grid:not([data-view="day"]) .jini-calendar__day .jini-calendar__dow { display: inline; }
   .jini-calendar__grid:not([data-view="day"]) .jini-calendar__day[data-outside="true"]:not(:has(.jini-calendar__entry)) { display: none; }
-  .jini-calendar__grid:not([data-view="day"]) button.jini-calendar__event strong { display: inline; }
 }
 .jini-calendar__list { flex: 1; list-style: none; padding: 0; }

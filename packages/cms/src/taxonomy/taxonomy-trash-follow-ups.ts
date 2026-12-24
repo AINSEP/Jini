@@ -1,3 +1,4 @@
+import { actorKindField } from "./write-contracts.js";
 import type { MutationActor } from "@jini-ai/core/contracts/events";
 import type { TaxonomyRevisionRow, WriteServiceDeps } from "./write-contracts.js";
 
@@ -42,9 +43,9 @@ export interface PurgeTrashLookupPort {
   }): Promise<{ actorPrincipalId: string } | null>;
 }
 
-/** Reuse revision fields, restricted to purge deletes; this boundary never supplies actorKind. */
+/** Reuse revision fields, restricted to purge deletes. */
 export interface TaxonomyRevisionWritePort {
-  insert(row: Omit<TaxonomyRevisionRow, "op" | "actorKind"> & { op: "delete" }): Promise<unknown>;
+  insert(row: Omit<TaxonomyRevisionRow, "op"> & { op: "delete" }): Promise<unknown>;
 }
 
 /** The loose `{enqueue({event})}` shape `toTaxonomyOutbox` (`@jini-ai/cms/taxonomy`) adapts a real
@@ -69,7 +70,7 @@ export async function recordTaxonomyRemoval({ deps, removal, previousState, acto
   actor?: MutationActor | undefined;
   at: string;
 }, { stampWatermark }: { stampWatermark?: WriteServiceDeps["stampWatermark"] } = {}): Promise<void> {
-  await deps.revisions.insert({ taxonomyId: removal.taxonomyId, op: "delete", previousState, actorId, recordedAt: at });
+  await deps.revisions.insert({ taxonomyId: removal.taxonomyId, op: "delete", previousState, actorId, ...actorKindField(actor), recordedAt: at });
   if (stampWatermark) await stampWatermark({});
   await deps.outbox.enqueue({ event: { ...removal, actorId, ...(actor ? { actor } : {}), occurredAt: at } });
 }

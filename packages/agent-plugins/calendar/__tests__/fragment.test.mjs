@@ -319,7 +319,10 @@ test('the month grid marks both adjacent months as outside, including today', ()
     '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06',
   ]);
   assert.equal(fragment.querySelector('[data-today="true"]').dataset.outside, 'true');
-  assert.equal(fragment.querySelector('[data-day="2026-10-31"] strong').textContent, '31 Oct');
+  const adjacent = fragment.querySelector('[data-day="2026-10-31"] > button');
+  assert.equal(adjacent.querySelector('strong').textContent, '31');
+  assert.equal(adjacent.title, '31 Oct');
+  assert.equal(adjacent.getAttribute('aria-label'), 'Add event on 2026-10-31');
   assert.equal(fragment.querySelector('[data-day="2026-11-21"] strong').textContent, '21');
 });
 
@@ -375,4 +378,13 @@ test('day and week views place events on an hour axis, month cells fold extras a
   const cell = month.querySelector('[data-day="2026-03-08"]');
   assert.equal(cell.querySelectorAll('.jini-calendar__event').length, 2);
   assert.equal(cell.querySelector('[data-action="day"]').textContent, '+1 more');
+});
+
+test('day controls include a decorative add icon without changing their accessible name', () => {
+  const fragment = JSDOM.fragment(renderCalendarFragment({ today, date: today, view: 'month', timeZone, locale: 'en' }));
+  const button = fragment.querySelector(`[data-date="${today}"]`);
+  const icon = button.querySelector('.jini-calendar__add');
+  assert.equal(icon.textContent, '+');
+  assert.equal(icon.getAttribute('aria-hidden'), 'true');
+  assert.equal(button.getAttribute('aria-label'), `Add event on ${today}`);
 });

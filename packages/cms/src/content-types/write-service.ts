@@ -1,6 +1,7 @@
 type FieldIndexAction = "provision" | "teardown" | "reprovision";
 import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
 import { EntityNotLiveError } from "../core/entity-liveness.js";
+import type { MutationActor } from "@jini-ai/core/contracts/events";
 import type { Clock } from "@jini-ai/core/primitives";
 import {
   ContentTypeAlreadyExistsError,
@@ -83,6 +84,8 @@ export interface ContentTypeRevisionInput {
 
 export interface ContentTypeRepoPort {
   save(row: ContentTypeRecord): Promise<void>;
+  /** Atomically replace an existing row at the expected version. */
+  saveIfVersion?(row: ContentTypeRecord, expectedVersion: number): Promise<boolean>;
   appendRevision(revision: ContentTypeRevisionInput): Promise<void>;
   findByKey(params: { workspaceId: string; key: string }): Promise<ContentTypeRecord | null>;
   transaction<T>(required: { fn: () => Promise<T> }): Promise<T>;
@@ -102,7 +105,7 @@ export interface IndexProvisionerPort {
 }
 
 export interface OutboxPort {
-  enqueue(event: { name: string; payload: Record<string, unknown> }): Promise<void>;
+  enqueue(event: { name: string; payload: Record<string, unknown>; actor?: MutationActor }): Promise<void>;
 }
 
 /** Optional — advances `database_write_watermark` by exactly 1 when supplied. See docs/decisions/DR-001-safe-schema-and-index-transitions.md. */
@@ -224,6 +227,16 @@ function fieldSchemaError(required: { key: string; fields: ContentTypeFieldDef[]
   return null;
 }
 
+async function writeContentType(
+  { repo, row }: { repo: ContentTypeRepoPort; row: ContentTypeRecord },
+  { expectedVersion }: { expectedVersion?: number } = {},
+): Promise<void> {
+  if (expectedVersion === undefined || !repo.saveIfVersion) return repo.save(row);
+  if (await repo.saveIfVersion(row, expectedVersion)) return;
+  const current = await repo.findByKey({ workspaceId: row.workspaceId, key: row.key });
+  throw new VersionConflictError({ message: `expected version ${expectedVersion} for content type '${row.key}', found ${current?.version ?? "none"}` });
+}
+
 /**
  * Writes the row and its revision (+ watermark stamp when that port is supplied). Must be called
  * inside `deps.repo.transaction` so all three land or none do.
@@ -236,9 +249,9 @@ export async function persistWithRevision(required: {
   op: ContentTypeRevisionInput["op"];
   row: ContentTypeRecord;
   recordedAt: string;
-}): Promise<void> {
+}, optional: { expectedVersion?: number } = {}): Promise<void> {
   const { deps, input, op, row, recordedAt } = required;
-  await deps.repo.save(row);
+  await writeContentType({ repo: deps.repo, row }, optional);
   await deps.repo.appendRevision({
     contentTypeKey: input.key,
     workspaceId: input.workspaceId,

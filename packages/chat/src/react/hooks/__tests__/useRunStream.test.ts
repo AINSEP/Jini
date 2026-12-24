@@ -335,12 +335,16 @@ describe('useRunStream', () => {
     expect(result.current.error).toBe(error);
     expect(result.current.events).toEqual([{ kind: 'status', code: 'run_terminal', label: 'boom' }]);
 
-    act(() => transport.finish([{ kind: 'text', text: 'late final events' }]));
+    const notice = { kind: 'status', code: 'output_limit', label: 'The response reached its output limit.' } as const;
+    act(() => transport.emit(notice));
+    expect(result.current.status).toBe('error');
+    act(() => transport.finish([notice, { kind: 'text', text: 'late final events' }]));
     expect(result.current.status).toBe('error');
     expect(result.current.error).toBe(error);
     // Completion merges final events while retaining the failure notice that belongs to this turn.
     expect(result.current.events).toEqual([
       { kind: 'status', code: 'run_terminal', label: 'boom' },
+      notice,
       { kind: 'text', text: 'late final events' },
     ]);
   });

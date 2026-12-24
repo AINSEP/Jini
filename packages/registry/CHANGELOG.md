@@ -1,3 +1,9 @@
+## 0.7.49
+
+- Suppress tool hits that match only one common term when a more specific SQLite search hit exists.
+
+- Rank a tool’s authored search question ahead of results that match only parts of the request.
+
 ## 0.7.44
 
 - Index host tool search vocabulary in the keywords field for both plain and structured descriptions.

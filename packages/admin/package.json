@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/admin",
-  "version": "0.7.47",
+  "version": "0.7.50",
   "description": "Composable admin surface for Jini-hosted products: framework-free contracts, panel registry, and route model in `/core`; React shell and panels in `/react`. Import only the layers you need.",
   "license": "Apache-2.0",
   "repository": {
@@ -627,6 +627,7 @@
       "./screens/menus/hooks/use-menu-editor.hooks": "browser",
       "./screens/menus/hooks/use-menu-editor-state.hooks": "browser",
       "./screens/menus/hooks/use-menu-editor-writes.hooks": "browser",
+      "./screens/themes/ThemeFileEditor": "browser",
       "./screens/menus/MenuEditor": "browser",
       "./screens/menus/menus-host-kit": "universal",
       "./screens/media/hooks/use-edit-media-modal.hooks": "browser",
@@ -848,6 +849,13 @@
         "src/react/components/RowMenu",
         "src/react/types.ts",
         "src/react/kit.tsx",
+        "src/react/components/truncated-table-value.tsx",
+        "src/react/hooks/use-overflow-title.ts",
+        "src/shell/hooks/use-content-refresh-subscription.hooks.ts",
+        "src/shell/lib/content-refresh-bus.ts",
+        "src/shell/lib/shell-failure-log.ts",
+        "src/shell/lib/shell-listeners.ts",
+        "src/shell/lib/version-conflict.ts",
         "src/shell/lib/merge-locale-overlays.ts",
         "src/shell/lib/viewer-time-zone.ts",
         "src/shell/lib/router.ts",
@@ -859,6 +867,7 @@
         "src/screens/plugins/selected-skills.ts",
         "src/screens/plugins/rules.ts",
         "src/screens/plugins/agent-plugins-visuals.tsx",
+        "src/screens/plugins/plugins-memory-i18n.ts",
         "src/agent-plugins/package-file-tree.ts",
         "src/screens/taxonomy/TaxonomyRowMenu.hooks.ts",
         "src/screens/trash/rules.ts",
@@ -877,7 +886,8 @@
         "src/shell/components/AssistantDock/assistant-runtime-preferences.ts",
         "src/screens/skills/SkillInstallConfirmation.tsx",
         "src/screens/skills/skills-i18n.ts",
-        "src/screens/skills/skill-failure.ts"
+        "src/screens/skills/skill-failure.ts",
+        "src/screens/app-identity/rules.ts"
       ],
       "forbidden": {
         "universal": [
@@ -1206,6 +1216,7 @@
         "./shell/components/AssistantDock/DockCleanupHeader": "browser",
         "./shell/components/AssistantDock/assistant-dock-props": "browser",
         "./shell/components/AssistantDock/hooks/runtime-access.hooks": "browser",
+        "./shell/components/AssistantDock/hooks/agents-inventory.hooks": "browser",
         "./shell/components/AssistantDock/hooks/execution-config.hooks": "browser",
         "./shell/components/AssistantDock/hooks/execution-config-refresh": "browser",
         "./shell/lib/execution-settings-ledger": "core"
@@ -4306,6 +4317,11 @@
       "import": "./dist/screens/menus/hooks/use-menu-editor-writes.hooks.js",
       "default": "./dist/screens/menus/hooks/use-menu-editor-writes.hooks.js"
     },
+    "./screens/themes/ThemeFileEditor": {
+      "types": "./dist/screens/themes/ThemeFileEditor.d.ts",
+      "import": "./dist/screens/themes/ThemeFileEditor.js",
+      "default": "./dist/screens/themes/ThemeFileEditor.js"
+    },
     "./screens/menus/MenuEditor": {
       "types": "./dist/screens/menus/MenuEditor.d.ts",
       "import": "./dist/screens/menus/MenuEditor.js",
@@ -5375,6 +5391,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
+  },
+  "dependencies": {
+    "@jini-ai/protocol": "workspace:^"
   },
   "peerDependencies": {
     "@jini-ai/agentic": "workspace:^",

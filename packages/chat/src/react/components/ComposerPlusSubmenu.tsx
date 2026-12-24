@@ -11,14 +11,26 @@ const MENU_MOVES: Record<string, ((index: number, count: number) => number) | un
   End: (_index, count) => count - 1,
 };
 
+function menuItems(menu: HTMLElement): HTMLElement[] {
+  return [...menu.querySelectorAll<HTMLElement>(MENU_ITEMS)].filter(item => item.closest('[role="menu"]') === menu);
+}
+
+/** Focus the first enabled item belonging to this menu. */
+export function focusFirstMenuItem(menu: HTMLElement | null): void {
+  if (menu) menuItems(menu)[0]?.focus();
+}
+
 /** Moves focus between the rows of a menu for the arrow, Home and End keys. */
 export function moveMenuFocus(event: KeyboardEvent<HTMLElement>): void {
   const move = Object.hasOwn(MENU_MOVES, event.key) ? MENU_MOVES[event.key] : undefined;
   if (!move) return;
-  const items = [...event.currentTarget.querySelectorAll<HTMLElement>(MENU_ITEMS)];
+  const target = event.target as HTMLElement;
+  // Nested menu events also bubble through the outer menu.
+  if (target.closest('[role="menu"]') !== event.currentTarget) return;
+  const items = menuItems(event.currentTarget);
   if (items.length === 0) return;
   event.preventDefault();
-  items[move(items.indexOf(event.target as HTMLElement), items.length)]?.focus();
+  items[move(items.indexOf(target), items.length)]?.focus();
 }
 
 interface ComposerPlusSubmenuProps {
@@ -39,7 +51,7 @@ export function ComposerPlusSubmenu({ base, item, onOpen, onRow, t }: ComposerPl
   useEffect(() => {
     if (!open || !focusFirst.current) return;
     focusFirst.current = false;
-    list.current?.querySelector<HTMLElement>(MENU_ITEMS)?.focus();
+    focusFirstMenuItem(list.current);
   }, [open]);
 
   function toggle(keyboard: boolean) {
@@ -49,7 +61,10 @@ export function ComposerPlusSubmenu({ base, item, onOpen, onRow, t }: ComposerPl
   }
 
   function closeOnKey(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key !== 'ArrowLeft' && event.key !== 'Escape') return;
+    if (event.key !== 'ArrowLeft' && event.key !== 'Escape') {
+      moveMenuFocus(event);
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
     setOpen(false);

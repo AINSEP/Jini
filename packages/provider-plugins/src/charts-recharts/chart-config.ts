@@ -1,7 +1,11 @@
+import type { ChartSpec } from '@jini-ai/core/contracts/charts';
 import { CHART_SERIES_COLORS, seriesCue, type SeriesCue } from './chart-tokens.js';
 
-/** Number display options from `ChartSpec.format` / `axes.y.format`; every field is optional. */
+/**
+ * Number display options from `ChartSpec.format` / `axes.y.format`; both fields are optional.
+ * So is every option in them. */
 export interface ChartNumberFormat {
+  readonly style?: 'percent' | undefined;
   readonly locale?: string | undefined;
   readonly notation?: 'standard' | 'compact' | undefined;
   readonly precision?: number | undefined;
@@ -29,6 +33,7 @@ export interface CartesianChartProps {
   readonly yAxisLabel?: string;
   /** Resolved value format (`axes.y.format ?? format`). */
   readonly format?: ChartNumberFormat;
+  readonly columnSpec?: ChartSpec | undefined;
 }
 
 export interface ChartSeries {
@@ -71,6 +76,11 @@ export function createChartConfig(
   }));
 }
 
+/** Compact numbers get one decimal and exact ones as many as they have, unless the spec asks otherwise. */
+function fractionDigits({ precision, notation }: { precision: number | undefined; notation: 'standard' | 'compact' }): number {
+  return precision ?? (notation === 'compact' ? 1 : 20);
+}
+
 /**
  * Format chart numbers with Intl; preserve categorical strings without numeric coercion.
  * @param input The value supplied by an axis, tooltip, legend or donut total.
@@ -84,9 +94,20 @@ export function formatChartValue(
 ): string {
   if (value == null) return '';
   if (typeof value !== 'number') return String(value);
+  return formatNumber(value, format ?? {}, notation);
+}
+
+function formatNumber(
+  value: number,
+  { locale = 'en-US', style, notation, precision }: ChartNumberFormat,
+  defaultNotation: 'standard' | 'compact',
+): string {
+  if (style === 'percent') {
+    return new Intl.NumberFormat(locale, { style, maximumFractionDigits: precision ?? 2 }).format(value);
+  }
   // A spec-supplied notation wins over the call site's default (compact ticks, standard tooltips).
-  const effective = format?.notation ?? notation;
-  return new Intl.NumberFormat(format?.locale ?? 'en-US', { notation: effective, maximumFractionDigits: format?.precision ?? (effective === 'compact' ? 1 : 20) }).format(value);
+  const effective = notation ?? defaultNotation;
+  return new Intl.NumberFormat(locale, { notation: effective, maximumFractionDigits: fractionDigits({ precision, notation: effective }) }).format(value);
 }
 
 /** Recharts callback convention is positional; all formatting delegates to the shared owner. */

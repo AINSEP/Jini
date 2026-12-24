@@ -117,8 +117,8 @@ function SpeedRow({ row, span, ...context }: RowContext & { row: TraceTimingRow;
   </Fragment>;
 }
 
-function SlowestExamples({ t, locale, read, scope, group }: RowContext & { group: SpeedGroup }) {
-  const query = useSlowestExamples({ read, group, scope });
+function SlowestExamples({ t, locale, read, scope, group, useSlowestExamplesHook = useSlowestExamples }: RowContext & { group: SpeedGroup; useSlowestExamplesHook?: typeof useSlowestExamples }) {
+  const query = useSlowestExamplesHook({ read, group, scope });
   return <TraceLoad t={t} query={query}>
     {(examples: readonly TraceTimingExample[]) => examples.length === 0
       ? <p>{t('No examples were found for this time window.')}</p>
@@ -148,8 +148,8 @@ function SlowExample({ example, t, locale, read }: { example: TraceTimingExample
   </li>;
 }
 
-function Steps({ t, locale, read, traceId }: { t: Translate; locale: string | undefined; read: NonNullable<TracePort['readTraceSpans']>; traceId: string }) {
-  const query = useTraceSteps({ read, traceId });
+function Steps({ t, locale, read, traceId, useTraceStepsHook = useTraceSteps }: { t: Translate; locale: string | undefined; read: NonNullable<TracePort['readTraceSpans']>; traceId: string; useTraceStepsHook?: typeof useTraceSteps }) {
+  const query = useTraceStepsHook({ read, traceId });
   return <TraceLoad t={t} query={query}>
     {({ spans, truncated }: { spans: readonly TimedTraceSpan[]; truncated: boolean }) => <>
       {spans.length === 0 ? <p>{t('No steps were recorded for this example.')}</p> : <StepList t={t} locale={locale} spans={spans} />}

@@ -48,8 +48,8 @@ export function launchChoices({ launches }: { launches: readonly TraceLaunch[] }
   };
 }
 
-function LaunchFilters({ t, read, scope, onScope }: Omit<ScopeBarProps, 'read'> & { read: NonNullable<TracePort['readLaunches']> }) {
-  const query = useFetchQuery({ key: ['observability', 'launch-choices', String(scope.revision)], fetch: () => read({ since: 0 }) }, { staleTime: 0 });
+function LaunchFilters({ t, read, scope, onScope, useFetchQueryHook = useFetchQuery }: Omit<ScopeBarProps, 'read'> & { read: NonNullable<TracePort['readLaunches']>; useFetchQueryHook?: typeof useFetchQuery }) {
+  const query = useFetchQueryHook({ key: ['observability', 'launch-choices', String(scope.revision)], fetch: () => read({ since: 0 }) }, { staleTime: 0 });
   if (query.error) return <TraceLoad t={t} query={query}>{() => null}</TraceLoad>;
   const { versions, chips } = launchChoices({ launches: query.data?.launches ?? [] });
   return <>
@@ -68,8 +68,8 @@ function LaunchFilters({ t, read, scope, onScope }: Omit<ScopeBarProps, 'read'> 
   </>;
 }
 
-function ClearTrace({ t, clear, onCleared }: { t: Translate; clear: NonNullable<TracePort['clearTrace']>; onCleared: () => void }) {
-  const dialog = useClearTrace({ clear, onCleared });
+function ClearTrace({ t, clear, onCleared, useClearTraceHook = useClearTrace }: { t: Translate; clear: NonNullable<TracePort['clearTrace']>; onCleared: () => void; useClearTraceHook?: typeof useClearTrace }) {
+  const dialog = useClearTraceHook({ clear, onCleared });
   return <>
     <button type="button" className="jini-button" onClick={dialog.show}>{t('Clear recorded data')}</button>
     {dialog.cleared ? <span role="status">{t('Recorded data was cleared.')}</span> : null}

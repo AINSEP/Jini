@@ -10,16 +10,20 @@ export function agentPluginsTabs(required: {
   props: AgentPluginsProps;
   controller: AgentPluginsController;
   installController: ReturnType<typeof useAgentPluginInstall>;
-  uninstallNoteId: string;
+  uninstallNoteId?: string | undefined;
+  uninstallingId?: string | null | undefined;
+  uninstallError?: string | null | undefined;
+  onRequestUninstall?: ((plugin: AgentPluginListRow) => void) | undefined;
   agentPluginInstallPort: AgentPluginInstallPort;
   onRequestToggleEnabled: (plugin: AgentPluginListRow) => void;
-  onRequestRemove: (plugin: AgentPluginListRow) => void;
+  /** Kept for callers that still bind the former toggle-only removal action. */
+  onRequestRemove?: (plugin: AgentPluginListRow) => void;
 }, _optional = {}): SettingsDialogTab[] {
-  return [installedAgentPluginsTab(required), downloadedAgentPluginsTab(required), addAgentPluginsTab(required), marketplaceAgentPluginsTab(required)];
+  return [installedAgentPluginsTab(required), addAgentPluginsTab(required), marketplaceAgentPluginsTab(required)];
 }
 
 function installedAgentPluginsTab(required: Parameters<typeof agentPluginsTabs>[0], _optional = {}): SettingsDialogTab {
-  const { props, controller, uninstallNoteId, onRequestToggleEnabled, agentPluginInstallPort } = required;
+  const { props, controller, uninstallNoteId, onRequestToggleEnabled, agentPluginInstallPort, onRequestUninstall, uninstallingId, uninstallError } = required;
   const { hooks, deps, kit } = props;
   const { t } = controller;
 
@@ -37,36 +41,10 @@ function installedAgentPluginsTab(required: Parameters<typeof agentPluginsTabs>[
           lede={t("Every plugin installed in this workspace. Only switched-on plugins reach the assistant's prompt.")}
           updatePort={agentPluginInstallPort}
           uninstallNoteId={uninstallNoteId}
+          onRequestUninstall={onRequestUninstall}
+          uninstallingId={uninstallingId}
+          uninstallError={uninstallError}
           stateControlFor={(plugin) => ({ kind: "toggle", onToggleEnabled: () => onRequestToggleEnabled(plugin) })}
-        />
-      ),
-    };
-}
-
-function downloadedAgentPluginsTab(required: Parameters<typeof agentPluginsTabs>[0], _optional = {}): SettingsDialogTab {
-  const { props, controller, uninstallNoteId, onRequestRemove, agentPluginInstallPort } = required;
-  const { hooks, deps, kit } = props;
-  const { t, onToggleEnabled } = controller;
-
-  return {
-      id: "downloaded",
-      label: t("Downloaded"),
-      icon: <InstalledIcon />,
-      title: t("Agent Plugins"),
-      subtitle: t("Every package downloaded to this workspace."),
-      panel: (
-        <AgentPluginListPanel
-          {...{ hooks, deps, kit }}
-          controller={controller}
-          sectionLabel={t("Downloaded Agent Plugins")}
-          lede={t("An installed plugin sits inert until you enable it. Enabling one puts its skills in the assistant's prompt for every run.")}
-          updatePort={agentPluginInstallPort}
-          uninstallNoteId={uninstallNoteId}
-          stateControlFor={(plugin) => ({
-            kind: "remove-or-enable",
-            onRemove: () => onRequestRemove(plugin),
-            onEnable: () => void onToggleEnabled(plugin),
-          })}
         />
       ),
     };

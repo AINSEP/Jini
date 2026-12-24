@@ -1,6 +1,6 @@
 import { bodyText } from '../body-text.js';
 import { defineJsonRoute, ok } from '@jini-ai/core/contracts/server';
-import { MFA_PROOF_REFUSED_MESSAGE, MfaProofRefusedError } from '../../core/errors.js';
+import { MFA_PROOF_REFUSED_MESSAGE, MfaProofRefusedError, MfaSecretUnavailableError } from '../../core/errors.js';
 import {
   bodyRecord,
   refuse,
@@ -42,9 +42,11 @@ export const mfaLoginRoute = defineJsonRoute<MfaLoginInput, unknown, MfaLoginRou
     // Every answer, refusals and failures included, is uncacheable: set before anything can throw.
     auth.noStore();
     try { return ok({ value: await mfaLogin({ input, deps, auth }) }); } catch (error) {
-      // Only the classified proof refusal is public, with its fixed text; any other failure (an injected
+      // Only the classified proof refusal is public, with its fixed text, and likewise an authenticator
+      // that cannot be read; any other failure (an injected
       // collaborator's validation error can echo the proof) goes to the host's redacted envelope.
       if (error instanceof MfaProofRefusedError) refuse({ status: 400, body: { error: MFA_PROOF_REFUSED_MESSAGE, code: 'MFA_REFUSED' } });
+      if (error instanceof MfaSecretUnavailableError) refuse({ status: 400, body: { error: MfaSecretUnavailableError.publicMessage, code: 'MFA_SECRET_UNAVAILABLE' } });
       throw error;
     }
   },

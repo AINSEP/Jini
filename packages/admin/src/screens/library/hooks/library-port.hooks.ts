@@ -9,7 +9,7 @@ export interface LibraryPort {
   listDocuments(): Promise<{ media: AdminMedia[] }>;
   uploadDocument(input: { filename: string; dataBase64: string }, optional?: Record<string, never>): Promise<{ media: AdminMedia }>;
   /** Rename changes the display stem only; the extension and stored bytes never change. */
-  renameDocument(required: { target: { id: string }; input: { title: string } }, optional?: Record<string, never>): Promise<{ media: AdminMedia }>;
+  renameDocument(required: { target: { id: string }; input: { title: string; expectedVersion?: number } }, optional?: Record<string, never>): Promise<{ media: AdminMedia }>;
   trashDocument(required: { id: string }, optional?: Record<string, never>): Promise<{ media: AdminMedia }>;
   readDocumentText(target: { id: string }, optional?: Record<string, never>): Promise<{ text: string; truncated: boolean }>;
   /** The authenticated download URL (served as an attachment). */

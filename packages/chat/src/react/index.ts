@@ -9,7 +9,7 @@ export type { IconName } from './components/Icon.js';
 export { ChatSettingsDialog } from './components/ChatSettingsDialog.js';
 export { ChatSettingsSegmented } from './components/ChatSettingsSegmented.js';
 export { useChatSettingsDialog } from './components/ChatSettingsDialog.hooks.js';
-export type { ChatAlwaysOnPort, ChatHistoryCompactionPort, ChatMultipleAgentsPort, ChatPermissionsPort, ChatSettingsSection, ChatSettingsTab, ChatStopOnExitPort } from './components/ChatSettingsDialog.hooks.js';
+export type { ChatAlwaysOnPort, ChatHistoryCompactionPort, ChatMemoryPort, ChatMultipleAgentsPort, ChatPermissionsPort, ChatSettingsSection, ChatSettingsTab, ChatStopOnExitPort } from './components/ChatSettingsDialog.hooks.js';
 export { HISTORY_COMPACTION_INFO } from '../core/history-compaction.js';
 // ChatTransport is a framework-free port owned by chat/core. This compatibility re-export
 // preserves existing imports; new hosts should import the port from chat/core directly.
@@ -163,6 +163,9 @@ export type {
   UseChatPaneWorkingDirectoryResult,
 } from './features/chat-pane/index.js';
 
+export { availableMessageId } from './hooks/available-message-id.js';
+export { preparedQueueText } from './hooks/prepared-queue-text.js';
+
 export {
   useRunStream,
 } from './hooks/useRunStream.js';
@@ -278,6 +281,12 @@ export { definedProps } from './util/defined-props.js';
 export type { DefinedProps } from './util/defined-props.js';
 
 /**
+ * Public for the same R10 reason: `ChatPane`'s card actions add a server error's incident id to its
+ * words with this, and a host building its own MCP-UI tool caller needs the same wording.
+ */
+export { withErrorReference } from '../core/error-reference.js';
+
+/**
  * Newly public for the same R10 reason as `definedProps`/`useLatestOperation` above:
  * `ChatPane`'s `composerHandle.insertText` (see `types.ts`'s `ChatPaneComposerHandle`) joins
  * inserted text onto the existing draft with `appendComposerDiscovery` — the same joining rule the
@@ -387,6 +396,8 @@ export type {
 } from '../embed-widget/browser/frontend-session-bridge.js';
 
 export { createBrowserComposerHistoryStorage } from './hooks/composer-history-storage.js';
+export { createBrowserChatQueueStorage, type ChatQueueStoragePort } from './features/chat-pane/hooks/queue-storage.js';
+export { createChatQueueMemory, type ChatQueueMemory } from './features/chat-pane/hooks/queue-memory.js';
 export type { ComposerHistoryStoragePort } from '../core/composer-history.js';
 
 // ChatPane consumers share the same redaction and draft/preview state owners.
@@ -410,6 +421,9 @@ export { AGENT_PLUGIN_STATE_CHANGED, readAgentPluginChatState, writeAgentPluginC
 export type { AgentPluginUsage, AgentPluginUsage as Usage } from '../core/agent-plugin-chat-state.js';
 export { acceptedInputEvent, acceptedInputUserEvent, projectAcceptedInputEvents } from '../core/accepted-input.js';
 export type { AcceptedChatInput } from '../core/accepted-input.js';
+export { acceptedInputsFromMessages } from '../core/accepted-input.js';
+export { joinInputProvenance } from '../core/message-origin.js';
+export type { ChatInputProvenance } from '../core/message-origin.js';
 export { humanizeToolName, isAwaitingAnswer } from '../core/run-activity.js';
 export { createFrontendRequestCaller } from './features/chat-pane/create-frontend-request-caller.js';
 export type { FrontendRequestCallerRequired, FrontendRequestInput } from './features/chat-pane/create-frontend-request-caller.js';
@@ -420,7 +434,9 @@ export type { SurfaceRecoveryInfo } from '../core/surface-recovery.js';
 // Hosts bind the rich-surface implementations (MCP-UI iframe host, interactive registry, WebMCP probe) once, at the React root.
 export { ChatSurfacesProvider, useChatSurfaces, McpUiHost } from './surfaces.js';
 export type {
+  ChatChartDrawOutcome,
   ChatSurfaces,
+  ExpectChartDraw,
   McpUiHostProps,
   ChatSurfaceComponentEntry,
   ChatSurfaceRegistry,

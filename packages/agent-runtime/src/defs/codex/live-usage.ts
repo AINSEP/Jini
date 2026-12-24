@@ -12,6 +12,11 @@ export interface CodexReplyUsage {
 
 const count = (value: unknown) => (typeof value === 'number' ? value : 0);
 
+function lastCallInput(last: Frame, reply: CodexReplyUsage | undefined): Pick<CodexReplyUsage, 'lastCallInputTokens'> {
+  if (typeof last.inputTokens === 'number') return { lastCallInputTokens: last.inputTokens };
+  return reply?.lastCallInputTokens === undefined ? {} : { lastCallInputTokens: reply.lastCallInputTokens };
+}
+
 /**
  * Add one `thread/tokenUsage/updated` report to a reply. `last` covers only the latest model call,
  * so the reply is counted from the thread's running `total`: it starts at the first report's
@@ -31,6 +36,5 @@ export function addCodexUsage(reply: CodexReplyUsage | undefined, tokenUsage: Fr
     sum[field] = count(sum[field]) + Math.max(0, now - before);
     seen[field] = now;
   }
-  const lastCallInputTokens = typeof last.inputTokens === 'number' ? last.inputTokens : reply?.lastCallInputTokens;
-  return { seen, sum, ...(lastCallInputTokens === undefined ? {} : { lastCallInputTokens }) };
+  return { seen, sum, ...lastCallInput(last, reply) };
 }

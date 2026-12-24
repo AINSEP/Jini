@@ -330,3 +330,11 @@ it("editor and runtime writes refuse a moved credential or configuration before 
   expect(f.vaultDeletes).toEqual([]);
   expect(await f.vaultRepo.find({ workspaceId: "ws", id: "old-auth" })).toEqual(oldAuth);
 });
+
+it("writes the catalog name column only for a record that carries one", () => {
+  const record = server({ serverId: "named" });
+  const pointers = { env_secret_id: null, oauth_secret_id: null };
+  expect(toRow({ record, pointers })).not.toHaveProperty("catalog_listing_id");
+  expect(toRow({ record: { ...record, catalogListingId: "com.acme/docs" }, pointers }))
+    .toHaveProperty("catalog_listing_id", "com.acme/docs");
+});

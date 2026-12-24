@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react';
 import { A2UI_RENDER_RECEIPT_PROPERTY, buildRenderReceiptMessage, type A2uiInterpreter, type A2uiRenderReport } from '@jini-ai/protocol/a2ui';
 import type { Clock } from '@jini-ai/core/primitives';
-import type { ChartDrawOutcome } from '@jini-ai/ui/charts/react';
+import type { ChatChartDrawOutcome, ChatSurfaceRegistry, ExpectChartDraw } from '../surfaces.js';
 import type { A2uiSurfaceCardProps } from './A2uiSurfaceCard.js';
 
 export interface UseRenderReceiptInput {
@@ -17,12 +17,23 @@ export interface UseRenderReceiptInput {
   readonly runId: string | undefined;
   readonly onAgentAction: A2uiSurfaceCardProps['onAgentAction'];
   readonly clock: Clock;
+  readonly registry: Pick<ChatSurfaceRegistry, 'resolveById'>;
+  /** Whether the host bound the provider that lets charts say what they drew. */
+  readonly chartsReport: boolean;
 }
 
 /** One report for all the charts in a surface. @complexity O(charts). */
-function reportOf(outcomes: readonly (ChartDrawOutcome | undefined)[]): A2uiRenderReport {
+function reportOf(outcomes: readonly (ChatChartDrawOutcome | undefined)[]): A2uiRenderReport {
   const reasons = outcomes.flatMap((outcome) => outcome?.renderStatus === 'table' ? [outcome.reason] : []);
   return reasons.length === 0 ? { renderStatus: 'drawn' } : { renderStatus: 'table', reason: reasons.join(' ') };
+}
+
+/** A chart that fell back to its table is mounted too. If charts cannot report, no surface with a
+ * registry component may be called drawn. @complexity O(components). */
+function isDrawKnown({ interpreter, registry, chartsReport }: UseRenderReceiptInput, surfaceId: string): boolean {
+  if (chartsReport) return true;
+  const components = [...(interpreter.getSurface({ surfaceId })?.components.values() ?? [])];
+  return !components.some(({ component }) => registry.resolveById({ id: component }));
 }
 
 /** The drawn surface that asked for a receipt and has not had one from this card. */
@@ -43,16 +54,16 @@ function isDrawnCleanly({ refusedRef, cardRef }: UseRenderReceiptInput): boolean
  * it never touches the card's delivery notices and a failed send is dropped: the tool call then
  * reports the draw as unconfirmed.
  *
- * @returns The `ChartDrawReportContext` value for the surface's charts.
+ * @returns The `DrawReportProvider` value for the surface's charts.
  */
-export function useRenderReceipt(input: UseRenderReceiptInput): () => (outcome?: ChartDrawOutcome) => void {
-  const draws = useRef(new Set<Promise<ChartDrawOutcome | undefined>>());
+export function useRenderReceipt(input: UseRenderReceiptInput): ExpectChartDraw {
+  const draws = useRef(new Set<Promise<ChatChartDrawOutcome | undefined>>());
   const sentFor = useRef<string | undefined>(undefined);
   const expectDraw = useCallback(() => {
-    let resolve!: (outcome: ChartDrawOutcome | undefined) => void;
-    const draw = new Promise<ChartDrawOutcome | undefined>((settle) => { resolve = settle; });
+    let resolve!: (outcome: ChatChartDrawOutcome | undefined) => void;
+    const draw = new Promise<ChatChartDrawOutcome | undefined>((settle) => { resolve = settle; });
     draws.current.add(draw);
-    return (outcome?: ChartDrawOutcome) => {
+    return (outcome?: ChatChartDrawOutcome) => {
       if (!outcome) draws.current.delete(draw);
       resolve(outcome);
     };
@@ -63,7 +74,7 @@ export function useRenderReceipt(input: UseRenderReceiptInput): () => (outcome?:
   useEffect(() => {
     const surfaceId = unreportedSurfaceOf(input, sentFor.current);
     const { onAgentAction, runId, clock } = input;
-    if (!surfaceId || !onAgentAction) return undefined;
+    if (!surfaceId || !onAgentAction || !isDrawKnown(input, surfaceId)) return undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let live = true;
     void Promise.all([...draws.current]).then((outcomes) => {
@@ -72,7 +83,11 @@ export function useRenderReceipt(input: UseRenderReceiptInput): () => (outcome?:
         if (!live || !isDrawnCleanly(input)) return;
         sentFor.current = surfaceId;
         const message = buildRenderReceiptMessage({ surfaceId, timestamp: new Date(clock.nowMs()).toISOString(), report: reportOf(outcomes) });
-        void Promise.resolve(onAgentAction(runId, message)).catch(() => undefined);
+        try {
+          void Promise.resolve(onAgentAction(runId, message)).catch(() => undefined);
+        } catch {
+          // A receipt is best effort, including when the host throws before returning a promise.
+        }
       }, 0);
     });
     return () => { live = false; clearTimeout(timer); };

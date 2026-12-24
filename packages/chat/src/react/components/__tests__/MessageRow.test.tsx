@@ -96,6 +96,37 @@ describe('MessageRow', () => {
     expect(screen.getByText('Done.')).toBeInTheDocument();
   });
 
+  it('keeps an interactive card between the text blocks when stripping an artifact', () => {
+    registerExtEventRenderer({ name: 'interactive', renderer: () => <button type="button">Open card</button> });
+    const events: AgentEvent[] = [
+      { kind: 'text', text: 'Before the card.\n\n<artifact identifier="test">Hidden document</artifact>' },
+      { kind: 'ext', name: 'interactive', data: {} },
+      { kind: 'text', text: 'After the card.' },
+    ];
+    render(<MessageRow message={{ id: 'ordered', role: 'assistant', runStatus: 'succeeded',
+      content: assistantContentFromEvents({ events }), events }} />);
+    const card = screen.getByRole('button', { name: 'Open card' });
+    expect(screen.getByText('Before the card.').compareDocumentPosition(card)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(card.compareDocumentPosition(screen.getByText('After the card.'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.queryByText(/Hidden document/)).toBeNull();
+  });
+
+  it.each([false, true])('hides an artifact that spans a card with another complete artifact (first: %s)', completeFirst => {
+    registerExtEventRenderer({ name: 'interactive', renderer: () => <button type="button">Open card</button> });
+    const complete = '<artifact identifier="complete">Complete document</artifact>';
+    const events: AgentEvent[] = [
+      { kind: 'text', text: `Before.\n\n${completeFirst ? complete : ''}<artifact identifier="spanning">Hidden start` },
+      { kind: 'ext', name: 'interactive', data: {} },
+      { kind: 'text', text: `Hidden end</artifact>${completeFirst ? '' : complete}\n\nAfter.` },
+    ];
+    const { container } = render(<MessageRow message={{ id: 'spanning', role: 'assistant', runStatus: 'succeeded',
+      content: assistantContentFromEvents({ events }), events }} />);
+    expect(screen.getByText('Before.')).toBeInTheDocument();
+    expect(screen.getByText('After.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open card' })).toBeInTheDocument();
+    expect(container).not.toHaveTextContent(/Hidden (start|end)|Complete document|<artifact/);
+  });
+
   it('renders an inline question-form and forwards submit', async () => {
     const content = 'Quick question:\n<question-form id="q1" title="Pick one">\n{"questions":[{"id":"x","label":"X","type":"radio","options":["A","B"],"required":true}]}\n</question-form>';
     const message: ChatMessage = { id: 'a4', role: 'assistant', content, runStatus: 'succeeded' };
@@ -432,12 +463,26 @@ describe('MessageRow', () => {
       expect(footer.compareDocumentPosition(screen.getByText('prompt unanswered')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
-    it.each(['max_tokens', 'aborted_streaming'])('does not label a %s reply Done when its run exited successfully', stopReason => {
+    it.each([
+      ['max_tokens', 'Reply length limit reached'],
+      ['aborted_streaming', 'Interrupted'],
+    ])('does not label a %s reply Done when its run exited successfully', (stopReason, label) => {
       const view = render(<MessageRow message={reply('cut-off', [
         { kind: 'text', text: 'Let me survey the CSS' }, { kind: 'usage', costUsd: 0.1, stopReason },
       ], 'succeeded')} />);
-      expect(view.container.querySelector('.jini-message-usage')).toHaveTextContent('Interrupted · $0.10');
+      expect(view.container.querySelector('.jini-message-usage')).toHaveTextContent(`${label} · $0.10`);
       expect(view.container.querySelector('.jini-message-usage-dot')).toBeNull();
+    });
+
+    it.each([undefined, 0, 42])('renders a short length-limited reply with %s output tokens', outputTokens => {
+      render(<MessageRow message={reply('short-reply', [
+        { kind: 'text', text: 'Partial reply' },
+        { kind: 'usage', durationMs: 230, stopReason: 'max_tokens', ...(outputTokens === undefined ? {} : { outputTokens }) },
+      ], 'succeeded')} />);
+      const footer = outputTokens === undefined
+        ? screen.getByRole('note')
+        : screen.getByRole('note', { name: 'Reply length limit reached · ' + outputTokens + ' output tokens' });
+      expect(footer.textContent).toBe('Reply length limit reached');
     });
 
     it('labels a reply ending on an unanswered surface as waiting', () => {
@@ -460,9 +505,9 @@ describe('MessageRow', () => {
         { kind: 'usage', inputTokens: 10, outputTokens: 5, costUsd: 0.0198, durationMs: 1_000 },
       ], 'succeeded')} />);
       const lines = [...document.querySelectorAll('.jini-message-usage')];
-      expect(lines.map((line) => line.textContent)).toEqual(['●Done · 13s · $0.03 · total $0.03', '●Done · 1s · $0.02 · total $0.05']);
+      expect(lines.map((line) => line.textContent)).toEqual(['●Done · 13s · $0.03', '●Done · 1s · $0.02 · total $0.05']);
       expect(lines.map((line) => line.getAttribute('title'))).toEqual(['995 output tokens', '5 output tokens']);
-      expect(screen.getByRole('note', { name: 'Done · 13s · $0.03 · total $0.03 · 995 output tokens' })).toBeInTheDocument();
+      expect(screen.getByRole('note', { name: 'Done · 13s · $0.03 · 995 output tokens' })).toBeInTheDocument();
       const bubble = screen.getByText('prompt u2');
       expect(lines[0]!.compareDocumentPosition(bubble) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(bubble.compareDocumentPosition(lines[1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -480,7 +525,7 @@ describe('MessageRow', () => {
         { kind: 'text', text: 'Still working on the third.' },
       ], 'running')} />);
       const lines = [...document.querySelectorAll('.jini-message-usage')];
-      expect(lines.map((line) => line.textContent)).toEqual(['●Done · $0.03 · total $0.03', '●Done · $0.02 · total $0.05']);
+      expect(lines.map((line) => line.textContent)).toEqual(['●Done · $0.03', '●Done · $0.02 · total $0.05']);
       expect(lines[1]!.compareDocumentPosition(screen.getByText('prompt u3')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
@@ -489,10 +534,10 @@ describe('MessageRow', () => {
       const view = render(<MessageRow runStreaming message={reply('interim', events, 'running')} />);
       expect(document.querySelector('.jini-message-usage')).toBeNull();
       view.rerender(<MessageRow message={reply('interim', events, 'succeeded')} />);
-      expect(document.querySelector('.jini-message-usage')?.textContent).toBe('●Done · $0.50 · total $0.50');
+      expect(document.querySelector('.jini-message-usage')?.textContent).toBe('●Done · $0.50');
     });
 
-    it('leaves the running total off only when showUsageTotal is false', () => {
+    it('leaves the running total off when showUsageTotal is false', () => {
       render(<MessageRow showUsageTotal={false} message={reply('total', [{ kind: 'usage', costUsd: 0.05 }], 'succeeded')} />);
       expect(document.querySelector('.jini-message-usage')?.textContent).toBe('●Done · $0.05');
     });
@@ -510,7 +555,7 @@ describe('MessageRow', () => {
         { kind: 'tool_use', id: 'live', name: 'Bash', input: { command: 'ls' } },
       ], 'running')} />);
       const lines = [...document.querySelectorAll('.jini-message-usage')];
-      expect(lines.map((line) => line.textContent)).toEqual(['●Done · 16s · $0.39 · total $0.39', '●Done · 3s · $3.56 · total $3.95']);
+      expect(lines.map((line) => line.textContent)).toEqual(['●Done · 16s · $0.39', '●Done · 3s · $3.56 · total $3.95']);
       expect(lines[0]!.compareDocumentPosition(screen.getByText('prompt u2')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(lines[1]!.compareDocumentPosition(screen.getByText('prompt u3')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       const liveTools = [...document.querySelectorAll('.jini-message-tools')].at(-1)!;
@@ -524,7 +569,7 @@ describe('MessageRow', () => {
       const view = render(<MessageRow runStreaming message={message} />);
       expect(document.querySelector('.jini-message-usage')).toBeNull();
       view.rerender(<MessageRow message={message} />);
-      expect(document.querySelector('.jini-message-usage')?.textContent).toBe('●Done · $0.50 · total $0.50');
+      expect(document.querySelector('.jini-message-usage')?.textContent).toBe('●Done · $0.50');
     });
 
     it('renders duration and upward-rounded cost, with output tokens in the tooltip', () => {
@@ -540,9 +585,9 @@ describe('MessageRow', () => {
       expect(usageText).toContain('Done');
       expect(usageText).toContain('46s');
       expect(usageText).not.toContain('2,612 output tokens');
-      expect(screen.getByRole('note', { name: 'Done · 46s · $0.41 · total $0.41 · 2,612 output tokens' })).toBeInTheDocument();
+      expect(screen.getByRole('note', { name: 'Done · 46s · $0.41 · 2,612 output tokens' })).toBeInTheDocument();
       expect(document.querySelector('.jini-message-usage')).toHaveAttribute('title', '2,612 output tokens');
-      expect(usageText).toContain('$0.41 · total $0.41');
+      expect(usageText).toBe('●Done · 46s · $0.41');
     });
 
     it('formats a duration over a minute as "Xm Ys"', () => {
@@ -594,7 +639,7 @@ describe('MessageRow', () => {
         runStatus: 'succeeded',
       };
       render(<MessageRow message={message} runSucceeded />);
-      expect(document.querySelector('.jini-message-usage')?.textContent).toBe('●Done · $1.00 · total $1.00');
+      expect(document.querySelector('.jini-message-usage')?.textContent).toBe('●Done · $1.00');
     });
   });
 
@@ -819,6 +864,15 @@ describe('MessageRow', () => {
 
       await userEvent.click(screen.getByRole('button', { name: 'Copy message' }));
       expect(writeText).toHaveBeenCalledWith(markdown);
+    });
+
+    it('copies the exact whitespace of a message without cards or artifacts', async () => {
+      const writeText = vi.fn(async () => undefined);
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+      const content = '\n  One line  \n\n    An indented line\n';
+      render(<MessageRow message={{ id: 'whitespace', role: 'assistant', content, runStatus: 'succeeded' }} />);
+      await userEvent.click(screen.getByRole('button', { name: 'Copy message' }));
+      expect(writeText).toHaveBeenCalledExactlyOnceWith(content);
     });
 
     it('copies the visible text with a stripped <artifact> block excluded, matching what the message actually renders', async () => {

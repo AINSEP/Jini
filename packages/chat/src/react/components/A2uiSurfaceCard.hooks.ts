@@ -70,6 +70,11 @@ function deliverSurfaceAction(
   }
 }
 
+function formatLocalActionValue({ value, t }: { value: unknown; t: ReturnType<typeof useT> }): string {
+  if (value === undefined) return t('(no return value)');
+  return typeof value === 'string' ? value : JSON.stringify(value);
+}
+
 /** Apply streamed surface events and report local or agent action outcomes. */
 export function useA2uiSurfaceCard({ events, runId, onAgentAction, registry, t, clock, a2ui }: {
   clock: Clock;
@@ -201,10 +206,6 @@ export function useA2uiSurfaceCard({ events, runId, onAgentAction, registry, t, 
     else setPendingAgentAction(JSON.stringify(built.message));
   }
 
-  function formatLocalActionValue(value: unknown): string {
-    if (value === undefined) return t('(no return value)');
-    return typeof value === 'string' ? value : JSON.stringify(value);
-  }
-
-  return { refusedRef, interpreter, surfaceId, root, refusalNotice, pendingAgentAction, localActionResult, deliveryFailureNotice, handleAction, formatLocalActionValue };
+  return { refusedRef, interpreter, surfaceId, root, refusalNotice, pendingAgentAction, localActionResult, deliveryFailureNotice, handleAction,
+    formatLocalActionValue: (value: unknown) => formatLocalActionValue({ value, t }) };
 }

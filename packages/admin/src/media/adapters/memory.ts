@@ -1,3 +1,6 @@
+import { AdminApiError } from "@jini-ai/core/admin-runtime";
+import { VERSION_CONFLICT_CODE } from "@jini-ai/core/optimistic-concurrency";
+import { VERSION_CONFLICT_MESSAGE } from "../../shell/lib/version-conflict.js";
 import { trimCharsEnd } from '@jini-ai/core/text';
 import type { MediaApiPort, MediaProvidersPort } from '../ports.js';
 import type {
@@ -92,7 +95,13 @@ export function createMemoryMediaApi(
     },
     async update({ id, patch }, options = {}) {
       check(options);
-      return bump(get(id), pickMetadata({ patch }));
+      const current = get(id);
+      if (patch.expectedVersion !== undefined && patch.expectedVersion !== current.version) {
+        throw new AdminApiError({ message: VERSION_CONFLICT_MESSAGE, status: 409 }, {
+          code: VERSION_CONFLICT_CODE, body: { currentVersion: current.version },
+        });
+      }
+      return bump(current, pickMetadata({ patch }));
     },
     async replace({ id, upload }, options = {}) {
       check(options);

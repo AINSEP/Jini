@@ -322,7 +322,7 @@ export interface AgentExecutor {
    * underlying run is always already transitioned to `'failed'` via
    * `lifecycle.finish()` before this rejects (see index.ts module doc's Invariant).
    */
-  run(requiredArgs: Pick<AgentExecutorRunInput, "runId" | "agentId" | "prompt" | "cwd">, optionalArgs?: Pick<AgentExecutorRunInput, "liveChat" | "warmChat" | "filesystemRoot" | "filesystemAccess" | "model" | "reasoning" | "nativeToolAccess" | "nativeCapabilities" | "cliParity" | "permissionMode" | "imagePaths" | "imageContents" | "extraAllowedDirs" | "readOnlyExtraDirs" | "uploadRoot" | "credentialEnv" | "env" | "resumeSessionId" | "coldStartContext" | "newSessionId" | "disallowedTools" | "allowedTools" | "disableNativeBuiltins" | "settingSources" | "settings" | "chromeIntegration" | "subagentStartContext" | "argvPromptVariants" | "systemPromptOverlay" | "replyLength"> & AgentConfigHomeOptions): Promise<void>;
+  run(requiredArgs: Pick<AgentExecutorRunInput, "runId" | "agentId" | "prompt" | "cwd">, optionalArgs?: Pick<AgentExecutorRunInput, "approvedSchedule" | "liveChat" | "warmChat" | "filesystemRoot" | "filesystemAccess" | "model" | "reasoning" | "nativeToolAccess" | "nativeCapabilities" | "cliParity" | "permissionMode" | "imagePaths" | "imageContents" | "extraAllowedDirs" | "readOnlyExtraDirs" | "uploadRoot" | "credentialEnv" | "env" | "resumeSessionId" | "coldStartContext" | "newSessionId" | "disallowedTools" | "allowedTools" | "disableNativeBuiltins" | "settingSources" | "settings" | "chromeIntegration" | "subagentStartContext" | "argvPromptVariants" | "systemPromptOverlay" | "replyLength"> & AgentConfigHomeOptions): Promise<void>;
   /**
    * Delivers a message the human sent while `runId` is going straight into its live agent process
    * (see {@link UserMessageDelivery} for each outcome). A stream-json agent queues the message
@@ -631,12 +631,14 @@ export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
   /**
    * Asked before the person's own MCP tools spend, post, send or delete, so the host can show a card
    * (`createPersonalToolApprovalGate` from `@jini-ai/mcp/federation/approvals`). Omit to leave those
-   * calls to the CLI. Claude Code and Codex can ask: a run that keeps no chat process takes a live
-   * session for that one turn. A launch that can not ask (another agent, or a launch the live
+   * calls to the CLI. An agent whose live session can ask takes one for a single turn when the run keeps
+   * no chat process. A launch that can not ask (another agent, or a launch the live
    * session can not take over) says so with a `personal_tool_approval_unsupported` status, or with
-   * `personal_tool_approval_refused` when it is `opencode run` carrying `ask` rules, which refuses them.
+   * `personal_tool_approval_refused` when it carries `ask` rules with nobody to ask, which refuses them.
    */
   readonly personalToolApproval?: import('@jini-ai/core').PersonalToolApprovalPort;
+  /** Hold native delete requests for the host's answer during an owner turn. */
+  readonly nativeDeleteApproval?: import('@jini-ai/core/contracts/agents/live-chat-session').DeleteApprovalPort;
   /** Keep each chat's agent up between turns ("Always on") and relay the local peer mailbox. */
   readonly liveChats?: import('./live-chat/options.js').LiveChatsOptions;
   /** @deprecated One-release alias of `liveChats` (one-hour idle, legacy `persist` record shape). Ignored when `liveChats` is set. */

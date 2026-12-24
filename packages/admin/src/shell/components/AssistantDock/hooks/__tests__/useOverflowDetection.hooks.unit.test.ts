@@ -88,6 +88,19 @@ describe("useOverflowDetection", () => {
     expect(observedElements).toEqual([]);
   });
 
+  it("counts a surface whose height was capped, though the box itself does not overflow", () => {
+    installFakeResizeObserver();
+    const el = document.createElement("div");
+    el.innerHTML = "<div data-mcpui-capped></div>";
+    stubBoxMetrics(el, { scrollWidth: 200, clientWidth: 200, scrollHeight: 100, clientHeight: 100 });
+    const { result } = renderHook(() => {
+      const hook = useOverflowDetection();
+      hook.containerRef.current = el;
+      return hook;
+    });
+    expect(result.current.isOverflowing).toBe(true);
+  });
+
   it("reports overflowing once the element's content exceeds its box on either axis", () => {
     const { trigger } = installFakeResizeObserver();
     const el = document.createElement("div");

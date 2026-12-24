@@ -1,3 +1,4 @@
+import { VIEWER_TIME_ZONE } from "../../shell/lib/viewer-time-zone.js";
 import type { ReactNode, ComponentType, Dispatch, SetStateAction, FormEvent, MouseEvent } from "react";
 import { LoadFailure } from "../../react/components/LoadFailure.js";
 import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
@@ -166,7 +167,7 @@ export interface MediaProps {
   deps: {
     mediaFileName: typeof import("../../media/rules.js").mediaFileName;
     mediaProviderCatalogPort: MediaProviderCatalogPort;
-    VIEWER_TIME_ZONE: string;
+    VIEWER_TIME_ZONE?: string;
     MEDIA_GRID_SIZE_STORAGE_KEY: string;
     mediaTranslate: (required: { locale: string; key: string }) => string;
     VIDEO_CONVERSION_NOTICE_KEY: string;
@@ -195,10 +196,10 @@ function mediaTabCounts(
 
 export function Media(props: MediaProps, _optional = {}) {
   const { deps, kit, hooks } = props;
-  const { mediaProviderCatalogPort, VIEWER_TIME_ZONE } = deps;
+  const { mediaProviderCatalogPort } = deps;
   const { useMediaHook, useMediaTabsHook, useMediaProviderCatalogHook, useMediaItemLinkHook } = hooks;
   // The site zone controls site schedules, not how an owner sees a local upload time.
-  const viewerTimeZone = props.viewerTimeZone ?? VIEWER_TIME_ZONE;
+  const viewerTimeZone = props.viewerTimeZone ?? deps.VIEWER_TIME_ZONE ?? VIEWER_TIME_ZONE;
   const { activeTab, setActiveTab } = useMediaTabsHook(props.tabId);
   const providerCatalog = useMediaProviderCatalogHook({ port: mediaProviderCatalogPort });
   // The Providers tab has no grid; it still reads page one of All for the server's tab counts.

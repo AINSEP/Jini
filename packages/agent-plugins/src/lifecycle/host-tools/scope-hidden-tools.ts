@@ -41,7 +41,7 @@ function pluginOwnedTools({ sources = [], descriptors = [], owned = [] }: ScopeH
  */
 export async function listToolIdsHiddenForScope(
   required: ScopeHiddenToolsRequired,
-  { logger }: { readonly logger?: Pick<Logger, 'warn'> | undefined } = {},
+  { logger = createConsoleLogger({ prefix: '[agent-plugins]' }) }: { readonly logger?: Pick<Logger, 'warn'> | undefined } = {},
 ): Promise<ReadonlySet<string>> {
   const { activations, workspaceRoot, pluginScope } = required;
   if (pluginScope === undefined) return new Set();
@@ -50,7 +50,7 @@ export async function listToolIdsHiddenForScope(
     const off = await readScopeOffPlugins({ activations, workspaceRoot, pluginScope });
     return new Set(tools.filter(({ pluginId }) => off.has(pluginId)).map(({ toolId }) => toolId));
   } catch (error) {
-    (logger ?? createConsoleLogger({ prefix: '[agent-plugins]' })).warn({ message: 'Every plugin tool is hidden for this scope: the scope record could not be read.' }, { error });
+    logger.warn({ message: 'Every plugin tool is hidden for this scope: the scope record could not be read.' }, { error });
     return new Set(tools.map(({ toolId }) => toolId));
   }
 }

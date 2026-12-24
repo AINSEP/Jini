@@ -104,3 +104,27 @@ export function createAgUiFetchAgent({ request }: { request: AgUiRequest }, {
     }),
   };
 }
+
+/** Only the status and the one known delivery code leave a refused response's body. */
+async function startFailure(response: Response): Promise<Error> {
+  // A body that cannot be read as JSON carries no code; the status still explains the refusal.
+  const body: unknown = await response.json().catch((unreadable: unknown) => ({ unreadable }));
+  return Object.assign(new Error('AG-UI run failed to start'), { status: response.status },
+    carriesApprovalDeliveryUnknown({ value: body }) ? { code: APPROVAL_DELIVERY_UNKNOWN_CODE } : {});
+}
+
+/** The default agent: POST the run input to one same-origin endpoint and stream the answer. */
+export function createAgUiEndpointAgent(
+  { endpoint, fetch }: { endpoint: string; fetch: typeof globalThis.fetch },
+  { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
+): AgUiFetchAgent {
+  return createAgUiFetchAgent({ request: async ({ input, signal }) => {
+    const response = await fetch(endpoint, {
+      method: 'POST', credentials: 'same-origin', signal,
+      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+      body: JSON.stringify(input),
+    });
+    if (!response.ok) throw await startFailure(response);
+    return response;
+  } }, { reporter });
+}

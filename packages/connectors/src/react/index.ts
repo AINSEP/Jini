@@ -1,6 +1,7 @@
 /** React connector browser over host-supplied ports: context, hooks, page and card. */
 export { ConnectorUiProvider, useConnectorUiPorts, useOptionalConnectorUiPorts } from './context.js';
 export type { ConnectorUiPorts } from './context.js';
+export type { ConnectorsDialogProps, ConnectorsKit, ConnectorsSwitchProps } from './kit.js';
 export { useConnectorCatalog, useConnectorInstaller } from './hooks.js';
 export type {
   LastConnect,

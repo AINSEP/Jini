@@ -91,6 +91,12 @@ describe("pages write specs", () => {
     expect(f.store.restored).toEqual(["pg1"]);
   });
 
+  it("names the page when a delete adapter reports the record disappeared", async () => {
+    const { deps } = writeFixture({ fail: new FakeNotFound("post 'pg1' was not found") });
+    const run = () => pageDeleteRoute.handle({ input: { pageId: "pg1", idempotencyKey: undefined }, deps, context: PRINCIPAL }, { signal });
+    expect(await refusalOf(run)).toEqual({ status: 404, body: { error: "page 'pg1' was not found", code: "ENTRY_NOT_FOUND" } });
+  });
+
   it("a denied gateway answers 403; no principal fails closed", async () => {
     const f = writeFixture();
     f.deps.commandDeps.authorize = async () => ({ allowed: false, reason: "test_denied" });

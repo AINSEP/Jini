@@ -3,6 +3,7 @@ import { createMemoryMediaApi, createMemoryMediaProviders } from '../adapters/me
 import { createLibraryController } from '../controllers/library.controller.js';
 import { createEditMediaController } from '../controllers/edit-media.controller.js';
 import { createProvidersController } from '../controllers/providers.controller.js';
+import { VERSION_CONFLICT_MESSAGE } from '../../shell/lib/version-conflict.js';
 import { runMediaApiConformance } from '../conformance/media-api.conformance.js';
 import type { MediaAsset } from '../models.js';
 import type { MediaApiPort } from '../ports.js';
@@ -53,18 +54,32 @@ describe('memory API and controllers', () => {
     const item = await api.upload(image, { alt: 'old' });
     const edit = createEditMediaController({ api, item });
     await api.update({ id: item.id, patch: { alt: 'another operator' } });
+    const update = vi.spyOn(api, 'update');
     edit.setDraft({ patch: { title: 'renamed' } });
-    expect(await edit.save()).toBe(true);
+    // The loaded version is stale now: the save is refused and nothing is written.
+    expect(await edit.save()).toBe(false);
+    expect(update.mock.calls[0]![0].patch).toEqual({ title: 'renamed', expectedVersion: item.version });
+    expect(edit.getSnapshot().error).toBe(VERSION_CONFLICT_MESSAGE);
+    expect(edit.getSnapshot().draft.title).toBe('renamed');
+    const refused = (await api.list({}))[0]!;
+    expect(refused.alt).toBe('another operator');
+    expect(refused.title).toBe(item.title);
+    edit.dispose();
+
+    // A reload opens the editor on the current version, and saving works again.
+    const reloaded = createEditMediaController({ api, item: refused });
+    reloaded.setDraft({ patch: { title: 'renamed' } });
+    expect(await reloaded.save()).toBe(true);
+    reloaded.setDraft({ patch: { title: 'renamed again' } });
+    expect(await reloaded.save()).toBe(true);
+    expect(reloaded.getSnapshot().error).toBeNull();
     expect((await api.list({}))[0]?.alt).toBe('another operator');
-    edit.setDraft({ patch: { title: 'renamed again' } });
-    await edit.save();
-    expect((await api.list({}))[0]?.alt).toBe('another operator');
-    expect(await edit.replace({ upload: { ...image, contentType: 'video/webm' } })).toBe(true);
+    expect(await reloaded.replace({ upload: { ...image, contentType: 'video/webm' } })).toBe(true);
     const replaced = (await api.list({}))[0]!;
     expect(replaced.id).toBe(item.id);
     expect(replaced.title).toBe('renamed again');
     expect(replaced.contentType).toBe('video/webm');
-    edit.dispose();
+    reloaded.dispose();
   });
   it('rejects stale list responses and aborts subscriptions on dispose', async () => {
     const api = createMemoryMediaApi({});

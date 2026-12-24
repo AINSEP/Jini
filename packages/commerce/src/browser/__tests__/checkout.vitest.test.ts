@@ -67,6 +67,17 @@ it("the exact external script binds and performs checkout without module imports
   expect(w.dom.window.fetch).toHaveBeenCalledTimes(2);
   expect(w.status.textContent).toContain("order-script");
 });
+it.each([
+  { code: "COMMERCE_NOT_FOUND", error: "Unavailable for this account." },
+  { error: { code: "COMMERCE_NOT_FOUND", message: "Unavailable for this account." } },
+])("the external script reads a refusal with body %j", async refusal => {
+  const w = page(); w.dom.window.sessionStorage.setItem(`commerce:${orders}:price`, "previous-member-order");
+  w.dom.window.fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(response(refusal, 404));
+  w.dom.window.eval(COMMERCE_CHECKOUT_SCRIPT);
+  await submit(w);
+  expect(w.status.textContent).toContain("original account");
+  expect(w.form.querySelector<HTMLButtonElement>("[data-checkout-new-order]")!.hidden).toBe(false);
+});
 it("provider completion alone does not mark an order paid; authoritative paid order permits an explicit new purchase", async () => {
   const w = page(), navigate = vi.fn();
   const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(response({ order: { id: "order-1" } })).mockResolvedValueOnce(response({ order: { id: "order-1", status: "pending" }, payment: { status: "succeeded", next: null } })).mockResolvedValueOnce(response({ order: { id: "order-1", status: "paid" }, payment: { next: { kind: "redirect", url: "https://checkout.test/stale" } } }));
@@ -90,9 +101,12 @@ it("repeated asset initialization does not attach another money submission handl
   expect(fetch).toHaveBeenCalledTimes(2);
 });
 
-it("a changed member can explicitly start a new order after owned-order404 without exposing the previous order", async () => {
+it.each([
+  { code: "COMMERCE_NOT_FOUND", error: "Unavailable for this account." },
+  { error: { code: "COMMERCE_NOT_FOUND", message: "Unavailable for this account." } },
+])("a changed member can explicitly start a new order after a refusal with body %j", async refusal => {
   const w = page(); w.dom.window.sessionStorage.setItem(`commerce:${orders}:price`, "previous-member-order");
-  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(response({ code: "COMMERCE_NOT_FOUND", error: "Unavailable for this account." }, 404)).mockResolvedValueOnce(response({ order: { id: "new-member-order" } }, 201)).mockResolvedValueOnce(response({ order: { id: "new-member-order", status: "pending" }, payment: { next: null } }));
+  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(response(refusal, 404)).mockResolvedValueOnce(response({ order: { id: "new-member-order" } }, 201)).mockResolvedValueOnce(response({ order: { id: "new-member-order", status: "pending" }, payment: { next: null } }));
   installCommerceCheckout({ document: w.dom.window.document, fetch, storage: w.dom.window.sessionStorage, navigate: vi.fn() });
   await submit(w);
   const recovery = w.form.querySelector<HTMLButtonElement>("[data-checkout-new-order]")!;

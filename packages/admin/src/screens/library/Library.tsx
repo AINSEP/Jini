@@ -187,7 +187,7 @@ export function documentMenuItems({ item, controller }: { item: AdminMedia; cont
     ? []
     : [{ key: "preview", label: t("Preview"), onSelect: () => controller.openPreview(item) }];
   items.push({ key: "download", label: t("Download"), onSelect: () => downloadDocument({ url: controller.downloadUrl({ item }) }) });
-  if (permissions.canRename) items.push({ key: "rename", label: t("Rename"), onSelect: () => controller.rename.start(item) });
+  if (permissions.canRename && !controller.rename.saving) items.push({ key: "rename", label: t("Rename"), onSelect: () => controller.rename.start(item) });
   if (permissions.canTrash) items.push({ key: "trash", label: t("Move to Trash"), tone: "warning", onSelect: () => void controller.trash(item) });
   return items;
 }
@@ -203,6 +203,7 @@ function RenameField({ item, controller }: { item: AdminMedia; controller: Libra
           value={rename.draft}
           onChange={(event) => rename.setDraft(event.currentTarget.value)}
           onKeyDown={onKeyDown}
+          readOnly={rename.saving}
           aria-label={t("New name")}
           aria-invalid={rename.invalid || undefined}
           maxLength={240}

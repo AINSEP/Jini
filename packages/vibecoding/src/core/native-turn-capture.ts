@@ -1,10 +1,16 @@
 import { createTurnChangeReceipt, type TurnChangeReceipt, type TurnContentChange } from './turn-change-receipts.js';
+import { afterContent, beforeContent, contentChange, sameTurnContent,
+  type TurnBinaryContent, type TurnContentIdentity, type TurnContentValue } from './turn-content.js';
 
 export type NativeEvidence =
-  | { kind: 'verified'; path: string; after: string | null }
-  | { kind: 'unverified'; path: string; after: string | null }
+  | { kind: 'verified'; path: string; after: string | null; afterBinary?: TurnBinaryContent }
+  | { kind: 'unverified'; path: string; after: string | null; afterBinary?: TurnBinaryContent }
   | { kind: 'untracked' };
-export type TurnTreeRevision = { files: Readonly<Record<string, string>>; generation: number };
+export type TurnTreeRevision = {
+  files: Readonly<Record<string, string>>;
+  generation: number;
+  binaries?: ReadonlyMap<string, TurnBinaryContent>;
+};
 type Checkpoint = { source: TurnTreeRevision; canAttribute: boolean; pendingShell: boolean };
 /** The host supplies both snapshots of its committed transaction and its authenticated author. */
 export type NativeTurnCommit = {
@@ -16,23 +22,30 @@ export type NativeTurnCommit = {
 };
 type NamedEvidence = Exclude<NativeEvidence, { kind: 'untracked' }>;
 
-function readValue(files: TurnTreeRevision['files'], path: string): string | null {
-  return Object.hasOwn(files, path) ? files[path]! : null;
+function readValue({ files, binaries }: TurnTreeRevision, path: string): TurnContentValue {
+  return binaries?.get(path) ?? (Object.hasOwn(files, path) ? files[path]! : null);
 }
 
-function reconcile(path: string, checkpoint: Checkpoint, before: string | null, evidence: readonly NamedEvidence[]): TurnContentChange {
-  const current = readValue(checkpoint.source.files, path);
+function copyRevision({ generation, files, binaries }: TurnTreeRevision): TurnTreeRevision {
+  return { generation, files: { ...files }, ...(binaries && { binaries: new Map(binaries) }) };
+}
+
+function reconcile(path: string, checkpoint: Checkpoint, before: TurnContentValue, evidence: readonly NamedEvidence[]): TurnContentChange {
+  const current = readValue(checkpoint.source, path);
   const last = evidence.at(-1);
-  const interleaved = !checkpoint.canAttribute || (last !== undefined && last.after !== current);
   // Preserve captured intent when a later read observes someone else's bytes, including deletion.
-  const after = last ? last.after : current;
+  const after = last ? (last.afterBinary ?? last.after) : current;
+  const interleaved = !checkpoint.canAttribute || (last !== undefined && !sameTurnContent(after, current));
   // A matching final read cannot disambiguate several writes observed against the same baseline.
   const unverified = evidence.length !== 1 || last?.kind !== 'verified';
-  return { id: path, before, after, ...(unverified && { unverified: true }), ...(interleaved && { interleaved: true }) };
+  return { ...contentChange(path, before, after), ...(unverified && { unverified: true }), ...(interleaved && { interleaved: true }) };
 }
 
 function treePaths(before: TurnTreeRevision, after: TurnTreeRevision) {
-  return new Set([...Object.keys(before.files), ...Object.keys(after.files)]);
+  return new Set([
+    ...Object.keys(before.files), ...Object.keys(after.files),
+    ...(before.binaries?.keys() ?? []), ...(after.binaries?.keys() ?? []),
+  ]);
 }
 
 export interface NativeTurnReceiptPreview {
@@ -45,7 +58,7 @@ export interface NativeTurnReceiptPreview {
 
 /** The host pairs each successful result to its pending use once, before reading immediate evidence. */
 export function createNativeTurnCapture({ turnId, initial }: { turnId: string; initial: TurnTreeRevision }) {
-  let baseline = { generation: initial.generation, files: { ...initial.files } };
+  let baseline = copyRevision(initial);
   let lastCheckpoint = { canAttribute: false, pendingShell: false };
   let untracked = false;
   const seen = new Set<string>();
@@ -80,11 +93,11 @@ export function createNativeTurnCapture({ turnId, initial }: { turnId: string; i
   }
 
   function reconcilePath(path: string, input: Checkpoint) {
-    const before = readValue(baseline.files, path);
+    const before = readValue(baseline, path);
     const evidence = pending.get(path) ?? [];
     if (!evidence.length) {
       // A competing read can flag a collision but supplies no authoring evidence.
-      if (before === readValue(input.source.files, path)) return;
+      if (sameTurnContent(before, readValue(input.source, path))) return;
       // Changing an already recorded path requires fresh authoring evidence.
       // A later snapshot alone cannot supersede the captured after-state.
       if (!input.canAttribute || recordedPaths.has(path)) { foreign.add(path); return; }
@@ -98,7 +111,7 @@ export function createNativeTurnCapture({ turnId, initial }: { turnId: string; i
   }
 
   function advance(source: TurnTreeRevision) {
-    baseline = { generation: source.generation, files: { ...source.files } };
+    baseline = copyRevision(source);
   }
 
   function committed({ before, source, authorTurnId, canAttribute, pendingShell }: NativeTurnCommit) {
@@ -109,11 +122,11 @@ export function createNativeTurnCapture({ turnId, initial }: { turnId: string; i
     checkpoint({ source: before, canAttribute, pendingShell });
     const authored = authorTurnId === turnId;
     for (const path of treePaths(before, source)) {
-      const previous = readValue(before.files, path);
-      const after = readValue(source.files, path);
+      const previous = readValue(before, path);
+      const after = readValue(source, path);
       // Unchanged paths cannot establish a write or a collision.
-      if (previous === after) continue;
-      if (authored) recordChange({ id: path, before: previous, after });
+      if (sameTurnContent(previous, after)) continue;
+      if (authored) recordChange(contentChange(path, previous, after));
       else foreign.add(path);
     }
     advance(source);
@@ -128,6 +141,7 @@ export function createNativeTurnCapture({ turnId, initial }: { turnId: string; i
     receipt = buildReceipt({ turnId, changes, foreign }, untracked || pending.size > 0 || pendingShell);
     pending.clear();
     seen.clear();
+    changes.length = 0; // The receipt retains only the endpoints required for undo.
     return receipt;
   }
 
@@ -151,11 +165,14 @@ function buildReceipt({ turnId, changes, foreign }: {
 function summarizeReceipt(receipt: TurnChangeReceipt, baseline: TurnTreeRevision): NativeTurnReceiptPreview {
   const createdPaths: string[] = [];
   const changedPaths: string[] = [];
-  const current = new Map<string, string | null>();
-  for (const { id, before, after } of receipt.changes) {
-    current.set(id, readValue(baseline.files, id));
+  const current = new Map<string, TurnContentIdentity>();
+  for (const change of receipt.changes) {
+    const { id } = change;
+    const before = beforeContent(change);
+    const after = afterContent(change);
+    current.set(id, readValue(baseline, id));
     // Evidence of a no-op can block undo, but does not make a path changed.
-    if (before === after) continue;
+    if (sameTurnContent(before, after)) continue;
     (before === null ? createdPaths : changedPaths).push(id);
   }
   const undoAvailable = createdPaths.length + changedPaths.length > 0 && planTurnUndo({ receipt, current }).status !== 'blocked';
@@ -165,15 +182,21 @@ function summarizeReceipt(receipt: TurnChangeReceipt, baseline: TurnTreeRevision
 export type TurnUndoPlan =
   | { status: 'blocked'; conflicts: readonly string[]; untracked?: true }
   | { status: 'confirm'; paths: readonly string[] }
-  | { status: 'ready'; writes: readonly { path: string; before: string | null; after: string }[]; needsDelete: readonly string[] };
+  | { status: 'ready'; writes: readonly { path: string; before: string | null; after: string }[];
+      needsDelete: readonly string[]; binaryWrites?: readonly BinaryUndoWrite[] };
 
-/** Pure inverse planning. The host binds confirmation and applies writes under revision CAS. */
+type BinaryUndoWrite = { path: string; before: TurnContentValue; after: Exclude<TurnContentValue, null> };
+
+/** Pure inverse planning. The host binds confirmation and applies writes under revision CAS,
+ * text and binary together.
+ */
 export function planTurnUndo({ receipt, current, approvedUnverifiedPaths }: {
   receipt: TurnChangeReceipt;
-  current: ReadonlyMap<string, string | null>;
+  // A binary current value needs only its hash and size to verify the receipt.
+  current: ReadonlyMap<string, TurnContentIdentity>;
   approvedUnverifiedPaths?: readonly string[];
 }): TurnUndoPlan {
-  const conflicts = receipt.changes.filter(change => change.interleaved || current.get(change.id) !== change.after).map(change => change.id);
+  const conflicts = receipt.changes.filter(change => change.interleaved || !sameTurnContent(current.get(change.id), afterContent(change))).map(change => change.id);
   if (conflicts.length || receipt.untrackedChanges) {
     return { status: 'blocked', conflicts, ...(receipt.untrackedChanges && { untracked: true }) };
   }
@@ -189,12 +212,18 @@ function matchesApproval(paths: readonly string[], approved: readonly string[] =
 
 function restorePlan(changes: readonly TurnContentChange[]): Extract<TurnUndoPlan, { status: 'ready' }> {
   const writes: { path: string; before: string | null; after: string }[] = [];
+  const binaryWrites: BinaryUndoWrite[] = [];
   const needsDelete: string[] = [];
-  for (const { id: path, before, after } of changes) {
-    if (before === after) continue;
+  for (const change of changes) {
+    const path = change.id;
+    const before = beforeContent(change);
+    const after = afterContent(change);
+    if (sameTurnContent(before, after)) continue;
     // Creation is reversed only through the host's separate delete authorization.
     if (before === null) needsDelete.push(path);
-    else writes.push({ path, before: after, after: before });
+    else if (typeof before === 'string' && (after === null || typeof after === 'string')) {
+      writes.push({ path, before: after, after: before });
+    } else binaryWrites.push({ path, before: after, after: before });
   }
-  return { status: 'ready', writes, needsDelete };
+  return { status: 'ready', writes, needsDelete, ...(binaryWrites.length && { binaryWrites }) };
 }

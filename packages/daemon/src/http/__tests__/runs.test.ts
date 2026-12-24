@@ -553,6 +553,30 @@ describe('GET /api/runs/:runId/events — the stream', () => {
     expect((await frames.rest()).map((frame) => frame.split('\n')[1])).toEqual(['event: end']);
   });
 
+  it('keeps tool cards and late events scoped to their run across stream replacement', async () => {
+    const deps = makeDeps();
+    const { run: first } = await deps.lifecycle.start({ contextRef: 'chat-a' });
+    const { run: second } = await deps.lifecycle.start({ contextRef: 'chat-b' });
+    const { fetch } = serve(deps);
+    const leaving = new AbortController();
+    const outgoing = readFrames({ response: await openEvents({ fetch, runId: first.id }, { signal: leaving.signal }) });
+    await outgoing.next();
+    leaving.abort();
+
+    const incoming = readFrames({ response: await openEvents({ fetch, runId: second.id }) });
+    for (const [runId, name] of [[first.id, 'first_tool'], [second.id, 'second_tool']] as const) {
+      await deps.lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'tool_use', id: 'same-call', name, input: {} } } });
+    }
+    await statusEvent(deps, first.id, 'late first update');
+    await finishRun(deps, first.id);
+    await finishRun(deps, second.id);
+    const frames = (await incoming.rest()).join('\n');
+    expect(frames).toContain('second_tool');
+    expect(frames).toContain('same-call');
+    expect(frames).not.toContain('first_tool');
+    expect(frames).not.toContain('late first update');
+  });
+
   it('a terminal end event queued behind unread frames is still delivered last, and ends the stream', async () => {
     const deps = makeDeps();
     const { run } = await deps.lifecycle.start({ contextRef: 'ctx-1' });

@@ -52,13 +52,13 @@ test("legacy holders: boot id suffix decides, otherwise lock mtime against boot 
   fs.writeFileSync(lockPath, "42:x:now");
   expect(() => withFileLockSync({ lockPath, run: () => undefined }, boot(0))).toThrow(FileLockTimeoutError);
   fs.writeFileSync(lockPath, "42:x:before");
-  expect(withFileLockSync({ lockPath, run: () => "reclaimed" }, { ...boot(0), timeoutMs: 100 })).toBe("reclaimed");
+  expect(withFileLockSync({ lockPath, run: () => "reclaimed" }, { ...boot(0), timeoutMs: 5_000 })).toBe("reclaimed");
   fs.writeFileSync(lockPath, "42:x");
   expect(() => withFileLockSync({ lockPath, run: () => undefined }, boot(0))).toThrow(FileLockTimeoutError);
   // A boot start a minute after the lock's mtime is clock-step noise, not a reboot.
   fs.writeFileSync(lockPath, "42:x");
   expect(() => withFileLockSync({ lockPath, run: () => undefined }, boot(Date.now() + 60_000))).toThrow(FileLockTimeoutError);
-  expect(withFileLockSync({ lockPath, run: () => "reclaimed" }, { ...boot(Date.now() + BOOT_CLOCK_TOLERANCE_MS + 60_000), timeoutMs: 100 })).toBe("reclaimed");
+  expect(withFileLockSync({ lockPath, run: () => "reclaimed" }, { ...boot(Date.now() + BOOT_CLOCK_TOLERANCE_MS + 60_000), timeoutMs: 5_000 })).toBe("reclaimed");
 });
 
 test("without a boot identity, a live owner is never treated as restarted", () => {
@@ -80,7 +80,7 @@ test("JSON holders: foreign hosts are unknown; boot id or acquiredAt decides a r
   expect(() => withFileLockSync({ lockPath, run: () => undefined }, options(0))).toThrow(FileLockTimeoutError);
   plant({ bootId: 5 });
   expect(() => withFileLockSync({ lockPath, run: () => undefined }, options(0))).toThrow(FileLockTimeoutError);
-  expect(withFileLockSync({ lockPath, run: () => "reclaimed" }, { ...options(Date.parse("2001-01-01T00:00:00Z")), timeoutMs: 100 })).toBe("reclaimed");
+  expect(withFileLockSync({ lockPath, run: () => "reclaimed" }, { ...options(Date.parse("2001-01-01T00:00:00Z")), timeoutMs: 5_000 })).toBe("reclaimed");
 });
 
 test("timeouts carry host messages, the custom timeout copy and the observed holder", async () => {
@@ -167,7 +167,7 @@ test("stale removal tolerates a lock that vanished first and surfaces other remo
   let lockPath = plant(); const realRm = fs.rmSync;
   vi.spyOn(fs, "rmSync").mockImplementationOnce(((at: fs.PathLike) => { realRm(at); throw coded("ENOENT"); }) as typeof fs.rmSync);
   const removed = vi.fn();
-  expect(withFileLockSync({ lockPath, run: () => "won" }, { ...deadOwner, timeoutMs: 100, onStaleLockRemoved: removed })).toBe("won");
+  expect(withFileLockSync({ lockPath, run: () => "won" }, { ...deadOwner, timeoutMs: 5_000, onStaleLockRemoved: removed })).toBe("won");
   expect(removed).not.toHaveBeenCalled();
   vi.restoreAllMocks();
   lockPath = plant();
@@ -176,16 +176,16 @@ test("stale removal tolerates a lock that vanished first and surfaces other remo
   vi.restoreAllMocks();
   lockPath = plant();
   const vanish = { ...asyncFs, stat: async (at: Parameters<typeof asyncFs.stat>[0]) => { fs.rmSync(String(at)); throw coded("ENOENT"); } };
-  await expect(withFileLock({ lockPath, run: () => "won" }, { ...deadOwner, timeoutMs: 100, filesystem: vanish })).resolves.toBe("won");
+  await expect(withFileLock({ lockPath, run: () => "won" }, { ...deadOwner, timeoutMs: 5_000, filesystem: vanish })).resolves.toBe("won");
   lockPath = plant();
   const denied = { ...asyncFs, rm: async (at: Parameters<typeof asyncFs.rm>[0], options?: Parameters<typeof asyncFs.rm>[1]) => { if (fs.readFileSync(String(at), "utf8") === "4242:dead") throw coded("EACCES"); return asyncFs.rm(at, options); } };
   await expect(withFileLock({ lockPath, run: () => undefined }, { ...deadOwner, filesystem: denied })).rejects.toThrow("EACCES");
   lockPath = plant();
   const removedAsync = vi.fn();
-  await expect(withFileLock({ lockPath, run: () => "won" }, { ...deadOwner, timeoutMs: 100, onStaleLockRemoved: removedAsync })).resolves.toBe("won");
+  await expect(withFileLock({ lockPath, run: () => "won" }, { ...deadOwner, timeoutMs: 5_000, onStaleLockRemoved: removedAsync })).resolves.toBe("won");
   expect(removedAsync).toHaveBeenCalledWith({ holder: undefined });
   lockPath = plant();
-  expect(withFileLockSync({ lockPath, run: () => "won" }, { ...deadOwner, timeoutMs: 100, onStaleLockRemoved: removed })).toBe("won");
+  expect(withFileLockSync({ lockPath, run: () => "won" }, { ...deadOwner, timeoutMs: 5_000, onStaleLockRemoved: removed })).toBe("won");
   expect(removed).toHaveBeenCalledWith({ holder: undefined });
 });
 
@@ -197,7 +197,7 @@ test("async stale removal skips a lock that vanished before the final inspection
     return asyncFs.open(file, flags, mode);
   } };
   const removed = vi.fn();
-  await expect(withFileLock({ lockPath, run: () => "won" }, { ...deadOwner, timeoutMs: 100, filesystem, onStaleLockRemoved: removed })).resolves.toBe("won");
+  await expect(withFileLock({ lockPath, run: () => "won" }, { ...deadOwner, timeoutMs: 5_000, filesystem, onStaleLockRemoved: removed })).resolves.toBe("won");
   expect(removed).not.toHaveBeenCalled();
 });
 

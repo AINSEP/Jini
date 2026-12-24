@@ -82,3 +82,16 @@ it('canonicalizes normalized values and refuses lossy JavaScript representations
     expect(() => canonicalCommandInput(input)).toThrow('Invalid command preview.');
   }
 });
+
+it('snapshots only short, single-line Trash labels on undo', () => {
+  const trashLabels = ['Draft', 'Notes'];
+  const undo = preview({ action: 'undo', inputJson: '{"receiptId":"receipt"}', trashLabels });
+  const snapshot = validateCommandPreview(undo);
+  trashLabels.pop();
+  expect(snapshot.trashLabels).toEqual(['Draft', 'Notes']);
+  expect(Object.isFrozen(snapshot.trashLabels)).toBe(true);
+  for (const label of [' ', 'two\nlines', 'x'.repeat(121)]) {
+    expect(() => validateCommandPreview({ ...undo, trashLabels: [label] })).toThrow('Invalid command preview.');
+  }
+  expect(() => validateCommandPreview(preview({ trashLabels }))).toThrow('Invalid command preview.');
+});

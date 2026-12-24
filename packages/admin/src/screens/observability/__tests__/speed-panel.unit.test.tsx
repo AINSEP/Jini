@@ -58,7 +58,8 @@ it("clears recorded data only after the dialog is confirmed", async () => {
   await user.click(screen.getByRole("button", { name: "Clear recorded data" }));
   expect(clearTrace).not.toHaveBeenCalled();
   const dialog = await screen.findByRole("alertdialog");
-  await user.click(within(dialog).getByRole("button", { name: "Clear recorded data" }));
+  // The confirm button's name also carries the question and its consequence.
+  await user.click(within(dialog).getByRole("button", { name: "Clear recorded data — Clear recorded data?; cannot be undone" }));
   expect(await screen.findByText("Recorded data was cleared.")).toBeVisible();
   expect(clearTrace.mock.calls).toEqual([[]]);
   expect(onScope).toHaveBeenCalledWith({ ...INITIAL_SCOPE, revision: 1 });

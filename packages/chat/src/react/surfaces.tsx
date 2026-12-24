@@ -34,9 +34,21 @@ export interface AgentModelContextLike {
   registerTool(required: { tool: AgentModelContextToolRegistration }, options?: { readonly signal?: AbortSignal; readonly exposedTo?: readonly string[] }): Promise<void>;
   unregisterTool?(required: { name: string }, _optional?: Record<string, never>): void;
 }
+/** What one chart put on screen: itself, or only its data as a table. */
+export type ChatChartDrawOutcome =
+  | { readonly renderStatus: 'drawn' }
+  | { readonly renderStatus: 'table'; readonly reason: string };
+/** Called once by each chart as it mounts. The chart settles the returned function with what it drew,
+ *  or with nothing if it unmounts first. */
+export type ExpectChartDraw = () => (outcome?: ChatChartDrawOutcome) => void;
 export interface ChatSurfaces {
   readonly mcpUi: { readonly Host: ComponentType<McpUiHostProps> };
-  readonly interactiveUi: { readonly defaultRegistry: ChatSurfaceRegistry };
+  readonly interactiveUi: {
+    readonly defaultRegistry: ChatSurfaceRegistry;
+    /** Hands `value` to the charts drawn inside it. Without it a chart's outcome is unknown, so a
+     *  surface with registry components sends no render receipt. */
+    readonly DrawReportProvider?: ComponentType<{ value: ExpectChartDraw; children: ReactNode }>;
+  };
   readonly a2ui: {
     /** Approve a resolved A2UI image URL before the browser can request it. Defaults to deny. */
     allowImageUrl?(required: { url: string; surfaceId: string }): boolean;

@@ -1,3 +1,35 @@
+## 0.7.49
+
+- Show each approval card of a batched call with its own outcome, also after the chat is reloaded. A card from an older chat that cannot be matched to an item reads "Cancelled" only when that is certain, and "Done" otherwise.
+
+- Support power and decimal rounding in live formulas and localized currency formatting for their results.
+
+- Read legacy and nested API refusals consistently and preserve incident references from either format.
+
+## 0.7.48
+
+- Include the reserved-action marker in envelope validation errors for render receipt actions.
+
+- A failed Claude result now reaches the host as an `error` event with the CLI's own text, so a spent plan limit no longer shows only as an exit code. When the CLI says when the limit resets, the run's error payload carries it as `resetsAtMs` (epoch milliseconds).
+
+- Codex token usage now describes the reply it is attached to. A live chat reply counts all of its model calls, not only the last one, and also reports `lastCallInputTokens`, which the context-size notices use. A resumed one-shot Codex run can only report totals that include earlier replies; its `usage` event is marked `includesEarlierTurns`, the reply shows the figure labelled as such, and it is not added to other replies' counts.
+
+- Always-on chats no longer report a model or reasoning effort the launched process never received. `live_chat_status` now carries `notApplied`: one entry per requested setting the launch could not apply, with the code `LIVE_CHAT_MODEL_NOT_APPLIED` or `LIVE_CHAT_EFFORT_NOT_APPLIED` and a reason. ACP runtimes select over their protocol and are unchanged.
+
+- Route one-shot render receipts separately from interactive surface answers.
+
+- A rendered visual is reported as drawn only when the renderer says so. Silence is no longer success.
+
+  - The one-shot render tool now returns `renderStatus`: `drawn` or `table` (both `rendered: true`), `failed` (`rendered: false`), or `unconfirmed` as `{ delivered: true, renderStatus: 'unconfirmed' }` with no `rendered` field. The `confirmation` field is gone.
+  - A surface asks for a receipt with `surfaceProperties.renderReceipt`; `A2uiSurfaceCard` answers with the reserved action `jini.surfaceMounted`. Surface content may not use that name.
+
+  What hosts must change:
+
+  - Branch on `renderStatus` instead of `!rendered`, which is also true for `unconfirmed`.
+  - Bind `ChartDrawReportContext.Provider` (`@jini-ai/ui/charts/react`) as `surfaces.interactiveUi.DrawReportProvider` for `@jini-ai/chat`. Without it, a surface with registry components such as charts stays `unconfirmed`, because the card cannot tell a drawn chart from its data table.
+  - Deliver the `jini.surfaceMounted` action to the actions route. Never turn it into a chat message.
+  - A custom surface renderer stays `unconfirmed` until it sends the receipt (`buildRenderReceiptMessage`).
+
 ## 0.7.47
 
 - The `live_chat_status` event of an awake live chat now carries the `model` and `effort` the CLI process launched with, so a host can show what was used.

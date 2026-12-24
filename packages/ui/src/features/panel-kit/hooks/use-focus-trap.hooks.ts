@@ -59,6 +59,24 @@ function redirectTarget(container: HTMLElement, shiftKey: boolean): HTMLElement 
   return null;
 }
 
+/** Capture nearby tab stops before the opener can be removed by the dialog's action. */
+function focusNeighbours(opener: HTMLElement, container: HTMLElement): HTMLElement[] {
+  const parentTrap = activeTraps.get(container.ownerDocument)?.at(-2);
+  const scope = parentTrap ?? container.ownerDocument;
+  const candidates = Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE));
+  const following = (element: HTMLElement) => opener.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING;
+  const nearby = candidates.filter(element => element !== opener && !container.contains(element));
+  return [...nearby.filter(following), ...nearby.filter(element => !following(element)).reverse()];
+}
+
+function restoreFocus(opener: HTMLElement, neighbours: HTMLElement[]): void {
+  if (opener.isConnected && isAvailableForFocus(opener)) {
+    opener.focus();
+    if (opener.ownerDocument.activeElement === opener) return;
+  }
+  neighbours.find(element => element.isConnected && isTabbable(element))?.focus();
+}
+
 /**
  * Trap Tab/Shift+Tab in the most recently activated container; outer traps resume on cleanup, and
  * focus goes back to whatever held it when the trap activated (the dialog's opener).
@@ -83,7 +101,8 @@ function activateTrap(container: HTMLElement): () => void {
   // container (an autoFocus child committed first) is not the opener, so nothing is restored then.
   const previous = document.activeElement;
   const HTMLElement = document.defaultView?.HTMLElement;
-  const opener = HTMLElement && previous instanceof HTMLElement && !container.contains(previous) ? previous : null;
+  const opener = HTMLElement && previous instanceof HTMLElement && !container.contains(previous) && previous !== document.body ? previous : null;
+  const neighbours = opener ? focusNeighbours(opener, container) : [];
 
   function onKeyDown(event: KeyboardEvent) {
     // A focused widget can claim Tab before it reaches the document-level trap.
@@ -100,6 +119,6 @@ function activateTrap(container: HTMLElement): () => void {
     const wasTop = traps.at(-1) === container;
     traps.splice(traps.lastIndexOf(container), 1);
     // Removing an outer trap must not move focus away from a still-open inner dialog.
-    if (wasTop && opener?.isConnected) opener.focus();
+    if (wasTop && opener) restoreFocus(opener, neighbours);
   };
 }

@@ -130,6 +130,20 @@ describe('spreadsheet compatibility', () => {
     expect((await sources.read(sourceRef))?.row).toBe('amount\n3\n');
   });
 
+  it('refuses a write a merge would hide and appends below the merge', async () => {
+    const port = fixture();
+    let book = await port.create({ ref, title: 'Budget' });
+    const apply = async (patch: Parameters<typeof port.edit>[0]['patch']) => {
+      book = await port.edit({ ref, expectedRevision: book.revision, patch });
+    };
+    await apply({ op: 'sheet.set_range', sheet: 'Sheet1', range: 'A1', values: [['Title']] });
+    await apply({ op: 'sheet.format', sheet: 'Sheet1', range: 'A1:B2', merge: true });
+    await expect(apply({ op: 'sheet.set_range', sheet: 'Sheet1', range: 'B2', values: [[1]] }))
+      .rejects.toThrow('A1:B2 is merged and would hide B2');
+    await apply({ op: 'sheet.add_rows', sheet: 'Sheet1', values: [['Next', 2]] });
+    expect(book.workbook.worksheets[0]!.cells).toContainEqual(expect.objectContaining({ row: 2, column: 1, value: 2 }));
+  });
+
   it('styles, merges and freezes cells and renames, moves and deletes tabs with their formulas', async () => {
     const port = fixture();
     let book = await port.create({ ref, title: 'Budget' });

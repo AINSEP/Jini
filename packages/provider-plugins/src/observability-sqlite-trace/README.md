@@ -133,6 +133,15 @@ It returns `undefined` when the store cannot be opened.
 records the dependency. Add `better-sqlite3` to the app's `dependencies`, or the packaged app
 reports `OBSERVABILITY_SQLITE_UNAVAILABLE`.
 
+### Launch records from provider factories
+
+Pass `launch: { appVersion, windowsRoot }` in the optional factory arguments to
+`createSqliteTraceProvider` or `createSqliteObservabilityProvider`. Both fields are optional.
+`appVersion` records the host version, and `windowsRoot` can supply the Windows system
+directory for the computer model lookup. Pass the option to both factories to stamp rows from
+both. Factories writing to the same file in one process share a launch record. Disposing the
+last recording provider marks that launch as stopped.
+
 ### One call for a host: `openAppTrace`
 
 ```ts
@@ -141,7 +150,7 @@ import { openAppTrace } from '@jini-ai/provider-plugins/observability-sqlite-tra
 const { port, aiTraceSink, dispose } = openAppTrace({ appName, dataDir, development });
 ```
 
-It takes the same options as `openDefaultLocalTrace`, plus `enabled` and `appVersion`, and
+It takes the same options as `openDefaultLocalTrace`, plus `enabled`, `appVersion` and `windowsRoot`, and
 always returns usable ports. It also returns `timings`, the reader for this file's
 [timings and launches](#which-reader-to-use); a trace that is off reads as empty, and its reports say `recording: false` so that a
 screen does not show "nothing measured" as "nothing slow".
@@ -151,7 +160,9 @@ screen does not show "nothing measured" as "nothing slow".
 - **Capture** is `full` in development and `metadata` otherwise; pass `capture` to choose.
 - **Launches**: each process start gets one row (see the table below) and every row written
   during it carries its `launch_id`. `dispose` records the clean stop. Pass `appVersion` so
-  timings can be compared between builds. `openDefaultLocalTrace` records no launches.
+  timings can be compared between builds. On a computer where Windows is not in `C:\Windows`, pass
+  `windowsRoot: process.env.SystemRoot` so the computer model can be read.
+  `openDefaultLocalTrace` records no launches.
 - **Limits** are 60 days and 250 MiB, oldest dropped first (`openDefaultLocalTrace` keeps
   seven days and 50 MiB). `retention` changes them and cannot remove them.
 - **Slow queries**: only database queries over 50 ms, and failed ones, get their own span.
@@ -204,7 +215,7 @@ own databases.
 | `errors` | error id; operation; label; level; trace and span ids; the error's type and code in place of its message; the code locations of its stack; the attributes the caller passed; time; placeholder flag |
 | `resource_samples` | only with `resourceSampling`: time, process role and id, memory figures, trace, run and turn ids |
 | `trace_counters` | how many writes overload dropped |
-| `launches` | only with `openAppTrace`: launch id; process id; application version (as the host passed it); OS platform and version; CPU architecture; processor model; computer model (e.g. `MacBookPro18,3`, empty when it cannot be read); memory size; Node and Electron versions; start, last seen and clean stop time |
+| `launches` | when launch recording is enabled: launch id; process id; application version (as the host passed it); OS platform and version; CPU architecture; processor model; computer model (e.g. `MacBookPro18,3`, empty when it cannot be read); memory size; Node and Electron versions; start, last seen and clean stop time |
 
 A launch row never holds the computer's name, a user name, a serial number or a path. The six
 tables above it also get a `launch_id` column.

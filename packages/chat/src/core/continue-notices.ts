@@ -25,8 +25,8 @@ export function contextContinueLevel({ inputTokens }: { inputTokens: number }, _
   return 1 + Math.floor((inputTokens - CONTEXT_CONTINUE_FIRST_TOKENS) / CONTEXT_CONTINUE_STEP_TOKENS);
 }
 
-/** The most recent context-size input count in the conversation (the last model call's when
- * reported), or 0 when none was reported. @complexity O(n) over messages' events. */
+/** The most recent reported input-token count in the conversation, or 0 when none was reported. @complexity O(n) over messages' events.
+ * It is the last model call's when that is reported, since that one is the context size. */
 export function latestInputTokens({ messages }: { messages: readonly ChatMessage[] }, _options = {}): number {
   for (let m = messages.length - 1; m >= 0; m -= 1) {
     const events = messages[m]?.events ?? [];

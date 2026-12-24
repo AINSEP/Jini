@@ -1,13 +1,13 @@
 import type { ObservabilityPort, OperationTracker } from "@jini-ai/core/contracts/observability";
 import { endOnce, startOperation, type ErrorReporter } from "@jini-ai/core/errors/reporter";
-import { withKernelSessionLock, type KyselyKernel } from "@jini-ai/db/kernel";
-import { acquireOwnerLock, PgliteOwnerLockedError } from "@jini-ai/db/pglite";
+import type { StorageTransport } from "@jini-ai/core/contracts/storage";
 
 import {
   createSettlementWorker,
   type CommerceWorkerOptional,
   type CommerceWorkerRequired,
 } from "../payments/ingest/settlement-worker.js";
+import type { CommerceDatabasePort } from "./database.js";
 
 type SettlementStage = "schema" | "binding" | "inbox" | "projection" | "reconcile";
 type Ownership = CommerceWorkerOptional["withOwnership"];
@@ -22,7 +22,8 @@ export function commerceSettlementLockKey({ workspaceId, siteId }: CommerceHostS
 }
 
 export interface CommerceHostWorkerRequired {
-  kernel: KyselyKernel<unknown>;
+  kernel: { readonly transport: StorageTransport };
+  database: Pick<CommerceDatabasePort, "withSessionLock" | "acquireLockFile">;
   scope: CommerceHostScope;
   /** Whether this process serves the site and so settles its payments. */
   owner: boolean;
@@ -90,19 +91,14 @@ function settlementWarn(required: Pick<CommerceHostWorkerRequired, "warn">, repo
 }
 
 /** A session lock on pooled PostgreSQL, else an owner lock file held for the callback. */
-function defaultOwnership(required: Pick<CommerceHostWorkerRequired, "kernel" | "scope" | "lockDirectory">): Ownership {
+function defaultOwnership(required: Pick<CommerceHostWorkerRequired, "kernel" | "database" | "scope" | "lockDirectory">): Ownership {
   if (required.kernel.transport === "node-postgres") {
-    return (run) => withKernelSessionLock({ kernel: required.kernel, key: commerceSettlementLockKey(required.scope), run });
+    return (run) => required.database.withSessionLock({ key: commerceSettlementLockKey(required.scope), run });
   }
   return async (run) => {
-    let release: () => void;
-    try {
-      release = acquireOwnerLock({ dataDir: required.lockDirectory, lockFileName: "commerce-worker.lock" });
-    } catch (error) {
-      // A held lock is the worker's "another process settles" answer, not a failed pass.
-      if (error instanceof PgliteOwnerLockedError) return { acquired: false };
-      throw error;
-    }
+    const release = required.database.acquireLockFile({ directory: required.lockDirectory, fileName: "commerce-worker.lock" });
+    // A held lock is the worker's "another process settles" answer, not a failed pass.
+    if (!release) return { acquired: false };
     try {
       await run();
       return { acquired: true };

@@ -87,6 +87,7 @@ function instructionsTab(props: SettingsUiView, _optional = {}): SettingsDialogT
       panel: (
         <InstructionsTab
           value={s.instructions.value as string}
+          saveStatus={s.instructions.saveState?.status}
           // The tab reports an all-empty textarea as `undefined` rather than
           // `''`; the slice is typed on the stored shape, which is a string.
           onChange={(next) => s.instructions.onChange(next ?? deps.DEFAULT_INSTRUCTIONS)}
@@ -392,6 +393,7 @@ function SettingsExecutionPanel({ adminCredential, agentPresentation, executionP
             apiKeyStoredExternally={adminCredential.apiKeyStoredExternally}
             apiKeyPlaceholder={adminCredential.apiKeyPlaceholder}
             canDiscoverModels={adminCredential.canDiscoverModels}
+            credentialRead={adminCredential.credentialRead}
             describeProbeError={createProbeErrorDescriber({ t: tExecution })}
             apiKeyFooter={<AdminByokKeyFooter useAdminLocaleHook={useAdminLocale} createTranslator={createAdminByokKeyPanelTranslator} resolveByokFooterStatusLine={resolveAdminByokFooterStatusLine} controller={adminCredential} t={tExecution} />}
             formFooter={<AdminByokSettingsFooter useAdminLocaleHook={useAdminLocale} createTranslator={createAdminByokKeyPanelTranslator} controller={adminCredential} t={tExecution} />}

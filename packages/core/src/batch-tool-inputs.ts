@@ -78,6 +78,7 @@ export interface BatchResult {
   readonly isError?: true;
   readonly total: number;
   readonly succeeded: number;
+  readonly declined: number;
   readonly failed: number;
   readonly results: readonly BatchItemResult[];
   /** Bounded previews outside item JSON, with a text summary for MCP consumers. */
@@ -90,7 +91,8 @@ export interface BatchResult {
  */
 export function batchOutcomeFor({ output }: { output: unknown }, _options = {}): BatchResult['outcome'] | undefined {
   if (!isPlainObject(output) || output.batch !== true || !Array.isArray(output.results) || output.results.length === 0) return undefined;
-  const failed = output.results.filter(item => isPlainObject(item) && item.ok === false).length;
+  // An older envelope returned a declined item as `ok: true`; the refusal in its result still counts.
+  const failed = output.results.filter(item => isPlainObject(item) && (item.ok === false || isDeclinedResult(item.result))).length;
   return outcomeFor({ failed, total: output.results.length });
 }
 
@@ -195,7 +197,7 @@ export function batchDescriptorFor(
       `${descriptor.description ?? ""}${BATCH_GUIDANCE_MARKER}to do several at once, pass items: [{...}, ...] (up to ${maxItems}) in ONE call instead of one call per item. ` +
       "Canonical shape: {items:[{...}, ...]} only. Legacy shared top-level fields are normalized into each item; item values win. " +
       singleNeeds +
-      "Returns { batch: true, outcome: completed | partial_failure | error, total, succeeded, failed, results: [{ index, ok, result | error }] } in input order; one item's failure does not stop the others.",
+      "Returns { batch: true, outcome: completed | partial_failure | error, total, succeeded, declined, failed, results: [{ index, ok, result | error }] } in input order; one item's failure does not stop the others.",
     inputSchema: {
       ...rest, ...singleCallConstraints({ schema, requiredFields }),
       [BATCH_ITEM_REQUIRED_FIELDS]: [...requiredFields], properties: { ...properties, items },
@@ -300,12 +302,19 @@ function batchPreviewImage(block: unknown): BatchPreviewImage | undefined {
  * @complexity O(n) for a nested batch's n results; retaining its notes is O(1); no effects.
  */
 function batchItemResult({ index, output, notes }: { index: number; output: unknown; notes: readonly string[] }, _options = {}): BatchItemResult {
+  if (isDeclinedResult(output)) {
+    return { index, ok: false, error: 'The person declined the item.', result: output, ...batchNotes(notes) };
+  }
   const outcome = batchOutcomeFor({ output });
   if (isPlainObject(output) && (output.isError === true || outcome === 'error' || outcome === 'partial_failure')) {
     return { index, ok: false, error: typeof output.error === 'string' ? output.error : 'item returned an error', result: output,
       ...batchNotes(notes) };
   }
   return { index, ok: true, result: output, ...batchNotes(notes) };
+}
+
+function isDeclinedResult(output: unknown): boolean {
+  return isPlainObject(output) && output.cancelled === true;
 }
 
 function batchNotes(notes: readonly string[]): Pick<BatchItemResult, 'notes'> {
@@ -317,8 +326,13 @@ function batchNotes(notes: readonly string[]): Pick<BatchItemResult, 'notes'> {
  */
 function summarizeBatchResults({ results, images }: { results: BatchItemResult[]; images: BatchPreviewImage[] }, _options = {}): BatchResult {
   const succeeded = results.filter((result) => result.ok).length;
-  const outcome = outcomeFor({ failed: results.length - succeeded, total: results.length });
-  const summary: BatchResult = { batch: true, outcome, ...(succeeded === 0 ? { isError: true as const } : {}), total: results.length, succeeded, failed: results.length - succeeded, results };
+  const declined = results.filter((result) => !result.ok && isDeclinedResult(result.result)).length;
+  const failed = results.length - succeeded - declined;
+  const outcome = outcomeFor({ failed: failed + declined, total: results.length });
+  const summary: BatchResult = {
+    batch: true, outcome, ...(succeeded === 0 ? { isError: true as const } : {}),
+    total: results.length, succeeded, declined, failed, results,
+  };
   return images.length ? { ...summary, content: [{ type: 'text', text: JSON.stringify(summary) }, ...images] } : summary;
 }
 
@@ -388,7 +402,7 @@ export function withBatchInput(
         notes = normalized.notes;
         tool.validateItem?.({ input: normalized.input });
         if (!options?.invokeTool) throw new Error(`${toolId}: batch items require the gated ToolExecutor invocation port`);
-        const output = await options.invokeTool({ toolId, input: normalized.input }, { registry: itemRegistry });
+        const output = await options.invokeTool({ toolId, input: normalized.input }, { registry: itemRegistry, batchItem: index });
         const result = batchItemResult({ index, output: withoutItemImages(output), notes: normalized.notes });
         results.push(result);
         if (result.ok) collectBatchImages({ output, images });

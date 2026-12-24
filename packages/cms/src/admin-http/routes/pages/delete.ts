@@ -13,6 +13,16 @@ interface PageDeleteRouteDeps extends ContentWriteBaseDeps, PageLookupDeps {
   postErrors: { isNotFound: ContentErrorTest; isConflict: ContentErrorTest };
 }
 
+/** The row may disappear between the route's kind check and the store's own read. */
+function describePageRemoval(error: unknown, pageId: string): string {
+  const message = (error as Error).message;
+  const post = `post '${pageId}'`;
+  if (message === `${post} was not found` || message === `${post} changed while it was being deleted`) {
+    return `page '${pageId}'${message.slice(post.length)}`;
+  }
+  return message;
+}
+
 /**
  * DELETE a Page — a soft delete through the command gateway, mirroring the post delete (`content.write`,
  * `Idempotency-Key` via `readHeaders: ["idempotency-key"]`, inline drain, the trashed row as the body).
@@ -40,7 +50,7 @@ export const pageDeleteRoute = defineJsonRoute<{ pageId: string; idempotencyKey:
       await deps.drainOutbox();
       return ok({ value: deps.toAdminPostResponse({ post: result.post }) });
     } catch (err) {
-      return rejectContentWriteError({ err, rungs: contentDeleteRungs({ errors: deps.postErrors }) });
+      return rejectContentWriteError({ err, rungs: contentDeleteRungs({ errors: deps.postErrors }, { describe: error => describePageRemoval(error, input.pageId) }) });
     }
   },
 });

@@ -1,0 +1,85 @@
+.jini-code-editor {
+  --jini-ui-editor-padding: 0.625rem;
+  --jini-ui-editor-gutter: calc(var(--jini-ui-editor-digits) * 1ch + 2 * var(--jini-ui-editor-padding));
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  direction: ltr;
+  border: 1px solid var(--jini-border, GrayText);
+  border-radius: var(--jini-radius-md, 0.375rem);
+  background: var(--jini-bg-panel, Canvas);
+  color: var(--jini-text, CanvasText);
+  font: 0.875rem / 1.5 var(--jini-font-mono, ui-monospace, monospace);
+  font-variant-ligatures: none;
+  tab-size: 4;
+}
+.jini-code-editor:focus-within {
+  outline: 2px solid var(--jini-primary, Highlight);
+}
+.jini-code-editor__input,
+.jini-code-editor__mirror {
+  box-sizing: border-box;
+  margin: 0;
+  border: 0;
+  font: inherit;
+  font-variant-ligatures: inherit;
+  letter-spacing: inherit;
+  tab-size: inherit;
+  text-align: left;
+  white-space: pre;
+}
+.jini-code-editor__input {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 12em;
+  padding: var(--jini-ui-editor-padding) var(--jini-ui-editor-padding) var(--jini-ui-editor-padding) var(--jini-ui-editor-gutter);
+  outline: none;
+  resize: vertical;
+  overflow: auto;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--jini-text, CanvasText);
+}
+.jini-code-editor__input::selection {
+  background: Highlight;
+  color: HighlightText;
+}
+.jini-code-editor__mirror {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: var(--jini-ui-editor-width, 100%);
+  padding-block: var(--jini-ui-editor-padding);
+  pointer-events: none;
+  transform: translateY(var(--jini-ui-editor-y, 0px));
+}
+.jini-code-editor__row {
+  display: grid;
+  grid-template-columns: var(--jini-ui-editor-gutter) minmax(0, 1fr);
+}
+.jini-code-editor__number {
+  padding-inline: var(--jini-ui-editor-padding);
+  color: var(--jini-text-muted, GrayText);
+  text-align: end;
+}
+.jini-code-editor__clip {
+  overflow: hidden;
+  padding-right: var(--jini-ui-editor-padding);
+}
+.jini-code-editor__line {
+  transform: translateX(var(--jini-ui-editor-x, 0px));
+}
+/* Highlighting may color glyphs, but its spans must use the textarea's metrics. */
+.jini-code-editor__line span {
+  font: inherit !important;
+  font-variant-ligatures: inherit;
+  letter-spacing: inherit;
+}
+.jini-code-editor[data-wrap] :is(.jini-code-editor__input, .jini-code-editor__line) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (forced-colors: active) {
+  .jini-code-editor__input { color: CanvasText; }
+  .jini-code-editor__clip { visibility: hidden; }
+}

@@ -41,12 +41,12 @@ function actionButtons(view, row) {
   const { actions, t } = view;
   if (!view.canChange(row)) return [];
   const choices = view.trash
-    ? [['restore', 'restore', 'Restore {title}', () => view.run(signal => actions.restore(row, signal))]]
-    : [['rename', 'rename', 'Rename {title}', () => view.startRename(row)],
-      ['duplicate', 'duplicate', 'Duplicate {title}', () => view.run(signal => actions.duplicate(row, signal))],
-      ['trash', 'trash', 'Move {title} to Trash', () => view.run(signal => actions.trash(row, signal))]];
-  return choices.filter(([name]) => actions[name]).map(([name, glyph, label, action]) => {
-    const node = iconButton(view.root, glyph, t(label).replace('{title}', () => row.title), action);
+    ? [['restore', 'Restore', 'Restore {title}', () => view.run(signal => actions.restore(row, signal))]]
+    : [['rename', 'Rename', 'Rename {title}', () => view.startRename(row)],
+      ['duplicate', 'Duplicate', 'Duplicate {title}', () => view.run(signal => actions.duplicate(row, signal))],
+      ['trash', 'Move to Trash', 'Move {title} to Trash', () => view.run(signal => actions.trash(row, signal))]];
+  return choices.filter(([name]) => actions[name]).map(([name, tooltip, label, action]) => {
+    const node = iconButton(view.root, name, t(label).replace('{title}', () => row.title), action, t(tooltip));
     node.dataset.action = name;
     node.disabled = view.busy;
     return node;

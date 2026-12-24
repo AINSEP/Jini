@@ -1,3 +1,5 @@
+import { CORE_ERROR_SENTENCES, interpolateSentence } from '@jini-ai/core/errors/sentences';
+import { RecordVersionConflictError, VERSION_CONFLICT_CODE } from '@jini-ai/core/optimistic-concurrency';
 import { redactSecrets, type ToolDescriptor } from '@jini-ai/core';
 import { handlerErrorKind, permissionRefusalMessage, settledPermissionRefusal } from './tool-permission-refusal.js';
 import type { DenialExplanation } from './denial-explanations.js';
@@ -137,7 +139,9 @@ function legacyFailureResult(
   },
   { redact = false }: { redact?: boolean } = {},
 ): { result: ToolExecutionResult; auditDetail: string } {
-  const detail = err instanceof Error ? err.message : String(err);
+  // The daemon projects its shared conflict copy without exposing the record ID or versions.
+  const detail = err instanceof RecordVersionConflictError ? publicVersionConflictText()
+    : err instanceof Error ? err.message : String(err);
   const text = redact ? redactSecrets({ input: detail }) : detail;
   const notes = formatNormalizationNotes(normalizationNotes);
   const auditDetail = notes === undefined ? text : `${text}\n${notes}`;
@@ -222,4 +226,9 @@ function attachToolGuidance({ output, guidance }: { output: unknown; guidance: s
     return { ...output, agentPluginGuidance: guidance };
   }
   return { result: output, agentPluginGuidance: guidance };
+}
+
+function publicVersionConflictText(): string {
+  const { message } = CORE_ERROR_SENTENCES.codes[VERSION_CONFLICT_CODE]!;
+  return `${VERSION_CONFLICT_CODE}: ${interpolateSentence({ text: message })}`;
 }

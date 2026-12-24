@@ -32,16 +32,11 @@ import { useEffect, useRef, useState, type RefObject } from "react";
  * hook against genuinely width-varying, non-iframe content should not assume a later-arriving width
  * change on a pinned axis will be caught the same way.
  *
- * Known limitation, stated rather than silently shipped: `McpUiHost` (`@jini-ai/ui/mcp-ui`) applies
- * its own `maxHeight` cap to the iframe wrapper's inline `height` style before this hook ever sees
- * the box, so a surface whose REAL content is taller than that cap reads as "clipped inside its own
- * iframe" without this wrapper's `scrollHeight` ever exceeding its `clientHeight` — the overflow is
- * real but happens one sandboxed frame away from where this hook measures. Catching that case would
- * need `McpUiHost` itself to expose whether it is currently capped (its reported vs. applied size),
- * which is a `@jini-ai/ui` change with its own rebuild step, not something this hook can see from
- * the outside. This hook reliably covers what it CAN see today: height growth up to that cap (the
- * only overflow axis this specific `McpUiHost`-backed caller can currently produce) plus whatever
- * either axis already looks like at first paint.
+ * That cap is also why measuring alone is not enough: a surface whose real content is taller than
+ * `maxHeight` is clipped inside its own sandboxed frame, so this wrapper's `scrollHeight` never
+ * exceeds its `clientHeight`. `McpUiHost` marks its wrapper `data-mcpui-capped` while that is so,
+ * and this hook counts the mark as overflow. A `MutationObserver` watches for it, because the mark
+ * can appear without the box changing size.
  */
 export interface UseOverflowDetectionResult<T extends HTMLElement> {
   /** Attach to the element whose rendered content should be checked for overflow. */
@@ -55,6 +50,7 @@ export interface UseOverflowDetectionResult<T extends HTMLElement> {
 const OVERFLOW_SLACK_PX = 1;
 
 function isElementOverflowing(el: HTMLElement): boolean {
+  if (el.querySelector("[data-mcpui-capped]")) return true;
   return el.scrollWidth > el.clientWidth + OVERFLOW_SLACK_PX || el.scrollHeight > el.clientHeight + OVERFLOW_SLACK_PX;
 }
 
@@ -69,10 +65,16 @@ export function useOverflowDetection<T extends HTMLElement = HTMLDivElement>(): 
   useEffect(() => {
     const el = containerRef.current;
     if (!el || typeof ResizeObserver !== "function") return undefined;
-    const observer = new ResizeObserver(() => setIsOverflowing(isElementOverflowing(el)));
+    const measure = () => setIsOverflowing(isElementOverflowing(el));
+    const observer = new ResizeObserver(measure);
     observer.observe(el);
-    setIsOverflowing(isElementOverflowing(el));
-    return () => observer.disconnect();
+    const marks = new MutationObserver(measure);
+    marks.observe(el, { subtree: true, childList: true, attributeFilter: ["data-mcpui-capped"] });
+    measure();
+    return () => {
+      observer.disconnect();
+      marks.disconnect();
+    };
   }, []);
 
   return { containerRef, isOverflowing };

@@ -131,6 +131,48 @@ describe('ToolExecutor.execute — confirmation gate', () => {
       summary: 'Moves the chosen draft into the archive.', facts: [{ label: 'Draft', value: 'draft' }] } }));
   });
 
+  it('keeps looked-up names on the owner card and binds execution to the original input', async () => {
+    const original = { target: { id: 'record' } };
+    const registered = tool('t', async ({ input }) => input, { requiresConfirmation: true });
+    const registry = registryWith({ ...registered, describeApproval: async ({ input, principalId }) => {
+      (input as typeof original).target.id = 'changed';
+      original.target.id = 'changed';
+      return { summary: 'Send to Sam', facts: [{ label: 'Owner', value: principalId }] };
+    } });
+    const shown = vi.fn<NonNullable<ExecutionDelegate['onConfirm']>>(request => {
+      const copy = structuredClone(request.input);
+      (request.input as typeof original).target.id = 'changed again';
+      expect(copy).toEqual({ target: { id: 'record' } });
+      return 'confirm';
+    });
+    const executor = createToolExecutor({ registry }, { delegate: { onConfirm: shown } });
+    const result = await executor.execute({ principal, run, toolId: 't', input: original });
+    expect(shown.mock.calls[0]?.[0].presentation).toMatchObject({
+      summary: 'Send to Sam', facts: [{ label: 'Owner', value: principal.id }],
+    });
+    expect(result.output).toEqual({ target: { id: 'record' } });
+    expect(JSON.stringify([result, executor.getAuditRecord({ executionId: result.executionId }), structuredClone(registry.list({}))])).not.toContain('Sam');
+  });
+
+  it.each(['failure', 'timeout'])('uses the existing formatter on lookup %s', async mode => {
+    vi.useFakeTimers();
+    const registry = registryWith({
+      ...tool('t', async () => 'done', { requiresConfirmation: true }),
+      summarizeApproval: () => ({ summary: 'Original wording' }),
+      describeApproval: async () => {
+        if (mode === 'failure') throw new Error('Private directory error');
+        return new Promise<never>(() => {});
+      },
+    });
+    const shown = vi.fn<NonNullable<ExecutionDelegate['onConfirm']>>(() => 'deny');
+    const executor = createToolExecutor({ registry }, { delegate: { onConfirm: shown } });
+    const pending = executor.execute({ principal, run, toolId: 't', input: {} });
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect((await pending).status).toBe('confirmation-denied');
+    expect(shown.mock.calls[0]?.[0].presentation?.summary).toBe('Original wording');
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('returns a generic failed result when onConfirm throws synchronously', async () => {
     const handler = vi.fn(async () => 'ran');
     const delegate: ExecutionDelegate = { onConfirm: () => { throw new Error('socket closed'); } };

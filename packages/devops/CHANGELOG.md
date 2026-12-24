@@ -1,3 +1,35 @@
+## 0.7.50
+
+- Report the total number of unique dropped references in static exports alongside the existing capped array.
+
+- DNS mail requirements no longer keep the previous mail provider's records after a provider change. Records added from the mail provider are now marked when saved; requirements you supplied yourself are kept. Entries saved by an earlier version carry no mark and are not removed automatically.
+
+- Offer server-side reuse of a saved publish credential when the host exposes it for a source control provider.
+
+- The downloadable static copy now reports a sign-in link as needing a server when the site is published under a base path.
+
+## 0.7.49
+
+- Show the provider message and a warning for a partial static publish.
+
+- A stored or typed name with an underscore, a capital or a dot (an email template field, a form answer key, a provider or plugin id) no longer crashes the screen that shows it. These names now pass through `agentHandleSegment` before becoming part of an agent handle. Names that were already valid keep the same handle.
+
+- Show consent warnings in the results of static publishing and export while preserving the successful outcome.
+
+- Keep the latest source-control credential label and provider when an update leaves those fields unchanged.
+
+## 0.7.48
+
+- Use the latest successful publish address for an origin when the publish history includes timestamps.
+
+- Update HTML parsing and serialization to parse5 8.1.1.
+
+- Render publishing history on browsers without URL.parse or Array.prototype.toSorted.
+
+- Show host-supplied publishing history, including loading and error states, with accepted requests labeled separately from reachable sites.
+
+- Saving a publish key again for another host it serves now updates the saved key instead of adding a second one, and a shared key seen through a read-only view no longer reports a failure after it has saved. Importing a site whose title ends in a period or space works. Switching deployment tabs asks before dropping an unsaved Dockerfile draft. The database copy card names each left-out reason with its own row count and shows the time zone. A form delivery whose shared connection is no longer permitted now says authorization is required and is not retried.
+
 ## 0.7.47
 
 - A media file is no longer left half written when a write fails, for example on a full disk, and replacing a file can no longer destroy the old one. Backups skip the temporary files used while writing.

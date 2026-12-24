@@ -3,18 +3,30 @@ import { Icon } from '../../../../react/components/Icon.js';
 import { PillButton } from '../../../../react/components/PillButton.js';
 import { DEFAULT_SCHEDULE_KINDS, DEFAULT_WEEKDAYS } from '../../constants.js';
 import { showsWeekdayGrid } from '../../rules.js';
-import { useRecurringSchedulePicker } from '../hooks/useRecurringSchedulePicker.js';
+import {
+  useRecurringSchedulePicker,
+  type UseRecurringSchedulePickerParams,
+  type UseRecurringSchedulePickerResult,
+} from '../hooks/useRecurringSchedulePicker.js';
 import { ScheduleFields } from './ScheduleFields.js';
 import { ScheduleKindTabs } from './ScheduleKindTabs.js';
 import { ScheduleSummary, translatedScheduleSummaryLabel } from './ScheduleSummary.js';
 import { WeekdayGrid } from './WeekdayGrid.js';
 import type { ScheduleKindOption, ScheduleValue, WeekdayOption } from '../../types.js';
 
+/** What the component needs from a hook. It never calls `close`, and offers no `once` or `cron` tab
+ *  to a hook without that kind's setter, so a host's own hook may leave all three out. */
+type OptionalHookMember = 'close' | 'setOnceAt' | 'setCronExpression';
+type PickerController = Omit<UseRecurringSchedulePickerResult, OptionalHookMember>
+  & Partial<Pick<UseRecurringSchedulePickerResult, OptionalHookMember>>;
+
 export interface RecurringSchedulePickerProps {
   value: ScheduleValue;
   onChange: (next: ScheduleValue) => void;
   /** Override the default Hourly/Daily/Weekdays/Weekly tab set. */
   kinds?: ScheduleKindOption[];
+  /** Offer Once and Cron alongside the default recurring choices. */
+  allowOnceAndCron?: boolean;
   /** Override the default Sunday-first weekday grid. */
   weekdays?: WeekdayOption[];
   /** Override the timezone `<select>` options. Defaults to every timezone
@@ -22,7 +34,7 @@ export interface RecurringSchedulePickerProps {
   timezones?: string[];
   disabled?: boolean;
   /** Custom hook override for dependency injection / testing. */
-  useRecurringSchedulePicker?: typeof useRecurringSchedulePicker;
+  useRecurringSchedulePicker?: (params: UseRecurringSchedulePickerParams) => PickerController;
   useTHook?: typeof useT;
 }
 
@@ -44,7 +56,8 @@ export interface RecurringSchedulePickerProps {
 export function RecurringSchedulePicker({
   value,
   onChange,
-  kinds = DEFAULT_SCHEDULE_KINDS,
+  kinds,
+  allowOnceAndCron = false,
   weekdays = DEFAULT_WEEKDAYS,
   timezones,
   disabled = false,
@@ -53,6 +66,7 @@ export function RecurringSchedulePicker({
 }: RecurringSchedulePickerProps) {
   const t = useTHook();
   const picker = useRecurringSchedulePickerHook({ value, onChange, timezones });
+  const offered = offeredScheduleKinds({ kinds, allowOnceAndCron, current: value.kind, picker });
 
   return (
     <div ref={picker.containerRef} className="jini-schedule-picker">
@@ -65,15 +79,39 @@ export function RecurringSchedulePicker({
         onClick={picker.toggleOpen}
         disabled={disabled}
       >
-        {picker.open ? <RecurringScheduleFields picker={picker} kinds={kinds} weekdays={weekdays} t={t} /> : null}
+        {picker.open ? <RecurringScheduleFields picker={picker} kinds={offered} weekdays={weekdays} t={t} /> : null}
       </PillButton>
     </div>
   );
 }
 
+type SpecialScheduleEditors = Pick<PickerController, 'setOnceAt' | 'setCronExpression'>;
+
+/** A hook without a kind's setter cannot edit it, so a tab for that kind would do nothing. */
+function lacksEditor(editors: SpecialScheduleEditors, kind: ScheduleValue['kind']): boolean {
+  if (kind === 'once') return !editors.setOnceAt;
+  return kind === 'cron' && !editors.setCronExpression;
+}
+
+function offeredScheduleKinds({ kinds, allowOnceAndCron, current, picker }: {
+  kinds: ScheduleKindOption[] | undefined; allowOnceAndCron: boolean; current: ScheduleValue['kind'];
+  picker: PickerController;
+}): ScheduleKindOption[] {
+  const configured = kinds ?? (allowOnceAndCron ? DEFAULT_SCHEDULE_KINDS
+    : DEFAULT_SCHEDULE_KINDS.filter(({ kind }) => kind !== 'once' && kind !== 'cron'));
+  const offered = configured.filter(({ kind }) => !lacksEditor(picker, kind));
+  // Existing special schedules must still have their own selected tab and editor.
+  if (current !== 'once' && current !== 'cron') return offered;
+  if (offered.some(({ kind }) => kind === current)) return offered;
+  // A hook that cannot edit the kind, and drafts another one, gets no dead tab; the summary still names it.
+  if (lacksEditor(picker, current) && picker.state.kind !== current) return offered;
+  const currentOption = DEFAULT_SCHEDULE_KINDS.find(({ kind }) => kind === current);
+  return currentOption ? [...offered, currentOption] : offered;
+}
+
 /** The configured field set commits through the same picker controller as the trigger. */
 function RecurringScheduleFields({ picker, kinds, weekdays, t }: {
-  picker: ReturnType<typeof useRecurringSchedulePicker>; kinds: ScheduleKindOption[];
+  picker: PickerController; kinds: ScheduleKindOption[];
   weekdays: WeekdayOption[]; t: ReturnType<typeof useT>;
 }) {
   return (

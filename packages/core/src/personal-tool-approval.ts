@@ -20,6 +20,8 @@ export interface PersonalToolCall {
   readonly serverName: string;
   readonly toolName: string;
   readonly input: Readonly<Record<string, unknown>>;
+  /** Set by the browser adapter when this call needs a fresh card. Null means the site is unknown. */
+  readonly browserOrigin?: string | null;
   readonly annotations?: PersonalToolAnnotations | undefined;
   readonly description?: string | undefined;
   readonly inputSchema?: Readonly<Record<string, unknown>> | undefined;
@@ -72,7 +74,12 @@ function checked(answer: PersonalToolDecision | undefined): PersonalToolDecision
  */
 export async function askPersonalToolApproval(
   { port, call, context }: { port: PersonalToolApprovalPort; call: PersonalToolCall; context: PersonalToolContext },
-  { timeoutMs = PERSONAL_TOOL_APPROVAL_TIMEOUT_MS }: { timeoutMs?: number } = {},
+  { timeoutMs = PERSONAL_TOOL_APPROVAL_TIMEOUT_MS, startTimer = setTimeout, stopTimer = clearTimeout }: {
+    timeoutMs?: number;
+    /** The timer pair that ends the wait; the platform's own by default. */
+    startTimer?: typeof setTimeout;
+    stopTimer?: typeof clearTimeout;
+  } = {},
 ): Promise<PersonalToolDecision> {
   const ended = 'Refused: the turn ended before the call was approved.';
   if (context.signal.aborted) return refused(ended);
@@ -82,14 +89,14 @@ export async function askPersonalToolApproval(
   const giveUp = (reason: string) => { settle(refused(reason)); withdrawal.abort(); };
   const onAbort = () => giveUp(ended);
   context.signal.addEventListener('abort', onAbort, { once: true });
-  const timer = setTimeout(() => giveUp('Refused: nobody answered the approval request in time.'), timeoutMs);
+  const timer = startTimer(() => giveUp('Refused: nobody answered the approval request in time.'), timeoutMs);
   try {
     const answer = Promise.resolve()
       .then(() => port.approve(call, { ...context, signal: withdrawal.signal }))
       .then(checked, () => refused('Refused: the approval request could not be shown.'));
     return await Promise.race([gaveUp, answer]);
   } finally {
-    clearTimeout(timer);
+    stopTimer(timer);
     context.signal.removeEventListener('abort', onAbort);
   }
 }

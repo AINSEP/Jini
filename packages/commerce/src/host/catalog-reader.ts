@@ -1,12 +1,9 @@
-import { formatErrorForLog } from "@jini-ai/core";
-
 import type { CommerceBindings } from "./binding.js";
 import type { CommerceParts } from "./parts.js";
-import type { CommerceCatalogReader, CommerceModuleOptional, CommerceReadiness } from "./types.js";
+import type { CommerceCatalogReader, CommerceReadiness } from "./types.js";
 
 export function createCommerceCatalogReader(
   { parts, bindings }: { parts: CommerceParts; bindings: CommerceBindings },
-  optional: Pick<CommerceModuleOptional, "redaction"> = {},
 ): CommerceCatalogReader {
   const available = async (readiness: CommerceReadiness | undefined): Promise<boolean> => {
     if (readiness) return readiness.active && readiness.ready;
@@ -20,7 +17,7 @@ export function createCommerceCatalogReader(
     try {
       return await available(readiness) ? await read() : empty;
     } catch (error) {
-      parts.warn(`The catalog is unavailable; the rest of the site remains online. Cause: ${formatErrorForLog({ error }, optional.redaction)}`);
+      parts.logger.warn({ message: "The catalog is unavailable; the rest of the site remains online." }, { error });
       return empty;
     }
   };

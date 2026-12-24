@@ -73,11 +73,21 @@ async function post(state: CheckoutState, path: string, body: object): Promise<C
     const response = await required.fetch(path, { method: "POST", headers: { "Content-Type": "application/json" },
       credentials: "same-origin", redirect: "error", body: JSON.stringify(body), signal: controller.signal });
     const payload = await response.json() as CheckoutResponse;
-    if (!response.ok) throw new CheckoutResponseError({ message: typeof payload.error === "string" ? payload.error : "The shop could not accept this checkout request. Please retry.",
-      missingOwnedOrder: response.status === 404 && payload.code === "COMMERCE_NOT_FOUND" });
+    if (!response.ok) throw new CheckoutResponseError(checkoutRefusal(payload, response.status));
     return payload;
   } finally { clearTimeout(timeout); }
 }
+function checkoutRefusal(payload: CheckoutResponse, status: number): { message: string; missingOwnedOrder: boolean } {
+  const { error } = payload;
+  const nested = error && typeof error === "object" && !Array.isArray(error) ? error as { message?: unknown; code?: unknown } : undefined;
+  const message = nested ? nested.message : error;
+  const code = nested ? nested.code : payload.code;
+  return {
+    message: typeof message === "string" ? message : "The shop could not accept this checkout request. Please retry.",
+    missingOwnedOrder: status === 404 && code === "COMMERCE_NOT_FOUND",
+  };
+}
+
 function navigate(state: CheckoutState, next: unknown): boolean {
   const { required, CheckoutResponseError } = state;
   const action = next as { kind?: string; url?: string } | null;
@@ -157,5 +167,5 @@ async function buy(state: CheckoutState): Promise<void> {
 }
 
 /** External-script payload; no inline script or provider code is needed in host templates. */
-export const COMMERCE_CHECKOUT_SCRIPT = `(()=>{${[bindCommerceCheckout, createCheckoutState, showOrder, restoreOrder, post, navigate, prepareOrder,
+export const COMMERCE_CHECKOUT_SCRIPT = `(()=>{${[bindCommerceCheckout, createCheckoutState, showOrder, restoreOrder, post, checkoutRefusal, navigate, prepareOrder,
   offerNewOrder, paymentRefusal, reportError, startNewOrder, finish, buy].map(helper => helper.toString()).join(";")};(${installCommerceCheckout.toString()})({document,fetch:window.fetch.bind(window),storage:window.sessionStorage,navigate:({url})=>window.location.assign(url)});})();`;

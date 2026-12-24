@@ -187,6 +187,22 @@ function injectionSelfTest(required: { root: string }): string[] {
   write('packages/ui/src/a.css', '.a { color: var(--unlisted-token); }');
   write('packages/ui/src/styles/variables.css', ':root { --jini-set: 1px; --jini-unset: var(--jini-missing); }');
   write('packages/ui/src/b.css', '.b { width: var(--jini-set); gap: var(--jini-unset); }');
+  write('packages/ui/src/custom.ts', `
+    const read = '--jini-read';
+    style.getPropertyValue(read);
+    const written = '--jini-written';
+    style.setProperty(written, 'red');
+    export const css = ':root { --jini-inline: red; }';
+  `);
+  write('packages/ui/src/custom.css', `
+    .example {
+      color: var(--jini-read);
+      width: var(--jini-set, var(--jini-unused));
+      background: var(--jini-written);
+      border-color: var(--jini-inline);
+      height: var(--jini-absent, var(--jini-needed));
+    }
+  `);
   // The ratchet: a stale allowance fails, and so does any allowance the trusted base did not have.
   write('scripts/injection-debt.json', { entries: [{ rule: 'L5-injected-edge', file: 'packages/daemon/src/gone.ts', spec: '@jini-ai/platform', kind: 'import', count: 1, lane: 'T' }] });
   const found = checkPackageLayers({ repoRoot: required.root }, { warn: () => undefined, debtBase: () => [] });
@@ -204,5 +220,9 @@ function injectionSelfTest(required: { root: string }): string[] {
   expect(!parsed, 'an unparsable file must fail closed, not report zero imports');
   expect(has('ui/src/a.css', 'L7-css-tokens'), 'an unlisted CSS token must fail L7');
   expect(has('ui/src/b.css', 'L8-css-undefined'), 'a variable with no value and no fallback must fail L8');
+  const undefinedCustom = found.filter(v => v.rule === 'L8-css-undefined' && v.file.endsWith('custom.css'));
+  expect(undefinedCustom.length === 2 && ['--jini-needed', '--jini-read'].every(name =>
+    undefinedCustom.some(v => v.reason.startsWith(`CSS reads ${name},`))),
+    'L8 must count writes and declarations, and report only the fallback branches that CSS reaches');
   return failures;
 }

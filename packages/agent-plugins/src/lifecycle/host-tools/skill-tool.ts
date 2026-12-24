@@ -524,10 +524,7 @@ export function createAgentPluginToolGate(
 ): AgentPluginToolGate {
   const { lifecycle, activations } = ctx.ports;
   const workspaceLayout = ctx.ports.layout.forWorkspace({ workspaceId: ctx.workspaceId });
-  const warn = (message: string, error?: unknown): void => {
-    const logger = ctx.ports.report ?? createConsoleLogger({ prefix: '[agent-plugins]' });
-    logger.warn({ message }, error === undefined ? {} : { error });
-  };
+  const logger = ctx.ports.report ?? createConsoleLogger({ prefix: '[agent-plugins]' });
   /** The second switch, asked only of a plugin the workspace has on. Denies on any fault. */
   async function isOnForScope(pluginId: string, context: AgentPluginScopeContext): Promise<boolean> {
     try {
@@ -535,7 +532,7 @@ export function createAgentPluginToolGate(
       const off = await readScopeOffPlugins({ activations, workspaceRoot: workspaceLayout.root, pluginScope });
       return !off.has(pluginId);
     } catch (error) {
-      warn('Tool call denied: the plugin scope could not be established.', error);
+      logger.warn({ message: 'Tool call denied: the plugin scope could not be established.' }, { error });
       return false;
     }
   }
@@ -547,7 +544,7 @@ export function createAgentPluginToolGate(
       if (activation.verdict === "undetermined") {
         // The error surface fail-CLOSED is supposed to lack: an operator whose activations file is
         // damaged gets a denial they can see the cause of, next to the daemon's own `denied` record.
-        warn('Tool call denied: activation could not be established.');
+        logger.warn({ message: 'Tool call denied: activation could not be established.' });
         return false;
       }
       if (activation.verdict !== "active") return false;

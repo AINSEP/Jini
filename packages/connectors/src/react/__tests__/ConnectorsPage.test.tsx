@@ -5,10 +5,21 @@ import { ConnectorError } from '../../core/errors.js';
 import { ConnectorCard } from '../ConnectorCard.js';
 import type { ConnectorServerFile } from '../../catalog/connector-file.js';
 import type { ConnectorFolderPort, ConnectorFolderRow, ConnectorListing, InstalledConnector } from '../../ports/index.js';
-import { connectorAuthCard, ConnectorsPage, settledConnectorCard } from '../ConnectorsPage.js';
+import { Dialog, Switch } from '@jini-ai/ui-kit/react';
+import { connectorAuthCard, ConnectorsPage as Page, settledConnectorCard, type ConnectorsPageProps } from '../ConnectorsPage.js';
 import { ConnectorUiProvider } from '../context.js';
+import { resolveInstalled } from '../card-resolution.js';
 import { defaultConnectorsTabs } from '../default-tabs.js';
 import { copy, fakeCatalog, fakeInstaller, listing } from './fixtures.js';
+
+// jsdom does not implement the dialog methods.
+// The kit's own Dialog opens without them, so no stand-in is needed.
+const kit = { Dialog, Switch };
+
+/** The page as a host mounts it, with the ui-kit parts it must supply. */
+function ConnectorsPage(props: ConnectorsPageProps) {
+  return <Page kit={kit} {...props} />;
+}
 
 afterEach(() => {
   cleanup();
@@ -97,6 +108,19 @@ describe('ConnectorsPage', () => {
     await waitFor(() => expect(input.value).toBe(''));
   });
 
+  it('keeps a replacement URL and hides the result for the previous input', async () => {
+    const pending = deferred<{ status: 'connected'; serverId: string }>();
+    page({ installer: fakeInstaller({ connect: () => pending.promise }) });
+    const input = screen.getByLabelText(copy.pasteUrlLabel) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: 'https://first.example/mcp' } });
+    fireEvent.submit(input.closest('form')!);
+    fireEvent.change(input, { target: { value: 'https://second.example/mcp' } });
+    await act(async () => pending.resolve({ status: 'connected', serverId: 'first' }));
+
+    expect(input.value).toBe('https://second.example/mcp');
+    expect(within(addDialog()).queryByText(copy.connectedStatus)).toBeNull();
+  });
+
   it('shows the invalid-URL copy for a typed URL refusal', async () => {
     const installer = fakeInstaller({
       connect: vi.fn(async () => {
@@ -136,6 +160,44 @@ describe('ConnectorsPage', () => {
     await screen.findByText(copy.connectedStatus);
     fireEvent.click(screen.getByRole('button', { name: copy.disconnectAction }));
     await waitFor(() => expect(installer.disconnect).toHaveBeenCalledWith('docs-server'));
+  });
+
+  it('looks up a saved connector that is not on the loaded page, once, so its sign-in is a button', async () => {
+    const saved = listing({ id: 'com.acme/mail', title: 'Mail', remoteUrl: 'https://mail.example/sse', auth: 'oauth' });
+    const catalog = fakeCatalog({ find: vi.fn(async () => saved) });
+    const installer = fakeInstaller({
+      list: async () => [
+        { id: 'mail-server', listingId: saved.id, title: 'Mail', transport: 'remote', url: 'https://mail.example/sse', auth: 'oauth', status: 'needs_auth' },
+      ],
+    });
+    render(<ConnectorsPage catalog={catalog} installer={installer} copy={copy} />);
+    // The row alone already offers a button, so wait for the lookup to land before using it.
+    await waitFor(() => expect(catalog.find).toHaveBeenCalled());
+    await act(async () => undefined);
+    fireEvent.click(screen.getByRole('button', { name: copy.needsAuthStatus }));
+    expect(installer.connect).toHaveBeenCalledWith({ listing: saved });
+    expect(catalog.find).toHaveBeenCalledTimes(1);
+    expect(catalog.find).toHaveBeenCalledWith({ id: saved.id });
+  });
+
+  it('signs in an old saved row from its own address without asking the catalog for it', async () => {
+    const catalog = fakeCatalog({ find: vi.fn(async () => undefined) });
+    const row: InstalledConnector = {
+      id: 'mail-1a2b', title: 'Mail', transport: 'remote', url: 'https://mail.example/sse', auth: 'oauth', status: 'needs_auth',
+    };
+    const installer = fakeInstaller({ list: async () => [row] });
+    render(<ConnectorsPage catalog={catalog} installer={installer} copy={copy} />);
+    fireEvent.click(await screen.findByRole('button', { name: copy.needsAuthStatus }));
+    expect(installer.connect).toHaveBeenCalledWith({ listing: expect.objectContaining({ remoteUrl: row.url, auth: 'oauth' }) });
+    expect(catalog.find).not.toHaveBeenCalled();
+  });
+
+  it('offers no sign-in from the row when two saved rows share its address', () => {
+    const row: InstalledConnector = {
+      id: 'mail-1a2b', title: 'Mail', transport: 'remote', url: 'https://mail.example/sse', auth: 'oauth', status: 'needs_auth',
+    };
+    const installer = { installed: [row, { ...row, id: 'mail-admin' }] } as unknown as Parameters<typeof resolveInstalled>[2];
+    expect(resolveInstalled(row, [], installer).resumable).toBe(false);
   });
 
   it('keeps a same-title connection at a different URL off the card', async () => {
@@ -217,6 +279,15 @@ describe('ConnectorsPage', () => {
     expect(screen.getByText(copy.errorState)).toBeDefined();
   });
 
+  it('takes the kit from the provider and names a missing one', () => {
+    const ports = { catalog: fakeCatalog(), installer: fakeInstaller(), copy };
+    render(<ConnectorUiProvider ports={{ ...ports, kit }}><Page /></ConnectorUiProvider>);
+    openAdd();
+    expect(addDialog()).toBeDefined();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(() => render(<Page {...ports} />)).toThrow(/pass kit/);
+  });
+
   it('names the missing copy', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     expect(() => render(<ConnectorsPage catalog={fakeCatalog()} installer={fakeInstaller()} />)).toThrow(/pass copy/);
@@ -284,14 +355,14 @@ function deferred<T>() {
 
 describe('workspace and action lifecycle', () => {
   const docs = listing();
-  const other = listing({ id: 'com.acme/other', title: 'Other' });
+  const other = listing({ id: 'com.acme/other', title: 'Other', remoteUrl: 'https://other.example/sse' });
   const catalog = fakeCatalog({ list: async () => ({ listings: [docs, other], nextCursor: null, dropped: 0, stale: false }) });
   const row: InstalledConnector = {
     id: docs.id, title: 'Docs', transport: 'remote', url: 'https://mcp.example/sse', auth: 'none', status: 'connected',
   };
 
   it.each([docs, other])('assigns disconnect only to the installed identity $id', async (item) => {
-    const installer = fakeInstaller({ list: async () => [{ ...row, id: item.id }] });
+    const installer = fakeInstaller({ list: async () => [{ ...row, id: item.id, url: item.remoteUrl! }] });
     page({ catalog, installer });
     const owner = await cardFor(item);
     const neighbor = await cardFor(item === docs ? other : docs);
@@ -335,8 +406,8 @@ describe('workspace and action lifecycle', () => {
   });
 
   it('clears workspace rows and sign-in links and ignores late results while the replacement loads', async () => {
-    const third = listing({ id: 'com.acme/third', title: 'Third' });
-    const fourth = listing({ id: 'com.acme/fourth', title: 'Fourth' });
+    const third = listing({ id: 'com.acme/third', title: 'Third', remoteUrl: 'https://third.example/sse' });
+    const fourth = listing({ id: 'com.acme/fourth', title: 'Fourth', remoteUrl: 'https://fourth.example/sse' });
     const workspaceCatalog = fakeCatalog({
       list: async () => ({ listings: [docs, other, third, fourth], nextCursor: null, dropped: 0, stale: false }),
     });
@@ -344,7 +415,7 @@ describe('workspace and action lifecycle', () => {
     const oldDisconnect = deferred<void>();
     const replacement = deferred<InstalledConnector[]>();
     const old = fakeInstaller({
-      list: async () => [row, { ...row, id: fourth.id, title: fourth.title }],
+      list: async () => [row, { ...row, id: fourth.id, title: fourth.title, url: fourth.remoteUrl! }],
       connect: vi.fn()
         .mockResolvedValueOnce({ status: 'needs_auth', serverId: other.id, authUrl: 'https://auth.example/settled' })
         .mockReturnValueOnce(oldConnect.promise),
@@ -382,9 +453,10 @@ describe('workspace and action lifecycle', () => {
     try {
       const list = vi.fn().mockResolvedValue([row]);
       const error = new Error('private failure');
+      const action = vi.fn().mockRejectedValueOnce(error).mockResolvedValue({ status: 'connected', serverId: row.id });
       const installer = fakeInstaller(operation === 'list'
         ? { list: list.mockRejectedValueOnce(error) }
-        : { list: operation === 'connect' ? async () => [] : list, [operation]: vi.fn().mockRejectedValue(error) });
+        : { list: operation === 'connect' ? async () => [] : list, [operation]: action });
       page({ installer });
       const card = await cardFor(docs);
       if (operation !== 'list') {
@@ -395,6 +467,8 @@ describe('workspace and action lifecycle', () => {
       expect(alert.textContent).not.toContain('private failure');
       fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
       await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+      if (operation === 'list') expect(list).toHaveBeenCalledTimes(2);
+      else expect(action.mock.calls).toEqual([action.mock.calls[0], action.mock.calls[0]]);
       expect(unhandled).not.toHaveBeenCalled();
     } finally {
       window.removeEventListener('unhandledrejection', unhandled);
@@ -434,6 +508,25 @@ describe('connector sign-in resume', () => {
     expect(link.getAttribute('href')).toBe('https://auth.example/resumed');
   });
 
+  it('offers to enable a disabled pasted connection before sign-in', async () => {
+    const endpoint = 'https://direct.example/mcp';
+    const saved: InstalledConnector = { id: 'direct', title: 'Direct', transport: 'remote', url: endpoint, auth: 'none', status: 'disabled' };
+    let row = saved;
+    const setEnabled = vi.fn(async () => { row = { ...saved, status: 'connected' }; });
+    const installer = fakeInstaller({ list: async () => [row], setEnabled,
+      connect: async () => ({ status: 'disabled', serverId: saved.id }) });
+    page({ installer });
+    const input = screen.getByLabelText(copy.pasteUrlLabel) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: endpoint } });
+    fireEvent.submit(input.closest('form')!);
+
+    expect(await within(addDialog()).findByText('Turned off')).toBeTruthy();
+    expect(within(addDialog()).queryByText(copy.needsAuthStatus)).toBeNull();
+    fireEvent.click(within(addDialog()).getByRole('switch', { name: 'Enabled' }));
+    await waitFor(() => expect(setEnabled).toHaveBeenCalledWith(saved.id, true));
+    expect(await within(addDialog()).findByText(copy.connectedStatus)).toBeTruthy();
+  });
+
   it('resumes and completes a pasted URL flow without a catalog card', async () => {
     const endpoint = 'https://direct.example/mcp';
     const catalog = fakeCatalog({ list: async () => ({ listings: [], nextCursor: null, dropped: 0, stale: false }) });
@@ -471,7 +564,7 @@ it('searches the registry from the add dialog, ranks curated first, and reads li
       return () => { notify = () => {}; };
     },
   };
-  const curated = [listing({ id: 'com.notion/mcp', name: 'com.notion/mcp', title: 'Notion', source: 'curated' })];
+  const curated = [listing({ id: 'com.notion/mcp', name: 'com.notion/mcp', title: 'Notion', source: 'curated', remoteUrl: 'https://notion.example/mcp' })];
   render(<ConnectorsPage catalog={fakeCatalog()} installer={fakeInstaller()} copy={copy} marketplace={{ registry, folder }} curated={curated} />);
   fireEvent.click(screen.getByRole('button', { name: 'Add connector' }));
   expect(screen.getAllByRole('searchbox')).toHaveLength(1);
@@ -491,7 +584,8 @@ it('searches the registry from the add dialog, ranks curated first, and reads li
 });
 
 it('previews a pasted URL and saves the server file through the host', async () => {
-  const save = vi.fn(async (_servers: readonly ConnectorServerFile[]) => {});
+  const write = deferred<void>();
+  const save = vi.fn((_servers: readonly ConnectorServerFile[]) => write.promise);
   render(<ConnectorsPage catalog={fakeCatalog()} installer={fakeInstaller()} copy={copy} saveConnectorFiles={save} />);
   fireEvent.click(screen.getByRole('button', { name: 'Add connector' }));
   fireEvent.change(screen.getByLabelText('MCP URL or JSON configuration'), { target: { value: 'https://example.com/mcp' } });
@@ -499,6 +593,9 @@ it('previews a pasted URL and saves the server file through the host', async () 
   expect(screen.getByText('example.com · https://example.com/mcp')).toBeTruthy();
   expect(save).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Save to your folder' }));
+  // The write is still running, so its result must stay visible.
+  expect(screen.getByRole('button', { name: 'Close' })).toHaveProperty('disabled', true);
+  await act(async () => write.resolve());
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(save).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({
     name: 'example.com/mcp',

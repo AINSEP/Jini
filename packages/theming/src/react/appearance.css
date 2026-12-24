@@ -18,7 +18,7 @@
 }
 
 .jini-appearance-tabs > [aria-selected="true"] {
-  font-weight: var(--weight-strong, 600);
+  font-weight: var(--jini-theming-weight-strong, 600);
 }
 
 .jini-appearance-card input[type="file"] {

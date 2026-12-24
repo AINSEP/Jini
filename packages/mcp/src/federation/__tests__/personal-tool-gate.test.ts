@@ -47,6 +47,18 @@ test("a payment asks every time and ignores a schedule's approval", async () => 
   assert.equal(preapproved.mock.calls.length, 0);
 });
 
+test("unreadable input asks every time and leaves the schedule approval unused", async () => {
+  const { port, specs } = harness();
+  const preapproved = vi.fn(() => true);
+  let input: Record<string, unknown> = { tool: "get_thing" };
+  for (let depth = 0; depth < 8; depth++) input = { next: input };
+  const unreadableCall = { ...call("execute_tool"), input };
+  await port.approve(unreadableCall, context({ preapproved }));
+  await port.approve(unreadableCall, context({ preapproved }));
+  assert.deepEqual(specs.map(spec => spec.alternatives), [undefined, undefined]);
+  assert.equal(preapproved.mock.calls.length, 0);
+});
+
 test("a schedule's approval skips the card and is not used up by a read", async () => {
   const { port, specs } = harness();
   const preapproved = vi.fn(() => true);
@@ -64,4 +76,13 @@ test("a failing or silent port refuses with the reason", async () => {
     call: call("send_message"), context: context() }, { timeoutMs: 1 });
   assert.deepEqual(silent, { approved: false, reason: "Refused: nobody answered the approval request in time." });
   assert.equal(signal?.aborted, true);
+});
+
+test("a browser card names the site and cannot be remembered across turns", async () => {
+  const { port, specs } = harness();
+  const action = { ...call("computer"), browserOrigin: "https://one.test" };
+  await port.approve(action, context());
+  await port.approve(action, context({ turnId: "next" }));
+  assert.deepEqual(specs.map(spec => spec.alternatives), [undefined, undefined]);
+  assert.match(specs[0]!.details[0]!.value, /one\.test/);
 });

@@ -51,3 +51,26 @@ describe('cartesianChartProps', () => {
     expect(props).toMatchObject({ xAxisLabel: 'X', yAxisLabel: 'Y' });
   });
 });
+
+it('projects text dates and missing values to the category and point data', () => {
+  const props = cartesianChartProps({
+    kind: 'line', categoryKey: 'day', series: [{ key: 'cost' }, { key: 'refund' }],
+    data: [{ day: '2026-02-03', cost: -12.5 }], format: { locale: 'en-US' },
+    columns: {
+      day: { meaning: { kind: 'date' } },
+      cost: { meaning: { kind: 'currency', code: 'USD' } },
+      refund: { meaning: { kind: 'currency', code: 'USD' }, missing: 'gap' },
+    },
+  });
+  expect(props.data).toEqual([{ day: 'Feb 3, 2026', cost: -12.5, refund: null }]);
+});
+
+it('plots percent series declared on different scales on one scale', () => {
+  const props = cartesianChartProps({
+    kind: 'bar', categoryKey: 'month', series: [{ key: 'part' }, { key: 'share' }],
+    data: [{ month: 'Jan', part: 0.5, share: 50 }],
+    columns: { part: { meaning: { kind: 'percent', scale: 'fraction' } }, share: { meaning: { kind: 'percent', scale: 'whole' } } },
+  });
+  expect(props.data).toEqual([{ month: 'Jan', part: 0.5, share: 0.5 }]);
+  expect(props.columnSpec?.columns?.share?.meaning).toEqual({ kind: 'percent', scale: 'fraction' });
+});

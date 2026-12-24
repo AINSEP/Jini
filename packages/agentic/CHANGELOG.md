@@ -1,3 +1,43 @@
+## 0.7.50
+
+- `resolvePageNavigation` no longer adds the screen path's own query string (such as `?tab=`) to an entity route on a different path. It is still kept when the entity opens on the screen's own path, and when opening the screen itself. A host that relied on the old behaviour must return those values from its entity lookup's `query` (and list them in `allowedQueryParams`).
+
+- Allow chart columns to declare date, currency, percent, or plain number meanings and how missing data is drawn. These meanings format axes, tooltips, and table values consistently.
+
+## 0.7.49
+
+- Allow the visitor assistant to set published checkboxes, radio buttons and switches with the same confirmation as a text field edit.
+
+- Register saved-chart tools when a host omits optional search and replacement capabilities.
+
+- Allow participating chart stores to replace data at the current revision and search words across chart titles and metadata.
+
+- Let hosts accept additional skill notice files and report selected metadata and requested tools during installation.
+
+- A visitor page tool now refuses a published element when clicking it would also activate a control around it, such as the checkbox an enclosing label belongs to.
+
+- A visitor `page.click` now refuses checkboxes, radios and switches, including through their labels, and names `page.set_checked`, which asks for confirmation. Drivers without a publication are unchanged.
+
+- A visitor `page.set_checked` now refuses to select a radio when doing so would clear a checked radio that the page did not publish for filling.
+
+## 0.7.48
+
+- Route one-shot render receipts separately from interactive surface answers.
+
+- Sanitize and shorten table fallback details and keep only short renderer error codes.
+
+- A rendered visual is reported as drawn only when the renderer says so. Silence is no longer success.
+
+  - The one-shot render tool now returns `renderStatus`: `drawn` or `table` (both `rendered: true`), `failed` (`rendered: false`), or `unconfirmed` as `{ delivered: true, renderStatus: 'unconfirmed' }` with no `rendered` field. The `confirmation` field is gone.
+  - A surface asks for a receipt with `surfaceProperties.renderReceipt`; `A2uiSurfaceCard` answers with the reserved action `jini.surfaceMounted`. Surface content may not use that name.
+
+  What hosts must change:
+
+  - Branch on `renderStatus` instead of `!rendered`, which is also true for `unconfirmed`.
+  - Bind `ChartDrawReportContext.Provider` (`@jini-ai/ui/charts/react`) as `surfaces.interactiveUi.DrawReportProvider` for `@jini-ai/chat`. Without it, a surface with registry components such as charts stays `unconfirmed`, because the card cannot tell a drawn chart from its data table.
+  - Deliver the `jini.surfaceMounted` action to the actions route. Never turn it into a chat message.
+  - A custom surface renderer stays `unconfirmed` until it sends the receipt (`buildRenderReceiptMessage`).
+
 ## 0.7.47
 
 - The one-shot render tool's result now says that a visual was sent but not confirmed as drawn, so a reply does not claim a chart the user may only see as a table.

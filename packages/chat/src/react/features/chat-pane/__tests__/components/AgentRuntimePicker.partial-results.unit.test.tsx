@@ -12,7 +12,10 @@ const codex = { id: 'codex', name: 'Codex', available: true };
 it('shows no empty state while the list is still loading', async () => {
   const user = userEvent.setup();
   renderWithChatSurfaces(<AgentRuntimePicker agents={[]} scanning value={{ agentId: '' }} onChange={vi.fn()} />);
-  await user.click(screen.getByRole('button', { name: 'Choose agent' }));
+  const trigger = screen.getByRole('button', { name: 'Choose agent' });
+  expect(trigger).toHaveAttribute('aria-busy', 'true');
+  expect(trigger.querySelector('.jini-runtime-loading')).not.toBeNull();
+  await user.click(trigger);
   expect(screen.queryByText('No available code agents')).not.toBeInTheDocument();
   expect(screen.getByText('Scanning PATH…')).toBeInTheDocument();
 });

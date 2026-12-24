@@ -20,14 +20,18 @@ type Confirmation = { confirmGate: ReturnType<typeof createExecutionConfirmGate>
 
 /** Ask the person, unless they approved this exact call together with the schedule that is running it. */
 async function confirmCall({ call, confirmGate, appendEvent }: Confirmation & { call: AdmittedCall },
-  request: () => Parameters<Confirmation['confirmGate']>[0]['request']): Promise<ToolExecutionResult | undefined> {
-  const { executionId, run, descriptor, input, controller } = call;
+  request: () => Parameters<Confirmation['confirmGate']>[0]['request'],
+  { descriptionInput = call.input }: { descriptionInput?: unknown } = {},
+): Promise<ToolExecutionResult | undefined> {
+  const { executionId, run, descriptor, input, controller, describeApproval } = call;
   // A cancelled call must reach the gate, which records the cancellation and starts nothing.
   if (!controller.signal.aborted && approvedWithSchedule({ executionId, run, toolId: descriptor.id, input })) {
     appendEvent(executionId, 'confirmed', 'approved with the schedule');
     return undefined;
   }
-  return confirmGate({ controller, request: request() });
+  // The trusted describer looks up normalized values before presentation redaction.
+  const description = describeApproval ? { description: { describe: describeApproval, input: descriptionInput } } : {};
+  return confirmGate({ controller, request: request(), ...description });
 }
 
 async function confirmAndRun(
@@ -44,7 +48,7 @@ async function confirmAndRun(
     const declined = await confirmCall({ call, confirmGate, appendEvent }, () => ({
       executionId, principal, run, tool: descriptor,
       presentation: describeToolApproval({ descriptor, input, format: call.summarizeApproval }),
-      input: call.summarizeApproval === undefined ? input : structuredClone(input),
+      input: call.summarizeApproval || call.describeApproval ? structuredClone(input) : input,
     }));
     if (declined) {
       cleanupCancellation();
@@ -112,10 +116,11 @@ async function confirmCommand({ call, commandInvocation, commandScope, confirmGa
   const binding = await commandInvocation.stage(key, canonicalCommandInput(input));
   // Recovery of a committed result bypasses the confirmation UI and the command handler.
   if (!('action' in binding)) return completedCommand(binding, executionId, appendEvent);
+  const normalized: unknown = JSON.parse(binding.inputJson);
   const declined = await confirmCall({ call, confirmGate, appendEvent }, () => ({
-    executionId, principal, run, tool: descriptor, ...commandApproval(binding),
+    executionId, principal, run, tool: descriptor, ...commandApproval(binding, normalized),
     expiresInMs: Math.max(0, binding.expiresAtMs - commandInvocation.nowMs()),
-  }));
+  }), { descriptionInput: normalized });
   // Preserve the terminal human decision across executor instances.
   if (declined) {
     await commandInvocation.retire(key, retirement(declined));
@@ -199,7 +204,7 @@ function prepareAdmittedInput({ admitted, executionId, appendEvent, validateComm
     appendEvent(executionId, 'failed', failure.error);
     return { failure };
   }
-  if (admitted.summarizeApproval && needsConfirmation({ descriptor, requireConfirmation })) {
+  if ((admitted.summarizeApproval || admitted.describeApproval) && needsConfirmation({ descriptor, requireConfirmation })) {
     // The rendered formatter output and the approved effect must describe the same arguments.
     return { input: structuredClone(input) };
   }
@@ -290,7 +295,7 @@ export function createExecutionExecute({ commandInvocation, registry, openAudit,
       return prepared.failure;
     }
     const call: AdmittedCall = { executionId, controller, principal, run, toolId, input: prepared.input, descriptor: admitted.descriptor, handler: admitted.handler,
-        summarizeApproval: admitted.summarizeApproval, quote: admitted.quote, normalizationNotes: admitted.normalizationNotes, invocationRegistry, operationId };
+        summarizeApproval: admitted.summarizeApproval, describeApproval: admitted.describeApproval, quote: admitted.quote, normalizationNotes: admitted.normalizationNotes, invocationRegistry, operationId };
     return dispatchAdmitted({
       call, commandInvocation, commandScope, confirmGate, appendEvent, cleanupCancellation, failureResult, runHandler,
     }, { requireConfirmation, emitSurface });

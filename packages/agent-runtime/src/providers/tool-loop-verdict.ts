@@ -1,3 +1,4 @@
+import type { TurnEndReason } from './turn-end-guard.js';
 import type { ProviderToolCall } from './tool-turn-types.js';
 /**
  * @file The stop decision every provider's tool loop makes once a request settles, shared so the
@@ -29,7 +30,9 @@ export function toolLoopVerdict<R extends string>(
 }
 
 /** Providers supply their own tool-request signal; only nonempty requests spend tool turns. */
-export function providerToolLoopExitReason({ requestsTools, toolCallCount, toolTurns, maxToolTurns }: { requestsTools: boolean; toolCallCount: number; toolTurns: number; maxToolTurns: number }, _options = {}): 'stop' | 'max_tool_turns' | null {
+export function providerToolLoopExitReason({ requestsTools, toolCallCount, toolTurns, maxToolTurns }: { requestsTools: boolean; toolCallCount: number; toolTurns: number; maxToolTurns: number }, { finishReason }: { finishReason?: string | null } = {}): Extract<TurnEndReason, 'stop' | 'max_tool_turns' | 'output_limit'> | null {
+  // A budget stop wins over any parsed tool arguments: they may have been cut off.
+  if (finishReason === 'length' || finishReason?.toLowerCase() === 'max_tokens') return 'output_limit';
   if (!requestsTools || toolCallCount === 0) return 'stop';
   return toolTurns >= maxToolTurns ? 'max_tool_turns' : null;
 }

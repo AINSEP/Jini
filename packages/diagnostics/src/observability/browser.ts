@@ -91,7 +91,8 @@ function createBrowserDelivery(path: string, send: typeof fetch) {
     // Bound retained bytes as well as event count. Never split partially redacted events.
     const bytes = encoder.encode(json).byteLength;
     if (bytes + 2 > browserObservabilityBatchBytes) { dropped++; return false; }
-    // Full: the newest events describe what is happening now, so the oldest one goes.
+    // Drop the oldest, not the newest event when capacity is exhausted, preserving queued events in order:
+    // the newest ones describe what is happening now.
     if (queue.length >= queueCapacity) { queue.shift(); dropped++; }
     queue.push({ json, bytes });
     schedule();
@@ -139,6 +140,29 @@ function browserError({ error, context }: ErrorReport, secrets: readonly string[
       attributes: redactOperationAttributes({ attributes: context.attributes ?? {} }, { exactSecrets }),
       ...(context.level ? { level: context.level } : {}),
     },
+  };
+}
+
+/** A finished agent run. Only the known options and usage counts are copied, so nothing else crosses the wire. */
+function agentEvent({ runId, options, status, usage, timing, label, failure }: {
+  runId: string; options: { [Key in keyof AgentRunTrackingOptions]?: AgentRunTrackingOptions[Key] | undefined }; status: AgentRunTrackingOutcome['status'];
+  usage: AgentRunTrackingOutcome['usage'] | undefined; timing: BrowserTiming; label: (text: string) => string; failure: { error?: string };
+}): BrowserObservabilityEvent {
+  const { traceparent, conversationId, agentName } = options;
+  return {
+    type: 'agent', input: { runId: label(runId) }, timing,
+    options: {
+      ...(traceparent === undefined ? {} : { traceparent: label(traceparent) }),
+      ...(conversationId === undefined ? {} : { conversationId: label(conversationId) }),
+      ...(agentName === undefined ? {} : { agentName: label(agentName) }),
+    },
+    outcome: { status, ...(usage === undefined ? {} : {
+      usage: {
+        ...(usage.inputTokens === undefined ? {} : { inputTokens: usage.inputTokens }),
+        ...(usage.outputTokens === undefined ? {} : { outputTokens: usage.outputTokens }),
+        ...(usage.costUsd === undefined ? {} : { costUsd: usage.costUsd }),
+      },
+    }), ...failure },
   };
 }
 
@@ -214,21 +238,7 @@ export function createBrowserObservabilityPort(
     return {
       run,
       end: ({ status, usage, error }) => {
-        enqueue({
-          type: 'agent', input: { runId: label(runId) }, timing: elapsed(),
-          options: {
-            ...(traceparent === undefined ? {} : { traceparent: label(traceparent) }),
-            ...(conversationId === undefined ? {} : { conversationId: label(conversationId) }),
-            ...(agentName === undefined ? {} : { agentName: label(agentName) }),
-          },
-          outcome: { status, ...(usage === undefined ? {} : {
-            usage: {
-              ...(usage.inputTokens === undefined ? {} : { inputTokens: usage.inputTokens }),
-              ...(usage.outputTokens === undefined ? {} : { outputTokens: usage.outputTokens }),
-              ...(usage.costUsd === undefined ? {} : { costUsd: usage.costUsd }),
-            },
-          }), ...errorOutcome(error) },
-        });
+        enqueue(agentEvent({ runId, options: { traceparent, conversationId, agentName }, status, usage, timing: elapsed(), label, failure: errorOutcome(error) }));
       },
     };
   };

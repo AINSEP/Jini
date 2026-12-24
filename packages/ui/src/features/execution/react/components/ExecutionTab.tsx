@@ -9,9 +9,12 @@ import {
   nextConfigForAgentModel,
   nextConfigForAgentReasoning,
   nextConfigForAgentSelect,
+  presetRequiresApiKey,
+  resolveSelectedPreset,
   selectedAgentModel,
 } from '../../rules.js';
 import type { useExecutionTab } from '../hooks/useExecutionTab.js';
+import type { ExecutionCredentialController, ExecutionCredentialView } from '../hooks/use-execution-credential.hooks.js';
 import { useByokPane, useExecutionTabView } from './ExecutionTab.hooks.js';
 import { ByokProviderForm } from './ByokProviderForm.js';
 import { LocalCliAgentList } from './LocalCliAgentList.js';
@@ -39,6 +42,9 @@ export interface ExecutionTabProps {
    *  the operator these are the CLIs "on this machine". */
   localCliScopeLabel?: string;
   ariaLabel?: string;
+  /** The host's own name for the bring-your-own-key tab, already translated. Defaults to "API key";
+   *  the key field's label inside the tab is unaffected. */
+  byokTabLabel?: string;
   /**
    * Pass-throughs to the internal `ByokProviderForm`'s identically-named props — see that
    * component's own doc comments for the full contract (write-only credential display, the
@@ -70,9 +76,12 @@ export interface ExecutionTabProps {
    * and deliberately NOT a trigger of its own. A host flips it to `true` when its stored key is
    * re-pointed at the selected endpoint, and probing on that flip alone would send the key there
    * without the operator asking. Turning it `false` only resets discovery to idle and discards any
-   * response still in flight, which sends nothing.
+   * response still in flight, which sends nothing. Forward `credentialRead` to resume a probe held
+   * for the initial credential lookup.
    */
   canDiscoverModels?: boolean;
+  /** Optional view from the admin credential hook. Its initial read can release a held discovery. */
+  credentialRead?: ExecutionCredentialController<ExecutionCredentialView>['credentialRead'];
   /** Pass-through to `useExecutionTab`'s `describeProbeError` — see that option's doc. Words a failed
    *  model discovery and a failed Test connection. */
   describeProbeError?: (error: unknown) => string;
@@ -85,6 +94,18 @@ export interface ExecutionTabProps {
   agentHandle?: string;
   useTHook?: typeof useT;
   useExecutionTabViewHook?: typeof useExecutionTabView;
+}
+
+function modelDiscoveryAllowed({ config, presets, hostCanDiscoverModels, credentialRead }: {
+  config: ExecutionConfig; presets: readonly ProviderPreset[]; hostCanDiscoverModels: boolean;
+  credentialRead: ExecutionTabProps['credentialRead'];
+}): boolean {
+  // A host that forwards no read state keeps its own flag as the whole rule.
+  if (!credentialRead) return hostCanDiscoverModels;
+  if (credentialRead.status === 'pending') return false;
+  // An explicitly keyless provider can discover after an empty credential read.
+  if (credentialRead.missingKey && presetRequiresApiKey({ preset: resolveSelectedPreset({ presets, config: config.byok }) })) return false;
+  return hostCanDiscoverModels;
 }
 
 /**
@@ -109,23 +130,23 @@ export function ExecutionTab({
   renderAgentIcon,
   localCliScopeLabel,
   ariaLabel,
+  byokTabLabel,
   apiKeyFooter,
   formFooter,
   apiKeyStoredExternally,
   apiKeyPlaceholder,
-  canDiscoverModels = true,
+  canDiscoverModels: hostCanDiscoverModels = true,
+  credentialRead,
   describeProbeError,
   agentHandle,
   useTHook = useT,
   useExecutionTabViewHook = useExecutionTabView,
 }: ExecutionTabProps) {
   const t = useTHook();
-  const { tab, selectedPreset, setMode, commitBaseUrl, isBaseUrlApproved } = useExecutionTabViewHook({ config, onConfigChange, port, presets, canDiscoverModels, describeProbeError });
+  const canDiscoverModels = modelDiscoveryAllowed({ config, presets, hostCanDiscoverModels, credentialRead });
+  const { tab, selectedPreset, setMode, commitBaseUrl, isBaseUrlApproved } = useExecutionTabViewHook({ config, onConfigChange, port, presets, canDiscoverModels, describeProbeError, credentialReadSettled: credentialRead?.status === 'settled' });
 
-  const modes: ReadonlyArray<{ id: ExecutionMode; title: string; meta: string }> = [
-    { id: 'local-cli', title: t('Local CLI'), meta: t('Run an agent installed on this machine') },
-    { id: 'byok', title: t('API key'), meta: t('Use your own API credentials') },
-  ];
+  const modes = executionModes({ t }, { localCliScopeLabel, byokTabLabel });
 
   return (
     <div className="jini-settings-execution" aria-label={ariaLabel ?? t('Execution mode')}>
@@ -163,6 +184,16 @@ export function ExecutionTab({
       )}
     </div>
   );
+}
+
+/** The two segments' wording: the host's where it gave some, this package's otherwise. */
+function executionModes({ t }: { t: ReturnType<typeof useT> }, { localCliScopeLabel, byokTabLabel }: {
+  localCliScopeLabel?: string | undefined; byokTabLabel?: string | undefined;
+} = {}): ReadonlyArray<{ id: ExecutionMode; title: string; meta: string }> {
+  return [
+    { id: 'local-cli', title: t('Local CLI'), meta: localCliScopeLabel ?? t('Runs a code-agent CLI detected by the host.') },
+    { id: 'byok', title: byokTabLabel ?? t('API key'), meta: t('Use your own API credentials') },
+  ];
 }
 
 /** The Local CLI ↔ API key segmented control. Local CLI is disabled, with the host's reason as its

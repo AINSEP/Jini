@@ -15,6 +15,10 @@ export interface ConnectorListing {
   readonly name: string;
   /** Namespace before the first `/` (the URL host for a URL listing). */
   readonly publisher: string;
+  /** Display copy only. Verification always uses the namespace. */
+  readonly publisherName?: string | undefined;
+  /** Optional HTTPS artwork for the card. */
+  readonly iconUrl?: string | undefined;
   /** Short human title, e.g. `docs` for `acme/docs`. */
   readonly title: string;
   readonly description: string;
@@ -65,6 +69,7 @@ export interface ConnectorScope {
 /**
  * The host-bound installation port: connect a listing or URL, list what is stored, disconnect one.
  * The trailing scope is passed only when the host gives one; an installer may ignore it.
+ * Connecting a listing whose address is already stored resumes that connection, not a second one.
  */
 export interface ConnectorInstaller {
   connect(request: { readonly listing: ConnectorListing } | { readonly url: string }, scope?: ConnectorScope): Promise<ConnectResult>;
@@ -129,6 +134,7 @@ export interface ConnectorsCopy {
   readonly noneAddedState?: string;
   /** Label of the on/off switch on an added connector. */
   readonly enabledLabel?: string;
+  readonly disabledStatus?: string;
   readonly closeAction?: string;
   readonly configInputLabel?: string;
   readonly previewAction?: string;

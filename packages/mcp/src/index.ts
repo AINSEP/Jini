@@ -6,7 +6,7 @@
  * daemon I/O and auth propagation are documented at their respective owners below.
  */
 
-export { mailboxTools } from './server/mailbox.js';
+export { mailboxTools } from './server/mailbox-tools.js';
 export { startMcpHttpToolServer, createMcpHttpToolServerRuntime, MCP_HTTP_SESSION_MODE_SUPPORTED } from './server/http-tool-server.adapter.js';
 export type { McpHttpToolServerHandle } from './server/http-tool-server.adapter.js';
 export { buildToolIndex, handleToolCall, daemonCallOptions, errorResult, okResult, requireString, toolsToList, projectMcpRegistration } from './server/tool-protocol.js';

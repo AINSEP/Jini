@@ -58,7 +58,7 @@ export class InMemoryNewsletterCampaignRepo implements NewsletterCampaignRepoPor
   async list(required: { workspaceId: string }, optional: { limit?: number; cursor?: string | null } = {}): Promise<ListPage<CampaignRecord>> {
     const limit = Math.min(optional.limit ?? DEFAULT_LIST_LIMIT, DEFAULT_LIST_LIMIT);
     return pageFromArray({ rows: this.campaigns.filter(c => c.workspaceId === required.workspaceId),
-      limit, cursor: optional.cursor ?? null, positionOf: campaign => [campaign.id], shape: ['string'] });
+      limit, cursor: optional.cursor ?? null, positionOf: campaign => [campaign.id], shape: ['string'] }, { list: 'newsletter-campaigns' });
   }
 
   async saveCampaignRow(campaign: CampaignRecord): Promise<void> {
@@ -67,6 +67,16 @@ export class InMemoryNewsletterCampaignRepo implements NewsletterCampaignRepoPor
     const existing = idx >= 0 ? this.campaigns[idx] : undefined;
     if (existing) this.campaigns[idx] = { ...campaign, counters: existing.counters };
     else this.campaigns.push(campaign);
+  }
+
+  async finishSendingCampaign({ workspaceId, id, updatedAt }: { workspaceId: string; id: string; updatedAt: string }): Promise<CampaignRecord | null> {
+    const index = this.campaigns.findIndex((row) => row.workspaceId === workspaceId && row.id === id);
+    const current = this.campaigns[index];
+    if (current?.status !== "sending") return null;
+    // The read and write share one synchronous turn, even if the pending-delivery count yielded.
+    const finished: CampaignRecord = { ...current, status: "sent", updatedAt };
+    this.campaigns[index] = finished;
+    return finished;
   }
 
   async appendRevision(revision: CampaignRevision): Promise<void> {
@@ -80,6 +90,7 @@ export class InMemoryNewsletterCampaignRepo implements NewsletterCampaignRepoPor
   }
 
   async transaction<T>({ fn }: { fn: () => Promise<T> }, _optional: Record<string, never> = {}): Promise<T> {
+    // Individual writes are synchronous; this wrapper provides no isolation across awaits.
     // In-process, single-threaded: mutations are already atomic — no-op, mirrors
     // `InMemorySettingsRepo.transaction`. A forced mid-transaction failure test (AC-08) therefore
     // proves the SQLite adapter's real transaction, not this one — see `repo.contract.test.ts`.
@@ -164,7 +175,7 @@ export class InMemoryNewsletterSubscriptionRepo implements NewsletterSubscriptio
   }, optional: { limit?: number; cursor?: string | null } = {}): Promise<ListPage<SubscriptionRow>> {
     const limit = Math.min(optional.limit ?? DEFAULT_LIST_LIMIT, DEFAULT_LIST_LIMIT);
     return pageFromArray({ rows: this.rows.filter(r => r.workspaceId === required.workspaceId && r.listId === required.listId).map(row => ({ ...row })),
-      limit, cursor: optional.cursor ?? null, positionOf: row => [row.id], shape: ['string'] });
+      limit, cursor: optional.cursor ?? null, positionOf: row => [row.id], shape: ['string'] }, { list: `newsletter-subscriptions:${required.listId}` });
   }
 
   async listSubscribed(required: { workspaceId: string; listId: string }): Promise<SubscriptionRow[]> {

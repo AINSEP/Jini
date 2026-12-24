@@ -52,3 +52,16 @@ export function resolveFrameHeight(
   const { reported } = input;
   return autoResize && reported !== undefined ? Math.min(Math.max(reported, 1), maxHeight) : initialHeight;
 }
+
+/**
+ * Whether the frame is shorter than the View asked for: it is following the reported height and
+ * `maxHeight` cut it, so part of the View is only reachable by scrolling inside the frame.
+ */
+export function isFrameHeightCapped(
+  input: { readonly reported: number | undefined },
+  options: { readonly autoResize?: boolean; readonly maxHeight?: number | undefined } = {},
+): boolean {
+  const { autoResize = true, maxHeight = DEFAULT_MAX_HEIGHT } = options;
+  const { reported } = input;
+  return autoResize && reported !== undefined && reported > maxHeight;
+}

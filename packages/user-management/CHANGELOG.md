@@ -1,3 +1,37 @@
+## 0.7.50
+
+- The mail page and template editor are styled again. `@jini-ai/user-management/react/mail/email.css` now covers the `email-*` classes those views render, so hosts that mount them should import it. In `@jini-ai/admin`'s `screens/email/email.css`, the flat-panel, field-width, error and disabled-button rules no longer depend on a wrapper class that was never rendered, and rules for classes the screen does not render are gone.
+
+- A two-step sign-in attempt whose saved secret cannot be read now counts toward the attempt limit, like any other failed attempt.
+
+- Attaching a key that would pass the per-site limit is now refused, so a site can no longer reach a state where none of its keys can be listed. The `list` failure passed to `attachedPolicy.report` now carries its `error`.
+
+- Carry attribution from trusted write channels into post and taxonomy history, member removal, and content events. Older writes with no attribution stay unknown.
+
+## 0.7.49
+
+- Report attached key read failures separately from missing grants, and retain safe credential storage errors and their causes.
+
+- Explain when a saved authenticator cannot be read and point the person to a recovery code or passkey.
+
+- When purging a user, keep a frozen access policy and its permissions if another access key still references it.
+
+- A stored or typed name with an underscore, a capital or a dot (an email template field, a form answer key, a provider or plugin id) no longer crashes the screen that shows it. These names now pass through `agentHandleSegment` before becoming part of an agent handle. Names that were already valid keep the same handle.
+
+## 0.7.48
+
+- Tag new pagination cursors for the list that issued them and reject cursors tagged for another list. Existing untagged cursors can still resume pagination during an upgrade.
+
+- Storage, Database and Email screens now match the other admin screens. Storage has a section label and description, even spacing between cards and plain lists. "Plan migration" and "Use this provider" look like buttons. The mail views have a stylesheet: import `@jini-ai/user-management/react/mail/email.css` once.
+
+- Show the password length rule when creating a user and use the server minimum in the form.
+
+- Keep email and username drafts open and explain how to reload when someone else has changed the user.
+
+- Preserve a confirmed campaign pause while the in-memory send pipeline checks for remaining deliveries.
+
+- Purging a user now removes the frozen permission snapshot policies that belonged to that user's API keys. The Members screen can load members past the first page with "Load more". Finishing a newsletter send no longer overwrites a pause, and deprecating, reactivating or tombstoning a content type now reports a version conflict when another edit committed first.
+
 ## 0.7.47
 
 - Members can be created and re-enabled: admin routes `memberCreateRoute` and `memberEnableRoute`, the `enableMember` write, and the `members_enable` agent tool.

@@ -1,14 +1,13 @@
-import type { Request, Response } from "express";
+import type { Express, Request, Response } from "express";
 
-import type { serveStorefrontProducts } from "@jini-ai/cms/public-http/routes/site/products";
-import type { RateLimiter } from "@jini-ai/core/contracts/server";
+import type { JsonRouteSpec, RateLimiter } from "@jini-ai/core/contracts/server";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 
-type ProductPage<TTheme extends object, TVisitor> = Parameters<typeof serveStorefrontProducts<TTheme, TVisitor>>[0];
+import type { CommerceProductServing, CommerceProductsRequest } from "./product-pages.js";
 
 /** The host's own page sender and theme for the product grid and detail pages. */
 export type CommerceProductPages<TTheme extends object, TVisitor> =
-  Pick<ProductPage<TTheme, TVisitor>, "context" | "renderSite" | "perVisitor" | "send" | "reportFault" | "sendFault"> & {
+  Pick<CommerceProductsRequest<TTheme, TVisitor>, "context" | "renderSite" | "perVisitor" | "send" | "reportFault" | "sendFault"> & {
     faultHtml(required: { errorId: string }, optional: { message: string }): string;
   };
 
@@ -18,11 +17,21 @@ export interface CommerceFailures {
   report(required: { error: unknown; operation: string }): { errorId: string };
 }
 
+/** Mounts one JSON route on the app; `mountJsonRoute` from `@jini-ai/http-kit`. */
+export type CommerceJsonRouteMount = <Input, Output, Deps>(required: {
+  app: Express;
+  spec: Pick<JsonRouteSpec<Input, Output, Deps>, "method" | "path" | "parse" | "handle" | "successStatus">;
+  depsForRequest: (facts: { req: Request; res: Response }) => Deps;
+}) => void;
+
 /**
  * What the buyer and product routes take from the host's web server. The host mounts its webhook
  * route before its JSON body parser and the storefront after it, ahead of any catch-all page route.
  */
 export interface CommerceStorefrontWeb<TTheme extends object = object, TVisitor = unknown> {
+  mountJsonRoute: CommerceJsonRouteMount;
+  /** The product page functions of the host's site renderer. */
+  productServing: CommerceProductServing;
   /** The signed-in member's id, or null for a visitor. */
   member(req: Request): Promise<string | null>;
   /** Facts only the host can trust behind its proxy. */

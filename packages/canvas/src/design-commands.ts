@@ -3,7 +3,7 @@ import type { CanvasBoardItem, CanvasScreen, CanvasSnapshot } from './contracts.
 import type { CanvasSignal, CanvasTurn, DesignCanvasDependencies } from './ports.js';
 import { arrangeBoard } from './commands/board.js';
 import { assertRevision, readBoard } from './commands/export.js';
-import { choice, fieldError, id, invalid, number, only, record, rejectInput, revision, string, type Input } from './commands/input.js';
+import { choice, fieldError, id, number, only, record, rejectInput, revision, string, type Input } from './commands/input.js';
 import { assertHostHtmlPatch, screenById } from './commands/screen.js';
 import { asScreen, planAddScreen, planDuplicateScreen, planRemoveScreen, planUpdateScreen, position, prepareDuplicateScreen, reserveCanvasId } from './commands/screen-plans.js';
 
@@ -60,7 +60,6 @@ function addSketch({ board, input, ids }: MutationContext): Change {
   if (marks.length >= 250) fieldError('items', 'at most 250 sketch marks', 'This board already has 250 marks.');
   const kind = choice(input, 'kind', ['note', 'arrow', 'box']);
   const text = input.text === undefined ? undefined : string(input, 'text');
-  if (text !== undefined && Array.from(text).length > 240) invalid('Sketch text is limited to 240 characters.');
   const x = number(input, 'x', position), y = number(input, 'y', position);
   const value: SketchMark = { id: reserveCanvasId(board, ids.newId()), kind, x, y, width: 160, height: 96, ...(text === undefined ? {} : { text }) };
   return { board: { ...board, items: [...board.items, value] }, value };

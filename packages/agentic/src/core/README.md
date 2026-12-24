@@ -55,6 +55,8 @@ observed twice.
 
 For `page.navigate`, pass the same port to `resolvePageNavigation({ screen, input }, options)`
 and return the resolver's result from your host's `navigate` callback after committing the route.
+An entity route carries the query from the input and the lookup. The screen path's own query is added
+only when the entity opens on that same path.
 The lookup can return the canonical `entityId` when the requested ID is an alias.
 The resolver defers observation and the executor calls it after DOM settling and any scroll to a
 published control. An entity result always reports a selection outcome. Neither a route match nor
@@ -98,8 +100,8 @@ A DOM host can inject `reorder` to handle list moves. A list may instead adverti
 `data-agent-keyboard-reorder="alt-arrow"`: its focusable rows must handle and cancel
 `Alt+ArrowUp` or `Alt+ArrowDown`, moving one position per accepted key. The DOM driver uses
 pointer and HTML drag events when neither mechanism is available. A visitor publication can
-read its published text and clear reviewed fill targets with confirmation. It does not enable
-hover handlers, drag, checked-state writes, or capture.
+read published text and modify reviewed fill controls, including checkboxes, radios and switches.
+Visitors confirm each form change. Hover, drag and capture remain available to trusted drivers.
 
 For a trusted desktop renderer, `createRendererPagePort({ root, pages }, { navigation })` from
 `@jini-ai/agentic/dom` composes the same DOM driver and guarded page port. See the

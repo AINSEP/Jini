@@ -149,6 +149,7 @@ describe("createTransport", () => {
     [{ status: "failed", message: "run failed" }, "run failed"],
     [{ reason: "cancelled" }, "chat error"],
     [{ status: "canceled" }, "chat error"],
+    [{ reason: "error" }, "chat error"],
   ])("reports an unsuccessful terminal frame before finishing: %j", async (end, message) => {
     fetchPort = async () => streamResponse([sseFrame("end", end), sseFrame("text", { delta: "late" })]);
     const calls: string[] = [];
@@ -417,8 +418,11 @@ describe("createTransport", () => {
       assert.equal(doneCount(), 1);
     });
 
-    it("reports onError with the server's parsed error body when the response is not ok", async () => {
-      fetchPort = (async () => new Response(JSON.stringify({ error: "rate limited" }), { status: 429 })) as typeof fetch;
+    it.each([
+      { error: "rate limited" },
+      { error: { code: "RATE_LIMITED", message: "rate limited" } },
+    ])("reports the server refusal when the response is not ok for %j", async body => {
+      fetchPort = (async () => new Response(JSON.stringify(body), { status: 429 })) as typeof fetch;
 
       const { handlers, errors, doneCount, donePromise } = makeHandlers();
       await transport.startRun(baseInput([userMessage("hi")]), handlers);
@@ -427,6 +431,19 @@ describe("createTransport", () => {
       assert.equal(errors.length, 1);
       assert.equal(errors[0]?.message, "rate limited");
       assert.equal(doneCount(), 1, "a non-ok response still finishes the run");
+    });
+
+    it.each([
+      { code: "RATE_LIMITED", message: "rate limited", errorId: "incident-1" },
+      { error: { code: "RATE_LIMITED", message: "rate limited", details: { errorId: "incident-1" } } },
+    ])("reports a refusal with its error id for %j", async body => {
+      fetchPort = (async () => new Response(JSON.stringify(body), { status: 429 })) as typeof fetch;
+
+      const { handlers, errors, donePromise } = makeHandlers();
+      await transport.startRun(baseInput([userMessage("hi")]), handlers);
+      await donePromise;
+
+      assert.deepEqual(errors.map(error => error.message), ["rate limited (error incident-1)"]);
     });
 
     it("falls back to a status-coded message when a non-ok response body is not JSON", async () => {

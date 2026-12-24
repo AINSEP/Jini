@@ -6,6 +6,7 @@ import type { AdminFormDefinition, AdminFormField } from '../../models.js';
 import { agentHandle } from '@jini-ai/core/agent-handles';
 import { FormEditorActions, FormEditorModeSwitch } from "./FormEditorFieldsBodyParts.js";
 export interface FormEditorFieldsBodyProps {
+  inTrash?: boolean | undefined;
   providers?: readonly FormProviderDescription[] | undefined;
   providersError?: string | null | undefined;
   provider?: AdminFormProviderSelection;
@@ -19,6 +20,8 @@ export interface FormEditorFieldsBodyProps {
   existingFieldIds: string[];
   onFieldsChange: (fields: AdminFormField[]) => void;
   form: AdminFormDefinition | null;
+  /** The server's reason per refused field (`name`, `slug`) from the last save. */
+  fieldErrors?: Readonly<Record<string, string>> | undefined;
   saving: boolean;
   onStatusToggle: () => void;
   onSave: () => void;
@@ -34,12 +37,20 @@ export interface FormEditorFieldsBodyProps {
   useFormFieldsBodyViewHook?: typeof useFormFieldsBodyView;
 }
 
+function invalidProps({ field, errors }: { field: string; errors: Readonly<Record<string, string>> }) {
+  return errors[field] ? { "aria-invalid": true, "aria-describedby": `form-${field}-error` } : {};
+}
+
+function FieldError({ field, errors }: { field: string; errors: Readonly<Record<string, string>> }) {
+  return errors[field] ? <p id={`form-${field}-error`} className="notice error">{errors[field]}</p> : null;
+}
+
 /** Edit the existing form body and explicit collection destination without crossing their state boundaries.
  * @complexity O(f) render time/space for fields; event callbacks perform no direct I/O.
  * Provider settings come from the shared runtime description; no vendor choices live in this view. */
 export function FormEditorFieldsBody({ useFormFieldsBodyViewHook = useFormFieldsBodyView, ...props }: FormEditorFieldsBodyProps) {
   const handlers = useFormFieldsBodyViewHook(props);
-  const { name, slug, isNew, t } = props;
+  const { name, slug, isNew, t, fieldErrors = {} } = props;
 
   return (
     <>
@@ -53,8 +64,10 @@ export function FormEditorFieldsBody({ useFormFieldsBodyViewHook = useFormFields
               id="form-name"
               value={name}
               onChange={handlers.onName}
+              {...invalidProps({ field: "name", errors: fieldErrors })}
               {...agentHandle({ handle: "form-editor-name" }, { role: "field", label: "This form's display name" })}
             />
+            <FieldError field="name" errors={fieldErrors} />
           </div>
           <div className="field">
             <label className="field-label" htmlFor="form-slug">
@@ -65,11 +78,13 @@ export function FormEditorFieldsBody({ useFormFieldsBodyViewHook = useFormFields
               value={slug}
               disabled={!isNew}
               onChange={handlers.onSlug}
+              {...invalidProps({ field: "slug", errors: fieldErrors })}
               {...agentHandle({ handle: "form-editor-slug" }, {
                 role: "field",
                 label: "This form's URL slug — only editable while creating a new form",
               })}
             />
+            <FieldError field="slug" errors={fieldErrors} />
           </div>
         </div>
       </div>

@@ -130,6 +130,23 @@ describe("useSpaceHoldToTalk", () => {
     expect(onRelease).not.toHaveBeenCalled();
   });
 
+  it("cancels an engaged hold when IME composition starts", () => {
+    const { anchor, textarea } = mountComposerLikeDom();
+    const onEngage = vi.fn();
+    const onRelease = vi.fn();
+    const onCancel = vi.fn();
+    renderGesture({ anchor, onEngage, onRelease, onCancel });
+
+    pressSpace(textarea);
+    act(() => vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS));
+    expect(onEngage).toHaveBeenCalledTimes(1);
+    textarea.dispatchEvent(new CompositionEvent("compositionstart"));
+    releaseSpace(textarea);
+
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onRelease).not.toHaveBeenCalled();
+  });
+
   it("binds only to the textarea chosen by the host resolver", () => {
     const { anchor, textarea } = mountComposerLikeDom();
     const target = document.createElement("textarea");

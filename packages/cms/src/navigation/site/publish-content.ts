@@ -120,7 +120,9 @@ export const contributeMenusPublish = (required: { createRepoPublishHandler: typ
       }
       const record = menuRecordFromState({ id, workspaceId, state, now: clockNowIso({ clock: deps.clock }) });
       const importDeps = { clock: deps.clock, idGen: deps.idGen, repo: ports.repo, bindingRepo: ports.bindingRepo, outbox: deps.outbox };
-      await importMenuEntity({ deps: importDeps, input: { workspaceId, record, ...(expectedVersion === undefined ? {} : { expectedVersion }) } });
+      const { menu } = await importMenuEntity({ deps: importDeps, input: { workspaceId, record, ...(expectedVersion === undefined ? {} : { expectedVersion }) } });
+      // The import validates and balances markup before storing it, which can change the hash.
+      return { storedRow: menu };
     },
     errors: { blocked: [MenuValidationError], conflict: [MenuConflictError, MenuNotFoundError] },
     extend: ({ deps }) => menuReferenceMethods(deps, required),

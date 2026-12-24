@@ -1,54 +1,17 @@
 import { lstat, readdir, readlink, realpath } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 
-export type DeleteTargetKind = 'file' | 'dir' | 'symlink' | 'missing';
-export interface ResolvedDeleteTarget {
-  readonly requestedPath: string;
-  readonly realPath: string;
-  readonly linkTarget?: string;
-  readonly exists: boolean;
-  readonly kind: DeleteTargetKind;
-  readonly sizeOrEntryCount?: number;
-  readonly fingerprint?: string;
-  readonly source: { kind: 'mcp'; tool: string } | { kind: 'shell'; command: string } | { kind: 'native'; tool: string };
-}
-export type DeleteApprovalProposal =
-  | {
-      readonly mode: 'targets';
-      readonly targets: readonly ResolvedDeleteTarget[];
-      /** Whole-call mode only: each original delete call with the paths it named. */
-      readonly calls?: readonly DeleteProposalCall[];
-    }
-  | { readonly mode: 'raw-command'; readonly command: string; readonly cwd: string; readonly reason: string };
-export interface DeleteProposalCall {
-  readonly name: string;
-  readonly input: unknown;
-  readonly paths: readonly string[];
-}
-export interface DeleteApprovalDecision {
-  readonly approved: boolean;
-  /** Optional canonical ancestor of an approved provider target, for this turn only. */
-  readonly allowDirectoryForTurn?: string;
-  readonly reason?: string;
-  /** The card timed out with no answer. Refuses the delete whatever `approved` says; a `reason` of
-   * exactly `'expired'` (the engine's approval answer) means the same. */
-  readonly expired?: boolean;
-}
-export interface DeleteContext {
-  readonly turnId: string;
-  readonly workspaceRoot: string;
-  readonly signal: AbortSignal;
-}
-export interface DeleteApprovalPort {
-  requestApproval(proposal: DeleteApprovalProposal, ctx: DeleteContext): Promise<DeleteApprovalDecision>;
-  validatePath?(realPath: string, workspaceRoot: string): Promise<{ ok: true } | { ok: false; path: string; code: string; reason: string }>;
-}
+import type { DeleteApprovalDecision, DeleteApprovalProposal, DeleteApprovalPort, DeleteContext, ResolvedDeleteTarget } from '@jini-ai/core/contracts/agents/live-chat-session';
+export type { DeleteTargetKind, ResolvedDeleteTarget, DeleteApprovalProposal, DeleteProposalCall, DeleteApprovalDecision, DeleteContext, DeleteApprovalPort } from '@jini-ai/core/contracts/agents/live-chat-session';
+
 export interface DeleteRequest {
   readonly requestedPath: string;
   readonly source: ResolvedDeleteTarget['source'];
 }
 export interface DeleteScope extends DeleteContext {
   readonly port: DeleteApprovalPort;
+  /** Live native calls can propose external paths. Other executors retain workspace confinement. */
+  readonly allowExternalTargets?: boolean;
 }
 export class DeleteApprovalError extends Error {
   constructor(readonly code: 'INVALID_PATH' | 'DENIED' | 'EXPIRED' | 'CANCELLED' | 'CHANGED', readonly path: string, reason: string) {
@@ -62,10 +25,10 @@ function checkActive(signal: AbortSignal) {
 
 function assertApproved(answer: DeleteApprovalDecision | undefined) {
   // Only an explicit boolean grant authorizes work across the host boundary.
-  if (answer?.approved === true && answer.expired !== true) return;
   if (answer?.expired === true || answer?.reason === 'expired') {
     throw new DeleteApprovalError('EXPIRED', '', 'The approval card expired before anyone answered. Ask again.');
   }
+  if (answer?.approved === true) return;
   throw new DeleteApprovalError('DENIED', '', answer?.reason ?? 'Approval denied');
 }
 
@@ -85,6 +48,7 @@ export async function askDeleteApproval(proposal: DeleteApprovalProposal, scope:
     })]);
     checkActive(signal);
     assertApproved(answer);
+    return answer;
   } catch (error) {
     checkActive(signal);
     if (error instanceof DeleteApprovalError) throw error;
@@ -99,16 +63,21 @@ export function withinWorkspace(root: string, path: string) {
   return !isAbsolute(child) && child !== '..' && !child.startsWith('..' + sep);
 }
 
-async function canonicalPath(requestedPath: string, root: string) {
+async function canonicalPath(requestedPath: string, root: string, external = false) {
   // Normalizing .. before resolving a symlink can select a different victim.
-  if (!requestedPath || requestedPath.endsWith(sep) || requestedPath.split(sep).includes('..') || basename(requestedPath) === '.') {
+  if (!external && requestedPath.split(sep).includes('..')) throw new Error('Ambiguous path');
+  if (!requestedPath || requestedPath.endsWith(sep) || ['.', '..'].includes(basename(requestedPath))) {
     throw new Error('Ambiguous path');
   }
-  const parent = dirname(isAbsolute(requestedPath) ? requestedPath : join(root, requestedPath));
+  const parent = dirname(isAbsolute(requestedPath) ? requestedPath : root + sep + requestedPath);
   const path = join(await realpath(parent), basename(requestedPath));
   // A grant may never remove its own workspace or traverse a parent link outside it.
-  if (path === root || !withinWorkspace(root, path)) throw new Error('Outside workspace');
+  checkBoundary(path, root, external);
   return path;
+}
+
+function checkBoundary(path: string, root: string, external: boolean) {
+  if (path === root || (!external && !withinWorkspace(root, path))) throw new Error('Outside workspace');
 }
 
 async function snapshot(path: string) {
@@ -139,7 +108,7 @@ export async function resolveDeleteTarget(request: DeleteRequest, scope: DeleteS
   checkActive(scope.signal);
   try {
     const root = await realpath(scope.workspaceRoot);
-    const path = await canonicalPath(request.requestedPath, root);
+    const path = await canonicalPath(request.requestedPath, root, scope.allowExternalTargets);
     const validation = await scope.port.validatePath?.(path, root);
     if (scope.port.validatePath && validation?.ok !== true) throw new Error(validation?.reason ?? 'Validation failed');
     return await describe(request, path);
@@ -158,7 +127,7 @@ export async function readDeleteRevision(target: ResolvedDeleteTarget): Promise<
 export async function assertDeleteFresh(target: ResolvedDeleteTarget, scope: DeleteScope) {
   try {
     // Also re-resolve the original spelling so a retargeted ancestor cannot reuse approval.
-    const path = await canonicalPath(target.requestedPath, await realpath(scope.workspaceRoot));
+    const path = await canonicalPath(target.requestedPath, await realpath(scope.workspaceRoot), scope.allowExternalTargets);
     if (path !== target.realPath || await readDeleteRevision(target) !== (target.fingerprint ?? 'missing')) {
       throw new Error('Revision mismatch');
     }

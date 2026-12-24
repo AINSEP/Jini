@@ -154,6 +154,20 @@ test('installed state and the revision follow switches and removals without walk
   });
 });
 
+test('the revision moves when a plugin is switched off and on again for one scope', async () => {
+  await withCountedPlugins(['alpha'], async h => {
+    const { workspaceRoot } = h;
+    const switchForScope = (enabled: boolean) =>
+      h.api.setScopeAgentPluginEnabled({ workspaceRoot, pluginScope: 'notes', pluginId: 'alpha', enabled, actor: 'test' });
+    const first = await h.api.readAgentPluginsRevision({ workspaceRoot });
+    await switchForScope(false);
+    const off = await h.api.readAgentPluginsRevision({ workspaceRoot });
+    expect(off).not.toBe(first);
+    await switchForScope(true);
+    expect(await h.api.readAgentPluginsRevision({ workspaceRoot })).not.toBe(off);
+  });
+});
+
 test('one plugin, names alone and enabled-only reads open no more packages than asked for', async () => {
   await withCountedPlugins(['alpha', 'beta'], async h => {
     const workspaceRoot = h.workspaceRoot;

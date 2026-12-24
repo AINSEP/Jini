@@ -119,7 +119,7 @@ export {
   type A2uiRenderReport,
 } from './surface-properties.js';
 
-export { evaluateNumericFormula, numericFormulaFunction, type NumericExpression } from './numeric-formula.js';
+export { evaluateNumericFormula, numericCurrencyFunction, numericFormulaFunction, type NumericExpression } from './numeric-formula.js';
 export { snapshotSurface } from './snapshot.js';
 export { writeNumericBinding } from './numeric-binding.js';
 

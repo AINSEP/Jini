@@ -37,7 +37,7 @@ function ChoiceControl({ field, id, value, onChange, t, controlAttrs, usePluginP
         {field.allowCustom ? <option value={CUSTOM}>{t("Custom…")}</option> : null}
       </select>
       {custom ? (
-        <input type="url" className="provider-settings-custom" autoComplete="off" spellCheck={false} value={value} placeholder="https://"
+        <input type="url" className="jini-admin-provider-settings-custom" autoComplete="off" spellCheck={false} value={value} placeholder="https://"
           aria-label={interpolate({ template: t("Custom {label}"), vars: { label: field.label } })} onChange={(event) => onChange(event.target.value)} />
       ) : null}
     </>
@@ -65,10 +65,10 @@ function FieldControl({ field, id, value, onChange, t, controlAttrs, SecretInput
 export function ProviderSettingField({ field, id, value, onChange, handle, pluginName, t, SecretInputComponent }: ProviderSettingFieldProps) {
   const hintId = `${id}-hint`;
   return (
-    <div className="field provider-settings-field">
+    <div className="field jini-admin-provider-settings-field">
       <label className="field-label" htmlFor={id}>
         {field.label}
-        {field.required ? <span className="provider-settings-required" aria-hidden="true"> *</span> : null}
+        {field.required ? <span className="jini-admin-provider-settings-required" aria-hidden="true"> *</span> : null}
       </label>
       <FieldControl field={field} id={id} value={value} onChange={onChange} t={t} controlAttrs={controlAttrsOf({ field, hintId, handle, pluginName })}
         SecretInputComponent={SecretInputComponent} />

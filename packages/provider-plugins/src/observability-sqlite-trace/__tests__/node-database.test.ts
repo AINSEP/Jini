@@ -4,7 +4,10 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, it, vi } from 'vitest';
 import * as traceLoader from '../load.js';
+import { createLaunchRecorder } from '../launch.js';
 import { enableTraceWal } from '../node-database.js';
+import { migrate } from '../schema.js';
+import { createSqliteObservabilityProvider, createSqliteTraceProvider } from '../index.js';
 
 it('keeps the WAL setup failure when closing also fails', async () => {
   const wal = new Error('cannot set WAL mode');
@@ -86,6 +89,90 @@ it.each(['DELETE', 'WAL'])('defers schema validation to the provider in %s mode 
       original.close();
     }
   } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it('builds the lookup index inline for a new file and off thread for an existing populated file', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'trace-index-'));
+  const db = traceLoader.openSqliteTraceDatabase({ path: join(root, 'trace.sqlite') });
+  try {
+    const buildIndex = vi.spyOn(db, 'buildIndex');
+    const lookup = { sql: 'EXPLAIN QUERY PLAN SELECT span_id FROM spans WHERE trace_id = ?', params: ['trace'] };
+    await migrate({ db });
+    expect(buildIndex).not.toHaveBeenCalled();
+    expect(db.query(lookup)).toEqual([expect.objectContaining({ detail: expect.stringContaining('USING INDEX spans_by_trace_id') })]);
+
+    db.exec({ sql: 'DROP INDEX spans_by_trace_id' });
+    db.run({ sql: `INSERT INTO spans (app, scenario, "commit", span_id, trace_id, kind, name, started_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, params: ['a', 's', 'c', 'span', 'trace', 'operation', 'sample', 1] });
+    await migrate({ db });
+    expect(buildIndex).toHaveBeenCalledTimes(1);
+    // SQLite refreshes the connection's schema after the external DDL on a real statement.
+    expect(db.query({ sql: 'SELECT span_id FROM spans WHERE trace_id = ?', params: ['trace'] })).toEqual([{ span_id: 'span' }]);
+    expect(db.query(lookup)).toEqual([expect.objectContaining({ detail: expect.stringContaining('USING INDEX spans_by_trace_id') })]);
+    await migrate({ db });
+    expect(buildIndex).toHaveBeenCalledTimes(1);
+  } finally {
+    db.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it('keeps the trace database usable when the optional index worker fails', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'trace-index-'));
+  const db = traceLoader.openSqliteTraceDatabase({ path: join(root, 'trace.sqlite') });
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    await db.buildIndex!({ sql: 'CREATE INDEX optional_idx ON missing_table (trace_id)' });
+    expect(warn).toHaveBeenCalledExactlyOnceWith('Could not build the optional SQLite trace index.');
+    expect(db.query({ sql: 'SELECT 1 AS ready' })).toEqual([{ ready: 1 }]);
+  } finally {
+    warn.mockRestore();
+    db.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it('validates factory launch options and shares a launch until both providers close', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'trace-launch-'));
+  const path = join(root, 'trace.sqlite');
+  const open = traceLoader.openSqliteTraceDatabase;
+  const settings = { path, app: 'test', scenario: 'launch', commit: 'test' };
+  for (const factory of [createSqliteTraceProvider, createSqliteObservabilityProvider]) {
+    expect(() => factory(settings, { open, launch: { appVersion: 1 } })).toThrow(/launch.appVersion/);
+    expect(() => factory(settings, { open, launch: { windowsRoot: 'relative' } })).toThrow(/launch.windowsRoot/);
+  }
+  const options = { open, launch: { appVersion: '2.1.0' } };
+  const ai = createSqliteTraceProvider(settings, options);
+  const observability = createSqliteObservabilityProvider(settings, options);
+  let reader: DatabaseSync | undefined;
+  try {
+    // Dispose is queued behind each store's opening write.
+    await ai.dispose({});
+    reader = new DatabaseSync(path, { readOnly: true });
+    const launches = reader.prepare('SELECT app_version, stopped_at, active_connections FROM launches');
+    await vi.waitFor(() => expect(launches.all()).toEqual([{ app_version: '2.1.0', stopped_at: null, active_connections: 1 }]));
+    await observability.dispose({});
+    expect(launches.all()).toEqual([{ app_version: '2.1.0', stopped_at: expect.any(Number), active_connections: 0 }]);
+  } finally {
+    reader?.close();
+    await Promise.all([ai.dispose({}), observability.dispose({})]);
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it('rolls back launch row stamps when the launch record cannot be stored', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'trace-launch-'));
+  const db = traceLoader.openSqliteTraceDatabase({ path: join(root, 'trace.sqlite') });
+  try {
+    await migrate({ db });
+    const recorder = createLaunchRecorder({ tags: { app: 'test', scenario: 'launch', commit: 'test' } });
+    vi.spyOn(db, 'run').mockImplementationOnce(() => { throw new Error('Launch write failed'); });
+    await expect(recorder.attach(db)).rejects.toThrow('Launch write failed');
+    expect(await db.query({ sql: "SELECT name FROM sqlite_temp_schema WHERE type = 'trigger'" })).toEqual([]);
+  } finally {
+    db.close();
     await rm(root, { recursive: true, force: true });
   }
 });

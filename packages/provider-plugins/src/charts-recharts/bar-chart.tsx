@@ -4,13 +4,13 @@ import { createChartConfig, niceYAxis, resolveSeries, type CartesianChartProps }
 import { CategoryXAxis, valueAxisSpec } from './axes.js';
 import { ChartContainer, ChartTooltipContent } from './chart.js';
 
-export function BarChart({ data, categoryKey, valueKey, series, color, label, title: suppliedTitle, description = `Bar chart with ${data.length} categories. Use arrow keys to explore values.`, xAxisLabel, yAxisLabel, format }: CartesianChartProps) {
+export function BarChart({ data, categoryKey, valueKey, series, color, label, title: suppliedTitle, description = `Bar chart with ${data.length} categories. Use arrow keys to explore values.`, xAxisLabel, yAxisLabel, format, columnSpec }: CartesianChartProps) {
   const title = suppliedTitle ?? `${valueKey} by ${categoryKey}`;
   const plotted = resolveSeries({ series, valueKey, label, color });
   const config = createChartConfig({ series: plotted });
-  const valueAxis = valueAxisSpec({ nice: niceYAxis({ data, valueKeys: plotted.map((entry) => entry.key) }), format, title: yAxisLabel });
+  const valueAxis = valueAxisSpec({ nice: niceYAxis({ data, valueKeys: plotted.map((entry) => entry.key) }), format, title: yAxisLabel, columnSpec });
   return (
-    <ChartContainer config={config} title={title} titleVisible={suppliedTitle !== undefined} description={description} format={format}>
+    <ChartContainer config={config} title={title} titleVisible={suppliedTitle !== undefined} description={description} format={format} columnSpec={columnSpec}>
       <RechartsBarChart data={data as Record<string, unknown>[]} accessibilityLayer title={title} desc={description} margin={{ top: 16, right: 12, bottom: 8, left: 0 }} barCategoryGap="24%">
         <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID_STROKE} strokeOpacity={0.6} vertical={false} />
         <CategoryXAxis categoryKey={categoryKey} labels={data.map((row) => String(row[categoryKey] ?? ''))} title={xAxisLabel} valueAxisWidth={valueAxis.width} />

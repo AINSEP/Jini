@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { FetchQueryAdapter } from "@jini-ai/core/fetch";
 
 import type { KitChatPaneProps } from "../../../../react/kit-chat-component-types.js";
@@ -12,7 +12,7 @@ export interface ChatDisplayPreferences {
   showThinking: boolean;
 }
 
-/** Whether two preference sets say the same thing. */
+/** Whether two preference sets say the same thing (lets a host hook drop its optimistic copy). */
 export function sameChatDisplay({ a, b }: { a: ChatDisplayPreferences; b: ChatDisplayPreferences }): boolean {
   return a.toolCalls === b.toolCalls && a.showUsageLine === b.showUsageLine && a.showThinking === b.showThinking;
 }
@@ -40,9 +40,9 @@ export interface SavedPreferenceStore<T> {
 
 /**
  * The optimistic-then-stored flow behind the dock's saved choices. A change shows at once and is
- * saved. Once every save has succeeded, the first read begun after that replaces the optimistic copy
+ * saved. When the latest save succeeds, the first read begun after it replaces the optimistic copy
  * whatever it says, so a store that adjusted the value, or a write made elsewhere, is not hidden.
- * A failed last save keeps the choice on screen.
+ * A failed save restores the last saved choice and exposes the failure to the dock.
  * @param input.name - The choice's name; with `namespace` it forms the query key.
  * @param input.store - Stable load, save and change-feed functions.
  * @complexity O(1) per change.
@@ -54,51 +54,78 @@ export function useSavedPreference<T>(
   },
   _optional: Record<string, never> = {},
 ): { value: T; change: (edit: (previous: T) => T) => void; saveFailed: boolean } {
-  // Stable per namespace, so the effects keyed on it do not re-run each render.
+  // Stable per namespace, as the module-level key was, so the effects keyed on it do not re-run each render.
   const queryKey = useMemo(() => ["settings", namespace, name], [namespace, name]);
-  // Each read notes when it began, to tell one made after the last save from an older one.
+  const scope = useMemo(() => ({
+    active: false, requested: null as T | null, request: 0, savedAt: Number.POSITIVE_INFINITY,
+  }), [queryKey]);
+  const queues = useRef(new Map<string, Promise<T>>());
+  const queueKey = JSON.stringify(queryKey);
+  const reads = useRef(0);
   const fetchStored = useCallback(async () => {
-    const startedAt = Date.now();
-    return { value: await store.load(), startedAt };
-  }, [store]);
+    reads.current += 1;
+    const startedAt = reads.current;
+    return { value: await store.load(), startedAt, namespace, name };
+  }, [store, namespace, name]);
   const query = useFetchQuery({ key: queryKey, fetch: fetchStored }, { staleTime: 0 });
+  const stored = query.data?.namespace === namespace && query.data.name === name ? query.data : undefined;
   const invalidate = useInvalidate();
-  const [optimistic, setOptimistic] = useState<T | null>(null);
-  const [saveFailed, setSaveFailed] = useState(false);
-  const lastRequested = useRef<T | null>(null);
-  const pendingSaves = useRef(0);
-  const savedAt = useRef(Number.POSITIVE_INFINITY);
-  const value = optimistic ?? query.data?.value ?? fallback;
+  const [draft, setDraft] = useState<{ scope: typeof scope; value: T } | null>(null);
+  const [failedScope, setFailedScope] = useState<typeof scope | null>(null);
+  const optimistic = draft?.scope === scope ? draft.value : null;
+  const saveFailed = failedScope === scope;
+  const value = optimistic ?? stored?.value ?? fallback;
 
+  useLayoutEffect(() => {
+    scope.active = true;
+    return () => { scope.active = false; };
+  }, [scope]);
   useEffect(() => store.subscribe({ listener: () => invalidate({ key: queryKey }) }), [store, invalidate, queryKey]);
   useEffect(() => {
-    if (optimistic !== null && query.data && query.data.startedAt >= savedAt.current) {
-      lastRequested.current = null;
-      setOptimistic(null);
+    if (optimistic !== null && stored && stored.startedAt >= scope.savedAt) {
+      scope.requested = null;
+      setDraft(null);
     }
-  }, [optimistic, query.data]);
+  }, [optimistic, stored, scope]);
 
   const change = useCallback((edit: (previous: T) => T) => {
-    // A quick second change must build on the last requested value, not a not-yet-re-read one.
-    const previous = lastRequested.current ?? value;
+    if (!scope.active) return;
+    // A quick second change must build on the last request, even before its re-read or render.
+    const previous = scope.requested ?? value;
     const next = edit(previous);
-    lastRequested.current = next;
-    pendingSaves.current += 1;
-    savedAt.current = Number.POSITIVE_INFINITY;
-    setOptimistic(() => next);
-    store.save({ next, previous }).then(
-      () => {
-        pendingSaves.current -= 1;
-        if (pendingSaves.current === 0) savedAt.current = Date.now();
-        setSaveFailed(false);
-        invalidate({ key: queryKey });
-      },
-      () => {
-        pendingSaves.current -= 1;
-        setSaveFailed(true);
-      },
-    );
-  }, [value, store, invalidate, queryKey]);
+    scope.requested = next;
+    scope.request += 1;
+    const request = scope.request;
+    scope.savedAt = Number.POSITIVE_INFINITY;
+    setDraft({ scope, value: next });
+    const settle = (saved: T, failed: boolean) => {
+      if (!scope.active || request !== scope.request) return;
+      scope.requested = saved;
+      scope.savedAt = reads.current + 1;
+      setDraft({ scope, value: saved });
+      setFailedScope(failed ? scope : null);
+      invalidate({ key: queryKey });
+    };
+    const queue = queues.current;
+    // Hosts diff consecutive successful requests. Queue those writes in the same order as the edits.
+    // Apply each edit to the last successful write so a rejected change is neither retried
+    // implicitly nor treated as already persisted.
+    const tail = (queue.get(queueKey) ?? Promise.resolve(previous)).then(async (saved) => {
+      const candidate = saved === previous ? next : edit(saved);
+      try {
+        await store.save({ next: candidate, previous: saved });
+      } catch {
+        settle(saved, true);
+        return saved;
+      }
+      settle(candidate, false);
+      return candidate;
+    });
+    queue.set(queueKey, tail);
+    void tail.finally(() => {
+      if (queue.get(queueKey) === tail) queue.delete(queueKey);
+    }).catch(() => undefined);
+  }, [value, store, invalidate, queryKey, queueKey, scope]);
 
   return { value, change, saveFailed };
 }
@@ -125,6 +152,7 @@ export function useChatDisplayPreferences(
 ): ChatDisplayPreferencesController {
   const store = useMemo(() => ({
     load: () => port.load(),
+    // A reversal must undo the last requested write, even before its re-read (or React render).
     save: (change: { next: ChatDisplayPreferences; previous: ChatDisplayPreferences }) => port.save(change),
     subscribe: (required: { listener: () => void }) => port.subscribeToSettingsRefresh(required),
   }), [port]);

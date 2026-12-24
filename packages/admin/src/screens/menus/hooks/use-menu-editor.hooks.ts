@@ -1,5 +1,6 @@
+import { useContentRefreshSubscription } from "../../../shell/hooks/use-content-refresh-subscription.hooks.js";
 import { loadFailureReason } from "../../../react/components/load-failure-reason.js";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { type Translate } from "@jini-ai/core/text";
 import type { AdminMenu, AdminMenuItem, AdminMenuMode } from "../api/menus-api.types.js";
 import type { MenusHostKit } from "../menus-host-kit.js";
@@ -49,6 +50,9 @@ interface MenuEditorDependencies {
   clipboard?: MenuEditorClipboard;
   /** Draft item IDs retain their browser UUID / timestamp fallback with controllable entropy. */
   itemIdSource?: MenuItemIdSource;
+  /** The server's nesting limit, when the host changed it (`TreeValidationLimits.maxDepth`);
+   *  defaults to `ADMIN_MENU_DEFAULT_MAX_DEPTH`. */
+  maxDepth?: number;
 }
 
 export interface MenuEditorController {
@@ -80,6 +84,7 @@ export interface MenuEditorController {
   changeAt: (required: { path: number[]; fn: (item: AdminMenuItem) => AdminMenuItem }, optional?: Record<string, never>) => void;
   removeAt: (required: { path: number[] }, optional?: Record<string, never>) => void;
   addChildAt: (required: { path: number[] }, optional?: Record<string, never>) => void;
+  moveTo?: (required: { from: number[]; to: number[]; position: "before" | "inside" | "after" }) => void;
   moveAt: (required: { path: number[]; direction: -1 | 1 }, optional?: Record<string, never>) => void;
   addRootItem: () => void;
   save: () => Promise<void>;
@@ -95,6 +100,8 @@ export interface MenuEditorController {
    * comment.
    */
   saving: boolean;
+  /** The nesting limit the move and add-child controls respect; absent means the server default. */
+  maxDepth?: number | undefined;
   /** Bound translator — `MenuEditor.tsx`'s only source of UI copy; see this file's own header. */
   t: Translate;
 }
@@ -137,8 +144,9 @@ interface MenuLoadEffectArgs {
 // clearing `loading` is the one most likely to leave stale data on screen with no spinner to flag
 // it.
 // The loader captures the port; an already hydrated route retains its draft.
-function useMenuLoadEffect({ menuId, isNew, state, loader, navigate: currentNavigate, kit }: MenuLoadEffectArgs, { attempt = 0 }: { attempt?: number } = {}): void {
+function useMenuLoadEffect({ menuId, isNew, state, loader, navigate: currentNavigate, kit }: MenuLoadEffectArgs, { attempt = 0 }: { attempt?: number } = {}): boolean {
   const hydratedRoute = useRef<string | null | undefined>(undefined);
+  useEffect(() => () => { hydratedRoute.current = undefined; }, [menuId]);
   const latest = useRef({ navigate: currentNavigate, kit, state });
   latest.current = { navigate: currentNavigate, kit, state };
   const { setCopyFeedback, slugEdited, setLoading, setError } = state;
@@ -183,10 +191,109 @@ function useMenuLoadEffect({ menuId, isNew, state, loader, navigate: currentNavi
     // The setters and `slugEdited` are stable across renders, so listing them keeps the same re-run
     // triggers as before the split: `menuId`, `isNew` and `loader`.
   }, [menuId, isNew, loader, setCopyFeedback, slugEdited, setLoading, setError, attempt]);
+  return hydratedRoute.current === menuId;
+}
+
+interface MenuRefreshArgs extends MenuEditorDependencies {
+  menuId: string | null;
+  state: MenuEditorState;
+  isDirty: boolean;
+  hydrated: boolean;
+  saving: boolean;
+  saveEpoch: MutableRefObject<number>;
+}
+
+function applyMenuRefresh({ editor, menu }: { editor: MenuRefreshArgs; menu: AdminMenu | null }): void {
+  const { state, isDirty, navigate, t } = editor;
+  // Some hosts return the trashed row. A slug that now resolves to another ID is also no longer this menu.
+  const available = menu && menu.status !== "trash" && menu.id === state.menu?.id;
+  const changed = t("This menu changed while you were editing. Your edits are still here. Copy them before reloading.");
+  const missing = t("This menu is no longer available. Copy your edits before leaving.");
+  if (available && menu.version === state.menu?.version) {
+    state.setError(previous => previous === changed || previous === missing ? null : previous);
+    return;
+  }
+  state.setMessage(null);
+  if (isDirty) {
+    state.setError(available ? changed : missing);
+    return;
+  }
+  if (!available) {
+    navigate("/menus", { replace: true });
+    return;
+  }
+  state.setError(null);
+  state.setCopyFeedback(null);
+  hydrateMenuForm({ state, menu });
+}
+
+function refreshTarget({ state, hydrated }: MenuRefreshArgs): AdminMenu | null {
+  return hydrated && !state.loading ? state.menu : null;
+}
+
+function useMenuRefresh(editor: MenuRefreshArgs): void {
+  const { menuId, saveEpoch, saving } = editor;
+  const route = useMemo(() => ({ queued: false, reading: false, settledSave: saveEpoch.current }), [menuId, saveEpoch]);
+  const latest = useRef({ editor, route });
+  latest.current = { editor, route };
+  const generation = useRef(0);
+  useEffect(() => () => { generation.current += 1; }, [route]);
+  const savePending = useCallback(() => {
+    const { editor, route } = latest.current;
+    return editor.saving || route.settledSave !== editor.saveEpoch.current;
+  }, []);
+  const onRefresh = useCallback(async () => {
+    const { editor, route } = latest.current;
+    const { menuId, state, port, kit, t } = editor;
+    if (menuId === null) return;
+    const target = refreshTarget(editor);
+    if (!target || savePending()) {
+      route.queued = true;
+      return;
+    }
+    route.queued = false;
+    route.reading = true;
+    const request = ++generation.current;
+    const current = () => {
+      if (request !== generation.current || route !== latest.current.route) return false;
+      route.reading = false;
+      if (!savePending()) return true;
+      // A read that overlaps a write may see either version. Re-read after publishing the baseline.
+      route.queued = true;
+      return false;
+    };
+    try {
+      // The URL may contain the old slug. The loaded ID still identifies a renamed menu.
+      const { menu } = await port.getMenu({ id: target.id });
+      if (!current()) return;
+      // Read dirtiness at completion so typing during the fetch cannot be discarded.
+      applyMenuRefresh({ editor: latest.current.editor, menu });
+    } catch (error) {
+      if (!current()) return;
+      if (kit.isApiError(error) && error.status === 404) {
+        applyMenuRefresh({ editor: latest.current.editor, menu: null });
+      } else {
+        state.setError(loadFailureReason({ error, fallback: t("failed to load menu") }));
+      }
+    }
+  }, [savePending]);
+  useContentRefreshSubscription({ resource: "menus", onRefresh });
+  useEffect(() => {
+    if (saving) return;
+    if (route.settledSave !== saveEpoch.current) {
+      route.settledSave = saveEpoch.current;
+      if (route.reading) {
+        generation.current += 1;
+        route.reading = false;
+        route.queued = true;
+      }
+    }
+    if (route.queued && editor.hydrated && !editor.state.loading) void onRefresh();
+  }, [route, editor.hydrated, editor.state.loading, editor.state.menu, editor.state.error, saving, saveEpoch, onRefresh]);
 }
 
 export function useMenuEditor(
-  { menuId, dependencies: { port, navigate, t, kit, clipboard, itemIdSource = { crypto: globalThis.crypto, nowMs: Date.now, random: Math.random } } }: { menuId: string | null; dependencies: MenuEditorDependencies },
+  { menuId, dependencies: { port, navigate, t, kit, clipboard, itemIdSource = { crypto: globalThis.crypto, nowMs: Date.now, random: Math.random }, maxDepth } }: { menuId: string | null; dependencies: MenuEditorDependencies },
   _optional = {},
 ): MenuEditorController {
   const { useMenuEditorState, useMenuFieldActions, useMenuItemActions, useMenuCopyEmbed, useMenuSave, useCachedLoader, useDirtyGuard, useFetchQuery } = kit;
@@ -196,19 +303,22 @@ export function useMenuEditor(
   const { menu, title, slug, items, mode, html, original } = state;
   const pageChoices = useMenuPageChoices({ port, items, useFetchQuery });
   const [attempt, setAttempt] = useState(0);
-  useMenuLoadEffect({ menuId, isNew, state, loader, navigate, kit }, { attempt });
-  const { confirmLeave } = useDirtyGuard<MenuFormState>({ current: { title, slug, items, mode, html }, original }, { host: window, translate: t });
+  const hydrated = useMenuLoadEffect({ menuId, isNew, state, loader, navigate, kit }, { attempt });
+  const { confirmLeave, isDirty } = useDirtyGuard<MenuFormState>({ current: { title, slug, items, mode, html }, original }, { host: window, translate: t });
   // Render-time updates let Save and Copy reject stale feedback after a route change.
   const activeMenuIdRef = useRef(menuId);
   activeMenuIdRef.current = menuId;
-  const { save, saving } = useMenuSave({ state, menuId, isNew, activeMenuIdRef, port, navigate, t, kit, pageChoices });
+  const saveEpoch = useRef(0);
+  const onSaveStart = useCallback(() => { saveEpoch.current += 1; }, []);
+  const { save, saving } = useMenuSave({ state, menuId, isNew, activeMenuIdRef, port, navigate, t, kit, pageChoices }, { onSaveStart });
+  useMenuRefresh({ menuId, state, isDirty, hydrated, saving, saveEpoch, port, kit, navigate, t });
   const copyHtmlEmbed = useMenuCopyEmbed({ state, menuId, activeMenuIdRef, clipboard, t, kit });
   const fields = useMenuFieldActions({ state, isNew, kit, pageChoices });
-  const tree = useMenuItemActions({ state, itemIdSource });
+  const tree = useMenuItemActions({ state, itemIdSource }, { maxDepth });
   return {
     reload: () => setAttempt((count) => count + 1),
     pageChoices, copyHtmlEmbed, copyFeedback: state.copyFeedback, isNew, menu, title, setTitle: fields.changeTitle, slug,
     setSlug: fields.changeSlug, items, mode, changeMode: fields.changeMode, html, setHtml: state.setHtml, message: state.message,
-    error: state.error, loading: state.loading, confirmLeave, ...tree, save, saving, t,
+    error: state.error, loading: state.loading, confirmLeave, ...tree, save, saving, maxDepth, t,
   };
 }

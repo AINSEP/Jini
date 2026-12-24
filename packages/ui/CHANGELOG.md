@@ -1,3 +1,137 @@
+## 0.7.50
+
+- `toolApprovalConfirmation` takes an optional second argument, `{ detailsAreComplete: true }`, for hosts whose own rows already cover the arguments. It drops the "Not shown above" row; the full input stays under the raw view, and long text left out of the rows is still shown. The default is unchanged.
+
+- Display the Coming Soon panel’s status as a badge alongside its note.
+
+- `ByokProviderForm` accepts `showMaxTokensField={false}` for a host whose save cannot carry a token cap, so the card no longer takes a value it would drop. Default unchanged.
+
+- Allow chart columns to declare date, currency, percent, or plain number meanings and how missing data is drawn. These meanings format axes, tooltips, and table values consistently.
+
+- `ExecutionTab` takes an optional `byokTabLabel` to rename its "API key" tab without renaming the key field inside it. The default is unchanged.
+
+- The buttons on a failed turn (Retry turn, Continue queue, Copy details, Switch agent) have their own `jini-` classes and a quiet, icon-height style, so they no longer take the host's filled button look.
+
+- `McpUiHost` marks its wrapper `data-mcpui-capped` while `maxHeight` cuts the View's reported height, and the assistant dock now offers "Show in modal" for such a surface.
+
+- Use the theme’s accent text color for accented labels and icons so they remain legible in dark themes.
+
+- `RecurringSchedulePicker` accepts a hook without `close`, `setOnceAt` or `setCronExpression`, which is what it already supported at run time. It can now be passed to a screen whose hook type leaves them out without a cast.
+
+- When no CLI is detected, show the installable agents without a disclosure button.
+
+## 0.7.49
+
+- Format fractional chart values as percentages on axes, labels, and tooltips with an optional percent style.
+
+- Use the host’s CLI detection wording in the execution mode selector, with a neutral default.
+
+- Give compact agent cards equal heights in grids without expanded settings.
+
+- Show a visible keyboard focus ring on labelled post, collection entry, widget, and menu editor fields.
+
+- `ExecutionTab` loads its model list by itself again for a host that does not pass `credentialRead`. Waiting for the initial credential read and for a required key now happens only when that prop is forwarded, and `useExecutionCredential`'s `canDiscoverModels` is once more `false` only for a stored key that belongs to another endpoint.
+
+- Return focus to a nearby control after a dialog closes when its opener is gone.
+
+- Allow custom content in the header actions menu trigger and item buttons.
+
+- Show and edit once and cron schedules in routine forms while keeping the default picker focused on recurring schedules.
+
+- The schedule picker no longer offers a Once or Cron tab to a picker hook that has no setter for it, and a routine binding without `allowOnceAndCron` hands on none. A saved once or cron schedule is still named on the trigger.
+
+- The custom accent color picker has a pencil icon and a tooltip, so it no longer looks like a second copy of a swatch.
+
+- Saved connections show the chosen option's name instead of its stored code, a failed request to a hosted MCP server says so in plain words with the underlying cause, and the "not loaded" line reads correctly for one tool and no longer lists "*" as a tool.
+
+- The "saved" and error lines of the execution credential form now clear when the provider or endpoint changes.
+
+- Closing an Agent Plugin's memory dialog with unsaved text now asks before discarding it (close button, backdrop and Escape). A host that passes its own memory hook returns `dirty` to get the prompt. The preview modal no longer reacts to Escape pressed inside a dialog stacked on top of it.
+
+- Use theme tokens for settings font weights and the select chevron colour. A host changes the chevron colour with `--jini-ui-control-chevron-color`.
+
+- The source list now says why a load, removal or update failed: a host API error or a recognised refusal shows its own text, with its error id when there is one. Any other error keeps the generic sentence.
+
+- Translate the toast dismiss button and accessible label.
+
+- Wait for the saved credential check before listing models in Execution settings. When the provider requires a key and none is available, leave discovery idle.
+
+## 0.7.48
+
+- Confirm dialogs for plugins and collection lifecycle actions put Cancel first and the action last, at the end of the row, like the shared confirm dialog. The notification sound and desktop settings show a switch instead of a grey On/Off text button.
+
+- Plainer admin screens. The authentication intro and provider tabs say what signing in looks like today instead of developer notes. The form editor's provider and spam-protection notes are plain, translated and spaced. The own-key form no longer shows a red error before a key has been entered. Cookie consent lists a repeated finding once, with each file it was found in. A form submission shows the answers first and keeps its schema hash under "Technical details".
+
+- A source list now says when a removal was refused, instead of leaving the card in place with no message.
+
+- One-colour `AgentIcon` marks draw with no stylesheet: the mask's size, repeat and `currentColor` paint are now inline with the mask image. Recolour them with `color`.
+
+- Use vertical resizing for a bottom pane with a saved height, drag and keyboard controls, and accessible separator props. Side-by-side panes keep their existing defaults.
+
+- Chart specs take `format.precision` (and `axes.*.format.precision`), the most fraction digits a chart label shows. With `notation` set too, a donut's centre total reads like its legend and tooltip. The data table still shows exact values.
+
+- Charts (Recharts and ECharts) have fourteen series colors instead of six. The first six are unchanged. New host tokens `--jini-chart-7` to `--jini-chart-14` have light and dark defaults. From the fifteenth series the colors repeat with a second cue: a dash pattern, plus a marker shape on lines and points. A host that overrides only `--jini-chart-1` to `-6` gets Jini's defaults for the new slots.
+
+- CommandPalette keeps focus in its search input: a click on the footer or an empty part of the panel no longer stops Escape and the arrow keys working, and Tab no longer moves focus out of the open dialog.
+
+- CommandPalette is now usable with a screen reader and has a stylesheet. The dialog and result list are named (new optional `label` prop, translated "Command palette" by default), the search input is a `combobox` whose `aria-activedescendant` follows the arrow keys, and the "no matches" message is a status outside the list. New optional stylesheet `@jini-ai/ui/styles/command-palette.css`. Host tests that find the search input by the `textbox` role need `combobox`.
+
+- Show and announce the save status next to custom instructions, using the result of the settings write.
+
+- Add optional context folding and unified row ordering to file diffs.
+
+- Themes can give the admin shell a frame: a picture behind the page, frosted panels, a pill navigation and a separate top bar. A theme's `manifest.json` may list `backdrop` pictures (light and dark) and a `layout`; theme CSS has new optional frame tokens; `themeLook` and `applyThemeLook` mark the root element, and `@jini-ai/theming/shell.css` draws the frame. `@jini-ai/theming/glass` is an opt-in Glass theme: `createGlassTheme` takes the host's own pictures, and without them the page is a soft gradient. `service.backdrop` answers for built-in themes too. A theme layered on a built-in keeps its pictures and layout unless it brings its own, and removing the active theme returns to that built-in instead of the default. Themes that use none of this look as before. The toggle thumb, search field, interactive-surface background, composer fade, popover, code toolbar and embedded widget code block now read tokens that default to their previous colours.
+
+- Allow hosts to select the syntax highlighting color scheme per call.
+
+- Show readable email body text alongside the HTML source in approval cards, including summaries supplied by the host.
+
+- Localize queue recovery actions, publishing history labels, and run completion notifications.
+
+- Translate widget choices, file and instructions save errors, and the username length hint.
+
+- Measure page loads in the browser: `createPageTimings` records the first load, in-app page changes and long tasks, and `usePageTiming` times a React page until its content is ready.
+
+- `usePageTiming` and `startView` accept an optional `navigatedAt` (the navigation's `event.timeStamp`), so a page change can be timed from the click instead of from route commit. A new `navigatedAt` also starts a new view when the route pattern is unchanged (`/items/1` to `/items/2`); without it, that move is not timed separately.
+
+- Update HTML parsing and serialization to parse5 8.1.1.
+
+- Update code editor syntax colors when the document color scheme changes.
+
+- Show full recipients and subjects with scrollable, expandable message text on approval cards. Keep the redacted input available for review.
+
+- A rendered visual is reported as drawn only when the renderer says so. Silence is no longer success.
+
+  - The one-shot render tool now returns `renderStatus`: `drawn` or `table` (both `rendered: true`), `failed` (`rendered: false`), or `unconfirmed` as `{ delivered: true, renderStatus: 'unconfirmed' }` with no `rendered` field. The `confirmation` field is gone.
+  - A surface asks for a receipt with `surfaceProperties.renderReceipt`; `A2uiSurfaceCard` answers with the reserved action `jini.surfaceMounted`. Surface content may not use that name.
+
+  What hosts must change:
+
+  - Branch on `renderStatus` instead of `!rendered`, which is also true for `unconfirmed`.
+  - Bind `ChartDrawReportContext.Provider` (`@jini-ai/ui/charts/react`) as `surfaces.interactiveUi.DrawReportProvider` for `@jini-ai/chat`. Without it, a surface with registry components such as charts stays `unconfirmed`, because the card cannot tell a drawn chart from its data table.
+  - Deliver the `jini.surfaceMounted` action to the actions route. Never turn it into a chat message.
+  - A custom surface renderer stays `unconfirmed` until it sends the receipt (`buildRenderReceiptMessage`).
+
+- Hosts can use the saved sound and browser notification preferences to announce successful or failed runs once. Previously finished and canceled runs stay silent.
+
+- A failed save in the media providers tabs (`@jini-ai/ui` and `@jini-ai/admin`) now shows the reason after the label, and so does a failed load, scan or save in the project locations tab. Saving settings for a media provider that has no stored key is still refused, and the message now names the provider and says it needs a key.
+
+- Add a shared code editor with a syntax highlighting layer, line numbers, read-only mode and line navigation. Import `@jini-ai/ui/styles/code-editor.css` with the component and pass a language and highlighter to enable syntax colors.
+
+- Default stylesheets for `Toast` (`@jini-ai/ui/styles/toast.css`) and `ResourceTable` (`@jini-ai/ui/styles/resource-table.css`). Both are opt-in imports and every rule is at zero specificity, so a host's existing rules keep winning.
+
+- Exported the icon font file as `@jini-ai/ui/remixicon.woff2`, next to `remixicon.css`.
+
+- Show a removal failure when the source storage request rejects.
+
+- `FileDropzone` takes `pickerRef` so a host button can open the file dialog (`FileDropzonePicker`). A tab with a tag now gets a spaced accessible name. Two Chinese key warnings use a full-width comma, and an unused library-screen string is gone.
+
+- Stylesheets no longer read CSS variables that nothing defines.
+
+  - `@jini-ai/ui` `variables.css`: material roles (panel, overlay, control, border width) now have values without a theme loaded.
+  - `@jini-ai/office`: sizes, fills, weights and selected/danger states in the PDF, Docs, Notes and Stickies stylesheets have fallbacks. The slide dialog scrim uses `--jini-overlay-bg` (it used the blur filter as a background, so there was no scrim).
+  - `@jini-ai/admin` `themes/default/admin.css`: defines the `--jini-admin-*` names its screens and shell read, at zero specificity, so a host's own values still win.
+
 ## 0.7.47
 
 - The remaining admin screens that fail to load now say what failed, show the server's reason and offer Try again (Plugins, Taxonomy, Menus, the menu editor, Analytics, the Database timeline, the visitor assistant's saved settings and cookie consent readiness). Email reads that had no Retry button now have one, and a refused read shows the server's code. `useCursorPages` has a new optional `reload` that reads the first page again.

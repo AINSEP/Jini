@@ -25,6 +25,10 @@ export const DMARC_HINT_VALUE = "v=DMARC1; p=none";
 
 const DMARC_VALUE = /^v=DMARC1(;|\s|$)/i;
 
+/** A requirement this include added. The mark is saved with the binding, so a later refresh can
+ *  drop it after the provider changes without touching requirements a caller supplied. */
+type MailIncludeRequirement = DnsPlanRequirement & { readonly fromMailInclude?: boolean };
+
 /** Returns the transactional provider's records for the sender domain, or `null` when unconfigured. */
 export type MailRequirementsPort = (required: { workspaceId: string }) => Promise<DomainRequirement | null>;
 
@@ -75,7 +79,8 @@ async function withDmarc(mail: DnsPlanRequirement, ports: MailPorts): Promise<Dn
 
 /**
  * Append the active mail provider's records for its sender domain to `requirements`, replacing any
- * earlier copy of them (and of the DMARC hint) so a refresh never duplicates. Caller errors when the
+ * earlier copy of them (a previous provider's included) and of the DMARC hint so a refresh never
+ * duplicates. Caller errors when the
  * site cannot report mail requirements or the sender domain is outside the hostname.
  * @complexity One port call, then at most one zone lookup and one record listing.
  */
@@ -91,8 +96,9 @@ export async function withMailRequirements(
   }
   const domain = normalizeDnsName({ name: found.domain });
   if (!related({ hostname, domain })) refuse({ prefix: errorPrefix, message: `the sender domain ${domain} is outside ${hostname}; plan it with hostname ${domain} instead.` });
-  const mail: DnsPlanRequirement = { ...found, domain, records: [...found.records] };
-  const refreshed = (requirement: DnsPlanRequirement): boolean => requirement.purpose === "mail"
-    && normalizeDnsName({ name: requirement.domain }) === domain && [mail.providerId, DMARC_HINT_PROVIDER_ID].includes(requirement.providerId);
+  const mail: MailIncludeRequirement = { ...found, domain, records: [...found.records], fromMailInclude: true };
+  const refreshed = (requirement: MailIncludeRequirement): boolean => requirement.purpose === "mail"
+    && normalizeDnsName({ name: requirement.domain }) === domain
+    && (requirement.fromMailInclude === true || [mail.providerId, DMARC_HINT_PROVIDER_ID].includes(requirement.providerId));
   return [...required.requirements.filter(requirement => !refreshed(requirement)), ...(await withDmarc(mail, ports))];
 }

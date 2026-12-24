@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import { PostEditorNotices } from "../PostEditorNotices.js";
@@ -51,7 +51,7 @@ it("a conflict hides competing prompts and its choices route to the correct reco
     pageExternalChangeBindings: { agentHandle, copy: { messageKey: "Outside change", regionAgentLabel: "Outside", loadLatestAgentLabel: "Load", keepEditsAgentLabel: "Keep" } },
   };
   const { rerender } = render(<PostEditorNotices {...props} />);
-  expect(screen.getByText(/working from version 2, and version 3/).textContent).toContain("Your changes were NOT saved");
+  expect(screen.getByText(/working from version 2, and version 3/).textContent).toContain("Your changes are still in the editor.");
   expect(screen.queryByText(/autosaving has paused/)).toBeNull();
   expect(screen.queryByText("Outside change")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Save anyway" }));
@@ -63,16 +63,17 @@ it("a conflict hides competing prompts and its choices route to the correct reco
   expect(dismissExternalChange).toHaveBeenCalledExactlyOnceWith();
   rerender(<PostEditorNotices {...props} saveConflict={null} />);
   expect(screen.queryByRole("button", { name: "Save anyway" })).toBeNull();
+  expect(screen.getByText(/This post changed outside the editor/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Load latest" }));
   fireEvent.click(screen.getByRole("button", { name: "Keep my edits" }));
   expect(loadExternalChange.mock.calls).toEqual([[], []]);
   expect(dismissExternalChange).toHaveBeenCalledTimes(2);
 });
 
-it("parked draft recovery shows the saved title and sends only the chosen action", () => {
+it("parked draft recovery shows the saved title and handles a rejected discard", async () => {
   const recoverableDraft = { bodyFormat: "doc" as const, bodyJson: { type: "doc" }, title: "Parked edits", slug: "parked",
     baseVersion: 4, savedAt: "2026-11-20T08:00:00Z", savedByPrincipalId: "writer" };
-  const restoreRecoveredDraft = vi.fn(), discardRecoveredDraft = vi.fn(async () => {});
+  const restoreRecoveredDraft = vi.fn(), discardRecoveredDraft = vi.fn(async () => { throw new Error("unavailable"); });
   const serverUpdatedAt = "2026-11-21T08:00:00Z";
   const t = (key: string) => `Translated ${key}`;
   const standingDraftRecoveryMessage = vi.fn<ComponentProps<typeof PostEditorNotices>["standingDraftRecoveryMessage"]>(({ draft, t }) => t(draft.title));
@@ -94,9 +95,35 @@ it("parked draft recovery shows the saved title and sends only the chosen action
   expect(standingDraftRecoveryMessage).toHaveBeenCalledExactlyOnceWith({ draft: recoverableDraft, t, serverUpdatedAt });
   fireEvent.click(screen.getByRole("button", { name: "Discard draft" }));
   expect(discardRecoveredDraft).toHaveBeenCalledOnce();
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Translated Could not discard the recovered draft. Try again."));
+  expect(screen.getByText("Translated Parked edits")).toBeInTheDocument();
   expect(restoreRecoveredDraft).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Restore draft" }));
   expect(restoreRecoveredDraft).toHaveBeenCalledOnce();
   rerender(<PostEditorNotices {...props} recoverableDraft={null} />);
   expect(screen.queryByRole("button", { name: "Restore draft" })).toBeNull();
+});
+
+it("reports a rejected overwrite or load beside the conflict and drops it once the conflict is gone", async () => {
+  const saveConflict = { expectedVersion: 2, currentVersion: 3, attemptedStatus: "draft" as const };
+  const props: ComponentProps<typeof PostEditorNotices> = {
+    recoverableDraft: null, serverUpdatedAt: "2026-01-01", restoreRecoveredDraft: () => {}, discardRecoveredDraft: async () => {},
+    autosaveStaleBasis: null, saveConflict, dismissSaveConflict: () => {}, dismissExternalChange: () => {},
+    saveOverwritingConflict: async () => { throw new Error("Storage is read-only"); },
+    loadExternalChange: async () => { throw new Error("Network unreachable"); },
+    pendingExternalVersion: null, t: key => key,
+    PostAutosaveRecoveryBanner: () => null, PostAutosaveStaleBanner: () => null,
+    PostVersionConflictBanner: ({ onSaveAnyway, onLoadLatest }) =>
+      <div><button onClick={onSaveAnyway}>Save anyway</button><button onClick={onLoadLatest}>Load from conflict</button></div>,
+    PageExternalChangeBanner, standingDraftRecoveryMessage: () => "Recovery",
+    pageExternalChangeBindings: { agentHandle, copy: { messageKey: "Outside", regionAgentLabel: "Outside", loadLatestAgentLabel: "Load", keepEditsAgentLabel: "Keep" } },
+  };
+  const { rerender } = render(<PostEditorNotices {...props} />);
+  fireEvent.click(screen.getByRole("button", { name: "Save anyway" }));
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Could not save over the newer version. Storage is read-only"));
+  fireEvent.click(screen.getByRole("button", { name: "Load from conflict" }));
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Could not load the latest version. Network unreachable"));
+  expect(screen.getByRole("button", { name: "Save anyway" })).toBeInTheDocument();
+  rerender(<PostEditorNotices {...props} saveConflict={null} />);
+  expect(screen.queryByRole("alert")).toBeNull();
 });

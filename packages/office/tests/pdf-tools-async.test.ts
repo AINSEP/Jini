@@ -1,3 +1,6 @@
+import { mkdtemp, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, test, vi } from 'vitest';
 import { CommandRefusal } from '../src/pdf/command-errors.js';
 import type { PdfToolLibrary } from '../src/pdf/core/pdf-library.js';
@@ -81,4 +84,23 @@ test('a library that cannot wait for a check refuses it and keeps the name', asy
   await expect(library.rename({ id, name: 'Other', authorize: async () => { throw new CommandRefusal('INPUT', refusal); } }))
     .rejects.toThrow('This access check is asynchronous');
   expect(renamed).not.toHaveBeenCalled();
+});
+
+test('an assistant import by path waits for approval of that exact file', async () => {
+  const { signing, library } = await fixture();
+  const file = join(await mkdtemp(join(tmpdir(), 'pdf-import-')), 'contract.pdf');
+  await writeFile(file, 'first');
+  const readPdf = vi.fn(async () => ({ bytes: new Uint8Array(1), name: 'contract.pdf' }));
+  const definitions = new Map<string, PdfCommandDefinition>();
+  registerPdfCommands({
+    registry: { register: (definition) => { definitions.set(definition.id, definition); } },
+    api: createNodePdf(), library, signing, canAccess: () => true, changed: () => {},
+    importPdfs: async () => [], exportPdf: async () => false, loadAsset: async () => new Uint8Array(),
+    readPdf, invokeAsUser: async () => {},
+  });
+  const run = (review: () => Promise<boolean>) =>
+    runPdfCommand(definitions.get('pdf.import')!, { path: file }, { actor: 'agent' }, review);
+  await expect(run(async () => false)).rejects.toThrow();
+  await expect(run(async () => { await writeFile(file, 'another file'); return true; })).rejects.toThrow('changed during approval');
+  expect(readPdf).not.toHaveBeenCalled();
 });

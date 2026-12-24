@@ -30,7 +30,7 @@ export function RedirectsPage({ useRedirectsHook = useWiredRedirects, useRedirec
   // the table on screen (`status` stays `'success'`), where the old
   // `if (!redirects)` guard blanked the whole page after every single edit.
   if (listStatus === "error" && !redirects) {
-    return <LoadFailure message={t("Could not load redirects.")} detail={describeLoadError({ e: listError, fallback: "failed to load redirects" })} onRetry={reload} t={t} />;
+    return <LoadFailure message={t("Could not load redirects.")} error={listError} detail={describeLoadError({ e: listError, fallback: "failed to load redirects" })} onRetry={reload} t={t} />;
   }
   if (!redirects) return <div className="notice">{t("Loading redirects…")}</div>;
 
@@ -46,6 +46,7 @@ export function RedirectsPage({ useRedirectsHook = useWiredRedirects, useRedirec
       {redirects.filter((rule) => rule.status === "active" && rule.matchType === "wildcard").length > 500 ? <div className="notice">{t("Only the first 500 active wildcard redirects are used. Turn off or merge some.")}</div> : null}
       <DataTable
         rows={redirects}
+        scrollLabel={t("Redirects")}
         rowKey={(rule) => rule.id}
         empty={
           <div className="card">

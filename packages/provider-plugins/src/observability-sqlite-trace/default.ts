@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { noopAiTraceSink, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import {
   createNoopObservabilityPort, type LocalTraceOpenOptions, type ObservabilityAdapter,
@@ -9,6 +9,7 @@ import {
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { createSqliteAiTraceSink } from './ai-trace-sink.js';
 import { defaultTraceRetention, readSqliteTraceConfiguration } from './configuration.js';
+import type { LaunchOptions } from './launch.js';
 import { adaptTraceDriver, enableTraceWal } from './node-database.js';
 import { createSqliteTraceObservabilityPort } from './observability-port.js';
 import { createSqliteTraceStore } from './store.js';
@@ -46,7 +47,7 @@ export function openDefaultLocalTrace(
 function openLocalTrace(
   { appName, dataDir }: { appName: string; dataDir: string },
   { path, retention, scenario, commit, onFailure, capture, recordDbQueries }: DefaultSqliteTraceOptions,
-  launch?: { appVersion?: string | undefined },
+  launch?: Pick<LaunchOptions, 'appVersion' | 'windowsRoot'>,
 ) {
   // The host's reporter gets every failure; neither a throw nor a rejection from it may escape.
   const report = (error: Error) => {
@@ -92,7 +93,7 @@ function openLocalTrace(
           prepare: sql => db.prepare(sql),
           inTransaction: () => db.inTransaction,
           close: () => db.close(),
-        });
+        }, tracePath === ':memory:' ? {} : { indexWorker: { path: resolve(tracePath), resolveDriver: () => require.resolve('better-sqlite3') } });
       },
     }, { onFailure: ({ error }) => {
       // Store failures carry safe text: the operation and SQLite result code, no SQL or driver message.
@@ -130,6 +131,9 @@ export interface AppTraceOptions extends Omit<DefaultSqliteTraceOptions, 'retent
   enabled?: boolean;
   /** The application's own version, kept on the launch record. */
   appVersion?: string;
+  /** The folder Windows is installed in, `SystemRoot` in its environment; used to read the computer's model.
+   * @default 'C:\\Windows' */
+  windowsRoot?: string | undefined;
 }
 
 /** Both ports are always usable: when tracing is off or the file cannot be used they record nothing. */
@@ -174,6 +178,14 @@ function appTraceOf(trace: ReturnType<typeof openDefaultLocalTrace>): AppTrace {
 /** A host's own trace file keeps more history than `openDefaultLocalTrace`, so builds can be compared. */
 const APP_TRACE_RETENTION = { maxAgeMs: 60 * 24 * 60 * 60 * 1_000, maxBytes: 250 * 1_048_576 };
 
+/** Field by field, so an explicit `undefined` or a single given limit keeps the other default. */
+function appTraceRetention(retention: AppTraceOptions['retention']) {
+  return {
+    maxAgeMs: retention?.maxAgeMs ?? APP_TRACE_RETENTION.maxAgeMs,
+    maxBytes: retention?.maxBytes ?? APP_TRACE_RETENTION.maxBytes,
+  };
+}
+
 /**
  * The one call a host makes for its own trace file, `<dataDir>/traces/<appName>.sqlite`: on in
  * development, off otherwise unless `enabled` is true. Outside development it defaults to `metadata`
@@ -184,7 +196,7 @@ const APP_TRACE_RETENTION = { maxAgeMs: 60 * 24 * 60 * 60 * 1_000, maxBytes: 250
  */
 export function openAppTrace(
   required: { appName: string; dataDir: string; development: boolean },
-  { enabled = required.development, appVersion, ...options }: AppTraceOptions = {},
+  { enabled = required.development, appVersion, windowsRoot, ...options }: AppTraceOptions = {},
 ): AppTrace {
   if (!enabled) return appTraceOf(undefined);
   return appTraceOf(openLocalTrace(required, {
@@ -192,10 +204,6 @@ export function openAppTrace(
     // `??` rather than a spread order: an explicit `undefined` must not widen what is captured.
     capture: options.capture ?? (required.development ? 'full' : 'metadata'),
     recordDbQueries: options.recordDbQueries ?? 50,
-    // Field by field, so an explicit `undefined` or a single given limit keeps the other default.
-    retention: {
-      maxAgeMs: options.retention?.maxAgeMs ?? APP_TRACE_RETENTION.maxAgeMs,
-      maxBytes: options.retention?.maxBytes ?? APP_TRACE_RETENTION.maxBytes,
-    },
-  }, { appVersion }));
+    retention: appTraceRetention(options.retention),
+  }, { appVersion, windowsRoot }));
 }

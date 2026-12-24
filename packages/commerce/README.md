@@ -18,7 +18,7 @@ below. The host owns their DDL.
 | `@jini-ai/commerce/payments/client` | Browser `openCheckout`: safe redirect or injected client-action handler |
 | `@jini-ai/commerce/payments/ledger/sql` | Opt-in SQL ledger adapter and migrations (install `kysely` and `@jini-ai/db` in the host) |
 | `@jini-ai/commerce/payments/testkit` | Provider conformance cases and the deterministic LiPay fake |
-| `@jini-ai/commerce/host` | `createCommerceModule`: the store as one mounted module, plus the catalog migration (install `kysely`, `express`, `@jini-ai/db`, `@jini-ai/cms` and `@jini-ai/http-kit`; pass your migration runner and ledger table) |
+| `@jini-ai/commerce/host` | `createCommerceModule`: the store as one mounted module, plus the catalog migration (install `kysely` and `express`; pass the ports below, your migration runner and ledger table) |
 | `@jini-ai/commerce/http` | Explicit raw-body payment webhook registrar |
 | `@jini-ai/commerce/tools` | Explicit read-only status contributor |
 | `@jini-ai/commerce/react` | Unregistered, read-only Payments overview; locale injected as a prop |
@@ -34,6 +34,32 @@ default is `JINI_PAYMENT`. Credentials remain outside portable databases.
 An opting-in HTTP host must register the webhook handler before a blanket JSON parser: signatures
 cover original bytes, not reserialized JSON. Provider errors are returned through typed results;
 unexpected exceptions receive a fixed 500 response without logging credential-bearing errors.
+
+## Mounting the host module
+
+`@jini-ai/commerce/host` imports no other Jini package. The host passes the implementations:
+
+```ts
+const database = {
+  tableExists: ({ table }) => tableExists({ kernel, table }),           // @jini-ai/db/kernel
+  sessionPoolMax: () => kernelSessionPoolMax({ kernel }),
+  withSessionLock: ({ key, run }) => withKernelSessionLock({ kernel, key, run }),
+  acquireLockFile: ({ directory, fileName }) => {                       // @jini-ai/db/pglite
+    try { return acquireOwnerLock({ dataDir: directory, lockFileName: fileName }); }
+    catch (error) { if (error instanceof PgliteOwnerLockedError) return null; throw error; }
+  },
+};
+const commerce = createCommerceModule({ kernel, database, migrations: { run: runMigrations, catalogLedgerTable }, /* … */ }, { logger });
+commerce.registerStorefront(app, {
+  mountJsonRoute,                                                       // @jini-ai/http-kit
+  productServing: { serveStorefrontProducts, serveStorefrontProduct, productCheckoutWhenReady }, // @jini-ai/cms/public-http/routes/site
+  /* member, client, rateLimiter, productPages */
+});
+```
+
+`acquireLockFile` returns null only when another process holds the lock, so any other failure is
+reported. The core `logger` receives each warning with the original error; the default one prints a
+safe line without the error's text.
 
 ## Phase 1: one-time hosted checkout
 

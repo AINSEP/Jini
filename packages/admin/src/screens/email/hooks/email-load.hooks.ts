@@ -1,3 +1,4 @@
+import { readAdminErrorBody } from "../../../core/transport/error-body.js";
 import { loadFailureReason } from "../../../react/components/load-failure-reason.js";
 import { formatIncidentCopy, isIncidentId, tryRecordFailureReference, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { useAdminRecoveryReporter } from "../../../core/react/bind-react.js";
@@ -39,16 +40,11 @@ export function isForbidden({ error, ApiError }: { error: unknown; ApiError: Ema
 
 const EMAIL_READ_FAILURE = "Email settings could not load. Try loading them again.";
 
-function internalErrorReference(envelope: unknown): string | undefined {
-  if (typeof envelope !== "object" || envelope === null || !("code" in envelope) || envelope.code !== "INTERNAL_ERROR") return undefined;
-  return "requestId" in envelope && isIncidentId(envelope.requestId) ? envelope.requestId : undefined;
-}
-
 function upstreamReference({ error, ApiError }: { error: unknown; ApiError: EmailLoadApiError }): string | undefined {
   if (!(error instanceof ApiError && error.status >= 500)) return undefined;
-  const { body } = error;
-  if (typeof body !== "object" || body === null || !("error" in body)) return undefined;
-  return internalErrorReference(body.error);
+  const { code, errorId, requestId } = readAdminErrorBody(error.body);
+  if (code !== "INTERNAL_ERROR") return undefined;
+  return [errorId, requestId].find(isIncidentId);
 }
 
 function readFailure<T>(

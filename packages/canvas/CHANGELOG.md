@@ -1,3 +1,21 @@
+## 0.7.50
+
+- Adding a note, arrow or box now accepts as much text as editing one does. It was capped at 240 characters.
+
+- Export the HTML editor source range adapter from the lightweight parse5 entry so hosts can find opening tags before loading the editor.
+
+## 0.7.48
+
+- Keep each settings field associated with its own label, hint and validation message.
+
+- Add `@jini-ai/canvas/settings-form`: `SchemaForm` draws editable fields from a JSON Schema, including lists of objects and values that may be empty. Hosts can supply sub-schemas, extra validation and a data-binding port.
+
+- The page editor's component settings are now fields drawn from the component's schema, replacing the "Properties JSON" box. Apply changes only what the person touched. Properties that accept `{ path }` offer the page's data, or the host's own `dataOptions`. New: `CanvasNodeSettings`, `canvasPropsSchema`, and the `dataOptions`, `schemaFor` and `onDraftChange` editor ports.
+
+- The interactive HTML editor no longer adds a Font Awesome stylesheet from cdnjs.cloudflare.com to the page; nothing in the editor used it. A page that relied on that stylesheet must now load it itself.
+
+- Update HTML parsing and serialization to parse5 8.1.1.
+
 ## 0.7.47
 
 - The optional props of the document editors accept `undefined`, so projects with `exactOptionalPropertyTypes` can pass a value that may be missing.

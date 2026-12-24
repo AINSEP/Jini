@@ -33,9 +33,10 @@ function optionalProvenance({ media }: { media: MediaRecord }, _optional: Record
 
 /** The DTO's optional recorded facts: description, safe origin and confirmed video codec (unknown
  * values are omitted, never guessed). @complexity O(origin length). */
-function optionalMediaFields({ media }: { media: MediaRecord }, _optional: Record<string, never> = {}): Pick<AdminMediaDto, 'description' | 'videoCodec' | 'provenance'> {
+function optionalMediaFields({ media, contentType }: { media: MediaRecord; contentType: string | null }, _optional: Record<string, never> = {}): Pick<AdminMediaDto, 'description' | 'videoCodec' | 'provenance' | 'captions'> {
   return {
     ...optionalProvenance({ media }),
+    ...(media.kind !== "document" && contentType?.startsWith("video/") ? { captions: media.captions ?? null } : {}),
     ...(media.description === undefined ? {} : { description: media.description }),
     ...(media.source.videoCodec ? { videoCodec: media.source.videoCodec } : {}),
   };
@@ -72,7 +73,7 @@ export function toAdminMediaResponse(
     alt: media.alt,
     caption: media.caption,
     credit: media.credit,
-    ...optionalMediaFields({ media }),
+    ...optionalMediaFields({ media, contentType }),
     sha256: media.source.sha256,
     byteSize,
     status: media.status,

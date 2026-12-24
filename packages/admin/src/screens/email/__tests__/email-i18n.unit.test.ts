@@ -10,8 +10,8 @@ describe("EMAIL_DICT", () => {
 
   it("translates the missing-key and unsaved-navigation instructions in all 21 locales", () => {
     for (const locale of locales) {
-      for (const key of ["Add this provider's key first.", "You have unsaved changes. Leave without saving?"]) {
-        expect(EMAIL_DICT[locale]?.[key], `${locale}: ${key}`).toBeTruthy();
+      for (const [key, dictionary] of [["Add this provider's key first.", EMAIL_DICT], ["You have unsaved changes. Leave without saving?", COMMON_I18N]] as const) {
+        expect(dictionary[locale]?.[key], `${locale}: ${key}`).toBeTruthy();
         expect(t({ locale, key })).not.toBe(key);
       }
     }

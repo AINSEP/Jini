@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import Database from "better-sqlite3";
 import { sqliteKernel } from "@jini-ai/db/kernel/sqlite";
-import { test } from "vitest";
+import { test, vi } from "vitest";
 
 import type { StorageKernel } from "@jini-ai/core/contracts/storage";
 import type { SearchDocumentSource } from "../../ports.js";
@@ -129,7 +129,8 @@ test("load: an id with no row at all is missing, never a document", async () => 
   assert.deepEqual(absent, { key: { siteId: "s", workspaceId: WS, collection: "post", documentId: "nope" }, revision: T0 * 1000 + 999, document: null });
 });
 
-async function withPosts(rows: CmsSearchPostRow[], check: (kernel: ReturnType<typeof sqliteKernel<CmsSearchDatabase>>) => Promise<void>) {
+async function withPosts(rows: CmsSearchPostRow[], check: (kernel: ReturnType<typeof sqliteKernel<CmsSearchDatabase>>) => Promise<void>,
+  { agentIds }: { agentIds?: readonly string[] } = {}) {
   const db = new Database(":memory:");
   try {
     db.exec(`CREATE TABLE posts (
@@ -139,6 +140,11 @@ async function withPosts(rows: CmsSearchPostRow[], check: (kernel: ReturnType<ty
     )`);
     const kernel = sqliteKernel<CmsSearchDatabase>({ source: db });
     await kernel.run(handle => handle.insertInto("posts").values(rows).execute());
+    if (agentIds) {
+      db.exec("ALTER TABLE posts ADD COLUMN created_by_kind TEXT NOT NULL DEFAULT 'person'");
+      const setAgent = db.prepare("UPDATE posts SET created_by_kind = 'agent' WHERE id = ?");
+      for (const id of agentIds) setAgent.run(id);
+    }
     await check(kernel);
   } finally {
     db.close();
@@ -208,5 +214,56 @@ test("live CMS access matches audiences without accepting stale or mis-scoped ke
     const pagesOnly = createCmsSearchAccessPort(rules, { collections: ["page"] });
     assert.deepEqual(await pagesOnly.visibleKeys({ siteId: "s", keys, audiences: ["paid"] }),
       new Set(["s/ws-search/page/page"]));
+  });
+});
+
+
+test("search access hides held agent schedules and reveals them as soon as the hold ends", async () => {
+  const otherWorkspace = "another-workspace";
+  const rows = [
+    row({ id: "later", publish_at: iso(T0 - 10) }),
+    row({ id: "earlier", publish_at: iso(T0 - 30) }),
+    row({ id: "owner", publish_at: iso(T0 - 10) }),
+    row({ id: "unscheduled" }),
+    row({ id: "page", kind: "page", publish_at: iso(T0 - 10) }),
+    row({ id: "other", workspace_id: otherWorkspace, publish_at: iso(T0 - 10) }),
+  ];
+  const agentIds = ["later", "earlier", "unscheduled", "page", "other"];
+  const input = { siteId: "s", keys: rows.map(({ workspace_id, id, kind }) => ({ siteId: "s", workspaceId: workspace_id, documentId: id, collection: kind })), audiences: [] };
+  await withPosts(rows, async kernel => {
+    const rules = { kernel, now: () => T0, isLiveAt, resolveMemberAccess };
+    const heldSince = vi.fn(async ({ workspaceId }: { workspaceId: string }) => workspaceId === WS ? iso(T0 - 20) : null);
+    const port = createCmsSearchAccessPort(rules, { agentHold: { heldSince } });
+    const all = new Set(["s/ws-search/post/later", "s/ws-search/post/earlier", "s/ws-search/post/owner", "s/ws-search/post/unscheduled",
+      "s/ws-search/page/page", "s/another-workspace/post/other"]);
+    assert.deepEqual(await port.visibleKeys(input), new Set(["s/ws-search/post/earlier", "s/ws-search/post/owner", "s/ws-search/post/unscheduled", "s/another-workspace/post/other"]));
+    assert.deepEqual(heldSince.mock.calls, [[{ workspaceId: WS }], [{ workspaceId: otherWorkspace }]]);
+    heldSince.mockResolvedValue(null);
+    assert.deepEqual(await port.visibleKeys(input), all);
+    assert.deepEqual(await createCmsSearchAccessPort(rules).visibleKeys(input), all);
+  }, { agentIds });
+});
+
+test("an unreadable hold hides scheduled agent rows while other rows remain searchable", async () => {
+  await withPosts([
+    row({ id: "agent", publish_at: iso(T0 - 1) }), row({ id: "owner", publish_at: iso(T0 - 1) }), row({ id: "unscheduled" }),
+  ], async kernel => {
+    const rules = { kernel, now: () => T0, isLiveAt, resolveMemberAccess };
+    const heldSince = vi.fn().mockRejectedValue(new Error("Hold lookup failed"));
+    const port = createCmsSearchAccessPort(rules, { agentHold: { heldSince } });
+    const keys = ["agent", "owner", "unscheduled"].map(documentId => ({ siteId: "s", workspaceId: WS, collection: "post", documentId }));
+    assert.deepEqual(await port.visibleKeys({ siteId: "s", keys, audiences: [] }), new Set(["s/ws-search/post/owner", "s/ws-search/post/unscheduled"]));
+    assert.deepEqual(heldSince.mock.calls, [[{ workspaceId: WS }]]);
+  }, { agentIds: ["agent", "unscheduled"] });
+});
+
+test("a resolved empty hold does not require the origin column", async () => {
+  await withPosts([row()], async kernel => {
+    const rules = { kernel, now: () => T0, isLiveAt, resolveMemberAccess };
+    const heldSince = vi.fn(async () => null);
+    const port = createCmsSearchAccessPort(rules, { agentHold: { heldSince } });
+    const key = { siteId: "s", workspaceId: WS, collection: "post", documentId: "p1" };
+    assert.deepEqual(await port.visibleKeys({ siteId: "s", keys: [key], audiences: [] }), new Set(["s/ws-search/post/p1"]));
+    assert.deepEqual(heldSince.mock.calls, [[{ workspaceId: WS }]]);
   });
 });

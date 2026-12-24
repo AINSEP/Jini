@@ -97,6 +97,28 @@ describe('redaction union', () => {
     expect(redactSecretsWithCounts({ input: redacted })).toEqual({ redacted, counts: {} });
   });
 
+  it.each([
+    ['See (https://example.com/release(v2),stable/token/part(a),rest).',
+      'See (https://example.com/release(v2),stable/token/[REDACTED:url_credentials]).'],
+    ['https://example.com/token/part(a),/file?page=2',
+      'https://example.com/token/[REDACTED:url_credentials]/file?page=2'],
+    ["'https://example.com/token/part'other'.", "'https://example.com/token/[REDACTED:url_credentials]'."],
+    ['https://example.com/token/part(a),?page=2',
+      'https://example.com/token/[REDACTED:url_credentials]?page=2'],
+  ])('redacts full URL segments while retaining prose punctuation', (input, redacted) => {
+    expect(redactSecretsWithCounts({ input })).toEqual({ redacted, counts: { url_credentials: 1 } });
+    expect(redactSecretsWithCounts({ input: redacted })).toEqual({ redacted, counts: {} });
+  });
+
+  it('masks labeled URL path credentials while preserving the route and query', () => {
+    const input = 'https://example.com/download/access-token/short%2Fvalue/file?page=2';
+    const redacted = 'https://example.com/download/access-token/[REDACTED:url_credentials]/file?page=2';
+    expect(redactSecretsWithCounts({ input })).toEqual({ redacted, counts: { url_credentials: 1 } });
+    expect(redactSecretsWithCounts({ input: redacted })).toEqual({ redacted, counts: {} });
+    expect(redactSecrets({ input: '/download/access-token/file https://example.com/download/public-file' }))
+      .toBe('/download/access-token/file https://example.com/download/public-file');
+  });
+
   // REGRESSION: fails if SIGNED_QUERY_RE replacement is removed.
   it('masks signed query credentials while retaining harmless query values', () => {
     const input = 'https://example.com/path?X-Amz-Signature=short&X-Goog-Signature=other&sig=last&page=2';

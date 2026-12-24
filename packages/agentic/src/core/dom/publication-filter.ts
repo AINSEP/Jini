@@ -27,6 +27,14 @@ export function publishedText({ element }: { element: Element }, _options = {}):
   return Array.from(element.childNodes).map(publicNodeText).join('');
 }
 
+/** Whether clicking `element` changes a checkbox, radio or switch: itself, one around it, or the one its
+ * label forwards to. A visitor changes those only through `page.set_checked`, which a person confirms. */
+export function clickChangesCheckedState({ element }: { element: Element }, _options = {}): boolean {
+  const ownClick = element.matches('input,select,textarea,button,a[href],summary');
+  const target = (ownClick ? null : element.closest('label')?.control) ?? element;
+  return target.matches('input[type="checkbox"],input[type="radio"]') || target.closest('[role="switch"]') !== null;
+}
+
 /** Snapshot identities and targets once; a re-rendered control needs a fresh publication/binding.
  * O(p × m) snapshot for p manifest entries and m scoped handles; O(depth) checks plus live duplicate detection per operation. */
 export function createPublicationFilter({ root, publication, fieldOf }: {
@@ -54,6 +62,13 @@ export function createPublicationFilter({ root, publication, fieldOf }: {
     if (field && findFieldReadRefusal({ field })) return undefined;
     return entries.get(handle);
   }
+  /** Selecting a radio clears the checked member of its live group, which must be published too. */
+  function clearsUnpublishedRadio(element: Element): boolean {
+    if (!(element instanceof HTMLInputElement) || element.type !== 'radio' || element.checked || !element.name) return false;
+    const radios = (element.getRootNode() as ParentNode).querySelectorAll<HTMLInputElement>('input[type="radio"]');
+    return Array.from(radios).some(other => other.checked && other.name === element.name && other.form === element.form
+      && eligible(other)?.action !== 'fill');
+  }
   return {
     allows({ element, action }: { element: Element; action: string }): boolean {
       const entry = eligible(element);
@@ -61,6 +76,7 @@ export function createPublicationFilter({ root, publication, fieldOf }: {
       if (['read', 'highlight', 'scrollTo'].includes(action)) return true;
       if (element.matches(':disabled,[aria-disabled="true"]')) return false;
       if (action === 'fill') return entry.action === 'fill';
+      if (action === 'setChecked') return allowedSetChecked({ element, entry }) && !clearsUnpublishedRadio(element);
       if (action === 'selectOption') return entry.action === 'select';
       return action === 'click' && allowedClick({ element, entry, fieldOf });
     },
@@ -86,8 +102,25 @@ function visibleInDetails(element: Element): boolean {
   return true;
 }
 
+function allowedSetChecked({ element, entry }: { element: Element; entry: PublishedPageElement }): boolean {
+  return entry.action === 'fill' && !activatesAnotherControl(element)
+    && element.matches('input[type="checkbox"],input[type="radio"],[role="switch"][aria-checked="true"],[role="switch"][aria-checked="false"]');
+}
+
+/** A click on content that is not itself a control runs the native action of the control around it,
+ * such as the checkbox an enclosing label belongs to. Publishing the content does not publish that. */
+function activatesAnotherControl(element: Element): boolean {
+  const controls = 'label,button,summary,a[href],area[href]';
+  if (element.matches(`input,select,textarea,${controls}`)) return false;
+  const owner = element.parentElement?.closest(controls);
+  if (!owner) return false;
+  if (owner instanceof HTMLLabelElement) return owner.control !== null && owner.control !== element;
+  if (owner instanceof HTMLButtonElement) return owner.type !== 'button' && owner.form !== null;
+  return true;
+}
+
 function allowedClick({ element, entry, fieldOf }: { element: Element; entry: PublishedPageElement; fieldOf: (element: Element) => FieldDescriptor | null }): boolean {
-  if (element.matches('a[href]')) return false;
+  if (element.matches('a[href]') || activatesAnotherControl(element)) return false;
   if (isSubmitter(element) && entry.action !== 'submit') return false;
   if (entry.action === 'submit' && !safeSubmission({ element, entry, fieldOf })) return false;
   return ['menu', 'tab', 'accordion', 'carousel', 'media', 'submit'].includes(entry.action);

@@ -226,6 +226,18 @@ function savedWorkingDirectory({ transport, cwd, existing }: {
   return { cwd: directory };
 }
 
+// Left out entirely when unknown, so a record from a host that does not store it stays as it was.
+// A server moved to another address or transport is no longer the catalog's connection, so a name it
+// carried is cleared; keeping it would sign in at the catalog's address instead of the edited one.
+function savedCatalogListingId({ input, existing, url }: {
+  input: SaveExternalMcpServerInput; existing: ExternalMcpServerRecord | null; url: string | null;
+}): Pick<ExternalMcpServerRecord, "catalogListingId"> {
+  const moved = existing !== null && (existing.transport !== input.transport || existing.url !== url);
+  const previous = moved && existing.catalogListingId ? null : existing?.catalogListingId;
+  const catalogListingId = input.catalogListingId ?? previous;
+  return catalogListingId === undefined ? {} : { catalogListingId };
+}
+
 /** Builds the row a save will write from the stored row it read (`null` for a create); re-run on the
  *  fresh row when a runtime write moved a credential between that read and the write (M4). */
 async function buildSavedRecord(deps: HostedMcpStoreDeps, input: SaveExternalMcpServerInput, parsed: ParsedSaveTarget, existing: ExternalMcpServerRecord | null): Promise<ExternalMcpServerRecord> {
@@ -244,6 +256,7 @@ async function buildSavedRecord(deps: HostedMcpStoreDeps, input: SaveExternalMcp
     serverId,
     label: input.label?.trim() || null,
     provisionedByPluginId: input.provisionedByPluginId ?? existing?.provisionedByPluginId ?? null,
+    ...savedCatalogListingId({ input, existing, url }),
     transport: input.transport,
     authMode,
     enabled: input.enabled,

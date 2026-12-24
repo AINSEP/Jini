@@ -1,3 +1,4 @@
+import { ToolInputError } from "@jini-ai/core";
 import { sql, type RawBuilder } from "kysely";
 import type { KeyAttachments } from "@jini-ai/core/contracts/site/project-key-attachments";
 
@@ -57,6 +58,9 @@ export function createKeyAttachments({ sql: kernel, tables, nowIso, policy, cred
     },
     async attach({ siteId, keyId, siteName }) {
       if (!siteId) throw new Error(policy.noSiteId);
+      // Refuse here: once a site is over the cap every read above fails, so none of its keys can be used.
+      const others = await kernel.query(sql`SELECT key_id FROM ${sql.table(tables.attachments)} WHERE site_id=${siteId} AND key_id<>${keyId} LIMIT ${policy.maxGrants}`);
+      if (others.length >= policy.maxGrants) throw new ToolInputError({ message: policy.tooManyKeys });
       await kernel.execute(sql`INSERT INTO ${sql.table(tables.attachments)} (site_id, key_id, site_name, attached_at) VALUES (${siteId}, ${keyId}, ${siteName}, ${nowIso()}) ON CONFLICT (site_id, key_id) DO NOTHING`);
     },
     detach: async ({ siteId, keyId }) => { await kernel.execute(sql`DELETE FROM ${sql.table(tables.attachments)} WHERE site_id=${siteId} AND key_id=${keyId}`); },

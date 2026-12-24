@@ -20,6 +20,8 @@ export interface LaunchOptions {
   appVersion?: string | undefined;
   /** Reads the computer's model name. Replaceable so a test starts no system command. */
   readComputerModel?: (() => Promise<string | undefined>) | undefined;
+  /** The folder Windows is installed in, from the host's own environment. @default 'C:\\Windows' */
+  windowsRoot?: string | undefined;
 }
 
 const HEARTBEAT_MS = 60_000;
@@ -29,7 +31,7 @@ const CREATE_LAUNCHES = `CREATE TABLE IF NOT EXISTS launches (
   launch_id TEXT PRIMARY KEY, app TEXT NOT NULL, scenario TEXT NOT NULL, "commit" TEXT NOT NULL,
   pid INTEGER NOT NULL, app_version TEXT, os TEXT NOT NULL, os_version TEXT NOT NULL, arch TEXT NOT NULL,
   cpu_model TEXT, computer_model TEXT, memory_bytes INTEGER NOT NULL, node_version TEXT NOT NULL,
-  electron_version TEXT, started_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL, stopped_at INTEGER
+  electron_version TEXT, started_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL, stopped_at INTEGER, active_connections INTEGER NOT NULL DEFAULT 0
 ) STRICT`;
 
 /** The same for every store in this process, so both ports of a host describe one launch. */
@@ -76,9 +78,8 @@ function commandOutput(file: string, args: readonly string[]): Promise<string> {
   });
 }
 
-async function windowsModel(): Promise<string | undefined> {
-  const root = process.env.SystemRoot ?? 'C:\\Windows';
-  const output = await commandOutput(`${root}\\System32\\reg.exe`,
+async function windowsModel(windowsRoot = 'C:\\Windows'): Promise<string | undefined> {
+  const output = await commandOutput(`${windowsRoot}\\System32\\reg.exe`,
     ['query', 'HKLM\\HARDWARE\\DESCRIPTION\\System\\BIOS', '/v', 'SystemProductName']);
   return /SystemProductName\s+REG_SZ\s+(.+)/.exec(output)?.[1];
 }
@@ -89,24 +90,32 @@ async function linuxModel(): Promise<string> {
   catch { return await readFile('/proc/device-tree/model', 'utf8'); }
 }
 
-const MODEL_READERS: Partial<Record<NodeJS.Platform, () => Promise<string | undefined>>> = {
+const MODEL_READERS: Partial<Record<NodeJS.Platform, (windowsRoot?: string) => Promise<string | undefined>>> = {
   darwin: () => commandOutput('/usr/sbin/sysctl', ['-n', 'hw.model']),
   linux: linuxModel,
   win32: windowsModel,
 };
 
 /** The maker's model name, e.g. `MacBookPro18,3`. Undefined when it cannot be read cheaply; never throws. */
-export async function readComputerModel(): Promise<string | undefined> {
+export async function readComputerModel({ windowsRoot }: Pick<LaunchOptions, 'windowsRoot'> = {}): Promise<string | undefined> {
   try {
-    return label(await MODEL_READERS[os.platform()]?.()) ?? undefined;
+    return label(await MODEL_READERS[os.platform()]?.(windowsRoot)) ?? undefined;
   } catch {
     return undefined;
+  }
+}
+
+async function ensureLaunchConnectionCount(db: SqliteTraceDatabase) {
+  const columns = await db.query({ sql: 'PRAGMA table_info(launches)' });
+  if (!columns.some(column => column.name === 'active_connections')) {
+    await db.exec({ sql: 'ALTER TABLE launches ADD COLUMN active_connections INTEGER NOT NULL DEFAULT 0' });
   }
 }
 
 async function addLaunchSchema(db: SqliteTraceDatabase): Promise<void> {
   await db.transaction({ work: async () => {
     await db.exec({ sql: CREATE_LAUNCHES });
+    await ensureLaunchConnectionCount(db);
     for (const table of LAUNCH_TABLES) {
       const columns = await db.query({ sql: `PRAGMA table_info(${table})` });
       if (!columns.some(column => column.name === 'launch_id')) {
@@ -153,21 +162,28 @@ export function createLaunchRecorder({ tags }: { tags: SqliteTraceTags }, option
   const row = launchRow({ tags, appVersion: options.appVersion });
   const id = row.launch_id;
   let timer: NodeJS.Timeout | undefined;
-  const set = (column: 'last_seen_at' | 'stopped_at' | 'computer_model', value: number | string): Statement => (
+  let attached = false;
+  const set = (column: 'last_seen_at' | 'computer_model', value: number | string): Statement => (
     { sql: `UPDATE launches SET ${column} = ? WHERE launch_id = ?`, params: [value, id] });
   return {
     /** Prepares a new connection: the schema, this launch's row and the row stamps. */
     async attach(db: SqliteTraceDatabase): Promise<void> {
       await addLaunchSchema(db);
       const columns = Object.keys(row) as (keyof typeof row)[];
-      await db.run({
-        // Opening the file again in the same process continues the same launch.
-        sql: `INSERT INTO launches (${columns.map(column => `"${column}"`).join(', ')})
-          VALUES (${columns.map(() => '?').join(', ')})
-          ON CONFLICT(launch_id) DO UPDATE SET stopped_at = NULL, last_seen_at = excluded.last_seen_at`,
-        params: columns.map(column => row[column]),
-      });
-      await stampRows(db, id);
+      // A failed launch write must also roll back the connection's row stamps.
+      await db.transaction({ work: async () => {
+        await stampRows(db, id);
+        await db.run({
+          // Opening the file again in the same process continues the same launch.
+          sql: `INSERT INTO launches (${columns.map(column => `"${column}"`).join(', ')}, active_connections)
+            VALUES (${columns.map(() => '?').join(', ')}, 1)
+            ON CONFLICT(launch_id) DO UPDATE SET stopped_at = NULL, last_seen_at = excluded.last_seen_at,
+              app_version = coalesce(launches.app_version, excluded.app_version),
+              active_connections = launches.active_connections + 1`,
+          params: columns.map(column => row[column]),
+        });
+      } });
+      attached = true;
     },
     /** Queues the first write, which opens the file without delaying the caller, then keeps the row fresh. */
     start(write: Write): void {
@@ -175,7 +191,7 @@ export function createLaunchRecorder({ tags }: { tags: SqliteTraceTags }, option
       beat();
       timer = setInterval(beat, HEARTBEAT_MS);
       timer.unref();
-      void (options.readComputerModel ?? readComputerModel)().then(model => {
+      void (options.readComputerModel ?? (() => readComputerModel(options)))().then(model => {
         const name = label(model);
         if (name !== null) write(() => set('computer_model', name));
       }).catch(() => {});
@@ -183,7 +199,13 @@ export function createLaunchRecorder({ tags }: { tags: SqliteTraceTags }, option
     stop(write: Write): void {
       clearInterval(timer);
       // Admitted from the incident reserve, so a full queue does not turn a clean stop into a lost one.
-      write(() => set('stopped_at', Date.now()), true);
+      // The AI and observability stores can close independently while sharing this launch.
+      write(() => ({
+        sql: `UPDATE launches SET active_connections = active_connections - 1,
+          stopped_at = CASE WHEN active_connections = 1 THEN ? ELSE stopped_at END
+          WHERE launch_id = ? AND active_connections > 0 AND ?`,
+        params: [Date.now(), id, attached ? 1 : 0],
+      }), true);
     },
   };
 }

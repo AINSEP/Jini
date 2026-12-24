@@ -3,7 +3,10 @@ import { spawnSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { migrateCalendar } from '../lib/schema.mjs';
-import { createSqliteCalendarStore } from '../lib/sqlite-store.mjs';
+import { createSqliteCalendarCore, createSqliteCalendarStore } from '../lib/sqlite-store.mjs';
+import { createCalendarStore } from '../lib/store.mjs';
+import deleteEvent from '../tools/delete-event.mjs';
+import listEvents from '../tools/list-events.mjs';
 
 function database(t) {
   const db = new DatabaseSync(':memory:');
@@ -62,7 +65,9 @@ test('series persist as JSON, list once past the master end and refuse corrupt d
   assert.deepEqual(await reopened.listByRange({ ...range, end: '2026-03-31T00:00:00Z' }), [master]);
   db.exec("UPDATE agent_plugin_calendar_events SET recurrence = '{'");
   await assert.rejects(reopened.get({ id: master.id }), { code: 'CORRUPT_EVENT' });
-  await assert.rejects(reopened.listByRange(range), { code: 'CORRUPT_EVENT' });
+  await assert.rejects(reopened.update({ id: master.id, etag: master.etag, event: { title: 'x' } }), { code: 'CORRUPT_EVENT' });
+  await assert.rejects(reopened.delete({ id: master.id, etag: master.etag }), { code: 'CORRUPT_EVENT' });
+  assert.equal(db.prepare('SELECT recurrence FROM agent_plugin_calendar_events').get().recurrence, '{');
 });
 
 test('same-millisecond edits advance revisions and soft delete requires the current etag', async t => {
@@ -190,4 +195,91 @@ test('migrates a version-one database and restores only the matching workspace t
   await assert.rejects(store.restore({ ...tombstone, etag: original.etag }), { code: 'CHANGED' });
   assert.deepEqual(await store.restore(tombstone), { ...original, etag: '3' });
   await assert.rejects(store.restore(tombstone), { code: 'NOT_FOUND' });
+});
+
+test('SQLite restore publishes the restored event as a change', async t => {
+  const changes = [];
+  const store = createSqliteCalendarStore({ db: database(t), workspaceId: 'A', publish: change => changes.push(change) });
+  const { id, etag } = await store.create({ event: day });
+  const tombstone = await store.delete({ id, etag });
+  changes.length = 0;
+  const restored = await store.restore(tombstone);
+  assert.deepEqual(changes, [{ type: 'calendar.event.changed', id, event: restored }]);
+});
+
+test('a list leaves out an unreadable event, returns the rest and names it', async t => {
+  const db = database(t);
+  const reports = [];
+  let count = 0;
+  const store = createSqliteCalendarStore({ db, workspaceId: 'A', newId: () => `e${++count}`, report: error => reports.push(error.message) });
+  const broken = await store.create({ event: series });
+  const sound = await store.create({ event: day });
+  db.exec(`UPDATE agent_plugin_calendar_events SET recurrence = '{' WHERE id = '${broken.id}'`);
+  const tool = listEvents.withWorkspace({ store, timeZone: 'UTC' });
+  const window = { ...range, start: '2026-03-07T00:00:00Z' };
+  assert.deepEqual(await tool.invoke({ input: { range: window } }), { events: [sound], skipped: [broken.id] });
+  assert.deepEqual(reports, ['Calendar event "e1" could not be read and was left out of the list.']);
+});
+
+const at = '2026-01-02T03:04:05Z';
+for (const [kind, open] of [
+  ['memory', (t, options) => createCalendarStore(options)],
+  ['SQLite', (t, options) => createSqliteCalendarStore({ db: database(t), workspaceId: 'A', ...options })],
+]) {
+  test(`${kind} import keeps ids and revisions, can run again and never overwrites`, async t => {
+    const changes = [];
+    const store = open(t, { publish: change => changes.push(change) });
+    const live = { ...day, id: 'live', etag: '7', updatedAt: at };
+    const gone = { ...live, id: 'gone', deletedAt: at };
+    const events = [live, { ...live, id: 'bad', etag: 'x' }, gone];
+    const first = await store.importEvents({ events });
+    assert.deepEqual([first.imported, first.skipped, first.refused], [2, 0, 1]);
+    assert.deepEqual([first.reasons[0].id, first.reasons[0].code], ['bad', 'INVALID_INPUT']);
+    const again = await store.importEvents({ events: [live, gone, { ...live, etag: '8', title: 'Other' }] });
+    assert.deepEqual([again.imported, again.skipped, again.refused], [0, 2, 1]);
+    assert.equal(again.reasons[0].code, 'CHANGED');
+    assert.deepEqual(await store.get({ id: 'live' }), { ...live, createdAt: at });
+    assert.equal(await store.get({ id: 'gone' }), undefined);
+    assert.deepEqual(changes, []);
+    assert.equal((await store.restore({ id: 'gone', etag: '7' })).etag, '8');
+  });
+
+  test(`${kind} delete returns the restore token and purge removes only a deleted event`, async t => {
+    const changes = [];
+    const store = open(t, { nowMs: () => Date.parse(at), publish: change => changes.push(change) });
+    const { id, etag, title, start } = await store.create({ event: day });
+    await assert.rejects(store.purge({ id, etag }), { code: 'NOT_FOUND' });
+    const tool = deleteEvent.withWorkspace({ store });
+    const result = await tool.invoke({ input: { eventId: id, etag, currentTitle: title, currentStart: start } });
+    assert.deepEqual(result, { deleted: true, etag: '2', deletedAt: '2026-01-02T03:04:05.000Z' });
+    assert.deepEqual(changes.at(-1), { type: 'calendar.event.deleted', id, etag: '2' });
+    await assert.rejects(store.purge({ id, etag }), { code: 'CHANGED' });
+    assert.deepEqual(await store.purge({ id, etag: '2' }), { id });
+    await assert.rejects(store.restore({ id, etag: '2' }), { code: 'NOT_FOUND' });
+  });
+}
+
+test('the synchronous core refuses at the call and follows the host transaction', async t => {
+  const db = database(t);
+  const changes = [];
+  const store = createSqliteCalendarStore({ workspaceId: 'A', db, publish: change => { changes.push(change.type); } });
+  const core = createSqliteCalendarCore({ workspaceId: 'A', db });
+  const saved = await store.create({ event: day });
+  const input = { id: saved.id, etag: saved.etag };
+
+  assert.throws(() => core.remove({ id: saved.id, etag: '9' }), { code: 'CHANGED' });
+  assert.throws(() => core.restore(input), { code: 'NOT_FOUND' });
+  assert.throws(() => core.purge(input), { code: 'NOT_FOUND' });
+
+  db.exec('BEGIN');
+  const removed = core.remove(input);
+  assert.equal(core.get({ id: saved.id }), undefined);
+  assert.equal(core.tombstone({ id: saved.id }).etag, removed.etag);
+  db.exec('ROLLBACK');
+  assert.deepEqual(core.get({ id: saved.id }), saved);
+  assert.equal(core.tombstone({ id: saved.id }), undefined);
+  assert.deepEqual(changes, ['calendar.event.changed'], 'the core published nothing');
+
+  await store.delete(input);
+  assert.deepEqual(changes, ['calendar.event.changed', 'calendar.event.deleted']);
 });

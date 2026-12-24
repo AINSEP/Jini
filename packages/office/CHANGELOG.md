@@ -1,5 +1,53 @@
 # Changelog
 
+## 0.7.50
+
+- Show a labelled New deck button and a visible PowerPoint drop area. Hosts can choose the heading level of an embedded deck editor.
+
+- Deck tools can now check Library references: give `SlideAssets` an `authorize(reference, kind, caller)` method and it is asked before `deck.create`, `deck.add_slide`, `deck.update_slide` or `deck.set_style` puts a new image or spreadsheet into a deck for a caller other than the person. The check must be synchronous. `SlideAssets.chart` also receives the caller.
+
+- `deck.chart` and `deck.preview` are now marked for the screen only, like `deck.image`, and calls to all three by the assistant are refused. Hosts must report the person as the caller for calls made by the Slides page.
+
+- A deck now keeps the 20 latest earlier versions for undo instead of every version, so its stored row stops growing with each edit.
+
+- Inserting a document image from a web address is now limited to 10 MB. A host can provide `imageSource.readLink(url)` to read the address itself and decide which ones are allowed. The form's labels and status messages go through the editor's `translate`.
+
+- Saving or exporting a document no longer saves unsaved editor text when the host's `ownsDraft` says it is not the caller's. A host that does not provide `ownsDraft` behaves as before.
+
+- After saving note tags and links, the fields follow the note again, so a tag added by someone else is no longer dropped by the next save.
+
+- Signing or finishing a PDF now also dates the owner's empty "Date signed" boxes that were already on the page. Another signer's date box and other dates, such as a date of birth, stay empty. A date box added at a printed blank without a label now takes the printed words beside it as its label.
+
+- The approval card for `pdf.finish_signing` now lists each filled field with its page and value.
+
+- `pdf.import` with a path now asks for approval when the assistant calls it, and refuses the import if the file changed while the approval was open. Imports that the person starts run without a card, as before.
+
+- The quick note details form keeps tags and links that are being typed when the note's own text saves, and pressing Save again while a save is running does nothing.
+
+- Writing a value into a cell hidden under a merged range is now refused with the range named, instead of failing later at export. Appended rows land below a merge that reaches past the last filled row.
+
+## 0.7.49
+
+- Allow PDF approval callbacks to distinguish expired requests from explicit declines.
+
+## 0.7.48
+
+- Highlight Present as the main toolbar action and use the page background around the slide preview.
+
+- Check that a signing result still points to the PDF copy published by the request.
+
+- Update HTML parsing and serialization to parse5 8.1.1.
+
+- `@jini-ai/office/pdf/signing` adds `createAsyncPdfSigning`, for hosts whose database is asynchronous. It works over a store port scoped by workspace, keeps each person's saved signature private, and publishes each signed copy once even when a request is retried. `createPdfSigningPort` accepts either service. The SQLite signing store is unchanged. The PDF commands in `@jini-ai/office/pdf/tools` accept either signing service, a `PdfToolLibrary` whose reads may be asynchronous, and an access check that may return a promise, which they await. Register one set of commands for each signing scope. A check that returns a promise is now refused by the SQLite signing service and library at the points inside a write where they cannot wait for it. Command handlers and approval text that were synchronous now return promises. A host that runs commands through `runPdfCommand` or `bindPdfToolCommands` needs no change; one that calls a definition directly must await it.
+
+- The PDFs list has one way to add a file, the drop area: the description line and the "+" button that repeated it are gone, along with the `.jini-office-pdfs-pick` rule.
+
+- Stylesheets no longer read CSS variables that nothing defines.
+
+  - `@jini-ai/ui` `variables.css`: material roles (panel, overlay, control, border width) now have values without a theme loaded.
+  - `@jini-ai/office`: sizes, fills, weights and selected/danger states in the PDF, Docs, Notes and Stickies stylesheets have fallbacks. The slide dialog scrim uses `--jini-overlay-bg` (it used the blur filter as a background, so there was no scrim).
+  - `@jini-ai/admin` `themes/default/admin.css`: defines the `--jini-admin-*` names its screens and shell read, at zero specificity, so a host's own values still win.
+
 ## 0.7.47
 
 - The document editors fit a narrow window: under 560px the less used buttons move into "More tools", and menus and the slash menu stay inside the window.

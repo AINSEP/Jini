@@ -42,29 +42,37 @@ function verdictOf(failure: ProbeFailure): Verdict | undefined {
 }
 
 export function createConnectionChecks() {
-  // A running check is marked by its own object, so a result for a forgotten row is dropped.
+  // Keep the last verdict while checks overlap. Only the latest check may replace it.
   const found = new Map<string, Verdict>();
+  const running = new Map<string, symbol>();
   return {
     async run(serverId: string, check: CheckConnectorConnection): Promise<void> {
-      const running: Verdict = { status: 'checking' };
-      found.set(serverId, running);
-      let verdict: Verdict | undefined;
+      const attempt = Symbol();
+      running.set(serverId, attempt);
       try {
         const result = await check({ serverId });
-        verdict = result.ok ? undefined : verdictOf(result.failure);
-      } finally {
-        if (found.get(serverId) === running) {
-          if (verdict === undefined) found.delete(serverId);
-          else found.set(serverId, verdict);
+        if (running.get(serverId) !== attempt) return;
+        const verdict = result.ok ? undefined : verdictOf(result.failure);
+        if (verdict === undefined) found.delete(serverId);
+        else found.set(serverId, verdict);
+      } catch (error) {
+        if (running.get(serverId) === attempt && !found.has(serverId)) {
+          found.set(serverId, broken('The connection check could not finish.'));
         }
+        throw error;
+      } finally {
+        if (running.get(serverId) === attempt) running.delete(serverId);
       }
     },
     /** A switched-off or signed-out row says more than any earlier check. */
     apply(serverId: string, stored: InstalledConnector['status']): Verdict {
-      return (stored === 'connected' ? found.get(serverId) : undefined) ?? { status: stored };
+      if (stored !== 'connected') return { status: stored };
+      if (running.has(serverId)) return { status: 'checking' };
+      return found.get(serverId) ?? { status: stored };
     },
     rejected: (serverId: string): boolean => found.get(serverId)?.status === 'needs_auth',
     forget(serverId: string): void {
+      running.delete(serverId);
       found.delete(serverId);
     },
   };

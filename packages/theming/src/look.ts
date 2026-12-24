@@ -5,7 +5,7 @@ import { readThemeTokens } from './package.js';
 /** What a host puts on the root element for the active theme. A null attribute is removed. */
 export type ThemeLook = {
   attributes: Record<'data-shell' | 'data-backdrop' | 'data-nav' | 'data-topbar', string | null>;
-  /** Sets --canvas-image for both colour modes; empty when the theme has no pictures. */
+  /** Hands the theme's tokens and pictures to shell.css; empty when the theme asks for no frame. */
   css: string;
 };
 
@@ -35,7 +35,40 @@ function canvasCss(backdrop: ThemeBackdrop | undefined): string {
 }
 
 /**
- * Turn a theme into root attributes and the picture rule that `@jini-ai/theming/shell.css` reads.
+ * shell.css reads only --jini-theming-* names, so themes keep writing the plain token names. A token
+ * the theme leaves out stays unset here too, and shell.css falls back as if it had read the plain one.
+ */
+const shellTokensCss = `:root {
+  --jini-theming-bg: var(--bg);
+  --jini-theming-surface: var(--surface);
+  --jini-theming-border-strong: var(--border-strong);
+  --jini-theming-highlight: var(--highlight);
+  --jini-theming-highlight-ink: var(--highlight-ink);
+  --jini-theming-nav-bg: var(--nav-bg);
+  --jini-theming-nav-pill-ink: var(--nav-pill-ink);
+  --jini-theming-canvas-image: var(--canvas-image);
+  --jini-theming-canvas-from: var(--canvas-from);
+  --jini-theming-canvas-to: var(--canvas-to);
+  --jini-theming-canvas-glow: var(--canvas-glow);
+  --jini-theming-shell-tint: var(--shell-tint);
+  --jini-theming-shell-opacity: var(--shell-opacity);
+  --jini-theming-shell-blur: var(--shell-blur);
+  --jini-theming-shell-saturate: var(--shell-saturate);
+  --jini-theming-shell-brightness: var(--shell-brightness);
+  --jini-theming-shell-gap: var(--shell-gap);
+  --jini-theming-shell-inset-block: var(--shell-inset-block);
+  --jini-theming-shell-inset-inline: var(--shell-inset-inline);
+  --jini-theming-shell-radius: var(--shell-radius);
+  --jini-theming-shell-border: var(--shell-border);
+  --jini-theming-shell-shadow: var(--shell-shadow);
+  --jini-theming-float-tint: var(--float-tint);
+  --jini-theming-float-opacity: var(--float-opacity);
+  --jini-theming-card-sheen: var(--card-sheen);
+}
+`;
+
+/**
+ * Turn a theme into root attributes and the rules that `@jini-ai/theming/shell.css` reads.
  * A theme with no frame tokens, pictures or layout gets no attributes, so it looks as it always did.
  */
 export function themeLook({ sheets, layout = {}, backdrop }: ThemeLookInput, options: ThemeCssOptions = {}): ThemeLook {
@@ -47,7 +80,7 @@ export function themeLook({ sheets, layout = {}, backdrop }: ThemeLookInput, opt
       'data-nav': layout.navigation ?? null,
       'data-topbar': layout.topbar ?? null,
     },
-    css: canvasCss(backdrop),
+    css: framed ? shellTokensCss + canvasCss(backdrop) : '',
   };
 }
 

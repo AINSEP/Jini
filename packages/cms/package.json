@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/cms",
-  "version": "0.7.47",
+  "version": "0.7.50",
   "description": "Content-model capability for Jini-hosted products: framework-free contracts, ports, and domain services in `/core` and per-domain subpaths; Node-bound adapters in domain-specific subpaths.",
   "license": "Apache-2.0",
   "repository": {
@@ -20,7 +20,7 @@
       "./media/site-import/bindings": "universal",
       "./entries/site/publish-content": "universal",
       "./posts/email-template-store": "node",
-      "./forms/site/publish-content": "universal",
+      "./forms/site/publish-content": "node",
       "./forms/site/protect-existing-files": "universal",
       "./content-types/site/publish-content": "universal",
       "./content-duplication/tool-registrations": "universal",
@@ -710,7 +710,7 @@
       "./admin-http/routes/widgets/agent-tools-create": "universal",
       "./admin-http/routes/widgets/agent-tools-remove": "universal",
       "./admin-http/routes/widgets/agent-tools-diagnose": "universal",
-      "./navigation/site/import-menu": "universal",
+      "./navigation/site/import-menu": "node",
       "./navigation/site/repoint-menu-refs": "universal",
       "./admin-http/routes/forms/pull-submissions": "universal",
       "./react/publish-content/criteria-publish-result": "universal",
@@ -818,7 +818,7 @@
       "./media/site/derived-media-link": "universal",
       "./media/site/import-video-conversion": "node",
       "./media/site/publish-content": "node",
-      "./navigation/site/publish-content": "universal",
+      "./navigation/site/publish-content": "node",
       "./pages/html-inverse": "universal",
       "./pages/html-change-recording": "universal",
       "./pages/html-reverter": "universal",
@@ -969,6 +969,12 @@
           "parse5"
         ],
         "./react/posts/editor/notices/PostEditorSlugCollisionWarning": [
+          "node:",
+          "express",
+          "kysely",
+          "parse5"
+        ],
+        "./react/posts/editor/notices/PostEditorNotices": [
           "node:",
           "express",
           "kysely",
@@ -5922,7 +5928,7 @@
     "kysely": "^0.29.6",
     "mammoth": "^1.13.0",
     "pdfjs-dist": "6.5.438",
-    "parse5": "^7.3.0",
+    "parse5": "8.1.1",
     "sharp": "^0.35.5",
     "typescript": "^5.6.0",
     "unpdf": "^1.9.1",
@@ -5931,8 +5937,9 @@
   },
   "dependencies": {
     "@jini-ai/core": "workspace:^",
+    "@noble/hashes": "^2.4.0",
     "@sindresorhus/slugify": "^3.0.1",
-    "parse5": "^7.3.0",
+    "parse5": "8.1.1",
     "unpdf": "^1.8.1",
     "mammoth": "^1.12.3",
     "dompurify": "^3.5.0",

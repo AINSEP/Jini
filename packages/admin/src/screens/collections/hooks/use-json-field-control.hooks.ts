@@ -53,6 +53,16 @@ export function useJsonFieldControl(props: {
   const [text, setText] = useState(() => stringifyFieldValue({ value: props.value }));
   const [parseError, setParseError] = useState(false);
 
+  // The buffer follows a value replaced from outside (a newer read of the entry). Compared as
+  // text, so a host passing a fresh object each render does not loop; the person's own typing
+  // already parses to the incoming value and keeps its formatting.
+  const incoming = stringifyFieldValue({ value: props.value });
+  const [seen, setSeen] = useState(incoming);
+  if (seen !== incoming) {
+    setSeen(incoming);
+    if (!parseError && stringifyFieldValue({ value: JSON.parse(text) }) !== incoming) setText(incoming);
+  }
+
   // A field that unmounts (e.g. the content type's schema changed under an open editor, dropping
   // this field) must not leave a stale "invalid" flag behind forever — nothing will ever call
   // `setFieldValidity(fieldName, true)` again for it once it's gone, which would permanently block

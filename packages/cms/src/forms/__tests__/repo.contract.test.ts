@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
+import { deriveHtmlForm, type HtmlFormDefinitionRecord } from "../html/html-authoring.js";
 import { FormSlugConflictError } from "../index.js";
 import { InMemoryFormDefinitionRepo, InMemoryFormSubmissionRepo } from "./support/repo-ports.fixture.js";
 import { formDefinitionRepoFor, formSubmissionRepoFor } from "./support/repo-ports.fixture.js";
@@ -301,6 +302,20 @@ runSubmissionContractSuite("InMemoryFormSubmissionRepo", () => {
 });
 
 for (const each of eachFormsDialect()) {
+  test("form markup keeps preformatted newlines across read, save and read (" + each.name + ")", async () => {
+    const repo = formDefinitionRepoFor(each.make());
+    const markup = '<textarea name="message">\n\nHello</textarea><pre>\n\nExample</pre><listing>\n\nListing</listing>';
+    const legacy: HtmlFormDefinitionRecord = { ...makeDefinition(), mode: "html", html: '</form><input type="url" name="site">' + markup };
+    await repo.create(legacy);
+    const key = { workspaceId: WORKSPACE_ID, id: "def-1" };
+    const read = (): Promise<HtmlFormDefinitionRecord | null> => repo.findById(key);
+    const first = await read();
+    assert.ok(first?.html);
+    assert.ok(first.html.endsWith(markup));
+    assert.doesNotMatch(first.html, /<\/form>|type="url"/);
+    await repo.update({ ...first, ...deriveHtmlForm({ html: first.html }) });
+    assert.equal((await read())?.html, first.html);
+  });
   runDefinitionContractSuite(`SqlFormDefinitionRepo [${each.name}]`, () => {
     const kernel = each.make();
     return {

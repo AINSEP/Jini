@@ -37,7 +37,8 @@ function outputTail(text: string): string {
   return /\s/.test(String.fromCharCode(bytes[from - 1]!)) ? tail.trimStart() : dropBrokenStart({ text: tail });
 }
 
-/** Bounded stderr tail: a rolling buffer, redacted when read and only then cut to the output size. */
+/** Bounded stderr tail: keeps only the last STDERR_TAIL_BYTES bytes, redacted when read. The rolling
+ * buffer is larger, so masking sees whole words before the cut. */
 function createStderrTail(maskText: (required: { readonly text: string }) => string): { append: (chunk: Buffer | string) => void; text: () => string } {
   let stderr = Buffer.alloc(0);
   let dropped = false;

@@ -53,7 +53,8 @@ export class SqlUserPurge implements UserPurgePort {
     this.ports = required.ports;
   }
 
-  /** @complexity Fixed DELETE statements plus one INSERT; the snapshot delete binds one id per key. */
+  /** @complexity O(1): eight fixed DELETE statements plus one INSERT, no loop over caller data. The
+   * snapshot policy delete adds a few more, and binds one id per key. */
   async purgeUser(required: {
     workspaceId: UUID;
     principalId: UUID;

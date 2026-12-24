@@ -1,5 +1,17 @@
 # @jini-ai/memory
 
+## 0.7.49
+
+- Refuse duplicate note creation with HTTP 409. Set `replace: true` to deliberately replace an existing note and receive HTTP 200.
+
+- Keep the winning note when two stores create the same note concurrently.
+
+- Protect renamed notes when their old name is used again, including with legacy note stores.
+
+- Report file read failures when creating a note so existing notes stay intact.
+
+- Two note stores (or two processes) sharing a folder could destroy a renamed note or drop a new note from the index. If your host has more than one store or process on a folder, pass the new optional `fileLock` option to each store, for example `{ withFileLock }` from `@jini-ai/platform/fs/file-lock`. Every note change then holds one lock per folder around its whole read-check-write, waits a bounded time, and fails without writing if it cannot get the lock.
+
 ## 0.7.6
 
 ### Changes

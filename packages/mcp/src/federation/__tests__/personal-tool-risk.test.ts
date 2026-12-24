@@ -23,7 +23,7 @@ test("hints add a card and never remove one", () => {
 
 test("a generic executor is judged by the action its input names", () => {
   assert.deepEqual(risk("execute_tool", { calls: [{ tool_slug: "GMAIL_SEND_EMAIL" }, { tool_slug: "GMAIL_FETCH" }] }),
-    { confirmation: "confirm", spends: false, actions: ["GMAIL_SEND_EMAIL"] });
+    { confirmation: "confirm", spends: false, actions: ["GMAIL_SEND_EMAIL"], unreadable: false });
   assert.equal(risk("run", { action: "charge_card" }).spends, true);
   assert.equal(risk("execute_tool", { name: "Send the invoice to Ada" }).confirmation, "none");
   assert.equal(risk("create_issue", { name: "send_email" }).confirmation, "none");

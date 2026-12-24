@@ -1,6 +1,6 @@
 /** Extracted from the host plugin lifecycle. Effects are supplied per host context. */
 import { createPersistentStateModule } from './persistent-state.js';
-import { describeAgentPluginCompatibility, agentPluginDependentWarnings } from './compatibility.js';
+import { AGENT_PLUGIN_CONTRACT_VERSION, checkAgentPluginCompatibility, describeAgentPluginCompatibility, agentPluginDependentWarnings } from './compatibility.js';
 import { AgentPluginHostIncompatibleError } from '../core/host-incompatible-error.js';
 import { createActivationModule, type AgentPluginActivationVerdict } from "./activation.js";
 import { createResolveAgentPluginRefsModule } from "./resolve-agent-plugin-refs.js";
@@ -43,34 +43,40 @@ export interface SetAgentPluginsEnabledInput {
 /** One decision's result, or what the single call would have thrown for it. */
 export type SetAgentPluginsEnabledOutcome = SetAgentPluginEnabledResult | { readonly pluginId: string; readonly error: unknown };
 
+/** Each target revision may declare a different host range. */
+function isAgentPluginHostCompatible(plugin: InstalledAgentPlugin): boolean {
+  return checkAgentPluginCompatibility({ manifest: plugin, hostVersion: AGENT_PLUGIN_CONTRACT_VERSION, activeProvides: [] }).hostOk;
+}
+
+function pickInstalled(installed: readonly InstalledAgentPlugin[], pluginId: string) {
+  const plugin = installed.find(candidate => candidate.pluginId === pluginId);
+  if (!plugin) throw new AgentPluginNotInstalledError({ pluginId });
+  return { installed, plugin };
+}
+
 function buildModule(ports: AgentPluginLifecyclePorts) {
   const { setAgentPluginActivation, readAgentPluginActivations, resolveAgentPluginActivation, enableBundledAgentPluginUnlessOperatorDisabled, isAgentPluginDisabledByOperator } = createActivationModule(ports);
   const { listInstalledPlugins } = createResolveAgentPluginRefsModule(ports);
   const persistentState = createPersistentStateModule(ports);
 
   async function findInstalled({ workspaceRoot, pluginId }: { readonly workspaceRoot: string; readonly pluginId: string }, listing: { readonly pluginId?: string } = {}) {
-    const installed = await listInstalledPlugins(workspaceRoot, listing);
-    const plugin = installed.find(candidate => candidate.pluginId === pluginId);
-    if (!plugin) {
-      throw new AgentPluginNotInstalledError({ pluginId });
-    }
-    return { installed, plugin };
+    return pickInstalled(await listInstalledPlugins(workspaceRoot, listing), pluginId);
   }
 
   /** Refuses a host-incompatible enable; otherwise returns advisory warnings, never blocking. */
   async function enablementWarnings({ input, workspaceRoot, installed, plugin }: {
     readonly input: SetAgentPluginEnabledInput; readonly workspaceRoot: string;
     readonly installed: readonly InstalledAgentPlugin[]; readonly plugin: InstalledAgentPlugin;
-  }): Promise<readonly string[]> {
+  }, { includeDependencyWarnings = true }: { includeDependencyWarnings?: boolean } = {}): Promise<readonly string[]> {
+    // Several digests of one id can be installed (a bundled upgrade lands beside the old one), and
+    // the listing order is arbitrary, so every installed revision must be host-compatible.
+    if (input.enabled && installed.some(revision => revision.pluginId === plugin.pluginId && !isAgentPluginHostCompatible(revision))) {
+      throw new AgentPluginHostIncompatibleError({ pluginId: input.pluginId });
+    }
+    if (!includeDependencyWarnings) return [];
     const activations = await readAgentPluginActivations(workspaceRoot);
     if (!input.enabled) return agentPluginDependentWarnings({ plugin, installed, activations, nextProvides: [] });
     const compatibility = describeAgentPluginCompatibility({ plugin, installed, activations });
-    // Several digests of one id can be installed (a bundled upgrade lands beside the old one), and
-    // the listing order is arbitrary, so every installed revision must be host-compatible.
-    const revisions = installed.filter(candidate => candidate.pluginId === plugin.pluginId);
-    if (revisions.some(revision => !describeAgentPluginCompatibility({ plugin: revision, installed, activations }).hostOk)) {
-      throw new AgentPluginHostIncompatibleError({ pluginId: input.pluginId });
-    }
     return compatibility.missingRequires.map(id => `Needs ${id}`);
   }
 
@@ -92,7 +98,11 @@ function buildModule(ports: AgentPluginLifecyclePorts) {
 
   /** The whole listing (compatibility warnings need every plugin's requires/provides) with the named
    *  plugin re-read: from a batch's one snapshot when it holds one. */
-  async function lockedView({ workspaceRoot, pluginId }: { readonly workspaceRoot: string; readonly pluginId: string }, snapshot?: readonly InstalledAgentPlugin[]) {
+  async function lockedView({ workspaceRoot, pluginId }: { readonly workspaceRoot: string; readonly pluginId: string }, { snapshot, includeDependencyWarnings = true }: {
+    snapshot?: readonly InstalledAgentPlugin[];
+    includeDependencyWarnings?: boolean;
+  }) {
+    if (!includeDependencyWarnings) return findInstalled({ workspaceRoot, pluginId }, { pluginId });
     if (!snapshot) return findInstalled({ workspaceRoot, pluginId });
     const { installed, plugin } = await findInstalled({ workspaceRoot, pluginId }, { pluginId });
     return { installed: [...snapshot.filter(candidate => candidate.pluginId !== pluginId), ...installed], plugin };
@@ -106,18 +116,18 @@ function buildModule(ports: AgentPluginLifecyclePorts) {
     return input.enabled ? previous.verdict === "active" : isAgentPluginDisabledByOperator(workspaceRoot, input.pluginId);
   }
 
-  async function setEnabledLocked({ input, workspaceRoot, unlessOperatorDisabled }: { readonly input: SetAgentPluginEnabledInput; readonly workspaceRoot: string; readonly unlessOperatorDisabled: boolean }, batch: { readonly snapshot?: readonly InstalledAgentPlugin[] } = {}): Promise<SetAgentPluginEnabledResult> {
+  async function setEnabledLocked({ input, workspaceRoot, unlessOperatorDisabled }: { readonly input: SetAgentPluginEnabledInput; readonly workspaceRoot: string; readonly unlessOperatorDisabled: boolean }, options: { readonly snapshot?: readonly InstalledAgentPlugin[]; readonly includeDependencyWarnings?: boolean } = {}): Promise<SetAgentPluginEnabledResult> {
     // Re-read under the lock: an uninstall or update may have finished while this call waited.
-    const { installed, plugin } = await lockedView({ workspaceRoot, pluginId: input.pluginId }, batch.snapshot);
+    const { installed, plugin } = await lockedView({ workspaceRoot, pluginId: input.pluginId }, options);
     // Boot recovery of an unfinished update would overwrite this decision, so it refuses
     // (PLUGIN_UPDATE_PENDING) until a boot recovers it.
     await settleAgentPluginUpdateJournal({ store: createAgentPluginUpdateStore({ ports, workspaceId: input.workspaceId, pluginId: input.pluginId }) });
-    const warnings = await enablementWarnings({ input, workspaceRoot, installed, plugin });
+    const warnings = await enablementWarnings({ input, workspaceRoot, installed, plugin }, options);
     const previous = await resolveAgentPluginActivation(workspaceRoot, input.pluginId);
     // Always a boolean: setAgentPluginActivation asserts the same id grammar its normalizer keeps and
     // writes a boolean `enabled`, so the record it returns holds this entry (the former
     // `?? input.enabled` fallback was unreachable).
-    const enabled = batch.snapshot && await isRecorded({ input, workspaceRoot, previous })
+    const enabled = options.snapshot && await isRecorded({ input, workspaceRoot, previous })
       ? input.enabled
       : await writeDecision({ input, workspaceRoot, unlessOperatorDisabled, previous });
 
@@ -135,13 +145,17 @@ function buildModule(ports: AgentPluginLifecyclePorts) {
    *   connect defaults): every check above still runs, but the write is the activations-locked conditional
    *   enable, so an operator's own "off" (any disabled record but the seeder's) stays; the result reads false.
    */
-  async function setAgentPluginEnabled(input: SetAgentPluginEnabledInput, optional: { readonly unlessOperatorDisabled?: boolean } = {}): Promise<SetAgentPluginEnabledResult> {
+  async function setAgentPluginEnabled(input: SetAgentPluginEnabledInput, optional: {
+    readonly unlessOperatorDisabled?: boolean;
+    /** Opt out when the caller does not show advisory dependency warnings. Every target revision still gets checked. */
+    readonly includeDependencyWarnings?: boolean;
+  } = {}): Promise<SetAgentPluginEnabledResult> {
     const workspaceRoot = ports.layout.forWorkspace({ workspaceId: input.workspaceId }).root;
     // Checked once before locking so an unknown or ungrammatical id stays a not-installed refusal
     // and never creates workspace or lock directories (the lock path re-asserts the id grammar).
     await findInstalled({ workspaceRoot, pluginId: input.pluginId }, { pluginId: input.pluginId });
     return persistentState.withPluginLock({ workspaceRoot, pluginId: input.pluginId,
-      run: () => setEnabledLocked({ input, workspaceRoot, unlessOperatorDisabled: optional.unlessOperatorDisabled === true }) });
+      run: () => setEnabledLocked({ input, workspaceRoot, unlessOperatorDisabled: optional.unlessOperatorDisabled === true }, optional) });
   }
 
   /**

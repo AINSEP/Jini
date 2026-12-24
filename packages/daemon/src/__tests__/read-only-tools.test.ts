@@ -15,6 +15,8 @@ import {
 } from '../read-only-tools.js';
 import * as canonical from '../read-only-tools.js';
 import type { ToolCatalogQuery } from '../http/tool-catalog.js';
+import { createRunToolCatalog } from '../host/run-tool-catalog.js';
+import { auditRunCatalog } from '../host/tool-attempt-audit.js';
 
 test('a read-only principal cannot discover writes or unclassified tools AND cannot invoke them', async () => {
   const { registry, gate, store } = harness();
@@ -375,6 +377,37 @@ test('a read-only namespace overview honors the caller’s narrower visible-tool
   assert.deepEqual([...visibleToolIds], ['pick', 'set']);
   const careless: ToolCatalogQuery = { search: () => [], describe: () => ({ id: 'family', source: 'test', description: 'verify', targetToolIds: ['verify'] }) };
   assert.equal(filterReadOnlyToolCatalog({ principal: READ_ONLY, registry, catalog: careless }).describe({ id: 'family' }, { visibleToolIds }), null);
+});
+
+test('a read-only view over an audited run catalog narrows a family overview to the read-only tools', () => {
+  const { registry } = harness();
+  const source: ToolCatalogQuery = {
+    search: () => [],
+    describe: ({ id }, { visibleToolIds } = {}) => {
+      if (id !== 'family') return null;
+      const targetToolIds = ['pick', 'set'].filter(member => visibleToolIds?.has(member));
+      return { id, source: 'test', description: targetToolIds.join('\n'), targetToolIds };
+    },
+  };
+  const audit = { sink: { append: async () => {} }, now: () => 'T', newAttemptId: () => 'a1', workspaceId: 'w', readErrorId: () => undefined, onSinkError: () => {} };
+  const catalog = auditRunCatalog({ catalog: createRunToolCatalog({ registry, catalog: source }), audit, runId: RUN.id, principalId: PRINCIPAL.id })!;
+  const overview = filterReadOnlyToolCatalog({ principal: READ_ONLY, registry, catalog }).describe({ id: 'family' });
+  assert.deepEqual(overview?.targetToolIds, ['pick']);
+  assert.equal(overview?.description, 'pick');
+  assert.deepEqual(catalog.describe({ id: 'family' })?.targetToolIds, ['pick', 'set']);
+});
+
+test('a read-only view keeps the start-up lookup and filters it like describe', () => {
+  const { registry } = harness();
+  const entryFor = ({ id }: { id: string }) => ({ id, source: 'test', description: 'probe' });
+  let describeCalls = 0;
+  const describe = (input: { id: string }) => { describeCalls++; return entryFor(input); };
+  const view = filterReadOnlyToolCatalog({ principal: READ_ONLY, registry, catalog: { search: () => [], describe, describeForStartup: entryFor } });
+  assert.equal(view.describeForStartup?.({ id: 'pick' })?.id, 'pick');
+  assert.equal(view.describeForStartup?.({ id: 'set' }), null);
+  assert.equal(describeCalls, 0);
+  const without = filterReadOnlyToolCatalog({ principal: READ_ONLY, registry, catalog: { search: () => [], describe } });
+  assert.equal('describeForStartup' in without, false);
 });
 
 test('read-only discovery does not invent a card for a registered tool omitted by the host catalog', () => {

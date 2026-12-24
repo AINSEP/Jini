@@ -23,6 +23,7 @@ export type {
   NoteStoreOptions,
   NoteTreeNode,
   NoteStoreFilesystemPort,
+  NoteStoreLockPort,
   NoteStoreOptionalArgs,
   NoteUpsertInput,
   NoteTreePatch,

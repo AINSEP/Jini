@@ -176,8 +176,8 @@ export interface LedgerTx {
   // Quarantine ----------------------------------------------------------------------------------
   insertQuarantine(required: { entry: NewQuarantine }, optional?: Record<string, never>): Promise<void>;
   /**
-   * Oldest first (`created_at`, then `id`); `unresolvedOnly` hides resolved entries. Page with
-   * `limit`, then pass the last row returned as `after`: only rows ordered after it come back.
+   * Oldest first; `unresolvedOnly` hides resolved entries. The order is `created_at`, then `id`. Page
+   * with `limit`, then pass the last row returned as `after`: only rows ordered after it come back.
    */
   listQuarantine(required: LedgerKeyScope, optional?: { unresolvedOnly?: boolean; limit?: number; after?: { createdAt: number; id: string } }): Promise<QuarantineRecord[]>;
   resolveQuarantine(required: { id: string; resolvedAt: number }, optional?: Record<string, never>): Promise<boolean>;

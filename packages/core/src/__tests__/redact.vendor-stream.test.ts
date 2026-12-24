@@ -37,11 +37,40 @@ describe('vendor-key stream', () => {
     expect(pieces.join('')).toMatch(/^before \[REDACTED:\w+\] after$/);
   });
 
+  it('masks a short final key line around escaped newlines, including at flush', () => {
+    const escaped = block.replaceAll('\n', '\\n');
+    for (const input of [escaped, escaped.slice(0, escaped.lastIndexOf('\\n')), escaped.slice(0, escaped.lastIndexOf('\\n') + 2)]) {
+      const expected = redactVendorKeys({ text: input });
+      expect(expected).not.toContain('Ym9keQ==');
+      for (let at = 0; at <= input.length; at += 1) {
+        const pieces = run([input.slice(0, at), input.slice(at)]);
+        expect(pieces.join('')).toBe(expected);
+        for (const piece of pieces) expect(piece).not.toContain('Ym9keQ==');
+      }
+    }
+  });
+
   it('releases ordinary text during push', () => {
     const stream = createStreamingRedactor({ vendorKeys: true });
     expect(stream.push('hello there, ')).toBe('hello there, ');
     expect(stream.push('ask ')).toBe('ask ');
     expect(stream.push('the s')).toBe('the ');
+  });
+
+  it('releases a trailing letter at once when no key can start there', () => {
+    const stream = createStreamingRedactor({ vendorKeys: true });
+    expect(stream.push('Community garden guide')).toBe('Community garden guide');
+    expect(stream.push(' ta')).toBe(' ta');
+    expect(stream.push('sk')).toBe('sk');
+  });
+
+  it.each(['x', '-', '_', '.', '='])('matches the batch result at every split with every key stuck to %j', (before) => {
+    const input = keys.map(key => `${before}${key}`).join(' ');
+    const expected = redactVendorKeys({ text: input });
+    for (let at = 0; at <= input.length; at += 1) {
+      expect(run([input.slice(0, at), input.slice(at)]).join('')).toBe(expected);
+    }
+    expect(run([...input]).join('')).toBe(expected);
   });
 
   it('marks an oversized candidate once, drops the rest of it, then resumes', () => {

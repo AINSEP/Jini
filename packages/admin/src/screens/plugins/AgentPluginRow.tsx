@@ -1,3 +1,4 @@
+import { t as pluginMemoryText } from "./plugins-memory-i18n.js";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import { InfoTip } from "../../react/kit.js";
 import { useId, type ReactNode } from "react";
@@ -86,9 +87,9 @@ interface AgentPluginRowProps {
   readonly update?: ReactNode;
   /** The plugin's own "Manage" entry (its admin screens), just left of the actions column; absent for most plugins. */
   readonly manage?: ReactNode;
-  /** The id of the section-level note explaining why uninstall is unavailable. Referenced by the
-   *  disabled uninstall control rather than repeated once per row. */
-  readonly uninstallNoteId: string;
+  /** The optional section note is referenced by the uninstall control. */
+  readonly uninstallNoteId?: string | undefined;
+  readonly onUninstall?: (() => void) | undefined;
   readonly agentHandleBase: string;
 }
 
@@ -228,7 +229,7 @@ function agentPluginBlurb(plugin: AgentPluginRowProps["plugin"]): string | null 
 }
 
 export function AgentPluginRow(props: AgentPluginRowProps) {
-  const { plugin, t, locale, expanded, busy, onToggleExpanded, stateControl, onInspect, manage, uninstallNoteId, agentHandleBase, usePluginRulesHook = usePluginRules } = props;
+  const { plugin, t, locale, expanded, busy, onToggleExpanded, stateControl, onInspect, manage, uninstallNoteId, onUninstall, agentHandleBase, usePluginRulesHook = usePluginRules } = props;
   const rules = usePluginRulesHook();
   const { agentPluginDisplayName, agentPluginGlyphKind } = rules;
   const displayName = agentPluginDisplayName(plugin);
@@ -247,7 +248,7 @@ export function AgentPluginRow(props: AgentPluginRowProps) {
 
         {/* Outside the actions column, against its divider: the switch stays at the same x on every row. */}
         {manage ? <div className="jini-agent-plugin-row-manage">{manage}</div> : null}
-        {renderAgentPluginActions({ plugin, t, locale, busy, stateControl, agentHandleBase, displayName, onInspect, uninstallNoteId })}
+        {renderAgentPluginActions({ plugin, t, locale, busy, stateControl, agentHandleBase, displayName, onInspect, uninstallNoteId, onUninstall })}
       </div>
 
       <div className="jini-agent-plugin-row-detail" id={detailId} hidden={!expanded}>
@@ -269,8 +270,8 @@ export function AgentPluginRow(props: AgentPluginRowProps) {
 }
 
 function renderAgentPluginActions(
-  { plugin, t, locale, busy, stateControl, agentHandleBase, displayName, onInspect, uninstallNoteId }:
-    Pick<AgentPluginRowProps, "plugin" | "t" | "locale" | "busy" | "stateControl" | "agentHandleBase" | "onInspect" | "uninstallNoteId"> &
+  { plugin, t, locale, busy, stateControl, agentHandleBase, displayName, onInspect, uninstallNoteId, onUninstall }:
+    Pick<AgentPluginRowProps, "plugin" | "t" | "locale" | "busy" | "stateControl" | "agentHandleBase" | "onInspect" | "uninstallNoteId" | "onUninstall"> &
     { displayName: string }
 ) {
   return (
@@ -285,36 +286,22 @@ function renderAgentPluginActions(
         displayName={displayName}
       />
       {renderAgentPluginInspect({ onInspect, t, displayName, agentHandleBase })}
-      {/* HONEST-DISABLED, not decorative, and the domain agrees.
-          `features/agent-plugins/uninstall.ts`'s `uninstallAgentPlugin()` (landed 2026-09-09,
-          concurrently with this redesign) REFUSES any package whose activation record says
-          `origin: "bundled"`, with `AgentPluginNotUninstallableError` — precisely because
-          `recordBundledAgentPluginIfAbsent` re-seeds it on the next boot, so a delete would
-          appear to succeed and then silently reappear. That function's own header names this
-          screen's enable/disable control (the switch on Installed, Remove/Enable on Downloaded
-          — see this file's own header) as the lever an operator actually has for a bundled
-          package.
-
-          Every installed package today is bundled — `installAgentPluginFromUrl` exists but has
-          zero production callers, so nothing can arrive as `operator-installed` — and there is
-          no HTTP uninstall route either (the only wrapper is an assistant tool). So a live
-          button here would refuse on every row that exists. It becomes real when an
-          install-from-url path ships; until then the affordance holds its place and says why.
-
-          The reason is stated once at section level and referenced by every row via
-          `aria-describedby`: a disabled control is not focusable, so a per-row tooltip would
-          never be read. */}
-      <button
-        type="button"
-        className="jini-agent-plugin-icon-btn"
-        disabled
-        aria-label={`${t("Uninstall")} ${displayName} — ${t("unavailable")}`}
-        aria-describedby={uninstallNoteId}
-      >
-        <TrashIcon />
-      </button>
+      {renderAgentPluginUninstall({ plugin, t, locale, busy, displayName, uninstallNoteId, onUninstall, agentHandleBase })}
     </div>
   );
+}
+
+function renderAgentPluginUninstall({ plugin, t, locale, busy, displayName, uninstallNoteId, onUninstall, agentHandleBase }:
+  Pick<Parameters<typeof renderAgentPluginActions>[0], "plugin" | "t" | "locale" | "busy" | "displayName" | "uninstallNoteId" | "onUninstall" | "agentHandleBase">) {
+  // Bundled files are restored by the host at startup, so the row only offers activation controls.
+  if (plugin.origin === "bundled") return <span>{pluginMemoryText({ locale, key: "Built in" })}</span>;
+  if (plugin.origin !== "operator-installed" || !onUninstall) return null;
+  const label = `${t("Uninstall")} ${displayName}`;
+  return <button type="button" className="jini-agent-plugin-icon-btn" disabled={busy}
+    onClick={onUninstall} aria-label={label} aria-describedby={uninstallNoteId}
+    {...agentHandle({ handle: `${agentHandleBase}-uninstall` }, { role: "button", label })}>
+    <TrashIcon />
+  </button>;
 }
 
 function renderAgentPluginInspect(

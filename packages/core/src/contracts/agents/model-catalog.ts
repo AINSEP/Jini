@@ -16,6 +16,8 @@ export type RuntimeModelOption = {
   label: string;
   identityKind?: ModelIdentityKind;
   resolvedId?: string;
+  /** Reported base token rates in USD per million tokens. A missing rate is unknown. */
+  cost?: { input?: number; output?: number };
   /**
    * The reasoning-effort levels THIS model supports, when the runtime's own catalog reports them
    * per model rather than per agent.
@@ -132,8 +134,8 @@ export interface ConfiguredModelProvider {
 }
 
 export interface ModelCatalogSnapshot {
-  /** Provider IDs verified from the CLI's merged settings, plus any its model list adds. Absent when
-   *  settings verification is unavailable. */
+  /** Provider IDs verified from the CLI's merged settings. Absent when verification is unavailable.
+   *  Also holds any provider only its model list names. */
   configuredProviders?: readonly ConfiguredModelProvider[];
   /** Default model declared by the CLI's merged settings, when present. */
   configuredDefaultModel?: { readonly id: string; readonly source: 'config-file' };

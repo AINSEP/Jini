@@ -1,3 +1,5 @@
+import { ToolInputError } from '@jini-ai/core';
+import { statusForError } from '@jini-ai/core/contracts/server';
 import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { createApiError } from '@jini-ai/protocol';
 import { splitServerFixture } from '../../__tests__/args-fixtures.js';
@@ -77,7 +79,7 @@ vi.mock('../../client/client.js', () => ({
 import { createMcpToolServer, type McpToolServerRequiredArgs, type McpToolServerOptions, type McpTransportLike } from '../tool-server.js';
 import type { McpToolDef } from '../tool-protocol.js';
 import type { McpResourceDef } from '../resource-protocol.js';
-import { assembleRunToolHost } from '../run-tool-host.js';
+import { assembleRunToolHost, type RunToolHostOptions } from '../run-tool-host.js';
 import { TOOL_CATALOG_TOOLS } from '../tools/tool-catalog-tools.js';
 import { createExecuteDelegatedToolTool, createExecuteReadonlyDelegatedToolTool } from '../tools/delegated-tool.js';
 
@@ -384,7 +386,7 @@ async function daemonFixture(registrations: readonly ToolRegistration[], delegat
       reportInternalError: ({ message }) => createApiError({ code: 'INTERNAL_ERROR', message }),
     } }, init.signal ? { signal: init.signal } : {});
     if (result.ok) return Response.json(result.value);
-    const status = result.error.code === 'TOOL_OPERATION_DENIED' ? 403 : 400;
+    const status = statusForError({ error: result.error });
     return Response.json({ error: result.error }, { status });
   };
   const tools = [
@@ -774,6 +776,17 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
     expect(fixture.requests.filter(request => request.init.method === 'POST').every(request => !Object.hasOwn(JSON.parse(String(request.init.body)), 'requireReadOnly'))).toBe(true);
   });
 
+  it('returns a plain typed version conflict through the daemon and MCP', async () => {
+    const fixture = await daemonFixture([{ descriptor: operation(), policy: { authorize: () => 'allow' },
+      handler: () => { throw new ToolInputError({ message: 'VERSION_CONFLICT: The workspace record changed.' }); } }]);
+    const { client } = await bootWireServer({ tools: fixture.tools, fetchImpl: fixture.fetchImpl, delegatedTools: { runId: fixture.run.id } });
+    const result = await client.callTool({ name: 'execute_delegated_tool', arguments: { toolId: 'content.read', input: { id: 'x' } } });
+    expect(result).toMatchObject({ isError: true, structuredContent: {
+      kind: 'conflict', message: expect.stringContaining('The workspace record changed.'), action: expect.stringContaining('Reload it'),
+    }, content: [{ type: 'text', text: expect.stringContaining('The workspace record changed.') }] });
+    expect(JSON.stringify(result.content)).not.toContain('HTTP 400');
+  });
+
   for (const typedIngress of [true, false]) it(`propagates MCP cancellation while confirmation is pending (${typedIngress ? 'typed' : 'legacy'})`, async () => {
     const pending = deferred<string>();
     const handler = vi.fn(async () => 'never');
@@ -817,6 +830,129 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
       const envelope = JSON.parse((concrete.content as { text: string }[])[0]!.text);
       expect(envelope).toMatchObject({ output, isError: true, status: 'partial_failure' });
     }
+  });
+
+  it('refreshes an attached client from admitted tools and keeps the live permission gate', async () => {
+    const fixture = await daemonFixture([]);
+    let refresh!: Parameters<NonNullable<RunToolHostOptions['subscribeFederation']>>[0];
+    let lifetime!: AbortSignal;
+    const host = await assembleRunToolHost({ runId: fixture.run.id, resolveBaseUrl: () => 'https://daemon.invalid' }, {
+      fetchImpl: fixture.fetchImpl, credential: 'callback',
+      subscribeFederation(update, signal) { refresh = update; lifetime = signal; },
+    });
+    const { client, runPromise } = await bootWireServer({ ...host.required, ...host.options });
+    const before = (await client.listTools()).tools;
+    const session = new InMemoryMcpSession({ tools: ['inspect', 'other'].map(name => ({
+      name, inputSchema: { type: 'object' }, annotations: { readOnlyHint: true },
+    })) });
+    onTestFinished(() => session.close({}));
+    const permissionGate = vi.fn(async () => {});
+    const { registrations, report } = await federateSession({ session, nativeToolIds: new Set(),
+      config: { connectionId: 'live', label: 'Live', allowedToolNames: ['inspect'], writeAllowedToolNames: [],
+        connectTimeoutMs: 100, callTimeoutMs: 100, maxResultBytes: 4096, readOnlyRemoteNames: new Set(['inspect']) },
+      deps: { messages: defaultFederationMessages, errorCode: 'EXTERNAL_MCP', permissionGate },
+    });
+    fixture.scope.replace({ registrations });
+    const reports = [{ connectionId: 'live', isPreset: false, report }];
+    const observed = deferred<Awaited<ReturnType<Client['listTools']>>>();
+    const changed = vi.fn(async () => { observed.resolve(await client.listTools()); });
+    client.setNotificationHandler(ToolListChangedNotificationSchema, changed);
+    await refresh(reports);
+    expect((await observed.promise).tools).toHaveLength(before.length + 1);
+    await refresh(reports);
+    const name = registrations[0]!.descriptor.id;
+    expect((await client.callTool({ name, arguments: {} })).isError).toBeUndefined();
+    expect(changed).toHaveBeenCalledOnce();
+    permissionGate.mockRejectedValueOnce(new Error('Permission changed'));
+    expect((await client.callTool({ name, arguments: {} })).isError).toBe(true);
+    expect(session.calls.map(call => call.name)).toEqual(['inspect']);
+    expect(fixture.requests.every(request => new Headers(request.init.headers).get('authorization') === 'Bearer callback')).toBe(true);
+    fixture.scope.replace({ registrations: [] });
+    await refresh([]);
+    expect((await client.listTools()).tools).toEqual(before);
+    expect(changed).toHaveBeenCalledTimes(2);
+    await closeDown(runPromise);
+    expect(lifetime.aborted).toBe(true);
+  });
+
+  it('withdraws removed tools when the remaining descriptors cannot be refreshed', async () => {
+    const retained = operation({ id: 'mcp__live__retained' });
+    const removed = operation({ id: 'mcp__live__removed' });
+    const fixture = await daemonFixture([retained, removed].map(descriptor => ({
+      descriptor, policy: { authorize: () => 'allow' as const }, handler: async () => ({}),
+    })));
+    let refresh!: Parameters<NonNullable<RunToolHostOptions['subscribeFederation']>>[0];
+    let offline = false;
+    const host = await assembleRunToolHost({ runId: fixture.run.id, resolveBaseUrl: () => 'https://daemon.invalid' }, {
+      startupToolIds: [retained.id, removed.id], credential: 'callback',
+      fetchImpl: (...args) => offline ? Promise.reject(new Error('Descriptor unavailable')) : fixture.fetchImpl(...args),
+      subscribeFederation(update) { refresh = update; },
+    });
+    const { client } = await bootWireServer({ ...host.required, ...host.options });
+    const titles = async () => (await client.listTools()).tools.map(tool => tool.annotations?.title);
+    expect(await titles()).toEqual(expect.arrayContaining([retained.id, removed.id]));
+    offline = true;
+    const reports: Parameters<typeof refresh>[0] = [{ connectionId: 'live', isPreset: false, report: {
+      admitted: [{ toolId: retained.id, remoteName: 'retained', description: '', inputSchema: {},
+        writeAuthorized: false, writeShapedInputs: [], confirmation: 'none' }],
+      refused: [], allowlistedButAbsent: [], writeAllowedButNotAllowlisted: [],
+    } }];
+    await refresh(reports);
+    expect(await titles()).toContain(retained.id);
+    expect(await titles()).not.toContain(removed.id);
+  });
+
+  it('keeps a withdrawn tool out of the list when an earlier describe completes', async () => {
+    const descriptor = operation({ id: 'mcp__live__inspect' });
+    const describing = deferred<void>();
+    const response = deferred<Response>();
+    let refresh!: (descriptors: readonly ToolDescriptor[]) => Promise<void>;
+    const { client } = await bootWireServer({
+      tools: TOOL_CATALOG_TOOLS,
+      fetchImpl: async () => { describing.resolve(); return response.promise; },
+      delegatedTools: {
+        runId: 'run', initialTools: [descriptor],
+        subscribeFederatedDescriptors(install) { refresh = install; },
+      },
+    });
+    const before = await client.listTools();
+    expect(before.tools.some(tool => tool.annotations?.title === descriptor.id)).toBe(true);
+    const pending = client.callTool({ name: 'describe_tool', arguments: { id: descriptor.id } });
+    await describing.promise;
+    await refresh([]);
+    const withdrawn = await client.listTools();
+    expect(withdrawn.tools).toHaveLength(before.tools.length - 1);
+    response.resolve(Response.json(descriptor));
+    await pending;
+    expect(await client.listTools()).toEqual(withdrawn);
+  });
+
+  it('withdraws a refreshed contract from the pinned connection and publishes it in a fresh one', async () => {
+    const original = operation({ id: 'mcp__live__inspect' });
+    const replacement = operation({ id: original.id, inputSchema: { type: 'object', properties: { limit: { type: 'number' } } } });
+    let refresh!: (descriptors: readonly ToolDescriptor[]) => Promise<void>;
+    const { client } = await bootWireServer({
+      tools: TOOL_CATALOG_TOOLS, fetchImpl: async () => Response.json(replacement),
+      delegatedTools: {
+        runId: 'run', initialTools: [original],
+        subscribeFederatedDescriptors(install) { refresh = install; },
+      },
+    });
+    const listEntry = async (current: Client) => (await current.listTools()).tools.find(tool => tool.annotations?.title === original.id);
+    const changed = vi.fn();
+    client.setNotificationHandler(ToolListChangedNotificationSchema, changed);
+    expect((await listEntry(client))?.inputSchema).toEqual(concreteSchema);
+    await refresh([structuredClone(original)]);
+    expect(changed).not.toHaveBeenCalled();
+    await refresh([replacement]);
+    expect(await listEntry(client)).toBeUndefined();
+    expect(changed).toHaveBeenCalledOnce();
+    await refresh([replacement]);
+    await client.callTool({ name: 'describe_tool', arguments: { id: original.id } });
+    expect(await listEntry(client)).toBeUndefined();
+    expect(changed).toHaveBeenCalledOnce();
+    const fresh = await bootWireServer({ delegatedTools: { runId: 'next', initialTools: [replacement] } });
+    expect((await listEntry(fresh.client))?.inputSchema).toEqual(replacement.inputSchema);
   });
 
   it('keeps federation frozen at connect when upstream tools later change', async () => {

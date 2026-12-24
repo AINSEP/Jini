@@ -30,6 +30,22 @@ describe('InstructionsTab', () => {
     expect(screen.getByRole('textbox')).toHaveValue('Be concise.');
   });
 
+  it('announces the status supplied by persistence', () => {
+    const props = { value: 'Be concise.', onChange: vi.fn() };
+    const { rerender } = render(<InstructionsTab {...props} />);
+    expect(screen.queryByRole('status')).toBeNull();
+
+    rerender(<InstructionsTab {...props} saveStatus="idle" />);
+    const status = screen.getByRole('status');
+    expect(status).toBeEmptyDOMElement();
+    rerender(<InstructionsTab {...props} saveStatus="saving" />);
+    expect(status).toHaveTextContent('Saving…');
+    rerender(<InstructionsTab {...props} saveStatus="saved" />);
+    expect(status).toHaveTextContent('Saved');
+    rerender(<InstructionsTab {...props} saveStatus="error" />);
+    expect(status).toHaveTextContent('Could not save instructions.');
+  });
+
   it('applies rows and maxLength', () => {
     render(<InstructionsTab value="" onChange={() => {}} rows={8} maxLength={100} />);
     const textarea = screen.getByRole('textbox') as HTMLTextAreaElement;

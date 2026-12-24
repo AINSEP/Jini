@@ -149,14 +149,29 @@ async function prepareRunAudit<P>(
   await backstopAudit.save({ record: progress.auditRecord });
 }
 
-function initializeRunItems<P>({ run }: { run: ApplyRun<P> }, _optional = {}): void {
+/** A deleted entity still has sync history. Use that generation before persisting the pending item
+ * so later baseline changes cannot change the command key chosen for this run. */
+async function priorCreationGeneration<P>({ run, row }: { run: ApplyRun<P>; row: PublishContentOutcomeRow }): Promise<string | undefined> {
+  if (row.outcome !== "created" && !row.retires) return undefined;
+  const baseline = await run.input.baselineRepo.findOne({
+    workspaceId: run.input.workspaceId, peerPrincipalId: run.sourcePrincipalId,
+    entityType: row.entityType, entityId: row.entityId,
+  });
+  return baseline?.runId;
+}
+
+async function initializeRunItems<P>({ run }: { run: ApplyRun<P> }, _optional = {}): Promise<void> {
   const { progress, entityByKey, input, sourcePrincipalId, startedAt } = run;
   for (const row of progress.report.rows) {
     const key = entityKey({ entityType: row.entityType, entityId: row.entityId });
     const entity = entityByKey.get(key);
     const missingIdentity = `${input.workspaceId}:${sourcePrincipalId}:${key}`;
     const idempotencyKey = entity
-      ? publishContentItemIdempotencyKey({ workspaceId: input.workspaceId, sourcePrincipalId, entity, sourceReplacement: row.sourceReplacement })
+      ? publishContentItemIdempotencyKey({
+        workspaceId: input.workspaceId, sourcePrincipalId, entity,
+        sourceReplacement: row.sourceReplacement, destinationVersion: row.destinationVersion,
+        creationGeneration: await priorCreationGeneration({ run, row }),
+      })
       : `publish-content:v1:missing:${createHash("sha256").update(missingIdentity).digest("hex")}`;
     progress.itemByKey.set(key, {
       entityType: row.entityType,
@@ -217,7 +232,7 @@ async function openRun<P>(
   for (const row of run.progress.report.rows) {
     run.progress.effectiveRowsByKey.set(entityKey({ entityType: row.entityType, entityId: row.entityId }), row);
   }
-  initializeRunItems({ run });
+  await initializeRunItems({ run });
   // Persist the run and every pending item before the first content write.
   await saveRunSnapshot({ run, phase: "applying", finishedAt: null });
   return run;
@@ -238,6 +253,7 @@ function applyRowContext<P>({ run }: { run: ApplyRun<P> }, _optional = {}): Appl
     baselineRepo: input.baselineRepo,
     getSeedHash: input.getSeedHash ?? NO_PUBLISH_CONTENT_SEED_HASH,
     clock: input.clock,
+    findItemIdempotencyKey: (itemKey) => progress.itemByKey.get(itemKey)?.idempotencyKey,
     recordContentApplied: async ({ itemKey, changeSetId, retiredChangeSetId }) => {
       const item = progress.itemByKey.get(itemKey);
       if (!item) return;

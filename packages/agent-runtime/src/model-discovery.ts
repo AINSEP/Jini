@@ -482,7 +482,8 @@ async function launchCatalog({ def, context, deps, discovery, probeOptions }: {
   discovery: AgentModelDiscoveryPort; probeOptions: Omit<ModelLaunchOptions, 'catalogSelection'>;
 }, { catalogSelection }: Pick<ModelLaunchOptions, 'catalogSelection'>): Promise<ModelCatalogSnapshot> {
   const read = (staleWhileRevalidate: boolean) => discovery.discoverModels({ context }, { ...probeOptions, deps, staleWhileRevalidate });
-  // Exact matching needs the current scoped catalog.
+  // Exact matching, or a definition that validates explicit model membership and refused the last-good
+  // list, needs the current scoped catalog.
   if (catalogSelection === 'require-listed') return read(false);
   const lastGood = await read(true);
   const refused = context.model && def.validateLaunchModel?.({ model: context.model, catalog: lastGood });

@@ -31,8 +31,8 @@ it.each([
 });
 
 it.each([
-  ["es", "al menos una cantidad desconocida de posts/pages writes", 'No se pudo calcular la línea base de la ventana de escritura descartada para este sitio en este momento — cada recuento anterior se muestra como "desconocido", no como un cero verificado.'],
-  ["unlisted-locale", "at least an unknown number of posts/pages writes", 'The discarded-write-window baseline could not be computed for this site right now — every count above is shown as "unknown", not a verified zero.'],
+  ["es", "al menos una cantidad desconocida de posts/pages writes", "La restauración puede descartar cambios. No podemos determinar cuántos."],
+  ["unlisted-locale", "at least an unknown number of posts/pages writes", "Restoring may discard changes. We can’t tell how many."],
 ])("distinguishes unknown from verified zero for %s", (locale, unknown, baseline) => {
   // Reject: count === "unknown" returns numeric zero.
   render(<>

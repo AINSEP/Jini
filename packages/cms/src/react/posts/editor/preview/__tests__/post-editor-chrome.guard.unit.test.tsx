@@ -65,6 +65,13 @@ test("header vetoes back navigation and targets the saved slug rather than the w
   expect(siteUrl).toHaveBeenCalledExactlyOnceWith({ path: "/saved-route" }, {});
 });
 
+test("header offers no public link for a saved draft", () => {
+  const siteUrl = vi.fn(({ path }: { path: string }) => `https://site.example${path}`);
+  render(<PostEditorHeader kindLabel="page" confirmLeave={() => true} setTitle={vi.fn()} setSlug={vi.fn()} siteUrl={siteUrl}
+    title="Title" slug="route" post={{ id: "row-id", slug: "route", status: "draft" }} t={key => key} Icon={() => null} />);
+  expect(screen.queryByRole("link", { name: "view ↗" })).toBeNull();
+});
+
 test("template-only changes use the refreshed GET iframe and the fullscreen control remains available to exit", () => {
   const url = "/admin/preview/row?template=alternate";
   const escape = vi.fn();

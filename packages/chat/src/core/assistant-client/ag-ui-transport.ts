@@ -23,7 +23,7 @@ import type { RunHandlers, StartRunInput } from "../transport.js";
 import type { DurableRunBinding } from "./durable-run-subscription.js";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
-import { AgUiFetchFailure, createAgUiFetchAgent } from "./ag-ui-fetch-agent.js";
+import { AgUiFetchFailure, createAgUiEndpointAgent } from "./ag-ui-fetch-agent.js";
 export { createAgUiFetchAgent } from "./ag-ui-fetch-agent.js";
 export type { AgUiFetchAgent } from "./ag-ui-fetch-agent.js";
 export { createAgUiBrowserDelivery } from "./ag-ui-browser-delivery.js";
@@ -526,23 +526,7 @@ function createRunAgent(
   { ports, threadId }: { ports: AgUiClientPorts; threadId: string }, _optional = {},
 ): AgUiClient {
   if (ports.createAgent) return ports.createAgent({ url: ports.endpoint, threadId }, {});
-  const request = ports.fetch ?? globalThis.fetch;
-  return createAgUiFetchAgent({ request: ({ input, signal }) => request(ports.endpoint, {
-    method: 'POST', credentials: 'same-origin', signal,
-    headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-    body: JSON.stringify(input),
-  }).then(async response => {
-    if (!response.ok) throw await startFailure(response);
-    return response;
-  }) }, { reporter: ports.reporter });
-}
-
-/** Only the status and the one known delivery code leave a refused response's body. */
-async function startFailure(response: Response): Promise<Error> {
-  // A body that cannot be read as JSON carries no code; the status still explains the refusal.
-  const body: unknown = await response.json().catch((unreadable: unknown) => ({ unreadable }));
-  return Object.assign(new Error("AG-UI run failed to start"), { status: response.status },
-    carriesApprovalDeliveryUnknown({ value: body }) ? { code: APPROVAL_DELIVERY_UNKNOWN_CODE } : {});
+  return createAgUiEndpointAgent({ endpoint: ports.endpoint, fetch: ports.fetch ?? globalThis.fetch }, { reporter: ports.reporter });
 }
 
 /** Bind a host endpoint to the AG-UI lifecycle; the fetch agent is the default. */

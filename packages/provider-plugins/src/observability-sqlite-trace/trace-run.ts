@@ -19,6 +19,14 @@ class TraceCliUsageError extends Error {
   }
 }
 
+function traceSelectors({ incident = [], run = [], trace = [] }: { incident?: string[]; run?: string[]; trace?: string[] }): TraceTimelineSelector[] {
+  return [
+    ...incident.map(incidentId => ({ incidentId })),
+    ...run.map(runId => ({ runId })),
+    ...trace.map(traceId => ({ traceId })),
+  ];
+}
+
 function parseInvocation() {
   const { values, positionals } = parseArgs({
     options: {
@@ -31,11 +39,7 @@ function parseInvocation() {
     },
     allowPositionals: true,
   });
-  const selectors: TraceTimelineSelector[] = [
-    ...(values.incident ?? []).map(incidentId => ({ incidentId })),
-    ...(values.run ?? []).map(runId => ({ runId })),
-    ...(values.trace ?? []).map(traceId => ({ traceId })),
-  ];
+  const selectors = traceSelectors(values);
   const by = singleTraceSelector(selectors);
   const [path] = positionals;
   const report = Boolean(values.timings) || Boolean(values.slowest);

@@ -68,7 +68,7 @@ export interface MailSendLedgerPort {
   >;
   mark(required: {
     workspaceId: UUID; idempotencyKey: string; recipient: string;
-    outcome: Exclude<MailLedgerOutcome, "reserved">; providerMessageId?: string; errorCode?: string;
+    outcome: Exclude<MailLedgerOutcome, "reserved">; providerMessageId?: string; errorCode?: string; errorMessage?: string;
   }): Promise<void>;
 }
 

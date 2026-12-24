@@ -48,3 +48,50 @@ export function describeToolApproval(
   const facts = safeFacts({ facts: formatted?.facts });
   return { toolId: descriptor.id, title, summary, ...(facts.length === 0 ? {} : { facts }) };
 }
+
+/** Trusted lookup for one owner's card. Only a detached copy of the normalized input
+ * is supplied. The signal ends on cancellation or when the lookup budget runs out. */
+export type ToolApprovalDescriber = (required: {
+  readonly input: unknown;
+  readonly principalId: string;
+  readonly signal: AbortSignal;
+}, optional?: Record<string, never>) => Promise<ReturnType<ToolApprovalFormatter>>;
+
+function withDescription(fallback: ToolApprovalPresentation, result: ReturnType<ToolApprovalFormatter>): ToolApprovalPresentation {
+  const summary = bounded({ value: result.summary, limit: 300 });
+  if (!summary) return fallback;
+  const facts = [...(fallback.facts ?? []), ...safeFacts({ facts: result.facts })];
+  return { ...fallback, summary, ...(facts.length ? { facts } : {}) };
+}
+
+/** The timer pair that ends a lookup; the platform's own by default. */
+interface LookupTimers { readonly start: typeof setTimeout; readonly stop: typeof clearTimeout }
+const PLATFORM_TIMERS: LookupTimers = { start: setTimeout, stop: clearTimeout };
+
+/** Supplement the human confirmation only. Keep required facts, including durable
+ * command targets, even when the lookup returns a different set of names.
+ * @complexity O(n) in the input snapshot and displayed facts. */
+export async function describeToolApprovalAsync(
+  { input, principalId, describe, fallback }: {
+    input: unknown; principalId: string; describe: ToolApprovalDescriber; fallback: ToolApprovalPresentation;
+  },
+  { signal, timers = PLATFORM_TIMERS }: { signal?: AbortSignal; timers?: LookupTimers } = {},
+): Promise<ToolApprovalPresentation> {
+  if (signal?.aborted) return fallback;
+  const lookup = new AbortController();
+  const stop = () => lookup.abort();
+  const timer = timers.start(stop, 1_500);
+  signal?.addEventListener('abort', stop, { once: true });
+  try {
+    // The lookup may ignore cancellation. Never let it hold the card open indefinitely.
+    const stopped = new Promise<undefined>(resolve => lookup.signal.addEventListener('abort', () => resolve(undefined), { once: true }));
+    const result = await Promise.race([stopped, describe({ input: structuredClone(input), principalId, signal: lookup.signal })]);
+    return result && !lookup.signal.aborted ? withDescription(fallback, result) : fallback;
+  } catch {
+    // Lookup failures can contain private directory data. Neither log them nor return them to the caller.
+    return fallback;
+  } finally {
+    timers.stop(timer);
+    signal?.removeEventListener('abort', stop);
+  }
+}

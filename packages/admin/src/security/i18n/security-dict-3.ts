@@ -14,6 +14,7 @@ export const SECURITY_DICT_PART_3: Record<string, Record<string, string>> = {
     "Use this key on this site": "Використати цей ключ на цьому сайті",
     "Granted to this site": "Доступ для цього сайту надано",
     "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "Цей сервер було видалено з вашої конфігурації, але асистент досі його виконує. Перезапустіть асистента, щоб вивантажити його.",
+    "A site still uses this token. Stop using it on every site listed under it, then remove it. (KEY_IN_USE)": "Цей токен досі використовує сайт. Припиніть його використання на кожному сайті, переліченому під ним, а потім видаліть. (KEY_IN_USE)",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "Проєкт — використовують:",
     "Project — not used by any site yet": "Проєкт — поки не використовується жодним сайтом",
@@ -126,6 +127,7 @@ export const SECURITY_DICT_PART_3: Record<string, Record<string, string>> = {
     "Use this key on this site": "Gunakan kunci ini di situs ini",
     "Granted to this site": "Akses diberikan ke situs ini",
     "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "Server ini dihapus dari konfigurasi Anda, tetapi asisten masih menjalankannya. Mulai ulang asisten untuk membongkarnya.",
+    "A site still uses this token. Stop using it on every site listed under it, then remove it. (KEY_IN_USE)": "Sebuah situs masih menggunakan token ini. Hentikan penggunaannya di setiap situs yang tercantum di bawahnya, lalu hapus. (KEY_IN_USE)",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "Proyek — dipakai oleh:",
     "Project — not used by any site yet": "Proyek — belum dipakai situs mana pun",
@@ -238,6 +240,7 @@ export const SECURITY_DICT_PART_3: Record<string, Record<string, string>> = {
     "Use this key on this site": "استخدام هذا المفتاح في هذا الموقع",
     "Granted to this site": "مُنح الوصول لهذا الموقع",
     "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "تمت إزالة هذا الخادم من إعداداتك، لكن المساعد لا يزال يشغّله. أعد تشغيل المساعد لإلغاء تحميله.",
+    "A site still uses this token. Stop using it on every site listed under it, then remove it. (KEY_IN_USE)": "لا يزال أحد المواقع يستخدم هذا الرمز. أوقف استخدامه في كل موقع مدرج تحته، ثم أزله. (KEY_IN_USE)",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "المشروع — تستخدمه:",
     "Project — not used by any site yet": "المشروع — لا يستخدمه أي موقع بعد",

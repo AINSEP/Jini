@@ -8,11 +8,34 @@ afterEach(cleanup);
 
 describe('ConnectorCard', () => {
   it('renders title, publisher, verified badge and description', () => {
-    render(<ConnectorCard listing={listing()} copy={copy} />);
+    render(<ConnectorCard listing={listing({ source: 'curated', publisherName: 'Example Company' })} copy={copy} />);
     expect(screen.getByRole('heading', { name: 'Docs' })).toBeDefined();
-    expect(screen.getByText('com.acme')).toBeDefined();
+    expect(screen.getByText('Example Company')).toBeDefined();
+    expect(screen.queryByText(listing().publisher)).toBeNull();
     expect(screen.getByText(copy.verifiedBadge)).toBeDefined();
     expect(screen.getByText('Search the docs')).toBeDefined();
+  });
+
+  it('shows the namespace of a registry listing alongside its publisher name', () => {
+    const item = listing({ source: 'registry', publisherName: 'Example Company' });
+    render(<ConnectorCard listing={item} copy={copy} />);
+    expect(screen.getByText('Example Company')).toBeDefined();
+    expect(screen.getByText(item.publisher)).toBeDefined();
+  });
+
+  it('omits missing publisher copy and falls back for unavailable artwork', () => {
+    const card = (iconUrl: string) => <ConnectorCard listing={listing({ iconUrl, source: 'curated' })} copy={copy} />;
+    const { container, rerender } = render(card('http://images.example/logo.png'));
+    expect(container.querySelector('.jini-connectors-card__publisher')).toBeNull();
+    expect(container.querySelector('img')).toBeNull();
+    rerender(card('https://user@images.example/logo.png'));
+    expect(container.querySelector('img')).toBeNull();
+    rerender(card('https://images.example/logo.png'));
+    const image = container.querySelector('img')!;
+    expect(image.getAttribute('referrerpolicy')).toBe('no-referrer');
+    expect(image.hasAttribute('crossorigin')).toBe(false);
+    fireEvent.error(image);
+    expect(container.querySelector('.jini-connectors-card__icon svg')).not.toBeNull();
   });
 
   it('marks an unverified publisher as community', () => {

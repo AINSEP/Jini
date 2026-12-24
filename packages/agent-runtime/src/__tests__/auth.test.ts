@@ -280,6 +280,15 @@ describe('classifyAgentServiceFailure', () => {
     expect(classifyAgentServiceFailure({ text })).toBeNull();
   });
 
+  it.each([
+    ['Disk quota exceeded', null],
+    ['Context limit reached', null],
+    ['usage_limit_reached', 'RATE_LIMITED'],
+    ['You have exhausted your weekly allowance.', 'RATE_LIMITED'],
+  ])('distinguishes usage limits from local limits: %s', (text, expected) => {
+    expect(classifyAgentServiceFailure({ text })).toBe(expected);
+  });
+
   it('still reads auth before a spent limit', () => {
     expect(classifyAgentServiceFailure({ text: "please log in; you've hit your limit" })).toBe('AGENT_AUTH_REQUIRED');
   });

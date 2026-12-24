@@ -1,11 +1,18 @@
-import { once } from 'node:events';
-import { createServer } from 'node:http';
+import { EventEmitter, once } from 'node:events';
+import { createServer, request as sendHttp } from 'node:http';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { expect, it, vi } from 'vitest';
 import { createNodeMcpHttpHandler, type McpHttpBodyRejection } from '../adapters/mcp-http-handler.js';
 
 it('applies an opt-in Node listener limit and replays valid JSON to the mounted handler', async () => {
   const handled = vi.fn(async (request: Request) => Response.json(await request.json()));
-  const rejectRequestBody = vi.fn((rejection: McpHttpBodyRejection) => Response.json(rejection, { status: 422 }));
+  let streamEnded: boolean | undefined;
+  const observedStreamEnds: (boolean | undefined)[] = [];
+  const rejectRequestBody = vi.fn((rejection: McpHttpBodyRejection) => {
+    observedStreamEnds.push(streamEnded);
+    return Response.json(rejection, { status: 422 });
+  });
   const listener = createNodeMcpHttpHandler(handled, { bodyLimit: 8, rejectRequestBody });
   const server = createServer(listener);
   server.listen(0, '127.0.0.1');
@@ -28,14 +35,20 @@ it('applies an opt-in Node listener limit and replays valid JSON to the mounted 
     const declared = await send('["é"]   ');
     expect([declared.status, declared.headers.get('connection'), await declared.json()])
       .toEqual([422, 'close', { reason: 'too_large', limitBytes: 8 }]);
+    streamEnded = false;
     const streamed = await send(new ReadableStream<Uint8Array>({
-      start(controller) {
+      async start(controller) {
         controller.enqueue(Buffer.from('["é"]'));
         controller.enqueue(Buffer.from('   '));
+        // Leave a later chunk in flight after the listener detects the oversized body.
+        await new Promise(resolve => setTimeout(resolve, 100));
+        controller.enqueue(Buffer.from(' '));
+        streamEnded = true;
         controller.close();
       },
     }));
     expect([streamed.status, await streamed.json()]).toEqual([422, { reason: 'too_large', limitBytes: 8 }]);
+    expect(observedStreamEnds).toEqual([undefined, undefined, true]);
     expect(handled).toHaveBeenCalledTimes(1);
     expect(rejectRequestBody.mock.calls).toEqual([
       [{ reason: 'invalid_json' }], [{ reason: 'too_large', limitBytes: 8 }], [{ reason: 'too_large', limitBytes: 8 }],
@@ -47,3 +60,63 @@ it('applies an opt-in Node listener limit and replays valid JSON to the mounted 
     });
   }
 }, 35_000);
+
+it('refuses an oversized Node HTTP upload even when the client stops sending', async () => {
+  const server = createServer(createNodeMcpHttpHandler(() => new Response(), { bodyLimit: 8 }));
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Expected a TCP listener.');
+  const client = sendHttp({ hostname: '127.0.0.1', port: address.port, method: 'POST',
+    headers: { 'content-length': '20' }, signal: AbortSignal.timeout(6_000) });
+  try {
+    const response = once(client, 'response');
+    client.write('123456789');
+    const [refusal] = await response;
+    refusal.setEncoding('utf8');
+    const chunks: string[] = [];
+    for await (const chunk of refusal) chunks.push(chunk);
+    expect([refusal.statusCode, refusal.headers.connection, JSON.parse(chunks.join(''))])
+      .toEqual([413, 'close', { reason: 'too_large', limitBytes: 8 }]);
+  } finally {
+    client.destroy();
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  }
+}, 10_000);
+
+it('aborts the replayed request on disconnect after garbage collection', async () => {
+  setFlagsFromString('--expose_gc');
+  let collect: () => void;
+  try { collect = runInNewContext('gc') as () => void; }
+  finally { setFlagsFromString('--no-expose_gc'); }
+
+  const events = new EventEmitter();
+  const started = once(events, 'started');
+  const aborted = once(events, 'aborted').then(() => 'disconnected');
+  const timeout = once(AbortSignal.timeout(3_000), 'abort').then(() => 'timeout');
+  const outcome = Promise.race([aborted, timeout]);
+  const server = createServer(createNodeMcpHttpHandler(async request => {
+    request.signal.addEventListener('abort', () => events.emit('aborted'), { once: true });
+    events.emit('started');
+    await outcome;
+    return new Response();
+  }, { bodyLimit: 8 }));
+  server.listen(0, '127.0.0.1');
+  try {
+    await once(server, 'listening');
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('Expected a TCP listener.');
+    const client = sendHttp({ hostname: '127.0.0.1', port: address.port, method: 'POST' });
+    client.on('error', () => {});
+    client.end('{}');
+    await started;
+    await new Promise<void>(resolve => setImmediate(resolve));
+    collect();
+    client.destroy();
+    expect(await outcome).toBe('disconnected');
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  }
+});

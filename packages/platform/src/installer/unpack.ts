@@ -13,7 +13,8 @@ export type UnpackRequest = {
   target: string;
   /** The one top folder every entry must sit in. */
   root: string;
-  /** A file that must be present, named inside the top folder. */
+  /** The program's name inside the top folder: the only file written executable, and only when
+   * `runnable`. It must be present. */
   executable: string;
   /** Whether that file is the program, the only one written executable. */
   runnable: boolean;

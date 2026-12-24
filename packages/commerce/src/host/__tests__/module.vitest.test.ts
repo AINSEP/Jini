@@ -7,13 +7,15 @@ import Database from "better-sqlite3";
 import express from "express";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
+import type { Logger } from "@jini-ai/core/primitives";
 import { InMemorySettingsRepo } from "@jini-ai/core/settings";
-import { tableExists } from "@jini-ai/db/kernel";
+import { tableExists, type KyselyKernel } from "@jini-ai/db/kernel";
 import { openMemorySqliteKernel } from "@jini-ai/db/kernel/sqlite";
 import { runMigrations } from "@jini-ai/db/migrate";
 import { createCommerceModule } from "../module.js";
 import { createCommerceStorage } from "../storage.js";
 import type { CommerceModuleHost, CommerceModuleOptional } from "../types.js";
+import { databasePort } from "./database-port.js";
 
 const configuration = vi.hoisted(() => ({ current: null as null | Record<string, string> }));
 vi.mock("../../catalog/commerce-settings.js", async (actual) => ({
@@ -24,35 +26,39 @@ vi.mock("../../catalog/commerce-settings.js", async (actual) => ({
 const MERCHANT = { providerId: "stripe", accountId: "acct", mode: "test", publicOrigin: "https://shop.example" };
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-function mount(overrides: Partial<CommerceModuleHost> = {}, optional: CommerceModuleOptional = {}) {
+type Host = CommerceModuleHost<KyselyKernel<unknown>>;
+
+function mount(overrides: Partial<Host> = {}, optional: CommerceModuleOptional = {}) {
   const kernel = openMemorySqliteKernel<unknown>({ open: (filePath, options) => new Database(filePath, options) });
-  const warnings: string[] = [];
-  const host: CommerceModuleHost = {
+  const warnings: Array<{ message: string; error?: unknown }> = [];
+  const warn: Logger["warn"] = ({ message }, { error } = {}) => { warnings.push({ message, error }); };
+  const host: Host = {
     kernel,
+    database: databasePort(kernel),
     scope: { workspaceId: "ws", siteId: "site" },
     settings: { repo: new InMemorySettingsRepo(), ready: Promise.resolve() },
     isEnabled: async () => false,
     paymentProviders: () => [],
-    providerConfig: {} as CommerceModuleHost["providerConfig"],
-    httpClient: {} as CommerceModuleHost["httpClient"],
-    clock: { nowMs: () => 1_000 } as CommerceModuleHost["clock"],
+    providerConfig: {} as Host["providerConfig"],
+    httpClient: {} as Host["httpClient"],
+    clock: { nowMs: () => 1_000 } as Host["clock"],
     idGen: { newId: () => "id" },
     migrations: { run: runMigrations, catalogLedgerTable: "host_commerce_migrations" },
     worker: { owner: true, lockDirectory: fs.mkdtempSync(path.join(os.tmpdir(), "commerce-module-")) },
     ...overrides,
   };
-  const commerce = createCommerceModule(host, { warn: (message) => { warnings.push(message); }, ...optional });
+  const commerce = createCommerceModule(host, { logger: { info: () => {}, warn, error: warn }, ...optional });
   return { commerce, kernel, warnings };
 }
 
-async function postWebhook(commerce: ReturnType<typeof createCommerceModule>): Promise<{ status: number; body: unknown }> {
+async function postWebhook(commerce: ReturnType<typeof createCommerceModule>, options?: Parameters<typeof commerce.registerWebhooks>[1]): Promise<{ status: number; body: unknown }> {
   const app = express();
-  commerce.registerWebhooks(app);
+  commerce.registerWebhooks(app, options);
   const server = app.listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
   try {
     const { port } = server.address() as AddressInfo;
-    const response = await fetch(`http://127.0.0.1:${port}/api/payments/webhooks/site/stripe/test`, { method: "POST", body: "{}" });
+    const response = await fetch(`http://127.0.0.1:${port}${options?.prefix ?? "/api"}/payments/webhooks/site/stripe/test`, { method: "POST", body: "{}" });
     return { status: response.status, body: await response.json() };
   } finally {
     server.close();
@@ -92,6 +98,22 @@ describe("commerce module", () => {
     await commerce.close();
   });
 
+  test.each([
+    [{ prefix: "/hooks" }, "/hooks"],
+    [{ prefix: "/hooks", publicPrefix: "/public" }, "/public"],
+  ] as const)("advertises the mounted or proxy prefix (%o)", async (options, advertised) => {
+    configuration.current = MERCHANT;
+    const { commerce } = mount({ isEnabled: async () => true });
+    try {
+      expect((await postWebhook(commerce, options)).status).not.toBe(404);
+      expect(await commerce.runtime.storefrontStatus()).toMatchObject({
+        webhookUrl: `https://shop.example${advertised}/payments/webhooks/site/stripe/test`,
+      });
+    } finally {
+      await commerce.close();
+    }
+  });
+
   test("the module registers its four tools", async () => {
     const { commerce } = mount();
     const registrations = commerce.toolRegistrations({ authorize: (async () => ({ allowed: true })) as never, askHuman: (async () => "denied") as never });
@@ -104,11 +126,13 @@ describe("commerce module", () => {
   test("an unreadable switch warns once for each outage and pauses the store", async () => {
     let failing = true;
     const { commerce, warnings } = mount({ isEnabled: async () => { if (failing) throw new Error("switch store down"); return false; } });
-    const outages = () => warnings.filter((message) => message.includes("activation cannot be confirmed"));
+    const outages = () => warnings.filter(({ message }) => message.includes("activation cannot be confirmed"));
     expect((await commerce.runtime.storefrontStatus()).active).toBe(false);
     await commerce.runtime.storefrontStatus();
     expect(outages()).toHaveLength(1);
-    expect(outages()[0]).toContain("switch store down");
+    // The line names no error text, which could quote a credential; the host's logger gets the error itself.
+    expect(outages()[0]?.message).not.toContain("switch store down");
+    expect(outages()[0]?.error).toMatchObject({ message: "switch store down" });
     failing = false;
     await commerce.runtime.storefrontStatus();
     failing = true;
@@ -120,10 +144,10 @@ describe("commerce module", () => {
   test("close also waits for a payment-only migration", async () => {
     let release!: () => void;
     const run = vi.fn(() => new Promise<never>((_resolve, reject) => { release = () => reject(new Error("stopped")); }));
+    const kernel = openMemorySqliteKernel<unknown>({ open: (filePath, options) => new Database(filePath, options) });
     const storage = createCommerceStorage({ host: {
-      kernel: openMemorySqliteKernel<unknown>({ open: (filePath, options) => new Database(filePath, options) }),
-      migrations: { run, catalogLedgerTable: "host_commerce_migrations" },
-    } as unknown as CommerceModuleHost });
+      kernel, database: databasePort(kernel), migrations: { run, catalogLedgerTable: "host_commerce_migrations" },
+    } });
     const migrating = expect(storage.ensurePaymentSchema()).rejects.toThrow("stopped");
     await vi.waitFor(() => expect(run).toHaveBeenCalled());
     let settled = false;

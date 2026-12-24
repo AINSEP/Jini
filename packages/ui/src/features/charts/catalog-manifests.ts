@@ -41,7 +41,10 @@ function specDescription({ kinds }: { kinds: readonly ChartKind[] }, _options: R
     ? `Kinds the enabled chart providers draw: ${kinds.join(', ')}. Other kinds show the data as a table.`
     : 'No chart provider is enabled, so the data shows as a table.';
   return 'Any chart from one neutral spec, with one or more series: { spec: { kind, data: rows, categoryKey, '
-    + 'series: [{ key, label? }] } }. Every row carries the category and a number (or null) for every series key. '
+    + 'series: [{ key, label? }] } }. Use the category key and one value per series in each row. Declared columns may omit missing values. '
+    + 'Optional columns keyed by data key declare meaning.kind (date, currency with code, percent with scale, or number) and missing (gap or zero). '
+    + 'Use ISO dates or epoch milliseconds. Percent scale fraction means 1 is 100%; whole means 1 is 1%. '
+    + 'For percentages, set spec.format.style to "percent" and pass fractions such as 0.0312 for 3.12%. '
     + `Set spec.provider to prefer one provider. ${drawn}`;
 }
 

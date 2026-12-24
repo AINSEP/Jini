@@ -1,5 +1,5 @@
 import type { ByokRuntimeSummary } from './byok-runtime-types.js';
-import type { ChatMessageOrigin } from '../../../core/message-origin.js';
+import type { ChatInputProvenance, ChatMessageOrigin } from '../../../core/message-origin.js';
 import type { ChatPaneTransportInput, useChatPaneTransport } from './hooks/useChatPaneTransport.hooks.js';
 import type { ChatPaneReadiness } from './readiness.js';
 import type { useQueuedMessages } from './hooks/useQueuedMessages.hooks.js';
@@ -10,6 +10,7 @@ import type { useT } from '../../hooks/context.js';
 import type { useComposerHandlePublisher } from './components/ChatPane.js';
 import type { useChatPaneTranscriptProps } from './components/ChatPaneLayout.js';
 import type { useChatPaneSurface } from './hooks/useChatPaneSurface.hooks.js';
+import type { useMissingControlWarning } from './hooks/useMissingControlWarning.hooks.js';
 import type { useChatPaneComposerPlaceholder } from './hooks/useChatPaneComposerPlaceholder.hooks.js';
 import type { useChatPaneRuntimeInventory } from './hooks/useChatPaneRuntimeInventory.hooks.js';
 import type { useChatPane } from './hooks/useChatPane.hooks.js';
@@ -187,7 +188,7 @@ export interface ChatPaneAgentControlOptions {
   webmcp?: boolean;
 }
 
-export interface ChatPaneRunContextInput {
+export interface ChatPaneRunContextInput extends ChatInputProvenance {
   prompt: string;
   selection: ChatPaneAgentSelection;
   workingDirectory: string | null;
@@ -336,6 +337,14 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   composerHistoryScope?: string;
   /** Optional storage effects; omitted uses bounded browser storage with memory fallback. */
   composerHistoryStorage?: ComposerHistoryStoragePort;
+  /** Omit for a memory-only queue. Restored messages always require an explicit send. */
+  queueStorage?: import('./hooks/queue-storage.js').ChatQueueStoragePort;
+  /**
+   * Keeps a queued message with its chat across switches when there is no `queueStorage`. A host that
+   * remounts the pane per chat creates one with `createChatQueueMemory` and holds it above the pane;
+   * omitted, the pane keeps its own, which covers only switches it stays mounted through.
+   */
+  queueMemory?: import('./hooks/queue-memory.js').ChatQueueMemory | undefined;
   /** Recall retention; defaults to 100. */
   composerHistoryCap?: number;
   /**
@@ -473,10 +482,13 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
    */
   composerSlots?: Omit<ComposerSlots, 'footerAccessories' | 'leadingAccessories'>;
   /**
-   * Control props left out on purpose. In development, `ChatPane` warns once per mount about any
+   * Control props left out on purpose. With `isDevMode`, `ChatPane` warns once per mount about any
    * other of them that is missing.
    */
   omittedControls?: readonly ChatPaneControlProp[];
+  /** Your bundler's dev-build flag, such as `import.meta.env.DEV`. It turns that warning on. */
+  isDevMode?: boolean | undefined;
+  useMissingControlWarningHook?: typeof useMissingControlWarning;
   header?: ReactNode;
   /**
    * Content for the composer's pinned-context zone — the space above the input that a host

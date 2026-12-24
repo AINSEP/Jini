@@ -7,7 +7,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { verifySqliteIntegrity } from './inspect.js';
+import { verifySqliteIntegrity, type DbIntegrityReport } from './inspect.js';
 import type { SqliteDb } from '@jini-ai/core/contracts/storage';
 
 /** The host's native opener: `(file, options) => new Database(file, options)`. */
@@ -52,6 +52,15 @@ export function assertSqliteStopped({ path: file, open }: { path: string; open: 
   }
 }
 
+function verificationFailure({ file, report }: { file: string; report: DbIntegrityReport }): Error {
+  const issue = report.issues[0];
+  const details = report.issues.map(({ message }) => message).join('; ');
+  const filename = path.basename(file);
+  if (issue?.check === 'row_counts') return new Error(`SQLite verification failed for ${filename}: ${details}`);
+  const check = issue?.kind === 'foreign_key' ? 'foreign_key_check' : report.mode;
+  return new Error(`SQLite ${check} failed for ${filename}: ${details}`);
+}
+
 /** Read-only verification of every user table plus SQLite's full integrity check through Jini's
  * existing SQLite inspector. It now supports strict counts; its diagnostics mode still reports
  * partial results. No process is signalled: a recycled PID is not permission to stop another app.
@@ -66,8 +75,9 @@ export function inspectStoppedSqlite({ path: file, open }: { path: string; open:
   let db: ReturnType<StoppedSqliteOpener> | undefined;
   try {
     db = open(file, { readonly: true, fileMustExist: true });
-    const checked = verifyIntegrity({ db }, { includeRowCounts: true });
-    if (!checked.ok) throw new Error(`SQLite integrity_check failed for ${path.basename(file)}: ${checked.issues.map((issue) => issue.message).join('; ')}`);
+    // A plain copy preserves foreign-key rows already present in the stopped database.
+    const checked = verifyIntegrity({ db }, { includeRowCounts: true, checkForeignKeys: false });
+    if (!checked.ok) throw verificationFailure({ file, report: checked });
     if (!checked.rowCounts) throw new Error("Build @jini-ai/db before running the stopped-site database mover.");
     return JSON.stringify(checked.rowCounts);
   } finally {

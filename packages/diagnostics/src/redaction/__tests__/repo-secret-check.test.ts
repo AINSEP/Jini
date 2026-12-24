@@ -13,7 +13,8 @@ describe("configured repository secret check", () => {
   });
 
   it.each([false, true])("scans history after a %s dirty tip and never prints the matched value", (dirty) => {
-    const secret = ["-----BEGIN", "PRIVATE", "KEY-----"].join(" ");
+    // A header alone is only a mention; it takes key content after it to be a secret.
+    const secret = `${["-----BEGIN", "PRIVATE", "KEY-----"].join(" ")}\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC`;
     const calls: string[] = [];
     const output: string[] = [];
     const check = createRepoSecretCheck({ repoRoot: "/repo",

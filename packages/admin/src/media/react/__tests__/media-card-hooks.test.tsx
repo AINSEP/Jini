@@ -5,6 +5,8 @@ import type { MediaCardProps } from '../hooks/MediaCard.hooks.js';
 import type { MediaAsset } from '../../models.js';
 import type { MediaApiPort } from '../../ports.js';
 
+vi.mock('../../../shell/lib/viewer-time-zone.js', () => ({ VIEWER_TIME_ZONE: 'America/Los_Angeles' }));
+
 const asset = (patch: Partial<MediaAsset> = {}): MediaAsset => ({
   id: 'Photo 1', title: 'Photo', alt: 'A photo', contentType: null, publicUrl: null, status: 'active', sha256: 'x',
   caption: '', credit: '', createdAt: '2026-01-02T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', version: 1, byteSize: 2048, ...patch,
@@ -12,7 +14,7 @@ const asset = (patch: Partial<MediaAsset> = {}): MediaAsset => ({
 // Only originalUrl is read by the card; the rest of the port is never touched here.
 const api = { originalUrl: ({ id, version }: { id: string; version?: number }) => `/media/${id}?v=${version}`, trash: () => undefined } as unknown as MediaApiPort;
 const mount = (props: Partial<MediaCardProps> = {}) =>
-  renderHook((p: Partial<MediaCardProps>) => useMediaCard({ item: asset(), api, ...p }), { initialProps: props });
+  renderHook((p: Partial<MediaCardProps>) => useMediaCard({ item: asset(), api, viewerTimeZone: "UTC", ...p }), { initialProps: props });
 
 describe('useMediaCard', () => {
   it('MediaCard shows the upload date in a supplied viewer time zone', () => {
@@ -20,6 +22,13 @@ describe('useMediaCard', () => {
       item: asset({ createdAt: '2026-11-25T07:30:00.000Z' }),
       locale: 'en-US', viewerTimeZone: 'America/Los_Angeles',
     });
+    expect(result.current.uploadDate).toBe('Nov 24, 2026');
+  });
+
+  it('uses the viewer time zone when a card has no supplied zone', () => {
+    const { result } = renderHook(() => useMediaCard({
+      item: asset({ createdAt: '2026-11-25T07:30:00.000Z' }), api,
+    }));
     expect(result.current.uploadDate).toBe('Nov 24, 2026');
   });
 

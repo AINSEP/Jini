@@ -3,9 +3,11 @@
  * have finished. Every wait has a deadline and every failure proceeds, so no hook can keep the app
  * open. Runs under plain node with fakes.
  */
-import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { createConsoleLogger } from "@jini-ai/core/primitives";
 
 import { decideBeforeQuit, type QuitPhase } from "./quit-drain-gate.js";
+
+const logger = createConsoleLogger({ prefix: "desktop" });
 
 const DEFAULT_BEFORE_CLOSE_DEADLINE_MS = 10_000;
 const DEFAULT_BEFORE_QUIT_DEADLINE_MS = 15_000;
@@ -69,7 +71,7 @@ interface Waits {
 }
 
 function logFailure({ error }: { error: ShutdownWaitError }): void {
-  console.warn(`${error.message} (${error.code}) ${error.cause === undefined ? "" : describeErrorForLog({ err: error.cause })}`);
+  logger.warn({ message: "A close or quit hook did not finish; continuing without it." }, { meta: { code: error.code }, error: error.cause });
 }
 
 /** Resolves when `work` settles, the deadline passes, or `abandon` is called. Never rejects. */
@@ -113,6 +115,11 @@ function save({ waits, window, state }: { waits: Waits; window: WaitableWindow; 
 function onClose({ waits, window, state, event }: { waits: Waits; window: WaitableWindow; state: WindowState; event: { preventDefault(): void } }): void {
   // Drained means saves and services are over, so a page that aborted the quit must not be held again.
   if (waits.installing || waits.phase === "drained" || window.isCrashed()) return;
+  if (waits.phase === "draining") {
+    // The quit owns the window saves and will release native closes once services stop.
+    event.preventDefault();
+    return;
+  }
   if (state.released) {
     state.released = false;
     return;
@@ -122,7 +129,7 @@ function onClose({ waits, window, state, event }: { waits: Waits; window: Waitab
   state.closing = true;
   void save({ waits, window, state }).then(() => {
     state.closing = false;
-    if (window.isDestroyed()) return;
+    if (waits.phase !== "idle" || window.isDestroyed()) return;
     state.released = true;
     window.close();
   });

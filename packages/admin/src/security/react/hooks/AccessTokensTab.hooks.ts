@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { MCP_REMOVED_RESTART_MESSAGE } from '../../other-credentials.rules.js';
+import { KEY_IN_USE_MESSAGE } from '../../credential-failure.js';
 import { useController } from '../../../core/react/use-controller.js';
 import type { TabViewProps } from '@jini-ai/core/contracts/admin-module';
 import { createAccessTokensController } from '../../controllers/access-tokens.controller.js';
 import { createOtherCredentialsController } from '../../controllers/other-credentials.controller.js';
 import type { CredentialSummary, OtherCredentialSummary, CredentialCategory, CredentialKind, CredentialProvider } from '../../models.js';
-import { CATEGORIES, credentialCategory, credentialCountText, credentialLabel, filterCredentials, filterOtherCredentials, providerMatchesQuery, providersWithSavedRows, sortCredentialGroups, writePermission, formatTokenHint } from '../../rules.js';
+import { CATEGORIES, credentialCategory, credentialCountText, credentialDefaultOn, credentialLabel, credentialServesProvider, filterCredentials, filterOtherCredentials, providerMatchesQuery, providersWithSavedRows, sortCredentialGroups, writePermission, formatTokenHint } from '../../rules.js';
 import { noOtherCredentials, useSecurityPorts, useSecurityTranslation, useSecurityCredentialsHost, type SecurityCredentialsHost } from './SecurityPorts.hooks.js';
 import { otherCredentialItems, otherPlaceholderItems, otherRemovalBody, type OtherRowHost } from '../components/other-credential-rows.js';
 import type { SecurityTranslator } from '../../messages.en.js';
@@ -53,11 +54,16 @@ function sharedKeysEntry({ api, permissions, t, onGranted }: { api: ReturnType<t
 }
 /** A custom row is its own group; a catalog or unlisted provider groups its saved rows. */
 type CredentialGroupProvider = Pick<CredentialProvider, 'id' | 'label' | 'category'> & Partial<Omit<CredentialProvider, 'kind'>> & { readonly kind: CredentialKind };
+/** One provider's rows, each carrying whether it is the default there. */
+function rowsOnProvider({ rows, provider }: { rows: readonly EnrichedAccessRow[]; provider: Pick<CredentialProvider, 'id' | 'kind'> }, _optional = {}) {
+  return rows.filter(v => v.row.kind === provider.kind && credentialServesProvider({ row: v.row, providerId: provider.id }))
+    .map(v => ({ ...v, row: { ...v.row, isDefault: credentialDefaultOn({ row: v.row, providerId: provider.id }) } }));
+}
 /** Merged groups across the publish, source-control and custom stores, in the shared sort order. */
 function credentialGroups({ snapshot: s, rows, controller, scope }: { snapshot: AccessSnapshot | null; rows: readonly EnrichedAccessRow[]; controller: AccessController | null; scope: Omit<RowScope, 'setRemoval'> }, _optional = {}) {
   if (!s) return [];
   const { permissions, query, category } = scope;
-  const listed = providersWithSavedRows({ providers: s.providers, rows: s.rows }).map(provider => ({ key: `${provider.kind}:${provider.id}`, provider: provider as CredentialGroupProvider, rows: rows.filter(v => v.row.kind === provider.kind && v.row.providerId === provider.id),
+  const listed = providersWithSavedRows({ providers: s.providers, rows: s.rows }).map(provider => ({ key: `${provider.kind}:${provider.id}`, provider: provider as CredentialGroupProvider, rows: rowsOnProvider({ rows, provider }),
     canWrite: permissions.includes(writePermission({ kind: provider.kind })), add() { controller?.begin({ kind: provider.kind, providerId: provider.id }); } }));
   const custom = rows.filter(v => v.row.kind === 'custom').map(v => ({ key: `custom:${v.row.id}`, provider: { kind: 'custom' as const, id: v.row.id, label: v.label, category: credentialCategory({ row: v.row }) } as CredentialGroupProvider, rows: [v], canWrite: v.canWrite, add() {} }));
   const visible = listed.filter(g => (category === 'all' || g.provider.category === category) && (g.rows.length > 0 || providerMatchesQuery({ provider: g.provider, query })));
@@ -117,6 +123,11 @@ function errorList({ access: s, other: o, t }: { access: AccessSnapshot | null; 
 function grantedRefresh({ host, reload }: { host: SecurityCredentialsHost; reload: () => void }, _optional = {}) {
   return () => { host.onCredentialsChanged?.({}); if (!host.onCredentialsChanged || !host.refreshSignal) reload(); };
 }
+/** What the two stores say about themselves: the open draft, their errors, the execution mode and an owed restart. */
+function storeNotices({ access: s, other: o, t }: { access: AccessSnapshot | null; other: OtherSnapshot | null; t: SecurityTranslator }, _optional = {}) {
+  return { draft: s?.draft ?? null, errors: errorList({ access: s, other: o, t }), executionMode: s?.executionMode ?? null,
+    restartNotice: o?.restartRequired ? t(MCP_REMOVED_RESTART_MESSAGE) : null };
+}
 export function useAccessTokensTab({ permissions = [], params = {} }: TabViewProps, _optional = {}) {
   const ports = useSecurityPorts({}); const t = useSecurityTranslation({}); const host = useSecurityCredentialsHost({}); const key = permissions.join('\0'); const canRead = permissions.includes('security.read');
   const access = useController({ create: () => createAccessTokensController({ api: ports.securityApi, permissions }, hostOptions({ host })), dependencies: [ports.securityApi, key, host.refreshSignal, host.describeError, host.draftError] }, { start: ({ controller }) => { void controller.load({}); } });
@@ -130,8 +141,7 @@ export function useAccessTokensTab({ permissions = [], params = {} }: TabViewPro
   const reload = () => { void access.controller?.load({}); void other.controller?.load({}); };
   return { denied: !canRead, ...tabStatus({ access: s, other: o }), rows, ...otherPart, sections: credentialSections({ groups, otherRows: otherPart.otherRows }), groups, hostingEmpty: hostingEmpty({ snapshot: s, groups, query, category }), categories: CATEGORIES, query, category, ...counts, countText: credentialCountText({ total: counts.total, matched: counts.matched, query }, { t }), removal,
     accessRemoval: accessRemovalView({ removal, snapshot: s, t }),
-    restartNotice: o?.restartRequired ? t(MCP_REMOVED_RESTART_MESSAGE) : null,
-    draft: s?.draft ?? null, errors: errorList({ access: s, other: o, t }), executionMode: s?.executionMode ?? null,
+    ...storeNotices({ access: s, other: o, t }),
     t, canAddCustom: permissions.includes('custom-credentials.write'),
     addCustom() { access.controller?.begin({ kind: 'custom' }); },
     onQuery({ value }: { value: string }) { access.controller?.filter({ query: value }); },
@@ -140,7 +150,10 @@ export function useAccessTokensTab({ permissions = [], params = {} }: TabViewPro
     sharedKeys: sharedKeysEntry({ api: ports.securityApi, permissions, t, onGranted: grantedRefresh({ host, reload }) }),
     cancelRemove() { if (!s?.saving && !o?.saving) setRemoval(null); },
     async confirmRemove() { if (!removal) return;
-      const ok = removal.type === 'access' ? await access.controller?.remove({ row: removal.row }) : await other.controller?.remove({ row: removal.row }); if (!ok) throw new Error('Unable to remove credential');
+      const ok = removal.type === 'access' ? await access.controller?.remove({ row: removal.row }) : await other.controller?.remove({ row: removal.row }); if (!ok) {
+        const reason = removal.type === 'access' ? access.controller?.getSnapshot().error : null;
+        throw new Error(reason === KEY_IN_USE_MESSAGE ? t(reason) : 'Unable to remove credential');
+      }
       setRemoval(null); },
     controller: access.controller,
   };

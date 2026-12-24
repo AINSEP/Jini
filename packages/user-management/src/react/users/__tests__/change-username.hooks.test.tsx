@@ -1,6 +1,6 @@
 import { act, render, renderHook, screen, waitFor, fireEvent, within } from "../../__tests__/fetch-query-support.js";
 import { expect, it, vi } from "vitest";
-import { FetchQueryProvider } from "@jini-ai/ui/fetch-query";
+import { FetchQueryProvider, useInvalidate } from "@jini-ai/ui/fetch-query";
 import { createFakeUsersPort } from "../../testing.js";
 import { useChangeUsername } from "../hooks/use-change-username.hooks.js";
 import { useUsers } from "../hooks/use-users.hooks.js";
@@ -144,4 +144,29 @@ it("keeps a host-protected bootstrap owner out of profile and row rename actions
   expect(screen.queryByRole("region", { name: "My profile" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: 'Actions for user "owner"' }));
   expect(screen.queryByRole("menuitem", { name: "Change username" })).toBeNull();
+});
+
+it("keeps both drafts on the version opened, even after another save refreshes the roster", async () => {
+  const opened = { ...alice, version: 3 };
+  const port = portFor(owner, ["*"]);
+  port.users[1] = opened;
+  const { result } = renderHook(() => ({ ...useUsers({ port, translate: t, queryScope: "w" }), invalidate: useInvalidate() }), { wrapper });
+  await waitFor(() => expect(result.current.ownProfile).toEqual(owner));
+  act(() => {
+    result.current.toggleExpanded(opened);
+    result.current.changeUsername!.open({ user: opened });
+    result.current.setEditEmail("draft@example.test");
+    result.current.changeUsername!.setUsername("draft");
+  });
+  const target = { principalId: opened.principalId };
+  await port.updateUser(target, { email: "other@example.test" });
+  act(() => result.current.invalidate({ key: ["w"] }));
+  await waitFor(() => expect(result.current.users?.[1]?.version).toBe(4));
+  await act(async () => result.current.onSaveEmail(target));
+  await act(async () => result.current.changeUsername!.confirm({}));
+  expect(result.current.grantError).toContain("Someone else changed this while you were editing.");
+  expect(result.current.editEmail).toBe("draft@example.test");
+  expect(result.current.changeUsername!.error).toBe(result.current.grantError);
+  expect(result.current.changeUsername!.username).toBe("draft");
+  expect(port.users[1]).toEqual({ ...opened, version: 4, email: "other@example.test" });
 });

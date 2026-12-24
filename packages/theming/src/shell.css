@@ -15,46 +15,50 @@
  *   --shell-gap, --shell-inset-block, --shell-inset-inline, --shell-radius, --shell-border,
  *   --shell-shadow, --float-tint, --float-opacity, --card-sheen, --nav-pill-ink,
  *   --canvas-from, --canvas-to, --canvas-glow (the gradient; each is --bg when unset)
+ *
+ * `themeLook` hands each theme token to this sheet as --jini-theming-<name>, so that is the name read here.
  */
 :root:root[data-shell] {
-  --jini-look-filter: blur(clamp(0px, var(--shell-blur, 0px), 40px))
-    saturate(clamp(0.5, var(--shell-saturate, 1), 2)) brightness(clamp(0.4, var(--shell-brightness, 1), 1.5));
-  --jini-look-float-filter: var(--jini-look-filter);
-  --jini-look-gap: clamp(0px, var(--shell-gap, 0px), 40px);
-  --jini-look-edge-block: clamp(0px, var(--shell-inset-block, var(--jini-look-gap)), 64px);
-  --jini-look-edge-inline: clamp(0px, var(--shell-inset-inline, var(--jini-look-gap)), 160px);
-  --jini-look-corner: clamp(0px, var(--shell-radius, 0px), 32px);
-  --jini-look-float-fill: color-mix(in srgb, var(--float-tint, var(--surface)) var(--float-opacity, 100%), transparent);
-  --jini-look-canvas: radial-gradient(120% 90% at 12% 0%, var(--canvas-glow, var(--bg)), transparent 62%),
-    linear-gradient(160deg, var(--canvas-from, var(--bg)), var(--canvas-to, var(--bg)));
-  --jini-theme-app-bg: var(--canvas-image, var(--jini-look-canvas)) center / cover no-repeat fixed var(--bg);
-  --jini-theme-shell-bg: color-mix(in srgb, var(--shell-tint, var(--bg)) var(--shell-opacity, 100%), transparent);
+  --jini-theming-look-filter: blur(clamp(0px, var(--jini-theming-shell-blur, 0px), 40px))
+    saturate(clamp(0.5, var(--jini-theming-shell-saturate, 1), 2)) brightness(clamp(0.4, var(--jini-theming-shell-brightness, 1), 1.5));
+  --jini-theming-look-float-filter: var(--jini-theming-look-filter);
+  --jini-theming-look-gap: clamp(0px, var(--jini-theming-shell-gap, 0px), 40px);
+  --jini-theming-look-edge-block: clamp(0px, var(--jini-theming-shell-inset-block, var(--jini-theming-look-gap)), 64px);
+  --jini-theming-look-edge-inline: clamp(0px, var(--jini-theming-shell-inset-inline, var(--jini-theming-look-gap)), 160px);
+  --jini-theming-look-corner: clamp(0px, var(--jini-theming-shell-radius, 0px), 32px);
+  --jini-theming-look-float-fill: color-mix(in srgb, var(--jini-theming-float-tint, var(--jini-theming-surface)) var(--jini-theming-float-opacity, 100%), transparent);
+  --jini-theming-look-canvas: radial-gradient(120% 90% at 12% 0%, var(--jini-theming-canvas-glow, var(--jini-theming-bg)), transparent 62%),
+    linear-gradient(160deg, var(--jini-theming-canvas-from, var(--jini-theming-bg)), var(--jini-theming-canvas-to, var(--jini-theming-bg)));
+  --jini-theming-look-app-bg: var(--jini-theming-canvas-image, var(--jini-theming-look-canvas)) center / cover no-repeat fixed var(--jini-theming-bg);
+  --jini-theming-look-shell-bg: color-mix(in srgb, var(--jini-theming-shell-tint, var(--jini-theming-bg)) var(--jini-theming-shell-opacity, 100%), transparent);
+  --jini-theme-app-bg: var(--jini-theming-look-app-bg);
+  --jini-theme-shell-bg: var(--jini-theming-look-shell-bg);
   --jini-theme-chat-panel: transparent;
-  --jini-chat-popover-bg: var(--jini-look-float-fill);
-  --jini-chat-composer-fade: var(--jini-look-float-fill);
+  --jini-chat-popover-bg: var(--jini-theming-look-float-fill);
+  --jini-chat-composer-fade: var(--jini-theming-look-float-fill);
 }
 
 /* The shorthand fixes only its last layer; the gradient has two. */
-:root[data-shell] body { background: var(--jini-theme-app-bg); background-attachment: fixed; }
+:root[data-shell] body { background: var(--jini-theming-look-app-bg); background-attachment: fixed; }
 
 :root:root[data-shell] .jini-admin-layout {
-  gap: var(--jini-look-gap);
-  padding: var(--jini-look-edge-block) var(--jini-look-edge-inline);
+  gap: var(--jini-theming-look-gap);
+  padding: var(--jini-theming-look-edge-block) var(--jini-theming-look-edge-inline);
   background: none;
 }
 
 :root:root[data-shell] :is(.cms-nav, .jini-admin-main-col, .admin-chat-dock:not(.is-page)) {
-  border: 1px solid var(--shell-border, var(--jini-theme-shell-bg));
-  border-radius: var(--jini-look-corner);
-  box-shadow: var(--shell-shadow, none);
+  border: 1px solid var(--jini-theming-shell-border, var(--jini-theming-look-shell-bg));
+  border-radius: var(--jini-theming-look-corner);
+  box-shadow: var(--jini-theming-shell-shadow, none);
 }
 
 /* A see-through --nav-bg is laid over the panel colour, so navigation can be paler than the page. */
 :root:root[data-shell] .cms-nav {
   height: auto;
-  background: linear-gradient(var(--nav-bg), var(--nav-bg)), var(--jini-theme-shell-bg);
-  -webkit-backdrop-filter: var(--jini-look-filter);
-  backdrop-filter: var(--jini-look-filter);
+  background: linear-gradient(var(--jini-theming-nav-bg), var(--jini-theming-nav-bg)), var(--jini-theming-look-shell-bg);
+  -webkit-backdrop-filter: var(--jini-theming-look-filter);
+  backdrop-filter: var(--jini-theming-look-filter);
 }
 
 /* The page and the dock are frosted on a layer behind them: a filter on the box itself would
@@ -68,65 +72,65 @@
   z-index: -1;
   border-radius: inherit;
   pointer-events: none;
-  background: var(--jini-theme-shell-bg);
-  -webkit-backdrop-filter: var(--jini-look-filter);
-  backdrop-filter: var(--jini-look-filter);
+  background: var(--jini-theming-look-shell-bg);
+  -webkit-backdrop-filter: var(--jini-theming-look-filter);
+  backdrop-filter: var(--jini-theming-look-filter);
 }
 :root:root[data-shell] .jini-admin-topbar { background: none; }
 
 :root:root[data-shell] :is(.dash-panel, .jini-site-card, .list-table, .jini-appearance-card, .jini-ui-settings-section-card) {
-  background-image: linear-gradient(var(--card-sheen, transparent), transparent);
+  background-image: linear-gradient(var(--jini-theming-card-sheen, transparent), transparent);
 }
 
 /* Dialogs, menus and pickers float above the panels, so they are nearly solid. */
 :root:root[data-shell] :is(dialog, [role="dialog"], [role="menu"], [role="listbox"], [role="tooltip"], .settings-dialog,
   .jini-ui-select-panel, .jini-conv-menu, .jini-runtime-popover, .jini-runtime-dropup, .jini-tooltip-layer,
   .cms-tooltip-portal, .jini-admin-skip-link, .jini-chart-tooltip) {
-  --surface: var(--jini-look-float-fill);
-  --jini-surface: var(--jini-look-float-fill);
-  --jini-bg-panel: var(--jini-look-float-fill);
-  --jini-bg-elevated: var(--jini-look-float-fill);
-  --jini-panel-bg: var(--jini-look-float-fill);
-  --jini-chat-panel: var(--jini-look-float-fill);
-  --jini-chart-surface: var(--jini-look-float-fill);
+  --surface: var(--jini-theming-look-float-fill);
+  --jini-surface: var(--jini-theming-look-float-fill);
+  --jini-bg-panel: var(--jini-theming-look-float-fill);
+  --jini-bg-elevated: var(--jini-theming-look-float-fill);
+  --jini-panel-bg: var(--jini-theming-look-float-fill);
+  --jini-chat-panel: var(--jini-theming-look-float-fill);
+  --jini-chart-surface: var(--jini-theming-look-float-fill);
 }
 :root:root[data-shell] :is(dialog[open], [role="menu"], .settings-dialog, .jini-ui-select-panel, .jini-conv-menu,
   .jini-runtime-popover, .jini-runtime-dropup) {
-  -webkit-backdrop-filter: var(--jini-look-float-filter);
-  backdrop-filter: var(--jini-look-float-filter);
+  -webkit-backdrop-filter: var(--jini-theming-look-float-filter);
+  backdrop-filter: var(--jini-theming-look-float-filter);
 }
 
 @media (max-width: 1200px) {
   :root:root[data-shell] {
-    --jini-look-gap: clamp(0px, var(--shell-gap, 0px), 14px);
-    --jini-look-edge-block: clamp(0px, var(--shell-inset-block, var(--jini-look-gap)), 14px);
-    --jini-look-edge-inline: clamp(0px, var(--shell-inset-inline, var(--jini-look-gap)), 14px);
+    --jini-theming-look-gap: clamp(0px, var(--jini-theming-shell-gap, 0px), 14px);
+    --jini-theming-look-edge-block: clamp(0px, var(--jini-theming-shell-inset-block, var(--jini-theming-look-gap)), 14px);
+    --jini-theming-look-edge-inline: clamp(0px, var(--jini-theming-shell-inset-inline, var(--jini-theming-look-gap)), 14px);
   }
 }
 
 @media (max-width: 900px) {
   :root:root[data-shell] {
-    --jini-look-gap: clamp(0px, var(--shell-gap, 0px), 6px);
-    --jini-look-corner: clamp(0px, var(--shell-radius, 0px), 18px);
+    --jini-theming-look-gap: clamp(0px, var(--jini-theming-shell-gap, 0px), 6px);
+    --jini-theming-look-corner: clamp(0px, var(--jini-theming-shell-radius, 0px), 18px);
   }
   /* Here the sidebar is a drawer over the page. */
   :root:root[data-shell] .cms-nav {
-    background: var(--jini-look-float-fill);
-    -webkit-backdrop-filter: var(--jini-look-float-filter);
-    backdrop-filter: var(--jini-look-float-filter);
+    background: var(--jini-theming-look-float-fill);
+    -webkit-backdrop-filter: var(--jini-theming-look-float-filter);
+    backdrop-filter: var(--jini-theming-look-float-filter);
   }
 }
 
 @media (max-width: 640px) {
   /* The dock covers the page on a phone. */
-  :root:root[data-shell] .admin-chat-dock:not(.is-page)::before { background: var(--jini-look-float-fill); }
+  :root:root[data-shell] .admin-chat-dock:not(.is-page)::before { background: var(--jini-theming-look-float-fill); }
 }
 
 @media (min-width: 901px) {
   :root:root[data-nav="pill"] .cms-nav.is-rail {
-    --jini-pill-item: clamp(28px, 4vh, 40px);
+    --jini-theming-pill-item: clamp(28px, 4vh, 40px);
     align-self: center;
-    width: calc(var(--jini-pill-item) + 18px);
+    width: calc(var(--jini-theming-pill-item) + 18px);
     max-height: 100%;
     padding: 8px;
     border-radius: 999px;
@@ -134,42 +138,42 @@
   }
   :root:root[data-nav="pill"] .cms-nav.is-rail .cms-item {
     flex: none;
-    width: var(--jini-pill-item);
-    height: var(--jini-pill-item);
+    width: var(--jini-theming-pill-item);
+    height: var(--jini-theming-pill-item);
     padding: 0;
     justify-content: center;
     border-radius: 50%;
   }
   :root:root[data-nav="pill"] .cms-nav.is-rail .cms-item > :is(i, svg) { color: inherit; }
   :root:root[data-nav="pill"] .cms-nav.is-rail .cms-item.active {
-    background: var(--highlight);
-    color: var(--nav-pill-ink, var(--highlight-ink));
+    background: var(--jini-theming-highlight);
+    color: var(--jini-theming-nav-pill-ink, var(--jini-theming-highlight-ink));
   }
   :root:root[data-nav="pill"] .cms-nav.is-rail .cms-item.active::before { display: none; }
-  :root:root[data-nav="pill"] .cms-nav.is-rail .cms-group { margin: 5px 10px; background: var(--border-strong); }
+  :root:root[data-nav="pill"] .cms-nav.is-rail .cms-group { margin: 5px 10px; background: var(--jini-theming-border-strong); }
   :root:root[data-nav="pill"] .cms-nav.is-rail .cms-foot { margin: 0; padding: 0; }
 
   :root:root[data-topbar="separate"] .jini-admin-main-col {
-    --jini-look-bar: 46px;
-    gap: var(--jini-look-gap);
+    --jini-theming-look-bar: 46px;
+    gap: var(--jini-theming-look-gap);
     overflow: visible;
     border: 0;
     border-radius: 0;
     box-shadow: none;
   }
   :root:root[data-topbar="separate"] .jini-admin-main-col::before {
-    top: calc(var(--jini-look-bar) + var(--jini-look-gap));
-    border-radius: var(--jini-look-corner);
+    top: calc(var(--jini-theming-look-bar) + var(--jini-theming-look-gap));
+    border-radius: var(--jini-theming-look-corner);
   }
   :root:root[data-topbar="separate"] :is(.jini-admin-content, .jini-admin-topbar) {
-    border: 1px solid var(--shell-border, var(--jini-theme-shell-bg));
-    border-radius: var(--jini-look-corner);
-    box-shadow: var(--shell-shadow, none);
+    border: 1px solid var(--jini-theming-shell-border, var(--jini-theming-look-shell-bg));
+    border-radius: var(--jini-theming-look-corner);
+    box-shadow: var(--jini-theming-shell-shadow, none);
   }
   :root:root[data-topbar="separate"] .jini-admin-topbar {
     position: relative;
     z-index: 1;
-    height: var(--jini-look-bar);
+    height: var(--jini-theming-look-bar);
     padding-inline: 14px;
     border-radius: 999px;
   }
@@ -180,9 +184,9 @@
     z-index: -1;
     border-radius: inherit;
     pointer-events: none;
-    background: var(--jini-theme-shell-bg);
-    -webkit-backdrop-filter: var(--jini-look-filter);
-    backdrop-filter: var(--jini-look-filter);
+    background: var(--jini-theming-look-shell-bg);
+    -webkit-backdrop-filter: var(--jini-theming-look-filter);
+    backdrop-filter: var(--jini-theming-look-filter);
   }
 }
 
@@ -190,19 +194,19 @@
    browsers that cannot blur what is behind a panel. */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   :root:root[data-shell] {
-    --jini-look-filter: none;
-    --jini-look-float-filter: none;
-    --jini-look-float-fill: var(--float-tint, var(--surface));
-    --jini-theme-app-bg: var(--bg);
-    --jini-theme-shell-bg: var(--bg);
+    --jini-theming-look-filter: none;
+    --jini-theming-look-float-filter: none;
+    --jini-theming-look-float-fill: var(--jini-theming-float-tint, var(--jini-theming-surface));
+    --jini-theming-look-app-bg: var(--jini-theming-bg);
+    --jini-theming-look-shell-bg: var(--jini-theming-bg);
   }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root:root[data-shell] {
-    --jini-look-filter: none;
-    --jini-look-float-filter: none;
-    --jini-look-float-fill: var(--float-tint, var(--surface));
-    --jini-theme-app-bg: var(--bg);
-    --jini-theme-shell-bg: var(--bg);
+    --jini-theming-look-filter: none;
+    --jini-theming-look-float-filter: none;
+    --jini-theming-look-float-fill: var(--jini-theming-float-tint, var(--jini-theming-surface));
+    --jini-theming-look-app-bg: var(--jini-theming-bg);
+    --jini-theming-look-shell-bg: var(--jini-theming-bg);
   }
 }

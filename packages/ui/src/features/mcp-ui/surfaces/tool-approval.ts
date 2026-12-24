@@ -1,9 +1,9 @@
 import type { HumanConfirmSpec } from '@jini-ai/core/contracts/site/human-confirm';
 import type { SurfaceDetail } from '@jini-ai/core/contracts/cards';
 import { approvalText } from '@jini-ai/core/contracts/site/approval-i18n';
-import { isNonArrayRecord, type ToolDescriptor } from '@jini-ai/core';
+import { isNonArrayRecord, redactApprovalInput, type ToolDescriptor } from '@jini-ai/core';
 import { surfaceDetailLabel } from './structured-details.js';
-import { approvalRows, hideSecrets } from './approval-rows.js';
+import { approvalRows } from './approval-rows.js';
 
 type ApprovalText = (required: { key: string }) => string;
 type ApprovalDescriptor = Pick<ToolDescriptor, 'id' | 'metadata' | 'inputSchema'>;
@@ -57,15 +57,17 @@ export function toolApprovalPresentation(
   };
 }
 
-/** Shared operator-language presentation for policy approvals and domain-owned tool plans. */
+/** Shared operator-language presentation for policy approvals and domain-owned tool plans.
+ * `detailsAreComplete` says `details` already cover every argument a person needs, which drops the
+ * "Not shown above" row; the full input stays under the disclosure either way. */
 export function toolApprovalConfirmation({ descriptor, input, locale, details = [], danger = false }: {
   descriptor: Parameters<typeof toolApprovalPresentation>[0]['descriptor']; input: unknown; locale: string;
   details?: readonly SurfaceDetail[]; danger?: boolean;
-}, _options = {}): HumanConfirmSpec {
+}, { detailsAreComplete = false }: { detailsAreComplete?: boolean } = {}): HumanConfirmSpec {
   const toolId = descriptor.id;
   const presentation = toolApprovalPresentation({ descriptor }, { text: ({ key }) => approvalText({ locale, key }) });
-  const shown = hideSecrets({ value: input, locale });
-  const rows = approvalRows({ input: shown, details, labels: presentation.labels, locale });
+  const shown = redactApprovalInput({ value: input, locale });
+  const rows = approvalRows({ input: shown, details, labels: presentation.labels, locale }, { detailsAreComplete });
   const detailsLabel = approvalText({ locale, key: 'Details' });
   return {
     toolId, errorCode: 'TOOL_APPROVAL', title: presentation.title,

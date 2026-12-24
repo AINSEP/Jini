@@ -98,7 +98,7 @@ export class SmtpMailerAdapter implements MailerPort {
   }
 }
 
-interface CreateNodemailerSmtpTransportConfig {
+export interface CreateNodemailerSmtpTransportConfig {
   host: string;
   port: number;
   secure: boolean;

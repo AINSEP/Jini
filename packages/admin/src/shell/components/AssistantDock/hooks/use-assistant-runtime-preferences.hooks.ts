@@ -39,6 +39,7 @@ export function useAssistantRuntimePreferences(
 ): AssistantRuntimePreferencesController {
   const store = useMemo(() => ({
     load: () => port.load({}, {}),
+    // A quick second flip must diff against the last requested values, not a not-yet-re-read copy.
     save: (change: { next: AssistantRuntimePreferences; previous: AssistantRuntimePreferences }) => port.save(change, {}),
     subscribe: (required: { listener: () => void }) => port.subscribe(required, {}),
   }), [port]);

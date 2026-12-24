@@ -451,8 +451,13 @@ export async function stageLaunchConfiguration({ scope, prepared }: { scope: Exe
     def, mcpHome, preparedRunHome: resources.preparedRunHome, preparedConfigDir: resources.preparedConfigDir, preparedSystemPromptOverlayFile: resources.preparedSystemPromptOverlayFile, systemPromptEnvOverrides: overlayDelivery.envOverrides, envContent: boundStrategies.envContent, instructionsDocument: boundStrategies.instructionsDocument,
   }, {}));
 
-  const personal = await personalApprovalFor({ scope, input, def, env: childEnv });
-  return { baseArgs, childEnv: personal?.env ?? childEnv, personalServers: personal?.servers };
+  return { baseArgs, ...await withPersonalApproval({ scope, input, def, env: childEnv }) };
+}
+
+/** The spawn env with any ask rules for the person's own servers, and those servers. */
+async function withPersonalApproval(launch: Parameters<typeof personalApprovalFor>[0]) {
+  const personal = await personalApprovalFor(launch);
+  return { childEnv: personal?.env ?? launch.env, personalServers: personal?.servers };
 }
 
 /** The CLI's own ask rules, when this run can put a card in front of a call over ACP. */

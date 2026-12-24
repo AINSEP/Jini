@@ -145,7 +145,7 @@ export type SetPluginEnabledOptional = Record<string, never>
 export async function setPluginEnabled(
   required: SetPluginEnabledRequired,
   _optional: SetPluginEnabledOptional = {}
-): Promise<{ activation: PluginActivationRecord }> {
+): Promise<{ activation: PluginActivationRecord; publisherChange?: NonNullable<PluginDiscoveryRecord["publisherChange"]> }> {
   const { deps, input } = required;
 
   const discovered = deps.discovery.find((record) => record.id === input.pluginId);
@@ -168,7 +168,8 @@ export async function setPluginEnabled(
   await deps.repo.save(activation);
   await applyActivationSideEffect(deps, input, existing, { workspaceId: input.workspaceId, pluginId: input.pluginId });
 
-  return { activation };
+  const publisherChange = input.enabled ? discovered.publisherChange : undefined;
+  return { activation, ...(publisherChange === undefined ? {} : { publisherChange }) };
 }
 
 export interface GetActivationRequired {

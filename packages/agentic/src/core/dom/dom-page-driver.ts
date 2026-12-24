@@ -1,6 +1,7 @@
-import { createPublicationFilter, publicElement, publishedText } from './publication-filter.js';
+import { clickChangesCheckedState, createPublicationFilter, publicElement, publishedText } from './publication-filter.js';
 import { bindDomPageInteractions } from './dom-page-interactions.js';
 import { waitForDomTarget } from './dom-page-wait.js';
+import { ToolInputError } from '@jini-ai/core';
 import { createDomVisualOperations, revealDomElement } from './dom-page-visual-operations.js';
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 import type { PagePublication } from '@jini-ai/core/contracts/site/agentic-core';
@@ -469,6 +470,17 @@ function createDomElementResolver(root: DomPageDriverRequired['root'], options: 
     return matches.filter(element => publicElement({ element }) && (!publicationFilter || publicationFilter.allows({ element, action: 'read' })));
   };
 
+  /** Refuse an action the published page does not offer on this control.
+   * @throws ToolInputError for a click that would change a checked state; Error for any other unpublished action.
+   */
+  const assertPublishedAction = (control: Element, action: string): void => {
+    if (!publicationFilter) return;
+    if (action === 'click' && clickChangesCheckedState({ element: control })) {
+      throw new ToolInputError({ message: 'page.click does not change checkboxes, radios or switches here; use page.set_checked.' });
+    }
+    if (!publicationFilter.allows({ element: control, action })) throw new Error('Published action unavailable');
+  };
+
   /** Resolve one handle and recheck its live action target before returning.
    * @throws Error for missing, ambiguous or currently unavailable controls.
    * @complexity O(h × d + l + m × d) time and O(h + l + m) space for matches h, labels l, modals m and depth d.
@@ -484,7 +496,7 @@ function createDomElementResolver(root: DomPageDriverRequired['root'], options: 
     if (action === 'scroll') return element;
     const control = controlOf(element, action);
     if (['click', 'fill', 'selectOption'].includes(action)) assertActiveControl({ element: control, handle, action });
-    if (publicationFilter && !publicationFilter.allows({ element: control, action })) throw new Error('Published action unavailable');
+    assertPublishedAction(control, action);
     return element;
   };
 

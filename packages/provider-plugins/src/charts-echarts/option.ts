@@ -1,3 +1,4 @@
+import { chartColumnValue, chartPlotSpec, chartValueAxisKey, formatChartColumn } from '@jini-ai/core/contracts/charts';
 /** Pure ChartSpec → ECharts option mapping. No DOM and no ECharts runtime, so every kind is unit-testable. */
 import type { EChartsCoreOption } from 'echarts/core';
 import type { BarSeriesOption, LineSeriesOption, PieSeriesOption, ScatterSeriesOption } from 'echarts/charts';
@@ -75,9 +76,28 @@ function categoryLabel(value: ChartValue | undefined): string {
   return typeof value === 'object' ? JSON.stringify(value) : String(value);
 }
 
+function chartCategory(spec: ChartSpec, row: Record<string, ChartValue>): string {
+  const key = spec.categoryKey!;
+  return formatChartColumn({ spec, key, value: row[key] }) ?? categoryLabel(row[key]);
+}
+
+function columnNumberFormatter(spec: ChartSpec, key: string | undefined, fallback: NumberFormatter | undefined) {
+  if (!key || !spec.columns?.[key]?.meaning) return fallback;
+  return (value: number) => formatChartColumn({ spec, key, value }) ?? fallback?.(value) ?? String(value);
+}
+
+function seriesTooltip(spec: ChartSpec, key: string, base: ChartFormat | undefined) {
+  if (!spec.columns) return {};
+  const x = spec.kind === 'scatter' ? axisFormats(spec).x : undefined;
+  const y = columnNumberFormatter(spec, key, numberFormatter(base));
+  return { tooltip: tooltipValueFormatter({ x, y }) };
+}
+
 function numberFormatter(format: ChartFormat | undefined): NumberFormatter | undefined {
   if (!format) return undefined;
-  const formatter = new Intl.NumberFormat(format.locale, {
+  const formatter = new Intl.NumberFormat(format.locale, format.style === 'percent' ? {
+    style: 'percent', maximumFractionDigits: format.precision ?? 2,
+  } : {
     ...(format.notation ? { notation: format.notation } : {}),
     ...(format.precision === undefined ? {} : { maximumFractionDigits: format.precision }),
   });
@@ -115,7 +135,7 @@ function valueAxis({ name, format, integers }: { name: string | undefined; forma
 function categoryAxis({ spec }: { spec: ChartSpec }): Record<string, unknown> {
   return {
     type: 'category', ...axisName({ name: spec.axes?.x?.label }),
-    data: spec.data.map((row) => categoryLabel(row[spec.categoryKey!])),
+    data: spec.data.map((row) => chartCategory(spec, row)),
     boundaryGap: spec.kind !== 'line' && spec.kind !== 'area',
     axisTick: { show: false }, axisLine: { lineStyle: { color: GRID_COLOR } },
     axisLabel: { color: AXIS_COLOR, hideOverlap: true },
@@ -128,7 +148,7 @@ function categoryAxis({ spec }: { spec: ChartSpec }): Record<string, unknown> {
  */
 function paletteNames({ spec }: { spec: ChartSpec }): string[] {
   const names = isPartToWhole({ kind: spec.kind })
-    ? spec.data.map((row) => categoryLabel(row[spec.categoryKey!]))
+    ? spec.data.map((row) => chartCategory(spec, row))
     : spec.series.map((series) => series.label ?? series.key);
   return [...new Set(names)];
 }
@@ -152,22 +172,35 @@ function withAxisCue({ mapped, slot }: { mapped: BarSeriesOption | LineSeriesOpt
   return { ...mapped, symbol: cue.symbol, symbolSize: 9, lineStyle: { type: cue.dash } } as LineSeriesOption;
 }
 
+function plotNumber(spec: ChartSpec, key: string, row: Record<string, ChartValue>): number | null {
+  const candidate = { value: chartColumnValue({ spec, key, value: row[key] }) };
+  return isFiniteNumber(candidate) ? candidate.value : null;
+}
+
+function scatterPoint(spec: ChartSpec, key: string, row: Record<string, ChartValue>): [number, number][] {
+  const x = plotNumber(spec, spec.categoryKey!, row);
+  const y = plotNumber(spec, key, row);
+  return x === null || y === null ? [] : [[x, y]];
+}
+
+function axisSeriesPresentation(spec: ChartSpec, series: ChartSpec['series'][number]) {
+  return {
+    name: series.label ?? series.key,
+    emphasis: NO_EMPHASIS,
+    ...seriesTooltip(spec, series.key, spec.axes?.y?.format ?? spec.format),
+    ...(series.color !== undefined ? { itemStyle: { color: series.color } } : {}),
+  };
+}
+
 /** One series on the axes. Missing or non-numeric cells are gaps (supports() admitted only numbers or null). */
 function axisSeries({ spec, index }: { spec: ChartSpec; index: number }): BarSeriesOption | LineSeriesOption | ScatterSeriesOption {
   const series = spec.series[index]!;
-  const shared = { name: series.label ?? series.key, emphasis: NO_EMPHASIS, ...(series.color !== undefined ? { itemStyle: { color: series.color } } : {}) };
+  const shared = axisSeriesPresentation(spec, series);
   if (spec.kind === 'scatter') {
-    const points = spec.data.flatMap((row): [number, number][] => {
-      const x = { value: row[spec.categoryKey!] };
-      const y = { value: row[series.key] };
-      return isFiniteNumber(x) && isFiniteNumber(y) ? [[x.value, y.value]] : [];
-    });
+    const points = spec.data.flatMap(row => scatterPoint(spec, series.key, row));
     return { ...shared, type: 'scatter', symbolSize: 10, data: points };
   }
-  const values = spec.data.map((row) => {
-    const candidate = { value: row[series.key] };
-    return isFiniteNumber(candidate) ? candidate.value : null;
-  });
+  const values = spec.data.map(row => plotNumber(spec, series.key, row));
   if (spec.kind === 'line' || spec.kind === 'area') {
     return { ...shared, type: 'line', symbol: 'circle', symbolSize: 6, data: values, ...(spec.kind === 'area' ? { areaStyle: { opacity: 0.2 } } : {}) };
   }
@@ -175,8 +208,12 @@ function axisSeries({ spec, index }: { spec: ChartSpec; index: number }): BarSer
 }
 
 function axisFormats(spec: ChartSpec): { x: NumberFormatter | undefined; y: NumberFormatter | undefined } {
-  const y = numberFormatter(spec.axes?.y?.format ?? spec.format);
-  return { x: spec.kind === 'scatter' ? numberFormatter(spec.axes?.x?.format ?? spec.format) : undefined, y };
+  const legacyY = numberFormatter(spec.axes?.y?.format ?? spec.format);
+  const y = columnNumberFormatter(spec, chartValueAxisKey({ spec }), legacyY);
+  const x = spec.kind === 'scatter'
+    ? columnNumberFormatter(spec, spec.categoryKey, numberFormatter(spec.axes?.x?.format ?? spec.format))
+    : undefined;
+  return { x, y };
 }
 
 /** Bar, stacked bar, line, area and scatter: shared grid, axes and an axis (or point) tooltip. */
@@ -213,14 +250,15 @@ function partToWholeRadius({ spec, index }: { spec: ChartSpec; index: number }, 
 function partToWholeSeries({ spec, index }: { spec: ChartSpec; index: number }, _options: Record<string, never> = {}): PieSeriesOption {
   const series = spec.series[index]!;
   const names = paletteNames({ spec });
-  const data = spec.data.map((row) => {
-    const candidate = { value: row[series.key] };
-    const name = categoryLabel(row[spec.categoryKey!]);
+  const data = spec.data.flatMap((row) => {
+    const candidate = { value: chartColumnValue({ spec, key: series.key, value: row[series.key] }) };
+    if (candidate.value === null && spec.columns?.[series.key]?.missing === 'gap') return [];
+    const name = chartCategory(spec, row);
     const cue = seriesCue({ slot: names.indexOf(name) });
-    return { name, value: isFiniteNumber(candidate) ? candidate.value : 0, ...(cue ? { itemStyle: cueOutline({ cue }) } : {}) };
+    return [{ name, value: isFiniteNumber(candidate) ? candidate.value : 0, ...(cue ? { itemStyle: cueOutline({ cue }) } : {}) }];
   });
   return {
-    type: 'pie', name: series.label ?? series.key, radius: partToWholeRadius({ spec, index }), center: ['50%', '45%'],
+    ...seriesTooltip(spec, series.key, spec.format), type: 'pie', name: series.label ?? series.key, radius: partToWholeRadius({ spec, index }), center: ['50%', '45%'],
     label: { show: false }, labelLine: { show: false }, emphasis: NO_EMPHASIS, itemStyle: { borderColor: SURFACE_COLOR, borderWidth: 2 }, data,
   };
 }
@@ -254,6 +292,6 @@ export function buildEChartsOption({ spec }: { spec: ChartSpec }, _options: Reco
     title: { show: false, text: chartTitle({ spec }) },
     textStyle: { color: TEXT_COLOR },
     legend: legendOption({ names: paletteNames({ spec }) }),
-    ...(isPartToWhole({ kind: spec.kind }) ? partToWholeOption({ spec }) : axisOption(spec)),
+    ...(isPartToWhole({ kind: spec.kind }) ? partToWholeOption({ spec }) : axisOption(chartPlotSpec({ spec }))),
   };
 }

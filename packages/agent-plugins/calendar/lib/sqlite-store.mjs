@@ -1,6 +1,6 @@
 import { migrateCalendar } from './schema.mjs';
 import { normalizeEvent } from './schemas.mjs';
-import { bindCalendarStore, publishCalendarChange } from './store.mjs';
+import { bindCalendarCore, bindCalendarStore } from './store.mjs';
 import { CalendarRefusal, check } from './validate.mjs';
 
 function decode(row) {
@@ -27,6 +27,10 @@ function decode(row) {
   }
 }
 
+function asRevision(row) {
+  return row && String(row.etag);
+}
+
 function values(event, workspaceId) {
   return [
     event.title, event.start, event.end, Number(event.allDay), event.timeZone ?? null,
@@ -38,7 +42,7 @@ function values(event, workspaceId) {
 // Previously the contract assumed "The workspace owns the database and its lifetime."
 // The host now owns the shared connection. No runtime needs to load a
 // database driver just to work with the in-memory store.
-export function createSqliteCalendarStore({ db, workspaceId, nowMs = Date.now, newId, publish, report } = {}) {
+function sqliteRows({ db, workspaceId }) {
   if (typeof workspaceId !== 'string' || !workspaceId.trim()) {
     throw new CalendarRefusal('INVALID_WORKSPACE_ID', 'Calendar SQLite storage requires a non-empty workspaceId.');
   }
@@ -58,6 +62,17 @@ export function createSqliteCalendarStore({ db, workspaceId, nowMs = Date.now, n
   const remove = db.prepare(`
     UPDATE agent_plugin_calendar_events SET deleted_at = ?, updated_at = ?, etag = etag + 1
     WHERE workspace_id = ? AND id = ? AND etag = ? AND deleted_at IS NULL RETURNING etag
+  `);
+  const add = db.prepare(`
+    INSERT INTO agent_plugin_calendar_events
+      (title, start, end, all_day, time_zone, location, notes, recurrence, exceptions,
+       etag, updated_at, workspace_id, id, created_at, deleted_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(workspace_id, id) DO NOTHING
+  `);
+  const revision = db.prepare('SELECT etag FROM agent_plugin_calendar_events WHERE workspace_id = ? AND id = ?');
+  const purge = db.prepare(`
+    DELETE FROM agent_plugin_calendar_events
+    WHERE workspace_id = ? AND id = ? AND etag = ? AND deleted_at IS NOT NULL
   `);
   const getTombstone = db.prepare(`
     SELECT * FROM agent_plugin_calendar_events
@@ -85,36 +100,36 @@ export function createSqliteCalendarStore({ db, workspaceId, nowMs = Date.now, n
       check(insert.run(...values(event, workspaceId), event.createdAt).changes, 'CHANGED');
     },
     replace: (event, etag) => update.run(...values(event, workspaceId), etag).changes,
-    list: (range, days) => list.all(workspaceId, days.end, days.start, range.end, range.start).map(decode),
-  };
-  const timestamp = () => new Date(nowMs()).toISOString();
-  return {
-    ...bindCalendarStore({ rows, nowMs, newId, publish, report }),
-    async delete({ id, etag, signal }) {
-      signal?.throwIfAborted();
-      const current = get.get(workspaceId, id);
-      check(current, 'NOT_FOUND');
-      // Preserve the store's refusal to mutate an event it cannot decode.
-      check(decode(current).etag === etag, 'CHANGED');
-      const deletedAt = timestamp();
-      const tombstone = remove.get(deletedAt, deletedAt, workspaceId, id, current.etag);
-      // Use the returned revision as the restore token so it cannot restore a later deletion.
-      check(tombstone, 'CHANGED');
-      await publishCalendarChange({ publish, report, change: { type: 'calendar.event.deleted', id } });
-      return { id, etag: String(tombstone.etag), deletedAt };
+    add: (event, deletedAt) => add.run(...values(event, workspaceId), event.createdAt, deletedAt).changes,
+    revision: id => asRevision(revision.get(workspaceId, id)),
+    remove: (id, etag, deletedAt) => asRevision(remove.get(deletedAt, deletedAt, workspaceId, id, etag)),
+    tombstone(id) {
+      const row = getTombstone.get(workspaceId, id);
+      return row && decode(row);
     },
-    async restore({ id, etag, signal }) {
-      signal?.throwIfAborted();
-      const tombstone = getTombstone.get(workspaceId, id);
-      check(tombstone, 'NOT_FOUND');
-      check(String(tombstone.etag) === etag, 'CHANGED');
-      // Validate the saved event before making it visible again.
-      const event = decode(tombstone);
-      const updatedAt = timestamp();
-      const row = restore.get(updatedAt, workspaceId, id, tombstone.etag);
-      // The restore must still target the same tombstone after a competing write.
-      check(row, 'CHANGED');
-      return { ...event, etag: String(row.etag), updatedAt };
-    },
+    restore: (id, etag, updatedAt) => asRevision(restore.get(updatedAt, workspaceId, id, etag)),
+    purge: (id, etag) => purge.run(workspaceId, id, etag).changes,
+    // One damaged row must not hide the others. It is only left out, never rewritten.
+    list: (range, days, skip) => list.all(workspaceId, days.end, days.start, range.end, range.start).flatMap(row => {
+      try {
+        return [decode(row)];
+      } catch {
+        skip(row.id);
+        return [];
+      }
+    }),
   };
+  return rows;
+}
+
+export function createSqliteCalendarStore({ db, workspaceId, nowMs = Date.now, newId, publish, report } = {}) {
+  return bindCalendarStore({ rows: sqliteRows({ db, workspaceId }), nowMs, newId, publish, report });
+}
+
+/**
+ * The same rules as the store, synchronous: for a host that changes an event inside its own transaction.
+ * It opens no transaction and publishes nothing; the host publishes after its commit.
+ */
+export function createSqliteCalendarCore({ db, workspaceId, nowMs = Date.now, report } = {}) {
+  return bindCalendarCore({ rows: sqliteRows({ db, workspaceId }), nowMs, report });
 }

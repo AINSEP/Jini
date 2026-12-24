@@ -15,6 +15,8 @@ export interface AgentPluginDetailsModalProps {
     t: Translate;
     listing: { pluginId: string; learned: { relativePath: string; text: string }[]; notes: { relativePath: string; text: string }[]; limits: { learned: number; notes: number; files: number } } | null;
     entryPath: string; text: string;
+    /** True while the open note has edits that are not saved; closing then asks first. */
+    dirty?: boolean;
     renamePath: (required: { entryPath: string }, optional?: {}) => void;
     openNote: (required: { entryPath: string }, optional?: {}) => void;
     setText: (required: { text: string }, optional?: {}) => void;
@@ -61,6 +63,8 @@ export interface AgentPluginDetailsModalProps {
       status: { readonly text: string; readonly role: "status" | "alert" } | null;
       listNotice: string | null; handlePrefix: string; t: Translate;
       additionalViews: readonly { id: string; label: string; custom: ReactNode }[]; onClose: () => void;
+      /** Closing would drop typed text, so ask before calling `onClose`. */
+      unsavedChanges?: boolean;
     }>;
   };
 }
@@ -105,6 +109,7 @@ export function AgentPluginDetailsModal({ plugin, t, onClose, useDetails, useAge
       handlePrefix="agent-plugin-file"
       t={t}
       additionalViews={[{ id: "plugin-memory", label: memory.t("Memory"), custom: <AgentPluginMemoryPanel controller={memory} /> }, ...surfaceViews]}
+      unsavedChanges={memory.dirty === true}
       onClose={() => onClose()}
     />
   );

@@ -1,3 +1,4 @@
+import { declinedConfirmationResult } from "../approval.js";
 import { adaptLegacyAuthorize, ForbiddenError as PermissionDeniedError, requireToolPermission } from "../tool-permissions.js";
 import { ToolInputError, type ToolExecutionContext, type ToolExecutionOptions, type ToolHandler } from "../tool-registry.js";
 import type { JsonValue } from "../primitives/index.js";
@@ -204,14 +205,22 @@ async function prepareWrite(deps: SettingsToolDeps, request: WriteRequest): Prom
 
 /** Opens the host's human card for a protected key, then proves nothing changed while it was open.
  * Fails closed without a confirmation port, on any answer but `true`, and on a stale definition or layer. */
-async function confirmProtectedWrite(deps: SettingsToolDeps, request: WriteRequest, prepared: PreparedWrite & { rule: NonNullable<PreparedWrite["rule"]> }, options?: ToolExecutionOptions): Promise<void> {
+async function confirmProtectedWrite(deps: SettingsToolDeps, request: WriteRequest, prepared: PreparedWrite & { rule: NonNullable<PreparedWrite["rule"]> }, options?: ToolExecutionOptions): Promise<boolean> {
   const { ctx, toolId, target } = request;
   const { definition, layer, previous, rule } = prepared;
   const isSet = toolId === "settings_set_value";
   if (!deps.confirmWrite) throw new ToolInputError({ message: `${toolId}: '${rule.namespace}.${rule.key}' requires a human confirmation card: ${rule.reason}. The owner can change it in Settings.` });
   const confirmed = await deps.confirmWrite({ ctx, toolId, namespace: definition.namespace, key: definition.key, scope: target.scope, previous: structuredClone(previous), expectedRevisionSeq: layer === null ? 0 : layer.seq, ...(isSet ? { value: structuredClone(target.value!) } : {}), reason: rule.reason }, options);
+  if (confirmed === false) return false;
   if (confirmed !== true) throw new ToolInputError({ message: `${toolId}: the human did not confirm the change. Nothing was changed.` });
-  const current = await resolveTarget(deps, target, isSet);
+  await assertConfirmationCurrent(deps, request, prepared);
+  return true;
+}
+
+async function assertConfirmationCurrent(deps: SettingsToolDeps, request: WriteRequest, prepared: PreparedWrite): Promise<void> {
+  const { target, toolId, ctx } = request;
+  const { definition, layer } = prepared;
+  const current = await resolveTarget(deps, target, toolId === "settings_set_value");
   const currentLayer = await readLayer(deps, target, current.settingId, ctx.principal.id);
   if (current.settingId !== definition.settingId || current.version !== definition.version || currentLayer?.seq !== layer?.seq) throw new ToolInputError({ message: `${toolId}: this setting changed while the confirmation card was open. Read it again and request a new confirmation. Nothing was changed by this call.` });
 }
@@ -239,7 +248,7 @@ async function applyWrite(deps: SettingsToolDeps, request: WriteRequest, prepare
 /** Builds one value-write handler. Effects: authorize -> raw read -> optional human card ->
  * service write -> result. The service rechecks authorization and performs its normal transaction.
  * @complexity O(value size + rule count) plus bounded repository calls and a human wait.
- * @throws ToolInputError for invalid input, denied keys, absent/declined/stale confirmation. */
+ * @throws ToolInputError for invalid input, denied keys, absent/malformed/stale confirmation. */
 export function buildSettingsValueWriteHandler({ deps, toolId }: { deps: SettingsToolDeps; toolId: SettingsValueWriteToolId }, _optional: Record<string, never> = {}): ToolHandler {
   return async (ctx, options?: ToolExecutionOptions) => {
     // Keep the delegating actor/run bound across readiness, consent and fresh service checks.
@@ -253,7 +262,10 @@ export function buildSettingsValueWriteHandler({ deps, toolId }: { deps: Setting
       // Cancellation may have arrived during readiness, authorization or the raw read.
       // Check before opening a card so a finished run cannot leave a new exchange waiting.
       assertRunActive(ctx, toolId);
-      if (prepared.rule) await confirmProtectedWrite(deps, request, { ...prepared, rule: prepared.rule }, options);
+      if (prepared.rule && !await confirmProtectedWrite(deps, request, { ...prepared, rule: prepared.rule }, options)) {
+        // Saved approval cards use the standard cancellation marker to display the person's answer.
+        return { executed: false, ...declinedConfirmationResult() };
+      }
       assertRunActive(ctx, toolId);
       return await applyWrite(deps, request, prepared);
     } catch (error) { return rethrowWriteError(error, toolId, target, permission); }

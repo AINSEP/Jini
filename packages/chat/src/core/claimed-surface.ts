@@ -35,14 +35,17 @@ function isSurfaceRender(event: AgentEvent): event is ToolUse {
 function renderedSurface(event: AgentEvent, renderIds: ReadonlySet<string>): string | undefined {
   if (event.kind !== 'tool_result' || event.isError || event.outcome === 'unknown') return undefined;
   if (!renderIds.has(event.toolUseId)) return undefined;
-  // A normal transport result can carry a refused render. Require the tool's explicit success.
+  return reportsSurfaceSent(event.content) ? event.toolUseId : undefined;
+}
+
+/** A normal transport result can carry a refused render. Require the tool's explicit success. */
+function reportsSurfaceSent(content: string): boolean {
   try {
-    const result = JSON.parse(event.content) as { rendered?: unknown; delivered?: unknown; renderStatus?: unknown } | null;
+    const result = JSON.parse(content) as { rendered?: unknown; delivered?: unknown; renderStatus?: unknown } | null;
     // Unconfirmed was still sent; the host's own placement receipt is what proves it is on screen.
-    const sent = result?.rendered === true || (result?.delivered === true && result.renderStatus === 'unconfirmed');
-    return sent ? event.toolUseId : undefined;
+    return result?.rendered === true || (result?.delivered === true && result.renderStatus === 'unconfirmed');
   } catch {
-    return undefined;
+    return false;
   }
 }
 

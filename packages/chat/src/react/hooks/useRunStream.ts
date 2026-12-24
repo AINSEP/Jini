@@ -168,7 +168,10 @@ function makeHandlers({ session, generation }: { session: RunStreamSession; gene
     },
     onEvent: ev => {
       if (isStale()) return;
-      setState(previous => ({ ...previous, status: 'streaming', events: appendLiveEvent({ events: previous.events, event: ev }) }));
+      setState(previous => ({ ...previous,
+        status: previous.error ? 'error' : 'streaming',
+        events: appendLiveEvent({ events: previous.events, event: ev }),
+      }));
     },
     onToolInputDelta: (id, _name, delta) => {
       if (isStale()) return;

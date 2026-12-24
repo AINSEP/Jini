@@ -82,19 +82,20 @@ export function useEmbedInsertControl<Type extends string, Port>(
 }
 
 /** Closes the open Embed menu on Escape or on a pointer press outside `containerRef`, which holds
- * both the trigger and the menu. `escaped` lets the caller hand focus back to the trigger. */
+ * both the trigger and the menu. `escaped` lets the caller hand focus back to the trigger, and
+ * `outsidePress` lets it keep that press from moving focus. */
 export function useEmbedMenuDismiss(
   { open, containerRef, onDismiss }: {
     open: boolean;
     containerRef: RefObject<HTMLElement | null>;
-    onDismiss: (required: { escaped: boolean }) => void;
+    onDismiss: (required: { escaped: boolean; outsidePress?: Event }) => void;
   },
   _options: Record<string, never> = {},
 ): void {
   useEffect(() => {
     if (!open) return undefined;
     const onPointerDown = (event: Event) => {
-      if (!containerRef.current?.contains(event.target as Node)) onDismiss({ escaped: false });
+      if (!containerRef.current?.contains(event.target as Node)) onDismiss({ escaped: false, outsidePress: event });
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") onDismiss({ escaped: true });

@@ -9,7 +9,7 @@ function measureElement({ element }: { element: HTMLElement }) {
 /** Measures horizontal overflow before paint, rechecking on dependency and layout changes. */
 export function useOverflowTitle(
   { ref, deps }: { ref: RefObject<HTMLElement | null>; deps: readonly unknown[] },
-  { doc = document, measure = measureElement }: { doc?: Document; measure?: Measure } = {},
+  { doc, measure = measureElement }: { doc?: Document; measure?: Measure } = {},
 ): boolean {
   const [truncated, setTruncated] = useState(false);
   useLayoutEffect(() => {
@@ -22,10 +22,12 @@ export function useOverflowTitle(
     update();
     const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(update);
     observer?.observe(element);
-    doc.defaultView?.addEventListener('resize', update);
+    // Resolve the window after mount so server rendering needs no document.
+    const view = (doc ?? element.ownerDocument).defaultView;
+    view?.addEventListener('resize', update);
     return () => {
       observer?.disconnect();
-      doc.defaultView?.removeEventListener('resize', update);
+      view?.removeEventListener('resize', update);
     };
   }, [ref, ...deps, doc, measure]);
   return truncated;

@@ -1,7 +1,6 @@
 import type { Express, IRouter, Request, Response } from "express";
 
 import type { JsonRouteSpec } from "@jini-ai/core/contracts/server";
-import { mountJsonRoute } from "@jini-ai/http-kit";
 
 import { commerceCancelRoute, commerceReturnRoute, createOrderRoute, payOrderRoute, readOrderRoute } from "../http/purchase.js";
 import { buyerPageRenderer } from "./buyer-page.js";
@@ -9,7 +8,7 @@ import type { CommerceRuntime } from "./types.js";
 import type { CommerceFailures, CommerceStorefrontWeb } from "./web.js";
 
 export interface PurchaseContext {
-  web: Pick<CommerceStorefrontWeb, "member" | "client" | "rateLimiter" | "renderBuyerPage">;
+  web: Pick<CommerceStorefrontWeb, "mountJsonRoute" | "member" | "client" | "rateLimiter" | "renderBuyerPage">;
   workspaceId: string;
   runtime: CommerceRuntime;
   failures: (res: Response) => CommerceFailures;
@@ -44,12 +43,12 @@ function purchaseDeps({ web, workspaceId, runtime, failures }: PurchaseContext, 
 type ReporterDeps = Pick<ReturnType<typeof purchaseDeps>, "failureReporter">;
 
 function mount<Input, Output, Deps>(
-  { router, spec, depsFor }: {
-    router: IRouter; spec: JsonRouteSpec<Input, Output, Deps>; depsFor: (req: Request, res: Response) => Deps & ReporterDeps;
+  { router, web, spec, depsFor }: {
+    router: IRouter; web: Pick<CommerceStorefrontWeb, "mountJsonRoute">; spec: JsonRouteSpec<Input, Output, Deps>; depsFor: (req: Request, res: Response) => Deps & ReporterDeps;
   },
 ): void {
   const { method, path, parse, handle, successStatus } = spec;
-  mountJsonRoute<Input, Output, Deps & ReporterDeps>({
+  web.mountJsonRoute<Input, Output, Deps & ReporterDeps>({
     app: router as Express,
     spec: {
       method, path, parse,
@@ -72,10 +71,11 @@ function mountBuyerPage(
 }
 
 export function registerPurchaseRoutes({ router, context }: { router: IRouter; context: PurchaseContext }): void {
+  const { web } = context;
   const depsFor = (req: Request, res: Response) => purchaseDeps(context, req, res);
-  mount({ router, spec: createOrderRoute, depsFor });
-  mount({ router, spec: payOrderRoute, depsFor });
-  mount({ router, spec: readOrderRoute, depsFor });
+  mount({ router, web, spec: createOrderRoute, depsFor });
+  mount({ router, web, spec: payOrderRoute, depsFor });
+  mount({ router, web, spec: readOrderRoute, depsFor });
   mountBuyerPage({ router, route: commerceReturnRoute, context });
   mountBuyerPage({ router, route: commerceCancelRoute, context });
 }

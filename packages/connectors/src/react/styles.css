@@ -2,9 +2,9 @@
 
 .jini-connectors-page,
 .jini-connectors-dialog {
-  --jc-border: var(--jini-border, color-mix(in srgb, currentColor 18%, transparent));
-  --jc-muted: var(--jini-muted, color-mix(in srgb, currentColor 65%, transparent));
-  --jc-radius: var(--jini-radius, 8px);
+  --jini-connectors-border: var(--jini-border, color-mix(in srgb, currentColor 18%, transparent));
+  --jini-connectors-muted: var(--jini-muted, color-mix(in srgb, currentColor 65%, transparent));
+  --jini-connectors-radius: var(--jini-radius, 8px);
   color: var(--jini-text, inherit);
   font-family: var(--jini-font-body, inherit);
 }
@@ -34,7 +34,7 @@
 .jini-connectors-page__title { margin: 0; margin-inline-end: auto; font-size: 1.25rem; }
 .jini-connectors-page__settings { color: var(--jini-primary, LinkText); }
 
-.jini-connectors-tabs { border-block-end: 1px solid var(--jc-border); }
+.jini-connectors-tabs { border-block-end: 1px solid var(--jini-connectors-border); }
 .jini-connectors-tabs__tab {
   display: inline-flex;
   align-items: center;
@@ -43,7 +43,7 @@
   border: 0;
   border-block-end: 2px solid transparent;
   background: none;
-  color: var(--jc-muted);
+  color: var(--jini-connectors-muted);
   font: inherit;
   cursor: pointer;
 }
@@ -70,35 +70,58 @@
   gap: 0.5rem;
   min-width: 0;
   padding: 0.875rem;
-  border: 1px solid var(--jc-border);
-  border-radius: var(--jc-radius);
+  border: 1px solid var(--jini-connectors-border);
+  border-radius: var(--jini-connectors-radius);
   background: var(--jini-surface, transparent);
   overflow-wrap: anywhere;
 }
+.jini-connectors-card__header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--jini-space-2, .5rem);
+  row-gap: var(--jini-space-1, .25rem);
+}
+.jini-connectors-card__icon {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--jini-connectors-radius, var(--jini-radius, 8px));
+  background: var(--jini-bg-subtle, color-mix(in srgb, currentColor 8%, transparent));
+}
+.jini-connectors-card__icon img { width: 2rem; height: 2rem; object-fit: contain; }
+.jini-connectors-card__meta {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--jini-space-2, .5rem);
+}
+.jini-connectors-card__meta:empty { display: none; }
 .jini-connectors-card__title { margin: 0; font-size: 1rem; }
 .jini-connectors-card__publisher,
 .jini-connectors-card__source,
 .jini-connectors-card__status,
 .jini-connectors-page__status,
-.jini-connectors-page__empty { color: var(--jc-muted); font-size: 0.875rem; }
+.jini-connectors-page__empty { color: var(--jini-connectors-muted); font-size: 0.875rem; }
 .jini-connectors-card__description { margin: 0; font-size: 0.875rem; }
 .jini-connectors-card__actions { margin-block-start: auto; }
 
 .jini-connectors-badge {
   padding: 0 0.4rem;
-  border: 1px solid var(--jc-border);
+  border: 1px solid var(--jini-connectors-border);
   border-radius: 999px;
   font-size: 0.75rem;
 }
-.jini-connectors-badge--verified { border-color: var(--jini-success, var(--jc-border)); }
-.jini-connectors-badge--community { border-color: var(--jini-warning, var(--jc-border)); }
+.jini-connectors-badge--verified { border-color: var(--jini-success, var(--jini-connectors-border)); }
+.jini-connectors-badge--community { border-color: var(--jini-warning, var(--jini-connectors-border)); }
 
 .jini-connectors-page :is(button:not(.jini-connectors-tabs__tab), input:not([type='checkbox']), textarea),
 .jini-connectors-dialog :is(button, input:not([type='checkbox']), textarea) {
   max-width: 100%;
   padding: 0.4rem 0.75rem;
-  border: 1px solid var(--jc-border);
-  border-radius: var(--jc-radius);
+  border: 1px solid var(--jini-connectors-border);
+  border-radius: var(--jini-connectors-radius);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -119,8 +142,8 @@
   max-height: calc(100vh - 2rem);
   overflow: auto;
   padding: 1rem;
-  border: 1px solid var(--jc-border);
-  border-radius: var(--jc-radius);
+  border: 1px solid var(--jini-connectors-border);
+  border-radius: var(--jini-connectors-radius);
   background: var(--jini-bg, Canvas);
   color: var(--jini-text, CanvasText);
 }

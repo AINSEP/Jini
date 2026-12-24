@@ -219,7 +219,7 @@ function googleChunk(text: string): string {
 
 /** Gemini `functionCall` part, which the turn-runner surfaces as a tool call. */
 function googleFunctionCallChunk(name: string, args: unknown): string {
-  return `data: ${JSON.stringify({ candidates: [{ content: { role: 'model', parts: [{ functionCall: { name, args } }] }, index: 0 }] })}\n\n`;
+  return `data: ${JSON.stringify({ candidates: [{ content: { role: 'model', parts: [{ functionCall: { name, args } }] }, finishReason: 'STOP', index: 0 }] })}\n\n`;
 }
 
 /** Ollama's native `/api/chat` NDJSON — one JSON object per line, not SSE. */
@@ -584,7 +584,7 @@ describe('POST /api/proxy/ollama/stream', () => {
   });
 
   it('SEC-005: redacts an executeTool exception behind a correlation id under the ollama provider tag', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(okResponse(ollamaBody(ollamaToolCallLine('boom', {}))));
+    const fetchMock = vi.fn().mockResolvedValue(okResponse(ollamaBody(ollamaToolCallLine('boom', {}), ollamaDoneLine())));
     injectedFetch.mockImplementation(fetchMock);
     const onInternalError = vi.fn();
     const ollamaExecuteTool = vi.fn().mockRejectedValue(new Error('ollama tool exploded: ollama-secret'));
@@ -719,7 +719,7 @@ describe('POST /api/proxy/:provider/stream — the generic catch-all', () => {
     ['openai', 'openaiExecuteTool', () => validOpenAiBody, () => sseBody(openAiToolCallChunk('call_1', 'get_weather', '{"location":"SF"}'))],
     ['azure', 'azureExecuteTool', () => validAzureBody, () => sseBody(openAiToolCallChunk('call_1', 'get_weather', '{"location":"SF"}'))],
     ['google', 'googleExecuteTool', () => validGoogleBody, () => sseBody(googleFunctionCallChunk('get_weather', { location: 'SF' }))],
-    ['ollama', 'ollamaExecuteTool', () => validOllamaBody, () => ollamaBody(ollamaToolCallLine('get_weather', { location: 'SF' }))],
+    ['ollama', 'ollamaExecuteTool', () => validOllamaBody, () => ollamaBody(ollamaToolCallLine('get_weather', { location: 'SF' }), ollamaDoneLine())],
   ])('wires %s’s registry entry to the matching deps.%s executor', async (provider, depsKey, body, stream) => {
     const executeTool = vi.fn().mockResolvedValue({ content: '72F' });
     const fetchMock = vi.fn().mockResolvedValue(okResponse(stream()));
@@ -1198,6 +1198,20 @@ describe('model-proxy pins — azure required fields', () => {
 
 // XC-4: every route calls the host-bound runner from `deps.toolTurns`, never a package-imported one.
 describe('modelProxyRoutes — host-bound tool-turn runners', () => {
+  it('sends the established success status with an output-limit end reason', async () => {
+    const port = fakeProviderToolTurnPort({ events: [{ type: 'end', reason: 'output_limit' }] });
+    const fetch = serveRoutes({ routes: modelProxyRoutes({ deps: { toolTurns: port, providers }, host: proxyHost() }) });
+    const response = await fetch(new Request('http://local/api/proxy/openai/stream', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ apiKey: 'fixture', model: 'model', messages: [{ role: 'user', content: 'hi' }] }),
+    }));
+    const frame = (await response.text()).split('\n').find(line => line.startsWith('data: '));
+    expect(JSON.parse(frame!.slice('data: '.length))).toEqual({
+      opaqueCursor: '0', kind: 'end', data: { type: 'end', reason: 'output_limit', status: 'succeeded' },
+    });
+  });
+
   it('dispatches each fixed route to the injected runner and relays its events', async () => {
     const port = fakeProviderToolTurnPort({ events: [{ type: 'text_delta', delta: 'from-port' }, { type: 'end', reason: 'stop' }] });
     const fetch = serveRoutes({ routes: modelProxyRoutes({ deps: { toolTurns: port, providers }, host: proxyHost() }) });

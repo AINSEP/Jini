@@ -85,6 +85,22 @@ it("shares one publication owner across mounts, isolates another site and retain
   expect(owner.unavailableDocumentPolicy({ consent: { regionResolvers: async () => [] }, config: null })).toBe(false);
 });
 
+it("retries the initial policy on the next request and shares the read across visitors", async () => {
+  const owner = createSiteConsentDocumentOwner({ schedule: () => () => {}, exportUnavailableWarning: "unpublished" });
+  const consent = { regionResolvers: async () => [] };
+  const readPolicy = vi.fn<() => Promise<ConsentConfig>>().mockRejectedValueOnce(new Error("offline")).mockResolvedValue(config);
+  const state = owner.siteDocumentState({
+    consent, readPolicy, now: () => 0, client: () => undefined,
+    readDeclarations: async () => ({ scripts: [] }), exportAssets: async () => [],
+    policyFailure: vi.fn(), declarationFailure: vi.fn(),
+  });
+  await expect(state.pending).rejects.toThrow("offline");
+  const results = await Promise.all([owner.documentPolicy({ consent }), owner.documentPolicy({ consent })]);
+  expect(results).toEqual([config, config]);
+  expect(await owner.documentPolicy({ consent })).toBe(config);
+  expect(readPolicy).toHaveBeenCalledTimes(2);
+});
+
 it("falls through unknown collectors and strips the mounted prefix without visitor headers", async () => {
   const http = createSiteConsentHttp({ endpoint: "/consent", pluginBase: "/consent/p", regionCookieName: "region", legacyCookieName: "legacy" });
   const handle = vi.fn(async () => ({ status: 200, body: "asset", cacheControl: "public, max-age=60" }));

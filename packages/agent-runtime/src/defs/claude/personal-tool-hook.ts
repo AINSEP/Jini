@@ -28,7 +28,7 @@ const idPart = (name: string): string => name.replace(/[^\w-]/g, '_');
  * the host's. Server names may themselves hold `__`, so a host-prefixed id with another `__` after
  * the prefix is returned too, for {@link resolveHookCall} to settle against the known servers.
  */
-export function personalHookCall({ request, hostServerName }: { request: Frame; hostServerName: string }): PersonalHookCall | undefined {
+export function personalHookCall({ request, hostServerName, requestId }: { request: Frame; hostServerName: string; requestId: string }): PersonalHookCall | undefined {
   const input = record(request.input);
   const match = typeof input.tool_name === 'string' ? /^mcp__(.+?)__(.+)$/.exec(input.tool_name) : null;
   if (!match) return;
@@ -37,7 +37,8 @@ export function personalHookCall({ request, hostServerName }: { request: Frame; 
   const rest = toolId.slice(hostPrefix.length);
   if (toolId.startsWith(hostPrefix) && !rest.startsWith('_') && !rest.includes('__')) return;
   const callId = [request.tool_use_id, input.tool_use_id].find(value => typeof value === 'string' && value) as string | undefined;
-  return { callId: callId ?? toolId, toolId, serverName, toolName, input: record(input.tool_input) };
+  // Without a tool-use id, the control request still identifies this one execution.
+  return { callId: callId ?? `control:${requestId}`, toolId, serverName, toolName, input: record(input.tool_input) };
 }
 
 /**

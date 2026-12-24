@@ -39,10 +39,11 @@ export function button(root, className, text, action) {
   return node;
 }
 
-export function iconButton(root, name, label, action) {
+export function iconButton(root, name, label, action, tooltip = label) {
   const node = button(root, 'jini-office-icon-button', undefined, action);
   node.setAttribute('aria-label', label);
-  node.title = label;
+  // A long file name can overwhelm a native tooltip. Keep it in the accessible name.
+  node.title = tooltip;
   node.append(icon(root, name));
   return node;
 }

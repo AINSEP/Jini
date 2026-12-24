@@ -40,25 +40,39 @@ export interface LifecycleTransitionInput {
   principalKind?: ActorPrincipalKind;
 }
 
-/** Saves a lifecycle transition and its revision in one transaction. The caller's version check ran
- *  on an unlocked read, so it is repeated inside: an edit committed in between makes this one a
- *  version conflict (returned), not a lost update. */
+/** API keys have no equivalent kind in the event contract. */
+function lifecycleActor(input: LifecycleTransitionInput) {
+  const kind = input.principalKind;
+  if (!kind || kind === "api_key") return {};
+  return { actor: { id: input.actorId, kind } };
+}
+
+/** Saves a lifecycle transition and its revision in one transaction. The built-in adapters check
+ *  the version at the update, since a transaction's read alone may leave the row unlocked. */
 async function persistLifecycleTransition(
   { deps, input, updated, recordedAt }: { deps: { repo: ContentTypeRepoPort }; input: LifecycleTransitionInput; updated: ContentTypeRecord; recordedAt: string },
   _optional: Record<string, never> = {},
 ): Promise<VersionConflictError | null> {
-  return deps.repo.transaction({ fn: async () => {
-    const inTx = await deps.repo.findByKey({ workspaceId: input.workspaceId, key: input.key });
-    if (inTx?.version !== input.expectedVersion) {
-      return new VersionConflictError({ message: `expected version ${input.expectedVersion} for content type '${input.key}', found ${inTx?.version ?? "none"}` });
-    }
-    await persistWithRevision({
-      deps: { repo: deps.repo },
-      input: { workspaceId: input.workspaceId, key: input.key, actorId: input.actorId, ...(input.principalKind !== undefined ? { principalKind: input.principalKind } : {}) },
-      op: "field-change", row: updated, recordedAt,
-    });
-    return null;
-  } });
+  try {
+    return await deps.repo.transaction({ fn: async () => {
+      // Older host ports can still supply their own transaction isolation.
+      if (!deps.repo.saveIfVersion) {
+        const inTx = await deps.repo.findByKey({ workspaceId: input.workspaceId, key: input.key });
+        if (inTx?.version !== input.expectedVersion) {
+          return new VersionConflictError({ message: `expected version ${input.expectedVersion} for content type '${input.key}', found ${inTx?.version ?? "none"}` });
+        }
+      }
+      await persistWithRevision({
+        deps: { repo: deps.repo },
+        input: { workspaceId: input.workspaceId, key: input.key, actorId: input.actorId, ...(input.principalKind !== undefined ? { principalKind: input.principalKind } : {}) },
+        op: "field-change", row: updated, recordedAt,
+      }, { expectedVersion: input.expectedVersion });
+      return null;
+    } });
+  } catch (error) {
+    if (error instanceof VersionConflictError) return error;
+    throw error;
+  }
 }
 
 async function resolveActiveOrDeprecated(
@@ -124,7 +138,7 @@ export async function deprecateContentType(
   const result = await transitionReversible({ ...required, action: "deprecate", status: "deprecated" });
   if (!result.ok) return result;
 
-  await deps.outbox.enqueue({ name: "content_type.deprecated", payload: { workspaceId: input.workspaceId, key: input.key } });
+  await deps.outbox.enqueue({ name: "content_type.deprecated", ...lifecycleActor(input), payload: { workspaceId: input.workspaceId, key: input.key } });
 
   return result;
 }
@@ -206,7 +220,7 @@ export async function tombstoneContentType(
   // touches nothing, and a failed teardown leaves only unused indexes on an already-terminal type.
   await deps.indexProvisioner.tearDownAllIndexesForContentType({ workspaceId: input.workspaceId, contentTypeKey: input.key });
 
-  await deps.outbox.enqueue({ name: "content_type.tombstoned", payload: { workspaceId: input.workspaceId, key: input.key } });
+  await deps.outbox.enqueue({ name: "content_type.tombstoned", ...lifecycleActor(input), payload: { workspaceId: input.workspaceId, key: input.key } });
 
   return { ok: true, value: { contentType: updated } };
 }

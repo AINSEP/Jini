@@ -163,7 +163,7 @@ function TimelineFilterForm(props: {
       </div>
       <button
         type="submit"
-        className="jini-btn-secondary"
+        className="jini-btn jini-btn-secondary"
         {...agentHandle({ handle: "database-filter-apply" }, { role: "button", label: "Apply the timeline filters" })}
       >
         {t({ locale: locale, key: "Apply filters" })}
@@ -254,7 +254,7 @@ function TimelineBody(props: { locale: string; rows: AdminLedgerRow[]; nextCurso
       {props.nextCursor ? (
         <button
           type="button"
-          className="jini-btn-secondary"
+          className="jini-btn jini-btn-secondary"
           onClick={props.loadMore}
           disabled={props.loadingMore}
           {...agentHandle({ handle: "database-timeline-load-more" }, { role: "button", label: "Load more timeline rows" })}
@@ -334,7 +334,7 @@ function migrationActionButton({ locale, busy, onClick, className, handle, label
 /** step === "idle": the entry point into the ceremony. */
 function PlanMigrationStep(props: { locale: string; busy: boolean; onStartPlan: () => void }) {
   return migrationActionButton({ locale: props.locale, busy: props.busy, onClick: props.onStartPlan,
-    className: "jini-btn-secondary", handle: "database-migrate-plan", label: "Plan the forward migration", idleKey: "Plan migration", busyKey: "Planning…" });
+    className: "jini-btn jini-btn-secondary", handle: "database-migrate-plan", label: "Plan the forward migration", idleKey: "Plan migration", busyKey: "Planning…" });
 }
 
 /** step === "planned": nothing is migrated yet — confirming only issues a one-time execution
@@ -346,7 +346,7 @@ function PlannedStep(props: { locale: string; plan: { planId: string }; busy: bo
     <div className="jini-notice">
       <p>{planReadyMessage({ locale: props.locale, planId: props.plan.planId })}</p>
       {migrationActionButton({ locale: props.locale, busy: props.busy, onClick: props.onConfirm,
-        className: "jini-btn-secondary", handle: "database-migrate-confirm", label: "Confirm the planned migration, issuing a one-time execution token", idleKey: "Confirm migration", busyKey: "Confirming…" })}
+        className: "jini-btn jini-btn-secondary", handle: "database-migrate-confirm", label: "Confirm the planned migration, issuing a one-time execution token", idleKey: "Confirm migration", busyKey: "Confirming…" })}
     </div>
   );
 }
@@ -358,7 +358,7 @@ function ConfirmedStep(props: { locale: string; busy: boolean; onExecute: () => 
     <div className="jini-notice">
       <p>{t({ locale: props.locale, key: "Confirmed. Executing runs the migration now." })}</p>
       {migrationActionButton({ locale: props.locale, busy: props.busy, onClick: props.onExecute,
-        className: "jini-btn-warning", handle: "database-migrate-execute", label: "Execute the confirmed migration now", idleKey: "Execute migration", busyKey: "Migrating…" })}
+        className: "jini-btn jini-btn-warning", handle: "database-migrate-execute", label: "Execute the confirmed migration now", idleKey: "Execute migration", busyKey: "Migrating…" })}
     </div>
   );
 }
@@ -410,7 +410,7 @@ function MigrateForwardSection({ useMigrateForwardSectionHook }: MigrateForwardS
         {step !== "idle" ? (
           <button
             type="button"
-            className="jini-btn-ghost"
+            className="jini-btn jini-btn-ghost"
             onClick={reset}
             disabled={busy}
             {...agentHandle({ handle: "database-migrate-reset" }, { role: "button", label: "Reset the migrate-forward ceremony back to idle" })}

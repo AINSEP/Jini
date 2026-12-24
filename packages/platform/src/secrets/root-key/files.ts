@@ -1,3 +1,4 @@
+import { syncDirectoryBestEffort } from "../../fs/atomic-write.js";
 import { errorCodeOf } from "../../fs/errno.js";
 import { parseRootKeyHex as parseSiteKeyHex, fingerprintRootKeyHex as fingerprintSiteKeyHex, type RootKeyRejection } from "../keyring.env.js";
 import { matchesFingerprint } from "./decide.js";
@@ -91,6 +92,8 @@ export function atomicCreateSiteKeyFile({ filePath, hex, fs, pid, randomHex, dir
       // Already gone (e.g. a concurrent cleanup of the same temp name) — nothing left to remove.
     }
   }
+  // Flush the final directory entries after removing the temporary name, including after a race.
+  syncDirectoryBestEffort({ directory: dir, open: openSync, sync: fsyncSync, close: closeSync }, { platform: process.platform });
   return readFileSync(filePath, "utf8").trim();
 }
 

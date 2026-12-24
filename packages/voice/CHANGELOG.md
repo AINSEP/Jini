@@ -1,3 +1,13 @@
+## 0.7.49
+
+- Cancel an active hold-to-talk recording when text composition starts.
+
+## 0.7.48
+
+- Keep the push-to-talk button at its normal size in narrow rows.
+
+- Push-to-talk now logs a microphone that fails to open (the failure class only, never its message), and `usePushToTalk` returns a new `micFailure` field: `permission-denied` or `open-failed`.
+
 ## 0.7.47
 
 - Hosts can now tell a message the person typed from one sent by code. `runContext` receives `origin`: `'composer'` only when the person typed and sent the words, `'programmatic'` for anything code wrote or sent, including a draft code filled and the person then edited. Treat an absent value as `'programmatic'`. `useComposerVoiceInput` now inserts transcripts with `composerHandle.insertDictation` when the composer has it, so microphone dictation counts as `'composer'`. `insertText` stays `'programmatic'`. A host that rewrites the person's own draft, for example to redact it before sending, can call `composer.setDraft(text, { keepOrigin: true })` to keep its origin.

@@ -1,3 +1,4 @@
+import type { RecordedActorKind } from "@jini-ai/core/contracts/events";
 import { nowIso as clockNowIso } from "@jini-ai/core/primitives";
 import type { Clock as ClockPort } from "@jini-ai/core/primitives";
 import type { GatedMutationHooks } from "@jini-ai/core/gated-mutations";
@@ -28,10 +29,14 @@ export interface BuildMergeTermHooksInput {
   fromTermId: string;
   intoTermId: string;
   actorId: string;
+  actorKind?: RecordedActorKind;
   clock: ClockPort;
   /** `findByIdFull` because the deprecation write must advance the source term's stored `version`,
    * which the narrow `findById` row doesn't carry. */
-  termRepo: Pick<TermRepoPort, "update"> & Pick<ImportableTermRepoPort, "findByIdFull">;
+  termRepo: Pick<TermRepoPort, "update"> & Pick<ImportableTermRepoPort, "findByIdFull"> & {
+    /** Hold both terms stable until the merge writes finish. */
+    withMergeLock?<T>(required: { termIds: readonly string[]; fn: () => Promise<T> }): Promise<T>;
+  };
   entryTermRepo: MergeableEntryTermRepoPort;
   taxonomyRevisionRepo: Pick<TaxonomyRevisionRepoPort, "insert">;
   planHashOf: (details: MergeTermPlanDetails) => string;
@@ -40,7 +45,7 @@ export interface BuildMergeTermHooksInput {
   readPermission: string;
   mutatePermission: string;
   /** Makes the merge's writes (re-point, deprecation, audit row) commit or roll back together. Pass
-   * the taxonomy repo's own `transaction`; without it each write commits on its own. */
+   * the taxonomy repo's own `transaction` when the term repo does not provide one. */
   transaction?: TransactionalRepoPort["transaction"] | undefined;
 }
 
@@ -96,27 +101,35 @@ export function buildMergeTermHooks(input: BuildMergeTermHooksInput, _optional =
       };
       return { planHash: input.planHashOf(details), details };
     },
-    executeMutation: () => atomically({ fn: async () => {
-      const { repointedCount } = await input.entryTermRepo.repointTerm({ fromTermId: input.fromTermId, intoTermId: input.intoTermId });
+    executeMutation: () => atomically({ fn: () => {
+      const fn = async () => {
+        // Planning can overlap another merge. Revalidate both terms under the locks used for the writes.
+        await requireMergeTarget(input);
+        const { repointedCount } = await input.entryTermRepo.repointTerm({ fromTermId: input.fromTermId, intoTermId: input.intoTermId });
 
-      const fromTerm = await input.termRepo.findByIdFull({ id: input.fromTermId });
-      if (fromTerm) {
-        await input.termRepo.update({
-          id: fromTerm.id, taxonomyId: fromTerm.taxonomyId, parentId: null, name: fromTerm.name,
-          status: "deprecated", updatedAt: clockNowIso({ clock: input.clock }),
-          // Advance, never reset: a stale editor holding the pre-merge version must lose its CAS.
-          version: fromTerm.version + 1,
-        });
-        await input.taxonomyRevisionRepo.insert({
-          taxonomyId: fromTerm.taxonomyId,
-          op: "deprecate",
-          previousState: { mergedInto: input.intoTermId, fromTermId: input.fromTermId, repointedCount },
-          actorId: input.actorId,
-          recordedAt: clockNowIso({ clock: input.clock }),
-        });
-      }
+        const fromTerm = await input.termRepo.findByIdFull({ id: input.fromTermId });
+        if (fromTerm) {
+          await input.termRepo.update({
+            id: fromTerm.id, taxonomyId: fromTerm.taxonomyId, parentId: null, name: fromTerm.name,
+            status: "deprecated", updatedAt: clockNowIso({ clock: input.clock }),
+            // Advance, never reset: a stale editor holding the pre-merge version must lose its CAS.
+            version: fromTerm.version + 1,
+          });
+          await input.taxonomyRevisionRepo.insert({
+            taxonomyId: fromTerm.taxonomyId,
+            op: "deprecate",
+            previousState: { mergedInto: input.intoTermId, fromTermId: input.fromTermId, repointedCount },
+            actorId: input.actorId,
+            ...(input.actorKind ? { actorKind: input.actorKind } : {}),
+            recordedAt: clockNowIso({ clock: input.clock }),
+          });
+        }
 
-      return { mergedCount: repointedCount };
+        return { mergedCount: repointedCount };
+      };
+      return input.termRepo.withMergeLock
+        ? input.termRepo.withMergeLock({ termIds: [input.fromTermId, input.intoTermId], fn })
+        : fn();
     } }),
     resolveActorClassIdentity: input.resolveActorClassIdentity,
   };

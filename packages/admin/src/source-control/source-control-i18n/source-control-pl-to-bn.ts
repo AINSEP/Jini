@@ -3,6 +3,7 @@
  *  the host's product arrive from the host through `createSourceControlTranslator`'s `hostDictionary`. */
 export const SOURCE_CONTROL_PL_TO_BN: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   pl: {
+    "Use the saved publish token": "Użyj zapisanego tokena publikacji",
     Operations: "Operacje",
     "Source Control": "Kontrola kodu źródłowego",
     Providers: "Dostawcy",
@@ -24,6 +25,7 @@ export const SOURCE_CONTROL_PL_TO_BN: Readonly<Record<string, Readonly<Record<st
     "unknown error": "nieznany błąd",
   },
   hu: {
+    "Use the saved publish token": "A mentett közzétételi token használata",
     Operations: "Műveletek",
     "Source Control": "Forráskód-kezelés",
     Providers: "Szolgáltatók",
@@ -45,6 +47,7 @@ export const SOURCE_CONTROL_PL_TO_BN: Readonly<Record<string, Readonly<Record<st
     "unknown error": "ismeretlen hiba",
   },
   fr: {
+    "Use the saved publish token": "Utiliser le jeton de publication enregistré",
     Operations: "Opérations",
     "Source Control": "Gestion du code source",
     Providers: "Fournisseurs",
@@ -66,6 +69,7 @@ export const SOURCE_CONTROL_PL_TO_BN: Readonly<Record<string, Readonly<Record<st
     "unknown error": "erreur inconnue",
   },
   uk: {
+    "Use the saved publish token": "Використати збережений токен публікації",
     Operations: "Операції",
     "Source Control": "Керування вихідним кодом",
     Providers: "Провайдери",
@@ -87,6 +91,7 @@ export const SOURCE_CONTROL_PL_TO_BN: Readonly<Record<string, Readonly<Record<st
     "unknown error": "невідома помилка",
   },
   tr: {
+    "Use the saved publish token": "Kayıtlı yayımlama belirtecini kullan",
     Operations: "İşlemler",
     "Source Control": "Kaynak kod yönetimi",
     Providers: "Sağlayıcılar",
@@ -108,6 +113,7 @@ export const SOURCE_CONTROL_PL_TO_BN: Readonly<Record<string, Readonly<Record<st
     "unknown error": "bilinmeyen hata",
   },
   th: {
+    "Use the saved publish token": "ใช้โทเค็นการเผยแพร่ที่บันทึกไว้",
     Operations: "การดำเนินการ",
     "Source Control": "การจัดการซอร์สโค้ด",
     Providers: "ผู้ให้บริการ",
@@ -129,6 +135,7 @@ export const SOURCE_CONTROL_PL_TO_BN: Readonly<Record<string, Readonly<Record<st
     "unknown error": "ข้อผิดพลาดที่ไม่ทราบสาเหตุ",
   },
   it: {
+    "Use the saved publish token": "Usa il token di pubblicazione salvato",
     Operations: "Operazioni",
     "Source Control": "Controllo del codice sorgente",
     Providers: "Fornitori",
@@ -150,6 +157,7 @@ export const SOURCE_CONTROL_PL_TO_BN: Readonly<Record<string, Readonly<Record<st
     "unknown error": "errore sconosciuto",
   },
   hi: {
+    "Use the saved publish token": "सहेजे गए प्रकाशन टोकन का उपयोग करें",
     Operations: "संचालन",
     "Source Control": "स्रोत कोड नियंत्रण",
     Providers: "प्रदाता",
@@ -171,6 +179,7 @@ export const SOURCE_CONTROL_PL_TO_BN: Readonly<Record<string, Readonly<Record<st
     "unknown error": "अज्ञात त्रुटि",
   },
   ur: {
+    "Use the saved publish token": "محفوظ کردہ اشاعتی ٹوکن استعمال کریں",
     Operations: "عملیات",
     "Source Control": "سورس کوڈ کنٹرول",
     Providers: "فراہم کنندگان",
@@ -192,6 +201,7 @@ export const SOURCE_CONTROL_PL_TO_BN: Readonly<Record<string, Readonly<Record<st
     "unknown error": "نامعلوم خرابی",
   },
   bn: {
+    "Use the saved publish token": "সংরক্ষিত প্রকাশনা টোকেন ব্যবহার করুন",
     Operations: "কার্যক্রম",
     "Source Control": "সোর্স কোড নিয়ন্ত্রণ",
     Providers: "প্রদানকারী",

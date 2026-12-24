@@ -48,9 +48,11 @@ import type { CollectionEntryEditorPort } from "./collection-entry-editor-port.h
  * dialog.hooks.ts`) still refreshes an open editor, which is wanted. `entry`/`title`/`slug`/
  * `extFields`/the editor's own content stay local `useState` (the user edits them, and `save()`
  * reassigns `entry` from the write's own response) rather than being read directly off `list.data` —
- * `seededIdentityRef` seeds them from `list.data` exactly once per `(contentTypeKey, entryId)` pair,
+ * `seededIdentityRef` seeds them from `list.data` once per `(contentTypeKey, entryId)` pair,
  * so a background refetch from a `KEYS.list` invalidation doesn't re-seed and silently overwrite
- * in-progress edits. `contentType` has no such hazard (nothing local ever mutates it) and is read
+ * in-progress edits. The one exception: a later read carrying a NEWER version replaces a working
+ * copy with no unsaved edits (a reopened entry is first painted from the cache, which predates the
+ * last save or publish). `contentType` has no such hazard (nothing local ever mutates it) and is read
  * straight off `list.data` every render. The Categories & Tags box loads its own taxonomies
  * (`features/taxonomy/TermPicker.tsx`).
  */
@@ -122,10 +124,11 @@ export function useCollectionEntryEditor<TEditor extends CollectionEntryBodyEdit
   const { port, navigate, locale, t, kit, entryLifecycleFailureMessage, versionConflictMessage, slugRedirectPath } = deps;
   const {
     entry, setEntry, title, setTitle, slug, setSlug, extFields, setExtFields, message, setMessage, lastLifecycleOp,
-    setLastLifecycleOp, invalidFields, validationError, setValidationError, setFieldValidity, editor,
+    setLastLifecycleOp, invalidFields, validationError, setValidationError, setFieldValidity, editor, cleanCopyRef,
   } = useCollectionEntryWorkingCopy({ useBodyEditor: deps.useBodyEditor, ariaLabel: t({ key: "Content" }) });
   const { list, contentType, loaded, loadError } = useCollectionEntryQuery({ props, port, locale, kit });
-  useCollectionEntrySeed({ setTitle, setSlug, setExtFields, editor, props, list, setEntry, navigate, slugRedirectPath });
+  useCollectionEntrySeed({ setTitle, setSlug, setExtFields, editor, props, list, setEntry, navigate, slugRedirectPath,
+    entry, title, slug, extFields, invalidFields, cleanCopyRef });
   const { updateMutation, createMutation, lifecycleMutation } = useCollectionEntryMutations({ port, props });
   function validateWorkingCopy() {
     setMessage(null);
@@ -136,7 +139,7 @@ export function useCollectionEntryEditor<TEditor extends CollectionEntryBodyEdit
   }
   const { saveExisting, save } = createCollectionEntrySave({
     updateMutation, title, extFields, editor, setEntry, contentType, setMessage, validateWorkingCopy, entry, createMutation, props,
-    slug, navigate,
+    slug, navigate, cleanCopyRef,
   });
   const { toggleLifecycle } = createCollectionEntryLifecycle({
     setMessage, validateWorkingCopy, setLastLifecycleOp, saveExisting, lifecycleMutation, setEntry, entry,
@@ -233,10 +236,10 @@ async function writeCollectionEntryLifecycle(
 function createCollectionEntrySave(
   {
     updateMutation, title, extFields, editor, setEntry, contentType, setMessage, validateWorkingCopy, entry, createMutation, props,
-    slug, navigate,
+    slug, navigate, cleanCopyRef,
   }:
     Pick<ReturnType<typeof useCollectionEntryMutations>, "updateMutation" | "createMutation"> &
-    Pick<ReturnType<typeof useCollectionEntryWorkingCopy>, "title" | "extFields" | "editor" | "setEntry" | "setMessage" | "entry" | "slug"> &
+    Pick<ReturnType<typeof useCollectionEntryWorkingCopy>, "title" | "extFields" | "editor" | "setEntry" | "setMessage" | "entry" | "slug" | "cleanCopyRef"> &
     Pick<CollectionEntryEditorDependencies, "navigate"> &
     { validateWorkingCopy: () => boolean } &
     Pick<ReturnType<typeof useCollectionEntryQuery>, "contentType"> &
@@ -244,13 +247,17 @@ function createCollectionEntrySave(
 ) {
   // Publish must write the working copy before its lifecycle leg uses the returned version.
   async function saveExisting(current: AdminEntry): Promise<AdminEntry> {
+    // Taken before the request: anything typed while it is in flight stays unsaved.
+    const body = editor?.getJSON();
+    const sent = workingCopySnapshot({ title, slug, extFields, body });
     const { entry: saved } = await updateMutation.mutate({ input: {
       target: { id: current.id, expectedVersion: current.version },
       // `bodyJson` was omitted here while the create branch below sent it, so editing an existing
       // entry's rich text reported "Saved · version N" and left the stored body untouched. Silent
       // data loss on the primary content surface; `PostEditor` has always done this correctly.
-      patch: { title, fieldsJson: { ext: { site: extFields } }, bodyJson: editor?.getJSON() },
+      patch: { title, fieldsJson: { ext: { site: extFields } }, bodyJson: body },
     } });
+    cleanCopyRef.current = sent;
     setEntry(saved);
     return saved;
   }
@@ -296,9 +303,19 @@ function useCollectionEntryMutations(
   return { updateMutation, createMutation, lifecycleMutation };
 }
 
+/** One comparable value for everything the person can edit, to tell a clean copy from a dirty one. */
+function workingCopySnapshot(
+  { title, slug, extFields, body }: { title: string; slug: string; extFields: Record<string, unknown>; body: unknown },
+  _options: Record<string, never> = {},
+): string {
+  return JSON.stringify([title, slug, extFields, body]);
+}
+
 function useCollectionEntrySeed(
-  { setTitle, setSlug, setExtFields, editor, props, list, setEntry, navigate, slugRedirectPath }:
-    Pick<ReturnType<typeof useCollectionEntryWorkingCopy>, "setTitle" | "setSlug" | "setExtFields" | "editor" | "setEntry"> &
+  { setTitle, setSlug, setExtFields, editor, props, list, setEntry, navigate, slugRedirectPath, entry, title, slug,
+    extFields, invalidFields, cleanCopyRef }:
+    Pick<ReturnType<typeof useCollectionEntryWorkingCopy>, "setTitle" | "setSlug" | "setExtFields" | "editor" | "setEntry"
+      | "entry" | "title" | "slug" | "extFields" | "invalidFields" | "cleanCopyRef"> &
     Pick<CollectionEntryEditorDependencies, "navigate" | "slugRedirectPath"> &
     Pick<ReturnType<typeof useCollectionEntryQuery>, "list"> &
     { props: CollectionEntryEditorProps }
@@ -312,9 +329,18 @@ function useCollectionEntrySeed(
     const site = (found.fieldsJson as { ext?: { site?: Record<string, unknown> } } | null)?.ext?.site;
     setExtFields(site ? { ...site } : {});
     editor.commands.setContent((found.bodyJson ?? "") as never);
+    cleanCopyRef.current = workingCopySnapshot({
+      title: found.title, slug: found.slug, extFields: site ?? {}, body: editor.getJSON(),
+    });
   }
 
-  // Seeds `entry`/`title`/`slug`/`extFields`/the editor's content from `list.data` exactly once per
+  /** A later read may replace the working copy only when it is newer and nothing would be lost. */
+  function supersedesCleanCopy({ found, editor }: { found: AdminEntry | null; editor: CollectionEntryBodyEditor }): boolean {
+    if (!found || !entry || found.version <= entry.version || invalidFields.size > 0) return false;
+    return cleanCopyRef.current === workingCopySnapshot({ title, slug, extFields, body: editor.getJSON() });
+  }
+
+  // Seeds `entry`/`title`/`slug`/`extFields`/the editor's content from `list.data` once per
   // `(contentTypeKey, entryId)` identity — see this file's own header for why a background refetch
   // of the SAME identity (e.g. this hook's own `save()` invalidating its parent key) must NOT re-run
   // this and clobber in-progress edits.
@@ -323,10 +349,10 @@ function useCollectionEntrySeed(
     const identity = `${props.contentTypeKey}:${props.entryId ?? "new"}`;
     if (seededIdentityRef.current !== identity) seededIdentityRef.current = null;
     if (!editor || list.status === "loading" || !list.data) return;
-    if (seededIdentityRef.current === identity) return;
+    const found = list.data.entry;
+    if (seededIdentityRef.current === identity && !supersedesCleanCopy({ found, editor })) return;
     seededIdentityRef.current = identity;
 
-    const found = list.data.entry;
     setEntry(found);
     if (found) {
       seedExistingWorkingCopy({ found, editor });
@@ -367,7 +393,8 @@ function useCollectionEntryQuery(
           : null,
       };
     },
-  });
+    // Writes do not invalidate this key (see the header), so every open re-reads it.
+  }, { staleTime: 0 });
 
   const contentType = list.data?.contentType;
   const loaded = list.status !== "loading";
@@ -419,9 +446,11 @@ function useCollectionEntryWorkingCopy<TEditor extends CollectionEntryBodyEditor
   // Names the body editor's `contenteditable`, which had none. The host's binding restates `role`
   // for the reason its post editor's own `editorProps.attributes` gives.
   const editor = useBodyEditor({ ariaLabel });
+  // The working copy as last read from or written to the server; anything else is unsaved.
+  const cleanCopyRef = useRef<string | null>(null);
   return {
     entry, setEntry, title, setTitle, slug, setSlug, extFields, setExtFields, message, setMessage, lastLifecycleOp,
-    setLastLifecycleOp, invalidFields, validationError, setValidationError, setFieldValidity, editor,
+    setLastLifecycleOp, invalidFields, validationError, setValidationError, setFieldValidity, editor, cleanCopyRef,
   };
 }
 

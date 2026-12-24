@@ -1,3 +1,4 @@
+import { LoadFailure } from "../../../react/components/LoadFailure.js";
 import { AdminRecoveryBoundary } from '../../../core/react/bind-react.js';
 import type { ComponentProps, ComponentType, ReactElement } from "react";
 import type { KitChatPaneProps, KitChatSettingsDialogProps, KitJiniChatProviderProps } from "../../../react/kit.js";
@@ -8,15 +9,15 @@ import type { AssistantDockState } from "./AssistantDock.state.hooks.js";
 import type { FailureSurfaceContext } from "./AgentFailureCard.hooks.js";
 import type { DockLeadingAccessory } from "./DockLeadingAccessory.js";
 import type { FolderPathButton } from "./FolderPathButton.js";
-import type { dockSettingsMenuSections, DockSettingsMenuSection } from "./dock-header-rules.js";
+import type { DockHeaderSlots } from "./DockHeader.js";
+import type { dockSettingsMenuSections } from "./dock-header-rules.js";
 import type { CHAT_TOOL_CALL_OPTIONS, chatPaneDisplayProps } from "./chat-display-preferences.js";
 import type { REPLY_LENGTH_OPTIONS } from "@jini-ai/core/contracts/agents/reply-length";
 import { chatPaneSessionProps, chatPaneChromeProps, chatPaneComposerProps } from "./dock-pane-props.js";
 
 type DockState = AssistantDockState;
-type PaneProps = {
+type PaneProps = DockHeaderSlots & {
   dock: DockState;
-  additionalSettingsMenuSections?: readonly DockSettingsMenuSection[];
   kit: {
     FailureSurfaceProvider: ComponentType<ComponentProps<typeof FailureSurfaceContext.Provider>>;
     DockLeadingAccessory: ComponentType<ComponentProps<typeof DockLeadingAccessory>>;
@@ -80,7 +81,7 @@ export function bindDockChatPane({ kit, hooks, deps }: {
    */
   const midRunMessagePoster = createMidRunMessagePoster({ baseUrl, fetch }, { onSecretRedacted });
   const paneDeps = { ...deps, typedAnswerPoster, midRunMessagePoster };
-  return function BoundDockChatPane(props: Pick<PaneProps, "dock" | "additionalSettingsMenuSections">, _optional = {}) {
+  return function BoundDockChatPane(props: Pick<PaneProps, "dock"> & DockHeaderSlots, _optional = {}) {
     return <DockChatPane {...props} kit={kit} hooks={hooks} deps={paneDeps} />;
   };
 }
@@ -94,7 +95,7 @@ export function DockChatPane(props: PaneProps, _optional = {}): ReactElement {
 }
 
 /** The dock's view: providers, the failure/skill surfaces, the drop zone around the chat pane, and its dialogs. */
-function DockChatPaneContents({ dock, kit, hooks, deps, additionalSettingsMenuSections }: PaneProps): ReactElement {
+function DockChatPaneContents({ dock, kit, hooks, deps, ...slots }: PaneProps): ReactElement {
   const { JiniChatProvider, FailureSurfaceProvider, SkillInstallConfirmation, ConfirmDialog, ChatSettingsDialog, ChatCleanupPanel } = kit;
   const { skillInstallConfirmationHost: SKILL_INSTALL_CONFIRMATION_HOST, dockSettingsMenuSections, toolCallOptions, replyLengthOptions } = deps;
   const { ChatPaneView, renderers, locale, t, chatI18n, conversationDelete, chatDisplay, agentPlugins, chatSettings, agentPermissions, executionPolicy, pageActivationError, chats, skillInstall, discoveryDraft, captureComposerClick, folderDrop, failureSurface } = dock;
@@ -107,6 +108,11 @@ function DockChatPaneContents({ dock, kit, hooks, deps, additionalSettingsMenuSe
       <SkillInstallConfirmation install={skillInstall} locale={locale} {...SKILL_INSTALL_CONFIRMATION_HOST} />
       {pageActivationError && <div className="jini-chat-pane__notice" role="alert">{t({ key: pageActivationError })}</div>}
       {dock.forkError && <div className="jini-chat-pane__notice" role="alert">{dock.forkError.message} ({dock.forkError.code})</div>}
+      {dock.composerCatalogFailure && (
+        <LoadFailure message={t({ key: "Could not load composer capabilities." })}
+          error={dock.composerCatalogFailure.error} onRetry={dock.composerCatalogFailure.retry}
+          t={(key) => t({ key })} className="jini-chat-pane__notice" />
+      )}
       {/* ChatPane takes `transport` directly as well as via the provider — the package's
           components read their dependencies from props, not implicitly from context. */}
       <div className="admin-chat-dock-drop" data-testid="admin-chat-driver-root" {...{ [deps.localCliDataAttribute]: executionPolicy.visibility }} data-conversation-id={chats.activeId ?? ""} ref={discoveryDraft.rootRef} style={{ display: "contents" }} onClickCapture={captureComposerClick} onChangeCapture={discoveryDraft.captureDraft} onDropCapture={folderDrop.handleDropCapture}>
@@ -118,7 +124,7 @@ function DockChatPaneContents({ dock, kit, hooks, deps, additionalSettingsMenuSe
         // gets in — pushing new messages into a live pane would fight its own state.
         key={chats.paneKey}
         {...chatPaneSessionProps({ dock, kit, hooks, deps })}
-        {...chatPaneChromeProps({ dock, kit, hooks, deps, chatCleanup, ...(additionalSettingsMenuSections ? { additionalSettingsMenuSections } : {}) })}
+        {...chatPaneChromeProps({ dock, kit, hooks, deps, chatCleanup, ...slots })}
         {...chatPaneComposerProps({ dock, kit, hooks, deps })}
       />
       </AdminRecoveryBoundary>

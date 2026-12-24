@@ -3,6 +3,9 @@ import type { AddressInfo } from "node:net";
 import express from "express";
 import { afterEach, describe, expect, test } from "vitest";
 
+import { productCheckoutWhenReady } from "@jini-ai/cms/public-http/routes/site/product-checkout";
+import { serveStorefrontProduct, serveStorefrontProducts } from "@jini-ai/cms/public-http/routes/site/products";
+import { mountJsonRoute } from "@jini-ai/http-kit";
 import { registerCommerceStorefront } from "../storefront.js";
 import type { CommerceRuntime, CommerceStorefrontStatus } from "../types.js";
 import type { CommerceStorefrontWeb } from "../web.js";
@@ -19,6 +22,7 @@ async function mount(
 ) {
   let statusReads = 0;
   const warnings: string[] = [];
+  const causes: unknown[] = [];
   const refuse = async () => { throw Object.assign(new Error("closed"), { code: "COMMERCE_UNAVAILABLE" }); };
   const checkout = {
     checkoutOrigin: async () => "https://shop.example", activate: async () => ({ ready: false, reason: "Paused for a reason." }),
@@ -33,8 +37,13 @@ async function mount(
   registerCommerceStorefront({
     router: app, workspaceId: "ws", runtime,
     catalog: { listProducts: async () => [], findProduct: async () => null },
-    ports: { newId: () => "ref-1", warn: (message) => { warnings.push(message); } },
+    ports: { newId: () => "ref-1", logger: {
+      info: () => {}, error: () => {},
+      warn: ({ message }, { error } = {}) => { warnings.push(message); causes.push(error); },
+    } },
     web: {
+      mountJsonRoute,
+      productServing: { serveStorefrontProducts, serveStorefrontProduct, productCheckoutWhenReady },
       member: async () => "member",
       client: () => ({ ip: "192.0.2.1", protocol: "https", sameOrigin: true }),
       rateLimiter: { check: async () => ({ allowed: true }) as never },
@@ -52,7 +61,7 @@ async function mount(
     return { status: response.status, body: await response.text() };
   };
   const cacheControl = async (path: string) => (await fetch(`http://127.0.0.1:${port}${path}`)).headers.get("cache-control");
-  return { get, cacheControl, warnings, statusReads: () => statusReads };
+  return { get, cacheControl, warnings, causes, statusReads: () => statusReads };
 }
 
 describe("commerce storefront gate", () => {
@@ -90,11 +99,12 @@ describe("commerce storefront gate", () => {
   });
 
   test("an unreadable status answers 503 with a reference and logs the cause", async () => {
-    const { get, warnings } = await mount({ status: async () => { throw new Error("database is gone"); } });
+    const { get, warnings, causes } = await mount({ status: async () => { throw new Error("database is gone"); } });
     const reply = await get("/products");
     expect(reply.status).toBe(503);
     expect(reply.body).toContain("Reference: ref-1");
-    expect(warnings.join("\n")).toContain("database is gone");
+    expect(warnings).toEqual(["commerce:storefront failed (error ref-1)."]);
+    expect(causes).toEqual([expect.objectContaining({ message: "database is gone" })]);
   });
 });
 
@@ -114,11 +124,12 @@ describe("commerce buyer pages", () => {
   });
 
   test("fall back to the plain page when the host renderer throws", async () => {
-    const { get, warnings } = await mount({ web: { renderBuyerPage: () => { throw new Error("theme is broken"); } } });
+    const { get, warnings, causes } = await mount({ web: { renderBuyerPage: () => { throw new Error("theme is broken"); } } });
     const reply = await get("/commerce/return");
     expect(reply.status).toBe(400);
     expect(reply.body).toContain("Open your saved order link to check its payment status.");
-    expect(warnings.join("\n")).toContain("theme is broken");
+    expect(warnings).toEqual(["commerce:buyer-page failed (error ref-1)."]);
+    expect(causes).toEqual([expect.objectContaining({ message: "theme is broken" })]);
   });
 });
 

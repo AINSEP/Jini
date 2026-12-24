@@ -117,3 +117,10 @@ it.each([UNAVAILABLE_ERROR_ID, "/srv/host/bad-reference", "throw"])("omits an un
   expect(answer?.body.error).not.toContain(UNAVAILABLE_ERROR_ID);
   expect(answer?.body.error).not.toContain("/srv/host");
 });
+
+it("answers an unverifiable plugin identity as a conflict with its own message, not as a bad file", () => {
+  expect(refuseWith(new HostInstallError("IDENTITY_UNVERIFIABLE"))).toStrictEqual({
+    status: 409,
+    body: { code: "AGENT_PLUGIN_IDENTITY_UNVERIFIABLE", error: new HostInstallError("IDENTITY_UNVERIFIABLE").message },
+  });
+});

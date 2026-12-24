@@ -15,6 +15,10 @@ import { type Translate } from '@jini-ai/core/text';
  * wired hook binds the real ones.
  */
 
+const CONFLICT_MESSAGE = "These settings were changed elsewhere, so nothing was saved. Your entries are kept, and the other fields now show the latest saved values. Check them, then save again.";
+
+const isConflict = (failure: unknown): boolean => (failure as { code?: unknown } | null | undefined)?.code === "PROVIDER_SETTINGS_CONFLICT";
+
 export interface PluginProviderSettingsController {
   card: AdminPluginProviderSettings | null;
   /** The form's current text per field name. */
@@ -31,7 +35,7 @@ export interface PluginProviderSettingsController {
 
 /** Public fields start from their saved value, else the plugin's declared default; secrets always start blank. */
 function initialValues(card: AdminPluginProviderSettings): Record<string, string> {
-  return Object.fromEntries(card.fields.map((field) => [field.name, field.secret ? "" : field.value || field.default || ""]));
+  return Object.fromEntries(card.fields.map((field) => [field.name, field.secret ? "" : field.value ?? field.default ?? ""]));
 }
 
 export function usePluginProviderSettings(
@@ -56,7 +60,10 @@ export function usePluginProviderSettings(
     );
     return () => { live = false; };
   }, [pluginId, port, t, describeApiError]);
-  const applyAndReport = async ({ apply }: { apply: () => Promise<{ card: AdminPluginProviderSettings; fields: AdminPluginProviderSettings }> }) => {
+  const applyAndReport = async ({ apply, recover }: {
+    apply: () => Promise<{ card: AdminPluginProviderSettings; fields: AdminPluginProviderSettings }>;
+    recover?: (required: { failure: unknown }) => Promise<void>;
+  }) => {
     setSaving(true);
     setError(null);
     try {
@@ -70,15 +77,33 @@ export function usePluginProviderSettings(
       return true;
     } catch (failure) {
       setError(describeApiError({ e: failure, fallback: t("failed to save plugin settings") }));
+      await recover?.({ failure });
       return false;
     } finally {
       setSaving(false);
     }
   };
-  const save = () => applyAndReport({ apply: async () => {
-    const next = await port.saveProviderSettings({ id: pluginId, values });
-    return { card: next, fields: next };
-  } });
+  /** After a refused stale save: show what is saved now around the user's own entries, so they can compare
+   *  and save again. If the read fails, the form and the server's message stay as they are. */
+  const showLatest = async ({ failure, entered }: { failure: unknown; entered: Record<string, string> }) => {
+    if (!isConflict(failure)) return;
+    const latest = await port.getProviderSettings({ id: pluginId }).catch(() => null);
+    if (!latest) return;
+    setCard(latest);
+    setValues({ ...initialValues(latest), ...entered });
+    setError(t(CONFLICT_MESSAGE));
+  };
+  const save = () => {
+    const baseline = card ? initialValues(card) : {};
+    // The server merges submitted settings. Resending untouched values would overwrite newer edits.
+    const changed = Object.fromEntries(Object.entries(values).filter(([name, value]) => value !== baseline[name]));
+    // The card's revision makes the server refuse this save if the public values changed since it was read.
+    const revision = card?.revision === undefined ? {} : { revision: card.revision };
+    return applyAndReport({ recover: ({ failure }) => showLatest({ failure, entered: changed }), apply: async () => {
+      const next = await port.saveProviderSettings({ id: pluginId, values: changed, ...revision });
+      return { card: next, fields: next };
+    } });
+  };
   const useSavedKey = async () => {
     if (!card?.keyId || !port.useProjectKey) return false;
     const keyId = card.keyId;

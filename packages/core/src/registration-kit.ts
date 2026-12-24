@@ -485,6 +485,7 @@ function isHumanConfirmedHandler({ handler }: { handler: ToolHandler | undefined
  * @param spec.derivedRisk - The domain's own risk classification (see {@link DerivedRiskByToolId}).
  * @param optional.unwiredToolIds - Catalog ids deliberately not wired. Omit when the domain wires its
  * entire catalog, which makes ANY unwired entry a build failure.
+ * @param optional.skipUnclassified - Omit and log a catalog tool with no derived classification.
  * @param optional.validateExample - The host's input-schema validator for catalogs that publish an example.
  * @throws {Error} On catalog drift, an unclassified/misclassified tool, a wired tool publishing no
  * `inputSchema`, or a catalog entry that is neither wired nor declared unwired.
@@ -502,10 +503,20 @@ export function buildDomainRegistrations(spec: {
   metadata?: import('./tool-metadata.js').ToolMetadataById;
 }, optional: {
   unwiredToolIds?: ReadonlySet<string>;
+  /** Daemon startup can quarantine an unclassified tool while strict builds still fail. */
+  skipUnclassified?: boolean;
   /** The composition's validator owns the schema dialect. Return true only for a valid example. */
   validateExample?: (required: { schema: Readonly<Record<string, unknown>>; example: Readonly<Record<string, unknown>> }) => boolean;
 } = {}): ToolRegistration[] {
-  const registrations = Object.entries(spec.handlers).map(([id, handler]) => registrationFor({ spec, id, handler }, optional));
+  const registrations = Object.entries(spec.handlers).flatMap(([id, handler]) => {
+    if (optional.skipUnclassified && spec.catalog.has(id) && !spec.derivedRisk.get(id)) {
+      // Keep the wiring guard strict. An absent classification cannot authorize registration.
+      orFallbackSync({ work: () => registrationLogger.warn({ message: `Tool "${id}" is unavailable because it has no derived risk classification.` }),
+        fallback: undefined, step: 'Report unclassified tool' });
+      return [];
+    }
+    return [registrationFor({ spec, id, handler }, optional)];
+  });
   assertEveryEntryIsWiredOrDeclared({ spec }, optional);
   return registrations;
 }

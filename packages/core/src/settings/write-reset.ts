@@ -23,7 +23,7 @@ export interface ResetNamespaceRequired {
  */
 export async function resetNamespace(
   { keysInNamespace, ...required }: ResetNamespaceRequired & { keysInNamespace: string[] },
-  _optional: Record<string, never> = {},
+  options: { selectSavedKeys?: () => Promise<ReadonlyMap<string, number>> } = {},
 ): Promise<{ clearedCount: number; revisionSeqs: number[] }> {
   const { deps, input } = required;
 
@@ -63,7 +63,10 @@ export async function resetNamespace(
   // `repo.memory.ts` via a snapshot/restore journal.
   return deps.repo.transaction(async () => {
     const revisionSeqs: number[] = [];
-    for (const key of keysInNamespace) {
+    // Select values after authorization and within this transaction. Compare their revisions
+    // at write time so a concurrent write cannot turn the reset into a stale clear.
+    const selected = await options.selectSavedKeys?.();
+    for (const key of selected?.keys() ?? keysInNamespace) {
       const result = await clear({
         deps,
         input: {
@@ -76,7 +79,7 @@ export async function resetNamespace(
           skipAuthorize: true,
           skipTransaction: true,
         },
-      });
+      }, { expectedRevisionSeq: selected?.get(key) });
       revisionSeqs.push(result.revisionSeq);
     }
 

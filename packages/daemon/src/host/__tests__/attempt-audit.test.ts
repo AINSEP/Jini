@@ -68,6 +68,24 @@ it('audits authenticated catalog hits and misses with each run identity, never p
   } finally { await f.host.close({}); }
 });
 
+it('records no describe_tool attempt for the startup batch, and still refuses ids outside the run scope', async () => {
+  const f = await bridgeFixture();
+  try {
+    const hidden = await f.start('hidden');
+    const visible = await f.start('visible');
+    const batch = (headers: Record<string, string>) => f.fetch(new Request('http://host/api/tools/describe-batch', { method: 'POST',
+      headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify({ ids: ['scope_probe'] }) }));
+    const response = await batch(visible.headers);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ descriptors: [{ id: 'scope_probe' }] });
+    expect((await batch(hidden.headers)).status).toBe(404);
+    expect(f.events).toEqual([]);
+    expect((await f.fetch(new Request('http://host/api/tools/scope_probe', { headers: visible.headers }))).status).toBe(200);
+    expect(f.events.map(row => row.toolId)).toEqual(['describe_tool']);
+    await Promise.all([hidden, visible].map(({ runId }) => finish(f.make.mock.calls[0]![0].lifecycle, runId)));
+  } finally { await f.host.close({}); }
+});
+
 it('wires the host sink to delegated local attempts exactly once and omits input/output values', async () => {
   const f = await bridgeFixture();
   try {

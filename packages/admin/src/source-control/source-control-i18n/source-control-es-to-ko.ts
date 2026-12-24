@@ -3,6 +3,7 @@
  *  the host's product arrive from the host through `createSourceControlTranslator`'s `hostDictionary`. */
 export const SOURCE_CONTROL_ES_TO_KO: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   es: {
+    "Use the saved publish token": "Usar el token de publicación guardado",
     Operations: "Operaciones",
     "Source Control": "Control de código fuente",
     Providers: "Proveedores",
@@ -24,6 +25,7 @@ export const SOURCE_CONTROL_ES_TO_KO: Readonly<Record<string, Readonly<Record<st
     "unknown error": "error desconocido",
   },
   id: {
+    "Use the saved publish token": "Gunakan token publikasi yang tersimpan",
     Operations: "Operasi",
     "Source Control": "Kontrol Kode Sumber",
     Providers: "Penyedia",
@@ -45,6 +47,7 @@ export const SOURCE_CONTROL_ES_TO_KO: Readonly<Record<string, Readonly<Record<st
     "unknown error": "kesalahan tidak diketahui",
   },
   de: {
+    "Use the saved publish token": "Gespeichertes Veröffentlichungstoken verwenden",
     Operations: "Vorgänge",
     "Source Control": "Quellcodeverwaltung",
     Providers: "Anbieter",
@@ -66,6 +69,7 @@ export const SOURCE_CONTROL_ES_TO_KO: Readonly<Record<string, Readonly<Record<st
     "unknown error": "unbekannter Fehler",
   },
   "zh-CN": {
+    "Use the saved publish token": "使用已保存的发布令牌",
     Operations: "操作",
     "Source Control": "源代码管理",
     Providers: "提供商",
@@ -87,6 +91,7 @@ export const SOURCE_CONTROL_ES_TO_KO: Readonly<Record<string, Readonly<Record<st
     "unknown error": "未知错误",
   },
   "zh-TW": {
+    "Use the saved publish token": "使用已儲存的發布權杖",
     Operations: "操作",
     "Source Control": "原始碼管理",
     Providers: "供應商",
@@ -108,6 +113,7 @@ export const SOURCE_CONTROL_ES_TO_KO: Readonly<Record<string, Readonly<Record<st
     "unknown error": "未知錯誤",
   },
   "pt-BR": {
+    "Use the saved publish token": "Usar o token de publicação salvo",
     Operations: "Operações",
     "Source Control": "Controle de código-fonte",
     Providers: "Provedores",
@@ -129,6 +135,7 @@ export const SOURCE_CONTROL_ES_TO_KO: Readonly<Record<string, Readonly<Record<st
     "unknown error": "erro desconhecido",
   },
   ru: {
+    "Use the saved publish token": "Использовать сохранённый токен публикации",
     Operations: "Операции",
     "Source Control": "Управление исходным кодом",
     Providers: "Провайдеры",
@@ -150,6 +157,7 @@ export const SOURCE_CONTROL_ES_TO_KO: Readonly<Record<string, Readonly<Record<st
     "unknown error": "неизвестная ошибка",
   },
   fa: {
+    "Use the saved publish token": "استفاده از توکن ذخیره‌شدهٔ انتشار",
     Operations: "عملیات",
     "Source Control": "کنترل کد منبع",
     Providers: "ارائه‌دهندگان",
@@ -171,6 +179,7 @@ export const SOURCE_CONTROL_ES_TO_KO: Readonly<Record<string, Readonly<Record<st
     "unknown error": "خطای ناشناخته",
   },
   ar: {
+    "Use the saved publish token": "استخدم رمز النشر المحفوظ",
     Operations: "العمليات",
     "Source Control": "إدارة الشيفرة المصدرية",
     Providers: "المزوّدون",
@@ -192,6 +201,7 @@ export const SOURCE_CONTROL_ES_TO_KO: Readonly<Record<string, Readonly<Record<st
     "unknown error": "خطأ غير معروف",
   },
   ja: {
+    "Use the saved publish token": "保存済みの公開トークンを使用する",
     Operations: "操作",
     "Source Control": "ソースコード管理",
     Providers: "プロバイダー",
@@ -213,6 +223,7 @@ export const SOURCE_CONTROL_ES_TO_KO: Readonly<Record<string, Readonly<Record<st
     "unknown error": "不明なエラー",
   },
   ko: {
+    "Use the saved publish token": "저장된 게시 토큰 사용",
     Operations: "작업",
     "Source Control": "소스 코드 관리",
     Providers: "제공업체",

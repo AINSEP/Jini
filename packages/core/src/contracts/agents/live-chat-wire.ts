@@ -75,7 +75,8 @@ export type LiveBinding = {
   staged: { closeToolConnection: (() => Promise<void>) | undefined;
     home?: { path: string; retain(): () => Promise<void> };
     /** Set when the host wants a card before the person's own tools spend, post, send or delete. */
-    personalTools?: PersonalToolBinding | undefined };
+    personalTools?: PersonalToolBinding | undefined;
+    nativeDeleteApproval?: import('./delete-approval.js').DeleteApprovalPort };
 };
 
 /** Process and persistence effects delegated back to the daemon that owns them. */
@@ -129,6 +130,10 @@ export type RuntimeLiveSessionFactory<Platform extends LiveSessionPlatform> = (p
 export interface RuntimeLiveChatWire<Platform extends LiveSessionPlatform> {
   /** Use run-home staging and let the session rotate the next owner's staged configuration. */
   readonly launchStaging?: 'run-home';
+  /** `supported` when its sessions ask before the person's own tools act, with no extra launch configuration. */
+  readonly personalToolApproval?: PersonalToolApprovalSupport;
+  /** `supported` when its sessions hold a native delete until the person answers its card. */
+  readonly nativeDeleteApproval?: 'supported';
   readonly accepts: (input: { format: string; prompt: string | undefined }) => boolean;
   readonly createSession: RuntimeLiveSessionFactory<Platform>;
 }

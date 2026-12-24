@@ -173,6 +173,7 @@ test('publishes user management from its canonical folder and preserves runtime 
     './react/mail/EmailProviderTab': 'browser',
     './react/mail/EmailTemplateEditor': 'browser',
     './react/mail/email-view.types': 'browser',
+    './react/mail/email.css': 'browser',
     './react/members/api/members-api': 'browser',
     './react/roles/api/roles-api': 'browser',
     './react/users/api/users-api': 'browser',
@@ -180,6 +181,8 @@ test('publishes user management from its canonical folder and preserves runtime 
   });
   expect(Object.keys(manifest.exports).sort()).toEqual(Object.keys(manifest.jini.entries).sort());
   for (const [entry, value] of Object.entries(manifest.exports)) {
+    // package-entries.test.ts checks the exported stylesheet.
+    if (typeof value === 'string') { expect(value, entry).toMatch(/^\.\/src\/.+\.css$/); continue; }
     const paths = value as { import: string; types: string; default: string };
     expect(paths.types, entry).toBe(paths.import.replace(/\.js$/, '.d.ts'));
     expect(paths.default, entry).toBe(paths.import);

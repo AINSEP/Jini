@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/diagnostics",
-  "version": "0.7.47",
+  "version": "0.7.50",
   "description": "Diagnostics-bundle tooling: JSON/text secret redaction, log-source collection, manifest building, and zip packaging for support exports.",
   "license": "Apache-2.0",
   "repository": {
@@ -258,7 +258,7 @@
     "@jini-ai/core": "workspace:^",
     "js-tokens": "^9.0.1",
     "jszip": "^3.10.1",
-    "parse5": "7.3.0"
+    "parse5": "8.1.1"
   },
   "peerDependencies": {
     "kysely": "^0.29.6"

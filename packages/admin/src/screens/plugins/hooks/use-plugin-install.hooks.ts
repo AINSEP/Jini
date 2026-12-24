@@ -5,6 +5,7 @@ import type { PluginRules } from "../rules.js";
 import { useZipDrop } from "../../../shell/components/InstallTabCard/use-zip-drop.hooks.js";
 import { useFolderUpload, type FolderZipPort } from "../../../shell/components/InstallTabCard/use-folder-upload.hooks.js";
 import { formatByteSize } from "@jini-ai/core/text";
+import { publisherChangeNotice } from "../publisher-change.js";
 
 import { type Translate } from '@jini-ai/core/text';
 const ZIP_MAX_BYTES = 32 * 1024 * 1024;
@@ -50,11 +51,11 @@ export function usePluginInstall(required: { port: PluginInstallPort; t: Transla
   const [preview, setPreview] = useState<PluginInstallPreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [installedName, setInstalledName] = useState<string | null>(null);
+  const [installed, setInstalled] = useState<Pick<PluginInstallPreview, "name" | "publisherChange"> | null>(null);
   const sequence = useRef(0);
   const locked = useRef(false);
   useEffect(() => () => { sequence.current++; }, []);
-  function invalidate() { sequence.current++; setPreview(null); setError(null); setInstalledName(null); }
+  function invalidate() { sequence.current++; setPreview(null); setError(null); setInstalled(null); }
   function clearZipInput() { if (zipInputRef.current) zipInputRef.current.value = ""; }
   function chooseZip({ file }: { file: File | null }, _optional = {}) {
     invalidate(); setFolder(""); clearZipInput();
@@ -68,7 +69,7 @@ export function usePluginInstall(required: { port: PluginInstallPort; t: Transla
   /** Runs one preview or install under the lock; a result is dropped if the inputs changed meanwhile. */
   async function perform({ install }: { install: boolean }, _optional = {}) {
     if (!canRun({ install })) return;
-    locked.current = true; setBusy(true); setError(null); setInstalledName(null);
+    locked.current = true; setBusy(true); setError(null); setInstalled(null);
     sequence.current += 1;
     const generation = sequence.current;
     const source: PluginInstallSource = { source: zipFile ? { kind: "zip", file: zipFile } : { kind: "folder", path: folder.trim() }, replace };
@@ -87,11 +88,11 @@ export function usePluginInstall(required: { port: PluginInstallPort; t: Transla
     if (generation === sequence.current) setPreview(result.plugin);
   }
   async function installReviewed({ source, reviewed, generation }: { source: PluginInstallSource; reviewed: PluginInstallPreview; generation: number }, _optional = {}) {
-    await required.port.install({ ...source, expectedDigest: reviewed.digest });
+    const result = await required.port.install({ ...source, expectedDigest: reviewed.digest });
     if (generation !== sequence.current) return;
     await required.onInstalled();
     if (generation !== sequence.current) return;
-    setInstalledName(reviewed.name); setPreview(null); setFolder(""); setZipFile(null); setReplace(false); clearZipInput();
+    setInstalled({ ...result.plugin, name: reviewed.name }); setPreview(null); setFolder(""); setZipFile(null); setReplace(false); clearZipInput();
   }
   const drop = useZipDrop({ isLocked: () => locked.current, onDropFiles: ({ files }, _optional = {}) => chooseZip({ file: files[0] ?? null }) });
   // A picked folder becomes `<folder>.zip` and then IS the chosen zip: same limit, preview, install.
@@ -105,7 +106,8 @@ export function usePluginInstall(required: { port: PluginInstallPort; t: Transla
     zipSizeLabel: zipFile ? formatByteSize({ bytes: zipFile.size }, { megabyteLabel: "MiB" }) : "",
     reviewDisabled: busy || folderUpload.zipping || !hasSource(),
     previewDisplay: preview ? required.rules.pluginInstallPreviewDisplay({ preview, translate: required.t }) : null,
-    installedMessage: installedName ? required.t("{name} is installed and switched off. Turn it on in Downloaded.").replace("{name}", () => installedName) : null,
+    installedMessage: installed ? required.t("{name} is installed and switched off. Turn it on in Downloaded.").replace("{name}", () => installed.name) : null,
+    installedPublisherNotice: publisherChangeNotice(installed?.publisherChange, required.t),
     setFolder: chooseFolder,
     onFolderChange: (event: ChangeEvent<HTMLInputElement>) => chooseFolder({ value: event.target.value }),
     onSubmitFolder: (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); void perform({ install: false }); },

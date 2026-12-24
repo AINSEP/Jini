@@ -63,6 +63,15 @@ test("an active provisioning plugin offers access recovery until its source is e
   expect(reads).toEqual(Array.from({ length: 3 }, () => ({ workspaceId: "workspace", serverId: "service" })));
 });
 
+test("offers write access review for a manual connection and refuses the current call", async () => {
+  const record = { ...hostedRow, provisionedByPluginId: null, writeAllowedToolNames: "[]" };
+  const offers: unknown[] = [];
+  const gate = hostedGate({ read: async () => record, offerWriteAccess: review => { offers.push(review); } });
+  const context = { run: { id: "run" }, principal: { id: "operator" } };
+  await expect(gate("service", call, context)).rejects.toMatchObject({ refusal: { reason: "write-not-allowed" } });
+  expect(offers).toEqual([{ ...context, serverId: "service", remoteName: call.remoteName }]);
+});
+
 test("preset provenance still refuses an OAuth source awaiting reauthorization", async () => {
   const gate = hostedGate({ read: async () => ({ ...hostedRow, authMode: "oauth", oauthStatus: "needs_reauth" }) });
   await expect(gate("service", { ...call, origin: { kind: "preset" } }))

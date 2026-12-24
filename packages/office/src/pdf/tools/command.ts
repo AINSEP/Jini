@@ -1,3 +1,4 @@
+import type { Translate } from '@jini-ai/core/text';
 import { z } from 'zod';
 import type { Inverse } from './output.js';
 
@@ -9,6 +10,7 @@ export { revisionBinding } from './revision-reader.js';
 export type CommandCaller = {
   actor: 'user' | 'agent';
   signal?: AbortSignal | undefined;
+  translate?: Translate | undefined;
   chatScope?: { libraryChatId?: string; openPage?: (page: string) => void;
     chooseInChat?: (input: { title: string; prompt: string; signal: AbortSignal; options?: { label: string; value: string }[] | undefined }) =>
       Promise<{ text: string } | { choice: string } | undefined>;
@@ -20,6 +22,7 @@ export type ApprovalBinding<C> = {
   freshness: { kind: 'revision'; readRevision(caller: C, inputJson: string): Promise<readonly Target[]> };
 };
 type Risk = 'read' | 'local-reversible' | 'bulk' | 'external';
+type ReviewResult = boolean | { accepted: boolean; reason?: 'declined' | 'expired' };
 type Approval = { title: string; confirmLabel: string; detail: string; rows?: unknown[] };
 
 export interface PdfCommandDefinition<Input extends z.ZodType = z.ZodType> {
@@ -54,7 +57,7 @@ export async function runPdfCommand<Input extends z.ZodType>(
   definition: PdfCommandDefinition<Input>,
   raw: unknown,
   caller: CommandCaller,
-  review?: (copy: Approval) => Promise<boolean>,
+  review?: (copy: Approval) => Promise<ReviewResult>,
 ) {
   // Native bridge tools run only in the authenticated renderer session.
   if (definition.uiOnly && caller.actor !== 'user') throw new CommandRefusal('HUMAN_REQUIRED', 'Open this action in the PDF viewer.');
@@ -78,19 +81,29 @@ async function reviewPdfCommand<Input extends z.ZodType>({ definition, input, ca
   definition: PdfCommandDefinition<Input>;
   input: z.output<Input>;
   caller: CommandCaller;
-  review: ((copy: Approval) => Promise<boolean>) | undefined;
+  review: ((copy: Approval) => Promise<ReviewResult>) | undefined;
 }) {
   const binding = definition.approvalBinding;
   const json = JSON.stringify(input);
   // Read before requesting review so stale input returns the original INPUT error.
   const before = await binding?.freshness.readRevision(caller, json);
   if (!review || !definition.approval) throw new CommandRefusal('HUMAN_REQUIRED');
-  const accepted = await review(await definition.approval(input, caller));
+  const decision = await review(await definition.approval(input, caller));
   // A transport cancellation can arrive alongside an accepted review.
-  if (caller.signal?.aborted) throw new CommandApprovalError('cancelled');
-  if (!accepted) throw new CommandApprovalError('declined');
+  if (caller.signal?.aborted) throw new CommandApprovalError('cancelled', { translate: caller.translate });
+  assertApproval(decision, caller.translate);
   const after = await binding?.freshness.readRevision(caller, json).catch(() => undefined);
   if (JSON.stringify(before) !== JSON.stringify(after)) {
-    throw new CommandRefusal('CHANGED', 'The signing draft or appearance changed during approval. Review it again.');
+    throw new CommandRefusal('CHANGED', 'The signing draft, appearance or file changed during approval. Review it again.');
+  }
+}
+
+function assertApproval(decision: ReviewResult, translate: Translate | undefined): void {
+  if (typeof decision === 'boolean') {
+    if (!decision) throw new CommandApprovalError('declined', { unspecifiedReason: true, translate });
+    return;
+  }
+  if (decision.accepted !== true) {
+    throw new CommandApprovalError(decision.reason ?? 'declined', { unspecifiedReason: decision.reason === undefined, translate });
   }
 }

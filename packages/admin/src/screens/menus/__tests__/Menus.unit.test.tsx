@@ -73,7 +73,7 @@ it("links rows by slug and trashes only the confirmed row, by ID", async () => {
   expect(link).toHaveAttribute("href", "/cms/menu/site-footer");
   const row = link.closest("tr")!;
   expect(within(row).getByRole("cell", { name: "site-footer" })).toBeVisible();
-  const button = within(row).getByRole("button", { name: "Trash" });
+  const button = within(row).getByRole("button", { name: "Trash: Site footer" });
   await user.click(button);
   const dialog = within(screen.getByRole("dialog", { name: "Move to trash?" }));
   expect(dialog.getByText('Move "Site footer" to trash?')).toBeVisible();
@@ -100,12 +100,12 @@ it.each([
   port.trash.mockRejectedValueOnce(error);
   mount(port);
   expect(await screen.findByRole("link", { name: "Site footer" })).toBeVisible();
-  await user.click(screen.getByRole("button", { name: "Trash" }));
+  await user.click(screen.getByRole("button", { name: "Trash: Site footer" }));
   await user.click(within(screen.getByRole("dialog", { name: "Move to trash?" })).getByRole("button", { name: "Move to trash" }));
   expect(await screen.findByText(expected)).toBeVisible();
   expect(screen.getByRole("link", { name: "Site footer" })).toBeVisible();
   expect(port.trash.mock.calls).toEqual([[{ id: "footer-id" }]]);
-  await user.click(screen.getByRole("button", { name: "Trash" }));
+  await user.click(screen.getByRole("button", { name: "Trash: Site footer" }));
   expect(screen.queryByText(expected)).toBeNull();
 });
 

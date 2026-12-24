@@ -14,6 +14,7 @@ export const SECURITY_DICT_PART_4: Record<string, Record<string, string>> = {
     "Use this key on this site": "استفاده از این کلید در این سایت",
     "Granted to this site": "دسترسی به این سایت داده شد",
     "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "این سرور از پیکربندی شما حذف شده است، اما دستیار همچنان آن را اجرا می‌کند. برای خارج‌کردن آن، دستیار را دوباره راه‌اندازی کنید.",
+    "A site still uses this token. Stop using it on every site listed under it, then remove it. (KEY_IN_USE)": "یک سایت هنوز از این توکن استفاده می‌کند. استفاده از آن را در همهٔ سایت‌های فهرست‌شده زیر آن متوقف کنید، سپس حذفش کنید. (KEY_IN_USE)",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "پروژه — استفاده‌شده در:",
     "Project — not used by any site yet": "پروژه — هنوز هیچ سایتی از آن استفاده نمی‌کند",
@@ -126,6 +127,7 @@ export const SECURITY_DICT_PART_4: Record<string, Record<string, string>> = {
     "Use this key on this site": "इस साइट पर यह कुंजी इस्तेमाल करें",
     "Granted to this site": "इस साइट को अनुमति दी गई",
     "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "यह सर्वर आपके कॉन्फ़िगरेशन से हटा दिया गया है, लेकिन सहायक अभी भी इसे चला रहा है। इसे अनलोड करने के लिए सहायक को पुनः आरंभ करें।",
+    "A site still uses this token. Stop using it on every site listed under it, then remove it. (KEY_IN_USE)": "कोई साइट अब भी इस टोकन का उपयोग कर रही है। इसके नीचे दी गई हर साइट पर इसका उपयोग बंद करें, फिर इसे हटाएँ। (KEY_IN_USE)",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "प्रोजेक्ट — इस्तेमाल करने वाली साइटें:",
     "Project — not used by any site yet": "प्रोजेक्ट — अभी किसी साइट पर इस्तेमाल नहीं",
@@ -238,6 +240,7 @@ export const SECURITY_DICT_PART_4: Record<string, Record<string, string>> = {
     "Use this key on this site": "এই সাইটে এই কী ব্যবহার করুন",
     "Granted to this site": "এই সাইটকে অনুমতি দেওয়া হয়েছে",
     "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "এই সার্ভারটি আপনার কনফিগারেশন থেকে সরানো হয়েছে, কিন্তু সহকারী এখনও এটি চালাচ্ছে। এটি আনলোড করতে সহকারী পুনরায় চালু করুন।",
+    "A site still uses this token. Stop using it on every site listed under it, then remove it. (KEY_IN_USE)": "একটি সাইট এখনও এই টোকেন ব্যবহার করছে। এর নিচে তালিকাভুক্ত প্রতিটি সাইটে এটির ব্যবহার বন্ধ করুন, তারপর সরিয়ে দিন। (KEY_IN_USE)",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "প্রজেক্ট — ব্যবহার করছে:",
     "Project — not used by any site yet": "প্রজেক্ট — এখনও কোনো সাইট ব্যবহার করছে না",

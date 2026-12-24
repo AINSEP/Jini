@@ -269,6 +269,13 @@ describe('@jini-ai/platform — process — sampleProcessPrivateMemory', () => {
     });
   });
 
+  it('macOS output that names a PID twice leaves that PID unknown', async () => {
+    const run = vi.fn(async () => ({ code: undefined, error: null, ok: true, stderr: '', stdout: footprintLines([[101, 1], [102, 2], [101, 3]]) }));
+    await expect(sampleProcessPrivateMemory({ pids: [101, 102], platform: 'darwin', run })).resolves.toEqual({
+      metric: 'physical-footprint', readings: [{ pid: 101, bytes: null }, { pid: 102, bytes: 2 }],
+    });
+  });
+
   it.each(['null', '{broken', '{}', '[{"IDProcess":101,"WorkingSetPrivate":null}]', '[{"IDProcess":101,"WorkingSetPrivate":-1}]'])('missing Windows counters stay unavailable: %s', async (stdout) => {
     const run = vi.fn(async () => ({ code: undefined, error: null, ok: true, stderr: '', stdout }));
     await expect(sampleProcessPrivateMemory({ pids: [101], platform: 'win32', run })).resolves.toEqual({

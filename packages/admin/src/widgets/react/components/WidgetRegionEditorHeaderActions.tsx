@@ -6,6 +6,7 @@ export function WidgetRegionEditorHeaderActions({
   message,
   error,
   saving,
+  disabled,
   onSave,
   handle,
   agentLabel,
@@ -14,6 +15,7 @@ export function WidgetRegionEditorHeaderActions({
   message: string | null;
   error: string | null;
   saving: boolean;
+  disabled?: boolean | undefined;
   onSave: () => void;
   handle: string;
   agentLabel: string;
@@ -31,7 +33,7 @@ export function WidgetRegionEditorHeaderActions({
       ) : null}
       <button
         onClick={onSave}
-        disabled={saving}
+        disabled={saving || disabled}
         {...agentHandle({ handle }, { role: "button", label: agentLabel })}
       >
         {saving ? t("Saving…") : t("Save")}

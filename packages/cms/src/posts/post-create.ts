@@ -230,6 +230,7 @@ export async function createPost(
   postEventActor({ actorId: input.actorId, actor: input.actor });
   assertOptionalBoolean({ value: input.hideCoverImageInBody, name: "hideCoverImageInBody" });
   assertPostPresentationFields(input);
+  const body = resolveBodyFields({ createInput: input });
   const { title, explicitSlug, bodyJson, status } = resolveCreateFields(input, deps);
   const scheduleFields = presentScheduleFields({
     publishAt: normalizePublishAt({ value: input.publishAt }),
@@ -264,7 +265,7 @@ export async function createPost(
     title,
     slug,
     bodyJson,
-    ...resolveBodyFields(),
+    ...body,
     status,
     kind: input.kind ?? "post",
     updatedAt: now,

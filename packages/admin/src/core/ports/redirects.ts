@@ -104,6 +104,7 @@ export interface AdminRedirectCreateInput {
 }
 
 export interface AdminRedirectUpdatePatch {
+  readonly expectedVersion?: number;
   readonly matchType?: RedirectMatchType;
   readonly fromPattern?: string;
   readonly toTarget?: string;

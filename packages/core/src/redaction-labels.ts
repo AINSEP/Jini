@@ -1,4 +1,5 @@
-import { CATEGORY, EMPTY_QUOTED_ASSIGNMENT_RE, MASK_AWARE_LABELED_SECRET_RE, CHAINED_LABEL_RE, URL_SECRET_PARAM_RE, isMaskedValue, looksLikeKeySecret } from './redaction-patterns.js';
+import { CATEGORY, EMPTY_QUOTED_ASSIGNMENT_RE, MASK_AWARE_LABELED_SECRET_RE, CHAINED_LABEL_RE, CHAINED_ENDING_RE, URL_SECRET_PARAM_RE, isMaskedValue, looksLikeKeySecret } from './redaction-patterns.js';
+import { isCodeValue, isOrdinaryValue, isPlainTokenName, secretNamePosition, type SecretNamePosition } from './redaction-label-names.js';
 import type { Span, SpanPass } from './redaction-spans.js';
 
 /** Label values (`password=...`): only the value is masked, so the label stays readable
@@ -13,25 +14,23 @@ export function collectLabeledSecrets({ text, add, hints, earlier }: SpanPass & 
   const extentOf = labelValueExtents(text);
   const trimClosers = closerTrimmer(text);
   const regex = new RegExp(MASK_AWARE_LABELED_SECRET_RE.source, MASK_AWARE_LABELED_SECRET_RE.flags);
-  const chained = new RegExp(CHAINED_LABEL_RE.source, CHAINED_LABEL_RE.flags);
+  const chained = chainedLabelTest(text);
   const urlField = new RegExp(URL_SECRET_PARAM_RE.source, 'iy');
   for (let match = regex.exec(text); match; match = regex.exec(text)) {
     if (hints.has(match.index)) continue;
-    // The URL collector owns complete unquoted parameter values, including quote boundaries.
-    // A generic unquoted label would consume the URL's enclosing quote as a secret byte.
-    urlField.lastIndex = Math.max(0, match.index - 1);
-    if (urlField.exec(text)) {
-      regex.lastIndex = urlField.lastIndex;
+    const position = secretNamePosition({ text, index: match.index, open: match[1], close: match[3] });
+    if (!position) {
+      regex.lastIndex = match.index + 1;
       continue;
     }
     const start = match.index + match[0].length - 1;
-    chained.lastIndex = start;
-    if (chained.test(text)) {
-      regex.lastIndex = start;
+    const resume = foreignValueResume({ text, start, name: nameStart(text, match.index, position), urlField, chained });
+    if (resume !== undefined) {
+      regex.lastIndex = resume;
       continue;
     }
     const value = extentOf(start);
-    if (skipLabelValue({ match, text, start, value, covered, trimClosers })) {
+    if (skipLabelValue({ match, position, text, start, value, covered, trimClosers })) {
       regex.lastIndex = start;
       continue;
     }
@@ -40,25 +39,85 @@ export function collectLabeledSecrets({ text, add, hints, earlier }: SpanPass & 
   }
 }
 
-function skipLabelValue({ match, text, start, value, covered, trimClosers }: {
-  match: RegExpExecArray; text: string; start: number; value: LabelValue;
+/** Where the scan resumes when another rule owns the value at `start`; undefined when this label does. */
+function foreignValueResume({ text, start, name, urlField, chained }: {
+  text: string; start: number; name: number; urlField: RegExp; chained: (start: number) => boolean;
+}): number | undefined {
+  // The URL collector owns complete unquoted parameter values, including quote boundaries.
+  // A generic unquoted label would consume the URL's enclosing quote as a secret byte.
+  urlField.lastIndex = Math.max(0, name - 1);
+  if (urlField.exec(text)) return urlField.lastIndex;
+  return chained(start) ? start : undefined;
+}
+
+/** True when the value at `start` is itself a label, so the scan should read it as one. */
+function chainedLabelTest(text: string): (start: number) => boolean {
+  const whole = new RegExp(CHAINED_LABEL_RE.source, CHAINED_LABEL_RE.flags);
+  const ending = new RegExp(CHAINED_ENDING_RE.source, CHAINED_ENDING_RE.flags);
+  return (start) => {
+    whole.lastIndex = start;
+    if (whole.test(text)) return true;
+    ending.lastIndex = start;
+    const prefix = ending.exec(text)?.[1];
+    if (prefix === undefined) return false;
+    return secretNamePosition({ text, index: start + prefix.length }) === 'ending';
+  };
+}
+
+/** Where a longer name begins: URL parameter names may hold dots, and the URL rule reads them whole.
+ * Each walk stops at the previous assignment's separator, so walks never overlap. */
+function nameStart(text: string, index: number, position: SecretNamePosition): number {
+  if (position === 'whole') return index;
+  let start = index;
+  while (start > 0 && /[\w.-]/.test(text.charAt(start - 1))) start--;
+  return start;
+}
+
+function skipLabelValue({ match, position, text, start, value, covered, trimClosers }: {
+  match: RegExpExecArray; position: SecretNamePosition; text: string; start: number; value: LabelValue;
   covered: (start: number, value: LabelValue) => boolean; trimClosers: (end: number) => number;
 }): boolean {
   // Resume inside ordinary keys so nested credential labels remain discoverable.
-  return covered(start, value) || isMaskedValue({ value: text.slice(start, value.end) }) || !shouldMaskLabel({ match, text, start, value, trimClosers });
+  return covered(start, value) || isAlreadyMasked(text, start, value) || !shouldMaskLabel({ match, position, text, start, value, trimClosers });
 }
 
-function shouldMaskLabel({ match, text, start, value, trimClosers }: {
-  match: RegExpExecArray; text: string; start: number; value: LabelValue; trimClosers: (end: number) => number;
+/** A marker, alone or inside an escaped pair of quotes. */
+function isAlreadyMasked(text: string, start: number, { end, open }: LabelValue): boolean {
+  if (isMaskedValue({ value: text.slice(start, end) })) return true;
+  return open > 1 && isMaskedValue({ value: text.slice(start + open, end - open) });
+}
+
+function shouldMaskLabel({ match, position, text, start, value, trimClosers }: {
+  match: RegExpExecArray; position: SecretNamePosition; text: string; start: number; value: LabelValue;
+  trimClosers: (end: number) => number;
 }): boolean {
-  // Generic keys must carry a recognizable credential shape even in inspect/JSON text.
-  if (match[2]?.toLowerCase() !== 'key') return true;
+  const label = match[2] ?? '';
+  const generic = label.toLowerCase() === 'key';
+  if (position === 'whole' && !generic) return true;
   const end = value.closingQuote === -1 ? value.end : value.closingQuote;
-  const from = start + Number(value.quoted);
+  const from = start + value.open;
   const candidate = text.slice(from, Math.max(from, trimClosers(end)));
+  if (position === 'ending' && isOrdinaryEnding({ text, match, start, open: value.open, value: candidate })) return false;
+  // Generic keys must carry a recognizable credential shape even in inspect/JSON text.
+  return !generic || isKeyCredential({ text, match, quoted: value.open > 0, candidate });
+}
+
+function isKeyCredential({ text, match, quoted, candidate }: {
+  text: string; match: RegExpExecArray; quoted: boolean; candidate: string;
+}): boolean {
   // Schema diagnostics can echo a credential as a rejected field name.
   const diagnostic = /\b(?:Unrecognized|Unknown|Missing|Duplicate) $/.test(text.slice(Math.max(0, match.index - 16), match.index));
-  return looksLikeKeySecret(candidate) || (diagnostic && value.quoted && candidate.length >= 20);
+  return looksLikeKeySecret(candidate) || (diagnostic && quoted && candidate.length >= 20);
+}
+
+/** A longer name followed by source code, or by a value such names hold in ordinary text. */
+function isOrdinaryEnding({ text, match, start, open, value }: {
+  text: string; match: RegExpExecArray; start: number; open: number; value: string;
+}): boolean {
+  const label = match[2] ?? '';
+  if (open === 0 && isCodeValue({ text, start })) return true;
+  if (label.toLowerCase() === 'token' && isPlainTokenName({ text, labelEnd: match.index + label.length })) return true;
+  return isOrdinaryValue({ label, value });
 }
 
 /** `trim(end)`: `end` moved back over the `,`, `}` and `]` right before it. Many `key` labels in one
@@ -78,9 +137,10 @@ function closerTrimmer(text: string): (end: number) => number {
 
 /** Preserve quoted diagnostic/JSON values, including the closing quote on truncated echoes. */
 function addLabelValue({ text, add, start, value }: SpanPass & { start: number; value: LabelValue }): void {
-  const quoted = value.quoted ? 1 : 0;
-  const closed = value.closingQuote === value.end - 1;
-  add(start + quoted, value.end - (quoted && closed ? 1 : 0), CATEGORY.labeledSecret, quoted ? (closed ? '' : text[start]) : undefined);
+  const { open, end } = value;
+  const closed = value.closingQuote + open === end;
+  const suffix = closed ? '' : text.slice(start, start + open);
+  add(start + open, end - (closed ? open : 0), CATEGORY.labeledSecret, open > 0 ? suffix : undefined);
 }
 
 /** Index earlier spans once so each label's coverage check takes O(1), including dense headers.
@@ -93,16 +153,17 @@ function coveredLabelFields({ earlier }: { earlier: readonly Span[] }): (start: 
     furthest.set(start, Math.max(furthest.get(start) ?? end, end));
   }
   return (start, value) => {
-    const at = !value.quoted || furthest.has(start) ? start : start + 1;
+    const at = furthest.has(start) ? start : start + value.open;
     return isCoveredField(furthest.get(at), value);
   };
 }
 
-/** Where a label value ends; `closingQuote` is -1 for an unquoted or unclosed value. */
+/** Where a label value ends. `open` is the length of its opening quote (0 when unquoted, 2 for an
+ * escaped `\"` or `\'`); `closingQuote` is where the matching one starts, or -1. */
 interface LabelValue {
   end: number;
   closingQuote: number;
-  quoted: boolean;
+  open: number;
 }
 
 /** True when an earlier span starting at the label value (inside its opening quote, for a quoted
@@ -110,8 +171,8 @@ interface LabelValue {
  * Inside quotes only the closing quote ends the value (`;` and `&` are value text:
  * `password="sk-...;hunter2"` once left `hunter2`); unquoted values also need complete coverage
  * so a provider-prefix rule ending at `;`/`&` cannot leave the rest of a secret visible. */
-function isCoveredField(reach: number | undefined, { end, closingQuote }: LabelValue): boolean {
-  const target = closingQuote === end - 1 ? closingQuote : end;
+function isCoveredField(reach: number | undefined, { end, closingQuote, open }: LabelValue): boolean {
+  const target = closingQuote + open === end ? closingQuote : end;
   return (reach ?? -1) >= target;
 }
 
@@ -121,21 +182,31 @@ function isCoveredField(reach: number | undefined, { end, closingQuote }: LabelV
  * close it) and any text glued after it up to whitespace, `;`, `&` or `,` (`"abc def"hunter2` once
  * left `hunter2`), or to the line end when the quote never closes, so spaces, `;` and `&` inside
  * quotes stay in the value. Structured field delimiters after a closing quote stay readable.
+ * A value opened by `\"` or `\'` (a quoted value echoed inside another string) ends at the same pair.
  * @complexity Amortized O(1) per call; all calls together scan the text once per finder. */
 function labelValueExtents(text: string): (start: number) => LabelValue {
   const runEnd = forwardFinder(text, /\s|[;&](?=$|[\w.-]+\s*[:=])/);
   const gluedEnd = forwardFinder(text, /[\s;&,}\]]/);
   const lineEnd = forwardFinder(text, /[\r\n]/);
-  const closers = new Map([['"', unescapedQuoteFinder(text, /"/)], ["'", unescapedQuoteFinder(text, /'/)]]);
+  const closers = new Map([
+    ['"', unescapedQuoteFinder(text, /"/)], ["'", unescapedQuoteFinder(text, /'/)],
+    ['\\"', forwardFinder(text, /(?<!\\)\\"/)], ["\\'", forwardFinder(text, /(?<!\\)\\'/)],
+  ]);
   return (start) => {
     const whitespace = runEnd(start);
-    const closer = closers.get(text[start] ?? '');
-    if (!closer) return { end: whitespace, closingQuote: -1, quoted: false };
-    const closing = closer(start + 1);
+    const quote = text.slice(start, start + (text[start] === '\\' ? 2 : 1));
+    const closer = closers.get(quote);
+    if (!closer) return { end: whitespace, closingQuote: -1, open: 0 };
+    const open = quote.length;
+    const closing = closer(start + open);
     const line = lineEnd(start);
-    return closing < text.length
-      ? { end: quotedValueEnd({ text, closing, gluedEnd: gluedEnd(closing + 1) }), closingQuote: closing, quoted: true }
-      : { end: line, closingQuote: -1, quoted: true };
+    if (closing >= text.length) return { end: line, closingQuote: -1, open };
+    const after = closing + open;
+    // An escaped pair is usually followed by the outer string's own quote, which stays.
+    const end = open > 1 && /["']/.test(text.charAt(after))
+      ? after
+      : quotedValueEnd({ text, closing: after - 1, gluedEnd: gluedEnd(after) });
+    return { end, closingQuote: closing, open };
   };
 }
 

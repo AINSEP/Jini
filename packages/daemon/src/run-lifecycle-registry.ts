@@ -11,7 +11,7 @@ export interface RunRecord {
   lastFailure?: import('@jini-ai/core/redaction').FailureRecord;
   stderrTail?: string;
   /** The end of the last stderr chunk, while it could still be the start of an exact secret. */
-  heldStderr?: string;
+  heldStderr?: { readonly text: string; readonly secrets: readonly string[] };
   /** The host's exact-secret read bound to this run; absent when the host supplied none. */
   readSecrets?: RunSecretsRead;
   contextRef: string | undefined;

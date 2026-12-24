@@ -17,6 +17,7 @@ export interface DocCommandHost {
   describe?(target: EditorTarget): { route?: string };
   recordInverse?(undo: () => Promise<DocSnapshot>): void;
   recordDraft?(target: EditorTarget, before: LiveDocSnapshot, after: LiveDocSnapshot): void;
+  /** Whether the unsaved text in the open editor is the caller's to save. Without it, save and export save whatever the editor holds. */
   ownsDraft?(target: EditorTarget, snapshot: LiveDocSnapshot): boolean;
   publish(files: readonly OfficeFile[], source: { target: EditorTarget; expectedRevision: number }, signal: AbortSignal): Promise<WireFile[]>;
 }
@@ -111,6 +112,9 @@ export function createDocCommands(host: DocCommandHost) {
     const active = await liveSnapshot(host, snapshot, signal);
     checkRevision(input.revision, snapshot.revision, active?.draft.revision);
     if (!active?.draft.dirty) return snapshot.revision;
+    if (host.ownsDraft && !host.ownsDraft(snapshot.target, active.draft)) {
+      throw new OfficeError('stale-revision', 'The document has unsaved changes. Save them in the editor, then retry.');
+    }
     return saveLive({ ...active, snapshot, signal });
   }
 

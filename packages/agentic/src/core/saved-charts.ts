@@ -10,7 +10,9 @@ export type ChartChange = { kind: 'rename'; title: string } | { kind: 'duplicate
 interface ChartSource { readonly runId?: string; readonly chatId?: string; readonly timeRange?: { from: string; to: string } }
 interface ChartMutation { readonly actorId: string; readonly executionId: string; readonly runId: string }
 interface ChartKey { scope: string; id: string }
-export interface SavedChart {
+type ChartMetadata = { readonly name?: string; readonly description?: string; readonly notes?: string };
+
+export interface SavedChart extends ChartMetadata {
   readonly id: string;
   readonly title: string;
   readonly folderId?: string | null;
@@ -23,11 +25,17 @@ export interface SavedChart {
   readonly trashed: boolean;
 }
 type ChartList = { scope: string; folderId?: string | null; limit?: number; cursor?: string };
+type ChartPage = { items: readonly Omit<SavedChart, 'snapshot'>[]; nextCursor: string | null };
+
 export interface ChartStore {
   /** Validate any opaque folder reference in this scope. The host assigns the first revision. */
   insert(input: { scope: string; chart: Omit<SavedChart, 'revision'>; mutation?: ChartMutation }): Promise<SavedChart>;
   get(input: ChartKey): Promise<SavedChart | null>;
-  list(input: ChartList & { limit: number }): Promise<{ items: readonly Omit<SavedChart, 'snapshot'>[]; nextCursor: string | null }>;
+  list(input: ChartList & { limit: number }): Promise<ChartPage>;
+  /** Match every normalized word across title, name, description and notes before paginating. */
+  search?(input: ChartList & { limit: number; words: readonly string[] }): Promise<ChartPage>;
+  /** Replace the snapshot atomically using the same revision check as change. */
+  replace?(input: ChartKey & { expectedRevision: string; snapshot: VisualizationSnapshot; now: string; mutation?: ChartMutation }): Promise<SavedChart | null>;
   /** Compare revision and apply once. Bind trash/restore to the host's Trash transition;
    * if supported, record reversible actions in the same commit. Null means missing or stale. */
   change(input: ChartKey & {
@@ -86,22 +94,50 @@ function parseSnapshot(raw: unknown, parseChart: (raw: unknown) => ChartSpec): V
   return { kind: 'table', columns, rows };
 }
 
+function optionalText<K extends keyof ChartMetadata>(field: K, value: unknown): Partial<Record<K, string>> {
+  return value === undefined ? {} : { [field]: text(value, field) } as Record<K, string>;
+}
+
+function chartMetadata(input: { name?: unknown; description?: unknown; notes?: unknown }): ChartMetadata {
+  return { ...optionalText('name', input.name), ...optionalText('description', input.description), ...optionalText('notes', input.notes) };
+}
+
+/** Normalize case and punctuation consistently for query terms and stored text. */
+function chartWords(value: string): string[] {
+  return value.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
+}
+
+/** Use in a host ChartStore search to match the requested words across all descriptive fields. */
+export function matchesSavedChartWords(chart: Pick<SavedChart, 'title' | 'name' | 'description' | 'notes'>, words: readonly string[]): boolean {
+  const indexed = new Set(chartWords([chart.title, chart.name, chart.description, chart.notes].join(' ')));
+  return words.every(word => indexed.has(word));
+}
+
 export function createSavedCharts({ store, parseChart, mintId, now }: {
   store: ChartStore; parseChart: (raw: unknown) => ChartSpec; mintId: () => string; now: () => string;
 }) {
   return {
-    save(input: { scope: string; title: string; snapshot: unknown; folderId?: string | null; source?: ChartSource }, mutation?: ChartMutation) {
+    features: { search: store.search !== undefined, replace: store.replace !== undefined },
+    save(input: ChartMetadata & { scope: string; title: string; snapshot: unknown; folderId?: string | null; source?: ChartSource }, mutation?: ChartMutation) {
       const at = now();
       return store.insert({ scope: input.scope, chart: {
         id: mintId(), title: text(input.title, 'chart title'), snapshot: parseSnapshot(input.snapshot, parseChart),
-        ...folder(input.folderId), ...(input.source ? { source: input.source } : {}),
+        ...chartMetadata(input), ...folder(input.folderId), ...(input.source ? { source: input.source } : {}),
         createdAt: at, updatedAt: at, pinned: false, trashed: false,
       }, ...(mutation ? { mutation } : {}) });
     },
-    list(input: ChartList) {
+    list({ query, ...input }: ChartList & { query?: string }) {
       const limit = input.limit ?? 25;
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) return invalid('Chart limit must be 1–100.');
-      return store.list({ ...input, limit });
+      if (query === undefined) return store.list({ ...input, limit });
+      const words = chartWords(text(query, 'query'));
+      if (words.length === 0) return invalid('Enter at least one search word.');
+      if (!store.search) return invalid('This chart store does not support search.');
+      return store.search({ ...input, limit, words });
+    },
+    replace({ snapshot, ...input }: ChartKey & { expectedRevision: string; snapshot: unknown }, mutation?: ChartMutation) {
+      if (!store.replace) return invalid('This chart store does not support replacing data.');
+      return store.replace({ ...input, snapshot: parseSnapshot(snapshot, parseChart), now: now(), ...(mutation ? { mutation } : {}) });
     },
     get(input: ChartKey) { return store.get(input); },
     async open(input: ChartKey) {
@@ -198,7 +234,7 @@ const chartDiscovery = {
     id: 'chart.save', title: 'Save a new visual', purpose: 'Save a chart or data table to open again later.',
     use: 'You want to keep a visual and its underlying data in the saved library.',
     avoid: 'You want to show a visual now without saving it. Use the conversation display tool.',
-    args: 'Pass title and snapshot. For kind=chart, include spec. For kind=table, include columns and rows. Optionally pass folderId or null for the top level.',
+    args: 'Pass title and snapshot. Optionally include name, description, and notes. For kind=chart, include spec. For kind=table, include columns and rows. Optionally pass folderId or null for the top level.',
     returns: 'The saved item, including the new id and revision.',
     effects: 'Creates a saved chart or table.',
     failure: 'ToolInputError for malformed input, invalid title or folderId, invalid chart or table, or snapshot exceeding the size or depth limit. The store may refuse the insert.',
@@ -239,11 +275,25 @@ function chartDescription(entry: ChartDiscovery): string {
   ].join('\n');
 }
 
-export function createSavedChartToolRegistrations({ charts, policy }: { charts: ReturnType<typeof createSavedCharts>; policy: ToolPolicy }): ToolRegistration[] {
+type SavedChartService = ReturnType<typeof createSavedCharts>;
+type ChartToolService = Omit<SavedChartService, 'features' | 'replace'> & {
+  features?: Partial<SavedChartService['features']>;
+  replace?: SavedChartService['replace'];
+};
+
+export function createSavedChartToolRegistrations({ charts, policy }: { charts: ChartToolService; policy: ToolPolicy }): ToolRegistration[] {
   const str = (description: string) => arg.string({ description }, { minLength: 1 });
   const id = str('ID of the saved chart or table.');
   const title = str('Title of the chart or table.');
   const folderId = { description: 'Saved folder id, or null for the top level.', anyOf: [str('Saved folder id.'), { type: 'null' }] };
+  const metadata = { name: str('A separate name for the saved item.'), description: str('Description of the saved item.'), notes: str('Notes about the saved item.') };
+  const searchProperties = charts.features?.search
+    ? { query: str('Search by words across title, name, description and notes.') } : {};
+  const changeKinds = ['rename', 'duplicate', 'pin', 'trash', 'restore'];
+  const canReplace = charts.features?.replace === true && typeof charts.replace === 'function';
+  const replacementProperties = canReplace
+    ? { snapshot: { type: 'object', description: 'The replacement snapshot when change.kind is replace.' } } : {};
+  if (canReplace) changeKinds.push('replace');
   const useChartId = 'Use the ID of a chart or table returned by chart.list.';
   const make = (entry: ChartDiscovery, readOnly: boolean, properties: Record<string, unknown>, required: string[],
     example: { inputExample: Readonly<Record<string, JsonValue>>; usageNotes?: string },
@@ -262,9 +312,9 @@ export function createSavedChartToolRegistrations({ charts, policy }: { charts: 
   });
   return [
     make(chartDiscovery.list, true,
-      { folderId, cursor: str('Cursor returned by the previous list page.'),
+      { folderId, ...searchProperties, cursor: str('Cursor returned by the previous list page.'),
         limit: arg.number({ description: 'Maximum number of saved items to return.' }, { integer: true, minimum: 1, maximum: 100 }) }, [], { inputExample: { limit: 20 } }, (args, scope) => charts.list({
-        scope, ...folder(args.folderId), ...(typeof args.cursor === 'string' ? { cursor: args.cursor } : {}),
+        scope, ...folder(args.folderId), ...(args.query === undefined ? {} : { query: text(args.query, 'query') }), ...(typeof args.cursor === 'string' ? { cursor: args.cursor } : {}),
         ...(typeof args.limit === 'number' ? { limit: args.limit } : {}),
       })),
     make(chartDiscovery.get, true,
@@ -281,27 +331,31 @@ export function createSavedChartToolRegistrations({ charts, policy }: { charts: 
         return invalid('Choose record or display for the saved chart view.');
       }),
     make(chartDiscovery.save, false,
-      { title, folderId, snapshot: { type: 'object', description: 'The chart or table data to save.', properties: {
+      { title, folderId, ...metadata, snapshot: { type: 'object', description: 'The chart or table data to save.', properties: {
         kind: { enum: ['chart', 'table'], description: 'Whether to store a chart or a table.' },
-        spec: { type: 'object', description: 'The complete chart configuration and data.' },
+        spec: { type: 'object', description: 'The chart configuration and data. Optional columns describe each key’s date, currency, percent, or number meaning and whether missing values are gaps or zero.' },
         columns: { type: 'array', description: 'Column keys and labels for a table.' },
         rows: { type: 'array', description: 'Table rows keyed by column.' },
       }, required: ['kind'] } }, ['title', 'snapshot'], { inputExample: { title: 'Example totals', snapshot: {
         kind: 'table', columns: [{ key: 'count', label: 'Count' }], rows: [{ count: 3 }],
       } } }, (args, scope, mutation) => charts.save({
-        scope, title: text(args.title, 'title'), ...folder(args.folderId), snapshot: args.snapshot, source: { runId: mutation.runId },
+        scope, title: text(args.title, 'title'), ...folder(args.folderId), ...chartMetadata(args), snapshot: args.snapshot, source: { runId: mutation.runId },
       }, mutation)),
     make(chartDiscovery.change, false,
       { id, expectedRevision: str('Current revision from the saved chart record.'),
         change: { type: 'object', description: 'The action to apply to the saved item.', required: ['kind'], properties: {
-        kind: { enum: ['rename', 'duplicate', 'pin', 'trash', 'restore'],
-          description: 'Rename gives a new title, duplicate copies the chart, pin changes its pinned state, trash hides it, and restore brings it back.' },
-        title, pinned: arg.boolean({ description: 'Whether to pin the saved item when kind is pin.' }),
+        kind: { enum: changeKinds },
+        title, ...replacementProperties, pinned: arg.boolean({ description: 'Whether to pin the saved item when kind is pin.' }),
       }, additionalProperties: false } }, ['id', 'expectedRevision', 'change'], {
         inputExample: { id: 'example-chart', expectedRevision: 'example-revision', change: { kind: 'rename', title: 'Example totals' } },
         usageNotes: 'Use the chart ID and current revision returned by chart.get.',
-      }, (args, scope, mutation) => charts.change({
-        scope, id: text(args.id, 'id'), expectedRevision: text(args.expectedRevision, 'expectedRevision'), change: parseChange(args.change),
-      }, mutation)),
+      }, (args, scope, mutation) => {
+        const key = { scope, id: text(args.id, 'id'), expectedRevision: text(args.expectedRevision, 'expectedRevision') };
+        const change = fields(args.change);
+        if (change.kind !== 'replace') return charts.change({ ...key, change: parseChange(change) }, mutation);
+        // Direct registry callers can bypass the schema's capability check.
+        if (!canReplace || !charts.replace) return invalid('This chart store does not support replacing data.');
+        return charts.replace({ ...key, snapshot: change.snapshot }, mutation);
+      }),
   ];
 }

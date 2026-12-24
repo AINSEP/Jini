@@ -5,27 +5,27 @@ import { createMenusDictionary } from "../create-menus-dictionary.js";
 // overlay merged in): the split must not drop or add a key in any locale. Mutation: drop one slice from the
 // factory's `overlays` (or its `base`) and both the per-locale counts and that slice's sentinel go red.
 const EXPECTED_KEYS_PER_LOCALE: Record<string, number> = {
-  es: 62,
-  id: 57,
-  de: 57,
-  "zh-CN": 57,
-  "zh-TW": 57,
-  "pt-BR": 57,
-  ru: 57,
-  fa: 57,
-  ar: 57,
-  ja: 57,
-  ko: 57,
-  pl: 57,
-  hu: 57,
-  fr: 57,
-  uk: 57,
-  tr: 57,
-  th: 57,
-  it: 57,
-  hi: 62,
-  ur: 62,
-  bn: 62,
+  es: 65,
+  id: 60,
+  de: 60,
+  "zh-CN": 60,
+  "zh-TW": 60,
+  "pt-BR": 60,
+  ru: 60,
+  fa: 60,
+  ar: 60,
+  ja: 60,
+  ko: 60,
+  pl: 60,
+  hu: 60,
+  fr: 60,
+  uk: 60,
+  tr: 60,
+  th: 60,
+  it: 60,
+  hi: 65,
+  ur: 65,
+  bn: 65,
 };
 
 // One `es` entry per slice, so a slice that goes missing is named by the failing row.
@@ -64,6 +64,6 @@ describe("createMenusDictionary", () => {
     });
     expect(dictionary.es?.["Content"]).toBe("Texto del producto");
     expect(dictionary.es?.["Zzz product"]).toBe("Producto");
-    expect(Object.keys(dictionary.es ?? {})).toHaveLength(62 + 1);
+    expect(Object.keys(dictionary.es ?? {})).toHaveLength(65 + 1);
   });
 });

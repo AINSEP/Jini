@@ -31,3 +31,11 @@ describe('generic error codes', () => {
     expect(GENERIC_ERROR_CODES).toContain('NOT_FOUND');
   });
 });
+
+it.each([
+  { error: 'Unavailable', errorId: 'incident' },
+  { error: { message: 'Unavailable', errorId: 'incident' } },
+  { error: { message: 'Unavailable', details: { errorId: 'incident' } } },
+])('preserves the incident reference in %j', body => {
+  expect(decodeApiError({ body })).toMatchObject({ message: 'Unavailable', errorId: 'incident' });
+});

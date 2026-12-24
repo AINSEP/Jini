@@ -5,7 +5,7 @@ import {
   type VaultRepoPort,
 } from '@jini-ai/core/contracts/vault';
 import type { KeyAttachments, SiteGrantedVault } from '@jini-ai/core/contracts/site/project-key-attachments';
-export type AttachedVaultFailure = { kind: "list" } | { kind: "find" | "label"; error: unknown };
+export type AttachedVaultFailure = { kind: "list" | "find" | "label"; error: unknown };
 
 function createGrantedVaultFind({ vault, siteId, attachments, policy }: Parameters<typeof attachedOnlyVault>[0]): VaultRepoPort['find'] {
   return async (input, options) => {
@@ -14,7 +14,8 @@ function createGrantedVaultFind({ vault, siteId, attachments, policy }: Paramete
       return await vault.find(input, options);
     } catch (error) {
       policy.report({ kind: "find", error });
-      return null;
+      // A failed grant or vault read says nothing about whether the key is attached.
+      throw new Error("Could not read the attached key.", { cause: error });
     }
   };
 }
@@ -32,8 +33,8 @@ export function attachedOnlyVault({ vault, siteId, attachments, policy }: {
   const find: VaultRepoPort['find'] = createGrantedVaultFind({ vault, siteId, attachments, policy });
   async function granted({ workspaceId }: { workspaceId: string }): Promise<VaultRecord[]> {
     const rows: VaultRecord[] = [];
-    for (const id of await attachments.keysFor({ siteId }).catch(() => {
-      policy.report({ kind: "list" });
+    for (const id of await attachments.keysFor({ siteId }).catch((error: unknown) => {
+      policy.report({ kind: "list", error });
       return [];
     })) {
       const row = await find({ workspaceId, id });
@@ -50,13 +51,14 @@ export function attachedOnlyVault({ vault, siteId, attachments, policy }: {
   return {
     find, list,
     ...(keyForLabel ? { findByLabel: async (input: { workspaceId: string; label: string }) => {
+      let id: string | null;
       try {
-        const id = await keyForLabel({ siteId, label: input.label });
-        return id ? await find({ workspaceId: input.workspaceId, id }) : null;
+        id = await keyForLabel({ siteId, label: input.label });
       } catch (error) {
         policy.report({ kind: "label", error });
-        return null;
+        throw new Error("Could not read the attached key.", { cause: error });
       }
+      return id ? find({ workspaceId: input.workspaceId, id }) : null;
     } } : {}),
     findOne: async input => (await granted(input)).find(row => row.kind === input.kind
       && (input.ownerKey === undefined || row.ownerKey === input.ownerKey)

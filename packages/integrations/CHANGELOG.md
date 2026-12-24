@@ -1,3 +1,21 @@
+## 0.7.49
+
+- Report attached key read failures separately from missing grants, and retain safe credential storage errors and their causes.
+
+## 0.7.48
+
+- Saving a publish key again for another host it serves now updates the saved key instead of adding a second one, and a shared key seen through a read-only view no longer reports a failure after it has saved. Importing a site whose title ends in a period or space works. Switching deployment tabs asks before dropping an unsaved Dockerfile draft. The database copy card names each left-out reason with its own row count and shows the time zone. A form delivery whose shared connection is no longer permitted now says authorization is required and is not retried.
+
+- A late 401 from a call still using an old token no longer erases the token stored by a later reconnect. `reportAuthFailure` takes an optional `failedAccessToken`; hosts should pass the token the refused call used.
+
+- `sendTextNotification` takes `allowAnyHttps` to post `{ text }` to any other public https webhook. It then needs a `fetch` that refuses private addresses; build one with `guardedFetch` from `@jini-ai/platform/http/guarded` (see the webhooks README). Failures are `TextNotificationError` with a `code`.
+
+- - A failed pause or delete on the webhooks tab now shows above the list instead of replacing the whole tab.
+  - The delivery log no longer says it lists every attempt; it shows the most recent ones.
+  - A Media widget item with no caption of its own now renders the library caption, as the editor's placeholder shows.
+
+- The credential write-files tool now tells the caller why a write could not be prepared (no provider for the address, missing branch, provider error). Before, those failures were plain errors, which reach the caller as a redacted internal error.
+
 ## 0.7.47
 
 - OpenAI image dispatch takes two optional host limits: `imageAssetOrigins` restricts where returned image URLs may be downloaded from, and `requireKnownImageBytes` rejects bytes that are not PNG, JPEG or WebP. JPEG and WebP results are now saved with their own extension instead of `.png`.

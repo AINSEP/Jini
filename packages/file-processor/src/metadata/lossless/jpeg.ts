@@ -1,0 +1,105 @@
+import { isExif, malformed, orientationOnly } from './exif.js';
+
+const APP0 = 0xe0;
+const APP1 = 0xe1;
+const APP2 = 0xe2;
+const APP14 = 0xee;
+const APP15 = 0xef;
+const EOI = 0xd9;
+const SOS = 0xda;
+const COMMENT = 0xfe;
+/** JFIF up to and including the thumbnail's width and height. */
+const JFIF_HEADER = 14;
+const ADOBE_LENGTH = 12;
+
+function markerAt(bytes: Buffer, start: number): { marker: number; after: number } {
+  if (bytes[start] !== 0xff) return malformed();
+  let offset = start + 1;
+  while (bytes[offset] === 0xff) offset++;
+  const marker = bytes[offset];
+  if (!marker) return malformed();
+  return { marker, after: offset + 1 };
+}
+
+/** Skip entropy-coded bytes, respecting stuffed 0xff values and restart markers. */
+function scanEnd(bytes: Buffer, start: number): number {
+  let offset = start;
+  for (;;) {
+    const at = bytes.indexOf(0xff, offset);
+    if (at === -1) return malformed();
+    let after = at + 1;
+    while (bytes[after] === 0xff) after++;
+    const code = bytes[after];
+    if (code === undefined) return malformed();
+    if (code !== 0 && (code < 0xd0 || code > 0xd7)) return at;
+    offset = after + 1;
+  }
+}
+
+function jpegOrientation(data: Buffer): Buffer | undefined {
+  const orientation = orientationOnly(data);
+  if (!orientation) return undefined;
+  const marker = Buffer.from([0xff, APP1, 0, 0]);
+  marker.writeUInt16BE(orientation.length + 2, 2);
+  return Buffer.concat([marker, orientation]);
+}
+
+function keepSegment(marker: number, data: Buffer): boolean {
+  if (marker === COMMENT) return false;
+  if (marker === APP0) return data.toString('latin1', 0, 5) === 'JFIF\0';
+  if (marker === APP2) return data.toString('latin1', 0, 12) === 'ICC_PROFILE\0';
+  if (marker === APP14) return data.toString('latin1', 0, 5) === 'Adobe';
+  return marker < APP0 || marker > APP15;
+}
+
+/** A thumbnail is a second copy of the picture, maybe from before a crop, so only the header stays. */
+function jfifSegment(data: Buffer, segment: Buffer): Buffer {
+  if (data.length !== JFIF_HEADER + 3 * data[12]! * data[13]!) return malformed();
+  if (data.length === JFIF_HEADER) return segment;
+  return Buffer.concat([Buffer.from([0xff, APP0, 0, JFIF_HEADER + 2]), data.subarray(0, 12), Buffer.alloc(2)]);
+}
+
+function segmentEnd(bytes: Buffer, marker: number, after: number): number {
+  if (after + 2 > bytes.length || (marker >= 0xd0 && marker <= 0xd8) || marker === 1) return malformed();
+  const length = bytes.readUInt16BE(after);
+  if (length < 2 || after + length > bytes.length) return malformed();
+  return after + length;
+}
+
+function jpegSegment(bytes: Buffer, start: number) {
+  const { marker, after } = markerAt(bytes, start);
+  if (marker === EOI) return { marker, data: Buffer.alloc(0), end: after };
+  const end = segmentEnd(bytes, marker, after);
+  const data = bytes.subarray(after + 2, end);
+  return { marker, data, end: marker === SOS ? scanEnd(bytes, end) : end };
+}
+
+function jpegOutputSegment(marker: number, data: Buffer, buffer: Buffer, seen: { exif: boolean }): Buffer | undefined {
+  if (marker === APP1 && isExif(data)) {
+    if (seen.exif) return malformed();
+    seen.exif = true;
+    return jpegOrientation(data);
+  }
+  if (!keepSegment(marker, data)) return undefined;
+  if (marker === APP0) return jfifSegment(data, buffer);
+  if (marker === APP14 && data.length !== ADOBE_LENGTH) return malformed();
+  return buffer;
+}
+
+export function stripJpeg(bytes: Buffer): Buffer {
+  const chunks = [bytes.subarray(0, 2)];
+  const seen = { exif: false };
+  let scanned = false;
+  for (let start = 2; start < bytes.length;) {
+    const { marker, data, end } = jpegSegment(bytes, start);
+    if (marker === EOI) {
+      if (!scanned || end !== bytes.length) return malformed();
+      return Buffer.concat([...chunks, bytes.subarray(start)]);
+    }
+    if (marker === SOS) scanned = true;
+    const segment = jpegOutputSegment(marker, data, bytes.subarray(start, end), seen);
+    if (segment) chunks.push(segment);
+    start = end;
+  }
+  return malformed();
+}

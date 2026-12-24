@@ -94,7 +94,7 @@
   
   border: 1px solid color-mix(in oklab, var(--jini-accent) 45%, var(--jini-border-strong));
   border-radius: var(--jini-radius-sm); padding: 0.55rem 0.7rem; min-height: 37px;
-  font-family: var(--jini-font-ui); font-size: var(--jini-font-size-sm); font-weight: 400; letter-spacing: normal;
+  font-family: var(--jini-font-ui); font-size: var(--jini-font-size-sm); font-weight: var(--jini-font-weight-normal, 400); letter-spacing: normal;
   cursor: pointer; text-align: left;
   transition: border-color 0.14s, box-shadow 0.14s;
 }
@@ -111,7 +111,7 @@
 .jini-ui-select-trigger-chevron {
   width: 14px; height: 14px; flex-shrink: 0;
   /* The SVG describes the shape; the control supplies the color outside the isolated image. */
-  background-color: currentColor;
+  background-color: var(--jini-ui-control-chevron-color, currentColor);
   mask: var(--jini-control-chevron-image) center / 14px no-repeat;
 }
 
@@ -140,13 +140,13 @@
 
 .jini-ui-select-option.is-selected {
   background: color-mix(in oklab, var(--jini-accent) 14%, var(--jini-bg-elevated));
-  color: var(--jini-accent);
+  color: var(--jini-accent-text);
   font-weight: 500;
 }
 .jini-ui-select-option.is-selected.is-highlighted {
   background: color-mix(in oklab, var(--jini-accent) 22%, var(--jini-bg-elevated));
 }
-.jini-ui-select-option-check { flex-shrink: 0; width: 16px; height: 16px; color: var(--jini-accent); }
+.jini-ui-select-option-check { flex-shrink: 0; width: 16px; height: 16px; color: var(--jini-accent-text); }
 
 .jini-ui-see-more {
   display: block;
@@ -175,7 +175,7 @@
   background: none;
   border: none;
   border-radius: 0;
-  color: var(--jini-accent);
+  color: var(--jini-accent-text);
   font-family: inherit;
   font-size: var(--jini-font-size-sm);
   font-weight: 500;
@@ -203,7 +203,7 @@
   width: 1.1rem; height: 1.1rem; border-radius: 50%; color: var(--jini-text-muted);
   font-size: 0.95rem; line-height: 1; cursor: pointer;
 }
-.jini-ui-info-tip:hover .jini-ui-info-tip-icon, .jini-ui-info-tip:focus-within .jini-ui-info-tip-icon { color: var(--jini-accent); }
+.jini-ui-info-tip:hover .jini-ui-info-tip-icon, .jini-ui-info-tip:focus-within .jini-ui-info-tip-icon { color: var(--jini-accent-text); }
 .jini-ui-info-tip-icon:focus-visible { outline: 2px solid var(--jini-accent); outline-offset: 2px; border-radius: 50%; }
 .jini-ui-info-tip-bubble {
   position: fixed; transform: translate(-50%, calc(-100% - 8px));
@@ -268,15 +268,15 @@
   color: var(--jini-text-muted); cursor: pointer; transition: color 0.14s, border-color 0.14s; flex-shrink: 0;
 }
 .jini-ui-tab-bar-item:hover { background: none; color: var(--jini-text); opacity: 1; }
-.jini-ui-tab-bar-item[aria-selected="true"] { color: var(--jini-accent); border-bottom-color: var(--jini-accent); }
+.jini-ui-tab-bar-item[aria-selected="true"] { color: var(--jini-accent-text); border-bottom-color: var(--jini-accent); }
 .jini-ui-tab-bar-count { margin-left: 0.4rem; font-size: var(--jini-font-size-2xs); color: var(--jini-text-muted); font-variant-numeric: tabular-nums; }
-.jini-ui-tab-bar-item[aria-selected="true"] .jini-ui-tab-bar-count { color: var(--jini-accent); opacity: 0.75; }
+.jini-ui-tab-bar-item[aria-selected="true"] .jini-ui-tab-bar-count { color: var(--jini-accent-text); opacity: 0.75; }
 
 .jini-tab-bar-tag {
   margin-left: 0.4rem; font-size: 9px; font-weight: 500; letter-spacing: 0.05em; text-transform: uppercase;
   color: var(--jini-text-muted); border: 1px solid var(--jini-border); padding: 1px 5px; border-radius: 5px;
 }
-.jini-ui-tab-bar-item[aria-selected="true"] .jini-tab-bar-tag { color: var(--jini-accent); opacity: 0.75; }
+.jini-ui-tab-bar-item[aria-selected="true"] .jini-tab-bar-tag { color: var(--jini-accent-text); opacity: 0.75; }
 
 .jini-tab-bar-dot { width: 0.4rem; height: 0.4rem; border-radius: 50%; background: var(--jini-success); margin-right: 0.4rem; flex-shrink: 0; }
 
@@ -289,13 +289,18 @@
 .jini-ui-tab-bar .visually-hidden { position: absolute; top: 0; left: 0; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 
 .jini-coming-soon-panel .settings-ui-inert-note {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: .35rem .6rem;
   margin: 0 0 12px; padding: 10px 14px; font-size: 12px; line-height: 1.5;
   color: var(--jini-text-muted); background: var(--jini-bg-subtle);
   border: 1px dashed var(--jini-border); border-radius: var(--jini-radius-sm);
 }
+.jini-coming-soon-badge {
+  border: 1px solid var(--jini-border-strong); border-radius: var(--jini-radius-pill);
+  padding: .1rem .55rem; color: var(--jini-text); background: var(--jini-bg-elevated);
+}
 .jini-coming-soon-panel .settings-ui-inert-control { opacity: 0.55; }
 
-.jini-ui-select-search { box-sizing: border-box; padding: .5rem .7rem; background: var(--jini-field-bg, var(--jini-bg-elevated)); color: var(--jini-text); border: 1px solid var(--jini-border); border-radius: var(--jini-radius-sm); font: inherit; }
+.jini-ui-select-search { box-sizing: border-box; padding: .5rem .7rem; background: var(--jini-ui-field-bg, var(--jini-bg-elevated)); color: var(--jini-text); border: 1px solid var(--jini-border); border-radius: var(--jini-radius-sm); font: inherit; }
 .jini-ui-tab-bar-item:focus-visible { outline: 2px solid var(--jini-accent); outline-offset: 2px; }
 .jini-coming-soon-notice-kicker { color: var(--jini-text-muted); font-size: .75rem; }
 .jini-coming-soon-notice h1 { margin: 0 0 .4rem; }
@@ -307,3 +312,10 @@
 
 /* A date in a list table stays on one line. */
 .list-table td.date-cell { white-space: nowrap; }
+
+/* Editor labels pair compact fields with accessible names. Keep the keyboard outline visible
+   even when an editor uses an underline or no border for its resting state. */
+.jini-admin-content :is(.a11y-label-wrap, .jini-a11y-label-wrap, .jini-menu-page-link-label) > :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--jini-accent, Highlight);
+  outline-offset: 2px;
+}

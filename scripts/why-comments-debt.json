@@ -3020,6 +3020,210 @@
     {
       "id": "4a431c568e59",
       "reason": "Moved and reworded: the run caller local is now CALLER_LOCAL in packages/daemon/src/http/auth-gate.ts, which carries its own why-comment."
+    },
+    {
+      "id": "5b1dcd0cd062",
+      "reason": "Reworded in place: the list-view hooks are no longer opaque, because KitConversationListHooks now matches the switcher's real type. The comment on the same field keeps that they are forwarded untouched, never called by the admin kit, and that absent means the host component's defaults."
+    },
+    {
+      "id": "3e198123d58e",
+      "reason": "Reworded in place: KitConversationListHooks is a real type now, so calling it opaque would be false. The comment above the type states the current contract."
+    },
+    {
+      "id": "5b93ebcfe7ab",
+      "reason": "Rewritten in place: the HTML textarea now reads the authored source, so the write-through and tab-transition details no longer apply. The current comment keeps the reason the formatted value stays separate (switching views must not dirty the page)."
+    },
+    {
+      "id": "db69a3df3f53",
+      "reason": "Obsolete: the textarea now shows the authored source instead of the pretty-printed copy, so there is no formatted baseline for an edit to replace."
+    },
+    {
+      "id": "51cf541e26d0",
+      "reason": "Rewritten in place: a first install is now switched on, so 'switched off on a fresh install' would be false."
+    },
+    {
+      "id": "96be37a75acc",
+      "reason": "Obsolete: permanent uninstall now exists with its own confirmation and host port, so the claim that no uninstall route exists would be false. The current header states what each variant does."
+    },
+    {
+      "id": "aadf5dec1cb8",
+      "reason": "Rewritten in place: the uninstall control is no longer disabled and the note is optional; the current comment keeps why the note is stated once at section level."
+    },
+    {
+      "id": "4de1a8462057",
+      "reason": "Rewritten in place: a first install is now switched on, so 'always off' would be false."
+    },
+    {
+      "id": "cb45fde7673c",
+      "reason": "Rewritten in place: only the statement that an install always stays off changed; a first install is now switched on."
+    },
+    {
+      "id": "9b6c0bece9af",
+      "reason": "Obsolete: pending rows are now a set, and rowSavingId is only the latest of them, so 'one row action at a time overall' would be false."
+    },
+    {
+      "id": "8be220a712b1",
+      "reason": "Obsolete tradeoff: the single in-flight field was replaced by the set of pending row ids that this comment proposed."
+    },
+    {
+      "id": "caf8b3314069",
+      "reason": "Rewritten in place: each request now releases only its own id from the pending set; the current comment keeps the reason other rows stay disabled."
+    },
+    {
+      "id": "bae885735ebe",
+      "reason": "Rewritten in place: a host can now handle a failed background read through onReadFailed; the current comment says the check stays silent otherwise."
+    },
+    {
+      "id": "08466b640cc3",
+      "reason": "Obsolete: adjacent-month days now show a bare number by design, with the month in the title and in the button's label."
+    },
+    {
+      "id": "22f2af234dde",
+      "reason": "Obsolete: the frame loop no longer calls emitEnd. It records the early end and emits once after the loop, so the reachability argument has nothing to prove."
+    },
+    {
+      "id": "39091f1360fa",
+      "reason": "Obsolete: the frame loop no longer calls emitEnd. It records the early end and emits once after the loop, so the reachability argument has nothing to prove."
+    },
+    {
+      "id": "75c8c56054c2",
+      "reason": "Rewritten in place when the loop moved to readOpenAiFrames: the same argument is kept, updated for return instead of break."
+    },
+    {
+      "id": "bf7b7ce7b6de",
+      "reason": "Obsolete: artifacts are now stripped inside the ordered blocks, so the flat fallback this comment explained is gone."
+    },
+    {
+      "id": "899ce10d2e07",
+      "reason": "Obsolete: the function now reads the create input and refuses supplied HTML, so 'takes no input' would be false. The current comment states the contract."
+    },
+    {
+      "id": "8fb73a35efa9",
+      "reason": "Rewritten in place: the check now compares hosts across schemes and ports. The current header keeps the normalizer reason, the caller's order, and the read and write timing."
+    },
+    {
+      "id": "28ede4cf01bd",
+      "reason": "Rewritten in place: the first policy is now retried on the next request, so 'one read per minute, including a retry' would be false."
+    },
+    {
+      "id": "0de6c12a3e5a",
+      "reason": "Rewritten in place: a retired runtime is now sent when the host gives a reason, so 'never advertise them' would be false."
+    },
+    {
+      "id": "18007e17d51a",
+      "reason": "Rewritten in place: the per-locale key counts changed, and the current comment describes the current counts."
+    },
+    {
+      "id": "d0b8ba9e219b",
+      "reason": "Rewritten in place: the fixture now merges the row the adapter returns, so \"only changes supplied fields\" would be false."
+    },
+    {
+      "id": "4d8d39e6a31e",
+      "reason": "Rewritten in place: the version guard now covers every save, not only caption edits."
+    },
+    {
+      "id": "d1ddb9e4d926",
+      "reason": "Rewritten in place: the field checks moved into readServerRefusal; the current comment keeps the plain-words and redaction reasons."
+    },
+    {
+      "id": "b9b24e4a43cf",
+      "reason": "Moved and reworded: the shared calendar store reads the event first, and its comment says one that cannot be decoded is never mutated."
+    },
+    {
+      "id": "80ae2a9fcbee",
+      "reason": "Moved and reworded: the shared calendar store comment says the new revision is the restore token, so it cannot restore a later deletion."
+    },
+    {
+      "id": "7fce874713fd",
+      "reason": "Rewritten in place: the test now fails the rename itself instead of freezing the workspace root."
+    },
+    {
+      "id": "2462c5790b7d",
+      "reason": "Rewritten in place: the scan became readInstalledIdentities, whose comment keeps the metadata and identity-lock reasons."
+    },
+    {
+      "id": "3373ace8a896",
+      "reason": "Obsolete: the tree is now frozen after the identity is recorded, so the path is not yet read-only at that line."
+    },
+    {
+      "id": "1ac4fc6f966c",
+      "reason": "Rewritten in place: the header now describes the current meaning of a message origin."
+    },
+    {
+      "id": "3d33a1c88d91",
+      "reason": "Rewritten in place: the current comment covers the same restored-queue rule with the current storage behaviour."
+    },
+    {
+      "id": "2be36f69ab05",
+      "reason": "Rewritten in place: the list of properties that may be undefined gained queueMemory."
+    },
+    {
+      "id": "7809ee7cf029",
+      "reason": "Rewritten in place: the current comment describes the same typed-input rule in more detail."
+    },
+    {
+      "id": "ad80613c52c0",
+      "reason": "Rewritten in place: the revision ledger now records an actor kind, so \"has no kind column\" would be false."
+    },
+    {
+      "id": "94c5e2abd6f9",
+      "reason": "Rewritten in place: the current comment covers the saved identity with the current header behaviour."
+    },
+    {
+      "id": "3ae02d68a6b8",
+      "reason": "Rewritten in place: the conflict message now goes through an optional translator, so \"not run through t()\" would be false."
+    },
+    {
+      "id": "67e2aa1833ce",
+      "reason": "Rewritten in place: the key selection is now shared with the reset itself, and the current comment says so."
+    },
+    {
+      "id": "0b84aee8b9d7",
+      "reason": "Rewritten in place: the boundary now accepts an actor kind, so \"never supplies actorKind\" would be false."
+    },
+    {
+      "id": "ac3385408a8c",
+      "reason": "Rewritten in place: the quoted flag became the length of the opening quote, which the current comment explains."
+    },
+    {
+      "id": "e2efe08c29a0",
+      "reason": "Rewritten in place: the current comment describes the current unfinished-prefix rule."
+    },
+    {
+      "id": "049c4c7e4947",
+      "reason": "Rewritten in place: targets are now checked against the tools visible to the read, not only against the run."
+    },
+    {
+      "id": "719c09a087ca",
+      "reason": "Rewritten in place: the current comment keeps the startup-batch reason with the current options."
+    },
+    {
+      "id": "34300bcfbebf",
+      "reason": "Obsolete in part: the credential reuse action now exists, so the plan for building it was removed; the row and accordion reasons are still there."
+    },
+    {
+      "id": "0bc85b77bd8f",
+      "reason": "Rewritten in place: keys past the cap are now kept without details, so \"new keys stop at the cap\" would be false."
+    },
+    {
+      "id": "ce0cd0ccab77",
+      "reason": "Rewritten in place: space use now includes one key per unique drop; the offline and precedence rules are still stated."
+    },
+    {
+      "id": "e3584649b2f7",
+      "reason": "Rewritten in place: with no one to answer, the call now waits until the approval time limit instead of being refused at once."
+    },
+    {
+      "id": "c633683bbf7e",
+      "reason": "Rewritten in place: callers can now ask to keep web and mail links; the current comment says output holds nothing external without that."
+    },
+    {
+      "id": "009ac953fda0",
+      "reason": "Rewritten in place: a column may now declare how to draw missing data, so a missing share is no longer always refused."
+    },
+    {
+      "id": "14af336bcfbd",
+      "reason": "Rewritten in place: a pie may now omit a blank share when its column has an explicit policy."
     }
   ]
 }
