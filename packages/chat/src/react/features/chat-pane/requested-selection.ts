@@ -15,8 +15,9 @@ export function paneSelectionFor({ agents, requested, agentsLoading }: {
   return kept ? requested : resolveChatPaneSelection({ agents, requested });
 }
 
-/** A user's pick. While the picked agent's catalog is pending, its provisional rows fill nothing in, so a
- * model nobody chose is never stored as the user's own. */
+/** A user's pick. While the picked agent's catalog is pending, nothing is filled in from its provisional
+ * rows, so picking the agent alone stores no model. A pick that names a model is kept as sent, including
+ * an effort pick, which names the model then shown: the user chose that effort for that model. */
 export function pickedSelection({ agents, requested }: {
   agents: readonly ChatPaneAgent[]; requested: ChatPaneAgentSelection;
 }): ChatPaneAgentSelection {

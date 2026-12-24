@@ -50,7 +50,8 @@ describe('resolved turn readiness', () => {
     expect(transport.calls).toHaveLength(1);
     act(() => transport.finish());
     rerender({ pending: true });
-    expect(result.current.readiness.status).toBe('resolving');
+    // The settled list's model was written back, so it is now the user's selection.
+    expect(result.current.readiness.status).toBe('ready');
   });
 });
 

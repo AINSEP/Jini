@@ -15,7 +15,8 @@ import { useChatPaneSuggestion } from '../hooks/useChatPaneSuggestion.hooks.js';
 import { useChatPaneNewTabLinks } from '../hooks/useChatPaneNewTabLinks.hooks.js';
 import { CHAT_PANE_STYLES } from '../styles.js';
 import { ChatPaneStatusMessages } from './ChatPaneStatus.js';
-import { ChatPaneComposerArea, composerCoversCatalog } from './ChatPaneComposerArea.js';
+import { ChatPaneComposerArea } from './ChatPaneComposerArea.js';
+import { composerCoversCatalog } from '../send-notice.js';
 
 interface ChatPaneLayoutProps {
   p: ResolvedChatPaneProps; pane: UseChatPaneResult; surface: ReturnType<typeof useChatPaneSurface>;
