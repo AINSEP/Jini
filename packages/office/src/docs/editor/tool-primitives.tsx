@@ -75,7 +75,7 @@ export function ToolMenu({ label, icon, children, useOnScreenHook = useOnScreen 
   </div>;
 }
 
-export function MenuAction({ name, run, active }: { name: string; run: () => void; active?: boolean }) {
-  const text = useContext(EditorCopy)(name);
+export function MenuAction({ name, vars, run, active }: { name: string; vars?: Record<string, string | number> | undefined; run: () => void; active?: boolean }) {
+  const text = useContext(EditorCopy)(name, vars);
   return <button type="button" data-close-menu aria-pressed={active} onMouseDown={(event) => event.preventDefault()} onClick={run}>{text}</button>;
 }

@@ -107,7 +107,7 @@ export function AgentPluginUninstallDialog({ name, locale, t, onConfirm, onCance
   name: string; locale: string; t: Translate;
   onConfirm: (deleteMemory: boolean) => void | Promise<void>; onCancel: () => void;
 }) {
-  return <Dialog open title={`${t("Uninstall")} ${name}`} onClose={onCancel} closeLabel={t("Cancel")}>
+  return <Dialog open title={`${t("Uninstall")} ${name}`} onClose={onCancel} closeLabel={pluginMemoryText({ locale, key: "Close" })}>
     <p>{pluginMemoryText({ locale, key: "The plugin’s files are permanently removed. Saved keys and connections are kept." })}</p>
     <div className="editor-actions confirm-dialog-actions">
       <button type="button" className="btn-secondary" autoFocus onClick={onCancel}>{t("Cancel")}</button>

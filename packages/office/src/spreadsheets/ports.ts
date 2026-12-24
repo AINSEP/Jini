@@ -22,6 +22,7 @@ export interface SheetEdit extends SheetCell {
 }
 
 export interface SheetCodec {
+  importWorkbook?(input: { bytes: Uint8Array; name: string; maxGridBytes?: number }): Promise<SheetDocument>;
   open(input: { format: SheetFormat; bytes: Uint8Array }): Promise<Worksheet[]>;
   save(input: { format: SheetFormat; bytes: Uint8Array; edits: SheetEdit[] }): Promise<Uint8Array>;
   result(input: { result: SheetResult }): Uint8Array;

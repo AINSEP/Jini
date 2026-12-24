@@ -1,4 +1,4 @@
-import { escapeHtml } from "@jini-ai/core/text";
+import { escapeHtml } from "@jini-ai/core/text/escape";
 
 /** Semantic category/tag output without framework or persistence dependencies. */
 export interface HtmlTaxonomyTerm {

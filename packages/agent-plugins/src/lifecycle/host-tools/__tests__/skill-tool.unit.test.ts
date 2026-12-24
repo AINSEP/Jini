@@ -264,6 +264,20 @@ test('the searchable excerpt of a long manifest summary ends on a whole word', (
   expect(reg!.descriptor.usageNotes).toBe('word '.repeat(31).trim());
 });
 
+test.each([
+  ['of exactly 160 characters is kept whole', `${'a'.repeat(155)} last`, `${'a'.repeat(155)} last`],
+  ['of 161 characters loses the word that crosses the limit', `${'a'.repeat(155)} lasts`, 'a'.repeat(155)],
+  ['of one 200-letter word is cut at 160', 'a'.repeat(200), 'a'.repeat(160)],
+])('the searchable excerpt of a summary %s', (_case, searchSummary, excerpt) => {
+  const [reg] = buildAgentPluginToolRegistrations({
+    sources: [{ id: 'agent_plugin_limit', pluginId: 'limit', archiveDigest: 'digest', description: 'Read docs',
+      searchSummary, defaultSkillName: 'draft', skills: [{ name: 'draft', summary: '', markdown: '' }] }],
+    ports: { permissions: { use: 'read', enable: 'write' } },
+    gate: { isCallable: async () => true }, withExtensionApprovalPolicy: ({ registration }) => registration,
+  });
+  expect(reg!.descriptor.usageNotes).toBe(excerpt);
+});
+
 test('a malformed public tool source fails with an actionable missing-default error', async () => {
   const [reg] = buildAgentPluginToolRegistrations({
     sources: [{ id: toolId, pluginId, archiveDigest: 'digest', description: 'Read docs', defaultSkillName: 'missing',

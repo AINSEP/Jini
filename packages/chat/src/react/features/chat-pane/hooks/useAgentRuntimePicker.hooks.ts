@@ -268,9 +268,9 @@ function useRuntimePopoverDismissal({ open, triggerRef, popoverRef, setOpen, foc
         || (target instanceof Element && target.closest('.jini-select-menu') !== null)
       ) return;
       setOpen(false);
-      // Let the pointer's click complete before restoring focus. Otherwise the
-      // browser focuses the clicked node after this mousedown handler runs.
-      window.setTimeout(focusTrigger, 0);
+      // No focus restore: the pointer is already going somewhere else. Do not defer one to
+      // let the pointer's click complete before restoring focus. The browser focuses the clicked
+      // node after this mousedown handler runs. A deferred restore would take focus back from it.
     };
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;

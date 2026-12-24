@@ -1,5 +1,5 @@
 import type { JsonObject, JsonValue } from "@jini-ai/core/primitives";
-import { escapeHtml } from "@jini-ai/core/text";
+import { escapeHtml } from "@jini-ai/core/text/escape";
 import { arr, obj, str } from "../core/value-readers.js";
 import { toAllowedHref } from "./href.js";
 

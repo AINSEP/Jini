@@ -190,6 +190,7 @@ export const SETTINGS_DIALOG_RU: TranslationDict = {
   'Type': 'Тип',
   'Uninstall': 'Удалить',
   'Unsaved': 'Не сохранено',
+  'Use a code-agent CLI': 'Используйте CLI кодового агента',
   'Use default, safe tool permissions': 'Использовать безопасные права инструментов по умолчанию',
   'Use detected path': 'Использовать обнаруженный путь',
   'Use your own API credentials': 'Используйте собственные учётные данные API',

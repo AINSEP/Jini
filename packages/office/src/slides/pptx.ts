@@ -1,3 +1,4 @@
+import { withinExportLimit } from './export-limit.js';
 import { OfficeError } from '../core/errors.js';
 import { PDFDocument } from 'pdf-lib';
 import PptxGenJS from 'pptxgenjs';
@@ -87,8 +88,10 @@ function captureFailure(error: unknown): OfficeError {
   return error instanceof OfficeError ? error : new OfficeError('io-failed', 'Could not render the slide.', { cause: error });
 }
 
-export function createSlideRenderer({ open, merge = pdfMerger, report }: {
+export function createSlideRenderer({ open, merge = pdfMerger, report, maxExportBytes }: {
   open: OpenSlideCapture; merge?: PdfMerger; report?: DocumentFailure;
+  /** The largest file `render` hands back; defaults to 64 MiB. */
+  maxExportBytes?: number | undefined;
 }): SlideRenderer {
   const withPage = async <T>(scale: number, signal: AbortSignal | undefined, work: (page: SlideCapture) => Promise<T>) => {
     assertCaptureActive(signal);
@@ -128,8 +131,8 @@ export function createSlideRenderer({ open, merge = pdfMerger, report }: {
       await page.load(html);
       return pngBase64((await page.captureScreenshot({})).bytes);
     }),
-    render: (deck, documents, format, index, signal, options) =>
-      withPage(format === 'pdf' ? 1 : 2, signal, async (page) => {
+    render: async (deck, documents, format, index, signal, options) =>
+      withinExportLimit(await withPage(format === 'pdf' ? 1 : 2, signal, async (page) => {
         if (format === 'pdf') return merge({ title: deck.title, pages: printPages(deck, documents, page) });
         if (format === 'pptx') return makePptx(deck, documents, page, { ...options, report });
         const html = await documents(deck, index);
@@ -139,6 +142,6 @@ export function createSlideRenderer({ open, merge = pdfMerger, report }: {
         });
         if (!png.length) throw new OfficeError('bad-format', 'Slide capture returned no image.');
         return png;
-      }),
+      }), format, maxExportBytes),
   };
 }

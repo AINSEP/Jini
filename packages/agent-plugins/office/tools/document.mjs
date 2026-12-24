@@ -33,6 +33,7 @@ export function bindDocumentTools({ commands, catalog }) {
     'doc.undo': commands.undo,
     'doc.save': commands.save,
     'doc.export': commands.export,
+    ...(commands.insertImage && { 'doc.insert_image': commands.insertImage }),
   };
 
   return {

@@ -297,7 +297,7 @@
     },
     {
       "name": "calendar_update_event",
-      "description": "Change an existing event, a repeating series, or one date in a series.\nUse when: You need to move an appointment or change its name, location, notes, or repeat schedule.\nDon't use when: You want to remove it from the calendar. Use Delete a calendar event.\nArguments: Read the event first and pass its latest version marker, plus its name and start as currentTitle and currentStart. For a single date, select occurrence and supply its original start. Editing only the start preserves duration. Set recurrence to null to stop repeating.\nReturns: The saved event or revised repetition.\nSide effects: Updates the requested calendar event or repetition.\nFails when: The event changed since you read it (CHANGED), currentTitle or currentStart do not match it (EVENT_MISMATCH), the repetition is missing (NOT_FOUND), or a change is invalid (INVALID_INPUT or INVALID_SPAN).",
+      "description": "Change an existing event, a repeating series, or one date in a series.\nUse when: You need to move an appointment or change its name, location, notes, or repeat schedule.\nDon't use when: You want to remove it from the calendar. Use Delete a calendar event.\nArguments: Read the event first and pass its latest version marker, plus its name and start as currentTitle and currentStart. For a single date, select occurrence and supply its original start. Editing only the start preserves duration. Set recurrence to null to stop repeating. For an event or series, set timeZone, location or notes to null to remove it.\nReturns: The saved event or revised repetition.\nSide effects: Updates the requested calendar event or repetition.\nFails when: The event changed since you read it (CHANGED), currentTitle or currentStart do not match it (EVENT_MISMATCH), the repetition is missing (NOT_FOUND), or a change is invalid (INVALID_INPUT or INVALID_SPAN).",
       "effect": "write",
       "module": "tools/update-event.mjs",
       "inputSchema": {
@@ -356,7 +356,7 @@
             "description": "The event end or the exclusive end of the search window."
           },
           "timeZone": {
-            "type": "string",
+            "type": ["string", "null"],
             "minLength": 1,
             "maxLength": 128,
             "description": "A time zone name such as America/Chicago."
@@ -366,13 +366,13 @@
             "description": "Whether this event uses whole dates."
           },
           "location": {
-            "type": "string",
+            "type": ["string", "null"],
             "minLength": 0,
             "maxLength": 1024,
             "description": "Where the event takes place."
           },
           "notes": {
-            "type": "string",
+            "type": ["string", "null"],
             "minLength": 0,
             "maxLength": 8192,
             "description": "Notes to display on the event."

@@ -1,5 +1,5 @@
 import type { JsonObject } from "@jini-ai/core/primitives";
-import { escapeHtml } from "@jini-ai/core/text";
+import { escapeHtml } from "@jini-ai/core/text/escape";
 import { str } from "../../../../core/value-readers.js";
 import { safeAspectRatio } from "../../../../html/style-values.js";
 

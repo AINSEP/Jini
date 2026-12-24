@@ -1,7 +1,7 @@
 import type { ComponentPropsWithRef, ComponentType, DragEvent, ReactNode } from 'react';
 import type { z } from 'zod';
 import type { DeckDeleteControls } from './deck-delete.js';
-import type { ChartData, ChartSource, DecksBridge, DeckEditRequest, DeckExportFormat, SlideDeck, deckCapture, deckMarkupSave, deckPresent } from '../../slides.js';
+import type { ChartData, ChartSource, DecksBridge, DeckEditRequest, DeckImportResult, DeckExportFormat, SlideDeck, deckCapture, deckMarkupSave, deckPresent } from '../../slides.js';
 
 export type Translate = (text: string, values?: Record<string, string | number>) => string;
 export type LibraryItem = { id: string; name: string };
@@ -22,7 +22,7 @@ export type LeaveSavePort = {
    */
   guardClose?(guard: { unsaved(): boolean; version(): unknown; save(): Promise<unknown> }): () => void;
 };
-export type OfficeBridge = WorkbookPickerPorts & LeaveSavePort & { decks: DecksBridge } & Pick<DeckDeleteControls, 'deleteDeck'>;
+export type OfficeBridge = WorkbookPickerPorts & LeaveSavePort & { decks: DecksBridge; importPresentation?(file: File): Promise<DeckImportResult> } & Pick<DeckDeleteControls, 'deleteDeck'>;
 export const libraryReference = ({ id }: LibraryItem): `LIB:${string}` => `LIB:${id}`;
 export const libraryFileHref = (id: string) => `#/files/${encodeURIComponent(id)}`;
 
@@ -35,6 +35,7 @@ type Actions = {
 type ButtonProps = Omit<ComponentPropsWithRef<'button'>, 'type' | 'title' | 'aria-label'> & { label: string; icon: string };
 export type SlideAssetReader = { image(reference: string): Promise<Uint8Array>; chart(source: ChartSource): Promise<ChartData> };
 export interface SlideExportControls {
+  maxExportBytes?: number;
   exportDeck(input: { id: string; revision: number; format: DeckExportFormat; slideId?: string | undefined }): Promise<SlideDeck | { name: string; bytes: Uint8Array }>;
   renderStructured?(assets: SlideAssetReader, deck: SlideDeck, format: DeckExportFormat, slideId?: string): Promise<Blob>;
   deliverDownload(blob: Blob, name: string): void;

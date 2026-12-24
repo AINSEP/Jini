@@ -1,5 +1,5 @@
 import { formatHtmlAttributes } from '../media-attributes.js';
-import { escapeHtml } from '@jini-ai/core/text';
+import { escapeHtml } from '@jini-ai/core/text/escape';
 import type { JsonObject } from '@jini-ai/core/primitives';
 import { parseEmbedHtmlAttributes } from '../markers/html-attributes.js';
 import { parseGalleryConfig, type GalleryConfig, type GalleryImage } from '../markers/gallery.js';

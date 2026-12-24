@@ -30,6 +30,7 @@ export type DocRead = DocumentRead & Pick<DocSnapshot,
 
 export type DocumentPatch =
   | { op: 'doc.edit'; html: string; review?: boolean }
+  | { op: 'doc.insert_image'; bytes: Uint8Array; alt?: string; afterSection?: string | number }
   | { op: 'doc.insert'; markdown: string; afterSection?: number }
   | { op: 'doc.replace_section'; section: number; markdown: string }
   | { op: 'doc.rewrite_selection'; expected: string; markdown: string }

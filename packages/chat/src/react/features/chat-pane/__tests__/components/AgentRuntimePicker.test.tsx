@@ -1,5 +1,6 @@
-import { act, fireEvent, render, screen, waitFor, within } from '../../../../__tests__/ui-kit-render-support.js';
+import { act, fireEvent, render, screen, within } from '../../../../__tests__/ui-kit-render-support.js';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { AgentRuntimePicker } from '../../components/AgentRuntimePicker.js';
@@ -429,9 +430,32 @@ describe('AgentRuntimePicker', () => {
     expect(screen.getByRole('dialog', { name: 'Choose agent' }).style.top).not.toBe('');
     await userEvent.click(document.body);
     expect(screen.queryByRole('dialog', { name: 'Choose agent' })).not.toBeInTheDocument();
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Choose agent' })).toHaveFocus();
-    });
+    expect(screen.getByRole('button', { name: 'Choose agent' })).not.toHaveFocus();
+  });
+
+  it('leaves focus on the message box clicked after choosing another assistant', async () => {
+    const user = userEvent.setup();
+    function PickerBesideMessageBox() {
+      const [value, setValue] = useState<ChatPaneAgentSelection>({ agentId: 'codex', model: 'gpt-5.6-terra' });
+      return (
+        <>
+          <textarea aria-label="Message" />
+          <AgentRuntimePicker agents={agents} value={value} onChange={setValue} />
+        </>
+      );
+    }
+    render(<PickerBesideMessageBox />);
+    await user.click(screen.getByRole('button', { name: 'Choose agent' }));
+    await user.click(screen.getByRole('radio', { name: /Claude Code/ }));
+
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    await user.click(box);
+    expect(screen.queryByRole('dialog', { name: 'Choose agent' })).not.toBeInTheDocument();
+    // Anything the dismissal deferred has run by now.
+    await act(() => new Promise<void>((resolve) => { setTimeout(resolve, 0); }));
+    await user.keyboard('hello');
+    expect(box).toHaveValue('hello');
+    expect(box).toHaveFocus();
   });
 
   it('renders a safe empty state when no usable agent exists', async () => {

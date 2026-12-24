@@ -2,4 +2,4 @@
 '@jini-ai/core': patch
 ---
 
-A plugin guide now moves behind at most the three best matching tools, so a common word that many tools mention no longer pushes the right guide out of the results.
+Tool search: a plugin guide that ranks above tools matching every word of the query now moves down only past the best three of them. Before, it moved below the last such tool, however weak that match was.

@@ -8,6 +8,7 @@ import {
 } from './schema.js';
 import type { SlideMarkups } from './slide-markups.js';
 import type { SlideDocuments, SlideRenderer } from './slide-ports.js';
+import { withinExportLimit } from './export-limit.js';
 import type { DeckStore } from './store.js';
 
 export type DeckRef = OfficeRef<'slides'>;
@@ -46,11 +47,12 @@ function matchingSlide(deck: SlideDeck, slideId: string | undefined) {
 }
 
 /** Bind the portable API to the saved deck store and the host's optional render and markup adapters. */
-export function createDeckPort({ store, documents, renderer, markups }: {
+export function createDeckPort({ store, documents, renderer, markups, maxExportBytes }: {
   store: DeckStore;
   documents?: SlideDocuments;
   renderer?: SlideRenderer;
   markups?: SlideMarkups;
+  maxExportBytes?: number;
 }): DeckPort {
   function get({ ref, expectedRevision }: DeckSelector) {
     const deck = store.get({ id: ref });
@@ -109,7 +111,7 @@ export function createDeckPort({ store, documents, renderer, markups }: {
       if (input.slideId && input.format !== 'png') throw new OfficeError('invalid-range', 'Use a slide ID only when exporting a PNG.');
       const index = matchingSlide(deck, input.slideId);
       const bytes = await capture.renderer.render(deck, capture.documents, input.format, index, input.signal);
-      return { name: deckExportName(deck.title, input.format, index + 1), mimeType: deckExportMime[input.format], bytes };
+      return { name: deckExportName(deck.title, input.format, index + 1), mimeType: deckExportMime[input.format], bytes: withinExportLimit(bytes, input.format, maxExportBytes) };
     },
   };
 }

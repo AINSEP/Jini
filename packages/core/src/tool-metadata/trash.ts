@@ -4,6 +4,8 @@ import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approva
 /** trash registration declarations; shared placement rationale is in the host aggregator. */
 export const toolMetadata = {
   "trash_item": {
+    title: "Move an item to Trash",
+    summary: "This moves the selected item to the Trash, where it can be restored.",
     search: {
       keywords: "delete remove trash menu form submission navigation header footer recover reversible get rid of menus submissions entry entries spam nav",
       queries: [

@@ -13,6 +13,7 @@ const spanish = {
   'Retry saving spreadsheet': 'Volver a intentar guardar el libro',
   'Load latest version': 'Cargar la versión más reciente',
   'Dismiss': 'Cerrar',
+  'This workbook has too many cell styles to show them here. An exported file keeps its original layout: changes to styles, merged cells and sizes made here are not exported, and formatting does not move with inserted or deleted rows and columns.': 'Este libro tiene demasiados estilos de celda para mostrarlos aquí. El archivo exportado conserva su diseño original: los cambios de estilos, celdas combinadas y tamaños hechos aquí no se exportan, y el formato no se desplaza al insertar o eliminar filas y columnas.',
   'Your changes were not saved. Apply these cell values again if you still want them. Formatting and layout changes are not listed.': 'Tus cambios no se guardaron. Vuelve a aplicar estos valores de celda si aún los quieres. Los cambios de formato y diseño no aparecen en la lista.',
   '(cleared)': '(vacía)',
   'This worksheet is empty.': 'Esta hoja está vacía.',

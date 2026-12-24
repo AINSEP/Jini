@@ -11,7 +11,7 @@ import { describePptx } from './pptx-text.js';
 
 export type { PptxBox, PptxShape, PptxSurface, PptxTextAlign, PptxTextStyle } from './pptx-shapes.js';
 
-export interface PptxLayout extends PptxSurface { readonly name?: string }
+export interface PptxLayout extends PptxSurface { readonly name?: string; readonly key?: string }
 
 export interface PptxTheme extends PptxSurface {
   readonly name?: string;
@@ -25,6 +25,7 @@ export interface PptxTheme extends PptxSurface {
 
 export interface PptxSlideContent extends PptxSurface {
   readonly layout?: string;
+  readonly layoutKey?: string;
   readonly hidden: boolean;
   readonly notes: readonly string[];
 }
@@ -81,7 +82,7 @@ async function readTheme({ master, size, load, claimed, palettes }: Scope & { ma
   const layouts = await listedParts({ part: master, list: 'sldLayoutIdLst', load, claimed });
   const name = theme?.root.attributes.name;
   return { ...(name && { name }), colors: Object.fromEntries(themeColors(theme)), fonts: readFonts(theme), ...masterStyles({ master, palette }),
-    ...readSurface({ part: master, size, palette }), layouts: layouts.map(part => ({ ...layoutName(part), ...readSurface({ part, size, palette }) })) };
+    ...readSurface({ part: master, size, palette }), layouts: layouts.map(part => ({ ...layoutName(part), key: part.path, ...readSurface({ part, size, palette }) })) };
 }
 
 async function readNotes({ slide, load, claimed }: Scope & { slide: PptxPart }): Promise<string[]> {
@@ -100,7 +101,7 @@ async function readSlide({ slide, ...scope }: Scope & { slide: PptxPart }): Prom
   const master = await linkedPart({ part: layout, type: 'slideMaster', load });
   const palette = palettes.get(master?.path ?? '') ?? new Map<string, string>();
   const { name } = layoutName(layout);
-  return { ...(name && { layout: name }), hidden: isFalse(slide.root.attributes.show), ...readSurface({ part: slide, size, palette }), notes: await readNotes({ slide, ...scope }) };
+  return { ...(name && { layout: name }), ...(layout && { layoutKey: layout.path }), hidden: isFalse(slide.root.attributes.show), ...readSurface({ part: slide, size, palette }), notes: await readNotes({ slide, ...scope }) };
 }
 
 function slideSize(presentation: PptxPart): { width: number; height: number } {

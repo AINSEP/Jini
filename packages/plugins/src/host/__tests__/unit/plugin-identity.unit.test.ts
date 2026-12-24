@@ -143,6 +143,24 @@ describe('site publisher identity shares the portable plugin contract', () => {
     expect(records[1]!.errors).toEqual([{ code: 'PLUGIN_ID_DUPLICATE', file: null, message: "duplicate publisher-qualified plugin id 'tovu/shared'" }]);
   });
 
+  it('keeps a bundled plugin on its jini id and never gives one to an added plugin', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'site-plugin-bundled-identity-')); roots.push(root);
+    const jiniOnly = (id: string): PluginManifest => ({ ...manifest(id), extensions: { jini: { id: `jini/${id}` } } });
+    const tierPolicy = { siteErrors: () => [], checkInstall: () => {}, allowLoad: () => true, execution: 'in-process' as const };
+    const records = await discoverPlugins({ ...manifestHost, builtIns: [{ manifest: jiniOnly('charts') }, { manifest: manifest('copy', 'jini/charts') }], tierPolicy });
+    expect(records[0]!.warnings).toEqual([]);
+    expect(records[1]!.errors).toEqual([{ code: 'PLUGIN_ID_DUPLICATE', file: null, message: "duplicate publisher-qualified plugin id 'jini/charts'" }]);
+
+    const deps = { ...manifestHost, installDir: path.join(root, 'plugins'), builtInIds: ['charts'], builtInManifests: [jiniOnly('charts')],
+      repo: { listAll: async () => [] }, conflicts: async () => [], archiveReader: async () => new Map<string, Uint8Array>(), tierPolicy };
+    const sourceDir = path.join(root, 'source'); await mkdir(sourceDir);
+    const source = path.join(sourceDir, PLUGIN_MANIFEST_FILENAME);
+    await writeFile(source, JSON.stringify(jiniOnly('added')));
+    expect((await previewSitePluginInstall({ sourceDir, deps })).publisherId).toBe('unknown/added');
+    await writeFile(source, JSON.stringify(manifest('alias', 'jini/charts')));
+    await expect(previewSitePluginInstall({ sourceDir, deps })).rejects.toMatchObject({ code: 'PLUGIN_ID_CONFLICT' });
+  });
+
   it('refuses a built-in publisher identity under a different local id before publication', async () => {
     const root = await mkdtemp(path.join(tmpdir(), 'site-plugin-built-in-identity-')); roots.push(root);
     const deps = { ...manifestHost, installDir: path.join(root, 'plugins'), builtInIds: ['word-count'],

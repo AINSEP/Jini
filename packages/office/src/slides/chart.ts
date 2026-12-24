@@ -59,17 +59,27 @@ function chartPoint([label, raw]: Pair, row: number, column: number) {
   return { label: String(label ?? '').trim().slice(0, 80) || `Row ${row + 1}`, value };
 }
 
-export function pointsFrom(sheet: SlideWorksheet, source: ChartSource): ChartData {
+function assertRowLimit(rows: number, limit: number) {
+  if (rows > limit) throw new OfficeError('invalid-range', `A slide chart can plot at most ${limit} rows. The range has ${rows}.`);
+}
+
+function seriesName(header: unknown): string {
+  return String(header ?? '').trim().slice(0, 80) || 'Value';
+}
+
+export function pointsFrom(sheet: SlideWorksheet, source: ChartSource,
+  { maxRows = Infinity }: { maxRows?: number | undefined } = {}): ChartData {
   const range = sheetRange(sheet, source.range);
   const { start, end } = range;
+  const firstRow = start.row + Number(source.headers);
+  assertRowLimit(end.row - firstRow + 1, maxRows);
   const rows = readPairs(sheet, range);
   const points: ChartData['points'] = [];
-  for (let row = start.row + Number(source.headers); row <= end.row; row++) {
+  for (let row = firstRow; row <= end.row; row++) {
     const pair = rows.get(row);
     const point = pair && chartPoint(pair, row, end.column);
     if (point) points.push(point);
   }
   if (!points.length) throw new OfficeError('invalid-range', 'The range contains no numeric values.');
-  const header = source.headers ? rows.get(start.row)?.[1] : null;
-  return { series: String(header ?? '').trim().slice(0, 80) || 'Value', points };
+  return { series: seriesName(source.headers ? rows.get(start.row)?.[1] : null), points };
 }

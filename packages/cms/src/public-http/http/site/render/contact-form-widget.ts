@@ -1,6 +1,6 @@
 import type { JsonObject } from "@jini-ai/core/primitives";
 import type { FormCollectionPlan } from "@jini-ai/core/contracts/forms";
-import { escapeHtml } from "@jini-ai/core/text";
+import { escapeHtml } from "@jini-ai/core/text/escape";
 import type { FieldDescriptor } from "../../../../forms/index.js";
 import { FORM_SUCCESS_CLASS } from "../form-presentation-assets.js";
 import { str, arr } from "../../../../core/value-readers.js";

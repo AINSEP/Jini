@@ -24,7 +24,7 @@ const copy: SettingsConfirmWriteCopy = {
 const agent = { id: "fixture", defaultModelResolution: { status: "resolved", id: "model-a" } } as unknown as DetectedAgent;
 const surfaces = { marker: "surfaces" } as unknown as AssistantSurfaceDeps;
 
-function fixture({ identityKeys = ["plugin@1"], aborted = false, confirm = true, versioned = true }: { identityKeys?: string[]; aborted?: boolean; confirm?: boolean; versioned?: boolean } = {}) {
+function fixture({ identityKeys = ["plugin@1"], aborted = false, confirm = true, versioned = true, unanswered, defaultModels = ["model-a"] }: { identityKeys?: string[]; aborted?: boolean; confirm?: boolean; versioned?: boolean; unanswered?: "expired" | "abandoned"; defaultModels?: string[] } = {}) {
   const definitions = CHAT_EXECUTION_KEYS.map((key, index) => ({
     settingId: key, version: 1, workspaceId: null, namespace: "core.execution", key, ownerKind: "core", ownerId: null,
     schema: { type: "string" }, defaultValue: ["fixture", "", ""][index], scopes: 6, secret: false,
@@ -33,10 +33,11 @@ function fixture({ identityKeys = ["plugin@1"], aborted = false, confirm = true,
   const validations: Array<Parameters<ValidateRuntimeSelectionPort>[0]> = [];
   const validateRuntimeSelection: ValidateRuntimeSelectionPort = (required) => { validations.push(required); return null; };
   let identityCall = 0;
+  let agentCall = 0;
   const routeDeps = {
     settingsRepo: new InMemorySettingsRepo({ definitions }), workspaceId: "workspace",
     authorize: async () => ({ allowed: true, reason: "fixture" }),
-    assistantAgentInventory: { listAssistantAgents: async () => [], listDetectedAssistantAgents: async () => [agent] },
+    assistantAgentInventory: { listAssistantAgents: async () => [], listDetectedAssistantAgents: async () => [{ ...agent, defaultModelResolution: { status: "resolved", id: defaultModels[Math.min(agentCall++, defaultModels.length - 1)]! } }] },
     ...(identityKeys.length ? { approvalIdentityForRun: async () => {
       const key = identityKeys[Math.min(identityCall++, identityKeys.length - 1)]!;
       return { key, label: "Fixture plugin", ...(versioned ? { version: "1.0" } : {}) };
@@ -49,6 +50,7 @@ function fixture({ identityKeys = ["plugin@1"], aborted = false, confirm = true,
     return async (ctx) => {
       const prepared = await required.prepare({ ctx });
       seen.card = required.describe({ ctx, prepared });
+      if (unanswered) return optional.declined({ reason: unanswered });
       if (!confirm) return (seen.declined = optional.declined());
       return required.run({ ctx, prepared });
     };
@@ -97,14 +99,23 @@ test("a chat selection is checked by the injected validator with the same args b
   assert.deepEqual(f.seen.card?.details.at(-1), { label: "RS", value: { previous: ["fixture", "", ""], selection: { agentId: "fixture", modelId: "model-a", effort: "" }, resolvedDefaultModel: null } });
 });
 
-test("a declined, aborted or identity-drifted card is not a confirmation", async () => {
+test("only a declined card resolves false", async () => {
   const declined = fixture({ confirm: false });
   assert.equal(await declined.confirmWrite(request(declined.ctx)), false);
   assert.deepEqual(declined.seen.declined, { confirmed: false });
-  const aborted = fixture({ aborted: true });
-  assert.equal(await aborted.confirmWrite(request(aborted.ctx)), false);
-  const drifted = fixture({ identityKeys: ["plugin@1", "plugin@2"] });
-  assert.equal(await drifted.confirmWrite(request(drifted.ctx)), false);
+});
+
+test("every other unapplied write says what happened instead of reading as a cancel", async () => {
+  const cases = [
+    [fixture({ aborted: true }), {}, /the run ended/],
+    [fixture({ unanswered: "abandoned" }), {}, /the run ended/],
+    [fixture({ unanswered: "expired" }), {}, /card expired/],
+    [fixture({ identityKeys: ["plugin@1", "plugin@2"] }), {}, /plugin asking for this change changed/],
+    [fixture({ defaultModels: ["model-a", "model-b"] }), { namespace: "core.execution", key: "localCli.model", scope: "user", value: "default" }, /selection changed/],
+  ] as const;
+  for (const [f, overrides, message] of cases) {
+    await assert.rejects(f.confirmWrite(request(f.ctx, overrides)), { name: "ToolInputError", message });
+  }
 });
 
 test("an omitted proposal displays as null and can be confirmed without plugin details", async () => {

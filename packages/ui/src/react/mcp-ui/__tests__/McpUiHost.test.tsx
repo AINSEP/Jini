@@ -60,10 +60,12 @@ describe('McpUiHost', () => {
     render(<McpUiHost title="A view" html="<p>hi</p>" sandboxProxyUrl={SANDBOX_URL}
       useMcpUiRendererHook={useRenderer} onEvent={onEvent} initializedTimeoutMs={10} />);
     expect((await screen.findByRole('alert')).textContent).toContain('Loading took too long.');
-    expect(onEvent.mock.calls).toEqual([[{ direction: 'timeout', note: 'The view renderer failed to load: No response within 10ms' }]]);
+    // The alert is on the page before the effect that reports it has run.
+    await waitFor(() => expect(onEvent.mock.calls)
+      .toEqual([[{ direction: 'timeout', note: 'The view renderer failed to load: No response within 10ms' }]]));
   });
 
-  it.each([Infinity, Number.NaN])('sets no load limit when the limit is %s', async (timeoutMs) => {
+  it.each([Infinity, Number.NaN, 2_147_483_648])('sets no load limit when the limit is %s', async (timeoutMs) => {
     vi.useFakeTimers();
     try {
       const load = () => new Promise<never>(() => {});
