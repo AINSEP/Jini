@@ -1,3 +1,39 @@
+## 0.7.51
+
+- When an agent cannot connect to an HTTP or SSE tool server, the reply now says which servers were left out. The chat also shows the existing notice for a tool server that did not load.
+
+- Honor advertised MCP transports and continue with the session model when a legacy model selection is refused.
+
+- Export `historyForTranscript` from `@jini-ai/chat/core`: the history a transcript may be built from, without unanswered assistant turns.
+
+- A link to another website in the assistant dock's header opens in a new tab again. The chat pane's link guard now also covers content that is inside the pane on the page but rendered from outside it.
+
+- Keep the selected chat visible when its transcript fails to load, and restore its history after a successful retry. Sending stays blocked until the transcript loads.
+
+- Restore the latest conversation draft, folders, and staged files when a pane remounts after its opening draft has transferred.
+
+- Show the long-chat notice using measured context occupancy when the runtime reports it. Keep the measurement separate from billed input tokens.
+
+- Remember the highest dismissed long-chat notice for each conversation during the browser session. Switching away and back shows it again only after the conversation reaches the next level.
+
+- Only use an input count for the long-chat notice when it measures a single call. Older saved counts with unspecified scope no longer trigger false notices.
+
+- The long-chat notice's "Continue in new chat" and "Dismiss" are now icon buttons with tooltips, so they no longer wrap in a narrow chat dock.
+
+- The long-chat notice and the context warning no longer read a reply's summed input count as the size of the chat. They use the last model call's size where the agent reports it (Claude, live Codex) and stay quiet where it does not. Token totals and costs are unchanged.
+
+- Keep the opening composer’s text, folders and staged uploads while a saved conversation loads or while switching away. A load failure shows its reason and a retry action, and sending waits for the transcript to load.
+
+- Restore pending opening drafts after a reload when a pane has a remembered conversation and its own storage scope. Text, folders, and validated staged files use the existing conversation draft cache limits.
+
+- Clicking outside the open assistant picker no longer pulls focus back to the picker button, so the message box you clicked keeps it and takes what you type. Escape still returns focus to the button.
+
+- A template such as `password={pwd}` that a person types in chat is no longer masked. Only a bare name in braces with no digits, quoted or not, is left as written. `redactSecretShapes` takes `keepPlaceholders` for this and is strict without it, so logs, saved errors and exports mask it.
+
+- A quoted assignment such as `password="…"` is now masked in saved chat text, logs and exports. The quotes stay and the value is hidden, with double, single or JSON-escaped quotes. A value cut off before its closing quote is masked to the end of its line. Before, only an unquoted value was masked.
+
+- Keep the composer, focus and attachments in place as the remembered chat loads.
+
 ## 0.7.50
 
 - Background run notifications: a run that finished before the page loaded is no longer reported, one that finished while its chat was hidden is reported even if the person returns before the next status check, and known runs survive the host removing and restoring the `backgroundRuns` option.

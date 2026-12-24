@@ -1,5 +1,97 @@
 # Changelog
 
+## 0.7.51
+
+- The document editor now sends every text it shows through `translate`, including the link, find, page setup, footnote, comment and slash menu texts, the word count and the page break label. The loading text of a library image shows the image name. Some keys carry `{names}`, such as `{count} words` and `Heading {level}`. The editor fills any that `translate` leaves in its result.
+
+- The document editor shows an image upload failure in its own words only for typed errors; any other failure reads "Could not read the image."
+
+- Insert a granted image at the end of a document or after a section, with alternate text and undo. The command and toolbar use the same file signature checks and 10 MiB image limit.
+
+- Document the `domutils` override an app needs with linkedom, for GHSA-42h4-gpjh-8xhf and related advisories.
+
+- Import presentations as editable slides through a host reader and picture storage. The page can import multiple presentations and reports omitted charts, drawings and pictures.
+
+- A Word header or footer with several lines stays in its region on import, and its lines stay separate in the editor, the page setup form and in Word and PDF exports.
+
+- Document the `image-size` override an app needs with pptxgenjs, for GHSA-5p2g-fcmc-qvqq and GHSA-w3rx-r6r6-pgpr.
+
+- Save supported spreadsheet structure and formatting changes as small revision-checked patches. Grid captures remain available for changes that the incremental patch cannot express.
+
+- Saving note details now keeps tags and links added elsewhere while they were being edited, and does not bring back ones removed elsewhere.
+
+- The message shown after saving note details is translated.
+
+- Importing a presentation now reports how many hidden slides it imported as visible slides.
+
+- Importing presentations now says why each file could not be opened, including when the file is not a PowerPoint file.
+
+- Keep the open menus of the document toolbar and the deck export menu inside the visible area. A menu beside a side panel, or inside any box that cuts off what reaches past its sides, is no longer cut off.
+
+- If a note is deleted elsewhere while its tags or links are being edited, the form and the typed text now stay on screen, with the reason shown above.
+
+- Retyping a note tag with other capitals no longer brings it back after it was removed elsewhere.
+
+- The notes page now says when the list was cut, and an empty library hints at writing the first note. The document editor takes a `maxImageBytes` option (on `WordProcessor` and `mountEditor`) for images added from a file or a link. The default stays 10 MB. The size message is now the key `The image is larger than {size} MB. Choose a smaller one.`
+
+- `createNotes` takes optional `limits`: `title`, `body` (also checked on append), `tags`, `tagLength`, `links` and `results` (list, search and backlinks; a cut search result says `truncated: true`). A refused write names the limit and the actual number. There is no limit by default.
+
+- PDF signing batches can now fill another signer's ordinary dates, such as a date of birth. Only another signer's signing-date box is still refused, and "Date of signing" and "Date of signature" now count as signing dates. Without a saved signature, a draft that names exactly one signer accepts a date given for them; nothing is dated automatically in that case. The viewer's signing edit command is now marked as a bulk, human-signature step, signing images over 4096 pixels on either side are refused, and the `pdf.find_text` and `pdf.export` descriptions match what the commands do. `StaleInverseError`, `pdfMime`, `pdfDraftSource` and `pdfSignedSource` are exported from `@jini-ai/office/pdf/signing`, and the `PdfPageReader` type from `@jini-ai/office/pdf/tools`.
+
+- Spreadsheets: new `sheet.delete_rows` and `sheet.delete_columns` edits and tools. Formulas, charts, merged cells and frozen panes follow the deletion, a chart left without its data is removed, and an agent asks for approval first.
+
+- A spreadsheet can be saved after rows or columns change in a renamed or new tab, or after deleting cells that a formula depended on. Charts now stay with a tab that is renamed in the grid. The delete command still refuses to remove everything a formula refers to.
+
+- A tab renamed in the spreadsheet grid now takes a name the workbook accepts: outer spaces are dropped, names are cut at 31 characters, and `\ / * ? : [ ]` become spaces. A number is added when that name is already used.
+
+- The PDF field settings, deck rename and deck style panels take focus when they open, close on Escape and return focus to the button that opened them.
+
+- The Slides page's Import button and file drop now work with the controls `createDocumentsUi` supplies: they run the import, show what happened and say why a file failed. Hosts that override `useLibraryAction` or `useFileDrop` keep their own.
+
+- `@jini-ai/office/slides` now exports `OfficeError` and `OfficeErrorCode`, and a stray comma is gone from the `deck.set_style` description.
+
+- PowerPoint import now says that a file is not a PowerPoint file or is damaged, instead of naming ZIP parts, and counts the tables that became plain paragraphs.
+
+- Slide HTML now keeps table footers (`tfoot`), `abbr` and `kbd`, and the text of links drawn inside SVG. The SVG link element and its address are still removed.
+
+- When a deck tool changes a slide's layout, the host's `SlideAssets.authorize` is now asked about every Library reference in the new layout, including one the slide already had.
+
+- Hosts can now limit slides. `createDeckStore` and `openSlideDecks` take `maxSlides`, `createSlideRenderer` takes `maxExportBytes`, and `pointsFrom` takes `{ maxRows }`. Each error names the limit and the actual number. There is no limit unless a host sets one.
+
+- The default Slides `composeForAssistant` no longer does nothing. When a host connects no assistant, the markup dialog now says that the markup was saved but not sent.
+
+- Opening Rename in the slide editor now closes the Style guide panel, and the other way round.
+
+- A host can leave out the `deck.delete` tool: pass `deckDelete: false` to `registerSlidesTools` or `registerDeckCommands`. It is still registered by default.
+
+- With a deck panel open, the slide editor now lays itself out for the room left beside the panel, so the slide is no longer squeezed. Fields in the deck panels are styled again.
+
+- A workbook with too many cell styles to show in the editor still opens without them, and the spreadsheet page now says so, including which changes an exported file will not carry.
+
+- The title bar of a pinned sticky window is now a drag region, so a frameless desktop window can be moved by it. Its buttons stay clickable.
+
+- `@jini-ai/office/stickies/react` can now be imported before a DOM exists. `mountStickies` loads `react-dom/client` on its first call, so the board or pinned window appears one tick after the call. The returned unmount function works as before.
+
+- The sticky board and pinned window take an optional `maxTextLength` on their `ui`, which limits what can be typed or pasted into a sticky. There is no limit by default.
+
+- Sticky text now follows the shared `--jini-text` theme token when a host sets no `--jini-foreground`. The sticky board takes optional `buttonClassNames: { create, handle }` on its `ui`, added to the "New sticky" button and the drag handle.
+
+- `createStickies` takes an optional `taskLimits: { text, links }` for turning a sticky into a to-do. `text` shortens the to-do notes. `links` caps the links on the note: a note already at the limit keeps the links it has and the to-do link is left off. There is no limit by default.
+
+- A table inside another table's caption no longer makes the download fail. Its content is kept, ahead of the outer table.
+
+- A PDF signing box placed on a printed blank now keeps the words printed beside it, so another signer's "Date signed" box cannot be filled by a later value because it was given a different label.
+
+- Choose a signing date from the calendar, keep field settings drafts while switching fields, and draw smoother signatures. Retry a failed PDF list, see simpler error messages with diagnostics, and let the host set whole-file and page-count size limits.
+
+- Assign slugs to new SQLite decks, retain previously saved addresses after a rename, and allow a host to handle deck deletion through its trash port.
+
+- Move deck title and style editing beside the slide canvas. Show file drop targets only while dragging, add deck list retry, give the new-deck icon a tooltip and accessible name, and default exports to a configurable 64 MiB limit.
+
+- Preserve XLSX merges, cell styles, row and column sizes, and hidden rows and columns through workbook import and export. Imports over the spreadsheet grid budget fall back to layout without cell styles. When using an original file, conditional formatting and data validation stay at their original ranges.
+
+- When `mountStickies` cannot start React, it now shows the failure's own text in the root instead of leaving it blank, and passes the failure to the new optional `onError` callback.
+
 ## 0.7.50
 
 - Show a labelled New deck button and a visible PowerPoint drop area. Hosts can choose the heading level of an embedded deck editor.

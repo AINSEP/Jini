@@ -1,3 +1,7 @@
+## 0.7.51
+
+- Publish the agent and provider plugin distributions before the catalog that references them.
+
 ## 0.7.47
 
 - The bundled guides now require Orc-BASH for every feature in React and Expo apps, in one `core/<feature>/` layout shared by web and phone.

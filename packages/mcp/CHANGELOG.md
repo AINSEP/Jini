@@ -1,3 +1,17 @@
+## 0.7.51
+
+- `createErrorReporter` takes an optional `randomHex` source. It mints a separate reference for each failure when the ID port fails; core no longer reads the runtime's random source itself.
+
+- A federated server that is removed or disabled after it failed to connect no longer keeps an entry in the admission or failure accounting. A changed server that cannot reconnect now shows only why it failed, not its earlier admission.
+
+- A refused tool call now names its record ids in the error text too, so clients that show the model only the text still pass them on.
+
+- Use the taxonomy permission outcome for merge planning, await Postgres pool shutdown, and describe cancelled MCP requests in plain language.
+
+- Carry tool-vouched record identifiers in structured validation errors, with bounds and secret checks. Keep error messages subject to normal redaction.
+
+- A version conflict that names record ids is reported as a conflict again, not a plain bad request, and the ids still reach the caller.
+
 ## 0.7.50
 
 - A saved connector that is signed out keeps its sign-in button after a reload. Only a connector with a catalog name is looked up in the catalog; a connection id is never sent. To keep that name in the hosted store, add a nullable `catalog_listing_id` text column to the external MCP servers table and pass `keepsListingId: true`; without it, the button is built from the saved address.

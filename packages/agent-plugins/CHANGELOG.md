@@ -1,3 +1,156 @@
+## 0.7.51
+
+- A plugin that ships with the engine or the host now keeps its `jini` publisher id in a host that uses its own identity namespace, with no missing-id warning. The host's own section still wins when present, and plugins that a user adds are read through the host's namespace only.
+
+- Switching All day on and off in the calendar's editor brings the typed times back.
+
+- The calendar page shows a range with more than 200 events in full, and says when an event has been saved or deleted.
+
+- Calendar events have an edge in the accent or source colour, so their boxes stand out, in today's column too. In the day and week views an event's tooltip gives its time as well as its title, for cards too narrow to show it.
+
+- A calendar event focused from the keyboard now has a clear 2px ring inside its card, which the all-day row no longer cuts off.
+
+- Calendar cards keep their titles readable: the resize handle lies over the end of a card instead of squeezing the title, cut-off titles on the hours end in an ellipsis, and the handle's bar no longer touches the text.
+
+- Choosing hours with the pointer into the next day no longer scrolls the calendar to midnight, and dragging selected text of an open event no longer logs an error.
+
+- Calendar: closing or saving an event, a form or a delete question puts the focus back on the card or button it was opened from, and after a delete on the view list.
+
+- Calendar: a double click, or a run of quick clicks, on the button that opens a delete question can no longer confirm the delete.
+
+- Calendar: a delete question now opens with the focus on the button that keeps the event, so a second or held Enter cannot delete it.
+
+- Deleting one occurrence or a whole series of a calendar event now shows Cancel before the button that deletes, so a slow second click on the choice no longer confirms the delete.
+
+- Calendar events can be added by clicking or dragging over days and times. A date starts a whole-day event, moving and resizing work in half hours (the end time too), and each of these also works from the keyboard.
+
+- An open calendar event has two buttons that move its end by half an hour, or by a day for an all-day event, so its length can be chosen on a touch screen without opening the editor. Hosts that replace the page's texts can set `endEarlier`, `endLater`, `endDayEarlier` and `endDayLater`.
+
+- A press on a calendar event's end button while the one before is still being saved is no longer lost: each press saves one step, in turn.
+
+- The calendar's day and week views draw each timed event as tall as it lasts, show overlapping events side by side and mark the current time with a line. Event cards stay boxed on today's column.
+
+- Closing a calendar panel in a low window now scrolls the page to the control that gets the focus, while the hours stay where they were.
+
+- Dragging the end of a calendar event exactly 15 minutes, or exactly half way to the next half hour, now behaves the same on a high-density screen as on any other.
+
+- A press on a calendar event's button is no longer lost when a save redraws the panel while the pointer or Space is still down.
+
+- Pressing Space on a calendar panel button, or Escape while one is held down, leaves the focus where Enter would, instead of losing it.
+
+- A second Alt+Left after moving a calendar card from the keyboard no longer leaves the page.
+
+- Events a host adds to the calendar page can be marked movable, with `moveHostEvent` doing the move, and can show details, a note and an action button in the panel.
+
+- Editing or dragging a calendar event keeps the event's own time zone.
+
+- The calendar keeps an open event form, with its typed text, when its events are reloaded.
+
+- Moving a calendar card of the all-day row from the keyboard no longer scrolls the hours away from where they were.
+
+- On a narrow screen, where the week is a list, resizing a calendar event now marks the days it would cover instead of drawing a block over them.
+
+- In a low window, a calendar date or all-day event that is given the focus is scrolled into view also when the hours have been scrolled down.
+
+- Moving a calendar card to another day from the keyboard, so that it leaves the days on show, now keeps the focus on the date it was on and says where the event went.
+
+- The calendar's current-time line passes behind event cards instead of striking through their text.
+
+- Opening a calendar event puts the focus on its details, not on the first button, so pressing Enter a second time no longer shortens the event.
+
+- `mountCalendar` returns controls for the view, date and selection, reports changes through `onChange`, takes a starting view, date and selection, and lets a host add attributes to controls and cards.
+
+- A calendar drag that is let go just after it moves over another hour or day is no longer lost.
+
+- Calendar: after a refused save, delete or move the focus stays where it was, so Escape still closes the panel. Choosing "Whole series" to edit moves the focus to the form.
+
+- Calendar events: `null` for `timeZone`, `location` or `notes` in an update (store or `calendar_update_event`) removes that field, as `recurrence: null` already does. Removing the zone does not move the event.
+
+- Calendar: presses of the end buttons that are still waiting when the calendar is removed are now saved. One that cannot be saved then is reported to the console.
+
+- The resize arrow of a calendar event no longer covers its title in the month view or the all-day row: a long title ends in "…" before it.
+
+- Resizing a calendar event now follows how far the handle is dragged, so a small slip no longer changes its length, and dropping a timed event's handle on a date or all-day row saves nothing.
+
+- Calendar: dragging an event's resize handle no longer moves the event, the new times are drawn while dragging, and a click on the handle opens the event. Titles stay above the current-time line, and a timed event's form says "End" instead of "End (exclusive)".
+
+- While the length of a calendar event is dragged, the preview stays in the event's own column when other events share its time, instead of covering the whole day.
+
+- Calendar: closing or saving a panel opened from a date or an all-day event no longer scrolls the hours.
+
+- The calendar page can show and hide kinds of events, each with a name and colour, and reports the hidden ones so a host can save them.
+
+- Calendar controls are at least 24px tall. An event shorter than half an hour is drawn half an hour long in the day and week views, so it can be clicked; events whose boxes would then cover each other stand side by side.
+
+- The calendar page is available in Spanish, writes times and list dates the display language's way, and takes a `messages` option that replaces any of its texts.
+
+- Document the `domutils` override an app needs with mailparser, for GHSA-42h4-gpjh-8xhf and related advisories.
+
+- Import presentations as editable slides through a host reader and picture storage. The page can import multiple presentations and reports omitted charts, drawings and pictures.
+
+- Save supported spreadsheet structure and formatting changes as small revision-checked patches. Grid captures remain available for changes that the incremental patch cannot express.
+
+- Add `@jini-ai/agent-plugins/observability`: one skill that teaches the assistant to investigate what an app recorded (which read tool answers which question, how far to trust a figure, and how a person sets up export). Text only, no code.
+
+- Records that are lost are now counted and shown.
+
+  - The overview shows how many records were not saved and how many were not sent, and a new read tool,
+    `observability_read_losses`, returns the first number. Hosts wire `losses` on the routes and the client.
+  - The loss counts also give what the store has written down over all runs (`inStore`), so a restart does not read
+    as none.
+  - A reported error that cannot be read is counted as lost.
+  - Records dropped when export settings change, and writes refused after shutdown starts, are counted.
+  - The browser-events route keeps a batch that holds an event of an unknown kind: it skips that event and
+    counts it, instead of refusing the batch.
+  - A log record or line too long for its size limit is cut and marked ` [cut]` instead of dropped, and
+    `cutCount` on the log buffer and file sinks says how often.
+  - When the host's ID port fails, the error reporter mints a unique ID rather than giving every such
+    failure the same one, if the host passes it a `randomHex` source. The SQLite trace store does the
+    same for a row that arrives without one.
+
+- A self-test of error saving replaces the test-error action. It saves one made-up error holding a made-up
+  secret and email, reads it back by its error ID, checks the masking and sends nothing outside this machine.
+  The marked row is left out of error lists, counts and export. `createObservabilityServer` offers it as
+  `selfTest`, and `ObservabilityReader` has a new optional `readError`.
+
+  Hosts must change their wiring:
+
+  - The tool `observability_send_test_error` is now `observability_run_self_test`, and takes `runSelfTest`
+    instead of `sendTelemetryTest`.
+  - The route `POST .../system/observability/test-error` is now `.../system/observability/self-test`
+    (`observabilitySelfTestRoute`, dependency `runSelfTest`), and the status flag is `canRunSelfTest`.
+  - The admin screen's API, port and types are renamed to match.
+
+  `createTelemetryTestProbe` is still exported for a host that wants to check its outside providers.
+
+- The PDF pages show an error's own message with its code instead of a generic line, and no longer print the document id as if it were an error id.
+
+- PDF signing: removing a field from its settings can now be undone, as removal from the page can. After a removal the focus moves to the undo button, which also shows when the removed field was the only one.
+
+- The PDF field settings, deck rename and deck style panels take focus when they open, close on Escape and return focus to the button that opened them.
+
+- A date picked on the PDF signing screen is written in the field's date format instead of as year-month-day.
+
+- The Office PDF page can now show one file without the Library list. `loadPdfFile()` from `@jini-ai/agent-plugins/office/pdf` returns `mountPdfFile({ root, id, title, transport, ui })`, the `PdfFile` component for React hosts, and `createPdfBridge`. The module now ships type declarations for it and for `loadPdfPage`.
+
+- A workbook with too many cell styles to show in the editor still opens without them, and the spreadsheet page now says so, including which changes an exported file will not carry.
+
+- The observability and error boundaries skill names `@jini-ai/observability` instead of the old `@jini-ai/diagnostics/observability` subpath. It also gives the current rule for error text: an error's type, code, message, stack and causes go out, masked by `redactErrorText`; output of a failed tool is not error text.
+
+- The PDF page's TypeScript declarations take the bridge, UI, view-state and file-sheet types from the host, so they type-check without `@jini-ai/office`: `loadPdfFile<{ bridge: PdfBridge; ui: DocumentsUi; viewState: PdfViewState; fileSheet: ViewerFileSheet<ReactNode> }>()`.
+
+- Choose a signing date from the calendar, keep field settings drafts while switching fields, and draw smoother signatures. Retry a failed PDF list, see simpler error messages with diagnostics, and let the host set whole-file and page-count size limits.
+
+- The searchable excerpt of a plugin summary now ends after a whole word.
+
+- The plugin screens read the list again after a refused enable, disable, remove or install. The server can save a change and then fail a follow-up step, which left the screen showing the old status until a manual refresh.
+
+- A plugin is now found by subjects named later in its short description, not only in its first ten words.
+
+- Find installed plugin guidance using its short summary, keep matching action tools ahead of guidance, and distinguish accessibility from access control.
+
+- The spreadsheet editor resends the whole grid only when the store refuses a partial save as invalid data, not after any other failure.
+
 ## 0.7.50
 
 - Calendar stores now publish `calendar.event.changed` when an event is created or restored, so an open page and other subscribers see it without a manual refresh. A failing subscriber is reported and does not fail the save.

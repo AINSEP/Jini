@@ -1,3 +1,21 @@
+## 0.7.51
+
+- When an agent cannot connect to an HTTP or SSE tool server, the reply now says which servers were left out. The chat also shows the existing notice for a tool server that did not load.
+
+- Honor advertised MCP transports and continue with the session model when a legacy model selection is refused.
+
+- Show unavailable tool server notices once per assistant session and server. If a server is admitted again, a later failure can show a new notice.
+
+- Keep the original legacy model-selection error unless the agent explicitly refused the selected model.
+
+- The long-chat notice and the context warning no longer read a reply's summed input count as the size of the chat. They use the last model call's size where the agent reports it (Claude, live Codex) and stay quiet where it does not. Token totals and costs are unchanged.
+
+- Keep the main reply's context measurement separate from interleaved subagent calls so that large child contexts cannot trigger a long-chat notice for the parent.
+
+- Stop and show the actual RPC failure when model selection fails for reasons such as signing in or an internal error. Continue with the current model only when the method is missing or a legacy agent refuses the requested model.
+
+- A failed call's output is no longer saved or exported as its error message. Traces keep error text only when its source marks it as an error message. A tool result carries the new `errorMessage` field for that; without it a failed tool call keeps its class, stage, sizes, name and times but no text. For Gemini CLI tools only the file, search and shell error types carry their message; any other type carries only its type name. A run error whose message is a raw response body, reply text or process output is marked `messageIsOutput`, and that text is saved only under full capture. Error messages kept below full capture are at most 512 characters. A provider's own error message can still quote part of a prompt.
+
 ## 0.7.49
 
 - Report the final usage snapshot once per provider request, including interrupted requests.

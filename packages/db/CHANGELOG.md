@@ -1,3 +1,13 @@
+## 0.7.51
+
+- Let queries and transactions submitted before closing finish before destroying the Postgres connection pool.
+
+- Use the taxonomy permission outcome for merge planning, await Postgres pool shutdown, and describe cancelled MCP requests in plain language.
+
+- Share disk space checks between database backups, snapshots, and media writes. Recognize filesystem quota and SQLite storage exhaustion without exposing driver messages.
+
+- `openNodeSqliteClient` now refuses a statement run with too few values, as `better-sqlite3` does, instead of writing SQL NULL. It throws `SqliteMissingParameterError` (a `RangeError`, code `NODE_SQLITE_MISSING_PARAMETER`), which names the missing parameter and never a value. Pass `null` where NULL is meant. Extra keys in the named object are now ignored, as `better-sqlite3` does, instead of throwing.
+
 ## 0.7.49
 
 - The restore screen shows the restore point's time in the viewer's time zone and describes what it counts in plain words.

@@ -1,3 +1,13 @@
+## 0.7.51
+
+- The site backup tool descriptions no longer name a particular Git host in their search keywords.
+
+- Verify each shared import buffer once and honor cancellation during verification before committing staged file changes.
+
+- Include the total dropped reference count in static export reports and show when the report contains only a sample.
+
+- Honor cancellation during post preview and archive verification without leaving partial archive changes.
+
 ## 0.7.50
 
 - Report the total number of unique dropped references in static exports alongside the existing capped array.

@@ -1,3 +1,25 @@
+## 0.7.51
+
+- Document the `domutils` override an app needs with html-to-docx, for GHSA-42h4-gpjh-8xhf and related advisories.
+
+- Import presentations as editable slides through a host reader and picture storage. The page can import multiple presentations and reports omitted charts, drawings and pictures.
+
+- Word and PDF exports keep the text inside columns, a table of contents and other plain HTML wrappers. It was dropped before. Columns are written one after the other.
+
+- A Word header or footer with several lines stays in its region on import, and its lines stay separate in the editor, the page setup form and in Word and PDF exports.
+
+- Document the `image-size` override an app needs with pptxgenjs, for GHSA-5p2g-fcmc-qvqq and GHSA-w3rx-r6r6-pgpr.
+
+- Recommend jsdom 27 or later, because earlier versions bring in parse5 7 (GHSA-wp8c-jm64-5g84).
+
+- Checklist boxes now show in PDFs made from HTML. They are drawn with `dejavu-fonts-ttf` when it is installed, and written as `[x]` and `[ ]` when it is not.
+
+- A PDF made from HTML no longer drops the header or footer lines that are taller than the page margin. The body starts lower or ends higher to make room. A header or footer too tall for the page is cut and says so on the page.
+
+- Preserve XLSX merges, cell styles, row and column sizes, and hidden rows and columns through workbook import and export. Imports over the spreadsheet grid budget fall back to layout without cell styles. When using an original file, conditional formatting and data validation stay at their original ranges.
+
+- The Word and PDF writers no longer lose the text inside elements they do not know, such as `details`, `address`, `button` or a custom element, or inside a table caption. Scripts, styles, templates and other non-content are still left out.
+
 ## 0.7.50
 
 - PDF and Word exports keep `http`, `https` and `mailto` links, in the body and in headers and footers. Script links are still removed. Text and highlight colors written as `rgb()` or as a basic color name are kept as well.

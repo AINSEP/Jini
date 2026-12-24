@@ -1,3 +1,56 @@
+## 0.7.51
+
+- Agent plugin rows keep the Inspect button at the same horizontal position. The "Built in" label moved out of the actions column and has the class `jini-agent-plugin-row-builtin`; rows that cannot be uninstalled keep an invisible placeholder in that column.
+
+- Show the reported reason and code for unrecognized agent plugin upload refusals.
+
+- The error-saving self-test answers `not_checked`, not pass or fail, for a check it had nothing to read for. The page's own successful, fast reads are left out of Requests. A refused export save that carries no code of its own is shown as `observability_export_save_failed`. A crash that cannot be saved on a read-only disk reports the disk's code instead of `ENOENT`. A refused clear that carries no code of its own is shown as `observability_clear_failed`.
+
+- A menu opened in the assistant dock's header (settings, chat history) no longer closes by itself when the saved chat finishes loading. The header now stays mounted while the pane under it is rebuilt. A header button that gets focus back from the dock no longer opens its tooltip over the conversation after a mouse click. Keyboard focus still opens it. A scrolled chat list stays where it was when the load finishes.
+
+- The chat dock pane entry now declares that it needs `react-dom`, like the other dock entries.
+
+- The plugin uninstall dialog no longer has two controls named Cancel. Its corner control is now Close.
+
+- Let people load more email templates when the server returns another page.
+
+- The Media screen's video caption fields, the too-large-upload message and the failed load-more message are now translated instead of showing in English.
+
+- A self-test of error saving replaces the test-error action. It saves one made-up error holding a made-up
+  secret and email, reads it back by its error ID, checks the masking and sends nothing outside this machine.
+  The marked row is left out of error lists, counts and export. `createObservabilityServer` offers it as
+  `selfTest`, and `ObservabilityReader` has a new optional `readError`.
+
+  Hosts must change their wiring:
+
+  - The tool `observability_send_test_error` is now `observability_run_self_test`, and takes `runSelfTest`
+    instead of `sendTelemetryTest`.
+  - The route `POST .../system/observability/test-error` is now `.../system/observability/self-test`
+    (`observabilitySelfTestRoute`, dependency `runSelfTest`), and the status flag is `canRunSelfTest`.
+  - The admin screen's API, port and types are renamed to match.
+
+  `createTelemetryTestProbe` is still exported for a host that wants to check its outside providers.
+
+- Keep the opening composer’s text, folders and staged uploads while a saved conversation loads or while switching away. A load failure shows its reason and a retry action, and sending waits for the transcript to load.
+
+- The package files window now mounts its discard question only when there is something to ask about, so a host kit without the dialog hooks can open it when nothing can be unsaved.
+
+- When a plugin install or preview is refused with a code the screen has no translation for, the message now shows that code after the server's reason.
+
+- A failed plugin preview or install now shows the server's own reason when the refusal has a code with no translation, such as an install that needs recovery. Before, it showed a generic line.
+
+- Report when an enabled plugin could not start, with its reason and error code when available.
+
+- The plugin screens read the list again after a refused enable, disable, remove or install. The server can save a change and then fail a follow-up step, which left the screen showing the old status until a manual refresh.
+
+- Keep the composer, focus and attachments in place as the remembered chat loads.
+
+- Probe an unreachable server as soon as the window gains focus or the network returns, and keep retrying after a probe fails.
+
+- A routine reconnect of the settings change feed no longer re-reads every setting. The server now says whether it replays from the page's position, and gives a new page a position to resume from. With an older server, or when the position cannot be replayed, the page reloads as before.
+
+- Include the total dropped reference count in static export reports and show when the report contains only a sample.
+
 ## 0.7.50
 
 - The media edit panel takes the saved asset as its new baseline after a save, so a host that keeps it open can save a second time without a version conflict.

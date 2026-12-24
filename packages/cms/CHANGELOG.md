@@ -1,3 +1,50 @@
+## 0.7.51
+
+- Resetting one theme file now returns a content hash for the restored text, in the same `hash` field as reading and saving, so a following save can check the right version.
+
+- Keep changes made by a template preview renderer out of the saved post, including its nested body and extension data.
+
+- Recommend jsdom 27 or later, because earlier versions bring in parse5 7 (GHSA-wp8c-jm64-5g84).
+
+- Look up one error by its id. The answer says whether it was found, removed by the age or size limit, or unknown, and carries the steps of its trace and the evidence saved with it. The page has a "Find by id" tab under Errors, and the assistant has `observability_read_error`, which adds related server log lines when `serverLogs` is given. Server logs can be narrowed by `errorId`, `runId` and `traceId`; the console tee's new `correlate` option puts those ids on each line.
+
+- The observability page keeps a filter's select and choices when it goes back to "All", offers every job state, and narrows AI runs by result (`outcome` on `AiRunsQuery`). Server logs honour the end of the time range (`untilIso`), and an opened error shows its log lines, or those logged around the same time, labelled as such.
+
+- The browser measurement ingress and the timing routes are marked deprecated in favour of `@jini-ai/observability/routes`. Their behaviour is unchanged.
+
+- A self-test of error saving replaces the test-error action. It saves one made-up error holding a made-up
+  secret and email, reads it back by its error ID, checks the masking and sends nothing outside this machine.
+  The marked row is left out of error lists, counts and export. `createObservabilityServer` offers it as
+  `selfTest`, and `ObservabilityReader` has a new optional `readError`.
+
+  Hosts must change their wiring:
+
+  - The tool `observability_send_test_error` is now `observability_run_self_test`, and takes `runSelfTest`
+    instead of `sendTelemetryTest`.
+  - The route `POST .../system/observability/test-error` is now `.../system/observability/self-test`
+    (`observabilitySelfTestRoute`, dependency `runSelfTest`), and the status flag is `canRunSelfTest`.
+  - The admin screen's API, port and types are renamed to match.
+
+  `createTelemetryTestProbe` is still exported for a host that wants to check its outside providers.
+
+- Report when an enabled plugin could not start, with its reason and error code when available.
+
+- Keep body-only previews from changing the saved post object held by the host.
+
+- Add `@jini-ai/core/text/escape`, a dependency-free entry for `escapeHtml`, `escapeXml` and `escapeRegExp`, and use it in the CMS render modules. Importing them no longer loads the whole `@jini-ai/core/text` barrel, which matters to hosts that render themes in short-lived workers.
+
+- Use the taxonomy permission outcome for merge planning, await Postgres pool shutdown, and describe cancelled MCP requests in plain language.
+
+- A protected settings change that is not applied now says why. Previously an ended run, an expired card, or a plugin or chat selection that changed while the card was open was reported as "The user cancelled"; only a real decline is now.
+
+- A routine reconnect of the settings change feed no longer re-reads every setting. The server now says whether it replays from the page's position, and gives a new page a position to resume from. With an older server, or when the position cannot be replayed, the page reloads as before.
+
+- Share disk space checks between database backups, snapshots, and media writes. Recognize filesystem quota and SQLite storage exhaustion without exposing driver messages.
+
+- Honor cancellation during post preview and archive verification without leaving partial archive changes.
+
+- Preview byline and cover-only edits through the pending form and validate them with the same rules as save.
+
 ## 0.7.50
 
 - The navigation tool registrations now load the tool principal kind from `@jini-ai/core/registration-kit` instead of the core package root.
