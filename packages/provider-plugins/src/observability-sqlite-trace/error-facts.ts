@@ -2,10 +2,10 @@
  * @file The row of facts kept beside an error: what it is grouped by. The rule itself is core's, which
  * export uses too.
  */
-import { createHash } from 'node:crypto';
 import type { ErrorOrigin } from '@jini-ai/core/contracts/observability-module';
-import { errorGroup as groupOf, errorGroupFacts, type GroupFacts } from '@jini-ai/core/errors/group';
+import { errorGroupFacts, type GroupFacts } from '@jini-ai/core/errors/group';
 import type { SqliteTraceTags, TraceErrorRecord } from './contract.js';
+import { errorGroup } from './error-group.js';
 import { maskLinkedEvidence, type createEvidenceMasking } from './evidence-masking.js';
 import { label } from './launch.js';
 import { errorStatement } from './observability-rows.js';
@@ -24,12 +24,7 @@ export interface ErrorFactSettings {
   readonly launchId: string | null;
 }
 
-const sha256Hex = (text: string): string => createHash('sha256').update(text).digest('hex');
-
-/** Also how a reader groups an error that was stored with no facts. */
-export function errorGroup(facts: GroupFacts) {
-  return groupOf(facts, { sha256Hex });
-}
+export { errorGroup } from './error-group.js';
 
 /** Drops the facts of a row saved under an ID from outside, which is about to be replaced. Run it
  * before the replacing row, which clears the mark. */

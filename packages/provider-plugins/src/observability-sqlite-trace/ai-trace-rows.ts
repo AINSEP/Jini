@@ -75,7 +75,7 @@ export function fillRunModel({ event, settings }: { event: AiTraceModelTurn; set
 function runStart({ event, settings }: { event: AiTraceRunStarted; settings: AiTraceRowSettings }): Statement {
   const input = captured({ value: event.input, settings });
   return upsert({ table: 'runs', conflictOn: RUN_KEY, row: {
-    ...settings.tags, trace_id: event.traceId, run_id: event.runId, agent_id: event.agentId,
+    ...settings.tags, trace_id: event.traceId, run_id: event.runId, agent_id: mask({ text: event.agentId, secrets: settings.secrets }),
     provider: event.provider === null ? null : mask({ text: event.provider, secrets: settings.secrets }), model: reportedModel({ event, settings }), session_id: event.sessionId,
     started_at: whole(event.at), input_chars: input.chars, input_text: input.text,
     tags: JSON.stringify((event.tags ?? []).map(text => mask({ text, secrets: settings.secrets }))),
