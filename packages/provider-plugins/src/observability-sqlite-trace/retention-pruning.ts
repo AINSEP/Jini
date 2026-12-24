@@ -15,17 +15,22 @@ const MAX_BATCHES = 8;
 /** The most rows one pass can remove. Only a file holding more rows than this skips the slow ramp. */
 const PASS_ROWS = MAX_BATCHES * BATCH_SIZE;
 
-function openChild(table: string, hasAbandoned: boolean): string {
-  // A terminal run and a result-less tool started before it ended identify legacy abandoned work,
-  // including in an unmigrated file. The explicit flag remains valid through clock adjustments.
-  const explicit = hasAbandoned ? 'OR child.abandoned = 1' : '';
-  const abandoned = table === 'tool_calls'
-    ? `AND NOT (COALESCE(runs.outcome IN ('succeeded', 'failed', 'cancelled')
-      AND child.started_at <= runs.ended_at AND child.is_error = 0 AND child.output_chars IS NULL, 0) ${explicit})`
-    : '';
+function noOpenChild(table: string, condition = ''): string {
   return `NOT EXISTS (SELECT 1 FROM ${table} child WHERE child.app = runs.app
     AND child.scenario = runs.scenario AND child."commit" = runs."commit"
-    AND child.trace_id = runs.trace_id AND child.ended_at IS NULL ${abandoned})`;
+    AND child.trace_id = runs.trace_id AND child.ended_at IS NULL ${condition})`;
+}
+
+function openTools(hasAbandoned: boolean): string {
+  // A terminal run and a result-less tool started before it ended identify legacy abandoned work,
+  // including in an unmigrated file. The explicit flag remains valid through clock adjustments.
+  if (!hasAbandoned) return noOpenChild('tool_calls', `AND NOT COALESCE(runs.outcome IN ('succeeded', 'failed', 'cancelled')
+    AND child.started_at <= runs.ended_at AND child.is_error = 0 AND child.output_chars IS NULL, 0)`);
+  const started = noOpenChild('tool_calls', 'AND child.abandoned = 0 AND child.started_at > runs.ended_at');
+  const results = noOpenChild('tool_calls', 'AND child.abandoned = 0 AND (child.is_error <> 0 OR child.output_chars IS NOT NULL)');
+  // Separate seeks keep abandoned children out of both terminal-run lookups.
+  return `(CASE WHEN runs.outcome IN ('succeeded', 'failed', 'cancelled')
+    THEN ${started} AND ${results} ELSE ${noOpenChild('tool_calls', 'AND child.abandoned = 0')} END)`;
 }
 
 const SOURCE_TIMES: Readonly<Record<string, string>> = {
@@ -96,6 +101,7 @@ interface Scan {
   readonly cursors: Map<string, Candidate>;
   readonly finished: Set<string>;
   more: boolean;
+  frontier: number;
 }
 
 const RETENTION_SCAN = Symbol('trace retention scan');
@@ -107,7 +113,7 @@ function resumeScan(db: ScanOwner, scope: readonly string[]): Scan {
   const cursors = previous?.scope === key ? previous.cursors : new Map<string, Candidate>();
   // Cursor state follows the connection and is released with it. It never enters the trace file.
   if (Object.isExtensible(db)) Object.defineProperty(db, RETENTION_SCAN, { value: { scope: key, cursors }, configurable: true });
-  return { cursors, finished: new Set<string>(), more: false };
+  return { cursors, finished: new Set<string>(), more: false, frontier: Infinity };
 }
 
 function windowRanges({ time, rowid, key }: ReturnType<typeof source>, after: Candidate | undefined) {
@@ -159,23 +165,30 @@ async function oldestOf(input: Batch, table: string, newest: number): Promise<Ca
   const eligible = rows.filter(row => Number(row.eligible) === 1).map(row => candidate(table, row));
   if (rows.length === BATCH_SIZE) {
     scan.more = true;
+    const latest = rows.reduce((at, row) => Math.max(at, Number(row.at)), -Infinity);
+    scan.frontier = Math.min(scan.frontier, latest);
     // Eligible rows wait for deletion, including parents that still have children to remove.
     if (eligible.length === 0) {
       const ordered = rows.map(row => candidate(table, row))
         .sort((left, right) => oldestFirst(left, right) || compareKeys(left.id, right.id));
       scan.cursors.set(table, ordered.at(-1)!);
     }
-  } else if (eligible.length === 0) {
+  } else if (eligible.length === 0 && newest === scanEnd(input)) {
     scan.cursors.delete(table);
     scan.finished.add(table);
   }
   return eligible;
 }
 
+function scanEnd(input: Batch): number {
+  return input.pressure ? Number.MAX_SAFE_INTEGER : input.cutoff - 1;
+}
+
 async function retentionCandidates(input: Batch): Promise<Candidate[]> {
   input.scan.more = false;
+  input.scan.frontier = Infinity;
   let rows: Candidate[] = [];
-  let newest = input.pressure ? Number.MAX_SAFE_INTEGER : input.cutoff - 1;
+  let newest = scanEnd(input);
   // The public maintenance API preserves detached rows by default. Provider retention opts in.
   for (const table of ['runs', ...(input.includeStandalone ? detachedTables(input) : [])]) {
     rows = rows.concat(await oldestOf(input, table, newest)).sort(oldestFirst).slice(0, BATCH_SIZE);
@@ -193,7 +206,9 @@ async function planBatch(input: Batch) {
   // Take a fraction of the tail so an imprecise byte estimate does not clear all recent evidence.
   const limit = input.includeStandalone && rows.length < BATCH_SIZE
     ? Math.min(input.pressureBatchSize, Math.ceil(rows.length / 4)) : input.pressureBatchSize;
-  const selected = expired.length ? expired : rows.slice(0, limit);
+  // For pressure, every source must have looked at least this far before a newer row can go.
+  // An empty ineligible window advances its cursor, so repeated passes can still reach that row.
+  const selected = expired.length ? expired : rows.filter(row => row.at <= input.scan.frontier).slice(0, limit);
   return { selected, pressure: !expired.length };
 }
 
@@ -332,7 +347,7 @@ async function prunedTables(db: SqliteTraceDatabase) {
   const present = await tableNames(db);
   const signals = Object.keys(SIGNAL_TIMES).filter(name => present.has(name));
   const hasAbandoned = await hasColumn(db, 'tool_calls', 'abandoned');
-  const closedChildren = ['turns', 'tool_calls', 'spans'].map(table => openChild(table, hasAbandoned)).join(' AND ');
+  const closedChildren = [noOpenChild('turns'), openTools(hasAbandoned), noOpenChild('spans')].join(' AND ');
   return { children, signals, closedChildren, counted: await hasColumn(db, 'trace_counters', 'name') };
 }
 

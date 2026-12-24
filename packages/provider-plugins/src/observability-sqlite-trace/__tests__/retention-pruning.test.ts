@@ -219,3 +219,39 @@ test('bounds eligibility checks and resumes past an entirely ineligible candidat
   expect(await pruneHeld(options)).toMatchObject({ removed: 1 });
   expect(examined).toBe(100);
 });
+
+test('pressure resumes an ineligible window before removing newer rows from another table', async () => {
+  await db.exec({ sql: `INSERT INTO runs (app, scenario, "commit", trace_id, started_at)
+    VALUES ('test', 'pruning', 'one', 'active', 1);
+    WITH RECURSIVE ids(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM ids WHERE i < 180)
+    INSERT INTO spans (app, scenario, "commit", trace_id, span_id, kind, name, started_at, ended_at)
+    SELECT 'test', 'pruning', 'one', 'active', CAST(i AS TEXT), 'operation', 'span', 1, 60 FROM ids;
+    INSERT INTO spans (app, scenario, "commit", trace_id, span_id, kind, name, started_at, ended_at)
+    VALUES ('test', 'pruning', 'one', 'closed', 'old', 'operation', 'span', 1, 61);` });
+  await errors(1, { occurredAt: 90 });
+  const options = { ...retention(), usedBytes: async () => 2_000_000, keepGoing: () => false };
+  expect(await pruneHeld(options)).toMatchObject({ removed: 0, pending: true });
+  expect(await count('errors')).toBe(1);
+  expect(await pruneHeld(options)).toMatchObject({ removed: 1 });
+  expect(await db.query({ sql: "SELECT span_id FROM spans WHERE span_id = 'old'" })).toEqual([]);
+  expect(await count('errors')).toBe(1);
+  for (let pass = 0; pass < 3 && await count('errors') > 0; pass++) await pruneHeld(options);
+  expect(await count('errors')).toBe(0);
+});
+
+test('active span and tool checks seek into incomplete child indexes', async () => {
+  const original = db.query;
+  const plans: string[] = [];
+  db.query = async statement => {
+    if (statement.sql.includes('FROM spans active') || statement.sql.includes('FROM tool_calls child')) {
+      const rows = await original({ ...statement, sql: `EXPLAIN QUERY PLAN ${statement.sql}` });
+      plans.push(...rows.map(row => String(row.detail)));
+    }
+    return original(statement);
+  };
+  await errors(1);
+  await pruneHeld(retention());
+  expect(plans.some(line => line.includes('SEARCH active USING INDEX spans_active_trace'))).toBe(true);
+  expect(plans.some(line => line.includes('SEARCH child USING INDEX tool_calls_active_started'))).toBe(true);
+  expect(plans.some(line => line.includes('SEARCH child USING INDEX tool_calls_active_results'))).toBe(true);
+});

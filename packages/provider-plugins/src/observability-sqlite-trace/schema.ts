@@ -1,3 +1,4 @@
+import { orFallback } from '@jini-ai/core/errors/idioms';
 import type { SqliteTraceDatabase } from './contract.js';
 import { ensureWithheldIndexes, ensureWithheldSchema } from './withheld-schema.js';
 
@@ -178,6 +179,22 @@ const RETENTION_INDEXES = [
   'CREATE INDEX IF NOT EXISTS runs_by_started ON runs (started_at)',
 ];
 
+async function ensureActiveIndexes(db: SqliteTraceDatabase): Promise<void> {
+  const trace = 'app, scenario, "commit", trace_id';
+  const active = 'ended_at IS NULL';
+  const tools = active + ' AND abandoned = 0';
+  for (const [name, table, columns, where] of [
+    ['spans_active_trace', 'spans', trace, active],
+    ['turns_active_trace', 'turns', trace, active],
+    ['tool_calls_active_started', 'tool_calls', trace + ', started_at', tools],
+    ['tool_calls_active_results', 'tool_calls', trace, tools + ' AND (is_error <> 0 OR output_chars IS NOT NULL)'],
+  ] as const) {
+    await orFallback({
+      work: () => ensureLookupIndex(db, name, table, columns, where), fallback: undefined, step: 'sqlite-trace.active-index',
+    });
+  }
+}
+
 export async function ensureLookupIndex(db: SqliteTraceDatabase, name: string, table: string, columns: string, where?: string): Promise<void> {
   const sql = `CREATE INDEX IF NOT EXISTS ${name} ON ${table} (${columns})${where === undefined ? '' : ' WHERE ' + where}`;
   const existing = await db.query({ sql: "SELECT 1 FROM sqlite_schema WHERE type = 'index' AND name = ?", params: [name] });
@@ -269,4 +286,5 @@ export async function migrate({ db, retentionAge }: { db: SqliteTraceDatabase; r
   await ensureLookupIndex(db, 'errors_by_owned_trace', 'errors', 'app, scenario, "commit", trace_id, occurred_at');
   await ensureWithheldSchema(db, retentionAge);
   await ensureWithheldIndexes(db, ensureLookupIndex);
+  await ensureActiveIndexes(db);
 }
