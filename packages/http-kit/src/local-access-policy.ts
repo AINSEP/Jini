@@ -1,5 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { describeErrorForLog } from '@jini-ai/core';
+import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { isLoopbackPeerAddress } from '@jini-ai/core/net';
 import { parseExactOrigin } from '@jini-ai/core/origin-validation';
 import { bearerTokenFromHeader } from '@jini-ai/core/contracts/server';
@@ -127,10 +127,13 @@ export function refuseFailedCallback({ callback, error, policy }: {
   return refuse({ code: 'CALLBACK_FAILED', policy });
 }
 
+const logger = createConsoleLogger({ prefix: '[@jini-ai/http-kit]' });
+
 /** Log a host callback's exception without its message. */
-export function logFailedCallback({ callback, error }: { callback: string; error: unknown }): void {
-  // eslint-disable-next-line no-console
-  console.error('[@jini-ai/http-kit] local access callback failed (' + callback + ')', describeErrorForLog({ err: error }));
+export function logFailedCallback({ callback: source, error }: {
+  callback: 'admitOpaqueAsset' | 'credentialForRequest' | 'isUpload' | 'onLauncherRequest'; error: unknown;
+}): void {
+  logger.error({ message: `local access callback failed (${source})` }, { error });
 }
 
 function boundOrigin({ origin }: { origin: string }) {
