@@ -104,12 +104,12 @@ function gridPreset(container: HTMLElement, full: boolean) {
     disableAutoFocus: true, sheets: { enableFillHandle: full }, formula: { functionScreenTips: full } });
 }
 
-const spanMutations = new Map([
+const spanMutations: ReadonlyMap<string, Pick<SheetGridSpan, 'axis' | 'action'>> = new Map<string, Pick<SheetGridSpan, 'axis' | 'action'>>([
   [InsertRowMutation.id, { axis: 'row', action: 'insert' }],
   [InsertColMutation.id, { axis: 'column', action: 'insert' }],
   [RemoveRowMutation.id, { axis: 'row', action: 'delete' }],
   [RemoveColMutation.id, { axis: 'column', action: 'delete' }],
-] as const);
+]);
 
 function gridCapture(workbook: FWorkbook) {
   let saved = structuredClone(workbook.save());
