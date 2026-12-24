@@ -179,13 +179,14 @@ async function deleteRuns(input: Batch, selected: readonly Candidate[]) {
 const ownerTags = (row: SqliteTraceRow): string[] => [row.app, row.scenario, row.commit] as string[];
 const ownerKey = (row: SqliteTraceRow): string => JSON.stringify(ownerTags(row));
 
-async function deleteOwnedBatch(input: Batch, table: string, { tags, traces }: { tags: string[]; traces: string[] }): Promise<boolean> {
+async function deleteOwnedBatch(input: Batch, table: string, { tags, traces }: { tags: string[]; traces: string[] }, limit: number) {
   const rows = await input.db.query({
     sql: `SELECT rowid AS id FROM ${table} WHERE ${SAME_TAGS} AND trace_id IN (${marks(traces)}) LIMIT ?`,
-    params: [...tags, ...traces, BATCH_SIZE + 1],
+    params: [...tags, ...traces, limit + 1],
   });
-  if (rows.length > 0) await deleteRows(input, table, rows.slice(0, BATCH_SIZE));
-  return rows.length > BATCH_SIZE;
+  const deletion = rows.slice(0, limit);
+  if (deletion.length > 0) await deleteRows(input, table, deletion);
+  return { removed: deletion.length, pending: rows.length > limit };
 }
 
 /** A run owns only the rows that share its tag tuple, even when two tuples use one trace id. */
@@ -198,10 +199,13 @@ async function deleteOwned(input: Batch, runs: readonly SqliteTraceRow[]) {
     owners.set(id, owner);
   }
   const pending = new Set<string>();
+  let remaining = BATCH_SIZE;
   for (const [id, owner] of owners) {
     for (const table of input.children) {
       // Keep the owning run until every child table has finished, so a later slice can resume.
-      if (await deleteOwnedBatch(input, table, owner)) pending.add(id);
+      const result = await deleteOwnedBatch(input, table, owner, remaining);
+      remaining -= result.removed;
+      if (result.pending) pending.add(id);
     }
   }
   return pending;

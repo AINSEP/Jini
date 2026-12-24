@@ -209,12 +209,16 @@ test('resumes deleting a large trace after a bounded transaction', async () => {
   await runs(1, 1);
   await db.exec({ sql: `WITH RECURSIVE ids(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM ids WHERE i < 130)
     INSERT INTO turns(app,scenario,"commit",trace_id,turn_id,ended_at)
-    SELECT 'a','s','c','0001',printf('%04d',i),1 FROM ids` });
+    SELECT 'a','s','c','0001',printf('%04d',i),1 FROM ids;
+    INSERT INTO tool_calls(app,scenario,"commit",trace_id,turn_id,tool_call_id,name,started_at,ended_at)
+    VALUES ('a','s','c','0001','turn','tool','work',0,1)` });
   const input = retention();
   const interrupted = await pruneCompletedTraces({ ...input, keepGoing: () => false });
   expect(interrupted.removed).toBe(0);
   expect(await ids('runs')).toEqual(['0001']);
   expect(await ids('turns')).toHaveLength(30);
+  expect(await ids('tool_calls')).toHaveLength(1);
   await expect(pruneCompletedTraces(input)).resolves.toEqual({ removed: 1, overBudget: false });
   expect(await ids('turns')).toEqual([]);
+  expect(await ids('tool_calls')).toEqual([]);
 });
