@@ -35,6 +35,8 @@ function statusOf({ recording, truncated }: JobTotals, translate: (key: string) 
   ].join(' ');
 }
 
+const NO_JOB_FAILURES: NonNullable<JobTotals['failures']> = [];
+
 export function JobCounts(context: Context & ReadHooked) {
   const { useReadHook = useRead } = context;
   const { translate, Card } = context.slots;
@@ -48,7 +50,7 @@ export function JobCounts(context: Context & ReadHooked) {
     <>
       <div className="jini-obs-cards">{cardsOf(value, context).map(card => <Card key={card.title} {...card} />)}</div>
       {status === '' ? null : <p className="jini-obs-status">{status}</p>}
-      <JobFailures context={context} rows={value.failures ?? []} retry={retry} loading={loading} truncated={value.failuresTruncated === true} />
+      <JobFailures context={context} rows={value.failures ?? NO_JOB_FAILURES} retry={retry} loading={loading} truncated={value.failuresTruncated === true} />
     </>
   );
 }

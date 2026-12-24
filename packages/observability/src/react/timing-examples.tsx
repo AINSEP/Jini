@@ -38,8 +38,8 @@ export function TimingList({ context, state, specs, text, filters = null, list }
         </>
       )}
       // The row as last read, so that the facts follow the time range.
-      detail={(opened, close) => {
-        const row = state.loading ? undefined : rows?.find(candidate => timingKey(candidate) === timingKey(opened));
+      detail={(opened, close, active) => {
+        const row = state.loading ? undefined : rows?.find(candidate => timingKey(candidate) === timingKey(opened)) ?? (active ? opened : undefined);
         return row === undefined
           ? <UnavailableDetail title={opened.name} close={close} loading={state.loading} translate={context.slots.translate} />
           : <Opened key={timingKey(opened)} context={context} close={close} row={row} />;

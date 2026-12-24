@@ -29,8 +29,8 @@ export function JobFailures({ context, rows, retry, loading, truncated }: { cont
           specs={failureColumns(columnContext(context))} rowKey={jobFailureKey} onOpenRow={open}
           text={{ caption: 'Failures by job', empty: 'No jobs failed in this time range.' }} />
       )}
-      detail={(opened, close) => {
-        const row = loading ? undefined : rows?.find(candidate => jobFailureKey(candidate) === jobFailureKey(opened));
+      detail={(opened, close, active) => {
+        const row = loading ? undefined : rows?.find(candidate => jobFailureKey(candidate) === jobFailureKey(opened)) ?? (active ? opened : undefined);
         return row === undefined
           ? <UnavailableDetail title={opened.name} close={close} loading={loading} translate={context.slots.translate} />
           : <Opened key={jobFailureKey(opened)} context={context} close={close} row={row} />;

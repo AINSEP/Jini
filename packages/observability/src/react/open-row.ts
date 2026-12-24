@@ -6,6 +6,8 @@ export interface WantedRow {
   /** The address of the tab the list is on. */
   readonly list: string;
   readonly key: string;
+  /** The active read may have found the row outside the destination's ordinary ranking. */
+  readonly active?: { readonly scope: unknown; readonly row: unknown };
 }
 
 export interface RowRequest {
@@ -27,15 +29,20 @@ export interface Findable<Row> {
   /** Absent while they are being read. */
   readonly rows: readonly Row[] | undefined;
   readonly keyOf: (row: Row) => string;
+  readonly scope?: unknown;
 }
 
-/** Opens the row asked for, once. A row the list does not hold leaves the list as it is. */
-export function useWantedRow<Row>(find: Findable<Row> | undefined, open: (row: Row) => void): void {
+/** Opens the requested row once, using an active read from the same scope if the ranking omitted it. */
+export function useWantedRow<Row>(find: Findable<Row> | undefined, open: (row: Row, activeBasis?: readonly Row[]) => void): void {
   const { wanted, done } = useContext(RowRequestContext);
   useEffect(() => {
     if (find?.rows === undefined || wanted?.list !== find.list) return;
     const row = find.rows.find(candidate => find.keyOf(candidate) === wanted.key);
     done();
     if (row !== undefined) open(row);
+    else if (wanted.active !== undefined && wanted.active.scope === find.scope) {
+      // Both sides use the same list address. The active reader uses that list's row contract.
+      open(wanted.active.row as Row, find.rows);
+    }
   }, [wanted, find?.rows]);
 }

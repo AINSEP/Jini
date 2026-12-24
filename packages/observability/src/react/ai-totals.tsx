@@ -36,8 +36,8 @@ export function AiTotals({ specs, caption, list, useReadHook = useRead, ...conte
             {...(opens ? { onOpenRow: open } : {})} />
         </>
       )}
-      detail={(opened, close) => {
-        const row = state.loading ? undefined : rows?.find(candidate => aiTotalsKey(candidate) === aiTotalsKey(opened));
+      detail={(opened, close, active) => {
+        const row = state.loading ? undefined : rows?.find(candidate => aiTotalsKey(candidate) === aiTotalsKey(opened)) ?? (active ? opened : undefined);
         return row === undefined
           ? <UnavailableDetail title={aiTotalsName(opened)} close={close} loading={state.loading} translate={context.slots.translate} />
           : <Opened key={aiTotalsKey(opened)} context={context} close={close} row={row} />;

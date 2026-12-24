@@ -68,6 +68,8 @@ describe('a failure on the page', () => {
     expect(await screen.findByRole('button', { name: '/save' })).toBeDefined();
     expect(screen.getByText('The active failure list is incomplete.')).toBeDefined();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: '/save' }));
+    expect(await screen.findByText('disk full')).toBeDefined();
   });
 });
 

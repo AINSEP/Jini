@@ -4,27 +4,29 @@ import { useWantedRow, type Findable } from './open-row.js';
 
 export function Drill<Row>({ list, detail, find, scope, useWantedRowHook = useWantedRow }: {
   list: (open: (row: Row) => void) => ReactNode;
-  detail: (row: Row, close: () => void) => ReactNode;
+  detail: (row: Row, close: () => void, active: boolean) => ReactNode;
   /** Given, another block can ask for one of the rows to be opened. */
   find?: Findable<Row>;
   /** Changing the scope clears a selection before its old row can render. */
   scope?: unknown;
   useWantedRowHook?: typeof useWantedRow | undefined;
 }) {
-  const [opened, setOpened] = useState<{ readonly row: Row; readonly scope: unknown }>();
+  const [opened, setOpened] = useState<{ readonly row: Row; readonly scope: unknown; readonly activeBasis?: readonly Row[] | undefined }>();
   if (opened !== undefined && opened.scope !== scope) setOpened(undefined);
   // The table stays mounted while hidden, so it keeps its order, and focus goes back where it was.
   const returnTo = useRef<HTMLElement | null>(null);
   useEffect(() => { if (opened === undefined) returnTo.current?.focus(); }, [opened]);
-  const open = (row: Row) => {
+  const open = (row: Row, activeBasis?: readonly Row[]) => {
     returnTo.current = document.activeElement as HTMLElement | null;
-    setOpened({ row, scope });
+    setOpened({ row, scope, activeBasis });
   };
-  useWantedRowHook(find, open);
+  useWantedRowHook(find === undefined ? undefined : { ...find, scope }, open);
+  // A new answer from the owning list supersedes the row that opened from the overview.
+  const active = opened?.activeBasis !== undefined && opened.activeBasis === find?.rows;
   return (
     <>
       <div hidden={opened !== undefined}>{list(open)}</div>
-      {opened === undefined ? null : detail(opened.row, () => setOpened(undefined))}
+      {opened === undefined ? null : detail(opened.row, () => setOpened(undefined), active)}
     </>
   );
 }

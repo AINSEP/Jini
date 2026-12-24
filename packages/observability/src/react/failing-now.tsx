@@ -1,7 +1,8 @@
 /** @file On the first tab, the names whose latest run failed, each leading to its row on the tab that
  * says why. Incomplete and failed reads are visible even when they supplied no rows. */
 import { useContext } from 'react';
-import type { FailureFacts } from '@jini-ai/core/contracts/observability';
+import type { FailureFacts, TraceTimingRow } from '@jini-ai/core/contracts/observability';
+import type { AiTotalsRow, JobFailuresRow } from '@jini-ai/core/contracts/observability-module';
 import { aiTotalsKey, aiTotalsName } from './ai-totals.js';
 import { jobFailureKey } from './job-failures.js';
 import { Flag } from './kit.js';
@@ -20,10 +21,13 @@ export interface FailingNow {
   readonly name: string;
   readonly area: string;
   readonly lastFailedAt: number;
+  readonly row: TraceTimingRow | AiTotalsRow | JobFailuresRow;
 }
 
-const stillFailing = <Row extends { failure?: FailureFacts | undefined }>(rows: readonly Row[], entry: (row: Row) => Omit<FailingNow, 'lastFailedAt'>) =>
-  rows.flatMap(row => (row.failure?.stillFailing === true ? [{ ...entry(row), lastFailedAt: row.failure.lastFailedAt }] : []));
+const stillFailing = <Row extends FailingNow['row'] & { failure?: FailureFacts | undefined }>(
+  rows: readonly Row[], entry: (row: Row) => Omit<FailingNow, 'lastFailedAt' | 'row'>,
+) =>
+  rows.flatMap(row => (row.failure?.stillFailing === true ? [{ ...entry(row), row, lastFailedAt: row.failure.lastFailedAt }] : []));
 
 /** Each kind is read as its own tab reads it, so that the row is among the tab's rows. */
 const TIMED = [
@@ -93,8 +97,8 @@ export function FailingNowList({ useReadHook = useRead, ...context }: Context & 
   if (value === undefined) return null;
   const { rows, truncated, errors } = value;
   if (rows.length === 0 && errors.length === 0 && !truncated) return null;
-  const open = ({ list, key }: FailingNow) => {
-    want({ list, key });
+  const open = ({ list, key, row }: FailingNow) => {
+    want({ list, key, active: { row, scope: context.scope } });
     context.openTab(list);
   };
   return (
