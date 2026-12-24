@@ -33,7 +33,8 @@ function textWith({ value, shift, gap }: { value: string; shift: number; gap: st
   return `${filler.repeat(4)}${'p'.repeat(shift)}${gap}${value}${gap}${filler.repeat(12)}${value}\n`;
 }
 
-const turn = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+// Resolves at once: a timer per window adds up to seconds over the many texts below.
+const turn = () => Promise.resolve();
 
 describe('redactSecretsInTurns', () => {
   it.each(['\n', ' '])('matches one pass with each value moved across window edges, gap %j', async (gap) => {
@@ -56,7 +57,8 @@ describe('redactSecretsInTurns', () => {
   it('gives the event loop a turn between windows', async () => {
     let turned = false;
     setTimeout(() => { turned = true; }, 0);
-    await redactSecretsInTurns({ input: 'word\n'.repeat(100) }, { turn, windowChars: 50 });
+    const timerTurn = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+    await redactSecretsInTurns({ input: 'word\n'.repeat(100) }, { turn: timerTurn, windowChars: 50 });
     expect(turned).toBe(true);
   });
 });
