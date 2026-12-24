@@ -4,7 +4,7 @@
  */
 import type {
   AiRunRetrySignal, AiRunTimingSignal, AppStartupStepSignal, FreezeSignal, JobRunSignal, ObservabilitySignal,
-  PagePaintSignal, ResourceSampleSignal,
+  PagePaintSignal, ResourceSampleSignal, RunawayWarningSignal,
 } from '@jini-ai/core/contracts/observability-module';
 import type { SqliteTraceTags, SqlValue } from './contract.js';
 import { label } from './launch.js';
@@ -146,12 +146,27 @@ const runRetry: Build<AiRunRetrySignal> = (signal, settings) => [...createSignal
   error_code: textOf(settings)(signal.errorCode), delay_ms: whole(signal.delayMs),
 }, ['trace_id', 'attempt'])];
 
+const runawayWarning: Build<RunawayWarningSignal> = (signal, settings) => {
+  // Names are the app's own. No home folder hiding: a route such as `/users/:id` looks like one, and a
+  // changed name would not match the warning after a restart.
+  const name = (value: unknown): string | null => (typeof value === 'string'
+    ? label(mask({ text: value, secrets: settings.secrets }), 256) : null);
+  return [...createSignalTable('runaway_warnings'), insert('runaway_warnings', {
+    ...settings.tags, launch_id: settings.launchId, at: needed(whole(signal.at), 'at'),
+    state: needed(known(signal.state, ['shown', 'interrupted', 'ended'] as const), 'state'),
+    cause: needed(known(signal.cause, ['repeat', 'cpu', 'freezes', 'memory', 'growth'] as const), 'cause'),
+    call_kind: name(signal.callKind), name: name(signal.name), since: whole(signal.since),
+    value: fraction(signal.value), limit_value: fraction(signal.limit),
+    memory_value: known(signal.memoryValue, ['in_use', 'added'] as const),
+  })];
+};
+
 /** A crash has its own path (`crashes`), and a kind from a newer sender is not this version's to store. */
 type StoredSignal = Exclude<ObservabilitySignal, { kind: 'process_crash' }>;
 
 const BUILDERS: { readonly [Kind in StoredSignal['kind']]: Build<Extract<StoredSignal, { kind: Kind }>> } = {
   job_run: jobRun, startup_step: startupStep, freeze, page_paint: pagePaint, resource_sample: resourceSample,
-  ai_run_timing: runTiming, ai_run_retry: runRetry,
+  ai_run_timing: runTiming, ai_run_retry: runRetry, runaway_warning: runawayWarning,
 };
 
 /** Empty for a kind this store does not keep. Throws when a required value is missing. */

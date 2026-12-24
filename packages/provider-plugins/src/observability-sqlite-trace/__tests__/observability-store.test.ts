@@ -11,7 +11,8 @@ import { openTestTraceDatabase, V1_SCHEMA } from './trace-database.js';
 const tags = { app: 'test', scenario: 'unit', commit: 'abc' };
 const NOW = 100_000_000;
 const SIGNAL_TABLES = [
-  'error_facts', 'freezes', 'job_runs', 'page_paints', 'process_samples', 'run_retries', 'run_timings', 'startup_steps',
+  'error_facts', 'freezes', 'job_runs', 'page_paints', 'process_samples', 'run_retries', 'run_timings', 'runaway_warnings',
+  'startup_steps',
 ];
 
 const job = {
@@ -28,6 +29,8 @@ const signals: readonly ObservabilitySignal[] = [
   { kind: 'resource_sample', at: 1_000, role: 'daemon', pid: 1, rss: 100, heapUsed: 50, external: null, arrayBuffers: null, cpuCores: null },
   { kind: 'ai_run_timing', traceId: 't1', runId: 'r1', waitedMs: 20, firstReplyMs: null },
   { kind: 'ai_run_retry', traceId: 't1', runId: 'r1', at: 1_000, attempt: 1, errorCode: null, delayMs: null },
+  { kind: 'runaway_warning', at: 1_000, state: 'shown', cause: 'cpu', callKind: null, name: null, since: 500, value: 2,
+    limit: 1, memoryValue: null },
 ];
 
 let folder: string;
@@ -106,6 +109,21 @@ describe('observability records', () => {
       expect(await trace.db.query({ sql: `SELECT count(*) AS rows FROM ${name}` })).toMatchObject([{ rows: 0 }]);
     }
     expect(failures).toEqual([]);
+  });
+
+  it('reads the events of one warning as one row', async () => {
+    const { store, reader } = open();
+    const about = { kind: 'runaway_warning', cause: 'repeat', callKind: 'request', name: 'GET /a/:id', memoryValue: null } as const;
+    store.signals.record({ ...about, at: 1_000, state: 'shown', since: 500, value: 12, limit: 5 });
+    store.signals.record({ ...about, at: 2_000, state: 'interrupted', since: 500, value: 14, limit: 5 });
+    store.signals.record({ ...about, at: 3_000, state: 'ended', since: null, value: null, limit: null });
+
+    // The range holds only the end; when it began still comes back.
+    expect((await reader.readWarnings({ since: 2_500 })).rows).toEqual([{
+      cause: 'repeat', callKind: 'request', name: 'GET /a/:id', at: 3_000, state: 'ended', interrupted: true,
+      since: 500, value: 14, limit: 5, memoryValue: null,
+    }]);
+    expect((await reader.readWarnings({ since: 3_500 })).rows).toEqual([]);
   });
 
   it('counts a reading stored for several runs at once as one', async () => {

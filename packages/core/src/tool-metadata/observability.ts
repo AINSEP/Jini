@@ -72,6 +72,10 @@ export const toolMetadata = {
     search: { keywords: "freeze hang unresponsive stuck" },
     approval: { class: "read", confirmation: "direct" },
   },
+  observability_read_warnings: {
+    search: { keywords: "warning loop runaway busy processor memory growth" },
+    approval: { class: "read", confirmation: "direct" },
+  },
   observability_read_jobs: {
     search: { keywords: "jobs queue background work stuck job" },
     approval: { class: "read", confirmation: "direct" },

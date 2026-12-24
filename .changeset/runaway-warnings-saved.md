@@ -1,0 +1,11 @@
+---
+"@jini-ai/core": minor
+"@jini-ai/observability": minor
+"@jini-ai/provider-plugins": minor
+---
+
+Warnings about work that does not stop are now saved. There is a new signal kind, `runaway_warning`, an
+optional store read, `readWarnings`, a `/warnings` route and a read tool, `observability_read_warnings`.
+The SQLite trace keeps them in a new table, `runaway_warnings`, which is made with its first row and
+cleared and aged like the other signal tables. A store without these keeps working as before. Warnings
+are not exported.

@@ -33,6 +33,7 @@ export const READS: readonly ReadDefinition[] = [
   { id: 'resource_samples', path: '/resources/samples', method: 'readResourceSamples', keys: PROCESS },
   { id: 'resource_series', path: '/resources/series', method: 'readResourceSeries', keys: [...PROCESS, 'bucketMs'], required: ['bucketMs'] },
   { id: 'freezes', path: '/freezes', method: 'readFreezes', keys: PROCESS },
+  { id: 'warnings', path: '/warnings', method: 'readWarnings', keys: RANGE },
   { id: 'jobs', path: '/jobs', method: 'readJobs', keys: [...RANGE, 'states', 'stuckAfterMs'] },
   { id: 'job_totals', path: '/jobs/totals', method: 'readJobTotals', keys: ['since', 'until', 'appVersion', 'stuckAfterMs', 'activeFailures'] },
   { id: 'startup_steps', path: '/startup', method: 'readStartupSteps', keys: [...PROCESS, 'launchId'] },

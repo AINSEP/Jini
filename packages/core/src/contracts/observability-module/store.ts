@@ -9,6 +9,7 @@ import type { FatalCrashReporter } from './fatal.js';
 import type {
   AiRunRow, AiTotalsRow, AppStartupStepRow, ErrorGroupRow, ErrorOccurrenceRow, ErrorOrigin, FreezeRow, JobRunRow, JobTotals,
   PagePaintRow, PagePaintTotalsRow, ProcessCrashRow, ResourceSampleRow, ResourceSeriesRow,
+  RunawayWarningRow,
 } from './rows.js';
 import type { JobRunState, ObservabilityProcessRole, ObservabilitySignalSink } from './signals.js';
 
@@ -109,6 +110,8 @@ export interface ObservabilityReader extends TraceTimingsReader {
   readonly readResourceSamples?: ObservabilityRead<ProcessQuery, ResourceSampleRow>;
   readonly readResourceSeries?: (query: ResourceSeriesQuery) => Promise<ObservabilityRows<ResourceSeriesRow>>;
   readonly readFreezes?: ObservabilityRead<ProcessQuery, FreezeRow>;
+  /** Warnings about work that does not stop, newest first. */
+  readonly readWarnings?: ObservabilityRead<ObservabilityQuery, RunawayWarningRow>;
   readonly readJobs?: ObservabilityRead<JobsQuery, JobRunRow>;
   /** The backlog. Never count `readJobs` rows for it. */
   readonly readJobTotals?: (query?: JobTotalsQuery) => Promise<JobTotals>;

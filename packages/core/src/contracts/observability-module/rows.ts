@@ -6,6 +6,7 @@ import type {
   AppStartupStepSignal, FreezeSignal, JobRunSignal, ObservabilityProcessRole, PagePaintSignal, ProcessCrashSignal,
   ResourceSampleSignal,
 } from './signals.js';
+import type { RunawayCallKind, RunawayCause } from './runaway.js';
 
 export type { ErrorOrigin };
 
@@ -181,6 +182,23 @@ export interface ResourceSeriesRow {
   readonly cpuSamples?: number;
   readonly cpuCoresAverage: number | null;
   readonly cpuCoresMax: number | null;
+}
+
+/** One warning about work that does not stop: what was saved about it, from `shown` to its end. */
+export interface RunawayWarningRow {
+  readonly cause: RunawayCause;
+  readonly callKind: RunawayCallKind | null;
+  readonly name: string | null;
+  /** When the last thing was saved about it. */
+  readonly at: number;
+  /** `ongoing` means no end is saved; an app that stopped while a warning held saves none. */
+  readonly state: 'ongoing' | 'ended';
+  readonly interrupted: boolean;
+  /** When it began, and what was seen last. `null` when only its end was saved. */
+  readonly since: number | null;
+  readonly value: number | null;
+  readonly limit: number | null;
+  readonly memoryValue: 'in_use' | 'added' | null;
 }
 
 /** Rows that are the recorded signal itself. */
