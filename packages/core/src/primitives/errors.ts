@@ -35,3 +35,29 @@ export class StorageFullError extends Error {
     this.neededMb = neededMb;
   }
 }
+
+/** Recognize filesystem, quota and SQLite storage exhaustion without matching error prose. */
+export function isStorageFullError({ error }: { error: unknown }): boolean {
+  if (error instanceof StorageFullError) return true;
+  const code = errorCodeOf({ error });
+  if (code === 'ENOSPC' || code === 'EDQUOT' || code === 'SQLITE_FULL' || code === 'INSUFFICIENT_STORAGE') return true;
+  // The built-in SQLite driver reports the primary SQLite code separately from its Node code.
+  return code === 'ERR_SQLITE_ERROR' && (error as { errcode?: number }).errcode === 13;
+}
+
+interface StorageBlocks { readonly bavail: number; readonly bsize: number }
+interface StorageSpace { readonly ok: boolean; readonly requiredBytes: number; readonly freeBytes: number }
+type StorageProbe<T> = { requiredBytes: number; probe: () => T };
+
+/** Check the host-probed volume against a byte budget, preserving probe errors for the caller. */
+export function checkStorageSpace(input: StorageProbe<StorageBlocks>): StorageSpace;
+export function checkStorageSpace(input: StorageProbe<PromiseLike<StorageBlocks>>): Promise<StorageSpace>;
+export function checkStorageSpace({ requiredBytes, probe }: StorageProbe<StorageBlocks | PromiseLike<StorageBlocks>>): StorageSpace | Promise<StorageSpace> {
+  function check({ bavail, bsize }: StorageBlocks): StorageSpace {
+    // Available blocks exclude filesystem reserves unavailable to the calling process.
+    const freeBytes = bavail * bsize;
+    return { ok: freeBytes >= requiredBytes, requiredBytes, freeBytes };
+  }
+  const space = probe();
+  return 'then' in space ? Promise.resolve(space).then(check) : check(space);
+}

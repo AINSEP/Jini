@@ -11,9 +11,12 @@
  * `AppRenderer` would call, directly — see that file's own header for why that is still a genuine
  * exercise of this package's own adapter code, not a stub.
  */
-import { act, render, waitFor } from '@testing-library/react';
+// Preload the real SDK in this DOM suite so cold-run transforms do not consume its test timeout.
+import '@mcp-ui/client';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { McpUiHost } from '../McpUiHost.js';
+import { useMcpUiRenderer } from '../useMcpUiRenderer.js';
 
 const SANDBOX_URL = new URL('https://sandbox.example.test/sandbox_proxy.html');
 
@@ -29,6 +32,70 @@ describe('McpUiHost', () => {
     expect(iframe.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin allow-forms');
     // Never a srcdoc document anymore — the View reaches the DOM only via the sandbox proxy relay.
     expect(iframe.hasAttribute('srcdoc')).toBe(false);
+  });
+
+  it('lets a failed client import be retried before starting the view handshake', async () => {
+    const load = vi.fn(() => import('@mcp-ui/client')).mockRejectedValueOnce(new Error('Unavailable'));
+    const useRenderer = () => useMcpUiRenderer(load);
+    const onEvent = vi.fn();
+    const view = <McpUiHost title="A view" html="<p>hi</p>" sandboxProxyUrl={SANDBOX_URL}
+      useMcpUiRendererHook={useRenderer} onEvent={onEvent} initializedTimeoutMs={0} />;
+    expect(load).not.toHaveBeenCalled();
+    const { container } = render(view);
+    expect(screen.getByRole('status').textContent).toBe('Loading…');
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Could not load this view.');
+    expect(alert.textContent).toContain('Unavailable');
+    expect(alert.textContent).not.toContain('reload the page');
+    expect(onEvent.mock.calls).toEqual([[{ direction: 'rejected', note: 'The view renderer failed to load: Unavailable' }]]);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(container.querySelector('iframe')).not.toBeNull());
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('ends a load that never finishes and tells the host it timed out', async () => {
+    const load = vi.fn(() => new Promise<never>(() => {}));
+    const useRenderer: typeof useMcpUiRenderer = (_load, options) => useMcpUiRenderer(load, options);
+    const onEvent = vi.fn();
+    render(<McpUiHost title="A view" html="<p>hi</p>" sandboxProxyUrl={SANDBOX_URL}
+      useMcpUiRendererHook={useRenderer} onEvent={onEvent} initializedTimeoutMs={10} />);
+    expect((await screen.findByRole('alert')).textContent).toContain('Loading took too long.');
+    expect(onEvent.mock.calls).toEqual([[{ direction: 'timeout', note: 'The view renderer failed to load: No response within 10ms' }]]);
+  });
+
+  it.each([Infinity, Number.NaN])('sets no load limit when the limit is %s', async (timeoutMs) => {
+    vi.useFakeTimers();
+    try {
+      const load = () => new Promise<never>(() => {});
+      const { result } = renderHook(() => useMcpUiRenderer(load, { timeoutMs }));
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      expect(result.current.state.status).toBe('loading');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('says to reload the page once a retry has failed too', async () => {
+    const load = vi.fn(() => Promise.reject(new Error('Unavailable')));
+    const useRenderer = () => useMcpUiRenderer(load);
+    render(<McpUiHost title="A view" html="<p>hi</p>" sandboxProxyUrl={SANDBOX_URL} useMcpUiRendererHook={useRenderer} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('If it keeps failing, reload the page.'));
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('starts ready, with no loading message, once the renderer has been loaded', async () => {
+    const load = vi.fn(() => import('@mcp-ui/client'));
+    const useRenderer = () => useMcpUiRenderer(load);
+    const view = <McpUiHost title="A view" html="<p>hi</p>" sandboxProxyUrl={SANDBOX_URL} useMcpUiRendererHook={useRenderer} />;
+    const first = render(view);
+    await waitFor(() => expect(first.container.querySelector('iframe')).not.toBeNull());
+    first.unmount();
+
+    const second = render(view);
+    expect(screen.queryByRole('status')).toBeNull();
+    await waitFor(() => expect(second.container.querySelector('iframe')).not.toBeNull());
+    expect(load).toHaveBeenCalledTimes(1);
   });
 
   it('labels the wrapper with the given title and forwards className, and exposes the host state as a data attribute', () => {

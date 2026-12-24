@@ -97,6 +97,14 @@ export interface FileTreeProject {
    * @throws ProjectError SNAPSHOT_EXPIRED when the revision is no longer retained.
    */
   readRevision(input: { readonly revisionId: string }): Promise<RevisionContents>;
+  /** Lists saved files from the manifest without loading their contents. */
+  listRevisionFiles?(input: { readonly revisionId: string }): Promise<readonly {
+    readonly path: string; readonly sha256: string; readonly size: number;
+  }[]>;
+  /** Retains a snapshot beyond history until the host releases this receipt's pin. */
+  pinRevision?(input: { readonly revisionId: string; readonly pinId: string }): Promise<void>;
+  /** Releases only the named pin for this revision. Retrying a release is safe. */
+  releaseRevisionPin?(input: { readonly revisionId: string; readonly pinId: string }): Promise<void>;
   /** Returns a copy of one file's exact bytes, text or binary, as saved in that revision.
    * @throws ProjectError SNAPSHOT_EXPIRED when the revision is no longer retained.
    * @throws ProjectError INVALID_PATH when the revision has no file at that path.

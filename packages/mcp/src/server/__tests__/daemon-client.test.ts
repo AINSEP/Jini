@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DaemonRequestTimeout, DaemonResponseTooLargeError, getDaemonJson, postDaemonJson } from '../daemon-client.js';
+import { DaemonHttpError, DaemonRequestTimeout, DaemonResponseTooLargeError, getDaemonJson, postDaemonJson } from '../daemon-client.js';
 
 function jsonResponse(status: number, body: unknown): Response {
   return {
@@ -57,6 +57,25 @@ describe('getDaemonJson / postDaemonJson', () => {
       headers: { Authorization: `Bearer ${longSecret}` },
     })).rejects.toThrow('HTTP 401: Rejected prefix[redacted]Suffix');
   });
+  it('separates validated record IDs from other recovery details', async () => {
+    const recordId = 'record-6ccb17ba-0690-44f6-8308-0b46a9a0c2f7';
+    const credential = 'fixture-run-credential';
+    const recovery = {
+      stage: 'invalid_command_arguments',
+      command: { id: 'read_record', inputSchema: { type: 'object' } },
+      issues: [{ path: '/id', kind: 'missing' }],
+    };
+    const fetchImpl = vi.fn(async () => jsonResponse(400, {
+      error: { code: 'BAD_REQUEST', message: 'Select a record.', details: { ...recovery, recordIds: [recordId, credential] } },
+    }));
+    const error = await getDaemonJson({ baseUrl: 'http://d.example', route: '/api/x' }, {
+      fetchImpl, headers: { authorization: `Bearer ${credential}` },
+    }).catch((failure: unknown) => failure);
+    expect(error).toBeInstanceOf(DaemonHttpError);
+    expect((error as DaemonHttpError).recordIds).toEqual([recordId]);
+    expect((error as DaemonHttpError).commandRecovery).toEqual(recovery);
+  });
+
   it('defaults fetchImpl to the global fetch when omitted', async () => {
     const spy = vi.fn(async (_input: string | URL | Request, _init?: RequestInit) =>
       streamResponse(200, [new TextEncoder().encode(JSON.stringify({ ok: true }))]));

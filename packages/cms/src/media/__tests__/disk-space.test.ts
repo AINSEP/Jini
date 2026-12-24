@@ -6,7 +6,7 @@ import { MediaDiskSpaceError } from "../types.js";
 
 const failing = (code: string) => async (): Promise<never> => { throw Object.assign(new Error(`${code}: /private/path`), { code }); };
 
-test.each(["ENOSPC", "EDQUOT"])("%s becomes a 507 naming the sizes and no path", async code => {
+test.each(["ENOSPC", "EDQUOT", "SQLITE_FULL"])("%s becomes a 507 naming the sizes and no path", async code => {
   await assert.rejects(reportingDiskFull({ neededBytes: 3 * 1_048_576, work: failing(code) }, { freeBytes: async () => 1_048_576 }), error => {
     assert.ok(error instanceof MediaDiskSpaceError);
     assert.equal(error.status, 507);

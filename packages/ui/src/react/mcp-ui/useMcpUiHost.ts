@@ -104,8 +104,11 @@ export interface McpUiHostOptions {
   readonly onEvent?: (event: McpUiHostEvent) => void;
   readonly hostInfo?: { readonly name: string; readonly version: string };
   readonly hostContext?: Readonly<Record<string, unknown>>;
-  /** How long to wait for the View's first size report before {@link McpUiHostState} becomes `'timed-out'`. */
+  /** How long to wait for the View's first size report before {@link McpUiHostState} becomes `'timed-out'`.
+   *  A non-finite value, such as `Infinity`, sets no limit. */
   readonly initializedTimeoutMs?: number;
+  /** Pause the handshake timer until a host has loaded its renderer. */
+  readonly rendererPending?: boolean;
 }
 
 export interface McpUiHostResult {
@@ -173,7 +176,7 @@ export function useMcpUiHost(options: McpUiHostOptions): McpUiHostResult {
 }
 
 function useMcpUiHostSession(options: McpUiHostOptions) {
-  const { html, sessionKey, initializedTimeoutMs = DEFAULT_INITIALIZED_TIMEOUT_MS } = options;
+  const { html, sessionKey, rendererPending = false, initializedTimeoutMs = DEFAULT_INITIALIZED_TIMEOUT_MS } = options;
   const [state, setState] = useState<McpUiHostState>('awaiting-ready');
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const [teardownAcknowledged] = useState<boolean | null>(null);
@@ -202,13 +205,13 @@ function useMcpUiHostSession(options: McpUiHostOptions) {
 
   const effectiveSessionKey = sessionKey ?? html;
 
-  useMcpUiReadyWatchdog({ settledRef, setStateBoth, setSize, emit, effectiveSessionKey, initializedTimeoutMs });
+  useMcpUiReadyWatchdog({ settledRef, setStateBoth, setSize, emit, effectiveSessionKey, initializedTimeoutMs, rendererPending });
   return { state, size, teardownAcknowledged, stateRef, settledRef, handleRef, optionsRef, setStateBoth, setSize, emit };
 }
 
 function useMcpUiReadyWatchdog(
-  { settledRef, setStateBoth, setSize, emit, effectiveSessionKey, initializedTimeoutMs }: Pick<ReturnType<typeof useMcpUiHostSession>, 'settledRef' | 'setStateBoth' | 'setSize' | 'emit'> & {
-    effectiveSessionKey: string | number; initializedTimeoutMs: number;
+  { settledRef, setStateBoth, setSize, emit, effectiveSessionKey, initializedTimeoutMs, rendererPending }: Pick<ReturnType<typeof useMcpUiHostSession>, 'settledRef' | 'setStateBoth' | 'setSize' | 'emit'> & {
+    effectiveSessionKey: string | number; initializedTimeoutMs: number; rendererPending: boolean;
   },
 ) {
   // The ready-watchdog. See `McpUiHostState`'s own doc for why "first size report" stands in for
@@ -218,6 +221,8 @@ function useMcpUiReadyWatchdog(
     settledRef.current = false;
     setStateBoth('awaiting-ready');
     setSize(null);
+    // A timer reads Infinity or NaN as no delay at all.
+    if (rendererPending || !Number.isFinite(initializedTimeoutMs)) return;
     const timer = setTimeout(() => {
       if (settledRef.current) return;
       settledRef.current = true;
@@ -227,7 +232,7 @@ function useMcpUiReadyWatchdog(
     return () => clearTimeout(timer);
     // effectiveSessionKey intentionally
     // stands in for both `sessionKey` and `html` (mirrors the pre-swap effect's own `[sessionKey, ...]`).
-  }, [effectiveSessionKey, initializedTimeoutMs, emit, setStateBoth]);
+  }, [effectiveSessionKey, initializedTimeoutMs, rendererPending, emit, setStateBoth]);
 
 }
 
