@@ -153,7 +153,7 @@ export function formatShortTime({ at, now, locale }: { at: number; now: number; 
 
 export interface ColumnSpec<Row> extends ObservabilityColumn {
   readonly value: (row: Row) => TableCell;
-  /** `failures` turns red above 0; `slow` draws a bar against the column's largest. */
+  /** `failures` is quiet at 0 and set apart above it; `slow` draws a bar against the column's largest. */
   readonly emphasis?: 'failures' | 'slow';
   /** What to order by when the shown text does not order by itself, such as a time. */
   readonly order?: (row: Row) => number;

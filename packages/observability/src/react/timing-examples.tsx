@@ -6,6 +6,7 @@ import {
 } from '@jini-ai/core/contracts/observability';
 import type { ObservabilityRows } from '@jini-ai/core/contracts/observability-module';
 import { DetailView, Drill } from './drill.js';
+import { FailureWhy } from './failure-why.js';
 import { columnScale, formatCell, formatTime, type ColumnSpec, type ColumnScale } from './model.js';
 import { Failure, RowList, type Context, type ListText } from './row-list.js';
 import { databaseFacts, StepsToggle } from './trace-steps.js';
@@ -13,30 +14,49 @@ import { useRead, type ReadHooked, type ReadState } from './use-read.js';
 
 const LISTED = 20;
 
-export function TimingList({ context, state, specs, text, filters = null }: {
+export function TimingList({ context, state, specs, text, filters = null, list }: {
   context: Context;
   state: ReadState<ObservabilityRows<TraceTimingRow>>;
   specs: readonly ColumnSpec<TraceTimingRow>[];
   text: ListText;
   filters?: ReactNode;
+  /** The address of the tab this list is, so that another block can ask for one of its rows. */
+  list?: string;
 }) {
-  const key = (row: TraceTimingRow) => `${row.kind}/${row.name}`;
+  const rows = state.value?.rows;
+  // A row opens onto why it failed, its single calls, or both.
+  const opens = context.data.readExamples !== undefined || (rows?.some(row => row.failure !== undefined) ?? false);
   return (
     <Drill<TraceTimingRow>
+      {...(list === undefined ? {} : { find: { list, rows, keyOf: timingKey } })}
       list={open => (
         <>
           {filters}
-          <RowList state={state} context={context} specs={specs} rowKey={key} text={text}
-            {...(context.data.readExamples === undefined ? {} : { onOpenRow: open })} />
+          <RowList state={state} context={context} specs={specs} rowKey={timingKey} text={text}
+            {...(opens ? { onOpenRow: open } : {})} />
         </>
       )}
-      detail={(row, close) => <Examples key={key(row)} context={context} row={row} close={close} />}
+      // The row as last read, so that the facts follow the time range.
+      detail={(opened, close) => <Opened key={timingKey(opened)} context={context} close={close}
+        row={rows?.find(row => timingKey(row) === timingKey(opened)) ?? opened} />}
     />
   );
 }
 
+export const timingKey = ({ kind, name }: { kind: string; name: string }) => `${kind}/${name}`;
+
+function Opened({ context, row, close }: { context: Context; row: TraceTimingRow; close: () => void }) {
+  const { kind, name, count, failed, failure } = row;
+  return (
+    <DetailView back="Back to the list" title={name} close={close} translate={context.slots.translate}>
+      {failure === undefined ? null : <FailureWhy context={context} subject={{ kind, name, runs: count, failed, failure }} />}
+      {context.data.readExamples === undefined ? null : <Examples context={context} row={row} />}
+    </DetailView>
+  );
+}
+
 /** The slowest first: a row is mostly opened to find out why it was slow. */
-function Examples({ context, row, close, useReadHook = useRead }: ReadHooked & { context: Context; row: TraceTimingRow; close: () => void }) {
+function Examples({ context, row, useReadHook = useRead }: ReadHooked & { context: Context; row: TraceTimingRow }) {
   const { translate } = context.slots;
   const { since, until, appVersion } = context.scope;
   const { value, error, retry } = useReadHook(() => context.data.readExamples!({
@@ -44,11 +64,11 @@ function Examples({ context, row, close, useReadHook = useRead }: ReadHooked & {
     ...(until === undefined ? {} : { until }), ...(appVersion === undefined ? {} : { appVersion }),
   }), context.scope);
   return (
-    <DetailView back="Back to the list" title={row.name} close={close} translate={translate}>
+    <>
       {error === undefined ? null : <Failure failure={error} retry={retry} translate={translate} />}
       {value === undefined && error === undefined ? <p role="status" className="jini-obs-empty">{translate('Loading')}</p> : null}
       {value === undefined ? null : <ExampleList examples={value} context={context} />}
-    </DetailView>
+    </>
   );
 }
 

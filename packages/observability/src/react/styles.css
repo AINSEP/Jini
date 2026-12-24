@@ -130,6 +130,9 @@
 .jini-obs-cards .jini-obs-note { margin-inline: 0; }
 .jini-obs-card { padding-block: 0.75rem; }
 .jini-obs-card-failed { grid-column: 1 / -1; order: 1; }
+.jini-obs-still,
+.jini-obs-recovered { margin: 0.75rem 0.75rem 0; }
+.jini-obs-still { color: var(--jini-danger, var(--jini-text, inherit)); font-weight: 600; }
 .jini-obs-occurrences { padding-block: 0.75rem; }
 .jini-obs-occurrences > .jini-obs-button { margin-inline: 0.75rem; }
 .jini-obs-occurrences .jini-obs-heading { overflow-wrap: anywhere; }

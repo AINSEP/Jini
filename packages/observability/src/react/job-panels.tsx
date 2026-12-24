@@ -5,6 +5,7 @@ import { useState, type ReactNode } from 'react';
 import type { JobRunState } from '@jini-ai/core/contracts/observability-module';
 import { jobColumns } from './columns-system.js';
 import { Choice, NOTHING_MATCHES } from './filters.js';
+import { JobFailures } from './job-failures.js';
 import { formatTime } from './model.js';
 import { Failure, RowList, columnContext, timeQuery, type Context } from './row-list.js';
 import { useRead, type ReadHooked } from './use-read.js';
@@ -47,6 +48,7 @@ export function JobCounts(context: Context & ReadHooked) {
     <>
       <div className="jini-obs-cards">{cardsOf(value, context).map(card => <Card key={card.title} {...card} />)}</div>
       {status === '' ? null : <p className="jini-obs-status">{status}</p>}
+      {value.failures === undefined ? null : <JobFailures context={context} rows={value.failures} retry={retry} />}
     </>
   );
 }

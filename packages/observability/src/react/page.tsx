@@ -6,6 +6,7 @@ import { ClearRecorded } from './clear.js';
 import { ExportSettingsContext, type ExportSettingsControl } from './export-settings.js';
 import { LocaleContext, TranslateContext, pageSlots } from './kit.js';
 import { DEFAULT_RANGES, openTarget, resolveTabs, scopeOf } from './model.js';
+import { RowRequestContext, useRowRequest } from './open-row.js';
 import { moduleTabs } from './panels.js';
 import { TabRow } from './tabs.js';
 import { ReadAllAgain } from './use-read.js';
@@ -67,6 +68,7 @@ export function ObservabilityPage(props: ObservabilityPageProps & {
   const [address, openTab] = useAddressHook(props);
   const time = useScopeHook(props);
   const ids = useId();
+  const rowRequest = useRowRequest();
   const { tab, panel } = openTarget(tabs, address);
   if (tab === undefined || panel === undefined) return <p className="jini-obs jini-obs-empty">{translate('Nothing is recorded here to show.')}</p>;
   const context = { scope: time.scope, data, slots, openTab, ...(locale === undefined ? {} : { locale }) };
@@ -79,6 +81,7 @@ export function ObservabilityPage(props: ObservabilityPageProps & {
       <LocaleContext.Provider value={locale}>
       <ExportSettingsContext.Provider value={settings}>
       <ReadAllAgain.Provider value={time.refresh}>
+      <RowRequestContext.Provider value={rowRequest}>
       <div className="jini-obs">
         <div className="jini-obs-bar-row">
           <TabRow items={tabs} selected={tab.id} label={translate('Observability')} idPrefix={`${ids}-tab`} panelId={panelId} onSelect={openTab} />
@@ -94,6 +97,7 @@ export function ObservabilityPage(props: ObservabilityPageProps & {
         </div>
         <ClearRecorded data={data} slots={slots} onCleared={time.refresh} />
       </div>
+      </RowRequestContext.Provider>
       </ReadAllAgain.Provider>
       </ExportSettingsContext.Provider>
       </LocaleContext.Provider>

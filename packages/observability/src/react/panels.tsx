@@ -1,15 +1,15 @@
 /** @file The module's tabs, and the AI and errors panels. Each panel has the shape a host's panel
  * has, and shows only what the reader returns. */
 import { useState, type ReactNode } from 'react';
-import type { AiTotalsRow, ObservabilityPageData, ObservabilityPanel } from '@jini-ai/core/contracts/observability-module';
+import type { ObservabilityPageData, ObservabilityPanel } from '@jini-ai/core/contracts/observability-module';
 import type { ErrorOrigin } from '@jini-ai/core/contracts/observability';
 import { AiRuns } from './ai-run-panels.js';
 import { NOTHING_MATCHES } from './filters.js';
 import { ServerLogs, ToolGaps } from './log-panels.js';
-import { ANY_AI, AiFilters, aiKey, aiQuery, narrowedAi } from './ai-filter.js';
+import { AiTotals } from './ai-totals.js';
 import { ENDED_UNEXPECTEDLY, aiModelColumns, crashColumns, errorColumns, tokenColumns } from './columns.js';
 import { JobCounts, JobRuns } from './job-panels.js';
-import type { ColumnSpec, PageTab } from './model.js';
+import type { PageTab } from './model.js';
 import { LatestErrors, OVERVIEW_READS, OverviewCounts, Slowest } from './overview-panels.js';
 import { Pages } from './page-panels.js';
 import { ErrorList, FindError } from './error-panels.js';
@@ -21,26 +21,7 @@ import { RowList, columnContext, timeQuery, type Context } from './row-list.js';
 import { OutsideCalls, Queries, Requests, Tools } from './timing-panels.js';
 import { useRead, type ReadHooked } from './use-read.js';
 
-const modelKey = (row: AiTotalsRow) => JSON.stringify([row.agentId, row.provider, row.model]);
-
-/** Totals by model, with the choice of one agent or one model above them. */
-function AiTotals({ specs, caption, useReadHook = useRead, ...context }: Context & ReadHooked & {
-  specs: readonly ColumnSpec<AiTotalsRow>[];
-  caption: string;
-}) {
-  const [picked, pick] = useState(ANY_AI);
-  const state = useReadHook(() => context.data.readAiTotals!({ ...timeQuery(context.scope), ...aiQuery(picked) }),
-    context.scope, aiKey(picked));
-  return (
-    <>
-      <AiFilters picked={picked} pick={pick} state={state} translate={context.slots.translate} />
-      <RowList<AiTotalsRow> state={state} context={context} specs={specs} rowKey={modelKey}
-        text={{ caption, empty: narrowedAi(picked) ? NOTHING_MATCHES : 'No AI runs in this time range.' }} />
-    </>
-  );
-}
-
-const Models = (context: Context) => <AiTotals {...context} specs={aiModelColumns(columnContext(context))} caption="AI models" />;
+const Models = (context: Context) => <AiTotals {...context} list="ai/models" specs={aiModelColumns(columnContext(context))} caption="AI models" />;
 const Tokens = (context: Context) => <AiTotals {...context} specs={tokenColumns()} caption="Tokens by model" />;
 
 /** Errors thrown in the app's own pages. Every other origin, or none, is the server's side. */
