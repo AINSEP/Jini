@@ -101,9 +101,10 @@ export function mountCalendar(
 
   const transport = requests({ root, listeners, state, invoke, host, render, notify, text });
 
-  function listen(type, handler) {
+  // Input is ignored while a change is being saved, except by a handler that queues it.
+  function listen(type, handler, { whileSaving = false } = {}) {
     root.addEventListener(type, (event) => {
-      if (!transport.saving()) handler(event);
+      if (whileSaving || !transport.saving()) handler(event);
     }, { signal: listeners.signal });
   }
 
@@ -256,12 +257,18 @@ function requests({ root, listeners, state, invoke, host, render, notify, text }
     if (!isForm(state.mode)) state.mode = state.master = state.scope = undefined;
     Object.assign(state, { days, range, events: [], hostEvents: [], truncated: false, pending: true });
     render();
+    return load(request, range);
+  }
+
+  async function load(request, range) {
     const [result, hosted] = await Promise.all([listEvents(invoke, range), listHostEvents({ host, range, text })]);
     // Navigation can overtake an earlier response, even if the bridge cannot cancel it.
     if (request !== revision) return;
     state.pending = false;
     state.hostEvents = hosted.events;
-    if (!result.error) Object.assign(state, { events: result.events, truncated: result.truncated });
+    Object.assign(state, result.error
+      ? { events: [], truncated: false }
+      : { events: result.events, truncated: result.truncated });
     render();
     // The calendar's own events still show, and the host's reason stays readable.
     if (hosted.failure) say(text.hostFailure(reasonOf(hosted.failure)));
@@ -300,11 +307,11 @@ function requests({ root, listeners, state, invoke, host, render, notify, text }
   }
 
   // Holds the page still for one change. Resolves to nothing if the page is no longer to be drawn.
-  async function hold(change) {
+  async function hold(change, { inert = true } = {}) {
     if (saving) return;
     saving = true;
     revision++;
-    root.inert = true;
+    root.inert = inert;
     const outcome = await change();
     saving = false;
     if (listeners.signal.aborted) return;
@@ -322,6 +329,19 @@ function requests({ root, listeners, state, invoke, host, render, notify, text }
     // A failed reload keeps its own message.
     if (loaded) confirm(name);
     return loaded;
+  }
+
+  // One step of a run of presses. The open event stays on the page to take the next press, so the
+  // page is held without being made inert or emptied until the saved state has been read back.
+  async function saveStep(name, input) {
+    const outcome = await hold(async () => {
+      const code = await write(name, input);
+      return { code, loaded: !code && !listeners.signal.aborted && await load(++revision, state.range) };
+    }, { inert: false });
+    if (!outcome) return;
+    if (outcome.code) return notify(outcome.code);
+    if (outcome.loaded) confirm(name);
+    return outcome.loaded;
   }
 
   function confirm(name) {
@@ -348,7 +368,7 @@ function requests({ root, listeners, state, invoke, host, render, notify, text }
   }
 
   return {
-    saving: () => saving, save, moveHost, editSeries, refresh,
+    saving: () => saving, save, saveStep, moveHost, editSeries, refresh,
     destroy() {
       revision++;
       listeners.abort();

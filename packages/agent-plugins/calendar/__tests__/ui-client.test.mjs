@@ -219,6 +219,60 @@ test('opening an event focuses its panel, so that pressing Enter again changes n
   assert.equal(window.document.activeElement, panel);
 });
 
+// Saves wait until the test lets them through, as a slow store does.
+async function slowStore(t) {
+  let saved = item;
+  const waiting = [];
+  const mounted = await mount(t, (name, input) => {
+    if (name !== 'calendar_update_event') return { events: [saved] };
+    return new Promise((resolve) => waiting.push((refusal) => {
+      if (refusal) return resolve({ error: refusal });
+      saved = { ...item, end: `${input.end}Z`, etag: `${saved.etag}+` };
+      resolve({ event: saved });
+    }));
+  });
+  const updates = () => mounted.calls.filter((call) => call.name === 'calendar_update_event')
+    .map((call) => [call.input.end, call.input.etag]);
+  mounted.action('select').click();
+  return { ...mounted, updates, answer: async (refusal) => { waiting.shift()(refusal); await setImmediate(); } };
+}
+
+test('a second press on an end button waits for the first save, then steps from it', async (t) => {
+  const { root, action, updates, answer } = await slowStore(t);
+  action('end-later').click();
+  // Inert would drop the second press in a browser, and jsdom would not show it.
+  assert.notEqual(root.inert, true);
+  action('end-later').click();
+  assert.deepEqual(updates(), [['2026-03-03T10:30:00', '42']]);
+  await answer();
+  assert.deepEqual(updates(), [['2026-03-03T10:30:00', '42'], ['2026-03-03T11:00:00', '42+']]);
+  await answer();
+  assert.equal(updates().length, 2);
+  assert.ok(action('end-later'));
+});
+
+test('a refused end step drops the presses waiting behind it and says why', async (t) => {
+  const { find, action, updates, answer } = await slowStore(t);
+  action('end-later').click();
+  action('end-later').click();
+  await answer('CONFLICT');
+  assert.equal(updates().length, 1);
+  assert.notEqual(find('[role="status"]').textContent, '');
+  action('end-later').click();
+  assert.equal(updates().length, 2);
+  await answer();
+});
+
+test('a held key stays one press on an end button while its save waits', async (t) => {
+  const { action, window, updates, answer } = await slowStore(t);
+  action('end-later').click();
+  const repeat = new window.KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true });
+  // False: the browser is told not to click again.
+  assert.equal(action('end-later').dispatchEvent(repeat), false);
+  await answer();
+  assert.equal(updates().length, 1);
+});
+
 test('the new end is drawn with its times while resizing, and cleared however the drag ends', async (t) => {
   const { find, root, window, fire } = await mount(t);
   const boxes = () => [...root.querySelectorAll('.jini-calendar__draft')];

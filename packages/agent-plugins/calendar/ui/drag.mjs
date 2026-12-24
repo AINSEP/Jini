@@ -197,7 +197,7 @@ function bindPointerDrag({ root, listen, state, text }, { cardItem, local, apply
 }
 
 function bindMove(context) {
-  const { root, listen, state, save, moveHost, notify } = context;
+  const { root, listen, state, save, saveStep, saving, moveHost, notify } = context;
   const wall = wallClock({ timeZone: state.timeZone });
   const local = (item, value) => item.allDay ? value : wall(value);
 
@@ -211,29 +211,54 @@ function bindMove(context) {
     if (start !== local(item, item.start)) return moveHost(item.id, { start: instant });
   }
 
-  function moveOwn(item, patch) {
+  function moveOwn(item, patch, write) {
     const change = { ...target({ event: item }), ...patch };
     if (!item.allDay) change.timeZone = state.timeZone;
     const changes = keepZone({ patch: change, own: item.timeZone, timeZone: state.timeZone });
     if (changes.error) return notify(changes.error);
-    return save('calendar_update_event', changes);
+    return write('calendar_update_event', changes);
   }
 
-  function apply({ item, hosted }, patch) {
+  function apply({ item, hosted }, patch, write = save) {
     if (patch.end !== undefined && patch.end <= local(item, item.start)) return notify('INVALID_SPAN');
-    return hosted ? moveHosted(item, patch.start) : moveOwn(item, patch);
+    return hosted ? moveHosted(item, patch.start) : moveOwn(item, patch, write);
   }
 
   const finish = bindPointerDrag(context, { cardItem, local, apply, wall });
 
-  listen('click', async (event) => {
-    const { action } = event.target.closest('button[data-action]')?.dataset ?? {};
-    const item = Object.hasOwn(endSteps, action ?? '') && selected(state);
-    if (!item) return;
+  function stepEnd(item, action) {
     const step = item.allDay ? { days: endSteps[action] } : { minutes: endSteps[action] * slot };
-    const patch = { end: nudged(local(item, item.end), step, item.allDay) };
-    if (await apply({ item, hosted: false }, patch)) reopen(context, action);
-  });
+    return apply({ item, hosted: false }, { end: nudged(local(item, item.end), step, item.allDay) }, saveStep);
+  }
+
+  // Presses of the end buttons, saved one after another, each from what the one before it saved.
+  const presses = [];
+  async function savePresses() {
+    try {
+      while (presses.length) {
+        const item = selected(state);
+        // A step that is not saved drops the presses after it, so its reason shows once.
+        if (!item || !await stepEnd(item, presses[0])) return;
+        reopen(context, presses.shift());
+      }
+    } finally {
+      presses.length = 0;
+    }
+  }
+
+  listen('click', (event) => {
+    const { action } = event.target.closest('button[data-action]')?.dataset ?? {};
+    if (!Object.hasOwn(endSteps, action ?? '') || !selected(state)) return;
+    // Only a run of presses takes more of them; no other change is queued behind.
+    if (!presses.length && saving()) return;
+    if (presses.push(action) === 1) savePresses();
+  }, { whileSaving: true });
+
+  // A held key is one press, also while a save leaves the other keys to the browser.
+  listen('keydown', (event) => {
+    const repeated = event.repeat && ['Enter', ' '].includes(event.key);
+    if (repeated && Object.hasOwn(endSteps, event.target.dataset.action ?? '')) event.preventDefault();
+  }, { whileSaving: true });
 
   // The same moves from the keyboard. The card keeps focus, so the keys can be repeated.
   listen('keydown', async (event) => {
