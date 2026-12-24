@@ -1,12 +1,16 @@
 import { nodeAtomicWriter, nodeFileLock } from './node-os-ports.js';
 import { fakeRuntimePorts } from '../../ports/__tests__/fakes/runtime.js';
+import { fixtureLaunchModel, fixtureModelDiscovery } from './model-discovery-fixture.js';
 import { constants, promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
+import { createInMemoryEventLog } from '../../event-log.js';
+import { createRunLifecycle } from '../../run-lifecycle.js';
+import { createAgentExecutor } from '../launch.js';
 import { resolveMcpBridgeForRun } from '../mcp-bridge.js';
-import { boundMcpBridge } from './runtime-fixture.js';
+import { agentRuntimeFixture, boundMcpBridge, runtimeFixture } from './runtime-fixture.js';
 
 const home = vi.hoisted(() => ({ path: '' }));
 vi.mock('node:os', async importOriginal => ({
@@ -29,11 +33,12 @@ const antigravityDef = { id: 'antigravity', externalMcpInjection: 'env-passthrou
 
 /** Exercise the existing launch seam so the old resolver reaches the regression assertions.
  * The slot is the one the production binding supplies, so the real permission preparation runs end to end. */
-function prepare() {
+function prepare({ mcpServerName }: { mcpServerName?: string } = {}) {
   return resolveMcpBridgeForRun({
     input: { nativeCapabilities: { userMcp: true }, runId: 'run', cwd: '/isolated', def: antigravityDef },
     deps: {
       mechanism: 'env-passthrough', mcpJsonInjection: { command: 'jini-mcp', daemonUrl: 'http://localhost:4317' }, fileLock: nodeFileLock, writer: nodeAtomicWriter, ...boundMcpBridge(antigravityDef),
+      ...(mcpServerName === undefined ? {} : { mcpServerName }),
       cleanupStagedFiles: async () => {},
       failBeforeSpawn: async ({ message }) => { throw new Error(message); },
     },
@@ -126,4 +131,48 @@ it('mints no credential and writes no personal permission without explicit conse
   expect(authorize).not.toHaveBeenCalled();
   // A refused start acquires nothing: no lock taken, nothing written, backed up or released.
   expect(ports.log).toEqual([]);
+});
+
+it('grants the host-named tool server and leaves a grant under the old name in place', async () => {
+  const settingsPath = await fixture(JSON.stringify({ permissions: { allow: ['mcp(jini/*)'] } }));
+  await prepare({ mcpServerName: 'acme-tools' });
+  await prepare({ mcpServerName: 'acme-tools' });
+  expect(JSON.parse(await fs.readFile(settingsPath, 'utf8')).permissions.allow).toEqual(['mcp(jini/*)', 'mcp(acme-tools/*)']);
+});
+
+const launchableDef: RuntimeAgentDef = {
+  ...fixtureModelDiscovery, id: 'antigravity', name: 'Antigravity', bin: 'agy', versionArgs: ['--version'], fallbackModels: [],
+  buildArgs: () => ['-p', '-'], streamFormat: 'plain', promptViaStdin: true, externalMcpInjection: 'env-passthrough',
+};
+
+function hostExecutor({ spawn, mcpServerName }: { spawn: () => never; mcpServerName?: string }) {
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  const agentRuntime = agentRuntimeFixture({
+    getAgentDef: ({ id }) => (id === launchableDef.id ? launchableDef : null),
+    resolveModelForLaunch: fixtureLaunchModel,
+    resolveAgentLaunch: () => ({ selectedPath: '/fake/agy', pathResolvedPath: '/fake/agy', configuredOverridePath: null, launchPath: '/fake/agy', launchKind: 'selected', childPathPrepend: [], diagnostic: null }),
+    applyAgentLaunchEnv: ({ env }) => env,
+  });
+  const runtime = { ...runtimeFixture({ spawn }), fileLock: nodeFileLock, writer: nodeAtomicWriter };
+  const executor = createAgentExecutor({ lifecycle, runtime, agentRuntime, hostEnv: {} }, {
+    mcpJsonInjection: { command: 'jini-mcp', daemonUrl: 'http://localhost:4317' },
+    ...(mcpServerName === undefined ? {} : { mcpServerName }),
+  });
+  return { lifecycle, executor };
+}
+
+it.each([[undefined, 'jini'], ['acme-tools', 'acme-tools']])('createAgentExecutor carries the tool-server name %s to the grant a real launch writes', async (mcpServerName, granted) => {
+  const settingsPath = await fixture();
+  // The grant is written before the spawn, so a spawn that refuses is as far as this launch needs to go.
+  const spawn = vi.fn((): never => { throw new Error('agy is not installed here'); });
+  const { lifecycle, executor } = hostExecutor({ spawn, ...(mcpServerName === undefined ? {} : { mcpServerName }) });
+  const { run } = await lifecycle.start({ contextRef: 'ctx' });
+  await expect(executor.run({ runId: run.id, agentId: 'antigravity', prompt: 'x', cwd: home.path }, { nativeCapabilities: { userMcp: true } })).rejects.toThrow();
+  expect(spawn).toHaveBeenCalledOnce();
+  expect(JSON.parse(await fs.readFile(settingsPath, 'utf8')).permissions.allow).toEqual([`mcp(${granted}/*)`]);
+});
+
+it.each(['', 'two__parts', 'has space', 'a/b', 'dotted.name', 'mcp(*)', 'x'.repeat(33)])('refuses the tool-server name %j when the executor is created, saying what is allowed', mcpServerName => {
+  expect(() => hostExecutor({ spawn: () => { throw new Error('unused'); }, mcpServerName }))
+    .toThrow(`Invalid MCP server name ${JSON.stringify(mcpServerName)}: use 1 to 32 letters, digits, "-" or "_", with no "__".`);
 });

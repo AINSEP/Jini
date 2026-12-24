@@ -709,6 +709,16 @@ export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
    * `command`/`daemonUrl` this package could assume on a caller's behalf.
    */
   readonly mcpJsonInjection?: McpJsonInjectionOptions;
+
+  /**
+   * The name this host's tool server is registered under in a CLI settings file that is shared with
+   * other apps (`env-passthrough` delivery, so Antigravity): the run's permission grant is written for
+   * this name. Register the server under the same name (`createInheritedMcpPreparation`'s `serverName`).
+   * 1 to 32 letters, digits, `-` or `_`, with no `__`; checked when the executor is created. Per-run
+   * configs keep `jini`, where no other app can collide with it.
+   * @default 'jini'
+   */
+  readonly mcpServerName?: string;
   /** Inherit personal CLI config by default. A reader is sampled once per CLI launch. */
   readonly cliIsolation?: 'app' | 'inherit-user' | (() => 'app' | 'inherit-user' | Promise<'app' | 'inherit-user'>);
   /** Receives payload-free launch and child-driven stream marks. Do not do blocking I/O here. */

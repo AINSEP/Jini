@@ -78,3 +78,17 @@ it('uses the real installer credential guard to refuse run credentials in persis
   });
   await expect(prepare({ agentId: 'antigravity', allowed: true })).rejects.toThrow('MCP connector contains run environment values and cannot be saved.');
 });
+
+it("registers the connector under the host's own server name, leaving the default installer in charge of the rest", async () => {
+  const f = fixture();
+  const getDef = () => ({ externalMcpInjection: 'env-passthrough' as const });
+  const prepare = createInheritedMcpPreparation({ getDef, launch: f.launch, ctx: f.ctx, files: f.files }, { install: f.install, serverName: 'acme-tools' });
+  await prepare({ agentId: 'antigravity', allowed: true });
+  expect(f.install).toHaveBeenCalledWith(expect.objectContaining({ ctx: { ...f.ctx, serverName: 'acme-tools' } }));
+});
+
+it('refuses an unusable server name when the hook is created, before any settings file is touched', () => {
+  const f = fixture();
+  expect(() => createInheritedMcpPreparation({ getDef: () => null, launch: f.launch, ctx: f.ctx, files: f.files }, { serverName: 'two__parts' }))
+    .toThrow('Invalid MCP server name "two__parts"');
+});

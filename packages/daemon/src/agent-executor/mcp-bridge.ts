@@ -230,6 +230,11 @@ function buildRunBridgeDelivery({ input, deps, credential, newNonce }: Parameter
   });
 }
 
+/** The `mcpBridge` slot writes a settings file other apps share, so only it takes the host's name. */
+function sharedServerName({ mcpServerName = JINI_MCP_SERVER_KEY }: { readonly mcpServerName?: string | undefined }): string {
+  return mcpServerName;
+}
+
 export async function resolveMcpBridgeForRun({ input, deps }: { readonly input: { readonly runId: string; readonly cwd: string; readonly def: RuntimeAgentDef; readonly nativeCapabilities?: Partial<import('@jini-ai/core/contracts/agents').NativeCapabilities> }; readonly deps: {
     readonly mechanism: McpBridgeMechanism | undefined;
     readonly mcpJsonInjection: McpJsonInjectionOptions | undefined;
@@ -245,6 +250,8 @@ export async function resolveMcpBridgeForRun({ input, deps }: { readonly input: 
     readonly mcpBridge?: AgentRuntimeStrategies['mcpBridge'];
     /** The runtime's bound staged-home slot for `input.def` (`strategies.for({ def }).mcpHome`), which builds the staged-home delivery. */
     readonly mcpHome?: AgentRuntimeStrategies['mcpHome'];
+    /** The host's name in a shared CLI settings file (`CreateAgentExecutorOptions.mcpServerName`). */
+    readonly mcpServerName?: string | undefined;
   } }
 ): Promise<McpBridgeDelivery | null> {
   if (needsInheritedMcpConsent({ mechanism: deps.mechanism, ...(input.nativeCapabilities === undefined ? {} : { nativeCapabilities: input.nativeCapabilities }) }, deps.mcpJsonInjection)) {
@@ -257,7 +264,7 @@ export async function resolveMcpBridgeForRun({ input, deps }: { readonly input: 
     // synchronous. `undefined` when the host supplied no resolver, which omits the token entirely.
     const credential = deps.mcpJsonInjection !== undefined ? await deps.mcpJsonInjection.credential?.({ runId: input.runId }) : undefined;
     const delivery = buildRunBridgeDelivery({ input, deps, credential, newNonce: () => randomBytes(24).toString('hex') });
-    if (deps.mcpBridge) await deps.mcpBridge.prepare({ delivery, serverName: JINI_MCP_SERVER_KEY, fileLock: deps.fileLock, writer: deps.writer });
+    if (deps.mcpBridge) await deps.mcpBridge.prepare({ delivery, serverName: sharedServerName(deps), fileLock: deps.fileLock, writer: deps.writer });
     return delivery;
   } catch (err) {
     // Spawning a child that cannot authenticate would produce a run whose every bridged tool call
