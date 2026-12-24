@@ -10,10 +10,11 @@ const KEY_COLON_RE = /\s{0,8}:/y;
 const NEXT_STRING_RE = /\s{0,64},\s{0,64}(?=\\?["'])/y;
 const LINE_BREAK_RE = /[\r\n]/g;
 // A quoted string from its opening quote to before the closing one. None can fail after the quote.
+// Runs of ordinary characters are consumed together, so a huge string keeps no state per character.
 const STRING_BODIES: ReadonlyMap<string, RegExp> = new Map([
-  ['"', /"(?:\\[^\r\n]|[^"\\\r\n])*/y], ["'", /'(?:\\[^\r\n]|[^'\\\r\n])*/y],
-  ['\\"', /\\"(?:\\\\(?:\\["'])?|\\(?![\\"])[^\r\n]|[^\\\r\n])*/y],
-  ["\\'", /\\'(?:\\\\(?:\\["'])?|\\(?![\\'])[^\r\n]|[^\\\r\n])*/y],
+  ['"', /"[^"\\\r\n]*(?:\\[^\r\n][^"\\\r\n]*)*/y], ["'", /'[^'\\\r\n]*(?:\\[^\r\n][^'\\\r\n]*)*/y],
+  ['\\"', /\\"[^\\\r\n]*(?:(?:\\\\(?:\\["'])?|\\(?![\\"])[^\r\n])[^\\\r\n]*)*/y],
+  ["\\'", /\\'[^\\\r\n]*(?:(?:\\\\(?:\\["'])?|\\(?![\\'])[^\r\n])[^\\\r\n]*)*/y],
 ]);
 
 /** Label values (`password=...`): only the value is masked, so the label stays readable

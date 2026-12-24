@@ -256,6 +256,14 @@ describe("cost on hostile text", () => {
     expect(fastest(hostile) / fastest("plain words ".repeat(SIZE / 12))).toBeLessThan(40);
   }, 60_000);
 
+  it.each([
+    [`password=["`, "x", `"]`], [`password=[\\"`, "x", `\\"]`], [`password=["a","`, "x", `"]`],
+    [`password=["a"`, ',"row-value"', "]"], [`password=["a"`, ',""', "]"], [`value=String("`, "x", `")`],
+  ])("reads a value of many megabytes: %j %j", (opening, unit, closing) => {
+    const huge = `${opening}${unit.repeat(Math.ceil(10_000_000 / unit.length))}${closing}`;
+    expect(redactSecretShapes({ text: huge, policy: {} })).toBeDefined();
+  }, 60_000);
+
   it("costs about as much for brackets and spaces after one label", () => {
     expect(fastest(`password=${fill("[ ")}`) / fastest("plain words ".repeat(SIZE / 12))).toBeLessThan(40);
   }, 60_000);

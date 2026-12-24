@@ -17,6 +17,11 @@ const fastest = (input: string): number => Math.min(...[1, 2, 3, 4, 5].map(() =>
 }));
 
 describe('@jini-ai/core — redact — cost on large text', () => {
+  it.each(['"', '\\"'])('reads a wrapped string of many megabytes opened by %s', (quote) => {
+    const input = `password=[${quote}${'x'.repeat(10_000_000)}${quote}]`;
+    expect(redactSecrets({ input }, { redactPii: false }).length).toBeLessThan(100);
+  }, 60_000);
+
   // Each pair has the same length and machine; only the hostile text has the shape that was
   // quadratic (hundreds of times its control). Linear scans stay within a few times of it.
   it.each([

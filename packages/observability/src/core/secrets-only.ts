@@ -51,8 +51,11 @@ const NOT_WRAPPED = String.raw`(?!(?<=[:=]\s{0,64})${VALUE_OPENERS}\\?["'])`;
 // An unquoted run that ends at a quote which opens a string (`String("x")`, `value:"x"`, `b"x"`) takes
 // that string too, to its closing quote or the end of the line. A quote after anything else closes one.
 const OPENS_STRING = String.raw`(?:[\[({<:]|=\s{0,8}[bBfFrRuU@$]{1,2})`;
-const OPENED_STRING = String.raw`(?:(?<=${OPENS_STRING})(?:"(?:\\[^\r\n]|[^"\\\r\n])*"?|'(?:\\[^\r\n]|[^'\\\r\n])*'?)` +
-  String.raw`|(?<=${OPENS_STRING}\\)["'](?:(?!\\["'])[^\r\n])*(?:\\["'])?)?`;
+// String bodies here consume runs of ordinary characters: an alternation taken once per character
+// keeps backtracking state for each one and overflows on a value of a few megabytes.
+const OPENED_STRING = String.raw`(?:(?<=${OPENS_STRING})(?:"[^"\\\r\n]*(?:\\[^\r\n][^"\\\r\n]*)*"?` +
+  String.raw`|'[^'\\\r\n]*(?:\\[^\r\n][^'\\\r\n]*)*'?)` +
+  String.raw`|(?<=${OPENS_STRING}\\)["'][^\\\r\n]*(?:\\(?!["'])[^\\\r\n]*)*(?:\\["'])?)?`;
 const AUTH_VALUE = String.raw`${NOT_WRAPPED}(?!\[REDACTED)(?:(?!\x60(?=[\s"'.,);]|$))[^\s"'),;])+${OPENED_STRING}`;
 const DIGEST_PARAMETER = String.raw`[\w-]+[ \t]*=[ \t]*(?:"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|[^\s"',;}]+)`;
 const DIGEST_AUTH_HEADER_RE = new RegExp(
@@ -97,19 +100,20 @@ const COOKIE_KEY_START: NamedStart = {
   start: String.raw`(?<![a-z0-9-])((?:set-)?cookie${KEY_END})(\s*:\s*)`, flags: "gi", wrapped: true,
 };
 // Any closed quoted string, plain or escaped.
-const LISTED_STRING = String.raw`(?:"(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:\\[^\r\n]|[^'\\\r\n])*'` +
-  String.raw`|\\"(?:\\\\(?:\\["'])?|[^\\\r\n])*\\"|\\'(?:\\\\(?:\\["'])?|[^\\\r\n])*\\')`;
+const LISTED_STRING = String.raw`(?:"[^"\\\r\n]*(?:\\[^\r\n][^"\\\r\n]*)*"|'[^'\\\r\n]*(?:\\[^\r\n][^'\\\r\n]*)*'` +
+  String.raw`|\\"[^\\\r\n]*(?:\\\\(?:\\["'])?[^\\\r\n]*)*\\"|\\'[^\\\r\n]*(?:\\\\(?:\\["'])?[^\\\r\n]*)*\\')`;
 const WRAPPED_STARTS: readonly NamedStart[] = WRAPPED_NAMES.map(({ before, name, flags }) => (
   { start: String.raw`${before}(${name}${KEY_END})(\s*[:=]\s*${VALUE_OPENERS})`, flags, wrapped: true }
 ));
 // The second and later strings of a list. A whole labelled list is found first, from its label forward,
 // so text with no such list costs nothing more. A last string with no closing quote runs to the line end.
+// One match holds a bounded number of strings, far beyond a real list, so a huge one cannot overflow.
 const LISTED_STARTS: readonly NamedStart[] = WRAPPED_NAMES.map(({ before, name, flags }) => ({
   start: String.raw`()(,\s{0,64})`,
   flags: "g",
   within: new RegExp(
     String.raw`${before}(?:${name})${KEY_END}\s{0,64}[:=]\s{0,64}${VALUE_OPENERS}${LISTED_STRING}` +
-      String.raw`(?:\s{0,64},\s{0,64}(?:${LISTED_STRING}|\\?["'][^\r\n]*))+`, flags,
+      String.raw`(?:\s{0,64},\s{0,64}(?:${LISTED_STRING}|\\?["'][^\r\n]*)){1,10000}`, flags,
   ),
 }));
 
@@ -126,24 +130,25 @@ function assignmentRule(keep: string): BuiltInRule {
 /** `label="value"`: the quotes stay and only the value is masked. The closing quote is never
  *  consumed, so a value cut off before it is masked to the end of its line and no further. */
 function quotedAssignmentRules(keep: string, { start, flags, wrapped, within }: NamedStart): readonly BuiltInRule[] {
-  // `keyCharacter` reads each character one way only, so a string that is no key costs one pass to reject.
-  const rule = (opening: string, character: string, keyCharacter: string, closing: number): BuiltInRule => ({
+  // `keyBody` reads each character one way only, so a string that is no key costs one pass to reject.
+  const rule = (opening: string, character: string, keyBody: string, closing: number): BuiltInRule => ({
     kind: "labeled_secret",
     // A value that is one whole marker was already masked. A marker with more text beside it is
     // masked again: `"sk-…;hunter2"` would otherwise keep `hunter2`.
     pattern: new RegExp(
       String.raw`${start}${opening}(?!\[REDACTED:[\w:-]+\](?:\3|[\r\n]|$))` +
-        (wrapped ? String.raw`(?!(?:${keyCharacter})*\3\s{0,8}:)` : "") + `${keep}(?:${character})+` +
+        (wrapped ? String.raw`(?!${keyBody}\3\s{0,8}:)` : "") + `${keep}(?:${character})+` +
         (within ? String.raw`(\3)?` : ""), flags,
     ),
     replacement: `$1$2$3[REDACTED:labeled_secret]${within ? `$${closing}` : ""}`,
     ...(within && { within }),
   });
   return [
-    rule(String.raw`(["'])`, String.raw`\\[^\r\n]?|(?!\3)[^\\\r\n]`, String.raw`\\[^\r\n]|(?!\3)[^\\\r\n]`, 4),
+    rule(String.raw`(["'])`, String.raw`[^\\"'\r\n]+|\\[^\r\n]?|(?!\3)["']`,
+      String.raw`[^\\"'\r\n]*(?:(?:\\[^\r\n]|(?!\3)["'])[^\\"'\r\n]*)*`, 4),
     // The same inside a JSON string, where each quote arrives as `\"`.
-    rule(String.raw`(\\(["']))`, String.raw`\\\\(?:\\["'])?|\\(?!\4)[^\\\r\n]?|[^\\\r\n]`,
-      String.raw`\\(?!\4)[^\r\n]|[^\\\r\n]`, 5),
+    rule(String.raw`(\\(["']))`, String.raw`[^\\\r\n]+|\\\\(?:\\["'])?|\\(?!\4)[^\\\r\n]?`,
+      String.raw`[^\\\r\n]*(?:\\(?!\4)[^\r\n][^\\\r\n]*)*`, 5),
   ];
 }
 
