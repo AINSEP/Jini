@@ -195,7 +195,13 @@ function writeOwnershipSync({ raw, filesystem, options }: LockContext<FileLockSy
     offset += written;
   }
 }
-/** Exclusive create; undefined means another owner holds the path, or took it before the write ended. */
+// Remove the lock we created only while the path is still that file, never a replacement owner's.
+// A stat, not a read: it answers even while the content is briefly unreadable.
+function removeCreatedSync({ lockPath, filesystem }: LockContext<FileLockSyncFilesystem>, descriptor: number): void {
+  try { if (sameFile(filesystem.fstatSync(descriptor), filesystem.statSync(lockPath))) filesystem.rmSync(lockPath, { force: true }); } catch { /* preserve creation failure */ }
+}
+/** Exclusive create; undefined means another owner holds the path or took it before the write ended,
+ * or the new file could not be read back; it is then removed rather than left to block everyone. */
 function tryCreateSync(ctx: LockContext<FileLockSyncFilesystem>): FileIdentity | undefined {
   const { lockPath, filesystem, raw } = ctx;
   let descriptor: number;
@@ -209,8 +215,10 @@ function tryCreateSync(ctx: LockContext<FileLockSyncFilesystem>): FileIdentity |
     // only while its inode still matches, rather than deleting a replacement owner.
     writeOwnershipSync(ctx, descriptor);
     owned = ownsSnapshot(inspectSync(lockPath, filesystem), raw, identity);
+    // Our own live record would otherwise never be reclaimed. The open descriptor pins the inode.
+    if (!owned) removeCreatedSync(ctx, descriptor);
   } catch (error) {
-    try { if (sameFile(filesystem.fstatSync(descriptor), filesystem.statSync(lockPath))) filesystem.rmSync(lockPath, { force: true }); } catch { /* preserve creation failure */ }
+    removeCreatedSync(ctx, descriptor);
     throw error;
   } finally { filesystem.closeSync(descriptor); }
   return owned ? identity : undefined;
@@ -257,13 +265,12 @@ export function withFileLockSync<T>(
   return runHeldSync(ctx, identity, run);
 }
 type AsyncHandle = Awaited<ReturnType<FileLockAsyncFilesystem["open"]>>;
-async function removeFailedCreationAsync({ lockPath, filesystem }: LockContext<FileLockAsyncFilesystem>, handle: AsyncHandle): Promise<void> {
+async function removeCreatedAsync({ lockPath, filesystem }: LockContext<FileLockAsyncFilesystem>, handle: AsyncHandle): Promise<void> {
   try {
-    const created = await handle.stat(), current = await inspectAsync(lockPath, filesystem);
-    if (current && sameFile(created, current)) await filesystem.rm(lockPath, { force: true });
+    if (sameFile(await handle.stat(), await filesystem.stat(lockPath))) await filesystem.rm(lockPath, { force: true });
   } catch { /* preserve creation failure */ }
 }
-/** Exclusive create; undefined means another owner holds the path, or took it before the write ended. */
+/** The async form of tryCreateSync, with the same meaning of undefined. */
 async function tryCreateAsync(ctx: LockContext<FileLockAsyncFilesystem>): Promise<FileIdentity | undefined> {
   let handle: AsyncHandle;
   try { handle = await ctx.filesystem.open(ctx.lockPath, "wx", 0o600); }
@@ -273,8 +280,9 @@ async function tryCreateAsync(ctx: LockContext<FileLockAsyncFilesystem>): Promis
   try {
     identity = await handle.stat(); await handle.writeFile(ctx.raw, "utf8");
     owned = ownsSnapshot(await inspectAsync(ctx.lockPath, ctx.filesystem), ctx.raw, identity);
+    if (!owned) await removeCreatedAsync(ctx, handle);
   }
-  catch (error) { await removeFailedCreationAsync(ctx, handle); throw error; }
+  catch (error) { await removeCreatedAsync(ctx, handle); throw error; }
   finally { await handle.close(); }
   return owned ? identity : undefined;
 }

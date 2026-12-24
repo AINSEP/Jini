@@ -132,6 +132,30 @@ for (const adapter of ["sync", "async"] as const) {
     expect(fs.readFileSync(lockPath, "utf8")).toBe(replacement);
   });
 
+  test(`${adapter} does not wait on its own lock when the read-back is briefly refused`, async () => {
+    const lockPath = path.join(temporaryRoot(), "running.json.lock");
+    // Windows refuses a briefly held file with EPERM, which counts as contention only there.
+    const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+    const denied = Object.assign(new Error("briefly refused"), { code: "EPERM" });
+    let refusals = 1;
+    const refuse = (flags: unknown) => { if (flags === "r" && refusals-- > 0) throw denied; };
+    const run = vi.fn(() => "entered");
+    // A port of our own: the real one reads the boot id by platform.
+    const options = { staleMs: Infinity, timeoutMs: 1_000, pollMs: 1, process: { pid: 4243, isAlive: () => true } };
+    Object.defineProperty(process, "platform", { ...platform, value: "win32" });
+    try {
+      if (adapter === "sync") {
+        const openSync = ((file: fs.PathLike, flags: fs.OpenMode, mode?: fs.Mode) => { refuse(flags); return fs.openSync(file, flags, mode); }) as typeof fs.openSync;
+        expect(withFileLockSync({ lockPath, run }, { ...options, filesystem: { ...fs, openSync } })).toBe("entered");
+      } else {
+        const open = (async (file: fs.PathLike, flags?: string | number, mode?: fs.Mode) => { refuse(flags); return asyncFs.open(file, flags, mode); }) as typeof asyncFs.open;
+        expect(await withFileLock({ lockPath, run }, { ...options, filesystem: { ...asyncFs, open } })).toBe("entered");
+      }
+    } finally { Object.defineProperty(process, "platform", platform); }
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(fs.existsSync(lockPath)).toBe(false);
+  });
+
   test(`${adapter} preserves an incomplete holder when the native PID probe is denied`, async () => {
     const lockPath = path.join(temporaryRoot(), "running.json.lock");
     const raw = JSON.stringify({ pid: process.pid, hostname: os.hostname() });
