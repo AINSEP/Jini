@@ -264,30 +264,42 @@ async function startingBatch(pass: Pass): Promise<number> {
     ? firstPressureBatch(pass.db, detachedTables(pass), pass.bytes, pass.maxBytes) : BATCH_SIZE;
 }
 
-async function prunePass(pass: Pass) {
-  const { db, maxBytes, usedBytes } = pass;
-  let { bytes } = pass;
-  let removed = 0;
-  let pending = true;
-  let target = maxBytes;
-  let pressureBatchSize = await startingBatch(pass);
+/** What the batches of one pass carry forward. */
+interface Progress { bytes: number; removed: number; target: number; pressureBatchSize: number }
+
+function tighten({ maxBytes }: Pass, progress: Progress): void {
+  progress.target = maxBytes - Math.ceil(maxBytes / 5);
+  // Escalate bounded batches when many small rows contribute to excess storage.
+  progress.pressureBatchSize = Math.min(progress.pressureBatchSize * 2, BATCH_SIZE);
+}
+
+/** Plans and deletes one batch. True once nothing is left for this pass to do. */
+async function pruneBatch(pass: Pass, progress: Progress): Promise<boolean> {
+  const batch = { ...pass, pressure: progress.bytes > progress.target, pressureBatchSize: progress.pressureBatchSize };
+  const { selected, pressure } = await planBatch(batch);
+  if (!selected.length) return true;
+  const deleted = await pass.db.transaction({ work: () => deleteSelected(batch, selected) });
+  progress.removed += deleted;
+  progress.bytes = checkedNumber(await pass.usedBytes(), 0);
+  if (pressure && deleted) tighten(pass, progress);
+  return passIsDone({ bytes: progress.bytes, target: progress.target, pressure, selected: selected.length });
+}
+
+/** True when work may remain: the host said stop, or the batch limit was reached. */
+async function pruneBatches(pass: Pass, progress: Progress): Promise<boolean> {
   for (let count = 0; count < MAX_BATCHES; count++) {
-    const batch = { ...pass, pressure: bytes > target, pressureBatchSize };
-    const { selected, pressure } = await planBatch(batch);
-    if (!selected.length) { pending = false; break; }
-    const deleted = await db.transaction({ work: () => deleteSelected(batch, selected) });
-    removed += deleted;
-    bytes = checkedNumber(await usedBytes(), 0);
-    if (pressure && deleted) {
-      target = maxBytes - Math.ceil(maxBytes / 5);
-      // Escalate bounded batches when many small rows contribute to excess storage.
-      pressureBatchSize = Math.min(pressureBatchSize * 2, BATCH_SIZE);
-    }
-    if (passIsDone({ bytes, target, pressure, selected: selected.length })) { pending = false; break; }
+    if (await pruneBatch(pass, progress)) return false;
     if (!pass.keepGoing()) break;
   }
-  if (removed > 0 && pass.counted) await trimExpired(db);
-  return { removed, overBudget: bytes > maxBytes, pending };
+  return true;
+}
+
+async function prunePass(pass: Pass) {
+  const { db, maxBytes, bytes } = pass;
+  const progress: Progress = { bytes, removed: 0, target: maxBytes, pressureBatchSize: await startingBatch(pass) };
+  const pending = await pruneBatches(pass, progress);
+  if (progress.removed > 0 && pass.counted) await trimExpired(db);
+  return { removed: progress.removed, overBudget: progress.bytes > maxBytes, pending };
 }
 
 type PruneOptions = TraceScope & {
