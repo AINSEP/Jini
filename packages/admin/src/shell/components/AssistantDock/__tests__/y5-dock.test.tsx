@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { AdminRecoveryProvider } from '../../../../core/react/bind-react.js';
-import { act, cleanup, render, renderHook, screen } from "@testing-library/react";
-import { useContext, useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { StrictMode, useContext, useEffect, useState, type ComponentProps, type ReactNode } from "react";
 
 import { bindAssistantDock } from "../AssistantDock.js";
 import type { KitChatPaneProps } from "../../../../react/kit.js";
@@ -260,6 +260,71 @@ test("a conversation switch remounts the pane while adopting an id keeps its tra
   view.rerender(<PaneView dock={{ ...dock, chats: { ...dock.chats, activeId: "other", paneKey: "other" } }} />);
   expect(mounts).toHaveBeenCalledTimes(2);
   expect(unmounts).toHaveBeenCalledTimes(1);
+});
+
+test("an open header menu and its focus outlive the pane rebuild that loads a saved chat", () => {
+  const { result } = renderHook(() => useAssistantDockState(input));
+  const mounts = vi.fn();
+  function Pane({ header }: ComponentProps<typeof result.current.ChatPaneView>) {
+    useEffect(() => { mounts(); }, []);
+    return <section>{header}</section>;
+  }
+  function Header() {
+    const [open, setOpen] = useState(false);
+    return <button aria-expanded={open} onClick={() => setOpen(true)}>Chat settings</button>;
+  }
+  const dock = { ...result.current, ChatPaneView: Pane };
+  const PaneView = bindDockChatPane({ ...paneInput, kit: { ...paneInput.kit, DockCleanupHeader: Header } });
+  const view = render(<PaneView dock={dock} />);
+  const trigger = screen.getByRole("button", { name: "Chat settings" });
+  act(() => { trigger.focus(); trigger.click(); });
+  view.rerender(<PaneView dock={{ ...dock, chats: { ...dock.chats, activeId: "saved", paneKey: "saved" } }} />);
+  expect(mounts).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole("button", { name: "Chat settings" })).toBe(trigger);
+  expect(trigger.getAttribute("aria-expanded")).toBe("true");
+  expect(trigger.closest("section")).not.toBeNull();
+  expect(document.activeElement).toBe(trigger);
+});
+
+test("StrictMode moves the kept header once per rebuild, so a half-typed rename is not saved", () => {
+  const { result } = renderHook(() => useAssistantDockState(input));
+  const saved = vi.fn();
+  const dock = { ...result.current, ChatPaneView: ({ header }: ComponentProps<typeof result.current.ChatPaneView>) => <section>{header}</section> };
+  const PaneView = bindDockChatPane({ ...paneInput,
+    kit: { ...paneInput.kit, DockCleanupHeader: () => <input aria-label="Chat title" onBlur={event => saved(event.target.value)} /> },
+  });
+  const view = render(<StrictMode><PaneView dock={dock} /></StrictMode>);
+  const title = screen.getByRole<HTMLInputElement>("textbox", { name: "Chat title" });
+  act(() => title.focus());
+  fireEvent.change(title, { target: { value: "half typed" } });
+  // jsdom fires no blur when a focused field moves, so count the moves themselves.
+  const host = title.closest("section")!.firstElementChild!.firstElementChild!;
+  const appendChild = vi.spyOn(Node.prototype, "appendChild");
+  view.rerender(<StrictMode><PaneView dock={{ ...dock, chats: { ...dock.chats, activeId: "saved", paneKey: "saved" } }} /></StrictMode>);
+  expect(appendChild.mock.calls.filter(([node]) => node === host)).toHaveLength(1);
+  appendChild.mockRestore();
+  expect(document.activeElement).toBe(title);
+  expect(title.value).toBe("half typed");
+  expect(saved).not.toHaveBeenCalled();
+});
+
+test("a scrolled list in the kept header keeps its position when the pane is rebuilt", () => {
+  const { result } = renderHook(() => useAssistantDockState(input));
+  const dock = { ...result.current, ChatPaneView: ({ header }: ComponentProps<typeof result.current.ChatPaneView>) => <section>{header}</section> };
+  const PaneView = bindDockChatPane({ ...paneInput, kit: { ...paneInput.kit, DockCleanupHeader: () => <ul aria-label="Saved chats"><li>one</li></ul> } });
+  const view = render(<PaneView dock={dock} />);
+  const list = screen.getByRole("list", { name: "Saved chats" });
+  list.scrollTop = 428;
+  const host = list.closest("section")!.firstElementChild!.firstElementChild!;
+  // jsdom keeps scroll across a move; a browser resets it.
+  const append = Node.prototype.appendChild;
+  const appendChild = vi.spyOn(Node.prototype, "appendChild").mockImplementation(function <T extends Node>(this: Node, node: T): T {
+    if (node === (host as Node)) list.scrollTop = 0;
+    return append.call(this, node) as T;
+  });
+  view.rerender(<PaneView dock={{ ...dock, chats: { ...dock.chats, activeId: "saved", paneKey: "saved" } }} />);
+  appendChild.mockRestore();
+  expect(list.scrollTop).toBe(428);
 });
 
 test("execution binding forwards persisted mode changes with host failure copy and override ports and hooks", () => {

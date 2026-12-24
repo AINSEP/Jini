@@ -246,6 +246,8 @@ export function AgentPluginRow(props: AgentPluginRowProps) {
       <div className="jini-agent-plugin-row-main">
         {renderAgentPluginSummary({ expanded, detailId, headingId, onToggleExpanded, agentHandleBase, displayName, Glyph, plugin, t, blurb, rules })}
 
+        {/* Outside the actions column too: its width changes with the language, and would move Inspect. */}
+        {renderAgentPluginOrigin({ plugin, locale })}
         {/* Outside the actions column, against its divider: the switch stays at the same x on every row. */}
         {manage ? <div className="jini-agent-plugin-row-manage">{manage}</div> : null}
         {renderAgentPluginActions({ plugin, t, locale, busy, stateControl, agentHandleBase, displayName, onInspect, uninstallNoteId, onUninstall })}
@@ -286,16 +288,25 @@ function renderAgentPluginActions(
         displayName={displayName}
       />
       {renderAgentPluginInspect({ onInspect, t, displayName, agentHandleBase })}
-      {renderAgentPluginUninstall({ plugin, t, locale, busy, displayName, uninstallNoteId, onUninstall, agentHandleBase })}
+      {renderAgentPluginUninstall({ plugin, t, busy, displayName, uninstallNoteId, onUninstall, agentHandleBase })}
     </div>
   );
 }
 
-function renderAgentPluginUninstall({ plugin, t, locale, busy, displayName, uninstallNoteId, onUninstall, agentHandleBase }:
-  Pick<Parameters<typeof renderAgentPluginActions>[0], "plugin" | "t" | "locale" | "busy" | "displayName" | "uninstallNoteId" | "onUninstall" | "agentHandleBase">) {
+function renderAgentPluginOrigin({ plugin, locale }: Pick<AgentPluginRowProps, "plugin" | "locale">) {
+  if (plugin.origin !== "bundled") return null;
+  return <span className="jini-field-hint jini-agent-plugin-row-builtin">{pluginMemoryText({ locale, key: "Built in" })}</span>;
+}
+
+function renderAgentPluginUninstall({ plugin, t, busy, displayName, uninstallNoteId, onUninstall, agentHandleBase }:
+  Pick<Parameters<typeof renderAgentPluginActions>[0], "plugin" | "t" | "busy" | "displayName" | "uninstallNoteId" | "onUninstall" | "agentHandleBase">) {
   // Bundled files are restored by the host at startup, so the row only offers activation controls.
-  if (plugin.origin === "bundled") return <span>{pluginMemoryText({ locale, key: "Built in" })}</span>;
-  if (plugin.origin !== "operator-installed" || !onUninstall) return null;
+  // A row with no uninstall keeps an invisible button of the same size, so Inspect sits at the same x on every row.
+  if (plugin.origin !== "operator-installed" || !onUninstall) return (
+    <button type="button" className="jini-agent-plugin-icon-btn" disabled aria-hidden="true" style={{ visibility: "hidden" }}>
+      <TrashIcon />
+    </button>
+  );
   const label = `${t("Uninstall")} ${displayName}`;
   return <button type="button" className="jini-agent-plugin-icon-btn" disabled={busy}
     onClick={onUninstall} aria-label={label} aria-describedby={uninstallNoteId}

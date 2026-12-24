@@ -146,7 +146,7 @@ export function ExecutionTab({
   const canDiscoverModels = modelDiscoveryAllowed({ config, presets, hostCanDiscoverModels, credentialRead });
   const { tab, selectedPreset, setMode, commitBaseUrl, isBaseUrlApproved } = useExecutionTabViewHook({ config, onConfigChange, port, presets, canDiscoverModels, describeProbeError, credentialReadSettled: credentialRead?.status === 'settled' });
 
-  const modes = executionModes({ t }, { localCliScopeLabel, byokTabLabel });
+  const modes = executionModes({ t }, { byokTabLabel });
 
   return (
     <div className="jini-settings-execution" aria-label={ariaLabel ?? t('Execution mode')}>
@@ -186,12 +186,14 @@ export function ExecutionTab({
   );
 }
 
-/** The two segments' wording: the host's where it gave some, this package's otherwise. */
-function executionModes({ t }: { t: ReturnType<typeof useT> }, { localCliScopeLabel, byokTabLabel }: {
-  localCliScopeLabel?: string | undefined; byokTabLabel?: string | undefined;
+/** The two segments' wording: the host's where it gave some, this package's otherwise. The captions are always
+ *  this package's and short: where local-CLI detection ran can be a long sentence, and the agent list below is
+ *  the one place that says it. */
+function executionModes({ t }: { t: ReturnType<typeof useT> }, { byokTabLabel }: {
+  byokTabLabel?: string | undefined;
 } = {}): ReadonlyArray<{ id: ExecutionMode; title: string; meta: string }> {
   return [
-    { id: 'local-cli', title: t('Local CLI'), meta: localCliScopeLabel ?? t('Runs a code-agent CLI detected by the host.') },
+    { id: 'local-cli', title: t('Local CLI'), meta: t('Use a code-agent CLI') },
     { id: 'byok', title: byokTabLabel ?? t('API key'), meta: t('Use your own API credentials') },
   ];
 }

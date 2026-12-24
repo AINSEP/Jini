@@ -190,6 +190,7 @@ export const SETTINGS_DIALOG_UR: TranslationDict = {
   'Type': 'قسم',
   'Uninstall': 'ان انسٹال کریں',
   'Unsaved': 'غیر محفوظ',
+  'Use a code-agent CLI': 'کوڈ ایجنٹ CLI استعمال کریں',
   'Use default, safe tool permissions': 'ڈیفالٹ، محفوظ ٹول اجازتیں استعمال کریں',
   'Use detected path': 'شناخت شدہ پاتھ استعمال کریں',
   'Use your own API credentials': 'اپنی API اسناد استعمال کریں',
