@@ -58,8 +58,8 @@ export async function ensureAntigravityMcpPermission(
   } }, { createParent: true, timeoutMs: 5000 });
 }
 
-/** Prepare this CLI's persistent MCP permission before a launch that delivers the host's server,
- * whether it travels with the ACP session or is inherited from the process env. */
+/** Prepare this CLI's persistent MCP permission before an env-passthrough launch.
+ * The same goes for an `acp-merge` launch: the server travels with the ACP session, the rule does not. */
 export async function prepareAntigravityBridge(
   { delivery, serverName, fileLock, writer }: { delivery: { readonly kind: string } | null; serverName: string; fileLock: FileLockPort; writer: AtomicFileWriterPort },
   { ensurePermission }: { ensurePermission: typeof ensureAntigravityMcpPermission },
