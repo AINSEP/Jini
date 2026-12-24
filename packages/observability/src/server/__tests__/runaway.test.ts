@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { isNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
 import type {
-  ObservabilityStore, RunawaySettings, RunawayWarning, RunawayWarningSink,
+  ObservabilitySignal, ObservabilityStore, RunawaySettings, RunawayWarning, RunawayWarningRow, RunawayWarningSink,
 } from '@jini-ai/core/contracts/observability-module';
 import { deliverBatch } from '../../routes/browser-deliver.js';
 import { createObservabilityServer, type ObservabilityServerOptions, type ProcessWatchHost } from '../index.js';
@@ -155,6 +155,48 @@ describe('createObservabilityServer warnings', () => {
     expect(isNoopObservabilityPort(server.recorder.observability)).toBe(true);
     expect(server.applyWarningSettings).toBeUndefined();
     await server.close();
+  });
+
+  it('is on by default with a store that keeps warnings, saves them and does not raise one again after a restart', async () => {
+    const saved: ObservabilitySignal[] = [];
+    let rows: RunawayWarningRow[] = [];
+    const store = {
+      observability: { trackOperation: () => ({ end: () => {} }) }, aiTraceSink: { record: () => {} }, close: async () => {},
+      signals: { record: (signal: ObservabilitySignal) => { saved.push(signal); } },
+      timings: { readWarnings: async () => ({ rows, truncated: false }) },
+    } as unknown as ObservabilityStore;
+    const run = async (): Promise<void> => {
+      const { host, works, state } = fakeHost();
+      const server = createObservabilityServer({ ...app, openStore: () => store }, { host, sampling: false, freezes: false });
+      await new Promise(resolve => setTimeout(resolve, 0));
+      for (let minute = 0; minute < 15; minute++) {
+        times(700, () => server.recorder.observability.trackOperation({ name: 'load' }).end({ outcome: 'success', failed: false }));
+        state.at += MINUTE;
+        works[0]!();
+      }
+      await server.close();
+    };
+
+    await run();
+    expect(saved[0]).toMatchObject({ kind: 'runaway_warning', state: 'shown', cause: 'repeat', callKind: 'operation', name: 'load' });
+
+    rows = [{
+      cause: 'repeat', callKind: 'operation', name: 'load', at: 1_000, state: 'ongoing', interrupted: true,
+      since: 1_000, value: 11, limit: 5, memoryValue: null,
+    }];
+    saved.length = 0;
+    await run();
+    expect(saved).toEqual([]);
+  });
+
+  it('stays off when turned off, whatever the store keeps', () => {
+    const { host, works } = fakeHost();
+    const store = {
+      observability: {}, aiTraceSink: { record: () => {} }, close: async () => {},
+      signals: { record: () => {} }, timings: { readWarnings: async () => ({ rows: [], truncated: false }) },
+    } as unknown as ObservabilityStore;
+    createObservabilityServer({ ...app, openStore: () => store }, { host, warnings: false, sampling: false, freezes: false });
+    expect(works).toEqual([]);
   });
 
   it('stops the tick on close', async () => {

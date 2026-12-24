@@ -341,7 +341,8 @@ setInterval(() => watch.tick({ cpuCores: coresUsedSinceLastTick() }), 60_000);
 
 ### In the server part
 
-Pass `warnings` to `createObservabilityServer` and it does the reporting and the ticking:
+`createObservabilityServer` does the reporting and the ticking. Warnings are on by default when the
+store can save and read them (the SQLite trace can). Pass `sink` to also tell the app's notifier:
 
 ```ts
 const server = createObservabilityServer(dependencies, {
@@ -359,7 +360,11 @@ server.applyWarningSettings?.({ memoryLimitMb: 4000 }); // while running; what w
   crowd out a warning. It is counted if you first wrap `server.recorder.observability` in another port,
   as with `combineObservabilityPorts`, or give it to the older browser route in `@jini-ai/http-kit`.
 - A failure to count never reaches your work and is reported once through `store.onFailure`.
-- Without `warnings` nothing is counted and no timer is started for it. `close` stops the tick.
+- Each warning is saved as a `runaway_warning` signal, before the sink is told. The `/warnings` route
+  and the `observability_read_warnings` tool read them; they are not exported. Today's saved warnings
+  are read after a restart, so the same one is not raised twice in a day.
+- With `warnings: false`, or with a store that cannot keep warnings and no `sink`, nothing is counted
+  and no timer is started for it. `close` stops the tick.
 
 ## Local log capture
 

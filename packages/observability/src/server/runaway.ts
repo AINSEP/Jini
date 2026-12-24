@@ -1,16 +1,16 @@
 /** @file The runaway watch in the server part: what it counts, the freezes it is told of, and its own
  * reading of the processor and memory once a minute. */
 import type { ObservabilitySignal, RunawaySettings, RunawayWarningSink } from '@jini-ai/core/contracts/observability-module';
-import { createRunawayWatch } from '../runaway/watch.js';
+import { createRunawayWatch, type RunawayWatch } from '../runaway/watch.js';
 import { createCpuShareReader, type ProcessWatchHost } from './process-watch.js';
 import { createRunawayCounters, type RunawayCounters } from './runaway-counting.js';
 
 const TICK_MS = 60_000;
 
-/** Turns on warnings about work that does not stop. */
+/** Settings of the warnings about work that does not stop. */
 export interface ObservabilityWarningOptions {
-  /** Where the warnings go. */
-  readonly sink: RunawayWarningSink;
+  /** Also told of each warning, for example the app's notifier. Warnings are saved with or without it. */
+  readonly sink?: RunawayWarningSink | undefined;
   /** Changes to `DEFAULT_RUNAWAY_SETTINGS`. */
   readonly settings?: Partial<RunawaySettings> | undefined;
 }
@@ -19,6 +19,8 @@ export interface ServerRunaway extends RunawayCounters {
   /** Counts a freeze; other signals are left alone. */
   freeze(signal: ObservabilitySignal): void;
   configure(settings: Partial<RunawaySettings>): void;
+  /** What was already raised today, so that it is not raised again. */
+  restore(saved: Parameters<RunawayWatch['restore']>[0]): void;
   stop(): void;
 }
 
@@ -43,7 +45,7 @@ function reportingOnce(onFailure: ((failure: { error: Error }) => void) | undefi
  * @throws {InvalidRunawaySetting} A setting is outside its range; no timer is left running.
  */
 export function createServerRunaway(
-  { warnings, host }: { warnings: ObservabilityWarningOptions; host: ProcessWatchHost },
+  { warnings, host }: { warnings: ObservabilityWarningOptions & { readonly sink: RunawayWarningSink }; host: ProcessWatchHost },
   { onFailure }: { onFailure?: ((failure: { error: Error }) => void) | undefined } = {},
 ): ServerRunaway {
   const watch = createRunawayWatch({ now: host.now, sink: warnings.sink }, { settings: warnings.settings ?? {} });
@@ -57,6 +59,7 @@ export function createServerRunaway(
     ...createRunawayCounters({ count: required => watch.count(required), monotonicNow: host.monotonicNow, safely }),
     freeze: signal => { safely(() => { if (signal.kind === 'freeze') watch.freeze({}); }); },
     configure: settings => watch.configure({ settings }),
+    restore: saved => { safely(() => watch.restore(saved)); },
     stop,
   };
 }

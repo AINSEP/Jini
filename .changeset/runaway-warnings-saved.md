@@ -9,3 +9,6 @@ optional store read, `readWarnings`, a `/warnings` route and a read tool, `obser
 The SQLite trace keeps them in a new table, `runaway_warnings`, which is made with its first row and
 cleared and aged like the other signal tables. A store without these keeps working as before. Warnings
 are not exported.
+
+Warnings in `createObservabilityServer` are now on by default when the store can save and read them, and
+the `sink` option is optional. Pass `warnings: false` to turn them off.
