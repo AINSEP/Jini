@@ -75,7 +75,7 @@ function handleModelRefusal({ state, effects, error, rpcErr }: {
 }
 
 /** A legacy RPC often returns a generic error; a different model or a substring is not a refusal of this one. */
-function namesRequestedModel(message: string, model: string | undefined): boolean {
+function namesRequestedModel(message: string, model: string | null | undefined): boolean {
   return !!model && message.split(/[^A-Za-z0-9_.:@/-]+/).includes(model);
 }
 
