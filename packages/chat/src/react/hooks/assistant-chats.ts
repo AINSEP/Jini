@@ -462,9 +462,7 @@ function useAssistantChatSelection({ activeIdRef, adoptingRef, switchSeqRef, wri
         // A user-initiated switch is exactly when remounting the pane IS the intent.
         if (!restoreInPlace) setPaneKey(id);
       };
-      void portRef.current
-        .loadMessages({ conversationId: id }, {})
-        .then(commit)
+      void loadSelectedTranscript(portRef.current, id).then(commit)
         .catch(error => {
           // A failed transcript never owns the pane or the saved draft, even if it was the newest selection.
           if (switchSeqRef.current !== seq) return;
@@ -478,6 +476,11 @@ function useAssistantChatSelection({ activeIdRef, adoptingRef, switchSeqRef, wri
   );
   return { select, rememberOpeningTarget, openingDraft, boundOpeningId, loadBlocksSend,
     load: load?.seq === switchSeqRef.current ? load : null };
+}
+
+/** Open ports can reject or throw before returning their promise. Both are load failures. */
+async function loadSelectedTranscript(port: AssistantChatsPort, id: string): Promise<ChatMessage[]> {
+  return port.loadMessages({ conversationId: id }, {});
 }
 
 /** The remembered conversation when it still exists, otherwise the host's pick. */

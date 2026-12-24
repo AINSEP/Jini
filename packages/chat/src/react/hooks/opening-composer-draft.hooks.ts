@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'react';
 import type { ChatAttachment } from '../../core/messages.js';
-import { readCachedAttachmentBatchId, writeCachedAttachmentBatchId, writeCachedDraft, writeCachedFolders } from './composer-draft-cache.js';
+import { readCachedAttachmentBatchId, readCachedFolders, writeCachedAttachmentBatchId, writeCachedDraft, writeCachedFolders } from './composer-draft-cache.js';
 import type { OpeningComposerDraft } from './opening-composer-draft.js';
 import type { UseComposerOptions } from './useComposer.js';
 
@@ -52,4 +52,16 @@ export function openingAttachmentRestore({ conversationId, openingDraft, attachm
   if (pendingCount > 0) return 'defer';
   onSavedBatch?.(readCachedAttachmentBatchId({ conversationId }));
   return 'restore';
+}
+
+/** Older ports can hand an active composer its first id without supplying an opening draft owner. */
+export function restoreSwitchFolders({ conversationId, opening, openingDraft, folders, setFolders }: {
+  conversationId: UseComposerOptions['conversationId']; opening: boolean; openingDraft: OpeningComposerDraft | undefined;
+  folders: readonly string[]; setFolders: (folders: string[]) => void;
+}): void {
+  if (opening && !openingDraft && folders.length > 0) {
+    writeCachedFolders({ conversationId, folders });
+    return;
+  }
+  setFolders(readCachedFolders({ conversationId }));
 }
