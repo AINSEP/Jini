@@ -46,7 +46,7 @@ function contentMeta(name: string, captured: AiCapturedText | null): Body {
 
 /** The captured error text, masked again, when capture kept it; the short label otherwise. */
 function errorTextOr(label: string, captured: AiCapturedText | null | undefined): string {
-  return captured?.text ? redactErrorText({ text: captured.text }) : label;
+  return redactErrorText({ text: captured?.text || label });
 }
 
 function iso(at: number | null): string | undefined {

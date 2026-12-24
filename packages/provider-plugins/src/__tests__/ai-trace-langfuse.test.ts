@@ -66,7 +66,8 @@ describe('Langfuse mapping', () => {
     expect(client.calls).toEqual(recording.events.map((event) => toLangfuseCall({ event })));
     expect(client.calls.map((c) => c.method)).toEqual(['trace', 'span', 'span', 'generation', 'trace']);
     const [trace, failedSpan, okSpan, generation, final] = client.calls.map((c) => c.body);
-    expect(trace).toMatchObject({ id: 'run-1', name: 'agent:claude', sessionId: 'chat-9', tags: ['provider:anthropic'] });
+    expect(trace).toMatchObject({ id: 'run-1', name: 'agent:claude', tags: ['provider:anthropic'] });
+    expect(trace).not.toHaveProperty('sessionId');
     expect(failedSpan).toMatchObject({ traceId: 'run-1', parentObservationId: generation!.id, name: 'tool:content_post_create', level: 'ERROR', statusMessage: 'input_validation' });
     expect(okSpan).toMatchObject({ level: 'DEFAULT', statusMessage: undefined });
     expect(generation).toMatchObject({ traceId: 'run-1', model: 'claude-sonnet-4-5', usageDetails: { input: 1800, output: 75, cache_read_input_tokens: 500 }, costDetails: { total: 0.0123 }, level: 'DEFAULT' });
@@ -128,7 +129,8 @@ describe('Langfuse mapping edges (pure, no client)', () => {
   const tool = { kind: 'tool_call', traceId: 't', toolCallId: 'c', turnId: 'u', name: 'n', input: null, output: null, isError: false, errorClass: null, startedAt: 1, endedAt: 2 } as const;
 
   it('run_started without session, input or provider omits them; captured metadata carries truncation and redactions', () => {
-    expect(toLangfuseCall({ event: started }).body).toMatchObject({ sessionId: undefined, input: null, tags: ['x'], metadata: { provider: null } });
+    expect(toLangfuseCall({ event: started }).body).toMatchObject({ input: null, tags: ['x'], metadata: { provider: null } });
+    expect(toLangfuseCall({ event: started }).body).not.toHaveProperty('sessionId');
     const body = toLangfuseCall({ event: { ...started, input: { chars: 9, text: 'redacted…', truncated: true, redactions: { secret: 1 } } } }).body;
     expect(body).toMatchObject({ input: 'redacted…', metadata: { inputChars: 9, inputTruncated: true, inputRedactions: { secret: 1 } } });
     expect(toLangfuseCall({ event: { ...started, input: { chars: 3 } } }).body.metadata).toEqual({ runId: 'r', agentId: 'codex', provider: null, model: null, inputChars: 3 });
@@ -271,4 +273,11 @@ it('reports flush and shutdown failures once with the factory ownership of both 
       [{ phase: 'shutdown', outcome: 'failed', host: 'langfuse.invalid', errorClass: 'shutdown' }],
     ]);
   } finally { ownedShutdown.mockRestore(); }
+});
+
+it('masks an exported error label when no error text was captured', () => {
+  const call = toLangfuseCall({ event: { kind: 'run_finished', traceId: 't', at: 0, outcome: 'failed',
+    error: { message: 'Service unavailable for reader@example.test', code: 'E_RUN' },
+    totals: { turns: 0, toolCalls: 0, toolErrors: 0, inputTokens: null, outputTokens: null, costUsd: null } } });
+  expect(call.body.output).toEqual({ error: expect.stringMatching(/^Service unavailable for \[REDACTED/), code: 'E_RUN' });
 });
