@@ -13,10 +13,11 @@ const morning = 9 * 60;
 const wallAt = (from, minutes) => new Date(Date.parse(from.length > 10 ? `${from}Z` : from) + minutes * minuteMs)
   .toISOString().slice(0, 19);
 
-// Minutes from the top of a column to the pointer; nothing without a time scale.
+// Minutes from the top of a column to the pointer; nothing without a time scale. A press is reported
+// to a fraction of a pixel and a drag in whole ones, so both are read in whole pixels.
 function minutesDown(timed, event) {
   const height = hourHeight(timed);
-  if (height > 0) return (event.clientY - timed.getBoundingClientRect().top) / height * 60;
+  if (height > 0) return (Math.floor(event.clientY) - timed.getBoundingClientRect().top) / height * 60;
 }
 
 const toSlot = (minutes) => Math.min(dayMinutes - slot, Math.max(0, Math.floor(minutes / slot) * slot));
@@ -79,7 +80,9 @@ function draggedEnd(drag, wall) {
   if (!takesEnd(grab, drag)) return;
   const days = (Date.parse(day) - Date.parse(grab.day)) / (dayMinutes * minuteMs);
   if (item.allDay) return days ? shiftDate({ date: item.end, days }) : undefined;
-  const moved = days * dayMinutes + (grab.exact === undefined ? 0 : exact - grab.exact);
+  const apart = days * dayMinutes + (grab.exact === undefined ? 0 : exact - grab.exact);
+  // Subtracting two readings can leave a distance of exactly 15 minutes a hair short.
+  const moved = Math.round(apart * 1000) / 1000;
   if (Math.abs(moved) < slot / 2) return;
   const end = wall(item.end);
   return grab.exact === undefined ? wallAt(end, moved) : nearestLine(end, moved);

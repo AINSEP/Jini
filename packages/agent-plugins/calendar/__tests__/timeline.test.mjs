@@ -260,6 +260,20 @@ test('a slip on the resize handle changes nothing, and a drag moves the end by t
   assert.equal(calls[1].input.end, '2026-03-03T11:00:00');
 });
 
+// A 2x screen presses on half pixels and drags on whole ones. An hour here is 40px.
+test('a press on a half pixel counts exactly 15 minutes and exactly half way as such', async (t) => {
+  const hour = timed('hour', '2026-03-03T10:00:00Z', '2026-03-03T11:00:00Z');
+  const { find, calls, fire } = await mount(t, { events: [hour], saved: hour });
+  for (const [pixels, end] of [[10, '11:30'], [30, '12:00']]) {
+    fire(find('[data-resize]'), 'pointerdown', 418.5);
+    fire(find('[data-resize]'), 'dragstart', 418);
+    fire(find('[data-day="2026-03-03"] [data-hour="0"]'), 'drop', 418 + pixels);
+    await setImmediate();
+    assert.equal(calls.findLast((call) => call.name === 'calendar_update_event')?.input.end,
+      `2026-03-03T${end}:00`, `${pixels}px`);
+  }
+});
+
 test('the date row is no drop target for a timed end, and a drop there saves nothing', async (t) => {
   const { find, root, calls, fire } = await mount(t, { events: [meeting] });
   const boxes = () => root.querySelectorAll('.jini-calendar__draft').length;
