@@ -1,3 +1,4 @@
+import type { AdminPluginDto } from "@jini-ai/core/contracts/site/cms-plugins";
 import type { AgentToolDefinition, HumanConfirmer, LegacyToolAuthorizeFn, ToolExecutionContext, ToolExecutionOptions, ToolHandler, ToolMetadataById, AccessApprovalResource } from '@jini-ai/core';
 import type { Clock } from '@jini-ai/core/primitives';
 import type { ModelFacingErrorRule } from '@jini-ai/core/model-facing-tool-errors';
@@ -245,6 +246,8 @@ export interface PluginManagementToolsRequired<Description> {
 
   readonly discoverPlugins: () => Promise<readonly PluginDiscoveryRecord[]>;
 
+  readonly onPluginUninstalled?: (required: { id: string }) => void;
+  readonly pluginStartFailure?: (required: { id: string }) => AdminPluginDto["startFailure"];
   readonly listPluginConflicts?: OptionalValue<(() => Promise<ReadonlyMap<string, readonly PluginConflict[]>>)>;
 
   readonly removePlugin: RemovePluginFn;

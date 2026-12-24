@@ -32,6 +32,7 @@ export interface PluginRulesDeps {
 }
 
 export interface PluginRowDetailView {
+  readonly startFailure?: { readonly headline: string; readonly reason: string; readonly code?: string };
   readonly quarantine: { readonly headline: string; readonly reason: string } | null;
   readonly conflicts: { readonly heading: string; readonly lines: readonly string[] } | null;
   readonly errors: AdminPluginDto["errors"];
@@ -238,11 +239,17 @@ function createPluginConflictRules({ productName }: Pick<PluginRulesDeps, "produ
    */
   function pluginRowDetailView({ plugin, translate }: { plugin: AdminPluginDto; translate: Translate }, _optional: Record<string, never> = {}): PluginRowDetailView | null {
     const lines = pluginConflictLines({ plugin, translate });
-    if (!plugin.quarantine && lines.length === 0 && plugin.errors.length === 0) return null;
+    const startFailure = plugin.enabled ? plugin.startFailure : undefined;
+    if (!plugin.quarantine && !startFailure && lines.length === 0 && plugin.errors.length === 0) return null;
     return {
       quarantine: plugin.quarantine
         ? { headline: pluginQuarantineHeadline({ quarantine: plugin.quarantine, translate }), reason: plugin.quarantine.reason }
         : null,
+      ...(startFailure ? { startFailure: {
+        headline: translate("On, but could not start"),
+        reason: translate(startFailure.reason),
+        ...(startFailure.code ? { code: startFailure.code } : {}),
+      } } : {}),
       conflicts: lines.length > 0 ? { heading: translate("Names already in use — turn the other plugin off first:"), lines } : null,
       errors: plugin.errors,
     };
@@ -285,12 +292,13 @@ function createPluginPresentationRules({ productName, pluginConflictLines }: Pic
    * @complexity O(1).
    */
   function pluginRowFacts({ plugin, translate }: { plugin: AdminPluginDto; translate: Translate }, _optional: Record<string, never> = {}): PluginRowFact[] {
+    const state = plugin.startFailure ? "On, but not running" : "On in this workspace";
     return [
       { label: translate("ID"), value: plugin.id },
       { label: translate("Source"), value: translate(PLUGIN_SOURCE_COPY[plugin.source]) },
       { label: translate("Access"), value: translate(PLUGIN_TIER_COPY[plugin.tier]) },
       { label: translate("Status"), value: translate(PLUGIN_STATUS_COPY[plugin.status]) },
-      { label: translate("State"), value: translate(plugin.enabled ? "On in this workspace" : "Off in this workspace") },
+      { label: translate("State"), value: translate(plugin.enabled ? state : "Off in this workspace") },
     ];
   }
 
@@ -313,7 +321,8 @@ function createPluginPresentationRules({ productName, pluginConflictLines }: Pic
    * @complexity O(1).
    */
   function pluginSubline(plugin: AdminPluginDto, { translate = (key) => key }: { translate?: Translate } = {}): string {
-    return [PLUGIN_SOURCE_COPY[plugin.source], PLUGIN_ACCESS_SUMMARY[plugin.tier], PLUGIN_STATUS_COPY[plugin.status]]
+    const status = plugin.enabled && plugin.startFailure ? "Could not start" : PLUGIN_STATUS_COPY[plugin.status];
+    return [PLUGIN_SOURCE_COPY[plugin.source], PLUGIN_ACCESS_SUMMARY[plugin.tier], status]
       .map(translate).join(" · ");
   }
 

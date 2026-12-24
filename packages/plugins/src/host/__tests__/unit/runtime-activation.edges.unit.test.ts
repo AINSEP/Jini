@@ -85,6 +85,34 @@ describe('runtime activation edges', () => {
     await runtime.dispose({}, {});
   });
 
+  it('records a boot failure until a successful start, disable or uninstall', async () => {
+    let shouldFail = true;
+    const { runtime } = host({ sources: [{
+      manifest: manifestOf('reader'),
+      setup: () => { if (shouldFail) throw new Error('private setup detail'); },
+    }], enabled: ['reader'] });
+    const id = { id: 'reader' };
+    await runtime.attachEnabledPluginsAtBoot();
+    expect(runtime.pluginStartFailure(id)).toEqual({
+      at: '1970-01-01T00:00:00.000Z', reason: "plugin 'reader' failed to load (PLUGIN_SETUP_FAILED)", code: 'PLUGIN_SETUP_FAILED',
+    });
+    shouldFail = false;
+    await runtime.onPluginEnabled(id.id);
+    expect(runtime.pluginStartFailure(id)).toBeUndefined();
+
+    shouldFail = true;
+    await expect(runtime.onPluginEnabled(id.id)).rejects.toBeInstanceOf(PluginLoadError);
+    expect(runtime.pluginStartFailure(id)?.code).toBe('PLUGIN_SETUP_FAILED');
+    runtime.onPluginDisabled(id.id);
+    expect(runtime.pluginStartFailure(id)).toBeUndefined();
+
+    await expect(runtime.onPluginEnabled(id.id)).rejects.toBeInstanceOf(PluginLoadError);
+    expect(runtime.pluginStartFailure(id)?.code).toBe('PLUGIN_SETUP_FAILED');
+    runtime.onPluginUninstalled?.(id);
+    expect(runtime.pluginStartFailure(id)).toBeUndefined();
+    await runtime.dispose({}, {});
+  });
+
   it('discovers the version an enabled row pins, while plain discovery reports the latest installed version', async () => {
     const installDir = await tempDir('edge-install-');
     for (const version of ['1.0.0', '1.1.0']) await mkdir(path.join(installDir, 'pinned', version), { recursive: true });
@@ -147,6 +175,7 @@ describe('runtime activation edges', () => {
     expect(refused).toBeInstanceOf(PluginLoadError);
     expect(refused).toMatchObject({ pluginId: 'slow', reason: 'PLUGIN_SETUP_FAILED' });
     expect(runtime.pluginLoadedVersion({ id: 'slow' })).toBeUndefined();
+    expect(runtime.pluginStartFailure({ id: 'slow' })).toBeUndefined();
     await runtime.dispose({}, {});
   });
 

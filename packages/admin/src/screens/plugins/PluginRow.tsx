@@ -96,6 +96,13 @@ function PluginRowProblems({ plugin, t, usePluginRulesHook = usePluginRules }: {
           <div>{view.quarantine.reason}</div>
         </div>
       ) : null}
+      {view.startFailure ? (
+        <div className="jini-plugin-errors">
+          <span className="save-error">{view.startFailure.headline}</span>
+          <div>{view.startFailure.reason}</div>
+          {view.startFailure.code ? <div>{view.startFailure.code}</div> : null}
+        </div>
+      ) : null}
       {view.conflicts ? (
         <div className="jini-plugin-errors">
           <span className="save-error">{view.conflicts.heading}</span>

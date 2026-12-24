@@ -127,3 +127,13 @@ Resolve the installed manifest in the application and call
 `@jini-ai/plugins/host/node` with the host SDK version, contract, provider id and settings.
 Use the returned `port` and await `dispose({})` on shutdown. The universal `./host` entry stays
 free of Node dependencies.
+
+### Reporting plugin startup failures
+
+Pass `runtime.pluginStartFailure({ id })` as the optional `startFailure`
+input to `toAdminPluginResponse` for enabled plugins, and omit it when the
+binding returns nothing. Pass `runtime.pluginStartFailure` to the plugin
+management tool bindings as well so their list shows the same failure.
+For a host-owned list, include the same field on its enabled rows. Bind
+`runtime.onPluginUninstalled` to the uninstall route and tool, or call it
+after a successful uninstall in a host-owned route.

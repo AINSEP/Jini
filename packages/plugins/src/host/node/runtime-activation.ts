@@ -24,7 +24,7 @@ import { loadPlugin, PluginLoadError } from "./loader.js";
 import { createTier2ImportSeam } from "../worker/import-seam.js";
 import { resolveLoadTarget, withRegisteredPackageRoot, type PluginLoadTarget } from "./runtime-load-target.js";
 import { assertNoConflicts, discoverActivePlugins } from "./runtime-conflicts.js";
-import type { RuntimeState } from "./runtime-state.js";
+import { trackPluginStart, type RuntimeState } from "./runtime-state.js";
 
 type Contributions = ReturnType<ReturnType<typeof createPluginContributionCapture>["seal"]>;
 type Capture = ReturnType<typeof createPluginContributionCapture>;
@@ -40,6 +40,10 @@ export async function quarantineHookFailure<E, O>(
 }
 
 export async function onPluginEnabled<E, O>({ state, pluginId }: { state: RuntimeState<E, O>; pluginId: string }, _options = {}): Promise<void> {
+  return trackPluginStart({ state, pluginId, start: () => enablePlugin({ state, pluginId }) });
+}
+
+async function enablePlugin<E, O>({ state, pluginId }: { state: RuntimeState<E, O>; pluginId: string }): Promise<void> {
   const { installDir, required, optional, runtimeBinding } = state;
   // A package replacement and an enable cannot race: save-before-callback activation is
   // compensated if install owns the directory lock, while installs refuse an enabled row.
@@ -55,7 +59,7 @@ export async function onPluginEnabled<E, O>({ state, pluginId }: { state: Runtim
   // Declared contributions (AW-7 Tier 1) are applied only now, after the conflict gate; a tier-1
   // plugin's `loadCode` is never called.
   await enableDeclaredPlugin(
-    { ...runtimeBinding, pluginId, workspaceId: required.workspaceId, manifest: record.manifest, loadCode: () => attachPlugin({ state, pluginId, record }), unloadCode: () => onPluginDisabled({ state, pluginId }) },
+    { ...runtimeBinding, pluginId, workspaceId: required.workspaceId, manifest: record.manifest, loadCode: () => attachPlugin({ state, pluginId, record }), unloadCode: () => detachPlugin({ state, pluginId }) },
     optional.declaredContentTypes ? { contentTypes: optional.declaredContentTypes } : {},
   );
   state.loadedVersions.set(pluginId, record.version);
@@ -216,6 +220,13 @@ function retainBrowserProviders<E, O>({ state, pluginId, providers }: { state: R
 }
 
 export function onPluginDisabled<E, O>({ state, pluginId }: { state: RuntimeState<E, O>; pluginId: string }, _options = {}): void {
+  state.startAttempts.delete(pluginId);
+  state.startFailures.delete(pluginId);
+  detachPlugin({ state, pluginId });
+}
+
+/** Internal rollback retires the attachment while preserving its start attempt's failure. */
+export function detachPlugin<E, O>({ state, pluginId }: { state: RuntimeState<E, O>; pluginId: string }): void {
   if (state.browserProviders.delete(pluginId)) state.browserGeneration++;
   state.loadEpochs.set(pluginId, (state.loadEpochs.get(pluginId) ?? 0) + 1);
   state.pluginContributions.detach({ pluginId });

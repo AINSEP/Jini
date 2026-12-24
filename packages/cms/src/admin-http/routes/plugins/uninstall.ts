@@ -24,6 +24,7 @@ export interface PluginUninstallRouteDeps {
   /** The engine's uninstall, pre-bound to the activation repo and the host's Trash move. */
   uninstallPlugin(required: { discovery: readonly PluginRouteRecord[]; input: PluginUninstallInput }): Promise<{ trashed: unknown }>;
   uninstallErrors: PluginUninstallErrors;
+  onPluginUninstalled?(required: { id: string }): void;
 }
 
 /**
@@ -41,6 +42,7 @@ export const pluginUninstallRoute = defineJsonRoute<{ pluginId: string }, { plug
       const discovery = await deps.discoverPlugins();
       const at = new Date(deps.clock.nowMs()).toISOString();
       const result = await deps.uninstallPlugin({ discovery, input: { pluginId: input.pluginId, workspaceId: deps.workspaceId, at, actor: { principalId } } });
+      deps.onPluginUninstalled?.({ id: input.pluginId });
       return ok({ value: { pluginId: input.pluginId, trashed: result.trashed } });
     } catch (err) {
       const errors = deps.uninstallErrors;

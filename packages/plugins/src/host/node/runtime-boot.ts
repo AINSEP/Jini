@@ -12,9 +12,9 @@ import { describeBootConflictQuarantine, type PluginConflict } from "../plugin-c
 import { assertPluginInstallIdle, sweepBundledSitePluginLoads, syncBundledSitePlugin } from "./install.js";
 import { PluginLoadError } from "./loader.js";
 import { declaresProviders } from "./runtime-load-target.js";
-import { attachPlugin, onPluginDisabled, onPluginEnabled } from "./runtime-activation.js";
+import { attachPlugin, detachPlugin, onPluginDisabled, onPluginEnabled } from "./runtime-activation.js";
 import { discoverActivePlugins, discoverPlugins, listPluginConflicts } from "./runtime-conflicts.js";
-import { warnPluginRuntimeFailure, type RuntimeState } from "./runtime-state.js";
+import { trackPluginStart, warnPluginRuntimeFailure, type RuntimeState } from "./runtime-state.js";
 
 type RuntimeArgs<E, O> = { state: RuntimeState<E, O> };
 
@@ -134,24 +134,28 @@ async function syncBootBundles<E, O>({ state }: RuntimeArgs<E, O>): Promise<void
 }
 
 async function reattachBootPlugin<E, O>({ state, pluginId, discovery }: RuntimeArgs<E, O> & { pluginId: string; discovery: readonly PluginDiscoveryRecord[] }, _options = {}): Promise<void> {
-  const { installDir } = state;
   try {
-    if (installDir !== undefined) await assertPluginInstallIdle({ installDir });
-    const discovered = discovery.find((candidate) => candidate.id === pluginId);
-    if (!discovered) throw new PluginLoadError(pluginId, "PLUGIN_EXPORT_INVALID");
-    // A tier-1 plugin has no code to re-attach; its declared types were stored at enable.
-    if (discovered.manifest?.tier === "tier-1") return;
-    if (declaresProviders({ manifest: discovered.manifest })) {
-      // A host can preload providers before other boot work. Attach the remaining enabled ones here.
-      if (state.loadedVersions.get(pluginId) !== discovered.version) {
-        await attachProviderWithin({ state, record: discovered, timeoutMs: 10_000 });
-      }
-      return;
-    }
-    await attachPlugin({ state, pluginId, record: discovered });
+    await trackPluginStart({ state, pluginId, start: () => attachBootPlugin({ state, pluginId, discovery }) });
   } catch (error) {
     warnPluginRuntimeFailure({ state, failure: error, step: "Reattach plugin at boot", message: `boot re-attach failed for '${pluginId}'` });
   }
+}
+
+async function attachBootPlugin<E, O>({ state, pluginId, discovery }: RuntimeArgs<E, O> & { pluginId: string; discovery: readonly PluginDiscoveryRecord[] }): Promise<void> {
+  const { installDir } = state;
+  if (installDir !== undefined) await assertPluginInstallIdle({ installDir });
+  const discovered = discovery.find((candidate) => candidate.id === pluginId);
+  if (!discovered) throw new PluginLoadError(pluginId, "PLUGIN_EXPORT_INVALID");
+  // A tier-1 plugin has no code to re-attach; its declared types were stored at enable.
+  if (discovered.manifest?.tier === "tier-1") return;
+  if (declaresProviders({ manifest: discovered.manifest })) {
+    // A host can preload providers before other boot work. Attach the remaining enabled ones here.
+    if (state.loadedVersions.get(pluginId) !== discovered.version) {
+      await attachProviderWithin({ state, record: discovered, timeoutMs: 10_000 });
+    }
+    return;
+  }
+  await attachPlugin({ state, pluginId, record: discovered });
 }
 
 /** Import + setup of one selected provider plugin, bounded: boot never waits on a stalled plugin. On the
@@ -171,7 +175,7 @@ async function attachProviderWithin<E, O>({ state, record, timeoutMs }: RuntimeA
   state.providerAttachments.set(record.id, attachment);
   try { await attachment.attached; }
   catch (error) {
-    if (state.loadEpochs.get(record.id) === epoch) onPluginDisabled({ state, pluginId: record.id });
+    if (state.loadEpochs.get(record.id) === epoch) detachPlugin({ state, pluginId: record.id });
     throw error;
   } finally {
     if (state.providerAttachments.get(record.id) === attachment) state.providerAttachments.delete(record.id);
@@ -215,7 +219,7 @@ export async function loadProviderPlugins<E, O>({ state, pluginIds }: RuntimeArg
     try {
       // Normal boot may already have attached this provider generation.
       if (state.loadedVersions.get(record.id) !== record.version) {
-        await attachProviderWithin({ state, record, timeoutMs: options.timeoutMs ?? 10_000 });
+        await trackPluginStart({ state, pluginId: record.id, start: () => attachProviderWithin({ state, record, timeoutMs: options.timeoutMs ?? 10_000 }) });
       }
       loaded.push(record.id);
     } catch (error) {

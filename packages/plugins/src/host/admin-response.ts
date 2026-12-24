@@ -44,6 +44,7 @@ export interface ToAdminPluginResponseRequired {
 export interface ToAdminPluginResponseOptional {
   /** This plugin's entry from `listPluginConflicts()`, if any. */
   readonly conflicts?: readonly PluginConflict[];
+  readonly startFailure?: NonNullable<AdminPluginDto["startFailure"]>;
 }
 
 /**
@@ -70,6 +71,7 @@ export function toAdminPluginResponse(
     quarantine: quarantineResponse({ activation }),
     errors: discovery.errors,
     conflicts: optional.conflicts ?? [],
+    ...(activation?.enabled && optional.startFailure ? { startFailure: optional.startFailure } : {}),
     ...((discovery.manifest?.contributes?.providers ?? []).some((provider) => (provider.settings?.length ?? 0) > 0) ? { providerSettings: true as const } : {}),
   };
 }

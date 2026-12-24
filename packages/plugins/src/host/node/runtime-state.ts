@@ -1,3 +1,7 @@
+import type { AdminPluginDto } from "@jini-ai/core/contracts/site/cms-plugins";
+import { PluginInvalidError } from "../activation.js";
+import { PluginConflictError } from "../plugin-claims.js";
+import { PluginLoadError } from "./loader.js";
 import { pluginFailureStep } from "../boot-failure.js";
 import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { createConsoleLogger, type Logger } from "@jini-ai/core/primitives";
@@ -35,6 +39,8 @@ export interface RuntimeState<TEvent, TOptions> {
   readonly pendingAttachments: Set<Promise<void>>;
   closing: boolean;
   readonly loadedVersions: Map<string, string>;
+  readonly startFailures: Map<string, NonNullable<AdminPluginDto["startFailure"]>>;
+  readonly startAttempts: Map<string, symbol>;
   readonly browserProviders: Map<string, readonly AdmittedBrowserProvider[]>;
   browserGeneration: number;
   readonly pluginContributions: ReturnType<typeof createPluginContributionRegistry>;
@@ -94,6 +100,8 @@ export function createRuntimeState<TEvent, TOptions>(
     pendingAttachments: new Set<Promise<void>>(),
     closing: false,
     loadedVersions: new Map<string, string>(),
+    startFailures: new Map(),
+    startAttempts: new Map(),
     browserProviders: new Map<string, readonly AdmittedBrowserProvider[]>(),
     browserGeneration: 0,
     pluginContributions: createPluginContributionRegistry({}),
@@ -106,4 +114,30 @@ export function createRuntimeState<TEvent, TOptions>(
     }),
     coreClaims: optional.coreClaims ?? [],
   };
+}
+
+function pluginStartError({ error }: { error: unknown }): Omit<NonNullable<AdminPluginDto["startFailure"]>, "at"> {
+  if (error instanceof PluginLoadError) return { reason: error.message, code: error.reason };
+  if (error instanceof PluginConflictError) return { reason: error.message, code: "PLUGIN_CONFLICT" };
+  if (error instanceof PluginInvalidError) return { reason: error.message, code: "PLUGIN_INVALID" };
+  return { reason: "The plugin was installed but could not be activated. Review the activation error before enabling it again." };
+}
+
+/** A disabled plugin or a newer attempt owns the result even if an older load settles later. */
+export async function trackPluginStart<E, O>(
+  { state, pluginId, start }: { state: RuntimeState<E, O>; pluginId: string; start: () => Promise<void> },
+): Promise<void> {
+  const attempt = Symbol();
+  state.startAttempts.set(pluginId, attempt);
+  try {
+    await start();
+    if (state.startAttempts.get(pluginId) === attempt) state.startFailures.delete(pluginId);
+  } catch (error) {
+    if (state.startAttempts.get(pluginId) === attempt) {
+      state.startFailures.set(pluginId, { at: new Date(state.required.clock.nowMs()).toISOString(), ...pluginStartError({ error }) });
+    }
+    throw error;
+  } finally {
+    if (state.startAttempts.get(pluginId) === attempt) state.startAttempts.delete(pluginId);
+  }
 }
