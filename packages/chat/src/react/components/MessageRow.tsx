@@ -216,7 +216,6 @@ function flatToolGroups(
   return flat.length > 0 ? [{ rows: flat, key: 'tools' }] : [];
 }
 
-/** The model's reasoning, folded under a "Thinking" summary so it never crowds the answer. */
 /** A tool server the run had to do without. The host's own sentence names it, so it is shown as sent. */
 function UnavailableServerNotices({ events, t }: { events: readonly AgentEvent[]; t: ReturnType<typeof useT> }) {
   return <>{events.map((event, index) => event.kind === 'status' && event.label === 'mcp_server_unavailable' && event.detail
@@ -236,6 +235,7 @@ function RunContextNotices({ showAccess, events, useTHook = useT }: { showAccess
   </>;
 }
 
+/** The model's reasoning, folded under a "Thinking" summary so it never crowds the answer. */
 export function ThinkingBlock({ text, useTHook = useT }: { text: string } & { useTHook?: typeof useT }) {
   const t = useTHook();
   if (!text.trim()) return null;
