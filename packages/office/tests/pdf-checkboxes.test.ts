@@ -2,8 +2,9 @@ import { PDFDocument, rgb } from 'pdf-lib';
 import { expect, test } from 'vitest';
 import { createNodePdf } from '../src/pdf/adapters/node.js';
 import { blankId, createBlankCache } from '../src/pdf/signing/signing-blanks.js';
-import { planSigningBatch } from '../src/pdf/signing/signing-fields.js';
+import { planSigningBatch, updatedDraft } from '../src/pdf/signing/signing-fields.js';
 import { blankCaption, resolveBlank } from '../src/pdf/tools/signing-placements.js';
+import { signingField } from '../src/pdf/tools/signing-schemas.js';
 
 test('a flat page reports outlined and typed checkboxes, and only a checkbox field fits one', async () => {
   const document = await PDFDocument.create();
@@ -83,4 +84,35 @@ test('a label in its own run names the blank, and an unnamed blank is never date
   const saved = { kind: 'type', name: 'Sam Rivera', initials: 'SR', font: 'Allura' } as const;
   const { draft } = planSigningBatch({ revision: 1, signer: null, fields: [], appearances: {} }, saved, { placements }, '2026-12-22T12:00:00.000Z');
   expect(draft.fields.map(({ value }) => Boolean(value))).toEqual([false, true, false]);
+});
+
+test('a box placed empty on a printed Date signed blank keeps that caption for later values', async () => {
+  const document = await PDFDocument.create();
+  document.addPage([600, 800]).drawText('Date signed: __________', { x: 60, y: 700, size: 10 });
+  const layout = await createNodePdf().layout({ bytes: await document.save(), forSigning: true });
+  if (layout.kind !== 'ok') throw new Error('layout failed');
+  const blanks = createBlankCache();
+  blanks.remember('file', layout.value);
+  const signing = { blank: blanks.read } as unknown as Parameters<typeof resolveBlank>[0];
+  const id = blankId('file', 1, layout.value[0]!.lines[0]!);
+  const resolved = resolveBlank(signing, 'file', { blankId: id, kind: 'date', label: 'Date of birth', signer: 'Alex Tenant', required: true });
+  const { initialValue: _initialValue, ...box } = resolved;
+  const empty = { revision: 1, signer: null, fields: [], appearances: {} };
+  const added = updatedDraft({ current: empty, change: { action: 'add', fields: [box] }, saved: null });
+  const { id: fieldId, caption: _caption, blank: _blank, ...properties } = added.fields[0]!;
+  const renamed = updatedDraft({ current: added, saved: null,
+    change: { action: 'edit', fieldId, field: { ...properties, label: 'Birthday', y: 0.5, caption: 'Name' } } });
+  expect(renamed.fields[0]?.caption).toBe('Date signed:');
+
+  const saved = { kind: 'type', name: 'Sam Rivera', initials: 'SR', font: 'Allura' } as const;
+  const at = '2026-12-22T12:00:00.000Z';
+  const values = [{ fieldId, value: '2026-12-22' }];
+  expect(() => planSigningBatch(renamed, saved, { values }, at)).toThrow('Only the owner');
+  expect(planSigningBatch(renamed, null, { values }, at).updates.size).toBe(1);
+  // A draft saved without captions still loads, and its label alone decides.
+  const older = { ...renamed, fields: renamed.fields.map(({ caption: _old, ...field }) => field) };
+  expect(planSigningBatch(older, saved, { values }, at).updates.size).toBe(1);
+  // No tool input can set a caption.
+  expect(signingField.safeParse(properties).success).toBe(true);
+  expect(signingField.safeParse({ ...properties, caption: 'Name' }).success).toBe(false);
 });

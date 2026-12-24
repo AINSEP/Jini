@@ -25,6 +25,8 @@ export interface PluginHostDiscoveryRecord {
   readonly status: string;
   readonly manifest?: unknown;
   readonly version: string | null;
+  /** `'built-in'` marks a plugin that ships with the engine or the host; see `readPluginIdentity`. */
+  readonly source?: string | undefined;
 }
 
 /** Point read of one site-runtime plugin's activation; `null` means never activated (off). */
@@ -184,7 +186,7 @@ async function listSiteProviders<UninstallInput, Layout extends AgentPluginLayou
       continue;
     }
     let parsed: ReturnType<typeof readPluginIdentity> | undefined;
-    try { parsed = readPluginIdentity({ manifest: record.manifest as Readonly<Record<string, unknown>>, name: record.id, namespace: deps.namespace, legacyNamespace: deps.legacySiteIdentityNamespace }); }
+    try { parsed = readPluginIdentity({ manifest: record.manifest as Readonly<Record<string, unknown>>, name: record.id, namespace: deps.namespace, legacyNamespace: deps.legacySiteIdentityNamespace }, { bundled: record.source === 'built-in' }); }
     catch { warn(`Plugin '${record.id}': installed identity manifest is unreadable or invalid; omitted from metadata lookup.`); }
     if (parsed) {
       const { warnings, ...identity } = parsed;

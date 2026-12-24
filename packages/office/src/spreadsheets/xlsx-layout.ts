@@ -1,0 +1,217 @@
+import type { Cell, Style, Workbook, Worksheet } from 'exceljs';
+import type { ICellData, IRange, IStyleData, IWorkbookData, IWorksheetData } from '@univerjs/core';
+import { checkCoordinates } from './limits.js';
+import { assertVisible, nonOverlappingMerges } from './merges.js';
+import type { Worksheet as Sheet } from './ports.js';
+import { fromGridStyle, remainingStyle, toGridStyle } from './xlsx-style.js';
+
+type Grid = Partial<IWorkbookData>;
+type Tab = Partial<IWorksheetData>;
+type Origin = [row: number, column: number, residualId: number];
+
+function cellAddress(address: string) {
+  const [_, letters = '', number] = /^([A-Z]+)(\d+)$/u.exec(address) ?? [];
+  const column = [...letters].reduce((index, letter) => index * 26 + letter.charCodeAt(0) - 64, 0) - 1;
+  return { row: Number(number) - 1, column };
+}
+
+function mergeRange(address: string): IRange {
+  const [first = '', last = first] = address.split(':');
+  const start = cellAddress(first);
+  const end = cellAddress(last);
+  return { startRow: start.row, startColumn: start.column, endRow: end.row, endColumn: end.column };
+}
+
+function forEachCell(sheet: Worksheet, visit: (cell: Cell, row: number, column: number) => void) {
+  // Null-valued cells may still have explicit formatting. Walk model entries without filling gaps.
+  sheet.findRows(1, sheet.rowCount)?.forEach(row => {
+    for (const entry of row.model?.cells ?? []) {
+      const position = cellAddress(String(entry.address));
+      const cell = sheet.findCell(row.number, position.column + 1);
+      if (cell) visit(cell, position.row, position.column);
+    }
+  });
+}
+
+function tabSizes(tab: Tab, sheet: Worksheet) {
+  const rows: NonNullable<Tab['rowData']> = {};
+  const columns: NonNullable<Tab['columnData']> = {};
+  sheet.findRows(1, sheet.rowCount)?.forEach(row => {
+    if (row.height === undefined && !row.hidden) return;
+    const index = row.number - 1;
+    rows[index] = { ...(row.height === undefined ? {} : { h: Math.round(row.height * 4 / 3) }), ...(row.hidden && { hd: 1 }) };
+    tab.rowCount = Math.max(tab.rowCount ?? 0, row.number);
+  });
+  sheet.columns?.forEach((column, index) => {
+    if (column.width === undefined && !column.hidden) return;
+    columns[index] = { ...(column.width === undefined ? {} : { w: Math.round(column.width * 7 + 5) }), ...(column.hidden && { hd: 1 }) };
+    tab.columnCount = Math.max(tab.columnCount ?? 0, index + 1);
+  });
+  tab.rowData = rows;
+  tab.columnData = columns;
+}
+
+export function importSizes(grid: Grid, workbook: Workbook) {
+  for (const [index, id] of (grid.sheetOrder ?? []).entries()) {
+    const sheet = workbook.worksheets[index];
+    const tab = grid.sheets?.[id];
+    if (!sheet || !tab) continue;
+    tab.mergeData = sheet.model.merges.map(mergeRange);
+    tabSizes(tab, sheet);
+  }
+}
+
+function styleTable<T>(initialize: T[]) {
+  const ids = new Map<string, number>();
+  return {
+    entries: initialize,
+    intern(value: T) {
+      const key = JSON.stringify(value);
+      const existing = ids.get(key);
+      if (existing !== undefined) return existing;
+      const id = initialize.length;
+      initialize.push(value);
+      ids.set(key, id);
+      return id;
+    },
+  };
+}
+
+function importTabStyles(input: {
+  tab: Tab; source: Worksheet; styles: ReturnType<typeof styleTable<IStyleData>>;
+  residual: ReturnType<typeof styleTable<Partial<Style>>>; limit: number;
+}) {
+  const { tab, source, styles, residual, limit } = input;
+  const data = (tab.cellData ??= {});
+  let estimatedBytes = 0;
+  forEachCell(source, (cell, row, column) => {
+    if (estimatedBytes > limit || !Object.keys(cell.style).length) return;
+    const style = toGridStyle(cell.style);
+    const rest = remainingStyle(cell.style);
+    if (!Object.keys(style).length && !Object.keys(rest).length) return;
+    const styleIndex = styles.intern(style);
+    const origin: Origin = [row, column, residual.intern(rest)];
+    const entry = (data[row] ??= {});
+    entry[column] = { ...entry[column], s: 'xlsx-' + styleIndex, custom: { xlsx: origin } };
+    tab.rowCount = Math.max(tab.rowCount ?? 0, row + 1);
+    tab.columnCount = Math.max(tab.columnCount ?? 0, column + 1);
+    // Only count new metadata here. The exact budget is checked once on the finished grid.
+    estimatedBytes += JSON.stringify(entry[column]?.custom).length;
+  });
+  return estimatedBytes;
+}
+
+export function importStyles(grid: Grid, workbook: Workbook, remainingBytes: number): boolean {
+  const styles = styleTable<IStyleData>([]);
+  const residual = styleTable<Partial<Style>>([]);
+  for (const [index, id] of (grid.sheetOrder ?? []).entries()) {
+    const source = workbook.worksheets[index];
+    const tab = grid.sheets?.[id];
+    if (!source || !tab) return false;
+    remainingBytes -= importTabStyles({ tab, source, styles, residual, limit: remainingBytes });
+    if (remainingBytes < 0) return false;
+  }
+  grid.styles = Object.fromEntries(styles.entries.map((style, index) => ['xlsx-' + index, style]));
+  grid.custom = { ...grid.custom, xlsxLayout: 1, xlsxResidual: residual.entries };
+  return true;
+}
+
+function readOrigin(custom: unknown): Origin | undefined {
+  if (!Array.isArray(custom) || custom.length !== 3 || !custom.every(Number.isSafeInteger)) return undefined;
+  return custom as Origin;
+}
+
+function styleAtOrigin(grid: Grid, sheet: Worksheet, [row, column, residualId]: Origin) {
+  checkCoordinates(row, column);
+  const original = sheet.findCell(row + 1, column + 1);
+  if (original) return remainingStyle(original.style);
+  return (grid.custom?.xlsxResidual as Array<Partial<Style>> | undefined)?.[residualId] ?? {};
+}
+
+function originalStyles(grid: Grid, tab: Tab, sheet: Worksheet) {
+  const styles = new Map<string, Partial<Style>>();
+  for (const cells of Object.values(tab.cellData ?? {})) {
+    for (const cell of Object.values(cells as Record<string, ICellData | undefined>)) {
+      const origin = readOrigin(cell?.custom?.xlsx);
+      if (!origin) continue;
+      styles.set(origin[0] + ':' + origin[1], styleAtOrigin(grid, sheet, origin));
+    }
+  }
+  return styles;
+}
+
+function clearLayout(sheet: Worksheet) {
+  for (const address of sheet.model.merges) sheet.unMergeCells(address);
+  forEachCell(sheet, cell => { cell.style = {}; });
+  sheet.findRows(1, sheet.rowCount)?.forEach(row => {
+    Object.assign(row, { style: {} });
+    delete (row as Partial<typeof row>).height;
+    row.hidden = false;
+  });
+  sheet.columns?.forEach(column => {
+    column.style = {};
+    delete column.width;
+    column.hidden = false;
+  });
+}
+
+function applyMerges(tab: Tab, sheet: Worksheet, values: Sheet) {
+  const merges = nonOverlappingMerges(tab.mergeData ?? []);
+  assertVisible(merges, values.cells);
+  for (const { startRow, startColumn, endRow, endColumn } of merges) {
+    if (startRow === endRow && startColumn === endColumn) continue;
+    sheet.mergeCellsWithoutStyle(startRow + 1, startColumn + 1, endRow + 1, endColumn + 1);
+  }
+}
+
+function applySizes(tab: Tab, sheet: Worksheet) {
+  for (const [key, data] of Object.entries(tab.columnData ?? {})) {
+    const index = Number(key);
+    checkCoordinates(0, index);
+    const column = sheet.getColumn(index + 1);
+    if (data.w !== undefined) column.width = Math.max(0, (data.w - 5) / 7);
+    column.hidden = data.hd === 1;
+  }
+  for (const [key, data] of Object.entries(tab.rowData ?? {})) {
+    const index = Number(key);
+    checkCoordinates(index, 0);
+    const row = sheet.getRow(index + 1);
+    if (typeof data.h === 'number') row.height = data.h * 3 / 4;
+    else if (data.hd === 1 && !row.hasValues) row.height = sheet.properties.defaultRowHeight;
+    row.hidden = data.hd === 1;
+  }
+}
+
+function restoredStyle(grid: Grid, cell: ICellData, origins: ReturnType<typeof originalStyles>) {
+  const style = typeof cell.s === 'string' ? grid.styles?.[cell.s] : cell.s;
+  const origin = readOrigin(cell.custom?.xlsx);
+  if (!style && !origin) return undefined;
+  const residual = origin && origins.get(origin[0] + ':' + origin[1]);
+  return fromGridStyle({ grid: style ?? {}, residual: residual ?? {} });
+}
+
+function applyStyles(grid: Grid, tab: Tab, sheet: Worksheet, origins: ReturnType<typeof originalStyles>) {
+  for (const [row, cells] of Object.entries(tab.cellData ?? {})) {
+    for (const [column, cell] of Object.entries(cells as Record<string, ICellData | undefined>)) {
+      if (!cell) continue;
+      const style = restoredStyle(grid, cell, origins);
+      if (!style) continue;
+      checkCoordinates(Number(row), Number(column));
+      sheet.getCell(Number(row) + 1, Number(column) + 1).style = style;
+    }
+  }
+}
+
+/** A complete grid owns its layout. Template-only rules retain their original ranges. */
+export function prepareLayout(grid: Grid, sheet: Worksheet, values: Sheet, hasOriginal: boolean) {
+  if (hasOriginal && grid.custom?.xlsxLayout !== 1) return undefined;
+  const tab = Object.values(grid.sheets ?? {}).find(tab => tab.name === values.name);
+  if (!tab) return undefined;
+  const origins = originalStyles(grid, tab, sheet);
+  clearLayout(sheet);
+  return () => {
+    applyMerges(tab, sheet, values);
+    applySizes(tab, sheet);
+    applyStyles(grid, tab, sheet, origins);
+  };
+}

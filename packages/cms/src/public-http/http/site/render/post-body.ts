@@ -1,6 +1,6 @@
 import { formatIsoDate } from "../../../../widgets/date-label.js";
 import type { AssignedTermView } from "../../../../taxonomy/index.js";
-import { escapeHtml } from "@jini-ai/core/text";
+import { escapeHtml } from "@jini-ai/core/text/escape";
 import type { SiteRenderContext } from "../render-context.js";
 import type { PublicPostRecord as PostRecord } from "../../../../posts/post.js";
 import { projectPostBody } from "../../../../media/cover-image.js";

@@ -12,6 +12,8 @@ const undoSteps = 20;
 export type DeckRecord = { id?: string; slug?: string; draft: DeckDraft; history: DeckDraft[]; revision: number };
 type DeckEdit = DeckEditRequest;
 export type DeckDeleteRequest = { deckId: string; workspaceId: string; expectedRevision: number };
+/** Move a deck out of active storage using a compare-and-swap on its revision. */
+export type DeckTrashPort = (target: DeckDeleteRequest) => boolean;
 
 
 function reply(id: string, { id: canonicalId, slug, draft, history, revision }: DeckRecord): SlideDeck {
@@ -26,6 +28,17 @@ export interface DeckPersistence {
   update(target: DeckTarget, draft: DeckDraft, history: DeckDraft[]): boolean;
 }
 export type DeckSanitizer = { sanitizeSlide(content: DeckSlide['content']): DeckSlide['content']; sanitizeStyle(style: DeckStyle): DeckStyle };
+
+/** Only a change that adds slides is held to the host's limit, so a deck already over it can still be edited. */
+function assertSlideLimit(count: number, previous: number, limit = Infinity) {
+  if (count > previous && count > limit) {
+    throw new OfficeError('invalid-data', `A deck can have at most ${limit} slides. This change would make ${count}.`);
+  }
+}
+
+function staleDelete() {
+  return new OfficeError('stale-delete-revision', 'This deck changed. Load the latest revision before deleting it.');
+}
 
 function staleDeck() {
   return new OfficeError('stale-revision', 'This deck changed. Load the latest revision before applying your edit.');
@@ -105,8 +118,11 @@ function deckDraftOperations(newId: () => string, { sanitizeSlide, sanitizeStyle
   };
 }
 
-export function createDeckStore({ storage, changed, newId, sanitizer, workspaceId = 'default' }: {
+export function createDeckStore({ storage, changed, newId, sanitizer, workspaceId = 'default', maxSlides, trash }: {
   storage: DeckPersistence; changed: () => void; newId: () => string; sanitizer: DeckSanitizer; workspaceId?: string;
+  /** The most slides a new slide may bring a deck to; no limit when left out. */
+  maxSlides?: number | undefined;
+  trash?: DeckTrashPort | undefined;
 }) {
   const { newSlide, applyStyle, nextDraft } = deckDraftOperations(newId, sanitizer);
   const read = (target: { id: string }) => {
@@ -114,8 +130,18 @@ export function createDeckStore({ storage, changed, newId, sanitizer, workspaceI
     if (!record) throw new OfficeError('not-found', 'This deck is unavailable.');
     return record;
   };
+  function validateCreate({ slides }: z.infer<typeof deckCreate>) {
+    if (!slides) return;
+    assertSlideLimit(slides.length, 0, maxSlides);
+    for (const slide of slides) {
+      if (!slideContent.safeParse(sanitizer.sanitizeSlide(slide)).success) {
+        throw new OfficeError('invalid-data', 'An imported slide exceeds the slide size limit.');
+      }
+    }
+  }
   const create = ({ title, theme = 'paper', style, slides = [blankSlide(style ? 'html' : 'title', title)] }: z.infer<typeof deckCreate>,
     authorize?: (draft: DeckDraft) => void) => {
+    assertSlideLimit(slides.length, 0, maxSlides);
     const id = newId();
     const draft: DeckDraft = { title, theme, slides: slides.map(newSlide), ...(style && { style: applyStyle(style) }) };
     authorize?.(draft);
@@ -140,6 +166,7 @@ export function createDeckStore({ storage, changed, newId, sanitizer, workspaceI
       return commit({ id: record.id ?? change.id, revision }, previous, history.slice(0, -1));
     }
     const next = nextDraft(draft, change);
+    assertSlideLimit(next.slides.length, draft.slides.length, maxSlides);
     authorize?.(next, draft);
     if (JSON.stringify(next) === JSON.stringify(draft)) return reply(change.id, record);
     return commit({ id: record.id ?? change.id, revision }, next, [...history, draft].slice(-undoSteps));
@@ -148,15 +175,17 @@ export function createDeckStore({ storage, changed, newId, sanitizer, workspaceI
     // A store bound to one workspace must never resolve a deck for another.
     if (requestedWorkspace !== workspaceId) throw new OfficeError('not-found', 'This deck is unavailable.');
     // Legacy persistence adapters can still open and edit decks without supporting deletion.
-    if (!storage.delete) throw new OfficeError('missing-capability', 'This deck store does not support deletion.');
+    if (!storage.delete && !trash) throw new OfficeError('missing-capability', 'This deck store does not support deletion.');
     const record = read({ id: deckId });
+    if (record.revision !== expectedRevision) throw staleDelete();
+    const id = record.id ?? deckId;
     // Compare and delete atomically even if another writer edits the deck after the read.
-    if (!storage.delete({ id: record.id ?? deckId, revision: expectedRevision })) {
-      throw new OfficeError('stale-delete-revision', 'This deck changed. Load the latest revision before deleting it.');
-    }
+    // The chosen adapter must do both, whether it moves the deck to the trash or deletes it.
+    const deleted = trash ? trash({ deckId: id, workspaceId, expectedRevision }) : storage.delete!({ id, revision: expectedRevision });
+    if (!deleted) throw staleDelete();
     changed();
   }
-  return { list: storage.list, get, create, edit, deleteDeck, get workspaceId() { return workspaceId; } };
+  return { list: storage.list, get, create, validateCreate, edit, deleteDeck, get workspaceId() { return workspaceId; } };
 }
 
 export type DeckStore = ReturnType<typeof createDeckStore>;

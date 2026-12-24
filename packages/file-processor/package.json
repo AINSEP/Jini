@@ -49,7 +49,7 @@
     "optionalPeerEntries": {
       "word-extractor": ["./read/docx"],
       "html-to-docx": ["./write/docx"],
-      "dejavu-fonts-ttf": ["./write/pdf"],
+      "dejavu-fonts-ttf": ["./write/pdf", "./write/pdf/html"],
       "@pdf-lib/fontkit": ["./write/pdf", "./write/pdf/browser"],
       "docx": ["./write/docx"],
       "exceljs": ["./read/xlsx", "./write/xlsx"],
@@ -68,7 +68,7 @@
       "pdfjs-dist": "opt-in: one shared pdf.js; import @jini-ai/file-processor/read/pdf, import @jini-ai/file-processor/read/pdf-raster — Install pdfjs-dist when the same process also reads PDFs with it, for example through @jini-ai/office.",
       "word-extractor": "opt-in: legacy Word and WordExtractor DOCX text in /read/docx — Install word-extractor to enable this file-processing feature.",
       "html-to-docx": "opt-in: import @jini-ai/file-processor/write/docx — rich HTML conversion. Install html-to-docx to enable this file-processing feature.",
-      "dejavu-fonts-ttf": "opt-in: import @jini-ai/file-processor/write/pdf — default embedded font. Install dejavu-fonts-ttf to enable this file-processing feature.",
+      "dejavu-fonts-ttf": "opt-in: import @jini-ai/file-processor/write/pdf, import @jini-ai/file-processor/write/pdf/html — default embedded font and checklist boxes. Install dejavu-fonts-ttf to enable this file-processing feature.",
       "@pdf-lib/fontkit": "opt-in: import @jini-ai/file-processor/write/pdf/browser, import @jini-ai/file-processor/write/pdf — embedded fonts. Install @pdf-lib/fontkit to enable this file-processing feature.",
       "sharp": "opt-in: raster metadata removal; import @jini-ai/file-processor/metadata/image — Image metadata removal could not load sharp. Install sharp to enable this feature.",
       "docx": "opt-in: Word export; import @jini-ai/file-processor/write/docx — Install docx in your app for this format adapter.",

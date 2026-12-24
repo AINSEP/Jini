@@ -6,7 +6,7 @@ import { expect, test, vi } from 'vitest';
 import { createNodePdf } from '../src/pdf/adapters/node.js';
 import type { DocumentLibrary, LibraryItem } from '../src/pdf/core/library-ports.js';
 import { createPdfLibrary } from '../src/pdf/core/pdf-library.js';
-import { planSigningBatch } from '../src/pdf/signing/signing-fields.js';
+import { checkAppearance, planSigningBatch } from '../src/pdf/signing/signing-fields.js';
 import { createPdfSigning } from '../src/pdf/signing/signing.js';
 import { signingStore } from '../src/pdf/signing/signing-store.js';
 import { runPdfCommand, type PdfCommandDefinition } from '../src/pdf/tools/command.js';
@@ -205,6 +205,59 @@ test('finishing dates the owner\'s Date signed boxes already on the page and no 
   const { draft } = planSigningBatch(onPage, saved, { finish: true }, at);
   expect(draft.fields.map(({ value }) => Boolean(value))).toEqual([true, false, false]);
   expect(planSigningBatch(onPage, saved, {}, at).updates.size).toBe(0);
+});
+
+test('another signer\'s date that is not a signing date takes a given value', () => {
+  const empty = { revision: 1, signer: null, fields: [], appearances: {} };
+  const saved = { kind: 'type', name: 'Sam Rivera', initials: 'SR', font: 'Allura' } as const;
+  const at = '2026-12-22T12:00:00.000Z';
+  const theirs = { ...position, kind: 'date', signer: 'Alex Tenant' } as const;
+  const birth = { ...theirs, label: 'Date of birth' };
+  const placed = planSigningBatch(empty, saved, { placements: [{ ...birth, initialValue: '1990-05-04' }] }, at);
+  expect(placed.draft.fields[0]?.value).toMatchObject({ kind: 'text' });
+  const onPage = { ...empty, fields: [{ ...birth, id: 'birth' }, { ...theirs, id: 'unlabelled' }, { ...theirs, id: 'signing', label: 'Date of signing' }] };
+  const { draft } = planSigningBatch(onPage, saved, { values: [{ fieldId: 'birth', value: '1990-05-04' }] }, at);
+  expect(draft.fields[0]?.value).toMatchObject({ kind: 'text' });
+  for (const fieldId of ['unlabelled', 'signing']) {
+    expect(() => planSigningBatch(onPage, saved, { values: [{ fieldId, value: '2026-12-22' }] }, at)).toThrow('Only the owner');
+  }
+  const started = planSigningBatch(empty, saved, { placements: [{ ...theirs, label: 'Start date', initialValue: '2026-12-22' }] }, at);
+  expect(started.draft.fields[0]?.value).toMatchObject({ kind: 'text' });
+  for (const label of ['Signature date', 'Tenant signature date', 'Date signed by tenant']) {
+    const named = { ...empty, fields: [{ ...theirs, id: 'named', label }] };
+    expect(() => planSigningBatch(named, saved, { values: [{ fieldId: 'named', value: '2026-12-22' }] }, at)).toThrow('Only the owner');
+    expect(() => planSigningBatch(empty, saved, { placements: [{ ...theirs, label, initialValue: '2026-12-22' }] }, at)).toThrow('Only the owner');
+  }
+  for (const names of [{ label: 'Date of birth', caption: 'Date signed' }, { label: 'Date of birth', caption: 'Signature date' }, { caption: '' }]) {
+    expect(() => planSigningBatch(empty, saved, { placements: [{ ...theirs, ...names, initialValue: '2026-12-22' }] }, at)).toThrow('Only the owner');
+  }
+  const own = { ...empty, fields: [{ ...position, kind: 'date' as const, label: 'Tenant signature date', id: 'own' }] };
+  expect(planSigningBatch(own, saved, { finish: true }, at).updates.size).toBe(0);
+});
+
+test('without a saved signature, one named signer can be dated by hand but never automatically', () => {
+  const at = '2026-12-22T12:00:00.000Z';
+  const theirs = { ...position, kind: 'date', signer: 'Alex Tenant' } as const;
+  const one = { revision: 1, signer: null, fields: [{ ...theirs, id: 'first' }, { ...theirs, id: 'second' }], appearances: {} };
+  const { draft } = planSigningBatch(one, null, { values: [{ fieldId: 'first', value: '2026-12-22' }], finish: true }, at);
+  expect(draft.fields.map(({ value }) => Boolean(value))).toEqual([true, false]);
+  const two = { ...one, fields: [{ ...theirs, id: 'first' }, { ...theirs, id: 'other', signer: 'Sam Rivera' }] };
+  expect(() => planSigningBatch(two, null, { values: [{ fieldId: 'first', value: '2026-12-22' }] }, at)).toThrow('Only the owner');
+});
+
+test('a drawn or uploaded signing image is limited to 4096 pixels a side', () => {
+  const png = (width: number, height: number) => {
+    const bytes = Buffer.alloc(33);
+    bytes.write('89504e470d0a1a0a', 'hex');
+    bytes.write('IHDR', 12);
+    bytes.writeUInt32BE(width, 16);
+    bytes.writeUInt32BE(height, 20);
+    return { kind: 'image' as const, png: bytes.toString('base64') };
+  };
+  const drawn = (width: number, height: number) => ({ kind: 'draw', name: 'Sam Rivera', signature: png(width, height), initials: png(1, 1) }) as const;
+  expect(() => checkAppearance(drawn(4096, 4096))).not.toThrow();
+  expect(() => checkAppearance(drawn(4097, 1))).toThrow('4096 pixels');
+  expect(() => checkAppearance(drawn(1, 4097))).toThrow('4096 pixels');
 });
 
 test('signature detection lists 200 suggestions and counts the rest', async () => {

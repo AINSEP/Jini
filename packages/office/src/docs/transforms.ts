@@ -1,3 +1,4 @@
+import { parseHTML } from 'linkedom/worker';
 import { Marked, type Tokens } from 'marked';
 import sanitizeHtml from 'sanitize-html';
 import Turndown from 'turndown';
@@ -13,8 +14,24 @@ export const legalStyle = {
   'margin-inline-start': [/^(24|48|72|96|120|144|168|192)px$/u],
 };
 
+/** Cleaning drops the `caption` tag, which would leave a table in it loose inside the outer table. The writers cannot read that. */
+function tablesOutOfCaptions(html: string) {
+  if (!/<caption\b/iu.test(html)) return html;
+  const { document } = parseHTML('<html><body></body></html>');
+  document.body.innerHTML = html;
+  for (const caption of document.body.querySelectorAll('caption')) {
+    const table = caption.parentElement;
+    if (table?.tagName !== 'TABLE' || !caption.querySelector('table')) continue;
+    const block = document.createElement('div');
+    block.append(...caption.childNodes);
+    table.before(block);
+    caption.remove();
+  }
+  return document.body.innerHTML;
+}
+
 export function cleanDocument(html: string) {
-  return sanitizeHtml(html, {
+  return sanitizeHtml(tablesOutOfCaptions(html), {
     allowedTags: ['p', 'div', 'span', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'strong', 'b', 'em', 'i', 's', 'strike', 'del', 'u',
       'code', 'pre', 'blockquote', 'sub', 'sup', 'mark', 'section', 'nav', 'ul', 'ol', 'li', 'br', 'hr', 'a', 'img', 'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td'],
     allowedAttributes: { '*': ['style'], a: ['href'],

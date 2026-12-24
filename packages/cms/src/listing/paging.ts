@@ -1,5 +1,5 @@
 import { escapeListingAttribute, decodeListingAttribute } from "./html.js";
-import { trimCharsEnd } from "@jini-ai/core/text";
+import { trimCharsEnd } from "@jini-ai/core/primitives/trim-chars";
 import { LISTING_AFTER_MAX, type ListingSource } from './batch.js';
 import { isRefusedPage } from './paths.js';
 

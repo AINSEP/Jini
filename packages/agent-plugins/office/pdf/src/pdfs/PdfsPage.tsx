@@ -1,9 +1,10 @@
 import type { DocumentsUi } from '../ports.js';
 import { lazy, Suspense, useEffect, useRef, useState, type DragEvent } from 'react';
+import { describePdfError, pdfErrorText } from '../pdf/pdf-errors.js';
 import { PdfLink } from '../pdf/PdfLink.js';
 import type { LibraryBridge } from '../ports.js';
 import type { PdfBridge, PdfListEntry } from '@jini-ai/office/pdf';
-import { pdfIdFromHash, pdfsHash } from '@jini-ai/office/pdf';
+import { defaultPdfBytes, pdfIdFromHash, pdfsHash } from '@jini-ai/office/pdf';
 
 const PdfFile = lazy(() => import('../pdf/PdfFile.js'));
 
@@ -14,8 +15,7 @@ type Dialog = { type: 'rename' | 'trash'; entry: PdfListEntry };
 const isPdf = (file: File) => file.type === 'application/pdf' || /\.pdf$/iu.test(file.name);
 
 /** Every PDF in Library, refreshed when PDFs, signing drafts or Library items change. */
-function usePdfList(ui: DocumentsUi, { pdf, library }: Ports, revision: number) {
-  const { libraryError } = ui;
+function usePdfList({ pdf, library }: Ports, revision: number) {
   const [entries, setEntries] = useState<PdfListEntry[]>();
   const [error, setError] = useState('');
   useEffect(() => {
@@ -27,7 +27,7 @@ function usePdfList(ui: DocumentsUi, { pdf, library }: Ports, revision: number) 
         if (!live || current !== generation) return;
         setEntries(next);
         setError('');
-      }, (problem: unknown) => { if (live && current === generation) setError(catalogLibraryFailure(problem, libraryError)); });
+      }, (problem: unknown) => { if (live && current === generation) setError(describePdfError(problem, 'Could not load PDFs.')); });
     };
     read();
     const stopPdf = pdf.onChanged({ listener: read });
@@ -164,13 +164,16 @@ function useImports(ui: DocumentsUi, { pdf, library }: Ports, action: Action, ch
   } });
   const drop = (files: File[]) => {
     const pdfs = files.filter(isPdf);
+    const accepted = pdfs.filter(file => file.size <= (ui.maxPdfBytes ?? defaultPdfBytes));
     const skipped = files.length - pdfs.length;
+    const tooLarge = pdfs.length - accepted.length;
     importWork(async () => {
       const note = skipped ? t(skipped === 1 ? 'Skipped {count} file that is not a PDF.' : 'Skipped {count} files that are not PDFs.', { count: skipped }) : '';
-      if (!pdfs.length) return note;
-      const result = await ui.dropLibraryFiles(library, pdfs);
+      const sizeNote = tooLarge ? t('Skipped {count} PDF files over the size limit.', { count: tooLarge }) : '';
+      if (!accepted.length) return [note, sizeNote].filter(Boolean).join(' ');
+      const result = await ui.dropLibraryFiles(library, accepted);
       if (result.imported) changed();
-      return [importMessage(result, t, locale), note].filter(Boolean).join(' ');
+      return [importMessage(result, t, locale), note, sizeNote].filter(Boolean).join(' ');
     });
   };
   const pick = () => importWork(async () => {
@@ -240,7 +243,7 @@ function PageNotices({ ui, notices }: { notices: string[] } & { ui: DocumentsUi 
   const t = useT();
   const [error, status] = notices;
   return <>
-    {error && <p role="alert">{t(error)}</p>}
+    {error && <p role="alert">{pdfErrorText(error, t)}</p>}
     {status && <p role="status" className="jini-office-pdfs-badge jini-office-pdfs-status">{status}</p>}
   </>;
 }
@@ -272,9 +275,10 @@ export default function PdfsPage(ports: Ports & { ui: DocumentsUi; usePdfListHoo
   const hash = usePageHash();
   const id = pdfIdFromHash(hash);
   const [revision, setRevision] = useState(0);
-  const { entries, error } = usePdfListHook(ui, ports, revision);
+  const { entries, error } = usePdfListHook(ports, revision);
   const action = usePageActionHook(ui, id);
-  const imports = useImportsHook(ui, ports, action, () => setRevision((current) => current + 1));
+  const reload = () => setRevision(current => current + 1);
+  const imports = useImportsHook(ui, ports, action, reload);
   const [query, setQuery] = useState('');
   const [dialog, choose] = useState<Dialog>();
   const tools = { ports, action, choose };
@@ -294,6 +298,7 @@ export default function PdfsPage(ports: Ports & { ui: DocumentsUi; usePdfListHoo
     {id ? <PdfOpen ui={ui} id={id} signRoute={hash.split('?')[0]?.endsWith('/sign') === true} entry={entries?.find((entry) => entry.id === id)} notices={notices} {...tools} /> : <section className="jini-office-pdfs-list">
       <PageHeading title={t('PDFs')} />
       <PageNotices ui={ui} notices={notices} />
+      {error && <button className="jini-office-button" type="button" onClick={reload}>{t('Retry')}</button>}
       <DropZone ui={ui} busy={action.busy} importing={imports.importing} pick={imports.pick} drop={imports.drop} />
       <div className="jini-office-pdfs-filters">
         <Glyph name="search-line" size={16} />

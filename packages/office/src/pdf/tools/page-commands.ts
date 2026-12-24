@@ -7,12 +7,13 @@ import type { CommandCaller, DesktopRegistry } from './command.js';
 import { pdfFileIdPattern } from '../workspace.js';
 import type { PdfCatalog } from '../core/pdf-catalog.js';
 import type { RequirePdf } from './command-ports.js';
-import { requirePdfEntry, type PdfToolLibrary } from '../core/pdf-library.js';
+import { checkPdfBytes, requirePdfEntry, type PdfToolLibrary } from '../core/pdf-library.js';
 import { pdfFileInput } from './schemas.js';
 
 type Ports = {
   registry: DesktopRegistry; library: PdfToolLibrary; catalog: PdfCatalog; canAccess: (id: string, caller: CommandCaller) => boolean;
   requireAccess: RequirePdf; show: (caller: CommandCaller, page: string) => void;
+  maxPdfBytes?: number | undefined;
   readPdf: (input: { filePath: string }) => Promise<{ name: string; bytes: Uint8Array }>;
 };
 
@@ -32,7 +33,7 @@ const importInput = z.strictObject({
 /** The PDFs page route. A record route opens the viewer with signing for that PDF. */
 export const pdfPageRoute = (id?: string) => id ? `pdfs/${id}` : 'pdfs';
 
-export function registerPdfPageCommands({ registry, library, catalog, canAccess, requireAccess, show, readPdf }: Ports) {
+export function registerPdfPageCommands({ registry, library, catalog, canAccess, requireAccess, show, readPdf, maxPdfBytes }: Ports) {
   registry.register(command({ output: jsonOutput,
     id: 'pdf.list', input: listInput, risk: 'read',
     description: 'List PDFs on the Office › PDFs page with page counts, dates, and signing progress.\nUse when: finding available PDFs, their UUIDs, page counts, or how many signing fields are placed/pending.\nDon\'t use when: searching non-PDF files across Folders (use files.locate or files.search) or inspecting AcroForm fields inside one PDF (use pdf.inspect).\nArguments: optional `query` (substring matched against PDF file name, max 240 chars).\nReturns: array of PDF catalog summaries (each includes `id`, page count, dates, and signing progress) filtered to PDFs visible to the caller (open, shared, chat-attached, or chat-created).\nSide effects: none (read-only).\nFails when: CommandRefusal(\'INPUT\') if query exceeds 240 chars or unexpected fields are passed.\nKeywords: list pdfs, find pdf, pdf signing progress. Example requests: "what PDFs do I have available?"; "find the lease PDF and check its signing status".',
@@ -57,7 +58,7 @@ export function registerPdfPageCommands({ registry, library, catalog, canAccess,
       return library.rename({ id, name, authorize: () => requireAccess(id, caller) });
     },
   }));
-  registerPdfImport({ registry, library, catalog, readPdf, requireAccess });
+  registerPdfImport({ registry, library, catalog, readPdf, requireAccess, maxPdfBytes });
 }
 
 function fileIdentity(file: string | undefined): string {
@@ -65,7 +66,7 @@ function fileIdentity(file: string | undefined): string {
   return JSON.stringify(stat ? [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].map(String) : null);
 }
 
-function registerPdfImport({ registry, library, catalog, readPdf, requireAccess }: Pick<Ports, 'registry' | 'library' | 'catalog' | 'readPdf'> & {
+function registerPdfImport({ registry, library, catalog, readPdf, requireAccess, maxPdfBytes }: Pick<Ports, 'registry' | 'library' | 'catalog' | 'readPdf' | 'maxPdfBytes'> & {
   requireAccess: RequirePdf;
 }) {
   registry.register(command({ output: jsonOutput,
@@ -84,7 +85,9 @@ function registerPdfImport({ registry, library, catalog, readPdf, requireAccess 
       }
       if (!file || !path.isAbsolute(file) || !/\.pdf$/iu.test(file)) throw new CommandRefusal('INPUT', 'Give an absolute path to a .pdf file.');
       const chatId = caller.chatScope?.libraryChatId;
-      const [entry] = await library.add({ files: [await readPdf({ filePath: file })], status: 'local',
+      const imported = await readPdf({ filePath: file });
+      checkPdfBytes(imported.bytes.byteLength, maxPdfBytes);
+      const [entry] = await library.add({ files: [imported], status: 'local',
         link: chatId ? { kind: 'chat', targetId: chatId } : undefined });
       if (!entry) throw new CommandRefusal('UNAVAILABLE', 'The PDF import did not create a Library item.');
       if (caller.actor !== 'user') await library.share({ id: entry.id, shared: true });

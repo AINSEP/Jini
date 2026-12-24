@@ -1,6 +1,6 @@
 /** Stable domain error types; callers map them to their own transport errors. */
 import type { FieldDescriptor } from "./types.js";
-import { FORM_ATTACHMENT_SPACE_MESSAGE } from "./retry-messages.js";
+import { FORM_ATTACHMENT_SPACE_MESSAGE, FORM_SUBMISSION_TOO_FAST_MESSAGE } from "./retry-messages.js";
 /** Retry refusal carries validated answers and captured controls, never file bytes.
  * @complexity O(1), no I/O. @overallScore 98: references stay local to the rejected attempt. */
 export class FormAttachmentSpaceError extends Error {
@@ -9,7 +9,7 @@ export class FormAttachmentSpaceError extends Error {
   readonly fields: FieldDescriptor[];
   constructor({ answers, fields, message = FORM_ATTACHMENT_SPACE_MESSAGE }: { answers: Record<string, unknown>; fields: FieldDescriptor[]; message?: string }, _optional = {}) { super(message); this.answers = answers; this.fields = fields; }
 }
-export const FORM_SUBMISSION_TOO_FAST_MESSAGE = "Please wait a moment, then submit again.";
+export { FORM_SUBMISSION_TOO_FAST_MESSAGE };
 
 /** Retryable timing refusal before any upload, attempt claim or durable write. */
 export class FormSubmissionTooFastError extends Error {

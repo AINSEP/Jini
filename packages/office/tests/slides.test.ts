@@ -8,7 +8,7 @@ import { parseHTML } from 'linkedom';
 import { createSlideRenderer } from '../src/slides/pptx.js';
 import type { PptxSummary, SlideCapture } from '../src/slides/slide-ports.js';
 import { readSlideText, slideTextScript, type SlideText } from '../src/slides/text-layer.js';
-import { blankSlide, createDeckStore, createDeckPort, createMemoryDeckPersistence, pointsFrom, slidesHash, deckIdFromHash, presentationFromHash } from '../src/slides.js';
+import { blankSlide, createDeckStore, createDeckPort, createMemoryDeckPersistence, pointsFrom, slidesHash, deckIdFromHash, presentationFromHash, OfficeError } from '../src/slides.js';
 import { deckChannels, chatDeckComponentId } from '../src/slides/compatibility.js';
 import { createSlideDocuments, compileSlideCss, sanitizeSlide, sanitizeSlideHtml, sanitizeStyle } from '../src/slides/html.js';
 import { registerDeckCommands, registerSlideReview, type SlideToolRegistry } from '../src/slides/tools.js';
@@ -21,7 +21,7 @@ describe('Slides compatibility', () => {
     const store = openSlideDecks({ db, changed: () => changes++ });
     const deck = store.create({ title: 'Original', slides: [blankSlide('title'), blankSlide('bullets')] });
     const [first, second] = deck.slides;
-    expect(deck.slug).toBeUndefined();
+    expect(deck.slug).toBe('original');
     const moved = store.edit({ type: 'move_to', id: deck.id, revision: 1, slideId: second!.id, position: 1 });
     expect(moved.slides.map((slide) => slide.id)).toEqual([second!.id, first!.id]);
     expect(moved.revision).toBe(2);
@@ -67,8 +67,8 @@ describe('Slides compatibility', () => {
       'save_markup', 'set_style', 'undo', 'update_slide',
     ].map((name) => `deck.${name}`));
     expect(registrations.get('deck.open')?.({ deckId: deck.id })).toEqual({
-      id: deck.id, title: deck.title, theme: deck.theme, revision: 1, canUndo: false, designed: false,
-      slides: [{ id: deck.slides[0]!.id, title: deck.title, layout: 'title' }], route: slidesHash(deck.id),
+      id: deck.id, slug: "open-me", title: deck.title, theme: deck.theme, revision: 1, canUndo: false, designed: false,
+      slides: [{ id: deck.slides[0]!.id, title: deck.title, layout: 'title' }], route: slidesHash("open-me"),
     });
   });
 
@@ -195,6 +195,34 @@ describe('Slides SQLite workspace storage', () => {
     expect(other.get({ id: 'shared-title' })).toEqual(newDeck);
   });
 
+  it('runs the slug migration on a fresh schema and preserves renamed addresses across workspaces', () => {
+    using db = new DatabaseSync(':memory:');
+    for (const migration of slidesMigrations) db.exec(migration.sql);
+    ensureSchema(db);
+    const shared = { port: db, changed: vi.fn() };
+    const first = openSlideDecks({ ...shared, workspaceId: 'first' });
+    const second = openSlideDecks({ ...shared, workspaceId: 'second' });
+    for (const store of [first, second]) {
+      const deck = store.create({ title: 'Original' });
+      const updated = store.edit({ type: 'rename', id: deck.id, revision: deck.revision, title: 'Updated' });
+      expect(store.get({ id: 'original' })).toEqual(updated);
+      expect(store.create({ title: 'Original' }).slug).toBe('original-2');
+    }
+  });
+
+  it('delegates deletion to the trash port using the canonical deck ID and revision', () => {
+    using db = new DatabaseSync(':memory:');
+    const trash = vi.fn(() => false);
+    const store = openSlideDecks({ db, changed: vi.fn(), trash });
+    const deck = store.create({ title: 'Shared deck' });
+    const target = { deckId: deck.slug!, workspaceId: 'default', expectedRevision: deck.revision };
+    expect(() => store.deleteDeck(target)).toThrow(expect.objectContaining({ code: 'stale-delete-revision' }));
+    expect(store.get({ id: deck.id })).toEqual(deck);
+    trash.mockReturnValue(true);
+    store.deleteDeck(target);
+    expect(trash).toHaveBeenLastCalledWith({ ...target, deckId: deck.id });
+  });
+
   it('checks workspace and revision before deleting the deck and its markup', () => {
     using port = new DatabaseSync(':memory:');
     ensureSchema(port);
@@ -252,8 +280,19 @@ it('keeps the text of passive unknown tags and removes active elements whole', (
   }
   expect(clean('<math><mi><a>x</a></mi></math>')).toBe('');
   expect(clean('<svg><a href="javascript:alert(1)"><text>x</text></a><foreignObject><p>y</p></foreignObject></svg>'))
-    .toBe('<svg></svg>');
+    .toBe('<svg><text>x</text></svg>');
   expect(clean('<my-card>'.repeat(5000) + 'deep')).toBe('');
+});
+
+it('keeps table footers, abbreviations, keys and SVG link text without letting anything run', () => {
+  const kept = '<table><tfoot><tr><td><abbr title="Kilobyte">KB</abbr> <kbd>Esc</kbd></td></tr></tfoot></table>';
+  expect(sanitizeSlideHtml(kept)).toBe(kept);
+  expect(sanitizeSlideHtml('<table><tfoot onclick="alert(1)"><tr><td><abbr onmouseover="alert(1)">a</abbr>'
+    + '<kbd href="javascript:alert(1)">k</kbd><script>alert(1)</script></td></tr></tfoot></table>'))
+    .toBe('<table><tfoot><tr><td><abbr>a</abbr><kbd>k</kbd></td></tr></tfoot></table>');
+  expect(sanitizeSlideHtml('<svg><text><a href="javascript:alert(1)" onclick="alert(1)">y<tspan onload="alert(1)">z</tspan></a></text>'
+    + '<a xlink:href="javascript:alert(1)"><script>alert(1)</script><style>*{}</style></a></svg>'))
+    .toBe('<svg><text>y<tspan>z</tspan></text></svg>');
 });
 
 describe('Editable PowerPoint text', () => {
@@ -463,5 +502,35 @@ describe('Slide text script', () => {
     expect(boxes).toEqual([]);
     expect(pictureText).toBe(true);
     expect(html).not.toContain('<jini-hide');
+  });
+});
+
+it('exports the error its store throws from the slides entry', () => {
+  const store = createDeckStore({ storage: createMemoryDeckPersistence(), newId: randomUUID, changed: () => {}, sanitizer: { sanitizeSlide, sanitizeStyle } });
+  expect(() => store.get({ id: 'missing' })).toThrow(OfficeError);
+});
+
+describe('Optional slide limits', () => {
+  it('names the limit and the actual slide count, and still allows other edits', () => {
+    const storage = createMemoryDeckPersistence();
+    const ports = { storage, changed: () => {}, newId: randomUUID, sanitizer: { sanitizeSlide, sanitizeStyle } };
+    const open = createDeckStore(ports);
+    const deck = open.create({ title: 'Long', slides: [blankSlide('title'), blankSlide('bullets'), blankSlide('image')] });
+    const limited = createDeckStore({ ...ports, maxSlides: 2 });
+    const message = 'A deck can have at most 2 slides. This change would make 4.';
+    expect(() => limited.edit({ type: 'duplicate_slide', id: deck.id, revision: 1, slideId: deck.slides[0]!.id })).toThrow(message);
+    expect(() => limited.create({ title: 'New', slides: [1, 2, 3].map(() => blankSlide('title')) }))
+      .toThrow('A deck can have at most 2 slides. This change would make 3.');
+    expect(limited.edit({ type: 'rename', id: deck.id, revision: 1, title: 'Renamed' }).revision).toBe(2);
+  });
+
+  it('refuses an export larger than the host allows', async () => {
+    const renderer = createSlideRenderer({ maxExportBytes: 2, open: async () => ({ load: async () => {},
+      captureScreenshot: async () => ({ bytes: new Uint8Array([1, 2, 3]), mime: 'image/png', width: 1920, height: 1080 }),
+      print: async () => new Uint8Array(), close: async () => {} }) });
+    const deck = { id: 'deck', revision: 1, title: 'Deck', theme: 'paper' as const, canUndo: false,
+      slides: [{ id: 'one', content: blankSlide('title') }] };
+    await expect(renderer.render(deck, async () => '<p>Slide</p>', 'png', 0))
+      .rejects.toThrow('The PNG export is 3 bytes. The limit is 2 bytes.');
   });
 });

@@ -17,7 +17,7 @@
 :is(.jini-office-sticky-card, .jini-office-sticky-window)[data-color='pink'] { --jini-office-sticky-color: var(--jini-danger); }
 :is(.jini-office-sticky-card, .jini-office-sticky-window)[data-color='gray'] { --jini-office-sticky-color: var(--jini-muted); }
 .jini-office-sticky-card.jini-office-card, .jini-office-sticky-window {
-  color: var(--jini-office-stickies-card-ink, var(--jini-foreground, CanvasText));
+  color: var(--jini-office-stickies-card-ink, var(--jini-foreground, var(--jini-text, CanvasText)));
   background: var(--jini-office-stickies-card-bg, color-mix(in srgb, var(--jini-office-stickies-card-tint, var(--jini-office-sticky-color)) 17%, var(--jini-surface, Canvas)));
 }
 .jini-office-sticky-card.jini-office-card {
@@ -47,7 +47,7 @@
 .jini-office-sticky-choice select {
   max-width: 100%;
   min-height: var(--jini-office-icon-button-size, var(--jini-icon-button-size, 2rem));
-  color: var(--jini-office-stickies-card-ink, var(--jini-foreground, CanvasText));
+  color: var(--jini-office-stickies-card-ink, var(--jini-foreground, var(--jini-text, CanvasText)));
   background: var(--jini-office-surface, var(--jini-surface));
   border: var(--jini-office-border-width, var(--jini-border-width)) solid var(--jini-office-border, var(--jini-border));
   border-radius: var(--jini-office-r-sm, var(--jini-r-sm, var(--jini-radius-sm, 6px)));
@@ -87,6 +87,9 @@
   font-size: var(--jini-office-text-xs, var(--jini-text-xs, var(--jini-font-size-xs, 0.75rem)));
   font-weight: var(--jini-office-weight-medium, var(--jini-weight-medium, var(--jini-font-weight-medium, 500)));
 }
+/* A pinned window may have no frame, so its title bar is what drags it. */
+.jini-office-sticky-window-title { app-region: drag; -webkit-app-region: drag; }
+.jini-office-sticky-window-title button { app-region: no-drag; -webkit-app-region: no-drag; }
 .jini-office-sticky-window textarea { flex: 1; resize: none; }
 .jini-office-sticky-search { display: grid; gap: var(--jini-office-space-2, var(--jini-space-2)); margin-block-end: var(--jini-office-space-4, var(--jini-space-4)); }
 .jini-office-sticky-search ul { margin: 0; padding: 0; list-style: none; }

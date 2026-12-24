@@ -72,3 +72,28 @@ it('does not save or export typed text that is not the caller\'s to save', async
   expect(write).not.toHaveBeenCalled();
   expect(live).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'save' }), signal);
 });
+
+it('opens granted image bytes, inserts after a named section and records the normal undo', async () => {
+  const target = { ref: 'document' as DocRef };
+  const stored: DocSnapshot = { kind: 'Document', target, html: '<h1>Summary</h1><p>Before</p><h1>Next</h1>', title: 'Report',
+    revision: 1, acceptedRevision: 1, pending: 0, canUndo: false };
+  const undo = vi.fn(async () => stored);
+  const edit = vi.fn<DocPort['edit']>(async ({ patch }) => ({ ...stored, ...patchDocument(stored, patch), revision: 2, canUndo: true }));
+  const recordInverse = vi.fn<(undo: () => Promise<DocSnapshot>) => void>();
+  const host = { docs: { open: async () => stored, edit, undo } as unknown as DocPort,
+    resolve: () => target, publish: vi.fn(), recordInverse };
+  const png = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10);
+  const readImage = vi.fn(async () => png);
+  const signal = new AbortController().signal;
+  const input = { revision: 1, source: 'picture', alt: 'R&D', afterSection: 'Summary' };
+  expect(createDocCommands(host).insertImage).toBeUndefined();
+  const { insertImage } = createDocCommands({ ...host, readImage });
+  await expect(insertImage!(input, signal)).resolves.toMatchObject({ revision: 2, undoable: true });
+  expect(readImage).toHaveBeenCalledWith({ source: 'picture', target, signal });
+  expect((await edit.mock.results[0]!.value).html).toContain('<p>Before</p><img alt="R&amp;D" src="data:image/png;base64,iVBORw0KGgo=" /><h1>Next</h1>');
+  await recordInverse.mock.calls[0]![0]();
+  expect(undo).toHaveBeenCalledWith({ ...target, expectedRevision: 2 });
+  readImage.mockResolvedValueOnce(new TextEncoder().encode('<svg/>'));
+  await expect(insertImage!(input, signal)).rejects.toMatchObject({ code: 'bad-format' });
+  expect(edit).toHaveBeenCalledOnce();
+});

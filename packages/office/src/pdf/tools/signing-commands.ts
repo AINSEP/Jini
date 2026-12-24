@@ -57,7 +57,7 @@ function registerFieldCommands(ports: PdfSigningCommands) {
     apply: async ({ id, revision, fieldId, changes }, caller) => {
       await requireAccess(id, caller);
       const current = editableField((await signing.state({ id })).draft.fields, fieldId);
-      const { blank, ...existing } = current;
+      const { blank, caption: _caption, ...existing } = current;
       const properties = { ...existing, ...changes };
       const field = signingField.parse({ ...properties, dateFormat: properties.kind === 'date' ? properties.dateFormat ?? undefined : changes.dateFormat ?? undefined });
       const sameBounds = (['page', 'x', 'y', 'width', 'height'] as const).every((key) => existing[key] === field[key]);

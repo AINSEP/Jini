@@ -9,6 +9,8 @@ type CreateTask = (input: {
   input: { title: string; fields: { notes: string } };
   record: (input: { task: { id: string } }) => void;
 }) => { id: string };
+/** Host limits applied when a sticky becomes a to-do: to-do notes length and links on the note. None by default. */
+type TaskLimits = { text?: number | undefined; links?: number | undefined };
 export type StickyQuery = { id?: string; query?: string; offset?: number };
 export type StickyMutation =
   | ({ operation: 'create'; text: string; color: StickyMetadata['color'] })
@@ -79,8 +81,9 @@ function reorder(storage: StickyStorage, id: string, position: number) {
   });
 }
 
-function bindConversion({ get, notes, createTask, storage, changed, windows }: {
+function bindConversion({ get, notes, createTask, taskLimits = {}, storage, changed, windows }: {
   get: Get; notes: Notes; createTask?: CreateTask | undefined; storage: StickyStorage; changed: () => void; windows?: StickyWindows | undefined;
+  taskLimits?: TaskLimits | undefined;
 }) {
   return ({ id, revision }: { id: string; revision?: number }, { actor }: Pick<Actor, 'actor'> & { actor: 'agent' | 'user' }) => {
     if (!createTask) throw new OfficeError('missing-capability', 'The host has not connected tasks.');
@@ -90,12 +93,13 @@ function bindConversion({ get, notes, createTask, storage, changed, windows }: {
     const title = firstLine(sticky.text);
     if (!title) throw new OfficeError('invalid-data', 'Write something before converting this sticky.');
     const task = createTask({
-      actor, input: { title: title.slice(0, 120), fields: { notes: sticky.text } },
+      actor, input: { title: title.slice(0, 120), fields: { notes: sticky.text.slice(0, taskLimits.text) } },
       record: ({ task }) => {
         const { body, tags, links, revision, title } = notes.get({ id });
         // The host calls record inside the task transaction, so a stale sticky also rolls back the task.
         if (revision !== sticky.revision) throw new OfficeError('stale-revision', 'The sticky changed before conversion.');
-        notes.update({ id, body, tags, title, revision, links: [...links, { kind: 'task', id: task.id }] });
+        // A note already at the link limit keeps the links it has, so the task link is left off.
+        notes.update({ id, body, tags, title, revision, links: [...links, { kind: 'task' as const, id: task.id }].slice(0, taskLimits.links) });
         storage.save(id, null);
       },
     });
@@ -105,8 +109,9 @@ function bindConversion({ get, notes, createTask, storage, changed, windows }: {
   };
 }
 
-export function createStickies({ storage, transaction, notes, createTask, moveToTrash, changed, windows, desktopAvailable = !!windows }: {
+export function createStickies({ storage, transaction, notes, createTask, taskLimits, moveToTrash, changed, windows, desktopAvailable = !!windows }: {
   storage: StickyStorage; transaction: (input: { work: () => void }) => void; notes: Notes; createTask?: CreateTask;
+  taskLimits?: TaskLimits | undefined;
   moveToTrash: (id: string, caller: Actor) => void; changed: () => void; desktopAvailable?: boolean; windows?: StickyWindows;
 }) {
   const get = (id: string) => {
@@ -129,7 +134,7 @@ export function createStickies({ storage, transaction, notes, createTask, moveTo
     else windows?.hide(id);
     return item;
   };
-  const toTask = bindConversion({ get, notes, createTask, storage, changed, windows });
+  const toTask = bindConversion({ get, notes, createTask, taskLimits, storage, changed, windows });
   const edits = bindEdits({ storage, get, patch, write, notes });
   return {
     get, ...edits, pin,

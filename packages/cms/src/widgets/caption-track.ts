@@ -1,4 +1,4 @@
-import { escapeHtml } from "@jini-ai/core/text";
+import { escapeHtml } from "@jini-ai/core/text/escape";
 
 /**
  * @file Optional WebVTT captions for a public `<video>`/`<audio>` player (owner decision G7-9:

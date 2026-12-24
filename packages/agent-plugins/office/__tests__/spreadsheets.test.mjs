@@ -67,7 +67,7 @@ test('routes the shared Office catalog to the spreadsheet editor with an opaque 
 });
 
 /** One open workbook whose timers, grid and outside changes the test drives by hand. */
-function followedSheet() {
+function followedSheet(engine = {}) {
   const { window } = new JSDOM(fragment);
   const timers = new Set();
   Object.assign(window, {
@@ -89,7 +89,7 @@ function followedSheet() {
   const sheet = { window, settle, tick, revision: 1, opened: 0, mounted: 0, disposed: 0, unsubscribed: 0, value: 'first', cells: undefined, editing: false, patches: [],
     hold: undefined, sending: undefined, unsaved: () => [], left: [], grid: undefined, notify: undefined, title: () => root.querySelector('[data-title]').textContent };
   const snapshot = () => ({ title: 'Budget ' + sheet.revision, revision: sheet.revision, pending: 0, canUndo: false, charts: [],
-    workbook: { format: 'xlsx', worksheets: [{ name: 'Data', rows: 1, columns: 1, cells: [] }] } });
+    workbook: { format: 'xlsx', worksheets: [{ name: 'Data', rows: 1, columns: 1, cells: [] }], grid: sheet.stored } });
   sheet.app = mountOfficeSpreadsheets({ root }, {
     target,
     onLeaveSave: (saving, file) => sheet.left.push({ saving, file }),
@@ -102,6 +102,7 @@ function followedSheet() {
       open: async () => { sheet.opened++; await sheet.hold; return snapshot(); },
       patch: async (input, signal) => {
         sheet.patches.push(input.revision);
+        sheet.refuse?.(input.patch);
         sheet.cells = input.patch.grid;
         await sheet.sending;
         assert.equal(signal.aborted, false);
@@ -116,7 +117,7 @@ function followedSheet() {
       return { selection: () => undefined, capture: () => sheet.value, editing: () => sheet.editing,
         finishEditing: async () => { sheet.editing = false; sheet.value = 'finished cell'; options.onChange(); },
         edits: async input => sheet.unsaved(input),
-        setDark() {}, setLocale() {}, dispose() { sheet.disposed++; } };
+        setDark() {}, setLocale() {}, dispose() { sheet.disposed++; }, ...engine };
     },
     subscribe: (subscribed, changed) => {
       assert.deepEqual(subscribed, target);
@@ -292,6 +293,41 @@ test('after a stale save, loads the latest workbook and keeps the unsaved values
   sheet.window.close();
 });
 
+test('sends the whole grid when an incremental save is refused, so later saves are not blocked', async () => {
+  let accepted = 0;
+  const sheet = followedSheet({ captureChange: () => ({ patch: { op: 'sheet.grid' }, accept: () => { accepted++; },
+    whole: () => ({ op: 'sheet.capture', grid: 'whole grid' }) }) });
+  sheet.refuse = patch => {
+    if (patch.op === 'sheet.grid') throw Object.assign(new Error('Refused.'), { code: 'invalid-data' });
+  };
+  await sheet.app.ready;
+  await sheet.settle();
+  sheet.grid.onChange();
+  await sheet.tick();
+  assert.equal(sheet.cells, 'whole grid');
+  assert.equal(sheet.patches.length, 2);
+  assert.equal(accepted, 1);
+  assert.equal(sheet.guard.unsaved(), false);
+  sheet.app.destroy();
+  sheet.window.close();
+});
+
+for (const [name, code] of [['a stale revision', 'stale-revision'], ['an error without a code', undefined]]) {
+  test('does not resend the whole grid after ' + name, async () => {
+    const sheet = followedSheet({ captureChange: () => ({ patch: { op: 'sheet.grid' }, accept() {},
+      whole: () => ({ op: 'sheet.capture', grid: 'whole grid' }) }) });
+    sheet.refuse = () => { throw Object.assign(new Error('Not saved.'), { code }); };
+    await sheet.app.ready;
+    await sheet.settle();
+    sheet.grid.onChange();
+    await sheet.tick();
+    assert.equal(sheet.patches.length, 1);
+    assert.equal(sheet.cells, undefined);
+    sheet.app.destroy();
+    sheet.window.close();
+  });
+}
+
 test('a closing window waits for the running save before saving the rest', async () => {
   const sheet = await editedSheet();
   let release;
@@ -308,4 +344,20 @@ test('a closing window waits for the running save before saving the rest', async
   assert.equal(sheet.guard.unsaved(), false);
   sheet.app.destroy();
   sheet.window.close();
+});
+
+test('says when a workbook had too many styles to show, and what that leaves out', async () => {
+  const plain = followedSheet();
+  await plain.app.ready;
+  assert.equal(plain.window.document.querySelector('[data-layout-notice]').hidden, true);
+
+  const reduced = followedSheet();
+  reduced.stored = JSON.stringify({ custom: { xlsxStylesOmitted: true } });
+  await reduced.app.ready;
+  await reduced.settle();
+  const notice = reduced.window.document.querySelector('[data-layout-notice]');
+  assert.equal(notice.hidden, false);
+  assert.match(notice.textContent, /too many cell styles.*not exported/);
+  plain.app.destroy();
+  reduced.app.destroy();
 });

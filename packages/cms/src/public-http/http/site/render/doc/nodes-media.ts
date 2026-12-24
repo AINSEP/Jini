@@ -2,7 +2,7 @@ import type { DocNodeHandlerRequired, DocNodeRenderDeps } from "./doc-render-con
 import { isObject } from "../../../../../core/value-readers.js";
 import { tryRenderRefImage, mediaNodeStyleOverride } from "./media-ref.js";
 import { mediaPlaceholder } from "../media-placeholder.js";
-import { escapeHtml } from "@jini-ai/core/text";
+import { escapeHtml } from "@jini-ai/core/text/escape";
 import type { JsonObject } from "@jini-ai/core/primitives";
 import type { MediaAssetRenderMeta } from "@jini-ai/core/contracts/site/cms-media";
 import { MEDIA_PLAYBACK_COPY } from "../media-playback-copy.js";

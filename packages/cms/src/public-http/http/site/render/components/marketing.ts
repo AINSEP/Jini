@@ -1,6 +1,6 @@
 import type { JsonValue, JsonObject } from "@jini-ai/core/primitives";
 import { obj, str, arr } from "../../../../../core/value-readers.js";
-import { escapeHtml } from "@jini-ai/core/text";
+import { escapeHtml } from "@jini-ai/core/text/escape";
 import { toAllowedHref } from "../../../../../navigation/href.js";
 import type { DocRenderClasses } from "../doc/doc-render-contract.js";
 import { mediaPlaceholder } from "../media-placeholder.js";

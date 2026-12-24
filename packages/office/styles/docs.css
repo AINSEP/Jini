@@ -171,7 +171,7 @@
 .jini-office-docs-simple-menu-panel > span, .jini-office-docs-slash-menu > span { font-size: var(--jini-office-docs-text-sm, .8rem); padding: 7px 9px; }
 .jini-office-docs-simple-fields { display: grid; gap: 7px; padding: 6px; min-width: 205px; font-size: var(--jini-office-docs-text-sm, .8rem); color: var(--jini-office-docs-fg, CanvasText); }
 .jini-office-docs-simple-fields label { display: grid; align-items: center; gap: 3px; }
-.jini-office-docs-simple-fields input, .jini-office-docs-simple-fields select { border: var(--jini-office-docs-border-width, 1px) solid var(--jini-office-docs-border-strong, color-mix(in srgb, CanvasText 22%, transparent)); border-radius: var(--jini-office-docs-r-sm, 6px);
+.jini-office-docs-simple-fields input, .jini-office-docs-simple-fields select, .jini-office-docs-simple-fields textarea { border: var(--jini-office-docs-border-width, 1px) solid var(--jini-office-docs-border-strong, color-mix(in srgb, CanvasText 22%, transparent)); border-radius: var(--jini-office-docs-r-sm, 6px);
   background: var(--jini-office-docs-surface, Field); color: var(--jini-office-docs-fg, FieldText); min-height: 30px; padding: 3px 7px; font: inherit; }
 .jini-office-docs-simple-fields > div { display: flex; gap: 3px; flex-wrap: wrap; }
 .jini-office-docs-word-canvas { background: var(--jini-office-docs-bg, Canvas); padding: clamp(14px, 3vw, 33px); min-width: 0; }
@@ -207,7 +207,7 @@
 .jini-office-docs-word-processor [data-paragraph-style='title'] { font-size: 2.2em; font-weight: 700; line-height: 1.16; }
 .jini-office-docs-word-processor [data-paragraph-style='subtitle'] { font-size: 1.35em; color: var(--jini-office-docs-muted, var(--jini-fg-muted, GrayText)); }
 .jini-office-docs-word-processor [data-page-break] { margin: 24px 0; border-top: 1px dashed var(--jini-office-docs-border, var(--jini-office-border, var(--jini-border, ButtonBorder))); break-after: page; text-align: center; }
-.jini-office-docs-word-processor [data-page-break]::after { content: 'Page break'; font-size: var(--jini-office-docs-text-2xs, .7rem); color: var(--jini-office-docs-muted, var(--jini-fg-muted, GrayText)); }
+.jini-office-docs-word-processor [data-page-break]::after { content: var(--jini-office-docs-page-break-label, 'Page break'); font-size: var(--jini-office-docs-text-2xs, .7rem); color: var(--jini-office-docs-muted, var(--jini-fg-muted, GrayText)); }
 .jini-office-docs-word-processor section[data-columns='2'] { columns: 2; column-gap: 28px; }
 .jini-office-docs-word-processor section[data-columns='3'] { columns: 3; column-gap: 22px; }
 .jini-office-docs-word-processor [data-page-region] { padding-block: 8px; color: var(--jini-office-docs-muted, var(--jini-fg-muted, GrayText)); font-size: .8em; }

@@ -72,6 +72,11 @@ it('preserves authored document formatting, sections and embedded images while s
   expect(toMarkdown(revised.html)).not.toContain('data-page-size');
 });
 
+it('keeps a table written inside another table caption as a block ahead of that table', () => {
+  const html = '<table><caption>Head<table><tr><td>Inner</td></tr></table></caption><tr><td>Outer</td></tr></table>';
+  expect(cleanDocument(html)).toBe('<div>Head<table><tr><td>Inner</td></tr></table></div><table><tr><td>Outer</td></tr></table>');
+});
+
 it('formats a section without changing its text or formatting adjacent sections', () => {
   const source = doc('<h2>Dispatch</h2><p><b>Hello</b> <i>courier</i></p><h2>Archive</h2><p>Later</p>');
   const revised = patchDocument(source, {
