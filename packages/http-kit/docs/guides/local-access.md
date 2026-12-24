@@ -50,9 +50,11 @@ If `admitOpaqueAsset` or `credentialForRequest` throws, the request is refused
 with HTTP 500 (`CALLBACK_FAILED`). The response leaves out the exception. The
 server log names the callback and the exception class.
 
-- `admitOpaqueAsset` receives the router-relative `path`, `fetchDest` and `fetchMode`
-  for an eligible `Origin: null` GET without an Authorization header. Validate
-  the asset route, fetch metadata and per-frame credential in the callback.
+- `admitOpaqueAsset` receives the router-relative `path`, `fetchSite`, `fetchDest`
+  and `fetchMode` for an eligible `Origin: null` GET without an Authorization
+  header. `fetchSite` can be `cross-site`. A request that repeats one of these
+  fetch metadata headers does not reach the callback. Validate the asset route,
+  fetch metadata and per-frame credential in the callback.
   Return `true` to keep the path, a replacement pathname to remove the credential
   before routing, or `false` to fall through to the regular policy. The query
   string is preserved. Configure CORS for admitted assets at the host.

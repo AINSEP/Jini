@@ -48,7 +48,7 @@ export interface LocalAccessPolicy {
   readonly opaqueOrigin?: z.infer<typeof opaqueOriginMode>;
   /** Admit an opaque asset GET without a bearer. A returned path replaces the router-relative pathname. */
   readonly admitOpaqueAsset?: (request: {
-    path: string; fetchDest?: string; fetchMode?: string;
+    path: string; fetchSite?: string; fetchDest?: string; fetchMode?: string;
   }) => boolean | string | undefined;
   readonly secret: LocalAccessSecretStore;
   /** Open ordinary non-API GETs. Keep every protected read under the API prefix. */
@@ -312,12 +312,20 @@ function isExternalPageNavigation(headers: Headers) {
     headers.get('sec-fetch-dest')?.join(',') === 'document';
 }
 
+const assetMetadataHeaders = {
+  fetchSite: 'sec-fetch-site', fetchDest: 'sec-fetch-dest', fetchMode: 'sec-fetch-mode',
+} as const;
+
 function opaqueAssetMetadata(headers: Headers) {
-  const dest = headers.get('sec-fetch-dest');
-  const mode = headers.get('sec-fetch-mode');
-  // The host must see unambiguous browser metadata when deciding whether to serve the asset.
-  if ((dest?.length ?? 0) > 1 || (mode?.length ?? 0) > 1) return undefined;
-  return { ...(dest && { fetchDest: dest[0]! }), ...(mode && { fetchMode: mode[0]! }) };
+  const metadata: Partial<Record<keyof typeof assetMetadataHeaders, string>> = {};
+  for (const [key, name] of Object.entries(assetMetadataHeaders)) {
+    const values = headers.get(name);
+    if (!values) continue;
+    // The host must see unambiguous browser metadata when deciding whether to serve the asset.
+    if (values.length > 1) return undefined;
+    metadata[key as keyof typeof assetMetadataHeaders] = values[0]!;
+  }
+  return metadata;
 }
 
 function isAssetRequest(request: LocalAccessRequest, headers: Headers) {

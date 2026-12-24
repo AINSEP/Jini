@@ -84,13 +84,14 @@ it('consults the opaque asset callback only for eligible GET requests', () => {
   const candidate = { method: 'GET', path: '/frame/key/module.js', rawHeaders };
   expect(decideLocalAccess(candidate, policy)).toEqual({ ok: true, rewritePath: '/assets/module.js' });
   expect(admitOpaqueAsset).toHaveBeenCalledExactlyOnceWith({
-    path: candidate.path, fetchDest: 'script', fetchMode: 'cors',
+    path: candidate.path, fetchSite: 'cross-site', fetchDest: 'script', fetchMode: 'cors',
   });
   for (const request of [
     { ...candidate, method: 'HEAD' },
     { ...candidate, upgrade: true },
     { ...candidate, rawHeaders: [...rawHeaders, 'Authorization', 'Bearer invalid'] },
     { ...candidate, rawHeaders: [...rawHeaders, 'Sec-Fetch-Dest', 'iframe'] },
+    { ...candidate, rawHeaders: [...rawHeaders, 'Sec-Fetch-Site', 'cross-site'] },
   ]) {
     expect(decideLocalAccess(request, policy)).toMatchObject({ code: 'ORIGIN_NULL' });
   }
@@ -171,4 +172,12 @@ it.each([
 
 it('rejects cookie paths that could alter the Set-Cookie attributes', () => {
   expect(() => createLocalAccessSecretStore({ shellCookiePath: '/shell; Secure' })).toThrow();
+});
+
+it.each(['cross-site', 'same-origin', undefined])('tells the opaque asset callback the fetch site (%s)', site => {
+  const admitOpaqueAsset = vi.fn(() => true);
+  const rawHeaders = ['Host', new URL(origin).host, 'Origin', 'null', ...(site ? ['Sec-Fetch-Site', site] : [])];
+  decideLocalAccess({ method: 'GET', path: '/frame/module.js', rawHeaders },
+    { origin, secret: createLocalAccessSecretStore(), admitOpaqueAsset });
+  expect(admitOpaqueAsset).toHaveBeenCalledExactlyOnceWith({ path: '/frame/module.js', ...(site && { fetchSite: site }) });
 });
