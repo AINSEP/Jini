@@ -3108,6 +3108,22 @@
     {
       "id": "0de6c12a3e5a",
       "reason": "Rewritten in place: a retired runtime is now sent when the host gives a reason, so 'never advertise them' would be false."
+    },
+    {
+      "id": "3f54b102d1fe",
+      "reason": "Obsolete: a dragged event now moves by the distance dragged, not to the hour row it is dropped on. The comment at the drag distance code states the current rule."
+    },
+    {
+      "id": "a5802fc781a7",
+      "reason": "Rewritten: the pointer lookup now returns a half hour in a day column, and its comment says so."
+    },
+    {
+      "id": "77ae33bbca26",
+      "reason": "Rewritten in place: a movable host event can now be dragged, and the comment states what the host still owns."
+    },
+    {
+      "id": "9cf7dbfb5b21",
+      "reason": "Obsolete: day and week events are placed on a time scale by their span on each day, so there is no first-hour row for a carried-over event."
     }
   ]
 }
