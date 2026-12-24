@@ -732,6 +732,12 @@ it('counts dialog padding in its width, so the full-window presenter fits', asyn
   } finally { style.remove(); }
 });
 
+it('says so when a host connects no assistant, instead of dropping the request', () => {
+  const fake = fakeHost();
+  const ui = createDocumentsUi({ decks: fake.bridge.decks, invoke: fake.ui.invoke as never });
+  expect(() => ui.composeForAssistant('Revise slide 1')).toThrow('no assistant is connected');
+});
+
 it('runs a chosen file import with the controls a host gets by default, and reports the result', async () => {
   const { ui, bridge } = fakeHost();
   const importPresentation = vi.fn(async (_file: File): Promise<never> => {

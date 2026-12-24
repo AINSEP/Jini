@@ -141,7 +141,8 @@ export function createDocumentsUi({ decks, invoke }: {
     useFileDrop,
     useLibraryAction,
     pageEntity: ({ id, kind }, selected) => ({ 'data-record-id': id, 'data-record-kind': kind, 'data-selected': selected ? 'true' : undefined }),
-    composeForAssistant: () => {},
+    // A silent default would close the markup dialog as if the request had reached an assistant.
+    composeForAssistant: () => { throw new OfficeError('missing-capability', 'The markup was saved, but no assistant is connected to send it to.'); },
     importMessage: () => '',
     dropLibraryFiles: async () => { throw new OfficeError('missing-capability', 'The host has not provided file import.'); },
     ...options.overrides,

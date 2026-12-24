@@ -130,6 +130,7 @@ export const slidesEs = {
   "Mark up slide": "Anotar diapositiva",
   "Mark up slide {position}": "Anotar diapositiva {position}",
   "Draw on the slide first.": "Dibuja primero sobre la diapositiva.",
+  "The markup was saved, but no assistant is connected to send it to.": "Las marcas se guardaron, pero no hay ningún asistente conectado para enviarlas.",
   "Draw, box or type on the slide, add a note, then send it to the assistant.": "Dibuja, marca un recuadro o escribe en la diapositiva, añade una nota y envíala al asistente.",
   "Revise slide {position} of the \"{deck}\" deck using my markup. Read the latest revision with deck.get, then use deck.capture (id {deckId}, slideId {slideId}, markup true) and deck.update_slide.": "Revisa la diapositiva {position} de «{deck}» con mis anotaciones. Lee la última revisión con deck.get y luego usa deck.capture (id {deckId}, slideId {slideId}, markup true) y deck.update_slide.",
   "Could not save the markup.": "No se pudieron guardar las anotaciones.",
