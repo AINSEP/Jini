@@ -28,7 +28,12 @@ const accessModes = z.object({
   mode: localAccessMode.default('locked'),
   credential: z.enum(['shell-cookie', 'mcp-bearer']).optional(),
   opaqueOrigin: opaqueOriginMode.default('refuse'),
+  allowUnauthenticatedPages: z.boolean().default(false),
+  localAgentsEnabled: z.boolean().default(false),
+  rejectDuplicateHeaders: z.boolean().default(false),
+  strictBearer: z.boolean().default(false),
 });
+type AccessModes = z.output<typeof accessModes>;
 
 export interface LocalAccessSecretStore {
   /** Trusted shell only. Never serialize this value into a tool result. */
@@ -83,7 +88,7 @@ const requestSchema = z.object({
 export type LocalAccessRequest = z.input<typeof requestSchema>;
 
 const refusals = {
-  INVALID_POLICY: [500, 'Configure a canonical loopback HTTP(S) origin and a valid local access mode.'],
+  INVALID_POLICY: [500, 'Configure a canonical loopback HTTP(S) origin and valid local access options. Security flags must be true or false.'],
   INVALID_REQUEST: [400, 'Supply a method and complete raw header pairs for a JSON or upload route.'],
   HEADER_DUPLICATE: [400, 'The local request repeats a security-sensitive header.'],
   HOST_MISSING: [400, 'The local request is missing Host.'],
@@ -221,26 +226,26 @@ function applicationPath(request: LocalAccessRequest) {
   return isOriginPath(request.path) ? (request.basePath ?? '') + request.path : undefined;
 }
 
-function checkSecret({ headers, url, policy }: {
-  headers: Headers; url: URL; policy: LocalAccessPolicy;
+function checkSecret({ headers, url, policy, modes }: {
+  headers: Headers; url: URL; policy: LocalAccessPolicy; modes: AccessModes;
 }): LocalAccessCode | undefined {
   const authorization = headers.get('authorization')?.join(',');
   const cookies = headers.get('cookie')?.join(';');
-  const { credential } = policy;
+  const { credential } = modes;
   // An explicitly authenticated agent request must not be treated as a shell request.
   if (credential === 'shell-cookie' && authorization !== undefined) return 'SECRET_INVALID';
   if (authorization === undefined && cookies === undefined) return 'SECRET_MISSING';
-  const bearerRefusal = checkPresentedBearer(authorization, policy);
+  const bearerRefusal = checkPresentedBearer(authorization, modes.strictBearer, policy.secret);
   // Cookie fallback applies only to a missing or nonmatching bearer, never to strict syntax errors.
   if (!bearerRefusal || bearerRefusal === 'BEARER_FORMAT' || credential === 'mcp-bearer') return bearerRefusal;
-  return checkShellCookie({ cookies, url, policy });
+  return checkShellCookie({ cookies, url, modes, secret: policy.secret });
 }
 
-function checkPresentedBearer(authorization: string | undefined, policy: LocalAccessPolicy): LocalAccessCode | undefined {
-  const presented = readBearer(authorization, policy.strictBearer);
+function checkPresentedBearer(authorization: string | undefined, strictBearer: boolean, secret: LocalAccessSecretStore): LocalAccessCode | undefined {
+  const presented = readBearer(authorization, strictBearer);
   // Strict hosts need a separate error for header syntax even when a cookie is present.
-  if (policy.strictBearer && authorization !== undefined && presented === null) return 'BEARER_FORMAT';
-  return matchesBearer(presented, policy.secret) ? undefined : 'SECRET_INVALID';
+  if (strictBearer && authorization !== undefined && presented === null) return 'BEARER_FORMAT';
+  return matchesBearer(presented, secret) ? undefined : 'SECRET_INVALID';
 }
 
 function readBearer(header: string | undefined, strict = false): string | null {
@@ -253,16 +258,16 @@ function matchesBearer(presented: string | null, secret: LocalAccessSecretStore)
   return !!presented && timingSafeTokenMatch({ presented, expected: secret.token() });
 }
 
-function checkShellCookie({ cookies, url, policy }: {
-  cookies: string | undefined; url: URL; policy: LocalAccessPolicy;
+function checkShellCookie({ cookies, url, modes, secret }: {
+  cookies: string | undefined; url: URL; modes: AccessModes; secret: LocalAccessSecretStore;
 }): LocalAccessCode | undefined {
   if (cookies === undefined) return 'SECRET_INVALID';
-  const prefix = (policy.shellCookieName ?? defaultCookieName({ url })) + '=';
+  const prefix = (modes.shellCookieName ?? defaultCookieName({ url })) + '=';
   const matches = cookies.split(';').map(pair => pair.trim()).filter(pair => pair.startsWith(prefix));
-  const strict = policy.credential !== undefined || policy.rejectDuplicateHeaders;
+  const strict = modes.credential !== undefined || modes.rejectDuplicateHeaders;
   // Multiple values for the same session cookie are ambiguous across parsers.
   if (strict && matches.length > 1) return 'HEADER_DUPLICATE';
-  return verifyShellToken(matches[0]?.slice(prefix.length), policy.secret);
+  return verifyShellToken(matches[0]?.slice(prefix.length), secret);
 }
 
 function verifyShellToken(presented: string | undefined, secret: LocalAccessSecretStore): LocalAccessCode | undefined {
@@ -275,20 +280,20 @@ function repeatsSecurityHeader(headers: Headers): boolean {
     .some(name => (headers.get(name)?.length ?? 0) > 1);
 }
 
-function checkOrigin({ headers, origin, url, opaqueMode, policy }: {
+function checkOrigin({ headers, origin, url, modes, policy }: {
   headers: Headers;
   origin: string | undefined;
   url: URL;
-  opaqueMode: z.output<typeof opaqueOriginMode>;
+  modes: AccessModes;
   policy: LocalAccessPolicy;
 }): LocalAccessCode | undefined {
   if (origin !== 'null') {
     return origin !== undefined && origin !== url.origin ? 'ORIGIN_MISMATCH' : undefined;
   }
-  if (opaqueMode === 'refuse' || policy.credential === 'shell-cookie') return 'ORIGIN_NULL';
+  if (modes.opaqueOrigin === 'refuse' || modes.credential === 'shell-cookie') return 'ORIGIN_NULL';
   const authorization = headers.get('authorization');
   // Opaque requests always require exactly one Authorization field.
-  const presented = authorization?.length === 1 ? readBearer(authorization[0], policy.strictBearer) : null;
+  const presented = authorization?.length === 1 ? readBearer(authorization[0], modes.strictBearer) : null;
   if (!matchesBearer(presented, policy.secret)) {
     return 'ORIGIN_NULL_TOKEN_REQUIRED';
   }
@@ -309,8 +314,8 @@ function hasDotSegment(path: string) {
   return path.split(/\/|\\|%2f|%5c/i).some(segment => /^(?:\.|%2e){1,2}$/i.test(segment));
 }
 
-function isPublicPage(request: LocalAccessRequest, headers: Headers, policy: LocalAccessPolicy) {
-  if (policy.credential === 'mcp-bearer' || !policy.allowUnauthenticatedPages || !isOrdinaryGet(request, headers)) {
+function isPublicPage(request: LocalAccessRequest, headers: Headers, modes: AccessModes) {
+  if (modes.credential === 'mcp-bearer' || !modes.allowUnauthenticatedPages || !isOrdinaryGet(request, headers)) {
     return false;
   }
   const path = applicationPath(request);
@@ -377,14 +382,14 @@ function admitOpaqueAsset(
 function checkRequestHeaders(
   request: LocalAccessRequest,
   url: URL,
-  modes: z.output<typeof accessModes>,
+  modes: AccessModes,
   policy: LocalAccessPolicy,
 ): LocalAccessOutcome {
   const headers = collectHeaders(request);
   const host = checkHost({ headers, url });
   if (host) return refuse({ code: host, policy });
   // Raw values remain available here even when Node merges or discards duplicates.
-  if (policy.rejectDuplicateHeaders && repeatsSecurityHeader(headers)) {
+  if (modes.rejectDuplicateHeaders && repeatsSecurityHeader(headers)) {
     return refuse({ code: 'HEADER_DUPLICATE', policy });
   }
   return checkBrowserRequest({ request, headers, url, modes, policy });
@@ -399,7 +404,7 @@ function isDirectLocalRequest(request: LocalAccessRequest, headers: Headers): bo
 
 function checkBrowserRequest({ request, headers, url, modes, policy }: {
   request: LocalAccessRequest; headers: Headers; url: URL;
-  modes: z.output<typeof accessModes>; policy: LocalAccessPolicy;
+  modes: AccessModes; policy: LocalAccessPolicy;
 }): LocalAccessOutcome {
   const origin = headers.get('origin')?.join(',');
   const opaque = origin === 'null';
@@ -409,9 +414,9 @@ function checkBrowserRequest({ request, headers, url, modes, policy }: {
     const asset = admitOpaqueAsset(request, headers, policy, directLocal);
     if (asset) return asset;
   }
-  const originRefusal = checkOrigin({ headers, origin, url, opaqueMode: modes.opaqueOrigin, policy });
+  const originRefusal = checkOrigin({ headers, origin, url, modes, policy });
   if (originRefusal) return refuse({ code: originRefusal, policy });
-  return checkRouteAccess({ request, headers, url, policy, opaque, mode: modes.mode, fetchAllowed, directLocal });
+  return checkRouteAccess({ request, headers, url, policy, opaque, modes, fetchAllowed, directLocal });
 }
 
 function hasLauncherHeader(headers: Headers, policy: LocalAccessPolicy) {
@@ -432,16 +437,16 @@ function checkLauncher(headers: Headers, policy: LocalAccessPolicy): LocalAccess
     : refuse({ code: 'SECRET_INVALID', policy });
 }
 
-function checkRouteAccess({ request, headers, url, policy, opaque, mode, fetchAllowed, directLocal }: {
+function checkRouteAccess({ request, headers, url, policy, opaque, modes, fetchAllowed, directLocal }: {
   request: LocalAccessRequest; headers: Headers; url: URL; policy: LocalAccessPolicy;
-  opaque: boolean; mode: LocalAccessMode; fetchAllowed: boolean; directLocal: boolean;
+  opaque: boolean; modes: AccessModes; fetchAllowed: boolean; directLocal: boolean;
 }): LocalAccessOutcome {
-  const publicPage = !opaque && isPublicPage(request, headers, policy);
+  const publicPage = !opaque && isPublicPage(request, headers, modes);
   if (!fetchAllowed && !allowsExternalPage(headers, policy, publicPage)) {
     return refuse({ code: 'FETCH_SITE', policy });
   }
   if (requiresJson(request, headers, policy) && !isJson({ headers })) return refuse({ code: 'JSON_REQUIRED', policy });
-  return finishRouteAccess({ headers, url, policy, opaque, mode, publicPage, directLocal });
+  return finishRouteAccess({ headers, url, policy, opaque, modes, publicPage, directLocal });
 }
 
 function allowsExternalPage(headers: Headers, policy: LocalAccessPolicy, publicPage: boolean) {
@@ -449,24 +454,24 @@ function allowsExternalPage(headers: Headers, policy: LocalAccessPolicy, publicP
   return publicPage && !hasLauncherHeader(headers, policy) && isExternalPageNavigation(headers);
 }
 
-function finishRouteAccess({ headers, url, policy, opaque, mode, publicPage, directLocal }: {
+function finishRouteAccess({ headers, url, policy, opaque, modes, publicPage, directLocal }: {
   headers: Headers; url: URL; policy: LocalAccessPolicy;
-  opaque: boolean; mode: LocalAccessMode; publicPage: boolean; directLocal: boolean;
+  opaque: boolean; modes: AccessModes; publicPage: boolean; directLocal: boolean;
 }): LocalAccessOutcome {
   const launcher = checkLauncher(headers, policy);
   if (launcher) return launcher;
   // Opaque requests already passed the bearer check, even in open mode.
   if (opaque) return { ok: true };
-  const anonymousRoute = publicPage || allowsAnonymousMode(mode, policy);
+  const anonymousRoute = publicPage || allowsAnonymousMode(modes);
   if (anonymousRoute && directLocal) return { ok: true };
-  const code = checkSecret({ headers, url, policy });
+  const code = checkSecret({ headers, url, policy, modes });
   if (!code) return { ok: true };
   return refuse({ code: anonymousRoute && code === 'SECRET_MISSING' ? 'DIRECT_LOCAL_REQUIRED' : code, policy });
 }
 
-function allowsAnonymousMode(mode: LocalAccessMode, policy: LocalAccessPolicy): boolean {
+function allowsAnonymousMode(modes: AccessModes): boolean {
   // A host that can run agents must require a credential even if settings request open mode.
-  return mode === 'open' && policy.credential !== 'mcp-bearer' && policy.localAgentsEnabled !== true;
+  return modes.mode === 'open' && modes.credential !== 'mcp-bearer' && !modes.localAgentsEnabled;
 }
 
 /**

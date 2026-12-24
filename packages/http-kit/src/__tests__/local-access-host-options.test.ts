@@ -243,3 +243,11 @@ it.each(['/frame/../module.js', '/frame/%2e%2e%5cmodule.js'])(
     expect(admitOpaqueAsset).not.toHaveBeenCalled();
   },
 );
+
+it.each(['allowUnauthenticatedPages', 'localAgentsEnabled', 'strictBearer', 'rejectDuplicateHeaders'])(
+  'rejects a non-boolean %s policy flag', flag => {
+    const request = { peerAddress: '127.0.0.1', method: 'GET', path: '/page', rawHeaders: ['Host', new URL(origin).host] };
+    const malformed = { origin, secret: createLocalAccessSecretStore(), mode: 'open', [flag]: 'false' } as const;
+    expect(decideLocalAccess(request, malformed)).toMatchObject({ ok: false, code: 'INVALID_POLICY' });
+  },
+);
