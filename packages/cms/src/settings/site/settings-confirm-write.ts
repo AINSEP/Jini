@@ -52,7 +52,7 @@ export type SettingsConfirmApprovalHandlerPort = (required: {
 }) => ToolHandler;
 
 /** Why a write the person did not decline is still not applied, as told to the model and the person. */
-const NOT_APPLIED = new Map<string, string>([
+const NOT_APPLIED: ReadonlyMap<string, string> = new Map([
   ["abandoned", "the run ended before the change could be applied."],
   ["expired", "the confirmation card expired before anyone answered. Wait for a new request before asking again."],
   ["plugin-changed", "the plugin asking for this change changed while the confirmation card was open. Request a new confirmation."],
