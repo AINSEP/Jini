@@ -153,15 +153,6 @@ async function stampRows(db: SqliteTraceDatabase, launchId: string): Promise<voi
 /** A launch still beating within this long is taken to be running. */
 export const RUNNING_WITHIN_MS = 3 * HEARTBEAT_MS;
 
-/** Removes finished launches, keeping this process's own and any other that is still running. */
-export async function clearLaunches(db: SqliteTraceDatabase, { before, now, keepGoing }: { before: number | undefined; now: number; keepGoing?: () => boolean }): Promise<void> {
-  const older = before === undefined ? '' : ' AND coalesce(stopped_at, last_seen_at) < ?';
-  await deleteBatches(db, {
-    table: 'launches', where: `launch_id <> ? AND (stopped_at IS NOT NULL OR last_seen_at < ?)${older}`,
-    params: [currentLaunchId(), now - RUNNING_WITHIN_MS, ...(before === undefined ? [] : [before])],
-  }, keepGoing, true);
-}
-
 /** Drops launches last seen before `before`, keeping this process's own. */
 export async function pruneLaunches(db: SqliteTraceDatabase, { before, keepGoing }: { before: number; keepGoing: () => boolean }): Promise<number> {
   if (!keepGoing()) return 0;

@@ -146,11 +146,11 @@ export async function importCrashes({ db, directory, report, imported, damaged }
 }
 
 /** Removes crash rows, all or those from before a time, and returns how many. */
-export async function removeCrashRows(db: SqliteTraceDatabase, before: number | undefined, keepGoing?: () => boolean, separate = false): Promise<number> {
+export async function removeCrashRows(db: SqliteTraceDatabase, before: number | undefined, keepGoing?: () => boolean): Promise<number> {
   if (keepGoing?.() === false) return 0;
   const table = await db.query({ sql: "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'crashes'" });
   if (table.length === 0) return 0;
   return deleteBatches(db, before === undefined
     ? { table: 'crashes' }
-    : { table: 'crashes', where: 'occurred_at < ?', params: [before] }, keepGoing, separate);
+    : { table: 'crashes', where: 'occurred_at < ?', params: [before] }, keepGoing);
 }

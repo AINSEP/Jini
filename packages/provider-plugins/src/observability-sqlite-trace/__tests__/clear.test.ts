@@ -43,14 +43,32 @@ it('does not restore earlier losses on the first write after a full clear', asyn
 it('clears a large table in separate transactions without rewriting the database', async () => {
   using database = openTestTraceDatabase();
   const exec = vi.spyOn(database.db, 'exec');
+  const inTransaction = database.db.transaction;
   const transaction = vi.spyOn(database.db, 'transaction');
   const store = createSqliteTraceStore({ tags, path: ':memory:', open: () => database.db });
   await store.open();
   await database.db.exec({ sql: `WITH RECURSIVE ids(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM ids WHERE i < 130)
     INSERT INTO spans(app,scenario,"commit",span_id, kind, name, started_at)
     SELECT 'test','unit','abc',printf('%04d',i),'operation','work',1 FROM ids` });
+  let append = true;
+  const run = database.db.run;
+  let deletedSpans = false;
+  vi.spyOn(database.db, 'run').mockImplementation(statement => {
+    if (statement.sql.startsWith('DELETE FROM spans')) deletedSpans = true;
+    return run(statement);
+  });
+  transaction.mockImplementation(async request => {
+    const result = await inTransaction(request);
+    if (append && deletedSpans) {
+      append = false;
+      await database.db.exec({ sql: `INSERT INTO spans(app,scenario,"commit",span_id,kind,name,started_at)
+        VALUES ('test','unit','abc','new','operation','work',2)` });
+    }
+    return result;
+  });
   transaction.mockClear();
   await expect(store.clear({})).resolves.toEqual({ removed: 130 });
+  expect(await database.db.query({ sql: 'SELECT span_id FROM spans' })).toEqual([{ span_id: 'new' }]);
   expect(transaction.mock.calls.length).toBeGreaterThan(1);
   expect(exec.mock.calls.some(([statement]) => /^VACUUM\b/i.test(statement.sql))).toBe(false);
   await store.close({});

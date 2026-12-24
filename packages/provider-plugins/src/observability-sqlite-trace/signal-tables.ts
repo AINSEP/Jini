@@ -3,7 +3,6 @@
  * first row, not by the versioned migrations: a file that gets no such signal keeps its shape, and an
  * older version of this package keeps opening one that did.
  */
-import { deleteBatches } from './delete-batches.js';
 import type { SqliteTraceDatabase } from './contract.js';
 import type { Statement } from './statements.js';
 
@@ -92,17 +91,4 @@ export function createSignalTable(name: SignalTableName): readonly Statement[] {
 export async function tableNames(db: SqliteTraceDatabase): Promise<ReadonlySet<string>> {
   const rows = await db.query({ sql: "SELECT name FROM sqlite_master WHERE type = 'table'" });
   return new Set(rows.map(row => String(row.name)));
-}
-
-/** Removes signal rows, all or those from before a time, and returns how many. */
-export async function removeSignalRows(db: SqliteTraceDatabase, before: number | undefined, keepGoing?: () => boolean): Promise<number> {
-  const present = await tableNames(db);
-  let removed = 0;
-  for (const [name, { time }] of Object.entries(TABLES)) {
-    if (!present.has(name)) continue;
-    removed += await deleteBatches(db, before === undefined
-      ? { table: name }
-      : { table: name, where: `${time} < ?`, params: [before] }, keepGoing, true);
-  }
-  return removed;
 }

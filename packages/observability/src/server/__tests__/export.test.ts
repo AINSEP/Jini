@@ -364,7 +364,7 @@ describe('export', () => {
     const shutdown = vi.fn(async () => {});
     const exporter = vi.fn(() => ({ providerId: 'test', export: async () => {}, shutdown }));
     const server = createObservabilityServer(
-      { appName: 'app', dataDir: '/data', openStore: () => undefined },
+      { appName: 'app', dataDir: '', openStore: () => undefined },
       { exporter, exportSettings: on(), sampling: false, freezes: false },
     );
     const closing = server.close();
