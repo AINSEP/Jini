@@ -63,7 +63,7 @@ describe('McpUiHost', () => {
     expect(onEvent.mock.calls).toEqual([[{ direction: 'timeout', note: 'The view renderer failed to load: No response within 10ms' }]]);
   });
 
-  it.each([Infinity, Number.NaN])('sets no load limit when the limit is %s', async (timeoutMs) => {
+  it.each([Infinity, Number.NaN, 2_147_483_648])('sets no load limit when the limit is %s', async (timeoutMs) => {
     vi.useFakeTimers();
     try {
       const load = () => new Promise<never>(() => {});
