@@ -56,6 +56,14 @@ function lengthControls({ text, event }) {
   return `<div>${button('end-earlier', earlier)} ${button('end-later', later)}</div>`;
 }
 
+// After the choice between one occurrence and the series, the second choice's place must not hold the
+// button that deletes, or a slow second click would confirm. The one that keeps the event is put there.
+function deleteButtons({ text, scope }) {
+  const remove = `<button data-action="confirm-delete" type="button">${escape(deleteLabel({ text, scope }))}</button>`;
+  const keep = `<button type="button" data-action="cancel">${escape(text.cancel)}</button>`;
+  return scope ? `${keep}\n    ${remove}` : `${remove}\n    ${keep}`;
+}
+
 function details({ text, event, mode, scope, locale, timeZone }) {
   const deleting = mode === 'delete';
   return `<aside class="jini-calendar__panel" tabindex="-1" aria-label="${escape(event.title)}">
@@ -65,9 +73,9 @@ function details({ text, event, mode, scope, locale, timeZone }) {
     <div class="jini-calendar__notes">${escape(event.notes)}</div>
     ${deleting ? '' : lengthControls({ text, event })}
     ${deleting
-      ? `<button data-action="confirm-delete" type="button">${escape(deleteLabel({ text, scope }))}</button>`
-      : `<div><button data-action="edit" type="button">${escape(text.edit)}</button> <button type="button" data-action="delete">${escape(text.delete)}</button></div>`}
-    <button type="button" data-action="cancel">${escape(deleting ? text.cancel : text.close)}</button>
+      ? deleteButtons({ text, scope })
+      : `<div><button data-action="edit" type="button">${escape(text.edit)}</button> <button type="button" data-action="delete">${escape(text.delete)}</button></div>
+    <button type="button" data-action="cancel">${escape(text.close)}</button>`}
   </aside>`;
 }
 

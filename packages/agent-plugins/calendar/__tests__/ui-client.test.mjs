@@ -706,6 +706,17 @@ for (const [name, event, steps] of deleteQuestions) {
   });
 }
 
+for (const [name, event, steps] of deleteQuestions) {
+  // A choice between occurrence and series comes first, and its second button's place must be safe.
+  const expected = steps.length > 1 ? ['cancel', 'confirm-delete'] : ['confirm-delete', 'cancel'];
+  test(`the delete question of ${name} shows ${expected.join(' then ')}`, async (t) => {
+    const { action, find } = await mount(t, () => ({ events: [event] }));
+    action('select').click();
+    for (const step of steps) action(step).click();
+    assert.deepEqual([...find('aside').querySelectorAll('button')].map((button) => button.dataset.action), expected);
+  });
+}
+
 test('a held Enter does not confirm a delete, and a new press does', async (t) => {
   const { action, calls, window } = await mount(t);
   const enter = (target, repeat = false) => target.dispatchEvent(
