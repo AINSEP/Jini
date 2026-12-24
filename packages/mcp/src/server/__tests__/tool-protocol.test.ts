@@ -719,3 +719,16 @@ it('names the record ids of a refusal in the text as well as the structured cont
   expect(result.structuredContent).toEqual({ recordIds: ['rec-1', 'rec-2'] });
   expect(result.content).toEqual([{ type: 'text', text: 'Select a record.' }, { type: 'text', text: 'Record ids: rec-1, rec-2' }]);
 });
+
+it('keeps the record ids of a conflict', async () => {
+  const conflict = { kind: 'conflict' as const, message: 'The record changed.', action: 'Reload it.' };
+  const tool: McpToolDef = {
+    name: 'save_record', description: 'Saves a record', inputSchema: { type: 'object', properties: {} },
+    handler: async () => {
+      throw new DaemonHttpError({ message: conflict.message, status: 409 }, { code: 'CONFLICT', conflict, recordIds: ['rec-1'] });
+    },
+  };
+  const result = await handleToolCall({ name: tool.name, tools: buildToolIndex({ tools: [tool] }), ctx });
+  expect(result.structuredContent).toEqual({ ...conflict, recordIds: ['rec-1'] });
+  expect(result.content).toEqual([{ type: 'text', text: 'The record changed. Reload it.' }, { type: 'text', text: 'Record ids: rec-1' }]);
+});

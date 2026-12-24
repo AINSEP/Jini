@@ -476,25 +476,26 @@ async function stoppedRunResult(
 }
 
 /** Existing domain adapters put their reviewed conflict code first in a ToolInputError. */
-function delegatedVersionConflict(message: string) {
+function delegatedVersionConflict(message: string, ids: { recordIds?: string[] }) {
   const match = /^(?:VERSION_CONFLICT|CONCURRENT_EDIT):\s*(.*)$/su.exec(message);
   if (!match) return undefined;
-  return versionConflictReply(match[1]?.trim());
+  return versionConflictReply(match[1]?.trim(), ids);
 }
 
-function versionConflictReply(whatChanged?: string) {
+function versionConflictReply(whatChanged?: string, ids: { recordIds?: string[] } = {}) {
   const copy = CORE_ERROR_SENTENCES.codes[VERSION_CONFLICT_CODE]!;
   const message = whatChanged || interpolateSentence({ text: copy.message });
   const action = interpolateSentence({ text: copy.action });
-  return createApiError({ code: 'CONFLICT', message }, { details: { kind: 'conflict', message, action } });
+  return createApiError({ code: 'CONFLICT', message }, { details: { kind: 'conflict', message, action, ...ids } });
 }
 
 function delegatedValidationError({ error, inputRecovery, recordIds }: Pick<ToolExecutionResult, 'error' | 'inputRecovery' | 'recordIds'>) {
   const message = error ?? 'invalid tool input';
   const safeIds = ToolInputError.validateRecordIds(recordIds);
-  if (safeIds) return createApiError({ code: 'BAD_REQUEST', message }, { details: { ...inputRecovery, recordIds: [...safeIds] } });
-  if (inputRecovery !== undefined) return createApiError({ code: 'BAD_REQUEST', message }, { details: inputRecovery });
-  return delegatedVersionConflict(message) ?? createApiError({ code: 'BAD_REQUEST', message });
+  const ids = safeIds ? { recordIds: [...safeIds] } : {};
+  if (inputRecovery !== undefined) return createApiError({ code: 'BAD_REQUEST', message }, { details: { ...inputRecovery, ...ids } });
+  return delegatedVersionConflict(message, ids)
+    ?? createApiError({ code: 'BAD_REQUEST', message }, safeIds ? { details: ids } : {});
 }
 
 /** The `failed` arm of {@link toolExecutionResultToApiResult} — see its doc for the outcome mappings. */

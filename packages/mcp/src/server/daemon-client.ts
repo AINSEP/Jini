@@ -220,7 +220,8 @@ function daemonRefusalDetails(
 }
 
 function daemonRecordIds({ resp, code, details }: { resp: Response; code: string | undefined; details: unknown }, options: DaemonRequestOptions) {
-  if (resp.status !== 400 || code !== 'BAD_REQUEST' || !daemonResponseAuthenticated({ resp, options })) return undefined;
+  const refusal = (resp.status === 400 && code === 'BAD_REQUEST') || (resp.status === 409 && code === 'CONFLICT');
+  if (!refusal || !daemonResponseAuthenticated({ resp, options })) return undefined;
   if (!details || typeof details !== 'object' || !('recordIds' in details)) return undefined;
   return ToolInputError.validateRecordIds(details.recordIds, { exactSecrets: diagnosticHeaderSecrets(options) });
 }
