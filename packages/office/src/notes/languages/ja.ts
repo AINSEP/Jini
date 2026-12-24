@@ -51,6 +51,7 @@ export const notesJa: NotesCopy = Object.freeze({
   'Confirm deletion': '削除を確定',
   'Keep note': 'メモを残す',
   'Note saved.': 'メモを保存しました。',
+  'Note details saved.': 'メモの詳細を保存しました。',
   'Your last note changes were not saved.': 'メモの最後の変更は保存されませんでした。',
   'Saving took too long, so your last changes may be missing.': '保存に時間がかかりすぎたため、最後の変更が失われた可能性があります。',
   'Open unsaved draft': '未保存の下書きを開く',

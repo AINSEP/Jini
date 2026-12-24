@@ -51,6 +51,7 @@ export const notesKo: NotesCopy = Object.freeze({
   'Confirm deletion': '삭제 확인',
   'Keep note': '노트 유지',
   'Note saved.': '노트를 저장했습니다.',
+  'Note details saved.': '노트 세부 정보를 저장했습니다.',
   'Your last note changes were not saved.': '메모의 마지막 변경 사항이 저장되지 않았습니다.',
   'Saving took too long, so your last changes may be missing.': '저장이 너무 오래 걸려 마지막 변경 사항이 누락되었을 수 있습니다.',
   'Open unsaved draft': '저장되지 않은 초안 열기',

@@ -51,6 +51,7 @@ export const notesHu: NotesCopy = Object.freeze({
   'Confirm deletion': 'Törlés megerősítése',
   'Keep note': 'Jegyzet megtartása',
   'Note saved.': 'Jegyzet elmentve.',
+  'Note details saved.': 'A jegyzet részletei elmentve.',
   'Your last note changes were not saved.': 'A jegyzet legutóbbi módosításai nem lettek elmentve.',
   'Saving took too long, so your last changes may be missing.': 'A mentés túl sokáig tartott, ezért a legutóbbi módosításai elveszhettek.',
   'Open unsaved draft': 'Nem mentett piszkozat megnyitása',

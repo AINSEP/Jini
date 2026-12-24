@@ -51,6 +51,7 @@ export const notesId: NotesCopy = Object.freeze({
   'Confirm deletion': 'Konfirmasi penghapusan',
   'Keep note': 'Pertahankan catatan',
   'Note saved.': 'Catatan disimpan.',
+  'Note details saved.': 'Detail catatan disimpan.',
   'Your last note changes were not saved.': 'Perubahan terakhir pada catatan tidak tersimpan.',
   'Saving took too long, so your last changes may be missing.': 'Penyimpanan terlalu lama, jadi perubahan terakhir Anda mungkin hilang.',
   'Open unsaved draft': 'Buka draf yang belum disimpan',

@@ -51,6 +51,7 @@ export const notesRu: NotesCopy = Object.freeze({
   'Confirm deletion': 'Подтвердить удаление',
   'Keep note': 'Оставить заметку',
   'Note saved.': 'Заметка сохранена.',
+  'Note details saved.': 'Сведения о заметке сохранены.',
   'Your last note changes were not saved.': 'Последние изменения заметки не сохранены.',
   'Saving took too long, so your last changes may be missing.': 'Сохранение заняло слишком много времени, поэтому последние изменения могли не сохраниться.',
   'Open unsaved draft': 'Открыть несохранённый черновик',

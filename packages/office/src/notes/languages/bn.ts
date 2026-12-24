@@ -51,6 +51,7 @@ export const notesBn: NotesCopy = Object.freeze({
   'Confirm deletion': 'মুছে ফেলা নিশ্চিত করুন',
   'Keep note': 'নোট রাখুন',
   'Note saved.': 'নোট সংরক্ষিত হয়েছে।',
+  'Note details saved.': 'নোটের বিবরণ সংরক্ষিত হয়েছে।',
   'Your last note changes were not saved.': 'নোটে আপনার শেষ পরিবর্তনগুলো সংরক্ষিত হয়নি।',
   'Saving took too long, so your last changes may be missing.': 'সংরক্ষণে অনেক বেশি সময় লেগেছে, তাই আপনার শেষ পরিবর্তনগুলো হারিয়ে থাকতে পারে।',
   'Open unsaved draft': 'অসংরক্ষিত খসড়া খুলুন',

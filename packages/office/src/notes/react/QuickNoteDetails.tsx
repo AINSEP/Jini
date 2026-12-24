@@ -73,7 +73,7 @@ function NoteMetadata({ notes, note, ui, useFieldEditHook = useFieldEdit }: { no
         tags: mergeNoteList({ base: tagsEdit.base, typed: typedTags, latest: note.tags }, (tag) => tag),
       });
       if (stored) { tagsEdit.saved(stored.revision, typedTags); linksEdit.saved(stored.revision, links); }
-      report('Note details saved.');
+      report(t('Note details saved.'));
     } catch (error) { report(notesError({ error })); }
     saving.current = false;
     setBusy(false);

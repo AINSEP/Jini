@@ -51,6 +51,7 @@ export const notesIt: NotesCopy = Object.freeze({
   'Confirm deletion': 'Conferma eliminazione',
   'Keep note': 'Mantieni nota',
   'Note saved.': 'Nota salvata.',
+  'Note details saved.': 'Dettagli della nota salvati.',
   'Your last note changes were not saved.': 'Le ultime modifiche alla nota non sono state salvate.',
   'Saving took too long, so your last changes may be missing.': 'Il salvataggio ha richiesto troppo tempo, quindi le ultime modifiche potrebbero mancare.',
   'Open unsaved draft': 'Apri la bozza non salvata',

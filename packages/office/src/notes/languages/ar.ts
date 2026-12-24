@@ -51,6 +51,7 @@ export const notesAr: NotesCopy = Object.freeze({
   'Confirm deletion': 'تأكيد الحذف',
   'Keep note': 'الإبقاء على الملاحظة',
   'Note saved.': 'تم حفظ الملاحظة.',
+  'Note details saved.': 'تم حفظ تفاصيل الملاحظة.',
   'Your last note changes were not saved.': 'لم يتم حفظ آخر تغييراتك على الملاحظة.',
   'Saving took too long, so your last changes may be missing.': 'استغرق الحفظ وقتًا طويلاً، لذا قد تكون آخر تغييراتك مفقودة.',
   'Open unsaved draft': 'فتح المسودة غير المحفوظة',

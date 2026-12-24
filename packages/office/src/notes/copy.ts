@@ -48,6 +48,7 @@ export const notesEs = Object.freeze({
   'Confirm deletion': 'Confirmar eliminación',
   'Keep note': 'Conservar nota',
   'Note saved.': 'Nota guardada.',
+  'Note details saved.': 'Detalles de la nota guardados.',
   'Your last note changes were not saved.': 'No se guardaron los últimos cambios de la nota.',
   'Saving took too long, so your last changes may be missing.': 'El guardado tardó demasiado, por lo que pueden faltar los últimos cambios.',
   'Open unsaved draft': 'Abrir borrador sin guardar',

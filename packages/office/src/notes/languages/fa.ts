@@ -51,6 +51,7 @@ export const notesFa: NotesCopy = Object.freeze({
   'Confirm deletion': 'تأیید حذف',
   'Keep note': 'نگه داشتن یادداشت',
   'Note saved.': 'یادداشت ذخیره شد.',
+  'Note details saved.': 'جزئیات یادداشت ذخیره شد.',
   'Your last note changes were not saved.': 'آخرین تغییرات یادداشت ذخیره نشد.',
   'Saving took too long, so your last changes may be missing.': 'ذخیره‌سازی بیش از حد طول کشید، بنابراین ممکن است آخرین تغییرات شما از دست رفته باشد.',
   'Open unsaved draft': 'باز کردن پیش‌نویس ذخیره‌نشده',

@@ -51,6 +51,7 @@ export const notesTr: NotesCopy = Object.freeze({
   'Confirm deletion': 'Silmeyi onayla',
   'Keep note': 'Notu tut',
   'Note saved.': 'Not kaydedildi.',
+  'Note details saved.': 'Not ayrıntıları kaydedildi.',
   'Your last note changes were not saved.': 'Nottaki son değişiklikleriniz kaydedilmedi.',
   'Saving took too long, so your last changes may be missing.': 'Kaydetme çok uzun sürdü, bu yüzden son değişiklikleriniz eksik olabilir.',
   'Open unsaved draft': 'Kaydedilmemiş taslağı aç',

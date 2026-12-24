@@ -51,6 +51,7 @@ export const notesTh: NotesCopy = Object.freeze({
   'Confirm deletion': 'ยืนยันการลบ',
   'Keep note': 'เก็บบันทึกไว้',
   'Note saved.': 'บันทึกแล้ว',
+  'Note details saved.': 'บันทึกรายละเอียดแล้ว',
   'Your last note changes were not saved.': 'การเปลี่ยนแปลงล่าสุดของบันทึกไม่ได้รับการบันทึก',
   'Saving took too long, so your last changes may be missing.': 'การบันทึกใช้เวลานานเกินไป การเปลี่ยนแปลงล่าสุดของคุณอาจสูญหาย',
   'Open unsaved draft': 'เปิดฉบับร่างที่ยังไม่ได้บันทึก',

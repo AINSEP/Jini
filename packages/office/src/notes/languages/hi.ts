@@ -51,6 +51,7 @@ export const notesHi: NotesCopy = Object.freeze({
   'Confirm deletion': 'हटाने की पुष्टि करें',
   'Keep note': 'नोट रखें',
   'Note saved.': 'नोट सहेजा गया।',
+  'Note details saved.': 'नोट का विवरण सहेजा गया।',
   'Your last note changes were not saved.': 'नोट में आपके पिछले बदलाव सहेजे नहीं गए।',
   'Saving took too long, so your last changes may be missing.': 'सहेजने में बहुत अधिक समय लगा, इसलिए आपके पिछले बदलाव छूट सकते हैं।',
   'Open unsaved draft': 'बिना सहेजा ड्राफ़्ट खोलें',

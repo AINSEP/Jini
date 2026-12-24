@@ -51,6 +51,7 @@ export const notesUr: NotesCopy = Object.freeze({
   'Confirm deletion': 'حذف کی تصدیق کریں',
   'Keep note': 'نوٹ رکھیں',
   'Note saved.': 'نوٹ محفوظ ہو گیا۔',
+  'Note details saved.': 'نوٹ کی تفصیلات محفوظ ہو گئیں۔',
   'Your last note changes were not saved.': 'نوٹ میں آپ کی آخری تبدیلیاں محفوظ نہیں ہوئیں۔',
   'Saving took too long, so your last changes may be missing.': 'محفوظ کرنے میں بہت زیادہ وقت لگا، اس لیے آپ کی آخری تبدیلیاں غائب ہو سکتی ہیں۔',
   'Open unsaved draft': 'غیر محفوظ شدہ مسودہ کھولیں',

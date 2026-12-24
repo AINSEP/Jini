@@ -51,6 +51,7 @@ export const notesPtBr: NotesCopy = Object.freeze({
   'Confirm deletion': 'Confirmar exclusão',
   'Keep note': 'Manter nota',
   'Note saved.': 'Nota salva.',
+  'Note details saved.': 'Detalhes da nota salvos.',
   'Your last note changes were not saved.': 'Suas últimas alterações na nota não foram salvas.',
   'Saving took too long, so your last changes may be missing.': 'O salvamento demorou demais, então suas últimas alterações podem ter se perdido.',
   'Open unsaved draft': 'Abrir rascunho não salvo',

@@ -51,6 +51,7 @@ export const notesPl: NotesCopy = Object.freeze({
   'Confirm deletion': 'Potwierdź usunięcie',
   'Keep note': 'Zachowaj notatkę',
   'Note saved.': 'Notatka zapisana.',
+  'Note details saved.': 'Szczegóły notatki zapisane.',
   'Your last note changes were not saved.': 'Ostatnie zmiany w notatce nie zostały zapisane.',
   'Saving took too long, so your last changes may be missing.': 'Zapisywanie trwało zbyt długo, więc ostatnie zmiany mogły zostać utracone.',
   'Open unsaved draft': 'Otwórz niezapisaną wersję roboczą',

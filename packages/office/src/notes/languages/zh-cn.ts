@@ -51,6 +51,7 @@ export const notesZhCn: NotesCopy = Object.freeze({
   'Confirm deletion': '确认删除',
   'Keep note': '保留笔记',
   'Note saved.': '笔记已保存。',
+  'Note details saved.': '笔记详情已保存。',
   'Your last note changes were not saved.': '未能保存您对笔记的最后更改。',
   'Saving took too long, so your last changes may be missing.': '保存耗时过长，您的最后更改可能已丢失。',
   'Open unsaved draft': '打开未保存的草稿',
