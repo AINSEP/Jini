@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { admitTelemetryAttributes } from '../telemetry-attributes.js';
+import { admitTelemetryAttributes, createTelemetryAttributeDiagnostic } from '../telemetry-attributes.js';
 
 it('admits agent display names with spaces and still enforces the label boundary', () => {
   const dropped: string[] = [];
@@ -11,4 +11,22 @@ it('admits agent display names with spaces and still enforces the label boundary
   }
   expect(admitTelemetryAttributes({ 'custom.name': 'Local Agent' }, options)).toEqual({});
   expect(dropped).toEqual([...Array.from({ length: 4 }, () => 'gen_ai.agent.name'), 'custom.name']);
+});
+
+
+it('caps diagnostics for external attribute names without losing built-in names', () => {
+  const reported: string[] = [];
+  const runtime = {};
+  const diagnose = createTelemetryAttributeDiagnostic(runtime, name => reported.push(name));
+  for (let index = 0; index < 250; index++) diagnose(`prompt_${index}`);
+  const otherPort = createTelemetryAttributeDiagnostic(runtime, name => reported.push(name));
+  otherPort('prompt_0');
+  otherPort('unsent_body');
+  otherPort('gen_ai.agent.name');
+  diagnose('gen_ai.agent.name');
+  expect(reported).toEqual([
+    ...Array.from({ length: 200 }, (_, index) => `prompt_${index}`),
+    '[more attribute names dropped]',
+    'gen_ai.agent.name',
+  ]);
 });

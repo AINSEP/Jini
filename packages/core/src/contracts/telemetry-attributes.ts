@@ -15,7 +15,7 @@ const KEY = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
 const ALIAS = /^~[A-Za-z0-9_-]{43}$/;
 const NOT_AN_IDENTIFIER = /[\s\p{Cc}\p{Cf}\p{Cs}]/u;
 const NOT_A_LABEL = /[\s@\p{Cc}\p{Cf}]/u;
-const REPORTED = Symbol.for('jini.observability.droppedAttributeNames');
+const REPORTED = Symbol.for('jini.observability.boundedAttributeDiagnostics');
 
 function wordsOf(name: string): string[] {
   return name.replace(/([A-Z])([A-Z][a-z])/g, '$1_$2').replace(/([a-z0-9])([A-Z])/g, '$1_$2')
@@ -41,17 +41,49 @@ function labelLimit(name: string): number {
   return 128;
 }
 
-type DiagnosticRuntime = { [REPORTED]?: Set<string> };
+const EXTERNAL_NAME_LIMIT = 200;
+// Keep built-in diagnostics exact even after external names fill their separate budget.
+const BUILTIN_NAMES: ReadonlyMap<string, bigint> = new Map([
+  'agent.run.id', 'agent.run.status', 'budget.kept_bytes', 'budget.original_bytes', 'budget.run_id',
+  'db.collection.name', 'db.operation', 'db.operation.name', 'db.query_count', 'db.query_time_ms',
+  'db.sqlite.error_code', 'db.sqlite.extended_error_code', 'db.system', 'db.system.name', 'db.table',
+  'dom_ready_ms', 'error.causes_cut', 'error.code', 'error.type', 'error_code', 'event_log.total',
+  'exception.message', 'exception.stacktrace', 'exception.type', 'gen_ai.agent.name', 'gen_ai.conversation.id',
+  'gen_ai.operation.name', 'gen_ai.usage.cost_usd', 'gen_ai.usage.input_tokens', 'gen_ai.usage.output_tokens',
+  'guard.open_chat_id', 'http.method', 'http.request.id', 'http.request.method', 'http.request_id',
+  'http.response.status_code', 'http.route', 'http.status_code', 'http.target', 'incident.id', 'kind',
+  'load_ms', 'operation.failed', 'operation.kind', 'operation.name', 'operation.outcome',
+  'server.address', 'server.port', 'server_wait_ms', 'surface', 'tool.id', 'transfer_bytes', 'url.scheme',
+].map((name, index) => [name, 1n << BigInt(index)]));
+
+interface ReportedNames { builtins: bigint; external: Set<string>; overflow: boolean }
+type DiagnosticRuntime = { [REPORTED]?: ReportedNames };
+
+function unreportedName(state: ReportedNames, name: string): string | undefined {
+  const bit = BUILTIN_NAMES.get(name);
+  if (bit !== undefined) {
+    if ((state.builtins & bit) !== 0n) return undefined;
+    state.builtins |= bit;
+    return name;
+  }
+  if (state.external.has(name)) return undefined;
+  if (state.external.size < EXTERNAL_NAME_LIMIT) {
+    state.external.add(name);
+    return name;
+  }
+  if (state.overflow) return undefined;
+  state.overflow = true;
+  return '[more attribute names dropped]';
+}
 
 /** One attribute-name diagnostic across ports sharing the injected runtime. */
 export function createTelemetryAttributeDiagnostic(runtime: object, warn: (name: string) => void): (name: string) => void {
   return name => {
     try {
       // All ports in one runtime share the diagnostic, including ports from separate copies of core.
-      const names = (runtime as DiagnosticRuntime)[REPORTED] ??= new Set<string>();
-      if (names.has(name)) return;
-      names.add(name);
-      warn(name);
+      const names = (runtime as DiagnosticRuntime)[REPORTED] ??= { builtins: 0n, external: new Set<string>(), overflow: false };
+      const next = unreportedName(names, KEY.test(name) ? name : '[invalid name]');
+      if (next !== undefined) warn(next);
     } catch { /* Diagnostics are best effort. */ }
   };
 }
