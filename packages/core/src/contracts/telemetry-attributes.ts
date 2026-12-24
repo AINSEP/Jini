@@ -82,12 +82,21 @@ function protectedId<T extends Alias>(value: unknown, alias: AttributeAdmission<
   return id.length > 0 && id.length <= 4_096 && !NOT_AN_IDENTIFIER.test(id) ? alias(id) : undefined;
 }
 
+
+function validLabel(name: string, value: string): boolean {
+  if (value.length > labelLimit(name)) return false;
+  // This exact field is an agent display name rather than an opaque label. Keep it to one
+  // short line and exclude contact addresses, control characters, and directional formatting.
+  if (name === 'gen_ai.agent.name') return !/[@\u0000-\u0008\u000a-\u001f\u007f-\u009f\u2028\u2029\p{Cf}]/u.test(value);
+  return !NOT_A_LABEL.test(value);
+}
+
 function valueOf<T extends Alias>(name: string, value: unknown, options: AttributeAdmission<T>): string | number | T | undefined {
   const words = wordsOf(name);
   if (isConversation(words)) return protectedId(value, options.alias);
   if (privateName(name, words, value)) return undefined;
   if (typeof value === 'number') return Number.isFinite(value) ? value : undefined;
-  if (typeof value !== 'string' || value.length > labelLimit(name) || NOT_A_LABEL.test(value)) return undefined;
+  if (typeof value !== 'string' || !validLabel(name, value)) return undefined;
   return options.mask(value);
 }
 
