@@ -24,9 +24,14 @@ it('caps diagnostics for external attribute names without losing built-in names'
   otherPort('unsent_body');
   otherPort('gen_ai.agent.name');
   diagnose('gen_ai.agent.name');
+  for (const name of ['guard.sample_count', 'route.from', 'tool.execution_id']) {
+    diagnose(name);
+    otherPort(name);
+  }
   expect(reported).toEqual([
     ...Array.from({ length: 200 }, (_, index) => `prompt_${index}`),
     '[more attribute names dropped]',
     'gen_ai.agent.name',
+    'guard.sample_count', 'route.from', 'tool.execution_id',
   ]);
 });

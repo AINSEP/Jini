@@ -11,7 +11,7 @@ const CONTENT_WORDS: ReadonlySet<string> = new Set([
   'prompt', 'prompts', 'completion', 'completions', 'content', 'message', 'messages', 'text',
   'body', 'input', 'output', 'query',
 ]);
-const KEY = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
+const KEY = /^[A-Za-z][A-Za-z0-9_.-]{0,63}(?![\s\S])/;
 const ALIAS = /^~[A-Za-z0-9_-]{43}$/;
 const NOT_AN_IDENTIFIER = /[\s\p{Cc}\p{Cf}\p{Cs}]/u;
 const NOT_A_LABEL = /[\s@\p{Cc}\p{Cf}]/u;
@@ -43,6 +43,7 @@ function labelLimit(name: string): number {
 
 const EXTERNAL_NAME_LIMIT = 200;
 // Keep built-in diagnostics exact even after external names fill their separate budget.
+// Append names to preserve bit assignments across copies of the module.
 const BUILTIN_NAMES: ReadonlyMap<string, bigint> = new Map([
   'agent.run.id', 'agent.run.status', 'budget.kept_bytes', 'budget.original_bytes', 'budget.run_id',
   'db.collection.name', 'db.operation', 'db.operation.name', 'db.query_count', 'db.query_time_ms',
@@ -50,10 +51,12 @@ const BUILTIN_NAMES: ReadonlyMap<string, bigint> = new Map([
   'dom_ready_ms', 'error.causes_cut', 'error.code', 'error.type', 'error_code', 'event_log.total',
   'exception.message', 'exception.stacktrace', 'exception.type', 'gen_ai.agent.name', 'gen_ai.conversation.id',
   'gen_ai.operation.name', 'gen_ai.usage.cost_usd', 'gen_ai.usage.input_tokens', 'gen_ai.usage.output_tokens',
-  'guard.open_chat_id', 'http.method', 'http.request.id', 'http.request.method', 'http.request_id',
+  'guard.event_log_bytes', 'guard.heap_used_bytes', 'guard.largest_message_bytes', 'guard.open_chat_id',
+  'guard.rss_bytes', 'guard.sample_count', 'http.method', 'http.request.id', 'http.request.method', 'http.request_id',
   'http.response.status_code', 'http.route', 'http.status_code', 'http.target', 'incident.id', 'kind',
   'load_ms', 'operation.failed', 'operation.kind', 'operation.name', 'operation.outcome',
-  'server.address', 'server.port', 'server_wait_ms', 'surface', 'tool.id', 'transfer_bytes', 'url.scheme',
+  'route.duration_ms', 'route.from', 'route.to', 'server.address', 'server.port', 'server_wait_ms', 'surface',
+  'tool.error_kind', 'tool.execution_id', 'tool.id', 'tool.operation_id', 'transfer_bytes', 'url.scheme', 'user.id',
 ].map((name, index) => [name, 1n << BigInt(index)]));
 
 interface ReportedNames { builtins: bigint; external: Set<string>; overflow: boolean }
@@ -119,7 +122,7 @@ function validLabel(name: string, value: string): boolean {
   if (value.length > labelLimit(name)) return false;
   // This exact field is an agent display name rather than an opaque label. Keep it to one
   // short line and exclude contact addresses, control characters, and directional formatting.
-  if (name === 'gen_ai.agent.name') return !/[@\u0000-\u0008\u000a-\u001f\u007f-\u009f\u2028\u2029\p{Cf}]/u.test(value);
+  if (name === 'gen_ai.agent.name') return !/[@\p{Cc}\p{Cf}\u2028\u2029]/u.test(value.replaceAll('\t', ''));
   return !NOT_A_LABEL.test(value);
 }
 

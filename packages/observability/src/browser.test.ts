@@ -97,6 +97,7 @@ it('keeps telemetry labels and measurements while protecting generic operation a
   expect(batch).toMatchObject([{ outcome: { attributes: accepted } }]);
   expect(JSON.stringify(batch)).not.toContain('private');
   expect(JSON.stringify(batch)).not.toContain(attributes.conversationId);
-  expect(warn.mock.calls.filter(([, name]) => name === 'completionText')).toHaveLength(1);
+  expect(warn.mock.calls.filter(([message, meta]) =>
+    message === '[observability] Dropped an attribute.' && meta?.name === 'completionText')).toHaveLength(1);
   warn.mockRestore();
 });
