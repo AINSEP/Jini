@@ -31,7 +31,7 @@ async function trace() {
   const begin = () => port.trackRequest({ method: 'GET', path: 'unmatched' });
   const request = ({ took = 1, statusCode = 200, routePattern = '/poll', quietWhenFast = false, work = () => {} } = {}) => {
     const tracker = begin();
-    tracker.run(work);
+    tracker.run!(work);
     time += took;
     tracker.end({ statusCode, routePattern, ...(quietWhenFast ? { quietWhenFast } : {}) });
   };
@@ -210,7 +210,7 @@ it('never gives one request the queries of another with the same name', async ()
   try {
     for (let i = 0; i < 20; i++) t.request();
     const [first, second, third] = [t.begin(), t.begin(), t.begin()];
-    for (let i = 0; i < 8; i++) for (const tracker of [first, second, third]) tracker.run(() => t.query());
+    for (let i = 0; i < 8; i++) for (const tracker of [first, second, third]) tracker.run!(() => t.query());
     first.end({ statusCode: 500, routePattern: '/first' });
     second.end({ statusCode: 500, routePattern: '/second' });
     third.end({ statusCode: 200, routePattern: '/poll' });
@@ -351,7 +351,7 @@ it('forgets the ports of a store that closed', async () => {
       // Past the first 10, so the last one is folded and gets no row.
       for (let i = 0; i < 12; i++) {
         const tracker = port.trackRequest({ method: 'GET', path: 'unmatched' });
-        tracker.run(() => { last = port.activeTraceIds?.({}); });
+        tracker.run!(() => { last = port.activeTraceIds?.({}); });
         tracker.end({ statusCode: 200, routePattern: '/closed' });
       }
       gone.push(last!);
