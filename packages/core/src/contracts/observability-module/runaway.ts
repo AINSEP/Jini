@@ -40,8 +40,11 @@ export interface RunawayWarningSink {
    * a later warning is only shown.
    */
   interrupt(required: { warnings: readonly RunawayWarning[] }): void;
-  /** A shown warning is over: below its limit for 5 minutes. Sent once. If it starts again the same
-   * day it is not shown or interrupted for a second time. */
+  /**
+   * A warning is over: below its limit for 5 minutes. Sent once after a `show`, and once more after a
+   * later `interrupt`. A subject that starts again the same day is not shown again; if it was never
+   * interrupted for, it can still interrupt once.
+   */
   end(required: { subject: RunawaySubject; at: number }): void;
 }
 

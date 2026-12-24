@@ -3,8 +3,8 @@
 import type { RunawayCallKind, RunawaySettings, RunawaySubject } from '@jini-ai/core/contracts/observability-module';
 
 export const MINUTE_MS = 60_000;
-/** Past this many names of one kind, the rest count as "other". That is no one call, so it never
- * raises `repeat`, and nothing is kept for it. */
+/** How many names of one kind are tracked. Further names are not tracked at all, so they never raise
+ * `repeat`. */
 const MAX_NAMES = 500;
 const FREEZE_WINDOW_MINUTES = 60;
 

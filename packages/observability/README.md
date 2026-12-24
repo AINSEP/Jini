@@ -326,12 +326,15 @@ setInterval(() => watch.tick({ cpuCores: coresUsedSinceLastTick() }), 60_000);
 
 - `show` comes first. `interrupt` follows when one cause has lasted 30 minutes, or at once when two
   different causes hold together. `end` follows 5 minutes below the limit. A subject is shown and
-  interrupted for at most once in a local day.
-- After a restart, call `restore` with what was shown, interrupted for and ended today.
+  interrupted for at most once in a local day. One that ended without interrupting can still
+  interrupt if it starts again that day, and is then ended again.
+- After a restart, call `restore` with what was shown and interrupted for today, and in `ended` only
+  what was last told `end`.
 - `configure({ settings })` changes the limits from the next tick; `expected` silences a name that is
   meant to repeat. A value out of range throws `InvalidRunawaySetting` and changes nothing.
 - A tick more than 2 minutes after the last one (sleep, a stopped process) starts the windows again.
-- 500 names of each kind are followed; calls under further names are not judged.
+- At most 500 names of each kind are tracked. Calls under further names are not tracked at all, so
+  they never raise a warning.
 
 ## Local log capture
 

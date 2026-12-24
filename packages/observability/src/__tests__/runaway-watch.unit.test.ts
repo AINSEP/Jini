@@ -70,7 +70,7 @@ describe('createRunawayWatch', () => {
     ]);
   });
 
-  it('ends a warning after 5 quiet minutes in a row and does not raise it twice in a day', () => {
+  it('ends a warning only after 5 quiet minutes in a row', () => {
     const { log, run } = setup();
     const loud = { calls: { list: LOUD } };
     run(20, loud);
@@ -79,16 +79,28 @@ describe('createRunawayWatch', () => {
     run(4);
     expect(log).toEqual(['15 show repeat:list']);
     run(1);
-    run(60, loud);
     expect(log).toEqual(['15 show repeat:list', '30 end repeat:list']);
+  });
+
+  it('still interrupts once for a loop that paused long enough to end', () => {
+    const { log, run } = setup();
+    const loud = { calls: { list: LOUD } };
+    run(20, loud);
+    run(5);
+    run(60, loud);
+    const told = ['15 show repeat:list', '25 end repeat:list', '70 interrupt repeat:list'];
+    expect(log).toEqual(told);
+    run(10);
+    run(60, loud);
+    expect(log).toEqual([...told, '90 end repeat:list']);
   });
 
   it('ends what was restored and does not hold again, and repeats nothing restored', () => {
     const { watch, log, run } = setup();
     watch.restore({ shown: [loop('list'), { cause: 'cpu' }], interrupted: [], ended: [{ cause: 'freezes' }] });
     run(60, { calls: { list: LOUD }, freezes: 1 });
-    // The freezes start again at minute 20, unannounced, and still count as a second cause.
-    expect(log).toEqual(['15 end cpu', '20 interrupt repeat:list']);
+    // The freezes hold again at minute 20: not shown again, but a second cause.
+    expect(log).toEqual(['15 end cpu', '20 interrupt repeat:list freezes']);
   });
 
   it('does not interrupt again for what was interrupted for before a restart', () => {
