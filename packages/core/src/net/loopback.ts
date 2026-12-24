@@ -31,7 +31,15 @@ function canonicalPeerIpv6(address: string): string | undefined {
   }
 }
 
-/** True for native IPv6 loopback, strict dotted IPv4 loopback, or an IPv4-mapped IPv6 loopback peer. */
+/**
+ * The original peer contract described the two address families this way:
+ *
+ * True when `address` (typically `req.socket.remoteAddress`) is a loopback peer, unwrapping an IPv4-mapped
+ * IPv6 prefix first. IPv4 is judged by the same strict dotted-quad pattern `isLoopbackHostname` uses, which
+ * rejects leading-zero octets and trailing text exactly as the runtime's own IPv4 check does.
+ *
+ * Parse the complete IPv6 literal before checking its mapped range so equivalent spellings agree.
+ */
 export function isLoopbackPeerAddress({ address }: { readonly address: unknown }, _optional: Record<string, never> = {}): boolean {
   if (typeof address !== 'string') return false;
   const normalized = address.trim().replace(/^\[(.*)\]$/, '$1');
