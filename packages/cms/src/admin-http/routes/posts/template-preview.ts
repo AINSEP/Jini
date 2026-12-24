@@ -1,5 +1,5 @@
+import { normalizeFeaturedMediaId, normalizePostAuthor, normalizeShowPostAuthor } from "../../../core/post-cover-byline.js";
 import { PostValidationError } from "../../../posts/post.js";
-import { normalizeFeaturedMediaId, normalizePostAuthor, normalizeShowPostAuthor } from "../../../posts/post-write-fields.js";
 import { markOwnedRouteAnswer } from "@jini-ai/core/contracts/server";
 import type { JsonRouteAuthorize, RawRouteInputContext } from "@jini-ai/core/contracts/server";
 import type { JsonObject } from "@jini-ai/core/primitives";

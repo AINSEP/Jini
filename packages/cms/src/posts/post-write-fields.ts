@@ -2,6 +2,9 @@ import type { PostStatus } from "../core/index.js";
 import { PostValidationError, type PostRecord, type PostBodyFormat } from "./post.js";
 import type { JsonObject } from "@jini-ai/core/primitives";
 
+// Defined under core so the template preview route can apply the same rules as a save.
+export { MAX_FEATURED_MEDIA_ID_LENGTH, normalizeFeaturedMediaId, normalizePostAuthor, normalizeShowPostAuthor } from "../core/post-cover-byline.js";
+
 /** api.spec.md §4 / behavior.spec.md §4: `title` maxLength. Exported so `agent-tools.ts`'s
  * published `inputSchema` can reuse the same bound instead of a second, driftable copy. */
 export const MAX_TITLE_LENGTH = 200;
@@ -16,9 +19,6 @@ export function isValidPostStatus(required: { status: unknown }, _optional: Reco
  *  a bare `2026-10-12T09:00` would be read in the server's own timezone, which is rarely the
  *  author's — the browser editor converts its local picker value to an offset form before sending. */
 export const PUBLISH_AT_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/;
-
-/** Upper bound on a featured-image media id (UUIDs are 36 chars; slugs are resolved to ids first). */
-export const MAX_FEATURED_MEDIA_ID_LENGTH = 200;
 
 /**
  * Scheduled publishing (2026-10-05) — validates a caller's go-live time and normalizes it to the
@@ -35,39 +35,6 @@ export function normalizePublishAt({ value }: { value: unknown }, _optional: Rec
     throw new PostValidationError("publishAt must be an ISO 8601 date-time with a timezone offset (e.g. 2026-10-12T09:00:00-07:00 or 2026-10-12T16:00:00Z), or null");
   }
   return new Date(value).toISOString();
-}
-
-/** Featured image (2026-10-05) — same tri-state as {@link normalizePublishAt}. Shape only: whether
- *  the asset exists is checked by the caller that resolved it (the agent tool / media picker).
- *  @throws {PostValidationError} When the value is not a short non-empty string. @complexity O(1). */
-export function normalizeFeaturedMediaId({ value }: { value: unknown }, _optional: Record<string, never> = {}): string | null | undefined {
-  if (value === undefined) return undefined;
-  if (value === null || value === "") return null;
-  if (typeof value !== "string" || value.trim() === "" || value.length > MAX_FEATURED_MEDIA_ID_LENGTH) {
-    throw new PostValidationError(`featuredMediaId must be a media asset id (1-${MAX_FEATURED_MEDIA_ID_LENGTH} characters) or null`);
-  }
-  return value.trim();
-}
-
-/** Validates trimmed display credit without coercing untrusted objects into names.
- * @throws PostValidationError for a non-string credit or more than 200 display characters.
- * @complexity O(n) time/space in the supplied credit's length for trimming.
- */
-export function normalizePostAuthor(required: { author: unknown }, _optional: Record<string, never> = {}): string | null {
-  const { author } = required;
-  if (author === undefined || author === null) return null;
-  if (typeof author !== "string") throw new PostValidationError("author must be a string or null");
-  const displayName = author.trim();
-  if ([...displayName].length > 200) throw new PostValidationError("author must be at most 200 characters");
-  return displayName || null;
-}
-
-/** Only a real boolean may enable the public byline. */
-export function normalizeShowPostAuthor(required: { showAuthor: unknown }, _optional: Record<string, never> = {}): boolean | undefined {
-  const { showAuthor } = required;
-  if (showAuthor === undefined) return undefined;
-  if (typeof showAuthor !== "boolean") throw new PostValidationError("showAuthor must be a boolean");
-  return showAuthor;
 }
 
 /** The schedule/featured-image keys a record carries — present only when set, so a row that has
