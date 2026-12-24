@@ -431,7 +431,9 @@ export const CHAT_PANE_STYLES = `
 }
 .jini-chat-pane :is(.jini-chat-recovery-action, .jini-op-copy-details, .jini-error-notice__copy):hover { color: var(--jini-chat-text-strong); background: var(--jini-chat-subtle); }
 .jini-chat-pane :is(.jini-chat-recovery-action, .jini-op-copy-details, .jini-error-notice__copy):focus-visible { outline: 2px solid var(--jini-chat-accent); outline-offset: 1px; }
-.jini-chat-pane .jini-continue-notices { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.jini-chat-pane .jini-continue-notices { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; margin-top: 8px; }
+.jini-chat-pane .jini-continue-notices > span { min-width: 0; }
+.jini-chat-pane .jini-continue-notices > button { flex: none; }
 .jini-chat-pane .jini-continue-notices__btn {
   padding: 3px 10px;
   color: var(--jini-chat-text);

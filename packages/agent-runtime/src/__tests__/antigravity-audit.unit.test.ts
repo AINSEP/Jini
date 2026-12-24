@@ -140,7 +140,7 @@ describe('Antigravity print-mode no reply', () => {
     const events = replayAntigravity([failedExec, denied, denied]);
     expect(events.filter(event => event.type === 'error')).toEqual([{ type: 'error', code: 'NO_REPLY',
       reason: 'permission_denied', message: 'Antigravity returned no reply after denying a tool action.' }]);
-    expect(events).toContainEqual({ type: 'usage', usage: { input_tokens: undefined, output_tokens: 0,
+    expect(events).toContainEqual({ type: 'usage', inputSumsModelCalls: true, usage: { input_tokens: undefined, output_tokens: 0,
       thought_tokens: undefined, cached_read_tokens: undefined } });
     expect(events.some(event => event.type === 'text_delta')).toBe(false);
   });
@@ -195,7 +195,7 @@ it('reports the initialized model and maps all four terminal token counters', ()
   expect(events).toEqual([
     { type: 'status', label: 'initializing', model: 'gemini-fixture' },
     { type: 'text_delta', delta: 'Answer' },
-    { type: 'usage', usage: { input_tokens: 29, output_tokens: 13, thought_tokens: 8, cached_read_tokens: 4 } },
+    { type: 'usage', inputSumsModelCalls: true, usage: { input_tokens: 29, output_tokens: 13, thought_tokens: 8, cached_read_tokens: 4 } },
   ]);
 });
 

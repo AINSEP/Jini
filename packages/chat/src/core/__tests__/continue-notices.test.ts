@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { contextContinueLevel, latestInputTokens, toolTurnCapMessageId } from '../continue-notices.js';
 import { parseUsageEvent } from '../run-events/entry.js';
+import { turnUsage } from '../turn-usage.js';
 import type { ChatMessage } from '../messages.js';
 
-const usage = (inputTokens: number) => ({ kind: 'usage' as const, inputTokens });
+const usage = (inputTokens: number) => ({ kind: 'usage' as const, inputTokens, inputSumsModelCalls: false });
 
 describe('contextContinueLevel', () => {
   it.each([
@@ -45,4 +46,29 @@ describe('toolTurnCapMessageId', () => {
 it('reads the context size from the last model call of a reply, not the sum of its calls', () => {
   const event = parseUsageEvent({ payload: { type: 'usage', usage: { input_tokens: 260_000 }, lastCallInputTokens: 140_000 } });
   expect(latestInputTokens({ messages: [{ id: 'a', role: 'assistant', content: '', events: [event] }] })).toBe(140_000);
+});
+
+it('takes no context size from a count that adds up several model calls', () => {
+  const event = parseUsageEvent({ payload: { type: 'usage', usage: { input_tokens: 260_000 }, inputSumsModelCalls: true } });
+  expect(latestInputTokens({ messages: [{ id: 'a', role: 'assistant', content: '', events: [event] }] })).toBe(0);
+});
+
+it('ignores older unmarked counts even when the newest usage also sums multiple calls', () => {
+  const aggregate = parseUsageEvent({ payload: { type: 'usage', usage: { input_tokens: 270_000 }, inputSumsModelCalls: true } });
+  const saved: ChatMessage = { id: 'a', role: 'assistant', content: '', events: [
+    { kind: 'usage', inputTokens: 260_000 }, aggregate,
+  ] };
+  expect(latestInputTokens({ messages: [saved] })).toBe(0);
+  const singleCall = parseUsageEvent({ payload: { type: 'usage', usage: { input_tokens: 210_000 }, inputSumsModelCalls: false } });
+  expect(latestInputTokens({ messages: [{ ...saved, events: [singleCall] }] })).toBe(210_000);
+});
+
+it('uses a reported context measurement and keeps it out of billed counts', () => {
+  const snapshot = parseUsageEvent({ payload: { type: 'usage', contextUsedTokens: 230_000 } });
+  const billed = parseUsageEvent({ payload: { type: 'usage', usage: { input_tokens: 370_000 }, inputSumsModelCalls: true } });
+  const malformed = parseUsageEvent({ payload: { type: 'usage', contextUsedTokens: -1 } });
+  const events = [snapshot, billed, malformed];
+  expect(latestInputTokens({ messages: [{ id: 'a', role: 'assistant', content: '', events }] })).toBe(230_000);
+  expect(malformed).not.toHaveProperty('contextUsedTokens');
+  expect(turnUsage({ events })).toEqual({ kind: 'usage', inputTokens: 370_000 });
 });

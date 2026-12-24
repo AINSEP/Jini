@@ -126,7 +126,8 @@ function terminalResult({ result, emit, state }: { result: Frame; emit: Emit; st
   }
   if (result.usage !== undefined) {
     const usage = record(result.usage);
-    emit({ type: 'usage', usage: { input_tokens: usage.input_tokens, output_tokens: usage.output_tokens,
+    // The terminal result's usage covers every model call of the turn.
+    emit({ type: 'usage', inputSumsModelCalls: true, usage: { input_tokens: usage.input_tokens, output_tokens: usage.output_tokens,
       thought_tokens: usage.thinking_tokens, cached_read_tokens: usage.cache_read_tokens } });
   }
 }

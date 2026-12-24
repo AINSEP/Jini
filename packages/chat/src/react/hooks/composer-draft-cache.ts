@@ -182,8 +182,7 @@ function decodeStoredDraft(parsed: unknown): CachedDraft | null {
  * practice by `MAX_CACHED_CONVERSATION_DRAFTS` plus whatever a previous session left behind. Space
  * O(n) in the same.
  */
-function pruneStored(prefix: string, keep: number): void {
-  const store = browserStorage({});
+function pruneStored(prefix: string, keep: number, store = browserStorage({})): void {
   if (!store) return;
   try {
     const entries = storedEntries(store, { prefix });
@@ -232,8 +231,9 @@ function storedTimestamp(store: Storage, { key }: { key: string }): number {
  * @complexity Time O(n) in the envelope's size, plus a prune (see {@link pruneStored}) only
  * when this introduces a new key at the cap. Space O(n) in the envelope's size.
  */
-function writeStoredEnvelope(prefix: string, { conversationId, envelope }: { conversationId: string; envelope: StoredDraft | StoredAttachments | StoredFolders | null }): boolean {
-  const store = browserStorage({});
+function writeStoredEnvelope(prefix: string, { conversationId, envelope }: {
+  conversationId: string; envelope: StoredDraft | StoredAttachments | StoredFolders | StoredContinueLevel | null;
+}, store = browserStorage({})): boolean {
   if (!store) return false;
   const key = `${prefix}${conversationId}`;
   try {
@@ -241,7 +241,7 @@ function writeStoredEnvelope(prefix: string, { conversationId, envelope }: { con
       store.removeItem(key);
       return true;
     }
-    if (store.getItem(key) === null) pruneStored(prefix, MAX_CACHED_CONVERSATION_DRAFTS - 1);
+    if (store.getItem(key) === null) pruneStored(prefix, MAX_CACHED_CONVERSATION_DRAFTS - 1, store);
     store.setItem(key, JSON.stringify(envelope));
     return true;
   } catch {
@@ -496,4 +496,27 @@ export function writeCachedFolders({ conversationId, folders }: { conversationId
   if (!conversationId) return false;
   setBounded(folderDrafts, { key: conversationId, value: [...folders] });
   return writeStoredEnvelope(COMPOSER_FOLDERS_STORAGE_PREFIX, { conversationId, envelope: folders.length ? { v: 1, t: Date.now(), folders } : null });
+}
+
+const CONTINUE_LEVEL_STORAGE_PREFIX = 'jini.chat.continue-dismissed.v1.';
+interface StoredContinueLevel { t: number; level: number }
+
+/** Read without modifying storage because warnings consult their dismissal state during render. */
+export function readCachedContinueLevel({ conversationId }: { conversationId: string | null | undefined }): number {
+  const store = browserStorage({}, { scope: 'session' });
+  if (!conversationId || !store) return 0;
+  try {
+    const entry = JSON.parse(store.getItem(CONTINUE_LEVEL_STORAGE_PREFIX + conversationId) ?? 'null') as Partial<StoredContinueLevel> | null;
+    const level = entry?.level;
+    return typeof level === 'number' && Number.isSafeInteger(level) && level > 0 ? level : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Use the same eviction policy as drafts while keeping dismissals scoped to this browser session. */
+export function writeCachedContinueLevel({ conversationId, level }: { conversationId: string | null | undefined; level: number }): void {
+  if (!conversationId || level <= readCachedContinueLevel({ conversationId })) return;
+  writeStoredEnvelope(CONTINUE_LEVEL_STORAGE_PREFIX, { conversationId, envelope: { level, t: Date.now() } },
+    browserStorage({}, { scope: 'session' }));
 }
