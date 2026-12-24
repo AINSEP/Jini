@@ -1,5 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { describeErrorForLog } from '@jini-ai/core';
+import { isLoopbackPeerAddress } from '@jini-ai/core/net';
 import { parseExactOrigin } from '@jini-ai/core/origin-validation';
 import { bearerTokenFromHeader } from '@jini-ai/core/contracts/server';
 import { z } from 'zod';
@@ -70,6 +71,8 @@ export interface LocalAccessPolicy {
 }
 
 const requestSchema = z.object({
+  // Custom adapters supply the transport peer; headers cannot establish locality.
+  peerAddress: z.unknown().optional(),
   method: z.string().min(1),
   rawHeaders: z.array(z.string()).refine(values => values.length % 2 === 0),
   route: z.enum(['json', 'upload']).optional(),
@@ -92,6 +95,7 @@ const refusals = {
   FETCH_SITE: [403, 'Sec-Fetch-Site must be same-origin or none.'],
   JSON_REQUIRED: [415, 'State changes on JSON routes require Content-Type application/json.'],
   BEARER_FORMAT: [401, 'Send Authorization with the case-sensitive Bearer scheme, one space, and the launch token.'],
+  DIRECT_LOCAL_REQUIRED: [401, 'Access without a credential requires a direct connection from this computer. Sign in or use the launch token.'],
   SECRET_MISSING: [401, 'Locked access requires a shell cookie or MCP bearer token.'],
   SECRET_INVALID: [401, 'The supplied credential does not match this launch.'],
   CALLBACK_FAILED: [500, 'An access callback in this server failed, so the request was refused. ' +
@@ -351,12 +355,13 @@ function assetOutcome(result: boolean | string | undefined) {
 }
 
 function admitOpaqueAsset(
-  request: LocalAccessRequest, headers: Headers, policy: LocalAccessPolicy,
+  request: LocalAccessRequest, headers: Headers, policy: LocalAccessPolicy, directLocal: boolean,
 ): LocalAccessOutcome | undefined {
   const { path } = request;
   if (!policy.admitOpaqueAsset || !isOriginPath(path) || !isAssetRequest(request, headers)) return undefined;
   const metadata = opaqueAssetMetadata(headers);
   if (!metadata) return undefined;
+  if (!directLocal) return refuse({ code: 'DIRECT_LOCAL_REQUIRED', policy });
   try {
     return assetOutcome(policy.admitOpaqueAsset({ path, ...metadata }));
   } catch (error) {
@@ -380,6 +385,13 @@ function checkRequestHeaders(
   return checkBrowserRequest({ request, headers, url, modes, policy });
 }
 
+function isDirectLocalRequest(request: LocalAccessRequest, headers: Headers): boolean {
+  // A loopback proxy hides the original peer, so forwarding metadata requires a credential too.
+  return isLoopbackPeerAddress({ address: request.peerAddress }) &&
+    !['forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-real-ip', 'via']
+      .some(name => headers.has(name));
+}
+
 function checkBrowserRequest({ request, headers, url, modes, policy }: {
   request: LocalAccessRequest; headers: Headers; url: URL;
   modes: z.output<typeof accessModes>; policy: LocalAccessPolicy;
@@ -387,13 +399,14 @@ function checkBrowserRequest({ request, headers, url, modes, policy }: {
   const origin = headers.get('origin')?.join(',');
   const opaque = origin === 'null';
   const fetchAllowed = allowsFetchSite({ headers, opaque });
+  const directLocal = isDirectLocalRequest(request, headers);
   if (opaque && fetchAllowed && !hasLauncherHeader(headers, policy)) {
-    const asset = admitOpaqueAsset(request, headers, policy);
+    const asset = admitOpaqueAsset(request, headers, policy, directLocal);
     if (asset) return asset;
   }
   const originRefusal = checkOrigin({ headers, origin, url, opaqueMode: modes.opaqueOrigin, policy });
   if (originRefusal) return refuse({ code: originRefusal, policy });
-  return checkRouteAccess({ request, headers, url, policy, opaque, mode: modes.mode, fetchAllowed });
+  return checkRouteAccess({ request, headers, url, policy, opaque, mode: modes.mode, fetchAllowed, directLocal });
 }
 
 function hasLauncherHeader(headers: Headers, policy: LocalAccessPolicy) {
@@ -414,16 +427,16 @@ function checkLauncher(headers: Headers, policy: LocalAccessPolicy): LocalAccess
     : refuse({ code: 'SECRET_INVALID', policy });
 }
 
-function checkRouteAccess({ request, headers, url, policy, opaque, mode, fetchAllowed }: {
+function checkRouteAccess({ request, headers, url, policy, opaque, mode, fetchAllowed, directLocal }: {
   request: LocalAccessRequest; headers: Headers; url: URL; policy: LocalAccessPolicy;
-  opaque: boolean; mode: LocalAccessMode; fetchAllowed: boolean;
+  opaque: boolean; mode: LocalAccessMode; fetchAllowed: boolean; directLocal: boolean;
 }): LocalAccessOutcome {
   const publicPage = !opaque && isPublicPage(request, headers, policy);
   if (!fetchAllowed && !allowsExternalPage(headers, policy, publicPage)) {
     return refuse({ code: 'FETCH_SITE', policy });
   }
   if (requiresJson(request, headers, policy) && !isJson({ headers })) return refuse({ code: 'JSON_REQUIRED', policy });
-  return finishRouteAccess({ headers, url, policy, opaque, mode, publicPage });
+  return finishRouteAccess({ headers, url, policy, opaque, mode, publicPage, directLocal });
 }
 
 function allowsExternalPage(headers: Headers, policy: LocalAccessPolicy, publicPage: boolean) {
@@ -431,25 +444,24 @@ function allowsExternalPage(headers: Headers, policy: LocalAccessPolicy, publicP
   return publicPage && !hasLauncherHeader(headers, policy) && isExternalPageNavigation(headers);
 }
 
-function finishRouteAccess({ headers, url, policy, opaque, mode, publicPage }: {
+function finishRouteAccess({ headers, url, policy, opaque, mode, publicPage, directLocal }: {
   headers: Headers; url: URL; policy: LocalAccessPolicy;
-  opaque: boolean; mode: LocalAccessMode; publicPage: boolean;
+  opaque: boolean; mode: LocalAccessMode; publicPage: boolean; directLocal: boolean;
 }): LocalAccessOutcome {
   const launcher = checkLauncher(headers, policy);
   if (launcher) return launcher;
-  if (publicPage) return { ok: true };
-  const code = checkLockedCredential({ headers, url, policy, opaque, mode });
-  return code ? refuse({ code, policy }) : { ok: true };
+  // Opaque requests already passed the bearer check, even in open mode.
+  if (opaque) return { ok: true };
+  const anonymousRoute = publicPage || allowsAnonymousMode(mode, policy);
+  if (anonymousRoute && directLocal) return { ok: true };
+  const code = checkSecret({ headers, url, policy });
+  if (!code) return { ok: true };
+  return refuse({ code: anonymousRoute && code === 'SECRET_MISSING' ? 'DIRECT_LOCAL_REQUIRED' : code, policy });
 }
 
-function checkLockedCredential({ headers, url, policy, opaque, mode }: {
-  headers: Headers; url: URL; policy: LocalAccessPolicy; opaque: boolean; mode: LocalAccessMode;
-}): LocalAccessCode | undefined {
-  // Opaque requests already passed the bearer check, even in open mode.
-  if (opaque) return undefined;
+function allowsAnonymousMode(mode: LocalAccessMode, policy: LocalAccessPolicy): boolean {
   // A host that can run agents must require a credential even if settings request open mode.
-  if (mode !== 'locked' && policy.localAgentsEnabled !== true) return undefined;
-  return checkSecret({ headers, url, policy });
+  return mode === 'open' && policy.localAgentsEnabled !== true;
 }
 
 /**

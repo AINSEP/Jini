@@ -9,7 +9,12 @@ environment. Use separate, least-privilege credentials for agent-facing routes.
 Agent-free hosts can explicitly set `initialMode: 'open'` on the mode store for
 compatibility, or pass `mode: 'open'` to the standalone policy.
 
-**Locked** when you want to restrict those clients.
+Requests without a credential, including Open mode, public pages and opaque
+assets, require a direct loopback connection. Keep the listener bound to loopback.
+If you call `decideLocalAccess` directly, pass the kernel-reported socket address
+as `peerAddress`. A missing or non-loopback peer, or any `Forwarded`,
+`X-Forwarded-For`, `X-Forwarded-Host`, `X-Forwarded-Proto`, `X-Real-IP` or
+`Via` header, requires signing in or using the current launch token.
 
 **Locked** requires a credential for this launch. The shell receives a private
 cookie automatically. An external MCP client needs the current token in its

@@ -40,6 +40,7 @@ function admit({ request, options, upgrade = false }: {
   }
   const [path, query] = splitRequestTarget(request.url ?? '');
   const result = decideLocalAccess({
+    peerAddress: request.socket?.remoteAddress,
     rawHeaders: originalHeaders ?? request.rawHeaders,
     path,
     basePath: expressBaseUrl(request),

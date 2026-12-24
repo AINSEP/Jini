@@ -81,7 +81,7 @@ it('consults the opaque asset callback only for eligible GET requests', () => {
     'Sec-Fetch-Dest', 'script', 'Sec-Fetch-Mode', 'cors'];
   const admitOpaqueAsset = vi.fn(() => '/assets/module.js');
   const policy = { origin, secret: createLocalAccessSecretStore(), admitOpaqueAsset };
-  const candidate = { method: 'GET', path: '/frame/key/module.js', rawHeaders };
+  const candidate = { peerAddress: '127.0.0.1', method: 'GET', path: '/frame/key/module.js', rawHeaders };
   expect(decideLocalAccess(candidate, policy)).toEqual({ ok: true, rewritePath: '/assets/module.js' });
   expect(admitOpaqueAsset).toHaveBeenCalledExactlyOnceWith({
     path: candidate.path, fetchSite: 'cross-site', fetchDest: 'script', fetchMode: 'cors',
@@ -113,7 +113,7 @@ it.each([
   ['upgrade', '/page', [], true, 401, 401],
 ] as const)('scopes public page admission to ordinary non-API reads (%s)', (name, path, headers, upgrade, off, on) => {
   const request = {
-    method: 'GET', path, upgrade,
+    peerAddress: '127.0.0.1', method: 'GET', path, upgrade,
     ...(name === 'mounted API route' && { basePath: '/api' }),
     rawHeaders: ['Host', new URL(origin).host, ...headers],
   };
@@ -148,7 +148,7 @@ it.each([
   ['exact exemption', 'POST', '/api/text', ['Transfer-Encoding', 'chunked'], 415, 200],
   ['nearby route', 'POST', '/api/text/other', ['Transfer-Encoding', 'chunked'], 415, 415],
 ] as const)('selects the JSON policy using request framing (%s)', (_name, method, path, headers, off, on) => {
-  const request = { method, path, rawHeaders: ['Host', new URL(origin).host, ...headers] };
+  const request = { peerAddress: '127.0.0.1', method, path, rawHeaders: ['Host', new URL(origin).host, ...headers] };
   const policy = { origin, secret: createLocalAccessSecretStore(), mode: 'open' } as const;
   for (const [options, expected] of [[{}, off], [{ jsonBodyPolicy: { exemptPaths: ['/api/text'] } }, on]] as const) {
     const result = decideLocalAccess(request, { ...policy, ...options });
@@ -177,7 +177,7 @@ it('rejects cookie paths that could alter the Set-Cookie attributes', () => {
 it.each(['cross-site', 'same-origin', undefined])('tells the opaque asset callback the fetch site (%s)', site => {
   const admitOpaqueAsset = vi.fn(() => true);
   const rawHeaders = ['Host', new URL(origin).host, 'Origin', 'null', ...(site ? ['Sec-Fetch-Site', site] : [])];
-  decideLocalAccess({ method: 'GET', path: '/frame/module.js', rawHeaders },
+  decideLocalAccess({ peerAddress: '127.0.0.1', method: 'GET', path: '/frame/module.js', rawHeaders },
     { origin, secret: createLocalAccessSecretStore(), admitOpaqueAsset });
   expect(admitOpaqueAsset).toHaveBeenCalledExactlyOnceWith({ path: '/frame/module.js', ...(site && { fetchSite: site }) });
 });
@@ -187,7 +187,7 @@ it.each([
   '/assets/%2E./secret', '/assets/..%2Fsecret', '/assets%2f..', '/assets/%2e%2e%5csecret', '/assets\\..\\secret',
 ])('does not rewrite to a path with dot segments (%s)', rewrite => {
   const rawHeaders = ['Host', new URL(origin).host, 'Origin', 'null'];
-  expect(decideLocalAccess({ method: 'GET', path: '/frame/module.js', rawHeaders },
+  expect(decideLocalAccess({ peerAddress: '127.0.0.1', method: 'GET', path: '/frame/module.js', rawHeaders },
     { origin, secret: createLocalAccessSecretStore(), admitOpaqueAsset: () => rewrite }))
     .toMatchObject({ ok: false, code: 'ORIGIN_NULL' });
 });
@@ -195,7 +195,23 @@ it.each([
 it.each(['/assets/module.js', '/assets/..module.js', '/assets/.../module.js', '/assets/a%2fb.js', '/assets/%2ehidden'])(
   'still rewrites to a path without dot segments (%s)', rewrite => {
     const rawHeaders = ['Host', new URL(origin).host, 'Origin', 'null'];
-    expect(decideLocalAccess({ method: 'GET', path: '/frame/module.js', rawHeaders },
+    expect(decideLocalAccess({ peerAddress: '127.0.0.1', method: 'GET', path: '/frame/module.js', rawHeaders },
       { origin, secret: createLocalAccessSecretStore(), admitOpaqueAsset: () => rewrite }))
       .toEqual({ ok: true, rewritePath: rewrite });
   });
+
+it.each(['Forwarded', 'X-Forwarded-For', 'X-Forwarded-Host', 'X-Forwarded-Proto', 'X-Real-IP', 'Via'])(
+  'requires a credential in the presence of %s', header => {
+    const admitOpaqueAsset = vi.fn(() => true);
+    const secret = createLocalAccessSecretStore();
+    const policy = { origin, secret, allowUnauthenticatedPages: true, admitOpaqueAsset, opaqueOrigin: 'bearer-only' } as const;
+    const rawHeaders = ['Host', new URL(origin).host, header, ''];
+    const page = { peerAddress: '127.0.0.1', method: 'GET', path: '/page', rawHeaders };
+    const asset = { ...page, rawHeaders: [...rawHeaders, 'Origin', 'null'] };
+    expect(decideLocalAccess(page, policy)).toMatchObject({ code: 'DIRECT_LOCAL_REQUIRED' });
+    expect(decideLocalAccess(asset, policy)).toMatchObject({ code: 'DIRECT_LOCAL_REQUIRED' });
+    expect(admitOpaqueAsset).not.toHaveBeenCalled();
+    expect(decideLocalAccess({ ...asset, rawHeaders: [...asset.rawHeaders, 'Authorization', 'Bearer ' + secret.token()] }, policy))
+      .toEqual({ ok: true });
+  },
+);
