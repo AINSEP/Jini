@@ -34,9 +34,10 @@ export interface AssistantAgentsSnapshot {
 
 /**
  * Drops `discoveryPending` from a placeholder inventory. Only the live loader can say discovery is
- * still running: a stored flag is from an earlier load. `ChatPane` blocks send while any agent says it
- * is pending, so a stored flag would block send on every reload until the live answer arrives, which
- * defeats a placeholder meant for a slow cold daemon. Every other field is kept. Pure, O(n).
+ * still running: a stored flag is from an earlier load. `ChatPane` blocks send while the selected agent
+ * says it is pending, unless a model was saved or picked for it, so a stored flag could block send on
+ * every reload until the live answer arrives, which defeats a placeholder meant for a slow cold daemon.
+ * Every other field is kept. Pure, O(n).
  */
 export function settledPlaceholderAgents(agents: readonly ChatPaneAgent[]): ChatPaneAgent[] {
   return agents.map(({ discoveryPending: _transient, ...agent }) => agent);

@@ -34,7 +34,8 @@ describe('resolved turn readiness', () => {
     const transport = createFakeChatTransport();
     const onReadinessChange = vi.fn();
     const { result, rerender } = renderHook(({ pending }) => useChatPane({ transport,
-      agents: [{ ...agent, discoveryPending: pending }], initialSelection: selection,
+      // No saved model: a saved one is sent without waiting for the catalog.
+      agents: [{ ...agent, discoveryPending: pending }], initialSelection: { agentId: 'engine', reasoning: 'high' },
       initialDraft: 'after restart', onReadinessChange,
     }), { initialProps: { pending: true } });
     expect(result.current.readiness.status).toBe('resolving');
@@ -49,7 +50,8 @@ describe('resolved turn readiness', () => {
     expect(transport.calls).toHaveLength(1);
     act(() => transport.finish());
     rerender({ pending: true });
-    expect(result.current.readiness.status).toBe('resolving');
+    // The settled list's model was written back, so it is now the user's selection.
+    expect(result.current.readiness.status).toBe('ready');
   });
 });
 

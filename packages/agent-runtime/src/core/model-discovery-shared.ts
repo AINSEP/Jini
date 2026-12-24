@@ -136,8 +136,38 @@ export function normalizeReasoningSelection({ agent, model, effort }: { agent: R
   return trimmed;
 }
 export class ProbeTimeout extends Error {}
+/** A probe timeout that can stop counting while its check waits for a turn. Pauses nest. */
+export interface ProbeClock {
+  pause(): void;
+  resume(): void;
+}
+
+function startProbeClock({ timeoutMs, expire }: { timeoutMs: number; expire: () => void }): ProbeClock & { stop(): void } {
+  let remaining = timeoutMs;
+  let pauses = 0;
+  let stopped = false;
+  let since = Date.now();
+  let timer = setTimeout(expire, timeoutMs);
+  return {
+    pause() {
+      if (pauses++ > 0 || stopped) return;
+      clearTimeout(timer);
+      remaining -= Date.now() - since;
+    },
+    resume() {
+      if (--pauses > 0 || stopped) return;
+      since = Date.now();
+      timer = setTimeout(expire, Math.max(0, remaining));
+    },
+    stop() {
+      stopped = true;
+      clearTimeout(timer);
+    },
+  };
+}
+
 /** Cancellation always reaches the effect port. A broken port cannot hold callers indefinitely. */
-export async function withModelProbeTimeout<T>({ work, timeoutMs }: { work: (signal: AbortSignal) => Promise<T>; timeoutMs: number }, { parent }: { parent?: AbortSignal | undefined } = {}): Promise<T> {
+export async function withModelProbeTimeout<T>({ work, timeoutMs }: { work: (signal: AbortSignal) => Promise<T>; timeoutMs: number }, { parent, onClock }: { parent?: AbortSignal | undefined; onClock?: ((clock: ProbeClock) => void) | undefined } = {}): Promise<T> {
   if (parent?.aborted) throw new ProbeTimeout('Probe cancelled');
   const controller = new AbortController();
   let rejectStopped!: (reason: ProbeTimeout) => void;
@@ -145,9 +175,10 @@ export async function withModelProbeTimeout<T>({ work, timeoutMs }: { work: (sig
   // `parent` was not aborted above and nothing has awaited since, so listening is enough.
   const abortListener = () => { controller.abort(); rejectStopped(new ProbeTimeout('Probe cancelled')); };
   parent?.addEventListener('abort', abortListener, { once: true });
-  const timer = setTimeout(() => { controller.abort(); rejectStopped(new ProbeTimeout('Probe timed out')); }, timeoutMs);
+  const clock = startProbeClock({ timeoutMs, expire: () => { controller.abort(); rejectStopped(new ProbeTimeout('Probe timed out')); } });
+  onClock?.(clock);
   try { return await Promise.race([work(controller.signal), stopped]); }
-  finally { clearTimeout(timer); parent?.removeEventListener('abort', abortListener); }
+  finally { clock.stop(); parent?.removeEventListener('abort', abortListener); }
 }
 export class ModelProbeError extends Error {
   constructor(readonly code: ModelCatalogSnapshot['diagnostics'][number]['code']) { super(code); }

@@ -7,6 +7,7 @@ import type {
 } from '@jini-ai/core/contracts/agents';
 import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { attachAcpSession } from './agent-protocol/acp/session.js';
+import { withAgentTurn } from './agent-turns.js';
 import { type AttachAcpSessionOptions } from './agent-protocol/acp/session-types.js';
 import { attachPiRpcSession, type PiRpcSessionOptions } from './agent-protocol/pi-rpc/session.js';
 import {
@@ -46,7 +47,9 @@ function bindDefs({ runtime }: { runtime: NativeAgentRuntime }, { codex }: { cod
     get: ({ id }: { id: string }) => codex && id === 'codex' ? runtime.getAgentDef({ id }, { codex }) : runtime.getAgentDef({ id }),
     bind: ({ def }: { def: RuntimeAgentDef }) => bindRuntimeAgentDef({ def, state }, { codex: codex ?? runtime.codex }),
     capabilities: ({ defId }: { defId: string }) => state.capabilities.get(defId),
-    ensureCapabilities: (required: { def: RuntimeAgentDef; launchPath: string; env: RuntimeEnv }) => ensureAgentCapabilities(required, { state }),
+    // A run is waiting on these, so this agent's probes go ahead of every other agent's.
+    ensureCapabilities: (required: { def: RuntimeAgentDef; launchPath: string; env: RuntimeEnv }) =>
+      withAgentTurn({ agentId: required.def.id, work: () => ensureAgentCapabilities(required, { state }) }),
   };
 }
 

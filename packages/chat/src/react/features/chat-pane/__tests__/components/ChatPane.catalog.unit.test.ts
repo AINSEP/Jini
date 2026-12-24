@@ -3,7 +3,7 @@ import { act, fireEvent, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { renderWithChatSurfaces } from '../../../../__tests__/fake-chat-surfaces.js';
 import { createFakeChatTransport } from '../../../../hooks/testing/fake-transport.js';
-import type { ChatPaneAgent, ChatPaneRuntimeAccess } from '../../types.js';
+import type { ChatPaneAgent, ChatPaneAgentSelection, ChatPaneRuntimeAccess } from '../../types.js';
 import { ChatPane } from '../../components/ChatPane.js';
 
 const ready: ChatPaneAgent = { id: 'claude', name: 'Claude', available: true,
@@ -12,9 +12,11 @@ const ready: ChatPaneAgent = { id: 'claude', name: 'Claude', available: true,
 const pending = { ...ready, discoveryPending: true };
 afterEach(() => { vi.useRealTimers(); });
 
-function mount(runtimeAccess: ChatPaneRuntimeAccess) {
+const saved = { agentId: 'claude', model: 'claude-opus-5-5', reasoning: 'medium' };
+
+function mount(runtimeAccess: ChatPaneRuntimeAccess, selection: ChatPaneAgentSelection = saved) {
   return renderWithChatSurfaces(createElement(ChatPane, { transport: createFakeChatTransport(), runtimeAccess,
-    selection: { agentId: 'claude', model: 'claude-opus-5-5', reasoning: 'medium' },
+    selection,
     initialMessages: [{ id: 'reply', role: 'assistant', content: 'Done', runStatus: 'succeeded' }] }));
 }
 
@@ -44,7 +46,8 @@ it('offers Retry during a slow sweep and keeps refreshing after a failed manual 
   vi.useFakeTimers();
   const listAgents = vi.fn<ChatPaneRuntimeAccess['listAgents']>().mockResolvedValueOnce([pending]).mockResolvedValue([ready]);
   const rescanAgents = vi.fn(async () => { throw new Error('GET /api/agents answered 503'); });
-  mount({ listAgents, rescanAgents, daemonOnline: async () => true });
+  // No saved model: Send waits for the catalog, so Retry is offered during the whole wait.
+  mount({ listAgents, rescanAgents, daemonOnline: async () => true }, { agentId: 'claude', reasoning: 'medium' });
   await act(async () => {});
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Follow up' } });
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Retry' })); });
