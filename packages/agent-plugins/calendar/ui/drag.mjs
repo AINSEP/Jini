@@ -120,7 +120,7 @@ function resizePreview({ root, text, wall }) {
     if (key === shown) return;
     shown = key;
     // The browser scrolls during a drag; scrolling to the box as well would fight the pointer.
-    markPicked(root, span, { text, resize, follow: false });
+    markPicked(root, span, { text, resize });
   }
   const covered = (start, end) =>
     ({ allDay: true, start: start.slice(0, 10), end: shiftDate({ date: wallAt(end, -1).slice(0, 10), days: 1 }) });
@@ -188,7 +188,9 @@ function bindPointerDrag({ root, listen, state, text }, { cardItem, local, apply
   // Keep the card in its original cell until the host confirms the update.
   listen('dragstart', (event) => {
     finish();
-    const handle = event.target.closest('[draggable="true"]');
+    // Selected text is dragged by its text node, which has no closest(); its drag is the browser's own.
+    const handle = event.target.closest?.('[draggable="true"]');
+    if (handle === undefined) return;
     if (!handle || isForm(state.mode)) return event.preventDefault();
     const { resize, host } = handle.dataset;
     const resizing = resize !== undefined;
@@ -374,8 +376,9 @@ function keepColumn(box, cell, resize) {
   for (const key of ['column', 'width', 'columns']) box.style.setProperty(`--jini-calendar-${key}`, card.dataset[key]);
 }
 
-// The part of a timed range that falls in one day's column.
-function drawSlot(cell, span, { text, follow, resize }) {
+// The part of a timed range that falls in one day's column. `edge` is the day and half hour being
+// chosen: only that hour is scrolled to, as the other days' boxes reach to midnight.
+function drawSlot(cell, span, { text, edge, resize }) {
   const column = cell.querySelector('.jini-calendar__timed');
   const within = (wall) => (Date.parse(`${wall}Z`) - Date.parse(cell.dataset.day)) / minuteMs;
   const start = Math.max(0, within(span.start));
@@ -388,16 +391,17 @@ function drawSlot(cell, span, { text, follow, resize }) {
   box.textContent = `${text.clock(span.start)} – ${text.clock(span.end)}`;
   keepColumn(box, cell, resize);
   column.append(box);
-  if (follow) box.scrollIntoView?.({ block: 'nearest' });
+  if (edge?.day !== cell.dataset.day) return;
+  column.querySelector(`[data-hour="${Math.floor(edge.minute / 60)}"]`).scrollIntoView?.({ block: 'nearest' });
 }
 
 // Show the range being chosen, or nothing.
-function markPicked(root, span, { text, resize, follow = true } = {}) {
+function markPicked(root, span, { text, resize, edge } = {}) {
   for (const box of root.querySelectorAll('.jini-calendar__draft')) box.remove();
   for (const cell of root.querySelectorAll('.jini-calendar__day')) {
     delete cell.dataset.picked;
     if (!span) continue;
-    if (!span.allDay) drawSlot(cell, span, { text, follow, resize });
+    if (!span.allDay) drawSlot(cell, span, { text, edge, resize });
     else if (cell.dataset.day >= span.start && cell.dataset.day < span.end) cell.dataset.picked = '';
   }
 }
@@ -473,7 +477,7 @@ function bindPick({ root, listen, state, render, text }) {
     // The button was let go outside the calendar.
     if (!event.buttons) return clear();
     const spot = spotAt(event);
-    if (alike(anchor, spot)) markPicked(root, pickedSpan(anchor, spot), { text });
+    if (alike(anchor, spot)) markPicked(root, pickedSpan(anchor, spot), { text, edge: spot });
   });
   listen('pointercancel', clear);
   listen('pointerup', (event) => {
@@ -508,7 +512,7 @@ function bindPick({ root, listen, state, render, text }) {
     event.preventDefault();
     cursor = { element, ...next };
     const span = pickedSpan(next.from, next.to);
-    markPicked(root, span, { text });
+    markPicked(root, span, { text, edge: next.to });
     announce(span);
   }
 

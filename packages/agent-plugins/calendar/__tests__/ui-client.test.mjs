@@ -1166,3 +1166,33 @@ test('Alt+Left stays on the page while a keyboard move is saved, and on a card b
   action('new').click();
   assert.equal(historyKey(window, action('select')), false);
 });
+
+test('choosing hours into the next day scrolls only to the hour being chosen', async (t) => {
+  const { find, window } = await mount(t);
+  withHourHeights(window);
+  const scrolled = [];
+  window.Element.prototype.scrollIntoView = function () {
+    scrolled.push([this.closest('[data-day]').dataset.day, this.dataset.hour]);
+  };
+  const column = (day) => find(`[data-day="${day}"] .jini-calendar__timed`);
+  const at = (target, type, hour) => target.dispatchEvent(new window.MouseEvent(type,
+    { bubbles: true, cancelable: true, button: 0, buttons: 1, clientY: hour * 48 }));
+  at(column('2026-03-03'), 'pointerdown', 12);
+  at(column('2026-03-04'), 'pointermove', 13);
+  assert.deepEqual(scrolled, [['2026-03-04', '13']]);
+  at(column('2026-03-04'), 'pointercancel', 13);
+  scrolled.length = 0;
+  column('2026-03-02').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+  assert.deepEqual(scrolled, [['2026-03-02', '9']]);
+});
+
+test('dragging selected text of the panel is left to the browser', async (t) => {
+  const { action, find, window } = await mount(t);
+  const errors = [];
+  window.addEventListener('error', (event) => errors.push(event.message));
+  action('select').click();
+  const text = find('.jini-calendar__panel h3').firstChild;
+  const drag = new window.Event('dragstart', { bubbles: true, cancelable: true });
+  assert.equal(text.dispatchEvent(drag), true);
+  assert.deepEqual(errors, []);
+});
