@@ -323,6 +323,25 @@ test("StrictMode moves the kept header once per rebuild, so a half-typed rename 
   expect(saved).not.toHaveBeenCalled();
 });
 
+test("a scrolled list in the kept header keeps its position when the pane is rebuilt", () => {
+  const { result } = renderHook(() => useAssistantDockState(input));
+  const dock = { ...result.current, ChatPaneView: ({ header }: ComponentProps<typeof result.current.ChatPaneView>) => <section>{header}</section> };
+  const PaneView = bindDockChatPane({ ...paneInput, kit: { ...paneInput.kit, DockCleanupHeader: () => <ul aria-label="Saved chats"><li>one</li></ul> } });
+  const view = render(<PaneView dock={dock} />);
+  const list = screen.getByRole("list", { name: "Saved chats" });
+  list.scrollTop = 428;
+  const host = list.closest("section")!.firstElementChild!.firstElementChild!;
+  // jsdom keeps scroll across a move; a browser resets it.
+  const append = Node.prototype.appendChild;
+  const appendChild = vi.spyOn(Node.prototype, "appendChild").mockImplementation(function <T extends Node>(this: Node, node: T): T {
+    if (node === (host as Node)) list.scrollTop = 0;
+    return append.call(this, node) as T;
+  });
+  view.rerender(<PaneView dock={{ ...dock, chats: { ...dock.chats, activeId: "saved", paneKey: "saved" } }} />);
+  appendChild.mockRestore();
+  expect(list.scrollTop).toBe(428);
+});
+
 test("execution binding forwards persisted mode changes with host failure copy and override ports and hooks", () => {
   const initialConfig = input.hooks.useExecutionConfig({}).executionConfig;
   const next = { ...initialConfig, mode: "local-cli" as const };

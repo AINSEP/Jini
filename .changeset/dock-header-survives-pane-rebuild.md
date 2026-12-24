@@ -10,3 +10,5 @@ pane hooks, so links to other websites in the header still open in a new tab.
 
 A header button that gets focus back from the dock no longer opens its tooltip over the conversation
 after a mouse click. Keyboard focus still opens it.
+
+A scrolled chat list stays where it was when the load finishes.

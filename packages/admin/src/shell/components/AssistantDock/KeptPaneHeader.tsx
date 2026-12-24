@@ -8,6 +8,15 @@
 import { useState, type MouseEventHandler, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
+/** Moving an element resets its scroll. Call while still in the page; the result puts the positions back. */
+function rememberScroll(root: Element) {
+  const kept = [...root.querySelectorAll("*")].filter((element) => element.scrollTop !== 0 || element.scrollLeft !== 0)
+    .map((element) => ({ element, top: element.scrollTop, left: element.scrollLeft }));
+  return () => {
+    for (const { element, top, left } of kept) Object.assign(element, { scrollTop: top, scrollLeft: left });
+  };
+}
+
 /** The element the header renders into, and the ref that moves it under the mounted pane. */
 export function useKeptHeaderElement(_required = {}, _optional = {}) {
   const [kept] = useState(() => {
@@ -15,18 +24,23 @@ export function useKeptHeaderElement(_required = {}, _optional = {}) {
     // Neither wrapper makes a box: the header stays a direct layout item of the pane.
     host.style.display = "contents";
     let focused: HTMLElement | null = null;
+    let restoreScroll = () => {};
     const adopt = (slot: HTMLElement | null) => {
       if (!slot) {
         // The old pane is still in the document here; once it goes, focus falls to the body.
         const active = document.activeElement;
         focused = active instanceof HTMLElement && host.contains(active) ? active : null;
+        restoreScroll = rememberScroll(host);
         return;
       }
       // StrictMode runs this ref twice. Appending again moves a focused field, which blurs it, and the
       // title editor saves on blur.
       if (host.parentNode !== slot) slot.appendChild(host);
       if (document.activeElement === document.body) focused?.focus();
+      // After the focus restore, which may scroll to the focused row.
+      restoreScroll();
       focused = null;
+      restoreScroll = () => {};
     };
     return { host, adopt };
   });
