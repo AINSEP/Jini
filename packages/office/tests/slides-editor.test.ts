@@ -726,6 +726,27 @@ it('opens the export menu towards the side that has room', async () => {
   } finally { measure.mockRestore(); }
 });
 
+it('keeps the export menu inside a box that cuts off the editor', async () => {
+  const measure = vi.spyOn(window.Element.prototype, 'getBoundingClientRect');
+  measure.mockImplementation(function rect(this: Element) {
+    return (this.getAttribute('role') === 'menu' ? { left: 180, right: 340 } : { left: 12, right: 368 }) as DOMRect;
+  });
+  host.style.overflowX = 'hidden';
+  Object.defineProperty(host, 'clientWidth', { value: 300, configurable: true });
+  try {
+    await render(editor(fakeHost()));
+    await press(button('Export'));
+    const list = host.querySelector<HTMLElement>('[role="menu"]')!;
+    expect(list.hasAttribute('data-align-start')).toBe(true);
+    // The box ends at 312 and the stubbed list at 340.
+    expect(list.style.translate).toBe('-28px');
+  } finally {
+    measure.mockRestore();
+    host.style.overflowX = '';
+    delete (host as { clientWidth?: number }).clientWidth;
+  }
+});
+
 it('opens a deck from the list when the address already names it', async () => {
   const fake = fakeHost();
   const { decks } = fake.bridge;
