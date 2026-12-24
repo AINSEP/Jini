@@ -9,7 +9,8 @@ export function paneSelectionFor({ agents, requested, agentsLoading }: {
   agents: readonly ChatPaneAgent[]; requested: ChatPaneAgentSelection; agentsLoading: boolean | undefined;
 }): ChatPaneAgentSelection {
   const agent = agents.find((row) => row.id === requested.agentId && isSelectableAgent(row));
-  // A partial inventory is not proof the requested agent is gone: a fallback would overwrite the saved choice.
+  // A partial inventory is not proof the requested agent is gone: keep the request until the
+  // list settles, or the fallback would overwrite the user's saved choice.
   const awaited = !agent && Boolean(agentsLoading && requested.agentId && agents.length);
   const kept = awaited || (agent && sendsBeforeCatalog({ agent, selection: requested, requestedModel: requested.model }));
   return kept ? requested : resolveChatPaneSelection({ agents, requested });

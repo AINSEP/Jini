@@ -1,5 +1,5 @@
-/** One cold catalog probe per host. Queued callers keep cancellation responsive, and an agent holding
- * its turn (see `agent-turns`) never waits for the place. */
+/** One cold catalog probe per host; queued callers keep cancellation responsive.
+ * An agent holding its turn (see `agent-turns`) never waits for the place. */
 import { timeStartupWork, type StartupTrace } from '@jini-ai/core/contracts/runtime/startup-timing';
 import { activeAgentId, agentHoldsTurn, agentMayStart, nextAgentTurn, noteAgentStarted, whenAgentTurnsChange } from './agent-turns.js';
 import { ProbeTimeout } from './core/model-discovery-shared.js';

@@ -14,11 +14,11 @@ function startProbe<T>({ work, signal }: { work: () => Promise<T>; signal?: Abor
   });
 }
 
-/** All metadata process adapters share one process-wide slot. A held agent turn goes first (see
- * `agent-turns`); otherwise version checks precede queued metadata, so expensive discovery cannot delay
- * cheap availability checks. A chat run's own process never uses this queue; the checks made before
- * launching it do, ahead of the rest. A slot is held until the child adapter settles, including
- * cancellation. Time spent queued does not count against probe timeouts.
+/** All metadata process adapters share one process-wide slot. Version checks precede queued
+ * metadata, so expensive discovery cannot delay cheap availability checks. A held agent turn goes
+ * ahead of both (see `agent-turns`). A chat run's own process never uses this queue; the checks made
+ * before launching it do. A slot is held until the child adapter settles, including cancellation.
+ * Time spent queued does not count against probe timeouts.
  * @complexity O(q) queued selection, bounded by the runtime registry's probe count. */
 export function createProbeScheduler(_input: Record<string, never>, _options: Record<string, never> = {}) {
   const queue: QueuedProbe[] = [];

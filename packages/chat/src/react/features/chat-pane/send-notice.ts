@@ -37,7 +37,8 @@ function sendBlockerMessage({ blocker, catalogStalled }: { blocker: UseChatPaneR
   return blocker === 'model-resolving' && catalogStalled ? CATALOG_STALLED_MESSAGE : describeChatPaneSendBlocker(blocker);
 }
 
-/** Why Send is blocked (streaming is not a block), and the notice to show above the composer. */
+/** Why Send is blocked (streaming is not a block), and whether that reason also shows as a notice.
+ * The notice can also be there with Send working: a stalled list behind a saved model. */
 export function resolveSendBlockerNotice(input: SendNoticeInput, _optional = {}): SendNotice {
   const { pane, unavailable, catalogStalled, t } = input;
   const message = sendBlockerMessage({ blocker: pane.sendBlocker, catalogStalled });

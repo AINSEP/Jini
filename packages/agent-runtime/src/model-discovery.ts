@@ -187,10 +187,12 @@ async function readDiskCatalog(env: DiscoveryEnv, { context, deps, signal, finge
 
 /** A fresh host process may still have a CLI-owned disk catalog. Use its observed rows
  * immediately; keep stale provenance and refresh without holding the first user prompt.
- * Returns undefined when the caller must start the refresh itself. */
+ * Returns a concurrent caller's answer when one started refreshing during the read, or finished
+ * during it, and undefined when the caller must start the refresh itself. */
 async function primeFromDisk(env: DiscoveryEnv, scope: Scope) {
   const disk = await timeStartupWork({ name: 'model.disk-cache', trace: scope.trace, work: () => readDiskCatalog(env, scope) });
-  // Another caller may have started, or finished, a refresh while disk metadata was read.
+  // Another caller may have started the refresh while disk metadata was read.
+  // It may also have finished it.
   const current = scope.deps.cache.get(scope.key);
   const now = scope.deps.clock.now();
   const settled = current && !current.pending ? lastGoodSnapshot(current, now) : undefined;
