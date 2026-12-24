@@ -88,6 +88,20 @@ describe("collectLogSource / collectLogSources", () => {
     expect(parsed.note).toBe("ok");
   });
 
+  it("masks values under compound password labels in another program's log", async () => {
+    const lines = 'DB_PASSWORD=made-up-one\nclientSecret: "made-up-two"';
+    const files = [
+      { name: "other.log", absolutePath: join(tempDir, "other.log"), kind: "text" as const, content: lines },
+      { name: "other.json", absolutePath: join(tempDir, "other.json"), kind: "json" as const, content: JSON.stringify({ note: lines, port: 8080 }) },
+    ];
+    for (const file of files) await writeFile(file.absolutePath, file.content, "utf8");
+
+    const collected = await collectLogSources({ sources: files, filesystem: ports.filesystem });
+
+    for (const entry of collected) expect(entry.content).not.toContain("made-up");
+    expect(collected[1]?.content).toContain("8080");
+  });
+
   it("returns a null-content entry with the error message when the file cannot be read", async () => {
     const collected = await collectLogSource({ source: {
       name: "missing.log",

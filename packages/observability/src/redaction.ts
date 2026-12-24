@@ -1,5 +1,6 @@
 import { SECRET_SHAPE_PATTERNS, type SecretRedactionPattern } from "@jini-ai/core";
 import { pathContains } from "@jini-ai/core/primitives";
+import { redactSecrets, redactValue } from "@jini-ai/core/redaction";
 import { posix, win32 } from "node:path";
 
 const SENSITIVE_KEY_RE = /token|password|secret|key|dsn|authorization|cookie/i;
@@ -97,6 +98,30 @@ export function redactJsonText({ text }: { text: string }, opts: RedactionOption
     return redactText({ text }, opts);
   }
   return JSON.stringify(redactJsonValue({ value: parsed }, opts), null, 2);
+}
+
+/*
+ * What goes into a support bundle. The core masking function runs first, so it reads each value as
+ * written; this module's rules run after it for the named user's folders.
+ */
+export function redactBundleText({ text }: { text: string }, opts: RedactionOptions = {}): string {
+  return redactText({ text: redactSecrets({ input: text }, { extraPatterns: opts.extraPatterns ?? [] }) }, opts);
+}
+
+/** Field names count as labels, so a value under `password` is masked whatever its shape. */
+export function redactBundleValue({ value }: { value: unknown }, opts: RedactionOptions = {}): unknown {
+  return redactJsonValue({ value: redactValue({ value }, { extraPatterns: opts.extraPatterns ?? [] }) }, opts);
+}
+
+/** {@link redactJsonText} for a bundle file. */
+export function redactBundleJsonText({ text }: { text: string }, opts: RedactionOptions = {}): string {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return redactBundleText({ text }, opts);
+  }
+  return JSON.stringify(redactBundleValue({ value: parsed }, opts), null, 2);
 }
 
 // Delimited stack/quoted paths may contain spaces. Other paths end at whitespace or punctuation.

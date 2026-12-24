@@ -1,6 +1,6 @@
 import type { DiagnosticsPorts } from "./ports.js";
 
-import { redactJsonValue, type RedactionOptions } from "../redaction.js";
+import { redactBundleValue, type RedactionOptions } from "../redaction.js";
 import { buildManifest, buildMachineInfo, type DiagnosticsContext, type DiagnosticsManifest, type MachineInfo } from "./manifest.js";
 import { collectLogSources, findMacOSCrashReports, type CollectedFile, type CrashReportLookup, type CrashReportOptions, type LogSource } from "./sources.js";
 
@@ -61,11 +61,11 @@ export async function buildDiagnosticsZip(
   }
   zip.file({
     name: "summary/manifest.json",
-    content: JSON.stringify(redactJsonValue({ value: manifest }, redaction), null, 2),
+    content: JSON.stringify(redactBundleValue({ value: manifest }, redaction), null, 2),
   });
   zip.file({
     name: "summary/machine-info.json",
-    content: JSON.stringify(redactJsonValue({ value: machineInfo }, redaction), null, 2),
+    content: JSON.stringify(redactBundleValue({ value: machineInfo }, redaction), null, 2),
   });
 
   const buffer = await zip.generate({});
