@@ -11,6 +11,7 @@ import { openTestTraceDatabase } from './trace-database.js';
 const tags = { app: 'test', scenario: 'evidence', commit: 'one' };
 const traceId = 'linked';
 const secret = 'TOPAZ';
+const secrets = [secret, 'execution', 'invalid_envelope'] as const;
 const json: ReadonlySet<string> = new Set(['attributes', 'details', 'tags']);
 
 const fixtures = [
@@ -31,6 +32,29 @@ const fixtures = [
     line: 1, synthetic: 0, occurred_at: 1 }, text: ['origin', 'type', 'code', 'file', 'function_name'] },
 ] as const;
 
+function recordLaterEvidence(store: ReturnType<typeof createSqliteTraceStore>) {
+  const payload = { text: secret, chars: secret.length };
+  store.recordSpan({ spanId: 'later-span', traceId, parentSpanId: null, kind: secret, name: secret,
+    attributes: { category: secret }, startedAt: 3 });
+  store.finishSpan({ spanId: 'later-span', name: secret, outcome: secret, failed: true, endedAt: 4,
+    errorType: secret, errorMessage: secret, attributes: { category: secret } });
+  store.recordAiTrace({ event: { kind: 'run_started', traceId, runId: 'run', agentId: secret, at: 3,
+    provider: secret, model: secret, sessionId: null, input: payload, tags: [secret] } });
+  store.recordAiTrace({ event: { kind: 'model_turn', traceId, turnId: 'later-turn', index: 1, startedAt: 3, endedAt: 4,
+    model: secret, input: payload, output: payload, reasoning: payload, usage: null, costUsd: null, costSource: null,
+    ttftMs: null, stopReason: secret, error: secret, errorCode: secret } });
+  store.recordAiTrace({ event: { kind: 'tool_call', traceId, toolCallId: 'later-tool', turnId: 'later-turn',
+    name: secret, input: payload, output: payload, isError: true, errorClass: 'execution', failureStage: 'invalid_envelope',
+    errorText: secret, startedAt: 3, endedAt: 4, bridgeToolUseId: secret, delegatedToolUseId: secret } });
+  store.recordAiTrace({ event: { kind: 'run_finished', traceId, at: 4, outcome: 'failed', error: { message: secret, code: secret },
+    totals: { turns: 1, toolCalls: 1, toolErrors: 1, inputTokens: null, outputTokens: null, costUsd: null } } });
+  store.signals.record({ kind: 'job_run', traceId, jobId: 'later-job', name: secret, queue: secret, attempt: 1,
+    state: 'failed', maxAttempts: null, at: 4, enqueuedAt: 2, startedAt: 3, endedAt: 4, errorCode: secret });
+  store.signals.record({ kind: 'ai_run_retry', traceId, runId: 'run', attempt: 2, at: 3, errorCode: secret, delayMs: null });
+  store.recordError({ errorId: 'later-error', traceId, operation: secret, label: secret, code: secret, message: secret, stack: secret,
+    attributes: { category: secret }, details: secret, thrown: Object.assign(new Error(secret), { code: secret }), occurredAt: 4 });
+}
+
 it('masks each stored linked evidence column and regroups the masked error facts', async () => {
   using trace = openTestTraceDatabase();
   const store = createSqliteTraceStore({ open: () => trace.db, path: ':memory:', tags });
@@ -48,7 +72,7 @@ it('masks each stored linked evidence column and regroups the masked error facts
       await trace.db.run({ sql: `INSERT INTO ${table} (${columns.map(field => '"' + field + '"').join(',')})
         VALUES (${columns.map(() => '?').join(',')})`, params: Object.values(row) });
     }
-    store.recordError({ errorId: 'incident', traceId, operation: 'record', occurredAt: 2, message: secret, exactSecrets: [secret] });
+    store.recordError({ errorId: 'incident', traceId, operation: 'record', occurredAt: 2, message: secret, exactSecrets: secrets });
     await store.flush({});
     for (const { table, text } of fixtures) {
       const rows = await trace.db.query({ sql: `SELECT ${text.join(',')} FROM ${table}` });
@@ -57,12 +81,14 @@ it('masks each stored linked evidence column and regroups the masked error facts
     }
     expect(await trace.db.query({ sql: 'SELECT group_id FROM error_facts' })).not.toEqual([{ group_id: 'old-group' }]);
 
-    store.recordAiTrace({ event: { kind: 'run_started', traceId, runId: 'run', agentId: secret, at: 3,
-      provider: secret, model: secret, sessionId: null, input: { text: secret, chars: secret.length }, tags: [secret] } });
-    store.signals.record({ kind: 'ai_run_retry', traceId, runId: 'run', attempt: 2, at: 3, errorCode: secret, delayMs: null });
+    recordLaterEvidence(store);
     await store.flush({});
-    expect(JSON.stringify(await trace.db.query({ sql: 'SELECT agent_id, provider, model, input_text, tags FROM runs' }))).not.toContain(secret);
-    expect(JSON.stringify(await trace.db.query({ sql: 'SELECT error_code FROM run_retries' }))).not.toContain(secret);
+    for (const { table, text } of fixtures) {
+      const rows = await trace.db.query({ sql: `SELECT ${text.join(',')} FROM ${table}` });
+      expect(rows.length, table).toBeGreaterThanOrEqual(table === 'runs' ? 1 : 2);
+      const evidence = JSON.stringify(rows);
+      for (const value of secrets) expect(evidence, table).not.toContain(value);
+    }
   } finally {
     await store.close({});
   }
