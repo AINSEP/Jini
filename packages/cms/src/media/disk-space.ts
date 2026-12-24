@@ -1,6 +1,5 @@
+import { isStorageFullError } from "@jini-ai/core/primitives/errors";
 import { MediaDiskSpaceError } from "./types.js";
-
-const DISK_FULL: ReadonlySet<unknown> = new Set<unknown>(["ENOSPC", "EDQUOT"]);
 
 /**
  * Runs one blob write, turning a full disk or quota into {@link MediaDiskSpaceError}. `freeBytes` is
@@ -14,7 +13,7 @@ export async function reportingDiskFull<T>(
   try {
     return await work();
   } catch (error) {
-    if (!DISK_FULL.has((error as NodeJS.ErrnoException | null)?.code)) throw error;
+    if (error instanceof MediaDiskSpaceError || !isStorageFullError({ error })) throw error;
     throw new MediaDiskSpaceError({ neededBytes }, { cause: error, freeBytes: await freeBytes?.().catch(() => undefined) });
   }
 }

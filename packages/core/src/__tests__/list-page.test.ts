@@ -172,6 +172,16 @@ describe('pages cut by output size', () => {
     expect(page.nextCursor).toBe(encodeListCursor({ position: positionOf(rows[0]!) }));
   });
 
+  it('uses the supplied output size while preserving the row limit and cursor', () => {
+    const input = { rows, cursor: null, positionOf, shape: ['string', 'string'] as const };
+    const measureRow = (item: typeof rows[number]) => item.id.length;
+    const first = pageFromArray({ ...input, limit: 1 }, { maxBytes: 20, measureRow });
+    expect(first.items).toEqual([rows[0]]);
+    const second = pageFromArray({ ...input, cursor: first.nextCursor, limit: 10 }, { maxBytes: 0, measureRow });
+    expect(second.items).toEqual([rows[1]]);
+    expect(second.nextCursor).toBe(encodeListCursor({ position: positionOf(rows[1]!) }));
+  });
+
   it('counts UTF-8 bytes, not characters', () => {
     const wide = [{ id: 'éé', createdAt: 'a' }, { id: 'éé', createdAt: 'b' }];
     const characters = JSON.stringify(wide[0]).length * 2;

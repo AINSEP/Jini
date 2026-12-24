@@ -70,6 +70,13 @@ describe('delegated tool route: ToolExecutionResult status mapping', () => {
     expect(response).toEqual({ ok: false, error: { code: 'BAD_REQUEST', message: 'themeId "zz" does not exist' } });
   });
 
+  it('failed + validation keeps a version conflict a conflict when record ids come with it', async () => {
+    const { response } = await callRoute({ executionId: 'x', status: 'failed', errorKind: 'validation',
+      error: 'VERSION_CONFLICT: The record changed.', recordIds: ['rec-1'] });
+    expect(response).toMatchObject({ ok: false, error: { code: 'CONFLICT', message: 'The record changed.',
+      details: { kind: 'conflict', recordIds: ['rec-1'] } } });
+  });
+
   it('failed + validation without an error answers BAD_REQUEST with the fallback message', async () => {
     const { response, onInternalError } = await callRoute({ executionId: 'x', status: 'failed', errorKind: 'validation' });
     expect(response).toEqual({ ok: false, error: { code: 'BAD_REQUEST', message: 'invalid tool input' } });

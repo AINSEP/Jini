@@ -44,3 +44,14 @@ export function prepareRoutineErase({ db, scope }: { db: SqliteDb; scope: string
   });
   return (required) => erase.immediate(required);
 }
+
+/** Use a scoped query so erasure inventories never expose live schedules or other scopes. */
+export function prepareListDeletedRoutines({ db, scope }: { db: SqliteDb; scope: string }) {
+  const query = db.prepare<[string], {
+    id: string; name: string; prompt: string; job: string | null; delivery: string | null; deletedAt: number;
+  }>(`SELECT id,name,prompt,job_json AS job,delivery_json AS delivery,deleted_at AS deletedAt
+    FROM jini_routines WHERE scope=? AND deleted_at IS NOT NULL ORDER BY deleted_at,id`);
+  return () => query.all(scope).map(({ job, delivery, ...row }) => ({
+    ...row, job: job === null ? null : JSON.parse(job), delivery: delivery === null ? null : JSON.parse(delivery),
+  }));
+}

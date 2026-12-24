@@ -12,6 +12,7 @@ export const toolMetadata = {
     summary: 'This changes the service that handles comments on this site.',
     search: { keywords: 'comments provider select switch replace enable disable built-in service', queries: [
       'Switch my comments provider.',
+      'Set up spam checking for comments.',
       'Turn off public comments by disabling the provider.',
       'Enable built-in comments for my website.',
     ] }, approval: { class: 'escalation', confirmation: 'plan' } },

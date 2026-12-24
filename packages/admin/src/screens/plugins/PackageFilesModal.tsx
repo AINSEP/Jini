@@ -362,16 +362,20 @@ export function PackageFilesModal({
       // The shell's close button, backdrop and Escape all arrive here.
       onClose={() => unsavedChanges ? setConfirmingClose(true) : onClose()}
     />
-    <ConfirmDialog
-      open={confirmingClose}
-      agentHandle={`${handlePrefix}-discard`}
-      title={t("Discard unsaved changes?")}
-      body={<p>{t("Your changes to this note have not been saved.")}</p>}
-      confirmLabel={t("Discard changes")}
-      cancelLabel={t("Keep editing")}
-      tone="danger"
-      onConfirm={() => { setConfirmingClose(false); onClose(); }}
-      onCancel={() => setConfirmingClose(false)}
-    />
+    {/* Mounted only while asking: a viewer with nothing to lose needs no dialog hooks from its host.
+        The native dialog hook returns focus when it unmounts. */}
+    {confirmingClose ? (
+      <ConfirmDialog
+        open
+        agentHandle={`${handlePrefix}-discard`}
+        title={t("Discard unsaved changes?")}
+        body={<p>{t("Your changes to this note have not been saved.")}</p>}
+        confirmLabel={t("Discard changes")}
+        cancelLabel={t("Keep editing")}
+        tone="danger"
+        onConfirm={() => { setConfirmingClose(false); onClose(); }}
+        onCancel={() => setConfirmingClose(false)}
+      />
+    ) : null}
   </>);
 }

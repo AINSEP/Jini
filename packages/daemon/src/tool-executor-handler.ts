@@ -129,7 +129,7 @@ function nestedCallError(
     return withNestedFailureEvidence(new ReportedToolError({ errorId }, result.error === undefined ? {} : { message: result.error }));
   }
   const message = messageFor(failure);
-  return withNestedFailureEvidence(result.errorKind === 'validation' ? new ToolInputError({ message }) : new Error(message));
+  return withNestedFailureEvidence(result.errorKind === 'validation' ? new ToolInputError({ message, ...(result.recordIds ? { recordIds: result.recordIds } : {}) }) : new Error(message));
 }
 
 export function createExecutionNestedInvoker(
