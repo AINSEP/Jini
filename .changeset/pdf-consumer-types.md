@@ -2,4 +2,4 @@
 "@jini-ai/agent-plugins": patch
 ---
 
-Install the package that provides the published PDF page's TypeScript types so consumers can resolve them.
+`@jini-ai/office` is an optional peer: install it to type-check against the published PDF page's declarations. The built pages do not need it at run time.

@@ -35,6 +35,12 @@ test('runtime metadata and export targets agree for every code entry', async () 
   }
 });
 
+test('the Office package is only needed for types, so it is not installed for every user', async () => {
+  const pkg = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8'));
+  expect(pkg.dependencies).not.toHaveProperty('@jini-ai/office');
+  expect(pkg.peerDependenciesMeta['@jini-ai/office']).toEqual({ optional: true });
+});
+
 test('barrels expose callable facades without leaking internal composition factories', () => {
   expect(typeof root.validatePluginManifest).toBe('function');
   expect(typeof bindAgentPluginMemoryHost).toBe('function');
