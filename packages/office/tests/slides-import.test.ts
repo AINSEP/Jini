@@ -66,3 +66,19 @@ it('counts slides hidden in the file, which the deck shows', () => {
   expect(slides).toHaveLength(2);
   expect(omitted.hiddenSlides).toBe(1);
 });
+
+it('counts tables that become plain paragraphs', () => {
+  const source = fixture();
+  const slide = source.slides[0]!;
+  const { omitted } = convertPresentation({ ...source, slides: [{ ...slide, shapes: [{ kind: 'table', text: ['Cell'] }] }] });
+  expect(omitted.tables).toBe(1);
+});
+
+it('names a damaged or foreign file in plain words, not the archive reader words', async () => {
+  const store = createDeckStore({ storage: createMemoryDeckPersistence(), newId: randomUUID, changed: vi.fn(),
+    sanitizer: { sanitizeSlide, sanitizeStyle } });
+  const read = vi.fn().mockRejectedValue(new Error('The Office ZIP end of central directory is incomplete.'));
+  await expect(importPresentation({ name: 'Cut.pptx', bytes: new Uint8Array(), store, context: {},
+    port: { open: vi.fn(), read, savePictures: vi.fn() } })).rejects.toMatchObject({
+    code: 'bad-format', message: 'This is not a PowerPoint file, or the file is damaged.' });
+});

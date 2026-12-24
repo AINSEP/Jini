@@ -30,8 +30,13 @@ export interface PresentationSource {
   images: readonly Picture[];
 }
 
-/** `hiddenSlides` counts slides hidden in the source that the deck shows, since decks have no hidden slides. */
-export interface DeckImportCounts { charts: number; drawings: number; pictures: number; hiddenSlides?: number | undefined }
+/**
+ * `hiddenSlides` counts slides hidden in the source that the deck shows, since decks have no hidden slides.
+ * `tables` counts tables that became plain paragraphs.
+ */
+export interface DeckImportCounts {
+  charts: number; drawings: number; pictures: number; hiddenSlides?: number | undefined; tables?: number | undefined;
+}
 export type DeckImportResult = { id: string; slug?: string; title: string; omitted: DeckImportCounts };
 
 export interface DeckImportPort<Context> {
@@ -144,6 +149,7 @@ function shapePicture(scene: Scene, shape: Shape) {
 function renderShape(scene: Scene, shape: Shape, order: number) {
   if (shape.kind === 'chart') { scene.omitted.charts++; return ''; }
   if (shape.kind === 'graphic') { scene.omitted.drawings++; return ''; }
+  if (shape.kind === 'table') scene.omitted.tables = (scene.omitted.tables ?? 0) + 1;
   const img = shapePicture(scene, shape);
   const fill = background(shape.fill);
   const text = shape.text.map((text, index) => paragraph({ text, align: shape.align, index })).join('');
@@ -212,12 +218,20 @@ function deckInput(name: string, slides: SlideContent[]) {
   return parsed.data;
 }
 
+/** The archive reader speaks of ZIP parts, which means nothing to someone who chose a presentation. */
+function readFailure(error: unknown): never {
+  if (error instanceof Error && error.message.startsWith('The Office ZIP ')) {
+    throw new OfficeError('bad-format', 'This is not a PowerPoint file, or the file is damaged.', { cause: error });
+  }
+  throw error;
+}
+
 export async function importPresentation<Context>(
   { name, bytes, port, store, context, signal }: {
     name: string; bytes: Uint8Array; port: DeckImportPort<Context>; store: DeckStore; context: Context; signal?: AbortSignal | undefined;
   },
 ): Promise<DeckImportResult> {
-  const source = await port.read({ bytes }, { signal });
+  const source = await port.read({ bytes }, { signal }).catch(readFailure);
   const planned = convertPresentation(source);
   const input = deckInput(name, planned.slides);
   // Both the count and the full content are checked before the host saves any assets.

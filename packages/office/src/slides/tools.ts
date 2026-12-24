@@ -271,10 +271,10 @@ function registerDeckImport({ registry, store, deckImport }: Ports & { registry:
   const count = z.number().int().nonnegative();
   registry.register(command({
     id: 'deck.import',
-    description: 'Import a PowerPoint file as a new editable slide deck. Pass a source reference granted by the host. Returns the saved deck address and the counts of charts, drawings, and pictures left out. hiddenSlides counts slides hidden in the file that the deck shows.',
+    description: 'Import a PowerPoint file as a new editable slide deck. Pass a source reference granted by the host. Returns the saved deck address and the counts of charts, drawings, and pictures left out. hiddenSlides counts slides hidden in the file that the deck shows. tables counts tables imported as plain paragraphs.',
     input: z.strictObject({ source: z.string().trim().min(1).max(512) }),
     output: z.strictObject({ id: z.uuid(), slug: z.string().optional(), title: z.string(),
-      omitted: z.strictObject({ charts: count, drawings: count, pictures: count, hiddenSlides: count.optional() }) }),
+      omitted: z.strictObject({ charts: count, drawings: count, pictures: count, hiddenSlides: count.optional(), tables: count.optional() }) }),
     risk: 'local-reversible',
     apply: async ({ source }, caller) => {
       const file = await deckImport.open(source, caller);

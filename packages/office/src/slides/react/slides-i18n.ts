@@ -81,6 +81,7 @@ export const slidesEs = {
   'Imported decks: {count}. Omitted charts: {charts}, drawings: {drawings}, pictures: {pictures}.': 'Presentaciones importadas: {count}. Gráficos omitidos: {charts}, dibujos: {drawings}, imágenes: {pictures}.',
   'Could not open: {files}': 'No se pudieron abrir: {files}',
   'Hidden slides imported as visible: {count}.': 'Diapositivas ocultas importadas como visibles: {count}.',
+  'Tables imported as plain text: {count}.': 'Tablas importadas como texto sin formato: {count}.',
   'This is not a PowerPoint (.pptx or .potx) file.': 'Este no es un archivo de PowerPoint (.pptx o .potx).',
   'The presentation could not be imported.': 'No se pudo importar la presentación.',
   'Could not import this file.': 'No se pudo importar este archivo.',
