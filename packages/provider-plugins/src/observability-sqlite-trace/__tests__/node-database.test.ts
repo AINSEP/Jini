@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { expect, it, vi } from 'vitest';
 import * as traceLoader from '../load.js';
 import { createLaunchRecorder } from '../launch.js';
-import { enableTraceWal } from '../node-database.js';
+import { adaptTraceDriver, enableTraceWal } from '../node-database.js';
 import { migrate } from '../schema.js';
 import { createSqliteObservabilityProvider, createSqliteTraceProvider } from '../index.js';
 
@@ -20,6 +20,20 @@ it('keeps the WAL setup failure when closing also fails', async () => {
   expect(close).toHaveBeenCalledTimes(1);
 });
 
+it('prepares a write once, keeps a bounded number and lets them go on close', () => {
+  const prepare = vi.fn(() => ({ run: () => ({ changes: 1 }), all: () => [] }));
+  const db = adaptTraceDriver({ exec: () => {}, prepare, inTransaction: () => false, close: () => {} });
+  db.run({ sql: 'first' });
+  db.run({ sql: 'first' });
+  expect(prepare).toHaveBeenCalledTimes(1);
+  for (let i = 0; i < 128; i++) db.run({ sql: `other ${i}` });
+  db.run({ sql: 'first' });
+  expect(prepare).toHaveBeenCalledTimes(130);
+  db.close();
+  db.run({ sql: 'other 127' });
+  expect(prepare).toHaveBeenCalledTimes(131);
+});
+
 it('exports the real synchronous database opener and uses it in the trace loader', async () => {
   const root = await mkdtemp(join(tmpdir(), 'jini-trace-opener-'));
   try {
@@ -30,6 +44,7 @@ it('exports the real synchronous database opener and uses it in the trace loader
       db.exec({ sql: 'CREATE TABLE sample (name TEXT)' });
       expect(db.run({ sql: 'INSERT INTO sample VALUES (?)', params: ['trace'] })).toBe(1);
       expect(db.query({ sql: 'SELECT name FROM sample' })).toEqual([{ name: 'trace' }]);
+      expect(db.query({ sql: 'PRAGMA wal_autocheckpoint' })).toEqual([{ wal_autocheckpoint: 4000 }]);
     } finally {
       db.close();
     }

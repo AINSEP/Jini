@@ -6,9 +6,16 @@ import { refusesOneRecord, SqliteTraceFailure } from './failures.js';
 const CAPACITY = 2_048;
 const INCIDENT_RESERVE = 128;
 const BATCH_SIZE = 128;
-/** A transaction takes no more records once it has run this long. The driver is synchronous, so the
- * app's requests wait on its thread until the commit. */
+/** A short queue keeps a transaction to this long: the driver is synchronous, so the app's requests
+ * wait on its thread until the commit. */
 const SLICE_MS = 2;
+/** From this many waiting records a transaction takes a whole batch. Short slices fall behind a busy
+ * app, then the queue fills and records are refused. */
+const LONG_QUEUE = CAPACITY / 4;
+/** The writer checkpoints once it has saved this many records and the queue has then stayed empty this
+ * long. A checkpoint runs on the app's thread too, so it waits for a pause, not a gap between requests. */
+const CHECKPOINT_AFTER = BATCH_SIZE;
+const QUIET_MS = 100;
 
 type CreateStatements = () => readonly Statement[];
 type FailureReporter = (input: { readonly error: unknown }) => void;
@@ -22,8 +29,13 @@ interface WriterOptions {
   shutdown(): void;
 }
 
-/** Commits as many of the records as fit one slice, at least one, and returns how many. */
-async function commitBatch(db: SqliteTraceDatabase, batch: readonly CreateStatements[], dropped: number): Promise<number> {
+/** How long one transaction may run before it takes no more records. It grows with the queue. */
+function sliceMs(waiting: number): number {
+  return waiting >= LONG_QUEUE ? Infinity : SLICE_MS * Math.max(1, waiting / BATCH_SIZE);
+}
+
+/** Commits as many of the records as fit the time, at least one, and returns how many. */
+async function commitBatch(db: SqliteTraceDatabase, batch: readonly CreateStatements[], dropped: number, budgetMs = Infinity): Promise<number> {
   let written = 0;
   await serializeTraceAccess(db, () => db.transaction({ work: async () => {
     const startedAt = performance.now();
@@ -31,7 +43,7 @@ async function commitBatch(db: SqliteTraceDatabase, batch: readonly CreateStatem
     for (const create of batch) {
       for (const statement of create()) await db.run(statement);
       written += 1;
-      if (performance.now() - startedAt >= SLICE_MS) break;
+      if (performance.now() - startedAt >= budgetMs) break;
     }
     // Persist overload losses with the same commit as the rows they accompany.
     if (dropped !== 0) await db.run({
@@ -56,6 +68,30 @@ async function commitEach(options: WriterOptions, { opened, batch }: { opened: S
     });
   }
   return { refused, cause };
+}
+
+/** A passive checkpoint never waits for another connection. A host's own database may refuse the
+ * pragma; it then keeps its automatic checkpoint, so there is nothing to report. */
+function checkpoint(options: WriterOptions, db: SqliteTraceDatabase): Promise<void> {
+  return options.serialize(() => serializeTraceAccess(db, async () => {
+    await db.exec({ sql: 'PRAGMA wal_checkpoint(PASSIVE)' });
+  })).catch(() => {});
+}
+
+/** Moves the checkpoint out of `COMMIT`, where the app's requests would wait for it. The automatic
+ * checkpoint stays behind as the limit for an app that never pauses. */
+function createIdleCheckpoint(run: () => void) {
+  let saved = 0;
+  let timer: NodeJS.Timeout | undefined;
+  return {
+    saved(count: number) { saved += count; },
+    busy() { clearTimeout(timer); },
+    idle() {
+      if (saved < CHECKPOINT_AFTER) return;
+      timer = setTimeout(() => { saved = 0; run(); }, QUIET_MS);
+      timer.unref();
+    },
+  };
 }
 
 export function createFlushWaiter() {
@@ -134,6 +170,19 @@ function sharedConnection(connect: WriterOptions['connect']) {
   };
 }
 
+/** Saves the losses no batch carried, then lets the connection go. */
+async function closeConnection(options: WriterOptions, { link, unsaved }: {
+  link: ReturnType<typeof sharedConnection>; unsaved: number;
+}): Promise<void> {
+  const db = link.current();
+  if (db) {
+    await saveLosses(options, { opened: db, count: unsaved });
+    await options.close(db);
+  }
+  link.release();
+  options.shutdown();
+}
+
 export function createWriteQueue(options: WriterOptions) {
   const pending: CreateStatements[] = [];
   const barrier = createFlushBarrier();
@@ -144,19 +193,27 @@ export function createWriteQueue(options: WriterOptions) {
   let inFlight = 0;
   let dropped = 0;
   let persisted = 0;
+  const quiet = createIdleCheckpoint(() => {
+    const db = link.current();
+    // Close waits for it, as for `use`.
+    if (db) using = Promise.allSettled([using, checkpoint(options, db)]);
+  });
 
   async function writeBatch() {
+    // Measured before the batch leaves the queue.
+    const budgetMs = sliceMs(pending.length);
     const batch = pending.splice(0, barrier.batchSize());
     inFlight = batch.length;
     const reportedDrops = dropped;
     let committed = false;
     try {
       const opened = link.current() ?? await link.open();
-      const written = await options.serialize(() => commitBatch(opened, batch, reportedDrops - persisted));
+      const written = await options.serialize(() => commitBatch(opened, batch, reportedDrops - persisted, budgetMs));
       persisted = reportedDrops;
       committed = true;
       // What did not fit the slice goes back to the front, still in order.
       pending.unshift(...batch.splice(written));
+      quiet.saved(written);
       await options.afterCommit(opened);
     } catch (cause) {
       // Records that were committed must never be written again.
@@ -176,6 +233,7 @@ export function createWriteQueue(options: WriterOptions) {
       await writeBatch();
     }
     active = undefined;
+    if (!closing) quiet.idle();
   }
 
   function enqueue(create: CreateStatements, incident = false): boolean {
@@ -192,6 +250,7 @@ export function createWriteQueue(options: WriterOptions) {
     }
     pending.push(create);
     barrier.admit();
+    quiet.busy();
     active ??= drain();
     return true;
   }
@@ -212,14 +271,10 @@ export function createWriteQueue(options: WriterOptions) {
     droppedWrites: () => dropped,
     opened: link.opened,
     flush: barrier.flush,
-    close: () => closing ??= Promise.resolve(active).then(() => using).then(async () => {
-      const db = link.current();
-      if (db) {
-        await saveLosses(options, { opened: db, count: dropped - persisted });
-        await options.close(db);
-      }
-      link.release();
-      options.shutdown();
-    }),
+    close: () => {
+      quiet.busy();
+      return closing ??= Promise.resolve(active).then(() => using)
+        .then(() => closeConnection(options, { link, unsaved: dropped - persisted }));
+    },
   };
 }

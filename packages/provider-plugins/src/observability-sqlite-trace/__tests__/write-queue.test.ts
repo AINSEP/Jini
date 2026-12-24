@@ -1,10 +1,11 @@
-import { expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { inspect } from 'node:util';
 import { migrate } from '../schema.js';
 import { createSqliteTraceObservabilityPort } from '../observability-port.js';
 import { createSqliteTraceStore } from '../store.js';
 import type { SqliteTraceDiagnostic } from '../index.js';
-import { createFlushWaiter } from '../write-queue.js';
+import type { SqliteTraceDatabase } from '../contract.js';
+import { createFlushWaiter, createWriteQueue } from '../write-queue.js';
 import { openTestTraceDatabase } from './trace-database.js';
 
 const tags = { app: 'test', scenario: 'queue', commit: 'one' };
@@ -144,4 +145,115 @@ it('reports local error admission with the incident reserve and while closing', 
   } finally {
     await store.close({});
   }
+});
+
+afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
+
+/** Each insert takes 1 ms on a clock only the driver moves. */
+function slowQueue() {
+  let now = 0;
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  let open: number[] = [];
+  const state = {
+    saved: [] as number[], transactions: [] as number[], execs: [] as string[],
+    refused: -1, next: 0, onCommit: () => {},
+  };
+  const db: SqliteTraceDatabase = {
+    exec: ({ sql }) => { state.execs.push(sql); },
+    run: ({ params = [] }) => {
+      now += 1;
+      if (params[0] === state.refused) throw new TypeError('refused');
+      open.push(params[0] as number);
+      return 1;
+    },
+    query: () => [],
+    async transaction({ work }) {
+      open = [];
+      const result = await work();
+      state.saved.push(...open);
+      state.transactions.push(open.length);
+      state.onCommit();
+      return result;
+    },
+    close: () => {},
+  };
+  const report = vi.fn();
+  const queue = createWriteQueue({
+    connect: async () => db, serialize: work => work(), afterCommit: () => undefined,
+    close: async () => {}, report, shutdown: () => {},
+  });
+  const add = (count: number) => {
+    for (let i = 0; i < count; i++) {
+      const value = state.next++;
+      queue.write(() => ({ sql: 'insert', params: [value] }));
+    }
+  };
+  return { queue, state, report, add };
+}
+
+const upTo = (count: number) => Array.from({ length: count }, (_, value) => value);
+
+it('keeps a short queue to 2 ms a transaction and gives a long one a whole batch', async () => {
+  const { queue, state, add } = slowQueue();
+  add(10);
+  await queue.flush();
+  expect(state.transactions).toEqual([2, 2, 2, 2, 2]);
+  add(600);
+  await queue.flush();
+  expect(state.transactions[5]).toBe(128);
+  await queue.close();
+});
+
+it('drains a long queue faster than a busy app fills it, in order', async () => {
+  const { queue, state, add } = slowQueue();
+  const allSaved = createFlushWaiter();
+  // 60 more arrive in every turn, thirty times what a 2 ms transaction takes.
+  state.onCommit = () => {
+    if (state.next < 6_000) add(60);
+    else if (state.saved.length === state.next) allSaved.resolve();
+  };
+  add(60);
+  await allSaved.promise;
+  expect(queue.droppedWrites()).toBe(0);
+  expect(state.saved).toEqual(upTo(6_000));
+  await queue.close();
+});
+
+it('retries a refused record alone, out of a whole batch, and keeps the order', async () => {
+  const { queue, state, report, add } = slowQueue();
+  state.refused = 5;
+  add(600);
+  await queue.flush();
+  expect(state.saved).toEqual(upTo(600).filter(value => value !== 5));
+  expect(queue.droppedWrites()).toBe(1);
+  expect(report).toHaveBeenCalledTimes(1);
+  await queue.close();
+});
+
+it('has flush wait for exactly what a long queue held before it', async () => {
+  const { queue, state, add } = slowQueue();
+  add(600);
+  const flushed = queue.flush();
+  add(5);
+  await flushed;
+  expect(state.saved).toEqual(upTo(600));
+  await queue.flush();
+  expect(state.saved).toEqual(upTo(605));
+  await queue.close();
+});
+
+it('checkpoints only once enough is saved and the queue has stayed empty', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const { queue, state, add } = slowQueue();
+  add(10);
+  await queue.flush();
+  await vi.advanceTimersByTimeAsync(100);
+  expect(state.execs).toEqual([]);
+  add(200);
+  await queue.flush();
+  await vi.advanceTimersByTimeAsync(99);
+  expect(state.execs).toEqual([]);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(state.execs).toEqual(['PRAGMA wal_checkpoint(PASSIVE)']);
+  await queue.close();
 });

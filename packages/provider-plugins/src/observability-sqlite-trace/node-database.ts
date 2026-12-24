@@ -46,6 +46,9 @@ export function enableTraceWal(db: TraceConnection, { validateSchema = true }: {
     // No sync on each commit: it ran on the app's thread. In WAL mode a killed process still loses
     // nothing committed; only a power loss can lose the last commits.
     db.exec('PRAGMA synchronous = NORMAL');
+    // The writer checkpoints when it is idle. This limit, above SQLite's 1,000 pages, bounds the log of
+    // an app that never pauses without a checkpoint inside every few hundred commits.
+    db.exec('PRAGMA wal_autocheckpoint = 4000');
   } catch (error) {
     // Cleanup can also fail. Keep the original storage diagnosis first.
     try { db.close(); }
@@ -116,14 +119,38 @@ async function buildIndexOffThread({ path, resolveDriver, sql }: { path: string;
   }
 }
 
+const CACHED_STATEMENTS = 128;
+
+/** Preparing a write again for every record cost more than running it. Values are always bound, so the
+ * texts are few; a column left out or a longer list makes a new one, so the least recently used is let
+ * go past the limit. */
+function createStatementCache(db: TraceDriver) {
+  const statements = new Map<string, ReturnType<TraceDriver['prepare']>>();
+  return {
+    get(sql: string) {
+      const statement = statements.get(sql) ?? db.prepare(sql);
+      // A map keeps insertion order, so inserting again makes this the newest.
+      statements.delete(sql);
+      statements.set(sql, statement);
+      if (statements.size > CACHED_STATEMENTS) statements.delete(statements.keys().next().value!);
+      return statement;
+    },
+    clear: () => statements.clear(),
+  };
+}
+
 export function adaptTraceDriver(db: TraceDriver, optional: { indexWorker?: { path: string; resolveDriver: () => string } } = {}) {
   const settings = optional.indexWorker;
+  const writes = createStatementCache(db);
   return {
     ...(settings === undefined ? {} : { buildIndex: ({ sql }: { sql: string }) => buildIndexOffThread({ ...settings, sql }) }),
     exec: ({ sql }) => { db.exec(sql); },
-    run: ({ sql, params = [] }) => Number(db.prepare(sql).run(...params).changes),
+    run: ({ sql, params = [] }) => Number(writes.get(sql).run(...params).changes),
     query: ({ sql, params = [] }) => db.prepare(sql).all(...params),
     transaction: ({ work }) => transaction(db, work),
-    close: () => db.close(),
+    close: () => {
+      writes.clear();
+      db.close();
+    },
   } satisfies SqliteTraceDatabase;
 }
