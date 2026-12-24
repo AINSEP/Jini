@@ -319,6 +319,8 @@
   inset-inline-start: calc(var(--jini-calendar-column, 0) / var(--jini-calendar-columns, 1) * 100%);
   inline-size: calc(var(--jini-calendar-width, 1) / var(--jini-calendar-columns, 1) * 100% - .0625rem);
   margin: 0;
+  /* Cards lie over the current-time line, which shows between them and never through their text. */
+  z-index: 1;
 }
 .jini-calendar__timed > .jini-calendar__entry > button.jini-calendar__event {
   display: flex;
@@ -333,8 +335,6 @@
   border-block-end: thin solid var(--jini-calendar-base);
 }
 .jini-calendar__timed > .jini-calendar__entry:not([data-short]) > button.jini-calendar__event { padding-block-start: .125rem; }
-/* Titles stay readable where the current-time line crosses them. */
-.jini-calendar__label { position: relative; z-index: 2; }
 /* A short card has little height, so its one line is set close and a little smaller. */
 .jini-calendar__timed > .jini-calendar__entry[data-short] > button.jini-calendar__event {
   justify-content: center;
@@ -358,8 +358,6 @@
   line-height: 0;
   place-content: end center;
   cursor: ns-resize;
-  /* Above the lifted title, which would otherwise take the drag and move the event. */
-  z-index: 3;
   border: 0;
   background: none;
 }
@@ -394,12 +392,13 @@
   border-block-start: .125rem solid var(--jini-danger, #d93025);
   margin-block-start: -.0625rem;
   pointer-events: none;
-  z-index: 1;
 }
+/* The dot stays above the cards, on the edge by the hours, clear of their text. */
 .jini-calendar__now::before {
   content: '';
   position: absolute;
-  inset-inline-start: 0;
+  z-index: 2;
+  inset-inline-start: -.25rem;
   inset-block-start: -.3125rem;
   inline-size: .5rem;
   block-size: .5rem;

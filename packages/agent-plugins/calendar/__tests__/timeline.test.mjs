@@ -384,6 +384,14 @@ test('a focused card has a 2px ring of its own inside it, over the resize handle
   assert.match(rule('[aria-pressed="true"]:focus-visible'), /border-color: var\(--jini-calendar-on-accent\);/);
 });
 
+test('the current-time line passes behind the cards, and its dot stays above them', async () => {
+  const sheet = await readFile(new URL('../ui/calendar.css', import.meta.url), 'utf8');
+  const rule = (selector) => sheet.split(`\n${selector} {`)[1].split('}')[0];
+  assert.match(rule('.jini-calendar__timed > .jini-calendar__entry[data-placed]'), /z-index: 1;/);
+  assert.doesNotMatch(rule('.jini-calendar__now'), /z-index/);
+  assert.match(rule('.jini-calendar__now::before'), /z-index: 2;/);
+});
+
 test('dragging a long event by its middle moves it by the hours dragged', async (t) => {
   const { find, calls, fire } = await mount(t, { events: [meeting] });
   // Picked up in its 10:00 hour, dropped on another card's column at 14:00.
