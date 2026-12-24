@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildTranscript, dedupeToolUsesById, deriveToolStatus, isTerminalRunStatus, splitOnQuestionForms, stripArtifact, type ChatMessage, type ChatRunStatus } from '../index.js';
+import { buildTranscript, dedupeToolUsesById, deriveToolStatus, isTerminalRunStatus, splitOnQuestionForms, stripArtifact, historyForTranscript, type ChatMessage, type ChatRunStatus } from '../index.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
 describe('@jini-ai/chat/core barrel', () => {
@@ -44,4 +44,10 @@ describe('@jini-ai/chat/core barrel', () => {
     expect(isTerminalRunStatus({ status: 'canceled' })).toBe(true);
     expect(isTerminalRunStatus({ status: undefined })).toBe(false);
   });
+});
+
+it('exports the history filter a transcript is built from', () => {
+  const failed: ChatMessage = { id: 'a', role: 'assistant', content: '', runStatus: 'failed' };
+  const user: ChatMessage = { id: 'u', role: 'user', content: 'q' };
+  expect(historyForTranscript({ history: [user, failed] })).toEqual([user]);
 });

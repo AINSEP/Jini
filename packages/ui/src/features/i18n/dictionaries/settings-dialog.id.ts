@@ -200,6 +200,7 @@ export const SETTINGS_DIALOG_ID: TranslationDict = {
   'Type': 'Jenis',
   'Uninstall': 'Hapus instalan',
   'Unsaved': 'Belum disimpan',
+  'Use a code-agent CLI': 'Gunakan CLI agen kode',
   'Use default, safe tool permissions': 'Gunakan izin alat default yang aman',
   'Use detected path': 'Gunakan jalur yang terdeteksi',
   'Use your own API credentials': 'Gunakan kredensial API Anda sendiri',

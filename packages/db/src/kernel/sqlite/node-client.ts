@@ -4,8 +4,9 @@
  * `openNodeSqlite` (`../../sqlite/node-driver.ts`) stays the plain handle with native values.
  * Not covered: `safeIntegers`, `expand`, `bind`, `aggregate`, `table`, `loadExtension`, and `Buffer`
  * arguments to user functions (they arrive as `Uint8Array`). There is no better-sqlite3 fallback.
- * Missing named and positional bindings become SQL NULL. The native statement API does not expose
- * binding metadata for validation before execution.
+ * Left to `node:sqlite`, missing named and positional bindings become SQL NULL. The native statement
+ * API does not expose binding metadata for validation before execution, so this client reads the
+ * parameters from the SQL and throws `SqliteMissingParameterError` instead.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,6 +17,7 @@ import type { SqliteOpenOptions, SqliteSyncClient, SqliteSyncStatement } from "@
 
 import { bindings, openNodeDatabase, transaction } from "../../sqlite/node-driver.js";
 import { copySqliteInto } from "./ops.js";
+import { assertParametersBound, statementParameters, type StatementParameters } from "./statement-parameters.js";
 
 export interface NodeSqliteClientOptions extends SqliteOpenOptions {
   /** How long to wait on a locked database, in milliseconds. Default 5000. */
@@ -45,7 +47,10 @@ interface NodeSqliteFunctionOptions { readonly deterministic?: boolean; readonly
 
 // Newer than the oldest supported Node, so each is checked before use.
 type Handle = DatabaseSync & { serialize?(name?: string): Uint8Array; deserialize?(data: Uint8Array): void };
-type Statement = StatementSync & { setReturnArrays?(enabled: boolean): void };
+type Statement = StatementSync & {
+  setReturnArrays?(enabled: boolean): void;
+  setAllowUnknownNamedParameters?(enabled: boolean): void;
+};
 
 // SQLite's primary result codes, by number.
 const PRIMARY = ["OK", "ERROR", "INTERNAL", "PERM", "ABORT", "BUSY", "LOCKED", "NOMEM", "READONLY", "INTERRUPT", "IOERR",
@@ -86,6 +91,8 @@ function shapeRow(row: unknown, mode: RowMode): unknown {
 }
 
 function clientStatement(statement: Statement): NodeSqliteClientStatement {
+  // better-sqlite3 ignores extra keys. A misspelt one still fails: the real parameter is missing.
+  if (statement.setAllowUnknownNamedParameters !== undefined) statement.setAllowUnknownNamedParameters(true);
   let mode: RowMode = "object";
   const setMode = (next: RowMode) => {
     if (statement.setReturnArrays === undefined) {
@@ -95,17 +102,24 @@ function clientStatement(statement: Statement): NodeSqliteClientStatement {
     mode = next;
     return client;
   };
+  let parameters: StatementParameters | undefined;
+  const bound = (values: unknown[]) => {
+    const args = bindings(values);
+    parameters ??= statementParameters(statement.sourceSQL);
+    assertParametersBound(parameters, args);
+    return args;
+  };
   const client: NodeSqliteClientStatement = {
     get reader() { return statement.columns().length > 0; },
     columns: () => statement.columns(),
     raw: (enabled = true) => setMode(enabled ? "raw" : "object"),
     pluck: (enabled = true) => setMode(enabled ? "pluck" : "object"),
-    run: (...values) => checked(() => statement.run(...bindings(values))),
-    get: (...values) => checked(() => shapeRow(statement.get(...bindings(values)), mode)),
-    all: (...values) => checked(() => statement.all(...bindings(values))).map((row) => shapeRow(row, mode)),
+    run: (...values) => checked(() => statement.run(...bound(values))),
+    get: (...values) => checked(() => shapeRow(statement.get(...bound(values)), mode)),
+    all: (...values) => checked(() => statement.all(...bound(values))).map((row) => shapeRow(row, mode)),
     *iterate(...values) {
       try {
-        for (const row of statement.iterate(...bindings(values))) yield shapeRow(row, mode);
+        for (const row of statement.iterate(...bound(values))) yield shapeRow(row, mode);
       } catch (error) {
         rethrow(error);
       }

@@ -1,0 +1,63 @@
+name: Browser checks
+
+# The calendar in a real browser: focus, scrolling and pointer gestures, which jsdom cannot show.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'packages/agent-plugins/calendar/**'
+      - 'scripts/browser-checks/calendar/**'
+      - '.github/workflows/browser-checks.yml'
+  workflow_dispatch:
+    inputs:
+      calendar_ref:
+        description: Run the checks against the calendar's page files of this commit (default - this branch's own)
+        required: false
+        type: string
+
+# The ref is part of the group so that a run against an older commit does not cancel the other one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}-${{ inputs.calendar_ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  calendar:
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      # Only the package that declares Playwright; the calendar's files need no build or install.
+      - run: pnpm install --frozen-lockfile --ignore-scripts --filter @jini-ai/office
+
+      - run: pnpm --filter @jini-ai/office exec playwright install --with-deps chromium
+
+      - name: Put back the older page files
+        if: inputs.calendar_ref != ''
+        env:
+          CALENDAR_REF: ${{ inputs.calendar_ref }}
+        run: git checkout "$CALENDAR_REF" -- packages/agent-plugins/calendar/ui
+
+      # Every check runs, so that one failure does not hide the others.
+      - name: Calendar checks
+        run: |
+          failed=0
+          for check in space-focus held-presses pick-escape low-window off-page delete-gaps; do
+            echo "::group::$check"
+            node "scripts/browser-checks/calendar/$check.mjs" || failed=1
+            echo "::endgroup::"
+          done
+          exit $failed

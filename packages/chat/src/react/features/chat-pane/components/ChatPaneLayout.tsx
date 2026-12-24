@@ -177,7 +177,7 @@ export function ChatPaneLayout({ p, pane, surface, runtimeView, base, unavailabl
 }: ChatPaneLayoutProps & Pick<ChatPaneProps, 'useChatPaneControlsHeightHook' | 'useChatPaneSuggestionHook' | 'useChatPaneNewTabLinksHook' | 'useChatPaneTranscriptPropsHook'>) {
   const { rootRef, controlsRef } = useChatPaneControlsHeightHook();
   const selectSuggestion = useChatPaneSuggestionHook({ rootRef, setDraft: pane.composer.setDraft });
-  const openLinkInNewTab = useChatPaneNewTabLinksHook();
+  const openLinkInNewTab = useChatPaneNewTabLinksHook({ rootRef });
   const { pendingPrompts, projectFileNameSet } = useChatPaneTranscriptPropsHook(
     { pane }, definedProps({ source: { projectFileNames: p.projectFileNames } }),
   );

@@ -10,6 +10,11 @@
  * host-registered ext-event cards, A2UI surfaces, the header slot — instead of each renderer setting
  * `target` on its own anchors and the next new card forgetting to.
  *
+ * The guard is attached twice over the same root. React's `onClickCapture` follows the component
+ * tree; a native capture listener follows the page, so it also covers content that sits inside the
+ * pane but is rendered through a portal from outside it (the admin dock's kept header). A click both
+ * see opens once: the second finds the default already prevented.
+ *
  * Capture phase, then `preventDefault()`: the guard runs before any anchor's own `onClick`, so a
  * router `<Link>` (React Router, TanStack Router — both skip their in-app navigation once
  * `defaultPrevented` is set) does not ALSO navigate the chat's tab after the new tab opens.
@@ -23,8 +28,8 @@
  * MCP-UI Views render inside a sandboxed iframe, out of this guard's reach; their proxy page
  * forwards link clicks as `ui/open-link` (`@jini-ai/ui/mcp-ui`'s sandbox proxy) instead.
  */
-import { useCallback } from 'react';
-import type { MouseEvent as ReactMouseEvent } from 'react';
+import { useCallback, useEffect } from 'react';
+import type { MouseEvent as ReactMouseEvent, RefObject } from 'react';
 import { currentOrigin, isOwnLinkHref } from '../../../components/own-link.js';
 
 const NEW_TAB_PROTOCOLS: ReadonlySet<string> = new Set(['http:', 'https:']);
@@ -86,21 +91,29 @@ export function newTabLinkHref(
  * The pane root's `onClickCapture` handler: opens qualifying link clicks in a new tab and cancels
  * the in-tab navigation. See this module's doc for what qualifies.
  *
- * @param _required - Reserved; no required inputs.
+ * @param input.rootRef - The pane root. When given, the guard also listens on that element natively.
  * @param options.openInNewTab - Opener port; defaults to `window.open(url, '_blank', 'noopener,noreferrer')`.
  * @returns A stable click-capture handler.
  */
 export function useChatPaneNewTabLinks(
-  _required: Record<string, never> = {},
+  { rootRef }: { rootRef?: RefObject<HTMLElement | null> } = {},
   { openInNewTab = openInNewTabDefault }: { openInNewTab?: (url: string) => void } = {},
 ): (event: ReactMouseEvent<HTMLElement>) => void {
-  return useCallback(
-    (event: ReactMouseEvent<HTMLElement>) => {
-      const href = newTabLinkHref({ event: event.nativeEvent, root: event.currentTarget });
+  const guard = useCallback(
+    (event: MouseEvent, root: Element) => {
+      const href = newTabLinkHref({ event, root });
       if (href === null) return;
       event.preventDefault();
       openInNewTab(href);
     },
     [openInNewTab],
   );
+  useEffect(() => {
+    const root = rootRef?.current;
+    if (!root) return undefined;
+    const listener = (event: MouseEvent) => guard(event, root);
+    root.addEventListener('click', listener, true);
+    return () => root.removeEventListener('click', listener, true);
+  }, [rootRef, guard]);
+  return useCallback((event: ReactMouseEvent<HTMLElement>) => guard(event.nativeEvent, event.currentTarget), [guard]);
 }

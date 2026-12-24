@@ -112,6 +112,18 @@ test('lookup uses original start and removal of recurrence leaves a single maste
   assert.deepEqual((await call('list_events')).events, []);
 });
 
+test('the update tool removes a field from a series, not from one of its dates', async () => {
+  const call = bind();
+  const recurrence = { timing: { kind: 'daily', time: '09:00' }, timeZone: zone };
+  const { event } = await call('create_event', { title: 'Daily', start: '2026-03-01T09:00', notes: 'Agenda', recurrence });
+  const ref = { eventId: event.id, etag: event.etag, currentTitle: 'Daily', currentStart: event.start };
+  const occurrenceStart = '2026-03-08T16:00:00.000Z';
+  const one = { ...ref, currentStart: occurrenceStart, scope: 'occurrence', occurrenceStart, notes: null };
+  assert.equal((await call('update_event', one)).error, 'INVALID_INPUT');
+  const changed = (await call('update_event', { ...ref, timeZone: null, notes: null })).event;
+  assert.deepEqual([changed.timeZone, changed.notes, changed.start], [undefined, undefined, event.start]);
+});
+
 test('native failures are withheld and no unbound tool can access another workspace', async () => {
   const store = {
     get() {

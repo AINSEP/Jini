@@ -7,6 +7,14 @@ workspace ID. Workspaces can share the connection. Construction initializes
 `agent_plugin_calendar_events` and `agent_plugin_calendar_migrations` in a savepoint.
 The host closes the database.
 
+## Removing a field
+
+In `update`, `null` for `timeZone`, `location` or `notes` removes that field, and
+`recurrence: null` stops the repetition. Removing the zone does not move the event,
+because timed events are saved as instants. `create`, and a change to one date of a
+series, refuse `null`. A field left out of an update stays as it was; `undefined` is
+refused.
+
 ## Trash and import
 
 Both stores keep a deleted event until it is purged. `delete` returns
@@ -68,19 +76,65 @@ publishes no changes: refresh an open page afterwards.
    default, the calendar uses the supplied locale or `navigator.language`. Where
    locale week data is unavailable, it uses Sunday for US locales and Monday
    elsewhere. Direct callers of `renderCalendarFragment` can pass the same
-   `locale` and `weekStart` options.
+   `locale` and `weekStart` options; after inserting day or week markup, they call
+   `placeTimeline(root)` from `ui/timeline.mjs` to position the timed events, which
+   otherwise read as a list. Positions are set through the CSSOM, so a policy that
+   refuses style attributes still works.
+   The page is in English or Spanish, following the language of `locale`, and
+   times and list dates are written that language's way. Pass `messages` to
+   replace any text, by the keys in `ui/copy.mjs`; keys that take a value (such
+   as `more` or `legend`) are functions.
    The view picker shows the locale's words for day, week and month; set
-   `viewLabels` to replace any name, including `list`. Day and week views have an
-   hour axis, and a month cell with more than two events offers the rest in the
-   day view.
+   `viewLabels` to replace any name, including `list`. A month cell with more than
+   two events offers the rest in the day view.
+   Day and week views have an hour axis. A timed event starts at its start time
+   and is as tall as it is long; one shorter than 15 minutes, including a host
+   event without an end, is drawn 15 minutes tall. An event that continues past
+   midnight is split at each day's edge. Times are wall-clock times in the
+   calendar's zone, so on a day when clocks change the height follows the axis
+   labels, not the elapsed time (an event that ends at or before its starting
+   wall time, in the repeated hour, uses the elapsed time). Overlapping events sit
+   side by side. Every day keeps a readable width and a day with overlaps gets
+   wider; the grid scrolls sideways if needed. A red line (`--jini-danger`) marks the current time on today's column
+   and moves every minute. Unless the host sets `data-today`, today's highlight
+   moves at midnight too. A newly shown range opens an hour before now if it holds
+   today, else at its first timed event, else at 08:00; the date and all-day events
+   stay above the hours. In a week view 24rem wide or narrower there is no time
+   scale: each day lists its events in time order, without the line.
+   A dragged event moves by the days dragged and, on the hours, by the hours
+   dragged, wherever it was picked up; it keeps its minutes.
    To show events the host owns (scheduled publications, say), pass
    `hostEvents(range)`, returning `{ id, title, start, end?, allDay? }` items (or
    a promise of them) for `range.start` to `range.end`, and `openHostEvent(id)`.
-   They are drawn with a dashed outline, cannot be edited or dragged, and opening
-   one only calls `openHostEvent`. The calendar waits up to 10 seconds
+   They are drawn with a dashed outline and cannot be edited here. Opening one
+   calls `openHostEvent`; an item with `details`, `note` or `actionLabel` shows
+   them in the panel first, with a button for that call. An item with
+   `movable: true` can be dragged when `moveHostEvent(id, { start })` is set: it
+   stays in place until the returned promise settles. The calendar waits up to 10 seconds
    (`hostEventsTimeoutMs`) for `hostEvents` before it draws a range; call `refresh()` when the host's data changes.
    Choose this occurrence or the whole series
    before confirming a recurring edit or deletion.
+   To drive the page, use what `mountCalendar` returns: `setView`, `goTo(date)`,
+   `previous`, `next`, `today`, `select({ eventId })` or `select({ hostId })`,
+   and `state()`. Each request resolves to true once drawn, and keeps a form
+   somebody is filling in. `onChange` reports the view, date, visible range and
+   selection; pass them back as `view`, `date` and `selection` to return to the
+   same place. `attributes(part)` adds the host's own attributes to controls and
+   cards.
+   `sources` (`{ id, name, color? }`) adds a button per kind to show or hide it;
+   host items name theirs in `source`, and "workspace" is the calendar's own
+   events. Save `hiddenSources` from `onChange` and pass it back, or call
+   `setSourceVisible(id, visible)`.
+   Events are added by clicking a date (a whole day) or a time (half an hour),
+   or by dragging over several. A card is dragged to move it, or by its handle
+   to change its end, in half hours; the new times are drawn while dragging. The
+   end follows how far the handle is dragged: under a quarter hour (a day in the
+   month view and for all-day events) changes nothing, and otherwise it takes the
+   half hour nearest to the old end plus that distance. An open
+   event also has buttons that move its end by half an hour (a day for an all-day
+   event), for touch screens, where a drag scrolls. From the keyboard: arrows on a day's column,
+   or Shift and arrows on a date, then Enter; Alt and arrows moves the focused
+   event, with Shift its end.
 5. Styling. Load `@jini-ai/ui/styles/plugin-layers.css` before any other stylesheet
    and put the host's bare element rules (`button { … }`, `input { … }`) in
    `@layer host-base { … }` so the calendar's own controls win over them. Unlayered

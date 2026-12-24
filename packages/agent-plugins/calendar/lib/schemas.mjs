@@ -48,9 +48,21 @@ function series(input, previous, allDay) {
   return result;
 }
 
-export function normalizeEvent(input, previous) {
-  keys(input, [...fields, 'exceptions']);
-  check(Object.values(input).every((v) => v !== undefined));
+const removable = ['timeZone', 'location', 'notes'];
+
+// A null in a change removes that saved field. With nothing saved there is nothing to remove,
+// so a new event keeps its nulls and the field checks refuse them.
+function applyRemovals(change, saved) {
+  if (!saved) return { input: change, previous: saved };
+  const removed = removable.filter((key) => change[key] === null);
+  const keep = (value) => Object.fromEntries(Object.entries(value).filter(([key]) => !removed.includes(key)));
+  return { input: keep(change), previous: keep(saved) };
+}
+
+export function normalizeEvent(change, saved) {
+  keys(change, [...fields, 'exceptions']);
+  check(Object.values(change).every((v) => v !== undefined));
+  const { input, previous } = applyRemovals(change, saved);
   const merged = { ...previous, ...input };
   check(typeof merged.title === 'string');
   const title = merged.title.trim();

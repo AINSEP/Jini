@@ -14,6 +14,7 @@ import type { dockSettingsMenuSections } from "./dock-header-rules.js";
 import type { CHAT_TOOL_CALL_OPTIONS, chatPaneDisplayProps } from "./chat-display-preferences.js";
 import type { REPLY_LENGTH_OPTIONS } from "@jini-ai/core/contracts/agents/reply-length";
 import { chatPaneSessionProps, chatPaneChromeProps, chatPaneComposerProps } from "./dock-pane-props.js";
+import { KeptPaneHeader } from "./KeptPaneHeader.js";
 
 type DockState = AssistantDockState;
 type PaneProps = DockHeaderSlots & {
@@ -102,6 +103,9 @@ function DockChatPaneContents({ dock, kit, hooks, deps, ...slots }: PaneProps): 
   // One cleanup per dock, here rather than in the header: its toggle lives in the More settings
   // dialog while its ticking and pins drive the header's switcher, so both must read one state.
   const chatCleanup = hooks.useDockChatCleanup({ t, locale, untitled: chatI18n.t("Untitled") });
+  const { header, ...chrome } = chatPaneChromeProps({ dock, kit, hooks, deps, chatCleanup, ...slots });
+  const conversationFailure = { title: t({ key: "The assistant conversation could not open." }),
+    incident: { step: "Open assistant conversation", operation: "admin.assistant.render" } };
   return (
     <JiniChatProvider transport={failureSurface.transport} i18n={chatI18n} extEventRendererRegistry={renderers.registry}>
       <FailureSurfaceProvider value={failureSurface.actions}>
@@ -116,17 +120,19 @@ function DockChatPaneContents({ dock, kit, hooks, deps, ...slots }: PaneProps): 
       {/* ChatPane takes `transport` directly as well as via the provider — the package's
           components read their dependencies from props, not implicitly from context. */}
       <div className="admin-chat-dock-drop" data-testid="admin-chat-driver-root" {...{ [deps.localCliDataAttribute]: executionPolicy.visibility }} data-conversation-id={chats.activeId ?? ""} ref={discoveryDraft.rootRef} style={{ display: "contents" }} onClickCapture={captureComposerClick} onChangeCapture={discoveryDraft.captureDraft} onDropCapture={folderDrop.handleDropCapture}>
-      <AdminRecoveryBoundary key={chats.paneKey} title={t({ key: "The assistant conversation could not open." })}
-        incident={{ step: "Open assistant conversation", operation: "admin.assistant.render" }}>
+      <KeptPaneHeader header={<AdminRecoveryBoundary {...conversationFailure}>{header}</AdminRecoveryBoundary>}>
+      {(headerSlot) => <AdminRecoveryBoundary key={chats.paneKey} {...conversationFailure}>
       <ChatPaneView
         // Deliberate switches remount to seed a different transcript. The initial reopen hydrates
         // the same pane so its composer and any attachments queued during loading stay live.
         key={chats.paneKey}
         {...chatPaneSessionProps({ dock, kit, hooks, deps })}
-        {...chatPaneChromeProps({ dock, kit, hooks, deps, chatCleanup, ...slots })}
+        {...chrome}
         {...chatPaneComposerProps({ dock, kit, hooks, deps })}
+        header={headerSlot}
       />
-      </AdminRecoveryBoundary>
+      </AdminRecoveryBoundary>}
+      </KeptPaneHeader>
       <ConfirmDialog {...conversationDelete.dialog} />
       <ChatSettingsDialog open={chatSettings.open} onClose={chatSettings.close} t={(key) => t({ key })}
         displaySections={dockSettingsMenuSections({ t: (key) => t({ key }), toolCallOptions, replyLengthOptions }, { display: chatDisplay, agentPlugins })} permissions={agentPermissions}
