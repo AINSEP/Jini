@@ -1,3 +1,18 @@
+import { setTimeout as yieldToTimers } from "node:timers/promises";
+
+const VERIFICATION_BATCH_SIZE = 8;
+
+function cachedDigests(deps: ProjectionDeps): (bytes: Buffer) => string {
+  const hashes = new WeakMap<Buffer, string>();
+  return bytes => {
+    const existing = hashes.get(bytes);
+    if (existing !== undefined) return existing;
+    const hash = deps.sha256Hex({ bytes });
+    hashes.set(bytes, hash);
+    return hash;
+  };
+}
+
 /** The slice of the verified manifest this step reads: the archive's media copies. */
 export interface ProjectionManifest { readonly media: readonly { readonly path: string; readonly sha256: string }[] }
 
@@ -50,8 +65,12 @@ export async function applyShareProjection(required: { files: Map<string, Buffer
       deps.refuseArchive({ message: "Unreferenced uploads are outside the portable share media policy." });
     }
   }
-  checkProjectedMedia({ files: staged, projection, deps }, optional);
-  await admitProjectedDocuments({ files: staged, documents: projection.documents ?? [], deps }, optional);
+  // Archive media may be projected onto many keys, and a document may share one of those blobs.
+  const digest = cachedDigests(deps);
+  await checkProjectedMedia({ files: staged, projection, deps, digest }, optional);
+  await admitDocuments({ files: staged, documents: projection.documents ?? [], deps, digest }, optional);
+  if (signal) await yieldToTimers(0);
+  signal?.throwIfAborted();
   applyDestinationMoves({ files: staged, media: projection.media, deps }, optional);
   signal?.throwIfAborted();
   files.clear();
@@ -88,15 +107,18 @@ function indexStorageKeys({ media }: { media: readonly ProjectionMedia[] }, { si
   return byHash;
 }
 
-function checkProjectedMedia(required: { files: ReadonlyMap<string, Buffer>; projection: ShareProjection; deps: ProjectionDeps }, { signal }: { signal?: AbortSignal } = {}): void {
+async function checkProjectedMedia(required: {
+  files: ReadonlyMap<string, Buffer>; projection: ShareProjection; deps: ProjectionDeps; digest: (bytes: Buffer) => string;
+}, { signal }: { signal?: AbortSignal } = {}): Promise<void> {
   const { deps } = required;
   const refuseArchive: ProjectionDeps["refuseArchive"] = deps.refuseArchive;
   const documentKeys = new Set(required.projection.documents?.map(document => document.storageKey));
-  for (const media of required.projection.media) {
+  for (const [index, media] of required.projection.media.entries()) {
+    if (index > 0 && index % VERIFICATION_BATCH_SIZE === 0) await yieldToTimers(0);
     signal?.throwIfAborted();
     deps.validateSharePath({ path: "uploads/" + media.storageKey });
     const content = required.files.get("uploads/" + media.storageKey);
-    if (!content || media.sha256 && deps.sha256Hex({ bytes: content }) !== media.sha256) refuseArchive({ message: documentKeys.has(media.storageKey) ? "Referenced document blob is missing or corrupt." : "Referenced media is missing or failed its hash." });
+    if (!content || media.sha256 && required.digest(content) !== media.sha256) refuseArchive({ message: documentKeys.has(media.storageKey) ? "Referenced document blob is missing or corrupt." : "Referenced media is missing or failed its hash." });
   }
 }
 
@@ -106,13 +128,20 @@ function checkProjectedMedia(required: { files: ReadonlyMap<string, Buffer>; pro
  *   (document ingress validation with a bounded document archive reader).
  */
 export async function admitProjectedDocuments(required: { files: ReadonlyMap<string, Buffer>; documents: readonly ProjectionDocument[]; deps: ProjectionDeps }, optional: { signal?: AbortSignal; admitDocument?: DocumentAdmission } = {}): Promise<void> {
+  return admitDocuments({ ...required, digest: cachedDigests(required.deps) }, optional);
+}
+
+async function admitDocuments(required: {
+  files: ReadonlyMap<string, Buffer>; documents: readonly ProjectionDocument[]; deps: ProjectionDeps; digest: (bytes: Buffer) => string;
+}, optional: { signal?: AbortSignal; admitDocument?: DocumentAdmission }): Promise<void> {
   const { deps } = required;
   const refuseArchive: ProjectionDeps["refuseArchive"] = deps.refuseArchive;
   const admitDocument = optional.admitDocument ?? deps.createDocumentAdmission();
-  for (const document of required.documents) {
+  for (const [index, document] of required.documents.entries()) {
+    if (index > 0 && index % VERIFICATION_BATCH_SIZE === 0) await yieldToTimers(0);
     optional.signal?.throwIfAborted();
     const content = required.files.get("uploads/" + document.storageKey);
-    if (!content || deps.sha256Hex({ bytes: content }) !== document.sha256) refuseArchive({ message: "Referenced document blob is missing or corrupt." });
+    if (!content || required.digest(content) !== document.sha256) refuseArchive({ message: "Referenced document blob is missing or corrupt." });
     // A valid outer ZIP checksum cannot grant document admission. Reuse upload policy,
     // including bounded DOCX package validation, before staging or creating the new site.
     try { await admitDocument({ filename: document.originalFilename, bytes: content }); }
