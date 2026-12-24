@@ -1,3 +1,4 @@
+import { protectEvidenceReader } from './pending-evidence-reads.js';
 import { serializeTraceAccess } from './contract.js';
 import type { SqliteTraceRow, SqliteTraceTags, SqlValue } from './contract.js';
 import { sessionLookupIds } from './identifiers.js';
@@ -245,11 +246,11 @@ function memorySources(hasSamples: boolean, errorColumns: string) {
 export async function readTraceMemory(
   input: ReaderInput, filter: TagFilter = {}, options: TracePageOptions<MemorySection> = {},
 ): Promise<TraceMemoryView> {
-  const { db } = input;
-  return serializeTraceAccess(db, async () => {
+  return serializeTraceAccess(input.db, async () => {
+    const db = await protectEvidenceReader(input.db);
     const hasSamples = await hasResourceSamples(db);
     const errorColumns = `${SCOPE_COLUMNS}, error_id, operation, occurred_at, message${hasSamples ? ', code, details' : ''}`;
-    const scope = await resolveScope(input, filter, errorColumns);
+    const scope = await resolveScope({ ...input, db }, filter, errorColumns);
     // Untraced incidents still have one diagnostic row even though there is no chain to page.
     if ('notice' in scope) return emptyMemory(scope);
     return readMemoryPage({ db, scope, hasSamples, errorColumns, page: new TracePage(options) });
@@ -319,11 +320,12 @@ async function timelineEvents(db: TraceQuery, scope: TraceScopeQuery, after?: re
 export async function readTraceTimeline(
   input: ReaderInput, filter: TagFilter = {}, options: TracePageOptions<TimelineSection> = {},
 ): Promise<TraceTimeline> {
-  const { db, by } = input;
-  return serializeTraceAccess(db, async () => {
+  const { by } = input;
+  return serializeTraceAccess(input.db, async () => {
+    const db = await protectEvidenceReader(input.db);
     const archived = await archivedIncident(db, by, filter);
     if (archived) return archived;
-    const scope = await resolveScope(input, filter);
+    const scope = await resolveScope({ ...input, db }, filter);
     // Untraced incidents still have one diagnostic row even though there is no chain to page.
     if ('notice' in scope) {
       return { traces: [], run: [], events: scope.incident ? [asEvent(scope.incident, 'error')] : [], notice: scope.notice };

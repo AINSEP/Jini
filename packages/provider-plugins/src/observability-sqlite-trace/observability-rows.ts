@@ -21,7 +21,7 @@ function optionalText(text: string | undefined, masked: Masked): string | null {
 export function spanStartStatement({ input, settings }: { input: SpanStart; settings: RowSettings }): Statement {
   return upsert({ table: 'spans', conflictOn: SPAN_KEY, row: {
     ...settings.tags, span_id: input.spanId, trace_id: input.traceId, parent_span_id: input.parentSpanId,
-    kind: input.kind, name: mask({ text: input.name, secrets: settings.secrets }), started_at: input.startedAt,
+    kind: mask({ text: input.kind, secrets: settings.secrets }), name: mask({ text: input.name, secrets: settings.secrets }), started_at: input.startedAt,
     attributes: attributeJson({ value: input.attributes, masked: text => mask({ text, secrets: settings.secrets }) }),
   } });
 }

@@ -27,6 +27,7 @@ import { createSignalSink } from './signal-sink.js';
 import { noticeUnexpectedEnds } from './unexpected-end.js';
 import { createLaunchRecorder, currentLaunchId, label, pruneLaunches, type LaunchOptions, type LaunchRecorder } from './launch.js';
 import { assertTraceFile, migrate } from './schema.js';
+import { recoverPendingEvidence } from './pending-evidence.js';
 import { createWriteQueue, readStoredLosses } from './write-queue.js';
 import type { TraceErrorText } from '@jini-ai/core/errors/group';
 import { createTraceIdentifiers } from './identifiers.js';
@@ -144,9 +145,10 @@ async function noticeEnds(db: SqliteTraceDatabase, { tags, report, imported }: {
   }
 }
 
-async function openDatabase({ options, report, launch, imported, countLost }: {
+async function openDatabase({ options, report, launch, imported, countLost, keepGoing }: {
   options: DatabaseOptions; report: FailureReporter; launch: LaunchRecorder | undefined; imported: CrashImported | undefined;
   countLost: () => void;
+  keepGoing: () => boolean;
 }): Promise<SqliteTraceDatabase> {
   const db = await connectDatabase(options);
   try {
@@ -156,6 +158,7 @@ async function openDatabase({ options, report, launch, imported, countLost }: {
       // SQLite can enable incremental page reclamation before the first table is written.
       if (options.retention !== undefined) await db.exec({ sql: 'PRAGMA auto_vacuum = INCREMENTAL' });
       await migrate({ db });
+      await recoverPendingEvidence(db, keepGoing);
       if (launch !== undefined) await attachLaunch(db, launch, report);
       // Before the first batch, so a crash is visible as soon as anything else is.
       await importWaiting(db, { path: options.path, report, imported, countLost });
@@ -357,9 +360,10 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     alsoPrune: agePrune,
     serialize: work => schedule(required.open, work), report,
   });
+  let closing = false;
   const queue = createWriteQueue({
     connect: (): Promise<SqliteTraceDatabase> => schedule(required.open, () => openDatabase({
-      options: required, report, launch, imported: optional.onCrashImported, countLost: queue.countLost,
+      options: required, report, launch, imported: optional.onCrashImported, countLost: queue.countLost, keepGoing: () => !closing,
     })),
     serialize: work => schedule(required.open, work),
     afterCommit: db => maintenance?.start(db),
@@ -387,7 +391,6 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     queue, settings: signalSettings, normalize: ids.signal, evidence, report, imported: optional.onCrashImported,
     crash: { ...settings, appRoot: required.appRoot, launch: crashLaunch(optional.launch) },
   });
-  let closing = false;
   return {
     ...(fatal === undefined ? {} : { fatal }),
     signals,

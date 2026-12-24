@@ -18,7 +18,13 @@ const CHECKPOINT_AFTER = BATCH_SIZE;
 const QUIET_MS = 100;
 
 type CreateStatements = () => readonly Statement[];
-export type QueuedWrite = (db: SqliteTraceDatabase) => Promise<(() => void) | void>;
+export interface WritePreparation {
+  readonly transaction: (work: () => Promise<void>) => Promise<void>;
+  readonly keepGoing: () => boolean;
+}
+export type QueuedWrite = ((db: SqliteTraceDatabase) => Promise<(() => void) | void>) & {
+  readonly prepare?: (db: SqliteTraceDatabase, preparation: WritePreparation) => Promise<boolean>;
+};
 
 function statements(create: CreateStatements): QueuedWrite {
   return async db => { for (const statement of create()) await db.run(statement); };
@@ -233,15 +239,44 @@ export function createWriteQueue(options: WriterOptions) {
     if (db) using = Promise.allSettled([using, checkpoint(options, db)]).then(() => {});
   });
 
+  function nextBatch() {
+    const size = barrier.batchSize();
+    // A prepared write keeps its queue position but commits its preparation in separate slices.
+    const prepared = pending.slice(0, size).findIndex(write => write.prepare !== undefined);
+    return pending.splice(0, prepared === -1 ? size : Math.max(1, prepared));
+  }
+
+  function prepare(db: SqliteTraceDatabase, write: NonNullable<QueuedWrite['prepare']>) {
+    return write(db, {
+      transaction: work => options.serialize(() => serializeTraceAccess(db, async () => db.transaction({ work }))),
+      keepGoing: () => closing === undefined,
+    });
+  }
+
+  async function commitReadyBatch(db: SqliteTraceDatabase, batch: readonly QueuedWrite[], budgetMs: number) {
+    const preparation = batch[0]?.prepare;
+    if (preparation && !await prepare(db, preparation)) return null;
+    return options.serialize(() => {
+      // A close can arrive while the publish step waits for a different connection's turn.
+      if (preparation && closing) return Promise.resolve(null);
+      return commitQueued(db, batch, losses, budgetMs);
+    });
+  }
+
   async function writeBatch() {
     // Measured before the batch leaves the queue.
     const budgetMs = sliceMs(pending.length);
-    const batch = pending.splice(0, barrier.batchSize());
+    const batch = nextBatch();
+    const preparation = batch[0]?.prepare;
     inFlight = batch.length;
     let committed = false;
     try {
       const opened = link.current() ?? await link.open();
-      const written = await options.serialize(() => commitQueued(opened, batch, losses, budgetMs));
+      const written = await commitReadyBatch(opened, batch, budgetMs);
+      if (written === null) {
+        losses.dropped += 1;
+        return;
+      }
       committed = true;
       // What did not fit the slice goes back to the front, still in order.
       pending.unshift(...batch.splice(written));
@@ -249,7 +284,7 @@ export function createWriteQueue(options: WriterOptions) {
       await options.afterCommit(opened);
     } catch (cause) {
       // Records that were committed must never be written again.
-      const lost = await lostRecords(options, { opened: committed ? undefined : link.current(), batch, cause });
+      const lost = await lostRecords(options, { opened: committed || preparation ? undefined : link.current(), batch, cause });
       // Added after the wait: records refused at the door meanwhile are counted in `dropped` too.
       losses.dropped += lost;
     } finally {

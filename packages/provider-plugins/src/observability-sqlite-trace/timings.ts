@@ -8,6 +8,7 @@
  * Two libraries do not share their lock bookkeeping, so one closing the file drops the other's
  * locks and the file can be corrupted.
  */
+import { protectEvidenceSnapshot } from './pending-evidence-reads.js';
 import { existsSync } from 'node:fs';
 import { basename } from 'node:path';
 import {
@@ -203,7 +204,7 @@ export async function withTraceFile<T>(
     const hasLaunches = query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'launches'").length > 0;
     const indexedStarts = new Set(query("SELECT name FROM sqlite_schema WHERE type = 'index' AND name GLOB '*_by_started'")
       .map(row => String(row.name)));
-    return work(query, { indexedStarts, hasAbandoned: columns.includes('abandoned'), hasLaunches, hasAiDiagnostics: columns.includes('diagnostic_message') });
+    return work(protectEvidenceSnapshot(query), { indexedStarts, hasAbandoned: columns.includes('abandoned'), hasLaunches, hasAiDiagnostics: columns.includes('diagnostic_message') });
   } finally {
     sqlite.close();
   }

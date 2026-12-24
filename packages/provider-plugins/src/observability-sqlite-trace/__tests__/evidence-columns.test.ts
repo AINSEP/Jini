@@ -1,4 +1,9 @@
-import { expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { expect, it, vi } from 'vitest';
+import { createTraceObservabilityReader } from '../observability-reader.js';
+import { readTraceTimeline } from '../reader.js';
 import { createSignalTable } from '../signal-tables.js';
 import { createSqliteTraceStore } from '../store.js';
 import { openTestTraceDatabase } from './trace-database.js';
@@ -10,7 +15,7 @@ const json: ReadonlySet<string> = new Set(['attributes', 'details', 'tags']);
 
 const fixtures = [
   { table: 'spans', identity: { span_id: 'span', kind: 'operation', started_at: 1 },
-    text: ['name', 'outcome', 'attributes', 'error_type', 'error_message'] },
+    text: ['kind', 'name', 'outcome', 'attributes', 'error_type', 'error_message'] },
   { table: 'errors', identity: { error_id: 'earlier', occurred_at: 1 },
     text: ['operation', 'label', 'code', 'message', 'stack', 'details', 'attributes', 'diagnostic_message'] },
   { table: 'runs', identity: { run_id: 'run', started_at: 1 },
@@ -60,5 +65,64 @@ it('masks each stored linked evidence column and regroups the masked error facts
     expect(JSON.stringify(await trace.db.query({ sql: 'SELECT error_code FROM run_retries' }))).not.toContain(secret);
   } finally {
     await store.close({});
+  }
+});
+
+
+it('publishes no report after closing between masking batches and clears pending evidence on reopen', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'evidence-batches-'));
+  const path = join(folder, 'trace.sqlite');
+  try {
+    using writer = openTestTraceDatabase(path);
+    const store = createSqliteTraceStore({ open: () => writer.db, path, tags });
+    await store.open();
+    await writer.db.run({ sql: `WITH RECURSIVE ids(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM ids WHERE i < 180)
+      INSERT INTO spans(app,scenario,"commit",span_id,trace_id,kind,name,started_at,ended_at)
+      SELECT ?,?,?,CAST(i AS TEXT),?,'operation',?,1,2 FROM ids`, params: [tags.app, tags.scenario, tags.commit, traceId, secret] });
+    const reader = createTraceObservabilityReader({ path });
+    const transaction = writer.db.transaction;
+    const run = writer.db.run;
+    const sizes: number[] = [];
+    let changed = 0;
+    let visible = '';
+    let closing: Promise<void> | undefined;
+    vi.spyOn(writer.db, 'run').mockImplementation(statement => {
+      if (statement.sql.startsWith('UPDATE spans SET')) changed++;
+      return run(statement);
+    });
+    vi.spyOn(writer.db, 'transaction').mockImplementation(async request => {
+      changed = 0;
+      const result = await transaction(request);
+      if (changed > 0) {
+        sizes.push(changed);
+        if (!closing) {
+          const spans = await reader.readTraceSpans({ traceId });
+          using connection = openTestTraceDatabase(path);
+          const timeline = await readTraceTimeline({ db: connection.db, by: { traceId } }, tags);
+          expect(spans.spans).toHaveLength(180);
+          expect(timeline.events).toHaveLength(100);
+          visible = JSON.stringify([spans, timeline]);
+          closing = store.close({});
+        }
+      }
+      return result;
+    });
+
+    store.recordError({ errorId: 'pending-report', traceId, operation: 'read', occurredAt: 3, message: secret, exactSecrets: [secret] });
+    await store.flush({});
+    await closing;
+    expect(sizes).toEqual([64]);
+    expect(visible).not.toContain(secret);
+    using next = openTestTraceDatabase(path);
+    expect(await next.db.query({ sql: 'SELECT error_id FROM errors' })).toEqual([]);
+    const before = await next.db.query({ sql: 'SELECT count(*) AS count FROM spans WHERE name = ?', params: [secret] });
+    expect(before).toEqual([{ count: 116 }]);
+
+    const reopened = createSqliteTraceStore({ open: () => next.db, path, tags });
+    await reopened.open();
+    expect(await next.db.query({ sql: "SELECT count(*) AS count FROM spans WHERE name <> ''" })).toEqual([{ count: 0 }]);
+    await reopened.close({});
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
   }
 });

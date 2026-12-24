@@ -177,7 +177,7 @@ const RETENTION_INDEXES = [
   'CREATE INDEX IF NOT EXISTS runs_by_started ON runs (started_at)',
 ];
 
-async function ensureLookupIndex(db: SqliteTraceDatabase, name: string, table: string, columns: string): Promise<void> {
+export async function ensureLookupIndex(db: SqliteTraceDatabase, name: string, table: string, columns: string): Promise<void> {
   const sql = `CREATE INDEX IF NOT EXISTS ${name} ON ${table} (${columns})`;
   const existing = await db.query({ sql: "SELECT 1 FROM sqlite_schema WHERE type = 'index' AND name = ?", params: [name] });
   if (existing.length > 0) return;

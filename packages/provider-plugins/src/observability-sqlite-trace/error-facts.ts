@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 /**
  * @file The row of facts kept beside an error: what it is grouped by. The rule itself is core's, which
  * export uses too.
@@ -12,7 +13,8 @@ import { errorStatement } from './observability-rows.js';
 import { maskErrorText } from './redaction.js';
 import { createSignalTable } from './signal-tables.js';
 import { ERROR_KEY, upsert, type Statement } from './statements.js';
-import type { createWriteQueue } from './write-queue.js';
+import { markPendingEvidence, removePendingEvidence } from './pending-evidence.js';
+import type { createWriteQueue, QueuedWrite } from './write-queue.js';
 
 export interface ErrorFactSettings {
   readonly tags: SqliteTraceTags;
@@ -83,21 +85,30 @@ export function errorRecorder({ queue, settings, factSettings, evidence }: {
   evidence: ReturnType<typeof createEvidenceMasking>;
 }) {
   return (input: TraceErrorRecord) => {
-    evidence.remember(input.traceId, input.exactSecrets);
+    const secrets = [...(input.exactSecrets ?? [])];
+    evidence.remember(input.traceId, secrets.length === 0 ? undefined : secrets);
     // Read before queueing: the thrown value may change by the time the batch is written.
     // A self-test's row is never grouped, so it stores no facts.
     const facts = input.selfTest ? [] : reportedErrorFacts(input, evidence.settings(input.traceId, factSettings));
-    return queue.writeRecord(async db => {
-      const scoped = evidence.settings(input.traceId, settings);
-      if (input.traceId != null && input.exactSecrets?.length) {
-        // The queued report still owns its rule if newer reports filled the trace cache before commit.
-        await maskLinkedEvidence(db, input.traceId, { ...scoped, secrets: [...scoped.secrets, ...input.exactSecrets] });
-      }
+    const traceId = input.traceId;
+    const marker = traceId != null && secrets.length > 0 ? randomUUID() : undefined;
+    const write: QueuedWrite = async db => {
+      const scoped = evidence.settings(traceId, settings);
       const row = errorStatement({ input, settings: scoped });
       // The facts of a report that must not replace a row look for that row, so they run first.
       const statements = input.keepExisting ? [...facts, row]
         : [...supersededFactStatements({ errorId: input.errorId, tags: settings.tags }), row, ...facts];
+      if (marker !== undefined) await removePendingEvidence(db, marker);
       for (const statement of statements) await db.run(statement);
-    }, true);
+    };
+    if (marker === undefined || traceId == null) return queue.writeRecord(write, true);
+    const prepare: NonNullable<QueuedWrite['prepare']> = async (db, preparation) => {
+      if (!preparation.keepGoing()) return false;
+      const { tags, secrets: scoped } = evidence.settings(traceId, settings);
+      await preparation.transaction(() => markPendingEvidence(db, marker, tags, traceId));
+      // The queued report still owns its rule if newer reports filled the trace cache before commit.
+      return maskLinkedEvidence(db, { traceId, tags, secrets: [...scoped, ...secrets] }, preparation);
+    };
+    return queue.writeRecord(Object.assign(write, { prepare }), true);
   };
 }

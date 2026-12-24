@@ -2,6 +2,8 @@ import { setImmediate } from 'node:timers/promises';
 import { redactSecrets, redactValue } from '@jini-ai/core/redaction';
 import type { SqliteTraceDatabase, SqliteTraceRow, SqliteTraceTags, SqlValue } from './contract.js';
 import { errorGroup } from './error-group.js';
+import { ensureLookupIndex } from './schema.js';
+import type { WritePreparation } from './write-queue.js';
 import { SAME_TAGS, scopeValues } from './scope.js';
 
 const TRACE_LIMIT = 128;
@@ -10,8 +12,8 @@ const BATCH_SIZE = 64;
 // Descriptive evidence that is linked to a trace. Run timings and resource samples add measurements
 // and join IDs only. Launches, crashes, counters, freezes, startup steps, page paints and process
 // samples lack a trace link. Fixed state labels and the protected join keys remain usable.
-const TEXT_COLUMNS: Readonly<Record<string, readonly string[]>> = {
-  spans: ['name', 'outcome', 'attributes', 'error_type', 'error_message'],
+export const TEXT_COLUMNS: Readonly<Record<string, readonly string[]>> = {
+  spans: ['kind', 'name', 'outcome', 'attributes', 'error_type', 'error_message'],
   errors: ['operation', 'label', 'code', 'message', 'stack', 'details', 'attributes', 'diagnostic_message'],
   runs: ['agent_id', 'provider', 'model', 'input_text', 'error_message', 'diagnostic_message', 'error_code', 'tags'],
   turns: ['model', 'input_text', 'output_text', 'reasoning_text', 'error_message', 'diagnostic_message', 'error_code', 'stop_reason', 'cost_source'],
@@ -20,8 +22,12 @@ const TEXT_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   run_retries: ['error_code'],
 };
 
-const FACT_TEXT = ['origin', 'type', 'code', 'file', 'function_name'] as const;
+export const FACT_TEXT = ['origin', 'type', 'code', 'file', 'function_name'] as const;
 const TOOL_LINKS: ReadonlySet<string> = new Set(['bridge_tool_use_id', 'delegated_tool_use_id']);
+
+const TRACE_INDEXES: Readonly<Record<string, string>> = {
+  spans: 'spans_by_trace', runs: 'runs_by_trace', turns: 'turns_by_trace', tool_calls: 'tool_calls_by_trace',
+};
 
 const JSON_COLUMNS: ReadonlySet<string> = new Set(['attributes', 'details', 'tags']);
 
@@ -44,7 +50,8 @@ export function createEvidenceMasking() {
   };
 }
 
-function maskColumn(column: string, input: string, exactSecrets: readonly string[]): string | null {
+function maskColumn(column: string, input: string, exactSecrets: readonly string[] | undefined): string | null {
+  if (exactSecrets === undefined) return blankEvidence(column);
   const options = { exactSecrets, policy: 'exact-only' as const };
   if (JSON_COLUMNS.has(column)) {
     try {
@@ -56,8 +63,15 @@ function maskColumn(column: string, input: string, exactSecrets: readonly string
   return text !== input && TOOL_LINKS.has(column) ? null : text;
 }
 
+export function blankEvidence(column: string): string | null {
+  if (column === 'tags') return '[]';
+  if (column === 'attributes') return '{}';
+  if (TOOL_LINKS.has(column)) return null;
+  return '';
+}
+
 async function updateRow(db: SqliteTraceDatabase, table: string, columns: readonly string[], row: SqliteTraceRow,
-  secrets: readonly string[],
+  secrets: readonly string[] | undefined,
 ): Promise<void> {
   const changed: string[] = [];
   const params: SqlValue[] = [];
@@ -76,7 +90,7 @@ async function updateRow(db: SqliteTraceDatabase, table: string, columns: readon
 
 const asText = (value: unknown): string | null => typeof value === 'string' ? value : null;
 
-function maskedFactGrouping(fact: SqliteTraceRow, error: SqliteTraceRow, secrets: readonly string[]) {
+function maskedFactGrouping(fact: SqliteTraceRow, error: SqliteTraceRow, secrets: readonly string[] | undefined) {
   const masked = (field: typeof FACT_TEXT[number]) => {
     const value = asText(fact[field]);
     return value === null ? null : maskColumn(field, value, secrets);
@@ -91,7 +105,7 @@ function maskedFactGrouping(fact: SqliteTraceRow, error: SqliteTraceRow, secrets
 }
 
 /** Error facts have no trace ID. Follow their error ID in each error batch and group by the masked facts. */
-async function maskErrorFacts(db: SqliteTraceDatabase, row: SqliteTraceRow, scope: readonly string[], secrets: readonly string[]) {
+async function maskErrorFacts(db: SqliteTraceDatabase, row: SqliteTraceRow, scope: readonly string[], secrets: readonly string[] | undefined) {
   const where = `${SAME_TAGS} AND error_id = ?`;
   const key = [...scope, String(row.error_id)];
   const [fact] = await db.query({ sql: `SELECT * FROM error_facts WHERE ${where}`, params: key });
@@ -106,35 +120,54 @@ async function maskErrorFacts(db: SqliteTraceDatabase, row: SqliteTraceRow, scop
   });
 }
 
-async function maskTable(db: SqliteTraceDatabase, table: string, columns: readonly string[],
-  { traceId, tags, secrets, facts }: { traceId: string; tags: SqliteTraceTags; secrets: readonly string[]; facts: boolean },
-): Promise<void> {
-  const owner = scopeValues(tags);
-  const scope = [...owner, traceId];
-  let cursor: SqlValue = 0;
-  while (true) {
-    const rows = await db.query({ sql: `SELECT rowid, ${facts ? 'error_id, ' : ''}${columns.join(', ')} FROM ${table}
-      WHERE ${SAME_TAGS} AND trace_id = ? AND rowid > ? ORDER BY rowid LIMIT ?`,
-      params: [...scope, cursor, BATCH_SIZE] });
-    for (const row of rows) {
-      if (facts) await maskErrorFacts(db, row, owner, secrets);
-      await updateRow(db, table, columns, row, secrets);
-    }
-    if (rows.length < BATCH_SIZE) return;
-    cursor = rows.at(-1)!.rowid as number | bigint;
-    await setImmediate();
-  }
+interface MaskScope {
+  traceId: string;
+  tags: SqliteTraceTags;
+  secrets?: readonly string[] | undefined;
 }
 
-/** Rewrite already committed evidence before the incident itself becomes readable. The rule is held
- * only in memory; the original text and its replacement commit together with the report. */
-export async function maskLinkedEvidence(db: SqliteTraceDatabase, traceId: string,
-  settings: { tags: SqliteTraceTags; secrets: readonly string[] },
-): Promise<void> {
+async function maskSlice(db: SqliteTraceDatabase, table: string, columns: readonly string[],
+  { owner, traceId, cursor, secrets, facts }: { owner: readonly string[]; traceId: string; cursor: SqlValue; secrets: MaskScope['secrets']; facts: boolean },
+): Promise<SqlValue | undefined> {
+  const rows = await db.query({ sql: `SELECT rowid, ${facts ? 'error_id, ' : ''}${columns.join(', ')} FROM ${table} INDEXED BY ${traceIndex(table)}
+    WHERE ${SAME_TAGS} AND trace_id = ? AND rowid > ? ORDER BY rowid LIMIT ?`,
+    params: [...owner, traceId, cursor, BATCH_SIZE] });
+  for (const row of rows) {
+    if (facts) await maskErrorFacts(db, row, owner, secrets);
+    await updateRow(db, table, columns, row, secrets);
+  }
+  return rows.length === BATCH_SIZE ? rows.at(-1)!.rowid as number | bigint : undefined;
+}
+
+async function maskTable(db: SqliteTraceDatabase, table: string, columns: readonly string[],
+  { traceId, tags, secrets, facts }: MaskScope & { facts: boolean }, preparation: WritePreparation,
+): Promise<boolean> {
+  const owner = scopeValues(tags);
+  let cursor: SqlValue | undefined = 0;
+  while (cursor !== undefined && preparation.keepGoing()) {
+    const after = cursor;
+    await preparation.transaction(async () => {
+      cursor = await maskSlice(db, table, columns, { owner, traceId, cursor: after, secrets, facts });
+    });
+    await setImmediate();
+  }
+  return preparation.keepGoing();
+}
+
+function traceIndex(table: string): string {
+  return TRACE_INDEXES[table] ?? table + '_by_linked_evidence';
+}
+
+/** Rewrite linked text in short writer transactions. An interrupted scan leaves its marker for recovery. */
+export async function maskLinkedEvidence(db: SqliteTraceDatabase, scope: MaskScope, preparation: WritePreparation): Promise<boolean> {
   const factTable = await db.query({ sql: "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'error_facts'" });
   for (const [table, fields] of Object.entries(TEXT_COLUMNS)) {
     const present = await db.query({ sql: `SELECT name FROM pragma_table_info('${table}')` });
     const columns = fields.filter(field => present.some(row => row.name === field));
-    if (columns.length > 0) await maskTable(db, table, columns, { traceId, ...settings, facts: table === 'errors' && factTable.length > 0 });
+    if (columns.length === 0) continue;
+    await ensureLookupIndex(db, traceIndex(table), table, 'app, scenario, "commit", trace_id');
+    const done = await maskTable(db, table, columns, { ...scope, facts: table === 'errors' && factTable.length > 0 }, preparation);
+    if (!done) return false;
   }
+  return preparation.keepGoing();
 }
