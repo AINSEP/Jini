@@ -271,7 +271,9 @@ function useDeferredDraftWrite(pageLifecycle: ComposerPageLifecycle | null | und
   return useMemo(() => ({ schedule, flush, cancel }), [schedule, flush, cancel]);
 }
 
-function useComposerFolders({ conversationId, openingDraft }: Pick<UseComposerOptions, 'conversationId' | 'openingDraft'>) {
+function useComposerFolders({ conversationId, openingDraft }: {
+  conversationId: UseComposerOptions['conversationId']; openingDraft: OpeningComposerDraft | undefined;
+}) {
   const [folders, setFolders] = useState(() => openingDraft?.folders ?? readCachedFolders({ conversationId }));
   const remember = useCallback((next: string[]) => {
     if (openingDraft && !conversationId) {
@@ -636,7 +638,7 @@ export function useComposer(options: UseComposerOptions = {}): UseComposerResult
   const [draft, setDraftState] = useState<string>(opening.draft);
   const originRef = useRef(opening.origin);
   const typedRef = useRef(opening.typed);
-  const { folders, setFolders, addFolders, removeFolder, rememberFolders } = useComposerFolders({ conversationId, ...(openingDraft ? { openingDraft } : {}) });
+  const { folders, setFolders, addFolders, removeFolder, rememberFolders } = useComposerFolders({ conversationId, openingDraft });
   const { attachments, attachmentsRef, setAttachments } = useOpeningAttachments({ conversationId, openingDraft });
   const [agent, setAgent] = useState<AgentSelection | undefined>(options.initialAgent);
   const [mention, setMention] = useState<MentionPopoverState>(EMPTY_MENTION);
@@ -667,7 +669,7 @@ export function useComposer(options: UseComposerOptions = {}): UseComposerResult
   });
   const { history, setDraft, typeDraft, restoreDraft, readDraftProvenance, readDraftOrigin, markDraftProgrammatic, editedDraft } =
     useComposerDraftActions({ options, draft, setDraftState, originRef, typedRef, deferredWrite });
-  useAdoptOpeningDraft({ conversationId, ...(openingDraft ? { openingDraft } : {}) });
+  useAdoptOpeningDraft({ conversationId, openingDraft });
   useComposerConversationSwitch({ conversationId, draft, originRef, typedRef, folders, deferredWrite, setDraftState, setFolders, setAttachments, setMention, editedDraft, openingDraft, keepDraftOnInitialRestore: options.keepDraftOnInitialRestore });
   useRestoreComposerAttachments({ conversationId, setAttachments, validateAttachmentsRef, attachmentsHydratedForRef, openingDraft, openingUploadCount, attachmentsRef, onSavedOpeningBatch });
   usePersistComposerAttachments({ conversationId, attachments, validateAttachmentsRef, attachmentsHydratedForRef });

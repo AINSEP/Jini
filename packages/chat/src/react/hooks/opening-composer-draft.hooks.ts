@@ -9,7 +9,9 @@ export function rememberOpeningText(opening: OpeningComposerDraft, text: NonNull
   else opening.text = text;
 }
 
-export function useAdoptOpeningDraft({ conversationId, openingDraft }: Pick<UseComposerOptions, 'conversationId' | 'openingDraft'>) {
+export function useAdoptOpeningDraft({ conversationId, openingDraft }: {
+  conversationId: UseComposerOptions['conversationId']; openingDraft: OpeningComposerDraft | undefined;
+}) {
   useEffect(() => {
     if (!conversationId || !openingDraft || openingDraft.boundConversationId !== undefined) return;
     openingDraft.boundConversationId = conversationId;
