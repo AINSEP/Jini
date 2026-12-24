@@ -131,6 +131,8 @@ export interface JobFailuresRow {
   /** Jobs of this name that ended. */
   readonly runs: number;
   readonly failed: number;
+  /** The counts and reasons describe a bounded sample of recent job reports. */
+  readonly sampled?: true;
   readonly failure: FailureFacts;
 }
 

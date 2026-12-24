@@ -96,9 +96,24 @@ function ofRuns(context: ReadContext, query: AiRunsQuery): Condition {
 
 const AI_NAME = "json_array(coalesce(r.agent_id, 'unknown'), r.provider, r.model)";
 
+// The lookup walks the start-time index before applying selective model and outcome filters.
+const AI_FAILURE_WINDOW = 50_001;
+
+function boundedRuns(context: ReadContext, query: AiRunsQuery): Condition {
+  const [since, until] = windowOf(query, () => context.now);
+  const indexed = context.query("SELECT 1 FROM sqlite_schema WHERE name = 'runs_by_started'").length > 0;
+  return indexed ? {
+    sql: `r.rowid IN (SELECT rowid FROM runs WHERE started_at BETWEEN ? AND ?
+      ORDER BY started_at DESC, rowid DESC LIMIT ${AI_FAILURE_WINDOW})`, params: [since, until],
+  } : {
+    sql: `r.rowid IN (SELECT rowid FROM runs ORDER BY rowid DESC LIMIT ${AI_FAILURE_WINDOW})`, params: [],
+  };
+}
+
 /** Select active identities ahead of the list limit so fast failures are not hidden by healthy groups. */
-function activeRuns(context: ReadContext, { outcome: _, ...query }: AiRunsQuery): Condition {
-  const where = ofRuns(context, query);
+function activeRuns(context: ReadContext, query: AiRunsQuery): Condition {
+  const { outcome: _outcome, ...withoutOutcome } = query;
+  const where = all([ofRuns(context, withoutOutcome), boundedRuns(context, query)]);
   return {
     sql: `${AI_NAME} IN (SELECT name FROM (
       SELECT ${AI_NAME} AS name, r.outcome, max(r.ended_at) AS ended
@@ -108,8 +123,8 @@ function activeRuns(context: ReadContext, { outcome: _, ...query }: AiRunsQuery)
   };
 }
 
-function runsNewestFirst(context: ReadContext, query: AiRunsQuery, rows: number): AiRunRow[] {
-  const where = all([ofRuns(context, query), query.activeFailures ? activeRuns(context, query) : undefined]);
+function runsNewestFirst(context: ReadContext, query: AiRunsQuery, rows: number, bounded?: Condition): AiRunRow[] {
+  const where = all([ofRuns(context, query), bounded, query.activeFailures ? activeRuns(context, query) : undefined]);
   return context.query(runSql(context, where.sql), [...where.params, rows]).map(runRow);
 }
 
@@ -149,8 +164,8 @@ function withFailures(context: ReadContext, query: AiRunsQuery, rows: readonly A
     .map(row => ['run', JSON.stringify([row.agentId, row.provider, row.model])] as const);
   if (selected.length === 0) return rows;
   const { outcome: _, ...unfiltered } = query;
-  const where = ofRuns(context, unfiltered);
-  const sample = all([ofRuns(context, query), query.activeFailures ? activeRuns(context, query) : undefined]);
+  const where = all([ofRuns(context, unfiltered), boundedRuns(context, query)]);
+  const sample = all([ofRuns(context, query), boundedRuns(context, query), query.activeFailures ? activeRuns(context, query) : undefined]);
   const hasDiagnostics = context.query("SELECT 1 FROM pragma_table_info('runs') WHERE name = 'diagnostic_message'").length > 0;
   const diagnostic = hasDiagnostics ? "nullif(r.diagnostic_message, ''), " : '';
   const launch = context.hasLaunches ? 'r.launch_id' : 'NULL';
@@ -174,7 +189,9 @@ function withFailures(context: ReadContext, query: AiRunsQuery, rows: readonly A
 
 export function readAiTotals(context: ReadContext, query: AiRunsQuery): ObservabilityRows<AiTotalsRow> {
   const limit = limitOf(query, 100, 1_000);
-  const runs = runsNewestFirst(context, query, context.scanLimit + 1);
+  const candidateScope = boundedRuns(context, query);
+  const [scan] = context.query(`SELECT count(*) AS size FROM (SELECT 1 FROM runs r WHERE ${candidateScope.sql})`, candidateScope.params);
+  const runs = runsNewestFirst(context, query, context.scanLimit + 1, candidateScope);
   const groups = new Map<string, { identity: AiIdentity; runs: AiRunRow[] }>();
   for (const run of runs.slice(0, context.scanLimit)) {
     const identity = { agentId: run.agentId, provider: run.provider, model: run.model };
@@ -183,7 +200,7 @@ export function readAiTotals(context: ReadContext, query: AiRunsQuery): Observab
     group.runs.push(run);
     groups.set(key, group);
   }
-  const sampled = runs.length > context.scanLimit;
+  const sampled = runs.length > context.scanLimit || Number(scan?.size) >= AI_FAILURE_WINDOW;
   const rows = [...groups.values()].map(group => totalsRow(group.identity, group.runs))
     .sort((left, right) => right.runs - left.runs);
   const active = query.activeFailures ? withFailures(context, query, rows).filter(row => row.failure?.stillFailing)

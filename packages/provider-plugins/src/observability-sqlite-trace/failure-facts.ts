@@ -19,17 +19,25 @@ export const aiSettlement = "CASE WHEN outcome IN ('succeeded', 'failed') THEN e
 
 export const failureKey = (kind: string, name: string): string => JSON.stringify([kind, name]);
 
+const MAX_LINKED_ERRORS = 256;
+
 function evidenceJoin(query: Query, hasLaunches: boolean): string {
   const columns = query("SELECT name FROM pragma_table_info('errors')");
   const has = (name: string) => columns.some(column => column.name === name);
   const sameLaunch = hasLaunches && has('launch_id') ? 'AND candidate.launch_id IS s.launch_id' : '';
   const realError = has('self_test') ? 'AND candidate.self_test = 0' : '';
+  const indexed = query("SELECT 1 FROM sqlite_schema WHERE name = 'errors_by_owned_trace'").length > 0;
+  // An older read-only file may have neither the owner nor time index. In that case probe its
+  // latest rowids first so it stays readable without a scan or a migration.
+  const source = indexed ? 'errors' : `(SELECT rowid, * FROM errors ORDER BY rowid DESC LIMIT ${MAX_LINKED_ERRORS})`;
   return `LEFT JOIN errors e ON e.rowid = (
-    SELECT candidate.rowid FROM errors candidate
-    WHERE s.kind IN ${OWN_TRACE} AND candidate.trace_id = s.trace_id
-      AND candidate.app = s.app AND candidate.scenario = s.scenario AND candidate."commit" = s."commit"
-      AND candidate.occurred_at BETWEEN ? AND ? ${sameLaunch} ${realError}
-    ORDER BY candidate.occurred_at DESC, candidate.rowid DESC LIMIT 1)`;
+    SELECT candidate.rowid FROM (
+      SELECT rowid, * FROM ${source}
+      WHERE s.kind IN ${OWN_TRACE} AND trace_id = s.trace_id
+        AND app = s.app AND scenario = s.scenario AND "commit" = s."commit"
+        AND occurred_at BETWEEN ? AND ?
+      ORDER BY occurred_at DESC, rowid DESC LIMIT ${MAX_LINKED_ERRORS}
+    ) candidate WHERE 1 ${sameLaunch} ${realError} LIMIT 1)`;
 }
 
 function sql(seen: string, hasLaunches: boolean, evidence: string, decisions: 'seen' | 'settled', errorMessage: string, limited: boolean): string {

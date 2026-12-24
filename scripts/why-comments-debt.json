@@ -3316,6 +3316,18 @@
     {
       "id": "a680f10e3213",
       "reason": "The rewritten reporter docs keep the credential-masking rationale and explain why cause and custom fields no longer pass through."
+    },
+    {
+      "id": "1c4939dfaafc",
+      "reason": "Clear now reuses freed pages on older files and does only incremental reclamation while serving."
+    },
+    {
+      "id": "03766b28ba02",
+      "reason": "Clear commits independent bounded batches instead of removing all history in one transaction, and its new comment describes that policy."
+    },
+    {
+      "id": "11ab610dd95b",
+      "reason": "Shared admission now filters generic attributes. The new join comment keeps the rule for known identity fields."
     }
   ]
 }
