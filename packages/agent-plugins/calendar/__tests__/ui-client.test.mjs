@@ -661,3 +661,45 @@ test('a delete question starts on the button that keeps the event, so another En
   }
 });
 
+test('closing a panel puts the focus back on what opened it', async (t) => {
+  const { action, find, window } = await mount(t);
+  const escape = () => window.document.activeElement.dispatchEvent(
+    new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  const focused = () => window.document.activeElement;
+  for (const close of [() => action('cancel').click(), escape]) {
+    action('select').click();
+    close();
+    assert.equal(focused(), action('select'));
+  }
+  const date = '[data-day="2026-03-04"] > button[data-action="new"]';
+  for (const opener of [date, '.jini-calendar__toolbar [data-action="new"]']) {
+    find(opener).click();
+    find('form [data-action="cancel"]').click();
+    assert.equal(focused(), find(opener), opener);
+  }
+  // Somebody who has moved on to another control stays there.
+  action('select').click();
+  action('next').focus();
+  escape();
+  assert.equal(focused(), action('next'));
+});
+
+test('after a delete the focus goes to the view list, not to nowhere and not from elsewhere', async (t) => {
+  for (const movedAway of [false, true]) {
+    let events = [item];
+    const { action, find, window } = await mount(t, (name) => {
+      if (name !== 'calendar_delete_event') return { events };
+      events = [];
+      return {};
+    });
+    action('select').click();
+    action('delete').click();
+    action('confirm-delete').focus();
+    action('confirm-delete').click();
+    const outside = window.document.body.appendChild(window.document.createElement('button'));
+    if (movedAway) outside.focus();
+    await setImmediate();
+    assert.equal(window.document.activeElement, movedAway ? outside : find('select[data-view]'));
+  }
+});
+

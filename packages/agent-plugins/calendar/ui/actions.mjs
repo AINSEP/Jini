@@ -26,6 +26,7 @@ export function editTarget(state) {
 function reset(state) {
   state.scope = state.intent = state.master = undefined;
   state.mode = state.selected = state.originalStart = state.hostSelected = state.draft = undefined;
+  state.openedDay = undefined;
 }
 
 // A new event, over the chosen days or times when there are any.
@@ -71,9 +72,6 @@ function openPanel(state, { action, date, index }) {
     case 'new':
       // A date is a whole day; the "Add event" button has none and starts with a timed hour.
       openDraft(state, date && { allDay: true, start: date, end: shiftDate({ date, days: 1 }) });
-      break;
-    case 'cancel':
-      reset(state);
       break;
     default: {
       const change = intentChange(state, action);
@@ -214,10 +212,59 @@ function focusPanel(root, mode) {
   (panel?.querySelector(first) ?? panel)?.focus();
 }
 
+// An event can be drawn on several days, so closing returns to the card that was pressed.
+const dayOf = (button) => button.closest('[data-day]')?.dataset.day;
+
 function changePanel({ root, state, render }, button) {
   if (!openPanel(state, button.dataset)) return;
+  if (button.dataset.action === 'select') state.openedDay = dayOf(button);
   render();
   focusPanel(root, state.mode);
+}
+
+// A new event's form came from the "Add event" button, a date or an hour column.
+function draftOpener(draft) {
+  if (!draft) return '.jini-calendar__toolbar [data-action="new"]';
+  const control = draft.allDay ? 'button[data-action="new"]' : '.jini-calendar__timed';
+  return `[data-day="${draft.start.slice(0, 10)}"] ${control}`;
+}
+
+// Looked up after the redraw, by the event's own id: a reload can move or remove it.
+function cardOpener(root, state, { selected: id, originalStart, hostSelected, openedDay }) {
+  const card = hostSelected
+    ? `[data-host="${state.hostEvents.findIndex((item) => item.id === hostSelected)}"]`
+    : `[data-action="select"][data-index="${state.events.findIndex((item) =>
+      item.id === id && (!originalStart || item.originalStart === originalStart))}"]`;
+  return root.querySelector(`[data-day="${openedDay}"] ${card}`) ?? root.querySelector(card);
+}
+
+// Remembers what the open panel came from. The returned function puts the focus back there once the
+// panel is gone, unless the person has focused something else.
+function focusReturn(root, state) {
+  const from = { ...state };
+  return () => {
+    const { activeElement, body } = root.ownerDocument;
+    if (activeElement && activeElement !== body) return;
+    const opener = from.mode === 'new'
+      ? root.querySelector(draftOpener(from.draft))
+      : cardOpener(root, state, from);
+    // Without it, as after a delete, the view list is safe: Enter there changes nothing.
+    (opener ?? root.querySelector('.jini-calendar__toolbar select'))?.focus();
+  };
+}
+
+const controls = (root) => [...root.querySelectorAll('button, select, [tabindex]')];
+
+function closePanel({ root, state, render }) {
+  const panel = root.querySelector('.jini-calendar__panel');
+  const focused = root.ownerDocument.activeElement;
+  // The panel is drawn last, so the other controls keep their places when it goes.
+  const place = panel?.contains(focused) ? -1 : controls(root).indexOf(focused);
+  const restore = focusReturn(root, state);
+  reset(state);
+  render();
+  if (place >= 0) controls(root)[place]?.focus();
+  else restore();
 }
 
 // The actions that do more than change the panel.
@@ -228,7 +275,12 @@ const commands = {
     context.render();
     focusPanel(context.root, context.state.mode);
   },
-  'confirm-delete': ({ state, save }) => save('calendar_delete_event', writeTarget(state)),
+  cancel: closePanel,
+  'confirm-delete'({ root, state, save }) {
+    const restore = focusReturn(root, state);
+    // A refused delete can leave the question open, with its focus to be left alone.
+    return save('calendar_delete_event', writeTarget(state), () => { if (!state.mode) restore(); });
+  },
   'host-open': ({ state, host }) => host.openHostEvent?.(state.hostSelected),
   source({ root, state, render }, button) {
     const id = button.dataset.source;
@@ -259,7 +311,7 @@ function openHost({ root, state, host, render }, button) {
   const item = state.hostEvents[button.dataset.host];
   if (!(item.details || item.note || item.actionLabel)) return host.openHostEvent?.(item.id);
   reset(state);
-  Object.assign(state, { mode: 'host', hostSelected: item.id });
+  Object.assign(state, { mode: 'host', hostSelected: item.id, openedDay: dayOf(button) });
   render();
   root.querySelector('.jini-calendar__panel')?.focus();
 }
@@ -283,13 +335,12 @@ function submit({ state, save, notify }, form) {
 }
 
 export function bindActions(context) {
-  const { listen, state, render } = context;
+  const { listen, state } = context;
   listen('click', (event) => activate(context, event.target));
   listen('click', (event) => openHost(context, event.target.closest('button[data-host]')));
   listen('keydown', (event) => {
     if (event.key === 'Escape' && state.mode) {
-      reset(state);
-      render();
+      closePanel(context);
     } else if (!event.defaultPrevented && event.target.matches('button[data-action]') && ['Enter', ' '].includes(event.key)) {
       event.preventDefault();
       if (!event.repeat) event.target.click();

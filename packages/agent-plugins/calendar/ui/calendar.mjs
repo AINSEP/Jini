@@ -319,12 +319,14 @@ function requests({ root, listeners, state, invoke, host, render, notify, text }
     return outcome;
   }
 
-  async function save(name, input) {
+  // `drawn` runs once the outcome is on the page, before anything is said about it.
+  async function save(name, input, drawn) {
     const outcome = await hold(async () => ({ code: await write(name, input) }));
     if (!outcome) return;
     const { code } = outcome;
     // A save cuts off a load still in flight, so a refused one loads again before saying why.
     const loaded = (!code || state.pending) && await refresh();
+    drawn?.();
     if (code) return notify(code);
     // A failed reload keeps its own message.
     if (loaded) confirm(name);
