@@ -60,7 +60,10 @@ below is independent and defaults to the existing behavior.
   header and scope this policy to routes the launcher can access. The adapters
   strip the header even when its value is invalid. Use `onLauncherRequest` to
   handle verified launcher requests, or check `launcher` on a successful
-  `decideLocalAccess` result when building a custom adapter.
+  `decideLocalAccess` result when building a custom adapter. On a route whose
+  credential is `mcp-bearer`, set by `credential` or `credentialForRequest`, the
+  launcher header does not admit the request. It is still stripped, and the
+  normal bearer check applies.
 - `jsonBodyPolicy` requires JSON when HTTP framing indicates a body. A transfer
   encoding is treated as a body because the guard runs before the stream is
   read. Use `exemptPaths` for exact application paths, excluding query strings.

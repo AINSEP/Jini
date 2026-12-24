@@ -355,7 +355,8 @@ function hasLauncherHeader(headers: Headers, policy: LocalAccessPolicy) {
 
 function checkLauncher(headers: Headers, policy: LocalAccessPolicy): LocalAccessOutcome | undefined {
   const credential = policy.launcherCredential;
-  if (!credential) return undefined;
+  // A bearer route names the one credential it accepts, so the launcher header cannot stand in for it.
+  if (!credential || policy.credential === 'mcp-bearer') return undefined;
   const values = headers.get(credential.header.toLowerCase());
   if (!values) return undefined;
   if (values.length !== 1) return refuse({ code: 'HEADER_DUPLICATE', policy });

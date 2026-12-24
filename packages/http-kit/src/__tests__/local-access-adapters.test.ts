@@ -13,7 +13,7 @@ import {
 
 type FixtureSettings = {
   policy?: Pick<LocalAccessOptions, 'admitOpaqueAsset' | 'allowUnauthenticatedPages' | 'launcherCredential' |
-    'jsonBodyPolicy' | 'onLauncherRequest'>;
+    'jsonBodyPolicy' | 'onLauncherRequest' | 'credentialForRequest'>;
   shellCookiePath?: string;
 };
 
@@ -324,5 +324,28 @@ it.each(['Express', 'Node HTTP'])('checks local access options off and on throug
     } finally {
       await new Promise<void>((resolve, reject) => server.close(err => err ? reject(err) : resolve()));
     }
+  }
+});
+
+it.each([false, true])('does not admit a launcher header on a bearer route (raw Node: %s)', async rawNode => {
+  const onLauncherRequest = vi.fn();
+  const { server, origin, modes, seen, secret } = await fixture(rawNode, false, { policy: {
+    launcherCredential: { header: 'X-Launch-Key', token: 'key' }, onLauncherRequest,
+    credentialForRequest: req => req.url === '/mcp' ? 'mcp-bearer' : undefined,
+  } });
+  try {
+    await modes.set({ mode: 'locked' });
+    const launcher = { 'X-Launch-Key': 'key' };
+    expect(await probe(origin, { path: '/mcp', headers: launcher })).toBe(401);
+    expect(await probe(origin, { path: '/mcp', headers: launcher, websocket: true })).toBe(401);
+    expect(seen).not.toHaveBeenCalled();
+    const both = { ...launcher, Authorization: 'Bearer ' + secret.token() };
+    expect(await probe(origin, { path: '/mcp', headers: both })).toBe(204);
+    expect(launcherHeaders(seen.mock.calls[0]![0])).toEqual({ header: undefined, distinct: undefined, raw: false });
+    expect(onLauncherRequest).not.toHaveBeenCalled();
+    expect(await probe(origin, { path: '/other', headers: launcher })).toBe(204);
+    expect(onLauncherRequest).toHaveBeenCalledOnce();
+  } finally {
+    server.close();
   }
 });
