@@ -62,6 +62,7 @@ interface PendingTool {
 export interface AiTraceRecorderOptions {
   readonly provider?: string | null;
   readonly model?: string | null;
+  /** Local session correlation. Exporters omit this field. */
   readonly sessionId?: string | null;
   /** Correlates the run with its host request while keeping the run's own trace and turn IDs. */
   readonly parentTrace?: AiTraceRunStarted['parentTrace'];

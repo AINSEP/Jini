@@ -57,7 +57,7 @@ export interface AiTraceRunStarted {
   readonly agentId: string;
   readonly provider: string | null;
   readonly model: string | null;
-  /** Host conversation/chat id, so a backend can group runs into sessions. */
+  /** Host conversation ID for local session lookup. SQLite stores an alias and exports omit it. */
   readonly sessionId: string | null;
   readonly input: AiCapturedText | null;
   readonly tags: readonly string[];

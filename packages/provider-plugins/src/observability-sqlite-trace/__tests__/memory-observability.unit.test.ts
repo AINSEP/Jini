@@ -273,15 +273,18 @@ describe('memory observability rows', () => {
     port.recordGuardIncident({ code: 'rss_guard_restart', samples, holders });
     await store.flush({});
 
-    expect(message).toBe('Memory guard restart (rss_guard_restart); rss 1500.0 MB; event log 812.0 MB; open chat chat-1; largest message 640.0 MB.');
+    expect(message).toBe('Memory guard restart (rss_guard_restart); rss 1500.0 MB; event log 812.0 MB; open chat present; largest message 640.0 MB.');
     const [row] = await db.query({ sql: 'SELECT error_id, operation, code, label, level, trace_id, span_id, message, details, attributes, occurred_at FROM errors' });
     expect(row).toMatchObject({
       error_id: 'local-cdcdcdcdcdcdcdcd', operation: 'memory.guard', code: 'rss_guard_restart', label: 'rss_guard',
       level: 'error', trace_id: null, span_id: null, message, occurred_at: 900,
     });
-    expect(JSON.parse(String(row?.details))).toEqual({ holders, samples: samples.slice(-12) });
+    const details = JSON.parse(String(row?.details));
+    const alias = details.holders.openChatId;
+    expect(alias).toMatch(/^~[A-Za-z0-9_-]{43}$/);
+    expect(details).toEqual({ holders: { ...holders, openChatId: alias }, samples: samples.slice(-12) });
     expect(JSON.parse(String(row?.attributes))).toEqual({
-      'guard.open_chat_id': 'chat-1', 'guard.largest_message_bytes': 640_000_000, 'guard.event_log_bytes': 812_000_019,
+      'guard.open_chat_id': alias, 'guard.largest_message_bytes': 640_000_000, 'guard.event_log_bytes': 812_000_019,
       'guard.rss_bytes': 1_500_000_019, 'guard.heap_used_bytes': 400_000_000, 'guard.sample_count': 20,
     });
   });

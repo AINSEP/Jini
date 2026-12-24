@@ -340,13 +340,15 @@ function guardRecording({ store, now, mint, scope }: {
 }): SqliteTraceObservabilityPort['recordGuardIncident'] {
   return ({ code, message, samples, holders, errorId, traceId, spanId, attributes }) => {
     const text = message ?? describeGuardIncident({ code, holders, samples });
+    const openChatId = holders.openChatId;
+    const safeText = openChatId ? text.replaceAll(openChatId, () => '[redacted]') : text;
     assertGuardIncident({ code, message: text });
     const active = scope.getStore();
     store.recordError({
       errorId: errorId ?? `local-${mintHex({ bytes: SPAN_ID_BYTES, mint })}`,
       operation: 'memory.guard', code, label: 'rss_guard', level: 'error',
       traceId: traceId ?? active?.traceId, spanId: spanId ?? active?.spanId,
-      message: text, details: guardDetails({ holders, samples }),
+      message: safeText, details: guardDetails({ holders, samples }),
       attributes: guardAttributes({ holders, samples, attributes }),
       occurredAt: now(),
     });

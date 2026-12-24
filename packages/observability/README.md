@@ -355,3 +355,5 @@ vocabulary (payload kind, IPC channel, bridge) and swallows bridge failures. Opt
 `maxMessageLength`/`maxStackLength`/`rejectionFallback` override the 1000/8000/"Unhandled rejection"
 defaults. The host's renderer boot module calls it once before the UI mounts and keeps the teardown
 for tests.
+
+Browser events and exports omit conversation identifiers. The local trace store uses app-scoped aliases for session lookup.

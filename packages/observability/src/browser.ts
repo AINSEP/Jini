@@ -156,12 +156,11 @@ function agentEvent({ runId, options, status, usage, timing, label, failure }: {
   runId: string; options: { [Key in keyof AgentRunTrackingOptions]?: AgentRunTrackingOptions[Key] | undefined }; status: AgentRunTrackingOutcome['status'];
   usage: AgentRunTrackingOutcome['usage'] | undefined; timing: BrowserTiming; label: (text: string) => string; failure: { error?: string };
 }): BrowserObservabilityEvent {
-  const { traceparent, conversationId, agentName } = options;
+  const { traceparent, agentName } = options;
   return {
     type: 'agent', input: { runId: label(runId) }, timing,
     options: {
       ...(traceparent === undefined ? {} : { traceparent: label(traceparent) }),
-      ...(conversationId === undefined ? {} : { conversationId: label(conversationId) }),
       ...(agentName === undefined ? {} : { agentName: label(agentName) }),
     },
     outcome: { status, ...(usage === undefined ? {} : {
@@ -240,12 +239,12 @@ export function createBrowserObservabilityPort(
       },
     };
   };
-  const trackAgentRun: ObservabilityPort['trackAgentRun'] = ({ runId }, { traceparent, conversationId, agentName }: AgentRunTrackingOptions = {}) => {
+  const trackAgentRun: ObservabilityPort['trackAgentRun'] = ({ runId }, { traceparent, agentName }: AgentRunTrackingOptions = {}) => {
     const elapsed = startTiming();
     return {
       run,
       end: ({ status, usage, error }) => {
-        enqueue(agentEvent({ runId, options: { traceparent, conversationId, agentName }, status, usage, timing: elapsed(), label, failure: errorOutcome(error) }));
+        enqueue(agentEvent({ runId, options: { traceparent, agentName }, status, usage, timing: elapsed(), label, failure: errorOutcome(error) }));
       },
     };
   };

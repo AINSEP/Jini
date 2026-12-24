@@ -48,3 +48,13 @@ it('splits batches at the UTF-8 byte limit without dropping events that fit alon
   expect(bodies.flatMap(body => JSON.parse(body).map((event: { input: { value: number } }) => event.input.value)))
     .toEqual([0, 1, 2, 3, 4, 5]);
 });
+
+it('sends agent run timing without a conversation identifier', async () => {
+  const send = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
+  const browser = createBrowserObservabilityPort({ path: '/telemetry' }, { fetch: send });
+  browser.trackAgentRun({ runId: 'run-1' }, { conversationId: 'conversation-1', agentName: 'writer' })
+    .end({ status: 'succeeded' });
+  await browser.flush();
+  expect(JSON.parse(String(send.mock.calls[0]?.[1]?.body))).toMatchObject([{ options: { agentName: 'writer' } }]);
+  expect(String(send.mock.calls[0]?.[1]?.body)).not.toContain('conversation-1');
+});

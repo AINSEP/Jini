@@ -131,6 +131,7 @@ export interface BudgetRecord {
 
 /** The biggest memory holders a guard knows about when it restarts: ids and sizes, never message text. */
 export interface GuardHolders {
+  /** Local conversation correlation. Stored as an alias. */
   readonly openChatId?: string | null | undefined;
   readonly largestMessageBytes?: number | null | undefined;
   readonly eventLogBytes?: number | null | undefined;

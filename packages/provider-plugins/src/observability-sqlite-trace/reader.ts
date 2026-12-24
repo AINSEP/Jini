@@ -1,5 +1,6 @@
 import { serializeTraceAccess } from './contract.js';
 import type { SqliteTraceRow, SqliteTraceTags, SqlValue } from './contract.js';
+import { sessionLookupIds } from './identifiers.js';
 import { requiredText, SAME_TAGS, scopeValues, type TraceScope } from './scope.js';
 import { mergePages, queryPage, timeKeys, TracePage } from './reader-page.js';
 import type { TraceContinuation, TracePageOptions, TraceQuery, TraceScopeQuery } from './reader-page.js';
@@ -344,10 +345,10 @@ export async function listSessionTraces(
   { limit = 50 }: { limit?: number } = {},
 ): Promise<TraceSessionRow[]> {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) throw new RangeError('Invalid trace limit');
-  const params = [...scopeValues(tags), requiredText(sessionId), limit];
+  const params = [...scopeValues(tags), ...sessionLookupIds(tags.app, requiredText(sessionId)), limit];
   const rows = await serializeTraceAccess(db, () => db.query({
     sql: `SELECT trace_id, run_id, started_at, ended_at FROM runs
-      WHERE ${SAME_TAGS} AND session_id = ? ORDER BY started_at DESC, trace_id LIMIT ?`,
+      WHERE ${SAME_TAGS} AND session_id IN (?, ?) ORDER BY started_at DESC, trace_id LIMIT ?`,
     params,
   }));
   return rows.map(row => ({
