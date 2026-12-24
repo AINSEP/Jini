@@ -96,6 +96,8 @@ export function mountCalendar(
   }
 
   function notify(code) {
+    // Presses saved after removal can still be refused here, and the host may have emptied the root.
+    if (listeners.signal.aborted) return;
     root.querySelector('[role="status"]').textContent = refusal({ code }, text);
   }
 
@@ -247,6 +249,7 @@ function reasonOf(failure) {
 function requests({ root, listeners, state, invoke, host, render, notify, text }) {
   let revision = 0;
   let saving = false;
+  const removed = () => listeners.signal.aborted;
 
   // Resolves to true once everything asked for is on the page.
   async function refresh() {
@@ -306,15 +309,16 @@ function requests({ root, listeners, state, invoke, host, render, notify, text }
     }
   }
 
-  // Holds the page still for one change. Resolves to nothing if the page is no longer to be drawn.
-  async function hold(change, { inert = true } = {}) {
+  // Holds the page still for one change. Resolves to nothing if the page is no longer to be drawn,
+  // unless the caller has more to send after it.
+  async function hold(change, { inert = true, evenIfRemoved = false } = {}) {
     if (saving) return;
     saving = true;
     revision++;
-    root.inert = inert;
+    if (!removed()) root.inert = inert;
     const outcome = await change();
     saving = false;
-    if (listeners.signal.aborted) return;
+    if (removed()) return evenIfRemoved ? outcome : undefined;
     root.inert = false;
     return outcome;
   }
@@ -333,17 +337,29 @@ function requests({ root, listeners, state, invoke, host, render, notify, text }
     return loaded;
   }
 
+  // Reads the saved event back. A removed calendar draws nothing, but the presses still waiting on
+  // it are saved, and the next one starts from what this one saved.
+  async function readBack() {
+    if (!removed()) {
+      const loaded = await load(++revision, state.range);
+      if (!removed()) return loaded;
+    }
+    const { events, error } = await listEvents(invoke, state.range);
+    if (!error) state.events = events;
+    return !error;
+  }
+
   // One step of a run of presses. The open event stays on the page to take the next press, so the
   // page is held without being made inert or emptied until the saved state has been read back.
   async function saveStep(name, input) {
     const outcome = await hold(async () => {
       const code = await write(name, input);
-      return { code, loaded: !code && !listeners.signal.aborted && await load(++revision, state.range) };
-    }, { inert: false });
-    if (!outcome) return;
-    if (outcome.code) return notify(outcome.code);
-    if (outcome.loaded) confirm(name);
-    return outcome.loaded;
+      return { code, done: !code && await readBack() };
+    }, { inert: false, evenIfRemoved: true });
+    if (!outcome || removed()) return outcome;
+    if (outcome.code) notify(outcome.code);
+    else if (outcome.done) confirm(name);
+    return outcome;
   }
 
   function confirm(name) {
@@ -370,7 +386,7 @@ function requests({ root, listeners, state, invoke, host, render, notify, text }
   }
 
   return {
-    saving: () => saving, save, saveStep, moveHost, editSeries, refresh,
+    saving: () => saving, removed, save, saveStep, moveHost, editSeries, refresh,
     destroy() {
       revision++;
       listeners.abort();

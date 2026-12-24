@@ -263,6 +263,43 @@ test('a refused end step drops the presses waiting behind it and says why', asyn
   await answer();
 });
 
+test('presses still waiting when the calendar is removed are saved, and nothing is drawn', async (t) => {
+  const { app, action, root, updates, answer } = await slowStore(t);
+  action('end-later').click();
+  action('end-later').click();
+  app.destroy();
+  const drawn = root.innerHTML;
+  await answer();
+  assert.deepEqual(updates(), [['2026-03-03T10:30:00', '42'], ['2026-03-03T11:00:00', '42+']]);
+  await answer();
+  assert.equal(root.innerHTML, drawn);
+});
+
+test('a waiting press the event cannot take is reported, though the host emptied the removed calendar', async (t) => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const { app, action, root, updates, answer } = await slowStore(t);
+  action('end-earlier').click();
+  action('end-earlier').click();
+  app.destroy();
+  root.innerHTML = '';
+  await answer();
+  assert.equal(updates().length, 1);
+  assert.equal(warn.mock.callCount(), 1);
+  assert.match(warn.mock.calls[0].arguments[0], /1 press\(es\).*not possible/);
+});
+
+test('presses that cannot be saved after the calendar is removed are reported', async (t) => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const { app, action, updates, answer } = await slowStore(t);
+  action('end-later').click();
+  action('end-later').click();
+  app.destroy();
+  await answer('CONFLICT');
+  assert.equal(updates().length, 1);
+  assert.equal(warn.mock.callCount(), 1);
+  assert.match(warn.mock.calls[0].arguments[0], /2 press\(es\).*CONFLICT/);
+});
+
 test('a held key stays one press on an end button while its save waits', async (t) => {
   const { action, window, updates, answer } = await slowStore(t);
   action('end-later').click();

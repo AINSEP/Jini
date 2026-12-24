@@ -201,7 +201,7 @@ function bindPointerDrag({ root, listen, state, text }, { cardItem, local, apply
 }
 
 function bindMove(context) {
-  const { root, listen, state, save, saveStep, saving, moveHost, notify } = context;
+  const { root, listen, state, save, saveStep, saving, removed, moveHost, notify } = context;
   const wall = wallClock({ timeZone: state.timeZone });
   const local = (item, value) => item.allDay ? value : wall(value);
 
@@ -235,15 +235,25 @@ function bindMove(context) {
     return apply({ item, hosted: false }, { end: nudged(local(item, item.end), step, item.allDay) }, saveStep);
   }
 
+  // A removed calendar can show nothing, so presses it could not save are told to the console.
+  function reportLost(outcome) {
+    const lost = presses.length - (outcome && !outcome.code ? 1 : 0);
+    if (!removed() || lost < 1) return;
+    const reason = outcome?.code || (outcome ? 'the saved event could not be read back' : 'not possible for the saved event');
+    console.warn(`Calendar removed: ${lost} press(es) moving the end of an event were not saved (${reason}).`);
+  }
+
   // Presses of the end buttons, saved one after another, each from what the one before it saved.
   const presses = [];
   async function savePresses() {
     try {
       while (presses.length) {
         const item = selected(state);
+        const outcome = item && await stepEnd(item, presses[0]);
         // A step that is not saved drops the presses after it, so its reason shows once.
-        if (!item || !await stepEnd(item, presses[0])) return;
-        reopen(context, presses.shift());
+        if (!outcome?.done) return reportLost(outcome);
+        const action = presses.shift();
+        if (!removed()) reopen(context, action);
       }
     } finally {
       presses.length = 0;
