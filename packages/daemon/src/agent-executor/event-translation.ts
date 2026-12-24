@@ -49,7 +49,8 @@ export function extractUsageTokens({ rawUsage }: { readonly rawUsage: Record<str
 }
 
 function contextUsedTokens(contextWindow: unknown): number | undefined {
-  const used = isRecord({ value: contextWindow }) ? contextWindow.used : undefined;
+  const candidate = { value: contextWindow };
+  const used = isRecord(candidate) ? candidate.value.used : undefined;
   return typeof used === 'number' && Number.isSafeInteger(used) && used >= 0 ? used : undefined;
 }
 
