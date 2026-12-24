@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 
 import { humanConfirmedHandler, ToolInputError, ToolPermissionDeniedError, type AgentToolDefinition, type ToolExecutionContext, type ToolRegistration } from "@jini-ai/core";
-import type { GatedMutationHooks } from "@jini-ai/core/gated-mutations";
+import { ForbiddenError as MergeForbiddenError, type GatedMutationHooks } from "@jini-ai/core/gated-mutations";
 import { MERGE_TOOL_ID } from "../tool-handlers.js";
 import type { TaxonomyMergePrepared, TaxonomyPackageToolDeps } from "../tool-handlers.types.js";
 import { createTaxonomyAgentToolCatalog, termAssignmentCoverage } from "../agent-tools.js";
@@ -184,6 +184,16 @@ test("assigning to a content type off the allow-list is refused with the exact w
   const { fromTermId } = await seedTerms(fixture);
   await assert.rejects(() => fixture.call("taxonomy_assign_terms", { contentType: "widget", contentId: "w", termIds: [fromTermId] }), (error: Error) =>
     error instanceof ToolInputError && error.message === "content type 'widget' does not support taxonomy assignments. Use post, page, or a live collection key.");
+});
+
+test("a gateway permission refusal uses the taxonomy tool error", async () => {
+  const fixture = makeFixture();
+  fixture.deps.mergeGateway.plan = async () => {
+    throw new MergeForbiddenError({ message: "Permission to merge terms was denied.", reasonCode: "DENIED" });
+  };
+  await assert.rejects(() => fixture.call("taxonomy_plan_merge_term", { fromTermId: "from", intoTermId: "into" }), (error: unknown) =>
+    error instanceof ToolInputError && error.message === "TAXONOMY_FORBIDDEN: Permission to merge terms was denied.");
+  assert.deepEqual(fixture.events, []);
 });
 
 test("the merge plan goes through the injected gateway and discloses the overlap", async () => {

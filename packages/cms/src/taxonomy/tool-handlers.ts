@@ -1,3 +1,4 @@
+import { ForbiddenError as MergeForbiddenError } from "@jini-ai/core/gated-mutations";
 /**
  * @file Taxonomy's agent-tool handlers: maps the catalog's tools onto `write-service.ts`'s ordinary
  * mutations, `list.ts`'s read, and `merge-term.ts`'s plan-only slice of the gated-mutation ceremony.
@@ -36,6 +37,7 @@ export const MERGE_TOOL_ID = "taxonomy_execute_merge_term";
 export const taxonomyModelFacingRules: readonly ModelFacingErrorRule[] = [
   forbiddenRule({ domainPrefix: "TAXONOMY", error: ToolPermissionDeniedError }),
   forbiddenRule({ domainPrefix: "TAXONOMY", error: ForbiddenError }),
+  forbiddenRule({ domainPrefix: "TAXONOMY", error: MergeForbiddenError }),
   { error: TaxonomyRecordNotFoundError, code: "TAXONOMY_NOT_FOUND" },
   { error: TermRecordNotFoundError, code: "TAXONOMY_TERM_NOT_FOUND" },
   { error: TermNotFoundError, code: "TAXONOMY_TERM_NOT_FOUND" },
