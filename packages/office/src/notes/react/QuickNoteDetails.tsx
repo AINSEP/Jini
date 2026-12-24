@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Note, NoteLink, NotesOperations } from '../wire.js';
 import { Backlinks } from './Backlinks.js';
 import { mergeNoteList } from './merge-note-list.js';
@@ -18,15 +18,28 @@ export function QuickNoteDetails({ id, notes, ui }: { id: string; notes?: NotesO
   </>;
 }
 
-function NoteDetails({ notes, id, ui }: { notes: NotesOperations; id: string; ui: NotesUi }) {
+/** The note as last read. A later read can fail, for one because the note was deleted, and the form built from it must stay. */
+function useLastNote(id: string, value: Note | undefined) {
+  const [seen, setSeen] = useState<Note>();
+  useEffect(() => { if (value) setSeen(value); }, [value]);
+  return value ?? (seen?.id === id ? seen : undefined);
+}
+
+function NoteDetails({ notes, id, ui, useLastNoteHook = useLastNote }: {
+  notes: NotesOperations; id: string; ui: NotesUi; useLastNoteHook?: typeof useLastNote;
+}) {
   const { useT, useNotesRead } = ui;
   const t = useT();
   const read = useCallback(() => notes.get({ id }), [notes, id]);
   const result = useNotesRead({ bridge: notes, read });
-  if (result?.error) return <p role="alert">{result.error}</p>;
-  if (!result?.value) return <p role="status">{t('Opening note details…')}</p>;
+  const note = useLastNoteHook(id, result?.value);
+  const failed = result?.error;
+  if (!note) return failed ? <p role="alert">{failed}</p> : <p role="status">{t('Opening note details…')}</p>;
   // Keyed by note, not revision: the note saving itself must not rebuild a form that is being typed in.
-  return <NoteMetadata ui={ui} key={result.value.id} notes={notes} note={result.value} />;
+  return <>
+    {failed && <p role="alert">{failed}</p>}
+    <NoteMetadata ui={ui} key={note.id} notes={notes} note={note} />
+  </>;
 }
 
 /**
