@@ -15,6 +15,7 @@ import type {
   ObservabilityStoreOpener, ObservabilityStoreOptions, StoredErrorText,
 } from '@jini-ai/core/contracts/observability-module';
 import { createServerExport, type ServerExport } from './export/index.js';
+import { waitForStoreClose } from './export/pipeline.js';
 import { createOffReader } from './off-reader.js';
 import {
   createProcessWatch, type FreezeWatchOptions, type ProcessSamplingOptions, type ProcessWatch, type ProcessWatchHost,
@@ -151,6 +152,12 @@ function guardAiSink(sink: AiTraceSink, failed: (error: unknown) => void): AiTra
   };
 }
 
+function notifyFailure(onFailure: ObservabilityStoreOptions['onFailure'], error: unknown): void {
+  const failure = error instanceof Error ? error : new Error('Observability recording failed', { cause: error });
+  // Reporter failures cannot stop the host, including rejected notifications.
+  void new Promise(resolve => resolve(onFailure?.({ error: failure }))).catch(() => {});
+}
+
 function recorderOver(
   { store, watch, sending }: { store: ObservabilityStore | undefined; watch: ProcessWatch; sending: ServerExport | undefined },
   { countLost }: Required<Pick<ObservabilityRecorder, 'countLost'>>,
@@ -158,8 +165,7 @@ function recorderOver(
 ): ObservabilityRecorder {
   const failed = (error: unknown): void => {
     countLost({ count: 1 });
-    void new Promise(resolve => resolve(onFailure?.({ error: error instanceof Error ? error : new Error('Observability recording failed', { cause: error }) })))
-      .catch(() => {});
+    notifyFailure(onFailure, error);
   };
   const port = store?.observability ?? createNoopObservabilityPort({});
   const guarded = combineObservabilityPorts({ ports: [port] }, {
@@ -228,8 +234,13 @@ function storeOptions(options: ObservabilityServerOptions, sending: ServerExport
   return {
     ...base,
     onCrashImported: (crash) => {
-      options.store?.onCrashImported?.(crash);
-      sending.crashImported(crash);
+      try {
+        sending.crashImported(crash);
+      } finally {
+        // A host notification is independent of the exporter and may itself fail.
+        void new Promise(resolve => resolve(options.store?.onCrashImported?.(crash)))
+          .catch(error => notifyFailure(options.store?.onFailure, error));
+      }
     },
   };
 }
@@ -260,29 +271,28 @@ function watchFor(store: ObservabilityStore | undefined, options: ObservabilityS
   );
 }
 
-/** A store that opens its file later is asked to do it now, so that `recording` can tell the truth. */
-function openNow(store: ObservabilityStore | undefined): () => boolean {
-  if (store === undefined) return () => false;
-  // A store that cannot open reports that itself, on the first record it then loses.
-  void store.open?.().catch(() => {});
-  return () => store.opened?.() ?? true;
-}
-
 function liveServer({ store, watch, sending }: {
   store: ObservabilityStore | undefined; watch: ProcessWatch; sending: ServerExport | undefined;
 }, onFailure: ObservabilityStoreOptions['onFailure']): ObservabilityServer {
   const losses = countLosses(store);
-  const recording = openNow(store);
+  // A lazy store opens now so recording status reflects reality. If it cannot open it reports that
+  // itself, on the first record it loses.
+  const opening = store?.open?.().catch(() => {});
   let closing: Promise<void> | undefined;
   const close = async () => {
     try {
       watch.stop();
     } finally {
-      try { await sending?.pipeline.close(); } finally { await store?.close(); }
+      const storeClosing = (async () => {
+        await opening;
+        await store?.close();
+      })();
+      if (sending !== undefined) await sending.pipeline.close(storeClosing);
+      else await (opening === undefined ? storeClosing : waitForStoreClose(storeClosing));
     }
   };
   return {
-    get recording() { return closing === undefined && recording(); },
+    get recording() { return closing === undefined && store !== undefined && (store.opened?.() ?? true); },
     recorder: recorderOver({ store, watch, sending }, losses, onFailure),
     readLosses: losses.readLosses,
     ...storeAccess(store),

@@ -384,6 +384,30 @@ it('exports an imported crash with its saved stack intact', async () => {
   expect(sent).toEqual([expect.objectContaining({ type: 'TypeError', message: 'Write failed', stack })]);
 });
 
+it.each([false, true])('drains a crash imported during shutdown with a throwing host callback: %s', async throws => {
+  const sent: ExportedRecord[] = [];
+  const hostFailure = new Error('Crash notification failed');
+  const onFailure = vi.fn();
+  const server = createObservabilityServer({
+    appName: 'app', dataDir: '',
+    openStore: (_, options) => ({
+      observability: createNoopObservabilityPort({}), aiTraceSink: { record() {} }, close: async () => {},
+      open: async () => {
+        await new Promise<void>(resolve => { setImmediate(resolve); });
+        options?.onCrashImported?.({ at: 1, role: 'main', appVersion: null, errorType: 'TypeError',
+          errorCode: null, traceId: null, message: 'Write failed', stack: null });
+      },
+    }),
+  }, {
+    sampling: false, freezes: false, exportSettings: on(),
+    store: { onFailure, onCrashImported: () => { if (throws) throw hostFailure; } },
+    exporter: () => ({ providerId: 'test', export: async batch => { sent.push(...batch); }, shutdown: async () => {} }),
+  });
+  await Promise.all([server.close(), server.close()]);
+  expect(sent).toEqual([expect.objectContaining({ kind: 'error', message: 'Write failed' })]);
+  if (throws) expect(onFailure).toHaveBeenCalledExactlyOnceWith({ error: hostFailure });
+});
+
 it.each(['opener', 'policy', 'open'] as const)('retires an exporter when startup fails at %s', async failure => {
   const shutdown = vi.fn(async () => {});
   const close = vi.fn(async () => {});

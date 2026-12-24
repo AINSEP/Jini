@@ -36,7 +36,7 @@ export interface ExportPipeline extends ExportSink {
   status(): readonly ObservabilityExportStatus[];
   /** Keeps why the start-up settings were refused until settings are accepted. */
   refused(reason: string): void;
-  close(): Promise<void>;
+  close(storeClosing?: Promise<void>): Promise<void>;
 }
 
 interface Active {
@@ -73,15 +73,20 @@ function countLost(state: State, outgoing: Outgoing): void {
   outgoing.counted = true;
 }
 
-function within(work: Promise<void>, ms: number): Promise<void> {
+function within(work: Promise<void>, ms: number, message = 'timed out'): Promise<void> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(Object.assign(new Error('timed out'), { name: 'TimeoutError' })), ms);
+    const timer = setTimeout(() => reject(Object.assign(new Error(message), { name: 'TimeoutError' })), ms);
     timer.unref?.();
     work.then(
       () => { clearTimeout(timer); resolve(); },
       (error: unknown) => { clearTimeout(timer); reject(error); },
     );
   });
+}
+
+/** Bounds the wait without abandoning the store's own cleanup when it eventually finishes. */
+export function waitForStoreClose(work: Promise<void>): Promise<void> {
+  return within(work, CLOSE_TIMEOUT_MS, 'The observability store did not finish closing in time.');
 }
 
 /** One batch. A batch the service does not take is dropped and counted, not tried again. A result
@@ -181,11 +186,10 @@ function apply(required: ExportPipelineDependencies, state: State, settings: Obs
 
 /** Waits for the batch already sent, then sends the rest, all inside one time limit. What does not
  * get there is counted as dropped. */
-async function flush(state: State, active: Active): Promise<void> {
-  const deadline = Date.now() + CLOSE_TIMEOUT_MS;
+async function flush(state: State, active: Active, deadline: number): Promise<void> {
   const inFlight = state.sending;
   if (inFlight !== undefined) {
-    await within(inFlight.done, CLOSE_TIMEOUT_MS).catch(() => { countLost(state, inFlight.outgoing); });
+    await within(inFlight.done, Math.max(0, deadline - Date.now())).catch(() => { countLost(state, inFlight.outgoing); });
   }
   while (state.sending === undefined && state.queue.length > 0 && Date.now() < deadline) {
     await sendNext(state, active, deadline - Date.now());
@@ -193,14 +197,20 @@ async function flush(state: State, active: Active): Promise<void> {
   state.dropped += state.queue.length;
 }
 
-async function close(state: State): Promise<void> {
+async function close(state: State, storeClosing: Promise<void> | undefined): Promise<void> {
   const { active } = state;
   state.closing = true;
   clearTimeout(state.timer);
-  if (active !== undefined) await flush(state, active);
-  state.active = undefined;
-  state.queue = [];
-  await retire(active);
+  const deadline = Date.now() + CLOSE_TIMEOUT_MS;
+  try {
+    // Startup and the store's queued writes can still offer committed crash records.
+    if (storeClosing !== undefined) await waitForStoreClose(storeClosing);
+  } finally {
+    if (active !== undefined) await flush(state, active, deadline);
+    state.active = undefined;
+    state.queue = [];
+    await retire(active);
+  }
 }
 
 function statusOf({ providerId, active, lastExport, dropped, refusal }: State): readonly ObservabilityExportStatus[] {
@@ -226,6 +236,6 @@ export function createExportPipeline(required: ExportPipelineDependencies): Expo
     apply: settings => apply(required, state, settings),
     status: () => statusOf(state),
     refused: reason => { state.refusal = reason; },
-    close: () => close(state),
+    close: storeClosing => close(state, storeClosing),
   };
 }
