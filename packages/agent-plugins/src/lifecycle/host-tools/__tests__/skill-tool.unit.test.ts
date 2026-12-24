@@ -1,9 +1,10 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { expect, test, vi } from 'vitest';
 import type { ToolExecutionContext, ToolRegistration } from '@jini-ai/core';
 import { createSearchEnricher } from '@jini-ai/core/tool-catalog-memory';
+import { createToolSearchIndex } from '@jini-ai/core/tool-search-ranker';
 import { buildToolCatalogQuery, createMemoryCatalogStoreFactory } from '@jini-ai/registry/tool-catalog-builder';
 import type { InstalledAgentPlugin } from '@jini-ai/core/contracts/site/agent-plugins-lifecycle';
 import { createAgentPluginLifecycle } from '../../index.js';
@@ -237,6 +238,19 @@ test('a host-owned supporting file is routed to the overlay and preserves the ma
     expect(deliver.mock.calls[0]?.[0].file).toBe(hostFile);
     expect(f.appendNotes.mock.calls).toEqual([[{ workspaceId, pluginId, guidance: notice + '\n\nHost rules for writing a brief.' }]]);
   } finally { await f.close(); }
+});
+
+test('a subject a shipped manifest names after its tenth word is searchable', async () => {
+  const { description } = JSON.parse(await readFile(new URL('../../../../slide-design/plugin.json', import.meta.url), 'utf8')) as { description: string };
+  const [reg] = buildAgentPluginToolRegistrations({
+    sources: [{ id: 'agent_plugin_slide_design', pluginId: 'slide-design', archiveDigest: 'digest', description: 'Read docs',
+      searchSummary: description, defaultSkillName: 'draft', skills: [{ name: 'draft', summary: '', markdown: '' }] }],
+    ports: { permissions: { use: 'read', enable: 'write' } },
+    gate: { isCallable: async () => true }, withExtensionApprovalPolicy: ({ registration }) => registration,
+  });
+  const index = createToolSearchIndex({ rows: [reg!.descriptor] });
+  expect(index.search({ query: 'accessibility' })).toHaveLength(1);
+  expect(index.search({ query: 'access' })).toHaveLength(0);
 });
 
 test('a malformed public tool source fails with an actionable missing-default error', async () => {
