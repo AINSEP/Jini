@@ -108,7 +108,8 @@ function expressBaseUrl(request: IncomingMessage) {
 
 /**
  * Mount before CORS and body parsers. The local surface needs no CORS grants.
- * Hosts that opt in to serving opaque browser previews configure their own CORS responses.
+ * The one exception is opt-in `opaqueOrigin: 'bearer-only'` access: a host that supports browser previews
+ * handles their CORS preflights separately. Hosts serving opaque assets also configure their own CORS responses.
  */
 export function createLocalAccessMiddleware(options: LocalAccessOptions) {
   return (request: IncomingMessage, response: ServerResponse, next: () => void): void => {

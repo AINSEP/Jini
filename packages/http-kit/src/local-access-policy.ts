@@ -158,8 +158,9 @@ export function createLocalAccessSecretStore(
     separateShellToken?: boolean; bearerToken?: string; shellCookieName?: string; shellCookiePath?: string;
   } = {},
 ): LocalAccessSecretStore & Required<Pick<LocalAccessSecretStore, 'clearCookie'>> {
-  // Cookie names and paths cannot introduce Set-Cookie attributes.
+  // Cookie names must be HTTP tokens so they cannot introduce Set-Cookie attributes.
   const configuredName = shellCookieNameSchema.optional().parse(shellCookieName);
+  // The path is validated separately because it is also inserted into Set-Cookie.
   const configuredPath = shellCookiePathSchema.parse(shellCookiePath);
   const token = bearerToken ?? randomBytes(32).toString('base64url');
   const shell = separateShellToken ? randomBytes(32).toString('base64url') : token;
@@ -474,10 +475,10 @@ function allowsAnonymousMode(modes: AccessModes): boolean {
 }
 
 /**
- * Refuse Origin: null by default. The asset callback can admit an opaque GET.
- * Other opaque requests require the launch bearer in both modes when enabled.
- * A shell cookie cannot authenticate a preview.
- * Reads explicit request and policy inputs without writing a response.
+ * Refuse Origin: null by default. With 'bearer-only', opaque requests must present
+ * the launch bearer in both modes. A shell cookie cannot authenticate a preview.
+ * A direct local opaque GET can instead be admitted by the asset callback.
+ * O(header bytes). No ambient config, proxy identity, response side effects or allowlist fallback.
  */
 export function decideLocalAccess(request: LocalAccessRequest, policy: LocalAccessPolicy): LocalAccessOutcome {
   const url = boundOrigin(policy);
