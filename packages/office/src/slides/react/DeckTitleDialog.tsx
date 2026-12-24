@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { deckTitle } from '../../slides.js';
 import { SlideModal } from './SlideModal.js';
 import { slideError } from './live-decks.js';
+import { useSidePanel } from './useSidePanel.js';
 
 export function DeckTitleDialog({ ui, title, onSave, onClose }: {
   title?: string; onSave: (title: string) => Promise<void>; onClose: () => void;
@@ -12,6 +13,7 @@ export function DeckTitleDialog({ ui, title, onSave, onClose }: {
   const [value, setValue] = useState(title ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const panel = useSidePanel(onClose, busy);
   const heading = title === undefined ? 'New deck' : 'Rename deck';
   const save = async () => {
     if (busy) return;
@@ -33,7 +35,7 @@ export function DeckTitleDialog({ ui, title, onSave, onClose }: {
         <button type="button" className="jini-office-button" disabled={busy} onClick={onClose}>{t('Cancel')}</button>
       </div>
     </form>;
-  if (title !== undefined) return <aside className="jini-office-slide-side-form" aria-label={t(heading)}>{form}</aside>;
+  if (title !== undefined) return <aside {...panel} className="jini-office-slide-side-form" aria-label={t(heading)}>{form}</aside>;
   return <SlideModal ui={ui} title={t(heading)} onClose={onClose} closeDisabled={busy} onKeyDown={(event) => {
     if (busy && event.key === 'Escape') event.preventDefault();
   }}>{form}</SlideModal>;

@@ -5,6 +5,7 @@ import { defaultDeckStyle, deckStyle, maxChromeHtml, slideSize, type DeckEditReq
 import { HtmlSlideFrame } from './HtmlSlide.js';
 import { SlideModal } from './SlideModal.js';
 import { slideError } from './live-decks.js';
+import { useSidePanel } from './useSidePanel.js';
 import { ColorFields, DialogActions, ShapeFields, useSave } from './style-fields.js';
 import { SlideCodeField } from './SlideCodeField.js';
 
@@ -19,6 +20,7 @@ export function DeckStyleForm({ ui, useSaveHook = useSave, deck, write, onClose 
   const [draft, setDraft] = useState<DeckStyle>(deck.style ?? defaultDeckStyle);
   const [revision] = useState(deck.revision);
   const save = useSaveHook(onClose);
+  const panel = useSidePanel(onClose, save.busy);
   const update = (patch: Partial<DeckStyle>) => setDraft((previous) => ({ ...previous, ...patch }));
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -26,7 +28,7 @@ export function DeckStyleForm({ ui, useSaveHook = useSave, deck, write, onClose 
     if (!parsed.success) { save.setError('Check the style guide values.'); return; }
     void save.run(() => write({ type: 'set_style', id: deck.id, revision, style: parsed.data }), 'Could not save the style guide.');
   };
-  return <aside className="jini-office-slide-tool-dialog jini-office-slide-side-form" aria-label={t('Deck style guide')}>
+  return <aside {...panel} className="jini-office-slide-tool-dialog jini-office-slide-side-form" aria-label={t('Deck style guide')}>
     <form onSubmit={submit}>
       <h2>{t('Deck style guide')}</h2>
       <ColorFields t={t} value={draft.colors} onChange={(colors) => update({ colors })} />

@@ -278,7 +278,7 @@ function SigningSettings({ ui, workspace, field }: { ui: DocumentsUi; workspace:
     if (await signing.update(edit)) close();
   };
   const draft = settings.drafts.get(field.id) ?? fieldInput(field);
-  return <EditSigningField ui={ui} busy={signing.busy} error={signing.error} field={field} close={close}
+  return <EditSigningField key={field.id} ui={ui} busy={signing.busy} error={signing.error} field={field} close={close}
     draft={draft} update={value => settings.save(field.id, value)} change={edit => void change(edit)} />;
 }
 

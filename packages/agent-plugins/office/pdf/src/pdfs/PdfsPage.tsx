@@ -15,7 +15,7 @@ type Dialog = { type: 'rename' | 'trash'; entry: PdfListEntry };
 const isPdf = (file: File) => file.type === 'application/pdf' || /\.pdf$/iu.test(file.name);
 
 /** Every PDF in Library, refreshed when PDFs, signing drafts or Library items change. */
-function usePdfList(_ui: DocumentsUi, { pdf, library }: Ports, revision: number) {
+function usePdfList({ pdf, library }: Ports, revision: number) {
   const [entries, setEntries] = useState<PdfListEntry[]>();
   const [error, setError] = useState('');
   useEffect(() => {
@@ -275,7 +275,7 @@ export default function PdfsPage(ports: Ports & { ui: DocumentsUi; usePdfListHoo
   const hash = usePageHash();
   const id = pdfIdFromHash(hash);
   const [revision, setRevision] = useState(0);
-  const { entries, error } = usePdfListHook(ui, ports, revision);
+  const { entries, error } = usePdfListHook(ports, revision);
   const action = usePageActionHook(ui, id);
   const reload = () => setRevision(current => current + 1);
   const imports = useImportsHook(ui, ports, action, reload);

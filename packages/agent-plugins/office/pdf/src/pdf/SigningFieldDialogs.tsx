@@ -4,6 +4,7 @@ import { formatPdfSigningDate, pdfSigningDateFormats, pdfSigningLabels, type Pdf
 import type { PdfSigningChange } from '@jini-ai/office/pdf';
 import { SignaturePreview } from './SignatureDialog.js';
 import { pdfErrorText } from './pdf-errors.js';
+import { useSidePanel } from './side-panel.js';
 import { SigningDialog } from './signing-dialog.js';
 
 type BaseProps = { field: PdfSigningField; busy: boolean; error: string; close: () => void };
@@ -21,7 +22,8 @@ export function EditSigningField({ ui, field, close, busy, error, change, draft,
   const { signer, required, dateFormat } = draft;
   const completed = Boolean(field.value);
   const requiredSigner = field.kind !== 'signature' && field.kind !== 'initials';
-  return <aside className="jini-office-sign-settings" aria-label={t('Field settings')}>
+  const panel = useSidePanel(close, busy);
+  return <aside {...panel} className="jini-office-sign-settings" aria-label={t('Field settings')}>
     <h2>{t('{label} · Page {page}', { label: t(pdfSigningLabels[field.kind]), page: field.page })}</h2>
     <form className="jini-office-sign-form" onSubmit={(event) => {
       event.preventDefault();

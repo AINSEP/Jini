@@ -344,6 +344,15 @@ it('opens rename beside the editor without a modal', async () => {
   expect(host.querySelector('dialog')).toBeNull();
 });
 
+it('closes the rename panel on Escape and returns focus to its button', async () => {
+  await render(editor(fakeHost()));
+  await press(button('Rename'));
+  expect(document.activeElement).toBe(host.querySelector('aside input'));
+  await key('Escape');
+  expect(host.querySelector('aside[aria-label="Rename deck"]')).toBeNull();
+  expect(document.activeElement).toBe(button('Rename'));
+});
+
 /** Stands in for a drag: one button per drop of an item at a position. */
 function FakeSorter({ label, disabled, items, onMove, renderItem }: SlideSorterProps) {
   return createElement('section', { 'aria-label': label, 'data-disabled': String(disabled) }, items.map((item) => createElement('div', { key: item.id },
