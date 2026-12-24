@@ -168,6 +168,18 @@ describe('createDefaultRunStartHandler — optional executor passthroughs', () =
     });
   });
 
+  it('forwards the CLI grants cliParity and nativeToolAccess', async () => {
+    const { executor, calls } = fakeExecutor();
+    const handler = createDefaultRunStartHandler({
+      agentExecutor: executor,
+      resolveRunInput: () => ({ ...base, permissionMode: 'bypass' as const, cliParity: true, nativeToolAccess: true }),
+    });
+
+    await handler({ request: { contextRef: 'ctx-1' }, run: { id: 'run-1' } });
+
+    expect(calls[0]).toMatchObject({ permissionMode: 'bypass', cliParity: true, nativeToolAccess: true });
+  });
+
   // Absent must stay absent, not become an explicit `undefined`: for permissionMode the executor
   // treats absence as "use the def's own auto-approve default", so the two are not equivalent.
   it('omits every optional passthrough the resolver did not supply', async () => {

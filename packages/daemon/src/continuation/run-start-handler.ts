@@ -52,6 +52,10 @@ export interface ResolvedRunInput {
    * This field is what makes that host's existing posture expressible through the default handler.
    */
   readonly permissionMode?: 'bypass' | 'restricted';
+  /** Forwarded verbatim to `AgentExecutorRunInput.cliParity`: the owner's Full CLI grant, honoured only with `permissionMode: 'bypass'`. */
+  readonly cliParity?: boolean;
+  /** Forwarded verbatim to `AgentExecutorRunInput.nativeToolAccess`: whether the CLI's own tools are allowed at all. */
+  readonly nativeToolAccess?: boolean;
   /** Forwarded verbatim to `AgentExecutorRunInput.model` — a host-selected model id. */
   readonly model?: string;
   /** Forwarded verbatim to `AgentExecutorRunInput.reasoning` — a host-selected reasoning effort. */
@@ -133,8 +137,16 @@ export function createDefaultRunStartHandler(
       ...(resolved.credentialEnv !== undefined ? { credentialEnv: resolved.credentialEnv } : {}),
       ...(resolved.resumeSessionId !== undefined ? { resumeSessionId: resolved.resumeSessionId } : {}),
       ...(resolved.coldStartContext !== undefined ? { coldStartContext: resolved.coldStartContext } : {}),
-      ...attachmentRunOptions(resolved),
+      ...attachmentRunOptions(resolved), ...grantRunOptions(resolved),
     });
+  };
+}
+
+/** Forwards the CLI grants the resolver supplied; an absent one stays absent. */
+function grantRunOptions(resolved: ResolvedRunInput): Pick<AgentExecutorRunInput, 'cliParity' | 'nativeToolAccess'> {
+  return {
+    ...(resolved.cliParity !== undefined ? { cliParity: resolved.cliParity } : {}),
+    ...(resolved.nativeToolAccess !== undefined ? { nativeToolAccess: resolved.nativeToolAccess } : {}),
   };
 }
 
