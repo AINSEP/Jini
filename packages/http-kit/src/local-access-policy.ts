@@ -310,7 +310,7 @@ function hasDotSegment(path: string) {
 }
 
 function isPublicPage(request: LocalAccessRequest, headers: Headers, policy: LocalAccessPolicy) {
-  if (!policy.allowUnauthenticatedPages || !isOrdinaryGet(request, headers)) {
+  if (policy.credential === 'mcp-bearer' || !policy.allowUnauthenticatedPages || !isOrdinaryGet(request, headers)) {
     return false;
   }
   const path = applicationPath(request);
@@ -357,6 +357,7 @@ function assetOutcome(result: boolean | string | undefined) {
 function admitOpaqueAsset(
   request: LocalAccessRequest, headers: Headers, policy: LocalAccessPolicy, directLocal: boolean,
 ): LocalAccessOutcome | undefined {
+  if (policy.credential === 'mcp-bearer') return undefined;
   const { path } = request;
   if (!policy.admitOpaqueAsset || !isOriginPath(path) || !isAssetRequest(request, headers)) return undefined;
   const metadata = opaqueAssetMetadata(headers);
@@ -461,7 +462,7 @@ function finishRouteAccess({ headers, url, policy, opaque, mode, publicPage, dir
 
 function allowsAnonymousMode(mode: LocalAccessMode, policy: LocalAccessPolicy): boolean {
   // A host that can run agents must require a credential even if settings request open mode.
-  return mode === 'open' && policy.localAgentsEnabled !== true;
+  return mode === 'open' && policy.credential !== 'mcp-bearer' && policy.localAgentsEnabled !== true;
 }
 
 /**

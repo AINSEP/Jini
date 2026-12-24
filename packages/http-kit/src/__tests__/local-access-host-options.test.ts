@@ -215,3 +215,20 @@ it.each(['Forwarded', 'X-Forwarded-For', 'X-Forwarded-Host', 'X-Forwarded-Proto'
       .toEqual({ ok: true });
   },
 );
+
+it.each(['locked', 'open'] as const)('requires the classified bearer in %s mode', mode => {
+  const secret = createLocalAccessSecretStore();
+  const admitOpaqueAsset = vi.fn(() => true);
+  const policy = { origin, secret, mode, credential: 'mcp-bearer', allowUnauthenticatedPages: true,
+    opaqueOrigin: 'bearer-only', admitOpaqueAsset } as const;
+  const rawHeaders = ['Host', new URL(origin).host];
+  const page = { peerAddress: '127.0.0.1', method: 'GET', path: '/endpoint', rawHeaders };
+  const asset = { ...page, rawHeaders: [...rawHeaders, 'Origin', 'null'] };
+  expect(decideLocalAccess(page, policy)).toMatchObject({ code: 'SECRET_MISSING' });
+  expect(decideLocalAccess(asset, policy)).toMatchObject({ code: 'ORIGIN_NULL_TOKEN_REQUIRED' });
+  expect(admitOpaqueAsset).not.toHaveBeenCalled();
+  for (const request of [page, asset]) {
+    expect(decideLocalAccess({ ...request, rawHeaders: [...request.rawHeaders, 'Authorization', 'Bearer ' + secret.token()] }, policy))
+      .toEqual({ ok: true });
+  }
+});

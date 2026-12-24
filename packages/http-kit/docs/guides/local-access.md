@@ -82,7 +82,10 @@ records it the same way and the request continues.
   `decideLocalAccess` result when building a custom adapter. On a route whose
   credential is `mcp-bearer`, set by `credential` or `credentialForRequest`, the
   launcher header does not admit the request. It is still stripped, and the
-  normal bearer check applies.
+  route requires the launch bearer in both modes. Public page and opaque asset
+  exceptions never apply to that classification. With the `shell-cookie`
+  classification, the existing public page and opaque asset exceptions still
+  run before the cookie requirement.
 - `jsonBodyPolicy` requires JSON when HTTP framing indicates a body. A transfer
   encoding is treated as a body because the guard runs before the stream is
   read. Use `exemptPaths` for exact application paths, excluding query strings.
