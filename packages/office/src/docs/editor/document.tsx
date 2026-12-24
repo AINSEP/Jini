@@ -1,4 +1,4 @@
-import { useContext, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { closeHistory } from '@tiptap/pm/history';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { generateJSON, Mark } from '@tiptap/core';
@@ -174,9 +174,11 @@ function toolbarImageProps(source: Props['imageSource']) {
 
 export function WordProcessor({
   html, label, readOnly, imageSource, Glyph, handle, allowLocalLink, onChange, onSelection,
-  translate = english, maxImageBytes = maxDocumentImageBytes, useWordEditorHook = useWordEditor,
+  translate: hostTranslate = english, maxImageBytes = maxDocumentImageBytes, useWordEditorHook = useWordEditor,
   useDocumentHandleHook = useDocumentHandle, useEditorStateHook = useEditorState,
 }: Props) {
+  // A host's function may take only the key, so the names it leaves in its result are filled here.
+  const translate = useMemo<EditorTranslate>(() => (key, vars) => english(hostTranslate(key, vars), vars), [hostTranslate]);
   const [paged, setPaged] = useState(true);
   const [zoom, setZoom] = useState(100);
   const [spellcheck, setSpellcheck] = useState(true);

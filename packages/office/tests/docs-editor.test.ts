@@ -91,6 +91,21 @@ it('refuses an image from a link that is over the size limit', async () => {
   host.remove();
 });
 
+it('fills the names that a translate taking only the key leaves in', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  await act(async () => root.render(createElement(WordProcessor, {
+    html: '<p>Text</p>', label: 'Draft', translate: (key: string) => '~' + key, Glyph: () => null, onChange: vi.fn(), onSelection: vi.fn(),
+  })));
+  await vi.waitFor(() => expect(host.querySelector('.jini-office-docs-word-status')?.textContent).toBe('~1 word · ~4 characters'));
+  await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="~Paragraph style"]')!.click());
+  expect([...host.querySelectorAll('button')].map((button) => button.textContent)).toContain('~Heading 1');
+  await act(async () => root.unmount());
+  host.remove();
+});
+
 it('holds a chosen image and a linked image to the host size limit', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
