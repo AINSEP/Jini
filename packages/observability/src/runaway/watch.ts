@@ -2,6 +2,7 @@
  * the watch once a minute; the watch decides when to show a warning, when to interrupt and when the
  * warning is over. It reads no clock but the one given, starts no timer and saves nothing. */
 import type { RunawayCallKind, RunawaySettings, RunawaySubject, RunawayWarningSink } from '@jini-ai/core/contracts/observability-module';
+import { createRunawayMemory, withMemory } from './memory.js';
 import { createRunawayMeters, subjectKey } from './meters.js';
 import { changedRunawaySettings, DEFAULT_RUNAWAY_SETTINGS } from './settings.js';
 import { createRunawayWarnings } from './warnings.js';
@@ -13,8 +14,9 @@ export interface RunawayWatch {
   /** `calls` of one name have finished: 1, or as many as one folded record stands for. */
   count(required: { kind: RunawayCallKind; name: string; calls: number }): void;
   freeze(required: Record<string, never>): void;
-  /** Once a minute. `cpuCores` is the share of one core used since the last tick; `null` when unknown. */
-  tick(required: { cpuCores: number | null }): void;
+  /** Once a minute. `cpuCores` is the share of one core used since the last tick; `null` when unknown.
+   * `rssBytes` is the memory the process holds; without it memory is not judged. */
+  tick(required: { cpuCores: number | null }, optional?: { rssBytes?: number | undefined }): void;
   /** Takes effect at the next tick.
    * @throws {InvalidRunawaySetting} A value is outside its range; nothing changes. */
   configure(required: { settings: Partial<RunawaySettings> }): void;
@@ -40,12 +42,13 @@ export function createRunawayWatch(
   let settings = changedRunawaySettings(DEFAULT_RUNAWAY_SETTINGS, optional.settings ?? {});
   const meters = createRunawayMeters();
   const warnings = createRunawayWarnings(sink);
+  const memory = createRunawayMemory({ now });
   let last = now();
 
   return {
     count: required => meters.count(required),
     freeze: () => meters.freeze(),
-    tick({ cpuCores }): void {
+    tick({ cpuCores }, { rssBytes } = {}): void {
       const at = now();
       const passed = at - last;
       last = at;
@@ -55,7 +58,9 @@ export function createRunawayWatch(
         return;
       }
       const known = cpuCores !== null && Number.isFinite(cpuCores) ? cpuCores : null;
-      warnings.minute(meters.minute({ at, seconds: passed / 1_000, cpuCores: known, settings }), { at, settings });
+      const minute = meters.minute({ at, seconds: passed / 1_000, cpuCores: known, settings });
+      const held = rssBytes !== undefined && Number.isFinite(rssBytes) ? memory({ rssBytes, at, settings }) : undefined;
+      warnings.minute(withMemory({ minute, memory: held }), { at, settings });
     },
     configure({ settings: changes }): void {
       settings = changedRunawaySettings(settings, changes);

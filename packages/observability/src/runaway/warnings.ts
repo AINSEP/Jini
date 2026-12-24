@@ -6,6 +6,8 @@ import { subjectKey, type Met, type Minute } from './meters.js';
 const OVER_AFTER_MINUTES = 5;
 /** How long a restored subject of a cause without a window of its own has to show itself again. */
 const DEFAULT_RESTORE_MINUTES = 60;
+/** Memory growth needs an hour of readings after a restart before it can show again. */
+const MEMORY_RESTORE_MINUTES = 75;
 
 /** One subject raised today, or still going on. */
 interface Raised {
@@ -14,6 +16,7 @@ interface Raised {
   since: number;
   value: number;
   limit: number;
+  memoryValue?: 'in_use' | 'added' | undefined;
   /** Meeting its rule, or not yet below its limit for long enough. */
   active: boolean;
   /** The last thing said about it today was `end`: not shown again, and ended again only after an
@@ -38,16 +41,19 @@ function deliver(send: () => unknown): void {
   }
 }
 
-const warningOf = ({ subject, since, value, limit }: Raised, at: number): RunawayWarning => ({ ...subject, since, at, value, limit });
+const warningOf = ({ subject, since, value, limit, memoryValue }: Raised, at: number): RunawayWarning =>
+  ({ ...subject, since, at, value, limit, ...(memoryValue === undefined ? {} : { memoryValue }) });
 
 function restoreMinutes(subject: RunawaySubject, settings: RunawaySettings): number {
   if (subject.cause === 'repeat') return settings.repeatMinutes;
-  return subject.cause === 'cpu' ? settings.cpuWindowMinutes : DEFAULT_RESTORE_MINUTES;
+  if (subject.cause === 'cpu') return settings.cpuWindowMinutes;
+  return subject.cause === 'memory' ? MEMORY_RESTORE_MINUTES : DEFAULT_RESTORE_MINUTES;
 }
 
 function measured(record: Raised, met: Met): void {
   record.value = met.value;
   record.limit = met.limit;
+  record.memoryValue = met.memoryValue;
 }
 
 export function createRunawayWarnings(sink: RunawayWarningSink) {

@@ -5,7 +5,7 @@ import type { RunawayCallKind, RunawaySettings, RunawaySubject } from '@jini-ai/
 export const MINUTE_MS = 60_000;
 /** How many names of one kind are tracked. Further names are not tracked at all, so they never raise
  * `repeat`. */
-const MAX_NAMES = 500;
+export const MAX_NAMES = 500;
 const FREEZE_WINDOW_MINUTES = 60;
 
 /** A subject that meets its whole rule in this minute. */
@@ -14,6 +14,7 @@ export interface Met {
   readonly since: number;
   readonly value: number;
   readonly limit: number;
+  readonly memoryValue?: 'in_use' | 'added' | undefined;
 }
 
 export interface Minute {
