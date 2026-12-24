@@ -366,7 +366,6 @@ function assetOutcome(result: boolean | string | undefined) {
 function admitOpaqueAsset(
   request: LocalAccessRequest, headers: Headers, policy: LocalAccessPolicy, directLocal: boolean,
 ): LocalAccessOutcome | undefined {
-  if (policy.credential === 'mcp-bearer') return undefined;
   const { path } = request;
   if (!policy.admitOpaqueAsset || !isAssetPath(path) || !isAssetRequest(request, headers)) return undefined;
   const metadata = opaqueAssetMetadata(headers);
@@ -410,7 +409,7 @@ function checkBrowserRequest({ request, headers, url, modes, policy }: {
   const opaque = origin === 'null';
   const fetchAllowed = allowsFetchSite({ headers, opaque });
   const directLocal = isDirectLocalRequest(request, headers);
-  if (opaque && fetchAllowed && !hasLauncherHeader(headers, policy)) {
+  if (opaque && fetchAllowed && modes.credential !== 'mcp-bearer' && !hasLauncherHeader(headers, modes)) {
     const asset = admitOpaqueAsset(request, headers, policy, directLocal);
     if (asset) return asset;
   }
@@ -419,14 +418,14 @@ function checkBrowserRequest({ request, headers, url, modes, policy }: {
   return checkRouteAccess({ request, headers, url, policy, opaque, modes, fetchAllowed, directLocal });
 }
 
-function hasLauncherHeader(headers: Headers, policy: LocalAccessPolicy) {
-  return policy.launcherCredential !== undefined && headers.has(policy.launcherCredential.header.toLowerCase());
+function hasLauncherHeader(headers: Headers, modes: AccessModes) {
+  return modes.launcherCredential !== undefined && headers.has(modes.launcherCredential.header.toLowerCase());
 }
 
-function checkLauncher(headers: Headers, policy: LocalAccessPolicy): LocalAccessOutcome | undefined {
-  const credential = policy.launcherCredential;
+function checkLauncher(headers: Headers, modes: AccessModes, policy: LocalAccessPolicy): LocalAccessOutcome | undefined {
+  const credential = modes.launcherCredential;
   // A bearer route names the one credential it accepts, so the launcher header cannot stand in for it.
-  if (!credential || policy.credential === 'mcp-bearer') return undefined;
+  if (!credential || modes.credential === 'mcp-bearer') return undefined;
   const values = headers.get(credential.header.toLowerCase());
   if (!values) return undefined;
   if (values.length !== 1) return refuse({ code: 'HEADER_DUPLICATE', policy });
@@ -442,23 +441,23 @@ function checkRouteAccess({ request, headers, url, policy, opaque, modes, fetchA
   opaque: boolean; modes: AccessModes; fetchAllowed: boolean; directLocal: boolean;
 }): LocalAccessOutcome {
   const publicPage = !opaque && isPublicPage(request, headers, modes);
-  if (!fetchAllowed && !allowsExternalPage(headers, policy, publicPage)) {
+  if (!fetchAllowed && !allowsExternalPage(headers, modes, publicPage)) {
     return refuse({ code: 'FETCH_SITE', policy });
   }
   if (requiresJson(request, headers, policy) && !isJson({ headers })) return refuse({ code: 'JSON_REQUIRED', policy });
   return finishRouteAccess({ headers, url, policy, opaque, modes, publicPage, directLocal });
 }
 
-function allowsExternalPage(headers: Headers, policy: LocalAccessPolicy, publicPage: boolean) {
+function allowsExternalPage(headers: Headers, modes: AccessModes, publicPage: boolean) {
   // The navigation exception is for public content and must not admit a launcher identity.
-  return publicPage && !hasLauncherHeader(headers, policy) && isExternalPageNavigation(headers);
+  return publicPage && !hasLauncherHeader(headers, modes) && isExternalPageNavigation(headers);
 }
 
 function finishRouteAccess({ headers, url, policy, opaque, modes, publicPage, directLocal }: {
   headers: Headers; url: URL; policy: LocalAccessPolicy;
   opaque: boolean; modes: AccessModes; publicPage: boolean; directLocal: boolean;
 }): LocalAccessOutcome {
-  const launcher = checkLauncher(headers, policy);
+  const launcher = checkLauncher(headers, modes, policy);
   if (launcher) return launcher;
   // Opaque requests already passed the bearer check, even in open mode.
   if (opaque) return { ok: true };
