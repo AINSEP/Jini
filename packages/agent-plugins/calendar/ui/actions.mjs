@@ -238,13 +238,25 @@ function cardOpener(root, state, { selected: id, originalStart, hostSelected, op
   return root.querySelector(`[data-day="${openedDay}"] ${card}`) ?? root.querySelector(card);
 }
 
+const unfocused = ({ ownerDocument: { activeElement, body } }) => !activeElement || activeElement === body;
+
+// Holding the page makes it inert, which takes the focus. Returns the function that puts it back in
+// the open panel once the answer is on the page, unless the person has focused something else.
+function keepFocus(root, state) {
+  const held = root.ownerDocument.activeElement;
+  return () => {
+    if (!unfocused(root)) return;
+    if (held && root.contains(held)) held.focus();
+    else focusPanel(root, state.mode);
+  };
+}
+
 // Remembers what the open panel came from. The returned function puts the focus back there once the
 // panel is gone, unless the person has focused something else.
 function focusReturn(root, state) {
   const from = { ...state };
   return () => {
-    const { activeElement, body } = root.ownerDocument;
-    if (activeElement && activeElement !== body) return;
+    if (!unfocused(root)) return;
     const opener = from.mode === 'new'
       ? root.querySelector(draftOpener(from.draft))
       : cardOpener(root, state, from);
@@ -270,7 +282,10 @@ function closePanel({ root, state, render }) {
 // The actions that do more than change the panel.
 const commands = {
   series(context, button) {
-    if (context.state.intent === 'edit') return context.editSeries();
+    if (context.state.intent === 'edit') {
+      const giveBack = keepFocus(context.root, context.state);
+      return context.editSeries().then(giveBack);
+    }
     openPanel(context.state, button.dataset);
     context.render();
     focusPanel(context.root, context.state.mode);
@@ -330,10 +345,11 @@ function openHost({ root, state, host, render }, button) {
 }
 
 // A saved change closes the panel, so the focus goes back to what opened it. A refused one can leave
-// the panel open, with its focus to be left alone.
+// the panel open, and the focus stays in it.
 function saveAndClose({ root, state, save }, name, input) {
   const restore = focusReturn(root, state);
-  return save(name, input, () => { if (!state.mode) restore(); });
+  const giveBack = keepFocus(root, state);
+  return save(name, input, () => (state.mode ? giveBack() : restore()));
 }
 
 function submit(context, form) {

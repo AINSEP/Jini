@@ -291,7 +291,10 @@ function bindMove(context) {
     const next = nudged(value, step, item.allDay);
     if (next === value) return;
     await apply({ item, hosted }, { [edge]: next });
-    root.querySelector(hosted ? `[data-host="${host}"]` : '.jini-calendar__event[aria-pressed="true"]')?.focus();
+    // A refused move leaves the card as it was; a saved one is drawn again.
+    const moved = card.isConnected ? card
+      : root.querySelector(hosted ? `[data-host="${host}"]` : '.jini-calendar__event[aria-pressed="true"]');
+    moved?.focus();
   });
 }
 

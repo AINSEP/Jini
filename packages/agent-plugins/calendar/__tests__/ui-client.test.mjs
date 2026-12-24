@@ -300,6 +300,56 @@ test('presses that cannot be saved after the calendar is removed are reported', 
   assert.match(warn.mock.calls[0].arguments[0], /2 press\(es\).*CONFLICT/);
 });
 
+test('the focus stays in the panel after a refused save or delete, so Escape still closes it', async (t) => {
+  let answer;
+  const { find, action, window } = await mount(t, (name) => name === 'calendar_list_events'
+    ? { events: [item] } : new Promise((resolve) => { answer = resolve; }));
+  const { document } = window;
+  const refuse = async () => {
+    // A browser does this when the page is made inert; jsdom does not.
+    document.activeElement.blur();
+    answer({ error: 'CONFLICT' });
+    await setImmediate();
+  };
+  action('select').click();
+  action('edit').click();
+  const title = find('form input');
+  title.focus();
+  find('form').requestSubmit();
+  await refuse();
+  assert.equal(document.activeElement, title);
+  action('cancel').click();
+  action('select').click();
+  action('delete').click();
+  action('confirm-delete').focus();
+  action('confirm-delete').click();
+  await refuse();
+  assert.equal(document.activeElement, action('confirm-delete'));
+  document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(find('.jini-calendar__panel'), null);
+});
+
+test('editing a whole series moves the focus into the form, and back to the choice if it is refused', async (t) => {
+  const repeated = { ...item, originalStart: item.start };
+  let answer;
+  const { find, action, window } = await mount(t, (name) => name === 'calendar_list_events'
+    ? { events: [repeated] } : new Promise((resolve) => { answer = resolve; }));
+  const { document } = window;
+  const open = async (reply) => {
+    action('series').focus();
+    action('series').click();
+    document.activeElement.blur();
+    answer(reply);
+    await setImmediate();
+  };
+  action('select').click();
+  action('edit').click();
+  await open({ error: 'NOT_FOUND' });
+  assert.equal(document.activeElement, action('series'));
+  await open({ event: { ...item, recurrence: { frequency: 'daily' } } });
+  assert.equal(document.activeElement, find('form input'));
+});
+
 test('a held key stays one press on an end button while its save waits', async (t) => {
   const { action, window, updates, answer } = await slowStore(t);
   action('end-later').click();
