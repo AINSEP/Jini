@@ -307,6 +307,10 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   initialMessages?: ChatMessage[];
   /** Hydrate an initially unkeyed pane when the host reopens its remembered chat. */
   hydrateInitialMessages?: boolean;
+  /** Unsaved composer retained by the host while the remembered transcript loads. */
+  openingDraft?: import('../../hooks/opening-composer-draft.js').OpeningComposerDraft;
+  /** Keep editing available while sending waits for a successfully loaded transcript. */
+  conversationLoading?: boolean;
   refreshSignal?: import('../../hooks/useConversation.js').UseConversationOptions['refreshSignal'];
   conversationId?: string | null;
   initialSelection?: ChatPaneAgentSelection;

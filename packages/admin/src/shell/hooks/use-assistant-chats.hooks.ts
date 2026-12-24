@@ -60,6 +60,9 @@ export interface UseAssistantChats {
   /** Messages to seed the pane with. Changes identity only on a real conversation switch. */
   initialMessages: ChatMessage[];
   hydrateInitialMessages?: true;
+  openingDraft?: KitUseAssistantChats['openingDraft'];
+  conversationLoading?: boolean;
+  loadFailure?: { detail: string; retry: () => void };
   select: (required: { id: string }) => void;
   create: () => Promise<void>;
   remove: (required: { id: string }) => Promise<void>;

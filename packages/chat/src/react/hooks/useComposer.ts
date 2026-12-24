@@ -43,8 +43,10 @@ import {
   readCachedDraftProvenance,
   rememberCachedDraft,
   writeCachedAttachments,
+  writeCachedAttachmentBatchId,
   writeCachedDraft,
 } from './composer-draft-cache.js';
+import type { OpeningComposerDraft } from './opening-composer-draft.js';
 import { cacheAttachmentPreviewSource } from './attachment-preview-cache.js';
 import type { AgentSelection, ComposerSlots, MentionResult, ProjectContextValue } from '../slots.js';
 
@@ -57,6 +59,8 @@ export interface UseComposerOptions {
   initialDraft?: string;
   /** Prefer typing in the opening pane over a cached draft when its remembered ID arrives. */
   keepDraftOnInitialRestore?: boolean;
+  openingDraft?: OpeningComposerDraft;
+  hasPendingOpeningUploads?: () => boolean;
   /** This principal's current transcript; only user-role text participates in recall. */
   historyMessages?: readonly ChatMessage[];
   /** Scopes recent prompts across conversations. Hosts with multiple users must supply an id. */
@@ -266,30 +270,38 @@ function useDeferredDraftWrite(pageLifecycle: ComposerPageLifecycle | null | und
   return useMemo(() => ({ schedule, flush, cancel }), [schedule, flush, cancel]);
 }
 
-function useComposerFolders({ conversationId }: { conversationId: UseComposerOptions['conversationId'] }) {
-  const [folders, setFolders] = useState(() => readCachedFolders({ conversationId }));
+function useComposerFolders({ conversationId, openingDraft }: Pick<UseComposerOptions, 'conversationId' | 'openingDraft'>) {
+  const [folders, setFolders] = useState(() => openingDraft?.folders ?? readCachedFolders({ conversationId }));
+  const remember = useCallback((next: string[]) => {
+    if (openingDraft && !conversationId) {
+      if (next.length) openingDraft.folders = next;
+      else delete openingDraft.folders;
+    }
+    writeCachedFolders({ conversationId, folders: next });
+  }, [conversationId, openingDraft]);
   // Persist inside the state transition with its conversation key: switching cannot write an old
   // render's folders over the newly selected conversation, and a pick survives immediate unmount.
   const addFolders = useCallback(({ folders: picked }: { folders: readonly string[] }, _options = {}) => {
     setFolders(previous => {
       const next = [...new Set([...previous, ...picked])];
-      writeCachedFolders({ conversationId, folders: next });
+      remember(next);
       return next;
     });
-  }, [conversationId]);
+  }, [remember]);
   const removeFolder = useCallback(({ path }: { path: string }, _options = {}) => {
     setFolders(previous => {
       const next = previous.filter(folder => folder !== path);
-      writeCachedFolders({ conversationId, folders: next });
+      remember(next);
       return next;
     });
-  }, [conversationId]);
+  }, [remember]);
   return { folders, setFolders, addFolders, removeFolder };
 }
 
 /** The draft to open with. Only text this composer cached as typed by the person keeps `'composer'`. */
 function readInitialDraft({ options }: { options: UseComposerOptions }): { draft: string; origin: ChatMessageOrigin; typed: string } {
-  const { conversationId } = options;
+  const { conversationId, openingDraft } = options;
+  if (openingDraft?.text) return openingDraft.text;
   const stored = options.initialDraft ?? options.persistence?.read() ?? readCachedDraft({ conversationId }) ?? '';
   const recorded = options.initialDraft === undefined && readCachedDraft({ conversationId }) === stored;
   const written = recorded ? readCachedDraftOrigin({ conversationId }) : 'programmatic';
@@ -304,7 +316,8 @@ function useComposerDraftActions({ options, draft: renderedDraft, setDraftState,
   typedRef: RefObject<string>;
   deferredWrite: ReturnType<typeof useDeferredDraftWrite>;
 }) {
-  const { persistence, conversationId } = options;
+  const { persistence, conversationId, openingDraft } = options;
+  const draftBaseline = options.initialDraft ?? '';
   const editedDraft = useRef(false);
   // Also updated on each write, so two writes in one tick still see an emptied composer.
   const latestDraftRef = useRef(renderedDraft);
@@ -316,6 +329,7 @@ function useComposerDraftActions({ options, draft: renderedDraft, setDraftState,
       typedRef.current = typed;
       latestDraftRef.current = next;
       setDraftState(next);
+      if (openingDraft && !conversationId) rememberOpeningText(openingDraft, { draft: next, origin, typed }, draftBaseline);
       rememberCachedDraft({ conversationId: conversationId, draft: next }, { origin, typed });
       const write = () => {
         persistence?.write(next);
@@ -330,7 +344,7 @@ function useComposerDraftActions({ options, draft: renderedDraft, setDraftState,
       }
       deferredWrite.schedule(write);
     },
-    [persistence, conversationId, deferredWrite, setDraftState],
+    [persistence, conversationId, deferredWrite, setDraftState, openingDraft, draftBaseline],
   );
 
   const setRecalledDraft = useCallback((next: string) => {
@@ -378,8 +392,25 @@ function useComposerDraftActions({ options, draft: renderedDraft, setDraftState,
   return { history, setDraft, typeDraft, restoreDraft, readDraftProvenance, readDraftOrigin, markDraftProgrammatic, editedDraft };
 }
 
+function rememberOpeningText(opening: OpeningComposerDraft, text: NonNullable<OpeningComposerDraft['text']>, baseline: string) {
+  if (text.draft === baseline) delete opening.text;
+  else opening.text = text;
+}
+
+function useAdoptOpeningDraft({ conversationId, openingDraft }: Pick<UseComposerOptions, 'conversationId' | 'openingDraft'>) {
+  useEffect(() => {
+    if (!conversationId || !openingDraft || openingDraft.boundConversationId !== undefined) return;
+    openingDraft.boundConversationId = conversationId;
+    // An untouched field belongs to the saved chat. In particular, an empty opening composer
+    // must never erase the draft or folders the person left in that chat.
+    const text = openingDraft.text;
+    if (text) writeCachedDraft({ conversationId, draft: text.draft }, { origin: text.origin, typed: text.typed });
+    if (openingDraft.folders) writeCachedFolders({ conversationId, folders: openingDraft.folders });
+  }, [conversationId, openingDraft]);
+}
+
 function useComposerConversationSwitch({
-  conversationId, draft, originRef, typedRef, folders, deferredWrite, setDraftState, setFolders, setAttachments, setMention, editedDraft, keepDraftOnInitialRestore,
+  conversationId, draft, originRef, typedRef, deferredWrite, setDraftState, setFolders, setAttachments, setMention, editedDraft, keepDraftOnInitialRestore, openingDraft,
 }: {
   editedDraft: RefObject<boolean>;
   keepDraftOnInitialRestore: boolean | undefined;
@@ -387,7 +418,7 @@ function useComposerConversationSwitch({
   typedRef: RefObject<string>;
   conversationId: UseComposerOptions['conversationId'];
   draft: string;
-  folders: readonly string[];
+  openingDraft: OpeningComposerDraft | undefined;
   deferredWrite: ReturnType<typeof useDeferredDraftWrite>;
   setDraftState: Dispatch<SetStateAction<string>>;
   setFolders: Dispatch<SetStateAction<string[]>>;
@@ -424,16 +455,15 @@ function useComposerConversationSwitch({
     // reason — nothing was switched away from.
     const opening = previousConversationId == null && conversationId != null;
     const local = preserveOpeningComposer({
-      opening, keepDraftOnInitialRestore, edited: editedDraft.current, restored, draft: draftRef.current,
+      opening, keepDraftOnInitialRestore,
+      edited: openingDraft ? openingDraft.text !== undefined : editedDraft.current, restored, draft: draftRef.current,
     });
+    setFolders(readCachedFolders({ conversationId }));
     if (local.keepDraft) {
       writeCachedDraft({ conversationId, draft: draftRef.current }, { origin: originRef.current, typed: typedRef.current });
-      writeCachedFolders({ conversationId, folders });
       return;
     }
 
-    if (opening) writeCachedFolders({ conversationId, folders });
-    else setFolders(readCachedFolders({ conversationId }));
     originRef.current = restored === null ? 'composer' : readCachedDraftOrigin({ conversationId });
     typedRef.current = readCachedDraftProvenance({ conversationId });
     setDraftState(restored ?? '');
@@ -453,12 +483,14 @@ function preserveOpeningComposer({ opening, keepDraftOnInitialRestore, edited, r
 }
 
 function useRestoreComposerAttachments({
-  conversationId, setAttachments, validateAttachmentsRef, attachmentsHydratedForRef,
+  conversationId, setAttachments, validateAttachmentsRef, attachmentsHydratedForRef, openingDraft, hasPendingOpeningUploads,
 }: {
   conversationId: UseComposerOptions['conversationId'];
   setAttachments: Dispatch<SetStateAction<ChatAttachment[]>>;
   validateAttachmentsRef: { current: UseComposerOptions['validateAttachments'] };
   attachmentsHydratedForRef: { current: string | null | undefined };
+  openingDraft: OpeningComposerDraft | undefined;
+  hasPendingOpeningUploads: (() => boolean) | undefined;
 }): void {
   // Restores previously staged attachments, but only ones the host confirms still exist. Without a
   // validator this does nothing at all: attachment persistence stays off and only the draft text
@@ -466,6 +498,10 @@ function useRestoreComposerAttachments({
   useEffect(() => {
     const validate = validateAttachmentsRef.current;
     if (!validate || !conversationId) {
+      attachmentsHydratedForRef.current = conversationId;
+      return undefined;
+    }
+    if (retainsOpeningFiles({ conversationId, openingDraft, hasPendingOpeningUploads })) {
       attachmentsHydratedForRef.current = conversationId;
       return undefined;
     }
@@ -500,6 +536,26 @@ function useRestoreComposerAttachments({
     };
   }, [conversationId]);
 
+}
+
+function retainsOpeningFiles({ conversationId, openingDraft, hasPendingOpeningUploads }: {
+  conversationId: string; openingDraft: OpeningComposerDraft | undefined;
+  hasPendingOpeningUploads: (() => boolean) | undefined;
+}): boolean {
+  if (openingDraft?.boundConversationId !== conversationId) return false;
+  if (!openingDraft.attachments?.length && !hasPendingOpeningUploads?.()) return false;
+  if (openingDraft.batchId) writeCachedAttachmentBatchId({ conversationId, batchId: openingDraft.batchId });
+  return true;
+}
+
+function useRememberOpeningAttachments({ conversationId, openingDraft, attachments }: {
+  conversationId: UseComposerOptions['conversationId']; openingDraft: OpeningComposerDraft | undefined; attachments: ChatAttachment[];
+}) {
+  useEffect(() => {
+    if (!openingDraft || conversationId) return;
+    if (attachments.length) openingDraft.attachments = attachments;
+    else delete openingDraft.attachments;
+  }, [conversationId, openingDraft, attachments]);
 }
 
 function usePersistComposerAttachments({
@@ -613,13 +669,13 @@ function useComposerMentionActions({
 }
 
 export function useComposer(options: UseComposerOptions = {}): UseComposerResult {
-  const { composerSlots, conversationId, validateAttachments } = options;
+  const { composerSlots, conversationId, validateAttachments, openingDraft, hasPendingOpeningUploads } = options;
   const [opening] = useState(() => readInitialDraft({ options }));
   const [draft, setDraftState] = useState<string>(opening.draft);
   const originRef = useRef(opening.origin);
   const typedRef = useRef(opening.typed);
-  const { folders, setFolders, addFolders, removeFolder } = useComposerFolders({ conversationId });
-  const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
+  const { folders, setFolders, addFolders, removeFolder } = useComposerFolders({ conversationId, ...(openingDraft ? { openingDraft } : {}) });
+  const [attachments, setAttachments] = useState<ChatAttachment[]>(() => openingDraft?.attachments ?? []);
   const [agent, setAgent] = useState<AgentSelection | undefined>(options.initialAgent);
   const [mention, setMention] = useState<MentionPopoverState>(EMPTY_MENTION);
 
@@ -649,8 +705,10 @@ export function useComposer(options: UseComposerOptions = {}): UseComposerResult
   });
   const { history, setDraft, typeDraft, restoreDraft, readDraftProvenance, readDraftOrigin, markDraftProgrammatic, editedDraft } =
     useComposerDraftActions({ options, draft, setDraftState, originRef, typedRef, deferredWrite });
-  useComposerConversationSwitch({ conversationId, draft, originRef, typedRef, folders, deferredWrite, setDraftState, setFolders, setAttachments, setMention, editedDraft, keepDraftOnInitialRestore: options.keepDraftOnInitialRestore });
-  useRestoreComposerAttachments({ conversationId, setAttachments, validateAttachmentsRef, attachmentsHydratedForRef });
+  useAdoptOpeningDraft({ conversationId, ...(openingDraft ? { openingDraft } : {}) });
+  useComposerConversationSwitch({ conversationId, draft, originRef, typedRef, deferredWrite, setDraftState, setFolders, setAttachments, setMention, editedDraft, openingDraft, keepDraftOnInitialRestore: options.keepDraftOnInitialRestore });
+  useRememberOpeningAttachments({ conversationId, openingDraft, attachments });
+  useRestoreComposerAttachments({ conversationId, setAttachments, validateAttachmentsRef, attachmentsHydratedForRef, openingDraft, hasPendingOpeningUploads });
   usePersistComposerAttachments({ conversationId, attachments, validateAttachmentsRef, attachmentsHydratedForRef });
   const { addAttachment, addAttachments, removeAttachment, clearAttachments } = useComposerAttachmentActions({
     project: options.project, composerSlots, setAttachments, pendingUploadsRef,

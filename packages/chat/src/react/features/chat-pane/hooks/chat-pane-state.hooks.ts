@@ -128,7 +128,7 @@ export function usePaneState(options: UseChatPaneOptions, _optional = {}): PaneS
   // spanning two). So a mount that will restore cached attachments starts in THEIR batch rather
   // than a new one; see `readCachedAttachmentBatchId`.
   const [initialAttachmentBatchId] = useState(
-    () => readCachedAttachmentBatchId({ conversationId: options.conversationId }) ?? createChatLocalId({}),
+    () => options.openingDraft?.batchId ?? readCachedAttachmentBatchId({ conversationId: options.conversationId }) ?? createChatLocalId({}),
   );
   const attachmentBatchIdRef = useRef(initialAttachmentBatchId);
   const batchConversationIdRef = useRef(options.conversationId);
@@ -169,10 +169,11 @@ export function useHostConversation(
   return useMemo(() => ({ ...conversation, cancelAndWait }), [conversation, cancelAndWait]);
 }
 
-export function usePaneControllers({ options, guard, useConversationHook, pane }: {
+export function usePaneControllers({ options, guard, activeUploadsRef, useConversationHook, pane }: {
   pane: NonNullable<UseConversationOptions['pane']>;
   options: UseChatPaneOptions;
   guard: PaneState['guard'];
+  activeUploadsRef: PaneState['activeUploadsRef'];
   useConversationHook: (options: UseConversationOptions) => UseConversationResult;
 }, _optional = {}): PaneControllers {
   // A lazy initializer: the initial selection is read once, like every other `useState` seed here.
@@ -196,6 +197,8 @@ export function usePaneControllers({ options, guard, useConversationHook, pane }
   const composer = useComposer(definedProps({ source: {
     initialDraft: options.initialDraft,
     keepDraftOnInitialRestore: options.hydrateInitialMessages,
+    openingDraft: options.openingDraft,
+    hasPendingOpeningUploads: () => activeUploadsRef.current.size > 0,
     historyMessages: conversation.messages,
     historyScope: options.composerHistoryScope,
     historyStorage: options.composerHistoryStorage,
@@ -265,7 +268,7 @@ export function usePaneComposerState({ options, state, controllers }: Pick<PaneE
   const { selection, selectedAgent, conversation, workingDirectoryState, composer } = controllers;
   const { activeUploadCount } = state;
   const setSelection = usePaneSelectionChange({ options, controllers });
-  const sendBlocker = resolvePaneSendBlocker({
+  const sendBlocker = options.conversationLoading ? 'conversation-loading' : resolvePaneSendBlocker({
     model: selection.model,
     reasoning: selection.reasoning,
     selectedAgent,
@@ -447,7 +450,7 @@ function paneConversationOptions({ options, guard, selection, readiness }: {
     resolveRetryContext: options.resolveRetryContext,
     // Legacy transport-only hosts have no picker inventory. Pane sends still use sendBlocker;
     // direct conversation sends retain the transport's runtime-default behavior.
-    turnReady: options.agents.length === 0 || readiness.status === 'ready',
+    turnReady: !options.conversationLoading && (options.agents.length === 0 || readiness.status === 'ready'),
     redactUserText: options.redactUserText,
     onSecretRedacted: guard.notifyRedaction,
     initialMessages: options.initialMessages,

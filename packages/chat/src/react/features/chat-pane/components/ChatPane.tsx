@@ -176,6 +176,8 @@ function buildChatPaneArguments({ p, transport, runtimeView, apiModeConfigured }
     agentsLoading: runtimeView.scanningAgents,
     initialMessages: p.initialMessages,
     hydrateInitialMessages: p.hydrateInitialMessages,
+    openingDraft: p.openingDraft,
+    conversationLoading: p.conversationLoading,
     refreshSignal: p.refreshSignal,
     conversationId: p.conversationId,
     initialSelection: p.initialSelection,

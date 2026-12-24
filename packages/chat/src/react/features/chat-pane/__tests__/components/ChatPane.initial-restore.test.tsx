@@ -4,7 +4,7 @@ import { expect, it, vi } from 'vitest';
 import type { ChatMessage } from '../../../../../core/messages.js';
 import { renderWithChatSurfaces } from '../../../../__tests__/fake-chat-surfaces.js';
 import { conv, createFakePort, deferred, makeClient, memoryStore, userTurn } from '../../../../hooks/__tests__/assistant-chats.fixtures.js';
-import { clearCachedDraft, writeCachedDraft } from '../../../../hooks/composer-draft-cache.js';
+import { clearCachedDraft, readCachedAttachmentBatchId, readCachedDraft, readCachedFolders, writeCachedDraft, writeCachedFolders } from '../../../../hooks/composer-draft-cache.js';
 import { createFakeChatTransport } from '../../../../hooks/testing/fake-transport.js';
 import { ChatPane } from '../../components/ChatPane.js';
 
@@ -21,6 +21,7 @@ it.each([true, false])('hydrates the opening transcript without replacing the co
   const lastConversation = memoryStore(id);
   const transport = createFakeChatTransport();
   writeCachedDraft({ conversationId: id, draft: 'Saved draft' });
+  writeCachedFolders({ conversationId: id, folders: ['saved-folder'] });
   function Dock() {
     const chats = client.useAssistantChats({ port }, { lastConversation, keepPaneOnRestore: true });
     return <>
@@ -28,6 +29,8 @@ it.each([true, false])('hydrates the opening transcript without replacing the co
       <ChatPane key={chats.paneKey} transport={transport} agents={[{ id: "local", name: "Local", available: true }]} conversationId={chats.activeId}
         initialMessages={chats.initialMessages}
         {...(chats.hydrateInitialMessages ? { hydrateInitialMessages: true } : {})}
+        {...(chats.openingDraft ? { openingDraft: chats.openingDraft } : {})}
+        {...(chats.conversationLoading ? { conversationLoading: true } : {})}
         uploadAttachments={async () => [{ path: 'staged.txt', name: 'staged.txt', kind: 'file' }]} />
     </>;
   }
@@ -48,6 +51,7 @@ it.each([true, false])('hydrates the opening transcript without replacing the co
     expect(screen.getByRole('textbox')).toBe(composer);
     expect(composer).toHaveFocus();
     expect(composer).toHaveValue(typed ? 'Typing during load' : 'Saved draft');
+    expect(readCachedFolders({ conversationId: id })).toEqual(['saved-folder']);
     if (typed) {
       expect([composer.selectionStart, composer.selectionEnd]).toEqual([2, 7]);
       expect(screen.getByText('staged.txt')).toBeVisible();
@@ -57,6 +61,67 @@ it.each([true, false])('hydrates the opening transcript without replacing the co
     expect(await screen.findByText('Another transcript')).toBeVisible();
     expect(screen.getByRole('textbox')).toHaveValue('');
     expect(screen.queryByText('staged.txt')).toBeNull();
+  } finally {
+    view.unmount();
+    clearCachedDraft({ conversationId: id });
+  }
+});
+
+it('keeps an opening draft and upload batch through switching, a failed load, and retry', async () => {
+  const id = 'restore-with-uploads';
+  const other = 'restore-switch-target';
+  const { port } = createFakePort({ conversations: [conv(id), conv(other)], messages: {
+    [other]: [userTurn('other', 'Other transcript')],
+  } });
+  const initial = deferred<ChatMessage[]>();
+  port.loadMessages.mockReturnValueOnce(initial.promise);
+  const { client } = makeClient();
+  const lastConversation = memoryStore(id);
+  const transport = createFakeChatTransport();
+  const uploadAttachments = vi.fn(async (files: File[]) => files.map(file => ({ path: file.name, name: file.name, kind: 'file' as const })));
+  const validateAttachments = async (attachments: readonly import('../../../../../core/messages.js').ChatAttachment[]) => attachments;
+  writeCachedDraft({ conversationId: id, draft: 'Previous saved draft' });
+  function Dock() {
+    const chats = client.useAssistantChats({ port }, { lastConversation, keepPaneOnRestore: true });
+    return <>
+      <button onClick={() => chats.select({ id: other })}>Other chat</button>
+      <button onClick={() => chats.select({ id })}>Saved chat</button>
+      {chats.loadFailure && <div role="alert">{chats.loadFailure.detail}<button onClick={chats.loadFailure.retry}>Try again</button></div>}
+      <ChatPane key={chats.paneKey} transport={transport} agents={[{ id: 'local', name: 'Local', available: true }]}
+        conversationId={chats.activeId} initialMessages={chats.initialMessages} uploadAttachments={uploadAttachments}
+        validateAttachments={validateAttachments}
+        {...(chats.openingDraft ? { openingDraft: chats.openingDraft } : {})}
+        {...(chats.conversationLoading ? { conversationLoading: true } : {})} />
+    </>;
+  }
+  const view = renderWithChatSurfaces(<Dock />);
+  const user = userEvent.setup();
+  try {
+    await waitFor(() => expect(port.loadMessages).toHaveBeenCalledWith({ conversationId: id }, {}));
+    await user.type(screen.getByRole('textbox'), 'Opening draft');
+    await user.upload(screen.getByLabelText('Attach files', { selector: 'input' }), new File(['contents'], 'first.txt'));
+    expect(await screen.findByText('first.txt')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Other chat' }));
+    expect(await screen.findByText('Other transcript')).toBeVisible();
+    await act(async () => initial.resolve([userTurn('old', 'Late transcript')]));
+
+    port.loadMessages.mockRejectedValueOnce(Object.assign(new Error('Storage is busy'), { code: 'STORE_BUSY' }));
+    await user.click(screen.getByRole('button', { name: 'Saved chat' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Storage is busy');
+    expect(screen.getByRole('alert')).toHaveTextContent('STORE_BUSY');
+    expect(screen.queryByText('Late transcript')).toBeNull();
+    expect(readCachedDraft({ conversationId: id })).toBe('Previous saved draft');
+
+    port.loadMessages.mockResolvedValueOnce([userTurn('saved', 'Saved transcript')]);
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Saved transcript')).toBeVisible();
+    expect(screen.getByRole('textbox')).toHaveValue('Opening draft');
+    expect(screen.getByText('first.txt')).toBeVisible();
+    const batchId = readCachedAttachmentBatchId({ conversationId: id });
+    expect(batchId).toEqual(expect.any(String));
+    await user.upload(screen.getByLabelText('Attach files', { selector: 'input' }), new File(['contents'], 'second.txt'));
+    expect(uploadAttachments).toHaveBeenLastCalledWith(expect.any(Array), expect.objectContaining({ batchId }));
   } finally {
     view.unmount();
     clearCachedDraft({ conversationId: id });

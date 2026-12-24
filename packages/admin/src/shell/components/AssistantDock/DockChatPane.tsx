@@ -112,6 +112,10 @@ function DockChatPaneContents({ dock, kit, hooks, deps, ...slots }: PaneProps): 
       <SkillInstallConfirmation install={skillInstall} locale={locale} {...SKILL_INSTALL_CONFIRMATION_HOST} />
       {pageActivationError && <div className="jini-chat-pane__notice" role="alert">{t({ key: pageActivationError })}</div>}
       {dock.forkError && <div className="jini-chat-pane__notice" role="alert">{dock.forkError.message} ({dock.forkError.code})</div>}
+      {chats.loadFailure && (
+        <LoadFailure message={conversationFailure.title} detail={chats.loadFailure.detail}
+          onRetry={chats.loadFailure.retry} t={(key) => t({ key })} className="jini-chat-pane__notice" />
+      )}
       {dock.composerCatalogFailure && (
         <LoadFailure message={t({ key: "Could not load composer capabilities." })}
           error={dock.composerCatalogFailure.error} onRetry={dock.composerCatalogFailure.retry}

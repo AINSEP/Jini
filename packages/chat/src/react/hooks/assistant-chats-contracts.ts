@@ -66,6 +66,11 @@ export interface UseAssistantChats {
   initialMessages: ChatMessage[];
   /** The remembered transcript arrived in the pane that was already open. */
   hydrateInitialMessages?: true;
+  /** Pane-local edits remain detached from the saved conversation until its transcript loads. */
+  openingDraft?: import('./opening-composer-draft.js').OpeningComposerDraft;
+  /** Pending or failed selection gates sending while the opening composer remains editable. */
+  conversationLoading?: boolean;
+  loadFailure?: { detail: string; retry: () => void };
   select: (required: { id: string }, optional?: Record<string, never>) => void;
   create: (required: Record<string, never>, optional?: Record<string, never>) => Promise<void>;
   remove: (required: { id: string }, optional?: Record<string, never>) => Promise<void>;

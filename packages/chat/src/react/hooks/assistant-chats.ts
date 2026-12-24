@@ -1,3 +1,6 @@
+import { failureReason, fromThrown } from '@jini-ai/core/redaction';
+import { createChatLocalId } from '../features/chat-pane/hooks/chat-pane-local-id.js';
+import type { OpeningComposerDraft } from './opening-composer-draft.js';
 import { useBackgroundRunFinish } from './background-run-finish.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createConsoleLogger } from "@jini-ai/core/primitives";
@@ -407,6 +410,12 @@ function useAssistantChatList({ conversations, setConversations, portRef }: Pick
 }
 
 function useAssistantChatSelection({ activeIdRef, adoptingRef, switchSeqRef, writtenRef, setInitialMessages, setPaneKey, portRef, resetAdoption, commitActiveId }: Pick<ChatState, "activeIdRef" | "adoptingRef" | "switchSeqRef" | "writtenRef" | "setInitialMessages" | "setPaneKey" | "portRef" | "resetAdoption" | "commitActiveId">) {
+  const [openingDraft] = useState<OpeningComposerDraft>(() => ({ id: createChatLocalId({}) }));
+  const openingTarget = useRef<string | null>(null);
+  const [boundOpeningId, setBoundOpeningId] = useState<string | null>(null);
+  const [load, setLoad] = useState<{ seq: number; detail?: string; retry?: () => void } | null>(null);
+  const loadSeq = useRef<number | null>(null);
+  const loadBlocksSend = useCallback(() => loadSeq.current !== null && loadSeq.current === switchSeqRef.current, [switchSeqRef]);
   /**
    * Publishes `activeId` and `initialMessages` in one commit, and only once the transcript is in
    * hand.
@@ -430,33 +439,45 @@ function useAssistantChatSelection({ activeIdRef, adoptingRef, switchSeqRef, wri
    * once, already knowing what it holds and what has been persisted.
    */
   const select = useCallback(
-    (id: string, { restoreInPlace = false }: { restoreInPlace?: boolean } = {}) => {
+    function selectConversation(id: string, { restoreInPlace = false }: { restoreInPlace?: boolean } = {}) {
+      if (restoreInPlace) openingTarget.current = id;
       switchSeqRef.current += 1;
       const seq = switchSeqRef.current;
+      loadSeq.current = seq;
+      setLoad({ seq });
       const commit = (messages: ChatMessage[]) => {
         // A slower load for a conversation the user has since navigated away from must not land.
         if (switchSeqRef.current !== seq) return;
+        loadSeq.current = null;
+        setLoad(null);
         // A submitted turn owns the pane even if the remembered transcript is still loading.
         if (restoreInPlace && (activeIdRef.current !== null || adoptingRef.current !== null)) return;
         writtenRef.current.set(id, new Set(messages.map(message => messageWriteKey({ message }, {}))));
         resetAdoption();
         setInitialMessages(messages);
         commitActiveId(id);
+        const bindsOpening = openingTarget.current === id;
+        setBoundOpeningId(bindsOpening ? id : null);
+        if (bindsOpening) openingTarget.current = null;
         // A user-initiated switch is exactly when remounting the pane IS the intent.
         if (!restoreInPlace) setPaneKey(id);
       };
       void portRef.current
         .loadMessages({ conversationId: id }, {})
         .then(commit)
-        // A failed load still switches, to an empty pane: leaving the user on the previous
-        // conversation while its title says otherwise is the worse of the two failures.
-        .catch(() => commit([]));
+        .catch(error => {
+          // A failed transcript never owns the pane or the saved draft, even if it was the newest selection.
+          if (switchSeqRef.current !== seq) return;
+          const detail = failureReason({ failure: fromThrown({ error }, { code: 'CONVERSATION_LOAD_FAILED' }) });
+          setLoad({ seq, detail, retry: () => selectConversation(id, { restoreInPlace }) });
+        });
     },
     // `commitActiveId` added: it's a `useCallback([], ...)`-wrapped setter (see its own
     // declaration above), stable for the component's lifetime — no-op addition, not a suppression.
     [resetAdoption, commitActiveId, switchSeqRef, writtenRef, setInitialMessages, setPaneKey, portRef, activeIdRef, adoptingRef],
   );
-  return select;
+  return { select, openingDraft, boundOpeningId, loadBlocksSend,
+    load: load?.seq === switchSeqRef.current ? load : null };
 }
 
 /** The remembered conversation when it still exists, otherwise the host's pick. */
@@ -468,7 +489,7 @@ function chatToReopen({ decision, remembered, conversations, pick }: {
   return pick?.({ conversations }) ?? null;
 }
 
-function useRestoreAssistantChat({ lastConversationRef, switchSeqRef, activeIdRef, adoptingRef, refresh, select, pickConversation, keepPaneOnRestore }: Pick<ChatState, "lastConversationRef" | "switchSeqRef" | "activeIdRef" | "adoptingRef"> & { refresh: ChatList["refresh"]; select: ReturnType<typeof useAssistantChatSelection>; pickConversation: PickConversation | undefined; keepPaneOnRestore: boolean }): void {
+function useRestoreAssistantChat({ lastConversationRef, switchSeqRef, activeIdRef, adoptingRef, refresh, select, pickConversation, keepPaneOnRestore }: Pick<ChatState, "lastConversationRef" | "switchSeqRef" | "activeIdRef" | "adoptingRef"> & { refresh: ChatList["refresh"]; select: ReturnType<typeof useAssistantChatSelection>["select"]; pickConversation: PickConversation | undefined; keepPaneOnRestore: boolean }): void {
   // Captured once at mount, like the port and the store.
   const pickRef = useRef(pickConversation);
   /**
@@ -536,7 +557,7 @@ function useCreateAssistantChat({ switchSeqRef, writtenRef, setInitialMessages, 
   return create;
 }
 
-function useRemoveAssistantChat({ switchSeqRef, writtenRef, setInitialMessages, setPaneKey, portRef, resetAdoption, commitActiveId, activeIdRef, paneNonceRef, refresh, select, conversationsRef }: Pick<ChatState, "switchSeqRef" | "writtenRef" | "setInitialMessages" | "setPaneKey" | "portRef" | "resetAdoption" | "commitActiveId" | "activeIdRef" | "paneNonceRef"> & { refresh: ChatList["refresh"]; select: ReturnType<typeof useAssistantChatSelection>; conversationsRef: ChatList["conversationsRef"] }) {
+function useRemoveAssistantChat({ switchSeqRef, writtenRef, setInitialMessages, setPaneKey, portRef, resetAdoption, commitActiveId, activeIdRef, paneNonceRef, refresh, select, conversationsRef }: Pick<ChatState, "switchSeqRef" | "writtenRef" | "setInitialMessages" | "setPaneKey" | "portRef" | "resetAdoption" | "commitActiveId" | "activeIdRef" | "paneNonceRef"> & { refresh: ChatList["refresh"]; select: ReturnType<typeof useAssistantChatSelection>["select"]; conversationsRef: ChatList["conversationsRef"] }) {
   const remove = useCallback(
     async (id: string) => {
       await portRef.current.deleteConversation({ id }, {});
@@ -960,7 +981,7 @@ function useAssistantChats(
   const paneGeneration = adoptionGenRef.current;
   const observeBackgroundRun = useBackgroundRunFinish({ port: backgroundRuns, activeIdRef, initialMessages, activeId });
   const list = useAssistantChatList(state);
-  const select = useAssistantChatSelection(state);
+  const { select, openingDraft, boundOpeningId, loadBlocksSend, load } = useAssistantChatSelection(state);
   useRestoreAssistantChat({ ...state, refresh: list.refresh, select, pickConversation, keepPaneOnRestore });
   const create = useCreateAssistantChat({ ...state, markListMutated: list.markListMutated });
   const remove = useRemoveAssistantChat({ ...state, refresh: list.refresh, conversationsRef: list.conversationsRef, select });
@@ -999,11 +1020,13 @@ function useAssistantChats(
     },
     // Pane-scoped like `onMessagesChange`: a superseded pane must not be handed the id of the chat now on screen.
     ensureConversationId: (_required: Record<string, never>, _options: Record<string, never> = {}) =>
-      adoptionGenRef.current === paneGeneration ? ensureConversationId() : Promise.resolve(null),
+      adoptionGenRef.current === paneGeneration && !loadBlocksSend() ? ensureConversationId() : Promise.resolve(null),
     persistUserTurn: ({ conversationId, message }: { conversationId: string; message: ChatMessage }, _options: Record<string, never> = {}) => persistUserTurn(conversationId, message),
-  }), [select, create, remove, rename, onMessagesChange, ensureConversationId, persistUserTurn, fork.observeMessages, observeBackgroundRun, activeIdRef, adoptionGenRef, disposedRef, paneGeneration, queueMemory]);
+  }), [select, create, remove, rename, onMessagesChange, ensureConversationId, persistUserTurn, fork.observeMessages, observeBackgroundRun, activeIdRef, adoptionGenRef, disposedRef, paneGeneration, queueMemory, loadBlocksSend]);
   return { conversations, activeId, paneKey, initialMessages, queueMemory, ...actions,
     ...(keepPaneOnRestore && activeId && paneKey === "new" ? { hydrateInitialMessages: true } : {}),
+    ...(keepPaneOnRestore && (paneKey === "new" || (boundOpeningId !== null && activeId === boundOpeningId)) ? { openingDraft } : {}),
+    ...(load ? { conversationLoading: true, ...(load.retry && load.detail ? { loadFailure: { detail: load.detail, retry: load.retry } } : {}) } : {}),
     onForkFromMessage: fork.onForkFromMessage, forkError: fork.error };
 }
 

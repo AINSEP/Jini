@@ -83,6 +83,7 @@ export function resolveChatPaneSelection({ agents, requested }: { agents: readon
  * its own prompt and must still clear every blocker below.
  */
 export type ChatPaneSendBlocker =
+  | 'conversation-loading'
   | 'no-agent-selected'
   | 'agent-unavailable'
   | 'model-resolving'
@@ -198,6 +199,7 @@ const SEND_BLOCKER_MESSAGES: Record<ChatPaneSendBlocker, string> = {
   'effort-unresolved': 'Choose a reasoning effort to send.',
   streaming: 'A reply is still running. Stop it first.',
   'uploads-pending': 'Attachment still uploading.',
+  'conversation-loading': 'Loading…',
   'working-directory-pending': 'Still checking the working directory.',
   'working-directory-invalid': "The working directory isn't valid.",
   'working-directory-error': "Couldn't read the working directory.",
@@ -210,7 +212,7 @@ const SEND_BLOCKER_MESSAGES: Record<ChatPaneSendBlocker, string> = {
  * show the same sentence twice. Their text still reaches Send's tooltip.
  */
 export function chatPaneSendBlockerNeedsNotice({ blocker }: { blocker: ChatPaneSendBlocker | null }): boolean {
-  return blocker !== null && blocker !== 'streaming' && !blocker.startsWith('working-directory-');
+  return blocker !== null && blocker !== 'streaming' && blocker !== 'conversation-loading' && !blocker.startsWith('working-directory-');
 }
 
 const ATTACHMENT_DETAILS_MAX = 300;
