@@ -583,9 +583,12 @@ function withToolGate(registration: ToolRegistration, gate: AgentPluginToolGate,
 }
 
 function pluginSearchExcerpt(summary: string | undefined): string | undefined {
-  if (!summary?.trim()) return undefined;
+  const text = summary?.trim();
+  if (!text) return undefined;
+  if (text.length <= USE_WHEN_MAX_LENGTH) return text;
   // Bound the copied text to what the "Use when" line shows; a word count cut off what a plugin covers.
-  return summary.trim().slice(0, USE_WHEN_MAX_LENGTH);
+  // The cut falls after a whole word, since a part of a word is not found by that word.
+  return text.slice(0, USE_WHEN_MAX_LENGTH + 1).replace(/\s+\S*$/, '').slice(0, USE_WHEN_MAX_LENGTH);
 }
 
 /** Keep host metadata and manifest vocabulary, but index skill names rather than full summaries. */

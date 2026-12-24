@@ -253,6 +253,17 @@ test('a subject a shipped manifest names after its tenth word is searchable', as
   expect(index.search({ query: 'access' })).toHaveLength(0);
 });
 
+test('the searchable excerpt of a long manifest summary ends on a whole word', () => {
+  const [reg] = buildAgentPluginToolRegistrations({
+    sources: [{ id: 'agent_plugin_long', pluginId: 'long', archiveDigest: 'digest', description: 'Read docs',
+      searchSummary: `${'word '.repeat(31)}permissions and more`, defaultSkillName: 'draft',
+      skills: [{ name: 'draft', summary: '', markdown: '' }] }],
+    ports: { permissions: { use: 'read', enable: 'write' } },
+    gate: { isCallable: async () => true }, withExtensionApprovalPolicy: ({ registration }) => registration,
+  });
+  expect(reg!.descriptor.usageNotes).toBe('word '.repeat(31).trim());
+});
+
 test('a malformed public tool source fails with an actionable missing-default error', async () => {
   const [reg] = buildAgentPluginToolRegistrations({
     sources: [{ id: toolId, pluginId, archiveDigest: 'digest', description: 'Read docs', defaultSkillName: 'missing',
