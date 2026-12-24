@@ -93,8 +93,16 @@ function visitObject(error: object, depth: number, walk: Walk, original?: Error)
   return copyError(error, depth, walk, original);
 }
 
-/** Mask error text and bounded linked evidence while preserving the identity of a clean leaf.
- * Exact secrets cover credentials with no recognizable shape. Extra patterns cover host-specific formats.
+/**
+ * A copy of `error` with its message and stack redacted, or the original when nothing needed
+ * redacting (so identity survives for callers that compare). Non-Error throws become an Error.
+ * `exactSecrets` (e.g. the credential a failing call used) are blanked even without a known shape;
+ * `extraPatterns` are host-owned credential shapes (a product's own key format) Jini cannot know.
+ * Causes and aggregate members are masked too, within fixed bounds; an error that links any is
+ * always copied. Only the name, message, stack, code and linked errors are carried into a copy.
+ * The helper preserves identity and leaves causes and custom fields as-is on the original.
+ * Use `safeErrorSummary` for a bounded projection of an arbitrary thrown value.
+ * @complexity O(n) in message + stack length.
  */
 export function redactedError({ error }: { error: unknown }, options: ErrorRedactionOptions = {}): Error {
   return visit(error, 0, { options, seen: new WeakSet(), left: MAX_ENTRIES })
