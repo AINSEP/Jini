@@ -83,6 +83,7 @@ export const slidesEs = {
   'Hidden slides imported as visible: {count}.': 'Diapositivas ocultas importadas como visibles: {count}.',
   'This is not a PowerPoint (.pptx or .potx) file.': 'Este no es un archivo de PowerPoint (.pptx o .potx).',
   'The presentation could not be imported.': 'No se pudo importar la presentación.',
+  'Could not import this file.': 'No se pudo importar este archivo.',
   'Retry': 'Reintentar',
   'The slide export exceeds the file size limit.': 'La exportación supera el límite de tamaño de archivo.',
   'New deck': 'Nueva presentación',

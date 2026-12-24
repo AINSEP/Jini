@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
 import { OfficeError } from '../../core/errors.js';
 import type { DecksBridge } from '../../slides.js';
 import { DefaultDialogClose, DefaultEmptyState, DefaultFileDropHint, DefaultGlyph, DefaultIconButton, DefaultPageHeading } from './default-controls.js';
@@ -48,6 +48,51 @@ function useLibraryQuery<T>({ read }: { read: () => Promise<T> }) {
   return result;
 }
 
+/** Runs one file action at a time, and keeps what it reported or why it failed. */
+function useLibraryAction(): ReturnType<DocumentsUi['useLibraryAction']> {
+  const [state, setState] = useState({ busy: false, status: '', error: '' });
+  const running = useRef(false);
+  const run = useCallback(async ({ work }: { work: () => Promise<string | void> }) => {
+    if (running.current) return;
+    running.current = true;
+    setState({ busy: true, status: '', error: '' });
+    try {
+      const status = await work();
+      setState({ busy: false, status: status || '', error: '' });
+    } catch (failure) {
+      setState({ busy: false, status: '', error: slideError(failure, 'Could not import this file.') });
+    } finally {
+      running.current = false;
+    }
+  }, []);
+  return { run, ...state };
+}
+
+/** Takes files dropped from the computer. Other drags, such as moved text, are left alone. */
+function useFileDrop(receive: (files: File[]) => void, disabled = false): ReturnType<DocumentsUi['useFileDrop']> {
+  const [over, setOver] = useState(false);
+  const takes = (event: DragEvent) => !disabled && event.dataTransfer.types.includes('Files');
+  return {
+    over: over && !disabled,
+    handlers: {
+      onDragOverCapture: (event) => {
+        if (!takes(event)) return;
+        event.preventDefault();
+        setOver(true);
+      },
+      onDragLeaveCapture: (event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false);
+      },
+      onDropCapture: (event) => {
+        setOver(false);
+        if (!takes(event)) return;
+        event.preventDefault();
+        receive([...event.dataTransfer.files]);
+      },
+    },
+  };
+}
+
 type Options = {
   locale?: string | undefined;
   translate?: ((text: string) => string) | undefined;
@@ -93,8 +138,8 @@ export function createDocumentsUi({ decks, invoke }: {
       useEffect(() => subscribeHash(() => setCurrent(window.location.hash)), []);
       return current;
     },
-    useFileDrop: () => ({ over: false, handlers: {} }),
-    useLibraryAction: () => ({ run: async () => {}, error: '', status: '', busy: false }),
+    useFileDrop,
+    useLibraryAction,
     pageEntity: ({ id, kind }, selected) => ({ 'data-record-id': id, 'data-record-kind': kind, 'data-selected': selected ? 'true' : undefined }),
     composeForAssistant: () => {},
     importMessage: () => '',

@@ -731,3 +731,17 @@ it('counts dialog padding in its width, so the full-window presenter fits', asyn
     expect(window.getComputedStyle(host.querySelector('dialog')!).boxSizing).toBe('border-box');
   } finally { style.remove(); }
 });
+
+it('runs a chosen file import with the controls a host gets by default, and reports the result', async () => {
+  const { ui, bridge } = fakeHost();
+  const importPresentation = vi.fn(async (_file: File): Promise<never> => {
+    throw Object.assign(new Error('The file is damaged.'), { code: 'bad-format' });
+  });
+  await render(createElement(SlidesPage, { ui, bridge: { ...bridge, importPresentation } }));
+  const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+  Object.defineProperty(input, 'files', { value: [new window.File(['x'], 'bad.pptx')], configurable: true });
+  await act(async () => { input.dispatchEvent(new window.Event('change', { bubbles: true })); });
+  await settle();
+  expect(importPresentation).toHaveBeenCalledTimes(1);
+  expect(host.querySelector('[role="status"]')?.textContent).toContain('bad.pptx: The file is damaged. [bad-format]');
+});
