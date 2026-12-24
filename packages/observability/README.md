@@ -46,16 +46,15 @@ const observability = createObservabilityServer(
   { appName, dataDir, openStore: openDefaultLocalTrace },
   // `capture` left out is 'metadata': no prompts or results are saved. Errors keep their masked
   // message and stack; add `errorText: 'type'` to keep neither message.
-  { store: { appVersion } },
+  { role: 'main', store: { appVersion } },
 );
 
 // Record through `observability.recorder`. Call `await observability.close()` on the way out.
 ```
 
 `recording` is `false` until the store has opened, which happens just after start, and stays `false`
-when it could not; the app runs on. To have the "ended unexpectedly"
-notice tell processes apart, pass `processRole` to the store:
-`openStore: (required, options) => openDefaultLocalTrace(required, { ...options, processRole: 'main' })`.
+when it could not; the app runs on. The server's `role` option lets the "ended unexpectedly"
+notice tell processes apart.
 An app that exits without `close()`, including one restarted by killing it, gets a crash record.
 
 ### How long data is kept
