@@ -33,7 +33,8 @@ export interface ObservabilityColumn {
 }
 
 export interface ObservabilityCellMark {
-  /** `muted` is for a cell that says why there is no figure. */
+  /** `muted` is for a cell that says why there is no figure, or a count of no failures. `problem`
+   * on a number should show a sign besides the colour. */
   readonly tone?: 'warning' | 'problem' | 'muted';
   /** More about this cell, for a tooltip. */
   readonly hint?: string;

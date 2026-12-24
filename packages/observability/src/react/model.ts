@@ -206,9 +206,10 @@ export function sortRows<Row>(rows: readonly Row[], spec: ColumnSpec<Row> | unde
 }
 
 function emphasisMark<Row>(spec: ColumnSpec<Row>, value: TableCell, largest: number): ObservabilityCellMark | undefined {
-  if (typeof value !== 'number' || value <= 0) return undefined;
-  if (spec.emphasis === 'failures') return { tone: 'problem' };
-  return spec.emphasis === 'slow' && largest > 0 ? { share: value / largest } : undefined;
+  if (typeof value !== 'number') return undefined;
+  // No failures is said quietly, so that a count above zero is not lost among the zeros.
+  if (spec.emphasis === 'failures') return { tone: value > 0 ? 'problem' : 'muted' };
+  return spec.emphasis === 'slow' && value > 0 && largest > 0 ? { share: value / largest } : undefined;
 }
 
 function markOf<Row>(spec: ColumnSpec<Row>, { row, value, largest }: { row: Row; value: TableCell; largest: number }): ObservabilityCellMark | undefined {

@@ -99,6 +99,7 @@
 .jini-obs-table .jini-obs-warning { color: var(--jini-warning, var(--jini-text, inherit)); font-weight: 600; }
 .jini-obs-table .jini-obs-muted,
 .jini-obs-detail .jini-obs-muted { color: var(--jini-observability-muted); font-weight: 400; }
+.jini-obs-flag { margin-inline-end: 0.25rem; }
 .jini-obs-under { display: none; color: var(--jini-observability-muted); font-size: 0.8125rem; font-weight: 400; }
 .jini-obs-wide { white-space: nowrap; }
 .jini-obs-narrow { display: none; }
@@ -165,6 +166,7 @@
 .jini-obs-figure { margin: 0.25rem 0 0; font-size: 1.5rem; font-variant-numeric: tabular-nums; }
 .jini-obs-card--warning .jini-obs-figure { color: var(--jini-warning, inherit); }
 .jini-obs-card--problem .jini-obs-figure { color: var(--jini-danger, inherit); }
+.jini-obs-figure--zero { color: var(--jini-observability-muted); }
 
 .jini-obs-detail,
 .jini-obs-detail .jini-obs-phone-item { display: none; }

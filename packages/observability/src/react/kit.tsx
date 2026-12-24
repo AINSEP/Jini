@@ -70,6 +70,12 @@ function figure(shape: Shape, value: TableCell, column: number): ReactNode {
 
 const toneClass = (tone: string | undefined) => tone !== undefined && `jini-obs-${tone}`;
 
+/** A number that says something went wrong carries an icon too, so that colour is not the only sign. */
+function Flag({ value, tone, translate }: { value: unknown; tone: string | undefined; translate: (key: string) => string }) {
+  if (tone !== 'problem' || typeof value !== 'number') return null;
+  return <span role="img" aria-label={translate('Needs attention')} className="jini-obs-flag">{'\u26A0\uFE0E'}</span>;
+}
+
 /** The value, with the short text a narrow screen shows in its place when there is one. */
 function content(shape: Shape, { row, column, short }: { row: number; column: number; short?: string | undefined }): ReactNode {
   const full = figure(shape, shape.data.rows[row]![column]!, column);
@@ -82,6 +88,7 @@ function Cell({ shape, row, column }: { shape: Shape; row: number; column: numbe
     <td className={classes(cellClass(shape, column), toneClass(mark?.tone))} title={mark?.hint}>
       {mark?.share === undefined ? null
         : <span aria-hidden="true" className="jini-obs-bar" style={{ inlineSize: `${Math.max(0.25, mark.share * 3).toFixed(2)}rem` }} />}
+      <Flag value={shape.data.rows[row]![column]} tone={mark?.tone} translate={shape.translate} />
       {content(shape, { row, column, short: mark?.short })}
     </td>
   );
@@ -122,6 +129,7 @@ function DetailValue({ shape, row, column }: { shape: Shape; row: number; column
   const mark = shape.mark?.(row, column);
   return (
     <dd className={classes(phoneOnly(shape, column), toneClass(mark?.tone))} title={mark?.hint}>
+      <Flag value={value} tone={mark?.tone} translate={shape.translate} />
       {figure(shape, value, column)} {typeof value === 'number' ? shape.scales[column]!.suffix : ''}
     </dd>
   );
@@ -189,11 +197,14 @@ function DefaultTable(props: ObservabilityTableProps & { useFitHook?: typeof use
 
 function DefaultCard({ title, figure: shown, note, tone = 'neutral', children }: ObservabilityCardProps<ReactNode>) {
   const locale = useContext(LocaleContext);
+  const translate = useContext(TranslateContext);
   const value = shown?.value;
   return (
     <section className={`jini-obs-card jini-obs-card--${tone}`}>
       <h3>{title}</h3>
-      {shown === undefined ? null : <p className="jini-obs-figure">{typeof value === 'number' ? new Intl.NumberFormat(locale).format(value) : value ?? UNKNOWN}</p>}
+      {shown === undefined ? null : <p className={classes('jini-obs-figure', value === 0 && 'jini-obs-figure--zero')}>
+        <Flag value={value} tone={tone} translate={translate} />{typeof value === 'number' ? new Intl.NumberFormat(locale).format(value) : value ?? UNKNOWN}
+      </p>}
       {note === undefined ? null : <p className="jini-obs-note">{note}</p>}
       {children}
     </section>
