@@ -305,11 +305,28 @@ test('sends the whole grid when an incremental save is refused, so later saves a
   sheet.grid.onChange();
   await sheet.tick();
   assert.equal(sheet.cells, 'whole grid');
+  assert.equal(sheet.patches.length, 2);
   assert.equal(accepted, 1);
   assert.equal(sheet.guard.unsaved(), false);
   sheet.app.destroy();
   sheet.window.close();
 });
+
+for (const [name, code] of [['a stale revision', 'stale-revision'], ['an error without a code', undefined]]) {
+  test('does not resend the whole grid after ' + name, async () => {
+    const sheet = followedSheet({ captureChange: () => ({ patch: { op: 'sheet.grid' }, accept() {},
+      whole: () => ({ op: 'sheet.capture', grid: 'whole grid' }) }) });
+    sheet.refuse = () => { throw Object.assign(new Error('Not saved.'), { code }); };
+    await sheet.app.ready;
+    await sheet.settle();
+    sheet.grid.onChange();
+    await sheet.tick();
+    assert.equal(sheet.patches.length, 1);
+    assert.equal(sheet.cells, undefined);
+    sheet.app.destroy();
+    sheet.window.close();
+  });
+}
 
 test('a closing window waits for the running save before saving the rest', async () => {
   const sheet = await editedSheet();

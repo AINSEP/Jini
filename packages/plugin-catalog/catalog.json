@@ -1646,7 +1646,7 @@
       "spreadsheets/fragment.mjs": "sha256-77596fa7a67450f62ebb6ce6cfd56e1b70888d1d1499806c308345594983930f",
       "spreadsheets/grid.mjs": "sha256-b99ed6b2e40fb43d45e666d45166dd92252c148c0c9d553112f94070cad0570a",
       "spreadsheets/list.mjs": "sha256-9917566c1469f5f79e4831988d0b5759ad02e51d5fab8241ca0c1a58b928e807",
-      "spreadsheets/page.mjs": "sha256-20980aa7e779be245648e89bbcd766be70866127b5e026879b3581cf8e698949",
+      "spreadsheets/page.mjs": "sha256-d15a9810e51229c748b1aa705befe52fe67b75cf274043d994ac5391639f1a13",
       "spreadsheets/preview.mjs": "sha256-bced10242db03296a432ae57aa292b1b58fbdf122efc2edb752c21c3a5a35e2d",
       "stickies/page.mjs": "sha256-877e977149889e139d66ca50c6406962f064407fb70a60db1aa0d80b95bdcf02",
       "tools/catalog.mjs": "sha256-e36f3d6b2824116c43e51802d60215ad1323aac1adf780f15f71c818e3b35cef",

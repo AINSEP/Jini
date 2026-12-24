@@ -179,7 +179,8 @@ function gridAutosave({ root, state, bindings, target, t, signal, change }) {
     onCaptured?.();
     const publish = next => bindings.patch({ ...target, revision: snapshot.revision, patch: next }, saveSignal);
     const saved = await publish(patch).catch(error => {
-      if (!change?.whole || staleCodes.has(error?.code)) throw error;
+      // Only a refused patch is worth resending: offline, permission and server faults would refuse the whole grid too.
+      if (!change?.whole || error?.code !== 'invalid-data') throw error;
       // The same incremental patch would be refused again with every later edit, so send the whole grid.
       return publish(change.whole());
     });
