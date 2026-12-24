@@ -1,8 +1,8 @@
-import { deleteBatches } from './delete-batches.js';
 /**
  * @file Empties the trace file on request and returns the space. It works on the writer's own
  * connection, so it never competes with this process's own writes for a lock.
  */
+import { deleteBatches } from './delete-batches.js';
 import type { TraceClearRequest, TraceClearResult } from '@jini-ai/core/contracts/observability';
 import { serializeTraceAccess, type SqliteTraceDatabase } from './contract.js';
 import { removeCrashRows } from './crash-import.js';

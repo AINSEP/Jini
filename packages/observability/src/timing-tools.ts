@@ -89,7 +89,7 @@ function queryOf(input: unknown): TraceTimingsQuery {
 export async function readRefusalsAsInput<T>(work: () => Promise<T>): Promise<T> {
   try { return await work(); } catch (error) {
     const code = (error as { code?: unknown } | null)?.code;
-    if (error instanceof Error && typeof code === "string" && code.startsWith("sqlite_trace_")) {
+    if (error instanceof Error && typeof code === "string" && /^sqlite_trace_[a-z0-9_]+$/.test(code)) {
       throw new ToolInputError({ message: `${redactErrorText({ text: error.message })} (${code})` });
     }
     throw error;

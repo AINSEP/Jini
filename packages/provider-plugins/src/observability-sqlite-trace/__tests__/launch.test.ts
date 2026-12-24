@@ -22,13 +22,14 @@ it('records one launch, stamps the rows written during it and records the clean 
 
 it('does not count a repeated stop or a late model lookup as a dropped record', async () => {
   using database = openTestTraceDatabase();
-  const model = Promise.withResolvers<string>();
+  let deliverModel!: (value: string) => void;
+  const model = new Promise<string>(resolve => { deliverModel = resolve; });
   const store = createSqliteTraceStore({ tags, path: ':memory:', open: () => database.db },
-    { launch: { readComputerModel: () => model.promise } });
+    { launch: { readComputerModel: () => model } });
   await store.flush({});
   await store.close({});
   await store.close({});
-  model.resolve('Example model');
-  await model.promise;
+  deliverModel('Example model');
+  await model;
   expect(store.droppedWrites({})).toBe(0);
 });

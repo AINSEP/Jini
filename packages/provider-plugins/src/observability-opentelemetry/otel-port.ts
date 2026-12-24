@@ -160,7 +160,7 @@ function sampledParent({ traceparent }: { traceparent: string | undefined }): { 
 }
 
 function requestMethod(value: string): string {
- return /^[A-Z]{1,16}$/.test(value) ? value : 'HTTP';
+ return /^[A-Z]{1,16}$/.test(value) ? exportName(value) ?? 'HTTP' : 'HTTP';
 }
 
 function trackRequest({ ctx, input, requestId, traceparent }: { ctx: OtelCtx; input: RequestInput; requestId?: string; traceparent?: string }): ReturnType<ObservabilityPort['trackRequest']> {

@@ -94,7 +94,7 @@ describe("one tracker facade", () => {
     expect(scope.reported).toBe(true);
     expect(reports).toHaveLength(1);
     expect((reports[0]!.error as Error).message).toBe("refused [REDACTED:exact_secret]");
-    expect(reports[0]!.context).toEqual({ operation: "application.error", attributes: { route: "/posts/:id" } });
+    expect(reports[0]!.context).toEqual({ operation: "application.error", attributes: { route: "/posts/:id" }, exactSecrets: [secret] });
   });
 
   it("isolates failing providers and a failing warning sink, emitting one fixed diagnostic", async () => {

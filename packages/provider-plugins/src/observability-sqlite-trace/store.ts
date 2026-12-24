@@ -115,13 +115,10 @@ function clearEverything(db: SqliteTraceDatabase, { request, path, report }: {
 }
 
 /** What retention removes by age besides the recorded rows. */
-function agePrune(launch: LaunchRecorder | undefined) {
-  return async (db: SqliteTraceDatabase, required: { before: number; keepGoing: () => boolean }): Promise<number> => {
-    // Signal tables already participate in the main age and space pass.
-    const crashes = await removeCrashRows(db, required.before, required.keepGoing);
-    const launches = launch === undefined ? 0 : await pruneLaunches(db, required);
-    return crashes + launches;
-  };
+async function agePrune(db: SqliteTraceDatabase, required: { before: number; keepGoing: () => boolean }): Promise<number> {
+  // Signal tables already participate in the main age and space pass.
+  const crashes = await removeCrashRows(db, required.before, required.keepGoing);
+  return crashes + await pruneLaunches(db, required);
 }
 
 /** The launch a crash is filed under when its report names none. */
@@ -300,6 +297,18 @@ type LocalTraceStore = SqliteTraceStore & {
   opened(): boolean;
 };
 
+function lostRecord(queue: ReturnType<typeof createWriteQueue>, report: FailureReporter): SqliteTraceStore['countLost'] {
+  return ({ error }) => {
+    queue.countLost();
+    if (error === undefined) return;
+    const failure = orFallbackSync({
+      work: () => new SqliteTraceFailure('record', error, true),
+      fallback: undefined, step: 'sqlite-trace.record',
+    });
+    report({ error: failure ?? new SqliteTraceFailure('record', undefined, true) });
+  };
+}
+
 /** Opens on first use, writes in order through one queue, and closes once. A failed write is reported
  * through `onFailure` and never rejects into a run.
  */
@@ -326,7 +335,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
   const launch = optional.launch === undefined ? undefined : createLaunchRecorder({ tags: settings.tags }, optional.launch);
   const maintenance = required.retention === undefined ? undefined : createRetentionMaintenance({
     tags: settings.tags, retention: required.retention,
-    alsoPrune: agePrune(launch),
+    alsoPrune: agePrune,
     serialize: work => schedule(required.open, work), report,
   });
   const queue = createWriteQueue({
@@ -376,15 +385,9 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     recordError: input => writeError(input) ?? false,
     recordResourceSample: admit(ids.sample, input => queue.write(() => resourceSampleStatement({ input, settings }))),
     flush: queue.flush,
-    clear: request => {
-      const clear = (db: SqliteTraceDatabase) => clearEverything(db, { request, path: required.path, report });
-      return request.before === undefined ? queue.clearHistory(clear) : queue.use(clear);
-    },
+    clear: request => queue.use(db => clearEverything(db, { request, path: required.path, report }), request.before === undefined),
     droppedWrites: queue.droppedWrites,
-    countLost: ({ error }) => {
-      queue.countLost();
-      if (error !== undefined) orFallbackSync({ work: () => report({ error }), fallback: undefined, step: 'sqlite-trace.record' });
-    },
+    countLost: lostRecord(queue, report),
     storedLosses: () => queue.use(readStoredLosses),
     open: () => queue.use(async () => {}),
     opened: queue.opened,

@@ -275,9 +275,9 @@ describe('saving a crash', () => {
 it('announces a queued crash once and counts a rejected signal once', async () => {
   const onCrashImported = vi.fn();
   const store = openStore({}, { onCrashImported });
-  store.signals.record(crash('queued'));
-  store.signals.record(crash('queued'));
-  store.signals.record({ get kind() { throw new Error('unavailable'); } } as never);
+  store.signals!.record(crash('queued'));
+  store.signals!.record(crash('queued'));
+  store.signals!.record({ get kind() { throw new Error('unavailable'); } } as never);
   await store.flush({});
   expect(onCrashImported).toHaveBeenCalledTimes(1);
   expect(store.droppedWrites({})).toBe(1);

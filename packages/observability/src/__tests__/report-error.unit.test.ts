@@ -185,7 +185,7 @@ test("one report masks names, causes and aggregate members with the same exact s
   const cause = new Error(secret);
   const member = new Error("member");
   Object.defineProperty(member, "stack", { get: () => { throw new Error("unavailable"); } });
-  const failure = new AggregateError([secret, member], "failed", { cause });
+  const failure = new AggregateError([secret, member, { message: secret }], "failed", { cause });
   failure.name = secret;
   cause.cause = failure;
   assert.equal(reportErrorOnce({ observability: port, error: failure, operation: "operation" }, { exactSecrets: [secret] }), true);
@@ -197,6 +197,7 @@ test("one report masks names, causes and aggregate members with the same exact s
   assert.equal((error.cause as Error).cause, undefined);
   assert.match((error.errors[0] as Error).message, /REDACTED/);
   assert.equal((error.errors[1] as Error).stack, undefined);
+  assert.match((error.errors[2] as Error).message, /REDACTED/);
 });
 
 test("a long error chain is bounded", () => {

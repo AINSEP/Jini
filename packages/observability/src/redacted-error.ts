@@ -30,7 +30,7 @@ function mask(value: unknown, options: ErrorRedactionOptions): string | undefine
 
 interface Walk {
   readonly options: ErrorRedactionOptions;
-  readonly seen: WeakSet<Error>;
+  readonly seen: WeakSet<object>;
   left: number;
 }
 
@@ -45,7 +45,12 @@ function membersOf(members: readonly unknown[], depth: number, walk: Walk): Erro
   return copies;
 }
 
-function copyError(error: Error, depth: number, walk: Walk): Error {
+function unchanged(original: Error | undefined, links: readonly unknown[], fields: readonly unknown[], masked: readonly unknown[]): original is Error {
+  return original !== undefined && links.every(link => link === undefined)
+    && fields.every((value, index) => value === masked[index]);
+}
+
+function copyError(error: object, depth: number, walk: Walk, original?: Error): Error {
   const name = read(error, "name");
   const message = read(error, "message");
   const stack = read(error, "stack");
@@ -56,9 +61,7 @@ function copyError(error: Error, depth: number, walk: Walk): Error {
   const safeMessage = mask(message, walk.options);
   const safeStack = mask(stack, walk.options);
   const safeCode = typeof code === "number" ? code : mask(code, walk.options);
-  const unchanged = [name, message, stack, code].every((value, index) =>
-    value === [safeName, safeMessage, safeStack, safeCode][index]);
-  if (cause === undefined && members === undefined && unchanged) return error;
+  if (unchanged(original, [cause, members], [name, message, stack, code], [safeName, safeMessage, safeStack, safeCode])) return original;
   const linked = array(members);
   const copy = linked === undefined ? new Error(safeMessage)
     : new AggregateError(membersOf(linked, depth + 1, walk), safeMessage);
@@ -74,15 +77,25 @@ function copyError(error: Error, depth: number, walk: Walk): Error {
 function visit(error: unknown, depth: number, walk: Walk): Error | undefined {
   if (error === undefined || error === UNREADABLE || depth > MAX_DEPTH || walk.left === 0) return undefined;
   walk.left--;
-  if (!isError(error)) {
-    return new Error(mask(error, walk.options) ?? `non-Error thrown: ${typeof error}`);
-  }
-  if (walk.seen.has(error)) return undefined;
-  walk.seen.add(error);
-  return copyError(error, depth, walk);
+  const original = isError(error) ? error : undefined;
+  if (original !== undefined) return visitObject(original, depth, walk, original);
+  if (depth !== 0 && isObject(error)) return visitObject(error, depth, walk);
+  return new Error(mask(error, walk.options) ?? `non-Error thrown: ${typeof error}`);
 }
 
-/** Mask error text and bounded linked evidence while preserving the identity of a clean leaf. */
+function isObject(value: unknown): value is object {
+  return typeof value === 'object' && value !== null;
+}
+
+function visitObject(error: object, depth: number, walk: Walk, original?: Error): Error | undefined {
+  if (walk.seen.has(error)) return undefined;
+  walk.seen.add(error);
+  return copyError(error, depth, walk, original);
+}
+
+/** Mask error text and bounded linked evidence while preserving the identity of a clean leaf.
+ * Exact secrets cover credentials with no recognizable shape. Extra patterns cover host-specific formats.
+ */
 export function redactedError({ error }: { error: unknown }, options: ErrorRedactionOptions = {}): Error {
   return visit(error, 0, { options, seen: new WeakSet(), left: MAX_ENTRIES })
     ?? new Error(`non-Error thrown: ${typeof error}`);

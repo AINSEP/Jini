@@ -26,7 +26,7 @@ export type BrowserObservabilityEvent =
   | { type: 'request'; input: RequestTrackingInput; outcome: RequestTrackingOutcome; requestId?: string; timing: BrowserTiming }
   | { type: 'db'; input: DbQueryTrackingInput; outcome: Omit<DbQueryTrackingOutcome, 'error'> & { error?: string }; timing: BrowserTiming }
   | { type: 'outbound'; input: OutboundCallTrackingInput; outcome: Omit<OutboundCallTrackingOutcome, 'error'> & { error?: string }; timing: BrowserTiming }
-  | { type: 'agent'; input: AgentRunTrackingInput; options: AgentRunTrackingOptions; outcome: Omit<AgentRunTrackingOutcome, 'error'> & { error?: string }; timing: BrowserTiming }
+  | { type: 'agent'; input: AgentRunTrackingInput; options: Pick<AgentRunTrackingOptions, 'traceparent' | 'agentName'>; outcome: Omit<AgentRunTrackingOutcome, 'error'> & { error?: string }; timing: BrowserTiming }
   | { type: 'finished'; input: Pick<FinishedOperation, 'kind' | 'name' | 'attributes' | 'traceparent'>; outcome: Pick<FinishedOperation, 'outcome' | 'failed'>; timing: BrowserTiming }
   | { type: 'error'; error: BrowserError; context: Omit<ErrorReport['context'], 'exactSecrets'> }
   | { type: 'metric'; input: MetricInput; options: MetricOptions }
@@ -72,9 +72,9 @@ function createBrowserDelivery(path: string, send: typeof fetch) {
     clearTimeout(timer);
     timer = undefined;
     // Avoid an empty HTTP request after a concurrent flush drained the queue.
-    const body = takeBatch(queue);
-    if (body === undefined) return Promise.resolve();
-    inFlight = Promise.resolve().then(() => post(body)).finally(() => { inFlight = undefined; schedule(); });
+    const batch = takeBatch(queue);
+    if (batch === undefined) return Promise.resolve();
+    inFlight = Promise.resolve().then(() => post(batch)).finally(() => { inFlight = undefined; schedule(); });
     return inFlight.then(flush);
   }
   function sendBeforeHidden(): void {
@@ -83,9 +83,9 @@ function createBrowserDelivery(path: string, send: typeof fetch) {
     // It cannot wait for the current request. `keepalive` lets a request outlive the page, but all such
     // bodies share one 64 KiB allowance, so what does not fit stays queued.
     let budget = browserObservabilityBatchBytes;
-    for (let body = takeBatch(queue, budget); body !== undefined; body = takeBatch(queue, budget)) {
-      budget -= encoder.encode(body.body).byteLength;
-      void post(body, { keepalive: true });
+    for (let batch = takeBatch(queue, budget); batch !== undefined; batch = takeBatch(queue, budget)) {
+      budget -= encoder.encode(batch.body).byteLength;
+      void post(batch, { keepalive: true });
     }
     schedule();
   }
@@ -155,7 +155,7 @@ function paintEvent({ kind: _kind, at: _at, page, ...figures }: PagePaintSignal,
 
 /** A finished agent run. Only the known options and usage counts are copied, so nothing else crosses the wire. */
 function agentEvent({ runId, options, status, usage, timing, label, failure }: {
-  runId: string; options: { [Key in keyof AgentRunTrackingOptions]?: AgentRunTrackingOptions[Key] | undefined }; status: AgentRunTrackingOutcome['status'];
+  runId: string; options: { traceparent?: string | undefined; agentName?: string | undefined }; status: AgentRunTrackingOutcome['status'];
   usage: AgentRunTrackingOutcome['usage'] | undefined; timing: BrowserTiming; label: (text: string) => string; failure: { error?: string };
 }): BrowserObservabilityEvent {
   const { traceparent, agentName } = options;

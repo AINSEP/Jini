@@ -1,9 +1,9 @@
-import { deleteBatches } from './delete-batches.js';
 /**
  * @file The tables beside the trace that hold observability signals. Each one is created with its
  * first row, not by the versioned migrations: a file that gets no such signal keeps its shape, and an
  * older version of this package keeps opening one that did.
  */
+import { deleteBatches } from './delete-batches.js';
 import type { SqliteTraceDatabase } from './contract.js';
 import type { Statement } from './statements.js';
 

@@ -57,6 +57,16 @@ function reportKey({ error }: { error: unknown }): object | undefined {
   return (typeof error === 'object' && error !== null) || typeof error === 'function' ? error : undefined;
 }
 
+function reportContext(operation: string, { attributes, exactSecrets, level }: ErrorReportOptions) {
+  const safeAttributes = attributes === undefined ? undefined : redactOperationAttributes({ attributes }, { exactSecrets: exactSecrets ?? [] });
+  return {
+    operation: redactSecrets({ input: operation }, { exactSecrets: exactSecrets ?? [] }),
+    ...(exactSecrets === undefined ? {} : { exactSecrets }),
+    ...(safeAttributes === undefined ? {} : { attributes: safeAttributes }),
+    ...(level === undefined ? {} : { level }),
+  };
+}
+
 function deliverErrorReport(
   { observability, error, operation, accepted, release }: {
     observability: ObservabilityPort;
@@ -68,17 +78,9 @@ function deliverErrorReport(
   optional: ErrorReportOptions = {},
 ): boolean {
   try {
-    const attributes = optional.attributes === undefined ? undefined : redactOperationAttributes(
-      { attributes: optional.attributes }, { exactSecrets: optional.exactSecrets ?? [] },
-    );
     const result = observability.reportError({
       error: redactedError({ error }, { exactSecrets: optional.exactSecrets }),
-      context: {
-        operation: redactSecrets({ input: operation }, { exactSecrets: optional.exactSecrets ?? [] }),
-        ...(optional.exactSecrets === undefined ? {} : { exactSecrets: optional.exactSecrets }),
-        ...(attributes === undefined ? {} : { attributes }),
-        ...(optional.level ? { level: optional.level } : {}),
-      },
+      context: reportContext(operation, optional),
     });
     if (result === undefined || typeof result === 'boolean') return accepted(result);
     void Promise.resolve(result).then(accepted, release);

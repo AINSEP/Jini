@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, describe, expect, expectTypeOf, it, onTestFinished, vi } from 'vitest';
 import { createObservabilityClient } from '../../client/index.js';
-import { ObservabilityPage } from '../page.js';
+import type { ObservabilityToolGap } from '@jini-ai/core/contracts/observability-module';
+import { ObservabilityPage } from '../index.js';
 
 afterEach(cleanup);
 
@@ -207,10 +208,11 @@ describe('ObservabilityPage', () => {
       kind: 'http.request', name, count, failed: 0, p50Ms: 1, p90Ms: p95Ms, p95Ms, p99Ms: p95Ms, maxMs: p95Ms, totalMs: 1, lastSeenAt: 1,
     });
     const rows = [operation('GET /often', 30, 900), operation('GET /once', 1, 99_000)];
-    const readTimings = async () => ({ rows, truncated: true });
+    const readTimings = vi.fn(async () => ({ rows, truncated: true }));
     render(<ObservabilityPage data={{ readTimings, readErrorGroups: answer([]) }} locale="en-US" />);
     expect(tab('Overview')!.getAttribute('aria-selected')).toBe('true');
     expect(await screen.findByText('GET /often')).toBeDefined();
+    expect(readTimings).toHaveBeenCalledWith(expect.objectContaining({ minCount: 20, sort: 'p95' }));
     expect(screen.queryByText('GET /once')).toBeNull();
     expect(screen.getByText('of 31 At least this many.')).toBeDefined();
   });
@@ -348,6 +350,9 @@ describe('ObservabilityPage export settings', () => {
 });
 
 it('uses the public page hooks even if extra props are passed', () => {
+  expectTypeOf<Parameters<typeof ObservabilityPage>[0]>().not.toHaveProperty('useAddressHook');
+  expectTypeOf<Parameters<typeof ObservabilityPage>[0]>().not.toHaveProperty('useScopeHook');
+  expectTypeOf<ObservabilityToolGap>().not.toHaveProperty('chatId');
   const injected = vi.fn(() => { throw new Error('unexpected hook'); });
   const extras = { useAddressHook: injected, useScopeHook: injected };
   render(<ObservabilityPage data={{}} {...extras} />);

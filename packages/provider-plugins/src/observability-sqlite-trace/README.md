@@ -289,13 +289,13 @@ Span attributes, by kind of work:
 - database query: system, operation, table, SQLite result codes
 - outbound call: method, scheme, host, port, status
 - agent run: run id, agent name, a local conversation alias, status, token counts
+- `trackOperation`, `recordFinished` (including browser events) and `recordBudget`:
+  whatever names and attributes the caller passes
 
 SQLite uses the same app-scoped alias for agent conversations, run sessions and guard holders.
 It stays stable across upgrades and changes to the redaction configuration.
 Session lookup accepts an alias or the original ID and supports existing rows. Existing rows
 are retained as written. Browser events and exports omit conversation identifiers.
-- `trackOperation`, `recordFinished` (including browser events) and `recordBudget`:
-  whatever names and attributes the caller passes
 
 **Read this before relying on it.** Names, ids, tags, labels, attributes and stop reasons are
 the caller's own strings: `metadata` does not judge what is in them. Most pass secret

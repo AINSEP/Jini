@@ -200,6 +200,24 @@ async function closeConnection(options: WriterOptions, { link, unsaved }: {
   options.shutdown();
 }
 
+interface LossCounter { dropped: number; persisted: number }
+
+async function commitQueued(db: SqliteTraceDatabase, batch: readonly QueuedWrite[], losses: LossCounter, budgetMs: number): Promise<number> {
+  const reportedDrops = losses.dropped;
+  const count = await commitBatch(db, batch, reportedDrops - losses.persisted, budgetMs);
+  losses.persisted = reportedDrops;
+  return count;
+}
+
+async function useConnection<T>(db: SqliteTraceDatabase, work: (db: SqliteTraceDatabase) => Promise<T>,
+  losses: LossCounter, clearHistory: boolean): Promise<T> {
+  const before = losses.dropped;
+  const result = await work(db);
+  // Losses arriving while the clear runs still belong to the new history.
+  if (clearHistory) losses.persisted = before;
+  return result;
+}
+
 export function createWriteQueue(options: WriterOptions) {
   const pending: QueuedWrite[] = [];
   const barrier = createFlushBarrier();
@@ -208,8 +226,7 @@ export function createWriteQueue(options: WriterOptions) {
   let active: Promise<void> | undefined;
   let closing: Promise<void> | undefined;
   let inFlight = 0;
-  let dropped = 0;
-  let persisted = 0;
+  const losses: LossCounter = { dropped: 0, persisted: 0 };
   const quiet = createIdleCheckpoint(() => {
     const db = link.current();
     // Close waits for it, as for `use`.
@@ -224,12 +241,7 @@ export function createWriteQueue(options: WriterOptions) {
     let committed = false;
     try {
       const opened = link.current() ?? await link.open();
-      const written = await options.serialize(async () => {
-        const reportedDrops = dropped;
-        const count = await commitBatch(opened, batch, reportedDrops - persisted, budgetMs);
-        persisted = reportedDrops;
-        return count;
-      });
+      const written = await options.serialize(() => commitQueued(opened, batch, losses, budgetMs));
       committed = true;
       // What did not fit the slice goes back to the front, still in order.
       pending.unshift(...batch.splice(written));
@@ -239,7 +251,7 @@ export function createWriteQueue(options: WriterOptions) {
       // Records that were committed must never be written again.
       const lost = await lostRecords(options, { opened: committed ? undefined : link.current(), batch, cause });
       // Added after the wait: records refused at the door meanwhile are counted in `dropped` too.
-      dropped += lost;
+      losses.dropped += lost;
     } finally {
       inFlight = 0;
       barrier.complete(batch.length);
@@ -261,7 +273,7 @@ export function createWriteQueue(options: WriterOptions) {
     // A record offered after shutdown started is as lost as one refused under load.
     // Include in-flight writes so opening a slow database cannot bypass backpressure.
     if (closing || pending.length + inFlight >= limit) {
-      dropped += 1;
+      losses.dropped += 1;
       return false;
     }
     pending.push(create);
@@ -272,9 +284,10 @@ export function createWriteQueue(options: WriterOptions) {
   }
 
   /** Runs `work` on the writer's own connection, after everything already queued and between batches. */
-  function use<T>(work: (db: SqliteTraceDatabase) => Promise<T>): Promise<T> {
+  function use<T>(work: (db: SqliteTraceDatabase) => Promise<T>, clearHistory = false): Promise<T> {
     if (closing) return Promise.reject(new Error('The trace is closed.'));
-    const result = barrier.flush().then(link.open).then(opened => options.serialize(() => work(opened)));
+    const result = barrier.flush().then(link.open)
+      .then(opened => options.serialize(() => useConnection(opened, work, losses, clearHistory)));
     // Close waits for it, so the connection is never closed under it.
     using = Promise.allSettled([using, result]);
     return result;
@@ -282,24 +295,17 @@ export function createWriteQueue(options: WriterOptions) {
 
   return {
     use,
-    clearHistory: <T>(work: (db: SqliteTraceDatabase) => Promise<T>) => use(async db => {
-      // Losses arriving while the clear runs still belong to the new history.
-      const beforeClear = dropped;
-      const result = await work(db);
-      persisted = beforeClear;
-      return result;
-    }),
     write: (create: () => Statement, incident = false) => enqueue(statements(() => [create()]), incident),
     writeGroup: (create: CreateStatements, incident = false) => enqueue(statements(create), incident),
     writeRecord: enqueue,
-    droppedWrites: () => dropped,
-    countLost: (count = 1) => { dropped += count; },
+    droppedWrites: () => losses.dropped,
+    countLost: (count = 1) => { losses.dropped += count; },
     opened: link.opened,
     flush: barrier.flush,
     close: () => {
       quiet.busy();
       return closing ??= Promise.resolve(active).then(() => using)
-        .then(() => closeConnection(options, { link, unsaved: dropped - persisted }));
+        .then(() => closeConnection(options, { link, unsaved: losses.dropped - losses.persisted }));
     },
   };
 }

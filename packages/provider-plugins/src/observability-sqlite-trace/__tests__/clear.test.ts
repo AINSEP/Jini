@@ -35,6 +35,6 @@ it('does not restore earlier losses on the first write after a full clear', asyn
   store.countLost({});
   store.recordError({ errorId: 'current', operation: 'dispatch', message: 'new record', occurredAt: 100 });
   await store.flush({});
-  expect(await store.storedLosses()).toBe(1);
+  expect(await store.storedLosses({})).toBe(1);
   await store.close({});
 });

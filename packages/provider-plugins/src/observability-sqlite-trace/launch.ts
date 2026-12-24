@@ -1,4 +1,3 @@
-import { deleteBatches } from './delete-batches.js';
 /**
  * @file Launch records: one row per process start, so a timing can be traced to the build and the
  * machine that produced it, and a start that never stopped cleanly can be found. A row never holds
@@ -7,6 +6,7 @@ import { deleteBatches } from './delete-batches.js';
  * The table and the `launch_id` columns are added when a launch is first recorded, not by the
  * versioned migrations: they are additive, so an older version of this package keeps opening the file.
  */
+import { deleteBatches } from './delete-batches.js';
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import os from 'node:os';
@@ -163,7 +163,10 @@ export async function clearLaunches(db: SqliteTraceDatabase, { before, now }: { 
 }
 
 /** Drops launches last seen before `before`, keeping this process's own. */
-export function pruneLaunches(db: SqliteTraceDatabase, { before, keepGoing }: { before: number; keepGoing: () => boolean }): Promise<number> {
+export async function pruneLaunches(db: SqliteTraceDatabase, { before, keepGoing }: { before: number; keepGoing: () => boolean }): Promise<number> {
+  if (!keepGoing()) return 0;
+  const rows = await db.query({ sql: "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'launches'" });
+  if (rows.length === 0) return 0;
   return deleteBatches(db, {
     table: 'launches', where: 'launch_id <> ? AND coalesce(stopped_at, last_seen_at) < ?',
     params: [currentLaunchId(), before],
