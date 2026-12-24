@@ -2,6 +2,7 @@
  * about it. All of it comes with the row, so opening it asks nothing. */
 import type { FailureFacts, FailureReason } from '@jini-ai/core/contracts/observability';
 import { formatTime } from './model.js';
+import { ReportActions } from './report-actions.js';
 import type { Context } from './row-list.js';
 
 /** One name that had failures, as every list that counts them knows it. */
@@ -28,6 +29,7 @@ export function FailureWhy({ context, subject }: { context: Context; subject: Fa
         {failure.appVersion === undefined ? null : <div><dt>{translate('Version')}</dt><dd>{failure.appVersion}</dd></div>}
       </dl>
       <Reasons context={context} failed={failed} reasons={failure.reasons} />
+      <ReportActions context={context} subject={subject} />
     </div>
   );
 }

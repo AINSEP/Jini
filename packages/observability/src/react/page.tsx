@@ -8,6 +8,7 @@ import { LocaleContext, TranslateContext, pageSlots } from './kit.js';
 import { DEFAULT_RANGES, openTarget, resolveTabs, scopeOf } from './model.js';
 import { RowRequestContext, useRowRequest } from './open-row.js';
 import { moduleTabs } from './panels.js';
+import { ReportingContext, type Reporting } from './report-actions.js';
 import { TabRow } from './tabs.js';
 import { ReadAllAgain } from './use-read.js';
 import { useVersions, VersionFailure, VersionSelect } from './version-filter.js';
@@ -17,6 +18,8 @@ export type ObservabilityPageProps = Omit<ObservabilityPageOptions<ReactNode>, '
   readonly slots?: Partial<ObservabilityUiSlots<ReactNode>> | undefined;
   /** Given, the export tab holds the settings form. */
   readonly exportSettings?: ExportSettingsControl | undefined;
+  /** Where a failure can be reported to. Without it there is only "Copy details". */
+  readonly reporting?: Reporting | undefined;
 };
 
 /** The open address, kept here unless the host keeps it through `activeTab`. */
@@ -82,6 +85,7 @@ export function ObservabilityPage(props: ObservabilityPageProps & {
       <ExportSettingsContext.Provider value={settings}>
       <ReadAllAgain.Provider value={time.refresh}>
       <RowRequestContext.Provider value={rowRequest}>
+      <ReportingContext.Provider value={props.reporting}>
       <div className="jini-obs">
         <div className="jini-obs-bar-row">
           <TabRow items={tabs} selected={tab.id} label={translate('Observability')} idPrefix={`${ids}-tab`} panelId={panelId} onSelect={openTab} />
@@ -97,6 +101,7 @@ export function ObservabilityPage(props: ObservabilityPageProps & {
         </div>
         <ClearRecorded data={data} slots={slots} onCleared={time.refresh} />
       </div>
+      </ReportingContext.Provider>
       </RowRequestContext.Provider>
       </ReadAllAgain.Provider>
       </ExportSettingsContext.Provider>
