@@ -23,12 +23,12 @@ describe("createExportRunner", () => {
     const running = runner.startExportRun({ routeDeps: d, runExportSite: (options) => { calls.push(options); return new Promise((done) => { resolve = done; }); }, clean: false }, { basePath: "/docs" });
     expect(running).toEqual({ status: "running", startedAtIso: "2026-10-01T10:00:00.000Z", finishedAtIso: null, outputDir: "/tmp/runner-export" });
     expect(calls).toEqual([{ routeDeps: d, outputDir: "/tmp/runner-export", clean: false, basePath: "/docs" }]);
-    resolve({ ...emptyReport(), assets: { succeeded: ["logo"], failed: [{ url: "/missing.png", reason: "404" }] }, basePath: "/docs" });
+    resolve({ ...emptyReport(), assets: { succeeded: ["logo"], failed: [{ url: "/missing.png", reason: "404" }] }, basePath: "/docs", droppedReferenceCount: 300 });
     await tick();
     expect(runner.getExportRunSnapshot()).toEqual({
       status: "completed", startedAtIso: "2026-10-01T10:00:00.000Z", finishedAtIso: "2026-10-01T10:01:00.000Z", outputDir: "/tmp/runner-export", basePath: "/docs", ok: false,
       counts: { routesSucceeded: 0, routesFailed: 0, assetsSucceeded: 1, assetsFailed: 1 },
-      failedRoutes: [], failedAssets: [{ url: "/missing.png", reason: "404" }], skippedManifestEntries: [], unreferencedThemeFiles: [], droppedReferences: [],
+      failedRoutes: [], failedAssets: [{ url: "/missing.png", reason: "404" }], skippedManifestEntries: [], unreferencedThemeFiles: [], droppedReferences: [], droppedReferenceCount: 300,
     });
   });
 

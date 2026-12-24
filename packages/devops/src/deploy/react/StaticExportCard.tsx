@@ -1,5 +1,5 @@
 import { agentHandle } from "@jini-ai/core/agent-handles";
-import type { Translate } from "@jini-ai/core/text";
+import { fillTemplate, type Translate } from "@jini-ai/core/text";
 import type { ExportRunSnapshot as AdminExportRunSnapshot } from "@jini-ai/core/contracts/site/export-run";
 import type { StaticExportController } from "./hooks/use-static-export.hooks.js";
 import { exportRunStatusLabelKey, runStatusTone } from "./rules.js";
@@ -113,6 +113,14 @@ function ExportRunFailures({ run, t: translate }: { run: AdminExportRunSnapshot;
   );
 }
 
+function DroppedReferenceNotice({ run, t }: { run: AdminExportRunSnapshot; t: Translate }) {
+  const shown = run.droppedReferences?.length ?? 0;
+  const total = run.droppedReferenceCount ?? shown;
+  if (shown >= total) return null;
+  const text = fillTemplate({ template: t("Showing {shown} of {total} dropped references."), values: { shown: String(shown), total: String(total) } });
+  return <p className="save-warning">{text}</p>;
+}
+
 /** One export run's completed/errored detail — counts, failures, and where it landed. Only rendered
  *  once `run.status` is `"completed"` or `"errored"`; a `"running"`/`"idle"` run has nothing here yet
  *  to report. Delegates to {@link ExportRunCounts}/{@link ExportRunFailures} for the complexity-gate
@@ -130,6 +138,7 @@ function ExportRunResult({ run, t: translate }: { run: AdminExportRunSnapshot; t
     <>
       <ExportRunCounts counts={run.counts} outputDir={run.outputDir} t={translate} />
       <ExportRunFailures run={run} t={translate} />
+      <DroppedReferenceNotice run={run} t={translate} />
       {run.consentWarning ? <p className="save-warning">{translate(run.consentWarning)}</p> : null}
     </>
   );
