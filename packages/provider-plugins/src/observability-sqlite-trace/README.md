@@ -587,7 +587,8 @@ is folded only as a whole.** It folds requests, database queries, outbound calls
   ran.
 - Anything that runs inside a request or operation stays with it: when the outer one is saved, so are
   they. A repeat is never counted across parents. Under one parent, the first 10 of a name and outcome are
-  saved and the rest become one span under that same parent, written when it ends or the minute does.
+  saved and the rest become one span under that same parent, written when it ends or the minute does
+  (sooner when there are very many different ones).
 - **A span with `repeat.count` stands for that many calls**, with `repeat.total_ms` and `repeat.max_ms`.
   Anyone querying the file directly must count it that way. It keeps the route or the operation and
   table, not the attributes of any single call. When it has no parent, its trace id is its own.

@@ -13,6 +13,9 @@ const MINUTE_MS = 60_000;
 /** Past these, work is written as it arrives, so names that never repeat cannot grow memory. */
 const MAX_KEYS = 2_000;
 const MAX_SCOPES = 2_000;
+/** Folded rows one scope holds before it writes them. Kept well under the write queue's capacity, since
+ * they are all written at once. */
+const MAX_FOLDED = 500;
 /** What timing reads group by. Attributes that belong to one call are not kept on a folded row. */
 const GROUP_ATTRIBUTES = ['http.method', 'http.route', 'http.status_code', 'db.system', 'db.operation', 'db.table'] as const;
 
@@ -63,12 +66,17 @@ export function createTallies({ writer, mintIds, isHeld }: {
   const scopes = new Map<string, Scope>();
   let timer: NodeJS.Timeout | undefined;
 
+  /** Writes the folded calls a scope holds; its counts stay. */
+  function writeRows(scopeId: string, { folded }: Scope): void {
+    for (const group of folded.values()) writeFolded(writer, mintIds(), scopeId, group);
+    folded.clear();
+  }
   /** Writes a scope's folded calls and forgets its counts. */
   function write(scopeId: string): void {
     const scope = scopes.get(scopeId);
     if (scope === undefined) return;
     scopes.delete(scopeId);
-    for (const group of scope.folded.values()) writeFolded(writer, mintIds(), scopeId, group);
+    writeRows(scopeId, scope);
   }
   function endMinute(): void {
     clearTimeout(timer);
@@ -95,8 +103,11 @@ export function createTallies({ writer, mintIds, isHeld }: {
     return scope;
   }
   function fold(scopeId: string, key: string, group: Folded): void {
-    const { folded } = scopeOf(scopeId);
-    folded.set(key, combined(folded.get(key), group));
+    const scope = scopeOf(scopeId);
+    const full = scope.folded.size >= MAX_FOLDED && !scope.folded.has(key);
+    // A parent with no row yet keeps its calls: it is written or folded within `SLOW_WORK_MS`.
+    if (full && (scopeId === '' || !isHeld(scopeId))) writeRows(scopeId, scope);
+    scope.folded.set(key, combined(scope.folded.get(key), group));
   }
 
   return {
