@@ -79,6 +79,28 @@ describe("template-preview specs", () => {
     expect([log.renders[0]?.bodyJson, log.renders[0]?.bodyHtml]).toEqual([bodyJson, bodyHtml]);
   });
 
+  it("normalizes pending byline and cover values for preview only", async () => {
+    const saved = { id: "p1", author: "Old credit", showAuthor: true, featuredMediaId: "old-image" };
+    const { deps, log } = makeDeps({ getPost: async () => ({ post: saved }) });
+    await call({ deps, body: { author: "  New credit  ", showAuthor: "false", featuredMediaId: " new-image " } });
+    expect(log.renders[0]?.post).toEqual({ id: "p1", author: "New credit", showAuthor: false, featuredMediaId: "new-image" });
+    await call({ deps, body: { author: null, featuredMediaId: null } });
+    expect(log.renders[1]?.post).toEqual({ id: "p1", author: null, showAuthor: true, featuredMediaId: null });
+    expect(saved).toEqual({ id: "p1", author: "Old credit", showAuthor: true, featuredMediaId: "old-image" });
+  });
+
+  it.each([
+    [{ author: "x".repeat(201) }, "author must be at most 200 characters"],
+    [{ featuredMediaId: "  " }, "featuredMediaId must be a media asset id (1-200 characters) or null"],
+    [{ showAuthor: ["true"] }, "showAuthor must be a boolean"],
+  ])("returns the write-side refusal for invalid pending fields", async (body, message) => {
+    const { deps, log } = makeDeps();
+    const { outcome } = await call({ deps, body });
+    if (!("response" in outcome)) throw outcome.error;
+    expect([outcome.response.status, await outcome.response.text()]).toEqual([400, message]);
+    expect(log.renders).toEqual([]);
+  });
+
   it("maps the host's render failure and not-found to text/plain, and rethrows anything else", async () => {
     const text = async (error: Error) => {
       const { deps } = makeDeps({ renderPreview: async () => { throw error; } });

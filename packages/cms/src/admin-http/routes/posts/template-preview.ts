@@ -1,3 +1,5 @@
+import { PostValidationError } from "../../../posts/post.js";
+import { normalizeFeaturedMediaId, normalizePostAuthor, normalizeShowPostAuthor } from "../../../posts/post-write-fields.js";
 import { markOwnedRouteAnswer } from "@jini-ai/core/contracts/server";
 import type { JsonRouteAuthorize, RawRouteInputContext } from "@jini-ai/core/contracts/server";
 import type { JsonObject } from "@jini-ai/core/primitives";
@@ -145,18 +147,24 @@ function extractPendingBodyHtml({ body }: { body: unknown }, _options: Record<st
   return typeof raw === "string" ? raw : undefined;
 }
 
-/** The unsaved byline and featured image a `POST` body may carry, in either transport's shape (a form sends every
- *  value as a string). An absent or wrong-shaped field is left out, so the saved value renders; an empty string
- *  clears the field. */
+/** Use the write-side validators. Forms encode booleans as strings and clear text with an empty value. */
 function extractPendingPostFields({ body }: { body: unknown }, _options: Record<string, never> = {}): Record<string, string | boolean | null> {
   const candidate = { value: body };
   if (!isJsonObject(candidate)) return {};
   const { author, featuredMediaId, showAuthor } = candidate.value;
   const fields: Record<string, string | boolean | null> = {};
-  if (typeof author === "string") fields.author = author.trim() || null;
-  if (typeof featuredMediaId === "string") fields.featuredMediaId = featuredMediaId || null;
-  if (String(showAuthor) === "true" || String(showAuthor) === "false") fields.showAuthor = String(showAuthor) === "true";
+  if (author !== undefined) fields.author = normalizePostAuthor({ author });
+  const mediaId = normalizeFeaturedMediaId({ value: featuredMediaId });
+  if (mediaId !== undefined) fields.featuredMediaId = mediaId;
+  const visibility = normalizeShowPostAuthor({ showAuthor: decodePreviewBoolean({ value: showAuthor }) });
+  if (visibility !== undefined) fields.showAuthor = visibility;
   return fields;
+}
+
+function decodePreviewBoolean({ value }: { value: unknown }): unknown {
+  if (value === "true") return true;
+  if (value === "false") return false;
+  return value;
 }
 
 /** The preview is author-controlled HTML served from the admin origin. The editors' iframe already
@@ -227,7 +235,8 @@ export async function renderAuthorizedTemplatePreview<Post>(
   const pendingBodyJson = extractPendingBodyJson({ body });
   const pendingBodyHtml = extractPendingBodyHtml({ body });
   // Laid over a copy of the row for this render only, so the host's `renderPreview` needs no new input.
-  const draft = { ...(post as object), ...extractPendingPostFields({ body }) } as Post;
+  const overrides = extractPendingPostFields({ body });
+  const draft = Object.keys(overrides).length > 0 ? { ...post, ...overrides } : post;
   return await deps.renderPreview({ post: draft, templateChoice: overrideTemplateChoice, bodyJson: pendingBodyJson, bodyHtml: pendingBodyHtml });
 }
 
@@ -249,6 +258,7 @@ async function handlePreviewRequest(
     // route exists to fix (mirrors the theme page preview's identical no-store rule).
     return new Response(html, { status: 200, headers: { "Cache-Control": "no-store", "Content-Security-Policy": PREVIEW_CSP, "Content-Type": "text/html; charset=utf-8" } });
   } catch (error) {
+    if (error instanceof PostValidationError) return plainText({ status: 400, text: error.message });
     const failure = deps.renderFailure({ error });
     // The host's own words for a render failure it recognizes: they reach the operator unchanged.
     if (failure) return markOwnedRouteAnswer({ answer: plainText({ status: failure.status, text: failure.message }), outcome: "refused" });

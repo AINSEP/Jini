@@ -103,8 +103,7 @@ export function PostPreview({
    *  `extractPendingBodyJson` degrades to `undefined` (falls back to the last-saved body), not a
    *  crash — see this function's own doc for why that degrade is an acceptable, deliberate choice. */
   bodyJson: unknown;
-  /** Unsaved byline and featured image. The host also counts them in `contentDirty` and resubmits the form when
-   *  they change. */
+  /** Unsaved byline and featured image. The host resubmits the form when they change. */
   pendingFields?: PendingPostPreviewFields | undefined;
   slug: string;
   status: "draft" | "published";
@@ -138,7 +137,11 @@ export function PostPreview({
   usePostPreviewIframeEscapeHook: Parameters<typeof PostPreviewFrame>[0]["usePostPreviewIframeEscapeHook"];
   useThemePreviewFrameHook: Parameters<typeof PostPreviewFrame>[0]["useThemePreviewFrameHook"];
 }) {
-  const { canShowLiveSite, canShowTemplatePreview } = resolvePostPreviewBranches({ status, scheduled, dirty, contentDirty });
+  // Metadata-only edits need the same POST as a changed body, even when the saved post is live.
+  const hasPendingFields = pendingFields !== undefined && Object.values(pendingFields).some((value) => value !== undefined);
+  const { canShowLiveSite, canShowTemplatePreview } = resolvePostPreviewBranches({
+    status, scheduled, dirty: dirty || hasPendingFields, contentDirty: contentDirty || hasPendingFields,
+  });
   const { frameRef, paneWidth } = usePreviewPaneWidthHook();
 
   // Keep the guard in the preview owner, after hooks so first Save can reveal the server frame.
