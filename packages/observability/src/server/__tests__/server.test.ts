@@ -128,6 +128,22 @@ it('counts and reports a store signal failure without throwing into the caller',
   await server.close();
 });
 
+it('counts and reports a failing AI sink when there is no exporter', async () => {
+  const error = new Error('recording unavailable');
+  const onFailure = vi.fn();
+  const { store } = fakeStore({ aiTraceSink: { record: () => { throw error; } } });
+  const server = createObservabilityServer({ ...app, openStore: () => store },
+    { sampling: false, freezes: false, store: { onFailure } });
+  expect(() => server.recorder.aiTraceSink.record({
+    kind: 'run_started', traceId: 'trace', runId: 'run', at: 1,
+    agentId: 'agent', provider: null, model: null, sessionId: null, input: null, tags: [],
+  })).not.toThrow();
+  expect(onFailure).toHaveBeenCalledOnce();
+  expect(onFailure).toHaveBeenCalledWith({ error });
+  await expect(server.readLosses()).resolves.toMatchObject({ notSaved: 1 });
+  await server.close();
+});
+
 it('hands losses to the store and reads them only once', async () => {
   let lost = 0;
   const { store } = fakeStore({

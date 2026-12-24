@@ -83,7 +83,7 @@ export function createServerExport(
   return {
     pipeline,
     port: port => createExportingPort({ port, sink: pipeline, text: required.text, onRecordingFailure: report }),
-    // The fan-out keeps one destination's throw from the others, so the store's is reported.
+    // The store counts its own recording failures before fan-out; export has its own reporter.
     aiTraceSink: sink => createFanOutAiTraceSink(
       { sinks: [sink, createExportingAiTraceSink({ sink: pipeline, text: required.text })] },
       { onSinkError: report },

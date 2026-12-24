@@ -134,6 +134,23 @@ async function writtenLosses(store: ObservabilityStore | undefined): Promise<Pic
   }
 }
 
+/** Keep the store's capture policy and optional methods for hosts that record without export. */
+function guardAiSink(sink: AiTraceSink, failed: (error: unknown) => void): AiTraceSink {
+  const guard = <Input>(record: (input: Input) => void) => (input: Input) => {
+    try { record.call(sink, input); } catch (error) { failed(error); }
+  };
+  const { capture, turnStarted, recordPayload, flush, shutdown } = sink;
+  return {
+    ...(capture === undefined ? {} : { capture }),
+    get keepsErrorText() { return sink.keepsErrorText === true; },
+    record: guard(sink.record),
+    ...(turnStarted === undefined ? {} : { turnStarted: guard(turnStarted) }),
+    ...(recordPayload === undefined ? {} : { recordPayload: guard(recordPayload) }),
+    ...(flush === undefined ? {} : { flush: flush.bind(sink) }),
+    ...(shutdown === undefined ? {} : { shutdown: shutdown.bind(sink) }),
+  };
+}
+
 function recorderOver(
   { store, watch, sending }: { store: ObservabilityStore | undefined; watch: ProcessWatch; sending: ServerExport | undefined },
   { countLost }: Required<Pick<ObservabilityRecorder, 'countLost'>>,
@@ -149,7 +166,7 @@ function recorderOver(
     onFailure: () => failed(new Error('Observability port could not record')),
   });
   const observability = port.crashUpload === undefined ? guarded : { ...guarded, crashUpload: port.crashUpload.bind(port) };
-  const aiTraceSink = store?.aiTraceSink ?? noopAiTraceSink;
+  const aiTraceSink = store === undefined ? noopAiTraceSink : guardAiSink(store.aiTraceSink, failed);
   return {
     observability: sending?.port(observability) ?? observability,
     aiTraceSink: sending?.aiTraceSink(aiTraceSink) ?? aiTraceSink,

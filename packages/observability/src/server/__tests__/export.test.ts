@@ -154,6 +154,7 @@ describe('export', () => {
       { kind: 'run_started', traceId: 'trace', runId: 'run', at: 1, agentId: 'agent' } as never,
     )).not.toThrow();
     expect(failures).toEqual(['sink down']);
+    await expect(subject.server.readLosses()).resolves.toMatchObject({ notSaved: 1 });
     await subject.server.close();
   });
 
