@@ -89,7 +89,7 @@ function followedSheet(engine = {}) {
   const sheet = { window, settle, tick, revision: 1, opened: 0, mounted: 0, disposed: 0, unsubscribed: 0, value: 'first', cells: undefined, editing: false, patches: [],
     hold: undefined, sending: undefined, unsaved: () => [], left: [], grid: undefined, notify: undefined, title: () => root.querySelector('[data-title]').textContent };
   const snapshot = () => ({ title: 'Budget ' + sheet.revision, revision: sheet.revision, pending: 0, canUndo: false, charts: [],
-    workbook: { format: 'xlsx', worksheets: [{ name: 'Data', rows: 1, columns: 1, cells: [] }] } });
+    workbook: { format: 'xlsx', worksheets: [{ name: 'Data', rows: 1, columns: 1, cells: [] }], grid: sheet.stored } });
   sheet.app = mountOfficeSpreadsheets({ root }, {
     target,
     onLeaveSave: (saving, file) => sheet.left.push({ saving, file }),
@@ -327,4 +327,20 @@ test('a closing window waits for the running save before saving the rest', async
   assert.equal(sheet.guard.unsaved(), false);
   sheet.app.destroy();
   sheet.window.close();
+});
+
+test('says when a workbook had too many styles to show, and what that leaves out', async () => {
+  const plain = followedSheet();
+  await plain.app.ready;
+  assert.equal(plain.window.document.querySelector('[data-layout-notice]').hidden, true);
+
+  const reduced = followedSheet();
+  reduced.stored = JSON.stringify({ custom: { xlsxStylesOmitted: true } });
+  await reduced.app.ready;
+  await reduced.settle();
+  const notice = reduced.window.document.querySelector('[data-layout-notice]');
+  assert.equal(notice.hidden, false);
+  assert.match(notice.textContent, /too many cell styles.*not exported/);
+  plain.app.destroy();
+  reduced.app.destroy();
 });

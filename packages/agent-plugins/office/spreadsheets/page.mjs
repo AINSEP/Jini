@@ -63,6 +63,15 @@ function showUnsaved(root, cells, t) {
   }
 }
 
+/** A workbook with too many styles opens without them. Says so for as long as it stays open. */
+function showLayoutNotice(root, { workbook }, t) {
+  const notice = root.querySelector('[data-layout-notice]');
+  if (!notice) return;
+  // The flag is searched for as JSON text so that a large grid is not parsed again. Inside a cell's value the quotes would be escaped.
+  notice.hidden = !workbook.grid?.includes('"xlsxStylesOmitted":true');
+  notice.textContent = notice.hidden ? '' : t('This workbook has too many cell styles to show them here. An exported file keeps its original layout: changes to styles, merged cells and sizes made here are not exported, and formatting does not move with inserted or deleted rows and columns.');
+}
+
 /** Only a stale save can be answered by loading the newer workbook, and only if the grid can list what it holds. */
 function offersLatest({ conflict, dirty, grid }) {
   return Boolean(conflict && dirty && grid?.edits);
@@ -116,6 +125,7 @@ function gridRendering({ root, state, bindings, loadGrid, appearance, readOnly, 
     state.snapshot = snapshot;
     removeCharts?.();
     renderChrome(root, state, t, bindings);
+    showLayoutNotice(root, snapshot, t);
     const showGrid = Boolean(loadGrid && !readOnly);
     gridElement.hidden = !showGrid;
     removeCharts = renderPreview({ preview: root.querySelector('[data-preview]'), charts: root.querySelector('[data-charts]'),

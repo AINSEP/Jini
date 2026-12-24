@@ -102,6 +102,8 @@ it('falls back to sizes and merges before exceeding the styled grid byte budget'
   const fallback = await load(original, Buffer.byteLength(full.grid!) - 1);
   const parsed = workbookGrid(fallback.grid);
   expect(parsed.custom?.xlsxLayout).toBeUndefined();
+  expect(parsed.custom?.xlsxStylesOmitted).toBe(true);
+  expect(workbookGrid(full.grid).custom?.xlsxStylesOmitted).toBeUndefined();
   expect(tab(parsed).mergeData).toHaveLength(1);
   expect(tab(parsed).rowData?.[1]?.hd).toBe(1);
   expect(tab(parsed).cellData?.[0]?.[0]?.s).toBeUndefined();

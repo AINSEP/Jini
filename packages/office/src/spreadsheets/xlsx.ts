@@ -98,7 +98,8 @@ export async function importXlsx(
   if (!source) return document;
   const grid = initialWorkbook({ name, worksheets });
   importSizes(grid, source);
-  const minimal = JSON.stringify(grid);
+  // The same grid without cell styles, flagged so that the editor can say they were left out.
+  const minimal = JSON.stringify({ ...grid, custom: { ...grid.custom, xlsxStylesOmitted: true } });
   const remaining = maxGridBytes - Buffer.byteLength(minimal);
   if (remaining < 0) throw new OfficeError('invalid-range', 'The spreadsheet layout exceeds the grid size limit.');
   if (importStyles(grid, source, remaining)) {
