@@ -93,7 +93,7 @@
 .jini-obs-table .jini-obs-num { text-align: end; white-space: nowrap; }
 .jini-obs-unit { font-weight: 400; }
 /* A host theme may keep button text on one line, which would stop a heading from wrapping. */
-.jini-obs .jini-obs-table .jini-obs-sort { padding: 0; border: 0; background: none; color: inherit; font-weight: inherit; text-align: inherit; white-space: inherit; }
+.jini-obs .jini-obs-table .jini-obs-sort { padding: 0; border: 0; background: none; color: inherit; font-weight: inherit; text-align: inherit; white-space: inherit; min-block-size: 24px; }
 .jini-obs-arrow { display: inline-block; min-inline-size: 1em; }
 .jini-obs-table .jini-obs-problem { color: var(--jini-danger, var(--jini-text, inherit)); font-weight: 600; }
 .jini-obs-table .jini-obs-warning { color: var(--jini-warning, var(--jini-text, inherit)); font-weight: 600; }
@@ -190,6 +190,8 @@
 .jini-obs-series-1 { color: var(--jini-observability-chart-2, var(--jini-chart-default-2, var(--jini-warning, currentColor))); stroke-dasharray: 6 4; }
 .jini-obs-series-2 { color: var(--jini-observability-chart-3, var(--jini-chart-default-3, var(--jini-success, currentColor))); stroke-dasharray: 2 4; }
 .jini-obs-series-3 { color: var(--jini-observability-chart-4, var(--jini-chart-default-4, var(--jini-observability-muted))); stroke-dasharray: 10 4 2 4; }
+/* A reading with no neighbour has no line to show it by. */
+.jini-obs-dot { fill: none; stroke: currentColor; stroke-width: 7px; stroke-linecap: round; stroke-dasharray: none; vector-effect: non-scaling-stroke; }
 .jini-obs-chart summary { margin-block-start: 0.75rem; color: var(--jini-observability-muted); font-size: 0.8125rem; cursor: pointer; }
 
 /* A phone: the name and one time column; the rest when a row is opened. The time range moves above
@@ -205,7 +207,7 @@
   .jini-obs-detail .jini-obs-phone-item { display: block; }
   .jini-obs-under { display: block; }
   .jini-obs-wide { display: none; }
-  .jini-obs-narrow { display: inline; }
+  .jini-obs-narrow { display: inline; white-space: nowrap; }
 }
 
 .jini-obs-form { display: flex; flex-direction: column; align-items: flex-start; gap: 0.75rem; max-inline-size: 32rem; padding: 0.75rem; }

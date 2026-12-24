@@ -291,6 +291,7 @@ describe('ObservabilityPage', () => {
     // The plot runs from 100 MB to 500 MB; `page` has one reading, so it is a dot.
     expect([...container.querySelectorAll('.jini-obs-line')].map(node => node.getAttribute('d')))
       .toEqual(['M0.00 100.00L100.00 75.00', 'M100.00 0.00h0']);
+    expect([...container.querySelectorAll('.jini-obs-dot')].map(node => node.getAttribute('d'))).toEqual(['M100.00 0.00h0']);
     expect(screen.getByText('Show figures').closest('details')!.open).toBe(false);
   });
 });

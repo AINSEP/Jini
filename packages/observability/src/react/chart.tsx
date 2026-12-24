@@ -37,6 +37,14 @@ function linePath(values: readonly (number | undefined)[], place: (value: number
   }).join('');
 }
 
+/** A dot for each point with a gap on both sides, such as a single reading. */
+function loneDots(values: readonly (number | undefined)[], place: (value: number, index: number) => string): string {
+  return values.map((value, index) => {
+    if (value === undefined || values[index - 1] !== undefined || values[index + 1] !== undefined) return '';
+    return `M${place(value, index)}h0`;
+  }).join('');
+}
+
 /** Where each name goes: beside where its line ends, moved apart so that no two overlap. */
 function namePlaces(ends: readonly number[]): readonly number[] {
   const order = ends.map((_, index) => index).sort((a, b) => ends[a]! - ends[b]!);
@@ -66,10 +74,10 @@ function plot({ data, series }: ChartSpec) {
   const places = namePlaces(lines.map(line => y(line.values.findLast(value => value !== undefined)!)));
   return {
     low, high,
-    lines: lines.map((line, index) => ({
-      name: line.name, top: places[index]!,
-      path: linePath(line.values, (value, at) => `${x(at).toFixed(2)} ${y(value).toFixed(2)}`),
-    })),
+    lines: lines.map((line, index) => {
+      const place = (value: number, at: number) => `${x(at).toFixed(2)} ${y(value).toFixed(2)}`;
+      return { name: line.name, top: places[index]!, path: linePath(line.values, place), dots: loneDots(line.values, place) };
+    }),
   };
 }
 
@@ -84,6 +92,7 @@ export function LineChart({ spec, translate, locale }: { spec: ChartSpec; transl
         <div className="jini-obs-axis"><span>{number(high)}</span><span>{number(low)}</span></div>
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={spec.title ?? translate('Chart')}>
           {lines.map((line, index) => <path key={line.name} className={`jini-obs-line ${seriesClass(index)}`} d={line.path} />)}
+          {lines.map((line, index) => (line.dots === '' ? null : <path key={line.name} className={`jini-obs-dot ${seriesClass(index)}`} d={line.dots} />))}
         </svg>
         <div className="jini-obs-names">
           {lines.map((line, index) => <span key={line.name} className={seriesClass(index)} style={{ insetBlockStart: `${line.top}%` }}>{line.name}</span>)}
