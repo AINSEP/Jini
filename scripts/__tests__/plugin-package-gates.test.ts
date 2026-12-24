@@ -163,3 +163,29 @@ it('both packed guards inspect staged bytes instead of packing a clean checkout'
   execFileSync('tar', ['-czf', archive, '-C', join(root, 'tar'), 'package']);
   await expect(checkPackedInstall({ root, names: [name] }, { staged })).resolves.toBe(true);
 }, 30_000);
+
+it('rejects a shipped declaration whose relative import is not in the tarball', () => {
+  const name = 'core';
+  manifest({ name, fields: { files: ['dist'] } });
+  write({ file: `packages/${name}/dist/port/contract.d.ts`, content: [
+    '/** @example import { x } from "./only-in-a-comment.js" */',
+    "import type { Shared } from '../shared.js';",
+    "export type Lazy = import('./lazy.js').Lazy;",
+    "export * from './sibling.js';",
+    "import type { Host } from '@jini-ai/protocol';",
+    'export declare const sample: "import x from \'./only-in-a-string.js\'";',
+  ].join('\n') });
+  write({ file: `packages/${name}/dist/port/sibling.d.ts`, content: 'export {};' });
+  const inspectPackage = ({ entry }: InspectionInput) => entry.pkg.name === `@jini-ai/${name}`
+    ? inspectPluginPackageTarball({ entry }) : { manifest: { name: entry.pkg.name! }, packedPaths: documents };
+
+  expect(checkPluginPackages({ repoRoot: root }, { inspectPackage })).toEqual([{
+    rule: 'P1-plugin-isolation', file: 'packages/core/package.json',
+    reason: '@jini-ai/core: shipped declarations import files missing from the tarball: '
+      + 'dist/port/contract.d.ts -> ../shared.js, dist/port/contract.d.ts -> ./lazy.js',
+  }]);
+
+  write({ file: `packages/${name}/dist/shared.d.ts`, content: 'export {};' });
+  write({ file: `packages/${name}/dist/port/lazy.d.ts`, content: 'export {};' });
+  expect(checkPluginPackages({ repoRoot: root }, { inspectPackage })).toEqual([]);
+}, 30_000);

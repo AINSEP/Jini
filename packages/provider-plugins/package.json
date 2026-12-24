@@ -144,6 +144,7 @@
     "dist/observability-opentelemetry",
     "dist/observability-sqlite-trace",
     "dist/export-attributes.*",
+    "dist/telemetry-reporter.*",
     "dist/xai",
     "dist/model-proxy-anthropic",
     "dist/model-proxy-azure",

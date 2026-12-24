@@ -11,10 +11,16 @@ import { AGENT_PLUGINS_PACKAGE, isPublishedAgentPluginFile } from './lib/agent-p
 import { discoverJiniPackages, stagedCheckArchive, type JiniPackageEntry } from './lib/pack-jini-packages.js';
 import { parseNpmPackJson } from './lib/npm-pack-json.js';
 import { assertPackedExports } from './lib/packed-exports.js';
+import { assertPackedDeclarationImports, readPackedDeclarations } from './lib/packed-declarations.js';
 import { catalogEntry, readCatalogI18nSources, type CatalogEntry } from '../packages/plugin-catalog/scripts/generate.js';
 import { computePluginIntegrity } from '@jini-ai/plugins/host/node';
 
-interface PackageInventory { manifest: PluginIsolationManifest & { exports?: unknown }; packedPaths: readonly string[] }
+interface PackageInventory {
+  manifest: PluginIsolationManifest & { exports?: unknown };
+  packedPaths: readonly string[];
+  /** Declaration text by packed path. */
+  declarations?: ReadonlyMap<string, string>;
+}
 export interface PluginPackageCheckPorts {
   /** Omit for the source guard; publish supplies the real tarball inspector below. */
   inspectPackage?: (input: { entry: JiniPackageEntry }) => PackageInventory;
@@ -44,7 +50,7 @@ export function inspectPluginPackageTarball(
 function inspectArchive(archive: string): PackageInventory {
   const manifest = JSON.parse(execFileSync('tar', ['-xzOf', archive, 'package/package.json'], { encoding: 'utf8' })) as PackageInventory['manifest'];
   const packedPaths = execFileSync('tar', ['-tzf', archive], { encoding: 'utf8' }).trim().split('\n');
-  return { manifest, packedPaths };
+  return { manifest, packedPaths, declarations: readPackedDeclarations({ archive, packedPaths }) };
 }
 
 /** Resolve local dependency identities through manifests, including disguised directory names. */
@@ -89,6 +95,7 @@ export function checkPluginPackages(
       const inventory = optional.inspectPackage({ entry });
       assertPluginPackageIsolation({ ...inventory, pluginIds }, ports);
       assertPackedExports(inventory);
+      if (inventory.declarations) assertPackedDeclarationImports({ name: inventory.manifest.name, packedPaths: inventory.packedPaths, declarations: inventory.declarations });
       requirePluginDocuments({ inventory });
     } catch (error) {
       violations.push({ rule: 'P1-plugin-isolation', file: relative(required.repoRoot, join(entry.dir, 'package.json')),
