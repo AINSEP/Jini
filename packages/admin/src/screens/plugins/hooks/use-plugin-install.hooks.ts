@@ -27,7 +27,7 @@ const ERROR_STATUS_KEYS: Readonly<Record<number, string>> = {
 };
 
 /** The slice of the host's API error class this hook reads: the server's refusal code and the HTTP status. */
-interface InstallApiError { readonly code?: string | undefined; readonly status: number }
+interface InstallApiError { readonly code?: string | undefined; readonly status: number; readonly message?: string | undefined }
 
 /** The host's own error-class test (an `instanceof` over its request layer's error), injected because this package never imports the host's request layer. */
 export type IsInstallApiError = (error: unknown) => error is InstallApiError;

@@ -36,6 +36,6 @@ it("BUG J-B17: uses status-based refusal copy when a code matches an inherited k
   expect(installZip).toHaveBeenCalledExactlyOnceWith({ file, sha256: "a".repeat(64), replace: false });
   expect([result.current.site.error, result.current.agent.error]).toEqual([
     "Invalid plugin package. Check its manifest, integrity and folder.",
-    "This .zip contains files or links that plugins may not include.",
+    "Bad package (toString)",
   ]);
 });

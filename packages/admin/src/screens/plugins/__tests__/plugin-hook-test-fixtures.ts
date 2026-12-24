@@ -20,8 +20,8 @@ export function deferred<T>() {
 export const english = (key: string) => key;
 
 export class InstallRefusal extends Error {
-  constructor(readonly status: number, readonly code?: string) {
-    super("untranslated server error");
+  constructor(readonly status: number, readonly code?: string, message = "") {
+    super(message);
   }
 }
 
