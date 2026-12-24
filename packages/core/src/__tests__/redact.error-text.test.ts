@@ -129,6 +129,22 @@ describe('an error name that is not a safe name', () => {
     expect(redactThrownText({ error: relayed }).stack).toBe('Error: an older message\n    at send (/app/send.ts:7:3)');
   });
 
+  it('is written as Error when the message is empty, inside the name, or not after a colon', () => {
+    const frame = '\n    at send (/app/send.ts:7:3)';
+    const cases = [
+      { message: '', stack: written, expected: 'Error' },
+      { message: 'words', stack: `${written}: words`, expected: 'Error: words' },
+      { message: 'Ordinary', stack: `${written}: Ordinary`, expected: 'Error: Ordinary' },
+      { message: 'first\nsecond', stack: `${written}: first\nsecond`, expected: 'Error: first\nsecond' },
+      { message: 'words', stack: written, expected: 'Error' },
+    ];
+    for (const { message, stack, expected } of cases) {
+      const error = named(message, 'Error');
+      error.stack = `${stack}${frame}`;
+      expect(redactThrownText({ error }).stack).toBe(`${expected}${frame}`);
+    }
+  });
+
   it('keeps a safe name, and a stack that opens with a frame', () => {
     expect(redactThrownText({ error: named('no plan', 'InvalidPlanError') }).stack).toMatch(/^InvalidPlanError: no plan/);
     const framesOnly = new Error('lost');

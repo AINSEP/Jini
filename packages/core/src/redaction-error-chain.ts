@@ -67,8 +67,9 @@ function openingWords(stack: string, error: unknown): string {
   const name = textAt(error, 'name');
   if (name !== null && stack.startsWith(name) && AFTER_NAME.test(stack.slice(name.length))) return name;
   const message = textAt(error, 'message');
-  const at = message === null ? -1 : stack.indexOf(message);
-  if (at !== -1) return stack.slice(0, at);
+  // The message counts only after `: `, so one that also occurs inside a name cannot cut it short.
+  const colonBefore = message === null ? -1 : stack.indexOf(`: ${message}`);
+  if (colonBefore !== -1) return stack.slice(0, colonBefore + 2);
   // A stack written before the name or message changed, or written by hand.
   const [line = ''] = stack.split('\n', 1);
   const colon = line.indexOf(': ');
