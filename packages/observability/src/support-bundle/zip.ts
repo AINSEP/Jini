@@ -52,8 +52,12 @@ export async function buildDiagnosticsZip(
   }
 
   const collected = await collectLogSources({ sources, filesystem: input.filesystem }, redaction);
-  const manifest = buildManifest({ context: input.context, files: collected, clock: input.clock });
-  const machineInfo = buildMachineInfo({ system: input.system }, { username: redaction.username });
+  const manifest = redactBundleValue({
+    value: buildManifest({ context: input.context, files: collected, clock: input.clock }),
+  }, redaction) as DiagnosticsManifest;
+  const machineInfo = redactBundleValue({
+    value: buildMachineInfo({ system: input.system }, { username: redaction.username }),
+  }, redaction) as MachineInfo;
 
   const zip = input.archiveFactory.create({});
   for (const file of collected) {
@@ -61,11 +65,11 @@ export async function buildDiagnosticsZip(
   }
   zip.file({
     name: "summary/manifest.json",
-    content: JSON.stringify(redactBundleValue({ value: manifest }, redaction), null, 2),
+    content: JSON.stringify(manifest, null, 2),
   });
   zip.file({
     name: "summary/machine-info.json",
-    content: JSON.stringify(redactBundleValue({ value: machineInfo }, redaction), null, 2),
+    content: JSON.stringify(machineInfo, null, 2),
   });
 
   const buffer = await zip.generate({});
