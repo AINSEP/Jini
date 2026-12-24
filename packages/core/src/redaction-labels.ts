@@ -42,22 +42,25 @@ export function collectLabeledSecrets({ text, add, hints, earlier }: SpanPass & 
       continue;
     }
     const start = match.index + match[0].length - 1;
-    const resume = foreignValueResume({ text, start, name: nameStart(text, match.index, position), urlField, chained });
-    if (resume !== undefined) {
-      regex.lastIndex = resume;
-      continue;
-    }
-    const wrapped = wrappedQuote(text, start);
-    const at = wrapped ?? start;
-    const value = extentOf(at);
-    // An empty string in a list holds nothing to mask.
-    const skips = (from: number, found: LabelValue): boolean => (wrapped !== undefined && isEmptyString(from, found))
-      || skipLabelValue({ match, position, text, start: from, value: found, covered, trimClosers });
-    const skipped = skips(at, value);
-    if (!skipped) addLabelValue({ text, add, start: at, value });
-    const end = wrapped === undefined ? value.end : maskListedValues({ text, add, after: value.end, skips });
-    regex.lastIndex = skipped ? at : end;
+    regex.lastIndex = foreignValueResume({ text, start, name: nameStart(text, match.index, position), urlField, chained })
+      ?? maskLabelValue({ match, position, text, start, add, covered, extentOf, trimClosers });
   }
+}
+
+/** Masks the value of one label, with every further string of a wrapped list, and returns where the scan resumes. */
+function maskLabelValue({ match, position, text, start, add, covered, extentOf, trimClosers }: Omit<Parameters<typeof skipLabelValue>[0], 'value'> & {
+  add: SpanPass['add']; extentOf: ReturnType<typeof labelValueExtents>;
+}): number {
+  const wrapped = wrappedQuote(text, start);
+  const at = wrapped ?? start;
+  const value = extentOf(at);
+  // An empty string in a list holds nothing to mask.
+  const skips = (from: number, found: LabelValue): boolean => (wrapped !== undefined && isEmptyString(from, found))
+    || skipLabelValue({ match, position, text, start: from, value: found, covered, trimClosers });
+  const skipped = skips(at, value);
+  if (!skipped) addLabelValue({ text, add, start: at, value });
+  const end = wrapped === undefined ? value.end : maskListedValues({ text, add, after: value.end, skips });
+  return skipped ? at : end;
 }
 
 /** The quote of a value that opens with brackets at `start`, unless that string is an object's key. */
