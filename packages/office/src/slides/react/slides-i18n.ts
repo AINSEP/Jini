@@ -80,6 +80,8 @@ export const slidesEs = {
   'Import': 'Importar',
   'Imported decks: {count}. Omitted charts: {charts}, drawings: {drawings}, pictures: {pictures}.': 'Presentaciones importadas: {count}. Gráficos omitidos: {charts}, dibujos: {drawings}, imágenes: {pictures}.',
   'Could not open: {files}': 'No se pudieron abrir: {files}',
+  'This is not a PowerPoint (.pptx or .potx) file.': 'Este no es un archivo de PowerPoint (.pptx o .potx).',
+  'The presentation could not be imported.': 'No se pudo importar la presentación.',
   'Retry': 'Reintentar',
   'The slide export exceeds the file size limit.': 'La exportación supera el límite de tamaño de archivo.',
   'New deck': 'Nueva presentación',

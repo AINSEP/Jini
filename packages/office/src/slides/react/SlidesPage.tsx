@@ -1,11 +1,12 @@
 import type { DocumentsUi, OfficeBridge } from './ports.js';
 import { useCallback, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
-import type { LibraryBridge, Translate } from './ports.js';
+import type { LibraryBridge } from './ports.js';
 import type { DeckSummary } from '../../slides.js';
 import { libraryFileHref } from './ports.js';
 import type { DeckDeleteControls } from './deck-delete.js';
 import { DeckEditor } from './DeckEditor.js';
 import { DeckTitleDialog } from './DeckTitleDialog.js';
+import { importFiles } from './import-files.js';
 import { leaveSaveText, useDeckList } from './live-decks.js';
 import { deckIdFromHash, presentationFromHash, slidesHash } from '../../slides.js';
 import { themes } from './slide-design.js';
@@ -34,26 +35,6 @@ function ImportedPresentations({ ui, library }: { library: LibraryBridge } & { u
     <h2>{t('Imported presentations')}</h2>
     <ul>{presentations.map(({ id, name }) => <li key={id}><a href={libraryFileHref(id)}>{name}</a></li>)}</ul>
   </section>;
-}
-
-async function importFiles(files: File[], open: NonNullable<OfficeBridge['importPresentation']>, t: Translate) {
-  const failed: string[] = [];
-  const omitted = { charts: 0, drawings: 0, pictures: 0 };
-  let count = 0;
-  for (const file of files) {
-    try {
-      if (!/\.(?:pptx|potx)$/iu.test(file.name)) throw new Error();
-      const result = await open(file);
-      count++;
-      omitted.charts += result.omitted.charts;
-      omitted.drawings += result.omitted.drawings;
-      omitted.pictures += result.omitted.pictures;
-    } catch {
-      failed.push(file.name);
-    }
-  }
-  const summary = t('Imported decks: {count}. Omitted charts: {charts}, drawings: {drawings}, pictures: {pictures}.', { count, ...omitted });
-  return failed.length ? summary + ' ' + t('Could not open: {files}', { files: failed.join(', ') }) : summary;
 }
 
 function usePresentationDrop(ui: DocumentsUi, library?: LibraryBridge, open?: OfficeBridge['importPresentation'], refresh?: () => void) {
