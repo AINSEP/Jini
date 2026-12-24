@@ -1,7 +1,7 @@
 /** @file The first tab: one count per area, the slowest operations and the latest errors, each only
  * when the reader has it. A count added up from listed rows says when the list was cut. Records that
  * were lost get a card of their own once there are any. */
-import type { ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import type { ObservabilityCardProps, ObservabilityPageData, ObservabilityRows } from '@jini-ai/core/contracts/observability-module';
 import { errorColumns, slowestColumns } from './columns.js';
 import { ErrorList } from './error-panels.js';
@@ -56,7 +56,14 @@ function countCard<Value>({ title, load, count }: {
 
 const total = <Row,>({ rows }: ObservabilityRows<Row>, of: (row: Row) => number) => rows.reduce((sum, row) => sum + of(row), 0);
 
-const CARDS = [
+/** One card of the tab. `id` tells apart two cards that rest on one read. */
+interface CardEntry {
+  readonly read: keyof ObservabilityPageData;
+  readonly id?: string;
+  readonly Card: (context: Context & ReadHooked) => ReactElement | null;
+}
+
+const CARDS: readonly CardEntry[] = [
   { read: 'readTimings', Card: countCard({
     title: 'Failed requests',
     load: context => context.data.readTimings!({ ...timeQuery(context.scope), kinds: ['http.request'] }),
@@ -85,7 +92,7 @@ const CARDS = [
     },
     count: value => ({ bad: value.failed, cut: false }),
   }) },
-] as const;
+];
 
 /** Not an area of its own, and shown only above zero: it warns that the other counts are short. A
  * second card of one read is `quiet` when that read fails, which the first card already shows. */
@@ -102,7 +109,7 @@ function lossCard({ title, load, note = 'Since the app started.', quiet = false 
   };
 }
 
-const LOSS_CARDS = [
+const LOSS_CARDS: readonly CardEntry[] = [
   { read: 'readLosses', Card: lossCard({
     title: 'Records not saved',
     load: async data => (await data.readLosses!()).notSaved,
@@ -117,7 +124,7 @@ const LOSS_CARDS = [
     title: 'Records not sent',
     load: async data => (await data.readExportStatus!()).reduce((sum, exporter) => sum + exporter.dropped, 0),
   }) },
-] as const;
+];
 
 export const OVERVIEW_READS: readonly (keyof ObservabilityPageData)[] = CARDS.map(card => card.read);
 
@@ -125,7 +132,7 @@ export function OverviewCounts(context: Context) {
   return (
     <div className="jini-obs-cards">
       {[...CARDS, ...LOSS_CARDS].filter(card => context.data[card.read] !== undefined)
-        .map(card => <card.Card key={'id' in card ? card.id : card.read} {...context} />)}
+        .map(card => <card.Card key={card.id ?? card.read} {...context} />)}
     </div>
   );
 }
