@@ -89,6 +89,20 @@ describe("template-preview specs", () => {
     expect(saved).toEqual({ id: "p1", author: "Old credit", showAuthor: true, featuredMediaId: "old-image" });
   });
 
+  it("isolates the saved post from a renderer during a body-only preview", async () => {
+    const saved = { id: "p1", author: "Original byline" };
+    const { deps } = makeDeps();
+    const result = await renderAuthorizedTemplatePreview({
+      deps: { ...deps, getPost: async () => ({ post: saved }), renderPreview: async ({ post }) => {
+        post.author = "Preview byline";
+        return { html: "<p>preview</p>" };
+      } },
+      postId: "p1", rawTemplateChoice: undefined, body: { bodyHtml: "<p>draft</p>" },
+    });
+    expect(result.html).toBe("<p>preview</p>");
+    expect(saved.author).toBe("Original byline");
+  });
+
   it.each([
     [{ author: "x".repeat(201) }, "author must be at most 200 characters"],
     [{ featuredMediaId: "  " }, "featuredMediaId must be a media asset id (1-200 characters) or null"],
