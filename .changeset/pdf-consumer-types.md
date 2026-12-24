@@ -2,4 +2,4 @@
 "@jini-ai/agent-plugins": patch
 ---
 
-`@jini-ai/office` is an optional peer: install it to type-check against the published PDF page's declarations. The built pages do not need it at run time.
+The PDF page's TypeScript declarations take the bridge, UI, view-state and file-sheet types from the host, so they type-check without `@jini-ai/office`: `loadPdfFile<{ bridge: PdfBridge; ui: DocumentsUi; viewState: PdfViewState; fileSheet: ViewerFileSheet<ReactNode> }>()`.

@@ -35,10 +35,13 @@ test('runtime metadata and export targets agree for every code entry', async () 
   }
 });
 
-test('the Office package is only needed for types, so it is not installed for every user', async () => {
+test('the Office package is not asked of users, and the published declarations type-check without it', async () => {
   const pkg = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8'));
   expect(pkg.dependencies).not.toHaveProperty('@jini-ai/office');
-  expect(pkg.peerDependenciesMeta['@jini-ai/office']).toEqual({ optional: true });
+  expect(pkg.peerDependencies).not.toHaveProperty('@jini-ai/office');
+  const declarations = await readFile(new URL('../../office/pdf/page.d.mts', import.meta.url), 'utf8');
+  // The payload's own sources import Office types, so importing them would need it too.
+  expect(declarations.match(/^import .*$/gm)).toEqual(["import type { ComponentType } from 'react';"]);
 });
 
 test('barrels expose callable facades without leaking internal composition factories', () => {
