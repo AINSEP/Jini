@@ -25,9 +25,9 @@ export interface ServerReconnectDeps {
   now: () => number;
   /**
    * Calls `listener` each time the tab becomes visible and returns its unsubscribe, so a returning
-   * user is not left waiting for the next slow probe. Hosts can listen for
-   * `visibilitychange` and call this when `visibilityState` is
-   * `"visible"`.
+   * user is not left waiting for the next slow probe. Injected because this file has no browser
+   * access to the document; in a browser, listen for `visibilitychange` and call it when
+   * `visibilityState` is `"visible"`.
    */
   onVisible?: (listener: () => void) => () => void;
   /** Overrides the browser's focus and online events for hosts with another window adapter. */
@@ -96,10 +96,11 @@ export function createServerReconnect(deps: ServerReconnectDeps, optional: Serve
     setStatus("online");
   }
 
-  // Nothing else probes once requests have given up, so without this the banner stays up after the
-  // server returns. A sleep already pending when this is stopped fires once more and does nothing.
+  // A probe that throws must not end the loop.
   const probe = () => orFallback({ work: () => deps.probe(), fallback: false, step: "Probe server readiness" });
 
+  // Nothing else probes once requests have given up, so without this the banner stays up after the
+  // server returns. A sleep already pending when this is stopped fires once more and does nothing.
   function probeSlowly(): void {
     let active = true;
     let checking: Promise<void> | undefined;

@@ -10,8 +10,11 @@ import { redactSecrets } from './redact.js';
  * `@jini-ai/http-kit`'s `delegated-tools.ts`) uses that tag to answer with a 4xx instead of folding
  * it into the same redacted 500 an actual internal/infrastructure failure gets.
  *
- * A tool may separately vouch for record identifiers it obtained from its own records.
- * Free-text preparation stays at the transport; it must never recover identifiers from the message.
+ * The message itself is already caller-actionable (`withSchemaOnRejection` appends the tool's own
+ * input schema to it), so nothing beyond "this IS one of these" needs to survive the `instanceof`
+ * check. The one extra field: a tool may separately vouch for record identifiers it obtained from its
+ * own records. Free-text preparation stays at the transport; it must never recover identifiers from
+ * the message.
  */
 export class ToolInputError extends Error {
   declare readonly recordIds?: readonly string[];
