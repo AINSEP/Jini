@@ -21,12 +21,16 @@
  *   tsx scripts/publish-pending.ts --plan [--only ...]    # read-only: print what would happen
  *   tsx scripts/publish-pending.ts --dry-run --only canvas # pack and run npm preflight, no upload
  */
-import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { assertJiniPackagePublicationAllowed, discoverJiniPackages, publishOrder, type JiniPackageEntry } from './lib/pack-jini-packages.js';
+import semver from 'semver';
+import { assertJiniPackagePublicationAllowed, catalogPublicationDependencies, discoverJiniPackages, publicationDependencies, publishOrder, tarballFileName, type JiniPackageEntry } from './lib/pack-jini-packages.js';
+import { forEachLimited } from './lib/for-each-limited.js';
 import { assertPackedExports } from './lib/packed-exports.js';
 import { assertCompatiblePeerRanges, assertDistributionPeersCurrent } from './lib/peer-range-compatibility.js';
 import { checkPluginReleaseConsistency } from './check-plugin-packages.js';
@@ -45,13 +49,34 @@ type PublishedPackage = {
   readonly versions: string | string[];
 };
 
-function npmView<T>({ specifier, fields }: { specifier: string; fields: readonly string[] }): T | undefined {
-  const result = spawnSync('npm', ['view', specifier, ...fields, '--json'], { encoding: 'utf8' });
+/** A lookup npm could not answer; `code` is npm's error code, or the spawn's when npm was cut off. */
+class RegistryReadError extends Error {
+  constructor(readonly code: string | undefined) {
+    super('Could not read npm publication metadata');
+  }
+}
+
+// What may well succeed if asked again: network faults, npm's own timeouts, and busy or failing registry answers.
+const temporaryRegistryCodes: ReadonlySet<string> = new Set([
+  'ETIMEDOUT', 'ECONNRESET', 'ECONNREFUSED', 'EAI_AGAIN', 'EAI_FAIL', 'ENOTFOUND', 'ERR_SOCKET_TIMEOUT',
+  'ECONNECTIONTIMEOUT', 'EIDLETIMEOUT', 'ERESPONSETIMEOUT', 'ETRANSFERTIMEOUT',
+  'E408', 'E429', 'E500', 'E502', 'E503', 'E504',
+]);
+
+function npmView<T>(
+  { specifier, fields }: { specifier: string; fields: readonly string[] },
+  { fresh }: { fresh?: boolean } = {},
+): T | undefined {
+  const args = ['view', specifier, ...fields, '--json'];
+  // Visibility must come from the registry, with a bound on each request as well as on retries.
+  // The spawn timeout is that bound: npm's own fetch timeout reports FETCH_ERROR, as an unreadable answer does.
+  if (fresh) args.push('--prefer-online', '--fetch-retries=0');
+  const result = spawnSync('npm', args, fresh ? { encoding: 'utf8', timeout: 7_000 } : { encoding: 'utf8' });
   if (result.status === 0) return result.stdout.trim() ? JSON.parse(result.stdout) as T : undefined;
   const code = /^npm (?:error|ERR!) code ([A-Z][A-Z0-9_]+)\s*$/m.exec(result.stderr ?? '')?.[1];
   if (code === 'E404') return undefined;
   console.error(`npm view ${specifier}: ${code ?? describeErrorForLog({ err: result.error })}`);
-  throw new Error('Could not read npm publication metadata');
+  throw new RegistryReadError((result.error as NodeJS.ErrnoException | undefined)?.code ?? code);
 }
 
 /** Where `name@version` stands on npm; a 404 on the name means never published, any other failure throws. */
@@ -80,22 +105,55 @@ function parseOnly(argv: readonly string[], known: ReadonlySet<string>): Set<str
   return new Set(names);
 }
 
-function packAndCheck(name: string, entry: JiniPackageEntry): string {
-  assertJiniPackagePublicationAllowed({ name });
-  assertJiniPackagePublicationAllowed({ name: entry.pkg.name ?? name });
-  const outDir = mkdtempSync(join(tmpdir(), 'jini-publish-'));
-  execFileSync('pnpm', ['pack', '--pack-destination', outDir], { cwd: entry.dir, stdio: 'inherit' });
-  const tarball = join(outDir, readdirSync(outDir).find((file) => file.endsWith('.tgz'))!);
-  const manifest = execFileSync('tar', ['-xzOf', tarball, 'package/package.json'], { encoding: 'utf8' });
-  if (manifest.includes('workspace:')) throw new Error(`${name}: packed package.json still has a workspace: range`);
+type PackedReleaseManifest = JiniPackageEntry['pkg'] & {
+  optionalDependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
+  peerDependenciesMeta?: Record<string, { optional?: boolean }>;
+};
+
+function archiveManifest(tarball: string): string {
+  return execFileSync('tar', ['-xzOf', tarball, 'package/package.json'], { encoding: 'utf8' });
+}
+
+function checkPublishArchive(tarball: string, name: string, version: string | undefined): void {
+  const raw = archiveManifest(tarball);
+  if (raw.includes('workspace:')) throw new Error(`${name}: packed package.json still has a workspace: range`);
+  const manifest = JSON.parse(raw) as PackedReleaseManifest;
+  if (manifest.name !== name || manifest.version !== version) {
+    throw new Error(`${name}@${version}: archive identity differs from the release plan`);
+  }
   const paths = execFileSync('tar', ['-tzf', tarball], { encoding: 'utf8' }).split('\n');
-  assertPackedExports({ manifest: JSON.parse(manifest), packedPaths: paths });
+  assertPackedExports({ manifest, packedPaths: paths });
   const maps = paths.filter((path) => path.endsWith('.map'));
   if (maps.length > 0) throw new Error(`${name}: tarball contains source maps, e.g. ${maps[0]}`);
   // tsc emits every test under src/ into dist/; each package's "files" must negate them.
   const tests = paths.filter((path) => /\/__tests__\/|\.test\.[^/]+$/.test(path));
   if (tests.length > 0) throw new Error(`${name}: tarball contains compiled tests, e.g. ${tests[0]}`);
-  return tarball;
+}
+
+function packAndCheck(name: string, entry: JiniPackageEntry, prepared?: string): string {
+  assertJiniPackagePublicationAllowed({ name });
+  assertJiniPackagePublicationAllowed({ name: entry.pkg.name ?? name });
+  const outDir = mkdtempSync(join(tmpdir(), 'jini-publish-'));
+  try {
+    if (prepared !== undefined) {
+      // Keep each distribution's extracted manifest and payload in a separate directory.
+      const file = tarballFileName({ name, version: entry.pkg.version! });
+      const source = join(prepared, file);
+      if (!existsSync(source)) throw new Error(`${name}@${entry.pkg.version}: release archive was not staged for upload`);
+      copyFileSync(source, join(outDir, file));
+    } else {
+      execFileSync('pnpm', ['pack', '--pack-destination', outDir], { cwd: entry.dir, stdio: 'inherit' });
+    }
+    const file = readdirSync(outDir).find((file) => file.endsWith('.tgz'));
+    if (!file) throw new Error(`${name}: missing packed archive`);
+    const tarball = join(outDir, file);
+    checkPublishArchive(tarball, name, entry.pkg.version);
+    return tarball;
+  } catch (error) {
+    rmSync(outDir, { recursive: true, force: true });
+    throw error;
+  }
 }
 
 function writeSummary(rows: ReadonlyArray<readonly [string, string]>): void {
@@ -112,11 +170,11 @@ function writeSummary(rows: ReadonlyArray<readonly [string, string]>): void {
  * @complexity O(B + E) payload work, plus one pack per selected pending package. */
 export async function preparePluginRelease(required: {
   repoRoot: string; registry: ReadonlyMap<string, JiniPackageEntry>; pending: readonly string[];
-}, _optional: Record<string, never> = {}): Promise<Map<string, string>> {
+}, { prepared }: { prepared?: string } = {}): Promise<Map<string, string>> {
   // Prepare every tarball before validation: prepack may rebuild providers or regenerate the catalog.
   // Upload these exact archives only after the complete plugin release set agrees.
   const { repoRoot, registry, pending } = required;
-  const tarballs = new Map(pending.map(name => [name, packAndCheck(name, registry.get(name)!)]));
+  const tarballs = new Map(pending.map(name => [name, packAndCheck(name, registry.get(name)!, prepared)]));
   const pendingPackages = new Map<string, string>();
   for (const name of ['@jini-ai/provider-plugins', '@jini-ai/agent-plugins']) {
     const archive = tarballs.get(name);
@@ -205,9 +263,6 @@ function planRows({ registry, pending, blocked }: {
   ];
 }
 
-/** Execute the selected release or read-only plan and retain its step summary.
- * @throws Registry, package validation or publication failures after recording a stopped result.
- * @complexity O(p + e) package planning plus one pack/publication per pending package. */
 /** A prerelease (e.g. `0.7.3-next.1`) goes to the `next` dist-tag; npm 11 refuses one without a tag, and it must never become `latest`. */
 export function npmPublishArgs(required: { tarball: string; version: string }, { dryRun = false }: { dryRun?: boolean } = {}): string[] {
   const mode = dryRun ? ['--dry-run', '--ignore-scripts'] : ['--provenance'];
@@ -224,6 +279,230 @@ function preflight({ registry, order }: { registry: ReadonlyMap<string, JiniPack
   }
 }
 
+type Registry = ReadonlyMap<string, JiniPackageEntry>;
+
+/** Keep dependency barriers even across a filtered or already published intermediate package. */
+export function publicationLevels(registry: Registry, pending: readonly string[]): string[][] {
+  const selected = new Set(pending);
+  const levels: string[][] = [];
+  const depth = new Map<string, number>();
+  for (const name of publishOrder({ registry, names: pending })) {
+    const parents = publicationDependencies(registry, name);
+    const level = Math.max(0, ...parents.map(dep => depth.get(dep)!));
+    depth.set(name, level + 1);
+    if (selected.has(name)) (levels[level] ??= []).push(name);
+  }
+  return levels.filter(Boolean);
+}
+
+type Requirement = { name: string; range: string; pending: boolean };
+
+function requiredPackedRange(pkg: PackedReleaseManifest, name: string): string | undefined {
+  // npm lets an optional dependency override a dependency of the same name.
+  if (pkg.optionalDependencies?.[name] !== undefined) return undefined;
+  return pkg.dependencies?.[name] ?? (pkg.peerDependenciesMeta?.[name]?.optional ? undefined : pkg.peerDependencies?.[name]);
+}
+
+function registryWithPackedManifests(registry: Registry, tarballs: ReadonlyMap<string, string>): Registry {
+  const packed = new Map(registry);
+  // Hooks may change dependency declarations and pnpm converts workspace protocols when it packs.
+  for (const [name, archive] of tarballs) {
+    packed.set(name, { ...registry.get(name)!, pkg: JSON.parse(archiveManifest(archive)) as PackedReleaseManifest });
+  }
+  return packed;
+}
+
+function packageRequirements(registry: Registry, tarballs: ReadonlyMap<string, string>, name: string): Requirement[] {
+  const pkg: PackedReleaseManifest = registry.get(name)!.pkg;
+  const catalogDependencies = catalogPublicationDependencies(name);
+  return publicationDependencies(registry, name).flatMap(dep => {
+    const pending = tarballs.has(dep);
+    const range = pending || catalogDependencies.includes(dep) ? registry.get(dep)!.pkg.version : requiredPackedRange(pkg, dep);
+    return range === undefined ? [] : [{ name: dep, range, pending }];
+  });
+}
+
+// npm can take several minutes to show a version it has just accepted.
+const publishedWaitMs = 10 * 60_000;
+// Before any upload there is nothing of ours to wait for; this only rides out a brief registry lag.
+const excludedWaitMs = 31_000;
+const longestPauseMs = 30_000;
+
+type Missing<T> = { item: T; registryError: string | undefined };
+
+/** Checks every missing item in each round under one deadline, so no package waits for another's turn.
+ * A temporary registry error counts as not visible yet for that item in that round.
+ * @returns The items still missing when time runs out, with the code if the last lookup of one failed.
+ * @throws At once on any other lookup failure. */
+async function waitForRegistry<T>(items: readonly T[], isVisible: (item: T) => boolean, timeoutMs: number): Promise<Missing<T>[]> {
+  const deadline = Date.now() + timeoutMs;
+  let missing: Missing<T>[] = items.map(item => ({ item, registryError: undefined }));
+  for (let pause = 1_000; ; pause = Math.min(pause * 2, longestPauseMs)) {
+    missing = missing.flatMap(({ item }) => {
+      try {
+        return isVisible(item) ? [] : [{ item, registryError: undefined }];
+      } catch (error) {
+        if (!(error instanceof RegistryReadError) || !temporaryRegistryCodes.has(error.code ?? '')) throw error;
+        return [{ item, registryError: error.code }];
+      }
+    });
+    const remaining = deadline - Date.now();
+    if (missing.length === 0 || remaining <= 0) return missing;
+    await delay(Math.min(pause, remaining));
+  }
+}
+
+function missingName(specifier: string, registryError: string | undefined): string {
+  return registryError === undefined ? specifier : `${specifier} (last registry error: ${registryError})`;
+}
+
+function notShownAfterPublish(specifiers: readonly string[]): Error {
+  return new Error(`npm did not confirm ${specifiers.join(', ')} after ${publishedWaitMs / 60_000} minutes. `
+    + 'The publish itself went through, so a rerun is safe: versions already on npm are skipped.');
+}
+
+async function requireRegistryVersions(
+  requirements: readonly Requirement[], visible: Set<string>, { uploaded }: { uploaded: boolean },
+): Promise<void> {
+  const unique = new Map(requirements.map(requirement => [`${requirement.name}@${requirement.range}`, requirement.range]));
+  const unseen = [...unique].filter(([specifier]) => !visible.has(specifier));
+  for (const [specifier, range] of unseen) {
+    if (!semver.validRange(range)) throw new Error(`${specifier}: invalid packed dependency range`);
+  }
+  const missing = await waitForRegistry(unseen, ([specifier, range]) => {
+    const versions = npmView<string | string[]>({ specifier, fields: ['version'] }, { fresh: true });
+    const found = [versions].flat().some(version => typeof version === 'string' && semver.satisfies(version, range));
+    if (found) visible.add(specifier);
+    return found;
+  }, uploaded ? publishedWaitMs : excludedWaitMs);
+  if (missing.length === 0) return;
+  const specifiers = missing.map(({ item: [specifier], registryError }) => missingName(specifier, registryError));
+  if (uploaded) throw notShownAfterPublish(specifiers);
+  throw new Error(`${specifiers.join(', ')}: required publication is not visible in the registry; nothing was uploaded`);
+}
+
+function isDuplicatePublish(output: string): boolean {
+  try {
+    const error = (JSON.parse(output) as { error?: { code?: string; summary?: string } } | null)?.error;
+    if (error?.code === 'EPUBLISHCONFLICT') return true;
+    if (!error?.summary || (error.code !== undefined && error.code !== 'E403')) return false;
+    return /\b(?:cannot publish over the previously published versions:|cannot publish over existing version\b)/i.test(error.summary);
+  } catch { return false; }
+}
+
+type Upload = { name: string; version: string; tarball: string };
+
+function upload(name: string, version: string, tarball: string): Promise<'published' | 'duplicate'> {
+  return new Promise((resolve, reject) => {
+    const child = spawn('npm', [...npmPublishArgs({ tarball, version }), '--json'], { stdio: ['inherit', 'pipe', 'inherit'] });
+    let output = '';
+    child.stdout?.setEncoding('utf8').on('data', (chunk: string) => { output += chunk; });
+    child.once('error', reject);
+    child.once('close', (code, signal) => {
+      if (code === 0) resolve('published');
+      else if (isDuplicatePublish(output)) resolve('duplicate');
+      else reject(new Error(`${name}@${version}: npm publish failed (${signal ?? code})`));
+    });
+  });
+}
+
+/** npm refused these as already published; accept each only if npm holds this exact archive. */
+async function confirmDuplicates(duplicates: readonly Upload[]): Promise<void> {
+  const missing = await waitForRegistry(duplicates, ({ name, version, tarball }) => {
+    const specifier = `${name}@${version}`;
+    const published = npmView<{ version?: string; 'dist.integrity'?: string }>(
+      { specifier, fields: ['version', 'dist.integrity'] }, { fresh: true },
+    );
+    if (published === undefined) return false;
+    const integrity = `sha512-${createHash('sha512').update(readFileSync(tarball)).digest('base64')}`;
+    if (published.version !== version || published['dist.integrity'] !== integrity) {
+      throw new Error(`${specifier}: duplicate publication does not match the release archive`);
+    }
+    return true;
+  }, publishedWaitMs);
+  if (missing.length > 0) throw notShownAfterPublish(missing.map(({ item, registryError }) => missingName(`${item.name}@${item.version}`, registryError)));
+}
+
+async function uploadLevels(workspace: Registry, tarballs: ReadonlyMap<string, string>, rows: Array<[string, string]>) {
+  const registry = registryWithPackedManifests(workspace, tarballs);
+  const requirements = new Map([...tarballs.keys()].map(name => [name, packageRequirements(registry, tarballs, name)]));
+  const visible = new Set<string>();
+  // Resolve excluded dependencies before any upload can leave a partial release.
+  await requireRegistryVersions([...requirements.values()].flat().filter(requirement => !requirement.pending), visible, { uploaded: false });
+  for (const level of publicationLevels(registry, [...tarballs.keys()])) {
+    await requireRegistryVersions(level.flatMap(name => requirements.get(name)!).filter(requirement => requirement.pending), visible, { uploaded: true });
+    const duplicates: Upload[] = [];
+    await forEachLimited(level, 4, async name => {
+      const version = registry.get(name)!.pkg.version!;
+      const tarball = tarballs.get(name)!;
+      if (await upload(name, version, tarball) === 'published') rows.push([`${name}@${version}`, 'published']);
+      else duplicates.push({ name, version, tarball });
+    });
+    await confirmDuplicates(duplicates);
+    for (const { name, version } of duplicates) rows.push([`${name}@${version}`, 'skipped: matching version already on npm']);
+  }
+}
+
+function stagePackages(registry: Registry, pending: readonly string[], destination: string) {
+  // Hooks may regenerate the catalog or providers. Keep their dependency-first order.
+  for (const name of pending) {
+    const entry = registry.get(name)!;
+    const file = tarballFileName({ name, version: entry.pkg.version! });
+    const archive = packAndCheck(name, entry);
+    try { copyFileSync(archive, join(destination, file)); }
+    finally { rmSync(dirname(archive), { recursive: true, force: true }); }
+  }
+}
+
+function stageCheckOnlyPackages(registry: Registry, pending: readonly string[], destination: string): void {
+  const uploadable = new Set(pending);
+  const directories = [...registry].filter(([name, entry]) => entry.pkg.private !== true && !uploadable.has(name))
+    .map(([, entry]) => entry.dir);
+  if (directories.length === 0) return;
+  const checkOnly = join(destination, 'check-only');
+  mkdirSync(checkOnly);
+  const cache = mkdtempSync(join(tmpdir(), 'jini-pack-cache-'));
+  // Preserve coverage of filtered and already published packages without running their prepack hooks.
+  try {
+    execFileSync('npm', ['pack', '--offline', '--ignore-scripts', '--cache', cache, '--pack-destination', checkOnly, ...directories],
+      { stdio: 'inherit' });
+  } finally { rmSync(cache, { recursive: true, force: true }); }
+}
+
+function stageRelease(registry: Registry, pending: readonly string[], argv: readonly string[]): void {
+  const directory = stageDirectory();
+  stagePackages(registry, pending, directory);
+  if (argv.includes('--stage-checks')) stageCheckOnlyPackages(registry, pending, directory);
+}
+
+function stageDirectory(): string {
+  const directory = process.env.RELEASE_ARCHIVES;
+  if (!directory) throw new Error('Missing release archive directory');
+  return directory;
+}
+
+function workflowSelection(): string[] {
+  const { GITHUB_REF_TYPE, GITHUB_REF_NAME, PACKAGES } = process.env;
+  if (GITHUB_REF_TYPE === 'tag' && GITHUB_REF_NAME?.includes('.only.')) {
+    const names = GITHUB_REF_NAME.slice(GITHUB_REF_NAME.indexOf('.only.') + '.only.'.length);
+    return ['--only', names.replaceAll('.', ',')];
+  }
+  return ['--only', PACKAGES ?? ''];
+}
+
+function selectedPackages(registry: Registry, argv: string[]): string[] {
+  const staged = argv.includes('--stage') || argv.includes('--from-stage');
+  const publicNames = publishOrder({ registry, names: [...registry.keys()] }).filter(
+    (name) => registry.get(name)!.pkg.private !== true,
+  );
+  const only = parseOnly(staged ? workflowSelection() : argv, new Set(publicNames));
+  return only ? publicNames.filter((name) => only.has(name)) : publicNames;
+}
+
+/** Execute the selected release or read-only plan and retain its step summary.
+ * @throws Registry, package validation or publication failures after recording a stopped result.
+ * @complexity O(p + e) package planning plus one pack/publication per pending package.
+ * Registry versions are re-read on every attempt, including retries that reuse the checked archives. */
 export async function main(): Promise<void> {
   const argv = process.argv.slice(2);
   const planOnly = argv.includes('--plan');
@@ -231,11 +510,7 @@ export async function main(): Promise<void> {
   // Check the full public release set, including already-published and optional peer declarations.
   assertCompatiblePeerRanges({ packages: [...registry.values()].map(entry => entry.pkg) });
   assertDistributionPeersCurrent({ packages: [...registry.values()].map(entry => entry.pkg) });
-  const publicNames = publishOrder({ registry, names: [...registry.keys()] }).filter(
-    (name) => registry.get(name)!.pkg.private !== true,
-  );
-  const only = parseOnly(argv, new Set(publicNames));
-  const order = only ? publicNames.filter((name) => only.has(name)) : publicNames;
+  const order = selectedPackages(registry, argv);
 
   if (argv.includes('--dry-run')) {
     preflight({ registry, order });
@@ -252,12 +527,10 @@ export async function main(): Promise<void> {
       return;
     }
     if (blocked.length > 0) throw new Error(`Nothing was published; publish these by hand first, then run again:\n${blocked.join('\n')}`);
-    const tarballs = await preparePluginRelease({ repoRoot, registry, pending });
-    for (const name of pending) {
-      const tarball = tarballs.get(name)!;
-      execFileSync('npm', npmPublishArgs({ tarball, version: registry.get(name)!.pkg.version! }), { stdio: 'inherit' });
-      rows.push([`${name}@${registry.get(name)!.pkg.version}`, 'published']);
-    }
+    if (argv.includes('--stage')) return stageRelease(registry, pending, argv);
+    const options = argv.includes('--from-stage') ? { prepared: stageDirectory() } : {};
+    const tarballs = await preparePluginRelease({ repoRoot, registry, pending }, options);
+    await uploadLevels(registry, tarballs, rows);
   } catch (error) {
     rows.push(['Release', 'stopped before completion; see the step log']);
     throw error;
