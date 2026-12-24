@@ -32,6 +32,14 @@ describe('streaming redaction across text deltas', () => {
     assertEverySplit(input, exactSecrets === undefined ? {} : { exactSecrets });
   });
 
+  it.each([
+    'password={"correct horse"} next', 'password={ "abc123def456" } next',
+    'token=["abc123def456", "correct horse"]\nnext', 'password={\\"correct horse\\"}',
+  ])('matches batch at every split for a wrapped value: %s', input => {
+    assertEverySplit(input);
+    assertEverySplit(input, { lines: true });
+  });
+
   it.each(aggressiveVectors)('matches the aggressive policy at every split for %s', input => {
     assertEverySplit(input, { policy: 'aggressive' });
   });
