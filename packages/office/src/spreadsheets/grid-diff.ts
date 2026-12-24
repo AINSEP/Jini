@@ -55,9 +55,17 @@ function changedAxis(axis: SheetGridAxis['axis'], before: Record<number, object>
   });
 }
 
+/** The grid adds its own ids to a merged range. A patch carries only the cells the range covers. */
+function mergeRanges(tab: Tab) {
+  return new Map((tab.mergeData ?? []).map(({ startRow, startColumn, endRow, endColumn }) => {
+    const range = { startRow, startColumn, endRow, endColumn };
+    return [gridRangeKey(range), range];
+  }));
+}
+
 function changedMerges(before: Tab, after: Tab) {
-  const oldRanges = new Map((before.mergeData ?? []).map(range => [gridRangeKey(range), range]));
-  const newRanges = new Map((after.mergeData ?? []).map(range => [gridRangeKey(range), range]));
+  const oldRanges = mergeRanges(before);
+  const newRanges = mergeRanges(after);
   const add = [...newRanges].filter(([key]) => !oldRanges.has(key)).map(([, range]) => range);
   const remove = [...oldRanges].filter(([key]) => !newRanges.has(key)).map(([, range]) => range);
   return add.length || remove.length ? { add, remove } : undefined;

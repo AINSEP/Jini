@@ -354,6 +354,19 @@ describe('saving rows and columns changed in the grid', () => {
     expect(saved.charts).toMatchObject([{ sheet: 'Renamed', range: 'A2:B4' }]);
   });
 
+  it('saves a merge and an unmerge without the ids the grid adds to a range', async () => {
+    const { before } = await opened(column([1, 2, 3]));
+    const after = structuredClone(before);
+    const range = { startRow: 0, startColumn: 0, endRow: 1, endColumn: 1 };
+    after.sheets!['sheet-0']!.mergeData = [{ ...range, rangeType: 0, unitId: 'book', sheetId: 'sheet-0' }];
+    const merged = diffGrid(before, after, [])!;
+    expect(merged.tabs[0]!.merges).toEqual({ add: [range], remove: [] });
+    expect(sheetPatchSchema.safeParse(merged).success).toBe(true);
+    const unmerged = diffGrid(after, before, [])!;
+    expect(unmerged.tabs[0]!.merges).toEqual({ add: [], remove: [range] });
+    expect(sheetPatchSchema.safeParse(unmerged).success).toBe(true);
+  });
+
   it('saves a new tab with inserted rows', async () => {
     const { port, before } = await opened(column([1]));
     const after = structuredClone(before);
