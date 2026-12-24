@@ -1,3 +1,5 @@
+import { createHash, createHmac } from 'node:crypto';
+import { batchCheck } from './routes/browser-events.js';
 import { expect, it, vi } from 'vitest';
 import { browserObservabilityBatchBytes, browserObservabilityBatchSize, createBrowserObservabilityPort } from './browser.js';
 
@@ -67,4 +69,31 @@ it.each(['network', 'response'])('counts every event in a failed %s batch', asyn
   for (let value = 0; value < 3; value++) browser.metric({ name: 'local.measurement', value });
   await browser.flush();
   expect(browser.droppedCount()).toBe(3);
+});
+
+
+it('keeps telemetry labels and measurements while protecting generic operation attributes', async () => {
+  const send = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
+  const appName = 'telemetry';
+  const browser = createBrowserObservabilityPort({ path: '/telemetry' }, { fetch: send, appName });
+  const attributes = {
+    conversationId: 'session-fixture', completionText: 'private', 'order.price': 21, contactEmail: 'private',
+    'prompt.length': 8, input_tokens: 2, output_bytes: 3, text_length: 4,
+    category: 'save', 'server.address': 'collector.example', prose: 'arbitrary words',
+  };
+  const key = createHash('sha256').update(JSON.stringify(['jini.sqlite-trace.conversation.v1', appName])).digest();
+  const alias = `~${createHmac('sha256', key).update(attributes.conversationId).digest('base64url')}`;
+  const accepted = { conversationId: alias, 'prompt.length': 8, input_tokens: 2, output_bytes: 3, text_length: 4,
+    category: 'save', 'server.address': 'collector.example' };
+  browser.trackOperation({ name: 'save', attributes }).end({ outcome: 'ok', failed: false, attributes });
+  await browser.flush();
+  const wire = JSON.parse(String(send.mock.calls[0]?.[1]?.body));
+  expect(wire).toMatchObject([{ input: { attributes: accepted }, outcome: { attributes: accepted } }]);
+  expect(wire[0].input.attributes).toEqual(accepted);
+
+  wire[0].outcome.attributes = { ...attributes, rejected: { value: 'private' } };
+  const batch = batchCheck(Date.now, appName)(wire, 'events');
+  expect(batch).toMatchObject([{ outcome: { attributes: accepted } }]);
+  expect(JSON.stringify(batch)).not.toContain('private');
+  expect(JSON.stringify(batch)).not.toContain(attributes.conversationId);
 });

@@ -124,3 +124,20 @@ it.each(Object.entries(writesWithInvalidIds))('counts a rejected %s identifier a
   expect(onFailure).toHaveBeenCalledExactlyOnceWith({ error: expect.objectContaining({ code: 'sqlite_trace_invalid_identifier' }) });
   await store.close({});
 });
+
+it('drops private span attributes without rejecting the record or losing measurements', async () => {
+  using database = openTestTraceDatabase();
+  const store = createSqliteTraceStore({ tags, open: () => database.db, path: ':memory:' });
+  const attributes = { sessionId: 'session-fixture', rawPrompt: 'private', 'total.usd': 25,
+    'gen_ai.usage.output_tokens': 4, 'db.query_time_ms': 2, 'server.address': 'collector.example', label: 'many words' };
+  store.recordSpan({ spanId: 'span', traceId: 'trace', parentSpanId: null, kind: 'operation',
+    name: 'work', startedAt: 1, attributes });
+  await store.flush({});
+  const [row] = await database.db.query({ sql: 'SELECT attributes FROM spans' });
+  expect(JSON.parse(String(row?.attributes))).toEqual({
+    sessionId: expect.stringMatching(/^~[A-Za-z0-9_-]{43}$/),
+    'gen_ai.usage.output_tokens': 4, 'db.query_time_ms': 2, 'server.address': 'collector.example',
+  });
+  expect(store.droppedWrites({})).toBe(0);
+  await store.close({});
+});

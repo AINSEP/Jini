@@ -1,14 +1,16 @@
 import type { FinishedOperation, ObservabilityPort, OperationAttributes, OperationTrackingInput, OperationTrackingOutcome, ErrorReport, MetricInput, MetricOptions, RequestTrackingInput, RequestTrackingOutcome, RequestTrackingOptions, AgentRunTrackingInput, AgentRunTrackingOptions, AgentRunTrackingOutcome, DbQueryTrackingInput, DbQueryTrackingOutcome, OutboundCallTrackingInput, OutboundCallTrackingOutcome } from '@jini-ai/core/contracts/observability';
 import type { PagePaintSignal } from '@jini-ai/core/contracts/observability-module';
 import { redactSecrets } from '@jini-ai/core/redaction';
+import { browserAttributes } from './browser-attributes.js';
 import { browserErrorOf, type BrowserError } from './browser-error.js';
-import { errorType, redactLabel, redactOperationAttributes } from './otel.js';
+import { errorType, redactLabel } from './otel.js';
 
 import { browserObservabilityBatchBytes, browserObservabilityBatchSize } from '@jini-ai/core/contracts/observability';
 
 export { browserObservabilityBatchBytes, browserObservabilityBatchSize };
 const queueCapacity = browserObservabilityBatchSize * 4;
-type QueuedEvent = { json: string; bytes: number };
+type Payload = { json: string; bytes: number };
+type QueuedEvent = { payload?: Payload; ready?: Promise<void> };
 
 /** The part of the page the port watches, so queued events leave before the page goes away. */
 export interface BrowserPage {
@@ -37,16 +39,17 @@ function takeBatch(queue: QueuedEvent[], maxBytes: number = browserObservability
   let count = 0;
   let bytes = 2;
   for (const event of queue) {
-    const next = bytes + event.bytes + (count === 0 ? 0 : 1);
+    if (event.payload === undefined) break;
+    const next = bytes + event.payload.bytes + (count === 0 ? 0 : 1);
     // Leave events that fit on their own in the queue for the next batch.
     if (count === browserObservabilityBatchSize || next > maxBytes) break;
     count++;
     bytes = next;
   }
-  return count === 0 ? undefined : { body: '[' + queue.splice(0, count).map(event => event.json).join(',') + ']', count };
+  return count === 0 ? undefined : { body: '[' + queue.splice(0, count).map(event => event.payload!.json).join(',') + ']', count };
 }
 
-function createBrowserDelivery(path: string, send: typeof fetch) {
+function createBrowserDelivery(path: string, send: typeof fetch, ready: (event: BrowserObservabilityEvent) => Promise<void> | undefined) {
   const queue: QueuedEvent[] = [];
   const encoder = new TextEncoder();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -73,7 +76,7 @@ function createBrowserDelivery(path: string, send: typeof fetch) {
     timer = undefined;
     // Avoid an empty HTTP request after a concurrent flush drained the queue.
     const batch = takeBatch(queue);
-    if (batch === undefined) return Promise.resolve();
+    if (batch === undefined) return queue[0]?.ready?.then(flush) ?? Promise.resolve();
     inFlight = Promise.resolve().then(() => post(batch)).finally(() => { inFlight = undefined; schedule(); });
     return inFlight.then(flush);
   }
@@ -89,15 +92,34 @@ function createBrowserDelivery(path: string, send: typeof fetch) {
     }
     schedule();
   }
-  function enqueue(event: BrowserObservabilityEvent): boolean {
+  function serialize(event: BrowserObservabilityEvent): Payload {
     const json = JSON.stringify(event);
+    return { json, bytes: encoder.encode(json).byteLength };
+  }
+  function fits(payload: Payload): boolean {
     // Bound retained bytes as well as event count. Never split partially redacted events.
-    const bytes = encoder.encode(json).byteLength;
-    if (bytes + 2 > browserObservabilityBatchBytes) { dropped++; return false; }
+    return payload.bytes + 2 <= browserObservabilityBatchBytes;
+  }
+  function finish(item: QueuedEvent, event: BrowserObservabilityEvent): void {
+    const index = queue.indexOf(item);
+    if (index === -1) return;
+    const payload = serialize(event);
+    if (fits(payload)) item.payload = payload;
+    else { queue.splice(index, 1); dropped++; }
+    schedule();
+  }
+  function enqueue(event: BrowserObservabilityEvent): boolean {
+    const wait = ready(event);
+    const item: QueuedEvent = {};
+    if (wait === undefined) {
+      const payload = serialize(event);
+      if (!fits(payload)) { dropped++; return false; }
+      item.payload = payload;
+    } else item.ready = wait.then(() => finish(item, event));
     // Drop the oldest, not the newest event when capacity is exhausted, preserving queued events in order:
     // the newest ones describe what is happening now.
     if (queue.length >= queueCapacity) { queue.shift(); dropped++; }
-    queue.push({ json, bytes });
+    queue.push(item);
     schedule();
     return true;
   }
@@ -132,7 +154,9 @@ function browserOutboundOrigin(url: string): string {
   catch { return 'unknown'; /* Malformed input must never cross the wire as raw text. */ }
 }
 
-function browserError({ error, context }: ErrorReport, secrets: readonly string[]): BrowserObservabilityEvent {
+function browserError({ error, context }: ErrorReport, secrets: readonly string[],
+  admit: ReturnType<typeof browserAttributes>['admit'],
+): BrowserObservabilityEvent {
   const exactSecrets = [...secrets, ...(context.exactSecrets ?? [])];
   // An ID the page already showed. The server checks it.
   const { incidentId } = context;
@@ -141,7 +165,7 @@ function browserError({ error, context }: ErrorReport, secrets: readonly string[
     error: browserErrorOf({ error, exactSecrets }),
     context: {
       operation: safeLabel(context.operation, exactSecrets),
-      attributes: redactOperationAttributes({ attributes: context.attributes ?? {} }, { exactSecrets }),
+      attributes: admit(context.attributes, exactSecrets),
       ...(context.level ? { level: context.level } : {}),
       ...(incidentId ? { incidentId: incidentId.slice(0, 64) } : {}),
     },
@@ -179,13 +203,14 @@ function agentEvent({ runId, options, status, usage, timing, label, failure }: {
  * the page is hidden; `dispose` stops watching for that. */
 export function createBrowserObservabilityPort(
   { path }: { path: string },
-  { fetch: send = globalThis.fetch.bind(globalThis), exactSecrets = [], page = globalThis as BrowserPage }:
-    { fetch?: typeof fetch; exactSecrets?: readonly string[]; page?: BrowserPage } = {},
+  { fetch: send = globalThis.fetch.bind(globalThis), exactSecrets = [], page = globalThis as BrowserPage, appName = globalThis.location?.origin ?? 'browser' }:
+    { fetch?: typeof fetch; exactSecrets?: readonly string[]; page?: BrowserPage; appName?: string } = {},
 ): ObservabilityPort & { flush(): Promise<void>; droppedCount(): number; dispose(): void; record(signal: PagePaintSignal): void } {
-  const { enqueue, flush, sendBeforeHidden, droppedCount } = createBrowserDelivery(path, send);
+  const admission = browserAttributes(appName);
+  const { enqueue, flush, sendBeforeHidden, droppedCount } = createBrowserDelivery(path, send, admission.ready);
   const dispose = watchPageHide(page, sendBeforeHidden);
   const label = (text: string) => safeLabel(text, exactSecrets);
-  const attrs = (attributes: OperationAttributes = {}) => redactOperationAttributes({ attributes }, { exactSecrets });
+  const attrs = (attributes: OperationAttributes = {}) => admission.admit(attributes, exactSecrets);
   // Lifecycle outcomes need a safe error class for grouping. Detailed incidents use reportError.
   const errorOutcome = (error: unknown) => error === undefined ? {} : { error: label(errorType({ error })) };
   const run = <T>(work: () => T) => work();
@@ -253,7 +278,7 @@ export function createBrowserObservabilityPort(
   return {
     flush, droppedCount, dispose, supportsMetric: true, recordFinished, record: signal => { enqueue(paintEvent(signal, label)); },
     trackOperation, trackRequest, trackDbQuery, trackOutboundCall, trackAgentRun,
-    reportError: report => enqueue(browserError(report, exactSecrets)),
+    reportError: report => enqueue(browserError(report, exactSecrets, admission.admit)),
     metric: ({ name, value }, { kind, unit, attributes }: MetricOptions = {}) => {
       enqueue({ type: 'metric', input: { name: label(name), value }, options: { ...(kind ? { kind } : {}), ...(unit ? { unit: label(unit) } : {}), attributes: attrs(attributes) } });
     },

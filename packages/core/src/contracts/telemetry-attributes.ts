@@ -1,0 +1,98 @@
+import type { OperationAttributes } from './observability.js';
+
+const PRIVATE_WORDS: ReadonlySet<string> = new Set([
+  'prompt', 'prompts', 'completion', 'completions', 'content', 'message', 'messages', 'text',
+  'body', 'input', 'output', 'query', 'email', 'emails', 'phone', 'phones', 'telephone', 'mobile', 'address',
+  'addresses', 'street', 'contact', 'password', 'secret', 'credential', 'credentials',
+  'cost', 'costs', 'price', 'prices', 'usd', 'currency', 'dollars', 'cents',
+]);
+const CONTENT_MEASUREMENTS: ReadonlySet<string> = new Set(['tokens', 'bytes', 'chars', 'length', 'count', 'ms']);
+const CONTENT_WORDS: ReadonlySet<string> = new Set([
+  'prompt', 'prompts', 'completion', 'completions', 'content', 'message', 'messages', 'text',
+  'body', 'input', 'output', 'query',
+]);
+const KEY = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
+const ALIAS = /^~[A-Za-z0-9_-]{43}$/;
+const NOT_A_LABEL = /[\s@\p{Cc}\p{Cf}]/u;
+const REPORTED = Symbol.for('jini.observability.droppedAttributeNames');
+
+function wordsOf(name: string): string[] {
+  return name.replace(/([A-Z])([A-Z][a-z])/g, '$1_$2').replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .toLowerCase().split(/[_.-]+/);
+}
+
+function isConversation(words: readonly string[]): boolean {
+  const id = words.at(-1);
+  if (id !== 'id' && id !== 'identifier') return false;
+  return words.some(word => word === 'conversation' || word === 'session' || word === 'chat' || word === 'thread');
+}
+
+function privateName(name: string, words: readonly string[], value: unknown): boolean {
+  // This is the hostname of an outbound connection, used to identify the service on timing rows.
+  if (name === 'server.address') return false;
+  const measurement = typeof value === 'number' && CONTENT_MEASUREMENTS.has(words.at(-1) ?? '');
+  return words.some(word => PRIVATE_WORDS.has(word) && !(measurement && CONTENT_WORDS.has(word)));
+}
+
+function labelLimit(name: string): number {
+  // These opaque engine IDs join budget and agent records across their independently bounded writers.
+  if (name === 'agent.run.id' || name === 'budget.run_id') return 4_096;
+  return 128;
+}
+
+function reportDrop(name: string): void {
+  const runtime = globalThis as typeof globalThis & { [REPORTED]?: Set<string> };
+  // All ports in one runtime share the diagnostic, including ports from separate copies of core.
+  const names = runtime[REPORTED] ??= new Set<string>();
+  if (names.has(name)) return;
+  names.add(name);
+  try { console.warn('Observability dropped an attribute:', name); } catch { /* Diagnostics are best effort. */ }
+}
+
+/** The stable app scope input for the existing conversation alias, in browsers and on the server. */
+export function telemetryAliasScope(app: string): string {
+  return JSON.stringify(['jini.sqlite-trace.conversation.v1', app]);
+}
+
+/** Whether the value is in the namespace reserved for conversation aliases. */
+export function isTelemetryAlias(value: string): boolean {
+  return ALIAS.test(value);
+}
+
+type Alias = string | Promise<string | undefined>;
+
+interface AttributeAdmission<T extends Alias> {
+  alias: (raw: string) => T | undefined;
+  mask: (text: string) => string;
+  maskName?: (name: string) => string;
+}
+
+function valueOf<T extends Alias>(name: string, value: unknown, options: AttributeAdmission<T>): string | number | T | undefined {
+  const words = wordsOf(name);
+  if (isConversation(words)) {
+    if (typeof value !== 'string' && typeof value !== 'number') return undefined;
+    const id = String(value);
+    return id.length > 0 && id.length <= 4_096 ? options.alias(id) : undefined;
+  }
+  if (privateName(name, words, value)) return undefined;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : undefined;
+  if (typeof value !== 'string' || value.length > labelLimit(name) || NOT_A_LABEL.test(value)) return undefined;
+  return options.mask(value);
+}
+
+/** The same attribute admission rules apply before browser delivery, server acceptance and saving.
+ * Names and values are screened separately so one refused attribute never costs the record. */
+export function admitTelemetryAttributes<T extends Alias>(
+  attributes: Readonly<Record<string, unknown>>,
+  options: AttributeAdmission<T>,
+): Record<string, OperationAttributes[string] | T> {
+  const result: Record<string, OperationAttributes[string] | T> = Object.create(null);
+  const maskName = options.maskName ?? options.mask;
+  for (const [name, value] of Object.entries(attributes)) {
+    const named = KEY.test(name) && maskName(name) === name;
+    const admitted = named ? valueOf(name, value, options) : undefined;
+    if (admitted === undefined) reportDrop(named ? name : '[invalid name]');
+    else result[name] = admitted;
+  }
+  return result;
+}

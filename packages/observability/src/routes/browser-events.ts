@@ -1,7 +1,8 @@
 /** @file What a page may send, and the check that accepts it. Text is redacted as it is accepted and
  * fields not named here are dropped, including any `origin`: the server says where a report is from. */
+import { createHash, createHmac } from 'node:crypto';
 import {
-  browserObservabilityBatchSize, type AgentRunStatus, type OperationAttributes,
+  admitTelemetryAttributes, isTelemetryAlias, telemetryAliasScope, browserObservabilityBatchSize, type AgentRunStatus, type OperationAttributes,
 } from '@jini-ai/core/contracts/observability';
 import type { PagePaintSignal } from '@jini-ai/core/contracts/observability-module';
 import { isIncidentId, UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
@@ -48,16 +49,15 @@ function matching(pattern: RegExp, what: string): Check<string> {
   return (value, at) => (typeof value === 'string' && pattern.test(value) ? value : refuse(at, what));
 }
 
-const attributes: Check<OperationAttributes> = (value, at) => {
-  if (value === undefined) return {};
-  const attributeKey = matching(/^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$/, 'named with letters, digits, dots and dashes');
-  const entries = Object.entries(plainObject(value, at)).map(([key, entry]) => {
-    const name = attributeKey(key, `${at}.${key.slice(0, 64)}`);
-    return [name, typeof entry === 'number' ? finite(entry, `${at}.${name}`) : label(entry, `${at}.${name}`)] as const;
-  });
-  // A key that is itself a secret cannot be masked in place, so its entry is dropped.
-  return Object.fromEntries(entries.filter(([key]) => redact(key) === key));
-};
+function checkedAttributes(app: string): Check<OperationAttributes> {
+  let key: Buffer | undefined;
+  const alias = (raw: string): string => {
+    if (isTelemetryAlias(raw)) return raw;
+    key ??= createHash('sha256').update(telemetryAliasScope(app)).digest();
+    return `~${createHmac('sha256', key).update(raw).digest('base64url')}`;
+  };
+  return (value, at) => value === undefined ? {} : admitTelemetryAttributes(plainObject(value, at), { alias, mask: redact });
+}
 
 /** A page's clock can be wrong. A start more than a day from the server's time is replaced by it, so
  * one bad clock cannot hide a row from time filters or make it outlive retention. */
@@ -125,7 +125,7 @@ const incidentId: Check<string | undefined> = value => (isIncidentId(value) && v
 
 type EventShape = Check<BrowserEvent>;
 
-function eventShapes(now: () => number): Record<BrowserEvent['type'], EventShape> {
+function eventShapes(now: () => number, attributes: Check<OperationAttributes>): Record<BrowserEvent['type'], EventShape> {
   const type: Check<string> = value => value as string;
   const timed = timing(now);
   const maybeTiming = optional(timed);
@@ -167,8 +167,8 @@ function eventShapes(now: () => number): Record<BrowserEvent['type'], EventShape
 
 /** @returns The batch without the events of a kind this server does not know, or throws before any
  * of it is recorded. */
-export function batchCheck(now: () => number): Check<readonly BrowserEvent[]> {
-  const shapes = eventShapes(now);
+export function batchCheck(now: () => number, app = 'browser'): Check<readonly BrowserEvent[]> {
+  const shapes = eventShapes(now, checkedAttributes(app));
   return (value, at) => {
     if (!Array.isArray(value) || value.length > browserObservabilityBatchSize) {
       return refuse(at, `a list of at most ${browserObservabilityBatchSize} events`);

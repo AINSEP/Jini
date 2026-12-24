@@ -1,6 +1,6 @@
 import { createHash, createHmac } from 'node:crypto';
 import type { AiTraceEvent, AiTraceRunStarted } from '@jini-ai/core/contracts/ai-trace';
-import type { OperationAttributes } from '@jini-ai/core/contracts/observability';
+import { admitTelemetryAttributes, isTelemetryAlias, telemetryAliasScope, type OperationAttributes } from '@jini-ai/core/contracts/observability';
 import type { ObservabilitySignal } from '@jini-ai/core/contracts/observability-module';
 import type { ResourceSampleRecord, SqliteTraceTags, SpanEnd, SpanStart, TraceErrorRecord } from './contract.js';
 import { isIdentityAttribute, isTracePseudonym, mask } from './redaction.js';
@@ -22,7 +22,7 @@ const CONVERSATION_FIELDS: ReadonlySet<string> = new Set([
 
 /** The app and field scope stay stable across releases and changes to the redaction configuration. */
 function conversationAlias(app: string) {
-  const key = createHash('sha256').update(JSON.stringify(['jini.sqlite-trace.conversation.v1', app])).digest();
+  const key = createHash('sha256').update(telemetryAliasScope(app)).digest();
   return (value: string) => `~${createHmac('sha256', key).update(value).digest('base64url')}`;
 }
 
@@ -96,22 +96,25 @@ function aiEvent(event: AiTraceEvent, protect: ProtectId): AiTraceEvent {
   }
 }
 
-function attributes(input: OperationAttributes | undefined, protect: ProtectId): OperationAttributes | undefined {
+type AttributePolicy = { alias: (value: string) => string; maskName: (name: string) => string };
+
+function attributes(input: OperationAttributes | undefined, protect: ProtectId, policy: AttributePolicy): OperationAttributes | undefined {
   if (input === undefined) return undefined;
-  // Preserve general span attributes. Only well-known identity fields participate in joins.
-  return Object.fromEntries(Object.entries(input).map(([name, value]) => [
-    name, isIdentityAttribute(name) && (typeof value === 'string' || CONVERSATION_FIELDS.has(name))
-      ? protect(name, String(value)) : value,
+  const admitted = admitTelemetryAttributes(input, { ...policy, mask: text => text });
+  // Only well-known identity fields participate in non-conversation joins.
+  return Object.fromEntries(Object.entries(admitted).map(([name, value]) => [
+    name, isIdentityAttribute(name) && typeof value === 'string' && !isTracePseudonym(value)
+      ? protect(name, value) : value,
   ]));
 }
 
-function traceError(input: TraceErrorRecord, protect: ProtectId): TraceErrorRecord {
+function traceError(input: TraceErrorRecord, protect: ProtectId, policy: AttributePolicy): TraceErrorRecord {
   return {
     ...input,
     errorId: protect('errorId', input.errorId),
     traceId: optionalId(protect, 'traceId', input.traceId),
     spanId: optionalId(protect, 'spanId', input.spanId),
-    attributes: attributes(input.attributes, protect),
+    attributes: attributes(input.attributes, protect, policy),
     details: details(input.details, protect),
   };
 }
@@ -150,6 +153,10 @@ function signalIds(input: ObservabilitySignal, protect: ProtectId): Observabilit
 
 export function createTraceIdentifiers(settings: { tags: SqliteTraceTags; secrets: readonly string[] }) {
   const protect = protectId(settings);
+  const conversation = conversationAlias(settings.tags.app);
+  // Browser events may already carry a protected alias. Re-keying it would break their joins.
+  const alias = (value: string) => isTelemetryAlias(value) ? value : conversation(value);
+  const policy = { alias, maskName: (text: string) => mask({ text, secrets: settings.secrets }) };
   return {
     event: (event: AiTraceEvent) => aiEvent(event, protect),
     turn: <T extends { traceId: string; turnId: string }>(input: T) => traceTurn(input, protect),
@@ -160,13 +167,16 @@ export function createTraceIdentifiers(settings: { tags: SqliteTraceTags; secret
       spanId: protect('spanId', input.spanId),
       traceId: optionalId(protect, 'traceId', input.traceId),
       parentSpanId: optionalId(protect, 'parentSpanId', input.parentSpanId),
-      attributes: attributes(input.attributes, protect),
+      attributes: attributes(input.attributes, protect, policy),
     }),
     spanEnd: (input: SpanEnd): SpanEnd => ({
-      ...input, spanId: protect('spanId', input.spanId), attributes: attributes(input.attributes, protect),
+      ...input, spanId: protect('spanId', input.spanId), attributes: attributes(input.attributes, protect, policy),
     }),
     spanRef: (input: { readonly spanId: string }) => ({ spanId: protect('spanId', input.spanId) }),
-    error: (input: TraceErrorRecord): TraceErrorRecord => traceError(input,
-      input.exactSecrets?.length ? protectId(settings, input.exactSecrets) : protect),
+    error: (input: TraceErrorRecord): TraceErrorRecord => {
+      if (input.exactSecrets === undefined || input.exactSecrets.length === 0) return traceError(input, protect, policy);
+      const secrets = [...settings.secrets, ...input.exactSecrets];
+      return traceError(input, protectId(settings, input.exactSecrets), { alias, maskName: text => mask({ text, secrets }) });
+    },
   };
 }

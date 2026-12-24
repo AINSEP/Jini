@@ -17,15 +17,16 @@ export interface BrowserIngestOptions {
   readonly signals?: ObservabilitySignalSink | undefined;
   /** Saved as the origin of every error sent here, whatever the page says. @default 'page' */
   readonly errorOrigin?: ErrorOrigin | undefined;
+  /** Matches the browser port's alias scope when explicitly configured. Otherwise the ingress origin is used. */
+  readonly appName?: string | undefined;
   readonly now?: (() => number) | undefined;
 }
 
 export function browserIngestRoute(options: BrowserIngestOptions): RouteDefinition {
   const { observability, signals, errorOrigin = 'page', now = Date.now } = options;
-  const check = batchCheck(now);
-  const accept = (body: unknown) => {
+  const accept = (body: unknown, appName: string) => {
     try {
-      return check(body, 'events');
+      return batchCheck(now, appName)(body, 'events');
     } catch (error) {
       if (!(error instanceof InvalidValue)) throw error;
       // Refuse a malformed batch before recording any of its events.
@@ -36,7 +37,7 @@ export function browserIngestRoute(options: BrowserIngestOptions): RouteDefiniti
     id: 'browser_measurements', path: '/browser', method: 'POST', access: 'ingest',
     answer: async request => {
       const body = await jsonBody({ request, maxBytes: browserObservabilityBatchBytes });
-      const events = accept(body);
+      const events = accept(body, options.appName ?? new URL(request.url).origin);
       // An accepted body is a list, and what it has beyond `events` are kinds nobody here can record.
       const skipped = (body as readonly unknown[]).length - events.length;
       if (skipped > 0) signals?.countLost?.({ count: skipped });
