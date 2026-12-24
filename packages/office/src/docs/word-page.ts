@@ -56,7 +56,7 @@ async function appendRegion(input: {
   container.setAttribute('data-page-region', region);
   // The editor's region holds inline content only, so lines are separated by breaks rather than wrapped in
   // paragraphs. A line ends with its paragraph or at a break inside it.
-  const lines = Array.from(source.querySelectorAll('p, w\\:p'), paragraph => Array.from(
+  const lines = Array.from(source.querySelectorAll('p, w\\:p'), (paragraph: Element) => Array.from(
     paragraph.querySelectorAll('t, w\\:t, br, w\\:br'),
     part => /br$/iu.test(part.tagName) ? '\n' : part.textContent ?? '',
   ).join('')).join('\n').split('\n');
