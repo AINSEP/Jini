@@ -15,7 +15,7 @@ import {
  type AgentRunStatus, type AgentRunTrackingOutcome, type FinishedOperation, type ObservabilityPort, type TraceIds,
 } from '@jini-ai/core/contracts/observability';
 import { reportedErrorType } from '@jini-ai/core/errors/group';
-import { redactThrownText } from '@jini-ai/core/redaction';
+import { exportSafeHost, exportSafeRoute, redactThrownText } from '@jini-ai/core/redaction';
 import { exportAttributes, exportId, exportName, exportOperationName, type AllowedAiFields } from '../export-attributes.js';
 
 
@@ -66,7 +66,7 @@ export function outboundTargetAttributes({ url }: { url: string }, _optional: Re
  let parsed: URL;
  try { parsed = new URL(url); } catch { return { 'server.address': 'invalid-url' }; }
  return {
-  'url.scheme': parsed.protocol.replace(/:$/, ''), 'server.address': parsed.hostname,
+  'url.scheme': parsed.protocol.replace(/:$/, ''), 'server.address': exportSafeHost(parsed.hostname) ?? 'unknown',
   ...(parsed.port ? { 'server.port': Number(parsed.port) } : {}),
  };
 }
@@ -159,17 +159,22 @@ function sampledParent({ traceparent }: { traceparent: string | undefined }): { 
  return ids ? { traceparent: `00-${ids.traceId}-${ids.spanId}-01` } : {};
 }
 
+function requestMethod(value: string): string {
+ return /^[A-Z]{1,16}$/.test(value) ? value : 'HTTP';
+}
+
 function trackRequest({ ctx, input, requestId, traceparent }: { ctx: OtelCtx; input: RequestInput; requestId?: string; traceparent?: string }): ReturnType<ObservabilityPort['trackRequest']> {
  // The id the response echoes is recorded on the span, so a reported id finds its trace.
  const sentId = exportId(requestId);
- const span = start({ ctx, name: input.method, kind: 'server', attributes: {
-  'http.method': input.method, 'http.target': 'unmatched', ...(sentId ? { 'http.request.id': sentId } : {}),
+ const method = requestMethod(input.method);
+ const span = start({ ctx, name: method, kind: 'server', attributes: {
+  'http.method': method, 'http.target': 'unmatched', ...(sentId ? { 'http.request.id': sentId } : {}),
  } }, sampledParent({ traceparent }));
  return { ...(requestId ? { requestId } : {}), run: runIn({ ctx, span }), end: once((outcome: RequestEnd) => {
   // Routing finishes after startSpan, so open with a provisional name and assign the final
   // pattern at end. The consumer port needs no separate rename operation to express that timing.
-  const route = withoutQueryOrFragment(outcome.routePattern).slice(0, 1024) || 'unmatched';
-  span.updateName({ name: `${input.method} ${route}` });
+  const route = exportSafeRoute(withoutQueryOrFragment(outcome.routePattern)) ?? 'unmatched';
+  span.updateName({ name: `${method} ${route}` });
   span.setAttribute({ name: 'http.route', value: route });
   span.setAttribute({ name: 'http.target', value: route });
   span.setAttribute({ name: 'http.status_code', value: outcome.statusCode });
@@ -191,7 +196,8 @@ function trackDbQuery({ ctx, system }: { ctx: OtelCtx; system: string }): Return
 
 function trackOutboundCall({ ctx, method, url }: { ctx: OtelCtx; method: string; url: string }): ReturnType<ObservabilityPort['trackOutboundCall']> {
  const target = outboundTargetAttributes({ url });
- const span = start({ ctx, name: `${method} ${target['server.address']}`, kind: 'client', attributes: { 'http.request.method': method, ...target } });
+ const safeMethod = requestMethod(method);
+ const span = start({ ctx, name: `${safeMethod} ${target['server.address']}`, kind: 'client', attributes: { 'http.request.method': safeMethod, ...target } });
  return { run: runIn({ ctx, span }), end: once(({ statusCode, error }) => {
   const attributes = statusCode !== undefined ? { 'http.response.status_code': statusCode } : {};
   // Client-span semantics: a 4xx is this caller's failure, unlike a server span's 4xx.
