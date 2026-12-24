@@ -273,14 +273,25 @@ test('a held key stays one press on an end button while its save waits', async (
   assert.equal(updates().length, 1);
 });
 
+// jsdom has no layout; this gives the hour cells the height that makes the columns a time scale.
+function withHourHeights(window, height = 48) {
+  window.Element.prototype.getBoundingClientRect = function () {
+    return { top: 0, height: this.hasAttribute('data-hour') ? height : 0 };
+  };
+}
+
 test('the new end is drawn with its times while resizing, and cleared however the drag ends', async (t) => {
-  const { find, root, window, fire } = await mount(t);
+  const { find, root, window } = await mount(t);
+  withHourHeights(window);
+  // A drag at one height in the columns, so the end moves by whole days.
+  const fire = (target, type) => target.dispatchEvent(new window.MouseEvent(type, { bubbles: true, cancelable: true, clientY: 480 }));
   const boxes = () => [...root.querySelectorAll('.jini-calendar__draft')];
-  const over = (day) => fire(find(`[data-day="${day}"]`), 'dragover');
+  const column = (day) => find(`[data-day="${day}"] .jini-calendar__timed`);
+  const over = (day) => fire(column(day), 'dragover');
   const endings = [
     () => fire(find('[data-resize]'), 'dragend'),
     () => find('[data-resize]').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
-    () => fire(find('[data-day="2026-03-04"]'), 'drop'),
+    () => fire(column('2026-03-04'), 'drop'),
   ];
   for (const end of endings) {
     fire(find('[data-resize]'), 'dragstart');
