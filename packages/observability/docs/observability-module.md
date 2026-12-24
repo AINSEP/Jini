@@ -367,7 +367,8 @@ server's own.
 An error goes with its type, code, message and stack. Message and stack pass through `redactErrorText`,
 the function the store saves them with, which hides keys, email addresses, phone numbers and home folder
 paths. An error's name inside a stack or a cause follows the rule for the type: it is written only when it
-looks like a name from code, and `Error` otherwise. Everything else is names and numbers. That is true of everything that sends, not only of
+looks like a name from code, and `Error` otherwise. A stack that does not open with such a name and the
+error's current message keeps only its last run of frames, under `Error`. Everything else is names and numbers. That is true of everything that sends, not only of
 `ObservabilityExporter`:
 
 1. **The module's exporter** is handed records built from closed field lists, never the error itself. An

@@ -2,7 +2,9 @@
 import { runInNewContext } from 'node:vm';
 import { expect, it, vi } from 'vitest';
 import type { ErrorReport, ObservabilityPort } from '@jini-ai/core/contracts/observability';
+import { redactThrownText } from '@jini-ai/core/redaction';
 import { createBrowserObservabilityPort } from '../../browser.js';
+import { rebuiltError } from '../../browser-error.js';
 import { batchCheck } from '../browser-events.js';
 import { deliverBatch } from '../browser-deliver.js';
 
@@ -69,4 +71,10 @@ it('cuts grouped errors at the total limit', () => {
   const [event] = batchCheck(() => 0)([{ type: 'error', error: { message: 'many', errors }, context: { operation: 'save' } }], 'events');
   expect(event).toMatchObject({ error: { causesCut: true } });
   expect(event?.type === 'error' && event.error.errors).toHaveLength(8);
+});
+
+it('keeps no text from a sent stack that opens with more than the name and message', () => {
+  const stack = 'Letter: ordinary words from a page: Delivery failed\n    at send (https://app.invalid/a.js:1:2)';
+  const kept = redactThrownText({ error: rebuiltError({ name: 'Letter', message: 'Delivery failed', stack }) });
+  expect(kept.stack).toBe('Error: Delivery failed\n    at send (https://app.invalid/a.js:1:2)');
 });

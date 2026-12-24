@@ -126,7 +126,7 @@ describe('an error name that is not a safe name', () => {
     expect(redactThrownText({ error }).stack).toMatch(/^Error: fetch failed\n\s+at /);
     expect(redactThrownText({ error }).stack).toContain('Caused by: Error: no address answered');
     expect(thrownMessages({ error })).toContain('Member 1: Error');
-    expect(redactThrownText({ error: relayed }).stack).toBe('Error: an older message\n    at send (/app/send.ts:7:3)');
+    expect(redactThrownText({ error: relayed }).stack).toBe('Error\n    at send (/app/send.ts:7:3)');
   });
 
   it('is written as Error when the message is empty, inside the name, or not after a colon', () => {

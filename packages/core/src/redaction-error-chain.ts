@@ -55,36 +55,76 @@ function label(error: unknown): string {
   return `${exportSafeName(textAt(error, 'name')) ?? 'Error'}${code === undefined ? '' : ` [${code}]`}`;
 }
 
-// A line that is a stack frame, as V8 or as Firefox and Safari write one.
-const FRAME_LINE = /^(?:\s+at |\S*@\S*:\d+:\d+$)/;
-// What may follow the name a stack opens with.
-const AFTER_NAME = /^(?:$|\n|: | \[)/;
-// What a stack holds between a name and its message: ` [CODE]`, then `: `.
-const NAME_TAIL = /(?: \[[A-Za-z0-9_.:-]{1,64}\])?(?:: )?$/;
+// A stack frame with its location, as V8 writes one and as Firefox and Safari do.
+const V8_FRAME = /^\s+at (?:.*\((?:.*:\d+:\d+|.*:0x[0-9a-f]+|<anonymous>|native|index \d+)\)|.*:\d+:\d+|.*:0x[0-9a-f]+)$/;
+const GECKO_FRAME = /^(?:(?:global code|module code|eval code|\S*)@(?:\S.*:\d+:\d+|\[native code\])|\[native code\])$/;
+// How a frame starts, for one that a length limit cut.
+const FRAME_START = /^(?:\s+at |\S*@)/;
+// The start of a frame line under a V8 header.
+const V8_START = /^\s+at /;
+// What may stand ahead of the message: a name, then at most a ` [CODE]`.
+const HEADER = /^(\S+)(?: \[(\S+)\])?$/;
+const MAX_FRAME = 4_096;
 
-/** The words a stack opens with, up to where the error's name ends; `''` when it opens with none. */
-function openingWords(stack: string, error: unknown): string {
-  const name = textAt(error, 'name');
-  if (name !== null && stack.startsWith(name) && AFTER_NAME.test(stack.slice(name.length))) return name;
-  const message = textAt(error, 'message');
-  // The message counts only after `: `, so one that also occurs inside a name cannot cut it short.
-  const colonBefore = message === null ? -1 : stack.indexOf(`: ${message}`);
-  if (colonBefore !== -1) return stack.slice(0, colonBefore + 2);
-  // A stack written before the name or message changed, or written by hand.
-  const [line = ''] = stack.split('\n', 1);
-  const colon = line.indexOf(': ');
-  return FRAME_LINE.test(line) ? '' : line.slice(0, colon === -1 ? line.length : colon);
+function isFrame(line: string): boolean {
+  return line.length <= MAX_FRAME && (V8_FRAME.test(line) || GECKO_FRAME.test(line));
 }
 
-/** A thrown value's own stack, or `null`. Where it opens with anything but a safe name, `Error` is
- * written there instead. Masks nothing else. */
+/** Full frames only, of which a length limit may have cut the last. */
+function allFrames(lines: string[]): boolean {
+  return lines.every((line, index) => isFrame(line) || (index > 0 && index === lines.length - 1 && FRAME_START.test(line)));
+}
+
+function isSafeHeader(header: string): boolean {
+  const [, name, code] = HEADER.exec(header) ?? [];
+  return exportSafeName(name) !== undefined && (code === undefined || exportSafeName(code) !== undefined);
+}
+
+/** A safe name on its own line with only frames under it: nothing else says where a name ends. */
+function isNameThenFrames(stack: string): boolean {
+  const [header = '', ...frames] = stack.trimEnd().split('\n');
+  return isSafeHeader(header) && allFrames(frames);
+}
+
+/** Whether the stack opens as V8 writes it: a safe name, then the current message, then the frames.
+ * The name may be an earlier one, as where a constructor sets it after the stack was taken. */
+function opensAsWritten(stack: string, message: string | null): boolean {
+  if (message === null) return isNameThenFrames(stack);
+  const colon = stack.indexOf(`: ${message}`);
+  if (colon === -1 || !isSafeHeader(stack.slice(0, colon))) return false;
+  const after = stack.slice(colon + 2 + message.length);
+  if (after !== '' && !after.startsWith('\n') && !message.endsWith('\n')) return false;
+  const [next = ''] = after.replace(/^\n+/, '').split('\n', 1);
+  return next === '' || V8_START.test(next);
+}
+
+/** The last unbroken run of frames. None where it reaches the top: V8 opens a stack with the error's
+ * name, so a run with nothing above it may begin with a name shaped like a frame. */
+function lastFrames(stack: string): string[] {
+  const lines = stack.trimEnd().split('\n');
+  const last = lines[lines.length - 1] ?? '';
+  const end = !isFrame(last) && FRAME_START.test(last) ? lines.length - 1 : lines.length;
+  let start = end;
+  while (start > 0 && isFrame(lines[start - 1] ?? '')) start -= 1;
+  return start === 0 || start === end ? [] : lines.slice(start);
+}
+
+/** Frames with no header, as Firefox and Safari write a stack. */
+function isFramesOnly(stack: string): boolean {
+  const lines = stack.trimEnd().split('\n');
+  return GECKO_FRAME.test(lines[0] ?? '') && allFrames(lines);
+}
+
+/** A thrown value's own stack, or `null`. A stack that does not open as expected is not searched for
+ * where its name ends: only its last run of frames is kept, under `Error` and, where the stack held
+ * it, the current message. Masks nothing else. */
 export function thrownOwnStack({ error }: { error: unknown }): string | null {
   const stack = textAt(error, 'stack');
   if (stack === null) return null;
-  const opening = openingWords(stack, error);
-  const name = opening.replace(NAME_TAIL, '');
-  if (name === '' || exportSafeName(name) !== undefined) return stack;
-  return `Error${opening.endsWith(': ') ? ': ' : ''}${stack.slice(opening.length)}`;
+  const message = textAt(error, 'message');
+  if (isFramesOnly(stack) || opensAsWritten(stack, message)) return stack;
+  const header = message !== null && stack.includes(`: ${message}`) ? `Error: ${message}` : 'Error';
+  return [header, ...lastFrames(stack)].join('\n');
 }
 
 function messageOf(error: unknown): string {
