@@ -98,9 +98,9 @@ export function moduleTabs({ data, translate, settings = false }: {
   const panel = (id: string, title: string, read: keyof ObservabilityPageData, Panel: ObservabilityPanel<ReactNode>['Panel']): ModulePanel =>
     ({ id, title: translate(title), read, Panel });
   const areas = OVERVIEW_READS.filter(read => data[read] !== undefined);
-  // An overview of one area would only repeat that area's tab.
-  const overview = areas.length < 2 ? [] : [
-    panel('counts', 'Counts', areas[0]!, OverviewCounts),
+  // An overview of one area would only repeat that area's tab, except that only it shows lost records.
+  const overview = areas.length < 2 && data.readLosses === undefined ? [] : [
+    panel('counts', 'Counts', areas[0] ?? 'readLosses', OverviewCounts),
     panel('slowest', 'Slowest operations', 'readTimings', Slowest),
     panel('errors', 'Latest errors', 'readErrorGroups', LatestErrors),
   ];

@@ -38,7 +38,7 @@ the `--jini-*` variables. Only `data` is needed; `createObservabilityClient` bui
 
 | Tab id | Second row | Reads |
 |---|---|---|
-| `overview` | | counts, slowest operations and latest errors from the reads of the other tabs; shown when at least two of those areas have a read |
+| `overview` | | counts, slowest operations and latest errors from the reads of the other tabs; shown when at least two of those areas have a read, or when the host reads lost records |
 | `pages` | | `readPagePaintTotals` |
 | `server`, `database`, `outside` | | `readTimings` |
 | `ai` | `models`, `tools`, `tokens` | `readAiTotals`, `readTimings` (tools) |
