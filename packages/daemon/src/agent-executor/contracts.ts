@@ -712,7 +712,7 @@ export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
 
   /**
    * The name this host's tool server is registered under in a CLI settings file that is shared with
-   * other apps (`env-passthrough` delivery, so Antigravity): the run's permission grant is written for
+   * other apps (`env-passthrough` delivery): the run's permission grant is written for
    * this name. Register the server under the same name (`createInheritedMcpPreparation`'s `serverName`).
    * 1 to 32 letters, digits, `-` or `_`, with no `__`; checked when the executor is created. Per-run
    * configs keep `jini`, where no other app can collide with it.
