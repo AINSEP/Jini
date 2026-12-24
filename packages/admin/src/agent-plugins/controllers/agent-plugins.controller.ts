@@ -15,7 +15,7 @@ function isOperatorOptions(input: LegacyControllerOptions | OperatorAgentPlugins
   return !('files' in input.api) && 'install' in input.api && 'uninstall' in input.api;
 }
 
-function createPluginActivationWriter(api: AgentPluginsApiPort, store: ReturnType<typeof createControllerStore<AgentPluginsState>>, { rowFor, canWrite, onAccepted }: { rowFor: (id: string) => AgentPluginSummary | undefined; canWrite: () => boolean; onAccepted: () => void }) {
+function createPluginActivationWriter(api: AgentPluginsApiPort, store: ReturnType<typeof createControllerStore<AgentPluginsState>>, { rowFor, canWrite, onAccepted, onRejected }: { rowFor: (id: string) => AgentPluginSummary | undefined; canWrite: () => boolean; onAccepted: () => void; onRejected: () => Promise<void> }) {
   return async function setEnabled(input: AgentPluginActivationInput, _optional = {}) {
     const row = rowFor(input.pluginId), state = store.getSnapshot();
     if (!canWrite() || !row || row.enabled === input.enabled || state.busyIds.includes(input.pluginId)) return false;
@@ -30,7 +30,11 @@ function createPluginActivationWriter(api: AgentPluginsApiPort, store: ReturnTyp
       const current = store.getSnapshot();
       store.set({ patch: { plugins: Object.freeze(current.plugins!.map(p => p.pluginId === updated.pluginId ? agentPluginSummary({ row: updated }) : p)) } });
       return true;
-    } catch { store.set({ patch: { actionError: m.actionError } }); }
+    } catch {
+      store.set({ patch: { actionError: m.actionError } });
+      // The server can save the switch and then fail a follow-up step: read what it holds now.
+      await onRejected();
+    }
     finally { store.set({ patch: { busyIds: store.getSnapshot().busyIds.filter(id => id !== input.pluginId) } }); }
     return false;
   }
@@ -62,7 +66,7 @@ function createLegacyAgentPluginsController({ api, permissions = [] }: LegacyCon
     } catch { if (ticket === generation) store.set({ patch: { error: m.loadError } }); }
     finally { if (ticket === generation) store.set({ patch: { loading: false } }); }
   }
-  const setEnabled = createPluginActivationWriter(api, store, { rowFor, canWrite, onAccepted: () => { revision++; } });
+  const setEnabled = createPluginActivationWriter(api, store, { rowFor, canWrite, onAccepted: () => { revision++; }, onRejected: () => load({}) });
   return {
     getSnapshot: store.getSnapshot, subscribe: store.subscribe, load, setEnabled,
     requestDisable(input: AgentPluginDisableRequest, _optional = {}) {

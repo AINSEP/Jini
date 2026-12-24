@@ -140,16 +140,20 @@ function findPluginById({ plugins, id }: {
 /**
  * Loads the plugin list and toggles one plugin's activation at a time.
  *
- * @complexity One GET on mount plus one PATCH + one re-fetch GET per successful toggle.
+ * @complexity One GET on mount plus one PATCH + one re-fetch GET per toggle, accepted or refused.
  */
 export function usePlugins({ port, locale, t, installPort, translate, isApiError, folderZip, rules }: PluginsDependencies): PluginsController {
   const {
     loader, plugins, canInstallFolder, write, error, rowError, setRowError, publisherNotice, setPublisherNotice, rowSavingIds, pendingRows, setRowSavingIds, expandedIds, setExpandedIds, inspectedPluginId,
     setInspectedPluginId, settingsPluginId, setSettingsPluginId, settingsNotice, setSettingsNotice, pendingRemoveId, setPendingRemoveId, reload,
   } = usePluginsState({ port, locale, t, translate, rules });
-  const { onToggleEnabled, onRemovePlugin } = createPluginActions({ pendingRows, setRowSavingIds, setRowError, setPublisherNotice, write, port, loader, locale, t, translate, rules });
+  const { onToggleEnabled, onRemovePlugin } = createPluginActions({ pendingRows, setRowSavingIds, setRowError, setPublisherNotice, write, port, loader, reload, locale, t, translate, rules });
 
-  const install = usePluginInstall({ port: installPort, t, onInstalled: reload, isApiError, folderZip, rules });
+  // A failed install can still have changed what is on disk, so the list is read again.
+  const install = usePluginInstall({ port: {
+    preview: (source) => installPort.preview(source),
+    install: (source) => installPort.install(source).catch(async (error: unknown) => { await reload(); throw error; }),
+  }, t, onInstalled: reload, isApiError, folderZip, rules });
 
   return {
     install,
@@ -191,8 +195,8 @@ export function usePlugins({ port, locale, t, installPort, translate, isApiError
 }
 
 function createPluginActions(
-  { pendingRows, setRowSavingIds, setRowError, setPublisherNotice, write, port, loader, locale, t, translate, rules }:
-    Pick<ReturnType<typeof usePluginsState>, "pendingRows" | "setRowSavingIds" | "setRowError" | "setPublisherNotice" | "write" | "loader"> &
+  { pendingRows, setRowSavingIds, setRowError, setPublisherNotice, write, port, loader, reload, locale, t, translate, rules }:
+    Pick<ReturnType<typeof usePluginsState>, "pendingRows" | "setRowSavingIds" | "setRowError" | "setPublisherNotice" | "write" | "loader" | "reload"> &
     Pick<Parameters<typeof usePlugins>[0], "port" | "locale" | "t" | "translate" | "rules">
 ) {
   async function writeRow({ plugin, input, fallbackKey }: { plugin: AdminPluginDto; input: () => Promise<unknown>; fallbackKey: string }) {
@@ -210,6 +214,8 @@ function createPluginActions(
       await loader.load().catch(() => {}); // Join invalidation before unlocking; query.error owns a failed read.
     } catch (e) {
       setRowError(rules.describeApiError({ e, fallback: translate({ locale, key: fallbackKey }) }, { translate: t }));
+      // The server can save a change and then fail a follow-up step, so a refused write may still have happened.
+      await reload();
     } finally {
       // Release only this request's lock so other pending rows stay disabled.
       pending.delete(plugin.id);
