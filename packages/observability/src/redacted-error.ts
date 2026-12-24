@@ -88,8 +88,8 @@ function copyError(error: object, depth: number, walk: Walk): ReporterError {
     return error as ReporterError;
   }
   const linked = array(members);
-  const copy = linked === undefined ? new Error(safeMessage)
-    : new AggregateError(membersOf(linked, depth + 1, walk), safeMessage);
+  const copy = (linked === undefined ? new Error(safeMessage)
+    : new AggregateError(membersOf(linked, depth + 1, walk), safeMessage)) as ReporterError;
   copy.name = safeName ?? "Error";
   if (safeStack === undefined) delete copy.stack;
   else copy.stack = safeStack;
@@ -104,7 +104,10 @@ function visit(error: unknown, depth: number, walk: Walk): ReporterError | undef
   walk.left--;
   if (isError(error)) return visitObject(error, depth, walk);
   if (depth !== 0 && isObject(error)) return visitObject(error, depth, walk);
-  return new Error(mask(error, walk.options) ?? `non-Error thrown: ${typeof error}`);
+  const copy = new Error(mask(error, walk.options) ?? `non-Error thrown: ${typeof error}`) as ReporterError;
+  // A non-Error had no stack of its own; this generated stack would point at the reporter.
+  delete copy.stack;
+  return copy;
 }
 
 function isObject(value: unknown): value is object {
