@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import type { Note, NoteSummary, NotesOperations } from '../wire.js';
+import type { Note, NotePage, NotesOperations } from '../wire.js';
 import { leftSavesSettled } from './left-saves.js';
 import { NoteEditor } from './NoteEditor.js';
 import type { NotesUi } from './ports.js';
@@ -15,20 +15,24 @@ function NoteLibrary({ bridge, ui }: { bridge: NotesOperations; ui: NotesUi }) {
   return <>
     <label className="jini-office-note-search">{t('Search notes')}<input type="search" value={query} maxLength={240} onChange={(event) => setQuery(event.target.value)} /></label>
     {result?.error && <p role="alert">{t(result.error)}</p>}
-    {result?.value ? <NoteResults ui={ui} notes={result.value.notes} /> : !result?.error && <p role="status">{t('Loading notes…')}</p>}
+    {result?.value ? <NoteResults ui={ui} page={result.value} searching={Boolean(query.trim())} /> : !result?.error && <p role="status">{t('Loading notes…')}</p>}
   </>;
 }
 
-function NoteResults({ notes, ui }: { notes: NoteSummary[]; ui: NotesUi }) {
+function NoteResults({ page: { notes, truncated }, searching, ui }: { page: NotePage; searching: boolean; ui: NotesUi }) {
   const { useI18n, EmptyState, pageEntity, linkHref } = ui;
   const { locale, t } = useI18n();
-  if (!notes.length) return <EmptyState title={t('No notes found')} />;
+  if (!notes.length) return <EmptyState title={t('No notes found')}
+    {...!searching && { hint: t('Choose New note to write your first one.') }} />;
   const format = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' });
-  return <ul className="jini-office-card-list jini-office-note-list">{notes.map(({ id, title, tags, updatedAt, revision }) =>
+  return <>
+    {truncated && <p role="status">{t('Notes shown: {count}. Search with more specific words to find the others.', { count: notes.length })}</p>}
+    <ul className="jini-office-card-list jini-office-note-list">{notes.map(({ id, title, tags, updatedAt, revision }) =>
     <li className="jini-office-card" key={id} {...pageEntity({ kind: 'note', id, title, revision })}><a href={linkHref({ kind: 'note', id })}>{title}</a>
       <time dateTime={new Date(updatedAt).toISOString()}>{format.format(updatedAt)}</time>
       {!!tags.length && <span>{tags.join(' · ')}</span>}
-    </li>)}</ul>;
+    </li>)}</ul>
+  </>;
 }
 
 type NoteEdit = { note: Note; dirty: boolean; editorKey: number };

@@ -21,6 +21,8 @@ export function appearanceKey(appearance: PdfSignatureAppearance | null) {
   return createHash('sha256').update(JSON.stringify(appearance)).digest('hex');
 }
 
+const maxSigningImageSide = 4096;
+
 function checkPng(png: string) {
   const bytes = Buffer.from(png, 'base64');
   if (bytes.length < 33 || bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a'
@@ -28,6 +30,9 @@ function checkPng(png: string) {
   const width = bytes.readUInt32BE(16);
   const height = bytes.readUInt32BE(20);
   if (!width || !height) throw new CommandRefusal('INPUT', 'The signing image has invalid dimensions.');
+  if (Math.max(width, height) > maxSigningImageSide) {
+    throw new CommandRefusal('INPUT', `The signing image is ${width} by ${height} pixels. Use one no larger than ${maxSigningImageSide} pixels on each side.`);
+  }
 }
 
 export function checkAppearance(appearance: PdfSignatureAppearance | null) {
@@ -109,7 +114,8 @@ function changeField({ draft, change, saved, locale }: {
       draft.fields = draft.fields.filter(({ id }) => id !== field.id);
       break;
     case 'edit':
-      replaceField(draft, { id: field.id, ...change.field });
+      // The printed words belong to the spot the field was placed on: an edit neither drops nor rewrites them.
+      replaceField(draft, { ...change.field, id: field.id, caption: field.caption });
       break;
     case 'apply':
       applyValue(draft, field, change, saved, locale);
@@ -149,6 +155,14 @@ function ownerFields(fields: readonly PdfSigningField[], saved: PdfSignatureAppe
   return ({ signer }: Pick<PdfSigningField, 'signer'>) => signer ? isOwner(signer) : !hasOtherSigner;
 }
 
+/** Who may date a box by hand. Without a saved signature, a draft that names one signer is that signer's. */
+function explicitOwnerFields(fields: readonly PdfSigningField[], draftSigner: string | null | undefined, saved: PdfSignatureAppearance | null): Owned {
+  const names = [draftSigner, ...fields.map(({ signer }) => signer)].filter((name): name is string => Boolean(name));
+  const only = names[0];
+  if (saved || !only || !names.every((name) => sameSigner(name, only))) return ownerFields(fields, saved);
+  return ({ signer }) => !signer || sameSigner(signer, only);
+}
+
 export function eligibleSavedMarks(fields: PdfSigningField[], saved: PdfSignatureAppearance | null) {
   if (!saved) return [];
   const owned = ownerFields(fields, saved);
@@ -174,34 +188,44 @@ export function signingReviewRows(draft: PdfSigningDraft, included?: ReadonlySet
   });
 }
 
-const notOwnersDate = 'Only the owner\'s own Date signed boxes can be dated here. Leave another signer\'s date box for them.';
-const dateSignedLabel = /^(?:date(?:\s+signed)?|signing\s+date|today['’]s\s+date)\s*:?\s*$/iu;
+const notOwnersDate = 'Only the owner\'s own signing date can be filled here. Leave another signer\'s Date signed box for them.';
+const dateSignedLabel = /^(?:date(?:\s+signed|\s+of\s+sign(?:ing|ature))?|signing\s+date|today['’]s\s+date)\s*:?\s*$/iu;
+
+/** Wider than dateSignedLabel because it only refuses: any name for the box can mark it, and a box nothing names is one. */
+function mayBeSigningDate(...names: (string | undefined)[]) {
+  const named = names.filter((name): name is string => Boolean(name));
+  return !named.length || named.some((name) => dateSignedLabel.test(name) || (/\bsign/iu.test(name) && /\bdated?\b/iu.test(name)));
+}
 
 type Owned = ReturnType<typeof ownerFields>;
 type Placement = NonNullable<SigningBatch['placements']>[number];
+/** `automatic` decides what may be dated unasked; `explicit` what may take a given date. */
+type Ownership = { automatic: Owned; explicit: Owned };
 
-/** The value a newly placed field starts with. A batch never dates another signer's box. */
-function placedValue(field: PdfSigningField, { initialValue, caption }: Pick<Placement, 'initialValue' | 'caption'>, owned: Owned, at: string) {
+/** The value a newly placed field starts with. A batch never dates another signer's box for them:
+ * any box that may be a signing date is left to its signer. */
+function placedValue(field: PdfSigningField, initialValue: Placement['initialValue'], owned: Ownership, at: string) {
+  const { caption } = field;
   if (field.kind !== 'date') return initialValue;
-  if (!owned(field)) {
-    if (initialValue !== undefined) throw new CommandRefusal('INPUT', notOwnersDate);
-    return;
+  if (initialValue === undefined) {
+    return dateSignedLabel.test(field.label ?? caption ?? 'Date signed') && owned.automatic(field) ? localSigningDate(at) : undefined;
   }
-  return initialValue ?? (dateSignedLabel.test(field.label ?? caption ?? 'Date signed') ? localSigningDate(at) : undefined);
+  if (mayBeSigningDate(field.label, caption) && !owned.explicit(field)) throw new CommandRefusal('INPUT', notOwnersDate);
+  return initialValue;
 }
 
-function placedFields({ current, batch, owned, at, locale }: {
-  current: PdfSigningDraft; batch: SigningBatch; owned: (fields: PdfSigningField[]) => Owned; at: string; locale?: string | undefined;
+function placedFields({ current, batch, ownership, at, locale }: {
+  current: PdfSigningDraft; batch: SigningBatch; ownership: (fields: PdfSigningField[]) => Ownership; at: string; locale?: string | undefined;
 }): PdfSigningField[] {
   const existingBlanks = new Set(current.fields.flatMap(({ blank }) => blank ? [blank.id] : []));
-  const placed = (batch.placements ?? []).map(({ initialValue, caption, ...properties }) => {
+  const placed = (batch.placements ?? []).map(({ initialValue, ...properties }) => {
     if (properties.blank && existingBlanks.has(properties.blank.id)) throw new CommandRefusal('INPUT', 'A field already uses that blank. Use its fieldId instead.');
     if (properties.blank) existingBlanks.add(properties.blank.id);
-    return { field: { ...properties, id: randomUUID() }, initialValue, caption };
+    return { field: { ...properties, id: randomUUID() }, initialValue };
   });
-  const isOwned = owned([...current.fields, ...placed.map(({ field }) => field)]);
-  return placed.map(({ field, ...start }) => {
-    const value = placedValue(field, start, isOwned, at);
+  const owned = ownership([...current.fields, ...placed.map(({ field }) => field)]);
+  return placed.map(({ field, initialValue }) => {
+    const value = placedValue(field, initialValue, owned, at);
     if (isMark(field.kind)) {
       if (!batch.marks || value !== undefined) throw new CommandRefusal('INPUT', 'Leave signature or initials blanks out of fill-only requests, and never supply a signature as text.');
       return field;
@@ -220,7 +244,8 @@ function planValues({ fields, values, owned, at, locale }: {
     if (updates.has(fieldId)) throw new CommandRefusal('INPUT', 'Give only one value per signing field.');
     const before = emptyTarget(fields, fieldId);
     if (isMark(before.kind)) throw new CommandRefusal('INPUT', 'Use a saved signature or initials for this field.');
-    if (before.kind === 'date' && !owned(before)) throw new CommandRefusal('INPUT', notOwnersDate);
+    // A field saved without a caption is judged by its label alone: the page is not read again here.
+    if (before.kind === 'date' && mayBeSigningDate(before.label, before.caption) && !owned(before)) throw new CommandRefusal('INPUT', notOwnersDate);
     updates.set(fieldId, { before, after: { ...before, value: fieldValue(before, value, at, locale) } });
   }
   return updates;
@@ -258,12 +283,13 @@ function planSigningDates({ fields, owned, finishing, updates, at, locale }: {
 export function planSigningBatch(current: PdfSigningDraft, saved: PdfSignatureAppearance | null, batch: SigningBatch, at: string, locale?: string): SigningBatchPlan {
   if (current.signedCopy) throw new CommandRefusal('INPUT', 'This signing draft has been finished.');
   const draft = { ...current, revision: current.revision + 1, appearances: { ...current.appearances } };
-  const owned = (fields: PdfSigningField[]) => ownerFields(fields, saved);
-  draft.fields = [...current.fields, ...placedFields({ current, batch, owned, at, locale })];
-  const updates = planValues({ fields: current.fields, values: batch.values, owned: owned(draft.fields), at, locale });
+  const ownership = (fields: PdfSigningField[]): Ownership =>
+    ({ automatic: ownerFields(fields, saved), explicit: explicitOwnerFields(fields, current.signer, saved) });
+  draft.fields = [...current.fields, ...placedFields({ current, batch, ownership, at, locale })];
+  const updates = planValues({ fields: current.fields, values: batch.values, owned: ownership(draft.fields).explicit, at, locale });
   planMarks({ draft, saved, marks: batch.marks, at, updates });
   // Only boxes that were already there: placedValue has decided about the ones this batch adds.
-  planSigningDates({ fields: current.fields, owned: owned(draft.fields), finishing: batch.finish, updates, at, locale });
+  planSigningDates({ fields: current.fields, owned: ownership(draft.fields).automatic, finishing: batch.finish, updates, at, locale });
   draft.fields = draft.fields.map((field) => updates.get(field.id)?.after ?? field);
   return { draft: withUsedAppearances(draft), updates, created: new Map(draft.fields.slice(current.fields.length).map((field) => [field.id, field])) };
 }

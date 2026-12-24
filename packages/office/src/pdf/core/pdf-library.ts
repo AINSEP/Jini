@@ -1,7 +1,7 @@
 import { CommandRefusal } from '../command-errors.js';
 import { requireImmediateCheck } from '../deferred.js';
 import type { LibraryItem, LibraryLink } from './library-ports.js';
-import type { PdfLibraryEntry } from '../workspace.js';
+import { defaultPdfBytes, type PdfLibraryEntry } from '../workspace.js';
 import type { DocumentLibrary } from './library-ports.js';
 
 export type PdfLibraryFile = PdfLibraryEntry & { bytes: Uint8Array };
@@ -32,17 +32,24 @@ function listPdfs({ library }: { library: Pick<DocumentLibrary, 'list'> }) {
   }
 }
 
-export function createPdfLibrary({ library }: { library: DocumentLibrary }) {
+export function checkPdfBytes(bytes: number, maxPdfBytes = defaultPdfBytes) {
+  if (bytes > maxPdfBytes) throw new CommandRefusal('INPUT', 'The PDF is larger than the allowed file size.');
+}
+
+export function createPdfLibrary({ library, maxPdfBytes = defaultPdfBytes }: { library: DocumentLibrary; maxPdfBytes?: number }) {
   const get = ({ id }: { id: string }) => {
     const item = library.get({ id });
     return item?.mime === pdfMime ? item : undefined;
   };
-  const inputFile = ({ name, bytes }: NewFile) => ({
-    name, bytes,
-    validate: ({ item }: { item: LibraryItem }) => {
-      if (item.mime !== pdfMime) throw new CommandRefusal('INPUT', 'Choose a valid PDF document.');
-    },
-  });
+  const inputFile = ({ name, bytes }: NewFile) => {
+    checkPdfBytes(bytes.byteLength, maxPdfBytes);
+    return {
+      name, bytes,
+      validate: ({ item }: { item: LibraryItem }) => {
+        if (item.mime !== pdfMime) throw new CommandRefusal('INPUT', 'Choose a valid PDF document.');
+      },
+    };
+  };
   return {
     entry: (input: { id: string }) => {
       const item = get(input);
@@ -55,6 +62,7 @@ export function createPdfLibrary({ library }: { library: DocumentLibrary }) {
     read: async (input: { id: string }): Promise<PdfLibraryFile | undefined> => {
       const item = get(input);
       if (!item) return;
+      checkPdfBytes(item.size, maxPdfBytes);
       const bytes = await library.read({ sha256: item.sha256, limit: item.size });
       if (bytes.length !== item.size) throw new CommandRefusal('UNAVAILABLE', 'The stored PDF bytes are unavailable.');
       return { ...pdfEntry(item), bytes };

@@ -19,6 +19,15 @@ function readIdentityExtension({ manifest, namespace, legacyNamespace }) {
   return extension;
 }
 
+/** Which extension keys name this plugin. A bundled plugin keeps its own `jini` id in a host that
+ * declares no section for it; anything a user adds is read through the host's keys only. */
+function identityKeys({ manifest, namespace, legacyNamespace }, { bundled }) {
+  const host = { namespace, legacyNamespace };
+  if (!bundled || readIdentityExtension({ manifest, ...host }) !== undefined) return host;
+  const id = manifest?.extensions?.jini?.id;
+  return id !== undefined && idErrors({ id }).length === 0 ? { namespace: 'jini' } : host;
+}
+
 /** The first shape error that stops identity validation before any field is interpreted. */
 function structuralError({ manifest, namespace, legacyNamespace }) {
   if (!object(manifest)) return 'Plugin manifest must be an object.';
@@ -58,16 +67,18 @@ export function validatePluginIdentity({ manifest, namespace, legacyNamespace },
 
 /** Resolves one identity; warns on missing ids and refuses malformed declarations.
  * @param {{manifest: Record<string, unknown>, namespace: string, name?: string, legacyNamespace?: string | undefined}} required
- * @param {Record<string, never>} [optional]
+ * @param {{bundled?: boolean | undefined}} [optional] `bundled`: the plugin ships with the engine or the
+ *   host (never one a user added), so `extensions.jini.id` applies when the host's section is missing.
  * @returns {{id: string, keywords: string[], provides: string[], warnings: string[]}}
  * @throws {TypeError} Malformed identity metadata or missing legacy name.
  * @example readPluginIdentity({ manifest: { name: 'example' }, namespace: 'host' })
  * @complexity O(k + p), copying arrays so a caller cannot mutate manifest metadata.
  */
 export function readPluginIdentity({ manifest, namespace, name, legacyNamespace }, optional = {}) {
-  const { errors } = validatePluginIdentity({ manifest, namespace, legacyNamespace });
+  const keys = identityKeys({ manifest, namespace, legacyNamespace }, optional);
+  const { errors } = validatePluginIdentity({ manifest, ...keys });
   if (errors.length) throw new TypeError(errors.join(' '));
-  const extension = readIdentityExtension({ manifest, namespace, legacyNamespace });
+  const extension = readIdentityExtension({ manifest, ...keys });
   const declaredId = extension?.id;
   const localName = name ?? manifest.name;
   const id = declaredId ?? legacyIdentity({ localName });

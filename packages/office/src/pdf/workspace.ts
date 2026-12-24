@@ -160,3 +160,6 @@ export interface PdfViewerState {
   open(target: PdfTarget): Promise<PdfViewState>;
   setView(input: PdfTarget & PdfViewChanges): Promise<PdfViewState>;
 }
+
+/** Default whole-file limit for PDF imports and reads. */
+export const defaultPdfBytes = 64 * 1024 * 1024;

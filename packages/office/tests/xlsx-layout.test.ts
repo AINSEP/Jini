@@ -1,0 +1,112 @@
+import { readXlsx } from '@jini-ai/file-processor/read/xlsx';
+import { xlsxExporter } from '@jini-ai/file-processor/write/xlsx';
+import { detectCsvDelimiter } from '@jini-ai/file-processor/csv-dialect';
+import ExcelJS from 'exceljs';
+import { expect, it } from 'vitest';
+import { createNodeSheetCodec, encodeWorkbook } from '../src/spreadsheets/node.js';
+import { captureWorkbook, workbookGrid } from '../src/spreadsheets/workbook.js';
+
+const processor = { readXlsx, writeXlsx: xlsxExporter.write, detectCsvDelimiter };
+const codec = createNodeSheetCodec(processor);
+
+async function template() {
+  const book = new ExcelJS.Workbook();
+  const sheet = book.addWorksheet('Data');
+  sheet.getCell('A1').value = 42;
+  sheet.getCell('A1').style = {
+    font: { bold: true, italic: true, underline: true, strike: true, color: { argb: 'FF123456' }, name: 'Arial', size: 14 },
+    alignment: { horizontal: 'justify', vertical: 'middle', wrapText: true, indent: 1 },
+    fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF999999' } },
+    border: { bottom: { style: 'thin' } }, numFmt: '0.00',
+  };
+  sheet.getCell('C1').value = 'Neighbor';
+  sheet.getCell('C1').style = sheet.getCell('A1').style;
+  sheet.mergeCells('A2:B2');
+  sheet.getRow(2).height = 24;
+  sheet.getRow(2).hidden = true;
+  sheet.getColumn(2).width = 20;
+  sheet.getColumn(2).hidden = true;
+  return new Uint8Array(await book.xlsx.writeBuffer());
+}
+
+async function load(bytes: Uint8Array, maxGridBytes?: number) {
+  return codec.importWorkbook!({ bytes, name: 'Data', ...(maxGridBytes === undefined ? {} : { maxGridBytes }) });
+}
+
+function tab(grid: ReturnType<typeof workbookGrid>) {
+  return grid.sheets!['sheet-0']!;
+}
+
+async function save(grid: string, original?: Uint8Array) {
+  const { bytes } = await encodeWorkbook(processor)({
+    format: 'xlsx', original,
+    content: { kind: 'Spreadsheet', charts: [], workbook: captureWorkbook(grid, 'xlsx') },
+  });
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load(new Uint8Array(bytes).buffer);
+  return book.getWorksheet('Data')!;
+}
+
+it('round-trips workbook layout and shares equivalent cell styles', async () => {
+  const original = await template();
+  const { grid } = await load(original);
+  const parsed = workbookGrid(grid);
+  expect(parsed.custom?.xlsxLayout).toBe(1);
+  expect(tab(parsed)).toMatchObject({
+    rowData: { 1: { h: 32, hd: 1 } }, columnData: { 1: { w: 145, hd: 1 } },
+    mergeData: [{ startRow: 1, endRow: 1, startColumn: 0, endColumn: 1 }],
+  });
+  expect(tab(parsed).cellData?.[0]?.[0]?.s).toBe(tab(parsed).cellData?.[0]?.[2]?.s);
+  const sheet = await save(grid!, original);
+  expect(sheet.getCell('A1')).toMatchObject({
+    value: 42,
+    style: {
+      font: { bold: true, italic: true, underline: true, strike: true, color: { argb: 'FF123456' }, name: 'Arial', size: 14 },
+      alignment: { horizontal: 'justify', vertical: 'middle', wrapText: true, indent: 1 },
+      fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF999999' } },
+      border: { bottom: { style: 'thin' } }, numFmt: '0.00',
+    },
+  });
+  expect(sheet.getCell('B2').master.address).toBe('A2');
+  expect(sheet.getRow(2)).toMatchObject({ height: 24, hidden: true });
+  expect(sheet.getColumn(2)).toMatchObject({ width: 20, hidden: true });
+});
+
+it('clears grid formatting on one cell without clearing its border or a shared neighbor style', async () => {
+  const original = await template();
+  const parsed = workbookGrid((await load(original)).grid);
+  tab(parsed).cellData![0]![0]!.s = null;
+  const sheet = await save(JSON.stringify(parsed), original);
+  expect(sheet.getCell('A1').font?.bold).toBeUndefined();
+  expect(sheet.getCell('A1').border.bottom?.style).toBe('thin');
+  expect(sheet.getCell('C1').font.bold).toBe(true);
+});
+
+it('keeps the border with a cell moved by a row insert and in a copy of the captured grid', async () => {
+  const original = await template();
+  const parsed = workbookGrid((await load(original)).grid);
+  const data = tab(parsed).cellData!;
+  data[1] = data[0]!;
+  delete data[0];
+  tab(parsed).mergeData = [{ startRow: 2, endRow: 2, startColumn: 0, endColumn: 1 }];
+  for (const source of [original, undefined]) {
+    const sheet = await save(JSON.stringify(parsed), source);
+    expect(sheet.getCell('A1').border?.bottom).toBeUndefined();
+    expect(sheet.getCell('A2')).toMatchObject({ value: 42, border: { bottom: { style: 'thin' } } });
+  }
+});
+
+it('falls back to sizes and merges before exceeding the styled grid byte budget', async () => {
+  const original = await template();
+  const full = await load(original);
+  const fallback = await load(original, Buffer.byteLength(full.grid!) - 1);
+  const parsed = workbookGrid(fallback.grid);
+  expect(parsed.custom?.xlsxLayout).toBeUndefined();
+  expect(parsed.custom?.xlsxStylesOmitted).toBe(true);
+  expect(workbookGrid(full.grid).custom?.xlsxStylesOmitted).toBeUndefined();
+  expect(tab(parsed).mergeData).toHaveLength(1);
+  expect(tab(parsed).rowData?.[1]?.hd).toBe(1);
+  expect(tab(parsed).cellData?.[0]?.[0]?.s).toBeUndefined();
+  expect((await save(fallback.grid!, original)).getCell('A1').font.bold).toBe(true);
+  await expect(load(original, 1)).rejects.toMatchObject({ code: 'invalid-range' });
+});

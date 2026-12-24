@@ -54,11 +54,13 @@ export const settingsEventsRoute = {
       report(required: { phase: 'head' | 'poll' | 'reauthorize'; error: unknown }): void;
       headFailureText: string;
     };
-  }, _optional = {}): Promise<void> {
+  }, { announceResume = false }: { announceResume?: boolean | undefined } = {}): Promise<void> {
     ports.writeHead({});
     const head = await readHeadOrEndStream({ ports });
     if (head === null) return;
-    runChangeFeed({ workspaceId, initialAccess, ports, cursor: resumeCursor({ lastEventId, afterRevision, head }) });
+    const resume = resumeCursor({ lastEventId, afterRevision, head });
+    const state = runChangeFeed({ workspaceId, initialAccess, ports, cursor: resume.cursor });
+    if (announceResume && initialAccess.settings) await writeResumeFrame({ workspaceId, head, resume, ports }, state);
   },
 };
 
@@ -75,6 +77,8 @@ export const settingsEventsRoute = {
  * cursor in the future, and `seq > cursor` would then match nothing for as long as the tab
  * stayed open — a feed that is silently and permanently dead while still looking connected.
  *
+ * `replayed` is true only for a supplied position inside this ledger: then nothing after it is lost.
+ *
  * @complexity O(1).
  */
 /** The preview feed's resume option: only a string theme revision resumes; anything else starts fresh. */
@@ -82,9 +86,50 @@ function themeResumeOption(revision: unknown): { resumeRevision?: string } {
   return typeof revision === "string" ? { resumeRevision: revision } : {};
 }
 
-function resumeCursor({ lastEventId, afterRevision, head }: { lastEventId: string | undefined; afterRevision: unknown; head: number }): number {
-  const resumeFrom = Number(lastEventId ?? (typeof afterRevision === 'string' ? afterRevision : undefined));
-  return Number.isFinite(resumeFrom) && resumeFrom >= 0 ? Math.min(resumeFrom, head) : head;
+function resumeCursor({ lastEventId, afterRevision, head }: { lastEventId: string | undefined; afterRevision: unknown; head: number }): { cursor: number; replayed: boolean } {
+  const requested = lastEventId ?? (typeof afterRevision === 'string' ? afterRevision : undefined);
+  // An empty value is no position at all, not position 0.
+  const resumeFrom = requested ? Number(requested) : Number.NaN;
+  if (!Number.isFinite(resumeFrom) || resumeFrom < 0) return { cursor: head, replayed: false };
+  return { cursor: Math.min(resumeFrom, head), replayed: resumeFrom <= head };
+}
+
+/**
+ * Tells the page whether the changes since its position are coming; anything but `true` makes it
+ * reload. A page without a usable position is also given one, so its next reconnect can resume.
+ * An older page ignores the event and still resumes from the id.
+ * A read failure sends nothing, which the page treats like `false`.
+ */
+async function writeResumeFrame({ workspaceId, head, resume, ports }: {
+  workspaceId: string; head: number; resume: ReturnType<typeof resumeCursor>;
+  ports: Pick<Parameters<typeof settingsEventsRoute.open>[0]['ports'], 'readRevisions' | 'write' | 'report'>;
+}, state: ChangeFeedState): Promise<void> {
+  try {
+    const position = resume.replayed ? undefined : await latestVisibleSeq({ workspaceId, head, readRevisions: ports.readRevisions });
+    if (state.closed) return;
+    // A batch written meanwhile already carries a newer id; never move the page's position back.
+    const id = position !== undefined && state.lastEmittedId === resume.cursor ? `id: ${position}\n` : '';
+    ports.write({ frame: `${id}event: settings-resume\ndata: ${JSON.stringify({ replayed: resume.replayed })}\n\n` });
+  } catch (error) { ports.report({ phase: 'poll', error }); }
+}
+
+/**
+ * The newest ledger position up to `head` that this workspace can read, or 0 when it has none. The
+ * ledger is shared, so handing out `head` itself would show a subscriber other workspaces' writes.
+ * @complexity O(log head) one-row indexed reads.
+ */
+async function latestVisibleSeq({ workspaceId, head, readRevisions }: {
+  workspaceId: string; head: number; readRevisions: Parameters<typeof settingsEventsRoute.open>[0]['ports']['readRevisions'];
+}): Promise<number> {
+  let found = 0;
+  let upper = head;
+  while (found < upper) {
+    const middle = Math.floor((found + upper) / 2);
+    const [row] = await readRevisions({ workspaceId, sinceSeq: middle, limit: 1 });
+    if (row && row.seq <= upper) found = row.seq;
+    else upper = middle;
+  }
+  return found;
 }
 
 /**
@@ -105,7 +150,7 @@ async function readHeadOrEndStream({ ports }: { ports: Pick<Parameters<typeof se
   }
 }
 
-function runChangeFeed<Timer>({ workspaceId, initialAccess, ports, cursor }: Pick<Parameters<typeof settingsEventsRoute.open<Timer>>[0], 'workspaceId' | 'initialAccess' | 'ports'> & { cursor: number }): void {
+function runChangeFeed<Timer>({ workspaceId, initialAccess, ports, cursor }: Pick<Parameters<typeof settingsEventsRoute.open<Timer>>[0], 'workspaceId' | 'initialAccess' | 'ports'> & { cursor: number }): ChangeFeedState {
   const state: ChangeFeedState = { access: initialAccess, cursor, lastEmittedId: cursor, closed: false, ticking: false };
   const timers: Timer[] = [];
   const close = (): void => {
@@ -125,6 +170,7 @@ function runChangeFeed<Timer>({ workspaceId, initialAccess, ports, cursor }: Pic
   // An opening comment flushes headers immediately, so the client's `onopen` fires now rather
   // than whenever the first real change happens to arrive.
   ports.write({ frame: ': connected\n\n' });
+  return state;
 }
 
 /**
@@ -334,7 +380,7 @@ export async function openSettingsEventsRequest(required: {
       reauthorize: () => required.reauthorize({ principalId: admission.principal.id, workspaceId: required.workspaceId, includePreview: admission.includePreview }),
       previewTick: () => previewFeed(), report: required.report, headFailureText: required.headFailureText,
     },
-  });
+  }, { announceResume: true });
 }
 
 export function registerSettingsEventsRoute(required: Omit<Parameters<typeof openSettingsEventsRequest>[0], "request" | "admission"> & {

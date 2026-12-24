@@ -1,6 +1,6 @@
 import { wrapListingItems } from "./html.js";
 import { isAllowedHref, toAllowedHref } from "../navigation/href.js";
-import { escapeHtml } from "@jini-ai/core/text";
+import { escapeHtml } from "@jini-ai/core/text/escape";
 
 /**
  * @file Pure entry-list renderer for the `{"type":"collection"}` static-tier marker (C3, plan lines

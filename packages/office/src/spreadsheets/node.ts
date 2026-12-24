@@ -2,8 +2,8 @@ import { OfficeError } from '../core/errors.js';
 import { checkCoordinates } from './limits.js';
 import type { SheetCodec, SheetEdit } from './ports.js';
 import { encodeResult, exportCsv, readCsv, saveCsv } from './csv.js';
-import { exportXlsx, readXlsx, saveXlsx, type WorkbookFileProcessor } from './xlsx.js';
-import { numberFormats } from './workbook.js';
+import { exportXlsx, importXlsx, readXlsx, saveXlsx, type WorkbookFileProcessor } from './xlsx.js';
+import { numberFormats, workbookGrid } from './workbook.js';
 import { worksheet } from './ranges.js';
 import type { WorkbookAdapters } from './repository.js';
 
@@ -31,6 +31,7 @@ export type { WorkbookFileProcessor } from './xlsx.js';
 
 export function createNodeSheetCodec(processor: WorkbookFileProcessor): SheetCodec {
   return {
+    importWorkbook: input => codecOperation(() => importXlsx(input, processor.readXlsx), 'Could not import the XLSX spreadsheet.', 'bad-format'),
     open: input => codecOperation(async () => input.format === 'csv' ? [readCsv(input, processor.detectCsvDelimiter)] : readXlsx(input, processor.readXlsx),
       `Could not read the ${input.format.toUpperCase()} spreadsheet.`, 'bad-format'),
     save: input => codecOperation(async () => {
@@ -46,6 +47,6 @@ export const encodeWorkbook = (processor: WorkbookFileProcessor): NonNullable<Wo
   ({ content, format, sheet, original }) =>
   codecOperation(async () => {
     if (format === 'csv') return { bytes: exportCsv(worksheet(content, sheet)), mime: 'text/csv' };
-    return { bytes: await exportXlsx(content.workbook.worksheets, processor.writeXlsx, original, numberFormats(content.workbook)),
+    return { bytes: await exportXlsx(content.workbook.worksheets, processor.writeXlsx, original, numberFormats(content.workbook), workbookGrid(content.workbook.grid)),
       mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
   }, `Could not export the spreadsheet as ${format.toUpperCase()}.`, 'io-failed');

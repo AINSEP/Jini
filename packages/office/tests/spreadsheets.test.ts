@@ -11,8 +11,9 @@ import { createMemoryOffice, createMemoryUnitOfWork } from '../src/testing.js';
 import { createNodeSheetCodec, encodeWorkbook } from '../src/spreadsheets/node.js';
 import { calculateWorkbook } from '../src/spreadsheets/calculate.js';
 import { createWorkbookSqliteAnalysis } from '@jini-ai/office/spreadsheets/sqlite';
-import { buildSpreadsheetTools, registerSpreadsheetTools, type SpreadsheetToolHost } from '../src/spreadsheets/tools.js';
-import { captureWorkbook, numberFormats } from '../src/spreadsheets/workbook.js';
+import { buildSpreadsheetTools, registerSpreadsheetTools, sheetPatchSchema, type SpreadsheetToolHost } from '../src/spreadsheets/tools.js';
+import { diffGrid } from '../src/spreadsheets/grid-diff.js';
+import { captureWorkbook, fitTabName, numberFormats, restoreWorkbook, workbookGrid } from '../src/spreadsheets/workbook.js';
 
 const ref = 'spreadsheet-one' as WorkbookRef;
 const processor = { readXlsx, writeXlsx: xlsxExporter.write, detectCsvDelimiter };
@@ -171,6 +172,71 @@ describe('spreadsheet compatibility', () => {
     expect(book.workbook.worksheets.map(sheet => sheet.name)).toEqual(["Bob's Q1"]);
   });
 
+  it('deletes rows and moves formulas, charts, merged cells and frozen rows with them', async () => {
+    const port = fixture();
+    let book = await port.create({ ref, title: 'Budget' });
+    const apply = async (patch: Parameters<typeof port.edit>[0]['patch']) => {
+      book = await port.edit({ ref, expectedRevision: book.revision, patch });
+      return JSON.parse(book.workbook.grid ?? '{}');
+    };
+    await apply({ op: 'sheet.set_range', sheet: 'Sheet1', range: 'A1',
+      values: [['Old', 1], ['Ada', 2], ['Bo', 3], ['Total', { formula: '=SUM(B1:B3)' }]] });
+    await apply({ op: 'sheet.add_chart', range: 'A2:B3', title: 'Kept', style: 'bar' });
+    await apply({ op: 'sheet.add_chart', range: 'A1:B1', title: 'Gone', style: 'bar' });
+    await apply({ op: 'sheet.format', sheet: 'Sheet1', range: 'C1:C3', merge: true, freeze: { rows: 2, columns: 0 } });
+    const grid = await apply({ op: 'sheet.delete_rows', sheet: 'Sheet1', rows: '1:1' });
+
+    expect((await port.readRange({ ref, range: 'B1:B3' })).values).toEqual([[2], [3], [{ formula: '=SUM(B1:B2)', value: 5 }]]);
+    expect(book.charts).toEqual([{ sheet: 'Sheet1', range: 'A1:B2', title: 'Kept', style: 'bar' }]);
+    const tab = grid.sheets[grid.sheetOrder[0]];
+    expect(tab.mergeData).toEqual([{ startRow: 0, startColumn: 2, endRow: 1, endColumn: 2 }]);
+    expect(tab.freeze).toMatchObject({ ySplit: 1, startRow: 1 });
+  });
+
+  it('deletes columns, following references from other sheets and dropping a chart that loses a column', async () => {
+    const port = fixture();
+    let book = await port.create({ ref, title: 'Budget' });
+    const apply = async (patch: Parameters<typeof port.edit>[0]['patch']) => {
+      book = await port.edit({ ref, expectedRevision: book.revision, patch });
+    };
+    await apply({ op: 'sheet.set_range', sheet: 'Sheet1', range: 'A1', values: [['note', 'Ada', 2]] });
+    await apply({ op: 'sheet.add_sheet', name: 'Totals' });
+    await apply({ op: 'sheet.set_range', sheet: 'Totals', range: 'A1', values: [[{ formula: '=Sheet1!$C$1*2&"C1"' }]] });
+    await apply({ op: 'sheet.add_chart', range: 'B1:C1', title: 'Moved', style: 'bar' });
+    await apply({ op: 'sheet.delete_columns', sheet: 'Sheet1', columns: 'A:A' });
+    expect(book.workbook.worksheets[1]!.cells[0]!.formula).toBe('=Sheet1!$B$1*2&"C1"');
+    expect(book.charts[0]!.range).toBe('A1:B1');
+
+    await expect(apply({ op: 'sheet.delete_columns', sheet: 'Sheet1', columns: 'B:B' })).rejects.toMatchObject({ code: 'invalid-range' });
+    await apply({ op: 'sheet.set_range', sheet: 'Totals', range: 'A1', values: [[null]] });
+    await apply({ op: 'sheet.delete_columns', sheet: 'Sheet1', columns: 'B:B' });
+    expect(book.charts).toEqual([]);
+  });
+
+  it('gives filled-down cells their own formula before deleting rows', async () => {
+    const port = fixture();
+    const created = await port.create({ ref, title: 'Budget' });
+    const grid = JSON.stringify({ sheetOrder: ['a'], sheets: { a: { name: 'Sheet1', cellData: {
+      1: { 0: { v: 4 }, 1: { f: '=A2*2', si: 'fill', v: 8 } },
+      2: { 0: { v: 5 }, 1: { si: 'fill', v: 10 } },
+    } } } });
+    const captured = await port.edit({ ref, expectedRevision: created.revision, patch: { op: 'sheet.capture', grid } });
+    await port.edit({ ref, expectedRevision: captured.revision, patch: { op: 'sheet.delete_rows', rows: '1:1' } });
+    expect((await port.readRange({ ref, range: 'B1:B2' })).values).toEqual([
+      [{ formula: '=A1*2', value: 8 }], [{ formula: '=A2*2', value: 10 }],
+    ]);
+  });
+
+  it('asks a person before an agent deletes rows or columns', () => {
+    const register = vi.fn();
+    registerSpreadsheetTools({ register } as unknown as ToolRegistry, {} as SpreadsheetToolHost, { authorize: () => 'allow' });
+    for (const [id, title] of [['sheet.delete_rows', 'Delete rows'], ['sheet.delete_columns', 'Delete columns']]) {
+      const { descriptor } = register.mock.calls.find(([entry]) => entry.descriptor.id === id)![0];
+      expect(descriptor).toMatchObject({ requiresConfirmation: true, metadata: { title, approval: { class: 'delete' } } });
+      expect(descriptor.inputSchema.required).toContain('sheet');
+    }
+  });
+
   it('asks a person before an agent deletes a worksheet tab', () => {
     const register = vi.fn();
     registerSpreadsheetTools({ register } as unknown as ToolRegistry, {} as SpreadsheetToolHost, { authorize: () => 'allow' });
@@ -194,7 +260,8 @@ describe('spreadsheet compatibility', () => {
       tools.filter(tool => !tool.uiOnly).map(tool => tool.id).sort(),
     );
     expect(tools.map(tool => tool.id).sort()).toEqual([
-      'sheet.add_chart', 'sheet.add_rows', 'sheet.add_sheet', 'sheet.create', 'sheet.delete_sheet', 'sheet.duplicate', 'sheet.format',
+      'sheet.add_chart', 'sheet.add_rows', 'sheet.add_sheet', 'sheet.create', 'sheet.delete_columns', 'sheet.delete_rows',
+      'sheet.delete_sheet', 'sheet.duplicate', 'sheet.format',
       'sheet.inspect', 'sheet.list', 'sheet.listLocal', 'sheet.manage_sheet', 'sheet.open', 'sheet.openLocal', 'sheet.query', 'sheet.read_range',
       'sheet.recalc', 'sheet.rename', 'sheet.saveResult', 'sheet.setRange', 'sheet.set_range', 'sheet.trash', 'sheet.undo',
     ]);
@@ -238,4 +305,112 @@ it('runs Office queries beyond the previous SQL and result row caps and reports 
   await expect(limited.query({ ...query, sql: query.sql + ' '.repeat(1000) })).rejects.toMatchObject({
     code: 'invalid-range', message: 'Spreadsheet limit sqlChars (9000) exceeded. Raise sheetLimits.sqlChars in the host settings.',
   });
+});
+
+it('saves a style-only edit on a workbook larger than a capture and refuses a stale revision', async () => {
+  const worksheets = [{
+    name: 'Data', rows: 225, columns: 1,
+    cells: Array.from({ length: 225 }, (_, row) => ({ row, column: 0, value: 'a'.repeat(30_000) })),
+  }];
+  const workbook = { format: 'xlsx' as const, worksheets };
+  const port = fixture();
+  const initial = await port.create({ ref, title: 'Data', workbook });
+  const before = restoreWorkbook(workbook, 'Data');
+  const after = structuredClone(before);
+  after.sheets!['sheet-0']!.cellData![0]![0]!.s = { bl: 1 };
+  const grid = JSON.stringify(after);
+  expect(sheetPatchSchema.safeParse({ op: 'sheet.capture', grid }).success).toBe(false);
+  const delta = diffGrid(before, after, [])!;
+  expect(delta.tabs[0]?.cells).toEqual([{ row: 0, column: 0, style: '{"bl":1}' }]);
+  expect(sheetPatchSchema.safeParse(delta).success).toBe(true);
+  const saved = await port.edit({ ref, expectedRevision: initial.revision, patch: delta });
+  const savedGrid = workbookGrid(saved.workbook.grid);
+  expect(savedGrid.sheets!['sheet-0']!.cellData![0]![0]!.s).toEqual({ bl: 1 });
+  expect(saved.workbook.worksheets).toEqual(worksheets);
+  await expect(port.edit({ ref, expectedRevision: initial.revision, patch: delta })).rejects.toMatchObject({ code: 'stale-revision' });
+});
+
+describe('saving rows and columns changed in the grid', () => {
+  const column = (values: (number | string)[]) => values.map((value, row) => ({ row, column: 0, value }));
+  async function opened(cells: { row: number; column: number; value: string | number; formula?: string }[]) {
+    const workbook = { format: 'xlsx' as const, worksheets: [{ name: 'Data', rows: 3, columns: 2, cells }] };
+    const port = fixture();
+    await port.create({ ref, title: 'Data', workbook });
+    return { port, before: restoreWorkbook(workbook, 'Data') };
+  }
+  const insertAtTop = (sheet: string) => ({ sheet, axis: 'row' as const, action: 'insert' as const, from: 0, to: 0 });
+
+  it('saves a renamed tab with inserted rows and keeps its chart', async () => {
+    const { port, before } = await opened(column([1, 2, 3]));
+    const charted = await port.edit({ ref, expectedRevision: 1, patch: { op: 'sheet.add_chart', style: 'bar', title: 'Values', range: 'A1:B3' } });
+    const after = structuredClone(before);
+    const tab = after.sheets!['sheet-0']!;
+    tab.name = 'Renamed';
+    tab.cellData = { 1: tab.cellData![0]!, 2: tab.cellData![1]!, 3: tab.cellData![2]! };
+    const spans = [insertAtTop('Renamed')];
+    expect(diffGrid(before, after, spans)).toBeUndefined();
+    const saved = await port.edit({ ref, expectedRevision: charted.revision, patch: { op: 'sheet.capture', grid: JSON.stringify(after), spans } });
+    expect(saved.workbook.worksheets[0]).toMatchObject({ name: 'Renamed', rows: 4 });
+    expect(saved.charts).toMatchObject([{ sheet: 'Renamed', range: 'A2:B4' }]);
+  });
+
+  it('saves a merge and an unmerge without the ids the grid adds to a range', async () => {
+    const { before } = await opened(column([1, 2, 3]));
+    const after = structuredClone(before);
+    const range = { startRow: 0, startColumn: 0, endRow: 1, endColumn: 1 };
+    after.sheets!['sheet-0']!.mergeData = [{ ...range, rangeType: 0, unitId: 'book', sheetId: 'sheet-0' }];
+    const merged = diffGrid(before, after, [])!;
+    expect(merged.tabs[0]!.merges).toEqual({ add: [range], remove: [] });
+    expect(sheetPatchSchema.safeParse(merged).success).toBe(true);
+    const unmerged = diffGrid(after, before, [])!;
+    expect(unmerged.tabs[0]!.merges).toEqual({ add: [], remove: [range] });
+    expect(sheetPatchSchema.safeParse(unmerged).success).toBe(true);
+  });
+
+  it.each(['Sales ', 'Sales / Returns and every other line of this year'])('saves an edit and a new row on the existing tab %j', async (name) => {
+    const { port, before } = await opened(column([1]));
+    const named = structuredClone(before);
+    named.sheets!['sheet-0']!.name = name;
+    const renamed = await port.edit({ ref, expectedRevision: 1, patch: { op: 'sheet.capture', grid: JSON.stringify(named) } });
+    const after = structuredClone(named);
+    const tab = after.sheets!['sheet-0']!;
+    tab.cellData = { 1: { 0: { v: 2 } } };
+    const patch = sheetPatchSchema.parse(diffGrid(named, after, [insertAtTop(name)]));
+    const saved = await port.edit({ ref, expectedRevision: renamed.revision, patch });
+    expect(saved.workbook.worksheets[0]!.name).toBe(name);
+    expect(saved.workbook.worksheets[0]!.cells).toContainEqual(expect.objectContaining({ row: 1, column: 0, value: 2 }));
+  });
+
+  it('saves a new tab with inserted rows', async () => {
+    const { port, before } = await opened(column([1]));
+    const after = structuredClone(before);
+    after.sheets!['sheet-new'] = { id: 'sheet-new', name: 'Extra', cellData: { 1: { 0: { v: 'x' } } } };
+    after.sheetOrder!.push('sheet-new');
+    const spans = [insertAtTop('Extra')];
+    expect(diffGrid(before, after, spans)).toBeUndefined();
+    const saved = await port.edit({ ref, expectedRevision: 1, patch: { op: 'sheet.capture', grid: JSON.stringify(after), spans } });
+    expect(saved.workbook.worksheets.map(({ name }) => name)).toEqual(['Data', 'Extra']);
+  });
+
+  it('saves deleted rows that a formula depends on, though the delete command still refuses them', async () => {
+    const { port, before } = await opened([...column([1, 2, 3]), { row: 0, column: 1, value: 3, formula: '=A3' }]);
+    await expect(port.edit({ ref, expectedRevision: 1, patch: { op: 'sheet.delete_rows', rows: '3:3' } }))
+      .rejects.toMatchObject({ code: 'invalid-range' });
+    const after = structuredClone(before);
+    const tab = after.sheets!['sheet-0']!;
+    delete tab.cellData![2];
+    tab.cellData![0]![1] = { f: '=#REF!' };
+    const spans = [{ sheet: 'Data', axis: 'row' as const, action: 'delete' as const, from: 2, to: 2 }];
+    expect(diffGrid(before, after, spans)).toBeUndefined();
+    const saved = await port.edit({ ref, expectedRevision: 1, patch: { op: 'sheet.capture', grid: JSON.stringify(after), spans } });
+    expect(saved.workbook.worksheets[0]).toMatchObject({ rows: 2 });
+  });
+});
+
+it('fits a tab name typed in the grid to what a saved workbook accepts, without doubling a tab', () => {
+  expect(fitTabName('Sales ', ['Data'])).toBe('Sales');
+  expect(fitTabName('Sales ', ['sales', 'Sales 2'])).toBe('Sales 3');
+  expect(fitTabName('Q1/Q2: [draft]', [])).toBe('Q1 Q2   draft');
+  expect(fitTabName('x'.repeat(40), ['x'.repeat(31)])).toBe(`${'x'.repeat(29)} 2`);
+  expect(fitTabName('///', [])).toBe('Sheet');
 });

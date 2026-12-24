@@ -1,7 +1,8 @@
 import JSZip from 'jszip';
 import { PDFDocument } from 'pdf-lib';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { resolveLimits } from '../src/base/limits.js';
+import { cleanDocxHtml } from '../src/read/docx-html.js';
 import { pdfExtractor } from '../src/read/pdf.js';
 import { docxExporter } from '../src/write/docx.js';
 import { pdfHtmlExporter } from '../src/write/pdf-html.js';
@@ -45,6 +46,74 @@ it('lays out selectable rich PDF text on landscape pages with repeating regions'
       'Second page\nRepeating header\nRepeating footer',
     ],
   });
+});
+
+it('moves the body so that every header and footer line prints, and marks a header too tall for the page', async () => {
+  const lines = (name: string, count: number) => Array.from({ length: count }, (_, index) => `${name} line ${index + 1}.`);
+  const print = async (header: string[], footer: string[]) => {
+    const page = { margins: 28, headerHtml: `<p>${header.join('<br>')}</p>`, footerHtml: `<p>${footer.join('<br>')}</p>` };
+    const { bytes } = await pdfHtmlExporter.write({ document: { html: '<p>Body text</p>', page }, limits: {} });
+    return JSON.stringify(await pdfExtractor.extract({ bytes, name: 'regions.pdf', limits: resolveLimits({}) }));
+  };
+  const all = [...lines('Header', 12), ...lines('Footer', 12)];
+  const tall = await print(all.slice(0, 12), all.slice(12));
+  for (const line of ['Body text', ...all]) expect(tall).toContain(line);
+  expect(tall).not.toContain('fits on the page');
+
+  const cut = await print(lines('Header', 200), ['Footer line 1.']);
+  for (const text of ['Body text', 'Header line 1.', 'Footer line 1.', 'Not all of this header fits on the page.']) {
+    expect(cut).toContain(text);
+  }
+  expect(cut).not.toContain('Header line 200.');
+});
+
+it('keeps the text inside columns and a table of contents, and drops a script inside them', async () => {
+  const html = [
+    '<nav data-document-contents="true" aria-label="Table of contents"><p>Contents entry</p></nav>',
+    '<section data-columns="2"><p>Left column</p><p>Right column</p><script>hidden()</script></section>',
+  ].join('');
+  const word = await docxExporter.write({ document: { html }, limits: {} });
+  const document = await (await JSZip.loadAsync(word.bytes)).file('word/document.xml')!.async('string');
+  const pdf = await pdfHtmlExporter.write({ document: { html }, limits: {} });
+  const extracted = await pdfExtractor.extract({ bytes: pdf.bytes, name: 'wrapped.pdf', limits: resolveLimits({}) });
+  for (const output of [document, JSON.stringify(extracted)]) {
+    expect(output).toContain('Contents entry');
+    expect(output).toContain('Left column');
+    expect(output).toContain('Right column');
+    expect(output).not.toContain('hidden()');
+  }
+});
+
+it('keeps the words inside elements the writers do not know, in order and once, and drops code', () => {
+  const source = '<details><summary>One</summary>Two <kbd>three</kbd></details>'
+    + '<x-card><table><caption><table><tr><td>Four</td></tr></table></caption><tr><td>Five</td></tr></table></x-card>'
+    + '<script>hidden()</script><template>hidden()</template><select><option>hidden()</option></select>';
+  expect(cleanDocxHtml({ source })).toBe('<div><div>One</div>Two three</div>'
+    + '<div><table><tbody><tr><td>Four</td></tr></tbody></table></div><table><tbody><tr><td>Five</td></tr></tbody></table>');
+});
+
+it('prints checklist boxes, ticked and open, with a font that has them', async () => {
+  const { bytes } = await pdfHtmlExporter.write({ document: { html: '<ul><li>\u2612 Packed</li><li>\u2610 Shipped</li></ul>' }, limits: {} });
+  expect(Buffer.from(bytes).toString('latin1')).toContain('DejaVuSans');
+  const extracted = JSON.stringify(await pdfExtractor.extract({ bytes, name: 'boxes.pdf', limits: resolveLimits({}) }));
+  for (const text of ['\u2612', '\u2610', 'Packed', 'Shipped']) expect(extracted).toContain(text);
+});
+
+it('writes the boxes out when the box font is not installed', async () => {
+  vi.resetModules();
+  vi.doMock('../src/write/dejavu-font.js', () => ({
+    readDejaVuFont: () => { throw Object.assign(new Error('absent'), { code: 'MISSING_OPTIONAL_PEER:dejavu-fonts-ttf' }); },
+  }));
+  try {
+    const { pdfHtmlExporter: withoutFont } = await import('../src/write/pdf-html.js');
+    const { bytes } = await withoutFont.write({ document: { html: '<p>\u2612 Packed</p><p>\u2610 Shipped</p>' }, limits: {} });
+    const extracted = JSON.stringify(await pdfExtractor.extract({ bytes, name: 'boxes.pdf', limits: resolveLimits({}) }));
+    expect(extracted).toContain('[x] Packed');
+    expect(extracted).toContain('[ ] Shipped');
+  } finally {
+    vi.doUnmock('../src/write/dejavu-font.js');
+    vi.resetModules();
+  }
 });
 
 it('accepts explicit paper and edge margins, and refuses a page with no content area', async () => {

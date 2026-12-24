@@ -24,6 +24,7 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "Las notas se cargan automáticamente al usar este plugin.",
     "Uninstall · keep memory": "Desinstalar · conservar memoria",
     "Uninstall and delete memory": "Desinstalar y eliminar memoria",
+    "Close": "Cerrar",
   },
   "id": {
     "Built in": "Bawaan",
@@ -46,6 +47,7 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "Catatan dimuat otomatis saat plugin ini digunakan.",
     "Uninstall · keep memory": "Copot · simpan memori",
     "Uninstall and delete memory": "Copot dan hapus memori",
+    "Close": "Tutup",
   },
   "de": {
     "Built in": "Integriert",
@@ -68,6 +70,7 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "Notizen werden bei Verwendung dieses Plugins automatisch geladen.",
     "Uninstall · keep memory": "Deinstallieren · Speicher behalten",
     "Uninstall and delete memory": "Deinstallieren und Speicher löschen",
+    "Close": "Schließen",
   },
   "zh-CN": {
     "Built in": "内置",
@@ -90,6 +93,7 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "使用此插件时会自动加载笔记。",
     "Uninstall · keep memory": "卸载 · 保留记忆",
     "Uninstall and delete memory": "卸载并删除记忆",
+    "Close": "关闭",
   },
   "zh-TW": {
     "Built in": "內建",
@@ -112,6 +116,7 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "使用此外掛時會自動載入筆記。",
     "Uninstall · keep memory": "解除安裝 · 保留記憶",
     "Uninstall and delete memory": "解除安裝並刪除記憶",
+    "Close": "關閉",
   },
   "pt-BR": {
     "Built in": "Integrado",
@@ -134,6 +139,7 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "As notas são carregadas automaticamente ao usar este plugin.",
     "Uninstall · keep memory": "Desinstalar · manter memória",
     "Uninstall and delete memory": "Desinstalar e excluir memória",
+    "Close": "Fechar",
   },
   "ru": {
     "Built in": "Встроенный",
@@ -156,6 +162,7 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "Заметки загружаются автоматически при использовании плагина.",
     "Uninstall · keep memory": "Удалить · сохранить память",
     "Uninstall and delete memory": "Удалить плагин и память",
+    "Close": "Закрыть",
   },
   "fa": {
     "Built in": "داخلی",
@@ -178,6 +185,7 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "یادداشت‌ها هنگام استفاده از این افزونه خودکار بارگذاری می‌شوند.",
     "Uninstall · keep memory": "حذف · حفظ حافظه",
     "Uninstall and delete memory": "حذف افزونه و حافظه",
+    "Close": "بستن",
   },
   "ar": {
     "Built in": "مدمج",
@@ -200,6 +208,7 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "تُحمّل الملاحظات تلقائيًا عند استخدام هذه الإضافة.",
     "Uninstall · keep memory": "إزالة · الاحتفاظ بالذاكرة",
     "Uninstall and delete memory": "إزالة الإضافة والذاكرة",
+    "Close": "إغلاق",
   },
   "ja": {
     "Built in": "組み込み",
@@ -222,6 +231,7 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "このプラグインを使用するとメモが自動的に読み込まれます。",
     "Uninstall · keep memory": "アンインストール · メモリを保持",
     "Uninstall and delete memory": "アンインストールしてメモリを削除",
+    "Close": "閉じる",
   },
   "ko": {
     "Built in": "기본 제공",
@@ -244,6 +254,7 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "이 플러그인을 사용할 때 메모가 자동으로 로드됩니다.",
     "Uninstall · keep memory": "제거 · 메모리 유지",
     "Uninstall and delete memory": "제거 및 메모리 삭제",
+    "Close": "닫기",
   },
   "pl": {
     "Built in": "Wbudowany",
@@ -266,6 +277,7 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "Notatki są wczytywane automatycznie podczas używania tej wtyczki.",
     "Uninstall · keep memory": "Odinstaluj · zachowaj pamięć",
     "Uninstall and delete memory": "Odinstaluj i usuń pamięć",
+    "Close": "Zamknij",
   },
   "hu": {
     "Built in": "Beépített",
@@ -288,6 +300,7 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "A jegyzetek automatikusan betöltődnek a bővítmény használatakor.",
     "Uninstall · keep memory": "Eltávolítás · memória megtartása",
     "Uninstall and delete memory": "Eltávolítás és memória törlése",
+    "Close": "Bezárás",
   },
   "fr": {
     "Built in": "Intégré",
@@ -310,6 +323,7 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "Les notes sont chargées automatiquement lors de l’utilisation de ce plugin.",
     "Uninstall · keep memory": "Désinstaller · conserver la mémoire",
     "Uninstall and delete memory": "Désinstaller et supprimer la mémoire",
+    "Close": "Fermer",
   },
   "uk": {
     "Built in": "Вбудований",
@@ -332,6 +346,7 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "Нотатки автоматично завантажуються під час використання плагіна.",
     "Uninstall · keep memory": "Видалити · зберегти пам’ять",
     "Uninstall and delete memory": "Видалити плагін і пам’ять",
+    "Close": "Закрити",
   },
   "tr": {
     "Built in": "Yerleşik",
@@ -354,6 +369,7 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "Bu eklenti kullanıldığında notlar otomatik yüklenir.",
     "Uninstall · keep memory": "Kaldır · belleği koru",
     "Uninstall and delete memory": "Kaldır ve belleği sil",
+    "Close": "Kapat",
   },
   "th": {
     "Built in": "ในตัว",
@@ -376,6 +392,7 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "บันทึกจะโหลดอัตโนมัติเมื่อใช้ปลั๊กอินนี้",
     "Uninstall · keep memory": "ถอนการติดตั้ง · เก็บหน่วยความจำ",
     "Uninstall and delete memory": "ถอนการติดตั้งและลบหน่วยความจำ",
+    "Close": "ปิด",
   },
   "it": {
     "Built in": "Integrato",
@@ -398,6 +415,7 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "Le note vengono caricate automaticamente quando si usa questo plugin.",
     "Uninstall · keep memory": "Disinstalla · conserva memoria",
     "Uninstall and delete memory": "Disinstalla ed elimina memoria",
+    "Close": "Chiudi",
   },
   "hi": {
     "Built in": "अंतर्निहित",
@@ -420,6 +438,7 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "इस प्लगइन के उपयोग पर नोट्स अपने आप लोड होते हैं।",
     "Uninstall · keep memory": "हटाएँ · मेमोरी रखें",
     "Uninstall and delete memory": "हटाएँ और मेमोरी मिटाएँ",
+    "Close": "बंद करें",
   },
   "ur": {
     "Built in": "بلٹ اِن",
@@ -442,6 +461,7 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "اس پلگ ان کے استعمال پر نوٹس خودکار لوڈ ہوتے ہیں۔",
     "Uninstall · keep memory": "ہٹائیں · میموری رکھیں",
     "Uninstall and delete memory": "ہٹائیں اور میموری حذف کریں",
+    "Close": "بند کریں",
   },
   "bn": {
     "Built in": "বিল্ট-ইন",
@@ -464,6 +484,7 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "এই প্লাগইন ব্যবহার করলে নোট স্বয়ংক্রিয়ভাবে লোড হয়।",
     "Uninstall · keep memory": "আনইনস্টল · মেমরি রাখুন",
     "Uninstall and delete memory": "আনইনস্টল ও মেমরি মুছুন",
+    "Close": "বন্ধ করুন",
   }
 };
 export const t = createDictionaryTranslator({ featureDictionary: PLUGIN_MEMORY_DICT }, { commonDictionary: COMMON_I18N });

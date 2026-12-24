@@ -46,6 +46,15 @@ describe('publisher identity and live host discovery (owner 2026-10-09)', () => 
     expect(() => assertPluginIdentityAvailable({ candidate, installed: [{ ...provider, id: 'vendor/github' }] })).toThrow("Plugin 'github' belongs to a different publisher identity.");
     expect(() => assertPluginIdentityAvailable({ candidate, installed: [{ ...provider, id: 'example/github', family: 'site-runtime' }] })).toThrow("Duplicate plugin id 'example/github'.");
   });
+  it('gives a bundled plugin its jini id only when the host declares no section of its own', () => {
+    const manifest = { name: 'charts', extensions: { jini: { id: 'jini/charts' } } };
+    expect(readPluginIdentity({ manifest, namespace: 'example' }, { bundled: true })).toEqual({ id: 'jini/charts', keywords: [], provides: [], warnings: [] });
+    expect(readPluginIdentity({ manifest, namespace: 'example' }, { bundled: false }).id, 'a plugin someone added cannot take a jini id').toBe('unknown/charts');
+    expect(readPluginIdentity({ manifest, namespace: 'example' }).id).toBe('unknown/charts');
+    const own = { name: 'charts', extensions: { jini: { id: 'jini/charts' }, example: { id: 'example/charts' } } };
+    expect(readPluginIdentity({ manifest: own, namespace: 'example' }, { bundled: true }).id).toBe('example/charts');
+  });
+
   it('keeps legacy manifests usable with an explicit warning', () => {
     expect(readPluginIdentity({ manifest: { name: 'github' }, namespace: 'example' })).toEqual({
       id: 'unknown/github', keywords: [], provides: [], warnings: ["Plugin 'github' has no publisher-qualified id; using 'unknown/github'."],

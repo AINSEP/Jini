@@ -1,4 +1,4 @@
-import { trimCharsEnd } from "@jini-ai/core/text";
+import { trimCharsEnd } from "@jini-ai/core/primitives/trim-chars";
 import { LISTING_AFTER_MAX } from './batch.js';
 
 /**

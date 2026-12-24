@@ -63,6 +63,15 @@ function showUnsaved(root, cells, t) {
   }
 }
 
+/** A workbook with too many styles opens without them. Says so for as long as it stays open. */
+function showLayoutNotice(root, { workbook }, t) {
+  const notice = root.querySelector('[data-layout-notice]');
+  if (!notice) return;
+  // The flag is searched for as JSON text so that a large grid is not parsed again. Inside a cell's value the quotes would be escaped.
+  notice.hidden = !workbook.grid?.includes('"xlsxStylesOmitted":true');
+  notice.textContent = notice.hidden ? '' : t('This workbook has too many cell styles to show them here. An exported file keeps its original layout: changes to styles, merged cells and sizes made here are not exported, and formatting does not move with inserted or deleted rows and columns.');
+}
+
 /** Only a stale save can be answered by loading the newer workbook, and only if the grid can list what it holds. */
 function offersLatest({ conflict, dirty, grid }) {
   return Boolean(conflict && dirty && grid?.edits);
@@ -106,20 +115,17 @@ function gridState() {
     loading: false, dirty: false, failed: false, conflict: false, edits: 0, committing: false, running: undefined, sending: undefined, timer: undefined };
 }
 
-function sheetEditor({ root, state, bindings, target, loadGrid, appearance, readOnly, t, mountChart, full, report, signal, onLeaveSave, guardClose }) {
-  const view = root.ownerDocument.defaultView;
-  // Closing the page must not cancel a save, so saves get a signal that never aborts.
-  const saveSignal = new view.AbortController().signal;
+function gridRendering({ root, state, bindings, loadGrid, appearance, readOnly, t, mountChart, full, report, changed }) {
   const gridElement = root.querySelector('[data-grid]');
+  const status = root.querySelector('[role="status"]');
   let removeGrid;
   let removeCharts;
-  let editVersion = 0;
-  const status = root.querySelector('[role="status"]');
 
   function render(snapshot, keepGrid = false) {
     state.snapshot = snapshot;
     removeCharts?.();
     renderChrome(root, state, t, bindings);
+    showLayoutNotice(root, snapshot, t);
     const showGrid = Boolean(loadGrid && !readOnly);
     gridElement.hidden = !showGrid;
     removeCharts = renderPreview({ preview: root.querySelector('[data-preview]'), charts: root.querySelector('[data-charts]'),
@@ -137,20 +143,19 @@ function sheetEditor({ root, state, bindings, target, loadGrid, appearance, read
       }, report });
   }
 
-  async function change(work, keepGrid = false) {
-    if (state.loading || signal.aborted) return;
-    state.loading = true;
-    try {
-      const snapshot = await work();
-      if (snapshot && !signal.aborted) render(snapshot, keepGrid);
-      return snapshot;
-    } catch (error) {
-      report(error);
-    } finally {
-      state.loading = false;
-      if (!signal.aborted) renderChrome(root, state, t, bindings);
-    }
+  function close() {
+    removeGrid?.();
+    removeCharts?.();
+    removeGrid = removeCharts = undefined;
   }
+  return { render, close };
+}
+
+function gridAutosave({ root, state, bindings, target, t, signal, change }) {
+  const view = root.ownerDocument.defaultView;
+  // Closing the page must not cancel a save, so saves get a signal that never aborts.
+  const saveSignal = new view.AbortController().signal;
+  let editVersion = 0;
 
   function schedule() {
     view.clearTimeout(state.timer);
@@ -168,8 +173,19 @@ function sheetEditor({ root, state, bindings, target, loadGrid, appearance, read
     schedule();
   }
 
-  async function send(revision, grid) {
-    return bindings.patch({ ...target, revision, patch: { op: 'sheet.capture', grid } }, saveSignal);
+  async function send(snapshot, grid, onCaptured) {
+    const change = grid.captureChange?.(snapshot.gridPatches === true);
+    const patch = change?.patch ?? { op: 'sheet.capture', grid: grid.capture() };
+    onCaptured?.();
+    const publish = next => bindings.patch({ ...target, revision: snapshot.revision, patch: next }, saveSignal);
+    const saved = await publish(patch).catch(error => {
+      // Only a refused patch is worth resending: offline, permission and server faults would refuse the whole grid too.
+      if (!change?.whole || error?.code !== 'invalid-data') throw error;
+      // The same incremental patch would be refused again with every later edit, so send the whole grid.
+      return publish(change.whole());
+    });
+    if (saved) change?.accept();
+    return saved;
   }
 
   function save() {
@@ -184,15 +200,82 @@ function sheetEditor({ root, state, bindings, target, loadGrid, appearance, read
     if (state.loading || grid.editing()) return schedule();
     const version = editVersion;
     const result = await change(() => {
-      state.sending = { version, done: send(snapshot.revision, grid.capture()) };
+      state.sending = { version, done: send(snapshot, grid) };
       return state.sending.done;
     }, true);
     state.sending = undefined;
     // A later edit may land while the prior capture is being published.
     if (result && editVersion === version) {
       state.dirty = state.failed = state.conflict = false;
-      status.textContent = '';
+      root.querySelector('[role="status"]').textContent = '';
       renderChrome(root, state, t, bindings);
+    }
+  }
+  return { changed, save, send, version: () => editVersion };
+}
+
+function gridLeave({ state, target, view, save, send, close, commitCell, version, guardClose, report, onLeaveSave }) {
+  /** Saves before the window closes, without the pause that follows typing. */
+  async function saveOnClose() {
+    view.clearTimeout(state.timer);
+    const { running } = state;
+    if (running) {
+      await running;
+      if (state.failed) return;
+    }
+    await commitCell();
+    await save();
+  }
+
+  // Opening a cell already marks the workbook dirty, and typing there reports nothing more.
+  const unsaved = () => state.dirty || Boolean(state.grid?.editing());
+
+  /** Commits an open cell edit, then saves the workbook after any save that is still running. */
+  async function saveLatest({ grid, sending, snapshot }) {
+    try {
+      if (grid.editing()) await grid.finishEditing?.({});
+      const latest = sending ? await sending.done : snapshot;
+      return await send(latest, grid, close);
+    } catch (error) {
+      close();
+      throw error;
+    }
+  }
+
+  const unguard = guardClose?.({ unsaved, version: () => state.edits, save: () => saveOnClose().catch(report) });
+  return () => {
+    unguard?.();
+    view.clearTimeout(state.timer);
+    const { grid, sending, snapshot } = state;
+    if (!grid || !unsaved()) return close();
+    const saved = sending?.version === version() && !grid.editing();
+    const saving = saved ? sending.done : saveLatest(state);
+    if (saved) close();
+    saving.catch(() => {});
+    onLeaveSave?.(saving, { id: target.ref, title: snapshot.title });
+  };
+}
+
+function sheetEditor({ root, state, bindings, target, loadGrid, appearance, readOnly, t, mountChart, full, report, signal, onLeaveSave, guardClose }) {
+  const view = root.ownerDocument.defaultView;
+  const { render, close } = gridRendering({
+    root, state, bindings, loadGrid, appearance, readOnly, t, mountChart, full, report, changed: () => saver.changed(),
+  });
+  const saver = gridAutosave({ root, state, bindings, target, t, signal, change });
+  const destroy = gridLeave({ state, target, view, ...saver, close, commitCell, guardClose, report, onLeaveSave });
+
+  async function change(work, keepGrid = false) {
+    if (state.loading || signal.aborted) return;
+    state.loading = true;
+    try {
+      const snapshot = await work();
+      if (snapshot && !signal.aborted) render(snapshot, keepGrid);
+      return snapshot;
+    } catch (error) {
+      report(error);
+    } finally {
+      state.loading = false;
+      if (!signal.aborted) renderChrome(root, state, t, bindings);
     }
   }
 
@@ -218,58 +301,11 @@ function sheetEditor({ root, state, bindings, target, loadGrid, appearance, read
     });
   }
 
-  /** Saves before the window closes, without the pause that follows typing. */
-  async function saveOnClose() {
-    view.clearTimeout(state.timer);
-    const { running } = state;
-    if (running) {
-      await running;
-      if (state.failed) return;
-    }
-    await commitCell();
-    await save();
-  }
-
-  // Opening a cell already marks the workbook dirty, and typing there reports nothing more.
-  const unsaved = () => state.dirty || Boolean(state.grid?.editing());
-
-  function close() {
-    removeGrid?.();
-    removeCharts?.();
-    removeGrid = removeCharts = undefined;
-  }
-
-  /** Commits an open cell edit, then saves the workbook after any save that is still running. */
-  async function saveLatest({ grid, sending, snapshot }) {
-    let workbook;
-    try {
-      if (grid.editing()) await grid.finishEditing?.({});
-      workbook = grid.capture();
-    } finally {
-      close();
-    }
-    const { revision } = sending ? await sending.done : snapshot;
-    return send(revision, workbook);
-  }
-
-  function destroy() {
-    unguard?.();
-    view.clearTimeout(state.timer);
-    const { grid, sending, snapshot } = state;
-    if (!grid || !unsaved()) return close();
-    const saved = sending?.version === editVersion && !grid.editing();
-    const saving = saved ? sending.done : saveLatest(state);
-    if (saved) close();
-    saving.catch(() => {});
-    onLeaveSave?.(saving, { id: target.ref, title: snapshot.title });
-  }
-
-  const unguard = guardClose?.({ unsaved, version: () => state.edits, save: () => saveOnClose().catch(report) });
   state.selection.publish = next => {
     state.selection.current = next;
     bindings.select?.({ ...target, title: state.snapshot.title, ...next });
   };
-  return { render, change, save, loadLatest, destroy };
+  return { render, change, save: saver.save, loadLatest, destroy };
 }
 
 function editorTransport(invoke) {

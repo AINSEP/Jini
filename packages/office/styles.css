@@ -59,6 +59,17 @@
 .jini-office-pdf-fields ul { display: grid; gap: var(--jini-office-pdf-space-1, var(--jini-space-1, 4px)); padding: 0; margin: 0; list-style: none; }
 .jini-office-pdf-fields .jini-office-sign-field-link[aria-pressed='true'] { background: var(--jini-office-pdf-selected-bg, var(--jini-selected-bg, var(--jini-accent-soft, var(--jini-bg-subtle, Highlight)))); }
 .jini-office-sign-panel-content { display: grid; gap: var(--jini-office-pdf-space-3, var(--jini-space-3, 12px)); justify-items: start; align-content: start; min-height: 0; }
+.jini-office-sign-workspace[data-settings] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(14rem, 20rem); }
+.jini-office-sign-workspace > div { min-width: 0; }
+.jini-office-sign-settings {
+  min-width: 0; padding: var(--jini-office-pdf-space-3, var(--jini-space-3, 12px));
+  border-inline-start: 1px solid var(--jini-office-pdf-border, var(--jini-border));
+}
+.jini-office-sign-settings h2 { margin: 0 0 var(--jini-office-pdf-space-3, var(--jini-space-3, 12px)); font-size: var(--jini-office-pdf-text-sm, var(--jini-text-sm, .875rem)); }
+.jini-office-sign-settings input, .jini-office-sign-settings select { min-width: 0; }
+@media (max-width: 42rem) {
+  .jini-office-sign-workspace[data-settings] { grid-template-columns: minmax(0, 1fr); }
+}
 .jini-office-sign-workspace p, .jini-office-sign-dialog p { margin: 0; }
 .jini-office-sign-badge {
   display: inline-flex; align-items: center; min-width: 0; max-width: 100%; box-sizing: border-box;

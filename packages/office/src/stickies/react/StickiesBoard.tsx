@@ -8,6 +8,7 @@ import type { StickyBoardUi } from './ports.js';
 import { StickyEditor } from './StickyEditor.js';
 
 const colors = { yellow: 'Yellow', green: 'Green', blue: 'Blue', pink: 'Pink', gray: 'Gray' } as const;
+const withHostClass = (base: string, host?: string) => host ? `${base} ${host}` : base;
 
 function StickyActions({ note, native, busy, run, remove, ui }: {
   ui: StickyBoardUi;
@@ -55,7 +56,8 @@ function StickyCard({ note, native, busy, focus, remove, ui, useSortableHook = u
     className="jini-office-card jini-office-sticky-card" data-color={note.color} data-dragging={sort.isDragging || undefined}
     style={{ transform: CSS.Transform.toString(sort.transform) }}>
     <header className="jini-office-sticky-card-header">
-      <IconButton icon="draggable" label={t('Reorder sticky')} className="jini-office-icon-button jini-office-sticky-handle"
+      <IconButton icon="draggable" label={t('Reorder sticky')}
+        className={withHostClass('jini-office-icon-button jini-office-sticky-handle', ui.buttonClassNames?.handle)}
         ref={sort.setActivatorNodeRef} {...sort.attributes} {...sort.listeners} aria-roledescription={t('Sortable sticky')} disabled={busy} />
       <StickyActions ui={ui} note={note} native={native} busy={action.busy} run={action.run} remove={remove} />
     </header>
@@ -119,7 +121,7 @@ export function StickiesBoard({ focusId, ui }: { focusId?: string | undefined; u
   const [created, setCreated] = useState<string>();
   return <section className="jini-office-stickies" aria-label={t('Stickies')}>
     <div className="jini-office-page-actions">
-      <IconButton className="jini-office-button is-primary" icon="add-line" label={t('New sticky')} disabled={action.busy}
+      <IconButton className={withHostClass('jini-office-button is-primary', ui.buttonClassNames?.create)} icon="add-line" label={t('New sticky')} disabled={action.busy}
         onClick={() => action.run({ work: async () => { setCreated((await invoke('stickies.create', {})).id); } })} />
     </div>
     {action.error && <p role="alert">{t(action.error)}</p>}

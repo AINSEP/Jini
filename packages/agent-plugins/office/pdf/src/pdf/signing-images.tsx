@@ -50,35 +50,55 @@ function croppedInk(canvas: HTMLCanvasElement) {
   return png(crop);
 }
 
-function drawInk(ui: DocumentsUi, event: PointerEvent<HTMLCanvasElement>, start: boolean) {
-  const { signatureInk } = ui;
-  const canvas = event.currentTarget;
-  const bounds = canvas.getBoundingClientRect();
-  const x = (event.clientX - bounds.left) * canvas.width / bounds.width;
-  const y = (event.clientY - bounds.top) * canvas.height / bounds.height;
+type InkPoint = { x: number; y: number };
+type InkStroke = { id: number; last: InkPoint; end: InkPoint };
+
+function inkPoint(canvas: HTMLCanvasElement, bounds: DOMRect, { clientX, clientY }: Pick<PointerEvent, 'clientX' | 'clientY'>) {
+  return { x: (clientX - bounds.left) * canvas.width / bounds.width, y: (clientY - bounds.top) * canvas.height / bounds.height };
+}
+
+function startInk(canvas: HTMLCanvasElement, event: PointerEvent<HTMLCanvasElement>, color: string): InkStroke {
+  const point = inkPoint(canvas, canvas.getBoundingClientRect(), event);
   const context = canvas.getContext('2d')!;
-  context.strokeStyle = signatureInk;
+  context.strokeStyle = context.fillStyle = color;
   context.lineCap = 'round';
   context.lineJoin = 'round';
   context.lineWidth = 4;
-  if (start) {
-    context.beginPath();
-    context.moveTo(x, y);
-  } else {
-    context.lineTo(x, y);
-    context.stroke();
+  context.beginPath();
+  context.arc(point.x, point.y, context.lineWidth / 2, 0, Math.PI * 2);
+  context.fill();
+  return { id: event.pointerId, last: point, end: point };
+}
+
+function drawInk(stroke: InkStroke, event: PointerEvent<HTMLCanvasElement>, finish = false) {
+  const canvas = event.currentTarget;
+  const bounds = canvas.getBoundingClientRect();
+  const context = canvas.getContext('2d')!;
+  const samples = event.nativeEvent.getCoalescedEvents?.();
+  context.beginPath();
+  context.moveTo(stroke.end.x, stroke.end.y);
+  // Each sample controls a quadratic segment ending halfway to the next sample.
+  for (const sample of samples?.length ? samples : [event]) {
+    const point = inkPoint(canvas, bounds, sample);
+    const { x, y } = stroke.last;
+    stroke.end = { x: (x + point.x) / 2, y: (y + point.y) / 2 };
+    context.quadraticCurveTo(x, y, stroke.end.x, stroke.end.y);
+    stroke.last = point;
   }
+  if (finish) context.lineTo(stroke.last.x, stroke.last.y);
+  context.stroke();
 }
 
 export function SigningPad({ ui, label, saved, change }: { label: string; saved?: PdfSignatureImage | undefined; change: (image?: PdfSignatureImage) => void } & { ui: DocumentsUi }) {
   const { useT } = ui;
   const t = useT();
   const canvas = useRef<HTMLCanvasElement>(null);
-  const pointer = useRef<number>(null);
+  const pointer = useRef<InkStroke>(null);
   const [error, setError] = useState('');
   const [stroke, setStroke] = useState(false);
   const finish = (event: PointerEvent<HTMLCanvasElement>) => {
-    if (pointer.current !== event.pointerId) return;
+    if (pointer.current?.id !== event.pointerId) return;
+    if (event.type === 'pointerup') drawInk(pointer.current, event, true);
     pointer.current = null;
     try { change(croppedInk(event.currentTarget)); }
     catch (error) { change(); setError((error as Error).message); }
@@ -90,11 +110,10 @@ export function SigningPad({ ui, label, saved, change }: { label: string; saved?
         if (pointer.current !== null || event.button !== 0) return;
         setError('');
         setStroke(true);
-        pointer.current = event.pointerId;
         event.currentTarget.setPointerCapture(event.pointerId);
-        drawInk(ui, event, true);
+        pointer.current = startInk(event.currentTarget, event, ui.signatureInk);
       }}
-      onPointerMove={(event) => { if (pointer.current === event.pointerId) drawInk(ui, event, false); }}
+      onPointerMove={(event) => { if (pointer.current?.id === event.pointerId) drawInk(pointer.current, event); }}
       onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish} />
     <button type="button" onClick={() => {
       const surface = canvas.current!;
@@ -103,7 +122,7 @@ export function SigningPad({ ui, label, saved, change }: { label: string; saved?
       change();
     }}>{t('Clear')} {label.toLowerCase()}</button>
     {saved && !stroke && <img src={pngUrl(saved)} alt={label + t(' preview')} />}
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert">{t(error)}</p>}
   </fieldset>;
 }
 
@@ -148,6 +167,6 @@ export function SigningUpload({ ui, label, image, change, pending }: {
         if (file) void choose(file);
       }} /></label>
     {image && <img src={pngUrl(image)} alt={label + t(' preview')} />}
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert">{t(error)}</p>}
   </div>;
 }

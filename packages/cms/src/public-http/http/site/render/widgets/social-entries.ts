@@ -1,6 +1,6 @@
 import type { JsonObject } from "@jini-ai/core/primitives";
 import { arr, obj, str } from "../../../../../core/value-readers.js";
-import { escapeHtml } from "@jini-ai/core/text";
+import { escapeHtml } from "@jini-ai/core/text/escape";
 import { toAllowedHref } from "../../../../../navigation/href.js";
 import { MAX_SLUG_LENGTH, SLUG_FORMAT_PATTERN } from "../../../../../posts/slug.js";
 import type { EntryListItem, EntryListFieldValue, EntryListRenderOptions } from "../../../../../listing/index.js";

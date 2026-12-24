@@ -57,6 +57,8 @@ function resetGeneratedTree({ deps, theme }: ResetArgs, _optional: Record<string
  * file — a different, more destructive operation than a button labelled Reset should do). Reloaded
  * even when nothing was written, matching the assistant's reset tool: this process's snapshot is
  * stale whenever a different process wrote the theme. `bytes` reports 0 when nothing was written.
+ * `hash` identifies the restored `content`, as GET and PUT do, so the next save has the right
+ * `expectedHash`; it is absent when `content` is null.
  * @complexity O(s) in the file size (host side).
  */
 function resetOneFile({ deps, theme, path }: ResetArgs, _optional: Record<string, never> = {}): ThemeFileResetResponse {
@@ -69,8 +71,8 @@ function resetOneFile({ deps, theme, path }: ResetArgs, _optional: Record<string
   deps.reloadTheme({ themeId: theme.manifest.id });
   const content = reset.bytes > deps.maxThemeFileBytes ? null : deps.readThemeFile({ theme, path });
   return {
-    scope: "file", path, wasModified: reset.wasModified, bytes: reset.wasModified ? reset.bytes : 0,
-    content, ...(content === null ? {} : { hash: themeFileHash({ content }) }),
+    scope: "file", path, wasModified: reset.wasModified, bytes: reset.wasModified ? reset.bytes : 0, content,
+    ...(content === null ? {} : { hash: themeFileHash({ content }) }),
   };
 }
 

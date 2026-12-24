@@ -28,6 +28,8 @@ type ReadResult<T> = { value?: T; error: string };
 
 function useDeckRead<T>(bridge: DecksBridge | undefined, read: (bridge: DecksBridge) => Promise<T>, fallback: string) {
   const [state, setState] = useState<ReadResult<T>>({ error: '' });
+  const [version, setVersion] = useState(0);
+  const refresh = useCallback(() => setVersion(current => current + 1), []);
   useEffect(() => {
     if (!bridge) return;
     let active = true;
@@ -45,8 +47,8 @@ function useDeckRead<T>(bridge: DecksBridge | undefined, read: (bridge: DecksBri
     document.addEventListener('visibilitychange', resumed);
     refresh();
     return () => { active = false; off(); document.removeEventListener('visibilitychange', resumed); };
-  }, [bridge, read, fallback]);
-  return state;
+  }, [bridge, read, fallback, version]);
+  return { ...state, refresh };
 }
 
 export function useDeck(ui: DocumentsUi, bridge: DecksBridge | undefined, id: string, type: 'get' | 'open' = 'get') {
