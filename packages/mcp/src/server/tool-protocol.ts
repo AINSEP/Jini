@@ -528,7 +528,10 @@ function daemonRefusalResult({ error, ctx }: { error: DaemonHttpError; ctx: McpT
 }
 
 function includeRefusalRecordIds(result: CallToolResult, recordIds: readonly string[] | undefined): CallToolResult {
-  return recordIds ? { ...result, structuredContent: { ...result.structuredContent, recordIds } } : result;
+  if (!recordIds) return result;
+  // Many clients show the model only the text of an error, so the ids go there too.
+  return { ...result, structuredContent: { ...result.structuredContent, recordIds },
+    content: [...result.content, { type: 'text', text: `Record ids: ${recordIds.join(', ')}` }] };
 }
 
 function toolCallFailure({ error, ctx }: { error: unknown; ctx: McpToolContext }): CallToolResult {

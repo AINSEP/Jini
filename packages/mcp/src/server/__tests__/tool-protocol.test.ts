@@ -2,6 +2,7 @@ import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 import { ToolInputError } from '@jini-ai/core';
 import { createExecuteDelegatedToolTool } from '../tools/delegated-tool.js';
+import { DaemonHttpError } from '../daemon-client.js';
 import { describe, expect, it } from 'vitest';
 import { okResult, projectMcpRegistration } from '../../index.js';
 import {
@@ -705,4 +706,16 @@ it.each(responsesWithoutReceipt)('records a daemon failure locally when its refe
   });
   expect(result).toEqual(errorResult({ message: `The tool could not finish. Share the error reference with support. (error ${localId})` }));
   expect(reports.map(report => report.context.incidentId)).toEqual([localId]);
+});
+
+it('names the record ids of a refusal in the text as well as the structured content', async () => {
+  const tool: McpToolDef = {
+    name: 'pick_record', description: 'Picks a record', inputSchema: { type: 'object', properties: {} },
+    handler: async () => {
+      throw new DaemonHttpError({ message: 'Select a record.', status: 400 }, { code: 'BAD_REQUEST', recordIds: ['rec-1', 'rec-2'] });
+    },
+  };
+  const result = await handleToolCall({ name: tool.name, tools: buildToolIndex({ tools: [tool] }), ctx });
+  expect(result.structuredContent).toEqual({ recordIds: ['rec-1', 'rec-2'] });
+  expect(result.content).toEqual([{ type: 'text', text: 'Select a record.' }, { type: 'text', text: 'Record ids: rec-1, rec-2' }]);
 });
