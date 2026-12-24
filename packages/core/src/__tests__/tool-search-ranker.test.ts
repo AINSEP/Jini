@@ -221,7 +221,7 @@ const countingEngine: ToolSearchEngine = {
 
 describe('plugin guidance among many matching tools', () => {
   it('gives way to the three best tools only, not to every tool that mentions the word', () => {
-    const tools = Array.from({ length: 30 }, (_, i) => ({ id: `board_${i}`, description: 'Exports the board and also mentions accessibility in passing' }));
+    const tools = Array.from({ length: 30 }, (_, i) => ({ id: `board_${i}`, purpose: 'Export the board', description: 'Exports the board and also mentions accessibility in passing' }));
     const rows = [...tools, { id: 'agent_plugin_audit', purpose: 'Accessibility' }];
     const ids = createToolSearchIndex({ rows }).search({ query: 'accessibility' }).map(hit => rows[hit.index]!.id);
     expect(ids).toHaveLength(31);
