@@ -17,7 +17,7 @@ function initialState(loadRenderer: typeof importRenderer): RendererState {
   return Renderer ? { status: 'ready', Renderer } : { status: 'loading' };
 }
 
-/** Loads the view renderer; a load still pending after `timeoutMs` ends in `failed`. */
+/** Loads the view renderer; a load still pending after `timeoutMs` ends in `failed`. A non-finite limit sets none. */
 export function useMcpUiRenderer(
   loadRenderer = importRenderer,
   { timeoutMs = DEFAULT_INITIALIZED_TIMEOUT_MS }: { timeoutMs?: number | undefined } = {},
@@ -38,7 +38,9 @@ export function useMcpUiRenderer(
       clearTimeout(timer);
       setState({ status: 'failed', error, timedOut, repeated: attempt > 0 });
     };
-    const timer = setTimeout(() => fail(new Error(`No response within ${timeoutMs}ms`), true), timeoutMs);
+    // A timer reads Infinity or NaN as no delay at all.
+    const timer = Number.isFinite(timeoutMs)
+      ? setTimeout(() => fail(new Error(`No response within ${timeoutMs}ms`), true), timeoutMs) : undefined;
     async function load() {
       try {
         const { AppRenderer: Renderer } = await loadRenderer();

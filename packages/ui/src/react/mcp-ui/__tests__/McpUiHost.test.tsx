@@ -13,7 +13,7 @@
  */
 // Preload the real SDK in this DOM suite so cold-run transforms do not consume its test timeout.
 import '@mcp-ui/client';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { McpUiHost } from '../McpUiHost.js';
 import { useMcpUiRenderer } from '../useMcpUiRenderer.js';
@@ -61,6 +61,18 @@ describe('McpUiHost', () => {
       useMcpUiRendererHook={useRenderer} onEvent={onEvent} initializedTimeoutMs={10} />);
     expect((await screen.findByRole('alert')).textContent).toContain('Loading took too long.');
     expect(onEvent.mock.calls).toEqual([[{ direction: 'timeout', note: 'The view renderer failed to load: No response within 10ms' }]]);
+  });
+
+  it.each([Infinity, Number.NaN])('sets no load limit when the limit is %s', async (timeoutMs) => {
+    vi.useFakeTimers();
+    try {
+      const load = () => new Promise<never>(() => {});
+      const { result } = renderHook(() => useMcpUiRenderer(load, { timeoutMs }));
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      expect(result.current.state.status).toBe('loading');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('says to reload the page once a retry has failed too', async () => {

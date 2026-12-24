@@ -109,6 +109,13 @@ describe('useMcpUiHost — state, keyed off the real onSizeChanged callback AppR
     expect(current().state).toBe('timed-out');
   });
 
+  it.each([Infinity, Number.NaN])('sets no handshake limit when initializedTimeoutMs is %s', (initializedTimeoutMs) => {
+    vi.useFakeTimers();
+    const { current } = renderHarness({ html: '<p>hi</p>', sandboxProxyUrl: SANDBOX_URL, initializedTimeoutMs });
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(current().state).toBe('awaiting-ready');
+  });
+
   it('does not time out once the handshake has already settled ready', () => {
     vi.useFakeTimers();
     const { current } = renderHarness({ html: '<p>hi</p>', sandboxProxyUrl: SANDBOX_URL, initializedTimeoutMs: 50 });

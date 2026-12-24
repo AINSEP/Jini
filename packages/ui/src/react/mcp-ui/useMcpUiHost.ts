@@ -104,7 +104,8 @@ export interface McpUiHostOptions {
   readonly onEvent?: (event: McpUiHostEvent) => void;
   readonly hostInfo?: { readonly name: string; readonly version: string };
   readonly hostContext?: Readonly<Record<string, unknown>>;
-  /** How long to wait for the View's first size report before {@link McpUiHostState} becomes `'timed-out'`. */
+  /** How long to wait for the View's first size report before {@link McpUiHostState} becomes `'timed-out'`.
+   *  A non-finite value, such as `Infinity`, sets no limit. */
   readonly initializedTimeoutMs?: number;
   /** Pause the handshake timer until a host has loaded its renderer. */
   readonly rendererPending?: boolean;
@@ -220,7 +221,8 @@ function useMcpUiReadyWatchdog(
     settledRef.current = false;
     setStateBoth('awaiting-ready');
     setSize(null);
-    if (rendererPending) return;
+    // A timer reads Infinity or NaN as no delay at all.
+    if (rendererPending || !Number.isFinite(initializedTimeoutMs)) return;
     const timer = setTimeout(() => {
       if (settledRef.current) return;
       settledRef.current = true;
