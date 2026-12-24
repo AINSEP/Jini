@@ -1,15 +1,16 @@
 /** @file Wraps the recording port so that what is saved is also offered for export. The store sees
  * exactly what it saw before; the export record is built from the closed field lists. */
 import {
-  leavesNoRecord, requestDatabaseWork, type ErrorReport, type ObservabilityPort, type TraceIds, type TrackerScope,
+  leavesNoRecord, requestDatabaseWork, traceIdsFromTraceparent, type ErrorReport, type ObservabilityPort, type TraceIds, type TrackerScope,
 } from '@jini-ai/core/contracts/observability';
 import type { AiExportFields } from '@jini-ai/core/contracts/observability-module';
+import { exportSafeRequestName } from '@jini-ai/core/redaction';
 import { reportedErrorType } from '@jini-ai/core/errors/group';
 import { exportedGroupId, exportedThrownText, spanErrorMessage, type ExportErrorText } from './error-text.js';
 import { safeName, safeRoute } from './names.js';
 import type { ExportSink } from './pipeline.js';
 import {
-  aiDetails, errorLabels, errorRecord, metricRecord, mintSpanId, mintTraceId, spanErrorCode, spanRecord,
+  aiDetails, errorLabels, errorRecord, hexTraceId, metricRecord, mintSpanId, mintTraceId, spanErrorCode, spanRecord,
   type SpanFields,
 } from './records.js';
 
@@ -135,9 +136,13 @@ function finishedPort(port: ObservabilityPort, sink: ExportSink): NonNullable<Ob
     safely(() => {
       if (sink.allowed() === undefined) return;
       const kind = safeName(operation.kind) ?? 'operation';
+      const parent = traceIdsFromTraceparent({ traceparent: operation.traceparent });
+      const traceId = parent?.traceId ?? operation.traceId;
+      const name = safeName(operation.name) ?? safeRoute(operation.name) ?? exportSafeRequestName(operation.name);
       sink.offer(spanRecord(sink.base(operation.startedAt), {
-        traceId: mintTraceId(), spanId: mintSpanId(), parentSpanId: null, operation: kind,
-        name: safeName(operation.name) ?? kind, durationMs: operation.durationMs,
+        traceId: traceId === undefined ? mintTraceId() : hexTraceId(traceId),
+        spanId: mintSpanId(), parentSpanId: parent?.spanId ?? null, operation: kind,
+        name: name ?? kind, durationMs: operation.durationMs,
         outcome: safeName(operation.outcome) ?? (operation.failed ? 'failed' : 'ok'), failed: operation.failed,
         errorCode: null,
       }));
@@ -149,6 +154,8 @@ function offerError({ port, sink, text }: ExportingPortDependencies, { error, co
   // A self-test's made-up error is never exported.
   if (context.selfTest || sink.allowed() === undefined) return;
   const trace = context.trace ?? port.activeTraceIds?.();
+  const { incidentId } = context;
+  const incident = incidentId && incidentId.length <= 128 ? { id: incidentId, synthetic: context.synthetic === true } : undefined;
   sink.offer(errorRecord(sink.base(), {
     ...errorLabels(error), ...exportedThrownText(text, { error, exactSecrets: context.exactSecrets }),
     type: reportedErrorType({ error }, { label: context.label, exactSecrets: context.exactSecrets }),
@@ -157,7 +164,7 @@ function offerError({ port, sink, text }: ExportingPortDependencies, { error, co
       exactSecrets: context.exactSecrets,
     }),
     origin: context.origin, traceId: trace?.traceId,
-  }));
+  }), incident);
 }
 
 export interface ExportingPortDependencies {

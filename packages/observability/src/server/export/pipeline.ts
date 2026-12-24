@@ -25,7 +25,7 @@ export interface ExportSink {
   /** `undefined` while export is off, so that nothing is built. */
   allowed(): AiExportFields | undefined;
   base(at?: number): ExportedRecordBase;
-  offer(record: ExportedRecord | undefined): void;
+  offer(record: ExportedRecord | undefined, incident?: QueuedIncident): void;
 }
 
 export interface ExportPipeline extends ExportSink {
@@ -44,10 +44,13 @@ interface Active {
   readonly aiFields: AiExportFields;
 }
 
+interface QueuedIncident { readonly id: string; readonly synthetic: boolean }
+interface QueuedRecord { readonly record: ExportedRecord; readonly incident: QueuedIncident | undefined }
+
 interface State {
   active: Active | undefined;
   providerId: string | undefined;
-  queue: ExportedRecord[];
+  queue: QueuedRecord[];
   lastExport: ObservabilityExportAttempt | null;
   dropped: number;
   timer: ReturnType<typeof setTimeout> | undefined;
@@ -97,7 +100,7 @@ async function sendBatch(
 }
 
 async function sendNext(state: State, active: Active, timeoutMs: number): Promise<void> {
-  const outgoing = { records: state.queue.splice(0, BATCH_SIZE), counted: false };
+  const outgoing = { records: state.queue.splice(0, BATCH_SIZE).map(entry => entry.record), counted: false };
   const sending = { done: sendBatch(state, active, outgoing, timeoutMs), outgoing };
   state.sending = sending;
   await sending.done;
@@ -121,13 +124,27 @@ function schedule(state: State): void {
   state.timer.unref?.();
 }
 
-function offer(state: State, record: ExportedRecord | undefined): void {
+/** A real report can replace its summary while the batch is still local. A summary without a
+ * replacement goes out on the normal schedule. The incident receipt stays inside this queue. */
+function reconcile(queue: QueuedRecord[], entry: QueuedRecord): boolean {
+  const incident = entry.incident;
+  if (incident === undefined) return false;
+  const index = queue.findIndex(queued => queued.incident?.id === incident.id
+    && (queued.incident.synthetic || incident.synthetic));
+  if (index === -1) return false;
+  if (!incident.synthetic) queue[index] = entry;
+  return true;
+}
+
+function offer(state: State, record: ExportedRecord | undefined, incident: QueuedIncident | undefined): void {
   if (record === undefined || !state.active?.kinds.has(record.kind)) return;
+  const entry = { record, incident };
+  if (reconcile(state.queue, entry)) return;
   if (state.queue.length >= QUEUE_LIMIT) {
     state.dropped += 1;
     return;
   }
-  state.queue.push(record);
+  state.queue.push(entry);
   schedule(state);
 }
 
@@ -200,7 +217,7 @@ export function createExportPipeline(required: ExportPipelineDependencies): Expo
   return {
     allowed: () => state.active?.aiFields,
     base: (at = Date.now()) => ({ at, appVersion: required.appVersion, role: required.role }),
-    offer: record => offer(state, record),
+    offer: (record, incident) => offer(state, record, incident),
     apply: settings => apply(required, state, settings),
     status: () => statusOf(state),
     refused: reason => { state.refusal = reason; },

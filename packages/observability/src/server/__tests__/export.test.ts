@@ -366,3 +366,33 @@ it.each(['opener', 'policy', 'open'] as const)('retires an exporter when startup
   await vi.waitFor(() => expect(shutdown).toHaveBeenCalledTimes(1));
   expect(close).toHaveBeenCalledTimes(failure === 'opener' ? 0 : 1);
 });
+
+it('exports standalone incident summaries and prefers queued evidence under the same receipt', async () => {
+  const sent: ExportedRecord[] = [];
+  const { server } = setup(async batch => { sent.push(...batch); });
+  const report = (incidentId: string, message: string, synthetic = false) =>
+    server.recorder.observability.reportError({ error: new Error(message), context: { operation: 'work', incidentId, synthetic } });
+  void report('ERR-1234-1234-1234-1234', 'Standalone summary', true);
+  void report('ERR-5678-5678-5678-5678', 'Pending summary', true);
+  void report('ERR-5678-5678-5678-5678', 'Specific evidence');
+  await server.close();
+  expect(sent).toEqual([
+    expect.objectContaining({ message: 'Standalone summary' }),
+    expect.objectContaining({ message: 'Specific evidence' }),
+  ]);
+});
+
+it('exports finished work with its trace correlation and safe route names', async () => {
+  const sent: ExportedRecord[] = [];
+  const { server } = setup(async batch => { sent.push(...batch); });
+  const traceId = 'a'.repeat(32);
+  const parentSpanId = 'b'.repeat(16);
+  const operation = { kind: 'http.request', startedAt: 100, durationMs: 10, outcome: 'ok', failed: false };
+  server.recorder.observability.recordFinished?.({ ...operation, name: 'GET /records/:id', traceparent: `00-${traceId}-${parentSpanId}-01` });
+  server.recorder.observability.recordFinished?.({ ...operation, name: '/records/:id', traceId });
+  await server.close();
+  expect(sent).toEqual([
+    expect.objectContaining({ traceId, parentSpanId, name: 'GET /records/:id' }),
+    expect.objectContaining({ traceId, parentSpanId: null, name: '/records/:id' }),
+  ]);
+});
