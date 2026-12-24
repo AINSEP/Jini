@@ -7,6 +7,16 @@ behaviours generically; the vendor detail lives here.
 - **Project name.** The publish label seeds the Vercel project name (sanitized by `safeVercelProjectName`).
 - **Security headers.** Rendered into a root `vercel.json` from the publish's `responseHeaders`
   (`targets/vercel.mjs`).
+- **Public address.** `resolvePublicUrl` (`targets/vercel.mjs`) reads the project's verified, production,
+  non-redirecting domains (`GET /v9/projects/<name>/domains`; refuses more than 100, or none). It drops
+  branch and wildcard domains, then prefers a custom domain over `<project>.vercel.app`. Custom domains
+  are tried shortest name first, then alphabetically (never in API order), and one wins only if
+  `GET /v6/domains/<domain>/config` says `misconfigured: false`: `verified` on the domains list means
+  ownership, not that DNS points at Vercel, and an unconfirmed domain would put another host's address in
+  canonical, `og:url` and the sitemap. At most 5 domains are checked, stopping at the first that passes. Any
+  failure of a check (denied, rate limited, redirected, not JSON, timed out) counts as "not confirmed" and
+  never fails the publish. Nothing confirmed: `<project>.vercel.app`, else the first custom domain (no new
+  refusal). A domain behind a proxy that Vercel reports as misconfigured stays on `<project>.vercel.app`.
 - **Base path.** Served at the root, so no base path is set.
 - **Deploy poll.** A publish blocks on Vercel's deployment poll (up to about a minute).
 - **Errors.** No code path puts `credential.token` into a `DeployError` message (verified when core's

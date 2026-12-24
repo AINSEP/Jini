@@ -77,6 +77,11 @@ function vercelFileManifest(files) {
 }
 
 const VERCEL_API = 'https://api.vercel.com';
+/** Vercel's own free hostnames, as opposed to a domain the site owner attached. */
+const VERCEL_APP_HOST = /\.vercel\.app$/i;
+/** Custom domains whose DNS is checked per publish: a site has one or two, and the check is one
+ *  request each, so a project with dozens of domains cannot turn a publish into dozens of calls. */
+const VERCEL_DNS_CHECK_LIMIT = 5;
 const VERCEL_PROTECTED_MESSAGE = 'Deployment is protected by Vercel. Disable Deployment Protection or use a custom domain to make this link public.';
 
 /** Preserve accepted deployment facts on verification failures; known build errors still reject.
@@ -265,7 +270,9 @@ function createVercelDomainResolver({ fetchWithTimeout, FETCH_TIMEOUT_MS, assert
   }
 
   /** Actual domain evidence, never a name-derived hostname; preparation stays inside this provider.
-   * @complexity At most three API requests and O(domains), capped at 100; errors propagate.
+   * The site's own custom domain wins over `<project>.vercel.app` once Vercel confirms its DNS.
+   * @complexity At most three API requests, plus at most {@link VERCEL_DNS_CHECK_LIMIT} DNS checks
+   *   when the project has custom domains, and O(domains), capped at 100; only the inventory errors propagate.
    */
   async function resolveVercelPublicUrl({ config, name }, _options = {}) {
       if (!config.token) throw new DeployError('Vercel token is required.', 400);
@@ -278,19 +285,72 @@ function createVercelDomainResolver({ fetchWithTimeout, FETCH_TIMEOUT_MS, assert
       assertNotRedirected(response, 'Vercel public domain lookup');
       const body = await readVercelJson(response);
       if (!response.ok) throw vercelError(body, response.status);
-      return publicDomainUrl({ body, name });
+      const { custom, platform } = splitPublicHosts({ hosts: publicDomainHosts({ body }), name });
+      const live = await firstHostPointingAtVercel({ config, hosts: custom });
+      // No custom domain Vercel can serve yet: the `.vercel.app` name, else the best custom one
+      // rather than a new refusal (a project whose `.vercel.app` name was removed).
+      return `https://${live ?? platform[0] ?? custom[0]}`;
   }
 
-  /** Select a complete, bounded inventory. Missing evidence is a refusal, never a guessed alias.
+  /** Names of a complete, bounded inventory that a visitor could open. Missing evidence is a
+   * refusal, never a guessed alias.
    * @complexity O(domains), capped at 100 records; pure, throws DeployError for missing evidence.
    */
-  function publicDomainUrl({ body, name }, _options = {}) {
+  function publicDomainHosts({ body }, _options = {}) {
       const entries = Array.isArray(body.domains) ? body.domains : [];
       if (body.pagination?.next != null || entries.length > 100) throw new DeployError('Public domain inventory exceeds 100 domains; choose a smaller destination.', 400);
-      const domains = entries.filter(domain => domain.verified === true && !domain.redirect && !domain.gitBranch && typeof domain.name === 'string');
-      const domain = domains.find(domain => domain.name === `${name}.vercel.app`) ?? domains[0];
-      if (!domain) throw new DeployError('Vercel did not report a verified public domain for this project.', 400);
-      return `https://${domain.name}`;
+      // A wildcard (`*.example.com`) is a pattern, not an address a visitor can open.
+      const hosts = entries.filter(domain => domain.verified === true && !domain.redirect && !domain.gitBranch && typeof domain.name === 'string' && !domain.name.includes('*')).map(domain => domain.name);
+      if (hosts.length === 0) throw new DeployError('Vercel did not report a verified public domain for this project.', 400);
+      return hosts;
+  }
+
+  /** Split hosts into the site's own domains and Vercel's `.vercel.app` names. Each list is sorted
+   * shortest name first (the bare domain before `www.` or a subdomain), then alphabetically, so the
+   * pick never depends on the order the API happens to list domains in; `<project>.vercel.app` leads
+   * the platform names.
+   * @complexity O(n log n) over at most 100 names; pure.
+   */
+  function splitPublicHosts({ hosts, name }, _options = {}) {
+      const shortestThenAlphabetical = (a, b) => a.length - b.length || Number(a > b) - Number(a < b);
+      const own = `${name}.vercel.app`;
+      const custom = hosts.filter(host => !VERCEL_APP_HOST.test(host)).sort(shortestThenAlphabetical);
+      const platform = hosts.filter(host => VERCEL_APP_HOST.test(host))
+          .sort((a, b) => Number(b === own) - Number(a === own) || shortestThenAlphabetical(a, b));
+      return { custom, platform };
+  }
+
+  /** The first of `hosts` (in order) that Vercel says is pointed at it with a certificate possible.
+   * Stops at the first answer; the cap keeps a project with many domains to a few requests.
+   * @complexity At most {@link VERCEL_DNS_CHECK_LIMIT} sequential GETs; never throws.
+   */
+  async function firstHostPointingAtVercel({ config, hosts }, _options = {}) {
+      for (const host of hosts.slice(0, VERCEL_DNS_CHECK_LIMIT)) {
+          if (await hostPointsAtVercel({ config, host })) return host;
+      }
+      return undefined;
+  }
+
+  /** "Verified" on Vercel proves ownership, not that the domain's DNS points at Vercel, and a
+   * canonical address that serves another host's page is worse than the `.vercel.app` one.
+   * `GET /v6/domains/{domain}/config` reports `misconfigured: false` only when DNS resolves to Vercel
+   * and a certificate can be issued. Any failure (denied, rate limited, redirected, not JSON, timed out)
+   * answers `false`, so an unknown state never picks the address and a publish never fails on this lookup.
+   * @complexity One bounded GET.
+   */
+  async function hostPointsAtVercel({ config, host }, _options = {}) {
+      try {
+          const url = `${VERCEL_API}/v6/domains/${encodeURIComponent(host)}/config${vercelTeamQuery(config)}`;
+          const response = await fetchWithTimeout(url, redirectGuardInit({ method: 'GET', headers: { Authorization: `Bearer ${config.token}` } }), { timeoutMs: FETCH_TIMEOUT_MS.QUICK });
+          assertNotRedirected(response, 'Vercel domain configuration lookup');
+          if (!response.ok) {
+              await response.body?.cancel();
+              return false;
+          }
+          return (await response.json()).misconfigured === false;
+      } catch {
+          return false;
+      }
   }
 
   return resolveVercelPublicUrl;
@@ -563,9 +623,11 @@ function createVercelTarget({ DeployError, checkDeploymentUrl, safeProjectLabel,
       constructor(config) {
           this.config = config;
       }
-      /** Resolve the host-assigned production domain before rendering. A first publish creates
-       * the same project publish() would create, then reads its actual alias (names may collide).
-       * @complexity At most three bounded API calls, at most 100 domain records; no file uploads.
+      /** Resolve the site's public address before rendering: its custom domain when Vercel confirms
+       * the DNS, else `<project>.vercel.app`. A first publish creates the same project publish() would
+       * create, then reads its actual alias (names may collide).
+       * @complexity At most three bounded API calls, a few DNS checks for custom domains, and at
+       *   most 100 domain records; no file uploads.
        * @throws DeployError for refused/ambiguous inventories; never fabricates a public URL.
        */
       async resolvePublicUrl({ projectName }, _options = {}) {
