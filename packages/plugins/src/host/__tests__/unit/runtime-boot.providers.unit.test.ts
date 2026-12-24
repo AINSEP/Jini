@@ -201,6 +201,25 @@ describe('provider plugin admission', () => {
     await runtime.dispose({}, {});
   });
 
+  it('clears a provider start failure when its still-running boot attachment succeeds', async () => {
+    quietWarn();
+    const { setup, running, release } = gatedSetup();
+    const { runtime } = host([{ id: 'prov-a', provides: true, enabled: true, setup }]);
+    const boot = runtime.attachEnabledPluginsAtBoot();
+    await running;
+    const id = { id: 'prov-a' };
+    try {
+      expect(await runtime.loadProviderPlugins({ pluginIds: [id.id] }, { timeoutMs: 10 })).toEqual([]);
+      expect(runtime.pluginStartFailure(id)).toBeDefined();
+    } finally {
+      release();
+      await boot;
+    }
+    expect(runtime.pluginLoadedVersion(id)).toBe('1.0.0');
+    expect(runtime.pluginStartFailure(id)).toBeUndefined();
+    await runtime.dispose({}, {});
+  });
+
   it('leaves a newer load running when the boot load it replaced then fails', async () => {
     const spy = quietWarn();
     const { setup: slow, running, release } = gatedSetup();

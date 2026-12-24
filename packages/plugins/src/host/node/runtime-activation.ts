@@ -192,6 +192,8 @@ function publishPluginAttachment<E, O>({ state, pluginId, manifest, attachmentSo
     retainBrowserProviders({ state, pluginId, providers });
     if (filter === null) hookRegistry.detach({ pluginId });
     loadedVersions.set(pluginId, version);
+    // A boot attachment may finish after another caller stopped waiting for that same load.
+    state.startFailures.delete(pluginId);
   };
   if (filter === null) return publish();
 
