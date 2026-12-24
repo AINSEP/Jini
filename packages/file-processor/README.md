@@ -129,6 +129,34 @@ overrides:
 Reinstall to update the host lockfile, then rerun its production audit.
 [Unzipper advisory GHSA-2756-j7rr-9464](https://github.com/advisories/GHSA-2756-j7rr-9464)
 
+html-to-docx 2.0.0 brings in an affected domutils version through html-to-vdom. If you install that
+peer, override domutils in your app.
+
+For npm, merge this into your app's root `package.json`:
+
+```json
+{
+  "overrides": {
+    "htmlparser2": { "domutils": "^4.1.0" }
+  }
+}
+```
+
+For pnpm, merge it into the root `pnpm-workspace.yaml`:
+
+```yaml
+overrides:
+  'htmlparser2>domutils': ^4.1.0
+```
+
+The override needs Node 20.19 or later, or 22.12 or later, because domutils 4 is an ES module.
+Reinstall to update your lockfile. Advisories: [GHSA-42h4-gpjh-8xhf](https://github.com/advisories/GHSA-42h4-gpjh-8xhf),
+[GHSA-67qx-9g9r-35qr](https://github.com/advisories/GHSA-67qx-9g9r-35qr),
+[GHSA-qx47-vpjg-465w](https://github.com/advisories/GHSA-qx47-vpjg-465w),
+[GHSA-f3vc-4w2g-4762](https://github.com/advisories/GHSA-f3vc-4w2g-4762),
+[GHSA-5pwf-qwq7-cwxj](https://github.com/advisories/GHSA-5pwf-qwq7-cwxj),
+[GHSA-pvqx-4ghw-x6gp](https://github.com/advisories/GHSA-pvqx-4ghw-x6gp).
+
 Add an app-owned `FileExtractor` the same way, for example one that performs OCR on PDFs.
 Without an extractor, a recognized PDF, DOCX or XLSX returns `unsupported_type` with copy
 explaining that the format is not enabled. Built-in Office extractors verify ZIP expansion
