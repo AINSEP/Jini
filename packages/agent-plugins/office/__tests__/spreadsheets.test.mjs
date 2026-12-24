@@ -67,7 +67,7 @@ test('routes the shared Office catalog to the spreadsheet editor with an opaque 
 });
 
 /** One open workbook whose timers, grid and outside changes the test drives by hand. */
-function followedSheet() {
+function followedSheet(engine = {}) {
   const { window } = new JSDOM(fragment);
   const timers = new Set();
   Object.assign(window, {
@@ -102,6 +102,7 @@ function followedSheet() {
       open: async () => { sheet.opened++; await sheet.hold; return snapshot(); },
       patch: async (input, signal) => {
         sheet.patches.push(input.revision);
+        sheet.refuse?.(input.patch);
         sheet.cells = input.patch.grid;
         await sheet.sending;
         assert.equal(signal.aborted, false);
@@ -116,7 +117,7 @@ function followedSheet() {
       return { selection: () => undefined, capture: () => sheet.value, editing: () => sheet.editing,
         finishEditing: async () => { sheet.editing = false; sheet.value = 'finished cell'; options.onChange(); },
         edits: async input => sheet.unsaved(input),
-        setDark() {}, setLocale() {}, dispose() { sheet.disposed++; } };
+        setDark() {}, setLocale() {}, dispose() { sheet.disposed++; }, ...engine };
     },
     subscribe: (subscribed, changed) => {
       assert.deepEqual(subscribed, target);
@@ -288,6 +289,24 @@ test('after a stale save, loads the latest workbook and keeps the unsaved values
   root.querySelector('[data-action="dismiss"]').click();
   await sheet.settle();
   assert.equal(root.querySelector('[data-unsaved]').hidden, true);
+  sheet.app.destroy();
+  sheet.window.close();
+});
+
+test('sends the whole grid when an incremental save is refused, so later saves are not blocked', async () => {
+  let accepted = 0;
+  const sheet = followedSheet({ captureChange: () => ({ patch: { op: 'sheet.grid' }, accept: () => { accepted++; },
+    whole: () => ({ op: 'sheet.capture', grid: 'whole grid' }) }) });
+  sheet.refuse = patch => {
+    if (patch.op === 'sheet.grid') throw Object.assign(new Error('Refused.'), { code: 'invalid-data' });
+  };
+  await sheet.app.ready;
+  await sheet.settle();
+  sheet.grid.onChange();
+  await sheet.tick();
+  assert.equal(sheet.cells, 'whole grid');
+  assert.equal(accepted, 1);
+  assert.equal(sheet.guard.unsaved(), false);
   sheet.app.destroy();
   sheet.window.close();
 });

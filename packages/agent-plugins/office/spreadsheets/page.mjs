@@ -167,7 +167,12 @@ function gridAutosave({ root, state, bindings, target, t, signal, change }) {
     const change = grid.captureChange?.(snapshot.gridPatches === true);
     const patch = change?.patch ?? { op: 'sheet.capture', grid: grid.capture() };
     onCaptured?.();
-    const saved = await bindings.patch({ ...target, revision: snapshot.revision, patch }, saveSignal);
+    const publish = next => bindings.patch({ ...target, revision: snapshot.revision, patch: next }, saveSignal);
+    const saved = await publish(patch).catch(error => {
+      if (!change?.whole || staleCodes.has(error?.code)) throw error;
+      // The same incremental patch would be refused again with every later edit, so send the whole grid.
+      return publish(change.whole());
+    });
     if (saved) change?.accept();
     return saved;
   }

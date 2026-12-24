@@ -130,9 +130,11 @@ function gridCapture(workbook: FWorkbook) {
       const count = spans.length;
       const pending = incremental ? spans.slice(0, count) : [];
       const delta = incremental ? diffGrid(saved, snapshot, pending) : undefined;
-      const patch: SheetPatch = delta ?? { op: 'sheet.capture', grid: JSON.stringify(snapshot), ...(pending.length && { spans: pending }) };
-      // Keep the baseline until the host acknowledges this exact revision.
-      return { patch, accept: () => { saved = snapshot; spans = spans.slice(count); } };
+      const whole = (): SheetPatch => ({ op: 'sheet.capture', grid: JSON.stringify(snapshot), ...(pending.length && { spans: pending }) });
+      const patch: SheetPatch = delta ?? whole();
+      // Keep the baseline until the host acknowledges this exact revision. An incremental patch also offers
+      // the whole grid, for a host that refuses the patch.
+      return { patch, ...(delta && { whole }), accept: () => { saved = snapshot; spans = spans.slice(count); } };
     },
   };
 }
