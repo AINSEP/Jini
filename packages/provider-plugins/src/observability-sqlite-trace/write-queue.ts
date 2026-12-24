@@ -267,7 +267,6 @@ export function createWriteQueue(options: WriterOptions) {
     // Measured before the batch leaves the queue.
     const budgetMs = sliceMs(pending.length);
     const batch = takeWriteBatch(pending, barrier.batchSize());
-    const preparation = batch[0]?.prepare;
     inFlight = batch.length;
     let committed = false;
     try {
@@ -284,7 +283,7 @@ export function createWriteQueue(options: WriterOptions) {
       await options.afterCommit(opened);
     } catch (cause) {
       // Records that were committed must never be written again.
-      const lost = await lostRecords(options, { opened: committed || preparation ? undefined : link.current(), batch, cause });
+      const lost = await lostRecords(options, { opened: committed || batch[0]?.prepare ? undefined : link.current(), batch, cause });
       // Added after the wait: records refused at the door meanwhile are counted in `dropped` too.
       losses.dropped += lost;
     } finally {
