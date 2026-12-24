@@ -241,7 +241,7 @@ export async function renderAuthorizedTemplatePreview<Post>(
   const pendingBodyHtml = extractPendingBodyHtml({ body });
   // Laid over a copy of the row for this render only, so the host's `renderPreview` needs no new input.
   const overrides = extractPendingPostFields({ body });
-  const draft = { ...post, ...overrides };
+  const draft = Object.assign(structuredClone({ ...post }), overrides);
   return await deps.renderPreview({ post: draft, templateChoice: overrideTemplateChoice, bodyJson: pendingBodyJson, bodyHtml: pendingBodyHtml }, options);
 }
 

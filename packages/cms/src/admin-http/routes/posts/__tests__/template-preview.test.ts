@@ -90,17 +90,25 @@ describe("template-preview specs", () => {
   });
 
   it("isolates the saved post from a renderer during a body-only preview", async () => {
-    const saved = { id: "p1", author: "Original byline" };
+    const saved = {
+      id: "p1", author: "Original byline",
+      bodyJson: { content: [{ text: "Saved text" }] },
+      extensions: { presentation: { label: "Saved label" } },
+    };
     const { deps } = makeDeps();
     const result = await renderAuthorizedTemplatePreview({
       deps: { ...deps, getPost: async () => ({ post: saved }), renderPreview: async ({ post }) => {
         post.author = "Preview byline";
+        post.bodyJson.content[0]!.text = "Preview text";
+        post.extensions.presentation.label = "Preview label";
         return { html: "<p>preview</p>" };
       } },
       postId: "p1", rawTemplateChoice: undefined, body: { bodyHtml: "<p>draft</p>" },
     });
     expect(result.html).toBe("<p>preview</p>");
     expect(saved.author).toBe("Original byline");
+    expect(saved.bodyJson).toEqual({ content: [{ text: "Saved text" }] });
+    expect(saved.extensions).toEqual({ presentation: { label: "Saved label" } });
   });
 
   it.each([
