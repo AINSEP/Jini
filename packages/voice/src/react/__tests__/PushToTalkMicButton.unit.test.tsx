@@ -82,6 +82,7 @@ describe("PushToTalkMicButton", () => {
     const glyph = icon.querySelector("svg")!;
 
     expect(getComputedStyle(button).alignItems).toBe("center");
+    expect(getComputedStyle(button).flexShrink).toBe("0");
     expect(getComputedStyle(icon).display).toBe("flex");
     expect(getComputedStyle(icon).lineHeight).toBe("0");
     expect(getComputedStyle(glyph).display).toBe("block");

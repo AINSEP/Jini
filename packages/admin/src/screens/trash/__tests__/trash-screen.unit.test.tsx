@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen, waitFor, within } from "../../../__tests__/fetch-query-support.js";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AdminTrashItemDto, AdminTrashPageDto, AdminTrashPurgeReportDto, AdminTrashRestoreReportDto } from "@jini-ai/core/contracts/site/cms-trash";
 
 import { resetContentRefreshBus } from "../../../shell/lib/content-refresh-bus.js";
-import { Trash } from "../Trash.js";
+import { Trash, type TrashProps } from "../Trash.js";
 import { useTrash } from "../hooks/use-trash.hooks.js";
 import type { TrashPort } from "../hooks/trash-port.hooks.js";
 
@@ -56,7 +56,7 @@ function scriptedPort(script: {
   return { port, listCalls, restoreCalls, purgeCalls };
 }
 
-function mount(port: TrashPort) {
+function mount(port: TrashPort, formatDate?: TrashProps["formatDate"]) {
   const useTrashHook = () => useTrash({
     port,
     locale: "en",
@@ -64,7 +64,7 @@ function mount(port: TrashPort) {
     describeLoadError: ({ error }) => `Could not load: ${(error as Error).message}`,
     describeApiError: ({ e, fallback }) => `${fallback}: ${(e as Error).message}`,
   });
-  return render(<Trash useTrashHook={useTrashHook} translateAdminNavLabel={({ key }) => key} />);
+  return render(<Trash formatDate={formatDate} useTrashHook={useTrashHook} translateAdminNavLabel={({ key }) => key} />);
 }
 
 const page = (items: AdminTrashItemDto[], nextCursor: string | null = null): AdminTrashPageDto => ({ items, nextCursor, retentionDays: 30 });
@@ -100,6 +100,14 @@ describe("Trash screen states", () => {
     expect(screen.getByText("/blog/hello")).toHaveClass("jini-muted-cell");
     const plainRow = screen.getByText("Title a").closest("tr")!;
     expect(within(plainRow).getByText("owner")).not.toHaveAttribute("title");
+  });
+
+  it("uses the host formatter for the deleted date", async () => {
+    const item = row("a");
+    const formatDate = vi.fn(() => "26 November, 9:00");
+    mount(scriptedPort({ pages: { "": [page([item])] } }).port, formatDate);
+    expect(await screen.findByRole("cell", { name: "26 November, 9:00" })).toBeInTheDocument();
+    expect(formatDate).toHaveBeenCalledWith({ iso: item.trashedAt, locale: "en" });
   });
 
   it("labels the load-more button as loading while the next page is in flight", async () => {

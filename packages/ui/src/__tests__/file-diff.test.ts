@@ -41,3 +41,40 @@ it.each([
 ])('falls back when the %s exceeds the budget', (_limit, before, after) => {
   expect(fileDiff(before, after)).toEqual({ bounded: true, rows: [], added: undefined, removed: undefined });
 });
+
+it('folds distant context and emits all removals before additions in an edit', () => {
+  const result = fileDiff('a\nb\nc\nold1\nold2\nd\ne\nf', 'a\nb\nc\nnew1\nnew2\nd\ne\nf', {
+    contextLines: 1, layout: 'unified',
+  });
+  expect(result).toMatchObject({ bounded: false, added: 2, removed: 2 });
+  expect(result.rows.map(row => 'kind' in row ? row : row.left?.text ?? row.right?.text)).toEqual([
+    { kind: 'fold', length: 2, leftStart: 1, rightStart: 1 },
+    'c\n', 'old1\n', 'old2\n', 'new1\n', 'new2\n', 'd\n',
+    { kind: 'fold', length: 2, leftStart: 7, rightStart: 7 },
+  ]);
+});
+
+const rowTexts = (rows: ReturnType<typeof fileDiff>['rows'] | readonly unknown[]) =>
+  (rows as { kind?: string; left?: { text: string }; right?: { text: string } }[]).map(row =>
+    row.kind ? row : [row.left?.text ?? null, row.right?.text ?? null]);
+
+it('keeps both edges of an unchanged file and folds what lies between them', () => {
+  const text = 'a\nb\nc\nd\ne\n';
+  const folded = fileDiff(text, text, { contextLines: 1 });
+  expect(folded).toMatchObject({ bounded: false, added: 0, removed: 0 });
+  expect(rowTexts(folded.rows)).toEqual([
+    ['a\n', 'a\n'], { kind: 'fold', length: 3, leftStart: 2, rightStart: 2 }, ['e\n', 'e\n'],
+  ]);
+  // Too short to hide anything: every line stays.
+  expect(rowTexts(fileDiff('a\nb\n', 'a\nb\n', { contextLines: 1 }).rows)).toEqual([['a\n', 'a\n'], ['b\n', 'b\n']]);
+});
+
+it('keeps context on both sides of the gap between two edits, numbering the fold on each side', () => {
+  const result = fileDiff('old\nb\nc\nd\ne\nold', 'new\nextra\nb\nc\nd\ne\nnew', { contextLines: 1 });
+  const texts = rowTexts(result.rows);
+  const fold = texts.findIndex(row => !Array.isArray(row));
+  expect(texts.slice(fold - 1, fold + 2)).toEqual([
+    ['b\n', 'b\n'], { kind: 'fold', length: 2, leftStart: 3, rightStart: 4 }, ['e\n', 'e\n'],
+  ]);
+  expect(result).toMatchObject({ added: 3, removed: 2 });
+});

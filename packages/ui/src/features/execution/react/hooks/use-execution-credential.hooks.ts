@@ -95,6 +95,12 @@ export interface UseExecutionCredentialInput {
   onByokChange: (next: ByokConfig) => void;
 }
 
+type CredentialReadStatus = 'pending' | 'settled' | 'superseded';
+
+function settleCredentialReadStatus(current: CredentialReadStatus): CredentialReadStatus {
+  return current === 'pending' ? 'settled' : current;
+}
+
 export interface ExecutionCredentialController<TStored extends ExecutionCredentialView> {
   /** The server's write-only view of what is currently stored — `null` until the initial GET
    *  settles. Never contains key material. */
@@ -118,8 +124,12 @@ export interface ExecutionCredentialController<TStored extends ExecutionCredenti
   /** Feeds `ExecutionTab`'s `canDiscoverModels`: `false` only when nothing is typed and the stored key
    *  belongs to another endpoint, the one discovery the server can only refuse. `ExecutionTab` reads
    *  it but never probes merely because it turned `true` — "Save settings" re-pointing the stored row
-   *  flips it, and that must not send the old provider's key to the new endpoint unasked. */
+   *  flips it, and that must not send the old provider's key to the new endpoint unasked. It says
+   *  nothing about the initial read or a missing key; {@link credentialRead} carries those. */
   canDiscoverModels: boolean;
+  /** Forwarded to `ExecutionTab`, this holds model discovery until the initial read settles and, when
+   *  the preset requires a key, while none is stored or typed. */
+  credentialRead?: { status: CredentialReadStatus; missingKey: boolean } | undefined;
   /** The "Save key" button's own save state — and the migration prompt's, which writes the same
    *  key. Never advanced by {@link saveSettings}; see {@link settingsSaveState}. */
   saveState: ExecutionCredentialSaveState;
@@ -192,6 +202,7 @@ export interface ExecutionCredentialController<TStored extends ExecutionCredenti
 
 function useCredentialState<TStored extends ExecutionCredentialView>({ byok, onByokChange }: UseExecutionCredentialInput) {
   const [stored, setStored] = useState<TStored | null>(null);
+  const [credentialReadStatus, setCredentialReadStatus] = useState<CredentialReadStatus>('pending');
   const [saveState, setSaveState] = useState<ExecutionCredentialSaveState>({ status: "idle" });
   const [settingsSaveState, setSettingsSaveState] = useState<ExecutionCredentialSaveState>({ status: "idle" });
   const [legacyKey, setLegacyKey] = useState<string | null>(null);
@@ -236,14 +247,16 @@ function useCredentialState<TStored extends ExecutionCredentialView>({ byok, onB
   // not button presses by intent — nothing here is a "which click owns the UI" decision.
   function installWrittenView(view: TStored): void {
     storedSettlement.next();
+    // A settings write can change the approved endpoint. It must never release a held automatic probe.
+    setCredentialReadStatus(current => current === 'pending' ? 'superseded' : current);
     setStored(view);
   }
 
-  return { stored, setStored, saveState, setSaveState, settingsSaveState, setSettingsSaveState, legacyKey, setLegacyKey, legacyDismissed, setLegacyDismissed, inputRef, writes, storedSettlement, installWrittenView };
+  return { stored, setStored, credentialReadStatus, setCredentialReadStatus, saveState, setSaveState, settingsSaveState, setSettingsSaveState, legacyKey, setLegacyKey, legacyDismissed, setLegacyDismissed, inputRef, writes, storedSettlement, installWrittenView };
 }
 
 function useCredentialRefresh<TStored extends ExecutionCredentialView>(state: ReturnType<typeof useCredentialState<TStored>>, { port, effects }: UseExecutionCredentialInput & { port: ExecutionCredentialPort<TStored>; effects: ExecutionCredentialEffects<TStored> }) {
-  const { stored, setStored, setLegacyKey, storedSettlement } = state;
+  const { stored, setStored, setCredentialReadStatus, setLegacyKey, storedSettlement } = state;
   // Hydrate the stored view, on mount AND whenever another mount (or `AssistantDock`'s own separate
   // copy) publishes a change to this same server row — see this file's "Cross-mount staleness" doc
   // above. Silent on failure, same posture `use-visitor-credential-form.hooks.ts` takes for its own
@@ -254,12 +267,12 @@ function useCredentialRefresh<TStored extends ExecutionCredentialView>(state: Re
     let cancelled = false;
     const refresh = () => {
       const generation = storedSettlement.next();
-      port
-        .loadAdminExecutionCredential({}, {})
-        .then((view) => {
-          if (!cancelled && storedSettlement.isCurrent({ generation })) setStored(view);
-        })
-        .catch(() => undefined);
+      const settle = (view?: TStored) => {
+        if (cancelled || !storedSettlement.isCurrent({ generation })) return;
+        if (view !== undefined) setStored(view);
+        setCredentialReadStatus(settleCredentialReadStatus);
+      };
+      void port.loadAdminExecutionCredential({}, {}).then(settle, () => settle());
     };
     refresh();
     // `scope` is `null` ("refresh everything") or the list of namespaces a publisher named — narrow
@@ -277,7 +290,7 @@ function useCredentialRefresh<TStored extends ExecutionCredentialView>(state: Re
     // the same module-level singleton), so adding it changes nothing about when this effect re-runs —
     // it is here only because it is now a function-scoped value ESLint's exhaustive-deps rule can see,
     // where the old `loadAdminExecutionCredential` import was invisible to that rule.
-  }, [port, effects, storedSettlement]);
+  }, [port, effects, storedSettlement, setCredentialReadStatus]);
 
   // Offer the migration prompt only once the server's own state is known AND nothing is already
   // stored there — an admin who already has a server-side credential (migrated earlier, or just
@@ -397,6 +410,20 @@ function createLegacyMigrator<TStored extends ExecutionCredentialView>(state: Re
   return migrateLegacyKey;
 }
 
+/** A finished save's status speaks about the endpoint it was made on; anything else is stale. */
+function settledToIdle(current: ExecutionCredentialSaveState): ExecutionCredentialSaveState {
+  return current.status === "saving" || current.status === "idle" ? current : { status: "idle" };
+}
+
+/** Clears "saved" and error lines when the form moves to another provider or endpoint. */
+function useSaveStatusPerEndpoint<TStored extends ExecutionCredentialView>(state: ReturnType<typeof useCredentialState<TStored>>, { byok }: Pick<UseExecutionCredentialInput, "byok">): void {
+  const { setSaveState, setSettingsSaveState } = state;
+  useEffect(() => {
+    setSaveState(settledToIdle);
+    setSettingsSaveState(settledToIdle);
+  }, [byok.protocol, byok.providerId, byok.baseUrl, setSaveState, setSettingsSaveState]);
+}
+
 /**
  * @complexity Time: O(1) per call — one GET on mount, one PUT per explicit save/migrate. Space:
  * O(1) — no caller-controlled collections.
@@ -407,8 +434,9 @@ export function useExecutionCredential<TStored extends ExecutionCredentialView>(
 ): ExecutionCredentialController<TStored> {
   const input = { byok, onByokChange, locale, port, effects };
   const state = useCredentialState<TStored>(input);
-  const { stored, saveState, settingsSaveState, legacyKey, legacyDismissed, setLegacyDismissed } = state;
+  const { stored, credentialReadStatus, saveState, settingsSaveState, legacyKey, legacyDismissed, setLegacyDismissed } = state;
   useCredentialRefresh(state, input);
+  useSaveStatusPerEndpoint(state, input);
   const saveKey = createKeySaver(state, input);
   const saveSettings = createSettingsSaver(state, input);
   const migrateLegacyKey = createLegacyMigrator(state, input);
@@ -416,18 +444,22 @@ export function useExecutionCredential<TStored extends ExecutionCredentialView>(
     setLegacyDismissed(true);
   }
 
-  // All three read the form's CURRENT endpoint, so they follow a provider switch on the same render.
+  // All of these read the form's CURRENT endpoint, so they follow a provider switch on the same render.
   const storedKeyIsForOtherEndpoint = effects.storedKeyIsForOtherEndpoint({ stored, baseUrl: byok.baseUrl }, {});
   const apiKeyPlaceholder = effects.credentialHint({ stored, storedKeyIsForOtherEndpoint }, { locale });
+  const canSaveKey = effects.hasTypedKey({ apiKey: byok.apiKey }, {});
+  const missingKey = stored?.isSet === false && !canSaveKey;
+  const blocksProbe = effects.storedKeyBlocksProbe({ apiKey: byok.apiKey, stored, baseUrl: byok.baseUrl }, {});
   return {
     stored,
     apiKeyStoredExternally: effects.hasUsableKey({ apiKey: byok.apiKey, stored, baseUrl: byok.baseUrl }, {}),
     apiKeyPlaceholder,
     storedKeyIsForOtherEndpoint,
-    canDiscoverModels: !effects.storedKeyBlocksProbe({ apiKey: byok.apiKey, stored, baseUrl: byok.baseUrl }, {}),
+    canDiscoverModels: !blocksProbe,
+    credentialRead: { status: credentialReadStatus, missingKey },
     saveState,
     settingsSaveState,
-    canSaveKey: effects.hasTypedKey({ apiKey: byok.apiKey }, {}),
+    canSaveKey,
     saveKey,
     saveSettings,
     legacyKey: legacyDismissed ? null : legacyKey,

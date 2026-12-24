@@ -3,7 +3,7 @@
   "tools": [
     {
       "name": "calendar_list_events",
-      "description": "Find calendar events and recurring dates in a time window.\nUse when: You want an agenda or need to search event titles, locations, and notes.\nDon't use when: You already have an event ID and need its full details. Use Get calendar event details.\nArguments: Today is the default. A custom window includes its start and excludes its end and uses timestamps with offsets.\nReturns: Matching events and individual repetitions, in start-time order.\nSide effects: Reads the workspace calendar.\nFails when: The window is invalid or longer than 50 days (INVALID_RANGE), or the time zone is unknown (INVALID_TIME_ZONE).",
+      "description": "Find calendar events and recurring dates in a time window.\nUse when: You want an agenda or need to search event titles, locations, and notes.\nDon't use when: You already have an event ID and need its full details. Use Get calendar event details.\nArguments: Today is the default. A custom window includes its start and excludes its end and uses timestamps with offsets.\nReturns: Matching events and individual repetitions, in start-time order. A skipped list names any saved events that could not be read and were left out.\nSide effects: Reads the workspace calendar.\nFails when: The window is invalid or longer than 50 days (INVALID_RANGE), or the time zone is unknown (INVALID_TIME_ZONE).",
       "effect": "read",
       "module": "tools/list-events.mjs",
       "inputSchema": {
@@ -531,7 +531,7 @@
     },
     {
       "name": "calendar_delete_event",
-      "description": "Remove a calendar event or a whole series, or cancel a single date in a series.\nUse when: You want an appointment removed or one upcoming repetition skipped.\nDon't use when: You want to keep the event and change its details. Use Edit a calendar event.\nArguments: Read the event first and pass its latest version marker, plus its name and start as currentTitle and currentStart. Select occurrence and give the original start to cancel just one date. Otherwise the whole event or series is removed.\nReturns: A deleted flag confirming the removal or cancellation.\nSide effects: Removes the event or series, or records a cancellation for a single date.\nFails when: The event is missing (NOT_FOUND), its version changed (CHANGED), currentTitle or currentStart do not match it (EVENT_MISMATCH), or the original start and scope do not match (INVALID_INPUT).",
+      "description": "Remove a calendar event or a whole series, or cancel a single date in a series.\nUse when: You want an appointment removed or one upcoming repetition skipped.\nDon't use when: You want to keep the event and change its details. Use Edit a calendar event.\nArguments: Read the event first and pass its latest version marker, plus its name and start as currentTitle and currentStart. Select occurrence and give the original start to cancel just one date. Otherwise the whole event or series is removed.\nReturns: A deleted flag confirming the removal or cancellation. A removed event or series also returns its new version marker and the time it was deleted.\nSide effects: Removes the event or series, or records a cancellation for a single date.\nFails when: The event is missing (NOT_FOUND), its version changed (CHANGED), currentTitle or currentStart do not match it (EVENT_MISMATCH), or the original start and scope do not match (INVALID_INPUT).",
       "effect": "destructive",
       "module": "tools/delete-event.mjs",
       "inputSchema": {

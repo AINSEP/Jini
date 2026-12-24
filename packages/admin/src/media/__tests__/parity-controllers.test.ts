@@ -25,14 +25,14 @@ describe('legacy media controller guards', () => {
     const edit = createEditMediaController({ api: { ...api, update }, item });
     edit.setDraft({ patch: { width: null, height: null, cssClass: null, htmlAttributes: null } });
     expect(await edit.save()).toBe(true);
-    expect(update.mock.calls[0]?.[0]).toEqual({ id: item.id, patch: { width: null, height: null, cssClass: null, htmlAttributes: null } });
+    expect(update.mock.calls[0]?.[0]).toEqual({ id: item.id, patch: { width: null, height: null, cssClass: null, htmlAttributes: null, expectedVersion: 1 } });
     expect((await api.list({}))[0]?.slug).toBe('readable');
     edit.setDraft({ patch: { slug: 'new-slug' } });
     await edit.save();
-    expect(update.mock.calls[1]?.[0]).toEqual({ id: item.id, patch: { slug: 'new-slug' } });
+    expect(update.mock.calls[1]?.[0]).toEqual({ id: item.id, patch: { slug: 'new-slug', expectedVersion: 2 } });
     edit.setDraft({ patch: { title: 'new title' } });
     await edit.save();
-    expect(update.mock.calls[2]?.[0]).toEqual({ id: item.id, patch: { title: 'new title' } });
+    expect(update.mock.calls[2]?.[0]).toEqual({ id: item.id, patch: { title: 'new title', expectedVersion: 3 } });
     expect((await api.list({}))[0]?.slug).toBe('new-slug');
     edit.dispose();
   });
@@ -43,7 +43,7 @@ describe('legacy media controller guards', () => {
     edit.setDraft({ patch: { title: 'edited', htmlAttributes: 'onclick="alert(1)"' } });
     expect(await edit.save()).toBe(false);
     expect(update.mock.calls).toHaveLength(1);
-    expect(update).toHaveBeenCalledWith({ id: item.id, patch: { title: 'edited', htmlAttributes: 'onclick="alert(1)"' } }, { signal: expect.any(AbortSignal) });
+    expect(update).toHaveBeenCalledWith({ id: item.id, patch: { title: 'edited', htmlAttributes: 'onclick="alert(1)"', expectedVersion: 1 } }, { signal: expect.any(AbortSignal) });
     expect(edit.getSnapshot().error).toBe('Failed to save media metadata');
     expect((await api.list({}))[0]?.title).toBe('image.png');
     edit.dispose();

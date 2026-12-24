@@ -1,6 +1,8 @@
 import { CodeWithLines, CodeWrapToggle, PreviewModalShell, RemixIcon, useAdminKit, useAgentPluginFileTree, useCodeWrap } from "../../react/kit.js";
 import { agentHandle, buildAgentListHandles } from "@jini-ai/core/agent-handles";
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
+
+import { ConfirmDialog } from "../../react/components/ConfirmDialog/ConfirmDialog.js";
 
 
 import { packageFileIconKind, type PackageFileIconKind } from "../../agent-plugins/package-file-tree.js";
@@ -39,6 +41,8 @@ export interface PackageFilesModalProps {
   readonly handlePrefix: string;
   readonly t: Translate;
   readonly onClose: () => void;
+  /** An additional view holds typed text that closing would drop, so closing asks first. */
+  readonly unsavedChanges?: boolean | undefined;
   readonly additionalViews?: readonly { id: string; label: string; custom: ReactNode }[];
   /** Forward the shared shell's selected-view notification so the host can update its header. */
   readonly onView?: (viewId: string) => void;
@@ -313,8 +317,10 @@ export function PackageFilesModal({
   additionalViews = [],
   onView,
   initialViewId,
+  unsavedChanges = false,
 }: PackageFilesModalProps) {
   const selectedFileHeadingId = useId();
+  const [confirmingClose, setConfirmingClose] = useState(false);
   // File paths are stable and unique within one package, same per-row-handle derivation every
   // other list on this workstream uses (`buildAgentListHandles`).
   const fileHandles = buildAgentListHandles({ prefix: handlePrefix, ids: files.map((file) => file.relativePath) }
@@ -323,7 +329,7 @@ export function PackageFilesModal({
   const selectedHandle = selectedFile ? fileHandleByPath.get(selectedFile.relativePath) : undefined;
   if (selectedFile && selectedHandle === undefined) throw new Error(`package file ${selectedFile.relativePath} has no handle`);
 
-  return (
+  return (<>
     <PreviewModalShell
       className="jini-agent-plugin-source-modal"
       icons={CODE_PREVIEW_MODAL_ICONS}
@@ -353,7 +359,23 @@ export function PackageFilesModal({
         },
         ...additionalViews,
       ]}
-      onClose={onClose}
+      // The shell's close button, backdrop and Escape all arrive here.
+      onClose={() => unsavedChanges ? setConfirmingClose(true) : onClose()}
     />
-  );
+    {/* Mounted only while asking: a viewer with nothing to lose needs no dialog hooks from its host.
+        The native dialog hook returns focus when it unmounts. */}
+    {confirmingClose ? (
+      <ConfirmDialog
+        open
+        agentHandle={`${handlePrefix}-discard`}
+        title={t("Discard unsaved changes?")}
+        body={<p>{t("Your changes to this note have not been saved.")}</p>}
+        confirmLabel={t("Discard changes")}
+        cancelLabel={t("Keep editing")}
+        tone="danger"
+        onConfirm={() => { setConfirmingClose(false); onClose(); }}
+        onCancel={() => setConfirmingClose(false)}
+      />
+    ) : null}
+  </>);
 }

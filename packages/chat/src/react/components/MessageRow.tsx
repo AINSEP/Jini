@@ -175,11 +175,13 @@ export function UsageSummary({ usage, showTotal, message, awaitingAnswer, hooks 
   const label = usageEndLabel({ usage, ...(message === undefined ? {} : { message }), ...(awaitingAnswer === undefined ? {} : { awaitingAnswer }) });
   const end = toolErrorEndLabel({ label, ...(message === undefined ? {} : { message }) });
   const { text, title, ariaLabel } = hooks.useUsageSummary({ usage }, { showTotal, label: end.key, labelValues: end.values });
-  if (!text) return null;
+  // An empty success summary stays hidden, but a terminal label or token count is useful on its own.
+  if (!text && title === undefined && end.key === 'Done') return null;
+  const footerText = [t(end.key, end.values), text].filter(Boolean).join(' · ');
   return (
     <div className="jini-message-usage" title={title} role="note" aria-label={ariaLabel}>
       {label === 'Done' ? <span className="jini-message-usage-dot" aria-hidden>●</span> : null}
-      {t(end.key, end.values)} · {text}
+      {footerText}
     </div>
   );
 }
@@ -376,6 +378,22 @@ function lastFinishedReplyIndex({ runInProgress, usage }: {
   return !runInProgress && !usage.footer ? usage.replies.findLastIndex(value => value !== undefined) : -1;
 }
 
+/** First verify ordering against the original text, then remove artifacts inside their own blocks.
+ * If an artifact spans a block boundary, keep the flat display that can strip it safely. */
+function stripOrderedArtifacts(blocks: readonly AssistantBlock[] | null, visibleContent: string): readonly AssistantBlock[] | null {
+  if (!blocks) return null;
+  const textParts: string[] = [];
+  const visible = blocks.map(block => {
+    if (block.kind !== 'text') return block;
+    const text = stripArtifact({ content: block.text }, { trim: false, all: true });
+    textParts.push(text);
+    return text === block.text ? block : { ...block, text };
+  });
+  // The stored projection can insert paragraph separators where the blocks render a card.
+  const ordered = textParts.join('').replace(/\s/g, '');
+  return ordered === visibleContent.replace(/\s/g, '') ? visible : null;
+}
+
 /** Hooks AssistantMessageRow calls; defaults to the real ones, a test hands in fakes. */
 const defaultAssistantMessageRowHooks = { useExtEventRendererRegistry, useMessageUsage, useToolTimeline, useExtEventGroups, useAnsweredCards, useAssistantMessageRenderers };
 type AssistantMessageRowHooks = typeof defaultAssistantMessageRowHooks;
@@ -405,12 +423,10 @@ function AssistantMessageRow({
   const answeredCards = hooks.useAnsweredCards({ slotOf: registry.slot, events: message.events ?? [], groups: extGroups, runStreaming, runStatus: message.runStatus });
 
   const terminalNotice = assistantTerminalNotice({ message, runStreaming, runSucceeded, extGroups, registry });
-  const visibleContent = stripArtifact({ content: message.content });
+  const visibleContent = stripArtifact({ content: message.content }, { all: true });
 
   const displayBlocks = messageBlocks({ message, rows: timeline.rows, registry }, { toolCallDisplay, includeThinking: showThinking });
-  // Artifact stripping trims/replaces text, invalidating the event offsets for rendering. Keep the
-  // flat layout there; displayBlocks still supplies the recovery decision from the original events.
-  const blocks = visibleContent === message.content ? displayBlocks : null;
+  const blocks = visibleContent === message.content ? displayBlocks : stripOrderedArtifacts(displayBlocks, visibleContent);
   const pending = isPendingWithNoContent(message, visibleContent, timeline.rows.length);
   const runInProgress = isRunInProgress(message.runStatus);
   const awaitingAnswer = messageAwaitingAnswer({ runStreaming, runInProgress, events: message.events }, { isAnsweredCard: answeredCards.isAnsweredCard });

@@ -241,6 +241,13 @@ sizing rather than a live handshake, and jsdom dropped the client's `border: non
 The distribution excludes both removed directories' compiled output, including stale files left
 by a build over an existing `dist` directory.
 
+## A2UI surface cards
+
+Bind `surfaces.interactiveUi.DrawReportProvider` to `ChartDrawReportContext.Provider` from
+`@jini-ai/ui/charts/react` so charts can say whether they drew or fell back to a table. Without it,
+a surface with registry components sends no render receipt, and the agent is told the draw is
+unconfirmed.
+
 ## MCP UI renderer
 
 `McpUiSurfaceCard` delegates to `@jini-ai/ui/mcp-ui`, which uses `@mcp-ui/client` to render
@@ -321,7 +328,7 @@ A `displaySections` item with `role: 'menuitem'` is drawn as a button that runs 
 ## Optional to-do card presentation
 
 Import `@jini-ai/chat/react/styles/todo-card.css` to style `TodoCard`: the toggle, the list, status
-marks and the done button. A long list scrolls inside the card; set `--jini-todo-list-max-height` on
+marks and the done button. A long list scrolls inside the card; set `--jini-chat-todo-list-max-height` on
 an ancestor to change where. Without the file, a collapsed card's list is hidden only by host CSS.
 
 `defaultExpanded` sets whether a card starts open. A polite live region announces a change of the
@@ -543,3 +550,23 @@ For one release, `{ transport: 'gen-ui' }` in `AssistantTransportOptions` explic
 `useForkFromMessage` creates a conversation, saves its seed, and then selects it
 through host ports. Supply `summarize` to use a host model. AssistantDock uses the
 shared client's default fork handler when the host does not provide an override.
+
+### Assistant reply redaction at storage
+
+Pass an optional `redactAssistantReply: ({ text }) => string` to the owner-scoped chat
+store factory and to `createChatRunLedger`. Hosts that instantiate `createDurableRunStore`
+directly can pass the same option there. Use the same deterministic, idempotent policy at
+each entry point. The policy receives complete reply text or thinking available at that
+write, including checkpoints and recovered replies. It should handle sensitive prefixes
+that may appear in unfinished checkpoints. When redacted event text changes length or
+content, the saved copy groups that text at its first event so split values cannot survive
+in separate events. Tool and card events retain their ordering. This option covers the
+owner-scoped transcript and run projections. It leaves live streams, separate daemon logs,
+legacy stores, and existing history outside a new write as they are. When omitted, assistant
+reply persistence keeps its existing behavior.
+
+### Browser queue storage
+
+Use `createBrowserChatQueueStorage({ prefix })` with the chat pane's optional `queueStorage`.
+The same prefix keeps the same queue when the host renders again. Hosts with several users
+in one browser must choose a distinct prefix for each user.

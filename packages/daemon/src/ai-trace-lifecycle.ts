@@ -28,8 +28,8 @@ import type { RunLifecycle } from './run-lifecycle.js';
 export interface AiTracingOptions extends Pick<AiTraceRecorderOptions, 'capture' | 'exactSecrets' | 'maxCapturedChars' | 'onSinkError' | 'now'> {
   /** Maps an agent id (`claude`, `codex`, `gemini`, …) to the provider label a backend groups by. Default: the agent id. */
   readonly providerOf?: (args: { agentId: string }) => string | null;
-  /** Host session/chat id for a run's opaque `contextRef`. Default: a plain ref is the id itself; a
-   * JSON object ref gives its `conversationId`, else nothing (such a ref can carry the user's message). */
+  /** Host session/chat id for a run's opaque `contextRef`. Default: the contextRef itself; a
+   * JSON object ref instead gives its `conversationId`, else nothing (such a ref can carry the user's message). */
   readonly sessionOf?: (args: { contextRef: string }) => string | null;
   /** Reads the active request trace when a run starts. */
   readonly observability?: Pick<ObservabilityPort, 'activeTraceIds'> | undefined;

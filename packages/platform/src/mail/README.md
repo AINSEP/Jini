@@ -12,6 +12,9 @@ activity projection and attempt observer, feedback inbox, retention, and the sit
   column names are the host's persisted schema (`mail_send_ledger`, `mail_suppression`,
   `mail_suppression_removals`, `mail_capture`, `mail_activity_attempts`, `mail_feedback_inbox`) and
   are used verbatim. The host owns the migrations and their dialect tests.
+- To retain provider failure messages in the send ledger, add a nullable `error_message` text column
+  to `mail_send_ledger` and set `storeErrorMessage: true` on both the ledger and the mail retention
+  pass. The delivery policy scrubs and caps the diagnostic before passing it to the ledger.
 - `feedback-sources.ts` / `sql/site-feedback-route.ts`: the host injects `resolveByLabel` (its
   custom-credentials vault reader), its opaque `credentials`, and `labelPrefix` (the product label
   of its persisted vault labels, `<prefix> — <Provider> Webhook Secret`). The host's composition root

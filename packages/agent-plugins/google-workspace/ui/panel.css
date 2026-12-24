@@ -21,7 +21,8 @@
   --line: var(--jini-border, var(--fb-line));
   --line-strong: var(--jini-border-strong, var(--fb-line-strong));
   --accent: var(--jini-primary, var(--fb-accent));
-  --accent-ink: var(--jini-primary-ink, var(--fb-accent-ink));
+  --button-fill: var(--jini-accent, var(--accent));
+  --button-text: var(--jini-accent-ink, var(--jini-primary-ink, var(--fb-accent-ink)));
   --danger: var(--jini-danger, var(--fb-danger));
   --ok: var(--jini-success, var(--fb-ok));
   --warn: var(--jini-warning, var(--fb-warn));
@@ -68,8 +69,8 @@ button {
   border-radius: var(--radius-sm); border: 1px solid var(--line-strong); background: var(--bg); color: var(--text); cursor: pointer;
 }
 button:hover:not(:disabled) { background: var(--raised); }
-button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-button.primary:hover:not(:disabled) { background: color-mix(in oklab, var(--accent) 88%, var(--text)); }
+button.primary { background: var(--button-fill); border-color: var(--button-fill); color: var(--button-text); }
+button.primary:hover:not(:disabled) { background: color-mix(in oklab, var(--button-fill) 88%, var(--text)); }
 button.danger { background: var(--danger); border-color: var(--danger); color: var(--bg); }
 button.danger:hover:not(:disabled) { background: color-mix(in oklab, var(--danger) 88%, var(--text)); }
 button.danger-quiet { margin-left: auto; border-color: transparent; background: transparent; color: var(--danger); }

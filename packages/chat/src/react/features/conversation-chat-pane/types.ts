@@ -27,6 +27,7 @@ export interface ConversationChatPaneConversations {
    * out from under the reply it is streaming. `paneKey` changes only on a real switch.
    */
   paneKey: string;
+  queueMemory?: ChatPaneProps['queueMemory'];
   initialMessages: NonNullable<ChatPaneProps['initialMessages']>;
   select: (id: string) => void;
   create: () => void | Promise<void>;

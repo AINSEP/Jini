@@ -340,7 +340,9 @@ async function reconcileAgentPluginUpdates({ scope, workspaceId }: { scope: Upda
 
 async function reconcileUnderLock({ scope, workspaceId, pluginId }: { scope: UpdateScope; workspaceId: string; pluginId: string }): Promise<void> {
   const workspaceRoot = scope.ports.layout.forWorkspace({ workspaceId }).root;
-  await scope.persistent.withPluginLock({ workspaceRoot, pluginId, run: () => reconcilePlugin({ scope, workspaceId, pluginId }) });
+  // Recovery removes and restores packages, so it takes the locks in the order an install does.
+  await scope.persistent.withIdentityLock({ workspaceRoot, run: () =>
+    scope.persistent.withPluginLock({ workspaceRoot, pluginId, run: () => reconcilePlugin({ scope, workspaceId, pluginId }) }) });
 }
 
 /** Retries a recovery that waited on a lock, a few times with growing pauses. Never disables the

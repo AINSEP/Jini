@@ -184,10 +184,25 @@ function renderDiff(context: DiffContext, _options = {}): string {
   return `<div class="mcpui-detail-change"><div><span class="mcpui-hint">Before</span>${renderValue({ ...context, value: context.previous })}</div><div><span class="mcpui-hint">After</span>${renderValue(context)}</div></div>`;
 }
 
+/** Keep the complete escaped value in the scroll area. A character preview can split
+ * an address, and wrapping means even one logical line can fill a small card. */
+function renderApprovalText(value: string, kind: 'header' | 'body'): string {
+  const text = escapeHtml({ text: value });
+  if (kind === 'header') return `<span class="mcpui-detail-text" style="white-space:pre-wrap">${text}</span>`;
+  return `<details class="mcpui-detail-disclosure mcpui-detail-long"><summary aria-expanded="false"><span class="mcpui-detail-preview" tabindex="0" style="max-height:14rem;overflow-y:auto">${text}</span><span class="mcpui-detail-more">Show more</span><span class="mcpui-detail-less">Show less</span></summary><div class="mcpui-detail-full">${text}</div></details>`;
+}
+
 /** One reusable detail body. Raw JSON is escaped text, never a script or HTML fragment.
  * @returns HTML for JSON-compatible caller data; JSON.stringify errors propagate for invalid data.
  * @complexity O(n * depth) with a previous snapshot, otherwise O(n), in serialized bytes. */
-export function renderStructuredDetail({ detail }: { detail: SurfaceDetail }, _options = {}): string {
+export function renderStructuredDetail({ detail }: { detail: SurfaceDetail & { approvalKind?: 'header' | 'body' } }, _options = {}): string {
+  if (detail.approvalKind && typeof detail.value === 'string' && !Object.hasOwn(detail, 'previous')) {
+    return renderApprovalText(detail.value, detail.approvalKind);
+  }
+  return renderDefaultDetail(detail);
+}
+
+function renderDefaultDetail(detail: SurfaceDetail): string {
   const context: ValueContext = { value: detail.value, path: '', labels: detail.labels ?? {}, format: detail.format };
   const hasPrevious = Object.hasOwn(detail, 'previous');
   const body = hasPrevious ? renderDiff({ ...context, previous: detail.previous }) : renderValue(context);

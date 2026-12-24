@@ -1,0 +1,73 @@
+import { malformed } from './exif.js';
+
+function colorTableLength(flags: number): number {
+  return flags & 0x80 ? 3 * (2 << (flags & 7)) : 0;
+}
+
+function subBlocksEnd(bytes: Buffer, start: number): number {
+  let offset = start;
+  while (offset < bytes.length) {
+    const size = bytes[offset]!;
+    if (size === 0) return offset + 1;
+    offset += 1 + size;
+  }
+  return malformed();
+}
+
+function imageEnd(bytes: Buffer, start: number): number {
+  if (start + 10 >= bytes.length) return malformed();
+  const codeSize = start + 10 + colorTableLength(bytes[start + 9]!);
+  const size = bytes[codeSize];
+  if (size === undefined || size < 2 || size > 8) return malformed();
+  return subBlocksEnd(bytes, codeSize + 1);
+}
+
+/** A looping instruction is one three-byte block, id 1 and the repeat count, then the terminator. */
+function loopEnd(bytes: Buffer, start: number): number {
+  if (bytes[start] !== 3 || bytes[start + 1] !== 1 || bytes[start + 4] !== 0) return malformed();
+  return start + 5;
+}
+
+function applicationExtension(bytes: Buffer, data: number): { keep: boolean; end: number } {
+  const application = bytes.toString('latin1', data, data + 11);
+  if (application === 'NETSCAPE2.0' || application === 'ANIMEXTS1.0') return { keep: true, end: loopEnd(bytes, data + 11) };
+  // The colour profile is the one other application block that changes how the picture looks.
+  return { keep: application === 'ICCRGBG1012', end: subBlocksEnd(bytes, data + 11) };
+}
+
+function gifExtension(bytes: Buffer, start: number): { keep: boolean; end: number } {
+  const label = bytes[start + 1];
+  const headerSize = bytes[start + 2];
+  const data = start + 3;
+  if (label === 0xfe) return { keep: false, end: subBlocksEnd(bytes, start + 2) };
+  if (label === 0xf9) {
+    if (headerSize !== 4 || bytes[data + 4] !== 0) return malformed();
+    return { keep: true, end: data + 5 };
+  }
+  // Plain Text is a GIF rendering block, unlike a comment. Its graphics control must stay with it.
+  if (label === 0x01 && headerSize === 12) return { keep: true, end: subBlocksEnd(bytes, data + 12) };
+  if (label !== 0xff || headerSize !== 11) return malformed();
+  return applicationExtension(bytes, data);
+}
+
+function gifBlock(bytes: Buffer, start: number): { keep: boolean; end: number; image?: true } {
+  const type = bytes[start];
+  if (type === 0x2c) return { keep: true, end: imageEnd(bytes, start), image: true };
+  if (type === 0x21) return gifExtension(bytes, start);
+  return malformed();
+}
+
+export function stripGif(bytes: Buffer): Buffer {
+  if (bytes.length < 13) return malformed();
+  let start = 13 + colorTableLength(bytes[10]!);
+  const chunks = [bytes.subarray(0, start)];
+  let hasImage = false;
+  while (start < bytes.length && bytes[start] !== 0x3b) {
+    const { keep, end, image } = gifBlock(bytes, start);
+    if (keep) chunks.push(bytes.subarray(start, end));
+    if (image) hasImage = true;
+    start = end;
+  }
+  if (!hasImage || start + 1 !== bytes.length) return malformed();
+  return Buffer.concat([...chunks, bytes.subarray(start)]);
+}

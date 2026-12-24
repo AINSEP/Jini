@@ -60,6 +60,8 @@ export interface UseAssistantChats {
    * separate: this changes only on `select`/`create`/`remove`, `activeId` tracks where writes go.
    */
   paneKey: string;
+  /** Pass to `ChatPane`'s `queueMemory`: the pane is remounted per chat, so queued messages wait here. */
+  queueMemory?: import('../features/chat-pane/hooks/queue-memory.js').ChatQueueMemory;
   /** Messages to seed the pane with. Changes identity only on a real conversation switch. */
   initialMessages: ChatMessage[];
   select: (required: { id: string }, optional?: Record<string, never>) => void;
@@ -74,6 +76,9 @@ export interface UseAssistantChats {
    * `assistant-transport.ts`'s `startRun` so turn 1's run carries the identity its agent-CLI session
    * id gets filed under — see the hook's own implementation doc for the amnesia defect that needs it.
    * Resolves `null` (never rejects) when creation fails.
+   *
+   * Belongs to the pane that was on screen when it was read, like `onMessagesChange`: held across a
+   * chat switch it resolves `null` rather than naming the other chat.
    */
   ensureConversationId: (required: Record<string, never>, optional?: Record<string, never>) => Promise<string | null>;
   /**
@@ -122,6 +127,17 @@ export interface MessageSaveReport {
 }
 
 export interface UseAssistantChatsOptions {
+  /** Watch known runs after their pane unmounts. Use the same run-status lookup as the chat transport.
+   * The client calls the host once for a run that finishes while its conversation is off screen, after
+   * a status lookup or the screen clock shows it was still running in this page's lifetime. */
+  backgroundRuns?: {
+    fetchRunStatus: import('../../core/transport.js').ChatTransport['fetchRunStatus'];
+    onRunFinished: (event: {
+      runId: string;
+      conversationId: string;
+      outcome: 'succeeded' | 'failed' | 'canceled';
+    }) => void;
+  };
   /** Reopens the remembered chat. */
   lastConversation?: import("./last-conversation-store.js").LastConversationStore;
   /** Chooses the chat to open when none is remembered. */

@@ -62,4 +62,19 @@ describe('write-only credential lifecycle', () => {
     expect(result.current.legacyKey).toBe('test-legacy-draft');
     expect(result.current.saveState).toEqual({ status: 'error', message: 'save unavailable' });
   });
+
+  it('drops a finished save status when the form moves to another provider', async () => {
+    const stored: ExecutionCredentialView = { isSet: true, masked: 'stored credential', baseUrl: 'https://example.test' };
+    const port: ExecutionCredentialPort<ExecutionCredentialView> = {
+      loadAdminExecutionCredential: async () => stored,
+      saveAdminExecutionCredential: async () => stored,
+    };
+    const initial: ByokConfig = { protocol: 'openai', providerId: null, baseUrl: 'https://example.test', model: 'model', apiKey: 'test-draft' };
+    const { result, rerender } = renderHook(({ byok }) => useExecutionCredential({ byok, onByokChange: () => {}, port, effects }, {}), { initialProps: { byok: initial } });
+    await act(async () => {});
+    await act(async () => { await result.current.saveKey(); });
+    expect(result.current.saveState).toEqual({ status: 'saved' });
+    rerender({ byok: { ...initial, protocol: 'anthropic', baseUrl: 'https://other.example.test' } });
+    expect(result.current.saveState).toEqual({ status: 'idle' });
+  });
 });

@@ -46,3 +46,9 @@ test('host-only matching accepts both HTTP and HTTPS independently of scheme', (
   expect(allowed('http://page.acme.test:8443')).toBe(true);
   expect(allowed('https://page.acme.test:8443', 'same-origin')).toBe(true);
 });
+
+test('security: with an expected scheme, the other scheme on the same host is refused', () => {
+  const check = (origin: string) => isSameOriginBrowserWrite({ origin, host: HOST, fetchSite: undefined }, { expectedScheme: 'https' });
+  expect(check('https://page.acme.test:8443')).toBe(true);
+  expect(check('http://page.acme.test:8443')).toBe(false);
+});

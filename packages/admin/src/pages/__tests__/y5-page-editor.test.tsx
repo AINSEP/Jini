@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { writePage, PageBodyWriteError } from "@jini-ai/cms/react/pages/hooks/page-editor-save";
+import { derivePostSlugBase, isAutomaticPostSlug } from "@jini-ai/cms/posts/slug";
 import { AdminApiError } from "@jini-ai/core/admin-runtime";
 import type { ReactNode, ComponentProps } from "react";
 import userEvent from "@testing-library/user-event";
@@ -168,6 +169,7 @@ function editorBinding({ page = editorPage }: { page?: AdminPost } = {}) {
     parseEmbedMarkerConfig: () => ({ problem: "none" }), embedMarkerTarget: () => undefined,
     prettifyHtml, unchangedSaveHandlers, pageDirtyGuardBaseline, pageRefreshMayHaveUnsavedEdits,
     pageEditableHtml, pageAcceptsHtmlBody, createEmbedPlaceholderDescriber, slugRedirectPath,
+    derivePostSlugBase, isAutomaticPostSlug,
     editorTemplateOptions, pagePreviewFormTarget, buildPageAutosaveDraft, buildPageSavePlan,
     pagePartialSaveMessage, pageSaveSuccessMessage, pageUnchangedSaveMessage,
     writePage, applySavedPage, applySaveFailure, PageBodyWriteError, readVersionConflict,
@@ -291,7 +293,7 @@ test("HTML pane edits preserve exact source in both the displayed draft and the 
     },
     deps: {
       siteUrl: ({ path }) => path, pagePublicPath: ({ slug }) => `/${slug}`,
-      pagePickerValue: ({ templateChoice }) => templateChoice ?? "host-default",
+      pagePickerValue: ({ templateChoice, availableTemplates }) => templateChoice ?? availableTemplates[0] ?? "host-default",
       resolveTabBarTabIndex: ({ activeId, tab }) => activeId === tab.id ? 0 : -1,
       standingDraftRecoveryMessage: () => "recover",
       pageExternalChangeBindings: { agentHandle, copy: { messageKey: "changed", regionAgentLabel: "changed", loadLatestAgentLabel: "load", keepEditsAgentLabel: "keep" } },
@@ -327,9 +329,15 @@ test("HTML pane edits preserve exact source in both the displayed draft and the 
   fireEvent.change(screen.getByLabelText("Template"), { target: { value: "host-default" } });
   expect(view.deps.pickerValueToChoice).toHaveBeenLastCalledWith({ value: "host-default" });
   await waitFor(() => expect(current.value?.templateChoice).toBeNull());
+  const inspectDefault = screen.getByRole("button", { name: "Inspect template" });
+  expect(inspectDefault).toBeEnabled();
+  await user.click(inspectDefault);
+  expect(screen.getByRole("dialog", { name: "Template source" })).toHaveTextContent("theme/page.html");
+  await user.click(screen.getByRole("button", { name: "Close source" }));
   fireEvent.change(screen.getByLabelText("Template"), { target: { value: "" } });
   expect(view.deps.pickerValueToChoice).toHaveBeenLastCalledWith({ value: "" });
   await waitFor(() => expect(current.value?.templateChoice).toBe(""));
+  expect(screen.queryByRole("button", { name: "Inspect template" })).not.toBeInTheDocument();
   expect(screen.getByRole<HTMLOptionElement>("option", { name: "Theme default" }).value).toBe("host-default");
   const frame = vi.fn(DevicePreviewFrame);
   view.kit.DevicePreviewFrame = frame;
@@ -850,13 +858,13 @@ test.each(["doc", undefined] as const)("omits the HTML-only template picker for 
   expect(screen.getByRole("button", { name: "Reload preview" })).toBeVisible();
 });
 
-test("an HTML page with no theme templates disables template inspection and selection", () => {
+test("an HTML page with no theme templates hides inspection and disables selection", () => {
   const view = editorViewFixture({ binding: editorBinding() });
   render(<PageEditorToolbarEnd kit={view.kit} deps={view.deps} view="preview" bodyFormat="html"
     availableTemplates={[]} templateChoice={null} setTemplateChoice={vi.fn()} onViewTemplateClick={vi.fn()} t={key => key} />);
   expect(screen.getByRole("combobox", { name: "Template" })).toBeDisabled();
   expect(screen.getByRole("option", { name: "No templates for this theme" })).toHaveValue("");
-  expect(screen.getByRole("button", { name: "Inspect template" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "Inspect template" })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Reload preview" })).toBeVisible();
 });
 
@@ -921,6 +929,86 @@ test("document pages pass their original structured body to the preview embed re
   const link = await screen.findByRole("link", { name: "Watch on YouTube" });
   expect(readEmbeds).toHaveBeenCalledWith({ html: "", bodyJson: page.bodyJson });
   expect(link).toHaveAttribute("href", "https://www.youtube.com/watch?v=doc-video");
+});
+
+test("an untitled page follows its title until the address field is edited", async () => {
+  const binding = editorBinding({ page: { ...editorPage, title: "Untitled", slug: "untitled" } });
+  const { result } = renderHook(() => binding.useWiredPageEditor({ routeSlug: "untitled" }));
+  await waitFor(() => expect(result.current.page?.slug).toBe("untitled"));
+  act(() => result.current.setTitle("A new page"));
+  expect(result.current.slug).toBe("a-new-page");
+  act(() => result.current.setSlug("custom"));
+  act(() => result.current.setTitle("Another title"));
+  expect(result.current.slug).toBe("custom");
+});
+
+test("without the host's address rule the address stays as stored", async () => {
+  const binding = editorBinding({ page: { ...editorPage, title: "Untitled", slug: "untitled" } });
+  Reflect.deleteProperty(binding.deps, "derivePostSlugBase");
+  const { result } = renderHook(() => binding.useWiredPageEditor({ routeSlug: "untitled" }));
+  await waitFor(() => expect(result.current.page?.slug).toBe("untitled"));
+  act(() => result.current.setTitle("A new page"));
+  expect(result.current.slug).toBe("untitled");
+});
+
+test("a page that disappears on refresh keeps its draft and rejects further saves", async () => {
+  const binding = editorBinding();
+  const { result } = renderHook(() => binding.useWiredPageEditor({ routeSlug: "page" }));
+  await waitFor(() => expect(result.current.page?.id).toBe(editorPage.id));
+  act(() => result.current.setHtml("<p>Unsaved</p>"));
+  vi.mocked(binding.port.getPage).mockRejectedValue(Object.assign(new Error("Not found"), { status: 404 }));
+  await act(async () => { binding.refresh(); });
+  await waitFor(() => expect(result.current.inTrash).toBe(true));
+  await act(async () => { await result.current.save(); });
+  expect(result.current.html).toBe("<p>Unsaved</p>");
+  expect(binding.port.updatePost).not.toHaveBeenCalled();
+  expect(binding.port.updatePageHtml).not.toHaveBeenCalled();
+});
+
+test("a fresh read of a restored page clears the save block", async () => {
+  const binding = editorBinding();
+  const { result, rerender } = renderHook(
+    ({ routeSlug }) => binding.useWiredPageEditor({ routeSlug }), { initialProps: { routeSlug: "page" } },
+  );
+  await waitFor(() => expect(result.current.page?.id).toBe(editorPage.id));
+  vi.mocked(binding.port.getPage).mockRejectedValue(Object.assign(new Error("Not found"), { status: 404 }));
+  await act(async () => { binding.refresh(); });
+  await waitFor(() => expect(result.current.inTrash).toBe(true));
+
+  vi.mocked(binding.port.getPage).mockImplementation(async ({ routeSlug }) => ({
+    post: routeSlug === "other" ? { ...editorPage, id: "other-id", slug: "other" } : editorPage,
+  }));
+  rerender({ routeSlug: "other" });
+  await waitFor(() => expect(result.current.page?.id).toBe("other-id"));
+  rerender({ routeSlug: "page" });
+  await waitFor(() => expect(result.current.page?.id).toBe(editorPage.id));
+  expect(result.current.inTrash).toBe(false);
+  act(() => result.current.setTitle("Restored and edited"));
+  await act(async () => { await result.current.save(); });
+  expect(binding.port.updatePost).toHaveBeenCalledWith(expect.objectContaining({
+    patch: expect.objectContaining({ title: "Restored and edited" }),
+  }));
+});
+
+test("saving a source edit keeps the surrounding markup verbatim", async () => {
+  const binding = editorBinding();
+  const source = '<div></div><div style="display:inline-block">Old</div><div style="white-space:pre-wrap"> x </div><pre>  y\r\n </pre><div>z</div>';
+  binding.external({ ...editorPage, bodyHtml: source });
+  const Editor = bindPageEditor(editorViewFixture({ binding }));
+  render(<Editor slug="page" />);
+  fireEvent.click(await screen.findByRole("tab", { name: "HTML" }));
+  const input = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Page HTML" });
+  expect(input.value).toBe(source.replace("\r\n", "\n"));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Save anyway" }));
+  await waitFor(() => expect(binding.port.updatePageHtml).toHaveBeenCalledWith(expect.objectContaining({ html: source })));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeEnabled());
+  const edited = source.replace("Old", "New");
+  fireEvent.change(input, { target: { value: input.value.replace("Old", "New") } });
+  fireEvent.click(screen.getByRole("button", { name: "Save •" }));
+  await waitFor(() => expect(binding.port.updatePageHtml).toHaveBeenCalledWith(
+    expect.objectContaining({ html: edited }),
+  ));
 });
 
 test("dev pane diagnostics report surface changes once and do not repeat for source keystrokes", async () => {

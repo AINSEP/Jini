@@ -1,5 +1,27 @@
 # @jini-ai/commerce
 
+## 0.7.49
+
+- The external checkout script now includes the helper that reads a refused request, so it shows the shop's own message and offers a new order when a saved order is unavailable.
+
+- Read legacy and nested API refusals consistently and preserve incident references from either format.
+
+## 0.7.48
+
+- New entry `@jini-ai/commerce/host` with the catalog migration. `migrateCommerceCatalog` creates the catalog tables; the step keeps the id and ledger checksum databases already recorded, so they neither rerun nor refuse it.
+
+- `@jini-ai/commerce/host` adds `createCommerceModule(host)`: the store as one mounted module, with its checkout runtime, payment webhook route, settlement worker, public catalog reader and `close()`. A store that was never enabled runs no store migration. `express` is needed by this entry as an optional peer.
+
+- The commerce host module now mounts the shop with `registerStorefront(router, web)`: the order API, the return and cancel pages, the checkout script and the product pages. If a host's buyer page renderer fails, the buyer still sees their order on a plain page. The host passes `mountJsonRoute` (from `@jini-ai/http-kit`) and `productServing` (the page functions of `@jini-ai/cms/public-http/routes/site`) in `web`.
+
+- `@jini-ai/commerce/host` carries the settlement worker a host module runs: one owner per database (a PostgreSQL session lock, or an owner lock file), passes traced and failures reported with the stage that was running. `commerceSettlementLockKey` returns the lock key, which is unchanged. The host binds the locks and table checks as `database` (`CommerceDatabasePort`), usually from `@jini-ai/db`. A process that finds the lock file held stands by and says so once, instead of reporting a failure.
+
+- The commerce host module now registers its agent tools (`toolRegistrations({ authorize, askHuman })`) and reports the orders an operator must look at (`runtime.status().needsAttention`). `commerceToolContribution` declares their risk and approval metadata, and `describeResolutionApproval` builds the card a person approves before a payment outcome is recorded.
+
+- `listQuarantine` pages: pass the last row returned as `after` with a `limit`. The host attention reader now pages past other sites' quarantine rows. A host with its own `LedgerTx` adapter must honour `after`, ordering by `createdAt` then `id`.
+
+- Advertise the configured payment webhook prefix, with an optional public prefix for reverse proxies.
+
 ## 0.7.20
 
 - Align the package version with the 0.7.20 release. No API changes.

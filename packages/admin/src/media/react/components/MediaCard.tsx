@@ -1,3 +1,5 @@
+import { useRef } from 'react';
+import { useOverflowTitle } from '../../../react/hooks/use-overflow-title.js';
 import { Badge, Button, Menu } from '../../../react/kit.js';
 import { useMediaCard } from '../hooks/MediaCard.hooks.js';
 import type { MediaCardProps } from '../hooks/MediaCard.hooks.js';
@@ -26,6 +28,11 @@ export function MediaPreview({ useMediaCardHook = useMediaCard, ...props }: Medi
   const vm = useMediaCardHook(props);
   return <PreviewMarkup {...vm} />;
 }
+function MediaTitle({ title, useOverflowTitleHook = useOverflowTitle }: { title: string; useOverflowTitleHook?: typeof useOverflowTitle }) {
+  const ref = useRef<HTMLHeadingElement>(null);
+  const truncated = useOverflowTitleHook({ ref, deps: [title] });
+  return <h3 ref={ref} className="jini-media-card-title" title={truncated ? title : undefined}>{title}</h3>;
+}
 export function MediaCard({ useMediaCardHook = useMediaCard, folderDrag, ...props }: MediaCardProps & { useMediaCardHook?: typeof useMediaCard; folderDrag?: boolean }) {
   const vm = useMediaCardHook(props);
   return <article className="jini-media-card" data-jini-part="media.card" data-media-id={vm.item.id} tabIndex={-1}
@@ -36,7 +43,7 @@ export function MediaCard({ useMediaCardHook = useMediaCard, folderDrag, ...prop
     } : undefined}>
     <div className="jini-media-card-preview" data-jini-part="media.preview.frame"><PreviewMarkup {...vm} /></div>
     <div className="jini-media-card-body">
-      <h3 className="jini-media-card-title" title={vm.item.title}>{vm.item.title}</h3>
+      <MediaTitle title={vm.item.title} />
       <div className="jini-media-card-meta">
         {vm.item.status !== 'active' && <Badge className={vm.statusClassName} attrs={{ 'data-jini-part': 'media.status' }} tone={vm.statusTone}>{vm.statusLabel}</Badge>}
         {vm.menuItems.length > 0 && <Menu label={vm.menuLabel} attrs={vm.menuAttrs} items={vm.menuItems} disabled={vm.busy} />}

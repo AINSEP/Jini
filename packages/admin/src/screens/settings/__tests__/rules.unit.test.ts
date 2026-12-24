@@ -145,6 +145,13 @@ describe("resolveExternalMcpEffectiveAuthMode", () => {
 });
 
 describe("buildExternalMcpFieldSpecs — the reactive show/hide + required contract", () => {
+  it("offers to keep a stored secret only for a saved connection", () => {
+    const token = (editing: boolean) => buildExternalMcpFieldSpecs({ transport: "streamable_http", authMode: "static_env" }, { editing })
+      .find((spec) => spec.key === "accessToken")?.placeholder;
+    expect(token(false)).toBeUndefined();
+    expect(token(true)).toBe("leave blank to keep the stored token");
+  });
+
   function keysOf(values: Record<string, string>): string[] {
     return buildExternalMcpFieldSpecs(values).map((spec) => spec.key);
   }

@@ -149,16 +149,20 @@ async function resolveAgentPluginSelection(
   for (const pluginRefId of pluginRefIds) {
 
     const activation = await readGuidanceActivation({ ports, workspaceRoot: workspaceLayout.root, pluginId: pluginRefId }, { pluginScope, ...(isEnabled ? { isEnabled } : {}) });
-    const inactiveRead = allowInactiveGuidance && activation.verdict === 'inactive';
     const refusal = activationRefusal({ pluginRefId, verdict: activation }, { allowInactiveGuidance, inactiveMessage });
     if (refusal !== undefined) return { ok: false, reason: refusal };
 
     const resolved = await resolveOnePluginRef({ ports, pluginRefId, packagesDir: workspaceLayout.root, deliveryMode, bundledDigests }, { request });
     if (!resolved.ok) return resolved;
-    const note = inactiveRead ? `Agent Plugin '${pluginRefId}' is installed, off. Read-only guidance follows; its tools are unavailable until enabled through the existing approval flow.\n\n` : '';
-    sections.push(note + resolved.section);
+    sections.push(inactiveReadNote({ pluginRefId, verdict: activation }) + resolved.section);
   }
   return { ok: true, promptPrefix: sections.join("\n\n") };
+}
+
+/** Only explicit read-only discovery gets past the refusal with an off plugin, so this note is for it. */
+function inactiveReadNote({ pluginRefId, verdict }: { pluginRefId: string; verdict: GuidanceActivationVerdict }): string {
+  if (verdict.verdict !== 'inactive') return '';
+  return `Agent Plugin '${pluginRefId}' is installed, off. Read-only guidance follows; its tools are unavailable until enabled through the existing approval flow.\n\n`;
 }
 
 type GuidanceActivationVerdict = AgentPluginActivationVerdict | { readonly verdict: 'host-undetermined' | 'scope-undetermined' };
@@ -198,26 +202,33 @@ function activationRefusal({ pluginRefId, verdict }: {
   inactiveMessage?: AgentPluginGuidanceSelectionOptions['inactiveMessage'];
 } = {}): string | undefined {
   if (verdict.verdict === "active") return undefined;
-  if (allowInactiveGuidance && verdict.verdict === 'inactive') return undefined;
-  if (verdict.verdict === 'host-undetermined') {
-    return `Agent Plugin '${pluginRefId}' was not loaded: the host could not confirm whether it is enabled. Check the host's plugin enablement store.`;
-  }
-  if (verdict.verdict === 'scope-undetermined') {
-    return `Agent Plugin '${pluginRefId}' was not loaded: whether it is enabled for this run's scope could not be confirmed. Repair scope-activations.json and start the run again.`;
-  }
-  if (verdict.verdict === "undetermined") {
-    // Native activation-read diagnostics can name the host path; the model needs only the remedy.
-    return (
-      `Agent Plugin '${pluginRefId}' was not loaded: this workspace's activation record could not be read, so whether ` +
-      `it is enabled cannot be confirmed. Nothing was injected; repair activations.json and start the run again.`
-    );
-  }
+  if (verdict.verdict !== 'inactive') return undeterminedRefusal({ pluginRefId, verdict: verdict.verdict });
+  if (allowInactiveGuidance) return undefined;
 
   // The reader may be an assistant that can switch plugins on itself, so the default must not hand the step to a person.
   return inactiveMessage?.({ pluginId: pluginRefId }) ?? (
     `Agent Plugin '${pluginRefId}' is installed in this workspace but is not enabled (it is switched off). Switch it on with ` +
     "the host's plugin tool if there is one, otherwise ask the person to switch it on, then try again."
   );
+}
+
+/** The refusal when the on/off state could not be read, naming the record to repair. */
+function undeterminedRefusal({ pluginRefId, verdict }: {
+  pluginRefId: string;
+  verdict: Exclude<GuidanceActivationVerdict['verdict'], 'active' | 'inactive'>;
+}): string {
+  switch (verdict) {
+    case 'host-undetermined':
+      return `Agent Plugin '${pluginRefId}' was not loaded: the host could not confirm whether it is enabled. Check the host's plugin enablement store.`;
+    case 'scope-undetermined':
+      return `Agent Plugin '${pluginRefId}' was not loaded: whether it is enabled for this run's scope could not be confirmed. Repair scope-activations.json and start the run again.`;
+    case 'undetermined':
+      // Native activation-read diagnostics can name the host path; the model needs only the remedy.
+      return (
+        `Agent Plugin '${pluginRefId}' was not loaded: this workspace's activation record could not be read, so whether ` +
+        `it is enabled cannot be confirmed. Nothing was injected; repair activations.json and start the run again.`
+      );
+  }
 }
 
 /** Narrows a listing so it reads less. `bundled` indexes only the shipped revision of a plugin that

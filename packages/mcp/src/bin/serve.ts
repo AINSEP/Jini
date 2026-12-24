@@ -363,9 +363,10 @@ if (isMainModule) {
       const { runMailbox } = await import('./mailbox.js');
       await runMailbox({ client: process.argv[3] ?? 'cli' });
     } catch (error) {
-      // A missing daemon already names what to install; the Node and directory advice would mislead.
+      // Without the daemon the Node and directory advice would mislead, so name what to install instead.
       const missingDaemon = (error as { code?: unknown }).code === 'MCP_MAILBOX_DAEMON_UNAVAILABLE';
-      process.stderr.write(missingDaemon ? `${(error as Error).message}\n`
+      process.stderr.write(missingDaemon
+        ? `Local peer mailbox could not load @jini-ai/daemon. Install @jini-ai/daemon and retry. ${describeErrorForLog({ err: error })}\n`
         : `Mailbox startup failed. Use Node 22.13+ and check access to ~/.jini-mailbox. ${describeErrorForLog({ err: error })}\n`);
       process.exitCode = 1;
     }

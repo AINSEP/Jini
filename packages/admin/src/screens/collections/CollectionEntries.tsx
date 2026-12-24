@@ -1,6 +1,7 @@
 import { agentHandle, buildAgentListHandles } from "@jini-ai/core/agent-handles";
 import { LoadFailure } from "../../react/components/LoadFailure.js";
 import { formatTimestamp } from "@jini-ai/core/text";
+import { TruncatedTableValue } from "../../react/components/truncated-table-value.js";
 import { DataTable } from "../../react/components/DataTable.js";
 import type { CollectionsChromeParts } from "./collections-screen-parts.js";
 import type { CollectionEntriesController } from "./hooks/use-collection-entries.hooks.js";
@@ -80,6 +81,7 @@ function renderCollectionEntriesTable(
   return (
     <DataTable
       rows={entries}
+      scrollLabel={label}
       rowKey={(entry) => entry.id}
       empty={
         <div className="jini-card">
@@ -91,7 +93,7 @@ function renderCollectionEntriesTable(
       columns={[
         {
           key: "title",
-          header: t({ key: "Title" }),
+          header: t({ key: "Title" }), minWidth: "12rem",
           cell: (entry, index) => (
             <a
               href={`/admin/collections/${contentTypeKey}/${entry.slug}`}
@@ -101,13 +103,13 @@ function renderCollectionEntriesTable(
             </a>
           ),
         },
-        { key: "slug", header: "Slug", cell: (entry) => entry.slug },
+        { key: "slug", header: "Slug", minWidth: "11rem", cell: (entry) => <TruncatedTableValue value={entry.slug} /> },
         {
           key: "status",
-          header: t({ key: "Status" }),
+          header: t({ key: "Status" }), minWidth: "7rem",
           cell: (entry) => <span className={`jini-status jini-status-${entry.status}`}><StatusLabel value={entry.status} /></span>,
         },
-        { key: "updated", cellClassName: "date-cell", header: t({ key: "Updated" }), cell: (entry) => formatTimestamp({ iso: entry.updatedAt }, { viewerTimeZone: VIEWER_TIME_ZONE }) },
+        { key: "updated", cellClassName: "date-cell", header: t({ key: "Updated" }), minWidth: "10rem", cell: (entry) => formatTimestamp({ iso: entry.updatedAt }, { viewerTimeZone: VIEWER_TIME_ZONE }) },
       ]}
     />
   );

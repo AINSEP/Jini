@@ -322,6 +322,24 @@ describe('frontendSessionRoutes', () => {
         expect(host.reports[0]).toMatchObject({ logSource: 'frontend-sessions:owner', message: 'Forbidden', report: { source: 'frontend-session-owner', error: failure } });
       });
 
+      it('tells the host sink which check refused a resolved owner, while every refusal answers the same 403', async () => {
+        const registry = createFrontendSessionRegistry({}, { newBindToken: () => 'bind-1' });
+        let owner: typeof OWNER | { workspaceId: string; principalId: string; tabId: string } | null = OWNER;
+        const { fetch, host } = setup({ registry, resolveOwner: async () => owner });
+        registry.attach({ descriptor: { sessionId: 'session-1', capabilities: [], owner: OWNER }, deliver() {} });
+        const refused: Response[] = [await answer({ fetch }), await answer({ fetch, token: 'stale' })];
+        owner = { ...OWNER, tabId: 'another' };
+        refused.push(await answer({ fetch, token: 'bind-1' }));
+        owner = null;
+        refused.push(await answer({ fetch, token: 'bind-1' }));
+        for (const response of refused) expect([response.status, await response.text()]).toEqual([403, 'Forbidden']);
+        expect(host.reports.map(entry => (entry.report.error as Error).message)).toEqual([
+          'frontend session request refused: the request carried no bind token',
+          'frontend session request refused: the bind token does not match this page connection (it may have been replaced or closed)',
+          'frontend session request refused: the resolved owner is not the owner of this page connection',
+        ]);
+      });
+
       it('refuses a mismatched session without consuming the invocation, and the real session still settles it', async () => {
         const ctx = await openOwned();
         ctx.registry.bindRunByToken({ runId: 'run-1', bindToken: 'bind-1', owner: OWNER });

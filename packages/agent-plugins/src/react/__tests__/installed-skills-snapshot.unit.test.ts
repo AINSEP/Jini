@@ -54,6 +54,18 @@ test("an initial listing failure reports the original problem and a later list c
   ]);
 });
 
+test("an opted-in caller receives the original failure and can list again", async () => {
+  const failure = new Error("Skills unavailable");
+  const request = vi.fn<Request>().mockRejectedValueOnce(failure).mockResolvedValueOnce({ skills: [] });
+  const source = createInstalledSkillsComposerCapabilitySource({
+    request: <T,>(input: Parameters<Request>[0], options: Parameters<Request>[1]) => request(input, options) as Promise<T>,
+    path: "/skills", isNotModified: () => false, reportFailure: vi.fn(),
+  });
+  await expect(source.list({ throwOnFailure: true })).rejects.toBe(failure);
+  await expect(source.list({ throwOnFailure: true })).resolves.toEqual([]);
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
 test("filters malformed and disabled summaries and resolves a chip to its installed tool", async () => {
   const request = vi.fn<Request>(async <T,>(_input: Parameters<Request>[0], options: Parameters<Request>[1]) => {
     options.onOk({ response: new Response(null) });

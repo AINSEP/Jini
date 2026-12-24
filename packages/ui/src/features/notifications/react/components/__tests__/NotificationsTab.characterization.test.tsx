@@ -1,4 +1,5 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { useRunCompletionNotifications } from '../../useRunCompletionNotifications.hooks.js';
+import { cleanup, render, renderHook, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '../../../../i18n/index.js';
@@ -129,5 +130,36 @@ describe('NotificationsTab characterization before L141 refactoring', () => {
     expect(screen.getByRole('button', { name: 'Ding traduit' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Send test notification' }));
     expect(notifications.showCompletionNotification).toHaveBeenLastCalledWith({ status: 'succeeded', title: 'Réussi', body: 'Exemple' });
+  });
+});
+
+
+describe('run completion alerts', () => {
+  const enabled = { soundEnabled: true, desktopEnabled: true, successSoundId: 'chime', failureSoundId: 'buzz' };
+
+  it('ignores loaded history and replays, then uses the selected sound and outcome once per live run', () => {
+    const { rerender } = renderHook((input: Parameters<typeof useRunCompletionNotifications>[0]) => useRunCompletionNotifications(input),
+      { initialProps: { runId: 'old', status: 'failed', preferences: enabled }, reactStrictMode: true });
+    rerender({ runId: 'one', status: 'running', preferences: enabled });
+    rerender({ runId: 'one', status: 'succeeded', preferences: enabled });
+    rerender({ runId: 'one', status: 'succeeded', preferences: { ...enabled } });
+    rerender({ runId: 'two', status: 'queued', preferences: enabled });
+    rerender({ runId: 'two', status: 'failed', preferences: enabled });
+    rerender({ runId: 'one', status: 'succeeded', preferences: enabled });
+    expect(vi.mocked(notifications.playSound).mock.calls).toEqual([[{ id: 'chime' }], [{ id: 'buzz' }]]);
+    expect(vi.mocked(notifications.showCompletionNotification).mock.calls.map(([input]) => input.status)).toEqual(['succeeded', 'failed']);
+  });
+
+  it('honors settings at completion, stays silent on cancellation and never asks for permission', () => {
+    vi.mocked(notifications.notificationPermission).mockReturnValue('default');
+    const { rerender } = renderHook((input: Parameters<typeof useRunCompletionNotifications>[0]) => useRunCompletionNotifications(input),
+      { initialProps: { runId: 'one', status: 'running', preferences: enabled } });
+    rerender({ runId: 'one', status: 'canceled', preferences: enabled });
+    rerender({ runId: 'two', status: 'running', preferences: enabled });
+    rerender({ runId: 'two', status: 'failed', preferences: { ...enabled, soundEnabled: false } });
+    rerender({ runId: 'two', status: 'failed', preferences: enabled });
+    expect(notifications.playSound).not.toHaveBeenCalled();
+    expect(notifications.requestNotificationPermission).not.toHaveBeenCalled();
+    expect(notifications.showCompletionNotification).not.toHaveBeenCalled();
   });
 });

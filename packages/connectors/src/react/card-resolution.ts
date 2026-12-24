@@ -56,18 +56,19 @@ export function connectorAuthCard(match: InstalledConnector | undefined, result:
   };
 }
 
+function storedConnectorCard(row: InstalledConnector, result: ConnectResult | undefined): CardResolution {
+  if (row.status === 'needs_auth') return connectorAuthCard(row, result);
+  return {
+    state: row.status, installedId: row.id,
+    ...(row.reason === undefined ? {} : { reason: row.reason }),
+    ...(row.code === undefined ? {} : { code: row.code }),
+  };
+}
+
 // Prefer the persisted connection, while keeping a successful new connection visible before refresh.
 export function settledConnectorCard(match: InstalledConnector | undefined, result: ConnectResult | undefined): CardResolution {
   // Persisted availability takes precedence over a transient connection result.
-  if (match !== undefined) {
-    return match.status === 'needs_auth'
-      ? connectorAuthCard(match, result)
-      : {
-        state: match.status, installedId: match.id,
-        ...(match.reason === undefined ? {} : { reason: match.reason }),
-        ...(match.code === undefined ? {} : { code: match.code }),
-      };
-  }
+  if (match !== undefined) return storedConnectorCard(match, result);
   if (result === undefined) return { state: 'idle' };
   if (result.status === 'disabled') return { state: 'disabled', installedId: result.serverId };
   if (result.status === 'connected') return { state: 'connected' };
@@ -79,24 +80,42 @@ function resultForListing(id: string, installer: UseConnectorInstallerResult): C
   return installer.connectResults?.get(id) ?? (latest?.targetId === id ? latest.result : undefined);
 }
 
+// Disconnect is keyed by the installed connection, while connect is keyed by the listing.
+function isPending(installer: UseConnectorInstallerResult, listingId: string, rowId: string | undefined): boolean {
+  const pending = installer.pendingIds ?? new Set([installer.pendingId]);
+  return pending.has(listingId) || (rowId !== undefined && pending.has(rowId));
+}
+
 /** Resolves each card using only its own in-flight result or persisted connection identity. */
 export function resolveCard(listing: ConnectorListing, installer: UseConnectorInstallerResult): CardResolution {
   const result = resultForListing(listing.id, installer);
   const serverId = result?.serverId ?? installer.connectionIds?.get(listing.id);
   const match = findInstalled(listing, installer.installed, serverId);
-  const pending = installer.pendingIds ?? new Set([installer.pendingId]);
-  // Disconnect is keyed by the installed connection, while connect is keyed by the listing.
-  if (pending.has(listing.id) || (match !== undefined && pending.has(match.id))) return { state: 'connecting' };
+  if (isPending(installer, listing.id, match?.id)) return { state: 'connecting' };
   if (match !== undefined && installer.checkingIds?.has(match.id)) return { state: 'checking', installedId: match.id };
   return settledConnectorCard(match, result);
 }
 
+// An installer resumes the connection stored at an address, so a signed-out row can be signed in from
+// what it holds. Only where the address picks out this row alone, spelled as the installer compares
+// it: otherwise connecting could add a second connection or resume a different one.
+function resumesByAddress(row: InstalledConnector, rows: readonly InstalledConnector[], url: string): boolean {
+  if (row.transport !== 'remote' || row.auth !== 'oauth' || row.status !== 'needs_auth') return false;
+  if (url !== endpointHref(url)) return false;
+  return !rows.some((other) => other.id !== row.id && other.url !== null && endpointHref(other.url) === url);
+}
+
+/** A stored address a listing can be rebuilt from: a well-formed https one. */
+function httpsAddress(url: string | null): string | undefined {
+  return url !== null && URL.canParse(url) && url.startsWith('https:') ? url : undefined;
+}
+
 /**
- * A URL rebuilds the stored connection's listing only when it derives the same id;
- * connecting from any other URL-derived listing would create a second connection.
+ * The listing a stored row stands for when no catalog describes it. A URL that derives the row's own
+ * id rebuilds the listing it was pasted as.
  */
-function listingFromRow(row: InstalledConnector): { listing: ConnectorListing; resumable: boolean } {
-  const url = row.url !== null && URL.canParse(row.url) && row.url.startsWith('https:') ? row.url : undefined;
+function listingFromRow(row: InstalledConnector, rows: readonly InstalledConnector[]): { listing: ConnectorListing; resumable: boolean } {
+  const url = httpsAddress(row.url);
   if (url !== undefined) {
     const listing = connectorListingFromUrl({ url });
     if (connectorServerId({ listingId: listing.id, endpoint: listing.remoteUrl ?? url }) === row.id) {
@@ -108,7 +127,7 @@ function listingFromRow(row: InstalledConnector): { listing: ConnectorListing; r
     description: '', version: '', transport: row.transport, auth: row.auth, requiredHeaders: [],
     verifiedPublisher: false, source: 'url', ...(url === undefined ? {} : { remoteUrl: url }),
   };
-  return { listing, resumable: false };
+  return { listing, resumable: url !== undefined && resumesByAddress(row, rows, url) };
 }
 
 export interface InstalledCard extends CardResolution {
@@ -119,20 +138,24 @@ export interface InstalledCard extends CardResolution {
   readonly resumable: boolean;
 }
 
+/** Whether `listing` is the one that describes this stored connection. */
+export function describesRow(listing: ConnectorListing, row: InstalledConnector, installer: UseConnectorInstallerResult): boolean {
+  return findInstalled(listing, [row], installer.connectionIds?.get(listing.id)) !== undefined;
+}
+
 /** Resolves the card for one stored connection, described by a known listing where there is one. */
 export function resolveInstalled(
   row: InstalledConnector,
   listings: readonly ConnectorListing[],
   installer: UseConnectorInstallerResult,
 ): InstalledCard {
-  const match = listings.find((listing) => findInstalled(listing, [row], installer.connectionIds?.get(listing.id)) !== undefined);
+  const match = listings.find((listing) => describesRow(listing, row, installer));
   const described = match === undefined
-    ? { ...listingFromRow(row), known: false }
+    ? { ...listingFromRow(row, installer.installed), known: false }
     : { listing: match, known: true, resumable: true };
   const results = [installer.urlConnect?.result, ...(installer.connectResults?.values() ?? [])];
   const settled = settledConnectorCard(row, results.find((result) => result?.serverId === row.id));
-  const pending = installer.pendingIds ?? new Set([installer.pendingId]);
-  const busy = pending.has(row.id) || pending.has(described.listing.id);
+  const busy = isPending(installer, described.listing.id, row.id);
   const checking = installer.checkingIds?.has(row.id) ? { state: 'checking' as const } : {};
   return { ...described, ...settled, ...checking, ...(busy ? { state: 'connecting' as const } : {}) };
 }

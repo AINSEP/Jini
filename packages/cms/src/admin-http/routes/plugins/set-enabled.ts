@@ -29,6 +29,8 @@ export interface PluginSetEnabledErrors {
  * is the host's raw authorizer (the gateway asks it and throws its own 403), not the mount's port.
  * Functions are methods so a host may bind ones typed against its full discovery record.
  */
+type PluginActivationResult = { activation: PluginActivationRecord } & Pick<AdminPluginSetEnabledEnvelope, 'publisherChange'>;
+
 export interface PluginSetEnabledRouteDeps extends Pick<ExecuteCommandDeps, "clock" | "idGen" | "changeSets"> {
   workspaceId: string;
   /** When the host has one, `change-set.applied` is enqueued; `undefined` is an explicit "none". */
@@ -38,7 +40,7 @@ export interface PluginSetEnabledRouteDeps extends Pick<ExecuteCommandDeps, "clo
   /** Pre-bound discovery (install dir and built-ins captured by the host); runs on every call. */
   discoverPlugins(): Promise<readonly PluginRouteRecord[]>;
   /** The engine's `setPluginEnabled`, pre-bound to the clock, activation repo and hook attach/detach. */
-  setPluginEnabled(required: { discovery: readonly PluginRouteRecord[]; input: PluginSetEnabledInput }): Promise<{ activation: PluginActivationRecord }>;
+  setPluginEnabled(required: { discovery: readonly PluginRouteRecord[]; input: PluginSetEnabledInput }): Promise<PluginActivationResult>;
   /** Rollback's compensating side effects (the same ones `setPluginEnabled` runs). */
   onPluginEnabled(required: { pluginId: string }, optional?: Record<string, never>): Promise<void>;
   onPluginDisabled(required: { pluginId: string }, optional?: Record<string, never>): void;
@@ -116,7 +118,7 @@ async function rollbackPluginActivation(
 function createPluginActivationMutation(
   { deps, pluginId, enabled, discovery }: { deps: PluginSetEnabledRouteDeps; pluginId: string; enabled: boolean; discovery: readonly PluginRouteRecord[] },
   _optional: Record<string, never> = {},
-): { priorActivation: () => PluginActivationRecord | null; mutation: CommandMutation<{ activation: PluginActivationRecord }> } {
+): { priorActivation: () => PluginActivationRecord | null; mutation: CommandMutation<PluginActivationResult> } {
   const site = discovery.find((r) => r.id === pluginId && r.source === "site");
   // Full pre-transition activation row, captured in captureInverse and reused verbatim by
   // rollback — mirrors the posts update route's `priorPost` shape exactly (ADR API/Event
@@ -170,7 +172,11 @@ async function setPluginEnabledCommand(
   const record = discovery.find((r) => r.id === pluginId) as PluginRouteRecord;
   // The gateway has committed; retries that keep the same state do not count.
   if ((activation.priorActivation()?.enabled ?? false) !== result.activation.enabled) void deps.tracker.capture({ name: "plugin_toggled", userId: principalId }, { properties: { pluginId: record.id, pluginKind: "cms", enabled: result.activation.enabled, source: "admin" } });
-  return { plugin: deps.toAdminPluginResponse({ discovery: record, activation: result.activation }), changeSetId };
+  return {
+    plugin: deps.toAdminPluginResponse({ discovery: record, activation: result.activation }),
+    changeSetId,
+    ...(result.publisherChange === undefined ? {} : { publisherChange: result.publisherChange }),
+  };
 }
 
 /**

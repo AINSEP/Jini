@@ -29,13 +29,13 @@ export function useChangeUsername(required: {
   const [error, setError] = useState<string | null>(null);
   const busy = useRef(false);
   const mutation = useFetchMutation({
-    run: ({ input }: { input: { principalId: string; username: string } }) =>
-      required.port.updateUser({ principalId: input.principalId }, { username: input.username }),
+    run: ({ input: { principalId, ...patch } }: { input: { principalId: string; username: string; expectedVersion?: number } }) =>
+      required.port.updateUser({ principalId }, patch),
   }, { invalidates: [[required.queryScope, ...KEYS.list]] });
 
   function open({ user }: { user: AdminIdentityUser }, _options: Record<string, never> = {}) {
     if (busy.current || !required.canRename(user)) return;
-    setTarget(user); setUsername(user.username); setError(null);
+    setTarget({ ...user }); setUsername(user.username); setError(null);
   }
   function cancel(_input: Record<string, never> = {}, _options: Record<string, never> = {}) {
     if (busy.current) return;
@@ -46,7 +46,8 @@ export function useChangeUsername(required: {
     if (!username.trim()) { setError(required.translate("username must not be blank")); return; }
     busy.current = true; setError(null);
     try {
-      await mutation.mutate({ input: { principalId: target.principalId, username } });
+      const basis = target.version === undefined ? {} : { expectedVersion: target.version };
+      await mutation.mutate({ input: { principalId: target.principalId, username, ...basis } });
       setTarget(null); setUsername("");
     } catch (cause) {
       setError(describeApiError({ error: cause, fallback: required.translate("failed to change username"), translate: required.translate }));

@@ -29,7 +29,7 @@ export function ErrorNotice({ failure, disclosure = 'full', t = text => text, cl
       {disclosure === 'id-only' ? (failure.errorId ? <p>{failure.errorId} — {t('Report this error ID.')}</p> : null) : <details>
         <summary>{t('Show details')}</summary>
         <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', userSelect: 'text' }}>{failure.copyText}</pre>
-        <button type="button" onClick={() => void copy()}>{t('Copy details')}</button>
+        <button type="button" className="jini-error-notice__copy" onClick={() => void copy()}>{t('Copy details')}</button>
         {feedbackText !== null ? <p role="status">{t(feedbackText)}</p> : null}
       </details>}
     </div>

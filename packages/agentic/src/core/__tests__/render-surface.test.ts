@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 import type { SurfaceEmission, SurfaceExchangeStore } from '@jini-ai/core';
-import { A2UI_DISPLAY_ONLY_PROPERTY, createLabCatalog, parseAgentToRendererMessage } from '@jini-ai/protocol/a2ui';
+import { A2UI_DISPLAY_ONLY_PROPERTY, createA2uiInterpreter, createLabCatalog, parseAgentToRendererMessage } from '@jini-ai/protocol/a2ui';
 import { createRenderUiToolRegistrations, renderA2uiSurface } from '../render-surface.js';
 
 // The host supplies the protocol collaborators; the helpers never import them.
@@ -41,6 +41,23 @@ describe('renderA2uiSurface', () => {
       .resolves.toEqual({ rendered: false, renderStatus: 'failed', reason: 'rejected-by-renderer', detail: 'The browser rejected this surface.' });
   });
 
+  test('bounds renderer diagnostics and keeps only short identifier codes', async () => {
+    const render = (message: unknown) => renderA2uiSurface({
+      exchanges: exchangesWith({ status: 'received', params: { message } }).exchanges,
+      emitSurface: async () => undefined, toolId: 't', principalId: 'p', components: tree, ...renderProtocol,
+    });
+    await expect(render({ error: { code: 'VALIDATION_FAILED' } })).resolves.toMatchObject({ code: 'VALIDATION_FAILED' });
+    for (const code of ['not an identifier', 'ERROR\n', 'A'.repeat(65)]) {
+      await expect(render({ error: { code } })).resolves.not.toHaveProperty('code');
+    }
+    const reason = `\u001b[31mUnable to draw ${'word '.repeat(500)}`;
+    const receipt = await render({ action: { name: 'jini.surfaceMounted', context: { renderStatus: 'table', reason } } });
+    expect(receipt).toMatchObject({ renderStatus: 'table', detail: expect.stringContaining('[truncated]') });
+    if (receipt.renderStatus !== 'table') throw new Error('Expected table receipt');
+    expect(receipt.detail).toHaveLength(2000);
+    expect(receipt.detail).not.toContain('\u001b');
+  });
+
   test('only a receipt confirms a draw: a click is ignored, then the first receipt wins', async () => {
     const answers = [
       { action: { name: 'go' } },
@@ -55,7 +72,13 @@ describe('renderA2uiSurface', () => {
 
   test('a surface may not declare the receipt action, and a schema-invalid tree still closes', async () => {
     const forged = [{ id: 'root', component: 'Button', child: 'l', action: { event: { name: 'jini.surfaceMounted' } } }, { id: 'l', component: 'Text', text: 'x' }];
-    expect(parseAgentToRendererMessage({ raw: { version: 'v1.0', updateComponents: { surfaceId: 's', components: forged } } }).ok).toBe(false);
+    // The envelope parser reads components as opaque; the renderer checks them against its catalog.
+    const catalog = createLabCatalog({});
+    const renderer = createA2uiInterpreter({ catalog, clock: { nowMs: () => 0 }, ids: { next: () => 'id' } });
+    renderer.applyAgentMessage({ raw: { version: 'v1.0', createSurface: { surfaceId: 's', catalogId: catalog.catalogId } } });
+    const applied = renderer.applyAgentMessage({ raw: { version: 'v1.0', updateComponents: { surfaceId: 's', components: forged } } });
+    expect(JSON.stringify(applied.rendererMessages)).toContain('RESERVED_ACTION_NAME');
+    expect(renderer.getRoot({ surfaceId: 's' })).toBeUndefined();
     const empty = exchangesWith();
     const outcome = await renderA2uiSurface({ exchanges: empty.exchanges, emitSurface: async () => undefined, toolId: 't', principalId: 'p', components: [], ...renderProtocol }, { rejectionGraceMs: 5 });
     expect(outcome).toMatchObject({ rendered: false, reason: 'schema-rejected' });

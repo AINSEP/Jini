@@ -43,12 +43,15 @@ export function useUsersGrantState({ port, queryScope }: Pick<UsersDependencies,
   });
 
   const [editEmail, setEditEmail] = useState("");
+  // A roster refresh must not rebase a draft on changes the editor has never seen.
+  const [emailVersion, setEmailVersion] = useState<number>();
   const updateEmailMutation = useFetchMutation({
-    run: ({ input }: { input: { principalId: string; email: string } }) => port.updateUser({ principalId: input.principalId }, { email: input.email })
+    run: ({ input: { principalId, ...patch } }: { input: { principalId: string; email: string; expectedVersion?: number } }) =>
+      port.updateUser({ principalId }, patch)
   }, {
     invalidates: [[queryScope, ...KEYS.list]],
   });
-  return { expandedId, setExpandedId, toggleGenerationRef, pendingRoleId, setPendingRoleId, pendingPolicyId, setPendingPolicyId, grantSaving, setGrantSaving, grantError, setGrantError, assignRoleMutation, attachPolicyMutation, editEmail, setEditEmail, updateEmailMutation };
+  return { expandedId, setExpandedId, toggleGenerationRef, pendingRoleId, setPendingRoleId, pendingPolicyId, setPendingPolicyId, grantSaving, setGrantSaving, grantError, setGrantError, assignRoleMutation, attachPolicyMutation, editEmail, setEditEmail, emailVersion, setEmailVersion, updateEmailMutation };
 }
 
 export function useUsersStatusState({ port, queryScope }: Pick<UsersDependencies, 'port' | 'queryScope'>, { useAsyncAction = useAsyncActionDefault, useFetchMutation = useFetchMutationDefault }: { useAsyncAction?: typeof useAsyncActionDefault; useFetchMutation?: typeof useFetchMutationDefault } = {}) {

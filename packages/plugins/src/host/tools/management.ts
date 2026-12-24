@@ -427,7 +427,7 @@ async function restoreRuntimeActivation<Description>(routeDeps: PluginManagement
 
 async function siteRuntimeDecisionResult<Description>(routeDeps: PluginManagementToolsRequired<Description>, context: {
   request: SetEnabledRequest; pluginId: string; enabled: boolean; principalId: string; priorActivation: PluginActivationRecord | null;
-  discovery: readonly PluginDiscoveryRecord[]; result: { activation: PluginActivationRecord };
+  discovery: readonly PluginDiscoveryRecord[]; result: Awaited<ReturnType<typeof setPluginEnabled>>;
 }): Promise<unknown> {
   const { request, pluginId, enabled, principalId, priorActivation, discovery, result } = context;
   if (!result.activation.enabled) await routeDeps.lowerToolAccess({ pluginId });
@@ -441,6 +441,7 @@ async function siteRuntimeDecisionResult<Description>(routeDeps: PluginManagemen
     plugin: toAdminPluginResponse({ discovery: record, activation: result.activation }),
     restartRequired: enabled,
     note: routeDeps.messages.restartNote(request),
+    ...(result.publisherChange === undefined ? {} : { publisherChange: result.publisherChange }),
   };
 }
 

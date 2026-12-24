@@ -23,15 +23,16 @@ export interface TodoCardProps {
   /** Also announce the current step to screen readers when the card first appears. Set it only for a plan that just arrived, never for one restored from history; later changes are always announced. */
   announceOnMount?: boolean | undefined;
   useTHook?: typeof useT;
+  useTodoAnnouncementHook?: typeof useTodoAnnouncement;
 }
 
-export function TodoCard({ todos, runStreaming, onDismiss, defaultExpanded, announceOnMount, useTHook = useT }: TodoCardProps) {
+export function TodoCard({ todos, runStreaming, onDismiss, defaultExpanded, announceOnMount, useTHook = useT, useTodoAnnouncementHook = useTodoAnnouncement }: TodoCardProps) {
   const t = useTHook();
   const progress = todoProgress({ todos }, { runStreaming });
   const { inProgressTodo, done, allComplete } = progress;
   const [overrideExpanded, setOverrideExpanded] = useState<boolean | null>(null);
   const expanded = overrideExpanded ?? defaultExpanded ?? progress.defaultExpanded;
-  const announcement = useTodoAnnouncement({ text: todoAnnouncement({ inProgressTodo, allComplete }, t) }, { announceOnMount });
+  const announcement = useTodoAnnouncementHook({ text: todoAnnouncement({ inProgressTodo, allComplete }, t) }, { announceOnMount });
 
   return (
     <div className={`op-card op-todo${expanded ? '' : ' op-todo-collapsed'}`}>

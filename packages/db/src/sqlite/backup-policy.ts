@@ -1,7 +1,7 @@
 /** Shared disk budget and retention for host-owned SQLite recovery copies. */
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { StorageFullError } from '@jini-ai/core/primitives/errors';
+import { checkStorageSpace, StorageFullError } from '@jini-ai/core/primitives/errors';
 
 export const DATABASE_COPY_RETENTION = 5;
 const MB = 1024 * 1024;
@@ -26,16 +26,15 @@ export async function assertDatabaseCopySpace(
 ): Promise<void> {
   const sourceBytes = sourcePath === ':memory:' ? 0 : (await fs.stat(sourcePath)).size;
   const directory = path.dirname(path.resolve(destinationPath));
-  const space = await fs.statfs(directory).catch((error: unknown) => {
+  const requiredBytes = Math.ceil(sourceBytes * 1.2) + DISK_RESERVE_BYTES;
+  const space = await checkStorageSpace({ requiredBytes, probe: () => fs.statfs(directory) }).catch((error: unknown) => {
     // Preserve the backup API's diagnostic now that preflight reaches the filesystem first.
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
       throw new TypeError(`Cannot save backup because the directory does not exist: ${directory}`, { cause: error });
     }
     throw error;
   });
-  const freeBytes = space.bavail * space.bsize;
-  const requiredBytes = Math.ceil(sourceBytes * 1.2) + DISK_RESERVE_BYTES;
-  if (freeBytes < requiredBytes) throw new DatabaseDiskSpaceError({ freeBytes, requiredBytes });
+  if (!space.ok) throw new DatabaseDiskSpaceError(space);
 }
 
 export interface DatabaseCopy { readonly filePath: string; readonly createdAt: number }

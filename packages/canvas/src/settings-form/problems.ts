@@ -76,22 +76,23 @@ function visitChildren(walk: Walk, { value, shape, path }: { value: unknown; sha
   }
 }
 
+/** What is wrong with the value as a whole: it is missing, or not the type the schema asks for. */
+function wholeProblem({ value, required, shape }: { value: unknown; required: boolean; shape: SchemaShape }): Found | undefined {
+  if (value === undefined) return required ? { code: 'required', text: 'This is required.' } : undefined;
+  if (fitsShape({ value, shape })) return undefined;
+  // An object where the property also admits one (a reference, say) is not a type mistake.
+  return shape.objectForm && isRecord(value) ? undefined : { code: 'type', text: TYPE_TEXT[shape.kind] };
+}
+
 function visit(walk: Walk, node: { value: unknown; schema: unknown; path: SchemaPath; required: boolean }): void {
   const { value, path, required } = node;
   const own = isRecord(node.schema) ? node.schema : {};
   const replaced = walk.schemaFor?.({ path, schema: own, value });
   const inner = replaced ? { ...walk, root: replaced } : walk;
   const shape = readShape({ schema: replaced ?? own, root: inner.root });
-  if (value === undefined) {
-    if (required) report(inner, path, { code: 'required', text: 'This is required.' });
-    return;
-  }
-  if (!fitsShape({ value, shape })) {
-    // An object where the property also admits one (a reference, say) is not a type mistake.
-    if (!(shape.objectForm && isRecord(value))) report(inner, path, { code: 'type', text: TYPE_TEXT[shape.kind] });
-    return;
-  }
-  if (value === null) return;
+  const whole = wholeProblem({ value, required, shape });
+  if (whole) report(inner, path, whole);
+  if (value === undefined || value === null || !fitsShape({ value, shape })) return;
   for (const found of ownProblems({ value, shape })) report(inner, path, found);
   visitChildren(inner, { value, shape, path });
 }

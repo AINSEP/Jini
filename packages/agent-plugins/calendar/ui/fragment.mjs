@@ -219,6 +219,7 @@ export function renderCalendarFragment({
   const weekdayNarrow = new Intl.DateTimeFormat(locale, { weekday: 'narrow', timeZone: 'UTC' });
   const heading = calendarHeading({ locale, view, days, date });
   const monthDay = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  const dayNumber = new Intl.NumberFormat(locale, { useGrouping: false });
   const all = dayChips({ entries, hosted: hostEvents, current, wall });
   const cells = days.map((day) => {
     const chips = all.filter(({ event }) => event.start.slice(0, 10) <= day && event.last >= day);
@@ -227,12 +228,13 @@ export function renderCalendarFragment({
       return content ? `<li data-day="${escape(day)}"><h3>${escape(day)}</h3>${content}</li>` : '';
     }
     const outside = view === 'month' && day.slice(0, 7) !== date.slice(0, 7);
-    // A bare number from the previous or next month reads as this month's.
-    const number = outside ? escape(monthDay.format(new Date(day))) : Number(day.slice(8));
+    // Adjacent dates use the same visual rhythm, with their month available on hover.
+    const dateTitle = outside ? ` title="${escape(monthDay.format(new Date(day)))}"` : '';
+    const number = escape(dayNumber.format(Number(day.slice(8))));
     return `<div class="jini-calendar__day" data-day="${escape(day)}" data-today="${today === day}"
       data-outside="${outside}">
-      <button type="button" data-action="new" ${pending ? 'disabled' : ''} data-date="${escape(day)}" aria-label="Add event on ${escape(day)}">
-        ${weekdayLabel(day, weekday, weekdayNarrow)} <strong>${number}</strong>
+      <button type="button" data-action="new" ${pending ? 'disabled' : ''} data-date="${escape(day)}" aria-label="Add event on ${escape(day)}"${dateTitle}>
+        ${weekdayLabel(day, weekday, weekdayNarrow)} <strong>${number}</strong><span class="jini-calendar__add" aria-hidden="true">+</span>
       </button>${dayContent(view, day, chips)}</div>`;
   }).join('');
   const panel = panelContent({ mode, draftDate, date, scope, event: events[selectedIndex], locale, timeZone,

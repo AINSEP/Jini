@@ -109,8 +109,11 @@ const AGENT_AUTH_WORD_RE = /\bauthenticat(?:e|ed|ion)\b/i;
 const AGENT_FORBIDDEN_RE = new RegExp(`(\\b403 forbidden\\b|${STATUS_CTX}403\\b)`, 'i');
 
 // Quota / rate limit / billing balance — the wall a hosted gateway avoids.
+// Keep provider quota and plan wording distinct from local disk and context limits.
 const AGENT_RATE_FAILURE_RE = new RegExp(
-  `(\\b(rate[ _-]?limit|too many requests|quota|insufficient[ _-]?(?:quota|balance|credit|funds)|credit balance is too low|exceeded your current quota|usage limit|session limit|limit reached|billing (?:hard )?limit)\\b|${STATUS_CTX}429\\b)`,
+  String.raw`\b(?:rate[ _-]?limit|too many requests|(?<!\bdisk[ \t]+)quota|insufficient[ _-]?(?:quota|balance|credit|funds)|credit balance is too low|exceeded your current quota)\b` +
+  String.raw`|\b(?:usage[ _-]limit(?:[ _-]reached)?|session limit|(?<!\b(?:context|recursion)[ \t]+)limit reached|billing (?:hard )?limit|exhausted your weekly allowance)\b` +
+  `|${STATUS_CTX}429\\b`,
   'i',
 );
 

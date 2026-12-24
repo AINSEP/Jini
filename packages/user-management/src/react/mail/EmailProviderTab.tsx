@@ -67,7 +67,7 @@ function KeyField<P extends EmailProviderView, Ch extends EmailProviderChoice, S
     value: controller.drafts[provider.id]?.[key] ?? '',
     placeholder,
     onChange: (event: ChangeEvent<HTMLInputElement>) => controller.setDraftField(provider.id, key, event.target.value),
-    ...agentHandle({ handle: `email-provider-${provider.id}-${agentHandleSegment({ value: field.key })}` }, { role: 'field', label: `${provider.label} ${field.label}` }),
+    ...agentHandle({ handle: `email-provider-${agentHandleSegment({ value: provider.id })}-${agentHandleSegment({ value: field.key })}` }, { role: 'field', label: `${provider.label} ${field.label}` }),
   };
   return (
     <div className="jini-field email-field">
@@ -110,7 +110,7 @@ function ProviderKeyForm<P extends EmailProviderView, Ch extends EmailProviderCh
       {fields.map((field) => <KeyField key={field.key} {...props} field={field} />)}
       <div className="email-row">
         <button type="submit" className="btn-secondary" disabled={controller.busyId === provider.id}
-          {...agentHandle({ handle: `email-provider-${provider.id}-save` }, { role: 'button', label: `Save the ${provider.label} key` })}>
+          {...agentHandle({ handle: `email-provider-${agentHandleSegment({ value: provider.id })}-save` }, { role: 'button', label: `Save the ${provider.label} key` })}>
           {copy.t({ locale, key: provider.credential.saved ? 'Replace key' : 'Save key' })}
         </button>
         {provider.setup.helpUrl ? <a href={provider.setup.helpUrl} target="_blank" rel="noreferrer">{copy.t({ locale, key: 'Where do I get a key?' })}</a> : null}
@@ -127,7 +127,7 @@ function ProviderSwitch<P extends EmailProviderView, Ch extends EmailProviderCho
       {provider.selectable || !provider.refusal ? null : <span className="jini-field-hint">{copy.t({ locale, key: provider.credential.required && !provider.credential.saved ? "Add this provider's key first." : 'Not set up' })}</span>}
       <div className="email-row">
         <button type="button" className="btn-secondary" disabled={controller.busyId === provider.id || !provider.selectable} onClick={() => controller.askSwitch(provider)}
-          {...agentHandle({ handle: `email-provider-${provider.id}-use` }, { role: 'button', label: `Send all mail with ${provider.label}` })}>
+          {...agentHandle({ handle: `email-provider-${agentHandleSegment({ value: provider.id })}-use` }, { role: 'button', label: `Send all mail with ${provider.label}` })}>
           {copy.t({ locale, key: 'Use this provider' })}
         </button>
       </div>
@@ -144,7 +144,7 @@ function ProviderNoticeLine<P extends EmailProviderView, Ch extends EmailProvide
 
 function ProviderCard<P extends EmailProviderView, Ch extends EmailProviderChoice, S extends EmailStatusShape>(props: CardProps<P, Ch, S>) {
   return (
-    <li className="email-provider" {...agentHandle({ handle: `email-provider-${props.provider.id}` }, { role: 'region', label: `Mail provider ${props.provider.label}` })}>
+    <li className="email-provider" {...agentHandle({ handle: `email-provider-${agentHandleSegment({ value: props.provider.id })}` }, { role: 'region', label: `Mail provider ${props.provider.label}` })}>
       <ProviderChips {...props} />
       <ProviderKeyForm {...props} />
       <ProviderSwitch {...props} />
@@ -194,7 +194,7 @@ function AddProvider<P extends EmailProviderView, Ch extends EmailProviderChoice
             <span className="email-provider-name">{rules.displayName(plugin)}</span>
             <span className="jini-field-hint">{plugin.summary ?? plugin.description}</span>
             <button type="button" disabled={controller.adding !== null} onClick={() => void controller.addProvider({ pluginId: plugin.pluginId }).then(selectAdded)}
-              {...agentHandle({ handle: `email-add-provider-${plugin.pluginId}` }, { role: 'button', label: `Add ${rules.displayName(plugin)} as an email provider` })}>
+              {...agentHandle({ handle: `email-add-provider-${agentHandleSegment({ value: plugin.pluginId })}` }, { role: 'button', label: `Add ${rules.displayName(plugin)} as an email provider` })}>
               {copy.t({ locale, key: controller.adding === plugin.pluginId ? 'Adding…' : 'Add' })}
             </button>
           </li>)}

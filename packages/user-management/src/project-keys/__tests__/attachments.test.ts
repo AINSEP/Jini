@@ -21,6 +21,9 @@ beforeEach(async () => {
 });
 afterEach(async () => { await db.destroy(); });
 
+/** A row `attach` would refuse, to cover reads of a site that is already over the cap. */
+const grantDirectly = async (siteId: string, keyId: string) => { await sql`INSERT INTO grants VALUES (${siteId}, ${keyId}, 'A', 'now')`.execute(db); };
+
 it("a detached key stops matching its worksFor label on the next lookup", async () => {
   await sql`INSERT INTO vault VALUES ('key', 'owner', 'custom', 'Name', '{"worksFor":["alias"]}')`.execute(db);
   await attachments.attach({ siteId: "a", keyId: "key", siteName: "A" });
@@ -42,16 +45,22 @@ it("refuses duplicate labels within the bounded grant set", async () => {
 it("refuses over-cap grants before matching a label", async () => {
   for (const id of ["one", "two", "three"]) {
     await sql`INSERT INTO vault VALUES (${id}, 'owner', 'custom', ${id}, '{}')`.execute(db);
-    await attachments.attach({ siteId: "a", keyId: id, siteName: "A" });
+    await grantDirectly("a", id);
   }
   await expect(attachments.keyForLabel?.({ siteId: "a", label: "one" })).rejects.toThrow("over cap");
   await expect(attachments.keysFor({ siteId: "a" })).rejects.toThrow("over cap");
 });
 
+it("refuses the attach that would pass the cap and keeps the granted keys readable", async () => {
+  for (const keyId of ["one", "two", "two"]) await attachments.attach({ siteId: "a", keyId, siteName: "A" });
+  await expect(attachments.attach({ siteId: "a", keyId: "three", siteName: "A" })).rejects.toThrow("over cap");
+  expect(await attachments.keysFor({ siteId: "a" })).toEqual(["one", "two"]);
+});
+
 it("excludes wrong-site, wrong-owner and ineligible credential rows", async () => {
   await sql`INSERT INTO vault VALUES ('other-site', 'owner', 'custom', 'Label', '{}'), ('other-owner', 'foreign', 'custom', 'Label', '{}'), ('wrong-kind', 'owner', 'oauth', 'Label', '{}'), ('wrong-subtype', 'owner', 'vendor', 'Label', '{"credentialType":"oauth"}')`.execute(db);
   await attachments.attach({ siteId: "b", keyId: "other-site", siteName: "B" });
-  for (const keyId of ["other-owner", "wrong-kind", "wrong-subtype"]) await attachments.attach({ siteId: "a", keyId, siteName: "A" });
+  for (const keyId of ["other-owner", "wrong-kind", "wrong-subtype"]) await grantDirectly("a", keyId);
   expect(await attachments.keyForLabel?.({ siteId: "a", label: "Label" })).toBeNull();
 });
 

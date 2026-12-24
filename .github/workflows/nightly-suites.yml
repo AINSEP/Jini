@@ -1,0 +1,101 @@
+name: Nightly suites
+
+on:
+  workflow_call:
+    inputs:
+      checksum:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  workspace-tests:
+    name: workspace tests (${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      # A red shard must not cancel the remaining suites.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - id: build
+        uses: ./.github/actions/restore-build
+        with:
+          checksum: ${{ inputs.checksum }}
+
+      - name: Prepare the standalone plugin catalog
+        if: ${{ steps.build.outcome == 'success' }}
+        run: pnpm --filter @jini-ai/plugin-catalog run generate
+
+      - name: workspace tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        # Only a verified restore may supply the boot fixture's build.
+        env:
+          WORKSPACE_BUILD_SHA: ${{ github.sha }}
+        run: node scripts/workspace-test-shard.mjs ${{ matrix.shard }}
+
+  full-suites:
+    runs-on: ubuntu-latest
+    # Non-workspace checks took ~16 min in the baseline; workspace suites run alongside this job.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - id: build
+        uses: ./.github/actions/restore-build
+        with:
+          checksum: ${{ inputs.checksum }}
+
+      - name: Dependency audit (report-only)
+        run: pnpm audit
+        continue-on-error: true
+
+      - name: Prepare the standalone plugin catalog
+        if: ${{ steps.build.outcome == 'success' }}
+        run: pnpm --filter @jini-ai/plugin-catalog run generate
+
+      - name: typecheck
+        run: |
+          status=0
+          pnpm -r --no-bail --if-present run typecheck || status=$?
+          pnpm exec tsc -p scripts/tsconfig.json --noEmit || status=$?
+          exit "$status"
+
+      - name: script tests (Vitest)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: pnpm exec vitest run scripts/__tests__
+
+      - name: script tests (Node)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: pnpm run test:scripts:node
+
+      - name: SonarJS (report-only; counts per rule)
+        if: ${{ !cancelled() }}
+        run: pnpm quality:sonar
+        continue-on-error: true
+
+      # Initial quality-tool rollout: observations only, never included in the gate below.
+      - name: knip (report-only)
+        # The scheduled/manual Nightly already reports this without spending release runner memory.
+        if: ${{ !cancelled() && github.workflow == 'Nightly' }}
+        run: pnpm quality:knip
+        continue-on-error: true
+
+      - name: dependency-cruiser (report-only)
+        if: ${{ !cancelled() }}
+        run: pnpm quality:depcruise
+        continue-on-error: true
+
+      - name: fast-check properties (report-only)
+        if: ${{ !cancelled() }}
+        run: pnpm quality:properties
+        continue-on-error: true

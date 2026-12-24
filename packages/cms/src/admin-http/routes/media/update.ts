@@ -1,9 +1,11 @@
+import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
+import { MediaVersionConflictError } from "../../../media/types.js";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import type { AdminMediaEnvelope } from "@jini-ai/core/contracts/site/cms-media";
 
 import type { OutwardErrorMessage } from "../../http/outward-error-message.js";
 import { updateMediaMetadata, type UpdateMediaMetadataRequired } from "../../../media/media-service.js";
-import { parseOptionalSlugField, parseOptionalStringField, parseOptionalTitleField } from "../../../media/metadata-fields.js";
+import { parseOptionalMediaVersion, parseOptionalSlugField, parseOptionalStringField, parseOptionalTitleField } from "../../../media/metadata-fields.js";
 import {
   authorizeMedia, describeMediaAsset, MEDIA_CONFLICT, MEDIA_NOT_FOUND, MEDIA_NOT_LIVE, MEDIA_VALIDATION, mediaIdParam, rejectMediaError,
   type MediaAssetLookups, type MediaRoutePrincipal,
@@ -49,6 +51,9 @@ function parseOptionalNullableField<T>({ raw, convert }: { raw: unknown; convert
 function parseMediaMetadataPatch({ rawBody }: { rawBody: unknown }, _optional = {}) {
   const body = (rawBody ?? {}) as Record<string, unknown>;
   return {
+    expectedVersion: parseOptionalMediaVersion({ raw: body.expectedVersion }),
+    // The metadata service validates the reference before writing.
+    captions: body.captions as UpdateMediaMetadataRequired["input"]["captions"],
     title: parseOptionalTitleField({ raw: body.title }),
     slug: parseOptionalSlugField({ raw: body.slug }),
     alt: parseOptionalStringField({ raw: body.alt, field: "alt" }),
@@ -86,11 +91,17 @@ export const mediaUpdateRoute = defineJsonRoute<{ mediaId: string; body: unknown
     await authorizeMedia({ authorize, permission: "media.update" }, { entityId: input.mediaId });
     try {
       const { media } = await updateMediaMetadata({
-        deps: { clock: deps.clock, mediaRepo: deps.mediaRepo },
+        deps: { clock: deps.clock, mediaRepo: deps.mediaRepo, readContentType: deps.readContentType },
         input: { workspaceId: deps.workspaceId, id: input.mediaId, ...parseMediaMetadataPatch({ rawBody: input.body }) },
       });
       return ok({ value: { media: await describeMediaAsset({ deps, media }) } });
     } catch (err) {
+      if (err instanceof MediaVersionConflictError) {
+        throw new RouteRefusalError({
+          status: 409,
+          body: { code: "VERSION_CONFLICT", error: deps.outwardErrorMessage({ error: err }), currentVersion: err.currentVersion },
+        });
+      }
       return rejectMediaError({ err, mappings: MEDIA_UPDATE_ERRORS, outwardErrorMessage: deps.outwardErrorMessage });
     }
   },

@@ -1,3 +1,224 @@
+## 0.7.50
+
+- Background run notifications: a run that finished before the page loaded is no longer reported, one that finished while its chat was hidden is reported even if the person returns before the next status check, and known runs survive the host removing and restoring the `backgroundRuns` option.
+
+- Translate per-action approval labels and the decision delivery failure message.
+
+- Let hosts receive a completion signal for a known run when its conversation is off screen, including after a dropped connection recovers.
+
+- A send that starts after you switched chats can no longer take the other chat's identity. The run keeps the conversation it was composed in, a send whose run context names a different conversation is refused before anything is dispatched, and `ensureConversationId` from a superseded pane resolves `null`.
+
+- Expose whether the leading slash command was typed and whether all text was the person's own through the composer, queued sends, and retries.
+
+- A stored queue no longer offers messages for a second send after they went out as one joined message and the storage cleanup failed. Recovery now reads the accepted input receipts in the transcript.
+
+- Let hosts offer a per-chat memory switch with its pending and failed save states.
+
+- A message submitted while a host's `conversation.cancelAndWait()` is still waiting for the server is now sent once the reply stops, instead of waiting behind "Continue queue". Messages queued before the stop stay held, and hold everything queued after them.
+
+- Export `joinInputProvenance`, `acceptedInputsFromMessages` and `ChatInputProvenance` from `@jini-ai/chat/react`, so a host that rebuilds the chat pane can keep accepted inputs and their origin.
+
+- A message queued behind a running reply is no longer lost when you switch chats and come back, even without a queue storage port. A message whose attachment was still uploading comes back held until the file is added again. Hosts that remount `ChatPane` per chat pass `queueMemory` (created with `createChatQueueMemory`; `useAssistantChats` and `useStoredConversations` return one).
+
+- A queued message or draft restored from storage, and a retried message, no longer claims that its command was typed or that all its text is the person's own. Only live input sets `leadingCommandTyped` and `allTextOwn`.
+
+- Show when a reply reached its length limit, including saved replies with older provider stop reasons.
+
+- Keep following a streaming reply when browser scroll anchoring adjusts the position after a row shrinks.
+
+- Ignore transcript callbacks from a pane that has been replaced during a chat switch.
+
+- A tool call the person declined now shows as cancelled instead of done, and an older batch item that recorded a refusal as successful is no longer counted as completed.
+
+- The buttons on a failed turn (Retry turn, Continue queue, Copy details, Switch agent) have their own `jini-` classes and a quiet, icon-height style, so they no longer take the host's filled button look.
+
+- A small scroll up near the bottom of the transcript now stops it from following the newest output. Following resumes once you scroll back to the bottom.
+
+## 0.7.49
+
+- The approved, denied and answered lines of an approval card are now translated in every chat language.
+
+- Let hosts redact whole assistant replies and thinking before saving chat history or durable run progress.
+
+- Show each approval card of a batched call with its own outcome, also after the chat is reloaded. A card from an older chat that cannot be matched to an item reads "Cancelled" only when that is certain, and "Done" otherwise.
+
+- A confirmation card the person cancelled now closes as "Cancelled" instead of "Answered", also when the tool then ends as a failed call or the card belongs to the agent CLI's own tool call. A single approval card whose offered choice is `allow` or `deny` now reports "Approved" or "Denied".
+
+- Keep artifact markup hidden when a reply contains multiple artifacts and a card splits one of them.
+
+- Export `withErrorReference` from `@jini-ai/chat/react`, so a host's own MCP-UI tool caller can show a server error with its incident id the way `ChatPane` does.
+
+- Keep a streamed failure visible when the provider sends a terminal notice afterwards.
+
+- Offer Copy details for every failed tool card. The copied diagnostic includes the reported error ID when available.
+
+- The embed widget's SSE transport now reports an `end` event with reason `error` as a failed run instead of a completed one.
+
+- A refusal sent as a flat `{ code, message }` body now shows the server's message, and its error id is printed with it in the embedded chat and in confirmation dialogs. `@jini-ai/admin` depends on `@jini-ai/protocol` to read these bodies.
+
+- Keep interactive cards in transcript order when an assistant reply also contains an artifact.
+
+- Explain unexpected run exits in plain language, including whether the run can be continued. Copy details keeps the process exit code and signal available.
+
+- Report a truncated response with the exact terminal reason `output_limit`, show a notice in chat, and stop before executing any tools from the cut-off response. Consumers with an exhaustive list of reasons must handle `output_limit` as a finished turn with potentially partial content.
+
+- Read legacy and nested API refusals consistently and preserve incident references from either format.
+
+- With reply redaction configured, a cut-off final reply no longer replaces the longer saved one just because its unredacted text is longer. Both are now compared as they would be stored.
+
+- Keep newly staged attachments visible in the composer tray while preserving keyboard focus.
+
+- Use theme tokens for settings font weights and the select chevron colour. A host changes the chevron colour with `--jini-ui-control-chevron-color`.
+
+- A message whose reply was stopped is no longer resent to the agent as never delivered. The next prompt carries it, with the partial reply, as context that must not be answered or continued unless the newest message asks. `historyForTranscript` now keeps a stopped reply as a labeled note instead of dropping it.
+
+## 0.7.48
+
+- Keep admin chat bindings compatible with the exported chat components and save outcomes, including older hosts whose save callback returns no result.
+
+- Approval cards in `ChatPane` are styled without `reference.css`, from the pane's own colours in light and dark, at zero specificity so host rules win. `reference.css` no longer falls back to fixed white, black and yellow; it reads the shared theme tokens.
+
+- An approval answer that may have been delivered is no longer reported as expired or offered for retry. A resume endpoint sends `APPROVAL_DELIVERY_UNKNOWN_CODE` (exported from `@jini-ai/chat/server/ag-ui/resume`), either in a failed response body or as a `RUN_ERROR` code; the approval relay then answers with the new optional `maybeDelivered` copy and `structuredContent.mayHaveBeenDelivered`.
+
+- - `runOperation` takes the caller's `signal`. When it has aborted and the work throws that abort, the
+    operation ends `cancelled` and nothing is reported. Any other failure is still reported.
+  - Page executors in `createFrontendSessionBridge` get `{ signal }` as a third argument, so they can stop
+    when the call is cancelled.
+  - `sniffBinaryMedia` names HEIC, TIFF and Photoshop files, recognizes fragmented MP4, and reports Apple
+    M4V as video instead of audio. Check your own list of accepted types: these files used to give
+    `undefined`.
+
+- Make copy and fork icons easier to see and remove the line and extra space below replies.
+
+- Use contrasting theme colors for sent messages in light and dark mode.
+
+- Added `ChatDockHeader`, a stateless title bar for a docked chat with New thread, Expand and Close buttons.
+
+- Keep the Interrupted label and accessible token count when a reply has no displayed duration or cost.
+
+- Chat settings can show "Use multiple agents", with an info tip, under "Agent behavior": pass `ChatSettingsDialog` the optional `multipleAgents` port (`ChatMultipleAgentsPort`). The host saves the value and applies it to a run with `resolveMultipleAgents({ on, supportsSubagents })`, which returns the run's `nativeCapabilities.subagents` value and the guidance text to add.
+
+- Connect `ChatPane` to a daemon in one call.
+
+  - `@jini-ai/chat/react`: `createDaemonChatPaneProps` (and `createDaemonRuntimeAccess`) supply `runtimeAccess` and `uploadAttachments`, with `overrides` and `omit`. A failed agent listing keeps the server's text, code and request ID, and a 401 or 403 does not read as offline.
+  - With the new `isDevMode` prop, `ChatPane` warns once per mount about control props that are missing. Pass your bundler's dev flag, for example `import.meta.env.DEV`. List the ones left out on purpose in the new `omittedControls` prop.
+  - `@jini-ai/daemon/http`: `chatPaneRoutes` returns the agent, liveness and attachment routes, each behind the required `requireAuth` hook, with the upload owner from `ownerIdFor`. Attachment lookup is not included.
+
+- A composer plus-menu item can carry a `submenu` (rows with an icon and an optional on/off switch), shown inside the "+" menu with arrow-key support. `@jini-ai/connectors/react` adds `useConnectorsMenuItem` and `connectorsMenuItem` for a Connectors submenu. Items without `submenu` behave as before, except that when any item has a submenu, attach-files moves into the "+" menu. A connection that needs sign-in shows that in its row and opens Manage instead of showing a switch. The Connectors submenu also takes `errorText` and `scopeId`.
+
+- The SQL chat stores have `recentMessages`, an owner-scoped read of the newest messages across conversations. It is optional on the `ChatStore` port.
+
+- The runtime picker can list a retired runtime: set `retiredReason` on a `ChatPaneAgent` to show it with that reason, not selectable. Without it, retired runtimes stay hidden.
+
+- The fetch SSE transport accepts an optional `onSettled` callback that reports each run's outcome once: completed, failed, canceled, or incomplete when the stream closes without an end frame.
+
+- The Send button fill and ink can be themed with `--jini-chat-send-fill` and `--jini-chat-send-ink`. Unset, both look as before.
+
+- The chat settings dialog can draw a display item as a button (`role: 'menuitem'`), and publishes agent handles for items and tabs when the host supplies them.
+
+- Give the chat title a larger rename target and use the available header space. Widen the chat list, move deletion into each row’s actions menu with a larger touch target, and mark scrollable model choices with edge shadows. The fallback list now reads “Suggested models”.
+
+- `mapJsonChatSseFrame` can map `tool_use` and `tool_result` frames to the chat's tool events when the host passes `toolEvents: true`.
+
+- A tool call with an unconfirmed outcome now has a muted mark instead of a red failure mark, and a failed run is no longer headlined with the CLI startup line "Reading prompt from stdin...".
+
+- Choose contrasting text for custom user bubble backgrounds when the host leaves the ink color unset and the browser supports automatic contrast colors.
+
+- Codex token usage now describes the reply it is attached to. A live chat reply counts all of its model calls, not only the last one, and also reports `lastCallInputTokens`, which the context-size notices use. A resumed one-shot Codex run can only report totals that include earlier replies; its `usage` event is marked `includesEarlierTurns`, the reply shows the figure labelled as such, and it is not added to other replies' counts.
+
+- Move keyboard focus into the add menu, keep navigation in the active menu, and restore focus on Escape.
+
+- Keep waiting messages visible after a failed or canceled reply. Retry the interrupted turn or send the waiting batch with Continue queue.
+
+- Continue the chat queue without replaying the interrupted request in the Local CLI prompt.
+
+- Leave arrow keys to controls in the pinned conversation panel row and respect keyboard events that were already handled.
+
+- Keep the conversation menu open through the delete click in browsers that do not focus buttons on mouse down.
+
+- Remove a saved queue row that already appears with the same message ID and text in the transcript.
+
+- Make queue recovery unavailable while the chat pane is disabled.
+
+- Hosts can add buttons beside the assistant title and pin a row above the Chats list. The title keeps its own accessible heading.
+
+- The reasoning-effort menu accepts a host footer: `ChatPane` takes `runtimeEffortMenuFooter`, and `AgentRuntimePicker` takes `effortMenuFooter`.
+
+- A request refused with a 403 is no longer reported as "Not logged in" and canceled because the same output mentions authentication. The reply is marked failed and shows the CLI's own line. An explicit sign-in message still counts as signed out.
+
+- Themes can give the admin shell a frame: a picture behind the page, frosted panels, a pill navigation and a separate top bar. A theme's `manifest.json` may list `backdrop` pictures (light and dark) and a `layout`; theme CSS has new optional frame tokens; `themeLook` and `applyThemeLook` mark the root element, and `@jini-ai/theming/shell.css` draws the frame. `@jini-ai/theming/glass` is an opt-in Glass theme: `createGlassTheme` takes the host's own pictures, and without them the page is a soft gradient. `service.backdrop` answers for built-in themes too. A theme layered on a built-in keeps its pictures and layout unless it brings its own, and removing the active theme returns to that built-in instead of the default. Themes that use none of this look as before. The toggle thumb, search field, interactive-surface background, composer fade, popover, code toolbar and embedded widget code block now read tokens that default to their previous colours.
+
+- Apply the current chat text guard to restored messages before building their receipts and run context.
+
+- Keep queued inputs waiting until a retried turn completes successfully.
+
+- Let the open conversation switcher move focus from its trigger into the rows with Arrow Down.
+
+- Localize queue recovery actions, publishing history labels, and run completion notifications.
+
+- Merge saved queue edits by input identity so panes sharing a conversation preserve each other’s edits.
+
+- Include the conversation title in the accessible name of its actions menu.
+
+- Use a themed loading ring while the runtime picker waits for its first results.
+
+- Omit zero-second durations and duplicate running totals from completed replies.
+
+- The "Using:" plugin bar is styled from the chat pane stylesheet with theme tokens (quiet border, solid background, light and dark), and no longer overlaps messages. Hosts can target `.jini-chat-plugin-usage` and `.jini-chat-plugin-usage__chip`.
+
+- Keep saved queue data intact during read failures and restore it when storage becomes readable.
+
+- Export `availableMessageId` and `preparedQueueText` so a host's own conversation controller can treat restored queue sends the way the chat pane does.
+
+- Keep transcript rows intact when saved queue IDs collide and a send is refused.
+
+- Retain a continued queue and its attachments if dispatch fails, and show a recovery error.
+
+- A tool call refused for its arguments now shows the first line of the original error, redacted, below the plain-words sentence, so the reader can see which argument was wrong.
+
+- A rendered visual is reported as drawn only when the renderer says so. Silence is no longer success.
+
+  - The one-shot render tool now returns `renderStatus`: `drawn` or `table` (both `rendered: true`), `failed` (`rendered: false`), or `unconfirmed` as `{ delivered: true, renderStatus: 'unconfirmed' }` with no `rendered` field. The `confirmation` field is gone.
+  - A surface asks for a receipt with `surfaceProperties.renderReceipt`; `A2uiSurfaceCard` answers with the reserved action `jini.surfaceMounted`. Surface content may not use that name.
+
+  What hosts must change:
+
+  - Branch on `renderStatus` instead of `!rendered`, which is also true for `unconfirmed`.
+  - Bind `ChartDrawReportContext.Provider` (`@jini-ai/ui/charts/react`) as `surfaces.interactiveUi.DrawReportProvider` for `@jini-ai/chat`. Without it, a surface with registry components such as charts stays `unconfirmed`, because the card cannot tell a drawn chart from its data table.
+  - Deliver the `jini.surfaceMounted` action to the actions route. Never turn it into a chat message.
+  - A custom surface renderer stays `unconfirmed` until it sends the receipt (`buildRenderReceiptMessage`).
+
+- Hosts can opt into per-conversation queue storage. Restored messages wait for an explicit send or removal and name files that need to be added again.
+
+- Keep an interrupted reply if its replacement cannot start, and show the retry refusal separately.
+
+- Keep a saved queue batch recoverable until the transport accepts it, then retire only the accepted inputs.
+
+- Retry a refused queued batch from the send error instead of sending the unfinished composer draft.
+
+- Allow Retry turn to restart the failed reply when its queued batch is paused, keeping the queued messages for later.
+
+- Reload the saved queue when the storage owner changes for the same conversation.
+
+- - `ChatPane` and `Composer` take `workingDirectoryIcon`, a Remix Icon name for the composer's
+    working-directory button. The default is still `folder-line`.
+  - `createMcpOnlyToolPolicy` takes `subagents: true`, which allows delegation and keeps every other native
+    tool denied. The default is still off.
+  - The external driver reads `toolId`, `tool_id` and `name` as the id for `describe_tool`, and
+    `max_results` as the limit for `search_tools`, like the MCP tool server.
+
+- `sqliteKernel`, `openSqliteFileKernel`, `openMemorySqliteKernel` and the chat history store accept optional `observability` and `tables`: each statement, `BEGIN` and `COMMIT` is timed and labelled with its operation and table, never SQL text or values. A later call can turn timing on for a kernel that already exists; a second, different port for the same connection throws. Without the option nothing is wrapped.
+
+- Keep the browser queue active across renders that recreate its storage adapter with the same prefix.
+
+- Keep the chat surface working when a host throws while sending a render receipt.
+
+- TodoCard: optional `defaultExpanded` and `announceOnMount` props, a polite live region for the current step and completion, and an optional stylesheet at `@jini-ai/chat/react/styles/todo-card.css`. The count now includes finished items only. A to-do card pinned above the message box is no longer cut off at 64 px.
+
+- `ChatPane`, `MessageList` and `MessageRow` take an optional `onRetryToolCall`; with it, a failed tool card shows a Retry button once the run has stopped. Without it nothing changes.
+
+- Hide Retry for a tool call whose outcome is unknown.
+
 ## 0.7.47
 
 - Outline the conversation list's tick boxes clearly in light mode too.

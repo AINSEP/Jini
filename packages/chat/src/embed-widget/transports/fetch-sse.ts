@@ -1,4 +1,6 @@
 
+import { decodeApiError } from '@jini-ai/protocol';
+import { withErrorReference } from '../../core/error-reference.js';
 import type { ChatMessage } from '../../core/messages.js';
 import type { ChatTransport, RunHandlers, StartRunInput } from '../../core/transport.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
@@ -54,7 +56,7 @@ export function mapJsonChatSseFrame({ frame, directiveEventName, streamError, to
 }): FetchSseFrameResult {
   if (!frame.data) return {};
   const data: unknown = JSON.parse(frame.data);
-  const obj = typeof data === 'object' && data !== null ? data as Record<string, unknown> : {};
+  const obj = fieldsOf(data);
   switch (frame.event) {
     case 'text':
       if (typeof obj.delta !== 'string') throw new Error('Invalid text frame');
@@ -65,6 +67,11 @@ export function mapJsonChatSseFrame({ frame, directiveEventName, streamError, to
       if (frame.event === directiveEventName) return { event: { kind: 'ext', name: directiveEventName, data } };
       return toolEvents ? mapToolFrame(frame.event, obj) : {};
   }
+}
+
+/** A frame body that is not an object has no fields to read. */
+function fieldsOf(data: unknown): Record<string, unknown> {
+  return typeof data === 'object' && data !== null ? data as Record<string, unknown> : {};
 }
 
 function mapToolFrame(name: string | null, obj: Record<string, unknown>): FetchSseFrameResult {
@@ -79,7 +86,8 @@ function mapToolFrame(name: string | null, obj: Record<string, unknown>): FetchS
   }
   return {};
 }
-const UNSUCCESSFUL_ENDS: ReadonlySet<unknown> = new Set(['failed', 'cancelled', 'canceled']);
+// 'error' is the reason the engine's model-provider streams give a failed turn.
+const UNSUCCESSFUL_ENDS: ReadonlySet<unknown> = new Set(['failed', 'error', 'cancelled', 'canceled']);
 
 /** An unsuccessful terminal frame can be the only failure notice a transport receives. */
 export function resolveChatEndError({ status, message }: { status: unknown; message: string }): Error | undefined {
@@ -245,8 +253,8 @@ async function reportHttpFailure({ run, response, requestFailed }: {
 }): Promise<void> {
   const body: unknown = await response.json().catch(() => null);
   if (run.isSettled()) return;
-  const serverError = typeof body === 'object' && body !== null && 'error' in body ? nonEmptyString(body.error) : undefined;
-  run.report(new Error(serverError ?? requestFailed({ status: response.status })));
+  const { message, errorId } = decodeApiError({ body }, { fallbackMessage: '' });
+  run.report(new Error(withErrorReference({ message: nonEmptyString(message) ?? requestFailed({ status: response.status }), errorId })));
 }
 
 /** Delivers one mapped frame; returns false once the run is settled (by a handler or an end frame). */

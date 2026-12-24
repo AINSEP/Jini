@@ -1,4 +1,6 @@
-import { redactSecrets, type ToolDescriptor } from '@jini-ai/core';
+import { CORE_ERROR_SENTENCES, interpolateSentence } from '@jini-ai/core/errors/sentences';
+import { RecordVersionConflictError, VERSION_CONFLICT_CODE } from '@jini-ai/core/optimistic-concurrency';
+import { redactSecrets, ToolInputError, type ToolDescriptor } from '@jini-ai/core';
 import { handlerErrorKind, permissionRefusalMessage, settledPermissionRefusal } from './tool-permission-refusal.js';
 import type { DenialExplanation } from './denial-explanations.js';
 import { formatNormalizationNotes } from '@jini-ai/core/tool-input-repairs';
@@ -137,12 +139,21 @@ function legacyFailureResult(
   },
   { redact = false }: { redact?: boolean } = {},
 ): { result: ToolExecutionResult; auditDetail: string } {
-  const detail = err instanceof Error ? err.message : String(err);
+  // The daemon projects its shared conflict copy without exposing the record ID or versions.
+  const detail = err instanceof RecordVersionConflictError ? publicVersionConflictText()
+    : err instanceof Error ? err.message : String(err);
   const text = redact ? redactSecrets({ input: detail }) : detail;
   const notes = formatNormalizationNotes(normalizationNotes);
   const auditDetail = notes === undefined ? text : `${text}\n${notes}`;
   const error = guidance ? `${auditDetail}\n\n${guidance}` : auditDetail;
-  return { auditDetail, result: { executionId, status: 'failed', error, errorKind, ...(normalizationNotes.length ? { normalizationNotes } : {}) } };
+  return { auditDetail, result: {
+    executionId, status: 'failed', error, errorKind,
+    ...(normalizationNotes.length ? { normalizationNotes } : {}), ...validationRecordIds(err),
+  } };
+}
+
+function validationRecordIds(error: unknown): Pick<ToolExecutionResult, 'recordIds'> {
+  return error instanceof ToolInputError && error.recordIds ? { recordIds: error.recordIds } : {};
 }
 
 const UNEXPECTED_RESULT = 'The tool returned an unexpected result.';
@@ -222,4 +233,9 @@ function attachToolGuidance({ output, guidance }: { output: unknown; guidance: s
     return { ...output, agentPluginGuidance: guidance };
   }
   return { result: output, agentPluginGuidance: guidance };
+}
+
+function publicVersionConflictText(): string {
+  const { message } = CORE_ERROR_SENTENCES.codes[VERSION_CONFLICT_CODE]!;
+  return `${VERSION_CONFLICT_CODE}: ${interpolateSentence({ text: message })}`;
 }

@@ -28,6 +28,13 @@ export class InMemoryContentTypeRepo implements ContentTypeRepoPort, ContentType
     this.rows.set(InMemoryContentTypeRepo.key(row.workspaceId, row.key), { ...row });
   }
 
+  async saveIfVersion(row: ContentTypeRecord, expectedVersion: number): Promise<boolean> {
+    const key = InMemoryContentTypeRepo.key(row.workspaceId, row.key);
+    if (this.rows.get(key)?.version !== expectedVersion) return false;
+    this.rows.set(key, { ...row });
+    return true;
+  }
+
   async appendRevision(revision: ContentTypeRevisionInput): Promise<void> {
     this.revisions.push(revision);
   }

@@ -91,9 +91,35 @@ describe('RecurringSchedulePicker', () => {
     expect(screen.getByRole('button', { name: 'M' })).toBeInTheDocument();
   });
 
-  it('uses all default tabs and Sunday-first weekday labels', async () => {
+  it('keeps the recurring-only choices by default and shows a saved special schedule', async () => {
+    const value: ScheduleValue = { kind: 'daily', time: '09:00', timezone: 'UTC' };
+    const { rerender } = render(<RecurringSchedulePicker value={value} onChange={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: /Daily at/ }));
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Hourly', 'Daily', 'Weekdays', 'Weekly']);
+    await userEvent.click(screen.getByRole('button', { name: /Daily at/ }));
+    rerender(<RecurringSchedulePicker value={{ kind: 'cron', expression: '0 9 * * *', timezone: 'UTC' }} onChange={vi.fn()} />);
+    expect(screen.getByRole('button', { name: /Cron/ })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Cron/ }));
+    expect(screen.getByRole('tab', { name: 'Cron' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('tab', { name: 'Once' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Cron expression')).toHaveValue('0 9 * * *');
+  });
+
+  it('offers no once or cron tab to a hook that cannot edit them', () => {
+    const recurringOnly = () => ({
+      containerRef: { current: null }, open: true, toggleOpen: vi.fn(),
+      state: { kind: 'daily' as const, minute: 0, weekday: 1, time: '09:00', timezone: 'UTC' }, timezones: ['UTC'],
+      setKind: vi.fn(), setWeekday: vi.fn(), setMinute: vi.fn(), setTime: vi.fn(), setTimezone: vi.fn(), commit: vi.fn(),
+    });
+    render(<RecurringSchedulePicker value={{ kind: 'cron', expression: '0 9 * * *', timezone: 'UTC' }} onChange={vi.fn()}
+      allowOnceAndCron useRecurringSchedulePicker={recurringOnly as any} />);
+    expect(screen.getByRole('button', { name: /Cron/ })).toBeInTheDocument();
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Hourly', 'Daily', 'Weekdays', 'Weekly']);
+  });
+
+  it('uses all tabs with advanced schedules enabled and Sunday-first weekday labels', async () => {
     const value: ScheduleValue = { kind: 'weekly', weekday: 1, time: '09:00', timezone: 'UTC' };
-    render(<RecurringSchedulePicker value={value} onChange={vi.fn()} />);
+    render(<RecurringSchedulePicker value={value} onChange={vi.fn()} allowOnceAndCron />);
     await userEvent.click(screen.getByRole('button', { name: /Monday at/ }));
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Hourly', 'Daily', 'Weekdays', 'Weekly', 'Once', 'Cron']);
     expect(screen.getByRole('button', { name: 'Mon' })).toHaveAttribute('aria-pressed', 'true');
@@ -235,7 +261,7 @@ describe('RecurringSchedulePicker all six kinds', () => {
 
   const openPicker = async (value: ScheduleValue = { kind: 'daily', time: '09:00', timezone: 'UTC' }, timezones = ['UTC', 'Asia/Tokyo']) => {
     const onChange = vi.fn();
-    render(<RecurringSchedulePicker value={value} onChange={onChange} timezones={timezones} />);
+    render(<RecurringSchedulePicker value={value} onChange={onChange} timezones={timezones} allowOnceAndCron />);
     await userEvent.click(screen.getAllByRole('button')[0]!);
     return onChange;
   };

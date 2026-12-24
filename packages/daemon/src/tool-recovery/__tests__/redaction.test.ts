@@ -137,6 +137,14 @@ test("delegatedToolErrorDisclosure exposes the model-safe check and the internal
   expect(entries).toHaveLength(1);
 });
 
+test('redactRecoveryMessage redacts recovery facts without recording an incident', () => {
+  const { deps: described, entries } = disclosureDeps();
+  const text = delegatedToolErrorDisclosure(described).redactRecoveryMessage({ text: `Publish job job-1 is still running. ${credential()}` });
+  expect(text).toContain('Publish job job-1 is still running.');
+  expect(text).not.toContain(credential());
+  expect(entries).toHaveLength(0);
+});
+
 test('delegated timeout carries host recovery facts through the same redaction and error-id boundary', () => {
   const { deps: described, entries } = disclosureDeps();
   const disclosure = delegatedToolErrorDisclosure(described);

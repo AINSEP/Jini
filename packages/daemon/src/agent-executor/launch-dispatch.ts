@@ -114,7 +114,7 @@ function personalPermission({ scope, input, servers }: { scope: ExecutorScope; i
   if (!binding || !servers) return {};
   const chat = liveChatOf(input) ?? turnChat({ input, multiPrincipal: scope.options.liveChats?.multiPrincipal === true });
   return { personalToolPermission: acpPersonalToolPermission({ servers, binding,
-    turn: { conversationId: chat.chatId, principalId: chat.principalId, turnId: input.runId } }) };
+    turn: { chatId: chat.chatId, principalId: chat.principalId, turnId: input.runId } }) };
 }
 
 async function dispatchAcpPrompt({ live, scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, personalServers }: { scope: ExecutorScope;

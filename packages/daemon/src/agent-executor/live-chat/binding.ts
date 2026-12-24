@@ -5,7 +5,7 @@
  */
 import type { ChildProcess } from 'node:child_process';
 import type { ExecutorScope, StagedLaunch } from '../launch.js';
-import { personalToolBinding } from './personal-tools.js';
+import { duringApprovalWait, personalToolBinding } from './personal-tools.js';
 import type { LiveBinding, LiveLaunch } from './session.js';
 
 export type Spawn = (invocation: StagedLaunch['invocation']) => { child: ChildProcess; ready: Promise<void> };
@@ -19,6 +19,17 @@ export function cancellation(scope: ExecutorScope, runId: string) {
   return { signal, unsubscribe, cancelled: () => cancelled };
 }
 
+function deleteApprovalBinding(scope: ExecutorScope, runId: string) {
+  const port = scope.options.nativeDeleteApproval;
+  if (!port) return;
+  const { validatePath } = port;
+  return {
+    ...(validatePath ? { validatePath: validatePath.bind(port) } : {}),
+    requestApproval: (...[proposal, context]: Parameters<typeof port.requestApproval>) =>
+      duringApprovalWait(scope, runId, context.signal, () => port.requestApproval(proposal, context)),
+  };
+}
+
 export function sessionBinding({ scope, input, launch, staged }: {
   scope: ExecutorScope; input: LiveBinding['input']; launch: LiveLaunch; staged: StagedLaunch;
 }): LiveBinding {
@@ -30,7 +41,9 @@ export function sessionBinding({ scope, input, launch, staged }: {
     resources.preparedRunHome = null;
     return home!.cleanup;
   };
+  const nativeDeleteApproval = deleteApprovalBinding(scope, input.runId);
   const personalTools = personalToolBinding({ scope, input });
   return { input, launch, staged: { closeToolConnection: endpoint?.cleanup, ...(personalTools ? { personalTools } : {}),
+    ...(nativeDeleteApproval ? { nativeDeleteApproval } : {}),
     ...(home ? { home: { path: home.path, retain } } : {}) } };
 }

@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import type { ChatMessage } from "../../react/kit.js";
+import type { AssistantChatsClient as KitAssistantChatsClient, ChatMessage, UseAssistantChats as KitUseAssistantChats } from "../../react/kit.js";
 import type { AssistantChatsPort, AssistantConversation } from "./assistant-chats-port.hooks";
 
 /** Structural slice of the chat library's last-conversation store (admin takes no dependency on the chat package). */
@@ -28,7 +28,7 @@ export type PickConversation = (required: { conversations: readonly AssistantCon
 
 /** Structural slice of the chat library's client: the host builds it with its error classifier, sleep and reporter. */
 export interface AssistantChatsClient {
-  useAssistantChats(required: { port: ChatLibraryPort }, optional?: { lastConversation?: LastConversationStore | undefined; pickConversation?: PickConversation | undefined }): ChatLibraryChats;
+  useAssistantChats: KitAssistantChatsClient["useAssistantChats"];
 }
 
 /** The chat library's own result: the same state as {@link UseAssistantChats}, with object-shaped actions plus an optional pad. */
@@ -39,7 +39,7 @@ export interface ChatLibraryChats extends Omit<UseAssistantChats, "select" | "cr
   rename: (required: { id: string; title: string }, optional?: Record<string, never>) => Promise<void>;
   onMessagesChange: (required: { messages: ChatMessage[] }, optional?: Record<string, never>) => void;
   ensureConversationId: (required: Record<string, never>, optional?: Record<string, never>) => Promise<string | null>;
-  persistUserTurn: (required: { conversationId: string; message: ChatMessage }, optional?: Record<string, never>) => Promise<void>;
+  persistUserTurn: KitUseAssistantChats["persistUserTurn"];
 }
 
 export interface UseAssistantChats {
@@ -55,6 +55,8 @@ export interface UseAssistantChats {
    * separate: this changes only on `select`/`create`/`remove`, `activeId` tracks where writes go.
    */
   paneKey: string;
+  /** Holds queued messages across the pane's per-chat remount. */
+  queueMemory?: import("../../react/kit-chat-component-types.js").KitChatQueueMemory;
   /** Messages to seed the pane with. Changes identity only on a real conversation switch. */
   initialMessages: ChatMessage[];
   select: (required: { id: string }) => void;
@@ -77,7 +79,7 @@ export interface UseAssistantChats {
    */
   onForkFromMessage?: ((input: { sessionId: string; messageId: string }) => void) | undefined;
   forkError?: { message: string; code: string } | undefined;
-  persistUserTurn: (required: { conversationId: string; message: ChatMessage }) => Promise<void>;
+  persistUserTurn: (required: { conversationId: string; message: ChatMessage }) => ReturnType<KitUseAssistantChats["persistUserTurn"]>;
 }
 
 
@@ -105,7 +107,10 @@ export function useAssistantChats(
   { port, client, lastConversation, pickConversation }: { port: AssistantChatsPort; client: AssistantChatsClient; lastConversation?: LastConversationStore; pickConversation?: PickConversation },
   _optional: Record<string, never> = {},
 ): UseAssistantChats {
-  const chats = client.useAssistantChats({ port: sharedPort(port) }, { lastConversation, pickConversation });
+  const chats = client.useAssistantChats({ port: sharedPort(port) }, {
+    ...(lastConversation ? { lastConversation } : {}),
+    ...(pickConversation ? { pickConversation } : {}),
+  });
   // Keep the action callbacks stable while forwarding to the library's object-shaped boundary.
   const actions = useMemo(() => ({
     select: ({ id }: { id: string }, _options = {}) => chats.select({ id }, {}),

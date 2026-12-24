@@ -1,3 +1,4 @@
+import type { MutationActor } from "../events.js";
 import type { JsonObject } from "../../primitives/index.js";
 import type { PostKind } from "./post-kind.js";
 
@@ -18,6 +19,8 @@ export interface PagesHtmlDocumentStoreScope {
    * passes one should not have to.
    */
   actorId?: string;
+  /** Attribution supplied by the write channel. An omitted actor remains unknown. */
+  actor?: MutationActor;
 }
 
 /**

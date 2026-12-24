@@ -216,14 +216,14 @@ export class SqlMemberRepo implements MemberRepoPort {
    */
   async list(required: { workspaceId: string }, optional: { limit?: number; cursor?: string | null } = {}): Promise<ListPage<MemberRecord>> {
     const limit = Math.min(optional.limit ?? MAX_PAGE, MAX_PAGE);
-    const after = optional.cursor ? decodeListCursor({ cursor: optional.cursor, shape: ['string'] }) : null;
+    const after = optional.cursor ? decodeListCursor({ cursor: optional.cursor, shape: ['string'] }, { list: 'members' }) : null;
     const rows = await this.kernel.run((db) => {
       let query = on<MembersTable>(db).selectFrom(this.tables.members).selectAll().where("workspace_id", "=", required.workspaceId)
         .where("status", "<>", "trash");
       if (after) query = query.where("id", ">", String(after[0]));
       return query.orderBy("id").limit(limit + 1).execute();
     });
-    return pageFromOverfetch({ rows: rows.map(toMemberRecord), limit, positionOf: (member) => [member.id] });
+    return pageFromOverfetch({ rows: rows.map(toMemberRecord), limit, positionOf: (member) => [member.id] }, { list: 'members' });
   }
 
   async save(record: MemberRecord): Promise<void> {

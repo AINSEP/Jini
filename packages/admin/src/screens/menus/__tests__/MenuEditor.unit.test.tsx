@@ -180,6 +180,20 @@ describe("injected hook seam (useMenuEditorHook)", () => {
     expect(useMenuEditorHook).toHaveBeenCalledWith({ menuId: "m1" });
   });
 
+  it("moves an item to a chosen parent or the top level from the keyboard controls", async () => {
+    const user = userEvent.setup();
+    const moveTo = vi.fn();
+    const controller = fakeController({ loading: false, items: MENU_WITH_NESTED_CHILD.menu.items, moveTo });
+    render(<MenuEditor {...host} menuId="m1" useMenuEditorHook={() => controller} />);
+
+    await user.click(screen.getByRole("button", { name: "Move to top level: Child" }));
+    expect(moveTo).toHaveBeenLastCalledWith({ from: [0, 0], to: [1], position: "after" });
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Choose a parent: Child" }), "leaf");
+    await user.click(screen.getByRole("button", { name: "Move to parent: Child" }));
+    expect(moveTo).toHaveBeenLastCalledWith({ from: [0, 0], to: [1], position: "inside" });
+  });
+
   it("shows save status and disables Save while saving", async () => {
     const user = userEvent.setup();
     const controller = fakeController({ loading: false, saving: true, message: "Saved · version 2", error: "Save failed" });
@@ -203,7 +217,7 @@ describe("injected hook seam (useMenuEditorHook)", () => {
     await user.click(screen.getByRole("button", { name: "+ Add item" }));
     expect(controller.addRootItem).toHaveBeenCalledTimes(1);
     const childFields = screen.getByDisplayValue("Child").closest(".jini-menu-item-row")!.querySelector(".jini-menu-item-fields") as HTMLElement;
-    await user.click(within(childFields).getByRole("button", { name: "+ child" }));
+    await user.click(within(childFields).getByRole("button", { name: "Add child item: Child" }));
     expect(controller.addChildAt).toHaveBeenCalledTimes(1);
     expect(controller.addChildAt).toHaveBeenCalledWith({ path: [0, 0] });
   });
@@ -238,8 +252,8 @@ describe("injected hook seam (useMenuEditorHook)", () => {
     expect(setTitle.mock.calls).toEqual([[{ next: "Navigation!" }]]);
     expect(setSlug.mock.calls).toEqual([[{ next: "nav2" }]]);
     const child = within(screen.getByDisplayValue("Child").closest<HTMLElement>(".jini-menu-item-fields")!);
-    await user.click(child.getByRole("button", { name: "Move item down" }));
-    await user.click(child.getByRole("button", { name: "Remove item" }));
+    await user.click(child.getByRole("button", { name: "Move item down: Child" }));
+    await user.click(child.getByRole("button", { name: "Remove item: Child" }));
     expect(moveAt.mock.calls).toEqual([[{ path: [0, 0], direction: 1 }]]);
     expect(removeAt.mock.calls).toEqual([[{ path: [0, 0] }]]);
   });
@@ -311,9 +325,9 @@ it("renders the page picker for a nested Page link and forwards edits and row ac
   expect(changes).toEqual([{ path: [2, 0], result: {
     ...child, target: { kind: "entryRef", entryId: "two", entryType: "page", lastKnownHref: "/help" },
   } }]);
-  await user.click(fields.getByRole("button", { name: "Move item up" }));
-  await user.click(fields.getByRole("button", { name: "Move item down" }));
-  await user.click(fields.getByRole("button", { name: "Remove item" }));
+  await user.click(fields.getByRole("button", { name: "Move item up: Child page" }));
+  await user.click(fields.getByRole("button", { name: "Move item down: Child page" }));
+  await user.click(fields.getByRole("button", { name: "Remove item: Child page" }));
   expect(onMove.mock.calls).toEqual([[[2, 0], -1], [[2, 0], 1]]);
   expect(onRemove.mock.calls).toEqual([[[2, 0]]]);
 });

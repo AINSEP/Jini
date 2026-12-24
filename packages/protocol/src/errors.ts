@@ -84,6 +84,7 @@ export function createApiErrorResponse({ error }: { error: ApiError }, _optional
 /** Client-side view of either generation of the JSON error envelope. */
 export interface DecodedApiError {
   message: string;
+  errorId?: string;
   code?: string;
   details?: unknown;
   retryable?: boolean;
@@ -111,7 +112,10 @@ export function decodeApiError(
   // Share/import routes use a flat code/message envelope; keep legacy string-error precedence.
   const flatMessage = typeof record.error === 'string' ? record.error : record.message;
   const message = error === record ? flatMessage : error.message;
+  const details = errorRecordOf({ value: error.details });
+  const errorId = [record.errorId, error.errorId, details?.errorId].find(value => typeof value === 'string');
   return {
+    ...(errorId === undefined ? {} : { errorId }),
     message: typeof message === 'string' ? message : fallbackMessage,
     ...decodeErrorMetadata({ error }),
   };

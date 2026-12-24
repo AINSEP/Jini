@@ -34,6 +34,8 @@ export function useComposerView({ composer, slots, attachmentPicker, workingDire
   const [workdirOpen, setWorkdirOpen] = useState(false);
   const [workdirDraft, setWorkdirDraft] = useState('');
   const { discoveryGroups = [], leadingAccessories, footerLeadingAccessory, footerAccessories, plusMenuItems } = slots ?? {};
+  const plusActions = composerPlusActions({ closeMenu: () => { setDiscoveryMenuOpen(false); restoreComposerFocus(); } }, { report });
+  const attachmentHandlers = composerAttachmentHandlers({ attachmentPicker, closeDiscoveryMenu: () => setDiscoveryMenuOpen(false) }, { report });
   const plusSubmenus = (plusMenuItems ?? []).filter((item) => item.submenu !== undefined);
   const hasDiscoveryItems = plusSubmenus.length > 0 || discoveryGroups.some((group) => group.items.length > 0);
   const slash = slashPalette({ draft: composer.draft, groups: discoveryGroups, dismissedSlashDraft });
@@ -185,19 +187,6 @@ export function useComposerView({ composer, slots, attachmentPicker, workingDire
     restoreComposerFocus();
   }
 
-  function openPlusSubmenu(item: ComposerPlusItem) {
-    void runChatHostEffect({ message: '[@jini-ai/chat] Composer plusMenuItems.onSelect host effect failed:', effect: () => item.onSelect() }, { report });
-  }
-
-  /** A switch row keeps the menu open; an action row closes it first, so a dialog it opens keeps focus. */
-  function selectPlusRow(row: ComposerPlusRow) {
-    if (row.checked === undefined) {
-      setDiscoveryMenuOpen(false);
-      restoreComposerFocus();
-    }
-    void runChatHostEffect({ message: '[@jini-ai/chat] Composer plusMenuItems.onSelect host effect failed:', effect: () => row.onSelect() }, { report });
-  }
-
   /** Opens the working-directory popover, seeding its draft from the live value so a reopen never
    *  shows a stale edit from a previously-dismissed attempt. */
   function toggleWorkdir() {
@@ -245,12 +234,49 @@ export function useComposerView({ composer, slots, attachmentPicker, workingDire
     submitFromEnter(event);
   }
 
+  return { attachmentInputRef, textareaRef, discoveryMenuOpen, setDiscoveryMenuOpen, setSlashActiveIndex, setDismissedSlashDraft, pickerMenuPosition, slashMenuPosition, workdirOpen, setWorkdirOpen, workdirDraft, setWorkdirDraft, discoveryGroups, leadingAccessories, footerLeadingAccessory, footerAccessories, plusMenuItems, plusSubmenus, ...plusActions, hasDiscoveryItems, slash, slashOpen, slashActiveOption, selectSlashItem, selectPlusItem, toggleWorkdir, confirmWorkdir, submitMessage, handleKeyDown, ...attachmentHandlers };
+}
+
+/** Discovery "+" menu open state; an attachment arriving from any path closes it. */
+function useDiscoveryMenu(attachmentCount: number) {
+  const [discoveryMenuOpen, setDiscoveryMenuOpen] = useState(false);
+  const previousAttachmentCount = useRef(attachmentCount);
+  useEffect(() => {
+    // Pane drops bypass the picker. Close once the shared composer state gains an attachment.
+    if (attachmentCount > previousAttachmentCount.current) setDiscoveryMenuOpen(false);
+    previousAttachmentCount.current = attachmentCount;
+  }, [attachmentCount]);
+  return { discoveryMenuOpen, setDiscoveryMenuOpen };
+}
+
+/** What picking a host-supplied "+" row does. */
+function composerPlusActions({ closeMenu }: { closeMenu: () => void }, { report }: { report?: Pick<Logger, 'error'> | undefined }) {
+  function openPlusSubmenu(item: ComposerPlusItem) {
+    void runChatHostEffect({ message: '[@jini-ai/chat] Composer plusMenuItems.onSelect host effect failed:', effect: () => item.onSelect() }, { report });
+  }
+
+  /** A switch row keeps the menu open; an action row closes it first, so a dialog it opens keeps focus. */
+  function selectPlusRow(row: ComposerPlusRow) {
+    if (row.checked === undefined) {
+      closeMenu();
+    }
+    void runChatHostEffect({ message: '[@jini-ai/chat] Composer plusMenuItems.onSelect host effect failed:', effect: () => row.onSelect() }, { report });
+  }
+
+  return { openPlusSubmenu, selectPlusRow };
+}
+
+/** The file input's and the textarea's ways to attach files. */
+function composerAttachmentHandlers(
+  { attachmentPicker, closeDiscoveryMenu }: { attachmentPicker: ComposerProps['attachmentPicker']; closeDiscoveryMenu: () => void },
+  { report }: { report?: Pick<Logger, 'error'> | undefined },
+) {
   function handleAttachmentChange(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
     event.target.value = '';
     // An empty file selection is a cancelled dialog and leaves the menu open.
     if (files.length > 0 && attachmentPicker) {
-      setDiscoveryMenuOpen(false);
+      closeDiscoveryMenu();
       void runChatHostEffect({ message: '[@jini-ai/chat] Composer attachmentPicker.onFiles host effect failed:', effect: () => attachmentPicker.onFiles(files) }, { report });
     }
   }
@@ -271,26 +297,13 @@ export function useComposerView({ composer, slots, attachmentPicker, workingDire
     const files = Array.from(event.clipboardData?.files ?? []);
     if (files.length === 0) return;
     event.preventDefault();
-    setDiscoveryMenuOpen(false);
+    closeDiscoveryMenu();
     void runChatHostEffect({ message: '[@jini-ai/chat] Composer attachmentPicker.onFiles host effect failed:', effect: () => attachmentPicker.onFiles(files) }, { report });
   }
 
-  return { attachmentInputRef, textareaRef, discoveryMenuOpen, setDiscoveryMenuOpen, setSlashActiveIndex, setDismissedSlashDraft, pickerMenuPosition, slashMenuPosition, workdirOpen, setWorkdirOpen, workdirDraft, setWorkdirDraft, discoveryGroups, leadingAccessories, footerLeadingAccessory, footerAccessories, plusMenuItems, plusSubmenus, openPlusSubmenu, selectPlusRow, hasDiscoveryItems, slash, slashOpen, slashActiveOption, selectSlashItem, selectPlusItem, toggleWorkdir, confirmWorkdir, submitMessage, handleKeyDown, handleAttachmentChange, handleAttachmentPaste };
+  return { handleAttachmentChange, handleAttachmentPaste };
 }
 
-/** Discovery "+" menu open state; an attachment arriving from any path closes it. */
-function useDiscoveryMenu(attachmentCount: number) {
-  const [discoveryMenuOpen, setDiscoveryMenuOpen] = useState(false);
-  const previousAttachmentCount = useRef(attachmentCount);
-  useEffect(() => {
-    // Pane drops bypass the picker. Close once the shared composer state gains an attachment.
-    if (attachmentCount > previousAttachmentCount.current) setDiscoveryMenuOpen(false);
-    previousAttachmentCount.current = attachmentCount;
-  }, [attachmentCount]);
-  return { discoveryMenuOpen, setDiscoveryMenuOpen };
-}
-
-/** The send button's and the Enter key's submit paths. */
 /** A send that code triggered must not pass as the person's words. */
 function markScriptedSend({ composer, event }: {
   composer: ComposerProps['composer']; event: { nativeEvent: { isTrusted?: boolean } } | undefined;
@@ -298,6 +311,7 @@ function markScriptedSend({ composer, event }: {
   if (!event || !isPersonEvent({ event: event.nativeEvent })) composer.markDraftProgrammatic?.();
 }
 
+/** The send button's and the Enter key's submit paths. */
 function composerSubmit({ composer, disabled, sendDisabled, onInterrupt, onSend, closeDiscoveryMenu }: {
   composer: ComposerProps['composer']; disabled: boolean; sendDisabled: boolean;
   onInterrupt: ComposerProps['onInterrupt']; onSend: ComposerProps['onSend']; closeDiscoveryMenu: () => void;

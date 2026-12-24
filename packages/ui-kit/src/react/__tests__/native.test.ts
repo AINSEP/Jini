@@ -1,7 +1,7 @@
 import { createElement as h, StrictMode } from 'react';
 import { render, fireEvent, screen, cleanup, act } from '@testing-library/react';
 import { afterEach, beforeAll, it, expect, vi } from 'vitest';
-import { Tabs, Menu, Tooltip, Dialog, TextField, TextArea, Select, Checkbox, Switch, IconButton } from '../facade.js';
+import { Tabs, Menu, Tooltip, Dialog, TextField, TextArea, Select, Checkbox, Switch, IconButton, Spinner } from '../facade.js';
 import { KitProvider, ToastRegion } from '../KitProvider.js';
 import { useToast } from '../Kit.hooks.js';
 import { createKit, createStrictKit, extendKit, describeKit } from '../kit.js';
@@ -9,6 +9,11 @@ import type { ToastService } from '../../toast.js';
 import type { ReactKit } from '../types.js';
 beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 afterEach(() => cleanup());
+it('shows the spinner label without repeating the accessible name', () => {
+  render(h(Spinner, { label: 'Saving' }));
+  const status = screen.getByRole('status', { name: 'Saving' });
+  expect(status.querySelector('[aria-hidden="true"]')?.textContent).toBe('Saving');
+});
 it('native controls publish semantic change events on the focusable element', () => {
   const text = vi.fn(), area = vi.fn(), select = vi.fn(), check = vi.fn(), toggle = vi.fn();
   const view = render(h('div', null,

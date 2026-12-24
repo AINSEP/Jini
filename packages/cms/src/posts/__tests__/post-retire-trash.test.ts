@@ -46,6 +46,14 @@ it("a removal port not-found refuses deletion without recording an effect", asyn
   expect(s.events).toEqual([]);
 });
 
+it("names the page when a concurrent write refuses its removal", async () => {
+  const s = setup([{ ...published, kind: "page" }]);
+  s.remove.mockResolvedValueOnce({ ok: false, reason: "version-changed" });
+  await assert.rejects(deletePost({ deps: s.deps, input: scope }), {
+    constructor: PostConflictError, message: "page 'post-id' changed while it was being deleted",
+  });
+});
+
 it.each([
   { name: "missing", row: null, version: 4, error: PostNotFoundError, message: "post 'post-id' was not found" },
   { name: "homepage", row: { ...published, slug: "/", kind: "page" as const }, version: 4, error: PostConflictError, message: "the home page cannot be replaced by publishing" },

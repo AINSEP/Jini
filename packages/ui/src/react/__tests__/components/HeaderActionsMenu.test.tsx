@@ -378,3 +378,24 @@ describe('HeaderActionsMenu with hook override prop', () => {
     expect(mockClose).toHaveBeenCalledTimes(1);
   });
 });
+
+it('renders a custom trigger and item while preserving menu behavior and labels', async () => {
+  const user = userEvent.setup();
+  const onClick = vi.fn();
+  render(<HeaderActionsMenu
+    label="More actions"
+    groups={[[action({ onClick })]]}
+    renderTrigger={props => <button {...props}>Options</button>}
+    renderItem={() => <span aria-hidden="true">●</span>}
+  />);
+
+  const trigger = screen.getByRole('button', { name: 'More actions' });
+  expect(trigger.textContent).toBe('Options');
+  await user.click(trigger);
+  expect(trigger.getAttribute('aria-expanded')).toBe('true');
+  const item = screen.getByRole('menuitem', { name: 'Item one' });
+  expect(item.textContent).toBe('●');
+  await user.click(item);
+  expect(onClick).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('menu')).toBeNull();
+});

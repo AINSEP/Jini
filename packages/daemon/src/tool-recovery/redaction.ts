@@ -31,7 +31,7 @@ import { recordedToolIncident, ReportedToolError } from '../core/tool-incident.j
 
 
 import type { DelegatedToolsInternalErrorContext } from "../http/delegated-tools.js";
-import type { Principal, RunRef } from "@jini-ai/core";
+import { ToolInputError, type Principal, type RunRef } from "@jini-ai/core";
 import type { ToolExecutionResult, ToolExecutor } from "../tool-executor-types.js";
 import { decorateToolExecutor } from "./decorate-executor.js";
 import { ToolExecutionFailure, type ToolFailureReporter } from "./observability.js";
@@ -122,10 +122,11 @@ export function describeDelegatedInternalError({ context, reporter, redactSecret
 }
 
 /**
- * The two error-disclosure options the agent daemon spreads into `delegatedToolRoutes`, as
- * one value so the daemon and its tests wire the identical pair: a failure this layer already
+ * The error-disclosure options the agent daemon spreads into `delegatedToolRoutes`, as
+ * one value so the daemon and its tests wire the identical set: a failure this layer already
  * ID-tagged answers `422 TOOL_EXECUTION_FAILED`, and every other internal error answers `500` with
- * {@link describeDelegatedInternalError}'s id and words.
+ * {@link describeDelegatedInternalError}'s id and words. The recovery facts of a call that Stop
+ * cancelled are redacted the same way, with no id and no record.
  *
  * @param deps - The host reporter (the SAME instance the tool stack records through, so a thrown
  *   object dedupes across both) and the host redactor.
@@ -134,10 +135,12 @@ export function describeDelegatedInternalError({ context, reporter, redactSecret
 export function delegatedToolErrorDisclosure(deps: DelegatedToolErrorDisclosureDeps, _optional = {}): {
   readonly isModelSafeToolFailure: (required: { result: ToolExecutionResult }) => boolean;
   readonly describeInternalError: (context: DelegatedInternalErrorContext) => DelegatedToolErrorDisclosureResult;
+  readonly redactRecoveryMessage: (required: { text: string }) => string;
 } {
   return {
     isModelSafeToolFailure: ({ result }) => isRedactedToolFailure({ result }, {}),
     describeInternalError: (context) => describeDelegatedInternalError({ context, ...deps }, {}),
+    redactRecoveryMessage: ({ text }) => deps.redactSecretShapes({ text }).text,
   };
 }
 
@@ -156,6 +159,16 @@ export interface RedactedToolFailuresDeps {
   readonly redactSecretShapes: (required: { text: string }) => { text: string; redactions: number };
 }
 
+function redactRefusal(result: ToolExecutionResult, { redactSecretShapes }: RedactedToolFailuresDeps): ToolExecutionResult {
+  const { error, recordIds, ...rest } = result;
+  if (error === undefined && recordIds === undefined) return result;
+  // The host may recognize additional secret formats beyond the transport's built-in rules.
+  const vetted = result.errorKind === "validation" ? ToolInputError.validateRecordIds(recordIds) : undefined;
+  const ids = vetted?.filter(id => redactSecretShapes({ text: id }).text === id);
+  return { ...rest, ...(error === undefined ? {} : { error: redactSecretShapes({ text: error }).text }),
+    ...(ids?.length ? { recordIds: ids } : {}) };
+}
+
 /**
  * Redacts one `failed` result per this file's Behavior table — the only place this file makes a
  * decision; `withRedactedToolFailures` itself is pure plumbing around this.
@@ -171,10 +184,7 @@ export interface RedactedToolFailuresDeps {
  */
 export function redactFailedResult({ result, toolId, deps }: { result: ToolExecutionResult; toolId: string; deps: RedactedToolFailuresDeps }, _optional: Record<string, never> = {}): ToolExecutionResult {
   if (recordedToolIncident({ result }) !== undefined) return result;
-  if (result.errorKind === "validation" || result.errorKind === "forbidden") {
-    if (result.error === undefined) return result;
-    return { ...result, error: deps.redactSecretShapes({ text: result.error }).text };
-  }
+  if (result.errorKind === "validation" || result.errorKind === "forbidden") return redactRefusal(result, deps);
 
   const { text } = deps.redactSecretShapes({ text: result.error ?? `tool "${toolId}" failed` });
   // The one mint for this failure: the model's words, the audit row and the host record all reuse it.

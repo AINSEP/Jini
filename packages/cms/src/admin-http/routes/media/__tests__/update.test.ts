@@ -63,6 +63,19 @@ describe("mediaUpdateRoute", () => {
     expect(await stored()).toBe("");
   });
 
+  it("sets and clears a WebVTT track against the video's current version", async () => {
+    const video = fakeMedia();
+    const track = fakeMedia({ id: "track", slug: "track", source: { sha256: "a".repeat(64) } });
+    const deps = updateDeps({
+      mediaRepo: mediaRepoWith([video, track]),
+      readContentType: async ({ sha256 }) => sha256 === track.source.sha256 ? "text/vtt" : "video/mp4",
+    });
+    const captions = { assetId: track.id, srclang: "pt-BR", label: "Português" };
+    expect(await run({ captions, expectedVersion: 3 }, deps)).toMatchObject({ value: { media: { captions, version: 4 } } });
+    expect(await refusalOf(() => run({ captions: null, expectedVersion: 3 }, deps))).toMatchObject({ status: 409, body: { code: "VERSION_CONFLICT", currentVersion: 4 } });
+    expect(await run({ captions: null, expectedVersion: 4 }, deps)).toMatchObject({ value: { media: { captions: null, version: 5 } } });
+  });
+
   it("refuses a non-string or over-long PATCH description with the service's own 400 and writes nothing", async () => {
     const deps = updateDeps();
     expect(await refusalOf(() => run({ description: 7 }, deps))).toEqual({ status: 400, body: { error: expect.stringContaining("description") } });

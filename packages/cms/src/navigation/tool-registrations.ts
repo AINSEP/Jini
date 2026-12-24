@@ -1,3 +1,4 @@
+import { AGENT_TOOL_PRINCIPAL_KIND } from "@jini-ai/core/registration-kit";
 import { toolMetadata } from "@jini-ai/core/tool-metadata/navigation";
 import type { IdGenerator } from "@jini-ai/core/primitives";
 import { adaptLegacyAuthorize } from "@jini-ai/core/tool-permissions";
@@ -190,6 +191,7 @@ function menuCreateHandler({ routeDeps }: { routeDeps: MenusToolDeps }): ToolHan
         deps: menusDeps(routeDeps),
         input: {
           workspaceId: routeDeps.workspaceId,
+          actor: { id: ctx.principal.id, kind: AGENT_TOOL_PRINCIPAL_KIND },
           title: requireString({ input: input, key: "title" }),
           slug: requireString({ input: input, key: "slug" }),
           items: Array.isArray(input.items) ? (input.items as NavItemNode[]) : undefined,
@@ -218,6 +220,7 @@ function menuUpdateHandler({ routeDeps }: { routeDeps: MenusToolDeps }): ToolHan
         deps: menusDeps(routeDeps),
         input: {
           workspaceId: routeDeps.workspaceId,
+          actor: { id: ctx.principal.id, kind: AGENT_TOOL_PRINCIPAL_KIND },
           id: menuId,
           expectedVersion: requireNumber({ input: input, key: "expectedVersion" }),
           title: typeof input.title === "string" ? input.title : undefined,
@@ -238,7 +241,7 @@ function menuLocationHandler({ routeDeps }: { routeDeps: MenusToolDeps }): ToolH
     await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "admin.menus.assign" }, { entityType: "menu", entityId: menuId });
     const { menu, binding, displacedMenu } = await assignLocation({
       deps: { ...menusDeps(routeDeps), bindingRepo: routeDeps.navLocationBindingRepo },
-      input: { workspaceId: routeDeps.workspaceId, menuId, locationKey: requireString({ input: input, key: "locationKey" }) },
+      input: { workspaceId: routeDeps.workspaceId, menuId, actor: { id: ctx.principal.id, kind: AGENT_TOOL_PRINCIPAL_KIND }, locationKey: requireString({ input: input, key: "locationKey" }) },
     });
     return {
       menu: toMenuToolView(menu),

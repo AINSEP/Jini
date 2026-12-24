@@ -17,6 +17,17 @@ const RESOLVERS: typeof HTML_EMBED_RESOLVERS = {
 };
 
 /**
+ * What an unknown type may look like to be named in the log. The value is page content, so it can hold
+ * anything an author pasted there (an address, a token); only a short plain word is a likely type name.
+ */
+const LOGGABLE_TYPE = /^[a-z]+(?:[-_][a-z]+)*$/;
+const MAX_LOGGED_TYPE_LENGTH = 40;
+
+function loggableType(type: string): string {
+  return type.length <= MAX_LOGGED_TYPE_LENGTH && LOGGABLE_TYPE.test(type) ? type : "(not a plain type name)";
+}
+
+/**
  * Resolved embed IR, keyed by embed type then by the referenced id (`resolved.get(ref.type)?.get(
  * ref.id)`). A type absent from the outer map means either nothing of that type was found on the
  * page or the type has no registered resolver (`render.ts`'s `renderHtmlPageBody` treats both
@@ -80,7 +91,7 @@ export async function resolveHtmlPageEmbeds(
       // a type genuinely unowned anywhere is worth the loud warning.
       if (!THEME_OWNED_MARKER_TYPES.has(type)) {
         report.warn({ message: "resolveHtmlPageEmbeds: unknown embed type, every occurrence degrades to the placeholder" }, {
-          meta: { occurrences: typeRefs.length },
+          meta: { type: loggableType(type), occurrences: typeRefs.length },
         });
       }
       continue;

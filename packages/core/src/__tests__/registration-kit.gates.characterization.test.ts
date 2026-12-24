@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { AgentToolDefinition, AgentToolSideEffect } from '../agent-tools.js';
 import {
   assertToolIsWirable, buildDomainRegistrations, decorateWithSchema, fromResult, humanConfirmedHandler, indexCatalogById,
@@ -162,6 +162,17 @@ describe('buildDomainRegistrations', () => {
   it('runs the wirability gate before the schema check', () => {
     expect(() => buildDomainRegistrations({ ...base([schemaless('t')], { t: handler }), derivedRisk: new Map() }))
       .toThrow("'t' has no entry in DERIVED_RISK_BY_TOOL_ID");
+  });
+
+  it('logs an unclassified tool and still builds its classified sibling when quarantine is enabled', () => {
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    onTestFinished(() => warning.mockRestore());
+    const spec = base([entry('classified'), entry('unclassified')], { unclassified: handler, classified: handler });
+    spec.derivedRisk.delete('unclassified');
+    const registrations = buildDomainRegistrations(spec, { skipUnclassified: true });
+    expect(registrations.map(({ descriptor }) => descriptor.id)).toEqual(['classified']);
+    expect(warning).toHaveBeenCalledOnce();
+    expect(warning.mock.calls[0]?.[0]).toContain('"unclassified"');
   });
 
   it('refuses a wired tool without an input schema', () => {

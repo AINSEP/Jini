@@ -1,6 +1,9 @@
+export { approvalArgumentKind, redactApprovalInput } from './approval-arguments.js';
 export * from './token.js';
 export {
   validateCommandPreview,
+  undoTrashLabels,
+  type CommandInverse,
   canonicalCommandInput,
   CommandInvocationError,
   type InvocationKey,
@@ -115,6 +118,7 @@ export {
   expandBatchContexts, createBatchApprovalHandler, applyApprovalPolicy,
   type AccessApprovalResource, type AccessApprovalDescription, type ApprovalPlan, type ApprovalAnswer,
   type RememberedApprovalPort, type ApprovalContextPort, type ApprovalSteps,
+  declinedConfirmationResult,
 } from "./approval.js";
 export * from './target-scope.js';
 

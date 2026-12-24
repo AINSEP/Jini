@@ -14,6 +14,7 @@ import { readJsonBody } from './request-body.js';
 import { ClientFacingError } from './client-facing-error.js';
 import { httpFallbackCopy, internalErrorMessage } from './failure-copy.js';
 import type { Result } from './result.js';
+import { isRouteReply, type RouteReply } from './route-reply.js';
 
 /**
  * The normalized shape of a raw HTTP request handed to a route's `parse` function: body, query,
@@ -509,7 +510,46 @@ function finalAnswer<I, O, D, C>({ spec, result, request }: { readonly spec: Jso
   // internal error if the socket rejects the write.
   if (request.signal.aborted) return tag({ response: new Response(null, { status: CLIENT_CLOSED_STATUS }), verdict: CANCELLED });
   if (!result.ok) return errorTagged({ error: result.error, method: spec.method }, { host });
+  const candidate = { value: result.value };
+  if (isRouteReply(candidate)) {
+    const { status, headers = {}, body } = candidate.value;
+    const response = body === undefined ? new Response(null, { status, headers }) : jsonResponse({ status, body }, { headers });
+    return tag({ response, verdict: explicitReplyVerdict({ reply: candidate.value, host }) });
+  }
   return tag({ response: jsonResponse({ status: spec.successStatus ?? 200, body: result.value }), verdict: COMPLETED });
+}
+
+function isServerApiError(value: object): value is ServerApiError {
+  const fields = value as Partial<Record<'code' | 'message', unknown>>;
+  return typeof fields.code === 'string' && typeof fields.message === 'string';
+}
+
+function replyBodyOutcome(body: unknown, host: RouteHostContext | undefined): RouteOutcome | undefined {
+  if (typeof body !== 'object' || body === null) return undefined;
+  const outcome = routeErrorOutcome({ answer: body });
+  if (outcome || !('error' in body)) return outcome;
+  const error = body.error;
+  if (typeof error !== 'object' || error === null) return undefined;
+  return routeErrorOutcome({ answer: error }) ?? hostIncidentOutcome(error, host);
+}
+
+function hostIncidentOutcome(error: object, host: RouteHostContext | undefined): RouteOutcome | undefined {
+  if (isServerApiError(error) && host?.ownsReturnedIncident?.({ error })) return 'incident';
+  return undefined;
+}
+
+function explicitReplyVerdict({ reply, host }: { reply: RouteReply; host: RouteHostContext | undefined }): OperationVerdict {
+  const { status, body } = reply;
+  if (status < 400) return COMPLETED;
+  const outcome = routeErrorOutcome({ answer: reply }) ?? replyBodyOutcome(body, host);
+  if (status < 500 || outcome === 'refused') return REFUSED;
+  const reporter = host?.errors?.reporter;
+  // A receipt belongs to the producer. Any synthetic record carries only the response status.
+  if (reporter && outcome === undefined) recordRouteFault({
+    error: new Error(`Route returned HTTP ${status} without an incident receipt`),
+    step: 'Handle explicit HTTP reply', reporter,
+  }, { synthetic: true });
+  return FAILED;
 }
 
 /** Legacy mode only (no `errors`): the route's own SEC-005 sink owns the record. */

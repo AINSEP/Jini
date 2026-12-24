@@ -35,7 +35,8 @@ export interface KernelUserPurgeRequired {
 
 /**
  * Build the purge ports over one kernel.
- * @complexity O(1) statements per port call.
+ * @complexity O(1) per port call (one statement each).
+ * Preparing and running the snapshot policy delete takes a few statements instead.
  */
 export function createKernelUserPurgePorts({ kernel, eventValues }: KernelUserPurgeRequired, _optional: Record<string, never> = {}): UserPurgeSqlPorts {
   const run = <T>(fn: (db: Kysely<PurgeTables>) => Promise<T>): Promise<T> => kernel.run((db) => fn(db.withTables<PurgeTables>()));
@@ -56,7 +57,10 @@ export function createKernelUserPurgePorts({ kernel, eventValues }: KernelUserPu
         // Only a frozen snapshot nobody else still holds; an editable policy is shared configuration.
         const orphaned = await run((db) => db.selectFrom("policies").select("id").where("workspace_id", "=", workspaceId).where("id", "in", ids).where("is_frozen", "=", 1)
           .where("id", "not in", db.selectFrom("principal_policies").select("policy_id").where("workspace_id", "=", workspaceId))
-          .where("id", "not in", db.selectFrom("role_policies").select("policy_id").where("workspace_id", "=", workspaceId)).execute());
+          .where("id", "not in", db.selectFrom("role_policies").select("policy_id").where("workspace_id", "=", workspaceId))
+          .where(({ not, exists, selectFrom }) => not(exists(selectFrom("api_keys").select("issued_policy_id")
+            .whereRef("api_keys.workspace_id", "=", "policies.workspace_id")
+            .whereRef("api_keys.issued_policy_id", "=", "policies.id")))).execute());
         const orphanedIds = orphaned.map((policy) => policy.id);
         if (orphanedIds.length === 0) return;
         await run((db) => db.deleteFrom("policy_permissions").where("workspace_id", "=", workspaceId).where("policy_id", "in", orphanedIds).execute());

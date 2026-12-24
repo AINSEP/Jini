@@ -14,8 +14,9 @@ import { ToolInputError } from "./tool-input-errors.js";
 export type KeysetPosition = { createdAt: string; id: string };
 
 /** Builds the cursor for the row a page ended on. @complexity O(1). */
-export function encodeKeysetCursor(required: KeysetPosition, _optional: Record<string, never> = {}): string {
-  return `${required.createdAt}::${required.id}`;
+export function encodeKeysetCursor(required: KeysetPosition, optional: { list?: string } = {}): string {
+  const position = `${required.createdAt}::${required.id}`;
+  return optional.list === undefined ? position : `list=${encodeURIComponent(optional.list)}|${position}`;
 }
 
 /** Splits a cursor {@link encodeKeysetCursor} built. A cursor it could not have built used to decode
@@ -23,12 +24,21 @@ export function encodeKeysetCursor(required: KeysetPosition, _optional: Record<s
  *  ledger row; the oldest queued comment).
  *  @throws {ToolInputError} `invalid cursor` (a 400 to the tool and admin transports alike).
  *  @complexity O(cursor length). */
-export function decodeKeysetCursor(required: { cursor: string }, _optional: Record<string, never> = {}): KeysetPosition {
-  const separatorIndex = required.cursor.indexOf("::");
-  const createdAt = required.cursor.slice(0, separatorIndex);
-  const id = required.cursor.slice(separatorIndex + 2);
+export function decodeKeysetCursor(required: { cursor: string }, optional: { list?: string } = {}): KeysetPosition {
+  const position = positionForList(required.cursor, optional.list);
+  const separatorIndex = position.indexOf("::");
+  const createdAt = position.slice(0, separatorIndex);
+  const id = position.slice(separatorIndex + 2);
   if (separatorIndex < 0 || id.length === 0 || Number.isNaN(Date.parse(createdAt))) {
     throw new ToolInputError({ message: "invalid cursor" });
   }
   return { createdAt, id };
+}
+
+/** A legacy cursor starts with a timestamp and can still resume a page after an upgrade. */
+function positionForList(cursor: string, list: string | undefined): string {
+  if (!cursor.startsWith("list=")) return cursor;
+  const prefix = list === undefined ? undefined : `list=${encodeURIComponent(list)}|`;
+  if (prefix === undefined || !cursor.startsWith(prefix)) throw new ToolInputError({ message: "invalid cursor" });
+  return cursor.slice(prefix.length);
 }

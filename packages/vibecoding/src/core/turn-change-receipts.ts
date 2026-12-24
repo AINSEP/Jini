@@ -1,12 +1,16 @@
 import { confirm, execute, plan, ForbiddenError, PlanStaleError,
   type GatewayDeps, type GatedMutationHooks, type PrincipalKind } from '@jini-ai/core/gated-mutations';
 import { canonicalArgumentDigest, type DigestCryptoPort } from '@jini-ai/core/records';
+import { afterContent, beforeContent, contentChange, sameTurnContent, type TurnBinaryContent } from './turn-content.js';
 
-/** A committed text change. Null is absence, distinct from an empty file. */
+/** A committed text change. Null is absence, distinct from an empty file, unless that endpoint carries
+ * binary content instead. */
 export interface TurnContentChange {
   readonly id: string;
   readonly before: string | null;
   readonly after: string | null;
+  readonly beforeBinary?: TurnBinaryContent;
+  readonly afterBinary?: TurnBinaryContent;
   readonly unverified?: true;
   readonly interleaved?: true;
 }
@@ -77,18 +81,19 @@ export class TurnDeleteUndoApprovalRequiredError extends Error {
 }
 
 function mergeChange(change: TurnContentChange, previous?: TurnContentChange): TurnContentChange {
-  if (!previous) return { ...change };
+  const endpoints = contentChange(change.id, beforeContent(previous ?? change), afterContent(change));
+  if (!previous) return { ...change, ...endpoints };
   // A gap between reported writes is another writer's content or missing evidence.
-  const interleaved = previous.interleaved || change.interleaved || previous.after !== change.before;
+  const interleaved = previous.interleaved || change.interleaved || !sameTurnContent(afterContent(previous), beforeContent(change));
   const unverified = previous.unverified || change.unverified;
-  return { id: change.id, before: previous.before, after: change.after,
+  return { ...endpoints,
     ...(interleaved ? { interleaved: true } : {}),
     ...(unverified ? { unverified: true } : {}),
   };
 }
 
 function keepsEvidence(change: TurnContentChange): boolean {
-  return change.before !== change.after || change.unverified === true || change.interleaved === true;
+  return !sameTurnContent(beforeContent(change), afterContent(change)) || change.unverified === true || change.interleaved === true;
 }
 
 /** Coalesce attributed writes in commit order. The host supplies ownership evidence, not a global tree diff. */
@@ -107,8 +112,11 @@ function inverseWrites(receipt: TurnChangeReceipt): readonly ContentWrite[] {
 }
 
 function divergentIds(receipt: TurnChangeReceipt, current: ReadonlyMap<string, string | null>): string[] {
-  return receipt.changes.filter(({ id, after, interleaved, unverified }) => current.get(id) !== after
-    || interleaved || unverified).map(({ id }) => id);
+  // This port can compare and apply only text. Refuse the whole batch if either endpoint is binary.
+  return receipt.changes.filter(({ id, after, beforeBinary, afterBinary, interleaved, unverified }) => {
+    const binary = beforeBinary !== undefined || afterBinary !== undefined;
+    return binary || current.get(id) !== after || interleaved || unverified;
+  }).map(({ id }) => id);
 }
 
 function verificationResult(conflicts: readonly string[], untrackedChanges?: true): TurnChangeUndoResult {

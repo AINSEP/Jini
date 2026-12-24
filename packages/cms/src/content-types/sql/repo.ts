@@ -50,6 +50,18 @@ export class SqlContentTypeRepo implements ContentTypeRepoPort, ContentTypeListP
     );
   }
 
+  async saveIfVersion(record: ContentTypeRecord, expectedVersion: number): Promise<boolean> {
+    const { id, ...updates } = this.rows.toRow(record);
+    const result = await this.kernel.run((db) =>
+      db.withTables<ContentTypeTableViews>()
+        .updateTable(this.tables.contentTypes)
+        .set(updates)
+        .where("id", "=", id)
+        .where("version", "=", expectedVersion)
+        .executeTakeFirstOrThrow());
+    return result.numUpdatedRows > 0n;
+  }
+
   async appendRevision(revision: ContentTypeRevisionInput): Promise<void> {
     await this.kernel.run((db) =>
       db.withTables<ContentTypeRevisionTableViews>().insertInto(this.tables.revisions).values(toRevisionRow(revision)).execute()

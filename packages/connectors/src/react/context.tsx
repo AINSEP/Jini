@@ -9,12 +9,15 @@
 
 import { createContext, useContext, type ReactNode } from 'react';
 import type { ConnectorCatalogPort, ConnectorInstaller, ConnectorsCopy } from '../ports/index.js';
+import type { ConnectorsKit } from './kit.js';
 
 /** Everything the React surface needs from the host. */
 export interface ConnectorUiPorts {
   readonly catalog: ConnectorCatalogPort;
   readonly installer: ConnectorInstaller;
   readonly copy: ConnectorsCopy;
+  /** Needed by `ConnectorsPage` unless it gets its own `kit` prop. */
+  readonly kit?: ConnectorsKit | undefined;
 }
 
 const ConnectorUiContext = createContext<ConnectorUiPorts | null>(null);

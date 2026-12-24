@@ -10,7 +10,9 @@ afterEach(cleanup);
 it('lets terminal failure and pending answers take precedence over model stop reasons', () => {
   const usage: ChatUsageSummary = { kind: 'usage', stopReason: 'end_turn' };
   expect(usageEndLabel({ usage })).toBe('Done');
-  expect(usageEndLabel({ usage: { ...usage, stopReason: 'max_tokens' } })).toBe('Interrupted');
+  for (const stopReason of ['output_limit', 'max_tokens', 'max_output_tokens', 'length']) {
+    expect(usageEndLabel({ usage: { ...usage, stopReason } })).toBe('Reply length limit reached');
+  }
   expect(usageEndLabel({ usage: { ...usage, stopReason: 'error' } })).toBe('Failed');
   expect(usageEndLabel({ usage: { ...usage, stopReason: 'error' }, awaitingAnswer: true })).toBe('Waiting for your answer');
   expect(usageEndLabel({ usage, awaitingAnswer: true, message: { id: 'm', role: 'assistant', content: '', runStatus: 'failed' } })).toBe('Failed');
@@ -115,12 +117,12 @@ it.each<{ name: string; usage: ChatUsageSummary; showTotal: boolean; text: strin
   const { result } = renderHook(() => useUsageSummary({ usage }, { showTotal }));
   expect(result.current.text).toBe(text);
   expect(result.current.title).toBe(usage.outputTokens === undefined ? undefined : '93 output tokens');
-  expect(result.current.ariaLabel).toBe(usage.outputTokens === undefined ? undefined : `Done · ${text} · 93 output tokens`);
+  expect(result.current.ariaLabel).toBe(usage.outputTokens === undefined ? undefined : text ? `Done · ${text} · 93 output tokens` : 'Done · 93 output tokens');
 });
 
-it('pairs a known reply cost with itself when no conversation total was supplied', () => {
+it('shows a known reply cost once when no conversation total was supplied', () => {
   const { result } = renderHook(() => useUsageSummary({
     usage: { kind: 'usage', durationMs: 65_000, costUsd: 0.35 },
   }));
-  expect(result.current).toEqual({ text: '1m 5s · $0.35 · total $0.35', title: undefined, ariaLabel: undefined });
+  expect(result.current).toEqual({ text: '1m 5s · $0.35', title: undefined, ariaLabel: undefined });
 });

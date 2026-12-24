@@ -16,6 +16,14 @@ const PRESETS: ProviderPreset[] = [
 ];
 
 describe('ExecutionTab host slots and mode guard', () => {
+  it('uses the host’s CLI wording in the mode selector and defaults to neutral wording', () => {
+    const props = { config: CONFIG, onConfigChange: () => {}, port: createFakeExecutionPort(), presets: PRESETS };
+    const { rerender } = render(<ExecutionTab {...props} />);
+    expect(screen.getByRole('tab', { name: /detected by the host/ })).toBeInTheDocument();
+    rerender(<ExecutionTab {...props} localCliScopeLabel="Runs a CLI detected on the server." />);
+    expect(screen.getByRole('tab', { name: /detected on the server/ })).toBeInTheDocument();
+  });
+
   it('forwards the formFooter slot to the BYOK card', () => {
     render(
       <ExecutionTab config={CONFIG} onConfigChange={() => {}} port={createFakeExecutionPort()} presets={PRESETS}

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, render, renderHook, screen } from '@testing-library/react';
+import { I18nProvider } from '../../../features/i18n/context.js';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -341,4 +342,13 @@ describe('Toast with hook override prop', () => {
     expect(toastDiv).toBeTruthy();
     expect(toastDiv.className).toContain('leaving');
   });
+});
+
+it('translates the toast dismiss label and visible button text', () => {
+  render(
+    <I18nProvider initialLocale="fr" dictionaries={{ fr: { Dismiss: 'Fermer' } }}>
+      <Toast message="Saved" code="Example" onDismiss={() => {}} />
+    </I18nProvider>,
+  );
+  expect(screen.getByRole('button', { name: 'Fermer' }).textContent).toBe('Fermer');
 });

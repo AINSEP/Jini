@@ -10,7 +10,7 @@ const request = (title: string, toolInput: unknown = { to: 'someone' }): AcpPerm
 });
 const handler = (approve: PersonalToolApprovalPort['approve']) => acpPersonalToolPermission({
   servers: [{ serverName: 'mail', toolPrefix: 'mail_' }], binding: { approval: { approve } },
-  turn: { conversationId: 'c', principalId: 'p', turnId: 't' },
+  turn: { chatId: 'c', principalId: 'p', turnId: 't' },
 });
 
 describe('acpPersonalToolPermission', () => {
@@ -18,6 +18,7 @@ describe('acpPersonalToolPermission', () => {
     const approve = vi.fn<PersonalToolApprovalPort['approve']>(async () => ({ approved: true }));
     await expect(handler(approve)(request('mail_send'))).resolves.toEqual({ outcome: 'selected', optionId: 'once' });
     expect(approve.mock.calls[0]?.[0]).toEqual({ serverName: 'mail', toolName: 'send', callId: 'call-1', input: { to: 'someone' } });
+    expect(approve.mock.calls[0]?.[1]).toMatchObject({ conversationId: 'c', principalId: 'p', turnId: 't' });
   });
 
   it('denies when the port fails or the arguments were never shown', async () => {

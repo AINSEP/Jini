@@ -38,9 +38,9 @@ async function bundledSource(version: string): Promise<string> {
   return root;
 }
 
-async function workspaceFixture() {
+async function workspaceFixture(filesystem = ports.filesystem) {
   const layout = createAgentPluginLayout({ root: await tempDir() });
-  const effective = { ...ports, layout, onEvent: () => undefined };
+  const effective = { ...ports, layout, filesystem, onEvent: () => undefined };
   const { seedBundledAgentPlugins } = createSeedBundledModule(effective);
   const { installAgentPlugin } = createInstallModule(effective);
   const digests = createBundledDigestsModule(effective);
@@ -86,8 +86,35 @@ async function workspaceFixture() {
     return digests.preferBundledAgentPluginDigests(installed, ledger).map(item => item.archiveDigest);
   }
 
-  return { seed, upload, operatorEdit, revisions, ledgerDigest, selected, packagesDir, pluginRoot: workspace.pluginRootDir({ pluginId: PLUGIN }) };
+  const seedAll = (sourceRoot: string) => seedBundledAgentPlugins({ layout, workspaceId: "ws", sourceRoot });
+  return { seed, seedAll, upload, operatorEdit, revisions, ledgerDigest, selected, packagesDir, pluginRoot: workspace.pluginRootDir({ pluginId: PLUGIN }) };
 }
+
+test('reads each existing identity once and checks identities published earlier in the pass', async () => {
+  const reads = new Map<string, number>();
+  const { readFile } = ports.filesystem;
+  const ws = await workspaceFixture({ ...ports.filesystem, readFile: (async (...args: Parameters<typeof readFile>) => {
+    const file = String(args[0]);
+    if (path.basename(file) === 'plugin.json') reads.set(file, (reads.get(file) ?? 0) + 1);
+    return readFile(...args);
+  }) as typeof readFile });
+  const first = await ws.upload('1.0.0', { prune: false });
+  const older = await ws.upload('0.9.0', { prune: false });
+  const source = await tempDir();
+  for (const name of ['bridge', 'remote', 'shared']) {
+    const root = path.join(source, name);
+    await fs.mkdir(root);
+    const id = name === 'remote' ? 'publisher/remote' : 'publisher/shared';
+    await fs.writeFile(path.join(root, 'plugin.json'), JSON.stringify({
+      $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json', name, version: '1.0.0',
+      extensions: { [ports.extensionNamespace]: { id } },
+    }));
+  }
+  reads.clear();
+  const { outcomes } = await ws.seedAll(source);
+  expect(outcomes.map(({ status }) => status)).toEqual(['seeded', 'seeded', 'failed']);
+  for (const digest of [first, older]) expect(reads.get(path.join(ws.packagesDir, digest, 'plugin.json'))).toBe(1);
+});
 
 describe('bundled reseeding preserves every same-name revision', () => {
   test('an edited ledger-recorded revision, an upload and an older bundled revision survive two reseeds', async () => {
@@ -153,11 +180,12 @@ describe('bundled reseeding preserves every same-name revision', () => {
     await fs.writeFile(journal, JSON.stringify({ schemaVersion: 1, state: 'pending', transactionId: 'tx-1', pluginId: PLUGIN,
       actor: 'operator', enabled: true, fromDigest: older, toDigest: tuned, settingsSnapshot: null, startedAt: '2026-01-01T00:00:00.000Z' }));
 
-    const current = await ws.seed(source, { pruneSupersededBundled: true });
-    expect(await ws.revisions()).toEqual([older, tuned, uploaded, current].sort());
+    // The install itself refuses until the update is recovered, and nothing is removed either.
+    await expect(ws.seed(source, { pruneSupersededBundled: true })).rejects.toThrow('seed failed');
+    expect(await ws.revisions()).toEqual([older, tuned, uploaded].sort());
 
     await fs.rm(journal);
-    await ws.seed(source, { pruneSupersededBundled: true });
+    const current = await ws.seed(source, { pruneSupersededBundled: true });
     expect(await ws.revisions()).toEqual([tuned, uploaded, current].sort());
   });
 

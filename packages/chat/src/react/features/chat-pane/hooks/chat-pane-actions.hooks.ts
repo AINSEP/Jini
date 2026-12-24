@@ -6,12 +6,14 @@ import type { UseConversationResult } from '../../../hooks/useConversation.js';
 import { findAwaitedTypedAnswerId, isChatPaneQueueableBlocker, type ChatPaneSendBlocker } from '../rules.js';
 import type { DeliverMidRunMessage, DeliverTypedAnswer } from '../types.js';
 import { createChatLocalId } from './chat-pane-local-id.js';
+import { beginQueueSend } from './queue-memory.js';
+import { hydratedQueueScope, removeStoredQueueIds, savedQueueId } from './queue-storage.js';
 import type { PanePrompt } from './chat-pane-prompt.hooks.js';
 import type { PaneEnvironment, QueuedChatInput } from './chat-pane-state.hooks.js';
 import { findMidRunTarget, type PaneTurns } from './chat-pane-turns.hooks.js';
 import type { UseChatPaneResult } from './useChatPane.hooks.js';
 
-type PaneActions = Pick<UseChatPaneResult, 'send' | 'retrySend' | 'sendAsNewMessage' | 'interruptSend' | 'cancelQueued' | 'cancelQueuedMessage' | 'reset'>;
+type PaneActions = Pick<UseChatPaneResult, 'send' | 'retrySend' | 'sendAsNewMessage' | 'interruptSend' | 'cancelQueued' | 'cancelQueuedMessage' | 'reset' | 'retryTurn' | 'continueQueue'>;
 
 export function usePaneActions({ environment, prompt, turns }: {
   environment: PaneEnvironment; prompt: PanePrompt; turns: PaneTurns;
@@ -22,9 +24,9 @@ export function usePaneActions({ environment, prompt, turns }: {
   const { retrySend, sendAsNewMessage, interruptSend } = useRetryAndNewMessage({ ...environment, send, queueActions, sendGuardedPrompt, sendOrdinaryTurn });
   const cancelQueued = useCancelQueued({ ...environment, queueActions, discardQueuedUploads });
   const cancelQueuedMessage = queueActions.remove;
-  useQueuedFlushEffect({ ...environment, cancelQueued, queueActions, sendGuardedPrompt, sendIntoRunningTurn });
+  const recovery = useQueuedFlushEffect({ ...environment, cancelQueued, queueActions, sendGuardedPrompt, sendIntoRunningTurn });
   const reset = usePaneReset({ ...environment, queueActions });
-  return { send, retrySend, sendAsNewMessage, interruptSend, cancelQueued, cancelQueuedMessage, reset };
+  return { send, retrySend, sendAsNewMessage, interruptSend, cancelQueued, cancelQueuedMessage, reset, ...recovery };
 }
 
 function usePaneSend({ options, state, controllers, composerState, queueActions, sendOrdinaryTurn, answerWaitingQuestion }: PaneEnvironment
@@ -40,9 +42,10 @@ function usePaneSend({ options, state, controllers, composerState, queueActions,
     setTypedAnswerNotice(null);
     guard.clearNotice();
     const origin = readComposerOrigin({ composer });
+    const provenance = composer.readDraftProvenance?.();
     // Until upload completes, an empty attachment list is not evidence of a text-only answer.
     if (uploadingWhileStreaming) {
-      await sendOrdinaryTurn(prompt, { origin });
+      await sendOrdinaryTurn(prompt, { origin, provenance });
       return;
     }
     const typedAnswer = unansweredTypedAnswerTarget({
@@ -53,10 +56,10 @@ function usePaneSend({ options, state, controllers, composerState, queueActions,
       answeredQuestionId: answeredQuestionIdRef.current,
     });
     if (typedAnswer !== null) {
-      await answerWaitingQuestion({ ...typedAnswer, text: prompt, origin });
+      await answerWaitingQuestion({ ...typedAnswer, text: prompt, origin, provenance });
       return;
     }
-    await sendOrdinaryTurn(prompt, { origin });
+    await sendOrdinaryTurn(prompt, { origin, provenance });
   }, [
     answerWaitingQuestion,
     composer,
@@ -76,6 +79,7 @@ function useRetryAndNewMessage({ state, controllers, composerState, send, queueA
   const { latestComposerRef, sendBlocker } = composerState;
   const { refusedSendRef, startingPromptRef, deliveringTypedAnswerRef, submittedComposerRef, setTypedAnswerNotice, guard } = state;
   const retrySend = useCallback(async () => {
+    if (queueActions.isBatchPaused()) return;
     const refused = refusedSendRef.current;
     if (refused === null || latestComposerRef.current.draft === refused.draft) {
       await send();
@@ -84,7 +88,7 @@ function useRetryAndNewMessage({ state, controllers, composerState, send, queueA
     if (queueActions.isReserved() || sendBlocker !== null || startingPromptRef.current) return;
     const origin = joinMessageOrigins({ origins: [refused.origin,
       ...(latestComposerRef.current.draft ? [readComposerOrigin({ composer: latestComposerRef.current.composer })] : [])] });
-    await sendGuardedPrompt({ redaction: refused.redaction, origin, attachments: refused.attachments, composerDraft: refused.draft, folders: refused.folders });
+    await sendGuardedPrompt({ redaction: refused.redaction, origin, provenance: refused.provenance, attachments: refused.attachments, composerDraft: refused.draft, folders: refused.folders });
   }, [send, sendBlocker, sendGuardedPrompt, queueActions]);
 
   const sendAsNewMessage = useCallback(async () => {
@@ -92,7 +96,7 @@ function useRetryAndNewMessage({ state, controllers, composerState, send, queueA
     if (queueActions.isReserved() || !prompt || composerDeliveryBlocked({ delivering: deliveringTypedAnswerRef.current, starting: startingPromptRef.current, composer, submitted: submittedComposerRef.current })) return;
     setTypedAnswerNotice(null);
     guard.clearNotice();
-    await sendOrdinaryTurn(prompt, { origin: readComposerOrigin({ composer }) });
+    await sendOrdinaryTurn(prompt, { origin: readComposerOrigin({ composer }), provenance: composer.readDraftProvenance?.() });
   }, [composer, guard.clearNotice, sendOrdinaryTurn, queueActions]);
 
   // A send shortcut must honor the same mid-run delivery contract as the Send button.
@@ -114,26 +118,52 @@ function useCancelQueued({ state, queueActions, discardQueuedUploads }: PaneEnvi
 }
 
 function useQueuedFlushEffect({ options, state, controllers, composerState, queue, cancelQueued, queueActions, sendGuardedPrompt, sendIntoRunningTurn }: PaneEnvironment
-  & Pick<PanePrompt, 'queueActions' | 'sendGuardedPrompt'> & Pick<PaneTurns, 'sendIntoRunningTurn'> & Pick<UseChatPaneResult, 'cancelQueued'>, _optional = {}): void {
-  const { queuedTurn, queuedInputs } = queue;
-  const { queuedForLiveDeliveryRef, queuedConversationIdRef, startingPromptRef, activeUploadCount, attachmentError, setQueuedInputs } = state;
+  & Pick<PanePrompt, 'queueActions' | 'sendGuardedPrompt'> & Pick<PaneTurns, 'sendIntoRunningTurn'> & Pick<UseChatPaneResult, 'cancelQueued'>, _optional = {}) {
+  const { queuedTurn, automaticInputs: queuedInputs } = queue;
+  const { queuedForLiveDeliveryRef, queuedConversationIdRef, startingPromptRef, activeUploadCount, attachmentError } = state;
   const { conversation } = controllers;
   const { sendBlocker } = composerState;
+  const last = conversation.messages.findLast(message => message.role === 'assistant' && message.runStatus);
+  const interrupted = interruptedReply(last);
+  const held = interrupted && !releasedByStop(last, queue.queuedInputs);
   // Upload-waiting sends can steer once the image arrives. Other queued turns wait for a fully
-  // clear blocker. Clear the slot before awaiting so re-renders cannot send it twice.
+  // clear blocker. The click and the completion effect share the same synchronous reservation, taken
+  // before awaiting so re-renders cannot send it twice. Only the completion effect may steer, and
+  // neither path can take a restored message.
+  const drain = (target: ReturnType<typeof queuedMidRunTarget>, recovery = false) => {
+    if (options.disabled || queuedTurn === null || startingPromptRef.current || queuedConversationIdRef.current !== options.conversationId) return;
+    const release = queueActions.beginFlush({ recover: recovery, ids: new Set(queuedInputs.map(input => input.id)) });
+    if (release === null) return;
+    queuedForLiveDeliveryRef.current = false;
+    const settled = dispatchQueuedBatch({
+      options, state, target, turn: queuedTurn, inputs: queuedInputs, sendGuardedPrompt, sendIntoRunningTurn,
+      continueAfterAssistantId: recovery && interrupted ? last.id : undefined,
+      restoreToDraft: !recovery && !options.queueStorage,
+    });
+    // Both an automatic refusal and a refused Continue leave the batch held.
+    void settled.then(() => release(), (error: unknown) => release({ error, pause: true }));
+  };
+  const blocked = uploadsBlockFlush({ activeUploadCount, attachmentError });
   useEffect(() => {
+    if (state.queuedStorageRef.current !== options.queueStorage) {
+      cancelQueued();
+      state.queuedStorageRef.current = options.queueStorage;
+      state.typedAnswerGenerationRef.current += 1;
+      return;
+    }
+    if (queuedConversationIdRef.current !== options.conversationId && queue.queuedInputs.length) {
+      // The conversation changed while this prompt waited behind a streaming run — sending it now
+      // would post it into a conversation the user never saw it queued against. Drop it instead
+      // (same as `cancelQueued`) rather than misrouting it. A stored queue keeps its saved copy,
+      // and an unstored one was parked in the queue memory before this ran.
+      cancelQueued();
+      return;
+    }
     if (queuedTurn === null) {
       queuedForLiveDeliveryRef.current = false;
       return;
     }
-    if (queuedConversationIdRef.current !== options.conversationId) {
-      // The conversation changed while this prompt waited behind a streaming run — sending it now
-      // would post it into a conversation the user never saw it queued against. Drop it instead
-      // (same as `cancelQueued`) rather than misrouting it.
-      cancelQueued();
-      return;
-    }
-    if (queueActions.isReserved() || startingPromptRef.current || uploadsBlockFlush({ activeUploadCount, attachmentError })) return;
+    if (blocked || held) return;
     const target = queuedMidRunTarget({
       liveDelivery: queuedForLiveDeliveryRef.current,
       queuedInputs,
@@ -141,20 +171,94 @@ function useQueuedFlushEffect({ options, state, controllers, composerState, queu
       blocker: sendBlocker,
       messages: conversation.messages,
     });
-    if (target === null && waitingToFlush({ blocker: sendBlocker, queuedInputs, conversation })) return;
-    const releaseFlush = queueActions.beginFlush();
-    if (releaseFlush === null) return;
-    queuedForLiveDeliveryRef.current = false;
-    const inputs = queuedInputs;
-    const attachments = inputs.flatMap(input => input.attachments);
-    setQueuedInputs([]);
-    if (target !== null) {
-      void sendIntoRunningTurn({ ...target, turn: queuedTurn, inputs, attachments }).finally(releaseFlush);
-      return;
+    // The conversation copies run events onto its messages one effect after streaming stops, so a
+    // consumed receipt can still be missing from the transcript when the send blocker clears. A
+    // live-accepted copy therefore waits until the run's own message reaches a terminal status, and
+    // so does plain text, or a failed turn can look successful.
+    if (target === null && waitingForOutcome(last, sendBlocker)) return;
+    drain(target);
+  });
+  return queueRecoveryActions({ options, blocked, sendBlocker, queueActions, queuedTurn, last, drain, conversation, state });
+}
+
+function interruptedReply(message: ChatMessage | undefined): message is ChatMessage {
+  return message?.runStatus === 'failed' || message?.runStatus === 'canceled';
+}
+
+// A message submitted after the host asked to stop this reply was not waiting on its outcome. One
+// older row holds the whole queue, so nothing overtakes it.
+function releasedByStop(reply: ChatMessage, inputs: readonly QueuedChatInput[]) {
+  return reply.runStatus === 'canceled' && inputs.every(input => input.afterStopOf === reply.id);
+}
+
+function queueRecoveryActions({ options, blocked, sendBlocker, queueActions, queuedTurn, last, drain, conversation, state }:
+  Pick<PaneEnvironment, 'options' | 'state'> & Pick<PanePrompt, 'queueActions'> & {
+    blocked: boolean;
+    sendBlocker: ChatPaneSendBlocker | null;
+    queuedTurn: PaneEnvironment['queue']['queuedTurn'];
+    last: ChatMessage | undefined;
+    drain: (target: null, recovery: true) => void;
+    conversation: UseConversationResult;
+  }) {
+  if (options.disabled || blocked || sendBlocker !== null || queueActions.isReserved()) return {};
+  const interrupted = interruptedReply(last);
+  return {
+    ...(queuedTurn && (interrupted || queueActions.error) ? { continueQueue: () => drain(null, true) } : {}),
+    ...(interrupted ? retryAction({ conversation, queueActions, id: last.id, state }) : {}),
+  };
+}
+
+function dispatchQueuedBatch({ options, state, target, turn, inputs, sendGuardedPrompt, sendIntoRunningTurn,
+  continueAfterAssistantId, restoreToDraft }: Pick<PaneEnvironment, 'options' | 'state'>
+  & Pick<PanePrompt, 'sendGuardedPrompt'> & Pick<PaneTurns, 'sendIntoRunningTurn'> & {
+    target: ReturnType<typeof queuedMidRunTarget>;
+    turn: NonNullable<PaneEnvironment['queue']['queuedTurn']>;
+    inputs: QueuedChatInput[];
+    continueAfterAssistantId: string | undefined;
+    restoreToDraft: boolean;
+  }) {
+  const ids = new Set(inputs.map(input => input.id));
+  const attachments = inputs.flatMap(input => input.attachments);
+  const removeFromPane = () => {
+    if (state.queuedConversationIdRef.current === options.conversationId && state.queuedStorageRef.current === options.queueStorage) {
+      state.setQueuedInputs(current => current.filter(input => !ids.has(input.id)));
     }
-    void sendGuardedPrompt({ redaction: queuedTurn, inputs, attachments }).finally(releaseFlush);
-  }, [activeUploadCount, attachmentError, cancelQueued, queuedInputs, conversation.messages,
-    options.conversationId, options.deliverMidRunMessage, queuedTurn, sendBlocker, sendGuardedPrompt, sendIntoRunningTurn, queueActions]);
+  };
+  const saved = hydratedQueueScope(state, options);
+  const settle = beginQueueSend({ memory: options.queueMemory, conversationId: options.conversationId, ids });
+  const retireFromStorage = () => {
+    settle({ accepted: true });
+    if (saved) removeStoredQueueIds(saved.storage, saved.id, new Set(inputs.map(savedQueueId)));
+  };
+  const sent = target !== null
+    ? sendIntoRunningTurn({ ...target, turn, inputs, attachments, retireFromStorage,
+      ...(restoreToDraft ? { restoreToDraft: removeFromPane } : {}) })
+    : sendGuardedPrompt({ redaction: turn, inputs, attachments,
+      ...(continueAfterAssistantId === undefined ? {} : { continueAfterAssistantId }),
+      ...(restoreToDraft ? { onTransportRefused: removeFromPane } : {}),
+      onTransportAccepted: () => { retireFromStorage(); removeFromPane(); },
+    });
+  return sent.finally(() => settle({ accepted: false }));
+}
+
+function waitingForOutcome(last: ChatMessage | undefined, blocker: ChatPaneSendBlocker | null) {
+  return blocker !== null || last?.runStatus === 'running' || last?.runStatus === 'queued';
+}
+
+// Retry replaces the transcript tail. Never offer it on an older failure with newer replies.
+function retryAction({ conversation, queueActions, id, state }: {
+  conversation: UseConversationResult; queueActions: PanePrompt['queueActions']; id: string; state: PaneEnvironment['state'];
+}) {
+  const { messages } = conversation;
+  if (messages.at(-1)?.id !== id || messages.at(-2)?.role !== 'user') return {};
+  return { retryTurn: () => {
+    if (state.startingPromptRef.current || state.deliveringTypedAnswerRef.current) return;
+    const release = queueActions.beginFlush({ recover: true });
+    if (!release) return;
+    // Pending live input belongs to the interrupted run. A retry runs that turn on its own.
+    state.queuedForLiveDeliveryRef.current = false;
+    void conversation.retry(id).then(() => release(), (error: unknown) => release({ error }));
+  } };
 }
 
 function usePaneReset({ options, state, controllers, queueActions }: PaneEnvironment & Pick<PanePrompt, 'queueActions'>, _optional = {}): UseChatPaneResult['reset'] {
@@ -167,7 +271,7 @@ function usePaneReset({ options, state, controllers, queueActions }: PaneEnviron
     submittedComposerRef.current = null;
     attachmentGenerationRef.current += 1;
     attachmentBatchIdRef.current = createChatLocalId({});
-    for (const controller of activeUploadsRef.current) controller.abort();
+    for (const controller of activeUploadsRef.current.keys()) controller.abort();
     activeUploadsRef.current.clear();
     setActiveUploadCount(0);
     conversation.cancel();
@@ -191,15 +295,6 @@ function usePaneReset({ options, state, controllers, queueActions }: PaneEnviron
 /** A host-made controller that records no origin cannot vouch for its draft. */
 function readComposerOrigin({ composer }: { composer: UseComposerResult }, _options = {}): ChatMessageOrigin {
   return composer.readDraftOrigin?.() ?? 'programmatic';
-}
-
-/** The conversation copies run events onto its messages one effect after streaming stops, so a
- * consumed receipt can still be missing from the transcript when the send blocker clears. A
- * live-accepted copy therefore waits until the run's own message reaches a terminal status. */
-function awaitingRunReceipts({ inputs, messages }: { inputs: QueuedChatInput[]; messages: readonly ChatMessage[] }): boolean {
-  if (!inputs.some(input => input.liveMessageId !== undefined)) return false;
-  const status = messages.at(-1)?.runStatus;
-  return status === 'queued' || status === 'running';
 }
 
 /** History hydration can replace a controller without an edit. Compare the accepted empty draft
@@ -247,12 +342,6 @@ export function queuedActionsDisabled({ sendBlocker, activeUploadCount, attachme
 
 function uploadsBlockFlush({ activeUploadCount, attachmentError }: { activeUploadCount: number; attachmentError: Error | null }, _optional = {}): boolean {
   return activeUploadCount > 0 || attachmentError !== null;
-}
-
-function waitingToFlush({ blocker, queuedInputs, conversation }: {
-  blocker: ChatPaneSendBlocker | null; queuedInputs: QueuedChatInput[]; conversation: UseConversationResult;
-}, _optional = {}): boolean {
-  return blocker !== null || awaitingRunReceipts({ inputs: queuedInputs, messages: conversation.messages });
 }
 
 function unansweredTypedAnswerTarget(

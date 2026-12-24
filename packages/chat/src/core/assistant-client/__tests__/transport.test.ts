@@ -91,6 +91,8 @@ const pluginEvent = (conversationId: string, excluded: string[] = []): AgentEven
 });
 const erroringBody = (reason: unknown) => new ReadableStream<Uint8Array>({ start(controller) { controller.error(reason); } });
 
+const STOPPED_REPLY = '[This reply was stopped before it finished. Do not continue it or answer that request unless asked.]';
+
 describe('historyForTranscript', () => {
   it('drops an assistant turn whose run did not succeed', () => {
     expect(harness().client.historyForTranscript({ history: [user('q'), assistant('partial', { runStatus: 'failed' })] }, {})).toEqual([user('q')]);
@@ -98,6 +100,38 @@ describe('historyForTranscript', () => {
 
   it('keeps a legacy assistant turn that carries no run status', () => {
     expect(harness().client.historyForTranscript({ history: [user('q'), assistant('legacy')] }, {})).toEqual([user('q'), assistant('legacy')]);
+  });
+
+  it('keeps a stopped turn as a note, so its request is not left open', () => {
+    const history = harness().client.historyForTranscript({ history: [user('q'), assistant('partial', { runStatus: 'canceled' })] }, {});
+    expect(history[1]).toEqual({ id: 'a-partial', role: 'assistant', runStatus: 'canceled', content: `${STOPPED_REPLY}\npartial` });
+  });
+});
+
+describe('undeliveredUserPrompt after a stopped reply', () => {
+  const STOPPED = '[The reply to the message(s) directly below was stopped before it finished. They are context only: do not answer or continue them unless the newest message asks for it.]';
+  const NEWEST = '[Newest message from the user. Answer this one.]';
+  const prompt = (history: ChatMessage[]) => harness().client.undeliveredUserPrompt({ history }, {});
+  const stopped = (content: string) => assistant(content, { runStatus: 'canceled' });
+
+  it.each(['something else', 'continue'])('carries the stopped turn as context before "%s"', (next) => {
+    expect(prompt([user('long job'), stopped('halfway'), user(next)]))
+      .toBe([STOPPED, 'long job', '[Partial reply the user saw]\nhalfway', NEWEST, next].join('\n\n'));
+  });
+
+  it('sends the same text again plainly', () => {
+    expect(prompt([user('long job'), stopped('halfway'), user('long job')])).toBe('long job');
+  });
+
+  it('puts two stopped turns under one note', () => {
+    expect(prompt([user('one'), stopped(''), user('two'), stopped(''), user('three')]))
+      .toBe([STOPPED, 'one', 'two', NEWEST, 'three'].join('\n\n'));
+  });
+
+  it('gives failed and stopped turns their own notes, in order', () => {
+    const result = prompt([user('lost'), assistant('x', { runStatus: 'failed' }), user('halted'), stopped(''), user('next')]);
+    expect(result.indexOf('never reached you')).toBeLessThan(result.indexOf('lost'));
+    expect(result).toContain(['lost', STOPPED, 'halted', NEWEST, 'next'].join('\n\n'));
   });
 });
 
@@ -176,7 +210,7 @@ describe('buildLocalCliContextRef', () => {
   it('labels an unanswered assistant turn with no output and no events as producing no reply', () => {
     const { internal } = harness();
     const ref = createAssistantTransportClient({ ports: internal.ports }).buildLocalCliContextRef({ input: input([user('q'), assistant('', { agentId: 'codex', runStatus: 'canceled' }), user('again')]), prompt: 'again' }, {});
-    expect(ref['coldStartContext']).toContain('[codex run canceled; not a completed answer]\nNo assistant reply was produced.');
+    expect(ref['coldStartContext']).toContain('[codex run canceled; not a completed answer. It was stopped before it finished: do not continue it or answer that request unless asked]\nNo assistant reply was produced.');
   });
 
   it('labels an unanswered assistant turn with no agent identity as the Assistant', () => {
@@ -218,23 +252,24 @@ describe('handleByokFrame', () => {
     expect(r.events).toEqual([]);
   });
 
-  it('reports an error frame with its message and settles only at the end', () => {
-    const { internal } = harness();
-    const { r, ctx, finish } = frameCtx();
-    const onTurnState = vi.fn();
-    const client = createAssistantTransportClient({ ports: internal.ports });
-    const delivery = { ...ctx, handlers: { ...ctx.handlers, onTurnState } };
-    client.handleByokFrame({ frame: { event: 'error', data: JSON.stringify({ message: 'quota' }) }, ctx: delivery }, {});
-    expect(r.errors.map((error) => error.message)).toEqual(['quota']);
-    expect(r.events).toEqual([{ kind: 'status', code: 'BYOK_FAILED', label: 'quota',
-      failure: expect.objectContaining({ code: 'BYOK_FAILED', vendorMessage: 'quota' }) }]);
-    expect(onTurnState).not.toHaveBeenCalled();
-    expect(finish).not.toHaveBeenCalled();
-    client.handleByokFrame({ frame: { event: 'agent', data: JSON.stringify({ type: 'text_delta', delta: 'hi' }) }, ctx: delivery }, {});
-    expect(r.events.at(-1)).toEqual({ kind: 'text', text: 'hi' });
-    client.handleByokFrame({ frame: { event: 'end', data: JSON.stringify({ status: 'failed' }) }, ctx: delivery }, {});
-    expect(onTurnState).toHaveBeenCalledExactlyOnceWith('failed');
-    expect(finish).toHaveBeenCalledOnce();
+  it.each([{ status: 'failed' }, { reason: 'output_limit' }, { reason: 'unknown' }])(
+    'reports an error frame with its message and settles as failed at end %j', (end) => {
+      const { internal } = harness();
+      const { r, ctx, finish } = frameCtx();
+      const onTurnState = vi.fn();
+      const client = createAssistantTransportClient({ ports: internal.ports });
+      const delivery = { ...ctx, handlers: { ...ctx.handlers, onTurnState } };
+      client.handleByokFrame({ frame: { event: 'error', data: JSON.stringify({ message: 'quota' }) }, ctx: delivery }, {});
+      expect(r.errors.map((error) => error.message)).toEqual(['quota']);
+      expect(r.events).toEqual([{ kind: 'status', code: 'BYOK_FAILED', label: 'quota',
+        failure: expect.objectContaining({ code: 'BYOK_FAILED', vendorMessage: 'quota' }) }]);
+      expect(onTurnState).not.toHaveBeenCalled();
+      expect(finish).not.toHaveBeenCalled();
+      client.handleByokFrame({ frame: { event: 'agent', data: JSON.stringify({ type: 'text_delta', delta: 'hi' }) }, ctx: delivery }, {});
+      expect(r.events.at(-1)).toEqual({ kind: 'text', text: 'hi' });
+      client.handleByokFrame({ frame: { event: 'end', data: JSON.stringify(end) }, ctx: delivery }, {});
+      expect(onTurnState).toHaveBeenCalledExactlyOnceWith('failed');
+      expect(finish).toHaveBeenCalledOnce();
   });
 
   it('reports an error frame with no message as a generic BYOK failure', () => {
@@ -334,6 +369,20 @@ describe('startRun guard and identity', () => {
     const ensure = vi.fn(async () => 'adopted');
     await h.transport({ ensureConversationId: ensure }).startRun(input([user('q')], { context: { conversationId: 'given' } }), recorder().handlers);
     expect([ensure.mock.calls.length, h.accepted[0]?.conversationId]).toEqual([0, 'given']);
+  });
+
+  it('keeps the conversation the turn was composed in without asking for one', async () => {
+    const h = harness();
+    const ensure = vi.fn(async () => 'adopted');
+    await h.transport({ ensureConversationId: ensure }).startRun({ ...input([user('q')]), conversationId: 'composed' }, recorder().handlers);
+    expect([ensure.mock.calls.length, h.accepted[0]?.conversationId]).toEqual([0, 'composed']);
+  });
+
+  it('dispatches nothing when the turn and its context name different conversations', async () => {
+    const h = harness();
+    await expect(h.transport().startRun({ ...input([user('q')], { context: { conversationId: 'b' } }), conversationId: 'a' }, recorder().handlers))
+      .rejects.toThrow('conversation "a" but its run context names conversation "b"');
+    expect(h.accepted).toEqual([]);
   });
 
   it('sends the turn without a conversation when adoption resolves null', async () => {

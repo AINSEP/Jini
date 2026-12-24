@@ -2,12 +2,13 @@
  * @file `ConnectorInstaller` over a `ConnectorStore`, by default the existing
  * `@jini-ai/mcp` hosted federation store.
  *
- * This is an adapter, not a second connection system: a connect is one store
- * write, a list reads the store, a disconnect removes the row and asks the
- * sign-in service to forget it. OAuth is not re-implemented either: when a
- * server needs it, the row is saved and the host's
- * `ExternalMcpOAuthService.beginConnect` starts the real sign-in, whose URL is
- * what the caller gets back.
+ * This is an adapter, not a second connection system: in the default store a connect is one
+ * `saveExternalMcpServer` write (the same validated row the admin form writes),
+ * a list is `ExternalMcpServerRepoPort.listByWorkspaceId`, a disconnect is the
+ * store's `deleteExternalMcpServer` plus the sign-in service's own
+ * `disconnect`. OAuth is not re-implemented either: when a server needs it, the
+ * row is saved and the host's `ExternalMcpOAuthService.beginConnect` starts the
+ * real sign-in, whose URL is what the caller gets back.
  */
 
 import type { OAuthHttpPorts } from '@jini-ai/core/contracts/oauth';
@@ -18,7 +19,7 @@ import { connectorListingFromUrl } from '../core/listing-from-url.js';
 import { connectorServerId } from '../core/server-id.js';
 import { normalizeConnectorEndpoint } from '../core/url.js';
 import type { ConnectResult, ConnectorInstaller, ConnectorListing, InstalledConnector } from '../ports/index.js';
-import { probeConnectorAuth } from './auth-probe.js';
+import { probeConnectorAuth, type DiscoverResourceMetadata } from './auth-probe.js';
 import { createConnectionChecks, type CheckConnectorConnection } from './connection-check.js';
 import { createHostedConnectorStore } from './store.js';
 import type { ConnectorStore, ConnectorStoreCreate, ConnectorStoreRow, HostedConnectorStoreDeps, LocalConnectorLaunch } from './store.js';
@@ -32,7 +33,9 @@ interface McpFederationInstallerOptions {
    * Outbound HTTP and URL policy, the same pair the sign-in service uses. A server that does not
    * state its sign-in is asked through these before anything is saved.
    */
-  readonly http: OAuthHttpPorts;
+  readonly http?: OAuthHttpPorts | undefined;
+  /** Bind `discoverProtectedResourceMetadata` from `@jini-ai/oauth`; that same question may need it. */
+  readonly discoverResourceMetadata?: DiscoverResourceMetadata | undefined;
   /** The host's LAN policy for plain-http addresses. Defaults to `ports.allowLanHttp`. */
   readonly allowLanHttp?: HostedMcpStorePorts['allowLanHttp'];
   /** The host's sign-in service, when OAuth connectors are offered. */
@@ -156,12 +159,157 @@ function assertAuthMode(existing: ConnectorStoreRow, { serverId, listing }: Inst
   });
 }
 
+/** What every step of an install shares. */
+interface InstallerContext {
+  readonly deps: McpFederationInstallerDeps;
+  readonly store: ConnectorStore;
+  readonly allowLanHttp: HostedMcpStorePorts['allowLanHttp'];
+  readonly checks: ReturnType<typeof createConnectionChecks>;
+}
+
+async function beginOAuth({ deps }: InstallerContext, { serverId }: { serverId: string }): Promise<ConnectResult> {
+  if (deps.oauth === undefined) return { status: 'needs_auth', serverId };
+  const redirectUri = await deps.redirectUri?.({ serverId });
+  const start = await deps.oauth
+    .beginConnect({ serverId, delivery: 'hosted', ...(redirectUri === undefined ? {} : { redirectUri }) })
+    .catch((error: unknown) => {
+      throw signInError(error);
+    });
+  return { status: 'needs_auth', serverId, authUrl: authUrlOf({ start }) };
+}
+
+async function probe({ deps, allowLanHttp }: InstallerContext, url: string): Promise<'oauth' | 'none'> {
+  const approvedPlainHttp = new URL(url).protocol === 'http:' && allowLanHttp?.({ url }) === true;
+  const { http, discoverResourceMetadata } = deps;
+  if (!http || !discoverResourceMetadata) {
+    throw new ConnectorError({
+      code: 'CONNECTOR_PROBE_UNCONFIGURED',
+      message: 'This host has not configured remote connector discovery.',
+    });
+  }
+  return probeConnectorAuth({ url, http, discoverResourceMetadata, approvedPlainHttp }).catch((error: unknown) => {
+    throw signInError(error);
+  });
+}
+
+// A stated mode is used as given. An unstated one comes from a saved sign-in, else from the server.
+async function resolveAuth(
+  context: InstallerContext, listing: ConnectorListing, existing: ConnectorStoreRow | null,
+): Promise<ConnectorStoreCreate['listing']> {
+  const { auth } = listing;
+  if (auth !== 'unknown') return { ...listing, auth };
+  if (existing !== null && existing.auth !== 'none') return { ...listing, auth: existing.auth };
+  if (listing.transport === 'local' || listing.remoteUrl === undefined) return { ...listing, auth: 'none' };
+  return { ...listing, auth: await probe(context, listing.remoteUrl) };
+}
+
+async function resumeSignIn(
+  context: InstallerContext, existing: ConnectorStoreRow, { serverId, auth }: { serverId: string; auth: ConnectorListing['auth'] },
+): Promise<ConnectResult> {
+  const { deps, checks } = context;
+  if (!existing.enabled) return { status: 'disabled', serverId };
+  const rejected = checks.rejected(serverId);
+  // The server refused the stored grant, so drop it: the row reads as signed out until the new sign-in lands.
+  if (rejected && auth === 'oauth' && deps.oauth !== undefined) {
+    await deps.oauth.disconnect({ serverId });
+    checks.forget(serverId);
+    return beginOAuth(context, { serverId });
+  }
+  const status = rejected ? 'needs_auth' : connectionStatus(existing);
+  if (status === 'needs_auth' && auth === 'oauth') return beginOAuth(context, { serverId });
+  return { status, serverId };
+}
+
+async function resume(context: InstallerContext, existing: ConnectorStoreRow, target: InstallTarget): Promise<ConnectResult> {
+  // Refuse another endpoint before asking any server about it.
+  assertSameTarget(existing, target);
+  const { serverId } = target;
+  // A pasted address for a disabled row should offer enablement before it tries discovery.
+  if (!existing.enabled && target.listing.auth === 'unknown') return { status: 'disabled', serverId };
+  const listing = await resolveAuth(context, target.listing, existing);
+  if (isUpgradable(existing, listing)) {
+    await context.store.useOAuth(serverId);
+    return existing.enabled ? beginOAuth(context, { serverId }) : { status: 'disabled', serverId };
+  }
+  assertAuthMode(existing, { ...target, listing });
+  return resumeSignIn(context, existing, { serverId, auth: listing.auth });
+}
+
+async function save(context: InstallerContext, target: InstallTarget): Promise<ConnectResult> {
+  const { deps, store } = context;
+  const { serverId, launch } = target;
+  const listing = await resolveAuth(context, target.listing, null);
+  const headerToken = listing.auth === 'headers' ? deps.headerToken?.({ listing }) : undefined;
+  // The hosted store refuses a remote static credential without a token, so
+  // do not write a half-configured row: report the missing credential instead.
+  if (listing.auth === 'headers' && headerToken === undefined) return { status: 'needs_auth', serverId };
+  const created = await store.create({ listing, serverId, launch, headerToken, allowedToolNames: deps.allowedToolNames ?? [] });
+  if (!created) {
+    const existing = await store.find(serverId);
+    if (existing !== null) return resume(context, existing, { ...target, listing });
+    throw new ConnectorError({ code: 'CONNECTOR_ID_CONFLICT', message: `connector '${serverId}' was taken and removed while saving; try again` });
+  }
+  if (listing.auth === 'oauth') return beginOAuth(context, { serverId });
+  return { status: 'connected', serverId };
+}
+
+function resolveLaunch({ deps }: InstallerContext, listing: ConnectorListing): LocalConnectorLaunch | undefined {
+  if (listing.transport === 'remote') return undefined;
+  if (deps.allowLocal !== true) throw localNotAllowed({ listing });
+  const launch = deps.localLaunch?.({ listing });
+  if (launch === undefined) throw missingLaunch({ listing });
+  // Use the same host-approved argv for both the write and any conflict check.
+  return { command: launch.command.trim(), args: [...(launch.args ?? [])] };
+}
+
+// Typed addresses only: the host may refuse one, or admit plain http through its LAN policy.
+async function listingForAddress({ deps, allowLanHttp }: InstallerContext, url: string): Promise<ConnectorListing> {
+  const refusal = await deps.checkUrl?.({ url });
+  if (refusal !== undefined) throw new ConnectorError({ code: 'CONNECTOR_URL_REFUSED', message: refusal });
+  const address = url.trim();
+  const allowPlainHttp = URL.canParse(address) && allowLanHttp?.({ url: new URL(address).href }) === true;
+  return connectorListingFromUrl({ url }, { allowPlainHttp });
+}
+
+// The same endpoint may already be saved under another listing's id; reconnect that row.
+async function findSaved({ store }: InstallerContext, { serverId, listing, launch }: InstallTarget): Promise<ConnectorStoreRow | null> {
+  const own = await store.find(serverId);
+  if (own !== null || listing.transport !== 'remote') return own;
+  return (await store.list()).find((existing) => matchesConnectorTarget({ existing, listing, launch })) ?? null;
+}
+
+async function connect(context: InstallerContext, request: { listing: ConnectorListing } | { url: string }): Promise<ConnectResult> {
+  const listing = 'listing' in request ? normalizeConnectorEndpoint(request.listing) : await listingForAddress(context, request.url);
+  const launch = resolveLaunch(context, listing);
+  // Only remote transports have HTTP header requirements.
+  if (listing.transport === 'remote') assertSupportedHeaders(listing);
+  const serverId = connectorServerId({
+    listingId: listing.id,
+    ...(listing.source === 'url' && listing.remoteUrl !== undefined ? { endpoint: listing.remoteUrl } : {}),
+  });
+  const target = { listing, serverId, launch };
+  const existing = await findSaved(context, target);
+  if (existing !== null) return resume(context, existing, { ...target, serverId: existing.serverId });
+  return save(context, target);
+}
+
+async function requireInstalled({ store }: InstallerContext, id: string): Promise<ConnectorStoreRow> {
+  const existing = await store.find(id);
+  if (existing === null) throw notInstalled({ id });
+  return existing;
+}
+
+async function check(context: InstallerContext, { id, checkConnection }: { id: string; checkConnection: CheckConnectorConnection }): Promise<void> {
+  await requireInstalled(context, id);
+  await context.checks.run(id, checkConnection);
+}
+
 /**
  * Creates the installer.
  *
- * @param deps - Host-bound ports plus either a `store` or the workspace and principal
- *   the default store writes under. Its `repo` must be the instance the sign-in service gets.
- * @returns A `ConnectorInstaller` that opens no tool connection of its own: MCP's
+ * @param deps - Host-bound ports plus the workspace and principal the writes
+ *   happen under, or a `store`. `repo` must be the instance the sign-in service also gets.
+ * @returns A `ConnectorInstaller` that never opens its own connection to call tools: MCP's
  *   federation does that from the saved row.
  * @complexity O(1) per call plus the store's own work.
  */
@@ -169,125 +317,17 @@ export function createMcpFederationInstaller(deps: McpFederationInstallerDeps): 
   const store = deps.store ?? createHostedConnectorStore(deps);
   const allowLanHttp = deps.allowLanHttp ?? (deps.store === undefined ? deps.ports.allowLanHttp : undefined);
   const checks = createConnectionChecks();
-
-  async function beginOAuth({ serverId }: { serverId: string }): Promise<ConnectResult> {
-    if (deps.oauth === undefined) return { status: 'needs_auth', serverId };
-    const redirectUri = await deps.redirectUri?.({ serverId });
-    const start = await deps.oauth
-      .beginConnect({ serverId, delivery: 'hosted', ...(redirectUri === undefined ? {} : { redirectUri }) })
-      .catch((error: unknown) => {
-        throw signInError(error);
-      });
-    return { status: 'needs_auth', serverId, authUrl: authUrlOf({ start }) };
-  }
-
-  function probe(url: string): Promise<'oauth' | 'none'> {
-    const approvedPlainHttp = new URL(url).protocol === 'http:' && allowLanHttp?.({ url }) === true;
-    return probeConnectorAuth({ url, http: deps.http, approvedPlainHttp }).catch((error: unknown) => {
-      throw signInError(error);
-    });
-  }
-
-  // A stated mode is used as given. An unstated one comes from a saved sign-in, else from the server.
-  async function resolveAuth(listing: ConnectorListing, existing: ConnectorStoreRow | null): Promise<ConnectorStoreCreate['listing']> {
-    const { auth } = listing;
-    if (auth !== 'unknown') return { ...listing, auth };
-    if (existing !== null && existing.auth !== 'none') return { ...listing, auth: existing.auth };
-    if (listing.transport === 'local' || listing.remoteUrl === undefined) return { ...listing, auth: 'none' };
-    return { ...listing, auth: await probe(listing.remoteUrl) };
-  }
-
-  async function resume(existing: ConnectorStoreRow, target: InstallTarget): Promise<ConnectResult> {
-    // Refuse another endpoint before asking any server about it.
-    assertSameTarget(existing, target);
-    const { serverId } = target;
-    const listing = await resolveAuth(target.listing, existing);
-    if (isUpgradable(existing, listing)) {
-      await store.useOAuth(serverId);
-      return existing.enabled ? beginOAuth({ serverId }) : { status: 'disabled', serverId };
-    }
-    assertAuthMode(existing, { ...target, listing });
-    const rejected = existing.enabled && checks.rejected(serverId);
-    // The server refused the stored grant, so drop it: the row then reads as signed out until the new sign-in lands.
-    if (rejected && listing.auth === 'oauth' && deps.oauth !== undefined) {
-      await deps.oauth.disconnect({ serverId });
-      checks.forget(serverId);
-      return beginOAuth({ serverId });
-    }
-    const status = rejected ? 'needs_auth' : connectionStatus(existing);
-    if (status === 'needs_auth' && listing.auth === 'oauth') return beginOAuth({ serverId });
-    return { status, serverId };
-  }
-
-  async function save(target: InstallTarget): Promise<ConnectResult> {
-    const { serverId, launch } = target;
-    const listing = await resolveAuth(target.listing, null);
-    const headerToken = listing.auth === 'headers' ? deps.headerToken?.({ listing }) : undefined;
-    // The hosted store refuses a remote static credential without a token, so
-    // do not write a half-configured row: report the missing credential instead.
-    if (listing.auth === 'headers' && headerToken === undefined) return { status: 'needs_auth', serverId };
-    const created = await store.create({ listing, serverId, launch, headerToken, allowedToolNames: deps.allowedToolNames ?? [] });
-    if (!created) {
-      const existing = await store.find(serverId);
-      if (existing !== null) return resume(existing, { ...target, listing });
-      throw new ConnectorError({ code: 'CONNECTOR_ID_CONFLICT', message: `connector '${serverId}' was taken and removed while saving; try again` });
-    }
-    if (listing.auth === 'oauth') return beginOAuth({ serverId });
-    return { status: 'connected', serverId };
-  }
-
-  function resolveLaunch(listing: ConnectorListing): LocalConnectorLaunch | undefined {
-    if (listing.transport === 'remote') return undefined;
-    if (deps.allowLocal !== true) throw localNotAllowed({ listing });
-    const launch = deps.localLaunch?.({ listing });
-    if (launch === undefined) throw missingLaunch({ listing });
-    // Use the same host-approved argv for both the write and any conflict check.
-    return { command: launch.command.trim(), args: [...(launch.args ?? [])] };
-  }
-
-  // Typed addresses only: the host may refuse one, or admit plain http through its LAN policy.
-  async function listingForAddress(url: string): Promise<ConnectorListing> {
-    const refusal = await deps.checkUrl?.({ url });
-    if (refusal !== undefined) throw new ConnectorError({ code: 'CONNECTOR_URL_REFUSED', message: refusal });
-    const address = url.trim();
-    const allowPlainHttp = URL.canParse(address) && allowLanHttp?.({ url: new URL(address).href }) === true;
-    return connectorListingFromUrl({ url }, { allowPlainHttp });
-  }
-
-  // The same endpoint may already be saved under another listing's id; reconnect that row.
-  async function findSaved({ serverId, listing, launch }: InstallTarget): Promise<ConnectorStoreRow | null> {
-    const own = await store.find(serverId);
-    if (own !== null || listing.transport !== 'remote') return own;
-    return (await store.list()).find((existing) => matchesConnectorTarget({ existing, listing, launch })) ?? null;
-  }
-
-  async function check(id: string, checkConnection: CheckConnectorConnection): Promise<void> {
-    if ((await store.find(id)) === null) throw notInstalled({ id });
-    await checks.run(id, checkConnection);
-  }
-
+  const context: InstallerContext = { deps, store, allowLanHttp, checks };
   const { checkConnection } = deps;
 
   return {
-    ...(checkConnection === undefined ? {} : { check: (id: string) => check(id, checkConnection) }),
-    async connect(request: { listing: ConnectorListing } | { url: string }): Promise<ConnectResult> {
-      const listing = 'listing' in request ? normalizeConnectorEndpoint(request.listing) : await listingForAddress(request.url);
-      const launch = resolveLaunch(listing);
-      // Only remote transports have HTTP header requirements.
-      if (listing.transport === 'remote') assertSupportedHeaders(listing);
-      const serverId = connectorServerId({
-        listingId: listing.id,
-        ...(listing.source === 'url' && listing.remoteUrl !== undefined ? { endpoint: listing.remoteUrl } : {}),
-      });
-      const target = { listing, serverId, launch };
-      const existing = await findSaved(target);
-      if (existing !== null) return resume(existing, { ...target, serverId: existing.serverId });
-      return save(target);
-    },
+    ...(checkConnection === undefined ? {} : { check: (id: string) => check(context, { id, checkConnection }) }),
+    connect: (request) => connect(context, request),
 
     async list(): Promise<InstalledConnector[]> {
       return (await store.list()).map((row) => ({
         id: row.serverId,
+        ...(row.listingId === undefined ? {} : { listingId: row.listingId }),
         title: row.label ?? row.serverId,
         transport: row.transport === 'stdio' ? 'local' : 'remote',
         url: row.url,
@@ -297,14 +337,13 @@ export function createMcpFederationInstaller(deps: McpFederationInstallerDeps): 
     },
 
     async setEnabled(id: string, enabled: boolean): Promise<void> {
-      if ((await store.find(id)) === null) throw notInstalled({ id });
+      await requireInstalled(context, id);
       await store.setEnabled(id, enabled);
       checks.forget(id);
     },
 
     async disconnect(id: string): Promise<void> {
-      const existing = await store.find(id);
-      if (existing === null) throw notInstalled({ id });
+      const existing = await requireInstalled(context, id);
       if (deps.oauth !== undefined && existing.auth === 'oauth') await deps.oauth.disconnect({ serverId: id });
       if (!(await store.remove(id))) throw notInstalled({ id });
       checks.forget(id);

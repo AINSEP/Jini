@@ -83,6 +83,13 @@ describe('tool approval confirmation', () => {
     inputSchema: { type: 'object', properties: { target: { type: 'string', title: 'Hosting project' } } },
   };
 
+  it('drops the names row only when the host says its rows are complete, keeping the raw input', () => {
+    const details = [{ label: 'Site', value: 'Docs' }];
+    const spec = toolApprovalConfirmation({ descriptor, input: { target: 'prod' }, locale: 'en', details }, { detailsAreComplete: true });
+    expect(spec.details).toEqual(details);
+    expect(spec.detailDisclosure?.details[0]?.value).toEqual({ target: 'prod' });
+  });
+
   it('builds the operator-language confirm spec with the input disclosed under its technical name', () => {
     const details = [{ label: 'Site', value: 'Docs' }];
     expect(toolApprovalConfirmation({ descriptor, input: { target: 'prod' }, locale: 'en', details, danger: true })).toEqual({

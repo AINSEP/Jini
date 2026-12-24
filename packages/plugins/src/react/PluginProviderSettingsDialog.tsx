@@ -95,8 +95,8 @@ function handleWords({ name }: { name: string }, _options = {}): string {
 function ReentryNotices({ card, t, legacyCredentialKey }: { card: ProviderSettingsCard | null; t: (key: string) => string; legacyCredentialKey: string }) {
   return (
     <>
-      {card?.unreadable ? <p className="provider-settings-notice" role="note">{t("Saved keys for this plugin can't be read on this machine. Enter them again here and save.")}</p> : null}
-      {card?.legacyCredential ? <p className="provider-settings-notice" role="note">{t(legacyCredentialKey)}</p> : null}
+      {card?.unreadable ? <p className="jini-admin-provider-settings-notice" role="note">{t("Saved keys for this plugin can't be read on this machine. Enter them again here and save.")}</p> : null}
+      {card?.legacyCredential ? <p className="jini-admin-provider-settings-notice" role="note">{t(legacyCredentialKey)}</p> : null}
     </>
   );
 }
@@ -109,9 +109,9 @@ function SettingsFooter({ shown, saving, pluginName, agentHandleBase, onClose, t
         attrs={agentHandle({ handle: `${agentHandleBase}-settings-close` }, { role: "button", label: `Close ${pluginName} settings` })}>
         {t("Cancel")}
       </Button>
-      <Button type="submit" variant="primary" className="provider-settings-save" disabled={!shown} pending={saving}
+      <Button type="submit" variant="primary" className="jini-admin-provider-settings-save" disabled={!shown} pending={saving}
         attrs={agentHandle({ handle: `${agentHandleBase}-settings-save` }, { role: "button", label: `Save ${pluginName} settings` })}>
-        {saving ? <><span className="provider-settings-spinner" aria-hidden="true" />{t("Saving…")}</> : t("Save")}
+        {saving ? <><span className="jini-admin-provider-settings-spinner" aria-hidden="true" />{t("Saving…")}</> : t("Save")}
       </Button>
     </div>
   );
@@ -145,8 +145,8 @@ export function PluginProviderSettingsDialog({ plugin, agentHandleBase, onClose,
     values[field.name]?.trim() || unenteredFieldValue(field)]));
   useProviderSettingsFocusHook({ card, fieldId });
   return (
-    <Dialog open title={interpolate({ template: t("{name} settings"), vars: { name: plugin.name } })} pending={saving} onClose={() => onClose()} className="settings-dialog jini-domain-dialog provider-settings-dialog">
-      {card ? <p className="provider-settings-subtitle">{settingsSubtitleText({ card, t })}</p> : null}
+    <Dialog open title={interpolate({ template: t("{name} settings"), vars: { name: plugin.name } })} pending={saving} onClose={() => onClose()} className="settings-dialog jini-domain-dialog jini-admin-provider-settings-dialog">
+      {card ? <p className="jini-admin-provider-settings-subtitle">{settingsSubtitleText({ card, t })}</p> : null}
       <form onSubmit={(event) => { event.preventDefault(); void save().then((accepted) => { if (accepted) onSaved(); }); }} noValidate>
         <div className="jini-dialog-body">
           <ReentryNotices card={card} t={t} legacyCredentialKey={legacyCredentialKey} />

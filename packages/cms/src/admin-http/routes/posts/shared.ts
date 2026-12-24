@@ -107,20 +107,20 @@ export const DUPLICATE_RUNG: ContentErrorRung = {
 };
 
 /** A rung answering the error's own message, with `code` only when the hand-written route sent one. @complexity O(1). */
-export function messageRung({ matches, status }: { matches: ContentErrorTest; status: number }, optional: { code?: string } = {}): ContentErrorRung {
-  const { code } = optional;
-  return { matches, status, body: ({ err }) => (code === undefined ? { error: messageOf(err) } : { error: messageOf(err), code }) };
+export function messageRung({ matches, status }: { matches: ContentErrorTest; status: number }, optional: { code?: string; describe?: (error: unknown) => string } = {}): ContentErrorRung {
+  const { code, describe = messageOf } = optional;
+  return { matches, status, body: ({ err }) => (code === undefined ? { error: describe(err) } : { error: describe(err), code }) };
 }
 
 /** Shared delete refusals: not-found before conflict, including a lost compare-and-set. */
 export function contentDeleteRungs(
   { errors }: { errors: { isNotFound: ContentErrorTest; isConflict: ContentErrorTest } },
-  _optional: Record<string, never> = {},
+  { describe = messageOf }: { describe?: (error: unknown) => string } = {},
 ): ContentErrorRung[] {
   return [
     FORBIDDEN_RUNG, DUPLICATE_RUNG,
-    messageRung({ matches: errors.isNotFound, status: 404 }, { code: "ENTRY_NOT_FOUND" }),
-    messageRung({ matches: errors.isConflict, status: 409 }, { code: "ENTRY_CONFLICT" }),
+    messageRung({ matches: errors.isNotFound, status: 404 }, { code: "ENTRY_NOT_FOUND", describe }),
+    messageRung({ matches: errors.isConflict, status: 409 }, { code: "ENTRY_CONFLICT", describe }),
   ];
 }
 

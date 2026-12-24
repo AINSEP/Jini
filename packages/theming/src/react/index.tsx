@@ -154,10 +154,10 @@ function FilesPanel({ page: { client }, copy, action: { busy, run }, onShowContr
 }
 
 /** Controlled settings, with storage and networking supplied by the host. */
-export function Appearance(props: AppearanceProps): ReactElement {
+export function Appearance({ useActionHook = useAction, ...props }: AppearanceProps & { useActionHook?: typeof useAction }): ReactElement {
   const { state, resolvedScheme, client, fontChoices = [], extraTabs = [], tab, onTabChange } = props;
   const copy = appearanceCopy(props.copy);
-  const action = useAction(copy.refusals);
+  const action = useActionHook(copy.refusals);
   const dialog = useRef<HTMLDialogElement>(null);
   const set = (patch: Partial<AppearanceSettings>) => void action.run(() => client.set(patch), copy.notSaved);
   const panel: PanelProps = { page: props, copy, action, set };

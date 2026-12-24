@@ -8,6 +8,7 @@ import { RecordVersionConflictError } from "@jini-ai/core/optimistic-concurrency
 import { FormDefinitionNotFoundError, FormFieldValidationError, FormSlugConflictError } from "@jini-ai/cms/forms";
 import type { FieldDescriptor, FormDefinitionStatus } from "@jini-ai/cms/forms";
 import type { createFormDefinition, setFormDefinitionStatus, updateFormDefinition, FormWriteServiceDeps, NotifyConfig } from '../index.js';
+import { deriveHtmlForm } from "../html/html-authoring.js";
 import type { OutboxPort } from '@jini-ai/core/contracts/events';
 import type { HtmlFormDefinitionRecord, FormAuthoring } from "@jini-ai/cms/forms";
 
@@ -73,24 +74,29 @@ export const contributeFormPublish = (required: FormPublishDeps, _optional = {})
 
 function createFormWriter(required: FormPublishDeps): RepoPublishTypeConfig<HtmlFormDefinitionRecord, FormBag["form"], FormBag>["write"] {
   const { executeCommand, createFormDefinition, updateFormDefinition, setFormDefinitionStatus } = required;
-  return async ({ ports, deps, workspaceId, id, state, existing, principalId }): Promise<void> => {
+  return async ({ ports, deps, workspaceId, id, state, existing, principalId }) => {
     const writeDeps = { ...required.gatewayDeps({ deps, entityType: "form" }), repo: ports.repo, executeCommand };
     const actor = { id: principalId, kind: "user" as const };
     const name = state.name as string;
-    const fields = state.fields as FieldDescriptor[];
-    const authoring = { ...(state.mode ? { mode: state.mode as NonNullable<FormAuthoring["mode"]> } : {}),
-      ...(state.mode === "html" && typeof state.html === "string" ? { html: state.html } : {}),
-      ...(state.provider ? { provider: state.provider as NonNullable<FormAuthoring["provider"]> } : {}) };
+    const { fields, ...authoring } = importedFormAuthoring(state);
     // Recipients stay local even when an older bundle includes a notify value.
     const notify = existing?.notify;
     const { definition } = existing
       ? await updateFormDefinition({ deps: writeDeps, input: { workspaceId, actor, formId: existing.id, patch: { name, fields, ...(notify === undefined ? {} : { notify }), ...authoring } } }, { expectedVersion: existing.version })
       : await createFormDefinition({ deps: writeDeps, input: { workspaceId, actor, name, slug: id, fields, ...authoring } });
     const status = state.status as FormDefinitionStatus;
-    if (definition.status !== status) {
-      await setFormDefinitionStatus({ deps: writeDeps, input: { workspaceId, actor, formId: definition.id, status } }, { expectedVersion: definition.version });
-    }
+    const stored = definition.status === status ? definition
+      : (await setFormDefinitionStatus({ deps: writeDeps, input: { workspaceId, actor, formId: definition.id, status } }, { expectedVersion: definition.version })).definition;
+    return { storedRow: publishableForm(stored) };
   };
+}
+
+function importedFormAuthoring(state: Record<string, unknown>): FormAuthoring & { fields: FieldDescriptor[] } {
+  // Store the same markup that was checked.
+  const authored = state.mode === "html" && typeof state.html === "string"
+    ? deriveHtmlForm({ html: state.html })
+    : { fields: state.fields as FieldDescriptor[], ...(state.mode ? { mode: state.mode as NonNullable<FormAuthoring["mode"]> } : {}) };
+  return { ...authored, ...(state.provider ? { provider: state.provider as NonNullable<FormAuthoring["provider"]> } : {}) };
 }
 
 /** Canonical defaults make legacy Builder/built-in definitions replace an external destination,

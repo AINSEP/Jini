@@ -49,7 +49,16 @@ function failureData({ value }: { value: unknown }, _options: Record<string, nev
   const agent = typeof data.agentId === "string" ? { agentId: data.agentId } : {};
   if (data.reason === GENERIC_AGENT_FAILURE) return { reason: data.reason, details: redactAgentFailure({ text: data.details }, {}), ...agent };
   // The renderer is also a boundary: persisted extension data need not have used our transport.
-  return extractAgentFailure({ events: [{ kind: "raw", line: data.details || data.reason }], ...agent }, {});
+  const failure = extractAgentFailure({ events: [{ kind: "raw", line: data.details || data.reason }], ...agent }, {});
+  return withServerSentence({ failure, said: data.failure?.vendorMessage });
+}
+
+/** A refusal's headline is picked from the server's sentence alone: among all the details, a code
+ * line such as `VALIDATION_ERROR` reads as an error and would win over it. */
+function withServerSentence({ failure, said }: { failure: AgentFailure | null; said: unknown }, _options: Record<string, never> = {}): AgentFailure | null {
+  if (!failure || typeof said !== "string") return failure;
+  const sentence = extractAgentFailure({ events: [{ kind: "raw", line: said }] }, {});
+  return sentence ? { ...failure, reason: sentence.reason } : failure;
 }
 
 /** The same payload check as the card: malformed history must retain Jini's terminal fallback.

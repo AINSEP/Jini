@@ -357,7 +357,7 @@ export type {
 export type { AgentInventoryEntry, AgentInventorySnapshot, AgentInventorySnapshotArgs, AssistantChatsClient, AssistantChatsClientPorts, AssistantChatsPort, AssistantConversation,
   AttemptResult, ChatAttachmentValidatorInput, ChatAttachmentValidatorOptions, ComposerDiscoveryArgument, ComposerDiscoveryGroup, ComposerDiscoveryItem, ComposerDiscoveryOutcome,
   ComposerDiscoverySelection, DeliverTypedAnswer, DurableRunBinding, DurableSubscriptionPorts, ExtEventRenderer, ExtEventRendererOptions,
-  ExtEventRendererRegistry, ExtEventSlotKey, LastConversationStorage, LastConversationStore, SaveFailureInput, SaveOutcome, UseAssistantChats, UserTextRedactionOptions } from './kit-chat-types.js';
+  ExtEventRendererRegistry, ExtEventSlotKey, LastConversationStorage, LastConversationStore, MessageSaveResult, SaveFailureInput, SaveOutcome, UseAssistantChats, UserTextRedactionOptions } from './kit-chat-types.js';
 export type { FrontendSessionBridge, KitByokRuntimeSummary, KitChatPaneAgentBridgeAccess, KitChatPaneAgentControlOptions, KitChatPaneAgentToolAction, KitChatPaneAttachmentUploadOptions,
   KitChatPaneComposerSlots, KitChatPaneProps, KitChatPaneRunContext, KitChatPermissionsPort, KitChatSettingsDialogProps, KitChatSettingsSection, KitChatSettingsSegmentedProps,
   KitA2uiSurfaceCardProps, KitConversationListHooks, KitConversationListItem, KitConversationListProps, KitDaemonAttachmentUploaderOptions, KitJiniChatProviderProps,
@@ -414,6 +414,8 @@ export interface AdminKitChat {
   ChatPane: ComponentType<KitChatPaneProps>;
   ChatSettingsDialog: ComponentType<KitChatSettingsDialogProps>;
   JiniChatProvider: ComponentType<KitJiniChatProviderProps>;
+  /** Supply ChatDockHeader for the shared title and action layout. Older kits keep their existing row. */
+  ChatDockHeader?: ComponentType<{ className?: string; title?: ReactNode; children?: ReactNode }>;
   ConversationList: ComponentType<KitConversationListProps>;
   ChatSettingsSegmented: ComponentType<KitChatSettingsSegmentedProps>;
   McpUiSurfaceCard: ComponentType<KitMcpUiSurfaceCardProps>;

@@ -1,4 +1,5 @@
 import { derivePostSlugBase, isAutomaticPostSlug } from "../../posts/slug.js";
+import { interpolate, type Translate } from "@jini-ai/core/text";
 import { VERSION_CONFLICT_CODE } from "@jini-ai/core/optimistic-concurrency";
 import type { StandingDraftAutosaveInput, StandingDraftStaleBasis } from "@jini-ai/core/contracts/standing-draft";
 
@@ -53,15 +54,22 @@ interface PostSlugState {
 }
 
 /**
- * The conflict banner's own message is not run through `t()`; like the former feature-local
- * recovery message, it is a computed, interpolated sentence rather than a static dictionary key.
+ * Translate the whole sentence before interpolation so a locale can put version details in its own order.
  *
  * States the two things an operator has to know and cannot infer: that their work was NOT saved but
  * is still in front of them, and that saving again overwrites the other person rather than merging.
  * Deliberately does not promise a merge, a diff, or a way to see what changed — none of those exist
  * here, and the recovery this screen genuinely offers is "your text is still in the editor".
  */
-export function postVersionConflictMessage(conflict: PostSaveConflict): string {
+export function postVersionConflictMessage(conflict: PostSaveConflict, { t }: { t?: Translate } = {}): string {
+  if (t) {
+    const message = t("Someone else saved this post while you were editing. Your changes are still in the editor.");
+    if (conflict.expectedVersion === null || conflict.currentVersion === null) return message;
+    return `${message} ${interpolate({
+      template: t("You were working from version {expected}, and version {current} is now stored."),
+      vars: { expected: conflict.expectedVersion, current: conflict.currentVersion },
+    })}`;
+  }
   const basis = conflict.expectedVersion === null ? "the version you loaded" : `version ${conflict.expectedVersion}`;
   const current = conflict.currentVersion === null ? "a newer version" : `version ${conflict.currentVersion}`;
   return (

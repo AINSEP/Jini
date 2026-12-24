@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/memory",
-  "version": "0.7.47",
+  "version": "0.7.50",
   "description": "Daemon-side memory/notes capability: a frontmatter-backed note store, a bounded extraction-attempt log, a self-verify scorecard enforcer, and a strict-JSON LLM primitive.",
   "license": "Apache-2.0",
   "repository": {
@@ -53,6 +53,7 @@
     "@jini-ai/core": "workspace:^"
   },
   "devDependencies": {
+    "@jini-ai/platform": "workspace:^",
     "@vitest/coverage-v8": "^3.2.6"
   }
 }

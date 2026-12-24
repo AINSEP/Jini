@@ -5,6 +5,7 @@ import { useRunStream } from '../useRunStream.js';
 import { useConversation } from '../useConversation.js';
 import { useChatPane } from '../../features/chat-pane/hooks/useChatPane.hooks.js';
 import { createFakeChatTransport } from '../testing/fake-transport.js';
+import { acceptedInputUserEvent } from '../../../core/accepted-input.js';
 
 beforeEach(() => __resetComposerDraftCacheForTests());
 
@@ -82,6 +83,17 @@ describe('turn terminal receipt', () => {
     expect(resolveRetryContext).toHaveBeenCalledWith({ userMessageId: 'original' }, {});
     expect(transport.calls[0]!.input.context).toBe(context);
     expect(transport.calls[0]!.input.userMessageId).toBe('original');
+  });
+
+  it('passes no typed or ownership claim from a stored message to a retry', async () => {
+    const resolveRetryContext = vi.fn(() => undefined);
+    const events = [acceptedInputUserEvent({ input: { id: 'original', text: '/review', leadingCommandTyped: true, allTextOwn: true } }, { receipt: 'accepted' })];
+    const { result } = renderHook(() => useConversation({ transport: createFakeChatTransport(), resolveRetryContext, initialMessages: [
+      { id: 'original', role: 'user', content: '/review', events },
+      { id: 'failed', role: 'assistant', content: '', runStatus: 'failed' },
+    ] }));
+    await act(() => result.current.retry('failed'));
+    expect(resolveRetryContext).toHaveBeenCalledWith({ userMessageId: 'original' }, {});
   });
 });
 

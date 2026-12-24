@@ -67,6 +67,7 @@ export { type AuthorizeFn, type SettingsWriteServiceDeps, deriveRequiredPermissi
 export { type SetValueRequired, set, type ClearValueRequired, clear } from "./write-values.js";
 export { type SettingsValueWriteOptions } from "./write-value-revisions.js";
 export { type ResetNamespaceRequired, resetNamespace } from "./write-reset.js";
+export { listNamespaceResetKeys } from "./reset-keys.js";
 export { type RenameDefinitionRequired, renameDefinition } from "./write-definition-rename.js";
 export { type RetypeDefinitionRequired, retypeDefinition } from "./write-definition-retype.js";
 export { type ReconcileDefinitionDefaultRequired, reconcileDefinitionDefault, type DeprecateDefinitionRequired, deprecateDefinition, type TombstoneDefinitionRequired, tombstoneDefinition } from "./write-definition-status.js";

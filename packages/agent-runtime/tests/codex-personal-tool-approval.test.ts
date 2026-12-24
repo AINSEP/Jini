@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { expect, test, vi } from 'vitest';
-import type { RuntimeLiveSessionPorts } from '@jini-ai/core/contracts/agents/live-chat-session';
+import type { DeleteApprovalPort, RuntimeLiveSessionPorts } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { createCodexLiveSession } from '../src/defs/codex/live-chat-session.js';
 import {
   CodexPersonalApprovals, codexAskingThreadParams, codexCanAsk, codexThreadAsks,
@@ -59,15 +59,20 @@ test('approves only a named tool call whose turn is still open', async () => {
   expect(await late).toBe(false);
 });
 
-test("reads the config for the thread's working folder, so project servers are included", async () => {
+async function openSession(cwd: string, nativeDeleteApproval?: DeleteApprovalPort, {
+  args = [], resume = false, personal = true, userAgent = 'jini/0.170.0', policy,
+}: { args?: string[]; resume?: boolean; personal?: boolean; userAgent?: string; policy?: string } = {}) {
   const sent: { id?: number; method: string; params?: unknown }[] = [];
   const stdout = new EventEmitter();
-  const results: Record<string, unknown> = { initialize: { userAgent: 'jini/0.170.0' }, 'config/read': { config: {} },
-    'thread/start': { thread: { id: 'thread-1' } } };
+  const results: Record<string, unknown> = { 'turn/start': { turn: { id: 't' } }, initialize: { userAgent }, 'config/read': { config: { approval_policy: policy } } };
   const stdin = { write: (line: string) => {
     const frame = JSON.parse(line) as { id?: number; method: string; params?: unknown };
     sent.push(frame);
-    if (frame.id !== undefined) queueMicrotask(() => stdout.emit('data', `${JSON.stringify({ id: frame.id, result: results[frame.method] })}\n`));
+    if (!frame.method || frame.id === undefined) return;
+    const settings = frame.params as { approvalPolicy?: unknown } | undefined;
+    const result = frame.method === 'thread/start' || frame.method === 'thread/resume'
+      ? { thread: { id: 'thread-1' }, approvalPolicy: settings?.approvalPolicy } : results[frame.method];
+    queueMicrotask(() => stdout.emit('data', `${JSON.stringify({ id: frame.id, result })}\n`));
   } };
   const child = Object.assign(new EventEmitter(), { stdin, stdout, stderr: new EventEmitter() });
   const ports = {
@@ -77,7 +82,95 @@ test("reads the config for the thread's working folder, so project servers are i
   } as unknown as RuntimeLiveSessionPorts<never>;
   const session = createCodexLiveSession(ports);
   session.start({ child: child as never, runId: 'run-1', release: () => {} });
-  await session.bind({ input: { runId: 'run-1', cwd: '/work/project' }, launch: { config: 'c', servers: {}, invocation: { args: [] } },
-    staged: { closeToolConnection: undefined, personalTools: { approval: { approve: async () => ({ approved: true }) } } } });
-  expect(sent.find(frame => frame.method === 'config/read')?.params).toEqual({ includeLayers: false, cwd: '/work/project' });
+  const bound = await session.bind({ input: { runId: 'run-1', cwd, ...(resume ? { resumeSessionId: 'thread-1' } : {}) }, launch: { config: 'c', servers: {}, invocation: { args } },
+    staged: { closeToolConnection: undefined, ...(nativeDeleteApproval ? { nativeDeleteApproval } : {}), ...(personal ? { personalTools: { approval: { approve: async () => ({ approved: true }) } } } : {}) } });
+  const feed = (frame: object) => stdout.emit('data', JSON.stringify(frame) + '\n');
+  return { sent, feed, turn: bound!.turn };
+}
+
+test("reads the config for the thread's working folder, so project servers are included", async () => {
+  const cwd = process.cwd();
+  const { sent } = await openSession(cwd);
+  expect(sent.find(frame => frame.method === 'config/read')?.params).toEqual({ includeLayers: false, cwd });
+});
+
+test('only owner requests can approve a command or the announced file deletions', async () => {
+  const requestApproval = vi.fn().mockResolvedValueOnce({ approved: false }).mockResolvedValueOnce({ approved: true });
+  const { turn, feed, sent } = await openSession(process.cwd(), { requestApproval });
+  turn.attach({ stdout() {}, stderr() {}, fail() {}, finish: async () => {} });
+  turn.dispatch!({ prompt: 'clean', imagePaths: [] });
+  const params = { threadId: 'thread-1', turnId: 't' };
+  feed({ method: 'turn/started', params: { ...params, turn: { id: 't' } } });
+  const method = 'item/commandExecution/requestApproval';
+  feed({ id: 90, method, params: { ...params, command: 'rm a', turnId: 'other' } });
+  feed({ id: 91, method, params: { ...params, command: 'rm a' } });
+  await vi.waitFor(() => expect(sent).toContainEqual({ id: 91, result: { decision: 'decline' } }));
+  expect(sent).toContainEqual({ id: 90, result: { decision: 'decline' } });
+  const changes = ['first', 'second'].map(path => ({ path, kind: { type: 'delete' } }));
+  feed({ method: 'item/started', params: { ...params, item: { id: 'files', type: 'fileChange', changes } } });
+  feed({ id: 92, method: 'item/fileChange/requestApproval', params: { ...params, itemId: 'files' } });
+  await vi.waitFor(() => expect(sent).toContainEqual({ id: 92, result: { decision: 'accept' } }));
+  expect(requestApproval).toHaveBeenCalledTimes(2);
+  expect(requestApproval.mock.calls[1]![0].targets).toHaveLength(2);
+});
+
+test('a directory approval releases ordinary deletes but declines additional command permissions', async () => {
+  const cwd = process.cwd();
+  const requestApproval = vi.fn(async () => ({ approved: true, allowDirectoryForTurn: cwd }));
+  const { turn, feed, sent } = await openSession(cwd, { requestApproval });
+  turn.attach({ stdout() {}, stderr() {}, fail() {}, finish: async () => {} });
+  turn.dispatch!({ prompt: 'clean', imagePaths: [] });
+  const owner = { threadId: 'thread-1', turnId: 't' };
+  feed({ method: 'turn/started', params: { ...owner, turn: { id: 't' } } });
+  const method = 'item/commandExecution/requestApproval';
+  for (const [id, decision, extra] of [
+    [93, 'accept', {}],
+    [94, 'accept', { kind: 'command', proposedNetworkPolicyAmendments: [] }],
+    [95, 'decline', { additionalPermissions: { network: { enabled: true } } }],
+    [96, 'decline', { networkApprovalContext: { host: 'example.test', protocol: 'https' } }],
+    [97, 'decline', { reason: 'Requires network access for the requested command.' }],
+    [98, 'accept', { proposedExecpolicyAmendment: ['rm', 'draft.txt'] }],
+  ] as const) {
+    feed({ id, method, params: { ...owner, itemId: String(id), command: 'rm draft.txt', ...extra } });
+    await vi.waitFor(() => expect(sent).toContainEqual({ id, result: { decision } }));
+  }
+  expect(requestApproval).toHaveBeenCalledOnce();
+});
+
+test.each([
+  { policy: 'on-request', personal: false, decision: 'accept' },
+  { policy: 'untrusted', args: ['-c', 'approval_policy="never"'], resume: true, decision: 'accept' },
+  { policy: 'untrusted', decision: 'decline' },
+])('keeps the owner policy for ordinary commands and the edit portion of a patch (%j)', async ({ decision, ...settings }) => {
+  const requestApproval = vi.fn<DeleteApprovalPort['requestApproval']>(async () => ({ approved: true }));
+  const { turn, feed, sent } = await openSession(process.cwd(), { requestApproval }, settings);
+  turn.attach({ stdout() {}, stderr() {}, fail() {}, finish: async () => {} });
+  turn.dispatch!({ prompt: 'update files', imagePaths: [] });
+  const owner = { threadId: 'thread-1', turnId: 't' };
+  feed({ method: 'turn/started', params: { ...owner, turn: { id: 't' } } });
+  for (const [id, extra, expected] of [
+    [101, {}, decision],
+    [102, { grantRoot: '/other' }, 'decline'],
+    [103, { kind: 'stdin' }, 'decline'],
+    [104, { reason: 'Retry without the sandbox.' }, 'decline'],
+    [105, { additionalPermissions: {} }, 'decline'],
+    [106, { networkApprovalContext: {} }, 'decline'],
+  ] as const) {
+    feed({ id, method: 'item/commandExecution/requestApproval', params: { ...owner, command: 'npm test', ...extra } });
+    await vi.waitFor(() => expect(sent).toContainEqual({ id, result: { decision: expected } }));
+  }
+  const edit = { path: 'current.txt', kind: { type: 'update' } };
+  const deletion = { path: 'obsolete.txt', kind: { type: 'delete' } };
+  for (const [id, changes, extra, expected] of [
+    [107, [edit], {}, decision],
+    [108, [edit, deletion], {}, decision],
+    [109, [edit], { grantRoot: '/other' }, 'decline'],
+  ] as const) {
+    const itemId = String(id);
+    feed({ method: 'item/started', params: { ...owner, item: { id: itemId, type: 'fileChange', changes } } });
+    feed({ id, method: 'item/fileChange/requestApproval', params: { ...owner, itemId, ...extra } });
+    await vi.waitFor(() => expect(sent).toContainEqual({ id, result: { decision: expected } }));
+  }
+  expect(requestApproval).toHaveBeenCalledOnce();
+  expect(requestApproval.mock.calls[0]?.[0]).toMatchObject({ mode: 'targets', targets: [{ requestedPath: expect.stringMatching(/obsolete\.txt$/) }] });
 });

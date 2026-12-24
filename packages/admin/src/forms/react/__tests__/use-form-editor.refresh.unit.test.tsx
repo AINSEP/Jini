@@ -1,4 +1,4 @@
-import { act, renderHook, waitFor } from "./harness.js";
+import { act, render, renderHook, waitFor } from "./harness.js";
 import { useInvalidate } from "@jini-ai/ui/fetch-query";
 import { describe, expect, it, vi } from "vitest";
 
@@ -60,6 +60,19 @@ describe("useFormEditor — version-aware refresh", () => {
     expect(result.current.editor.reload.available).toBe(false);
   });
 
+  it("shows an unchanged form again when its editor is remounted over the same query cache", async () => {
+    const api = createMemoryFormsApi({}, { forms: [definition({ version: 1 })] });
+    let latest: ReturnType<typeof useFormEditor> | undefined;
+    function Editor() {
+      latest = useFormEditor({ formId: "f1", tab: "fields", port: api, catalog: fakeFormsCatalog(), navigate: vi.fn(), t: (key: string) => key });
+      return null;
+    }
+    const view = render(<Editor key="first" />);
+    await waitFor(() => expect(latest?.form?.id).toBe("f1"));
+    view.rerender(<Editor key="second" />);
+    await waitFor(() => expect(latest?.form?.id).toBe("f1"));
+  });
+
   it("dirty editor keeps the draft and sends the applied version on Save", async () => {
     const api = createMemoryFormsApi({}, { forms: [definition({ version: 1 })] });
     const update = vi.spyOn(api, "updateFormDefinition");
@@ -82,6 +95,22 @@ describe("useFormEditor — version-aware refresh", () => {
     expect(result.current.editor.name).toBe("My draft");
     expect(result.current.editor.reload.available).toBe(true);
     expect(api.forms[0]!.name).toBe("Assistant edit");
+  });
+
+  it("keeps the draft readable and stops writes after a form is moved to Trash", async () => {
+    const port = createMemoryFormsApi({}, { forms: [definition()] });
+    const get = vi.spyOn(port, "getFormDefinition");
+    const update = vi.spyOn(port, "updateFormDefinition");
+    const { events, fire } = fakeEvents();
+    const { result } = mount({ port, events });
+    await waitFor(() => expect(result.current.editor.form?.id).toBe("f1"));
+    act(() => result.current.editor.setName("My draft"));
+    get.mockRejectedValue(Object.assign(new Error("Not found"), { status: 404 }));
+    await fire();
+    await waitFor(() => expect(result.current.editor.inTrash).toBe(true));
+    await act(async () => { await result.current.editor.handleSave(); await result.current.editor.handleStatusToggle(); });
+    expect(result.current.editor.name).toBe("My draft");
+    expect(update).not.toHaveBeenCalled();
   });
 
   it("late result for the previous form is ignored after switching forms", async () => {

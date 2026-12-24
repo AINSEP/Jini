@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { useSchemaForm, type ControlProps } from './context.js';
+import type { ControlProps } from './context.js';
 import { choicesOf } from './schema-shape.js';
 
 function aria({ id, describedBy, invalid, field }: ControlProps) {
@@ -45,8 +45,7 @@ export function BooleanControl(props: ControlProps): ReactNode {
 }
 
 export function ChoiceControl(props: ControlProps): ReactNode {
-  const { field, shape } = props;
-  const { translate } = useSchemaForm();
+  const { field, shape, translate } = props;
   const choices = choicesOf(shape.schema);
   const fallback = shape.schema['default'];
   const unset = fallback === undefined ? translate('Not set') : translate('Default ({value})').replace('{value}', String(fallback));
@@ -68,8 +67,7 @@ function parse(text: string): { ok: true; value: unknown } | { ok: false } {
 
 /** The fallback for one property the form cannot draw. Commits on blur so typing never swaps the control. */
 export function JsonControl(props: ControlProps): ReactNode {
-  const { field, id } = props;
-  const { translate } = useSchemaForm();
+  const { field, id, translate } = props;
   const [typed, setTyped] = useState<string>();
   const [unparsed, setUnparsed] = useState(false);
   const commit = (): void => {

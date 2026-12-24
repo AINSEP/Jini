@@ -1,5 +1,17 @@
 # @jini-ai/oauth
 
+## 0.7.50
+
+- A server whose metadata omits `grant_types_supported` is read as supporting `authorization_code` and `implicit`, as RFC 8414 says, so sign-in no longer reports that no grant is offered. An empty list is unchanged.
+
+- Client registration sends a plain client name (letters, numbers, spaces and hyphens), so providers that refuse other characters accept it. A refused registration now carries the provider's masked reason on the error's `failure` record.
+
+## 0.7.48
+
+- New opt-in refusal of private targets: `publicTargetsOnly` (with `allowedPrivateHosts`) on `createOAuthUrlGuard` checks the URL, and `createOAuthPublicAddressPolicy` checks the resolved address in `createDnsPinnedOAuthTransport`. Defaults are unchanged. Turn both on in hosts that let users add their own OAuth or MCP servers, and in hosted or multi-user deployments.
+
+- `createIssuerBoundDiscoveryPolicy` accepts `trustedIssuerOrigins`: extra exact https origins per issuer that the `same-origin` and `same-site` modes accept, for a provider that serves registration or another endpoint from a second origin. Nothing changes without it, and there is no wildcard.
+
 ## 0.7.6
 
 ### Changes

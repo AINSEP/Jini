@@ -8,6 +8,7 @@ import type { ConnectorCardProps, ConnectorCardState } from './ConnectorCard.js'
 import type { ResolvedConnectorsCopy } from './copy.js';
 import type { ConnectorErrorText } from './error-text.js';
 import type { UseConnectorCatalogResult, UseConnectorInstallerResult } from './hooks.js';
+import type { ConnectorsKit } from './kit.js';
 import type { MarketplaceProps } from './Marketplace.js';
 
 /** Host actions for one card; `status` lets a button disable itself while a connect is running. */
@@ -28,11 +29,13 @@ export interface ConnectorsTabContext {
   readonly installer: UseConnectorInstallerResult;
   readonly copy: ResolvedConnectorsCopy;
   readonly curated: readonly ConnectorListing[];
+  /** Listings looked up for stored connections that the loaded catalog page does not describe. */
+  readonly savedListings?: readonly ConnectorListing[] | undefined;
   /** Curated config rows that could not be read. */
   readonly curatedProblems?: readonly ConnectorError[] | undefined;
   readonly marketplace?: MarketplaceProps | undefined;
   readonly saveConnectorFiles?: SaveConnectorFiles | undefined;
-  readonly components: { readonly Card: ComponentType<ConnectorCardProps> };
+  readonly components: ConnectorsKit & { readonly Card: ComponentType<ConnectorCardProps> };
   readonly cardActions?: ConnectorCardActions | undefined;
   readonly scopeId?: string | undefined;
   /** The stored connection to highlight and scroll to. */

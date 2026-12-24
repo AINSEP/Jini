@@ -102,6 +102,7 @@ function openCodeCall(part: JsonObject): OpenCodeCall | undefined {
 }
 
 function bridgeResultCandidate(name: string, statePart: JsonObject, blockSeparator: OpenCodeCall['blockSeparator']) {
+  // OpenCode 1.17.10 renders MCP text blocks joined by two newlines.
   // Reconstruct the single-text result only. The daemon matches it against the saved bridge receipt.
   // The leading marker is one line of JSON, so the first separator ends it.
   if (!name.startsWith('jini_') || statePart.status !== 'completed' || typeof statePart.output !== 'string') return {};

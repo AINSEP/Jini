@@ -84,6 +84,12 @@ type ToolCatalogDescribeEntry = ToolCatalogEntry & {
 export interface ToolCatalogQuery {
   readonly search: ({ query }: { readonly query: string }, optionalArgs?: { readonly limit?: number | undefined }) => readonly ToolCatalogSearchHit[];
   readonly describe: ({ id }: { readonly id: string }, optional?: ToolCatalogDescribeOptions) => ToolCatalogDescribeEntry | null;
+  /**
+   * The same scoped entry as `describe`, read by the server itself when it publishes a run's startup
+   * tools. An audited catalog leaves these reads out of the tool-call history, because the model did
+   * not ask for them. Falls back to `describe` when absent.
+   */
+  readonly describeForStartup?: ({ id }: { readonly id: string }, optional?: ToolCatalogDescribeOptions) => ToolCatalogDescribeEntry | null;
 }
 
 /**
@@ -218,7 +224,7 @@ function describeBatch({ input, context, reporter, deps }: {
   if (!context) return missingCatalogView();
   const descriptors: ToolCatalogEntry[] = [];
   for (const id of input.ids) {
-    const entry = context.describe({ id });
+    const entry = context.describeForStartup ? context.describeForStartup({ id }) : context.describe({ id });
     if (!entry) return missingEntry({ id, deps });
     descriptors.push(describedEntry({ entry, reporter }));
   }

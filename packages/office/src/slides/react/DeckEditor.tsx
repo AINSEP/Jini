@@ -25,6 +25,8 @@ type EditorProps = Pick<DeckDeleteControls, 'onRequestDelete'> & {
   presentation?: ReturnType<typeof presentationFromHash> | undefined;
   /** The host's arrangement of the editor parts. Omit it for the default layout. */
   children?: ReactNode;
+  /** Heading level for the deck title when embedded under a host heading. Defaults to 1. */
+  headingLevel?: 1 | 2 | 3 | 4 | 5 | 6 | undefined;
   useDeckHook?: typeof useDeck;
 };
 
@@ -67,7 +69,7 @@ function DeckOverlays({ ui, deck, bridge, write, presentation, controller }: Pic
   </>;
 }
 
-function DeckSession({ ui, deck, bridge, write, presentation, onRequestDelete, children, useDeckControllerHook = useDeckController,
+function DeckSession({ ui, deck, bridge, write, presentation, onRequestDelete, children, headingLevel, useDeckControllerHook = useDeckController,
   useSlideDropHook = useSlideDrop, useEditorFullscreenHook = ui.useFullscreen ?? useEditorFullscreen }: SessionProps) {
   // The slides root also holds the drag preview, so it goes full screen when there is one around the editor.
   const { fullscreen, toggle, fallback } = useEditorFullscreenHook(() => root.current
@@ -77,7 +79,7 @@ function DeckSession({ ui, deck, bridge, write, presentation, onRequestDelete, c
   const { library } = bridge;
   const drop = useSlideDropHook({ ui, state, action, deck, library, write, run });
   const internals: DeckInternals = {
-    ui, bridge, write, run, openTool, onRequestDelete, deleteDeck: bridge.deleteDeck, presenting: Boolean(presentation),
+    ui, bridge, write, run, openTool, onRequestDelete, deleteDeck: bridge.deleteDeck, presenting: Boolean(presentation), headingLevel,
   };
   const notices = <DeckNotices ui={ui} action={action} droppable={Boolean(library)} over={drop.over} />;
   return <DeckContext.Provider value={{ editor, internals }}>

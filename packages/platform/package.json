@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/platform",
-  "version": "0.7.47",
+  "version": "0.7.50",
   "description": "Generic OS/platform primitives: process exec and lifecycle, filesystem containment, HTTP readiness polling, toolchain discovery, and public URL and DNS guards.",
   "license": "Apache-2.0",
   "repository": {
@@ -50,6 +50,7 @@
       "./web": "node",
       "./command": "node",
       "./process": "node",
+      "./open-browser": "node",
       "./installer": "node",
       "./process/supervisor": "node",
       "./toolchain": "node",
@@ -78,6 +79,7 @@
         "./installer": "fs",
         "./command": "os",
         "./process": "os",
+        "./open-browser": "os",
         "./process/supervisor": "os",
         "./toolchain": "os",
         "./proxy-env": "os",
@@ -301,6 +303,11 @@
       "import": "./dist/process.js",
       "default": "./dist/process.js"
     },
+    "./open-browser": {
+      "types": "./dist/open-browser.d.ts",
+      "import": "./dist/open-browser.js",
+      "default": "./dist/open-browser.js"
+    },
     "./process/supervisor": {
       "types": "./dist/process/supervisor.d.ts",
       "import": "./dist/process/supervisor.js",
@@ -423,7 +430,7 @@
   "dependencies": {
     "@jini-ai/core": "workspace:^",
     "undici": "^7.30.1",
-    "parse5": "^7.3.0",
+    "parse5": "8.1.1",
     "hast-util-from-parse5": "^8.0.3",
     "hast-util-to-mdast": "^10.1.2",
     "mdast-util-to-markdown": "2.1.2",

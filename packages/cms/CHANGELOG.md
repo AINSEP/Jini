@@ -1,3 +1,109 @@
+## 0.7.50
+
+- The navigation tool registrations now load the tool principal kind from `@jini-ai/core/registration-kit` instead of the core package root.
+
+- The page document stores no longer load post code to attribute their events. The actor helper now lives in the CMS core.
+
+- The page and post editors no longer offer a public "view" link for a draft or a not-yet-due scheduled entry, which answered 404.
+
+- Guard redirect and media changes with the loaded version. If someone else saves first, keep the draft and show a conflict.
+
+- Translate post save conflicts, slug refusals, preview prompts, and draft discard failures. Disable the conflict overwrite button while its save is pending.
+
+- The menu editor no longer builds trees deeper than the server saves: drags and "+ child" stop at the nesting limit (5 by default, `maxDepth` on `useMenuEditor` when the server's limit differs). Menu items can now be moved under another item, or to the top level, from the keyboard. An empty `children` list no longer counts as a level in the menu depth check.
+
+- An install is refused with `IDENTITY_UNVERIFIABLE` (and retried first) when an installed plugin cannot be read, instead of leaving it out of the duplicate-id check. Uninstall, superseded-revision pruning and update recovery now take the workspace identity lock before the plugin lock, so they cannot change packages while an install is checking them.
+
+- A post editor conflict choice that fails ("Save anyway" or "Load latest") now says so beside the notice, with the error's own message, and keeps the conflict and the draft.
+
+- Finding the posts that mention a media file works on Postgres: the JSON columns are compared as text.
+
+- The post template preview now renders an unsaved byline and featured image when the request body carries `author`, `showAuthor` or `featuredMediaId`. `PostPreview` takes an optional `pendingFields` prop that posts them with the body; a host passes it, counts those fields in `contentDirty` and resubmits the form when they change.
+
+- A provider settings save made from an out-of-date card is now refused instead of merged. The card carries a `revision` of its saved public values; a save that sends it back gets 409 `PROVIDER_SETTINGS_CONFLICT` when they changed, and the form keeps your entries and shows the latest values. A save without `revision` works as before. Hosts with their own `PluginsPort` adapter need to forward `revision`; a save rule that can lock its store can compare `expectedRevision` again inside the write. A field saved as empty now reopens empty instead of showing its default.
+
+- Carry attribution from trusted write channels into post and taxonomy history, member removal, and content events. Older writes with no attribution stay unknown.
+
+- Check a settings group reset against the same keys the reset clears. `@jini-ai/core/settings` exports `listNamespaceResetKeys`, and a reset at a scope a dedicated setting does not have is no longer refused.
+
+## 0.7.49
+
+- The warning about an unknown embed type in a page now names the type when it is a short, plain lowercase word. Any other text is left out of the log.
+
+- Reject supplied HTML when creating through the document-only post or page service.
+
+- Set or clear a video's WebVTT caption asset, language, and label from the media details dialog.
+
+- Return focus to the Embed button when the menu closes after an outside press.
+
+- Allow another field to receive focus when clicking it dismisses the Embed menu.
+
+- Use page wording when a page cannot be moved to Trash.
+
+- Let a draft page's automatic address follow its title until the address is edited or the page is first published.
+
+- The permanent-delete confirmation card no longer says twice that the delete cannot be undone. The warning line says it; the description now only asks the person to review the items.
+
+- Include video caption tracks when publishing their videos.
+
+- Read legacy and nested API refusals consistently and preserve incident references from either format.
+
+- Reserve the canonical host’s admin paths as redirect destinations across schemes and ports.
+
+- Show the old and new publisher when a site plugin replacement declares a different publisher, including at preview, install, and activation.
+
+## 0.7.48
+
+- Tag new pagination cursors for the list that issued them and reject cursors tagged for another list. Existing untagged cursors can still resume pagination during an upgrade.
+
+- Plainer admin screens. The authentication intro and provider tabs say what signing in looks like today instead of developer notes. The form editor's provider and spam-protection notes are plain, translated and spaced. The own-key form no longer shows a red error before a key has been entered. Cookie consent lists a repeated finding once, with each file it was found in. A form submission shows the answers first and keeps its schema hash under "Technical details".
+
+- Store the same markup that was checked.
+
+- Apply a content type lifecycle transition only while its expected version still matches.
+
+- Revalidate a taxonomy merge target during the merge and protect it against concurrent merges.
+
+- Return a content hash when reading or saving a theme file. Hosts can supply the file reader on save to reject changes to a newer or removed file. The theme file editor keeps conflicting drafts until the editor chooses to reload.
+
+- The editor's Embed menu now closes on Escape and on a click outside it.
+
+- Preserve leading newlines in preformatted form markup across reads and saves.
+
+- PDF reading no longer fails when one process also reads PDFs with `pdfjs-dist` (as the `@jini-ai/office` PDF adapter does). When `pdfjs-dist` is installed, the readers built on unpdf use it instead of unpdf's bundled copy. It is a new optional peer dependency. Rendering a page works with either engine. A host that passes unpdf's own canvas factory to that `pdfjs-dist` should leave it out, since the newer renderer asks it for a method it does not have.
+
+- Update HTML parsing and serialization to parse5 8.1.1.
+
+- Use the planned destination version when identifying a content publish command.
+
+- Use the stored menu markup as the sync baseline so normalization does not report a destination edit.
+
+- Allow a bundle to create previously published content again after permanent deletion.
+
+- Report a conflict when a destination version has changed since an ordinary content update was planned.
+
+- Base a published form's sync record on the final stored definition, including its updated status.
+
+- Purging a user now removes the frozen permission snapshot policies that belonged to that user's API keys. The Members screen can load members past the first page with "Load more". Finishing a newsletter send no longer overwrites a pause, and deprecating, reactivating or tombstoning a content type now reports a version conflict when another edit committed first.
+
+- The recent entries widget settings now match what the page shows: the default layout is named "List", Sort and Columns appear only when they have an effect, and a cleared "Max items" no longer blocks saving.
+
+- A failed save in the media providers tabs (`@jini-ai/ui` and `@jini-ai/admin`) now shows the reason after the label, and so does a failed load, scan or save in the project locations tab. Saving settings for a media provider that has no stored key is still refused, and the message now names the provider and says it needs a key.
+
+- The warning for an unknown embed type now carries one `[widgets]` label on the default console logger instead of two. A host that passes its own `report` receives the message without the label.
+
+- The Observability screen is now split by kind of work: Overview, Pages, Server requests, Database, AI, Outside services, Background jobs, and Errors and crashes. The timing tabs appear when the host passes `readSpeed`; they show count, failures, percentiles and the slowest run, each example can be opened into its steps, and time window, app version and chip filters apply across tabs. Errors and crashes lists how each launch ended. New server routes serve these reads. Hosts: `readSpeed` is a `TracePort`. A Clear button appears only when it has `clearTrace`; the clear route needs `system.write` and `clearTimings`. Use `hiddenTabs` to leave tabs out and `extraTabs` to add your own at any position. Queries now sits under Database, tool gaps under AI, recent errors under Errors and crashes, and the providers note under Overview; old `?tab=` links still open the right tab.
+
+- Taxonomy tools now tell the assistant why a change was refused (for example a term that was not found) instead of reporting an internal error. A term merge is refused when the target is not a live term of the same taxonomy. `buildMergeTermHooks` accepts an optional `transaction` so the merge's writes commit or roll back together; pass the taxonomy repository's `transaction` to turn this on.
+
+- Theme file saves with an expected hash require version checking. The editor sends a precondition when the host advertises support and can still save on hosts without version checking.
+
+- - A failed pause or delete on the webhooks tab now shows above the list instead of replacing the whole tab.
+  - The delivery log no longer says it lists every attempt; it shows the most recent ones.
+  - A Media widget item with no caption of its own now renders the library caption, as the editor's placeholder shows.
+
+- The widget region tools (`widgets_get_region`, `widgets_bind_region`, `widgets_set_region_placements`) accept a widget area's id as well as its region key. Binding with an existing area's id returns that area instead of creating a second one. Publishing a form now passes the version it compared to the form write service, so an edit made while the publish runs is reported as a conflict and kept. `contributeFormPublish` calls the host's `updateFormDefinition` and `setFormDefinitionStatus` with a second argument, `{ expectedVersion }`. Hosts must pass it on to the write service's options to get the check. `setFormDefinitionStatus` accepts `expectedVersion`.
+
 ## 0.7.47
 
 - A media file is no longer left half written when a write fails, for example on a full disk, and replacing a file can no longer destroy the old one. Backups skip the temporary files used while writing.

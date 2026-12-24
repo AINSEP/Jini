@@ -84,6 +84,7 @@ interface StoredDraft {
 interface CachedDraft {
   readonly draft: string;
   readonly origin: ChatMessageOrigin;
+  readonly typed: string;
 }
 
 /**
@@ -165,7 +166,9 @@ function readStoredEnvelope<T>(prefix: string, { conversationId, decode }: { con
 function decodeStoredDraft(parsed: unknown): CachedDraft | null {
   const draft = (parsed as StoredDraft | null)?.d;
   if (typeof draft !== 'string' || draft === '') return null;
-  return { draft, origin: (parsed as StoredDraft).o === 'composer' ? 'composer' : 'programmatic' };
+  const { o } = parsed as StoredDraft;
+  // Per-character claims live in memory only: a recovered draft vouches for none of its text.
+  return { draft, origin: o === 'composer' ? 'composer' : 'programmatic', typed: '' };
 }
 
 /**
@@ -268,6 +271,10 @@ export function readCachedDraftOrigin({ conversationId }: { conversationId: stri
   return readCachedEntry({ conversationId })?.origin ?? 'programmatic';
 }
 
+export function readCachedDraftProvenance({ conversationId }: { conversationId: string | null | undefined }): string {
+  return readCachedEntry({ conversationId })?.typed ?? '';
+}
+
 function readCachedEntry({ conversationId }: { conversationId: string | null | undefined }): CachedDraft | null {
   if (!conversationId) return null;
   const remembered = drafts.get(conversationId);
@@ -289,10 +296,10 @@ function readCachedEntry({ conversationId }: { conversationId: string | null | u
  * @complexity Time/space: O(n) in the draft's length; see {@link writeStoredEnvelope}.
  */
 export function writeCachedDraft({ conversationId, draft }: { conversationId: string | null | undefined; draft: string },
-  { origin = 'programmatic' }: { origin?: ChatMessageOrigin } = {},
+  { origin = 'programmatic', typed = '' }: { origin?: ChatMessageOrigin; typed?: string } = {},
 ): boolean {
   if (!conversationId) return false;
-  rememberCachedDraft({ conversationId: conversationId, draft: draft }, { origin });
+  rememberCachedDraft({ conversationId: conversationId, draft: draft }, { origin, typed });
   const envelope: StoredDraft | null = draft.trim() === '' ? null
     : { v: 1, t: Date.now(), d: draft, ...(origin === 'composer' ? { o: origin } : {}) };
   return writeStoredEnvelope(COMPOSER_DRAFT_STORAGE_PREFIX, { conversationId, envelope });
@@ -310,14 +317,14 @@ export function writeCachedDraft({ conversationId, draft }: { conversationId: st
  * @complexity Time/space: O(1) amortized.
  */
 export function rememberCachedDraft({ conversationId, draft }: { conversationId: string | null | undefined; draft: string },
-  { origin = 'programmatic' }: { origin?: ChatMessageOrigin } = {},
+  { origin = 'programmatic', typed = '' }: { origin?: ChatMessageOrigin; typed?: string } = {},
 ): void {
   if (!conversationId) return;
   if (draft.trim() === '') {
     drafts.delete(conversationId);
     return;
   }
-  setBounded(drafts, { key: conversationId, value: { draft, origin } });
+  setBounded(drafts, { key: conversationId, value: { draft, origin, typed } });
 }
 
 /**

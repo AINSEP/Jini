@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from 'react';
 import { SchemaFormContext, samePath, type FormContext } from './context.js';
-import { ProblemList } from './field.js';
+import { Field, ProblemList } from './field.js';
 import { schemaProblems } from './problems.js';
 import { isRecord, readShape } from './schema-shape.js';
 import { ObjectFields } from './structured.js';
@@ -53,7 +53,7 @@ export function SchemaForm(props: SchemaFormProps): ReactNode {
   const loose = looseProblems({ problems, drawn: properties });
   return <SchemaFormContext.Provider value={{ idPrefix: prefix, translate, bindings, schemaFor, problems }}>
     <ProblemList id={`${prefix}-problems`} problems={loose} />
-    <ObjectFields schema={shape} hidden={hidden}
+    <ObjectFields Field={Field} schema={shape} hidden={hidden}
       field={{ path: [], root: schema, value, onChange: (next, meta) => onChange(next as SchemaValue, meta) }} />
   </SchemaFormContext.Provider>;
 }

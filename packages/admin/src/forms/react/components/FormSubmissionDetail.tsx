@@ -1,6 +1,6 @@
 import { LoadFailure } from '../../../react/components/LoadFailure.js';
 import { ConfirmDialog } from '../../../react/components/ConfirmDialog/ConfirmDialog.js';
-import { agentHandle } from '@jini-ai/core/agent-handles';
+import { agentHandle, agentHandleSegment } from '@jini-ai/core/agent-handles';
 import { useWiredFormSubmissionDetail } from '../hooks/use-form-submission-detail.hooks.js';
 import { useFormSubmissionDate } from '../hooks/use-form-submission-date.hooks.js';
 import { FormSubmissionDate } from "./FormSubmissionDate.js";
@@ -72,7 +72,7 @@ export function FormSubmissionDetail({
               return (
                 <tr key={key}>
                   <th className="jini-submission-field-label">{label}</th>
-                  <td>{href && file ? <a href={href} download={file.filename} {...agentHandle({ handle: `form-submission-file-${key}` }, { role: "link", label: `Download the uploaded file ${file.filename}` })}>{value}</a> : value}</td>
+                  <td>{href && file ? <a href={href} download={file.filename} {...agentHandle({ handle: `form-submission-file-${agentHandleSegment({ value: key })}` }, { role: "link", label: `Download the uploaded file ${file.filename}` })}>{value}</a> : value}</td>
                 </tr>
               );
             })}

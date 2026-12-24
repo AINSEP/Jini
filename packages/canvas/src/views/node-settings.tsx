@@ -32,9 +32,11 @@ function usePropsEdit({ document, node, dataOptions }: CanvasNodeSettingsProps) 
 }
 
 /** Edits one component's label and properties as fields. Applying sends only what the person changed. */
-export function CanvasNodeSettings(props: CanvasNodeSettingsProps): ReactNode {
+export function CanvasNodeSettings({ usePropsEditHook = usePropsEdit, ...props }: CanvasNodeSettingsProps & {
+  usePropsEditHook?: typeof usePropsEdit;
+}): ReactNode {
   const { catalog, document, node, apply, close, schemaFor, translate: t = plain } = props;
-  const { value, change, bindings } = usePropsEdit(props);
+  const { value, change, bindings } = usePropsEditHook(props);
   const [label, setLabel] = useState<string>();
   const [unparsed, setUnparsed] = useState(false);
   const form = useRef<HTMLFormElement>(null);

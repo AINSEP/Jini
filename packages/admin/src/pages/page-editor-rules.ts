@@ -56,6 +56,7 @@ export interface PageSavePlan {
      *  The server compares it and answers `409 VERSION_CONFLICT` when a newer save has superseded
      *  it. See {@link buildPageSavePlan} for why this write, not the HTML one, carries it. */
     expectedVersion: number;
+    pageSlugFromTitle?: boolean;
   };
 }
 

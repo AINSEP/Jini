@@ -138,6 +138,9 @@ export function createTerminalRunUntracker({ removeFromTerminalOrder }: { remove
   };
 }
 
+/** The watchdog's cancel request reason: how a listener tells its kill from a requested stop. */
+export const INACTIVITY_WATCHDOG_CANCEL_REASON = 'inactivity-watchdog';
+
 export function createInactivityTimeoutHandler({ reportInternalError, getLifecycle }: { reportInternalError: ReturnType<typeof createRunErrorReporter>; getLifecycle: () => RunLifecycle }) {
   /**
    * Fires when a run's inactivity watchdog times out with no intervening
@@ -167,7 +170,7 @@ export function createInactivityTimeoutHandler({ reportInternalError, getLifecyc
     try {
       // The answer is already in: stop whatever is still running and keep the success.
       if (completed) {
-        await getLifecycle().cancel({ runId, reason: 'inactivity-watchdog' })
+        await getLifecycle().cancel({ runId, reason: INACTIVITY_WATCHDOG_CANCEL_REASON })
           .catch(error => { reportInternalError({ source: 'inactivity-timeout', runId, error }); });
         await getLifecycle().finish({ runId, status: 'succeeded', code: null, signal: null, resumable: false });
         return;
@@ -177,7 +180,7 @@ export function createInactivityTimeoutHandler({ reportInternalError, getLifecyc
       // `finish()` alone only closes the record. Cancel listeners are what stop the run's processes,
       // and `cancel()` is a no-op after `finish()`, so request the stop first. A failing listener
       // must not leave the run open.
-      await getLifecycle().cancel({ runId, reason: 'inactivity-watchdog' })
+      await getLifecycle().cancel({ runId, reason: INACTIVITY_WATCHDOG_CANCEL_REASON })
         .catch(error => { reportInternalError({ source: 'inactivity-timeout', runId, error }); });
       await getLifecycle().finish({ runId, status: 'failed', code: null, signal: null, resumable: false });
     } catch (error) {

@@ -50,7 +50,9 @@ function wireError(
 function wireRefusal(error: unknown): ToolExecutionWireError | undefined {
   // A throwing executor adapter can refuse at dispatch as well as in the settled handler result.
   if (handlerErrorKind({ error }) === 'forbidden') return { name: 'ClientFacingError', code: 'FORBIDDEN', message: permissionRefusalMessage({ error }) };
-  if (error instanceof ToolInputError) return { name: 'ToolInputError', message: error.message };
+  if (error instanceof ToolInputError) return {
+    name: 'ToolInputError', message: redactSecrets({ input: error.message }), ...recordIdFields(error.recordIds),
+  };
   if (error instanceof ClientFacingError && statusForError({ error: error.apiError }) < 500) {
     return { name: 'ClientFacingError', code: error.apiError.code, message: error.apiError.message };
   }
@@ -89,7 +91,7 @@ function wireInternalResult(
 }
 
 function wireValidationResult(
-  { executionId, error, normalizationNotes, failureStage, inputRecovery }: ToolExecutionResult,
+  { executionId, error, normalizationNotes, failureStage, inputRecovery, recordIds }: ToolExecutionResult,
 ): ToolExecutionResult {
   return {
     executionId, status: 'failed', errorKind: 'validation',
@@ -97,7 +99,13 @@ function wireValidationResult(
     ...(normalizationNotes ? { normalizationNotes } : {}),
     ...(failureStage ? { failureStage } : {}),
     ...(inputRecovery ? { inputRecovery } : {}),
+    ...recordIdFields(recordIds),
   };
+}
+
+function recordIdFields(value: unknown): { recordIds?: readonly string[] } {
+  const recordIds = ToolInputError.validateRecordIds(value);
+  return recordIds === undefined ? {} : { recordIds };
 }
 
 /** Runs one call inside host context (e.g. an AsyncLocalStorage scope) built from the wire `context`. */

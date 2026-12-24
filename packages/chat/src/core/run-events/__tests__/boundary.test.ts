@@ -42,7 +42,8 @@ it('emits the budget notice before the terminal classification and durable failu
   const outcome = translateRunFrame({ kind: 'end', raw, notices });
   expect(outcome.events).toEqual([{ ...notices.toolStepLimit, code: 'max_tool_turns' }, { kind: 'status', label: 'Run failed', detail: 'exit code 7, signal SIGTERM, resumable yes' }]);
   expect(outcome.terminal).toBe('failed');
-  expect(outcome.error?.message).toBe('The agent process exited without answering (exit code 7, signal SIGTERM, resumable yes).');
+  expect(outcome.error?.message).toBe('The run stopped unexpectedly. You can continue it.');
+  expect(outcome.error).toHaveProperty('failure', { code: 'CHAT_AGENT_PROCESS_EXITED', exitCode: 7, signal: 'SIGTERM' });
   expect(outcome.error).toHaveProperty('code', 'CHAT_AGENT_PROCESS_EXITED');
   expect(translateRunFrame({ kind: 'end', raw: JSON.stringify({ payload: { status: 'canceled' } }), notices }).error).toBeUndefined();
 });

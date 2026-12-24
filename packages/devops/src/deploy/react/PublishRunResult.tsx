@@ -1,3 +1,4 @@
+import type { Translate } from "@jini-ai/core/text";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 
 /**
@@ -9,17 +10,18 @@ export interface PublishRunResultProps {
   readonly classes: { readonly success: string; readonly error: string };
   run: {
     status: 'idle' | 'running' | 'completed' | 'errored';
-    result?: { ok: true; url: string; formsWarning?: { message: string } } | { ok: false; message: string };
+    result?: { ok: true; url: string; formsWarning?: { message: string }; consentWarning?: string } | { ok: 'partial'; url?: string; message: string } | { ok: false; message: string };
     error?: string;
   };
   publishedLabel: string;
   linkLabel: string;
   /** The result link's agent handle — unique per screen that shows a run. */
   linkHandle: string;
+  t?: Translate | undefined;
 }
 
 /** A publish run's completed/errored detail — the live URL on success, or the failure message. */
-export function PublishRunResult({ run, publishedLabel, linkLabel, linkHandle, classes }: PublishRunResultProps) {
+export function PublishRunResult({ run, publishedLabel, linkLabel, linkHandle, classes, t = text => text }: PublishRunResultProps) {
   if (run.status !== "completed" && run.status !== "errored") return null;
   // `result` can be present at EITHER terminal status — `publish-site.ts`'s own trigger route maps
   // ANY `publishStaticSite` outcome with `ok: false` (bad config, no credential, a rejected provider
@@ -28,27 +30,36 @@ export function PublishRunResult({ run, publishedLabel, linkLabel, linkHandle, c
   // FIRST regardless of `status` is what a naive `status === "errored" -> run.error` branch gets
   // wrong — verified live against a real triggered publish with no credential configured, which
   // settles to `status: "errored"` with a full `result.message`, not an empty `run.error`.
-  if (run.result?.ok) {
-    const warning = run.result.formsWarning?.message;
-    const link = (
-      <p className={classes.success}>
-        {publishedLabel}{" "}
-        <a
-          href={run.result.url}
-          target="_blank"
-          rel="noreferrer"
-          translate="no"
-          {...agentHandle({ handle: linkHandle }, { role: "link", label: linkLabel })}
-        >
-          {run.result.url}
-        </a>
-      </p>
-    );
-    // The publish succeeded; the warning sits under the link, styled as something to act on.
-    return warning ? <>{link}<p className={classes.error} role="alert">{warning}</p></> : link;
-  }
+  if (run.result?.ok === true) return <PublishSuccess {...{ result: run.result, publishedLabel, linkLabel, linkHandle, classes, t }} />;
   const message = run.result ? run.result.message : run.error;
   // A structured failure still announces an alert when its message is empty.
   if (run.result || message) return <p className={classes.error} role="alert">{message}</p>;
   return null;
+}
+
+function PublishSuccess({ result, publishedLabel, linkLabel, linkHandle, classes, t }:
+  Pick<PublishRunResultProps, 'publishedLabel' | 'linkLabel' | 'linkHandle' | 'classes'>
+  & { result: Extract<NonNullable<PublishRunResultProps['run']['result']>, { ok: true }>; t: Translate }) {
+  const { consentWarning, formsWarning } = result;
+  const warning = formsWarning?.message;
+  const link = (
+    <p className={classes.success}>
+      {publishedLabel}{" "}
+      <a
+        href={result.url}
+        target="_blank"
+        rel="noreferrer"
+        translate="no"
+        {...agentHandle({ handle: linkHandle }, { role: "link", label: linkLabel })}
+      >
+        {result.url}
+      </a>
+    </p>
+  );
+  // The publish succeeded; the warning sits under the link, styled as something to act on.
+  return <>
+    {link}
+    {consentWarning ? <p className="save-warning">{t(consentWarning)}</p> : null}
+    {warning ? <p className={classes.error} role="alert">{warning}</p> : null}
+  </>;
 }

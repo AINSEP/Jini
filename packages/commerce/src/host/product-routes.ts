@@ -1,13 +1,10 @@
 import type { IRouter, Request, Response } from "express";
 
-import { productCheckoutWhenReady } from "@jini-ai/cms/public-http/routes/site/product-checkout";
-import { serveStorefrontProduct, serveStorefrontProducts } from "@jini-ai/cms/public-http/routes/site/products";
-
 import type { CommerceCatalogReader, CommerceRuntime } from "./types.js";
 import type { CommerceStorefrontWeb } from "./web.js";
 
 export interface ProductContext<TTheme extends object, TVisitor> {
-  web: Pick<CommerceStorefrontWeb<TTheme, TVisitor>, "client" | "productPages">;
+  web: Pick<CommerceStorefrontWeb<TTheme, TVisitor>, "client" | "productPages" | "productServing">;
   workspaceId: string;
   runtime: Pick<CommerceRuntime, "status" | "checkoutOrigin">;
   catalog: CommerceCatalogReader;
@@ -27,11 +24,11 @@ function productPage<TTheme extends object, TVisitor>(
 function serveDetail<TTheme extends object, TVisitor>(context: ProductContext<TTheme, TVisitor>, req: Request, res: Response): Promise<void> {
   const { web, workspaceId, runtime, catalog } = context;
   const { ports, fault } = productPage(context, req, res);
-  return serveStorefrontProduct<TTheme, TVisitor>({
+  return web.productServing.serveStorefrontProduct<TTheme, TVisitor>({
     ...ports,
     id: String(req.params.id ?? ""),
     find: catalog.findProduct,
-    decorateCheckout: ({ html, product }) => productCheckoutWhenReady({
+    decorateCheckout: ({ html, product }) => web.productServing.productCheckoutWhenReady({
       html, workspaceId, priceId: product.priceId, productSlug: product.slug || product.id,
       currentOrigin: `${web.client(req).protocol}://${req.get("host")}`, commerce: runtime,
     }, { readiness: res.locals?.commerceStatus }),
@@ -46,7 +43,7 @@ export function registerProductRoutes<TTheme extends object, TVisitor>(
 ): void {
   router.get("/products", (req, res, next) => {
     const { ports, fault } = productPage(context, req, res);
-    serveStorefrontProducts<TTheme, TVisitor>({
+    context.web.productServing.serveStorefrontProducts<TTheme, TVisitor>({
       ...ports, list: context.catalog.listProducts,
       operation: "products:catalog", faultHtml: fault("The product catalog could not be loaded."),
     }).catch(next);

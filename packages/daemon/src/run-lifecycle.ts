@@ -253,12 +253,14 @@ export interface RunLifecycleInternalErrorContext {
   readonly error: unknown;
 }
 
-/** The emit-time media offload and its per-run queue, when the host configured a store; nothing otherwise. */
-function mediaPreparer({ input, reportInternalError }: { readonly input: CreateRunLifecycleInput; readonly reportInternalError: (context: RunLifecycleInternalErrorContext) => void }): { prepared?: PreparedEmitDeps } {
+/** The emit-time media offload and its per-run queue, when the host configured a store; the queue alone
+ * for exact stderr holds, which depend on the order of committed appends; nothing otherwise. */
+function emitPreparation({ input, reportInternalError }: { readonly input: CreateRunLifecycleInput; readonly reportInternalError: (context: RunLifecycleInternalErrorContext) => void }): { prepared?: PreparedEmitDeps } {
   const options = input.toolResultMedia;
-  if (options === undefined) return {};
+  if (options === undefined && input.readExactSecrets === undefined) return {};
   // One save finishes or gives up within the put timeout, so finish() waits that long for queued emits.
-  const queue = createRunEmitQueue({ settleBoundMs: options.putTimeoutMs ?? DEFAULT_TOOL_RESULT_MEDIA_PUT_TIMEOUT_MS });
+  const queue = createRunEmitQueue({ settleBoundMs: options?.putTimeoutMs ?? DEFAULT_TOOL_RESULT_MEDIA_PUT_TIMEOUT_MS });
+  if (options === undefined) return { prepared: { queue } };
   return {
     prepared: {
       queue,
@@ -346,7 +348,7 @@ export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "
   const handleSlowRunNotice = createSlowRunNoticeHandler({ reportInternalError, getLifecycle: () => lifecycle });
   const { recordExtras, exposed } = secretReads({ read: input.readExactSecrets, runs, reportInternalError });
   const rehydrateOne = createRunRecordRehydrator({ runs, eventLog, idempotencyIndex, trackTerminalRun, recordExtras });
-  const prepared = mediaPreparer({ input, reportInternalError });
+  const prepared = emitPreparation({ input, reportInternalError });
   const { sealEmits, settleEmits } = queueHooks({ queue: prepared.prepared?.queue, requireRun });
   const lifecycle: RunLifecycle = {
     readFailureTrace,

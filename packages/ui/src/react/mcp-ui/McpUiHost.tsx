@@ -13,10 +13,11 @@
  * document before it is handed over (`surfaces/host-theme.ts`), and a theme change starts a fresh
  * session with the re-themed document — the same remount any changed document gets.
  */
-import { AppRenderer } from '@mcp-ui/client';
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
+import { useT } from '../../features/i18n/context.js';
+import { useMcpUiRenderer } from './useMcpUiRenderer.js';
 import { useHostSurfaceTokens } from './useHostSurfaceTokens.js';
-import { resolveFrameHeight, resolveThemedViewSession } from './mcp-ui-host-frame.js';
+import { isFrameHeightCapped, resolveFrameHeight, resolveThemedViewSession } from './mcp-ui-host-frame.js';
 import { useMcpUiHost, type McpUiHostOptions } from './useMcpUiHost.js';
 
 export interface McpUiHostProps extends McpUiHostOptions {
@@ -27,7 +28,8 @@ export interface McpUiHostProps extends McpUiHostOptions {
   readonly initialHeight?: number;
   /** Follow the View's reported height. Defaults to `true`. */
   readonly autoResize?: boolean;
-  /** Ceiling for the followed height, so a View reporting an enormous size cannot push the rest of the page off-screen. */
+  /** Ceiling for the followed height, so a View reporting an enormous size cannot push the rest of the page off-screen.
+   *  While it cuts the View's reported height, the wrapper carries `data-mcpui-capped`. */
   readonly maxHeight?: number | undefined;
 }
 
@@ -40,20 +42,33 @@ export type McpUiHostHooks = typeof defaultMcpUiHostHooks;
  *
  * @param props - See {@link McpUiHostProps}.
  */
-export function McpUiHost({ hooks = defaultMcpUiHostHooks, ...props }: McpUiHostProps & { hooks?: McpUiHostHooks | undefined }) {
+export function McpUiHost({
+  hooks = defaultMcpUiHostHooks, useMcpUiRendererHook = useMcpUiRenderer, useTHook = useT,
+  useRendererFailureReportHook = useRendererFailureReport, ...props
+}: McpUiHostProps & {
+  hooks?: McpUiHostHooks | undefined;
+  useMcpUiRendererHook?: typeof useMcpUiRenderer;
+  useTHook?: typeof useT;
+  useRendererFailureReportHook?: typeof useRendererFailureReport;
+}) {
   const { title, className } = props;
+  const t = useTHook();
+  const { state: renderer, retry } = useMcpUiRendererHook(undefined, { timeoutMs: props.initializedTimeoutMs });
+  useRendererFailureReportHook(renderer, props.onEvent);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const hostTokens = hooks.useHostSurfaceTokens(wrapperRef);
   const { html, sessionKey } = resolveThemedViewSession({ html: props.html, sessionKey: props.sessionKey, hostTokens });
-  const host = hooks.useMcpUiHost({ ...props, html, sessionKey });
+  const host = hooks.useMcpUiHost({ ...props, html, sessionKey, rendererPending: renderer.status !== 'ready' || hostTokens === undefined });
   const height = resolveFrameHeight({ reported: host.size?.height }, props);
+  const capped = isFrameHeightCapped({ reported: host.size?.height }, props);
 
   return (
     <div
       ref={wrapperRef}
       className={className}
       data-mcpui-host=""
-      data-mcpui-state={host.state}
+      data-mcpui-state={renderer.status === 'failed' ? 'errored' : host.state}
+      data-mcpui-capped={capped ? '' : undefined}
       aria-label={title}
       // `colorScheme: 'normal'` (inherited by the iframe) keeps the frame see-through on a dark
       // host. Chrome paints an iframe's canvas OPAQUE (white) whenever the frame element's used
@@ -61,15 +76,51 @@ export function McpUiHost({ hooks = defaultMcpUiHostHooks, ...props }: McpUiHost
       // `:root { color-scheme: dark }` every card sat in a white 16px frame (owner, 2026-10-21).
       style={{ display: 'block', width: '100%', height, colorScheme: 'normal' }}
     >
-      {hostTokens !== undefined && <AppRenderer
-        // Keyed by the session so replacing the document remounts `AppRenderer` — a fresh
-        // `AppBridge`, a fresh sandbox iframe, a fresh handshake. `AppRenderer` itself provides no
-        // "replace the document in place" mode; remount via `key` is the supported way to start a
-        // new session, per `@mcp-ui/client`'s own docs.
-        key={sessionKey}
-        ref={host.rendererRef}
-        {...host.rendererProps}
-      />}
+      <McpUiRendererContent renderer={renderer} retry={retry} t={t} host={host}
+        sessionKey={sessionKey} showFrame={hostTokens !== undefined} />
     </div>
   );
+}
+
+function failureReason(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** Tells the host once per failed load, through the same callback the View session reports on. */
+function useRendererFailureReport(renderer: ReturnType<typeof useMcpUiRenderer>['state'], onEvent: McpUiHostOptions['onEvent']) {
+  const onEventRef = useRef(onEvent);
+  useEffect(() => {
+    onEventRef.current = onEvent;
+  });
+  useEffect(() => {
+    if (renderer.status !== 'failed') return;
+    onEventRef.current?.({
+      direction: renderer.timedOut ? 'timeout' : 'rejected',
+      note: `The view renderer failed to load: ${failureReason(renderer.error)}`,
+    });
+  }, [renderer]);
+}
+
+function McpUiRendererContent({ renderer, retry, t, host, sessionKey, showFrame }: {
+  renderer: ReturnType<typeof useMcpUiRenderer>['state'];
+  retry: () => void;
+  t: ReturnType<typeof useT>;
+  host: ReturnType<typeof useMcpUiHost>;
+  sessionKey: string | number;
+  showFrame: boolean;
+}) {
+  if (renderer.status === 'loading') return <p role="status">{t('Loading…')}</p>;
+  if (renderer.status === 'failed') return <div role="alert">
+    <p>{t('Could not load this view.')}</p>
+    <p>{renderer.timedOut ? t('Loading took too long.') : failureReason(renderer.error)}</p>
+    {renderer.repeated ? <p>{t('If it keeps failing, reload the page.')}</p> : null}
+    <button type="button" onClick={retry}>{t('Try again')}</button>
+  </div>;
+  if (!showFrame) return null;
+  // Keyed by the session so replacing the document remounts `AppRenderer` — a fresh
+  // `AppBridge`, a fresh sandbox iframe, a fresh handshake. `AppRenderer` itself provides no
+  // "replace the document in place" mode; remount via `key` is the supported way to start a
+  // new session, per `@mcp-ui/client`'s own docs.
+  const { Renderer } = renderer;
+  return <Renderer key={sessionKey} ref={host.rendererRef} {...host.rendererProps} />;
 }

@@ -14,7 +14,7 @@ afterEach(() => {
 
 function composer() {
   const drafts: string[] = [];
-  const handle: ChatPaneComposerHandle = { insertText: text => { drafts.push(text); }, addFolders: vi.fn() };
+  const handle: ChatPaneComposerHandle = { insertText: text => { drafts.push(text); }, addFolders: vi.fn(), stopRun: vi.fn() };
   return { drafts, handle };
 }
 

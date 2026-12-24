@@ -103,12 +103,12 @@ function copyCounts({ files }: { files: readonly { path: string }[] }, _options 
 }
 
 /** Only downloadable copies disable backend forms; the normal exporter retains publish receivers. */
-function downloadableFiles({ files, publicOrigin, pages, sourceEdits }: { files: { path: string; content: Buffer }[]; publicOrigin?: string | undefined; pages: ReadonlyMap<string, string>; sourceEdits: DownloadHtmlSourceEdits }, _options = {}) {
+function downloadableFiles({ files, publicOrigin, basePath, pages, sourceEdits }: { files: { path: string; content: Buffer }[]; publicOrigin?: string | undefined; basePath?: string | undefined; pages: ReadonlyMap<string, string>; sourceEdits: DownloadHtmlSourceEdits }, _options = {}) {
   const references: ExportReport["droppedReferences"] = [];
   const rewritten = files.map(file => {
     if (!/\.html$/i.test(file.path)) return file;
     const page = pages.get(file.path) ?? "/" + file.path.replace(/(?:\/)?index\.html$/, "");
-    const result = downloadForms({ html: file.content.toString(), page, publicOrigin, sourceEdits });
+    const result = downloadForms({ html: file.content.toString(), page, publicOrigin, basePath, sourceEdits });
     references.push(...result.removed, ...result.serverLinks);
     return { ...file, content: Buffer.from(result.html) };
   });
@@ -125,7 +125,7 @@ function reportFiles({ report }: { report: ExportReport }, _options = {}) {
  * @complexity O(export bytes + report entries), no effects.
  */
 export function prepareStaticReport({ report, sourceEdits }: { report: ExportReport; sourceEdits: DownloadHtmlSourceEdits }, _options = {}): Pick<StaticSiteMetadata, "routes" | "redirectFiles" | "failed" | "skipped"> & { files: { path: string; content: Buffer }[]; publicOrigin?: string | undefined; basePath?: string | undefined } {
-  const downloads = downloadableFiles({ files: reportFiles({ report }), publicOrigin: report.publicOrigin, sourceEdits,
+  const downloads = downloadableFiles({ files: reportFiles({ report }), publicOrigin: report.publicOrigin, basePath: report.basePath, sourceEdits,
     // The error document's route is the exporter's internal 404 probe; README names its file instead.
     pages: new Map(report.routes.succeeded.map(route => [route.outputFile, route.kind === "not-found" ? `/${route.outputFile}` : route.path])) });
   return { files: downloads.files, publicOrigin: report.publicOrigin, basePath: report.basePath, routes: report.routes.succeeded.map(route => route.path),

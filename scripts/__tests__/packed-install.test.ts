@@ -282,12 +282,12 @@ it.each([
   expect(allowsMissingPackedPeer({ manifest, subpath: '.', peer: 'kysely' })).toBe(false);
 });
 
-it('reports a second missing module after installing a declared peer for the failed export', () => {
+it('reports a second missing module after installing a declared peer for the failed export', async () => {
   const first = { subpath: './adapter', peer: 'driver', code: 'ERR_MODULE_NOT_FOUND', mode: 'import' };
   const hidden = { ...first, peer: 'undeclared' };
   const observed: unknown[] = [];
-  const failed = verifyPackedProbe({ manifest, failures: [first],
-    retry: group => { observed.push(group); return [hidden]; },
+  const failed = await verifyPackedProbe({ manifest, failures: [first],
+    retry: async group => { observed.push(group); return [hidden]; },
   });
   expect(observed).toEqual([{ peers: ['driver'], subpaths: ['./adapter'] }]);
   expect(failed).toEqual([hidden]);

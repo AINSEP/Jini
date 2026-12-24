@@ -12,8 +12,8 @@ import { LEFT_OUT_REASON } from "./table-catalog.js";
 
 export const DATABASE_TRANSFER_RUN_TOOL_ID = "database_transfer_run";
 
-/** `Sep 27, 3:41 PM UTC` in the server's locale-neutral English. The zone is named because the
- *  server's zone need not be the reader's. */
+/** Like `3:41 PM, Sep 27` in the server's locale-neutral English, but written `Sep 27, 3:41 PM UTC`:
+ *  the zone is named because the server's zone need not be the reader's. */
 export function formatSnapshotTime({ iso }: { iso: string }, _optional = {}): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;

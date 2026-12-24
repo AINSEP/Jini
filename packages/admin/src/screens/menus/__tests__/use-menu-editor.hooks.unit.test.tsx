@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { publishContentRefresh } from "../../../shell/lib/content-refresh-bus.js";
 import { act, renderHook, waitFor } from "../../../__tests__/fetch-query-support.js";
 import { describe, expect, it, vi } from "vitest";
 import { useCachedLoader, useDirtyGuard, useFetchQuery } from "../../../react/kit.js";
@@ -315,4 +316,98 @@ it("does not save or copy while an existing menu has not been loaded yet", async
   expect(result.current.saving).toBe(false);
   await act(async () => finish({ menu: MENU }));
   expect(result.current.menu).toEqual(MENU);
+});
+
+it("refreshes a renamed menu by ID and returns to the list when it moves to Trash", async () => {
+  const port = createFakeMenusPort({ menus: [MENU] });
+  const navigate = vi.fn();
+  const dependencies = { port, navigate, t: (key: string) => key, kit: stubKit() };
+  const { result } = renderHook(() => useMenuEditor({ menuId: MENU.slug, dependencies }));
+  await waitFor(() => expect(result.current.menu).toEqual(MENU));
+  await port.updateMenuTree({ target: { id: MENU.id, expectedVersion: 1, items: [] }, options: { slug: "new", title: "New" } });
+  await act(async () => publishContentRefresh());
+  expect(result.current.title).toBe("New");
+  expect(result.current.menu?.version).toBe(2);
+  await port.trash({ id: MENU.id });
+  await act(async () => publishContentRefresh({ resources: ["menus"] }));
+  expect(navigate).toHaveBeenCalledWith("/menus", { replace: true });
+});
+
+it("keeps edits typed during a refresh and warns if the menu changes or disappears", async () => {
+  const port = createFakeMenusPort({ menus: [MENU] });
+  const navigate = vi.fn();
+  const missing = Object.assign(new Error("gone"), { status: 404 });
+  const kit = stubKit({ isApiError: (error): error is typeof missing => error === missing });
+  const dependencies = { port, navigate, t: (key: string) => key, kit };
+  const { result } = renderHook(() => useMenuEditor({ menuId: MENU.id, dependencies }));
+  await waitFor(() => expect(result.current.menu).toEqual(MENU));
+  let finish!: (value: { menu: typeof MENU }) => void;
+  port.getMenu = () => new Promise(resolve => { finish = resolve; });
+  act(() => publishContentRefresh());
+  act(() => result.current.setTitle({ next: "Draft" }));
+  await act(async () => finish({ menu: { ...MENU, version: 2, title: "Changed" } }));
+  expect(result.current.error).toContain("menu changed");
+  expect(result.current.menu?.version).toBe(1);
+  port.getMenu = vi.fn().mockRejectedValue(missing);
+  await act(async () => publishContentRefresh());
+  expect(result.current.error).toContain("no longer available");
+  expect(result.current.title).toBe("Draft");
+  expect(navigate).not.toHaveBeenCalled();
+});
+
+function deferredMenu() {
+  let resolve!: (value: { menu: typeof MENU }) => void;
+  const promise = new Promise<{ menu: typeof MENU }>(settle => { resolve = settle; });
+  return { promise, resolve };
+}
+
+it.each([false, true])("queues a refresh only for the route that was loading (leave=%s)", async (leave) => {
+  const refreshed = { ...MENU, title: "Updated", version: 2 };
+  const other = { ...MENU, id: "m2", slug: "other", title: "Other" };
+  const initial = deferredMenu();
+  const port = createFakeMenusPort({ menus: [refreshed, other] });
+  const getMenu = vi.spyOn(port, "getMenu").mockReturnValueOnce(initial.promise);
+  const dependencies = { port, navigate: vi.fn(), t: (key: string) => key, kit: stubKit() };
+  const { result, rerender } = renderHook(({ menuId }) => useMenuEditor({ menuId, dependencies }), { initialProps: { menuId: MENU.id } });
+  await waitFor(() => expect(getMenu).toHaveBeenCalledOnce());
+  act(() => {
+    publishContentRefresh({ resources: ["menus"] });
+    publishContentRefresh({ resources: ["menus"] });
+  });
+  expect(getMenu).toHaveBeenCalledOnce();
+  if (leave) rerender({ menuId: other.id });
+  await act(async () => initial.resolve({ menu: MENU }));
+  await waitFor(() => expect(result.current.menu).toEqual(leave ? other : refreshed));
+  expect(getMenu.mock.calls).toEqual([[{ id: MENU.id }], [{ id: leave ? other.id : MENU.id }]]);
+});
+
+it.each([false, true])("compares a refresh against the saved version (read already started=%s)", async (readStarted) => {
+  const port = createFakeMenusPort({ menus: [MENU] });
+  const saved = { ...MENU, version: MENU.version + 1, title: "Saved draft" };
+  const write = deferredMenu();
+  const read = deferredMenu();
+  const getMenu = vi.spyOn(port, "getMenu");
+  port.updateMenuTree = vi.fn(() => write.promise);
+  const dependencies = { port, navigate: vi.fn(), t: (key: string) => key, kit: stubKit() };
+  const { result } = renderHook(() => useMenuEditor({ menuId: MENU.id, dependencies }));
+  await waitFor(() => expect(result.current.menu).toEqual(MENU));
+  act(() => result.current.setTitle({ next: saved.title }));
+  if (readStarted) {
+    getMenu.mockReturnValueOnce(read.promise);
+    act(() => publishContentRefresh({ resources: ["menus"] }));
+  }
+  getMenu.mockResolvedValue({ menu: saved });
+  let saving!: Promise<void>;
+  act(() => {
+    saving = result.current.save();
+    if (!readStarted) publishContentRefresh({ resources: ["menus"] });
+  });
+  if (readStarted) await act(async () => read.resolve({ menu: saved }));
+  expect(getMenu).toHaveBeenCalledTimes(readStarted ? 2 : 1);
+  expect(result.current.error).toBeNull();
+  await act(async () => { write.resolve({ menu: saved }); await saving; });
+  expect(getMenu).toHaveBeenCalledTimes(readStarted ? 3 : 2);
+  expect(result.current.menu).toEqual(saved);
+  expect(result.current.error).toBeNull();
+  expect(result.current.message).toBe("Saved · version 2");
 });

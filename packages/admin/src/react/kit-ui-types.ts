@@ -51,6 +51,7 @@ export interface ExecutionCredentialEffects<TStored extends ExecutionCredentialV
 export interface UseExecutionCredentialInput { locale?: string | undefined; byok: ByokConfig; onByokChange: (next: ByokConfig) => void }
 export interface ExecutionCredentialController<TStored extends ExecutionCredentialView> {
   stored: TStored | null; apiKeyStoredExternally: boolean; apiKeyPlaceholder: string | undefined; storedKeyIsForOtherEndpoint: boolean;
+  credentialRead?: { status: 'pending' | 'settled' | 'superseded'; missingKey: boolean } | undefined;
   canDiscoverModels: boolean; saveState: KitSaveState; settingsSaveState: KitSaveState; canSaveKey: boolean;
   saveKey: () => Promise<void>; saveSettings: () => Promise<void>; legacyKey: string | null; migrateLegacyKey: () => Promise<void>;
   dismissLegacyPrompt: () => void;

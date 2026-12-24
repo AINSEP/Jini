@@ -1,3 +1,7 @@
+import { useRef } from "react";
+import { agentHandle, agentHandleSegment } from "@jini-ai/core/agent-handles";
+import { ADMIN_MENU_DEFAULT_MAX_DEPTH } from "@jini-ai/core/contracts/site/cms-menus";
+import type { useMenuTreeDrag } from "./hooks/use-menu-tree-drag.hooks.js";
 import { type MenuItemFieldProps, MenuItemAttrsFields, MenuItemTargetFields } from "./MenuItemFields.js";
 import type { useMenuItemRemove } from "./MenuEditor.hooks.js";
 import { MenuPageLinkFields } from "./MenuPageLinkFields.js";
@@ -17,7 +21,17 @@ export interface MenuItemRowHooks {
   useMenuPageLinkFields: typeof useMenuPageLinkFields;
 }
 
+/** The keyboard moves a row offers; both end in the same checked tree operation as a drag. */
+export interface MenuRowMoves {
+  parents: (path: number[]) => { id: string; name: string }[];
+  toParent: (path: number[], parentId: string) => void;
+  toTopLevel: (path: number[]) => void;
+}
+
 interface MenuItemRowProps extends MenuItemFieldProps {
+  moves?: MenuRowMoves | undefined;
+  maxDepth?: number | undefined;
+  drag?: ReturnType<typeof useMenuTreeDrag>;
   pages?: readonly MenuPageChoice[] | undefined;
   onRemove: (path: number[]) => void;
   onAddChild: (path: number[]) => void;
@@ -59,20 +73,63 @@ function ItemRowFields({ item, path, onChange, t, pages, hooks }: Pick<MenuItemR
   );
 }
 
+/**
+ * Moving an item under another parent without a pointer. The parent is picked first and applied by a
+ * button: some browsers report a `<select>` change on every arrow key, which would move the item
+ * while the operator is still browsing the list.
+ */
+function ItemRowMoves({ item, path, moves, t }: Pick<MenuItemRowProps, "item" | "path" | "moves" | "t">) {
+  const picker = useRef<HTMLSelectElement>(null);
+  if (!moves) return null;
+  const itemName = item.label?.trim() || path.map((index) => index + 1).join(".");
+  const named = (action: string) => `${action}: ${itemName}`;
+  const handle = (action: string) => `menu-item-${action}-${agentHandleSegment({ value: item.id })}`;
+  const parents = moves.parents(path);
+  return (
+    <>
+      {parents.length > 0 && (
+        <>
+          <select ref={picker} defaultValue="" aria-label={named(t("Choose a parent"))}
+            {...agentHandle({ handle: handle("parent") }, { role: "field", label: "Choose this menu item's new parent" })}>
+            <option value="">{t("Choose a parent")}</option>
+            {parents.map((parent) => <option key={parent.id} value={parent.id}>{parent.name}</option>)}
+          </select>
+          <button type="button" className="jini-tb-btn" title={t("Move to parent")} aria-label={named(t("Move to parent"))}
+            onClick={() => { if (picker.current?.value) moves.toParent(path, picker.current.value); }}
+            {...agentHandle({ handle: handle("to-parent") }, { role: "button", label: "Move this menu item under the chosen parent" })}>
+            {t("Move to parent")}
+          </button>
+        </>
+      )}
+      {path.length > 1 && (
+        <button type="button" className="jini-tb-btn" title={t("Move to top level")} aria-label={named(t("Move to top level"))}
+          onClick={() => moves.toTopLevel(path)}
+          {...agentHandle({ handle: handle("to-top") }, { role: "button", label: "Move this menu item to the top level" })}>
+          {t("Move to top level")}
+        </button>
+      )}
+    </>
+  );
+}
+
 /** Move up/down, add child and Remove. */
-function ItemRowButtons({ item, path, onRemove, onAddChild, onMove, t, hooks }: Pick<MenuItemRowProps, "item" | "path" | "onRemove" | "onAddChild" | "onMove" | "t" | "hooks">) {
+function ItemRowButtons({ item, path, onRemove, onAddChild, onMove, t, hooks, maxDepth = ADMIN_MENU_DEFAULT_MAX_DEPTH }: Pick<MenuItemRowProps, "item" | "path" | "onRemove" | "onAddChild" | "onMove" | "t" | "hooks" | "maxDepth">) {
   const { handleRemoveClick } = hooks.useMenuItemRemove({ item: item, path: path, onRemove: onRemove });
+  // Every row has the same buttons, so each accessible name says which item it acts on; an
+  // unlabelled item is named by its position.
+  const itemName = item.label?.trim() || path.map((index) => index + 1).join(".");
+  const named = (action: string) => `${action}: ${itemName}`;
   return (
     <>
       {/* `aria-label` alongside `title`: `title` alone isn't reliably exposed to assistive tech
           and isn't keyboard-discoverable without a mouse hover (audit Minor finding). */}
-      <button className="jini-tb-btn" onClick={() => onMove(path, -1)} title={t("Move up")} aria-label={t("Move item up")}>
+      <button className="jini-tb-btn" onClick={() => onMove(path, -1)} title={t("Move up")} aria-label={named(t("Move item up"))}>
         ↑
       </button>
-      <button className="jini-tb-btn" onClick={() => onMove(path, 1)} title={t("Move down")} aria-label={t("Move item down")}>
+      <button className="jini-tb-btn" onClick={() => onMove(path, 1)} title={t("Move down")} aria-label={named(t("Move item down"))}>
         ↓
       </button>
-      <button className="jini-tb-btn" onClick={() => onAddChild(path)} title={t("Add child item")}>
+      <button className="jini-tb-btn" onClick={() => onAddChild(path)} disabled={path.length >= maxDepth} title={t("Add child item")} aria-label={named(t("Add child item"))}>
         {t("+ child")}
       </button>
       <button
@@ -91,7 +148,7 @@ function ItemRowButtons({ item, path, onRemove, onAddChild, onMove, t, hooks }: 
         // accessible name would otherwise compute to the glyph itself ("✕"/"multiplication
         // sign"), not "Remove item". Found empirically while adding this button's test:
         // `title` is never part of the accessible-name computation when text content exists.
-        aria-label={t("Remove item")}
+        aria-label={named(t("Remove item"))}
       >
         ✕
       </button>
@@ -101,11 +158,14 @@ function ItemRowButtons({ item, path, onRemove, onAddChild, onMove, t, hooks }: 
 
 export function ItemRow(props: MenuItemRowProps) {
   const { item, path, onChange, t } = props;
+  const drag = props.drag?.(item.id, path);
   return (
-    <div className="jini-menu-item-row" style={{ marginLeft: path.length * 20 }}>
-      <div className="jini-menu-item-fields">
+    <div className="jini-menu-item-row" data-menu-item={item.id} style={{ marginLeft: path.length * 20 }}>
+      <div className="jini-menu-item-fields" {...drag?.target}>
+        {drag && <span aria-hidden="true" style={{ cursor: "grab" }} {...drag.handle}>⠿</span>}
         <ItemRowFields {...props} />
         <ItemRowButtons {...props} />
+        <ItemRowMoves {...props} />
       </div>
       <MenuItemAttrsFields item={item} path={path} onChange={onChange} t={t} />
       {(item.children ?? []).map((child, i) => (

@@ -101,7 +101,9 @@ export interface ComposerCapability {
  */
 export interface ComposerCapabilitySource {
   readonly id: string;
-  list(): Promise<readonly ComposerCapability[]>;
+  readonly supportsFailureReporting?: true;
+  /** Sources with a fallback may opt in to returning the original rejection. */
+  list(options?: { throwOnFailure?: boolean }): Promise<readonly ComposerCapability[]>;
 }
 
 export interface ComposerCapabilityProjection {

@@ -72,6 +72,7 @@ function makeNoteStore(overrides: Partial<MemoryNoteStore> = {}): MemoryNoteStor
     readIndex: vi.fn(async () => '# Notes\n'),
     writeIndex: vi.fn(async () => { }),
     listEntries: vi.fn(async () => [entry]),
+    deriveId: ({ type, name }) => `${type}_${name}`,
     readEntry: vi.fn(async ({ dataDir: _dataDir, id }: { dataDir: string; id: string }) => (id === entry.id ? entry : null)),
     upsertEntry: vi.fn(async ({ dataDir: _dataDir, input }: Parameters<MemoryNoteStore['upsertEntry']>[0]) => ({ ...entry, ...input, id: input.id ?? entry.id, description: input.description ?? '' })),
     deleteEntry: vi.fn(async () => { }),
@@ -646,6 +647,65 @@ describe('memoryRoutes — every route end to end on a route table', () => {
     const deps = makeDeps();
     expect(await send(deps, 'GET', '/api/memory')).toEqual({ status: 200, body: { enabled: true, rootDir: '/data/notes', index: '# Notes\n', entries: [entry] } });
     expect(await send(deps, 'GET', '/api/memory/tree')).toEqual({ status: 200, body: { enabled: true, rootDir: '/data/notes', tree: [] } });
+  });
+
+  it('refuses a duplicate note and returns 200 when its replacement is explicit', async () => {
+    const notes = makeNoteStore();
+    const deps = makeDeps({ notes });
+    const input = { name: entry.name, type: entry.type, body: 'replacement' };
+    expect(await send(deps, 'POST', '/api/memory', input)).toMatchObject({ status: 409, body: { error: { code: 'CONFLICT' } } });
+    expect(notes.upsertEntry).not.toHaveBeenCalled();
+    expect(await send(deps, 'POST', '/api/memory', { ...input, replace: true })).toMatchObject({
+      status: 200, body: { entry: { id: entry.id, body: input.body } },
+    });
+    expect(notes.upsertEntry).toHaveBeenCalledExactlyOnceWith({ dataDir: deps.dataDir, input: { ...input, id: entry.id } });
+  });
+
+  it('refuses a legacy create when the derived id belongs to a differently named note', async () => {
+    const renamed = { ...entry, name: 'Renamed' };
+    const notes = makeNoteStore({
+      listEntries: vi.fn(async () => [renamed]),
+      readEntry: vi.fn(async () => null),
+      deriveId: () => renamed.id,
+    });
+    const deps = makeDeps({ notes });
+    const input = { name: entry.name, type: entry.type, body: 'new note' };
+    for (const replace of [false, true]) {
+      expect(await send(deps, 'POST', '/api/memory', { ...input, replace })).toMatchObject({
+        status: 409, body: { error: { code: 'CONFLICT', message: expect.stringContaining('different note') } },
+      });
+    }
+    expect(notes.upsertEntry).not.toHaveBeenCalled();
+  });
+
+  it('gives only one of two concurrent legacy creates the name, keeping its body', async () => {
+    const saved = new Map<string, MemoryNoteEntry>();
+    const notes = makeNoteStore({
+      listEntries: vi.fn(async () => [...saved.values()]),
+      readEntry: vi.fn(async ({ id }: { dataDir: string; id: string }) => saved.get(id) ?? null),
+      upsertEntry: vi.fn(async ({ input }: Parameters<MemoryNoteStore['upsertEntry']>[0]) => {
+        const written = { ...entry, ...input, id: input.id ?? `${input.type}_${input.name}`, description: '' };
+        saved.set(written.id, written);
+        return written;
+      }),
+    });
+    const deps = makeDeps({ notes });
+    const create = (body: string) => send(deps, 'POST', '/api/memory', { name: 'n', type: 'user', body });
+    const answers = await Promise.all([create('first'), create('second')]);
+    expect(answers.map(answer => answer.status).sort()).toEqual([201, 409]);
+    expect(notes.upsertEntry).toHaveBeenCalledTimes(1);
+    expect(saved.get('user_n')?.body).toBe('first');
+  });
+
+  it('does not write over a note the index lists but a legacy store could not read', async () => {
+    const notes = makeNoteStore({
+      readIndex: vi.fn(async () => '- [Renamed](user_n.md)\n'),
+      listEntries: vi.fn(async () => []),
+      readEntry: vi.fn(async () => null),
+    });
+    const answer = await send(makeDeps({ notes }), 'POST', '/api/memory', { name: 'n', type: 'user', body: 'new' });
+    expect(answer.status).toBe(500);
+    expect(notes.upsertEntry).not.toHaveBeenCalled();
   });
 
   it('serves entry CRUD end to end: create, read, update, delete, each forwarding the real parsed body to the note store', async () => {

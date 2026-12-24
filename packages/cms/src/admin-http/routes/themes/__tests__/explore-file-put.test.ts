@@ -30,7 +30,7 @@ describe("themeFilePutRoute", () => {
   it("authorizes, writes, reloads, and answers the UTF-8 byte length", async () => {
     const d = deps();
     const { authorize, calls } = recordingAuthorize();
-    expect(await run(d, input({ content: "é€😀", overwriteOversized: true }), authorize)).toEqual({ ok: true, value: { path: "styles.css", bytes: 9 } });
+    expect(await run(d, input({ content: "é€😀", overwriteOversized: true }), authorize)).toEqual({ ok: true, value: { path: "styles.css", bytes: 9, hash: "df9226927fd572c1ee66eec85de1bb139497614899f36e4e90474cb71f6ef9d0" } });
     expect(calls).toEqual([THEME_SET]);
     expect(d.log).toEqual(["find:t1", "write:styles.css:é€😀:true", "reload:t1"]);
   });
@@ -61,7 +61,7 @@ describe("themeFilePutRoute", () => {
 it("edits a physical file even when the theme has no inherited-source inventory", async () => {
   const d = deps({ findTheme: ({ themeId }) => themeId === "plain" ? { manifest: { id: "plain" } } : undefined });
   expect(await run(d, input({ themeId: "plain", path: "plain.css", content: ".f{}" })))
-    .toEqual({ ok: true, value: { path: "plain.css", bytes: 4 } });
+    .toEqual({ ok: true, value: { path: "plain.css", bytes: 4, hash: "cecd7f3d139a4a32c8bfe46b3861efcf9b9f753bbd367c151fd108d67af64d0f" } });
   expect(d.log).toEqual(["write:plain.css:.f{}:false", "reload:plain"]);
 });
 
@@ -70,4 +70,28 @@ it("relays a classified string as the host's invalid path refusal without reload
   const d = deps({ writeThemeFile: () => { throw reason; }, isThemePathError: ({ err }) => err === reason });
   expect(await refusalOf(() => run(d))).toEqual({ status: 400, body: { error: reason, code: "INVALID_THEME_PATH" } });
   expect(d.log).toEqual(["find:t1"]);
+});
+
+it("checks the loaded text immediately before writing and refuses a stale or missing file", async () => {
+  const expectedHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+  const parsed = themeFilePutRoute.parse(raw({ themeId: "t1" }, { path: "a.css", content: "a{}", expectedHash }));
+  if (!parsed.ok) throw new Error("expected a valid save");
+  let current = "";
+  const d = deps({ readThemeFile: () => current, writeThemeFile: ({ content }) => { current = content; } });
+  await run(d, parsed.value);
+  expect(current).toBe("a{}");
+  for (const readThemeFile of [() => current, () => null, () => { throw Object.assign(new Error(), { code: "ENOENT" }); }]) {
+    const stale = deps({ readThemeFile });
+    expect(await refusalOf(() => run(stale, parsed.value))).toMatchObject({ status: 409, body: { code: "VERSION_CONFLICT" } });
+    expect(stale.log).toEqual(["find:t1"]);
+  }
+});
+
+it("refuses conditional writes without a reader and still accepts ordinary saves", async () => {
+  const legacy = deps();
+  expect(await refusalOf(() => run(legacy, input({ expectedHash: "a".repeat(64) }))))
+    .toMatchObject({ status: 501, body: { code: "VERSION_CHECK_UNAVAILABLE" } });
+  expect(legacy.log).toEqual(["find:t1"]);
+  await run(legacy, input());
+  expect(legacy.log).toContain("write:styles.css:a{}:false");
 });

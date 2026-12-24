@@ -96,7 +96,8 @@ export function ensureToolCatalogTables({ db }: { db: ToolCatalogSqliteDb }, _op
         usage_notes       TEXT,
         purpose           TEXT,
         provenance        TEXT,
-        server_name       TEXT
+        server_name       TEXT,
+        search_phrases    TEXT CHECK (search_phrases IS NULL OR json_valid(search_phrases))
       );
     `);
     const columns = columnNames(db, 'PRAGMA table_info(tool_catalog)');
@@ -107,6 +108,7 @@ export function ensureToolCatalogTables({ db }: { db: ToolCatalogSqliteDb }, _op
     // Existing catalogs can be read before they are reseeded with provenance.
     if (!columns.has('provenance')) db.exec('ALTER TABLE tool_catalog ADD COLUMN provenance TEXT');
     if (!columns.has('server_name')) db.exec('ALTER TABLE tool_catalog ADD COLUMN server_name TEXT');
+    if (!columns.has('search_phrases')) db.exec('ALTER TABLE tool_catalog ADD COLUMN search_phrases TEXT');
 
     const ftsColumns = columnNames(db, 'PRAGMA table_info(tool_catalog_fts)');
     if (ftsColumns.has('keywords') && ftsColumns.has('usage_notes')) return;
@@ -153,8 +155,8 @@ function writeCatalogRows({ db, entries, now, snapshotToken }: {
   withCatalogSavepoint(db, () => {
     db.prepare('DELETE FROM tool_catalog').run();
     const insert = db.prepare(`
-      INSERT INTO tool_catalog (id, description, input_schema_json, source, updated_at, keywords, usage_notes, purpose, provenance, server_name)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO tool_catalog (id, description, input_schema_json, source, updated_at, keywords, usage_notes, purpose, provenance, server_name, search_phrases)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const entry of entries) {
       insert.run(
@@ -168,6 +170,7 @@ function writeCatalogRows({ db, entries, now, snapshotToken }: {
         entry.purpose ?? null,
         entry.provenance ?? null,
         entry.serverName ?? null,
+        entry.searchPhrases === undefined ? null : JSON.stringify(entry.searchPhrases),
       );
     }
     db.exec(REBUILD_FTS);
@@ -211,9 +214,12 @@ function loadSearchIndex(db: ToolCatalogSqliteDb, engine: ToolSearchEngine): { r
   if (cached && cached.engine === engine) return cached;
   // rowid order is reseed order, so ties keep registration order exactly as the in-memory catalog does.
   const rows = db.prepare(
-    'SELECT rowid, id, description, purpose, source, provenance, server_name AS serverName, keywords, usage_notes AS usageNotes FROM tool_catalog ORDER BY rowid',
-  ).all() as readonly (RankedRow & { keywords: string | null; usageNotes: string | null })[];
-  const loaded = { rows, index: createToolSearchIndex({ rows: rows.map(row => ({ ...row, ...storedProvenance(row) })) }, { engine }), engine };
+    'SELECT rowid, id, description, purpose, source, provenance, server_name AS serverName, keywords, usage_notes AS usageNotes, search_phrases AS encodedPhrases FROM tool_catalog ORDER BY rowid',
+  ).all() as readonly (RankedRow & { keywords: string | null; usageNotes: string | null; encodedPhrases: string | null })[];
+  const indexed = rows.map(({ encodedPhrases, ...row }) => ({
+    ...row, ...storedProvenance(row), searchPhrases: encodedPhrases === null ? [] : JSON.parse(encodedPhrases) as unknown,
+  }));
+  const loaded = { rows, index: createToolSearchIndex({ rows: indexed }, { engine }), engine };
   searchIndexes.set(db, loaded);
   return loaded;
 }

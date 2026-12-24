@@ -182,7 +182,8 @@ function uninstallRefusedResult({ pluginId, error, copy, report }: { pluginId: s
   if (error instanceof FileLockTimeoutError) {
     // Layout B (2026-10-04) added a second lock in front of the activations one: the per-plugin state
     // lock (`staging/.plugin-state-<id>.lock`) every install/update/uninstall/memory write of this
-    // plugin takes. A timeout means the lock was never acquired, so the uninstall body never ran — or,
+    // plugin takes, and the workspace identity lock sits in front of that one, held by any install,
+    // uninstall or bundled seeding here. A timeout means a lock was never acquired, so the uninstall body never ran — or,
     // for an inner lock, `uninstall.ts` already put every staged tree back (a failed put-back throws a
     // different error). Same ADR-055 Decision 6 not-removed RESULT as a busy activations record; the
     // message names the lock path, so it goes to the server log only (via the host's reporter).
@@ -194,8 +195,9 @@ function uninstallRefusedResult({ pluginId, error, copy, report }: { pluginId: s
       restartRequired: false,
       reason: "plugin-busy",
       note:
-        `Nothing was removed: another ${copy.productName} process was installing, updating or writing memory for '${pluginId}' at the ` +
-        "same moment, so it was NOT uninstalled. Tell the user nothing was changed and to try again in a moment; if it " +
+        `Nothing was removed: another ${copy.productName} process was installing, updating or removing a plugin, or writing plugin ` +
+        `memory, at the same moment, so '${pluginId}' was NOT uninstalled. ` +
+        "Tell the user nothing was changed and to try again in a moment; if it " +
         "keeps happening, the server log names the lock file.",
     };
   }

@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import type { request as httpRequest } from 'node:http';
 import { expect, it, vi } from 'vitest';
-import { createRemoteToolExecutor } from '../remote-tool-executor.js';
+import { createRemoteToolExecutor, parseToolExecutionLine } from '../remote-tool-executor.js';
 
 const input = { principal: { id: 'person' }, run: { id: 'run' }, toolId: 'read', input: {} };
 
@@ -97,4 +97,16 @@ it('treats a peer permission refusal as a settled result without incident metada
   } });
   await expect(t.executor.execute(input)).resolves.toEqual(result);
   expect(t.adapter).toHaveBeenCalledOnce();
+});
+
+it('keeps record ids only from a peer the caller says is authenticated', () => {
+  const lines = [
+    { type: 'result', result: { executionId: 'call', status: 'failed', errorKind: 'validation', recordIds: ['row-1'] } },
+    { type: 'throw', error: { name: 'ToolInputError', message: 'No such row', recordIds: ['row-1'] } },
+  ];
+  for (const line of lines) {
+    const text = JSON.stringify(line);
+    expect(JSON.stringify(parseToolExecutionLine({ text }))).not.toContain('row-1');
+    expect(JSON.stringify(parseToolExecutionLine({ text }, { authenticatedPeer: true }))).toContain('row-1');
+  }
 });

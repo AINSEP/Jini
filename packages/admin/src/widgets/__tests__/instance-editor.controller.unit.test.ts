@@ -59,7 +59,7 @@ describe('createWidgetInstanceEditorController load', () => {
   it('shows the API error message when the read fails', async () => {
     const c = setup(createMemoryWidgetsApi({}));
     await c.load();
-    expect(c.getSnapshot()).toMatchObject({ error: 'fake widget not found: w1', loading: false });
+    expect(c.getSnapshot()).toMatchObject({ error: 'fake widget not found: w1 (NOT_FOUND)', loading: false });
   });
 
   it('shows the translated fallback when the read fails with a non-error value', async () => {
@@ -106,12 +106,13 @@ describe('createWidgetInstanceEditorController load', () => {
     expect(c.getSnapshot()).toBe(before);
   });
 
-  it('keeps a stale existing-widget load error after switching to the create route (reported, not fixed)', async () => {
+  it('clears an existing-widget load error when switching to the create route', async () => {
     const c = setup(createMemoryWidgetsApi({}));
     await c.load();
+    expect(c.getSnapshot().error).toBe('fake widget not found: w1 (NOT_FOUND)');
     c.setParams({ params: { widgetId: null, widgetType: 'text' } });
     await flush();
-    expect(c.getSnapshot()).toMatchObject({ isNew: true, error: 'fake widget not found: w1' });
+    expect(c.getSnapshot()).toMatchObject({ isNew: true, error: null });
   });
 });
 
@@ -151,7 +152,7 @@ describe('createWidgetInstanceEditorController save', () => {
     const c = setup(api, {}, { widgetId: null, widgetType: 'text' });
     c.setParams({ params: { widgetId: 'w1', widgetType: null } });
     await flush();
-    expect(c.getSnapshot()).toMatchObject({ isNew: false, widget: null, widgetType: 'text' });
+    expect(c.getSnapshot()).toMatchObject({ isNew: false, widget: null, widgetType: undefined, error: 'fake widget not found: w1 (NOT_FOUND)' });
     await c.save();
     expect(update).not.toHaveBeenCalled();
     expect(c.getSnapshot().saving).toBe(false);

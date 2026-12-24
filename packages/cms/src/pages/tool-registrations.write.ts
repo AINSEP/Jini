@@ -1,3 +1,4 @@
+import { AGENT_TOOL_PRINCIPAL_KIND } from "@jini-ai/core";
 import { requireInputRecord, requireString, type ToolHandler } from "@jini-ai/core";
 import { adaptLegacyAuthorize, requireToolPermission } from "../core/index.js";
 import type { PagesToolDeps, buildPagesRegistrations } from "./tool-registrations.js";
@@ -91,7 +92,7 @@ async function openForFullWrite(
       const scan = host.regions.scanHtmlRegions({ html });
       assertTopLevelSectionsAreTagged({ html, scan, regions: host.regions });
 
-      const store = routeDeps.pagesHtmlStore({ workspaceId: routeDeps.workspaceId, postId: id, actorId: ctx.principal.id });
+      const store = routeDeps.pagesHtmlStore({ workspaceId: routeDeps.workspaceId, postId: id, actorId: ctx.principal.id, actor: { id: ctx.principal.id, kind: AGENT_TOOL_PRINCIPAL_KIND } });
 
       let changeSetId: string | undefined;
       try {

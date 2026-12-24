@@ -25,9 +25,22 @@ describe('ToolCard', () => {
     rerender(<ToolCard use={use} result={result} onRetry={onRetry} runStreaming />);
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
 
+    rerender(<ToolCard use={use} result={{ ...result, outcome: 'unknown' }} onRetry={onRetry} />);
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+
     rerender(<ToolCard use={use} result={result} onRetry={onRetry} />);
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it('copies the diagnostic and recorded error id from an ordinary failed tool card', async () => {
+    const user = userEvent.setup();
+    const result = { kind: 'tool_result' as const, toolUseId: 'read', isError: true,
+      content: 'Error ERR-0000-0000-0000-0001: The file could not be opened.' };
+    render(<ToolCard use={{ kind: 'tool_use', id: 'read', name: 'Read', input: {} }} result={result} />);
+    await user.click(screen.getByRole('button', { name: /read/i }));
+    await user.click(screen.getByRole('button', { name: 'Copy details' }));
+    expect(await navigator.clipboard.readText()).toBe(result.content);
   });
 
   it('names a call by the host title instead of its raw id', () => {
@@ -746,6 +759,19 @@ describe('ToolCard', () => {
       render(<ToolCard use={{ kind: 'tool_use', id: 'unpaired', name: 'CustomTool', input: {} }} runSucceeded />);
       expect(screen.getByTitle('Outcome unknown')).toHaveClass('jini-op-status-unknown');
       expect(screen.queryByTitle('Done')).toBeNull();
+    });
+
+    it('shows a declined call as cancelled, not done', () => {
+      const content = JSON.stringify({ executed: false, cancelled: true, note: 'The user cancelled. Nothing was changed.' });
+      render(<ToolCard use={{ kind: 'tool_use', id: 'rb-no', name: 'CustomTool', input: {} }} result={{ kind: 'tool_result', toolUseId: 'rb-no', content, isError: false }} runSucceeded />);
+      expect(screen.getByTitle('Cancelled')).toHaveClass('jini-op-status-declined');
+      expect(screen.queryByTitle('Done')).toBeNull();
+    });
+
+    it('keeps the done badge when a tool returns a cancelled thing of its own', () => {
+      const content = JSON.stringify({ cancelled: true, orderId: 5 });
+      render(<ToolCard use={{ kind: 'tool_use', id: 'rb-own', name: 'CustomTool', input: {} }} result={{ kind: 'tool_result', toolUseId: 'rb-own', content, isError: false }} runSucceeded />);
+      expect(screen.getByTitle('Done')).toBeInTheDocument();
     });
 
     it('shows an error badge with the result content as the title when the result errored', () => {

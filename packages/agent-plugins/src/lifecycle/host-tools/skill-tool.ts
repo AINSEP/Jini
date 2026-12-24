@@ -14,6 +14,7 @@ import type { SkillFileResult } from "../skill-file-reader.js";
  * is the indexed discovery surface; a parallel capability index would make the agent choose which
  * one to query. Index skill names separately so a specific skill is still discoverable without
  * letting shared words in every skill summary turn the plugin into a match for unrelated queries.
+ * A short excerpt of the manifest summary goes in low-weight usage notes.
  *
  * Tool id scheme: agent_plugin_<pluginId>, with hyphens folded to underscores. A plugin bundles
  * skills and MCP servers; it is not itself a skill. The catalog's first-underscore source splitter
@@ -144,6 +145,7 @@ export interface AgentPluginToolSource {
   readonly description: string;
   /** Manifest vocabulary for the index only. Skill names are added at registration. */
   readonly searchKeywords?: readonly string[];
+  readonly searchSummary?: string;
   readonly skills: readonly AgentPluginSkillDetail[];
   /** The skill name a no-argument (or unrecognized-argument) call returns — the plugin's own
    *  eponymous skill when one exists, otherwise a documented fallback (see this file's header). */
@@ -246,6 +248,7 @@ function buildToolSource(plugin: AgentPluginToolIdentity, skills: readonly Agent
     maturity: plugin.maturity,
     description: buildPluginToolDescription(pluginId, defaultSkillName, defaultSkillReason, ports.messages?.pluginToolNavigation,
       describePluginUse(plugin, skills.find((skill) => skill.name === defaultSkillName)?.summary)),
+    ...(plugin.description === undefined ? {} : { searchSummary: plugin.description }),
     searchKeywords: [...(plugin.publisherId ? [plugin.publisherId] : []), ...(plugin.keywords ?? []), ...(plugin.provides ?? [])],
     skills,
     defaultSkillName,
@@ -524,10 +527,7 @@ export function createAgentPluginToolGate(
 ): AgentPluginToolGate {
   const { lifecycle, activations } = ctx.ports;
   const workspaceLayout = ctx.ports.layout.forWorkspace({ workspaceId: ctx.workspaceId });
-  const warn = (message: string, error?: unknown): void => {
-    const logger = ctx.ports.report ?? createConsoleLogger({ prefix: '[agent-plugins]' });
-    logger.warn({ message }, error === undefined ? {} : { error });
-  };
+  const logger = ctx.ports.report ?? createConsoleLogger({ prefix: '[agent-plugins]' });
   /** The second switch, asked only of a plugin the workspace has on. Denies on any fault. */
   async function isOnForScope(pluginId: string, context: AgentPluginScopeContext): Promise<boolean> {
     try {
@@ -535,7 +535,7 @@ export function createAgentPluginToolGate(
       const off = await readScopeOffPlugins({ activations, workspaceRoot: workspaceLayout.root, pluginScope });
       return !off.has(pluginId);
     } catch (error) {
-      warn('Tool call denied: the plugin scope could not be established.', error);
+      logger.warn({ message: 'Tool call denied: the plugin scope could not be established.' }, { error });
       return false;
     }
   }
@@ -547,7 +547,7 @@ export function createAgentPluginToolGate(
       if (activation.verdict === "undetermined") {
         // The error surface fail-CLOSED is supposed to lack: an operator whose activations file is
         // damaged gets a denial they can see the cause of, next to the daemon's own `denied` record.
-        warn('Tool call denied: activation could not be established.');
+        logger.warn({ message: 'Tool call denied: activation could not be established.' });
         return false;
       }
       if (activation.verdict !== "active") return false;
@@ -580,6 +580,15 @@ function withToolGate(registration: ToolRegistration, gate: AgentPluginToolGate,
       },
     },
   };
+}
+
+function pluginSearchExcerpt(summary: string | undefined): string | undefined {
+  const text = summary?.trim();
+  if (!text) return undefined;
+  if (text.length <= USE_WHEN_MAX_LENGTH) return text;
+  // Bound the copied text to what the "Use when" line shows; a word count cut off what a plugin covers.
+  // The cut falls after a whole word, since a part of a word is not found by that word.
+  return text.slice(0, USE_WHEN_MAX_LENGTH + 1).replace(/\s+\S*$/, '').slice(0, USE_WHEN_MAX_LENGTH);
 }
 
 /** Keep host metadata and manifest vocabulary, but index skill names rather than full summaries. */
@@ -621,16 +630,20 @@ export function buildAgentPluginToolRegistrations(
   { sources, gate, withExtensionApprovalPolicy, ports }: { sources: readonly AgentPluginToolSource[]; gate: AgentPluginToolGate; withExtensionApprovalPolicy: ApplyHostToolApprovalPolicy; ports: Pick<AgentPluginHostToolPorts, "permissions" | "metadata"> },
   _optional: Record<string, never> = {},
 ): ToolRegistration[] {
-  const catalog: AgentToolDefinition[] = sources.map((source) => ({
-    name: source.id,
-    purpose: `Read ${humanize(source.pluginId)} guidance and supporting files.`.slice(0, 120),
-    inputExample: {},
-    description: source.description,
-    metadata: pluginToolMetadata(source, ports.metadata),
-    sideEffects: "none",
-    authorization: { permission: ports.permissions.use },
-    inputSchema: buildPluginInputSchema(source),
-  }));
+  const catalog: AgentToolDefinition[] = sources.map((source) => {
+    const usageNotes = pluginSearchExcerpt(source.searchSummary);
+    return {
+      name: source.id,
+      purpose: `Read ${humanize(source.pluginId)} guidance and supporting files.`.slice(0, 120),
+      inputExample: {},
+      description: source.description,
+      metadata: pluginToolMetadata(source, ports.metadata),
+      sideEffects: "none",
+      authorization: { permission: ports.permissions.use },
+      inputSchema: buildPluginInputSchema(source),
+      ...(usageNotes === undefined ? {} : { usageNotes }),
+    };
+  });
 
   const handlers: Record<string, ToolHandler> = {};
   const identityByToolId = new Map<string, AgentPluginToolIdentity>();

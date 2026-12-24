@@ -1,3 +1,30 @@
+## 0.7.50
+
+- `openBrowser()` no longer lets a command-line program exit before the result arrives. The bounded confirmation timer now keeps the process running until the launcher settles or the wait expires.
+
+- Add a Node-only helper for opening HTTP and HTTPS URLs in the default browser on Linux, macOS, and Windows.
+
+## 0.7.49
+
+- Export the settings type of the SMTP mail transport from `@jini-ai/platform/mail/smtp`.
+
+- Flush the directory after creating a key file on filesystems that support directory synchronization.
+
+- Allow mail ledgers to retain a bounded, cleaned provider failure message alongside its code. For the SQL adapter, add the nullable error message column and opt in on both the ledger and retention pass.
+
+## 0.7.48
+
+- `describeReportedError` now keeps a redacted tail of a failed program's stderr with its exit code and signal, and `ProgramFailure` carries `exitCode` and `signal`. A diagnostics export also redacts a log's tail before cutting it, so a secret split at the cut is no longer exported in part.
+
+- `sampleProcessPrivateMemory` on macOS now reads the physical footprint straight from the kernel through one `osascript` call instead of `top`, which took about two seconds. The figure is the same kind (not RSS). A process owned by another user now reads `null`.
+
+- `@jini-ai/platform/installer` now installs ZIP releases as well as tar.gz, with the same limits and path checks. Encrypted entries, links, special files, ZIP64, methods other than stored and deflate, duplicate names and headers that disagree with the central directory are refused. Also new: `runnable: false` for a release whose required file is data, `unpackedSize` for the free-disk check, `bytesNeeded` on the `disk_full` error, and `removeInstallLeftovers` to clear the folders an interrupted install or download left behind.
+
+- Update HTML parsing and serialization to parse5 8.1.1.
+
+- - The confirmation card for a new external MCP connection shows the ID read-only; a changed ID was always refused.
+  - `removeDirectoryTree` no longer blocks the event loop while it restores write permission on a large tree.
+
 ## 0.7.47
 
 - A media file is no longer left half written when a write fails, for example on a full disk, and replacing a file can no longer destroy the old one. Backups skip the temporary files used while writing.

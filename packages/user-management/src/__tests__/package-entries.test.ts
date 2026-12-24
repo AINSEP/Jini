@@ -30,6 +30,13 @@ test('every published entry has matching runtime metadata and a source module', 
   expect(manifest.jini.entries['./identity/sql/user-trash-adapter']).toBe('universal');
   expect(Object.keys(manifest.exports).sort()).toEqual(Object.keys(manifest.jini.entries).sort());
   for (const [entry, value] of Object.entries(manifest.exports)) {
+    // A stylesheet is exported as the file itself and ships from source.
+    if (typeof value === 'string') {
+      expect(value.endsWith('.css'), entry).toBe(true);
+      expect(manifest.files).toContain(value.replace('./', ''));
+      expect(readFileSync(new URL(`../../${value}`, import.meta.url), 'utf8').length, entry).toBeGreaterThan(0);
+      continue;
+    }
     const paths = value as { types: string; import: string; default: string };
     expect(paths.types).toBe(paths.import.replace(/\.js$/, '.d.ts'));
     expect(paths.default).toBe(paths.import);

@@ -76,6 +76,7 @@ export interface ToolExecutionWireError {
   readonly message: string;
   readonly code?: string;
   readonly errorId?: string;
+  readonly recordIds?: readonly string[];
 }
 
 /** One NDJSON line of a tool-execution response. */
@@ -145,8 +146,20 @@ export function parseToolExecutionLine(
   const valid = isNonArrayRecord(candidate) && LINE_SHAPES.get(candidate.value.type)?.(candidate.value) === true;
   if (!valid) return null;
   const line = value as ToolExecutionWireLine;
-  if (!authenticatedPeer || line.type !== 'result') return line;
+  if (!authenticatedPeer) return withoutRecordIds(line);
+  if (line.type !== 'result') return line;
   return { ...line, result: readPeerResult({ result: line.result }) };
+}
+
+/** Only an authenticated peer may name records, so the ids of any other never leave the parser. */
+function withoutRecordIds(line: ToolExecutionWireLine): ToolExecutionWireLine {
+  if (line.type === 'result') {
+    const { recordIds: _dropped, ...result } = line.result;
+    return { ...line, result };
+  }
+  if (line.type !== 'throw') return line;
+  const { recordIds: _dropped, ...error } = line.error;
+  return { ...line, error };
 }
 
 /**
@@ -158,7 +171,7 @@ export function rehydrateToolExecutionError(
   { error }: { readonly error: ToolExecutionWireError },
   { authenticatedPeer }: { readonly authenticatedPeer?: true } = {},
 ): Error {
-  const known = rehydrateKnownToolError({ error });
+  const known = rehydrateKnownToolError({ error, trusted: authenticatedPeer === true });
   if (known) return known;
   if (error.code === 'INTERNAL_ERROR' && error.name === 'ToolExecutionFailure') {
     return rehydrateToolIncident({ errorId: error.errorId }, { authenticatedPeer: authenticatedPeer === true });
@@ -179,8 +192,10 @@ function rehydrateToolIncident(
   return Object.assign(new Error(message), { name: 'ToolExecutionFailure', code: 'INTERNAL_ERROR' });
 }
 
-function rehydrateKnownToolError({ error }: { error: ToolExecutionWireError }): Error | undefined {
-  if (error.name === 'ToolInputError') return new ToolInputError({ message: error.message });
+function rehydrateKnownToolError({ error, trusted }: { error: ToolExecutionWireError; trusted: boolean }): Error | undefined {
+  if (error.name === 'ToolInputError') return new ToolInputError({
+    message: error.message, ...(trusted && error.recordIds ? { recordIds: error.recordIds } : {}),
+  });
   if (error.name === 'ClientFacingError' && typeof error.code === 'string') {
     const apiError = { code: error.code, message: error.message };
     if (statusForError({ error: apiError }) < 500) return new ClientFacingError({ apiError });
@@ -271,12 +286,20 @@ function settleTerminal(line: TerminalWireLine, settlers: CallSettlers): void {
 /** Only callers that authenticated the peer may promote an ID from a typed terminal result. */
 function readPeerResult({ result }: { result: ToolExecutionResult }): ToolExecutionResult {
   const { errorId, status, errorKind } = result;
-  // Permission refusals never carry incident references, even if a peer provides one.
-  if (status === 'failed' && errorKind === 'forbidden') return settledPermissionRefusal(result);
+  if (status === 'failed') {
+    if (errorKind === 'validation') return readPeerValidation(result);
+    // Permission refusals never carry incident references, even if a peer provides one.
+    if (errorKind === 'forbidden') return settledPermissionRefusal(result);
+  }
   if (typeof errorId !== 'string' || !isToolIncidentId({ value: errorId })) return result;
   if (status === 'timed-out' || status === 'cancelled') return stampToolIncident({ result, errorId });
   if (status !== 'failed' || errorKind !== 'internal') return result;
   return stampToolIncident({ result: { ...result, error: toolIncidentMessage({ errorId }) }, errorId });
+}
+
+function readPeerValidation({ recordIds: raw, ...rest }: ToolExecutionResult): ToolExecutionResult {
+  const recordIds = ToolInputError.validateRecordIds(raw);
+  return recordIds ? { ...rest, recordIds } : rest;
 }
 
 /** Starts one POST that settles through `settlers`; returns a cancel that destroys it and resolves `cancelled`. */

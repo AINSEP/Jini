@@ -11,6 +11,12 @@ describe('failure evidence', () => {
     expect(failureReason({ failure })).toContain('HTTP 429');
   });
 
+  it("leads with the server's sentence, and with the code when there is none", () => {
+    expect(failureReason({ failure: { code: 'VALIDATION_ERROR', status: 400, vendorMessage: 'Pick another model.' } }))
+      .toBe('Pick another model.\nVALIDATION_ERROR · HTTP 400');
+    expect(failureReason({ failure: { code: 'VALIDATION_ERROR', status: 400 } })).toBe('VALIDATION_ERROR · HTTP 400');
+  });
+
   it('bounds plain text and cancels an oversized stream without waiting for EOF', async () => {
     let cancelled = false;
     const response = new Response(new ReadableStream({

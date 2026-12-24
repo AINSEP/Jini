@@ -163,12 +163,18 @@ function showChartFailure(state: ChartMountState): void {
   fallback.prepend(notice);
 }
 
+/** The chart replaces the data table, and the host hears that it settled. */
+function showDrawn({ state }: { state: ChartMountState }): void {
+  state.fallback.hidden = true;
+  state.options.onSettled?.({ renderStatus: 'drawn' });
+}
+
 function createChartAttempt({ state, presentation }: {
   state: ChartMountState;
   presentation: Pick<ReturnType<typeof createChartPresentation>, 'candidates' | 'isStaleMount' | 'isStaleRender' | 'report' | 'dispose' | 'showFailure'>;
 }): (input: { token: number }) => Promise<void> {
   const { candidates, isStaleMount, isStaleRender, report, dispose, showFailure } = presentation;
-  const { element, renderer, fallback, failed } = state;
+  const { element, renderer, failed } = state;
 
   /** A provider can report during mount; defer until active is assigned and reject superseded work. */
   function renderError({ entry, error, token }: { entry: RegisteredChartProvider; error: unknown; token: number }): void {
@@ -191,7 +197,7 @@ function createChartAttempt({ state, presentation }: {
         await instance.ready;
         if (isStaleRender({ token, renderRevision })) return;
         state.pendingFailure = undefined; state.reference = undefined;
-        fallback.hidden = true; state.options.onSettled?.({ renderStatus: 'drawn' }); return;
+        showDrawn({ state }); return;
       } catch (error) {
         if (isStaleRender({ token, renderRevision })) return;
         failed.add(entry.id); report({ entry, error }); dispose();
@@ -218,7 +224,7 @@ function createMountedChart(state: ChartMountState, { showData, candidates, isCu
         const current = state.active;
         try {
           await current.instance.update(state.input);
-          if (isCurrentUpdate({ current, updateRevision })) { fallback.hidden = true; state.options.onSettled?.({ renderStatus: 'drawn' }); }
+          if (isCurrentUpdate({ current, updateRevision })) showDrawn({ state });
           return;
         } catch (error) {
           if (!isCurrentUpdate({ current, updateRevision })) return;

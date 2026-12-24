@@ -123,6 +123,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Read chart labels and preferred defaults declared in plugin manifests | `@jini-ai/plugins/host/node`, `@jini-ai/ui/charts` | `admitBrowserProviderAssets`, `selectChartProviders` |
 | Learn whether a mounted chart was drawn or fell back to its table | `@jini-ai/ui/charts/react`, `@jini-ai/ui/charts/browser` | `ChartDrawReportContext`, `ChartDrawOutcome`, `MountChartOptions.onSettled` |
 | Ask a renderer to confirm a surface was drawn | `@jini-ai/protocol/a2ui` | `A2UI_RENDER_RECEIPT_PROPERTY`, `A2UI_RENDER_RECEIPT_ACTION`, `buildRenderReceiptMessage` |
+| Edit source with syntax colors, line numbers and line navigation | `@jini-ai/ui/code-editor` | `CodeEditor`, `CodeEditorProps` |
 | Align before-and-after file lines for side-by-side display | `@jini-ai/ui/file-diff` | `fileDiff`, `DiffRow`, `FileDiffResult` |
 | Read original CSV and workbook cells for trusted imports | `@jini-ai/file-processor` | `createFileReader` |
 | Keep original text in owner-selected metadata files | `@jini-ai/file-processor` | `createFileReader` |
@@ -150,7 +151,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Launch your server as a desktop sidecar | `@jini-ai/desktop-host` | `createNodeSidecarLauncher` |
 | Publish a deploy | `@jini-ai/devops/deploy` | `publishDeploy` |
 | Deliver webhooks with retries | `@jini-ai/integrations/webhooks` | `startWebhookDeliveryWorker` |
-| Send a plain-text message to a Slack, Discord or (opt-in) other https webhook | `@jini-ai/integrations/webhooks` | `sendTextNotification`; allowAnyHttps posts `{ text }` to another public https link through the guarded client. |
+| Send a plain-text message to a Slack, Discord or (opt-in) other https webhook | `@jini-ai/integrations/webhooks` | `sendTextNotification`; allowAnyHttps posts `{ text }` to another public https link through the egress-checked fetch your host supplies. |
 | Send a Slack message from an agent | `@jini-ai/agent-plugins/slack` | The `jini/slack` plugin receives direct and allowed channel messages over Socket Mode and sends approved threaded replies. Search for Slack posting, chat integrations, connected apps. |
 | Build an admin shell and side navigation | `@jini-ai/admin/react/shell` | `AdminShell`, `useAdminShellSession`. Search for dashboard layout, admin navigation, sidebar. |
 | Collect privacy-aware web analytics or record a page view | `@jini-ai/analytics` | `ingestHit`, `AnalyticsPrivacyPolicy`. Search for analytics beacon, traffic, pageview, UTM. |
@@ -626,6 +627,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 | `@jini-ai/platform/shell` | Run direct executable arguments with a caller-supplied environment and bounded raw output, or buffer text commands. | `execFileBytes`, `execFileBuffered` |
 | `@jini-ai/platform` | Process supervision, PTYs, readiness and public URL/DNS guards. | `spawnBackgroundProcess`, `createTerminalService`, `assertSafePublicUrl`, `createValidatingLookup`, `spawnPipedProcess` |
 | `@jini-ai/platform/process` | Launch a child with immediately available stdout and stderr pipes for readiness checks. | `spawnPipedProcess` |
+| `@jini-ai/platform/open-browser` | Ask the desktop's registered browser to open an HTTP(S) URL from Node on macOS, Windows or Linux. | `openBrowser`, `OpenBrowserResult` |
 | `@jini-ai/platform/process/supervisor` | Run the supervisor as a separate Node script for bundled hosts. | Side-effect module |
 | `@jini-ai/platform` | Poll a fixed discovery endpoint and return the first bounded response body that satisfies caller readiness. | `waitForHttpText` |
 | `@jini-ai/platform/process` | Launch managed process groups with an optional supervisor script path, watch parent identity, and stop detached children and process trees on shutdown. | `launchChild`, `SupervisorStartupError`, `watchParentAndExit`, `watchParentDeath`, `stopAll`, `stopLaunchedChild`, `QUIT_SIGNALS`, `startOwnParentWatchdog`, `stopProcessTree`, `stopDetachedProcessTree`, `stopSpawnedChild` |
@@ -779,6 +781,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/admin/screens/routines/Routines` | Edit recurring routine schedules with the host picker while preserving saved one-time and cron schedules. | `bindRoutineSchedulePicker`, `isPickerSchedule`, `isPickerKind`, `toPickerSchedule`, `PickerSchedule` |
+| `@jini-ai/admin/screens/themes/ThemeFileEditor` | Edit one theme source file through the host's authenticated request, without overwriting a version someone else saved. | `ThemeFileEditor` |
 | `@jini-ai/admin` | Framework-free panel, route and transport contracts. | `AdminPanel`, `resolvePanels`, `buildNav` |
 | `@jini-ai/admin/screens/settings/settings-ui-bindings` | Adapt host UI kit components and bind the version-only Settings About panel. | `createSettingsUiKitAdapters`, `bindSettingsAboutPanel` |
 | `@jini-ai/admin/agent-plugins` | Run operator installs, uninstalls and activation through host-authorized mutation ports. | `createAgentPluginsController`, `AgentPluginAdminMutationPort`, `OperatorInstallSource` |

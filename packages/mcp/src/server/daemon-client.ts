@@ -9,7 +9,7 @@
  * an external MCP OAuth endpoint; public-URL SSRF validation is therefore outside this contract.
  */
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
-import { readCommandInputRecovery, type CommandInputRecovery } from '@jini-ai/core';
+import { readCommandInputRecovery, ToolInputError, type CommandInputRecovery } from '@jini-ai/core';
 import { parseJsonOrUndef } from '@jini-ai/core/contracts/storage';
 import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 
@@ -17,6 +17,8 @@ import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 const DEFAULT_TIMEOUT_MS = 15_000;
 /** Cap on a daemon response body. Comfortably larger than any real status/run envelope, small enough to bound worst-case memory from a hostile/broken daemon. */
 const DEFAULT_MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
+
+type DaemonConflict = { kind: 'conflict'; message: string; action: string };
 
 /**
  * Thrown for a non-2xx daemon response. `status` lets a tool distinguish an unsupported route (404)
@@ -26,11 +28,15 @@ export class DaemonHttpError extends Error {
   readonly status: number;
   readonly code: string | undefined;
   readonly commandRecovery?: CommandInputRecovery;
-  constructor({ message, status }: { message: string; status: number }, { code, commandRecovery }: { code?: string | undefined; commandRecovery?: CommandInputRecovery } = {}) {
+  readonly conflict?: DaemonConflict;
+  readonly recordIds?: readonly string[];
+  constructor({ message, status }: { message: string; status: number }, { code, commandRecovery, conflict, recordIds }: { code?: string | undefined; commandRecovery?: CommandInputRecovery; conflict?: DaemonConflict; recordIds?: readonly string[] } = {}) {
     super(message);
     this.status = status;
     this.code = code;
     if (commandRecovery) this.commandRecovery = commandRecovery;
+    if (conflict) this.conflict = conflict;
+    if (recordIds) this.recordIds = recordIds;
     this.name = 'DaemonHttpError';
   }
 }
@@ -158,13 +164,16 @@ export function safeDiagnostic({ text }: { text: string }, options: DaemonReques
       return '[redacted URL]';
     }
   });
-  const headerSecrets = Object.entries(options.headers ?? {}).flatMap(([name, value]) => [value, value.replace(/^(?:Bearer|Basic)\s+/i, '')]
-    .filter(secret => CREDENTIAL_HEADER_RE.test(name) || secret.length >= 8));
   return sanitizeUntrustedText({ text: redacted }, {
     keepIdentifiers: true,
-    exactSecrets: headerSecrets,
+    exactSecrets: diagnosticHeaderSecrets(options),
     ...(options.diagnosticToolIds === undefined ? {} : { diagnosticToolIds: options.diagnosticToolIds }),
   });
+}
+
+function diagnosticHeaderSecrets(options: DaemonRequestOptions): string[] {
+  return Object.entries(options.headers ?? {}).flatMap(([name, value]) => [value, value.replace(/^(?:Bearer|Basic)\s+/i, '')]
+    .filter(secret => CREDENTIAL_HEADER_RE.test(name) || secret.length >= 8));
 }
 
 /** Formats a non-2xx daemon response into a message safe to surface as an MCP tool error. */
@@ -198,13 +207,42 @@ function daemonHttpError({ resp, data }: { resp: Response; data: unknown }, opti
   if (receipt !== undefined && daemonResponseAuthenticated({ resp, options })) {
     return new RecordedDaemonHttpError(required, receipt);
   }
-  const commandRecovery = daemonCommandRecovery({ resp, code, details: envelope?.details });
-  return new DaemonHttpError(required, { code, ...(commandRecovery ? { commandRecovery } : {}) });
+  return new DaemonHttpError(required, { code, ...daemonRefusalDetails({ resp, code, details: envelope?.details }, options) });
+}
+
+function daemonRefusalDetails(
+  input: { resp: Response; code: string | undefined; details: unknown }, options: DaemonRequestOptions,
+) {
+  const commandRecovery = daemonCommandRecovery(input);
+  const conflict = readDaemonConflict(input, options);
+  const recordIds = daemonRecordIds(input, options);
+  return { ...(commandRecovery ? { commandRecovery } : {}), ...(conflict ? { conflict } : {}), ...(recordIds ? { recordIds } : {}) };
+}
+
+function daemonRecordIds({ resp, code, details }: { resp: Response; code: string | undefined; details: unknown }, options: DaemonRequestOptions) {
+  const refusal = (resp.status === 400 && code === 'BAD_REQUEST') || (resp.status === 409 && code === 'CONFLICT');
+  if (!refusal || !daemonResponseAuthenticated({ resp, options })) return undefined;
+  if (!details || typeof details !== 'object' || !('recordIds' in details)) return undefined;
+  return ToolInputError.validateRecordIds(details.recordIds, { exactSecrets: diagnosticHeaderSecrets(options) });
+}
+
+function readDaemonConflict(
+  { resp, code, details }: { resp: Response; code: string | undefined; details: unknown }, options: DaemonRequestOptions,
+): DaemonConflict | undefined {
+  if (resp.status !== 409 || resp.redirected || code !== 'CONFLICT' || typeof details !== 'object' || details === null) return undefined;
+  const { kind, message, action } = details as Partial<DaemonConflict>;
+  if (kind !== 'conflict' || typeof message !== 'string' || typeof action !== 'string') return undefined;
+  return { kind, message: safeDiagnostic({ text: message }, options), action: safeDiagnostic({ text: action }, options) };
 }
 
 function daemonCommandRecovery({ resp, code, details }: { resp: Response; code: string | undefined; details: unknown }) {
   if (resp.status !== 400 || code !== 'BAD_REQUEST' || resp.redirected) return undefined;
-  return readCommandInputRecovery({ value: details });
+  const recovery = readCommandInputRecovery({ value: details });
+  if (recovery === undefined) return undefined;
+  // The recovery reader preserves extra properties. Identifiers only enter through the
+  // authenticated and redacted field above, including when both kinds of details are present.
+  const { recordIds: _recordIds, ...publicRecovery } = recovery as CommandInputRecovery & { recordIds?: unknown };
+  return publicRecovery;
 }
 
 function matchesIncidentStatus({ status, code }: { status: number; code: string }): boolean {

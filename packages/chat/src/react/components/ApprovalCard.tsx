@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { createApprovalChoiceForm, type AgUiApprovalCardAnswerer, type ApprovalCardAnswer,
+import { createApprovalChoiceForm, readApprovalChoiceSchema, type AgUiApprovalCardAnswerer, type ApprovalCardAnswer,
   type ApprovalCardReopenResult, type ApprovalCardRequest } from '../../core/ag-ui/approval-cards.js';
 import { useT } from '../hooks/context.js';
 import { QuestionForm } from './QuestionForm.js';
@@ -46,8 +46,21 @@ function useSubmission({ card, onAnswer }: ApprovalCardProps): { state: Submissi
   return { state, send };
 }
 
+/** The offered choice when it is exactly `allow` or `deny`; other choices and typed answers are neither. */
+function offeredDecision({ card, answer }: { card: ApprovalCardRequest; answer: ApprovalCardAnswer }): Decision | undefined {
+  if (card.kind !== 'choice' || answer.kind !== 'choice') return undefined;
+  if (answer.value !== 'allow' && answer.value !== 'deny') return undefined;
+  const offered = readApprovalChoiceSchema({ requestedSchema: card.requestedSchema })?.options;
+  return offered?.some(option => option.value === answer.value) ? answer.value : undefined;
+}
+
+const DECIDED_RECEIPT = { allow: '✓ Approved: {target}', deny: 'Denied: {target}' } as const;
+
 function receipt({ card, answer, t }: { card: ApprovalCardRequest; answer: ApprovalCardAnswer; t: T }): string {
-  if (card.kind !== 'batch' || answer.kind !== 'batch') return t('✓ Answered: {target}', { target: targets(card) });
+  if (card.kind !== 'batch' || answer.kind !== 'batch') {
+    const decision = offeredDecision({ card, answer });
+    return t(decision ? DECIDED_RECEIPT[decision] : '✓ Answered: {target}', { target: targets(card) });
+  }
   const allowed = new Set(answer.decisions.filter(item => item.decision === 'allow').map(item => item.id));
   const approved = card.items.filter(item => allowed.has(item.id)).map(itemTitle).join(', ');
   const denied = card.items.filter(item => !allowed.has(item.id)).map(itemTitle).join(', ');

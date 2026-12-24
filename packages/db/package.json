@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/db",
-  "version": "0.7.47",
+  "version": "0.7.50",
   "description": "Database ports, connection helpers, ownership, isolated Kysely kernels and migrations. All peers are optional; drivers are injected.",
   "license": "Apache-2.0",
   "repository": {
@@ -41,7 +41,8 @@
         "src/kernel/typegen.ts",
         "src/sqlite/backup-policy.ts",
         "src/sqlite/checked-state.ts",
-        "src/sqlite/node-driver.ts"
+        "src/sqlite/node-driver.ts",
+        "src/sqlite/node-sqlite.ts"
       ]
     },
     "optionalPeerEntries": {

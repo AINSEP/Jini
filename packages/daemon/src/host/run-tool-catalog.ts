@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { Principal, ToolDescriptor, ToolRegistry } from '@jini-ai/core';
 import { DEFAULT_TOOL_SEARCH_LIMIT, discoveryInputSignature, toolSearchHitText } from '@jini-ai/core/tool-call-text';
-import type { ToolCatalogEntry, ToolCatalogQuery, ToolCatalogSearchHit } from '../http/tool-catalog.js';
+import type { ToolCatalogDescribeOptions, ToolCatalogEntry, ToolCatalogQuery, ToolCatalogSearchHit } from '../http/tool-catalog.js';
 import { inspectCommand, inspectRegisteredCommand } from '../tool-command-validation.js';
 import type { Pad } from './ports.js';
 
@@ -118,19 +118,21 @@ export function createRunToolCatalog(
     if (authoritative && original?.id !== tool.id) continue;
     entries.set(tool.id, captureEntry({ tool, original, authoritative }));
   }
-  const visibleToolIds = new Set(entries.keys());
-  const guidance = ({ id }: { id: string }): ToolCatalogEntry | null => {
+  const runToolIds = new Set(entries.keys());
+  const guidance = ({ id }: { id: string }, { visibleToolIds: requested }: ToolCatalogDescribeOptions = {}): ToolCatalogEntry | null => {
     if (registeredIds.has(id)) return null;
+    // A caller may narrow the run's tools for this read, never widen them.
+    const visibleToolIds = requested ? new Set([...runToolIds].filter(toolId => requested.has(toolId))) : runToolIds;
     const entry = catalog.describe({ id }, { visibleToolIds });
-    // Guidance may name several tools. Only expose it when all targets belong to this run.
+    // Guidance may name several tools. Only expose it when all targets are visible to this read.
     if (entry?.id !== id || entry.unavailableReason !== undefined) return null;
-    if (!entry.targetToolIds?.length || !entry.targetToolIds.every(target => entries.has(target))) return null;
+    if (!entry.targetToolIds?.length || !entry.targetToolIds.every(target => visibleToolIds.has(target))) return null;
     return entry;
   };
   return {
     has: ({ id }) => entries.has(id),
     commandFor: ({ id }) => entries.get(id)?.command,
-    describe: ({ id }) => entries.get(id)?.entry ?? guidance({ id }),
+    describe: ({ id }, optional) => entries.get(id)?.entry ?? guidance({ id }, optional),
     search: ({ query }, { limit = DEFAULT_TOOL_SEARCH_LIMIT } = {}) => {
       const found = new Map<string, ToolCatalogSearchHit>();
       for (const hit of catalog.search({ query }, { limit })) {

@@ -1,3 +1,4 @@
+import { useMediaSelection } from "./hooks/use-media-selection.hooks.js";
 import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
 import type { MediaGridSize } from "./grid-size.js";
 import type { MediaController } from "./hooks/use-media.hooks.js";
@@ -69,20 +70,38 @@ function MediaLibraryToolbar(props: MediaLibraryBodyProps, _optional = {}) {
   );
 }
 
-function MediaLibraryGrid(props: MediaLibraryBodyProps, _optional = {}) {
+function MediaLibraryGrid({ useMediaSelectionHook = useMediaSelection, ...props }: MediaLibraryBodyProps & { useMediaSelectionHook?: typeof useMediaSelection }, _optional = {}) {
   const { kit, deps, hooks, activeTab, visibleMedia, mediaExpandHandles, gridSize, editingId, locale,
     viewerTimeZone, t, setLightboxIndex, toggleEditing, trash, restore, rowSavingId, setPendingPurge, retentionDays } = props;
+  const selection = useMediaSelectionHook(props);
+  const canSelect = activeTab !== "trash" && props.trashMany !== undefined;
   return (
     <>
+      {canSelect && <MediaSelectionActions selection={selection} t={t} />}
       {activeTab === "trash" && retentionDays !== null ? <p className="page-description">{t("Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.").replace("{days}", String(retentionDays))}</p> : null}
       <MediaGridOrEmpty kit={kit} deps={deps}
         useMediaCardDetailsHook={hooks.useMediaCardDetailsHook} useMediaPreviewHook={hooks.useMediaPreviewHook}
         useMediaCardMetadataHook={hooks.useMediaCardMetadataHook} activeTab={activeTab} visibleMedia={visibleMedia}
         mediaExpandHandles={mediaExpandHandles} gridSize={gridSize} editingId={editingId} locale={locale} viewerTimeZone={viewerTimeZone}
         t={t} onExpand={setLightboxIndex} onToggleEdit={toggleEditing} onTrash={trash} onRestore={restore}
-        rowSavingId={rowSavingId} onRequestPurge={setPendingPurge} />
+        rowSavingId={rowSavingId} onRequestPurge={setPendingPurge} {...(canSelect ? { selection } : {})} />
     </>
   );
+}
+
+function MediaSelectionActions({ selection, t }: { selection: ReturnType<typeof useMediaSelection>; t: (key: string) => string }) {
+  const count = selection.selected.size;
+  return <>
+    <div className="toolbar">
+      <span role="status">{t("{count} selected").replace("{count}", String(count))}</span>
+      <button className="btn-secondary" type="button" disabled={count === 0 || selection.pending} onClick={() => void selection.trashSelected()}>
+        {t("Move to Trash")}
+      </button>
+    </div>
+    {selection.failures.length > 0 && <ul className="notice error" role="alert">
+      {selection.failures.map(({ item, reason }) => <li key={item.id}>{item.title} — {reason || t("delete failed")}</li>)}
+    </ul>}
+  </>;
 }
 
 function MediaLibraryOverlays(props: MediaLibraryBodyProps, _optional = {}) {

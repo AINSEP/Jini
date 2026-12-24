@@ -63,6 +63,26 @@ describe('redirects React binding', () => {
     expect(screen.getByText('/old')).toBeInTheDocument();
   });
 
+  it('exposes the full redirect paths to keyboard and pointer users', async () => {
+    const api = createMemoryRedirectsApi({});
+    const fromPattern = '/' + 'source-path-'.repeat(8);
+    const toTarget = '/' + 'destination-path-'.repeat(8);
+    await api.createRedirect({ ...rule, fromPattern, toTarget });
+    mountListPage(api);
+
+    const from = await screen.findByText(fromPattern);
+    const to = screen.getByText(toTarget);
+    expect(from.closest('[role="region"]')).toHaveAttribute('tabindex', '0');
+    expect(from).toHaveStyle({ textOverflow: 'ellipsis', whiteSpace: 'nowrap' });
+    expect(from).toHaveAttribute('tabindex', '0');
+    fireEvent.focus(from);
+    expect(from).toHaveStyle({ whiteSpace: 'normal' });
+    fireEvent.blur(from);
+    expect(from).toHaveStyle({ whiteSpace: 'nowrap' });
+    fireEvent.mouseEnter(to);
+    expect(to).toHaveStyle({ whiteSpace: 'normal' });
+  });
+
   it('prefers live host options over the factory defaults', async () => {
     const api = await seededApi();
     const live = (key: string, vars?: Record<string, string | number>) => key === 'From' ? 'Origin' : translateRedirectsEn(key, vars);
@@ -173,7 +193,7 @@ describe('redirects leaf components', () => {
     const useRedirectsHook = () => ({ ...useWiredRedirects(), rowMenuHandles: [] });
     render(scope({ api, children: <RedirectsPage useRedirectsHook={useRedirectsHook} /> }));
     expect(await screen.findByText('/old')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Load hits' })).not.toHaveAttribute('data-agent-element');
+    expect(screen.getByRole('button', { name: 'Load hits: /old' })).not.toHaveAttribute('data-agent-element');
   });
 
   it('reports an import parse error and lists each failed item without a created list', () => {

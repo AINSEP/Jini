@@ -7,6 +7,7 @@ import type { PluginConflict } from "@jini-ai/core/contracts/site/plugins-host";
 import type { PluginPackageFile } from "@jini-ai/core/contracts/site/host-node";
 import type { AgentPluginGlyphKind } from "../../agent-plugins/rules.js";
 import { buildPackageFileTree, firstPackageFilePath } from "../../agent-plugins/package-file-tree.js";
+import { publisherChangeNotice } from "./publisher-change.js";
 import type { PluginInstallPreview } from "./hooks/plugin-install-port.hooks.js";
 import { type Translate } from "@jini-ai/core/text";
 
@@ -50,6 +51,7 @@ export interface PluginInstallPreviewDisplay {
   readonly contentTypes: string;
   /** The trust sentence: full access for a package with code, "no code" for a tier-1 one. */
   readonly codeNotice: string;
+  readonly publisherNotice?: string | null;
   readonly conflicts: { readonly heading: string; readonly lines: readonly string[] } | null;
 }
 
@@ -292,6 +294,29 @@ function createPluginPresentationRules({ productName, pluginConflictLines }: Pic
     ];
   }
 
+  const PLUGIN_ACCESS_SUMMARY: Record<AdminPluginDto["tier"], string> = {
+    "tier-1": "Runs no code",
+    "tier-2": "Runs with limited access",
+    "tier-3": "Runs with full access",
+  };
+
+  /**
+   * The row's one-line subline, shown under its name/version heading and repeated inside its
+   * expander's own quarantine/errors context: `source · tier · status` (e.g. `"site · tier-3 ·
+   * valid"`). `AdminPluginDto` has no free-text description field (unlike `AgentPluginListRow`), so this
+   * is built from the trust/health signal the type already carries rather than inventing prose.
+   * Values were rendered verbatim, not translated — `plugin.source`/`tier`/`status` are domain
+   * enum values, not copy, matching how the pre-split table rendered them (no `t()` wrapping there
+   * either) — until the maps above gave each one its wording. Keep the summary short so people can
+   * scan a list. The expanded facts explain access in full.
+   *
+   * @complexity O(1).
+   */
+  function pluginSubline(plugin: AdminPluginDto, { translate = (key) => key }: { translate?: Translate } = {}): string {
+    return [PLUGIN_SOURCE_COPY[plugin.source], PLUGIN_ACCESS_SUMMARY[plugin.tier], PLUGIN_STATUS_COPY[plugin.status]]
+      .map(translate).join(" · ");
+  }
+
   /** What the install dialog shows for a reviewed package — see {@link pluginInstallPreviewDisplay}. */
 
   /**
@@ -308,6 +333,7 @@ function createPluginPresentationRules({ productName, pluginConflictLines }: Pic
       title: `${preview.name} (${preview.id})`,
       version: preview.upgradeFrom ? `${preview.upgradeFrom} → ${preview.version}` : preview.version,
       tier: preview.tier,
+      publisherNotice: publisherChangeNotice(preview.publisherChange, translate),
       capabilities: preview.capabilities.join(", ") || "—",
       hooks: preview.hooks.join(", ") || "—",
       contentTypes: preview.contentTypes.join(", ") || "—",
@@ -318,7 +344,7 @@ function createPluginPresentationRules({ productName, pluginConflictLines }: Pic
     };
   }
 
-  return { pluginRowFacts, pluginInstallPreviewDisplay };
+  return { pluginRowFacts, pluginInstallPreviewDisplay, pluginSubline };
 }
 
 function createPluginActionRules({ translate: t }: Pick<PluginRulesDeps, "translate">) {
@@ -353,21 +379,6 @@ function createPluginActionRules({ translate: t }: Pick<PluginRulesDeps, "transl
    */
   function pluginToggleAriaLabel({ plugin, locale }: { plugin: AdminPluginDto; locale: string }, _optional = {}): string {
     return `${plugin.enabled ? t({ locale: locale, key: "Disable" }) : t({ locale: locale, key: "Enable" })} ${plugin.name}`;
-  }
-
-  /**
-   * The row's one-line subline, shown under its name/version heading and repeated inside its
-   * expander's own quarantine/errors context: `source · tier · status` (e.g. `"site · tier-3 ·
-   * valid"`). `AdminPluginDto` has no free-text description field (unlike `AgentPluginListRow`), so this
-   * is built from the trust/health signal the type already carries rather than inventing prose.
-   * Values are rendered verbatim, not translated — `plugin.source`/`tier`/`status` are domain
-   * enum values, not copy, matching how the pre-split table rendered them (no `t()` wrapping there
-   * either).
-   *
-   * @complexity O(1).
-   */
-  function pluginSubline(plugin: AdminPluginDto, _optional: Record<string, never> = {}): string {
-    return `${plugin.source} · ${plugin.tier} · ${plugin.status}`;
   }
 
   /**
@@ -417,7 +428,7 @@ function createPluginActionRules({ translate: t }: Pick<PluginRulesDeps, "transl
     };
   }
 
-  return { pluginToggleControl, pluginToggleAriaLabel, pluginSubline, pluginRemoveBlocker, pluginRemoveAriaLabel, buildPluginRemoveConfirmCopy };
+  return { pluginToggleControl, pluginToggleAriaLabel, pluginRemoveBlocker, pluginRemoveAriaLabel, buildPluginRemoveConfirmCopy };
 }
 
 /** Prefer the manifest's display name; the id formatter is shared with the module screen. */

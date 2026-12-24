@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { RunProtocolEvent } from '@jini-ai/protocol';
 import { createInMemoryEventLog } from '../event-log.js';
 import type { EventLog } from '../event-log.js';
@@ -384,6 +384,21 @@ describe('RunLifecycle — emit', () => {
     await lifecycle.emit({ runId: run.id, input: { event: 'agent', data: { type: 'text_delta', delta: 'Hello' } } });
 
     expect(delivered.map((e) => e.kind)).toEqual(['start', 'agent', 'agent']);
+  });
+
+  it('delivers a finite reset time to subscribers and drops a nonfinite one', async () => {
+    const { lifecycle } = makeLifecycle();
+    const { run } = await lifecycle.start({ contextRef: 'ctx' });
+    const errors: unknown[] = [];
+    await lifecycle.stream({ runId: run.id, onEvent: (event) => {
+      if (event.kind === 'error') errors.push(event.payload);
+    } });
+    for (const resetsAtMs of [1234, Infinity]) {
+      const error = { code: 'RATE_LIMITED', message: 'Try again later' };
+      await lifecycle.emit({ runId: run.id, input: { event: 'error', data: { message: error.message, error, resetsAtMs } } });
+    }
+    expect(errors[0]).toHaveProperty('resetsAtMs', 1234);
+    expect(errors[1]).not.toHaveProperty('resetsAtMs');
   });
 
   it('throws on an unknown runId', async () => {
@@ -1336,6 +1351,10 @@ describe('RunLifecycle — terminal run retention', () => {
 });
 
 it('keeps typed failure evidence on the error, terminal event and rehydrated run until resume', async () => {
+  // The live record and the event log each read the clock for startedAt. Hold the date still (timers
+  // stay real), or a millisecond tick between the two reads shows up after rehydrate.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  onTestFinished(() => { vi.useRealTimers(); });
   const { lifecycle, eventLog } = makeLifecycle();
   const { run: { id: runId } } = await lifecycle.start({ contextRef: 'chat' });
   const error = await lifecycle.emit({ runId, input: { event: 'error', data: {

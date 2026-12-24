@@ -35,6 +35,13 @@ describe('LocalCliAgentList characterization', () => {
     },
   );
 
+  it('shows installable CLIs directly when detection finds no installed ones', () => {
+    render(<LocalCliAgentList {...listProps({ agents: [missing], scan: { status: 'ok', count: 0 } })} />);
+    expect(screen.getByRole('heading', { name: 'No agent CLIs detected.' })).toBeInTheDocument();
+    expect(screen.getByTestId('jini-agent-card-two')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /not installed/ })).not.toBeInTheDocument();
+  });
+
   it('keeps the focused control mounted through Rescan and pending discovery', () => {
     const props = listProps({ agents: [installed], onRescan: vi.fn() });
     const { rerender } = render(<LocalCliAgentList {...props} />);

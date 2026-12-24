@@ -9,7 +9,7 @@
   justify-content: center;
   align-items: flex-start;
   padding: 12vh 1rem 1rem;
-  background: var(--jini-backdrop, rgb(0 0 0 / 0.45));
+  background: var(--jini-backdrop, color-mix(in srgb, CanvasText 42%, transparent));
 }
 
 :where(.jini-command-palette) {

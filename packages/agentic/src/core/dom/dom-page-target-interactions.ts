@@ -143,22 +143,14 @@ function readRegion({ scope, handle, visitor }: { scope: DomTargetScope; handle:
   return joinRegionParts({ parts: regionParts({ scope, element, exact: element.closest(EXACT_TEXT) !== null }) });
 }
 
-function bindTrustedTargetInteractions(
-  { scope }: { scope: DomTargetScope },
-  { reorder }: { reorder?: ReorderPageList | undefined } = {},
-): Pick<PageDriver, 'hover' | 'drag' | 'setChecked'> {
-  return {
-    ...bindDomPointerInteractions({ scope }, { reorder }),
-    setChecked: ({ handle, checked }, options = {}) => setChecked({ target: { scope, handle, action: 'setChecked' }, checked }, options),
-  };
-}
-
 export function bindDomTargetInteractions(
   { scope, clearControl }: { scope: DomTargetScope; clearControl: (required: { element: Element; handle: string }) => void },
   { reorder, visitor }: { reorder?: ReorderPageList | undefined; visitor: boolean },
 ): Pick<PageDriver, 'hover' | 'drag' | 'setChecked' | 'readText' | 'clear'> {
   return {
-    ...(!visitor ? bindTrustedTargetInteractions({ scope }, { reorder }) : {}),
+    ...(!visitor ? bindDomPointerInteractions({ scope }, { reorder }) : {}),
+    // Visitor drivers share the checked-state and protected-field guards after the publication gate.
+    setChecked: ({ handle, checked }, options = {}) => setChecked({ target: { scope, handle, action: 'setChecked' }, checked }, options),
     async readText({ handle }, { signal } = {}): Promise<string> {
       signal?.throwIfAborted();
       return readRegion({ scope, handle, visitor });

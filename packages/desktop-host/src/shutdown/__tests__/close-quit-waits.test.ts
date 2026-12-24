@@ -76,6 +76,27 @@ describe("createCloseQuitWaits", () => {
     expect(preventDefault).toHaveBeenCalledTimes(2);
   });
 
+  it("holds a native close during service shutdown without saving again", async () => {
+    const stopped = gate();
+    const beforeClose = vi.fn(async () => {});
+    const beforeQuit = vi.fn(() => stopped.promise);
+    const { window, state } = fakeWindow();
+    const waits = createCloseQuitWaits({ quit: () => window.close() }, { beforeClose, beforeQuit });
+    waits.watch({ window });
+
+    waits.onBeforeQuit({ event: { preventDefault: () => {} } });
+    await tick();
+    expect(beforeQuit).toHaveBeenCalledOnce();
+    window.close();
+    await tick();
+    expect(state.destroyed).toBe(false);
+    expect(beforeClose).toHaveBeenCalledOnce();
+
+    stopped.release();
+    await tick();
+    expect(state.destroyed).toBe(true);
+  });
+
   it("holds no close after a drain whose quit was aborted", async () => {
     const quit = vi.fn();
     const beforeClose = vi.fn(async () => {});

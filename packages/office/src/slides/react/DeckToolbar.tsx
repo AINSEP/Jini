@@ -31,7 +31,8 @@ export function DeckToolbar({ buttons, menu, children, useDeckEditorHook = useDe
     <DeckTitle />
     <div className="jini-office-slide-actions">
       <DeckThemeControl />
-      {knownActions(shown.buttons).map((id) => <DeckActionButton key={id} id={id} />)}
+      {knownActions(shown.buttons).map((id) => <DeckActionButton key={id} id={id}
+        {...(id === 'present' && { className: 'jini-office-button is-primary' })} />)}
       {children}
       <DeckExportMenu items={shown.menu} />
     </div>

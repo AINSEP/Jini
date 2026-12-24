@@ -10,6 +10,7 @@ import type { AdminSurfaceAction, AdminSurfaceActionOutcome, AdminSurfaceBootstr
 export type AdminSurfaceThemeToken =
   | '--jini-bg' | '--jini-surface' | '--jini-bg-subtle' | '--jini-text' | '--jini-text-muted'
   | '--jini-border' | '--jini-border-strong' | '--jini-primary' | '--jini-primary-ink' | '--jini-link'
+  | '--jini-accent' | '--jini-accent-ink'
   | '--jini-danger' | '--jini-danger-bg' | '--jini-success' | '--jini-success-bg' | '--jini-warning' | '--jini-warning-bg'
   | '--jini-font-ui' | '--jini-font-mono' | '--jini-font-size-xs' | '--jini-font-size-sm' | '--jini-font-size-base' | '--jini-font-size-md'
   | '--jini-radius-sm' | '--jini-radius' | '--jini-radius-md' | '--jini-radius-pill'

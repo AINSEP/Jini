@@ -97,6 +97,11 @@ function indexedCopy({ descriptor, enricher, includeSearchKeywords, includeDoc2q
   return indexedKeywords ? { description, keywords: indexedKeywords } : { description };
 }
 
+function indexedPhrases(descriptor: ToolDescriptor, enabled: boolean): { searchPhrases?: readonly string[] } {
+  const searchPhrases = descriptor.metadata?.search?.queries;
+  return enabled && searchPhrases !== undefined ? { searchPhrases } : {};
+}
+
 function authoredVocabulary({ keywords, usageNotes }: Pick<ToolDescriptor, 'keywords' | 'usageNotes'>) {
   return {
     ...(keywords === undefined ? {} : { keywords }),
@@ -142,10 +147,11 @@ export function buildToolCatalogQuery(
       ...(descriptor.usageNotes === undefined ? {} : { usageNotes: descriptor.usageNotes }),
       ...sourceFields(required, descriptor),
       ...indexedCopy({ descriptor, enricher: required.enricher, includeSearchKeywords, includeDoc2query }),
+      ...indexedPhrases(descriptor, includeSearchKeywords && includeDoc2query),
       ...(descriptor.inputSchema === undefined ? {} : { inputSchema: descriptor.inputSchema }),
     };
     // Named hits bypass the backing store, so give them only public catalog fields.
-    const { keywords: _keywords, usageNotes: _notes, ...namedEntry } = entry;
+    const { keywords: _keywords, usageNotes: _notes, searchPhrases: _phrases, ...namedEntry } = entry;
     indexSearchNames({ index: names, names: descriptor.metadata?.search?.names, entry: namedEntry });
     return entry;
   });
@@ -175,7 +181,7 @@ export function buildToolCatalogQuery(
       const entry = store.describe({ id });
       // The store can return search-only vocabulary alongside its authored fields.
       if (entry === null) return null;
-      const { keywords: _keywords, usageNotes: _notes, ...visible } = entry;
+      const { keywords: _keywords, usageNotes: _notes, searchPhrases: _phrases, ...visible } = entry;
       const copy = authored.get(id);
       // Backends can return enriched vocabulary or omit it. Publish the registration's own copy.
       return { ...visible, ...effects.get(id), ...authoredVocabulary(copy ?? {}), description: descriptionFor(entry) };

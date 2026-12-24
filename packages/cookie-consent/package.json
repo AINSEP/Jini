@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/cookie-consent",
-  "version": "0.7.47",
+  "version": "0.7.50",
   "description": "Standalone, vendor-free cookie consent: a consent-state contract any banner can drive, a ~3 KB browser client, a pure-string banner renderer with owner CSS, web-standard receipts and open plugin slots.",
   "license": "Apache-2.0",
   "repository": {
@@ -265,7 +265,7 @@
   },
   "dependencies": {
     "@jini-ai/core": "workspace:^",
-    "parse5": "^7.3.0"
+    "parse5": "8.1.1"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.6.3",

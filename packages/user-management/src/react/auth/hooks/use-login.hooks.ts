@@ -1,3 +1,4 @@
+import { MfaSecretUnavailableError } from '../../../core/errors.js';
 
 import { useState } from "react";
 
@@ -53,7 +54,8 @@ export function useLogin({ onLogin, port, translate }: LoginHookProps, { initial
         cancel(); onLogin(result.user);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : translate("login failed"));
+      const message = err instanceof Error ? err.message : translate("login failed");
+      setError(message === MfaSecretUnavailableError.publicMessage ? translate(message) : message);
     } finally {
       setBusy(false);
     }

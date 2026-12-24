@@ -6,6 +6,7 @@ import { describe, expect, test } from "vitest";
 import { openPostgresKernel } from "@jini-ai/db/kernel/postgres";
 import { withKernelSessionLock } from "@jini-ai/db/kernel";
 import { createCommerceHostWorker } from "../worker.js";
+import { databasePort } from "./database-port.js";
 
 /**
  * @file The settlement lock on a real PostgreSQL. Skipped unless `COMMERCE_PG_URL` names a
@@ -23,7 +24,7 @@ describe.skipIf(!url)("commerce settlement ownership: postgres", () => {
     const warnings: string[] = [];
     let runs = 0;
     const worker = createCommerceHostWorker({
-      kernel: contender, scope: { workspaceId: "ws", siteId: "site" }, owner: true, lockDirectory: "unused",
+      kernel: contender, database: databasePort(contender), scope: { workspaceId: "ws", siteId: "site" }, owner: true, lockDirectory: "unused",
       active: async () => true, hasPending: async () => false, run: async () => { runs += 1; },
       warn: (message) => { warnings.push(message); },
     }, { schedule: () => () => {} });

@@ -143,14 +143,14 @@ describe("Redirects — table actions and bulk import", () => {
     });
     const importing = vi.spyOn(defaultRedirectsPort, "importRedirects").mockImplementation(port.importRedirects);
     expect(hits).not.toHaveBeenCalled();
-    await user.click(within(row).getByRole("button", { name: "Load hits" }));
+    await user.click(within(row).getByRole("button", { name: "Load hits: /old-ui" }));
     expect(await within(row).findByText("17")).toBeInTheDocument();
     await user.click(screen.getByText("Bulk import"));
     const batch = [{ matchType: "exact", fromPattern: "/import-old", toTarget: "/import-new", statusCode: 302 }];
     await user.type(screen.getByRole("textbox", { name: /JSON array/ }), JSON.stringify(batch).replace(/\[/g, "[[").replace(/\{/g, "{{"));
     await user.click(screen.getByRole("button", { name: "Import" }));
     await waitFor(() => expect(importing).toHaveBeenCalledWith(batch));
-    const importedRow = (await screen.findByText("/import-old", { selector: "td" })).closest("tr")!;
+    const importedRow = (await screen.findByRole("cell", { name: "/import-old" })).closest("tr")!;
     expect(within(importedRow).getByText("/import-new")).toBeInTheDocument();
     expect((await port.listRedirects()).data).toHaveLength(2);
   });

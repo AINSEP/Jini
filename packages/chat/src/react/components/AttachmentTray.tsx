@@ -7,6 +7,7 @@
  * sent message's thumbnail reads) and opens the shared `AttachmentPreviewModal`, with previous/next
  * across the staged images - before sending, the operator can check which screenshots are going.
  */
+import { useLayoutEffect, useRef } from 'react';
 import { agentHandleProps, agentHandleSegment } from '@jini-ai/core/agent-handles';
 import type { ChatAttachment } from '../../core/index.js';
 import { useT } from '../hooks/context.js';
@@ -27,17 +28,35 @@ export type AttachmentTrayProps = AttachmentTraySlot & {
   uploading?: boolean | undefined;
 };
 
+/** Scroll only the tray when a file is staged, so the composer keeps keyboard focus. */
+function useNewestAttachmentScroll({ attachments }: { attachments: readonly ChatAttachment[] }) {
+  const tray = useRef<HTMLDivElement>(null);
+  const previousPaths = useRef<ReadonlySet<string>>(new Set());
+  useLayoutEffect(() => {
+    const newest = attachments.at(-1);
+    const added = newest && !previousPaths.current.has(newest.path);
+    previousPaths.current = new Set(attachments.map(attachment => attachment.path));
+    const node = tray.current;
+    if (added && node && node.scrollHeight > node.clientHeight) node.scrollTop = node.scrollHeight;
+  }, [attachments]);
+  return tray;
+}
+
 /** Hooks AttachmentTray calls; defaults to the real ones, a test hands in fakes. */
-const defaultAttachmentTrayHooks = { useT, useAttachmentGallery };
-type AttachmentTrayHooks = typeof defaultAttachmentTrayHooks;
+const defaultAttachmentTrayHooks = { useT, useAttachmentGallery, useNewestAttachmentScroll };
+type AttachmentTrayHooks = Omit<typeof defaultAttachmentTrayHooks, 'useNewestAttachmentScroll'> & {
+  useNewestAttachmentScroll?: typeof useNewestAttachmentScroll;
+};
 
 export function AttachmentTray({ agentHandle, attachments, onRemove, objectUrls, uploading = false, hooks = defaultAttachmentTrayHooks }: AttachmentTrayProps & { hooks?: AttachmentTrayHooks | undefined }) {
   const base = agentHandle || undefined;
   const t = hooks.useT();
   const gallery = hooks.useAttachmentGallery({ attachments });
+  const { useNewestAttachmentScroll: useScroll = useNewestAttachmentScroll } = hooks;
+  const tray = useScroll({ attachments });
   if (attachments.length === 0 && !uploading) return null;
   return (
-    <div className="jini-attachment-tray" data-testid="composer-attachment-tray">
+    <div ref={tray} className="jini-attachment-tray" data-testid="composer-attachment-tray">
       {attachments.map((a) => (
         <div
           key={a.path}

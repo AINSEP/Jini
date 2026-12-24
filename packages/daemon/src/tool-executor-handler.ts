@@ -5,6 +5,7 @@ import { NestedToolPermissionRefusal, settledPermissionRefusal } from './tool-pe
 import type { createExecutionTerminal, createExecutionSettleOutput, createExecutionFailureResult } from './tool-executor-output.js';
 import type { createExecutionApprovalRefusal, createExecutionApprovalStateChange } from './tool-executor-approval.js';
 import type { createExecutionAppendEvent } from './tool-executor-audit.js';
+import { batchItemEmitter } from './batch-item-surface.js';
 
 
 /**
@@ -128,7 +129,7 @@ function nestedCallError(
     return withNestedFailureEvidence(new ReportedToolError({ errorId }, result.error === undefined ? {} : { message: result.error }));
   }
   const message = messageFor(failure);
-  return withNestedFailureEvidence(result.errorKind === 'validation' ? new ToolInputError({ message }) : new Error(message));
+  return withNestedFailureEvidence(result.errorKind === 'validation' ? new ToolInputError({ message, ...(result.recordIds ? { recordIds: result.recordIds } : {}) }) : new Error(message));
 }
 
 export function createExecutionNestedInvoker(
@@ -140,9 +141,9 @@ export function createExecutionNestedInvoker(
     { principal, run, toolId, invocationRegistry, signal }: { principal: Principal; run: RunRef; toolId: string; invocationRegistry: ToolRegistry; signal: AbortSignal },
     { emitSurface }: { emitSurface?: SurfaceEmitter | undefined },
   ): NonNullable<ToolExecutionOptions['invokeTool']> {
-    return async ({ toolId: nestedToolId, input: nestedInput }, { registry: nestedRegistry = invocationRegistry } = {}) => {
+    return async ({ toolId: nestedToolId, input: nestedInput }, { registry: nestedRegistry = invocationRegistry, batchItem } = {}) => {
       const selectedRegistry = nestedToolId === toolId || invocationRegistry.has({ toolId: nestedToolId }) ? invocationRegistry : nestedRegistry;
-      const result = await getExecute()({ principal, run, toolId: nestedToolId, input: nestedInput }, { signal, ...surfaceOption(emitSurface), invocationRegistry: selectedRegistry });
+      const result = await getExecute()({ principal, run, toolId: nestedToolId, input: nestedInput }, { signal, ...surfaceOption(batchItemEmitter({ emitSurface, batchItem })), invocationRegistry: selectedRegistry });
       if (result.status === 'completed') return result.output;
       const failure = settleNestedFailure?.({ result, toolId: nestedToolId, runId: run.id }) ?? result;
       throw nestedCallError({ failure: { result: failure, toolId: nestedToolId, run, principal }, messageFor: nestedFailureMessage });

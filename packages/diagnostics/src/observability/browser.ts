@@ -91,7 +91,8 @@ function createBrowserDelivery(path: string, send: typeof fetch) {
     // Bound retained bytes as well as event count. Never split partially redacted events.
     const bytes = encoder.encode(json).byteLength;
     if (bytes + 2 > browserObservabilityBatchBytes) { dropped++; return false; }
-    // Full: the newest events describe what is happening now, so the oldest one goes.
+    // Drop the oldest, not the newest event when capacity is exhausted, preserving queued events in order:
+    // the newest ones describe what is happening now.
     if (queue.length >= queueCapacity) { queue.shift(); dropped++; }
     queue.push({ json, bytes });
     schedule();

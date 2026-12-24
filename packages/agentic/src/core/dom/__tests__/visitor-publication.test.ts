@@ -153,3 +153,40 @@ it('published controls still refuse disabled-fieldset and active-modal backgroun
   await expect(driver.click({ handle: 'toggle' })).rejects.toThrow(/modal/);
   expect(clicked).not.toHaveBeenCalled();
 });
+
+it.each([
+  ['<label><input type="checkbox" id="other"><div role="switch" aria-checked="false" data-agent-element="secret">On</div></label>'],
+  ['<input type="checkbox" id="other"><label for="other"><span><div role="switch" aria-checked="false" data-agent-element="secret">On</div></span></label>'],
+])('never changes an unpublished control through a label around a published switch: %s', async (markup) => {
+  const { root, driver } = setup(markup);
+  await expect(driver.setChecked!({ handle: 'secret', checked: true })).rejects.toThrow('Published action unavailable');
+  expect(root.querySelector<HTMLInputElement>('#other')!.checked).toBe(false);
+});
+
+it('selects a published radio only when the radio it would clear is published for filling', async () => {
+  const { root, driver } = setup('<input type="radio" name="plan" id="current" checked><input type="radio" name="plan" data-agent-element="secret">');
+  await expect(driver.setChecked!({ handle: 'secret', checked: true })).rejects.toThrow('Published action unavailable');
+  const current = root.querySelector<HTMLInputElement>('#current')!;
+  expect(current.checked).toBe(true);
+  current.checked = false;
+  await expect(driver.setChecked!({ handle: 'secret', checked: true })).resolves.toEqual({ checked: true, changed: true });
+});
+
+it.each([
+  ['<input type="checkbox" data-agent-element="toggle">'],
+  ['<input type="radio" data-agent-element="toggle">'],
+  ['<button type="button" role="switch" aria-checked="false" data-agent-element="toggle">Alerts</button>'],
+  ['<label data-agent-element="toggle"><input type="checkbox">Alerts</label>'],
+  ['<label><input type="checkbox"><span data-agent-element="toggle">Alerts</span></label>'],
+])('page.click never changes a checked state for a visitor: %s', async (markup) => {
+  const { root, driver } = setup(markup);
+  const clicked = vi.fn(); root.addEventListener('click', clicked);
+  await expect(driver.click({ handle: 'toggle' })).rejects.toThrow('use page.set_checked');
+  expect(clicked).not.toHaveBeenCalled();
+});
+
+it('page.click still toggles a checkbox for a driver without a publication', async () => {
+  const { root } = setup('<input type="checkbox" data-agent-element="toggle">');
+  await createDomPageDriver({ root, pages: {} }).click({ handle: 'toggle' });
+  expect(root.querySelector('input')!.checked).toBe(true);
+});

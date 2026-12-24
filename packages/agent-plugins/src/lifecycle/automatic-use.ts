@@ -13,6 +13,8 @@ export type ChatAgentPlugins = 'auto' | 'ask' | 'off';
 export const DEFAULT_CHAT_AGENT_PLUGINS: ChatAgentPlugins = 'auto';
 const MAX_AUTOMATIC_GUIDANCE_BYTES = 8 * 1024;
 const MAX_QUERY_GUIDANCE_BYTES = 24 * 1024;
+/** Full catalog rows stop here; later plugins are named by id only, so none drops out of reach. */
+const MAX_CATALOG_ROW_BYTES = 8 * 1024;
 /** Browser-owned, per-conversation state. Clearing it deliberately permits a fresh question. */
 export interface ChatAgentPluginState {
   decision: { selected: readonly string[]; asked?: boolean; delivered?: readonly string[] } | null;
@@ -41,7 +43,20 @@ function enabledPluginCatalog({ ctx, candidates, drafted }: {
   const admitted = ctx.mode === 'ask' ? candidates.filter(plugin => ctx.state.decision?.asked === true && ctx.state.decision.selected.includes(plugin.pluginId)) : candidates;
   const rows = [...admitted].filter(plugin => !ctx.state.excluded.includes(plugin.pluginId) && !ctx.delivered.has(plugin.pluginId) && !drafted.includes(plugin.pluginId))
     .sort((a, b) => a.pluginId.localeCompare(b.pluginId));
-  return rows.length ? 'Enabled agent plugins (load one before acting on its part):\n' + rows.map(plugin => catalogRow({ ctx, plugin })).join('\n') : '';
+  return rows.length ? 'Enabled agent plugins (load one before acting on its part):\n' + catalogLines({ ctx, rows }).join('\n') : '';
+}
+function catalogLines({ ctx, rows }: { ctx: UseContext; rows: readonly AgentPluginSearchCandidate[] }, _options = {}): string[] {
+  const lines: string[] = [];
+  const idOnly: string[] = [];
+  let budget = MAX_CATALOG_ROW_BYTES;
+  for (const plugin of rows) {
+    const row = catalogRow({ ctx, plugin });
+    budget -= new TextEncoder().encode(row).length + 1;
+    if (budget >= 0) lines.push(row);
+    else idOnly.push(plugin.pluginId);
+  }
+  if (idOnly.length) lines.push(`Also enabled (load by id the same way): ${idOnly.join(', ')}`);
+  return lines;
 }
 function catalogRow({ ctx, plugin }: { ctx: UseContext; plugin: AgentPluginSearchCandidate }, _options = {}): string {
   const { id, name, why } = describeMatch({ plugin });

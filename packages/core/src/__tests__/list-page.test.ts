@@ -29,6 +29,16 @@ describe('list cursors', () => {
     },
   );
 
+  it('rejects a different list with the same position shape and resumes legacy pages', () => {
+    const rows = [row(1), row(2)];
+    const first = pageFromOverfetch({ rows, limit: 1, positionOf }, { list: 'first' });
+    const request = { rows, limit: 1, positionOf, shape: ['string', 'string'] as const, cursor: first.nextCursor };
+    expect(() => pageFromArray(request, { list: 'second' })).toThrow('invalid cursor');
+    expect(pageFromArray(request, { list: 'first' }).items).toEqual([rows[1]]);
+    const legacy = pageFromOverfetch({ rows, limit: 1, positionOf });
+    expect(pageFromArray({ ...request, cursor: legacy.nextCursor }, { list: 'first' }).items).toEqual([rows[1]]);
+  });
+
   it('refuses a string where the caller expects a number', () => {
     const cursor = encodeListCursor({ position: ['2026-01-01', 'id'] });
     expect(() => decodeListCursor({ cursor, shape: ['number', 'string'] })).toThrow(ToolInputError);
@@ -160,6 +170,16 @@ describe('pages cut by output size', () => {
     const page = pageFromOverfetch({ rows, limit: 10, positionOf }, { maxBytes: 1 });
     expect(page.items).toEqual([rows[0]]);
     expect(page.nextCursor).toBe(encodeListCursor({ position: positionOf(rows[0]!) }));
+  });
+
+  it('uses the supplied output size while preserving the row limit and cursor', () => {
+    const input = { rows, cursor: null, positionOf, shape: ['string', 'string'] as const };
+    const measureRow = (item: typeof rows[number]) => item.id.length;
+    const first = pageFromArray({ ...input, limit: 1 }, { maxBytes: 20, measureRow });
+    expect(first.items).toEqual([rows[0]]);
+    const second = pageFromArray({ ...input, cursor: first.nextCursor, limit: 10 }, { maxBytes: 0, measureRow });
+    expect(second.items).toEqual([rows[1]]);
+    expect(second.nextCursor).toBe(encodeListCursor({ position: positionOf(rows[1]!) }));
   });
 
   it('counts UTF-8 bytes, not characters', () => {

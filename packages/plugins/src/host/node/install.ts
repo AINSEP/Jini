@@ -1,6 +1,7 @@
-import type { PluginInstallPreview, PluginInstallInput, PluginInstallerPort, PluginInstallOptions } from "@jini-ai/core/contracts/site/host-node";
+import type { PluginInstallPreview, PluginInstallInput, PluginInstallerPort, PluginInstallOptions, PluginPublisherChange } from "@jini-ai/core/contracts/site/host-node";
 export type { PluginInstallPreview, PluginInstallInput, PluginInstallerPort, PluginInstallOptions };
 import { pathExists, readAtMost } from "./open-flags.js";
+import { comparePublishers, publishPublisherChange, readDeclaredPublisher } from "./publisher-change.js";
 import { PluginInstallError } from '../plugin-tool-errors.js';
 import { readPluginIdentity, assertPluginIdentityAvailable } from "@jini-ai/core/plugin-directory";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
@@ -176,7 +177,7 @@ function validatePackage(files: Map<string, Buffer>, deps: PluginInstallDeps): P
 }
 
 type IdentityScan = Pick<typeof import('node:fs/promises'), 'lstat' | 'readdir' | 'readFile'>;
-type InstalledIdentity = ReturnType<typeof readPluginIdentity>;
+type InstalledIdentity = ReturnType<typeof readPluginIdentity> & { readonly publisher?: string };
 
 function identityOf(manifest: PluginManifest, deps: PluginInstallDeps, name = manifest.id): InstalledIdentity {
   return readPluginIdentity({ manifest: manifest as unknown as Readonly<Record<string, unknown>>, name, namespace: deps.identityNamespace, legacyNamespace: deps.legacyIdentityNamespace });
@@ -228,7 +229,9 @@ async function readInstalledIdentity(required: { scan: IdentityScan; versionDir:
     const manifestInfo = await scan.lstat(manifestPath);
     if (!manifestInfo.isFile() || manifestInfo.isSymbolicLink()) fail("PLUGIN_PACKAGE_UNSAFE", "Installed plugin manifests must not be links.");
     const installedManifest = JSON.parse(await scan.readFile(manifestPath, "utf8"));
-    return readPluginIdentity({ manifest: installedManifest, name: localId, namespace: deps.identityNamespace, legacyNamespace: deps.legacyIdentityNamespace });
+    const identity = readPluginIdentity({ manifest: installedManifest, name: localId, namespace: deps.identityNamespace, legacyNamespace: deps.legacyIdentityNamespace });
+    const publisher = readDeclaredPublisher({ manifest: installedManifest, qualifiedId: identity.id });
+    return { ...identity, ...(publisher === undefined ? {} : { publisher }) };
   } catch (error) {
     if (error instanceof PluginInstallError) throw error;
     // Preserve link refusals while isolating one broken unrelated manifest.
@@ -279,7 +282,9 @@ async function latestInstalledVersion(required: { manifest: PluginManifest; inpu
   return latest;
 }
 
-async function checkDestination(manifest: PluginManifest, input: PluginInstallInput, deps: PluginInstallDeps): Promise<string | undefined> {
+type InstallDestination = Pick<PluginInstallPreview, 'upgradeFrom' | 'publisherChange'>;
+
+async function checkDestination(manifest: PluginManifest, input: PluginInstallInput, deps: PluginInstallDeps): Promise<InstallDestination> {
   const root = path.resolve(deps.installDir);
   const scan = deps.identityFilesystem ?? { lstat, readdir, readFile };
   const entries = await scan.readdir(root).catch((e: NodeJS.ErrnoException) => {
@@ -292,7 +297,16 @@ async function checkDestination(manifest: PluginManifest, input: PluginInstallIn
   })));
   for (const localId of entries) await assertSlotIdentityFree({ scan, root, localId, candidate, deps });
   await assertSlotAvailable({ manifest, entries, root, deps });
-  return latestInstalledVersion({ manifest, input, slot: path.join(root, manifest.id), deps });
+  const slot = path.join(root, manifest.id);
+  const upgradeFrom = await latestInstalledVersion({ manifest, input, slot, deps });
+  if (!upgradeFrom) return {};
+  const versionDir = path.join(slot, upgradeFrom);
+  const previous = await isScannableVersion({ scan, versionDir, localId: manifest.id, deps })
+    ? await readInstalledIdentity({ scan, versionDir, localId: manifest.id, deps })
+    : undefined;
+  const publisher = readDeclaredPublisher({ manifest, qualifiedId: candidate.id });
+  const publisherChange = comparePublishers(previous?.publisher, publisher);
+  return { upgradeFrom, ...(publisherChange === undefined ? {} : { publisherChange }) };
 }
 
 /** Retire obsolete immutable source releases after a successful controlled reload.
@@ -322,11 +336,11 @@ export async function pruneSitePluginVersions(required: {
 async function inspect(input: PluginInstallInput, deps: PluginInstallDeps) {
   const files = input.archive !== undefined ? new Map([...await deps.archiveReader({ archive: input.archive })].map(([key, bytes]) => [key, Buffer.from(bytes)])) : await inspectFolder(input.sourceDir!, deps);
   const manifest = validatePackage(files, deps);
-  const upgradeFrom = await checkDestination(manifest, input, deps);
+  const destination = await checkDestination(manifest, input, deps);
   // Include manifest bytes: changed capabilities/name/version must invalidate human consent too.
   const digest = digestSitePluginSnapshot({ files });
   const identity = identityOf(manifest, deps);
-  const preview: PluginInstallPreview = { warnings: identity.warnings, publisherId: identity.id, provides: identity.provides, keywords: identity.keywords, id: manifest.id, name: manifest.name, version: manifest.version, tier: manifest.tier, capabilities: manifest.capabilities, hooks: manifest.hooks, hasCode: manifest.tier !== "tier-1", contentTypes: deps.declarativeContentTypes.parse({ value: manifest.contentTypes }).decls.map((decl) => decl.key), conflicts: await deps.conflicts({ manifest }), digest, ...(upgradeFrom ? { upgradeFrom } : {}) };
+  const preview: PluginInstallPreview = { warnings: identity.warnings, publisherId: identity.id, provides: identity.provides, keywords: identity.keywords, id: manifest.id, name: manifest.name, version: manifest.version, tier: manifest.tier, capabilities: manifest.capabilities, hooks: manifest.hooks, hasCode: manifest.tier !== "tier-1", contentTypes: deps.declarativeContentTypes.parse({ value: manifest.contentTypes }).decls.map((decl) => decl.key), conflicts: await deps.conflicts({ manifest }), digest, ...destination };
   return { files, manifest, preview };
 }
 
@@ -500,13 +514,18 @@ async function swapVersion(required: { versionDir: string; liveVersion: string; 
 
 /** Publishes the staged slot: a first install renames the whole slot, an upgrade swaps one version. */
 async function publishStaged(
-  required: { live: string; staging: string; manifest: PluginManifest; versionAppend?: boolean | undefined },
+  required: { live: string; staging: string; manifest: PluginManifest; versionAppend?: boolean | undefined; publisherChange?: PluginPublisherChange },
   _optional: Record<string, never> = {},
 ): Promise<void> {
   const { live, staging, manifest } = required;
   const stagedSlot = path.join(staging, "new");
   if (!(await pathExists({ target: live }))) { await rename(stagedSlot, live); return; }
-  await swapVersion({ versionDir: path.join(stagedSlot, manifest.version), liveVersion: path.join(live, manifest.version), backup: path.join(staging, "old") });
+  await swapVersion({
+    versionDir: path.join(stagedSlot, manifest.version),
+    liveVersion: path.join(live, manifest.version),
+    backup: path.join(staging, "old"),
+    commit: () => publishPublisherChange({ slot: live, version: manifest.version, staging, change: required.publisherChange }),
+  });
   // Publish first, retire old versions second: discovery always sees a complete upgrade.
   if (required.versionAppend) return;
   for (const version of await readdir(live)) {
@@ -527,7 +546,7 @@ export async function installSitePlugin(required: InstallRequest, _optional: Rec
 async function commitSitePlugin(required: InstallRequest): Promise<PluginInstallPreview> {
   const optional = required.deps;
   const root = path.resolve(optional.installDir);
-  const { files, manifest, preview } = await inspect(required, optional);
+  const { files, manifest, preview: { upgradeFrom: _previousVersion, publisherChange: _previousNotice, ...preview } } = await inspect(required, optional);
   if (preview.digest !== required.expectedDigest) fail("PLUGIN_CHANGED_SINCE_PREVIEW", "Package changed since preview. Review it again.");
   optional.signal?.throwIfAborted();
   for (const target of [root, root + "-staging", root + "-trash"]) {
@@ -539,15 +558,15 @@ async function commitSitePlugin(required: InstallRequest): Promise<PluginInstall
       await mkdir(root + "-staging", { recursive: true });
       staging = await mkdtemp(path.join(root + "-staging", "install-"));
       await writeStagedVersion({ versionDir: path.join(staging, "new", manifest.version), files }, optional);
-      await checkDestination(manifest, required, optional);
+      const destination = await checkDestination(manifest, required, optional);
       await mkdir(root, { recursive: true });
       optional.signal?.throwIfAborted();
-      await publishStaged({ live: path.join(root, manifest.id), staging, manifest, versionAppend: optional.versionAppend }).catch((error: unknown) => {
+      await publishStaged({ live: path.join(root, manifest.id), staging, manifest, versionAppend: optional.versionAppend, ...destination }).catch((error: unknown) => {
         // Never let cleanup erase the sole remaining copy when rollback itself fails.
         if (error instanceof PluginInstallError && error.code === "PLUGIN_INSTALL_RECOVERY_REQUIRED") staging = undefined;
         throw error;
       });
-      return preview;
+      return { ...preview, ...destination };
     } finally {
       if (staging) await rm(staging, { recursive: true, force: true });
     }

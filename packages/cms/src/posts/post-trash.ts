@@ -81,8 +81,9 @@ export async function deletePost(
   // The channel vouches for the kind, the principal authorizes: an actor naming somebody else is refused before any write.
   postEventActor({ actorId: input.actorId, actor: input.actor });
   const existing = await deps.repo.findById({ workspaceId: input.workspaceId, id: input.id });
+  const label = existing?.kind === "page" ? "page" : "post";
   if (!existing || isTrashed(existing)) {
-    throw new PostNotFoundError(`post '${input.id}' was not found`);
+    throw new PostNotFoundError(`${label} '${input.id}' was not found`);
   }
 
   const now = clockNowIso({ clock: deps.clock });
@@ -105,8 +106,8 @@ export async function deletePost(
     });
     if (!removed.ok) {
       // `not-found` can only mean the row was removed between the read above and this write.
-      if (removed.reason === "not-found") throw new PostNotFoundError(`post '${input.id}' was not found`);
-      throw new PostConflictError(`post '${input.id}' changed while it was being deleted`);
+      if (removed.reason === "not-found") throw new PostNotFoundError(`${label} '${input.id}' was not found`);
+      throw new PostConflictError(`${label} '${input.id}' changed while it was being deleted`);
     }
     const revision = await appendPostRevision({ repo: deps.repo, post, op: "delete", attribution: input });
     // Inside the transaction (2026-10-21): an enqueue failure rolls the trash back with it.

@@ -60,3 +60,19 @@ it('marks the first choice without selecting it and sends the custom answer thro
   expect(await screen.findByText('✓ Answered: Delivery window')).toBeInTheDocument();
   expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
 });
+
+const permission = { kind: 'choice', id: 'send', target: 'Send the summary',
+  requestedSchema: { type: 'object', required: ['decision'], properties: {
+    decision: { type: 'string', oneOf: [{ const: 'allow', title: 'Allow' }, { const: 'deny', title: 'Do not allow' }] },
+  } } } as const satisfies ApprovalCardRequest;
+
+it.each([
+  { option: 'Allow', receipt: '✓ Approved: Send the summary' },
+  { option: 'Do not allow', receipt: 'Denied: Send the summary' },
+])('collapses a single allow/deny card to what was decided: $option', async ({ option, receipt }) => {
+  const user = userEvent.setup();
+  render(<MessageRow message={message} approvalCards={[{ card: permission, onAnswer: vi.fn(async () => true) }]} />);
+  await user.click(screen.getByRole('radio', { name: option }));
+  await user.click(screen.getByRole('button', { name: 'Continue' }));
+  expect(await screen.findByText(receipt)).toBeInTheDocument();
+});

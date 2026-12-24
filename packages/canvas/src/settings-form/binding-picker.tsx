@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
-import { useSchemaForm, type FieldProps } from './context.js';
+import type { FieldProps } from './context.js';
 import type { SchemaShape } from './schema-shape.js';
-import type { SchemaBinding, SchemaDataOption } from './types.js';
+import type { SchemaBinding, SchemaBindingPort, SchemaDataOption, SchemaTranslate } from './types.js';
 
 type Choices =
   | { readonly status: 'closed' }
@@ -22,10 +22,9 @@ function sampleText(sample: unknown): string {
   return text.length > 80 ? `${text.slice(0, 80)}…` : text;
 }
 
-function ChoiceList({ choices, label, pick, retry }: {
-  choices: Choices; label: string; pick: (option: SchemaDataOption) => void; retry: () => void;
+function ChoiceList({ translate, choices, label, pick, retry }: {
+  translate: SchemaTranslate; choices: Choices; label: string; pick: (option: SchemaDataOption) => void; retry: () => void;
 }): ReactNode {
-  const { translate } = useSchemaForm();
   if (choices.status === 'closed') return null;
   if (choices.status === 'loading') return <p role="status">{translate('Loading data choices…')}</p>;
   if (choices.status === 'failed') return <p role="alert">{choices.message}
@@ -39,12 +38,11 @@ function ChoiceList({ choices, label, pick, retry }: {
   </ul>;
 }
 
-export function BindingPicker({ field, shape, bound, written }: {
+export function BindingPicker({ port, translate, field, shape, bound, written }: {
+  port: SchemaBindingPort; translate: SchemaTranslate;
   field: FieldProps; shape: SchemaShape; bound: SchemaBinding | null; written: () => void;
 }): ReactNode {
-  const { bindings, translate } = useSchemaForm();
   const [choices, setChoices] = useState<Choices>({ status: 'closed' });
-  const port = bindings!;
   const open = async (): Promise<void> => {
     setChoices({ status: 'loading' });
     try {
@@ -67,6 +65,6 @@ export function BindingPicker({ field, shape, bound, written }: {
     <button type="button" aria-expanded={choices.status !== 'closed'} aria-label={named(bound ? 'Change data for {field}' : 'Use data for {field}')}
       onClick={toggle}>{translate(bound ? 'Change data' : 'Use data')}</button>
     {bound && <button type="button" aria-label={named('Stop using data for {field}')} onClick={() => write(null)}>{translate('Stop using data')}</button>}
-    <ChoiceList choices={choices} label={field.label} pick={write} retry={() => void open()} />
+    <ChoiceList translate={translate} choices={choices} label={field.label} pick={write} retry={() => void open()} />
   </div>;
 }

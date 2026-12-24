@@ -101,6 +101,29 @@ describe('useChatPane — in-run bubbles', () => {
 describe('useChatPane — guarded prompt sends', () => {
   beforeEach(() => __resetComposerDraftCacheForTests());
 
+  it('holds a live-delivery batch until the retried turn succeeds', async () => {
+    const upload = pendingUpload();
+    const deliver = vi.fn(async (): Promise<MidRunMessageDelivery> => 'delivered');
+    const { result, transport } = await startStreamingRun(deliver, { uploadAttachments: upload.uploadAttachments });
+    let uploading!: Promise<void>;
+    act(() => { uploading = result.current.addAttachments([new File(['image'], 'shot.png')]); });
+    await act(() => result.current.send());
+    act(() => transport.fail(new Error('Interrupted')));
+    await act(async () => { upload.complete([image]); await uploading; });
+
+    act(() => result.current.retryTurn!());
+    await waitFor(() => expect(result.current.conversation.messages.at(-1)?.runId).toBe('run-2'));
+    expect(result.current.conversation.isStreaming).toBe(true);
+    expect(transport.calls.map(call => call.input.history.at(-1)?.content)).toEqual(['first turn', 'first turn']);
+    expect(deliver).not.toHaveBeenCalled();
+    expect(result.current.queuedMessages).toMatchObject([{ text: 'also fix the footer', attachments: [image] }]);
+
+    await act(async () => transport.finish());
+    expect(transport.calls[2]?.input.history.at(-1)?.content).toBe('also fix the footer');
+    expect(transport.calls[2]?.input.attachments).toEqual([image]);
+    expect(deliver).not.toHaveBeenCalled();
+  });
+
   it('starts only one run when two agent-driven prompts arrive before the first has started', async () => {
     const transport = createFakeChatTransport();
     const { result } = renderHook(() => useChatPane({ transport, agents, selection: { agentId: 'claude' } }));

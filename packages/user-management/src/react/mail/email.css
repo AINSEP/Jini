@@ -1,10 +1,13 @@
-/* Layout for the `email-*` classes the mail views render. Spacing only: type and controls come from the
-   host's own field, hint and button rules. Import once: `@jini-ai/user-management/react/mail/email.css`. */
+/* Layout for the `email-*` classes the mail views render (the page and the template editor). Type and
+   controls come from the host's own field, hint and button rules; the editor chrome comes from its page
+   editor styles. Import once: `@jini-ai/user-management/react/mail/email.css`. */
 .email-provider-form { display: flex; flex-direction: column; gap: 0.75rem; margin: 0; }
 .email-field { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
 .email-input-row { display: flex; flex-wrap: wrap; gap: 0.5rem; min-width: 0; }
+/* `>`: a descendant match would also hit the input inside `.jini-secret` (a column flexbox), where
+   a 24rem flex-basis becomes its HEIGHT. */
 .email-input-row > .jini-input,
-.email-input-row > .jini-secret { flex: 1 1 12rem; min-width: 0; }
+.email-input-row > .jini-secret { flex: 0 1 24rem; min-width: 0; }
 .email-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .email-list { display: flex; flex-direction: column; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
 .email-providers { gap: 0.75rem; }
@@ -15,4 +18,44 @@
   padding: 0.75rem;
   border: 1px solid var(--jini-panel-border, rgb(128 128 128 / 0.35));
   border-radius: 0.5rem;
+}
+
+.email-page { max-width: var(--jini-user-management-email-measure, 40rem); }
+.email-sections { min-width: 0; }
+.email-segments { display: flex; min-width: 0; }
+.email-subhead { margin: 0; }
+.email-provider-name { font-size: var(--jini-font-size-sm, 0.875rem); font-weight: 600; }
+.email-facts { display: flex; flex-direction: column; gap: 0.5rem; margin: 0; }
+.email-fact { display: grid; grid-template-columns: 11rem 1fr; align-items: center; gap: 0.75rem; }
+.email-fact dd { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0; min-width: 0; }
+
+/* Flat panels: the tab bar and the segmented pill already frame each section. */
+.email-sections .email-provider { padding: 0; border: 0; border-radius: 0; }
+/* Each control is sized to what it holds, not the column. */
+.email-sections .email-field > .jini-input { width: 24rem; max-width: 100%; }
+/* `.jini-field-error` is only styled inside a few shared containers; elsewhere it reads as body text. */
+:is(.email-page, .email-template-page) .jini-field-error { margin: 0; font-size: var(--jini-font-size-xs, 0.75rem); color: var(--jini-danger, inherit); }
+
+/* Template editor. */
+.content-editor-header .email-template-name:disabled { opacity: 0.6; }
+.content-editor-header > .email-template-subject { gap: 0.5rem; max-width: 22rem; color: var(--jini-text-secondary, inherit); }
+.email-template-subject-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--jini-text, inherit); }
+.email-template-source { min-height: 36rem; }
+.email-template-preview { display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; margin-top: -15px; }
+/* Mail renders on a light page even under a dark theme. */
+.email-template-preview .page-preview-frame { background: var(--jini-user-management-email-preview-bg, #ffffff); }
+.email-template-empty { margin: 0; padding: 0.75rem; }
+.email-template-fields { margin: 0; padding: 0.5rem 0.75rem; border: 1px solid var(--jini-border, rgb(128 128 128 / 0.35)); border-radius: 10px; }
+/* `.jini-field-label` makes the summary flex, which hides the disclosure triangle that says it folds. */
+.email-template-fields > summary { display: list-item; cursor: pointer; }
+.email-template-fields[open] > summary { margin-bottom: 0.5rem; }
+.email-template-field-list { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.email-template-field-list .email-field { flex: 1 1 12rem; }
+.email-template-field-list label { display: flex; align-items: center; gap: 0.5rem; }
+
+@media (max-width: 900px) {
+  .email-template-source { min-height: 20rem; }
+}
+@media (max-width: 480px) {
+  .email-fact { grid-template-columns: 1fr; gap: 0.25rem; }
 }

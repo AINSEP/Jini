@@ -9,7 +9,7 @@ import type { AgentPluginRow } from "./AgentPluginRow.js";
 import type { AgentPluginManageButton } from "./AgentPluginManageButton.js";
 import type { AgentPluginUpdateSlot } from "./AgentPluginUpdateControl.js";
 import type { PluginRules } from "./rules.js";
-import type { AgentPluginInstallPort } from "../integrations/agent-plugin-ports.js";
+import type { AgentPluginInstallPort, AgentPluginsPort } from "../integrations/agent-plugin-ports.js";
 import type { useAgentPluginInstall, AgentPluginInstallHost } from "./hooks/use-agent-plugin-install.hooks.js";
 import type { useAgentPluginUpdate } from "./hooks/use-agent-plugin-update.hooks.js";
 import type { useAgentPluginTab } from "./hooks/use-agent-plugin-tab.hooks.js";
@@ -20,6 +20,7 @@ import type { AgentPluginDetailsModalController, useAgentPluginDetailsView } fro
 import type { AgentPluginMemoryController } from "./hooks/use-agent-plugin-memory.hooks.js";
 import { agentPluginsTabs } from "./AgentPluginsTabs.js";
 import { AgentPluginsOverlays } from "./AgentPluginsOverlays.js";
+import { AgentPluginUninstallDialog, useAgentPluginUninstall } from "./AgentPluginUninstall.js";
 interface InspectedAgentPlugin {
   readonly maturity?: AgentPluginListRow["maturity"];
   readonly id: string;
@@ -63,6 +64,8 @@ export interface AgentPluginsController {
 export interface AgentPluginsProps {
   tabId?: string | null | undefined;
   agentPluginInstallPort?: AgentPluginInstallPort | undefined;
+  agentPluginsPort?: Pick<AgentPluginsPort, "listAgentPlugins" | "uninstallAgentPlugin"> | undefined;
+  useAgentPluginUninstallHook?: typeof useAgentPluginUninstall;
   hooks: {
     useAdminThemeBoundaryHook: (required: Record<string, never>, optional: Record<string, never>) => { "data-theme"?: string; style?: CSSProperties };
     useAgentPluginTabHook: typeof useAgentPluginTab;
@@ -94,70 +97,47 @@ export interface AgentPluginsProps {
     defaultAgentPluginSurfacesPort: AgentPluginSurfacesPort;
     translateAdminNavLabel: (required: { locale: string; key: string }) => string;
     dictionaries: KitDictionaries;
-    uninstallNote: string;
+    uninstallNote?: string;
+    agentPluginsPort?: AgentPluginsProps["agentPluginsPort"];
     marketplaceNote: string;
-    downloadedNote: string;
+    downloadedNote?: string;
   };
 }
-/**
- * Settings-style Agent Plugins catalog. Downloaded/Installed are both read from
- * `AGENT_PLUGINS_LIST` (real, per-workspace installed state); Marketplace is future-only.
- *
- * REDESIGNED 2026-09-09. Five changes worth stating, because each replaced something that was
- * deliberate at the time:
- *
- *  1. Cards became rows (`AgentPluginRow` — see its own header for the before/after and why
- *     nothing was dropped in the process).
- *  2. The enable/disable switch is REAL. This file's prior revision carried an explicit comment
- *     saying there is intentionally no toggle here because the read path was all that existed.
- *     `AGENT_PLUGIN_SET_ENABLED` now exists, so the toggle is wired end to end and its off-state
- *     genuinely refuses an assistant run.
- *  3. Marketplace got a designed empty state rather than one grey sentence. Its copy stays exactly
- *     as honest: nothing is fetched, listed, or installable, and the panel offers no control that
- *     pretends otherwise.
- *  4. The single "Installed" tab split into Downloaded (every package on disk for this workspace,
- *     unfiltered) and Installed (only `enabled: true`). They read identically today — every bundled
- *     package ships enabled — and diverge the moment an operator disables one; each has its own
- *     honest empty state for that day.
- *  5. Owner correction, same day: Installed is the FIRST/default tab (not Downloaded) — it is the
- *     "what's active" view, so it leads. And Downloaded's row dropped the Enable/Disable switch for
- *     a single Remove/Enable action (`AgentPluginRowStateControl`'s `"remove-or-enable"` variant):
- *     showing the switch on BOTH tabs repeated the same on/off fact Installed already conveys by
- *     which rows it lists at all. Both directions still turn a plugin's activation on or off through
- *     the exact same `AGENT_PLUGIN_SET_ENABLED` call either way — only which CONTROL asks, and
- *     whether it interrupts first, differs. See `AgentPluginDisableConfirmDialog`'s own header for
- *     the two `variant`s that follow from this.
- *  6. Owner decision 2026-09-13: Installed lists EVERY installed plugin, switched on or off, so its
- *     switch's off state is reachable again and a switched-off bundled plugin can be turned on
- *     from the default tab. Item 4's "Installed (only `enabled: true`)" scope no longer holds.
- */
-function AgentPluginsScreen(props: AgentPluginsProps) {
+/** List installed packages together so disabled plugins can be enabled from the same screen. */
+function AgentPluginsScreen({ useAgentPluginUninstallHook = useAgentPluginUninstall, ...props }: AgentPluginsProps) {
   const { tabId, agentPluginInstallPort = props.deps.agentPluginInstallPort, deps } = props;
   const { isApiError, folderZip, pluginRules } = deps;
 
   const themeBoundary = props.hooks.useAdminThemeBoundaryHook({}, {});
   const tab = props.hooks.useAgentPluginTabHook({ tabId } as Parameters<typeof useAgentPluginTab>[0]);
-  const controller = props.hooks.useAgentPluginsHook();
+  const uninstall = useAgentPluginUninstallHook({
+    port: props.agentPluginsPort ?? deps.agentPluginsPort, controller: props.hooks.useAgentPluginsHook(),
+  });
+  const { controller } = uninstall;
   const { t, agentPlugins, onToggleEnabled } = controller;
   const installController = props.hooks.useAgentPluginInstallHook({ port: agentPluginInstallPort, t, onInstalled: controller.onInstalled, productName: deps.productName, isApiError, folderZip, rules: pluginRules });
-  // One id, referenced by every row's disabled uninstall control — see `AgentPluginRow`'s header
-  // for why the reason is stated once at section level rather than once per row.
-  const uninstallNoteId = useId();
+  // One id, referenced by every row's uninstall control: the note is stated once at section level
+  // rather than once per row. A host that supplies no note has nothing to reference.
+  const noteId = useId();
+  const uninstallNoteId = deps.uninstallNote ? noteId : undefined;
 
-  const { pendingDisable, setPendingDisable, pendingDisablePlugin, onRequestToggleEnabled, onRequestRemove } =
+  const { pendingDisable, setPendingDisable, pendingDisablePlugin, onRequestToggleEnabled } =
     props.hooks.useAgentPluginConfirmationHook({ agentPlugins, onToggleEnabled });
 
-  const tabs = agentPluginsTabs({ props, controller, installController, uninstallNoteId, onRequestToggleEnabled, onRequestRemove, agentPluginInstallPort });
+  const tabs = agentPluginsTabs({ props, controller, installController, uninstallNoteId, onRequestToggleEnabled,
+    agentPluginInstallPort, onRequestUninstall: uninstall.request, uninstallingId: uninstall.busyId, uninstallError: uninstall.error,
+  });
 
-  return <AgentPluginsView {...{ props, themeBoundary, tab, controller, tabs, pendingDisable, pendingDisablePlugin, setPendingDisable }} />;
+  return <AgentPluginsView {...{ props, themeBoundary, tab, controller, tabs, pendingDisable, pendingDisablePlugin, setPendingDisable, uninstall }} />;
 }
 
-function AgentPluginsView({ props, themeBoundary, tab, controller, tabs, pendingDisable, pendingDisablePlugin, setPendingDisable }: {
+function AgentPluginsView({ props, themeBoundary, tab, controller, tabs, pendingDisable, pendingDisablePlugin, setPendingDisable, uninstall }: {
   props: AgentPluginsProps;
   themeBoundary: ReturnType<AgentPluginsProps["hooks"]["useAdminThemeBoundaryHook"]>;
   tab: ReturnType<AgentPluginsProps["hooks"]["useAgentPluginTabHook"]>;
   controller: AgentPluginsController;
   tabs: SettingsDialogTab[];
+  uninstall: ReturnType<typeof useAgentPluginUninstall>;
 } & Pick<ReturnType<typeof useAgentPluginConfirmation>, "pendingDisable" | "pendingDisablePlugin" | "setPendingDisable">, _optional = {}) {
   const { t, locale } = controller;
   return (
@@ -184,6 +164,9 @@ function AgentPluginsView({ props, themeBoundary, tab, controller, tabs, pending
           labels={{ kicker: t("Plugins") }}
         />
         {AgentPluginsOverlays({ props, controller, pendingDisable, pendingDisablePlugin, setPendingDisable })}
+        {uninstall.pending ? <AgentPluginUninstallDialog
+          name={props.deps.agentPluginDisplayName(uninstall.pending)} locale={locale} t={t}
+          onConfirm={uninstall.confirm} onCancel={uninstall.cancel} /> : null}
       </div>
     </I18nProvider>
   );
@@ -201,7 +184,7 @@ export function AgentPlugins(props: AgentPluginsProps, _optional = {}) {
 }
 
 export function bindAgentPlugins({ kit, hooks, deps }: Pick<AgentPluginsProps, "kit" | "hooks" | "deps">, _optional = {}) {
-  return function BoundAgentPlugins(props: Partial<AgentPluginsProps["hooks"]> & Pick<AgentPluginsProps, "tabId" | "agentPluginInstallPort">, _optional = {}) {
+  return function BoundAgentPlugins(props: Partial<AgentPluginsProps["hooks"]> & Pick<AgentPluginsProps, "tabId" | "agentPluginInstallPort" | "agentPluginsPort" | "useAgentPluginUninstallHook">, _optional = {}) {
     return <AgentPlugins {...props} kit={kit} hooks={{ ...hooks, ...props }} deps={deps} />;
   };
 }

@@ -5,6 +5,10 @@ import { CONSENT_PLACEMENTS } from '../contracts/placements.js';
  * Kept free of Node and engine imports: the admin bundle imports this file directly. */
 export const SITE_CONSENT_NAMESPACE = 'core.consent';
 
+/** The prompt the initial privacy page carries until the owner supplies a contact address. It lives here
+ * because both the page template and the readiness check read it. */
+export const PRIVACY_CONTACT_PLACEHOLDER = 'ADD YOUR CONTACT EMAIL';
+
 /** Where the first-visit banner sits; the engine owns the matching CSS. */
 export const SITE_CONSENT_PLACEMENTS = CONSENT_PLACEMENTS;
 export type SiteConsentPlacement = typeof SITE_CONSENT_PLACEMENTS[number];

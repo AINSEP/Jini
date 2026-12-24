@@ -10,10 +10,18 @@ import { type Translate } from "@jini-ai/core/text";
  * to its own two-branch equivalent (see `PagePreview`'s own doc for that precedent), one branch later
  * here since Posts keep the GET/POST split Pages collapsed into one.
  */
+/** Unsaved fields the preview route renders over the saved row, besides the body. */
+export interface PendingPostPreviewFields {
+  author?: string | null;
+  showAuthor?: boolean;
+  featuredMediaId?: string | null;
+}
+
 export function PostPreviewFrame({
   canShowLiveSite,
   canShowTemplatePreview,
   bodyJson,
+  pendingFields,
   slug,
   templatePreviewUrl,
   previewFormRef,
@@ -28,6 +36,8 @@ export function PostPreviewFrame({
   /** See `PostPreview`'s own `bodyJson` prop doc — only ever `JSON.stringify`'d into the hidden
    *  form field below. */
   bodyJson: unknown;
+  /** Unsaved byline and featured image, posted with `bodyJson`. */
+  pendingFields?: PendingPostPreviewFields | undefined;
   slug: string;
   /** Pre-built by `usePostEditor` — see `PostPreview`'s own doc, branch 2. */
   templatePreviewUrl: string;
@@ -70,6 +80,9 @@ export function PostPreviewFrame({
           a pending template choice AND pending content are both honored by one submit. */}
       <form key={`form-${fresh.templateUrl}`} ref={previewFormRef} method="post" target={previewFormTarget} action={fresh.templateUrl} hidden>
         <input type="hidden" name="bodyJson" value={JSON.stringify(bodyJson)} />
+        {Object.entries(pendingFields ?? {}).map(([name, value]) => (
+          <input key={name} type="hidden" name={name} value={String(value ?? "")} />
+        ))}
       </form>
       <iframe
         ref={iframeRef}

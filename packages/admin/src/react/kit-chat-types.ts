@@ -41,10 +41,21 @@ export interface ChatMessage {
   resumable?: boolean; lastRunEventId?: string; startedAt?: number; endedAt?: number; folders?: string[]; attachments?: ChatAttachment[];
 }
 export interface RunHandlers {
+  onTurnState?: (status: import('@jini-ai/core/contracts/site/chat-core').ChatTurnStatus) => void;
+  onConversation?: (conversationId: string) => void;
+  onTerminal?: (event: {
+    readonly status: Extract<ChatRunStatus, 'succeeded' | 'failed' | 'canceled'>;
+    readonly events: AgentEvent[];
+    readonly endedAt?: number | undefined;
+    readonly runId?: string;
+    readonly error?: Error;
+  }) => void;
+  onDuplicate?: (settlement: { readonly outcome: 'duplicate'; readonly attemptId?: string }) => void;
   onCheckpoint?: (message: ChatMessage) => void; onEvent: (ev: AgentEvent) => void;
   onToolInputDelta?: (id: string, name: string, delta: string) => void; onError: (err: Error) => void; onDone: (finalEvents: AgentEvent[]) => void;
 }
 export interface StartRunInput {
+  userMessageId?: string; attemptId?: string; continueAfterAssistantId?: string;
   assistantMessageId?: string; history: ChatMessage[]; agentId?: string; conversationId?: string | null; folders?: string[];
   attachments?: ChatAttachment[]; context?: Record<string, unknown>; signal: AbortSignal; cancelSignal?: AbortSignal;
 }
@@ -54,6 +65,7 @@ export interface FeedbackChange { messageId: string; runId?: string; rating: 'po
 export interface ChatTransport {
   startRun(input: StartRunInput, handlers: RunHandlers): Promise<{ runId: string }>;
   reattachRun(runId: string, handlers: RunHandlers, options?: ReattachRunOptions): Promise<void>;
+  requiresTerminalConfirmation?: (runId: string) => boolean;
   fetchRunStatus(runId: string): Promise<ChatRunStatus | null>;
   stopRun(runId: string): Promise<void>;
   reportFeedback?(change: FeedbackChange): Promise<void>;
@@ -81,6 +93,7 @@ export interface ChatPaneAgentOption {
 export interface ChatPaneAgent {
   discoveryPending?: boolean; id: string; name: string; available?: boolean; version?: string | null; authStatus?: 'ok' | 'missing' | 'unknown';
   models?: readonly ChatPaneAgentOption[];
+  retiredReason?: string; requireExplicitModelChoice?: boolean;
   modelCatalog?: {
     source: ModelSource;
     freshness: 'fresh' | 'stale' | 'offline-fallback'; fetchedAt: string; expiresAt: string;
@@ -105,6 +118,8 @@ export interface ChatPaneComposerHandle {
   /** `insertText` for dictation the person started; keeps the draft's origin. */
   insertDictation?: (text: string) => void;
   addFolders: (input: { folders: readonly string[] }, options?: {}) => void;
+  /** Stops the current run using the same behavior as the composer's Stop button. */
+  stopRun: () => void;
 }
 /** The composer's native working-directory access; a falsy value keeps the chat pane's text-input fallback. */
 export interface ChatPaneWorkingDirectoryAccess {
@@ -161,21 +176,30 @@ export interface AssistantChatsPort {
 }
 export interface UseAssistantChats {
   conversations: AssistantConversation[]; activeId: string | null; paneKey: string; initialMessages: ChatMessage[];
+  queueMemory?: import('./kit-chat-component-types.js').KitChatQueueMemory;
   select: (required: { id: string }, optional?: Record<string, never>) => void;
   create: (required: Record<string, never>, optional?: Record<string, never>) => Promise<void>;
   remove: (required: { id: string }, optional?: Record<string, never>) => Promise<void>;
   rename: (required: { id: string; title: string }, optional?: Record<string, never>) => Promise<void>;
   onMessagesChange: (required: { messages: ChatMessage[] }, optional?: Record<string, never>) => void;
   ensureConversationId: (required: Record<string, never>, optional?: Record<string, never>) => Promise<string | null>;
-  persistUserTurn: (required: { conversationId: string; message: ChatMessage }, optional?: Record<string, never>) => Promise<void>;
+  onForkFromMessage?: ((input: { sessionId: string; messageId: string }) => void) | undefined;
+  forkError?: { message: string; code: string } | undefined;
+  /** Legacy hosts may complete the save without an outcome. */
+  persistUserTurn: (required: { conversationId: string; message: ChatMessage }, optional?: Record<string, never>) => Promise<MessageSaveResult | void>;
 }
 export interface AssistantChatsClientPorts {
+  readonly summarizeFork?: (input: { excerpts: readonly { role: ChatRole; text: string }[]; signal: AbortSignal }) => Promise<string>;
   readonly statusOf: (required: { error: unknown }, optional: Record<string, never>) => number | undefined;
   readonly sleep: (required: { delayMs: number }, optional: Record<string, never>) => Promise<void>;
   readonly reportPermanent: (required: { conversationId: string; messageId: string; error: unknown }, optional: Record<string, never>) => void;
   readonly requestRunPrefixes: readonly string[];
 }
 export type SaveOutcome = 'saved' | 'exhausted' | 'permanent' | 'missing';
+/** The saved-message outcome supplied by the chat client's durable write. */
+export type MessageSaveResult =
+  | { outcome: 'saved' }
+  | { outcome: Exclude<SaveOutcome, 'saved'>; reason: string; code: string };
 export type AttemptResult = { done: true; outcome: SaveOutcome } | { done: false };
 export interface SaveFailureInput { error: unknown; conversationId: string; message: ChatMessage; attempt: number; isDisposed: () => boolean }
 export interface AssistantChatsClient {
@@ -186,7 +210,11 @@ export interface AssistantChatsClient {
     : { idsToRelease: string[]; shouldRefresh: boolean };
   resolveRememberedConversation(required: { remembered: string | null; conversations: readonly AssistantConversation[]; listFailed: boolean }, optional?: Record<string, never>)
     : 'restore' | 'forget' | 'keep';
-  useAssistantChats(required: { port: AssistantChatsPort }, optional?: { lastConversation?: LastConversationStore }): UseAssistantChats;
+  useAssistantChats(required: { port: AssistantChatsPort }, optional?: {
+    lastConversation?: LastConversationStore;
+    pickConversation?: (required: { conversations: readonly AssistantConversation[] }) => string | null;
+    onMessageSave?: (report: { conversationId: string; messageId: string; result: MessageSaveResult }) => void;
+  }): UseAssistantChats;
 }
 /* agent inventory snapshot (session-scoped cache of the last agent list) */
 export interface AgentInventoryEntry { readonly id: string; readonly name: string }

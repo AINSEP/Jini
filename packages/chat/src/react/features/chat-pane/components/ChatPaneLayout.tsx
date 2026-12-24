@@ -101,6 +101,7 @@ function bindFork({ onForkFromMessage, sessionId }: { onForkFromMessage: ChatPan
 const CONTINUE_PROMPT = 'Continue';
 
 interface ChatPaneTranscriptProps {
+  disabled: boolean;
   pane: UseChatPaneResult;
   sendingLabel: ChatPaneProps['sendingLabel'];
   renderMessageActions: ChatPaneProps['renderMessageActions'];
@@ -122,6 +123,7 @@ interface ChatPaneTranscriptProps {
 }
 
 function ChatPaneTranscript({
+  disabled,
   pane,
   sendingLabel, renderMessageActions, onForkFromMessage, onRetryToolCall, approvalCardsByMessageId, messageNotices,
   onContinueRun,
@@ -136,7 +138,8 @@ function ChatPaneTranscript({
   showThinking,
   t,
 }: ChatPaneTranscriptProps): ReactNode {
-  if (pane.conversation.messages.length === 0 && emptyState) {
+  const actions = disabled ? renderMessageActions : recoveryActions({ pane, renderMessageActions, t });
+  if (pane.conversation.messages.length === 0 && pendingPrompts.length === 0 && emptyState) {
     return (
       <div className="jini-message-list jini-message-list--empty">
         {emptyState}
@@ -147,7 +150,7 @@ function ChatPaneTranscript({
   return (
     <MessageList
       messages={pane.conversation.messages}
-      {...definedProps({ source: { sendingLabel, onRetryToolCall, renderMessageActions, approvalCardsByMessageId, messageNotices, onFork: bindFork({ onForkFromMessage, sessionId: pane.conversation.conversationId }) } })}
+      {...definedProps({ source: { sendingLabel, onRetryToolCall, renderMessageActions: actions, approvalCardsByMessageId, messageNotices, onFork: bindFork({ onForkFromMessage, sessionId: pane.conversation.conversationId }) } })}
       isStreaming={pane.conversation.isStreaming}
       scrollIntent={pane.conversation.scrollIntent}
       onScrolled={pane.conversation.acknowledgeScroll}
@@ -198,7 +201,7 @@ export function ChatPaneLayout({ p, pane, surface, runtimeView, base, unavailabl
       {p.header ?? defaultHeader(p.title, pane.reset, t)}
       {p.agentPluginsMode !== 'off' && <AgentPluginUsage conversationId={pane.conversation.conversationId} messages={pane.conversation.messages} />}
       <div className="jini-chat-pane__body">
-        <ChatPaneTranscript pane={pane} sendingLabel={p.sendingLabel} approvalCardsByMessageId={p.approvalCardsByMessageId} messageNotices={p.messageNotices} onContinueRun={onContinueRun}
+        <ChatPaneTranscript disabled={p.disabled} pane={pane} sendingLabel={p.sendingLabel} approvalCardsByMessageId={p.approvalCardsByMessageId} messageNotices={p.messageNotices} onContinueRun={onContinueRun}
           emptyState={p.emptyState} embed={surface.embed}
           suggestions={p.suggestions} onSelectSuggestion={selectSuggestion} pendingPrompts={pendingPrompts}
           projectFileNameSet={projectFileNameSet} toolCallDisplay={p.toolCallDisplay}
@@ -233,6 +236,10 @@ function ChatPaneControls({ p, pane, surface, runtimeView, base, unavailable, fi
   );
 }
 
+function statusRetryAction(pane: Pick<UseChatPaneResult, 'queuedBatchPaused' | 'continueQueue' | 'retrySend'>) {
+  return pane.queuedBatchPaused ? pane.continueQueue : () => void pane.retrySend();
+}
+
 function ChatPaneControlNotices({ p, pane, surface, base, runtimeView, unavailable, fileDrop, inventory, t }: Pick<ChatPaneLayoutProps,
   'p' | 'pane' | 'surface' | 'base' | 'runtimeView' | 'unavailable' | 'fileDrop' | 'inventory' | 't'>, _options = {}) {
   return (
@@ -246,6 +253,9 @@ function ChatPaneControlNotices({ p, pane, surface, base, runtimeView, unavailab
       {pane.queuedMessageError && <div className="jini-chat-pane__error" role="alert">
         {t('Queued message could not be sent. Try Send now again.')} {pane.queuedMessageError.message}
       </div>}
+      {pane.conversation.retryError && <div className="jini-chat-pane__error" role="alert">
+        {t('Retry turn')}. {pane.conversation.retryError.message}
+      </div>}
       <ChatPaneStatusMessages
         chooseAgent={surface.embed ? undefined : { base }}
         unavailable={unavailable}
@@ -256,7 +266,7 @@ function ChatPaneControlNotices({ p, pane, surface, base, runtimeView, unavailab
         apiModeAvailable={p.apiModeAvailable}
         onExecutionModeChange={p.onExecutionModeChange}
         sendError={pane.conversation.sendError}
-        onRetrySend={() => void pane.retrySend()}
+        onRetrySend={statusRetryAction(pane)}
         attachmentError={pane.attachmentError}
         dropReadError={fileDrop.dropReadError}
         workingDirectoryError={pane.workingDirectoryError}
@@ -268,4 +278,18 @@ function ChatPaneControlNotices({ p, pane, surface, base, runtimeView, unavailab
       />
     </>
   );
+}
+
+// Keep the host's action slot and put both choices beside the turn whose error is shown.
+function recoveryActions({ pane, renderMessageActions, t }: Pick<ChatPaneTranscriptProps, 'pane' | 'renderMessageActions' | 't'>): ChatPaneProps['renderMessageActions'] {
+  const { retryTurn, continueQueue } = pane;
+  if (!retryTurn && !continueQueue) return renderMessageActions;
+  const latest = pane.conversation.messages.findLast(message => message.role === 'assistant' && message.runStatus);
+  return message => <>
+    {renderMessageActions?.(message)}
+    {message.id === latest?.id && <>
+      {retryTurn && <button type="button" className="jini-chat-recovery-action" onClick={retryTurn}>{t('Retry turn')}</button>}
+      {continueQueue && <button type="button" className="jini-chat-recovery-action" onClick={continueQueue}>{t('Continue queue')}</button>}
+    </>}
+  </>;
 }

@@ -270,7 +270,7 @@ describe('capability tools: field decoding and executable contribution ports', (
     const executableRegistry = createToolRegistry({});
     const checks: unknown[] = [];
     const authorize: LegacyToolAuthorizeFn = async (req) => { checks.push(req); return { allowed: true, reason: 'ok' }; };
-    await tools.registerEnabled({
+    const attached = await tools.registerEnabled({
       registry,
       deps: { ...deps({ pluginActivationRepo: repo, authorize }), discoverPlugins: async () => [discovered(manifest())], pluginContributions: contributions, executablePluginToolRegistry: executableRegistry },
       applyApprovalPolicy,
@@ -290,6 +290,8 @@ describe('capability tools: field decoding and executable contribution ports', (
     expect(seen).toEqual([{ access: 'admin', principalId: 'p7', workspaceId: WORKSPACE }]);
     await repo.save({ pluginId: 'exec-plug', workspaceId: WORKSPACE, version: '0.1.0', enabled: false, updatedAt: '2026-11-09T00:00:01.000Z' } as never);
     expect(await registration.policy.authorize(call)).toBe('deny');
+    attached?.dispose({});
+    expect(executableRegistry.has({ toolId: 'p_exec_plug__echo' })).toBe(false);
   });
 
   it('falls back to the capability registry when it can list, and attaches nothing to a register-only port', async () => {

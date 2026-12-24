@@ -66,7 +66,7 @@ function SendHarness({ prompt = "Search, Audit", onSubmit, onSeed, phase = "read
   const [text, setText] = useState("");
   const discovery = useComposerDiscoveryDraft(catalog);
   const composerHandle = useRef<ChatPaneComposerHandle | null>(null);
-  composerHandle.current = phase === "no-handle" ? null : { insertText: (value) => { setText(value); onSeed?.(value); }, addFolders: () => {} };
+  composerHandle.current = phase === "no-handle" ? null : { insertText: (value) => { setText(value); onSeed?.(value); }, addFolders: () => {}, stopRun: () => {} };
   const send = useSkillOnlySend({ prompt, composerHandle, discovery });
   return <>
     <output aria-label="Can send skills">{send.canSendSkills ? "ready" : "not ready"}</output>

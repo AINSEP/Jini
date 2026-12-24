@@ -75,7 +75,7 @@ export type MediaMetadataPatch = {
  * `baselineRef` for the caller-side guarantee. */
 export function diffMediaMetadata(required: {
   item: AdminMedia;
-  draft: Required<Omit<MediaMetadataPatch, "description">>;
+  draft: Required<Omit<MediaMetadataPatch, "description" | "captions" | "expectedVersion">>;
 }): MediaMetadataPatch {
   const { item, draft } = required;
   const patch: Record<string, unknown> = {};
@@ -88,7 +88,7 @@ export function diffMediaMetadata(required: {
 // `description` is deliberately not diffed here: whether blank means "clear" or "nothing to do" depends on whether the host's asset was ever described, so the host adds it to the patch itself.
 /** Every editable field {@link diffMediaMetadata} compares, in patch order. A list rather than one
  *  `if` per field so adding a field is one entry, not one more branch in that function. */
-const MEDIA_METADATA_PATCH_FIELDS: readonly (keyof Omit<MediaMetadataPatch, "description">)[] = [
+const MEDIA_METADATA_PATCH_FIELDS: readonly (keyof Omit<MediaMetadataPatch, "description" | "captions" | "expectedVersion">)[] = [
   "title",
   "slug",
   "alt",

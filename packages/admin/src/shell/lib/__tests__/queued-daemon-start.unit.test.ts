@@ -25,7 +25,7 @@ function scripted(responses: Response[]) {
 test("a busy refusal waits and retries the identical body until the run is accepted", async () => {
   const controller = new AbortController();
   const body = { messageId: "m-1", text: "hi" };
-  const f = scripted([json(409, { code: "CHAT_RUN_BUSY" }), json(409, { code: "CHAT_RUN_BUSY" }), json(201, { id: "run-1" })]);
+  const f = scripted([json(409, { code: "CHAT_RUN_BUSY" }), json(409, { error: { code: "CHAT_RUN_BUSY", message: "The previous run is still active." } }), json(201, { id: "run-1" })]);
   const response = await startQueuedDaemonRun({ body, signal: controller.signal, ports: f.ports });
   expect(response.status).toBe(201);
   expect(f.bodies).toEqual([body, body, body]);

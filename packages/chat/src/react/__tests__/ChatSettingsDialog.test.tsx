@@ -9,6 +9,8 @@ import { HISTORY_COMPACTION_INFO } from '../../core/history-compaction.js';
 
 describe('advanced chat settings', () => {
   it.each([
+    ['.jini-chat-settings-header .jini-dialog-title', 'font-weight: var(--jini-font-weight-bold, 700);'],
+    ['.jini-chat-settings-legend', 'font-weight: var(--jini-font-weight-semibold, 600);'],
     ['.jini-chat-settings-dialog', 'border-radius: var(--jini-chat-radius-lg, 12px);'],
     ['.jini-chat-settings-dialog .jini-chat-settings-close', 'border-radius: var(--jini-chat-radius, 8px);'],
     ['.jini-chat-settings-row--master', 'border-radius: var(--jini-chat-radius-lg, 12px) var(--jini-chat-radius-lg, 12px) 0 0;'],
@@ -314,4 +316,20 @@ describe('host extras in the Display tab', () => {
     await user.click(screen.getByRole('tab', { name: 'Agent permissions' }));
     expect(screen.queryByRole('switch', { name: 'Always on' })).toBeNull();
   });
+});
+
+it('offers memory only through the host port and reports its save state', async () => {
+  const onChange = vi.fn();
+  const props = { open: true, onClose: vi.fn(), displaySections: [],
+    permissions: { enabled: false, canEdit: true, capabilities: [], onChange: vi.fn() } };
+  const user = userEvent.setup();
+  const view = render(<ChatSettingsDialog {...props} />);
+  expect(screen.queryByRole('tab', { name: 'Agent behavior' })).toBeNull();
+  view.rerender(<ChatSettingsDialog {...props} memory={{ on: false, onChange }} />);
+  await user.click(screen.getByRole('tab', { name: 'Agent behavior' }));
+  await user.click(screen.getByRole('switch', { name: 'Use memory' }));
+  expect(onChange).toHaveBeenCalledWith({ on: true });
+  view.rerender(<ChatSettingsDialog {...props} memory={{ on: true, busy: true, error: 'Save failed', onChange }} />);
+  expect(screen.getByRole('switch', { name: 'Use memory' })).toBeDisabled();
+  expect(screen.getByRole('alert')).toHaveTextContent('Save failed');
 });

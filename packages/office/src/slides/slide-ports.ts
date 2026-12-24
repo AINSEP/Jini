@@ -1,9 +1,18 @@
 import type { SlideText } from './text-layer.js';
+import type { CommandCaller } from './tool-contract.js';
 import type { ChartData, ChartSource, DeckExportFormat, SlideContent, SlideDeck } from '../slides.js';
 import type { CapturePageScreenshot, PageScreenshotCapture } from '@jini-ai/core/contracts/site/agentic-dom';
+export type SlideReferenceKind = 'image' | 'chart';
 export type SlideAssets = {
-  chart(source: ChartSource): Promise<ChartData>;
+  chart(source: ChartSource, caller?: CommandCaller): Promise<ChartData>;
   image(reference: string, variant?: 'thumbnail'): Promise<Uint8Array>;
+  /**
+   * Throw to stop a caller other than the person from putting this Library reference into a deck,
+   * for example a file that was not shared with the chat. It must be synchronous.
+   * Without it, such a caller can put any Library image or spreadsheet the host can read into a slide,
+   * and so read it through the preview or an export.
+   */
+  authorize?(reference: string, kind: SlideReferenceKind, caller: CommandCaller): void;
 };
 export type SlideDocuments = (deck: SlideDeck, index: number, draft?: SlideContent) => Promise<string>;
 export type SlideCapture = {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
+import { useT } from '../../../i18n/index.js';
 import { isActionPending, withPendingAction, withoutPendingAction } from '../../../../utils/pending-actions.js';
 import { DRAFT_TEST_SCOPE } from '../../constants.js';
 import type { SourceConfigDependencies, SourceConfigPort } from '../../ports.js';
@@ -15,6 +16,7 @@ import type {
   SourceUpdateInput,
   SourceUpdateResult,
 } from '../../types.js';
+import { useSourceFailureCopy, type SourceFailure } from './source-failure-copy.hooks.js';
 
 export interface SourceConfigListCapabilities {
   canTest: boolean;
@@ -64,12 +66,21 @@ export interface SourceConfigListController<TSource extends SourceConfigItem> {
 
 const LOAD_FAILED_MESSAGE = 'Failed to load sources.';
 const REMOVE_FAILED_MESSAGE = 'Failed to remove the source.';
+/** The item card's own save failure sentence, so both read the same. */
+const UPDATE_FAILED_MESSAGE = 'Could not save changes.';
 
 type SetSources<TSource> = Dispatch<SetStateAction<TSource[]>>;
 type SetPendingKeys = Dispatch<SetStateAction<ReadonlySet<string>>>;
+type FailureCopy = (failure: SourceFailure) => string;
+
+/** The view translates `error` by exact key, which a trailing error id would defeat. */
+function translateLead({ error, t }: { error: string; t: (key: string) => string }, _optional = {}): string {
+  const lead = [LOAD_FAILED_MESSAGE, REMOVE_FAILED_MESSAGE].find((message) => error.startsWith(`${message} (`));
+  return lead === undefined ? error : `${t(lead)}${error.slice(lead.length)}`;
+}
 
 /** Loads the source list from the port; `reload` re-fetches. */
-function useSourceListLoader<TSource extends SourceConfigItem>(port: SourceConfigPort<TSource>) {
+function useSourceListLoader<TSource extends SourceConfigItem>(port: SourceConfigPort<TSource>, failureCopy: FailureCopy) {
   const [sources, setSources] = useState<TSource[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -80,12 +91,12 @@ function useSourceListLoader<TSource extends SourceConfigItem>(port: SourceConfi
       const fetched = await port.fetchSources();
       setSources(fetched);
       setError(null);
-    } catch {
-      setError(LOAD_FAILED_MESSAGE);
+    } catch (error) {
+      setError(failureCopy({ error, fallback: LOAD_FAILED_MESSAGE, step: 'Load sources', operation: 'sources.list' }));
     } finally {
       setLoading(false);
     }
-  }, [port]);
+  }, [port, failureCopy]);
 
   useEffect(() => {
     void reload();
@@ -167,8 +178,9 @@ function useSourceMetadataMutations<TSource extends SourceConfigItem>({
 }
 
 /** Runs one port update and reports whether it was stored; a throw is reported, not rethrown. */
-async function applySourceUpdate<TSource extends SourceConfigItem>({ port, setSources, id, patch }: {
+async function applySourceUpdate<TSource extends SourceConfigItem>({ port, setSources, id, patch, failureCopy, fallback }: {
   port: SourceConfigPort<TSource>; setSources: SetSources<TSource>; id: string; patch: SourceUpdateInput;
+  failureCopy: FailureCopy; fallback: string;
 }): Promise<SourceUpdateResult> {
   try {
     const updated = await port.updateSource!(id, patch);
@@ -177,7 +189,7 @@ async function applySourceUpdate<TSource extends SourceConfigItem>({ port, setSo
     setSources((current) => updateSourceById({ list: current, id, patch: item as Partial<TSource> }));
     return updateError ? { ok: false, message: updateError } : { ok: true };
   } catch (error) {
-    return { ok: false, ...(error instanceof Error ? { message: error.message } : {}) };
+    return { ok: false, message: failureCopy({ error, fallback, step: 'Update source', operation: 'sources.update' }) };
   }
 }
 
@@ -187,7 +199,9 @@ function useSourceMutations<TSource extends SourceConfigItem>({
   setSources,
   setPendingKeys,
   setError,
-}: SourceMutationsDeps<TSource> & { setError: (message: string | null) => void }) {
+  failureCopy,
+  updateFallback,
+}: SourceMutationsDeps<TSource> & { setError: (message: string | null) => void; failureCopy: FailureCopy; updateFallback: string }) {
   const remove = useCallback(
     async (id: string) => {
       await runPending({
@@ -195,14 +209,19 @@ function useSourceMutations<TSource extends SourceConfigItem>({
         key: id,
         kind: 'remove',
         task: async () => {
-        const ok = await port.removeSource(id);
-        if (ok) setSources((current) => removeSourceById({ list: current, id }));
-        // A refused removal leaves the card in place, so say why nothing changed.
-        setError(ok ? null : REMOVE_FAILED_MESSAGE);
-      },
+          try {
+            const ok = await port.removeSource(id);
+            if (ok) setSources((current) => removeSourceById({ list: current, id }));
+            // A refused removal leaves the card in place, so say why nothing changed.
+            setError(ok ? null : REMOVE_FAILED_MESSAGE);
+          } catch (error) {
+            setError(failureCopy({ error, fallback: REMOVE_FAILED_MESSAGE, step: 'Remove source', operation: 'sources.remove' }));
+            throw error;
+          }
+        },
       });
     },
-    [port, setSources, setPendingKeys, setError],
+    [port, setSources, setPendingKeys, setError, failureCopy],
   );
 
   const update = useCallback(
@@ -212,10 +231,10 @@ function useSourceMutations<TSource extends SourceConfigItem>({
         setPendingKeys,
         key: id,
         kind: 'update',
-        task: async () => applySourceUpdate({ port, setSources, id, patch }),
+        task: async () => applySourceUpdate({ port, setSources, id, patch, failureCopy, fallback: updateFallback }),
       });
     },
-    [port, setSources, setPendingKeys],
+    [port, setSources, setPendingKeys, failureCopy, updateFallback],
   );
 
   const metadata = useSourceMetadataMutations({ port, setSources, setPendingKeys });
@@ -235,7 +254,9 @@ export function useSourceConfigList<TSource extends SourceConfigItem>(
   params: UseSourceConfigListParams<TSource>,
 ): SourceConfigListController<TSource> {
   const { port } = params;
-  const { sources, setSources, loading, error, setError, reload } = useSourceListLoader(port);
+  const t = useT();
+  const failureCopy = useSourceFailureCopy();
+  const { sources, setSources, loading, error, setError, reload } = useSourceListLoader(port, failureCopy);
   const [pendingKeys, setPendingKeys] = useState<ReadonlySet<string>>(new Set());
   const { testResults, test } = useSourceTester({ port, setPendingKeys });
   const { remove, update, refresh, setTrust } = useSourceMutations({
@@ -243,6 +264,8 @@ export function useSourceConfigList<TSource extends SourceConfigItem>(
     setSources,
     setPendingKeys,
     setError,
+    failureCopy,
+    updateFallback: t(UPDATE_FAILED_MESSAGE),
   });
 
   const addSourceToList = useCallback((source: TSource) => {
@@ -264,7 +287,7 @@ export function useSourceConfigList<TSource extends SourceConfigItem>(
   return {
     sources,
     loading,
-    error,
+    error: error === null ? null : translateLead({ error, t }),
     pendingKeys,
     testResults,
     capabilities,

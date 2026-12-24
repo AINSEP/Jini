@@ -1,3 +1,4 @@
+import { ledgerActorKind, postEventActor } from "../core/mutation-actor.js";
 import type { PluginEmbedDiagnostic, PagesHtmlDocumentStoreScope, PagesHtmlDocumentStorePort, PageHtmlInverse } from "@jini-ai/core/contracts/site/page-html-store";
 import { nowIso as clockNowIso, type Clock as ClockPort, type UUID } from "@jini-ai/core/primitives";
 import { assertEntityLive, type PostStatus } from "../core/index.js";
@@ -103,6 +104,7 @@ export async function appendPageHtmlRevision({ revisions, scope, seq, recordedAt
   if (!revisions) return;
   const row = await revisions.findById({ workspaceId: scope.workspaceId, id: scope.postId });
   if (!row) return;
+  const kind = ledgerActorKind(postEventActor({ actorId: scope.actorId, actor: scope.actor }));
   await revisions.appendRevision({
     postId: scope.postId,
     workspaceId: scope.workspaceId,
@@ -110,6 +112,7 @@ export async function appendPageHtmlRevision({ revisions, scope, seq, recordedAt
     op: "update",
     stateJson: row,
     actorId: scope.actorId ?? SYSTEM_ACTOR_ID,
+    ...(kind === undefined ? {} : { actorKind: kind }),
     recordedAt,
   });
 }
@@ -141,6 +144,7 @@ export class SqlPagesHtmlDocumentStore implements PagesHtmlDocumentStorePort {
     { scope, deps }: { scope: PagesHtmlDocumentStoreScope; deps: PagesHtmlDocumentStoreDeps },
     _optional = {},
   ) {
+    postEventActor({ actorId: scope.actorId, actor: scope.actor });
     this.scope = scope;
     this.deps = deps;
     this.allowedKinds = deps.allowedKinds ?? new Set(["page"]);
@@ -339,7 +343,10 @@ export class SqlPagesHtmlDocumentStore implements PagesHtmlDocumentStorePort {
    */
   private async emitUpdated(required: { status: string; version: number; occurredAt: string }): Promise<void> {
     if (!this.deps.outbox) return;
+    const actor = postEventActor({ actorId: this.scope.actorId, actor: this.scope.actor });
+    const attribution = actor ? { actorId: actor.id, actor } : {};
     await this.deps.outbox.enqueue({
+      ...attribution,
       id: `${this.scope.postId}-content.saved-${required.version}`, name: "content.saved",
       occurredAt: required.occurredAt, aggregateId: this.scope.postId, workspaceId: this.scope.workspaceId,
       payload: { entryId: this.scope.postId, contentType: "page", actorId: this.scope.actorId, source: "service" },
@@ -348,6 +355,7 @@ export class SqlPagesHtmlDocumentStore implements PagesHtmlDocumentStorePort {
     await this.deps.outbox.enqueue({
       id: `${this.scope.postId}-entry.updated-${required.version}`,
       name: "entry.updated",
+      ...attribution,
       occurredAt: required.occurredAt,
       aggregateId: this.scope.postId,
       workspaceId: this.scope.workspaceId,

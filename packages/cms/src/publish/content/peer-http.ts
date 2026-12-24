@@ -98,7 +98,7 @@ function peerRefusalMessage({ status, bodyText, baseUrl, request }: { status: nu
     step: "Read peer refusal envelope",
     fallback: undefined,
     work: () => {
-      const body: unknown = JSON.parse(bodyText);
+      const body = normalizePeerRefusal(JSON.parse(bodyText));
       const refusal = credentialKindRefusalMessage({ status, body, baseUrl });
       if (refusal) return refusal;
       reason = peerBodyRefusalReason({ status, body }) ?? reason;
@@ -115,6 +115,18 @@ function peerRefusalMessage({ status, bodyText, baseUrl, request }: { status: nu
  *  @complexity O(path length). */
 function peerSafePath({ path }: { path: string }, _options = {}): string {
   return path.replace(/\/blobs\/(?!probe$|[a-f0-9]{64}$)[^/]*$/, "/blobs/(unrecognised)");
+}
+
+/** Project nested errors into the same narrow refusal path used for legacy replies. */
+function normalizePeerRefusal(body: unknown): unknown {
+  const outer = { value: body };
+  if (!isNonArrayRecord(outer)) return body;
+  const nested = { value: outer.value.error };
+  if (!isNonArrayRecord(nested)) return body;
+  const { code, message, details, errorId } = nested.value;
+  const detailRecord = { value: details };
+  const detailId = isNonArrayRecord(detailRecord) ? detailRecord.value.errorId : undefined;
+  return { code, error: message, details, errorId: [outer.value.errorId, errorId, detailId].find(value => typeof value === "string") };
 }
 
 /** UUIDs are the incident envelope contract; do not turn an arbitrary peer field into prose. */

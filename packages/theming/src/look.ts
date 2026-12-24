@@ -1,5 +1,4 @@
 import type { ThemeCssOptions } from './css.js';
-import { themeTokens } from './contract.js';
 import type { ThemeBackdrop, ThemeLayout } from './images.js';
 import { readThemeTokens } from './package.js';
 
@@ -39,9 +38,34 @@ function canvasCss(backdrop: ThemeBackdrop | undefined): string {
  * shell.css reads only --jini-theming-* names, so themes keep writing the plain token names. A token
  * the theme leaves out stays unset here too, and shell.css falls back as if it had read the plain one.
  */
-const shellTokens: readonly string[] = ['--bg', '--surface', '--border-strong', '--highlight', '--highlight-ink', '--nav-bg',
-  '--canvas-image', ...themeTokens.filter(token => token.group === 'Frame').map(token => token.name)];
-const shellTokensCss = `:root {\n${shellTokens.map(name => `  --jini-theming-${name.slice(2)}: var(${name});\n`).join('')}}\n`;
+const shellTokensCss = `:root {
+  --jini-theming-bg: var(--bg);
+  --jini-theming-surface: var(--surface);
+  --jini-theming-border-strong: var(--border-strong);
+  --jini-theming-highlight: var(--highlight);
+  --jini-theming-highlight-ink: var(--highlight-ink);
+  --jini-theming-nav-bg: var(--nav-bg);
+  --jini-theming-nav-pill-ink: var(--nav-pill-ink);
+  --jini-theming-canvas-image: var(--canvas-image);
+  --jini-theming-canvas-from: var(--canvas-from);
+  --jini-theming-canvas-to: var(--canvas-to);
+  --jini-theming-canvas-glow: var(--canvas-glow);
+  --jini-theming-shell-tint: var(--shell-tint);
+  --jini-theming-shell-opacity: var(--shell-opacity);
+  --jini-theming-shell-blur: var(--shell-blur);
+  --jini-theming-shell-saturate: var(--shell-saturate);
+  --jini-theming-shell-brightness: var(--shell-brightness);
+  --jini-theming-shell-gap: var(--shell-gap);
+  --jini-theming-shell-inset-block: var(--shell-inset-block);
+  --jini-theming-shell-inset-inline: var(--shell-inset-inline);
+  --jini-theming-shell-radius: var(--shell-radius);
+  --jini-theming-shell-border: var(--shell-border);
+  --jini-theming-shell-shadow: var(--shell-shadow);
+  --jini-theming-float-tint: var(--float-tint);
+  --jini-theming-float-opacity: var(--float-opacity);
+  --jini-theming-card-sheen: var(--card-sheen);
+}
+`;
 
 /**
  * Turn a theme into root attributes and the rules that `@jini-ai/theming/shell.css` reads.

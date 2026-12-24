@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import * as asyncFs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
@@ -68,7 +69,7 @@ for (const adapter of ["sync", "async"] as const) {
   });
 
   test.each([
-    "", "{", "null", "[]", "{}",
+    "{", "null", "[]", "{}",
     JSON.stringify({ pid: 4242 }),
     JSON.stringify({ pid: 4242, hostname: "foreign" }),
     ...[0, -1, 1.5, "4242", 2 ** 60].map(pid => JSON.stringify({ pid, hostname: "local" })),
@@ -83,6 +84,76 @@ for (const adapter of ["sync", "async"] as const) {
     expect(isAlive).not.toHaveBeenCalled();
     expect(run).not.toHaveBeenCalled();
     expect(fs.readFileSync(lockPath, "utf8")).toBe(raw);
+  });
+
+  test(`${adapter} reclaims an old empty lock file even with an infinite stale budget`, async () => {
+    const lockPath = path.join(temporaryRoot(), "running.json.lock");
+    fs.writeFileSync(lockPath, "");
+    fs.utimesSync(lockPath, new Date(0), new Date(0));
+    const options = { staleMs: Infinity, timeoutMs: 5_000 };
+    const required = { lockPath, run: () => "reclaimed" };
+    const result = adapter === "sync" ? withFileLockSync(required, options) : await withFileLock(required, options);
+    expect(result).toBe("reclaimed");
+    expect(fs.existsSync(lockPath)).toBe(false);
+  });
+
+  test(`${adapter} leaves a fresh empty lock file to its creator`, async () => {
+    const lockPath = path.join(temporaryRoot(), "running.json.lock");
+    fs.writeFileSync(lockPath, "");
+    const run = vi.fn(), options = { staleMs: Infinity, timeoutMs: 0 };
+    if (adapter === "sync") expect(() => withFileLockSync({ lockPath, run }, options)).toThrow(FileLockTimeoutError);
+    else await expect(withFileLock({ lockPath, run }, options)).rejects.toThrow(FileLockTimeoutError);
+    expect(run).not.toHaveBeenCalled();
+    expect(fs.existsSync(lockPath)).toBe(true);
+  });
+
+  test(`${adapter} does not enter when its file was replaced before the owner was written`, async () => {
+    const lockPath = path.join(temporaryRoot(), "running.json.lock");
+    const replacement = `${process.pid}:replacement`, run = vi.fn();
+    const replace = () => { fs.rmSync(lockPath); fs.writeFileSync(lockPath, replacement); };
+    const options = { staleMs: Infinity, timeoutMs: 0 };
+    if (adapter === "sync") {
+      const writeSync = ((fd: number, buffer: Buffer, offset: number, length: number) => {
+        const written = fs.writeSync(fd, buffer, offset, length);
+        replace();
+        return written;
+      }) as typeof fs.writeSync;
+      expect(() => withFileLockSync({ lockPath, run }, { ...options, filesystem: { ...fs, writeSync } })).toThrow(FileLockTimeoutError);
+    } else {
+      const filesystem = { ...asyncFs, open: async (file: Parameters<typeof asyncFs.open>[0], flags: Parameters<typeof asyncFs.open>[1], mode?: Parameters<typeof asyncFs.open>[2]) => {
+        const handle = await asyncFs.open(file, flags, mode);
+        if (flags !== "wx") return handle;
+        return Object.assign(Object.create(handle) as typeof handle, { stat: handle.stat.bind(handle), close: handle.close.bind(handle),
+          writeFile: async (data: string) => { await handle.writeFile(data, "utf8"); replace(); } });
+      } };
+      await expect(withFileLock({ lockPath, run }, { ...options, filesystem })).rejects.toThrow(FileLockTimeoutError);
+    }
+    expect(run).not.toHaveBeenCalled();
+    expect(fs.readFileSync(lockPath, "utf8")).toBe(replacement);
+  });
+
+  test(`${adapter} does not wait on its own lock when the read-back is briefly refused`, async () => {
+    const lockPath = path.join(temporaryRoot(), "running.json.lock");
+    // Windows refuses a briefly held file with EPERM, which counts as contention only there.
+    const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+    const denied = Object.assign(new Error("briefly refused"), { code: "EPERM" });
+    let refusals = 1;
+    const refuse = (flags: unknown) => { if (flags === "r" && refusals-- > 0) throw denied; };
+    const run = vi.fn(() => "entered");
+    // A port of our own: the real one reads the boot id by platform.
+    const options = { staleMs: Infinity, timeoutMs: 1_000, pollMs: 1, process: { pid: 4243, isAlive: () => true } };
+    Object.defineProperty(process, "platform", { ...platform, value: "win32" });
+    try {
+      if (adapter === "sync") {
+        const openSync = ((file: fs.PathLike, flags: fs.OpenMode, mode?: fs.Mode) => { refuse(flags); return fs.openSync(file, flags, mode); }) as typeof fs.openSync;
+        expect(withFileLockSync({ lockPath, run }, { ...options, filesystem: { ...fs, openSync } })).toBe("entered");
+      } else {
+        const open = (async (file: fs.PathLike, flags?: string | number, mode?: fs.Mode) => { refuse(flags); return asyncFs.open(file, flags, mode); }) as typeof asyncFs.open;
+        expect(await withFileLock({ lockPath, run }, { ...options, filesystem: { ...asyncFs, open } })).toBe("entered");
+      }
+    } finally { Object.defineProperty(process, "platform", platform); }
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(fs.existsSync(lockPath)).toBe(false);
   });
 
   test(`${adapter} preserves an incomplete holder when the native PID probe is denied`, async () => {

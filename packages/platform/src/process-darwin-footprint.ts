@@ -15,19 +15,21 @@ export const DARWIN_FOOTPRINT_SCRIPT = `function run(argv) {
   }).join('\\n');
 }`;
 
-/** One little-endian uint64 in base64; anything else, or an unsafe integer, stays unknown. O(1). */
+/** One little-endian uint64 in base64. It needs no unit parsing, unlike the `top` output read before:
+ * top uses binary K/M/G and may append a change marker. Invalid/unsafe values stay unknown. O(1). */
 function footprintBytes({ text }: { text: string }, _options = {}): number | null {
   if (!/^[A-Za-z0-9+/]{11}=$/.test(text)) return null;
   const bytes = Number(Buffer.from(text, "base64").readBigUInt64LE(0));
   return Number.isSafeInteger(bytes) ? bytes : null;
 }
 
-/** Decode the script's `pid value` lines for the requested PIDs. O(text length + p) space/time. */
+/** Decode the script's `pid value` lines.
+ * Only the requested PID table is trusted; duplicate rows invalidate that PID. O(text length + p) space/time. */
 export function darwinFootprintReadings({ text, pids }: { text: string; pids: readonly number[] }, _options = {}): ProcessPrivateMemory['readings'] {
   const readings = new Map<number, number | null>();
   for (const line of text.split(/\r?\n/)) {
     const row = /^(\d+) (\S+)$/.exec(line.trim());
-    if (row) readings.set(Number(row[1]), footprintBytes({ text: row[2]! }));
+    if (row) readings.set(Number(row[1]), readings.has(Number(row[1])) ? null : footprintBytes({ text: row[2]! }));
   }
   return pids.map((pid) => ({ pid, bytes: readings.get(pid) ?? null }));
 }

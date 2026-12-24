@@ -99,6 +99,7 @@ export interface ToolExecutionResult {
   readonly receiptId?: string;
   readonly truncated?: boolean;
   readonly error?: string;
+  readonly recordIds?: readonly string[];
   readonly errorCode?: string;
   readonly errorId?: string;
   /** Set only when `status === 'failed'` — see {@link ToolExecutionErrorKind}. */
@@ -176,6 +177,7 @@ export interface AdmittedCall {
   readonly quote?: ToolRegistration['quote'];
   readonly spend?: ToolSpendAuthorization;
   readonly summarizeApproval?: ToolApprovalFormatter | undefined;
+  readonly describeApproval?: ToolRegistration['describeApproval'];
   readonly normalizationNotes: readonly string[];
   readonly invocationRegistry: ToolRegistry;
 }

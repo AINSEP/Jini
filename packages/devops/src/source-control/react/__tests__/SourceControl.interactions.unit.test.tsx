@@ -309,3 +309,28 @@ it("loads the current host catalog and saved connections through their separate 
   expect(listCredentials).toHaveBeenCalledExactlyOnceWith();
   expect(listProviders).toHaveBeenCalledExactlyOnceWith();
 });
+
+it("offers reuse only for a provider with a matching saved credential and a host action", () => {
+  const { inputs, port } = fixture();
+  const reuse = vi.fn(async () => {});
+  const action = "Use the saved publish token";
+  const renderTab = ({ available, canReuse, busy = false }: { available: boolean; canReuse: boolean; busy?: boolean }) =>
+    <ProvidersTab {...tabProps} navigate={vi.fn()} useSourceControlCredentialsHook={() => {
+      const controller = useSourceControlCredentials(inputs);
+      return { ...controller, ...(canReuse ? { reuse } : {}),
+        rows: controller.rows?.map(row => row.providerId === "forge" && available ? {
+          ...row, reusable: { savedAt: saved.updatedAt }, saving: busy, error: busy ? "Could not reuse credential" : null,
+        } : row) };
+    }} />;
+  const view = render(renderTab({ available: true, canReuse: false }));
+  expect(screen.queryByRole("button", { name: action })).toBeNull();
+  view.rerender(renderTab({ available: false, canReuse: true }));
+  expect(screen.queryByRole("button", { name: action })).toBeNull();
+  view.rerender(renderTab({ available: true, canReuse: true }));
+  fireEvent.click(screen.getByRole("button", { name: action }));
+  expect(reuse).toHaveBeenCalledExactlyOnceWith("forge");
+  expect(port.createCredential).not.toHaveBeenCalled();
+  view.rerender(renderTab({ available: true, canReuse: true, busy: true }));
+  expect((screen.getByRole("button", { name: action }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByRole("alert").textContent).toBe("Could not reuse credential");
+});

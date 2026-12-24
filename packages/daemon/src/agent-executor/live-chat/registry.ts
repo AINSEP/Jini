@@ -141,6 +141,20 @@ function emitStatus({ scope, runId, status }: { scope: ExecutorScope; runId: str
   return scope.lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'live_chat_status', ...status } } });
 }
 
+async function publishBoundStatus({ scope, runId, status, session }: {
+  scope: ExecutorScope; runId: string; status: Omit<LiveStatus, 'type'>; session: LiveSession;
+}) {
+  try {
+    await emitStatus({ scope, runId, status });
+  } catch (error) {
+    // The caller never receives this bound turn if its status cannot be published.
+    await session.stop().catch((cause: unknown) => {
+      scope.logger.warn({ message: `Could not stop the unpublished live session: ${describeErrorForLog({ err: cause })}` });
+    });
+    throw error;
+  }
+}
+
 /**
  * Join the chat's turn queue. `ready` (absent for the first turn) settles once every earlier turn has
  * bound or given up; `release` lets the next one through. Held across the wait and the bind, so two
@@ -277,7 +291,7 @@ async function startLive(state: RegistryState, { scope, staged, spawn, chat, ada
   else {
     await scratch.settle();
     await state.relay?.hold({ address: launch.name, chat, state: 'awake', aliases: [legacyPeerName(launch)] }).catch(() => state.logger.warn({ message: 'The chat’s peer address could not be marked awake.' }));
-    await emitStatus({ scope, runId: input.runId, status: awakeStatus({ status, launch, input, transport }) });
+    await publishBoundStatus({ scope, runId: input.runId, session: entry, status: awakeStatus({ status, launch, input, transport }) });
   }
   return bound;
 }
@@ -304,7 +318,7 @@ async function launchLive(state: RegistryState, { scope, staged, spawn, chat, ad
     if (state.locked) return void await previous?.stop();
     const reused = previous && await tryReuse({ previous, ...sessionBinding({ scope, input, launch, staged }) });
     if (reused) {
-      await emitStatus({ scope, runId: input.runId, status: awakeStatus({ status, launch, input, transport: capability.transport }) });
+      await publishBoundStatus({ scope, runId: input.runId, session: previous, status: awakeStatus({ status, launch, input, transport: capability.transport }) });
       return reused;
     }
     return await startLive(state, { scope, staged, spawn, chat, adapter, launch, status, transport: capability.transport });

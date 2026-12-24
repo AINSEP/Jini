@@ -9,7 +9,7 @@
  * stays in its mapper, while routes and clients share this declaration.
  */
 
-import type { PluginPackageFile, PluginValidationError } from './host-node.js';
+import type { PluginPackageFile, PluginPublisherChange, PluginValidationError } from './host-node.js';
 import type { PluginConflict } from './plugins-host.js';
 
 /** Where a plugin was discovered: shipped with the host, or installed on this site. */
@@ -57,6 +57,7 @@ export interface AdminPluginListEnvelope {
 
 /** `PATCH …/plugins/:pluginId`: the updated row and the change set that recorded the write. */
 export interface AdminPluginSetEnabledEnvelope {
+  readonly publisherChange?: PluginPublisherChange;
   plugin: AdminPluginDto;
   changeSetId: string;
 }

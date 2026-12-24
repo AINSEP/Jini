@@ -194,16 +194,10 @@ async function seedBundledAgentPlugins({ ports, required }: {
   }
 
   const records = await openSeedRecords({ ports: { ...ports, layout }, workspaceId }, { sourceVersion: optional.sourceVersion });
-  const outcomes: SeededAgentPluginOutcome[] = [];
   const encodings = new Map<string, PackAgentPluginDirectoryOptional['digestEncoding']>();
-  for (const dirName of pluginDirNames) {
-    const heldReason = optional.heldPluginIds?.get(dirName);
-    if (heldReason !== undefined) { outcomes.push({ pluginId: dirName, status: "failed", reason: heldReason }); continue; }
-    outcomes.push(await seedOne({
-      ports,
-      args: { layout, workspaceId, sourceDir: path.join(sourceRoot, dirName), dirName },
-    }, { records, optional, encodings }));
-  }
+  const outcomes = pluginDirNames.length === 0 ? [] : await seedDirectories({
+    ports, required, pluginDirNames, records, encodings, optional,
+  });
   await records.save();
 
   const ledgerFailure = await recordSeededDigests({ ports, workspaceRoot: layout.forWorkspace({ workspaceId }).root, outcomes });
@@ -214,6 +208,36 @@ async function seedBundledAgentPlugins({ ports, required }: {
 
   return { sourceRoot, outcomes, retirements, ...(ledgerFailure !== undefined ? { ledgerFailure } : {}) };
 }
+
+async function seedDirectories({ ports, required, pluginDirNames, records, encodings, optional }: {
+  ports: AgentPluginLifecyclePorts;
+  required: SeedBundledAgentPluginsRequired;
+  pluginDirNames: readonly string[];
+  records: Awaited<ReturnType<typeof openSeedRecords>>;
+  encodings: Map<string, PackAgentPluginDirectoryOptional['digestEncoding']>;
+  optional: SeedBundledAgentPluginsOptional;
+}): Promise<SeededAgentPluginOutcome[]> {
+  const { layout, workspaceId, sourceRoot } = required;
+  try {
+    const workspaceRoot = layout.forWorkspace({ workspaceId }).root;
+    return await createInstallModule(ports).withSeedInstall(workspaceRoot, async install => {
+      const outcomes: SeededAgentPluginOutcome[] = [];
+      for (const dirName of pluginDirNames) {
+        const heldReason = optional.heldPluginIds?.get(dirName);
+        if (heldReason !== undefined) { outcomes.push({ pluginId: dirName, status: "failed", reason: heldReason }); continue; }
+        outcomes.push(await seedOne({
+          ports, args: { layout, workspaceId, sourceDir: path.join(sourceRoot, dirName), dirName },
+        }, { records, optional, encodings, install }));
+      }
+      return outcomes;
+    });
+  } catch (error) {
+    const reason = describeSeedFailure({ err: error });
+    return pluginDirNames.map(pluginId => ({ pluginId, status: "failed", reason }));
+  }
+}
+
+type SeedInstall = Parameters<Parameters<ReturnType<typeof createInstallModule>["withSeedInstall"]>[1]>[0];
 
 /** Prunes only once the ledger names this boot's digests, so the copy kept is the one the read side
  *  selects. */
@@ -296,7 +320,8 @@ async function seedOne({ ports, args }: {
   readonly sourceDir: string;
   readonly dirName: string;
 };
-}, { records, optional = {}, encodings }: {
+}, { records, optional = {}, encodings, install }: {
+  install: SeedInstall;
   records: Awaited<ReturnType<typeof openSeedRecords>>;
   optional?: SeedBundledAgentPluginsOptional;
   /** Filled with how each plugin was packed, which pruning needs to re-check older copies. */
@@ -306,7 +331,7 @@ async function seedOne({ ports, args }: {
     const packing = typeof optional.packing === 'function'
       ? await optional.packing({ sourceDir: args.sourceDir, dirName: args.dirName }, {}) : optional.packing;
     const seed = await records.check({ dirName: args.dirName, sourceDir: args.sourceDir, packing: packing ?? {} });
-    const installed = seed.match ?? await packAndInstall({ ports, args, packing });
+    const installed = seed.match ?? await packAndInstall({ ports, args, packing, install });
     if (!seed.match) await seed.remember(installed);
 
     encodings?.set(installed.pluginId, packing?.digestEncoding);
@@ -331,7 +356,8 @@ async function seedOne({ ports, args }: {
   }
 }
 
-async function packAndInstall({ ports, args, packing }: {
+async function packAndInstall({ ports, args, packing, install }: {
+  install: SeedInstall;
   ports: AgentPluginLifecyclePorts;
   args: { readonly layout: AgentPluginLayout; readonly workspaceId: string; readonly sourceDir: string };
   packing: PackAgentPluginDirectoryOptional | undefined;
@@ -340,13 +366,13 @@ async function packAndInstall({ ports, args, packing }: {
   // No revision pruning at install (only the opt-in, byte-checked step after the ledger), not even of the digest the ledger recorded last boot: that digest
   // names the bytes this build once published, not what is on disk now, so an operator edit
   // under it would be deleted. Every same-name copy stays; the ledger selects this build's.
-  return createInstallModule(ports).installAgentPlugin({
+  return install({
     archive: packed.bytes,
     expectedSha256: packed.sha256,
     archiveReader: packed.archiveReader ?? createBundledSourceArchiveModule(ports).createBundledSourceArchiveReader(),
     layout: args.layout,
     workspaceId: args.workspaceId,
-  }, { pruneSupersededRevisions: false });
+  });
 }
 
 /** Safe, fixed boot-log copy per install error code. `AgentPluginInstallError.message` is written for
@@ -366,6 +392,7 @@ const SAFE_INSTALL_FAILURE_COPY: Record<AgentPluginInstallErrorCode, string> = {
   TOTAL_SIZE_EXCEEDED: "The plugin archive expands beyond its total size limit.",
   MANIFEST_MISSING: "The plugin manifest is missing.",
   MANIFEST_INVALID: "The plugin manifest is invalid.",
+  IDENTITY_UNVERIFIABLE: "An installed plugin could not be read, so a duplicate plugin id could not be ruled out.",
   PUBLISH_FAILED: "The plugin package could not be published.",
 };
 

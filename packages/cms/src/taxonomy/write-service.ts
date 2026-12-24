@@ -1,3 +1,4 @@
+import { actorKindField } from "./write-contracts.js";
 import type { MutationActor, TransactionalRepoPort } from "@jini-ai/core/contracts/events";
 import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
 import { validateHierarchyAssignment } from "./validation-chain.js";
@@ -75,6 +76,7 @@ export async function createTaxonomy(
     op: "create",
     previousState: null,
     actorId: principalId,
+    ...actorKindField(actor),
     recordedAt: now,
   });
   await deps.stampWatermark({});
@@ -136,7 +138,7 @@ export async function createTerm(
   };
 
   await deps.terms.insert(term);
-  await deps.revisions.insert({ taxonomyId, op: "create", previousState: null, actorId: principalId, recordedAt: now });
+  await deps.revisions.insert({ taxonomyId, op: "create", previousState: null, actorId: principalId, ...actorKindField(actor), recordedAt: now });
   await deps.stampWatermark({});
   await deps.outbox.enqueue({ event: { name: "taxonomy.term_created", termId: term.id, actorId: principalId, ...(actor ? { actor } : {}), occurredAt: now } });
 
@@ -192,6 +194,7 @@ export async function renameTerm(
         op: "rename",
         previousState: { name: current.name },
         actorId: principalId,
+        ...actorKindField(actor),
         recordedAt: now,
       });
       await deps.stampWatermark({});

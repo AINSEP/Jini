@@ -45,7 +45,8 @@ export function NativeNotice({ useNativeNoticeHook = useNativeNotice, ...props }
 }
 export function NativeSpinner({ useNativeSpinnerHook = useNativeSpinner, ...props }: SpinnerProps & { useNativeSpinnerHook?: typeof useNativeSpinner }) {
   const vm = useNativeSpinnerHook(props);
-  return <span {...vm.props}>◌</span>;
+  // The status already has an accessible name. Only sighted readers need the second copy.
+  return <span {...vm.props}><span aria-hidden="true">{vm.props['aria-label']}</span></span>;
 }
 export function NativeBadge({ useNativeBadgeHook = useNativeBadge, ...props }: BadgeProps & { useNativeBadgeHook?: typeof useNativeBadge }) {
   const vm = useNativeBadgeHook(props);

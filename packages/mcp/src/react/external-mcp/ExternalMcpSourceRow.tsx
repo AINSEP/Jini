@@ -43,7 +43,7 @@ function ExternalMcpConnectionCard({ hooks, kit, deps, ...props }: {
       onTest={() => void list.test(source.id)}
       onRefresh={() => void list.refresh(source.id)}
       onUpdate={(patch) => list.update(source.id, patch)}
-      fieldSpecsForDraft={(draft) => deps.buildExternalMcpFieldSpecs(draft, { t: tBuiltIn })}
+      fieldSpecsForDraft={(draft) => deps.buildExternalMcpFieldSpecs(draft, { t: tBuiltIn, editing: true })}
       {...(testResult ? { testResult } : {})}
     />
   );
@@ -143,7 +143,7 @@ function ExternalMcpSourceRow({ hooks, kit, deps, ...props }: {
   const { buildExternalMcpFieldSpecs, parseSavedToolNames, sourceDisplayLabel, externalMcpNeedsSignIn } = deps;
   const { source, cardHandle, list, tDrift, onRequestRemove } = props;
   const [toolsOpen, setToolsOpen] = useState(false);
-  const fieldSpecs = buildExternalMcpFieldSpecs(source.fields, { t: tDrift });
+  const fieldSpecs = buildExternalMcpFieldSpecs(source.fields, { t: tDrift, editing: true });
   // The SAVED count, not the picker's own draft — see this file's header on why.
   const enabledToolCount = parseSavedToolNames({ value: source.fields["allowedToolNames"] }).length;
   const rowLabel = sourceDisplayLabel({ source, fieldSpecs });

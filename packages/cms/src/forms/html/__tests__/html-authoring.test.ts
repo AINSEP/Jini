@@ -42,6 +42,16 @@ test("HTML save ignores caller fields, derives names, strips outer transport, pr
   assert.deepEqual(toDefinitionRecord(toDefinitionRow(authored) as FormDefinitionRow), authored);
 });
 
+test("legacy stored HTML is serialized even without URL controls", async () => {
+  const { writeDeps } = harness();
+  const { definition } = await createFormDefinition({ deps: writeDeps, input: {
+    ...target, name: "Contact", slug: "contact", mode: "html", fields: [],
+    html: '<label>Email<input name=email type=email REQUIRED></label>',
+  } });
+  const stored = toDefinitionRow({ ...definition, html: '<label>Email<input name=email type=email REQUIRED>' } as HtmlFormDefinitionRecord);
+  assert.deepEqual(toDefinitionRecord(stored as FormDefinitionRow), definition);
+});
+
 test("HTML edits replace removed names; submission accepts current columns and rejects old/unknown names", async () => {
   const { writeDeps, submitDeps, submissions, repo } = harness();
   const { definition } = await createFormDefinition({ deps: writeDeps, input: { ...target, name: "Contact", slug: "contact", mode: "html", fields: [], html: '<input name="old">' } });

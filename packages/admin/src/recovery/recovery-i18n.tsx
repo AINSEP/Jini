@@ -126,32 +126,32 @@ export function discardCountLine({ locale, count, categoryLabelText, classNames 
   );
 }
 
-/** The baseline-unavailable warning names the literal word "unknown" used in the count lines
+/** The baseline-unavailable warning explains the literal word "unknown" used in the count lines
  *  above, so it's translated as one static block rather than a flat key — keeping both mentions of
- *  "desconocido"/"unknown" in agreement. */
+ *  an uncertain count in agreement. Unknown counts still mean that restoring can discard changes. */
 const BASELINE_UNAVAILABLE_TEXT: Record<string, string> = {
-  en: 'The discarded-write-window baseline could not be computed for this site right now — every count above is shown as "unknown", not a verified zero.',
-  es: 'No se pudo calcular la línea base de la ventana de escritura descartada para este sitio en este momento — cada recuento anterior se muestra como "desconocido", no como un cero verificado.',
-  id: 'Baseline jendela penulisan yang dibuang tidak dapat dihitung untuk situs ini saat ini — setiap hitungan di atas ditampilkan sebagai "tidak diketahui", bukan nol yang terverifikasi.',
-  de: 'Die Baseline für das verworfene Schreibfenster konnte für diese Website derzeit nicht berechnet werden — jede Zählung oben wird als „unbekannt" angezeigt, nicht als verifizierte Null.',
-  "zh-CN": '目前无法为此站点计算已丢弃写入窗口的基线 — 上面的每个计数均显示为"未知",而非经验证的零。',
-  "zh-TW": '目前無法為此網站計算已捨棄寫入視窗的基準線 — 上方每個計數皆顯示為「未知」,而非經驗證的零。',
-  "pt-BR": 'Não foi possível calcular a linha de base da janela de gravação descartada para este site no momento — cada contagem acima é exibida como "desconhecida", não como um zero verificado.',
-  ru: "Базовое значение окна отброшенных записей не удалось вычислить для этого сайта прямо сейчас — каждый счётчик выше отображается как «неизвестно», а не как подтверждённый ноль.",
-  fa: "خط پایه پنجره نوشتن دورریخته‌شده اکنون برای این سایت قابل محاسبه نبود — هر شمارش بالا به‌صورت «نامشخص» نمایش داده می‌شود، نه صفرِ تأییدشده.",
-  ar: 'تعذّر حساب خط الأساس لنافذة الكتابة المُهمَلة لهذا الموقع الآن — يُعرض كل عدد أعلاه على أنه "غير معروف"، وليس صفرًا موثَّقًا.',
-  ja: "このサイトの破棄された書き込みウィンドウのベースラインは現在計算できませんでした — 上記の各件数は検証済みのゼロではなく「不明」として表示されています。",
-  ko: '현재 이 사이트에 대한 폐기된 쓰기 구간의 기준값을 계산할 수 없습니다 — 위의 모든 수치는 검증된 0이 아니라 "알 수 없음"으로 표시됩니다.',
-  pl: "Nie udało się obecnie obliczyć wartości bazowej okna odrzuconych zapisów dla tej witryny — każda liczba powyżej jest wyświetlana jako „nieznana”, a nie zweryfikowane zero.",
-  hu: "Az eldobott írási ablak alapértékét jelenleg nem sikerült kiszámítani ehhez a webhelyhez — a fenti minden szám „ismeretlenként” jelenik meg, nem ellenőrzött nullaként.",
-  fr: "Impossible de calculer actuellement la référence de la fenêtre d'écriture ignorée pour ce site — chaque décompte ci-dessus est affiché comme « inconnu », et non comme un zéro vérifié.",
-  uk: "Наразі не вдалося обчислити базове значення вікна відкинутих записів для цього сайту — кожен підрахунок вище показано як «невідомо», а не як підтверджений нуль.",
-  tr: 'Bu site için atılan yazma penceresi temel değeri şu anda hesaplanamadı — yukarıdaki her sayım, doğrulanmış bir sıfır olarak değil, "bilinmiyor" olarak gösterilir.',
-  th: 'ไม่สามารถคำนวณค่าพื้นฐานของช่วงเวลาการเขียนที่ถูกละทิ้งสำหรับเว็บไซต์นี้ได้ในขณะนี้ — จำนวนทั้งหมดข้างต้นแสดงเป็น "ไม่ทราบ" ไม่ใช่ศูนย์ที่ยืนยันแล้ว',
-  it: 'Non è stato possibile calcolare la baseline della finestra di scrittura scartata per questo sito in questo momento — ogni conteggio sopra è mostrato come "sconosciuto", non come uno zero verificato.',
-  hi: 'इस साइट के लिए छोड़े गए लेखन-विंडो की आधाररेखा अभी गणना नहीं की जा सकी — ऊपर दिखाई गई हर गिनती "अज्ञात" के रूप में दिखाई जाती है, सत्यापित शून्य के रूप में नहीं।',
-  ur: 'اس سائٹ کے لیے ضائع شدہ تحریری ونڈو کی بیس لائن ابھی حساب نہیں کی جا سکی — اوپر دکھائی گئی ہر گنتی "نامعلوم" کے طور پر ظاہر ہوتی ہے، تصدیق شدہ صفر کے طور پر نہیں۔',
-  bn: 'এই সাইটের জন্য বাতিল করা লেখা-উইন্ডোর বেসলাইন এখনই গণনা করা যায়নি — উপরের প্রতিটি গণনা "অজানা" হিসেবে দেখানো হয়েছে, যাচাইকৃত শূন্য হিসেবে নয়।',
+  en: "Restoring may discard changes. We can’t tell how many.",
+  es: "La restauración puede descartar cambios. No podemos determinar cuántos.",
+  id: "Pemulihan bisa menghapus perubahan. Kami tidak bisa mengetahui jumlahnya.",
+  de: "Beim Wiederherstellen können Änderungen verloren gehen. Wie viele, lässt sich nicht ermitteln.",
+  "zh-CN": "恢复可能会丢弃更改。我们无法确定会丢弃多少。",
+  "zh-TW": "還原可能會捨棄變更。我們無法確定會捨棄多少。",
+  "pt-BR": "A restauração pode descartar alterações. Não sabemos quantas.",
+  ru: "При восстановлении изменения могут быть потеряны. Сколько именно, неизвестно.",
+  fa: "بازیابی ممکن است تغییرات را از بین ببرد. مشخص نیست چه تعداد.",
+  ar: "قد تؤدي الاستعادة إلى فقدان تغييرات. لا يمكننا معرفة عددها.",
+  ja: "復元すると変更が失われる可能性があります。件数はわかりません。",
+  ko: "복원하면 변경 사항이 사라질 수 있습니다. 몇 건인지는 알 수 없습니다.",
+  pl: "Przywracanie może usunąć zmiany. Nie wiemy, ile z nich zostanie usuniętych.",
+  hu: "A visszaállítás során módosítások veszhetnek el. Nem tudjuk, hány.",
+  fr: "La restauration peut supprimer des modifications. Nous ne savons pas combien.",
+  uk: "Під час відновлення зміни можуть бути втрачені. Невідомо, скільки саме.",
+  tr: "Geri yükleme sırasında değişiklikler kaybolabilir. Kaç tanesinin kaybolacağını bilmiyoruz.",
+  th: "การกู้คืนอาจทำให้การเปลี่ยนแปลงสูญหาย เราไม่ทราบว่ากี่รายการ",
+  it: "Il ripristino può scartare delle modifiche. Non sappiamo quante.",
+  hi: "बहाल करने पर बदलाव हट सकते हैं। हम नहीं बता सकते कि कितने।",
+  ur: "بحال کرنے سے تبدیلیاں ضائع ہو سکتی ہیں۔ ہم نہیں بتا سکتے کہ کتنی۔",
+  bn: "পুনরুদ্ধার করলে কিছু পরিবর্তন হারিয়ে যেতে পারে। কতগুলো, তা আমরা জানি না।",
 };
 
 export function baselineUnavailableMessage({ locale }: { locale: string }, _options: Record<string, never> = {}): ReactNode {

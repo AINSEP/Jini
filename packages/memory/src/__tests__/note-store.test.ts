@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, type PathLike } from 'node:fs';
+import { mkdtempSync, rmSync, promises as filesystem, type PathLike } from 'node:fs';
 import type { FileHandle } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -46,6 +46,104 @@ describe('createNoteStore', () => {
     expect(store.dir({ dataDir: dataDir })).toBe(join(dataDir, 'notes'));
     const customStore = createNoteStore(config, { subdir: 'memory' });
     expect(customStore.dir({ dataDir: dataDir })).toBe(join(dataDir, 'memory'));
+  });
+
+  it('serializes concurrent create attempts for the same note and keeps the first body', async () => {
+    const input = { type: 'user', name: 'Preferences', body: 'first request' };
+    const results = await Promise.all([
+      store.createEntry!({ dataDir, input }),
+      store.createEntry!({ dataDir, input: { ...input, body: 'second request' } }),
+    ]);
+    const body = `${input.body}\n`;
+    expect(results).toEqual([{ kind: 'created', entry: expect.objectContaining({ body }) }, { kind: 'exists' }]);
+    const id = store.deriveId(input);
+    expect(await store.readEntry({ dataDir, id })).toMatchObject({ body });
+    expect(changes.filter(({ kind }) => kind === 'upsert')).toHaveLength(1);
+  });
+
+  it('gives only one of two stores ownership of a new note', async () => {
+    const input = { type: 'user', name: 'Preferences', body: 'first request' };
+    const id = store.deriveId(input);
+    await store.writeIndex({ dataDir, body: '# Notes' });
+
+    let bothChecked!: () => void;
+    const waitForBothChecks = new Promise<void>(resolve => { bothChecked = resolve; });
+    let missingChecks = 0;
+    const lstat = (async (target: PathLike) => {
+      try {
+        return await filesystem.lstat(target);
+      } catch (error) {
+        if (String(target).endsWith(`/${id}.md`) && (error as NodeJS.ErrnoException).code === 'ENOENT') {
+          // Both stores must observe absence before either can publish a body.
+          if (++missingChecks === 2) bothChecked();
+          await waitForBothChecks;
+        }
+        throw error;
+      }
+    }) as typeof filesystem.lstat;
+    const first = createNoteStore(config, { filesystem: { ...filesystem, lstat } });
+    const second = createNoteStore(config, { filesystem: { ...filesystem, lstat } });
+
+    const results = await Promise.all([
+      first.createEntry!({ dataDir, input }),
+      second.createEntry!({ dataDir, input: { ...input, body: 'second request' } }),
+    ]);
+    expect(results.map(result => result.kind).sort()).toEqual(['created', 'exists']);
+    expect(await store.readEntry({ dataDir, id })).toMatchObject({
+      body: results[0]?.kind === 'created' ? 'first request\n' : 'second request\n',
+    });
+    expect(await store.listActiveEntries({ dataDir })).toEqual([expect.objectContaining({ id })]);
+  });
+
+  it.each(['readdir', 'readFile'] as const)('reports a %s failure before creating a note', async (method) => {
+    const input = { type: 'user', name: 'Budget', body: 'saved body' };
+    const original = await store.upsertEntry({ dataDir, input });
+    const failure = Object.assign(new Error('Could not read notes'), { code: 'EIO' });
+    const failingStore = createNoteStore(config, { filesystem: {
+      ...filesystem,
+      [method]: async () => { throw failure; },
+    } });
+
+    await expect(failingStore.createEntry!({
+      dataDir, input: { ...input, body: 'new body' },
+    })).rejects.toBe(failure);
+    expect(await store.readEntry({ dataDir, id: original.id })).toEqual(original);
+  });
+
+  it('does not publish a note over an unreadable index', async () => {
+    await store.writeIndex({ dataDir, body: '# Existing index' });
+    const failure = Object.assign(new Error('Could not read note index'), { code: 'EIO' });
+    const readFile: typeof filesystem.readFile = (async (target: PathLike, ...args: unknown[]) => {
+      if (String(target).split(/[\\/]/).at(-1) === 'INDEX.md') throw failure;
+      return Reflect.apply(filesystem.readFile, filesystem, [target, ...args]);
+    }) as typeof filesystem.readFile;
+    const failingStore = createNoteStore(config, { filesystem: { ...filesystem, readFile } });
+    const input = { name: 'Budget', type: 'user', body: 'draft' };
+
+    await expect(failingStore.createEntry!({ dataDir, input })).rejects.toBe(failure);
+    expect(await store.readEntry({ dataDir, id: store.deriveId(input) })).toBeNull();
+    expect(await store.readIndex({ dataDir })).toBe('# Existing index');
+  });
+
+  it('refuses to replace a renamed note when its old name is created again', async () => {
+    const input = { name: 'Budget', type: 'user', body: 'saved plan' };
+    const original = await store.upsertEntry({ dataDir, input });
+    const renamed = await store.updateTreeNode({ dataDir, id: original.id, patch: { name: 'Plan' } });
+
+    await expect(store.createEntry!({ dataDir, input: { ...input, body: 'new budget' } }, { replace: true }))
+      .resolves.toEqual({ kind: 'exists', reason: 'id-collision' });
+    expect(await store.readEntry({ dataDir, id: original.id })).toEqual(renamed);
+  });
+
+  it('refuses an explicit ID owned by a different note even when the requested name exists', async () => {
+    const input = { name: 'Budget', type: 'user', body: 'saved budget' };
+    const budget = await store.upsertEntry({ dataDir, input });
+    const plan = await store.upsertEntry({ dataDir, input: { ...input, name: 'Plan', body: 'saved plan' } });
+
+    await expect(store.createEntry!({ dataDir, input: { ...input, id: plan.id, body: 'replacement' } }, { replace: true }))
+      .resolves.toEqual({ kind: 'exists', reason: 'id-collision' });
+    expect(await store.readEntry({ dataDir, id: budget.id })).toEqual(budget);
+    expect(await store.readEntry({ dataDir, id: plan.id })).toEqual(plan);
   });
 
   describe('deriveId', () => {

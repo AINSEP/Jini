@@ -30,6 +30,27 @@ function createScanWaiters<T>(): ScanWaiters<T> {
   return { promise, follow };
 }
 
+/** The callers of `fresh`, and whether the scan just launched can still answer them. */
+function createFreshCallers<T>() {
+  let waiters: ScanWaiters<T> | undefined;
+  // True from a forced scan's start until its probe is called: a `fresh` call can still join it.
+  let joinable = false;
+  return {
+    canJoin: (): boolean => joinable,
+    launched({ force }: { force: boolean }): void { joinable = force; },
+    wait(): Promise<T> {
+      waiters ??= createScanWaiters<T>();
+      return waiters.promise;
+    },
+    /** Hands the waiting `fresh` callers to the scan whose probe is about to be called. */
+    claim({ scan }: { scan: Promise<T> }): void {
+      joinable = false;
+      waiters?.follow(scan);
+      waiters = undefined;
+    },
+  };
+}
+
 /** One inventory per host port. Catalog expiry schedules a lazy background refresh.
  * Failed scans keep the snapshot until the optional retry cooldown; explicit Rescan always retries.
  * A rescan during a scan coalesces into one forced follow-up, never a second concurrent sweep.
@@ -52,9 +73,7 @@ export function createCliProbeCache<T>(
   let snapshotExpiresAt: number | undefined;
   // The keys the running scan has not settled; undefined until its probe first publishes.
   let pendingKeys: ReadonlySet<string> | undefined;
-  let waiters: ScanWaiters<T> | undefined;
-  // True from a forced scan's start until its probe is called: a `fresh` call can still join it.
-  let joinable = false;
+  const freshCallers = createFreshCallers<T>();
 
   /** The progress port for one scan. A publish after that scan ended is ignored. */
   function progressFor({ scan }: { scan: Promise<T> }, _options: Record<string, never> = {}): CliProbeProgress<T> {
@@ -66,22 +85,15 @@ export function createCliProbeCache<T>(
     } };
   }
 
-  /** Hands the waiting `fresh` callers to the scan whose probe is about to be called. */
-  function claimWaiters({ scan }: { scan: Promise<T> }): void {
-    joinable = false;
-    waiters?.follow(scan);
-    waiters = undefined;
-  }
-
   function refresh({ force }: { force: boolean }): Promise<T> {
-    joinable = force;
+    freshCallers.launched({ force });
     // Background reads hold the previous snapshot while this scan is pending.
     if (mode === "background") snapshotExpiresAt = Infinity;
     pendingKeys = undefined;
     // Let the request serialize its cached response before even launching the first CLI.
     const turn = mode === "background" ? new Promise<void>(resolve => { setImmediate(resolve); }) : undefined;
     const scan: Promise<T> = probeQueue.tail.then(() => turn).then(async () => {
-      if (force) claimWaiters({ scan });
+      if (force) freshCallers.claim({ scan });
       const result = await probe({ force }, progressFor({ scan }));
       snapshotExpiresAt = expiresAt?.({ snapshot: result }, {}) ?? Infinity;
       snapshot = Promise.resolve(result);
@@ -137,10 +149,9 @@ export function createCliProbeCache<T>(
      * Callers waiting for the same scan share it.
      */
     fresh(_input: Record<string, never>, _options: Record<string, never> = {}): Promise<T> {
-      waiters ??= createScanWaiters<T>();
-      const { promise } = waiters;
+      const promise = freshCallers.wait();
       if (pending === undefined) refresh({ force: true });
-      else if (!joinable) rescanQueued = true;
+      else if (!freshCallers.canJoin()) rescanQueued = true;
       return promise;
     },
     /** Explicit completion port for diagnostics/tests; HTTP readers never call it. */

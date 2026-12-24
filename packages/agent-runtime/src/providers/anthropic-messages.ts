@@ -80,12 +80,13 @@ import { defaultDnsLookup, pinnedFetch, validateBaseUrlResolved, type PinnedFetc
 import { type DnsLookupFn } from '@jini-ai/core/contracts/agents';
 import { parseSseJsonRecord } from './sse-decode.js';
 import { decodeSseStream, type DecodedSseEvent } from '@jini-ai/core/primitives';
-import { createTurnEndGuard, type TurnEndReason } from './turn-end-guard.js';
+import { createTurnEndGuard, providerEndEvent, type TurnEndReason } from './turn-end-guard.js';
 import { createStrictToolRetry } from './openai-chat.js';
 import { type StrictToolRetryState } from './openai-chat-types.js';
 import type { ProviderToolSnapshotOptions, ProviderSchemaFallback } from './provider-tool-policy.js';
 import { trimCharsEnd } from '@jini-ai/core/text';
-import { toolLoopVerdict, providerToolLoopExitReason } from './tool-loop-verdict.js';
+import { emitPendingToolUseEvents, toolLoopVerdict, providerToolLoopExitReason } from './tool-loop-verdict.js';
+import { watchStreamBreak, streamBreakMessage } from './stream-break.js';
 import { omitKeys } from '@jini-ai/core/records';
 
 export interface AnthropicTextBlockParam {
@@ -171,7 +172,7 @@ export type AnthropicTurnEvent =
   | { readonly type: 'usage'; readonly usage: Record<string, unknown> | null }
   | { readonly type: 'fabricated_role_marker'; readonly marker: string; readonly messageId: string }
   | { readonly type: 'error'; readonly message: string; readonly code?: string }
-  | { readonly type: 'end'; readonly reason: AnthropicTurnEndReason };
+  | { readonly type: 'end'; readonly reason: AnthropicTurnEndReason; readonly status?: 'succeeded' };
 
 export interface AnthropicTurnOptions {
   readonly apiKey: string;
@@ -602,6 +603,12 @@ async function runSingleAnthropicRequest(
     usage: null,
   };
 
+  // Deltas carry a running total. Keep the snapshot in state until this request settles. A later
+  // stop reason can invalidate parsed calls, so only forward them after the loop verdict.
+  const onFrameEvent = (event: AnthropicTurnEvent) => {
+    if (event.type !== 'usage' && event.type !== 'tool_use') onEvent(event);
+  };
+
   /** The handler's verdict for one frame, or `null` when the frame carries nothing to act on. */
   const handleFrame = (frame: DecodedSseEvent) => {
     const data = parseSseJsonRecord({ raw: frame.data });
@@ -609,21 +616,28 @@ async function runSingleAnthropicRequest(
     const kind = anthropicFrameKind({ data: data, frameEvent: frame.event });
     const handler = Object.hasOwn(ANTHROPIC_FRAME_HANDLERS, kind) ? ANTHROPIC_FRAME_HANDLERS[kind] : undefined;
     if (!handler) return null; // `message_stop`, `ping`, or a future event type — nothing to do
-    return handler(state, data, onEvent, options.apiKey);
+    return handler(state, data, onFrameEvent, options.apiKey);
   };
 
-  for await (const frame of decodeSseStream({ source: body })) {
-    // No `isEnded()` re-check at the top of this loop: every `emitEnd(...)` call site below is
-    // immediately followed by `break`, so `ended` can never be true when a new iteration starts
-    // — traced across all six call sites in this function and its handlers (the four pre-stream
-    // early returns inside `openAnthropicResponseStream` plus the two in-loop
-    // contamination/error branches below). Verified, not assumed; see
-    // `__tests__/anthropic-messages.test.ts`'s duplicate-end-event regression case.
-    const outcome = handleFrame(frame);
-    if (outcome?.action === 'end') {
-      emitEnd(outcome.reason);
-      break;
+  let earlyEnd: AnthropicTurnEndReason | undefined;
+  const watched = watchStreamBreak({ body }, { signal: options.signal });
+  try {
+    for await (const frame of decodeSseStream({ source: watched.chunks })) {
+      const outcome = handleFrame(frame);
+      if (outcome?.action === 'end') {
+        earlyEnd = outcome.reason;
+        break;
+      }
     }
+  } finally {
+    // Publish before the terminal frame closes the stream, even if the request was interrupted.
+    if (state.usage) onEvent({ type: 'usage', usage: state.usage });
+  }
+  if (earlyEnd) emitEnd(earlyEnd);
+  const cut = watched.failure();
+  if (cut && !earlyEnd) {
+    onEvent({ type: 'error', message: redactSecrets({ input: streamBreakMessage({ provider: 'Anthropic', error: cut.error }) }, { exactSecrets: [options.apiKey] }) });
+    emitEnd('error');
   }
 
   return { stopReason: state.stopReason, toolCalls: state.toolCalls, text: state.fullText };
@@ -675,7 +689,7 @@ export async function runAnthropicToolTurn(requiredArgs: Pick<AnthropicTurnOptio
   const maxToolTurns = options.maxToolTurns ?? DEFAULT_MAX_TOOL_TURNS;
   const executeTool = options.executeTool;
 
-  const endGuard = createTurnEndGuard<AnthropicTurnEvent>({ onEvent: options.onEvent, makeEndEvent: (reason) => ({ type: 'end', reason }) });
+  const endGuard = createTurnEndGuard<AnthropicTurnEvent>({ onEvent: options.onEvent, makeEndEvent: providerEndEvent });
   const emitEnd = endGuard.emitEnd;
 
   let messages = options.messages.slice();
@@ -685,12 +699,18 @@ export async function runAnthropicToolTurn(requiredArgs: Pick<AnthropicTurnOptio
   while (true) {
     const outcome = await runSingleAnthropicRequest(options, messages, emitEnd, retry);
     lastStopReason = outcome.stopReason;
-    const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => providerToolLoopExitReason({ requestsTools: outcome.stopReason === 'tool_use', toolCallCount: outcome.toolCalls.length, toolTurns: toolTurns, maxToolTurns: maxToolTurns }) });
+    const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => providerToolLoopExitReason({ requestsTools: outcome.stopReason === 'tool_use', toolCallCount: outcome.toolCalls.length, toolTurns: toolTurns, maxToolTurns: maxToolTurns }, { finishReason: outcome.stopReason }) });
     if (verdict.stop || !executeTool) {
+      // A completed provider request still reports its calls at the host tool-step limit.
+      // Output truncation can cut the arguments short, so that verdict publishes none.
+      if (verdict.emit === 'stop' || verdict.emit === 'max_tool_turns') {
+        emitPendingToolUseEvents({ toolCalls: outcome.toolCalls, onEvent: options.onEvent });
+      }
       if (verdict.emit) emitEnd(verdict.emit);
       break;
     }
     toolTurns += 1;
+    emitPendingToolUseEvents({ toolCalls: outcome.toolCalls, onEvent: options.onEvent });
 
     const assistantContent = buildAnthropicAssistantContent({ text: outcome.text, toolCalls: outcome.toolCalls });
     const toolResultBlocks = await executeAnthropicToolCalls({ executeTool: executeTool, calls: outcome.toolCalls, onEvent: options.onEvent });

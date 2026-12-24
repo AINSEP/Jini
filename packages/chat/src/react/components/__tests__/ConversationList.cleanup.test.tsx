@@ -69,9 +69,19 @@ it('row icon buttons share the pin tooltip treatment and sit together after the 
   render(<ConversationList hooks={defaultConversationListHooks} conversations={[{ id: 'a', title: 'A' }]} activeConversationId={null} onSelect={vi.fn()} onCreate={vi.fn()} onTogglePin={vi.fn()} onRename={vi.fn()} onDelete={vi.fn()} />);
   await userEvent.click(screen.getByTestId('conversation-trigger'));
   expect(screen.getByRole('button', { name: 'Rename chat' }).getAttribute('title')).toBe('Rename chat');
-  expect(screen.getByRole('button', { name: 'Delete conversation' }).getAttribute('title')).toBe('Delete conversation');
+  const more = screen.getByRole('button', { name: 'More actions A' });
+  expect(more).toHaveAttribute('title', 'More actions');
+  more.focus();
+  await userEvent.keyboard('{Enter}');
+  const remove = screen.getByRole('menuitem', { name: 'Delete conversation' });
+  expect(remove).toHaveAttribute('title', 'Delete conversation');
+  expect(remove).toHaveFocus();
+  await userEvent.keyboard('{Escape}');
+  expect(more).toHaveFocus();
+  expect(more).toHaveAttribute('aria-expanded', 'false');
+  expect(remove).not.toBeInTheDocument();
   const row = screen.getByTestId('conversation-item-a');
-  expect([...row.children].map(child => child.className)).toEqual(['jini-conv-item-select', 'jini-conv-item-pin', 'jini-conv-item-rename', 'jini-conv-item-delete']);
+  expect([...row.children].map(child => child.className)).toEqual(['jini-conv-item-select', 'jini-conv-item-pin', 'jini-conv-item-rename', 'jini-conv-item-actions']);
 });
 
 it('the select tick is a styled checkbox control, and the host selection actions sit at the foot of the menu only while ticking', async () => {

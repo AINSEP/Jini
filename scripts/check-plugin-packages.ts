@@ -8,7 +8,7 @@ import { join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { assertAgentPluginSubpathExports, assertPluginPackageIsolation, isProviderLibraryModule, type PluginIsolationManifest } from './check-plugin-isolation.js';
 import { AGENT_PLUGINS_PACKAGE, isPublishedAgentPluginFile } from './lib/agent-plugin-packages.js';
-import { discoverJiniPackages, type JiniPackageEntry } from './lib/pack-jini-packages.js';
+import { discoverJiniPackages, stagedCheckArchive, type JiniPackageEntry } from './lib/pack-jini-packages.js';
 import { parseNpmPackJson } from './lib/npm-pack-json.js';
 import { assertPackedExports } from './lib/packed-exports.js';
 import { catalogEntry, readCatalogI18nSources, type CatalogEntry } from '../packages/plugin-catalog/scripts/generate.js';
@@ -27,18 +27,24 @@ export interface PluginPackageViolation { rule: string; file: string; reason: st
  * @complexity One pack and two archive reads per package; scratch bytes are removed on every exit.
  */
 export function inspectPluginPackageTarball(
-  { entry }: { entry: JiniPackageEntry }, _optional: Record<string, never> = {},
+  { entry }: { entry: JiniPackageEntry }, { staged }: { staged?: string } = {},
 ): PackageInventory {
+  if (staged !== undefined) {
+    return inspectArchive(stagedCheckArchive(staged, { name: entry.pkg.name!, version: entry.pkg.version! }));
+  }
   const scratch = mkdtempSync(join(tmpdir(), 'jini-plugin-pack-'));
   try {
     const packed = parseNpmPackJson({ stdout: execFileSync('npm', ['pack', '--offline', '--ignore-scripts', '--json', '--cache', join(scratch, 'cache'), '--pack-destination', scratch],
       { cwd: entry.dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }) });
     // npm's inventory is useful to readers, but tar's inventory is the published evidence.
-    const archive = join(scratch, packed.filename);
-    const manifest = JSON.parse(execFileSync('tar', ['-xzOf', archive, 'package/package.json'], { encoding: 'utf8' })) as PackageInventory['manifest'];
-    const packedPaths = execFileSync('tar', ['-tzf', archive], { encoding: 'utf8' }).trim().split('\n');
-    return { manifest, packedPaths };
+    return inspectArchive(join(scratch, packed.filename));
   } finally { rmSync(scratch, { recursive: true, force: true }); }
+}
+
+function inspectArchive(archive: string): PackageInventory {
+  const manifest = JSON.parse(execFileSync('tar', ['-xzOf', archive, 'package/package.json'], { encoding: 'utf8' })) as PackageInventory['manifest'];
+  const packedPaths = execFileSync('tar', ['-tzf', archive], { encoding: 'utf8' }).trim().split('\n');
+  return { manifest, packedPaths };
 }
 
 /** Resolve local dependency identities through manifests, including disguised directory names. */
@@ -184,8 +190,9 @@ export async function checkPluginReleaseConsistency(required: {
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+  const staged = process.env.RELEASE_ARCHIVES;
   const violations = checkPluginPackages({ repoRoot: fileURLToPath(new URL('..', import.meta.url)) },
-    process.argv.includes('--packed') ? { inspectPackage: inspectPluginPackageTarball } : {});
+    process.argv.includes('--packed') ? { inspectPackage: input => inspectPluginPackageTarball(input, staged === undefined ? {} : { staged }) } : {});
   for (const violation of violations) console.error(`${violation.rule} ${violation.file}: ${violation.reason}`);
   if (violations.length) process.exitCode = 1;
 }

@@ -1,5 +1,15 @@
 # @jini-ai/cookie-consent
 
+## 0.7.49
+
+- Retry loading the consent policy on the next request if no policy has loaded yet. Concurrent requests share one read.
+
+- Cookie Consent warns while the published privacy page still carries the "ADD YOUR CONTACT EMAIL" prompt; it does not block publishing. Unmanaged content without a file name is now listed by its tag, so each finding says where it is.
+
+## 0.7.48
+
+- Update HTML parsing and serialization to parse5 8.1.1.
+
 ## 0.7.47
 
 - Consent can switch itself on. Pass `{ hasHeldItems }` to `resolveSiteConsentActivation`, `createSiteConsentConfig` or `readSiteConsentAuthoringSettings`: while the owner has made no on/off choice, a site with a held item is on and a clean site stays off. An owner's explicit on or off always wins, and leaving the option out keeps today's behaviour.

@@ -1,8 +1,10 @@
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { checkPluginPackages, inspectPluginPackageTarball } from '../check-plugin-packages.js';
+import { checkPackedInstall } from '../check-packed-install.js';
 import { checkPackageLayers } from '../check-package-layers.js';
 import type { JiniPackageEntry } from '../lib/pack-jini-packages.js';
 import { agentPluginExports, agentPluginPackages } from '../lib/agent-plugin-packages.js';
@@ -140,4 +142,24 @@ it('inspects actual tar bytes without executing package lifecycle hooks', () => 
   const packed = inspectPluginPackageTarball({ entry });
   expect(packed.manifest.name).toBe('@jini-ai/provider-plugins');
   expect([...packed.packedPaths].sort()).toEqual([...documents, payload].map(file => `package/${file}`).sort());
+}, 30_000);
+
+it('both packed guards inspect staged bytes instead of packing a clean checkout', async () => {
+  const name = '@jini-ai/core';
+  manifest({ name: 'core', fields: { exports: './index.js', type: 'module' } });
+  const dir = join(root, 'packages/core');
+  write({ file: 'packages/core/index.js', content: 'export const value = 1;' });
+  const entry = { dir, pkg: JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) };
+  const staged = join(root, 'staged');
+  const archive = join(staged, 'jini-ai-core-0.6.17.tgz');
+  write({ file: 'tar/package/package.json', content: JSON.stringify(entry.pkg) });
+  mkdirSync(staged);
+  execFileSync('tar', ['-czf', archive, '-C', join(root, 'tar'), 'package']);
+
+  expect(inspectPluginPackageTarball({ entry }, { staged }).packedPaths).not.toContain('package/index.js');
+  await expect(checkPackedInstall({ root, names: [name] }, { staged })).resolves.toBe(false);
+
+  write({ file: 'tar/package/index.js', content: 'export const value = 2;' });
+  execFileSync('tar', ['-czf', archive, '-C', join(root, 'tar'), 'package']);
+  await expect(checkPackedInstall({ root, names: [name] }, { staged })).resolves.toBe(true);
 }, 30_000);

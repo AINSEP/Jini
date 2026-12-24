@@ -4,7 +4,7 @@ import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observabi
 import { trashMember } from "@jini-ai/user-management/members/trash-member";
 import { toolMetadata } from '@jini-ai/core/tool-metadata/members';
 import { nowIso, type Clock } from "@jini-ai/core/primitives";
-import { adaptLegacyAuthorize } from "@jini-ai/core";
+import { adaptLegacyAuthorize, AGENT_TOOL_PRINCIPAL_KIND } from "@jini-ai/core";
 /**
  * @file Members' half of ADR-049 Decision 4 (ADR-030/ADR-PIPE-013): maps `agent-tools.ts`'s six
  * catalog entries onto the member roster reads and the `write-service.ts` transitions the admin
@@ -258,7 +258,7 @@ function memberRemovalHandlers(deps: MembersToolDeps): Record<string, ToolHandle
       const memberId = requireString({ input: requireInputRecord({ input: ctx.input }), key: "memberId" });
       await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission: MEMBER_MANAGE_PERMISSION }, { entityType: "member", entityId: memberId });
       ctx.signal.throwIfAborted();
-      return trashMember({ workspaceId: deps.workspaceId, memberId, actor: { principalId: ctx.principal.id } },
+      return trashMember({ workspaceId: deps.workspaceId, memberId, actor: { principalId: ctx.principal.id, recorded: { id: ctx.principal.id, kind: AGENT_TOOL_PRINCIPAL_KIND } } },
         { members: deps.memberRepo, ...(deps.removeMember === undefined ? {} : { remove: deps.removeMember }), clock: { nowIso: () => nowIso({ clock: deps.clock }) } });
     },
 

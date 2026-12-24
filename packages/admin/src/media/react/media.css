@@ -5,7 +5,7 @@
 :where(.jini-media-library-filters[hidden]) { display: none; }
 :where(.jini-media-success:empty) { display: none; }
 :where(.jini-media-success) { margin: 0; color: var(--jini-success, inherit); }
-:where(.jini-media-library, .jini-media-edit-modal-body) :where(.jini-field-error, .jini-save-error) { margin: 0; color: var(--jini-danger, #b42318); }
+:where(.jini-media-library, .jini-media-edit-modal-body) :where(.jini-field-error, .jini-save-error) { margin: 0; color: var(--jini-danger, inherit); }
 
 /* Hidden text and labels that only assistive technology reads. */
 :where(.jini-media-card, .jini-media-providers-panel) :where(.jini-visually-hidden, .jini-sr-only) {

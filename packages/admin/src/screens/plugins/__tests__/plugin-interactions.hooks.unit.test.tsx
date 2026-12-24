@@ -19,21 +19,26 @@ it("follows URL tab changes and replaces history with only supported agent-plugi
   const state = history.state;
   const url = window.location.href;
   try {
-    history.replaceState(null, "", "/admin/addons/agent-plugins?tab=downloaded");
+    history.replaceState(null, "", "/admin/addons/agent-plugins?tab=marketplace");
     const length = history.length;
     const { result, rerender } = renderHook(({ tabId }: { tabId: string | null }) => useAgentPluginTab({ tabId }), {
-      initialProps: { tabId: "downloaded" as string | null },
+      initialProps: { tabId: "marketplace" as string | null },
     });
-    expect(result.current.activeTabId).toBe("downloaded");
+    expect(result.current.activeTabId).toBe("marketplace");
     act(() => result.current.onActiveTabIdChange("add"));
     expect(result.current.activeTabId).toBe("add");
     expect(location.pathname + location.search).toBe("/admin/addons/agent-plugins?tab=add");
     expect(history.length).toBe(length);
+    rerender({ tabId: "installed" });
+    expect(result.current.activeTabId).toBe("installed");
     rerender({ tabId: "marketplace" });
     expect(result.current.activeTabId).toBe("marketplace");
     rerender({ tabId: null });
     expect(result.current.activeTabId).toBe("installed");
+    // Old links to the removed Downloaded tab open the combined list.
     rerender({ tabId: "downloaded" });
+    expect(result.current.activeTabId).toBe("installed");
+    act(() => result.current.onActiveTabIdChange("add"));
     act(() => result.current.onActiveTabIdChange("typo"));
     expect(result.current.activeTabId).toBe("installed");
     expect(location.pathname + location.search).toBe("/admin/addons/agent-plugins?tab=installed");

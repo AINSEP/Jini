@@ -6,7 +6,7 @@
  * the approval port, and only on the transports that can put a card in front of a call.
  */
 import { describeErrorForLog } from '@jini-ai/core';
-import { resolveLiveChatCapability, type LiveChatTransport, type RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
+import { resolveLiveChatCapability, type RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { AgentExecutorRunInput } from '../contracts.js';
 import type { ExecutorScope, StagedLaunch } from '../launch.js';
 import { cancellation, sessionBinding, type Spawn } from './binding.js';
@@ -15,14 +15,14 @@ import type { ResolvedLiveChats } from './options.js';
 import { holdScratchCleanup } from './scratch-hold.js';
 import type { BoundLiveTurn, LiveChatAdapter, LiveLaunch, LiveSession } from './session.js';
 
-const ASKING_TRANSPORTS: ReadonlySet<LiveChatTransport> = new Set<LiveChatTransport>(['claude-stream-json', 'codex-app-server']);
-
 /** Whether a run of this definition takes a single-turn session when it gets no chat process. An ACP
  * CLI takes one only when the runtime knows how to make it ask. */
 export function takesSingleTurn({ scope, def }: { scope: Pick<ExecutorScope, 'options' | 'agentRuntime'>; def: RuntimeAgentDef }): boolean {
-  if (!scope.options.personalToolApproval) return false;
   const { transport } = resolveLiveChatCapability({ def });
-  return ASKING_TRANSPORTS.has(transport) || (transport === 'acp' && !!scope.agentRuntime.strategies.for({ def }).personalApproval);
+  const { liveChatWire, personalApproval } = scope.agentRuntime.strategies.for({ def });
+  if (scope.options.nativeDeleteApproval && liveChatWire?.nativeDeleteApproval === 'supported') return true;
+  if (!scope.options.personalToolApproval) return false;
+  return liveChatWire?.personalToolApproval === 'supported' || (transport === 'acp' && !!personalApproval);
 }
 
 /**

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CommandInvocationError, createToolRegistry,
-  type DurableCommandJournal, type InvocationKey, type Preview,
+  CommandInvocationError, createToolRegistry, undoTrashLabels,
+  type DurableCommandJournal, type InvocationKey, type Preview, type ToolApprovalDescriber,
 } from '@jini-ai/core';
 import { createInMemoryCommandInvocationJournal } from '@jini-ai/core/testing/command-journal';
-import { createCommandLifecycle } from '../command-lifecycle.js';
+import { commandApproval, createCommandLifecycle } from '../command-lifecycle.js';
 import { createToolExecutor } from '../tool-executor.js';
 import type { ExecutionDelegate, ToolConfirmationRequest } from '../tool-executor-types.js';
 
@@ -13,7 +13,7 @@ const command = { commandScope: actor.scope, principal: { id: actor.principal },
   toolId: 'update', operationId: 'call', input: { name: 'current' } };
 const key: InvocationKey = { actor, tool: command.toolId, invocationId: command.operationId };
 
-function fixture() {
+function fixture(describeApproval?: ToolApprovalDescriber) {
   const versions = new Map([['first', '1'], ['second', '2'], ['other', '3']]);
   const invocation = createInMemoryCommandInvocationJournal();
   const registry = createToolRegistry({});
@@ -27,6 +27,9 @@ function fixture() {
     descriptor: { id: 'update', description: 'Update records', inputSchema: { type: 'object',
       properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
     policy: { authorize: () => allowed ? 'allow' : 'deny' },
+    ...(describeApproval ? { describeApproval, normalizeInput: ({ input }) => ({
+      input: { name: String(input.name).trim() }, notes: [],
+    }) } : {}),
     handler: () => { throw new Error('The legacy handler must never receive a reversible command'); },
   });
   const registration = {
@@ -80,6 +83,25 @@ describe('durable tool commands', () => {
     expect(card?.expiresInMs).toBe(first.expiresAtMs - 100);
     expect(result).toMatchObject({ status: 'completed', output: { updated: ['first', 'second'] }, receiptId: 'opaque' });
     expect(f.stats()).toEqual({ resolveCount: 1, writes: 2 });
+  });
+
+  it('describes durable commands from the normalized input and shows only redacted input', async () => {
+    const input = { name: ' owner@example.test ' };
+    const described: unknown[] = [];
+    const f = fixture(async ({ input: normalized }) => {
+      described.push(structuredClone(normalized));
+      (normalized as typeof input).name = 'changed';
+      return { summary: 'Update the selected record' };
+    });
+    const cards: ToolConfirmationRequest[] = [];
+    const executor = f.executor({ onConfirm(card) { cards.push(card); return 'confirm'; } });
+    expect(await executor.execute({ ...command, input })).toMatchObject({ status: 'completed' });
+    expect(described).toEqual([{ name: 'owner@example.test' }]);
+    expect(cards[0]?.input).toEqual({ name: expect.stringMatching(/^\[REDACTED:/) });
+    expect(cards[0]?.presentation).toMatchObject({ summary: 'Update the selected record', facts: [
+      { label: 'record', value: 'first (version 1)' }, { label: 'record', value: 'second (version 2)' },
+    ] });
+    expect(input.name).toBe(' owner@example.test ');
   });
 
   it('reads back a committed result after a lost reply without resolving or confirming again', async () => {
@@ -154,4 +176,22 @@ describe('durable tool commands', () => {
     expect(await f.journal.get(key)).toEqual({ state: 'retired', reason: 'expired' });
     expect(f.stats()).toEqual({ resolveCount: 1, writes: 0 });
   });
+});
+
+it('shows safe Trash labels while retaining strict target binding', () => {
+  const targets = [{ kind: 'record', id: 'draft', version: '1' }];
+  const undo: Preview = { actor, operation: 'undo', tool: 'command.undo', action: 'undo', definitionVersion: '1',
+    expiresAtMs: 100, inputJson: '{"receiptId":"receipt"}', targets,
+    ...undoTrashLabels({ inverses: [{ trashLabel: 'Draft for owner@example.test' }, { trashLabel: 'Two\nlines' }] }),
+  };
+  const { presentation } = commandApproval(undo);
+  expect(presentation.facts).toEqual([
+    { label: 'record', value: 'draft (version 1)' },
+    { label: 'Moves to Trash', value: expect.stringMatching(/^Draft for \[REDACTED:/) },
+    { label: 'Moves to Trash', value: 'Item' },
+  ]);
+  expect(presentation.facts?.[1]?.value).not.toContain('owner@example.test');
+  expect(undo.targets).toEqual(targets);
+  expect(() => commandApproval({ ...undo, targets: [{ ...targets[0]!, id: 'owner@example.test' }] }))
+    .toThrow('Command targets cannot be represented');
 });

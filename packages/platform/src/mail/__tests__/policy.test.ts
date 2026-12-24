@@ -205,7 +205,7 @@ describe("reserve → send → mark", () => {
     const { policy, marks, send, sent } = build();
     const fail = async () => ({ ok: false as const, retryable: true, errorCode: "SMTP_451", message: "later" });
     await policy.deliver({ message: MESSAGE, options: OPTIONS, send: fail });
-    assert.deepEqual(marks[0], { workspaceId: "ws-1", idempotencyKey: "k1", recipient: "reader@example.com", outcome: "failed", errorCode: "SMTP_451" });
+    assert.deepEqual(marks[0], { workspaceId: "ws-1", idempotencyKey: "k1", recipient: "reader@example.com", outcome: "failed", errorCode: "SMTP_451", errorMessage: "later" });
     assert.deepEqual(await policy.deliver({ message: MESSAGE, options: OPTIONS, send }), OK);
     assert.equal(sent.length, 1);
   });

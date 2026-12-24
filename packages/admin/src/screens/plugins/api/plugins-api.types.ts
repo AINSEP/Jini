@@ -28,6 +28,8 @@ export interface AdminPluginProviderSettings {
   usedByThisSite: boolean;
   usedBy: string[];
   projectAvailable?: boolean;
+  /** Stands for the saved public values; sent back with a save so a stale card is refused. */
+  revision?: string;
   /** A key was saved the retired way (wave 2's `plugin:<id>` API credential) and nothing yet the new way. */
   legacyCredential?: true;
   /** Settings are saved but this machine can't open them (the store's key was lost or re-minted):

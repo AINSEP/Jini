@@ -87,7 +87,7 @@ it("reports a disclosure load failure without pretending there were no discarded
   await waitFor(() => expect(result.current.error).toBe("Snapshot could not be read"));
   expect(result.current.disclosure).toBeNull();
   expect(result.current.ceremonyError).toBeNull();
-  expect(describeError.mock.calls).toEqual([[{ e: failure, fallback: "Failed to compute the discarded-write-window disclosure" }]]);
+  expect(describeError.mock.calls).toEqual([[{ e: failure, fallback: "Couldn't work out what a restore would discard" }]]);
 });
 
 it("never displays another restore point's disclosure after switching points", async () => {

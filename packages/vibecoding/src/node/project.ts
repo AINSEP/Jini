@@ -2,6 +2,7 @@ import { Buffer } from 'node:buffer';
 import { createEditHistory, type EditHistory, type HistoryEntry } from '../core/history.js';
 import { FsFilePathError } from '@jini-ai/core/filesystem';
 import type { ProjectFilesystemPort } from '../core/project-filesystem.js';
+import { decodeTurnText } from '../core/turn-content.js';
 import type { EditTarget } from '../core/target.js';
 import type { ProposedEdit } from '../core/apply.js';
 import type { ApplyOutcome, Snapshot } from '../core/types.js';
@@ -9,6 +10,7 @@ import { ProjectError, type FileChange, type FileTreeProject, type ProjectCandid
   type ProjectErrorCode, type ProjectLimits, type ProjectValidator, type RevisionBinary, type RevisionContents, type RevisionToken,
   type SkippedProjectFile, type TurnResult } from '../core/project.js';
 import { assertCandidatePaths, createProjectPaths, projectLimits, type FileTreePolicy, type ProjectPaths } from './paths.js';
+import { changeRevisionPin } from './revision-pins.js';
 import { createProjectStore, prepareDirectories, revisionToken, type Current, type Manifest, type ProjectStore } from './store.js';
 
 export interface OpenFileTreeProjectInput {
@@ -335,7 +337,8 @@ async function readRevision(context: ProjectContext, { revisionId }: { revisionI
     const parts: Record<string, string> = Object.create(null);
     const binaries: RevisionBinary[] = [];
     for (const file of (await retainedManifest({ store, revisionId })).files) {
-      const text = utf8Text({ bytes: await store.object({ file }) });
+      // Revision identities must use the same classifier as native write evidence for undo.
+      const text = decodeTurnText(await store.object({ file }));
       if (text === undefined) binaries.push({ path: file.path, sha256: file.hash, size: file.size });
       else parts[file.path] = text;
     }
@@ -351,7 +354,25 @@ async function readRevisionBytes(context: ProjectContext, { revisionId, relative
     const { files } = await retainedManifest({ store, revisionId });
     const file = files.find(({ path }) => path === relativePath);
     if (!file) fail('INVALID_PATH', `file not in revision ${revisionId}: ${relativePath}`);
-    return Uint8Array.from(await store.object({ file }));
+    const bytes = await store.object({ file });
+    // Copy: the bounded object read allocates a spare byte to detect growth, and a caller that hands
+    // on `.buffer` must get exactly the file.
+    return new Uint8Array(bytes);
+  }));
+}
+
+function updateRevisionPin(context: ProjectContext, input: { revisionId: string; pinId: string }, release: boolean): Promise<void> {
+  const { store, state } = context;
+  return serial(context, () => locked(context, async () => {
+    const current = selected(context);
+    if (!release) await retainedManifest({ store, revisionId: input.revisionId });
+    const revisionPins = changeRevisionPin(current.revisionPins, { ...input, release });
+    if (revisionPins !== current.revisionPins) {
+      const next = { ...current, revisionPins };
+      await store.writeCurrent(next);
+      state.current = next;
+    }
+    if (release) await collect(context);
   }));
 }
 
@@ -423,6 +444,12 @@ function createProjectAdapters(context: ProjectContext): FileTreeProject {
     restore: ({ snapshot }, options = {}) => restoreRevision(context, { revisionId: snapshot.revisionId, ...options }),
     listSkippedFiles: () => serial(context, async () => context.state.skipped.map(file => ({ ...file }))),
     readRevision: input => readRevision(context, input), readBytes: input => readRevisionBytes(context, input),
+    listRevisionFiles: ({ revisionId }) => serial(context, () => storeLocked(context, async () => {
+      const { files } = await retainedManifest({ store: context.store, revisionId });
+      return files.map(({ path, hash, size }) => ({ path, sha256: hash, size }));
+    })),
+    pinRevision: input => updateRevisionPin(context, input, false),
+    releaseRevisionPin: input => updateRevisionPin(context, input, true),
     close: () => serial(context, () => locked(context, async () => { rawHistory.clear(); await collect(context); context.state.closed = true; })),
   };
   return project;
@@ -430,11 +457,6 @@ function createProjectAdapters(context: ProjectContext): FileTreeProject {
 /** Keep a leading BOM in the text so a read-modify-replace round trip preserves the file's bytes. */
 function strictUtf8({ bytes }: { bytes: Uint8Array }): string {
   return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
-}
-/** Undefined means binary: the same rule that makes target.snapshot() refuse a file. */
-function utf8Text({ bytes }: { bytes: Uint8Array }): string | undefined {
-  try { return strictUtf8({ bytes }); }
-  catch { return undefined; }
 }
 function decodeText({ bytes }: { bytes: Uint8Array }): string {
   try { return strictUtf8({ bytes }); }

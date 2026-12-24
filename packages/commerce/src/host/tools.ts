@@ -1,7 +1,6 @@
 import type { AgentToolSideEffect, ToolRegistration } from "@jini-ai/core";
 import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confirm";
 import { toolMetadata } from "@jini-ai/core/tool-metadata/commerce";
-import { tableExists } from "@jini-ai/db/kernel";
 
 import { commerceCatalogDerivedRisk } from "../catalog-tools.js";
 import { toMajorString } from "../money/money.js";
@@ -41,7 +40,7 @@ function resolutionTarget({ parts }: { parts: CommerceParts }): CommerceResoluti
   const { host, orderPayments } = parts;
   const { workspaceId, siteId } = host.scope;
   return async ({ orderId }) => {
-    if (!await tableExists({ kernel: host.kernel, table: "commerce_order_payments" })) return null;
+    if (!await host.database.tableExists({ table: "commerce_order_payments" })) return null;
     const row = await orderPayments.findByOrder({ workspaceId, orderId });
     if (!row?.paymentId || row.workspaceId !== workspaceId || row.siteId !== siteId) return null;
     return { paymentId: row.paymentId, amount: row.amount, scope: { workspaceId: row.workspaceId, siteId: row.siteId,

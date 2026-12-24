@@ -1,9 +1,10 @@
 import { useRef, useState } from "react";
+import { ADMIN_MENU_DEFAULT_MAX_DEPTH } from "@jini-ai/core/contracts/site/cms-menus";
 import type { AdminMenu, AdminMenuItem, AdminMenuMode } from "../api/menus-api.types.js";
 import { menuHtmlStarter } from "../html-rules.js";
 import { pageItemsForSave, type MenuPageChoice } from "../page-link-rules.js";
 import type { MenusHostKit } from "../menus-host-kit.js";
-import { addChildAtPath, mapAtPath, moveAtPath, newItem, removeAtPath, type MenuItemIdSource } from "./menu-tree.js";
+import { addChildAtPath, mapAtPath, moveAtPath, moveToPath, newItem, removeAtPath, type MenuItemIdSource } from "./menu-tree.js";
 
 /**
  * @file The menu editor's working copy: every piece of `useState`/`useRef` state `useMenuEditor`
@@ -90,7 +91,10 @@ export function useMenuFieldActions(
 }
 
 /** The tree setters, each an immutable rebuild of `items` through `menu-tree.ts`. */
-export function useMenuItemActions({ state, itemIdSource }: { state: MenuEditorState; itemIdSource: MenuItemIdSource }, _optional = {}) {
+export function useMenuItemActions(
+  { state, itemIdSource }: { state: MenuEditorState; itemIdSource: MenuItemIdSource },
+  { maxDepth = ADMIN_MENU_DEFAULT_MAX_DEPTH }: { maxDepth?: number | undefined } = {},
+) {
   const { setItems } = state;
   function changeAt({ path, fn }: { path: number[]; fn: (item: AdminMenuItem) => AdminMenuItem }, _optional = {}) {
     setItems((prev) => mapAtPath({ items: prev, path: path, fn: fn }));
@@ -99,6 +103,8 @@ export function useMenuItemActions({ state, itemIdSource }: { state: MenuEditorS
     setItems((prev) => removeAtPath({ items: prev, path: path }));
   }
   function addChildAt({ path }: { path: number[] }, _optional = {}) {
+    // A child of an item at the limit could never be saved.
+    if (path.length >= maxDepth) return;
     setItems((prev) => addChildAtPath({ items: prev, path: path, createItem: () => newItem({ source: itemIdSource }) }));
   }
   function moveAt({ path, direction }: { path: number[]; direction: -1 | 1 }, _optional = {}) {
@@ -107,5 +113,8 @@ export function useMenuItemActions({ state, itemIdSource }: { state: MenuEditorS
   function addRootItem() {
     addChildAt({ path: [] });
   }
-  return { changeAt, removeAt, addChildAt, moveAt, addRootItem };
+  function moveTo(move: Omit<Parameters<typeof moveToPath>[0], "items">) {
+    setItems(items => moveToPath({ items, ...move }, { maxDepth }));
+  }
+  return { changeAt, removeAt, addChildAt, moveAt, addRootItem, moveTo };
 }

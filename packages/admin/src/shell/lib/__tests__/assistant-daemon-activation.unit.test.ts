@@ -11,9 +11,18 @@ describe("activateAssistantDaemon", () => {
     expect(request).toHaveBeenCalledWith("/host/activate", expect.objectContaining({ method: "POST", credentials: "same-origin" }));
   });
 
-  it("surfaces the server's public refusal reason and details", async () => {
-    const request = (() => Promise.resolve(Response.json({ error: "Not ready", code: "E1", detail: "d" }, { status: 503 }))) as unknown as typeof fetch;
+  it.each([
+    { error: "Not ready", code: "E1", detail: "d" },
+    { error: { message: "Not ready", code: "E1", details: { detail: "d" } } },
+  ])("surfaces the server's public refusal reason and details for %j", async body => {
+    const request = (() => Promise.resolve(Response.json(body, { status: 503 }))) as unknown as typeof fetch;
     await expect(activateAssistantDaemon({ endpoint: "/host/activate" }, { request })).rejects.toThrow("Not ready\nDetails: HTTP 503; E1; d");
+  });
+
+  it("keeps the server's next step and error ID", async () => {
+    const body = { error: "Port in use.", code: "E1", action: "Restart the site.", errorId: "ERR-1" };
+    const request = (() => Promise.resolve(Response.json(body, { status: 503 }))) as unknown as typeof fetch;
+    await expect(activateAssistantDaemon({ endpoint: "/host/activate" }, { request })).rejects.toThrow("Port in use. Restart the site.\nDetails: HTTP 503; E1; ERR-1");
   });
 
   it("falls back to HTTP recovery guidance for a non-JSON refusal", async () => {

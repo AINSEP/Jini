@@ -67,14 +67,16 @@ export function Marketplace({
   curated = [],
   errorText,
   renderListings,
+  useFolderRowsHook = useFolderRows,
 }: MarketplaceProps & {
   copy: ResolvedConnectorsCopy;
   errorText?: ConnectorErrorText | undefined;
   curated?: readonly ConnectorListing[];
   renderListings: (listings: readonly ConnectorListing[]) => React.ReactNode;
+  useFolderRowsHook?: typeof useFolderRows;
 }) {
   const client = useMemo(() => registry ?? createBrowserRegistryClient(fetchEndpoint), [registry, fetchEndpoint]);
-  const folderRows = useFolderRows(folder);
+  const folderRows = useFolderRowsHook(folder);
   const [search, setSearch] = useState('');
   const [pages, setPages] = useState<RegistryPage[]>([]);
   const [cursor, setCursor] = useState<string>();

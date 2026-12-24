@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
   type MutableRefObject,
+  type ReactNode,
 } from 'react';
 
 import { Icon, type IconName } from './Icon.js';
@@ -31,6 +32,19 @@ export interface HeaderActionsMenuProps {
   groups: HeaderMenuAction[][];
   /** Accessible label for the trigger button and the popover menu. */
   label: string;
+  /** Render a trigger with the supplied behavior, accessible label and disclosure state. */
+  renderTrigger?: (props: {
+    type: 'button';
+    className: string;
+    onClick: () => void;
+    'aria-haspopup': 'menu';
+    'aria-expanded': boolean;
+    'aria-label': string;
+    title: string;
+    'data-testid': string;
+  }) => ReactNode;
+  /** Content of a menu item button. The menu supplies its semantics and behavior. */
+  renderItem?: (item: HeaderMenuAction) => ReactNode;
   /** Custom hook override for dependency injection / testing. */
   useHeaderActionsMenu?: typeof useHeaderActionsMenu;
 }
@@ -162,26 +176,30 @@ export function useHeaderActionsMenu(groups: HeaderMenuAction[][]): UseHeaderAct
 export function HeaderActionsMenu({
   groups,
   label,
+  renderTrigger,
+  renderItem,
   useHeaderActionsMenu: useHeaderActionsMenuHook = useHeaderActionsMenu,
 }: HeaderActionsMenuProps) {
   const { open, toggle, close, containerRef, visibleGroups } = useHeaderActionsMenuHook(groups);
 
   if (visibleGroups.length === 0) return null;
 
+  const triggerProps = {
+    type: 'button',
+    className: 'jini-header-actions-menu-trigger',
+    onClick: toggle,
+    'aria-haspopup': 'menu',
+    'aria-expanded': open,
+    'aria-label': label,
+    title: label,
+    'data-testid': 'header-actions-menu-trigger',
+  } as const;
+
   return (
     <div className="jini-header-actions-menu" ref={containerRef}>
-      <button
-        type="button"
-        className="jini-header-actions-menu-trigger"
-        onClick={toggle}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={label}
-        title={label}
-        data-testid="header-actions-menu-trigger"
-      >
-        <Icon name="more-horizontal" size={16} />
-      </button>
+      {renderTrigger ? renderTrigger(triggerProps) : (
+        <button {...triggerProps}><Icon name="more-horizontal" size={16} /></button>
+      )}
       {open ? (
         <div className="jini-header-actions-menu-popover" role="menu" aria-label={label}>
           {visibleGroups.map((group, groupIndex) => (
@@ -195,6 +213,7 @@ export function HeaderActionsMenu({
                   type="button"
                   role={headerMenuItemRole(item.active)}
                   aria-checked={headerMenuItemAriaChecked(item.active)}
+                  aria-label={renderItem ? item.label : undefined}
                   className="jini-header-actions-menu-item"
                   disabled={headerMenuItemDisabled(item)}
                   aria-busy={headerMenuItemBusy(item)}
@@ -203,15 +222,7 @@ export function HeaderActionsMenu({
                     close();
                   }}
                 >
-                  <span className="jini-header-actions-menu-item-icon" aria-hidden>
-                    <Icon name={headerMenuItemIcon(item)} size={15} />
-                  </span>
-                  <span className="jini-header-actions-menu-item-label">{item.label}</span>
-                  {item.active ? (
-                    <span className="jini-header-actions-menu-item-check" aria-hidden>
-                      <Icon name="check" size={14} />
-                    </span>
-                  ) : null}
+                  {renderItem ? renderItem(item) : <DefaultMenuItem item={item} />}
                 </button>
               ))}
             </Fragment>
@@ -220,4 +231,18 @@ export function HeaderActionsMenu({
       ) : null}
     </div>
   );
+}
+
+function DefaultMenuItem({ item }: { item: HeaderMenuAction }) {
+  return <>
+    <span className="jini-header-actions-menu-item-icon" aria-hidden>
+      <Icon name={headerMenuItemIcon(item)} size={15} />
+    </span>
+    <span className="jini-header-actions-menu-item-label">{item.label}</span>
+    {item.active ? (
+      <span className="jini-header-actions-menu-item-check" aria-hidden>
+        <Icon name="check" size={14} />
+      </span>
+    ) : null}
+  </>;
 }

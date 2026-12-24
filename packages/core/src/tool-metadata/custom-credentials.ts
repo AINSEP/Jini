@@ -26,6 +26,8 @@ export const toolMetadata = {
       queries: [
         "Prefer credential_copy_from_project FIRST when a key might already exist in Shared Keys or on another site; its picker includes Enter a new key. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker.",
         "Save a new API credential through a secure human form.",
+        "Save this API key.",
+        "Save this credential.",
         "Set up my hosting account with a hosting API token before deploying an app.",
         "Add a provider token so this site can use my hosting account.",
         "Rotate the token on an existing saved account without changing the username.",

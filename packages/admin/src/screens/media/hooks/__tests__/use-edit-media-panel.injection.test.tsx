@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { FetchQueryProvider, useFetchMutation, useFetchQuery } from "@jini-ai/ui/fetch-query";
 import { bindEditMediaPanel } from "../use-edit-media-panel.hooks.js";
@@ -36,11 +36,12 @@ it("parses the live draft with the host parser and embed policy", async () => {
   expect(result.current.htmlAttributesError).toBeNull();
 });
 
-async function setupPanel(options: { publicUrl?: string; writeText?: (text: string) => Promise<void> } = {}) {
+async function setupPanel(options: { publicUrl?: string; video?: boolean; writeText?: (text: string) => Promise<void> } = {}) {
   const store = createFakeMediaPort();
   const { media } = await store.uploadMedia({ filename: "map.png", contentType: "image/png", dataBase64: "AA==" });
-  const item = { ...media, publicUrl: options.publicUrl ?? null, createdBy: "unknown-key", cssClass: "old-class", htmlAttributes: 'title="Old"' };
-  const port = createFakeMediaPort({ media: [item] });
+  const item = { ...media, ...(options.video ? { contentType: "video/mp4", captions: null } : {}), publicUrl: options.publicUrl ?? null, createdBy: "unknown-key", cssClass: "old-class", htmlAttributes: 'title="Old"' };
+  const caption = { ...media, id: "caption-file", slug: "caption-file", title: "Captions", contentType: "text/vtt" };
+  const port = createFakeMediaPort({ media: options.video ? [item, caption] : [item] });
   const updateMedia = vi.fn(port.updateMedia);
   const onSaved = vi.fn();
   const onCancel = vi.fn();
@@ -69,9 +70,18 @@ it("closes a no-op draft without writing, then persists explicit clears for CSS 
     result.current.setDescription(" ");
   });
   await act(() => result.current.save());
-  expect(updateMedia.mock.calls).toEqual([[{ id: item.id }, { cssClass: null, htmlAttributes: null }]]);
+  expect(updateMedia.mock.calls).toEqual([[{ id: item.id }, { cssClass: null, htmlAttributes: null, expectedVersion: item.version }]]);
   expect(onSaved.mock.calls).toEqual([[]]);
-  expect((await port.listMedia()).media).toEqual([{ ...item, cssClass: null, htmlAttributes: null }]);
+  expect((await port.listMedia()).media).toEqual([{ ...item, version: item.version + 1, cssClass: null, htmlAttributes: null }]);
+});
+
+it("offers only WebVTT assets and saves the selected track against the original version", async () => {
+  const { result, item, updateMedia } = await setupPanel({ video: true });
+  await waitFor(() => expect(result.current.captionTrack?.choices.map(asset => asset.id)).toEqual(["caption-file"]));
+  const captions = { assetId: "caption-file", srclang: "en", label: "English" };
+  act(() => result.current.captionTrack?.setValue(captions));
+  await act(() => result.current.save());
+  expect(updateMedia).toHaveBeenCalledExactlyOnceWith({ id: item.id }, { captions, expectedVersion: item.version });
 });
 
 it("never writes a missing public URL and never shows copied for a denied clipboard operation", async () => {
@@ -120,8 +130,8 @@ it("persists a nonblank description without trimming the operator's meaningful t
   const { result, port, item, updateMedia, onSaved, onCancel } = await setupPanel();
   act(() => result.current.setDescription("  Map of the north trail  "));
   await act(() => result.current.save());
-  expect(updateMedia.mock.calls).toEqual([[{ id: item.id }, { description: "  Map of the north trail  " }]]);
-  expect((await port.listMedia()).media).toEqual([{ ...item, description: "  Map of the north trail  " }]);
+  expect(updateMedia.mock.calls).toEqual([[{ id: item.id }, { description: "  Map of the north trail  ", expectedVersion: item.version }]]);
+  expect((await port.listMedia()).media).toEqual([{ ...item, version: item.version + 1, description: "  Map of the north trail  " }]);
   expect(result.current.description).toBe("  Map of the north trail  ");
   expect(onSaved.mock.calls).toEqual([[]]);
   expect(onCancel.mock.calls).toEqual([]);

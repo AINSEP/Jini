@@ -31,7 +31,7 @@ import type { ToolMetadata } from './tool-metadata-types.js';
 import type { JsonValue } from './primitives/json.js';
 import { normalizeToolInput, type ToolInputNormalizer } from './tool-input-normalization.js';
 import type { CommandInspection } from './tool-command-validation.js';
-import type { ToolApprovalFormatter } from './tool-approval-presentation.js';
+import type { ToolApprovalDescriber, ToolApprovalFormatter } from './tool-approval-presentation.js';
 import { warnIfApprovalPolicyMissing } from './approval-mark.js';
 import { DENIAL_EXPLANATION } from './denial-mark.js';
 
@@ -245,8 +245,9 @@ export interface ToolExecutionOptions {
    * transport gates. Rejects on denial, failed confirmation, validation or execution failure.
    * A composition-owned registry may retain a source registration behind a derived catalog card.
    * Batch wrappers use this port for each final merged input; every supplied registry is gated.
+   * `batchItem` is the input's index in its batch; the transport marks the call's cards with it.
    */
-  readonly invokeTool?: (required: { toolId: string; input: unknown }, optional?: { registry?: ToolRegistry }) => Promise<unknown>;
+  readonly invokeTool?: (required: { toolId: string; input: unknown }, optional?: { registry?: ToolRegistry; batchItem?: number }) => Promise<unknown>;
 }
 
 /** Runs the tool's actual side effect. Only ever invoked by `ToolExecutor`, never called directly by a route/agent holding the registry. */
@@ -285,6 +286,8 @@ export interface ToolRegistration {
   readonly normalizeInput?: ToolInputNormalizer;
   /** Trusted presentation code stays on the registration so discovery descriptors remain serializable. */
   readonly summarizeApproval?: ToolApprovalFormatter;
+  /** Optional owner-only lookup. Discovery and handler results never receive this copy. */
+  readonly describeApproval?: ToolApprovalDescriber;
   readonly descriptor: ToolDescriptor;
   readonly handler: ToolHandler;
   readonly policy: ToolPolicy;
@@ -428,7 +431,7 @@ export interface ToolAuthorizationDelegate {
  * to use it after checking the decision.
  */
 export type ToolInvocationAuthorization =
-  | { readonly descriptor: ToolDescriptor; readonly decision: 'allow'; readonly handler: ToolHandler; readonly input: unknown; readonly normalizationNotes: readonly string[]; readonly commandContract?: CommandInspection; readonly summarizeApproval?: ToolApprovalFormatter; readonly quote?: ToolRegistration['quote'] }
+  | { readonly descriptor: ToolDescriptor; readonly decision: 'allow'; readonly handler: ToolHandler; readonly input: unknown; readonly normalizationNotes: readonly string[]; readonly commandContract?: CommandInspection; readonly summarizeApproval?: ToolApprovalFormatter; readonly describeApproval?: ToolApprovalDescriber; readonly quote?: ToolRegistration['quote'] }
   | { readonly descriptor: ToolDescriptor; readonly decision: 'deny' };
 
 /** Whether a registration has no schema or domain input-normalization hook. O(1), no effects. */
@@ -447,12 +450,14 @@ function normalizeInvocation({ registration, input, validateCommandInput }: {
   return normalizeToolInput({ input, registration });
 }
 
-function invocationDecision({ decision, descriptor, handler, input, normalizationNotes, commandContract, summarizeApproval, quote }: {
+function invocationDecision({ decision, descriptor, handler, input, normalizationNotes, commandContract, summarizeApproval, describeApproval, quote }: {
   decision: AuthorizationDecision; descriptor: ToolDescriptor; handler: ToolHandler; input: unknown;
-  normalizationNotes: readonly string[]; commandContract: CommandInspection | undefined; summarizeApproval: ToolApprovalFormatter | undefined; quote: ToolRegistration['quote'];
+  normalizationNotes: readonly string[]; commandContract: CommandInspection | undefined; summarizeApproval: ToolApprovalFormatter | undefined;
+  describeApproval: ToolApprovalDescriber | undefined; quote: ToolRegistration['quote'];
 }): ToolInvocationAuthorization {
   return decision === 'allow' ? { descriptor, decision, handler, input, normalizationNotes,
-    ...(commandContract ? { commandContract } : {}), ...(summarizeApproval ? { summarizeApproval } : {}), ...(quote ? { quote } : {}) } : { descriptor, decision: 'deny' };
+    ...(commandContract ? { commandContract } : {}), ...(summarizeApproval ? { summarizeApproval } : {}),
+    ...(describeApproval ? { describeApproval } : {}), ...(quote ? { quote } : {}) } : { descriptor, decision: 'deny' };
 }
 
 /**
@@ -496,7 +501,8 @@ export async function authorizeToolInvocation(
   let decision = await policy.authorize(context);
   if (decision === 'allow' && delegate?.onAuthorize) decision = await delegate.onAuthorize(context);
   return invocationDecision({ decision, descriptor, handler, input, normalizationNotes: normalized.notes,
-    commandContract: selected, summarizeApproval: registration.summarizeApproval, quote: registration.quote });
+    commandContract: selected, summarizeApproval: registration.summarizeApproval,
+    describeApproval: registration.describeApproval, quote: registration.quote });
 }
 
 function invocationCommand(state: RegistryState | undefined, toolId: string, validate: true | undefined, narrowed: CommandInspection | undefined): CommandInspection | undefined {

@@ -130,7 +130,7 @@ export function useComposerHandlePublisher(
     composerHandle.current = {
       addFolders: pane.composer.addFolders,
       insertText: (text) => pane.composer.setDraft(appended(text)),
-      insertDictation: (text) => (pane.composer.typeDraft ?? pane.composer.setDraft)(appended(text)),
+      insertDictation: (text) => pane.composer.typeDraft ? pane.composer.typeDraft(appended(text), { source: 'dictation' }) : pane.composer.setDraft(appended(text)),
       // `cancel` marks an idle conversation canceled too, hence the guard the Stop button gets by
       // only showing while streaming.
       stopRun: () => { if (conversationRef.current.isStreaming) conversationRef.current.cancel(); },
@@ -168,6 +168,7 @@ function buildChatPaneArguments({ p, transport, runtimeView, apiModeConfigured }
 }, _optional = {}) {
   return definedProps({ source: {
     transport,
+    disabled: p.disabled,
     useQueuedMessagesHook: p.useQueuedMessagesHook,
     report: p.report,
     reporter: p.reporter,
@@ -183,6 +184,8 @@ function buildChatPaneArguments({ p, transport, runtimeView, apiModeConfigured }
     initialDraft: p.initialDraft,
     composerHistoryScope: p.composerHistoryScope,
     composerHistoryStorage: p.composerHistoryStorage,
+    queueStorage: p.queueStorage,
+    queueMemory: p.queueMemory,
     composerHistoryCap: p.composerHistoryCap,
     validateAttachments: p.validateAttachments,
     uploadAttachments: p.uploadAttachments,
@@ -206,6 +209,13 @@ function buildChatPaneArguments({ p, transport, runtimeView, apiModeConfigured }
 /** Nothing usable is selected and no configured BYOK turn can stand in (split out of `ChatPane` for its complexity budget). */
 function isChatPaneUnavailable({ selectedAgent, apiModeConfigured }: { selectedAgent: unknown; apiModeConfigured: boolean }, _optional: Record<string, never> = {}): boolean {
   return selectedAgent === undefined && !apiModeConfigured;
+}
+
+function resolveControlWarning({ props, useControlWarningHook = useMissingControlWarning }: {
+  props: ChatPaneProps;
+  useControlWarningHook: typeof useMissingControlWarning | undefined;
+}): { useControlWarningHook: typeof useMissingControlWarning; input: Parameters<typeof useMissingControlWarning>[0] } {
+  return { useControlWarningHook, input: { props } };
 }
 
 function resolvePaneFileDrop({ p, surface, unavailable, pane, useFileDropHook = useChatPaneFileDrop }: {
@@ -232,9 +242,10 @@ function resolvePaneFileDrop({ p, surface, unavailable, pane, useFileDropHook = 
 export function ChatPane({ useAgentHandleHook = useAgentHandle, useTHook = useT, useChatPaneSurfaceHook = useChatPaneSurface,
   useChatPaneComposerPlaceholderHook = useChatPaneComposerPlaceholder, useChatPaneRuntimeInventoryHook = useChatPaneRuntimeInventory,
   useChatPaneTransportHook = useChatPaneTransport, useChatPaneHook = useChatPane, useComposerHandlePublisherHook = useComposerHandlePublisher,
-  useChatPaneAgentControlHook = useChatPaneAgentControl, useChatPaneFileDropHook,
+  useChatPaneAgentControlHook = useChatPaneAgentControl, useMissingControlWarningHook, useChatPaneFileDropHook,
   useChatPaneControlsHeightHook, useChatPaneSuggestionHook, useChatPaneNewTabLinksHook, useChatPaneTranscriptPropsHook, ...props }: ChatPaneProps) {
-  useMissingControlWarning({ props });
+  const controlWarning = resolveControlWarning({ props, useControlWarningHook: useMissingControlWarningHook });
+  controlWarning.useControlWarningHook(controlWarning.input);
   const p = applyChatPaneDefaults(props);
   const transport = useChatPaneTransportHook(p);
   const base = useAgentHandleHook({ agentHandle: p.agentHandle });

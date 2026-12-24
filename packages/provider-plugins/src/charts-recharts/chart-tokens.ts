@@ -16,7 +16,8 @@
  * here, so a host's theme stays the single owner of color.
  */
 
-/** Categorical series colors in fixed order; past the last one the colors repeat and `seriesCue` tells them apart. */
+/** Categorical series colors in fixed order; larger datasets repeat the palette with named legends.
+ * `seriesCue` tells the repeated colors apart. */
 export const CHART_SERIES_COLORS = [
   'var(--jini-chart-1, var(--jini-chart-default-1))',
   'var(--jini-chart-2, var(--jini-chart-default-2))',

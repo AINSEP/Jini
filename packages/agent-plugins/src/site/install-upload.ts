@@ -8,7 +8,8 @@ import type { readInstalledAgentPluginIdentity } from "@jini-ai/agent-plugins/li
 import type { PluginHostPort, AgentPluginLayout } from "@jini-ai/core/contracts/headless/plugin-host";
 /**
  * @file `installUploadedAgentPlugin()` — the admin "Add a plugin" upload: one operator-supplied
- * `.zip` of an agent-plugins.org package, installed for one workspace and left switched OFF.
+ * `.zip` of an agent-plugins.org package, installed for one workspace. A first install is switched
+ * on; a replacement or update keeps the saved on/off state.
  *
  * No second install path. Extraction, containment, size caps, the digest check and publication are
  * all `installAgentPlugin()`'s (`install.ts`), exactly as the bundled seed uses it; this module only

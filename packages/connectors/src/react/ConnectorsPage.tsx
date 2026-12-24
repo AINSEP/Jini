@@ -1,8 +1,10 @@
 /**
- * @file The connector page shell: header, tabs and the context each tab renders from.
+ * @file The connector browser: search, trust filter, paste-a-URL, and a grid of
+ * cards whose state follows the installer, in host-extendable tabs.
  *
- * Ports and strings are props or context ports; this file owns only the wiring.
- * The default tab lists added connectors and offers one "Add connector" action.
+ * Ports and strings are props or context ports; this file owns only the wiring
+ * between the hooks and the cards. The sections are separate small components
+ * so no one function carries the whole screen. The default tab lists added connectors and offers one "Add connector" action.
  */
 
 import { useId, useMemo, useState, type ComponentType, type ReactNode } from 'react';
@@ -15,12 +17,14 @@ import type {
   ConnectorsCopy,
 } from '../ports/index.js';
 import { ConnectorCard, type ConnectorCardProps } from './ConnectorCard.js';
-import { useOptionalConnectorUiPorts } from './context.js';
+import { useOptionalConnectorUiPorts, type ConnectorUiPorts } from './context.js';
 import { resolveCopy, type ResolvedConnectorsCopy } from './copy.js';
 import { defaultConnectorsTabs } from './default-tabs.js';
 import type { ConnectorErrorText } from './error-text.js';
 import { useConnectorCatalog, useConnectorInstaller } from './hooks.js';
+import type { ConnectorsKit } from './kit.js';
 import type { MarketplaceProps } from './Marketplace.js';
+import { useSavedListings } from './saved-listings.js';
 import { withScope } from './scope.js';
 import { useSignInNotice } from './sign-in.js';
 import { ConnectorTabBar, type ConnectorCardActions, type ConnectorsSlots, type ConnectorsTab, type ConnectorsTabContext } from './tabs.js';
@@ -31,6 +35,8 @@ export interface ConnectorsPageProps {
   readonly catalog?: ConnectorCatalogPort | undefined;
   readonly installer?: ConnectorInstaller | undefined;
   readonly copy?: ConnectorsCopy | undefined;
+  /** The host's dialog and switch; required here or in the provider's ports. */
+  readonly kit?: ConnectorsKit | undefined;
   readonly marketplace?: MarketplaceProps;
   readonly saveConnectorFiles?: SaveConnectorFiles;
   /** Listings the host vouches for, usually from `curatedFromConfig`. */
@@ -70,6 +76,7 @@ export interface ConnectorsPageHookInjection {
   readonly useInstallerHook?: typeof useConnectorInstaller;
   readonly usePortsHook?: typeof useOptionalConnectorUiPorts;
   readonly useSignInHook?: typeof useSignInNotice;
+  readonly useSavedListingsHook?: typeof useSavedListings;
 }
 
 interface HeaderParts {
@@ -120,7 +127,7 @@ function ConnectorPanels({ context, tabs, tabId, onTabChange }: {
 
 function tabContext(
   props: ConnectorsPageProps,
-  ports: Pick<ConnectorsTabContext, 'catalog' | 'installer'> & { copy: ResolvedConnectorsCopy },
+  { kit, ...ports }: Pick<ConnectorsTabContext, 'catalog' | 'installer' | 'savedListings'> & { copy: ResolvedConnectorsCopy; kit: ConnectorsKit },
 ): ConnectorsTabContext {
   return {
     ...ports,
@@ -128,7 +135,7 @@ function tabContext(
     curatedProblems: props.curatedProblems,
     marketplace: props.marketplace,
     saveConnectorFiles: props.saveConnectorFiles,
-    components: { Card: props.components?.Card ?? ConnectorCard },
+    components: { ...kit, Card: props.components?.Card ?? ConnectorCard },
     cardActions: props.cardActions,
     scopeId: props.scopeId,
     targetServerId: props.targetServerId,
@@ -143,6 +150,11 @@ function requirePageCopy(copy: ConnectorsCopy | undefined): ConnectorsCopy {
   return copy;
 }
 
+function requirePageKit(kit: ConnectorsKit | undefined): ConnectorsKit {
+  if (kit === undefined) throw new Error('ConnectorsPage: pass kit ({ Dialog, Switch }) or give it to ConnectorUiProvider.');
+  return kit;
+}
+
 /** Stands in when search comes only from curated entries or a registry client. */
 const noCatalog: ConnectorCatalogPort = {
   list: async () => ({ listings: [], nextCursor: null, dropped: 0, stale: false }),
@@ -152,6 +164,16 @@ const noCatalog: ConnectorCatalogPort = {
 function catalogPort(props: ConnectorsPageProps, provided: ConnectorCatalogPort | undefined): ConnectorCatalogPort | undefined {
   const searchable = props.curated !== undefined || props.marketplace !== undefined;
   return props.catalog ?? provided ?? (searchable ? noCatalog : undefined);
+}
+
+/** The page's own ports, each falling back to the provider's. */
+function pagePorts(props: ConnectorsPageProps, provided: ConnectorUiPorts | null) {
+  return {
+    copy: resolveCopy(requirePageCopy(props.copy ?? provided?.copy)),
+    kit: requirePageKit(props.kit ?? provided?.kit),
+    catalog: catalogPort(props, provided?.catalog),
+    installer: props.installer ?? provided?.installer,
+  };
 }
 
 function PageFrame({ chrome, header, children }: { chrome: 'page' | 'panel'; header: HeaderParts; children: ReactNode }) {
@@ -179,7 +201,7 @@ function SignInNotice({ titles, copy }: { titles: readonly string[]; copy: Resol
 }
 
 /**
- * @throws {Error} When `copy` is neither passed nor provided by context.
+ * @throws {Error} When `copy` or `kit` is neither passed nor provided by context.
  * @complexity O(listings × installed) per render.
  */
 export function ConnectorsPage({
@@ -187,20 +209,20 @@ export function ConnectorsPage({
   useInstallerHook = useConnectorInstaller,
   usePortsHook = useOptionalConnectorUiPorts,
   useSignInHook = useSignInNotice,
+  useSavedListingsHook = useSavedListings,
   ...props
 }: ConnectorsPageProps & ConnectorsPageHookInjection = {}) {
-  const ports = usePortsHook();
-  const copy = resolveCopy(requirePageCopy(props.copy ?? ports?.copy));
-  const catalog = useCatalogHook({ catalog: catalogPort(props, ports?.catalog) });
-  const port = props.installer ?? ports?.installer;
+  const { copy, kit, catalog: catalogSource, installer: port } = pagePorts(props, usePortsHook());
+  const catalog = useCatalogHook({ catalog: catalogSource });
   const scoped = useMemo(() => port && withScope(port, props.scopeId), [port, props.scopeId]);
   const installer = useInstallerHook({ installer: scoped });
   const signedIn = useSignInHook(installer);
+  const savedListings = useSavedListingsHook({ port: catalogSource, page: catalog, curated: props.curated, installer });
   return (
     <PageFrame chrome={props.chrome ?? 'page'} header={headerParts(props, copy)}>
       <SignInNotice titles={signedIn} copy={copy} />
       <ConnectorPanels
-        context={tabContext(props, { catalog, installer, copy })}
+        context={tabContext(props, { catalog, installer, copy, kit, savedListings })}
         tabs={props.tabs ?? defaultConnectorsTabs}
         tabId={props.tabId}
         onTabChange={props.onTabChange}

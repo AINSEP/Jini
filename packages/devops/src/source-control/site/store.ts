@@ -6,7 +6,7 @@ import type { Clock as ClockPort, UUID } from "@jini-ai/core/primitives";
 import { isUniqueViolation } from "@jini-ai/core/contracts/storage";
 import type { KeyringPort } from "@jini-ai/core/contracts/vault";
 import type { SecretSealerPort } from "@jini-ai/core/contracts/vault";
-import { VaultError, type VaultSummary } from "@jini-ai/core/contracts/vault";
+import { isInVaultQueryScope, VaultError, type VaultSummary } from "@jini-ai/core/contracts/vault";
 import type { CredentialScope } from "@jini-ai/core/contracts/site/credential-project-half";
 interface ScopedCredentialDeps<D> { readonly deps: D; readonly workspaceId: string; readonly scope: CredentialScope }
 import type { DescriptorI18n } from "@jini-ai/core/text";
@@ -255,7 +255,7 @@ async function assertLabelFreeOnSite({ deps, target, workspaceId, providerId, la
 /** A rename or host move of a project row is checked as a create is: a label this site's own row
  * already uses would hide the moved row here. An unchanged label and host needs no check. */
 async function assertMoveFreeOnSite({ deps, scoped, existing, workspaceId, providerId, label }: { deps: SourceControlCredentialReadDeps;
-  scoped: ScopedCredentialDeps<unknown>; existing: SourceControlCredentialSetRecord; workspaceId: UUID; providerId: SourceControlProviderId; label: string }, _options = {}): Promise<void> {
+  scoped: ScopedCredentialDeps<unknown>; existing: Pick<SourceControlCredentialSetRecord, "label" | "providerId">; workspaceId: UUID; providerId: SourceControlProviderId; label: string }, _options = {}): Promise<void> {
   if (label === existing.label && providerId === existing.providerId) return;
   await assertLabelFreeOnSite({ deps, target: scoped, workspaceId, providerId, label });
 }
@@ -334,13 +334,19 @@ async function loadSourceControlCredentialUpdate({ deps, input }: { deps: Source
   // Changed where it lives: this site's own row, else the project's attached row.
   const located = await locateById(deps, input);
   if (!located) throw new SourceControlCredentialNotFoundError(`no source control credential '${input.id}' in this workspace`);
-  const { scoped, record: existing } = located;
-  const label = input.label !== undefined ? validateLabel({ deps: deps.deps, raw: input.label, assertCredentialFreeField: deps.assertCredentialFreeField }) : existing.label;
+  const { scoped } = located;
+  const requestedLabel = input.label === undefined ? undefined : validateLabel({ deps: deps.deps, raw: input.label, assertCredentialFreeField: deps.assertCredentialFreeField });
   const requestedDefault = optionalBoolean({ raw: input.isDefault, field: "isDefault" });
   if (!scoped.deps.repo.vault) throw new SourceControlCredentialSecretStoreUnconfiguredError(deps.deps.CREDENTIAL_MESSAGES.storage);
   const row = await scoped.deps.repo.vault.find({ workspaceId: scoped.workspaceId, id: input.id });
-  if (!row) throw new SourceControlCredentialNotFoundError(`no source control credential '${input.id}' in this workspace`);
   const where = bound(scoped.deps).scope({ workspaceId: scoped.workspaceId, kind: "source-control" });
+  if (!row || !isInVaultQueryScope({ record: row, query: where }) || row.binding !== where.binding) {
+    throw new SourceControlCredentialNotFoundError(`no source control credential '${input.id}' in this workspace`);
+  }
+  if (row.provider === null || !row.sealed) throw new VaultError({ code: "invalid-record" });
+  // The scope lookup may predate a rename or provider move. Derive preserved fields from the CAS revision.
+  const existing = { label: row.label, providerId: row.provider };
+  const label = requestedLabel ?? existing.label;
   return { scoped, existing, label, requestedDefault, row, where };
 }
 

@@ -115,7 +115,8 @@ challenge or published protected-resource metadata means sign-in, a normal MCP
 answer means none, and anything else is a typed error with nothing saved. Known limit:
 a server that answers `initialize` openly and asks for sign-in only on later calls is
 saved as needing none. Pass the
-installer `http` (the `OAuthHttpPorts` your sign-in service uses). A host that keeps
+installer `http` (the `OAuthHttpPorts` your sign-in service uses) and
+`discoverResourceMetadata` (`discoverProtectedResourceMetadata` from `@jini-ai/oauth`). A host that keeps
 connections in its own records passes `store` (`ConnectorStore`) instead of the
 hosted repo and vault ports.
 
@@ -139,8 +140,9 @@ Treat the folder as private when imported configurations contain credentials.
 ```tsx
 import { ConnectorsPage, defaultConnectorsTabs } from '@jini-ai/connectors/react';
 import '@jini-ai/connectors/react/styles.css';
+import { Dialog, Switch } from '@jini-ai/ui-kit/react';
 
-<ConnectorsPage catalog={catalog} installer={installer} copy={copy} curated={curated}
+<ConnectorsPage catalog={catalog} installer={installer} copy={copy} kit={{ Dialog, Switch }} curated={curated}
   tabs={[...defaultConnectorsTabs, { id: 'approvals', label: 'Always allow', render: () => <Approvals /> }]} />
 ```
 
@@ -169,7 +171,8 @@ opens one search box and a paste field.
 - With `curated` or `marketplace`, `catalog` may be left out. Host entries come
   first and hide registry rows naming the same server or endpoint.
 - Labels beyond the required copy keys are optional and default to English.
-- The React subpath needs `@jini-ai/ui-kit` (a required peer) and `react-dom`.
+- `kit` supplies the dialog and switch. `@jini-ai/ui-kit/react` has both; any
+  components with the same props work. Pass it here or in `ConnectorUiProvider`'s ports.
 
 ## The composer's "+" menu
 

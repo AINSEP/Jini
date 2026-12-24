@@ -78,6 +78,14 @@ describe('SourceConfigItemCard', () => {
     expect(screen.queryByText('sk-ant-1234567890wxyz')).toBeNull();
   });
 
+  it('shows the name of a chosen option, not its stored code', async () => {
+    const transport: SourceFieldSpec = { key: 'transport', label: 'Connection type', kind: 'select', options: [{ value: 'streamable_http', label: 'Hosted server (URL)' }] };
+    const source: SourceConfigItem = { id: 's1', label: 'Docs', fields: { transport: 'streamable_http' } };
+    const { container } = render(<SourceConfigItemCard {...baseProps({ source, fieldSpecs: [transport] })} />);
+    await userEvent.click(screen.getByRole('button', { name: /Docs/ }));
+    expect(container.querySelector('.jini-source-config-item-card-fields dd')?.textContent).toBe('Hosted server (URL)');
+  });
+
   it('collapses again on a second click', async () => {
     render(<SourceConfigItemCard {...baseProps()} />);
     const toggle = screen.getByRole('button', { name: 'https://a.example' });
@@ -337,6 +345,16 @@ describe('SourceConfigItemCard', () => {
 
       expect((await screen.findByRole('alert')).textContent).toBe('a streamable_http server needs a URL');
       expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy();
+    });
+
+    it("shows the plain sentence, not the exception's words, when the save throws", async () => {
+      const user = userEvent.setup();
+      const onUpdate = vi.fn().mockRejectedValue(new Error('internal detail'));
+      render(<SourceConfigItemCard {...baseProps({ onUpdate })} />);
+      await user.click(screen.getByRole('button', { name: 'https://a.example' }));
+      await user.click(screen.getByRole('button', { name: 'Edit' }));
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      expect((await screen.findByRole('alert')).textContent).toBe('Could not save changes.');
     });
 
     it('discards edits when Cancel is clicked, without calling onUpdate', async () => {

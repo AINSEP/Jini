@@ -59,3 +59,11 @@ it('prefers a parsed 5xx error string and drops a non-string code', async () => 
   const error = await failureOf(async () => new Response(JSON.stringify(body), { status: 500 }));
   expect(error).toMatchObject({ status: 500, code: undefined, message: 'down for maintenance', body });
 });
+
+it.each([
+  { error: 'Not ready', code: 'BUSY', errorId: 'ref-1' },
+  { error: { message: 'Not ready', code: 'BUSY', details: { errorId: 'ref-1' } } },
+])('keeps server wording, code and the original response body for %j', async body => {
+  const error = await failureOf(async () => Response.json(body, { status: 409 }));
+  expect(error).toMatchObject({ message: 'Not ready', code: 'BUSY', status: 409, body });
+});

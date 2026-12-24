@@ -143,7 +143,7 @@ function flow(controller: Controller) {
 it("disclosure distinguishes unknown from zero and exposes the baseline alarm only without a baseline", () => {
   const known = { partial: true, watermarkBaselineAvailable: true, counts: { posts: 0, pages: 4 } } as const;
   const { rerender } = render(flow(restoreController()));
-  expect(screen.getByText("Computing the discarded-write-window disclosure…").textContent).toMatch(/Computing/);
+  expect(screen.getByText("Checking what a restore would discard…").textContent).toMatch(/Checking/);
   expect(screen.queryByRole("checkbox")).toBeNull();
   rerender(flow(restoreController({ disclosure: known, error: "Disclosure read failed", ceremonyError: "Planning refused" })));
   expect(screen.getByText("Disclosure read failed").textContent).toBe("Disclosure read failed");

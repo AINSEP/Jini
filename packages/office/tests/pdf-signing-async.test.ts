@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { PdfSigningLibraryIdError } from '../src/pdf/signing/async-access.js';
 import { createPdfSigningPort } from '../src/pdf/signing/port.js';
+import type { PdfRef } from '../src/pdf/workspace.js';
 import { memorySigningHost, sourceId as id } from './fixtures/memory-signing-host.js';
 
 const field = { kind: 'signature', page: 1, x: 0.15, y: 0.45, width: 0.22, height: 0.055, required: true, signer: 'Sam Rivera' } as const;
@@ -86,6 +87,24 @@ test('two concurrent retries that both reach publish get the same copy', async (
   expect(host.audits).toHaveLength(1);
 });
 
+test('finish refuses a newer draft that no longer refers to the published copy', async () => {
+  const { host, first } = await prepared();
+  const publish = host.store.publish;
+  host.store.publish = async (input) => {
+    const result = await publish(input);
+    const saved = input.signedDraft(result.id);
+    expect(await host.store.writeDraft({
+      workspaceId: input.workspaceId, id, expectedRevision: saved.revision,
+      draft: { revision: saved.revision + 1, fields: [], appearances: {} },
+    })).toBe(true);
+    return result;
+  };
+
+  await expect(first.finishBatch(sign, 'user', allow)).rejects.toThrow(stale);
+  expect(host.copies('north')).toBe(1);
+  expect((await first.state({ id })).draft.revision).toBe(3);
+});
+
 test('a Library id that is not a UUID v4 is refused by name', async () => {
   const { host, first } = await prepared();
   host.hooks.newId = () => 'file-42';
@@ -97,6 +116,7 @@ test('a Library id that is not a UUID v4 is refused by name', async () => {
 test('the signing port works over the asynchronous service', async () => {
   const { first } = await prepared();
   const port = createPdfSigningPort(first);
-  await expect(port.applyBatch({ ref: id, revision: 1, marks: {} })).resolves.toMatchObject({ revision: 2 });
-  await expect(port.finishSigning({ ref: id, revision: 2 })).resolves.toMatchObject({ revision: 3, signedCopy: { signed: true } });
+  const ref = id as PdfRef;
+  await expect(port.applyBatch({ ref, revision: 1, marks: {} })).resolves.toMatchObject({ revision: 2 });
+  await expect(port.finishSigning({ ref, revision: 2 })).resolves.toMatchObject({ revision: 3, signedCopy: { signed: true } });
 });

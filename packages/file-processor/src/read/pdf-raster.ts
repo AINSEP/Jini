@@ -2,7 +2,7 @@ import type { getDocumentProxy } from 'unpdf';
 import { loadEngine } from '../base/optional-engine.js';
 import { FileProcessingError, type FileReadLimits } from '../base/contracts.js';
 import { requireWithin, resolveLimits } from '../base/limits.js';
-import { loadUnpdf } from './unpdf-engine.js';
+import { createPdfCanvasFactory, loadUnpdf } from './unpdf-engine.js';
 
 export interface PdfRasterOptions {
   readonly page: number;
@@ -21,10 +21,10 @@ function rasterViewport(
 }
 
 async function rasterDocument(bytes: Uint8Array) {
-  const { createIsomorphicCanvasFactory, getResolvedPDFJS } = await loadUnpdf();
+  const { getResolvedPDFJS } = await loadUnpdf();
   const canvas = await loadEngine(() => import('@napi-rs/canvas'), '@napi-rs/canvas');
   const pdfjs = await getResolvedPDFJS();
-  const CanvasFactory = await createIsomorphicCanvasFactory(async () => canvas);
+  const CanvasFactory = await createPdfCanvasFactory({ canvas });
   return { createCanvas: canvas.createCanvas, task: pdfjs.getDocument({ data: Uint8Array.from(bytes), CanvasFactory,
     maxImageSize: 40_000_000, enableXfa: false, useWasm: false, useWorkerFetch: false, verbosity: 0 }) };
 }

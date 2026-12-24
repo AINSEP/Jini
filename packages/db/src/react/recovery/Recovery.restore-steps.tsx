@@ -32,6 +32,7 @@ function DisclosurePanel(props: {
   acknowledged: boolean;
   onAcknowledgeChange: (checked: boolean) => void;
   copy: RecoveryProps["copy"];
+  viewerTimeZone: string;
 }) {
   const { locale, copy: { t, sinceDiscardMessage, discardCountLine, categoryLabel, baselineUnavailableMessage } } = props;
   const categories = Object.entries(props.disclosure.counts);
@@ -39,13 +40,13 @@ function DisclosurePanel(props: {
   return (
     <div className="recovery-disclosure-panel">
       <div className="recovery-loss-manifest">
-        <p className="recovery-loss-lede">{sinceDiscardMessage({ locale: locale, createdAt: props.point.createdAt })}</p>
+        <p className="recovery-loss-lede">{sinceDiscardMessage({ locale: locale, createdAt: formatTimestamp({ iso: props.point.createdAt }, { viewerTimeZone: props.viewerTimeZone }) })}</p>
         <ul className="recovery-loss-list">
           {categories.map(([category, count]) => (
             <li key={category}>{discardCountLine({ locale: locale, count: count, categoryLabelText: categoryLabel({ category: category, locale: locale }), classNames: RECOVERY_LOSS_CLASSES })}</li>
           ))}
         </ul>
-        <p className="recovery-loss-caveat">{t({ locale: locale, key: "This covers watermark-stamped write paths only (posts/pages and plugin-table writes today) and is NOT a complete count of everything written since this restore point — change-sets, taxonomy writes, Collections entries, and sessions are not yet counted here." })}</p>
+        <p className="recovery-loss-caveat">{t({ locale: locale, key: "These counts cover only posts, pages and plugin data. They are not everything that changed since this restore point: edit history, categories and tags, collection entries and sign-ins are not counted." })}</p>
       </div>
       {/* A SIBLING of the manifest, not a child of it (web-design pass #3, 2026-09-10). This is the
           one sentence on the screen that changes what an operator should do — it says every figure
@@ -92,12 +93,13 @@ function RestoreDisclosureStatus(props: {
   acknowledged: boolean;
   onAcknowledgeChange: (checked: boolean) => void;
   copy: RecoveryProps["copy"];
+  viewerTimeZone: string;
 }) {
   const { locale, point, disclosure, error, acknowledged, onAcknowledgeChange, copy, copy: { t } } = props;
 
   if (error) return <div className="notice error">{error}</div>;
-  if (!disclosure) return <div className="notice">{t({ locale: locale, key: "Computing the discarded-write-window disclosure…" })}</div>;
-  return <DisclosurePanel locale={locale} point={point} disclosure={disclosure} acknowledged={acknowledged} onAcknowledgeChange={onAcknowledgeChange} copy={copy} />;
+  if (!disclosure) return <div className="notice">{t({ locale: locale, key: "Checking what a restore would discard…" })}</div>;
+  return <DisclosurePanel locale={locale} point={point} disclosure={disclosure} acknowledged={acknowledged} onAcknowledgeChange={onAcknowledgeChange} copy={copy} viewerTimeZone={props.viewerTimeZone} />;
 }
 
 /** Step 3a (design-spec.md §4.3) — acknowledge-gated entry into the ceremony. Its own component
@@ -250,7 +252,7 @@ export function RestoreFlow({ point, onBack, useRestoreFlowHook, copy, ServerLab
             </span>
           </p>
         </div>
-        <RestoreDisclosureStatus copy={copy} locale={locale} point={point} disclosure={disclosure} error={error} acknowledged={acknowledged} onAcknowledgeChange={setAcknowledged} />
+        <RestoreDisclosureStatus copy={copy} locale={locale} point={point} disclosure={disclosure} error={error} acknowledged={acknowledged} onAcknowledgeChange={setAcknowledged} viewerTimeZone={VIEWER_TIME_ZONE} />
         <RestoreCeremonySteps
           copy={copy} ServerLabel={ServerLabel} locale={locale} ceremonyError={ceremonyError}
           step={step} busy={busy} acknowledged={acknowledged} plan={plan}

@@ -22,6 +22,8 @@ export interface ExternalMcpServersTable {
   url: string | null;
   args: string | null;
   cwd?: string | null;
+  /** Optional column: a table without it keeps working. */
+  catalog_listing_id?: string | null;
   allowed_tool_names: string | null;
   write_allowed_tool_names: string | null;
   write_grants_updated_by_principal_id: string | null;
@@ -115,6 +117,7 @@ function toRecord(row: JoinedRow): ExternalMcpServerRecord {
     url: row.url,
     args: row.args,
     ...(row.cwd === undefined ? {} : { cwd: row.cwd }),
+    ...(row.catalog_listing_id === undefined ? {} : { catalogListingId: row.catalog_listing_id }),
     allowedToolNames: row.allowed_tool_names,
     writeAllowedToolNames: row.write_allowed_tool_names,
     writeGrantsUpdatedByPrincipalId: row.write_grants_updated_by_principal_id,

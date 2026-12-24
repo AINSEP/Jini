@@ -59,9 +59,17 @@ export function classifyDeleteShell(command: string): ShellPlan {
   if (!/^[a-zA-Z0-9_./ -]+$/.test(command)) return raw;
   const words = command.trim().split(/ +/);
   const name = words[0]!;
-  // No options for listing: some apparently read-only programs can invoke helpers.
-  if (['pwd', 'whoami'].includes(name) && words.length === 1) return { mode: 'pass' };
-  if (['cat', 'ls'].includes(name) && words.slice(1).every(word => !word.startsWith('-'))) return { mode: 'pass' };
+  if (isOrdinaryCommand(command, words, name)) return { mode: 'pass' };
   if (['rm', 'rmdir', 'unlink'].includes(name)) return removal(words);
   return overwrite(words);
+}
+
+function isOrdinaryCommand(command: string, words: string[], name: string) {
+  // Match complete, understood commands. Extra shell syntax still needs verbatim review.
+  if (/^(?:git +status|npm +test)$/.test(command.trim())) return true;
+  // Only display options for listing: some apparently read-only programs can invoke helpers.
+  if (name === 'ls' && words.slice(1).every(word => !word.startsWith('-') || /^-[alAhFtrS]+$/.test(word))) return true;
+  if (['pwd', 'whoami'].includes(name) && words.length === 1) return true;
+  if (name === 'cat' && words.slice(1).every(word => !word.startsWith('-'))) return true;
+  return false;
 }

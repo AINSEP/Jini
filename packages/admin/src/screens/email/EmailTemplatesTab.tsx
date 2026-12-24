@@ -1,7 +1,7 @@
 import { ConfirmDialog } from "../../react/components/ConfirmDialog/ConfirmDialog.js";
 import { DataTable } from "../../react/components/DataTable.js";
 import { RowMenu } from "../../react/components/RowMenu/RowMenu.js";
-import { agentHandle } from "@jini-ai/core/agent-handles";
+import { agentHandle, agentHandleSegment } from "@jini-ai/core/agent-handles";
 
 import { adminHref, navigate } from "../../shell/lib/router.js";
 import { t } from "./email-i18n.js";
@@ -80,7 +80,7 @@ function renderEmailTemplatesTable(
               key: "name",
               header: t({ locale, key: "Name" }),
               cell: (template) => (
-                <a href={adminHref({ routePath: templateEditorPath({ id: template.id }) })} {...agentHandle({ handle: `email-template-${template.id}-edit` }, { role: "link", label: `Open the ${template.name} template` })}>
+                <a href={adminHref({ routePath: templateEditorPath({ id: template.id }) })} {...agentHandle({ handle: `email-template-${agentHandleSegment({ value: template.id })}-edit` }, { role: "link", label: `Open the ${template.name} template` })}>
                   {template.name}
                 </a>
               ),
@@ -98,7 +98,7 @@ function renderEmailTemplatesTable(
               cell: (template) => (
                 <RowMenu
                   triggerLabel={t({ locale, key: "Actions for \"{name}\"" }).replace("{name}", () => template.name)}
-                  agentHandle={`email-template-${template.id}-menu`}
+                  agentHandle={`email-template-${agentHandleSegment({ value: template.id })}-menu`}
                   items={[
                     { key: "edit", label: t({ locale, key: "Edit" }), onSelect: () => navigate({ routePath: templateEditorPath({ id: template.id }) }) },
                     { key: "rename", label: t({ locale, key: "Rename" }), onSelect: () => controller.startRename(template) },

@@ -28,15 +28,53 @@ export function computeContentDirty({ page, draft, pageAcceptsHtmlBody }: { page
   return metaDirty || (pageAcceptsHtmlBody({ page, html: draft.html }) && draft.html !== draft.savedHtml);
 }
 
+/** Only an unedited draft address can follow its title; a published address never moves. */
+function canFollowTitle(page: AdminPost | null, edited: boolean, slug: string): page is AdminPost {
+  return page !== null && !edited && slug === page.slug && page.status === "draft" && !page.everPublished;
+}
+
+/** The host's title-to-address rule when this address should follow the title; otherwise `undefined`. */
+function followingSlugRule(rules: Pick<PageEditorDependencies, "derivePostSlugBase" | "isAutomaticPostSlug">, page: AdminPost | null, edited: boolean, slug: string) {
+  const { derivePostSlugBase, isAutomaticPostSlug } = rules;
+  if (!derivePostSlugBase || !isAutomaticPostSlug) return undefined;
+  if (!canFollowTitle(page, edited, slug)) return undefined;
+  // Older reads lack a publication history flag. Their placeholder addresses can still follow a title.
+  return (page.everPublished === false || /^untitled(?:-\d+)?$/.test(page.slug)) && isAutomaticPostSlug(page)
+    ? derivePostSlugBase : undefined;
+}
+
+function usePageTrashState(page: AdminPost | null) {
+  const [trashedPageId, setTrashedPageId] = useState<string | null>(null);
+  const blockedPageId = useRef<string | null>(null);
+  const markPageTrashed = (id: string) => {
+    blockedPageId.current = id;
+    setTrashedPageId(id);
+  };
+  const markPageLoaded = useCallback((id: string) => {
+    // Only a fresh read of the missing record can lift its save block.
+    if (blockedPageId.current !== id) return;
+    blockedPageId.current = null;
+    setTrashedPageId(null);
+  }, []);
+  return { blockedPageId, markPageTrashed, markPageLoaded, inTrash: page !== null && page.id === trashedPageId };
+}
+
 export function usePageEditorWorkspace(input: ReturnType<typeof usePageEditorLoad>, _optional = {}) {
   const { deps, port } = input;
   const { useDevicePreviewDevice, useSettlementGeneration, useStandingDraftAutosave, useWiredInteractiveEditorFlush } = deps.hooks;
 
   const [page, setPage] = useState<AdminPost | null>(null);
+  const { inTrash, markPageTrashed, markPageLoaded, blockedPageId } = usePageTrashState(page);
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<unknown>();
   const [message, setMessage] = useState<string | null>(null);
   const [title, setTitle] = useState("");
-  const [slug, setSlug] = useState("");
+  const [storedSlug, setSlug] = useState("");
+  const [editedAddressOf, setEditedAddressOf] = useState<string | undefined>();
+  const titleSlug = followingSlugRule(deps, page, page?.id === editedAddressOf, storedSlug);
+  const followsTitle = titleSlug !== undefined;
+  const slug = titleSlug && title !== page?.title ? titleSlug({ title }) : storedSlug;
+  const editSlug = (value: string) => { setEditedAddressOf(page?.id); setSlug(value); };
   const [status, setStatus] = useState<"draft" | "published">("draft");
   // Pages template picker (Task 4, 2026-08-11) — `savedTemplateChoice` is `templateChoice`'s own
   // baseline for the manual dirty comparison below, same "captured on load/save" shape `savedHtml`
@@ -89,8 +127,8 @@ export function usePageEditorWorkspace(input: ReturnType<typeof usePageEditorLoa
   // for the ordering guarantee `clearStandingDraft` relies on. `entryId`/`enabled` both key off
   // `page` rather than `routeSlug`: the recovery check needs the row's REAL id (routeSlug can be a
   // stale/legacy bookmark), and must not run at all before the id is known.
-  const autosave = useStandingDraftAutosave({ port, entryId: page?.id ?? null, enabled: page !== null, serverUpdatedAt: page?.updatedAt });
-  return { ...input, page, setPage, error, setError, message, setMessage, title, setTitle, slug, setSlug, status, setStatus, templateChoice, setTemplateChoice, savedTemplateChoice, setSavedTemplateChoice, availableTemplates, setAvailableTemplates, activeThemeId, setActiveThemeId, activeThemeApiVersion, setActiveThemeApiVersion, activeThemeTier, setActiveThemeTier, showTemplateModal, setShowTemplateModal, html, setHtml, savedHtml, setSavedHtml, view, setView, interactiveEditorRef, flushInteractiveEdits, setHtmlFromCanvas, device, setDevice, previewExpanded, setPreviewExpanded, saving, setSaving, saveSettlement, setSaveSettlement, confirmingDelete, setConfirmingDelete, confirmingUnchangedSave, setConfirmingUnchangedSave, deleting, setDeleting, saveConflict, setSaveConflict, settlement, autosave };
+  const autosave = useStandingDraftAutosave({ port, entryId: page?.id ?? null, enabled: page !== null && !inTrash, serverUpdatedAt: page?.updatedAt });
+  return { ...input, page, setPage, inTrash, markPageTrashed, markPageLoaded, blockedPageId, error, setError, loadError, setLoadError, message, setMessage, title, setTitle, slug, setSlug, editSlug, followsTitle, status, setStatus, templateChoice, setTemplateChoice, savedTemplateChoice, setSavedTemplateChoice, availableTemplates, setAvailableTemplates, activeThemeId, setActiveThemeId, activeThemeApiVersion, setActiveThemeApiVersion, activeThemeTier, setActiveThemeTier, showTemplateModal, setShowTemplateModal, html, setHtml, savedHtml, setSavedHtml, view, setView, interactiveEditorRef, flushInteractiveEdits, setHtmlFromCanvas, device, setDevice, previewExpanded, setPreviewExpanded, saving, setSaving, saveSettlement, setSaveSettlement, confirmingDelete, setConfirmingDelete, confirmingUnchangedSave, setConfirmingUnchangedSave, deleting, setDeleting, saveConflict, setSaveConflict, settlement, autosave };
 }
 
 export function usePageEditorHtmlWorkspace(input: ReturnType<typeof usePageEditorWorkspace>, _optional = {}) {
@@ -98,16 +136,8 @@ export function usePageEditorHtmlWorkspace(input: ReturnType<typeof usePageEdito
   const { useWiredEditorHtmlJump } = deps.hooks;
   const { prettifyHtml, pageEditableHtml } = deps;
 
-  // HTML tab pretty-printing (owner-reported regression, 2026-08-11 — verified nothing formatted this
-  // view before either; see `lib/prettify-html.ts`'s file header). `draftHtml` is a LOCAL, display-only
-  // copy of `html`: merely switching to the HTML tab reformats and shows it here, but never calls
-  // `setHtml` itself, so `dirty` (computed above from `html !== savedHtml`) stays exactly what it was
-  // before the operator looked at this tab — a display concern must never by itself mark the page as
-  // having unsaved changes. `PageEditor.tsx`'s textarea writes straight through to BOTH `draftHtml` and
-  // the real `setHtml` on every keystroke, unchanged from how the textarea always worked, so the only
-  // way the prettified whitespace becomes part of the saved page is if the operator actually edits on
-  // top of it. `prevViewRef` is what makes this fire only on the TRANSITION into the HTML tab, never on
-  // every render while already on it — reformatting mid-edit would fight the operator's cursor position.
+  // Keep the host's formatted display value separate from authored HTML so switching views alone
+  // cannot dirty the document. The textarea itself reads the authored source.
   const [draftHtml, setDraftHtml] = useState(() => prettifyHtml({ html }));
 
   // Per-tab scroll memory (2026-09-16) — see `PageEditorController.htmlTextareaRef`'s own doc for the
@@ -244,16 +274,18 @@ export function usePageEditorFlush(input: ReturnType<typeof usePageEditorRestore
 }
 
 export function pageEditorWorkspaceView(input: ReturnType<typeof usePageEditorFlush>, _optional = {}) {
-  const { boundT, embedPlaceholderDescriber, page, error, message, title, setTitle, slug, setSlug, status, setStatus, templateChoice, availableTemplates, activeThemeId, activeThemeApiVersion, activeThemeTier, showTemplateModal, setShowTemplateModal, html, setHtml, view, interactiveEditorRef, setHtmlFromCanvas, device, setDevice, previewExpanded, saving, draftHtml, setDraftHtml, onHtmlScroll, onInteractiveSourceError, onRequestEditHtml, htmlTextareaRef, togglePreviewExpanded, frameRef, paneWidth, onPreviewFrameLoad, setViewAfterFlush, setTemplateChoiceAfterFlush, reload } = input;
+  const { boundT, embedPlaceholderDescriber, page, error, message, title, setTitle, slug, editSlug, status, setStatus, templateChoice, availableTemplates, activeThemeId, activeThemeApiVersion, activeThemeTier, showTemplateModal, setShowTemplateModal, html, setHtml, view, interactiveEditorRef, setHtmlFromCanvas, device, setDevice, previewExpanded, saving, draftHtml, setDraftHtml, onHtmlScroll, onInteractiveSourceError, onRequestEditHtml, htmlTextareaRef, togglePreviewExpanded, frameRef, paneWidth, onPreviewFrameLoad, setViewAfterFlush, setTemplateChoiceAfterFlush, reload } = input;
   return {
     reload,
     page,
+    inTrash: input.inTrash,
+    loadError: input.loadError,
     error,
     message,
     title,
     setTitle,
     slug,
-    setSlug,
+    setSlug: editSlug,
     status,
     setStatus,
     templateChoice,

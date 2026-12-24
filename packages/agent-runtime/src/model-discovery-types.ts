@@ -8,6 +8,8 @@ export interface AgentDiscoveryConfiguration {
   fallbackModels: () => readonly RuntimeModelOption[];
   parse?: (input: { stdout: string }) => RuntimeModelOption[] | null;
   args?: readonly string[];
+  /** Plain listing for CLI versions that reject the metadata listing. */
+  fallbackArgs?: readonly string[];
   configuredSettings?: (input: ConfigProbeInput) => Promise<VerifiedModelSettings | undefined>;
   configuredProviders?: (input: ConfigProbeInput) => Promise<readonly ConfiguredModelProvider[] | undefined>;
   /** Set when the listing names exactly the providers the CLI can use, as `provider/model` IDs. */

@@ -41,6 +41,7 @@ export interface DeckInternals extends Pick<DeckDeleteControls, 'deleteDeck' | '
   bridge: OfficeBridge;
   /** True while the presenter covers the editor. */
   presenting: boolean;
+  headingLevel?: 1 | 2 | 3 | 4 | 5 | 6 | undefined;
   write(request: DeckEditRequest): Promise<SlideDeck>;
   run(work: () => Promise<unknown>): Promise<void>;
   openTool(tool: DeckTool): void;

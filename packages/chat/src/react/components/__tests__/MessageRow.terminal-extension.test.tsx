@@ -1,5 +1,8 @@
+import userEvent from '@testing-library/user-event';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
+import { terminalReasonNotice, translateRunFrame } from '../../../core/run-events/entry.js';
+import { notices } from '../../../core/run-events/__tests__/fixture.js';
 import type { ChatMessage } from '../../../core/index.js';
 import { clearExtEventRenderers, registerExtEventRenderer } from '../../ext-event-renderer-registry.js';
 import { MessageRow } from '../MessageRow.js';
@@ -65,5 +68,27 @@ it('does not headline a failure with the line a CLI prints as it starts', () => 
     failure: { code: 'AGENT_EXECUTION_FAILED', exitCode: 7, stderrTail: 'Reading prompt from stdin...\n' },
   }] };
   render(<MessageRow message={message} />);
-  expect(screen.getByRole('status')).toHaveTextContent('exit 7 (AGENT_EXECUTION_FAILED)');
+  expect(screen.getByRole('status')).toHaveTextContent('The run stopped unexpectedly.');
+  expect(screen.getByRole('status')).not.toHaveTextContent('exit 7');
+});
+
+it('shows an output-limit notice below the saved partial answer', () => {
+  const event = terminalReasonNotice({ reason: 'output_limit', notice: { kind: 'status', label: 'Tool step limit' } });
+  expect(event).toMatchObject({ kind: 'status', code: 'output_limit' });
+  render(<MessageRow message={{ id: 'partial', role: 'assistant', content: 'Partial answer.', runStatus: 'succeeded',
+    events: event ? [{ kind: 'usage', outputTokens: 7 }, event] : [] }} showUsageLine />);
+  expect(screen.getByText('Partial answer.')).toBeInTheDocument();
+  expect(screen.getByRole('status')).toHaveTextContent('The response reached its output limit.');
+  expect(screen.getByRole('note')).toHaveTextContent('Reply length limit reached');
+});
+
+it('explains a process exit in plain words and copies the recorded diagnostics', async () => {
+  const user = userEvent.setup();
+  const raw = JSON.stringify({ payload: { status: 'failed', code: 7, signal: 'SIGTERM', resumable: false } });
+  const { events } = translateRunFrame({ kind: 'end', raw, notices });
+  render(<MessageRow message={{ id: 'exit', role: 'assistant', content: 'Saved work.', runStatus: 'failed', events }} />);
+  expect(screen.getByRole('status')).toHaveTextContent('The run stopped unexpectedly. You cannot continue it.');
+  expect(screen.getByRole('status')).not.toHaveTextContent(/exit code|SIGTERM/);
+  await user.click(screen.getByRole('button', { name: 'Copy details' }));
+  expect(await navigator.clipboard.readText()).toContain('exit code 7, signal SIGTERM, resumable no');
 });

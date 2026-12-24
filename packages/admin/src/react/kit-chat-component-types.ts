@@ -5,13 +5,14 @@
  * the chat package's whole prop surface), so a host's real component stays assignable. Split out of
  * `kit-chat-types.ts` only for size; `./react/kit` re-states them, nothing else imports this file.
  */
-import type { CSSProperties, ReactNode, RefObject } from 'react';
+import type { CSSProperties, Dispatch, ReactNode, RefObject, SetStateAction } from 'react';
 import type { SurfaceEmission } from '@jini-ai/core';
+import type { Logger } from '@jini-ai/core/primitives';
 import type { NativeToolPolicyInput } from '@jini-ai/core/contracts/agents';
 import type {
   A2uiSurfaceCardProps, AssistantConversation, ChatAttachment, ChatMessage, ChatPaneAgent, ChatPaneAgentSelection, ChatPaneComposerHandle,
   ChatPaneRuntimeAccess, ChatPaneWorkingDirectoryAccess, ChatTransport, ComposerDiscoveryGroup, ComposerDiscoveryOutcome, ComposerDiscoverySelection,
-  ExtEventRenderProps, ExtEventRendererRegistry, I18nAdapter, KitDeliverMidRunMessage, KitDeliverTypedAnswer,
+  ExtEventRenderProps, ExtEventRendererRegistry, I18nAdapter, KitChatTranslator, KitDeliverMidRunMessage, KitDeliverTypedAnswer,
   KitSecretRedactionSignal, KitRedactUserText,
 } from './kit-chat-types.js';
 
@@ -23,7 +24,7 @@ export interface KitChatPaneAgentBridgeAccess {
   respondSuccess: (invocationId: string, output: unknown) => Promise<void>;
   respondError: (invocationId: string, message: string) => Promise<void>;
 }
-export interface KitChatPaneAgentControlOptions { enabled?: boolean; bridgeAccess?: KitChatPaneAgentBridgeAccess | undefined; webmcp?: boolean }
+export interface KitChatPaneAgentControlOptions { enabled?: boolean; bridgeAccess?: KitChatPaneAgentBridgeAccess; webmcp?: boolean }
 interface KitChatPaneRunContextInput {
   prompt: string; selection: ChatPaneAgentSelection; workingDirectory: string | null;
   /** Absent reads as `'programmatic'`. */
@@ -47,12 +48,17 @@ export interface KitChatPaneComposerSlots {
   footerLeadingAccessory?: ReactNode;
 }
 export type KitToolCallDisplay = 'show' | 'collapsed' | 'hidden';
+/** The chat library's holder for queued messages of chats not on screen; the dock only passes it along. */
+export interface KitChatQueueMemory {
+  readonly conversations: Map<string, unknown>;
+  release(input: { conversationId: string }): void;
+}
 /** The chat pane's props the admin dock passes (a structural subset of the chat library's own). */
 export interface KitChatPaneProps {
-  transport: ChatTransport; sendingLabel?: string | undefined; nativeToolPolicy?: NativeToolPolicyInput; agents?: readonly ChatPaneAgent[];
-  runtimeAccess?: ChatPaneRuntimeAccess; title?: string; initialMessages?: ChatMessage[] | undefined;
+  transport: ChatTransport; sendingLabel?: string; nativeToolPolicy?: NativeToolPolicyInput; agents?: readonly ChatPaneAgent[];
+  runtimeAccess?: ChatPaneRuntimeAccess; title?: string; initialMessages?: ChatMessage[];
   refreshSignal?: { loadMessages: () => Promise<ChatMessage[]>; visibility: EventTarget & { readonly visibilityState: string }; focus: EventTarget };
-  conversationId?: string | null; selection?: ChatPaneAgentSelection; onSelectionChange?: (selection: ChatPaneAgentSelection) => void;
+  conversationId?: string | null; queueMemory?: KitChatQueueMemory; selection?: ChatPaneAgentSelection; onSelectionChange?: (selection: ChatPaneAgentSelection) => void;
   runContext?: KitChatPaneRunContext; agentControl?: KitChatPaneAgentControlOptions; onMessagesChange?: (messages: ChatMessage[]) => void;
   subscribeToSurfaces?: (listener: (emission: SurfaceEmission) => void) => () => void;
   /** Forks the conversation from one transcript message. The pane supplies the session ID. */
@@ -70,7 +76,7 @@ export interface KitChatPaneProps {
 }
 export interface KitChatSettingsSection {
   key: string; label?: string; description?: string; tooltip?: string;
-  items: readonly { key: string; label: string; role?: string; checked?: boolean; hint?: string; tooltip?: string; disabled?: boolean; onSelect?: () => void }[];
+  items: readonly { key: string; label: string; role?: string; checked?: boolean; hint?: string; handle?: string; hasPopup?: 'dialog'; tooltip?: string; disabled?: boolean; onSelect?: () => void }[];
 }
 export interface KitChatPermissionsPort {
   enabled: boolean; canEdit: boolean; busy?: boolean; error?: string | null; unavailableReason?: string;
@@ -88,7 +94,8 @@ export interface KitJiniChatProviderProps {
 }
 export type KitConversationListItem = Pick<AssistantConversation, 'id' | 'title' | 'kind'> & { messageCount?: number; updatedAt?: number; pinned?: boolean };
 export interface KitConversationListProps {
-  report?: { error: (...args: never[]) => void } | undefined; conversations: KitConversationListItem[]; activeConversationId: string | null;
+  pinnedRow?: ReactNode;
+  report?: Pick<Logger, 'error'> | undefined; conversations: KitConversationListItem[]; activeConversationId: string | null;
   onSelect: (id: string) => void; onCreate: () => void | Promise<void>; onDelete?: (id: string) => void | Promise<void>;
   /** Explicit host-owned destinations replace New; disabled states can differ by destination. */
   creationActions?: {
@@ -98,20 +105,47 @@ export interface KitConversationListProps {
   onRename?: (id: string, title: string) => void | Promise<void>; onSearch?: (query: string) => Promise<KitConversationListItem[]>;
   confirmDelete?: (item: KitConversationListItem) => boolean | Promise<boolean>; createDisabled?: boolean; emptyState?: ReactNode;
   triggerLabel?: string; nativeTitle?: boolean;
-  /** The switcher's own list-view hooks, forwarded untouched: the admin kit never calls them, so it keeps them opaque
-   *  and the host's component narrows them to its real type. Absent means the host component's defaults. */
+  /** The switcher's own list-view hooks, forwarded untouched: the admin kit never calls them. Absent means the host component's defaults. */
   hooks?: KitConversationListHooks | undefined;
   /** Row ticking and pinning, when the host injects them (see `DockHeader`'s `conversationTools`). */
-  selectable?: boolean | undefined; selectedIds?: readonly string[] | undefined;
-  onTogglePin?: ((required: { id: string; pinned: boolean }) => void) | undefined;
-  onSelectionChange?: ((required: { ids: string[] }) => void) | undefined;
+  selectable?: boolean; selectedIds?: readonly string[];
+  onTogglePin?: (required: { id: string; pinned: boolean }) => void;
+  onSelectionChange?: (required: { ids: string[] }) => void;
   /** The host's actions over ticked rows, at the foot of the open list while `selectable` is on. */
   selectionActions?: ReactNode;
 }
-/** Opaque list-view hooks a host's conversation switcher understands; see {@link KitConversationListProps.hooks}. */
-export type KitConversationListHooks = object;
+/** List-view hooks a host's conversation switcher understands, typed to match it; see {@link KitConversationListProps.hooks}. */
+export type KitConversationListHooks = {
+  useT(): KitChatTranslator;
+  useConversationListView(input: {
+    savedConversations: KitConversationListItem[];
+    activeConversationId: string | null;
+    onSelect: KitConversationListProps['onSelect'];
+    onCreate: KitConversationListProps['onCreate'];
+    onDelete: KitConversationListProps['onDelete'];
+    creationActions?: KitConversationListProps['creationActions'];
+    onRename: KitConversationListProps['onRename'];
+    onSearch: KitConversationListProps['onSearch'];
+    confirmDelete: KitConversationListProps['confirmDelete'];
+    emptyState: KitConversationListProps['emptyState'];
+    t: KitChatTranslator;
+  }, options?: { report?: Pick<Logger, 'error'> | undefined }): {
+    open: boolean; setOpen: Dispatch<SetStateAction<boolean>>;
+    query: string; setQuery: Dispatch<SetStateAction<string>>;
+    conversations: KitConversationListItem[]; rawTitles: ReadonlyMap<string, string | null>;
+    editingId: string | null; setEditingId: Dispatch<SetStateAction<string | null>>;
+    rootRef: RefObject<HTMLDivElement | null>; visible: KitConversationListItem[]; now: number;
+    active: KitConversationListItem | null; emptyLabel: () => ReactNode;
+    scheduleSelect: (id: string) => void; selectionAnchor: RefObject<string | null>;
+    commitRename: (id: string, next: string) => void;
+    startRename: (id: string) => void;
+    requestDelete: (item: KitConversationListItem) => void;
+    createConversation: () => void;
+    createForKind: (required: { kind: NonNullable<KitConversationListItem['kind']> }, optional?: {}) => void;
+  };
+};
 export interface KitChatSettingsSegmentedProps {
-  name: string; items: readonly { key: string; label: string; checked?: boolean | undefined; disabled?: boolean | undefined; change: () => void }[];
+  name: string; items: readonly { key: string; label: string; checked?: boolean | undefined; disabled?: boolean | undefined; handle?: string | undefined; change: () => void }[];
   inputRole?: 'menuitemradio' | undefined; checkedRef?: ((input: HTMLInputElement | null) => void) | undefined;
 }
 export interface KitSurfaceExpiryClock { nowMs(): number; every(intervalMs: number, tick: () => void): () => void }

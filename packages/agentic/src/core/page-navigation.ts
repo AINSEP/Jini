@@ -5,8 +5,11 @@ import type { AgentNavigationScreen, PageEntityLookup } from '@jini-ai/core/cont
 
 /** Reject unknown keys/values instead of letting route state choose an arbitrary destination.
  * @complexity O(q) in the small host-declared query, with O(q) output. */
-function validatedQuery({ screen, query }: { screen: AgentNavigationScreen; query: Readonly<Record<string, string>> }, _options = {}): string {
-  const result = new URLSearchParams(screen.path.split('?')[1]);
+function validatedQuery(
+  { screen, query }: { screen: AgentNavigationScreen; query: Readonly<Record<string, string>> },
+  { keepScreenQuery = true }: { keepScreenQuery?: boolean } = {},
+): string {
+  const result = new URLSearchParams(keepScreenQuery ? screen.path.split('?')[1] : '');
   for (const [key, value] of Object.entries(query)) {
     if (!Object.hasOwn(screen.allowedQueryParams, key)) throw new ToolInputError({ message: `Query parameter "${key}" is not allowed on ${screen.id}` });
     const allowed = screen.allowedQueryParams[key];
@@ -42,7 +45,8 @@ export async function resolvePageNavigation(
   const entity = await lookupEntity({ page: screen.id, ...input.entity, id: entityId });
   if (!entity) throw new ToolInputError({ message: `Entity "${entityId}" was not found on ${screen.id}. List the screen's items to get valid ids.` });
   const path = expandRoute({ template: target.routeTemplate, params: entity.params });
-  const query = validatedQuery({ screen, query: { ...input.query, ...entity.query } });
+  // The screen's own query (such as ?tab=) means nothing on another route. An entity that opens on the screen itself still needs it.
+  const query = validatedQuery({ screen, query: { ...input.query, ...entity.query } }, { keepScreenQuery: path === screen.path.split('?')[0] });
   return {
     path: `${path}${query}`,
     ...(entity.control ? { nextAction: entity.control } : {}),

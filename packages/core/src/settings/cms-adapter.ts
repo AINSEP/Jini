@@ -1,7 +1,8 @@
 import { listSettingsDefinitions, readEffectiveSettings, readRawSetting } from "./read-service.js";
+import { listNamespaceResetKeys } from "./reset-keys.js";
 import { registerDefinitions, type SettingsWriteServiceDeps } from "./write-service.js";
 import { clear } from "./write-values.js";
-import { resetNamespace } from "./write-reset.js";
+import { resetNamespace, type ResetNamespaceRequired } from "./write-reset.js";
 import type { SettingsService, SettingsPermissions } from "./route-policy.js";
 
 import type { DefinitionInput } from "./settings.js";
@@ -61,13 +62,34 @@ export function createCmsSettingsService(required: {
     effective: (input) => readEffectiveSettings({ repo, ...input }),
     raw: (input) => readRawSetting({ repo, ...input }),
     clear: (input) => clear({ deps, input }),
-    reset: async (input) => {
-      const definitions = await repo.listActiveDefinitions({ workspaceId: input.scope === "global" ? null : (input.workspaceId ?? input.authWorkspaceId ?? null) });
-      const keys = definitions.filter((d) => d.namespace === input.namespace).map((d) => d.key);
-      return resetNamespace({ deps, input, keysInNamespace: keys });
+    reset: (request) => {
+      const input = { ...request, workspaceId: request.workspaceId ?? request.authWorkspaceId };
+      return resetNamespace({ deps, input, keysInNamespace: [] }, {
+        selectSavedKeys: () => savedResetKeys(repo, input),
+      });
     },
     definitions: ({ items, callerPrincipalId, authWorkspaceId }) => applyDefinitions({ deps, items, callerPrincipalId, authWorkspaceId }),
   };
+}
+
+async function savedResetKeys(
+  repo: SettingsRepoPort, input: ResetNamespaceRequired["input"],
+): Promise<ReadonlyMap<string, number>> {
+  const { namespace, scope, workspaceId = null } = input;
+  const selected = new Map<string, number>();
+  for (const { key, definition } of await listNamespaceResetKeys({ repo, namespace, scope, workspaceId })) {
+    const value = await readResetValue(repo, input, definition.settingId);
+    if (value?.state === "set") selected.set(key, value.seq);
+  }
+  return selected;
+}
+
+function readResetValue(repo: SettingsRepoPort, input: ResetNamespaceRequired["input"], settingId: string) {
+  if (input.scope === "global") return repo.getGlobalValue(settingId);
+  if (input.workspaceId === undefined) return null;
+  const address = { workspaceId: input.workspaceId, settingId };
+  if (input.scope === "workspace") return repo.getWorkspaceValue(address);
+  return repo.getUserValue({ ...address, principalId: input.principalId ?? input.callerPrincipalId });
 }
 
 /** Preserve register batching and ordered non-register writes over existing CMS operation contracts.

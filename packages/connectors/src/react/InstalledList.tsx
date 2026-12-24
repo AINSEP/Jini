@@ -12,7 +12,7 @@ function settle(action: Promise<unknown>): void {
 }
 
 function InstalledItem({ context, card, row }: { context: ConnectorsTabContext; card: InstalledCard; row: InstalledConnector }) {
-  const { installer, copy, cardActions, components: { Card } } = context;
+  const { installer, copy, cardActions, components: { Card, Switch } } = context;
   const { setEnabled, check } = installer;
   return (
     <Card
@@ -27,6 +27,7 @@ function InstalledItem({ context, card, row }: { context: ConnectorsTabContext; 
       showTrust={card.known}
       onConnect={card.resumable ? (listing) => settle(installer.connect({ listing })) : undefined}
       onDisconnect={(id) => settle(installer.disconnect(id))}
+      Switch={Switch}
       onToggle={setEnabled === undefined ? undefined : (id, enabled) => settle(setEnabled(id, enabled))}
       actions={cardActions?.(card.listing, row, { state: card.state, busy: card.state === 'connecting' })}
     />
@@ -48,7 +49,7 @@ function InstalledEntry({ targeted, children }: { targeted: boolean; children: R
 
 export function InstalledList({ context, showFailures }: { context: ConnectorsTabContext; showFailures: boolean }) {
   const { installer, curated, catalog, copy, targetServerId, errorText } = context;
-  const listings = [...curated, ...catalog.listings];
+  const listings = [...curated, ...catalog.listings, ...(context.savedListings ?? [])];
   const cards = installer.installed.map((row) => ({ row, card: resolveInstalled(row, listings, installer) }));
   const failed = cards.find(({ row, card }) => failedOn(installer, row.id, card.listing.id))?.row.id;
   const alert = <InstallerAlert installer={installer} copy={copy} errorText={errorText} />;

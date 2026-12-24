@@ -1,4 +1,4 @@
-import type { DockSettingsMenuSection } from "./dock-header-rules.js";
+import type { DockHeaderSlots } from "./DockHeader.js";
 import type { ComponentType, Dispatch, DragEvent, SetStateAction } from "react";
 import type { ExecutionConfig } from "@jini-ai/core/contracts/execution";
 import type { ChatTransport, ChatPaneRuntimeAccess, FrontendSessionBridge, KitChatPaneProps, KitUploadAttachments } from "../../../react/kit.js";
@@ -57,10 +57,8 @@ import type { AssistantDockState } from "./AssistantDock.state.hooks.js";
  * value onto `<ChatPane>`'s props.
  */
 
-export interface AssistantDockProps {
-  /** Host-controlled preferences appended to this dock’s gear menu. */
-  additionalSettingsMenuSections?: readonly DockSettingsMenuSection[];
-  kit: { DockChatPane: ComponentType<{ dock: AssistantDockState; additionalSettingsMenuSections?: readonly DockSettingsMenuSection[] }> };
+export interface AssistantDockProps extends DockHeaderSlots {
+  kit: { DockChatPane: ComponentType<{ dock: AssistantDockState } & DockHeaderSlots> };
   /** The route query when the AI Assistant panel is showing, else null: `?conversation=` is applied only from there. */
   query: URLSearchParams | null;
   /** Handles a fork request from a transcript message in the dock's chat pane. */
@@ -180,9 +178,9 @@ export interface AssistantDockProps {
 }
 
 /** The injected state hook owns preferences and transport; DockChatPane builds the view props. */
-export function AssistantDock({ useAssistantDockStateHook, kit: { DockChatPane }, additionalSettingsMenuSections, ...props }: AssistantDockProps, _optional = {}) {
+export function AssistantDock({ useAssistantDockStateHook, kit: { DockChatPane }, headerActions, pinnedChatRow, additionalSettingsMenuSections, ...props }: AssistantDockProps, _optional = {}) {
   const dock = useAssistantDockStateHook(props);
-  return <DockChatPane dock={dock} {...(additionalSettingsMenuSections ? { additionalSettingsMenuSections } : {})} />;
+  return <DockChatPane dock={dock} headerActions={headerActions} pinnedChatRow={pinnedChatRow} {...(additionalSettingsMenuSections ? { additionalSettingsMenuSections } : {})} />;
 }
 
 export function bindAssistantDock({ hooks, kit }: {

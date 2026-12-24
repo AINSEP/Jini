@@ -96,6 +96,8 @@
   --jini-text-faint: color-mix(in srgb, var(--jini-muted) 75%, var(--jini-bg));
   --jini-text-disabled: color-mix(in srgb, var(--jini-muted) 60%, var(--jini-bg));
   --jini-accent: var(--jini-primary);
+  /* Keep enough foreground contrast when a host chooses an accent for filled controls. */
+  --jini-accent-text: var(--jini-theme-accent-text, color-mix(in oklab, var(--jini-text) 80%, var(--jini-accent)));
   --jini-accent-hover: color-mix(in srgb, var(--jini-primary) 88%, var(--jini-text));
   --jini-accent-strong: color-mix(in srgb, var(--jini-primary) 85%, var(--jini-bg));
   --jini-accent-ink: var(--jini-primary-ink);
@@ -322,3 +324,10 @@
   --jini-chat-accent-soft: var(--jini-theme-chat-accent-soft, var(--jini-bg-subtle));
   --jini-chat-danger: var(--jini-theme-chat-danger, var(--jini-danger));
 }
+
+/* Select chevrons take the control's text color. Zero specificity, so a host's own value wins
+   whichever stylesheet loads first. */
+:where(:root) { --jini-ui-control-chevron-color: currentColor; }
+
+/* The custom accent icon sits on any chosen color: white with a dark edge stays visible on all of them. */
+:where(:root) { --jini-ui-swatch-icon-ink: #fff; --jini-ui-swatch-icon-edge: #000; }

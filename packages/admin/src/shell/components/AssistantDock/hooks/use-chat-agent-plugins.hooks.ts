@@ -38,6 +38,7 @@ export function useChatAgentPlugins(
 ): ChatAgentPluginsController {
   const store = useMemo(() => ({
     load: () => port.load({}, {}),
+    // A quick second choice must diff against the last requested one, not a not-yet-re-read value.
     save: (change: { next: ChatAgentPlugins; previous: ChatAgentPlugins }) => port.save(change, {}),
     subscribe: (required: { listener: () => void }) => port.subscribe(required, {}),
   }), [port]);
