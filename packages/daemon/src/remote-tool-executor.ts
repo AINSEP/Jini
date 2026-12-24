@@ -146,8 +146,20 @@ export function parseToolExecutionLine(
   const valid = isNonArrayRecord(candidate) && LINE_SHAPES.get(candidate.value.type)?.(candidate.value) === true;
   if (!valid) return null;
   const line = value as ToolExecutionWireLine;
-  if (!authenticatedPeer || line.type !== 'result') return line;
+  if (!authenticatedPeer) return withoutRecordIds(line);
+  if (line.type !== 'result') return line;
   return { ...line, result: readPeerResult({ result: line.result }) };
+}
+
+/** Only an authenticated peer may name records, so the ids of any other never leave the parser. */
+function withoutRecordIds(line: ToolExecutionWireLine): ToolExecutionWireLine {
+  if (line.type === 'result') {
+    const { recordIds: _dropped, ...result } = line.result;
+    return { ...line, result };
+  }
+  if (line.type !== 'throw') return line;
+  const { recordIds: _dropped, ...error } = line.error;
+  return { ...line, error };
 }
 
 /**
