@@ -114,7 +114,11 @@ describe('handleRpcError', () => {
     expect(effects.fail).not.toHaveBeenCalled();
   });
 
-  it.each([[-32603, 'Internal error'], [-32602, 'Unknown model "chosen-model-other"']])(
+  it.each([
+    [-32603, 'Internal error'],
+    [-32603, 'Internal service unavailable for chosen-model'],
+    [-32602, 'Unknown model "chosen-model-other"'],
+  ])(
     'fails a legacy model RPC with its own error when the chosen model was not refused (%s)',
     (code, rpcErr) => {
       const state = createAcpSessionState();

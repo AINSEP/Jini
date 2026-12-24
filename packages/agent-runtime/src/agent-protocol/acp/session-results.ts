@@ -61,7 +61,7 @@ function handleModelRefusal({ state, effects, error, rpcErr }: {
     continueAfterModelRefusal({ state, effects, unsupported: true });
     return true;
   }
-  const refused = /\b(?:unknown|invalid|unsupported|unavailable|refused|not found|not supported|not available)\b/i.test(rpcErr);
+  const refused = isModelRefusal(rpcErr);
   if (state.modelConfigId === null) {
     if (!refused || !namesRequestedModel(rpcErr, effects.model)) return false;
     continueAfterModelRefusal({ state, effects, unsupported: false });
@@ -74,9 +74,14 @@ function handleModelRefusal({ state, effects, error, rpcErr }: {
   return true;
 }
 
+function isModelRefusal(message: string): boolean {
+  if (/\b(?:unknown|invalid|unsupported|unavailable|unrecognized|no such) model\b/i.test(message)) return true;
+  return /\bmodel(?:\s+["']?[^\s"'(),;]+["']?)?\s+(?:was rejected|was refused|is invalid|is unavailable|not found|not available|not supported)\b/i.test(message);
+}
+
 /** A legacy RPC often returns a generic error; a different model or a substring is not a refusal of this one. */
 function namesRequestedModel(message: string, model: string | null | undefined): boolean {
-  return !!model && message.split(/[^A-Za-z0-9_.:@/-]+/).includes(model);
+  return !!model && message.split(/[^A-Za-z0-9_.:@/-]+/).some(word => word === model || word === model + '.');
 }
 
 function continueAfterModelRefusal({ state, effects, unsupported }: { state: AcpSessionState; effects: AcpSessionEffects; unsupported: boolean }): void {
