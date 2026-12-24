@@ -72,3 +72,29 @@ test('the signing handles capture different drags, hold the preview through pers
     for (const key of Object.keys(globals)) Reflect.deleteProperty(globalThis, key);
   }
 });
+
+test('a field that becomes active leaves the focus in its open settings panel', async () => {
+  const { dom, container, globals, root } = signingHarness();
+  const view = (active?: string) => <>
+    <PdfSigningPage ui={ui} page={1} target={{ id: 'fixture-pdf', revision: 2 }} fields={[original]} active={active}
+      appearances={{}} suggestions={[]} busy={false} canPlace dragging={false} signer="Sam Rivera" add={() => {}} open={() => {}} edit={() => {}}
+      update={async () => {}} />
+    <aside className="jini-office-sign-settings"><input /></aside>
+  </>;
+  try {
+    await act(async () => root.render(view()));
+    const input = container.querySelector('input')!;
+    input.focus();
+    await act(async () => root.render(view(original.id)));
+    assert.equal(dom.window.document.activeElement, input);
+    // With the focus outside a settings panel, the active field still takes it.
+    await act(async () => root.render(view()));
+    input.blur();
+    await act(async () => root.render(view(original.id)));
+    assert.equal(dom.window.document.activeElement, container.querySelector('.jini-office-sign-tab-value'));
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+    for (const key of Object.keys(globals)) Reflect.deleteProperty(globalThis, key);
+  }
+});

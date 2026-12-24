@@ -116,6 +116,8 @@ function FieldTab({ ui, useFieldGestureHook = useFieldGesture, target, field, ap
   const { preview, handle } = useFieldGestureHook({ layer, field, update, revision: target.revision });
   useEffect(() => {
     if (!active || !button.current) return;
+    // Opening a field's settings also makes it active. The panel keeps the focus, so Escape closes it.
+    if (button.current.ownerDocument.activeElement?.closest('.jini-office-sign-settings')) return;
     button.current.focus({ preventScroll: true });
   }, [active]);
   const label = t(pdfSigningLabels[field.kind]);
