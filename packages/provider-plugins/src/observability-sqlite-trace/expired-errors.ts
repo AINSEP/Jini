@@ -1,3 +1,4 @@
+import { deleteBatches } from './delete-batches.js';
 /**
  * @file Which errors the age or size limit removed, so that a lookup by id can say so instead of
  * guessing. Each is one row of `trace_counters`, named after the error and holding when it happened:
@@ -27,8 +28,8 @@ export async function trimExpired(db: SqliteTraceDatabase): Promise<void> {
 }
 
 /** A partial clear removes the history before a time, and these marks are part of it. */
-export async function clearExpired(db: SqliteTraceDatabase, { before }: { before: number }): Promise<void> {
-  await db.run({ sql: `DELETE FROM trace_counters WHERE ${MARKS} AND value < ?`, params: [before] });
+export async function clearExpired(db: SqliteTraceDatabase, { before, keepGoing }: { before: number; keepGoing?: () => boolean }): Promise<void> {
+  await deleteBatches(db, { table: 'trace_counters', where: `${MARKS} AND value < ?`, params: [before] }, keepGoing, true);
 }
 
 export function wasExpired(query: Query, errorId: string): boolean {

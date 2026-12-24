@@ -3,6 +3,7 @@
  * the write transaction, so other processes sharing the file never wait while this one searches;
  * the transaction only rechecks the chosen rows by rowid and deletes them.
  */
+import { setImmediate } from 'node:timers/promises';
 import { serializeTraceAccess } from './contract.js';
 import type { SqliteTraceDatabase, SqliteTraceRow, SqlValue } from './contract.js';
 import { noteExpired, trimExpired } from './expired-errors.js';
@@ -166,40 +167,54 @@ async function deleteRows(input: Batch, table: string, rows: readonly SqliteTrac
   return removed;
 }
 
-async function deleteRuns(input: Batch, selected: readonly Candidate[]): Promise<number> {
+async function deleteRuns(input: Batch, selected: readonly Candidate[]) {
   const rows = await stillEligible(input, 'runs', selected);
-  if (!rows.length) return 0;
-  await deleteOwned(input, rows);
-  return deleteRows(input, 'runs', rows);
+  if (!rows.length) return { removed: 0, pending: false };
+  const pending = await deleteOwned(input, rows);
+  const complete = rows.filter(row => !pending.has(ownerKey(row)));
+  const removed = complete.length === 0 ? 0 : await deleteRows(input, 'runs', complete);
+  return { removed, pending: pending.size > 0 };
+}
+
+const ownerTags = (row: SqliteTraceRow): string[] => [row.app, row.scenario, row.commit] as string[];
+const ownerKey = (row: SqliteTraceRow): string => JSON.stringify(ownerTags(row));
+
+async function deleteOwnedBatch(input: Batch, table: string, { tags, traces }: { tags: string[]; traces: string[] }): Promise<boolean> {
+  const rows = await input.db.query({
+    sql: `SELECT rowid AS id FROM ${table} WHERE ${SAME_TAGS} AND trace_id IN (${marks(traces)}) LIMIT ?`,
+    params: [...tags, ...traces, BATCH_SIZE + 1],
+  });
+  if (rows.length > 0) await deleteRows(input, table, rows.slice(0, BATCH_SIZE));
+  return rows.length > BATCH_SIZE;
 }
 
 /** A run owns only the rows that share its tag tuple, even when two tuples use one trace id. */
-async function deleteOwned(input: Batch, runs: readonly SqliteTraceRow[]): Promise<void> {
-  const { db, children } = input;
+async function deleteOwned(input: Batch, runs: readonly SqliteTraceRow[]) {
   const owners = new Map<string, { tags: string[]; traces: string[] }>();
   for (const run of runs) {
-    const tags = [run.app, run.scenario, run.commit] as string[];
-    const id = JSON.stringify(tags);
-    const owner = owners.get(id) ?? { tags, traces: [] };
+    const id = ownerKey(run);
+    const owner = owners.get(id) ?? { tags: ownerTags(run), traces: [] };
     owner.traces.push(run.sort_key as string);
     owners.set(id, owner);
   }
-  for (const { tags, traces } of owners.values()) {
-    for (const table of children) {
-      const where = `${SAME_TAGS} AND trace_id IN (${marks(traces)})`;
-      await noteRemoved(input, table, where, [...tags, ...traces]);
-      await db.run({ sql: `DELETE FROM ${table} WHERE ${where}`, params: [...tags, ...traces] });
+  const pending = new Set<string>();
+  for (const [id, owner] of owners) {
+    for (const table of input.children) {
+      // Keep the owning run until every child table has finished, so a later slice can resume.
+      if (await deleteOwnedBatch(input, table, owner)) pending.add(id);
     }
   }
+  return pending;
 }
 
-async function deleteSelected(input: Batch, selected: readonly Candidate[]): Promise<number> {
-  let removed = await deleteRuns(input, selected);
+async function deleteSelected(input: Batch, selected: readonly Candidate[]) {
+  const runs = await deleteRuns(input, selected);
+  let removed = runs.removed;
   for (const table of detachedTables(input)) {
     const rows = await stillEligible(input, table, selected);
     if (rows.length) removed += await deleteRows(input, table, rows);
   }
-  return removed;
+  return { removed, pending: runs.pending };
 }
 
 /** Rowid spans, not counts: two index probes per table instead of a scan. */
@@ -279,10 +294,10 @@ async function pruneBatch(pass: Pass, progress: Progress): Promise<boolean> {
   const { selected, pressure } = await planBatch(batch);
   if (!selected.length) return true;
   const deleted = await pass.db.transaction({ work: () => deleteSelected(batch, selected) });
-  progress.removed += deleted;
+  progress.removed += deleted.removed;
   progress.bytes = checkedNumber(await pass.usedBytes(), 0);
-  if (pressure && deleted) tighten(pass, progress);
-  return passIsDone({ bytes: progress.bytes, target: progress.target, pressure, selected: selected.length });
+  if (pressure && deleted.removed > 0) tighten(pass, progress);
+  return !deleted.pending && passIsDone({ bytes: progress.bytes, target: progress.target, pressure, selected: selected.length });
 }
 
 /** True when work may remain: the host said stop, or the batch limit was reached. */
@@ -290,6 +305,7 @@ async function pruneBatches(pass: Pass, progress: Progress): Promise<boolean> {
   for (let count = 0; count < MAX_BATCHES; count++) {
     if (await pruneBatch(pass, progress)) return false;
     if (!pass.keepGoing()) break;
+    await setImmediate();
   }
   return true;
 }

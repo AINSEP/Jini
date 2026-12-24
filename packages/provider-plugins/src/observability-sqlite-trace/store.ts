@@ -57,7 +57,7 @@ export interface SqliteTraceStore {
   /** The losses written in the file, so those of earlier runs are included. */
   storedLosses(required: Record<string, never>): Promise<number>;
   flush(required: Record<string, never>): Promise<void>;
-  /** Removes rows, all or those from before a time, and returns the space. Writes may continue.
+  /** Removes rows, all or those from before a time, and makes their space reusable. Writes may continue.
    * Rejects when the file cannot be opened or written, or the store is closed. */
   clear(required: TraceClearRequest): Promise<TraceClearResult>;
   close(required: Record<string, never>): Promise<void>;
@@ -110,14 +110,14 @@ async function importWaiting(db: SqliteTraceDatabase, { path, report, imported, 
 }
 
 /** Clears the crashes still waiting beside the file, then the rows. */
-function clearEverything(db: SqliteTraceDatabase, { request, path, report }: {
-  request: TraceClearRequest; path: string; report: FailureReporter;
+function clearEverything(db: SqliteTraceDatabase, { request, path, report, keepGoing }: {
+  request: TraceClearRequest; path: string; report: FailureReporter; keepGoing: () => boolean;
 }): Promise<TraceClearResult> {
   const directory = crashDirectory(path);
   return clearTrace(db, request, report, () => {
     if (directory === undefined) return;
     removeCrashFiles(directory, request.before, ({ error }) => report({ error: new SqliteTraceFailure('clear', error) }));
-  });
+  }, keepGoing);
 }
 
 /** What retention removes by age besides the recorded rows. */
@@ -400,6 +400,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     queue, settings: signalSettings, normalize: ids.signal, evidence, report, imported: optional.onCrashImported,
     crash: { ...settings, appRoot: required.appRoot, launch: crashLaunch(optional.launch) },
   });
+  let closing = false;
   return {
     ...(fatal === undefined ? {} : { fatal }),
     signals,
@@ -412,13 +413,14 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     recordError: input => writeError(input) ?? false,
     recordResourceSample: admit(ids.sample, input => queue.write(() => resourceSampleStatement({ input, settings }))),
     flush: queue.flush,
-    clear: request => queue.use(db => clearEverything(db, { request, path: required.path, report }), request.before === undefined),
+    clear: request => queue.use(db => clearEverything(db, { request, path: required.path, report, keepGoing: () => !closing }), request.before === undefined),
     droppedWrites: queue.droppedWrites,
     countLost: lostRecord(queue, report),
     storedLosses: () => queue.use(readStoredLosses),
     open: () => queue.use(async () => {}),
     opened: queue.opened,
     close: () => {
+      closing = true;
       sampler?.stop();
       // Queued before the queue closes, so the drain writes it last.
       launch?.stop(queue.write);

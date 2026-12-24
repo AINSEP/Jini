@@ -237,7 +237,8 @@ await trace.clear();                   // everything
 await trace.clear({ before });         // only what is from before this time (epoch ms)
 ```
 
-Returns `{ removed }` and gives the disk space back. It is safe while the app is writing: it
+Returns `{ removed }` and makes deleted pages reusable. Files configured for incremental
+reclamation can also release pages to the filesystem. It is safe while the app is writing: it
 runs on the writer's own connection, after what is already queued. The current launch, and any
 other still running, stays recorded. A trace that is off removes nothing; it rejects when the
 file cannot be written. Deleting a large file's rows takes a moment, during which this process

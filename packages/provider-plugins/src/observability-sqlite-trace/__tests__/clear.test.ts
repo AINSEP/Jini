@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { createSqliteTraceStore } from '../store.js';
 import { openTestTraceDatabase } from './trace-database.js';
 
@@ -36,5 +36,22 @@ it('does not restore earlier losses on the first write after a full clear', asyn
   store.recordError({ errorId: 'current', operation: 'dispatch', message: 'new record', occurredAt: 100 });
   await store.flush({});
   expect(await store.storedLosses({})).toBe(1);
+  await store.close({});
+});
+
+
+it('clears a large table in separate transactions without rewriting the database', async () => {
+  using database = openTestTraceDatabase();
+  const exec = vi.spyOn(database.db, 'exec');
+  const transaction = vi.spyOn(database.db, 'transaction');
+  const store = createSqliteTraceStore({ tags, path: ':memory:', open: () => database.db });
+  await store.open();
+  await database.db.exec({ sql: `WITH RECURSIVE ids(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM ids WHERE i < 130)
+    INSERT INTO spans(app,scenario,"commit",span_id, kind, name, started_at)
+    SELECT 'test','unit','abc',printf('%04d',i),'operation','work',1 FROM ids` });
+  transaction.mockClear();
+  await expect(store.clear({})).resolves.toEqual({ removed: 130 });
+  expect(transaction.mock.calls.length).toBeGreaterThan(1);
+  expect(exec.mock.calls.some(([statement]) => /^VACUUM\b/i.test(statement.sql))).toBe(false);
   await store.close({});
 });

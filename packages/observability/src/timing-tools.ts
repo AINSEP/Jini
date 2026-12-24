@@ -119,8 +119,8 @@ export async function runTimingTool(
 
 export const clearTraceTool: AgentToolDefinition = {
   name: "observability_clear_trace",
-  purpose: "Delete this site's local trace history (timings, runs, tool calls and recorded errors) and free the disk space.",
-  description: `Deletes rows from this site's local trace file and returns the disk space. The person is asked to approve each call.
+  purpose: "Delete this site's local trace history (timings, runs, tool calls and recorded errors) so their space can be reused.",
+  description: `Deletes rows from this site's local trace file so their space can be reused. The person is asked to approve each call.
 Use when: The user asks to clear, reset or delete the recorded performance data, timings or trace history, or to start measuring afresh.
 Don't use when: You only want to look at newer data (pass sinceIso to observability_read_timings instead) or to delete site content or logs.
 Arguments: beforeIso is optional (ISO-8601): only what is from before that time is deleted. Without it the whole history is deleted. No other field is accepted.

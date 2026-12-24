@@ -95,14 +95,14 @@ export async function tableNames(db: SqliteTraceDatabase): Promise<ReadonlySet<s
 }
 
 /** Removes signal rows, all or those from before a time, and returns how many. */
-export async function removeSignalRows(db: SqliteTraceDatabase, before: number | undefined): Promise<number> {
+export async function removeSignalRows(db: SqliteTraceDatabase, before: number | undefined, keepGoing?: () => boolean): Promise<number> {
   const present = await tableNames(db);
   let removed = 0;
   for (const [name, { time }] of Object.entries(TABLES)) {
     if (!present.has(name)) continue;
     removed += await deleteBatches(db, before === undefined
       ? { table: name }
-      : { table: name, where: `${time} < ?`, params: [before] });
+      : { table: name, where: `${time} < ?`, params: [before] }, keepGoing, true);
   }
   return removed;
 }

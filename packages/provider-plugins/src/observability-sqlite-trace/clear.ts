@@ -1,5 +1,5 @@
 /**
- * @file Empties the trace file on request and returns the space. It works on the writer's own
+ * @file Empties the trace file on request and makes deleted pages available for reuse. It works on the writer's own
  * connection, so it never competes with this process's own writes for a lock.
  */
 import { deleteBatches } from './delete-batches.js';
@@ -27,47 +27,45 @@ async function hasLaunches(db: SqliteTraceDatabase): Promise<boolean> {
   return rows.length > 0;
 }
 
-async function removeRows(db: SqliteTraceDatabase, before: number | undefined): Promise<number> {
+async function removeRows(db: SqliteTraceDatabase, before: number | undefined, keepGoing: () => boolean): Promise<number> {
   let removed = 0;
   for (const table of LAUNCH_TABLES) {
     removed += await deleteBatches(db, before === undefined
       ? { table }
-      : { table, where: `${ROW_TIMES[table]} < ?`, params: [before] });
+      : { table, where: `${ROW_TIMES[table]} < ?`, params: [before] }, keepGoing, true);
   }
-  removed += await removeCrashRows(db, before);
-  removed += await removeSignalRows(db, before);
+  removed += await removeCrashRows(db, before, keepGoing, true);
+  removed += await removeSignalRows(db, before, keepGoing);
   // The dropped-write counter belongs to the history as a whole, so only a full clear resets it.
-  if (before === undefined) await deleteBatches(db, { table: 'trace_counters' });
-  else await clearExpired(db, { before });
-  if (await hasLaunches(db)) await clearLaunches(db, { before, now: Date.now() });
+  if (before === undefined) await deleteBatches(db, { table: 'trace_counters' }, keepGoing, true);
+  else await clearExpired(db, { before, keepGoing });
+  if (await hasLaunches(db)) await clearLaunches(db, { before, now: Date.now(), keepGoing });
   return removed;
 }
 
-/** A file created without incremental reclamation has to be rewritten to shrink. */
-async function returnSpace(db: SqliteTraceDatabase): Promise<void> {
-  const [mode] = await db.query({ sql: 'PRAGMA auto_vacuum' });
-  if (Number(mode?.auto_vacuum) !== 2) await db.exec({ sql: 'VACUUM' });
-  await reclaim(db);
+class TraceClearInterrupted extends Error {
+  readonly code = 'sqlite_trace_clear_interrupted';
+
+  constructor() { super('Clearing recorded data stopped because the store is closing. Some rows may already have been cleared.'); }
 }
 
-/**
- * Removes every row, or those from before `before`, in one transaction, then shrinks the file.
- * The rows stay removed when another connection keeps the file from shrinking; that is reported.
- */
+/** Clears bounded transactions and reclaims incremental pages. Existing files can reuse freed pages. */
 export function clearTrace(
   db: SqliteTraceDatabase,
   { before }: TraceClearRequest,
   report: (input: { error: unknown }) => void,
   /** Removes what waits outside the file. It runs first, so no import can bring it back afterwards. */
   removeWaiting: () => void = () => {},
+  keepGoing: () => boolean = () => true,
 ): Promise<TraceClearResult> {
   if (before !== undefined && !Number.isFinite(before)) throw new RangeError('before must be a time in milliseconds.');
   return serializeTraceAccess(db, async () => {
-    let removed = 0;
+    if (!keepGoing()) throw new TraceClearInterrupted();
     removeWaiting();
-    await db.transaction({ work: async () => { removed = await removeRows(db, before); } });
+    const removed = await removeRows(db, before, keepGoing);
+    if (!keepGoing()) throw new TraceClearInterrupted();
     try {
-      await returnSpace(db);
+      await reclaim(db);
     } catch (error) {
       report({ error: new SqliteTraceFailure('clear', error) });
     }

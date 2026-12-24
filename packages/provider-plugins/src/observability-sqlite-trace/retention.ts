@@ -49,7 +49,7 @@ function measureUsedBytes(db: SqliteTraceDatabase): () => Promise<number> {
 
 /** Returns freed pages to the filesystem, once after a pass that removed rows. */
 export async function reclaim(db: SqliteTraceDatabase): Promise<void> {
-  await db.exec({ sql: 'PRAGMA incremental_vacuum' });
+  await db.exec({ sql: 'PRAGMA incremental_vacuum(64)' });
   await checkpoint(db);
 }
 
@@ -85,7 +85,7 @@ export function createRetentionMaintenance({ tags, retention, serialize, report,
 
   async function pass(db: SqliteTraceDatabase): Promise<number> {
     const startedAt = performance.now();
-    const keepGoing = () => performance.now() - startedAt < PASS_BUDGET_MS;
+    const keepGoing = () => !stopped && performance.now() - startedAt < PASS_BUDGET_MS;
     const retry = await serializeTraceAccess(db, () => withLockWait(db, MAINTENANCE_LOCK_WAIT_MS, async () => {
       const result = await pruneHeld({ db, tags, ...retention, nowMs: Date.now(), usedBytes: measureUsedBytes(db),
         includeStandalone: true, everyTag: true, keepGoing });

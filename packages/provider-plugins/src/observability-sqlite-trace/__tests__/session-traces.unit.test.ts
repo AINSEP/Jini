@@ -133,6 +133,8 @@ test('a queued writer on the same connection stays outside a failed maintenance 
   record('before');
   await store.flush({});
   await runs(1, 1);
+  await db.exec({ sql: `INSERT INTO turns(app,scenario,"commit",trace_id,turn_id,ended_at)
+    VALUES ('a','s','c','0001','turn',1)` });
   const run = db.run;
   db.run = async statement => {
     if (statement.sql.startsWith('DELETE FROM turns')) {
@@ -201,4 +203,18 @@ test('looks up a formerly protected session when its original secret settings ar
   const input = { db, tags, sessionId: original };
   expect(await listSessionTraces(input)).toEqual([]);
   expect((await listSessionTraces(input, { exactSecrets: [original] })).map(row => row.traceId)).toEqual(['legacy']);
+});
+
+test('resumes deleting a large trace after a bounded transaction', async () => {
+  await runs(1, 1);
+  await db.exec({ sql: `WITH RECURSIVE ids(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM ids WHERE i < 130)
+    INSERT INTO turns(app,scenario,"commit",trace_id,turn_id,ended_at)
+    SELECT 'a','s','c','0001',printf('%04d',i),1 FROM ids` });
+  const input = retention();
+  const interrupted = await pruneCompletedTraces({ ...input, keepGoing: () => false });
+  expect(interrupted.removed).toBe(0);
+  expect(await ids('runs')).toEqual(['0001']);
+  expect(await ids('turns')).toHaveLength(30);
+  await expect(pruneCompletedTraces(input)).resolves.toEqual({ removed: 1, overBudget: false });
+  expect(await ids('turns')).toEqual([]);
 });

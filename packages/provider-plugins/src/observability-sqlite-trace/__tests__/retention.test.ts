@@ -80,8 +80,8 @@ it('continues after a bounded maintenance pass when the file still exceeds its b
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   // A frozen clock keeps the pass's time budget from depending on the speed of this machine.
   const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
-  // The last 16 KiB are four empty pages: the index on a run's start and the error facts table with its two indexes.
-  const maxBytes = (192 + 16) * 1024;
+  // The last 20 KiB are five empty pages: the run and evidence indexes and the error facts table with its two indexes.
+  const maxBytes = (192 + 20) * 1024;
   const store = createSqliteTraceStore({ open: () => db, path: ':memory:', tags,
     retention: { maxAgeMs: 60_000, maxBytes } });
   try {
@@ -198,7 +198,7 @@ it('yields between batches of expired signal rows and reclaims their pages', asy
     store.recordError({ errorId: 'recent', operation: 'dispatch', message: 'recent', occurredAt: Date.now() });
     await store.flush({});
     expect(await count()).toEqual([{ count: 30 }]);
-    expect(exec).toHaveBeenCalledWith({ sql: 'PRAGMA incremental_vacuum' });
+    expect(exec).toHaveBeenCalledWith({ sql: 'PRAGMA incremental_vacuum(64)' });
     await vi.advanceTimersByTimeAsync(1_000);
     expect(await count()).toEqual([{ count: 0 }]);
   } finally {
