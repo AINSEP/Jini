@@ -128,34 +128,23 @@ function pieceEnd({ text, from, size }: { text: string; from: number; size: numb
   return at;
 }
 
-// One bundle text is masked at a time: several taking turns together would run their turns back to back.
-let bundleQueue: Promise<unknown> = Promise.resolve();
-
-function inQueue<T>(task: () => Promise<T>): Promise<T> {
-  const run = bundleQueue.then(task);
-  bundleQueue = run.catch(() => undefined);
-  return run;
-}
-
 /**
  * Masks a bundle's text file: core masking, then {@link redactText}. The output is that of the two in
  * one go, with the event loop given a turn between pieces so that a large log does not hold the app.
  */
-export function redactBundleTextInTurns(
+export async function redactBundleTextInTurns(
   { text }: { text: string }, { pieceChars = BUNDLE_PIECE_CHARS, ...opts }: RedactionOptions & { pieceChars?: number } = {},
 ): Promise<string> {
-  return inQueue(async () => {
-    const extra = opts.extraPatterns ? { extraPatterns: opts.extraPatterns } : {};
-    const masked = await redactSecretsInTurns({ input: text }, { ...extra, windowChars: pieceChars });
-    const pieces: string[] = [];
-    for (let from = 0; from < masked.length;) {
-      await new Promise((resolve) => setImmediate(resolve));
-      const end = pieceEnd({ text: masked, from, size: Math.max(1, pieceChars) });
-      pieces.push(redactText({ text: masked.slice(from, end) }, opts));
-      from = end;
-    }
-    return pieces.join("");
-  });
+  const extra = opts.extraPatterns ? { extraPatterns: opts.extraPatterns } : {};
+  const masked = await redactSecretsInTurns({ input: text }, { ...extra, windowChars: pieceChars });
+  const pieces: string[] = [];
+  for (let from = 0; from < masked.length;) {
+    await new Promise((resolve) => setImmediate(resolve));
+    const end = pieceEnd({ text: masked, from, size: Math.max(1, pieceChars) });
+    pieces.push(redactText({ text: masked.slice(from, end) }, opts));
+    from = end;
+  }
+  return pieces.join("");
 }
 
 /** Field names count as labels, so a value under `password` is masked whatever its shape. */

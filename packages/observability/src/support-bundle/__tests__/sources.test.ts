@@ -121,7 +121,7 @@ describe("collectLogSource / collectLogSources", () => {
     for (const text of ["boom", "SECRETSECRET", "sources.test"]) expect(JSON.stringify(collected)).not.toContain(text);
   });
 
-  it("collects multiple sources concurrently", async () => {
+  it("collects multiple sources in the supplied order", async () => {
     const a = join(tempDir, "a.log");
     const b = join(tempDir, "b.log");
     await writeFile(a, "a-content", "utf8");
@@ -133,6 +133,18 @@ describe("collectLogSource / collectLogSources", () => {
     ], filesystem: ports.filesystem });
 
     expect(collected.map((entry) => entry.content)).toEqual(["a-content", "b-content"]);
+  });
+
+  it("opens the next source only once the one before it has been read", async () => {
+    const steps: string[] = [];
+    const filesystem = { ...ports.filesystem, readFile: async ({ absolutePath }: { absolutePath: string }) => {
+      steps.push(`open ${absolutePath}`);
+      await new Promise((resolve) => setImmediate(resolve));
+      steps.push(`read ${absolutePath}`);
+      return Buffer.from("text");
+    } };
+    await collectLogSources({ sources: ["a", "b"].map((name) => ({ name, absolutePath: name, kind: "text" as const })), filesystem });
+    expect(steps).toEqual(["open a", "read a", "open b", "read b"]);
   });
 });
 

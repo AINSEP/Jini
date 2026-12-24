@@ -55,12 +55,17 @@ export async function collectLogSource(
   }
 }
 
-/** Collects in parallel while preserving the supplied source order, including failures. */
+/**
+ * Collects one file after another, in the supplied order, failures included. Files masked side by side
+ * would take their turns back to back and hold the app.
+ */
 export async function collectLogSources(
   { sources, filesystem }: { sources: LogSource[]; filesystem: DiagnosticsFilesystemPort },
   opts: RedactionOptions = {},
 ): Promise<CollectedFile[]> {
-  return await Promise.all(sources.map((source) => collectLogSource({ source, filesystem }, opts)));
+  const collected: CollectedFile[] = [];
+  for (const source of sources) collected.push(await collectLogSource({ source, filesystem }, opts));
+  return collected;
 }
 
 const DEFAULT_CRASH_DIRS_DARWIN = [
