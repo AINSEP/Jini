@@ -1,3 +1,4 @@
+import type { AdminPluginDto } from "@jini-ai/core/contracts/site/cms-plugins";
 import type { Logger } from "@jini-ai/core/primitives";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { PluginManifestReadOptions } from "../plugin-format.js";
@@ -47,6 +48,9 @@ export interface PluginRuntimeCoreBindings {
   readonly pluginSourcePolicy: PluginSourcePolicyPort;
   /** Actual loaded snapshot revision, used by the existing cross-process activation poll. */
   readonly pluginLoadedVersion: (required: { id: string }, optional?: Record<string, never>) => string | undefined;
+  /** Last failed start in this runtime, cleared by a successful start or removal from service. */
+  readonly onPluginUninstalled?: (required: { id: string }) => void;
+  readonly pluginStartFailure: (required: { id: string }, optional?: Record<string, never>) => AdminPluginDto["startFailure"];
   readonly pluginInstaller?: PluginInstallerPort;
   readonly hookRegistry: HookRegistry;
   readonly pluginContributions: PluginContributionRegistry;

@@ -72,6 +72,11 @@ function bindRuntime<TEvent, TOptions>({ state, pluginInstaller, pluginSource }:
     ...(pluginInstaller === undefined ? {} : { pluginInstaller }),
     ...(pluginSource === undefined ? {} : { pluginSource }),
     pluginSourcePolicy: state.required.pluginSourcePolicy,
+    onPluginUninstalled: ({ id }) => {
+      state.startAttempts.delete(id);
+      state.startFailures.delete(id);
+    },
+    pluginStartFailure: ({ id }) => state.startFailures.get(id),
     pluginLoadedVersion: ({ id }) => state.loadedVersions.get(id),
     hookRegistry,
     pluginContributions: state.pluginContributions,

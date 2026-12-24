@@ -43,6 +43,8 @@ export interface AdminPluginDto {
   /** Projected from the activation row; an absent row means disabled. */
   readonly enabled: boolean;
   readonly quarantine: AdminPluginQuarantineDto | null;
+  /** The runtime's latest start failure, when available for an enabled plugin. */
+  readonly startFailure?: { readonly at: string; readonly reason: string; readonly code?: string };
   readonly errors: readonly PluginValidationError[];
   /** Names this plugin claims that core or an earlier-enabled plugin already holds; empty when clear. */
   readonly conflicts: readonly PluginConflict[];

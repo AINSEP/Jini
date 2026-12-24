@@ -176,6 +176,10 @@ export interface AssistantChatsPort {
 }
 export interface UseAssistantChats {
   conversations: AssistantConversation[]; activeId: string | null; paneKey: string; initialMessages: ChatMessage[];
+  hydrateInitialMessages?: true;
+  openingDraft?: import('./kit-chat-component-types.js').KitChatPaneProps['openingDraft'];
+  conversationLoading?: boolean;
+  loadFailure?: { detail: string; retry: () => void };
   queueMemory?: import('./kit-chat-component-types.js').KitChatQueueMemory;
   select: (required: { id: string }, optional?: Record<string, never>) => void;
   create: (required: Record<string, never>, optional?: Record<string, never>) => Promise<void>;
@@ -212,6 +216,7 @@ export interface AssistantChatsClient {
     : 'restore' | 'forget' | 'keep';
   useAssistantChats(required: { port: AssistantChatsPort }, optional?: {
     lastConversation?: LastConversationStore;
+    keepPaneOnRestore?: boolean;
     pickConversation?: (required: { conversations: readonly AssistantConversation[] }) => string | null;
     onMessageSave?: (report: { conversationId: string; messageId: string; result: MessageSaveResult }) => void;
   }): UseAssistantChats;

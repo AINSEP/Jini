@@ -300,6 +300,7 @@ export function sendPrompt(run: AcpRun): void {
     method: 'session/prompt',
     params: {
       sessionId: state.sessionId,
+      // Text and resource links are baseline ACP content. No optional image blocks are sent.
       prompt: buildPromptBlocks({ prompt: state.fallbackPrompt ?? run.options.prompt, imagePaths: run.resolved.imagePaths }),
     },
     timeoutLabel: 'session/prompt',
@@ -343,6 +344,8 @@ function finishCleanPrompt(run: AcpRun, { usageSource }: { usageSource?: unknown
       payload: {
       type: 'usage',
       usage,
+      // The prompt result covers every model call made for the prompt.
+      inputSumsModelCalls: true,
       durationMs: Date.now() - run.runStartedAt,
     },
     });
@@ -392,6 +395,7 @@ export function buildAcpEffects({ run }: { run: AcpRun }, _optional: Record<stri
     onSessionInit: options.onSessionInit,
     coldStartContext: options.coldStartContext,
     shouldWarnUnsupportedModel: options.shouldWarnUnsupportedModel,
+    shouldWarnMcpServer: options.shouldWarnMcpServer,
     effectiveCwd: run.effectiveCwd,
     mcpServers: options.mcpServers,
     envFormat: resolved.envFormat,

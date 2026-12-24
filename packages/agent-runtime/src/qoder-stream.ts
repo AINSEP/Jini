@@ -28,6 +28,7 @@ export type QoderEvent =
   | {
       type: 'usage';
       usage: unknown;
+      inputSumsModelCalls: boolean;
       modelUsage?: unknown;
       costUsd: unknown;
       durationMs: number | null;
@@ -89,6 +90,8 @@ function usageEvent(obj: JsonRecord): QoderEvent {
   return {
     type: 'usage',
     usage: obj.usage ?? null,
+    // The result's usage covers every model call of the turn.
+    inputSumsModelCalls: true,
     modelUsage: obj.modelUsage ?? undefined,
     costUsd: obj.total_cost_usd ?? null,
     durationMs: typeof obj.duration_ms === 'number' ? obj.duration_ms : null,

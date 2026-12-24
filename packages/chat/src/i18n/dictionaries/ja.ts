@@ -4,6 +4,7 @@ export const JA: ChatDictionary = {
   "Approve: {target}": "承認: {target}",
   "Deny: {target}": "拒否: {target}",
   "Could not send your decision for {target}.": "{target} に関する判断を送信できませんでした。",
+  "The agent continued with its current model because the chosen model could not be applied.": "選択したモデルを適用できなかったため、エージェントは現在のモデルで続行しました。",
   "Reply length limit reached": "返信が長さの上限に達しました",
   "Use memory": "メモリを使用する",
   "Applies to the next message in this chat.": "このチャットの次のメッセージから適用されます。",

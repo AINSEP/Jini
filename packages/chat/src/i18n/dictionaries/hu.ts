@@ -4,6 +4,7 @@ export const HU: ChatDictionary = {
   "Approve: {target}": "Jóváhagyás: {target}",
   "Deny: {target}": "Elutasítás: {target}",
   "Could not send your decision for {target}.": "Nem sikerült elküldeni a(z) {target} ügyében hozott döntésedet.",
+  "The agent continued with its current model because the chosen model could not be applied.": "Az ügynök a jelenlegi modellel folytatta, mert a kiválasztott modellt nem sikerült alkalmazni.",
   "Reply length limit reached": "A válasz elérte a megengedett hosszúságot",
   "Use memory": "Memória használata",
   "Applies to the next message in this chat.": "A beszélgetés következő üzenetétől érvényes.",

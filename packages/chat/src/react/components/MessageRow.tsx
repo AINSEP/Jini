@@ -216,16 +216,26 @@ function flatToolGroups(
   return flat.length > 0 ? [{ rows: flat, key: 'tools' }] : [];
 }
 
-/** The model's reasoning, folded under a "Thinking" summary so it never crowds the answer. */
-/** A host status belongs to the run that emitted it, regardless of the current picker selection. */
-function RunAccessNotice({ show, events, useTHook = useT }: { show: boolean; events: readonly AgentEvent[] | undefined } & { useTHook?: typeof useT }) {
-  const t = useTHook();
-  if (!show) return null;
-  const notice = events?.find(event => event.kind === 'status' && event.label === 'full_cli_access');
-  if (notice?.kind !== 'status' || !notice.detail) return null;
-  return <div className="jini-chat-pane__notice" role="status">{t(notice.detail)}</div>;
+/** A tool server the run had to do without. The host's own sentence names it, so it is shown as sent. */
+function UnavailableServerNotices({ events, t }: { events: readonly AgentEvent[]; t: ReturnType<typeof useT> }) {
+  return <>{events.map((event, index) => event.kind === 'status' && event.label === 'mcp_server_unavailable' && event.detail
+    ? <div key={index} className="jini-chat-pane__notice" role="status">{t(event.detail)}</div>
+    : null)}</>;
 }
 
+/** A host status belongs to the run that emitted it, regardless of the current picker selection. */
+function RunContextNotices({ showAccess, events, useTHook = useT }: { showAccess: boolean; events: readonly AgentEvent[] | undefined } & { useTHook?: typeof useT }) {
+  const t = useTHook();
+  const access = events?.find(event => event.kind === 'status' && event.label === 'full_cli_access');
+  const modelNotApplied = events?.some(event => event.kind === 'status' && event.label === 'model_selection_unapplied');
+  return <>
+    {showAccess && access?.kind === 'status' && access.detail ? <div className="jini-chat-pane__notice" role="status">{t(access.detail)}</div> : null}
+    {modelNotApplied ? <div className="jini-chat-pane__notice" role="status">{t('The agent continued with its current model because the chosen model could not be applied.')}</div> : null}
+    <UnavailableServerNotices events={events ?? []} t={t} />
+  </>;
+}
+
+/** The model's reasoning, folded under a "Thinking" summary so it never crowds the answer. */
 export function ThinkingBlock({ text, useTHook = useT }: { text: string } & { useTHook?: typeof useT }) {
   const t = useTHook();
   if (!text.trim()) return null;
@@ -452,14 +462,14 @@ function AssistantMessageRow({
   // in their original receipt order, outside the assistant's actions and usage footer.
   // Keep the same child-array nesting as the interleaved path so React preserves the footer.
   if (blocks === null) return <>
-    <RunAccessNotice show={showAccessNotice} events={message.events} />
+    <RunContextNotices showAccess={showAccessNotice} events={message.events} />
     {[renderAssistantSection({ section: null, key: message.id, footer: true })]}
     {extGroups.filter(group => group.name === MID_RUN_USER_MESSAGE_EXT_EVENT_NAME).map(renderExtGroup)}
   </>;
   // A reply boundary without reported usage renders nothing; it must not create an empty row's gap.
   const visibleBlocks = blocks.filter(block => block.kind !== 'reply-end' || (showUsageLine && usage.replies[block.index] !== undefined));
   const { sections, footerIndex } = transcriptSections({ blocks: visibleBlocks, runInProgress });
-  return <><RunAccessNotice show={showAccessNotice} events={message.events} />{sections.map((section, index) => isUserSection({ section })
+  return <><RunContextNotices showAccess={showAccessNotice} events={message.events} />{sections.map((section, index) => isUserSection({ section })
     ? <React.Fragment key={section[0]!.key}>{section.map(renderBlock)}</React.Fragment>
     : renderAssistantSection({ section, key: section[0]?.key ?? message.id, footer: index === footerIndex }))}</>;
 }

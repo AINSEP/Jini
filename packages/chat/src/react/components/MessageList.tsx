@@ -22,6 +22,8 @@ import { QueuedUserMessage, type PendingPrompt, type QueuedUserMessageProps } fr
 
 export interface MessageListProps extends Pick<MessageRowProps, 'projectFileNames' | 'onRequestOpenFile' | 'onRetryToolCall' | 'renderAttachment' | 'renderMessageActions' | 'onFork' | 'showUsageTotal' | 'showUsageLine' | 'toolCallDisplay' | 'showThinking' | 'sendingLabel'>, Pick<QueuedUserMessageProps, 'useTHook' | 'useAttachmentGalleryHook'> {
   messages: ChatMessage[];
+  /** Keys the dismissal of the long-chat notice for this browser session. */
+  conversationId?: string | null | undefined;
   isStreaming?: boolean;
   /** Mirrors `useConversation().scrollIntent` — when `true`, this component scrolls to the bottom on mount/update. */
   scrollIntent?: boolean;
@@ -44,7 +46,7 @@ export interface MessageListProps extends Pick<MessageRowProps, 'projectFileName
 }
 
 type TranscriptRowProps = Omit<MessageListProps, 'messages' | 'isStreaming' | 'scrollIntent' | 'onScrolled'
-  | 'pendingPrompt' | 'pendingPrompts' | 'onContinueRun' | 'useTHook' | 'useAttachmentGalleryHook'>;
+  | 'pendingPrompt' | 'pendingPrompts' | 'conversationId' | 'onContinueRun' | 'useTHook' | 'useAttachmentGalleryHook'>;
 
 function questionFormProps({ messageId, submittedAnswers, onSubmit }: {
   messageId: string;
@@ -123,6 +125,7 @@ type MessageListHooks = typeof defaultMessageListHooks;
  */
 export const MessageList = memo(function MessageList({
   messages: sourceMessages,
+  conversationId,
   isStreaming = false,
   scrollIntent = false,
   onScrolled,
@@ -147,7 +150,7 @@ export const MessageList = memo(function MessageList({
       data-agent-label="The conversation transcript, oldest message first"
     >
       {renderTranscriptMessages({ messages, isStreaming, usageByMessage, rowProps })}
-      <ContinueNotices messages={messages} onContinueRun={onContinueRun} onFork={rowProps.onFork} />
+      <ContinueNotices conversationId={conversationId} messages={messages} onContinueRun={onContinueRun} onFork={rowProps.onFork} />
       {(pendingPrompts ?? (pendingPrompt ? [pendingPrompt] : [])).map((prompt, index) => (
         <QueuedUserMessage key={prompt.id ?? index} prompt={prompt} renderAttachment={rowProps.renderAttachment}
           legacyReceipt={pendingPrompts === undefined && prompt.onSendNow === undefined}

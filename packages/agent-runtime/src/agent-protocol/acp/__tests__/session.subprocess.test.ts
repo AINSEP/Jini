@@ -70,11 +70,11 @@ describe('ACP over real subprocess pipes', () => {
       expect(peer.controller.getDurableSessionId()).toBe('session-1');
       expect(peer.controller.completedSuccessfully()).toBe(true);
       expect(peer.events.filter(event => event.event === 'error')).toEqual([]);
-      const notices = peer.events.filter(event => (event.payload as Frame).label === 'warning');
+      const notices = peer.events.filter(event => ['warning', 'model_selection_unapplied'].includes(String((event.payload as Frame).label)));
       expect(notices).toEqual([
         ...(resumeSessionId ? [{ event: 'agent', payload: { type: 'status', label: 'warning',
           detail: 'This agent cannot reopen the saved session. Starting a new session.' } }] : []),
-        { event: 'agent', payload: { type: 'status', label: 'warning',
+        { event: 'agent', payload: { type: 'status', label: 'model_selection_unapplied',
           detail: 'This agent does not support changing models. Using its default model.' } },
       ]);
       expect(peer.events).toContainEqual({ event: 'agent', payload: { type: 'status', label: 'model', model: 'old' } });
@@ -101,7 +101,7 @@ describe('ACP over real subprocess pipes', () => {
     ]);
     expect(peer.controller.completedSuccessfully()).toBe(true);
     expect(peer.events.filter(event => event.event === 'error')).toEqual([]);
-    expect(peer.events).toContainEqual({ event: 'agent', payload: { type: 'status', label: 'warning',
+    expect(peer.events).toContainEqual({ event: 'agent', payload: { type: 'status', label: 'model_selection_unapplied',
       detail: 'This agent does not support changing models. Using its default model.' } });
     expect(peer.events).toContainEqual({ event: 'agent', payload: { type: 'status', label: 'model', model: 'old' } });
   }, 15_000);
@@ -161,7 +161,7 @@ describe('ACP over real subprocess pipes', () => {
         ...(cost ? { sessionCost: cost } : {}),
         ...(cost?.currency === 'USD' ? { cumulativeCostUsd: 0.045, costSessionId: 'session-1' } : {}),
       } },
-      { event: 'agent', payload: { type: 'usage', usage: { input_tokens: 7, output_tokens: 2 }, durationMs: expect.any(Number) } },
+      { event: 'agent', payload: { type: 'usage', usage: { input_tokens: 7, output_tokens: 2 }, inputSumsModelCalls: true, durationMs: expect.any(Number) } },
     ]);
     expect(peer.controller.completedSuccessfully()).toBe(true);
   }, 15_000);

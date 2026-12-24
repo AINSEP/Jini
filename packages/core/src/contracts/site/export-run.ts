@@ -34,6 +34,8 @@ export interface ExportRunSnapshot {
   failedAssets?: { url: string; reason: string }[];
   skippedManifestEntries?: { reason: string; detail: string }[];
   unreferencedThemeFiles?: string[];
+  /** Total dropped references when the engine reports it, including entries outside the sample. */
+  droppedReferenceCount?: number;
   droppedReferences?: { page: string; url: string; attribute: string; reason: "not-exported" | "needs-server" }[];
   basePathRewriteWarning?: string;
   consentWarning?: string;

@@ -52,6 +52,21 @@ describe("pluginSubline", () => {
   });
 });
 
+it("describes a start failure only while the plugin is enabled", () => {
+  const rules = makeRules();
+  const translate = (key: string) => key;
+  const startFailure = { at: "2026-01-01T00:00:00.000Z", reason: "Could not load the entry point.", code: "PLUGIN_EXPORT_INVALID" };
+  const plugin = makePlugin({ enabled: true, startFailure });
+  expect(pluginSubline(plugin)).toBe("Installed on this site · Runs with full access · Could not start");
+  expect(pluginRowFacts({ plugin, translate })).toContainEqual({ label: "State", value: "On, but not running" });
+  expect(rules.pluginRowDetailView({ plugin, translate })?.startFailure).toEqual({
+    headline: "On, but could not start", reason: startFailure.reason, code: startFailure.code,
+  });
+  const disabled = { ...plugin, enabled: false };
+  expect(pluginRowFacts({ plugin: disabled, translate })).toContainEqual({ label: "State", value: "Off in this workspace" });
+  expect(rules.pluginRowDetailView({ plugin: disabled, translate })).toBeNull();
+});
+
 describe("pluginToggleControl — AC-21 direct invocation (unreachable via Installed-tab-only rendering)", () => {
   it("an invalid, disabled plugin offers no enable-capable control (visible: false)", () => {
     const control = pluginToggleControl({ plugin: makePlugin({ status: "invalid", enabled: false }), rowSavingId: null, locale: "en" });

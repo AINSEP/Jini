@@ -165,12 +165,52 @@ async function kernelBackup<DB>({ rt, destPath }: { rt: KernelRuntime<DB>; destP
   await takingTurn(lock, "exclusive", () => driver.backup!(destPath));
 }
 
-export function buildKernel<DB>({ driver }: { driver: KernelDriver<DB> }, _optional: Record<string, never> = {}): KyselyKernel<DB> {
+/** Drain admitted work even if it has not reached the driver's connection pool yet. */
+function createKernelLifetime({ close: closeDriver }: { close: () => Promise<void> }) {
+  const pending = new Set<Promise<unknown>>();
+  const admission = new AsyncLocalStorage<{ active: boolean }>();
+  let closing: Promise<void> | undefined;
+
+  function admit<T>(work: () => Promise<T>): Promise<T> {
+    // A submitted transaction still needs its nested calls to finish after shutdown begins.
+    if (closing && !admission.getStore()?.active) return Promise.reject(new Error("The database is closing."));
+    const turn = { active: true };
+    const operation = admission.run(turn, () => Promise.resolve().then(work));
+    pending.add(operation);
+    const settle = () => {
+      turn.active = false;
+      pending.delete(operation);
+    };
+    void operation.then(settle, settle);
+    return operation;
+  }
+
+  async function drain(): Promise<void> {
+    // Nested work may be admitted while earlier operations are draining.
+    while (pending.size > 0) await Promise.allSettled(pending);
+    await closeDriver();
+  }
+
+  function close(): Promise<void> {
+    if (admission.getStore()?.active) return Promise.reject(new Error("The database cannot close inside an active operation."));
+    return closing ??= Promise.resolve().then(drain);
+  }
+
+  return { admit, close };
+}
+
+function kernelDriverLifetime<DB>(driver: KernelDriver<DB>, { drainBeforeClose = false }: { drainBeforeClose?: boolean }) {
+  const close = () => driver.close();
+  return drainBeforeClose ? createKernelLifetime({ close }) : { admit: <T>(work: () => Promise<T>) => work(), close };
+}
+
+export function buildKernel<DB>({ driver }: { driver: KernelDriver<DB> }, optional: { drainBeforeClose?: boolean } = {}): KyselyKernel<DB> {
   const lock = driver.oneConnection ? (driver.turnLock ?? new TurnLock()) : undefined;
   const rt: KernelRuntime<DB> = { driver, scope: new AsyncLocalStorage<Scope<DB>>(), lock, own: { transactions: 0 } };
+  const { admit, close } = kernelDriverLifetime(driver, optional);
   const require = (capability: keyof StorageCapabilities): void => requireCapability({ rt, capability });
-  const run = <T>(fn: (db: Kysely<DB>) => T | Promise<T>): Promise<T> => kernelRun({ rt, fn });
-  const transaction = <T>(fn: () => Promise<T>, owned?: OwnedTurn): Promise<T> => kernelTransaction({ rt, fn, owned });
+  const run = <T>(fn: (db: Kysely<DB>) => T | Promise<T>): Promise<T> => admit(() => kernelRun({ rt, fn }));
+  const transaction = <T>(fn: () => Promise<T>, owned?: OwnedTurn): Promise<T> => admit(() => kernelTransaction({ rt, fn, owned }));
 
   const kernel: KyselyKernel<DB> = {
     dialect: driver.dialect,
@@ -186,8 +226,8 @@ export function buildKernel<DB>({ driver }: { driver: KernelDriver<DB> }, _optio
     },
     inTransaction: () => rt.scope.getStore()?.kind === "transaction",
     require,
-    backupTo: (destPath) => kernelBackup({ rt, destPath }),
-    close: () => driver.close(),
+    backupTo: (destPath) => admit(() => kernelBackup({ rt, destPath })),
+    close,
   };
   registerKernelControls({ kernel: kernel as KyselyKernel<unknown>, ownedTransaction: {
     assertAvailable: () => assertOwnedAvailable({ rt }),

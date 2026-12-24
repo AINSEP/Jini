@@ -4,6 +4,7 @@ export const ZH_CN: ChatDictionary = {
   "Approve: {target}": "批准：{target}",
   "Deny: {target}": "拒绝：{target}",
   "Could not send your decision for {target}.": "无法发送你对 {target} 的决定。",
+  "The agent continued with its current model because the chosen model could not be applied.": "无法应用所选模型，代理继续使用当前模型。",
   "Reply length limit reached": "回复已达到长度上限",
   "Use memory": "使用记忆",
   "Applies to the next message in this chat.": "从此聊天的下一条消息开始生效。",

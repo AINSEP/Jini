@@ -10,7 +10,7 @@ import { type AcpSessionState, type AcpSessionEffects } from './session-types.js
 
 function warnUnsupportedModel({ state, effects }: { state: AcpSessionState; effects: AcpSessionEffects }): void {
   if (state.durableSessionId && effects.shouldWarnUnsupportedModel?.(state.durableSessionId) === false) return;
-  effects.send({ event: 'agent', payload: { type: 'status', label: 'warning', detail: 'This agent does not support changing models. Using its default model.' } });
+  effects.send({ event: 'agent', payload: { type: 'status', label: 'model_selection_unapplied', detail: 'This agent does not support changing models. Using its default model.' } });
 }
 
 /** `typeof value === 'string' ? value : null` as a named predicate — too trivial to export on its own. */
@@ -22,7 +22,8 @@ function asOptionalString(value: unknown): string | null {
  * Handles a JSON-RPC error frame from the agent.
  *
  * -32603 unexpected-id errors are cleanup noise. A missing model control
- * is non-fatal, but a refusal of a specific model is still reported as an error.
+ * is non-fatal, but a refusal of a specific model is still reported as an error when the agent
+ * advertised a model configuration option. Legacy model refusals can fall back to the running session model.
  */
 export function handleRpcError({
   state,
@@ -40,33 +41,79 @@ export function handleRpcError({
   if (isUnexpectedInternalError({ state, obj, error })) {
     return;
   }
-  if (isAuthRequiredError({ error, rpcErr })) { failAuthRequired({ effects, rpcErr }); return; }
-  if (isRejectedModelReply({ state, obj, effects })) {
-    if (error?.code === -32601) {
-      state.setModelRequestId = null;
-      warnUnsupportedModel({ state, effects });
-      if (state.activeModel) effects.send({ event: 'agent', payload: { type: 'status', label: 'model', model: state.activeModel } });
-      sendEffortOrPrompt({ state, effects });
-      return;
-    }
-    effects.fail(`This agent did not accept the model "${effects.model}". Pick a model from its list and retry. (${rpcErr})`, {
-      details: { kind: 'model_unsupported', model: effects.model }, retryable: false,
-    });
+  const details = rpcErrorData({ raw: obj });
+  const promoted = promotedOpenCodeSessionErrorPayload({ data: details, fallbackMessage: rpcErr });
+  if (promoted) { effects.failWithPayload(promoted); return; }
+  // Model controls use the authentication code even when the message is simply a sign-in request.
+  // Other phases also have peers that reuse that server-error number for unrelated failures.
+  if (error?.code === ACP_AUTH_REQUIRED_ERROR_CODE && (awaitingModelSelectionReply({ state, obj }) || /auth/i.test(rpcErr))) {
+    failAuthRequired({ effects, rpcErr });
     return;
   }
-  failWithRpcError({ effects, obj, rpcErr });
+  if (isRejectedModelReply({ state, obj, effects }) && handleModelRefusal({ state, effects, error, rpcErr })) return;
+  failWithRpcError({ effects, details, rpcErr });
+}
+
+function handleModelRefusal({ state, effects, error, rpcErr }: {
+  state: AcpSessionState; effects: AcpSessionEffects; error: UnknownRecord | null; rpcErr: string;
+}): boolean {
+  if (error?.code === -32601) {
+    continueAfterModelRefusal({ state, effects, unsupported: true });
+    return true;
+  }
+  const refused = isModelRefusal(rpcErr);
+  if (state.modelConfigId === null) {
+    if (!refused || !namesRequestedModel(rpcErr, effects.model)) return false;
+    continueAfterModelRefusal({ state, effects, unsupported: false });
+    return true;
+  }
+  if (error?.code !== -32001 && !(refused && /\bmodel\b/i.test(rpcErr))) return false;
+  effects.fail(`This agent did not accept the model "${effects.model}". Pick a model from its list and retry. (${rpcErr})`, {
+    details: { kind: 'model_unsupported', model: effects.model }, retryable: false,
+  });
+  return true;
+}
+
+function isModelRefusal(message: string): boolean {
+  if (/\b(?:unknown|invalid|unsupported|unavailable|unrecognized|no such) model\b/i.test(message)) return true;
+  return /\bmodel(?:\s+["']?[^\s"'(),;]+["']?)?\s+(?:was rejected|was refused|is invalid|is unavailable|not found|not available|not supported)\b/i.test(message);
+}
+
+const REFUSED_MODEL_NAME = /"[^"\r\n]+"|'[^'\r\n]+'|`[^`\r\n]+`|[^\s"'`(),;!?]+/;
+/** "model", "model:", "model id" and the like, up to where the name starts. */
+const BEFORE_MODEL_NAME = /model(?:\s*:\s*|\s+)(?:(?:id|name|model)\s*:?\s+)?/;
+const NAMED_MODEL_REFUSALS = [
+  new RegExp('\\b(?:unknown|invalid|unsupported|unavailable|unrecognized|no such) ' + BEFORE_MODEL_NAME.source + '(' + REFUSED_MODEL_NAME.source + ')', 'gi'),
+  new RegExp('\\b' + BEFORE_MODEL_NAME.source + '(' + REFUSED_MODEL_NAME.source + ')\\s+(?:was rejected|was refused|is invalid|is unavailable|not found|not available|not supported)\\b', 'gi'),
+] as const;
+
+/** A legacy RPC often returns a generic error; a different model or a substring is not a refusal of this one. */
+function namesRequestedModel(message: string, model: string | null | undefined): boolean {
+  if (!model) return false;
+  // Only names in a refusal count. A suggestion elsewhere in the message can mention any model.
+  const matches = NAMED_MODEL_REFUSALS.flatMap(pattern => [...message.matchAll(pattern)]);
+  return matches.length > 0 && matches.every(match => isSameModel(match[1] ?? '', model));
+}
+
+function isSameModel(captured: string, model: string): boolean {
+  const name = captured.replace(/^["'`]|["'`]$/g, '');
+  // The exact name is tried first, because a model name may itself hold dots and colons.
+  return name === model || name.replace(/[.:]+$/, '') === model;
+}
+
+function continueAfterModelRefusal({ state, effects, unsupported }: { state: AcpSessionState; effects: AcpSessionEffects; unsupported: boolean }): void {
+  state.setModelRequestId = null;
+  if (unsupported) warnUnsupportedModel({ state, effects });
+  else effects.send({ event: 'agent', payload: { type: 'status', label: 'model_selection_unapplied',
+    detail: 'The agent did not apply the chosen model. Continuing with its current model.' } });
+  if (state.activeModel) effects.send({ event: 'agent', payload: { type: 'status', label: 'model', model: state.activeModel } });
+  sendEffortOrPrompt({ state, effects });
 }
 
 function isUnexpectedInternalError({ state, obj, error }: {
   state: AcpSessionState; obj: UnknownRecord; error: UnknownRecord | null;
 }, _optional: Record<string, never> = {}): boolean {
   return error?.code === -32603 && obj.id !== state.expectedId;
-}
-
-function isAuthRequiredError({ error, rpcErr }: {
-  error: UnknownRecord | null; rpcErr: string;
-}, _optional: Record<string, never> = {}): boolean {
-  return error?.code === ACP_AUTH_REQUIRED_ERROR_CODE && /auth/i.test(rpcErr);
 }
 
 function isRejectedModelReply({ state, obj, effects }: {
@@ -85,23 +132,18 @@ function awaitingModelSelectionReply({ state, obj }: { state: AcpSessionState; o
   return state.setModelRequestId !== null && obj.id === state.setModelRequestId && state.promptRequestId === null;
 }
 
-/** Fails the run for a real RPC error, promoting a known OpenCode session error
- * payload when present and carrying the RPC `data` details and retryability. */
+/** Fails the run for a real RPC error, promoting a known session error payload when present
+ * and carrying the RPC `data` details and retryability. The caller handles the promotion
+ * before handing the remaining cases to this fallback. */
 function failWithRpcError({
   effects,
-  obj,
+  details,
   rpcErr,
 }: {
   effects: AcpSessionEffects;
-  obj: UnknownRecord;
+  details: unknown;
   rpcErr: string;
 }): void {
-  const details = rpcErrorData({ raw: obj });
-  const promotedPayload = promotedOpenCodeSessionErrorPayload({ data: details, fallbackMessage: rpcErr });
-  if (promotedPayload) {
-    effects.failWithPayload(promotedPayload);
-    return;
-  }
   const retryable = rpcErrorRetryable({ data: details });
   effects.fail(rpcErr, {
     details,
@@ -143,30 +185,55 @@ export function handleInitializeAck({ state, effects, result }: { state: AcpSess
   state.agentCapabilities = asObject({ value: result.agentCapabilities });
   const restoreMethod = sessionRestoreMethod({ capabilities: state.agentCapabilities });
   if (!prepareSessionRestore({ state, effects, restoreMethod })) return;
+  if (!effects.shouldWarnMcpServer) warnLeftOutMcpServers({ state, effects });
+  const mcpServers = compatibleMcpServers({ state, effects });
+  const params = buildAcpSessionNewParams({ cwd: effects.effectiveCwd }, { mcpServers, envFormat: effects.envFormat });
+  const method = state.resumeSessionId && restoreMethod ? restoreMethod : 'session/new';
+  // Resume the prior upstream session instead of creating a fresh one when the handshake approved reopening it.
   state.expectedId = state.nextId;
-  if (state.resumeSessionId && restoreMethod) {
-    // Resume the prior upstream session instead of creating a fresh one.
-    effects.writeRpc(
-      state.nextId,
-      restoreMethod,
-      {
-        ...buildAcpSessionNewParams({ cwd: effects.effectiveCwd }, effects.mcpServers
-          ? { mcpServers: effects.mcpServers, envFormat: effects.envFormat }
-          : { envFormat: effects.envFormat }),
-        sessionId: state.resumeSessionId,
-      },
-      restoreMethod,
-    );
-  } else {
-    effects.writeRpc(
-      state.nextId,
-      'session/new',
-      buildAcpSessionNewParams({ cwd: effects.effectiveCwd }, effects.mcpServers ? { mcpServers: effects.mcpServers, envFormat: effects.envFormat } : { envFormat: effects.envFormat }
-      ),
-      'session/new',
-    );
-  }
+  effects.writeRpc(state.nextId, method, method === 'session/new' ? params : { ...params, sessionId: state.resumeSessionId }, method);
   state.nextId += 1;
+}
+
+/** ACP requires stdio support. HTTP and SSE must be offered by the agent during initialize. */
+function compatibleMcpServers({ state, effects }: { state: AcpSessionState; effects: AcpSessionEffects }) {
+  const transports = asObject({ value: state.agentCapabilities?.mcpCapabilities });
+  return (effects.mcpServers ?? []).filter((server) => {
+    if (server?.type === 'http' || server?.type === 'sse') {
+      return transports?.[server.type] === true && typeof server.url === 'string' && server.url.length > 0;
+    }
+    return server?.type === undefined || server.type === 'stdio';
+  });
+}
+
+/** A dropped server is otherwise invisible. Names only: a URL or a header can carry a credential. */
+function warnLeftOutMcpServers({ state, effects }: { state: AcpSessionState; effects: AcpSessionEffects }): void {
+  const transports = asObject({ value: state.agentCapabilities?.mcpCapabilities });
+  const names = new Set<string>();
+  for (const server of effects.mcpServers ?? []) {
+    if (!isUnavailableServer(server, transports)) continue;
+    const name = asOptionalString(server.name) ?? 'unnamed';
+    if (state.durableSessionId && effects.shouldWarnMcpServer?.(state.durableSessionId, name, true) === false) continue;
+    names.add(`"${name}"`);
+  }
+  if (names.size === 0) return;
+  const detail = `This agent cannot connect to these tool servers, so their tools are not available in this chat: ${[...names].join(', ')}.`;
+  effects.send({ event: 'agent', payload: { type: 'status', label: 'mcp_server_unavailable', detail } });
+}
+
+function isUnavailableServer(server: NonNullable<AcpSessionEffects['mcpServers']>[number], transports: UnknownRecord | null): boolean {
+  return (server?.type === 'http' || server?.type === 'sse') && transports?.[server.type] !== true;
+}
+
+/** Update the durable warning state only once the upstream session has acknowledged its tool servers. */
+function reportSessionToolServers({ state, effects }: { state: AcpSessionState; effects: AcpSessionEffects }): void {
+  const { durableSessionId } = state;
+  const { shouldWarnMcpServer } = effects;
+  if (!durableSessionId || !shouldWarnMcpServer) return;
+  for (const server of compatibleMcpServers({ state, effects })) {
+    shouldWarnMcpServer(durableSessionId, asOptionalString(server.name) ?? 'unnamed', false);
+  }
+  warnLeftOutMcpServers({ state, effects });
 }
 
 /** Sends an advertised model selection request if needed. Returns true while the reply is pending. */
@@ -244,6 +311,7 @@ export function handleSessionNewAck({
   rawLine: string;
 }, _optional: Record<string, never> = {}): void {
   recordSessionIdentity({ state, result });
+  reportSessionToolServers({ state, effects });
   // session/new acknowledged with a session id = handshake done.
   // Invoke the optional callback here instead of relocating its complexity score to a one-line wrapper.
   if (state.sessionId) effects.onSessionInit?.();

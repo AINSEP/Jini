@@ -113,6 +113,26 @@ function ExportRunFailures({ run, t: translate }: { run: AdminExportRunSnapshot;
   );
 }
 
+function DroppedReferenceNotice({ run, t }: { run: AdminExportRunSnapshot; t: Translate }) {
+  const shown = run.droppedReferences?.length ?? 0;
+  const total = run.droppedReferenceCount ?? shown;
+  if (shown >= total) return null;
+  const text = t("Showing {shown} of {total} dropped references.")
+    .replace("{shown}", String(shown)).replace("{total}", String(total));
+  return (
+    <details className="deployment-failure-list">
+      <summary>{text}</summary>
+      <ul>
+        {run.droppedReferences?.map(reference => (
+          <li key={JSON.stringify([reference.page, reference.url, reference.attribute])}>
+            <code translate="no">{reference.page}</code> → <code translate="no">{reference.url}</code> ({reference.attribute})
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 /** One export run's completed/errored detail — counts, failures, and where it landed. Only rendered
  *  once `run.status` is `"completed"` or `"errored"`; a `"running"`/`"idle"` run has nothing here yet
  *  to report. Delegates to {@link ExportRunCounts}/{@link ExportRunFailures} for the complexity-gate
@@ -130,6 +150,7 @@ function ExportRunResult({ run, t: translate }: { run: AdminExportRunSnapshot; t
     <>
       <ExportRunCounts counts={run.counts} outputDir={run.outputDir} t={translate} />
       <ExportRunFailures run={run} t={translate} />
+      <DroppedReferenceNotice run={run} t={translate} />
       {run.consentWarning ? <p className="save-warning">{translate(run.consentWarning)}</p> : null}
     </>
   );

@@ -33,7 +33,7 @@ function gatedSetup() {
   return { setup, running, release };
 }
 
-function host(plugins: Array<{ id: string; provides: boolean; enabled: boolean | null; setup?: Setup }>, options: { failListAllCall?: number; runtime?: PluginRuntimeCoreOptional } = {}) {
+function host(plugins: Array<{ id: string; provides: boolean; enabled: boolean | null; setup?: Setup }>, options: { failListAllCall?: number; nowMs?: () => number; runtime?: PluginRuntimeCoreOptional } = {}) {
   const importModule = vi.fn(async (entryPath: string) => {
     const plugin = plugins.find((candidate) => `entry:${candidate.id}` === entryPath)!;
     return { default: { definition: { setup: plugin.setup ?? (() => {}) } } };
@@ -48,7 +48,7 @@ function host(plugins: Array<{ id: string; provides: boolean; enabled: boolean |
     return listAll(...args);
   };
   const runtime = createPluginRuntimeCore({
-    workspaceId: WS, clock: { nowMs: () => 0 } as never, activationRepo: repo, sources,
+    workspaceId: WS, clock: { nowMs: options.nowMs ?? (() => 0) } as never, activationRepo: repo, sources,
     pluginSourcePolicy: { localInstallEnabled: () => false, confirmEnable: () => false },
     tier2CallRunner: (async () => { throw new Error('no tier-2 here'); }) as never,
     pluginSdkBinding: { ...pluginSdkBinding, hookIds: [HOOK], beforeSaveHook: HOOK, hookSemantics: { [HOOK]: 'shared' } },
@@ -201,6 +201,49 @@ describe('provider plugin admission', () => {
     await runtime.dispose({}, {});
   });
 
+  it('clears a provider start failure when its still-running boot attachment succeeds', async () => {
+    quietWarn();
+    const { setup, running, release } = gatedSetup();
+    const { runtime } = host([{ id: 'prov-a', provides: true, enabled: true, setup }]);
+    const boot = runtime.attachEnabledPluginsAtBoot();
+    await running;
+    const id = { id: 'prov-a' };
+    try {
+      expect(await runtime.loadProviderPlugins({ pluginIds: [id.id] }, { timeoutMs: 10 })).toEqual([]);
+      expect(runtime.pluginStartFailure(id)).toBeDefined();
+    } finally {
+      release();
+      await boot;
+    }
+    expect(runtime.pluginLoadedVersion(id)).toBe('1.0.0');
+    expect(runtime.pluginStartFailure(id)).toBeUndefined();
+    await runtime.dispose({}, {});
+  });
+
+  it('replaces a joining wait timeout with the attachment failure even if the host clock fails', async () => {
+    quietWarn();
+    const { setup: wait, running, release } = gatedSetup();
+    const setup = async (sdk: PluginSdk) => { await wait(sdk); throw new Error('Setup failed'); };
+    let invalidClock = false;
+    const { runtime } = host([{ id: 'prov-a', provides: true, enabled: true, setup }], {
+      nowMs: () => invalidClock ? NaN : 0,
+    });
+    const boot = runtime.attachEnabledPluginsAtBoot();
+    await running;
+    try {
+      expect(await runtime.loadProviderPlugins({ pluginIds: ['prov-a'] }, { timeoutMs: 10 })).toEqual([]);
+      expect(runtime.pluginStartFailure({ id: 'prov-a' })).toMatchObject({ code: 'PLUGIN_PROVIDER_LOAD_TIMEOUT' });
+    } finally {
+      invalidClock = true;
+      release();
+      await boot;
+    }
+    expect(runtime.pluginStartFailure({ id: 'prov-a' })).toMatchObject({
+      code: 'PLUGIN_SETUP_FAILED', at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+    });
+    await runtime.dispose({}, {});
+  });
+
   it('leaves a newer load running when the boot load it replaced then fails', async () => {
     const spy = quietWarn();
     const { setup: slow, running, release } = gatedSetup();
@@ -249,9 +292,13 @@ describe('provider plugin admission', () => {
     const spy = quietWarn();
     // Boot reads activations for its own list (call 1), then the conflict pass reads them again (call 2).
     const { reporter, reports } = recording();
-    const { runtime, importModule } = host([{ id: 'plain', provides: false, enabled: true }], { failListAllCall: 2, runtime: { reporter } });
+    const { runtime, importModule, repo } = host([{ id: 'plain', provides: false, enabled: true }], { failListAllCall: 2, runtime: { reporter } });
     await runtime.attachEnabledPluginsAtBoot();
     expect(importModule).not.toHaveBeenCalled();
+    expect(await repo.getActivation({ pluginId: 'plain', workspaceId: WS })).toMatchObject({ enabled: true });
+    expect(runtime.pluginStartFailure({ id: 'plain' })).toMatchObject({
+      code: 'PLUGIN_BOOT_CHECK_FAILED', reason: 'The plugin could not start because the boot conflict check failed.',
+    });
     expect(spy.mock.calls).toContainEqual(['[plugin-runtime] boot conflict check failed, no plugin attached (error ERR-1111-1111-1111-0001)']);
     expect(reports).toHaveLength(1);
     await runtime.dispose({}, {});

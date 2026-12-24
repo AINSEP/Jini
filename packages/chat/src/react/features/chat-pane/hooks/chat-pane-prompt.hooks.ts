@@ -47,7 +47,7 @@ export function usePanePrompt(environment: PaneEnvironment, _optional = {}): Pan
 }
 
 function usePaneUploads({ options, state, controllers }: PaneEnvironment, _optional = {}): UseChatPaneResult['addAttachments'] {
-  const { submittedComposerRef, attachmentGenerationRef, attachmentBatchIdRef, activeUploadsRef,
+  const { submittedComposerRef, attachmentGenerationRef, attachmentBatchIdRef, batchConversationIdRef, activeUploadsRef,
     mountedRef, queuedUploadOwnersRef, setQueuedInputs, setActiveUploadCount, setAttachmentError } = state;
   const { composer } = controllers;
   return useCallback(async (files: File[]) => {
@@ -56,7 +56,7 @@ function usePaneUploads({ options, state, controllers }: PaneEnvironment, _optio
     submittedComposerRef.current = null;
     const generation = attachmentGenerationRef.current;
     const batchId = attachmentBatchIdRef.current;
-    const conversationId = options.conversationId;
+    if (options.openingDraft && options.conversationId == null) options.openingDraft.batchId = batchId;
     const controller = new AbortController();
     activeUploadsRef.current.set(controller, files.map(file => file.name));
     setActiveUploadCount(activeUploadsRef.current.size);
@@ -77,7 +77,7 @@ function usePaneUploads({ options, state, controllers }: PaneEnvironment, _optio
         onAttachment: (attachment, file) => {
           // Recorded before staging so the cache entry that persists this attachment carries its
           // batch, which is what lets a later mount restore the batch along with the attachment.
-          writeCachedAttachmentBatchId({ conversationId, batchId });
+          writeCachedAttachmentBatchId({ conversationId: batchConversationIdRef.current, batchId });
           const inputId = queuedUploadOwnersRef.current.get(controller);
           if (inputId === undefined) composer.addAttachment(attachment);
           else setQueuedInputs(inputs => attachQueuedInput({ inputs, inputId, attachment }));
@@ -91,7 +91,7 @@ function usePaneUploads({ options, state, controllers }: PaneEnvironment, _optio
         setActiveUploadCount(activeUploadsRef.current.size);
       }
     }
-  }, [composer, options.conversationId, options.uploadAttachments]);
+  }, [composer, options.conversationId, options.openingDraft, options.uploadAttachments]);
 }
 
 /** Acceptance is the only writer of local recall and optimistic in-run bubbles. */

@@ -35,6 +35,10 @@ export interface UseChatPaneOptions extends UserTextRedactionOptions, Pick<UseCo
   /** `agents` is still filling in: a selected agent that has not arrived yet is kept, not replaced. */
   agentsLoading?: boolean;
   initialMessages?: ChatMessage[];
+  /** Hydrate an initially unkeyed pane when the host reopens its remembered chat. */
+  hydrateInitialMessages?: boolean;
+  openingDraft?: import('../../../hooks/opening-composer-draft.js').OpeningComposerDraft;
+  conversationLoading?: boolean;
   refreshSignal?: import('../../../hooks/useConversation.js').UseConversationOptions['refreshSignal'];
   conversationId?: string | null;
   initialSelection?: ChatPaneAgentSelection;
@@ -177,7 +181,7 @@ export function useChatPane(required: UseChatPaneOptions, { useConversationHook 
     conversationId: () => live.current?.conversationId() ?? null,
     sendPrompt: text => live.current!.sendPrompt(text),
   }).current;
-  const controllers = usePaneControllers({ options, guard: state.guard, useConversationHook, pane });
+  const controllers = usePaneControllers({ options, guard: state.guard, activeUploadCount: state.activeUploadCount, attachmentBatchIdRef: state.attachmentBatchIdRef, useConversationHook, pane });
   useParkQueueOnLeave({ options, state });
   const queue = usePaneQueue({ options, state, controllers });
   const composerState = usePaneComposerState({ options, state, controllers });

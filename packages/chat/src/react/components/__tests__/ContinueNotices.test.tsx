@@ -5,7 +5,7 @@ import type { ChatMessage } from '../../../core/index.js';
 import { ContinueNotices } from '../ContinueNotices.js';
 
 const reply = (inputTokens: number, extra: Partial<ChatMessage> = {}): ChatMessage => ({
-  id: 'a1', role: 'assistant', content: 'done', runStatus: 'succeeded', events: [{ kind: 'usage', inputTokens }], ...extra,
+  id: 'a1', role: 'assistant', content: 'done', runStatus: 'succeeded', events: [{ kind: 'usage', inputSumsModelCalls: false, inputTokens }], ...extra,
 });
 
 describe('ContinueNotices', () => {
@@ -50,4 +50,33 @@ describe('ContinueNotices', () => {
     const { container } = render(<ContinueNotices messages={[reply(10)]} onContinueRun={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();
   });
+
+  it('shows both actions as named icon buttons with tooltips', () => {
+    render(<ContinueNotices messages={[reply(200_000)]} onFork={vi.fn()} />);
+    for (const name of [/Continue in new chat/, 'Dismiss']) {
+      const button = screen.getByRole('button', { name });
+      expect(button).toHaveClass('jini-message-action-btn');
+      expect(button).toHaveTextContent('');
+      expect(button.querySelector('svg')).not.toBeNull();
+      expect(button).toHaveAttribute('title', button.getAttribute('aria-label'));
+    }
+  });
+});
+
+it('restores the highest dismissal only for the same conversation after remounting', async () => {
+  const notice = (conversationId: string, count: number) => (
+    <ContinueNotices conversationId={conversationId} messages={[reply(count)]} onFork={vi.fn()} />
+  );
+  const first = render(notice('dismissed-chat', 250_000));
+  await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+  first.unmount();
+
+  const second = render(notice('other-chat', 200_000));
+  expect(screen.getByRole('button', { name: 'Dismiss' })).toBeInTheDocument();
+  second.unmount();
+
+  const returned = render(notice('dismissed-chat', 260_000));
+  expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull();
+  returned.rerender(notice('dismissed-chat', 300_000));
+  expect(screen.getByRole('button', { name: 'Dismiss' })).toBeInTheDocument();
 });

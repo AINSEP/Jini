@@ -6,7 +6,7 @@ const secret = createLocalAccessSecretStore();
 const policy = { origin, secret };
 const host = ['Host', 'localhost:4389'] as const;
 const json = ['Content-Type', 'application/json; charset=utf-8'];
-const post = { method: 'POST', rawHeaders: [...host, ...json] };
+const post = { peerAddress: '127.0.0.1', method: 'POST', rawHeaders: [...host, ...json] };
 const bearer = ['Authorization', 'Bearer ' + secret.token()];
 const previews = { ...policy, opaqueOrigin: 'bearer-only' as const };
 const opaque = ['Origin', 'null', 'Sec-Fetch-Site', 'cross-site'];
@@ -120,3 +120,16 @@ it('fails closed on invalid bindings, incomplete pairs and duplicate browser hea
   expect(decideLocalAccess({ method: 'GET', rawHeaders }, policy)).toMatchObject({ code: 'ORIGIN_MISMATCH' });
   expect(decideLocalAccess({ method: 'PATCH', rawHeaders: [...host] }, policy)).toMatchObject({ code: 'JSON_REQUIRED' });
 });
+
+it.each([undefined, 'unknown', '192.0.2.1', '127.23.4.5', '::1', '::ffff:127.23.4.5'])(
+  'uses the transport peer for access without credentials (%s)', (peerAddress) => {
+    const request = { ...post, peerAddress };
+    const open = { ...policy, mode: 'open' as const };
+    if (peerAddress === undefined || peerAddress === 'unknown' || peerAddress === '192.0.2.1') {
+      expect(decideLocalAccess(request, open)).toMatchObject({ code: 'DIRECT_LOCAL_REQUIRED' });
+      expect(decideLocalAccess({ ...request, rawHeaders: [...post.rawHeaders, ...bearer] }, open)).toEqual({ ok: true });
+    } else {
+      expect(decideLocalAccess(request, open)).toEqual({ ok: true });
+    }
+  },
+);

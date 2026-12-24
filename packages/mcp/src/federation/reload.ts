@@ -42,7 +42,9 @@ export function selectUnadmittedConnections({ allConnections, admittedConnection
 export interface FederationReloadResult {
   /** Ids newly admitted or whose owner grants were refreshed by THIS reload pass. */
   readonly newlyAdmittedConnectionIds: readonly string[];
-  /** Roster source IDs withdrawn from the live registry during this reload. */
+  /** Roster source IDs withdrawn from the live registry during this reload.
+   *
+   *  Also names one that never reconnected and was only on the roster. */
   readonly removedConnectionIds?: readonly string[];
   /** This pass's own admission reports only, in `attachFederatedMcpTools`'s own shape — the caller
    *  (`agent-daemon-server.ts`) merges these into the running, boot-plus-every-reload accounting
@@ -99,7 +101,7 @@ export function createFederationReloadCoordinator({ coordDeps, initiallyAdmitted
 ): FederationReloadCoordinator {
   const admitted = new Set(initiallyAdmitted);
   const awaitingGrants = new Set(initiallyAwaitingGrants);
-  const state = { coordDeps, admitted, awaitingGrants, attach: coordDeps.attach ?? attachFederatedMcpTools };
+  const state = { coordDeps, admitted, awaitingGrants, failed: new Set<string>(), attach: coordDeps.attach ?? attachFederatedMcpTools };
 
   let inFlight: Promise<FederationReloadResult> | null = null;
   let queuedNext: Promise<FederationReloadResult> | null = null;
@@ -138,6 +140,8 @@ interface FederationReloadState {
   coordDeps: FederationReloadCoordinatorDeps;
   admitted: Set<string>;
   awaitingGrants: Set<string>;
+  /** Sources whose last attempt failed. They hold no session or snapshot. */
+  failed: Set<string>;
   attach: typeof attachFederatedMcpTools;
 }
 
@@ -163,6 +167,7 @@ async function runOnePass(state: FederationReloadState): Promise<FederationReloa
   for (const entry of attached.reports) {
     rememberAdmission(state, { entry, connection: attemptedConnections.get(entry.connectionId) });
   }
+  for (const entry of attached.connectFailures) state.failed.add(entry.connectionId);
   return {
     newlyAdmittedConnectionIds: [...refreshed, ...attached.reports].map((entry) => entry.connectionId),
     reports: [...refreshed, ...attached.reports],
@@ -172,24 +177,28 @@ async function runOnePass(state: FederationReloadState): Promise<FederationReloa
 }
 
 /** Forgets sources that left the roster, so a re-added or re-enabled one connects and lists again.
- * An empty-grant source holds no session or snapshot, so only this bookkeeping knows it left. O(c). */
-function forgetWithdrawn({ admitted, awaitingGrants }: FederationReloadState, { allConnections, closedConnectionIds }: {
+ * An empty-grant or failed source holds no session or snapshot, so only this bookkeeping knows it
+ * left. O(c). */
+function forgetWithdrawn({ admitted, awaitingGrants, failed }: FederationReloadState, { allConnections, closedConnectionIds }: {
   allConnections: readonly ResolvedFederatedConnection[]; closedConnectionIds: readonly string[];
 }): Pick<FederationReloadResult, 'removedConnectionIds'> {
   const presentIds = new Set(allConnections.map(connection => connection.config.connectionId));
-  const removedConnectionIds = [...closedConnectionIds, ...[...awaitingGrants].filter(id => !presentIds.has(id))];
+  const unheld = [...awaitingGrants, ...failed].filter(id => !presentIds.has(id));
+  const removedConnectionIds = [...new Set([...closedConnectionIds, ...unheld])];
   for (const id of removedConnectionIds) {
     admitted.delete(id);
     awaitingGrants.delete(id);
+    failed.delete(id);
   }
   return removedConnectionIds.length > 0 ? { removedConnectionIds } : {};
 }
 
 /** Only a successful empty-grant admission remains eligible for its first operator grant. O(1). */
-function rememberAdmission({ admitted, awaitingGrants }: FederationReloadState, { entry, connection }: {
+function rememberAdmission({ admitted, awaitingGrants, failed }: FederationReloadState, { entry, connection }: {
   entry: AttachFederatedToolsResult['reports'][number]; connection: ResolvedFederatedConnection | undefined;
 }): void {
   admitted.add(entry.connectionId);
+  failed.delete(entry.connectionId);
   if (connection?.config.allowedToolNames.length === 0 && entry.report.admitted.length === 0) awaitingGrants.add(entry.connectionId);
   else awaitingGrants.delete(entry.connectionId);
 }

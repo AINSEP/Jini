@@ -33,6 +33,7 @@ interface WireAcpLifecycleContext extends TerminateChildTreeDeps {
   readonly resumesViaAcpLoad?: boolean | undefined;
   readonly coldStartContext?: string | undefined;
   readonly shouldWarnUnsupportedModel?: (sessionId: string) => boolean;
+  readonly shouldWarnMcpServer?: (sessionId: string, name: string, unavailable: boolean) => boolean;
   readonly effort?: string | undefined;
   readonly modelCatalog?: ModelCatalogSnapshot;
   readonly imagePaths: readonly string[];
@@ -69,6 +70,7 @@ function acpRepairOptions({ ctx, state }: { ctx: WireAcpLifecycleContext; state:
   return { ...(ctx.resumesViaAcpLoad && ctx.resumeSessionId ? { resumeSessionId: ctx.resumeSessionId } : {}),
     ...(ctx.coldStartContext !== undefined ? { coldStartContext: ctx.coldStartContext } : {}),
     ...(ctx.shouldWarnUnsupportedModel ? { shouldWarnUnsupportedModel: ctx.shouldWarnUnsupportedModel } : {}),
+    ...(ctx.shouldWarnMcpServer ? { shouldWarnMcpServer: ctx.shouldWarnMcpServer } : {}),
     ...(ctx.effort ? { effort: ctx.effort } : {}),
     beforeRelease: () => recordDescendants({ ctx, state }) };
 }
@@ -266,7 +268,7 @@ type RunAcpDispatchInput = Pick<WireAcpLifecycleContext,
 
 type RunAcpDispatchDeps = Pick<WireAcpLifecycleContext,
   keyof TerminateChildTreeDeps | 'registerMessageRelay' | 'lifecycle' | 'attachAcpSession' |
-  'identityKind' | 'onPermissionRequest' | 'personalToolPermission' | 'onCleanupFailure' | 'reportIo' | 'cleanupStagedFiles' | 'journal' | 'classifyFailure' | 'shouldWarnUnsupportedModel' | 'startupTrace'
+  'identityKind' | 'onPermissionRequest' | 'personalToolPermission' | 'onCleanupFailure' | 'reportIo' | 'cleanupStagedFiles' | 'journal' | 'classifyFailure' | 'shouldWarnUnsupportedModel' | 'shouldWarnMcpServer' | 'startupTrace'
 > & {
   readonly releaseStagedResources: () => Promise<void>;
   readonly failBeforeSpawn: FailBeforeSpawn;

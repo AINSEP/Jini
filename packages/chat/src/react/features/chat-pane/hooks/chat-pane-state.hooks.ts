@@ -128,7 +128,7 @@ export function usePaneState(options: UseChatPaneOptions, _optional = {}): PaneS
   // spanning two). So a mount that will restore cached attachments starts in THEIR batch rather
   // than a new one; see `readCachedAttachmentBatchId`.
   const [initialAttachmentBatchId] = useState(
-    () => readCachedAttachmentBatchId({ conversationId: options.conversationId }) ?? createChatLocalId({}),
+    () => options.openingDraft?.batchId ?? readCachedAttachmentBatchId({ conversationId: options.conversationId ?? options.openingDraft?.storageId }) ?? createChatLocalId({}),
   );
   const attachmentBatchIdRef = useRef(initialAttachmentBatchId);
   const batchConversationIdRef = useRef(options.conversationId);
@@ -169,10 +169,12 @@ export function useHostConversation(
   return useMemo(() => ({ ...conversation, cancelAndWait }), [conversation, cancelAndWait]);
 }
 
-export function usePaneControllers({ options, guard, useConversationHook, pane }: {
+export function usePaneControllers({ options, guard, activeUploadCount, attachmentBatchIdRef, useConversationHook, pane }: {
   pane: NonNullable<UseConversationOptions['pane']>;
   options: UseChatPaneOptions;
   guard: PaneState['guard'];
+  activeUploadCount: number;
+  attachmentBatchIdRef: PaneState['attachmentBatchIdRef'];
   useConversationHook: (options: UseConversationOptions) => UseConversationResult;
 }, _optional = {}): PaneControllers {
   // A lazy initializer: the initial selection is read once, like every other `useState` seed here.
@@ -195,6 +197,10 @@ export function usePaneControllers({ options, guard, useConversationHook, pane }
   }), [options.subscribeToSurfaces, conversation.setMessages]);
   const composer = useComposer(definedProps({ source: {
     initialDraft: options.initialDraft,
+    keepDraftOnInitialRestore: options.hydrateInitialMessages,
+    openingDraft: options.openingDraft,
+    openingUploadCount: options.openingDraft ? activeUploadCount : 0,
+    onSavedOpeningBatch: (batchId: string | null) => { attachmentBatchIdRef.current = batchId ?? createChatLocalId({}); },
     historyMessages: conversation.messages,
     historyScope: options.composerHistoryScope,
     historyStorage: options.composerHistoryStorage,
@@ -264,7 +270,7 @@ export function usePaneComposerState({ options, state, controllers }: Pick<PaneE
   const { selection, selectedAgent, conversation, workingDirectoryState, composer } = controllers;
   const { activeUploadCount } = state;
   const setSelection = usePaneSelectionChange({ options, controllers });
-  const sendBlocker = resolvePaneSendBlocker({
+  const sendBlocker = options.conversationLoading ? 'conversation-loading' : resolvePaneSendBlocker({
     model: selection.model,
     reasoning: selection.reasoning,
     selectedAgent,
@@ -358,6 +364,10 @@ function useAttachmentAndAnswerLifetime({ options, composer, state }: {
     const previousConversationId = batchConversationIdRef.current;
     if (options.conversationId === previousConversationId) return;
     batchConversationIdRef.current = options.conversationId;
+    // Files already staged in the opening pane still belong to its upload batch.
+    if (previousConversationId == null && (options.hydrateInitialMessages || options.openingDraft)
+      && (composer.attachments.length > 0 || state.activeUploadsRef.current.size > 0)) return;
+    if (previousConversationId != null) retireSwitchUploads(state);
     const restoredBatchId = readCachedAttachmentBatchId({ conversationId: options.conversationId });
     if (restoredBatchId !== null) {
       attachmentBatchIdRef.current = restoredBatchId;
@@ -366,6 +376,14 @@ function useAttachmentAndAnswerLifetime({ options, composer, state }: {
     if (previousConversationId == null) return;
     attachmentBatchIdRef.current = createChatLocalId({});
   }, [options.conversationId]);
+}
+
+function retireSwitchUploads(state: PaneState): void {
+  // A genuine switch retires all upload callbacks from the previous composer generation.
+  state.attachmentGenerationRef.current += 1;
+  for (const controller of state.activeUploadsRef.current.keys()) controller.abort();
+  state.activeUploadsRef.current.clear();
+  state.setActiveUploadCount(0);
 }
 
 /** Filter during render so a consumed receipt followed by end in the same batch cannot flush twice.
@@ -444,10 +462,11 @@ function paneConversationOptions({ options, guard, selection, readiness }: {
     resolveRetryContext: options.resolveRetryContext,
     // Legacy transport-only hosts have no picker inventory. Pane sends still use sendBlocker;
     // direct conversation sends retain the transport's runtime-default behavior.
-    turnReady: options.agents.length === 0 || readiness.status === 'ready',
+    turnReady: !options.conversationLoading && (options.agents.length === 0 || readiness.status === 'ready'),
     redactUserText: options.redactUserText,
     onSecretRedacted: guard.notifyRedaction,
     initialMessages: options.initialMessages,
+    hydrateInitialMessages: options.hydrateInitialMessages,
     refreshSignal: options.refreshSignal,
     conversationId: options.conversationId,
     // Keys off an empty string, not `undefined` — `selection.agentId` is always a string (never

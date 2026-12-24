@@ -4,6 +4,7 @@ export const ID: ChatDictionary = {
   "Approve: {target}": "Setujui: {target}",
   "Deny: {target}": "Tolak: {target}",
   "Could not send your decision for {target}.": "Keputusan Anda untuk {target} tidak dapat dikirim.",
+  "The agent continued with its current model because the chosen model could not be applied.": "Agen melanjutkan dengan model saat ini karena model yang dipilih tidak dapat digunakan.",
   "Reply length limit reached": "Batas panjang balasan tercapai",
   "Use memory": "Gunakan memori",
   "Applies to the next message in this chat.": "Berlaku mulai pesan berikutnya dalam chat ini.",

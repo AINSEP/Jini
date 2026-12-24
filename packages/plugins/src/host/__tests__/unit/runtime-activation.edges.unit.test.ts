@@ -9,6 +9,8 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createPluginInvocationBinding, createPluginRuntimeCore, type PluginRuntimeCoreOptional, type PluginRuntimeHostBinding, type PluginRuntimeSource } from '../../node/index.js';
 import { PluginLoadError } from '../../node/loader.js';
+import { PluginDiscoveryFault } from '../../boot-failure.js';
+import { recordPluginStartFailure, type RuntimeState } from '../../node/runtime-state.js';
 import type { PluginManifest } from '../../manifest.js';
 import type { BundledBrowserProviderApproval, DeclarativeContentTypesPort, DeclaredContentTypePorts, PluginSdkBinding } from '../../ports.js';
 import { InMemoryPluginActivationRepo } from '../../repo.memory.js';
@@ -85,6 +87,50 @@ describe('runtime activation edges', () => {
     await runtime.dispose({}, {});
   });
 
+  it('stores the typed start failure without its filesystem diagnostics', () => {
+    const state = {
+      required: { clock: { nowMs: () => 0 } },
+      startFailures: new Map(),
+    } as RuntimeState<unknown, unknown>;
+    const filename = path.resolve(os.tmpdir(), 'private-plugin.mjs');
+    const error = new PluginDiscoveryFault({
+      phase: 'discovery', code: 'EACCES', message: `Cannot read the plugin entry: "${filename}"\n    at discovery`,
+    });
+    recordPluginStartFailure({ state, pluginId: 'reader', error });
+    const failure = state.startFailures.get('reader');
+    expect(failure).toMatchObject({ code: 'EACCES', reason: expect.stringContaining('Cannot read the plugin entry') });
+    expect(failure?.reason).not.toContain(filename);
+    expect(failure?.reason).not.toContain('at discovery');
+  });
+
+  it('records a boot failure until a successful start, disable or uninstall', async () => {
+    let shouldFail = true;
+    const { runtime } = host({ sources: [{
+      manifest: manifestOf('reader'),
+      setup: () => { if (shouldFail) throw new Error('private setup detail'); },
+    }], enabled: ['reader'] });
+    const id = { id: 'reader' };
+    await runtime.attachEnabledPluginsAtBoot();
+    expect(runtime.pluginStartFailure(id)).toEqual({
+      at: '1970-01-01T00:00:00.000Z', reason: "plugin 'reader' failed to load (PLUGIN_SETUP_FAILED)", code: 'PLUGIN_SETUP_FAILED',
+    });
+    shouldFail = false;
+    await runtime.onPluginEnabled(id.id);
+    expect(runtime.pluginStartFailure(id)).toBeUndefined();
+
+    shouldFail = true;
+    await expect(runtime.onPluginEnabled(id.id)).rejects.toBeInstanceOf(PluginLoadError);
+    expect(runtime.pluginStartFailure(id)?.code).toBe('PLUGIN_SETUP_FAILED');
+    runtime.onPluginDisabled(id.id);
+    expect(runtime.pluginStartFailure(id)).toBeUndefined();
+
+    await expect(runtime.onPluginEnabled(id.id)).rejects.toBeInstanceOf(PluginLoadError);
+    expect(runtime.pluginStartFailure(id)?.code).toBe('PLUGIN_SETUP_FAILED');
+    runtime.onPluginUninstalled?.(id);
+    expect(runtime.pluginStartFailure(id)).toBeUndefined();
+    await runtime.dispose({}, {});
+  });
+
   it('discovers the version an enabled row pins, while plain discovery reports the latest installed version', async () => {
     const installDir = await tempDir('edge-install-');
     for (const version of ['1.0.0', '1.1.0']) await mkdir(path.join(installDir, 'pinned', version), { recursive: true });
@@ -147,6 +193,7 @@ describe('runtime activation edges', () => {
     expect(refused).toBeInstanceOf(PluginLoadError);
     expect(refused).toMatchObject({ pluginId: 'slow', reason: 'PLUGIN_SETUP_FAILED' });
     expect(runtime.pluginLoadedVersion({ id: 'slow' })).toBeUndefined();
+    expect(runtime.pluginStartFailure({ id: 'slow' })).toBeUndefined();
     await runtime.dispose({}, {});
   });
 

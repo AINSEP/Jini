@@ -60,7 +60,7 @@ it('passes the last call input count through the parser, apart from the sum', ()
   const handler = createJsonEventStreamHandler({ kind: 'codex', onEvent: event => events.push(event) });
   handler.feed({ chunk: `${JSON.stringify({ type: 'turn.completed', last_call_input_tokens: 70, usage: { input_tokens: 120 } })}\n` });
   handler.flush();
-  expect(events).toEqual([{ type: 'usage', usage: { input_tokens: 120 }, lastCallInputTokens: 70 }]);
+  expect(events).toEqual([{ type: 'usage', usage: { input_tokens: 120 }, inputSumsModelCalls: true, lastCallInputTokens: 70 }]);
 });
 
 it('marks the usage of a resumed exec turn, and only that', () => {
@@ -72,6 +72,6 @@ it('marks the usage of a resumed exec turn, and only that', () => {
     return events;
   };
   const usage = { input_tokens: 500, output_tokens: 40 };
-  expect(run(true)).toEqual([{ type: 'usage', usage, includesEarlierTurns: true }]);
-  expect(run(false)).toEqual([{ type: 'usage', usage }]);
+  expect(run(true)).toEqual([{ type: 'usage', usage, inputSumsModelCalls: true, includesEarlierTurns: true }]);
+  expect(run(false)).toEqual([{ type: 'usage', usage, inputSumsModelCalls: true }]);
 });

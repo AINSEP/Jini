@@ -34,6 +34,8 @@ export interface LastConversationStorage {
 
 /** The host-facing port. Every method is total: none throws, whatever storage does. */
 export interface LastConversationStore {
+  /** Stable identity of this pane, if opening drafts should survive reload. Use a distinct scope per pane. */
+  readonly openingDraftScope?: string;
   /** The remembered conversation id, or `null` when there is none or storage is unusable. */
   read(): string | null;
   /** Remembers `conversationId` as the one to land on next time, replacing any earlier one. */
@@ -85,6 +87,7 @@ export function createLastConversationStore(
     }
   };
   return {
+    ...(storage === null ? {} : { openingDraftScope: scope }),
     read() {
       const store = resolve();
       if (!store) return null;

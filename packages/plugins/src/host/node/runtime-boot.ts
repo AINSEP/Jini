@@ -12,9 +12,9 @@ import { describeBootConflictQuarantine, type PluginConflict } from "../plugin-c
 import { assertPluginInstallIdle, sweepBundledSitePluginLoads, syncBundledSitePlugin } from "./install.js";
 import { PluginLoadError } from "./loader.js";
 import { declaresProviders } from "./runtime-load-target.js";
-import { attachPlugin, onPluginDisabled, onPluginEnabled } from "./runtime-activation.js";
+import { attachPlugin, detachPlugin, onPluginDisabled, onPluginEnabled } from "./runtime-activation.js";
 import { discoverActivePlugins, discoverPlugins, listPluginConflicts } from "./runtime-conflicts.js";
-import { warnPluginRuntimeFailure, type RuntimeState } from "./runtime-state.js";
+import { ProviderLoadTimeout, recordPluginStartFailure, trackPluginStart, warnPluginRuntimeFailure, type RuntimeState } from "./runtime-state.js";
 
 type RuntimeArgs<E, O> = { state: RuntimeState<E, O> };
 
@@ -86,8 +86,25 @@ async function runBootConflictPass<E, O>(
     // plugins should run, so none is attached this boot (each would previously have failed its
     // own discovery read here anyway). Logged, not thrown — same isolation as a per-plugin failure.
     warnBootDiscovery({ state, reportedDiscovery, error, step: "Check plugin boot conflicts", message: "boot conflict check failed, no plugin attached" });
-    for (const record of enabledHere) onPluginDisabled({ state, pluginId: record.pluginId });
+    await detachAfterFailedBootCheck({ state, enabledHere, error });
     return null;
+  }
+}
+
+async function detachAfterFailedBootCheck<E, O>({ state, enabledHere, error }: RuntimeArgs<E, O> & {
+  enabledHere: readonly { pluginId: string }[]; error: unknown;
+}): Promise<void> {
+  const { activationRepo, workspaceId } = state.required;
+  for (const { pluginId } of enabledHere) {
+    // A conflict pass may already have quarantined a plugin before it failed.
+    const stillEnabled = await activationRepo.getActivation({ pluginId, workspaceId }).then(row => row?.enabled === true, () => true);
+    if (!stillEnabled) continue;
+    state.startAttempts.delete(pluginId);
+    detachPlugin({ state, pluginId });
+    recordPluginStartFailure({ state, pluginId, error, fallback: {
+      reason: "The plugin could not start because the boot conflict check failed.",
+      code: "PLUGIN_BOOT_CHECK_FAILED",
+    } });
   }
 }
 
@@ -134,36 +151,66 @@ async function syncBootBundles<E, O>({ state }: RuntimeArgs<E, O>): Promise<void
 }
 
 async function reattachBootPlugin<E, O>({ state, pluginId, discovery }: RuntimeArgs<E, O> & { pluginId: string; discovery: readonly PluginDiscoveryRecord[] }, _options = {}): Promise<void> {
-  const { installDir } = state;
   try {
-    if (installDir !== undefined) await assertPluginInstallIdle({ installDir });
-    const discovered = discovery.find((candidate) => candidate.id === pluginId);
-    if (!discovered) throw new PluginLoadError(pluginId, "PLUGIN_EXPORT_INVALID");
-    // A tier-1 plugin has no code to re-attach; its declared types were stored at enable.
-    if (discovered.manifest?.tier === "tier-1") return;
-    if (declaresProviders({ manifest: discovered.manifest })) {
-      // A host can preload providers before other boot work. Attach the remaining enabled ones here.
-      if (state.loadedVersions.get(pluginId) !== discovered.version) {
-        await attachProviderWithin({ state, record: discovered, timeoutMs: 10_000 });
-      }
-      return;
-    }
-    await attachPlugin({ state, pluginId, record: discovered });
+    await attachBootPlugin({ state, pluginId, discovery });
   } catch (error) {
     warnPluginRuntimeFailure({ state, failure: error, step: "Reattach plugin at boot", message: `boot re-attach failed for '${pluginId}'` });
   }
 }
 
+async function attachBootPlugin<E, O>({ state, pluginId, discovery }: RuntimeArgs<E, O> & { pluginId: string; discovery: readonly PluginDiscoveryRecord[] }): Promise<void> {
+  const discovered = discovery.find((candidate) => candidate.id === pluginId);
+  if (discovered && declaresProviders({ manifest: discovered.manifest })) {
+    await prepareProviderBoot({ state, pluginId });
+    // A host can preload providers before other boot work. Attach the remaining enabled ones here.
+    if (state.loadedVersions.get(pluginId) !== discovered.version) {
+      await attachProviderWithin({ state, record: discovered, timeoutMs: 10_000 });
+    }
+    return;
+  }
+  await trackPluginStart({ state, pluginId, start: async () => {
+    if (state.installDir !== undefined) await assertPluginInstallIdle({ installDir: state.installDir });
+    if (!discovered) throw new PluginLoadError(pluginId, "PLUGIN_EXPORT_INVALID");
+    // A tier-1 plugin has no code to re-attach; its declared types were stored at enable.
+    if (discovered.manifest?.tier !== "tier-1") await attachPlugin({ state, pluginId, record: discovered });
+  } });
+}
+
+async function prepareProviderBoot<E, O>({ state, pluginId }: RuntimeArgs<E, O> & { pluginId: string }): Promise<void> {
+  if (state.installDir === undefined) return;
+  try {
+    await assertPluginInstallIdle({ installDir: state.installDir });
+  } catch (error) {
+    if (!state.startAttempts.has(pluginId)) recordPluginStartFailure({ state, pluginId, error });
+    throw error;
+  }
+}
+
 /** Import + setup of one selected provider plugin, bounded: boot never waits on a stalled plugin. On the
- *  deadline the caller revokes the selection (`onPluginDisabled`), so a late setup cannot publish. That
+ *  deadline the caller detaches the selected generation, so a late setup cannot publish. That
  *  caller is the one that started the load, and it revokes on any failure unless a newer load, enable or
  *  disable has already retired it. A caller that overlaps a still-current load of the same version joins
  *  it, waits no longer than its own deadline and revokes nothing. */
 async function attachProviderWithin<E, O>({ state, record, timeoutMs }: RuntimeArgs<E, O> & { record: PluginDiscoveryRecord; timeoutMs: number }, _options = {}): Promise<void> {
   const running = state.providerAttachments.get(record.id);
   if (running && running.version === record.version && running.epoch === state.loadEpochs.get(record.id)) {
-    return withinDeadline({ promise: running.attached, timeoutMs });
+    try {
+      return await withinDeadline({ promise: running.attached, timeoutMs });
+    } catch (error) {
+      // A waiter's deadline can be shown while the same generation is still running.
+      // It does not replace the owner's attempt token or revoke the attachment.
+      if (error instanceof ProviderLoadTimeout && state.loadEpochs.get(record.id) === running.epoch) {
+        recordPluginStartFailure({ state, pluginId: record.id, error });
+      }
+      throw error;
+    }
   }
+  return trackPluginStart({ state, pluginId: record.id, start: () => startProviderAttachment({ state, record, timeoutMs }) });
+}
+
+async function startProviderAttachment<E, O>({ state, record, timeoutMs }: RuntimeArgs<E, O> & {
+  record: PluginDiscoveryRecord; timeoutMs: number;
+}): Promise<void> {
   const attaching = attachPlugin({ state, pluginId: record.id, record });
   // Read before any await: `attachPlugin` has bumped the epoch synchronously.
   const epoch = state.loadEpochs.get(record.id);
@@ -171,7 +218,7 @@ async function attachProviderWithin<E, O>({ state, record, timeoutMs }: RuntimeA
   state.providerAttachments.set(record.id, attachment);
   try { await attachment.attached; }
   catch (error) {
-    if (state.loadEpochs.get(record.id) === epoch) onPluginDisabled({ state, pluginId: record.id });
+    if (state.loadEpochs.get(record.id) === epoch) detachPlugin({ state, pluginId: record.id });
     throw error;
   } finally {
     if (state.providerAttachments.get(record.id) === attachment) state.providerAttachments.delete(record.id);
@@ -182,7 +229,7 @@ async function attachProviderWithin<E, O>({ state, record, timeoutMs }: RuntimeA
 async function withinDeadline({ promise, timeoutMs }: { promise: Promise<void>; timeoutMs: number }, _options = {}): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`provider plugin load timed out after ${timeoutMs} ms`)), timeoutMs);
+    timer = setTimeout(() => reject(new ProviderLoadTimeout("The provider plugin did not start before its deadline.")), timeoutMs);
   });
   // Observed even after the deadline wins, so a late failure is never an unhandled rejection.
   observed({ promise });

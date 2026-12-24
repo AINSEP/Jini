@@ -95,6 +95,10 @@ export function DockChatPane(props: PaneProps, _optional = {}): ReactElement {
   </AdminRecoveryBoundary>;
 }
 
+function dockPaneKey({ paneKey, openingDraft }: Pick<DockState["chats"], "paneKey" | "openingDraft">): string {
+  return paneKey === "new" ? openingDraft?.id ?? paneKey : paneKey;
+}
+
 /** The dock's view: providers, the failure/skill surfaces, the drop zone around the chat pane, and its dialogs. */
 function DockChatPaneContents({ dock, kit, hooks, deps, ...slots }: PaneProps): ReactElement {
   const { JiniChatProvider, FailureSurfaceProvider, SkillInstallConfirmation, ConfirmDialog, ChatSettingsDialog, ChatCleanupPanel } = kit;
@@ -104,6 +108,7 @@ function DockChatPaneContents({ dock, kit, hooks, deps, ...slots }: PaneProps): 
   // dialog while its ticking and pins drive the header's switcher, so both must read one state.
   const chatCleanup = hooks.useDockChatCleanup({ t, locale, untitled: chatI18n.t("Untitled") });
   const { header, ...chrome } = chatPaneChromeProps({ dock, kit, hooks, deps, chatCleanup, ...slots });
+  const paneKey = dockPaneKey(chats);
   const conversationFailure = { title: t({ key: "The assistant conversation could not open." }),
     incident: { step: "Open assistant conversation", operation: "admin.assistant.render" } };
   return (
@@ -112,6 +117,10 @@ function DockChatPaneContents({ dock, kit, hooks, deps, ...slots }: PaneProps): 
       <SkillInstallConfirmation install={skillInstall} locale={locale} {...SKILL_INSTALL_CONFIRMATION_HOST} />
       {pageActivationError && <div className="jini-chat-pane__notice" role="alert">{t({ key: pageActivationError })}</div>}
       {dock.forkError && <div className="jini-chat-pane__notice" role="alert">{dock.forkError.message} ({dock.forkError.code})</div>}
+      {chats.loadFailure && (
+        <LoadFailure message={conversationFailure.title} detail={chats.loadFailure.detail}
+          onRetry={chats.loadFailure.retry} t={(key) => t({ key })} className="jini-chat-pane__notice" />
+      )}
       {dock.composerCatalogFailure && (
         <LoadFailure message={t({ key: "Could not load composer capabilities." })}
           error={dock.composerCatalogFailure.error} onRetry={dock.composerCatalogFailure.retry}
@@ -121,12 +130,13 @@ function DockChatPaneContents({ dock, kit, hooks, deps, ...slots }: PaneProps): 
           components read their dependencies from props, not implicitly from context. */}
       <div className="admin-chat-dock-drop" data-testid="admin-chat-driver-root" {...{ [deps.localCliDataAttribute]: executionPolicy.visibility }} data-conversation-id={chats.activeId ?? ""} ref={discoveryDraft.rootRef} style={{ display: "contents" }} onClickCapture={captureComposerClick} onChangeCapture={discoveryDraft.captureDraft} onDropCapture={folderDrop.handleDropCapture}>
       <KeptPaneHeader header={<AdminRecoveryBoundary {...conversationFailure}>{header}</AdminRecoveryBoundary>}>
-      {(headerSlot) => <AdminRecoveryBoundary key={chats.paneKey} {...conversationFailure}>
+      {(headerSlot) => <AdminRecoveryBoundary key={paneKey} {...conversationFailure}>
       <ChatPaneView
         // Remounts the pane on a conversation switch. `ChatPane` owns its transcript and takes
         // `initialMessages` only at mount, so re-keying is how a different conversation's history
         // gets in — pushing new messages into a live pane would fight its own state.
-        key={chats.paneKey}
+        // The initial reopen hydrates the unbound pane so its composer stays live.
+        key={paneKey}
         {...chatPaneSessionProps({ dock, kit, hooks, deps })}
         {...chrome}
         {...chatPaneComposerProps({ dock, kit, hooks, deps })}

@@ -4,6 +4,7 @@ export const PL: ChatDictionary = {
   "Approve: {target}": "Zatwierdź: {target}",
   "Deny: {target}": "Odrzuć: {target}",
   "Could not send your decision for {target}.": "Nie udało się wysłać decyzji dotyczącej {target}.",
+  "The agent continued with its current model because the chosen model could not be applied.": "Agent kontynuował pracę z bieżącym modelem, ponieważ nie udało się zastosować wybranego modelu.",
   "Reply length limit reached": "Osiągnięto limit długości odpowiedzi",
   "Use memory": "Używaj pamięci",
   "Applies to the next message in this chat.": "Obowiązuje od następnej wiadomości w tym czacie.",

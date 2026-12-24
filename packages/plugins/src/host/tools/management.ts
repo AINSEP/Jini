@@ -196,6 +196,7 @@ async function uninstallConfirmedPlugin<Description>(
   const { pluginId } = preview;
   try {
     const result = await uninstallPlugin(await uninstallRequestFor(routeDeps, pluginId, principalId), { confirmedPreview: preview });
+    routeDeps.onPluginUninstalled?.({ id: pluginId });
     return { pluginId, trashed: result.trashed };
   } catch (error) {
     if (!(error instanceof PluginChangedSincePreviewError)) throw error;
@@ -636,7 +637,10 @@ function pluginManagementListHandler<Description>(routeDeps: PluginManagementToo
           const visible = routeDeps.agentPlugins.searchCandidate({ candidate: { pluginId: record.id, displayName: record.name, enabled: false, keywords: [], skills: [], mcpServerIds: [] } });
           return { id: record.id, enabled: false, status: record.status, description: visible.description };
         }
-        return toAdminPluginResponse({ discovery: record, activation }, { conflicts: conflicts.get(record.id) ?? [] });
+        const startFailure = routeDeps.pluginStartFailure?.({ id: record.id });
+        return toAdminPluginResponse({ discovery: record, activation }, {
+          conflicts: conflicts.get(record.id) ?? [], ...(startFailure ? { startFailure } : {}),
+        });
       }),
     );
     const agentPlugins = await listAgentPluginsForResponse(routeDeps);

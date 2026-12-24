@@ -80,7 +80,7 @@ export function PostPreviewFrame({
           a pending template choice AND pending content are both honored by one submit. */}
       <form key={`form-${fresh.templateUrl}`} ref={previewFormRef} method="post" target={previewFormTarget} action={fresh.templateUrl} hidden>
         <input type="hidden" name="bodyJson" value={JSON.stringify(bodyJson)} />
-        {Object.entries(pendingFields ?? {}).map(([name, value]) => (
+        {Object.entries(pendingFields ?? {}).filter(([, value]) => value !== undefined).map(([name, value]) => (
           <input key={name} type="hidden" name={name} value={String(value ?? "")} />
         ))}
       </form>

@@ -1,3 +1,5 @@
+import { normalizeFeaturedMediaId, normalizePostAuthor, normalizeShowPostAuthor } from "../../../core/post-cover-byline.js";
+import { PostValidationError } from "../../../posts/post.js";
 import { markOwnedRouteAnswer } from "@jini-ai/core/contracts/server";
 import type { JsonRouteAuthorize, RawRouteInputContext } from "@jini-ai/core/contracts/server";
 import type { JsonObject } from "@jini-ai/core/primitives";
@@ -146,17 +148,25 @@ function extractPendingBodyHtml({ body }: { body: unknown }, _options: Record<st
 }
 
 /** The unsaved byline and featured image a `POST` body may carry, in either transport's shape (a form sends every
- *  value as a string). An absent or wrong-shaped field is left out, so the saved value renders; an empty string
- *  clears the field. */
+ * value as a string). An absent field is left out, so the saved value renders. An empty string
+ * clears the field. Use the write-side validators so a wrong-shaped field gets the same refusal as a save. */
 function extractPendingPostFields({ body }: { body: unknown }, _options: Record<string, never> = {}): Record<string, string | boolean | null> {
   const candidate = { value: body };
   if (!isJsonObject(candidate)) return {};
   const { author, featuredMediaId, showAuthor } = candidate.value;
   const fields: Record<string, string | boolean | null> = {};
-  if (typeof author === "string") fields.author = author.trim() || null;
-  if (typeof featuredMediaId === "string") fields.featuredMediaId = featuredMediaId || null;
-  if (String(showAuthor) === "true" || String(showAuthor) === "false") fields.showAuthor = String(showAuthor) === "true";
+  if (author !== undefined) fields.author = normalizePostAuthor({ author });
+  const mediaId = normalizeFeaturedMediaId({ value: featuredMediaId });
+  if (mediaId !== undefined) fields.featuredMediaId = mediaId;
+  const visibility = normalizeShowPostAuthor({ showAuthor: decodePreviewBoolean({ value: showAuthor }) });
+  if (visibility !== undefined) fields.showAuthor = visibility;
   return fields;
+}
+
+function decodePreviewBoolean({ value }: { value: unknown }): unknown {
+  if (value === "true") return true;
+  if (value === "false") return false;
+  return value;
 }
 
 /** The preview is author-controlled HTML served from the admin origin. The editors' iframe already
@@ -170,9 +180,9 @@ const PREVIEW_CSP = "sandbox allow-scripts allow-forms allow-popups";
 export interface TemplatePreviewRouteDeps<Post = unknown> {
   readonly workspaceId: string;
   /** Looks the row up by id, any status (the host's `getAdminPostByIdOrSlug`). */
-  getPost(required: { workspaceId: string; idOrSlug: string }): Promise<{ post: Post }>;
+  getPost(required: { workspaceId: string; idOrSlug: string }, optional?: { signal?: AbortSignal }): Promise<{ post: Post }>;
   /** Renders `post` through the pending template choice and pending body (the host's `renderPostPreview`); nothing is persisted. */
-  renderPreview(required: { post: Post; templateChoice: string | null; bodyJson: JsonObject | undefined; bodyHtml: string | undefined }): Promise<{ html: string }>;
+  renderPreview(required: { post: Post; templateChoice: string | null; bodyJson: JsonObject | undefined; bodyHtml: string | undefined }, optional?: { signal?: AbortSignal }): Promise<{ html: string }>;
   /** The host's render failure, with the status and plain-words message it answers; `undefined` for any other error. */
   renderFailure(required: { error: unknown }): { status: number; message: string } | undefined;
   /** Whether `error` is the host's post-not-found error (answered 404 with its own message). */
@@ -215,9 +225,12 @@ export interface AuthorizedTemplatePreviewInput<Post = unknown> {
  */
 export async function renderAuthorizedTemplatePreview<Post>(
   { deps, postId, rawTemplateChoice, body }: AuthorizedTemplatePreviewInput<Post>,
-  _optional: Record<string, never> = {},
+  { signal }: { signal?: AbortSignal | undefined } = {},
 ): Promise<{ html: string }> {
-  const { post } = await deps.getPost({ workspaceId: deps.workspaceId, idOrSlug: postId });
+  const options = signal ? { signal } : {};
+  signal?.throwIfAborted();
+  const { post } = await deps.getPost({ workspaceId: deps.workspaceId, idOrSlug: postId }, options);
+  signal?.throwIfAborted();
   // An absent choice means never chosen; an empty string is the explicit opt-out.
   const overrideTemplateChoice = rawTemplateChoice === undefined ? null : String(rawTemplateChoice);
   // Pending body override (2026-08-12) — POST-only. The body is parsed by whichever of the host's JSON parser or
@@ -227,8 +240,9 @@ export async function renderAuthorizedTemplatePreview<Post>(
   const pendingBodyJson = extractPendingBodyJson({ body });
   const pendingBodyHtml = extractPendingBodyHtml({ body });
   // Laid over a copy of the row for this render only, so the host's `renderPreview` needs no new input.
-  const draft = { ...(post as object), ...extractPendingPostFields({ body }) } as Post;
-  return await deps.renderPreview({ post: draft, templateChoice: overrideTemplateChoice, bodyJson: pendingBodyJson, bodyHtml: pendingBodyHtml });
+  const overrides = extractPendingPostFields({ body });
+  const draft = { ...structuredClone({ ...post }), ...overrides };
+  return await deps.renderPreview({ post: draft, templateChoice: overrideTemplateChoice, bodyJson: pendingBodyJson, bodyHtml: pendingBodyHtml }, options);
 }
 
 /**
@@ -239,16 +253,17 @@ export async function renderAuthorizedTemplatePreview<Post>(
  */
 async function handlePreviewRequest(
   { raw, deps, authorize }: TemplatePreviewHandleArgs<unknown>,
-  _optional: { readonly signal: AbortSignal },
+  { signal }: { readonly signal: AbortSignal },
 ): Promise<Response> {
   await authorize({ permission: "content.read" });
   try {
-    const { html } = await renderAuthorizedTemplatePreview({ deps, postId: String(raw.params.postId ?? ""), rawTemplateChoice: raw.query.templateChoice, body: raw.body });
+    const { html } = await renderAuthorizedTemplatePreview({ deps, postId: String(raw.params.postId ?? ""), rawTemplateChoice: raw.query.templateChoice, body: raw.body }, { signal });
     // Never cached: re-requested on every template selection, and a cached response would show
     // the operator a stale template and read as "the picker did nothing" — the exact bug this
     // route exists to fix (mirrors the theme page preview's identical no-store rule).
     return new Response(html, { status: 200, headers: { "Cache-Control": "no-store", "Content-Security-Policy": PREVIEW_CSP, "Content-Type": "text/html; charset=utf-8" } });
   } catch (error) {
+    if (error instanceof PostValidationError) return plainText({ status: 400, text: error.message });
     const failure = deps.renderFailure({ error });
     // The host's own words for a render failure it recognizes: they reach the operator unchanged.
     if (failure) return markOwnedRouteAnswer({ answer: plainText({ status: failure.status, text: failure.message }), outcome: "refused" });
