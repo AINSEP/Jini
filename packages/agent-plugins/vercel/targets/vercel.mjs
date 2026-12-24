@@ -82,6 +82,8 @@ const VERCEL_APP_HOST = /\.vercel\.app$/i;
 /** Custom domains whose DNS is checked per publish: a site has one or two, and the check is one
  *  request each, so a project with dozens of domains cannot turn a publish into dozens of calls. */
 const VERCEL_DNS_CHECK_LIMIT = 5;
+/** Pause before the one retry of a DNS check Vercel could not answer (a rate limit or an outage). */
+const VERCEL_DNS_RETRY_WAIT_MS = 1000;
 const VERCEL_PROTECTED_MESSAGE = 'Deployment is protected by Vercel. Disable Deployment Protection or use a custom domain to make this link public.';
 
 /** Preserve accepted deployment facts on verification failures; known build errors still reject.
@@ -99,6 +101,16 @@ function publishedResult({ link, ready, initialUrl, deploymentId }, _options = {
     return { targetId: VERCEL_TARGET_ID, url: link.url || deploymentUrl(ready) || initialUrl,
         ...(deploymentId ? { deploymentId } : {}), status: link.status, statusMessage: link.statusMessage,
         ...(link.reachableAt !== undefined ? { reachableAt: link.reachableAt } : {}) };
+}
+
+/** Add the notes about which address was chosen (see `resolvePublicUrl`) to a publish result. They go in
+ * `providerMetadata`, the result's slot for target extras, so `status` and `statusMessage` stay exactly
+ * what the deployment produced.
+ * @complexity O(notes), no I/O.
+ */
+function withAddressNotes({ result, notes }, _options = {}) {
+    if (!notes?.length) return result;
+    return { ...result, providerMetadata: { ...result.providerMetadata, publicAddressNotes: [...notes] } };
 }
 
 /** Only confirmed, value-free facts cross the failure boundary; no raw upstream body.
@@ -246,7 +258,7 @@ function createVercelResponseReaders(DeployError) {
   return { readVercelJson, vercelError };
 }
 
-function createVercelDomainResolver({ fetchWithTimeout, FETCH_TIMEOUT_MS, assertNotRedirected, redirectGuardInit, DeployError, readVercelJson, vercelError }) {
+function createVercelDomainResolver({ fetchWithTimeout, FETCH_TIMEOUT_MS, assertNotRedirected, redirectGuardInit, DeployError, sleep, readVercelJson, vercelError }) {
   /** Read the provider's production-only, verified, nonredirecting domains. Refuse a partial
    * inventory rather than select a different canonical URL on different pages of the result.
    * @complexity One bounded request; response limited to 100 records by the provider.
@@ -271,8 +283,11 @@ function createVercelDomainResolver({ fetchWithTimeout, FETCH_TIMEOUT_MS, assert
 
   /** Actual domain evidence, never a name-derived hostname; preparation stays inside this provider.
    * The site's own custom domain wins over `<project>.vercel.app` once Vercel confirms its DNS.
-   * @complexity At most three API requests, plus at most {@link VERCEL_DNS_CHECK_LIMIT} DNS checks
-   *   when the project has custom domains, and O(domains), capped at 100; only the inventory errors propagate.
+   * `notes` say, in plain words, why `<project>.vercel.app` was used when a custom domain was passed over.
+   * @returns {Promise<{ url: string, notes: string[] }>}
+   * @complexity At most three API requests, plus at most {@link VERCEL_DNS_CHECK_LIMIT} DNS checks (and
+   *   one retry) when the project has custom domains, and O(domains), capped at 100; only the inventory
+   *   errors propagate.
    */
   async function resolveVercelPublicUrl({ config, name }, _options = {}) {
       if (!config.token) throw new DeployError('Vercel token is required.', 400);
@@ -286,10 +301,24 @@ function createVercelDomainResolver({ fetchWithTimeout, FETCH_TIMEOUT_MS, assert
       const body = await readVercelJson(response);
       if (!response.ok) throw vercelError(body, response.status);
       const { custom, platform } = splitPublicHosts({ hosts: publicDomainHosts({ body }), name });
-      const live = await firstHostPointingAtVercel({ config, hosts: custom });
+      const { live, notLive, unknown } = await firstHostPointingAtVercel({ config, hosts: custom });
+      if (live) return { url: `https://${live}`, notes: [] };
       // No custom domain Vercel can serve yet: the `.vercel.app` name, else the best custom one
-      // rather than a new refusal (a project whose `.vercel.app` name was removed).
-      return `https://${live ?? platform[0] ?? custom[0]}`;
+      // rather than a new refusal (a project whose `.vercel.app` name was removed). With no
+      // `.vercel.app` name there is no switch to explain, so no note either.
+      const [fallback] = platform;
+      return fallback ? { url: `https://${fallback}`, notes: fallbackNotes({ fallback, notLive, unknown }) } : { url: `https://${custom[0]}`, notes: [] };
+  }
+
+  /** Why a site that has custom domains is publishing under its `.vercel.app` name, so a person is
+   * not left to find out from search results.
+   * @complexity O(1); pure.
+   */
+  function fallbackNotes({ fallback, notLive, unknown }, _options = {}) {
+      const notes = [];
+      if (notLive.length > 0) notes.push(`${notLive.join(', ')} ${notLive.length === 1 ? 'is' : 'are'} not confirmed as pointing at Vercel yet, so this publish uses ${fallback} in search links instead. Publish again once the DNS is set up.`);
+      if (unknown) notes.push(`Couldn't confirm ${unknown} with Vercel, so this publish uses ${fallback} in search links. Publish again to retry.`);
+      return notes;
   }
 
   /** Names of a complete, bounded inventory that a visitor could open. Missing evidence is a
@@ -320,36 +349,60 @@ function createVercelDomainResolver({ fetchWithTimeout, FETCH_TIMEOUT_MS, assert
       return { custom, platform };
   }
 
-  /** The first of `hosts` (in order) that Vercel says is pointed at it with a certificate possible.
-   * Stops at the first answer; the cap keeps a project with many domains to a few requests.
-   * @complexity At most {@link VERCEL_DNS_CHECK_LIMIT} sequential GETs; never throws.
+  /** Walk `hosts` in order until Vercel says one is pointed at it. A host Vercel says is not
+   * (`notLive`) is skipped for the next; one it could not answer for (`unknown`) ends the walk, since
+   * the next would most likely fail the same way and a site's address should not hinge on luck.
+   * The cap keeps a project with many domains to a few requests.
+   * @returns {Promise<{ live?: string, unknown?: string, notLive: string[] }>}
+   * @complexity At most {@link VERCEL_DNS_CHECK_LIMIT} hosts, one GET each, one more for an unknown; never throws.
    */
   async function firstHostPointingAtVercel({ config, hosts }, _options = {}) {
+      const notLive = [];
       for (const host of hosts.slice(0, VERCEL_DNS_CHECK_LIMIT)) {
-          if (await hostPointsAtVercel({ config, host })) return host;
+          const answer = await askAboutHostDns({ config, host });
+          if (answer === 'live') return { live: host, notLive };
+          if (answer === 'unknown') return { unknown: host, notLive };
+          notLive.push(host);
       }
-      return undefined;
+      return { notLive };
+  }
+
+  /** One DNS check, asked again once after a short wait when Vercel could not answer. Only an
+   * unknown answer is repeated: a refusal or a missing domain would say the same again, but a rate
+   * limit or an outage passes, and one bad second must not move a live site's address.
+   * @complexity Two bounded GETs and one `sleep` at most.
+   */
+  async function askAboutHostDns({ config, host }, _options = {}) {
+      const first = await readHostDns({ config, host });
+      if (first !== 'unknown') return first;
+      await sleep(VERCEL_DNS_RETRY_WAIT_MS);
+      return readHostDns({ config, host });
   }
 
   /** "Verified" on Vercel proves ownership, not that the domain's DNS points at Vercel, and a
    * canonical address that serves another host's page is worse than the `.vercel.app` one.
    * `GET /v6/domains/{domain}/config` reports `misconfigured: false` only when DNS resolves to Vercel
-   * and a certificate can be issued. Any failure (denied, rate limited, redirected, not JSON, timed out)
-   * answers `false`, so an unknown state never picks the address and a publish never fails on this lookup.
+   * and a certificate can be issued. Answers:
+   *   - `live` / `not-live`: Vercel said so (`misconfigured` false / true), or refused for good (403, 404,
+   *     any other 4xx) or redirected: retrying would not change it, so the domain is simply not confirmed.
+   *   - `unknown`: a rate limit, a 5xx, a timeout, a network error, or a body with no verdict. These can
+   *     pass, so the caller may ask once more. Never throws: a publish never fails on this lookup.
+   * @returns {Promise<'live' | 'not-live' | 'unknown'>}
    * @complexity One bounded GET.
    */
-  async function hostPointsAtVercel({ config, host }, _options = {}) {
+  async function readHostDns({ config, host }, _options = {}) {
       try {
           const url = `${VERCEL_API}/v6/domains/${encodeURIComponent(host)}/config${vercelTeamQuery(config)}`;
           const response = await fetchWithTimeout(url, redirectGuardInit({ method: 'GET', headers: { Authorization: `Bearer ${config.token}` } }), { timeoutMs: FETCH_TIMEOUT_MS.QUICK });
-          assertNotRedirected(response, 'Vercel domain configuration lookup');
           if (!response.ok) {
               await response.body?.cancel();
-              return false;
+              return response.status === 408 || response.status === 429 || response.status >= 500 ? 'unknown' : 'not-live';
           }
-          return (await response.json()).misconfigured === false;
+          const { misconfigured } = await response.json();
+          if (typeof misconfigured !== 'boolean') return 'unknown';
+          return misconfigured ? 'not-live' : 'live';
       } catch {
-          return false;
+          return 'unknown';
       }
   }
 
@@ -620,20 +673,26 @@ function createVercelTarget({ DeployError, checkDeploymentUrl, safeProjectLabel,
       id = VERCEL_TARGET_ID;
       resolvedProjectName;
       resolvedPublicUrl;
+      /** Why `<project>.vercel.app` was used though the site has custom domains; sent with the publish result. */
+      publicAddressNotes;
       constructor(config) {
           this.config = config;
       }
       /** Resolve the site's public address before rendering: its custom domain when Vercel confirms
        * the DNS, else `<project>.vercel.app`. A first publish creates the same project publish() would
-       * create, then reads its actual alias (names may collide).
-       * @complexity At most three bounded API calls, a few DNS checks for custom domains, and at
-       *   most 100 domain records; no file uploads.
+       * create, then reads its actual alias (names may collide). When a custom domain is passed over,
+       * `publish()` returns plain-words notes saying why in `providerMetadata.publicAddressNotes`; the
+       * publish status and message are never changed by them.
+       * @complexity At most three bounded API calls, a few DNS checks (each retried once at most) for
+       *   custom domains, and at most 100 domain records; no file uploads.
        * @throws DeployError for refused/ambiguous inventories; never fabricates a public URL.
        */
       async resolvePublicUrl({ projectName }, _options = {}) {
           this.resolvedProjectName = safeVercelProjectName(projectName, safeProjectLabel);
-          this.resolvedPublicUrl = await resolveVercelPublicUrl({ config: this.config, name: this.resolvedProjectName });
-          return this.resolvedPublicUrl;
+          const { url, notes } = await resolveVercelPublicUrl({ config: this.config, name: this.resolvedProjectName });
+          this.resolvedPublicUrl = url;
+          this.publicAddressNotes = notes;
+          return url;
       }
       /**
        * Publishes `input.files`, asking Vercel for missing hashes before uploading. The optional
@@ -662,12 +721,12 @@ function createVercelTarget({ DeployError, checkDeploymentUrl, safeProjectLabel,
               const initialUrl = deploymentUrl(created);
               report({ phase: 'polling', deploymentCreated: true, deploymentId, url: initialUrl, providerStatus: created.readyState ?? 'unknown' });
               const ready = await readyVercelDeployment({ config: this.config, deploymentId, created, report });
-              if (ready?.readyState !== 'READY') return unfinishedDeployment({ progress, name });
+              if (ready?.readyState !== 'READY') return withAddressNotes({ result: unfinishedDeployment({ progress, name }), notes: this.publicAddressNotes });
               report({ phase: 'checking', providerStatus: 'READY' });
               const link = await publicVercelLink({ name, ready, created, initialUrl, publicUrl: this.resolvedPublicUrl });
-              return publishedResult({ link, ready, initialUrl, deploymentId });
+              return withAddressNotes({ result: publishedResult({ link, ready, initialUrl, deploymentId }), notes: this.publicAddressNotes });
           } catch (error) {
-              return publishFailure({ progress, name, error, token: this.config.token, DeployError });
+              return withAddressNotes({ result: publishFailure({ progress, name, error, token: this.config.token, DeployError }), notes: this.publicAddressNotes });
           }
       }
       /** Probes `url`, recognizing Vercel's own Deployment Protection auth wall. */
@@ -696,7 +755,7 @@ export function bindVercel(kit, _optional = {}) {
   const { fetch: fetchWithTimeout, timeouts: FETCH_TIMEOUT_MS, sleep, DeployError, checkDeploymentUrl, normalizeDeploymentUrl, waitForReachableDeploymentUrl, safeProjectLabel, assertNotRedirected, redirectGuardInit } = kit;
   const transport = { fetchWithTimeout, FETCH_TIMEOUT_MS, assertNotRedirected, redirectGuardInit };
   const responses = createVercelResponseReaders(DeployError);
-  const resolveVercelPublicUrl = createVercelDomainResolver({ ...transport, ...responses, DeployError });
+  const resolveVercelPublicUrl = createVercelDomainResolver({ ...transport, ...responses, DeployError, sleep });
   const tryVercelFileUpload = createVercelUploadAttempt({ ...transport, DeployError, sleep });
   const uploadVercelFiles = createVercelFileUploader({ ...responses, tryVercelFileUpload, assertNotRedirected, sleep });
   const createUploadedVercelDeployment = createVercelDeploymentCreator({ ...transport, ...responses, uploadVercelFiles });
