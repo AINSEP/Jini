@@ -255,3 +255,17 @@ test('active span and tool checks seek into incomplete child indexes', async () 
   expect(plans.some(line => line.includes('SEARCH child USING INDEX tool_calls_active_started'))).toBe(true);
   expect(plans.some(line => line.includes('SEARCH child USING INDEX tool_calls_active_results'))).toBe(true);
 });
+
+test('the facts of an error leave with it, even when they are newer than the age limit', async () => {
+  for (const statement of createSignalTable('error_facts')) await db.run(statement);
+  await db.run({ sql: `INSERT INTO runs (app, scenario, "commit", trace_id, started_at, ended_at)
+    VALUES ('test', 'pruning', 'one', 'old', 1, 2)` });
+  await db.run({ sql: `INSERT INTO errors (app, scenario, "commit", error_id, trace_id, operation, message, occurred_at)
+    VALUES ('test', 'pruning', 'one', 'failed', 'old', 'op', 'message', 90)` });
+  await db.run({ sql: `INSERT INTO error_facts (app, scenario, "commit", error_id, group_id, grouped_by, type, synthetic, occurred_at)
+    VALUES ('test', 'pruning', 'one', 'failed', 'group', 'message', 'Error', 0, 90),
+      ('test', 'pruning', 'one', 'other', 'group', 'message', 'Error', 0, 90)` });
+  await pruneCompletedTraces(retention());
+  expect(await count('errors')).toBe(0);
+  expect(await db.query({ sql: 'SELECT error_id FROM error_facts' })).toEqual([{ error_id: 'other' }]);
+});

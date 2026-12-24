@@ -44,12 +44,14 @@ async function blankWindow(db: SqliteTraceDatabase, table: string, marker: Sqlit
   return ids.length === SLICE_ROWS ? ids.at(-1)! : null;
 }
 
-async function sweepSlice(db: SqliteTraceDatabase, present: ReadonlySet<string>): Promise<boolean> {
+async function sweepSlice(db: SqliteTraceDatabase): Promise<boolean> {
   const [marker] = await db.query({
     sql: `SELECT rowid, * FROM ${WITHHELD} WHERE owner_token IS NULL AND sweep_table < ${SWEEP_COMPLETE}
       ORDER BY created_at, rowid LIMIT 1`,
   });
   if (!marker) return false;
+  // Asked under the write lock: another process can create a table between two slices.
+  const present = await tableNames(db);
   const position = Number(marker.sweep_table);
   const table = tables[position]!;
   if (present.has(table) && !await hasTraceLookup(db, table)) return false;
@@ -90,12 +92,11 @@ async function hasMaintenanceWork(db: SqliteTraceDatabase, before: number): Prom
 export function createWithheldMaintenance() {
   let after: AgeCursor | undefined;
   return async (db: SqliteTraceDatabase, { before, keepGoing }: { before: number; keepGoing: () => boolean }) => {
-    const present = await tableNames(db);
-    if (!present.has(WITHHELD) || !await hasMaintenanceWork(db, before)) return false;
+    if (!(await tableNames(db)).has(WITHHELD) || !await hasMaintenanceWork(db, before)) return false;
     // Use fixed windows, including when every selected marker is still tied to evidence.
     after = await db.transaction({ work: () => trimSlice(db, before, after) });
     for (let i = 0; i < MAX_SLICES; i++) {
-      if (!await db.transaction({ work: () => sweepSlice(db, present) })) return after !== undefined;
+      if (!await db.transaction({ work: () => sweepSlice(db) })) return after !== undefined;
       if (!keepGoing()) break;
       await setImmediate();
     }

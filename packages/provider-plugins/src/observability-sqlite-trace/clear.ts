@@ -18,6 +18,8 @@ const SLICE_ROWS = 100;
 
 /** When a row is from, for a partial clear. A row with no time at all counts as old. */
 const ROW_TIMES: Readonly<Record<string, string>> = {
+  // Before the errors: a clear that is cut short must not leave facts without the error that links them to a trace.
+  error_facts: SIGNAL_TIMES.error_facts!,
   runs: 'coalesce(started_at, ended_at, 0)',
   turns: 'coalesce(started_at, ended_at, 0)',
   tool_calls: 'coalesce(started_at, ended_at, 0)',

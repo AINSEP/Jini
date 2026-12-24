@@ -18,13 +18,17 @@ export interface EvidenceOwner {
 /** Its lifetime is one write transaction. A subsequent batch must ask SQLite again. */
 export type TraceOwners = Map<string, string | null | undefined>;
 
+function keep(owners: Map<string, EvidenceOwner>, traceId: string, owner: EvidenceOwner): void {
+  owners.delete(traceId);
+  owners.set(traceId, owner);
+  if (owners.size > TRACE_LIMIT) owners.delete(owners.keys().next().value!);
+}
+
 function remembered(owners: Map<string, EvidenceOwner>, traceId: string, secrets: readonly string[]): EvidenceOwner {
   const previous = owners.get(traceId);
   const combined = [...new Set([...(previous?.secrets ?? []), ...secrets])];
-  owners.delete(traceId);
   const owner = { token: previous?.token ?? randomUUID(), secrets: combined, applied: previous?.applied ?? new Set<string>() };
-  owners.set(traceId, owner);
-  if (owners.size > TRACE_LIMIT) owners.delete(owners.keys().next().value!);
+  keep(owners, traceId, owner);
   return owner;
 }
 
@@ -56,10 +60,12 @@ export function createEvidenceMasking(tags: SqliteTraceTags) {
     const current = owners.get(traceId);
     const owner = current?.token === accepted.token ? current : accepted;
     const { secrets, applied } = owner;
+    const canMask = token === undefined || token === owner.token;
+    // A report that waited behind many others may have lost its place. Without it, its own row would be blank.
+    if (canMask && current === undefined) keep(owners, traceId, owner);
     // Every row saved since then was masked or blanked on its way in. Measuring the trace again could
     // only withhold a long one that is already clean.
     if (token === owner.token && secrets.every(secret => applied.has(secret))) return undefined;
-    const canMask = token === undefined || token === owner.token;
     const next = canMask && await maskStoredTrace(db, tags, traceId, secrets, budget) ? owner.token : null;
     await db.run({
       sql: `INSERT INTO ${WITHHELD} (app, scenario, "commit", trace_id, owner_token, created_at)

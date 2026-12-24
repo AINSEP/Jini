@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
+import { clearTrace } from '../clear.js';
 import { createSqliteTraceStore } from '../store.js';
 import { openTestTraceDatabase } from './trace-database.js';
 
@@ -117,4 +118,17 @@ it('preserves a span inserted through another connection with a reused rowid', a
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
+});
+
+it('removes the facts of an error before the error, so a clear that is cut short leaves none behind', async () => {
+  using database = openTestTraceDatabase();
+  const store = createSqliteTraceStore({ tags, path: ':memory:', open: () => database.db });
+  store.recordError({ errorId: 'failed', operation: 'save', message: 'failed', occurredAt: 1, thrown: new Error('failed') });
+  await store.flush({});
+  const count = (table: string) => Number(database.sqlite.prepare(`SELECT count(*) AS count FROM ${table}`).get()?.count);
+  expect(count('error_facts')).toBe(1);
+  await expect(clearTrace(database.db, {}, () => {}, undefined, () => count('error_facts') > 0)).rejects.toThrow('Clearing recorded data stopped');
+  expect(count('error_facts')).toBe(0);
+  expect(count('errors')).toBe(1);
+  await store.close({});
 });

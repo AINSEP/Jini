@@ -241,14 +241,22 @@ async function noteRemoved({ db, counted }: Batch, table: string, where: string,
   if (counted && table === 'errors') await noteExpired(db, { where, params });
 }
 
+/** Facts go with their error. Without it, nothing links them to a trace whose text must be hidden. */
+async function deleteFacts({ db }: Batch, table: string, where: string, params: readonly SqlValue[]): Promise<number> {
+  if (table !== 'errors' || !(await tableNames(db)).has('error_facts')) return 0;
+  const key = 'app, scenario, "commit", error_id';
+  return db.run({ sql: `DELETE FROM error_facts WHERE (${key}) IN (SELECT ${key} FROM errors WHERE ${where})`, params: [...params] });
+}
+
 async function deleteRows(input: Batch, table: string, rows: readonly SqliteTraceRow[]): Promise<number> {
   const { db, scope } = input;
   const ids = rows.map(row => row.id as number | bigint);
   const where = `rowid IN (${marks(ids)}) AND ${within(scope, SAME_TAGS_BY_ROWID)}`;
   await noteRemoved(input, table, where, [...ids, ...scope]);
+  const facts = await deleteFacts(input, table, where, [...ids, ...scope]);
   const removed = await db.run({ sql: `DELETE FROM ${table} WHERE ${where}`, params: [...ids, ...scope] });
   if (removed !== ids.length) throw new IncompleteTraceDeletionError();
-  return removed;
+  return removed + facts;
 }
 
 async function deleteRuns(input: Batch, selected: readonly Candidate[]) {

@@ -86,10 +86,12 @@ interface ReportScope {
   tags: SqliteTraceTags;
   input: TraceErrorRecord;
   owner: EvidenceOwner | undefined;
+  /** The new secrets of this report alone. `owner` also holds those of earlier reports on its trace. */
+  secrets: readonly string[];
 }
 
 /** The rule for the report's own rows, and what to run once they have committed. */
-async function reportRule({ db, cache, evidence, tags, input, owner }: ReportScope) {
+async function reportRule({ db, cache, evidence, tags, input, owner, secrets }: ReportScope) {
   const [old] = await db.query({
     sql: `SELECT trace_id, provisional FROM errors WHERE ${SAME_TAGS} AND error_id = ?`,
     params: [...scopeValues(tags), input.errorId],
@@ -97,13 +99,11 @@ async function reportRule({ db, cache, evidence, tags, input, owner }: ReportSco
   const existing = old?.provisional === 1 && !input.keepExisting ? undefined : traceOf(old);
   const trace = input.traceId;
   const committed: ((() => void) | undefined)[] = [];
-  if (owner !== undefined && trace != null) {
-    const budget = evidenceBudget();
-    committed.push(await evidence.withhold(db, cache, trace, owner, budget));
-    if (existing !== undefined && existing !== trace) {
-      const linked = evidence.remember(existing, owner.secrets);
-      committed.push(await evidence.withhold(db, cache, existing, linked, budget));
-    }
+  const budget = evidenceBudget();
+  if (owner !== undefined && trace != null) committed.push(await evidence.withhold(db, cache, trace, owner, budget));
+  // The report may name another trace, or none, while its error is already saved under this one.
+  if (secrets.length > 0 && existing !== undefined && existing !== trace) {
+    committed.push(await evidence.withhold(db, cache, existing, evidence.remember(existing, secrets), budget));
   }
   const rule = combineRules(await evidence.rule(db, cache, trace),
     existing === trace ? undefined : await evidence.rule(db, cache, existing));
@@ -126,16 +126,16 @@ export function errorRecorder({ queue, settings, factSettings, evidence }: {
     const superseded = input.keepExisting ? [] : supersededFactStatements({ errorId: input.errorId, tags: settings.tags });
     let owner: EvidenceOwner | undefined;
     const write: QueuedWrite = async (db, cache) => {
-      const { rule, announce } = await reportRule({ db, cache, evidence, tags: settings.tags, input, owner });
+      const { rule, announce } = await reportRule({ db, cache, evidence, tags: settings.tags, input, owner, secrets });
       const row = errorStatement({ input, settings, blank: rule === null });
       // The facts of a report that must not replace a row look for that row, so they run first.
       const statements = input.keepExisting ? [...facts, row] : [...superseded, row, ...facts];
       await writeEvidence(db, statements, rule);
       return announce;
     };
-    if (input.traceId == null || secrets.length === 0) return queue.writeRecord(write, true);
+    if (secrets.length === 0) return queue.writeRecord(write, true);
     const accepted = queue.writeRecord(Object.assign(write, { isolated: true as const }), true);
-    if (accepted) owner = evidence.remember(input.traceId, secrets);
+    if (accepted && input.traceId != null) owner = evidence.remember(input.traceId, secrets);
     return accepted;
   };
 }

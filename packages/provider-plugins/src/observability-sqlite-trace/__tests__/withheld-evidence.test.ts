@@ -342,3 +342,29 @@ it('masks a second secret from earlier evidence after its first report rolled ba
   expect(names).not.toContain(other);
   await trace.store.close({});
 }));
+
+it('masks a report that lost its place in memory while it was queued, instead of blanking it', inFile(async path => {
+  using trace = writer(path);
+  const failed = { operation: 'test', message: 'step ' + secret, occurredAt: 2, exactSecrets: [secret] };
+  trace.store.recordError({ ...failed, errorId: target, traceId: target });
+  for (let i = 0; i < 129; i++) report(trace.store, 'other-' + i);
+  await trace.store.flush({});
+  const [row] = await trace.db.query({ sql: 'SELECT message FROM errors WHERE error_id = ?', params: [target] });
+  expect(row?.message).toContain('step ');
+  expect(row?.message).not.toContain(secret);
+  await trace.store.close({});
+}));
+
+it('masks the trace an error is saved under when a repeated report names no trace', inFile(async path => {
+  using trace = writer(path);
+  const failed = { errorId: 'shared', operation: 'test', message: 'failed', occurredAt: 2 };
+  trace.store.recordError({ ...failed, traceId: target });
+  span(trace.store, 'early', target, 'step ' + secret);
+  await trace.store.flush({});
+  trace.store.recordError({ ...failed, exactSecrets: [secret] });
+  await trace.store.flush({});
+  const names = JSON.stringify(await trace.db.query({ sql: 'SELECT name FROM spans' }));
+  expect(names).toContain('step ');
+  expect(names).not.toContain(secret);
+  await trace.store.close({});
+}));
