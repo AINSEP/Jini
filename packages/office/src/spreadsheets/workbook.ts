@@ -103,6 +103,18 @@ export function restoreWorkbook(document: SheetDocument, name: string): Partial<
   return { ...rest, name, sheetOrder: order, sheets };
 }
 
+/** The one rule for a name typed in the grid, so that the grid and the saved workbook agree on every tab. */
+export function fitTabName(name: string, others: readonly string[]) {
+  const base = name.replace(/[\\/*?:[\]]/gu, ' ').trim().slice(0, 31).trim() || 'Sheet';
+  const taken = new Set(others.map(other => other.toLowerCase()));
+  let fitted = base;
+  for (let number = 2; taken.has(fitted.toLowerCase()); number++) {
+    const suffix = ` ${number}`;
+    fitted = base.slice(0, 31 - suffix.length).trim() + suffix;
+  }
+  return fitted;
+}
+
 function projectedWorksheet(source: Partial<IWorksheetData>): Worksheet {
   const name = source.name;
   if (typeof name !== 'string' || !name.trim()) throw new OfficeError('invalid-data', 'Enter a worksheet name.');

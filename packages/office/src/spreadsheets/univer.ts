@@ -1,15 +1,15 @@
 /// <reference lib="dom" />
 import { OfficeError } from '../core/errors.js';
-import { InsertRowMutation, InsertColMutation, RemoveRowMutation, RemoveColMutation, SetSelectionsOperation, type ISetSelectionsOperationParams } from '@univerjs/sheets';
+import { InsertRowMutation, InsertColMutation, RemoveRowMutation, RemoveColMutation, SetSelectionsOperation, SetWorksheetNameCommand, type ISetSelectionsOperationParams } from '@univerjs/sheets';
 import type { FWorkbook } from '@univerjs/sheets/facade';
 import { DISABLE_AUTO_FOCUS_KEY, UniverSheetsCorePreset } from '@univerjs/preset-sheets-core';
 import enUS from '@univerjs/preset-sheets-core/locales/en-US';
 import esES from '@univerjs/preset-sheets-core/locales/es-ES';
-import { CommandType, createUniver, DOCS_NORMAL_EDITOR_UNIT_ID_KEY, IContextService, LocaleType, mergeLocales, type IRange, type IWorksheetData } from '@univerjs/presets';
+import { CommandType, createUniver, DOCS_NORMAL_EDITOR_UNIT_ID_KEY, ICommandService, IContextService, LocaleType, mergeLocales, type IRange, type IWorksheetData } from '@univerjs/presets';
 import { diffGrid } from './grid-diff.js';
 import type { SheetGridSpan, SheetPatch } from './model.js';
 import { followGridFocus } from './grid-focus.js';
-import { idFor, readGridCell, restoreWorkbook } from './workbook.js';
+import { fitTabName, idFor, readGridCell, restoreWorkbook } from './workbook.js';
 import type { SheetCell, SheetDocument, SheetEdit, Worksheet } from './ports.js';
 
 function cellKey({ row, column }: Pick<SheetCell, 'row' | 'column'>) { return row * 16_384 + column; }
@@ -151,6 +151,16 @@ function bindGridChanges(
   });
 }
 
+function fitRenames(commands: ICommandService, workbook: FWorkbook) {
+  return commands.beforeCommandExecuted(({ id, params }) => {
+    if (id !== SetWorksheetNameCommand.id) return;
+    // The command reads this same object after its listeners, so the tab takes the fitted name in one undo step.
+    const rename = params as { name: string; subUnitId?: string };
+    const renamed = rename.subUnitId ?? workbook.getActiveSheet().getSheetId();
+    rename.name = fitTabName(rename.name, workbook.getSheets().filter(tab => tab.getSheetId() !== renamed).map(tab => tab.getSheetName()));
+  });
+}
+
 export function mountSheetGrid({ container, name, document, onChange, onEditing, onSelection, initialSelection, full = false, dark = false, locale = 'en' }: GridOptions) {
   container.dataset.colorScheme = dark ? 'dark' : 'light';
   const { univer, univerAPI } = createUniver({
@@ -169,6 +179,7 @@ export function mountSheetGrid({ container, name, document, onChange, onEditing,
       return { sheet: active.getSheetName(), range: active.getSelection()?.getActiveRange()?.getA1Notation() };
     };
     const selected = bindSelectionChanges(univerAPI, workbook, onSelection);
+    const renames = fitRenames(univer.__getInjector().get(ICommandService), workbook);
     const finishEditing = async (_input: Record<string, never>) => {
       if (workbook.isCellEditing() && !await workbook.endEditingAsync(true)) throw new OfficeError('invalid-data', 'Finish the active cell edit to save.');
     };
@@ -201,7 +212,7 @@ export function mountSheetGrid({ container, name, document, onChange, onEditing,
         });
       },
       dispose: (_input: Record<string, never>) => {
-        focus.dispose(); selected?.dispose(); changes?.dispose(); started?.dispose(); ended?.dispose(); univer.dispose();
+        focus.dispose(); renames.dispose(); selected?.dispose(); changes?.dispose(); started?.dispose(); ended?.dispose(); univer.dispose();
       },
     };
   } catch (error) {

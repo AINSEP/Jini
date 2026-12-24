@@ -13,7 +13,7 @@ import { calculateWorkbook } from '../src/spreadsheets/calculate.js';
 import { createWorkbookSqliteAnalysis } from '@jini-ai/office/spreadsheets/sqlite';
 import { buildSpreadsheetTools, registerSpreadsheetTools, sheetPatchSchema, type SpreadsheetToolHost } from '../src/spreadsheets/tools.js';
 import { diffGrid } from '../src/spreadsheets/grid-diff.js';
-import { captureWorkbook, numberFormats, restoreWorkbook, workbookGrid } from '../src/spreadsheets/workbook.js';
+import { captureWorkbook, fitTabName, numberFormats, restoreWorkbook, workbookGrid } from '../src/spreadsheets/workbook.js';
 
 const ref = 'spreadsheet-one' as WorkbookRef;
 const processor = { readXlsx, writeXlsx: xlsxExporter.write, detectCsvDelimiter };
@@ -405,4 +405,12 @@ describe('saving rows and columns changed in the grid', () => {
     const saved = await port.edit({ ref, expectedRevision: 1, patch: { op: 'sheet.capture', grid: JSON.stringify(after), spans } });
     expect(saved.workbook.worksheets[0]).toMatchObject({ rows: 2 });
   });
+});
+
+it('fits a tab name typed in the grid to what a saved workbook accepts, without doubling a tab', () => {
+  expect(fitTabName('Sales ', ['Data'])).toBe('Sales');
+  expect(fitTabName('Sales ', ['sales', 'Sales 2'])).toBe('Sales 3');
+  expect(fitTabName('Q1/Q2: [draft]', [])).toBe('Q1 Q2   draft');
+  expect(fitTabName('x'.repeat(40), ['x'.repeat(31)])).toBe(`${'x'.repeat(29)} 2`);
+  expect(fitTabName('///', [])).toBe('Sheet');
 });
