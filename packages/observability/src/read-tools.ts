@@ -274,7 +274,9 @@ const count = { type: "integer", minimum: 1 };
 /** The tool's argument for each query key, when it differs from the key itself. */
 const ARGUMENT: Partial<Record<QueryKey, string>> = { since: "sinceIso", until: "untilIso" };
 
-const SCHEMAS: Readonly<Record<QueryKey, Readonly<Record<string, unknown>>>> = {
+// The overview's active-only request is a page filter, outside the assistant tool inputs.
+type ToolQueryKey = Exclude<QueryKey, 'activeFailures'>;
+const SCHEMAS: Readonly<Record<ToolQueryKey, Readonly<Record<string, unknown>>>> = {
   since: dateTime, until: dateTime, limit: { type: "integer", minimum: 1, maximum: 500, clamp: true }, minCount: count, bucketMs: count, stuckAfterMs: count,
   appVersion: text, arch: text, agentId: text, model: text, kind: text, name: text, nameContains: text, traceId: text,
   launchId: text, groupId: text, errorId: text, kinds: stringArray, roles: stringArray, origins: stringArray, excludeOrigins: stringArray,
@@ -285,7 +287,17 @@ const SCHEMAS: Readonly<Record<QueryKey, Readonly<Record<string, unknown>>>> = {
 const argumentName = (key: QueryKey): string => ARGUMENT[key] ?? key;
 
 /** The route table says which arguments each read takes, so the page and the tools agree. */
-const readOf = (method: keyof ObservabilityReader): ReadDefinition => READS.find(read => read.method === method)!;
+type ToolReadDefinition = Omit<ReadDefinition, 'keys' | 'required'> & {
+  keys: readonly ToolQueryKey[];
+  required?: readonly ToolQueryKey[];
+};
+
+const toolQueryKey = (key: QueryKey): key is ToolQueryKey => key !== 'activeFailures';
+
+function readOf(method: keyof ObservabilityReader): ToolReadDefinition {
+  const { keys, required, ...read } = READS.find(candidate => candidate.method === method)!;
+  return { ...read, keys: keys.filter(toolQueryKey), ...(required === undefined ? {} : { required: required.filter(toolQueryKey) }) };
+}
 
 function readDefinition([method, tool]: readonly [keyof ObservabilityReader, ToolText]): AgentToolDefinition {
   const read = readOf(method);
@@ -339,7 +351,7 @@ function parsed({ schema, value, field }: { schema: Readonly<Record<string, unkn
 }
 
 /** An unknown field is refused: a mistyped bound would otherwise widen the answer without a word. */
-function queryOf({ input, read }: { input: unknown; read: ReadDefinition }): object {
+function queryOf({ input, read }: { input: unknown; read: ToolReadDefinition }): object {
   const record = input === undefined ? {} : requireInputRecord({ input });
   const known = new Map(read.keys.map(key => [argumentName(key), key]));
   const query: [string, unknown][] = [];

@@ -113,7 +113,7 @@ describe('export', () => {
       model: null, input: content, output: content, reasoning: content, usage: null, costUsd: 5, costSource: null,
       ttftMs: null, stopReason: null, error: marker, errorIsOutput: true });
     aiTraceSink.record({ kind: 'tool_call', traceId: 'trace', turnId: 'turn', toolCallId: 'call',
-      name: 'read', startedAt: 2, endedAt: 3, input: content, output: content, isError: true, errorClass: 'E_TOOL' });
+      name: 'read', startedAt: 2, endedAt: 3, input: content, output: content, isError: true, errorClass: 'execution' });
     await subject.server.close();
     expect(JSON.stringify(saved)).toContain(marker);
     expect(sent).toHaveLength(2);

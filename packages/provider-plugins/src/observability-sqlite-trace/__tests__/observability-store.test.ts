@@ -288,7 +288,7 @@ it('keeps full capture in the trace without returning it through observability r
     model: null, input: text, output: text, reasoning: text, usage: null, costUsd: null, costSource: null,
     ttftMs: null, stopReason: null, error: captured, errorIsOutput: true } });
   store.recordAiTrace({ event: { kind: 'tool_call', traceId, toolCallId: 'call', turnId: 'turn', name: 'read',
-    input: null, output: text, isError: true, errorClass: 'E_TOOL', startedAt: 2, endedAt: 3 } });
+    input: null, output: text, isError: true, errorClass: 'execution', startedAt: 2, endedAt: 3 } });
   store.recordAiTrace({ event: { kind: 'run_finished', traceId, at: 4, outcome: 'failed',
     error: { message: captured, code: 'E_RUN', messageIsOutput: true },
     totals: { turns: 1, toolCalls: 1, toolErrors: 1, inputTokens: null, outputTokens: null, costUsd: null } } });
@@ -302,7 +302,7 @@ it('keeps full capture in the trace without returning it through observability r
   ] as const);
   expect(JSON.stringify([groups, read])).not.toContain(captured);
   expect(read[0].rows.find(row => row.kind === 'tool_call')?.failure?.reasons).toEqual([
-    { text: 'E_TOOL', count: 1, lastAt: 2 },
+    { text: 'execution', count: 1, lastAt: 2 },
   ]);
 });
 
