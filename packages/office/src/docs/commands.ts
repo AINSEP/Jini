@@ -178,7 +178,13 @@ export function registerDocImageCommand({ host, registry, policy }: { host: DocC
     policy,
     descriptor: defineTool({
       id: 'doc.insert_image', purpose: 'Insert an image into a document.',
-      description: 'Insert a granted PNG, JPEG, GIF, or WebP image after a section heading or at the end. Pass the document revision, the source reference, and optional alternate text.',
+      description: `Insert a granted PNG, JPEG, GIF, or WebP image after a section of a document or at its end.
+Use when: a picture the user shared or the host granted belongs in a Word-style document.
+Don't use when: you are adding or changing text; use doc.insert or doc.replace_section.
+Arguments: source is the granted picture reference; revision is the number from doc.read; id, officeId or node choose the document; afterSection is a section number or unique heading text, omitted for the end; alt is the alternate text.
+Returns: the document address and new revision, with unsaved while it is open in the editor, or the number of pending suggestions and whether it can be undone.
+Side effects: changes the document, or records a suggestion for review when the host asks for that; an open editor holds the change as an unsaved draft.
+Fails when: the source cannot be read, the file is not one of those image types or is larger than 10 MB, the section is missing or ambiguous, or the revision is out of date.`,
       inputSchema, readOnly: false,
     }),
     invocationSchema: inputSchema,
