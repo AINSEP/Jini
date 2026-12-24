@@ -62,11 +62,7 @@ export async function applyShareProjection(required: { files: Map<string, Buffer
 function placeArchiveMedia(required: { files: Map<string, Buffer>; projection: ShareProjection; manifest: ProjectionManifest; deps: ProjectionDeps }, { signal }: { signal?: AbortSignal } = {}): void {
   const { deps } = required;
   const refuseArchive: ProjectionDeps["refuseArchive"] = deps.refuseArchive;
-  const byHash = new Map<string, string[]>();
-  for (const media of required.projection.media) {
-    signal?.throwIfAborted();
-    if (media.sha256) byHash.set(media.sha256, [...(byHash.get(media.sha256) ?? []), media.storageKey]);
-  }
+  const byHash = indexStorageKeys({ media: required.projection.media }, { signal });
   for (const copy of required.manifest.media) {
     signal?.throwIfAborted();
     const keys = byHash.get(copy.sha256);
@@ -78,6 +74,18 @@ function placeArchiveMedia(required: { files: Map<string, Buffer>; projection: S
     }
     required.files.delete(copy.path);
   }
+}
+
+function indexStorageKeys({ media }: { media: readonly ProjectionMedia[] }, { signal }: { signal: AbortSignal | undefined }): ReadonlyMap<string, readonly string[]> {
+  const byHash = new Map<string, string[]>();
+  for (const { sha256, storageKey } of media) {
+    signal?.throwIfAborted();
+    if (!sha256) continue;
+    const keys = byHash.get(sha256);
+    if (keys) keys.push(storageKey);
+    else byHash.set(sha256, [storageKey]);
+  }
+  return byHash;
 }
 
 function checkProjectedMedia(required: { files: ReadonlyMap<string, Buffer>; projection: ShareProjection; deps: ProjectionDeps }, { signal }: { signal?: AbortSignal } = {}): void {

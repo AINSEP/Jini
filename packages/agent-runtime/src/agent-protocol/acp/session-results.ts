@@ -43,12 +43,7 @@ export function handleRpcError({
   if (isAuthRequiredError({ error, rpcErr })) { failAuthRequired({ effects, rpcErr }); return; }
   if (isRejectedModelReply({ state, obj, effects })) {
     if (error?.code === -32601 || state.modelConfigId === null) {
-      state.setModelRequestId = null;
-      if (error?.code === -32601) warnUnsupportedModel({ state, effects });
-      else effects.send({ event: 'agent', payload: { type: 'status', label: 'model_selection_unapplied',
-        detail: 'The agent did not apply the chosen model. Continuing with its current model.' } });
-      if (state.activeModel) effects.send({ event: 'agent', payload: { type: 'status', label: 'model', model: state.activeModel } });
-      sendEffortOrPrompt({ state, effects });
+      continueAfterModelRefusal({ state, effects, unsupported: error?.code === -32601 });
       return;
     }
     effects.fail(`This agent did not accept the model "${effects.model}". Pick a model from its list and retry. (${rpcErr})`, {
@@ -57,6 +52,15 @@ export function handleRpcError({
     return;
   }
   failWithRpcError({ effects, obj, rpcErr });
+}
+
+function continueAfterModelRefusal({ state, effects, unsupported }: { state: AcpSessionState; effects: AcpSessionEffects; unsupported: boolean }): void {
+  state.setModelRequestId = null;
+  if (unsupported) warnUnsupportedModel({ state, effects });
+  else effects.send({ event: 'agent', payload: { type: 'status', label: 'model_selection_unapplied',
+    detail: 'The agent did not apply the chosen model. Continuing with its current model.' } });
+  if (state.activeModel) effects.send({ event: 'agent', payload: { type: 'status', label: 'model', model: state.activeModel } });
+  sendEffortOrPrompt({ state, effects });
 }
 
 function isUnexpectedInternalError({ state, obj, error }: {

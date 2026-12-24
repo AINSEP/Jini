@@ -72,8 +72,13 @@ export function toAdminPluginResponse(
     errors: discovery.errors,
     conflicts: optional.conflicts ?? [],
     ...(activation?.enabled && optional.startFailure ? { startFailure: optional.startFailure } : {}),
-    ...((discovery.manifest?.contributes?.providers ?? []).some((provider) => (provider.settings?.length ?? 0) > 0) ? { providerSettings: true as const } : {}),
+    ...providerSettingsFlag({ discovery }),
   };
+}
+
+function providerSettingsFlag({ discovery }: { discovery: PluginDiscoveryRecord }): Pick<AdminPluginDto, "providerSettings"> {
+  const hasSettings = discovery.manifest?.contributes?.providers?.some((provider) => (provider.settings?.length ?? 0) > 0);
+  return hasSettings ? { providerSettings: true } : {};
 }
 
 /** Partial activation metadata is not a quarantine in the admin wire contract. */

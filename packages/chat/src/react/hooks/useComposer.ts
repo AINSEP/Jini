@@ -423,8 +423,10 @@ function useComposerConversationSwitch({
     // message into another. Attachments and the mention popover are left alone here for the same
     // reason — nothing was switched away from.
     const opening = previousConversationId == null && conversationId != null;
-    const keepOpeningDraft = keepDraftOnInitialRestore ? editedDraft.current : restored === null && draftRef.current.trim() !== '';
-    if (opening && keepOpeningDraft) {
+    const local = preserveOpeningComposer({
+      opening, keepDraftOnInitialRestore, edited: editedDraft.current, restored, draft: draftRef.current,
+    });
+    if (local.keepDraft) {
       writeCachedDraft({ conversationId, draft: draftRef.current }, { origin: originRef.current, typed: typedRef.current });
       writeCachedFolders({ conversationId, folders });
       return;
@@ -435,10 +437,19 @@ function useComposerConversationSwitch({
     originRef.current = restored === null ? 'composer' : readCachedDraftOrigin({ conversationId });
     typedRef.current = readCachedDraftProvenance({ conversationId });
     setDraftState(restored ?? '');
-    if (!(opening && keepDraftOnInitialRestore)) setAttachments([]);
+    if (!local.keepAttachments) setAttachments([]);
     setMention(EMPTY_MENTION);
   }, [conversationId, deferredWrite]);
 
+}
+
+function preserveOpeningComposer({ opening, keepDraftOnInitialRestore, edited, restored, draft }: {
+  opening: boolean; keepDraftOnInitialRestore: boolean | undefined; edited: boolean; restored: string | null; draft: string;
+}) {
+  if (!opening) return { keepDraft: false, keepAttachments: false };
+  if (keepDraftOnInitialRestore) return { keepDraft: edited, keepAttachments: true };
+  const keepDraft = restored === null && draft.trim() !== '';
+  return { keepDraft, keepAttachments: keepDraft };
 }
 
 function useRestoreComposerAttachments({

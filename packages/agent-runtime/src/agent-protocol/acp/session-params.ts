@@ -70,16 +70,18 @@ function normalizeMcpServer({
   server: AcpMcpServerInput | null | undefined;
   wantsMap: boolean;
 }) {
-  const type = stringOr({ value: s?.type, fallback: 'stdio' });
-  if ((type === 'http' || type === 'sse') && typeof s?.url === 'string') {
-    return { type, name: stringOr({ value: s.name, fallback: '' }), url: s.url, headers: Array.isArray(s.headers) ? s.headers : [] };
+  const server = s ?? {};
+  const type = stringOr({ value: server.type, fallback: 'stdio' });
+  const name = stringOr({ value: server.name, fallback: '' });
+  if ((type === 'http' || type === 'sse') && typeof server.url === 'string') {
+    return { type, name, url: server.url, headers: Array.isArray(server.headers) ? server.headers : [] };
   }
   return {
     type,
-    name: stringOr({ value: s?.name, fallback: '' }),
-    command: stringOr({ value: s?.command, fallback: '' }),
-    args: Array.isArray(s?.args) ? s.args : [],
-    env: normalizeMcpEnv({ rawEnv: s?.env, wantsMap }),
+    name,
+    command: stringOr({ value: server.command, fallback: '' }),
+    args: Array.isArray(server.args) ? server.args : [],
+    env: normalizeMcpEnv({ rawEnv: server.env, wantsMap }),
   };
 }
 /** Converts an MCP server `env` value to the requested wire format. */

@@ -70,7 +70,7 @@ describe('ACP over real subprocess pipes', () => {
       expect(peer.controller.getDurableSessionId()).toBe('session-1');
       expect(peer.controller.completedSuccessfully()).toBe(true);
       expect(peer.events.filter(event => event.event === 'error')).toEqual([]);
-      const notices = peer.events.filter(event => (event.payload as Frame).label === 'warning');
+      const notices = peer.events.filter(event => ['warning', 'model_selection_unapplied'].includes(String((event.payload as Frame).label)));
       expect(notices).toEqual([
         ...(resumeSessionId ? [{ event: 'agent', payload: { type: 'status', label: 'warning',
           detail: 'This agent cannot reopen the saved session. Starting a new session.' } }] : []),

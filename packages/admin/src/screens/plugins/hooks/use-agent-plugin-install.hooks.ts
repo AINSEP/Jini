@@ -69,12 +69,14 @@ function installErrorText(
   const keys = errorKeys(host.productName);
   const known = error.code && Object.hasOwn(keys, error.code) ? keys[error.code] : undefined;
   if (known) return t(known);
-  if (error.status === 400 || error.code) {
-    const message = t(error.message?.trim() ? error.message : INSTALL_REFUSED);
-    return error.code ? `${message} (${error.code})` : message;
-  }
+  if (error.status === 400 || error.code) return refusedInstallText({ error, t });
   if (error.status === 403) return t("You don't have permission to install plugins.");
   return t(retry);
+}
+
+function refusedInstallText({ error, t }: { error: { message?: string | undefined; code?: string | undefined }; t: Translate }): string {
+  const message = t(error.message?.trim() ? error.message : INSTALL_REFUSED);
+  return error.code ? `${message} (${error.code})` : message;
 }
 
 /** The success line: same bytes again, an update, or an install. A first install is switched on;

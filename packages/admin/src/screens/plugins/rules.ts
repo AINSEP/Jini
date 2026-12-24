@@ -239,23 +239,25 @@ function createPluginConflictRules({ productName }: Pick<PluginRulesDeps, "produ
    */
   function pluginRowDetailView({ plugin, translate }: { plugin: AdminPluginDto; translate: Translate }, _optional: Record<string, never> = {}): PluginRowDetailView | null {
     const lines = pluginConflictLines({ plugin, translate });
-    const startFailure = plugin.enabled ? plugin.startFailure : undefined;
+    const startFailure = pluginStartFailureView({ plugin, translate });
     if (!plugin.quarantine && !startFailure && lines.length === 0 && plugin.errors.length === 0) return null;
     return {
       quarantine: plugin.quarantine
         ? { headline: pluginQuarantineHeadline({ quarantine: plugin.quarantine, translate }), reason: plugin.quarantine.reason }
         : null,
-      ...(startFailure ? { startFailure: {
-        headline: translate("On, but could not start"),
-        reason: translate(startFailure.reason),
-        ...(startFailure.code ? { code: startFailure.code } : {}),
-      } } : {}),
+      ...(startFailure ? { startFailure } : {}),
       conflicts: lines.length > 0 ? { heading: translate("Names already in use — turn the other plugin off first:"), lines } : null,
       errors: plugin.errors,
     };
   }
 
   return { pluginConflictLines, pluginQuarantineHeadline, pluginRowDetailView };
+}
+
+function pluginStartFailureView({ plugin, translate }: { plugin: AdminPluginDto; translate: Translate }): PluginRowDetailView["startFailure"] {
+  if (!plugin.enabled || !plugin.startFailure) return undefined;
+  const { reason, code } = plugin.startFailure;
+  return { headline: translate("On, but could not start"), reason: translate(reason), ...(code ? { code } : {}) };
 }
 
 function createPluginPresentationRules({ productName, pluginConflictLines }: Pick<PluginRulesDeps, "productName"> & Pick<ReturnType<typeof createPluginConflictRules>, "pluginConflictLines">) {
