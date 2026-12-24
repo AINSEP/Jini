@@ -176,6 +176,8 @@ export type RunAgentPayload =
        * can be a sum over several calls. Absent when the runtime does not report it.
        */
       lastCallInputTokens?: number;
+      /** Reported context occupancy in tokens, separate from billable usage. */
+      contextUsedTokens?: number;
     }
   | { type: 'raw'; line: string }
   /**

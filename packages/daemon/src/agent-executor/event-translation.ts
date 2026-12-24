@@ -48,8 +48,15 @@ export function extractUsageTokens({ rawUsage }: { readonly rawUsage: Record<str
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== null));
 }
 
+function contextUsedTokens(contextWindow: unknown): number | undefined {
+  const used = isRecord({ value: contextWindow }) ? contextWindow.used : undefined;
+  return typeof used === 'number' && Number.isSafeInteger(used) && used >= 0 ? used : undefined;
+}
+
 function usageTokenScope(rawEvent: Record<string, unknown>) {
+  const used = contextUsedTokens(rawEvent.contextWindow);
   return {
+    ...(used !== undefined ? { contextUsedTokens: used } : {}),
     ...(rawEvent.includesEarlierTurns === true ? { includesEarlierTurns: true } : {}),
     ...(typeof rawEvent.inputSumsModelCalls === 'boolean' ? { inputSumsModelCalls: rawEvent.inputSumsModelCalls } : {}),
     ...(typeof rawEvent.lastCallInputTokens === 'number' ? { lastCallInputTokens: rawEvent.lastCallInputTokens } : {}),

@@ -123,6 +123,8 @@ function addCounts({ total, from }: { total: UsageEvent; from: UsageEvent }, _op
  * Otherwise use the reported input count only when it explicitly describes one call and excludes earlier replies. */
 export function contextInputTokens({ event }: { event: AgentEvent }, _optional = {}): number | undefined {
   if (event.kind !== 'usage') return undefined;
+  const used = event.contextUsedTokens;
+  if (isCount(used) && Number.isSafeInteger(used)) return used;
   if (isCount(event.lastCallInputTokens)) return event.lastCallInputTokens;
   // Older saved usage can contain a sum without marking it as such.
   if (event.includesEarlierTurns || event.inputSumsModelCalls !== false) return undefined;

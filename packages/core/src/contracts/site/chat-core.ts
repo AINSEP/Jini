@@ -95,6 +95,8 @@ export type AgentEvent =
       inputSumsModelCalls?: boolean;
       /** Input tokens of the reply's last model call, when reported: how full the context is. */
       lastCallInputTokens?: number;
+      /** Reported context occupancy in tokens, separate from billable usage. */
+      contextUsedTokens?: number;
     }
   | { kind: 'raw'; line: string }
   | { kind: 'ext'; name: string; data: unknown };
