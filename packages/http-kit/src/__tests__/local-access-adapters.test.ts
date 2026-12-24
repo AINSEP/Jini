@@ -349,3 +349,27 @@ it.each([false, true])('does not admit a launcher header on a bearer route (raw 
     server.close();
   }
 });
+
+it.each([false, true])('refuses with 500 when a host access callback throws (raw Node: %s)', async rawNode => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const fail = () => { throw new URIError('private detail'); };
+  const { server, origin, seen } = await fixture(rawNode, false, { policy: {
+    admitOpaqueAsset: fail,
+    credentialForRequest: req => req.url === '/route' ? fail() : undefined,
+  } });
+  try {
+    expect(await probe(origin, { path: '/asset', headers: { Origin: 'null' } })).toBe(500);
+    expect(await probe(origin, { path: '/route', websocket: true })).toBe(500);
+    const response = await fetch(origin + '/route');
+    expect(response.status).toBe(500);
+    const body = await response.text();
+    expect(JSON.parse(body)).toEqual({ ok: false, status: 500, code: 'CALLBACK_FAILED', message: expect.any(String) });
+    expect(body).not.toContain('private detail');
+    expect(seen).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledTimes(3);
+    expect(JSON.stringify(log.mock.calls)).not.toContain('private detail');
+  } finally {
+    log.mockRestore();
+    server.close();
+  }
+});

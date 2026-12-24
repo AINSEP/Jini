@@ -1,4 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { describeErrorForLog } from '@jini-ai/core';
 import { parseExactOrigin } from '@jini-ai/core/origin-validation';
 import { bearerTokenFromHeader } from '@jini-ai/core/contracts/server';
 import { z } from 'zod';
@@ -93,6 +94,8 @@ const refusals = {
   BEARER_FORMAT: [401, 'Send Authorization with the case-sensitive Bearer scheme, one space, and the launch token.'],
   SECRET_MISSING: [401, 'Locked access requires a shell cookie or MCP bearer token.'],
   SECRET_INVALID: [401, 'The supplied credential does not match this launch.'],
+  CALLBACK_FAILED: [500, 'An access callback in this server failed, so the request was refused. ' +
+    'The server log names the callback.'],
 } as const;
 export type LocalAccessCode = keyof typeof refusals;
 export type LocalAccessOutcome = { ok: true; rewritePath?: string; launcher?: true } | {
@@ -102,6 +105,18 @@ export type LocalAccessOutcome = { ok: true; rewritePath?: string; launcher?: tr
 function refuse({ code, policy }: { code: LocalAccessCode; policy: LocalAccessPolicy }): LocalAccessOutcome {
   const [status, message] = refusals[code];
   return { ok: false, status: policy.refusalStatuses?.[code] ?? status, code, message };
+}
+
+/**
+ * Refuse a request when a host access callback throws. The exception can quote request input or a
+ * credential, so the response omits it and the log keeps only its class and code.
+ */
+export function refuseFailedCallback({ callback, error, policy }: {
+  callback: 'admitOpaqueAsset' | 'credentialForRequest'; error: unknown; policy: LocalAccessPolicy;
+}): LocalAccessOutcome {
+  // eslint-disable-next-line no-console
+  console.error('[@jini-ai/http-kit] local access callback failed (' + callback + ')', describeErrorForLog({ err: error }));
+  return refuse({ code: 'CALLBACK_FAILED', policy });
 }
 
 function boundOrigin({ origin }: { origin: string }) {
@@ -305,16 +320,28 @@ function opaqueAssetMetadata(headers: Headers) {
   return { ...(dest && { fetchDest: dest[0]! }), ...(mode && { fetchMode: mode[0]! }) };
 }
 
-function admitOpaqueAsset(request: LocalAccessRequest, headers: Headers, policy: LocalAccessPolicy) {
-  const { path } = request;
-  if (!policy.admitOpaqueAsset || !isOriginPath(path)) return undefined;
-  if (!isOrdinaryGet(request, headers) || headers.has('authorization') || hasFramedBody(headers)) return undefined;
-  const metadata = opaqueAssetMetadata(headers);
-  if (!metadata) return undefined;
-  const result = policy.admitOpaqueAsset({ path, ...metadata });
+function isAssetRequest(request: LocalAccessRequest, headers: Headers) {
+  return isOrdinaryGet(request, headers) && !headers.has('authorization') && !hasFramedBody(headers);
+}
+
+function assetOutcome(result: boolean | string | undefined) {
   if (result === true) return { ok: true } as const;
   if (typeof result === 'string' && isOriginPath(result)) return { ok: true, rewritePath: result } as const;
   return undefined;
+}
+
+function admitOpaqueAsset(
+  request: LocalAccessRequest, headers: Headers, policy: LocalAccessPolicy,
+): LocalAccessOutcome | undefined {
+  const { path } = request;
+  if (!policy.admitOpaqueAsset || !isOriginPath(path) || !isAssetRequest(request, headers)) return undefined;
+  const metadata = opaqueAssetMetadata(headers);
+  if (!metadata) return undefined;
+  try {
+    return assetOutcome(policy.admitOpaqueAsset({ path, ...metadata }));
+  } catch (error) {
+    return refuseFailedCallback({ callback: 'admitOpaqueAsset', error, policy });
+  }
 }
 
 function checkRequestHeaders(

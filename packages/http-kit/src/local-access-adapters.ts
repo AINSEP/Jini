@@ -1,6 +1,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
-import { decideLocalAccess, type LocalAccessMode, type LocalAccessOutcome, type LocalAccessPolicy } from './local-access-policy.js';
+import {
+  decideLocalAccess, refuseFailedCallback, type LocalAccessMode, type LocalAccessOutcome, type LocalAccessPolicy,
+} from './local-access-policy.js';
 
 export interface LocalAccessModeStore {
   get(): LocalAccessMode;
@@ -23,7 +25,13 @@ function admit({ request, options, upgrade = false }: {
   const { modes, credentialForRequest, isUpload, onLauncherRequest, ...policy } = options;
   const originalHeaders = stripLauncherHeader(request, policy.launcherCredential?.header);
   const route = classifyRoute(request, upgrade, isUpload);
-  const credential = credentialForRequest?.(request);
+  let credential: LocalAccessPolicy['credential'];
+  try {
+    credential = credentialForRequest?.(request);
+  } catch (error) {
+    // A throw here would end the process under a plain node:http listener or upgrade guard.
+    return refuseFailedCallback({ callback: 'credentialForRequest', error, policy });
+  }
   const [path, query] = splitRequestTarget(request.url ?? '');
   const result = decideLocalAccess({
     rawHeaders: originalHeaders ?? request.rawHeaders,
