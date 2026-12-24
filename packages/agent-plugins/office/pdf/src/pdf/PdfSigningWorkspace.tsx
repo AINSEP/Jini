@@ -1,7 +1,7 @@
 import { PdfLink } from './PdfLink.js';
 import type { DocumentsUi } from '../ports.js';
 import type { Translate } from '../ports.js';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { pdfSigningLabels, type PdfSignatureAppearance, type PdfSigningField, type PdfSigningKind, type PdfSigningRect, type PdfSigningSuggestion, type PdfValue } from '@jini-ai/office/pdf';
 import type { PdfBridge } from '@jini-ai/office/pdf';
 import type { PdfView } from './view-state.js';
@@ -140,9 +140,10 @@ function useSigningWorkspace(ui: DocumentsUi, { bridge, id, values, view }: Omit
     id, signing, draft, fields, placement, review, busy, next, canFinish, pending, view,
     removedId,
     remove: async (fieldId: string) => {
-      if (!await signing.update({ action: 'remove', fieldId })) return;
+      if (!await signing.update({ action: 'remove', fieldId })) return false;
       open();
       setRemovedId(fieldId);
+      return true;
     },
     undoRemove: async () => {
       if (removedId && await signing.restore(removedId)) setRemovedId(undefined);
@@ -275,6 +276,11 @@ function SigningSettings({ ui, workspace, field }: { ui: DocumentsUi; workspace:
   const { settings, signing, open } = workspace;
   const close = () => { settings.clear(field.id); open(); };
   const change = async (edit: PdfSigningChange) => {
+    // Removing goes the same way as from the page, so it can be undone.
+    if (edit.action === 'remove') {
+      if (await workspace.remove(edit.fieldId)) settings.clear(field.id);
+      return;
+    }
     if (await signing.update(edit)) close();
   };
   const draft = settings.drafts.get(field.id) ?? fieldInput(field);
@@ -408,10 +414,16 @@ type SigningSheetContent = { summary?: ReactNode | undefined; content: ReactNode
 
 function SigningSummary({ ui, workspace }: { ui: DocumentsUi; workspace: Workspace }) {
   const { t, number } = ui.useFormats();
-  const { fields, pending, busy, canFinish, open } = workspace;
+  const { fields, pending, busy, canFinish, open, removedId } = workspace;
+  const undo = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    // The removed field took the focused control with it.
+    const button = undo.current;
+    if (button && button.ownerDocument.activeElement === button.ownerDocument.body) button.focus();
+  }, [removedId]);
   return <>
     <button className="jini-office-button" type="button" disabled={busy || !pending.length} onClick={workspace.next}>{t('Next field')}</button>
-    {workspace.removedId && <button className="jini-office-button" type="button" disabled={busy} onClick={() => void workspace.undoRemove()}>{t('Undo field removal')}</button>}
+    {removedId && <button ref={undo} className="jini-office-button" type="button" disabled={busy} onClick={() => void workspace.undoRemove()}>{t('Undo field removal')}</button>}
     <span className="jini-office-sign-badge" role="status">{t('{complete} of {total} done', {
       complete: number(fields.filter(({ value }) => value).length), total: number(fields.length),
     })}</span>
@@ -451,7 +463,7 @@ function CreateRequestedSignature({ ui, id, request }: { ui: DocumentsUi; id: st
 }
 
 function signingSummary(ui: DocumentsUi, workspace: Workspace) {
-  return workspace.fields.length > 0 && !workspace.draft?.signedCopy ? <SigningSummary ui={ui} workspace={workspace} /> : undefined;
+  return (workspace.fields.length > 0 || workspace.removedId) && !workspace.draft?.signedCopy ? <SigningSummary ui={ui} workspace={workspace} /> : undefined;
 }
 
 function showSigningError({ view: { state: { panelOpen, panel } }, popup, signing }: Workspace) {
