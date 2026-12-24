@@ -89,7 +89,7 @@ Keywords: ai runs, agent, model, tokens, retries, slow reply. Example requests: 
 Use when: The user asks which agent or model is slow, failing or using the most tokens.
 Don't use when: You want single runs (use observability_read_ai_runs).
 Arguments: Optional: sinceIso, untilIso, appVersion, limit, agentId, model, outcome. Times are ISO-8601; without sinceIso only the last 24 hours are read.
-Returns: { rows, truncated, recording? }. recording: false means nothing records this yet; percentiles are null when no run had the value.
+Returns: { rows, truncated, recording? }. recording: false means nothing records this yet; percentiles are null when no run had the value. A row with failed runs has failure: { lastFailedAt, stillFailing (its newest run failed), appVersion?, reasons: [{ text, count, lastAt, stack? }] }.
 Side effects: None; read-only.
 Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
 Keywords: ai totals, usage by model, token totals. Example requests: "which model used the most tokens this week?"`,
@@ -194,10 +194,10 @@ Keywords: jobs, queue, background work, stuck job. Example requests: "which jobs
     name: "observability_read_job_totals", sideEffects: "none", authorization: READ,
     purpose: "Count background jobs waiting, running, stuck and ended.",
     description: `Returns the backlog now and the jobs that ended in the range.
-Use when: The user asks how big the queue is or whether jobs are keeping up.
+Use when: The user asks how big the queue is, whether jobs are keeping up, or which jobs keep failing and why.
 Don't use when: You want the jobs themselves (use observability_read_jobs).
 Arguments: Optional: sinceIso, untilIso, appVersion, stuckAfterMs. Times are ISO-8601; without sinceIso only the last 24 hours are read.
-Returns: { queued, running, stuck, oldestQueuedAt, succeeded, failed, canceled, interrupted, truncated, recording? }.
+Returns: { queued, running, stuck, oldestQueuedAt, succeeded, failed, canceled, interrupted, truncated, failures?, recording? }. failures lists each job name with failed jobs: { name, runs, failed, failure: { lastFailedAt, stillFailing (its newest job that succeeded or failed, failed), appVersion?, reasons: [{ text, count, lastAt, stack? }] } }.
 Side effects: None; read-only.
 Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
 Keywords: queue size, backlog, job counts. Example requests: "how many jobs are waiting?"`,

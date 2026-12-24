@@ -1,7 +1,7 @@
 /** @file What a reader hands to a page, a route or an exporter. Draft, see `./index.ts`.
  * Times are epoch milliseconds. `null` means "not known", so a page can say so. */
 import type { AiRunOutcome, AiTokenUsage } from '../ai-trace/index.js';
-import type { ErrorOrigin } from '../observability.js';
+import type { ErrorOrigin, FailureFacts } from '../observability.js';
 import type {
   AppStartupStepSignal, FreezeSignal, JobRunSignal, ObservabilityProcessRole, PagePaintSignal, ProcessCrashSignal,
   ResourceSampleSignal,
@@ -52,6 +52,8 @@ export interface AiTotalsRow extends AiIdentity {
   readonly firstReplyP95Ms: number | null;
   readonly waitedP50Ms: number | null;
   readonly waitedP95Ms: number | null;
+  /** Present when `failedRuns` is above zero and the store can say more. */
+  readonly failure?: FailureFacts;
 }
 
 /** Where in the app's own code an error was thrown. A path inside the app, never an absolute one. */
@@ -117,6 +119,15 @@ export interface JobRunRow extends JobRunSignal {
   readonly stuck: boolean;
 }
 
+/** One job name that had failures among the jobs ended in the range. */
+export interface JobFailuresRow {
+  readonly name: string;
+  /** Jobs of this name that ended. */
+  readonly runs: number;
+  readonly failed: number;
+  readonly failure: FailureFacts;
+}
+
 /** How many jobs there are, counted over all of them and never cut by a row limit. A job counts once,
  * at its latest state. */
 export interface JobTotals {
@@ -134,6 +145,8 @@ export interface JobTotals {
   /** True when the backlog is larger than the store looks at. `queued`, `running` and `stuck` are then
    * at least these, and `oldestQueuedAt` covers only the newest reports. */
   readonly truncated: boolean;
+  /** Which names `failed` is made of, most failures first. Absent when none failed. */
+  readonly failures?: readonly JobFailuresRow[];
   /** As in `ObservabilityRows`. */
   readonly recording?: boolean;
 }

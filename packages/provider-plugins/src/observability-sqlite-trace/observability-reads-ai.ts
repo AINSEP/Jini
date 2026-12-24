@@ -5,8 +5,9 @@
 import type { AiTokenUsage } from '@jini-ai/core/contracts/ai-trace';
 import type { AiIdentity, AiRunRow, AiRunsQuery, AiTotalsRow, ObservabilityRows } from '@jini-ai/core/contracts/observability-module';
 import type { SqliteTraceRow } from './contract.js';
+import { failureKey, readFailureFacts } from './failure-facts.js';
 import {
-  all, equals, limitOf, numberOf, ofVersion, page, percentile, sumOf, textOf, within, type ReadContext,
+  all, equals, limitOf, numberOf, ofVersion, page, percentile, sumOf, textOf, within, type Condition, type ReadContext,
 } from './observability-read-context.js';
 
 const OUTCOMES = ['succeeded', 'failed', 'cancelled'] as const;
@@ -83,11 +84,15 @@ function runRow(row: SqliteTraceRow): AiRunRow {
   };
 }
 
-function runsNewestFirst(context: ReadContext, query: AiRunsQuery, rows: number): AiRunRow[] {
-  const where = all([
+function ofRuns(context: ReadContext, query: AiRunsQuery): Condition {
+  return all([
     within('r.started_at', query, context), ofVersion('r.launch_id', query, context),
     equals('r.agent_id', query.agentId), equals('r.model', query.model), equals('r.outcome', query.outcome),
   ]);
+}
+
+function runsNewestFirst(context: ReadContext, query: AiRunsQuery, rows: number): AiRunRow[] {
+  const where = ofRuns(context, query);
   return context.query(runSql(context, where.sql), [...where.params, rows]).map(runRow);
 }
 
@@ -118,6 +123,27 @@ function totalsRow(identity: AiIdentity, runs: readonly AiRunRow[]): AiTotalsRow
   };
 }
 
+/** Each totals row with why its runs failed. The outcome filter is left out: whether a row still
+ * fails is judged by its newest run, whatever the read was asked to list. */
+function withFailures(context: ReadContext, query: AiRunsQuery, rows: readonly AiTotalsRow[]): readonly AiTotalsRow[] {
+  if (!rows.some(row => row.failedRuns > 0)) return rows;
+  const { outcome: _, ...unfiltered } = query;
+  const where = ofRuns(context, unfiltered);
+  const launch = context.hasLaunches ? 'r.launch_id' : 'NULL';
+  const facts = readFailureFacts({
+    query: context.query, hasLaunches: context.hasLaunches, params: where.params,
+    seen: `seen(kind, name, at, failed, outcome, reason, trace_id, launch_id) AS (
+      SELECT 'run', json_array(coalesce(r.agent_id, 'unknown'), r.provider, r.model), r.started_at,
+        coalesce(r.outcome = 'failed', 0), r.outcome, coalesce(nullif(r.error_message, ''), nullif(r.error_code, '')),
+        r.trace_id, ${launch}
+      FROM runs r WHERE ${where.sql})`,
+  });
+  return rows.map(row => {
+    const failure = row.failedRuns > 0 ? facts.get(failureKey('run', JSON.stringify([row.agentId, row.provider, row.model]))) : undefined;
+    return failure === undefined ? row : { ...row, failure };
+  });
+}
+
 export function readAiTotals(context: ReadContext, query: AiRunsQuery): ObservabilityRows<AiTotalsRow> {
   const limit = limitOf(query, 100, 1_000);
   const runs = runsNewestFirst(context, query, context.scanLimit + 1);
@@ -132,5 +158,5 @@ export function readAiTotals(context: ReadContext, query: AiRunsQuery): Observab
   const rows = [...groups.values()].map(group => totalsRow(group.identity, group.runs))
     .sort((left, right) => right.runs - left.runs);
   const result = page(rows, limit);
-  return { rows: result.rows, truncated: result.truncated || runs.length > context.scanLimit };
+  return { rows: withFailures(context, query, result.rows), truncated: result.truncated || runs.length > context.scanLimit };
 }

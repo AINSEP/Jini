@@ -217,3 +217,33 @@ describe('first activity and first text', () => {
     expect(failures).toEqual([]);
   });
 });
+
+describe('why something failed', () => {
+  it('names each failing job and agent with its reason and whether a later one succeeded', async () => {
+    const { store, reader } = open();
+    const ended = (jobId: string, name: string, at: number, errorCode: string | null) => store.signals.record({
+      ...job, jobId, name, at, endedAt: at, state: errorCode === null ? 'succeeded' : 'failed', errorCode,
+    });
+    ended('a', 'import', 1_000, 'timeout');
+    ended('b', 'import', 2_000, null);
+    ended('c', 'export', 3_000, 'disk full');
+    expect((await reader.readJobTotals({ since: 0 })).failures).toEqual([
+      { name: 'export', runs: 1, failed: 1, failure: {
+        lastFailedAt: 3_000, stillFailing: true, reasons: [{ text: 'disk full', count: 1, lastAt: 3_000 }] } },
+      { name: 'import', runs: 2, failed: 1, failure: {
+        lastFailedAt: 1_000, stillFailing: false, reasons: [{ text: 'timeout', count: 1, lastAt: 1_000 }] } },
+    ]);
+    const run = (traceId: string, at: number, outcome: 'succeeded' | 'failed') => {
+      store.recordAiTrace({ event: { kind: 'run_started', traceId, runId: traceId, at, agentId: 'helper',
+        provider: null, model: null, sessionId: null, input: null, tags: [] } });
+      store.recordAiTrace({ event: { kind: 'run_finished', traceId, at: at + 1, outcome,
+        error: outcome === 'failed' ? { message: 'agent stopped', code: 'E_START' } : null,
+        totals: { turns: 0, toolCalls: 0, toolErrors: 0, inputTokens: null, outputTokens: null, costUsd: null } } });
+    };
+    run('r1', 4_000, 'failed');
+    run('r2', 5_000, 'succeeded');
+    expect((await reader.readAiTotals({ since: 0 })).rows[0]?.failure).toEqual(
+      { lastFailedAt: 4_000, stillFailing: false, reasons: [{ text: 'agent stopped', count: 1, lastAt: 4_000 }] });
+    expect(failures).toEqual([]);
+  });
+});

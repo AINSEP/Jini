@@ -3,14 +3,16 @@
  * backlog. Only the latest attempt of a job can be waiting, running or stuck.
  */
 import type {
-  JobRunRow, JobRunState, JobsQuery, JobStuckLimits, JobTotals, JobTotalsQuery, ObservabilityRows,
+  JobFailuresRow, JobRunRow, JobRunState, JobsQuery, JobStuckLimits, JobTotals, JobTotalsQuery, ObservabilityRows,
 } from '@jini-ai/core/contracts/observability-module';
 import type { SqliteTraceRow } from './contract.js';
+import { failureKey, readFailureFacts } from './failure-facts.js';
 import {
   all, limitOf, none, numberOf, ofVersion, oneOf, page, textOf, within, type Condition, type ReadContext,
 } from './observability-read-context.js';
 
 const DEFAULT_STUCK_AFTER_MS = 15 * 60 * 1_000;
+const MAX_FAILING_NAMES = 100;
 const OPEN = "j.state IN ('queued', 'running')";
 
 const sameJob = 'n.job_id = j.job_id AND n.app = j.app AND n.scenario = j.scenario';
@@ -100,6 +102,23 @@ function backlog(context: ReadContext, query: JobTotalsQuery, limits: JobStuckLi
   };
 }
 
+function failuresByName(context: ReadContext, where: Condition): readonly JobFailuresRow[] {
+  const names = context.query(`SELECT j.name, count(*) AS runs, sum(j.state = 'failed') AS failed FROM job_runs j
+    WHERE ${where.sql} GROUP BY j.name HAVING sum(j.state = 'failed') > 0 ORDER BY failed DESC, j.name LIMIT ?`,
+  [...where.params, MAX_FAILING_NAMES]);
+  if (names.length === 0) return [];
+  const facts = readFailureFacts({
+    query: context.query, hasLaunches: context.hasLaunches, params: where.params,
+    seen: `seen(kind, name, at, failed, outcome, reason, trace_id, launch_id) AS (
+      SELECT 'job', j.name, coalesce(j.ended_at, j.at), j.state = 'failed', j.state, nullif(j.error_code, ''), j.trace_id, j.launch_id
+      FROM job_runs j WHERE ${where.sql})`,
+  });
+  return names.map(row => ({
+    name: String(row.name), runs: Number(row.runs), failed: Number(row.failed),
+    failure: facts.get(failureKey('job', String(row.name)))!,
+  }));
+}
+
 /** By the latest attempt of each job, so a retried failure that then succeeded counts once. */
 function ended(context: ReadContext, query: JobTotalsQuery) {
   const range = within('coalesce(j.ended_at, j.at)', query, context);
@@ -113,8 +132,10 @@ function ended(context: ReadContext, query: JobTotalsQuery) {
     `SELECT j.state, count(*) AS jobs FROM job_runs j WHERE ${where.sql} GROUP BY j.state`, where.params,
   ).map(row => [String(row.state), Number(row.jobs)]));
   const count = (state: JobRunState) => counts.get(state) ?? 0;
+  const failures = count('failed') > 0 ? failuresByName(context, where) : [];
   return {
     succeeded: count('succeeded'), failed: count('failed'), canceled: count('canceled'), interrupted: count('interrupted'),
+    ...(failures.length === 0 ? {} : { failures }),
   };
 }
 
