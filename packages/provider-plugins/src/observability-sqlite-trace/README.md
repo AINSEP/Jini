@@ -576,6 +576,21 @@ or running is returned whatever its age. It is `stuck` after `jobStuckLimits.byN
 `stuckAfterMs`, else `jobStuckLimits.afterMs`, else 15 minutes. Error reads return the masked message; no
 read is an export.
 
+## Repeated work
+
+A loop or a polling page can make the same call hundreds of times a minute. For requests, database
+queries, outbound calls and operations, the observability port saves the first 10 quick successes of
+each kind, name and outcome in a minute one by one. The later ones are counted, and when the minute ends
+one span carries `repeat.count`, `repeat.total_ms` and `repeat.max_ms`. That span keeps the route or
+the operation and table, not the attributes of any single call.
+
+- Never folded: AI runs, tool calls, errors, budget cuts, failed work, and work slower than 50 ms.
+- A call that is still open after 50 ms is saved, so work that hangs leaves a row.
+- `close` and `clear` first write what is still held in memory. Until then a reader sees folded calls
+  only once their minute is over, and a process that dies loses at most that minute's counts.
+- Timing reports add `repeat.count` and `repeat.total_ms` to their counts and totals. For percentiles,
+  the folded calls all count at their mean duration, so a percentile among them is an estimate.
+
 ## Timings
 
 ### Which reader to use

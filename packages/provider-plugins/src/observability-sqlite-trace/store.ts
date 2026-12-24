@@ -29,6 +29,7 @@ import { noticeUnexpectedEnds } from './unexpected-end.js';
 import { createLaunchRecorder, currentLaunchId, label, pruneLaunches, type LaunchOptions, type LaunchRecorder } from './launch.js';
 import { assertTraceFile, migrate } from './schema.js';
 import { createWriteQueue, readStoredLosses } from './write-queue.js';
+import { writeHeldSpans } from './repeat-folding.js';
 import type { TraceErrorText } from '@jini-ai/core/errors/group';
 import { createTraceIdentifiers } from './identifiers.js';
 import { createFailureDiagnostics, SqliteTraceFailure, type SqliteTraceDiagnostic, type SqliteTraceFailureObservability } from './failures.js';
@@ -378,6 +379,29 @@ function lostRecord(queue: ReturnType<typeof createWriteQueue>, report: FailureR
   };
 }
 
+/** The store's clear and close. Both first write what a port still holds in memory, so a clear treats
+ * those rows like any other and a close does not lose them. */
+function endingPorts({ queue, sampler, launch, path, report }: Pick<AiRecording, 'queue' | 'sampler'> & {
+  launch: LaunchRecorder | undefined; path: string; report: FailureReporter;
+}): Pick<SqliteTraceStore, 'clear' | 'close'> {
+  let closing = false;
+  const close = (): Promise<void> => {
+    closing = true;
+    sampler?.stop();
+    writeHeldSpans({ close });
+    // Queued before the queue closes, so the drain writes it last.
+    launch?.stop(queue.write);
+    return queue.close();
+  };
+  return {
+    clear: request => {
+      writeHeldSpans({ close });
+      return queue.use(db => clearEverything(db, { request, path, report, keepGoing: () => !closing }), request.before === undefined);
+    },
+    close,
+  };
+}
+
 /** Opens on first use, writes in order through one queue, and closes once. A failed write is reported
  * through `onFailure` and never rejects into a run.
  */
@@ -407,7 +431,6 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     alsoPrune: agePrune,
     serialize: work => schedule(required.open, work), report,
   });
-  let closing = false;
   const queue = createWriteQueue({
     connect: (): Promise<SqliteTraceDatabase> => schedule(required.open, () => openDatabase({
       options: required, report, launch, imported: optional.onCrashImported, countLost: queue.countLost,
@@ -451,18 +474,11 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     recordError: input => writeError(input) ?? false,
     recordResourceSample: admit(ids.sample, recordSample),
     flush: queue.flush,
-    clear: request => queue.use(db => clearEverything(db, { request, path: required.path, report, keepGoing: () => !closing }), request.before === undefined),
     droppedWrites: queue.droppedWrites,
     countLost: lostRecord(queue, report),
     storedLosses: () => queue.use(readStoredLosses),
     open: () => queue.use(async () => {}),
     opened: queue.opened,
-    close: () => {
-      closing = true;
-      sampler?.stop();
-      // Queued before the queue closes, so the drain writes it last.
-      launch?.stop(queue.write);
-      return queue.close();
-    },
+    ...endingPorts({ queue, sampler, launch, path: required.path, report }),
   };
 }
