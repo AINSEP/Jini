@@ -180,3 +180,16 @@ it("allows writes from a retained selection without treating a failed list as lo
   expect(result.current.pendingTrash).toBeNull();
   expect(result.current.view).toEqual(failedList);
 });
+
+
+it("uses the returned cursor and retains templates from the first page", async () => {
+  const { api, result } = mount();
+  api.listTemplates
+    .mockResolvedValueOnce({ templates: [receipt], nextCursor: "continued" })
+    .mockResolvedValueOnce({ templates: [receipt, welcome] });
+  await load();
+  expect(result.current.view.kind).toBe("loaded");
+  await act(async () => result.current.loadMore?.());
+  expect(api.listTemplates.mock.calls).toEqual([[], [{ cursor: "continued" }]]);
+  expect(result.current.view).toEqual({ kind: "loaded", data: { templates: [receipt, welcome] } });
+});

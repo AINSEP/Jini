@@ -31,6 +31,11 @@ export function EmailTemplatesTab(props: { controller: EmailTemplatesController;
       <p className="jini-field-hint">{t({ locale, key: "HTML emails with {{fields}} filled in when they send. You or the assistant can edit them." })}</p>
       {controller.error ? <div className="notice error" role="alert">{t({ locale, key: controller.error })}</div> : null}
       {renderEmailTemplatesTable({ controller, locale })}
+      {controller.view.kind === "loaded" && controller.view.data.nextCursor && controller.loadMore ? (
+        <button type="button" className="btn-secondary" disabled={controller.loadingMore} onClick={() => void controller.loadMore?.()}>
+          {t({ locale, key: controller.loadingMore ? "Loading…" : "Load more" })}
+        </button>
+      ) : null}
       <ConfirmDialog
         open={renaming !== null}
         agentHandle="email-template-rename"
