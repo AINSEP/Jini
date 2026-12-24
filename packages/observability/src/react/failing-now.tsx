@@ -63,7 +63,7 @@ async function jobs({ data, scope }: Context): Promise<ActiveRead> {
   if (read === undefined) return EMPTY;
   return { rows: stillFailing(read.failures ?? [], row => ({
     list: 'jobs/counts', area: 'Background jobs', key: jobFailureKey(row), name: row.name,
-  })), truncated: read.truncated || read.failuresTruncated === true };
+  })), truncated: read.truncated || read.endedSampled === true || read.failuresTruncated === true };
 }
 
 /** Reads are independent: one area can display its failure while the others still show their rows. */

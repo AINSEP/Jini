@@ -40,6 +40,8 @@ export interface AiRunRow extends AiIdentity {
   readonly toolCalls: number;
   readonly toolErrors: number;
   readonly errorCode: string | null;
+  /** Counts inferred from steps use a bounded sample when this is true. */
+  readonly stepsSampled?: true;
 }
 
 /** One line per AI over a time range. Percentiles are `null` when no run had the value. */
@@ -136,8 +138,7 @@ export interface JobFailuresRow {
   readonly failure: FailureFacts;
 }
 
-/** How many jobs there are, counted over all of them and never cut by a row limit. A job counts once,
- * at its latest state. */
+/** How many jobs there are. A job counts once at its latest state within the read's bounds. */
 export interface JobTotals {
   /** The backlog as it is now, including jobs from before the query's range. */
   readonly queued: number;
@@ -153,6 +154,8 @@ export interface JobTotals {
   /** True when the backlog is larger than the store looks at. `queued`, `running` and `stuck` are then
    * at least these, and `oldestQueuedAt` covers only the newest reports. */
   readonly truncated: boolean;
+  /** The terminal counts cover only the newest job reports when this is true. */
+  readonly endedSampled?: true;
   /** Which names `failed` is made of, most failures first. Absent when none failed. */
   readonly failures?: readonly JobFailuresRow[];
   /** True when the store cut the failure list short. */

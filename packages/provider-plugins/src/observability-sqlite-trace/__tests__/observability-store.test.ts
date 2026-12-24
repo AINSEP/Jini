@@ -337,3 +337,17 @@ it('masks linked evidence already stored and written later using the report secr
   expect(JSON.stringify(rows.filter(row => row.trace_id === 'trace'))).not.toContain(marker);
   expect(JSON.stringify(rows.filter(row => row.trace_id === 'other'))).toContain(marker);
 });
+
+it('discloses when a large legacy run has more steps than the AI read counts', async () => {
+  const { store, reader } = open();
+  store.recordAiTrace({ event: { kind: 'run_started', traceId: 'legacy-run', runId: 'run', at: 1, agentId: 'helper',
+    provider: null, model: null, sessionId: null, input: null, tags: [] } });
+  await store.flush({});
+  using database = openTestTraceDatabase(path);
+  await database.db.run({ sql: `WITH RECURSIVE steps(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM steps WHERE i < 1010)
+    INSERT INTO turns(app,scenario,"commit",trace_id,turn_id,started_at)
+    SELECT ?,?,?,'legacy-run',CAST(i AS TEXT),i+1 FROM steps`, params: [tags.app, tags.scenario, tags.commit] });
+  expect(await reader.readAiRuns({ since: 0 })).toMatchObject({
+    truncated: true, rows: [{ runId: 'run', stepsSampled: true, turns: 1_000 }],
+  });
+});

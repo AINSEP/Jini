@@ -84,29 +84,31 @@ const NO_JOBS: JobTotals = {
   truncated: false,
 };
 
-function jobBacklogSource(active: boolean, until: number) {
-  if (!active) return { cte: '', table: 'job_runs', latest: LATEST_ATTEMPT, params: [] };
-  return {
-    cte: `WITH recent AS (SELECT * FROM job_runs WHERE at <= ? ORDER BY at DESC, rowid DESC LIMIT ${JOB_FAILURE_WINDOW + 1})`,
-    table: 'recent', latest: latestAttemptIn('recent'), params: [until],
-  };
+function recentJobs(comparison: '<=' | '>=') {
+  return `WITH recent AS (SELECT * FROM job_runs WHERE at ${comparison} ?
+    ORDER BY at DESC, rowid DESC LIMIT ${JOB_FAILURE_WINDOW + 1})`;
+}
+
+function sampleCut(context: ReadContext, cte: string, at: number): boolean {
+  const [row] = context.query(`${cte} SELECT count(*) AS size FROM recent`, [at]);
+  return Number(row?.size) > JOB_FAILURE_WINDOW;
 }
 
 function backlog(context: ReadContext, query: JobTotalsQuery, limits: JobStuckLimits) {
   const until = windowOf(query, () => context.now)[1];
-  const source = jobBacklogSource(query.activeFailures === true, until);
+  const cte = recentJobs('<=');
   const where = all([
-    { sql: `${OPEN} AND j.at <= ? AND ${source.latest}`, params: [until] },
+    { sql: `${OPEN} AND ${latestAttemptIn('recent')}`, params: [] },
     ofVersion('j.launch_id', query, context),
   ]);
-  const found = context.query(`${source.cte} SELECT j.state, j.name, j.enqueued_at, j.started_at, j.at FROM ${source.table} j
-    WHERE ${where.sql} ORDER BY j.at DESC LIMIT ?`, [...source.params, ...where.params, context.scanLimit + 1]);
+  const found = context.query(`${cte} SELECT j.state, j.name, j.enqueued_at, j.started_at, j.at FROM recent j
+    WHERE ${where.sql} ORDER BY j.at DESC LIMIT ?`, [until, ...where.params, context.scanLimit + 1]);
   const rows = found.slice(0, context.scanLimit);
   const judgement = { now: context.now, stuckAfterMs: query.stuckAfterMs, limits };
   const queued = rows.filter(row => row.state === 'queued');
   const queuedSince = queued.map(row => numberOf(row.enqueued_at) ?? Number(row.at));
   return {
-    truncated: found.length > rows.length,
+    truncated: found.length > rows.length || sampleCut(context, cte, until),
     queued: queued.length,
     running: rows.length - queued.length,
     stuck: rows.filter(row => isStuck(row, judgement)).length,
@@ -126,9 +128,9 @@ function activeNames(where: Condition): Condition {
 
 function failuresByName(context: ReadContext, scope: Condition, query: JobTotalsQuery) {
   const where = all([scope, query.activeFailures ? activeNames(scope) : undefined]);
-  const recent = `recent AS (SELECT * FROM job_runs WHERE at >= ? ORDER BY at DESC, rowid DESC LIMIT ${JOB_FAILURE_WINDOW + 1})`;
+  const cte = recentJobs('>=');
   const since = windowOf(query, () => context.now)[0];
-  const names = context.query(`WITH ${recent}, names AS (
+  const names = context.query(`${cte}, names AS (
     SELECT j.name, count(*) AS runs, sum(j.state = 'failed') AS failed FROM recent j
     WHERE ${where.sql} GROUP BY j.name HAVING sum(j.state = 'failed') > 0 ORDER BY failed DESC, j.name LIMIT ?)
     SELECT names.*, (SELECT count(*) FROM recent) AS scanned FROM (SELECT 1) LEFT JOIN names ON 1 ORDER BY failed DESC, name`,
@@ -139,7 +141,7 @@ function failuresByName(context: ReadContext, scope: Condition, query: JobTotals
   const facts = readFailureFacts({
     query: context.query, hasLaunches: context.hasLaunches, params: [since, ...where.params],
     groups: listed.map(row => ['job', String(row.name)]), window: windowOf(query, () => context.now),
-    seen: `${recent}, seen(kind, name, at, failed, outcome, reason, trace_id, launch_id, settled_at, app, scenario, "commit") AS (
+    seen: `${cte.slice('WITH '.length)}, seen(kind, name, at, failed, outcome, reason, trace_id, launch_id, settled_at, app, scenario, "commit") AS (
       SELECT 'job', j.name, coalesce(j.ended_at, j.at), j.state = 'failed', j.state, nullif(j.error_code, ''), j.trace_id, j.launch_id, coalesce(j.ended_at, j.at), j.app, j.scenario, j."commit"
       FROM recent j WHERE ${where.sql})`,
   });
@@ -150,31 +152,25 @@ function failuresByName(context: ReadContext, scope: Condition, query: JobTotals
   return { rows, truncated: sampled || names.length > MAX_FAILING_NAMES };
 }
 
-function endedSource(active: boolean, since: number) {
-  if (!active) return { cte: '', table: 'job_runs', latest: LATEST_ATTEMPT, params: [] };
-  return {
-    cte: `WITH recent AS (SELECT * FROM job_runs WHERE at >= ? ORDER BY at DESC, rowid DESC LIMIT ${JOB_FAILURE_WINDOW + 1})`,
-    table: 'recent', latest: latestAttemptIn('recent'), params: [since],
-  };
-}
-
 /** By the latest attempt of each job, so a retried failure that then succeeded counts once. */
 function ended(context: ReadContext, query: JobTotalsQuery) {
   const range = within('coalesce(j.ended_at, j.at)', query, context);
   const since = windowOf(query, () => context.now)[0];
-  const source = endedSource(query.activeFailures === true, since);
+  const cte = recentJobs('>=');
   const where = all([
     // A report is never older than the end it reports, so this narrows by the time index.
-    { sql: 'j.at >= ?', params: [since] }, range, { sql: `NOT ${OPEN} AND ${source.latest}`, params: [] },
+    range, { sql: `NOT ${OPEN} AND ${latestAttemptIn('recent')}`, params: [] },
     ofVersion('j.launch_id', query, context),
   ]);
   const counts = new Map(context.query(
-    `${source.cte} SELECT j.state, count(*) AS jobs FROM ${source.table} j WHERE ${where.sql} GROUP BY j.state`,
-    [...source.params, ...where.params],
+    `${cte} SELECT j.state, count(*) AS jobs FROM recent j WHERE ${where.sql} GROUP BY j.state`,
+    [since, ...where.params],
   ).map(row => [String(row.state), Number(row.jobs)]));
   const count = (state: JobRunState) => counts.get(state) ?? 0;
+  const sampled = sampleCut(context, cte, since);
   const failures = query.activeFailures || count('failed') > 0 ? failuresByName(context, where, query) : undefined;
   return {
+    ...(sampled ? { endedSampled: true as const } : {}),
     succeeded: count('succeeded'), failed: count('failed'), canceled: count('canceled'), interrupted: count('interrupted'),
     ...(failures === undefined || failures.rows.length === 0 ? {} : { failures: failures.rows }),
     ...(failures?.truncated ? { failuresTruncated: true } : {}),

@@ -28,10 +28,11 @@ function cardsOf(totals: JobTotals, { slots: { translate }, locale }: Context): 
   ];
 }
 
-function statusOf({ recording, truncated }: JobTotals, translate: (key: string) => string): string {
+function statusOf({ recording, truncated, endedSampled }: JobTotals, translate: (key: string) => string): string {
   return [
     ...(recording === false ? [translate('Recording is off.')] : []),
     ...(truncated ? [translate('There are too many jobs to count, so waiting, running and stuck are at least these.')] : []),
+    ...(endedSampled ? [translate('Ended job counts use a sample of the newest reports.')] : []),
   ].join(' ');
 }
 
