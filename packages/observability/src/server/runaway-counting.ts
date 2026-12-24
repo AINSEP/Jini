@@ -8,6 +8,7 @@ import {
 import type { ObservabilitySignal, RunawayCallKind } from '@jini-ai/core/contracts/observability-module';
 import { exportSafeHost, exportSafeName, exportSafeRoute } from '@jini-ai/core/redaction';
 import { MAX_NAMES } from '../runaway/meters.js';
+import { rememberUncountedPort } from '../uncounted-port.js';
 
 export interface RunawayCounterDependencies {
   readonly count: (required: { kind: RunawayCallKind; name: string; calls: number }) => void;
@@ -139,14 +140,17 @@ export function createRunawayCounters(dependencies: RunawayCounterDependencies):
   const tallies = createTallies(dependencies);
   const { safely } = dependencies;
   return {
-    port: port => ({
-      ...port,
-      get supportsMetric() { return port.supportsMetric === true; },
-      ...trackedCounts(port, dependencies, tallies),
-      recordFinished: operation => {
-        // The helper keeps the fallback for a port without `recordFinished`.
-        recordFinishedOperation({ port, operation });
-        safely(() => tallyFinished(tallies, operation));
+    port: port => rememberUncountedPort({
+      port,
+      counting: {
+        ...port,
+        get supportsMetric() { return port.supportsMetric === true; },
+        ...trackedCounts(port, dependencies, tallies),
+        recordFinished: operation => {
+          // The helper keeps the fallback for a port without `recordFinished`.
+          recordFinishedOperation({ port, operation });
+          safely(() => tallyFinished(tallies, operation));
+        },
       },
     }),
     aiTraceSink: sink => ({

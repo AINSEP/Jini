@@ -3,6 +3,7 @@ import { isNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
 import type {
   ObservabilityStore, RunawaySettings, RunawayWarning, RunawayWarningSink,
 } from '@jini-ai/core/contracts/observability-module';
+import { deliverBatch } from '../../routes/browser-deliver.js';
 import { createObservabilityServer, type ObservabilityServerOptions, type ProcessWatchHost } from '../index.js';
 
 const MINUTE = 60_000;
@@ -50,6 +51,17 @@ function watched(
 const request = { method: 'GET', path: '/private/path' };
 const times = (count: number, work: () => void): void => { for (let i = 0; i < count; i++) work(); };
 
+/** A store that says what reached it. */
+function seenStore() {
+  const end = vi.fn();
+  const recordFinished = vi.fn();
+  const store = {
+    observability: { trackOperation: () => ({ end }), recordFinished },
+    aiTraceSink: { record: () => {} }, close: async () => {},
+  } as unknown as ObservabilityStore;
+  return { store, end, recordFinished };
+}
+
 describe('createObservabilityServer warnings', () => {
   it('counts a folded record once, as many calls as it stands for', () => {
     const { server, shown, minute } = watched();
@@ -76,6 +88,19 @@ describe('createObservabilityServer warnings', () => {
     minute();
     expect(shown.map(warning => (warning.cause === 'repeat' ? `${warning.kind} ${warning.name}` : warning.cause)).sort())
       .toEqual(['job_run rebuild', 'operation load', 'outbound POST api.example.com', 'request GET', 'tool_call search']);
+  });
+
+  it('counts nothing a browser page reports, and still saves it', async () => {
+    const { store, end, recordFinished } = seenStore();
+    const { server, shown, minute } = watched({ store });
+    const untimed = { type: 'operation', input: { name: 'load' }, outcome: { outcome: 'success', failed: false } } as const;
+    const timed = { ...untimed, timing: { startedAt: 1, durationMs: 1 } };
+    const events = Array.from({ length: 60 }, () => [untimed, timed]).flat();
+    await deliverBatch({ observability: server.recorder.observability, errorOrigin: 'browser', now: () => 0 }, events);
+    minute();
+    expect(shown).toEqual([]);
+    expect(end).toHaveBeenCalledTimes(60);
+    expect(recordFinished).toHaveBeenCalledTimes(60);
   });
 
   it('counts freezes when the store has nowhere to save them', () => {

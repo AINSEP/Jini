@@ -354,9 +354,10 @@ server.applyWarningSettings?.({ memoryLimitMb: 4000 }); // while running; what w
   attempts that go through `server.recorder`, before anything folds or drops a record.
 - It reads this process's processor and memory once a minute, whether or not samples are saved, and
   counts the freezes it watches for, so `freezes: false` also means no freeze warnings.
-- Processor, memory and freezes are this process's only, not a child process's or a browser
-  renderer's. Calls a browser reports into `server.recorder` are counted too, so a request it reports
-  under the same route as the server's own count is counted twice.
+- Only this process is watched, not child processes or a browser's renderer. What a page reports to
+  the `ingest` route of `mountObservabilityRoutes` is saved and not counted, so a page cannot raise or
+  crowd out a warning. It is counted if you first wrap `server.recorder.observability` in another port,
+  as with `combineObservabilityPorts`, or give it to the older browser route in `@jini-ai/http-kit`.
 - A failure to count never reaches your work and is reported once through `store.onFailure`.
 - Without `warnings` nothing is counted and no timer is started for it. `close` stops the tick.
 
