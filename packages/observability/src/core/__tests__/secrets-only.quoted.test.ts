@@ -189,6 +189,20 @@ describe("values only strict masking takes", () => {
   });
 });
 
+describe("strings of a list", () => {
+  it.each([
+    ["a string ending in a comma", `password: ["made, ", "up"] next`, `password: ["${mask}", "${mask}"] next`],
+    ["a string holding a quoted comma", `password: ["a", "made, 'up'", "value"]`, `password: ["${mask}", "${mask}", "${mask}"]`],
+    ["an empty string", `password: ["a", "", "value"]`, `password: ["${mask}", "", "${mask}"]`],
+    ["a cut list", `password: ["a", "made up\nnext line`, `password: ["${mask}", "${mask}\nnext line`],
+    ["a key after the list", `{"token":["a","b"],"next":"c"}`, `{"token":["${mask}","${mask}"],"next":"c"}`],
+  ])("masks only the strings of the list: %s", (_name, input, expected) => {
+    expect(strict(input).text).toBe(expected);
+    expect(strict(expected).text).toBe(expected);
+    expect(redactPageSecretText({ text: input, rules: pageSecretRedactionRules() })).toBe(expected);
+  });
+});
+
 describe("cost on hostile text", () => {
   const SIZE = 200_000;
   const fill = (unit: string): string => unit.repeat(Math.ceil(SIZE / unit.length)).slice(0, SIZE);
@@ -204,6 +218,43 @@ describe("cost on hostile text", () => {
       const hostile = fill(unit);
       expect(fastest(hostile) / fastest("plain words ".repeat(SIZE / 12))).toBeLessThan(40);
     }, 60_000);
+
+  const harmless: readonly (readonly [string, (index: number) => string])[] = [
+    ["a compact list", index => `"row-${index}",`],
+    ["a pretty-printed list", index => `  "row-${index}",\n`],
+    ["quoted rows", () => `"1","x","y z",\n`],
+    ["long strings", () => `"${"made up text ".repeat(9)}end",`],
+  ];
+  it.each(harmless)("costs little on %s with no label", (_name, row) => {
+    let text = "[";
+    for (let index = 0; text.length < SIZE; index += 1) text += row(index);
+    const list = text.slice(0, SIZE);
+    expect(strict(list).redactions).toBe(0);
+    expect(fastest(list) / fastest("plain words ".repeat(SIZE / 12))).toBeLessThan(5);
+  }, 60_000);
+
+  it("costs about as much for a long list under a label", () => {
+    expect(fastest(`password=["a",${fill('","')}`) / fastest("plain words ".repeat(SIZE / 12))).toBeLessThan(40);
+  }, 60_000);
+
+  it("masks a labelled list inside a long harmless list", () => {
+    const rows = '"row",'.repeat(5_000);
+    const text = `[${rows}{"token": ["made up", "also made up"]},${rows}"end"]`;
+    expect(strict(text).text).toBe(`[${rows}{"token": ["${mask}", "${mask}"]},${rows}"end"]`);
+  });
+
+  it("masks every string of a list longer than 64", () => {
+    const list = (entry: string) => `token: [${Array.from({ length: 200 }, () => `"${entry}"`).join(", ")}]`;
+    expect(strict(list(value)).text).toBe(list(mask));
+  });
+
+  it.each([
+    [`password=["`, "\\x"], [`password={"`, "\\x"], [`token: ["`, "\\x"], [`cookie: "`, "\\x"],
+    [`password=["a","`, "\\x"], [`password=["`, "\\\\"], [`password=[\\"`, "\\\\\\'"], [`password=[\\"`, "\\x"],
+  ])("costs about as much for backslashes inside a wrapped string: %j %j", (opening, unit) => {
+    const hostile = `${opening}${fill(unit)}`;
+    expect(fastest(hostile) / fastest("plain words ".repeat(SIZE / 12))).toBeLessThan(40);
+  }, 60_000);
 
   it("costs about as much for brackets and spaces after one label", () => {
     expect(fastest(`password=${fill("[ ")}`) / fastest("plain words ".repeat(SIZE / 12))).toBeLessThan(40);
