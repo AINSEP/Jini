@@ -58,3 +58,11 @@ it('rejects oversized and over-count decks before saving pictures and persists a
   expect(savePictures).toHaveBeenCalledOnce();
   expect(store.get({ id: imported.id })).toMatchObject({ title: 'Quarterly', slides: [{ content: { layout: 'html', title: '<Deck>' } }] });
 });
+
+it('counts slides hidden in the file, which the deck shows', () => {
+  const source = fixture();
+  const slide = source.slides[0]!;
+  const { slides, omitted } = convertPresentation({ ...source, slides: [slide, { ...slide, hidden: true }] });
+  expect(slides).toHaveLength(2);
+  expect(omitted.hiddenSlides).toBe(1);
+});

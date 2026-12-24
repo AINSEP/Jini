@@ -19,7 +19,7 @@ type Shape = {
 type Surface = { background?: string; backgroundImage?: string; shapes: readonly Shape[] };
 type Layout = Surface & { name?: string; key?: string };
 type Theme = Surface & { fonts: { heading?: string; body?: string }; titleStyle?: TextStyle; bodyStyle?: TextStyle; layouts: readonly Layout[] };
-type Slide = Surface & { layout?: string; layoutKey?: string; notes: readonly string[] };
+type Slide = Surface & { layout?: string; layoutKey?: string; hidden?: boolean; notes: readonly string[] };
 type Picture = { path: string; mime: string; bytes: Uint8Array };
 
 /** structural contract for an injected presentation reader. Dimensions are in points and boxes in percent. */
@@ -30,7 +30,8 @@ export interface PresentationSource {
   images: readonly Picture[];
 }
 
-export interface DeckImportCounts { charts: number; drawings: number; pictures: number }
+/** `hiddenSlides` counts slides hidden in the source that the deck shows, since decks have no hidden slides. */
+export interface DeckImportCounts { charts: number; drawings: number; pictures: number; hiddenSlides?: number | undefined }
 export type DeckImportResult = { id: string; slug?: string; title: string; omitted: DeckImportCounts };
 
 export interface DeckImportPort<Context> {
@@ -185,7 +186,7 @@ function slideContent(scene: Scene, source: PresentationSource, slide: Slide): S
 /** Convert a presentation without reading, saving, or linking files. */
 export function convertPresentation(source: PresentationSource, references: ReadonlyMap<string, string> = new Map()) {
   const supported = new Set(source.images.filter(image => imageTypes.includes(image.mime)).map(({ path }) => path));
-  const omitted = { charts: 0, drawings: 0, pictures: 0 };
+  const omitted: DeckImportCounts = { charts: 0, drawings: 0, pictures: 0 };
   const used = new Set<string>();
   const image = (path: string) => {
     if (!supported.has(path)) return undefined;
@@ -199,6 +200,8 @@ export function convertPresentation(source: PresentationSource, references: Read
   if (!Number.isFinite(scale) || !(width > 0 && height > 0)) throw new OfficeError('bad-format', 'The presentation has an invalid slide size.');
   const scene = { image, omitted, scale, width: scale * width / slideSize.width * 100, height: scale * height / slideSize.height * 100 };
   const slides = source.slides.map(slide => slideContent(scene, source, slide));
+  const hiddenSlides = source.slides.filter(slide => slide.hidden).length;
+  if (hiddenSlides) omitted.hiddenSlides = hiddenSlides;
   return { slides, omitted, pictures: source.images.filter(({ path }) => used.has(path)) };
 }
 

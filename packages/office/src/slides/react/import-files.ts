@@ -12,6 +12,7 @@ function importReason(error: unknown, t: Translate) {
 export async function importFiles(files: File[], open: NonNullable<OfficeBridge['importPresentation']>, t: Translate) {
   const failed: string[] = [];
   const omitted = { charts: 0, drawings: 0, pictures: 0 };
+  let hidden = 0;
   let count = 0;
   for (const file of files) {
     if (!/\.(?:pptx|potx)$/iu.test(file.name)) {
@@ -24,10 +25,14 @@ export async function importFiles(files: File[], open: NonNullable<OfficeBridge[
       omitted.charts += result.omitted.charts;
       omitted.drawings += result.omitted.drawings;
       omitted.pictures += result.omitted.pictures;
+      hidden += result.omitted.hiddenSlides ?? 0;
     } catch (error) {
       failed.push(`${file.name}: ${importReason(error, t)}`);
     }
   }
-  const summary = t('Imported decks: {count}. Omitted charts: {charts}, drawings: {drawings}, pictures: {pictures}.', { count, ...omitted });
-  return failed.length ? summary + ' ' + t('Could not open: {files}', { files: failed.join('; ') }) : summary;
+  return [
+    t('Imported decks: {count}. Omitted charts: {charts}, drawings: {drawings}, pictures: {pictures}.', { count, ...omitted }),
+    hidden && t('Hidden slides imported as visible: {count}.', { count: hidden }),
+    failed.length && t('Could not open: {files}', { files: failed.join('; ') }),
+  ].filter(Boolean).join(' ');
 }
