@@ -115,11 +115,37 @@ describe('handleRpcError', () => {
   });
 
   it.each([
+    ['gpt-5', 'Unknown model gpt-5.'],
+    ['gpt-5', 'Unknown model: gpt-5'],
+    ['gpt-5', 'Unknown model: "gpt-5".'],
+    ['gpt-5', 'invalid model id gpt-5'],
+    ['gpt-5', 'invalid model name "gpt-5"'],
+    ['gpt-5', 'Unknown model `gpt-5`'],
+    ['gpt-5', 'Model `gpt-5` not found'],
+    ['gpt-5', 'Invalid model: model gpt-5 was rejected'],
+    ['gpt-5.1', 'Unknown model gpt-5.1.'],
+    ['llama3:8b', 'Unknown model: llama3:8b'],
+    ['org/model', 'Unknown model org/model: pick another'],
+  ])('continues with the current model when a legacy reply refuses %s (%s)', (model, rpcErr) => {
+    const state = createAcpSessionState();
+    state.expectedId = 5;
+    state.setModelRequestId = 5;
+    const effects = fakeEffects({ model });
+    handleRpcError({ state, effects, obj: { id: 5 }, error: { code: -32602 }, rpcErr });
+    expect(effects.sendPrompt).toHaveBeenCalledOnce();
+    expect(effects.fail).not.toHaveBeenCalled();
+  });
+
+  it.each([
     [-32603, 'Internal error'],
     [-32603, 'Internal service unavailable for chosen-model'],
     [-32602, 'Unknown model "chosen-model-other"'],
     [-32602, 'Unknown model "other-model"; request also mentioned chosen-model'],
     [-32602, 'Model other-model was refused; try "chosen-model" instead'],
+    [-32602, 'Unknown model chosen-model.1'],
+    [-32602, 'Unknown model: chosen-model.1.'],
+    [-32602, 'invalid model id chosen-model-mini'],
+    [-32602, 'Unknown model: other-model. Try chosen-model.'],
   ])(
     'fails a legacy model RPC with its own error when the chosen model was not refused (%s)',
     (code, rpcErr) => {

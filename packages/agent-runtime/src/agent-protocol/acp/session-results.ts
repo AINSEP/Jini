@@ -79,10 +79,12 @@ function isModelRefusal(message: string): boolean {
   return /\bmodel(?:\s+["']?[^\s"'(),;]+["']?)?\s+(?:was rejected|was refused|is invalid|is unavailable|not found|not available|not supported)\b/i.test(message);
 }
 
-const REFUSED_MODEL_NAME = /"[^"\r\n]+"|'[^'\r\n]+'|[^\s"'(),;!?]+/;
+const REFUSED_MODEL_NAME = /"[^"\r\n]+"|'[^'\r\n]+'|`[^`\r\n]+`|[^\s"'`(),;!?]+/;
+/** "model", "model:", "model id" and the like, up to where the name starts. */
+const BEFORE_MODEL_NAME = /model(?:\s*:\s*|\s+)(?:(?:id|name|model)\s*:?\s+)?/;
 const NAMED_MODEL_REFUSALS = [
-  new RegExp('\\b(?:unknown|invalid|unsupported|unavailable|unrecognized|no such) model\\s+(' + REFUSED_MODEL_NAME.source + ')', 'gi'),
-  new RegExp('\\bmodel\\s+(' + REFUSED_MODEL_NAME.source + ')\\s+(?:was rejected|was refused|is invalid|is unavailable|not found|not available|not supported)\\b', 'gi'),
+  new RegExp('\\b(?:unknown|invalid|unsupported|unavailable|unrecognized|no such) ' + BEFORE_MODEL_NAME.source + '(' + REFUSED_MODEL_NAME.source + ')', 'gi'),
+  new RegExp('\\b' + BEFORE_MODEL_NAME.source + '(' + REFUSED_MODEL_NAME.source + ')\\s+(?:was rejected|was refused|is invalid|is unavailable|not found|not available|not supported)\\b', 'gi'),
 ] as const;
 
 /** A legacy RPC often returns a generic error; a different model or a substring is not a refusal of this one. */
@@ -90,7 +92,13 @@ function namesRequestedModel(message: string, model: string | null | undefined):
   if (!model) return false;
   // Only names in a refusal count. A suggestion elsewhere in the message can mention any model.
   const matches = NAMED_MODEL_REFUSALS.flatMap(pattern => [...message.matchAll(pattern)]);
-  return matches.length > 0 && matches.every(match => match[1]?.replace(/^["']|["']$/g, '') === model);
+  return matches.length > 0 && matches.every(match => isSameModel(match[1] ?? '', model));
+}
+
+function isSameModel(captured: string, model: string): boolean {
+  const name = captured.replace(/^["'`]|["'`]$/g, '');
+  // The exact name is tried first, because a model name may itself hold dots and colons.
+  return name === model || name.replace(/[.:]+$/, '') === model;
 }
 
 function continueAfterModelRefusal({ state, effects, unsupported }: { state: AcpSessionState; effects: AcpSessionEffects; unsupported: boolean }): void {
