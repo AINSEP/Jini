@@ -489,8 +489,8 @@ function versionConflictReply(whatChanged?: string, ids: { recordIds?: string[] 
   return createApiError({ code: 'CONFLICT', message }, { details: { kind: 'conflict', message, action, ...ids } });
 }
 
-function delegatedValidationError({ error, inputRecovery, recordIds }: Pick<ToolExecutionResult, 'error' | 'inputRecovery' | 'recordIds'>) {
-  const message = error ?? 'invalid tool input';
+function delegatedValidationError({ callerMessage, inputRecovery, recordIds }: { callerMessage: string | undefined } & Pick<ToolExecutionResult, 'inputRecovery' | 'recordIds'>) {
+  const message = callerMessage ?? 'invalid tool input';
   const safeIds = ToolInputError.validateRecordIds(recordIds);
   const ids = safeIds ? { recordIds: [...safeIds] } : {};
   if (inputRecovery !== undefined) return createApiError({ code: 'BAD_REQUEST', message }, { details: { ...inputRecovery, ...ids } });
@@ -507,7 +507,7 @@ function failedResultToApiError(
   if (result.errorKind === 'forbidden') {
     return createApiError({ code: 'FORBIDDEN', message: settledPermissionRefusal(result).error });
   }
-  if (result.errorKind === 'validation') return delegatedValidationError(result);
+  if (result.errorKind === 'validation') return delegatedValidationError({ ...result, callerMessage: result.error });
   if (result.error && deps.isModelSafeToolFailure?.({ result }) === true) {
     const errorId = recordedToolIncident({ result });
     return createApiError({ code: 'TOOL_EXECUTION_FAILED', message: result.error }, errorId === undefined ? {} : { requestId: errorId });
@@ -693,7 +693,7 @@ function delegatedExecutionError({ deps, input, error }: {
   }
   if (handlerErrorKind({ error }) === 'forbidden') return createApiError({ code: 'FORBIDDEN', message: permissionRefusalMessage({ error }) });
   if (error instanceof RecordVersionConflictError) return versionConflictReply();
-  if (error instanceof ToolInputError) return delegatedValidationError({ error: error.message, ...(error.recordIds ? { recordIds: error.recordIds } : {}) });
+  if (error instanceof ToolInputError) return delegatedValidationError({ callerMessage: error.message, ...(error.recordIds ? { recordIds: error.recordIds } : {}) });
   return reportInternalError({ deps, report: { source: 'delegated-tool-execute', error, runId: input.runId, toolId: input.toolId } });
 }
 
