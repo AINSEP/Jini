@@ -106,7 +106,9 @@ export interface McpUiHostOptions {
   readonly hostInfo?: { readonly name: string; readonly version: string };
   readonly hostContext?: Readonly<Record<string, unknown>>;
   /** How long to wait for the View's first size report before {@link McpUiHostState} becomes `'timed-out'`.
-   *  A non-finite value, such as `Infinity`, or one past a timer's maximum (2147483647) sets no limit. */
+   *  A non-finite value, such as `Infinity`, or one past a timer's maximum (2147483647) sets no limit.
+   *  It cannot lift `@mcp-ui/client`'s own fixed 10 s wait for the sandbox proxy page to report ready:
+   *  a proxy that takes longer ends in `'errored'`. */
   readonly initializedTimeoutMs?: number;
   /** Pause the handshake timer until a host has loaded its renderer. */
   readonly rendererPending?: boolean;
