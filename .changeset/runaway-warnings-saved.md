@@ -12,3 +12,6 @@ are not exported.
 
 Warnings in `createObservabilityServer` are now on by default when the store can save and read them, and
 the `sink` option is optional. Pass `warnings: false` to turn them off.
+
+The observability page lists them under Resources, and its first tab shows a warning card while one is
+still going on.

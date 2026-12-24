@@ -154,6 +154,19 @@ describe('ObservabilityPage', () => {
     expect(screen.getByText('Host content')).toBeDefined();
   });
 
+  it('lists warnings and counts the ones still going on in a card', async () => {
+    const warning = {
+      cause: 'repeat' as const, callKind: 'tool_call' as const, name: 'search', at: 2, state: 'ongoing' as const,
+      interrupted: false, since: 1, value: 4, limit: 1, memoryValue: null,
+    };
+    const data = { readWarnings: answer([warning]), readLosses: async () => ({ notSaved: 0, note: '' }) };
+    render(<ObservabilityPage data={data} locale="en-US" />);
+    expect(await screen.findByText('Work that does not stop. See Resources.')).toBeDefined();
+    fireEvent.click(tab('Resources')!);
+    expect(await screen.findByText('Repeats without stopping: search')).toBeDefined();
+    expect(screen.getByText('4 calls a second')).toBeDefined();
+  });
+
   it('offers the tabs for what the reader has, each timing tab asking for its own kind', async () => {
     const readTimings = vi.fn(answer([]));
     render(<ObservabilityPage data={{ readTimings }} />);

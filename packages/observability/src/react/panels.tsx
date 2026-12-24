@@ -12,6 +12,7 @@ import { ENDED_UNEXPECTEDLY, aiModelColumns, crashColumns, errorColumns, tokenCo
 import { JobCounts, JobRuns } from './job-panels.js';
 import type { PageTab } from './model.js';
 import { LatestErrors, OVERVIEW_READS, OverviewCounts, Slowest } from './overview-panels.js';
+import { Warnings } from './warning-panels.js';
 import { Pages } from './page-panels.js';
 import { ErrorList, FindError } from './error-panels.js';
 import { ExportStatus } from './export-panels.js';
@@ -115,6 +116,7 @@ export function moduleTabs({ data, translate, settings = false }: {
       panel('find', 'Find by id', 'readError', FindError),
     ] },
     { id: 'resources', label: translate('Resources'), split: true, panels: [
+      panel('warnings', 'Warnings', 'readWarnings', Warnings),
       panel('memory', 'Memory', 'readResourceSeries', Memory),
       panel('freezes', 'Freezes', 'readFreezes', Freezes),
     ] },
