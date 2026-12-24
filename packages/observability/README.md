@@ -200,7 +200,8 @@ It fills the masked details into the person's own mail or browser; the app sends
 
 ### Browser part
 
-Browser events and exports omit conversation identifiers. The local trace store uses app-scoped aliases for session lookup.
+Raw conversation and session IDs never leave the browser. Browser events can carry app-scoped aliases,
+which the local trace store uses for session lookup. Exports omit conversation identifiers.
 
 Load it in the page only, never on a server. `page` is a route pattern the app chooses, never the raw
 address.
@@ -212,14 +213,13 @@ import { recordPage } from '@jini-ai/observability/browser';
 const port = createBrowserObservabilityPort({ path: '/api/observability/browser' });
 const recording = recordPage({ observability: port, page: '/orders/:id' }, { signals: port });
 // recording.moved({ page }) after an in-page move; recording.dispose() and port.dispose() at the end.
+```
 
 Operation, metric and error attributes keep only measurement values or short labels. Fields for
 content, contact details and cost are discarded with a diagnostic. Generic conversation and session
 identifiers are replaced with an alias. The browser uses the page origin as its default alias scope,
 or omits the identifier when Web Crypto is unavailable. Pass the same optional `appName` to the
 browser port, ingress and SQLite store to share the store's alias across all three.
-
-```
 
 To see a page's action and the server's request in one trace, send a `traceparent` header and give the
 same value to the browser operation. The request tracking in `@jini-ai/http-kit/observability` passes the
