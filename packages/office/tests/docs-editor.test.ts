@@ -55,3 +55,26 @@ it('refuses an image from a link that is over the size limit', async () => {
   await act(async () => root.unmount());
   host.remove();
 });
+
+it.each([
+  ['a typed error', new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'large.png', { type: 'image/png' }),
+    'The image is larger than 10 MB. Choose a smaller one.'],
+  ['a raw error', Object.assign(new File([], 'broken.png', { type: 'image/png' }), {
+    arrayBuffer: async () => { throw Object.assign(new Error('raw detail'), { code: 8 }); },
+  }), 'Could not read the image.'],
+])('says why a chosen image was not added after %s', async (_name, file, message) => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  await act(async () => root.render(createElement(WordProcessor, {
+    html: '<p>Text</p>', label: 'Draft', handle: createRef<WordProcessorHandle>(), Glyph: () => null, onChange: vi.fn(), onSelection: vi.fn(),
+  })));
+  await vi.waitFor(() => expect(host.querySelector('input[aria-label="Choose image"]')).toBeTruthy());
+  const input = host.querySelector<HTMLInputElement>('input[aria-label="Choose image"]')!;
+  Object.defineProperty(input, 'files', { configurable: true, value: [file] });
+  await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })); });
+  await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toBe(message));
+  await act(async () => root.unmount());
+  host.remove();
+});

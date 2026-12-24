@@ -110,7 +110,9 @@ function ImageUpload({ editor, input, t }: { editor: Editor; t: EditorTranslate;
       editor.chain().focus().setImage({ src, alt: image.name }).run();
       showIssue('');
     } catch (error) {
-      if (isCurrent()) showIssue(error instanceof Error && 'code' in error ? error.message : 'Could not read the image.');
+      // Only our typed errors carry a message meant for people; platform errors have numeric codes or none.
+      const typed = error instanceof Error && 'code' in error && typeof error.code === 'string';
+      if (isCurrent()) showIssue(typed ? error.message : 'Could not read the image.');
     }
   };
   return <>
