@@ -91,6 +91,8 @@ export const PLUGINS_DICT_PART_15: Record<string, Record<string, string>> = {
     "The plugin was installed but could not be activated. Review the activation error before enabling it again.": "Плагін встановлено, але його не вдалося активувати. Перевірте помилку активації перед повторним увімкненням.",
     "Another install is in progress.": "Триває інше встановлення.",
     "Could not start": "Не вдалося запустити",
+    "The plugin could not start because the boot conflict check failed.": "Не вдалося запустити плагін через збій перевірки конфліктів під час запуску.",
+    "The provider plugin did not start before its deadline.": "Плагін постачальника не запустився вчасно.",
     "On, but could not start": "Увімкнено, але не вдалося запустити",
     "On, but not running": "Увімкнено, але не працює",
     "This plugin could not be installed": "Не вдалося встановити цей плагін",

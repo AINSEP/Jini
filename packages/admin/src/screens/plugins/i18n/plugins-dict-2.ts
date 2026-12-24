@@ -91,6 +91,8 @@ export const PLUGINS_DICT_PART_2: Record<string, Record<string, string>> = {
     "The plugin was installed but could not be activated. Review the activation error before enabling it again.": "Plugin sudah terpasang, tetapi tidak dapat diaktifkan. Tinjau kesalahan aktivasi sebelum mengaktifkannya lagi.",
     "Another install is in progress.": "Instalasi lain sedang berlangsung.",
     "Could not start": "Tidak dapat dimulai",
+    "The plugin could not start because the boot conflict check failed.": "Plugin tidak dapat dimulai karena pemeriksaan konflik saat memulai gagal.",
+    "The provider plugin did not start before its deadline.": "Plugin penyedia tidak dimulai sebelum batas waktunya.",
     "On, but could not start": "Aktif, tetapi tidak dapat dimulai",
     "On, but not running": "Aktif, tetapi tidak berjalan",
     "This plugin could not be installed": "Plugin ini tidak dapat dipasang",

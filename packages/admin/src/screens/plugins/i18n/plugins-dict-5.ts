@@ -91,6 +91,8 @@ export const PLUGINS_DICT_PART_5: Record<string, Record<string, string>> = {
     "The plugin was installed but could not be activated. Review the activation error before enabling it again.": "外掛已安裝，但無法啟用。請先檢查啟用錯誤，再試一次。",
     "Another install is in progress.": "另一項安裝正在進行。",
     "Could not start": "無法啟動",
+    "The plugin could not start because the boot conflict check failed.": "啟動時的衝突檢查失敗，外掛無法啟動。",
+    "The provider plugin did not start before its deadline.": "提供者外掛未能在時限內啟動。",
     "On, but could not start": "已啟用，但無法啟動",
     "On, but not running": "已啟用，但未執行",
     "This plugin could not be installed": "無法安裝此外掛",

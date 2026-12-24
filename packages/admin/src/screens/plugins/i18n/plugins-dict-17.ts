@@ -91,6 +91,8 @@ export const PLUGINS_DICT_PART_17: Record<string, Record<string, string>> = {
     "The plugin was installed but could not be activated. Review the activation error before enabling it again.": "ติดตั้งปลั๊กอินแล้ว แต่เปิดใช้งานไม่ได้ ตรวจสอบข้อผิดพลาดก่อนเปิดใช้งานอีกครั้ง",
     "Another install is in progress.": "กำลังติดตั้งรายการอื่นอยู่",
     "Could not start": "เริ่มทำงานไม่ได้",
+    "The plugin could not start because the boot conflict check failed.": "ไม่สามารถเริ่มปลั๊กอินได้เนื่องจากการตรวจสอบข้อขัดแย้งขณะเริ่มระบบล้มเหลว",
+    "The provider plugin did not start before its deadline.": "ปลั๊กอินผู้ให้บริการไม่เริ่มทำงานภายในเวลาที่กำหนด",
     "On, but could not start": "เปิดอยู่ แต่เริ่มทำงานไม่ได้",
     "On, but not running": "เปิดอยู่ แต่ไม่ได้ทำงาน",
     "This plugin could not be installed": "ไม่สามารถติดตั้งปลั๊กอินนี้ได้",

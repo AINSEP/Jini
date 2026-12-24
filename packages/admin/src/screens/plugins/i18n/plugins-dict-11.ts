@@ -91,6 +91,8 @@ export const PLUGINS_DICT_PART_11: Record<string, Record<string, string>> = {
     "The plugin was installed but could not be activated. Review the activation error before enabling it again.": "플러그인은 설치되었지만 활성화하지 못했습니다. 다시 켜기 전에 활성화 오류를 확인하세요.",
     "Another install is in progress.": "다른 설치가 진행 중입니다.",
     "Could not start": "시작할 수 없음",
+    "The plugin could not start because the boot conflict check failed.": "시작 시 충돌 검사에 실패하여 플러그인을 시작할 수 없습니다.",
+    "The provider plugin did not start before its deadline.": "공급자 플러그인이 제한 시간 내에 시작되지 않았습니다.",
     "On, but could not start": "켜져 있지만 시작할 수 없음",
     "On, but not running": "켜져 있지만 실행 중이 아님",
     "This plugin could not be installed": "이 플러그인을 설치할 수 없습니다",

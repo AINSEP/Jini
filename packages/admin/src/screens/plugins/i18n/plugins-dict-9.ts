@@ -91,6 +91,8 @@ export const PLUGINS_DICT_PART_9: Record<string, Record<string, string>> = {
     "The plugin was installed but could not be activated. Review the activation error before enabling it again.": "ثُبّتت الإضافة لكن تعذّر تفعيلها. راجع خطأ التفعيل قبل إعادة تفعيلها.",
     "Another install is in progress.": "هناك عملية تثبيت أخرى جارية.",
     "Could not start": "تعذّر بدء التشغيل",
+    "The plugin could not start because the boot conflict check failed.": "تعذّر تشغيل الإضافة بسبب فشل فحص التعارضات عند بدء التشغيل.",
+    "The provider plugin did not start before its deadline.": "لم تبدأ إضافة المزوّد قبل انقضاء المهلة.",
     "On, but could not start": "مفعّلة، لكن تعذّر بدء تشغيلها",
     "On, but not running": "مفعّلة، لكنها لا تعمل",
     "This plugin could not be installed": "تعذّر تثبيت هذه الإضافة",

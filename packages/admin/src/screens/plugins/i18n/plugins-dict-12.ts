@@ -91,6 +91,8 @@ export const PLUGINS_DICT_PART_12: Record<string, Record<string, string>> = {
     "The plugin was installed but could not be activated. Review the activation error before enabling it again.": "Wtyczka została zainstalowana, ale nie udało się jej włączyć. Przed ponownym włączeniem sprawdź błąd aktywacji.",
     "Another install is in progress.": "Trwa inna instalacja.",
     "Could not start": "Nie udało się uruchomić",
+    "The plugin could not start because the boot conflict check failed.": "Nie można było uruchomić wtyczki, ponieważ sprawdzanie konfliktów przy starcie nie powiodło się.",
+    "The provider plugin did not start before its deadline.": "Wtyczka dostawcy nie uruchomiła się w wyznaczonym czasie.",
     "On, but could not start": "Włączona, ale nie udało się jej uruchomić",
     "On, but not running": "Włączona, ale nie działa",
     "This plugin could not be installed": "Nie udało się zainstalować tej wtyczki",

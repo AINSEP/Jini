@@ -91,6 +91,8 @@ export const PLUGINS_DICT_PART_14: Record<string, Record<string, string>> = {
     "The plugin was installed but could not be activated. Review the activation error before enabling it again.": "L’extension a été installée, mais son activation a échoué. Consultez l’erreur avant de la réactiver.",
     "Another install is in progress.": "Une autre installation est en cours.",
     "Could not start": "Impossible de démarrer",
+    "The plugin could not start because the boot conflict check failed.": "Le module d’extension n’a pas pu démarrer, car la vérification des conflits au démarrage a échoué.",
+    "The provider plugin did not start before its deadline.": "Le module d’extension du fournisseur n’a pas démarré dans le délai imparti.",
     "On, but could not start": "Activée, mais le démarrage a échoué",
     "On, but not running": "Activée, mais inactive",
     "This plugin could not be installed": "Impossible d’installer cette extension",

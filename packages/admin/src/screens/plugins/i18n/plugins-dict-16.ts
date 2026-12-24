@@ -91,6 +91,8 @@ export const PLUGINS_DICT_PART_16: Record<string, Record<string, string>> = {
     "The plugin was installed but could not be activated. Review the activation error before enabling it again.": "Eklenti yüklendi ancak etkinleştirilemedi. Yeniden etkinleştirmeden önce etkinleştirme hatasını inceleyin.",
     "Another install is in progress.": "Başka bir yükleme sürüyor.",
     "Could not start": "Başlatılamadı",
+    "The plugin could not start because the boot conflict check failed.": "Başlangıçtaki çakışma denetimi başarısız olduğu için eklenti başlatılamadı.",
+    "The provider plugin did not start before its deadline.": "Sağlayıcı eklentisi süre dolmadan başlatılamadı.",
     "On, but could not start": "Açık, ancak başlatılamadı",
     "On, but not running": "Açık, ancak çalışmıyor",
     "This plugin could not be installed": "Bu eklenti yüklenemedi",

@@ -91,6 +91,8 @@ export const PLUGINS_DICT_PART_13: Record<string, Record<string, string>> = {
     "The plugin was installed but could not be activated. Review the activation error before enabling it again.": "A bővítmény telepítve van, de nem sikerült aktiválni. Újraaktiválás előtt ellenőrizze a hibát.",
     "Another install is in progress.": "Egy másik telepítés van folyamatban.",
     "Could not start": "Nem sikerült elindítani",
+    "The plugin could not start because the boot conflict check failed.": "A bővítmény nem indult el, mert az indításkori ütközésellenőrzés sikertelen volt.",
+    "The provider plugin did not start before its deadline.": "A szolgáltatói bővítmény nem indult el a határidőn belül.",
     "On, but could not start": "Bekapcsolva, de nem sikerült elindítani",
     "On, but not running": "Bekapcsolva, de nem fut",
     "This plugin could not be installed": "A bővítményt nem sikerült telepíteni",

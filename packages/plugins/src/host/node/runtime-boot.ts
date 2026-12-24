@@ -229,7 +229,7 @@ async function startProviderAttachment<E, O>({ state, record, timeoutMs }: Runti
 async function withinDeadline({ promise, timeoutMs }: { promise: Promise<void>; timeoutMs: number }, _options = {}): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new ProviderLoadTimeout(`The provider plugin did not start within ${timeoutMs} ms.`)), timeoutMs);
+    timer = setTimeout(() => reject(new ProviderLoadTimeout("The provider plugin did not start before its deadline.")), timeoutMs);
   });
   // Observed even after the deadline wins, so a late failure is never an unhandled rejection.
   observed({ promise });

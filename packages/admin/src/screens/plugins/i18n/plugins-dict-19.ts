@@ -91,6 +91,8 @@ export const PLUGINS_DICT_PART_19: Record<string, Record<string, string>> = {
     "The plugin was installed but could not be activated. Review the activation error before enabling it again.": "प्लगिन इंस्टॉल हो गया, लेकिन उसे सक्रिय नहीं किया जा सका। फिर से चालू करने से पहले सक्रियण की त्रुटि देखें।",
     "Another install is in progress.": "एक और इंस्टॉलेशन चल रहा है।",
     "Could not start": "शुरू नहीं हो सका",
+    "The plugin could not start because the boot conflict check failed.": "शुरू होते समय टकराव की जाँच विफल होने के कारण प्लगिन शुरू नहीं हो सका।",
+    "The provider plugin did not start before its deadline.": "प्रदाता का प्लगिन तय समय के भीतर शुरू नहीं हुआ।",
     "On, but could not start": "चालू है, लेकिन शुरू नहीं हो सका",
     "On, but not running": "चालू है, लेकिन चल नहीं रहा",
     "This plugin could not be installed": "यह प्लगिन इंस्टॉल नहीं हो सका",

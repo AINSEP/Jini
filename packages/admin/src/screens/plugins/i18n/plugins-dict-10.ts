@@ -91,6 +91,8 @@ export const PLUGINS_DICT_PART_10: Record<string, Record<string, string>> = {
     "The plugin was installed but could not be activated. Review the activation error before enabling it again.": "プラグインはインストールされましたが、有効にできませんでした。再度有効にする前に、エラーを確認してください。",
     "Another install is in progress.": "別のインストールが進行中です。",
     "Could not start": "起動できませんでした",
+    "The plugin could not start because the boot conflict check failed.": "起動時の競合チェックに失敗したため、プラグインを起動できませんでした。",
+    "The provider plugin did not start before its deadline.": "プロバイダープラグインが制限時間内に起動しませんでした。",
     "On, but could not start": "有効ですが起動できませんでした",
     "On, but not running": "有効ですが実行されていません",
     "This plugin could not be installed": "このプラグインをインストールできませんでした",

@@ -99,6 +99,8 @@ export const PLUGINS_DICT_PART_1: Record<string, Record<string, string>> = {
     "The plugin was installed but could not be activated. Review the activation error before enabling it again.": "El plugin se instaló, pero no se pudo activar. Revisa el error de activación antes de volver a activarlo.",
     "Another install is in progress.": "Hay otra instalación en curso.",
     "Could not start": "No se pudo iniciar",
+    "The plugin could not start because the boot conflict check failed.": "El complemento no pudo iniciarse porque falló la comprobación de conflictos al arrancar.",
+    "The provider plugin did not start before its deadline.": "El complemento proveedor no se inició antes de que venciera el plazo.",
     "On, but could not start": "Activado, pero no se pudo iniciar",
     "On, but not running": "Activado, pero no está en ejecución",
     "This plugin could not be installed": "No se pudo instalar este plugin",

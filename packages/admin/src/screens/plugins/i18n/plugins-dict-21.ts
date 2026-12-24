@@ -91,6 +91,8 @@ export const PLUGINS_DICT_PART_21: Record<string, Record<string, string>> = {
     "The plugin was installed but could not be activated. Review the activation error before enabling it again.": "প্লাগইনটি ইনস্টল হয়েছে, কিন্তু সক্রিয় করা যায়নি। আবার সক্রিয় করার আগে ত্রুটিটি দেখুন।",
     "Another install is in progress.": "আরেকটি ইনস্টলেশন চলছে।",
     "Could not start": "চালু করা যায়নি",
+    "The plugin could not start because the boot conflict check failed.": "চালুর সময় দ্বন্দ্ব পরীক্ষা ব্যর্থ হওয়ায় প্লাগইনটি চালু করা যায়নি।",
+    "The provider plugin did not start before its deadline.": "প্রদানকারীর প্লাগইনটি নির্ধারিত সময়ের মধ্যে চালু হয়নি।",
     "On, but could not start": "সক্রিয় আছে, কিন্তু চালু করা যায়নি",
     "On, but not running": "সক্রিয় আছে, কিন্তু চলছে না",
     "This plugin could not be installed": "এই প্লাগইনটি ইনস্টল করা যায়নি",

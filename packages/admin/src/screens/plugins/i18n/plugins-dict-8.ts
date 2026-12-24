@@ -91,6 +91,8 @@ export const PLUGINS_DICT_PART_8: Record<string, Record<string, string>> = {
     "The plugin was installed but could not be activated. Review the activation error before enabling it again.": "افزونه نصب شد، اما فعال نشد. پیش از فعال‌کردن دوباره، خطای فعال‌سازی را بررسی کنید.",
     "Another install is in progress.": "نصب دیگری در حال انجام است.",
     "Could not start": "راه‌اندازی نشد",
+    "The plugin could not start because the boot conflict check failed.": "افزونه راه‌اندازی نشد، زیرا بررسی تداخل‌ها هنگام راه‌اندازی ناموفق بود.",
+    "The provider plugin did not start before its deadline.": "افزونهٔ ارائه‌دهنده در مهلت مقرر راه‌اندازی نشد.",
     "On, but could not start": "روشن است، اما راه‌اندازی نشد",
     "On, but not running": "روشن است، اما اجرا نمی‌شود",
     "This plugin could not be installed": "این افزونه نصب نشد",

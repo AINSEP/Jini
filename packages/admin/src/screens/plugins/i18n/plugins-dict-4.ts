@@ -91,6 +91,8 @@ export const PLUGINS_DICT_PART_4: Record<string, Record<string, string>> = {
     "The plugin was installed but could not be activated. Review the activation error before enabling it again.": "插件已安装，但无法激活。请先查看激活错误，再重新启用。",
     "Another install is in progress.": "另一项安装正在进行。",
     "Could not start": "无法启动",
+    "The plugin could not start because the boot conflict check failed.": "启动时的冲突检查失败，插件无法启动。",
+    "The provider plugin did not start before its deadline.": "提供程序插件未能在限时内启动。",
     "On, but could not start": "已启用，但无法启动",
     "On, but not running": "已启用，但未运行",
     "This plugin could not be installed": "无法安装此插件",
