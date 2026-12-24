@@ -88,6 +88,7 @@ interface ReportScope {
   owner: EvidenceOwner | undefined;
 }
 
+/** The rule for the report's own rows, and what to run once they have committed. */
 async function reportRule({ db, cache, evidence, tags, input, owner }: ReportScope) {
   const [old] = await db.query({
     sql: `SELECT trace_id, provisional FROM errors WHERE ${SAME_TAGS} AND error_id = ?`,
@@ -95,16 +96,18 @@ async function reportRule({ db, cache, evidence, tags, input, owner }: ReportSco
   });
   const existing = old?.provisional === 1 && !input.keepExisting ? undefined : traceOf(old);
   const trace = input.traceId;
+  const committed: ((() => void) | undefined)[] = [];
   if (owner !== undefined && trace != null) {
     const budget = evidenceBudget();
-    await evidence.withhold(db, cache, trace, owner, budget);
+    committed.push(await evidence.withhold(db, cache, trace, owner, budget));
     if (existing !== undefined && existing !== trace) {
       const linked = evidence.remember(existing, owner.secrets);
-      await evidence.withhold(db, cache, existing, linked, budget);
+      committed.push(await evidence.withhold(db, cache, existing, linked, budget));
     }
   }
-  return combineRules(await evidence.rule(db, cache, trace),
+  const rule = combineRules(await evidence.rule(db, cache, trace),
     existing === trace ? undefined : await evidence.rule(db, cache, existing));
+  return { rule, announce: () => { for (const done of committed) done?.(); } };
 }
 
 /** Queues one reported error: its row, its facts and the masking of evidence already saved for its trace. */
@@ -115,18 +118,20 @@ export function errorRecorder({ queue, settings, factSettings, evidence }: {
   evidence: ReturnType<typeof createEvidenceMasking>;
 }) {
   return (input: TraceErrorRecord) => {
-    const secrets = [...(input.exactSecrets ?? [])].filter(Boolean);
+    // A reporter repeats the secrets it was configured with. The store masks its own as each record is saved.
+    const secrets = [...(input.exactSecrets ?? [])].filter(secret => secret && !settings.secrets.includes(secret));
     // Read before queueing: the thrown value may change by the time the batch is written.
     // A self-test's row is never grouped, so it stores no facts.
     const facts = input.selfTest ? [] : reportedErrorFacts(input, factSettings);
     const superseded = input.keepExisting ? [] : supersededFactStatements({ errorId: input.errorId, tags: settings.tags });
     let owner: EvidenceOwner | undefined;
     const write: QueuedWrite = async (db, cache) => {
-      const rule = await reportRule({ db, cache, evidence, tags: settings.tags, input, owner });
+      const { rule, announce } = await reportRule({ db, cache, evidence, tags: settings.tags, input, owner });
       const row = errorStatement({ input, settings, blank: rule === null });
       // The facts of a report that must not replace a row look for that row, so they run first.
       const statements = input.keepExisting ? [...facts, row] : [...superseded, row, ...facts];
       await writeEvidence(db, statements, rule);
+      return announce;
     };
     if (input.traceId == null || secrets.length === 0) return queue.writeRecord(write, true);
     const accepted = queue.writeRecord(Object.assign(write, { isolated: true as const }), true);

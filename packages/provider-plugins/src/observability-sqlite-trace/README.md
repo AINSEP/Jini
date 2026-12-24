@@ -244,6 +244,10 @@ matching in-memory rule blank the evidence text they save, including after a res
 sharing the file need this write policy. Regular maintenance clears withheld text in small batches. It retains the protection while linked rows
 remain and until the longest known retention age has passed.
 
+Secrets configured on the store are masked as each record is saved, so a report that repeats them
+rewrites and withholds nothing. Nor does another report whose secrets this process has already
+removed from the trace. Configure the same secrets on every process that writes the file.
+
 Closing drains accepted reports through the ordinary write queue.
 
 ### Clearing the trace

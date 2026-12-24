@@ -29,9 +29,9 @@ function inFile(work: (path: string) => Promise<void>) {
   };
 }
 
-function writer(path: string) {
+function writer(path: string, exactSecrets: readonly string[] = []) {
   const connection = openTestTraceDatabase(path);
-  const store = createSqliteTraceStore({ open: () => connection.db, path, tags });
+  const store = createSqliteTraceStore({ open: () => connection.db, path, tags, exactSecrets });
   return { ...connection, store };
 }
 
@@ -244,26 +244,6 @@ it('protects crash text written by a second store on a withheld trace', inFile(a
   await second.store.close({});
 }));
 
-it('carries forward the privacy of a legacy marker without scanning its rows at open', inFile(async path => {
-  using first = writer(path);
-  await first.store.open();
-  await seedSpans(first.db, 1);
-  await first.db.exec({
-    sql: `DROP TABLE withheld_traces;
-      CREATE TABLE trace_pending_masks (id TEXT, app TEXT, scenario TEXT, "commit" TEXT, trace_id TEXT);
-      INSERT INTO trace_pending_masks VALUES ('old', 'test', 'withholding', 'one', 'linked');`,
-  });
-  await first.store.close({});
-  using second = writer(path);
-  await second.store.open();
-  expect(await second.db.query({ sql: 'SELECT owner_token FROM withheld_traces' })).toEqual([{ owner_token: null }]);
-  expect(await second.db.query({ sql: 'SELECT name FROM spans' })).toEqual([{ name: secret }]);
-  const evidence = await createTraceObservabilityReader({ path }).readTraceSpans({ traceId: target });
-  expect(evidence.spans.length).toBeGreaterThan(0);
-  expect(JSON.stringify(evidence)).not.toContain(secret);
-  await second.store.close({});
-}));
-
 it('retains an aged marker when a second writer first creates a linked table during maintenance', inFile(async path => {
   using first = writer(path);
   using second = writer(path);
@@ -311,4 +291,54 @@ it('keeps protection when a second writer creates a linked table after the clear
   expect(await first.db.query({ sql: 'SELECT trace_id FROM withheld_traces' })).toEqual([{ trace_id: target }]);
   await first.store.close({});
   await second.store.close({});
+}));
+
+it('leaves a large trace readable when a report only repeats a secret of the store', inFile(async path => {
+  using trace = writer(path, [secret]);
+  await trace.store.open();
+  await seedSpans(trace.db, 300, 'ordinary');
+  report(trace.store);
+  await trace.store.flush({});
+  expect(await trace.db.query({ sql: 'SELECT 1 FROM withheld_traces' })).toEqual([]);
+  expect(JSON.stringify(await trace.db.query({ sql: 'SELECT message FROM errors' }))).not.toContain(secret);
+  const view = await createTraceObservabilityReader({ path }).readTraceSpans({ traceId: target });
+  expect(view.spans[0]).toMatchObject({ name: 'ordinary' });
+  await trace.store.close({});
+}));
+
+it('leaves a trace that outgrew the limit readable when its secret was removed before', inFile(async path => {
+  using trace = writer(path);
+  report(trace.store);
+  await trace.store.flush({});
+  for (let i = 0; i < 300; i++) span(trace.store, 'span-' + i, target, 'step ' + secret);
+  report(trace.store, target, 'again');
+  await trace.store.flush({});
+  const names = await trace.db.query({ sql: 'SELECT DISTINCT name FROM spans' });
+  expect(JSON.stringify(names)).toContain('step ');
+  expect(JSON.stringify(names)).not.toContain(secret);
+  expect(await trace.db.query({ sql: 'SELECT owner_token IS NULL AS blank FROM withheld_traces' })).toEqual([{ blank: 0 }]);
+  await trace.store.close({});
+}));
+
+it('masks a second secret from earlier evidence after its first report rolled back', inFile(async path => {
+  using trace = writer(path);
+  const other = 'AMETHYST';
+  span(trace.store, 'early', target, 'step ' + other);
+  report(trace.store);
+  await trace.store.flush({});
+  const transact = trace.db.transaction;
+  // Fail after the work and before the commit, on the batch and on its record by record retry.
+  const failing = vi.spyOn(trace.db, 'transaction').mockImplementation(({ work }) => transact({ work: async () => {
+    await work();
+    throw new Error('disk full');
+  } }));
+  report(trace.store, target, 'lost', other);
+  await trace.store.flush({}).catch(() => undefined);
+  failing.mockRestore();
+  report(trace.store, target, 'again', other);
+  await trace.store.flush({});
+  const names = JSON.stringify(await trace.db.query({ sql: 'SELECT name FROM spans' }));
+  expect(names).toContain('step ');
+  expect(names).not.toContain(other);
+  await trace.store.close({});
 }));

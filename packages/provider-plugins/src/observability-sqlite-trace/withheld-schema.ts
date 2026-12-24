@@ -5,7 +5,6 @@ import { LINKED_TABLES } from './stored-evidence.js';
 import { tableNames } from './signal-tables.js';
 
 export const WITHHELD = 'withheld_traces';
-export const LEGACY_WITHHELD = 'trace_pending_masks';
 export const WITHHELD_AGE = 'withheld_max_age';
 /** Files may be shared by providers with different retention settings. */
 export const WITHHELD_MIN_AGE = 60 * 24 * 60 * 60 * 1_000;
@@ -23,29 +22,12 @@ export async function ensureWithheldSchema(db: SqliteTraceDatabase, maxAgeMs?: n
     await db.exec({ sql: TABLE });
     const fields = await db.query({ sql: "SELECT 1 FROM pragma_table_info('errors') WHERE name = 'run_failure'" });
     if (fields.length === 0) await db.exec({ sql: 'ALTER TABLE errors ADD COLUMN run_failure INTEGER NOT NULL DEFAULT 0' });
-    await migrateMarkers(db);
     if (maxAgeMs !== undefined && maxAgeMs > WITHHELD_MIN_AGE) await db.run({
       sql: `INSERT INTO trace_counters (name, value) VALUES ('${WITHHELD_AGE}', ?)
         ON CONFLICT(name) DO UPDATE SET value = max(value, excluded.value)`,
       params: [maxAgeMs],
     });
   } });
-}
-
-async function migrateMarkers(db: SqliteTraceDatabase): Promise<void> {
-  const found = await db.query({
-    sql: "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?", params: [LEGACY_WITHHELD],
-  });
-  if (found.length === 0) return;
-  // The marker names a trace and the work item. Report secrets are never saved in it.
-  await db.run({
-    sql: `INSERT INTO ${WITHHELD} (app, scenario, "commit", trace_id, created_at)
-      SELECT app, scenario, "commit", trace_id, ? FROM ${LEGACY_WITHHELD} WHERE 1
-      ON CONFLICT (app, scenario, "commit", trace_id) DO UPDATE SET
-      owner_token = NULL, sweep_table = 0, sweep_rowid = NULL`,
-    params: [Date.now()],
-  });
-  await db.exec({ sql: `DROP TABLE ${LEGACY_WITHHELD}` });
 }
 
 export async function ensureWithheldIndexes(db: SqliteTraceDatabase, ensure: (

@@ -11,6 +11,8 @@ const TRACE_LIMIT = 128;
 export interface EvidenceOwner {
   readonly token: string;
   readonly secrets: readonly string[];
+  /** Secrets that a committed report has already removed from this trace's saved evidence. */
+  readonly applied: Set<string>;
 }
 
 /** Its lifetime is one write transaction. A subsequent batch must ask SQLite again. */
@@ -20,7 +22,7 @@ function remembered(owners: Map<string, EvidenceOwner>, traceId: string, secrets
   const previous = owners.get(traceId);
   const combined = [...new Set([...(previous?.secrets ?? []), ...secrets])];
   owners.delete(traceId);
-  const owner = { token: previous?.token ?? randomUUID(), secrets: combined };
+  const owner = { token: previous?.token ?? randomUUID(), secrets: combined, applied: previous?.applied ?? new Set<string>() };
   owners.set(traceId, owner);
   if (owners.size > TRACE_LIMIT) owners.delete(owners.keys().next().value!);
   return owner;
@@ -48,12 +50,17 @@ export function createEvidenceMasking(tags: SqliteTraceTags) {
     return owner !== undefined && owner.token === token ? owner.secrets : null;
   }
 
-  async function withhold(db: SqliteTraceDatabase, cache: TraceOwners, traceId: string, accepted: EvidenceOwner, budget: ReturnType<typeof evidenceBudget>): Promise<void> {
+  /** Returns what to run once the transaction has committed, so a report that rolls back covers nothing. */
+  async function withhold(db: SqliteTraceDatabase, cache: TraceOwners, traceId: string, accepted: EvidenceOwner, budget: ReturnType<typeof evidenceBudget>): Promise<(() => void) | undefined> {
     const token = await storedOwner(db, cache, tags, traceId);
     const current = owners.get(traceId);
     const owner = current?.token === accepted.token ? current : accepted;
+    const { secrets, applied } = owner;
+    // Every row saved since then was masked or blanked on its way in. Measuring the trace again could
+    // only withhold a long one that is already clean.
+    if (token === owner.token && secrets.every(secret => applied.has(secret))) return undefined;
     const canMask = token === undefined || token === owner.token;
-    const next = canMask && await maskStoredTrace(db, tags, traceId, owner.secrets, budget) ? owner.token : null;
+    const next = canMask && await maskStoredTrace(db, tags, traceId, secrets, budget) ? owner.token : null;
     await db.run({
       sql: `INSERT INTO ${WITHHELD} (app, scenario, "commit", trace_id, owner_token, created_at)
         VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (app, scenario, "commit", trace_id) DO UPDATE SET
@@ -61,6 +68,7 @@ export function createEvidenceMasking(tags: SqliteTraceTags) {
       params: [...scopeValues(tags), traceId, next, Date.now()],
     });
     cache.set(traceId, next);
+    return () => { for (const secret of secrets) applied.add(secret); };
   }
 
   return { rule, withhold, remember: (id: string, secrets: readonly string[]) => remembered(owners, id, secrets) };
