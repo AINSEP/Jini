@@ -44,9 +44,12 @@ function collectEveryView({ text, depth }: { text: string; depth: number }, opti
   const spans = collectViewSpans({ text }, options);
   if (depth === 0 || options.policy === 'exact-only' || !JSON_ESCAPED_RE.test(text)) return spans;
   const { decoded, originalIndex } = unescapeJsonText({ text });
-  for (const { start, end, category } of collectEveryView({ text: decoded, depth: depth - 1 }, options)) {
-    // An empty value has nothing to hide, and a restored quote would need its backslashes back.
-    if (end > start) spans.push({ start: originalIndex(start), end: originalIndex(end), category });
+  for (const { start, end, category, suffix } of collectEveryView({ text: decoded, depth: depth - 1 }, options)) {
+    // An empty value has nothing to hide.
+    if (end <= start) continue;
+    // A restored opening quote is written as the original has it, backslashes included.
+    const opening = suffix === undefined ? undefined : text.slice(originalIndex(start - suffix.length), originalIndex(start));
+    spans.push({ start: originalIndex(start), end: originalIndex(end), category, suffix: opening });
   }
   return spans;
 }

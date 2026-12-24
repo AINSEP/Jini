@@ -2,7 +2,7 @@
  * is left out whole, never cleaned up: a prompt, an address or a key cut into shape is still what it
  * was. One rule for every exporter and adapter. A request, a route pattern and a host have their own
  * functions, so that a caller says which it expects and no other value gets the wider shape. */
-import { isLoopbackPeerAddress } from './net/loopback.js';
+import { isLoopbackPeerAddress } from './loopback-address.js';
 import { redactSecrets } from './redact.js';
 import { redactErrorText } from './redaction-error-text.js';
 import { exportSafeName, safeLabel, type ExportNameOptions } from './redaction-safe-name.js';
