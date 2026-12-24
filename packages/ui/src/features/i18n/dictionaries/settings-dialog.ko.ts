@@ -116,6 +116,8 @@ export const SETTINGS_DIALOG_KO: TranslationDict = {
   'Loading install paths…': '설치 경로를 불러오는 중…',
   'Could not load this view.': "이 보기를 불러올 수 없습니다.",
   'Try again': "다시 시도",
+  'Loading took too long.': "불러오는 데 너무 오래 걸렸습니다.",
+  'If it keeps failing, reload the page.': "계속 실패하면 페이지를 새로고침하세요.",
   'Loading…': '불러오는 중…',
   'Local CLI': '로컬 CLI',
   'MCP server installed.': 'MCP 서버가 설치되었습니다.',

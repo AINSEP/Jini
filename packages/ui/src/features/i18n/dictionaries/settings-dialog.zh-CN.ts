@@ -127,6 +127,8 @@ export const SETTINGS_DIALOG_ZH_CN: TranslationDict = {
   'Loading install paths…': '正在加载安装路径…',
   'Could not load this view.': "无法加载此视图。",
   'Try again': "重试",
+  'Loading took too long.': "加载时间过长。",
+  'If it keeps failing, reload the page.': "如果仍然失败，请重新加载页面。",
   'Loading…': '加载中…',
   'Local CLI': '本地 CLI',
   'MCP server installed.': 'MCP 服务器已安装。',

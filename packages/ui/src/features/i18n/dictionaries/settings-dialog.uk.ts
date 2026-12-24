@@ -126,6 +126,8 @@ export const SETTINGS_DIALOG_UK: TranslationDict = {
   'Loading install paths…': 'Завантаження шляхів встановлення…',
   'Could not load this view.': "Не вдалося завантажити це подання.",
   'Try again': "Спробувати ще раз",
+  'Loading took too long.': "Завантаження тривало надто довго.",
+  'If it keeps failing, reload the page.': "Якщо помилка повторюється, перезавантажте сторінку.",
   'Loading…': 'Завантаження…',
   'Local CLI': 'Локальний CLI',
   'MCP server installed.': 'Сервер MCP встановлено.',

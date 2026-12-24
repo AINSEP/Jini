@@ -126,6 +126,8 @@ export const SETTINGS_DIALOG_ID: TranslationDict = {
   'Loading install paths…': 'Memuat jalur instalasi…',
   'Could not load this view.': "Tampilan ini tidak dapat dimuat.",
   'Try again': "Coba lagi",
+  'Loading took too long.': "Pemuatan terlalu lama.",
+  'If it keeps failing, reload the page.': "Jika terus gagal, muat ulang halaman.",
   'Loading…': 'Memuat…',
   'Local CLI': 'CLI lokal',
   'MCP server installed.': 'Server MCP terinstal.',

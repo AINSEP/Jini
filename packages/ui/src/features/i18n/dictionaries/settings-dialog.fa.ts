@@ -116,6 +116,8 @@ export const SETTINGS_DIALOG_FA: TranslationDict = {
   'Loading install paths…': 'در حال بارگذاری مسیرهای نصب…',
   'Could not load this view.': "این نما بارگیری نشد.",
   'Try again': "دوباره تلاش کنید",
+  'Loading took too long.': "بارگیری بیش از حد طول کشید.",
+  'If it keeps failing, reload the page.': "اگر همچنان ناموفق بود، صفحه را دوباره بارگیری کنید.",
   'Loading…': 'در حال بارگذاری…',
   'Local CLI': 'CLI محلی',
   'MCP server installed.': 'سرور MCP نصب شد.',

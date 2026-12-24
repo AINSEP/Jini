@@ -116,6 +116,8 @@ export const SETTINGS_DIALOG_RU: TranslationDict = {
   'Loading install paths…': 'Загрузка путей установки…',
   'Could not load this view.': "Не удалось загрузить это представление.",
   'Try again': "Повторить попытку",
+  'Loading took too long.': "Загрузка заняла слишком много времени.",
+  'If it keeps failing, reload the page.': "Если ошибка повторяется, перезагрузите страницу.",
   'Loading…': 'Загрузка…',
   'Local CLI': 'Локальный CLI',
   'MCP server installed.': 'Сервер MCP установлен.',

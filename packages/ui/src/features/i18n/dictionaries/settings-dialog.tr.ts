@@ -126,6 +126,8 @@ export const SETTINGS_DIALOG_TR: TranslationDict = {
   'Loading install paths…': 'Kurulum yolları yükleniyor…',
   'Could not load this view.': "Bu görünüm yüklenemedi.",
   'Try again': "Tekrar deneyin",
+  'Loading took too long.': "Yükleme çok uzun sürdü.",
+  'If it keeps failing, reload the page.': "Sorun devam ederse sayfayı yeniden yükleyin.",
   'Loading…': 'Yükleniyor…',
   'Local CLI': 'Yerel CLI',
   'MCP server installed.': 'MCP sunucusu yüklendi.',

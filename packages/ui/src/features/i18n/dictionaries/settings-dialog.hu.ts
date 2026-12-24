@@ -116,6 +116,8 @@ export const SETTINGS_DIALOG_HU: TranslationDict = {
   'Loading install paths…': 'Telepítési útvonalak betöltése…',
   'Could not load this view.': "Nem sikerült betölteni ezt a nézetet.",
   'Try again': "Próbálja újra",
+  'Loading took too long.': "A betöltés túl sokáig tartott.",
+  'If it keeps failing, reload the page.': "Ha továbbra sem sikerül, töltse újra az oldalt.",
   'Loading…': 'Betöltés…',
   'Local CLI': 'Helyi CLI',
   'MCP server installed.': 'MCP-szerver telepítve.',

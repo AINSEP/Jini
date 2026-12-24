@@ -13,7 +13,7 @@
  * document before it is handed over (`surfaces/host-theme.ts`), and a theme change starts a fresh
  * session with the re-themed document — the same remount any changed document gets.
  */
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { useT } from '../../features/i18n/context.js';
 import { useMcpUiRenderer } from './useMcpUiRenderer.js';
 import { useHostSurfaceTokens } from './useHostSurfaceTokens.js';
@@ -51,7 +51,8 @@ export function McpUiHost({
 }) {
   const { title, className } = props;
   const t = useTHook();
-  const { state: renderer, retry } = useMcpUiRendererHook();
+  const { state: renderer, retry } = useMcpUiRendererHook(undefined, { timeoutMs: props.initializedTimeoutMs });
+  useRendererFailureReport(renderer, props.onEvent);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const hostTokens = hooks.useHostSurfaceTokens(wrapperRef);
   const { html, sessionKey } = resolveThemedViewSession({ html: props.html, sessionKey: props.sessionKey, hostTokens });
@@ -79,6 +80,25 @@ export function McpUiHost({
   );
 }
 
+function failureReason(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** Tells the host once per failed load, through the same callback the View session reports on. */
+function useRendererFailureReport(renderer: ReturnType<typeof useMcpUiRenderer>['state'], onEvent: McpUiHostOptions['onEvent']) {
+  const onEventRef = useRef(onEvent);
+  useEffect(() => {
+    onEventRef.current = onEvent;
+  });
+  useEffect(() => {
+    if (renderer.status !== 'failed') return;
+    onEventRef.current?.({
+      direction: renderer.timedOut ? 'timeout' : 'rejected',
+      note: `The view renderer failed to load: ${failureReason(renderer.error)}`,
+    });
+  }, [renderer]);
+}
+
 function McpUiRendererContent({ renderer, retry, t, host, sessionKey, showFrame }: {
   renderer: ReturnType<typeof useMcpUiRenderer>['state'];
   retry: () => void;
@@ -90,6 +110,8 @@ function McpUiRendererContent({ renderer, retry, t, host, sessionKey, showFrame 
   if (renderer.status === 'loading') return <p role="status">{t('Loading…')}</p>;
   if (renderer.status === 'failed') return <div role="alert">
     <p>{t('Could not load this view.')}</p>
+    <p>{renderer.timedOut ? t('Loading took too long.') : failureReason(renderer.error)}</p>
+    {renderer.repeated ? <p>{t('If it keeps failing, reload the page.')}</p> : null}
     <button type="button" onClick={retry}>{t('Try again')}</button>
   </div>;
   if (!showFrame) return null;

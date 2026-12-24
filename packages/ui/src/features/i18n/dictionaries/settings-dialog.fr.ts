@@ -126,6 +126,8 @@ export const SETTINGS_DIALOG_FR: TranslationDict = {
   'Loading install paths…': 'Chargement des chemins d\'installation…',
   'Could not load this view.': "Impossible de charger cette vue.",
   'Try again': "Réessayer",
+  'Loading took too long.': "Le chargement a pris trop de temps.",
+  'If it keeps failing, reload the page.': "Si l’échec persiste, rechargez la page.",
   'Loading…': 'Chargement…',
   'Local CLI': 'CLI locale',
   'MCP server installed.': 'Serveur MCP installé.',

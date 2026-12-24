@@ -116,6 +116,8 @@ export const SETTINGS_DIALOG_HI: TranslationDict = {
   'Loading install paths…': 'इंस्टॉल पाथ लोड हो रहे हैं…',
   'Could not load this view.': "यह दृश्य लोड नहीं हो सका।",
   'Try again': "फिर से कोशिश करें",
+  'Loading took too long.': "लोड होने में बहुत समय लगा।",
+  'If it keeps failing, reload the page.': "अगर यह बार-बार विफल हो, तो पेज को फिर से लोड करें।",
   'Loading…': 'लोड हो रहा है…',
   'Local CLI': 'लोकल CLI',
   'MCP server installed.': 'MCP सर्वर इंस्टॉल किया गया।',

@@ -116,6 +116,8 @@ export const SETTINGS_DIALOG_AR: TranslationDict = {
   'Loading install paths…': 'جارٍ تحميل مسارات التثبيت…',
   'Could not load this view.': "تعذّر تحميل هذا العرض.",
   'Try again': "حاول مرة أخرى",
+  'Loading took too long.': "استغرق التحميل وقتًا طويلًا.",
+  'If it keeps failing, reload the page.': "إذا استمر الفشل، فأعد تحميل الصفحة.",
   'Loading…': 'جارٍ التحميل…',
   'Local CLI': 'واجهة سطر أوامر محلية',
   'MCP server installed.': 'تم تثبيت خادم MCP.',

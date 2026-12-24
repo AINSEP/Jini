@@ -130,6 +130,8 @@ export const SETTINGS_DIALOG_ZH_TW: TranslationDict = {
   'Loading install paths…': '正在載入安裝路徑…',
   'Could not load this view.': "無法載入此檢視。",
   'Try again': "重試",
+  'Loading took too long.': "載入時間過長。",
+  'If it keeps failing, reload the page.': "如果仍然失敗，請重新載入頁面。",
   'Loading…': '載入中…',
   'Local CLI': '本機 CLI',
   'MCP server installed.': 'MCP 伺服器已安裝。',
