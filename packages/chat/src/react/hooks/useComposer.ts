@@ -46,7 +46,7 @@ import {
   writeCachedDraft,
 } from './composer-draft-cache.js';
 import { preserveOpeningComposer, type OpeningComposerDraft } from './opening-composer-draft.js';
-import { openingAttachmentRestore, rememberOpeningText, restoreSwitchFolders, useAdoptOpeningDraft, useOpeningAttachments } from './opening-composer-draft.hooks.js';
+import { openingAttachmentRestore, rememberOpeningText, restoreSwitchFolders, useAdoptOpeningDraft, useConsumeOpeningDraft, useOpeningAttachments } from './opening-composer-draft.hooks.js';
 import { cacheAttachmentPreviewSource } from './attachment-preview-cache.js';
 import type { AgentSelection, ComposerSlots, MentionResult, ProjectContextValue } from '../slots.js';
 
@@ -673,6 +673,8 @@ export function useComposer(options: UseComposerOptions = {}): UseComposerResult
   useComposerConversationSwitch({ conversationId, draft, originRef, typedRef, folders, deferredWrite, setDraftState, setFolders, setAttachments, setMention, editedDraft, openingDraft, keepDraftOnInitialRestore: options.keepDraftOnInitialRestore });
   useRestoreComposerAttachments({ conversationId, setAttachments, validateAttachmentsRef, attachmentsHydratedForRef, openingDraft, openingUploadCount, attachmentsRef, onSavedOpeningBatch });
   usePersistComposerAttachments({ conversationId, attachments, validateAttachmentsRef, attachmentsHydratedForRef });
+  useConsumeOpeningDraft({ conversationId, openingDraft, attachmentsReady: attachmentsHydratedForRef,
+    attachmentCount: attachments.length, pendingCount: openingUploadCount });
   const { addAttachment, addAttachments, removeAttachment, clearAttachments } = useComposerAttachmentActions({
     project: options.project, composerSlots, setAttachments, pendingUploadsRef,
   });

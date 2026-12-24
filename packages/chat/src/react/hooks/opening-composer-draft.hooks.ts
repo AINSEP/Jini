@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject, type SetStateAction } from 'react';
 import type { ChatAttachment } from '../../core/messages.js';
 import { readCachedAttachmentBatchId, readCachedFolders, writeCachedAttachmentBatchId, writeCachedDraft, writeCachedFolders } from './composer-draft-cache.js';
 import type { OpeningComposerDraft } from './opening-composer-draft.js';
@@ -21,6 +21,23 @@ export function useAdoptOpeningDraft({ conversationId, openingDraft }: {
     if (text) writeCachedDraft({ conversationId, draft: text.draft }, { origin: text.origin, typed: text.typed });
     if (openingDraft.folders) writeCachedFolders({ conversationId, folders: openingDraft.folders });
   }, [conversationId, openingDraft]);
+}
+
+
+/** Drop the snapshot after the conversation switch and attachment effects have taken ownership. */
+export function useConsumeOpeningDraft({ conversationId, openingDraft, attachmentsReady, attachmentCount, pendingCount }: {
+  conversationId: UseComposerOptions['conversationId']; openingDraft: OpeningComposerDraft | undefined;
+  attachmentsReady: RefObject<string | null | undefined>; attachmentCount: number; pendingCount: number;
+}): void {
+  useEffect(() => {
+    if (!conversationId || openingDraft?.boundConversationId !== conversationId) return;
+    delete openingDraft.text;
+    delete openingDraft.folders;
+    // A pending first upload still owns its batch. It may finish after the transcript loads.
+    if (attachmentsReady.current !== conversationId || (pendingCount > 0 && attachmentCount === 0)) return;
+    delete openingDraft.attachments;
+    delete openingDraft.batchId;
+  }, [conversationId, openingDraft, attachmentsReady, attachmentCount, pendingCount]);
 }
 
 export function useOpeningAttachments({ conversationId, openingDraft }: {

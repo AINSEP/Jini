@@ -1,4 +1,5 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import { createRef } from 'react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import type { ChatMessage } from '../../../../../core/messages.js';
@@ -7,6 +8,7 @@ import { conv, createFakePort, deferred, makeClient, memoryStore, userTurn } fro
 import { clearCachedDraft, readCachedAttachmentBatchId, readCachedDraft, readCachedFolders, writeCachedDraft, writeCachedFolders } from '../../../../hooks/composer-draft-cache.js';
 import { createFakeChatTransport } from '../../../../hooks/testing/fake-transport.js';
 import { ChatPane } from '../../components/ChatPane.js';
+import type { ChatPaneComposerHandle } from '../../types.js';
 
 // jsdom cannot create trusted input events. Use the same typing branch as the browser.
 vi.mock('../../../../util/person-event.js', () => ({ isPersonEvent: () => true }));
@@ -159,6 +161,74 @@ it('keeps the upload batch when a file finishes after in-place restoration', asy
     expect(await screen.findByText('late.txt')).toBeVisible();
     expect(readCachedAttachmentBatchId({ conversationId: id })).toBe(uploadAttachments.mock.calls[0]?.[1]?.batchId);
     expect(readCachedAttachmentBatchId({ conversationId: id })).toEqual(expect.any(String));
+  } finally {
+    view.unmount();
+  }
+});
+
+
+function openingPane(id: string) {
+  const { port } = createFakePort({ conversations: [conv(id)] });
+  const pending = deferred<ChatMessage[]>();
+  port.loadMessages.mockReturnValue(pending.promise);
+  const { client } = makeClient();
+  const lastConversation = memoryStore(id);
+  const transport = createFakeChatTransport();
+  const composerHandle = createRef<ChatPaneComposerHandle>();
+  const uploadAttachments = vi.fn(async (files: File[]) =>
+    files.map(file => ({ path: file.name, name: file.name, kind: 'file' as const })));
+  const Pane = ({ revision = 0 }: { revision?: number }) => {
+    const chats = client.useAssistantChats({ port }, { lastConversation, keepPaneOnRestore: true });
+    return <section aria-label={id}>
+      <ChatPane key={revision} conversationId={chats.activeId} initialMessages={chats.initialMessages}
+        agents={[{ id: 'local', name: 'Local', available: true }]} transport={transport}
+        composerHandle={composerHandle} openingDraft={chats.openingDraft}
+        {...(chats.hydrateInitialMessages ? { hydrateInitialMessages: true } : {})}
+        uploadAttachments={uploadAttachments} validateAttachments={async files => files} />
+    </section>;
+  };
+  return { Pane, pending, port, composerHandle, uploadAttachments };
+}
+
+it('restores the conversation-owned composer when only one of two panes remounts', async () => {
+  const first = openingPane('First pane');
+  const second = openingPane('Second pane');
+  const view = renderWithChatSurfaces(<><first.Pane /><second.Pane /></>);
+  const user = userEvent.setup();
+  const one = within(screen.getByRole('region', { name: 'First pane' }));
+  const two = within(screen.getByRole('region', { name: 'Second pane' }));
+  const upload = (pane: typeof one, name: string) =>
+    user.upload(pane.getByLabelText('Attach files', { selector: 'input' }), new File(['content'], name));
+  try {
+    await waitFor(() => expect(first.port.loadMessages).toHaveBeenCalledOnce());
+    await waitFor(() => expect(second.port.loadMessages).toHaveBeenCalledOnce());
+    await user.type(one.getByRole('textbox'), 'Early draft');
+    await user.type(two.getByRole('textbox'), 'Other draft');
+    act(() => first.composerHandle.current!.addFolders({ folders: ['early-folder'] }));
+    await upload(one, 'early.txt');
+
+    await act(async () => {
+      first.pending.resolve([userTurn('first', 'First transcript')]);
+      second.pending.resolve([userTurn('second', 'Second transcript')]);
+    });
+    expect(await one.findByText('First transcript')).toBeVisible();
+    await user.clear(one.getByRole('textbox'));
+    await user.type(one.getByRole('textbox'), 'Later draft');
+    await user.click(one.getByRole('button', { name: 'Remove folder: early-folder' }));
+    act(() => first.composerHandle.current!.addFolders({ folders: ['later-folder'] }));
+    await user.click(one.getByRole('button', { name: 'Remove early.txt' }));
+    await upload(one, 'later.txt');
+    const batchId = readCachedAttachmentBatchId({ conversationId: 'First pane' });
+
+    view.rerender(<><first.Pane revision={1} /><second.Pane /></>);
+    expect(one.getByRole('textbox')).toHaveValue('Later draft');
+    expect(one.getByRole('button', { name: 'Remove folder: later-folder' })).toBeVisible();
+    expect(one.queryByRole('button', { name: 'Remove folder: early-folder' })).toBeNull();
+    expect(await one.findByText('later.txt')).toBeVisible();
+    expect(one.queryByText('early.txt')).toBeNull();
+    expect(two.getByRole('textbox')).toHaveValue('Other draft');
+    await upload(one, 'next.txt');
+    expect(first.uploadAttachments).toHaveBeenLastCalledWith(expect.any(Array), expect.objectContaining({ batchId }));
   } finally {
     view.unmount();
   }
