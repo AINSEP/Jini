@@ -81,8 +81,10 @@ certificate). The requested `customDomain` is used when it is live, otherwise th
 alphabetical. Otherwise the site keeps `<project>.pages.dev` or `<project>.<account>.workers.dev`. A domain
 attached by this very publish is not live yet, so the next publish picks it up: tell the person to publish
 again once the domain is active. A lookup that Cloudflare cannot answer is retried once, never fails a
-publish, and falls back the same way. When a custom domain was passed over, the publish result carries the
-reason in `providerMetadata.publicAddressNotes`; relay it in plain words.
+publish, and falls back the same way. When a requested or attached custom domain was passed over (including
+when another live domain is used instead), the publish result carries the reason in
+`providerMetadata.publicAddressNotes`; relay it in plain words. If a note says the certificate could not be
+checked, the Cloudflare token needs **Zone → SSL and Certificates → Read**: tell the person to add it, then publish again.
 
 Hosting accepted plus unfinished requested domains is `ok:"partial"` (tools: `published:true`,
 `reachable:false`). Report every hostname's state and next step. Never say the requested site is live

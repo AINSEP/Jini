@@ -20,7 +20,8 @@ const PLATFORM_HOST = /\.(?:pages|workers)\.dev$/;
  * name, then alphabetical, never the API's order. A domain that is not live yet (including the one this
  * publish attaches) is passed over, so a name that does not work is never published; the next publish
  * picks it up once it is. A lookup that cannot be answered never fails a publish that works without it.
- * @returns {Promise<{ url: string, notes: string[] }>} `notes` explain, in plain words, any passed-over domain.
+ * @returns {Promise<{ url: string, notes: string[] }>} `notes` explain, in plain words, why a requested
+ *   or attached domain was passed over.
  * @complexity One GET for a Pages project's domains, or one for the account's Worker domains plus one
  *   certificate read per zone of the (at most {@link ADDRESS_CHECK_LIMIT}) names checked; all repeated
  *   once after {@link ADDRESS_RETRY_WAIT_MS} when Cloudflare gives no answer. O(domains).
@@ -28,10 +29,9 @@ const PLATFORM_HOST = /\.(?:pages|workers)\.dev$/;
 export async function resolvePublicAddress({ api, kit, targetId, resourceName, customDomain, fallbackUrl }, _options = {}) {
   const requested = requestedHostname({ customDomain, kit });
   const found = await lookUpLiveHostname({ api, kit, targetId, resourceName, requested });
-  if (found.hostname) return { url: `https://${found.hostname}`, notes: [] };
-  // Only now is the platform address needed, so a missing workers.dev subdomain cannot block a live custom domain.
-  const url = await fallbackUrl();
-  return { url, notes: fallbackNotes({ fallback: new URL(url).hostname, found, requested }) };
+  // Only without a live name is the platform address needed, so a missing workers.dev subdomain cannot block a live custom domain.
+  const url = found.hostname ? `https://${found.hostname}` : await fallbackUrl();
+  return { url, notes: addressNotes({ used: new URL(url).hostname, found, requested }) };
 }
 
 /** The requested name as elsewhere (`normalizeDomain`). An invalid one is ignored here: `publish()` refuses it itself. */
@@ -41,17 +41,22 @@ function requestedHostname({ customDomain, kit }, _options = {}) {
   catch { return undefined; }
 }
 
-/** Three answers: a live name, "none is live" (`notLive` lists the names checked), or no answer (`unknown`).
- * A refusal (403, 404, any other 4xx) is an answer of "cannot confirm": it is not retried. */
+/** Three answers: a live name, "none is live" (`notLive`: names checked and not live; `denied`: names whose
+ * certificate Cloudflare refused to show), or no answer (`unknown`). A refusal of the whole lookup (403, 404,
+ * any other 4xx) is an answer of "cannot confirm": it is not retried. */
 async function lookUpLiveHostname({ api, kit, targetId, resourceName, requested }, _options = {}) {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try { return await readLiveHostname({ api, targetId, resourceName, requested }); }
     catch (error) {
-      if (!gotNoAnswer({ error })) return { notLive: [] };
+      if (!gotNoAnswer({ error })) return nothingLive();
       if (attempt === 0) await kit.sleep(ADDRESS_RETRY_WAIT_MS);
     }
   }
-  return { notLive: [], unknown: true };
+  return nothingLive({ unknown: true });
+}
+
+function nothingLive({ unknown = false } = {}, _options = {}) {
+  return { notLive: [], denied: [], unknown };
 }
 
 /** A throttle, an outage, a timeout, a dropped connection or an unreadable body says nothing about the
@@ -63,12 +68,24 @@ function gotNoAnswer({ error }, _options = {}) {
 
 async function readLiveHostname({ api, targetId, resourceName, requested }, _options = {}) {
   const attached = targetId === 'cloudflare-workers' ? await workerCandidates({ api, resourceName }) : await pagesCandidates({ api, resourceName });
-  const notLive = [];
+  const found = nothingLive();
   for (const { hostname, isLive } of preferred({ candidates: attached, requested, kit: api.kit }).slice(0, ADDRESS_CHECK_LIMIT)) {
-    if (await isLive()) return { hostname, notLive: [] };
-    notLive.push(hostname);
+    const state = await checkHostname({ isLive });
+    if (state === 'live') return { ...found, hostname };
+    found[state].push(hostname);
   }
-  return { notLive };
+  return found;
+}
+
+/** `live`, `notLive`, or `denied` when Cloudflare refuses the proof (a 401 or 403 means the token lacks a
+ * permission; another refusal is just "not confirmed"). That one name is passed over and the next is still
+ * checked. A no-answer error is rethrown: it says nothing about any name, so the whole lookup is retried. */
+async function checkHostname({ isLive }, _options = {}) {
+  try { return (await isLive()) ? 'live' : 'notLive'; }
+  catch (error) {
+    if (gotNoAnswer({ error })) throw error;
+    return error.status === 401 || error.status === 403 ? 'denied' : 'notLive';
+  }
 }
 
 /** The custom domains of this Pages project; each list row carries the status the publish poll reads. */
@@ -116,13 +133,30 @@ function customHostname({ hostname, kit }, _options = {}) {
   } catch { return undefined; }
 }
 
-/** Why a site with a custom domain is naming its platform address, so a person is not left to find out
- * from search results. Nothing to explain (no custom domain in play, or the lookup was refused on a
- * site that asked for none) gives no note.
+/** Why a custom domain was passed over, so a person is not left to find out from search results. With a
+ * live name in use, only the requested domain (if it is not the one used) is explained; without one, every
+ * name checked is. Nothing to explain (no custom domain in play, or the lookup was refused on a site that
+ * asked for none) gives no note.
  * @complexity O(names); pure. */
-function fallbackNotes({ fallback, found, requested }, _options = {}) {
-  if (found.unknown) return [`Couldn't confirm ${requested ?? "this site's custom domains"} with Cloudflare, so this publish uses ${fallback} in search links. Publish again to retry.`];
-  const names = [...new Set([...found.notLive, ...(requested ? [requested] : [])])];
+function addressNotes({ used, found, requested }, _options = {}) {
+  if (found.unknown) return [`Couldn't confirm ${requested ?? "this site's custom domains"} with Cloudflare, so this publish uses ${used} in search links. Publish again to retry.`];
+  const named = namedHostnames({ found, requested });
+  const denied = named.filter(name => found.denied.includes(name));
+  return [...deniedNote({ names: denied, used }), ...pendingNote({ names: named.filter(name => !denied.includes(name)), used })];
+}
+
+function namedHostnames({ found, requested }, _options = {}) {
+  if (found.hostname) return requested && requested !== found.hostname ? [requested] : [];
+  return [...new Set([...found.notLive, ...found.denied, ...(requested ? [requested] : [])])];
+}
+
+/** The one cause a person can fix: a token that may not read the certificate. */
+function deniedNote({ names, used }, _options = {}) {
   if (names.length === 0) return [];
-  return [`${names.join(', ')} ${names.length === 1 ? 'is' : 'are'} not confirmed as live at Cloudflare yet, so this publish uses ${fallback} in search links instead. Publish again once the domain is active.`];
+  return [`Couldn't check the certificate for ${names.join(', ')}, so this publish uses ${used} in search links. Give the Cloudflare token Zone \u2192 SSL and Certificates \u2192 Read, then publish again.`];
+}
+
+function pendingNote({ names, used }, _options = {}) {
+  if (names.length === 0) return [];
+  return [`${names.join(', ')} ${names.length === 1 ? 'is' : 'are'} not confirmed as live at Cloudflare yet, so this publish uses ${used} in search links instead. Publish again once the domain is active.`];
 }

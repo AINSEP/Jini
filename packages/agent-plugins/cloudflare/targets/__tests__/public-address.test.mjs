@@ -125,11 +125,24 @@ for (const targetId of TARGETS) {
     assert.doesNotMatch(result.statusMessage, /example\.com/);
   });
 
-  test(`${targetId}: a live domain is used when the requested one is not live yet, and says nothing`, async () => {
+  test(`${targetId}: a live domain is used when the requested one is not live yet, and the note names both`, async () => {
     const hosts = [{ host: 'example.com', live: false }, { host: 'old.example.org' }];
     const { url, notes } = await lookup({ targetId, customDomain: 'example.com', respond: readOnly(attached({ targetId, hosts })) });
     assert.equal(url, 'https://old.example.org');
+    assert.deepEqual(notes, ['example.com is not confirmed as live at Cloudflare yet, so this publish uses old.example.org in search links instead. Publish again once the domain is active.']);
+  });
+
+  test(`${targetId}: a pending domain nobody asked for, beside a live one, stays quiet`, async () => {
+    const hosts = [{ host: 'new.example.com', live: false }, { host: 'old.example.org' }];
+    const { url, notes } = await lookup({ targetId, respond: readOnly(attached({ targetId, hosts })) });
+    assert.equal(url, 'https://old.example.org');
     assert.deepEqual(notes, []);
+  });
+
+  test(`${targetId}: a requested domain that is not attached at all, beside a live one, is named too`, async () => {
+    const { url, notes } = await lookup({ targetId, customDomain: 'example.com', respond: readOnly(attached({ targetId, hosts: hostsOf('old.example.org') })) });
+    assert.equal(url, 'https://old.example.org');
+    assert.match(notes[0], /^example\.com is not confirmed as live at Cloudflare yet, so this publish uses old\.example\.org in search links instead/);
   });
 
   test(`${targetId}: a requested domain that is not attached yet (the first publish) falls back, with a note`, async () => {
@@ -259,13 +272,71 @@ test('Workers: a binding without a zone cannot show a certificate, so it is not 
   assert.ok(!f.calls.some(call => certificatePacks.test(new URL(call.url).pathname)), 'no zone, no certificate read');
 });
 
-test('Workers: a refused certificate read (a token without SSL read) falls back quietly, with no retry', async () => {
-  const rows = [['/workers/domains', null, () => json([binding('example.com')])], [certificatePacks, null, () => json({}, 403)], subdomain];
-  const { url, f, notes } = await lookup({ targetId: WORKERS, respond: readOnly(rows) });
+const SSL_PERMISSION = 'Give the Cloudflare token Zone \u2192 SSL and Certificates \u2192 Read, then publish again.';
+/** A Worker whose certificate reads answer `refused` for the zones named there and succeed for the rest. */
+function workerWithRefusedCertificates({ bindings, refused, status = 403 }) {
+  return readOnly([
+    ['/workers/domains', null, () => json(bindings)],
+    [certificatePacks, null, ({ url }) => {
+      const zone = url.pathname.match(certificatePacks)[1];
+      if (refused.includes(zone)) return json({}, status);
+      return json(bindings.filter(item => item.zone_id === zone).map(item => certificate(item.hostname)));
+    }],
+    subdomain,
+  ]);
+}
+
+test('Workers: a refused certificate read passes that name over and the next name, in another zone, is still checked', async () => {
+  const bindings = [binding('a.example.com', { zone_id: 'zone-b' }), binding('c.example.org', { zone_id: 'zone-c' })];
+  const respond = workerWithRefusedCertificates({ bindings, refused: ['zone-b'] });
+  const quiet = await lookup({ targetId: WORKERS, respond });
+  assert.equal(quiet.url, 'https://c.example.org');
+  assert.deepEqual(quiet.notes, [], 'a name nobody asked for, beside a live one, stays quiet');
+  assert.equal(quiet.f.kit.now(), 0, 'a refusal is not retried');
+  assert.equal(quiet.f.calls.length, 3, 'domains, the refused zone, the live zone');
+  const asked = await lookup({ targetId: WORKERS, respond, customDomain: 'a.example.com' });
+  assert.equal(asked.url, 'https://c.example.org');
+  assert.deepEqual(asked.notes, [`Couldn't check the certificate for a.example.com, so this publish uses c.example.org in search links. ${SSL_PERMISSION}`]);
+});
+
+for (const status of [401, 403]) {
+  test(`Workers: a ${status} on the certificate read with nothing else live falls back and names the permission, with no retry`, async () => {
+    const bindings = [binding('a.example.com', { zone_id: 'zone-b' }), binding('b.example.com', { zone_id: 'zone-b' })];
+    const { url, notes, f } = await lookup({ targetId: WORKERS, respond: workerWithRefusedCertificates({ bindings, refused: ['zone-b'], status }) });
+    assert.equal(url, FALLBACK[WORKERS]);
+    assert.deepEqual(notes, [`Couldn't check the certificate for a.example.com, b.example.com, so this publish uses ${new URL(FALLBACK[WORKERS]).hostname} in search links. ${SSL_PERMISSION}`]);
+    assert.equal(f.kit.now(), 0);
+    assert.equal(f.calls.length, 3, 'domains, one refused read for the shared zone, workers.dev');
+  });
+}
+
+test('Workers: a refused certificate read other than 401 or 403 is the ordinary "not confirmed" note, with no permission advice', async () => {
+  const bindings = [binding('example.com')];
+  const { url, notes, f } = await lookup({ targetId: WORKERS, respond: workerWithRefusedCertificates({ bindings, refused: ['zone-a'], status: 400 }) });
   assert.equal(url, FALLBACK[WORKERS]);
+  assert.equal(notes.length, 1);
+  assert.match(notes[0], /^example\.com is not confirmed as live at Cloudflare yet/);
+  assert.doesNotMatch(notes[0], /SSL and Certificates/);
   assert.equal(f.kit.now(), 0);
-  assert.equal(f.calls.length, 3, 'domains, one refused certificate read, workers.dev');
-  assert.deepEqual(notes, []);
+});
+
+test('Workers: a certificate read that gets no answer (503) is retried once and, still failing, falls back with the could-not-confirm note', async () => {
+  const rows = [['/workers/domains', null, () => json([binding('example.com')])], [certificatePacks, null, () => json({}, 503)], subdomain];
+  const { url, notes, f } = await lookup({ targetId: WORKERS, respond: readOnly(rows) });
+  assert.equal(url, FALLBACK[WORKERS]);
+  assert.match(notes[0], /^Couldn't confirm this site's custom domains with Cloudflare/);
+  assert.equal(f.kit.now(), 1000);
+  assert.equal(f.calls.length, 5, 'domains and certificate twice, then workers.dev');
+});
+
+test('Workers: a refusal on one zone does not hide a no-answer on the next: the whole lookup is retried', async () => {
+  const bindings = [binding('a.example.com', { zone_id: 'zone-b' }), binding('c.example.org', { zone_id: 'zone-c' })];
+  let reads = 0;
+  const answer = workerWithRefusedCertificates({ bindings, refused: ['zone-b'] });
+  const respond = request => (certificatePacks.test(request.url.pathname) && request.url.pathname.includes('zone-c') && (reads += 1) === 1 ? json({}, 503) : answer(request));
+  const { url, f } = await lookup({ targetId: WORKERS, respond });
+  assert.equal(url, 'https://c.example.org');
+  assert.equal(f.kit.now(), 1000);
 });
 
 test('Workers: a live custom domain does not need the account workers.dev subdomain; without one the old refusal stays', async () => {

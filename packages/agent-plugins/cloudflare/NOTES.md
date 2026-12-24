@@ -24,7 +24,11 @@ behaviours generically; the vendor detail lives here.
   name first, then shortest, then alphabetical (never API order); wildcard and platform names are skipped.
   Three answers: live, not live (falls back, with a note), or no answer. No answer (429, 5xx, timeout,
   network error, unreadable body, incomplete list) is retried once after 1 s; a 403, 404 or other refusal is
-  an answer of "cannot confirm" and is not retried. `lib/api.mjs` and the host `fetch` never retry, so these
+  an answer of "cannot confirm" and is not retried. A refusal of one zone's certificate read passes only that
+  name over and the next name is still checked; a 401 or 403 there adds a note asking for Zone → SSL and
+  Certificates → Read, another refusal the ordinary "not confirmed" note. A requested domain that is not the
+  one used is named even when another live domain is used; an unrequested pending or refused one beside a
+  live one stays quiet. `lib/api.mjs` and the host `fetch` never retry, so these
   do not stack. A fallback to pages.dev or workers.dev never fails a publish that works without the lookup;
   the workers.dev subdomain is read only on fallback, so its refusal still applies there and nowhere else.
   The reason a domain was passed over rides on the publish result as `providerMetadata.publicAddressNotes`
