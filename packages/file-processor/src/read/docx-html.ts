@@ -5,6 +5,8 @@ import { requireWithin } from '../base/limits.js';
 const tags: readonly string[] = ['p', 'div', 'span', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'strong', 'b', 'em', 'i', 's',
   'strike', 'del', 'u', 'code', 'pre', 'blockquote', 'sub', 'sup', 'mark', 'ul', 'ol', 'li', 'br', 'hr', 'a', 'img',
   'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td'];
+// Plain HTML wrappers can hold what a person wrote, such as columns or a table of contents. Each becomes a `div`.
+const wrapperTags: readonly string[] = ['section', 'nav', 'article', 'aside', 'main', 'header', 'footer', 'figure', 'figcaption'];
 const blockTags: readonly string[] = ['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'pre', 'blockquote', 'li', 'hr', 'img', 'tr'];
 const rasterTypes: Readonly<Record<string, string>> = { png: 'image/png', jpg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
 // Editors rewrite hex colors as rgb() once a document is reloaded. Both converters read these forms.
@@ -125,13 +127,22 @@ function countElement(node: Ast.Element, state: Context): void {
   }
 }
 
+function wrapperAsDiv(node: Ast.Element): void {
+  if (!wrapperTags.includes(node.tagName)) return;
+  node.tagName = node.nodeName = 'div';
+  // Only formatting survives, so a wrapper can never turn into page setup.
+  node.attrs = node.attrs.filter(attr => attr.name === 'style');
+}
+
 function keepNode({ node, depth, state }: { node: Ast.ChildNode; depth: number; state: Context }): boolean {
   state.nodes++;
   requireWithin({ count: state.nodes, max: state.maxNodes, message: 'The Word HTML contains too many nodes.' });
   requireWithin({ count: depth, max: 64, message: 'The Word HTML is nested too deeply.' });
   if (!defaultTreeAdapter.isElementNode(node)) return defaultTreeAdapter.isTextNode(node);
   // Drop whole foreign and active subtrees, including SVG, MathML and templates.
-  if (node.namespaceURI !== html.NS.HTML || !tags.includes(node.tagName)) return false;
+  if (node.namespaceURI !== html.NS.HTML) return false;
+  wrapperAsDiv(node);
+  if (!tags.includes(node.tagName)) return false;
   cleanAttributes(node, state);
   // An image whose source was rejected cannot appear as a broken placeholder with attacker-controlled attributes.
   if (node.tagName === 'img' && !node.attrs.some(attr => attr.name === 'src')) return false;

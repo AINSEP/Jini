@@ -47,6 +47,23 @@ it('lays out selectable rich PDF text on landscape pages with repeating regions'
   });
 });
 
+it('keeps the text inside columns and a table of contents, and drops a script inside them', async () => {
+  const html = [
+    '<nav data-document-contents="true" aria-label="Table of contents"><p>Contents entry</p></nav>',
+    '<section data-columns="2"><p>Left column</p><p>Right column</p><script>hidden()</script></section>',
+  ].join('');
+  const word = await docxExporter.write({ document: { html }, limits: {} });
+  const document = await (await JSZip.loadAsync(word.bytes)).file('word/document.xml')!.async('string');
+  const pdf = await pdfHtmlExporter.write({ document: { html }, limits: {} });
+  const extracted = await pdfExtractor.extract({ bytes: pdf.bytes, name: 'wrapped.pdf', limits: resolveLimits({}) });
+  for (const output of [document, JSON.stringify(extracted)]) {
+    expect(output).toContain('Contents entry');
+    expect(output).toContain('Left column');
+    expect(output).toContain('Right column');
+    expect(output).not.toContain('hidden()');
+  }
+});
+
 it('accepts explicit paper and edge margins, and refuses a page with no content area', async () => {
   const { bytes } = await pdfHtmlExporter.write({
     document: { html: '<p>Body</p>', page: { size: 'a4', margins: { top: 28, left: 74, bottom: 12, right: 17 } } }, limits: {},
