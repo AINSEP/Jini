@@ -34,6 +34,7 @@ import type {
 import type { AgentDiagnostic } from '@jini-ai/protocol';
 import { omitKeys } from '@jini-ai/core/records';
 import { completedDetections, DiscoveryProbeDenied, observeDetection, runDiscoveryStage, type DiscoveryStage, type NativeDiscoveryPolicy } from './discovery-policy.js';
+import { inAgentScope, inDetectionTurn, type PreferredAgents } from './agent-turns.js';
 export { ensureAgentCapabilities } from './detection-capabilities.js';
 export type { AuthOnlyDiscoveryOptions } from './auth.js';
 export type { DiscoveryProcessEvent, DiscoveryStage, NativeDiscoveryPolicy } from './discovery-policy.js';
@@ -46,7 +47,7 @@ type FetchedRuntimeModels = {
 };
 
 /** Options every internal detection step receives: `detectAgents` always resolves state, env and deps. */
-type DetectionOptions = AgentDetectionModelOptions & { signal?: AbortSignal | undefined; state: AgentRuntimeState; env: NodeJS.ProcessEnv; deps: ModelDiscoveryDeps };
+type DetectionOptions = AgentDetectionModelOptions & { signal?: AbortSignal | undefined; state: AgentRuntimeState; env: NodeJS.ProcessEnv; deps: ModelDiscoveryDeps; preferred?: PreferredAgents };
 
 async function fetchModels(
   { def, resolvedBin, env, deps }: { def: RuntimeAgentDef; resolvedBin: string; env: NodeJS.ProcessEnv; deps: ModelDiscoveryDeps },
@@ -192,7 +193,7 @@ export type ProbedAgentModels = {
  */
 export async function probeAgentModels({ def }: { def: RuntimeAgentDef }, { configuredEnv = {}, amrProfileResolver = noopAmrProfileResolver, context, version, deps, force = false, state = defaultRuntimeState, env = process.env }: { state?: AgentRuntimeState; env?: NodeJS.ProcessEnv; configuredEnv?: Record<string, string>; amrProfileResolver?: AmrProfileResolver; context?: ModelDiscoveryContext; version?: string | null; deps?: ModelDiscoveryDeps; force?: boolean } = {}
 ): Promise<ProbedAgentModels> {
-  return probeModels({ def, configuredEnv, amrProfileResolver, state, env }, { context, version, deps, force });
+  return inAgentScope({ agentId: def.id, work: () => probeModels({ def, configuredEnv, amrProfileResolver, state, env }, { context, version, deps, force }) });
 }
 
 async function probeModels(
@@ -386,7 +387,9 @@ function stripFns(def: RuntimeAgentDef): Omit<DetectedAgent, 'models' | 'modelsS
  * Hash credentials rather than retaining them in keys. @complexity O(e) launch-env hashing. */
 function safeProbe({ def, configuredEnv }: { def: RuntimeAgentDef; configuredEnv: Record<string, string> }, options: DetectionOptions): Promise<DetectedAgent> {
   // Auth-only observations depend on caller callbacks and must never populate the full inventory cache.
-  const work = () => options.authOnly ? executeSafeProbe({ def, configuredEnv }, options) : cachedDetection({ def, configuredEnv }, options);
+  const probeOnce = () => options.authOnly ? executeSafeProbe({ def, configuredEnv }, options) : cachedDetection({ def, configuredEnv }, options);
+  // The turn is taken inside any host wrapper, so a wrapper that limits concurrency cannot stall it.
+  const work = () => inDetectionTurn({ agentId: def.id, work: probeOnce }, { preferred: options.preferred });
   // Wrap outside the cache so host decorations never enter the built-in inventory.
   return options.wrapProbeAgent ? runProbeWrapper({ def, run: work }, options.wrapProbeAgent) : work();
 }
@@ -544,7 +547,9 @@ export interface AgentDetectionModelOptions { authOnly?: AuthOnlyDiscoveryOption
 }
 
 /** Options accepted by {@link detectAgents}. */
-type DetectAgentsOptions = { authOnly?: AuthOnlyDiscoveryOptions; discoveryPolicy?: NativeDiscoveryPolicy; signal?: AbortSignal; state?: AgentRuntimeState; env?: NodeJS.ProcessEnv; configuredEnvByAgent?: Record<string, Record<string, string>>; amrProfileResolver?: AmrProfileResolver; modelContextByAgent?: Record<string, ModelDiscoveryContext>; modelDiscoveryDeps?: ModelDiscoveryDeps; force?: boolean; probeAgent?: AgentDetectionModelOptions['probeAgent']; wrapProbeAgent?: WrapProbeAgent };
+type DetectAgentsOptions = { authOnly?: AuthOnlyDiscoveryOptions; discoveryPolicy?: NativeDiscoveryPolicy; signal?: AbortSignal; state?: AgentRuntimeState; env?: NodeJS.ProcessEnv; configuredEnvByAgent?: Record<string, Record<string, string>>; amrProfileResolver?: AmrProfileResolver; modelContextByAgent?: Record<string, ModelDiscoveryContext>; modelDiscoveryDeps?: ModelDiscoveryDeps; force?: boolean; probeAgent?: AgentDetectionModelOptions['probeAgent']; wrapProbeAgent?: WrapProbeAgent;
+  /** Agents whose checks run before every other agent's, such as the one a user has chosen. */
+  preferredAgentIds?: readonly string[] };
 
 /** Select existing registry entries; an empty or unknown-only list does no work. */
 function selectedDefs(agentIds?: readonly string[]): RuntimeAgentDef[] {
@@ -565,9 +570,10 @@ function detectionJobs({ agentIds }: { agentIds?: readonly string[] }, optional:
 }
 
 function detectionOptions({ state = defaultRuntimeState, env = process.env, force = false,
-  modelDiscoveryDeps, probeAgent, wrapProbeAgent, authOnly, signal, amrProfileResolver = noopAmrProfileResolver }: DetectAgentsOptions): DetectionOptions {
+  modelDiscoveryDeps, probeAgent, wrapProbeAgent, authOnly, signal, preferredAgentIds, amrProfileResolver = noopAmrProfileResolver }: DetectAgentsOptions): DetectionOptions {
   return { deps: modelDiscoveryDeps ?? getRuntimeModelDiscoveryDeps({ state }), force, state, env, amrProfileResolver,
-    ...(authOnly ? { authOnly, signal } : {}), ...(probeAgent ? { probeAgent } : {}), ...(wrapProbeAgent ? { wrapProbeAgent } : {}) };
+    ...(authOnly ? { authOnly, signal } : {}), ...(probeAgent ? { probeAgent } : {}), ...(wrapProbeAgent ? { wrapProbeAgent } : {}),
+    ...(preferredAgentIds ? { preferred: { agentIds: preferredAgentIds, signal } } : {}) };
 }
 
 function legacyJobs(defs: RuntimeAgentDef[], { configuredEnvByAgent = {}, modelContextByAgent = {} }: DetectAgentsOptions, base: DetectionOptions) {

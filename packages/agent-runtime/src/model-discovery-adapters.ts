@@ -19,7 +19,8 @@ import { scheduleProbeProcess } from './probe-scheduler.js';
 import { probeDroidSdk } from './model-discovery-sdk.js';
 import { readModelConfiguration } from './model-discovery-config.js';
 import { parseSettingsJson } from './model-discovery-config-types.js';
-import { ModelProbeError, modelIdentityKind, withModelProbeTimeout } from './core/model-discovery-shared.js';
+import { ModelProbeError, modelIdentityKind } from './core/model-discovery-shared.js';
+import { withModelProbeTimeout } from './probe-clock.js';
 import type { AgentDiscoveryConfiguration } from './model-discovery-types.js';
 import type {
   DiscoveredModel,

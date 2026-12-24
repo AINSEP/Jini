@@ -16,8 +16,12 @@ import type {
 import type { AgentDiscoveryConfiguration, ModelDiscoveryProbes, VerifiedModelSettings } from './model-discovery-types.js';
 import { RuntimeSelectionError } from '@jini-ai/core/contracts/agents';
 import { readModelConfiguration } from './model-discovery-config.js';
-import { ModelProbeError, ProbeTimeout, validateRuntimeModelSelection, modelIdentityKind, modelReasoningOptions, normalizeReasoningSelection, normalizeDiscoveredModels, withModelProbeTimeout } from './core/model-discovery-shared.js';
-export { ModelProbeError, modelIdentityKind, normalizeDiscoveredModels, withModelProbeTimeout } from './core/model-discovery-shared.js';
+import { ModelProbeError, ProbeTimeout, validateRuntimeModelSelection, modelIdentityKind, modelReasoningOptions, normalizeReasoningSelection, normalizeDiscoveredModels } from './core/model-discovery-shared.js';
+import { inAgentScope } from './agent-turns.js';
+import { withCatalogPlace } from './catalog-place.js';
+import { withModelProbeTimeout } from './probe-clock.js';
+export { ModelProbeError, modelIdentityKind, normalizeDiscoveredModels } from './core/model-discovery-shared.js';
+export { withModelProbeTimeout };
 export type * from './model-discovery-types.js';
 export const MODEL_CATALOG_TTL_MS = 15 * 60_000;
 export const MODEL_NEGATIVE_TTL_MS = 30_000;
@@ -50,26 +54,6 @@ function selectionSource(catalog: ModelCatalogSnapshot, config: ScopedConfigurat
 /** Hash all launch-affecting state, including env credentials; none of the raw material escapes. */
 export function modelLaunchFingerprint({ context }: { context: ModelDiscoveryContext }, { configMaterial = '' }: { configMaterial?: string | undefined } = {}): string {
   return createHash('sha256').update(JSON.stringify({ ...context, env: Object.entries(context.env).sort(([a], [b]) => a.localeCompare(b)), configMaterial })).digest('hex');
-}
-const probePools = new WeakMap<ModelDiscoveryDeps, { active: number; queue: (() => void)[] }>();
-/** One cold catalog probe per host; queued callers keep cancellation responsive. */
-async function boundedProbe<T>({ deps, work }: { deps: ModelDiscoveryDeps; work: () => Promise<T> },
-  { signal, trace }: { signal?: AbortSignal | undefined; trace?: StartupTrace | undefined } = {},
-): Promise<T> {
-  const pool = probePools.get(deps) || { active: 0, queue: [] };
-  probePools.set(deps, pool);
-  if (pool.active >= 1) {
-    await timeStartupWork({ name: 'model.queue', trace, work: () => new Promise<void>((resolve, reject) => {
-      const ready = () => { signal?.removeEventListener('abort', abort); resolve(); };
-      const abort = () => { const index = pool.queue.indexOf(ready); if (index >= 0) pool.queue.splice(index, 1);
-        reject(new ProbeTimeout('Probe cancelled')); };
-      pool.queue.push(ready);
-      if (signal?.aborted) abort(); else signal?.addEventListener('abort', abort, { once: true });
-    }) });
-  } else pool.active += 1;
-  try { if (signal?.aborted) throw new ProbeTimeout('Probe cancelled');
-    return await timeStartupWork({ name: 'model.probe', trace, work }); }
-  finally { const next = pool.queue.shift(); if (next) next(); else pool.active -= 1; }
 }
 const DIAGNOSTIC_MESSAGES: Record<Diagnostic['code'], string> = {
   timeout: 'Model discovery timed out or was cancelled.',
@@ -224,7 +208,7 @@ async function probeSnapshot(env: DiscoveryEnv, scope: Scope): Promise<ModelCata
   const { agentId, configuration, probes } = env;
   const { context, deps, signal } = scope;
   const work = () => withModelProbeTimeout({ work: (active) => probes.catalog({ agentId, context, configuration, deps, signal: active }), timeoutMs: probes.timeoutMs({ agentId }) }, { parent: signal });
-  const result: ModelProbeResult = await boundedProbe({ deps, work }, { signal, trace: scope.trace });
+  const result: ModelProbeResult = await withCatalogPlace({ key: deps, work }, { signal, trace: scope.trace });
   const models = normalizeDiscoveredModels({ models: result.models });
   if (models.length === 0) throw new ModelProbeError('malformed-response');
   const selection = pickSelection({ agentId, context, configSelection: configuredOrRecent(scope.config), result });
@@ -356,7 +340,7 @@ export function createAgentModelDiscovery(
   const env: DiscoveryEnv = { agentId, configuration, probes };
   const port: AgentModelDiscoveryPort = {
     async discoverModels({ context }, optional = {}) {
-      return discover({
+      return inAgentScope({ agentId, work: () => discover({
         env,
         context,
         deps: optional.deps ?? suppliedDeps,
@@ -364,10 +348,10 @@ export function createAgentModelDiscovery(
         force: optional.force === true,
         staleWhileRevalidate: optional.staleWhileRevalidate === true,
         trace: optional.startupTrace,
-      });
+      }) });
     },
     async resolveDefaultModel({ context, catalog }, { signal, deps = suppliedDeps } = {}): Promise<DefaultModelResolution> {
-      return resolveDefault(env, { context, catalog, deps, signal });
+      return inAgentScope({ agentId, work: () => resolveDefault(env, { context, catalog, deps, signal }) });
     },
   };
   return port;

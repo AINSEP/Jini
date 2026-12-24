@@ -1,6 +1,10 @@
+import { activeAgentId, inAgentScope, nextAgentTurn, noteAgentStarted, whenAgentTurnsChange } from './agent-turns.js';
 import { activeDiscoveryStage, DiscoveryProbeDenied, inDiscoveryStage } from './discovery-policy.js';
+import { pauseProbeClocks } from './probe-clock.js';
 
 type Priority = 'version' | 'metadata';
+
+interface QueuedProbe { priority: Priority; agentId: string | undefined; start: () => void }
 
 /** Runs `work` on a later microtask unless `signal` was aborted while it waited in the queue. */
 function startProbe<T>({ work, signal }: { work: () => Promise<T>; signal?: AbortSignal | undefined }): Promise<T> {
@@ -10,18 +14,22 @@ function startProbe<T>({ work, signal }: { work: () => Promise<T>; signal?: Abor
   });
 }
 
-/** All metadata process adapters share one process-wide slot. Version checks precede queued
- * metadata, so expensive discovery cannot delay cheap availability checks. Actual chat runs
- * never use this queue. A slot is held until the child adapter settles, including cancellation.
+/** All metadata process adapters share one process-wide slot. A held agent turn goes first (see
+ * `agent-turns`); otherwise version checks precede queued metadata, so expensive discovery cannot delay
+ * cheap availability checks. Actual chat runs never use this queue. A slot is held until the child
+ * adapter settles, including cancellation. Time spent queued does not count against probe timeouts.
  * @complexity O(q) queued selection, bounded by the runtime registry's probe count. */
 export function createProbeScheduler(_input: Record<string, never>, _options: Record<string, never> = {}) {
-  const queue: { priority: Priority; start: () => void }[] = [];
+  const queue: QueuedProbe[] = [];
   let running = false;
   function drain(): void {
     if (running || !queue.length) return;
-    const version = queue.findIndex(entry => entry.priority === 'version');
-    const entry = queue.splice(version < 0 ? 0 : version, 1)[0]!;
-    running = true; entry.start();
+    const next = nextAgentTurn({ items: queue }, { urgent: entry => entry.priority === 'version' });
+    if (next < 0) return whenAgentTurnsChange(drain);
+    const entry = queue.splice(next, 1)[0]!;
+    running = true;
+    noteAgentStarted(entry);
+    entry.start();
   }
   function release(): void {
     running = false;
@@ -31,10 +39,24 @@ export function createProbeScheduler(_input: Record<string, never>, _options: Re
     { work }: { work: () => Promise<T> },
     { priority = 'metadata', signal }: { priority?: Priority; signal?: AbortSignal | undefined } = {},
   ): Promise<T> {
+    // A slot is released in another agent's context, so the submitter's is captured here.
+    const agentId = activeAgentId();
+    const resumeClocks = pauseProbeClocks();
     return new Promise<T>((resolve, reject) => {
-      queue.push({ priority, start: () => {
-        startProbe({ work, signal }).then(resolve, reject).finally(release);
-      } });
+      const entry: QueuedProbe = { priority, agentId, start: () => {
+        signal?.removeEventListener('abort', cancel);
+        resumeClocks();
+        startProbe({ work: () => inAgentScope({ agentId, work }), signal }).then(resolve, reject).finally(release);
+      } };
+      function cancel(): void {
+        const index = queue.indexOf(entry);
+        if (index >= 0) queue.splice(index, 1);
+        resumeClocks();
+        reject(new Error('Probe cancelled'));
+      }
+      if (signal?.aborted) return cancel();
+      signal?.addEventListener('abort', cancel, { once: true });
+      queue.push(entry);
       drain();
     });
   };

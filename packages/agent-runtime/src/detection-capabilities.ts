@@ -5,6 +5,7 @@ import {
   isProbeCancelled,
   type CapabilityProbeFailure,
 } from './capability-probe-failure.js';
+import { inAgentScope } from './agent-turns.js';
 import { execAgentFile } from './invocation.js';
 import { defaultRuntimeState, type AgentRuntimeState } from './runtime-state.js';
 
@@ -125,7 +126,7 @@ export function ensureAgentCapabilities(
   const key = `${defId}\u0000${launchPath}`;
   const existing = reusableProbe({ state, defId, key }, { now });
   if (existing) return existing;
-  const pending = probe({ helpArgs, capabilityFlags, launchPath, env }, {}).then(
+  const pending = inAgentScope({ agentId: defId, work: () => probe({ helpArgs, capabilityFlags, launchPath, env }, {}) }).then(
     (caps) => recordProbedCapabilities({ state, defId, key }, caps),
     (error: unknown) => recordFailedProbe({ state, defId, key, flags: capabilityFlags, env, error }, { now }),
   );
