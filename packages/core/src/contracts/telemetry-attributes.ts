@@ -40,13 +40,19 @@ function labelLimit(name: string): number {
   return 128;
 }
 
-function reportDrop(name: string): void {
-  const runtime = globalThis as typeof globalThis & { [REPORTED]?: Set<string> };
-  // All ports in one runtime share the diagnostic, including ports from separate copies of core.
-  const names = runtime[REPORTED] ??= new Set<string>();
-  if (names.has(name)) return;
-  names.add(name);
-  try { console.warn('Observability dropped an attribute:', name); } catch { /* Diagnostics are best effort. */ }
+type DiagnosticRuntime = { [REPORTED]?: Set<string> };
+
+/** One attribute-name diagnostic across ports sharing the injected runtime. */
+export function createTelemetryAttributeDiagnostic(runtime: object, warn: (name: string) => void): (name: string) => void {
+  return name => {
+    try {
+      // All ports in one runtime share the diagnostic, including ports from separate copies of core.
+      const names = (runtime as DiagnosticRuntime)[REPORTED] ??= new Set<string>();
+      if (names.has(name)) return;
+      names.add(name);
+      warn(name);
+    } catch { /* Diagnostics are best effort. */ }
+  };
 }
 
 /** The stable app scope input for the existing conversation alias, in browsers and on the server. */
@@ -65,15 +71,18 @@ interface AttributeAdmission<T extends Alias> {
   alias: (raw: string) => T | undefined;
   mask: (text: string) => string;
   maskName?: (name: string) => string;
+  onDrop?: (name: string) => void;
+}
+
+function protectedId<T extends Alias>(value: unknown, alias: AttributeAdmission<T>['alias']): T | undefined {
+  if (typeof value !== 'string' && typeof value !== 'number') return undefined;
+  const id = String(value);
+  return id.length > 0 && id.length <= 4_096 ? alias(id) : undefined;
 }
 
 function valueOf<T extends Alias>(name: string, value: unknown, options: AttributeAdmission<T>): string | number | T | undefined {
   const words = wordsOf(name);
-  if (isConversation(words)) {
-    if (typeof value !== 'string' && typeof value !== 'number') return undefined;
-    const id = String(value);
-    return id.length > 0 && id.length <= 4_096 ? options.alias(id) : undefined;
-  }
+  if (isConversation(words)) return protectedId(value, options.alias);
   if (privateName(name, words, value)) return undefined;
   if (typeof value === 'number') return Number.isFinite(value) ? value : undefined;
   if (typeof value !== 'string' || value.length > labelLimit(name) || NOT_A_LABEL.test(value)) return undefined;
@@ -91,7 +100,7 @@ export function admitTelemetryAttributes<T extends Alias>(
   for (const [name, value] of Object.entries(attributes)) {
     const named = KEY.test(name) && maskName(name) === name;
     const admitted = named ? valueOf(name, value, options) : undefined;
-    if (admitted === undefined) reportDrop(named ? name : '[invalid name]');
+    if (admitted === undefined) options.onDrop?.(named ? name : '[invalid name]');
     else result[name] = admitted;
   }
   return result;

@@ -2,7 +2,7 @@
  * fields not named here are dropped, including any `origin`: the server says where a report is from. */
 import { createHash, createHmac } from 'node:crypto';
 import {
-  admitTelemetryAttributes, isTelemetryAlias, telemetryAliasScope, browserObservabilityBatchSize, type AgentRunStatus, type OperationAttributes,
+  admitTelemetryAttributes, createTelemetryAttributeDiagnostic, isTelemetryAlias, telemetryAliasScope, browserObservabilityBatchSize, type AgentRunStatus, type OperationAttributes,
 } from '@jini-ai/core/contracts/observability';
 import type { PagePaintSignal } from '@jini-ai/core/contracts/observability-module';
 import { isIncidentId, UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
@@ -51,12 +51,13 @@ function matching(pattern: RegExp, what: string): Check<string> {
 
 function checkedAttributes(app: string): Check<OperationAttributes> {
   let key: Buffer | undefined;
+  const onDrop = createTelemetryAttributeDiagnostic(globalThis, name => console.warn('Observability dropped an attribute:', name));
   const alias = (raw: string): string => {
     if (isTelemetryAlias(raw)) return raw;
     key ??= createHash('sha256').update(telemetryAliasScope(app)).digest();
     return `~${createHmac('sha256', key).update(raw).digest('base64url')}`;
   };
-  return (value, at) => value === undefined ? {} : admitTelemetryAttributes(plainObject(value, at), { alias, mask: redact });
+  return (value, at) => value === undefined ? {} : admitTelemetryAttributes(plainObject(value, at), { alias, onDrop, mask: redact });
 }
 
 /** A page's clock can be wrong. A start more than a day from the server's time is replaced by it, so

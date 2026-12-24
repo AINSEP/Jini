@@ -1,6 +1,6 @@
 import { createHash, createHmac } from 'node:crypto';
 import type { AiTraceEvent, AiTraceRunStarted } from '@jini-ai/core/contracts/ai-trace';
-import { admitTelemetryAttributes, isTelemetryAlias, telemetryAliasScope, type OperationAttributes } from '@jini-ai/core/contracts/observability';
+import { admitTelemetryAttributes, createTelemetryAttributeDiagnostic, isTelemetryAlias, telemetryAliasScope, type OperationAttributes } from '@jini-ai/core/contracts/observability';
 import type { ObservabilitySignal } from '@jini-ai/core/contracts/observability-module';
 import type { ResourceSampleRecord, SqliteTraceTags, SpanEnd, SpanStart, TraceErrorRecord } from './contract.js';
 import { isIdentityAttribute, isTracePseudonym, mask } from './redaction.js';
@@ -96,7 +96,7 @@ function aiEvent(event: AiTraceEvent, protect: ProtectId): AiTraceEvent {
   }
 }
 
-type AttributePolicy = { alias: (value: string) => string; maskName: (name: string) => string };
+type AttributePolicy = { alias: (value: string) => string; maskName: (name: string) => string; onDrop: (name: string) => void };
 
 function attributes(input: OperationAttributes | undefined, protect: ProtectId, policy: AttributePolicy): OperationAttributes | undefined {
   if (input === undefined) return undefined;
@@ -156,7 +156,8 @@ export function createTraceIdentifiers(settings: { tags: SqliteTraceTags; secret
   const conversation = conversationAlias(settings.tags.app);
   // Browser events may already carry a protected alias. Re-keying it would break their joins.
   const alias = (value: string) => isTelemetryAlias(value) ? value : conversation(value);
-  const policy = { alias, maskName: (text: string) => mask({ text, secrets: settings.secrets }) };
+  const onDrop = createTelemetryAttributeDiagnostic(globalThis, name => console.warn('Observability dropped an attribute:', name));
+  const policy = { alias, onDrop, maskName: (text: string) => mask({ text, secrets: settings.secrets }) };
   return {
     event: (event: AiTraceEvent) => aiEvent(event, protect),
     turn: <T extends { traceId: string; turnId: string }>(input: T) => traceTurn(input, protect),
@@ -176,7 +177,7 @@ export function createTraceIdentifiers(settings: { tags: SqliteTraceTags; secret
     error: (input: TraceErrorRecord): TraceErrorRecord => {
       if (input.exactSecrets === undefined || input.exactSecrets.length === 0) return traceError(input, protect, policy);
       const secrets = [...settings.secrets, ...input.exactSecrets];
-      return traceError(input, protectId(settings, input.exactSecrets), { alias, maskName: text => mask({ text, secrets }) });
+      return traceError(input, protectId(settings, input.exactSecrets), { alias, onDrop, maskName: text => mask({ text, secrets }) });
     },
   };
 }

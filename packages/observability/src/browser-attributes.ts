@@ -1,4 +1,4 @@
-import { admitTelemetryAttributes, telemetryAliasScope, type OperationAttributes } from '@jini-ai/core/contracts/observability';
+import { admitTelemetryAttributes, createTelemetryAttributeDiagnostic, telemetryAliasScope, type OperationAttributes } from '@jini-ai/core/contracts/observability';
 import { redactSecrets } from '@jini-ai/core/redaction';
 import type { BrowserObservabilityEvent } from './browser.js';
 import { redactLabel } from './otel.js';
@@ -37,16 +37,20 @@ function aliasWith(app: string) {
 
 export function browserAttributes(app: string) {
   const alias = aliasWith(app);
+  const onDrop = createTelemetryAttributeDiagnostic(globalThis, name => console.warn('Observability dropped an attribute:', name));
   const awaiting = new WeakMap<OperationAttributes, Promise<void>>();
   return {
     admit(attributes: OperationAttributes = {}, exactSecrets: readonly string[] = []): OperationAttributes {
       const admitted = admitTelemetryAttributes(attributes, {
-        alias, mask: input => redactLabel({ text: redactSecrets({ input }, { exactSecrets }) }),
+        alias, onDrop, mask: input => redactLabel({ text: redactSecrets({ input }, { exactSecrets }) }),
       });
       const safe: Record<string, string | number> = Object.create(null);
       const pending: Promise<void>[] = [];
       for (const [name, value] of Object.entries(admitted).slice(0, MAX_FIELDS)) {
-        if (typeof value === 'object') pending.push(value.then(id => { if (id !== undefined) safe[name] = id; }));
+        if (typeof value === 'object') pending.push(value.then(id => {
+          if (id === undefined) onDrop(name);
+          else safe[name] = id;
+        }));
         else safe[name] = value;
       }
       if (pending.length > 0) awaiting.set(safe, Promise.all(pending).then(() => {}));

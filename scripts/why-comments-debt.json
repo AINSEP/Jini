@@ -3312,6 +3312,10 @@
     {
       "id": "c34aa7dab178",
       "reason": "Log sources are now collected one after another instead of through a queue; the new comment on collectLogSources says why."
+    },
+    {
+      "id": "a680f10e3213",
+      "reason": "The rewritten reporter docs keep the credential-masking rationale and explain why cause and custom fields no longer pass through."
     }
   ]
 }

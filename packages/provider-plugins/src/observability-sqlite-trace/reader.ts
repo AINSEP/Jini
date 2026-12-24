@@ -339,7 +339,8 @@ export type TraceSessionRow = {
   traceId: string; runId: string | null; startedAt: number | null; endedAt: number | null;
 };
 
-/** Read session metadata in the authorized partition. Supply the original `exactSecrets` to
+/** Read only session metadata in the authorized partition. No traversal of trace links. */
+/** Supply the original `exactSecrets` to
  * include rows written under the former configuration-scoped alias. */
 export async function listSessionTraces(
   { db, tags, sessionId }: TraceScope & { sessionId: string },

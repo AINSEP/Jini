@@ -79,7 +79,7 @@ export type AgentRunStatus = 'succeeded' | 'failed' | 'canceled' | 'interrupted'
 export interface AgentRunTrackingOutcome { status: AgentRunStatus; error?: unknown; usage?: { inputTokens?: number; outputTokens?: number; costUsd?: number }; }
 export interface AgentRunTracker extends TrackerScope { end(outcome: AgentRunTrackingOutcome): void; }
 /** Fixed labels and ids only (a tool id, a run id): never user text, paths, or values a caller sent. */
-export { admitTelemetryAttributes, isTelemetryAlias, telemetryAliasScope } from './telemetry-attributes.js';
+export { admitTelemetryAttributes, createTelemetryAttributeDiagnostic, isTelemetryAlias, telemetryAliasScope } from './telemetry-attributes.js';
 
 export type OperationAttributes = Readonly<Record<string, string | number>>;
 /**

@@ -288,7 +288,8 @@ export function createWriteQueue(options: WriterOptions) {
     if (closing) return Promise.reject(new Error('The trace is closed.'));
     const result = barrier.flush().then(link.open)
       .then(opened => options.serialize(() => useConnection(opened, work, losses, clearHistory)));
-    // Close waits for completion; retaining the result would chain every prior read onto it.
+    // Close waits for it, so the connection is never closed under it.
+    // Retaining the result would chain every prior read onto it.
     using = Promise.allSettled([using, result]).then(() => {});
     return result;
   }

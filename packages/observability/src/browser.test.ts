@@ -74,6 +74,7 @@ it.each(['network', 'response'])('counts every event in a failed %s batch', asyn
 
 it('keeps telemetry labels and measurements while protecting generic operation attributes', async () => {
   const send = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   const appName = 'telemetry';
   const browser = createBrowserObservabilityPort({ path: '/telemetry' }, { fetch: send, appName });
   const attributes = {
@@ -96,4 +97,6 @@ it('keeps telemetry labels and measurements while protecting generic operation a
   expect(batch).toMatchObject([{ outcome: { attributes: accepted } }]);
   expect(JSON.stringify(batch)).not.toContain('private');
   expect(JSON.stringify(batch)).not.toContain(attributes.conversationId);
+  expect(warn.mock.calls.filter(([, name]) => name === 'completionText')).toHaveLength(1);
+  warn.mockRestore();
 });
