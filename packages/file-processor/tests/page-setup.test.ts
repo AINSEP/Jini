@@ -2,6 +2,7 @@ import JSZip from 'jszip';
 import { PDFDocument } from 'pdf-lib';
 import { expect, it, vi } from 'vitest';
 import { resolveLimits } from '../src/base/limits.js';
+import { cleanDocxHtml } from '../src/read/docx-html.js';
 import { pdfExtractor } from '../src/read/pdf.js';
 import { docxExporter } from '../src/write/docx.js';
 import { pdfHtmlExporter } from '../src/write/pdf-html.js';
@@ -81,6 +82,14 @@ it('keeps the text inside columns and a table of contents, and drops a script in
     expect(output).toContain('Right column');
     expect(output).not.toContain('hidden()');
   }
+});
+
+it('keeps the words inside elements the writers do not know, in order and once, and drops code', () => {
+  const source = '<details><summary>One</summary>Two <kbd>three</kbd></details>'
+    + '<x-card><table><caption><table><tr><td>Four</td></tr></table></caption><tr><td>Five</td></tr></table></x-card>'
+    + '<script>hidden()</script><template>hidden()</template><select><option>hidden()</option></select>';
+  expect(cleanDocxHtml({ source })).toBe('<div><div>One</div>Two three</div>'
+    + '<div><table><tbody><tr><td>Four</td></tr></tbody></table></div><table><tbody><tr><td>Five</td></tr></tbody></table>');
 });
 
 it('prints checklist boxes, ticked and open, with a font that has them', async () => {
