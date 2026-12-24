@@ -469,6 +469,39 @@ test('moving a card of the all-day row from the keyboard leaves the hours where 
   assert.equal(grid().scrollTop, 300);
 });
 
+const moveRight = (window, target) => target.dispatchEvent(new window.KeyboardEvent('keydown',
+  { key: 'ArrowRight', altKey: true, bubbles: true, cancelable: true }));
+const dateOfDay = '[data-day="2026-03-03"] > button[data-action="new"]';
+
+test('a card moved off the day on show leaves the focus on the date and says where it went', async (t) => {
+  let event = item;
+  const { action, find, window } = await mount(t, (name, input) => {
+    if (name !== 'calendar_update_event') return { events: event.start < '2026-03-04' ? [event] : [] };
+    event = { ...event, start: `${input.start}Z`, end: '2026-03-04T10:00:00Z' };
+    return { event };
+  }, 'UTC', { view: 'day' });
+  moveRight(window, action('select'));
+  await setImmediate();
+  assert.equal(action('select'), null);
+  assert.equal(window.document.activeElement, find(dateOfDay));
+  assert.match(find('[role="status"]').textContent, /^Event moved to Wednesday,? 4 March 2026\.$/);
+});
+
+test('a host item moved off the day on show does not hand its focus to another item', async (t) => {
+  let start = '2026-03-03T11:00:00.000Z';
+  const other = { id: 'other', title: 'Other', start: '2026-03-03T13:00:00.000Z', movable: true };
+  const { find, window } = await mount(t, () => ({ events: [] }), 'UTC', {
+    view: 'day',
+    hostEvents: () => [{ id: 'job', title: 'Job', start, movable: true }, other]
+      .filter((entry) => entry.start.startsWith('2026-03-03')),
+    async moveHostEvent(_, change) { start = change.start; },
+  });
+  moveRight(window, find('[data-host="0"]'));
+  await setImmediate();
+  assert.equal(window.document.activeElement, find(dateOfDay));
+  assert.match(find('[role="status"]').textContent, /^Event moved to Wednesday,? 4 March 2026\.$/);
+});
+
 test('a held key stays one press on an end button while its save waits', async (t) => {
   const { action, window, updates, answer } = await slowStore(t);
   action('end-later').click();

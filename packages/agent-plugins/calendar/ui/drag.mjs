@@ -201,7 +201,7 @@ function bindPointerDrag({ root, listen, state, text }, { cardItem, local, apply
 }
 
 function bindMove(context) {
-  const { root, listen, state, save, saveStep, saving, removed, moveHost, notify } = context;
+  const { root, listen, state, save, saveStep, saving, removed, moveHost, notify, text } = context;
   const wall = wallClock({ timeZone: state.timeZone });
   const local = (item, value) => item.allDay ? value : wall(value);
 
@@ -286,12 +286,28 @@ function bindMove(context) {
     if (next !== value) return { target: { item, hosted }, patch: { [edge]: next } };
   }
 
-  // A refused move leaves the card as it was; a saved one is drawn again.
-  function focusMoved(card) {
-    const { host } = card.dataset;
-    const moved = card.isConnected ? card
-      : root.querySelector(host === undefined ? '.jini-calendar__event[aria-pressed="true"]' : `[data-host="${host}"]`);
-    focusKeepingHours(moved);
+  // The card as it is drawn after a move; none if the move took it off the days on show. A host
+  // item's place among the others can change, so it is found again by its id.
+  function movedCard(card, { item, hosted }) {
+    if (card.isConnected) return card;
+    if (!hosted) return root.querySelector('.jini-calendar__event[aria-pressed="true"]');
+    return root.querySelector(`[data-host="${state.hostEvents.findIndex(({ id }) => id === item.id)}"]`);
+  }
+
+  function dateName(value) {
+    const format = new Intl.DateTimeFormat(state.locale,
+      { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+    return format.format(new Date(value.slice(0, 10)));
+  }
+
+  // A refused move leaves the card as it was; a saved one is drawn again. One that left the page hands
+  // the focus to the date it was on, and where it went is said.
+  function focusMoved(card, { target, patch, day, done }) {
+    const moved = movedCard(card, target);
+    if (moved) return focusKeepingHours(moved);
+    focusKeepingHours(root.querySelector(`[data-day="${day}"] > button[data-action="new"]`)
+      ?? root.querySelector('.jini-calendar__toolbar select'));
+    if (done && patch.start) root.querySelector('[role="status"]').textContent = text.movedTo(dateName(patch.start));
   }
 
   // The same moves from the keyboard. The card keeps focus, so the keys can be repeated.
@@ -304,8 +320,9 @@ function bindMove(context) {
     event.preventDefault();
     const move = nudgedMove(card, step, event.shiftKey);
     if (!move) return;
-    await apply(move.target, move.patch);
-    focusMoved(card);
+    const { day } = card.closest('[data-day]').dataset;
+    const done = await apply(move.target, move.patch);
+    focusMoved(card, { ...move, day, done });
   });
 }
 

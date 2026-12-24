@@ -426,8 +426,9 @@ function requests({ root, listeners, state, invoke, host, render, notify, text }
       }
     });
     if (!outcome) return;
-    await refresh();
-    if (outcome.failure) say(text.moveFailure(reasonOf(outcome.failure)));
+    const loaded = await refresh();
+    if (outcome.failure) return say(text.moveFailure(reasonOf(outcome.failure)));
+    return loaded;
   }
 
   return {
