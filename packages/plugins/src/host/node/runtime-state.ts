@@ -6,6 +6,7 @@ import { PluginLoadError } from "./loader.js";
 import { PluginDiscoveryFault, pluginFailureStep } from "../boot-failure.js";
 import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { createConsoleLogger, type Logger } from "@jini-ai/core/primitives";
+import { redactDiagnosticDetail } from "@jini-ai/core/redaction";
 /**
  * @file The ONE typed state object every phase helper of the plugin runtime core shares (G08 split of
  * `createPluginRuntimeCore`). Built once per runtime; helpers take it as an argument instead of
@@ -130,14 +131,24 @@ function pluginFailureTimestamp(nowMs: () => number): string {
   }
 }
 
+function pluginStartCode(error: unknown): string | undefined | null {
+  if (error instanceof PluginDiscoveryFault) return error.code;
+  if (error instanceof ProviderLoadTimeout) return error.code;
+  if (error instanceof PluginLoadError) return error.reason;
+  if (error instanceof PluginConflictError) return "PLUGIN_CONFLICT";
+  if (error instanceof PluginInvalidError) return "PLUGIN_INVALID";
+  if (error instanceof PluginInstallError && error.code === "PLUGIN_INSTALL_BUSY") return error.code;
+  return null;
+}
+
 function pluginStartError({ error, fallback }: { error: unknown; fallback?: { reason: string; code: string } }): Omit<NonNullable<AdminPluginDto["startFailure"]>, "at"> {
-  if (error instanceof PluginDiscoveryFault) return { reason: error.message, ...(error.code ? { code: error.code } : {}) };
-  if (error instanceof ProviderLoadTimeout) return { reason: error.message, code: error.code };
-  if (error instanceof PluginLoadError) return { reason: error.message, code: error.reason };
-  if (error instanceof PluginConflictError) return { reason: error.message, code: "PLUGIN_CONFLICT" };
-  if (error instanceof PluginInvalidError) return { reason: error.message, code: "PLUGIN_INVALID" };
-  if (error instanceof PluginInstallError && error.code === "PLUGIN_INSTALL_BUSY") return { reason: error.message, code: error.code };
-  return fallback ?? { reason: "The plugin was installed but could not be activated. Review the activation error before enabling it again." };
+  const code = pluginStartCode(error);
+  if (code === null || !(error instanceof Error)) {
+    return fallback ?? { reason: "The plugin was installed but could not be activated. Review the activation error before enabling it again." };
+  }
+  // This reason is kept for the admin view, so keep the typed message through the shared redactor.
+  const reason = redactDiagnosticDetail({ input: error.message });
+  return { reason, ...(code === undefined ? {} : { code }) };
 }
 
 /** Record a safe start reason without letting diagnostics replace the actual rejection. */

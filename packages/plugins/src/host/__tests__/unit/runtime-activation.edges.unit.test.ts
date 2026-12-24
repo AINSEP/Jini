@@ -9,6 +9,8 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createPluginInvocationBinding, createPluginRuntimeCore, type PluginRuntimeCoreOptional, type PluginRuntimeHostBinding, type PluginRuntimeSource } from '../../node/index.js';
 import { PluginLoadError } from '../../node/loader.js';
+import { PluginDiscoveryFault } from '../../boot-failure.js';
+import { recordPluginStartFailure, type RuntimeState } from '../../node/runtime-state.js';
 import type { PluginManifest } from '../../manifest.js';
 import type { BundledBrowserProviderApproval, DeclarativeContentTypesPort, DeclaredContentTypePorts, PluginSdkBinding } from '../../ports.js';
 import { InMemoryPluginActivationRepo } from '../../repo.memory.js';
@@ -83,6 +85,22 @@ describe('runtime activation edges', () => {
     expect(imports).toEqual([]);
     expect(runtime.pluginLoadedVersion({ id: 'no-manifest' })).toBeUndefined();
     await runtime.dispose({}, {});
+  });
+
+  it('stores the typed start failure without its filesystem diagnostics', () => {
+    const state = {
+      required: { clock: { nowMs: () => 0 } },
+      startFailures: new Map(),
+    } as RuntimeState<unknown, unknown>;
+    const filename = path.resolve(os.tmpdir(), 'private-plugin.mjs');
+    const error = new PluginDiscoveryFault({
+      phase: 'discovery', code: 'EACCES', message: `Cannot read the plugin entry: "${filename}"\n    at discovery`,
+    });
+    recordPluginStartFailure({ state, pluginId: 'reader', error });
+    const failure = state.startFailures.get('reader');
+    expect(failure).toMatchObject({ code: 'EACCES', reason: expect.stringContaining('Cannot read the plugin entry') });
+    expect(failure?.reason).not.toContain(filename);
+    expect(failure?.reason).not.toContain('at discovery');
   });
 
   it('records a boot failure until a successful start, disable or uninstall', async () => {
