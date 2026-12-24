@@ -32,9 +32,7 @@ export interface CommerceHostWorkerRequired {
   active(): Promise<boolean>;
   hasPending(): Promise<boolean>;
   /** One settlement pass; `setStage` names the part that was running if it fails. */
-  run(required: { setStage: (stage: SettlementStage) => void }): Promise<boolean | void>;
-  /** Defer the operation until the pass reports whether it processed any work. */
-  reportsWork?: boolean;
+  run(required: { setStage: (stage: SettlementStage) => void }): Promise<void>;
   warn(message: string): void;
 }
 
@@ -57,24 +55,19 @@ class SettlementPassFailure extends Error {
 
 /** The worker decides when a delayed state becomes an incident; the pass only ends its span. */
 async function tracePass(
-  required: Pick<CommerceHostWorkerRequired, "run" | "reportsWork">,
+  required: Pick<CommerceHostWorkerRequired, "run">,
   optional: Pick<CommerceHostWorkerOptional, "observability">,
 ): Promise<void> {
-  const start = () => startOperation({ name: "commerce.settlement", observability: optional.observability });
-  const running = required.reportsWork ? undefined : start();
+  const tracker = startOperation({ name: "commerce.settlement", observability: optional.observability });
   let stage: SettlementStage = "schema";
-  const pass = () => required.run({ setStage: (next) => { stage = next; } });
   try {
-    // Binding discovery still runs on an idle pass. Only the batch results establish whether
-    // there was work, since new rows can arrive after a separate pending-work probe.
-    const worked = await (running === undefined ? pass() : running.run(pass));
-    if (worked !== false || running) endOnce({ tracker: running ?? start(), verdict: { outcome: "completed", failed: false } });
+    await tracker.run(() => required.run({ setStage: (next) => { stage = next; } }));
   } catch (cause) {
-    const tracker = running ?? start();
     endOnce({ tracker, verdict: { outcome: "failed", failed: true, attributes: { settlementStage: stage } } });
     // One failure object per pass keeps the reporter's deduplication to this occurrence.
     throw new SettlementPassFailure({ cause, stage, tracker });
   }
+  endOnce({ tracker, verdict: { outcome: "completed", failed: false } });
 }
 
 function recordFailure({ error, reporter }: { error: unknown; reporter: Reporter }): void {
