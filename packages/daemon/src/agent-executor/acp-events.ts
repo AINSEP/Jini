@@ -6,6 +6,7 @@ import { childFinishOptions, createRunEventQueue, createRawChannelListener, atta
 import { cleanupStagedFilesSafely, classifyFailureSafely, terminateChildTreeBestEffort, reportPostCloseFailure, observeChildIo, type bindChildIoReporter } from './event-cleanup.js';
 import { createRpcAgentEventSender, translateAcpError } from './event-translation.js';
 import { errorMessageOf } from '@jini-ai/core/primitives';
+import { redactedPayload, redactedStdoutListener, type AcpRedaction } from './acp-redaction.js';
 import type { ChildProcess } from 'node:child_process';
 import type { ModelCatalogSnapshot } from '@jini-ai/core/contracts/agents';
 import type { RunLifecycle } from '../run-lifecycle.js';
@@ -32,6 +33,10 @@ interface WireAcpLifecycleContext extends TerminateChildTreeDeps {
   readonly resumeSessionId?: string | null | undefined;
   readonly resumesViaAcpLoad?: boolean | undefined;
   readonly coldStartContext?: string | undefined;
+  /** Answers every permission request without asking a handler; see the ACP session option. */
+  readonly fixedPermission?: 'allow-once' | 'reject' | undefined;
+  /** Applied to stdout and to reported events before either leaves this module. */
+  readonly redaction?: AcpRedaction | undefined;
   readonly shouldWarnUnsupportedModel?: (sessionId: string) => boolean;
   readonly shouldWarnMcpServer?: (sessionId: string, name: string, unavailable: boolean) => boolean;
   readonly effort?: string | undefined;
@@ -96,6 +101,7 @@ function acpSessionOptions({ ctx, state }: { ctx: WireAcpLifecycleContext; state
     // nothing for every downstream ACP agent, and "no bridge configured" must stay byte-identical
     // to before this field existed.
     ...(ctx.mcpServers !== undefined && ctx.mcpServers.length > 0 ? { mcpServers: [...ctx.mcpServers] } : {}),
+    ...(ctx.fixedPermission ? { fixedPermission: ctx.fixedPermission } : {}),
     ...acpPermissionOptions(ctx),
     ...acpRepairOptions({ ctx, state }),
   };
@@ -135,7 +141,8 @@ function wireAcpLifecycle(ctx: WireAcpLifecycleContext): ReturnType<WireAcpLifec
 
   if (ctx.model) enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'status', label: 'starting_model', model: ctx.model! } } }));
 
-  const stdoutLog = createRawChannelListener({ runId, lifecycle, journal, enqueueEmit, channel: 'stdout' });
+  const stdoutLog = redactedStdoutListener({ redaction: ctx.redaction,
+    listener: createRawChannelListener({ runId, lifecycle, journal, enqueueEmit, channel: 'stdout' }) });
   const stderrLog = createRawChannelListener({ runId, lifecycle, journal, enqueueEmit, channel: 'stderr' });
   child.stdout?.on('data', stdoutLog);
   child.stderr?.on('data', stderrLog);
@@ -250,7 +257,8 @@ function createAcpEventSender({ ctx, state, modelReceipt, enqueueEmit }: {
 }, _options = {}): Parameters<WireAcpLifecycleContext['attachAcpSession']>[0]['send'] {
   const { runId, lifecycle } = ctx;
   const sendAgent = createRpcAgentEventSender({ runId, lifecycle, state, modelReceipt, enqueueEmit, startupTrace: ctx.startupTrace });
-  return ({ event, payload }) => {
+  return ({ event, payload: received }) => {
+    const payload = redactedPayload({ payload: received, redaction: ctx.redaction });
     if (event === 'agent') {
       sendAgent({ payload });
       return;
@@ -263,7 +271,8 @@ function createAcpEventSender({ ctx, state, modelReceipt, enqueueEmit }: {
 
 type RunAcpDispatchInput = Pick<WireAcpLifecycleContext,
   'runId' | 'agentId' | 'child' | 'prompt' | 'cwd' | 'permissionMode' | 'cliParity' | 'model' |
-  'resumeSessionId' | 'resumesViaAcpLoad' | 'coldStartContext' | 'effort' | 'modelCatalog' | 'imagePaths' | 'envFormat' | 'live'
+  'resumeSessionId' | 'resumesViaAcpLoad' | 'coldStartContext' | 'effort' | 'modelCatalog' | 'imagePaths' | 'envFormat' | 'live' |
+  'fixedPermission' | 'redaction'
 > & { readonly mcpBridge: McpBridgeDelivery | null };
 
 type RunAcpDispatchDeps = Pick<WireAcpLifecycleContext,

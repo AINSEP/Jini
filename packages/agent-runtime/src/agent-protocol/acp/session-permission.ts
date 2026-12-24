@@ -9,6 +9,7 @@ import type { JsonRpcId, UnknownRecord } from './types.js';
 import { asObject } from './json.js';
 import { sendRpcResult, isJsonRpcId, choosePermissionOutcome } from './rpc.js';
 import { clearStageTimer, resetStageTimer, sendAgent, type AcpRun } from './session-run.js';
+import { showRefusedToolCall } from './session-native-tools.js';
 import type { AcpPermissionDecision, AcpPermissionOption, AcpPermissionRequest, AttachAcpSessionOptions } from './session-types.js';
 
 /** ACP `PermissionOptionKind` values; other offered options are ignored. */
@@ -119,6 +120,23 @@ function permissionRequestFor(reply: PermissionReply, params: UnknownRecord, sig
   };
 }
 
+/** A run with a fixed answer asks no handler. It only ever allows once, so no allow rule is saved, and a
+ * request it does not allow is shown in the chat. */
+function answerFixedPermission(reply: PermissionReply, fixedPermission: NonNullable<AttachAcpSessionOptions['fixedPermission']>): void {
+  const { run, requestId, toolCall, optionRecords } = reply;
+  const decision = defaultPermissionDecision({ optionRecords }, { permissionMode: fixedPermission === 'allow-once' ? 'bypass' : 'restricted' });
+  const allowed = decision.outcome === 'selected'
+    && optionRecords.some((option) => option.optionId === decision.optionId && option.kind === 'allow_once');
+  if (!allowed && !run.cancelRequested && !run.aborted && !run.finished) {
+    try {
+      showRefusedToolCall({ state: run.state, effects: run.options, toolCall, fallbackId: `permission-${requestId}` });
+    } catch {
+      // Showing the refusal must not leave the request unanswered.
+    }
+  }
+  respondToPermission(reply, decision);
+}
+
 function askPermissionHandler(reply: PermissionReply, params: UnknownRecord, signal: AbortSignal): void {
   const { run, optionRecords } = reply;
   const { onPermissionRequest, personalToolPermission, permissionMode, cliParity } = run.options;
@@ -127,6 +145,8 @@ function askPermissionHandler(reply: PermissionReply, params: UnknownRecord, sig
     Promise.resolve(decision).then((value) => respondToPermission(reply, value), cancel);
   };
   try {
+    const { fixedPermission } = run.options;
+    if (fixedPermission) return answerFixedPermission(reply, fixedPermission);
     const request = permissionRequestFor(reply, params, signal);
     const personal = personalToolPermission?.(request);
     if (personal) return answer(personal);

@@ -117,6 +117,34 @@ function personalPermission({ scope, input, servers }: { scope: ExecutorScope; i
     turn: { chatId: chat.chatId, principalId: chat.principalId, turnId: input.runId } }) };
 }
 
+/** What a chat can carry into a later turn, and how its output is redacted. A definition with
+ * `headlessOneShot` rules sends a one-shot run none of the former: only the prompt and model, with
+ * permission requests answered by the Full CLI grant. */
+function acpRunOptions({ live, scope, input, def, overlayDelivery }: {
+  live: import('./live-chat/session.js').LiveTurn['rpc']; scope: ExecutorScope; input: AgentExecutorRunInput;
+  def: RuntimeAgentDef; overlayDelivery: SystemPromptOverlayDelivery;
+}, _options = {}) {
+  const headless = live === undefined ? scope.agentRuntime.strategies.for({ def }).headlessOneShot : undefined;
+  const redaction = def.stdoutPolicy?.buffering === 'line'
+    ? { sanitize: def.stdoutPolicy.sanitize, maxBytes: scope.bufferedStdoutMaxBytes } : undefined;
+  if (headless) {
+    return {
+      redaction,
+      fixedPermission: headless.permission({
+        cliParity: input.cliParity, permissionMode: input.permissionMode, nativeToolAccess: input.nativeToolAccess,
+      }),
+      effort: undefined, resumeSessionId: undefined, coldStartContext: undefined, imagePaths: [],
+    };
+  }
+  return {
+    redaction,
+    effort: input.reasoning,
+    resumeSessionId: input.resumeSessionId,
+    coldStartContext: input.coldStartContext?.trim() ? `${overlayDelivery.promptPrefix}${input.coldStartContext}` : undefined,
+    imagePaths: input.imagePaths ?? [],
+  };
+}
+
 async function dispatchAcpPrompt({ live, scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, personalServers }: { scope: ExecutorScope;
   personalServers?: StagedLaunch['personalServers'];
   live?: import('./live-chat/session.js').LiveTurn['rpc'];
@@ -140,11 +168,9 @@ async function dispatchAcpPrompt({ live, scope, input, def, child, modelCatalog,
       permissionMode: input.permissionMode,
       cliParity: input.cliParity,
       model: input.model,
-      effort: input.reasoning,
-      resumeSessionId: input.resumeSessionId, resumesViaAcpLoad: def.resumesSessionViaAcpLoad === true,
-      coldStartContext: input.coldStartContext?.trim() ? `${overlayDelivery.promptPrefix}${input.coldStartContext}` : undefined,
+      ...acpRunOptions({ live, scope, input, def, overlayDelivery }),
+      resumesViaAcpLoad: def.resumesSessionViaAcpLoad === true,
       ...(modelCatalog ? { modelCatalog } : {}),
-      imagePaths: input.imagePaths ?? [],
       envFormat: def.acpMcpEnvFormat,
       mcpBridge,
     }, deps: {

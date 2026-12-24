@@ -108,6 +108,18 @@ function nativeToolPolicyRefusal({ cliName, offSwitches }: { cliName: string; of
   return `${cliName} can't run ${blocked}. ${action} in gear → More settings → Agent permissions, or choose an available agent that supports these limits.`;
 }
 
+/** The owner's Full CLI grant: the one rule under which a CLI may approve its own tool calls.
+ * Every launch form of a CLI asks here, so one form can't allow what another refuses. O(1), pure.
+ * @example hasCliParity({ cliParity: true, permissionMode: 'bypass' }); // true
+ */
+export function hasCliParity(policy: {
+  cliParity?: boolean | undefined;
+  permissionMode?: NativeToolPolicyInput['permissionMode'] | undefined;
+  nativeToolAccess?: boolean | undefined;
+}, _options: Record<string, never> = {}): boolean {
+  return policy.cliParity === true && policy.permissionMode === 'bypass' && policy.nativeToolAccess !== false;
+}
+
 /** The same fail-closed assessment at selection and spawn; no CLI-name allowlist.
  * Unknown explicit OFF switches stay blocked. O(c) over declared limits, without effects.
  */
@@ -116,7 +128,7 @@ export function assessNativeToolPolicy({ def, policy }: {
   policy: NativeToolPolicyInput;
 }, _options: Record<string, never> = {}): string | null {
   if (def.supportsNativeToolAccess === true) return null;
-  const parity = policy.cliParity === true && policy.permissionMode === 'bypass' && policy.nativeToolAccess !== false;
+  const parity = hasCliParity(policy);
   const offSwitches = Object.entries(policy.nativeCapabilities ?? {}).filter(([, value]) => value === false).map(([key]) => key);
   if ((policy.nativeToolAccess !== undefined && !parity) || offSwitches.length > 0) {
     return nativeToolPolicyRefusal({ cliName: def.name, offSwitches });

@@ -100,8 +100,9 @@ function bridgeProbeEntryForRun({ scope, mcpBridge }: { scope: ExecutorScope; mc
     : undefined;
 }
 
-async function failWarmLaunch({ scope, staged, error }: {
-  scope: ExecutorScope; staged: StagedLaunch; error: unknown;
+/** Ends a staged launch that never reaches a run input: resources are released, and a cancel wins. */
+async function failUnspawnedLaunch({ scope, staged, code, message }: {
+  scope: ExecutorScope; staged: StagedLaunch; code: Parameters<FailBeforeSpawn>[0]['code']; message: string;
 }) {
   const { admitted: { input }, lock: { releaseStagedResources } } = staged.prepared;
   await releaseStagedResources();
@@ -113,9 +114,24 @@ async function failWarmLaunch({ scope, staged, error }: {
     await scope.lifecycle.finish({ runId: input.runId, status: 'cancelled', code: null, signal: null, resumable: false });
     return;
   }
-  return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED',
+  return scope.failBeforeSpawn({ runId: input.runId, code, message });
+}
+
+function failWarmLaunch({ scope, staged, error }: {
+  scope: ExecutorScope; staged: StagedLaunch; error: unknown;
+}) {
+  return failUnspawnedLaunch({ scope, staged, code: 'AGENT_SPAWN_FAILED',
     message: error instanceof LiveChatLaunchError ? `${error.message} (${error.code})`
       : `The agent could not keep this chat open with the requested tool permissions: ${error instanceof Error ? error.message : String(error)}. Check the agent CLI and send your message again. (LIVE_CHAT_LAUNCH_FAILED)` });
+}
+
+/** Why the installed CLI can't take a one-shot run, or null. A live turn is not asked. */
+async function oneShotRefusal({ scope, staged, warm }: { scope: ExecutorScope; staged: StagedLaunch; warm: boolean }) {
+  if (warm) return null;
+  const { admitted: { def, launch } } = staged.prepared;
+  const rules = scope.agentRuntime.strategies.for({ def }).headlessOneShot;
+  if (!rules) return null;
+  return rules.launchRefusal({ launchPath: launch.launchPath, env: staged.childEnv, cliVersion: launch.cliVersion });
 }
 
 function withLivePromptInput(def: Parameters<typeof wireRunInput>[0]['def'], turn: LiveTurn | undefined) {
@@ -169,6 +185,8 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
     await stopUndispatchedTurn({ scope, turn: warm?.turn });
     return failWarmLaunch({ scope, staged, error });
   }
+  const refusal = await oneShotRefusal({ scope, staged, warm: warm !== undefined });
+  if (refusal !== null) return failUnspawnedLaunch({ scope, staged, code: 'AGENT_RUNTIME_UNSUPPORTED', message: refusal });
   return dispatchChild({ scope, staged, warm, spawn, scratchSession });
 }
 

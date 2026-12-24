@@ -1,5 +1,6 @@
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
-import { DEFAULT_MODEL_OPTION, nonDefaultFlag } from '../shared.js';
+import { hasCliParity } from '../../native-tool-policy.js';
+import { DEFAULT_MODEL_OPTION } from '../shared.js';
 import type {
   RuntimeAgentDef,
   RuntimeBuildOptions,
@@ -7,6 +8,10 @@ import type {
   RuntimeModelOption,
 } from '@jini-ai/core/contracts/agents';
 
+// One-shot and live runs both speak ACP (`agy acp`), so the model is chosen on the ACP session and no
+// longer rides argv. What follows about `--model` is how print-mode launches chose it, and why ids are
+// checked against a list.
+//
 // `agy` v1.1.24 has a real `--model <id>` flag (`agy --help`: "Model for the current CLI
 // session") plus a machine-readable `agy models` subcommand that lists every selectable model as
 // a stable `<slug>\t<label>` pair — both verified live, neither true of the v1.0.3 this file used
@@ -147,9 +152,7 @@ const AGY_MODEL_LISTING = { args: ['models'], parse: parseAgyModels, timeoutMs: 
 
 // Match the owner's existing Full CLI grant; never infer approval from headless mode.
 function skipPermissionsArgs({ options }: { options: RuntimeBuildOptions }): string[] {
-  return options.cliParity === true && options.permissionMode === 'bypass' && options.nativeToolAccess !== false
-    ? ['--dangerously-skip-permissions']
-    : [];
+  return hasCliParity(options) ? ['--dangerously-skip-permissions'] : [];
 }
 
 // Always opt into `--log-file` when the daemon supplied a path so
@@ -226,7 +229,8 @@ export const antigravityAgentDef = {
   // derived from the model list instead of enumerated here, and why
   // `-thinking` on `claude-opus-4-6-thinking` must not be read as a level.
   // `buildArgs` below is deliberately unchanged: the effort is already inside
-  // `--model`'s value, so there is no second argv to emit.
+  // `--model`'s value, so there is no second argv to emit. Over ACP the same holds: the session
+  // is given the model id and no separate effort.
   // `xhigh` is last because a picker switching models falls back to the FIRST level the new model
   // has, and the most expensive one must not be picked by accident.
   reasoningInModelId: {
@@ -253,7 +257,10 @@ export const antigravityAgentDef = {
   // apps/web/src/providers/daemon.ts). The stronger OVERRIDE block
   // composed in server.ts gives a second line of defense for weak
   // plain-stream models like Gemini 3.5 Flash.
-  buildArgs: ({ prompt }, { options = {}, runtimeContext = {} } = {}) => {
+  // The prompt and the model travel over ACP, so argv carries only the launch switches.
+  //
+  // Runs used print mode before. What that launch had to get right, kept for anyone who goes back:
+  buildArgs: (_input, { options = {}, runtimeContext = {} } = {}) => {
     // `-p` is a Go `flag`-package flag that TAKES THE PROMPT AS ITS VALUE,
     // not a boolean switch followed by a positional prompt, and agy has no
     // stdin sentinel under the default `--input-format text`. Verified
@@ -274,23 +281,25 @@ export const antigravityAgentDef = {
     // same way — relative order between `--model` and `--log-file` doesn't
     // matter (each independently consumes exactly the one token after it),
     // only that both precede `-p`.
-    return ['--output-format', 'stream-json', ...skipPermissionsArgs({ options }), ...nonDefaultFlag({ flag: '--model', value: options.model }), ...logFileArgs({ runtimeContext }), '-p', prompt];
+    return ['acp', '--process-per-session', ...skipPermissionsArgs({ options }), ...logFileArgs({ runtimeContext })];
   },
+  // No argv budget now that the prompt travels over ACP. In print mode:
   // agy takes its prompt on argv (see `buildArgs`), so this def is
   // argv-budgeted like the other plain-stream argv adapters (aider,
   // deepseek) rather than `promptViaStdin`. Without one of these three
   // fields `assessAgentExecutorCompatibility` rejects the def outright.
-  maxPromptArgBytes: 30_000,
   // `buildArgs` pushes the prompt verbatim as the final argv element (pinned by
   // `defs/__tests__/argv-prompt-position.test.ts`), so prompt variants may fit that slot.
-  argvPromptPosition: 'last',
+  //
   // Structured receipts enable native-tool auditing; they do not enforce an OFF switch.
   // agy's CLI reference exposes no run-scoped settings/permission/MCP override. Global settings
   // writes race other runs, and relocating HOME breaks auth, so audited output alone cannot grant this.
   // Owner 2026-10-29 supersedes the interim refusal: eligible owners always use full access.
   fullCliAccessOnly: true,
   fullCliAccessNote: "Gemini (Antigravity) always runs with full access to this computer, like running it in your own terminal. Pick Claude or Codex if you want the tool limits.",
-  streamFormat: 'json-event-stream',
+  // `eventParser` reads the print-mode `stream-json` frames. ACP runs do not use it; the daemon's
+  // stream parser still imports that dialect for saved output.
+  streamFormat: 'acp-json-rpc',
   liveChat: { transport: 'acp', peerTurns: 'record-only', acpArgs: () => ['acp', '--process-per-session'] },
   eventParser: 'antigravity',
   supportsNativeToolAccess: false,

@@ -147,7 +147,7 @@ it('runs Antigravity after explicit personal MCP consent', async () => {
     nativeCapabilities: { ...hostDefaultCapabilities, userMcp: true } });
   try {
     expect(run.calls[0]!.args).toContain('--dangerously-skip-permissions');
-    expect(run.calls[0]!.args.at(-2)).toBe('-p');
+    expect(run.calls[0]!.args[0]).toBe('acp');
   } finally { run.child.emit('close', 0, null); }
 });
 

@@ -8,6 +8,8 @@ import { geminiToolCallReceipt } from './defs/gemini/tool-calls.js';
 import type { McpBridgeMechanism, NativeCapabilities, RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { AtomicFileWriterPort, FileLockPort } from '@jini-ai/core/contracts/runtime';
 import { ensureAntigravityMcpPermission, prepareAntigravityBridge } from './defs/antigravity/permissions.js';
+import { antigravityVersionRefusal } from './defs/antigravity/version-floor.js';
+import { hasCliParity } from './native-tool-policy.js';
 import { buildCodexMcpDelivery } from './defs/codex/mcp-delivery.js';
 import { CODEX_HOME_ENV, codexTurnsOffPersonalConfig, stageCodexHome, withStagedCodexHome } from './defs/codex/home-staging.js';
 import { CLAUDE_CONFIG_DIR_ENV, stageClaudeConfigDir } from './defs/claude/config-dir.js';
@@ -75,6 +77,22 @@ const CODEX_FIRST_EVENT_TIMING = Object.freeze({
  * declared strategy (`env-passthrough`) is not enough to select it. */
 const MCP_BRIDGE_BY_ID: ReadonlyMap<string, McpBridgeSlot> = new Map([
   ['antigravity', { prepare: (required) => prepareAntigravityBridge(required, { ensurePermission: ensureAntigravityMcpPermission }) }],
+]);
+
+/** An ACP definition whose one-shot run keeps the rules of the non-ACP launch it replaced: no handler is asked,
+ * the Full CLI grant alone decides, and only the prompt and model are sent. Live chat is not affected. */
+type HeadlessOneShotSlot = {
+  permission(required: Parameters<typeof hasCliParity>[0]): 'allow-once' | 'reject';
+  /** Why the installed CLI can't take this launch, checked before spawn; null lets it start. */
+  launchRefusal(required: Parameters<typeof antigravityVersionRefusal>[0]): Promise<string | null>;
+};
+
+/** Keyed by definition id: only a CLI whose one-shot launch moved to ACP takes these rules. */
+const HEADLESS_ONE_SHOT_BY_ID: ReadonlyMap<string, HeadlessOneShotSlot> = new Map([
+  ['antigravity', {
+    permission: policy => hasCliParity(policy) ? 'allow-once' : 'reject',
+    launchRefusal: required => antigravityVersionRefusal(required),
+  }],
 ]);
 
 /** Keyed by the declared `externalMcpInjection` strategy, as the delivery already is: the strategy names the staged-home mechanism. */
@@ -279,8 +297,9 @@ function idSlots({ def }: { def: Pick<RuntimeAgentDef, 'id'> }, _optional: Recor
   const mcpBridge = MCP_BRIDGE_BY_ID.get(def.id);
   const httpMcpEnv = HTTP_MCP_ENV_BY_ID.get(def.id);
   const personalApproval = PERSONAL_APPROVAL_BY_ID.get(def.id);
+  const headlessOneShot = HEADLESS_ONE_SHOT_BY_ID.get(def.id);
   return { filesystem: FILESYSTEM_BY_ID.get(def.id) ?? SHARED_FILESYSTEM_SLOT, ...(mcpBridge ? { mcpBridge } : {}), ...(httpMcpEnv ? { httpMcpEnv } : {}),
-    ...(personalApproval ? { personalApproval } : {}) };
+    ...(personalApproval ? { personalApproval } : {}), ...(headlessOneShot ? { headlessOneShot } : {}) };
 }
 
 /** Strategies for one definition. O(1): a handful of map lookups. A definition that declares nothing gets `{}`
