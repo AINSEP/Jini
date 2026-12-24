@@ -21,9 +21,11 @@ export interface RedactionRule {
   readonly replacement: (required: { match: readonly (string | undefined)[] }) => string;
 }
 
-/** Built-in rules use capture templates so the strict policy can cross a page boundary as data. */
-type BuiltInRule = Omit<RedactionRule, "replacement"> & { readonly replacement: string };
-type PageRule = { readonly source: string; readonly flags: string; readonly replacement: string };
+/** Built-in rules use capture templates so the strict policy can cross a page boundary as data.
+ * A rule with `within` runs only inside that pattern's matches. */
+type BuiltInRule = Omit<RedactionRule, "replacement"> & { readonly replacement: string; readonly within?: RegExp };
+type PagePattern = { readonly source: string; readonly flags: string };
+type PageRule = PagePattern & { readonly replacement: string; readonly within?: PagePattern };
 
 /** Adds the `g` flag when a source pattern (e.g. a caller's rule, authored for a
  *  single `RegExp.exec` caller) does not already carry it — `String.replace` only replaces every
@@ -68,6 +70,9 @@ interface NamedStart {
   readonly start: string;
   readonly flags: string;
   readonly wrapped?: boolean;
+  /** The list this start is looked for in. The closing quote is then consumed, so that each match is
+   * one whole string and never begins at the quote that closes one. */
+  readonly within?: RegExp;
 }
 
 const WHOLE_NAME: NamedStart = { start: String.raw`(?<![A-Za-z0-9])(${LABELED_SECRET_LABELS})(\s*=\s*)`, flags: "gi" };
@@ -91,18 +96,21 @@ const KEY_END = String.raw`(?:\\?["'])?`;
 const COOKIE_KEY_START: NamedStart = {
   start: String.raw`(?<![a-z0-9-])((?:set-)?cookie${KEY_END})(\s*:\s*)`, flags: "gi", wrapped: true,
 };
-// Any closed quoted string, plain or escaped, as a lookbehind steps over the ones already listed.
+// Any closed quoted string, plain or escaped.
 const LISTED_STRING = String.raw`(?:"(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:\\[^\r\n]|[^'\\\r\n])*'` +
   String.raw`|\\"(?:\\\\(?:\\["'])?|[^\\\r\n])*\\"|\\'(?:\\\\(?:\\["'])?|[^\\\r\n])*\\')`;
 const WRAPPED_STARTS: readonly NamedStart[] = WRAPPED_NAMES.map(({ before, name, flags }) => (
   { start: String.raw`${before}(${name}${KEY_END})(\s*[:=]\s*${VALUE_OPENERS})`, flags, wrapped: true }
 ));
-// The second and later strings of a list, at most 64. Groups 1 and 2 are empty so the quoted rules'
-// numbering holds. A quote, then a comma, are checked first, which keeps the longer lookbehind rare.
+// The second and later strings of a list. A whole labelled list is found first, from its label forward,
+// so text with no such list costs nothing more. A last string with no closing quote runs to the line end.
 const LISTED_STARTS: readonly NamedStart[] = WRAPPED_NAMES.map(({ before, name, flags }) => ({
-  start: String.raw`(?=\\?["'])(?<=,\s{0,64})` +
-    String.raw`(?<=${before}${name}${KEY_END}\s{0,64}[:=]\s{0,64}${VALUE_OPENERS}(?:${LISTED_STRING}\s{0,64},\s{0,64}){1,64})()()`,
-  flags,
+  start: String.raw`()(,\s{0,64})`,
+  flags: "g",
+  within: new RegExp(
+    String.raw`${before}(?:${name})${KEY_END}\s{0,64}[:=]\s{0,64}${VALUE_OPENERS}${LISTED_STRING}` +
+      String.raw`(?:\s{0,64},\s{0,64}(?:${LISTED_STRING}|\\?["'][^\r\n]*))+`, flags,
+  ),
 }));
 
 /** Assignment form only — never a bare prose colon (`password: must be...` is untouched). `keep`
@@ -117,21 +125,25 @@ function assignmentRule(keep: string): BuiltInRule {
 
 /** `label="value"`: the quotes stay and only the value is masked. The closing quote is never
  *  consumed, so a value cut off before it is masked to the end of its line and no further. */
-function quotedAssignmentRules(keep: string, { start, flags, wrapped }: NamedStart): readonly BuiltInRule[] {
-  const rule = (opening: string, character: string): BuiltInRule => ({
+function quotedAssignmentRules(keep: string, { start, flags, wrapped, within }: NamedStart): readonly BuiltInRule[] {
+  // `keyCharacter` reads each character one way only, so a string that is no key costs one pass to reject.
+  const rule = (opening: string, character: string, keyCharacter: string, closing: number): BuiltInRule => ({
     kind: "labeled_secret",
     // A value that is one whole marker was already masked. A marker with more text beside it is
     // masked again: `"sk-…;hunter2"` would otherwise keep `hunter2`.
     pattern: new RegExp(
       String.raw`${start}${opening}(?!\[REDACTED:[\w:-]+\](?:\3|[\r\n]|$))` +
-        (wrapped ? String.raw`(?!(?:${character})*\3\s{0,8}:)` : "") + `${keep}(?:${character})+`, flags,
+        (wrapped ? String.raw`(?!(?:${keyCharacter})*\3\s{0,8}:)` : "") + `${keep}(?:${character})+` +
+        (within ? String.raw`(\3)?` : ""), flags,
     ),
-    replacement: `$1$2$3[REDACTED:labeled_secret]`,
+    replacement: `$1$2$3[REDACTED:labeled_secret]${within ? `$${closing}` : ""}`,
+    ...(within && { within }),
   });
   return [
-    rule(String.raw`(["'])`, String.raw`\\[^\r\n]?|(?!\3)[^\\\r\n]`),
+    rule(String.raw`(["'])`, String.raw`\\[^\r\n]?|(?!\3)[^\\\r\n]`, String.raw`\\[^\r\n]|(?!\3)[^\\\r\n]`, 4),
     // The same inside a JSON string, where each quote arrives as `\"`.
-    rule(String.raw`(\\(["']))`, String.raw`\\\\(?:\\["'])?|\\(?!\4)[^\\\r\n]?|[^\\\r\n]`),
+    rule(String.raw`(\\(["']))`, String.raw`\\\\(?:\\["'])?|\\(?!\4)[^\\\r\n]?|[^\\\r\n]`,
+      String.raw`\\(?!\4)[^\r\n]|[^\\\r\n]`, 5),
   ];
 }
 
@@ -312,7 +324,8 @@ function applyRedactionRules(
   let redactions = 0;
   let result = text;
   for (const rule of rules) {
-    result = result.replace(new RegExp(rule.pattern.source, withGlobalFlag(rule.pattern.flags)), (...args: unknown[]) => {
+    const pattern = new RegExp(rule.pattern.source, withGlobalFlag(rule.pattern.flags));
+    const mask = (...args: unknown[]): string => {
       redactions += 1;
       const match = args as readonly (string | undefined)[];
       const { replacement } = rule;
@@ -320,7 +333,9 @@ function applyRedactionRules(
       return typeof replacement === "string"
         ? replacement.replace(/\$(\d)/g, (_token, index: string) => match[Number(index)] ?? "")
         : replacement({ match });
-    });
+    };
+    const within = "within" in rule ? rule.within : undefined;
+    result = within ? result.replace(within, part => part.replace(pattern, mask)) : result.replace(pattern, mask);
   }
   return { text: result, redactions };
 }
@@ -330,8 +345,9 @@ export function pageSecretRedactionRules(
   _required: Record<string, never> = {},
   _optional: Record<string, never> = {},
 ): readonly PageRule[] {
-  return REDACTION_RULES.map(({ pattern, replacement }) => ({
+  return REDACTION_RULES.map(({ pattern, replacement, within }) => ({
     source: pattern.source, flags: withGlobalFlag(pattern.flags), replacement,
+    ...(within && { within: { source: within.source, flags: withGlobalFlag(within.flags) } }),
   }));
 }
 
@@ -343,8 +359,11 @@ export function pageSecretRedactionRules(
 export function redactPageSecretText({ text, rules }: { text: string; rules: readonly PageRule[] }): string {
   // Page evaluation serializes this function alone, so every dependency must be an argument or a builtin.
   let result = text;
-  for (const { source, flags, replacement } of rules) {
-    result = result.replace(new RegExp(source, flags), replacement);
+  for (const { source, flags, replacement, within } of rules) {
+    const pattern = new RegExp(source, flags);
+    result = within
+      ? result.replace(new RegExp(within.source, within.flags), part => part.replace(pattern, replacement))
+      : result.replace(pattern, replacement);
   }
   return result;
 }

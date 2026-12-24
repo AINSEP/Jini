@@ -13,4 +13,7 @@ Observability also masks such a value after a colon: header names, JSON keys and
 including `set-cookie` as a list or a single string. A validation message listed under a secret label,
 such as `{"password":["This field is required."]}`, is now masked too. Nested objects stay readable.
 
+An entry of `pageSecretRedactionRules` may carry a `within` pattern; `redactPageSecretText` honours it,
+so pass the rules to it whole.
+
 `@jini-ai/core/redaction` additionally exports `VALUE_OPENERS` and `SIGNED_QUERY_RE`.
