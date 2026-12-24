@@ -194,6 +194,10 @@ const data = createObservabilityClient(
 <ObservabilityPage data={data} slots={{ confirm: askThePerson }} />;
 ```
 
+A failing row opens onto its stored reasons, when it last failed and whether it still does, with "Copy
+details". To also offer "Report a problem", pass `reporting={{ email, issueUrl }}`, either one or both.
+It fills the masked details into the person's own mail or browser; the app sends nothing.
+
 ### Browser part
 
 Load it in the page only, never on a server. `page` is a route pattern the app chooses, never the raw
