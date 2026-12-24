@@ -12,6 +12,9 @@ const UNSETTLED = `('cancelled', 'canceled', 'interrupted')`;
 /** Kinds whose trace is the failed work itself, so an error recorded in it says why it failed. */
 const OWN_TRACE = `('http.request', 'run', 'job')`;
 
+// AI runs may overlap; only a completed success or failure can supersede another.
+export const aiSettlement = "CASE WHEN outcome IN ('succeeded', 'failed') THEN ended_at END";
+
 export const failureKey = (kind: string, name: string): string => JSON.stringify([kind, name]);
 
 function sql(seen: string, hasLaunches: boolean): string {
@@ -21,7 +24,8 @@ function sql(seen: string, hasLaunches: boolean): string {
       SELECT trace_id, message, stack, max(occurred_at) FROM errors
       WHERE trace_id IN (SELECT trace_id FROM seen WHERE failed) GROUP BY trace_id),
     newest(kind, name, still, at) AS (
-      SELECT kind, name, failed, max(at) FROM seen WHERE failed OR coalesce(outcome, '') NOT IN ${UNSETTLED} GROUP BY kind, name),
+      SELECT kind, name, failed, max(settled_at) FROM seen
+      WHERE settled_at IS NOT NULL AND (failed OR coalesce(outcome, '') NOT IN ${UNSETTLED}) GROUP BY kind, name),
     why AS (
       SELECT s.kind, s.name, s.at, s.launch_id, substr(coalesce(s.reason, e.message), 1, ${MAX_TEXT}) AS reason,
         substr(e.stack, 1, ${MAX_STACK}) AS stack
@@ -47,7 +51,7 @@ function factsOf(rows: readonly SqliteTraceRow[]): FailureFacts {
 
 /**
  * The failures per `failureKey`. `seen` is a list of common table expressions, without `WITH`, that
- * ends in `seen(kind, name, at, failed, outcome, reason, trace_id, launch_id)`: every run to judge.
+ * ends in `seen(kind, name, at, failed, outcome, reason, trace_id, launch_id, settled_at)`: every run to judge.
  * @complexity O(n log n) in SQLite over `seen`.
  */
 export function readFailureFacts({ query, seen, params, hasLaunches }: {

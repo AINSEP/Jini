@@ -109,8 +109,8 @@ function failuresByName(context: ReadContext, where: Condition): readonly JobFai
   if (names.length === 0) return [];
   const facts = readFailureFacts({
     query: context.query, hasLaunches: context.hasLaunches, params: where.params,
-    seen: `seen(kind, name, at, failed, outcome, reason, trace_id, launch_id) AS (
-      SELECT 'job', j.name, coalesce(j.ended_at, j.at), j.state = 'failed', j.state, nullif(j.error_code, ''), j.trace_id, j.launch_id
+    seen: `seen(kind, name, at, failed, outcome, reason, trace_id, launch_id, settled_at) AS (
+      SELECT 'job', j.name, coalesce(j.ended_at, j.at), j.state = 'failed', j.state, nullif(j.error_code, ''), j.trace_id, j.launch_id, coalesce(j.ended_at, j.at)
       FROM job_runs j WHERE ${where.sql})`,
   });
   return names.map(row => ({

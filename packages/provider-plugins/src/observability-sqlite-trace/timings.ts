@@ -18,7 +18,7 @@ import {
   type TraceTimingSort, type TraceTimingsQuery, type TraceTimingsReader, type TraceTimingsReport,
 } from '@jini-ai/core/contracts/observability';
 import type { SqliteTraceRow, SqlValue } from './contract.js';
-import { failureKey, readFailureFacts } from './failure-facts.js';
+import { aiSettlement, failureKey, readFailureFacts } from './failure-facts.js';
 import { launchStatus, probeProcess, type ProcessProbe } from './launch-status.js';
 import { checkTraceSchema } from './node-database.js';
 
@@ -112,16 +112,16 @@ function samples({ hasAbandoned, hasLaunches }: FileShape, launches: { cte: stri
   const modelReason = `coalesce(nullif(error_message, ''), nullif(error_code, ''))`;
   // A call whose input was not captured holds only its error message as output, never its result.
   const toolReason = `coalesce(CASE WHEN input_text IS NULL THEN nullif(output_text, '') END, failure_stage, error_class)`;
-  return `bounds(since, until) AS (VALUES (?, ?)), ${launches.cte}samples(kind, name, started_at, duration, failed, outcome, attributes, trace_id, reason, launch_id) AS (
+  return `bounds(since, until) AS (VALUES (?, ?)), ${launches.cte}samples(kind, name, started_at, duration, failed, outcome, attributes, trace_id, reason, launch_id, settled_at) AS (
     SELECT kind, ${SPAN_NAME}, started_at, max(ended_at - started_at, 0), failed, outcome, attributes, trace_id,
-      coalesce(nullif(error_message, ''), nullif(error_type, '')), ${launch}
+      coalesce(nullif(error_message, ''), nullif(error_type, '')), ${launch}, started_at
       FROM spans WHERE ${finished} AND kind <> 'budget'
-    UNION ALL SELECT 'tool_call', name, started_at, max(ended_at - started_at, 0), is_error, NULL, '{}', trace_id, ${toolReason}, ${launch}
+    UNION ALL SELECT 'tool_call', name, started_at, max(ended_at - started_at, 0), is_error, NULL, '{}', trace_id, ${toolReason}, ${launch}, started_at
       FROM tool_calls WHERE ${finished}${hasAbandoned ? ' AND abandoned = 0' : ''}
     UNION ALL SELECT 'turn', coalesce(nullif(model, ''), 'model'), started_at, max(ended_at - started_at, 0),
-      error_code IS NOT NULL OR error_message IS NOT NULL, stop_reason, '{}', trace_id, ${modelReason}, ${launch} FROM turns WHERE ${finished}
+      error_code IS NOT NULL OR error_message IS NOT NULL, stop_reason, '{}', trace_id, ${modelReason}, ${launch}, started_at FROM turns WHERE ${finished}
     UNION ALL SELECT 'run', coalesce(nullif(agent_id, ''), nullif(model, ''), 'run'), started_at, max(ended_at - started_at, 0),
-      coalesce(outcome = 'failed', 0), outcome, '{}', trace_id, ${modelReason}, ${launch} FROM runs WHERE ${finished}
+      coalesce(outcome = 'failed', 0), outcome, '{}', trace_id, ${modelReason}, ${launch}, ${aiSettlement} FROM runs WHERE ${finished}
   )`;
 }
 
@@ -240,8 +240,8 @@ export async function readTraceTimings(source: TraceTimingSource, query: TraceTi
     [...window, ...launches.params, ...where.params, maxSamples + 1, maxSamples, minCount, limit + 1]);
     const failures = found.some(row => Number(row.failed_count) > 0) ? readFailureFacts({
       query: run, hasLaunches: shape.hasLaunches, params: [...window, ...launches.params, ...where.params],
-      seen: `${samples(shape, launches)}, seen(kind, name, at, failed, outcome, reason, trace_id, launch_id) AS (
-        SELECT kind, name, started_at, failed, outcome, reason, trace_id, launch_id FROM samples ${where.sql})`,
+      seen: `${samples(shape, launches)}, seen(kind, name, at, failed, outcome, reason, trace_id, launch_id, settled_at) AS (
+        SELECT kind, name, started_at, failed, outcome, reason, trace_id, launch_id, settled_at FROM samples ${where.sql})`,
     }) : undefined;
     return { found, failures };
   });

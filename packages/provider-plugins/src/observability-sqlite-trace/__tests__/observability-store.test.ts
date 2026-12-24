@@ -247,3 +247,25 @@ describe('why something failed', () => {
     expect(failures).toEqual([]);
   });
 });
+
+it('uses the last AI run to settle, despite newer running or cancelled runs', async () => {
+  const { store, reader } = open();
+  const start = (id: string, at: number) => store.recordAiTrace({ event: {
+    kind: 'run_started', traceId: id, runId: id, at, agentId: 'helper',
+    provider: null, model: null, sessionId: null, input: null, tags: [],
+  } });
+  const finish = (id: string, at: number, outcome: 'succeeded' | 'failed' | 'cancelled') =>
+    store.recordAiTrace({ event: { kind: 'run_finished', traceId: id, at, outcome, error: null,
+      totals: { turns: 0, toolCalls: 0, toolErrors: 0, inputTokens: null, outputTokens: null, costUsd: null },
+    } });
+  start('long', 1_000);
+  start('failed', 2_000);
+  finish('failed', 3_000, 'failed');
+  start('cancelled', 4_000);
+  finish('cancelled', 5_000, 'cancelled');
+  start('running', 6_000);
+  expect((await reader.readAiTotals({ since: 0 })).rows[0]?.failure?.stillFailing).toBe(true);
+
+  finish('long', 7_000, 'succeeded');
+  expect((await reader.readAiTotals({ since: 0 })).rows[0]?.failure?.stillFailing).toBe(false);
+});
