@@ -77,6 +77,12 @@ const MCP_BRIDGE_BY_ID: ReadonlyMap<string, McpBridgeSlot> = new Map([
   ['antigravity', { prepare: (required) => prepareAntigravityBridge(required, { ensurePermission: ensureAntigravityMcpPermission }) }],
 ]);
 
+/** Keyed by definition id: this CLI's one-shot form approves nothing without Full CLI access, so its
+ * ACP form must not either. */
+const ACP_APPROVAL_BY_ID: ReadonlyMap<string, { readonly approvalsNeedCliParity: boolean }> = new Map([
+  ['antigravity', { approvalsNeedCliParity: true }],
+]);
+
 /** Keyed by the declared `externalMcpInjection` strategy, as the delivery already is: the strategy names the staged-home mechanism. */
 const MCP_HOME_BY_STRATEGY: ReadonlyMap<string, McpHomeSlot> = new Map([
   ['codex-toml', {
@@ -279,7 +285,8 @@ function idSlots({ def }: { def: Pick<RuntimeAgentDef, 'id'> }, _optional: Recor
   const mcpBridge = MCP_BRIDGE_BY_ID.get(def.id);
   const httpMcpEnv = HTTP_MCP_ENV_BY_ID.get(def.id);
   const personalApproval = PERSONAL_APPROVAL_BY_ID.get(def.id);
-  return { filesystem: FILESYSTEM_BY_ID.get(def.id) ?? SHARED_FILESYSTEM_SLOT, ...(mcpBridge ? { mcpBridge } : {}), ...(httpMcpEnv ? { httpMcpEnv } : {}),
+  const acpApproval = ACP_APPROVAL_BY_ID.get(def.id);
+  return { ...(acpApproval ? { acpApproval } : {}), filesystem: FILESYSTEM_BY_ID.get(def.id) ?? SHARED_FILESYSTEM_SLOT, ...(mcpBridge ? { mcpBridge } : {}), ...(httpMcpEnv ? { httpMcpEnv } : {}),
     ...(personalApproval ? { personalApproval } : {}) };
 }
 

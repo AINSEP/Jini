@@ -90,6 +90,9 @@ export interface AttachAcpSessionOptions {
   personalToolPermission?: (request: AcpPermissionRequest) => Promise<AcpPermissionDecision> | undefined;
   /** Default policy when no handler is injected: bypass allows once; otherwise reject. */
   permissionMode?: RuntimeBuildOptions['permissionMode'];
+  /** Default policy only: bypass allows nothing unless `cliParity` is also set, and each refusal is
+   * shown as a failed tool call. For a CLI whose other launch forms need the same grant. */
+  approvalsNeedCliParity?: boolean;
   clientName?: string;
   clientVersion?: string;
   stageTimeoutMs?: number;

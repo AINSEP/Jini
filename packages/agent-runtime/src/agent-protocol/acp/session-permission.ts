@@ -7,6 +7,8 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { JsonRpcId, UnknownRecord } from './types.js';
 import { asObject } from './json.js';
+import { hasCliParity } from '../../native-tool-policy.js';
+import { showRefusedToolCall } from './session-native-tools.js';
 import { sendRpcResult, isJsonRpcId, choosePermissionOutcome } from './rpc.js';
 import { clearStageTimer, resetStageTimer, sendAgent, type AcpRun } from './session-run.js';
 import type { AcpPermissionDecision, AcpPermissionOption, AcpPermissionRequest, AttachAcpSessionOptions } from './session-types.js';
@@ -119,9 +121,26 @@ function permissionRequestFor(reply: PermissionReply, params: UnknownRecord, sig
   };
 }
 
+/** No handler to ask, so the run's own policy answers. For a CLI that needs Full CLI access to approve
+ * anything (`approvalsNeedCliParity`), a run without it is refused, and the refusal is shown in the chat. */
+function answerByPolicy(reply: PermissionReply): void {
+  const { run, requestId, toolCall, optionRecords } = reply;
+  const { permissionMode, cliParity, approvalsNeedCliParity } = run.options;
+  const refused = approvalsNeedCliParity === true && !hasCliParity({ permissionMode, cliParity });
+  respondToPermission(reply, defaultPermissionDecision({ optionRecords }, {
+    permissionMode: refused ? 'restricted' : permissionMode, cliParity,
+  }));
+  if (!refused || run.cancelRequested || run.aborted || run.finished) return;
+  try {
+    showRefusedToolCall({ state: run.state, effects: run.options, toolCall, fallbackId: `permission-${requestId}` });
+  } catch {
+    // The request is already answered; a failing event sink must not turn it into a run failure.
+  }
+}
+
 function askPermissionHandler(reply: PermissionReply, params: UnknownRecord, signal: AbortSignal): void {
-  const { run, optionRecords } = reply;
-  const { onPermissionRequest, personalToolPermission, permissionMode, cliParity } = run.options;
+  const { run } = reply;
+  const { onPermissionRequest, personalToolPermission } = run.options;
   const cancel = () => respondToPermission(reply, { outcome: 'cancelled' });
   const answer = (decision: AcpPermissionDecision | Promise<AcpPermissionDecision>) => {
     Promise.resolve(decision).then((value) => respondToPermission(reply, value), cancel);
@@ -130,10 +149,7 @@ function askPermissionHandler(reply: PermissionReply, params: UnknownRecord, sig
     const request = permissionRequestFor(reply, params, signal);
     const personal = personalToolPermission?.(request);
     if (personal) return answer(personal);
-    if (!onPermissionRequest) {
-      respondToPermission(reply, defaultPermissionDecision({ optionRecords }, { permissionMode, cliParity }));
-      return;
-    }
+    if (!onPermissionRequest) return answerByPolicy(reply);
     answer(onPermissionRequest(request));
   } catch {
     cancel();

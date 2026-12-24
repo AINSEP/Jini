@@ -104,6 +104,8 @@ export interface AgentRuntimeStrategies {
   /** Opens the definition's live wire session. The daemon supplies process and persistence effects. */
   readonly liveChatWire?: LiveChatWire;
   readonly mcpBridgeMechanism?: McpBridgeMechanism;
+  /** Extra permission rule for the definition's ACP sessions, passed straight to `sessions.attachAcp`. */
+  readonly acpApproval?: { readonly approvalsNeedCliParity: boolean };
   readonly expectsTerminalFrame?: boolean;
   readonly reportedModelOnly?: boolean;
   readonly catalogNamesRequireEvidence?: boolean;

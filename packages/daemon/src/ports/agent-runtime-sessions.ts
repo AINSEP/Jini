@@ -105,6 +105,8 @@ export interface AttachAcpSessionOptions {
   personalToolPermission?: (request: AcpPermissionRequest) => Promise<AcpPermissionDecision> | undefined;
   /** Default policy when no handler is injected: bypass allows once; otherwise reject. */
   permissionMode?: RuntimeBuildOptions['permissionMode'];
+  /** Bypass allows nothing without `cliParity`; see `AttachAcpSessionOptions.approvalsNeedCliParity`. */
+  approvalsNeedCliParity?: boolean;
   stageTimeoutMs?: number;
   /** Saved handle to restore if the agent advertises resume or load. */
   resumeSessionId?: string | null;

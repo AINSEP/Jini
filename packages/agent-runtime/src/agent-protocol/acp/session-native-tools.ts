@@ -28,6 +28,8 @@ export interface AcpNativeToolCall {
   done: boolean;
 }
 
+const REFUSED_MESSAGE = "Not run. This chat does not have Full CLI access, so the agent's request to use this tool was refused.";
+
 const record = (value: unknown): UnknownRecord =>
   (value && typeof value === 'object' && !Array.isArray(value) ? value as UnknownRecord : {});
 const text = (value: unknown): string | undefined => (typeof value === 'string' && value ? value : undefined);
@@ -73,9 +75,13 @@ function tracked({ state, update, toolCallId }: { state: AcpSessionState; update
   if (known) return known;
   const name = TOOL_NAMES[String(update.kind)];
   if (!name) return;
-  const call: AcpNativeToolCall = { name, rawInput: {}, path: undefined, title: undefined, output: '', started: false, done: false };
+  const call = newCall(name);
   state.acpNativeToolCalls.set(toolCallId, call);
   return call;
+}
+
+function newCall(name: string): AcpNativeToolCall {
+  return { name, rawInput: {}, path: undefined, title: undefined, output: '', started: false, done: false };
 }
 
 /** Shown as soon as its input is known, so a long command is visible while it runs. */
@@ -103,4 +109,26 @@ export function mirrorNativeToolEvent({ state, effects, update, toolCallId }: {
   call.done = true;
   effects.send({ event: 'agent', payload: { type: 'tool_result', toolUseId: toolCallId, content: resultContent(call), isError: failed } });
   if (CHANGE_NAMES.has(call.name)) state.emittedConcreteToolEvent = true;
+}
+
+/** Shows a call the run's policy refused, of any kind: otherwise it just vanishes from the chat.
+ * The call is closed here, so later frames for it add nothing. */
+export function showRefusedToolCall({ state, effects, toolCall, fallbackId }: {
+  state: AcpSessionState;
+  effects: Pick<AcpSessionEffects, 'send'>;
+  toolCall: UnknownRecord | null;
+  fallbackId: string;
+}, _optional: Record<string, never> = {}): void {
+  const update = record(toolCall);
+  const id = text(update.toolCallId) ?? fallbackId;
+  const call = state.acpNativeToolCalls.get(id) ?? newCall(TOOL_NAMES[String(update.kind)] ?? 'Tool');
+  const artifact = state.acpArtifactRunEventState.get(id);
+  if (call.done || artifact?.emitted) return;
+  if (artifact) artifact.emitted = true;
+  collect({ call, update });
+  state.acpNativeToolCalls.set(id, call);
+  if (!call.started) effects.send({ event: 'agent', payload: { type: 'tool_use', id, name: call.name, input: inputOf(call) } });
+  call.started = true;
+  call.done = true;
+  effects.send({ event: 'agent', payload: { type: 'tool_result', toolUseId: id, content: REFUSED_MESSAGE, isError: true } });
 }

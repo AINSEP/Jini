@@ -149,7 +149,8 @@ async function dispatchAcpPrompt({ live, scope, input, def, child, modelCatalog,
       mcpBridge,
     }, deps: {
       ...driverLifecycleDeps({ scope, cleanupStagedFiles }),
-      attachAcpSession: (required, optional) => scope.agentRuntime.sessions.attachAcp(required, optional),
+      attachAcpSession: (required, optional) => scope.agentRuntime.sessions.attachAcp(required,
+        { ...optional, ...scope.agentRuntime.strategies.for({ def }).acpApproval }),
       shouldWarnUnsupportedModel: sessionId => scope.shouldWarnAcpModelControl(def.id, sessionId),
       shouldWarnMcpServer: (sessionId, name, unavailable) => scope.shouldWarnAcpMcpServer({
         agentId: def.id, sessionId, name, unavailable,

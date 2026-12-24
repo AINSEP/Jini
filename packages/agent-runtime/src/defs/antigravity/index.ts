@@ -6,6 +6,7 @@ import type {
   RuntimeContext,
   RuntimeModelOption,
 } from '@jini-ai/core/contracts/agents';
+import { hasCliParity } from '../../native-tool-policy.js';
 
 // `agy` v1.1.24 has a real `--model <id>` flag (`agy --help`: "Model for the current CLI
 // session") plus a machine-readable `agy models` subcommand that lists every selectable model as
@@ -147,9 +148,7 @@ const AGY_MODEL_LISTING = { args: ['models'], parse: parseAgyModels, timeoutMs: 
 
 // Match the owner's existing Full CLI grant; never infer approval from headless mode.
 function skipPermissionsArgs({ options }: { options: RuntimeBuildOptions }): string[] {
-  return options.cliParity === true && options.permissionMode === 'bypass' && options.nativeToolAccess !== false
-    ? ['--dangerously-skip-permissions']
-    : [];
+  return hasCliParity(options) ? ['--dangerously-skip-permissions'] : [];
 }
 
 // Always opt into `--log-file` when the daemon supplied a path so
