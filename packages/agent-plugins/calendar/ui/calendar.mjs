@@ -406,7 +406,8 @@ function requests({ root, listeners, state, invoke, host, render, notify, text }
   async function saveStep(name, input) {
     const outcome = await hold(async () => {
       const code = await write(name, input);
-      // The panel stays open over the read-back, so a press held on it still holds that drawing.
+      // A save closes the event; it opens again at once so that the button can be pressed again, and
+      // a press held on the panel over the read-back still holds that drawing.
       if (!code) state.mode = 'details';
       return { code, done: !code && await readBack() };
     }, { inert: false, evenIfRemoved: true });
