@@ -640,3 +640,24 @@ test('a host that never answers is given up on, and the calendar events still sh
     'Some events could not be loaded: the host did not answer within 0.001 seconds (HOST_EVENTS_TIMEOUT)');
   assert.ok(find('.jini-calendar__event'));
 });
+
+test('a delete question starts on the button that keeps the event, so another Enter never deletes', async (t) => {
+  for (const [events, scope] of [[[item]], [[{ ...item, originalStart: item.start }], 'occurrence'], [[{ ...item, originalStart: item.start }], 'series']]) {
+    const { action, find, window, calls } = await mount(t, () => ({ events }));
+    const enter = (repeat) => window.document.activeElement.dispatchEvent(
+      new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, repeat }));
+    action('select').click();
+    action('delete').focus();
+    enter(false);
+    if (scope) {
+      action(scope).focus();
+      enter(false);
+    }
+    assert.equal(window.document.activeElement, find('aside [data-action="cancel"]'), scope);
+    enter(true);
+    enter(false);
+    await setImmediate();
+    assert.equal(calls.length, 1, scope);
+  }
+});
+

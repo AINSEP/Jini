@@ -205,12 +205,19 @@ function activeButton(root, element, mode) {
 }
 
 // An event opens with the focus on its panel: on a button there, a second Enter would act on the
-// event. A question or a form starts on its first control.
+// event. A delete question starts on the button that keeps the event, and a choice or a form on its
+// first control.
+function focusPanel(root, mode) {
+  const panel = root.querySelector('.jini-calendar__panel');
+  if (mode === 'details') return panel?.focus();
+  const first = mode === 'delete' ? '[data-action="cancel"]' : 'input, button';
+  (panel?.querySelector(first) ?? panel)?.focus();
+}
+
 function changePanel({ root, state, render }, button) {
   if (!openPanel(state, button.dataset)) return;
   render();
-  const panel = root.querySelector('.jini-calendar__panel');
-  (state.mode === 'details' ? panel : panel?.querySelector('input, button'))?.focus();
+  focusPanel(root, state.mode);
 }
 
 // The actions that do more than change the panel.
@@ -219,6 +226,7 @@ const commands = {
     if (context.state.intent === 'edit') return context.editSeries();
     openPanel(context.state, button.dataset);
     context.render();
+    focusPanel(context.root, context.state.mode);
   },
   'confirm-delete': ({ state, save }) => save('calendar_delete_event', writeTarget(state)),
   'host-open': ({ state, host }) => host.openHostEvent?.(state.hostSelected),
