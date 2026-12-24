@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { SqliteTraceDatabase, SqlValue } from '../contract.js';
 import { pruneCompletedTraces } from '../reader.js';
+import { pruneHeld } from '../retention-pruning.js';
 import { createRetentionMaintenance } from '../retention.js';
 import { migrate } from '../schema.js';
 import { createSignalTable } from '../signal-tables.js';
@@ -175,4 +176,20 @@ test('opening an existing version 5 file adds the time indexes without raising i
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+
+test('counts a partial removal of a run and trims expired markers within that batch', async () => {
+  await db.exec({ sql: `INSERT INTO runs (app, scenario, "commit", trace_id, ended_at)
+    VALUES ('test', 'pruning', 'one', 'old-run', 10);
+    WITH RECURSIVE markers(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM markers WHERE n < 10000)
+    INSERT INTO trace_counters (name, value) SELECT 'expired:old-marker-' || n, n FROM markers;` });
+  await errors(250);
+  await db.exec({ sql: "UPDATE errors SET trace_id = 'old-run'" });
+  const result = await pruneHeld({ ...retention(), nowMs: 1_000, keepGoing: () => false });
+  expect(result).toMatchObject({ removed: 100, pending: true });
+  expect(await count('runs')).toBe(1);
+  expect(await count('errors')).toBe(150);
+  const [markers] = await db.query({ sql: "SELECT count(*) AS count FROM trace_counters WHERE name LIKE 'expired:%'" });
+  expect(markers?.count).toBe(10_000);
 });

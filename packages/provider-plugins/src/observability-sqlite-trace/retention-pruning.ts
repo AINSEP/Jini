@@ -169,11 +169,11 @@ async function deleteRows(input: Batch, table: string, rows: readonly SqliteTrac
 
 async function deleteRuns(input: Batch, selected: readonly Candidate[]) {
   const rows = await stillEligible(input, 'runs', selected);
-  if (!rows.length) return { removed: 0, pending: false };
-  const pending = await deleteOwned(input, rows);
+  if (!rows.length) return { removed: 0, childrenRemoved: 0, pending: false };
+  const { pending, childrenRemoved } = await deleteOwned(input, rows);
   const complete = rows.filter(row => !pending.has(ownerKey(row)));
   const removed = complete.length === 0 ? 0 : await deleteRows(input, 'runs', complete);
-  return { removed, pending: pending.size > 0 };
+  return { removed, childrenRemoved, pending: pending.size > 0 };
 }
 
 const ownerTags = (row: SqliteTraceRow): string[] => [row.app, row.scenario, row.commit] as string[];
@@ -208,7 +208,7 @@ async function deleteOwned(input: Batch, runs: readonly SqliteTraceRow[]) {
       if (result.pending) pending.add(id);
     }
   }
-  return pending;
+  return { pending, childrenRemoved: BATCH_SIZE - remaining };
 }
 
 async function deleteSelected(input: Batch, selected: readonly Candidate[]) {
@@ -218,7 +218,8 @@ async function deleteSelected(input: Batch, selected: readonly Candidate[]) {
     const rows = await stillEligible(input, table, selected);
     if (rows.length) removed += await deleteRows(input, table, rows);
   }
-  return { removed, pending: runs.pending };
+  const trimmed = input.counted ? await trimExpired(input.db, BATCH_SIZE) : 0;
+  return { removed, childrenRemoved: runs.childrenRemoved, pending: runs.pending || trimmed === BATCH_SIZE };
 }
 
 /** Rowid spans, not counts: two index probes per table instead of a scan. */
@@ -284,7 +285,7 @@ async function startingBatch(pass: Pass): Promise<number> {
 }
 
 /** What the batches of one pass carry forward. */
-interface Progress { bytes: number; removed: number; target: number; pressureBatchSize: number }
+interface Progress { bytes: number; removed: number; removedRoots: number; target: number; pressureBatchSize: number }
 
 function tighten({ maxBytes }: Pass, progress: Progress): void {
   progress.target = maxBytes - Math.ceil(maxBytes / 5);
@@ -296,11 +297,14 @@ function tighten({ maxBytes }: Pass, progress: Progress): void {
 async function pruneBatch(pass: Pass, progress: Progress): Promise<boolean> {
   const batch = { ...pass, pressure: progress.bytes > progress.target, pressureBatchSize: progress.pressureBatchSize };
   const { selected, pressure } = await planBatch(batch);
-  if (!selected.length) return true;
+  if (!selected.length && !batch.counted) return true;
   const deleted = await pass.db.transaction({ work: () => deleteSelected(batch, selected) });
-  progress.removed += deleted.removed;
+  const removed = deleted.removed + deleted.childrenRemoved;
+  progress.removed += removed;
+  progress.removedRoots += deleted.removed;
   progress.bytes = checkedNumber(await pass.usedBytes(), 0);
-  if (pressure && deleted.removed > 0) tighten(pass, progress);
+  if (pressure && removed > 0) tighten(pass, progress);
+  if (selected.length === 0) return !deleted.pending;
   return !deleted.pending && passIsDone({ bytes: progress.bytes, target: progress.target, pressure, selected: selected.length });
 }
 
@@ -315,11 +319,10 @@ async function pruneBatches(pass: Pass, progress: Progress): Promise<boolean> {
 }
 
 async function prunePass(pass: Pass) {
-  const { db, maxBytes, bytes } = pass;
-  const progress: Progress = { bytes, removed: 0, target: maxBytes, pressureBatchSize: await startingBatch(pass) };
+  const { maxBytes, bytes } = pass;
+  const progress: Progress = { bytes, removed: 0, removedRoots: 0, target: maxBytes, pressureBatchSize: await startingBatch(pass) };
   const pending = await pruneBatches(pass, progress);
-  if (progress.removed > 0 && pass.counted) await trimExpired(db);
-  return { removed: progress.removed, overBudget: progress.bytes > maxBytes, pending };
+  return { removed: progress.removed, removedRoots: progress.removedRoots, overBudget: progress.bytes > maxBytes, pending };
 }
 
 type PruneOptions = TraceScope & {
@@ -332,7 +335,7 @@ type PruneOptions = TraceScope & {
  * the oldest rows of the whole file: the byte budget is the file's, so trimming only one tuple
  * would delete its newest rows while older commits kept filling the file.
  */
-export async function pruneHeld(options: PruneOptions & { everyTag?: boolean }): Promise<{ removed: number; overBudget: boolean; pending: boolean }> {
+export async function pruneHeld(options: PruneOptions & { everyTag?: boolean }): Promise<{ removed: number; removedRoots: number; overBudget: boolean; pending: boolean }> {
   const { db, tags, nowMs, maxAgeMs, maxBytes, usedBytes, includeStandalone = false, keepGoing = () => true } = options;
   const scope = options.everyTag ? [] : scopeValues(tags);
   const cutoff = checkedNumber(nowMs, 0) - checkedNumber(maxAgeMs, 1);
@@ -348,7 +351,7 @@ export async function pruneHeld(options: PruneOptions & { everyTag?: boolean }):
  */
 export function pruneCompletedTraces(options: PruneOptions): Promise<{ removed: number; overBudget: boolean }> {
   return serializeTraceAccess(options.db, async () => {
-    const { removed, overBudget } = await pruneHeld(options);
-    return { removed, overBudget };
+    const { removedRoots, overBudget } = await pruneHeld(options);
+    return { removed: removedRoots, overBudget };
   });
 }
