@@ -318,7 +318,14 @@ export const antigravityAgentDef = {
   stdoutPolicy: { buffering: 'line', sanitize: sanitizeAntigravityWireLine },
   installUrl: 'https://antigravity.google/cli',
   docsUrl: 'https://antigravity.google/docs/cli-overview',
-  // `externalMcpInjection: 'env-passthrough'` — the prior verdict here ("no safe, run-scoped
+  // `externalMcpInjection: 'acp-merge'` — `agy acp` accepts MCP servers in `session/new`, each with
+  // its own env, so each run gets its own tool server settings and `agy`'s own process env carries
+  // none of them. The permission rule for that server still lives in agy's settings file, which is why
+  // `mcpPersonalSettings` keeps the personal-setup approval. A global entry left behind by
+  // `mcp install antigravity` now starts without a run id and exits, so it can't act for a run.
+  // Servers given in `session/new` are a feature of `agy acp`; `agy -p` has no equivalent.
+  //
+  // Superseded, kept for what was learned about `agy -p`: `externalMcpInjection: 'env-passthrough'` — the prior verdict here ("no safe, run-scoped
   // delivery mechanism exists") stood as long as the only candidates were a per-run config
   // flag/relocatable home dir, neither of which `agy` has (see the probes below, still accurate).
   // What flips the verdict is a THIRD property, verified live and not previously tested: `agy`
@@ -380,7 +387,8 @@ export const antigravityAgentDef = {
   //
   // No hang was observed on any of these probes (all completed in well under `--print-timeout`'s
   // default 5m).
-  externalMcpInjection: 'env-passthrough',
+  externalMcpInjection: 'acp-merge',
+  mcpPersonalSettings: true,
 } satisfies RuntimeAgentDef;
 
 /** One `id<TAB>label` row of `agy models`, or `null` for the progress banner and tab-less lines. */

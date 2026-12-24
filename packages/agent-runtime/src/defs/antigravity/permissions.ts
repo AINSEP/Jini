@@ -58,11 +58,12 @@ export async function ensureAntigravityMcpPermission(
   } }, { createParent: true, timeoutMs: 5000 });
 }
 
-/** Prepare this CLI's persistent MCP permission before an env-passthrough launch. */
+/** Prepare this CLI's persistent MCP permission before a launch that delivers the host's server,
+ * whether it travels with the ACP session or is inherited from the process env. */
 export async function prepareAntigravityBridge(
   { delivery, serverName, fileLock, writer }: { delivery: { readonly kind: string } | null; serverName: string; fileLock: FileLockPort; writer: AtomicFileWriterPort },
   { ensurePermission }: { ensurePermission: typeof ensureAntigravityMcpPermission },
 ): Promise<void> {
-  if (delivery?.kind !== 'env-passthrough') return;
+  if (delivery?.kind !== 'acp-merge' && delivery?.kind !== 'env-passthrough') return;
   await ensurePermission({ settingsPath: join(homedir(), '.gemini', 'antigravity-cli', 'settings.json'), serverName, fileLock, writer });
 }

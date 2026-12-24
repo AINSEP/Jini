@@ -119,7 +119,8 @@ function personalPermission({ scope, input, servers }: { scope: ExecutorScope; i
 
 /** What a chat can carry into a later turn, and how its output is redacted. A definition with
  * `headlessOneShot` rules sends a one-shot run none of the former: only the prompt and model, with
- * every permission request refused. */
+ * every permission request refused. The host's tool server is no chat choice: `mcpBridge` carries it
+ * to either kind of run. */
 function acpRunOptions({ live, scope, input, def, overlayDelivery }: {
   live: import('./live-chat/session.js').LiveTurn['rpc']; scope: ExecutorScope; input: AgentExecutorRunInput;
   def: RuntimeAgentDef; overlayDelivery: SystemPromptOverlayDelivery;

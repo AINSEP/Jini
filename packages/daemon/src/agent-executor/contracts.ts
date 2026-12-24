@@ -713,9 +713,10 @@ export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
   readonly mcpJsonInjection?: McpJsonInjectionOptions;
 
   /**
-   * The name this host's tool server is registered under in a CLI settings file that is shared with
-   * other apps (`env-passthrough` delivery): the run's permission grant is written for
-   * this name. Register the server under the same name (`createInheritedMcpPreparation`'s `serverName`).
+   * The name this host's tool server takes for a CLI whose settings file is shared with other apps
+   * (a bound `mcpBridge` slot, as for `agy`): the run's permission grant is written for this name, and
+   * an ACP session server gets the same one. A CLI on `env-passthrough` delivery also needs the server
+   * registered under it (`createInheritedMcpPreparation`'s `serverName`).
    * 1 to 32 letters, digits, `-` or `_`, with no `__`; checked when the executor is created. Per-run
    * configs keep `jini`, where no other app can collide with it.
    * @default 'jini'

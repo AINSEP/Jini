@@ -140,6 +140,36 @@ it('grants the host-named tool server and leaves a grant under the old name in p
   expect(JSON.parse(await fs.readFile(settingsPath, 'utf8')).permissions.allow).toEqual(['mcp(jini/*)', 'mcp(acme-tools/*)']);
 });
 
+const sessionDef = { id: 'antigravity', name: 'Antigravity', externalMcpInjection: 'acp-merge', mcpPersonalSettings: true } as RuntimeAgentDef;
+
+/** The delivery the real definition declares: the server travels with the ACP session. */
+function prepareSession({ userMcp, mcpServerName, credential = () => 'run-key' }: { userMcp: boolean | undefined; mcpServerName?: string | undefined; credential?: () => string }) {
+  return resolveMcpBridgeForRun({
+    input: { nativeCapabilities: userMcp === undefined ? {} : { userMcp }, runId: 'run', cwd: '/isolated', def: sessionDef },
+    deps: {
+      mechanism: 'acp-merge', mcpJsonInjection: { command: 'jini-mcp', daemonUrl: 'http://localhost:4317', credential }, fileLock: nodeFileLock, writer: nodeAtomicWriter, ...boundMcpBridge(sessionDef),
+      ...(mcpServerName === undefined ? {} : { mcpServerName }),
+      cleanupStagedFiles: async () => {},
+      failBeforeSpawn: async ({ message }) => { throw new Error(message); },
+    },
+  });
+}
+
+it.each([[undefined, 'jini'], ['acme-tools', 'acme-tools']])('with host name %s, writes the grant for the server the ACP session carries, named %s', async (mcpServerName, name) => {
+  const settingsPath = await fixture();
+  const delivery = await prepareSession({ userMcp: true, mcpServerName });
+  expect(delivery).toMatchObject({ kind: 'acp-merge', mcpServers: [{ name, env: { JINI_RUN_ID: 'run', JINI_DAEMON_TOKEN: 'run-key' } }] });
+  expect(JSON.parse(await fs.readFile(settingsPath, 'utf8'))).toEqual({ permissions: { allow: [`mcp(${name}/*)`] } });
+});
+
+it.each([false, undefined])('with personal MCP %s, refuses a session delivery before any credential or write', async (userMcp) => {
+  const settingsPath = await fixture();
+  const credential = vi.fn(() => 'run-key');
+  await expect(prepareSession({ userMcp, credential })).rejects.toThrow("Antigravity needs your approval before changing its personal settings to allow this app's tools.");
+  expect(credential).not.toHaveBeenCalled();
+  await expect(fs.access(settingsPath, constants.F_OK)).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
 const launchableDef: RuntimeAgentDef = {
   ...fixtureModelDiscovery, id: 'antigravity', name: 'Antigravity', bin: 'agy', versionArgs: ['--version'], fallbackModels: [],
   buildArgs: () => ['-p', '-'], streamFormat: 'plain', promptViaStdin: true, externalMcpInjection: 'env-passthrough',

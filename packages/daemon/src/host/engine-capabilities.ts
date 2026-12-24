@@ -29,7 +29,7 @@ export interface EngineCapabilities {
   readonly dataCards: EngineToolCapability;
   readonly externalWebTools: EngineToolCapability;
 }
-type CapabilityDef = Pick<RuntimeAgentDef, 'id' | 'imageDelivery' | 'externalMcpInjection'>;
+type CapabilityDef = Pick<RuntimeAgentDef, 'id' | 'imageDelivery' | 'externalMcpInjection' | 'mcpPersonalSettings'>;
 
 function toolCapability(
   { supported, declared, visible }: { supported: boolean; declared: readonly string[] | undefined; visible: ReadonlySet<string> | undefined },
@@ -55,7 +55,7 @@ export function describeEngineCapabilities(
   const feature = ({ declared }: { declared: readonly string[] | undefined }, _optional: Pad = {}) =>
     toolCapability({ supported: delivery !== null, declared, visible });
   return {
-    engineId: def.id, hostTools: { delivery, requiresPersonalSetup: delivery === 'env-passthrough' },
+    engineId: def.id, hostTools: { delivery, requiresPersonalSetup: delivery === 'env-passthrough' || def.mcpPersonalSettings === true },
     attachments: { images: def.imageDelivery ?? 'unknown', files: feature({ declared: toolIds.attachments }) },
     dataCards: feature({ declared: toolIds.dataCards }), externalWebTools: feature({ declared: toolIds.externalWebTools }),
   };

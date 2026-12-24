@@ -17,7 +17,7 @@ describe('mcpBridge strategy slot', () => {
     expect(strategiesForDef({ def: { id: 'another-agent', externalMcpInjection: 'env-passthrough' } }).mcpBridge).toBeUndefined();
   });
 
-  it('grants the Jini server in the CLI own settings file, through the supplied lock and writer, for an env-passthrough delivery only', async () => {
+  it.each(['env-passthrough', 'acp-merge'])('grants the Jini server in the CLI own settings file, through the supplied lock and writer, for an %s delivery and none for others', async (kind) => {
     const root = await fs.mkdtemp(join(tmpdir(), 'agy-slot-'));
     roots.push(root);
     home.path = root;
@@ -30,7 +30,7 @@ describe('mcpBridge strategy slot', () => {
     await slot.prepare({ ...required, delivery: { kind: 'claude-mcp-json' } });
     await slot.prepare({ ...required, delivery: null });
     expect(log).toEqual([]);
-    await slot.prepare({ ...required, delivery: { kind: 'env-passthrough' } });
+    await slot.prepare({ ...required, delivery: { kind } });
     expect(log).toEqual(['lock', `backup:${settingsPath}`, `text:${settingsPath}`, 'unlock']);
   });
 });

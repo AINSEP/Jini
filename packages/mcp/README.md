@@ -495,7 +495,10 @@ persisted fingerprint domain stable when adopting federation; changing it invali
 
 `createInheritedMcpPreparation` from `@jini-ai/mcp` creates the existing
 `@jini-ai/daemon/host` `mcp.prepare` hook for engines declaring
-`externalMcpInjection: 'env-passthrough'`, including Antigravity (`agy`). It extracts
+`externalMcpInjection: 'env-passthrough'`. No shipped runtime declares it now:
+Antigravity (`agy`) takes the server per ACP session (`acp-merge`), so this hook does
+nothing for it and no registration is needed. The hook remains for a host's own
+definitions that inherit a registered server. It extracts
 the reusable registration step from Tovu's `prepareCliLaunch` and reuses
 `installOwnedJsonAgent`; there is no second installer, catalog, or execution gateway.
 
@@ -542,13 +545,16 @@ the owned installer. The factory snapshots its launch/context at creation.
 
 For each run the existing executor builds the bridge entry, resolves its run
 credential, and places `JINI_RUN_ID`, `JINI_DAEMON_URL`, `JINI_DAEMON_TOKEN`, and
-catalog availability on the CLI's child environment. Antigravity passes this
+catalog availability on the CLI's child environment. The CLI passes this
 environment to its static stdio MCP child. `assembleRunToolHost` and the run-scoped
 catalog/ToolExecutor own discovery, publication, and calls for that run. The
 operator's HOME and authentication stay in place; no per-run global registry edits
 or credentials are needed. Hosts retain their own UI and server-framework wiring.
 
 ### Opt-in native MCP smoke check
+
+This checks `agy`'s own handling of a globally registered server in print mode. Daemon
+runs no longer use that route.
 
 From the repo root, with the MCP package's dependencies available and the installed `agy`
 already signed in under your normal HOME, register the read-only canary once using an unused

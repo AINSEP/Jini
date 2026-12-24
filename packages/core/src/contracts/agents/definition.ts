@@ -553,7 +553,9 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
   //                            those pack a serialized config *document*
   //                            into one named env var; this strategy sets
   //                            the flat credential vars themselves, with no
-  //                            document and no CLI-specific schema.
+  //                            document and no CLI-specific schema. `agy`
+  //                            has since moved to 'acp-merge': `agy acp`
+  //                            takes MCP servers per session.
   //
   // Leave undefined for adapters that have no native MCP transport wired
   // yet.
@@ -565,6 +567,12 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
     | 'mimo-env-content'
     | 'codex-toml'
     | 'env-passthrough';
+  /**
+   * Delivering the host's tool server also writes this CLI's own settings file (the runtime's
+   * `mcpBridge` slot, e.g. a permission rule), so a run needs the person's approval even though the
+   * server itself travels per run.
+   */
+  mcpPersonalSettings?: boolean;
   /** CLI explicitly supports authenticated Streamable HTTP MCP; independent of stdio delivery. */
   mcpHttp?: boolean;
 

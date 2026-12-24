@@ -207,9 +207,18 @@ function bridgeCredentialOptions(input: { credential: string | undefined; messag
   };
 }
 
-/** Inherited credentials and persistent settings require explicit approval, including standalone hosts. */
-function needsInheritedMcpConsent(input: { mechanism: McpBridgeMechanism | undefined; nativeCapabilities?: Partial<import('@jini-ai/core/contracts/agents').NativeCapabilities> }, injection: McpJsonInjectionOptions | undefined): boolean {
-  return input.mechanism === 'env-passthrough' && injection !== undefined && input.nativeCapabilities?.userMcp !== true;
+/** Inherited credentials and persistent settings require explicit approval, including standalone hosts.
+ * A bound `mcpBridge` slot writes the CLI's settings file whichever way the server is delivered. */
+function needsPersonalSetupConsent(input: { mechanism: McpBridgeMechanism | undefined; writesSettings: boolean; nativeCapabilities?: Partial<import('@jini-ai/core/contracts/agents').NativeCapabilities> }, injection: McpJsonInjectionOptions | undefined): boolean {
+  const personal = input.mechanism === 'env-passthrough' || input.writesSettings;
+  return personal && injection !== undefined && input.nativeCapabilities?.userMcp !== true;
+}
+
+/** Say what the approval is for: only an inherited server hands the CLI itself the run key. */
+function consentMessage({ name, mechanism }: { readonly name: string; readonly mechanism: McpBridgeMechanism | undefined }): string {
+  return mechanism === 'env-passthrough'
+    ? `${name} needs your approval before loading personal MCP settings and receiving this chat's run key.`
+    : `${name} needs your approval before changing its personal settings to allow this app's tools.`;
 }
 
 /** Phase 5: resolve credentials and delivery, then await agy's scoped MCP permission setup (the bound `mcpBridge` slot).
@@ -230,9 +239,23 @@ function buildRunBridgeDelivery({ input, deps, credential, newNonce }: Parameter
   });
 }
 
-/** The `mcpBridge` slot writes a settings file other apps share, so only it takes the host's name. */
+/** The `mcpBridge` slot writes a settings file other apps share, so it takes the host's name. */
 function sharedServerName({ mcpServerName = JINI_MCP_SERVER_KEY }: { readonly mcpServerName?: string | undefined }): string {
   return mcpServerName;
+}
+
+/** The grant the `mcpBridge` slot writes names this server, so an ACP session server takes the same name. */
+function underSharedName({ delivery, serverName }: { readonly delivery: McpBridgeDelivery | null; readonly serverName: string }): McpBridgeDelivery | null {
+  if (delivery?.kind !== 'acp-merge') return delivery;
+  return { ...delivery, mcpServers: delivery.mcpServers.map((server) => ({ ...server, name: serverName })) };
+}
+
+/** Write the CLI's own settings for a delivery, when its runtime bound that slot, and name the server to match. */
+async function prepareBoundSettings({ delivery, deps }: { readonly delivery: McpBridgeDelivery | null; readonly deps: Parameters<typeof resolveMcpBridgeForRun>[0]['deps'] }): Promise<McpBridgeDelivery | null> {
+  if (!deps.mcpBridge) return delivery;
+  const serverName = sharedServerName(deps);
+  await deps.mcpBridge.prepare({ delivery, serverName, fileLock: deps.fileLock, writer: deps.writer });
+  return underSharedName({ delivery, serverName });
 }
 
 export async function resolveMcpBridgeForRun({ input, deps }: { readonly input: { readonly runId: string; readonly cwd: string; readonly def: RuntimeAgentDef; readonly nativeCapabilities?: Partial<import('@jini-ai/core/contracts/agents').NativeCapabilities> }; readonly deps: {
@@ -254,9 +277,9 @@ export async function resolveMcpBridgeForRun({ input, deps }: { readonly input: 
     readonly mcpServerName?: string | undefined;
   } }
 ): Promise<McpBridgeDelivery | null> {
-  if (needsInheritedMcpConsent({ mechanism: deps.mechanism, ...(input.nativeCapabilities === undefined ? {} : { nativeCapabilities: input.nativeCapabilities }) }, deps.mcpJsonInjection)) {
+  if (needsPersonalSetupConsent({ mechanism: deps.mechanism, writesSettings: deps.mcpBridge !== undefined, ...(input.nativeCapabilities === undefined ? {} : { nativeCapabilities: input.nativeCapabilities }) }, deps.mcpJsonInjection)) {
     return deps.failBeforeSpawn({ runId: input.runId, code: 'NATIVE_TOOL_POLICY_UNSUPPORTED',
-      message: `${input.def.name} needs your approval before loading personal MCP settings and receiving this chat's run key.` });
+      message: consentMessage({ name: input.def.name, mechanism: deps.mechanism }) });
   }
   try {
     if (deps.mcpJsonInjection !== undefined && input.def.externalMcpInjection !== undefined && deps.mechanism === undefined) throw new TypeError('A declared MCP delivery needs the runtime to bind its mechanism');
@@ -264,8 +287,7 @@ export async function resolveMcpBridgeForRun({ input, deps }: { readonly input: 
     // synchronous. `undefined` when the host supplied no resolver, which omits the token entirely.
     const credential = deps.mcpJsonInjection !== undefined ? await deps.mcpJsonInjection.credential?.({ runId: input.runId }) : undefined;
     const delivery = buildRunBridgeDelivery({ input, deps, credential, newNonce: () => randomBytes(24).toString('hex') });
-    if (deps.mcpBridge) await deps.mcpBridge.prepare({ delivery, serverName: sharedServerName(deps), fileLock: deps.fileLock, writer: deps.writer });
-    return delivery;
+    return await prepareBoundSettings({ delivery, deps });
   } catch (err) {
     // Spawning a child that cannot authenticate would produce a run whose every bridged tool call
     // 401s, so a rejecting credential resolver fails the run before spawn instead. Permission setup
