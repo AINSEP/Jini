@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Note, NoteLink, NotesOperations } from '../wire.js';
 import { Backlinks } from './Backlinks.js';
-import { mergeNoteList } from './merge-note-list.js';
+import { mergeNoteList, mergeNoteTags } from './merge-note-list.js';
 import { NoteLinks } from './NoteLinks.js';
 import type { NotesUi } from './ports.js';
 
@@ -83,7 +83,7 @@ function NoteMetadata({ notes, note, ui, useFieldEditHook = useFieldEdit }: { no
       const stored = await ui.mutateNote({
         ...draft, operation: 'update',
         links: mergeNoteList({ base: linksEdit.base, typed: links, latest: note.links }, (link) => `${link.kind}:${link.id}`),
-        tags: mergeNoteList({ base: tagsEdit.base, typed: typedTags, latest: note.tags }, (tag) => tag),
+        tags: mergeNoteTags({ base: tagsEdit.base, typed: typedTags, latest: note.tags }),
       });
       if (stored) { tagsEdit.saved(stored.revision, typedTags); linksEdit.saved(stored.revision, links); }
       report(t('Note details saved.'));

@@ -3,7 +3,7 @@ import { act, createElement, useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { QuickNoteDetails, type NotesOperations, type NotesUi } from '../src/notes/react/index.js';
-import { mergeNoteList } from '../src/notes/react/merge-note-list.js';
+import { mergeNoteList, mergeNoteTags } from '../src/notes/react/merge-note-list.js';
 import type { Note, NotesMutation } from '../src/notes/wire.js';
 
 const { window } = await vi.hoisted(async () => {
@@ -112,4 +112,9 @@ it('merges the typed list with what the note gained and lost since the person st
   // Removed elsewhere stays removed, and so does what the person removed.
   expect(merge(['a', 'b'], ['a', 'b'], ['a'])).toEqual(['a']);
   expect(merge(['a', 'b'], ['a'], ['a', 'b'])).toEqual(['a']);
+});
+
+it('compares tags without their capitals, so retyping one does not bring back a removed tag', () => {
+  expect(mergeNoteTags({ base: ['urgent', 'later'], typed: ['Urgent', 'later'], latest: ['later'] })).toEqual(['later']);
+  expect(mergeNoteTags({ base: [], typed: ['Mine'], latest: ['mine'] })).toEqual(['Mine']);
 });

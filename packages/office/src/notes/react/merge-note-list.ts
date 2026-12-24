@@ -14,3 +14,8 @@ export function mergeNoteList<T>(
     ...latest.filter(value => !started.has(keyOf(value)) && !own.has(keyOf(value))),
   ];
 }
+
+/** Notes store tags in lower case, so "Urgent" typed here is the same tag as the "urgent" the note has or lost. */
+export function mergeNoteTags(lists: { base: readonly string[]; typed: readonly string[]; latest: readonly string[] }): string[] {
+  return mergeNoteList(lists, (tag) => tag.toLowerCase());
+}
