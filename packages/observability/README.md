@@ -4,9 +4,7 @@ The Node `./web-evidence/page-body` entry gets `parse5` from this package's depe
 
 Local text redaction, process-memory diagnostics, observability, browser diagnostics, and bounded web evidence over injected host ports.
 
-The root entry is the observability module: ports, error capture and reporting. `./support-bundle` exports `redactText`, `maskLocalPaths`, `RedactionOptions`, `aggregateProcessMemory`, `createMemoryGrowthDetector`, and their memory reading, summary and warning types. See [API.md](API.md) for the current entry points.
-
-Support ZIP assembly, log-source discovery, machine manifests, download constants, and the old request-hook adapter were retired after both checkouts had no production consumers. [The cut log](../../development/cut-log/w2-117.md) records each removed operation and how to restore it. Shared redaction and live telemetry remain.
+The root entry is the observability module: ports, error capture and reporting. `./support-bundle` collects log files and crash reports, builds the manifest and the ZIP, and exports the redaction and process-memory helpers. Every file in a bundle is masked with core's masking function, so email addresses, phone numbers and IP addresses are hidden along with secrets. See [API.md](API.md) for the current entry points.
 
 ## Wiring
 
@@ -156,7 +154,8 @@ mountObservabilityRoutes(
   {
     clear: observability.clear,
     exportStatus: () => observability.exportStatus(),
-    // How many records were recorded and then lost.
+    // How many records were recorded and then lost: `notSaved` since the app started,
+    // `inStore` as written in the store over all runs since it was last cleared.
     // Records still unwritten when a process was killed cannot be counted; the answer's `note` says so.
     losses: () => observability.readLosses(),
     // Takes what the browser part sends. `origin` refuses a POST from another origin.

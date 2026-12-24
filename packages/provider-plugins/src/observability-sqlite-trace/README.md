@@ -460,11 +460,21 @@ The producer can mark its placeholder with `reportError.context.synthetic`;
 a real cause can replace that placeholder once.
 
 The writer defers work and commits up to 128 queued entries per transaction.
-Its 2,048-entry buffer reserves 128 entries for incident causes. The factory
-result's `droppedWrites({})` counts overload losses, rolled-back entries and writes
-refused after shutdown started, for that writer. The database counter is updated on
+With a short queue a transaction stops after 2 ms and yields to the event loop.
+The limit grows with the queue, and from 512 waiting entries a whole batch is
+taken. Its 2,048-entry buffer reserves 128 entries for incident causes. The factory
+result's `droppedWrites({})` counts overload losses, rolled-back entries, writes
+refused after shutdown started and reported errors that could not be read, for
+that writer. The database counter is updated on
 successful batch commits and when the store closes.
 SQLite I/O executes where the host's injected driver runs.
+
+Once it has saved 128 records and the queue has then stayed empty for 100 ms, the
+writer runs a passive WAL checkpoint, so that the checkpoint does not run inside a
+commit that requests wait on. An app that never pauses is left to SQLite's
+automatic checkpoint. The bundled drivers set that to 4,000 pages and keep up to
+128 prepared write statements. A host's own driver keeps its own settings and gets
+the same time limits and idle checkpoint.
 
 Writer failures sent to the factory's `onFailure(event)` include `event.kind`
 and `event['db.sqlite.error_code']`, alongside a safe `event.error` whose message

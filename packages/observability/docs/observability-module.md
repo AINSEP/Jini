@@ -49,7 +49,11 @@ the `--jini-*` variables. Only `data` is needed; `createObservabilityClient` bui
 | `export` | | `readExportStatus`; the settings form when the host passes `exportSettings` |
 
 - A tab, or one part of it, is left out when its read is absent. A failed read shows the server's text, code
-  and error id, with Retry.
+  and error id, with Retry, which asks every block on the page again.
+- The `overview` tab shows lost records when there are any. "Records not saved" counts since the app started.
+  "Records not saved, all runs" is the count written in the store since it was last cleared, so a restart does
+  not read as none; the store keeps no start date for it, and the two can overlap. "Records not sent" is what
+  the exporters dropped.
 - A table too wide for its place moves its least important columns into the opened row, one at a time. A
   host's own table gets the same order as `dropOrder` on its columns.
 - One measure has one unit. Times are in seconds once the largest reaches 10 s.
@@ -141,6 +145,10 @@ error group needs (origin, type, file, function, group id).
   `appVersion`; `openDefaultLocalTrace` records a launch only when it is given.
 
 ## Grouping errors
+
+An error's type is the reporter's label, else the error's own name, else its class. A label and a name are
+each used only when they look like a name from code. `Error` says nothing, and a label that only repeats the
+built-in class gives way to a subclass's own name.
 
 A group id is a hash of the error's type, file and function. It leaves out the line, which moves with every
 edit, so a group survives a new version. Renaming the function or moving the file starts a new group, and two
@@ -358,7 +366,8 @@ server's own.
 
 An error goes with its type, code, message and stack. Message and stack pass through `redactErrorText`,
 the function the store saves them with, which hides keys, email addresses, phone numbers and home folder
-paths. Everything else is names and numbers. That is true of everything that sends, not only of
+paths. An error's name inside a stack or a cause follows the rule for the type: it is written only when it
+looks like a name from code, and `Error` otherwise. Everything else is names and numbers. That is true of everything that sends, not only of
 `ObservabilityExporter`:
 
 1. **The module's exporter** is handed records built from closed field lists, never the error itself. An
@@ -377,6 +386,13 @@ paths. Everything else is names and numbers. That is true of everything that sen
 
 Secrets for these services are passed in through `resolveCredential`. Settings hold only their names, and an
 address with a user name, password, query string or fragment is refused.
+
+## What a support bundle holds
+
+Log files, crash reports, the manifest and the machine info pass through core's masking function first, so a
+bundle hides what the logs hide, email addresses, phone numbers and IP addresses included, whichever program
+wrote the file. The support bundle's own rules for user folders and sensitive keys run after it. The exported
+`redactText`, `redactJsonText` and `redactJsonValue` apply only their own rules.
 
 ## Where the rule is awkward
 
