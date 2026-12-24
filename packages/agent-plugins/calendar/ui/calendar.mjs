@@ -125,7 +125,7 @@ export function mountCalendar(
     }, { signal: listeners.signal });
   }
 
-  const context = { root, listen, state, host, render, notify, text, ...transport };
+  const context = { root, listen, signal: listeners.signal, state, host, render, notify, text, ...transport };
   // Before the other actions: Enter on a date may belong to a range chosen from the keyboard.
   bindDrag(context);
   bindActions(context);

@@ -138,6 +138,36 @@ function resizePreview({ root, text, wall }) {
   };
 }
 
+// Alt+Left and Alt+Right also go back and forward in the browser. They must not on a card, nor where
+// a moved card left the focus, nor while a keyboard move is being saved: the page is inert then and has
+// no focus, so it is the document that hears the key. Returns what the moves tell it.
+function keepHistoryKeys({ root, signal }) {
+  const page = root.ownerDocument;
+  let left;
+  let saving = false;
+  // Somebody who goes on to another control, even back to this one later, has the browser's keys again.
+  page.addEventListener('focusin', ({ target }) => {
+    if (target !== left) left = undefined;
+  }, { signal });
+  page.addEventListener('keydown', (event) => {
+    if (!event.altKey || !nudges[event.key]?.days) return;
+    const { target } = event;
+    const card = root.contains(target) && target.matches('button[draggable="true"]');
+    if (card || target === left || (saving && target === page.body)) event.preventDefault();
+  }, { signal });
+  return {
+    leftOn(element) { left = element; },
+    async whileSaving(save) {
+      saving = true;
+      try {
+        return await save();
+      } finally {
+        saving = false;
+      }
+    },
+  };
+}
+
 // Picking a card or its handle up, drawing the new end while it is held, and dropping it. Returns
 // the function that forgets the drag.
 function bindPointerDrag({ root, listen, state, text }, { cardItem, local, apply, wall }) {
@@ -228,6 +258,7 @@ function bindMove(context) {
   }
 
   const finish = bindPointerDrag(context, { cardItem, local, apply, wall });
+  const history = keepHistoryKeys(context);
 
   function stepEnd(item, action) {
     const step = item.allDay ? { days: endSteps[action] } : { minutes: endSteps[action] * slot };
@@ -304,8 +335,10 @@ function bindMove(context) {
   function focusMoved(card, { target, patch, day, done }) {
     const moved = movedCard(card, target);
     if (moved) return focusKeepingHours(moved);
-    focusKeepingHours(root.querySelector(`[data-day="${day}"] > button[data-action="new"]`)
-      ?? root.querySelector('.jini-calendar__toolbar select'));
+    const spot = root.querySelector(`[data-day="${day}"] > button[data-action="new"]`)
+      ?? root.querySelector('.jini-calendar__toolbar select');
+    focusKeepingHours(spot);
+    history.leftOn(spot);
     if (done && patch.start) root.querySelector('[role="status"]').textContent = text.movedTo(dateName(patch.start));
   }
 
@@ -320,7 +353,7 @@ function bindMove(context) {
     const move = nudgedMove(card, step, event.shiftKey);
     if (!move) return;
     const { day } = card.closest('[data-day]').dataset;
-    const done = await apply(move.target, move.patch);
+    const done = await history.whileSaving(() => apply(move.target, move.patch));
     focusMoved(card, { ...move, day, done });
   });
 }

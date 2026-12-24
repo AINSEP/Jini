@@ -1122,3 +1122,47 @@ test('a control kept over the hours is focused with the hours at the top, so the
   assert.deepEqual(at, [0]);
   assert.equal(find('.jini-calendar__grid').scrollTop, 300);
 });
+
+// True while the browser would still go back or forward.
+const historyKey = (window, target, name = 'ArrowLeft') => target.dispatchEvent(
+  new window.KeyboardEvent('keydown', { key: name, altKey: true, bubbles: true, cancelable: true }));
+
+test('Alt+Left stays on the page where a moved card left the focus, and not on a date tabbed to', async (t) => {
+  let event = item;
+  const { action, find, window } = await mount(t, (name, input) => {
+    if (name !== 'calendar_update_event') return { events: event.start < '2026-03-04' ? [event] : [] };
+    event = { ...event, start: `${input.start}Z`, end: '2026-03-04T10:00:00Z' };
+    return { event };
+  }, 'UTC', { view: 'day' });
+  find(dateOfDay).focus();
+  assert.equal(historyKey(window, find(dateOfDay)), true);
+  action('select').focus();
+  moveRight(window, action('select'));
+  await setImmediate();
+  assert.equal(window.document.activeElement, find(dateOfDay));
+  assert.equal(historyKey(window, find(dateOfDay)), false);
+  assert.equal(historyKey(window, find(dateOfDay), 'ArrowRight'), false);
+  action('next').focus();
+  assert.equal(historyKey(window, action('next')), true);
+  find(dateOfDay).focus();
+  assert.equal(historyKey(window, find(dateOfDay)), true);
+});
+
+test('Alt+Left stays on the page while a keyboard move is saved, and on a card behind a form', async (t) => {
+  let answer;
+  const { action, window } = await mount(t, (name) => {
+    if (name !== 'calendar_update_event') return { events: [item] };
+    return new Promise((resolve) => { answer = () => resolve({ event: item }); });
+  });
+  const { body } = window.document;
+  assert.equal(historyKey(window, body), true);
+  moveRight(window, action('select'));
+  // The held page is inert, which in a browser takes the focus off the card.
+  assert.equal(historyKey(window, body), false);
+  assert.equal(historyKey(window, action('select')), false);
+  answer();
+  await setImmediate();
+  assert.equal(historyKey(window, body), true);
+  action('new').click();
+  assert.equal(historyKey(window, action('select')), false);
+});
