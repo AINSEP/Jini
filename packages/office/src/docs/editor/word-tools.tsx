@@ -87,13 +87,23 @@ export function CommentMenu({ editor, Glyph, useEditorStateHook = useEditorState
   </ToolMenu>;
 }
 
+/** A region's lines are text separated by hard breaks. The form shows one line of text for each. */
+function regionText(editor: Editor, region: 'header' | 'footer'): string {
+  const node = findBlock(editor, 'pageRegion', region)?.node;
+  return node?.textBetween(0, node.content.size, '', leaf => leaf.type.name === 'hardBreak' ? '\n' : '') ?? '';
+}
+
 function pageRegion(editor: Editor, region: 'header' | 'footer', text: string) {
   const existing = findBlock(editor, 'pageRegion', region);
-  if (text === (existing?.node.textContent ?? '')) return;
+  if (text === regionText(editor, region)) return;
   const transaction = editor.state.tr;
   if (existing) transaction.delete(existing.position, existing.position + existing.node.nodeSize);
   if (text) {
-    const node = editor.schema.nodes['pageRegion']!.create({ region }, editor.schema.text(text));
+    const content = text.split('\n').flatMap((line, index) => [
+      ...(index ? [editor.schema.nodes['hardBreak']!.create()] : []),
+      ...(line ? [editor.schema.text(line)] : []),
+    ]);
+    const node = editor.schema.nodes['pageRegion']!.create({ region }, content);
     const position = region === 'footer' ? transaction.doc.content.size : transaction.doc.firstChild?.type.name === 'pageProperties' ? 1 : 0;
     transaction.insert(position, node);
   }
@@ -111,8 +121,8 @@ function PageFields({ editor }: { editor: Editor }) {
   const initial = editor.state.doc.firstChild;
   const config = initial?.type.name === 'pageProperties' ? initial.attrs as PageSetup : defaultPage;
   const [setup, setSetup] = useState(config);
-  const [header, setHeader] = useState(() => findBlock(editor, 'pageRegion', 'header')?.node.textContent ?? '');
-  const [footer, setFooter] = useState(() => findBlock(editor, 'pageRegion', 'footer')?.node.textContent ?? '');
+  const [header, setHeader] = useState(() => regionText(editor, 'header'));
+  const [footer, setFooter] = useState(() => regionText(editor, 'footer'));
   return <form className="jini-office-docs-simple-fields" onSubmit={(event) => {
     event.preventDefault();
     applySetup(editor, setup);
@@ -128,8 +138,8 @@ function PageFields({ editor }: { editor: Editor }) {
     <label>Orientation <select value={setup.orientation} onChange={(event) => setSetup({ ...setup, orientation: event.target.value as PageSetup['orientation'] })}>
       <option value="portrait">Portrait</option><option value="landscape">Landscape</option>
     </select></label>
-    <label>Header <input value={header} maxLength={240} onChange={(event) => setHeader(event.target.value)} /></label>
-    <label>Footer <input value={footer} maxLength={240} onChange={(event) => setFooter(event.target.value)} /></label>
+    <label>Header <textarea rows={2} value={header} maxLength={240} onChange={(event) => setHeader(event.target.value)} /></label>
+    <label>Footer <textarea rows={2} value={footer} maxLength={240} onChange={(event) => setFooter(event.target.value)} /></label>
     <button type="submit">Apply page setup</button>
   </form>;
 }

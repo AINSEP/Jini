@@ -54,11 +54,18 @@ async function appendRegion(input: {
   if (!source) return;
   const container = output.createElement('div');
   container.setAttribute('data-page-region', region);
-  for (const line of source.querySelectorAll('p, w\\:p')) {
-    const paragraph = output.createElement('p');
-    for (const text of line.querySelectorAll('t, w\\:t')) paragraph.append(text.textContent ?? '');
-    container.append(paragraph);
-  }
+  // The editor's region holds inline content only, so lines are separated by breaks rather than wrapped in
+  // paragraphs. A line ends with its paragraph or at a break inside it.
+  const lines = Array.from(source.querySelectorAll('p, w\\:p'), paragraph => Array.from(
+    paragraph.querySelectorAll('t, w\\:t, br, w\\:br'),
+    part => /br$/iu.test(part.tagName) ? '\n' : part.textContent ?? '',
+  ).join('')).join('\n').split('\n');
+  const written = lines.map(line => Boolean(line.trim()));
+  // Blank lines before the first and after the last line of text carry nothing.
+  lines.slice(written.indexOf(true), written.lastIndexOf(true) + 1).forEach((line, index) => {
+    if (index) container.append(output.createElement('br'));
+    container.append(line);
+  });
   output.body.append(container);
 }
 

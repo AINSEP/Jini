@@ -64,6 +64,7 @@ function regionText(html: string, JSDOM: HtmlConverter['JSDOM']): string {
   const { window } = new JSDOM();
   try {
     window.document.body.innerHTML = html;
+    for (const line of window.document.querySelectorAll('br')) line.replaceWith('\n');
     return window.document.body.textContent ?? '';
   } finally {
     window.close();

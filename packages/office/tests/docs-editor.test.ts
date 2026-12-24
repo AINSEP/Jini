@@ -29,6 +29,11 @@ it('keeps the font, size and color of saved text when it is reopened', async () 
   expect(html.match(/<span/gu)).toHaveLength(1);
 });
 
+it('keeps both lines of a header inside the header when it is reopened', async () => {
+  const html = await reopen('<div data-page-region="header">First line<br>Second line</div><p>Body</p>');
+  expect(html).toMatch(/<div data-page-region="header">First line<br>Second line<\/div>/u);
+});
+
 it('refuses an image from a link that is over the size limit', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });

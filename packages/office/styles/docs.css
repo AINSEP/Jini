@@ -171,7 +171,7 @@
 .jini-office-docs-simple-menu-panel > span, .jini-office-docs-slash-menu > span { font-size: var(--jini-office-docs-text-sm, .8rem); padding: 7px 9px; }
 .jini-office-docs-simple-fields { display: grid; gap: 7px; padding: 6px; min-width: 205px; font-size: var(--jini-office-docs-text-sm, .8rem); color: var(--jini-office-docs-fg, CanvasText); }
 .jini-office-docs-simple-fields label { display: grid; align-items: center; gap: 3px; }
-.jini-office-docs-simple-fields input, .jini-office-docs-simple-fields select { border: var(--jini-office-docs-border-width, 1px) solid var(--jini-office-docs-border-strong, color-mix(in srgb, CanvasText 22%, transparent)); border-radius: var(--jini-office-docs-r-sm, 6px);
+.jini-office-docs-simple-fields input, .jini-office-docs-simple-fields select, .jini-office-docs-simple-fields textarea { border: var(--jini-office-docs-border-width, 1px) solid var(--jini-office-docs-border-strong, color-mix(in srgb, CanvasText 22%, transparent)); border-radius: var(--jini-office-docs-r-sm, 6px);
   background: var(--jini-office-docs-surface, Field); color: var(--jini-office-docs-fg, FieldText); min-height: 30px; padding: 3px 7px; font: inherit; }
 .jini-office-docs-simple-fields > div { display: flex; gap: 3px; flex-wrap: wrap; }
 .jini-office-docs-word-canvas { background: var(--jini-office-docs-bg, Canvas); padding: clamp(14px, 3vw, 33px); min-width: 0; }
