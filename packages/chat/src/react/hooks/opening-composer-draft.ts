@@ -1,15 +1,31 @@
 import { fromThrown } from '@jini-ai/core/redaction';
 import type { ChatAttachment } from '../../core/messages.js';
 import type { ChatMessageOrigin } from '../../core/message-origin.js';
+import { readCachedDraft, readCachedDraftOrigin, readCachedDraftProvenance, readCachedFolders } from './composer-draft-cache.js';
+import type { LastConversationStore } from './last-conversation-store.js';
 
 /** Owned by the chat controller so changing the pane key does not discard its unsent opening draft. */
 export interface OpeningComposerDraft {
   readonly id: string;
+  readonly storageId?: string;
   text?: { draft: string; origin: ChatMessageOrigin; typed: string };
   folders?: string[];
   attachments?: ChatAttachment[];
   batchId?: string;
   boundConversationId?: string;
+}
+
+/** Use the existing bounded draft caches with a reserved identity for an unopened conversation. */
+export function restoreOpeningDraft(id: string, store: LastConversationStore | undefined): OpeningComposerDraft {
+  const scope = store?.openingDraftScope;
+  const target = scope === undefined ? null : store?.read();
+  if (!target) return { id };
+  const storageId = '\u0000opening-draft:' + JSON.stringify([scope, target]);
+  const conversation = { conversationId: storageId };
+  const draft = readCachedDraft(conversation);
+  const folders = readCachedFolders(conversation);
+  return { id, storageId, ...(folders.length > 0 ? { folders } : {}),
+    ...(draft === null ? {} : { text: { draft, origin: readCachedDraftOrigin(conversation), typed: readCachedDraftProvenance(conversation) } }) };
 }
 
 /** Show the typed refusal without process diagnostics, stack frames, or filesystem locations. */

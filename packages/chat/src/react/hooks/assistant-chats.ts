@@ -1,5 +1,5 @@
 import { createChatLocalId } from '../features/chat-pane/hooks/chat-pane-local-id.js';
-import { describeOpeningLoadFailure, type OpeningComposerDraft } from './opening-composer-draft.js';
+import { describeOpeningLoadFailure, restoreOpeningDraft } from './opening-composer-draft.js';
 import { useBackgroundRunFinish } from './background-run-finish.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createConsoleLogger } from "@jini-ai/core/primitives";
@@ -408,8 +408,8 @@ function useAssistantChatList({ conversations, setConversations, portRef }: Pick
   return { refresh, markListMutated, pendingRenamesRef, renameVersionRef, conversationsRef };
 }
 
-function useAssistantChatSelection({ activeIdRef, adoptingRef, switchSeqRef, writtenRef, setInitialMessages, setPaneKey, portRef, resetAdoption, commitActiveId }: Pick<ChatState, "activeIdRef" | "adoptingRef" | "switchSeqRef" | "writtenRef" | "setInitialMessages" | "setPaneKey" | "portRef" | "resetAdoption" | "commitActiveId">) {
-  const [openingDraft] = useState<OpeningComposerDraft>(() => ({ id: createChatLocalId({}) }));
+function useAssistantChatSelection({ lastConversationRef, activeIdRef, adoptingRef, switchSeqRef, writtenRef, setInitialMessages, setPaneKey, portRef, resetAdoption, commitActiveId }: Pick<ChatState, "lastConversationRef" | "activeIdRef" | "adoptingRef" | "switchSeqRef" | "writtenRef" | "setInitialMessages" | "setPaneKey" | "portRef" | "resetAdoption" | "commitActiveId">) {
+  const [openingDraft] = useState(() => restoreOpeningDraft(createChatLocalId({}), lastConversationRef.current));
   const openingTarget = useRef<string | null>(null);
   const rememberOpeningTarget = useCallback((id: string) => { openingTarget.current ??= id; }, []);
   const [boundOpeningId, setBoundOpeningId] = useState<string | null>(null);
@@ -441,6 +441,8 @@ function useAssistantChatSelection({ activeIdRef, adoptingRef, switchSeqRef, wri
    */
   const select = useCallback(
     function selectConversation(id: string, { restoreInPlace = false }: { restoreInPlace?: boolean } = {}) {
+      // A remembered draft belongs to its intended conversation even if the list now picks another.
+      if (restoreInPlace && openingDraft.storageId && openingTarget.current && openingTarget.current !== id) restoreInPlace = false;
       if (restoreInPlace) openingTarget.current = id;
       switchSeqRef.current += 1;
       const seq = switchSeqRef.current;
@@ -485,7 +487,7 @@ function useAssistantChatSelection({ activeIdRef, adoptingRef, switchSeqRef, wri
     },
     // `commitActiveId` added: it's a `useCallback([], ...)`-wrapped setter (see its own
     // declaration above), stable for the component's lifetime — no-op addition, not a suppression.
-    [resetAdoption, commitActiveId, switchSeqRef, writtenRef, setInitialMessages, setPaneKey, portRef, activeIdRef, adoptingRef],
+    [resetAdoption, commitActiveId, switchSeqRef, writtenRef, setInitialMessages, setPaneKey, portRef, activeIdRef, adoptingRef, openingDraft],
   );
   return { select, rememberOpeningTarget, openingDraft, boundOpeningId, loadBlocksSend,
     load: load?.seq === switchSeqRef.current ? load : null };

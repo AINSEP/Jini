@@ -5,7 +5,8 @@ import { expect, it, vi } from 'vitest';
 import type { ChatMessage } from '../../../../../core/messages.js';
 import { renderWithChatSurfaces } from '../../../../__tests__/fake-chat-surfaces.js';
 import { conv, createFakePort, deferred, makeClient, memoryStore, userTurn } from '../../../../hooks/__tests__/assistant-chats.fixtures.js';
-import { clearCachedDraft, readCachedAttachmentBatchId, readCachedDraft, readCachedFolders, writeCachedDraft, writeCachedFolders } from '../../../../hooks/composer-draft-cache.js';
+import { __resetComposerDraftCacheForTests, clearCachedDraft, readCachedAttachmentBatchId, readCachedDraft, readCachedFolders, writeCachedDraft, writeCachedFolders } from '../../../../hooks/composer-draft-cache.js';
+import { createLastConversationStore, type LastConversationStore } from '../../../../hooks/last-conversation-store.js';
 import { createFakeChatTransport } from '../../../../hooks/testing/fake-transport.js';
 import { ChatPane } from '../../components/ChatPane.js';
 import type { ChatPaneComposerHandle } from '../../types.js';
@@ -167,19 +168,18 @@ it('keeps the upload batch when a file finishes after in-place restoration', asy
 });
 
 
-function openingPane(id: string) {
+function openingPane(label: string, id = label, lastConversation: LastConversationStore = memoryStore(id)) {
   const { port } = createFakePort({ conversations: [conv(id)] });
   const pending = deferred<ChatMessage[]>();
   port.loadMessages.mockReturnValue(pending.promise);
   const { client } = makeClient();
-  const lastConversation = memoryStore(id);
   const transport = createFakeChatTransport();
   const composerHandle = createRef<ChatPaneComposerHandle>();
-  const uploadAttachments = vi.fn(async (files: File[]) =>
+  const uploadAttachments = vi.fn<NonNullable<Parameters<typeof ChatPane>[0]['uploadAttachments']>>(async files =>
     files.map(file => ({ path: file.name, name: file.name, kind: 'file' as const })));
   const Pane = ({ revision = 0 }: { revision?: number }) => {
     const chats = client.useAssistantChats({ port }, { lastConversation, keepPaneOnRestore: true });
-    return <section aria-label={id}>
+    return <section aria-label={label}>
       <ChatPane key={revision} conversationId={chats.activeId} initialMessages={chats.initialMessages}
         agents={[{ id: 'local', name: 'Local', available: true }]} transport={transport}
         composerHandle={composerHandle} openingDraft={chats.openingDraft}
@@ -231,5 +231,57 @@ it('restores the conversation-owned composer when only one of two panes remounts
     expect(first.uploadAttachments).toHaveBeenLastCalledWith(expect.any(Array), expect.objectContaining({ batchId }));
   } finally {
     view.unmount();
+  }
+});
+
+
+it('reloads the pending composer in its own pane, even when both panes open the same chat', async () => {
+  const conversationId = 'shared-conversation';
+  const stores = ['primary-pane', 'secondary-pane'].map(scope => {
+    const store = createLastConversationStore({ scope });
+    store.write(conversationId);
+    return store;
+  });
+  const mount = () => {
+    const first = openingPane('Primary', conversationId, stores[0]!);
+    const second = openingPane('Secondary', conversationId, stores[1]!);
+    const view = renderWithChatSurfaces(<><first.Pane /><second.Pane /></>);
+    return { view, first, second,
+      one: within(screen.getByRole('region', { name: 'Primary' })),
+      two: within(screen.getByRole('region', { name: 'Secondary' })) };
+  };
+  let loaded = mount();
+  const user = userEvent.setup();
+  try {
+    await waitFor(() => expect(loaded.first.port.loadMessages).toHaveBeenCalledOnce());
+    await waitFor(() => expect(loaded.second.port.loadMessages).toHaveBeenCalledOnce());
+    await user.type(loaded.one.getByRole('textbox'), 'Primary draft');
+    await user.type(loaded.two.getByRole('textbox'), 'Secondary draft');
+    act(() => loaded.first.composerHandle.current!.addFolders({ folders: ['primary-folder'] }));
+    await user.upload(loaded.one.getByLabelText('Attach files', { selector: 'input' }), new File(['content'], 'primary.txt'));
+    expect(await loaded.one.findByText('primary.txt')).toBeVisible();
+    const batchId = loaded.first.uploadAttachments.mock.calls[0]?.[1]?.batchId;
+    loaded.view.unmount();
+    __resetComposerDraftCacheForTests({ keepStorage: true });
+
+    loaded = mount();
+    expect(loaded.one.getByRole('textbox')).toHaveValue('Primary draft');
+    expect(loaded.two.getByRole('textbox')).toHaveValue('Secondary draft');
+    expect(loaded.one.getByRole('button', { name: 'Remove folder: primary-folder' })).toBeVisible();
+    expect(await loaded.one.findByText('primary.txt')).toBeVisible();
+    expect(loaded.two.queryByText('primary.txt')).toBeNull();
+    await act(async () => loaded.first.pending.resolve([userTurn('shared', 'Shared transcript')]));
+    expect(await loaded.one.findByText('Shared transcript')).toBeVisible();
+    expect(readCachedAttachmentBatchId({ conversationId })).toBe(batchId);
+
+    loaded.view.unmount();
+    __resetComposerDraftCacheForTests({ keepStorage: true });
+    loaded = mount();
+    expect(loaded.one.getByRole('textbox')).toHaveValue('');
+    expect(loaded.two.getByRole('textbox')).toHaveValue('Secondary draft');
+  } finally {
+    loaded.view.unmount();
+    stores.forEach(store => store.clear());
+    __resetComposerDraftCacheForTests();
   }
 });

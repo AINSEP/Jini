@@ -128,7 +128,7 @@ export function usePaneState(options: UseChatPaneOptions, _optional = {}): PaneS
   // spanning two). So a mount that will restore cached attachments starts in THEIR batch rather
   // than a new one; see `readCachedAttachmentBatchId`.
   const [initialAttachmentBatchId] = useState(
-    () => options.openingDraft?.batchId ?? readCachedAttachmentBatchId({ conversationId: options.conversationId }) ?? createChatLocalId({}),
+    () => options.openingDraft?.batchId ?? readCachedAttachmentBatchId({ conversationId: options.conversationId ?? options.openingDraft?.storageId }) ?? createChatLocalId({}),
   );
   const attachmentBatchIdRef = useRef(initialAttachmentBatchId);
   const batchConversationIdRef = useRef(options.conversationId);

@@ -36,8 +36,7 @@ import { draftOriginAfterWrite, type ChatInputProvenance, type ChatMessageOrigin
 import { useComposerHistory, type ComposerHistoryController } from './useComposerHistory.hooks.js';
 import {
   readCachedFolders,
-  writeCachedFolders,
-  readCachedAttachments,
+  writeCachedAttachmentBatchId,
   readCachedDraft,
   readCachedDraftOrigin,
   readCachedDraftProvenance,
@@ -46,7 +45,7 @@ import {
   writeCachedDraft,
 } from './composer-draft-cache.js';
 import { preserveOpeningComposer, type OpeningComposerDraft } from './opening-composer-draft.js';
-import { openingAttachmentRestore, rememberOpeningText, restoreSwitchFolders, useAdoptOpeningDraft, useConsumeOpeningDraft, useOpeningAttachments } from './opening-composer-draft.hooks.js';
+import { readOpeningAttachmentSource, restoreOpeningAttachmentBatch, openingAttachmentRestore, rememberOpeningText, restoreSwitchFolders, useAdoptOpeningDraft, useConsumeOpeningDraft, useOpeningAttachments, writeOpeningAwareAttachments, writeOpeningAwareFolders, writeOpeningAwareText } from './opening-composer-draft.hooks.js';
 import { cacheAttachmentPreviewSource } from './attachment-preview-cache.js';
 import type { AgentSelection, ComposerSlots, MentionResult, ProjectContextValue } from '../slots.js';
 
@@ -280,7 +279,7 @@ function useComposerFolders({ conversationId, openingDraft }: {
       if (next.length) openingDraft.folders = next;
       else delete openingDraft.folders;
     }
-    writeCachedFolders({ conversationId, folders: next });
+    writeOpeningAwareFolders(conversationId, openingDraft, next);
   }, [conversationId, openingDraft]);
   // Persist inside the state transition with its conversation key: switching cannot write an old
   // render's folders over the newly selected conversation, and a pick survives immediate unmount.
@@ -333,10 +332,10 @@ function useComposerDraftActions({ options, draft: renderedDraft, setDraftState,
       latestDraftRef.current = next;
       setDraftState(next);
       if (openingDraft && !conversationId) rememberOpeningText(openingDraft, { draft: next, origin, typed }, draftBaseline);
-      rememberCachedDraft({ conversationId: conversationId, draft: next }, { origin, typed });
+      rememberCachedDraft({ conversationId: conversationId ?? openingDraft?.storageId, draft: next }, { origin, typed });
       const write = () => {
         persistence?.write(next);
-        writeCachedDraft({ conversationId: conversationId, draft: next }, { origin, typed });
+        writeOpeningAwareText(conversationId, openingDraft, { draft: next, origin, typed });
       };
       // A cleared draft (send, reset) is written at once and drops any pending write, so a stale
       // timer can never put the sent text back.
@@ -477,56 +476,61 @@ function useRestoreComposerAttachments({
   // survives, which is the documented default (see `validateAttachments`).
   useEffect(() => {
     const validate = validateAttachmentsRef.current;
-    if (!validate || !conversationId) {
-      attachmentsHydratedForRef.current = conversationId;
+    const composerId = conversationId ?? openingDraft?.storageId;
+    if (!validate || !composerId) {
+      attachmentsHydratedForRef.current = composerId;
       return undefined;
     }
-    if (attachmentsHydratedForRef.current === conversationId) return undefined;
+    if (attachmentsHydratedForRef.current === composerId) return undefined;
     const restore = openingAttachmentRestore({ conversationId, openingDraft, attachments: attachmentsRef.current,
       pendingCount: openingUploadCount, onSavedBatch: onSavedOpeningBatch });
     if (restore === 'defer') return undefined;
-    if (restore === 'owned') {
-      attachmentsHydratedForRef.current = conversationId;
-      return undefined;
-    }
-    const cached = readCachedAttachments({ conversationId: conversationId });
-    if (cached === null || cached.length === 0) {
-      attachmentsHydratedForRef.current = conversationId;
+    const source = restore === 'owned' ? null : readOpeningAttachmentSource(composerId, openingDraft?.storageId);
+    if (!source) {
+      attachmentsHydratedForRef.current = composerId;
       return undefined;
     }
     let cancelled = false;
-    void (async () => {
-      let valid: readonly ChatAttachment[] = [];
-      try {
-        valid = await validate(cached);
-      } catch {
-        // A validator that throws tells us nothing about the files, so assume none survived rather
-        // than restoring references we cannot vouch for.
-        valid = [];
-      }
+    const attachmentsAtStart = attachmentsRef.current;
+    void validateComposerAttachments(source.attachments, validate).then(valid => {
       if (cancelled) return;
-      if (valid.length > 0) {
-        // Only seeds an untouched composer: anything the operator staged while validation was in
-        // flight is theirs and outranks a restore.
-        setAttachments((prev) => (prev.length === 0 ? [...valid] : prev));
-      } else {
-        // Every reference was dead. Purge them so the next load does not pay for this again.
-        writeCachedAttachments({ conversationId: conversationId, attachments: [] });
+      attachmentsHydratedForRef.current = composerId;
+      // Only seeds an untouched composer: anything the operator staged while validation was in
+      // flight is theirs and outranks a restore.
+      if (attachmentsRef.current !== attachmentsAtStart) {
+        setAttachments(staged => [...staged]);
+        return;
       }
-      attachmentsHydratedForRef.current = conversationId;
-    })();
+      if (valid.length === 0) {
+        // Every reference was dead. Purge them so the next load does not pay for this again.
+        writeCachedAttachments({ conversationId: source.id, attachments: [] });
+        return;
+      }
+      restoreOpeningAttachmentBatch({ sourceId: source.id, composerId, openingDraft, onSavedOpeningBatch });
+      setAttachments(staged => staged.length === 0 ? [...valid] : staged);
+    });
     return () => {
       cancelled = true;
     };
-  }, [conversationId, openingUploadCount]);
+  }, [conversationId, openingUploadCount, openingDraft?.storageId]);
+}
 
+async function validateComposerAttachments(cached: readonly ChatAttachment[], validate: NonNullable<UseComposerOptions['validateAttachments']>): Promise<readonly ChatAttachment[]> {
+  try {
+    return await validate(cached);
+  } catch {
+    // A validator that throws tells us nothing about the files, so assume none survived rather
+    // than restoring references we cannot vouch for.
+    return [];
+  }
 }
 
 function usePersistComposerAttachments({
-  conversationId, attachments, validateAttachmentsRef, attachmentsHydratedForRef,
+  conversationId, attachments, validateAttachmentsRef, attachmentsHydratedForRef, openingDraft,
 }: {
   conversationId: UseComposerOptions['conversationId'];
   attachments: ChatAttachment[];
+  openingDraft: OpeningComposerDraft | undefined;
   validateAttachmentsRef: { current: UseComposerOptions['validateAttachments'] };
   attachmentsHydratedForRef: { current: string | null | undefined };
 }): void {
@@ -535,10 +539,12 @@ function usePersistComposerAttachments({
   // restored. An empty list deletes the entry, so a send (which clears attachments) also clears the
   // cached references, matching the draft text's own rule.
   useEffect(() => {
-    if (!validateAttachmentsRef.current || !conversationId) return;
-    if (attachmentsHydratedForRef.current !== conversationId) return;
-    writeCachedAttachments({ conversationId: conversationId, attachments: attachments });
-  }, [attachments, conversationId]);
+    const composerId = conversationId ?? openingDraft?.storageId;
+    if (!validateAttachmentsRef.current || !composerId) return;
+    if (attachmentsHydratedForRef.current !== composerId) return;
+    if (!conversationId && openingDraft?.batchId) writeCachedAttachmentBatchId({ conversationId: composerId, batchId: openingDraft.batchId });
+    writeOpeningAwareAttachments(composerId, openingDraft, attachments);
+  }, [attachments, conversationId, openingDraft]);
 
 }
 
@@ -660,19 +666,20 @@ export function useComposer(options: UseComposerOptions = {}): UseComposerResult
     // Retry even after the debounce: the cache's memory tier cannot survive guest destruction.
     // Empty values are durable deletions too. A failed remove must not resurrect a cleared draft
     // after this guest is destroyed and storage becomes readable again.
-    const textSaved = conversationId ? writeCachedDraft({ conversationId, draft }, { origin: originRef.current, typed: typedRef.current }) : draft.trim() === '';
-    const foldersSaved = conversationId ? writeCachedFolders({ conversationId, folders }) : folders.length === 0;
+    const keyed = conversationId || openingDraft?.storageId;
+    const textSaved = keyed ? writeOpeningAwareText(conversationId, openingDraft, { draft, origin: originRef.current, typed: typedRef.current }) : draft.trim() === '';
+    const foldersSaved = keyed ? writeOpeningAwareFolders(conversationId, openingDraft, folders) : folders.length === 0;
     // Without the host's liveness validator, a remount deliberately does not restore files.
-    const filesSaved = canReleaseAttachments({ conversationId, attachments, validateAttachments,
+    const filesSaved = canReleaseAttachments({ conversationId: conversationId ?? openingDraft?.storageId, attachments, validateAttachments,
       hydratedFor: attachmentsHydratedForRef.current });
     return textSaved && foldersSaved && filesSaved;
   });
   const { history, setDraft, typeDraft, restoreDraft, readDraftProvenance, readDraftOrigin, markDraftProgrammatic, editedDraft } =
     useComposerDraftActions({ options, draft, setDraftState, originRef, typedRef, deferredWrite });
-  useAdoptOpeningDraft({ conversationId, openingDraft });
+  useAdoptOpeningDraft({ conversationId, openingDraft, flushDraft: deferredWrite.flush });
   useComposerConversationSwitch({ conversationId, draft, originRef, typedRef, folders, deferredWrite, setDraftState, setFolders, setAttachments, setMention, editedDraft, openingDraft, keepDraftOnInitialRestore: options.keepDraftOnInitialRestore });
   useRestoreComposerAttachments({ conversationId, setAttachments, validateAttachmentsRef, attachmentsHydratedForRef, openingDraft, openingUploadCount, attachmentsRef, onSavedOpeningBatch });
-  usePersistComposerAttachments({ conversationId, attachments, validateAttachmentsRef, attachmentsHydratedForRef });
+  usePersistComposerAttachments({ conversationId, attachments, validateAttachmentsRef, attachmentsHydratedForRef, openingDraft });
   useConsumeOpeningDraft({ conversationId, openingDraft, attachmentsReady: attachmentsHydratedForRef,
     attachmentCount: attachments.length, pendingCount: openingUploadCount });
   const { addAttachment, addAttachments, removeAttachment, clearAttachments } = useComposerAttachmentActions({
