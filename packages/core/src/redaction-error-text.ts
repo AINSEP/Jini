@@ -5,7 +5,7 @@
  */
 import { redactSecrets } from './redact.js';
 import { keepTextStart } from './redaction-cut.js';
-import { textAt, thrownStack } from './redaction-error-chain.js';
+import { textAt, thrownOwnStack, thrownStack } from './redaction-error-chain.js';
 import { collectMatches, mergeSpans, type Span } from './redaction-spans.js';
 import { escapeRegExp } from './text/escape.js';
 
@@ -65,7 +65,7 @@ export function redactThrownText({ error }: { error: unknown }, options: ThrownT
   const message = typeof error === 'string' ? error || null : textAt(error, 'message');
   return {
     message: maskedUpTo(message, MAX_KEPT_MESSAGE, options),
-    stack: maskedUpTo(options.causes === false ? textAt(error, 'stack') : thrownStack({ error }), MAX_KEPT_STACK, options),
+    stack: maskedUpTo(options.causes === false ? thrownOwnStack({ error }) : thrownStack({ error }), MAX_KEPT_STACK, options),
   };
 }
 

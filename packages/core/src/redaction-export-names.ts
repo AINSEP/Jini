@@ -5,13 +5,10 @@
 import { isLoopbackPeerAddress } from './net/loopback.js';
 import { redactSecrets } from './redact.js';
 import { redactErrorText } from './redaction-error-text.js';
+import { exportSafeName, safeLabel, type ExportNameOptions } from './redaction-safe-name.js';
 
-export interface ExportNameOptions {
-  /** Values the host knows to be secret. */
-  readonly exactSecrets?: ReadonlyArray<string | undefined | null> | undefined;
-}
+export { exportSafeName, type ExportNameOptions };
 
-const NAME = /^[A-Za-z][A-Za-z0-9_.:-]{0,127}$/;
 /** Model ids may also hold a slash, as in `vendor/model`. */
 const MODEL = /^(?!.*\/\/)[A-Za-z][A-Za-z0-9_.:/-]{0,127}$/;
 const ROUTE_PARAMETER = /^(?::[A-Za-z][A-Za-z0-9_]{0,63}[?*+]?|\{\*?[A-Za-z][A-Za-z0-9_]{0,63}\}|\*(?:[A-Za-z][A-Za-z0-9_]{0,63})?|)$/;
@@ -19,48 +16,8 @@ const ROUTE_PARAMETER = /^(?::[A-Za-z][A-Za-z0-9_]{0,63}[?*+]?|\{\*?[A-Za-z][A-Z
 const NUMBERED_HOST = /^(?:(?:\d{1,3}\.){3}\d{1,3}|\[[0-9A-Fa-f:]{2,45}\])$/;
 const REQUEST = /^(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS|CONNECT|TRACE) (.+)$/;
 
-/** The pieces of a CamelCase name, each with at most a short number, as in `Utf8` or `OAuth2`. */
-const WORD_PIECE = /[A-Z]+(?![a-z])\d{0,3}|[A-Z]?[a-z]+\d{0,3}/g;
-const VOWEL = /[aeiouy]/i;
-const CONSONANT_RUN = /[bcdfghjklmnpqrstvwxz]{5}/i;
-
-function isWord(piece: string): boolean {
-  const letters = piece.replace(/\d+$/, '');
-  // An all-capitals piece is an acronym, which is short; a long one is a key.
-  const longest = /^[A-Z]+$/.test(letters) ? 6 : 20;
-  return letters.length >= 3 && letters.length <= longest && VOWEL.test(letters) && !CONSONANT_RUN.test(letters);
-}
-
-/** A long name such as `ConditionalCheckFailedException` is mostly words, with at most two scraps.
- * A key or a hash breaks into many short scraps, or has digits where no name would. */
-function readsAsWords(part: string): boolean {
-  const pieces: string[] = part.match(WORD_PIECE) ?? [];
-  if (pieces.join('') !== part || part.replace(/\D/g, '').length > 4) return false;
-  const words = pieces.filter(isWord);
-  return words.length >= 2 && pieces.length - words.length <= 2 && words.join('').length >= part.length * 0.65;
-}
-
-/** Long digit runs and long mixed runs are ids and keys, unless they read as words. A date in a model
- * name passes. */
-function looksRandom(part: string): boolean {
-  if (/^\d+$/.test(part)) return part.length > 8;
-  const long = part.length >= 24 || (part.length >= 10 && /\d/.test(part));
-  return long && !readsAsWords(part);
-}
-
-function label(value: unknown, pattern: RegExp, { exactSecrets = [] }: ExportNameOptions): string | undefined {
-  if (typeof value !== 'string' || !pattern.test(value)) return undefined;
-  if (value.split(/[_.:/-]/).some(looksRandom)) return undefined;
-  return redactSecrets({ input: value }, { exactSecrets }) === value ? value : undefined;
-}
-
-/** A name from code, such as an operation, error type or code, job or tool. No spaces or slashes. */
-export function exportSafeName(value: unknown, options: ExportNameOptions = {}): string | undefined {
-  return label(value, NAME, options);
-}
-
 export function exportSafeModel(value: unknown, options: ExportNameOptions = {}): string | undefined {
-  return label(value, MODEL, options);
+  return safeLabel(value, MODEL, options);
 }
 
 /** A router's pattern such as `/runs/:id`. A query string, or a path into a user folder, does not pass. */

@@ -1,4 +1,5 @@
 import type { ErrorDescriber } from '@jini-ai/core';
+import { thrownOwnStack } from '@jini-ai/core/redaction';
 import { errorType, redactLabel } from './otel.js';
 
 export interface ReportedErrorDescription {
@@ -44,7 +45,7 @@ function programOutcome({ error }: { error: unknown }): Pick<ReportedErrorDescri
 export function describeReportedError({ error }: { error: unknown }, { describer }: { describer?: Pick<ErrorDescriber, 'describeErrorParts'> } = {}): ReportedErrorDescription {
  const type = errorType({ error }, describer ? { describer } : {});
  const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : type;
- const stack = error instanceof Error && typeof error.stack === 'string'
-  ? redactLabel({ text: error.stack }).split('\n').slice(0, MAX_STACK_LINES).join('\n') : undefined;
+ const own = error instanceof Error ? thrownOwnStack({ error }) : null;
+ const stack = own === null ? undefined : redactLabel({ text: own }).split('\n').slice(0, MAX_STACK_LINES).join('\n');
  return { type, message: redactLabel({ text: raw }).slice(0, MAX_MESSAGE), ...(stack ? { stack } : {}), ...programOutcome({ error }) };
 }

@@ -107,6 +107,36 @@ describe('redactThrownText keeps what a failure was caused by', () => {
   });
 });
 
+describe('an error name that is not a safe name', () => {
+  const written = 'Ordinary words in a name';
+  const named = (message: string, name: string, options?: ErrorOptions) => Object.assign(new Error(message, options), { name });
+
+  it('is written as Error in stacks and messages, the causes and members included', () => {
+    const member = named('', written);
+    const cause = new AggregateError([member], 'no address answered');
+    cause.name = written;
+    const error = named('fetch failed', written, { cause });
+    const relayed = new Error('relayed');
+    relayed.stack = `${written}: an older message\n    at send (/app/send.ts:7:3)`;
+
+    for (const each of [error, relayed]) {
+      const sent = [redactThrownText({ error: each }), redactThrownText({ error: each }, { causes: false }), thrownMessages({ error: each })];
+      expect(JSON.stringify(sent)).not.toContain(written);
+    }
+    expect(redactThrownText({ error }).stack).toMatch(/^Error: fetch failed\n\s+at /);
+    expect(redactThrownText({ error }).stack).toContain('Caused by: Error: no address answered');
+    expect(thrownMessages({ error })).toContain('Member 1: Error');
+    expect(redactThrownText({ error: relayed }).stack).toBe('Error: an older message\n    at send (/app/send.ts:7:3)');
+  });
+
+  it('keeps a safe name, and a stack that opens with a frame', () => {
+    expect(redactThrownText({ error: named('no plan', 'InvalidPlanError') }).stack).toMatch(/^InvalidPlanError: no plan/);
+    const framesOnly = new Error('lost');
+    framesOnly.stack = 'send@https://app.invalid/send.js:7:3';
+    expect(redactThrownText({ error: framesOnly }).stack).toBe('send@https://app.invalid/send.js:7:3');
+  });
+});
+
 describe('a brace placeholder after a secret label', () => {
   it('is masked like any other value in saved and exported errors', () => {
     for (const value of ['{pwd}', '{hunter2}', '"{pwd}"']) {

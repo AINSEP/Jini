@@ -1,8 +1,11 @@
 /**
  * The errors behind a thrown value: its `cause` chain and an `AggregateError`'s members. The saved
- * copy and every exporter walk them here, so `fetch failed` keeps its `ECONNREFUSED`. Nothing is
- * masked here; the caller masks what it keeps.
+ * copy and every exporter walk them here, so `fetch failed` keeps its `ECONNREFUSED`. The caller
+ * masks what it keeps, with one exception made here: an error's name can be assigned any text, which
+ * masking would let through, so it is written only when it is a safe name, as the error type is.
  */
+import { exportSafeName } from './redaction-safe-name.js';
+
 const MAX_CHAIN_DEPTH = 5;
 const MAX_MEMBERS = 10;
 // Members multiply at every level, so the walk is bounded as a whole too.
@@ -48,8 +51,39 @@ export function errorChain({ error }: { error: unknown }): LinkedError[] {
 
 /** What names a failure that says nothing: its name and code. */
 function label(error: unknown): string {
-  const code = textAt(error, 'code');
-  return `${textAt(error, 'name') ?? 'Error'}${code === null ? '' : ` [${code}]`}`;
+  const code = exportSafeName(textAt(error, 'code'));
+  return `${exportSafeName(textAt(error, 'name')) ?? 'Error'}${code === undefined ? '' : ` [${code}]`}`;
+}
+
+// A line that is a stack frame, as V8 or as Firefox and Safari write one.
+const FRAME_LINE = /^(?:\s+at |\S*@\S*:\d+:\d+$)/;
+// What may follow the name a stack opens with.
+const AFTER_NAME = /^(?:$|\n|: | \[)/;
+// What a stack holds between a name and its message: ` [CODE]`, then `: `.
+const NAME_TAIL = /(?: \[[A-Za-z0-9_.:-]{1,64}\])?(?:: )?$/;
+
+/** The words a stack opens with, up to where the error's name ends; `''` when it opens with none. */
+function openingWords(stack: string, error: unknown): string {
+  const name = textAt(error, 'name');
+  if (name !== null && stack.startsWith(name) && AFTER_NAME.test(stack.slice(name.length))) return name;
+  const message = textAt(error, 'message');
+  const at = message === null ? -1 : stack.indexOf(message);
+  if (at !== -1) return stack.slice(0, at);
+  // A stack written before the name or message changed, or written by hand.
+  const [line = ''] = stack.split('\n', 1);
+  const colon = line.indexOf(': ');
+  return FRAME_LINE.test(line) ? '' : line.slice(0, colon === -1 ? line.length : colon);
+}
+
+/** A thrown value's own stack, or `null`. Where it opens with anything but a safe name, `Error` is
+ * written there instead. Masks nothing else. */
+export function thrownOwnStack({ error }: { error: unknown }): string | null {
+  const stack = textAt(error, 'stack');
+  if (stack === null) return null;
+  const opening = openingWords(stack, error);
+  const name = opening.replace(NAME_TAIL, '');
+  if (name === '' || exportSafeName(name) !== undefined) return stack;
+  return `Error${opening.endsWith(': ') ? ': ' : ''}${stack.slice(opening.length)}`;
 }
 
 function messageOf(error: unknown): string {
@@ -59,7 +93,7 @@ function messageOf(error: unknown): string {
 
 function traceOf(error: unknown): string {
   if (typeof error !== 'object') return String(error);
-  const stack = textAt(error, 'stack');
+  const stack = thrownOwnStack({ error });
   const message = textAt(error, 'message');
   // Most stacks open with the message; where one does not, the message goes above it.
   if (stack !== null && message !== null && stack.includes(message)) return stack;
@@ -83,7 +117,7 @@ export function thrownMessages({ error }: { error: unknown }): string | null {
 /** The thrown value's stack followed by each cause under its title, or `null` with neither. */
 export function thrownStack({ error }: { error: unknown }): string | null {
   const causes = errorChain({ error }).slice(1).map(link => `${link.title}${traceOf(link.error)}`);
-  const stack = textAt(error, 'stack');
+  const stack = thrownOwnStack({ error });
   const parts = stack === null ? causes : [stack, ...causes];
   return parts.length === 0 ? null : parts.join('\n');
 }
