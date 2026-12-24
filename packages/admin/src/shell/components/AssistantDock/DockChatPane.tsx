@@ -127,8 +127,10 @@ function DockChatPaneContents({ dock, kit, hooks, deps, ...slots }: PaneProps): 
       <KeptPaneHeader header={<AdminRecoveryBoundary {...conversationFailure}>{header}</AdminRecoveryBoundary>}>
       {(headerSlot) => <AdminRecoveryBoundary key={chats.paneKey} {...conversationFailure}>
       <ChatPaneView
-        // Deliberate switches remount to seed a different transcript. The initial reopen hydrates
-        // the same pane so its composer and any attachments queued during loading stay live.
+        // Remounts the pane on a conversation switch. `ChatPane` owns its transcript and takes
+        // `initialMessages` at mount, so re-keying is how a different conversation's history
+        // gets in. The initial reopen hydrates the same pane so its composer and any attachments
+        // queued during loading stay live.
         key={chats.paneKey}
         {...chatPaneSessionProps({ dock, kit, hooks, deps })}
         {...chrome}

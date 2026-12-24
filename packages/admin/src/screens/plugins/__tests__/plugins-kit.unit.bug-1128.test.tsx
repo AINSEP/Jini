@@ -34,7 +34,7 @@ it("BUG J-B17: treats a code matching an inherited key as an unknown code", asyn
   await act(async () => { await result.current.site.review(); result.current.agent.install(); });
   expect(preview).toHaveBeenCalledExactlyOnceWith({ source: { kind: "folder", path: "/demo" }, replace: false });
   expect(installZip).toHaveBeenCalledExactlyOnceWith({ file, sha256: "a".repeat(64), replace: false });
-  // An inherited key still takes the server response in both upload flows.
+  // An unknown code shows the server's own words for a site plugin, and the status copy for an agent plugin follows the same rule. An inherited key is unknown.
   expect([result.current.site.error, result.current.agent.error]).toEqual([
     "Bad package (toString)",
     "Bad package (toString)",

@@ -147,7 +147,9 @@ function extractPendingBodyHtml({ body }: { body: unknown }, _options: Record<st
   return typeof raw === "string" ? raw : undefined;
 }
 
-/** Use the write-side validators. Forms encode booleans as strings and clear text with an empty value. */
+/** The unsaved byline and featured image a `POST` body may carry, in either transport's shape (a form sends every
+ * value as a string). An absent field is left out, so the saved value renders. An empty string
+ * clears the field. Use the write-side validators so a wrong-shaped field gets the same refusal as a save. */
 function extractPendingPostFields({ body }: { body: unknown }, _options: Record<string, never> = {}): Record<string, string | boolean | null> {
   const candidate = { value: body };
   if (!isJsonObject(candidate)) return {};

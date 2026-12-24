@@ -22,7 +22,8 @@ function asOptionalString(value: unknown): string | null {
  * Handles a JSON-RPC error frame from the agent.
  *
  * -32603 unexpected-id errors are cleanup noise. A missing model control
- * is non-fatal. Legacy model refusals also fall back to the running session model.
+ * is non-fatal, but a refusal of a specific model is still reported as an error when the agent
+ * advertised a model configuration option. Legacy model refusals can fall back to the running session model.
  */
 export function handleRpcError({
   state,
@@ -160,7 +161,7 @@ export function handleInitializeAck({ state, effects, result }: { state: AcpSess
   const mcpServers = compatibleMcpServers({ state, effects });
   const params = buildAcpSessionNewParams({ cwd: effects.effectiveCwd }, { mcpServers, envFormat: effects.envFormat });
   const method = state.resumeSessionId && restoreMethod ? restoreMethod : 'session/new';
-  // Carry the upstream session ID only when the handshake approved reopening it.
+  // Resume the prior upstream session instead of creating a fresh one when the handshake approved reopening it.
   state.expectedId = state.nextId;
   effects.writeRpc(state.nextId, method, method === 'session/new' ? params : { ...params, sessionId: state.resumeSessionId }, method);
   state.nextId += 1;

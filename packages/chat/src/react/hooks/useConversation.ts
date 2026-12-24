@@ -197,7 +197,7 @@ export function useConversation(options: UseConversationOptions): UseConversatio
   const session: ConversationSession = { options, run, createMessageId: options.createMessageId ?? defaultMessageId,
     messagesRef, activeAssistantIdRef, attemptRef, requestContexts, refusedInputRef, setMessagesState, setScrollIntent, setRefusal };
   useEffect(() => subscribeConversationRefresh({ session }), [options.refreshSignal, options.agentId, run.isStreaming, options.report]);
-  // Explicit conversation switches still seed a new pane on mount.
+  // Initial messages are read once. Hosts remount the pane on conversation switch. The initial reopen can hydrate the unbound pane below.
   const initialMessagesRef = useRef(options.initialMessages);
   useEffect(() => { reattachConversation({ session, initialMessages: initialMessagesRef.current }); }, []);
   const openedWithoutId = useRef(conversationId === null);

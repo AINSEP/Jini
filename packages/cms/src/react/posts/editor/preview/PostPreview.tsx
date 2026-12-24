@@ -103,7 +103,7 @@ export function PostPreview({
    *  `extractPendingBodyJson` degrades to `undefined` (falls back to the last-saved body), not a
    *  crash — see this function's own doc for why that degrade is an acceptable, deliberate choice. */
   bodyJson: unknown;
-  /** Unsaved byline and featured image. The host resubmits the form when they change. */
+  /** Unsaved byline and featured image. The preview also counts them in `contentDirty` and resubmits the form when they change. */
   pendingFields?: PendingPostPreviewFields | undefined;
   slug: string;
   status: "draft" | "published";

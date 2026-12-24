@@ -61,7 +61,11 @@ function errorKeys(productName: string): Readonly<Record<string, string>> {
 // PLUGIN_UPDATE_NOT_RUN, PLUGIN_UPDATE_PATH_UNSAFE, UPDATE_JOURNAL_INVALID,
 // PLUGIN_ROLLBACK_INCOMPLETE, PLUGIN_ROLLBACK_MISSING, UNAUTHENTICATED, NOT_FOUND, INTERNAL_ERROR.
 
-/** Render only caller-facing API messages. Other failures can include private diagnostic text. */
+/** A refusal's dictionary key; `retry` is the install's or the update's own try-again line, used
+ * for anything unrecognised outside the API error contract. An unknown 409 never shows the server's
+ * untranslated text through the generic retry path. A typed refusal can supply caller-facing text
+ * through its own path, while other failures can include private diagnostic text.
+ * @complexity O(1). */
 function installErrorText(
   { error, retry, host, t }: { error: unknown; retry: string; host: Pick<AgentPluginInstallHost, "isApiError" | "productName">; t: Translate },
 ): string {
