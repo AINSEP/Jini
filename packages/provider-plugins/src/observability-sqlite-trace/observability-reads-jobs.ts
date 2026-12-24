@@ -14,13 +14,15 @@ import {
 
 const DEFAULT_STUCK_AFTER_MS = 15 * 60 * 1_000;
 const MAX_FAILING_NAMES = 100;
+const JOB_FAILURE_WINDOW = 50_000;
 const OPEN = "j.state IN ('queued', 'running')";
 
 const sameJob = 'n.job_id = j.job_id AND n.app = j.app AND n.scenario = j.scenario';
 /** A report of the same attempt under another tag (an update mid-job) replaces the earlier one. */
 const CURRENT_REPORT = `NOT EXISTS (SELECT 1 FROM job_runs n WHERE ${sameJob} AND n.attempt = j.attempt AND n.at > j.at)`;
-const LATEST_ATTEMPT = `NOT EXISTS (SELECT 1 FROM job_runs n WHERE ${sameJob}
+const latestAttemptIn = (source: 'job_runs' | 'recent') => `NOT EXISTS (SELECT 1 FROM ${source} n WHERE ${sameJob}
   AND (n.attempt > j.attempt OR (n.attempt = j.attempt AND n.at > j.at)))`;
+const LATEST_ATTEMPT = latestAttemptIn('job_runs');
 
 interface Judgement { readonly now: number; readonly stuckAfterMs: number | undefined; readonly limits: JobStuckLimits }
 
@@ -82,14 +84,23 @@ const NO_JOBS: JobTotals = {
   truncated: false,
 };
 
+function jobBacklogSource(active: boolean, until: number) {
+  if (!active) return { cte: '', table: 'job_runs', latest: LATEST_ATTEMPT, params: [] };
+  return {
+    cte: `WITH recent AS (SELECT * FROM job_runs WHERE at <= ? ORDER BY at DESC, rowid DESC LIMIT ${JOB_FAILURE_WINDOW + 1})`,
+    table: 'recent', latest: latestAttemptIn('recent'), params: [until],
+  };
+}
+
 function backlog(context: ReadContext, query: JobTotalsQuery, limits: JobStuckLimits) {
-  const [, until] = within('j.at', query, context).params;
+  const until = windowOf(query, () => context.now)[1];
+  const source = jobBacklogSource(query.activeFailures === true, until);
   const where = all([
-    { sql: `${OPEN} AND j.at <= ? AND ${LATEST_ATTEMPT}`, params: [until ?? context.now] },
+    { sql: `${OPEN} AND j.at <= ? AND ${source.latest}`, params: [until] },
     ofVersion('j.launch_id', query, context),
   ]);
-  const found = context.query(`SELECT j.state, j.name, j.enqueued_at, j.started_at, j.at FROM job_runs j WHERE ${where.sql}
-    ORDER BY j.at DESC LIMIT ?`, [...where.params, context.scanLimit + 1]);
+  const found = context.query(`${source.cte} SELECT j.state, j.name, j.enqueued_at, j.started_at, j.at FROM ${source.table} j
+    WHERE ${where.sql} ORDER BY j.at DESC LIMIT ?`, [...source.params, ...where.params, context.scanLimit + 1]);
   const rows = found.slice(0, context.scanLimit);
   const judgement = { now: context.now, stuckAfterMs: query.stuckAfterMs, limits };
   const queued = rows.filter(row => row.state === 'queued');
@@ -112,8 +123,6 @@ function activeNames(where: Condition): Condition {
     params: where.params,
   };
 }
-
-const JOB_FAILURE_WINDOW = 50_000;
 
 function failuresByName(context: ReadContext, scope: Condition, query: JobTotalsQuery) {
   const where = all([scope, query.activeFailures ? activeNames(scope) : undefined]);
@@ -141,20 +150,30 @@ function failuresByName(context: ReadContext, scope: Condition, query: JobTotals
   return { rows, truncated: sampled || names.length > MAX_FAILING_NAMES };
 }
 
+function endedSource(active: boolean, since: number) {
+  if (!active) return { cte: '', table: 'job_runs', latest: LATEST_ATTEMPT, params: [] };
+  return {
+    cte: `WITH recent AS (SELECT * FROM job_runs WHERE at >= ? ORDER BY at DESC, rowid DESC LIMIT ${JOB_FAILURE_WINDOW + 1})`,
+    table: 'recent', latest: latestAttemptIn('recent'), params: [since],
+  };
+}
+
 /** By the latest attempt of each job, so a retried failure that then succeeded counts once. */
 function ended(context: ReadContext, query: JobTotalsQuery) {
   const range = within('coalesce(j.ended_at, j.at)', query, context);
-  const [since] = range.params;
+  const since = windowOf(query, () => context.now)[0];
+  const source = endedSource(query.activeFailures === true, since);
   const where = all([
     // A report is never older than the end it reports, so this narrows by the time index.
-    { sql: 'j.at >= ?', params: [since ?? 0] }, range, { sql: `NOT ${OPEN} AND ${LATEST_ATTEMPT}`, params: [] },
+    { sql: 'j.at >= ?', params: [since] }, range, { sql: `NOT ${OPEN} AND ${source.latest}`, params: [] },
     ofVersion('j.launch_id', query, context),
   ]);
   const counts = new Map(context.query(
-    `SELECT j.state, count(*) AS jobs FROM job_runs j WHERE ${where.sql} GROUP BY j.state`, where.params,
+    `${source.cte} SELECT j.state, count(*) AS jobs FROM ${source.table} j WHERE ${where.sql} GROUP BY j.state`,
+    [...source.params, ...where.params],
   ).map(row => [String(row.state), Number(row.jobs)]));
   const count = (state: JobRunState) => counts.get(state) ?? 0;
-  const failures = count('failed') > 0 ? failuresByName(context, where, query) : undefined;
+  const failures = query.activeFailures || count('failed') > 0 ? failuresByName(context, where, query) : undefined;
   return {
     succeeded: count('succeeded'), failed: count('failed'), canceled: count('canceled'), interrupted: count('interrupted'),
     ...(failures === undefined || failures.rows.length === 0 ? {} : { failures: failures.rows }),

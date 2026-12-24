@@ -35,9 +35,18 @@ function firstActivitySql({ query }: ReadContext): string {
 
 const RUN_SAMPLE_ORDER = 'r.started_at DESC, r.rowid DESC';
 
-function runSql(context: ReadContext, where: string): string {
+function runSql(context: ReadContext, where: string, active: boolean): string {
   const timing = timingSql(context);
   const retries = context.tables.has('run_retries') ? `(SELECT count(*) FROM run_retries x WHERE ${sameRun('x')})` : '0';
+  // The overview only opens identities and failures. Use stored counters here and leave expensive
+  // per-run detail reconstruction to normal reads.
+  if (active) return `SELECT r.trace_id, r.run_id, r.agent_id, r.provider, r.model, r.started_at, r.ended_at,
+    r.outcome, r.error_code, coalesce(r.turns, 0) AS turns, coalesce(r.tool_calls, 0) AS tool_calls,
+    coalesce(r.tool_errors, 0) AS tool_errors, r.input_tokens, r.output_tokens,
+    ${context.hasLaunches ? 'r.launch_id' : 'NULL AS launch_id'}, ${timing.columns}, NULL AS retry_count,
+    NULL AS first_activity_ms, NULL AS first_text_ms,
+    NULL AS cache_read_tokens, NULL AS cache_write_tokens, NULL AS reasoning_tokens
+    FROM runs r ${timing.join} WHERE ${where} ORDER BY ${RUN_SAMPLE_ORDER} LIMIT ?`;
   return `SELECT r.trace_id, r.run_id, r.agent_id, r.provider, r.model, ${context.hasLaunches ? 'r.launch_id' : 'NULL AS launch_id'},
       r.started_at, r.ended_at, r.outcome, r.error_code,
       coalesce(r.turns, ${ofTurns('count(*)')}) AS turns,
@@ -65,6 +74,7 @@ function usageOf(row: SqliteTraceRow): AiTokenUsage | null {
 
 /** A run that sent any timing has its retries counted, so none is `0`; otherwise nobody said. */
 function retriesOf(row: SqliteTraceRow): number | null {
+  if (row.retry_count === null) return null;
   const count = Number(row.retry_count);
   if (count > 0) return count;
   return row.timed === null ? null : 0;
@@ -125,7 +135,7 @@ function activeRuns(context: ReadContext, query: AiRunsQuery): Condition {
 
 function runsNewestFirst(context: ReadContext, query: AiRunsQuery, rows: number, bounded?: Condition): AiRunRow[] {
   const where = all([ofRuns(context, query), bounded, query.activeFailures ? activeRuns(context, query) : undefined]);
-  return context.query(runSql(context, where.sql), [...where.params, rows]).map(runRow);
+  return context.query(runSql(context, where.sql, query.activeFailures === true), [...where.params, rows]).map(runRow);
 }
 
 export function readAiRuns(context: ReadContext, query: AiRunsQuery): ObservabilityRows<AiRunRow> {

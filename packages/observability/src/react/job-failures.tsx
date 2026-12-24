@@ -24,7 +24,7 @@ export function JobFailures({ context, rows, retry, loading, truncated }: { cont
     <Drill<JobFailuresRow>
       scope={context.scope}
       find={{ list: 'jobs/counts', rows: loading ? undefined : rows, keyOf: jobFailureKey }}
-      list={open => (rows.length === 0 ? null :
+      list={open => (rows.length === 0 && !truncated ? null :
         <RowList<JobFailuresRow> state={{ value: { rows, truncated: truncated ?? false }, loading, retry }} context={context}
           specs={failureColumns(columnContext(context))} rowKey={jobFailureKey} onOpenRow={open}
           text={{ caption: 'Failures by job', empty: 'No jobs failed in this time range.' }} />

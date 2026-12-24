@@ -233,6 +233,7 @@ describe('why something failed', () => {
       { name: 'import', runs: 2, failed: 1, failure: {
         lastFailedAt: 1_000, stillFailing: false, reasons: [{ text: 'timeout', count: 1, lastAt: 1_000 }] } },
     ]);
+    expect((await reader.readJobTotals({ since: 0, activeFailures: true })).failures?.map(row => row.name)).toEqual(['export']);
     const run = (traceId: string, at: number, outcome: 'succeeded' | 'failed') => {
       store.recordAiTrace({ event: { kind: 'run_started', traceId, runId: traceId, at, agentId: 'helper',
         provider: null, model: null, sessionId: null, input: null, tags: [] } });
@@ -272,8 +273,13 @@ it('uses the last AI run to settle, despite newer running or cancelled runs', as
   start('running', 6_000);
   expect((await reader.readAiTotals({ since: 0 })).rows[0]?.failure?.stillFailing).toBe(true);
 
+  expect((await reader.readAiTotals({ since: 0, activeFailures: true })).rows).toMatchObject([
+    { agentId: 'helper', failure: { stillFailing: true } },
+  ]);
+
   finish('long', 7_000, 'succeeded');
   expect((await reader.readAiTotals({ since: 0 })).rows[0]?.failure?.stillFailing).toBe(false);
+  expect((await reader.readAiTotals({ since: 0, activeFailures: true })).rows).toEqual([]);
 });
 
 
