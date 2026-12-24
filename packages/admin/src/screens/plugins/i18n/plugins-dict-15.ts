@@ -88,6 +88,8 @@ export const PLUGINS_DICT_PART_15: Record<string, Record<string, string>> = {
     "This file is not a readable .zip.": "Цей файл не є читабельним .zip.",
     "The .zip is too big once unpacked: at most 4096 files, 16 MiB per file, 64 MiB in all.": ".zip завеликий після розпакування: не більше 4096 файлів, 16 МіБ на файл і 64 МіБ загалом.",
     "You don't have permission to install plugins.": "У вас немає дозволу встановлювати плагіни.",
+    "The plugin was installed but could not be activated. Review the activation error before enabling it again.": "Плагін встановлено, але його не вдалося активувати. Перевірте помилку активації перед повторним увімкненням.",
+    "Another install is in progress.": "Триває інше встановлення.",
     "Could not start": "Не вдалося запустити",
     "On, but could not start": "Увімкнено, але не вдалося запустити",
     "On, but not running": "Увімкнено, але не працює",

@@ -88,6 +88,8 @@ export const PLUGINS_DICT_PART_20: Record<string, Record<string, string>> = {
     "This file is not a readable .zip.": "یہ فائل پڑھنے کے قابل .zip نہیں ہے۔",
     "The .zip is too big once unpacked: at most 4096 files, 16 MiB per file, 64 MiB in all.": "کھولنے پر .zip بہت بڑی ہے: زیادہ سے زیادہ 4096 فائلیں، ہر فائل 16 MiB، کل 64 MiB۔",
     "You don't have permission to install plugins.": "آپ کو پلگ اِنز انسٹال کرنے کی اجازت نہیں ہے۔",
+    "The plugin was installed but could not be activated. Review the activation error before enabling it again.": "پلگ اِن انسٹال ہو گیا، لیکن فعال نہیں ہو سکا۔ دوبارہ فعال کرنے سے پہلے خرابی دیکھیں۔",
+    "Another install is in progress.": "ایک اور انسٹالیشن جاری ہے۔",
     "Could not start": "شروع نہیں ہو سکا",
     "On, but could not start": "فعال ہے، لیکن شروع نہیں ہو سکا",
     "On, but not running": "فعال ہے، لیکن چل نہیں رہا",

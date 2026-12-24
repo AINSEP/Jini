@@ -88,6 +88,8 @@ export const PLUGINS_DICT_PART_12: Record<string, Record<string, string>> = {
     "This file is not a readable .zip.": "Ten plik nie jest czytelnym plikiem .zip.",
     "The .zip is too big once unpacked: at most 4096 files, 16 MiB per file, 64 MiB in all.": "Plik .zip po rozpakowaniu jest za duży: maksymalnie 4096 plików, 16 MiB na plik, 64 MiB łącznie.",
     "You don't have permission to install plugins.": "Nie masz uprawnień do instalowania wtyczek.",
+    "The plugin was installed but could not be activated. Review the activation error before enabling it again.": "Wtyczka została zainstalowana, ale nie udało się jej włączyć. Przed ponownym włączeniem sprawdź błąd aktywacji.",
+    "Another install is in progress.": "Trwa inna instalacja.",
     "Could not start": "Nie udało się uruchomić",
     "On, but could not start": "Włączona, ale nie udało się jej uruchomić",
     "On, but not running": "Włączona, ale nie działa",

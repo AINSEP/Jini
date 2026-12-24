@@ -88,6 +88,8 @@ export const PLUGINS_DICT_PART_8: Record<string, Record<string, string>> = {
     "This file is not a readable .zip.": "این فایل یک .zip خوانا نیست.",
     "The .zip is too big once unpacked: at most 4096 files, 16 MiB per file, 64 MiB in all.": "حجم .zip پس از باز شدن بیش از حد است: حداکثر ۴۰۹۶ فایل، ۱۶ مبی‌بایت برای هر فایل و ۶۴ مبی‌بایت در مجموع.",
     "You don't have permission to install plugins.": "اجازهٔ نصب افزونه را ندارید.",
+    "The plugin was installed but could not be activated. Review the activation error before enabling it again.": "افزونه نصب شد، اما فعال نشد. پیش از فعال‌کردن دوباره، خطای فعال‌سازی را بررسی کنید.",
+    "Another install is in progress.": "نصب دیگری در حال انجام است.",
     "Could not start": "راه‌اندازی نشد",
     "On, but could not start": "روشن است، اما راه‌اندازی نشد",
     "On, but not running": "روشن است، اما اجرا نمی‌شود",

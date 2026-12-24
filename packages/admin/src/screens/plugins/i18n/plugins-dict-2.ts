@@ -88,6 +88,8 @@ export const PLUGINS_DICT_PART_2: Record<string, Record<string, string>> = {
     "This file is not a readable .zip.": "File ini bukan .zip yang dapat dibaca.",
     "The .zip is too big once unpacked: at most 4096 files, 16 MiB per file, 64 MiB in all.": ".zip terlalu besar setelah diekstrak: maksimal 4096 file, 16 MiB per file, 64 MiB total.",
     "You don't have permission to install plugins.": "Anda tidak punya izin untuk memasang plugin.",
+    "The plugin was installed but could not be activated. Review the activation error before enabling it again.": "Plugin sudah terpasang, tetapi tidak dapat diaktifkan. Tinjau kesalahan aktivasi sebelum mengaktifkannya lagi.",
+    "Another install is in progress.": "Instalasi lain sedang berlangsung.",
     "Could not start": "Tidak dapat dimulai",
     "On, but could not start": "Aktif, tetapi tidak dapat dimulai",
     "On, but not running": "Aktif, tetapi tidak berjalan",

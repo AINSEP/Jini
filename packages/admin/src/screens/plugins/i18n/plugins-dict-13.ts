@@ -88,6 +88,8 @@ export const PLUGINS_DICT_PART_13: Record<string, Record<string, string>> = {
     "This file is not a readable .zip.": "Ez a fájl nem olvasható .zip.",
     "The .zip is too big once unpacked: at most 4096 files, 16 MiB per file, 64 MiB in all.": "A .zip kicsomagolva túl nagy: legfeljebb 4096 fájl, fájlonként 16 MiB, összesen 64 MiB.",
     "You don't have permission to install plugins.": "Nincs jogosultságod bővítmények telepítéséhez.",
+    "The plugin was installed but could not be activated. Review the activation error before enabling it again.": "A bővítmény telepítve van, de nem sikerült aktiválni. Újraaktiválás előtt ellenőrizze a hibát.",
+    "Another install is in progress.": "Egy másik telepítés van folyamatban.",
     "Could not start": "Nem sikerült elindítani",
     "On, but could not start": "Bekapcsolva, de nem sikerült elindítani",
     "On, but not running": "Bekapcsolva, de nem fut",

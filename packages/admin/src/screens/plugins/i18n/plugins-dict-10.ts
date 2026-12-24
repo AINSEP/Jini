@@ -88,6 +88,8 @@ export const PLUGINS_DICT_PART_10: Record<string, Record<string, string>> = {
     "This file is not a readable .zip.": "このファイルは読み取れる .zip ではありません。",
     "The .zip is too big once unpacked: at most 4096 files, 16 MiB per file, 64 MiB in all.": ".zip を展開するとサイズが大きすぎます（最大 4096 ファイル、1 ファイル 16 MiB、合計 64 MiB）。",
     "You don't have permission to install plugins.": "プラグインをインストールする権限がありません。",
+    "The plugin was installed but could not be activated. Review the activation error before enabling it again.": "プラグインはインストールされましたが、有効にできませんでした。再度有効にする前に、エラーを確認してください。",
+    "Another install is in progress.": "別のインストールが進行中です。",
     "Could not start": "起動できませんでした",
     "On, but could not start": "有効ですが起動できませんでした",
     "On, but not running": "有効ですが実行されていません",

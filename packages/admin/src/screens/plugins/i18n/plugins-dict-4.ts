@@ -88,6 +88,8 @@ export const PLUGINS_DICT_PART_4: Record<string, Record<string, string>> = {
     "This file is not a readable .zip.": "此文件不是可读取的 .zip。",
     "The .zip is too big once unpacked: at most 4096 files, 16 MiB per file, 64 MiB in all.": ".zip 解压后过大：最多 4096 个文件，每个文件 16 MiB，总计 64 MiB。",
     "You don't have permission to install plugins.": "你没有安装插件的权限。",
+    "The plugin was installed but could not be activated. Review the activation error before enabling it again.": "插件已安装，但无法激活。请先查看激活错误，再重新启用。",
+    "Another install is in progress.": "另一项安装正在进行。",
     "Could not start": "无法启动",
     "On, but could not start": "已启用，但无法启动",
     "On, but not running": "已启用，但未运行",

@@ -88,6 +88,8 @@ export const PLUGINS_DICT_PART_5: Record<string, Record<string, string>> = {
     "This file is not a readable .zip.": "此檔案不是可讀取的 .zip。",
     "The .zip is too big once unpacked: at most 4096 files, 16 MiB per file, 64 MiB in all.": ".zip 解壓縮後過大：最多 4096 個檔案，每個檔案 16 MiB，總計 64 MiB。",
     "You don't have permission to install plugins.": "你沒有安裝外掛的權限。",
+    "The plugin was installed but could not be activated. Review the activation error before enabling it again.": "外掛已安裝，但無法啟用。請先檢查啟用錯誤，再試一次。",
+    "Another install is in progress.": "另一項安裝正在進行。",
     "Could not start": "無法啟動",
     "On, but could not start": "已啟用，但無法啟動",
     "On, but not running": "已啟用，但未執行",

@@ -88,6 +88,8 @@ export const PLUGINS_DICT_PART_17: Record<string, Record<string, string>> = {
     "This file is not a readable .zip.": "ไฟล์นี้ไม่ใช่ .zip ที่อ่านได้",
     "The .zip is too big once unpacked: at most 4096 files, 16 MiB per file, 64 MiB in all.": ".zip ใหญ่เกินไปเมื่อแตกไฟล์: สูงสุด 4096 ไฟล์ ไฟล์ละ 16 MiB รวม 64 MiB",
     "You don't have permission to install plugins.": "คุณไม่มีสิทธิ์ติดตั้งปลั๊กอิน",
+    "The plugin was installed but could not be activated. Review the activation error before enabling it again.": "ติดตั้งปลั๊กอินแล้ว แต่เปิดใช้งานไม่ได้ ตรวจสอบข้อผิดพลาดก่อนเปิดใช้งานอีกครั้ง",
+    "Another install is in progress.": "กำลังติดตั้งรายการอื่นอยู่",
     "Could not start": "เริ่มทำงานไม่ได้",
     "On, but could not start": "เปิดอยู่ แต่เริ่มทำงานไม่ได้",
     "On, but not running": "เปิดอยู่ แต่ไม่ได้ทำงาน",

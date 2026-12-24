@@ -88,6 +88,8 @@ export const PLUGINS_DICT_PART_9: Record<string, Record<string, string>> = {
     "This file is not a readable .zip.": "هذا الملف ليس ملف .zip قابلًا للقراءة.",
     "The .zip is too big once unpacked: at most 4096 files, 16 MiB per file, 64 MiB in all.": "ملف .zip كبير جدًا بعد فك ضغطه: 4096 ملفًا كحد أقصى، و16 ميبيبايت لكل ملف، و64 ميبيبايت إجمالًا.",
     "You don't have permission to install plugins.": "ليست لديك صلاحية تثبيت الإضافات.",
+    "The plugin was installed but could not be activated. Review the activation error before enabling it again.": "ثُبّتت الإضافة لكن تعذّر تفعيلها. راجع خطأ التفعيل قبل إعادة تفعيلها.",
+    "Another install is in progress.": "هناك عملية تثبيت أخرى جارية.",
     "Could not start": "تعذّر بدء التشغيل",
     "On, but could not start": "مفعّلة، لكن تعذّر بدء تشغيلها",
     "On, but not running": "مفعّلة، لكنها لا تعمل",

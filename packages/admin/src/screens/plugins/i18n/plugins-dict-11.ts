@@ -88,6 +88,8 @@ export const PLUGINS_DICT_PART_11: Record<string, Record<string, string>> = {
     "This file is not a readable .zip.": "이 파일은 읽을 수 있는 .zip이 아닙니다.",
     "The .zip is too big once unpacked: at most 4096 files, 16 MiB per file, 64 MiB in all.": ".zip의 압축을 풀면 너무 큽니다. 최대 파일 4096개, 파일당 16MiB, 전체 64MiB입니다.",
     "You don't have permission to install plugins.": "플러그인을 설치할 권한이 없습니다.",
+    "The plugin was installed but could not be activated. Review the activation error before enabling it again.": "플러그인은 설치되었지만 활성화하지 못했습니다. 다시 켜기 전에 활성화 오류를 확인하세요.",
+    "Another install is in progress.": "다른 설치가 진행 중입니다.",
     "Could not start": "시작할 수 없음",
     "On, but could not start": "켜져 있지만 시작할 수 없음",
     "On, but not running": "켜져 있지만 실행 중이 아님",

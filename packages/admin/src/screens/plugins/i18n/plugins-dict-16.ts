@@ -88,6 +88,8 @@ export const PLUGINS_DICT_PART_16: Record<string, Record<string, string>> = {
     "This file is not a readable .zip.": "Bu dosya okunabilir bir .zip değil.",
     "The .zip is too big once unpacked: at most 4096 files, 16 MiB per file, 64 MiB in all.": ".zip açıldığında çok büyük: en fazla 4096 dosya, dosya başına 16 MiB, toplam 64 MiB.",
     "You don't have permission to install plugins.": "Eklenti yükleme izniniz yok.",
+    "The plugin was installed but could not be activated. Review the activation error before enabling it again.": "Eklenti yüklendi ancak etkinleştirilemedi. Yeniden etkinleştirmeden önce etkinleştirme hatasını inceleyin.",
+    "Another install is in progress.": "Başka bir yükleme sürüyor.",
     "Could not start": "Başlatılamadı",
     "On, but could not start": "Açık, ancak başlatılamadı",
     "On, but not running": "Açık, ancak çalışmıyor",
