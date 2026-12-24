@@ -416,7 +416,10 @@ function selectedPackages(registry: Registry, argv: string[]): string[] {
   return only ? publicNames.filter((name) => only.has(name)) : publicNames;
 }
 
-/** Re-read registry versions on every attempt, including retries that reuse the checked archives. */
+/** Execute the selected release or read-only plan and retain its step summary.
+ * @throws Registry, package validation or publication failures after recording a stopped result.
+ * @complexity O(p + e) package planning plus one pack/publication per pending package.
+ * Registry versions are re-read on every attempt, including retries that reuse the checked archives. */
 export async function main(): Promise<void> {
   const argv = process.argv.slice(2);
   const planOnly = argv.includes('--plan');

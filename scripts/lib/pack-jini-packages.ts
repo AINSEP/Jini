@@ -272,6 +272,7 @@ function ensureClosureBuilt(
   if (builtSha !== undefined && builtSha !== execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8' }).trim()) {
     throw new Error('Workspace build commit mismatch');
   }
+  // Build each package's TypeScript project, producing the dist/ its own "files" field packs.
   for (const name of closure) {
     const entry = registry.get(name)!;
     if (!entry.pkg.scripts?.build) continue;
