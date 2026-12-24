@@ -1,7 +1,9 @@
 /** @file A failure as text a person can pass on, and the links that fill it into their own mail or
  * browser. Nothing here sends anything. */
 import type { FailureReason } from '@jini-ai/core/contracts/observability';
+import type { ErrorGroupRow, ErrorOccurrenceRow } from '@jini-ai/core/contracts/observability-module';
 import { redactErrorText } from '@jini-ai/core/redaction';
+import { place, titleOf } from './columns.js';
 import type { FailingName } from './failure-why.js';
 
 /** Mail programs and browsers give up on long links. */
@@ -44,6 +46,35 @@ export function reportOf({ subject, appVersion, translate }: {
       `${translate('Last failed')}: ${at(failure.lastFailedAt)}`,
       `${translate('Still failing')}: ${translate(failure.stillFailing ? 'yes' : 'no')}`,
       ...reasons,
+    ].join('\n'),
+  };
+}
+
+/** The message of the newest occurrence, left out where its stack already says it, and the stack. */
+function storedText({ message, stack }: ErrorOccurrenceRow, translate: Translate): string[] {
+  const said = message === null || stack?.includes(message) === true ? [] : ['', masked(message)];
+  return [...said, '', stack === null ? translate('No stack was stored.') : masked(stack)];
+}
+
+/** The same for one group on the errors list, from its counts and its newest occurrence. */
+export function errorReportOf({ group, latest, appVersion, translate }: {
+  group: ErrorGroupRow; latest: ErrorOccurrenceRow; appVersion: string | undefined; translate: Translate;
+}): Report {
+  const name = masked(titleOf(group.type, group.message));
+  const version = latest.appVersion ?? appVersion;
+  const where = place(group.location);
+  return {
+    title: `${translate('Error')}: ${name}`,
+    body: [
+      `${translate('Name')}: ${name}`,
+      `${translate('Kind')}: ${translate('Error')}`,
+      ...(group.code === null ? [] : [`${translate('Code')}: ${masked(group.code)}`]),
+      ...(where === null ? [] : [`${translate('Where')}: ${masked(where)}`]),
+      ...(version === undefined ? [] : [`${translate('Version')}: ${version}`]),
+      `${translate('Times')}: ${group.count}`,
+      `${translate('First seen')}: ${at(group.firstSeenAt)}`,
+      `${translate('Last seen')}: ${at(group.lastSeenAt)}`,
+      ...storedText(latest, translate),
     ].join('\n'),
   };
 }

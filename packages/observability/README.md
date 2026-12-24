@@ -195,7 +195,7 @@ const data = createObservabilityClient(
 ```
 
 A failing row opens onto its stored reasons, when it last failed and whether it still does, with "Copy
-details". To also offer "Report a problem", pass `reporting={{ email, issueUrl }}`, either one or both.
+details"; so does an opened error. To also offer "Report a problem", pass `reporting={{ email, issueUrl }}`, either one or both.
 It fills the masked details into the person's own mail or browser; the app sends nothing.
 
 ### Browser part

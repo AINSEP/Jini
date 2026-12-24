@@ -53,6 +53,26 @@ describe('a failure on the page', () => {
   });
 });
 
+describe('an opened error', () => {
+  it('copies and reports its counts, times and newest stack', async () => {
+    const group = {
+      groupId: 'g1', origin: null, type: 'TypeError', code: null, location: null, message: null,
+      count: 3, firstSeenAt: 1_000, lastSeenAt: 2_000, versions: [], lastTraceId: null,
+    };
+    const occurrence = { errorId: 'e1', at: 2_000, operation: 'load', message: null, stack: 'at load', traceId: null, appVersion: '2.1' };
+    const copied: string[] = [];
+    render(<ObservabilityPage data={{ readErrorGroups: answer([group]), readErrorOccurrences: answer([occurrence]) }}
+      defaultTab="errors" reporting={{ email: 'help@example.com', copyText: async text => { copied.push(text); } }} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'TypeError' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Copy details' }));
+    await screen.findByText('Copied');
+    expect(copied[0]).toContain('Version: 2.1\nTimes: 3\nFirst seen: 1970-01-01T00:00:01.000Z');
+    expect(copied[0]).toContain('at load');
+    expect(screen.getByRole('link', { name: 'Report a problem' }).getAttribute('href'))
+      .toMatch(/^mailto:help@example\.com\?subject=Error%3A%20TypeError&body=/);
+  });
+});
+
 describe('a count that is not known', () => {
   it('is not shown as zero when nothing is being recorded', async () => {
     const off = async () => ({ rows: [], truncated: false, recording: false });

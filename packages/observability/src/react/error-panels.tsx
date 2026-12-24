@@ -6,6 +6,8 @@ import { place, titleOf } from './columns.js';
 import { DetailView, Drill } from './drill.js';
 import { LogsToggle } from './error-logs.js';
 import { formatTime, type ColumnSpec } from './model.js';
+import { ReportActions } from './report-actions.js';
+import { errorReportOf } from './report.js';
 import { Failure, RowList, timeQuery, type Context, type ListText } from './row-list.js';
 import { StepsToggle } from './trace-steps.js';
 import { useRead, type ReadHooked, type ReadState } from './use-read.js';
@@ -36,19 +38,23 @@ function Occurrences({ context, group, close, useReadHook = useRead }: ReadHooke
   return (
     <DetailView back="Back to errors" title={titleOf(group.type, group.message)} note={place(group.location)} close={close}
       translate={translate}>
-      <OccurrenceList state={state} context={context} />
+      <OccurrenceList state={state} context={context} group={group} />
     </DetailView>
   );
 }
 
-function OccurrenceList({ state, context }: { state: ReadState<ObservabilityRows<ErrorOccurrenceRow>>; context: Context }) {
+function OccurrenceList({ state, context, group }: {
+  state: ReadState<ObservabilityRows<ErrorOccurrenceRow>>; context: Context; group: ErrorGroupRow;
+}) {
   const { translate } = context.slots;
   const { value, error, retry } = state;
   if (error !== undefined) return <Failure failure={error} retry={retry} translate={translate} />;
   if (value === undefined) return <p role="status" className="jini-obs-empty">{translate('Loading')}</p>;
-  if (value.rows.length === 0) return <p className="jini-obs-empty">{translate('This error did not happen in this time range.')}</p>;
+  const latest = value.rows[0];
+  if (latest === undefined) return <p className="jini-obs-empty">{translate('This error did not happen in this time range.')}</p>;
   return (
     <>
+      <ReportActions context={context} report={errorReportOf({ group, latest, appVersion: context.scope.appVersion, translate })} />
       {value.rows.map((row, index) => <Occurrence key={row.errorId} row={row} context={context} open={index === 0} />)}
       {value.truncated ? <p className="jini-obs-status">{translate('There are more rows than are shown here.')}</p> : null}
     </>

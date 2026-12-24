@@ -1,8 +1,7 @@
 /** @file "Copy details" and, where the host names somewhere to report to, "Report a problem". The
  * person sends the report themselves or not at all. */
 import { createContext, useContext, useState } from 'react';
-import type { FailingName } from './failure-why.js';
-import { issueLink, mailLink, reportOf, type Report } from './report.js';
+import { issueLink, mailLink, type Report } from './report.js';
 import type { Context } from './row-list.js';
 
 export interface Reporting {
@@ -28,13 +27,12 @@ function useCopy(write: (text: string) => Promise<void>) {
 
 const OUTCOMES = { copied: 'Copied', refused: 'Copying did not work. Select the text below and copy it.' };
 
-export function ReportActions({ context, subject, useCopyHook = useCopy }: {
-  context: Context; subject: FailingName; useCopyHook?: typeof useCopy | undefined;
+export function ReportActions({ context, report, useCopyHook = useCopy }: {
+  context: Context; report: Report; useCopyHook?: typeof useCopy | undefined;
 }) {
   const { translate } = context.slots;
   const reporting = useContext(ReportingContext) ?? {};
   const { outcome, copy } = useCopyHook(reporting.copyText ?? browserCopy);
-  const report = reportOf({ subject, appVersion: context.scope.appVersion, translate });
   const text = `${report.title}\n\n${report.body}`;
   return (
     <div className="jini-obs-report">
