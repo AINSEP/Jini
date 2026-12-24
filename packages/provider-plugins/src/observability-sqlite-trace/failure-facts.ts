@@ -2,6 +2,7 @@
  * timing groups, AI totals and job totals, which differ only in the rows they look at. */
 import type { FailureFacts, FailureReason } from '@jini-ai/core/contracts/observability';
 import type { SqliteTraceRow, SqlValue } from './contract.js';
+import { errorMessageSql } from './diagnostic-sql.js';
 import type { Query } from './timings.js';
 
 const MAX_REASONS = 3;
@@ -30,14 +31,14 @@ function evidenceJoin(query: Query, hasLaunches: boolean): string {
     ORDER BY candidate.occurred_at DESC, candidate.rowid DESC LIMIT 1)`;
 }
 
-function sql(seen: string, hasLaunches: boolean, evidence: string, decisions: 'seen' | 'settled'): string {
+function sql(seen: string, hasLaunches: boolean, evidence: string, decisions: 'seen' | 'settled', errorMessage: string): string {
   const version = hasLaunches ? '(SELECT app_version FROM launches l WHERE l.launch_id = w.launch_id)' : 'NULL';
   return `WITH ${seen},
     newest(kind, name, still, at) AS (
       SELECT kind, name, failed, max(settled_at) FROM ${decisions}
       WHERE settled_at IS NOT NULL AND (failed OR coalesce(outcome, '') NOT IN ${UNSETTLED}) GROUP BY kind, name),
     why AS (
-      SELECT s.kind, s.name, s.at, s.launch_id, substr(coalesce(s.reason, e.message), 1, ${MAX_TEXT}) AS reason,
+      SELECT s.kind, s.name, s.at, s.launch_id, substr(coalesce(s.reason, ${errorMessage}), 1, ${MAX_TEXT}) AS reason,
         substr(e.stack, 1, ${MAX_STACK}) AS stack
       FROM seen s ${evidence} WHERE s.failed)
     SELECT w.kind, w.name, w.reason, w.stack, count(*) AS times, max(w.at) AS last_at, ${version} AS app_version, n.still
@@ -68,7 +69,7 @@ export function readFailureFacts({ query, seen, params, hasLaunches, window, dec
   query: Query; seen: string; params: readonly SqlValue[]; hasLaunches: boolean; window: readonly [number, number]; decisions?: 'seen' | 'settled';
 }): ReadonlyMap<string, FailureFacts> {
   const groups = new Map<string, SqliteTraceRow[]>();
-  for (const row of query(sql(seen, hasLaunches, evidenceJoin(query, hasLaunches), decisions), [...params, ...window])) {
+  for (const row of query(sql(seen, hasLaunches, evidenceJoin(query, hasLaunches), decisions, errorMessageSql(query, 'e')), [...params, ...window])) {
     const key = failureKey(String(row.kind), String(row.name));
     groups.set(key, [...(groups.get(key) ?? []), row]);
   }

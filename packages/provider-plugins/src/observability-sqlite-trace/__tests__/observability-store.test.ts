@@ -47,9 +47,9 @@ afterEach(async () => {
   rmSync(folder, { recursive: true, force: true });
 });
 
-function open() {
+function open(capture?: 'full') {
   const store = createSqliteTraceStore(
-    { open: ({ path: file }) => openTestTraceDatabase(file).db, path, tags, errorText: 'redacted' },
+    { open: ({ path: file }) => openTestTraceDatabase(file).db, path, tags, errorText: 'redacted', ...(capture === undefined ? {} : { capture }) },
     { onFailure: failure => { failures.push(failure); } },
   );
   closers.push(() => store.close({}));
@@ -274,4 +274,57 @@ it('uses the last AI run to settle, despite newer running or cancelled runs', as
 
   finish('long', 7_000, 'succeeded');
   expect((await reader.readAiTotals({ since: 0 })).rows[0]?.failure?.stillFailing).toBe(false);
+});
+
+
+it('keeps full capture in the trace without returning it through observability reads', async () => {
+  const { store, reader } = open('full');
+  const captured = 'captured-fixture';
+  const text = { chars: captured.length, text: captured };
+  const traceId = 'trace';
+  store.recordAiTrace({ event: { kind: 'run_started', traceId, runId: 'run', at: 1, agentId: 'helper',
+    provider: null, model: null, sessionId: null, input: text, tags: [] } });
+  store.recordAiTrace({ event: { kind: 'model_turn', traceId, turnId: 'turn', index: 0, startedAt: 2, endedAt: 3,
+    model: null, input: text, output: text, reasoning: text, usage: null, costUsd: null, costSource: null,
+    ttftMs: null, stopReason: null, error: captured, errorIsOutput: true } });
+  store.recordAiTrace({ event: { kind: 'tool_call', traceId, toolCallId: 'call', turnId: 'turn', name: 'read',
+    input: null, output: text, isError: true, errorClass: 'E_TOOL', startedAt: 2, endedAt: 3 } });
+  store.recordAiTrace({ event: { kind: 'run_finished', traceId, at: 4, outcome: 'failed',
+    error: { message: captured, code: 'E_RUN', messageIsOutput: true },
+    totals: { turns: 1, toolCalls: 1, toolErrors: 1, inputTokens: null, outputTokens: null, costUsd: null } } });
+  await store.flush({});
+  using database = openTestTraceDatabase(path);
+  expect(await database.db.query({ sql: 'SELECT input_text FROM runs' })).toEqual([{ input_text: captured }]);
+  const groups = await reader.readErrorGroups({ since: 0 });
+  const read = await Promise.all([
+    reader.readTimings({ since: 0 }), reader.readAiRuns({ since: 0 }), reader.readAiTotals({ since: 0 }),
+    reader.readErrorOccurrences({ groupId: groups.rows[0]!.groupId, since: 0 }),
+  ] as const);
+  expect(JSON.stringify([groups, read])).not.toContain(captured);
+  expect(read[0].rows.find(row => row.kind === 'tool_call')?.failure?.reasons).toEqual([
+    { text: 'E_TOOL', count: 1, lastAt: 2 },
+  ]);
+});
+
+it('masks linked evidence already stored and written later using the report secrets', async () => {
+  const { store, reader } = open();
+  const marker = 'private-fixture';
+  const writeSpan = (spanId: string, traceId = 'trace') => {
+    store.recordSpan({ spanId, traceId, parentSpanId: null, kind: 'operation', name: `load:${marker}`,
+      attributes: { category: marker }, startedAt: 1_000 });
+    store.finishSpan({ spanId, endedAt: 1_001, outcome: 'failed', failed: true, errorMessage: marker });
+  };
+  writeSpan('earlier');
+  await store.flush({});
+  store.recordError({ errorId: 'incident', traceId: 'trace', operation: 'load',
+    message: `Unavailable: ${marker}`, occurredAt: 1_001, exactSecrets: [marker] });
+  writeSpan('later');
+  writeSpan('unrelated', 'other');
+  const report = await reader.readError({ errorId: 'incident' });
+  expect(report.steps?.spans).toHaveLength(2);
+  expect(JSON.stringify(report)).not.toContain(marker);
+  using database = openTestTraceDatabase(path);
+  const rows = await database.db.query({ sql: 'SELECT trace_id, name, attributes, error_message FROM spans' });
+  expect(JSON.stringify(rows.filter(row => row.trace_id === 'trace'))).not.toContain(marker);
+  expect(JSON.stringify(rows.filter(row => row.trace_id === 'other'))).toContain(marker);
 });

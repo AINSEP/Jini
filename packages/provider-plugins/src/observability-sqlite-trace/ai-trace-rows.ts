@@ -40,6 +40,10 @@ function messageText({ message, isOutput, label, settings }: {
   return errorText({ message: withheld ? label : message, label, settings });
 }
 
+function diagnosticMessage(input: Parameters<typeof messageText>[0]): string | null {
+  return messageText({ ...input, settings: { ...input.settings, capture: 'metadata' } });
+}
+
 /** A failed call's error message is kept at every capture level while error text is saved. Without
  * one (its source sent only output), `null` leaves the column to the capture policy. */
 function toolFailureText({ event, settings }: { event: AiTraceToolCall; settings: AiTraceRowSettings }): string | null {
@@ -97,7 +101,9 @@ function modelTurn({ event, settings }: { event: AiTraceModelTurn; settings: AiT
     cache_read_tokens: usage.cacheReadTokens, cache_write_tokens: usage.cacheWriteTokens,
     reasoning_tokens: usage.reasoningTokens,
     ttft_ms: whole(event.ttftMs), first_event_ms: whole(event.firstEventMs ?? null), stop_reason: event.stopReason === null ? null : mask({ text: event.stopReason, secrets: settings.secrets }),
-    error_message: messageText({ message: event.error, isOutput: event.errorIsOutput, label: 'model_error', settings }), error_code: errorCode({ code: event.errorCode, settings }),
+    error_message: messageText({ message: event.error, isOutput: event.errorIsOutput, label: 'model_error', settings }),
+    diagnostic_message: diagnosticMessage({ message: event.error, isOutput: event.errorIsOutput, label: 'model_error', settings }),
+    error_code: errorCode({ code: event.errorCode, settings }),
     tool_call_count: event.toolCallCount ?? null,
   } });
 }
@@ -110,13 +116,14 @@ function safeToolLink(value: string, settings: AiTraceRowSettings): string | nul
 function toolCall({ event, settings }: { event: AiTraceToolCall; settings: AiTraceRowSettings }): Statement {
   const input = captured({ value: event.input, settings });
   const output = captured({ value: event.output, settings });
+  const diagnostic = toolFailureText({ event, settings });
   return upsert({ table: 'tool_calls', conflictOn: TOOL_KEY, row: {
     ...settings.tags, trace_id: event.traceId, tool_call_id: event.toolCallId, turn_id: event.turnId,
     name: mask({ text: event.name, secrets: settings.secrets }),
     input_chars: input.chars, input_bytes: input.bytes, input_text: input.text,
     output_chars: output.chars, output_bytes: output.bytes,
     // A captured result (full capture) wins: it is the whole output, the message only says what failed.
-    output_text: output.text ?? toolFailureText({ event, settings }),
+    output_text: output.text ?? diagnostic, diagnostic_message: diagnostic,
     image_count: event.imageCount ?? null, image_bytes: event.imageBytes ?? null,
     is_error: event.isError ? 1 : 0, abandoned: Number(event.abandoned === true),
     error_class: event.errorClass, failure_stage: event.failureStage ?? null,
@@ -138,6 +145,9 @@ function runFinish({ event, settings }: { event: AiTraceRunFinished; settings: A
   return upsert({ table: 'runs', conflictOn: RUN_KEY, row: {
     ...settings.tags, trace_id: event.traceId, ended_at: whole(event.at), outcome: event.outcome,
     error_message: messageText({
+      message: event.error?.message ?? null, isOutput: event.error?.messageIsOutput, label: 'run_error', settings,
+    }),
+    diagnostic_message: diagnosticMessage({
       message: event.error?.message ?? null, isOutput: event.error?.messageIsOutput, label: 'run_error', settings,
     }),
     error_code: errorCode({ code: event.error?.code, settings }),

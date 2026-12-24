@@ -99,6 +99,28 @@ describe('export', () => {
     expect(JSON.stringify(sent)).toContain('E_EXIT');
   });
 
+  it('keeps captured AI bodies out of exports even when the local sink captures them', async () => {
+    const sent: ExportedRecord[] = [];
+    const saved: unknown[] = [];
+    const subject = setup(async batch => { sent.push(...batch); }, on(), { capture: 'full' },
+      { capture: 'full', record: event => { saved.push(event); } });
+    const { aiTraceSink } = subject.server.recorder;
+    const marker = 'capture-fixture';
+    const content = { chars: marker.length, text: marker };
+    aiTraceSink.record({ kind: 'run_started', traceId: 'trace', runId: 'run', at: 1, agentId: 'helper',
+      provider: null, model: null, sessionId: null, input: content, tags: [] });
+    aiTraceSink.record({ kind: 'model_turn', traceId: 'trace', turnId: 'turn', index: 0, startedAt: 2, endedAt: 3,
+      model: null, input: content, output: content, reasoning: content, usage: null, costUsd: 5, costSource: null,
+      ttftMs: null, stopReason: null, error: marker, errorIsOutput: true });
+    aiTraceSink.record({ kind: 'tool_call', traceId: 'trace', turnId: 'turn', toolCallId: 'call',
+      name: 'read', startedAt: 2, endedAt: 3, input: content, output: content, isError: true, errorClass: 'E_TOOL' });
+    await subject.server.close();
+    expect(JSON.stringify(saved)).toContain(marker);
+    expect(sent).toHaveLength(2);
+    expect(JSON.stringify(sent)).not.toContain(marker);
+    expect(JSON.stringify(sent)).not.toContain('costUsd');
+  });
+
   it.each(BAD)('never sends %s, or a cost', async (bad) => {
     const sent: ExportedRecord[] = [];
     // Type only, so no field at all may carry what was planted; the masked message is checked below.

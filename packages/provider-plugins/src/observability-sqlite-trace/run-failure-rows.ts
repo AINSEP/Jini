@@ -58,6 +58,11 @@ function rowMessage({ event, facts, code, settings }: {
   return masked(failureReason({ failure }), settings);
 }
 
+function diagnosticMessage(event: AiTraceRunFinished, code: string | null, settings: Settings): string {
+  const diagnostic = { ...settings, capture: 'metadata' as const };
+  return rowMessage({ event, facts: failureFacts(event, diagnostic), code, settings: diagnostic }).slice(0, 8192);
+}
+
 // The incident came first: give it the run's trace, which opens the run's steps, and keep its own.
 function runTraceLink({ errorId, traceId, settings }: { errorId: string; traceId: string; settings: Settings }): Statement {
   const { app, scenario, commit } = settings.tags;
@@ -83,7 +88,8 @@ export function runFailureStatements({ event, settings }: { event: AiTraceRunFin
     ...(synthetic && { updateWhere: REPLACEABLE_ERROR }), row: {
       ...settings.tags, provisional: null, stack: null, label: null, details: null, span_id: null, synthetic: synthetic ? 1 : 0, error_id: errorId, trace_id: event.traceId,
       operation: OPERATION, occurred_at: event.at, level: 'error', code,
-      message: rowMessage({ event, facts, code, settings }).slice(0, 8192), attributes: JSON.stringify(facts ?? {}),
+      message: rowMessage({ event, facts, code, settings }).slice(0, 8192),
+    diagnostic_message: diagnosticMessage(event, code, settings), attributes: JSON.stringify(facts ?? {}),
     } });
   return [
     // Does nothing for the run's own ID, which nothing outside can have written.

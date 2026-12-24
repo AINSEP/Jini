@@ -83,7 +83,7 @@ const SPAN_NAME = `CASE WHEN kind = 'http.request' THEN
 // The window goes into each branch, so the time index is used whether or not SQLite pushes a filter down.
 const IN_WINDOW = 'started_at BETWEEN (SELECT since FROM bounds) AND (SELECT until FROM bounds)';
 
-interface FileShape { hasAbandoned: boolean; hasLaunches: boolean }
+interface FileShape { hasAbandoned: boolean; hasLaunches: boolean; hasAiDiagnostics: boolean }
 
 /** The `launches` rows a version or architecture filter picks. */
 function launchConditions({ appVersion, arch }: TraceLaunchFilter): { sql: string[]; params: SqlValue[] } {
@@ -106,12 +106,12 @@ function launchFilter(filter: TraceLaunchFilter, { hasLaunches }: FileShape): { 
 
 /** Every finished, timed piece of work in the window. A budget row marks a cut, not work, so it has no
  * duration. Binds the window's two ends first, then the launch filter's values. */
-function samples({ hasAbandoned, hasLaunches }: FileShape, launches: { cte: string; only: string }): string {
+function samples({ hasAbandoned, hasLaunches, hasAiDiagnostics }: FileShape, launches: { cte: string; only: string }): string {
   const finished = `${IN_WINDOW} AND ended_at IS NOT NULL${launches.only}`;
   const launch = hasLaunches ? 'launch_id' : 'NULL';
-  const modelReason = `coalesce(nullif(error_message, ''), nullif(error_code, ''))`;
-  // A call whose input was not captured holds only its error message as output, never its result.
-  const toolReason = `coalesce(CASE WHEN input_text IS NULL THEN nullif(output_text, '') END, failure_stage, error_class)`;
+  const diagnostic = hasAiDiagnostics ? "nullif(diagnostic_message, ''), " : '';
+  const modelReason = `coalesce(${diagnostic}nullif(error_code, ''), NULL)`;
+  const toolReason = `coalesce(${diagnostic}failure_stage, error_class)`;
   return `bounds(since, until) AS (VALUES (?, ?)), ${launches.cte}samples(kind, name, started_at, duration, failed, outcome, attributes, trace_id, reason, launch_id, settled_at, app, scenario, "commit", sample_id) AS (
     SELECT kind, ${SPAN_NAME}, started_at, max(ended_at - started_at, 0), failed, outcome, attributes, trace_id,
       coalesce(nullif(error_message, ''), nullif(error_type, '')), ${launch}, started_at, app, scenario, "commit", 'spans:' || span_id
@@ -177,7 +177,7 @@ export async function withTraceFile<T>(
     const columns = query(`SELECT name FROM pragma_table_info('tool_calls')`).map(row => row.name);
     if (!columns.length) throw new TraceTimingError('sqlite_trace_not_a_trace_file', `File holds no trace tables: ${basename(path)}`);
     const hasLaunches = query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'launches'").length > 0;
-    return work(query, { hasAbandoned: columns.includes('abandoned'), hasLaunches });
+    return work(query, { hasAbandoned: columns.includes('abandoned'), hasLaunches, hasAiDiagnostics: columns.includes('diagnostic_message') });
   } finally {
     sqlite.close();
   }

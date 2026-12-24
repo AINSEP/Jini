@@ -135,6 +135,8 @@ function withFailures(context: ReadContext, query: AiRunsQuery, rows: readonly A
   const { outcome: _, ...unfiltered } = query;
   const where = ofRuns(context, unfiltered);
   const sample = ofRuns(context, query);
+  const hasDiagnostics = context.query("SELECT 1 FROM pragma_table_info('runs') WHERE name = 'diagnostic_message'").length > 0;
+  const diagnostic = hasDiagnostics ? "nullif(r.diagnostic_message, ''), " : '';
   const launch = context.hasLaunches ? 'r.launch_id' : 'NULL';
   const facts = readFailureFacts({
     query: context.query, hasLaunches: context.hasLaunches, decisions: 'settled',
@@ -143,7 +145,7 @@ function withFailures(context: ReadContext, query: AiRunsQuery, rows: readonly A
       SELECT r.rowid AS id FROM runs r WHERE ${sample.sql} ORDER BY ${RUN_SAMPLE_ORDER} LIMIT ?),
       settled(kind, name, at, failed, outcome, reason, trace_id, launch_id, settled_at, app, scenario, "commit", id) AS (
       SELECT 'run', json_array(coalesce(r.agent_id, 'unknown'), r.provider, r.model), r.started_at,
-        coalesce(r.outcome = 'failed', 0), r.outcome, coalesce(nullif(r.error_message, ''), nullif(r.error_code, '')),
+        coalesce(r.outcome = 'failed', 0), r.outcome, coalesce(${diagnostic}nullif(r.error_code, ''), NULL),
         r.trace_id, ${launch}, ${aiSettlement}, r.app, r.scenario, r."commit", r.rowid
       FROM runs r WHERE ${where.sql}),
       seen AS (SELECT * FROM settled WHERE id IN (SELECT id FROM sample))`,

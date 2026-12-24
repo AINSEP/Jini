@@ -225,6 +225,24 @@ async function ensureErrorColumns(db: SqliteTraceDatabase): Promise<void> {
   } });
 }
 
+// Diagnostic messages are separate from optional full capture. Older rows have no marker proving
+// whether a message was originally captured as content, so readers use their safe labels.
+const DIAGNOSTIC_TABLES = ['runs', 'turns', 'tool_calls', 'errors'] as const;
+
+async function missingDiagnostics(db: SqliteTraceDatabase) {
+  const tables = await db.query({ sql: `SELECT source.value AS name FROM json_each(?) source
+    WHERE NOT EXISTS (SELECT 1 FROM pragma_table_info(source.value) WHERE name = 'diagnostic_message')`,
+    params: [JSON.stringify(DIAGNOSTIC_TABLES)] });
+  return DIAGNOSTIC_TABLES.filter(table => tables.some(row => row.name === table));
+}
+
+async function ensureDiagnosticColumns(db: SqliteTraceDatabase): Promise<void> {
+  if ((await missingDiagnostics(db)).length === 0) return;
+  await db.transaction({ work: async () => {
+    for (const table of await missingDiagnostics(db)) await db.exec({ sql: `ALTER TABLE ${table} ADD COLUMN diagnostic_message TEXT` });
+  } });
+}
+
 /** Runs the versioned migrations once per file, inside one transaction. */
 export async function migrate({ db }: { db: SqliteTraceDatabase }): Promise<void> {
   // Per-connection, not stored: two provider instances may open the same file.
@@ -239,6 +257,7 @@ export async function migrate({ db }: { db: SqliteTraceDatabase }): Promise<void
   } });
   await ensureTurnColumns(db);
   await ensureErrorColumns(db);
+  await ensureDiagnosticColumns(db);
   // Additive and idempotent for files already on v1 as well as fresh installs.
   // Also repairs the index on a v2 file created before the session lookup was added.
   await db.exec({ sql: `CREATE INDEX IF NOT EXISTS runs_by_session

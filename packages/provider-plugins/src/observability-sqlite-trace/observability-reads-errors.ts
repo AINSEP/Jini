@@ -7,6 +7,7 @@ import type {
   ObservabilityRows,
 } from '@jini-ai/core/contracts/observability-module';
 import type { SqliteTraceRow } from './contract.js';
+import { errorMessageSql } from './diagnostic-sql.js';
 import { errorGroup } from './error-facts.js';
 import { wasExpired } from './expired-errors.js';
 import {
@@ -41,7 +42,7 @@ function selectErrors(context: ReadContext, where: Condition, limit: number): Sq
   // a newer store has written to it has neither.
   const code = context.tables.has('resource_samples') ? 'e.code' : 'NULL AS code';
   const version = context.hasLaunches ? '(SELECT app_version FROM launches l WHERE l.launch_id = e.launch_id)' : 'NULL';
-  return context.query(`SELECT e.app, e.scenario, e."commit", e.error_id, e.operation, ${code}, e.message, e.trace_id, e.occurred_at, ${version} AS app_version, ${facts.columns}
+  return context.query(`SELECT e.app, e.scenario, e."commit", e.error_id, e.operation, ${code}, ${errorMessageSql(context.query, 'e')} AS message, e.trace_id, e.occurred_at, ${version} AS app_version, ${facts.columns}
     FROM errors e ${facts.join} WHERE ${where.sql} ORDER BY e.occurred_at DESC LIMIT ?`,
   [...where.params, limit]);
 }
@@ -127,7 +128,9 @@ type Evidence = Pick<ErrorOccurrenceRow, 'stack' | 'level' | 'spanId' | 'details
 function evidenceOf(context: ReadContext, row: SqliteTraceRow): Evidence {
   // `details` arrived with `resource_samples`, as `code` did.
   const details = context.tables.has('resource_samples') ? 'details' : 'NULL AS details';
-  const [stored] = context.query(`SELECT stack, level, span_id, attributes, ${details} FROM errors
+  const [stored] = context.query(`SELECT stack, level, span_id, ${details},
+    CASE WHEN operation = 'run.failure' AND json_valid(attributes) THEN json_remove(attributes, '$.vendorMessage', '$.stderrTail')
+      ELSE attributes END AS attributes FROM errors
     WHERE app = ? AND scenario = ? AND "commit" = ? AND error_id = ?`,
     [String(row.app), String(row.scenario), String(row.commit), String(row.error_id)]);
   return {

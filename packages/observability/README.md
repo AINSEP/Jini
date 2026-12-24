@@ -290,7 +290,8 @@ home folder paths are masked. A library or provider can include user input in it
 and masking cannot recognize arbitrary prose as private. A failed model turn, tool call or agent run
 carries the masked text its source marks as the error message. An app that saves only the error type
 (`errorText: 'type'`) sends no message or stack. The observability exporter omits captured prompts,
-replies, tool bodies and cost under either capture setting. The separate Langfuse adapter can send
+replies, tool bodies and cost under either capture setting. The page and assistant reads also omit
+captured AI bodies, even when a host explicitly asks the store for full capture. The separate Langfuse adapter can send
 cost and, when capture is full, captured prompts and replies.
 
 ### Assistant tools
