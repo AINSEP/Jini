@@ -112,6 +112,8 @@ export interface AttachAcpSessionOptions {
   coldStartContext?: string;
   /** Optional host deduplication across subprocesses for the same durable session. */
   shouldWarnUnsupportedModel?: (sessionId: string) => boolean;
+  /** Reports whether a tool server was admitted after a successful handshake. Returns true for a new refusal. */
+  shouldWarnMcpServer?: (sessionId: string, name: string, unavailable: boolean) => boolean;
   /** Awaited before stdin is closed or the child is signalled, so the caller can record the child's descendants while it is alive. A rejection is ignored. */
   beforeRelease?: () => Promise<void>;
 }

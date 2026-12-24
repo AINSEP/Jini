@@ -157,7 +157,7 @@ export function handleInitializeAck({ state, effects, result }: { state: AcpSess
   state.agentCapabilities = asObject({ value: result.agentCapabilities });
   const restoreMethod = sessionRestoreMethod({ capabilities: state.agentCapabilities });
   if (!prepareSessionRestore({ state, effects, restoreMethod })) return;
-  warnLeftOutMcpServers({ state, effects });
+  if (!effects.shouldWarnMcpServer) warnLeftOutMcpServers({ state, effects });
   const mcpServers = compatibleMcpServers({ state, effects });
   const params = buildAcpSessionNewParams({ cwd: effects.effectiveCwd }, { mcpServers, envFormat: effects.envFormat });
   const method = state.resumeSessionId && restoreMethod ? restoreMethod : 'session/new';
@@ -181,12 +181,31 @@ function compatibleMcpServers({ state, effects }: { state: AcpSessionState; effe
 /** A dropped server is otherwise invisible. Names only: a URL or a header can carry a credential. */
 function warnLeftOutMcpServers({ state, effects }: { state: AcpSessionState; effects: AcpSessionEffects }): void {
   const transports = asObject({ value: state.agentCapabilities?.mcpCapabilities });
-  const names = (effects.mcpServers ?? [])
-    .filter((server) => (server?.type === 'http' || server?.type === 'sse') && transports?.[server.type] !== true)
-    .map((server) => `"${asOptionalString(server.name) ?? 'unnamed'}"`);
-  if (names.length === 0) return;
-  const detail = `This agent cannot connect to these tool servers, so their tools are not available in this chat: ${names.join(', ')}.`;
+  const names = new Set<string>();
+  for (const server of effects.mcpServers ?? []) {
+    if (!isUnavailableServer(server, transports)) continue;
+    const name = asOptionalString(server.name) ?? 'unnamed';
+    if (state.durableSessionId && effects.shouldWarnMcpServer?.(state.durableSessionId, name, true) === false) continue;
+    names.add(`"${name}"`);
+  }
+  if (names.size === 0) return;
+  const detail = `This agent cannot connect to these tool servers, so their tools are not available in this chat: ${[...names].join(', ')}.`;
   effects.send({ event: 'agent', payload: { type: 'status', label: 'mcp_server_unavailable', detail } });
+}
+
+function isUnavailableServer(server: NonNullable<AcpSessionEffects['mcpServers']>[number], transports: UnknownRecord | null): boolean {
+  return (server?.type === 'http' || server?.type === 'sse') && transports?.[server.type] !== true;
+}
+
+/** Update the durable warning state only once the upstream session has acknowledged its tool servers. */
+function reportSessionToolServers({ state, effects }: { state: AcpSessionState; effects: AcpSessionEffects }): void {
+  const { durableSessionId } = state;
+  const { shouldWarnMcpServer } = effects;
+  if (!durableSessionId || !shouldWarnMcpServer) return;
+  for (const server of compatibleMcpServers({ state, effects })) {
+    shouldWarnMcpServer(durableSessionId, asOptionalString(server.name) ?? 'unnamed', false);
+  }
+  warnLeftOutMcpServers({ state, effects });
 }
 
 /** Sends an advertised model selection request if needed. Returns true while the reply is pending. */
@@ -264,6 +283,7 @@ export function handleSessionNewAck({
   rawLine: string;
 }, _optional: Record<string, never> = {}): void {
   recordSessionIdentity({ state, result });
+  reportSessionToolServers({ state, effects });
   // session/new acknowledged with a session id = handshake done.
   // Invoke the optional callback here instead of relocating its complexity score to a one-line wrapper.
   if (state.sessionId) effects.onSessionInit?.();

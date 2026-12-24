@@ -895,3 +895,19 @@ it('offers an advertised MCP transport and leaves an unsupported transport out o
   expect(effects.send).toHaveBeenCalledExactlyOnceWith({ event: 'agent', payload: { type: 'status', label: 'mcp_server_unavailable',
     detail: 'This agent cannot connect to these tool servers, so their tools are not available in this chat: "events".' } });
 });
+
+it('checks tool server warning state only for an acknowledged session', () => {
+  const state = createAcpSessionState();
+  const shouldWarnMcpServer = vi.fn(() => false);
+  const effects = fakeEffects({ shouldWarnMcpServer, mcpServers: [
+    { type: 'http', name: 'online', url: 'https://example.test/mcp' },
+    { type: 'sse', name: 'offline', url: 'https://example.test/events' },
+  ] });
+  handleInitializeAck({ state, effects, result: { agentCapabilities: { mcpCapabilities: { http: true } } } });
+  expect(shouldWarnMcpServer).not.toHaveBeenCalled();
+  handleSessionNewAck({ state, effects, result: { sessionId: 'session' }, rawLine: '' });
+  expect(shouldWarnMcpServer.mock.calls).toEqual([['session', 'online', false], ['session', 'offline', true]]);
+  expect(effects.send).not.toHaveBeenCalledWith(expect.objectContaining({
+    payload: expect.objectContaining({ label: 'mcp_server_unavailable' }),
+  }));
+});
