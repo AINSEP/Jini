@@ -232,3 +232,14 @@ it.each(['locked', 'open'] as const)('requires the classified bearer in %s mode'
       .toEqual({ ok: true });
   }
 });
+
+it.each(['/frame/../module.js', '/frame/%2e%2e%5cmodule.js'])(
+  'checks the original asset path before consulting the host (%s)', path => {
+    const admitOpaqueAsset = vi.fn(() => true);
+    const rawHeaders = ['Host', new URL(origin).host, 'Origin', 'null'];
+    expect(decideLocalAccess({ peerAddress: '127.0.0.1', method: 'GET', path, rawHeaders },
+      { origin, secret: createLocalAccessSecretStore(), admitOpaqueAsset }))
+      .toMatchObject({ ok: false, code: 'ORIGIN_NULL' });
+    expect(admitOpaqueAsset).not.toHaveBeenCalled();
+  },
+);

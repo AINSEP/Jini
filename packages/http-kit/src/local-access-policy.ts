@@ -346,9 +346,13 @@ function isAssetRequest(request: LocalAccessRequest, headers: Headers) {
   return isOrdinaryGet(request, headers) && !headers.has('authorization') && !hasFramedBody(headers);
 }
 
+function isAssetPath(path: string | undefined): path is string {
+  return isOriginPath(path) && !hasDotSegment(path);
+}
+
 function assetOutcome(result: boolean | string | undefined) {
   if (result === true) return { ok: true } as const;
-  if (typeof result === 'string' && isOriginPath(result) && !hasDotSegment(result)) {
+  if (typeof result === 'string' && isAssetPath(result)) {
     return { ok: true, rewritePath: result } as const;
   }
   return undefined;
@@ -359,7 +363,7 @@ function admitOpaqueAsset(
 ): LocalAccessOutcome | undefined {
   if (policy.credential === 'mcp-bearer') return undefined;
   const { path } = request;
-  if (!policy.admitOpaqueAsset || !isOriginPath(path) || !isAssetRequest(request, headers)) return undefined;
+  if (!policy.admitOpaqueAsset || !isAssetPath(path) || !isAssetRequest(request, headers)) return undefined;
   const metadata = opaqueAssetMetadata(headers);
   if (!metadata) return undefined;
   if (!directLocal) return refuse({ code: 'DIRECT_LOCAL_REQUIRED', policy });
