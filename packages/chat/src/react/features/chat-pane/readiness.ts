@@ -16,22 +16,41 @@ export type ReadinessAgent = Pick<ChatPaneAgent, 'available' | 'discoveryPending
  * Legacy inventories without model metadata retain runtime-default selection. No I/O or timers.
  * @complexity O(models + efforts) time, O(models) space.
  */
-export function resolveChatPaneReadiness({ agent, selection, apiModeConfigured = false }: {
+export function resolveChatPaneReadiness({ agent, selection, apiModeConfigured = false, requestedModel }: {
   agent: ReadinessAgent | undefined; selection: ChatPaneAgentSelection; apiModeConfigured?: boolean;
+  /** The model the user saved or picked for this agent, before any inventory filled one in.
+   *  With it, Send does not wait for a pending catalog. */
+  requestedModel?: string | undefined;
 }, _options = {}): ChatPaneReadiness {
-  const reason = readinessReason({ agent, selection, apiModeConfigured });
+  const reason = readinessReason({ agent, selection, apiModeConfigured, requestedModel });
   const status = reason === null ? 'ready' : reason === 'agent-unavailable' || reason === 'no-agent-selected' ? 'unavailable' : 'resolving';
   return { status, reason, selection };
 }
 
-function readinessReason({ agent, selection, apiModeConfigured }: {
-  agent: ReadinessAgent | undefined; selection: ChatPaneAgentSelection; apiModeConfigured: boolean;
+function readinessReason({ agent, selection, apiModeConfigured, requestedModel }: {
+  agent: ReadinessAgent | undefined; selection: ChatPaneAgentSelection; apiModeConfigured: boolean; requestedModel: string | undefined;
 }, _options = {}): ChatPaneReadinessReason | null {
   if (!agent) return apiModeConfigured ? null : 'no-agent-selected';
   if (agent.available === false) return 'agent-unavailable';
-  if (apiModeConfigured) return null;
-  const modelReason = modelReadinessReason({ agent, selection });
-  if (modelReason) return modelReason;
+  if (apiModeConfigured || sendsBeforeCatalog({ agent, selection, requestedModel })) return null;
+  return modelReadinessReason({ agent, selection }) ?? effortReadinessReason({ agent, selection });
+}
+
+/** A saved or picked model needs no catalog: the launch resolves it against the CLI itself, so Send does
+ * not wait for a pending one. Provisional rows lack effort levels, so the effort is not checked either.
+ * @complexity O(1).
+ */
+export function sendsBeforeCatalog({ agent, selection, requestedModel }: {
+  agent: ReadinessAgent; selection: ChatPaneAgentSelection; requestedModel: string | undefined;
+}): boolean {
+  if (!agent.discoveryPending || agent.available !== true) return false;
+  if (agent.supportsConcreteModelSelection === false || catalogMismatch({ agent })) return false;
+  return requestedModel !== undefined && selection.model === requestedModel && isConcretePickerModel({ id: requestedModel });
+}
+
+function effortReadinessReason({ agent, selection }: {
+  agent: ReadinessAgent; selection: ChatPaneAgentSelection;
+}, _options = {}): ChatPaneReadinessReason | null {
   if (agent.reasoningInModelId) return null;
   const model = pickerModelOptions(agent).find(option => option.id === selection.model);
   const efforts = modelReasoningOptions({ agent, model });

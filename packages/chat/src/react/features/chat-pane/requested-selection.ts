@@ -1,0 +1,32 @@
+import { sendsBeforeCatalog } from './readiness.js';
+import { isSelectableAgent, resolveChatPaneSelection } from './rules.js';
+import type { ChatPaneAgent, ChatPaneAgentSelection } from './types.js';
+
+/** The selection the pane shows and sends. The requested one is kept as it is while its agent is still
+ * missing from a partial inventory, or while it can be sent before the agent's catalog settles.
+ * Otherwise the inventory normalizes it. @complexity O(agents + models). */
+export function paneSelectionFor({ agents, requested, agentsLoading }: {
+  agents: readonly ChatPaneAgent[]; requested: ChatPaneAgentSelection; agentsLoading: boolean | undefined;
+}): ChatPaneAgentSelection {
+  const agent = agents.find((row) => row.id === requested.agentId && isSelectableAgent(row));
+  // A partial inventory is not proof the requested agent is gone: a fallback would overwrite the saved choice.
+  const awaited = !agent && Boolean(agentsLoading && requested.agentId && agents.length);
+  const kept = awaited || (agent && sendsBeforeCatalog({ agent, selection: requested, requestedModel: requested.model }));
+  return kept ? requested : resolveChatPaneSelection({ agents, requested });
+}
+
+/** A user's pick. While the picked agent's catalog is pending, its provisional rows fill nothing in, so a
+ * model nobody chose is never stored as the user's own. */
+export function pickedSelection({ agents, requested }: {
+  agents: readonly ChatPaneAgent[]; requested: ChatPaneAgentSelection;
+}): ChatPaneAgentSelection {
+  const pending = agents.some((row) => row.id === requested.agentId && row.discoveryPending && isSelectableAgent(row));
+  return pending ? requested : resolveChatPaneSelection({ agents, requested });
+}
+
+/** The model the user saved or picked for the agent in use, before any inventory filled one in. */
+export function requestedModelFor({ requested, selection }: {
+  requested: ChatPaneAgentSelection; selection: ChatPaneAgentSelection;
+}): string | undefined {
+  return requested.agentId === selection.agentId ? requested.model : undefined;
+}

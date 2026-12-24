@@ -66,48 +66,70 @@ interface ChatPaneComposerAreaProps {
   /** The model catalog never settled; the `model-resolving` notice then offers retry.
    *  Discovery timed out or the latest catalog read failed. */
   catalogStalled: boolean;
+  /** BYOK mode: the selected CLI's catalog does not concern the send. */
+  apiMode?: boolean | undefined;
   onRetryCatalog?: (() => void) | undefined;
   t: (key: string) => string;
 }
 
-/** Why Send is blocked (streaming is not a block), and whether that reason also shows as a notice. */
-function resolveSendBlockerNotice(
-  { pane, unavailable, catalogStalled, t }: Pick<ChatPaneComposerAreaProps, 'pane' | 'unavailable' | 'catalogStalled' | 't'>,
-  _optional = {},
-): { sendDisabledReason: string | undefined; showsNotice: boolean; showsRetry: boolean } {
-  // Waiting is only honest while a retry is coming: once the window ends, say it didn't load.
-  // Root: tying Retry to exhaustion left a blocked composer without an action for up to 15 minutes.
-  // Retry is offered for the whole catalog wait, but the copy stays honest: "waiting" while the
-  // automatic retry budget is still running, "didn't load" only once it is spent or a read failed.
-  const catalogBlocked = pane.sendBlocker === 'model-resolving';
-  const sendDisabledReason = catalogBlocked
-    ? t(catalogStalled ? CATALOG_STALLED_MESSAGE : describeChatPaneSendBlocker('model-resolving'))
-    : pane.sendBlocker && pane.sendBlocker !== 'streaming'
-      ? t(describeChatPaneSendBlocker(pane.sendBlocker))
-      : undefined;
-  // MOVE: the reason used to sit in the composer's footer row beside the folder and model buttons.
-  // It is now a notice above the composer, with the other pane notices; Send's tooltip keeps it.
-  // While the pane is unavailable its own banner (loading, no usable CLI) already says it.
-  const showsNotice = sendDisabledReason !== undefined && !unavailable && chatPaneSendBlockerNeedsNotice({ blocker: pane.sendBlocker });
-  return { sendDisabledReason, showsNotice, showsRetry: catalogBlocked };
+/** A saved model is being sent while the agent's catalog is still pending. */
+function sendsDuringPendingCatalog({ pane, apiMode }: { pane: UseChatPaneResult; apiMode: boolean }): boolean {
+  return !apiMode && Boolean(pane.selectedAgent?.discoveryPending) && pane.readiness.status === 'ready';
 }
 
-/** The drop target, composer, and working-directory block — everything below the status banners
- * that reads/writes the live pane. Cancelling an in-flight run is not a separate control here: it
- * lives in the composer's own trailing button, which swaps from send to stop while streaming (see
- * `Composer`'s `running`/`onCancel` props) — the same control an operator's attention is already
- * on, rather than a second affordance elsewhere in the pane they'd have to go find.
- *
- * The pending-turn strip previously lived here (a banner bolted above the composer). It now
- * renders inside `<MessageList>` itself, as the newest transcript entry — see that component's
- * `pendingPrompts` prop and this component's own call site below. */
+/** Whether the composer already covers the catalog, so a raw inventory error must not show beside it. */
+export function composerCoversCatalog({ pane, apiMode }: { pane: UseChatPaneResult; apiMode: boolean }): boolean {
+  return pane.sendBlocker === 'model-resolving' || sendsDuringPendingCatalog({ pane, apiMode });
+}
+
+type SendNoticeInput = Pick<ChatPaneComposerAreaProps, 'pane' | 'unavailable' | 'catalogStalled' | 'apiMode' | 't'>;
+
+interface SendNotice {
+  readonly sendDisabledReason: string | undefined;
+  /** Shown above the composer. */
+  readonly notice: string | undefined;
+  /** The notice is the reason Send is blocked, so Send is described by it. */
+  readonly describesSend: boolean;
+  readonly showsRetry: boolean;
+}
+
+/** The message for why Send is blocked; streaming is not a block. */
+function sendBlockerMessage({ blocker, catalogStalled }: { blocker: UseChatPaneResult['sendBlocker']; catalogStalled: boolean }): string | undefined {
+  if (blocker === null || blocker === 'streaming') return undefined;
+  // Waiting is only honest while a retry is coming: once the window ends, say it didn't load.
+  // A list that will not load must not leave the pane saying "Waiting" with nothing to do about it.
+  return blocker === 'model-resolving' && catalogStalled ? CATALOG_STALLED_MESSAGE : describeChatPaneSendBlocker(blocker);
+}
+
+/** Why Send is blocked, and the notice to show above the composer. */
+function resolveSendBlockerNotice(input: SendNoticeInput, _optional = {}): SendNotice {
+  const { pane, unavailable, catalogStalled, t } = input;
+  const message = sendBlockerMessage({ blocker: pane.sendBlocker, catalogStalled });
+  const sendDisabledReason = message === undefined ? undefined : t(message);
+  const none: SendNotice = { sendDisabledReason, notice: undefined, describesSend: false, showsRetry: false };
+  // While the pane is unavailable its own banner (loading, no usable CLI) already says it.
+  if (unavailable) return none;
+  // MOVE: the reason used to sit in the composer's footer row beside the folder and model buttons.
+  // It is now a notice above the composer, with the other pane notices; Send's tooltip keeps it.
+  if (chatPaneSendBlockerNeedsNotice({ blocker: pane.sendBlocker })) {
+    // Root: tying Retry to exhaustion left a blocked composer without an action for up to 15 minutes.
+    // So Retry is offered for the whole catalog wait.
+    return { sendDisabledReason, notice: sendDisabledReason, describesSend: true, showsRetry: pane.sendBlocker === 'model-resolving' };
+  }
+  // Send works with a saved model, so only a list that did not load is worth saying, with a way to try again.
+  if (catalogStalled && sendsDuringPendingCatalog({ pane, apiMode: input.apiMode === true })) {
+    return { ...none, notice: t(CATALOG_STALLED_MESSAGE), showsRetry: true };
+  }
+  return none;
+}
+
 export function ChatPaneComposerArea({
   agentHandle, fileDrop, uploadAttachments, pane, disabled, unavailable, placeholder, slots,
   attachmentAccept, attachmentDescription, workingDirectoryAccess, workingDirectoryControlPlacement, workingDirectoryIcon,
-  catalogStalled, onRetryCatalog, t, report,
+  catalogStalled, apiMode, onRetryCatalog, t, report,
 }: ChatPaneComposerAreaProps): ReactNode {
   const sendDisabledReasonId = useId();
-  const { sendDisabledReason, showsNotice, showsRetry } = resolveSendBlockerNotice({ pane, unavailable, catalogStalled, t });
+  const { sendDisabledReason, notice, describesSend, showsRetry } = resolveSendBlockerNotice({ pane, unavailable, catalogStalled, apiMode, t });
   const directory = resolveWorkingDirectoryControls({ workingDirectoryAccess, workingDirectoryControlPlacement, pane, t });
   return (
     <div
@@ -123,7 +145,7 @@ export function ChatPaneComposerArea({
         </span>
       ) : null}
       <ChatPaneComposerBlocker uploadsPending={pane.sendBlocker === 'uploads-pending'} sendDisabledReasonId={sendDisabledReasonId}
-        sendDisabledReason={sendDisabledReason} showsNotice={showsNotice}
+        notice={notice}
         showsRetry={showsRetry} onRetry={onRetryCatalog} retryLabel={t('Retry')} />
       <Composer
         report={report}
@@ -135,7 +157,7 @@ export function ChatPaneComposerArea({
         disabled={disabled || unavailable}
         // The one blocker `send()` handles itself. Every other refusal still greys out the button.
         sendDisabled={!pane.canSend && (pane.sendBlocker !== 'streaming' || !pane.composer.draft.trim())}
-        {...definedProps({ source: { sendDisabledReason, sendDisabledReasonId: showsNotice ? sendDisabledReasonId : undefined } })}
+        {...definedProps({ source: { sendDisabledReason, sendDisabledReasonId: describesSend ? sendDisabledReasonId : undefined } })}
         running={pane.conversation.isStreaming}
         onCancel={pane.conversation.cancel}
         {...definedProps({ source: { placeholder } })}
@@ -152,17 +174,17 @@ export function ChatPaneComposerArea({
   );
 }
 
-function ChatPaneComposerBlocker({ uploadsPending, sendDisabledReasonId, sendDisabledReason, showsNotice, showsRetry, onRetry, retryLabel }: {
+function ChatPaneComposerBlocker({ uploadsPending, sendDisabledReasonId, notice, showsRetry, onRetry, retryLabel }: {
   uploadsPending: boolean; sendDisabledReasonId: string;
-  sendDisabledReason: string | undefined; showsNotice: boolean;
+  notice: string | undefined;
   /** The retry button renders only when the stalled-catalog notice is showing and the host wired a retry.
    *  Only a host with a rescan action can offer Retry. */
   showsRetry: boolean; onRetry: (() => void) | undefined; retryLabel: string;
 }): ReactNode {
-  return showsNotice ? (
+  return notice !== undefined ? (
         <div id={sendDisabledReasonId} className="jini-chat-pane__status jini-chat-pane__blocker" role="status">
           {uploadsPending ? <Icon name="spinner" size={13} /> : null}
-          <span>{sendDisabledReason}</span>
+          <span>{notice}</span>
           {showsRetry && onRetry ? <button type="button" className="jini-chat-pane__error-action" onClick={onRetry}>{retryLabel}</button> : null}
         </div>
   ) : null;

@@ -15,7 +15,7 @@ import { useChatPaneSuggestion } from '../hooks/useChatPaneSuggestion.hooks.js';
 import { useChatPaneNewTabLinks } from '../hooks/useChatPaneNewTabLinks.hooks.js';
 import { CHAT_PANE_STYLES } from '../styles.js';
 import { ChatPaneStatusMessages } from './ChatPaneStatus.js';
-import { ChatPaneComposerArea } from './ChatPaneComposerArea.js';
+import { ChatPaneComposerArea, composerCoversCatalog } from './ChatPaneComposerArea.js';
 
 interface ChatPaneLayoutProps {
   p: ResolvedChatPaneProps; pane: UseChatPaneResult; surface: ReturnType<typeof useChatPaneSurface>;
@@ -231,7 +231,7 @@ function ChatPaneControls({ p, pane, surface, runtimeView, base, unavailable, fi
         placeholder={composerPlaceholder} slots={slots} attachmentAccept={p.attachmentAccept} attachmentDescription={p.attachmentDescription}
         workingDirectoryAccess={p.workingDirectoryAccess} workingDirectoryControlPlacement={surface.workingDirectoryControlPlacement}
         workingDirectoryIcon={p.workingDirectoryIcon}
-        catalogStalled={runtimeView.catalogStalled || inventory.runtimeInventoryError !== null}
+        catalogStalled={runtimeView.catalogStalled || inventory.runtimeInventoryError !== null} apiMode={p.executionMode === 'api'}
         onRetryCatalog={runtimeView.scanningAgents ? undefined : runtimeView.rescanAgents} t={t} />
     </div>
   );
@@ -273,7 +273,7 @@ function ChatPaneControlNotices({ p, pane, surface, base, runtimeView, unavailab
         workingDirectoryError={pane.workingDirectoryError}
         workingDirectoryPending={pane.workingDirectoryPending}
         workingDirectoryInvalid={pane.workingDirectoryInvalid}
-        runtimeInventoryError={pane.sendBlocker === 'model-resolving' ? null : inventory.runtimeInventoryError}
+        runtimeInventoryError={composerCoversCatalog({ pane, apiMode: p.executionMode === 'api' }) ? null : inventory.runtimeInventoryError}
         typedAnswerNotice={pane.typedAnswerNotice}
         t={t}
       />
