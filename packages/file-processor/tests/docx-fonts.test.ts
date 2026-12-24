@@ -50,3 +50,24 @@ it('keeps a quoted font name in a header held in the document', async () => {
   const html = `<div data-page-region="header">${'<span style="font-family: &quot;Courier New&quot;">Head</span>'}</div><p>Body</p>`;
   expect(await runFonts({ html, part: 'header' })).toEqual(['Courier New']);
 });
+
+// Values with a font name in none of their places.
+const nameless = {
+  'empty single quotes': `style="font-family: ''"`,
+  'empty double quotes': `style='font-family: ""'`,
+  'empty quote entities': 'style="font-family: &quot;&quot;"',
+  'a lone comma': 'style="font-family: ,"',
+  'quotes and commas': `style="font-family: '', ''"`,
+};
+
+it.each(Object.entries(nameless))('writes no empty font name for %s', async (_value, style) => {
+  expect(await runFonts({ html: sample(style) })).not.toContain('');
+});
+
+it('keeps the other styles of a run whose font has no name', async () => {
+  const { bytes } = await docxExporter.write({ document: { html: sample(`style="font-family: ''; font-size: 20px"`) }, limits: {} });
+  const xml = await (await JSZip.loadAsync(bytes)).file('word/document.xml')!.async('string');
+  expect(xml).toContain('Sample words');
+  expect(xml).toMatch(/<w:sz w:val="30"/u);
+  expect(xml).not.toMatch(/<w:rFonts [^>]*=""/u);
+});
