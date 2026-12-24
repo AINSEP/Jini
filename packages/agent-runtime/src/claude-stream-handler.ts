@@ -570,6 +570,7 @@ function handleContentBlockStop(s: StreamCtx, { ev }: { ev: Record<string, unkno
   s.blocks.delete(key);
 }
 
+// Usage is keyed per message; an id-less message is keyed by its epoch.
 function beginUsageMessage(s: StreamCtx, { message, wrapper }: {
   message: Record<string, unknown> | undefined; wrapper: boolean;
 }): void {

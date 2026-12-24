@@ -120,7 +120,9 @@ function addCounts({ total, from }: { total: UsageEvent; from: UsageEvent }, _op
 }
 
 /** The input tokens that show how full the context is: the last model call's when reported.
- * Otherwise use the reported input count only when it explicitly describes one call and excludes earlier replies. */
+ * Otherwise the reported input count, unless it can include earlier replies.
+ * Use that fallback only when the source explicitly marks the count as a single call.
+ * A direct context measurement takes precedence when reported. */
 export function contextInputTokens({ event }: { event: AgentEvent }, _optional = {}): number | undefined {
   if (event.kind !== 'usage') return undefined;
   const used = event.contextUsedTokens;
