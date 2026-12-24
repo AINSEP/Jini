@@ -353,15 +353,20 @@ test('editing a whole series moves the focus into the form, and back to the choi
 test('closing a panel opened from a date leaves the hours where they are', async (t) => {
   const { find, window } = await mount(t);
   withHourHeights(window);
+  withFocusScrolling(window);
   const focused = [];
   const { focus } = window.HTMLElement.prototype;
   window.HTMLElement.prototype.focus = function (options) {
     focused.push([this.dataset.action, options?.preventScroll]);
     focus.call(this, options);
   };
+  const grid = () => find('.jini-calendar__grid');
   find('[data-day="2026-03-04"] button[data-action="new"]').click();
+  grid().scrollTop = 300;
   find('[data-action="cancel"]').click();
-  assert.deepEqual(focused.at(-1), ['new', true]);
+  // Nothing is prevented, so a page too low to show the date scrolls to it.
+  assert.deepEqual(focused.at(-1), ['new', undefined]);
+  assert.equal(grid().scrollTop, 300);
 });
 
 // A browser scrolls the grid to where a focused control sits unless it is told not to; jsdom never does.
