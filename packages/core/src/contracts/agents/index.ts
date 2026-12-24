@@ -9,4 +9,5 @@ export { personalMcpExplicitlyOff, requestsAgentConfigHome } from './native-tool
 export type * from './live-chat.js';
 export { resolveLiveChatCapability } from './live-chat.js';
 export { shortAgentVersion } from './agent-version.js';
+export { assertMcpServerName } from './mcp-server-name.js';
 export { isRetiredAgentId } from './retired.js';

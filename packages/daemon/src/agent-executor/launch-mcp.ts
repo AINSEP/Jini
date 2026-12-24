@@ -23,6 +23,8 @@ interface LaunchMcpDeps extends Pick<AgentExecutorRuntimePorts, 'fileLock' | 'wr
   readonly hostEnv: NodeJS.ProcessEnv;
   readonly logger: Pick<Logger, 'warn'>;
   readonly mcpJsonInjection: McpJsonInjectionOptions | undefined;
+  /** `CreateAgentExecutorOptions.mcpServerName`. */
+  readonly mcpServerName?: string | undefined;
   readonly cleanupStagedFiles: () => Promise<void>;
   readonly failBeforeSpawn: FailBeforeSpawn;
 }
@@ -119,7 +121,7 @@ export async function prepareLaunchMcp({ input, def, resources, deps }: {
   const mcpBridge = await resolveMcpBridgeForRun({
     input: bridgeResolutionInput({ input, def }),
     deps: { mechanism: undefined, mcpJsonInjection: injection, cleanupStagedFiles: deps.cleanupStagedFiles,
-      failBeforeSpawn: deps.failBeforeSpawn, fileLock: deps.fileLock, writer: deps.writer, ...bound },
+      failBeforeSpawn: deps.failBeforeSpawn, fileLock: deps.fileLock, writer: deps.writer, mcpServerName: deps.mcpServerName, ...bound },
   });
   // Keep live stdio credentials out of the workspace even with personal servers disabled.
   const privateBridge = input.liveChat && mcpBridge && 'mcpJsonPath' in mcpBridge;
