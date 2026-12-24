@@ -133,6 +133,8 @@ export function handleCursorEvent(
     onEvent({
       type: 'usage',
       usage: pickUsage({ source: usage, fields: CURSOR_USAGE_FIELDS }),
+      // The result's usage covers every model call of the turn.
+      inputSumsModelCalls: true,
       durationMs: optionalNumber({ value: obj.duration_ms }),
     });
     return true;

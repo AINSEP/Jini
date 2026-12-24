@@ -42,7 +42,7 @@ const QODER_EXPECTED = [
   // An assistant record with an `error` and no text surfaces as an error event.
   { type: 'error', message: 'boom', raw: QODER_LINES[4] },
   { type: 'raw', line: QODER_LINES[5] },
-  { type: 'usage', usage: { input_tokens: 3 }, modelUsage: undefined, costUsd: 0.5, durationMs: 12, stopReason: 'stop', isError: true },
+  { type: 'usage', usage: { input_tokens: 3 }, inputSumsModelCalls: true, modelUsage: undefined, costUsd: 0.5, durationMs: 12, stopReason: 'stop', isError: true },
   { type: 'error', message: 'bad run', raw: QODER_LINES[6] },
 ];
 
