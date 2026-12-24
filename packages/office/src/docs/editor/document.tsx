@@ -99,7 +99,7 @@ function FindReplace({ editor, Glyph }: { editor: Editor; Glyph: EditorIcon }) {
 }
 
 function ImageUpload({ editor, input, t }: { editor: Editor; t: EditorTranslate; input: React.RefObject<HTMLInputElement | null> }) {
-  const [issue, report] = useState('');
+  const [issue, showIssue] = useState('');
   const insert = async (image?: File) => {
     if (!image) return;
     const field = input.current;
@@ -108,9 +108,9 @@ function ImageUpload({ editor, input, t }: { editor: Editor; t: EditorTranslate;
       const src = await embeddedImage(image);
       if (!isCurrent()) return;
       editor.chain().focus().setImage({ src, alt: image.name }).run();
-      report('');
+      showIssue('');
     } catch (error) {
-      if (isCurrent()) report(error instanceof Error && 'code' in error ? error.message : 'Could not read the image.');
+      if (isCurrent()) showIssue(error instanceof Error && 'code' in error ? error.message : 'Could not read the image.');
     }
   };
   return <>
