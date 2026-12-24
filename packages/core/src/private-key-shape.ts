@@ -9,8 +9,10 @@
 export const KEY_CHAR = String.raw`(?:[A-Za-z0-9+\/=]|\\\/)`;
 
 /** The number and divider that file views and searches print before a line: `12<tab>`, `12→`, `12 | `,
- * `12:` or `12-`. The dash may also stand right before an END line. */
-export const LINE_NUMBER = String.raw`[ \t]*\d{1,20} ?(?:[\t→|│:]|-(?=-----END )|-(?!----))`;
+ * `12:` or `12-`. The dash may also stand right before an END line. Two or more spaces also divide (a
+ * tab copied from a terminal): they are only looked at, and left to `KEY_SEPARATOR`, which takes spaces
+ * itself. Taking them here too would give each line many ways to match, and backtracking would blow up. */
+export const LINE_NUMBER = String.raw`[ \t]*\d{1,20}(?:(?= {2})| ?(?:[\t→|│:]|-(?=-----END )|-(?!----)))`;
 
 /** What may sit between key lines: space, quoting and comment marks, literal `\n` escapes, line
  * numbers and placeholders such as `...` or `<body>`. */
