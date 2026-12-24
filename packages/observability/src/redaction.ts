@@ -145,7 +145,8 @@ export function redactBundleTextInTurns(
   { text }: { text: string }, { pieceChars = BUNDLE_PIECE_CHARS, ...opts }: RedactionOptions & { pieceChars?: number } = {},
 ): Promise<string> {
   return inQueue(async () => {
-    const masked = await redactSecretsInTurns({ input: text }, { extraPatterns: opts.extraPatterns, windowChars: pieceChars });
+    const extra = opts.extraPatterns ? { extraPatterns: opts.extraPatterns } : {};
+    const masked = await redactSecretsInTurns({ input: text }, { ...extra, windowChars: pieceChars });
     const pieces: string[] = [];
     for (let from = 0; from < masked.length;) {
       await new Promise((resolve) => setImmediate(resolve));

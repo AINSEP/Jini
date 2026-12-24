@@ -29,7 +29,7 @@ function later(error: Thrown, changes: { name?: string; message?: string }): Thr
 }
 
 function stackless(error: Thrown): Thrown {
-  return Object.assign(error, { stack: undefined });
+  return Object.defineProperty(error, 'stack', { value: undefined, writable: true, configurable: true });
 }
 
 const safe = { name: 'SafeError' };
