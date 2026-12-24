@@ -13,8 +13,10 @@ import { aiDetails, hexTraceId, mintSpanId, spanRecord, type SpanFields } from '
 /** Runs that never finish must not pile up. */
 const RUN_LIMIT = 500;
 
+type RunStart = Pick<AiTraceRunStarted, 'at' | 'agentId' | 'parentTrace' | 'provider' | 'model'>;
+
 interface Run {
-  readonly started: AiTraceRunStarted;
+  readonly started: RunStart;
   /** The messages of turn failures already offered, so the run's own is not sent again when it is
    * one of them. A different final failure is still sent. */
   readonly reported: Set<string>;
@@ -22,14 +24,14 @@ interface Run {
 type Runs = Map<string, Run>;
 interface AiSinkDependencies { readonly sink: ExportSink; readonly text: ExportErrorText }
 
-function placed(run: AiTraceRunStarted | undefined, traceId: string) {
+function placed(run: RunStart | undefined, traceId: string) {
   return {
     traceId: hexTraceId(run?.parentTrace?.traceId ?? traceId), spanId: mintSpanId(),
     parentSpanId: run?.parentTrace?.spanId ?? null,
   };
 }
 
-function turnSpan(event: AiTraceModelTurn, run: AiTraceRunStarted | undefined, allowed: AiExportFields): SpanFields {
+function turnSpan(event: AiTraceModelTurn, run: RunStart | undefined, allowed: AiExportFields): SpanFields {
   const failed = event.error !== null;
   return {
     ...placed(run, event.traceId), operation: 'ai.model_turn', name: 'ai.model_turn',
@@ -45,7 +47,7 @@ function toolOutcome(event: AiTraceToolCall): string {
   return event.isError ? 'failed' : 'ok';
 }
 
-function toolSpan(event: AiTraceToolCall, run: AiTraceRunStarted | undefined, allowed: AiExportFields): SpanFields {
+function toolSpan(event: AiTraceToolCall, run: RunStart | undefined, allowed: AiExportFields): SpanFields {
   // The same check as the tool name among the AI details: a tool's name may hold a slash.
   const name = allowed.toolNames ? safeModel(event.name) : undefined;
   return {
@@ -57,7 +59,7 @@ function toolSpan(event: AiTraceToolCall, run: AiTraceRunStarted | undefined, al
   };
 }
 
-function runSpan(event: AiTraceRunFinished, run: AiTraceRunStarted | undefined): SpanFields {
+function runSpan(event: AiTraceRunFinished, run: RunStart | undefined): SpanFields {
   return {
     ...placed(run, event.traceId), operation: 'ai.run', name: 'ai.run',
     durationMs: run === undefined ? 0 : event.at - run.at, outcome: event.outcome, failed: true,
@@ -67,7 +69,10 @@ function runSpan(event: AiTraceRunFinished, run: AiTraceRunStarted | undefined):
 
 function remember(runs: Runs, event: AiTraceRunStarted): void {
   if (runs.size >= RUN_LIMIT) runs.delete(runs.keys().next().value!);
-  runs.set(event.traceId, { started: event, reported: new Set() });
+  // Only the fields used by export records need to survive until the next event.
+  const { at, agentId, parentTrace, provider, model } = event;
+  const started = { at, agentId, provider, model, ...(parentTrace === undefined ? {} : { parentTrace: { ...parentTrace } }) };
+  runs.set(event.traceId, { started, reported: new Set() });
 }
 
 function finish(runs: Runs, { sink, text }: AiSinkDependencies, event: AiTraceRunFinished): void {

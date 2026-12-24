@@ -1,3 +1,4 @@
+import { createExportingAiTraceSink } from '../export/ai-sink.js';
 import { describe, expect, it, vi } from 'vitest';
 import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { createAiTraceRecorder, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
@@ -413,4 +414,26 @@ it('advertises AI error text only while the store keeps it', async () => {
   errorText = 'type';
   expect(aiTraceSink.keepsErrorText).toBe(false);
   await server.close();
+});
+
+it('keeps only the AI run fields used to build export records', async () => {
+  const sent: ExportedRecord[] = [];
+  const sink = createExportingAiTraceSink({
+    sink: {
+      allowed: () => ({ model: true, toolNames: true, tokens: true }), base: (at = 0) => ({ at, appVersion: null, role: 'main' }),
+      offer: record => { if (record !== undefined) sent.push(record); },
+    },
+    text: { saved: () => true, exactSecrets: [] },
+  });
+  const started = {
+    kind: 'run_started' as const, traceId: 'run-1', runId: 'run-1', at: 100, agentId: 'agent',
+    provider: 'provider', model: 'model', sessionId: 'conversation-1', input: null, tags: [],
+  };
+  sink.record(started);
+  started.provider = 'different';
+  sink.record({ kind: 'model_turn', traceId: 'run-1', turnId: 'turn-1', index: 0,
+    startedAt: 110, endedAt: 120, model: null, input: null, output: null, reasoning: null, usage: null,
+    costUsd: null, costSource: null, ttftMs: null, stopReason: null, error: null });
+  expect(sent).toEqual([expect.objectContaining({ ai: expect.objectContaining({ provider: 'provider' }) })]);
+  expect(JSON.stringify(sent)).not.toContain(started.sessionId);
 });
