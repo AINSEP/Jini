@@ -53,7 +53,10 @@ interface StreamCtx {
   // empty `{}` inputs, so we suppress that duplicate emission.
   streamedToolUseIds: Set<string>;
   // The frame in hand belongs to a subagent, whose context is separate from this one.
-  subagentFrame: boolean;
+  usageParent: string | null;
+  // Usage deltas arrive without a message id, and different streams can interleave them.
+  usageMessageIds: Map<string | null, string | number>;
+  anonymousUsageId: number;
   // Most recent assistant message id so content_block_* events without an id
   // can be attributed correctly.
   currentMessageId: string | null;
@@ -113,7 +116,9 @@ function createStreamCtx({ onEvent, options }: {
     blocks: new Map<string, BlockState>(),
     streamedToolUseIds: new Set<string>(),
     currentMessageId: null,
-    subagentFrame: false,
+    usageParent: null,
+    usageMessageIds: new Map(),
+    anonymousUsageId: 0,
     textStreamed: new Set<string>(),
     thinkingStreamed: new Set<string>(),
     currentMessageStreamedText: false,
@@ -312,7 +317,9 @@ function flush(s: StreamCtx) {
   s.lines.flush();
   flushPendingArtifactText(s);
   // A hard cancel has no result frame. Flush only counters actually observed, once.
-  if (s.segmentUsage.hasObserved()) s.onEvent({ type: 'usage', ...s.segmentUsage.finish({ result: {}, interrupted: true }), stopReason: null });
+  if (!s.segmentUsage.hasObserved()) return;
+  s.usageMessageIds.clear();
+  s.onEvent({ type: 'usage', ...s.segmentUsage.finish({ result: {}, interrupted: true }), stopReason: null });
 }
 
 function handleAssistantContentBlock(s: StreamCtx, { block, ctx }: {
@@ -378,6 +385,7 @@ function handleAssistantMessage(s: StreamCtx, { obj }: { obj: Record<string, unk
   if (!isRecord(message) || !Array.isArray(message.content)) return;
   if (typeof message.model === 'string') s.onEvent({ type: 'status', label: 'model', model: message.model });
   const ctx = resolveAssistantMessageIds(s, { message });
+  beginUsageMessage(s, { message, wrapper: true });
   observeUsage(s, { usage: message.usage });
   // Per-turn `stop_reason` is emitted as `turn_end` AFTER the content
   // blocks have been processed (see below). When `--include-partial-
@@ -447,6 +455,7 @@ function handleResultMessage(s: StreamCtx, { obj }: { obj: Record<string, unknow
   if (stopReason) {
     emitTurnEnd(s, { stopReason });
   }
+  s.usageMessageIds.clear();
   s.onEvent({
     type: 'usage',
     ...s.segmentUsage.finish({ result: obj, interrupted: stopReason?.startsWith('aborted') === true }),
@@ -463,7 +472,7 @@ function handleResultMessage(s: StreamCtx, { obj }: { obj: Record<string, unknow
 function handleObject(s: StreamCtx, { obj }: { obj: unknown }) {
   if (!isRecord(obj)) return;
   s.segmentUsage.setSession({ id: obj.session_id });
-  s.subagentFrame = typeof obj.parent_tool_use_id === 'string';
+  s.usageParent = typeof obj.parent_tool_use_id === 'string' ? obj.parent_tool_use_id : null;
   switch (obj.type) {
     case 'system':
       handleSystemMessage({ obj, onEvent: s.onEvent });
@@ -495,7 +504,9 @@ function handleMessageStart(s: StreamCtx, { ev }: { ev: Record<string, unknown> 
   s.currentMessageId = isRecord(ev.message) && typeof ev.message.id === 'string' ? ev.message.id : null;
   // New message boundary — see `anonymousMessageEpoch`'s declaration.
   if (s.currentMessageId === null) s.anonymousMessageEpoch += 1;
-  observeUsage(s, { usage: isRecord(ev.message) ? ev.message.usage : undefined });
+  const message = isRecord(ev.message) ? ev.message : undefined;
+  beginUsageMessage(s, { message, wrapper: false });
+  observeUsage(s, { usage: message?.usage });
   s.currentMessageStreamedText = false;
   s.currentMessageStreamedThinking = false;
   if (typeof ev.ttft_ms === 'number') {
@@ -559,13 +570,20 @@ function handleContentBlockStop(s: StreamCtx, { ev }: { ev: Record<string, unkno
   s.blocks.delete(key);
 }
 
-function observeUsage(s: StreamCtx, { usage }: { usage: unknown }): void {
-  s.segmentUsage.observe({ messageId: usageMessageKey(s), usage }, { subagent: s.subagentFrame });
+function beginUsageMessage(s: StreamCtx, { message, wrapper }: {
+  message: Record<string, unknown> | undefined; wrapper: boolean;
+}): void {
+  const lastId = s.usageMessageIds.get(s.usageParent);
+  // An id-less wrapper can repeat usage already attributed to a named message in this stream.
+  const id = typeof message?.id === 'string' ? message.id : wrapper && typeof lastId === 'string' ? lastId : ++s.anonymousUsageId;
+  s.usageMessageIds.set(s.usageParent, id);
 }
 
-// Usage is keyed per message; an id-less message is keyed by its epoch.
-function usageMessageKey(s: StreamCtx): string {
-  return s.currentMessageId ?? `anon${s.anonymousMessageEpoch}`;
+function observeUsage(s: StreamCtx, { usage }: { usage: unknown }): void {
+  const parent = s.usageParent;
+  const id = s.usageMessageIds.get(parent) ?? 0;
+  // The parent is part of the key because a child may reuse a message id from another stream.
+  s.segmentUsage.observe({ messageId: JSON.stringify([parent, id]), usage }, { subagent: parent !== null });
 }
 
 function handleMessageDeltaStreamEvent(s: StreamCtx, { ev }: { ev: Record<string, unknown> }): void {
