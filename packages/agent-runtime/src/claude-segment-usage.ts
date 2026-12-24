@@ -70,10 +70,10 @@ export function createClaudeSegmentUsage(_required: Record<string, never>, { now
 
   /** Merge cumulative counters for one message; wrappers repeat the same streamed usage.
    * O(k) per snapshot in k reported counters; retained state is O(m·k) for m messages in a segment. */
-  function observe({ messageId, usage }: { messageId: string; usage: unknown }, { subagent = false }: { subagent?: boolean } = {}): void {
+  function observe({ messageId, usage }: { messageId: string; usage: unknown }, options?: { subagent?: boolean }): void {
     if (!isRecord(usage)) return;
     // A subagent has its own context; its calls say nothing about how full this one is.
-    if (!subagent) lastMainMessageId = messageId;
+    if (!options?.subagent) lastMainMessageId = messageId;
     const previous = messages.get(messageId) ?? {};
     for (const [key, value] of Object.entries(usage)) {
       if (isFiniteNumber(value) && value >= 0) previous[key] = Math.max(previous[key] ?? 0, value);

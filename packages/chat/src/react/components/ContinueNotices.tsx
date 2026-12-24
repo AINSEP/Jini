@@ -30,15 +30,15 @@ export function ContinueNotices({ messages, conversationId, onContinueRun, onFor
   const level = contextContinueLevel({ inputTokens: latestInputTokens({ messages }) });
   const lastMessageId = messages[messages.length - 1]?.id;
   const showNewChat = onFork !== undefined && lastMessageId !== undefined && level > dismissedLevel;
-  const showContinue = onContinueRun !== undefined && toolTurnCapMessageId({ messages }) !== null;
-  if (!showNewChat && !showContinue) return null;
+  const continueRun = toolTurnCapMessageId({ messages }) === null ? undefined : onContinueRun;
+  if (!showNewChat && !continueRun) return null;
   const why = t('Long chats get slower, cost more and are less accurate. A new chat starts fresh.');
   // Icons only, so the row fits a narrow dock: the tooltip and accessible name carry the words.
   const newChat = `${t('Continue in new chat')}. ${why}`;
   return (
     <div className="jini-chat-pane__notice jini-continue-notices" role="status">
-      {showContinue ? (
-        <button type="button" className="jini-continue-notices__btn" onClick={() => onContinueRun()}>{t('Continue')}</button>
+      {continueRun ? (
+        <button type="button" className="jini-continue-notices__btn" onClick={() => continueRun()}>{t('Continue')}</button>
       ) : null}
       {showNewChat ? (
         <>
