@@ -43,10 +43,10 @@ import {
   readCachedDraftProvenance,
   rememberCachedDraft,
   writeCachedAttachments,
-  writeCachedAttachmentBatchId,
   writeCachedDraft,
 } from './composer-draft-cache.js';
 import type { OpeningComposerDraft } from './opening-composer-draft.js';
+import { openingAttachmentRestore, rememberOpeningText, useAdoptOpeningDraft, useOpeningAttachments } from './opening-composer-draft.hooks.js';
 import { cacheAttachmentPreviewSource } from './attachment-preview-cache.js';
 import type { AgentSelection, ComposerSlots, MentionResult, ProjectContextValue } from '../slots.js';
 
@@ -60,7 +60,8 @@ export interface UseComposerOptions {
   /** Prefer typing in the opening pane over a cached draft when its remembered ID arrives. */
   keepDraftOnInitialRestore?: boolean;
   openingDraft?: OpeningComposerDraft;
-  hasPendingOpeningUploads?: () => boolean;
+  openingUploadCount?: number;
+  onSavedOpeningBatch?: (batchId: string | null) => void;
   /** This principal's current transcript; only user-role text participates in recall. */
   historyMessages?: readonly ChatMessage[];
   /** Scopes recent prompts across conversations. Hosts with multiple users must supply an id. */
@@ -317,7 +318,7 @@ function useComposerDraftActions({ options, draft: renderedDraft, setDraftState,
   deferredWrite: ReturnType<typeof useDeferredDraftWrite>;
 }) {
   const { persistence, conversationId, openingDraft } = options;
-  const draftBaseline = options.initialDraft ?? '';
+  const [draftBaseline] = useState(() => options.initialDraft ?? persistence?.read() ?? '');
   const editedDraft = useRef(false);
   // Also updated on each write, so two writes in one tick still see an emptied composer.
   const latestDraftRef = useRef(renderedDraft);
@@ -390,23 +391,6 @@ function useComposerDraftActions({ options, draft: renderedDraft, setDraftState,
   const markDraftProgrammatic = useCallback(() => { originRef.current = 'programmatic'; typedRef.current = ''; }, [originRef, typedRef]);
 
   return { history, setDraft, typeDraft, restoreDraft, readDraftProvenance, readDraftOrigin, markDraftProgrammatic, editedDraft };
-}
-
-function rememberOpeningText(opening: OpeningComposerDraft, text: NonNullable<OpeningComposerDraft['text']>, baseline: string) {
-  if (text.draft === baseline) delete opening.text;
-  else opening.text = text;
-}
-
-function useAdoptOpeningDraft({ conversationId, openingDraft }: Pick<UseComposerOptions, 'conversationId' | 'openingDraft'>) {
-  useEffect(() => {
-    if (!conversationId || !openingDraft || openingDraft.boundConversationId !== undefined) return;
-    openingDraft.boundConversationId = conversationId;
-    // An untouched field belongs to the saved chat. In particular, an empty opening composer
-    // must never erase the draft or folders the person left in that chat.
-    const text = openingDraft.text;
-    if (text) writeCachedDraft({ conversationId, draft: text.draft }, { origin: text.origin, typed: text.typed });
-    if (openingDraft.folders) writeCachedFolders({ conversationId, folders: openingDraft.folders });
-  }, [conversationId, openingDraft]);
 }
 
 function useComposerConversationSwitch({
@@ -483,14 +467,16 @@ function preserveOpeningComposer({ opening, keepDraftOnInitialRestore, edited, r
 }
 
 function useRestoreComposerAttachments({
-  conversationId, setAttachments, validateAttachmentsRef, attachmentsHydratedForRef, openingDraft, hasPendingOpeningUploads,
+  conversationId, setAttachments, validateAttachmentsRef, attachmentsHydratedForRef, openingDraft, openingUploadCount, attachmentsRef, onSavedOpeningBatch,
 }: {
   conversationId: UseComposerOptions['conversationId'];
   setAttachments: Dispatch<SetStateAction<ChatAttachment[]>>;
   validateAttachmentsRef: { current: UseComposerOptions['validateAttachments'] };
   attachmentsHydratedForRef: { current: string | null | undefined };
   openingDraft: OpeningComposerDraft | undefined;
-  hasPendingOpeningUploads: (() => boolean) | undefined;
+  openingUploadCount: number;
+  attachmentsRef: RefObject<ChatAttachment[]>;
+  onSavedOpeningBatch: UseComposerOptions['onSavedOpeningBatch'];
 }): void {
   // Restores previously staged attachments, but only ones the host confirms still exist. Without a
   // validator this does nothing at all: attachment persistence stays off and only the draft text
@@ -501,7 +487,11 @@ function useRestoreComposerAttachments({
       attachmentsHydratedForRef.current = conversationId;
       return undefined;
     }
-    if (retainsOpeningFiles({ conversationId, openingDraft, hasPendingOpeningUploads })) {
+    if (attachmentsHydratedForRef.current === conversationId) return undefined;
+    const restore = openingAttachmentRestore({ conversationId, openingDraft, attachments: attachmentsRef.current,
+      pendingCount: openingUploadCount, onSavedBatch: onSavedOpeningBatch });
+    if (restore === 'defer') return undefined;
+    if (restore === 'owned') {
       attachmentsHydratedForRef.current = conversationId;
       return undefined;
     }
@@ -534,28 +524,8 @@ function useRestoreComposerAttachments({
     return () => {
       cancelled = true;
     };
-  }, [conversationId]);
+  }, [conversationId, openingUploadCount]);
 
-}
-
-function retainsOpeningFiles({ conversationId, openingDraft, hasPendingOpeningUploads }: {
-  conversationId: string; openingDraft: OpeningComposerDraft | undefined;
-  hasPendingOpeningUploads: (() => boolean) | undefined;
-}): boolean {
-  if (openingDraft?.boundConversationId !== conversationId) return false;
-  if (!openingDraft.attachments?.length && !hasPendingOpeningUploads?.()) return false;
-  if (openingDraft.batchId) writeCachedAttachmentBatchId({ conversationId, batchId: openingDraft.batchId });
-  return true;
-}
-
-function useRememberOpeningAttachments({ conversationId, openingDraft, attachments }: {
-  conversationId: UseComposerOptions['conversationId']; openingDraft: OpeningComposerDraft | undefined; attachments: ChatAttachment[];
-}) {
-  useEffect(() => {
-    if (!openingDraft || conversationId) return;
-    if (attachments.length) openingDraft.attachments = attachments;
-    else delete openingDraft.attachments;
-  }, [conversationId, openingDraft, attachments]);
 }
 
 function usePersistComposerAttachments({
@@ -669,13 +639,13 @@ function useComposerMentionActions({
 }
 
 export function useComposer(options: UseComposerOptions = {}): UseComposerResult {
-  const { composerSlots, conversationId, validateAttachments, openingDraft, hasPendingOpeningUploads } = options;
+  const { composerSlots, conversationId, validateAttachments, openingDraft, openingUploadCount = 0, onSavedOpeningBatch } = options;
   const [opening] = useState(() => readInitialDraft({ options }));
   const [draft, setDraftState] = useState<string>(opening.draft);
   const originRef = useRef(opening.origin);
   const typedRef = useRef(opening.typed);
   const { folders, setFolders, addFolders, removeFolder } = useComposerFolders({ conversationId, ...(openingDraft ? { openingDraft } : {}) });
-  const [attachments, setAttachments] = useState<ChatAttachment[]>(() => openingDraft?.attachments ?? []);
+  const { attachments, attachmentsRef, setAttachments } = useOpeningAttachments({ conversationId, openingDraft });
   const [agent, setAgent] = useState<AgentSelection | undefined>(options.initialAgent);
   const [mention, setMention] = useState<MentionPopoverState>(EMPTY_MENTION);
 
@@ -707,8 +677,7 @@ export function useComposer(options: UseComposerOptions = {}): UseComposerResult
     useComposerDraftActions({ options, draft, setDraftState, originRef, typedRef, deferredWrite });
   useAdoptOpeningDraft({ conversationId, ...(openingDraft ? { openingDraft } : {}) });
   useComposerConversationSwitch({ conversationId, draft, originRef, typedRef, deferredWrite, setDraftState, setFolders, setAttachments, setMention, editedDraft, openingDraft, keepDraftOnInitialRestore: options.keepDraftOnInitialRestore });
-  useRememberOpeningAttachments({ conversationId, openingDraft, attachments });
-  useRestoreComposerAttachments({ conversationId, setAttachments, validateAttachmentsRef, attachmentsHydratedForRef, openingDraft, hasPendingOpeningUploads });
+  useRestoreComposerAttachments({ conversationId, setAttachments, validateAttachmentsRef, attachmentsHydratedForRef, openingDraft, openingUploadCount, attachmentsRef, onSavedOpeningBatch });
   usePersistComposerAttachments({ conversationId, attachments, validateAttachmentsRef, attachmentsHydratedForRef });
   const { addAttachment, addAttachments, removeAttachment, clearAttachments } = useComposerAttachmentActions({
     project: options.project, composerSlots, setAttachments, pendingUploadsRef,

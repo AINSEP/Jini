@@ -58,13 +58,7 @@ export async function applyShareProjection(required: { files: Map<string, Buffer
   // Stage path changes so a refused or interrupted validation leaves the original archive intact.
   const staged = new Map(files);
   placeArchiveMedia({ files: staged, projection, manifest: required.manifest, deps }, optional);
-  const referencedMedia = new Set(projection.media.map(media => "uploads/" + media.storageKey));
-  for (const file of staged.keys()) {
-    signal?.throwIfAborted();
-    if (file.startsWith("uploads/") && !referencedMedia.has(file)) {
-      deps.refuseArchive({ message: "Unreferenced uploads are outside the portable share media policy." });
-    }
-  }
+  assertReferencedUploads({ files: staged, media: projection.media, deps, signal });
   // Archive media may be projected onto many keys, and a document may share one of those blobs.
   const digest = cachedDigests(deps);
   await checkProjectedMedia({ files: staged, projection, deps, digest }, optional);
@@ -75,6 +69,18 @@ export async function applyShareProjection(required: { files: Map<string, Buffer
   signal?.throwIfAborted();
   files.clear();
   for (const [path, bytes] of staged) files.set(path, bytes);
+}
+
+function assertReferencedUploads({ files, media, deps, signal }: {
+  files: ReadonlyMap<string, Buffer>; media: readonly ProjectionMedia[]; deps: ProjectionDeps; signal: AbortSignal | undefined;
+}): void {
+  const referencedMedia = new Set(media.map(media => "uploads/" + media.storageKey));
+  for (const file of files.keys()) {
+    signal?.throwIfAborted();
+    if (file.startsWith("uploads/") && !referencedMedia.has(file)) {
+      deps.refuseArchive({ message: "Unreferenced uploads are outside the portable share media policy." });
+    }
+  }
 }
 
 /** The DB already points at the one public copy; only its portable archive path changes. */
@@ -107,6 +113,10 @@ function indexStorageKeys({ media }: { media: readonly ProjectionMedia[] }, { si
   return byHash;
 }
 
+function startsVerificationBatch(index: number): boolean {
+  return index > 0 && index % VERIFICATION_BATCH_SIZE === 0;
+}
+
 async function checkProjectedMedia(required: {
   files: ReadonlyMap<string, Buffer>; projection: ShareProjection; deps: ProjectionDeps; digest: (bytes: Buffer) => string;
 }, { signal }: { signal?: AbortSignal } = {}): Promise<void> {
@@ -114,7 +124,7 @@ async function checkProjectedMedia(required: {
   const refuseArchive: ProjectionDeps["refuseArchive"] = deps.refuseArchive;
   const documentKeys = new Set(required.projection.documents?.map(document => document.storageKey));
   for (const [index, media] of required.projection.media.entries()) {
-    if (index > 0 && index % VERIFICATION_BATCH_SIZE === 0) await yieldToTimers(0);
+    if (startsVerificationBatch(index)) await yieldToTimers(0);
     signal?.throwIfAborted();
     deps.validateSharePath({ path: "uploads/" + media.storageKey });
     const content = required.files.get("uploads/" + media.storageKey);
@@ -138,15 +148,22 @@ async function admitDocuments(required: {
   const refuseArchive: ProjectionDeps["refuseArchive"] = deps.refuseArchive;
   const admitDocument = optional.admitDocument ?? deps.createDocumentAdmission();
   for (const [index, document] of required.documents.entries()) {
-    if (index > 0 && index % VERIFICATION_BATCH_SIZE === 0) await yieldToTimers(0);
+    if (startsVerificationBatch(index)) await yieldToTimers(0);
     optional.signal?.throwIfAborted();
     const content = required.files.get("uploads/" + document.storageKey);
     if (!content || required.digest(content) !== document.sha256) refuseArchive({ message: "Referenced document blob is missing or corrupt." });
     // A valid outer ZIP checksum cannot grant document admission. Reuse upload policy,
     // including bounded DOCX package validation, before staging or creating the new site.
-    try { await admitDocument({ filename: document.originalFilename, bytes: content }); }
-    catch (error) { refuseArchive({ message: `Invalid Library document: ${error instanceof Error ? error.message : "document ingress rejected"}` }); }
+    await validateDocumentBlob({ document, content, admitDocument, refuseArchive });
   }
+}
+
+async function validateDocumentBlob({ document, content, admitDocument, refuseArchive }: {
+  document: ProjectionDocument; content: Buffer; admitDocument: DocumentAdmission; refuseArchive: ProjectionDeps["refuseArchive"];
+}): Promise<void> {
+  // The upload-policy port must not mutate bytes shared by later verified entries.
+  try { await admitDocument({ filename: document.originalFilename, bytes: Buffer.from(content) }); }
+  catch (error) { refuseArchive({ message: `Invalid Library document: ${error instanceof Error ? error.message : "document ingress rejected"}` }); }
 }
 
 /**

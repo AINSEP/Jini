@@ -181,7 +181,7 @@ export function useChatPane(required: UseChatPaneOptions, { useConversationHook 
     conversationId: () => live.current?.conversationId() ?? null,
     sendPrompt: text => live.current!.sendPrompt(text),
   }).current;
-  const controllers = usePaneControllers({ options, guard: state.guard, activeUploadsRef: state.activeUploadsRef, useConversationHook, pane });
+  const controllers = usePaneControllers({ options, guard: state.guard, activeUploadCount: state.activeUploadCount, attachmentBatchIdRef: state.attachmentBatchIdRef, useConversationHook, pane });
   useParkQueueOnLeave({ options, state });
   const queue = usePaneQueue({ options, state, controllers });
   const composerState = usePaneComposerState({ options, state, controllers });

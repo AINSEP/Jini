@@ -412,6 +412,7 @@ function useAssistantChatList({ conversations, setConversations, portRef }: Pick
 function useAssistantChatSelection({ activeIdRef, adoptingRef, switchSeqRef, writtenRef, setInitialMessages, setPaneKey, portRef, resetAdoption, commitActiveId }: Pick<ChatState, "activeIdRef" | "adoptingRef" | "switchSeqRef" | "writtenRef" | "setInitialMessages" | "setPaneKey" | "portRef" | "resetAdoption" | "commitActiveId">) {
   const [openingDraft] = useState<OpeningComposerDraft>(() => ({ id: createChatLocalId({}) }));
   const openingTarget = useRef<string | null>(null);
+  const rememberOpeningTarget = useCallback((id: string) => { openingTarget.current ??= id; }, []);
   const [boundOpeningId, setBoundOpeningId] = useState<string | null>(null);
   const [load, setLoad] = useState<{ seq: number; detail?: string; retry?: () => void } | null>(null);
   const loadSeq = useRef<number | null>(null);
@@ -476,7 +477,7 @@ function useAssistantChatSelection({ activeIdRef, adoptingRef, switchSeqRef, wri
     // declaration above), stable for the component's lifetime — no-op addition, not a suppression.
     [resetAdoption, commitActiveId, switchSeqRef, writtenRef, setInitialMessages, setPaneKey, portRef, activeIdRef, adoptingRef],
   );
-  return { select, openingDraft, boundOpeningId, loadBlocksSend,
+  return { select, rememberOpeningTarget, openingDraft, boundOpeningId, loadBlocksSend,
     load: load?.seq === switchSeqRef.current ? load : null };
 }
 
@@ -489,7 +490,7 @@ function chatToReopen({ decision, remembered, conversations, pick }: {
   return pick?.({ conversations }) ?? null;
 }
 
-function useRestoreAssistantChat({ lastConversationRef, switchSeqRef, activeIdRef, adoptingRef, refresh, select, pickConversation, keepPaneOnRestore }: Pick<ChatState, "lastConversationRef" | "switchSeqRef" | "activeIdRef" | "adoptingRef"> & { refresh: ChatList["refresh"]; select: ReturnType<typeof useAssistantChatSelection>["select"]; pickConversation: PickConversation | undefined; keepPaneOnRestore: boolean }): void {
+function useRestoreAssistantChat({ lastConversationRef, switchSeqRef, activeIdRef, adoptingRef, refresh, select, rememberOpeningTarget, pickConversation, keepPaneOnRestore }: Pick<ChatState, "lastConversationRef" | "switchSeqRef" | "activeIdRef" | "adoptingRef"> & { refresh: ChatList["refresh"]; select: ReturnType<typeof useAssistantChatSelection>["select"]; rememberOpeningTarget: (id: string) => void; pickConversation: PickConversation | undefined; keepPaneOnRestore: boolean }): void {
   // Captured once at mount, like the port and the store.
   const pickRef = useRef(pickConversation);
   /**
@@ -512,6 +513,7 @@ function useRestoreAssistantChat({ lastConversationRef, switchSeqRef, activeIdRe
       return;
     }
     const remembered = store?.read() ?? null;
+    if (keepPaneOnRestore && remembered !== null) rememberOpeningTarget(remembered);
     const intentAtMount = switchSeqRef.current;
     void refresh().then(({ conversations, failed }) => {
       const decision = resolveRememberedConversation({ remembered, conversations, listFailed: failed });
@@ -521,7 +523,7 @@ function useRestoreAssistantChat({ lastConversationRef, switchSeqRef, activeIdRe
       const target = chatToReopen({ decision, remembered, conversations, pick });
       if (target !== null) select(target, { restoreInPlace: keepPaneOnRestore });
     });
-  }, [refresh, select, lastConversationRef, switchSeqRef, activeIdRef, adoptingRef, keepPaneOnRestore]);
+  }, [refresh, select, lastConversationRef, switchSeqRef, activeIdRef, adoptingRef, keepPaneOnRestore, rememberOpeningTarget]);
 }
 
 function useCreateAssistantChat({ switchSeqRef, writtenRef, setInitialMessages, setPaneKey, portRef, resetAdoption, commitActiveId, setConversations, markListMutated }: Pick<ChatState, "switchSeqRef" | "writtenRef" | "setInitialMessages" | "setPaneKey" | "portRef" | "resetAdoption" | "commitActiveId" | "setConversations"> & { markListMutated: ChatList["markListMutated"] }) {
@@ -981,8 +983,9 @@ function useAssistantChats(
   const paneGeneration = adoptionGenRef.current;
   const observeBackgroundRun = useBackgroundRunFinish({ port: backgroundRuns, activeIdRef, initialMessages, activeId });
   const list = useAssistantChatList(state);
-  const { select, openingDraft, boundOpeningId, loadBlocksSend, load } = useAssistantChatSelection(state);
-  useRestoreAssistantChat({ ...state, refresh: list.refresh, select, pickConversation, keepPaneOnRestore });
+  const selection = useAssistantChatSelection(state);
+  const { select, rememberOpeningTarget, loadBlocksSend } = selection;
+  useRestoreAssistantChat({ ...state, refresh: list.refresh, select, rememberOpeningTarget, pickConversation, keepPaneOnRestore });
   const create = useCreateAssistantChat({ ...state, markListMutated: list.markListMutated });
   const remove = useRemoveAssistantChat({ ...state, refresh: list.refresh, conversationsRef: list.conversationsRef, select });
   const rename = useRenameAssistantChat({ ...state, ...list });
@@ -1024,10 +1027,23 @@ function useAssistantChats(
     persistUserTurn: ({ conversationId, message }: { conversationId: string; message: ChatMessage }, _options: Record<string, never> = {}) => persistUserTurn(conversationId, message),
   }), [select, create, remove, rename, onMessagesChange, ensureConversationId, persistUserTurn, fork.observeMessages, observeBackgroundRun, activeIdRef, adoptionGenRef, disposedRef, paneGeneration, queueMemory, loadBlocksSend]);
   return { conversations, activeId, paneKey, initialMessages, queueMemory, ...actions,
-    ...(keepPaneOnRestore && activeId && paneKey === "new" ? { hydrateInitialMessages: true } : {}),
-    ...(keepPaneOnRestore && (paneKey === "new" || (boundOpeningId !== null && activeId === boundOpeningId)) ? { openingDraft } : {}),
-    ...(load ? { conversationLoading: true, ...(load.retry && load.detail ? { loadFailure: { detail: load.detail, retry: load.retry } } : {}) } : {}),
+    ...openingView({ activeId, paneKey, keepPaneOnRestore, selection }),
     onForkFromMessage: fork.onForkFromMessage, forkError: fork.error };
+}
+
+
+function openingView({ activeId, paneKey, keepPaneOnRestore, selection }: {
+  activeId: string | null; paneKey: string; keepPaneOnRestore: boolean; selection: ReturnType<typeof useAssistantChatSelection>;
+}): Pick<UseAssistantChats, 'hydrateInitialMessages' | 'openingDraft' | 'conversationLoading' | 'loadFailure'> {
+  const { openingDraft, boundOpeningId, load } = selection;
+  const inPlace = keepPaneOnRestore && paneKey === "new";
+  const bound = activeId !== null && activeId === boundOpeningId;
+  return {
+    ...(inPlace && activeId !== null ? { hydrateInitialMessages: true } : {}),
+    ...(inPlace || bound ? { openingDraft } : {}),
+    ...(load ? { conversationLoading: true } : {}),
+    ...(load?.retry && load.detail ? { loadFailure: { detail: load.detail, retry: load.retry } } : {}),
+  };
 }
 
 

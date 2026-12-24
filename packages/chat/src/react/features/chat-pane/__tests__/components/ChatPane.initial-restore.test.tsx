@@ -127,3 +127,36 @@ it('keeps an opening draft and upload batch through switching, a failed load, an
     clearCachedDraft({ conversationId: id });
   }
 });
+
+it('keeps the upload batch when a file finishes after in-place restoration', async () => {
+  const id = 'restore-pending-upload';
+  const saved = deferred<ChatMessage[]>();
+  const upload = deferred<import('../../../../../core/messages.js').ChatAttachment[]>();
+  const { port } = createFakePort({ conversations: [conv(id)] });
+  port.loadMessages.mockReturnValueOnce(saved.promise);
+  const { client } = makeClient();
+  const lastConversation = memoryStore(id);
+  const transport = createFakeChatTransport();
+  const uploadAttachments = vi.fn<NonNullable<Parameters<typeof ChatPane>[0]['uploadAttachments']>>(() => upload.promise);
+  function Dock() {
+    const chats = client.useAssistantChats({ port }, { lastConversation, keepPaneOnRestore: true });
+    return <ChatPane key={chats.paneKey} transport={transport} agents={[{ id: 'local', name: 'Local', available: true }]}
+      conversationId={chats.activeId} initialMessages={chats.initialMessages} uploadAttachments={uploadAttachments}
+      validateAttachments={async attachments => attachments}
+      {...(chats.openingDraft ? { openingDraft: chats.openingDraft } : {})}
+      {...(chats.hydrateInitialMessages ? { hydrateInitialMessages: true } : {})} />;
+  }
+  const view = renderWithChatSurfaces(<Dock />);
+  try {
+    await waitFor(() => expect(port.loadMessages).toHaveBeenCalledWith({ conversationId: id }, {}));
+    await userEvent.upload(screen.getByLabelText('Attach files', { selector: 'input' }), new File(['file'], 'late.txt'));
+    await act(async () => saved.resolve([userTurn('saved', 'Loaded transcript')]));
+    expect(await screen.findByText('Loaded transcript')).toBeVisible();
+    await act(async () => upload.resolve([{ name: 'late.txt', path: 'late.txt', kind: 'file' }]));
+    expect(await screen.findByText('late.txt')).toBeVisible();
+    expect(readCachedAttachmentBatchId({ conversationId: id })).toBe(uploadAttachments.mock.calls[0]?.[1]?.batchId);
+    expect(readCachedAttachmentBatchId({ conversationId: id })).toEqual(expect.any(String));
+  } finally {
+    view.unmount();
+  }
+});

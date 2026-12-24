@@ -110,8 +110,9 @@ function awaitingModelSelectionReply({ state, obj }: { state: AcpSessionState; o
   return state.setModelRequestId !== null && obj.id === state.setModelRequestId && state.promptRequestId === null;
 }
 
-/** Fails the run for a real RPC error, carrying the RPC `data` details and retryability.
- * The caller handles promoting a known session error payload when present before this fallback. */
+/** Fails the run for a real RPC error, promoting a known session error payload when present
+ * and carrying the RPC `data` details and retryability. The caller handles the promotion
+ * before handing the remaining cases to this fallback. */
 function failWithRpcError({
   effects,
   details,

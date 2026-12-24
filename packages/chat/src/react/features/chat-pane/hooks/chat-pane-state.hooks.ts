@@ -169,11 +169,12 @@ export function useHostConversation(
   return useMemo(() => ({ ...conversation, cancelAndWait }), [conversation, cancelAndWait]);
 }
 
-export function usePaneControllers({ options, guard, activeUploadsRef, useConversationHook, pane }: {
+export function usePaneControllers({ options, guard, activeUploadCount, attachmentBatchIdRef, useConversationHook, pane }: {
   pane: NonNullable<UseConversationOptions['pane']>;
   options: UseChatPaneOptions;
   guard: PaneState['guard'];
-  activeUploadsRef: PaneState['activeUploadsRef'];
+  activeUploadCount: number;
+  attachmentBatchIdRef: PaneState['attachmentBatchIdRef'];
   useConversationHook: (options: UseConversationOptions) => UseConversationResult;
 }, _optional = {}): PaneControllers {
   // A lazy initializer: the initial selection is read once, like every other `useState` seed here.
@@ -198,7 +199,8 @@ export function usePaneControllers({ options, guard, activeUploadsRef, useConver
     initialDraft: options.initialDraft,
     keepDraftOnInitialRestore: options.hydrateInitialMessages,
     openingDraft: options.openingDraft,
-    hasPendingOpeningUploads: () => activeUploadsRef.current.size > 0,
+    openingUploadCount: options.openingDraft ? activeUploadCount : 0,
+    onSavedOpeningBatch: (batchId: string | null) => { attachmentBatchIdRef.current = batchId ?? createChatLocalId({}); },
     historyMessages: conversation.messages,
     historyScope: options.composerHistoryScope,
     historyStorage: options.composerHistoryStorage,
@@ -363,7 +365,9 @@ function useAttachmentAndAnswerLifetime({ options, composer, state }: {
     if (options.conversationId === previousConversationId) return;
     batchConversationIdRef.current = options.conversationId;
     // Files already staged in the opening pane still belong to its upload batch.
-    if (options.hydrateInitialMessages && (composer.attachments.length > 0 || state.activeUploadsRef.current.size > 0)) return;
+    if (previousConversationId == null && (options.hydrateInitialMessages || options.openingDraft)
+      && (composer.attachments.length > 0 || state.activeUploadsRef.current.size > 0)) return;
+    if (previousConversationId != null) retireSwitchUploads(state);
     const restoredBatchId = readCachedAttachmentBatchId({ conversationId: options.conversationId });
     if (restoredBatchId !== null) {
       attachmentBatchIdRef.current = restoredBatchId;
@@ -372,6 +376,14 @@ function useAttachmentAndAnswerLifetime({ options, composer, state }: {
     if (previousConversationId == null) return;
     attachmentBatchIdRef.current = createChatLocalId({});
   }, [options.conversationId]);
+}
+
+function retireSwitchUploads(state: PaneState): void {
+  // A genuine switch retires all upload callbacks from the previous composer generation.
+  state.attachmentGenerationRef.current += 1;
+  for (const controller of state.activeUploadsRef.current.keys()) controller.abort();
+  state.activeUploadsRef.current.clear();
+  state.setActiveUploadCount(0);
 }
 
 /** Filter during render so a consumed receipt followed by end in the same batch cannot flush twice.
