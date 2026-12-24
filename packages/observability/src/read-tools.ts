@@ -275,7 +275,7 @@ const count = { type: "integer", minimum: 1 };
 const ARGUMENT: Partial<Record<QueryKey, string>> = { since: "sinceIso", until: "untilIso" };
 
 const SCHEMAS: Readonly<Record<QueryKey, Readonly<Record<string, unknown>>>> = {
-  since: dateTime, until: dateTime, limit: { type: "integer", minimum: 1, maximum: 500, clamp: true }, bucketMs: count, stuckAfterMs: count,
+  since: dateTime, until: dateTime, limit: { type: "integer", minimum: 1, maximum: 500, clamp: true }, minCount: count, bucketMs: count, stuckAfterMs: count,
   appVersion: text, arch: text, agentId: text, model: text, kind: text, name: text, nameContains: text, traceId: text,
   launchId: text, groupId: text, errorId: text, kinds: stringArray, roles: stringArray, origins: stringArray, excludeOrigins: stringArray,
   states: { type: "array", items: { type: "string", enum: ["queued", "running", "succeeded", "failed", "canceled", "interrupted"] } },

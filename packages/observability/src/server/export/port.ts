@@ -1,15 +1,16 @@
 /** @file Wraps the recording port so that what is saved is also offered for export. The store sees
  * exactly what it saw before; the export record is built from the closed field lists. */
 import {
-  leavesNoRecord, requestDatabaseWork, type ErrorReport, type ObservabilityPort, type TraceIds, type TrackerScope,
+  leavesNoRecord, requestDatabaseWork, traceIdsFromTraceparent, type ErrorReport, type FinishedOperation, type ObservabilityPort, type TraceIds, type TrackerScope,
 } from '@jini-ai/core/contracts/observability';
 import type { AiExportFields } from '@jini-ai/core/contracts/observability-module';
+import { exportSafeRequestName } from '@jini-ai/core/redaction';
 import { reportedErrorType } from '@jini-ai/core/errors/group';
 import { exportedGroupId, exportedThrownText, spanErrorMessage, type ExportErrorText } from './error-text.js';
 import { safeName, safeRoute } from './names.js';
 import type { ExportSink } from './pipeline.js';
 import {
-  aiDetails, errorLabels, errorRecord, metricRecord, mintSpanId, mintTraceId, spanErrorCode, spanRecord,
+  aiDetails, errorLabels, errorRecord, hexTraceId, metricRecord, mintSpanId, mintTraceId, spanErrorCode, spanRecord,
   type SpanFields,
 } from './records.js';
 
@@ -127,6 +128,24 @@ function operationPort(port: ObservabilityPort, sink: ExportSink): Wrapped['trac
   }) });
 }
 
+function finishedName(name: string): string | undefined {
+  return safeName(name) ?? safeRoute(name) ?? exportSafeRequestName(name);
+}
+
+function finishedSpan(operation: FinishedOperation): SpanFields {
+  const kind = safeName(operation.kind) ?? 'operation';
+  const parent = traceIdsFromTraceparent({ traceparent: operation.traceparent });
+  const traceId = parent?.traceId ?? operation.traceId;
+  const name = finishedName(operation.name) ?? kind;
+  return {
+    traceId: traceId === undefined ? mintTraceId() : hexTraceId(traceId),
+    spanId: mintSpanId(), parentSpanId: parent?.spanId ?? null, operation: kind,
+    name, durationMs: operation.durationMs,
+    outcome: safeName(operation.outcome) ?? (operation.failed ? 'failed' : 'ok'), failed: operation.failed,
+    errorCode: null,
+  };
+}
+
 function finishedPort(port: ObservabilityPort, sink: ExportSink): NonNullable<ObservabilityPort['recordFinished']> | undefined {
   const record = port.recordFinished?.bind(port);
   if (record === undefined) return undefined;
@@ -134,13 +153,7 @@ function finishedPort(port: ObservabilityPort, sink: ExportSink): NonNullable<Ob
     record(operation);
     safely(() => {
       if (sink.allowed() === undefined) return;
-      const kind = safeName(operation.kind) ?? 'operation';
-      sink.offer(spanRecord(sink.base(operation.startedAt), {
-        traceId: mintTraceId(), spanId: mintSpanId(), parentSpanId: null, operation: kind,
-        name: safeName(operation.name) ?? kind, durationMs: operation.durationMs,
-        outcome: safeName(operation.outcome) ?? (operation.failed ? 'failed' : 'ok'), failed: operation.failed,
-        errorCode: null,
-      }));
+      sink.offer(spanRecord(sink.base(operation.startedAt), finishedSpan(operation)));
     });
   };
 }
@@ -149,6 +162,8 @@ function offerError({ port, sink, text }: ExportingPortDependencies, { error, co
   // A self-test's made-up error is never exported.
   if (context.selfTest || sink.allowed() === undefined) return;
   const trace = context.trace ?? port.activeTraceIds?.();
+  const { incidentId } = context;
+  const incident = incidentId && incidentId.length <= 128 ? { id: incidentId, synthetic: context.synthetic === true } : undefined;
   sink.offer(errorRecord(sink.base(), {
     ...errorLabels(error), ...exportedThrownText(text, { error, exactSecrets: context.exactSecrets }),
     type: reportedErrorType({ error }, { label: context.label, exactSecrets: context.exactSecrets }),
@@ -157,13 +172,14 @@ function offerError({ port, sink, text }: ExportingPortDependencies, { error, co
       exactSecrets: context.exactSecrets,
     }),
     origin: context.origin, traceId: trace?.traceId,
-  }));
+  }), incident);
 }
 
 export interface ExportingPortDependencies {
   readonly port: ObservabilityPort;
   readonly sink: ExportSink;
   readonly text: ExportErrorText;
+  readonly onRecordingFailure?: (error: unknown) => void;
 }
 
 export function createExportingPort(required: ExportingPortDependencies): ObservabilityPort {
@@ -189,7 +205,16 @@ export function createExportingPort(required: ExportingPortDependencies): Observ
     },
     reportError: (report) => {
       safely(() => offerError(required, report));
-      return port.reportError(report);
+      const failed = (error: unknown): false => {
+        safely(() => required.onRecordingFailure?.(error));
+        return false;
+      };
+      try {
+        const result = port.reportError(report);
+        return result === undefined || typeof result === 'boolean' ? result : Promise.resolve(result).catch(failed);
+      } catch (error) {
+        return failed(error);
+      }
     },
   };
 }

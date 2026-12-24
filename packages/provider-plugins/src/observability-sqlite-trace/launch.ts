@@ -6,6 +6,7 @@
  * The table and the `launch_id` columns are added when a launch is first recorded, not by the
  * versioned migrations: they are additive, so an older version of this package keeps opening the file.
  */
+import { deleteBatches } from './delete-batches.js';
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import os from 'node:os';
@@ -155,18 +156,21 @@ export const RUNNING_WITHIN_MS = 3 * HEARTBEAT_MS;
 /** Removes finished launches, keeping this process's own and any other that is still running. */
 export async function clearLaunches(db: SqliteTraceDatabase, { before, now }: { before: number | undefined; now: number }): Promise<void> {
   const older = before === undefined ? '' : ' AND coalesce(stopped_at, last_seen_at) < ?';
-  await db.run({
-    sql: `DELETE FROM launches WHERE launch_id <> ? AND (stopped_at IS NOT NULL OR last_seen_at < ?)${older}`,
+  await deleteBatches(db, {
+    table: 'launches', where: `launch_id <> ? AND (stopped_at IS NOT NULL OR last_seen_at < ?)${older}`,
     params: [currentLaunchId(), now - RUNNING_WITHIN_MS, ...(before === undefined ? [] : [before])],
   });
 }
 
 /** Drops launches last seen before `before`, keeping this process's own. */
-export async function pruneLaunches(db: SqliteTraceDatabase, { before }: { before: number }): Promise<void> {
-  await db.run({
-    sql: 'DELETE FROM launches WHERE launch_id <> ? AND coalesce(stopped_at, last_seen_at) < ?',
+export async function pruneLaunches(db: SqliteTraceDatabase, { before, keepGoing }: { before: number; keepGoing: () => boolean }): Promise<number> {
+  if (!keepGoing()) return 0;
+  const rows = await db.query({ sql: "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'launches'" });
+  if (rows.length === 0) return 0;
+  return deleteBatches(db, {
+    table: 'launches', where: 'launch_id <> ? AND coalesce(stopped_at, last_seen_at) < ?',
     params: [currentLaunchId(), before],
-  });
+  }, keepGoing);
 }
 
 type Write = (create: () => Statement, incident?: boolean) => unknown;
@@ -176,6 +180,7 @@ export function createLaunchRecorder({ tags }: { tags: SqliteTraceTags }, option
   const id = row.launch_id;
   let timer: NodeJS.Timeout | undefined;
   let attached = false;
+  let stopped = false;
   const set = (column: 'last_seen_at' | 'computer_model', value: number | string): Statement => (
     { sql: `UPDATE launches SET ${column} = ? WHERE launch_id = ?`, params: [value, id] });
   return {
@@ -207,10 +212,12 @@ export function createLaunchRecorder({ tags }: { tags: SqliteTraceTags }, option
       timer.unref();
       void (options.readComputerModel ?? (() => readComputerModel(options)))().then(model => {
         const name = label(model);
-        if (name !== null) write(() => set('computer_model', name));
+        if (!stopped && name !== null) write(() => set('computer_model', name));
       }).catch(() => {});
     },
     stop(write: Write): void {
+      if (stopped) return;
+      stopped = true;
       clearInterval(timer);
       // Admitted from the incident reserve, so a full queue does not turn a clean stop into a lost one.
       // The AI and observability stores can close independently while sharing this launch.

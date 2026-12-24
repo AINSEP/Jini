@@ -18,7 +18,6 @@ export interface ObservabilityToolGap {
   readonly id: string;
   readonly at: string;
   readonly runId: string;
-  readonly chatId: string;
   readonly provider: string;
   readonly toolUsed: string;
   readonly summary: string;
@@ -30,6 +29,7 @@ export interface ObservabilityToolGap {
 export interface ObservabilityPageData extends Partial<ObservabilityReader> {
   readonly clearTrace?: () => Promise<TraceClearResult>;
   readonly readServerLogs?: (filters?: ServerLogFilters) => Promise<ServerLogsResult>;
+  /** Project audit entries to the fields the observability page uses. */
   readonly readToolGaps?: () => Promise<readonly ObservabilityToolGap[]>;
   readonly readExportStatus?: () => Promise<readonly ObservabilityExportStatus[]>;
   readonly readLosses?: () => Promise<ObservabilityLosses>;

@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
+import { redactSecrets } from "@jini-ai/core/redaction";
 import { redactOperationAttributes } from "./otel.js";
 import { redactedError, type ErrorRedactionOptions } from "./redacted-error.js";
 
@@ -12,7 +13,7 @@ import { redactedError, type ErrorRedactionOptions } from "./redacted-error.js";
  * Once: an error object is reported at most once per port in an occurrence (a publish failure reported by its
  * operation and then surfacing as the request's 500 is one incident, not two), and a request whose
  * work already reported something is not reported again as a bare 5xx (`runWithErrorReportScope`).
- * Redacted: message and stack go through Jini's `redactSecrets` before the port sees them; the port's
+ * Redacted: name, message, stack and linked error evidence go through Jini's `redactSecrets` before the port sees them; the port's
  * adapters redact again, which is idempotent. Attributes are fixed labels and ids only — callers
  * never pass request bodies, headers, cookies, query strings or user text.
  */
@@ -56,6 +57,16 @@ function reportKey({ error }: { error: unknown }): object | undefined {
   return (typeof error === 'object' && error !== null) || typeof error === 'function' ? error : undefined;
 }
 
+function reportContext(operation: string, { attributes, exactSecrets, level }: ErrorReportOptions) {
+  const safeAttributes = attributes === undefined ? undefined : redactOperationAttributes({ attributes }, { exactSecrets: exactSecrets ?? [] });
+  return {
+    operation: redactSecrets({ input: operation }, { exactSecrets: exactSecrets ?? [] }),
+    ...(exactSecrets === undefined ? {} : { exactSecrets }),
+    ...(safeAttributes === undefined ? {} : { attributes: safeAttributes }),
+    ...(level === undefined ? {} : { level }),
+  };
+}
+
 function deliverErrorReport(
   { observability, error, operation, accepted, release }: {
     observability: ObservabilityPort;
@@ -67,16 +78,9 @@ function deliverErrorReport(
   optional: ErrorReportOptions = {},
 ): boolean {
   try {
-    const attributes = optional.attributes === undefined ? undefined : redactOperationAttributes(
-      { attributes: optional.attributes }, { exactSecrets: optional.exactSecrets ?? [] },
-    );
     const result = observability.reportError({
       error: redactedError({ error }, { exactSecrets: optional.exactSecrets }),
-      context: {
-        operation,
-        ...(attributes === undefined ? {} : { attributes }),
-        ...(optional.level ? { level: optional.level } : {}),
-      },
+      context: reportContext(operation, optional),
     });
     if (result === undefined || typeof result === 'boolean') return accepted(result);
     void Promise.resolve(result).then(accepted, release);

@@ -118,6 +118,8 @@ function totalsRow(identity: AiIdentity, runs: readonly AiRunRow[]): AiTotalsRow
     failedRuns: runs.filter(run => run.outcome === 'failed').length,
     usage: totalUsage(runs),
     retries: sumOf(runs.map(run => run.retries)),
+    firstReplySamples: firstReplies.filter(value => value !== null).length,
+    waitedSamples: waits.filter(value => value !== null).length,
     firstReplyP50Ms: percentile(firstReplies, 50), firstReplyP95Ms: percentile(firstReplies, 95),
     waitedP50Ms: percentile(waits, 50), waitedP95Ms: percentile(waits, 95),
   };

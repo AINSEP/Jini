@@ -192,7 +192,7 @@ export interface ObservabilityStoreOptions extends LocalTraceOpenOptions {
   /** Absent is `'redacted'`: the server part asks for it, and the local trace store applies it on its
    * own. `capture` has no say here, so `'type'` keeps no message text even in a `'full'` capture. */
   readonly errorText?: StoredErrorText | undefined;
-  /** Called once for each crash the store brings in from its waiting files, after it is saved. Never
+  /** Called once when a new crash from a waiting file or another process has been saved. Never
    * from a crash handler. */
   readonly onCrashImported?: ((crash: ImportedCrash) => void) | undefined;
 }

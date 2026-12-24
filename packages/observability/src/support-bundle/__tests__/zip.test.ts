@@ -67,3 +67,20 @@ describe("buildDiagnosticsZip", () => {
     expect(result.manifest.warnings.length).toBe(1);
   });
 });
+
+it("returns the same redacted summaries as the archive", async () => {
+  const ports = createNodeDiagnosticsPorts({});
+  const result = await buildDiagnosticsZip({
+    ...ports,
+    system: { ...ports.system, machineInfo: () => ({ ...ports.system.machineInfo({}), hostname: "token=machine-value" }) },
+    context: { app: { name: "host" }, source: "test", extra: { password: "private-value" } },
+    sources: [],
+  });
+  const zip = await JSZip.loadAsync(result.zip);
+  for (const [name, value] of [["manifest", result.manifest], ["machine-info", result.machineInfo]] as const) {
+    const archived = await zip.file(`summary/${name}.json`)!.async("string");
+    expect(JSON.parse(JSON.stringify(value))).toEqual(JSON.parse(archived));
+  }
+  expect(JSON.stringify(result.manifest)).not.toContain("private-value");
+  expect(JSON.stringify(result.machineInfo)).not.toContain("machine-value");
+});

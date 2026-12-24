@@ -91,7 +91,7 @@ export function createRecordingAiTraceSink(_required: Record<string, never> = {}
 export function createFanOutAiTraceSink({ sinks }: { sinks: readonly AiTraceSink[] }, { onSinkError }: { onSinkError?: (error: unknown) => void } = {}): AiTraceSink {
   return {
     capture: sinks.some((sink) => sink.capture === 'full') ? 'full' : 'metadata',
-    ...(sinks.some((sink) => sink.keepsErrorText === true) ? { keepsErrorText: true } : {}),
+    get keepsErrorText() { return sinks.some(sink => sink.keepsErrorText === true); },
     record: (event) => {
       for (const sink of sinks) {
         try { sink.record(eventForCapture({ event, mode: sink.capture ?? 'metadata', keepsErrorText: sink.keepsErrorText === true })); } catch (error) { reportError({ error, onError: onSinkError }); }

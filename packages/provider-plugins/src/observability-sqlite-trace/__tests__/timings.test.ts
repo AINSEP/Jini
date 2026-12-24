@@ -40,6 +40,15 @@ it('reports nearest-rank percentiles that match a hand-worked list', async () =>
     expect(await readTraceTimings({ path, maxSamples: 5 }, { since: 0 }))
       .toEqual({ rows: [expect.objectContaining({ count: 5, p50Ms: 180, lastSeenAt: 1_020 })], truncated: true });
 
+    port.recordFinished!({ kind: 'http.request', name: 'GET /one', startedAt: 1_100, durationMs: 5_000,
+      outcome: '200', failed: false, attributes: { 'http.method': 'GET', 'http.route': '/one' } });
+    await store.flush({});
+    const filtered = await readTraceTimings({ path, now }, { minCount: 20, limit: 1 });
+    expect(filtered.rows).toEqual([expect.objectContaining({ name: 'GET /a/:id', count: 20 })]);
+    expect(filtered.truncated).toBe(false);
+    expect(await readTraceTimings({ path, now, maxSamples: 5 }, { minCount: 20 }))
+      .toEqual({ rows: [], truncated: true });
+
     const [slowest] = await readSlowestTraces({ path, now }, { limit: 1 });
     expect(await readTraceSpans({ path }, { traceId: slowest!.traceId! }))
       .toEqual({ spans: [slowest!.span], truncated: false });
@@ -79,6 +88,17 @@ it('says why a name fails, when it last did and whether a later run succeeded', 
     expect(failureOf('fine')).toBeUndefined();
   } finally {
     await store.close({});
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it('identifies missing files by base name', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'trace-missing-'));
+  try {
+    await expect(readTraceTimings({ path: join(directory, 'trace.sqlite') })).rejects.toMatchObject({
+      code: 'sqlite_trace_file_not_found', message: 'Trace file not found: trace.sqlite',
+    });
+  } finally {
     await rm(directory, { recursive: true, force: true });
   }
 });

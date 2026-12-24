@@ -68,11 +68,11 @@ function outbound({ input, outcome }: TimedOf<'outbound'>): Work {
 }
 
 function agentRun({ input, options, outcome }: TimedOf<'agent'>): Work {
-  const { agentName, conversationId, traceparent } = options;
+  const { agentName, traceparent } = options;
   const { status, usage, error } = outcome;
   return { kind: 'agent.run', name: agentName === undefined ? 'invoke_agent' : `invoke_agent ${agentName}`, outcome: status,
     failed: FAILED_AGENT_STATUSES.has(status), ...traceparentOf(traceparent),
-    attributes: defined({ 'agent.run.id': input.runId, 'gen_ai.agent.name': agentName, 'gen_ai.conversation.id': conversationId,
+    attributes: defined({ 'agent.run.id': input.runId, 'gen_ai.agent.name': agentName,
       'agent.run.status': status, 'gen_ai.usage.input_tokens': usage?.inputTokens, 'gen_ai.usage.output_tokens': usage?.outputTokens,
       'error.type': error }) };
 }

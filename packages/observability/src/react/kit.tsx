@@ -2,11 +2,11 @@
  * host's `--jini-*` theme. */
 import { Fragment, createContext, useContext, useState, type ReactNode } from 'react';
 import type {
-  ObservabilityCardProps, ObservabilityChartProps, ObservabilityTableProps, ObservabilityUiSlots,
+  ObservabilityCardProps, ObservabilityChartProps, ObservabilityFigure, ObservabilityTableProps, ObservabilityUiSlots,
 } from '@jini-ai/core/contracts/observability-module';
 import type { TableCell } from '@jini-ai/core/contracts/table';
 import { LineChart, FigureTable } from './chart.js';
-import { columnScales, formatCell, type ColumnScale } from './model.js';
+import { columnScale, columnScales, formatCell, type ColumnScale } from './model.js';
 import { useFit } from './use-fit.js';
 
 const UNKNOWN = '\u2014';
@@ -195,15 +195,23 @@ function DefaultTable(props: ObservabilityTableProps & { useFitHook?: typeof use
   );
 }
 
+/** A card's number in the unit and grouping a table cell of the same column would use. */
+function figureText({ value = null, unit }: ObservabilityFigure, locale: string | undefined): string {
+  const scale = columnScale({ unit, values: [value] });
+  const text = formatCell({ value, scale, locale });
+  if (text === null) return UNKNOWN;
+  return typeof value === 'number' && scale.suffix !== '' ? `${text} ${scale.suffix}` : text;
+}
+
 function DefaultCard({ title, figure: shown, note, tone = 'neutral', children }: ObservabilityCardProps<ReactNode>) {
   const locale = useContext(LocaleContext);
   const translate = useContext(TranslateContext);
-  const value = shown?.value;
+  const value = shown?.value ?? null;
   return (
     <section className={`jini-obs-card jini-obs-card--${tone}`}>
       <h3>{title}</h3>
       {shown === undefined ? null : <p className={classes('jini-obs-figure', value === 0 && 'jini-obs-figure--zero')}>
-        <Flag value={value} tone={tone} translate={translate} />{typeof value === 'number' ? new Intl.NumberFormat(locale).format(value) : value ?? UNKNOWN}
+        <Flag value={value} tone={tone} translate={translate} />{figureText(shown, locale)}
       </p>}
       {note === undefined ? null : <p className="jini-obs-note">{note}</p>}
       {children}

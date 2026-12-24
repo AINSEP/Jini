@@ -1,3 +1,4 @@
+import { createExportingAiTraceSink } from '../export/ai-sink.js';
 import { describe, expect, it, vi } from 'vitest';
 import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { createAiTraceRecorder, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
@@ -333,4 +334,106 @@ describe('export', () => {
     }]);
     expect(JSON.stringify(status)).not.toContain('telemetry.example.test');
   });
+});
+
+it('exports an imported crash with its saved stack intact', async () => {
+  const sent: ExportedRecord[] = [];
+  const subject = setup(async batch => { sent.push(...batch); }, on(), { errorText: 'redacted' });
+  const stack = 'TypeError\n    at save (save.js:3:7)\nCaused by: RangeError\n    at load (load.js:4:8)';
+  subject.crash()?.({ at: 1, role: 'main', appVersion: null, errorType: 'TypeError', errorCode: null,
+    traceId: null, message: 'Write failed', stack });
+  await subject.server.close();
+  expect(sent).toEqual([expect.objectContaining({ type: 'TypeError', message: 'Write failed', stack })]);
+});
+
+it.each(['opener', 'policy', 'open'] as const)('retires an exporter when startup fails at %s', async failure => {
+  const shutdown = vi.fn(async () => {});
+  const close = vi.fn(async () => {});
+  const start = () => createObservabilityServer({
+    appName: 'app', dataDir: '',
+    openStore: () => {
+      if (failure === 'opener') throw new Error('Opening failed');
+      return {
+        observability: createNoopObservabilityPort({}), aiTraceSink: { record() {} }, close,
+        errorText: failure === 'policy' ? 'type' : 'redacted',
+        ...(failure === 'open' ? { open: () => { throw new Error('Opening failed'); } } : {}),
+      };
+    },
+  }, {
+    sampling: false, freezes: false, store: { errorText: 'redacted' }, exportSettings: on(),
+    exporter: () => ({ providerId: 'test', export: async () => {}, shutdown }),
+  });
+  expect(start).toThrow();
+  await vi.waitFor(() => expect(shutdown).toHaveBeenCalledTimes(1));
+  expect(close).toHaveBeenCalledTimes(failure === 'opener' ? 0 : 1);
+});
+
+it('exports standalone incident summaries and prefers queued evidence under the same receipt', async () => {
+  const sent: ExportedRecord[] = [];
+  const { server } = setup(async batch => { sent.push(...batch); });
+  const report = (incidentId: string, message: string, synthetic = false) =>
+    server.recorder.observability.reportError({ error: new Error(message), context: { operation: 'work', incidentId, synthetic } });
+  void report('ERR-1234-1234-1234-1234', 'Standalone summary', true);
+  void report('ERR-5678-5678-5678-5678', 'Pending summary', true);
+  void report('ERR-5678-5678-5678-5678', 'Specific evidence');
+  await server.close();
+  expect(sent).toEqual([
+    expect.objectContaining({ message: 'Standalone summary' }),
+    expect.objectContaining({ message: 'Specific evidence' }),
+  ]);
+});
+
+it('exports finished work with its trace correlation and safe route names', async () => {
+  const sent: ExportedRecord[] = [];
+  const { server } = setup(async batch => { sent.push(...batch); });
+  const traceId = 'a'.repeat(32);
+  const parentSpanId = 'b'.repeat(16);
+  const operation = { kind: 'http.request', startedAt: 100, durationMs: 10, outcome: 'ok', failed: false };
+  server.recorder.observability.recordFinished?.({ ...operation, name: 'GET /records/:id', traceparent: `00-${traceId}-${parentSpanId}-01` });
+  server.recorder.observability.recordFinished?.({ ...operation, name: '/records/:id', traceId });
+  await server.close();
+  expect(sent).toEqual([
+    expect.objectContaining({ traceId, parentSpanId, name: 'GET /records/:id' }),
+    expect.objectContaining({ traceId, parentSpanId: null, name: '/records/:id' }),
+  ]);
+});
+
+it('advertises AI error text only while the store keeps it', async () => {
+  let errorText: 'type' | 'redacted' = 'type';
+  const server = createObservabilityServer({
+    appName: 'app', dataDir: '', openStore: () => ({
+      observability: createNoopObservabilityPort({}), aiTraceSink: { record() {} },
+      close: async () => {}, get errorText() { return errorText; },
+    }),
+  }, { sampling: false, freezes: false, exportSettings: on(),
+    exporter: () => ({ providerId: 'test', export: async () => {}, shutdown: async () => {} }) });
+  const { aiTraceSink } = server.recorder;
+  expect(aiTraceSink.keepsErrorText).toBe(false);
+  errorText = 'redacted';
+  expect(aiTraceSink.keepsErrorText).toBe(true);
+  errorText = 'type';
+  expect(aiTraceSink.keepsErrorText).toBe(false);
+  await server.close();
+});
+
+it('keeps only the AI run fields used to build export records', async () => {
+  const sent: ExportedRecord[] = [];
+  const sink = createExportingAiTraceSink({
+    sink: {
+      allowed: () => ({ model: true, toolNames: true, tokens: true }), base: (at = 0) => ({ at, appVersion: null, role: 'main' }),
+      offer: record => { if (record !== undefined) sent.push(record); },
+    },
+    text: { saved: () => true, exactSecrets: [] },
+  });
+  const started = {
+    kind: 'run_started' as const, traceId: 'run-1', runId: 'run-1', at: 100, agentId: 'agent',
+    provider: 'provider', model: 'model', sessionId: 'conversation-1', input: null, tags: [],
+  };
+  sink.record(started);
+  started.provider = 'different';
+  sink.record({ kind: 'model_turn', traceId: 'run-1', turnId: 'turn-1', index: 0,
+    startedAt: 110, endedAt: 120, model: null, input: null, output: null, reasoning: null, usage: null,
+    costUsd: null, costSource: null, ttftMs: null, stopReason: null, error: null });
+  expect(sent).toEqual([expect.objectContaining({ ai: expect.objectContaining({ provider: 'provider' }) })]);
+  expect(JSON.stringify(sent)).not.toContain(started.sessionId);
 });

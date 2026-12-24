@@ -200,6 +200,8 @@ It fills the masked details into the person's own mail or browser; the app sends
 
 ### Browser part
 
+Browser events and exports omit conversation identifiers. The local trace store uses app-scoped aliases for session lookup.
+
 Load it in the page only, never on a server. `page` is a route pattern the app chooses, never the raw
 address.
 

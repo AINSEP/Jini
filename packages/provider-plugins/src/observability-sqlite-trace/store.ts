@@ -22,7 +22,6 @@ import { importCrashes, removeCrashRows, type CrashImported } from './crash-impo
 import { createFatalCrashReporter } from './fatal.js';
 import { reportedErrorFacts, supersededFactStatements } from './error-facts.js';
 import { createSignalSink } from './signal-sink.js';
-import { removeSignalRows } from './signal-tables.js';
 import { noticeUnexpectedEnds } from './unexpected-end.js';
 import { createLaunchRecorder, currentLaunchId, label, pruneLaunches, type LaunchOptions, type LaunchRecorder } from './launch.js';
 import { assertTraceFile, migrate } from './schema.js';
@@ -52,7 +51,7 @@ export interface SqliteTraceStore {
   recordTurnPayload(required: AiTracePayloadSizes): void;
   droppedWrites(required: Record<string, never>): number;
   /** Counts one record lost before it could be offered to the store. */
-  countLost(required: Record<string, never>): void;
+  countLost(required: { error?: unknown }): void;
   /** The losses written in the file, so those of earlier runs are included. */
   storedLosses(required: Record<string, never>): Promise<number>;
   flush(required: Record<string, never>): Promise<void>;
@@ -116,12 +115,10 @@ function clearEverything(db: SqliteTraceDatabase, { request, path, report }: {
 }
 
 /** What retention removes by age besides the recorded rows. */
-function agePrune(launch: LaunchRecorder | undefined) {
-  return async (db: SqliteTraceDatabase, required: { before: number }): Promise<void> => {
-    if (launch !== undefined) await pruneLaunches(db, required);
-    await removeCrashRows(db, required.before);
-    await removeSignalRows(db, required.before);
-  };
+async function agePrune(db: SqliteTraceDatabase, required: { before: number; keepGoing: () => boolean }): Promise<number> {
+  // Signal tables already participate in the main age and space pass.
+  const crashes = await removeCrashRows(db, required.before, required.keepGoing);
+  return crashes + await pruneLaunches(db, required);
 }
 
 /** The launch a crash is filed under when its report names none. */
@@ -300,6 +297,18 @@ type LocalTraceStore = SqliteTraceStore & {
   opened(): boolean;
 };
 
+function lostRecord(queue: ReturnType<typeof createWriteQueue>, report: FailureReporter): SqliteTraceStore['countLost'] {
+  return ({ error }) => {
+    queue.countLost();
+    if (error === undefined) return;
+    const failure = orFallbackSync({
+      work: () => new SqliteTraceFailure('record', error, true),
+      fallback: undefined, step: 'sqlite-trace.record',
+    });
+    report({ error: failure ?? new SqliteTraceFailure('record', undefined, true) });
+  };
+}
+
 /** Opens on first use, writes in order through one queue, and closes once. A failed write is reported
  * through `onFailure` and never rejects into a run.
  */
@@ -326,7 +335,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
   const launch = optional.launch === undefined ? undefined : createLaunchRecorder({ tags: settings.tags }, optional.launch);
   const maintenance = required.retention === undefined ? undefined : createRetentionMaintenance({
     tags: settings.tags, retention: required.retention,
-    alsoPrune: agePrune(launch),
+    alsoPrune: agePrune,
     serialize: work => schedule(required.open, work), report,
   });
   const queue = createWriteQueue({
@@ -361,7 +370,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     ...settings, path: required.path, appRoot: required.appRoot, launch: crashLaunch(optional.launch),
   });
   const signals = createSignalSink({
-    queue, settings: signalSettings, normalize: ids.signal, report,
+    queue, settings: signalSettings, normalize: ids.signal, report, imported: optional.onCrashImported,
     crash: { ...settings, appRoot: required.appRoot, launch: crashLaunch(optional.launch) },
   });
   return {
@@ -376,9 +385,9 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     recordError: input => writeError(input) ?? false,
     recordResourceSample: admit(ids.sample, input => queue.write(() => resourceSampleStatement({ input, settings }))),
     flush: queue.flush,
-    clear: request => queue.use(db => clearEverything(db, { request, path: required.path, report })),
+    clear: request => queue.use(db => clearEverything(db, { request, path: required.path, report }), request.before === undefined),
     droppedWrites: queue.droppedWrites,
-    countLost: queue.countLost,
+    countLost: lostRecord(queue, report),
     storedLosses: () => queue.use(readStoredLosses),
     open: () => queue.use(async () => {}),
     opened: queue.opened,

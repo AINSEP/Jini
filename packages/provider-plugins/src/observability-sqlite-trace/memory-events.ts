@@ -80,7 +80,7 @@ export function describeGuardIncident({ code, holders, samples }: {
   const eventLogBytes = guardEventLogBytes(holders, last);
   if (eventLogBytes !== undefined) parts.push(`event log ${megabytes({ bytes: eventLogBytes })}`);
   if (hasOpenChatId(holders.openChatId)) {
-    parts.push(`open chat ${holders.openChatId}`);
+    parts.push('open chat present');
   }
   if (holders.largestMessageBytes !== undefined && holders.largestMessageBytes !== null) {
     parts.push(`largest message ${megabytes({ bytes: holders.largestMessageBytes })}`);

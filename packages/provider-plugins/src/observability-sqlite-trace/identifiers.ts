@@ -16,6 +16,20 @@ class InvalidTraceIdentifierError extends TypeError {
   }
 }
 
+const CONVERSATION_FIELDS: ReadonlySet<string> = new Set([
+  'sessionId', 'openChatId', 'gen_ai.conversation.id', 'guard.open_chat_id',
+]);
+
+/** The app and field scope stay stable across releases and changes to the redaction configuration. */
+function conversationAlias(app: string) {
+  const key = createHash('sha256').update(JSON.stringify(['jini.sqlite-trace.conversation.v1', app])).digest();
+  return (value: string) => `~${createHmac('sha256', key).update(value).digest('base64url')}`;
+}
+
+export function sessionLookupIds(app: string, value: string): readonly [string, string] {
+  return [isTracePseudonym(value) ? value : conversationAlias(app)(value), value];
+}
+
 type ProtectId = (field: string, value: string) => string;
 
 /** `extra` are one report's own secrets. They are kept out of the key, so the same id gets the same
@@ -26,6 +40,7 @@ function protectId({ tags, secrets }: { tags: SqliteTraceTags; secrets: readonly
     'jini.sqlite-trace.identifiers.v1', tags.app, tags.scenario, tags.commit, [...new Set(secrets)].sort(),
   ])).digest();
   const hidden = [...secrets, ...extra];
+  const alias = conversationAlias(tags.app);
   return (field, value) => {
     if (typeof value !== 'string' || value.length === 0 || value.length > MAX_ID_LENGTH
       || NON_OPAQUE.test(value)) {
@@ -33,6 +48,7 @@ function protectId({ tags, secrets }: { tags: SqliteTraceTags; secrets: readonly
     }
     // Reserve the pseudonym namespace so an input cannot collide with a stored alias.
     if (isTracePseudonym(value)) throw new InvalidTraceIdentifierError(field);
+    if (CONVERSATION_FIELDS.has(field)) return alias(value);
     // Exact secrets must also match inside composite identifiers such as turn IDs.
     if (hidden.some(secret => secret.length > 0 && value.includes(secret)) || mask({ text: value, secrets: hidden }) !== value) {
       return `~${createHmac('sha256', key).update(value).digest('base64url')}`;
@@ -78,7 +94,8 @@ function attributes(input: OperationAttributes | undefined, protect: ProtectId):
   if (input === undefined) return undefined;
   // Preserve general span attributes. Only well-known identity fields participate in joins.
   return Object.fromEntries(Object.entries(input).map(([name, value]) => [
-    name, isIdentityAttribute(name) && typeof value === 'string' ? protect(name, value) : value,
+    name, isIdentityAttribute(name) && (typeof value === 'string' || CONVERSATION_FIELDS.has(name))
+      ? protect(name, String(value)) : value,
   ]));
 }
 

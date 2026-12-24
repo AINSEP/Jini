@@ -9,6 +9,7 @@
  * locks and the file can be corrupted.
  */
 import { existsSync } from 'node:fs';
+import { basename } from 'node:path';
 import {
   requestDatabaseWork,
   type FailureFacts, type OperationAttributes, type SlowTrace, type TimedTraceSpan, type TraceLaunch, type TraceLaunches,
@@ -167,14 +168,14 @@ export async function withTraceFile<T>(
   { path, open = openWithNodeSqlite, beforeRead }: TraceTimingSource, work: (query: Query, shape: FileShape) => T,
 ): Promise<T> {
   await beforeRead?.();
-  if (!existsSync(path)) throw new TraceTimingError('sqlite_trace_file_not_found', `Trace file not found: ${path}`);
+  if (!existsSync(path)) throw new TraceTimingError('sqlite_trace_file_not_found', `Trace file not found: ${basename(path)}`);
   const sqlite = open({ path });
   try {
     sqlite.exec('PRAGMA busy_timeout = 5000; PRAGMA temp_store = FILE; BEGIN');
     checkTraceSchema(sqlite);
     const query: Query = (sql, params = []) => sqlite.prepare(sql).all(...params) as SqliteTraceRow[];
     const columns = query(`SELECT name FROM pragma_table_info('tool_calls')`).map(row => row.name);
-    if (!columns.length) throw new TraceTimingError('sqlite_trace_not_a_trace_file', `File holds no trace tables: ${path}`);
+    if (!columns.length) throw new TraceTimingError('sqlite_trace_not_a_trace_file', `File holds no trace tables: ${basename(path)}`);
     const hasLaunches = query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'launches'").length > 0;
     return work(query, { hasAbandoned: columns.includes('abandoned'), hasLaunches });
   } finally {
@@ -192,6 +193,20 @@ function timingRow(row: SqliteTraceRow): TraceTimingRow {
   };
 }
 
+const invalidQuery = (message: string) => new TraceTimingError('sqlite_trace_invalid_timing_query', message);
+
+function minimumCount(query: TraceTimingsQuery): number {
+  const minCount = query.minCount ?? 1;
+  if (Number.isSafeInteger(minCount) && minCount >= 1) return minCount;
+  throw invalidQuery('Trace timing minimum count must be a positive integer.');
+}
+
+function sortColumn(query: TraceTimingsQuery): string {
+  const column = SORT_COLUMNS.get(query.sort ?? 'p95');
+  if (column !== undefined) return column;
+  throw invalidQuery(`Trace timing sort must be one of ${[...SORT_COLUMNS.keys()].join(', ')}.`);
+}
+
 /**
  * Count, failures and nearest-rank percentiles per kind and name, largest first by `sort`
  * (default `p95`). Rows still running are left out. `truncated` is set when `limit` cut groups off
@@ -201,10 +216,8 @@ function timingRow(row: SqliteTraceRow): TraceTimingRow {
 export async function readTraceTimings(source: TraceTimingSource, query: TraceTimingsQuery = {}): Promise<TraceTimingsReport> {
   const { now, maxSamples = MAX_SAMPLES } = source;
   const limit = boundedLimit({ limit: query.limit, fallback: DEFAULT_GROUPS, max: MAX_GROUPS });
-  const sort = SORT_COLUMNS.get(query.sort ?? 'p95');
-  if (sort === undefined) {
-    throw new TraceTimingError('sqlite_trace_invalid_timing_query', `Trace timing sort must be one of ${[...SORT_COLUMNS.keys()].join(', ')}.`);
-  }
+  const minCount = minimumCount(query);
+  const sort = sortColumn(query);
   const where = conditions(query);
   const window = windowOf(query, now);
   const { found, failures } = await withTraceFile(source, (run, shape) => {
@@ -216,12 +229,15 @@ export async function readTraceTimings(source: TraceTimingSource, query: TraceTi
         row_number() OVER (PARTITION BY kind, name ORDER BY duration) AS position,
         count(*) OVER (PARTITION BY kind, name) AS total
       FROM (SELECT * FROM recent ORDER BY started_at DESC LIMIT ?)
+    ), groups AS (
+      SELECT kind, name, count(*) AS total_count, sum(failed) AS failed_count,
+        ${percentile(50)} AS p50, ${percentile(90)} AS p90, ${percentile(95)} AS p95, ${percentile(99)} AS p99,
+        max(duration) AS max_ms, sum(duration) AS total_ms, max(started_at) AS last_seen
+      FROM ranked GROUP BY kind, name HAVING count(*) >= ? ORDER BY ${sort} DESC, kind, name LIMIT ?
     )
-    SELECT (SELECT count(*) FROM recent) AS sampled, kind, name, count(*) AS total_count, sum(failed) AS failed_count,
-      ${percentile(50)} AS p50, ${percentile(90)} AS p90, ${percentile(95)} AS p95, ${percentile(99)} AS p99,
-      max(duration) AS max_ms, sum(duration) AS total_ms, max(started_at) AS last_seen
-    FROM ranked GROUP BY kind, name ORDER BY ${sort} DESC, kind, name LIMIT ?`,
-    [...window, ...launches.params, ...where.params, maxSamples + 1, maxSamples, limit + 1]);
+    SELECT sampled, groups.* FROM (SELECT count(*) AS sampled FROM recent)
+    LEFT JOIN groups ON 1 ORDER BY ${sort} DESC, kind, name`,
+    [...window, ...launches.params, ...where.params, maxSamples + 1, maxSamples, minCount, limit + 1]);
     const failures = found.some(row => Number(row.failed_count) > 0) ? readFailureFacts({
       query: run, hasLaunches: shape.hasLaunches, params: [...window, ...launches.params, ...where.params],
       seen: `${samples(shape, launches)}, seen(kind, name, at, failed, outcome, reason, trace_id, launch_id) AS (
@@ -230,7 +246,8 @@ export async function readTraceTimings(source: TraceTimingSource, query: TraceTi
     return { found, failures };
   });
   return {
-    rows: found.slice(0, limit).map(row => withFailure(timingRow(row), failures)),
+    // A window with no group still answers one row, which carries only the sample count.
+    rows: found.filter(row => row.kind !== null).slice(0, limit).map(row => withFailure(timingRow(row), failures)),
     truncated: found.length > limit || Number(found[0]?.sampled) > maxSamples,
   };
 }

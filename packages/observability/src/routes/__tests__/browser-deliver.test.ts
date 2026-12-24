@@ -1,3 +1,4 @@
+import { batchCheck } from '../browser-events.js';
 /** @file What a browser batch records: the work, the names and attributes, and which errors get a receipt. */
 import { describe, expect, it, vi } from 'vitest';
 import type { FinishedOperation, ObservabilityPort } from '@jini-ai/core/contracts/observability';
@@ -66,4 +67,13 @@ describe('deliverBatch', () => {
     expect(record).toHaveBeenCalledWith({ kind: 'page_paint', at: 5_000, page: '/a' });
     expect(await deliver(fakePort({ admitted: false }).port, [error])).toEqual([]);
   });
+});
+
+it('ignores the conversation field from older browser events', () => {
+  const [event] = batchCheck(() => 0)([{
+    type: 'agent', input: { runId: 'run-1' }, options: { conversationId: 'conversation-1', agentName: 'writer' },
+    outcome: { status: 'succeeded' },
+  }], 'events');
+  expect(event).toMatchObject({ options: { agentName: 'writer' } });
+  expect(JSON.stringify(event)).not.toContain('conversation-1');
 });

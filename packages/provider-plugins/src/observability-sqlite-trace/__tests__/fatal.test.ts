@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FatalCrashReport } from '@jini-ai/core/contracts/observability-module';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SqliteTraceDatabase } from '../contract.js';
 import { readWaitingCrashes } from '../crash-files.js';
 import { importCrashes, storeCrashes } from '../crash-import.js';
@@ -270,4 +270,16 @@ describe('saving a crash', () => {
   it('is absent for a trace held only in memory', () => {
     expect(openStore({ path: ':memory:' }).fatal).toBeUndefined();
   });
+});
+
+it('announces a queued crash once and counts a rejected signal once', async () => {
+  const onCrashImported = vi.fn();
+  const store = openStore({}, { onCrashImported });
+  store.signals!.record(crash('queued'));
+  store.signals!.record(crash('queued'));
+  store.signals!.record({ get kind() { throw new Error('unavailable'); } } as never);
+  await store.flush({});
+  expect(onCrashImported).toHaveBeenCalledTimes(1);
+  expect(store.droppedWrites({})).toBe(1);
+  await store.close({});
 });

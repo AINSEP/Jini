@@ -3,6 +3,7 @@
  * first row, not by the versioned migrations: a file that gets no such signal keeps its shape, and an
  * older version of this package keeps opening one that did.
  */
+import { deleteBatches } from './delete-batches.js';
 import type { SqliteTraceDatabase } from './contract.js';
 import type { Statement } from './statements.js';
 
@@ -99,9 +100,9 @@ export async function removeSignalRows(db: SqliteTraceDatabase, before: number |
   let removed = 0;
   for (const [name, { time }] of Object.entries(TABLES)) {
     if (!present.has(name)) continue;
-    removed += await db.run(before === undefined
-      ? { sql: `DELETE FROM ${name}` }
-      : { sql: `DELETE FROM ${name} WHERE ${time} < ?`, params: [before] });
+    removed += await deleteBatches(db, before === undefined
+      ? { table: name }
+      : { table: name, where: `${time} < ?`, params: [before] });
   }
   return removed;
 }

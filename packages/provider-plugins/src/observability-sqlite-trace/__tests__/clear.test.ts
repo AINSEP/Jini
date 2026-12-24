@@ -25,3 +25,16 @@ it('removes what is older than the bound, then everything, and keeps the current
   await store.close({});
   await expect(store.clear({})).rejects.toThrow('The trace is closed.');
 });
+
+it('does not restore earlier losses on the first write after a full clear', async () => {
+  using database = openTestTraceDatabase();
+  const store = createSqliteTraceStore({ tags, path: ':memory:', open: () => database.db });
+  await store.open();
+  store.countLost({});
+  await store.clear({});
+  store.countLost({});
+  store.recordError({ errorId: 'current', operation: 'dispatch', message: 'new record', occurredAt: 100 });
+  await store.flush({});
+  expect(await store.storedLosses({})).toBe(1);
+  await store.close({});
+});

@@ -19,6 +19,7 @@ import { createOffReader } from './off-reader.js';
 import {
   createProcessWatch, type FreezeWatchOptions, type ProcessSamplingOptions, type ProcessWatch, type ProcessWatchHost,
 } from './process-watch.js';
+import { combineObservabilityPorts } from '../fanout.js';
 import { runObservabilitySelfTest } from './self-test.js';
 import type { ObservabilitySelfTestResult } from '../self-test-result.js';
 
@@ -66,7 +67,7 @@ export interface ObservabilityRecorder extends ObservabilitySignalSink {
 }
 
 export interface ObservabilityServer {
-  /** `false` until the store has really opened, and for good when it cannot. The app runs on. */
+  /** `false` until the store has opened, if it cannot open, and once closing begins. */
   readonly recording: boolean;
   readonly recorder: ObservabilityRecorder;
   readonly reader: ObservabilityReader;
@@ -95,7 +96,6 @@ export class ObservabilityErrorTextMismatch extends Error {
 
 function requireErrorText(store: ObservabilityStore, asked: StoredErrorText | undefined): void {
   if (asked === undefined || store.errorText === asked) return;
-  void Promise.resolve(store.close()).catch(() => {});
   const applied = store.errorText === undefined ? 'does not say what it keeps' : `keeps "${store.errorText}"`;
   throw new ObservabilityErrorTextMismatch(
     `The observability store was asked to keep error text as "${asked}" but ${applied}. Update the store's package, or ask for what it keeps.`,
@@ -108,7 +108,16 @@ const UNCOUNTED = 'Records still waiting to be written when a process was killed
 function countLosses(store: ObservabilityStore | undefined) {
   let skipped = 0;
   return {
-    countLost: ({ count }: { count: number }) => { skipped += count; },
+    countLost: ({ count }: { count: number }) => {
+      if (!Number.isSafeInteger(count) || count <= 0) return;
+      try {
+        if (store?.signals?.countLost !== undefined) {
+          store.signals.countLost({ count });
+          if (store.droppedWrites !== undefined) return;
+        }
+      } catch { /* An unavailable store can still be counted in this process. */ }
+      skipped += count;
+    },
     readLosses: async (): Promise<ObservabilityLosses> => ({
       notSaved: (store?.droppedWrites?.() ?? 0) + skipped, ...await writtenLosses(store),
     }),
@@ -128,13 +137,25 @@ async function writtenLosses(store: ObservabilityStore | undefined): Promise<Pic
 function recorderOver(
   { store, watch, sending }: { store: ObservabilityStore | undefined; watch: ProcessWatch; sending: ServerExport | undefined },
   { countLost }: Required<Pick<ObservabilityRecorder, 'countLost'>>,
+  onFailure: ObservabilityStoreOptions['onFailure'],
 ): ObservabilityRecorder {
-  const observability = store?.observability ?? createNoopObservabilityPort({});
+  const failed = (error: unknown): void => {
+    countLost({ count: 1 });
+    void new Promise(resolve => resolve(onFailure?.({ error: error instanceof Error ? error : new Error('Observability recording failed', { cause: error }) })))
+      .catch(() => {});
+  };
+  const port = store?.observability ?? createNoopObservabilityPort({});
+  const guarded = combineObservabilityPorts({ ports: [port] }, {
+    onFailure: () => failed(new Error('Observability port could not record')),
+  });
+  const observability = port.crashUpload === undefined ? guarded : { ...guarded, crashUpload: port.crashUpload.bind(port) };
   const aiTraceSink = store?.aiTraceSink ?? noopAiTraceSink;
   return {
     observability: sending?.port(observability) ?? observability,
     aiTraceSink: sending?.aiTraceSink(aiTraceSink) ?? aiTraceSink,
-    record: signal => { store?.signals?.record(signal); },
+    record: signal => {
+      try { store?.signals?.record(signal); } catch (error) { failed(error); }
+    },
     countLost,
     measure: input => watch.measure(input),
   };
@@ -225,6 +246,35 @@ function openNow(store: ObservabilityStore | undefined): () => boolean {
   return () => store.opened?.() ?? true;
 }
 
+function liveServer({ store, watch, sending }: {
+  store: ObservabilityStore | undefined; watch: ProcessWatch; sending: ServerExport | undefined;
+}, onFailure: ObservabilityStoreOptions['onFailure']): ObservabilityServer {
+  const losses = countLosses(store);
+  const recording = openNow(store);
+  let closing: Promise<void> | undefined;
+  const close = async () => {
+    try {
+      watch.stop();
+    } finally {
+      try { await sending?.pipeline.close(); } finally { await store?.close(); }
+    }
+  };
+  return {
+    get recording() { return closing === undefined && recording(); },
+    recorder: recorderOver({ store, watch, sending }, losses, onFailure),
+    readLosses: losses.readLosses,
+    ...storeAccess(store),
+    ...exportAccess(sending),
+    ...selfTestAccess(store),
+    close: () => closing ??= Promise.resolve().then(close),
+  };
+}
+
+/** Run each startup cleanup even when another one throws or rejects. */
+function releaseStartup(close: () => unknown): void {
+  void new Promise(resolve => resolve(close())).catch(() => {});
+}
+
 /**
  * Opens the store and starts watching the process.
  * @throws {ObservabilityErrorTextMismatch} The store does not apply the `errorText` that was asked for.
@@ -235,33 +285,18 @@ export function createObservabilityServer(
   optional: ObservabilityServerOptions = {},
 ): ObservabilityServer {
   const { appName, dataDir, openStore } = required;
-  let opened: ObservabilityStore | undefined;
-  const sending = exportFor(optional, () => savesErrorText(opened, optional.store));
-  const store = openStore({ appName, dataDir }, storeOptions(optional, sending));
-  opened = store;
-  if (store !== undefined) requireErrorText(store, optional.store?.errorText);
-  let watch: ProcessWatch;
+  let store: ObservabilityStore | undefined;
+  let watch: ProcessWatch | undefined;
+  const sending = exportFor(optional, () => savesErrorText(store, optional.store));
   try {
+    store = openStore({ appName, dataDir }, storeOptions(optional, sending));
+    if (store !== undefined) requireErrorText(store, optional.store?.errorText);
     watch = watchFor(store, optional);
+    return liveServer({ store, watch, sending }, optional.store?.onFailure);
   } catch (error) {
-    // A refused setting must not leave the store open behind it.
-    void Promise.resolve(store?.close()).catch(() => {});
-    void sending?.pipeline.close();
+    releaseStartup(() => watch?.stop());
+    releaseStartup(() => sending?.pipeline.close());
+    releaseStartup(() => store?.close());
     throw error;
   }
-  const losses = countLosses(store);
-  const recording = openNow(store);
-  return {
-    get recording() { return recording(); },
-    recorder: recorderOver({ store, watch, sending }, losses),
-    readLosses: losses.readLosses,
-    ...storeAccess(store),
-    ...exportAccess(sending),
-    ...selfTestAccess(store),
-    close: async () => {
-      watch.stop();
-      await sending?.pipeline.close();
-      await store?.close();
-    },
-  };
 }

@@ -60,7 +60,11 @@ function settingsControl(control: ObservabilityPageProps['exportSettings'], tran
   return control === undefined ? undefined : { ...control, translate };
 }
 
-export function ObservabilityPage(props: ObservabilityPageProps & {
+export function ObservabilityPage(props: ObservabilityPageProps) {
+  return <ObservabilityPageInner {...props} useAddressHook={useAddress} useScopeHook={useScope} />;
+}
+
+export function ObservabilityPageInner(props: ObservabilityPageProps & {
   useAddressHook?: typeof useAddress | undefined; useScopeHook?: typeof useScope | undefined;
 }) {
   const { useAddressHook = useAddress, useScopeHook = useScope } = props;

@@ -2,6 +2,7 @@
  * @file Brings waiting crashes into the trace. The `crashes` table is added when the first one is
  * imported, not by the versioned migrations, so an older version of this package keeps opening the file.
  */
+import { deleteBatches } from './delete-batches.js';
 import type { ImportedCrash } from '@jini-ai/core/contracts/observability-module';
 import type { SqliteTraceDatabase } from './contract.js';
 import { hasCrashFiles, readWaitingCrashes, removeCrashFile, type WaitingCrash } from './crash-files.js';
@@ -144,10 +145,11 @@ export async function importCrashes({ db, directory, report, imported }: {
 }
 
 /** Removes crash rows, all or those from before a time, and returns how many. */
-export async function removeCrashRows(db: SqliteTraceDatabase, before: number | undefined): Promise<number> {
+export async function removeCrashRows(db: SqliteTraceDatabase, before: number | undefined, keepGoing?: () => boolean): Promise<number> {
+  if (keepGoing?.() === false) return 0;
   const table = await db.query({ sql: "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'crashes'" });
   if (table.length === 0) return 0;
-  return db.run(before === undefined
-    ? { sql: 'DELETE FROM crashes' }
-    : { sql: 'DELETE FROM crashes WHERE occurred_at < ?', params: [before] });
+  return deleteBatches(db, before === undefined
+    ? { table: 'crashes' }
+    : { table: 'crashes', where: 'occurred_at < ?', params: [before] }, keepGoing);
 }

@@ -165,3 +165,25 @@ test('timeline and memory queries wait for a same-connection retention rollback'
   await expect(pruneCompletedTraces(retention())).rejects.toThrow('rollback');
   await expect(during).resolves.toEqual(before);
 });
+
+test('joins conversation evidence by a stable alias and supports older session rows', async () => {
+  const conversation = 'conversation-1';
+  const prior = { ...tags, commit: 'prior' };
+  for (const scope of [prior, tags]) {
+    const store = createSqliteTraceStore({ tags: scope, path: ':memory:', open: () => db });
+    store.recordAiTrace({ event: { kind: 'run_started', traceId: 'current', runId: 'run-1', at: 100,
+      agentId: 'agent', provider: null, model: null, sessionId: conversation, input: null, tags: [] } });
+    store.recordSpan({ traceId: 'trace-1', parentSpanId: null, spanId: 'span-1', kind: 'agent.run', name: 'invoke_agent', startedAt: 100,
+      attributes: { 'gen_ai.conversation.id': conversation } });
+    await store.flush({});
+  }
+  const [{ session_id: alias } = {}, second] = await db.query({ sql: 'SELECT session_id FROM runs' });
+  expect(alias).toMatch(/^~[A-Za-z0-9_-]{43}$/);
+  expect(second?.session_id).toBe(alias);
+  const spans = await db.query({ sql: 'SELECT attributes FROM spans' });
+  expect(spans.map(row => JSON.parse(String(row.attributes))['gen_ai.conversation.id'])).toEqual([alias, alias]);
+  await db.run({ sql: 'INSERT INTO runs(app,scenario,"commit",trace_id,session_id) VALUES (?,?,?,?,?)',
+    params: [tags.app, tags.scenario, tags.commit, 'legacy', conversation] });
+  expect((await listSessionTraces({ db, tags, sessionId: conversation })).map(row => row.traceId)).toEqual(['current', 'legacy']);
+  expect((await listSessionTraces({ db, tags, sessionId: String(alias) })).map(row => row.traceId)).toEqual(['current']);
+});

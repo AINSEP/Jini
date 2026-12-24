@@ -3,6 +3,7 @@
  * reader and the clearing function, so this package never opens a file.
  */
 import { requireInputRecord, ToolInputError, type AgentToolDefinition } from "@jini-ai/core";
+import { redactErrorText } from "@jini-ai/core/redaction";
 import type { TraceClearRequest, TraceClearResult, TraceTimingSort, TraceTimingsQuery, TraceTimingsReader } from "@jini-ai/core/contracts/observability";
 
 const SORTS: readonly TraceTimingSort[] = ["count", "failed", "p50", "p90", "p95", "p99", "max", "total", "lastSeen"];
@@ -87,9 +88,9 @@ function queryOf(input: unknown): TraceTimingsQuery {
  * text and code are passed through. Anything else stays an internal failure. */
 export async function readRefusalsAsInput<T>(work: () => Promise<T>): Promise<T> {
   try { return await work(); } catch (error) {
-    const code = (error as { code?: unknown }).code;
-    if (error instanceof Error && typeof code === "string" && code.startsWith("sqlite_trace_")) {
-      throw new ToolInputError({ message: `${error.message} (${code})` });
+    const code = (error as { code?: unknown } | null)?.code;
+    if (error instanceof Error && typeof code === "string" && /^sqlite_trace_[a-z0-9_]+$/.test(code)) {
+      throw new ToolInputError({ message: `${redactErrorText({ text: error.message })} (${code})` });
     }
     throw error;
   }

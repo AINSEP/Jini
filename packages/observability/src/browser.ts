@@ -26,14 +26,14 @@ export type BrowserObservabilityEvent =
   | { type: 'request'; input: RequestTrackingInput; outcome: RequestTrackingOutcome; requestId?: string; timing: BrowserTiming }
   | { type: 'db'; input: DbQueryTrackingInput; outcome: Omit<DbQueryTrackingOutcome, 'error'> & { error?: string }; timing: BrowserTiming }
   | { type: 'outbound'; input: OutboundCallTrackingInput; outcome: Omit<OutboundCallTrackingOutcome, 'error'> & { error?: string }; timing: BrowserTiming }
-  | { type: 'agent'; input: AgentRunTrackingInput; options: AgentRunTrackingOptions; outcome: Omit<AgentRunTrackingOutcome, 'error'> & { error?: string }; timing: BrowserTiming }
+  | { type: 'agent'; input: AgentRunTrackingInput; options: Pick<AgentRunTrackingOptions, 'traceparent' | 'agentName'>; outcome: Omit<AgentRunTrackingOutcome, 'error'> & { error?: string }; timing: BrowserTiming }
   | { type: 'finished'; input: Pick<FinishedOperation, 'kind' | 'name' | 'attributes' | 'traceparent'>; outcome: Pick<FinishedOperation, 'outcome' | 'failed'>; timing: BrowserTiming }
   | { type: 'error'; error: BrowserError; context: Omit<ErrorReport['context'], 'exactSecrets'> }
   | { type: 'metric'; input: MetricInput; options: MetricOptions }
   | { type: 'page_paint'; paint: Omit<PagePaintSignal, 'kind' | 'at'> };
 
 /** The next batch of at most `maxBytes`, removed from the queue; undefined when nothing fits. */
-function takeBatch(queue: QueuedEvent[], maxBytes: number = browserObservabilityBatchBytes): string | undefined {
+function takeBatch(queue: QueuedEvent[], maxBytes: number = browserObservabilityBatchBytes): { body: string; count: number } | undefined {
   let count = 0;
   let bytes = 2;
   for (const event of queue) {
@@ -43,7 +43,7 @@ function takeBatch(queue: QueuedEvent[], maxBytes: number = browserObservability
     count++;
     bytes = next;
   }
-  return count === 0 ? undefined : '[' + queue.splice(0, count).map(event => event.json).join(',') + ']';
+  return count === 0 ? undefined : { body: '[' + queue.splice(0, count).map(event => event.json).join(',') + ']', count };
 }
 
 function createBrowserDelivery(path: string, send: typeof fetch) {
@@ -52,10 +52,12 @@ function createBrowserDelivery(path: string, send: typeof fetch) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let inFlight: Promise<void> | undefined;
   let dropped = 0;
-  async function post(body: string, extra: Pick<RequestInit, 'keepalive'> = {}): Promise<void> {
+  async function post({ body, count }: { body: string; count: number }, extra: Pick<RequestInit, 'keepalive'> = {}): Promise<void> {
     try {
-      await send(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body, credentials: 'same-origin', mode: 'same-origin', ...extra });
+      const response = await send(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body, credentials: 'same-origin', mode: 'same-origin', ...extra });
+      if (!response.ok) dropped += count;
     } catch {
+      dropped += count;
       // Diagnostics are best effort. Retrying could duplicate events after a lost reply.
     }
   }
@@ -70,9 +72,9 @@ function createBrowserDelivery(path: string, send: typeof fetch) {
     clearTimeout(timer);
     timer = undefined;
     // Avoid an empty HTTP request after a concurrent flush drained the queue.
-    const body = takeBatch(queue);
-    if (body === undefined) return Promise.resolve();
-    inFlight = Promise.resolve().then(() => post(body)).finally(() => { inFlight = undefined; schedule(); });
+    const batch = takeBatch(queue);
+    if (batch === undefined) return Promise.resolve();
+    inFlight = Promise.resolve().then(() => post(batch)).finally(() => { inFlight = undefined; schedule(); });
     return inFlight.then(flush);
   }
   function sendBeforeHidden(): void {
@@ -81,9 +83,9 @@ function createBrowserDelivery(path: string, send: typeof fetch) {
     // It cannot wait for the current request. `keepalive` lets a request outlive the page, but all such
     // bodies share one 64 KiB allowance, so what does not fit stays queued.
     let budget = browserObservabilityBatchBytes;
-    for (let body = takeBatch(queue, budget); body !== undefined; body = takeBatch(queue, budget)) {
-      budget -= encoder.encode(body).byteLength;
-      void post(body, { keepalive: true });
+    for (let batch = takeBatch(queue, budget); batch !== undefined; batch = takeBatch(queue, budget)) {
+      budget -= encoder.encode(batch.body).byteLength;
+      void post(batch, { keepalive: true });
     }
     schedule();
   }
@@ -153,15 +155,14 @@ function paintEvent({ kind: _kind, at: _at, page, ...figures }: PagePaintSignal,
 
 /** A finished agent run. Only the known options and usage counts are copied, so nothing else crosses the wire. */
 function agentEvent({ runId, options, status, usage, timing, label, failure }: {
-  runId: string; options: { [Key in keyof AgentRunTrackingOptions]?: AgentRunTrackingOptions[Key] | undefined }; status: AgentRunTrackingOutcome['status'];
+  runId: string; options: { traceparent?: string | undefined; agentName?: string | undefined }; status: AgentRunTrackingOutcome['status'];
   usage: AgentRunTrackingOutcome['usage'] | undefined; timing: BrowserTiming; label: (text: string) => string; failure: { error?: string };
 }): BrowserObservabilityEvent {
-  const { traceparent, conversationId, agentName } = options;
+  const { traceparent, agentName } = options;
   return {
     type: 'agent', input: { runId: label(runId) }, timing,
     options: {
       ...(traceparent === undefined ? {} : { traceparent: label(traceparent) }),
-      ...(conversationId === undefined ? {} : { conversationId: label(conversationId) }),
       ...(agentName === undefined ? {} : { agentName: label(agentName) }),
     },
     outcome: { status, ...(usage === undefined ? {} : {
@@ -240,12 +241,12 @@ export function createBrowserObservabilityPort(
       },
     };
   };
-  const trackAgentRun: ObservabilityPort['trackAgentRun'] = ({ runId }, { traceparent, conversationId, agentName }: AgentRunTrackingOptions = {}) => {
+  const trackAgentRun: ObservabilityPort['trackAgentRun'] = ({ runId }, { traceparent, agentName }: AgentRunTrackingOptions = {}) => {
     const elapsed = startTiming();
     return {
       run,
       end: ({ status, usage, error }) => {
-        enqueue(agentEvent({ runId, options: { traceparent, conversationId, agentName }, status, usage, timing: elapsed(), label, failure: errorOutcome(error) }));
+        enqueue(agentEvent({ runId, options: { traceparent, agentName }, status, usage, timing: elapsed(), label, failure: errorOutcome(error) }));
       },
     };
   };

@@ -1,3 +1,4 @@
+import { readRefusalsAsInput } from '../../timing-tools.js';
 import { describe, expect, it, vi } from 'vitest';
 import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import type { OriginContext } from '@jini-ai/core/contracts/server';
@@ -46,8 +47,8 @@ describe('mountObservabilityRoutes', () => {
 
   it('passes checked values to the reader and refuses bad ones with their own text', async () => {
     const timings = mount().get('timings')!;
-    await call(timings, '/timings?since=0&kinds=tool_call,run&sort=p99&other=1');
-    expect(reader.readTimings).toHaveBeenCalledWith({ since: 0, kinds: ['tool_call', 'run'], sort: 'p99' });
+    await call(timings, '/timings?since=0&kinds=tool_call,run&sort=p99&minCount=20&other=1');
+    expect(reader.readTimings).toHaveBeenCalledWith({ since: 0, kinds: ['tool_call', 'run'], sort: 'p99', minCount: 20 });
     await expect(call(timings, '/timings?since=soon')).resolves.toEqual({
       status: 400,
       body: { error: { code: 'observability_invalid_query', message: "'since' must be a time in epoch milliseconds" } },
@@ -148,4 +149,15 @@ describe('mountObservabilityRoutes', () => {
     const failing = { ...reader, readTimings: async () => { throw setting; } } as ObservabilityReader;
     expect((await call(mount({}, failing).get('timings')!, '/timings')).status).toBe(500);
   });
+});
+
+it('masks the detail of a typed timing error for both HTTP and tools', async () => {
+  const failure = Object.assign(new Error('Cannot read timing data for reader@example.test'), {
+    code: 'sqlite_trace_file_not_found',
+  });
+  const readTimings = async () => { throw failure; };
+  const response = await call(mount({}, { ...reader, readTimings }).get('timings')!, '/timings');
+  expect(response).toMatchObject({ status: 500,
+    body: { error: { code: failure.code, message: expect.stringMatching(/^Cannot read timing data for \[REDACTED/) } } });
+  await expect(readRefusalsAsInput(readTimings)).rejects.toThrow(/^Cannot read timing data for \[REDACTED/);
 });

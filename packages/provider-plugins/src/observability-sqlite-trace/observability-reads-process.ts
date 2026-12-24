@@ -108,7 +108,7 @@ function seriesRow(row: SqliteTraceRow, bucketMs: number): ResourceSeriesRow {
     bucketStart: Number(row.bucket), bucketMs, role: String(row.role), samples: Number(row.samples),
     rssAverage: numberOf(row.rss_average), rssMax: numberOf(row.rss_max),
     heapUsedAverage: numberOf(row.heap_average), heapUsedMax: numberOf(row.heap_max),
-    cpuCoresAverage: numberOf(row.cpu_average), cpuCoresMax: numberOf(row.cpu_max),
+    cpuSamples: Number(row.cpu_samples), cpuCoresAverage: numberOf(row.cpu_average), cpuCoresMax: numberOf(row.cpu_max),
   };
 }
 
@@ -122,7 +122,7 @@ export function readResourceSeries(context: ReadContext, query: ResourceSeriesQu
   const width = bucketWidth(context, samples, { bucketMs: query.bucketMs, limit });
   const rows = context.query(`${samples.sql}
     SELECT CAST(at / ? AS INTEGER) * ? AS bucket, role, count(*) AS samples, avg(rss) AS rss_average, max(rss) AS rss_max,
-      avg(heap_used) AS heap_average, max(heap_used) AS heap_max, avg(cpu_cores) AS cpu_average, max(cpu_cores) AS cpu_max
+      avg(heap_used) AS heap_average, max(heap_used) AS heap_max, count(cpu_cores) AS cpu_samples, avg(cpu_cores) AS cpu_average, max(cpu_cores) AS cpu_max
     FROM samples GROUP BY bucket, role ORDER BY bucket, role LIMIT ?`, [...samples.params, width, width, limit + 1]);
   return page(rows.map(row => seriesRow(row, width)), limit);
 }

@@ -57,6 +57,8 @@ export interface SpanStart {
   readonly attributes?: OperationAttributes | undefined;
 }
 export interface SpanEnd {
+  /** Final name when routing became known during the span. */
+  readonly name?: string;
   readonly spanId: string;
   readonly endedAt: number;
   readonly outcome: string;
@@ -131,6 +133,7 @@ export interface BudgetRecord {
 
 /** The biggest memory holders a guard knows about when it restarts: ids and sizes, never message text. */
 export interface GuardHolders {
+  /** Local conversation correlation. Stored as an alias. */
   readonly openChatId?: string | null | undefined;
   readonly largestMessageBytes?: number | null | undefined;
   readonly eventLogBytes?: number | null | undefined;

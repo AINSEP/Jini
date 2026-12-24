@@ -2,6 +2,7 @@
  * @file Empties the trace file on request and returns the space. It works on the writer's own
  * connection, so it never competes with this process's own writes for a lock.
  */
+import { deleteBatches } from './delete-batches.js';
 import type { TraceClearRequest, TraceClearResult } from '@jini-ai/core/contracts/observability';
 import { serializeTraceAccess, type SqliteTraceDatabase } from './contract.js';
 import { removeCrashRows } from './crash-import.js';
@@ -29,14 +30,14 @@ async function hasLaunches(db: SqliteTraceDatabase): Promise<boolean> {
 async function removeRows(db: SqliteTraceDatabase, before: number | undefined): Promise<number> {
   let removed = 0;
   for (const table of LAUNCH_TABLES) {
-    removed += await db.run(before === undefined
-      ? { sql: `DELETE FROM ${table}` }
-      : { sql: `DELETE FROM ${table} WHERE ${ROW_TIMES[table]} < ?`, params: [before] });
+    removed += await deleteBatches(db, before === undefined
+      ? { table }
+      : { table, where: `${ROW_TIMES[table]} < ?`, params: [before] });
   }
   removed += await removeCrashRows(db, before);
   removed += await removeSignalRows(db, before);
   // The dropped-write counter belongs to the history as a whole, so only a full clear resets it.
-  if (before === undefined) await db.run({ sql: 'DELETE FROM trace_counters' });
+  if (before === undefined) await deleteBatches(db, { table: 'trace_counters' });
   else await clearExpired(db, { before });
   if (await hasLaunches(db)) await clearLaunches(db, { before, now: Date.now() });
   return removed;

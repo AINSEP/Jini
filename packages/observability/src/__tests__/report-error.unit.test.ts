@@ -84,7 +84,7 @@ test("incident attributes drop private keys and redact exact secrets in values b
   assert.deepEqual(Object.keys(attributes ?? {}).sort(), ["publish.detail", "publish.target"]);
   assert.equal(attributes?.["publish.target"], "host");
   assert.match(String(attributes?.["publish.detail"]), /REDACTED/);
-  assert.equal(JSON.stringify(reports[0]!.context).includes("moss"), false);
+  assert.equal(JSON.stringify(attributes).includes("moss"), false);
 });
 
 test("the same error is independent across occurrences and destination ports", () => {
@@ -177,4 +177,37 @@ test("a pending hand-off reserves the occurrence and a decline permits an explic
     assert.equal(reports.length, 2);
     assert.equal(scope.reported, true);
   } });
+});
+
+test("one report masks names, causes and aggregate members with the same exact secrets", () => {
+  const { port, reports } = recording();
+  const secret = "report-value";
+  const cause = new Error(secret);
+  const member = new Error("member");
+  Object.defineProperty(member, "stack", { get: () => { throw new Error("unavailable"); } });
+  const failure = new AggregateError([secret, member, { message: secret }], "failed", { cause });
+  failure.name = secret;
+  cause.cause = failure;
+  assert.equal(reportErrorOnce({ observability: port, error: failure, operation: "operation" }, { exactSecrets: [secret] }), true);
+  const { error, context } = reports[0]!;
+  assert.deepEqual(context.exactSecrets, [secret]);
+  assert.ok(error instanceof AggregateError);
+  assert.match(error.name, /REDACTED/);
+  assert.match((error.cause as Error).message, /REDACTED/);
+  assert.equal((error.cause as Error).cause, undefined);
+  assert.match((error.errors[0] as Error).message, /REDACTED/);
+  assert.equal((error.errors[1] as Error).stack, undefined);
+  assert.match((error.errors[2] as Error).message, /REDACTED/);
+});
+
+test("a long error chain is bounded", () => {
+  let failure = new Error("tail");
+  for (let i = 0; i < 500; i++) failure = new Error("failure", { cause: failure });
+  let current: unknown = redactedError({ error: failure });
+  let count = 0;
+  while (current instanceof Error) {
+    current = current.cause;
+    count++;
+  }
+  assert.ok(count > 1 && count <= 10);
 });

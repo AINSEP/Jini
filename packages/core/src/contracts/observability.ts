@@ -68,7 +68,12 @@ export interface OutboundCallTrackingInput { method: string; url: string; }
 export interface OutboundCallTrackingOutcome { statusCode?: number; error?: unknown; }
 export interface OutboundCallTracker extends TrackerScope { end(outcome: OutboundCallTrackingOutcome): void; }
 export interface AgentRunTrackingInput { runId: string; }
-export interface AgentRunTrackingOptions { conversationId?: string; agentName?: string; traceparent?: string; }
+export interface AgentRunTrackingOptions {
+  /** Local correlation only. SQLite stores an alias and browser events and exports omit it. */
+  conversationId?: string;
+  agentName?: string;
+  traceparent?: string;
+}
 /** `interrupted`: the run vanished (its process restarted). `abandoned`: the watcher gave up unproven. */
 export type AgentRunStatus = 'succeeded' | 'failed' | 'canceled' | 'interrupted' | 'abandoned';
 export interface AgentRunTrackingOutcome { status: AgentRunStatus; error?: unknown; usage?: { inputTokens?: number; outputTokens?: number; costUsd?: number }; }
@@ -270,7 +275,11 @@ export interface TraceTimingFilter extends TraceLaunchFilter {
  /** Bounded by the reader. */
  limit?: number;
 }
-export interface TraceTimingsQuery extends TraceTimingFilter { sort?: TraceTimingSort; }
+export interface TraceTimingsQuery extends TraceTimingFilter {
+ sort?: TraceTimingSort;
+ /** Minimum recorded samples per group, applied before the limit. */
+ minCount?: number;
+}
 /** One thing a failure said went wrong. */
 export interface FailureReason {
   /** The stored error text, masked when it was saved. */

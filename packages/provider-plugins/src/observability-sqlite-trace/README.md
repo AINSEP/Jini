@@ -285,13 +285,17 @@ tables above it also get a `launch_id` column.
 
 Span attributes, by kind of work:
 
-- request: method, path as the caller passed it (`http.target`; the Express middleware
-  passes `unmatched`), route pattern, status, request id, query count and query time
+- request: method, validated route pattern at completion, status, request id, query count and query time
 - database query: system, operation, table, SQLite result codes
 - outbound call: method, scheme, host, port, status
-- agent run: run id, agent name, conversation id, status, token counts
+- agent run: run id, agent name, a local conversation alias, status, token counts
 - `trackOperation`, `recordFinished` (including browser events) and `recordBudget`:
   whatever names and attributes the caller passes
+
+SQLite uses the same app-scoped alias for agent conversations, run sessions and guard holders.
+It stays stable across upgrades and changes to the redaction configuration.
+Session lookup accepts an alias or the original ID and supports existing rows. Existing rows
+are retained as written. Browser events and exports omit conversation identifiers.
 
 **Read this before relying on it.** Names, ids, tags, labels, attributes and stop reasons are
 the caller's own strings: `metadata` does not judge what is in them. Most pass secret
@@ -591,7 +595,7 @@ when the post succeeds and takes 50 ms or less. The telemetry ingress marks its 
 ```ts
 import { readTraceTimings, readSlowestTraces, readTraceTimingExamples, readTraceSpans } from '@jini-ai/provider-plugins/observability-sqlite-trace/reader';
 
-const { rows, truncated } = await readTraceTimings({ path }, { sort: 'p95', kinds: ['http.request'], limit: 20 });
+const { rows, truncated } = await readTraceTimings({ path }, { sort: 'p95', kinds: ['http.request'], minCount: 20, limit: 20 });
 const slowest = await readSlowestTraces({ path }, { limit: 5 });
 // The slowest occurrences behind one row.
 const examples = await readTraceTimingExamples({ path }, { kind: rows[0]!.kind, name: rows[0]!.name, limit: 10 });

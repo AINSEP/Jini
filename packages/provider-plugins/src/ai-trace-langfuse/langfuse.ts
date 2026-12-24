@@ -46,7 +46,7 @@ function contentMeta(name: string, captured: AiCapturedText | null): Body {
 
 /** The captured error text, masked again, when capture kept it; the short label otherwise. */
 function errorTextOr(label: string, captured: AiCapturedText | null | undefined): string {
-  return captured?.text ? redactErrorText({ text: captured.text }) : label;
+  return redactErrorText({ text: captured?.text || label });
 }
 
 function iso(at: number | null): string | undefined {
@@ -80,7 +80,7 @@ function modelTurnMetadata({ event }: { event: Extract<AiTraceEvent, { kind: 'mo
 
 /** Langfuse shows text verbatim; metadata-only capture sends null plus char counts in metadata. */
 const MAPPERS: { [K in AiTraceEvent['kind']]: (event: Extract<AiTraceEvent, { kind: K }>) => LangfuseCall } = {
-  run_started: (e) => ({ method: 'trace', body: { id: e.traceId, name: `agent:${e.agentId}`, sessionId: e.sessionId ?? undefined, input: e.input?.text ?? null, timestamp: iso(e.at), tags: [...e.tags, ...(e.provider ? [`provider:${e.provider}`] : [])],
+  run_started: (e) => ({ method: 'trace', body: { id: e.traceId, name: `agent:${e.agentId}`, input: e.input?.text ?? null, timestamp: iso(e.at), tags: [...e.tags, ...(e.provider ? [`provider:${e.provider}`] : [])],
     metadata: { runId: e.runId, agentId: e.agentId, provider: e.provider, model: e.model, ...contentMeta('input', e.input),
       ...(e.parentTrace ? { parentTraceId: e.parentTrace.traceId, parentSpanId: e.parentTrace.spanId } : {}) } } }),
   model_turn: (e) => ({

@@ -268,12 +268,13 @@ async function prunePass(pass: Pass) {
   const { db, maxBytes, usedBytes } = pass;
   let { bytes } = pass;
   let removed = 0;
+  let pending = true;
   let target = maxBytes;
   let pressureBatchSize = await startingBatch(pass);
   for (let count = 0; count < MAX_BATCHES; count++) {
     const batch = { ...pass, pressure: bytes > target, pressureBatchSize };
     const { selected, pressure } = await planBatch(batch);
-    if (!selected.length) break;
+    if (!selected.length) { pending = false; break; }
     const deleted = await db.transaction({ work: () => deleteSelected(batch, selected) });
     removed += deleted;
     bytes = checkedNumber(await usedBytes(), 0);
@@ -282,10 +283,11 @@ async function prunePass(pass: Pass) {
       // Escalate bounded batches when many small rows contribute to excess storage.
       pressureBatchSize = Math.min(pressureBatchSize * 2, BATCH_SIZE);
     }
-    if (passIsDone({ bytes, target, pressure, selected: selected.length }) || !pass.keepGoing()) break;
+    if (passIsDone({ bytes, target, pressure, selected: selected.length })) { pending = false; break; }
+    if (!pass.keepGoing()) break;
   }
   if (removed > 0 && pass.counted) await trimExpired(db);
-  return { removed, overBudget: bytes > maxBytes };
+  return { removed, overBudget: bytes > maxBytes, pending };
 }
 
 type PruneOptions = TraceScope & {
@@ -298,7 +300,7 @@ type PruneOptions = TraceScope & {
  * the oldest rows of the whole file: the byte budget is the file's, so trimming only one tuple
  * would delete its newest rows while older commits kept filling the file.
  */
-export async function pruneHeld(options: PruneOptions & { everyTag?: boolean }): Promise<{ removed: number; overBudget: boolean }> {
+export async function pruneHeld(options: PruneOptions & { everyTag?: boolean }): Promise<{ removed: number; overBudget: boolean; pending: boolean }> {
   const { db, tags, nowMs, maxAgeMs, maxBytes, usedBytes, includeStandalone = false, keepGoing = () => true } = options;
   const scope = options.everyTag ? [] : scopeValues(tags);
   const cutoff = checkedNumber(nowMs, 0) - checkedNumber(maxAgeMs, 1);
@@ -313,5 +315,8 @@ export async function pruneHeld(options: PruneOptions & { everyTag?: boolean }):
  * `keepGoing` is asked after each batch, so a host can bound how long one pass holds its thread.
  */
 export function pruneCompletedTraces(options: PruneOptions): Promise<{ removed: number; overBudget: boolean }> {
-  return serializeTraceAccess(options.db, () => pruneHeld(options));
+  return serializeTraceAccess(options.db, async () => {
+    const { removed, overBudget } = await pruneHeld(options);
+    return { removed, overBudget };
+  });
 }
