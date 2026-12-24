@@ -72,7 +72,7 @@ export function createServerExport(
     readonly onFailure?: ((failure: { error: Error }) => void) | undefined;
   } = {},
 ): ServerExport {
-  const pipeline = createExportPipeline(required);
+  const pipeline = createExportPipeline({ ...required, exactSecrets: required.text.exactSecrets });
   const report = reporterFor(optional.onFailure);
   try {
     if (optional.settings !== undefined) pipeline.apply(optional.settings);

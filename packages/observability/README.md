@@ -277,13 +277,14 @@ it is this computer. Secrets are read through `resolveCredential`; settings hold
 takes it in `headers`. To let a person change the settings, pass `exportSettings={{ value, onSave }}` to
 the page, save them in the app and hand them to `observability.applyExportSettings`.
 
-An error goes with its message and stack. Keys, email addresses, phone numbers and home folder paths
-are masked; prompts, replies and cost are never sent (the Langfuse adapter is the exception: it is a
-separate choice, sends cost, and sends prompts and replies when capture is full). A failed model turn, tool call or agent run
-carries its masked message in the same way, but only text its source marks as an error message: a
-failed tool's output, a raw response body and stderr are not. A library or provider that quotes user
-input inside its own error message would still have that input sent. An app that saves no error text (`errorText: 'type'`)
-sends none; `capture` has no say in it.
+By default, an error goes with its masked message and stack. Configured store and per-report secrets
+are also masked in exported labels, codes, and other text. Keys, email addresses, phone numbers and
+home folder paths are masked. A library or provider can include user input in its diagnostic prose,
+and masking cannot recognize arbitrary prose as private. A failed model turn, tool call or agent run
+carries the masked text its source marks as the error message. An app that saves only the error type
+(`errorText: 'type'`) sends no message or stack. The observability exporter omits captured prompts,
+replies, tool bodies and cost under either capture setting. The separate Langfuse adapter can send
+cost and, when capture is full, captured prompts and replies.
 
 ### Assistant tools
 

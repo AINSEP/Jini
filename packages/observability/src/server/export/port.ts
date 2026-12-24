@@ -172,7 +172,7 @@ function offerError({ port, sink, text }: ExportingPortDependencies, { error, co
       exactSecrets: context.exactSecrets,
     }),
     origin: context.origin, traceId: trace?.traceId,
-  }), incident);
+  }), incident, context.exactSecrets);
 }
 
 export interface ExportingPortDependencies {

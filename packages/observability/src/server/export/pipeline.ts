@@ -5,6 +5,7 @@ import type {
   ObservabilityExporterFactory, ObservabilityExportSettings, ObservabilityExportStatus, ObservabilityProcessRole,
 } from '@jini-ai/core/contracts/observability-module';
 import { describeTelemetryFailure } from '../../delivery.js';
+import { maskRecordText } from './record-text.js';
 import { requireSafeTarget } from './target.js';
 
 const QUEUE_LIMIT = 1000;
@@ -18,6 +19,7 @@ export interface ExportPipelineDependencies {
   readonly resolveCredential: (ref: string) => Promise<string | undefined>;
   readonly appVersion: string | null;
   readonly role: ObservabilityProcessRole | null;
+  readonly exactSecrets?: readonly string[] | undefined;
 }
 
 /** What the record builders need from the pipeline. */
@@ -25,7 +27,7 @@ export interface ExportSink {
   /** `undefined` while export is off, so that nothing is built. */
   allowed(): AiExportFields | undefined;
   base(at?: number): ExportedRecordBase;
-  offer(record: ExportedRecord | undefined, incident?: QueuedIncident): void;
+  offer(record: ExportedRecord | undefined, incident?: QueuedIncident, exactSecrets?: readonly string[]): void;
 }
 
 export interface ExportPipeline extends ExportSink {
@@ -136,9 +138,11 @@ function reconcile(queue: QueuedRecord[], entry: QueuedRecord): boolean {
   return true;
 }
 
-function offer(state: State, record: ExportedRecord | undefined, incident: QueuedIncident | undefined): void {
+function offer(state: State, record: ExportedRecord | undefined, incident: QueuedIncident | undefined,
+  exactSecrets: readonly string[],
+): void {
   if (record === undefined || !state.active?.kinds.has(record.kind)) return;
-  const entry = { record, incident };
+  const entry = { record: maskRecordText(record, exactSecrets), incident };
   if (reconcile(state.queue, entry)) return;
   if (state.queue.length >= QUEUE_LIMIT) {
     state.dropped += 1;
@@ -217,7 +221,8 @@ export function createExportPipeline(required: ExportPipelineDependencies): Expo
   return {
     allowed: () => state.active?.aiFields,
     base: (at = Date.now()) => ({ at, appVersion: required.appVersion, role: required.role }),
-    offer: (record, incident) => offer(state, record, incident),
+    offer: (record, incident, exactSecrets) => offer(state, record, incident,
+      exactSecrets === undefined ? required.exactSecrets ?? [] : [...(required.exactSecrets ?? []), ...exactSecrets]),
     apply: settings => apply(required, state, settings),
     status: () => statusOf(state),
     refused: reason => { state.refusal = reason; },

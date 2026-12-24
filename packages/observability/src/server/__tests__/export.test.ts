@@ -112,6 +112,26 @@ describe('export', () => {
     }
   });
 
+  it('applies global and report secrets to exported labels and diagnostic text by default', async () => {
+    const globalSecret = 'OrchardBlue';
+    const reportSecret = 'MeadowGreen';
+    const sent: ExportedRecord[] = [];
+    const subject = setup(async batch => { sent.push(...batch); }, on(),
+      { exactSecrets: [globalSecret], appVersion: reportSecret });
+    const error = Object.assign(new Error(`Write failed: ${globalSecret} and ${reportSecret}`), { name: globalSecret });
+    void subject.server.recorder.observability.reportError({
+      error, context: { operation: 'save', exactSecrets: [reportSecret], origin: reportSecret },
+    });
+    subject.crash()?.({ at: 1, role: 'main', appVersion: globalSecret, errorType: 'TypeError',
+      errorCode: globalSecret, traceId: null, message: 'Read failed', stack: null });
+    await subject.server.close();
+    expect(sent).toEqual([
+      expect.objectContaining({ kind: 'error', message: expect.stringContaining('Write failed') }),
+      expect.objectContaining({ kind: 'error', message: 'Read failed' }),
+    ]);
+    for (const secret of [globalSecret, reportSecret]) expect(JSON.stringify(sent)).not.toContain(secret);
+  });
+
   it('sends the message and stack the app saves, with what is private masked', async () => {
     const planted = ['sk-live-4f9a8b7c6d5e4f3a2b1c0d9e', 'jane.roe@example.com', '555-123-4567', '/Users/jane', 'own-token-value'];
     const said = `disk full for ${planted.join(' ')}`;
