@@ -238,8 +238,12 @@ function proximityBoost(document: readonly AnalyzedField[], terms: readonly stri
   return Math.max(...document.map(field => fieldProximity(field, terms)));
 }
 
+/** A plugin guide gives way only to the best full-coverage tools; weaker ones must not bury it. */
+const GUIDANCE_YIELDS_TO = 3;
+
 function deferPluginGuidance(hits: ToolSearchHit[], guidance: ReadonlySet<number>): ToolSearchHit[] {
-  const lastTool = hits.findLastIndex(hit => hit.matchedTermCoverage === 1 && !guidance.has(hit.index));
+  const tools = hits.flatMap((hit, rank) => hit.matchedTermCoverage === 1 && !guidance.has(hit.index) ? [rank] : []);
+  const lastTool = tools.slice(0, GUIDANCE_YIELDS_TO).at(-1) ?? -1;
   if (lastTool < 1) return hits;
   const preceding = hits.slice(0, lastTool + 1);
   const deferred = preceding.filter(hit => guidance.has(hit.index));

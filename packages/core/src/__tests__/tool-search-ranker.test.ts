@@ -219,6 +219,16 @@ const countingEngine: ToolSearchEngine = {
   },
 };
 
+describe('plugin guidance among many matching tools', () => {
+  it('gives way to the three best tools only, not to every tool that mentions the word', () => {
+    const tools = Array.from({ length: 30 }, (_, i) => ({ id: `board_${i}`, description: 'Exports the board and also mentions accessibility in passing' }));
+    const rows = [...tools, { id: 'agent_plugin_audit', purpose: 'Accessibility' }];
+    const ids = createToolSearchIndex({ rows }).search({ query: 'accessibility' }).map(hit => rows[hit.index]!.id);
+    expect(ids).toHaveLength(31);
+    expect(ids.indexOf('agent_plugin_audit')).toBe(3);
+  });
+});
+
 describe('the swappable engine port', () => {
   it('hands the engine analyzed terms per field, with the exact id token last, and the field weights', () => {
     let captured: Parameters<ToolSearchEngine['build']>[0] | undefined;
