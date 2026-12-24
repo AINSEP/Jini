@@ -42,8 +42,9 @@ export function selectUnadmittedConnections({ allConnections, admittedConnection
 export interface FederationReloadResult {
   /** Ids newly admitted or whose owner grants were refreshed by THIS reload pass. */
   readonly newlyAdmittedConnectionIds: readonly string[];
-  /** Roster source IDs withdrawn during this reload: from the live registry, or, for one that never
-   *  reconnected, from the roster alone. */
+  /** Roster source IDs withdrawn from the live registry during this reload.
+   *
+   *  Also names one that never reconnected and was only on the roster. */
   readonly removedConnectionIds?: readonly string[];
   /** This pass's own admission reports only, in `attachFederatedMcpTools`'s own shape — the caller
    *  (`agent-daemon-server.ts`) merges these into the running, boot-plus-every-reload accounting
