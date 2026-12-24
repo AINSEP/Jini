@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.50
+
+- A saved connector that is signed out keeps its sign-in button after a reload. Only a connector with a catalog name is looked up in the catalog; a connection id is never sent. To keep that name in the hosted store, add a nullable `catalog_listing_id` text column to the external MCP servers table and pass `keepsListingId: true`; without it, the button is built from the saved address.
+
 ## 0.7.48
 
 - A composer plus-menu item can carry a `submenu` (rows with an icon and an optional on/off switch), shown inside the "+" menu with arrow-key support. `@jini-ai/connectors/react` adds `useConnectorsMenuItem` and `connectorsMenuItem` for a Connectors submenu. Items without `submenu` behave as before, except that when any item has a submenu, attach-files moves into the "+" menu. A connection that needs sign-in shows that in its row and opens Manage instead of showing a switch. The Connectors submenu also takes `errorText` and `scopeId`.

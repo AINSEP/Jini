@@ -1,3 +1,25 @@
+## 0.7.50
+
+- `toolApprovalConfirmation` takes an optional second argument, `{ detailsAreComplete: true }`, for hosts whose own rows already cover the arguments. It drops the "Not shown above" row; the full input stays under the raw view, and long text left out of the rows is still shown. The default is unchanged.
+
+- Display the Coming Soon panel’s status as a badge alongside its note.
+
+- `ByokProviderForm` accepts `showMaxTokensField={false}` for a host whose save cannot carry a token cap, so the card no longer takes a value it would drop. Default unchanged.
+
+- Allow chart columns to declare date, currency, percent, or plain number meanings and how missing data is drawn. These meanings format axes, tooltips, and table values consistently.
+
+- `ExecutionTab` takes an optional `byokTabLabel` to rename its "API key" tab without renaming the key field inside it. The default is unchanged.
+
+- The buttons on a failed turn (Retry turn, Continue queue, Copy details, Switch agent) have their own `jini-` classes and a quiet, icon-height style, so they no longer take the host's filled button look.
+
+- `McpUiHost` marks its wrapper `data-mcpui-capped` while `maxHeight` cuts the View's reported height, and the assistant dock now offers "Show in modal" for such a surface.
+
+- Use the theme’s accent text color for accented labels and icons so they remain legible in dark themes.
+
+- `RecurringSchedulePicker` accepts a hook without `close`, `setOnceAt` or `setCronExpression`, which is what it already supported at run time. It can now be passed to a screen whose hook type leaves them out without a cast.
+
+- When no CLI is detected, show the installable agents without a disclosure button.
+
 ## 0.7.49
 
 - Format fractional chart values as percentages on axes, labels, and tooltips with an optional percent style.
