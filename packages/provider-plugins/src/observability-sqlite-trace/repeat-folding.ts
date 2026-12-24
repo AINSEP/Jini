@@ -40,6 +40,8 @@ interface Holder {
 const holders = new WeakMap<OpenSqliteTraceDatabase, Set<Holder>>();
 /** The opener of each store, by its `close`, so a copy of the store object still finds it. */
 const openers = new WeakMap<SqliteTraceStore['close'], OpenSqliteTraceDatabase>();
+/** Stores that have closed, by their `close`. Nothing is held or counted for them any more. */
+const closed = new WeakSet<SqliteTraceStore['close']>();
 
 function holdersOf(close: SqliteTraceStore['close']): Iterable<Holder> {
   const open = openers.get(close);
@@ -48,12 +50,22 @@ function holdersOf(close: SqliteTraceStore['close']): Iterable<Holder> {
 
 function addHolder(holder: Holder): void {
   const open = openers.get(holder.close);
-  if (open !== undefined) holders.set(open, (holders.get(open) ?? new Set()).add(holder));
+  if (open !== undefined && !closed.has(holder.close)) holders.set(open, (holders.get(open) ?? new Set()).add(holder));
 }
 
-/** The store calls it before it closes or clears. */
+/** The store calls it before it clears. */
 export function writeHeldSpans({ close }: Pick<SqliteTraceStore, 'close'>): void {
   for (const holder of holdersOf(close)) if (holder.close === close) holder.writeAll();
+}
+
+/** The store calls it as it closes: the last write, then its holders are forgotten and later work goes
+ * straight to the store. */
+export function closeHeldSpans({ close }: Pick<SqliteTraceStore, 'close'>): void {
+  writeHeldSpans({ close });
+  closed.add(close);
+  const open = openers.get(close);
+  const known = open === undefined ? undefined : holders.get(open);
+  for (const holder of known ?? []) if (holder.close === close) known?.delete(holder);
 }
 
 /** A store whose saved errors and AI runs never point at a span that folding holds back or dropped. */
@@ -143,6 +155,7 @@ export function foldRepeatedSpans({ store, mintIds }: { readonly store: SqliteTr
   return {
     keep,
     recordSpan(given): void {
+      if (closed.has(store.close)) return store.recordSpan(given);
       const orphaned = given.parentSpanId !== null && lost.has(given.parentSpanId);
       const start = orphaned ? { ...given, parentSpanId: null } : given;
       const parent = start.parentSpanId === null ? undefined : traces.get(start.parentSpanId);
@@ -159,6 +172,7 @@ export function foldRepeatedSpans({ store, mintIds }: { readonly store: SqliteTr
       store.recordSpan(start);
     },
     finishSpan(end): void {
+      if (closed.has(store.close)) return store.finishSpan(end);
       const span = traces.get(end.spanId);
       if (span !== undefined) return settle(traces, tallies, span, end);
       const start = saved.get(end.spanId);
@@ -169,6 +183,7 @@ export function foldRepeatedSpans({ store, mintIds }: { readonly store: SqliteTr
       tallies.write(end.spanId);
     },
     discardSpan(required): void {
+      if (closed.has(store.close)) return store.discardSpan(required);
       const span = traces.get(required.spanId);
       // A held start has no row to remove.
       if (span !== undefined) return traces.drop(span);

@@ -339,3 +339,54 @@ it('keeps folding after spans that never end', async () => {
     await t.dispose();
   }
 });
+
+it('forgets the ports of a store that closed', async () => {
+  const t = await trace();
+  try {
+    const gone: { traceId: string; spanId: string }[] = [];
+    for (let round = 0; round < 3; round++) {
+      const store = createSqliteTraceStore({ path: t.path, tags, open: t.open });
+      const port = createSqliteTraceObservabilityPort({ store });
+      let last: { traceId: string; spanId: string } | undefined;
+      // Past the first 10, so the last one is folded and gets no row.
+      for (let i = 0; i < 12; i++) {
+        const tracker = port.trackRequest({ method: 'GET', path: 'unmatched' });
+        tracker.run(() => { last = port.activeTraceIds?.({}); });
+        tracker.end({ statusCode: 200, routePattern: '/closed' });
+      }
+      gone.push(last!);
+      await store.close({});
+
+      // Work that arrives after the close is neither held nor counted, so it starts no timer.
+      const timers = vi.getTimerCount();
+      for (let i = 0; i < 20; i++) port.trackOperation({ name: 'late' }).end({ outcome: 'ok', failed: false });
+      expect(vi.getTimerCount()).toBe(timers);
+    }
+
+    // A closed port is not asked any more, so the live store saves these ids as given.
+    gone.forEach((ids, index) => t.store.recordError({ errorId: `after-${index}`, operation: 'save', message: 'failed', occurredAt: t.now(), ...ids }));
+    const errors = await t.select<{ id: string; span: string | null }>('SELECT error_id AS id, span_id AS span FROM errors ORDER BY error_id');
+    expect(errors.map(error => error.span)).toEqual(gone.map(ids => ids.spanId));
+  } finally {
+    await t.dispose();
+  }
+});
+
+it('writes folded rows out when there are too many kinds, and the totals still add up', async () => {
+  const t = await trace();
+  try {
+    let next = 0;
+    // 10 requests are saved; the other 700 are folded, each with a query on a table of its own.
+    for (let i = 0; i < 710; i++) t.request({ work: () => t.query(`t${next++}`) });
+    const queries = () => t.select<{ rows: number; calls: number }>(`SELECT count(*) AS rows,
+      sum(coalesce(json_extract(attributes, '$."repeat.count"'), 1)) AS calls FROM spans WHERE name = 'db'`);
+    // Some were written before the minute ended, to make room.
+    expect((await queries())[0]!.rows).toBeGreaterThan(10);
+    vi.advanceTimersByTime(60_000);
+    expect(await queries()).toEqual([{ rows: 710, calls: 710 }]);
+    const calls = (await t.spans()).filter(span => span.name === 'GET /poll').reduce((sum, span) => sum + span.calls, 0);
+    expect(calls).toBe(710);
+  } finally {
+    await t.dispose();
+  }
+});

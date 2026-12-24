@@ -29,7 +29,7 @@ import { noticeUnexpectedEnds } from './unexpected-end.js';
 import { createLaunchRecorder, currentLaunchId, label, pruneLaunches, type LaunchOptions, type LaunchRecorder } from './launch.js';
 import { assertTraceFile, migrate } from './schema.js';
 import { createWriteQueue, readStoredLosses } from './write-queue.js';
-import { linkingHeldTraces, writeHeldSpans } from './repeat-folding.js';
+import { closeHeldSpans, linkingHeldTraces, writeHeldSpans } from './repeat-folding.js';
 import type { TraceErrorText } from '@jini-ai/core/errors/group';
 import { createTraceIdentifiers } from './identifiers.js';
 import { createFailureDiagnostics, SqliteTraceFailure, type SqliteTraceDiagnostic, type SqliteTraceFailureObservability } from './failures.js';
@@ -388,7 +388,7 @@ function endingPorts({ queue, sampler, launch, path, report }: Pick<AiRecording,
   const close = (): Promise<void> => {
     closing = true;
     sampler?.stop();
-    writeHeldSpans({ close });
+    closeHeldSpans({ close });
     // Queued before the queue closes, so the drain writes it last.
     launch?.stop(queue.write);
     return queue.close();
