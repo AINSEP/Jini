@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 import { themeFileResetRoute, type ThemeFileResetRouteDeps } from "../explore-file-reset.js";
@@ -34,7 +35,7 @@ describe("themeFileResetRoute", () => {
   it("resets one file from the resolved original, reloads, and answers its restored text", async () => {
     const d = deps();
     const { authorize, calls } = recordingAuthorize();
-    expect(await run(d, "styles.css", authorize)).toEqual({ ok: true, value: { scope: "file", path: "styles.css", wasModified: true, bytes: 4, content: "text of styles.css" } });
+    expect(await run(d, "styles.css", authorize)).toEqual({ ok: true, value: { scope: "file", path: "styles.css", wasModified: true, bytes: 4, content: "text of styles.css", hash: createHash("sha256").update("text of styles.css").digest("hex") } });
     expect(calls).toEqual([THEME_SET]);
     expect(d.log).toEqual(["find:t1", "reset:styles.css:true", "reload:t1"]);
   });
