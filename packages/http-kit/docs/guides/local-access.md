@@ -9,6 +9,9 @@ environment. Use separate, least-privilege credentials for agent-facing routes.
 Agent-free hosts can explicitly set `initialMode: 'open'` on the mode store for
 compatibility, or pass `mode: 'open'` to the standalone policy.
 
+Every user account on the computer can reach Open mode and public pages. Use
+Locked mode and leave public pages disabled on a shared computer.
+
 Requests without a credential, including Open mode, public pages and opaque
 assets, require a direct loopback connection. Keep the listener bound to loopback.
 If you call `decideLocalAccess` directly, pass the kernel-reported socket address
