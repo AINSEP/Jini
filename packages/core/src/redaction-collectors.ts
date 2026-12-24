@@ -153,6 +153,7 @@ function rawPasswordSpan({ run }: { run: string }): { start: number; end: number
 
 /** The pieces of `text` that hold an `@` and that one URL cannot run past. */
 function* urlRuns({ text }: { text: string }): Generator<{ run: string; offset: number }> {
+  if (!text.includes('@')) return;
   for (const piece of text.matchAll(/\S+/g)) {
     if (!piece[0].includes('@')) continue;
     let from = 0;

@@ -10,6 +10,7 @@ import type { Span, SpanPass } from './redaction-spans.js';
  * @complexity O(n + k) for n chars and k earlier spans; each skip resumes past the label and value
  * ends come from forward-only finders, so no run is rescanned. */
 export function collectLabeledSecrets({ text, add, hints, earlier }: SpanPass & { hints: ReadonlySet<number>; earlier: readonly Span[] }, _options = {}): void {
+  if (!hasSeparator(text)) return;
   const covered = coveredLabelFields({ earlier });
   const extentOf = labelValueExtents(text);
   const trimClosers = closerTrimmer(text);
@@ -37,6 +38,11 @@ export function collectLabeledSecrets({ text, add, hints, earlier }: SpanPass & 
     addLabelValue({ text, add, start, value });
     regex.lastIndex = value.end;
   }
+}
+
+/** Every labeled value follows a `:` or `=`, so text with neither needs no label scan. */
+function hasSeparator(text: string): boolean {
+  return text.includes(':') || text.includes('=');
 }
 
 /** Where the scan resumes when another rule owns the value at `start`; undefined when this label does. */
@@ -280,6 +286,7 @@ function* quotedValueRanges(text: string): Generator<readonly [start: number, en
  * The index reads the original text; spans are emitted at the same precedence as before. O(n). */
 export function collectEmptyQuotedAssignments({ text, add }: SpanPass, _options = {}): ReadonlySet<number> {
   const starts = new Set<number>();
+  if (!hasSeparator(text)) return starts;
   for (const [start, end] of quotedValueRanges(text)) {
     if (!EMPTY_QUOTED_ASSIGNMENT_RE.test(text.slice(start + 1, end - 1))) continue;
     add(start + 1, end - 1, CATEGORY.labeledSecret);
