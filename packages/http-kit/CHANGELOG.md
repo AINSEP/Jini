@@ -1,5 +1,33 @@
 # @jini-ai/http-kit
 
+## 0.7.51
+
+- A route whose credential is `mcp-bearer` is no longer admitted by the launcher header alone; the normal bearer check applies. A throwing `admitOpaqueAsset`, `credentialForRequest` or `isUpload` callback now refuses the request with HTTP 500 and the new `CALLBACK_FAILED` code instead of escaping the listener. A throwing `onLauncherRequest` callback is now logged and the admitted request continues. `admitOpaqueAsset` now also receives `fetchSite`. A replacement path from `admitOpaqueAsset` that contains dot segments, plain or encoded, is no longer used.
+
+- Require the launch bearer on routes classified as bearer-only even in Open mode or when public pages and opaque assets are enabled.
+
+- Refuse an invalid local access policy when a security flag is set to a value other than a boolean.
+
+- Configure the shell cookie path and clear the cookie with the same scope used to set it.
+
+- Require a kernel-reported loopback peer and no forwarding headers for access without credentials in Open mode or through public pages and opaque assets. Direct policy callers must supply the socket peer address. Signing in or using the current launch token still works.
+
+- Provide an opt-in JSON content-type policy based on request framing, with exact route exemptions.
+
+- Allow a dedicated launcher credential header and report verified launcher requests to hosts after removing the header.
+
+- Allow hosts to admit and rewrite opaque-origin asset GET requests through an opt-in callback.
+
+- Apply the same pathname checks to an opaque asset request before calling the host and to any replacement path the host returns.
+
+- Let hosts opt in to public non-API GETs, including top-level document links from other sites.
+
+- A page's own telemetry posts no longer fill the trace file. A successful post to the telemetry ingress that takes 50 ms or less leaves no request row and is not exported. A failed or slow one is still recorded. The ingress marks its own answer with the `x-jini-quiet-request` response header, so this works wherever a host mounts it, as long as the host passes response headers on.
+
+- The browser measurement ingress and the timing routes are marked deprecated in favour of `@jini-ai/observability/routes`. Their behaviour is unchanged.
+
+- A request span can carry its database work: how many calls and how long they took (`db.query_count`, `db.query_time_ms`). A host that measures them passes them when the request ends, or calls `markRequestDatabaseWork` with the tracking middleware. Slow requests and a trace's steps show "Database calls" and "Database time" when present, and the export sends the two numbers.
+
 ## 0.7.48
 
 - Browser timings are now stored with the duration the page measured, not about 0 ms. Adds an optional `ObservabilityPort.recordFinished`, percentile and slowest-span reports over the SQLite trace file (`readTraceTimings`, `readSlowestTraces`, `trace-run.mjs --timings`), and two read-only assistant tools. `openDefaultLocalTrace` accepts `capture`. SQLite trace provider retention now trims the oldest rows of the whole file, not only those of its own app, scenario and commit, so an older commit can no longer force out the newest rows.

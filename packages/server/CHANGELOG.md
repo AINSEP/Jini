@@ -1,3 +1,7 @@
+## 0.7.51
+
+- `createErrorReporter` takes an optional `randomHex` source. It mints a separate reference for each failure when the ID port fails; core no longer reads the runtime's random source itself.
+
 ## 0.7.47
 
 - A failed CLI `--help` capability probe is no longer permanent. One slow or failed start turned the CLI's optional flags off until the process restarted. The run that hits the failure still runs without them; a later run probes again after a delay that doubles from 5 seconds to 10 minutes. A flag the CLI does not list stays cached as before. Each failed probe is now reported with the agent id, the reason (timeout, exit code or spawn error) and a redacted detail, through the optional `onCapabilityProbeFailure` of `createNativeAgentRuntime` / `createHostedAgentRuntime`. The server preset logs it as a warning.

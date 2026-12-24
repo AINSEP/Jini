@@ -1,3 +1,190 @@
+## 0.7.51
+
+- Screen operation attributes before browser delivery, server admission and SQLite storage. Keep labels and measurements, alias conversation identifiers and discard private fields without dropping the record.
+
+- Have AI trace export request error text only while the local store keeps it.
+
+- A model turn now records `firstEventMs`, the time to its first thinking, text or tool event, so a turn that thinks or calls a tool first no longer looks silent until it writes. AI runs show it as "First activity" beside "First text" (formerly "First reply"). `ttftMs` is unchanged.
+
+- Every tool that can stop to ask a person now has a plain title and summary for its approval card, including clearing the recorded trace history.
+
+- Limit diagnostics for unrecognized attribute names and report overflow once. Built-in attribute names keep their exact once-per-name diagnostics.
+
+- Bound timing and failure-evidence candidate scans, alongside job summaries and inferred AI step counts. Report when figures use sampled data. Legacy read-only files can fall back to a bounded scan of recently inserted rows.
+
+- A plugin that ships with the engine or the host now keeps its `jini` publisher id in a host that uses its own identity namespace, with no missing-id warning. The host's own section still wins when present, and plugins that a user adds are read through the host's namespace only.
+
+- Calculate timing and AI failure reasons from the same operations as the counts. Label rows when the read uses a sample of the newest operations.
+
+- `createErrorReporter` takes an optional `randomHex` source. It mints a separate reference for each failure when the ID port fails; core no longer reads the runtime's random source itself.
+
+- Drop and diagnose invalid protected attributes while retaining the rest of the telemetry record.
+
+- Add `redactErrorText` to `@jini-ai/core/redaction`: one masking step for error text saved on this computer. It hides secrets, email addresses, phone numbers and the user folder in paths. A 10 or 13 digit epoch time starting with 1 is no longer masked as a phone or card number by any redaction function. User folders under `/System/Volumes/Data`, `/Volumes/<disk>`, `/var/home` and `/export/home` are hidden without `homeDir`, and a one-segment `homeDir` such as `/root` no longer matches in the middle of a path. The SQLite trace store now applies it to stored error messages and stacks, and takes an optional `homeDir`.
+
+- Improve tool discovery for permission lookups, saving credentials, opening and duplicating pages, and configuring comment and outgoing mail providers.
+
+- Keep conversation correlation local with stable aliases and preserve session lookup for existing data.
+
+- Show the long-chat notice using measured context occupancy when the runtime reports it. Keep the measurement separate from billed input tokens.
+
+- The long-chat notice and the context warning no longer read a reply's summed input count as the size of the chat. They use the last model call's size where the agent reports it (Claude, live Codex) and stay quiet where it does not. Token totals and costs are unchanged.
+
+- Tool search: a request to open, show or go to the plugin screen now finds `page.navigate` first.
+
+- The Sentry and OpenTelemetry adapters now send less. This changes what current users receive:
+
+  - Sentry: an error arrives as its type, its code, its message and source file positions, with keys, emails, phone numbers and home folders masked in the message.
+  - Sentry: native crash upload (`crashUpload`) is now off by default, because a minidump holds process memory. A host that uses it must pass `nativeCrashUpload: true`.
+  - Sentry: the computer's name is no longer sent.
+  - OpenTelemetry: an exception event now carries the masked message and stack, and the code. No cost metric is sent, and token metrics only with `aiFields.tokens`.
+  - Both: only a fixed list of attribute names is sent, on errors, spans and metric labels. A host's own attribute names are dropped.
+  - Both: a value that does not look like a name from code is left out; an operation then shows as `operation` and an error type as `Error`.
+  - Both, and the built-in export: one rule in `@jini-ai/core/redaction` decides what counts as a name (`exportSafeName` and its model, route, host and request forms). A file path, a phone number or a tool name with a slash is left out.
+  - Both: provider, model and tool names are sent only when the host passes them in the new `aiFields` factory option. Token counts likewise.
+  - OpenTelemetry: no cost and no conversation id.
+
+  Langfuse is unchanged and is a separate choice: with full capture it sends prompts and replies.
+
+- A failed model turn, tool call or agent run now carries its masked error message into the saved trace and into what is exported, at every capture level, while error text is saved. New optional fields: `AiTraceSink.keepsErrorText`, `AiTraceToolCall.errorText` and `ExportedSpan.errorMessage`. Prompts, replies and successful tool results are not affected.
+
+- An error a page reports keeps its name, code, causes and grouped errors, and the error ID the page showed. A page's report never replaces an error already saved under its ID. `ErrorReport` has a new optional `keepExisting` in its context. A row a page wrote under its own ID gives way to a later server report. A malformed name or code, or a chain past the limits, drops that label or cuts the chain instead of refusing the whole batch.
+
+- A large log in a support bundle no longer holds the app while it is masked: the file is masked in windows, with the event loop given a turn between them, and the output is unchanged. A whole JSON document is still masked in one go, because masking by field name needs it parsed. `@jini-ai/core/redaction` adds `redactSecretsInTurns`; the caller supplies its `turn`.
+
+- Use measured sample counts for AI percentiles and processor averages, and display card figures in the same units as tables.
+
+- A thrown error's `cause` chain and `AggregateError` members now go with it, masked: in the stack that is saved and sent, in an exported span's `errorMessage`, and as a `causes` context in Sentry. New in `@jini-ai/core/redaction`: `errorChain`, `thrownCauses`, `thrownMessages`, `thrownStack`.
+
+- Look up one error by its id. The answer says whether it was found, removed by the age or size limit, or unknown, and carries the steps of its trace and the evidence saved with it. The page has a "Find by id" tab under Errors, and the assistant has `observability_read_error`, which adds related server log lines when `serverLogs` is given. Server logs can be narrowed by `errorId`, `runId` and `traceId`; the console tee's new `correlate` option puts those ids on each line.
+
+- An error's name is now checked wherever it is written, including the first line of a stack and the labels of causes: only a name that looks like one from code is written, and `Error` otherwise. A stack that does not open with a safe name and the current message is no longer read for where its name ends: only its last run of frames is kept, under `Error` and the current message.
+
+- A new read, `readErrorOccurrences`, lists the stored errors of one group with their stacks. The SQLite trace reader has it, it is served at `/errors/occurrences`, and on the observability page an error group opens to them.
+
+- Errors now keep their masked message and stack unless the host asks for `errorText: 'type'`. `capture` governs prompt, reply and tool text only, so a `metadata` or `off` capture no longer drops what went wrong. Secrets, contacts and home folders are still masked. A host that relied on `metadata` capture to leave messages out must now set `errorText: 'type'`.
+
+- A reported error now reads as one type in the saved copy, the export, OpenTelemetry and Sentry: the reporter's label, else the error's own name, else its class. The new `reportedErrorType` from `@jini-ai/core/errors/group` is that rule. The OpenTelemetry and Sentry adapters also keep `incident.id` when the id's digits could pass for a card number. A subclass of a built-in error that has its own name reads as that name, also when the reporter labels it by the built-in class.
+
+- Refused export settings no longer stop the app: the host's `onFailure` receives `{ error }`, its own throw is ignored, and the export status says what was refused (`refused`). The export form now says that errors are sent with private details masked. The clear-data tool works again, and the OpenTelemetry port entry can be imported from the published package.
+
+- `createObservabilityServer` can send what it records to an outside service. It is off until the app passes an `exporter` and `exportSettings` that turn it on, with secrets read through `resolveCredential`. What is sent is built from closed field lists: spans, measurements and errors, and model, tool names and token counts only as `aiFields` allows. An error goes with its message and stack, with keys, emails, phone numbers and home folders masked, unless the app saves no error text (`errorText: 'off'`). Prompts, replies and cost are never sent (the Langfuse adapter, a separate choice, is the exception). A library that quotes user input inside its own error message would still have that input sent. An address holding a user name, password, query string or fragment is refused, as is `http://` to any other computer, a header that holds a value outside a short list of harmless names, and a secret's name that looks like the secret. The server gains `exportStatus()` and `applyExportSettings()`. `ObservabilityStoreOptions` gains `onCrashImported` and `processRole`.
+
+- A failed call's output is no longer saved or exported as its error message. Traces keep error text only when its source marks it as an error message. A tool result carries the new `errorMessage` field for that; without it a failed tool call keeps its class, stage, sizes, name and times but no text. For Gemini CLI tools only the file, search and shell error types carry their message; any other type carries only its type name. A run error whose message is a raw response body, reply text or process output is marked `messageIsOutput`, and that text is saved only under full capture. Error messages kept below full capture are at most 512 characters. A provider's own error message can still quote part of a prompt.
+
+- Failed AI runs appear in the error list at default capture. Every failed run is saved as an error with its code, status and exit code, plus its message where error text is kept. A run whose error was reported under an incident id shares one row with that report. A destination with less than full capture no longer receives output that a full-capture destination keeps, and every error message it receives is at most 512 characters. Process output (stderr) is never used as a run's error message, and the local trace file saves text marked as output only as a label below full capture. Known limits: a run that fails before its process starts keeps only a general cause, and can show as two rows (a fix is planned for the next release). A host that calls `reportError` for a run failure without putting that error ID on the run's error event also gets two rows.
+
+- Failure reads say why: timing groups, AI totals and job totals carry the stored error text (most frequent first), when the last failure happened and whether the name is still failing. The page marks failure counts with an icon, shows that detail when a failing row is opened, offers "Copy details" and, when the host passes a target in `reporting`, "Report a problem", and the Overview lists what is failing now. An opened error offers the same two actions.
+
+- Long error names made of words, such as `ConditionalCheckFailedException`, are now sent as they are instead of becoming `Error`; runs shaped like keys or hashes are still left out. An exported error's group id is computed from the thrown type, code and operation, so errors whose names may not be sent stay in separate groups.
+
+- Records that are lost are now counted and shown.
+
+  - The overview shows how many records were not saved and how many were not sent, and a new read tool,
+    `observability_read_losses`, returns the first number. Hosts wire `losses` on the routes and the client.
+  - The loss counts also give what the store has written down over all runs (`inStore`), so a restart does not read
+    as none.
+  - A reported error that cannot be read is counted as lost.
+  - Records dropped when export settings change, and writes refused after shutdown starts, are counted.
+  - The browser-events route keeps a batch that holds an event of an unknown kind: it skips that event and
+    counts it, instead of refusing the batch.
+  - A log record or line too long for its size limit is cut and marked ` [cut]` instead of dropped, and
+    `cutCount` on the log buffer and file sinks says how often.
+  - When the host's ID port fails, the error reporter mints a unique ID rather than giving every such
+    failure the same one, if the host passes it a `randomHex` source. The SQLite trace store does the
+    same for a row that arrives without one.
+
+- Contact details are now masked in every log. Email addresses, phone numbers and IP addresses are hidden, and user folders are written as `~`, in the log buffer, log files, their fields and the error reporter's host record. `installConsoleTee` now masks by default; before, it changed nothing unless the host passed `redact`. Ids, times, ports and version numbers stay readable.
+
+- Add draft type contracts for the reusable observability module at `@jini-ai/core/contracts/observability-module`. The contracts are types only and may still change. `ErrorReport.context` takes an optional `origin`, the part of the app an error came from.
+
+- One error now has one group id, saved or exported. The rule moved to `@jini-ai/core/errors/group`, and export uses it with the app's `appRoot` and `minifiedOrigins`. Exported group ids are now 32 characters and differ from those sent before. `ImportedCrash` has a new optional `groupId`. Root: the store and export each hashed their own facts.
+
+- The observability page shows processor use over time, an Export tab with how the last send went, and a button that clears recorded data after the `confirm` slot says yes. `mountObservabilityRoutes` takes `exportStatus`, and `createObservabilityClient` takes `clear` and `exportStatus`, both off unless set. `ObservabilityTabId` gains `'export'`.
+
+- The observability page keeps a filter's select and choices when it goes back to "All", offers every job state, and narrows AI runs by result (`outcome` on `AiRunsQuery`). Server logs honour the end of the time range (`untilIso`), and an opened error shows its log lines, or those logged around the same time, labelled as such.
+
+- Make the observability page easier to read. A table too wide for its place moves its least important columns into the opened row instead of scrolling sideways; table columns carry that order as `dropOrder`. Times are shown in seconds once the largest figure reaches 10 s, and large figures drop the decimal. Without the host's own `Chart`, a line chart is drawn as plain SVG in the theme's colours, with the figures in a closed list. When the tabs and the filters do not fit on one row, the filters move to their own row above the tabs.
+
+- Page speed per page. The reader gains an optional `readPagePaintTotals`, the routes serve it at `/page-paints/totals`, and the observability page shows it on a Pages tab.
+
+- Add the observability page. `@jini-ai/observability/client` reads the module's routes with the host's own `fetch`, and `@jini-ai/observability/react` (React as an optional peer, with `observability/react/styles.css`) shows the AI and errors tabs. The host can keep the open tab, pass its own parts, add panels and set ranges and locale. The core page contract gains `activeTab`, `onTabChange`, `locale`, column descriptions, sort and cell marks for the table part, and `split` for a tab with a second row.
+
+- Keep the shared page's hook overrides internal, omit chat identifiers from its tool-gap contract, and report recording as inactive when closing begins.
+
+- A page's own telemetry posts no longer fill the trace file. A successful post to the telemetry ingress that takes 50 ms or less leaves no request row and is not exported. A failed or slow one is still recorded. The ingress marks its own answer with the `x-jini-quiet-request` response header, so this works wherever a host mounts it, as long as the host passes response headers on.
+
+- The assistant can read what the observability page shows: one read-only tool per reader method (`observability_read_examples`, `_trace_spans`, `_launches`, `_ai_runs`, `_ai_totals`, `_error_groups`, `_error_occurrences`, `_crashes`, `_resource_samples`, `_resource_series`, `_freezes`, `_jobs`, `_job_totals`, `_startup_steps`, `_page_paints`, `_page_paint_totals`) and `observability_read_export_status`. Each needs `system.read` and is registered only when the reader the host passes as `traceTimings`, or `readExportStatus`, has the read, so a host that already passes a reader gets new tools. No existing tool name changes.
+
+- `recording` on the observability server is now `false` until the store has really opened, so a read-only disk no longer reports that it is recording. The store is asked to open at start. `ObservabilityStore` has optional `open` and `opened`, and the SQLite trace store has both.
+
+- Observability routes and reads: only known query error codes are answered as bad requests; `origin` is required with `ingest`; a request event keeps no query string; the refused-batch code is `observability_invalid_batch`; store options take `homeDir`, `appRoot` and `exactSecrets`; job totals say when the backlog is truncated; start-up steps filter by role and launch; and a store that samples memory by itself is not sampled a second time.
+
+- A self-test of error saving replaces the test-error action. It saves one made-up error holding a made-up
+  secret and email, reads it back by its error ID, checks the masking and sends nothing outside this machine.
+  The marked row is left out of error lists, counts and export. `createObservabilityServer` offers it as
+  `selfTest`, and `ObservabilityReader` has a new optional `readError`.
+
+  Hosts must change their wiring:
+
+  - The tool `observability_send_test_error` is now `observability_run_self_test`, and takes `runSelfTest`
+    instead of `sendTelemetryTest`.
+  - The route `POST .../system/observability/test-error` is now `.../system/observability/self-test`
+    (`observabilitySelfTestRoute`, dependency `runSelfTest`), and the status flag is `canRunSelfTest`.
+  - The admin screen's API, port and types are renamed to match.
+
+  `createTelemetryTestProbe` is still exported for a host that wants to check its outside providers.
+
+- The SQLite trace store records observability signals (run timing and retries, jobs, start-up steps, freezes, page paints, resource samples) through `signals`, keeps grouping facts for errors, and reads them back with `createTraceObservabilityReader` and on `timings`. A job is stuck after 15 minutes unless `jobStuckLimits` says otherwise. The new tables are made on first use and the file stays at schema version 5.
+
+- After a hard kill the number of lost records cannot be known, and it is now said rather than left to look like none. `ObservabilityLosses` has an optional `note`, filled by the server module, and the saved error of a process that ended unexpectedly says that records it had not yet written are lost and are not counted.
+
+- The overview shows an unknown count, not zero, while nothing is being recorded. A stored count of lost records that cannot be read is now shown as such (`ObservabilityLosses.inStoreUnread`), and the card of lost records says what its count leaves out.
+
+- Allow hosts to supply their own row size measure when paging within an output byte budget.
+
+- Recognize equivalent loopback peer addresses and reject malformed address literals.
+
+- A custom-named error reported through the error reporter is saved and exported under its own name, not `Error`.
+
+- Tool search: a plugin guide that ranks above tools matching every word of the query now moves down only past the best three of them. Before, it moved below the last such tool, however weak that match was.
+
+- Report when an enabled plugin could not start, with its reason and error code when available.
+
+- Find installed plugin guidance using its short summary, keep matching action tools ahead of guidance, and distinguish accessibility from access control.
+
+- Query active failure groups directly for the overview. Show incomplete or failed reads with a retry action, and carry job failure-list truncation through to the page.
+
+- Redaction now masks secrets written inside JSON-escaped text (`{\"password\":\"…\"}`, `Bearer \"…\"`) and credentials in URLs written with `\/` or percent-encoding. A URL match no longer runs into the text after it, and times, byte sizes and integer limits are no longer masked as phone or card numbers.
+
+- Redacting many short strings is much faster: each rule is compiled once and checked before it walks the matches, and rules that need a `:`, `=` or `@` are skipped for text without one. What is masked does not change.
+
+- Redaction now leaves `true`, `false`, `null`, `undefined`, a comparison, and the call a declared variable is set from as they are beside a name such as `password` or `token`, and no longer masks the first word of a sentence that follows a tool name ending that way.
+
+- Redaction hides a URL password that holds a raw `/`, `#` or `?`, as in the text of an "Invalid URL" error.
+
+- A large tool result no longer holds the host while it is masked for the saved event: the event loop gets a turn about every 20 ms, with the same masked output. `@jini-ai/core` adds `redactValueInTurns` and `redactSecretsInTurns`. The caller supplies their `turn`, so core holds no timer.
+
+- Add `@jini-ai/core/text/escape`, a dependency-free entry for `escapeHtml`, `escapeXml` and `escapeRegExp`, and use it in the CMS render modules. Importing them no longer loads the whole `@jini-ai/core/text` barrel, which matters to hosts that render themes in short-lived workers.
+
+- A request span can carry its database work: how many calls and how long they took (`db.query_count`, `db.query_time_ms`). A host that measures them passes them when the request ends, or calls `markRequestDatabaseWork` with the tracking middleware. Slow requests and a trace's steps show "Database calls" and "Database time" when present, and the export sends the two numbers.
+
+- Share disk space checks between database backups, snapshots, and media writes. Recognize filesystem quota and SQLite storage exhaustion without exposing driver messages.
+
+- `createStartupStepRecorder` (from `@jini-ai/observability/server`) saves an AI run's start-up stages under that run's trace; give it to the agent executor's `startupSpanSink`. `FinishedOperation` gains an optional `traceId`, which the SQLite trace port honors when there is no `traceparent`.
+
+- Include the total dropped reference count in static export reports and show when the report contains only a sample.
+
+- Retain single-line agent display names that contain spaces in telemetry attributes.
+
+- `exportSafeHost` keeps a loopback address such as `127.0.0.1`, so exported data can name a server on the same computer. Every other numeric address is still dropped.
+
+- Carry tool-vouched record identifiers in structured validation errors, with bounds and secret checks. Keep error messages subject to normal redaction.
+
+- Clearing the recorded history is declared as a `policy` approval, so a host whose approval policy asks for deletes asks once, with its own card. Without such a policy the executor still asks.
+
+- Rank the slowest operations after filtering for groups with enough timing samples.
+
 ## 0.7.50
 
 - Report declined batch items separately from succeeded and failed items.

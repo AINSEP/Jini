@@ -1,3 +1,15 @@
+## 0.7.51
+
+- A plugin that ships with the engine or the host now keeps its `jini` publisher id in a host that uses its own identity namespace, with no missing-id warning. The host's own section still wins when present, and plugins that a user adds are read through the host's namespace only.
+
+- Show a start failure for enabled plugins when the boot conflict check could not finish and their code was left unattached.
+
+- Keep provider start failures tied to the actual attachment. A caller’s earlier timeout or an invalid host clock no longer hides the eventual setup error.
+
+- Report when an enabled plugin could not start, with its reason and error code when available.
+
+- Redact filesystem and stack details from stored plugin start failures while preserving the typed reason and code.
+
 ## 0.7.50
 
 - `registerEnabled` now resolves to the attachment for the executable plugin tools it subscribes. A host that registers again should call its `dispose({})` first.

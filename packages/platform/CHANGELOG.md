@@ -1,3 +1,9 @@
+## 0.7.51
+
+- A file lock left empty by a process that was killed while creating it is now reclaimed after 60 seconds, also with `staleMs: Infinity`. Before, it blocked the store for good.
+
+- A file lock whose new file cannot be read back for a moment (Windows can refuse with EPERM) is now removed and taken again, instead of the caller waiting on its own lock until it times out.
+
 ## 0.7.50
 
 - `openBrowser()` no longer lets a command-line program exit before the result arrives. The bounded confirmation timer now keeps the process running until the launcher settles or the wait expires.

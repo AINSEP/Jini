@@ -34,6 +34,8 @@ export interface PluginIsolationPorts {
 const documentation = new Set(['package.json', 'README.md', 'LICENSE', 'NOTICE', 'CHANGELOG.md']);
 /** The catalog's whole payload: data plus its hand-written type declaration. Neither can carry code or plugin files. */
 const catalogPayload: ReadonlySet<string> = new Set(['catalog.json', 'catalog.d.ts']);
+/** Provider modules that published library files import from outside their own folder. Each is named here after review. */
+const sharedProviderLibraryFiles: ReadonlySet<string> = new Set(['dist/export-attributes.js', 'dist/export-attributes.d.ts']);
 const pluginReference = /@jini-ai\/(?:plugin-[a-z0-9-]+|provider-plugins)(?=$|[^a-z0-9-])/;
 const neutralHelpers = new Set(['attribution.ts', 'telemetry-reporter.ts', 'trim-trailing-slashes.ts']);
 // Agent payloads publish under `<name>/` of the agent-plugins package; provider payloads under `plugins/<id>/`.
@@ -214,14 +216,14 @@ function isRetainedLicenseRecord(required: { rest: readonly string[] }): boolean
     && /^(?:(?:licen[sc]e|copying|notice)(?:$|[.-][^/]*)|SOURCE|package-license\.json)$/i.test(rest[3] ?? '');
 }
 
-/** One packed path of the provider distribution: `catalog.json`, or a `plugins/<id>/` payload of a
+/** One packed path of the provider distribution: `catalog.json`, a reviewed shared library file, or a `plugins/<id>/` payload of a
  * reviewed provider source that has no package of its own and names no other plugin inside it. */
 function assertProviderDistributionPath(required: {
   path: string; pluginIds: ReadonlySet<string>; providerSourceExists: (input: { id: string }) => boolean;
   exports: unknown;
 }): void {
   const { path, pluginIds } = required;
-  if (documentation.has(path) || path === 'catalog.json') return;
+  if (documentation.has(path) || path === 'catalog.json' || sharedProviderLibraryFiles.has(path)) return;
   const [root, id = '', ...rest] = path.split('/');
   // A reviewed provider's library file sits in a `dist/<id>/` folder that one of its explicit `./<id>/<sub>` exports targets.
   const folder = `./${path.slice(0, path.lastIndexOf('/') + 1)}`;

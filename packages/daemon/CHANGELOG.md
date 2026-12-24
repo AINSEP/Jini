@@ -1,3 +1,31 @@
+## 0.7.51
+
+- Show unavailable tool server notices once per assistant session and server. If a server is admitted again, a later failure can show a new notice.
+
+- A model turn now records `firstEventMs`, the time to its first thinking, text or tool event, so a turn that thinks or calls a tool first no longer looks silent until it writes. AI runs show it as "First activity" beside "First text" (formerly "First reply"). `ttftMs` is unchanged.
+
+- Allow a host to list deleted schedules from a scoped SQLite routine store before erasing retained personal text.
+
+- Show the long-chat notice using measured context occupancy when the runtime reports it. Keep the measurement separate from billed input tokens.
+
+- Only use an input count for the long-chat notice when it measures a single call. Older saved counts with unspecified scope no longer trigger false notices.
+
+- The long-chat notice and the context warning no longer read a reply's summed input count as the size of the chat. They use the last model call's size where the agent reports it (Claude, live Codex) and stay quiet where it does not. Token totals and costs are unchanged.
+
+- A failed call's output is no longer saved or exported as its error message. Traces keep error text only when its source marks it as an error message. A tool result carries the new `errorMessage` field for that; without it a failed tool call keeps its class, stage, sizes, name and times but no text. For Gemini CLI tools only the file, search and shell error types carry their message; any other type carries only its type name. A run error whose message is a raw response body, reply text or process output is marked `messageIsOutput`, and that text is saved only under full capture. Error messages kept below full capture are at most 512 characters. A provider's own error message can still quote part of a prompt.
+
+- Failed AI runs appear in the error list at default capture. Every failed run is saved as an error with its code, status and exit code, plus its message where error text is kept. A run whose error was reported under an incident id shares one row with that report. A destination with less than full capture no longer receives output that a full-capture destination keeps, and every error message it receives is at most 512 characters. Process output (stderr) is never used as a run's error message, and the local trace file saves text marked as output only as a label below full capture. Known limits: a run that fails before its process starts keeps only a general cause, and can show as two rows (a fix is planned for the next release). A host that calls `reportError` for a run failure without putting that error ID on the run's error event also gets two rows.
+
+- A failed agent run keeps the exit code its process reported (`AGENT_EXIT_<n>`) when the runtime named no more specific cause. A signal name that the operating system does not know is left out of the failure record.
+
+- A large tool result no longer holds the host while it is masked for the saved event: the event loop gets a turn about every 20 ms, with the same masked output. `@jini-ai/core` adds `redactValueInTurns` and `redactSecretsInTurns`. The caller supplies their `turn`, so core holds no timer.
+
+- Carry tool-vouched record identifiers in structured validation errors, with bounds and secret checks. Keep error messages subject to normal redaction.
+
+- `parseToolExecutionLine` drops record ids unless the caller says the peer is authenticated.
+
+- A version conflict that names record ids is reported as a conflict again, not a plain bad request, and the ids still reach the caller.
+
 ## 0.7.50
 
 - The frontend-session owner gate now tells the host's error sink which check refused a resolved owner (no bind token, wrong token, or wrong owner). A request with no owner is not reported. The HTTP response is unchanged, and a refused request still never settles a waiting call. `FrontendSessionRegistry` gains an optional `sessionRefusal` diagnostic.

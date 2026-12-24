@@ -1,3 +1,21 @@
+## 0.7.51
+
+- The execution settings show the local CLI scope sentence once. The Local CLI tab now has a short fixed caption, "Use a code-agent CLI", and `localCliScopeLabel` appears only above the agent list.
+
+- `useFileTree`: an arrow key no longer leaves keyboard focus on the old row when the list had just refreshed. A pending focus move is dropped if its row disappears, and focus is not pulled back into the tree once it has moved elsewhere.
+
+- Load the MCP renderer when a view opens and provide a retry if the renderer fails to load.
+
+- MCP UI: an `initializedTimeoutMs` that is not finite, such as `Infinity`, now sets no limit on loading the view renderer or on the handshake. Before, it ended both at once. The renderer library's own fixed 10 s wait for the sandbox proxy page to report ready still applies; this setting cannot lift it.
+
+- When the view renderer cannot be loaded, the card now shows the reason, reports it through `onEvent`, gives up after `initializedTimeoutMs` if the load never finishes, and says to reload the page after a repeated failure. Cards no longer flash "Loading…" once the renderer is loaded.
+
+- MCP UI: an `initializedTimeoutMs` above 2147483647, the longest delay a timer holds, now sets no limit. Before, the timer overflowed and reported a time-out at once.
+
+- Add `@jini-ai/observability/browser`: `recordPage` records page load, views, long tasks, window errors and, once per page view, first and largest content paint, first byte, interaction delay and layout shift. `createBrowserObservabilityPort` now has `record` for that paint signal. `createPageTimings` in `@jini-ai/ui` is deprecated in favour of the new entry and still works.
+
+- In a narrow settings dialog, the caption of an execution mode button now sits on its own line when it does not fit beside the title, instead of being cut to single letters.
+
 ## 0.7.50
 
 - `toolApprovalConfirmation` takes an optional second argument, `{ detailsAreComplete: true }`, for hosts whose own rows already cover the arguments. It drops the "Not shown above" row; the full input stays under the raw view, and long text left out of the rows is still shown. The default is unchanged.

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { testBundledPackage } from '../../__tests__/test-bundled-skill-plugin.mjs';
 
-const bundle = testBundledPackage({ url: import.meta.url, name: 'operations', version: '0.1.0' });
+const bundle = testBundledPackage({ url: import.meta.url, name: 'operations', version: '0.1.1' });
 
 test('operations covers delivery, telemetry and recovery', async () => {
   const { names } = await bundle();
