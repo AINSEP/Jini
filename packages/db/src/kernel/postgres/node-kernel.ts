@@ -21,7 +21,6 @@ export function nodePostgresKernel<DB>(
     ...(Client ? { Client } : {}),
   };
   const base = new Kysely<DB>({ dialect: new PostgresDialect({ pool: adapter }) });
-  let closing: Promise<void> | undefined;
   return buildKernel<DB>({ driver: {
     dialect: "postgres",
     transport,
@@ -32,6 +31,6 @@ export function nodePostgresKernel<DB>(
     ...optional,
     begin: (body) => base.transaction().execute((tx) => body(tx)),
     lockKey: postgresLockKey,
-    close: () => closing ??= base.destroy().finally(endPool),
-  } });
+    close: () => base.destroy().finally(endPool),
+  } }, { drainBeforeClose: true });
 }

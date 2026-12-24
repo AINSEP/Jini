@@ -15,6 +15,7 @@ import {
 import type { DbTransport } from "./port.js";
 import { TurnLock } from "./turn-lock.js";
 import { registerKernelControls } from "./owned-transaction.js";
+import { createKernelLifetime } from "./kernel-lifetime.js";
 import type { IdleTurnControl } from "./idle-turn.js";
 
 /** An owned transaction's hook that runs before its turn is released. */
@@ -165,12 +166,14 @@ async function kernelBackup<DB>({ rt, destPath }: { rt: KernelRuntime<DB>; destP
   await takingTurn(lock, "exclusive", () => driver.backup!(destPath));
 }
 
-export function buildKernel<DB>({ driver }: { driver: KernelDriver<DB> }, _optional: Record<string, never> = {}): KyselyKernel<DB> {
+export function buildKernel<DB>({ driver }: { driver: KernelDriver<DB> }, { drainBeforeClose = false }: { drainBeforeClose?: boolean } = {}): KyselyKernel<DB> {
   const lock = driver.oneConnection ? (driver.turnLock ?? new TurnLock()) : undefined;
   const rt: KernelRuntime<DB> = { driver, scope: new AsyncLocalStorage<Scope<DB>>(), lock, own: { transactions: 0 } };
+  const lifetime = drainBeforeClose ? createKernelLifetime({ close: () => driver.close() }) : undefined;
+  const admit = lifetime?.admit ?? (<T>(work: () => Promise<T>) => work());
   const require = (capability: keyof StorageCapabilities): void => requireCapability({ rt, capability });
-  const run = <T>(fn: (db: Kysely<DB>) => T | Promise<T>): Promise<T> => kernelRun({ rt, fn });
-  const transaction = <T>(fn: () => Promise<T>, owned?: OwnedTurn): Promise<T> => kernelTransaction({ rt, fn, owned });
+  const run = <T>(fn: (db: Kysely<DB>) => T | Promise<T>): Promise<T> => admit(() => kernelRun({ rt, fn }));
+  const transaction = <T>(fn: () => Promise<T>, owned?: OwnedTurn): Promise<T> => admit(() => kernelTransaction({ rt, fn, owned }));
 
   const kernel: KyselyKernel<DB> = {
     dialect: driver.dialect,
@@ -186,8 +189,8 @@ export function buildKernel<DB>({ driver }: { driver: KernelDriver<DB> }, _optio
     },
     inTransaction: () => rt.scope.getStore()?.kind === "transaction",
     require,
-    backupTo: (destPath) => kernelBackup({ rt, destPath }),
-    close: () => driver.close(),
+    backupTo: (destPath) => admit(() => kernelBackup({ rt, destPath })),
+    close: lifetime?.close ?? (() => driver.close()),
   };
   registerKernelControls({ kernel: kernel as KyselyKernel<unknown>, ownedTransaction: {
     assertAvailable: () => assertOwnedAvailable({ rt }),

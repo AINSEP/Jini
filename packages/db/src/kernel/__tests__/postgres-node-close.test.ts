@@ -32,3 +32,27 @@ it.each([false, true])("waits for the injected pool once when close is called tw
   await kernel.close();
   expect(end).toHaveBeenCalledOnce();
 });
+
+it("drains submitted queries and nested transaction work before ending the pool", async () => {
+  const events: string[] = [];
+  const client: PgPoolClient = { query, release() { events.push("released"); } };
+  const end = vi.fn(async () => { events.push("ended"); });
+  const kernel = nodePostgresKernel({
+    pool: { options: {}, end, connect: async () => { events.push("connected"); return client; }, on() {} },
+    transport: "node-postgres",
+    oneConnection: false,
+  });
+  const submitted = kernel.execute(sql`select 1`);
+  const transaction = kernel.transaction(async () => {
+    await kernel.execute(sql`select 2`);
+    events.push("nested query completed");
+  });
+  const closing = kernel.close();
+  const again = kernel.close();
+  const rejected = expect(kernel.execute(sql`select 3`)).rejects.toThrow("The database is closing.");
+  await Promise.all([submitted, transaction, closing, again, rejected]);
+  expect(events[0]).toBe("connected");
+  expect(events.indexOf("nested query completed")).toBeLessThan(events.indexOf("ended"));
+  expect(events.at(-1)).toBe("ended");
+  expect(end).toHaveBeenCalledOnce();
+});
