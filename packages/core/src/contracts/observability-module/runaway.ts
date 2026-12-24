@@ -27,12 +27,22 @@ export type RunawayWarning = RunawaySubject & {
   readonly limit: number;
 };
 
-/** Where warnings go. It has two levels, so that a person is interrupted rarely. */
+/** Where warnings go. It has two levels, so that a person is interrupted rarely. A method that throws
+ * is ignored: it reaches neither the caller nor the other methods. */
 export interface RunawayWarningSink {
   /** A limit was crossed. Show it and keep it readable; do not interrupt. */
-  show(warning: RunawayWarning): void;
-  /** It lasted, or a second cause joined it. One interruption for everything that holds now. */
+  show(required: { warning: RunawayWarning }): void;
+  /**
+   * Get the person's attention once, for everything listed, longest-lasting first. Called when one
+   * cause has lasted `interruptAfterMinutes`, or as soon as two different `cause` values hold at once.
+   * One loop often repeats as a request, an operation and a database write together: that is one
+   * cause, `repeat`, and does not interrupt early. While anything already interrupted for still holds,
+   * a later warning is only shown.
+   */
   interrupt(required: { warnings: readonly RunawayWarning[] }): void;
+  /** A shown warning is over: below its limit for 5 minutes. Sent once. If it starts again the same
+   * day it is not shown or interrupted for a second time. */
+  end(required: { subject: RunawaySubject; at: number }): void;
 }
 
 export interface RunawaySettings {
