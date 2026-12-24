@@ -3292,6 +3292,10 @@
     {
       "id": "9c2ea48efc49",
       "reason": "Obsolete measurement: the shards were rebalanced from newer package timings, which the current comment describes."
+    },
+    {
+      "id": "c34aa7dab178",
+      "reason": "Log sources are now collected one after another instead of through a queue; the new comment on collectLogSources says why."
     }
   ]
 }
