@@ -102,6 +102,7 @@ describe('createObservabilityServer', () => {
     const losses = await unread.readLosses();
     expect(losses.inStore).toBeUndefined();
     expect(losses.note).toContain('could not be read');
+    expect(losses.inStoreUnread).toBe(true);
     await unread.close();
   });
 

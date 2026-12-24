@@ -153,6 +153,8 @@ export interface ObservabilityLosses {
   /** The count written in the store, from every run since it was last cleared. It is not part of
    * `notSaved` and can overlap it. Absent when the store does not keep or cannot read one. */
   readonly inStore?: number | undefined;
+  /** True when the store keeps that count and it could not be read. */
+  readonly inStoreUnread?: boolean | undefined;
 }
 
 /** How much of an error is saved. `'type'` keeps its type, code and location and no message text;

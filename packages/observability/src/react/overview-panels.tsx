@@ -41,7 +41,8 @@ function FailedCard({ title, failure, retry, translate }: {
   );
 }
 
-function countCard<Value>({ title, load, count }: {
+/** A read made while recording is off holds nothing, which is not a count of zero. */
+function countCard<Value extends { readonly recording?: boolean }>({ title, load, count }: {
   title: string; load: (context: Context) => Promise<Value>; count: (value: Value) => Counted;
 }) {
   return function CountCard(context: Context & ReadHooked) {
@@ -49,10 +50,13 @@ function countCard<Value>({ title, load, count }: {
     const { translate, Card } = context.slots;
     const { value, error, retry } = useReadHook(() => load(context), context.scope);
     if (error !== undefined) return <FailedCard title={title} failure={error} retry={retry} translate={translate} />;
-    const shown = value === undefined ? { note: translate('Loading') } : shownAs(count(value), { translate, locale: context.locale });
-    return <Card title={translate(title)} {...shown} />;
+    const words = { translate, locale: context.locale };
+    return <Card title={translate(title)} {...(value === undefined ? { note: translate('Loading') }
+      : value.recording === false ? NOT_RECORDED(translate) : shownAs(count(value), words))} />;
   };
 }
+
+const NOT_RECORDED = (translate: Words['translate']): Shown => ({ figure: { value: null, unit: 'count' }, note: translate('Recording is off.') });
 
 const total = <Row,>({ rows }: ObservabilityRows<Row>, of: (row: Row) => number) => rows.reduce((sum, row) => sum + of(row), 0);
 
@@ -94,35 +98,46 @@ const CARDS: readonly CardEntry[] = [
   }) },
 ];
 
-/** Not an area of its own, and shown only above zero: it warns that the other counts are short. A
- * second card of one read is `quiet` when that read fails, which the first card already shows. */
+/** `value` is `null` where the count could not be read. `also` says what it leaves out. */
+interface Lost { readonly value: number | null; readonly also?: string | undefined }
+
+/** Not an area of its own, and shown only above zero or when unknown: it warns that the other counts
+ * are short. A second card of one read is `quiet` when that read fails, which the first card shows. */
 function lossCard({ title, load, note = 'Since the app started.', quiet = false }: {
-  title: string; load: (data: ObservabilityPageData) => Promise<number>; note?: string; quiet?: boolean;
+  title: string; load: (data: ObservabilityPageData) => Promise<Lost>; note?: string; quiet?: boolean;
 }) {
   return function LossCard(context: Context & ReadHooked) {
     const { useReadHook = useRead } = context;
     const { translate, Card } = context.slots;
-    const { value, error, retry } = useReadHook(() => load(context.data), context.scope);
+    const { value: lost, error, retry } = useReadHook(() => load(context.data), context.scope);
     if (error !== undefined) return quiet ? null : <FailedCard title={title} failure={error} retry={retry} translate={translate} />;
-    if (value === undefined || value === 0) return null;
-    return <Card title={translate(title)} figure={{ value, unit: 'count' }} note={translate(note)} tone="problem" />;
+    if (lost === undefined || lost.value === 0) return null;
+    const notes = [note, ...(lost.also === undefined ? [] : [lost.also])].map(translate).join(' ');
+    return <Card title={translate(title)} figure={{ value: lost.value, unit: 'count' }} note={notes}
+      tone={lost.value === null ? 'warning' : 'problem'} />;
   };
 }
 
 const LOSS_CARDS: readonly CardEntry[] = [
   { read: 'readLosses', Card: lossCard({
     title: 'Records not saved',
-    load: async data => (await data.readLosses!()).notSaved,
+    load: async data => {
+      const { notSaved, note } = await data.readLosses!();
+      return { value: notSaved, also: note };
+    },
   }) },
   { read: 'readLosses', id: 'storedLosses', Card: lossCard({
     title: 'Records not saved, all runs',
     note: 'Written in the store since it was last cleared.',
     quiet: true,
-    load: async data => (await data.readLosses!()).inStore ?? 0,
+    load: async data => {
+      const { inStore = 0, inStoreUnread = false } = await data.readLosses!();
+      return inStoreUnread ? { value: null, also: 'The count written in the store could not be read.' } : { value: inStore };
+    },
   }) },
   { read: 'readExportStatus', Card: lossCard({
     title: 'Records not sent',
-    load: async data => (await data.readExportStatus!()).reduce((sum, exporter) => sum + exporter.dropped, 0),
+    load: async data => ({ value: (await data.readExportStatus!()).reduce((sum, exporter) => sum + exporter.dropped, 0) }),
   }) },
 ];
 

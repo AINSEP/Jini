@@ -116,12 +116,12 @@ function countLosses(store: ObservabilityStore | undefined) {
 }
 
 /** A count that cannot be read is said to be so: left out in silence it would read as none. */
-async function writtenLosses(store: ObservabilityStore | undefined): Promise<Pick<ObservabilityLosses, 'inStore' | 'note'>> {
+async function writtenLosses(store: ObservabilityStore | undefined): Promise<Pick<ObservabilityLosses, 'inStore' | 'inStoreUnread' | 'note'>> {
   try {
     const inStore = await store?.storedLosses?.();
     return { note: UNCOUNTED, ...(inStore === undefined ? {} : { inStore }) };
   } catch {
-    return { note: `${UNCOUNTED} The count written in the store could not be read.` };
+    return { inStoreUnread: true, note: `${UNCOUNTED} The count written in the store could not be read.` };
   }
 }
 

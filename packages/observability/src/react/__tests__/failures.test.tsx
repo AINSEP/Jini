@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { FailureFacts } from '@jini-ai/core/contracts/observability';
 import { ObservabilityPage } from '../page.js';
@@ -50,5 +50,22 @@ describe('a failure on the page', () => {
     }), readErrorGroups: answer([]) }} />);
     fireEvent.click(await screen.findByRole('button', { name: '/save' }));
     expect(await screen.findByText('disk full')).toBeDefined();
+  });
+});
+
+describe('a count that is not known', () => {
+  it('is not shown as zero when nothing is being recorded', async () => {
+    const off = async () => ({ rows: [], truncated: false, recording: false });
+    const { container } = render(<ObservabilityPage data={{ readErrorGroups: off, readCrashes: off }} />);
+    await waitFor(() => expect(screen.getAllByText('Recording is off.', { selector: '.jini-obs-card p' })).toHaveLength(2));
+    expect([...container.querySelectorAll('.jini-obs-figure')].map(figure => figure.textContent)).not.toContain('0');
+  });
+
+  it('says so when the stored count of lost records cannot be read, and what the count leaves out', async () => {
+    const readLosses = async () => ({ notSaved: 3, note: 'Some are never counted.', inStoreUnread: true });
+    render(<ObservabilityPage data={{ readErrorGroups: answer([]), readLosses }} />);
+    expect(await screen.findByText('Records not saved, all runs')).toBeDefined();
+    expect(screen.getByText(/The count written in the store could not be read\./)).toBeDefined();
+    expect(screen.getByText('Since the app started. Some are never counted.')).toBeDefined();
   });
 });
