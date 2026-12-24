@@ -1,8 +1,8 @@
-import { randomUUID } from 'node:crypto';
 /**
  * @file The row of facts kept beside an error: what it is grouped by. The rule itself is core's, which
  * export uses too.
  */
+import { randomUUID } from 'node:crypto';
 import type { ErrorOrigin } from '@jini-ai/core/contracts/observability-module';
 import { errorGroupFacts, type GroupFacts } from '@jini-ai/core/errors/group';
 import type { SqliteTraceTags, TraceErrorRecord } from './contract.js';
@@ -103,9 +103,10 @@ export function errorRecorder({ queue, settings, factSettings, evidence }: {
     };
     if (marker === undefined || traceId == null) return queue.writeRecord(write, true);
     const prepare: NonNullable<QueuedWrite['prepare']> = async (db, preparation) => {
+      // Every admitted report must leave its marker even if the close budget is already spent.
+      await preparation.transaction(() => markPendingEvidence(db, marker, settings.tags, traceId));
       if (!preparation.keepGoing()) return false;
       const { tags, secrets: scoped } = evidence.settings(traceId, settings);
-      await preparation.transaction(() => markPendingEvidence(db, marker, tags, traceId));
       // The queued report still owns its rule if newer reports filled the trace cache before commit.
       return maskLinkedEvidence(db, { traceId, tags, secrets: [...scoped, ...secrets] }, preparation);
     };

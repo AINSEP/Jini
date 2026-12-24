@@ -100,7 +100,8 @@ it('publishes no report after closing between masking batches and clears pending
   const path = join(folder, 'trace.sqlite');
   try {
     using writer = openTestTraceDatabase(path);
-    const store = createSqliteTraceStore({ open: () => writer.db, path, tags });
+    let now = 0;
+    const store = createSqliteTraceStore({ open: () => writer.db, path, tags }, { maskingClock: () => now });
     await store.open();
     await writer.db.run({ sql: `WITH RECURSIVE ids(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM ids WHERE i < 180)
       INSERT INTO spans(app,scenario,"commit",span_id,trace_id,kind,name,started_at,ended_at)
@@ -129,6 +130,7 @@ it('publishes no report after closing between masking batches and clears pending
           expect(timeline.events).toHaveLength(100);
           visible = JSON.stringify([spans, timeline]);
           closing = store.close({});
+          now = 2_000;
         }
       }
       return result;
@@ -141,6 +143,7 @@ it('publishes no report after closing between masking batches and clears pending
     expect(visible).not.toContain(secret);
     using next = openTestTraceDatabase(path);
     expect(await next.db.query({ sql: 'SELECT error_id FROM errors' })).toEqual([]);
+    expect(await next.db.query({ sql: 'SELECT trace_id FROM trace_pending_masks' })).toEqual([{ trace_id: traceId }]);
     const before = await next.db.query({ sql: 'SELECT count(*) AS count FROM spans WHERE name = ?', params: [secret] });
     expect(before).toEqual([{ count: 116 }]);
 

@@ -4,6 +4,18 @@ import { scopeValues } from './scope.js';
 
 export const PENDING_EVIDENCE = 'trace_pending_masks';
 
+const MASKING_CLOSE_BUDGET_MS = 2_000;
+
+/** All report scans and recovery share the deadline of the store's first close. */
+export function createMaskingShutdown(now: () => number = () => performance.now()) {
+  let deadline: number | undefined;
+  return {
+    begin: () => { deadline ??= now() + MASKING_CLOSE_BUDGET_MS; },
+    isOpen: () => deadline === undefined,
+    canMask: () => deadline === undefined || now() < deadline,
+  };
+}
+
 export async function markPendingEvidence(db: SqliteTraceDatabase, id: string, tags: SqliteTraceTags, traceId: string): Promise<void> {
   // The marker names a trace and the work item. Report secrets are never saved in it.
   await db.exec({ sql: `CREATE TABLE IF NOT EXISTS ${PENDING_EVIDENCE} (
@@ -22,7 +34,7 @@ export async function removePendingEvidence(db: SqliteTraceDatabase, id: string)
 export const pendingTableSql = `SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '${PENDING_EVIDENCE}'`;
 
 export async function recoverPendingEvidence(db: SqliteTraceDatabase, keepGoing: () => boolean): Promise<void> {
-  if ((await db.query({ sql: pendingTableSql })).length === 0) return;
+  if (!keepGoing() || (await db.query({ sql: pendingTableSql })).length === 0) return;
   // Opening owns this connection. No report secrets survive a close, so recovery clears
   // the text rather than guessing which substrings were meant to be redacted.
   const transaction = async (work: () => Promise<void>) => db.transaction({ work });

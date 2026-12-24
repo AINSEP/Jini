@@ -147,6 +147,7 @@ async function maskTable(db: SqliteTraceDatabase, table: string, columns: readon
   while (cursor !== undefined && preparation.keepGoing()) {
     const after = cursor;
     await preparation.transaction(async () => {
+      if (!preparation.keepGoing()) return;
       cursor = await maskSlice(db, table, columns, { owner, traceId, cursor: after, secrets, facts });
     });
     await setImmediate();
@@ -160,11 +161,13 @@ function traceIndex(table: string): string {
 
 /** Rewrite linked text in short writer transactions. An interrupted scan leaves its marker for recovery. */
 export async function maskLinkedEvidence(db: SqliteTraceDatabase, scope: MaskScope, preparation: WritePreparation): Promise<boolean> {
+  if (!preparation.keepGoing()) return false;
   const factTable = await db.query({ sql: "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'error_facts'" });
   for (const [table, fields] of Object.entries(TEXT_COLUMNS)) {
     const present = await db.query({ sql: `SELECT name FROM pragma_table_info('${table}')` });
     const columns = fields.filter(field => present.some(row => row.name === field));
     if (columns.length === 0) continue;
+    if (!preparation.keepGoing()) return false;
     await ensureLookupIndex(db, traceIndex(table), table, 'app, scenario, "commit", trace_id');
     const done = await maskTable(db, table, columns, { ...scope, facts: table === 'errors' && factTable.length > 0 }, preparation);
     if (!done) return false;

@@ -36,6 +36,7 @@ interface WriterOptions {
   connect(): Promise<SqliteTraceDatabase>;
   serialize<T>(work: () => Promise<T>): Promise<T>;
   afterCommit(db: SqliteTraceDatabase): Promise<void> | undefined;
+  keepPreparing?: () => boolean;
   close(db: SqliteTraceDatabase): Promise<void>;
   report: FailureReporter;
   shutdown(): void;
@@ -271,7 +272,7 @@ export function createWriteQueue(options: WriterOptions) {
     let committed = false;
     try {
       const opened = link.current() ?? await link.open();
-      const written = await commitReadyBatch(options, { db: opened, batch, losses, budgetMs, keepGoing: () => !closing });
+      const written = await commitReadyBatch(options, { db: opened, batch, losses, budgetMs, keepGoing: options.keepPreparing ?? (() => !closing) });
       if (written === null) {
         losses.dropped += 1;
         return;

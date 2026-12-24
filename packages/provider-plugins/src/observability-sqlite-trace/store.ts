@@ -27,7 +27,7 @@ import { createSignalSink } from './signal-sink.js';
 import { noticeUnexpectedEnds } from './unexpected-end.js';
 import { createLaunchRecorder, currentLaunchId, label, pruneLaunches, type LaunchOptions, type LaunchRecorder } from './launch.js';
 import { assertTraceFile, migrate } from './schema.js';
-import { recoverPendingEvidence } from './pending-evidence.js';
+import { createMaskingShutdown, recoverPendingEvidence } from './pending-evidence.js';
 import { createWriteQueue, readStoredLosses } from './write-queue.js';
 import type { TraceErrorText } from '@jini-ai/core/errors/group';
 import { createTraceIdentifiers } from './identifiers.js';
@@ -302,6 +302,8 @@ function appliedErrorText({ errorText }: { errorText: TraceErrorText | undefined
 }
 
 type StoreExtras = {
+  /** Monotonic milliseconds for the shared masking deadline during shutdown. */
+  maskingClock?: () => number;
   onFailure?: FailureReporter;
   resourceSampling?: ResourceSamplerOptions;
   failureObservability?: SqliteTraceFailureObservability;
@@ -360,13 +362,14 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     alsoPrune: agePrune,
     serialize: work => schedule(required.open, work), report,
   });
-  let closing = false;
+  const closing = createMaskingShutdown(optional.maskingClock);
   const queue = createWriteQueue({
     connect: (): Promise<SqliteTraceDatabase> => schedule(required.open, () => openDatabase({
-      options: required, report, launch, imported: optional.onCrashImported, countLost: queue.countLost, keepGoing: () => !closing,
+      options: required, report, launch, imported: optional.onCrashImported, countLost: queue.countLost, keepGoing: closing.canMask,
     })),
     serialize: work => schedule(required.open, work),
     afterCommit: db => maintenance?.start(db),
+    keepPreparing: closing.canMask,
     close: async db => {
       await maintenance?.stop();
       await closeDatabase({ db, report });
@@ -403,14 +406,14 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     recordError: input => writeError(input) ?? false,
     recordResourceSample: admit(ids.sample, input => queue.write(() => resourceSampleStatement({ input, settings }))),
     flush: queue.flush,
-    clear: request => queue.use(db => clearEverything(db, { request, path: required.path, report, keepGoing: () => !closing }), request.before === undefined),
+    clear: request => queue.use(db => clearEverything(db, { request, path: required.path, report, keepGoing: closing.isOpen }), request.before === undefined),
     droppedWrites: queue.droppedWrites,
     countLost: lostRecord(queue, report),
     storedLosses: () => queue.use(readStoredLosses),
     open: () => queue.use(async () => {}),
     opened: queue.opened,
     close: () => {
-      closing = true;
+      closing.begin();
       sampler?.stop();
       // Queued before the queue closes, so the drain writes it last.
       launch?.stop(queue.write);

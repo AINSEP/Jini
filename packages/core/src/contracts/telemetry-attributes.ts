@@ -117,7 +117,6 @@ function protectedId<T extends Alias>(value: unknown, alias: AttributeAdmission<
   return id.length > 0 && id.length <= 4_096 && !NOT_AN_IDENTIFIER.test(id) ? alias(id) : undefined;
 }
 
-
 function validLabel(name: string, value: string): boolean {
   if (value.length > labelLimit(name)) return false;
   // This exact field is an agent display name rather than an opaque label. Keep it to one
