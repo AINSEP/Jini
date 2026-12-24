@@ -353,6 +353,17 @@ it('closes the rename panel on Escape and returns focus to its button', async ()
   expect(document.activeElement).toBe(button('Rename'));
 });
 
+it('keeps one side panel open at a time', async () => {
+  await render(editor(fakeHost()));
+  await press(button('Rename'));
+  await press(button('Style guide'));
+  expect(host.querySelectorAll('aside.jini-office-slide-side-form')).toHaveLength(1);
+  expect(host.querySelector('aside[aria-label="Deck style guide"]')).not.toBeNull();
+  await press(button('Rename'));
+  expect(host.querySelectorAll('aside.jini-office-slide-side-form')).toHaveLength(1);
+  expect(host.querySelector('aside[aria-label="Rename deck"]')).not.toBeNull();
+});
+
 /** Stands in for a drag: one button per drop of an item at a position. */
 function FakeSorter({ label, disabled, items, onMove, renderItem }: SlideSorterProps) {
   return createElement('section', { 'aria-label': label, 'data-disabled': String(disabled) }, items.map((item) => createElement('div', { key: item.id },
