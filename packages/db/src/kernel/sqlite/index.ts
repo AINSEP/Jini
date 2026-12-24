@@ -8,3 +8,4 @@ export { sqliteOps, copySqliteInto, readSqliteMigrationLedger, sqliteHasColumn, 
 export { sqliteForeignKeyCheckedTransaction, sqliteSchemaObjects, sqliteTableExtendedInfo, sqliteTableInfo, type SqliteExtendedTableColumn, type SqliteForeignKeyViolation, type SqliteSchemaObject, type SqliteTableColumn } from "./sqlite-only.js";
 export { withSyncSqliteTransaction, type SyncSqliteConnection } from "../../core/sync-transaction.js";
 export { openNodeSqliteClient, type NodeSqliteClient, type NodeSqliteClientOptions, type NodeSqliteClientStatement } from "./node-client.js";
+export { SqliteMissingParameterError } from "./statement-parameters.js";

@@ -124,10 +124,10 @@ recovery hook runs before opening. A supplied `pragmas` array replaces the defau
 are `journal_mode = WAL`, `foreign_keys = ON`, and `busy_timeout = 5000`. WAL is the observable
 change from better-sqlite3's file-backed defaults.
 
-`openNodeSqliteClient` follows `node:sqlite` for missing statement bindings. Omitted named or
-positional parameters are bound as SQL `NULL`. The native statement API exposes no binding
-metadata for checking omissions before execution. Supply every binding when switching from
-`better-sqlite3`, which throws for missing parameters.
+`openNodeSqliteClient` refuses a statement run without one of its named or positional parameters,
+as `better-sqlite3` does: it throws `SqliteMissingParameterError` (a `RangeError`), which names the
+parameter and never a value. `node:sqlite` on its own would bind SQL `NULL`, and `openNodeSqlite`
+(the plain handle) still does.
 
 ## Host wiring and names
 
