@@ -61,8 +61,8 @@ async function planRewrite(db: SqliteTraceDatabase, scope: Scope, budget: Eviden
   const present = await tableNames(db);
   // Modern SQLite reads this length from the record header without loading the text.
   const octets = (await db.query({ sql: "SELECT 1 FROM pragma_function_list WHERE name = 'octet_length'" })).length > 0;
-  for (const table of Object.keys(TEXT_COLUMNS)) {
-    if (!present.has(table)) continue;
+  const linked = Object.keys(TEXT_COLUMNS).filter(table => present.has(table));
+  for (const table of linked) {
     if (!await hasTraceLookup(db, table)) {
       budget.rows = -1;
       return undefined;
