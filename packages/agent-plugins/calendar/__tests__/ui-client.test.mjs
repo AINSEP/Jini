@@ -251,6 +251,78 @@ test('a second press on an end button waits for the first save, then steps from 
   assert.ok(action('end-later'));
 });
 
+const pointer = (window, target, type) => target.dispatchEvent(
+  new window.MouseEvent(type, { bubbles: true, cancelable: true, button: 0 }));
+// A drawing held back by a press is made just after the release.
+const released = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+test('a press held while a save is drawn keeps its button, and clicks when released', async (t) => {
+  const { action, find, window, updates, answer } = await slowStore(t);
+  action('end-later').click();
+  const button = action('end-later');
+  pointer(window, button, 'pointerdown');
+  button.focus();
+  await answer();
+  assert.equal(action('end-later'), button);
+  pointer(window, button, 'pointerup');
+  button.click();
+  await released();
+  assert.notEqual(action('end-later'), button);
+  assert.equal(window.document.activeElement, action('end-later'));
+  assert.equal(find('[role="status"]').textContent, 'Event saved.');
+  assert.deepEqual(updates(), [['2026-03-03T10:30:00', '42'], ['2026-03-03T11:00:00', '42+']]);
+  await answer();
+});
+
+test('another button of the panel held while a save is drawn still clicks', async (t) => {
+  const { action, find, window, answer } = await slowStore(t);
+  action('end-later').click();
+  const close = action('cancel');
+  pointer(window, close, 'pointerdown');
+  await answer();
+  pointer(window, close, 'pointerup');
+  close.click();
+  await released();
+  assert.equal(find('.jini-calendar__panel'), null);
+});
+
+const key = (window, target, type) => target.dispatchEvent(
+  new window.KeyboardEvent(type, { key: ' ', bubbles: true, cancelable: true }));
+const releases = [
+  ['the pointer comes up outside the window', 'pointerdown', (window) => pointer(window, window, 'pointerup')],
+  ['the pointer is cancelled', 'pointerdown', (window) => pointer(window, window.document.body, 'pointercancel')],
+  ['the window is left', 'pointerdown', (window) => window.dispatchEvent(new window.Event('blur'))],
+  ['Space comes up', 'keydown', (window) => key(window, window.document.body, 'keyup')],
+];
+
+for (const [name, down, release] of releases) {
+  test(`a held drawing is made when ${name}`, async (t) => {
+    const { action, window, answer } = await slowStore(t);
+    action('end-later').click();
+    const button = action('end-later');
+    if (down === 'keydown') key(window, button, down);
+    else pointer(window, button, down);
+    await answer();
+    assert.equal(action('end-later'), button);
+    release(window);
+    await released();
+    assert.notEqual(action('end-later'), button);
+  });
+}
+
+test('a held drawing is dropped when the calendar is removed', async (t) => {
+  const { app, root, action, window, answer } = await slowStore(t);
+  action('end-later').click();
+  const button = action('end-later');
+  pointer(window, button, 'pointerdown');
+  await answer();
+  pointer(window, button, 'pointerup');
+  app.destroy();
+  const drawn = root.innerHTML;
+  await released();
+  assert.equal(root.innerHTML, drawn);
+});
+
 test('a refused end step drops the presses waiting behind it and says why', async (t) => {
   const { find, action, updates, answer } = await slowStore(t);
   action('end-later').click();

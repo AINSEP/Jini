@@ -34,6 +34,7 @@ export function mountCalendar(
   const state = { timeZone, locale, weekStart, viewLabels, messages, today, ...startingPlace({ root, today, date, view }), selected: root.dataset.selected, events: [], hostEvents: [], sources, hiddenSources,
     canOpenHost: Boolean(host.openHostEvent), canMoveHost: Boolean(host.moveHostEvent) };
   const listeners = new root.ownerDocument.defaultView.AbortController();
+  const held = holdWhilePressed({ root, signal: listeners.signal, redraw });
   // The range whose opening scroll position has been set; redraws of it keep the reader's place.
   let shown;
   // False while that position could not be set, as in a calendar mounted in a hidden tab.
@@ -42,6 +43,7 @@ export function mountCalendar(
   let drawn;
   const report = changeReporter(onChange);
   function render() {
+    if (held()) return;
     const restoreForm = holdForm(root, state.editing === drawn);
     drawn = state.editing;
     Object.assign(root.dataset, { view: state.view, today: state.today, selected: state.selected ?? '' });
@@ -59,6 +61,17 @@ export function mountCalendar(
     markNow(root, now);
     restoreScroll(offset, now);
     if (position >= 0) root.querySelector('.jini-calendar__toolbar').children[position]?.focus();
+  }
+
+  // The drawing a press held back. What was focused and said since stays, but a note that a drawing
+  // writes itself is left to this one.
+  function redraw() {
+    const said = root.querySelector('[role="status"]').textContent;
+    const focused = root.ownerDocument.activeElement;
+    const action = root.contains(focused) ? focused.closest('.jini-calendar__panel [data-action]')?.dataset.action : undefined;
+    render();
+    if (said && ![text.loading, text.empty, text.limit].includes(said)) root.querySelector('[role="status"]').textContent = said;
+    if (action) root.querySelector(`.jini-calendar__panel [data-action="${action}"]`)?.focus();
   }
 
   function restoreScroll(offset, now) {
@@ -156,6 +169,38 @@ function holdForm(root, same) {
     if (!form || !redrawn) return;
     redrawn.replaceWith(form);
     if (form.contains(focused)) focused.focus();
+  };
+}
+
+// A drawing replaces the panel's buttons, and a button replaced between its press and its release is
+// never clicked. So drawing waits while the pointer or Space is down in the panel.
+function holdWhilePressed({ root, signal, redraw }) {
+  const view = root.ownerDocument.defaultView;
+  let pressed = false;
+  let waiting = false;
+  function press(event, holds) {
+    if (holds && event.target.closest('.jini-calendar__panel')) pressed = true;
+  }
+  function release() {
+    if (!pressed) return;
+    pressed = false;
+    // The click follows the release at once, and has to find its button still there.
+    setTimeout(() => {
+      if (waiting && !pressed && !signal.aborted) redraw();
+    });
+  }
+  // Only the main button clicks. Another one can open a menu and never be seen to come up.
+  root.addEventListener('pointerdown', (event) => press(event, event.button === 0), { signal });
+  root.addEventListener('keydown', (event) => press(event, event.key === ' '), { signal });
+  // The window hears a release wherever it happens. One that is left may never hear it.
+  for (const type of ['pointerup', 'pointercancel', 'blur']) view.addEventListener(type, release, { signal });
+  view.addEventListener('keyup', (event) => {
+    if (event.key === ' ') release();
+  }, { signal });
+  // True while a drawing has to wait. One that goes ahead leaves none waiting.
+  return () => {
+    waiting = pressed;
+    return waiting;
   };
 }
 

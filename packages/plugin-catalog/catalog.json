@@ -202,7 +202,7 @@
       "ui/actions.mjs": "sha256-f603400b81704c9778f59814b5c19d4ac29c8eceafe17f34c27678e60df365c2",
       "ui/calendar.css": "sha256-cd86acb1a7a33da48aa11ba8a8e0bc3a66c0602821e3165e0758233b5a0fca7f",
       "ui/calendar.html": "sha256-e67bfdc107083239f850f27c80b75c73e147cf8c382b85ce4320fd1e51992185",
-      "ui/calendar.mjs": "sha256-89132e128803502b513be6f2f946b17c7cb3a9428054342858058cf928e6c96c",
+      "ui/calendar.mjs": "sha256-de4973b3f79eaa9a9dd3b776384465b7b09f80cabe40dc65d514c4f1c3dfd453",
       "ui/copy.mjs": "sha256-b92f508ad674ef90fe07fbb16adffb5d6d5fbf36d79edbe5cd47bc23c88d39b8",
       "ui/drag.mjs": "sha256-78bf4e596e5cfcfd5f1cc93e44ce576153da6f32fa0b7b27b3fdc2d1e23413b8",
       "ui/fragment.mjs": "sha256-68069ab5d485722cb8b8d3494161d26daad392ea59e4d3d419333cc26ee5a699",
