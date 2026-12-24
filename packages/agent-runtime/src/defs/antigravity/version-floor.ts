@@ -2,8 +2,9 @@ import { execAgentFile } from '../../invocation.js';
 
 // One-shot runs speak `agy acp`. Before 1.6.0 that mode is not one this launch can rely on: 1.5.30 is the
 // first release where it honours saved permission rules, so an older agy could ask for a tool the owner
-// already allowed and have it refused.
-const AGY_VERSION_FLOOR = [1, 6, 0] as const;
+// already allowed and have it refused. The floor is 1.6.2, not 1.6.0: on 1.6.0 and 1.6.1 an ACP session
+// signed in with Application Default Credentials fails once its first access token expires.
+const AGY_VERSION_FLOOR = [1, 6, 2] as const;
 
 type Version = readonly [number, number, number];
 
