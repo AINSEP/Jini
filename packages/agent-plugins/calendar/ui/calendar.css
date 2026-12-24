@@ -259,6 +259,24 @@
   color: var(--jini-calendar-on-accent);
   background: var(--jini-calendar-accent);
 }
+/* A focused card's ring is its own, in the text colour: outside the card it would double the edge
+   and the all-day row would cut it off. It is drawn over the resize handle, which would hide its end.
+   The clear outline still shows where forced colours are used. */
+.jini-calendar button.jini-calendar__event:focus-visible { outline: .125rem solid transparent; outline-offset: -.125rem; }
+.jini-calendar__entry:has(> .jini-calendar__event:focus-visible)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: .125rem solid var(--jini-calendar-ink);
+  border-radius: var(--jini-radius-sm, .25rem);
+  pointer-events: none;
+  z-index: 3;
+}
+/* A selected card is filled with the accent, so its ring sits inside the fill. */
+.jini-calendar__entry:has(> .jini-calendar__event[aria-pressed="true"]:focus-visible)::after {
+  inset: .125rem;
+  border-color: var(--jini-calendar-on-accent);
+}
 .jini-calendar button.jini-calendar__host {
   background: transparent;
   color: var(--jini-calendar-muted);

@@ -376,6 +376,14 @@ test('a one-line card keeps the room of its resize handle, shown or not', async 
   assert.match(sheet, /\n\.jini-calendar__entry:not\(\[data-placed\]\) > button\.jini-calendar__event:has\(\+ \.jini-calendar__resize\) \{\s*padding-inline-end: calc\(1\.75em \+ \.125rem\);/);
 });
 
+test('a focused card has a 2px ring of its own inside it, over the resize handle', async () => {
+  const sheet = await readFile(new URL('../ui/calendar.css', import.meta.url), 'utf8');
+  const rule = (end) => sheet.split(`\n.jini-calendar__entry:has(> .jini-calendar__event${end})::after {`)[1].split('}')[0];
+  assert.match(rule(':focus-visible'), /inset: 0;\s*border: \.125rem solid var\(--jini-calendar-ink\);/);
+  assert.match(rule(':focus-visible'), /z-index: 3;/);
+  assert.match(rule('[aria-pressed="true"]:focus-visible'), /border-color: var\(--jini-calendar-on-accent\);/);
+});
+
 test('dragging a long event by its middle moves it by the hours dragged', async (t) => {
   const { find, calls, fire } = await mount(t, { events: [meeting] });
   // Picked up in its 10:00 hour, dropped on another card's column at 14:00.
