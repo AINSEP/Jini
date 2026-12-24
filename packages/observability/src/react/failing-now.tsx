@@ -21,13 +21,14 @@ export interface FailingNow {
   readonly name: string;
   readonly area: string;
   readonly lastFailedAt: number;
+  readonly scope: Context['scope'];
   readonly row: TraceTimingRow | AiTotalsRow | JobFailuresRow;
 }
 
 const stillFailing = <Row extends FailingNow['row'] & { failure?: FailureFacts | undefined }>(
-  rows: readonly Row[], entry: (row: Row) => Omit<FailingNow, 'lastFailedAt' | 'row'>,
+  rows: readonly Row[], scope: Context['scope'], entry: (row: Row) => Omit<FailingNow, 'lastFailedAt' | 'row' | 'scope'>,
 ) =>
-  rows.flatMap(row => (row.failure?.stillFailing === true ? [{ ...entry(row), row, lastFailedAt: row.failure.lastFailedAt }] : []));
+  rows.flatMap(row => (row.failure?.stillFailing === true ? [{ ...entry(row), row, scope, lastFailedAt: row.failure.lastFailedAt }] : []));
 
 /** Each kind is read as its own tab reads it, so that the row is among the tab's rows. */
 const TIMED = [
@@ -45,14 +46,14 @@ function timed({ data, scope }: Context): Promise<ActiveRead>[] {
   if (read === undefined) return [];
   return TIMED.map(async ({ kind, list, area }) => {
     const { rows, truncated } = await read({ ...timeQuery(scope), kinds: [kind], activeFailures: true });
-    return { rows: stillFailing(rows, row => ({ list, area, key: timingKey(row), name: row.name })), truncated };
+    return { rows: stillFailing(rows, scope, row => ({ list, area, key: timingKey(row), name: row.name })), truncated };
   });
 }
 
 async function models({ data, scope }: Context): Promise<ActiveRead> {
   const read = await data.readAiTotals?.({ ...timeQuery(scope), activeFailures: true });
   if (read === undefined) return EMPTY;
-  return { rows: stillFailing(read.rows, row => ({
+  return { rows: stillFailing(read.rows, scope, row => ({
     list: 'ai/models', area: 'AI models', key: aiTotalsKey(row), name: aiTotalsName(row),
   })), truncated: read.truncated };
 }
@@ -61,7 +62,7 @@ async function jobs({ data, scope }: Context): Promise<ActiveRead> {
   const { limit: _, ...query } = timeQuery(scope);
   const read = await data.readJobTotals?.({ ...query, activeFailures: true });
   if (read === undefined) return EMPTY;
-  return { rows: stillFailing(read.failures ?? [], row => ({
+  return { rows: stillFailing(read.failures ?? [], scope, row => ({
     list: 'jobs/counts', area: 'Background jobs', key: jobFailureKey(row), name: row.name,
   })), truncated: read.truncated || read.endedSampled === true || read.failuresTruncated === true };
 }
@@ -95,10 +96,13 @@ export function FailingNowList({ useReadHook = useRead, ...context }: Context & 
   const { want } = useContext(RowRequestContext);
   const { translate } = context.slots;
   if (value === undefined) return null;
-  const { rows, truncated, errors } = value;
+  const { truncated, errors } = value;
+  // A read can hold its previous answer while a new range or version is loading.
+  const rows = value.rows.filter(entry => entry.scope === context.scope);
   if (rows.length === 0 && errors.length === 0 && !truncated) return null;
-  const open = ({ list, key, row }: FailingNow) => {
-    want({ list, key, active: { row, scope: context.scope } });
+  const open = ({ list, key, row, scope }: FailingNow) => {
+    if (scope !== context.scope) return;
+    want({ list, key, active: { row, scope } });
     context.openTab(list);
   };
   return (

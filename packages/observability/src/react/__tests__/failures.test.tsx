@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FailureFacts } from '@jini-ai/core/contracts/observability';
 import { ObservabilityPage } from '../page.js';
@@ -50,6 +50,28 @@ describe('a failure on the page', () => {
     }), readErrorGroups: answer([]) }} />);
     fireEvent.click(await screen.findByRole('button', { name: '/save' }));
     expect(await screen.findByText('disk full')).toBeDefined();
+  });
+
+  it('cannot open an earlier failure while the new range is loading', async () => {
+    let narrow = false;
+    let finish!: () => void;
+    const next = new Promise<void>(resolve => { finish = resolve; });
+    const readTimings = async (query?: { activeFailures?: boolean; kinds?: readonly string[] }) => {
+      if (!query?.activeFailures || query.kinds?.[0] !== 'http.request') return { rows: [], truncated: false };
+      if (!narrow) return { rows: [route(why)], truncated: false };
+      await next;
+      return { rows: [], truncated: false };
+    };
+    render(<ObservabilityPage data={{ readTimings, readErrorGroups: answer([]) }} />);
+    await screen.findByRole('button', { name: '/save' });
+    narrow = true;
+    fireEvent.change(screen.getByRole('combobox', { name: 'Time range' }), { target: { value: '1h' } });
+    const old = screen.queryByRole<HTMLButtonElement>('button', { name: '/save' });
+    if (old) fireEvent.click(old);
+    expect(old?.disabled ?? true).toBe(true);
+    await act(async () => finish());
+    expect(screen.queryByText('disk full')).toBeNull();
+    expect(screen.queryByRole('button', { name: '/save' })).toBeNull();
   });
 
   it('asks directly for active failures and offers a retry for a failed or cut read', async () => {

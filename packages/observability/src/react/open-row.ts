@@ -37,10 +37,12 @@ export function useWantedRow<Row>(find: Findable<Row> | undefined, open: (row: R
   const { wanted, done } = useContext(RowRequestContext);
   useEffect(() => {
     if (find?.rows === undefined || wanted?.list !== find.list) return;
-    const row = find.rows.find(candidate => find.keyOf(candidate) === wanted.key);
     done();
+    // A matching key in a different range does not make an earlier active request current.
+    if (wanted.active !== undefined && wanted.active.scope !== find.scope) return;
+    const row = find.rows.find(candidate => find.keyOf(candidate) === wanted.key);
     if (row !== undefined) open(row);
-    else if (wanted.active !== undefined && wanted.active.scope === find.scope) {
+    else if (wanted.active !== undefined) {
       // Both sides use the same list address. The active reader uses that list's row contract.
       open(wanted.active.row as Row, find.rows);
     }
