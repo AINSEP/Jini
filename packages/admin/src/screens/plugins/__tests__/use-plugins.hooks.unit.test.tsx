@@ -167,6 +167,8 @@ it("distinguishes failed writes from failed refresh and recovers after a matchin
   const enabled = { ...metrics, enabled: true };
   const listPlugins = vi.fn<PluginsPort["listPlugins"]>()
     .mockRejectedValueOnce("initial read").mockResolvedValueOnce({ plugins: [metrics] })
+    // One read after each of the two refused writes below.
+    .mockResolvedValueOnce({ plugins: [metrics] }).mockResolvedValueOnce({ plugins: [metrics] })
     .mockRejectedValueOnce("refresh read").mockResolvedValue({ plugins: [enabled] });
   const setPluginEnabled = vi.fn<PluginsPort["setPluginEnabled"]>()
     .mockRejectedValueOnce(new FakeApiError("server", "PLUGIN_INCOMPATIBLE"))
@@ -209,4 +211,27 @@ it("reloads authoritative rows after accepting a newly installed package", async
   expect(install).toHaveBeenCalledExactlyOnceWith({ source: { kind: "folder", path: "/srv/plugins/metrics" }, replace: false, expectedDigest: "new-sha" });
   expect(result.current.plugins).toEqual([search, metrics]);
   expect(result.current.plugins?.find(plugin => plugin.id === "metrics")?.enabled).toBe(false);
+});
+
+it("shows what the server holds after a write it saved and then refused", async () => {
+  const enabled = { ...metrics, enabled: true };
+  let rows = [enabled];
+  const setPluginEnabled = vi.fn<PluginsPort["setPluginEnabled"]>(async () => {
+    rows = [metrics];
+    throw new FakeApiError("Tool access stop failed", "TOOL_ACCESS_STOP_FAILED");
+  });
+  const reviewed = { id: "search", name: "Search Tools", version: "1.4", tier: "tier-3", digest: "new-sha",
+    capabilities: [], hooks: [], hasCode: true, contentTypes: [], conflicts: [] };
+  const install = vi.fn<PluginInstallPort["install"]>(async () => { rows = [metrics, search]; throw new Error("recovery required"); });
+  const { result } = setup({ listPlugins: async () => ({ plugins: rows, installSources: ["folder"] }), setPluginEnabled },
+    { preview: async () => ({ plugin: reviewed }), install });
+  await waitFor(() => expect(result.current.plugins).toEqual([enabled]));
+  await act(() => result.current.onToggleEnabled(enabled));
+  expect(result.current.rowError).not.toBeNull();
+  await waitFor(() => expect(result.current.plugins).toEqual([metrics]));
+  act(() => result.current.install!.setFolder({ value: "/srv/plugins/search" }));
+  await act(() => result.current.install!.review());
+  await act(() => result.current.install!.install());
+  expect(result.current.install!.error).toBe("Failed to install plugin.");
+  await waitFor(() => expect(result.current.plugins).toEqual([metrics, search]));
 });

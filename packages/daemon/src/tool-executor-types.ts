@@ -99,6 +99,7 @@ export interface ToolExecutionResult {
   readonly receiptId?: string;
   readonly truncated?: boolean;
   readonly error?: string;
+  readonly recordIds?: readonly string[];
   readonly errorCode?: string;
   readonly errorId?: string;
   /** Set only when `status === 'failed'` — see {@link ToolExecutionErrorKind}. */

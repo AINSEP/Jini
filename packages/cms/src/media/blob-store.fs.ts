@@ -13,6 +13,7 @@
  */
 import { mkdir, readFile, rm, stat, statfs } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { checkStorageSpace } from "@jini-ai/core/primitives/errors";
 
 import type { BlobStorePort, PutBlobInput } from "./ports.js";
 import { computeBlobStorageKey } from "./blob-key.js";
@@ -45,11 +46,9 @@ export class LocalFsBlobStore implements BlobStorePort {
   }
 
   private reportingDiskFull<T>(input: PutBlobInput, work: () => Promise<T>): Promise<T> {
-    return reportingDiskFull({ neededBytes: input.bytes.byteLength, work }, {
-      freeBytes: async () => {
-        const { bavail, bsize } = await statfs(this.rootDir);
-        return bavail * bsize;
-      },
+    const neededBytes = input.bytes.byteLength;
+    return reportingDiskFull({ neededBytes, work }, {
+      freeBytes: async () => (await checkStorageSpace({ requiredBytes: neededBytes, probe: () => statfs(this.rootDir) })).freeBytes,
     });
   }
 

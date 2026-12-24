@@ -3240,6 +3240,14 @@
     {
       "id": "9cf7dbfb5b21",
       "reason": "Obsolete: day and week events are placed on a time scale by their span on each day, so there is no first-hour row for a carried-over event."
+    },
+    {
+      "id": "3f7dce8845e5",
+      "reason": "Rewritten in place: the closure may already be built, so the step now says it ensures the build and still names the shared core."
+    },
+    {
+      "id": "9c2ea48efc49",
+      "reason": "Obsolete measurement: the shards were rebalanced from newer package timings, which the current comment describes."
     }
   ]
 }

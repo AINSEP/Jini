@@ -37,7 +37,10 @@ export const toolMetadata = {
   "page.read_text": { approval: { class: 'read', confirmation: 'direct' } },
   "page.screenshot": { approval: { class: 'read', confirmation: 'direct' } },
   "page.navigate": {
-    search: { keywords: "open bring up show me go to navigate navigation admin UI screen panel page editor take me" },
+    search: {
+      keywords: "open page navigate to page by name go to screen bring up panel show editor take me to page plugin screen",
+      queries: ["Open this page.", "Open a page by name.", "Open the settings page.", "Open the home page."],
+    },
     approval: { class: 'edit', confirmation: 'direct' },
   },
   "page.scroll": { approval: { class: 'read', confirmation: 'direct' } },
@@ -79,6 +82,7 @@ export const toolMetadata = {
         "review before publishing without publishing dry run " +
         // Questions distinguish unpublished changes from previewing a draft.
         "hasn't haven't been published yet",
+      queries: ["What changes are waiting to be published?", "Show the unpublished changes."],
     },
     approval: { class: 'edit', confirmation: 'direct' },
   },

@@ -315,7 +315,9 @@ POSIX permission verification fails closed. Directory fsync failures surface aft
 options accept `timeoutMs`, `staleMs`, `pollMs`, and the kernel `clock`, plus filesystem/liveness/
 sleep seams. Run receives an ownership handle with `assertHeld({})`. Age or dead local-owner
 liveness permits stealing only after inode/device, contents and mtime remain unchanged. Unknown or
-foreign-owner pids do not authorize death-based stealing. `staleMs: Infinity` disables age stealing.
+foreign-owner pids do not authorize death-based stealing. `staleMs: Infinity` disables age stealing,
+except for a zero-byte lock file (its creator was killed before writing the owner), which is reclaimed
+after 60 seconds.
 The documented final check-to-unlink race remains; use a stale budget longer than the operation.
 Durable JSON passes its existing 5s/30s/10ms values, legacy token/temp format, and timeout copy.
 

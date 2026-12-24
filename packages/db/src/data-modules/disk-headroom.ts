@@ -12,6 +12,7 @@
  */
 import { existsSync, statSync, statfsSync } from "node:fs";
 import path from "node:path";
+import { checkStorageSpace } from "@jini-ai/core/primitives/errors";
 
 import { isInMemoryDbPath } from "./snapshot.js";
 
@@ -48,13 +49,9 @@ export function checkDiskHeadroom(
   const walSize = fileSize(`${dbPath}-wal`);
   const requiredBytes = Math.ceil(HEADROOM_MULTIPLIER * (dbSize + walSize));
 
-  let freeBytes: number | null = null;
   try {
-    const stats = statfsSync(path.dirname(dbPath));
-    freeBytes = stats.bavail * stats.bsize;
+    return checkStorageSpace({ requiredBytes, probe: () => statfsSync(path.dirname(dbPath)) });
   } catch {
     return { ok: true, requiredBytes, freeBytes: null, measurementFailed: true };
   }
-
-  return { ok: freeBytes >= requiredBytes, requiredBytes, freeBytes };
 }

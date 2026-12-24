@@ -1,12 +1,12 @@
 import { spawnSync } from 'node:child_process';
 
-// Baseline: 2026-12-09 release-candidate log, 2,245s of serial workspace tests.
-// Keep only the heavy packages here; pnpm assigns every other/new workspace to shard 1.
-// Expected test time (excluding install/build): 561s, 562s, 562s, 560s.
+// Mean package times from three successful candidate runs. Separate the two longest
+// suites (270s and 264s). The boot fixture now reuses the verified workspace build.
+// The complement keeps new workspaces on shard 1 until they have timings.
 const groups = [
   [],
-  ['@jini-ai/admin', '@jini-ai/chat', '@jini-ai/infra'],
-  ['@jini-ai/cms', '@jini-ai/db', '@jini-ai/daemon', '@jini-ai/core'],
+  ['@jini-ai/chat', '@jini-ai/cms', '@jini-ai/core'],
+  ['@jini-ai/admin', '@jini-ai/db', '@jini-ai/daemon', '@jini-ai/infra'],
   ['@jini-ai/ui', '@jini-example/minimal-host', '@jini-ai/user-management'],
 ];
 
