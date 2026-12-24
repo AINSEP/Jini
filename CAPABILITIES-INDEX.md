@@ -1484,6 +1484,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/chat/core/ag-ui/reduction` | Reduce AG-UI events back into chat events, accumulating tool-call arguments per run. |
 | `@jini-ai/chat/core/run-events` | Translate daemon wire events to chat events and terminal notices. |
 | `@jini-ai/chat/react` | Chat hooks, composer/pane components and agentic surface cards over injected transport. |
+| `@jini-ai/chat/react` | `createAssistantChatsClient` preserves opening drafts while restoring stored conversations and exposes retryable transcript load failures. |
 | `@jini-ai/chat/react/conversations` | Store, select and delete conversations |
 | `@jini-ai/chat/react/embed` | Mount an embeddable chat widget with host copy and header. |
 | `@jini-ai/chat/react/styles/reference.css` | Optional reference chat stylesheet; no JavaScript exports. |
