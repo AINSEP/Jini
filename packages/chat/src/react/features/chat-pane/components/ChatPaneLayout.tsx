@@ -149,6 +149,7 @@ function ChatPaneTranscript({
   }
   return (
     <MessageList
+      conversationId={pane.conversation.conversationId}
       messages={pane.conversation.messages}
       {...definedProps({ source: { sendingLabel, onRetryToolCall, renderMessageActions: actions, approvalCardsByMessageId, messageNotices, onFork: bindFork({ onForkFromMessage, sessionId: pane.conversation.conversationId }) } })}
       isStreaming={pane.conversation.isStreaming}

@@ -39,8 +39,8 @@ describe('Claude interrupted segments', () => {
     h.at(14_000);
     h.feed({ type: 'result', stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 5 }, total_cost_usd: 0.0198, duration_ms: 1_000 });
     expect(h.events.filter(event => event.type === 'usage')).toEqual([
-      { type: 'usage', usage: { input_tokens: 100, output_tokens: 995 }, costUsd: 0.03, durationMs: 13_000, stopReason: 'aborted_streaming' },
-      { type: 'usage', usage: { input_tokens: 10, output_tokens: 5 }, costUsd: 0.0198, durationMs: 1_000, stopReason: 'end_turn' },
+      { type: 'usage', inputSumsModelCalls: true, usage: { input_tokens: 100, output_tokens: 995 }, costUsd: 0.03, durationMs: 13_000, stopReason: 'aborted_streaming', lastCallInputTokens: 100 },
+      { type: 'usage', inputSumsModelCalls: true, usage: { input_tokens: 10, output_tokens: 5 }, costUsd: 0.0198, durationMs: 1_000, stopReason: 'end_turn', lastCallInputTokens: 10 },
     ]);
   });
 
@@ -51,7 +51,7 @@ describe('Claude interrupted segments', () => {
     }
     h.feed({ type: 'result', usage: { input_tokens: 30, output_tokens: 10, cache_read_input_tokens: 14 }, duration_ms: 100, total_cost_usd: 0.02 });
     expect(h.events.filter(event => event.type === 'usage')).toEqual([
-      { type: 'usage', usage: { input_tokens: 30, output_tokens: 10, cache_read_input_tokens: 14 }, durationMs: 100, costUsd: 0.02, stopReason: null },
+      { type: 'usage', inputSumsModelCalls: true, usage: { input_tokens: 30, output_tokens: 10, cache_read_input_tokens: 14 }, durationMs: 100, costUsd: 0.02, stopReason: null, lastCallInputTokens: 17 },
     ]);
   });
 
@@ -63,7 +63,7 @@ describe('Claude interrupted segments', () => {
     h.handler.flush();
     h.handler.flush();
     expect(h.events.filter(event => event.type === 'usage')).toEqual([
-      { type: 'usage', usage: { input_tokens: 10, output_tokens: 50 }, costUsd: null, durationMs: 2_000, stopReason: null },
+      { type: 'usage', inputSumsModelCalls: true, usage: { input_tokens: 10, output_tokens: 50 }, costUsd: null, durationMs: 2_000, stopReason: null, lastCallInputTokens: 10 },
     ]);
   });
 
@@ -109,7 +109,7 @@ describe('Claude stream characterization', () => {
     h.feed({ type: 'stream_event', event: { type: 'message_delta', delta: { usage: { output_tokens: 7 } } } });
     h.handler.flush();
     expect(h.events.filter(event => event.type === 'usage')).toEqual([
-      { type: 'usage', usage: { input_tokens: 15, output_tokens: 47 }, costUsd: null, durationMs: 0, stopReason: null },
+      { type: 'usage', inputSumsModelCalls: true, usage: { input_tokens: 15, output_tokens: 47 }, costUsd: null, durationMs: 0, stopReason: null, lastCallInputTokens: 5 },
     ]);
   });
 

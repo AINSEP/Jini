@@ -213,7 +213,7 @@ describe('attachAcpSession', () => {
       expect(controller.completedSuccessfully()).toBe(true);
       expect(controller.hasFatalError()).toBe(false);
       expect(send).toHaveBeenCalledWith({ event: 'agent', payload: {
-        type: 'usage',
+        type: 'usage', inputSumsModelCalls: true,
         usage: { input_tokens: 10, output_tokens: 5 },
         durationMs: expect.any(Number),
       } });

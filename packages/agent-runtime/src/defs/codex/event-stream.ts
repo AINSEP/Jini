@@ -405,8 +405,9 @@ function handleCodexTurnCompleted(obj: JsonObject, onEvent: StreamEventHandler, 
   // at zero in each process. Both restore earlier replies on resume, and the stream carries no
   // starting point to subtract, so the event is marked instead of guessed at.
   // Only a live chat frame carries the last call's input; `codex exec` does not report it.
+  // Both counts add up every model call of the turn.
   const lastCall = obj.last_call_input_tokens;
-  onEvent({ type: 'usage', usage: pickUsage({ source: usage, fields: CODEX_USAGE_FIELDS }),
+  onEvent({ type: 'usage', usage: pickUsage({ source: usage, fields: CODEX_USAGE_FIELDS }), inputSumsModelCalls: true,
     ...(typeof lastCall === 'number' ? { lastCallInputTokens: lastCall } : {}),
     ...(state.codex.resumedThread ? { includesEarlierTurns: true } : {}) });
   return true;

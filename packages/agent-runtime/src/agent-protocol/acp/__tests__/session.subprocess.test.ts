@@ -161,7 +161,7 @@ describe('ACP over real subprocess pipes', () => {
         ...(cost ? { sessionCost: cost } : {}),
         ...(cost?.currency === 'USD' ? { cumulativeCostUsd: 0.045, costSessionId: 'session-1' } : {}),
       } },
-      { event: 'agent', payload: { type: 'usage', usage: { input_tokens: 7, output_tokens: 2 }, durationMs: expect.any(Number) } },
+      { event: 'agent', payload: { type: 'usage', usage: { input_tokens: 7, output_tokens: 2 }, inputSumsModelCalls: true, durationMs: expect.any(Number) } },
     ]);
     expect(peer.controller.completedSuccessfully()).toBe(true);
   }, 15_000);

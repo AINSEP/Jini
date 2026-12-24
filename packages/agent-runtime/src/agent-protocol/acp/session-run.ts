@@ -344,6 +344,8 @@ function finishCleanPrompt(run: AcpRun, { usageSource }: { usageSource?: unknown
       payload: {
       type: 'usage',
       usage,
+      // The prompt result covers every model call made for the prompt.
+      inputSumsModelCalls: true,
       durationMs: Date.now() - run.runStartedAt,
     },
     });

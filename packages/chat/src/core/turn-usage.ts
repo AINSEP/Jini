@@ -120,11 +120,17 @@ function addCounts({ total, from }: { total: UsageEvent; from: UsageEvent }, _op
 }
 
 /** The input tokens that show how full the context is: the last model call's when reported.
- * Otherwise the reported input count, unless it can include earlier replies. */
+ * Otherwise the reported input count, unless it can include earlier replies.
+ * Use that fallback only when the source explicitly marks the count as a single call.
+ * A direct context measurement takes precedence when reported. */
 export function contextInputTokens({ event }: { event: AgentEvent }, _optional = {}): number | undefined {
   if (event.kind !== 'usage') return undefined;
-  const tokens = event.lastCallInputTokens ?? (event.includesEarlierTurns ? undefined : event.inputTokens);
-  return typeof tokens === 'number' ? tokens : undefined;
+  const used = event.contextUsedTokens;
+  if (isCount(used) && Number.isSafeInteger(used)) return used;
+  if (isCount(event.lastCallInputTokens)) return event.lastCallInputTokens;
+  // Older saved usage can contain a sum without marking it as such.
+  if (event.includesEarlierTurns || event.inputSumsModelCalls !== false) return undefined;
+  return isCount(event.inputTokens) ? event.inputTokens : undefined;
 }
 
 /** Add one reply's usage into a message total; fields absent from both stay absent. O(1). */
