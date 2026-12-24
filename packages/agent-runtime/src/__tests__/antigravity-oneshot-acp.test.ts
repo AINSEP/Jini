@@ -5,9 +5,6 @@ import type { AttachAcpSessionOptions } from '../agent-protocol/acp/session-type
 import { antigravityAgentDef } from '../defs/antigravity/index.js';
 import { antigravityVersionRefusal } from '../defs/antigravity/version-floor.js';
 import type { execAgentFile } from '../invocation.js';
-import { strategiesForDef } from '../runtime-strategies.js';
-
-const oneShot = strategiesForDef({ def: antigravityAgentDef }).headlessOneShot!;
 
 class FakeStdin extends EventEmitter {
   writes: string[] = [];
@@ -24,15 +21,15 @@ class FakeChild extends EventEmitter {
 type Policy = { permissionMode: 'bypass' | 'restricted'; cliParity?: boolean; nativeToolAccess?: boolean };
 
 /** Asks for one tool in a fresh session and returns the option answered with, and what was reported. */
-function answerFor({ policy, fixedPermission, kinds = ['allow_once', 'allow_always', 'reject_once'] }: {
-  policy: Policy; fixedPermission?: AttachAcpSessionOptions['fixedPermission']; kinds?: readonly string[];
+function answerFor({ policy, refusePermissions, kinds = ['allow_once', 'allow_always', 'reject_once'] }: {
+  policy: Policy; refusePermissions?: AttachAcpSessionOptions['refusePermissions']; kinds?: readonly string[];
 }) {
   const child = new FakeChild();
   const send = vi.fn();
   const controller = attachAcpSession({ child: child as never, prompt: 'hi', send }, {
     permissionMode: policy.permissionMode,
     ...(policy.cliParity ? { cliParity: true } : {}),
-    ...(fixedPermission ? { fixedPermission } : {}),
+    ...(refusePermissions ? { refusePermissions } : {}),
   });
   const emit = (message: Record<string, unknown>) => child.stdout.emit('data', `${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
   emit({ id: 1, result: {} });
@@ -46,32 +43,31 @@ function answerFor({ policy, fixedPermission, kinds = ['allow_once', 'allow_alwa
 }
 
 const refusal = { event: 'agent', payload: { type: 'tool_result', toolUseId: 'call-1',
-  content: expect.stringContaining('was refused'), isError: true } };
+  content: expect.stringContaining("can't give it"), isError: true } };
 
-// The live chat answers as it always has. A one-shot run approves only where `agy -p` skipped approvals.
-it.each<[string, Policy, string, string]>([
-  ['bypass with cliParity', { permissionMode: 'bypass', cliParity: true }, 'allow_once', 'allow_once'],
-  ['bypass alone', { permissionMode: 'bypass' }, 'allow_once', 'reject_once'],
-  ['restricted', { permissionMode: 'restricted', cliParity: true }, 'reject_once', 'reject_once'],
-  ['bypass with native tools off', { permissionMode: 'bypass', cliParity: true, nativeToolAccess: false }, 'allow_once', 'reject_once'],
-])('%s', (_name, policy, live, headless) => {
+// The live chat answers as it always has. A one-shot run approves nothing: what the grant covers runs
+// under the skip flag without asking, so whatever still asks is something `agy -p` also denied.
+it.each<[string, Policy, string, boolean]>([
+  ['bypass with cliParity', { permissionMode: 'bypass', cliParity: true }, 'allow_once', true],
+  ['bypass alone', { permissionMode: 'bypass' }, 'allow_once', false],
+  ['restricted', { permissionMode: 'restricted', cliParity: true }, 'reject_once', false],
+  ['bypass with native tools off', { permissionMode: 'bypass', cliParity: true, nativeToolAccess: false }, 'allow_once', false],
+])('%s', (_name, policy, live, skips) => {
   const liveAnswer = answerFor({ policy });
   expect(liveAnswer.optionId).toBe(live);
   expect(liveAnswer.events).not.toContainEqual(refusal);
 
-  const oneShotAnswer = answerFor({ policy, fixedPermission: oneShot.permission(policy) });
-  expect(oneShotAnswer.optionId).toBe(headless);
-  if (headless === 'allow_once') expect(oneShotAnswer.events).not.toContainEqual(refusal);
-  else expect(oneShotAnswer.events).toContainEqual(refusal);
+  const oneShotAnswer = answerFor({ policy, refusePermissions: true });
+  expect(oneShotAnswer.optionId).toBe('reject_once');
+  expect(oneShotAnswer.events).toContainEqual(refusal);
 
-  // One rule decides both the skip flag and the one-shot answer.
   expect(antigravityAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { options: policy })
-    .includes('--dangerously-skip-permissions')).toBe(headless === 'allow_once');
+    .includes('--dangerously-skip-permissions')).toBe(skips);
 });
 
 it('never saves an allow rule for a one-shot run: an allow_always alone is refused and shown', () => {
   const answer = answerFor({ policy: { permissionMode: 'bypass', cliParity: true },
-    fixedPermission: 'allow-once', kinds: ['allow_always', 'reject_once'] });
+    refusePermissions: true, kinds: ['allow_always', 'reject_once'] });
   expect(answer.optionId).toBe('reject_once');
   expect(answer.events).toContainEqual(refusal);
 });

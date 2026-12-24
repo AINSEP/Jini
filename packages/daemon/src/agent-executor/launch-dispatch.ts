@@ -119,7 +119,7 @@ function personalPermission({ scope, input, servers }: { scope: ExecutorScope; i
 
 /** What a chat can carry into a later turn, and how its output is redacted. A definition with
  * `headlessOneShot` rules sends a one-shot run none of the former: only the prompt and model, with
- * permission requests answered by the Full CLI grant. */
+ * every permission request refused. */
 function acpRunOptions({ live, scope, input, def, overlayDelivery }: {
   live: import('./live-chat/session.js').LiveTurn['rpc']; scope: ExecutorScope; input: AgentExecutorRunInput;
   def: RuntimeAgentDef; overlayDelivery: SystemPromptOverlayDelivery;
@@ -130,9 +130,7 @@ function acpRunOptions({ live, scope, input, def, overlayDelivery }: {
   if (headless) {
     return {
       redaction,
-      fixedPermission: headless.permission({
-        cliParity: input.cliParity, permissionMode: input.permissionMode, nativeToolAccess: input.nativeToolAccess,
-      }),
+      refusePermissions: true,
       effort: undefined, resumeSessionId: undefined, coldStartContext: undefined, imagePaths: [],
     };
   }

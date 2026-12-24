@@ -34,7 +34,7 @@ interface WireAcpLifecycleContext extends TerminateChildTreeDeps {
   readonly resumesViaAcpLoad?: boolean | undefined;
   readonly coldStartContext?: string | undefined;
   /** Answers every permission request without asking a handler; see the ACP session option. */
-  readonly fixedPermission?: 'allow-once' | 'reject' | undefined;
+  readonly refusePermissions?: boolean | undefined;
   /** Applied to stdout and to reported events before either leaves this module. */
   readonly redaction?: AcpRedaction | undefined;
   readonly shouldWarnUnsupportedModel?: (sessionId: string) => boolean;
@@ -101,7 +101,7 @@ function acpSessionOptions({ ctx, state }: { ctx: WireAcpLifecycleContext; state
     // nothing for every downstream ACP agent, and "no bridge configured" must stay byte-identical
     // to before this field existed.
     ...(ctx.mcpServers !== undefined && ctx.mcpServers.length > 0 ? { mcpServers: [...ctx.mcpServers] } : {}),
-    ...(ctx.fixedPermission ? { fixedPermission: ctx.fixedPermission } : {}),
+    ...(ctx.refusePermissions ? { refusePermissions: true } : {}),
     ...acpPermissionOptions(ctx),
     ...acpRepairOptions({ ctx, state }),
   };
@@ -272,7 +272,7 @@ function createAcpEventSender({ ctx, state, modelReceipt, enqueueEmit }: {
 type RunAcpDispatchInput = Pick<WireAcpLifecycleContext,
   'runId' | 'agentId' | 'child' | 'prompt' | 'cwd' | 'permissionMode' | 'cliParity' | 'model' |
   'resumeSessionId' | 'resumesViaAcpLoad' | 'coldStartContext' | 'effort' | 'modelCatalog' | 'imagePaths' | 'envFormat' | 'live' |
-  'fixedPermission' | 'redaction'
+  'refusePermissions' | 'redaction'
 > & { readonly mcpBridge: McpBridgeDelivery | null };
 
 type RunAcpDispatchDeps = Pick<WireAcpLifecycleContext,

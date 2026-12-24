@@ -107,7 +107,7 @@ export interface AttachAcpSessionOptions {
   permissionMode?: RuntimeBuildOptions['permissionMode'];
   /** When set, every permission request is answered this way and no handler is asked; a request that is
    * not allowed is shown in the chat. */
-  fixedPermission?: 'allow-once' | 'reject';
+  refusePermissions?: boolean;
   stageTimeoutMs?: number;
   /** Saved handle to restore if the agent advertises resume or load. */
   resumeSessionId?: string | null;

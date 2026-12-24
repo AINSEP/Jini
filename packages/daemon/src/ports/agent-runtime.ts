@@ -117,12 +117,9 @@ export interface AgentRuntimeStrategies {
   /** For a `*-env-content` MCP delivery: the env variable that carries the serialised config document. */
   readonly mcpDelivery?: { readonly envContentVar: string };
   /** An ACP definition whose one-shot run keeps the rules of the non-ACP launch it replaced: every permission
-   * request gets this answer with no handler asked, and only the prompt and model are sent. Live chat is not
+   * request is refused with no handler asked, and only the prompt and model are sent. Live chat is not
    * affected. Absent: a one-shot ACP run behaves as any ACP run. */
   readonly headlessOneShot?: {
-    permission(required: {
-      cliParity?: boolean | undefined; permissionMode?: RuntimeBuildOptions['permissionMode'] | undefined; nativeToolAccess?: boolean | undefined;
-    }): 'allow-once' | 'reject';
     /** Why the installed CLI can't take this launch, checked before spawn; null lets it start. */
     launchRefusal(required: { launchPath: string; env: NodeJS.ProcessEnv; cliVersion?: string | undefined }): Promise<string | null>;
   };

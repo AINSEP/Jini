@@ -28,7 +28,7 @@ export interface AcpNativeToolCall {
   done: boolean;
 }
 
-const REFUSED_MESSAGE = "Not run. The agent's request to use this tool was refused. Tools run without asking only in a chat with Full CLI access.";
+const REFUSED_MESSAGE = "Not run. The agent asked for approval to use this tool, and a one-shot run can't give it. Ask for a way that needs no approval, or do this step yourself.";
 
 const record = (value: unknown): UnknownRecord =>
   (value && typeof value === 'object' && !Array.isArray(value) ? value as UnknownRecord : {});

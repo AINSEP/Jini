@@ -72,7 +72,7 @@ async function start({ onPrompt, policy = parity, refuseWith, argvPromptVariants
     configuredOverridePath: null, launchPath: '/fake/agy', launchKind: 'selected', childPathPrepend: [], diagnostic: null }),
     applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {} }, { env: {} });
   const refusing: AgentRuntimePort = { ...port, strategies: { ...port.strategies, for: required => ({ ...port.strategies.for(required),
-    headlessOneShot: { permission: () => 'reject', launchRefusal: async () => refuseWith ?? null } }) } };
+    headlessOneShot: { launchRefusal: async () => refuseWith ?? null } }) } };
   const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn: ((_command: string, args: readonly string[]) => {
     spawned.push(args);
     scriptedAgy({ child, received, onPrompt });
@@ -100,7 +100,8 @@ it('runs a one-shot agy turn over ACP with its native tool receipts', async () =
   expect(run.spawned[0]![0]).toBe('acp');
   expect(run.events).toContainEqual(agentEvent({ type: 'tool_use', name: 'Bash', input: { command: 'echo receipt' } }));
   expect(run.events).toContainEqual(agentEvent({ type: 'tool_result', toolUseId: 't1', content: 'receipt', isError: false }));
-  expect(run.received).toContainEqual(expect.objectContaining({ id: 90, result: { outcome: { outcome: 'selected', optionId: 'once' } } }));
+  // Refused even with the grant: what it covers runs under the skip flag without asking.
+  expect(run.received).toContainEqual(expect.objectContaining({ id: 90, result: { outcome: { outcome: 'selected', optionId: 'deny' } } }));
 });
 
 it('refuses a tool for a one-shot run without Full CLI access, and shows it in the chat', async () => {

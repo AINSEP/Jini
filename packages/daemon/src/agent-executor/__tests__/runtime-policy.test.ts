@@ -27,6 +27,7 @@ async function startFixture(
   { agentId, hostEnv }: { agentId: 'codex' | 'pi' | 'claude' | 'antigravity' | 'opencode'; hostEnv: NodeJS.ProcessEnv },
   policies: { cliIsolation?: 'app' | 'inherit-user'; codexDisablePlugins?: boolean; piGracefulShutdownMs?: number; mcpJsonInjection?: McpJsonInjectionOptions; bufferedStdoutMaxBytes?: number } = {},
   runPolicy: { nativeToolAccess?: boolean; nativeCapabilities?: Partial<import('@jini-ai/core/contracts/agents').NativeCapabilities>; cliParity?: boolean; permissionMode?: 'bypass' | 'restricted' } = {},
+  definition: Partial<RuntimeAgentDef> = {},
 ) {
   const { codexDisablePlugins, piGracefulShutdownMs, ...executorPolicies } = policies;
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
@@ -35,7 +36,7 @@ async function startFixture(
   // Before the production Codex claim, this fixture supplied its own:
   // Claude carries its own verified claim; Codex stands in for a host-verified one.
   // Both runtimes now use their production claims so launch also tests their verifiers.
-  const def: RuntimeAgentDef = { ...getAgentDef({ id: agentId })!, ...fixtureModelDiscovery };
+  const def: RuntimeAgentDef = { ...getAgentDef({ id: agentId })!, ...fixtureModelDiscovery, ...definition };
   const executor = createAgentExecutor({ lifecycle, hostEnv: hostEnv, runtime: runtimeFixture({ spawn: ((_command: string, args: readonly string[], options: { env?: NodeJS.ProcessEnv }) => {
       calls.push({ args, env: options.env });
       queueMicrotask(() => child.emit('spawn'));
@@ -177,15 +178,9 @@ it('publishes Antigravity native shell receipts through the real executor lifecy
     expect(run.calls[0]!.args).toContain('acp');
     const agy = acpHandshake(run.child);
     const promptId = await agy.prompted();
-    const receipt = agy.frame({ method: 'session/update', params: { sessionId: 's1', update: {
+    run.child.stdout.write(agy.frame({ method: 'session/update', params: { sessionId: 's1', update: {
       sessionUpdate: 'tool_call', toolCallId: 't1', kind: 'execute', status: 'completed',
-      rawInput: { command: 'echo receipt' }, rawOutput: 'receipt' } } });
-    run.child.stdout.write(receipt.slice(0, 90));
-    await new Promise(resolve => setImmediate(resolve));
-    // Buffered stdout is intentionally held until close to retain sign-in URL redaction.
-    // That was print mode. Over ACP nothing is published from a line until all of it has arrived.
-    expect(events).not.toContainEqual(expect.objectContaining({ kind: 'agent', payload: expect.objectContaining({ type: 'tool_use' }) }));
-    run.child.stdout.write(receipt.slice(90));
+      rawInput: { command: 'echo receipt' }, rawOutput: 'receipt' } } }));
     run.child.stdout.write(agy.frame({ id: promptId, result: { stopReason: 'end_turn' } }));
     run.child.emit('close', 0, null);
     await vi.waitFor(() => expect(events).toContainEqual(expect.objectContaining({ kind: 'agent', payload:
@@ -193,6 +188,8 @@ it('publishes Antigravity native shell receipts through the real executor lifecy
   } finally { if (subscription.kind === 'ok') subscription.unsubscribe(); }
 });
 
+// Print mode: Buffered stdout is intentionally held until close to retain sign-in URL redaction.
+// Over ACP nothing is held: what the session reports is redacted instead.
 it('redacts buffered Antigravity JSON sign-in errors before any lifecycle event', async () => {
   const run = await startFixture({ agentId: 'antigravity', hostEnv: {} }, {}, { ...parityRun, nativeCapabilities: { userMcp: true } });
   const events: unknown[] = [];
@@ -210,11 +207,14 @@ it('redacts buffered Antigravity JSON sign-in errors before any lifecycle event'
   expect(JSON.stringify(events)).toContain('[redacted sign-in URL]');
 });
 
+/** No shipped definition with structured stdout is also held by the line, so this one is made up. */
+const lineBufferedStream: Partial<RuntimeAgentDef> = {
+  streamFormat: 'json-event-stream', stdoutPolicy: { buffering: 'line', sanitize: ({ fullText }) => fullText },
+};
+
 it('fails closed when buffered structured audit output is truncated', async () => {
-  const run = await startFixture({ agentId: 'antigravity', hostEnv: {} }, { bufferedStdoutMaxBytes: 100 }, { ...parityRun, nativeCapabilities: { userMcp: true } });
-  const agy = acpHandshake(run.child);
-  // A reply cut off before its line ends: the turn's end is never seen.
-  run.child.stdout.write(agy.frame({ id: await agy.prompted(), result: { stopReason: 'end_turn' } }).slice(0, -5));
+  const run = await startFixture({ agentId: 'antigravity', hostEnv: {} }, { bufferedStdoutMaxBytes: 100 }, { ...parityRun, nativeCapabilities: { userMcp: true } }, lineBufferedStream);
+  run.child.stdout.write(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: 'Done' } }) + '\n');
   run.child.stdout.write('x'.repeat(101));
   run.child.emit('close', 0, null);
   expect((await run.lifecycle.waitForTerminal({ runId: run.runId })).state).toBe('failed');

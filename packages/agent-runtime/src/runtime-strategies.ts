@@ -9,7 +9,6 @@ import type { McpBridgeMechanism, NativeCapabilities, RuntimeAgentDef } from '@j
 import type { AtomicFileWriterPort, FileLockPort } from '@jini-ai/core/contracts/runtime';
 import { ensureAntigravityMcpPermission, prepareAntigravityBridge } from './defs/antigravity/permissions.js';
 import { antigravityVersionRefusal } from './defs/antigravity/version-floor.js';
-import { hasCliParity } from './native-tool-policy.js';
 import { buildCodexMcpDelivery } from './defs/codex/mcp-delivery.js';
 import { CODEX_HOME_ENV, codexTurnsOffPersonalConfig, stageCodexHome, withStagedCodexHome } from './defs/codex/home-staging.js';
 import { CLAUDE_CONFIG_DIR_ENV, stageClaudeConfigDir } from './defs/claude/config-dir.js';
@@ -80,9 +79,9 @@ const MCP_BRIDGE_BY_ID: ReadonlyMap<string, McpBridgeSlot> = new Map([
 ]);
 
 /** An ACP definition whose one-shot run keeps the rules of the non-ACP launch it replaced: no handler is asked,
- * the Full CLI grant alone decides, and only the prompt and model are sent. Live chat is not affected. */
+ * every permission request is refused, and only the prompt and model are sent. Live chat is not affected.
+ * What a run may do without asking is the definition's own launch flag. */
 type HeadlessOneShotSlot = {
-  permission(required: Parameters<typeof hasCliParity>[0]): 'allow-once' | 'reject';
   /** Why the installed CLI can't take this launch, checked before spawn; null lets it start. */
   launchRefusal(required: Parameters<typeof antigravityVersionRefusal>[0]): Promise<string | null>;
 };
@@ -90,7 +89,6 @@ type HeadlessOneShotSlot = {
 /** Keyed by definition id: only a CLI whose one-shot launch moved to ACP takes these rules. */
 const HEADLESS_ONE_SHOT_BY_ID: ReadonlyMap<string, HeadlessOneShotSlot> = new Map([
   ['antigravity', {
-    permission: policy => hasCliParity(policy) ? 'allow-once' : 'reject',
     launchRefusal: required => antigravityVersionRefusal(required),
   }],
 ]);

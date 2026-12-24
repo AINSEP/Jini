@@ -120,21 +120,17 @@ function permissionRequestFor(reply: PermissionReply, params: UnknownRecord, sig
   };
 }
 
-/** A run with a fixed answer asks no handler. It only ever allows once, so no allow rule is saved, and a
- * request it does not allow is shown in the chat. */
-function answerFixedPermission(reply: PermissionReply, fixedPermission: NonNullable<AttachAcpSessionOptions['fixedPermission']>): void {
+/** A run that refuses permissions asks no handler, and shows each refused request in the chat. */
+function refusePermission(reply: PermissionReply): void {
   const { run, requestId, toolCall, optionRecords } = reply;
-  const decision = defaultPermissionDecision({ optionRecords }, { permissionMode: fixedPermission === 'allow-once' ? 'bypass' : 'restricted' });
-  const allowed = decision.outcome === 'selected'
-    && optionRecords.some((option) => option.optionId === decision.optionId && option.kind === 'allow_once');
-  if (!allowed && !run.cancelRequested && !run.aborted && !run.finished) {
+  if (!run.cancelRequested && !run.aborted && !run.finished) {
     try {
       showRefusedToolCall({ state: run.state, effects: run.options, toolCall, fallbackId: `permission-${requestId}` });
     } catch {
       // Showing the refusal must not leave the request unanswered.
     }
   }
-  respondToPermission(reply, decision);
+  respondToPermission(reply, defaultPermissionDecision({ optionRecords }, { permissionMode: 'restricted' }));
 }
 
 function askPermissionHandler(reply: PermissionReply, params: UnknownRecord, signal: AbortSignal): void {
@@ -145,8 +141,7 @@ function askPermissionHandler(reply: PermissionReply, params: UnknownRecord, sig
     Promise.resolve(decision).then((value) => respondToPermission(reply, value), cancel);
   };
   try {
-    const { fixedPermission } = run.options;
-    if (fixedPermission) return answerFixedPermission(reply, fixedPermission);
+    if (run.options.refusePermissions) return refusePermission(reply);
     const request = permissionRequestFor(reply, params, signal);
     const personal = personalToolPermission?.(request);
     if (personal) return answer(personal);
