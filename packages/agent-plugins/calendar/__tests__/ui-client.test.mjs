@@ -1106,3 +1106,19 @@ test('the reply that ends a delete is drawn while Space is still down', async (t
   assert.equal(find('.jini-calendar__panel'), null);
   assert.equal(window.document.activeElement, find('select[data-view]'));
 });
+
+test('a control kept over the hours is focused with the hours at the top, so the page scrolls to it', async (t) => {
+  const { find, window } = await mount(t);
+  withHourHeights(window);
+  const at = [];
+  const { focus } = window.HTMLElement.prototype;
+  window.HTMLElement.prototype.focus = function (options) {
+    if (this.matches('button[data-date]')) at.push(find('.jini-calendar__grid').scrollTop);
+    focus.call(this, options);
+  };
+  find(date).click();
+  find('.jini-calendar__grid').scrollTop = 300;
+  find('form [data-action="cancel"]').click();
+  assert.deepEqual(at, [0]);
+  assert.equal(find('.jini-calendar__grid').scrollTop, 300);
+});

@@ -239,15 +239,17 @@ function cardOpener(root, state, { selected: id, originalStart, hostSelected, op
   return root.querySelector(`[data-day="${openedDay}"] ${card}`) ?? root.querySelector(card);
 }
 
-// The date and all-day rows of the hour views stay on top of the hours. Focusing one of their
-// controls must not scroll the hours to where it would sit if it did not stay there. The page, and
-// the all-day row itself, still scroll as far as it takes to show the control, so the hours are put
-// back after an ordinary focus rather than all scrolling being prevented.
+// The date and all-day rows of the hour views stay on top of the hours. A browser asked to show one of
+// their controls scrolls the hours first and takes the control to move with them, so it then moves the
+// page too little, or not at all. With the hours at the top there is nothing for it to move there, and
+// the page and the all-day row scroll as far as it takes; then the hours are put back. All in one task,
+// so nothing is painted in between.
 export function focusKeepingHours(element) {
   const column = element?.closest('.jini-calendar__allday, .jini-calendar__day > button')?.closest('[data-day]');
   const timed = column?.querySelector('.jini-calendar__timed');
   const hours = hourHeight(timed) > 0 ? timed.closest('.jini-calendar__grid') : undefined;
   const top = hours?.scrollTop;
+  if (hours) hours.scrollTop = 0;
   element?.focus();
   if (hours) hours.scrollTop = top;
 }
