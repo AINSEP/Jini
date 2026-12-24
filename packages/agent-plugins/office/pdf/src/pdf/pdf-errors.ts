@@ -23,16 +23,19 @@ function identifier(value: unknown) {
 
 function errorDetails(error: unknown) {
   const fields = typeof error === 'object' && error !== null ? error as Record<string, unknown> : {};
-  const raw = typeof fields.message === 'string' ? fields.message : '';
+  // One line: `pdfErrorText` splits the result on newlines into the message and its codes.
+  const raw = typeof fields.message === 'string' ? fields.message.trim().replace(/\s*\n\s*/gu, ' ') : '';
   const [, transportCode, reason = ''] = /^(?:Error invoking remote method '[^']+': Error: )?(?:\[([A-Z_]+)\] )?(.*)$/u.exec(raw) ?? [];
-  const id = [fields.errorId, fields.requestId, fields.id].map(identifier).find(Boolean);
+  const id = [fields.errorId, fields.requestId].map(identifier).find(Boolean);
   return { code: identifier(fields.code) ?? transportCode, id, reason };
 }
 
-export function describePdfError(error: unknown, fallback: string, documentId?: string) {
+export function describePdfError(error: unknown, fallback: string) {
   const { code, id, reason } = errorDetails(error);
-  const message = plainMessages.has(reason) ? reason : messages.get(code ?? '') ?? fallback;
-  return [message, code, id ?? identifier(documentId)].filter(Boolean).join('\n');
+  // A coded error states its own reason; a raw exception gets a generic line.
+  const own = code || plainMessages.has(reason) ? reason : '';
+  const message = own || (messages.get(code ?? '') ?? fallback);
+  return [message, code, id].filter(Boolean).join('\n');
 }
 
 export function pdfErrorText(value: string, t: Translate, diagnostic: (value: string) => string = t) {

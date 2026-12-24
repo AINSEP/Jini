@@ -83,7 +83,7 @@ function useFind({ bridge, id, setPage }: { bridge: PdfBridge; id: string; setPa
       setResult({ matches, current: 0 });
       if (matches[0]) setPage(matches[0].page);
     } catch (error) {
-      if (request === generation.current) setStatus(signingError(error, id));
+      if (request === generation.current) setStatus(signingError(error));
     }
   };
   const move = (delta: number) => {

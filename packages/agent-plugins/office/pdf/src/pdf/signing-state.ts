@@ -8,11 +8,11 @@ import type { PdfSigningChange, PdfSigningDraft } from '@jini-ai/office/pdf';
 
 type SigningState = Awaited<ReturnType<PdfBridge['signing']['state']>>;
 
-export function signingError(error: unknown, id?: string) {
-  return describePdfError(error, 'The PDF signing operation failed.', id);
+export function signingError(error: unknown) {
+  return describePdfError(error, 'The PDF signing operation failed.');
 }
 
-function useSigningOperation(id: string) {
+function useSigningOperation() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const pending = useRef(false);
@@ -22,7 +22,7 @@ function useSigningOperation(id: string) {
     setBusy(true);
     setError('');
     try { return await work(); }
-    catch (error) { setError(signingError(error, id)); }
+    catch (error) { setError(signingError(error)); }
     finally { pending.current = false; setBusy(false); }
   };
   return { busy, error, setError, run };
@@ -41,7 +41,7 @@ function useSigningSnapshot(bridge: PdfBridge, id: string, enabled: boolean, set
       latest.current = incoming;
       setState(incoming);
     } catch (error) {
-      if (generation.current === request) setError(signingError(error, id));
+      if (generation.current === request) setError(signingError(error));
     }
   }, [bridge, id, setError]);
   useEffect(() => {
@@ -55,7 +55,7 @@ function useSigningSnapshot(bridge: PdfBridge, id: string, enabled: boolean, set
 
 export function useSigningState(ui: DocumentsUi, bridge: PdfBridge, id: string, enabled: boolean) {
   const { invoke } = ui;
-  const { busy, error, setError, run } = useSigningOperation(id);
+  const { busy, error, setError, run } = useSigningOperation();
   const { state, latest, refresh, setState } = useSigningSnapshot(bridge, id, enabled, setError);
   const revise = async (operation: (revision: number) => Promise<PdfSigningDraft>, expected?: number) => run(async () => {
     const previous = latest.current;

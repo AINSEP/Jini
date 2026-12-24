@@ -15,18 +15,18 @@ export function usePdfView(ui: DocumentsUi, bridge: PdfBridge, id: string, signR
       const version = ++request;
       void ui.readPdfView(id).then((view) => {
         if (current && version === request) setState(view);
-      }).catch((reason: unknown) => { if (current && version === request) setError(signingError(reason, id)); });
+      }).catch((reason: unknown) => { if (current && version === request) setError(signingError(reason)); });
     };
     const stop = bridge.onViewChanged({ listener: refresh });
     refresh();
     return () => { current = false; stop(); };
   }, [bridge, id, ui]);
   useEffect(() => {
-    if (signRoute) void invoke('pdf.set_view', { id, panel: 'sign' }).catch((reason: unknown) => setError(signingError(reason, id)));
+    if (signRoute) void invoke('pdf.set_view', { id, panel: 'sign' }).catch((reason: unknown) => setError(signingError(reason)));
   }, [id, invoke, signRoute]);
   const run = useCallback((work: () => Promise<unknown>) => {
     setError('');
-    void work().catch((reason: unknown) => setError(signingError(reason, id)));
+    void work().catch((reason: unknown) => setError(signingError(reason)));
   }, []);
   const change = useCallback((changes: PdfViewChanges) => run(() => invoke('pdf.set_view', { id, ...changes })), [id, invoke, run]);
   const observePage = useCallback((page: number, pageNavigation: number) =>

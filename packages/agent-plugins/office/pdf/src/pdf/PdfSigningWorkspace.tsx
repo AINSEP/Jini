@@ -443,7 +443,7 @@ function CreateRequestedSignature({ ui, id, request }: { ui: DocumentsUi; id: st
     setBusy(true);
     setError('');
     try { await invoke('pdf.signingRespond', { id, requestId: request.requestId, appearance }); }
-    catch (error) { setError(signingError(error, id)); }
+    catch (error) { setError(signingError(error)); }
     finally { setBusy(false); }
   };
   return <SignatureDialog ui={ui} signer="" save={(appearance) => void respond(appearance)} close={() => void respond(null)}

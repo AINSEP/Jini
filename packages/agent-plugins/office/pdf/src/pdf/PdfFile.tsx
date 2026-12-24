@@ -18,7 +18,7 @@ function usePdfFile({ bridge, id }: { bridge: PdfBridge; id: string }) {
   useEffect(() => {
     let active = true;
     void bridge.read({ id }).then((result) => { if (active) setFile(result); })
-      .catch((error: unknown) => { if (active) setError(describePdfError(error, 'The PDF operation failed.', id)); });
+      .catch((error: unknown) => { if (active) setError(describePdfError(error, 'The PDF operation failed.')); });
     return () => { active = false; };
   }, [bridge, id]);
   return { file, error };
@@ -61,7 +61,7 @@ function useFormEdits({ bridge, id, invoke }: { bridge: PdfBridge; id: string; i
           setStatus('PDF draft saved. The original was kept.');
         }
       }
-    } catch (error) { setStatus(describePdfError(error, 'The PDF operation failed.', id)); }
+    } catch (error) { setStatus(describePdfError(error, 'The PDF operation failed.')); }
     finally { setBusy(false); }
   };
   return { values, preview, busy, status, savedId, change, run };
@@ -195,7 +195,7 @@ export default function PdfFile({ ui, usePdfViewHook = usePdfView, usePdfFileHoo
   </div>;
   return <section className="jini-office-pdf-document">
     <FormEditActions edits={edits} t={t} ui={ui} />
-    {view.error && <p className="jini-office-pdf-notice" role="alert">{diagnostic(view.error, t)}</p>}
+    {view.error && <p className="jini-office-pdf-notice" role="alert">{pdfErrorText(view.error, t, value => diagnostic(value, t))}</p>}
     <PdfDocumentContent ui={ui} key={id} file={file} edits={edits} viewer={viewer} id={id} bridge={bridge} view={view} title={title} fileSheet={linkedSheet} onClose={closeSheet} />
     {!fileSheet && <RecordBacklinks kind="pdf" id={id} />}
   </section>;
