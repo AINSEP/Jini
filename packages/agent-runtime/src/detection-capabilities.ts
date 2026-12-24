@@ -26,10 +26,12 @@ async function readCapabilities(
   { helpArgs, capabilityFlags, launchPath, env }: { helpArgs: readonly string[]; capabilityFlags: Readonly<Record<string, string>>; launchPath: string; env: NodeJS.ProcessEnv },
   _optional: Record<string, never> = {},
 ): Promise<RuntimeCapabilityMap> {
-  const { stdout } = await execAgentFile({ command: launchPath, args: [...helpArgs] }, { options: { env, timeout: 5000, maxBuffer: 4 * 1024 * 1024 } });
+  const { stdout, stderr } = await execAgentFile({ command: launchPath, args: [...helpArgs] }, { options: { env, timeout: 5000, maxBuffer: 4 * 1024 * 1024 } });
+  // Some CLIs print help to stderr. The streams are not joined: beside real help, a stderr warning can name a flag.
+  const help = String(stdout).trim() === '' ? String(stderr) : String(stdout);
   const caps: RuntimeCapabilityMap = {};
   for (const [flag, key] of Object.entries(capabilityFlags)) {
-    caps[key] = listsFlag({ help: String(stdout), flag });
+    caps[key] = listsFlag({ help, flag });
   }
   return caps;
 }
