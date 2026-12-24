@@ -295,7 +295,8 @@ Span attributes, by kind of work:
 SQLite uses the same app-scoped alias for agent conversations, run sessions and guard holders.
 It stays stable across upgrades and changes to the redaction configuration.
 Session lookup accepts an alias or the original ID and supports existing rows. Existing rows
-are retained as written. Browser events and exports omit conversation identifiers.
+are retained as written. Rows with the former pseudonym can only be found by their original ID
+when the lookup receives the original `exactSecrets` for that app, scenario and commit. Browser events and exports omit conversation identifiers.
 
 **Read this before relying on it.** Names, ids, tags, labels, attributes and stop reasons are
 the caller's own strings: `metadata` does not judge what is in them. Most pass secret

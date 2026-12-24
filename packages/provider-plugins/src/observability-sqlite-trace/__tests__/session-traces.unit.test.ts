@@ -1,3 +1,4 @@
+import { createHash, createHmac } from 'node:crypto';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { SqliteTraceDatabase } from '../contract.js';
 import { listSessionTraces, pruneCompletedTraces, readTraceMemory, readTraceTimeline } from '../reader.js';
@@ -186,4 +187,18 @@ test('joins conversation evidence by a stable alias and supports older session r
     params: [tags.app, tags.scenario, tags.commit, 'legacy', conversation] });
   expect((await listSessionTraces({ db, tags, sessionId: conversation })).map(row => row.traceId)).toEqual(['current', 'legacy']);
   expect((await listSessionTraces({ db, tags, sessionId: String(alias) })).map(row => row.traceId)).toEqual(['current']);
+});
+
+
+test('looks up a formerly protected session when its original secret settings are available', async () => {
+  const original = 'formerly-protected-session';
+  const key = createHash('sha256').update(JSON.stringify([
+    'jini.sqlite-trace.identifiers.v1', tags.app, tags.scenario, tags.commit, [original],
+  ])).digest();
+  const oldId = `~${createHmac('sha256', key).update(original).digest('base64url')}`;
+  await db.run({ sql: 'INSERT INTO runs(app,scenario,"commit",trace_id,session_id) VALUES (?,?,?,?,?)',
+    params: [tags.app, tags.scenario, tags.commit, 'legacy', oldId] });
+  const input = { db, tags, sessionId: original };
+  expect(await listSessionTraces(input)).toEqual([]);
+  expect((await listSessionTraces(input, { exactSecrets: [original] })).map(row => row.traceId)).toEqual(['legacy']);
 });

@@ -339,16 +339,17 @@ export type TraceSessionRow = {
   traceId: string; runId: string | null; startedAt: number | null; endedAt: number | null;
 };
 
-/** Read only session metadata in the authorized partition. No traversal of trace links. */
+/** Read session metadata in the authorized partition. Supply the original `exactSecrets` to
+ * include rows written under the former configuration-scoped alias. */
 export async function listSessionTraces(
   { db, tags, sessionId }: TraceScope & { sessionId: string },
-  { limit = 50 }: { limit?: number } = {},
+  { limit = 50, exactSecrets }: { limit?: number; exactSecrets?: readonly string[] } = {},
 ): Promise<TraceSessionRow[]> {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) throw new RangeError('Invalid trace limit');
-  const params = [...scopeValues(tags), ...sessionLookupIds(tags.app, requiredText(sessionId)), limit];
+  const params = [...scopeValues(tags), ...sessionLookupIds(tags, requiredText(sessionId), exactSecrets), limit];
   const rows = await serializeTraceAccess(db, () => db.query({
     sql: `SELECT trace_id, run_id, started_at, ended_at FROM runs
-      WHERE ${SAME_TAGS} AND session_id IN (?, ?) ORDER BY started_at DESC, trace_id LIMIT ?`,
+      WHERE ${SAME_TAGS} AND session_id IN (?, ?, ?) ORDER BY started_at DESC, trace_id LIMIT ?`,
     params,
   }));
   return rows.map(row => ({

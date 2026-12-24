@@ -26,8 +26,17 @@ function conversationAlias(app: string) {
   return (value: string) => `~${createHmac('sha256', key).update(value).digest('base64url')}`;
 }
 
-export function sessionLookupIds(app: string, value: string): readonly [string, string] {
-  return [isTracePseudonym(value) ? value : conversationAlias(app)(value), value];
+function scopedAlias(tags: SqliteTraceTags, secrets: readonly string[]) {
+  // Independent writers in the same scope share the same key regardless of secret list order.
+  const key = createHash('sha256').update(JSON.stringify([
+    'jini.sqlite-trace.identifiers.v1', tags.app, tags.scenario, tags.commit, [...new Set(secrets)].sort(),
+  ])).digest();
+  return (value: string) => `~${createHmac('sha256', key).update(value).digest('base64url')}`;
+}
+
+export function sessionLookupIds(tags: SqliteTraceTags, value: string, secrets: readonly string[] | undefined): readonly [string, string, string | null] {
+  if (isTracePseudonym(value)) return [value, value, null];
+  return [conversationAlias(tags.app)(value), value, secrets === undefined ? null : scopedAlias(tags, secrets)(value)];
 }
 
 type ProtectId = (field: string, value: string) => string;
@@ -35,10 +44,7 @@ type ProtectId = (field: string, value: string) => string;
 /** `extra` are one report's own secrets. They are kept out of the key, so the same id gets the same
  * alias with or without them. */
 function protectId({ tags, secrets }: { tags: SqliteTraceTags; secrets: readonly string[] }, extra: readonly string[] = []): ProtectId {
-  // Independent writers in the same scope share the same key regardless of secret list order.
-  const key = createHash('sha256').update(JSON.stringify([
-    'jini.sqlite-trace.identifiers.v1', tags.app, tags.scenario, tags.commit, [...new Set(secrets)].sort(),
-  ])).digest();
+  const pseudonym = scopedAlias(tags, secrets);
   const hidden = [...secrets, ...extra];
   const alias = conversationAlias(tags.app);
   return (field, value) => {
@@ -51,7 +57,7 @@ function protectId({ tags, secrets }: { tags: SqliteTraceTags; secrets: readonly
     if (CONVERSATION_FIELDS.has(field)) return alias(value);
     // Exact secrets must also match inside composite identifiers such as turn IDs.
     if (hidden.some(secret => secret.length > 0 && value.includes(secret)) || mask({ text: value, secrets: hidden }) !== value) {
-      return `~${createHmac('sha256', key).update(value).digest('base64url')}`;
+      return pseudonym(value);
     }
     return value;
   };
