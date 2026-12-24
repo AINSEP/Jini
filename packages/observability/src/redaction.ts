@@ -1,6 +1,6 @@
 import { SECRET_SHAPE_PATTERNS, type SecretRedactionPattern } from "@jini-ai/core";
 import { pathContains } from "@jini-ai/core/primitives";
-import { redactSecrets, redactValue } from "@jini-ai/core/redaction";
+import { redactSecretsInTurns, redactValue } from "@jini-ai/core/redaction";
 import { posix, win32 } from "node:path";
 
 const SENSITIVE_KEY_RE = /token|password|secret|key|dsn|authorization|cookie/i;
@@ -104,8 +104,57 @@ export function redactJsonText({ text }: { text: string }, opts: RedactionOption
  * What goes into a support bundle. The core masking function runs first, so it reads each value as
  * written; this module's rules run after it for the named user's folders.
  */
-export function redactBundleText({ text }: { text: string }, opts: RedactionOptions = {}): string {
-  return redactText({ text: redactSecrets({ input: text }, { extraPatterns: opts.extraPatterns ?? [] }) }, opts);
+
+// A credential rule reads across white space only after these, so a text is never cut there.
+const RUNS_ON_RE = /(?::|\bbearer|\btoken|\bbasic)$/i;
+// Characters one turn masks.
+const BUNDLE_PIECE_CHARS = 128 * 1024;
+
+/** True when no rule above can match across `at`: it follows white space that no rule reads over. */
+function isSafeCut({ text, at }: { text: string; at: number }): boolean {
+  if (!/\s/.test(text.charAt(at - 1))) return false;
+  let last = at - 1;
+  while (last > 0 && /\s/.test(text.charAt(last - 1))) last -= 1;
+  return !RUNS_ON_RE.test(text.slice(Math.max(0, last - 8), last));
+}
+
+/** Where the piece that starts at `from` ends: the last safe cut within `size`, else the next one. */
+function pieceEnd({ text, from, size }: { text: string; from: number; size: number }): number {
+  const limit = from + size;
+  if (limit >= text.length) return text.length;
+  for (let at = limit; at > from + size / 2; at -= 1) if (isSafeCut({ text, at })) return at;
+  let at = limit + 1;
+  while (at < text.length && !isSafeCut({ text, at })) at += 1;
+  return at;
+}
+
+// One bundle text is masked at a time: several taking turns together would run their turns back to back.
+let bundleQueue: Promise<unknown> = Promise.resolve();
+
+function inQueue<T>(task: () => Promise<T>): Promise<T> {
+  const run = bundleQueue.then(task);
+  bundleQueue = run.catch(() => undefined);
+  return run;
+}
+
+/**
+ * Masks a bundle's text file: core masking, then {@link redactText}. The output is that of the two in
+ * one go, with the event loop given a turn between pieces so that a large log does not hold the app.
+ */
+export function redactBundleTextInTurns(
+  { text }: { text: string }, { pieceChars = BUNDLE_PIECE_CHARS, ...opts }: RedactionOptions & { pieceChars?: number } = {},
+): Promise<string> {
+  return inQueue(async () => {
+    const masked = await redactSecretsInTurns({ input: text }, { extraPatterns: opts.extraPatterns, windowChars: pieceChars });
+    const pieces: string[] = [];
+    for (let from = 0; from < masked.length;) {
+      await new Promise((resolve) => setImmediate(resolve));
+      const end = pieceEnd({ text: masked, from, size: Math.max(1, pieceChars) });
+      pieces.push(redactText({ text: masked.slice(from, end) }, opts));
+      from = end;
+    }
+    return pieces.join("");
+  });
 }
 
 /** Field names count as labels, so a value under `password` is masked whatever its shape. */
@@ -113,13 +162,16 @@ export function redactBundleValue({ value }: { value: unknown }, opts: Redaction
   return redactJsonValue({ value: redactValue({ value }, { extraPatterns: opts.extraPatterns ?? [] }) }, opts);
 }
 
-/** {@link redactJsonText} for a bundle file. */
-export function redactBundleJsonText({ text }: { text: string }, opts: RedactionOptions = {}): string {
+/**
+ * {@link redactJsonText} for a bundle file. A whole JSON document is masked in one go, because masking
+ * by field name needs it parsed; anything else, JSON lines and a cut-off tail included, is masked in turns.
+ */
+export async function redactBundleJsonText({ text }: { text: string }, opts: RedactionOptions = {}): Promise<string> {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch {
-    return redactBundleText({ text }, opts);
+    return redactBundleTextInTurns({ text }, opts);
   }
   return JSON.stringify(redactBundleValue({ value: parsed }, opts), null, 2);
 }

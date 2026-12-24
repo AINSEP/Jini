@@ -29,20 +29,26 @@ function isLuhnValid(digits: string): boolean {
   return sum % 10 === 0;
 }
 
-type CollectOptions = SecretRedactionOptions & { wholeTokensOnly?: boolean };
+type CollectOptions = SecretRedactionOptions & {
+  wholeTokensOnly?: boolean;
+  /** The text is part of one that holds escaped JSON, so read it unescaped even with no hint of its own. */
+  escaped?: boolean;
+};
 
 // Text escaped more than this many times over is not read back.
 const MAX_ESCAPE_DEPTH = 3;
 
 /** Every rule's spans over the original text, in rule-precedence order (see {@link mergeSpans}). */
 export function collectSpans({ text }: { text: string }, options: CollectOptions): Span[] {
-  return collectEveryView({ text, depth: MAX_ESCAPE_DEPTH }, options);
+  return collectEveryView({ text, depth: MAX_ESCAPE_DEPTH, escaped: options.escaped }, options);
 }
 
 /** The text as written, then, for JSON-escaped text, the same rules over its unescaped reading. */
-function collectEveryView({ text, depth }: { text: string; depth: number }, options: CollectOptions): Span[] {
+function collectEveryView(
+  { text, depth, escaped }: { text: string; depth: number; escaped?: boolean | undefined }, options: CollectOptions,
+): Span[] {
   const spans = collectViewSpans({ text }, options);
-  if (depth === 0 || options.policy === 'exact-only' || !JSON_ESCAPED_RE.test(text)) return spans;
+  if (depth === 0 || options.policy === 'exact-only' || !(escaped || JSON_ESCAPED_RE.test(text))) return spans;
   const { decoded, originalIndex } = unescapeJsonText({ text });
   for (const { start, end, category, suffix } of collectEveryView({ text: decoded, depth: depth - 1 }, options)) {
     // An empty value has nothing to hide.
