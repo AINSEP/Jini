@@ -7,6 +7,7 @@ import type {
 } from '@jini-ai/core/contracts/observability-module';
 import type { SqliteTraceRow } from './contract.js';
 import { failureKey, readFailureFacts } from './failure-facts.js';
+import { windowOf } from './timings.js';
 import {
   all, limitOf, none, numberOf, ofVersion, oneOf, page, textOf, within, type Condition, type ReadContext,
 } from './observability-read-context.js';
@@ -102,15 +103,15 @@ function backlog(context: ReadContext, query: JobTotalsQuery, limits: JobStuckLi
   };
 }
 
-function failuresByName(context: ReadContext, where: Condition): readonly JobFailuresRow[] {
+function failuresByName(context: ReadContext, where: Condition, query: JobTotalsQuery): readonly JobFailuresRow[] {
   const names = context.query(`SELECT j.name, count(*) AS runs, sum(j.state = 'failed') AS failed FROM job_runs j
     WHERE ${where.sql} GROUP BY j.name HAVING sum(j.state = 'failed') > 0 ORDER BY failed DESC, j.name LIMIT ?`,
   [...where.params, MAX_FAILING_NAMES]);
   if (names.length === 0) return [];
   const facts = readFailureFacts({
-    query: context.query, hasLaunches: context.hasLaunches, params: where.params,
-    seen: `seen(kind, name, at, failed, outcome, reason, trace_id, launch_id, settled_at) AS (
-      SELECT 'job', j.name, coalesce(j.ended_at, j.at), j.state = 'failed', j.state, nullif(j.error_code, ''), j.trace_id, j.launch_id, coalesce(j.ended_at, j.at)
+    query: context.query, hasLaunches: context.hasLaunches, params: where.params, window: windowOf(query, () => context.now),
+    seen: `seen(kind, name, at, failed, outcome, reason, trace_id, launch_id, settled_at, app, scenario, "commit") AS (
+      SELECT 'job', j.name, coalesce(j.ended_at, j.at), j.state = 'failed', j.state, nullif(j.error_code, ''), j.trace_id, j.launch_id, coalesce(j.ended_at, j.at), j.app, j.scenario, j."commit"
       FROM job_runs j WHERE ${where.sql})`,
   });
   return names.map(row => ({
@@ -132,7 +133,7 @@ function ended(context: ReadContext, query: JobTotalsQuery) {
     `SELECT j.state, count(*) AS jobs FROM job_runs j WHERE ${where.sql} GROUP BY j.state`, where.params,
   ).map(row => [String(row.state), Number(row.jobs)]));
   const count = (state: JobRunState) => counts.get(state) ?? 0;
-  const failures = count('failed') > 0 ? failuresByName(context, where) : [];
+  const failures = count('failed') > 0 ? failuresByName(context, where, query) : [];
   return {
     succeeded: count('succeeded'), failed: count('failed'), canceled: count('canceled'), interrupted: count('interrupted'),
     ...(failures.length === 0 ? {} : { failures }),

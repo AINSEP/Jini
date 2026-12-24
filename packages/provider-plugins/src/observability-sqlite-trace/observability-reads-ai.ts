@@ -6,6 +6,7 @@ import type { AiTokenUsage } from '@jini-ai/core/contracts/ai-trace';
 import type { AiIdentity, AiRunRow, AiRunsQuery, AiTotalsRow, ObservabilityRows } from '@jini-ai/core/contracts/observability-module';
 import type { SqliteTraceRow } from './contract.js';
 import { aiSettlement, failureKey, readFailureFacts } from './failure-facts.js';
+import { windowOf } from './timings.js';
 import {
   all, equals, limitOf, numberOf, ofVersion, page, percentile, sumOf, textOf, within, type Condition, type ReadContext,
 } from './observability-read-context.js';
@@ -133,11 +134,11 @@ function withFailures(context: ReadContext, query: AiRunsQuery, rows: readonly A
   const where = ofRuns(context, unfiltered);
   const launch = context.hasLaunches ? 'r.launch_id' : 'NULL';
   const facts = readFailureFacts({
-    query: context.query, hasLaunches: context.hasLaunches, params: where.params,
-    seen: `seen(kind, name, at, failed, outcome, reason, trace_id, launch_id, settled_at) AS (
+    query: context.query, hasLaunches: context.hasLaunches, params: where.params, window: windowOf(query, () => context.now),
+    seen: `seen(kind, name, at, failed, outcome, reason, trace_id, launch_id, settled_at, app, scenario, "commit") AS (
       SELECT 'run', json_array(coalesce(r.agent_id, 'unknown'), r.provider, r.model), r.started_at,
         coalesce(r.outcome = 'failed', 0), r.outcome, coalesce(nullif(r.error_message, ''), nullif(r.error_code, '')),
-        r.trace_id, ${launch}, ${aiSettlement}
+        r.trace_id, ${launch}, ${aiSettlement}, r.app, r.scenario, r."commit"
       FROM runs r WHERE ${where.sql})`,
   });
   return rows.map(row => {

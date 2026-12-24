@@ -112,16 +112,16 @@ function samples({ hasAbandoned, hasLaunches }: FileShape, launches: { cte: stri
   const modelReason = `coalesce(nullif(error_message, ''), nullif(error_code, ''))`;
   // A call whose input was not captured holds only its error message as output, never its result.
   const toolReason = `coalesce(CASE WHEN input_text IS NULL THEN nullif(output_text, '') END, failure_stage, error_class)`;
-  return `bounds(since, until) AS (VALUES (?, ?)), ${launches.cte}samples(kind, name, started_at, duration, failed, outcome, attributes, trace_id, reason, launch_id, settled_at) AS (
+  return `bounds(since, until) AS (VALUES (?, ?)), ${launches.cte}samples(kind, name, started_at, duration, failed, outcome, attributes, trace_id, reason, launch_id, settled_at, app, scenario, "commit") AS (
     SELECT kind, ${SPAN_NAME}, started_at, max(ended_at - started_at, 0), failed, outcome, attributes, trace_id,
-      coalesce(nullif(error_message, ''), nullif(error_type, '')), ${launch}, started_at
+      coalesce(nullif(error_message, ''), nullif(error_type, '')), ${launch}, started_at, app, scenario, "commit"
       FROM spans WHERE ${finished} AND kind <> 'budget'
-    UNION ALL SELECT 'tool_call', name, started_at, max(ended_at - started_at, 0), is_error, NULL, '{}', trace_id, ${toolReason}, ${launch}, started_at
+    UNION ALL SELECT 'tool_call', name, started_at, max(ended_at - started_at, 0), is_error, NULL, '{}', trace_id, ${toolReason}, ${launch}, started_at, app, scenario, "commit"
       FROM tool_calls WHERE ${finished}${hasAbandoned ? ' AND abandoned = 0' : ''}
     UNION ALL SELECT 'turn', coalesce(nullif(model, ''), 'model'), started_at, max(ended_at - started_at, 0),
-      error_code IS NOT NULL OR error_message IS NOT NULL, stop_reason, '{}', trace_id, ${modelReason}, ${launch}, started_at FROM turns WHERE ${finished}
+      error_code IS NOT NULL OR error_message IS NOT NULL, stop_reason, '{}', trace_id, ${modelReason}, ${launch}, started_at, app, scenario, "commit" FROM turns WHERE ${finished}
     UNION ALL SELECT 'run', coalesce(nullif(agent_id, ''), nullif(model, ''), 'run'), started_at, max(ended_at - started_at, 0),
-      coalesce(outcome = 'failed', 0), outcome, '{}', trace_id, ${modelReason}, ${launch}, ${aiSettlement} FROM runs WHERE ${finished}
+      coalesce(outcome = 'failed', 0), outcome, '{}', trace_id, ${modelReason}, ${launch}, ${aiSettlement}, app, scenario, "commit" FROM runs WHERE ${finished}
   )`;
 }
 
@@ -239,9 +239,9 @@ export async function readTraceTimings(source: TraceTimingSource, query: TraceTi
     LEFT JOIN groups ON 1 ORDER BY ${sort} DESC, kind, name`,
     [...window, ...launches.params, ...where.params, maxSamples + 1, maxSamples, minCount, limit + 1]);
     const failures = found.some(row => Number(row.failed_count) > 0) ? readFailureFacts({
-      query: run, hasLaunches: shape.hasLaunches, params: [...window, ...launches.params, ...where.params],
-      seen: `${samples(shape, launches)}, seen(kind, name, at, failed, outcome, reason, trace_id, launch_id, settled_at) AS (
-        SELECT kind, name, started_at, failed, outcome, reason, trace_id, launch_id, settled_at FROM samples ${where.sql})`,
+      query: run, hasLaunches: shape.hasLaunches, window, params: [...window, ...launches.params, ...where.params],
+      seen: `${samples(shape, launches)}, seen(kind, name, at, failed, outcome, reason, trace_id, launch_id, settled_at, app, scenario, "commit") AS (
+        SELECT kind, name, started_at, failed, outcome, reason, trace_id, launch_id, settled_at, app, scenario, "commit" FROM samples ${where.sql})`,
     }) : undefined;
     return { found, failures };
   });

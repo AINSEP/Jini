@@ -102,3 +102,27 @@ it('identifies missing files by base name', async () => {
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+it('takes request failure evidence from the same release and read window', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'trace-failure-evidence-'));
+  const path = join(directory, 'trace.sqlite');
+  using database = openTestTraceDatabase(path);
+  const { db } = database;
+  const tags = { app: 'test', scenario: 'default', commit: 'one' };
+  const store = createSqliteTraceStore({ path, tags, open: () => db });
+  try {
+    store.recordSpan({ spanId: 'span', traceId: 'trace', parentSpanId: null,
+      kind: 'http.request', name: 'route', startedAt: 1_000 });
+    store.finishSpan({ spanId: 'span', endedAt: 1_050, outcome: '500', failed: true });
+    store.recordError({ errorId: 'right', traceId: 'trace', operation: 'request', message: 'Write failed', occurredAt: 1_040 });
+    store.recordError({ errorId: 'late', traceId: 'trace', operation: 'request', message: 'Too late', occurredAt: 3_000 });
+    await store.flush({});
+    await db.run({ sql: `INSERT INTO errors(app, scenario, "commit", error_id, trace_id, operation, message, occurred_at)
+      VALUES (?, ?, 'two', 'other', 'trace', 'request', 'Other release', 1050)`, params: [tags.app, tags.scenario] });
+    const { rows } = await readTraceTimings({ path }, { since: 0, until: 2_000 });
+    expect(rows[0]?.failure?.reasons).toEqual([{ text: 'Write failed', count: 1, lastAt: 1_000 }]);
+  } finally {
+    await store.close({});
+    await rm(directory, { recursive: true, force: true });
+  }
+});

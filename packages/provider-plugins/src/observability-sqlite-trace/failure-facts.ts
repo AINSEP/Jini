@@ -17,19 +17,29 @@ export const aiSettlement = "CASE WHEN outcome IN ('succeeded', 'failed') THEN e
 
 export const failureKey = (kind: string, name: string): string => JSON.stringify([kind, name]);
 
-function sql(seen: string, hasLaunches: boolean): string {
+function evidenceJoin(query: Query, hasLaunches: boolean): string {
+  const columns = query("SELECT name FROM pragma_table_info('errors')");
+  const has = (name: string) => columns.some(column => column.name === name);
+  const sameLaunch = hasLaunches && has('launch_id') ? 'AND candidate.launch_id IS s.launch_id' : '';
+  const realError = has('self_test') ? 'AND candidate.self_test = 0' : '';
+  return `LEFT JOIN errors e ON e.rowid = (
+    SELECT candidate.rowid FROM errors candidate
+    WHERE s.kind IN ${OWN_TRACE} AND candidate.trace_id = s.trace_id
+      AND candidate.app = s.app AND candidate.scenario = s.scenario AND candidate."commit" = s."commit"
+      AND candidate.occurred_at BETWEEN ? AND ? ${sameLaunch} ${realError}
+    ORDER BY candidate.occurred_at DESC, candidate.rowid DESC LIMIT 1)`;
+}
+
+function sql(seen: string, hasLaunches: boolean, evidence: string): string {
   const version = hasLaunches ? '(SELECT app_version FROM launches l WHERE l.launch_id = w.launch_id)' : 'NULL';
   return `WITH ${seen},
-    trace_errors(trace_id, message, stack, at) AS (
-      SELECT trace_id, message, stack, max(occurred_at) FROM errors
-      WHERE trace_id IN (SELECT trace_id FROM seen WHERE failed) GROUP BY trace_id),
     newest(kind, name, still, at) AS (
       SELECT kind, name, failed, max(settled_at) FROM seen
       WHERE settled_at IS NOT NULL AND (failed OR coalesce(outcome, '') NOT IN ${UNSETTLED}) GROUP BY kind, name),
     why AS (
       SELECT s.kind, s.name, s.at, s.launch_id, substr(coalesce(s.reason, e.message), 1, ${MAX_TEXT}) AS reason,
         substr(e.stack, 1, ${MAX_STACK}) AS stack
-      FROM seen s LEFT JOIN trace_errors e ON e.trace_id = s.trace_id AND s.kind IN ${OWN_TRACE} WHERE s.failed)
+      FROM seen s ${evidence} WHERE s.failed)
     SELECT w.kind, w.name, w.reason, w.stack, count(*) AS times, max(w.at) AS last_at, ${version} AS app_version, n.still
     FROM why w JOIN newest n ON n.kind = w.kind AND n.name = w.name
     GROUP BY w.kind, w.name, w.reason ORDER BY times DESC, last_at DESC`;
@@ -51,14 +61,14 @@ function factsOf(rows: readonly SqliteTraceRow[]): FailureFacts {
 
 /**
  * The failures per `failureKey`. `seen` is a list of common table expressions, without `WITH`, that
- * ends in `seen(kind, name, at, failed, outcome, reason, trace_id, launch_id, settled_at)`: every run to judge.
+ * ends in `seen(kind, name, at, failed, outcome, reason, trace_id, launch_id, settled_at, app, scenario, "commit")`: every run to judge.
  * @complexity O(n log n) in SQLite over `seen`.
  */
-export function readFailureFacts({ query, seen, params, hasLaunches }: {
-  query: Query; seen: string; params: readonly SqlValue[]; hasLaunches: boolean;
+export function readFailureFacts({ query, seen, params, hasLaunches, window }: {
+  query: Query; seen: string; params: readonly SqlValue[]; hasLaunches: boolean; window: readonly [number, number];
 }): ReadonlyMap<string, FailureFacts> {
   const groups = new Map<string, SqliteTraceRow[]>();
-  for (const row of query(sql(seen, hasLaunches), params)) {
+  for (const row of query(sql(seen, hasLaunches, evidenceJoin(query, hasLaunches)), [...params, ...window])) {
     const key = failureKey(String(row.kind), String(row.name));
     groups.set(key, [...(groups.get(key) ?? []), row]);
   }
