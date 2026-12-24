@@ -198,6 +198,21 @@ function agentEvent({ runId, options, status, usage, timing, label, failure }: {
   };
 }
 
+/** Times one request from the call until `end`. */
+function requestTracker(enqueue: (event: BrowserObservabilityEvent) => boolean, label: (text: string) => string): ObservabilityPort['trackRequest'] {
+  return ({ method }, { requestId }: RequestTrackingOptions = {}) => {
+    const elapsed = startTiming();
+    return {
+      ...(requestId ? { requestId } : {}),
+      end: ({ statusCode, routePattern }) => {
+        // Retain the route pattern and omit the original URL, which can contain user data.
+        const route = label(routePattern.split(/[?#]/, 1)[0]!);
+        enqueue({ type: 'request', input: { method: label(method), path: route }, outcome: { statusCode, routePattern: route }, ...(requestId ? { requestId: label(requestId) } : {}), timing: elapsed() });
+      },
+    };
+  };
+}
+
 /** A same-origin browser port for completed telemetry. The host owns the route and its policy.
  * A full queue drops its oldest event and `droppedCount` counts the losses. Queued events are sent when
  * the page is hidden; `dispose` stops watching for that. */
@@ -233,17 +248,7 @@ export function createBrowserObservabilityPort(
       outcome: { outcome: label(outcome), failed }, timing: { startedAt, durationMs },
     });
   };
-  const trackRequest: ObservabilityPort['trackRequest'] = ({ method }, { requestId }: RequestTrackingOptions = {}) => {
-    const elapsed = startTiming();
-    return {
-      ...(requestId ? { requestId } : {}),
-      end: ({ statusCode, routePattern }) => {
-        // Retain the route pattern and omit the original URL, which can contain user data.
-        const route = label(routePattern.split(/[?#]/, 1)[0]!);
-        enqueue({ type: 'request', input: { method: label(method), path: route }, outcome: { statusCode, routePattern: route }, ...(requestId ? { requestId: label(requestId) } : {}), timing: elapsed() });
-      },
-    };
-  };
+  const trackRequest = requestTracker(enqueue, label);
   const trackDbQuery: ObservabilityPort['trackDbQuery'] = ({ system }) => {
     const elapsed = startTiming();
     return {

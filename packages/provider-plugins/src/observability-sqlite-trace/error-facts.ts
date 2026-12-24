@@ -6,10 +6,13 @@ import { createHash } from 'node:crypto';
 import type { ErrorOrigin } from '@jini-ai/core/contracts/observability-module';
 import { errorGroup as groupOf, errorGroupFacts, type GroupFacts } from '@jini-ai/core/errors/group';
 import type { SqliteTraceTags, TraceErrorRecord } from './contract.js';
+import { maskLinkedEvidence, type createEvidenceMasking } from './evidence-masking.js';
 import { label } from './launch.js';
+import { errorStatement } from './observability-rows.js';
 import { maskErrorText } from './redaction.js';
 import { createSignalTable } from './signal-tables.js';
 import { ERROR_KEY, upsert, type Statement } from './statements.js';
+import type { createWriteQueue } from './write-queue.js';
 
 export interface ErrorFactSettings {
   readonly tags: SqliteTraceTags;
@@ -75,4 +78,31 @@ export function reportedErrorFacts(input: TraceErrorRecord, settings: ErrorFactS
       { exactSecrets, homeDir: settings.homeDir, appRoot: settings.appRoot, minifiedOrigins: settings.minifiedOrigins },
     ),
   });
+}
+
+/** Queues one reported error: its row, its facts and the masking of evidence already saved for its trace. */
+export function errorRecorder({ queue, settings, factSettings, evidence }: {
+  queue: Pick<ReturnType<typeof createWriteQueue>, 'writeRecord'>;
+  settings: { tags: SqliteTraceTags; secrets: readonly string[]; homeDir?: string | undefined };
+  factSettings: ErrorFactSettings;
+  evidence: ReturnType<typeof createEvidenceMasking>;
+}) {
+  return (input: TraceErrorRecord) => {
+    evidence.remember(input.traceId, input.exactSecrets);
+    // Read before queueing: the thrown value may change by the time the batch is written.
+    // A self-test's row is never grouped, so it stores no facts.
+    const facts = input.selfTest ? [] : reportedErrorFacts(input, evidence.settings(input.traceId, factSettings));
+    return queue.writeRecord(async db => {
+      const scoped = evidence.settings(input.traceId, settings);
+      if (input.traceId != null && input.exactSecrets?.length) {
+        // The queued report still owns its rule if newer reports filled the trace cache before commit.
+        await maskLinkedEvidence(db, input.traceId, { ...scoped, secrets: [...scoped.secrets, ...input.exactSecrets] });
+      }
+      const row = errorStatement({ input, settings: scoped });
+      // The facts of a report that must not replace a row look for that row, so they run first.
+      const statements = input.keepExisting ? [...facts, row]
+        : [...supersededFactStatements({ errorId: input.errorId, tags: settings.tags }), row, ...facts];
+      for (const statement of statements) await db.run(statement);
+    }, true);
+  };
 }

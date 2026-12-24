@@ -13,16 +13,16 @@ import type { ErrorOrigin, FatalCrashReporter, ObservabilitySignalSink } from '@
 import type { OpenSqliteTraceDatabase, ResourceSampleRecord, SqliteTraceDatabase, SqliteTraceTags, SpanEnd, SpanStart, TraceErrorRecord } from './contract.js';
 import { aiTraceStatement, fillRunModel, turnPayloadStatement, type AiTraceRowSettings } from './ai-trace-rows.js';
 import { runFailureStatements } from './run-failure-rows.js';
-import { errorStatement, resourceSampleStatement, spanDiscardStatement, spanEndStatement, spanStartStatement } from './observability-rows.js';
+import { resourceSampleStatement, spanDiscardStatement, spanEndStatement, spanStartStatement } from './observability-rows.js';
 import { createResourceSampler, type ResourceSampler, type ResourceSamplerOptions } from './resource-sampler.js';
 import { createRetentionMaintenance, type TraceRetention } from './retention.js';
 import { clearTrace } from './clear.js';
 import { crashDirectory, removeCrashFiles } from './crash-files.js';
 import { importCrashes, removeCrashRows, type CrashImported } from './crash-import.js';
 import { createFatalCrashReporter } from './fatal.js';
-import { createEvidenceMasking, maskLinkedEvidence } from './evidence-masking.js';
+import { createEvidenceMasking } from './evidence-masking.js';
 import { SAME_TAGS, scopeValues } from './scope.js';
-import { reportedErrorFacts, supersededFactStatements } from './error-facts.js';
+import { errorRecorder } from './error-facts.js';
 import { createSignalSink } from './signal-sink.js';
 import { noticeUnexpectedEnds } from './unexpected-end.js';
 import { createLaunchRecorder, currentLaunchId, label, pruneLaunches, type LaunchOptions, type LaunchRecorder } from './launch.js';
@@ -377,24 +377,8 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
   const launchId = optional.launch === undefined ? null : currentLaunchId();
   const signalSettings = { ...settings, launchId };
   const factSettings = { ...signalSettings, appRoot: required.appRoot, minifiedOrigins: required.minifiedOrigins };
-  const writeError = admit((input: TraceErrorRecord) => ids.error(ownErrorId(input)), input => {
-    evidence.remember(input.traceId, input.exactSecrets);
-    // Read before queueing: the thrown value may change by the time the batch is written.
-    // A self-test's row is never grouped, so it stores no facts.
-    const facts = input.selfTest ? [] : reportedErrorFacts(input, evidence.settings(input.traceId, factSettings));
-    return queue.writeRecord(async db => {
-      const scoped = evidence.settings(input.traceId, settings);
-      if (input.traceId != null && input.exactSecrets?.length) {
-        // The queued report still owns its rule if newer reports filled the trace cache before commit.
-        await maskLinkedEvidence(db, input.traceId, { ...scoped, secrets: [...scoped.secrets, ...input.exactSecrets] });
-      }
-      const row = errorStatement({ input, settings: scoped });
-      // The facts of a report that must not replace a row look for that row, so they run first.
-      const statements = input.keepExisting ? [...facts, row]
-        : [...supersededFactStatements({ errorId: input.errorId, tags: settings.tags }), row, ...facts];
-      for (const statement of statements) await db.run(statement);
-    }, true);
-  });
+  const writeError = admit((input: TraceErrorRecord) => ids.error(ownErrorId(input)),
+    errorRecorder({ queue, settings, factSettings, evidence }));
   launch?.start(queue.write);
   const fatal = createFatalCrashReporter({
     ...settings, path: required.path, appRoot: required.appRoot, launch: crashLaunch(optional.launch),
