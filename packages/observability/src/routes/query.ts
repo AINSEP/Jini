@@ -49,6 +49,7 @@ const PARSERS = {
   since: epoch,
   until: epoch,
   limit: positive,
+  minCount: positive,
   bucketMs: positive,
   stuckAfterMs: positive,
   appVersion: single,

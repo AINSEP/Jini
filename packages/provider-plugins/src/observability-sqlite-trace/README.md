@@ -595,7 +595,7 @@ when the post succeeds and takes 50 ms or less. The telemetry ingress marks its 
 ```ts
 import { readTraceTimings, readSlowestTraces, readTraceTimingExamples, readTraceSpans } from '@jini-ai/provider-plugins/observability-sqlite-trace/reader';
 
-const { rows, truncated } = await readTraceTimings({ path }, { sort: 'p95', kinds: ['http.request'], limit: 20 });
+const { rows, truncated } = await readTraceTimings({ path }, { sort: 'p95', kinds: ['http.request'], minCount: 20, limit: 20 });
 const slowest = await readSlowestTraces({ path }, { limit: 5 });
 // The slowest occurrences behind one row.
 const examples = await readTraceTimingExamples({ path }, { kind: rows[0]!.kind, name: rows[0]!.name, limit: 10 });

@@ -47,8 +47,8 @@ describe('mountObservabilityRoutes', () => {
 
   it('passes checked values to the reader and refuses bad ones with their own text', async () => {
     const timings = mount().get('timings')!;
-    await call(timings, '/timings?since=0&kinds=tool_call,run&sort=p99&other=1');
-    expect(reader.readTimings).toHaveBeenCalledWith({ since: 0, kinds: ['tool_call', 'run'], sort: 'p99' });
+    await call(timings, '/timings?since=0&kinds=tool_call,run&sort=p99&minCount=20&other=1');
+    expect(reader.readTimings).toHaveBeenCalledWith({ since: 0, kinds: ['tool_call', 'run'], sort: 'p99', minCount: 20 });
     await expect(call(timings, '/timings?since=soon')).resolves.toEqual({
       status: 400,
       body: { error: { code: 'observability_invalid_query', message: "'since' must be a time in epoch milliseconds" } },

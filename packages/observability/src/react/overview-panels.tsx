@@ -145,7 +145,7 @@ function Heading({ text, translate }: { text: string; translate: (key: string) =
 export function Slowest(context: Context & ReadHooked) {
   const { useReadHook = useRead } = context;
   const state = useReadHook(async () => {
-    const report = await context.data.readTimings!(timeQuery(context.scope));
+    const report = await context.data.readTimings!({ ...timeQuery(context.scope), sort: 'p95', minCount: ENOUGH_SAMPLES });
     const rows = report.rows.filter(row => row.count >= ENOUGH_SAMPLES).sort((left, right) => right.p95Ms - left.p95Ms);
     // The errors list below says whether recording is on; one such line is enough.
     const recording = context.data.readErrorGroups === undefined ? report.recording : undefined;

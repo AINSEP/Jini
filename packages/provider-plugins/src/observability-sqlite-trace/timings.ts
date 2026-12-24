@@ -196,6 +196,10 @@ function timingRow(row: SqliteTraceRow): TraceTimingRow {
 export async function readTraceTimings(source: TraceTimingSource, query: TraceTimingsQuery = {}): Promise<TraceTimingsReport> {
   const { now, maxSamples = MAX_SAMPLES } = source;
   const limit = boundedLimit({ limit: query.limit, fallback: DEFAULT_GROUPS, max: MAX_GROUPS });
+  const minCount = query.minCount ?? 1;
+  if (!Number.isSafeInteger(minCount) || minCount < 1) {
+    throw new TraceTimingError('sqlite_trace_invalid_timing_query', 'Trace timing minimum count must be a positive integer.');
+  }
   const sort = SORT_COLUMNS.get(query.sort ?? 'p95');
   if (sort === undefined) {
     throw new TraceTimingError('sqlite_trace_invalid_timing_query', `Trace timing sort must be one of ${[...SORT_COLUMNS.keys()].join(', ')}.`);
@@ -211,14 +215,17 @@ export async function readTraceTimings(source: TraceTimingSource, query: TraceTi
         row_number() OVER (PARTITION BY kind, name ORDER BY duration) AS position,
         count(*) OVER (PARTITION BY kind, name) AS total
       FROM (SELECT * FROM recent ORDER BY started_at DESC LIMIT ?)
+    ), groups AS (
+      SELECT kind, name, count(*) AS total_count, sum(failed) AS failed_count,
+        ${percentile(50)} AS p50, ${percentile(90)} AS p90, ${percentile(95)} AS p95, ${percentile(99)} AS p99,
+        max(duration) AS max_ms, sum(duration) AS total_ms, max(started_at) AS last_seen
+      FROM ranked GROUP BY kind, name HAVING count(*) >= ? ORDER BY ${sort} DESC, kind, name LIMIT ?
     )
-    SELECT (SELECT count(*) FROM recent) AS sampled, kind, name, count(*) AS total_count, sum(failed) AS failed_count,
-      ${percentile(50)} AS p50, ${percentile(90)} AS p90, ${percentile(95)} AS p95, ${percentile(99)} AS p99,
-      max(duration) AS max_ms, sum(duration) AS total_ms, max(started_at) AS last_seen
-    FROM ranked GROUP BY kind, name ORDER BY ${sort} DESC, kind, name LIMIT ?`,
-    [...window, ...launches.params, ...where.params, maxSamples + 1, maxSamples, limit + 1]);
+    SELECT sampled, groups.* FROM (SELECT count(*) AS sampled FROM recent)
+    LEFT JOIN groups ON 1 ORDER BY ${sort} DESC, kind, name`,
+    [...window, ...launches.params, ...where.params, maxSamples + 1, maxSamples, minCount, limit + 1]);
   });
-  return { rows: rows.slice(0, limit).map(timingRow), truncated: rows.length > limit || Number(rows[0]?.sampled) > maxSamples };
+  return { rows: rows.filter(row => row.kind !== null).slice(0, limit).map(timingRow), truncated: rows.length > limit || Number(rows[0]?.sampled) > maxSamples };
 }
 
 const SPAN_COLUMNS = `app, scenario, "commit", trace_id, span_id, parent_span_id, kind, ${SPAN_NAME} AS name, started_at,

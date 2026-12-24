@@ -275,7 +275,11 @@ export interface TraceTimingFilter extends TraceLaunchFilter {
  /** Bounded by the reader. */
  limit?: number;
 }
-export interface TraceTimingsQuery extends TraceTimingFilter { sort?: TraceTimingSort; }
+export interface TraceTimingsQuery extends TraceTimingFilter {
+ sort?: TraceTimingSort;
+ /** Minimum recorded samples per group, applied before the limit. */
+ minCount?: number;
+}
 /** One kind and name. Percentiles are nearest-rank: the smallest recorded duration that at least
  * that share of the rows does not exceed. */
 export interface TraceTimingRow {
