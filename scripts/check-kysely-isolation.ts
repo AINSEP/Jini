@@ -5,6 +5,7 @@ import ts from 'typescript';
 import { runtimeImportReferences } from '../packages/devops/src/packaging/electron/typescript.js';
 import type { Violation } from './check-engine-boundaries.js';
 import { debtAtBase } from './lib/debt-base.mjs';
+import { moveKyselyDebt } from './lib/debt-moves.mjs';
 import { workspacePackageGlobs } from './lib/pack-jini-packages.js';
 
 const RULE = 'R16-kysely-isolation';
@@ -113,9 +114,10 @@ function collectKyselyImports({ repoRoot }: { repoRoot: string }): Map<string, r
   return current;
 }
 
-function debtGrowth({ debt, base }: { debt: Record<string, number>; base: Readonly<Record<string, number>> }): Violation[] {
+export function debtGrowth({ debt, base }: { debt: Record<string, number>; base: Readonly<Record<string, number>> }): Violation[] {
+  const trusted = moveKyselyDebt(base);
   return Object.entries(debt).flatMap(([file, count]) => {
-    const allowed = Object.hasOwn(base, file) ? base[file]! : 0;
+    const allowed = Object.hasOwn(trusted, file) ? trusted[file]! : 0;
     if (count <= allowed) return [];
     return [{ rule: RULE, file,
       reason: `Allowance in ${DEBT_PATH} grew from ${allowed} to ${count} against the trusted base.` }];

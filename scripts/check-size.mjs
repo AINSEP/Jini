@@ -7,6 +7,7 @@ import ts from 'typescript';
 import tseslint from 'typescript-eslint';
 import { complexityExcludedFiles } from '../eslint.config.mjs';
 import { baseDebt, compareDebt, functionRanges } from './check-complexity.mjs';
+import { moveSizeDebt } from './lib/debt-moves.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const debtFile = 'scripts/size-debt.json';
@@ -114,14 +115,10 @@ function describe(v) {
   return `[${v.rule}] ${v.file}:${v.line} ${v.function} (${v.value})`;
 }
 
-function checkBaseDebt(base, debt) {
+export function checkBaseDebt(base, debt) {
   // Historical baselines include functions that exceeded the former 50-line limit.
   compareDebt(base, [], { ...ruleLimits, 'max-lines-per-function': 50 });
-  // The approved Canvas extraction moves this exact hook and its file ceiling as a unit.
-  const from = 'packages/ui/src/renderers/annotation-canvas/react/hooks/useAnnotationCanvas.ts';
-  const to = 'packages/canvas/src/annotation-canvas/react/hooks/useAnnotationCanvas.ts';
-  const applicableBase = base.filter(item => item.value > ruleLimits[item.rule])
-    .map(item => item.file === from ? { ...item, file: to } : item);
+  const applicableBase = moveSizeDebt(base.filter(item => item.value > ruleLimits[item.rule]));
   const growth = compareDebt(applicableBase, debt, ruleLimits);
   for (const v of growth.added) console.error(`Debt added: ${describe(v)}`);
   for (const { prior, violation } of growth.worsened) console.error(`Debt allowance increased from ${prior.value}: ${describe(violation)}`);

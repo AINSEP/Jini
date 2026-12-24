@@ -58,9 +58,15 @@ describe('L5-injected-edge', () => {
     put('packages/diagnostics/src/index.ts', "export * from '@jini-ai/observability';");
     expect(gate()).toEqual([]);
 
+    // Declared, so only the base-only rule speaks: for the manifest line as well as the import.
+    manifest('diagnostics', { dependencies: { '@jini-ai/observability': '*', '@jini-ai/platform': '*' } });
+    manifest('daemon', { dependencies: { '@jini-ai/core': '*', '@jini-ai/protocol': '*', '@jini-ai/observability': '*' } });
     put('packages/diagnostics/src/bad.ts', "export * from '@jini-ai/platform';");
     put('packages/daemon/src/bad.ts', "import '@jini-ai/observability';");
-    expect(gate()).toEqual([`${L5} packages/daemon/src/bad.ts`, `${L5} packages/diagnostics/src/bad.ts`]);
+    expect(gate()).toEqual([
+      `${L5} packages/daemon/package.json`, `${L5} packages/daemon/src/bad.ts`,
+      `${L5} packages/diagnostics/package.json`, `${L5} packages/diagnostics/src/bad.ts`,
+    ]);
   });
 
   it.each(['desktop-host', 'sidecar'])('allows %s to declare platform and import only its process entry', owner => {
