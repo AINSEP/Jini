@@ -1,0 +1,327 @@
+{
+  "name": "@jini-ai/observability",
+  "version": "0.7.50",
+  "description": "Observability for agent apps: tracing and tracker ports, trace routes and page, secret redaction, log collection, web evidence and support-bundle zips.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AINSEP/Jini.git",
+    "directory": "packages/observability"
+  },
+  "jini": {
+    "domain": "tooling",
+    "kind": "observability",
+    "entries": {
+      "./web-evidence/testing": "universal",
+      "./redaction/repo-secret-scan": "universal",
+      "./support-bundle": "node",
+      "./redaction/secrets-only": "universal",
+      ".": "universal",
+      "./node": "node",
+      "./web-evidence": "universal",
+      "./web-evidence/playwright": "node",
+      "./web-evidence/page-body": "node",
+      "./web-evidence/site-path-policy": "universal",
+      "./web-evidence/published-page": "node",
+      "./web-evidence/live-url": "node",
+      "./web-evidence/capture-budget": "universal",
+      "./web-evidence/capture-clock": "universal",
+      "./web-evidence/playwright-page-capture": "node",
+      "./domain-dns": "node",
+      "./local-text": "node",
+      "./console-tee": "node",
+      "./log-file": "node",
+      "./browser-diagnostics": "node",
+      "./server-logs/read-server-logs": "universal",
+      "./server-logs/agent-tools": "universal",
+      "./server-logs/tool-registrations": "universal",
+      "./tool-registrations": "universal",
+      "./tool-audit/repo.memory": "universal",
+      "./tool-audit/repo": "node",
+      "./tool-audit/tool-gaps.repo": "node",
+      "./tool-audit/tool-registrations": "universal",
+      "./web-evidence/agent-tools": "universal",
+      "./web-evidence/web-screenshot/agent-tools": "universal",
+      "./web-evidence/web-screenshot/tool-registrations": "universal",
+      "./redaction/repo-secret-scan.node": "node",
+      "./server": "node",
+      "./routes": "universal",
+      "./client": "universal",
+      "./react": "browser",
+      "./react/styles.css": "browser",
+      "./browser": "browser"
+    },
+    "runtime": "universal",
+    "isolation": {
+      "entries": {
+        "./console-tee": "logging",
+        "./log-file": "logging",
+        "./react": "client"
+      },
+      "shared": [
+        "src/routes/read-table.ts",
+        "src/server-logs/read-server-logs.ts"
+      ]
+    },
+    "optionalPeerEntries": {
+      "kysely": [
+        "./tool-audit/repo"
+      ],
+      "react": [
+        "./react"
+      ]
+    },
+    "optionalPeers": {
+      "kysely": "opt-in: sql storage adapters; import @jini-ai/observability/tool-audit/repo — SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries.",
+      "react": "opt-in: the observability page; import @jini-ai/observability/react — the observability page could not load react. Install react to enable this feature, or check its installed version."
+    }
+  },
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    "./web-evidence/testing": {
+      "types": "./dist/web-evidence/testing/fake-clock.d.ts",
+      "import": "./dist/web-evidence/testing/fake-clock.js",
+      "default": "./dist/web-evidence/testing/fake-clock.js"
+    },
+    "./redaction/repo-secret-scan": {
+      "types": "./dist/redaction/repo-secret-scan.d.ts",
+      "import": "./dist/redaction/repo-secret-scan.js",
+      "default": "./dist/redaction/repo-secret-scan.js"
+    },
+    "./support-bundle": {
+      "types": "./dist/support-bundle/index.d.ts",
+      "import": "./dist/support-bundle/index.js",
+      "default": "./dist/support-bundle/index.js"
+    },
+    "./redaction/secrets-only": {
+      "types": "./dist/redaction/secrets-only.d.ts",
+      "import": "./dist/redaction/secrets-only.js",
+      "default": "./dist/redaction/secrets-only.js"
+    },
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "import": "./dist/node.js",
+      "default": "./dist/node.js"
+    },
+    "./web-evidence": {
+      "types": "./dist/web-evidence/index.d.ts",
+      "import": "./dist/web-evidence/index.js",
+      "default": "./dist/web-evidence/index.js"
+    },
+    "./web-evidence/playwright": {
+      "types": "./dist/web-evidence/playwright-browser.d.ts",
+      "import": "./dist/web-evidence/playwright-browser.js",
+      "default": "./dist/web-evidence/playwright-browser.js"
+    },
+    "./web-evidence/page-body": {
+      "types": "./dist/web-evidence/page-body.d.ts",
+      "import": "./dist/web-evidence/page-body.js",
+      "default": "./dist/web-evidence/page-body.js"
+    },
+    "./web-evidence/site-path-policy": {
+      "types": "./dist/web-evidence/site-path-policy.d.ts",
+      "import": "./dist/web-evidence/site-path-policy.js",
+      "default": "./dist/web-evidence/site-path-policy.js"
+    },
+    "./web-evidence/published-page": {
+      "types": "./dist/web-evidence/published-page.d.ts",
+      "import": "./dist/web-evidence/published-page.js",
+      "default": "./dist/web-evidence/published-page.js"
+    },
+    "./web-evidence/live-url": {
+      "types": "./dist/web-evidence/live-url.d.ts",
+      "import": "./dist/web-evidence/live-url.js",
+      "default": "./dist/web-evidence/live-url.js"
+    },
+    "./web-evidence/capture-budget": {
+      "types": "./dist/web-evidence/capture-budget.d.ts",
+      "import": "./dist/web-evidence/capture-budget.js",
+      "default": "./dist/web-evidence/capture-budget.js"
+    },
+    "./web-evidence/capture-clock": {
+      "types": "./dist/web-evidence/capture-clock.d.ts",
+      "import": "./dist/web-evidence/capture-clock.js",
+      "default": "./dist/web-evidence/capture-clock.js"
+    },
+    "./web-evidence/playwright-page-capture": {
+      "types": "./dist/web-evidence/playwright-page-capture.d.ts",
+      "import": "./dist/web-evidence/playwright-page-capture.js",
+      "default": "./dist/web-evidence/playwright-page-capture.js"
+    },
+    "./domain-dns": {
+      "types": "./dist/domain-dns/index.d.ts",
+      "import": "./dist/domain-dns/index.js",
+      "default": "./dist/domain-dns/index.js"
+    },
+    "./local-text": {
+      "types": "./dist/local-text.d.ts",
+      "import": "./dist/local-text.js",
+      "default": "./dist/local-text.js"
+    },
+    "./console-tee": {
+      "types": "./dist/console-tee.d.ts",
+      "import": "./dist/console-tee.js",
+      "default": "./dist/console-tee.js"
+    },
+    "./log-file": {
+      "types": "./dist/log-file.d.ts",
+      "import": "./dist/log-file.js",
+      "default": "./dist/log-file.js"
+    },
+    "./browser-diagnostics": {
+      "types": "./dist/browser-diagnostics.d.ts",
+      "import": "./dist/browser-diagnostics.js",
+      "default": "./dist/browser-diagnostics.js"
+    },
+    "./server-logs/read-server-logs": {
+      "types": "./dist/server-logs/read-server-logs.d.ts",
+      "import": "./dist/server-logs/read-server-logs.js",
+      "default": "./dist/server-logs/read-server-logs.js"
+    },
+    "./server-logs/agent-tools": {
+      "types": "./dist/server-logs/agent-tools.d.ts",
+      "import": "./dist/server-logs/agent-tools.js",
+      "default": "./dist/server-logs/agent-tools.js"
+    },
+    "./server-logs/tool-registrations": {
+      "types": "./dist/server-logs/tool-registrations.d.ts",
+      "import": "./dist/server-logs/tool-registrations.js",
+      "default": "./dist/server-logs/tool-registrations.js"
+    },
+    "./tool-registrations": {
+      "types": "./dist/tool-registrations.d.ts",
+      "import": "./dist/tool-registrations.js",
+      "default": "./dist/tool-registrations.js"
+    },
+    "./tool-audit/repo.memory": {
+      "types": "./dist/tool-audit/repo.memory.d.ts",
+      "import": "./dist/tool-audit/repo.memory.js",
+      "default": "./dist/tool-audit/repo.memory.js"
+    },
+    "./tool-audit/repo": {
+      "types": "./dist/tool-audit/repo.d.ts",
+      "import": "./dist/tool-audit/repo.js",
+      "default": "./dist/tool-audit/repo.js"
+    },
+    "./tool-audit/tool-gaps.repo": {
+      "types": "./dist/tool-audit/tool-gaps.repo.d.ts",
+      "import": "./dist/tool-audit/tool-gaps.repo.js",
+      "default": "./dist/tool-audit/tool-gaps.repo.js"
+    },
+    "./tool-audit/tool-registrations": {
+      "types": "./dist/tool-audit/tool-registrations.d.ts",
+      "import": "./dist/tool-audit/tool-registrations.js",
+      "default": "./dist/tool-audit/tool-registrations.js"
+    },
+    "./web-evidence/agent-tools": {
+      "types": "./dist/web-evidence/agent-tools.d.ts",
+      "import": "./dist/web-evidence/agent-tools.js",
+      "default": "./dist/web-evidence/agent-tools.js"
+    },
+    "./web-evidence/web-screenshot/agent-tools": {
+      "types": "./dist/web-evidence/web-screenshot/agent-tools.d.ts",
+      "import": "./dist/web-evidence/web-screenshot/agent-tools.js",
+      "default": "./dist/web-evidence/web-screenshot/agent-tools.js"
+    },
+    "./web-evidence/web-screenshot/tool-registrations": {
+      "types": "./dist/web-evidence/web-screenshot/tool-registrations.d.ts",
+      "import": "./dist/web-evidence/web-screenshot/tool-registrations.js",
+      "default": "./dist/web-evidence/web-screenshot/tool-registrations.js"
+    },
+    "./redaction/repo-secret-scan.node": {
+      "types": "./dist/redaction/repo-secret-scan.node.d.ts",
+      "import": "./dist/redaction/repo-secret-scan.node.js",
+      "default": "./dist/redaction/repo-secret-scan.node.js"
+    },
+    "./server": {
+      "types": "./dist/server/index.d.ts",
+      "import": "./dist/server/index.js",
+      "default": "./dist/server/index.js"
+    },
+    "./routes": {
+      "types": "./dist/routes/index.d.ts",
+      "import": "./dist/routes/index.js",
+      "default": "./dist/routes/index.js"
+    },
+    "./browser": {
+      "types": "./dist/page-recording/index.d.ts",
+      "import": "./dist/page-recording/index.js",
+      "default": "./dist/page-recording/index.js"
+    },
+    "./client": {
+      "types": "./dist/client/index.d.ts",
+      "import": "./dist/client/index.js",
+      "default": "./dist/client/index.js"
+    },
+    "./react": {
+      "types": "./dist/react/index.d.ts",
+      "import": "./dist/react/index.js",
+      "default": "./dist/react/index.js"
+    },
+    "./react/styles.css": "./src/react/styles.css"
+  },
+  "files": [
+    "dist",
+    "src/react/styles.css",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "!dist/**/*.test.js",
+    "!dist/**/*.test.d.ts",
+    "!dist/**/*.test.js.map",
+    "!dist/**/*.test.d.ts.map",
+    "!dist/**/__tests__/**",
+    "!dist/**/*.map"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.react.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.react.json --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
+  },
+  "devDependencies": {
+    "@jini-ai/analytics": "workspace:^",
+    "@jini-ai/core": "workspace:^",
+    "@testing-library/react": "^16.3.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitest/coverage-v8": "^3.2.6",
+    "jsdom": ">=26 <30",
+    "jszip": "^3.10.1",
+    "kysely": "^0.29.6",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "dependencies": {
+    "@jini-ai/core": "workspace:^",
+    "js-tokens": "^9.0.1",
+    "jszip": "^3.10.1",
+    "parse5": "8.1.1"
+  },
+  "peerDependencies": {
+    "kysely": "^0.29.6",
+    "react": "^18.3.0 || ^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "kysely": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    }
+  }
+}

@@ -90,7 +90,8 @@ function closingError({ agentName, seen, keeps, explain }: { agentName: string; 
   // The parser already emitted the redacted reason. A second error could mask it in clients.
   const alreadyReported = seen.noReply || (seen.error && !seen.diagnostic);
   if (keeps || alreadyReported) return null;
-  return { message: redactSecrets({ input: failureReason(agentName, seen).slice(0, 1200) }) };
+  // A diagnostic is a line of the process's own output, quoted into the reason.
+  return { message: redactSecrets({ input: failureReason(agentName, seen).slice(0, 1200) }), ...(seen.diagnostic ? { messageIsOutput: true as const } : {}) };
 }
 
 /**

@@ -106,3 +106,38 @@ it.each(['', 'bad\nvalue', 'x'.repeat(4097)])('reports an invalid resource ident
     .toEqual([{ ts: 20, trace_id: 'valid-before' }, { ts: 22, trace_id: 'valid-after' }]);
   await store.close({});
 });
+
+const invalidId = 'bad id';
+const writesWithInvalidIds: Readonly<Record<string, (store: ReturnType<typeof createSqliteTraceStore>) => void>> = {
+  error: store => { store.recordError({ errorId: invalidId, operation: 'work', message: 'Failed', occurredAt: 10 }); },
+  span: store => store.recordSpan({ spanId: invalidId, traceId: 'trace', parentSpanId: null, kind: 'operation', name: 'work', startedAt: 10 }),
+  'AI event': store => store.recordAiTrace({ event: { kind: 'run_started', traceId: invalidId, runId: 'run', at: 10,
+    agentId: 'agent', sessionId: null, provider: null, model: null, input: null, tags: [] } }),
+};
+
+it.each(Object.entries(writesWithInvalidIds))('counts a rejected %s identifier as one lost write', async (_kind, record) => {
+  using database = openTestTraceDatabase();
+  const onFailure = vi.fn();
+  const store = createSqliteTraceStore({ tags, open: () => database.db, path: ':memory:' }, { onFailure });
+  record(store);
+  expect(store.droppedWrites({})).toBe(1);
+  expect(onFailure).toHaveBeenCalledExactlyOnceWith({ error: expect.objectContaining({ code: 'sqlite_trace_invalid_identifier' }) });
+  await store.close({});
+});
+
+it('drops private span attributes without rejecting the record or losing measurements', async () => {
+  using database = openTestTraceDatabase();
+  const store = createSqliteTraceStore({ tags, open: () => database.db, path: ':memory:' });
+  const attributes = { sessionId: 'session-fixture', rawPrompt: 'private', 'total.usd': 25,
+    'gen_ai.usage.output_tokens': 4, 'db.query_time_ms': 2, 'server.address': 'collector.example', label: 'many words' };
+  store.recordSpan({ spanId: 'span', traceId: 'trace', parentSpanId: null, kind: 'operation',
+    name: 'work', startedAt: 1, attributes });
+  await store.flush({});
+  const [row] = await database.db.query({ sql: 'SELECT attributes FROM spans' });
+  expect(JSON.parse(String(row?.attributes))).toEqual({
+    sessionId: expect.stringMatching(/^~[A-Za-z0-9_-]{43}$/),
+    'gen_ai.usage.output_tokens': 4, 'db.query_time_ms': 2, 'server.address': 'collector.example',
+  });
+  expect(store.droppedWrites({})).toBe(0);
+  await store.close({});
+});

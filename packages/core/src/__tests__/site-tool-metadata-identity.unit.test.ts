@@ -121,10 +121,29 @@ test("the other moved maps keep their ids and approval classes", () => {
     "menus_update_menu_tree edit/direct",
   ]);
   assert.deepEqual(approvalsOf(observability), [
-    "observability_send_test_error edit/direct",
+    "observability_run_self_test edit/direct",
     "observability_read_timings read/direct",
     "observability_read_slowest read/direct",
     "observability_clear_trace delete/policy",
+    "observability_read_examples read/direct",
+    "observability_read_trace_spans read/direct",
+    "observability_read_launches read/direct",
+    "observability_read_ai_runs read/direct",
+    "observability_read_ai_totals read/direct",
+    "observability_read_error_groups read/direct",
+    "observability_read_error_occurrences read/direct",
+    "observability_read_error read/direct",
+    "observability_read_crashes read/direct",
+    "observability_read_resource_samples read/direct",
+    "observability_read_resource_series read/direct",
+    "observability_read_freezes read/direct",
+    "observability_read_jobs read/direct",
+    "observability_read_job_totals read/direct",
+    "observability_read_startup_steps read/direct",
+    "observability_read_page_paints read/direct",
+    "observability_read_page_paint_totals read/direct",
+    "observability_read_export_status read/direct",
+    "observability_read_losses read/direct",
   ]);
   assert.deepEqual(approvalsOf(pages), [
     "pages_move_region edit/direct",
@@ -136,7 +155,7 @@ test("the other moved maps keep their ids and approval classes", () => {
 
 test("projected together, the moved maps gate exactly the plan/policy tools and one secret form", () => {
   const projected = projectToolMetadata<ToolApprovalPolicy>({ domains });
-  assert.equal(Object.keys(projected.byId).length, 66);
+  assert.equal(Object.keys(projected.byId).length, 85);
   assert.deepEqual([...projected.policyConfirmationIds].sort(), [
     "files_copy",
     "identity_policy_delete",

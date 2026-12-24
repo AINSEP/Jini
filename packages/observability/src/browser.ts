@@ -1,0 +1,291 @@
+import type { FinishedOperation, ObservabilityPort, OperationAttributes, OperationTrackingInput, OperationTrackingOutcome, ErrorReport, MetricInput, MetricOptions, RequestTrackingInput, RequestTrackingOutcome, RequestTrackingOptions, AgentRunTrackingInput, AgentRunTrackingOptions, AgentRunTrackingOutcome, DbQueryTrackingInput, DbQueryTrackingOutcome, OutboundCallTrackingInput, OutboundCallTrackingOutcome } from '@jini-ai/core/contracts/observability';
+import type { PagePaintSignal } from '@jini-ai/core/contracts/observability-module';
+import { redactSecrets } from '@jini-ai/core/redaction';
+import { browserAttributes } from './browser-attributes.js';
+import { browserErrorOf, type BrowserError } from './browser-error.js';
+import { errorType, redactLabel } from './otel.js';
+
+import { browserObservabilityBatchBytes, browserObservabilityBatchSize } from '@jini-ai/core/contracts/observability';
+
+export { browserObservabilityBatchBytes, browserObservabilityBatchSize };
+const queueCapacity = browserObservabilityBatchSize * 4;
+type Payload = { json: string; bytes: number };
+type QueuedEvent = { payload?: Payload; ready?: Promise<void> };
+
+/** The part of the page the port watches, so queued events leave before the page goes away. */
+export interface BrowserPage {
+  addEventListener?(type: string, listener: () => void): void;
+  removeEventListener?(type: string, listener: () => void): void;
+  document?: { visibilityState: string };
+}
+
+/** When the work ran and how long it took, measured in the page: `startedAt` is epoch milliseconds,
+ * `durationMs` comes from the monotonic clock. */
+export type BrowserTiming = { startedAt: number; durationMs: number };
+
+export type BrowserObservabilityEvent =
+  | { type: 'operation'; input: OperationTrackingInput; outcome: OperationTrackingOutcome; timing: BrowserTiming }
+  | { type: 'request'; input: RequestTrackingInput; outcome: RequestTrackingOutcome; requestId?: string; timing: BrowserTiming }
+  | { type: 'db'; input: DbQueryTrackingInput; outcome: Omit<DbQueryTrackingOutcome, 'error'> & { error?: string }; timing: BrowserTiming }
+  | { type: 'outbound'; input: OutboundCallTrackingInput; outcome: Omit<OutboundCallTrackingOutcome, 'error'> & { error?: string }; timing: BrowserTiming }
+  | { type: 'agent'; input: AgentRunTrackingInput; options: Pick<AgentRunTrackingOptions, 'traceparent' | 'agentName'>; outcome: Omit<AgentRunTrackingOutcome, 'error'> & { error?: string }; timing: BrowserTiming }
+  | { type: 'finished'; input: Pick<FinishedOperation, 'kind' | 'name' | 'attributes' | 'traceparent'>; outcome: Pick<FinishedOperation, 'outcome' | 'failed'>; timing: BrowserTiming }
+  | { type: 'error'; error: BrowserError; context: Omit<ErrorReport['context'], 'exactSecrets'> }
+  | { type: 'metric'; input: MetricInput; options: MetricOptions }
+  | { type: 'page_paint'; paint: Omit<PagePaintSignal, 'kind' | 'at'> };
+
+/** The next batch of at most `maxBytes`, removed from the queue; undefined when nothing fits. */
+function takeBatch(queue: QueuedEvent[], maxBytes: number = browserObservabilityBatchBytes): { body: string; count: number } | undefined {
+  let count = 0;
+  let bytes = 2;
+  for (const event of queue) {
+    if (event.payload === undefined) break;
+    const next = bytes + event.payload.bytes + (count === 0 ? 0 : 1);
+    // Leave events that fit on their own in the queue for the next batch.
+    if (count === browserObservabilityBatchSize || next > maxBytes) break;
+    count++;
+    bytes = next;
+  }
+  return count === 0 ? undefined : { body: '[' + queue.splice(0, count).map(event => event.payload!.json).join(',') + ']', count };
+}
+
+function createBrowserDelivery(path: string, send: typeof fetch, ready: (event: BrowserObservabilityEvent) => Promise<void> | undefined) {
+  const queue: QueuedEvent[] = [];
+  const encoder = new TextEncoder();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let inFlight: Promise<void> | undefined;
+  let dropped = 0;
+  async function post({ body, count }: { body: string; count: number }, extra: Pick<RequestInit, 'keepalive'> = {}): Promise<void> {
+    try {
+      const response = await send(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body, credentials: 'same-origin', mode: 'same-origin', ...extra });
+      if (!response.ok) dropped += count;
+    } catch {
+      dropped += count;
+      // Diagnostics are best effort. Retrying could duplicate events after a lost reply.
+    }
+  }
+  function schedule(): void {
+    // Keep one timer and one request so a slow server cannot grow the outbound buffer.
+    if (timer !== undefined || inFlight || queue.length === 0) return;
+    timer = setTimeout(() => { void flush(); }, 100);
+  }
+  function flush(): Promise<void> {
+    // An explicit flush joins the current request and drains the next batch afterwards.
+    if (inFlight) return inFlight.then(flush);
+    clearTimeout(timer);
+    timer = undefined;
+    // Avoid an empty HTTP request after a concurrent flush drained the queue.
+    const batch = takeBatch(queue);
+    if (batch === undefined) return queue[0]?.ready?.then(flush) ?? Promise.resolve();
+    inFlight = Promise.resolve().then(() => post(batch)).finally(() => { inFlight = undefined; schedule(); });
+    return inFlight.then(flush);
+  }
+  function sendBeforeHidden(): void {
+    clearTimeout(timer);
+    timer = undefined;
+    // It cannot wait for the current request. `keepalive` lets a request outlive the page, but all such
+    // bodies share one 64 KiB allowance, so what does not fit stays queued.
+    let budget = browserObservabilityBatchBytes;
+    for (let batch = takeBatch(queue, budget); batch !== undefined; batch = takeBatch(queue, budget)) {
+      budget -= encoder.encode(batch.body).byteLength;
+      void post(batch, { keepalive: true });
+    }
+    schedule();
+  }
+  function serialize(event: BrowserObservabilityEvent): Payload {
+    const json = JSON.stringify(event);
+    return { json, bytes: encoder.encode(json).byteLength };
+  }
+  function fits(payload: Payload): boolean {
+    // Bound retained bytes as well as event count. Never split partially redacted events.
+    return payload.bytes + 2 <= browserObservabilityBatchBytes;
+  }
+  function finish(item: QueuedEvent, event: BrowserObservabilityEvent): void {
+    const index = queue.indexOf(item);
+    if (index === -1) return;
+    const payload = serialize(event);
+    if (fits(payload)) item.payload = payload;
+    else { queue.splice(index, 1); dropped++; }
+    schedule();
+  }
+  function enqueue(event: BrowserObservabilityEvent): boolean {
+    const wait = ready(event);
+    const item: QueuedEvent = {};
+    if (wait === undefined) {
+      const payload = serialize(event);
+      if (!fits(payload)) { dropped++; return false; }
+      item.payload = payload;
+    } else item.ready = wait.then(() => finish(item, event));
+    // Drop the oldest, not the newest event when capacity is exhausted, preserving queued events in order:
+    // the newest ones describe what is happening now.
+    if (queue.length >= queueCapacity) { queue.shift(); dropped++; }
+    queue.push(item);
+    schedule();
+    return true;
+  }
+  return { enqueue, flush, sendBeforeHidden, droppedCount: () => dropped };
+}
+
+/** Sends the queue when the page is hidden or unloaded; returns the unsubscribe. Outside a page it does nothing. */
+function watchPageHide(page: BrowserPage, send: () => void): () => void {
+  const onVisibility = () => { if (page.document?.visibilityState === 'hidden') send(); };
+  page.addEventListener?.('pagehide', send);
+  page.addEventListener?.('visibilitychange', onVisibility);
+  return () => {
+    page.removeEventListener?.('pagehide', send);
+    page.removeEventListener?.('visibilitychange', onVisibility);
+  };
+}
+
+/** Starts timing now; the returned function reads what has passed. The monotonic clock is not moved
+ * by a wall clock change during the work. */
+function startTiming(): () => BrowserTiming {
+  const startedAt = Date.now();
+  const from = performance.now();
+  return () => ({ startedAt, durationMs: Math.max(0, performance.now() - from) });
+}
+
+function safeLabel(text: string, exactSecrets: readonly string[]): string {
+  return redactLabel({ text: redactSecrets({ input: text }, { exactSecrets }) }).slice(0, 256);
+}
+
+function browserOutboundOrigin(url: string): string {
+  try { return new URL(url, globalThis.location?.href).origin; }
+  catch { return 'unknown'; /* Malformed input must never cross the wire as raw text. */ }
+}
+
+function browserError({ error, context }: ErrorReport, secrets: readonly string[],
+  admit: ReturnType<typeof browserAttributes>['admit'],
+): BrowserObservabilityEvent {
+  const exactSecrets = [...secrets, ...(context.exactSecrets ?? [])];
+  // An ID the page already showed. The server checks it.
+  const { incidentId } = context;
+  return {
+    type: 'error',
+    error: browserErrorOf({ error, exactSecrets }),
+    context: {
+      operation: safeLabel(context.operation, exactSecrets),
+      attributes: admit(context.attributes, exactSecrets),
+      ...(context.level ? { level: context.level } : {}),
+      ...(incidentId ? { incidentId: incidentId.slice(0, 64) } : {}),
+    },
+  };
+}
+
+/** The page is a route pattern; a query or fragment left on it is dropped here. */
+function paintEvent({ kind: _kind, at: _at, page, ...figures }: PagePaintSignal, label: (text: string) => string): BrowserObservabilityEvent {
+  return { type: 'page_paint', paint: { page: label(page.split(/[?#]/, 1)[0]!), ...figures } };
+}
+
+/** A finished agent run. Only the known options and usage counts are copied, so nothing else crosses the wire. */
+function agentEvent({ runId, options, status, usage, timing, label, failure }: {
+  runId: string; options: { traceparent?: string | undefined; agentName?: string | undefined }; status: AgentRunTrackingOutcome['status'];
+  usage: AgentRunTrackingOutcome['usage'] | undefined; timing: BrowserTiming; label: (text: string) => string; failure: { error?: string };
+}): BrowserObservabilityEvent {
+  const { traceparent, agentName } = options;
+  return {
+    type: 'agent', input: { runId: label(runId) }, timing,
+    options: {
+      ...(traceparent === undefined ? {} : { traceparent: label(traceparent) }),
+      ...(agentName === undefined ? {} : { agentName: label(agentName) }),
+    },
+    outcome: { status, ...(usage === undefined ? {} : {
+      usage: {
+        ...(usage.inputTokens === undefined ? {} : { inputTokens: usage.inputTokens }),
+        ...(usage.outputTokens === undefined ? {} : { outputTokens: usage.outputTokens }),
+      },
+    }), ...failure },
+  };
+}
+
+/** Times one request from the call until `end`. */
+function requestTracker(enqueue: (event: BrowserObservabilityEvent) => boolean, label: (text: string) => string): ObservabilityPort['trackRequest'] {
+  return ({ method }, { requestId }: RequestTrackingOptions = {}) => {
+    const elapsed = startTiming();
+    return {
+      ...(requestId ? { requestId } : {}),
+      end: ({ statusCode, routePattern }) => {
+        // Retain the route pattern and omit the original URL, which can contain user data.
+        const route = label(routePattern.split(/[?#]/, 1)[0]!);
+        enqueue({ type: 'request', input: { method: label(method), path: route }, outcome: { statusCode, routePattern: route }, ...(requestId ? { requestId: label(requestId) } : {}), timing: elapsed() });
+      },
+    };
+  };
+}
+
+/** A same-origin browser port for completed telemetry. The host owns the route and its policy.
+ * A full queue drops its oldest event and `droppedCount` counts the losses. Queued events are sent when
+ * the page is hidden; `dispose` stops watching for that. */
+export function createBrowserObservabilityPort(
+  { path }: { path: string },
+  { fetch: send = globalThis.fetch.bind(globalThis), exactSecrets = [], page = globalThis as BrowserPage, appName = globalThis.location?.origin ?? 'browser' }:
+    { fetch?: typeof fetch; exactSecrets?: readonly string[]; page?: BrowserPage; appName?: string } = {},
+): ObservabilityPort & { flush(): Promise<void>; droppedCount(): number; dispose(): void; record(signal: PagePaintSignal): void } {
+  const admission = browserAttributes(appName);
+  const { enqueue, flush, sendBeforeHidden, droppedCount } = createBrowserDelivery(path, send, admission.ready);
+  const dispose = watchPageHide(page, sendBeforeHidden);
+  const label = (text: string) => safeLabel(text, exactSecrets);
+  const attrs = (attributes: OperationAttributes = {}) => admission.admit(attributes, exactSecrets);
+  // Lifecycle outcomes need a safe error class for grouping. Detailed incidents use reportError.
+  const errorOutcome = (error: unknown) => error === undefined ? {} : { error: label(errorType({ error })) };
+  const run = <T>(work: () => T) => work();
+  const trackOperation: ObservabilityPort['trackOperation'] = ({ name, attributes, traceparent }) => {
+    const elapsed = startTiming();
+    return {
+      run,
+      end: ({ outcome, failed, attributes: outcomeAttributes }) => {
+        enqueue({
+          type: 'operation', input: { name: label(name), attributes: attrs(attributes), ...(traceparent ? { traceparent: label(traceparent) } : {}) },
+          outcome: { outcome: label(outcome), failed, attributes: attrs(outcomeAttributes) }, timing: elapsed(),
+        });
+      },
+    };
+  };
+  const recordFinished = ({ kind, name, startedAt, durationMs, outcome, failed, attributes, traceparent }: FinishedOperation) => {
+    enqueue({
+      type: 'finished',
+      input: { kind: label(kind), name: label(name), attributes: attrs(attributes), ...(traceparent ? { traceparent: label(traceparent) } : {}) },
+      outcome: { outcome: label(outcome), failed }, timing: { startedAt, durationMs },
+    });
+  };
+  const trackRequest = requestTracker(enqueue, label);
+  const trackDbQuery: ObservabilityPort['trackDbQuery'] = ({ system }) => {
+    const elapsed = startTiming();
+    return {
+      run,
+      end: ({ operation, table, error }) => {
+        enqueue({ type: 'db', input: { system: label(system) }, outcome: {
+          operation: label(operation), ...(table === undefined ? {} : { table: label(table) }), ...errorOutcome(error),
+        }, timing: elapsed() });
+      },
+    };
+  };
+  const trackOutboundCall: ObservabilityPort['trackOutboundCall'] = ({ method, url }) => {
+    const elapsed = startTiming();
+    return {
+      run,
+      end: ({ statusCode, error }) => {
+        enqueue({ type: 'outbound', input: { method: label(method), url: label(browserOutboundOrigin(url)) }, outcome: {
+          ...(statusCode === undefined ? {} : { statusCode }), ...errorOutcome(error),
+        }, timing: elapsed() });
+      },
+    };
+  };
+  const trackAgentRun: ObservabilityPort['trackAgentRun'] = ({ runId }, { traceparent, agentName }: AgentRunTrackingOptions = {}) => {
+    const elapsed = startTiming();
+    return {
+      run,
+      end: ({ status, usage, error }) => {
+        enqueue(agentEvent({ runId, options: { traceparent, agentName }, status, usage, timing: elapsed(), label, failure: errorOutcome(error) }));
+      },
+    };
+  };
+  return {
+    flush, droppedCount, dispose, supportsMetric: true, recordFinished, record: signal => { enqueue(paintEvent(signal, label)); },
+    trackOperation, trackRequest, trackDbQuery, trackOutboundCall, trackAgentRun,
+    reportError: report => enqueue(browserError(report, exactSecrets, admission.admit)),
+    metric: ({ name, value }, { kind, unit, attributes }: MetricOptions = {}) => {
+      enqueue({ type: 'metric', input: { name: label(name), value }, options: { ...(kind ? { kind } : {}), ...(unit ? { unit: label(unit) } : {}), attributes: attrs(attributes) } });
+    },
+  };
+}

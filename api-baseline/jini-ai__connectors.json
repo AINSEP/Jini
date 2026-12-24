@@ -1,0 +1,146 @@
+{
+ "./catalog": {
+  "types": "./dist/catalog/index.d.ts",
+  "symbols": {
+   "ConnectorFilePreview": "interface:7d70121a00",
+   "ConnectorServerFile": "type:8f97037b49",
+   "ListingPolicy": "interface:8c971ad42c",
+   "RegistryClient": "interface:b86488944b",
+   "RegistryClientDeps": "interface:471ff293b9",
+   "RegistryListInput": "interface:bc9c8f9d10",
+   "RegistryPage": "interface:b729de0bd9",
+   "RegistryResponse": "type:2fdca3fdc4",
+   "RegistryResponseSchema": "variable:3c1b9f76ff",
+   "RegistryServerEntry": "type:8bc7c9cf01",
+   "RegistryServerEntrySchema": "variable:8cf9658a45",
+   "RegistryServerRowSchema": "variable:7be9680a68",
+   "SaveConnectorFiles": "type:9fd50837ec",
+   "compareVersions": "function:60ca14f11c",
+   "createRegistryClient": "function:f098f41acd",
+   "curatedFromConfig": "function:1ea2b1d49d",
+   "filterListings": "function:2fd7d8dadf",
+   "isReverseDnsNamespace": "function:64f172d0c0",
+   "isVerifiedPublisher": "function:8cc67a7b41",
+   "listingFromUrl": "function:f90727c0ac",
+   "marketplaceListings": "function:ec0b9b9aa0",
+   "mergeCurated": "function:5c147807de",
+   "normalizeEntry": "function:692c7f4c61",
+   "parseConnectorInput": "function:9af4bc67b1",
+   "readCuratedConfig": "function:426d6f3b01"
+  }
+ },
+ "./folder": {
+  "types": "./dist/folder/index.d.ts",
+  "symbols": {
+   "createConnectorFolder": "function:c5df2ee5ba",
+   "writeConnectorFile": "function:5f94cbc9aa"
+  }
+ },
+ "./mcp": {
+  "types": "./dist/mcp/index.d.ts",
+  "symbols": {
+   "CheckConnectorConnection": "type:b01373cfe9",
+   "ConnectorAuthMode": "type:45fe5b3040",
+   "ConnectorStore": "interface:988f635130",
+   "ConnectorStoreCreate": "interface:1c08c02ceb",
+   "ConnectorStoreRow": "interface:7e07a6e9b6",
+   "DiscoverResourceMetadata": "type:84d3a90b76",
+   "HostedConnectorStoreDeps": "interface:4cee1c2f79",
+   "LocalConnectorLaunch": "type:fb0913088f",
+   "McpFederationInstallerDeps": "type:b5b1d5fb7a",
+   "createHostedConnectorStore": "function:231dc4f9b8",
+   "createMcpFederationInstaller": "function:24aa081ada"
+  }
+ },
+ "./ports": {
+  "types": "./dist/ports/index.d.ts",
+  "symbols": {
+   "Clock": "interface:7229e2675d",
+   "ConnectResult": "type:05ff50e592",
+   "ConnectorCatalogPort": "interface:689a1e7a6d",
+   "ConnectorCatalogQuery": "interface:daea27643b",
+   "ConnectorCatalogResult": "interface:4d9222d11a",
+   "ConnectorFolderPort": "interface:325cc3462c",
+   "ConnectorFolderRow": "type:75827d33c2",
+   "ConnectorInstaller": "interface:dbedad83f8",
+   "ConnectorListing": "interface:7ec5b5e70c",
+   "ConnectorScope": "interface:67d31b4de1",
+   "ConnectorsCopy": "interface:9537ea1161",
+   "InstalledConnector": "interface:88075cd798",
+   "ListingCache": "interface:e5b71cdc7b",
+   "RegistryFetch": "type:30127d30a7",
+   "RegistryFetchResponse": "interface:47c6ab9a46"
+  }
+ },
+ "./react": {
+  "types": "./dist/react/index.d.ts",
+  "symbols": {
+   "AddConnectorDialog": "function:bccbe94eef",
+   "AddConnectorDialogProps": "interface:141eb10e34",
+   "ConnectorCard": "function:2c3018a2d3",
+   "ConnectorCardActions": "type:097410783c",
+   "ConnectorCardProps": "interface:eb0ad467e5",
+   "ConnectorCardState": "type:4817bd19a0",
+   "ConnectorErrorText": "type:bac35cbeae",
+   "ConnectorUiPorts": "interface:c47898623e",
+   "ConnectorUiProvider": "function:d3c03130d7",
+   "ConnectorsDialogProps": "interface:ea06a020b1",
+   "ConnectorsKit": "interface:afab1a90d4",
+   "ConnectorsMenuItem": "interface:7637c603de",
+   "ConnectorsMenuItemProps": "interface:71328d33ea",
+   "ConnectorsMenuRow": "interface:e8bc06313a",
+   "ConnectorsPage": "function:c35451a8ce",
+   "ConnectorsPageHookInjection": "interface:796d6717a9",
+   "ConnectorsPageProps": "interface:a9f6d3908d",
+   "ConnectorsSlots": "interface:db2a6a78e7",
+   "ConnectorsSwitchProps": "interface:252ad0cf5c",
+   "ConnectorsTab": "interface:7ef2edaeda",
+   "ConnectorsTabContext": "interface:374433a690",
+   "LastConnect": "interface:b14af56fb5",
+   "MarketplaceProps": "interface:6815b26895",
+   "ResolvedConnectorsCopy": "type:c97dd356e9",
+   "UseConnectorCatalogProps": "interface:0405ff07ca",
+   "UseConnectorCatalogResult": "interface:1ac66ed31e",
+   "UseConnectorInstallerProps": "interface:6d816ab522",
+   "UseConnectorInstallerResult": "interface:f5c8924139",
+   "UseConnectorsMenuItemProps": "interface:ecd81b23a7",
+   "connectorsMenuItem": "function:de0a29efa0",
+   "connectorsTab": "variable:83b67fc75e",
+   "defaultConnectorLabels": "variable:224c9d1a82",
+   "defaultConnectorsTabs": "variable:f075488e2a",
+   "useConnectorCatalog": "function:c3f4cdd425",
+   "useConnectorInstaller": "function:63ec01af9c",
+   "useConnectorUiPorts": "function:28060d038a",
+   "useConnectorsMenuItem": "function:286373e518",
+   "useOptionalConnectorUiPorts": "function:4569f7adef",
+   "useSignInNotice": "function:045620c7fd"
+  }
+ },
+ "./react/styles.css": {
+  "types": null,
+  "symbols": {}
+ },
+ "./samples/*": {
+  "types": null,
+  "symbols": {}
+ },
+ "./tools": {
+  "types": "./dist/tools/index.d.ts",
+  "symbols": {
+   "CONNECTORS_MANAGE_PERMISSION": "variable:d212831cd0",
+   "ConnectorApprovalPreview": "interface:595ba318a7",
+   "ConnectorToolDeps": "interface:a8dd327781",
+   "ConnectorToolView": "interface:0ac3b9a5e7",
+   "ConnectorsToolDefinition": "type:57efc291a4",
+   "connectConnectorHandler": "function:ccd05e802f",
+   "connectorsDerivedRisk": "variable:80d6025698",
+   "createConnectorToolHandlers": "function:7e696f6174",
+   "findConnectorHandler": "function:c7439742d7",
+   "getConnectorsAgentToolCatalog": "function:89e007217c",
+   "listConnectorsHandler": "function:648e26f309",
+   "previewConnectorConnect": "function:fa883fb34c",
+   "summarizeConnectorConnect": "variable:0e2b8e4522",
+   "toConnectorToolView": "function:2dd4601f35"
+  }
+ }
+}

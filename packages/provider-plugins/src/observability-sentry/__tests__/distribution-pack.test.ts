@@ -84,7 +84,7 @@ it('resolves the package manifest and artifact export outside the workspace with
 });
 
 
-it.each([undefined, false, true])('the installed sealed artifact enforces exportEnabled=%s for errors, spans and native uploads', async exportEnabled => {
+it.each([undefined, false, true])('the installed sealed artifact enforces exportEnabled=%s for errors and spans, and offers no native upload', async exportEnabled => {
   const { createSentryProvider } = await import(pathToFileURL(path.join(artifact, 'server/index.mjs')).href);
   const envelopes: unknown[] = [];
   const resource = createSentryProvider({ dsn: 'https://public@sentry.invalid/1', tracesSampleRate: 1, environment: 'production' }, withHost({
@@ -95,7 +95,7 @@ it.each([undefined, false, true])('the installed sealed artifact enforces export
     expect(resource.port.reportError({ error: Object.assign(new Error('browser failure'), { name: 'AdminBrowserError' }),
       context: { operation: 'admin.browser.error' } })).toBeUndefined();
     resource.port.trackOperation({ name: 'telemetry.test' }).end({ outcome: 'completed', failed: false });
-    expect(Boolean(resource.port.crashUpload)).toBe(exportEnabled === true);
+    expect(resource.port.crashUpload).toBeUndefined();
   } finally { await resource.dispose({}); }
   expect(envelopes.length > 0).toBe(exportEnabled === true);
 });

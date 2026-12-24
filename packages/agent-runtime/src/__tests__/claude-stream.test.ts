@@ -550,7 +550,7 @@ describe('createClaudeStreamHandler', () => {
         },
       ]);
       const errorEvent = events.find((e) => e.type === 'error');
-      expect(errorEvent).toEqual({ type: 'error', message: 'Partial answer before failure.', code: 'boom' });
+      expect(errorEvent).toEqual({ type: 'error', message: 'Partial answer before failure.', messageIsOutput: true, code: 'boom' });
     });
 
     it('falls back to the raw error code when assistantText produces no text', () => {
@@ -1925,7 +1925,7 @@ describe('emitAssistantErrorIfPresent', () => {
   it('emits an error event using assistantText(content) as the message when available', () => {
     const onEvent = vi.fn();
     emitAssistantErrorIfPresent({ obj: { error: 'boom' }, content: [{ type: 'text', text: 'context' }], onEvent });
-    expect(onEvent).toHaveBeenCalledWith({ type: 'error', message: 'context', code: 'boom' });
+    expect(onEvent).toHaveBeenCalledWith({ type: 'error', message: 'context', messageIsOutput: true, code: 'boom' });
   });
 
   it('falls back to the raw error string as the message when assistantText(content) is empty', () => {
@@ -1950,7 +1950,7 @@ describe('failed results and limit reset time', () => {
       { type: 'assistant', error: 'rate_limit', message: { id: 'm1', content: [{ type: 'text', text: 'Claude AI usage limit reached|1900000000' }] } },
       { type: 'result', subtype: 'success', is_error: true, result: limitText },
     ]);
-    expect(errorsOf(events)).toEqual([{ type: 'error', message: 'Claude AI usage limit reached|1900000000', code: 'rate_limit', resetsAtMs: 1_900_000_000_000 }]);
+    expect(errorsOf(events)).toEqual([{ type: 'error', message: 'Claude AI usage limit reached|1900000000', messageIsOutput: true, code: 'rate_limit', resetsAtMs: 1_900_000_000_000 }]);
   });
 
   it('adds no error to a successful or user-stopped result', () => {

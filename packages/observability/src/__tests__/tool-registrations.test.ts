@@ -1,0 +1,129 @@
+import assert from "node:assert/strict";
+import { test } from "vitest";
+import type { ToolExecutionContext } from "@jini-ai/core";
+import { buildObservabilityRegistrations, contributeObservabilityTools, createObservabilityAgentToolCatalog, observabilityDerivedRisk } from "../tool-registrations.js";
+
+const context = (input: unknown, signal = new AbortController().signal): ToolExecutionContext => ({ executionId: "test", principal: { id: "admin" }, run: { id: "run" }, input, signal });
+const testErrorMessage = "Example test error — safe to ignore";
+const passed = { errorId: "ERR-1111-2222-3333-4444", saved: "pass", readBack: "pass", secretMasked: "pass", emailMasked: "pass" } as const;
+
+test("the self-test tool requires admin permission, runs directly, and returns the injected result", async () => {
+  const authorization: unknown[] = [];
+  let ran = 0;
+  const [registration] = buildObservabilityRegistrations({ workspaceId: "site", authorize: async input => {
+    authorization.push(input); return { allowed: true, reason: "matched" };
+  }, runSelfTest: async () => { ran++; return passed; } });
+  assert.equal(registration!.descriptor.id, "observability_run_self_test");
+  assert.deepEqual(registration!.descriptor.metadata?.approval, { class: "edit", confirmation: "direct" });
+  assert.deepEqual(await registration!.handler(context({})), passed);
+  assert.equal(ran, 1);
+  assert.deepEqual(authorization, [{ principalId: "admin", workspaceId: "site", permission: "system.write", entityType: "observability" }]);
+});
+
+test("the self-test tool refuses extra arguments and denied callers without running", async () => {
+  let ran = 0;
+  const [registration] = buildObservabilityRegistrations({ workspaceId: "site", authorize: async () => ({ allowed: false, reason: "insufficient_permission" }),
+    runSelfTest: async () => { ran++; return passed; } });
+  await assert.rejects(() => registration!.handler(context({ error: "untrusted error" })), { message: "observability_run_self_test takes no arguments." });
+  await assert.rejects(() => registration!.handler(context({})), { message: "OBSERVABILITY_FORBIDDEN: principal 'admin' is not authorized for 'system.write' (insufficient_permission)" });
+  assert.equal(ran, 0);
+});
+
+test("omitted input is accepted; a missing action and an aborted run never run it", async () => {
+  const allow = async () => ({ allowed: true, reason: "matched" });
+  const [unavailable] = buildObservabilityRegistrations({ workspaceId: "site", authorize: allow });
+  await assert.rejects(() => unavailable!.handler(context(undefined)), { message: "Observability self-test is unavailable on this server." });
+  let ran = 0;
+  const [registration] = buildObservabilityRegistrations({ workspaceId: "site", authorize: allow, runSelfTest: async () => { ran++; return passed; } });
+  const aborted = new AbortController();
+  aborted.abort(new Error("run cancelled"));
+  await assert.rejects(() => registration!.handler(context(undefined, aborted.signal)), { message: "run cancelled" });
+  assert.equal(ran, 0);
+  assert.deepEqual(await registration!.handler(context(undefined)), passed);
+});
+
+test("the description says nothing is sent outside and ignores a host test message", () => {
+  const [entry] = createObservabilityAgentToolCatalog({ testErrorMessage });
+  assert.match(entry!.description, /Nothing is sent outside: no exporter, analytics or metric\./);
+  assert.doesNotMatch(entry!.description, /Example test error/);
+});
+
+test("the contributor publishes the self-test tool and the derived risk", () => {
+  const contributor = contributeObservabilityTools({ testErrorMessage: "Other host message" });
+  assert.equal(contributor.domain, "observability");
+  assert.equal(contributor.risk, observabilityDerivedRisk);
+  const [registration] = contributor.build({ workspaceId: "site", authorize: async () => ({ allowed: true, reason: "matched" }) }, {});
+  assert.equal(registration!.descriptor.id, "observability_run_self_test");
+});
+
+test("the timing tools pass parsed filters to the reader and need system.read", async () => {
+  const queries: unknown[] = [];
+  const permissions: unknown[] = [];
+  const report = { rows: [], truncated: false };
+  const registrations = buildObservabilityRegistrations({ workspaceId: "site", testErrorMessage,
+    authorize: async input => { permissions.push(input.permission); return { allowed: true, reason: "matched" }; },
+    traceTimings: { readTimings: async query => { queries.push(query); return report; }, readSlowest: async () => [], readExamples: async () => [] } });
+  const tool = registrations.find(entry => entry.descriptor.id === "observability_read_timings")!;
+  assert.deepEqual(await tool.handler(context({ sinceIso: "2026-01-01T00:00:00Z", sort: "max" })), report);
+  assert.deepEqual(queries, [{ since: Date.parse("2026-01-01T00:00:00Z"), sort: "max" }]);
+  assert.deepEqual(permissions, ["system.read"]);
+  await assert.rejects(() => tool.handler(context({ sinceIso: "yesterday" })), /observability_invalid_timing_filter/);
+});
+
+test("the timings tool passes minCount to the reader and refuses anything below one", async () => {
+  const queries: unknown[] = [];
+  const registrations = buildObservabilityRegistrations({ workspaceId: "site", testErrorMessage,
+    authorize: async () => ({ allowed: true, reason: "matched" }),
+    traceTimings: { readTimings: async query => { queries.push(query); return { rows: [], truncated: false }; }, readSlowest: async () => [], readExamples: async () => [] } });
+  const tool = registrations.find(entry => entry.descriptor.id === "observability_read_timings")!;
+  await tool.handler(context({ minCount: 20 }));
+  for (const minCount of [0, 1.5, "20"]) await assert.rejects(() => tool.handler(context({ minCount })), /observability_invalid_timing_filter/);
+  assert.deepEqual(queries, [{ minCount: 20 }]);
+});
+
+test("clearing the trace asks first, needs system.write and never widens a mistyped bound", async () => {
+  const cleared: unknown[] = [];
+  const permissions: unknown[] = [];
+  const registrations = buildObservabilityRegistrations({ workspaceId: "site", testErrorMessage,
+    authorize: async input => { permissions.push(input.permission); return { allowed: true, reason: "matched" }; },
+    clearTrace: async query => { cleared.push(query); return { removed: 3 }; } });
+  const tool = registrations.find(entry => entry.descriptor.id === "observability_clear_trace")!;
+  assert.equal(tool.descriptor.requiresConfirmation, true);
+  assert.deepEqual(tool.descriptor.metadata?.approval, { class: "delete", confirmation: "policy" });
+  assert.deepEqual(registrations.filter(entry => entry.descriptor.requiresConfirmation), [tool]);
+  assert.deepEqual(await tool.handler(context({ beforeIso: "2026-01-01T00:00:00Z" })), { removed: 3 });
+  assert.deepEqual(cleared, [{ before: Date.parse("2026-01-01T00:00:00Z") }]);
+  assert.deepEqual(permissions, ["system.write"]);
+  await assert.rejects(() => tool.handler(context({ before: "2026-01-01T00:00:00Z" })), /observability_invalid_timing_filter/);
+  assert.equal(cleared.length, 1);
+});
+
+test("a read tool exists only when the reader has the read, needs system.read and parses its arguments", async () => {
+  const queries: unknown[] = [];
+  const permissions: unknown[] = [];
+  const none = { readTimings: async () => ({ rows: [], truncated: false }), readSlowest: async () => [], readExamples: async () => [] };
+  const registrations = buildObservabilityRegistrations({ workspaceId: "site", testErrorMessage,
+    authorize: async input => { permissions.push(input.permission); return { allowed: true, reason: "matched" }; },
+    traceTimings: { ...none, readFreezes: async query => { queries.push(query); return { rows: [], truncated: false }; } } });
+  const reads = registrations.map(entry => entry.descriptor.id).filter(id => id.startsWith("observability_read_"));
+  assert.deepEqual(reads.sort(), ["observability_read_examples", "observability_read_freezes", "observability_read_slowest", "observability_read_timings"]);
+  const tool = registrations.find(entry => entry.descriptor.id === "observability_read_freezes")!;
+  await tool.handler(context({ sinceIso: "2026-01-01T00:00:00Z", roles: ["server"] }));
+  assert.deepEqual(queries, [{ since: Date.parse("2026-01-01T00:00:00Z"), roles: ["server"] }]);
+  assert.deepEqual(permissions, ["system.read"]);
+  await assert.rejects(() => tool.handler(context({ since: "2026-01-01T00:00:00Z" })), /observability_invalid_read_input/);
+});
+
+test("the job read tool states a missing reason on failed jobs only", async () => {
+  const none = { readTimings: async () => ({ rows: [], truncated: false }), readSlowest: async () => [], readExamples: async () => [] };
+  const job = (jobId: string, state: "failed" | "succeeded") => ({
+    kind: "job_run" as const, at: 2, jobId, name: jobId, queue: null, state, attempt: 1, maxAttempts: null, enqueuedAt: 1,
+    startedAt: 1, endedAt: 2, errorCode: null, stuck: false, waitedMs: 0,
+  });
+  const registrations = buildObservabilityRegistrations({ workspaceId: "site", testErrorMessage,
+    authorize: async () => ({ allowed: true, reason: "matched" }),
+    traceTimings: { ...none, readJobs: async () => ({ rows: [job("one", "failed"), job("two", "succeeded")], truncated: false }) } });
+  const tool = registrations.find(entry => entry.descriptor.id === "observability_read_jobs")!;
+  const answer = JSON.stringify(await tool.handler(context({})));
+  assert.equal(answer.split("no reason given").length - 1, 1);
+});

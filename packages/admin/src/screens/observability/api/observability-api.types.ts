@@ -9,7 +9,7 @@ import type { TraceTimingExample, TraceTimingsReport } from "@jini-ai/core/contr
 export interface AdminObservabilityStatus {
   enabled: boolean;
   serviceName: string | null;
-  canSendTestError?: boolean;
+  canRunSelfTest?: boolean;
   providers?: { providerId: string; exportEnabled?: boolean; lastExport: AdminTelemetryDeliveryStatus | null; lastShutdown: AdminTelemetryDeliveryStatus | null }[];
 }
 /** Sanitized delivery DTO from the server; status carries no destination path or credential. */
@@ -21,8 +21,16 @@ interface AdminTelemetryDeliveryStatus {
   errorClass?: string;
   statusCode?: number;
 }
-export interface AdminTelemetryTestResult {
-  providers: { providerId: string; signals: ("error" | "span" | "analytics" | "metric")[] }[];
+/** `not_checked`: there was nothing to check, e.g. no row came back or no message text is saved. */
+export type AdminSelfTestCheck = "pass" | "fail" | "not_checked";
+
+/** `POST .../system/observability/self-test`: what became of one made-up error saved on the server. */
+export interface AdminObservabilitySelfTestResult {
+  errorId: string;
+  saved: AdminSelfTestCheck;
+  readBack: AdminSelfTestCheck;
+  secretMasked: AdminSelfTestCheck;
+  emailMasked: AdminSelfTestCheck;
 }
 
 /** `GET .../system/timings`: `recording` is false when the server keeps no trace store. */

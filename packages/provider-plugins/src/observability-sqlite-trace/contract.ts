@@ -5,6 +5,7 @@
  */
 import type { AiContentCapture, AiTraceEvent } from '@jini-ai/core/contracts/ai-trace';
 import type { OperationAttributes } from '@jini-ai/core/contracts/observability';
+import type { ErrorOrigin } from '@jini-ai/core/contracts/observability-module';
 
 /** One value a `?` placeholder may bind. SQLite represents booleans as integers. */
 export type SqlValue = string | number | bigint | null | Uint8Array;
@@ -21,7 +22,8 @@ export interface SqliteTraceDatabase {
   run(required: { readonly sql: string; readonly params?: readonly SqlValue[] }): number | Promise<number>;
   /** One statement; resolves its rows as plain objects. */
   query(required: { readonly sql: string; readonly params?: readonly SqlValue[] }): readonly SqliteTraceRow[] | Promise<readonly SqliteTraceRow[]>;
-  /** Runs `work` atomically; a rejection rolls it back. */
+  /** Runs `work` atomically; a rejection rolls it back.
+   * Take the write lock before starting the work. */
   transaction<T>(required: { readonly work: () => T | Promise<T> }): T | Promise<T>;
   /** Releases this connection. Idempotent. */
   close(required: Record<string, never>): void | Promise<void>;
@@ -56,6 +58,8 @@ export interface SpanStart {
   readonly attributes?: OperationAttributes | undefined;
 }
 export interface SpanEnd {
+  /** Final name when routing became known during the span. */
+  readonly name?: string;
   readonly spanId: string;
   readonly endedAt: number;
   readonly outcome: string;
@@ -68,6 +72,10 @@ export interface SpanEnd {
 /** One reported error, as the observability port's `reportError` received it. */
 export interface TraceErrorRecord {
   readonly synthetic?: boolean | undefined;
+  /** Save only when no error has this ID; a row already there is left as it is. */
+  readonly keepExisting?: boolean | undefined;
+  /** A self-test's made-up error: saved marked, with no facts, so no list or count includes it. */
+  readonly selfTest?: boolean | undefined;
   readonly errorId: string;
   readonly operation: string;
   readonly label?: string | undefined;
@@ -83,6 +91,10 @@ export interface TraceErrorRecord {
   readonly attributes?: OperationAttributes | undefined;
   readonly occurredAt: number;
   readonly exactSecrets?: readonly string[] | undefined;
+  /** Where the error came from. */
+  readonly origin?: ErrorOrigin | undefined;
+  /** The raw thrown value. Read once for what the error is grouped by, and never stored. */
+  readonly thrown?: unknown;
 }
 
 /** The process a resource sample came from. One process can host several roles in tests. */
@@ -122,6 +134,7 @@ export interface BudgetRecord {
 
 /** The biggest memory holders a guard knows about when it restarts: ids and sizes, never message text. */
 export interface GuardHolders {
+  /** Local conversation correlation. Stored as an alias. */
   readonly openChatId?: string | null | undefined;
   readonly largestMessageBytes?: number | null | undefined;
   readonly eventLogBytes?: number | null | undefined;

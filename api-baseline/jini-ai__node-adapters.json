@@ -21,12 +21,19 @@
  "./process": {
   "types": "./dist/process.d.ts",
   "symbols": {
-   "ProcessFunctions": "interface:7ca8935302",
+   "ProcessFunctions": "interface:b677e825e5",
    "SpawnFunction": "type:f70079dea4",
    "createProcessControlPort": "function:b7f8365c70",
    "createSpawnPort": "function:b68790fe9f",
    "nodeCommandShell": "function:c6af7f1ebb",
    "nodeSpawnPort": "variable:494198a181"
+  }
+ },
+ "./revisions": {
+  "types": "./dist/revisions.d.ts",
+  "symbols": {
+   "RevisionRuntime": "interface:1463169dd6",
+   "createNodeRevisionRuntime": "function:27272ddc88"
   }
  }
 }

@@ -3,17 +3,24 @@ import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { noopAiTraceSink, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import {
-  createNoopObservabilityPort, type LocalTraceOpenOptions, type ObservabilityAdapter,
+  createNoopObservabilityPort, SLOW_WORK_MS, type LocalTraceOpenOptions, type ObservabilityAdapter,
   type TraceClearRequest, type TraceClearResult, type TraceTimingsReader,
 } from '@jini-ai/core/contracts/observability';
+import type {
+  ErrorOrigin, FatalCrashReporter, ImportedCrash, JobStuckLimits, ObservabilityProcessRole, ObservabilityReader, ObservabilitySignalSink,
+} from '@jini-ai/core/contracts/observability-module';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { createSqliteAiTraceSink } from './ai-trace-sink.js';
-import { defaultTraceRetention, readSqliteTraceConfiguration } from './configuration.js';
+import { defaultTraceRetention, readSqliteTraceConfiguration, type SqliteTraceSettings } from './configuration.js';
+import type { OpenSqliteTraceDatabase } from './contract.js';
+import type { TraceErrorText } from '@jini-ai/core/errors/group';
+import { fatalOf } from './fatal.js';
 import type { LaunchOptions } from './launch.js';
-import { adaptTraceDriver, enableTraceWal } from './node-database.js';
+import { adaptTraceDriver, checkPendingWal, enableTraceWal } from './node-database.js';
 import { createSqliteTraceObservabilityPort } from './observability-port.js';
 import { createSqliteTraceStore } from './store.js';
-import { createTraceTimingsReader } from './timings.js';
+import { createTraceObservabilityReader } from './observability-reader.js';
+import type { OpenTraceReadConnection } from './timings.js';
 
 type BetterSqliteConnection = Omit<Parameters<typeof adaptTraceDriver>[0], 'inTransaction' | 'prepare'> & {
   readonly inTransaction: boolean;
@@ -24,8 +31,16 @@ type BetterSqliteConnection = Omit<Parameters<typeof adaptTraceDriver>[0], 'inTr
 type BetterSqlite = new (path: string, options: { timeout: number; readonly?: boolean }) => BetterSqliteConnection;
 const require = createRequire(import.meta.url);
 
+/** The writer's opener and the read-only one. Both come from one SQLite library: a second one on the
+ * same file in one process can corrupt it. */
+interface TraceDriver { open: OpenSqliteTraceDatabase; openReader: OpenTraceReadConnection }
+
+/** A host's own SQLite library, given whole or left out for better-sqlite3. `open` means what it means
+ * on the plugin factories; `openReader` is what `createTraceTimingsReader` takes as `open`. */
+type HostDriverOptions = TraceDriver | { open?: undefined; openReader?: undefined };
+
 /** The newer options are redeclared so the type also holds with an older `@jini-ai/core` peer. */
-export interface DefaultSqliteTraceOptions extends Omit<LocalTraceOpenOptions, 'retention'> {
+interface TraceSettingsOptions extends Omit<LocalTraceOpenOptions, 'retention'> {
   retention?: LocalTraceOpenOptions['retention'] | false;
   onFailure?: (failure: { error: Error }) => void;
   scenario?: string;
@@ -34,6 +49,105 @@ export interface DefaultSqliteTraceOptions extends Omit<LocalTraceOpenOptions, '
   /** `'failed'` keeps only failed database queries; a number also keeps those slower than that many
    * milliseconds. Request spans count every query either way. @default 'all' */
   recordDbQueries?: 'all' | 'failed' | number;
+  /** What a saved error keeps, whatever `capture` is. Absent is `'redacted'`: the masked message and
+   * stack. `'type'` keeps no message text, even in a `full` capture. */
+  errorText?: TraceErrorText | undefined;
+  /** Secrets the application holds, masked in every stored string. */
+  exactSecrets?: readonly string[] | undefined;
+  /** The user's home folder, hidden in stored error messages and stacks. */
+  homeDir?: string | undefined;
+  /** The application's own folder. A saved crash keeps code locations relative to it, and only file
+   * names for code outside it. */
+  appRoot?: string | undefined;
+  /** The application's own version, kept on the launch record.
+   * Given, this process start is recorded as a launch. */
+  appVersion?: string | undefined;
+  /** What this process is, e.g. `daemon`, kept on its launch record. A later start reports a launch that
+   * ended unexpectedly under this role, unless a crash was already saved for it. */
+  processRole?: ObservabilityProcessRole | undefined;
+  /** Origins whose code is minified with no source map; their errors are grouped by operation. */
+  minifiedOrigins?: readonly ErrorOrigin[] | undefined;
+  /** How long a job may wait, or run, before the reads call it stuck. @default 15 minutes */
+  jobStuckLimits?: JobStuckLimits | undefined;
+  /** The folder Windows is installed in, `SystemRoot` in its environment; used to read the computer's model.
+   * @default 'C:\\Windows' */
+  windowsRoot?: string | undefined;
+  /** Told once for each crash of an earlier launch as it is imported, with its masked message and stack
+   * where the app saves error text. */
+  onCrashImported?: ((crash: ImportedCrash) => void) | undefined;
+}
+
+export type DefaultSqliteTraceOptions = TraceSettingsOptions & HostDriverOptions;
+
+/** For callers the types do not stop, such as plain JavaScript. */
+class IncompleteTraceDriverError extends TypeError {
+  readonly code = 'sqlite_trace_driver_incomplete' as const;
+  constructor(readonly missing: keyof TraceDriver) {
+    super(incompleteDriverText(missing));
+  }
+}
+
+/** Built from the option's name alone, so it can be logged: it holds nothing from a caught value. */
+function incompleteDriverText(missing: keyof TraceDriver): string {
+  return `SQLite trace needs open and openReader from one SQLite library, but ${missing} is missing. Give both, or neither to use better-sqlite3 (code sqlite_trace_driver_incomplete).`;
+}
+
+/** better-sqlite3 for both connections; throws when it cannot run here. */
+function betterSqliteDriver(): TraceDriver {
+  const Database = require('better-sqlite3') as BetterSqlite;
+  // Loading the module alone won't detect a missing or incompatible native binary.
+  new Database(':memory:', { timeout: 5000 }).close();
+  return {
+    open: ({ path: tracePath }) => {
+      checkPendingWal({ path: tracePath, openReader: () => new Database(tracePath, { readonly: true, timeout: 5000 }) });
+      const db = new Database(tracePath, { timeout: 5000 });
+      enableTraceWal(db);
+      return adaptTraceDriver({
+        exec: sql => db.exec(sql),
+        prepare: sql => db.prepare(sql),
+        inTransaction: () => db.inTransaction,
+        close: () => db.close(),
+      }, tracePath === ':memory:' ? {} : { indexWorker: { path: resolve(tracePath), resolveDriver: () => require.resolve('better-sqlite3') } });
+    },
+    // The writer's own library: another one closing the file would drop the writer's locks.
+    openReader: ({ path: tracePath }) => new Database(tracePath, { readonly: true, timeout: 5000 }),
+  };
+}
+
+/** The host's pair, checked as better-sqlite3 is: open a database held only in memory and close it.
+ * An opener that throws is reported now; one that rejects is left to the store, which reports the real
+ * open. */
+function hostDriver({ open, openReader }: DefaultSqliteTraceOptions): TraceDriver {
+  if (open === undefined) throw new IncompleteTraceDriverError('open');
+  if (openReader === undefined) throw new IncompleteTraceDriverError('openReader');
+  const opening = open({ path: ':memory:' });
+  void Promise.resolve(opening).then(db => db.close({})).catch(() => {});
+  return { open, openReader };
+}
+
+/** What the console says and what `onFailure` receives. Only better-sqlite3 has an install to fix. */
+function driverFailure(cause: unknown, ownLibrary: boolean): { detail: string; error: Error } {
+  if (cause instanceof IncompleteTraceDriverError) return { detail: incompleteDriverText(cause.missing), error: cause };
+  const detail = ownLibrary
+    ? 'The host SQLite opener failed; check the library behind its open option.'
+    : 'Install better-sqlite3 and check that its native binary matches this Node runtime.';
+  return { detail, error: new Error(`OBSERVABILITY_SQLITE_UNAVAILABLE: ${detail}`, { cause }) };
+}
+
+/** The host's library, or better-sqlite3 when it gave none; `undefined` once the failure is reported. */
+function loadDriver(
+  options: DefaultSqliteTraceOptions,
+  { warn, report }: { warn: (detail: string) => void; report: (error: Error) => void },
+): TraceDriver | undefined {
+  const ownLibrary = options.open !== undefined || options.openReader !== undefined;
+  try {
+    return ownLibrary ? hostDriver(options) : betterSqliteDriver();
+  } catch (cause) {
+    const { detail, error } = driverFailure(cause, ownLibrary);
+    warn(detail);
+    report(error);
+    return;
+  }
 }
 
 /** Open the optional driver and compose both local trace ports over one store. */
@@ -41,14 +155,25 @@ export function openDefaultLocalTrace(
   required: { appName: string; dataDir: string },
   options: DefaultSqliteTraceOptions = {},
 ) {
-  return openLocalTrace(required, options);
+  const { appVersion, windowsRoot, processRole: role } = options;
+  return openLocalTrace(required, options, appVersion === undefined ? undefined : { appVersion, windowsRoot, role });
+}
+
+/** An option the host left out stays out, so the store keeps its own behaviour. */
+function errorOptions({ errorText, exactSecrets, homeDir, appRoot, minifiedOrigins }: DefaultSqliteTraceOptions, settings: SqliteTraceSettings) {
+  return {
+    homeDir, appRoot, minifiedOrigins,
+    ...(exactSecrets === undefined ? {} : { exactSecrets }),
+    ...(errorText === undefined ? {} : { errorText: settings.errorText }),
+  };
 }
 
 function openLocalTrace(
   { appName, dataDir }: { appName: string; dataDir: string },
-  { path, retention, scenario, commit, onFailure, capture, recordDbQueries }: DefaultSqliteTraceOptions,
-  launch?: Pick<LaunchOptions, 'appVersion' | 'windowsRoot'>,
+  options: DefaultSqliteTraceOptions,
+  launch?: Pick<LaunchOptions, 'appVersion' | 'windowsRoot' | 'role'>,
 ) {
+  const { path, retention, scenario, commit, onFailure, capture, recordDbQueries, errorText } = options;
   // The host's reporter gets every failure; neither a throw nor a rejection from it may escape.
   const report = (error: Error) => {
     void new Promise(resolve => resolve(onFailure?.({ error }))).catch(() => {});
@@ -61,39 +186,24 @@ function openLocalTrace(
     try { createConsoleLogger({ prefix: '' }).warn({ message: `OBSERVABILITY_SQLITE_UNAVAILABLE: ${detail}` }); }
     catch { /* Logging must never fail application startup. */ }
   };
-  let Database: BetterSqlite;
-  try {
-    Database = require('better-sqlite3') as BetterSqlite;
-    // Loading the module alone won't detect a missing or incompatible native binary.
-    new Database(':memory:', { timeout: 5000 }).close();
-  } catch (cause) {
-    const detail = 'Install better-sqlite3 and check that its native binary matches this Node runtime.';
-    warn(detail);
-    report(new Error(`OBSERVABILITY_SQLITE_UNAVAILABLE: ${detail}`, { cause }));
-    return;
-  }
+  const driver = loadDriver(options, { warn, report });
+  if (driver === undefined) return;
   try {
     // Validate overrides before retention can delete rows in an existing trace file.
     const settings = readSqliteTraceConfiguration({ settings: {
       path: path ?? join(dataDir, 'traces', `${encodeURIComponent(appName)}.sqlite`),
-      app: appName, scenario, commit, capture, recordDbQueries,
+      app: appName, scenario, commit, capture, recordDbQueries, errorText,
       ...(retention === false ? {} : { ...defaultTraceRetention, ...retention }),
     } });
     const store = createSqliteTraceStore({
       path: settings.path,
       capture: settings.capture,
+      ...errorOptions(options, settings),
       tags: { app: settings.app, scenario: settings.scenario, commit: settings.commit },
       ...(retention === false ? {} : { retention: settings.retention ?? defaultTraceRetention }),
-      open: ({ path: tracePath }) => {
-        mkdirSync(dirname(tracePath), { recursive: true, mode: 0o700 });
-        const db = new Database(tracePath, { timeout: 5000 });
-        enableTraceWal(db);
-        return adaptTraceDriver({
-          exec: sql => db.exec(sql),
-          prepare: sql => db.prepare(sql),
-          inTransaction: () => db.inTransaction,
-          close: () => db.close(),
-        }, tracePath === ':memory:' ? {} : { indexWorker: { path: resolve(tracePath), resolveDriver: () => require.resolve('better-sqlite3') } });
+      open: (required, optional) => {
+        mkdirSync(dirname(required.path), { recursive: true, mode: 0o700 });
+        return driver.open(required, optional);
       },
     }, { onFailure: ({ error }) => {
       // Store failures carry safe text: the operation and SQLite result code, no SQL or driver message.
@@ -101,15 +211,23 @@ function openLocalTrace(
       const { message } = error;
       warn(message);
       report(error);
-    }, ...(launch === undefined ? {} : { launch }) });
-    const timings = createTraceTimingsReader({
+    }, ...(launch === undefined ? {} : { launch }), onCrashImported: options.onCrashImported });
+    const timings = createTraceObservabilityReader({
+      stuck: options.jobStuckLimits,
       path: settings.path,
-      // The writer's own library: another one closing the file would drop the writer's locks.
-      open: ({ path: tracePath }) => new Database(tracePath, { readonly: true, timeout: 5000 }),
+      open: driver.openReader,
       beforeRead: () => store.flush({}),
     });
     return {
+      errorText: store.errorText,
+      // For a crash handler; see `FatalCrashReporter`.
+      ...fatalOf(store),
       timings,
+      signals: store.signals,
+      droppedWrites: () => store.droppedWrites({}),
+      storedLosses: () => store.storedLosses({}),
+      open: store.open,
+      opened: store.opened,
       observability: createSqliteTraceObservabilityPort({ store }, { recordDbQueries: settings.recordDbQueries }),
       aiTraceSink: createSqliteAiTraceSink({ store }),
       clear: (request: TraceClearRequest) => store.clear(request),
@@ -125,16 +243,11 @@ function openLocalTrace(
 }
 
 /** A host's trace settings. There is no `retention: false`: this file always has age and size limits. */
-export interface AppTraceOptions extends Omit<DefaultSqliteTraceOptions, 'retention'> {
-  retention?: Exclude<DefaultSqliteTraceOptions['retention'], false>;
+export type AppTraceOptions = Omit<TraceSettingsOptions, 'retention'> & HostDriverOptions & {
+  retention?: Exclude<TraceSettingsOptions['retention'], false>;
   /** Turns tracing on or off regardless of `development`; a production build opts in with `true`. */
   enabled?: boolean;
-  /** The application's own version, kept on the launch record. */
-  appVersion?: string;
-  /** The folder Windows is installed in, `SystemRoot` in its environment; used to read the computer's model.
-   * @default 'C:\\Windows' */
-  windowsRoot?: string | undefined;
-}
+};
 
 /** Both ports are always usable: when tracing is off or the file cannot be used they record nothing. */
 export interface AppTrace extends ObservabilityAdapter {
@@ -144,12 +257,26 @@ export interface AppTrace extends ObservabilityAdapter {
   clear(request?: TraceClearRequest): Promise<TraceClearResult>;
   /** Reads this trace through the writer's own SQLite library; use it rather than a second reader
    * over the file. A trace that is off reads as empty, with `recording: false` on reports. */
-  timings: Required<TraceTimingsReader>;
+  timings: Required<TraceTimingsReader> & ObservabilityReader;
+  /** Records jobs, start-up steps, freezes, page paints, samples and run timing. Absent when the
+   * trace is off. */
+  signals?: ObservabilitySignalSink;
+  /** Saves one crash before returning, for a crash handler. Absent when the trace is off. */
+  fatal?: FatalCrashReporter;
 }
 
 /** A trace that is off holds nothing. */
-function emptyTimings(): Required<TraceTimingsReader> {
+function emptyTimings(): Required<ObservabilityReader> {
+  const none = async () => ({ rows: [], truncated: false, recording: false });
   return {
+    readAiRuns: none, readAiTotals: none, readErrorGroups: none, readErrorOccurrences: none, readCrashes: none, readResourceSamples: none,
+    readResourceSeries: none, readFreezes: none, readJobs: none, readStartupSteps: none, readPagePaints: none,
+    readPagePaintTotals: none,
+    readError: async () => ({ row: null, recording: false }),
+    readJobTotals: async () => ({
+      queued: 0, running: 0, stuck: null, oldestQueuedAt: null,
+      succeeded: 0, failed: 0, canceled: 0, interrupted: 0, truncated: false, recording: false,
+    }),
     readTraceSpans: async () => ({ spans: [], truncated: false }),
     readLaunches: async () => ({ launches: [], truncated: false, recording: false }),
     readTimings: async () => ({ rows: [], truncated: false, recording: false }),
@@ -170,6 +297,8 @@ function appTraceOf(trace: ReturnType<typeof openDefaultLocalTrace>): AppTrace {
     aiTraceSink: trace.aiTraceSink,
     clear: (request = {}) => trace.clear(request),
     timings: trace.timings,
+    signals: trace.signals,
+    ...fatalOf(trace),
     // The port contract: dispose never throws. The store has already reported its own failures.
     dispose: async () => { try { await trace.close(); } catch { /* shutdown must go on */ } },
   };
@@ -196,14 +325,14 @@ function appTraceRetention(retention: AppTraceOptions['retention']) {
  */
 export function openAppTrace(
   required: { appName: string; dataDir: string; development: boolean },
-  { enabled = required.development, appVersion, windowsRoot, ...options }: AppTraceOptions = {},
+  { enabled = required.development, appVersion, windowsRoot, processRole: role, ...options }: AppTraceOptions = {},
 ): AppTrace {
   if (!enabled) return appTraceOf(undefined);
   return appTraceOf(openLocalTrace(required, {
     ...options,
     // `??` rather than a spread order: an explicit `undefined` must not widen what is captured.
     capture: options.capture ?? (required.development ? 'full' : 'metadata'),
-    recordDbQueries: options.recordDbQueries ?? 50,
+    recordDbQueries: options.recordDbQueries ?? SLOW_WORK_MS,
     retention: appTraceRetention(options.retention),
-  }, { appVersion, windowsRoot }));
+  }, { appVersion, windowsRoot, role }));
 }

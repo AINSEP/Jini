@@ -158,6 +158,7 @@ function translateToolInputDeltaEvent(rawEvent: Record<string, unknown>): AgentR
 export function translateToolResultEvent({ rawEvent }: { readonly rawEvent: Record<string, unknown> }): AgentRuntimeEventTranslation {
   const delegatedToolUseId = asOptionalString({ value: rawEvent.delegatedToolUseId });
   const isError = typeof rawEvent.isError === 'boolean' ? rawEvent.isError : undefined;
+  const errorMessage = asOptionalString({ value: rawEvent.errorMessage });
   return {
     kind: 'agent',
     payload: {
@@ -166,6 +167,7 @@ export function translateToolResultEvent({ rawEvent }: { readonly rawEvent: Reco
       content: String(redactValue({ value: asString({ value: rawEvent.content }) }, { redactPii: false })),
       ...(delegatedToolUseId !== undefined ? { delegatedToolUseId } : {}),
       ...(isError !== undefined ? { isError } : {}),
+      ...(errorMessage ? { errorMessage: String(redactValue({ value: errorMessage }, { redactPii: false })) } : {}),
       // Parsers move a result's images here (see agent-runtime's `splitMcpResultImages`); dropping
       // the field would lose the screenshot, since it is no longer inside `content`.
       ...(Array.isArray(rawEvent.media) && rawEvent.media.length > 0 ? { media: rawEvent.media } : {}),
@@ -201,6 +203,7 @@ export function translateErrorEvent({ rawEvent }: { readonly rawEvent: Record<st
     kind: 'error',
     payload: {
       message,
+      ...(rawEvent.messageIsOutput === true ? { messageIsOutput: true } : {}),
       ...streamFailure(rawEvent),
       ...(code !== undefined ? { error: { code, message, ...noReplyDetails({ code, reason: rawEvent.reason }) } } : {}),
       ...(resetsAtMs !== undefined ? { resetsAtMs } : {}),
@@ -306,6 +309,7 @@ export function translateAcpError({ payload }: { payload: unknown }, _optional: 
   const cause = processExitCause(candidate.value.cause);
   return {
     message,
+    ...(candidate.value.messageIsOutput === true ? { messageIsOutput: true } : {}),
     ...(cause ? { cause } : {}),
     ...streamFailure({ ...candidate.value, ...error }),
     ...acpApiError(error, message),

@@ -1,0 +1,371 @@
+# `@jini-ai/observability`
+
+The Node `./web-evidence/page-body` entry gets `parse5` from this package's dependencies.
+
+Local text redaction, process-memory diagnostics, observability, browser diagnostics, and bounded web evidence over injected host ports.
+
+The root entry is the observability module: ports, error capture and reporting. `./support-bundle` collects log files and crash reports, builds the manifest and the ZIP, and exports the redaction and process-memory helpers. Every file in a bundle is masked with core's masking function, so email addresses, phone numbers and IP addresses are hidden along with secrets. See [API.md](API.md) for the current entry points.
+
+## Wiring
+
+`@jini-ai/observability/console-tee` (architecture: [`extraction-plan.md`](../../ADS-memory/reports/jini-port/extraction-plan.md)).
+
+- **Needs injected:** a `ConsoleTeeBuffer` (for `installConsoleTee`); for `createRedactedOutputSink`, the parent
+  sink (`Pick<Writable, "write">`), the host's `redact` function, and optionally a shared
+  `RetainedOutputTail` record plus `tailKeepChars`, `maxLength` and `maxLineLength`.
+- **Provides:** a line-framed child-output writable that redacts before anything is mirrored or retained, and keeps
+  a bounded, interleaved tail of all of one child's streams for a boot-failure message.
+- **Never imports:** a host logger or console formatter, product names or CLI wording, or any other `@jini-ai/*`
+  implementation beyond the core masking functions that `installConsoleTee` uses by default. Failure copy (what to call the child, how to parse its error line) stays in the host.
+
+```ts
+import { createRedactedOutputSink } from "@jini-ai/observability/console-tee";
+
+const state = { outputTail: "" }; // read by the host's failure message
+for (const stream of ["stdout", "stderr"] as const) {
+  child[stream].pipe(createRedactedOutputSink(
+    { sink: process[stream], redact: ({ text }) => hostRedact({ text }) },
+    { maxLength: 2_000, retain: state, tailKeepChars: 16_384 },
+  ));
+}
+```
+
+## Set up observability
+
+The app adds the parts it wants. Recording needs the server part and a store; the rest is optional. Why the
+module is laid out this way, and what each part keeps, is in
+[the module notes](https://github.com/AINSEP/Jini/blob/main/packages/observability/docs/observability-module.md).
+
+### Server
+
+```ts
+import { createObservabilityServer } from '@jini-ai/observability/server';
+import { openDefaultLocalTrace } from '@jini-ai/provider-plugins/observability-sqlite-trace/default';
+
+const observability = createObservabilityServer(
+  { appName, dataDir, openStore: openDefaultLocalTrace },
+  // `capture` left out is 'metadata': no prompts or results are saved. Errors keep their masked
+  // message and stack; add `errorText: 'type'` to keep neither message.
+  { role: 'main', store: { appVersion } },
+);
+
+// Record through `observability.recorder`. Call `await observability.close()` on the way out.
+```
+
+`recording` is `false` until the store has opened, which happens just after start, and stays `false`
+when it could not; the app runs on. The server's `role` option lets the "ended unexpectedly"
+notice tell processes apart.
+An app that exits without `close()`, including one restarted by killing it, gets a crash record.
+
+### How long data is kept
+
+| How the store was opened | Kept |
+| --- | --- |
+| `openAppTrace` | 60 days and up to 250 MiB |
+| `openDefaultLocalTrace`, as above | 7 days and up to 50 MiB |
+| the provider's settings (`path`, `maxAgeMs`, `maxBytes`) | everything, until one of the two limits is set |
+
+The oldest rows are dropped first. Pass `retention` to change either number.
+
+### Cost and loss
+
+Measured figures for the SQLite store; they depend on the machine.
+
+- Recording a request takes about 0.7 ms of the app's thread.
+- At a steady 500 to 800 requests a second, the slowest single requests waited 30 to 54 ms; 99 in
+  100 were done within 12 ms.
+- Records are written in batches. A process that is killed loses the ones still waiting, up to about
+  220, and they are not counted.
+
+### Failed background jobs
+
+A job record carries a short error code. Give it a real one, and report the error itself under the same
+trace id, so the page shows both the failed job and its message:
+
+```ts
+const trace = { traceId: randomBytes(16).toString('hex'), spanId: randomBytes(8).toString('hex') };
+try {
+  await runImport();
+} catch (error) {
+  const errorCode = error instanceof Error && 'code' in error ? String(error.code) : 'import_failed';
+  observability.recorder.record({
+    kind: 'job_run', at: Date.now(), jobId, name: 'import-orders', queue: 'imports', state: 'failed',
+    attempt, maxAttempts: 3, enqueuedAt, startedAt, endedAt: Date.now(), errorCode, traceId: trace.traceId,
+  });
+  void observability.recorder.observability.reportError({ error, context: { operation: 'job import-orders', trace } });
+  throw error;
+}
+```
+
+A failed job with `errorCode: null` shows as "no reason given".
+
+### AI run start-up steps
+
+To see in a run's trace what happened before its first model turn (spawning the agent, connecting its
+tools, waiting on the provider), give the agent executor this sink:
+
+```ts
+import { createStartupStepRecorder } from '@jini-ai/observability/server';
+
+const startupSpanSink = createStartupStepRecorder({ port: observability.recorder.observability, now: Date.now });
+createAgentExecutor({ lifecycle, runtime, hostEnv, agentRuntime }, { startupSpanSink });
+```
+
+### Database work per request
+
+The SQLite trace store counts the queries an app records with `trackDbQuery`. An app that counts them
+elsewhere reports the two numbers instead, before the response ends:
+
+```ts
+import { markRequestDatabaseWork } from '@jini-ai/http-kit/observability';
+
+markRequestDatabaseWork({ response: res, calls: queries.count, totalMs: queries.ms });
+```
+
+Without that middleware, pass `attributes: { 'db.query_count', 'db.query_time_ms' }` to the request
+tracker's `end()`. Slow requests and a trace's steps show "Database calls" and "Database time".
+
+### Crash handler
+
+The module installs none. Call `fatal` from the app's own; it returns only when the crash is saved or has
+failed, and never throws.
+
+```ts
+process.on('uncaughtExceptionMonitor', (error) => {
+  const result = observability.fatal?.reportFatal({
+    crash: {
+      kind: 'process_crash', crashId: randomUUID(), at: Date.now(), role: 'main',
+      launchId: null, appVersion: null, reason: 'uncaught_exception', exitCode: null,
+    },
+    error,
+  });
+  if (result?.saved !== true) process.stderr.write('crash not saved\n');
+});
+```
+
+### Routes
+
+The handlers check no sign-in. `host.mount` must run the app's own check for `route.access` (`read`,
+`write` or `ingest`) before `route.handler`, and needs a test that it does.
+
+```ts
+import { mountObservabilityRoutes } from '@jini-ai/observability/routes';
+
+mountObservabilityRoutes(
+  {
+    host: {
+      mount: (route) => server.route({
+        ...route, path: `/api/observability${route.path}`, handler: requireAccess(route.access, route.handler),
+      }),
+    },
+    reader: observability.reader,
+  },
+  {
+    clear: observability.clear,
+    exportStatus: () => observability.exportStatus(),
+    // How many records were recorded and then lost: `notSaved` since the app started,
+    // `inStore` as written in the store over all runs since it was last cleared.
+    // Records still unwritten when a process was killed cannot be counted; the answer's `note` says so.
+    losses: () => observability.readLosses(),
+    // Takes what the browser part sends. `origin` refuses a POST from another origin.
+    ingest: { observability: observability.recorder.observability, signals: observability.recorder },
+    origin,
+  },
+);
+```
+
+### Page
+
+`@jini-ai/observability/react` is a React page over the recorded data.
+
+```tsx
+import { createObservabilityClient } from '@jini-ai/observability/client';
+import { ObservabilityPage } from '@jini-ai/observability/react';
+import '@jini-ai/observability/react/styles.css';
+
+// Say `true` for each optional route that was mounted.
+const data = createObservabilityClient(
+  { baseUrl: '/api/observability', fetch },
+  { clear: true, exportStatus: true, losses: true },
+);
+
+// Without `confirm` there is no button that clears recorded data.
+<ObservabilityPage data={data} slots={{ confirm: askThePerson }} />;
+```
+
+A failing row opens onto its stored reasons, when it last failed and whether it still does, with "Copy
+details"; so does an opened error. To also offer "Report a problem", pass `reporting={{ email, issueUrl }}`, either one or both.
+It fills the masked details into the person's own mail or browser; the app sends nothing.
+
+### Browser part
+
+Raw conversation and session IDs never leave the browser. Browser events can carry app-scoped aliases,
+which the local trace store uses for session lookup. Exports omit conversation identifiers.
+
+Load it in the page only, never on a server. `page` is a route pattern the app chooses, never the raw
+address.
+
+```ts
+import { createBrowserObservabilityPort } from '@jini-ai/observability';
+import { recordPage } from '@jini-ai/observability/browser';
+
+const port = createBrowserObservabilityPort({ path: '/api/observability/browser' });
+const recording = recordPage({ observability: port, page: '/orders/:id' }, { signals: port });
+// recording.moved({ page }) after an in-page move; recording.dispose() and port.dispose() at the end.
+```
+
+Operation, metric and error attributes keep only measurement values or short labels. Fields for
+content, contact details and cost are discarded with a diagnostic. Generic conversation and session
+identifiers are replaced with an alias. The browser uses the page origin as its default alias scope,
+or omits the identifier when Web Crypto is unavailable. Pass the same optional `appName` to the
+browser port, ingress and SQLite store to share the store's alias across all three.
+
+To see a page's action and the server's request in one trace, send a `traceparent` header and give the
+same value to the browser operation. The request tracking in `@jini-ai/http-kit/observability` passes the
+header to the port. A server on another origin must allow the header.
+
+```ts
+const hex = (bytes: number) =>
+  Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, '0')).join('');
+const traceparent = `00-${hex(16)}-${hex(8)}-01`;
+const action = port.trackOperation({ name: 'save order', traceparent });
+const response = await fetch('/api/orders', { method: 'POST', headers: { traceparent } });
+action.end({ outcome: String(response.status), failed: !response.ok });
+```
+
+`recordPage` watches the errors of its own window only. An app that runs part of itself in a frame calls
+`recordWindowErrors` on each load of that frame, since a new document has a new window:
+
+```ts
+import { recordWindowErrors } from '@jini-ai/observability/browser';
+import type { PageEnvironment } from '@jini-ai/observability/browser';
+
+let detach: (() => void) | undefined;
+frame.addEventListener('load', () => {
+  detach?.();
+  const environment = frame.contentWindow as unknown as PageEnvironment;
+  detach = recordWindowErrors({ observability: port, environment });
+});
+```
+
+Errors thrown before it attaches, while the frame loads, are missed. A WebAssembly panic arrives as a
+`RuntimeError` without the panic text, so the app's panic hook must pass that text to
+`port.reportError`. Console output is not read.
+
+### A host on `node:sqlite`
+
+`openDefaultLocalTrace` uses `better-sqlite3` unless the host gives its own `open` and `openReader`:
+
+```ts
+import type { ObservabilityStoreOpener } from '@jini-ai/core/contracts/observability-module';
+import { openDefaultLocalTrace } from '@jini-ai/provider-plugins/observability-sqlite-trace/default';
+import {
+  openSqliteTraceDatabase, openSqliteTraceReadConnection,
+} from '@jini-ai/provider-plugins/observability-sqlite-trace/load';
+
+const openStore: ObservabilityStoreOpener = (required, options) => openDefaultLocalTrace(required, {
+  ...options, open: openSqliteTraceDatabase, openReader: openSqliteTraceReadConnection,
+});
+```
+
+Both come from one SQLite library, because a second one on the same file in one process can corrupt it.
+
+### Export
+
+Off until the app passes an `exporter` (an `ObservabilityExporterFactory` from
+`@jini-ai/core/contracts/observability-module`) and `exportSettings` that turn it on. For an OTLP/HTTP
+collector, pass `createOtlpExporter` from `@jini-ai/provider-plugins/observability-opentelemetry/exporter`.
+Do not also run the OpenTelemetry adapter for the same service, or everything arrives twice.
+
+The address is the collector's base, such as `https://collector.example/`; it must be `https://` unless
+it is this computer. Secrets are read through `resolveCredential`; settings hold only their names. With
+`createOtlpExporter`, `credentialRef` is sent as a bearer token, and a service with its own header
+takes it in `headers`. To let a person change the settings, pass `exportSettings={{ value, onSave }}` to
+the page, save them in the app and hand them to `observability.applyExportSettings`.
+
+By default, an error goes with its masked message and stack. Configured store and per-report secrets
+are also masked in exported labels, codes, and other text. Keys, email addresses, phone numbers and
+home folder paths are masked. A library or provider can include user input in its diagnostic prose,
+and masking cannot recognize arbitrary prose as private. A failed model turn, tool call or agent run
+carries the masked text its source marks as the error message. An app that saves only the error type
+(`errorText: 'type'`) sends no message or stack. The observability exporter omits captured prompts,
+replies, tool bodies and cost under either capture setting. The page and assistant reads also omit
+captured AI bodies, even when a host explicitly asks the store for full capture. The separate Langfuse adapter can send
+cost and, when capture is full, captured prompts and replies.
+
+### Assistant tools
+
+`contributeObservabilityTools` from `@jini-ai/observability/tool-registrations` gives an assistant the
+reads the page shows. Pass the server's `reader` as `traceTimings`, `clear` as `clearTrace`, and
+`() => observability.exportStatus()` as `readExportStatus` for the export status tool, and
+`() => observability.readLosses()` as `readLosses` for the lost records tool. The `@jini-ai/agent-plugins/observability` skill teaches how to investigate with them.
+
+## Local log capture
+
+```ts
+import { installConsoleLogFile, readLogFileTail } from "@jini-ai/observability/log-file";
+
+const filePath = "/path/to/private/logs/server.log";
+const { buffer, file, uninstall } = installConsoleLogFile({ filePath }, {
+  source: "server",
+  buffer: { maxEntries: 2_000, maxBytes: 2_000_000 },
+  file: { maxBytes: 5_000_000, keepFiles: 3 },
+});
+
+const recentEntries = buffer.entries();
+const recentLines = readLogFileTail({ filePath }, { maxLines: 50, keepFiles: 3 });
+const diskHealthy = file.isHealthy();
+uninstall();
+```
+
+Install once per console target and use one writer per file path. Before the original console call,
+the ring or disk, the helper masks credentials (`redactSecretShapes`) and then runs the core masking
+function (`redactErrorText`), so email addresses, phone numbers and IP addresses are masked and user
+folders are written as `~`. Ids, times, ports and version numbers stay readable. `installConsoleTee`
+masks the same way unless the host passes its own `redact`. Each console call
+produces one JSONL record, with embedded newlines escaped. The ring evicts oldest entries first
+and counts the full UTF-8 record, including metadata and the newline. Each destination drops a
+record that exceeds its own byte cap.
+
+Rotation renames archives in descending order. `keepFiles` counts the active file and its
+numbered archives. Appends are synchronous and rely on the OS to flush. A filesystem error
+disables that file sink while the console and ring continue. The tail returns raw lines oldest
+first and skips missing files. A reader in another process can observe rotation in progress.
+
+Use `createLogBuffer` and `createRotatingLogFileSink` for standalone capture. Both redact their
+own inputs. Pass the same `keepFiles` to the sink and the tail reader when overriding the default.
+
+## Runtime
+
+The root entry is universal. `./support-bundle` has Node runtime metadata.
+ESM only — ships `"type": "module"` with no CommonJS `require` build.
+
+## Provenance
+
+See the archived provenance ledger for per-file provenance and scope decisions. Apache-2.0,
+inherited from Open Design — see the repo `NOTICE`.
+
+See [API.md](https://github.com/AINSEP/Jini/blob/main/packages/observability/API.md) for the additive redaction, observability, web-evidence and domain-dns subpaths and host adapter contracts.
+
+## Design decisions
+
+- [Build evidence URLs from verified host configuration](docs/decisions/DR-001-trusted-evidence-addresses.md).
+
+Web evidence uses `Clock` from `@jini-ai/core/primitives` (`nowMs()` with no empty argument). Credential regexes come only from core's eleven-entry `SECRET_SHAPE_PATTERNS`; this package keeps its own redaction policies and existing scanner/redactor export names. See [API.md](https://github.com/AINSEP/Jini/blob/main/packages/observability/API.md) for migration details.
+
+## Wiring (site browser diagnostics)
+
+`@jini-ai/observability/browser-diagnostics`: the host injects `consentSetting` (the settings
+`{ namespace, key }` whose explicit `true` is the operator's telemetry consent) into
+`browserDiagnosticsEnabled`'s first arg and `receiveBrowserDiagnostics`'s `deps`, plus its settings repo,
+workspace id and observability port; it serves `siteBrowserDiagnosticsModule` at the bridge's `src` and
+mounts the intake route itself.
+
+## Wiring
+
+**Global error reporting** (`installGlobalErrorReporting` from the root entry). The host injects
+`target` (its `window`) and `report` — its own sink that maps `{ message, stack }` onto its telemetry
+vocabulary (payload kind, IPC channel, bridge) and swallows bridge failures. Optional
+`maxMessageLength`/`maxStackLength`/`rejectionFallback` override the 1000/8000/"Unhandled rejection"
+defaults. The host's renderer boot module calls it once before the UI mounts and keeps the teardown
+for tests.

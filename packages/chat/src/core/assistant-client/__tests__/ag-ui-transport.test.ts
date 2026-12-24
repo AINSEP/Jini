@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
-import { trackFetch } from "@jini-ai/diagnostics/observability";
+import { trackFetch } from "@jini-ai/observability";
 import { EventType, type RunAgentInput } from "@ag-ui/core";
 import { guardTerminalOutcome, createAgUiApprovalRunClient, createAgUiRunClient, type AgUiClient, type AgUiDurableLocalCliBinding, type LocalRunLaunch } from "../ag-ui-transport.js";
 import { createAssistantTransportClient } from "../transport.js";

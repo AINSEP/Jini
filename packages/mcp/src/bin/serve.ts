@@ -307,14 +307,15 @@ async function runMcpExecutable(): Promise<void> {
   const write = ({ message }: { message: string }): void => {
     writeSync(process.stderr.fd, `${SERVER_NAME}: ${message}\n`);
   };
+  const randomHex = ({ bytes }: { bytes: number }): string => randomBytes(bytes).toString('hex');
   const reporter = createErrorReporter({
     logger: { error: write, warn: write },
-    ids: { newId: () => mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') }) },
+    ids: { newId: () => mintToolErrorId({ randomHex }) },
     clock: { nowMs: () => Date.now() },
     catalog: createErrorCatalog({ sentences: [], scopes: [] }),
     versions: { app: 'unknown', jini: 'unknown' },
     observability: createNoopObservabilityPort({}),
-  });
+  }, { randomHex });
   let exiting = false;
   function fatal(fault: { error: unknown; step: string }): void {
     if (exiting) return;

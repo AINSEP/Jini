@@ -7,11 +7,11 @@ import { createErrorDescriber } from "@jini-ai/core";
 
 import { InMemorySpanExporter, createAsyncScope, createPort } from "./otel-fakes.js";
 import { createNoopObservabilityPort, isNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
-import { combineObservabilityPorts } from "@jini-ai/diagnostics/observability";
-import { describeReportedError } from "@jini-ai/diagnostics/observability";
-import { errorType, redactOperationAttributes } from "@jini-ai/diagnostics/observability";
-import type { ObservabilityConfigEnabled } from "@jini-ai/diagnostics/observability";
-import { observabilityProviderContract } from "@jini-ai/diagnostics/observability";
+import { combineObservabilityPorts } from "@jini-ai/observability";
+import { describeReportedError } from "@jini-ai/observability";
+import { errorType, redactOperationAttributes } from "@jini-ai/observability";
+import type { ObservabilityConfigEnabled } from "@jini-ai/observability";
+import { observabilityProviderContract } from "@jini-ai/observability";
 import { createOtelObservabilityPort } from "../observability-opentelemetry/otel-port.js";
 
 /** Feature-level operations and error reports: the two signals no transport names. */
@@ -34,7 +34,7 @@ test("noop: trackOperation returns one shared frozen tracker and reportError doe
 
 test("otel: an operation is one internal span carrying its attributes and outcome; a non-failed outcome leaves status unset", () => {
   const exporter = new InMemorySpanExporter();
-  const port = createPort(CONFIG, exporter);
+  const port = createPort(CONFIG, exporter, { aiFields: { toolNames: true } });
   port.trackOperation({ name: "tool.call", attributes: { "tool.id": "pages_list" } }).end({ outcome: "denied", failed: false });
   const [span] = exporter.getFinishedSpans();
   assert.equal(span?.name, "tool.call");
@@ -46,13 +46,14 @@ test("otel: an operation is one internal span carrying its attributes and outcom
 test("otel: a failed outcome sets error status and error.type to the outcome label; end is once-only", () => {
   const exporter = new InMemorySpanExporter();
   const tracker = createPort(CONFIG, exporter).trackOperation({ name: "tool.call" });
-  tracker.end({ outcome: "timed-out", failed: true, attributes: { "tool.error_kind": "internal" } });
+  tracker.end({ outcome: "timed-out", failed: true, attributes: { jobName: "publish", "tool.error_kind": "internal" } });
   tracker.end({ outcome: "completed", failed: false });
   assert.equal(exporter.getFinishedSpans().length, 1);
   const [span] = exporter.getFinishedSpans();
   assert.equal(span?.status.code, "error");
   assert.equal(span?.attributes["error.type"], "timed-out");
-  assert.equal(span?.attributes["tool.error_kind"], "internal");
+  assert.equal(span?.attributes["jobName"], "publish");
+  assert.equal(span?.attributes["tool.error_kind"], undefined, "a name outside the closed list is not sent");
 });
 
 test.each([false, true])("otel: an operation records one completion with failed=%s despite repeated end", (failed) => {
@@ -69,7 +70,7 @@ test.each([false, true])("otel: an operation records one completion with failed=
     { kind: "counter", attributes: { "operation.name": "tool.call", "operation.failed": failed ? 1 : 0 } }]]);
 });
 
-test("otel: reportError inside run() adds a type-only exception event to that operation's span", async () => {
+test("otel: reportError inside run() adds an exception event with a masked message to that operation's span", async () => {
   const exporter = new InMemorySpanExporter();
   const port = createPort(CONFIG, exporter, { scope: createAsyncScope() });
   const tracker = port.trackOperation({ name: "tool.call" });
@@ -77,32 +78,39 @@ test("otel: reportError inside run() adds a type-only exception event to that op
   tracker.end({ outcome: "failed", failed: true });
   const spans = exporter.getFinishedSpans();
   assert.equal(spans.length, 1);
-  assert.deepEqual(spans[0]?.events, [{ name: "exception", attributes: { "exception.type": "TypeError", "operation.name": "tool.call" } }]);
+  const attributes = spans[0]?.events[0]?.attributes;
+  assert.deepEqual([spans[0]?.events.length, attributes?.["exception.type"], attributes?.["operation.name"]], [1, "TypeError", "tool.call"]);
+  assert.match(String(attributes?.["exception.message"]), /^token /, "the message arrives");
+  assert.match(String(attributes?.["exception.stacktrace"]), /\n\s+at /, "the stack arrives");
   assert.ok(!JSON.stringify(spans).includes(SECRET));
 });
 
-test('otel: a tagged incident inside an operation exports its label and ID without a message', () => {
+test('otel: a tagged incident inside an operation exports its label, ID, code and masked message', () => {
   const exporter = new InMemorySpanExporter();
   const port = createPort(CONFIG, exporter, { scope: createAsyncScope() });
   const tracker = port.trackOperation({ name: 'site.export' });
-  tracker.run(() => port.reportError({ error: new Error('secret canary-XYZ'), context: {
+  const message = 'Export failed for jo@example.com (+1 415 555 0134) reading /Users/private-home/site.json';
+  tracker.run(() => port.reportError({ error: Object.assign(new Error(message), { code: 'ENOENT' }), context: {
     operation: 'site.export', incidentId: 'ERR-1111-2222-3333-4444', label: 'TypeError',
   } }));
   tracker.end({ outcome: 'failed', failed: true });
   const [span] = exporter.getFinishedSpans();
-  assert.deepEqual(span?.events, [{ name: 'exception', attributes: {
-    'exception.type': 'TypeError', 'operation.name': 'site.export', 'incident.id': 'ERR-1111-2222-3333-4444',
-  } }], 'one tagged exception carries the label and incident ID');
-  assert.ok(!JSON.stringify(span).includes('canary-XYZ'), 'exception message text never enters the span');
+  assert.equal(span?.events.length, 1, 'one tagged exception carries the label and incident ID');
+  const attributes = span?.events[0]?.attributes;
+  assert.deepEqual([attributes?.['exception.type'], attributes?.['error.code'], attributes?.['operation.name'], attributes?.['incident.id']],
+    ['TypeError', 'ENOENT', 'site.export', 'ERR-1111-2222-3333-4444']);
+  assert.match(String(attributes?.['exception.message']), /^Export failed for .* reading ~\/site\.json$/, 'the rest stays readable');
+  for (const hidden of ['jo@example.com', '415 555 0134', 'private-home']) assert.ok(!JSON.stringify(span).includes(hidden), hidden);
 });
 
 test("otel: reportError outside any tracker is its own ended root span", () => {
   const exporter = new InMemorySpanExporter();
-  createPort(CONFIG, exporter, { scope: createAsyncScope() }).reportError({ error: Object.assign(new Error("x"), { code: "ECONNRESET" }), context: { operation: "backup.run", attributes: { "backup.kind": "full" } } });
+  createPort(CONFIG, exporter, { scope: createAsyncScope() }).reportError({ error: Object.assign(new Error("x"), { code: "ECONNRESET" }), context: { operation: "backup.run", attributes: { jobName: "nightly", "backup.kind": "full" } } });
   const [span] = exporter.getFinishedSpans();
   assert.equal(span?.name, "error backup.run");
   assert.equal(span?.status.code, "error");
-  assert.equal(span?.attributes["backup.kind"], "full");
+  assert.equal(span?.attributes["jobName"], "nightly");
+  assert.equal(span?.attributes["backup.kind"], undefined, "a name outside the closed list is left out");
   assert.equal(span?.events[0]?.attributes["exception.type"], "ECONNRESET");
 });
 
@@ -161,7 +169,7 @@ test("C61: redact multiline secrets before applying the stack line limit", () =>
 });
 
 test('fan-out traceIds returns the first defined tracker IDs', async () => {
-  const { combineObservabilityPorts } = await import('@jini-ai/diagnostics/observability');
+  const { combineObservabilityPorts } = await import('@jini-ai/observability');
   const noop = createNoopObservabilityPort({});
   const ids = { traceId: 'a'.repeat(32), spanId: 'b'.repeat(16) };
   const later = { traceId: 'c'.repeat(32), spanId: 'd'.repeat(16) };
@@ -174,7 +182,7 @@ test('fan-out traceIds returns the first defined tracker IDs', async () => {
 });
 
 test("combineObservabilityPorts: noop-only is the noop; one live port still delivers its signals", async () => {
-  const { combineObservabilityPorts } = await import("@jini-ai/diagnostics/observability");
+  const { combineObservabilityPorts } = await import("@jini-ai/observability");
   assert.ok(isNoopObservabilityPort(combineObservabilityPorts({ ports: [createNoopObservabilityPort({}), createNoopObservabilityPort({})] })));
   const exporter = new InMemorySpanExporter();
   const port = combineObservabilityPorts({ ports: [createNoopObservabilityPort({}), createPort(CONFIG, exporter)] });
@@ -183,7 +191,7 @@ test("combineObservabilityPorts: noop-only is the noop; one live port still deli
 });
 
 test("recheck #2: a single live adapter is isolated too: its start, end and report throws never reach the caller", async () => {
-  const { combineObservabilityPorts } = await import("@jini-ai/diagnostics/observability");
+  const { combineObservabilityPorts } = await import("@jini-ai/observability");
   const down = () => { throw new Error("adapter down"); };
   const throwsOnStart = combineObservabilityPorts({ ports: [{ ...createPort(CONFIG, new InMemorySpanExporter()), trackOperation: down, reportError: down }] });
   const fallback = throwsOnStart.trackOperation({ name: "tool.call" });
@@ -195,7 +203,7 @@ test("recheck #2: a single live adapter is isolated too: its start, end and repo
 });
 
 test("combineObservabilityPorts: two live ports each get the operation, its nested report, and its end; a throwing reporter does not stop the other", async () => {
-  const { combineObservabilityPorts } = await import("@jini-ai/diagnostics/observability");
+  const { combineObservabilityPorts } = await import("@jini-ai/observability");
   const a = new InMemorySpanExporter(); const b = new InMemorySpanExporter();
   const scopeA = createAsyncScope(); const scopeB = createAsyncScope();
   const broken = { ...createPort(CONFIG, a, { scope: scopeA }), reportError: () => { throw new Error("tracker down"); } };
@@ -269,7 +277,7 @@ test("review #1: secret-shaped operation attribute strings are redacted before t
 });
 
 test("review #3: fan-out isolates each adapter's tracker creation and end; the caller never sees an adapter's throw", async () => {
-  const { combineObservabilityPorts } = await import("@jini-ai/diagnostics/observability");
+  const { combineObservabilityPorts } = await import("@jini-ai/observability");
   const b = new InMemorySpanExporter(); const c = new InMemorySpanExporter();
   const throwsOnStart = { ...createPort(CONFIG, new InMemorySpanExporter()), trackOperation: () => { throw new Error("start down"); } };
   const throwsOnEnd = { ...createPort(CONFIG, b), trackOperation: () => ({ run: <T>(fn: () => T) => fn(), end: () => { throw new Error("end down"); } }) };
@@ -281,7 +289,7 @@ test("review #3: fan-out isolates each adapter's tracker creation and end; the c
 });
 
 test("combineObservabilityPorts: a tracker whose run() throws before, after, or instead of its callback never blocks the work or later scopes; the callback runs exactly once", async () => {
-  const { combineObservabilityPorts } = await import("@jini-ai/diagnostics/observability");
+  const { combineObservabilityPorts } = await import("@jini-ai/observability");
   const noop = createNoopObservabilityPort({});
   const scoped: string[] = [];
   const withRun = (run: <T>(fn: () => T) => T) => ({ ...noop, trackOperation: () => ({ run, end() {} }) });
@@ -310,7 +318,7 @@ test("combineObservabilityPorts: a tracker whose run() throws before, after, or 
 });
 
 test("combineObservabilityPorts: app work runs exactly once and its recorded outcome wins, whatever a tracker's run() does with the callback", async () => {
-  const { combineObservabilityPorts } = await import("@jini-ai/diagnostics/observability");
+  const { combineObservabilityPorts } = await import("@jini-ai/observability");
   const noop = createNoopObservabilityPort({});
   const withRun = (run: <T>(fn: () => T) => T) => ({ ...noop, trackOperation: () => ({ run, end() {} }) });
   // A tracker that calls the callback twice must not run the app's mutation twice.
@@ -343,7 +351,7 @@ test("combineObservabilityPorts: app work runs exactly once and its recorded out
 });
 
 test("combineObservabilityPorts: every signal fans out, and a tracker without run() is simply skipped as a scope", async () => {
-  const { combineObservabilityPorts } = await import("@jini-ai/diagnostics/observability");
+  const { combineObservabilityPorts } = await import("@jini-ai/observability");
   const noop = createNoopObservabilityPort({});
   const seen: string[] = [];
   const recording = (tag: string) => ({

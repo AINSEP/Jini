@@ -7,6 +7,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { debtAtBase } from './debt-base.mjs';
+import { moveInjectionDebt } from './debt-moves.mjs';
 
 const DEBT_FILE = 'scripts/injection-debt.json';
 
@@ -70,7 +71,7 @@ export function gitDebtBase(required: { root: string }, _optional: Record<string
 /** A key the base did not allow, or a count above the base's, is growth: the debt file only shrinks. */
 export function debtGrowth(required: { base: readonly DebtEntry[] | null; debt: readonly DebtEntry[] }, _optional: Record<string, never> = {}): DebtViolation[] {
   if (!required.base) return [];
-  const allowed = new Map(required.base.map(entry => [keyOf(entry), entry.count]));
+  const allowed = new Map(moveInjectionDebt(required.base).map(entry => [keyOf(entry), entry.count]));
   const grown = required.debt.filter(entry => entry.count > (allowed.get(keyOf(entry)) ?? 0));
   if (grown.length === 0) return [];
   return [{ rule: 'injection-debt-growth', file: DEBT_FILE, reason: `${grown.length} allowances are new or higher than at the base commit: ${listed(grown)}` }];

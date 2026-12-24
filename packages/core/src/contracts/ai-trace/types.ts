@@ -57,7 +57,7 @@ export interface AiTraceRunStarted {
   readonly agentId: string;
   readonly provider: string | null;
   readonly model: string | null;
-  /** Host conversation/chat id, so a backend can group runs into sessions. */
+  /** Host conversation/chat id, so a backend can group runs into sessions. SQLite stores an alias and exports omit it. */
   readonly sessionId: string | null;
   readonly input: AiCapturedText | null;
   readonly tags: readonly string[];
@@ -81,10 +81,17 @@ export interface AiTraceModelTurn {
   readonly costUsd: number | null;
   readonly costSource: AiCostSource | null;
   readonly ttftMs: number | null;
+  /** From the turn's start to its first thinking, text or tool event. A turn that thinks or calls a
+   * tool before it writes shows signs of life long before `ttftMs`. Absent when nothing arrived. */
+  readonly firstEventMs?: number | null;
   readonly stopReason: string | null;
   readonly error: string | null;
-  /** Error text follows the same capture policy as prompts; `error` is a safe label outside full mode. */
+  /** `errorContent` follows the same capture policy as prompts. `error` is a safe label outside full
+   * mode, unless the destination sets `keepsErrorText`: it is then the masked message, at most 512
+   * characters. A message marked as output (`messageIsOutput`) stays a label. */
   readonly errorContent?: AiCapturedText | null;
+  /** `error` quotes output, kept because capture is full. A narrower destination gets a label. */
+  readonly errorIsOutput?: true;
   readonly errorCode?: string | null;
   /** Calls requested by this generation, including tools still pending when the turn closes. */
   readonly toolCallCount?: number;
@@ -105,6 +112,9 @@ export interface AiTraceToolCall {
   readonly output: AiCapturedText | null;
   readonly isError: boolean;
   readonly errorClass: AiToolErrorClass | null;
+  /** What the failed call's source said went wrong (`tool_result.errorMessage`), masked, for a
+   * destination that sets `keepsErrorText`. The call's result is never here. */
+  readonly errorText?: string;
   /** Which validation boundary failed, when reported rather than inferred from prose. */
   readonly failureStage?: AiToolInputFailureStage;
   readonly startedAt: number;
@@ -143,7 +153,14 @@ export interface AiTraceRunFinished {
   readonly traceId: string;
   readonly at: number;
   readonly outcome: AiRunOutcome;
-  readonly error: { readonly message: string; readonly code: string | null; readonly failure?: import('../../failure-record.js').FailureRecord; readonly content?: AiCapturedText | null } | null;
+  readonly error: {
+    readonly message: string; readonly code: string | null;
+    readonly failure?: import('../../failure-record.js').FailureRecord; readonly content?: AiCapturedText | null;
+    /** The incident id the error that ended the run was reported under, when it had one. */
+    readonly errorId?: string;
+    /** `message` quotes output, kept because capture is full. A narrower destination gets a label. */
+    readonly messageIsOutput?: true;
+  } | null;
   readonly totals: AiTraceTotals;
 }
 
@@ -156,6 +173,9 @@ export type AiTraceEvent = AiTraceRunStarted | AiTraceModelTurn | AiTraceToolCal
 export interface AiTraceSink {
   /** Requested content policy. Absent means metadata; fan-out preserves each sink's policy. */
   readonly capture?: AiContentCapture;
+  /** This destination saves error text: a failed turn, tool call or run reaches it with its masked
+   * message whatever `capture` says, which governs prompts, replies and results. */
+  readonly keepsErrorText?: boolean;
   record(event: AiTraceEvent): void;
   /** Fired once when the recorder opens a turn, before its completed model_turn event. */
   turnStarted?(input: { readonly traceId: string; readonly turnId: string }): void;

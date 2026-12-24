@@ -90,6 +90,8 @@ function work(event: TimedBrowserEvent): Work {
   }
 }
 
+/** @deprecated Part of the older browser ingress; use the `ingest` option of
+ * `mountObservabilityRoutes` from `@jini-ai/observability/routes`. */
 export function finishedOperation({ event, timing }: { event: TimedBrowserEvent; timing: Timing }): FinishedOperation {
   return { ...work(event), startedAt: timing.startedAt, durationMs: timing.durationMs };
 }

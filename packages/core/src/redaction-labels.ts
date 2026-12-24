@@ -1,5 +1,5 @@
 import { CATEGORY, EMPTY_QUOTED_ASSIGNMENT_RE, MASK_AWARE_LABELED_SECRET_RE, CHAINED_LABEL_RE, CHAINED_ENDING_RE, URL_SECRET_PARAM_RE, isMaskedValue, looksLikeKeySecret } from './redaction-patterns.js';
-import { isCodeValue, isOrdinaryValue, isPlainTokenName, secretNamePosition, type SecretNamePosition } from './redaction-label-names.js';
+import { isCodeValue, isLiteralOrDeclaredCall, isOrdinaryValue, isPlainTokenName, secretNamePosition, startsSentence, type SecretNamePosition } from './redaction-label-names.js';
 import type { Span, SpanPass } from './redaction-spans.js';
 
 /** Label values (`password=...`): only the value is masked, so the label stays readable
@@ -10,6 +10,7 @@ import type { Span, SpanPass } from './redaction-spans.js';
  * @complexity O(n + k) for n chars and k earlier spans; each skip resumes past the label and value
  * ends come from forward-only finders, so no run is rescanned. */
 export function collectLabeledSecrets({ text, add, hints, earlier }: SpanPass & { hints: ReadonlySet<number>; earlier: readonly Span[] }, _options = {}): void {
+  if (!hasSeparator(text)) return;
   const covered = coveredLabelFields({ earlier });
   const extentOf = labelValueExtents(text);
   const trimClosers = closerTrimmer(text);
@@ -37,6 +38,11 @@ export function collectLabeledSecrets({ text, add, hints, earlier }: SpanPass & 
     addLabelValue({ text, add, start, value });
     regex.lastIndex = value.end;
   }
+}
+
+/** Every labeled value follows a `:` or `=`, so text with neither needs no label scan. */
+function hasSeparator(text: string): boolean {
+  return text.includes(':') || text.includes('=');
 }
 
 /** Where the scan resumes when another rule owns the value at `start`; undefined when this label does. */
@@ -93,6 +99,7 @@ function shouldMaskLabel({ match, position, text, start, value, trimClosers }: {
 }): boolean {
   const label = match[2] ?? '';
   const generic = label.toLowerCase() === 'key';
+  if (value.open === 0 && isLiteralOrDeclaredCall({ text, labelStart: match.index, start })) return false;
   if (position === 'whole' && !generic) return true;
   const end = value.closingQuote === -1 ? value.end : value.closingQuote;
   const from = start + value.open;
@@ -115,7 +122,7 @@ function isOrdinaryEnding({ text, match, start, open, value }: {
   text: string; match: RegExpExecArray; start: number; open: number; value: string;
 }): boolean {
   const label = match[2] ?? '';
-  if (open === 0 && isCodeValue({ text, start })) return true;
+  if (open === 0 && (isCodeValue({ text, start }) || startsSentence({ text, start }))) return true;
   if (label.toLowerCase() === 'token' && isPlainTokenName({ text, labelEnd: match.index + label.length })) return true;
   return isOrdinaryValue({ label, value });
 }
@@ -280,6 +287,7 @@ function* quotedValueRanges(text: string): Generator<readonly [start: number, en
  * The index reads the original text; spans are emitted at the same precedence as before. O(n). */
 export function collectEmptyQuotedAssignments({ text, add }: SpanPass, _options = {}): ReadonlySet<number> {
   const starts = new Set<number>();
+  if (!hasSeparator(text)) return starts;
   for (const [start, end] of quotedValueRanges(text)) {
     if (!EMPTY_QUOTED_ASSIGNMENT_RE.test(text.slice(start + 1, end - 1))) continue;
     add(start + 1, end - 1, CATEGORY.labeledSecret);

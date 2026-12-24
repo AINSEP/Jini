@@ -108,6 +108,7 @@ describe('DelegatedToolBridge', () => {
         type: 'tool_result',
         toolUseId: 'call-missing',
         content: 'ToolExecutor: unknown tool "missing"',
+        errorMessage: 'ToolExecutor: unknown tool "missing"',
         isError: true,
       },
     ]);
@@ -199,6 +200,7 @@ describe('DelegatedToolBridge', () => {
       type: 'tool_result',
       toolUseId: 'call-1',
       content: 'boom',
+      errorMessage: 'boom',
       isError: true,
     });
   });
@@ -326,6 +328,7 @@ describe('DelegatedToolBridge', () => {
       type: 'tool_result',
       toolUseId: 'call-1',
       content: 'raw string failure',
+      errorMessage: 'raw string failure',
       isError: true,
     });
   });
@@ -449,7 +452,7 @@ describe('DelegatedToolBridge', () => {
       .rejects.toThrow('event log unavailable');
     expect(emitted.slice(1)).toEqual([
       { type: 'tool_result', toolUseId: 'call-1', content: 'done' },
-      { type: 'tool_result', toolUseId: 'call-1', content: 'event log unavailable', isError: true },
+      { type: 'tool_result', toolUseId: 'call-1', content: 'event log unavailable', isError: true, errorMessage: 'event log unavailable' },
     ]);
   });
 
@@ -532,20 +535,21 @@ describe('DelegatedToolBridge remote tool RPC failures', () => {
 
   it('marks a call whose remote outcome is unknown with outcome "unknown" and the shared unknown-mutation text', async () => {
     expect(await resultFor(rpcError('TOOL_OUTCOME_UNKNOWN'))).toEqual({
-      type: 'tool_result', toolUseId: 'call-1', content: UNKNOWN_MUTATION_ERROR, isError: true, outcome: 'unknown',
+      type: 'tool_result', toolUseId: 'call-1', content: UNKNOWN_MUTATION_ERROR, isError: true, outcome: 'unknown', errorMessage: UNKNOWN_MUTATION_ERROR,
     });
   });
 
   it('tells the model a never-dispatched call ran nothing, with no unknown outcome', async () => {
     expect(await resultFor(rpcError('TOOL_NOT_DISPATCHED'))).toEqual({
       type: 'tool_result', toolUseId: 'call-1', content: 'The site did not receive this call; nothing ran. You may retry it.', isError: true,
+      errorMessage: 'The site did not receive this call; nothing ran. You may retry it.',
     });
   });
 
   it('keeps the plain message for a ToolRpcError with another code and for a non-RPC error carrying a code', async () => {
     expect(await resultFor(rpcError('OTHER'))).toMatchObject({ content: 'rpc OTHER' });
     expect(await resultFor(Object.assign(new Error('fs'), { code: 'TOOL_OUTCOME_UNKNOWN' }))).toEqual({
-      type: 'tool_result', toolUseId: 'call-1', content: 'fs', isError: true,
+      type: 'tool_result', toolUseId: 'call-1', content: 'fs', isError: true, errorMessage: 'fs',
     });
   });
 });

@@ -5,7 +5,7 @@ import { SpanKind, SpanStatusCode } from "./otel-fakes.js";
 import { InMemorySpanExporter, createPort } from "./otel-fakes.js";
 
 import { createOtelObservabilityPort } from "../observability-opentelemetry/otel-port.js";
-import type { ObservabilityConfigEnabled } from "@jini-ai/diagnostics/observability";
+import type { ObservabilityConfigEnabled } from "@jini-ai/observability";
 
 /** Request-span characterization cases run against injected trace/exporter ports, without loading an SDK. */
 
@@ -103,4 +103,17 @@ test("multiple concurrent trackRequest() calls produce independently-attributed 
   const spanB = spans.find((s) => s.name === "GET /b");
   assert.equal(spanA?.status.code, SpanStatusCode.UNSET);
   assert.equal(spanB?.status.code, SpanStatusCode.ERROR);
+});
+
+test("request and outbound spans use validated method, route and host names", () => {
+  const { port, exporter } = createPortUnderTest();
+  port.trackRequest({ method: "Custom text", path: "/projects" })
+    .end({ statusCode: 200, routePattern: "/projects/1234567890" });
+  port.trackOutboundCall({ method: "POST", url: "https://192.0.2.1/projects" }).end({ statusCode: 200 });
+  const [request, outbound] = exporter.getFinishedSpans();
+  assert.equal(request?.name, "HTTP unmatched");
+  assert.equal(request?.attributes["http.route"], "unmatched");
+  assert.equal(request?.attributes["http.method"], "HTTP");
+  assert.equal(outbound?.name, "POST unknown");
+  assert.equal(outbound?.attributes["server.address"], "unknown");
 });

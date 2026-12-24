@@ -14,6 +14,7 @@ import { INCIDENT_CAUSE_SENTENCE, type ErrorAudience } from '../disclosure.js';
 import { createErrorReporter, describeActionFailureCopy, isIncidentId, NOOP_OPERATION_TRACKER, recordFailureCopy, recordFailureOutcome, runOperation, runTracedOperation, tryRecordFailureReference, UNAVAILABLE_ERROR_ID, type ErrorReporterPorts } from '../reporter.js';
 import { defineErrorSentences } from '../sentences.js';
 import { createFixedClock, createRecordingLogger, createRecordingReporter, createRecordingObservability, createSequenceIds } from '../testing.js';
+import { errorGroupFacts, reportedErrorType } from '../error-group.js';
 
 const ID = 'ERR-0123-4567-89AB-CDEF';
 const NOW = '2026-02-21T12:00:00.000Z';
@@ -70,6 +71,15 @@ describe('incident', () => {
     expect(built.entries[0]!.meta!.attributes).toEqual({ 'operation.kind': 'site.export' });
     expect(String(built.entries[0]!.meta!.diagnostic)).not.toContain('standing-secret');
     expect(String(built.entries[0]!.meta!.diagnostic)).not.toContain('call-secret');
+  });
+
+  test('a custom-named error the reporter labels by its class reads as its own name', () => {
+    const built = build();
+    const error = Object.assign(new Error('refused'), { name: 'LedgerError' });
+    built.reporter.record({ error, step: STEP, operation: OPERATION, tracker });
+    const { label } = built.reports[0]!.context;
+    expect(reportedErrorType({ error }, { label })).toBe('LedgerError');
+    expect(errorGroupFacts({ error, operation: OPERATION, label }, { exactSecrets: [] }).type).toBe('LedgerError');
   });
 
   test('an unknown error gets one ID from the ID port, the time from the clock, one host record and one tracker report', () => {
@@ -131,6 +141,28 @@ describe('incident', () => {
     expect(operatorText).toContain('upstream said');
   });
 
+  test('the host record masks contact details and keeps ids, times, ports and versions, while a reply can still name an address', () => {
+    const built = build();
+    const readable = 'request 3f2b9c1e-7a44-4b8e-9d10-5c6f7a8b9c0d at 2026-12-18T12:00:00.000Z (1797595200000) port 5432 v1.2.3';
+    const error = new Error(`no mailbox for jane.roe@example.com, call 555-123-4567. ${readable}`);
+    built.reporter.record({ error, step: 'Invite jane.roe@example.com', operation: OPERATION });
+    const meta = built.entries[0]!.meta!;
+    for (const written of [built.entries[0]!.message, String(meta.step), String(meta.diagnostic)]) {
+      expect(written).not.toContain('jane.roe');
+      expect(written).not.toContain('555-123-4567');
+    }
+    expect(String(meta.diagnostic)).toContain(readable);
+    // An own-message refusal publishes the fallback words, so the reply's policy shows through a sentence.
+    const addressed = createErrorCatalog({
+      sentences: [defineErrorSentences({ domain: 'MEMBERS', codes: { MEMBERS_NOT_FOUND: { status: 404, retryable: false, message: 'No member for {given}.', action: 'Check the member list.', audience: 'anyone' } } })],
+      scopes: [defineErrorScope({ scope: 'members', bindings: [{ error: MemberNotFoundError, code: 'MEMBERS_NOT_FOUND', text: { mode: 'sentence', params: ({ error: refused }) => ({ given: refused.message }) } }] })],
+    });
+    const replying = build({ catalog: addressed, redaction: { exactSecrets: ['host-standing-secret'] } });
+    const reply = replying.reporter.describe({ error: new MemberNotFoundError('jane.roe@example.com host-standing-secret'), step: STEP, operation: OPERATION, tracker, scope: 'members', fallback }, { audience: 'signed-in' });
+    expect(reply.error.message).toContain('No member for jane.roe@example.com');
+    expect(JSON.stringify(reply)).not.toContain('host-standing-secret');
+  });
+
   test('a value that is not an Error is described from its own data: no getter, toJSON or inspector runs', () => {
     const calls: string[] = [];
     const thrown = {
@@ -179,9 +211,11 @@ describe('never throws', () => {
     return { ids: createSequenceIds({ ids: [ID] }), clock: createFixedClock({ iso: NOW }), logger, observability, catalog, versions: { app: '4.2.0', jini: '0.7.2' }, entries, reports };
   };
   const boom = (): never => { throw new Error('port down'); };
+  let minted = 0;
+  const randomHex = ({ bytes }: { bytes: number }): string => (++minted).toString(16).padStart(bytes * 2, '0');
   const run = (overrides: Partial<ErrorReporterPorts>) => {
     const base = ports();
-    const described = createErrorReporter({ ...base, ...overrides }).describe({ error: new Error('x'), step: STEP, operation: OPERATION, tracker, scope: 'members', fallback }, { audience: 'signed-in' });
+    const described = createErrorReporter({ ...base, ...overrides }, { randomHex }).describe({ error: new Error('x'), step: STEP, operation: OPERATION, tracker, scope: 'members', fallback }, { audience: 'signed-in' });
     return { described, entries: base.entries, reports: base.reports };
   };
 
@@ -204,15 +238,27 @@ describe('never throws', () => {
     expect(entries.map(entry => entry.message)).toContain(`[incident] the tracker did not accept the report for error ${ID}`);
   });
 
-  test('a failing ID port answers with the stand-in ID in the words, the wire field and the record', () => {
+  test('a failing ID port puts one freshly minted ID in the words, the wire field and the record', () => {
     const { described, entries } = run({ ids: { newId: boom } });
-    expect(described.error, 'ID-port failure preserves fallback words and next action').toMatchObject({ message: `${fallback.message} ${fallback.action} (error ${UNAVAILABLE_ERROR_ID})`, requestId: UNAVAILABLE_ERROR_ID });
-    expect(entries[0]!.meta!.errorId).toBe(UNAVAILABLE_ERROR_ID);
+    const errorId = entries[0]!.meta!.errorId;
+    expect(errorId).toMatch(/^ERR-[0-9A-F]{4}(-[0-9A-F]{4}){3}$/);
+    expect(errorId).not.toBe(UNAVAILABLE_ERROR_ID);
+    expect(described.error, 'ID-port failure preserves fallback words and next action').toMatchObject({ message: `${fallback.message} ${fallback.action} (error ${String(errorId)})`, requestId: errorId });
   });
 
-  test('a failing ID port still records the failure but gives UI boundaries no reference', () => {
+  test('a failing ID port gives each failure its own reference', () => {
     const base = ports();
-    const reporter = createErrorReporter({ ...base, ids: { newId: boom } });
+    const reporter = createErrorReporter({ ...base, ids: { newId: boom } }, { randomHex });
+    const reference = () => tryRecordFailureReference({ error: new Error('x'), step: STEP, operation: OPERATION }, { reporter });
+    const first = reference();
+    const second = reference();
+    expect(second).not.toBe(first);
+    expect(base.entries.map(entry => entry.meta?.errorId)).toEqual([first, second]);
+  });
+
+  test.each([{ source: 'no', options: {} }, { source: 'a failing', options: { randomHex: boom } }])('with $source random source either, the record carries the stand-in ID and UI boundaries get no reference', ({ options }) => {
+    const base = ports();
+    const reporter = createErrorReporter({ ...base, ids: { newId: boom } }, options);
     expect(tryRecordFailureReference({ error: new Error('x'), step: STEP, operation: OPERATION }, { reporter })).toBeUndefined();
     expect(base.entries.map(entry => entry.meta?.errorId)).toEqual([UNAVAILABLE_ERROR_ID]);
   });

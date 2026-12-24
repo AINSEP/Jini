@@ -1,0 +1,241 @@
+/** @file The bounded queue between the app's work and the outside service. Recording a signal only
+ * adds to an array; sending happens later, one batch at a time, and no failure reaches the app. */
+import type {
+  AiExportFields, ExportedRecord, ExportedRecordBase, ObservabilityExportAttempt, ObservabilityExporter,
+  ObservabilityExporterFactory, ObservabilityExportSettings, ObservabilityExportStatus, ObservabilityProcessRole,
+} from '@jini-ai/core/contracts/observability-module';
+import { describeTelemetryFailure } from '../../delivery.js';
+import { maskRecordText } from './record-text.js';
+import { requireSafeTarget } from './target.js';
+
+const QUEUE_LIMIT = 1000;
+const BATCH_SIZE = 100;
+const SEND_AFTER_MS = 5000;
+const SEND_TIMEOUT_MS = 30_000;
+const CLOSE_TIMEOUT_MS = 2000;
+
+export interface ExportPipelineDependencies {
+  readonly exporter: ObservabilityExporterFactory;
+  readonly resolveCredential: (ref: string) => Promise<string | undefined>;
+  readonly appVersion: string | null;
+  readonly role: ObservabilityProcessRole | null;
+  readonly exactSecrets?: readonly string[] | undefined;
+}
+
+/** What the record builders need from the pipeline. */
+export interface ExportSink {
+  /** `undefined` while export is off, so that nothing is built. */
+  allowed(): AiExportFields | undefined;
+  base(at?: number): ExportedRecordBase;
+  offer(record: ExportedRecord | undefined, incident?: QueuedIncident, exactSecrets?: readonly string[]): void;
+}
+
+export interface ExportPipeline extends ExportSink {
+  /** Throws, and changes nothing, when the target or the factory refuses the settings. */
+  apply(settings: ObservabilityExportSettings): void;
+  status(): readonly ObservabilityExportStatus[];
+  /** Keeps why the start-up settings were refused until settings are accepted. */
+  refused(reason: string): void;
+  close(storeClosing?: Promise<void>): Promise<void>;
+}
+
+interface Active {
+  readonly exporter: ObservabilityExporter;
+  readonly host: string;
+  readonly kinds: ReadonlySet<ExportedRecord['kind']>;
+  readonly aiFields: AiExportFields;
+}
+
+interface QueuedIncident { readonly id: string; readonly synthetic: boolean }
+interface QueuedRecord { readonly record: ExportedRecord; readonly incident: QueuedIncident | undefined }
+
+interface State {
+  active: Active | undefined;
+  providerId: string | undefined;
+  queue: QueuedRecord[];
+  lastExport: ObservabilityExportAttempt | null;
+  dropped: number;
+  timer: ReturnType<typeof setTimeout> | undefined;
+  /** The batch now with the service, so that closing can wait for it and count it if it is lost. */
+  sending: { readonly done: Promise<void>; readonly outgoing: Outgoing } | undefined;
+  closing: boolean;
+  refusal: string | undefined;
+}
+
+interface Outgoing {
+  readonly records: readonly ExportedRecord[];
+  /** Set once it is in `dropped`: closing and the failed send can both find it lost. */
+  counted: boolean;
+}
+
+function countLost(state: State, outgoing: Outgoing): void {
+  if (!outgoing.counted) state.dropped += outgoing.records.length;
+  outgoing.counted = true;
+}
+
+function within(work: Promise<void>, ms: number, message = 'timed out'): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(Object.assign(new Error(message), { name: 'TimeoutError' })), ms);
+    timer.unref?.();
+    work.then(
+      () => { clearTimeout(timer); resolve(); },
+      (error: unknown) => { clearTimeout(timer); reject(error); },
+    );
+  });
+}
+
+/** Bounds the wait without abandoning the store's own cleanup when it eventually finishes. */
+export function waitForStoreClose(work: Promise<void>): Promise<void> {
+  return within(work, CLOSE_TIMEOUT_MS, 'The observability store did not finish closing in time.');
+}
+
+/** One batch. A batch the service does not take is dropped and counted, not tried again. A result
+ * that arrives after the settings changed says nothing about the new ones, so it sets no
+ * `lastExport`; its records are lost all the same. */
+async function sendBatch(
+  state: State, active: Active, outgoing: Outgoing, timeoutMs: number,
+): Promise<void> {
+  const attempt = { at: new Date().toISOString(), host: active.host };
+  try {
+    await within((async () => active.exporter.export(outgoing.records))(), timeoutMs);
+    if (state.active === active) state.lastExport = { outcome: 'ok', ...attempt };
+  } catch (error) {
+    countLost(state, outgoing);
+    if (state.active !== active) return;
+    state.lastExport = { outcome: 'failed', ...attempt, ...describeTelemetryFailure({ error }) };
+  }
+}
+
+async function sendNext(state: State, active: Active, timeoutMs: number): Promise<void> {
+  const outgoing = { records: state.queue.splice(0, BATCH_SIZE).map(entry => entry.record), counted: false };
+  const sending = { done: sendBatch(state, active, outgoing, timeoutMs), outgoing };
+  state.sending = sending;
+  await sending.done;
+  state.sending = undefined;
+}
+
+async function send(state: State): Promise<void> {
+  state.timer = undefined;
+  const { active } = state;
+  if (state.sending !== undefined || active === undefined || state.queue.length === 0) return;
+  await sendNext(state, active, SEND_TIMEOUT_MS);
+  schedule(state);
+}
+
+function schedule(state: State): void {
+  if (state.closing || state.sending !== undefined || state.queue.length === 0) return;
+  const full = state.queue.length >= BATCH_SIZE;
+  if (state.timer !== undefined && !full) return;
+  clearTimeout(state.timer);
+  state.timer = setTimeout(() => { void send(state); }, full ? 0 : SEND_AFTER_MS);
+  state.timer.unref?.();
+}
+
+/** A real report can replace its summary while the batch is still local. A summary without a
+ * replacement goes out on the normal schedule. The incident receipt stays inside this queue. */
+function reconcile(queue: QueuedRecord[], entry: QueuedRecord): boolean {
+  const incident = entry.incident;
+  if (incident === undefined) return false;
+  const index = queue.findIndex(queued => queued.incident?.id === incident.id
+    && (queued.incident.synthetic || incident.synthetic));
+  if (index === -1) return false;
+  if (!incident.synthetic) queue[index] = entry;
+  return true;
+}
+
+function offer(state: State, record: ExportedRecord | undefined, incident: QueuedIncident | undefined,
+  exactSecrets: readonly string[],
+): void {
+  if (record === undefined || !state.active?.kinds.has(record.kind)) return;
+  const entry = { record: maskRecordText(record, exactSecrets), incident };
+  if (reconcile(state.queue, entry)) return;
+  if (state.queue.length >= QUEUE_LIMIT) {
+    state.dropped += 1;
+    return;
+  }
+  state.queue.push(entry);
+  schedule(state);
+}
+
+function retire(active: Active | undefined): Promise<void> {
+  if (active === undefined) return Promise.resolve();
+  return within((async () => active.exporter.shutdown())(), CLOSE_TIMEOUT_MS).catch(() => {});
+}
+
+function activate(required: ExportPipelineDependencies, settings: ObservabilityExportSettings): Active | undefined {
+  if (!settings.enabled) return undefined;
+  const host = requireSafeTarget(settings.target);
+  const exporter = required.exporter({ target: settings.target, resolveCredential: required.resolveCredential });
+  const { model, toolNames, tokens } = settings.aiFields;
+  return { exporter, host, kinds: new Set(settings.kinds), aiFields: { model, toolNames, tokens } };
+}
+
+/** Queued records were allowed by the old settings, so a change drops them, and counts them. */
+function apply(required: ExportPipelineDependencies, state: State, settings: ObservabilityExportSettings): void {
+  const next = activate(required, settings);
+  state.refusal = undefined;
+  const previous = state.active;
+  state.active = next;
+  state.providerId = next?.exporter.providerId ?? state.providerId;
+  state.dropped += state.queue.length;
+  state.queue = [];
+  clearTimeout(state.timer);
+  state.timer = undefined;
+  void retire(previous);
+}
+
+/** Waits for the batch already sent, then sends the rest, all inside one time limit. What does not
+ * get there is counted as dropped. */
+async function flush(state: State, active: Active, deadline: number): Promise<void> {
+  const inFlight = state.sending;
+  if (inFlight !== undefined) {
+    await within(inFlight.done, Math.max(0, deadline - Date.now())).catch(() => { countLost(state, inFlight.outgoing); });
+  }
+  while (state.sending === undefined && state.queue.length > 0 && Date.now() < deadline) {
+    await sendNext(state, active, deadline - Date.now());
+  }
+  state.dropped += state.queue.length;
+}
+
+async function close(state: State, storeClosing: Promise<void> | undefined): Promise<void> {
+  const { active } = state;
+  state.closing = true;
+  clearTimeout(state.timer);
+  const deadline = Date.now() + CLOSE_TIMEOUT_MS;
+  try {
+    // Startup and the store's queued writes can still offer committed crash records.
+    if (storeClosing !== undefined) await waitForStoreClose(storeClosing);
+  } finally {
+    if (active !== undefined) await flush(state, active, deadline);
+    state.active = undefined;
+    state.queue = [];
+    await retire(active);
+  }
+}
+
+function statusOf({ providerId, active, lastExport, dropped, refusal }: State): readonly ObservabilityExportStatus[] {
+  // Refused settings made no exporter to name, and the status must still say what was wrong.
+  if (providerId === undefined && refusal === undefined) return [];
+  return [{
+    providerId: providerId ?? 'export', enabled: active !== undefined, lastExport, dropped,
+    ...(refusal === undefined ? {} : { refused: refusal }),
+  }];
+}
+
+/** Starts off. `apply` turns it on. */
+export function createExportPipeline(required: ExportPipelineDependencies): ExportPipeline {
+  const state: State = {
+    active: undefined, providerId: undefined, queue: [], lastExport: null, dropped: 0, timer: undefined, sending: undefined,
+    closing: false, refusal: undefined,
+  };
+  return {
+    allowed: () => state.active?.aiFields,
+    base: (at = Date.now()) => ({ at, appVersion: required.appVersion, role: required.role }),
+    offer: (record, incident, exactSecrets) => offer(state, record, incident,
+      exactSecrets === undefined ? required.exactSecrets ?? [] : [...(required.exactSecrets ?? []), ...exactSecrets]),
+    apply: settings => apply(required, state, settings),
+    status: () => statusOf(state),
+    refused: reason => { state.refusal = reason; },
+    close: storeClosing => close(state, storeClosing),
+  };
+}

@@ -3,20 +3,55 @@
  * The two backend-free sinks: `noop` (tracing off costs one no-op call per event) and
  * `recording` (in-memory; tests, local debugging, and the swap-proof reference).
  */
+import type { FailureRecord } from '../../failure-record.js';
+import { keepTextStart } from '../../redaction-cut.js';
+import { ERROR_TEXT_LIMIT } from './capture.js';
 import type { AiCapturedText, AiContentCapture, AiTraceEvent, AiTracePayloadSizes, AiTraceSink } from './types.js';
 
+/** One error message as a destination without full capture gets it. */
+function narrowText({ message, label, keep }: { message: string; label: string; keep: boolean }): string {
+  return keep ? keepTextStart({ text: message, max: ERROR_TEXT_LIMIT }) : label;
+}
+
+/** The failure's facts, with its message only where error text is kept and never its stderr. */
+function narrowFailure({ failure, keep }: { failure: FailureRecord; keep: boolean }): FailureRecord {
+  const { vendorMessage, stderrTail: _tail, ...facts } = failure;
+  return keep && vendorMessage !== undefined
+    ? { ...facts, vendorMessage: keepTextStart({ text: vendorMessage, max: ERROR_TEXT_LIMIT }) } : facts;
+}
+
+type RunError = NonNullable<Extract<AiTraceEvent, { kind: 'run_finished' }>['error']>;
+
+function narrowRunError({ error, keepsErrorText, content }: { error: RunError; keepsErrorText: boolean; content: AiCapturedText | null }): RunError {
+  const { message, messageIsOutput, failure, content: _full, ...rest } = error;
+  const keep = keepsErrorText && messageIsOutput !== true;
+  return { ...rest, message: narrowText({ message, label: 'run_error', keep }), content, ...(failure && { failure: narrowFailure({ failure, keep }) }) };
+}
+
+function narrowTurn({ event, keepsErrorText, text }: {
+  event: Extract<AiTraceEvent, { kind: 'model_turn' }>; keepsErrorText: boolean; text: (content: AiCapturedText | null | undefined) => AiCapturedText | null;
+}): AiTraceEvent {
+  const { errorIsOutput, ...turn } = event;
+  const keep = keepsErrorText && errorIsOutput !== true;
+  const error = turn.error === null ? null : narrowText({ message: turn.error, label: 'model_error', keep });
+  return { ...turn, input: text(event.input), output: text(event.output), reasoning: text(event.reasoning), errorContent: text(event.errorContent), error };
+}
+
 /** Preserve each destination's content policy when another sink opts into full capture.
- * No prompt, response, reasoning, tool text or error prose crosses a metadata-only boundary.
- * @complexity O(1); captured text is never copied. */
-function eventForCapture({ event, mode }: { event: AiTraceEvent; mode: AiContentCapture }): AiTraceEvent {
+ * No prompt, response, reasoning, tool text or error prose crosses a metadata-only boundary, except
+ * error text to a destination that keeps it. @complexity O(1); captured text is never copied. */
+function eventForCapture({ event, mode, keepsErrorText }: { event: AiTraceEvent; mode: AiContentCapture; keepsErrorText: boolean }): AiTraceEvent {
   if (mode === 'full') return event;
   const text = (value: AiCapturedText | null | undefined) => mode === 'off' || !value ? null
     : { chars: value.chars, ...(value.bytes === undefined ? {} : { bytes: value.bytes }) };
   switch (event.kind) {
     case 'run_started': return { ...event, input: text(event.input) };
-    case 'model_turn': return { ...event, input: text(event.input), output: text(event.output), reasoning: text(event.reasoning), errorContent: text(event.errorContent), error: event.error === null ? null : 'model_error' };
-    case 'tool_call': return { ...event, input: text(event.input), output: text(event.output) };
-    case 'run_finished': return { ...event, error: event.error === null ? null : { code: event.error.code, message: 'run_error', content: text(event.error.content) } };
+    case 'model_turn': return narrowTurn({ event, keepsErrorText, text });
+    case 'tool_call': {
+      const { errorText, ...call } = event;
+      return { ...call, input: text(event.input), output: text(event.output), ...(keepsErrorText && errorText !== undefined ? { errorText: keepTextStart({ text: errorText, max: ERROR_TEXT_LIMIT }) } : {}) };
+    }
+    case 'run_finished': return { ...event, error: event.error === null ? null : narrowRunError({ error: event.error, keepsErrorText, content: text(event.error.content) }) };
     default: {
       // Unreachable: every AiTraceEvent kind has a case above, and a new kind fails typecheck here.
       const unhandled: never = event;
@@ -56,9 +91,10 @@ export function createRecordingAiTraceSink(_required: Record<string, never> = {}
 export function createFanOutAiTraceSink({ sinks }: { sinks: readonly AiTraceSink[] }, { onSinkError }: { onSinkError?: (error: unknown) => void } = {}): AiTraceSink {
   return {
     capture: sinks.some((sink) => sink.capture === 'full') ? 'full' : 'metadata',
+    get keepsErrorText() { return sinks.some(sink => sink.keepsErrorText === true); },
     record: (event) => {
       for (const sink of sinks) {
-        try { sink.record(eventForCapture({ event, mode: sink.capture ?? 'metadata' })); } catch (error) { reportError({ error, onError: onSinkError }); }
+        try { sink.record(eventForCapture({ event, mode: sink.capture ?? 'metadata', keepsErrorText: sink.keepsErrorText === true })); } catch (error) { reportError({ error, onError: onSinkError }); }
       }
     },
     turnStarted: (input) => {
@@ -121,11 +157,12 @@ export function reportError({ error, onError }: { error: unknown; onError: ((err
  * bounded so a backend that never loads cannot grow memory; overflow drops the oldest event and
  * is counted in `dropped`. A rejected load degrades to noop and is reported once.
  * @param required - Backend factory; synchronous throws and rejected initialization are contained.
- * @param options - Queue bound, load-error reporter, and delivery/cleanup error reporter.
+ * @param options - Queue bound, load-error reporter, delivery/cleanup error reporter, and
+ * `keepsErrorText`, which the host states here because the recorder asks before the backend loads.
  * @returns A guarded sink whose `ready` fulfills after initialization and isolated queued replay.
  * @complexity O(q) replay and overflow eviction for a queue bounded to q events; O(1) live delivery.
  */
-export function createLazyAiTraceSink({ load }: { load: () => Promise<AiTraceSink> }, { maxQueued = DEFAULT_LAZY_SINK_QUEUE, onLoadError, onSinkError }: { maxQueued?: number; onLoadError?: (error: unknown) => void; onSinkError?: (error: unknown) => void } = {}): AiTraceSink & { readonly ready: Promise<void>; readonly dropped: () => number } {
+export function createLazyAiTraceSink({ load }: { load: () => Promise<AiTraceSink> }, { maxQueued = DEFAULT_LAZY_SINK_QUEUE, keepsErrorText, onLoadError, onSinkError }: { maxQueued?: number; keepsErrorText?: boolean; onLoadError?: (error: unknown) => void; onSinkError?: (error: unknown) => void } = {}): AiTraceSink & { readonly ready: Promise<void>; readonly dropped: () => number } {
   // Invalid limits could leave the queue unbounded while the backend initializes.
   if (!Number.isSafeInteger(maxQueued) || maxQueued < 0) {
     throw new InvalidAiTraceQueueLimit('maxQueued must be a non-negative safe integer');
@@ -168,6 +205,7 @@ export function createLazyAiTraceSink({ load }: { load: () => Promise<AiTraceSin
   });
   return {
     ready,
+    ...(keepsErrorText === true ? { keepsErrorText } : {}),
     dropped: () => dropped,
     record: value => deliver({ type: 'event', value }),
     turnStarted: value => deliver({ type: 'turn', value }),

@@ -3,7 +3,7 @@ import type { AdminRequestFn } from "../../../contracts/admin-request.js";
 import { querySuffix } from "@jini-ai/core/admin-runtime";
 import type { ToolGapEntry } from "@jini-ai/core/contracts/site/daemon-tool-audit";
 import type { ServerLogFilters, ServerLogsResult } from "@jini-ai/core/contracts/site/platform-server-logs";
-import type { AdminObservabilityStatus, AdminTelemetryTestResult, AdminTimingExamples, AdminTimings } from "./observability-api.types.js";
+import type { AdminObservabilitySelfTestResult, AdminObservabilityStatus, AdminTimingExamples, AdminTimings } from "./observability-api.types.js";
 
 interface ObservabilityApiDependencies {
   /** The host's authenticated admin request. */
@@ -28,7 +28,7 @@ export function createObservabilityApi({ request, workspaceId }: ObservabilityAp
      */
     getObservabilityStatus: () =>
       request<AdminObservabilityStatus>({ path: `/workspaces/${workspaceId}/system/observability-status` }),
-    sendObservabilityTestError: () => request<AdminTelemetryTestResult>({ path: `/workspaces/${workspaceId}/system/observability/test-error` }, { init: { method: "POST" } }),
+    runObservabilitySelfTest: () => request<AdminObservabilitySelfTestResult>({ path: `/workspaces/${workspaceId}/system/observability/self-test` }, { init: { method: "POST" } }),
     /** Owner-only filter over native CLI fallback entries in the existing audit store. */
     getToolGaps: () => request<{ entries: ToolGapEntry[] }>({ path: `/workspaces/${workspaceId}/system/tool-gaps` }),
     /** With the four calls below, the timing tabs' `TracePort` (`system.read`-gated; clearing needs

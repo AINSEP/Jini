@@ -1,4 +1,6 @@
+import { orFallback } from '@jini-ai/core/errors/idioms';
 import type { SqliteTraceDatabase } from './contract.js';
+import { ensureWithheldIndexes, ensureWithheldSchema } from './withheld-schema.js';
 
 const SCHEMA_VERSION = 5;
 const TABLES = ['runs', 'turns', 'tool_calls', 'spans', 'errors', 'resource_samples'] as const;
@@ -6,6 +8,33 @@ const TABLES = ['runs', 'turns', 'tool_calls', 'spans', 'errors', 'resource_samp
 class UnsupportedTraceSchemaError extends RangeError {
   readonly code = 'sqlite_trace_unsupported_schema' as const;
 }
+class NotATraceFileError extends Error {
+  readonly code = 'sqlite_trace_not_a_trace_file' as const;
+}
+
+/** One row: how many tables the file holds, and how many of them are the trace store's own. Each of
+ * its tables, in every version, has a `scenario` column, which tells them from an application's
+ * `errors` or `tool_calls`. */
+export const TRACE_FILE_SQL = `SELECT count(*) AS tables,
+  sum(name IN (${TABLES.map(table => `'${table}'`).join(', ')})
+    AND EXISTS (SELECT 1 FROM pragma_table_info(held.name) WHERE name = 'scenario')) AS own
+  FROM sqlite_schema AS held WHERE type = 'table' AND name NOT LIKE 'sqlite~_%' ESCAPE '~'`;
+
+/** Refuse some other program's database before anything is written to it. An empty file passes. */
+export function validateTraceFile(row: unknown): void {
+  const { tables, own } = (row ?? {}) as { tables?: unknown; own?: unknown };
+  if (Number(tables ?? 0) > 0 && Number(own ?? 0) === 0) {
+    throw new NotATraceFileError('The file holds tables and none of them is a trace table.');
+  }
+}
+
+/** The same refusal through the store's driver. A host's own opener reaches only this one. */
+export async function assertTraceFile({ db }: { db: SqliteTraceDatabase }): Promise<void> {
+  // Set first: another connection may hold the lock while this one reads the table list.
+  await db.exec({ sql: 'PRAGMA busy_timeout = 5000' });
+  validateTraceFile((await db.query({ sql: TRACE_FILE_SQL }))[0]);
+}
+
 /** Five tables, one per trace concept; every one carries the tag columns. */
 const SCHEMA_V1: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS runs (app TEXT NOT NULL, scenario TEXT NOT NULL, "commit" TEXT NOT NULL, trace_id TEXT NOT NULL,
@@ -147,22 +176,92 @@ const RETENTION_INDEXES = [
   // Timing reports read one time window, across every tag tuple. Not partial: the column is never
   // null, and SQLite would not use a partial index for a range on it.
   'CREATE INDEX IF NOT EXISTS spans_by_started ON spans (started_at)',
+  'CREATE INDEX IF NOT EXISTS runs_by_started ON runs (started_at)',
 ];
 
-async function ensureSpanTraceIndex(db: SqliteTraceDatabase): Promise<void> {
-  // A drill-down has a trace id and no tags, which spans_by_trace cannot search.
-  const sql = 'CREATE INDEX IF NOT EXISTS spans_by_trace_id ON spans (trace_id)';
-  const existing = await db.query({ sql: "SELECT 1 FROM sqlite_schema WHERE type = 'index' AND name = 'spans_by_trace_id'" });
+async function ensureActiveIndexes(db: SqliteTraceDatabase): Promise<void> {
+  const trace = 'app, scenario, "commit", trace_id';
+  const active = 'ended_at IS NULL';
+  const tools = active + ' AND abandoned = 0';
+  for (const [name, table, columns, where] of [
+    ['spans_active_trace', 'spans', trace, active],
+    ['turns_active_trace', 'turns', trace, active],
+    ['tool_calls_active_started', 'tool_calls', trace + ', started_at', tools],
+    ['tool_calls_active_results', 'tool_calls', trace, tools + ' AND (is_error <> 0 OR output_chars IS NOT NULL)'],
+  ] as const) {
+    await orFallback({
+      work: () => ensureLookupIndex(db, name, table, columns, where), fallback: undefined, step: 'sqlite-trace.active-index',
+    });
+  }
+}
+
+export async function ensureLookupIndex(db: SqliteTraceDatabase, name: string, table: string, columns: string, where?: string): Promise<void> {
+  const sql = `CREATE INDEX IF NOT EXISTS ${name} ON ${table} (${columns})${where === undefined ? '' : ' WHERE ' + where}`;
+  const existing = await db.query({ sql: "SELECT 1 FROM sqlite_schema WHERE type = 'index' AND name = ?", params: [name] });
   if (existing.length > 0) return;
-  if (db.buildIndex !== undefined && (await db.query({ sql: 'SELECT 1 FROM spans LIMIT 1' })).length > 0) {
+  if (db.buildIndex !== undefined && (await db.query({ sql: `SELECT 1 FROM ${table} LIMIT 1` })).length > 0) {
     await db.buildIndex({ sql });
   } else {
     await db.exec({ sql });
   }
 }
 
+async function lacksFirstEvent(db: SqliteTraceDatabase): Promise<boolean> {
+  const columns = await db.query({ sql: 'PRAGMA table_info(turns)' });
+  return !columns.some(column => column.name === 'first_event_ms');
+}
+
+// Additive and nullable, so it needs no schema version bump: older installed versions name the columns
+// they write and can still open the file.
+async function ensureTurnColumns(db: SqliteTraceDatabase): Promise<void> {
+  if (!(await lacksFirstEvent(db))) return;
+  await db.transaction({ work: async () => {
+    // Another process may have added it while this one waited for the write lock.
+    if (await lacksFirstEvent(db)) await db.exec({ sql: 'ALTER TABLE turns ADD COLUMN first_event_ms INTEGER' });
+  } });
+}
+
+// Additive, so they need no schema version bump either: older installed versions name the columns
+// they write. Each mark is separate from `synthetic`, which marks a placeholder a real cause replaces.
+// `provisional` marks a row saved under an ID someone outside supplied: a later report replaces it.
+const ERROR_COLUMNS: Readonly<Record<string, string>> = {
+  self_test: 'INTEGER NOT NULL DEFAULT 0 CHECK (self_test IN (0, 1))',
+  provisional: 'INTEGER CHECK (provisional IN (0, 1))',
+};
+
+async function missingErrorColumns(db: SqliteTraceDatabase): Promise<readonly string[]> {
+  const columns = await db.query({ sql: 'PRAGMA table_info(errors)' });
+  return Object.keys(ERROR_COLUMNS).filter(name => !columns.some(column => column.name === name));
+}
+
+async function ensureErrorColumns(db: SqliteTraceDatabase): Promise<void> {
+  if ((await missingErrorColumns(db)).length === 0) return;
+  await db.transaction({ work: async () => {
+    // Another process may have added them while this one waited for the write lock.
+    for (const name of await missingErrorColumns(db)) await db.exec({ sql: `ALTER TABLE errors ADD COLUMN ${name} ${ERROR_COLUMNS[name]}` });
+  } });
+}
+
+// Diagnostic messages are separate from optional full capture. Older rows have no marker proving
+// whether a message was originally captured as content, so readers use their safe labels.
+const DIAGNOSTIC_TABLES = ['runs', 'turns', 'tool_calls', 'errors'] as const;
+
+async function missingDiagnostics(db: SqliteTraceDatabase) {
+  const tables = await db.query({ sql: `SELECT source.value AS name FROM json_each(?) source
+    WHERE NOT EXISTS (SELECT 1 FROM pragma_table_info(source.value) WHERE name = 'diagnostic_message')`,
+    params: [JSON.stringify(DIAGNOSTIC_TABLES)] });
+  return DIAGNOSTIC_TABLES.filter(table => tables.some(row => row.name === table));
+}
+
+async function ensureDiagnosticColumns(db: SqliteTraceDatabase): Promise<void> {
+  if ((await missingDiagnostics(db)).length === 0) return;
+  await db.transaction({ work: async () => {
+    for (const table of await missingDiagnostics(db)) await db.exec({ sql: `ALTER TABLE ${table} ADD COLUMN diagnostic_message TEXT` });
+  } });
+}
+
 /** Runs the versioned migrations once per file, inside one transaction. */
-export async function migrate({ db }: { db: SqliteTraceDatabase }): Promise<void> {
+export async function migrate({ db, retentionAge }: { db: SqliteTraceDatabase; retentionAge?: number | undefined }): Promise<void> {
   // Per-connection, not stored: two provider instances may open the same file.
   await db.exec({ sql: 'PRAGMA busy_timeout = 5000' });
   if ((await storedVersion({ db })) < SCHEMA_VERSION) await db.transaction({ work: async () => {
@@ -173,10 +272,19 @@ export async function migrate({ db }: { db: SqliteTraceDatabase }): Promise<void
     // A PRAGMA takes no parameters; the value is this module's own integer constant.
     await db.exec({ sql: `PRAGMA user_version = ${SCHEMA_VERSION}` });
   } });
+  await ensureTurnColumns(db);
+  await ensureErrorColumns(db);
+  await ensureDiagnosticColumns(db);
   // Additive and idempotent for files already on v1 as well as fresh installs.
   // Also repairs the index on a v2 file created before the session lookup was added.
   await db.exec({ sql: `CREATE INDEX IF NOT EXISTS runs_by_session
     ON runs (app, scenario, "commit", session_id, started_at DESC, trace_id)` });
   for (const sql of RETENTION_INDEXES) await db.exec({ sql });
-  await ensureSpanTraceIndex(db);
+  // A drill-down has a trace id and no tags, which spans_by_trace cannot search.
+  await ensureLookupIndex(db, 'spans_by_trace_id', 'spans', 'trace_id');
+  // Evidence picks at most one error within the owner's time range, directly from the index.
+  await ensureLookupIndex(db, 'errors_by_owned_trace', 'errors', 'app, scenario, "commit", trace_id, occurred_at');
+  await ensureWithheldSchema(db, retentionAge);
+  await ensureWithheldIndexes(db, ensureLookupIndex);
+  await ensureActiveIndexes(db);
 }

@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-base";
-import { createAsyncLocalSpanScope } from "@jini-ai/diagnostics/observability/node";
-import { observabilityProviderContract } from "@jini-ai/diagnostics/observability";
+import { createAsyncLocalSpanScope } from "@jini-ai/observability/node";
+import { observabilityProviderContract } from "@jini-ai/observability";
 import { createProviderTelemetryReporter } from "../telemetry-reporter.js";
 import { readOpenTelemetryHost, OpenTelemetryProviderConfigError } from "../observability-opentelemetry/configuration.js";
 import { readSentryContext, SentryProviderConfigError } from "../observability-sentry/configuration.js";
@@ -65,13 +65,13 @@ test("OpenTelemetry span and metric attributes all pass through the host's redac
   const { port, dispose } = createOtelObservabilityAdapter({ config: CONFIG, context: taggingContext(seen), scope: createAsyncLocalSpanScope({}) },
     { exportEnabled: true, spanProcessors: [new SimpleSpanProcessor(exporter)], metricReaders: [] });
   try {
-    port.trackOperation({ name: "op", attributes: { a: "1" } }).end({ outcome: "ok", failed: false });
-    port.reportError({ error: new Error("x"), context: { operation: "op", attributes: { b: "2" } } });
-    await port.metric({ name: "m", value: 1 }, { attributes: { c: "3" } });
+    port.trackOperation({ name: "op", attributes: { a: "1", jobName: "nightly" } }).end({ outcome: "ok", failed: false });
+    port.reportError({ error: new Error("x"), context: { operation: "op", attributes: { b: "2", surface: "admin" } } });
+    await port.metric({ name: "m", value: 1 }, { attributes: { c: "3", kind: "sync" } });
     metricAttributes.push(...seen.map(entry => Object.keys(entry)));
     const spans = exporter.getFinishedSpans();
     assert.ok(spans.length >= 1);
     for (const span of spans) assert.equal(span.attributes.redacted_by, "fake", `span ${span.name} bypassed redaction`);
-    assert.deepEqual(metricAttributes.flat().filter(name => ["a", "b", "c"].includes(name as string)).sort(), ["a", "b", "c"]);
+    assert.deepEqual(metricAttributes.flat().filter(name => ["a", "b", "c", "jobName", "surface", "kind"].includes(name as string)).sort(), ["jobName", "kind", "surface"]);
   } finally { await dispose(); }
 });

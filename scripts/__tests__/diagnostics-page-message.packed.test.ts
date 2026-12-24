@@ -6,15 +6,15 @@ import { join } from 'node:path';
 import { buildSync } from 'esbuild';
 import ts from 'typescript';
 import { expect, test, vi } from 'vitest';
-import { pageCases, sensitiveCases } from '../../packages/diagnostics/src/__tests__/page-message.fixtures.js';
-import { redactPageMessage } from '../../packages/diagnostics/src/redaction/page-message.js';
+import { pageCases, sensitiveCases } from '../../packages/observability/src/__tests__/page-message.fixtures.js';
+import { redactPageMessage } from '../../packages/observability/src/redaction/page-message.js';
 import { launchChromium } from '../browser-tests/canvas-runtime.mjs';
 import { copyRuntimeTree, fixture, pack, packages, run } from '../testing/packed-fixture.js';
 
 async function packedSource(dir: string): Promise<string> {
-  copyRuntimeTree(dir, 'js-tokens', join(packages, 'diagnostics/node_modules/js-tokens'));
-  await Promise.all([pack(dir, 'core'), pack(dir, 'diagnostics')]);
-  const entry = "export { redactPageMessage, pageMessageRedactorSource } from '@jini-ai/diagnostics/redaction/secrets-only';";
+  copyRuntimeTree(dir, 'js-tokens', join(packages, 'observability/node_modules/js-tokens'));
+  await Promise.all([pack(dir, 'core'), pack(dir, 'observability')]);
+  const entry = "export { redactPageMessage, pageMessageRedactorSource } from '@jini-ai/observability/redaction/secrets-only';";
   buildSync({
     stdin: { contents: entry, resolveDir: dir },
     platform: 'browser', format: 'esm', target: 'es2022', bundle: true, minify: true,

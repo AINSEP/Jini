@@ -1,5 +1,7 @@
+import { protectEvidenceReader } from './withheld-evidence-reads.js';
 import { serializeTraceAccess } from './contract.js';
 import type { SqliteTraceRow, SqliteTraceTags, SqlValue } from './contract.js';
+import { sessionLookupIds } from './identifiers.js';
 import { requiredText, SAME_TAGS, scopeValues, type TraceScope } from './scope.js';
 import { mergePages, queryPage, timeKeys, TracePage } from './reader-page.js';
 import type { TraceContinuation, TracePageOptions, TraceQuery, TraceScopeQuery } from './reader-page.js';
@@ -142,7 +144,7 @@ function traceChain(traceId: string, tags: readonly SqlValue[]): TraceScopeQuery
 const LINKED = `r.trace_id IN (SELECT trace_id FROM linked)
   AND (r.app, r.scenario, r."commit") IN (SELECT * FROM partition)`;
 
-function asEvent(row: SqliteTraceRow, kind: EventKind): TraceTimelineEvent {
+function asEvent({ diagnostic_message: _diagnostic, run_failure: _runLink, ...row }: SqliteTraceRow, kind: EventKind): TraceTimelineEvent {
   return kind === 'span' ? { ...row, span_kind: row.kind, kind } : { ...row, kind };
 }
 
@@ -198,7 +200,7 @@ const RUN_EVIDENCE = `
   EXISTS (SELECT 1 FROM tool_calls e WHERE ${FROM_SAME_TRACE} AND e.is_error = 1) AS _evidence_tool_error`;
 
 /** Also covers older trace files and in-progress runs with no terminal totals yet. */
-function projectRun({ _evidence_model, _evidence_tool_error, ...row }: SqliteTraceRow): SqliteTraceRow {
+function projectRun({ _evidence_model, _evidence_tool_error, diagnostic_message: _diagnostic, ...row }: SqliteTraceRow): SqliteTraceRow {
   return summarizeRun(row, { model: _evidence_model as string, toolError: _evidence_tool_error === 1 });
 }
 
@@ -244,11 +246,11 @@ function memorySources(hasSamples: boolean, errorColumns: string) {
 export async function readTraceMemory(
   input: ReaderInput, filter: TagFilter = {}, options: TracePageOptions<MemorySection> = {},
 ): Promise<TraceMemoryView> {
-  const { db } = input;
-  return serializeTraceAccess(db, async () => {
+  return serializeTraceAccess(input.db, async () => {
+    const db = await protectEvidenceReader(input.db);
     const hasSamples = await hasResourceSamples(db);
     const errorColumns = `${SCOPE_COLUMNS}, error_id, operation, occurred_at, message${hasSamples ? ', code, details' : ''}`;
-    const scope = await resolveScope(input, filter, errorColumns);
+    const scope = await resolveScope({ ...input, db }, filter, errorColumns);
     // Untraced incidents still have one diagnostic row even though there is no chain to page.
     if ('notice' in scope) return emptyMemory(scope);
     return readMemoryPage({ db, scope, hasSamples, errorColumns, page: new TracePage(options) });
@@ -318,11 +320,12 @@ async function timelineEvents(db: TraceQuery, scope: TraceScopeQuery, after?: re
 export async function readTraceTimeline(
   input: ReaderInput, filter: TagFilter = {}, options: TracePageOptions<TimelineSection> = {},
 ): Promise<TraceTimeline> {
-  const { db, by } = input;
-  return serializeTraceAccess(db, async () => {
+  const { by } = input;
+  return serializeTraceAccess(input.db, async () => {
+    const db = await protectEvidenceReader(input.db);
     const archived = await archivedIncident(db, by, filter);
     if (archived) return archived;
-    const scope = await resolveScope(input, filter);
+    const scope = await resolveScope({ ...input, db }, filter);
     // Untraced incidents still have one diagnostic row even though there is no chain to page.
     if ('notice' in scope) {
       return { traces: [], run: [], events: scope.incident ? [asEvent(scope.incident, 'error')] : [], notice: scope.notice };
@@ -339,15 +342,17 @@ export type TraceSessionRow = {
 };
 
 /** Read only session metadata in the authorized partition. No traversal of trace links. */
+/** Supply the original `exactSecrets` to
+ * include rows written under the former configuration-scoped alias. */
 export async function listSessionTraces(
   { db, tags, sessionId }: TraceScope & { sessionId: string },
-  { limit = 50 }: { limit?: number } = {},
+  { limit = 50, exactSecrets }: { limit?: number; exactSecrets?: readonly string[] } = {},
 ): Promise<TraceSessionRow[]> {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) throw new RangeError('Invalid trace limit');
-  const params = [...scopeValues(tags), requiredText(sessionId), limit];
+  const params = [...scopeValues(tags), ...sessionLookupIds(tags, requiredText(sessionId), exactSecrets), limit];
   const rows = await serializeTraceAccess(db, () => db.query({
     sql: `SELECT trace_id, run_id, started_at, ended_at FROM runs
-      WHERE ${SAME_TAGS} AND session_id = ? ORDER BY started_at DESC, trace_id LIMIT ?`,
+      WHERE ${SAME_TAGS} AND session_id IN (?, ?, ?) ORDER BY started_at DESC, trace_id LIMIT ?`,
     params,
   }));
   return rows.map(row => ({
@@ -357,6 +362,7 @@ export async function listSessionTraces(
 }
 
 export { pruneCompletedTraces } from './retention-pruning.js';
+export { createTraceObservabilityReader, type TraceObservabilitySource } from './observability-reader.js';
 export {
   createTraceTimingsReader, readSlowestTraces, readTraceLaunches, readTraceSpans, readTraceTimingExamples,
   readTraceTimings, TraceTimingError,

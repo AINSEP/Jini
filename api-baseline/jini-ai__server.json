@@ -5,19 +5,19 @@
    "ActivationReason": "type:a966e698bb",
    "ActiveFeatureRecord": "interface:ea0210fe54",
    "AnyPack": "type:6d1c29b2d4",
-   "BuiltInFeatureOptions": "interface:1b27980b86",
+   "BuiltInFeatureOptions": "interface:c158c1d8c6",
    "CAPABILITY_IDS": "variable:277dfa55ab",
    "CORE_CAPABILITIES": "variable:5336f9eda0",
-   "CapabilityId": "type:f1b052ac43",
+   "CapabilityId": "type:13be3994b4",
    "CloseHttpServerOptions": "interface:09ef52feb9",
-   "ComposeJiniKernelConfig": "interface:afd888ed4f",
-   "CreateJiniKernelBaseOptions": "interface:674804c51a",
+   "ComposeJiniKernelConfig": "interface:ef3774a9d1",
+   "CreateJiniKernelBaseOptions": "interface:597e306284",
    "CreateLocalNodeDaemonConfig": "interface:4d63bc575c",
    "DEFAULT_DAEMON_BIND_HOST": "variable:b7f875e50c",
    "DeactivationReason": "type:310feaeb2c",
    "FeatureActivationInput": "interface:85e4a27163",
    "FeatureActivationPlan": "interface:1ddce33c8b",
-   "FeatureBuildContext": "interface:07e36d7a7f",
+   "FeatureBuildContext": "interface:e62972fc86",
    "FeatureComposition": "interface:450061db57",
    "FeaturePhase": "type:4ee46d046b",
    "GracefulShutdownHandle": "interface:67afe986a7",
@@ -26,8 +26,8 @@
    "JINI_PROFILES": "variable:06f150c8ef",
    "JiniFeature": "interface:ebd1e6f2f1",
    "JiniKernel": "interface:5194c85142",
-   "JiniKernelBase": "interface:5998a1ddee",
-   "JiniKernelSecurity": "type:738e4e05e6",
+   "JiniKernelBase": "interface:e57e39938d",
+   "JiniKernelSecurity": "type:0b2dda8f0c",
    "JiniKernelStorage": "type:ec8fbd8ab9",
    "JiniProfile": "interface:a0d2c5678f",
    "JiniProfileId": "type:0117779d77",
@@ -45,7 +45,8 @@
    "composeJiniKernel": "function:12ce059da6",
    "createBuiltInFeatures": "function:73e46171e3",
    "createJiniKernelBase": "function:843e65b368",
-   "createLocalNodeDaemon": "function:5cb259aaad",
+   "createLocalNodeDaemon": "function:b90cdc11d1",
+   "defaultServerMessages": "variable:3bd40a658e",
    "defineJiniFeature": "function:ba198541c8",
    "installGracefulShutdown": "function:8d2865853c",
    "isCapabilityId": "function:50ce5c97a1",
@@ -62,6 +63,15 @@
   "types": "./dist/adapters/node-pty.d.ts",
   "symbols": {
    "loadRealSpawnPty": "function:2858d082dc"
+  }
+ },
+ "./observability": {
+  "types": "./dist/observability/index.d.ts",
+  "symbols": {
+   "DefaultLocalObservabilityOptions": "interface:8c2f406378",
+   "bindDefaultObservabilityProviders": "function:515b3216a5",
+   "createDefaultLocalObservability": "function:29d1d573ae",
+   "defaultObservabilityProviderContracts": "variable:a7af5bf077"
   }
  },
  "./owner-store": {
@@ -105,6 +115,15 @@
    "SqliteBackendConfigError": "class:06d0b38a69",
    "SqliteBackendKind": "type:ba7ca41896",
    "resolveSqliteBackendConfig": "function:6eb36b749b"
+  }
+ },
+ "./storage/legacy/sqlite": {
+  "types": "./dist/storage/legacy/sqlite.d.ts",
+  "symbols": {
+   "closeDatabase": "variable:e216cdabf0",
+   "createLegacySqliteStorage": "function:ec5a16f11f",
+   "migrate": "function:cc9a337798",
+   "openDatabase": "variable:c7a181d28e"
   }
  },
  "./store/projects/sqlite": {

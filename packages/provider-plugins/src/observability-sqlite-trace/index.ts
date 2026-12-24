@@ -2,13 +2,16 @@
  * @file The provider factories: one AI trace sink, one observability port, both over the
  * plugin's own SQLite file, plus the plugin definition registering both contracts.
  */
+import type { ErrorOrigin, FatalCrashReporter, ObservabilitySignalSink } from '@jini-ai/core/contracts/observability-module';
 import type { PluginSdk } from '@jini-ai/core/contracts/plugin-sdk';
 import { readSqliteTraceConfiguration, SqliteTraceProviderConfigError } from './configuration.js';
-import { createSqliteTraceStore, type SqliteTraceStore } from './store.js';
+import { createSqliteTraceStore } from './store.js';
+import type { CrashImported } from './crash-import.js';
 import { createSqliteAiTraceSink } from './ai-trace-sink.js';
 import { createSqliteTraceObservabilityPort } from './observability-port.js';
 import { InvalidResourceSampling, type ResourceSamplerOptions } from './resource-sampler.js';
 import type { OpenSqliteTraceDatabase } from './contract.js';
+import { fatalOf } from './fatal.js';
 
 import type { SqliteTraceDiagnostic, SqliteTraceFailureObservability } from './failures.js';
 
@@ -36,6 +39,13 @@ function optionalStringList({ bag, name }: { readonly bag: Readonly<Record<strin
   return value;
 }
 
+function optionalString({ bag, name }: { readonly bag: Readonly<Record<string, unknown>>; readonly name: string }): string | undefined {
+  const value = bag[name];
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string') throw new InvalidTraceProviderOption(`${name} must be a string`);
+  return value;
+}
+
 function optionalObject<T extends object>({ bag, name }: { readonly bag: Readonly<Record<string, unknown>>; readonly name: string }): T | undefined {
   const value = bag[name];
   if (value === undefined) return undefined;
@@ -49,14 +59,22 @@ function optionalLaunch(optional: Readonly<Record<string, unknown>>) {
   if (launch === null || typeof launch !== 'object' || Array.isArray(launch)) {
     throw new InvalidTraceProviderOption('launch must be an object');
   }
-  const { appVersion, windowsRoot } = launch as Record<string, unknown>;
+  const { appVersion, windowsRoot, role } = launch as Record<string, unknown>;
   if (appVersion !== undefined && !validAppVersion(appVersion)) {
     throw new InvalidTraceProviderOption('launch.appVersion must be a non-empty version string');
   }
   if (windowsRoot !== undefined && !validWindowsRoot(windowsRoot)) {
     throw new InvalidTraceProviderOption('launch.windowsRoot must be an absolute Windows system directory');
   }
-  return { launch: { appVersion, windowsRoot } };
+  return { launch: { appVersion, windowsRoot, ...launchRole(role) } };
+}
+
+function launchRole(role: unknown): { role?: string } {
+  if (role === undefined) return {};
+  if (typeof role !== 'string' || !role.trim()) {
+    throw new InvalidTraceProviderOption('launch.role must be a non-empty string');
+  }
+  return { role };
 }
 
 function validAppVersion(value: unknown): value is string {
@@ -74,28 +92,43 @@ function failureObservabilityOptions(optional: Readonly<Record<string, unknown>>
   return port === undefined ? {} : { failureObservability: port };
 }
 
+function crashImportOptions(optional: Readonly<Record<string, unknown>>) {
+  const onCrashImported = optionalFunction<CrashImported>({ bag: optional, name: 'onCrashImported' });
+  return onCrashImported === undefined ? {} : { onCrashImported };
+}
+
 /** Opens the plugin's own file and returns the one store both ports write through. */
-function createTraceStore(required: Readonly<Record<string, unknown>>, optional: Readonly<Record<string, unknown>> = {}): SqliteTraceStore {
+function createTraceStore(required: Readonly<Record<string, unknown>>, optional: Readonly<Record<string, unknown>> = {}) {
   const { path, app, scenario, commit, capture, errorText, retention } = readSqliteTraceConfiguration({ settings: required });
   const open = optionalFunction<OpenSqliteTraceDatabase>({ bag: optional, name: 'open' });
   if (open === undefined) {
     throw new SqliteTraceProviderConfigError({ details: 'optional.open is missing: pass open(path) from the host driver (see README).' });
   }
   const exactSecrets = optionalStringList({ bag: optional, name: 'exactSecrets' });
+  const homeDir = optionalString({ bag: optional, name: 'homeDir' });
   const onFailure = optionalFunction<(event: SqliteTraceDiagnostic) => void>({ bag: optional, name: 'onFailure' });
+  const appRoot = optionalString({ bag: optional, name: 'appRoot' });
+  // A loader that hands back only ports cannot carry `fatal` on the factory's result.
+  const onFatalReporter = optionalFunction<(fatal: FatalCrashReporter) => void>({ bag: optional, name: 'onFatalReporter' });
+  const onSignalSink = optionalFunction<(signals: ObservabilitySignalSink) => void>({ bag: optional, name: 'onSignalSink' });
+  const minifiedOrigins = optionalStringList({ bag: optional, name: 'minifiedOrigins' }) as readonly ErrorOrigin[] | undefined;
   const resourceSampling = optionalObject<ResourceSamplerOptions>({ bag: optional, name: 'resourceSampling' });
-  return createSqliteTraceStore({ open, path, tags: { app, scenario, commit }, capture, errorText, ...(retention === undefined ? {} : { retention }), ...(exactSecrets === undefined ? {} : { exactSecrets }) }, {
+  const store = createSqliteTraceStore({ open, path, tags: { app, scenario, commit }, capture, errorText, homeDir, appRoot, minifiedOrigins, ...(retention === undefined ? {} : { retention }), ...(exactSecrets === undefined ? {} : { exactSecrets }) }, {
     ...failureObservabilityOptions(optional),
     ...optionalLaunch(optional),
     ...(onFailure === undefined ? {} : { onFailure }),
     ...(resourceSampling === undefined ? {} : { resourceSampling }),
+    ...crashImportOptions(optional),
   });
+  if (store.fatal !== undefined) onFatalReporter?.(store.fatal);
+  onSignalSink?.(store.signals);
+  return store;
 }
 
 /** `ai_trace/sqlite_trace`: every AI run, turn and tool call, as rows. */
 export function createSqliteTraceProvider(required: Readonly<Record<string, unknown>>, optional: Readonly<Record<string, unknown>> = {}) {
   const store = createTraceStore(required, optional);
-  return { port: createSqliteAiTraceSink({ store }), droppedWrites: store.droppedWrites, dispose: (_required: Record<string, never>) => store.close({}) };
+  return { ...fatalOf(store), port: createSqliteAiTraceSink({ store }), droppedWrites: store.droppedWrites, dispose: (_required: Record<string, never>) => store.close({}) };
 }
 
 /** `observability/sqlite_trace`: request, database, outbound, agent-run and operation spans plus errors. */
@@ -110,6 +143,7 @@ export function createSqliteObservabilityProvider(required: Readonly<Record<stri
   const store = createTraceStore(required, optional);
   try {
     return {
+      ...fatalOf(store),
       port: createSqliteTraceObservabilityPort({ store }, { ...(now === undefined ? {} : { now }), ...(mintId === undefined ? {} : { mintId }), recordDbQueries }),
       droppedWrites: store.droppedWrites,
       dispose: (_required: Record<string, never>) => store.close({}),

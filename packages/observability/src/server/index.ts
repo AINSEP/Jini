@@ -1,0 +1,334 @@
+/** @file The server part of the observability module: opens the app's store, keeps message text out
+ * of it unless asked, samples the process and hands out what the app records into and reads from.
+ *
+ * @agent-note The store is passed in; this entry imports `@jini-ai/core` and this package only.
+ * Crash handlers belong to the app: it calls `fatal` from its own. Export is off unless the app passes
+ * an exporter and settings that turn it on. */
+import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
+import { noopAiTraceSink } from '@jini-ai/core/contracts/ai-trace';
+import {
+  createNoopObservabilityPort, type ObservabilityPort, type TraceClearRequest, type TraceClearResult,
+} from '@jini-ai/core/contracts/observability';
+import type {
+  FatalCrashReporter, ObservabilityExporterFactory, ObservabilityExportSettings, ObservabilityExportStatus, ObservabilityLosses,
+  ObservabilityProcessRole, ObservabilityReader, ObservabilitySignalSink, ObservabilityStore,
+  ObservabilityStoreOpener, ObservabilityStoreOptions, StoredErrorText,
+} from '@jini-ai/core/contracts/observability-module';
+import { createServerExport, type ServerExport } from './export/index.js';
+import { waitForStoreClose } from './export/pipeline.js';
+import { createOffReader } from './off-reader.js';
+import {
+  createProcessWatch, type FreezeWatchOptions, type ProcessSamplingOptions, type ProcessWatch, type ProcessWatchHost,
+} from './process-watch.js';
+import { combineObservabilityPorts } from '../fanout.js';
+import { runObservabilitySelfTest } from './self-test.js';
+import type { ObservabilitySelfTestResult } from '../self-test-result.js';
+
+export type { ObservabilitySelfTestCheck, ObservabilitySelfTestResult } from '../self-test-result.js';
+
+export {
+  InvalidObservabilityInterval, type FreezeWatchOptions, type ProcessSamplingOptions, type ProcessWatchHost,
+} from './process-watch.js';
+export { InvalidObservabilityExportTarget } from './export/index.js';
+export { createStartupStepRecorder, type StartupStepRecorderOptions, type StartupStepRecorderRequired } from './startup-steps.js';
+
+export interface ObservabilityServerDependencies {
+  readonly appName: string;
+  readonly dataDir: string;
+  /** For the local trace file, `openDefaultLocalTrace`. */
+  readonly openStore: ObservabilityStoreOpener;
+}
+
+export interface ObservabilityServerOptions {
+  /** Passed to the opener. `capture` left out is `'metadata'`: no prompts or results are saved.
+   * `errorText` left out is `'redacted'`: errors keep their masked message and stack. */
+  readonly store?: ObservabilityStoreOptions | undefined;
+  /** Which process this is, on samples and freezes. @default 'main' */
+  readonly role?: ObservabilityProcessRole | undefined;
+  /** Memory and processor samples. `false` takes none. A store that says it samples by itself gets
+   * none from here whatever this says. */
+  readonly sampling?: ProcessSamplingOptions | false | undefined;
+  /** Event-loop freezes. `false` watches for none. */
+  readonly freezes?: FreezeWatchOptions | false | undefined;
+  readonly host?: Partial<ProcessWatchHost> | undefined;
+  /** Sends to an outside service. Without it there is no export. */
+  readonly exporter?: ObservabilityExporterFactory | undefined;
+  /** Absent, or `enabled: false`, sends nothing. */
+  readonly exportSettings?: ObservabilityExportSettings | undefined;
+  /** Reads a secret the settings name, when the exporter needs it. */
+  readonly resolveCredential?: ((ref: string) => Promise<string | undefined>) | undefined;
+}
+
+/** What an app records into. Every member is always safe to call. */
+export interface ObservabilityRecorder extends ObservabilitySignalSink {
+  readonly observability: ObservabilityPort;
+  readonly aiTraceSink: AiTraceSink;
+  /** Runs `work`; if it blocks the process, the saved freeze carries `operation`. */
+  measure<T>(input: { readonly operation: string; readonly work: () => T }): T;
+}
+
+export interface ObservabilityServer {
+  /** `false` until the store has opened, if it cannot open, and once closing begins. */
+  readonly recording: boolean;
+  readonly recorder: ObservabilityRecorder;
+  readonly reader: ObservabilityReader;
+  /** Absent when the store cannot save a crash before returning. */
+  readonly fatal?: FatalCrashReporter;
+  /** Saves a made-up error, reads it back and checks it was masked. It sends nothing outside. Absent
+   * when the store cannot look one error up, which includes one that could not open. */
+  readonly selfTest?: () => Promise<ObservabilitySelfTestResult>;
+  /** Absent when there is nothing this store can clear. */
+  readonly clear?: (request: TraceClearRequest) => Promise<TraceClearResult>;
+  /** Empty when the app passed no exporter, or export was never turned on. */
+  exportStatus(): Promise<readonly ObservabilityExportStatus[]>;
+  /** How many records were lost before saving, since this server was made. */
+  readLosses(): Promise<ObservabilityLosses>;
+  /** Changes what is sent while running. Throws, and changes nothing, when the settings are refused.
+   * Ignored after closing starts. Absent without an exporter. */
+  readonly applyExportSettings?: (settings: ObservabilityExportSettings) => void;
+  /** Stops sampling, sends what is waiting and closes the store. */
+  close(): Promise<void>;
+}
+
+/** The store would keep more, or less, error text than the app chose. Nothing was recorded. */
+export class ObservabilityErrorTextMismatch extends Error {
+  readonly code = 'observability_error_text_mismatch';
+}
+
+function requireErrorText(store: ObservabilityStore, asked: StoredErrorText | undefined): void {
+  if (asked === undefined || store.errorText === asked) return;
+  const applied = store.errorText === undefined ? 'does not say what it keeps' : `keeps "${store.errorText}"`;
+  throw new ObservabilityErrorTextMismatch(
+    `The observability store was asked to keep error text as "${asked}" but ${applied}. Update the store's package, or ask for what it keeps.`,
+  );
+}
+
+const UNCOUNTED = 'Records still waiting to be written when a process was killed are lost and are not counted.';
+
+/** The store counts what it could not save; this adds what was left out before reaching it. */
+function countLosses(store: ObservabilityStore | undefined) {
+  let skipped = 0;
+  return {
+    countLost: ({ count }: { count: number }) => {
+      if (!Number.isSafeInteger(count) || count <= 0) return;
+      try {
+        if (store?.signals?.countLost !== undefined) {
+          store.signals.countLost({ count });
+          if (store.droppedWrites !== undefined) return;
+        }
+      } catch { /* An unavailable store can still be counted in this process. */ }
+      skipped += count;
+    },
+    readLosses: async (): Promise<ObservabilityLosses> => ({
+      notSaved: (store?.droppedWrites?.() ?? 0) + skipped, ...await writtenLosses(store),
+    }),
+  };
+}
+
+/** A count that cannot be read is said to be so: left out in silence it would read as none. */
+async function writtenLosses(store: ObservabilityStore | undefined): Promise<Pick<ObservabilityLosses, 'inStore' | 'inStoreUnread' | 'note'>> {
+  try {
+    const inStore = await store?.storedLosses?.();
+    return { note: UNCOUNTED, ...(inStore === undefined ? {} : { inStore }) };
+  } catch {
+    return { inStoreUnread: true, note: `${UNCOUNTED} The count written in the store could not be read.` };
+  }
+}
+
+/** Keep the store's capture policy and optional methods for hosts that record without export. */
+function guardAiSink(sink: AiTraceSink, failed: (error: unknown) => void): AiTraceSink {
+  const guard = <Input>(record: (input: Input) => void) => (input: Input) => {
+    try { record.call(sink, input); } catch (error) { failed(error); }
+  };
+  const { capture, turnStarted, recordPayload, flush, shutdown } = sink;
+  return {
+    ...(capture === undefined ? {} : { capture }),
+    get keepsErrorText() { return sink.keepsErrorText === true; },
+    record: guard(sink.record),
+    ...(turnStarted === undefined ? {} : { turnStarted: guard(turnStarted) }),
+    ...(recordPayload === undefined ? {} : { recordPayload: guard(recordPayload) }),
+    ...(flush === undefined ? {} : { flush: flush.bind(sink) }),
+    ...(shutdown === undefined ? {} : { shutdown: shutdown.bind(sink) }),
+  };
+}
+
+function notifyFailure(onFailure: ObservabilityStoreOptions['onFailure'], error: unknown): void {
+  const failure = error instanceof Error ? error : new Error('Observability recording failed', { cause: error });
+  // Reporter failures cannot stop the host, including rejected notifications.
+  void new Promise(resolve => resolve(onFailure?.({ error: failure }))).catch(() => {});
+}
+
+function recorderOver(
+  { store, watch, sending }: { store: ObservabilityStore | undefined; watch: ProcessWatch; sending: ServerExport | undefined },
+  { countLost }: Required<Pick<ObservabilityRecorder, 'countLost'>>,
+  onFailure: ObservabilityStoreOptions['onFailure'],
+): ObservabilityRecorder {
+  const failed = (error: unknown): void => {
+    countLost({ count: 1 });
+    notifyFailure(onFailure, error);
+  };
+  const port = store?.observability ?? createNoopObservabilityPort({});
+  const guarded = combineObservabilityPorts({ ports: [port] }, {
+    onFailure: () => failed(new Error('Observability port could not record')),
+  });
+  const observability = port.crashUpload === undefined ? guarded : { ...guarded, crashUpload: port.crashUpload.bind(port) };
+  const aiTraceSink = store === undefined ? noopAiTraceSink : guardAiSink(store.aiTraceSink, failed);
+  return {
+    observability: sending?.port(observability) ?? observability,
+    aiTraceSink: sending?.aiTraceSink(aiTraceSink) ?? aiTraceSink,
+    record: signal => {
+      try { store?.signals?.record(signal); } catch (error) { failed(error); }
+    },
+    countLost,
+    measure: input => watch.measure(input),
+  };
+}
+
+/** What the app itself saves decides what an export may carry. A store that does not say what it
+ * keeps is taken at what it was asked for. */
+function savesErrorText(store: ObservabilityStore | undefined, asked: ObservabilityStoreOptions | undefined): boolean {
+  return (store?.errorText ?? asked?.errorText ?? 'redacted') === 'redacted';
+}
+
+/** Export reads error text and group ids with the settings the store was given. */
+function exportedTextSettings(store: ObservabilityStoreOptions | undefined, saved: () => boolean) {
+  return {
+    saved, homeDir: store?.homeDir, exactSecrets: store?.exactSecrets ?? [],
+    appRoot: store?.appRoot, minifiedOrigins: store?.minifiedOrigins,
+  };
+}
+
+function exportFor(options: ObservabilityServerOptions, saved: () => boolean): ServerExport | undefined {
+  const { exporter, exportSettings, store, role } = options;
+  if (exporter === undefined) return undefined;
+  return createServerExport({
+    exporter, resolveCredential: options.resolveCredential ?? (async () => undefined),
+    appVersion: store?.appVersion ?? null, role: role ?? 'main',
+    text: exportedTextSettings(store, saved),
+  }, { settings: exportSettings, onFailure: store?.onFailure });
+}
+
+function exportAccess(sending: ServerExport | undefined, isClosing: () => boolean): Pick<ObservabilityServer, 'exportStatus' | 'applyExportSettings'> {
+  return {
+    exportStatus: async () => sending?.pipeline.status() ?? [],
+    ...(sending === undefined ? {} : {
+      applyExportSettings: (settings: ObservabilityExportSettings) => {
+        // The pipeline can still be flushing while the server is already closing.
+        if (!isClosing()) sending.pipeline.apply(settings);
+      },
+    }),
+  };
+}
+
+/** The app's own options, plus this process's role and the hook that offers an imported crash for
+ * export. */
+function storeOptions(options: ObservabilityServerOptions, sending: ServerExport | undefined): ObservabilityStoreOptions {
+  const base = {
+    ...options.store, capture: options.store?.capture ?? 'metadata',
+    // Asked for by name, so an opener cannot drop messages just because prompts are not saved.
+    errorText: options.store?.errorText ?? 'redacted',
+    // Kept on the launch record: the next start under this role reports one that never stopped.
+    processRole: options.store?.processRole ?? options.role ?? 'main',
+  };
+  if (sending === undefined) return base;
+  return {
+    ...base,
+    onCrashImported: (crash) => {
+      try {
+        sending.crashImported(crash);
+      } finally {
+        // A host notification is independent of the exporter and may itself fail.
+        void new Promise(resolve => resolve(options.store?.onCrashImported?.(crash)))
+          .catch(error => notifyFailure(options.store?.onFailure, error));
+      }
+    },
+  };
+}
+
+function storeAccess(store: ObservabilityStore | undefined): Pick<ObservabilityServer, 'reader' | 'fatal' | 'clear'> {
+  const timings = store?.timings;
+  const fatal = store?.fatal;
+  const clear = store?.clear;
+  return {
+    reader: timings ?? createOffReader({}),
+    ...(fatal === undefined ? {} : { fatal }),
+    ...(clear === undefined ? {} : { clear }),
+  };
+}
+
+function selfTestAccess(store: ObservabilityStore | undefined): Pick<ObservabilityServer, 'selfTest'> {
+  const readError = store?.timings?.readError?.bind(store.timings);
+  if (store === undefined || readError === undefined) return {};
+  // The store's own port: the recorder's also offers each error for export.
+  const reportError: ObservabilityPort['reportError'] = report => store.observability.reportError(report);
+  return { selfTest: () => runObservabilitySelfTest({ reportError, readError }) };
+}
+
+function watchFor(store: ObservabilityStore | undefined, options: ObservabilityServerOptions): ProcessWatch {
+  return createProcessWatch(
+    { signals: store?.signals, role: options.role ?? 'main' },
+    { sampling: store?.samplesResources === true ? false : options.sampling, freezes: options.freezes, host: options.host, onFailure: options.store?.onFailure },
+  );
+}
+
+function liveServer({ store, watch, sending }: {
+  store: ObservabilityStore | undefined; watch: ProcessWatch; sending: ServerExport | undefined;
+}, onFailure: ObservabilityStoreOptions['onFailure']): ObservabilityServer {
+  const losses = countLosses(store);
+  // A lazy store opens now so recording status reflects reality. If it cannot open it reports that
+  // itself, on the first record it loses.
+  const opening = store?.open?.().catch(() => {});
+  let closing: Promise<void> | undefined;
+  const close = async () => {
+    try {
+      watch.stop();
+    } finally {
+      const storeClosing = (async () => {
+        await opening;
+        await store?.close();
+      })();
+      if (sending !== undefined) await sending.pipeline.close(storeClosing);
+      else await (opening === undefined ? storeClosing : waitForStoreClose(storeClosing));
+    }
+  };
+  return {
+    get recording() { return closing === undefined && store !== undefined && (store.opened?.() ?? true); },
+    recorder: recorderOver({ store, watch, sending }, losses, onFailure),
+    readLosses: losses.readLosses,
+    ...storeAccess(store),
+    ...exportAccess(sending, () => closing !== undefined),
+    ...selfTestAccess(store),
+    close: () => closing ??= Promise.resolve().then(close),
+  };
+}
+
+/** Run each startup cleanup even when another one throws or rejects. */
+function releaseStartup(close: () => unknown): void {
+  void new Promise(resolve => resolve(close())).catch(() => {});
+}
+
+/**
+ * Opens the store and starts watching the process.
+ * @throws {ObservabilityErrorTextMismatch} The store does not apply the `errorText` that was asked for.
+ * @throws {InvalidObservabilityInterval} A sampling or freeze setting is not a usable delay.
+ */
+export function createObservabilityServer(
+  required: ObservabilityServerDependencies,
+  optional: ObservabilityServerOptions = {},
+): ObservabilityServer {
+  const { appName, dataDir, openStore } = required;
+  let store: ObservabilityStore | undefined;
+  let watch: ProcessWatch | undefined;
+  const sending = exportFor(optional, () => savesErrorText(store, optional.store));
+  try {
+    store = openStore({ appName, dataDir }, storeOptions(optional, sending));
+    if (store !== undefined) requireErrorText(store, optional.store?.errorText);
+    watch = watchFor(store, optional);
+    return liveServer({ store, watch, sending }, optional.store?.onFailure);
+  } catch (error) {
+    releaseStartup(() => watch?.stop());
+    releaseStartup(() => sending?.pipeline.close());
+    releaseStartup(() => store?.close());
+    throw error;
+  }
+}

@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Express, Request, RequestHandler } from 'express';
 // Structural port satisfied by diagnostics/observability, with host-owned logging and tracing.
-import type { ObservabilityPort, TrackerScope } from '@jini-ai/core/contracts/observability';
+import { QUIET_REQUEST_HEADER, type ObservabilityPort, type RequestSpanAttributes, type TrackerScope } from '@jini-ai/core/contracts/observability';
 import { runInTracker, settleTracker, startTrackedLifecycle } from '@jini-ai/core/errors/idioms';
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 
@@ -28,7 +28,8 @@ export function logCompletedRequest(
 
 const UNMATCHED = 'unmatched';
 const routePattern = Symbol('http.route');
-type MarkedResponse = { [routePattern]?: string };
+const databaseWork = Symbol('db.work');
+type MarkedResponse = { [routePattern]?: string; [databaseWork]?: RequestSpanAttributes };
 
 /** Label a response from a registered route. Mounted routers can supply their full template. */
 export function markRequestRoute(
@@ -36,6 +37,14 @@ export function markRequestRoute(
   _optional: Record<string, never> = {},
 ): void {
   (response as MarkedResponse)[routePattern] = pattern;
+}
+
+/** Reports the database work a request did, as measured by the host. Call it before the response ends. */
+export function markRequestDatabaseWork(
+  { response, calls, totalMs }: { response: object; calls: number; totalMs: number },
+  _optional: Record<string, never> = {},
+): void {
+  (response as MarkedResponse)[databaseWork] = { 'db.query_count': calls, 'db.query_time_ms': totalMs };
 }
 
 function expressRoute(req: Request): string {
@@ -69,7 +78,9 @@ function attachTracking({ out, tracker, fallbackRoute }: {
   const complete = (statusCode: number): void => {
     out.off('finish', finish);
     out.off('close', close);
-    settleTracker({ end: () => tracker.end({ statusCode, routePattern: (out as MarkedResponse)[routePattern] ?? fallbackRoute() }) });
+    const { [routePattern]: route = fallbackRoute(), [databaseWork]: attributes } = out as MarkedResponse;
+    const quiet = out.getHeader(QUIET_REQUEST_HEADER) === undefined ? {} : { quietWhenFast: true };
+    settleTracker({ end: () => tracker.end({ statusCode, routePattern: route, ...(attributes ? { attributes } : {}), ...quiet }) });
   };
   out.once('finish', finish);
   out.once('close', close);

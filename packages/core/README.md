@@ -151,7 +151,8 @@ the [DNS change tools](../devops/src/dns/site/dns-tools.ts), the
 | `./fetch` | Framework-neutral query contracts and `FetchQueryCache`; inject transport callbacks, `Clock`, scheduler and connectivity/focus ports. No React, DOM or TanStack dependency. |
 | `./net` | Literal host classification (loopback, blocked and deployed API hosts) and the `FETCH_TIMEOUT_MS` classes. Pure, no Node imports. |
 | `./contracts/capabilities` | Agent capability vocabulary (`CapabilityDef`, input-schema types) and the pure `findCapabilityInputError` helper. |
-| `./contracts/observability` | The vendor-neutral observability vocabulary: `ObservabilityPort`, its request/DB/outbound/agent-run/operation trackers, `ErrorReport`, `TraceIds`, the product-analytics port (`ProductAnalyticsPort` and its event types, `BrowserAnalyticsContribution`) and the frozen disabled port (`createNoopObservabilityPort`, `isNoopObservabilityPort`). Guards, fan-out and vendor adapters live in `@jini-ai/diagnostics` and `@jini-ai/analytics`. |
+| `./contracts/observability` | The vendor-neutral observability vocabulary: `ObservabilityPort`, its request/DB/outbound/agent-run/operation trackers, `ErrorReport`, `TraceIds`, the product-analytics port (`ProductAnalyticsPort` and its event types, `BrowserAnalyticsContribution`) and the frozen disabled port (`createNoopObservabilityPort`, `isNoopObservabilityPort`). Guards, fan-out and vendor adapters live in `@jini-ai/observability` and `@jini-ai/analytics`. |
+| `./contracts/observability-module` | Draft types for the reusable observability module: extra signals, AI cost with its source, the store, reader, exporter and route ports, and the page's tabs, panels and host-supplied slots. Types only; `@jini-ai/observability` and the SQLite trace provider implement them. |
 | `./contracts/blob` | Backend-agnostic blob storage port and `StorageError`. |
 | `./contracts/admin-module` | `adminPort` token and the admin module contract types (`defineAdminModule`, `AdminModule`, `AdminDescription`, port map types). Admin hosts and plugin authors import it from core; `@jini-ai/admin` consumes it. |
 | `./contracts/runtime` | Fs-lock, atomic-writer, process, command, pty, http and guarded-reader port types plus pure helpers (`planCommandInvocation`, `omitEnvironmentKeys`, `collectProcessTreePids`). Node implementations live in `@jini-ai/platform`. |
@@ -409,7 +410,7 @@ The former core and CMS `./settings/express` entries have been removed.
 
 `./contracts/site/agent-plugins-lifecycle`, `./agent-plugins-manifest`, `./chat-core` and
 `./diagnostics-observability` own their declarations; `@jini-ai/agent-plugins`, `@jini-ai/chat` and
-`@jini-ai/diagnostics` import them from here rather than keeping copies.
+`@jini-ai/observability` import them from here rather than keeping copies.
 
 `./tool-metadata/<domain>` ships product-neutral tool metadata maps; a host aggregates them with its
 own maps (for example Tovu keeps `custom-credentials`, whose search vocabulary names providers). A

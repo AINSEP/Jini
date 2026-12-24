@@ -2,13 +2,15 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomBytes } from 'node:crypto';
 import { URL } from 'node:url';
 import {
-  traceIdsFromTraceparent,
-  type AgentRunStatus, type ErrorReport, type FinishedOperation, type ObservabilityPort, type OperationAttributes, type TraceIds,
+  createNoopObservabilityPort, leavesNoRecord, requestDatabaseWork, traceIdsFromTraceparent,
+  type AgentRunStatus, type ErrorReport, type FinishedOperation, type ObservabilityPort, type OperationAttributes, type RequestSpanAttributes,
+  type RequestTrackingOutcome, type TraceIds,
 } from '@jini-ai/core/contracts/observability';
+import { exportSafeName, exportSafeRoute } from '@jini-ai/core/redaction';
 import type { BudgetRecord, GuardIncidentRecord, SpanEnd } from './contract.js';
 import { assertBudget, assertGuardIncident, describeGuardIncident, guardAttributes, guardDetails } from './memory-events.js';
 import type { SqliteTraceStore } from './store.js';
-import { errorEvidence } from './error-evidence.js';
+import { errorEvidence } from '@jini-ai/core/errors/group';
 
 /** Host seams: a clock and an id source, so spans are deterministic in tests. */
 export interface SqliteTraceObservabilityOptions {
@@ -41,6 +43,8 @@ type StartSpan = (required: SpanAttributes) => {
   ids: TraceIds;
   run<T>(work: () => T): T;
   end(required: SpanOutcome): void;
+  /** Takes back the row written at the start when the request leaves no record. */
+  discardIfQuiet(required: RequestTrackingOutcome): boolean;
 };
 
 const TRACE_ID_BYTES = 16;
@@ -60,7 +64,8 @@ function mintHex({ bytes, mint }: { readonly bytes: number; readonly mint: MintI
 
 function errorTypeOf({ error }: { readonly error: unknown }): string | undefined {
   if (error === undefined) return undefined;
-  return error instanceof Error ? error.name : typeof error;
+  // A name can be assigned any text, so only one that reads as a fixed label is stored.
+  return error instanceof Error ? exportSafeName(error.name) : typeof error;
 }
 
 /** Scheme and authority only: paths carry tokens and signed keys. */
@@ -89,11 +94,19 @@ function createSpanStarter({ store, now, mint, context }: {
       traceId: parent?.traceId ?? mintHex({ bytes: TRACE_ID_BYTES, mint }),
       spanId: mintHex({ bytes: SPAN_ID_BYTES, mint }),
     };
-    store.recordSpan({ spanId: ids.spanId, traceId: ids.traceId, parentSpanId: parent?.spanId ?? null, kind, name, startedAt: now(), attributes });
+    const startedAt = now();
+    store.recordSpan({ spanId: ids.spanId, traceId: ids.traceId, parentSpanId: parent?.spanId ?? null, kind, name, startedAt, attributes });
     let ended = false;
     return {
       ids,
       run: work => context.run(ids, work),
+      discardIfQuiet(outcome): boolean {
+        // The flag is checked first so that other requests do not read the clock again.
+        if (ended || outcome.quietWhenFast !== true || !leavesNoRecord({ outcome, durationMs: now() - startedAt })) return false;
+        ended = true;
+        store.discardSpan({ spanId: ids.spanId });
+        return true;
+      },
       end(outcome): void {
         if (ended) return;
         ended = true;
@@ -135,19 +148,35 @@ function createFilteredSpanStarter({ store, now, mint, context, slowerThanMs }: 
   };
 }
 
+/** Only the two standard numbers are taken from a host, so it cannot overwrite the request's own. */
+function measuredByHost(attributes: RequestSpanAttributes | undefined): OperationAttributes {
+  const { dbCalls, dbTimeMs } = requestDatabaseWork({ ...attributes });
+  return {
+    ...(dbCalls === undefined ? {} : { 'db.query_count': dbCalls }),
+    ...(dbTimeMs === undefined ? {} : { 'db.query_time_ms': dbTimeMs }),
+  };
+}
+
 function requestTracking({ span, totals }: { span: StartSpan; totals: RequestScope }): ObservabilityPort['trackRequest'] {
-  return ({ method, path }, { requestId, traceparent } = {}) => {
-    const tracked = span({ kind: 'http.request', traceparent, name: `${method} ${path}`, attributes: definedAttributes({ entries: {
-      'http.method': method, 'http.target': path, 'http.request_id': requestId,
+  return ({ method }, { requestId, traceparent } = {}) => {
+    const tracked = span({ kind: 'http.request', traceparent, name: method, attributes: definedAttributes({ entries: {
+      'http.method': method, 'http.request_id': requestId,
     } }) });
     const queries: QueryTotals = { count: 0, ms: 0 };
     return {
       ...(requestId === undefined ? {} : { requestId }),
       // A second scope, so a query inside a nested operation still counts towards its request.
       run: work => tracked.run(() => totals.run(queries, work)),
-      end: ({ statusCode, routePattern }) => tracked.end({ outcome: String(statusCode), failed: statusCode >= 500,
-        attributes: { 'http.status_code': statusCode, 'http.route': routePattern,
-          'db.query_count': queries.count, 'db.query_time_ms': queries.ms } }),
+      end: request => {
+        if (tracked.discardIfQuiet(request)) return;
+        const { statusCode, routePattern, attributes } = request;
+        const route = exportSafeRoute(routePattern.split(/[?#]/, 1)[0]);
+        tracked.end({ outcome: String(statusCode), failed: statusCode >= 500,
+          ...(route === undefined ? {} : { name: `${method} ${route}` }),
+          attributes: { 'http.status_code': statusCode,
+            ...(route === undefined ? {} : { 'http.route': route }),
+            'db.query_count': queries.count, 'db.query_time_ms': queries.ms, ...measuredByHost(attributes) } });
+      },
     };
   };
 }
@@ -226,7 +255,7 @@ function runTracking({ span }: { span: StartSpan }): ObservabilityPort['trackAge
       end: ({ status, error, usage }) => tracked.end({
         outcome: status, failed: FAILED_AGENT_STATUSES.has(status),
         attributes: definedAttributes({ entries: { 'agent.run.status': status, 'gen_ai.usage.input_tokens': usage?.inputTokens,
-          'gen_ai.usage.output_tokens': usage?.outputTokens, 'gen_ai.usage.cost_usd': usage?.costUsd } }),
+          'gen_ai.usage.output_tokens': usage?.outputTokens } }),
         errorType: errorTypeOf({ error }),
       }),
     };
@@ -251,11 +280,11 @@ function slowQueryThreshold({ recordDbQueries }: { recordDbQueries: 'all' | 'fai
 function finishedRecording({ store, mint, keepDbQuery }: {
   store: SqliteTraceStore; mint: MintId; keepDbQuery: (required: Pick<FinishedOperation, 'failed' | 'durationMs'>) => boolean;
 }): NonNullable<ObservabilityPort['recordFinished']> {
-  return ({ kind, name, startedAt, durationMs, outcome, failed, attributes, traceparent }) => {
+  return ({ kind, name, startedAt, durationMs, outcome, failed, attributes, traceparent, traceId: ownTraceId }) => {
     if (kind === 'db.query' && !keepDbQuery({ failed, durationMs })) return;
     const parent = traceIdsFromTraceparent({ traceparent });
     const spanId = mintHex({ bytes: SPAN_ID_BYTES, mint });
-    const traceId = parent?.traceId ?? mintHex({ bytes: TRACE_ID_BYTES, mint });
+    const traceId = parent?.traceId ?? ownTraceId ?? mintHex({ bytes: TRACE_ID_BYTES, mint });
     // The time columns are strict integers; a monotonic clock reports fractions of a millisecond.
     const start = Math.round(startedAt);
     store.recordSpan({ spanId, traceId, parentSpanId: parent?.spanId ?? null, kind, name, startedAt: start, attributes });
@@ -267,17 +296,28 @@ function errorReporter({ store, now, mint, scope }: {
   store: SqliteTraceStore; now: () => number; mint: MintId; scope: AsyncLocalStorage<TraceIds>;
 }): ObservabilityPort['reportError'] {
   return ({ error, context }: ErrorReport) => {
-    const trace = context.trace ?? scope.getStore();
-    return store.recordError({
-      errorId: context.incidentId ?? `local-${mintHex({ bytes: SPAN_ID_BYTES, mint })}`,
-      synthetic: context.synthetic,
-      operation: context.operation, label: context.label, level: context.level,
-      traceId: trace?.traceId, spanId: trace?.spanId,
-      ...errorEvidence({ error, keepMessage: store.capture === 'full' || store.errorText === 'redacted' }),
-      attributes: context.attributes,
-      exactSecrets: context.exactSecrets,
-      occurredAt: now(),
-    });
+    // A thrown value can refuse to be read; the report that fails on it still counts as lost.
+    try {
+      // A self-test has no timeline.
+      const trace = context.selfTest ? undefined : context.trace ?? scope.getStore();
+      return store.recordError({
+        errorId: context.incidentId ?? `local-${mintHex({ bytes: SPAN_ID_BYTES, mint })}`,
+        synthetic: context.synthetic,
+        keepExisting: context.keepExisting,
+        selfTest: context.selfTest,
+        operation: context.operation, label: context.label, level: context.level,
+        traceId: trace?.traceId, spanId: trace?.spanId,
+        ...errorEvidence({ error, keepMessage: store.errorText === 'redacted' }),
+        attributes: context.attributes,
+        exactSecrets: context.exactSecrets,
+        occurredAt: now(),
+        origin: context.origin,
+        thrown: error,
+      });
+    } catch (failure) {
+      store.countLost({ error: failure });
+      return false;
+    }
   };
 }
 
@@ -303,16 +343,38 @@ function guardRecording({ store, now, mint, scope }: {
 }): SqliteTraceObservabilityPort['recordGuardIncident'] {
   return ({ code, message, samples, holders, errorId, traceId, spanId, attributes }) => {
     const text = message ?? describeGuardIncident({ code, holders, samples });
+    const openChatId = holders.openChatId;
+    const safeText = openChatId ? text.replaceAll(openChatId, () => '[redacted]') : text;
     assertGuardIncident({ code, message: text });
     const active = scope.getStore();
     store.recordError({
       errorId: errorId ?? `local-${mintHex({ bytes: SPAN_ID_BYTES, mint })}`,
       operation: 'memory.guard', code, label: 'rss_guard', level: 'error',
       traceId: traceId ?? active?.traceId, spanId: spanId ?? active?.spanId,
-      message: text, details: guardDetails({ holders, samples }),
+      message: safeText, details: guardDetails({ holders, samples }),
       attributes: guardAttributes({ holders, samples, attributes }),
       occurredAt: now(),
     });
+  };
+}
+
+/** Keep recorder bookkeeping separate from the host's work and settle each lifecycle once. */
+function safeTracker<Args extends unknown[], Tracker extends { end(outcome: never): void }>(
+  start: (...args: Args) => Tracker, fallback: (...args: Args) => Tracker, store: SqliteTraceStore,
+): (...args: Args) => Tracker {
+  return (...args) => {
+    try {
+      const tracker = start(...args);
+      let ended = false;
+      return { ...tracker, end: (outcome: never) => {
+        if (ended) return;
+        ended = true;
+        try { tracker.end(outcome); } catch (error) { store.countLost({ error }); }
+      } };
+    } catch (error) {
+      store.countLost({ error });
+      return fallback(...args);
+    }
   };
 }
 
@@ -331,18 +393,21 @@ export function createSqliteTraceObservabilityPort({ store }: { readonly store: 
   const slowerThanMs = slowQueryThreshold({ recordDbQueries });
   const dbSpan = recordDbQueries === 'all' ? span : createFilteredSpanStarter({ store, now, mint, context, slowerThanMs });
   const totals = new AsyncLocalStorage<QueryTotals>();
+  const noop = createNoopObservabilityPort({});
+  const finished = finishedRecording({ store, mint, keepDbQuery: ({ failed, durationMs }) => failed || durationMs > slowerThanMs });
   return {
     activeTraceIds: () => context.getStore(),
     supportsMetric: false,
     // The schema has no metrics table; a no-op is the port's documented adapter behavior.
     metric: () => {},
-    trackRequest: requestTracking({ span, totals }),
-    trackDbQuery: databaseTracking({ span: dbSpan, totals, now }),
-    trackOutboundCall: outboundTracking({ span }),
-    trackAgentRun: runTracking({ span }),
-    trackOperation: operationTracking({ span }),
-    recordFinished: finishedRecording({ store, mint,
-      keepDbQuery: ({ failed, durationMs }) => failed || durationMs > slowerThanMs }),
+    trackRequest: safeTracker(requestTracking({ span, totals }), noop.trackRequest, store),
+    trackDbQuery: safeTracker(databaseTracking({ span: dbSpan, totals, now }), noop.trackDbQuery, store),
+    trackOutboundCall: safeTracker(outboundTracking({ span }), noop.trackOutboundCall, store),
+    trackAgentRun: safeTracker(runTracking({ span }), noop.trackAgentRun, store),
+    trackOperation: safeTracker(operationTracking({ span }), noop.trackOperation, store),
+    recordFinished: operation => {
+      try { finished(operation); } catch (error) { store.countLost({ error }); }
+    },
     reportError: errorReporter({ store, now, mint, scope: context }),
     recordBudget: budgetRecording({ span }),
     recordGuardIncident: guardRecording({ store, now, mint, scope: context }),

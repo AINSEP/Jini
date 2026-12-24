@@ -1,0 +1,35 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "observability",
+  "version": "0.1.0",
+  "description": "Teaches the assistant to investigate what an app recorded about itself: which read tool answers which question (slow, failing, crashed, frozen, memory, background jobs, AI runs, startup and page speed), what typical, slow and slowest figures mean, when a figure has too few samples or an error group is too rough to trust, and how a person turns on export to another service. Know-how only: no code, no MCP server; the tools come from the app's @jini-ai/observability setup.",
+  "license": "Apache-2.0",
+  "extensions": {
+    "jini": {
+      "id": "jini/observability",
+      "displayName": "Observability",
+      "summary": "Lets the assistant find out why the app is slow, failing or crashing from what it recorded. Ask what is wrong.",
+      "provides": ["observability-investigation"]
+    }
+  },
+  "keywords": [
+    "observability",
+    "performance",
+    "slow",
+    "latency",
+    "errors",
+    "crash",
+    "freeze",
+    "memory",
+    "processor",
+    "background-jobs",
+    "startup",
+    "page-load",
+    "ai-runs",
+    "tokens",
+    "monitoring",
+    "export",
+    "troubleshooting",
+    "root-cause"
+  ]
+}

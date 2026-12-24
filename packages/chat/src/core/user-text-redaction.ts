@@ -1,5 +1,5 @@
 /** One credential policy for chat text; secure card values must bypass this text-only boundary. */
-import { redactSecretShapes, shannonEntropy, type RedactionRule } from '@jini-ai/diagnostics/redaction/secrets-only';
+import { redactSecretShapes, shannonEntropy, type RedactionRule } from '@jini-ai/observability/redaction/secrets-only';
 import type { ChatMessage, SecretRedactionSignal } from './messages.js';
 export type { SecretRedactionSignal } from './messages.js';
 
@@ -25,6 +25,8 @@ export const CREDENTIAL_CARD_GUIDANCE = 'Use the secure form to save keys, token
 const REMOVED = '[token removed]';
 const INTERNAL_REMOVED = '[REDACTED:chat_secret]';
 const REDACTION_MARKER = /\[REDACTED:[^\]\r\n]+\]/g;
+/** A person's own template (`password={pwd}`) is read back as typed; logs and errors stay strict. */
+const chatPolicy = () => ({ additionalRules: CHAT_RULES, keepPlaceholders: true });
 const CHAT_RULES: readonly RedactionRule[] = [
   { kind: 'chat_key', pattern: /(?<![A-Za-z0-9_-])sk-[A-Za-z0-9_-]{16,}/g, replacement: () => INTERNAL_REMOVED },
   // Kept on top of the shared Slack rule: that rule refuses a token preceded by `-` (e.g. a URL path
@@ -87,7 +89,7 @@ export function redactUserText({ text }: { readonly text: string }, { secretFiel
   const protectedText = text.replace(REDACTION_MARKER, marker => {
     // Marker syntax is user input too: only protect it after checking its contents, otherwise
     // `[REDACTED:password=short]` bypasses storage and model-history redaction entirely.
-    if (redactSecretShapes({ text: marker, policy: { additionalRules: CHAT_RULES } }).redactions > 0) {
+    if (redactSecretShapes({ text: marker, policy: chatPolicy() }).redactions > 0) {
       unsafeMarkers += 1;
       return INTERNAL_REMOVED;
     }
@@ -95,7 +97,7 @@ export function redactUserText({ text }: { readonly text: string }, { secretFiel
     literalMarkers.set(key, marker);
     return key;
   }).replaceAll(REMOVED, INTERNAL_REMOVED);
-  const base = redactSecretShapes({ text: protectedText, policy: { additionalRules: CHAT_RULES } });
+  const base = redactSecretShapes({ text: protectedText, policy: chatPolicy() });
   // The allowlist only applies to guesses, never to a recognizable key or labeled credential.
   const opaque = safeIds === undefined ? { text: base.text, redactions: 0 } : redactOpaqueWords({ text: base.text, safeIds });
   let count = base.redactions + opaque.redactions + unsafeMarkers;

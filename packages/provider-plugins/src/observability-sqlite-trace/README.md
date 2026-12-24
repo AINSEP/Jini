@@ -14,6 +14,11 @@ Supply the host's `loadPackagedProviderPlugins` from `@jini-ai/plugins/host/node
 trace artifact's integrity and set it up once for both contracts. The adapter opens a separate SQLite trace file using Node's built-in
 driver. The returned close function drains both providers and releases their handles.
 
+The second argument also takes `launch: { appVersion, windowsRoot }`, `homeDir` and `appRoot`, with the
+meanings they have under [`openDefaultLocalTrace`](#one-call-local-store-opendefaultlocaltrace). The handle's
+`fatal` [saves a crash](#saving-a-crash). Both factories take the same three as optional arguments and
+return `fatal` beside their port.
+
 ```ts
 import { loadPackagedProviderPlugins } from '@jini-ai/plugins/host/node';
 import { openSqliteTrace } from '@jini-ai/provider-plugins/observability-sqlite-trace/load';
@@ -68,7 +73,9 @@ The loader verifies the package digests and SDK range before importing the plugi
 It runs setup with a scoped SDK and initializes one provider. For the observability
 port, make a separate call with `contract: 'observability'` and a validator for that
 port. Dispose each resource when its work finishes. Supply `exactSecrets` and
-`onFailure` alongside `open` to configure redaction and report write failures.
+`onFailure` alongside `open` to configure redaction and report write failures. Pass `homeDir` to the
+provider factories to hide a home folder outside the usual `/Users`, `/home` and `C:\Users` folders
+in stored error messages and stacks.
 
 ### Hosts that import the server module directly
 
@@ -125,8 +132,40 @@ It returns `undefined` when the store cannot be opened.
 | `scenario`, `commit` | Tags on every record; default `default` and `unknown` |
 | `retention` | `{ maxAgeMs, maxBytes }`, or `false` to keep every record |
 | `onFailure` | Receives `{ error }` for every storage failure; the console warns once |
-| `capture` | `full` (default) or `metadata` |
+| `capture` | `full` (default) or `metadata`: whether prompt, reply and tool text is saved |
 | `recordDbQueries` | `all` (default), `failed`, or a number of milliseconds |
+| `errorText` | `redacted` (default) keeps an error's masked message and stack; `type` keeps only its type, code and location, even in `full`. `capture` does not change it |
+| `homeDir` | The user's home folder, hidden in stored error messages and stacks |
+| `appVersion`, `windowsRoot` | With `appVersion`, this process start is recorded as a launch |
+| `appRoot` | The application's own folder; a saved crash keeps code locations relative to it |
+| `open`, `openReader` | Your own SQLite library instead of `better-sqlite3`; give both or neither |
+
+The result's `errorText` is what the store applies.
+
+#### Your own SQLite library
+
+`open` is the writer's opener, the same as on the provider factories. `openReader` opens the
+read-only connection, the same as `open` on `createTraceTimingsReader`. With both given,
+`better-sqlite3` is never loaded. On Node's built-in `node:sqlite`:
+
+```ts
+import { openDefaultLocalTrace } from '@jini-ai/provider-plugins/observability-sqlite-trace/default';
+import {
+  openSqliteTraceDatabase,
+  openSqliteTraceReadConnection,
+} from '@jini-ai/provider-plugins/observability-sqlite-trace/load';
+
+const trace = openDefaultLocalTrace({ appName, dataDir }, {
+  open: openSqliteTraceDatabase,
+  openReader: openSqliteTraceReadConnection,
+});
+```
+
+Both must use the same SQLite library, because a second one on the same file in one process can
+corrupt it. Giving only one is refused with `sqlite_trace_driver_incomplete`. As with
+`better-sqlite3`, the library is checked first: `open` is called with `:memory:` and that connection
+is closed at once. If it throws, the helper warns once, reports to `onFailure` and returns
+`undefined`. `openAppTrace` takes the same pair.
 
 **Bundled apps must declare `better-sqlite3` themselves.** The helper loads it with
 `createRequire` from its own location, so a bundler (esbuild and similar) neither inlines it nor
@@ -150,7 +189,7 @@ import { openAppTrace } from '@jini-ai/provider-plugins/observability-sqlite-tra
 const { port, aiTraceSink, dispose } = openAppTrace({ appName, dataDir, development });
 ```
 
-It takes the same options as `openDefaultLocalTrace`, plus `enabled`, `appVersion` and `windowsRoot`, and
+It takes the same options as `openDefaultLocalTrace`, plus `enabled`, and
 always returns usable ports. It also returns `timings`, the reader for this file's
 [timings and launches](#which-reader-to-use); a trace that is off reads as empty, and its reports say `recording: false` so that a
 screen does not show "nothing measured" as "nothing slow".
@@ -162,7 +201,7 @@ screen does not show "nothing measured" as "nothing slow".
   during it carries its `launch_id`. `dispose` records the clean stop. Pass `appVersion` so
   timings can be compared between builds. On a computer where Windows is not in `C:\Windows`, pass
   `windowsRoot: process.env.SystemRoot` so the computer model can be read.
-  `openDefaultLocalTrace` records no launches.
+  `openDefaultLocalTrace` records a launch only when given `appVersion`.
 - **Limits** are 60 days and 250 MiB, oldest dropped first (`openDefaultLocalTrace` keeps
   seven days and 50 MiB). `retention` changes them and cannot remove them.
 - **Slow queries**: only database queries over 50 ms, and failed ones, get their own span.
@@ -171,6 +210,46 @@ screen does not show "nothing measured" as "nothing slow".
 - **It never stops the app.** A missing driver or an unusable file warns once; `dispose`
   never throws.
 
+### Saving a crash
+
+A queued write needs the event loop to run again, which a dying process never does. `fatal.reportFatal` saves
+one crash before it returns, and never throws. It is on the result of the three openers, both provider
+factories and `createSqliteTraceStore`, and absent when the trace is off or held only in memory.
+
+```ts
+const result = trace.fatal?.reportFatal({ crash, error });
+if (!result?.saved) writeToAppLog('crash not saved');
+```
+
+`crash` is a `ProcessCrashSignal`. Make `crashId` once per crash and pass it as `incidentId` too if the error
+is also reported through `reportError`, so the two are counted once.
+
+The record waits in `<trace file>.crashes`, readable only by its owner, and is imported when the trace is next
+opened, into `crashes` and `errors`. It holds the error's type, code and code locations, plus the masked
+message unless `errorText` is `'type'`. At most 20 wait at a time; a further one returns
+`errorCode: 'sqlite_trace_crash_limit'`. `clear` removes waiting records too, except one
+still being written, which counts as after the clear.
+
+### Exact secrets in linked evidence
+
+An accepted error report with exact secrets and a trace ID protects the evidence already saved for
+that trace in the same transaction as the report. Up to 256 linked rows and 1 MiB of text can be
+masked exactly, including error facts. A report that exceeds that limit or cannot continue an earlier
+masking rule withholds its trace's evidence text from reads and exports. IDs, timings, fixed states,
+and measurements stay available. Use opaque IDs that carry no evidence text.
+
+The file keeps a record of the trace and, for exact masking, a random ownership token. The secrets
+stay in memory. Later writes check that record in their write transaction. Writers without the
+matching in-memory rule blank the evidence text they save, including after a restart. All processes
+sharing the file need this write policy. Regular maintenance clears withheld text in small batches. It retains the protection while linked rows
+remain and until the longest known retention age has passed.
+
+Secrets configured on the store are masked as each record is saved, so a report that repeats them
+rewrites and withholds nothing. Nor does another report whose secrets this process has already
+removed from the trace. Configure the same secrets on every process that writes the file.
+
+Closing drains accepted reports through the ordinary write queue.
+
 ### Clearing the trace
 
 ```ts
@@ -178,14 +257,16 @@ await trace.clear();                   // everything
 await trace.clear({ before });         // only what is from before this time (epoch ms)
 ```
 
-Returns `{ removed }` and gives the disk space back. It is safe while the app is writing: it
-runs on the writer's own connection, after what is already queued. The current launch, and any
-other still running, stays recorded. A trace that is off removes nothing; it rejects when the
-file cannot be written. Deleting a large file's rows takes a moment, during which this process
-and other writers of the file wait.
+Returns `{ removed }` and makes deleted pages reusable. Files configured for incremental
+reclamation can also release pages to the filesystem. It is safe while the app is writing: it
+runs on the writer's own connection after draining the queue. It includes everything saved up to
+the start of deletion, including rows saved by another process during the drain. Later writes
+survive. Trace protection is removed when all of its linked rows are gone. The current launch and
+other running launches stay recorded. A trace that is off removes nothing. If the file cannot be
+written, the clear rejects. Deletion releases the write lock between batches.
 
 The assistant tool `observability_clear_trace` (in
-`@jini-ai/diagnostics/observability/tool-registrations`) does the same when the host passes
+`@jini-ai/observability/tool-registrations`) does the same when the host passes
 `clearTrace: trace.clear`. It sets `requiresConfirmation`, so a person approves every call.
 
 Give `port` to whatever takes an `ObservabilityPort`, including the SQLite kernel's
@@ -198,23 +279,27 @@ own databases.
 
 - the text of prompts, replies, reasoning, tool input and tool results (only character
   counts, and byte counts for tools)
-- model and run error messages (the words `model_error` and `run_error` are stored instead)
-- the message of a reported error, unless `errorText: 'redacted'`
+- model, tool and run error messages, when `errorText` is `type` (the words `model_error` and
+  `run_error` are stored instead)
 - the `run.failure` incident
 - SQL text and bound values
 - an outbound call's path, query string and user info
+
+Error text is separate from capture. While `errorText` is `redacted` (the default), a failed
+model turn, tool call or run keeps its masked message at every capture level, including `off`. A
+failed tool's message is error text, so it is kept; a successful tool's result is not.
 
 **Stored**, on every row with its `app`, `scenario` and `commit`:
 
 | Table | Fields |
 |---|---|
-| `runs` | trace, run, agent and session ids; parent trace and span ids; provider; model; start and end time; outcome; error code; input character count; the run's `tags`; turn, tool call and tool error counts; input and output tokens; cost |
-| `turns` | trace and turn ids; index; start and end time; model; input, output and reasoning character counts; input, output, cache read, cache write and reasoning tokens; cost and its source; time to first token; stop reason; error code; tool call count; host-measured payload sizes |
+| `runs` | trace, run, agent and session ids; parent trace and span ids; provider; model; start and end time; outcome; error code; input character count; the run's `tags`; turn, tool call and tool error counts; input and output tokens |
+| `turns` | trace and turn ids; index; start and end time; model; input, output and reasoning character counts; input, output, cache read, cache write and reasoning tokens; time to first token; stop reason; error code; tool call count; host-measured payload sizes |
 | `tool_calls` | trace, turn, tool call, bridge and delegated tool-use ids; tool name; input and output character and byte counts; image count and bytes; error and abandoned flags; error class; failure stage; start and end time |
 | `spans` | span, trace and parent ids; kind; name; start and end time; outcome; failed flag; error type (the error's `name`); attributes (below) |
 | `errors` | error id; operation; label; level; trace and span ids; the error's type and code in place of its message; the code locations of its stack; the attributes the caller passed; time; placeholder flag |
 | `resource_samples` | only with `resourceSampling`: time, process role and id, memory figures, trace, run and turn ids |
-| `trace_counters` | how many writes overload dropped |
+| `trace_counters` | how many writes were lost, and one `expired:<error id>` row for each error that retention removed (the newest 10,000) |
 | `launches` | when launch recording is enabled: launch id; process id; application version (as the host passed it); OS platform and version; CPU architecture; processor model; computer model (e.g. `MacBookPro18,3`, empty when it cannot be read); memory size; Node and Electron versions; start, last seen and clean stop time |
 
 A launch row never holds the computer's name, a user name, a serial number or a path. The six
@@ -222,13 +307,19 @@ tables above it also get a `launch_id` column.
 
 Span attributes, by kind of work:
 
-- request: method, path as the caller passed it (`http.target`; the Express middleware
-  passes `unmatched`), route pattern, status, request id, query count and query time
+- request: method, validated route pattern at completion, status, request id, query count and query time
 - database query: system, operation, table, SQLite result codes
 - outbound call: method, scheme, host, port, status
-- agent run: run id, agent name, conversation id, status, token counts, cost
+- agent run: run id, agent name, a local conversation alias, status, token counts
 - `trackOperation`, `recordFinished` (including browser events) and `recordBudget`:
-  whatever names and attributes the caller passes
+  operation names and allowed attributes the caller passes
+
+SQLite uses the same app-scoped alias for agent conversations, run sessions and guard holders.
+It stays stable across upgrades and changes to the redaction configuration.
+Session lookup accepts an alias or the original ID and supports existing rows. Existing rows
+are retained as written. Rows with the former pseudonym can only be found by their original ID
+when the lookup receives the original `exactSecrets` for that app, scenario and commit. Generic browser attributes carry only the conversation alias. Dedicated browser agent
+events and exports omit conversation identifiers.
 
 **Read this before relying on it.** Names, ids, tags, labels, attributes and stop reasons are
 the caller's own strings: `metadata` does not judge what is in them. Most pass secret
@@ -336,7 +427,7 @@ create the tracker and reporter from the combined port. Put SQLite first so its
 trace and span IDs are the ones copied into the incident report.
 
 ```ts
-import { combineObservabilityPorts } from '@jini-ai/diagnostics/observability';
+import { combineObservabilityPorts } from '@jini-ai/observability';
 
 const observability = combineObservabilityPorts({ ports: [sqlitePort, sentryPort, otelPort] });
 const reporter = createErrorReporter({ ids, clock, logger, catalog, versions, observability });
@@ -349,14 +440,14 @@ const { errorId } = reporter.record({ error, step, operation, tracker });
 - `path` (required) — the trace file.
 - `app`, `scenario`, `commit` — tag columns on every row (defaults `jini`, `default`, `unknown`).
 - `capture` — `off`, `metadata` or `full` (default `full`).
-- `errorText` — `type` (default) or `redacted`. Applies to reported errors when `capture` is not `full`.
+- `errorText` — `redacted` (default) or `type`. `type` keeps no message even in `full`. The settings
+  form also offers `capture`, which follows the capture level: only `full` keeps error messages.
 - `recordDbQueries` (observability entry) — `all` (default), `failed`, or a number of milliseconds: record
   only failed database queries and those slower than that. The rest are never written.
 
-**Metadata and off traces no longer hold error messages.** A reported error keeps its type,
-its code, its ids and the code locations of its stack, including those of `cause` and
-`AggregateError` members. Set `errorText: 'redacted'` to keep the message and stack after
-secret redaction; a message can still hold text from someone's request. Guard incident
+**Error messages are kept whatever `capture` is,** with secrets removed; a message can still hold
+text from someone's request. With `errorText: 'type'`, a reported error keeps only its type, its code,
+its ids and the code locations of its stack, including those of `cause` and `AggregateError` members. Guard incident
 messages are written by the guard and stay. Other caller-supplied values are stored as
 given, after secret redaction: span names and attributes, request paths, tags and a guard
 `message` the host passes itself.
@@ -381,22 +472,37 @@ six tables below. Both are added when first needed and leave `user_version` alon
 version of this package still opens the file. Rows written before, or by a connection that
 records no launch, have no `launch_id`.
 
+The `crashes` table is added the same way, when the first [saved crash](#saving-a-crash) is imported.
+
 Six tables: `runs`, `turns`, `tool_calls`, `spans`, `errors`, `resource_samples`, each
 carrying `app`, `scenario` and `commit`. AI trace events fill the first three and the run
 half of `runs`; observability signals fill `spans`, `errors` and correlation columns;
 `resource_samples` holds the memory timeline. `user_version` versions the file: v1 is the
 five-table layout, v2 adds `resource_samples`, the payload-size columns, and
 `errors.code`/`errors.details`. v3 rebuilds the trace tables as `STRICT`, adds the incident placeholder flag and
-stores the writer's overload count in `trace_counters`. Earlier schemas migrate
+stores the writer's overload count in `trace_counters`. The same table now also holds the
+`expired:<error id>` rows, at most 10,000, so that a lookup by id can tell a removed error from one
+that was never saved. Earlier schemas migrate
 in a transaction on first write. A repeated incident keeps its first cause.
 The producer can mark its placeholder with `reportError.context.synthetic`;
 a real cause can replace that placeholder once.
 
 The writer defers work and commits up to 128 queued entries per transaction.
-Its 2,048-entry buffer reserves 128 entries for incident causes. The factory
-result's `droppedWrites({})` counts overload losses and rolled-back entries for
-that writer. The database counter is updated on successful batch commits.
+With a short queue a transaction stops after 2 ms and yields to the event loop.
+The limit grows with the queue, and from 512 waiting entries a whole batch is
+taken. Its 2,048-entry buffer reserves 128 entries for incident causes. The factory
+result's `droppedWrites({})` counts overload losses, rolled-back entries, writes
+refused after shutdown started and reported errors that could not be read, for
+that writer. The database counter is updated on
+successful batch commits and when the store closes.
 SQLite I/O executes where the host's injected driver runs.
+
+Once it has saved 128 records and the queue has then stayed empty for 100 ms, the
+writer runs a passive WAL checkpoint, so that the checkpoint does not run inside a
+commit that requests wait on. An app that never pauses is left to SQLite's
+automatic checkpoint. The bundled drivers set that to 4,000 pages and keep up to
+128 prepared write statements. A host's own driver keeps its own settings and gets
+the same time limits and idle checkpoint.
 
 Writer failures sent to the factory's `onFailure(event)` include `event.kind`
 and `event['db.sqlite.error_code']`, alongside a safe `event.error` whose message
@@ -411,6 +517,12 @@ original value in the diagnostic. A known SQLite condition takes precedence over
 is `unavailable`. The provider's own unsupported-schema error uses
 `sqlite_trace_unsupported_schema`. Diagnostics omit SQL and raw driver messages.
 
+The trace needs a file of its own. One that already holds tables, none of them the
+trace store's, is refused with `sqlite_trace_not_a_trace_file` before any migration,
+index or retention, and the packaged openers leave its journal mode alone. A host's
+own `open` may already have switched it to WAL. An empty file, a new one and a
+trace file from any earlier version open as before.
+
 Pass `failureObservability` to either factory or to `openSqliteTrace` to attach
 the same fields to `sqlite.trace.incident` spans and incident reports, and to
 `sqlite.trace.shutdown` when a writer encountered a failure. The shutdown span
@@ -423,7 +535,7 @@ runs after the first committed batch and hourly while the connection is open.
 Under sustained byte pressure, it continues in bounded passes while it can remove eligible rows.
 Both limits cover the whole file, whichever app, scenario or commit wrote a row:
 it prunes expired completed work first, then the oldest eligible rows under
-pressure. A run still owns only the rows that share its tags. `pruneCompletedTraces`
+pressure. The signal tables are trimmed with the rest, oldest first. A run still owns only the rows that share its tags. `pruneCompletedTraces`
 stays bound to the tags it is given. Retention measures live SQLite pages,
 allowing SQLite to reuse free pages; the WAL is recycled when no other
 connection is using it and is not counted. Active traces and the database's
@@ -440,6 +552,29 @@ retention reads, which takes a moment on a large file.
 For an archived `traces.db`, open the file read-only and use
 `readTraceTimeline({ db, by: { incidentId } })` without a tag filter. The
 result contains the stored incident cause.
+
+## Observability records and reads
+
+`store.signals.record(signal)` saves the signals of `@jini-ai/core/contracts/observability-module`: run
+timing and retries, job runs, start-up steps, freezes, page paints, resource samples with processor use, and
+crashes. A store opened with `openDefaultLocalTrace` or `openAppTrace` exposes it as `signals`, and
+`openSqliteTrace` does when the loaded plugin provides it. Like every trace write it never throws into the
+caller: a signal that cannot be saved is reported through `onFailure`.
+
+Each kind has its own table, made with the first signal of that kind, so the file stays at schema version 5
+and a host that sends none gains none. An error report that carries its `origin` or thrown value also gets a
+row of grouping facts: origin, type, code, file, function and group id. The thrown value itself is not stored.
+`minifiedOrigins` groups those origins' errors by operation instead of by file and function.
+A group leaves out the line number, so two different errors of one type from the same function (or from small
+callbacks inside it) share a group and are counted as one.
+
+`timings` on an opened store, or `createTraceObservabilityReader({ path })` from the `reader` entry, reads
+AI runs and totals, error groups, crashes, resource samples and series, freezes, jobs and totals, start-up
+steps and page paints. Every read covers the last 24 hours unless given `since`, returns at most `limit`
+rows with `truncated` set when more exist, and gives `null` for a figure nobody recorded. A job still queued
+or running is returned whatever its age. It is `stuck` after `jobStuckLimits.byName[name]`, else the read's
+`stuckAfterMs`, else `jobStuckLimits.afterMs`, else 15 minutes. Error reads return the masked message; no
+read is an export.
 
 ## Timings
 
@@ -477,10 +612,14 @@ Run local tracing on in development, off in production unless the host chooses:
 no environment variable for this. When queries are filtered (`recordDbQueries`), `db.query` rows
 cover only the slow and failed ones; the totals are on each request span.
 
+A page's own telemetry posts are the one kind of request that leaves no `http.request` row, and only
+when the post succeeds and takes 50 ms or less. The telemetry ingress marks its answer with the
+`x-jini-quiet-request` response header, so a host's route adapter must pass response headers on.
+
 ```ts
 import { readTraceTimings, readSlowestTraces, readTraceTimingExamples, readTraceSpans } from '@jini-ai/provider-plugins/observability-sqlite-trace/reader';
 
-const { rows, truncated } = await readTraceTimings({ path }, { sort: 'p95', kinds: ['http.request'], limit: 20 });
+const { rows, truncated } = await readTraceTimings({ path }, { sort: 'p95', kinds: ['http.request'], minCount: 20, limit: 20 });
 const slowest = await readSlowestTraces({ path }, { limit: 5 });
 // The slowest occurrences behind one row.
 const examples = await readTraceTimingExamples({ path }, { kind: rows[0]!.kind, name: rows[0]!.name, limit: 10 });
@@ -522,6 +661,13 @@ A launch is listed when it was alive in the window (the same 24-hour default). `
 The status is judged from the process list of the machine doing the read, so it is meaningless for a
 file copied from another machine or written from another container. A process killed before its
 queued stop was written also reads as `ended_unexpectedly`.
+
+The next start that records a launch also writes one crash for each earlier launch of the same app and
+scenario that reads `ended_unexpectedly`: reason `ended_unexpectedly`, dated at its last beat, under the
+launch's process role (`processRole` on the openers, `launch.role` on the factories). It is left out when
+that launch already saved a crash for the same role, or any crash when it named no role. Each launch is
+judged once, and `onCrashImported` is told. Launches recorded before this was added are not reported. A
+process that exits without `dispose` is reported too, so dispose on every normal way out.
 
 - Percentiles are nearest-rank: the smallest recorded duration at or above that share of the rows.
 - Work that is still running is left out.

@@ -106,6 +106,44 @@ it.each(['publish', 'plan'])('refuses undocumented removals from stable latest b
   expect(release.check).not.toHaveBeenCalled();
 });
 
+it.each(['publish', 'plan'])('names every never-published requirement until npm has them: %s', async mode => {
+  if (mode === 'plan') process.argv.push('--plan');
+  const [first, second, newcomer, base, optional] = ['first', 'second', 'newcomer', 'newcomer-base', 'optional-newcomer']
+    .map(short => `@jini-ai/${short}`) as [string, string, string, string, string];
+  const entry = (name: string, extra: object = {}) => [name, { dir: scratch, pkg: { name, version: '0.7.10', ...extra } }] as const;
+  release.registry.mockReturnValue(new Map([
+    entry(first, { dependencies: { [newcomer]: 'workspace:^' }, peerDependencies: { [optional]: '^0.7.0' },
+      peerDependenciesMeta: { [optional]: { optional: true } } }),
+    entry(second, { peerDependencies: { [newcomer]: '^0.7.0' } }),
+    entry(newcomer, { dependencies: { [base]: 'workspace:^' } }),
+    entry(base),
+    entry(optional),
+  ]));
+  release.pack.mockImplementation(() => { throw new Error('Reached packing'); });
+  const onNpm = new Set([first, second]);
+  release.registryView.mockImplementation((_command, args: string[]) => onNpm.has(args[1]!.slice(0, args[1]!.lastIndexOf('@')))
+    ? { status: 0, stdout: JSON.stringify({ version: '0.7.8', versions: ['0.7.8'] }) }
+    : { status: 1, stderr: 'npm error code E404' });
+  const lines = [`${newcomer} has never been published; needed by ${first}, ${second}`,
+    `${base} has never been published; needed by ${newcomer}`];
+
+  if (mode === 'plan') await main();
+  else await expect(main()).rejects.toThrow(lines.join('\n'));
+
+  const blocked = readFileSync(summary, 'utf8');
+  expect(blocked).toContain(mode === 'plan' ? `would stop before any upload: ${lines[1]}` : 'stopped before completion');
+  expect(blocked).not.toContain(`${optional} has never been published; needed`);
+  expect(release.pack).not.toHaveBeenCalled();
+
+  // Publishing by hand changes only what npm answers; the same command then gets past the check.
+  onNpm.add(newcomer).add(base);
+  rmSync(summary);
+  if (mode === 'plan') await main();
+  else await expect(main()).rejects.toThrow('Reached packing');
+
+  expect(readFileSync(summary, 'utf8')).not.toContain('would stop before any upload');
+});
+
 it('includes the error name, message and stack in the release log', () => {
   const error = new TypeError('Catalog fixture mismatch');
   const output = formatPublishError(error);
@@ -348,7 +386,8 @@ it.each([undefined, '1.0.0'])('preflights a required dependency excluded by the 
   });
   if (version === undefined) {
     await expect(main()).rejects.toThrow('required publication is not visible');
-    expect(release.registryView).toHaveBeenCalledTimes(7);
+    // Two for what npm has of the package and of its excluded dependency, then six for the version.
+    expect(release.registryView).toHaveBeenCalledTimes(8);
     expect(release.upload).not.toHaveBeenCalled();
   } else {
     await main();

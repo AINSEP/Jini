@@ -4,8 +4,8 @@ import { test, vi } from "vitest";
 import { NodeClient, createTransport, getCurrentScope } from "@sentry/node";
 import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace-base';
 import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
-import { combineObservabilityPorts } from '@jini-ai/diagnostics/observability';
-import { createTracker } from '@jini-ai/diagnostics/observability/node';
+import { combineObservabilityPorts } from '@jini-ai/observability';
+import { createTracker } from '@jini-ai/observability/node';
 import { OBSERVABILITY_CONTEXT, hostScope, withHost } from './observability-host.js';
 import { createOtelObservabilityAdapter as rawOtelAdapter } from '../observability-opentelemetry/opentelemetry.js';
 
@@ -28,6 +28,7 @@ test.each(['ftp://public@sentry.invalid/123', 'https://%ZZ@sentry.invalid/123'])
   const close = vi.fn(async () => true);
   const resource = createSentryObservabilityAdapter({ config: { ...CONFIG, dsn } }, {
     client: { close, getOptions: () => ({}) } as never,
+    nativeCrashUpload: true,
   });
   try { assert.equal(Object.hasOwn(resource.port, 'crashUpload'), false); }
   finally { await resource.dispose(); }
@@ -61,12 +62,13 @@ test('revoked Sentry pending spans and queued errors are dropped while a fresh c
     });
     try {
       const operation = resource.port.trackOperation({ name: revoked ? 'revoked' : 'fresh' });
-      resource.port.reportError({ error: new Error(revoked ? 'revoked' : 'fresh'), context: { operation: 'fixture' } });
+      // The code, not the message, is what tells the two apart at the other end.
+      resource.port.reportError({ error: Object.assign(new Error('failure'), { code: revoked ? 'revoked' : 'fresh' }), context: { operation: 'fixture' } });
       if (revoked) retirement.abort();
       operation.end({ outcome: 'completed', failed: false });
     } finally { resume(); await resource.dispose(); capture.mockRestore(); }
   }
-  assert.deepEqual(items.filter(item => item.type === 'event').map(item => item.payload.exception.values[0].value), ['fresh']);
+  assert.deepEqual(items.filter(item => item.type === 'event').map(item => item.payload.tags['error.code']), ['fresh']);
   assert.deepEqual(items.filter(item => item.type === 'transaction').map(item => item.payload.transaction), ['fresh']);
 });
 
@@ -120,7 +122,7 @@ test('memory diagnostic severity is a warning in the destination envelope', asyn
   const events = items.filter(item => item.type === 'event');
   assert.equal(events.length, 1);
   assert.equal(events[0]!.payload.level, 'warning');
-  assert.deepEqual(events[0]!.payload.contexts.operation, { process: 'renderer', rss_0_mb: 1000, rss_1_mb: 1300 });
+  assert.deepEqual(events[0]!.payload.contexts.operation, { process: 'renderer' }, 'a name outside the closed list is not sent');
 });
 
 test("obs2 #1: a credential-shaped error code never reaches Sentry; the type reads as the class", async () => {
@@ -194,9 +196,9 @@ test("review #6: repeated private clients deliver, close and release only their 
         assert.deepEqual(listeners.slice(0, baseline.length), baseline);
         assert.equal(listeners.length, baseline.length + 2);
         assert.equal(new Set(listeners.slice(baseline.length)).size, 2);
-        port.reportError({ error: new Error(`lifecycle-${i}`), context: { operation: 'fixture.lifecycle' } });
+        port.reportError({ error: Object.assign(new Error('failure'), { code: `lifecycle-${i}` }), context: { operation: 'fixture.lifecycle' } });
       } finally { await dispose(); }
-      assert.deepEqual(items.filter(item => item.type === 'event').map(item => item.payload.exception.values[0].value), [`lifecycle-${i}`]);
+      assert.deepEqual(items.filter(item => item.type === 'event').map(item => item.payload.tags['error.code']), [`lifecycle-${i}`]);
       assert.deepEqual(process.listeners("beforeExit"), baseline);
       assert.equal(close.mock.calls.length, i + 1);
       assert.equal(close.mock.calls[i]?.[0], 2_000);
@@ -210,20 +212,23 @@ test("review #6: repeated private clients deliver, close and release only their 
   }
 });
 
-test('a tagged incident exports its label, ID and frames without its message', async () => {
+test('a tagged incident exports its label, ID, frames and masked message, without the computer name', async () => {
   const { items, transport } = recordingTransport();
   const { port, dispose } = createSentryObservabilityAdapter({ config: CONFIG }, { transport });
-  port.reportError({ error: new Error('secret canary-XYZ'), context: {
-    operation: 'site.export', incidentId: 'ERR-1111-2222-3333-4444', label: 'TypeError',
-  } });
+  const error = new Error(`Export failed for jo@example.com (+1 415 555 0134) reading /Users/private-home/site.json with ${SECRET}`);
+  port.reportError({ error, context: { operation: 'site.export', incidentId: 'ERR-1111-2222-3333-4444', label: 'TypeError' } });
   await dispose();
   const events = items.filter(item => item.type === 'event');
   assert.equal(events.length, 1, 'one incident produces one event');
   const exception = events[0]!.payload.exception.values[0];
   assert.equal(exception.type, 'TypeError', 'the supplied label is the exception type');
-  assert.equal(exception.value, 'ERR-1111-2222-3333-4444', 'the incident ID replaces the message');
+  assert.equal(events[0]!.payload.tags['incident.id'], 'ERR-1111-2222-3333-4444');
+  assert.match(exception.value, /^Export failed for .* reading ~\/site\.json with /, 'the rest of the message stays readable');
   assert.ok(exception.stacktrace.frames.length > 0, 'original stack frames remain available');
-  assert.ok(!JSON.stringify(events[0]).includes('canary-XYZ'), 'the message never enters the event');
+  for (const hidden of ['jo@example.com', '415 555 0134', 'private-home', SECRET]) {
+    assert.equal(JSON.stringify(events[0]).includes(hidden), false, hidden);
+  }
+  assert.equal(events[0]!.payload.server_name, undefined, 'a computer name often holds a person\'s name');
 });
 
 test('Sentry operation traceIds belong to that tracker outside its active scope', async () => {
@@ -259,7 +264,7 @@ test("operation end: settled attributes and failure status reach the transaction
   const { items, transport } = recordingTransport();
   const { port, dispose } = createSentryObservabilityAdapter({ config: CONFIG }, { transport });
   const tracker = port.trackOperation({ name: "site.publish", attributes: { "publish.target": "pages" } });
-  tracker.end({ outcome: "AUTH_FAILED", failed: true, attributes: { attempt: 2 } });
+  tracker.end({ outcome: "AUTH_FAILED", failed: true, attributes: { jobName: "publish", attempt: 2 } });
   tracker.end({ outcome: "published", failed: false });
   port.trackOperation({ name: "plain" }).end({ outcome: "completed", failed: false });
   await flush(); await dispose();
@@ -267,7 +272,9 @@ test("operation end: settled attributes and failure status reach the transaction
   assert.equal(transactions.length, 2);
   assert.equal(transactions[0].status, "internal_error");
   assert.equal(transactions[0].data["operation.outcome"], "AUTH_FAILED");
-  assert.equal(transactions[0].data.attempt, 2);
+  assert.equal(transactions[0].data.jobName, "publish");
+  assert.equal(transactions[0].data.attempt, undefined);
+  assert.equal(transactions[0].data["publish.target"], undefined);
   assert.equal(transactions[1].status, "ok");
 });
 
@@ -275,12 +282,13 @@ test("an error reported inside an operation's run() is attached to it; a non-Err
   const { items, transport } = recordingTransport();
   const { port, dispose } = createSentryObservabilityAdapter({ config: CONFIG }, { transport });
   const tracker = port.trackOperation({ name: "outbox.deliver" });
-  tracker.run(() => port.reportError({ error: "plain string failure", context: { operation: "outbox.deliver", attributes: { "event.name": "entry.updated" } } }));
+  tracker.run(() => port.reportError({ error: "plain string failure", context: { operation: "outbox.deliver", attributes: { jobName: "entry.updated", "event.name": "entry.updated" } } }));
   tracker.end({ outcome: "error", failed: true });
   await flush(); await dispose();
   const [event] = items.filter((item) => item.type === "event");
   assert.equal(event?.payload.exception.values[0].type, "string");
-  assert.equal(event?.payload.contexts.operation["event.name"], "entry.updated");
+  assert.equal(event?.payload.contexts.operation.jobName, "entry.updated");
+  assert.equal(event?.payload.contexts.operation["event.name"], undefined);
   assert.equal(event?.payload.contexts.trace.trace_id, items.find((item) => item.type === "transaction")!.payload.contexts.trace.trace_id);
 });
 
@@ -379,47 +387,33 @@ test('release reaches the private client and delivered event without global init
 });
 
 test.each([
-  ['https://public@sentry.invalid/123', 'https://sentry.invalid/api/123/minidump/?sentry_key=public'],
-  ['https://public:fixture-secret@sentry.invalid/prefix/123', 'https://sentry.invalid/prefix/api/123/minidump/?sentry_key=public'],
-  ['http://public@localhost:9000/123', 'http://localhost:9000/api/123/minidump/?sentry_key=public'],
-])('crashUpload derives only publishable upload configuration from %s', async (dsn, submitURL) => {
-  const { transport } = recordingTransport();
-  const resource = createSentryObservabilityAdapter({ config: { ...CONFIG, dsn } }, { transport });
-  try {
-    assert.deepEqual(resource.port.crashUpload?.({ release: 'fixture-app@1.2.3', environment: 'fixture' }), {
-      submitURL, globalExtra: { sentry: JSON.stringify({ release: 'fixture-app@1.2.3', environment: 'fixture' }) },
-    });
-  } finally { await resource.dispose(); }
-});
-
-test('crashUpload is absent on noop and when a borrowed client has no usable configured DSN', async () => {
-  assert.equal(Object.hasOwn(createNoopObservabilityPort({}), 'crashUpload'), false);
-  for (const dsn of ['', 'not-a-dsn', 'https://sentry.invalid/123', 'https://public@sentry.invalid/no-project']) {
-    const resource = createSentryObservabilityAdapter({ config: { ...CONFIG, dsn } }, {
-      client: { close: async () => true, getOptions: () => ({}) } as never,
-    });
-    assert.equal(Object.hasOwn(resource.port, 'crashUpload'), false);
-    await resource.dispose();
-  }
-});
-
-test.each([
+  'https://public@sentry.invalid/123',
+  'https://public:fixture-secret@sentry.invalid/prefix/123',
+  'http://public@localhost:9000/123',
   'not-a-url',
-  'ftp://public@sentry.invalid/123',
-  'https://sentry.invalid/123',
-  'https://public@sentry.invalid/not-a-project',
-  'https://public@sentry.invalid/',
-  'https://%ZZ@sentry.invalid/123',
-])('invalid native-upload DSN withholds crashUpload: %s', async dsn => {
+])('offers no native crash upload, which would send process memory, unless the host asks, for %s', async dsn => {
+  assert.equal(Object.hasOwn(createNoopObservabilityPort({}), 'crashUpload'), false);
   const { items, transport } = recordingTransport();
-  const resource = createSentryObservabilityAdapter({ config: { ...CONFIG, dsn } }, { transport });
-  try {
-    assert.equal(Object.hasOwn(resource.port, 'crashUpload'), false);
-  } finally { await resource.dispose(); }
+  const resource = createSentryObservabilityAdapter({ config: { ...CONFIG, dsn } }, { transport, exportEnabled: true });
+  try { assert.equal(Object.hasOwn(resource.port, 'crashUpload'), false); }
+  finally { await resource.dispose(); }
   assert.deepEqual(items, []);
 });
 
-test.each(['non-Error', 'stackless Error'])('an incident with %s exports its ID without inventing a label or frames', async kind => {
+test('a host that asks gets the native crash upload address, and only when it may export', async () => {
+  const where = { release: '1.2.3', environment: 'desktop' };
+  for (const exportEnabled of [true, false]) {
+    const { transport } = recordingTransport();
+    const resource = createSentryObservabilityAdapter({ config: CONFIG }, { transport, exportEnabled, nativeCrashUpload: true });
+    try {
+      assert.deepEqual(resource.port.crashUpload?.(where), exportEnabled
+        ? { submitURL: 'https://sentry.invalid/api/1/minidump/?sentry_key=public', globalExtra: { sentry: JSON.stringify(where) } }
+        : undefined);
+    } finally { await resource.dispose(); }
+  }
+});
+
+test.each(['non-Error', 'stackless Error'])('an incident with %s exports its message and ID without inventing a label or frames', async kind => {
   const stackless = new Error('private incident detail');
   delete stackless.stack;
   const error = kind === 'non-Error' ? 'private incident detail' : stackless;
@@ -429,24 +423,24 @@ test.each(['non-Error', 'stackless Error'])('an incident with %s exports its ID 
   try {
     assert.equal(resource.port.reportError({ error, context: { operation: 'site.export', incidentId: 'ERR-5555-6666' } }), undefined);
     assert.equal(capture.mock.calls.length, 1);
-    assert.deepEqual(capture.mock.calls[0]![0].exception, { values: [{ value: 'ERR-5555-6666' }] });
+    assert.deepEqual(capture.mock.calls[0]![0].exception, { values: [{ value: 'private incident detail' }] });
     await resource.dispose();
     const events = items.filter(item => item.type === 'event');
     assert.equal(events.length, 1);
-    assert.equal(events[0]!.payload.exception.values[0].value, 'ERR-5555-6666');
+    assert.equal(events[0]!.payload.tags['incident.id'], 'ERR-5555-6666');
+    assert.equal(events[0]!.payload.exception.values[0].value, 'private incident detail');
     assert.equal(events[0]!.payload.exception.values[0].stacktrace, undefined);
-    assert.equal(JSON.stringify(events).includes('private incident detail'), false);
   } finally { await resource.dispose(); capture.mockRestore(); }
 });
 
-test.each([true, false])('tagged=%s exports safe frames and omits message secrets, frame URL data, home paths and causes', async tagged => {
+test.each([true, false])('tagged=%s exports safe frames and a masked message and cause, without frame URL data or home paths', async tagged => {
   const { items, transport } = recordingTransport();
   // An older host's helper only recognizes the attribute argument.
   const context = { ...OBSERVABILITY_CONTEXT, redactOperationAttributes: (input: Parameters<typeof OBSERVABILITY_CONTEXT.redactOperationAttributes>[0]) =>
     OBSERVABILITY_CONTEXT.redactOperationAttributes(input) };
   const { port, dispose } = sentryAdapter({ config: CONFIG, context }, { exportEnabled: true, transport });
   const id = 'ERR-1111-2222-3333-4444';
-  const cause = new Error('private nested cause');
+  const cause = new Error(`Disk refused the write for jo@example.com with ${SECRET}, see /Users/private-home/cause.log`);
   const original = new Error('Write failed with moss', { cause });
   original.stack = [
     'Error: Write failed with moss',
@@ -455,19 +449,19 @@ test.each([true, false])('tagged=%s exports safe frames and omits message secret
     '    at call (/opt/moss.js:20:3)',
   ].join('\n');
   port.reportError({ error: original, context: {
-    operation: 'site.export', attributes: { moss: 'private-attribute-key', 'site.target': 'known-host', 'site.label': 'moss' },
+    operation: 'site.export', attributes: { moss: 'private-attribute-key', jobName: 'known-host', 'site.label': 'moss' },
     exactSecrets: ['moss'], ...(tagged ? { incidentId: id, label: 'Error' } : {}),
   } });
   await dispose();
   const events = items.filter(item => item.type === 'event');
   assert.equal(events.length, 1);
   const body = JSON.stringify(events);
-  for (const secret of ['moss', 'private-attribute-key', 'privateFunction', 'secret-user', 'secret-pass', 'query-canary', 'fragment-canary', 'private-home', 'secret-folder', 'private nested cause']) {
+  for (const secret of ['moss', 'private-attribute-key', 'privateFunction', 'secret-user', 'secret-pass', 'query-canary', 'fragment-canary', 'private-home', 'secret-folder', 'jo@example.com', SECRET]) {
     assert.equal(body.includes(secret), false, secret);
   }
+  assert.ok(body.includes('Disk refused the write for '), 'the rest of the cause arrives');
   const [exception] = events[0]!.payload.exception.values;
-  assert.equal(events[0]!.payload.contexts.operation['site.target'], 'known-host');
+  assert.equal(events[0]!.payload.contexts.operation.jobName, 'known-host');
   assert.equal(exception.stacktrace.frames.some((frame: { filename?: string }) => frame.filename === 'safe-source.js'), true);
-  if (tagged) assert.equal(exception.value, id);
-  else assert.match(exception.value, /^Write failed with /);
+  assert.match(exception.value, /^Write failed with /);
 });

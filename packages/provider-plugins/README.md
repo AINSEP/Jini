@@ -17,7 +17,13 @@ never dependencies or peers of a core `@jini-ai/*` package.
 Observability factories deny outbound delivery unless the host passes `exportEnabled: true` in
 factory options, independently of saved configuration and user consent. Hosts use diagnostics'
 `observabilityExportAllowed` decision with their own runtime facts. Sentry uses its private client's
-SDK `enabled` option and guards borrowed clients; denied instances advertise no native `crashUpload`.
+SDK `enabled` option and guards borrowed clients. The Sentry adapter offers no native `crashUpload`:
+a minidump holds process memory.
+
+Neither exporting adapter sends what a person typed: no error message, a closed list of attribute
+names, values that look like names from code, and no cost. A host that wants provider and model
+names, tool names or token counts sent passes `aiFields: { model, toolNames, tokens }` in the factory
+options; each is off when absent.
 OpenTelemetry retains local tracing and metric admission with no export processors/readers when
 denied. Analytics and AI tracing keep their existing policies.
 

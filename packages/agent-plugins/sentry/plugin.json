@@ -7,7 +7,6 @@
   "license": "Apache-2.0",
   "extensions": {
     "jini": {
-      "toolKeywords": { "observability_send_test_error": "Sentry" },
       "displayName": "Sentry",
       "summary": "Sends your site's errors to Sentry. Ask the assistant to add error tracking.",
       "id": "jini/sentry",

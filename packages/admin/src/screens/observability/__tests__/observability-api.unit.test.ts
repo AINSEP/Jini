@@ -6,7 +6,7 @@ function setup() {
   const prefix = "/workspaces/ops-ws/system";
   const responses = new Map<string, unknown>([
     [`GET ${prefix}/observability-status`, { enabled: true, serviceName: "admin-edge" }],
-    [`POST ${prefix}/observability/test-error`, { providers: [{ providerId: "otel", signals: ["error"] }] }],
+    [`POST ${prefix}/observability/self-test`, { errorId: "ERR-1111-2222-3333-4444", saved: "pass" }],
     [`GET ${prefix}/tool-gaps`, { entries: [] }],
     [`GET ${prefix}/server-logs`, { entries: [], matched: 12, buffered: 12, truncated: false, capturing: true }],
     [`GET ${prefix}/server-logs?level=warn&contains=worker+%2B+queue&limit=0`, {
@@ -21,11 +21,11 @@ function setup() {
   return createObservabilityApi({ request, workspaceId: "ops-ws" });
 }
 
-it("reads workspace status and gaps, but sends the telemetry test signal with POST", async () => {
+it("reads workspace status and gaps, but runs the self-test with POST", async () => {
   const api = setup();
   await expect(api.getObservabilityStatus()).resolves.toEqual({ enabled: true, serviceName: "admin-edge" });
   await expect(api.getToolGaps()).resolves.toEqual({ entries: [] });
-  await expect(api.sendObservabilityTestError()).resolves.toEqual({ providers: [{ providerId: "otel", signals: ["error"] }] });
+  await expect(api.runObservabilitySelfTest()).resolves.toEqual({ errorId: "ERR-1111-2222-3333-4444", saved: "pass" });
 });
 
 it("leaves the unfiltered log URL bare and encodes defined filters even when the limit is zero", async () => {

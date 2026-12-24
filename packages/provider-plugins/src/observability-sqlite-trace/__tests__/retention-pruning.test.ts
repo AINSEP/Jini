@@ -4,8 +4,10 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { SqliteTraceDatabase, SqlValue } from '../contract.js';
 import { pruneCompletedTraces } from '../reader.js';
+import { pruneHeld } from '../retention-pruning.js';
 import { createRetentionMaintenance } from '../retention.js';
 import { migrate } from '../schema.js';
+import { createSignalTable } from '../signal-tables.js';
 import { openTestTraceDatabase } from './trace-database.js';
 
 const tags = { app: 'test', scenario: 'pruning', commit: 'one' };
@@ -58,6 +60,19 @@ test('each table is read in time order from its index, without sorting it', asyn
     // A sort of rows sharing one timestamp is fine; sorting the whole result is not.
     expect(plan).not.toContain('USE TEMP B-TREE FOR ORDER BY');
   }
+});
+
+test('size pressure removes the oldest rows of a signal table too', async () => {
+  for (const statement of createSignalTable('process_samples')) await db.run(statement);
+  await db.run({ sql: `INSERT INTO process_samples (app, scenario, "commit", at, role)
+    VALUES ('test', 'pruning', 'one', 60, 'daemon'), ('test', 'pruning', 'one', 61, 'daemon')` });
+  await errors(1, { occurredAt: 70 });
+  let measured = 0;
+  // Over the limit on the first measure only. Nothing here is old enough to expire.
+  const result = await pruneCompletedTraces({ ...retention(), usedBytes: async () => (measured++ === 0 ? 2_000_000 : 0) });
+  expect(result).toEqual({ removed: 1, overBudget: false });
+  expect(await count('process_samples')).toBe(1);
+  expect(await count('errors')).toBe(1);
 });
 
 test('candidates are searched for outside the write transaction', async () => {
@@ -161,4 +176,96 @@ test('opening an existing version 5 file adds the time indexes without raising i
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+
+test('counts a partial removal of a run and trims expired markers within that batch', async () => {
+  await db.exec({ sql: `INSERT INTO runs (app, scenario, "commit", trace_id, ended_at)
+    VALUES ('test', 'pruning', 'one', 'old-run', 10);
+    WITH RECURSIVE markers(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM markers WHERE n < 10000)
+    INSERT INTO trace_counters (name, value) SELECT 'expired:old-marker-' || n, n FROM markers;` });
+  await errors(250);
+  await db.exec({ sql: "UPDATE errors SET trace_id = 'old-run'" });
+  const result = await pruneHeld({ ...retention(), nowMs: 1_000, keepGoing: () => false });
+  expect(result).toMatchObject({ removed: 100, pending: true });
+  expect(await count('runs')).toBe(1);
+  expect(await count('errors')).toBe(150);
+  const [markers] = await db.query({ sql: "SELECT count(*) AS count FROM trace_counters WHERE name LIKE 'expired:%'" });
+  expect(markers?.count).toBe(10_000);
+});
+
+
+test('bounds eligibility checks and resumes past an entirely ineligible candidate window', async () => {
+  using trace = openTestTraceDatabase();
+  const handle = trace.db;
+  await migrate({ db: handle });
+  await handle.exec({ sql: `INSERT INTO runs (app, scenario, "commit", trace_id, started_at)
+    VALUES ('test', 'pruning', 'one', 'open-run', 0);
+    WITH RECURSIVE ids(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM ids WHERE i < 1000)
+    INSERT INTO spans(app,scenario,"commit",span_id,trace_id,kind,name,started_at,ended_at)
+    SELECT 'test','pruning','one',CAST(i AS TEXT),
+      CASE WHEN i = 101 THEN 'detached' ELSE 'open-run' END,'operation','work',1,2 FROM ids` });
+  let examined = 0;
+  trace.sqlite.function('observe_candidate', () => { examined++; return 1; });
+  const query = handle.query;
+  handle.query = statement => query(statement.sql.includes('ORDER BY') && statement.sql.includes('FROM spans local')
+    ? { ...statement, sql: statement.sql.replace('NOT EXISTS (SELECT 1 FROM runs owner', 'observe_candidate() AND NOT EXISTS (SELECT 1 FROM runs owner') }
+    : statement);
+  const options = { ...retention(), db: handle, keepGoing: () => false };
+  const first = await pruneHeld(options);
+  expect(examined).toBe(100);
+  expect(first).toMatchObject({ removed: 0, pending: true });
+  examined = 0;
+  expect(await pruneHeld(options)).toMatchObject({ removed: 1 });
+  expect(examined).toBe(100);
+});
+
+test('pressure resumes an ineligible window before removing newer rows from another table', async () => {
+  await db.exec({ sql: `INSERT INTO runs (app, scenario, "commit", trace_id, started_at)
+    VALUES ('test', 'pruning', 'one', 'active', 1);
+    WITH RECURSIVE ids(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM ids WHERE i < 180)
+    INSERT INTO spans (app, scenario, "commit", trace_id, span_id, kind, name, started_at, ended_at)
+    SELECT 'test', 'pruning', 'one', 'active', CAST(i AS TEXT), 'operation', 'span', 1, 60 FROM ids;
+    INSERT INTO spans (app, scenario, "commit", trace_id, span_id, kind, name, started_at, ended_at)
+    VALUES ('test', 'pruning', 'one', 'closed', 'old', 'operation', 'span', 1, 61);` });
+  await errors(1, { occurredAt: 90 });
+  const options = { ...retention(), usedBytes: async () => 2_000_000, keepGoing: () => false };
+  expect(await pruneHeld(options)).toMatchObject({ removed: 0, pending: true });
+  expect(await count('errors')).toBe(1);
+  expect(await pruneHeld(options)).toMatchObject({ removed: 1 });
+  expect(await db.query({ sql: "SELECT span_id FROM spans WHERE span_id = 'old'" })).toEqual([]);
+  expect(await count('errors')).toBe(1);
+  for (let pass = 0; pass < 3 && await count('errors') > 0; pass++) await pruneHeld(options);
+  expect(await count('errors')).toBe(0);
+});
+
+test('active span and tool checks seek into incomplete child indexes', async () => {
+  const original = db.query;
+  const plans: string[] = [];
+  db.query = async statement => {
+    if (statement.sql.includes('FROM spans active') || statement.sql.includes('FROM tool_calls child')) {
+      const rows = await original({ ...statement, sql: `EXPLAIN QUERY PLAN ${statement.sql}` });
+      plans.push(...rows.map(row => String(row.detail)));
+    }
+    return original(statement);
+  };
+  await errors(1);
+  await pruneHeld(retention());
+  expect(plans.some(line => line.includes('SEARCH active USING INDEX spans_active_trace'))).toBe(true);
+  expect(plans.some(line => line.includes('SEARCH child USING INDEX tool_calls_active_started'))).toBe(true);
+  expect(plans.some(line => line.includes('SEARCH child USING INDEX tool_calls_active_results'))).toBe(true);
+});
+
+test('the facts of an error leave with it, even when they are newer than the age limit', async () => {
+  for (const statement of createSignalTable('error_facts')) await db.run(statement);
+  await db.run({ sql: `INSERT INTO runs (app, scenario, "commit", trace_id, started_at, ended_at)
+    VALUES ('test', 'pruning', 'one', 'old', 1, 2)` });
+  await db.run({ sql: `INSERT INTO errors (app, scenario, "commit", error_id, trace_id, operation, message, occurred_at)
+    VALUES ('test', 'pruning', 'one', 'failed', 'old', 'op', 'message', 90)` });
+  await db.run({ sql: `INSERT INTO error_facts (app, scenario, "commit", error_id, group_id, grouped_by, type, synthetic, occurred_at)
+    VALUES ('test', 'pruning', 'one', 'failed', 'group', 'message', 'Error', 0, 90),
+      ('test', 'pruning', 'one', 'other', 'group', 'message', 'Error', 0, 90)` });
+  await pruneCompletedTraces(retention());
+  expect(await count('errors')).toBe(0);
+  expect(await db.query({ sql: 'SELECT error_id FROM error_facts' })).toEqual([{ error_id: 'other' }]);
 });

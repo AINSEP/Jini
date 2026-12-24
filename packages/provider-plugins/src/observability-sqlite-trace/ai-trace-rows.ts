@@ -1,16 +1,23 @@
-import { fromThrown, failureReason, type FailureRecord } from '@jini-ai/core/redaction';
 import type {
   AiCapturedText, AiContentCapture, AiTraceEvent, AiTraceModelTurn, AiTracePayloadSizes,
   AiTraceRunFinished, AiTraceRunStarted, AiTraceToolCall, AiTokenUsage,
 } from '@jini-ai/core/contracts/ai-trace';
 import type { SqliteTraceTags } from './contract.js';
-import { mask } from './redaction.js';
-import { ERROR_KEY, RUN_KEY, TOOL_KEY, TURN_KEY, update, upsert, type Statement } from './statements.js';
+import type { TraceErrorText } from '@jini-ai/core/errors/group';
+import { mask, maskErrorText } from './redaction.js';
+import { RUN_KEY, TOOL_KEY, TURN_KEY, update, upsert, type Statement } from './statements.js';
 
 export interface AiTraceRowSettings {
   tags: SqliteTraceTags;
   secrets: readonly string[];
+  homeDir?: string | undefined;
   capture: AiContentCapture;
+  errorText: TraceErrorText;
+}
+
+/** Time columns are integers in a strict table, and a host's clock may give fractions. */
+function whole<Time extends number | null>(ms: Time): Time {
+  return (ms === null ? null : Math.round(ms)) as Time;
 }
 
 function captured({ value, settings }: { value: AiCapturedText | null; settings: AiTraceRowSettings }): { chars: number | null; bytes: number | null; text: string | null } {
@@ -21,7 +28,32 @@ function captured({ value, settings }: { value: AiCapturedText | null; settings:
 
 function errorText({ message, label, settings }: { message: string | null; label: string; settings: AiTraceRowSettings }): string | null {
   if (message === null) return null;
-  return settings.capture === 'full' ? mask({ text: message, secrets: settings.secrets }) : label;
+  return settings.errorText === 'redacted' ? maskErrorText({ text: message, secrets: settings.secrets, homeDir: settings.homeDir }) : label;
+}
+
+/** A turn's or run's message. One marked as output is saved as its label below full capture, also when
+ * a host hands events to this store directly, with nothing before it to narrow them. */
+function messageText({ message, isOutput, label, settings }: {
+  message: string | null; isOutput: boolean | undefined; label: string; settings: AiTraceRowSettings;
+}): string | null {
+  const withheld = message !== null && isOutput === true && settings.capture !== 'full';
+  return errorText({ message: withheld ? label : message, label, settings });
+}
+
+function diagnosticMessage(input: Parameters<typeof messageText>[0]): string | null {
+  return messageText({ ...input, settings: { ...input.settings, capture: 'metadata' } });
+}
+
+/** A failed call's error message is kept at every capture level while error text is saved. Without
+ * one (its source sent only output), `null` leaves the column to the capture policy. */
+function toolFailureText({ event, settings }: { event: AiTraceToolCall; settings: AiTraceRowSettings }): string | null {
+  if (!event.isError || settings.errorText !== 'redacted') return null;
+  return errorText({ message: event.errorText ?? null, label: 'tool_error', settings });
+}
+
+/** A code is a label, but its sender chooses the text. */
+function errorCode({ code, settings }: { code: string | null | undefined; settings: AiTraceRowSettings }): string | null {
+  return code === null || code === undefined ? null : maskErrorText({ text: code, secrets: settings.secrets, homeDir: settings.homeDir });
 }
 
 function reportedModel({ event, settings }: { event: AiTraceRunStarted | AiTraceModelTurn; settings: AiTraceRowSettings }): string | null {
@@ -37,16 +69,17 @@ export function fillRunModel({ event, settings }: { event: AiTraceModelTurn; set
     sql: `UPDATE runs SET model = ? WHERE app = ? AND scenario = ? AND "commit" = ?
       AND trace_id = ? AND (model IS NULL OR trim(model) = '')`,
     params: [reportedModel({ event, settings }), app, scenario, commit, event.traceId],
+    bound: { table: 'runs', columns: ['model'] },
   };
 }
 
 function runStart({ event, settings }: { event: AiTraceRunStarted; settings: AiTraceRowSettings }): Statement {
   const input = captured({ value: event.input, settings });
   return upsert({ table: 'runs', conflictOn: RUN_KEY, row: {
-    ...settings.tags, trace_id: event.traceId, run_id: event.runId, agent_id: event.agentId,
-    provider: event.provider, model: reportedModel({ event, settings }), session_id: event.sessionId,
-    started_at: event.at, input_chars: input.chars, input_text: input.text,
-    tags: JSON.stringify(event.tags.map(text => mask({ text, secrets: settings.secrets }))),
+    ...settings.tags, trace_id: event.traceId, run_id: event.runId, agent_id: mask({ text: event.agentId, secrets: settings.secrets }),
+    provider: event.provider === null ? null : mask({ text: event.provider, secrets: settings.secrets }), model: reportedModel({ event, settings }), session_id: event.sessionId,
+    started_at: whole(event.at), input_chars: input.chars, input_text: input.text,
+    tags: JSON.stringify((event.tags ?? []).map(text => mask({ text, secrets: settings.secrets }))),
     parent_trace_id: event.parentTrace?.traceId ?? null, parent_span_id: event.parentTrace?.spanId ?? null,
   } });
 }
@@ -62,14 +95,16 @@ function modelTurn({ event, settings }: { event: AiTraceModelTurn; settings: AiT
   const usage = event.usage ?? UNREPORTED_USAGE;
   return upsert({ table: 'turns', conflictOn: TURN_KEY, row: {
     ...settings.tags, trace_id: event.traceId, turn_id: event.turnId, turn_index: event.index,
-    started_at: event.startedAt, ended_at: event.endedAt, model: reportedModel({ event, settings }),
+    started_at: whole(event.startedAt), ended_at: whole(event.endedAt), model: reportedModel({ event, settings }),
     input_chars: input.chars, input_text: input.text, output_chars: output.chars, output_text: output.text,
     reasoning_chars: reasoning.chars, reasoning_text: reasoning.text,
     input_tokens: usage.inputTokens, output_tokens: usage.outputTokens,
     cache_read_tokens: usage.cacheReadTokens, cache_write_tokens: usage.cacheWriteTokens,
-    reasoning_tokens: usage.reasoningTokens, cost_usd: event.costUsd, cost_source: event.costSource,
-    ttft_ms: event.ttftMs, stop_reason: event.stopReason === null ? null : mask({ text: event.stopReason, secrets: settings.secrets }),
-    error_message: errorText({ message: event.error, label: 'model_error', settings }), error_code: event.errorCode ?? null,
+    reasoning_tokens: usage.reasoningTokens,
+    ttft_ms: whole(event.ttftMs), first_event_ms: whole(event.firstEventMs ?? null), stop_reason: event.stopReason === null ? null : mask({ text: event.stopReason, secrets: settings.secrets }),
+    error_message: messageText({ message: event.error, isOutput: event.errorIsOutput, label: 'model_error', settings }),
+    diagnostic_message: diagnosticMessage({ message: event.error, isOutput: event.errorIsOutput, label: 'model_error', settings }),
+    error_code: errorCode({ code: event.errorCode, settings }),
     tool_call_count: event.toolCallCount ?? null,
   } });
 }
@@ -82,17 +117,21 @@ function safeToolLink(value: string, settings: AiTraceRowSettings): string | nul
 function toolCall({ event, settings }: { event: AiTraceToolCall; settings: AiTraceRowSettings }): Statement {
   const input = captured({ value: event.input, settings });
   const output = captured({ value: event.output, settings });
+  const diagnostic = toolFailureText({ event, settings });
   return upsert({ table: 'tool_calls', conflictOn: TOOL_KEY, row: {
     ...settings.tags, trace_id: event.traceId, tool_call_id: event.toolCallId, turn_id: event.turnId,
     name: mask({ text: event.name, secrets: settings.secrets }),
     input_chars: input.chars, input_bytes: input.bytes, input_text: input.text,
-    output_chars: output.chars, output_bytes: output.bytes, output_text: output.text,
+    output_chars: output.chars, output_bytes: output.bytes,
+    // A captured result (full capture) wins: it is the whole output, the message only says what failed.
+    output_text: output.text ?? diagnostic, diagnostic_message: diagnostic,
     image_count: event.imageCount ?? null, image_bytes: event.imageBytes ?? null,
     is_error: event.isError ? 1 : 0, abandoned: Number(event.abandoned === true),
-    error_class: event.errorClass, failure_stage: event.failureStage ?? null,
+    error_class: errorCode({ code: event.errorClass, settings }),
+    failure_stage: errorCode({ code: event.failureStage, settings }),
     bridge_tool_use_id: event.bridgeToolUseId === undefined ? null : safeToolLink(event.bridgeToolUseId, settings),
     delegated_tool_use_id: event.delegatedToolUseId === undefined ? null : safeToolLink(event.delegatedToolUseId, settings),
-    started_at: event.startedAt, ended_at: event.endedAt,
+    started_at: whole(event.startedAt), ended_at: whole(event.endedAt),
   } });
 }
 
@@ -106,25 +145,16 @@ export function turnPayloadStatement({ payload, settings }: { payload: AiTracePa
 
 function runFinish({ event, settings }: { event: AiTraceRunFinished; settings: AiTraceRowSettings }): Statement {
   return upsert({ table: 'runs', conflictOn: RUN_KEY, row: {
-    ...settings.tags, trace_id: event.traceId, ended_at: event.at, outcome: event.outcome,
-    error_message: errorText({ message: event.error?.message ?? null, label: 'run_error', settings }), error_code: event.error?.code ?? null,
+    ...settings.tags, trace_id: event.traceId, ended_at: whole(event.at), outcome: event.outcome,
+    error_message: messageText({
+      message: event.error?.message ?? null, isOutput: event.error?.messageIsOutput, label: 'run_error', settings,
+    }),
+    diagnostic_message: diagnosticMessage({
+      message: event.error?.message ?? null, isOutput: event.error?.messageIsOutput, label: 'run_error', settings,
+    }),
+    error_code: errorCode({ code: event.error?.code, settings }),
     turns: event.totals.turns, tool_calls: event.totals.toolCalls, tool_errors: event.totals.toolErrors,
-    input_tokens: event.totals.inputTokens, output_tokens: event.totals.outputTokens, cost_usd: event.totals.costUsd,
-  } });
-}
-
-// A deterministic incident ID makes a repeated terminal delivery an upsert. Using the existing
-// errors table keeps the full bounded fields queryable without changing the v1 schema.
-export function failureStatement({ event, failure, settings }: {
-  event: AiTraceRunFinished; failure: FailureRecord; settings: AiTraceRowSettings;
-}): Statement {
-  const safe = fromThrown({ error: failure }, { exactSecrets: settings.secrets });
-  const attributes = Object.fromEntries(Object.entries(safe).map(([key, value]) =>
-    [key, typeof value === 'string' ? mask({ text: value, secrets: settings.secrets }) : value]));
-  return upsert({ table: 'errors', conflictOn: ERROR_KEY, row: {
-    ...settings.tags, error_id: `run.failure:${event.traceId}`, trace_id: event.traceId,
-    operation: 'run.failure', occurred_at: event.at, level: 'error',
-    message: mask({ text: failureReason({ failure: safe }), secrets: settings.secrets }), attributes: JSON.stringify(attributes),
+    input_tokens: event.totals.inputTokens, output_tokens: event.totals.outputTokens,
   } });
 }
 

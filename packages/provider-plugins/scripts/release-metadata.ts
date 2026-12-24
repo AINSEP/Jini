@@ -22,7 +22,11 @@ async function writeJson(file: string, value: unknown): Promise<void> {
   await rename(temporary, file);
 }
 
-const traceId = 'observability-sqlite-trace';
+/** Entries a host imports directly, by export key: the plugin that holds each and its declarations. */
+const stableEntries = [
+  { id: 'observability-sqlite-trace', key: './observability-sqlite-trace/server', types: './dist/observability-sqlite-trace/index.d.ts' },
+  { id: 'observability-opentelemetry', key: './observability-opentelemetry/exporter', types: './dist/observability-opentelemetry/exporter.d.ts' },
+];
 const serverEntry = 'server/index.mjs';
 
 interface ReleaseEntry {
@@ -42,15 +46,12 @@ async function readBuiltManifest({ root, entry }: { root: string; entry: Release
   return manifest;
 }
 
-function traceServerExport({ entry, integrity }: { entry: ReleaseEntry; integrity: Record<string, string> }) {
+function stableExport({ entry, integrity, types }: { entry: ReleaseEntry; integrity: Record<string, string>; types: string }) {
   // The stable import must resolve to the exact integrity-sealed module beside the manifest.
   if (!integrity[serverEntry]) {
     throw new Error(`The ${entry.id} manifest does not list ${serverEntry} in its integrity map. Rebuild the provider artifact.`);
   }
-  return {
-    types: './dist/observability-sqlite-trace/index.d.ts',
-    default: `./${entry.path}/${serverEntry}`,
-  };
+  return { types, default: `./${entry.path}/${serverEntry}` };
 }
 
 export async function writeReleaseMetadata({ root }: { root: string }): Promise<void> {
@@ -67,8 +68,9 @@ export async function writeReleaseMetadata({ root }: { root: string }): Promise<
   const exports = { ...pkg.exports };
   for (const entry of index.values()) {
     const { integrity } = await readBuiltManifest({ root, entry });
-    // Only SQLite trace exposes a stable server entry for hosts that import the module directly.
-    if (entry.id === traceId) exports[`./${traceId}/server`] = traceServerExport({ entry, integrity });
+    for (const { key, types } of stableEntries.filter(stable => stable.id === entry.id)) {
+      exports[key] = stableExport({ entry, integrity, types });
+    }
   }
   for (const [key, target] of Object.entries(exports)) {
     // Host libraries and wildcard subpaths are not manifest aliases.

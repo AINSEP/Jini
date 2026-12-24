@@ -54,7 +54,7 @@
  *    permission dialog on every screenshot reintroduces exactly that friction.
  * 3. **Server-side headless Chromium against an authenticated URL.** True pixels and high fidelity,
  *    but it renders a FRESH page load — wrong scroll position, no open dialog, no in-progress edit,
- *    none of the state that made the operator ask in the first place. `@jini-ai/diagnostics`'s `web-evidence/browser-port.ts`
+ *    none of the state that made the operator ask in the first place. `@jini-ai/observability`'s `web-evidence/browser-port.ts`
  *    (the host's existing headless-browser adapter) already documents that Chromium may be entirely
  *    ABSENT from a self-hosted host image, which would make this capability silently unavailable in
  *    exactly the deployments most likely to need it (an operator with no screenshot tool of their

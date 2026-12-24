@@ -1,12 +1,17 @@
-import { existsSync, mkdirSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
+import type {
+  ErrorOrigin, FatalCrashReporter, ImportedCrash, ObservabilitySignalSink,
+} from '@jini-ai/core/contracts/observability-module';
 import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import type { PluginProviderResource } from '@jini-ai/core/contracts/plugin-sdk';
-import { adaptTraceDriver, checkTraceSchema, enableTraceWal } from './node-database.js';
+import { adaptTraceDriver, checkPendingWal, enableTraceWal } from './node-database.js';
 import type { OpenSqliteTraceDatabase } from './contract.js';
 import type { SqliteTraceDiagnostic, SqliteTraceFailureObservability } from './failures.js';
+import type { LaunchOptions } from './launch.js';
+import type { OpenTraceReadConnection } from './timings.js';
 
 export type { SqliteTraceDiagnostic, SqliteTraceFailureFields, SqliteTraceFailureKind, SqliteTraceFailureObservability } from './failures.js';
 
@@ -32,6 +37,16 @@ export interface OpenSqliteTraceOptions {
   exactSecrets?: readonly string[];
   onFailure?(error: unknown, event: SqliteTraceDiagnostic): void;
   failureObservability?: SqliteTraceFailureObservability;
+  /** Records this process start as a launch and stamps each new row with it. */
+  launch?: Pick<LaunchOptions, 'appVersion' | 'windowsRoot' | 'role'> | undefined;
+  /** The user's home folder, hidden in stored error messages and stacks. */
+  homeDir?: string | undefined;
+  /** The application's own folder. A saved crash keeps code locations relative to it. */
+  appRoot?: string | undefined;
+  /** Origins whose code is minified with no source map; their errors are grouped by operation. */
+  minifiedOrigins?: readonly ErrorOrigin[] | undefined;
+  /** Told once for each crash of an earlier launch as it is imported. */
+  onCrashImported?: ((crash: ImportedCrash) => void) | undefined;
 }
 
 export type SqliteTraceProviderLoader = (
@@ -67,22 +82,26 @@ type TraceLoader =
 export interface SqliteTraceHandle {
   aiTrace: AiTraceSink;
   observability: ObservabilityPort;
+  /** For a crash handler; see `FatalCrashReporter`. Absent for a trace held only in memory. */
+  fatal?: FatalCrashReporter;
+  /** Records jobs, start-up steps, freezes, page paints, samples and run timing. Absent when the
+   * loaded plugin is older than the signals. */
+  signals?: ObservabilitySignalSink;
   close(): Promise<void>;
 }
+
+/** The read-only counterpart of `openSqliteTraceDatabase`: what a host gives as `openReader`, or as
+ * `open` on `createTraceTimingsReader`. */
+export const openSqliteTraceReadConnection = (({ path }) => {
+  const { DatabaseSync } = require('node:sqlite') as typeof import('node:sqlite');
+  return new DatabaseSync(path, { readOnly: true, timeout: 5000 });
+}) satisfies OpenTraceReadConnection;
 
 /** Open the same synchronous SQLite adapter used by the packaged trace loader. */
 export const openSqliteTraceDatabase = (({ path }, { validateSchema = true } = {}) => {
   const { DatabaseSync } = require('node:sqlite') as typeof import('node:sqlite');
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  // Closing a writable handle can checkpoint a pending WAL and change an unsupported file.
-  if (validateSchema && existsSync(`${path}-wal`)) {
-    const reader = new DatabaseSync(path, { readOnly: true, timeout: 5000 });
-    try {
-      checkTraceSchema(reader);
-    } finally {
-      reader.close();
-    }
-  }
+  checkPendingWal({ path, openReader: () => openSqliteTraceReadConnection({ path }) }, { validateSchema });
   const db = new DatabaseSync(path, { timeout: 5000 });
   enableTraceWal(db, { validateSchema });
   return adaptTraceDriver({
@@ -119,20 +138,45 @@ export async function openSqliteTrace(
     manifestPath: options.manifestPath ?? require.resolve(manifestEntry), hostSdkVersion: '1.0.0',
     id: 'sqlite_trace', settings: { ...settings },
   };
+  let fatal: FatalCrashReporter | undefined;
+  let signals: ObservabilitySignalSink | undefined;
   const factoryOptions = {
     open: openSqliteTraceDatabase, exactSecrets: options.exactSecrets ?? [], failureObservability: options.failureObservability,
     onFailure: (event: SqliteTraceDiagnostic) => options.onFailure?.(event.error, event),
+    // Both ports write one file, so either reporter will do.
+    onFatalReporter: (reporter: FatalCrashReporter) => { fatal ??= reporter; },
+    onSignalSink: (sink: ObservabilitySignalSink) => { signals ??= sink; },
+    ...storeOptions(options),
   };
   // Existing single-contract adapters remain usable. A batch adapter owns one plugin setup.
-  if (loadProviders) {
-    const host = await loadProviders({ ...required, contracts }, { factoryOptions });
-    let closing: Promise<void> | undefined;
-    return {
-      aiTrace: host.ports.get('ai_trace') as AiTraceSink, observability: host.ports.get('observability') as ObservabilityPort,
-      close: () => closing ??= host.dispose(),
-    };
-  }
-  return openSeparateProviders(required, loadProvider, factoryOptions);
+  const handle = loadProviders
+    ? await openBatchProviders(required, loadProviders, factoryOptions)
+    : await openSeparateProviders(required, loadProvider, factoryOptions);
+  return { ...handle, ...(fatal === undefined ? {} : { fatal }), ...(signals === undefined ? {} : { signals }) };
+}
+
+/** An option the host left out stays out, so the factories keep their own behaviour. */
+function storeOptions({ launch, homeDir, appRoot, minifiedOrigins, onCrashImported }: OpenSqliteTraceOptions) {
+  return {
+    ...(onCrashImported === undefined ? {} : { onCrashImported }),
+    ...(minifiedOrigins === undefined ? {} : { minifiedOrigins }),
+    ...(launch === undefined ? {} : { launch }),
+    ...(homeDir === undefined ? {} : { homeDir }),
+    ...(appRoot === undefined ? {} : { appRoot }),
+  };
+}
+
+async function openBatchProviders(
+  required: Omit<Parameters<SqliteTraceProviderLoader>[0], 'contract'>,
+  loadProviders: SqliteTraceProvidersLoader,
+  factoryOptions: Readonly<Record<string, unknown>>,
+): Promise<SqliteTraceHandle> {
+  const host = await loadProviders({ ...required, contracts }, { factoryOptions });
+  let closing: Promise<void> | undefined;
+  return {
+    aiTrace: host.ports.get('ai_trace') as AiTraceSink, observability: host.ports.get('observability') as ObservabilityPort,
+    close: () => closing ??= host.dispose(),
+  };
 }
 
 async function openSeparateProviders(

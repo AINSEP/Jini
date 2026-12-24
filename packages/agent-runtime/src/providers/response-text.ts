@@ -25,18 +25,24 @@ export async function readProviderResponseText(
 
 /** Extracts an upstream error message or a trimmed, bounded raw response. */
 export function extractProviderErrorDetail({ rawText }: { rawText: string }, _optional: Record<string, never> = {}): string {
+  return providerErrorDetail({ rawText }).detail;
+}
+
+/** The same detail, marked `messageIsOutput` when it is the raw body: only `error.message` is a
+ * field the provider wrote as an error message, and a raw body can quote the request. */
+export function providerErrorDetail({ rawText }: { rawText: string }, _optional: Record<string, never> = {}): { detail: string; messageIsOutput?: true } {
   try {
     const parsed: unknown = JSON.parse(rawText);
     if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
       const error: unknown = (parsed as Record<string, unknown>).error;
       if (typeof error === 'object' && error !== null && !Array.isArray(error) && typeof (error as Record<string, unknown>).message === 'string') {
-        return (error as { message: string }).message;
+        return { detail: (error as { message: string }).message };
       }
     }
   } catch {
     // Non-JSON error body — fall through to the raw text below.
   }
-  return rawText.trim().slice(0, 500);
+  return { detail: rawText.trim().slice(0, 500), messageIsOutput: true };
 }
 
 export function providerStatusKind({ status }: { status: number }, _options = {}): ConnectionTestKind {

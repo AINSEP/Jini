@@ -122,8 +122,11 @@ export function handleAssistantError(
   { ev, send, raw }: { ev: JsonRecord; send: SendAgentEvent; raw: JsonRecord },
   _optional: Record<string, never> = {},
 ): void {
-  const message = nonEmptyString(ev.reason) ?? nonEmptyString(ev.delta) ?? 'Agent error';
-  send({ event: 'agent', payload: { type: 'error', message, raw } });
+  // `delta` is the model's own text; only `reason` says why it failed.
+  const reason = nonEmptyString(ev.reason);
+  const delta = reason ? null : nonEmptyString(ev.delta);
+  const message = reason ?? delta ?? 'Agent error';
+  send({ event: 'agent', payload: { type: 'error', message, ...(delta ? { messageIsOutput: true } : {}), raw } });
 }
 
 /** One `assistantMessageEvent.type` handler in the message_update sub-dispatch. */

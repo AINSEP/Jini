@@ -72,11 +72,16 @@ export function redactValue({ value }: { value: unknown }, options: SecretRedact
   try {
     // Preserve words and identifiers containing short tokens while still masking embedded long credentials.
     const structured = { ...options, wholeTokensOnly: true };
-    return redactJsonValue(JSON.parse(jsonForRedaction(value) ?? 'null') as JsonValue, structured, false);
+    return redactJsonValue(parsedForRedaction(value), structured, false);
   } catch {
     // Result hooks can throw with sensitive details. Never return the raw value or error.
     return '[Unserializable]';
   }
+}
+
+/** `value` as the data its JSON form holds. Throws when it has none. */
+export function parsedForRedaction(value: unknown): JsonValue {
+  return JSON.parse(jsonForRedaction(value) ?? 'null') as JsonValue;
 }
 
 function jsonForRedaction(value: unknown): string | undefined {
@@ -112,19 +117,27 @@ function redactNumber(value: number, key: string, options: SecretRedactionOption
   return value;
 }
 
-function redactJsonValue(input: JsonValue, options: SecretRedactionOptions, labeled: boolean, key = ''): JsonValue {
-  if (typeof input === 'string') return labeled && input !== '' ? LABELED_MASK : redactSecrets({ input }, options);
+/** Options for walking a value; `masked` holds texts already masked under these same options. */
+type WalkOptions = SecretRedactionOptions & { masked?: ReadonlyMap<string, string> };
+
+function maskText(input: string, options: WalkOptions): string {
+  return options.masked?.get(input) ?? redactSecrets({ input }, options);
+}
+
+/** Masks parsed data; `labeled` is true under a field whose name marks its whole value secret. */
+export function redactJsonValue(input: JsonValue, options: WalkOptions, labeled: boolean, key = ''): JsonValue {
+  if (typeof input === 'string') return labeled && input !== '' ? LABELED_MASK : maskText(input, options);
   if (typeof input === 'number') return labeled ? LABELED_MASK : redactNumber(input, key, options);
   if (Array.isArray(input)) return input.map(value => redactJsonValue(value, options, labeled, key));
   if (input === null || typeof input !== 'object') return input;
   return redactJsonObject(input, options, labeled);
 }
 
-function redactJsonObject(input: Record<string, JsonValue>, options: SecretRedactionOptions, labeled: boolean): JsonValue {
+function redactJsonObject(input: Record<string, JsonValue>, options: WalkOptions, labeled: boolean): JsonValue {
   const entries = new Map<string, JsonValue>();
   const suffixes = new Map<string, number>();
   for (const [key, value] of Object.entries(input)) {
-    const masked = redactSecrets({ input: key }, options);
+    const masked = maskText(key, options);
     const outputKey = masked === key ? key : uniqueMaskedKey(masked, input, entries, suffixes);
     entries.set(outputKey, redactJsonValue(value, options, labeled || isLabeledValue(key, value, options), key));
   }

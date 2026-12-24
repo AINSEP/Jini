@@ -117,7 +117,8 @@ describe('readTraceTimeline', () => {
       traces: [], run: [], notice: 'This incident was recorded outside a traced run.',
       events: [{ kind: 'error', app: 'jini', scenario: 'checkout', commit: 'abc123', error_id: outsideId,
         operation: 'boot', label: null, level: null, trace_id: null, span_id: null, message: 'config missing',
-        stack: null, attributes: '{}', occurred_at: 40, code: null, details: null, synthetic: 0 }],
+        stack: null, attributes: '{}', occurred_at: 40, code: null, details: null, synthetic: 0,
+        provisional: null, self_test: 0 }],
     });
   });
 

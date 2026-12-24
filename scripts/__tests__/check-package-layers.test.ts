@@ -71,17 +71,17 @@ describe.each([
   });
 
   it('does not permit another package to use the reviewed file and leaf', () => {
-    const file = `packages/diagnostics/${source}`;
-    write({ file: 'packages/diagnostics/package.json', content: JSON.stringify({
-      name: '@jini-ai/diagnostics', dependencies: { [targetPackage]: '*' },
+    const file = `packages/observability/${source}`;
+    write({ file: 'packages/observability/package.json', content: JSON.stringify({
+      name: '@jini-ai/observability', dependencies: { [targetPackage]: '*' },
     }) });
     write({ file, content: `import { X } from '${spec}';` });
     expect(checkPackageLayers({ repoRoot: root }, { injection: false })).toEqual([{
-      rule: 'L1-layer-edge', file: 'packages/diagnostics/package.json',
-      reason: `diagnostics → ${targetPackage}: L2 cannot depend on L${targetLayer}`,
+      rule: 'L1-layer-edge', file: 'packages/observability/package.json',
+      reason: `observability → ${targetPackage}: L2 cannot depend on L${targetLayer}`,
     }, {
       rule: 'L1-layer-edge', file,
-      reason: `diagnostics → ${spec}: L2 cannot depend on L${targetLayer}`,
+      reason: `observability → ${spec}: L2 cannot depend on L${targetLayer}`,
     }]);
   });
 

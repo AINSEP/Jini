@@ -106,7 +106,7 @@ function terminalCode({ event }: { event: Extract<RunProtocolEvent, { kind: 'end
 /** Feeds one non-terminal committed event to its run's recorder (agent and error events only). */
 function recordTraceEvent({ event, recorder }: { event: RunProtocolEvent; recorder: AiTraceRecorder | undefined }): void {
   if (event.kind === 'agent') recorder?.observe(event.payload as unknown as Record<string, unknown>);
-  if (event.kind === 'error') recorder?.observe({ type: 'error', message: event.payload.message, code: event.payload.error?.code, failure: event.payload.failure });
+  if (event.kind === 'error') recorder?.observe({ type: 'error', message: event.payload.message, messageIsOutput: event.payload.messageIsOutput, code: event.payload.error?.code, requestId: event.payload.error?.requestId, failure: event.payload.failure });
 }
 
 /**

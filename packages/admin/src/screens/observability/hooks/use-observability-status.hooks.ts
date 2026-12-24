@@ -1,7 +1,7 @@
 import { useCallback as useQueryFetchCallback, useState } from "react";
 import { useFetchQuery } from "../../../react/kit.js";
 
-import type { AdminObservabilityStatus, AdminTelemetryTestResult } from "../api/observability-api.types.js";
+import type { AdminObservabilitySelfTestResult, AdminObservabilityStatus } from "../api/observability-api.types.js";
 import { t as translateObservability } from "../observability-i18n.js";
 import type { ObservabilityStatusPort } from "./observability-status-port.hooks.js";
 
@@ -37,15 +37,15 @@ export interface ObservabilityStatusController {
    *  through to `I18nProvider`'s own `initialLocale`, not because anything here needs it beyond
    *  `t`. Same reasoning as `AgentPluginsController.locale`. */
   locale: string;
-  sendTestError?: () => Promise<void>;
-  sendingTestError?: boolean;
-  testResult?: AdminTelemetryTestResult | null;
-  testError?: string | null;
+  runSelfTest?: () => Promise<void>;
+  runningSelfTest?: boolean;
+  selfTestResult?: AdminObservabilitySelfTestResult | null;
+  selfTestError?: string | null;
   refresh?: () => void;
 }
 
 /**
- * Loads provider configuration and delivery evidence on mount and explicit refresh. The diagnostic
+ * Loads provider configuration and delivery evidence on mount and explicit refresh. The self-test
  * action uses the same authorized endpoint as the assistant tool and never submits error text.
  *
  * @complexity One GET on mount.
@@ -58,15 +58,15 @@ export function useObservabilityStatus({ port, locale, t, describeError }: Obser
   const query = useFetchQuery({ key: ["observability", "status"], fetch: queryFetch }, { staleTime: 0 });
   const status = query.data ?? null;
   const error = query.error?.message ?? null;
-  const [sendingTestError, setSendingTestError] = useState(false);
-  const [testResult, setTestResult] = useState<AdminTelemetryTestResult | null>(null);
-  const [testError, setTestError] = useState<string | null>(null);
-  const sendTestError = async (): Promise<void> => {
-    if (sendingTestError || !port.sendTestError) return;
-    setSendingTestError(true); setTestResult(null); setTestError(null);
-    try { setTestResult(await port.sendTestError()); query.refetch(); }
-    catch (failure) { setTestError(describeError({ e: failure, fallback: t("Failed to send test error") })); }
-    finally { setSendingTestError(false); }
+  const [runningSelfTest, setRunningSelfTest] = useState(false);
+  const [selfTestResult, setSelfTestResult] = useState<AdminObservabilitySelfTestResult | null>(null);
+  const [selfTestError, setSelfTestError] = useState<string | null>(null);
+  const runSelfTest = async (): Promise<void> => {
+    if (runningSelfTest || !port.runSelfTest) return;
+    setRunningSelfTest(true); setSelfTestResult(null); setSelfTestError(null);
+    try { setSelfTestResult(await port.runSelfTest()); query.refetch(); }
+    catch (failure) { setSelfTestError(describeError({ e: failure, fallback: t("Failed to run the self-test") })); }
+    finally { setRunningSelfTest(false); }
   };
-  return { status, error, t, locale, sendingTestError, testResult, testError, sendTestError, refresh: query.refetch };
+  return { status, error, t, locale, runningSelfTest, selfTestResult, selfTestError, runSelfTest, refresh: query.refetch };
 }

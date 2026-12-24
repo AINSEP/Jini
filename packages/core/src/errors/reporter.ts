@@ -24,7 +24,7 @@ import type { UserFacingError } from '../user-facing-error.js';
 import type { ApprovedCause } from './approved-cause.js';
 import type { ErrorCatalog, ErrorMatch } from './catalog.js';
 import { discloseIncident, type ErrorAudience } from './disclosure.js';
-import { UNAVAILABLE_ERROR_ID } from './error-id.js';
+import { mintToolErrorId, UNAVAILABLE_ERROR_ID } from './error-id.js';
 import { runInTracker, settleTracker, startTrackedLifecycle } from './idioms.js';
 import { describeThrownValue } from './incident-text.js';
 import { interpolateSentence } from './sentences.js';
@@ -45,6 +45,9 @@ export interface ErrorReporterOptions {
   readonly redaction?: SecretRedactionOptions;
   /** A reporter bound to one request, run, or job may share this token across its boundaries. */
   readonly occurrence?: object;
+  /** Cryptographic entropy for a stand-in ID when the ID port fails, so each failure still gets its own
+   * reference. Core reads no ambient random source: without this the record carries `UNAVAILABLE_ERROR_ID`. */
+  readonly randomHex?: (required: { bytes: number }) => string;
 }
 interface IncidentDetails { label: string; time: string | undefined }
 
@@ -208,14 +211,21 @@ const MAX_ATTRIBUTES = 16;
 interface ReporterContext {
   readonly ports: ErrorReporterPorts; readonly redaction: SecretRedactionOptions; readonly describer: ErrorDescriber;
   readonly occurrence: object | undefined;
+  readonly randomHex: ErrorReporterOptions['randomHex'];
   readonly reported: WeakMap<object, WeakMap<object, IncidentReceipt>>;
   readonly reporting: WeakMap<object, IncidentReceipt>;
 }
 interface Incident { readonly errorId: string; readonly label: string; readonly time?: string | undefined }
 
 function redactionFor({ context, exactSecrets }: { context: ReporterContext; exactSecrets?: readonly string[] | undefined }): SecretRedactionOptions {
-  // Whole fields are redacted before they are cut. PII stays readable in the operator record unless the host asks otherwise.
+  // Whole fields are redacted before they are cut. This is the reply's policy: a refusal can name the address
+  // a person just typed. What is written down uses `recordedRedactionFor`.
   return { redactPii: false, ...context.redaction, exactSecrets: [...(context.redaction.exactSecrets ?? []), ...(exactSecrets ?? [])] };
+}
+
+/** The policy for the host record and its attributes: contact details are masked there as well. */
+function recordedRedactionFor(required: { context: ReporterContext; exactSecrets?: readonly string[] | undefined }): SecretRedactionOptions {
+  return { ...redactionFor(required), redactPii: true };
 }
 
 /** The non-empty exact secrets of a merged policy; the policy type admits blank entries a caller may pass. */
@@ -347,11 +357,21 @@ function recordIncident(required: IncidentInput, optional: RecordFailureOptions 
   const incidents = incidentsFor({ context, occurrence: optional.occurrence ?? context.occurrence });
   const prior = key === undefined ? undefined : context.reporting.get(key) ?? incidents?.get(key);
   if (prior !== undefined) return prior;
-  const errorId = optional.errorId ?? attempt({ read: () => context.ports.ids.newId(), fallback: UNAVAILABLE_ERROR_ID });
+  const errorId = optional.errorId ?? newIncidentId(context);
   const details: IncidentDetails = { label: 'Error', time: undefined };
   const incident = new IncidentReceipt({ errorId, details });
   publishIncident({ input: required, key, incidents, incident, details }, optional);
   return incident;
+}
+
+/** A failing ID port must not give unrelated incidents one shared ID, so another is minted here. */
+function newIncidentId({ ports, randomHex }: ReporterContext): string {
+  return attempt<string | undefined>({ read: () => ports.ids.newId(), fallback: undefined }) ?? standInId({ randomHex });
+}
+
+function standInId({ randomHex }: Pick<ReporterContext, 'randomHex'>): string {
+  if (randomHex === undefined) return UNAVAILABLE_ERROR_ID;
+  return attempt({ read: () => mintToolErrorId({ randomHex }), fallback: UNAVAILABLE_ERROR_ID });
 }
 
 /** Keep the incident visible to a reentrant sink while the host record and tracker copy are written. */
@@ -381,7 +401,7 @@ function publishIncident(
 
 function writeIncident(required: IncidentInput & { incident: Incident }, optional: RecordFailureOptions): void {
   const { context, error, incident } = required;
-  const redaction = redactionFor({ context, exactSecrets: optional.exactSecrets });
+  const redaction = recordedRedactionFor({ context, exactSecrets: optional.exactSecrets });
   const step = redactSecrets({ input: required.step }, redaction).slice(0, 512);
   const level = optional.level ?? 'error';
   const attributes = admitAttributes({ attributes: optional.attributes, redaction });
@@ -472,14 +492,14 @@ export function createErrorReporter(required: ErrorReporterPorts, optional: Erro
   // The catalog's codes and labelled classes extend what a record may name; a catalog whose
   // vocabulary cannot be read still leaves the built-in describer.
   const describer = attempt<ErrorDescriber>({ read: () => createErrorDescriber(required.catalog.describerVocabulary()), fallback: { describeErrorParts, describeErrorForLog } });
-  const context: ReporterContext = { ports: required, redaction: optional.redaction ?? {}, describer, occurrence: optional.occurrence, reported: new WeakMap(), reporting: new WeakMap() };
+  const context: ReporterContext = { ports: required, redaction: optional.redaction ?? {}, describer, occurrence: optional.occurrence, randomHex: optional.randomHex, reported: new WeakMap(), reporting: new WeakMap() };
   return {
     describe: (args, options = {}) => describeFailure({ context, ...args }, options),
     record: (args, options = {}) => {
       const incident = recordIncident({ context, ...args }, options);
       return withReceipt({ errorId: incident.errorId }, incident);
     },
-    operationAttributes: ({ attributes }, options = {}) => admitAttributes({ attributes, redaction: redactionFor({ context, exactSecrets: options.exactSecrets }) }),
+    operationAttributes: ({ attributes }, options = {}) => admitAttributes({ attributes, redaction: recordedRedactionFor({ context, exactSecrets: options.exactSecrets }) }),
   };
 }
 

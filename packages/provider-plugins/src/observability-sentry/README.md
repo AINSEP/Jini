@@ -13,20 +13,30 @@ then use the existing preview/install/enable/configure flow and provider artifac
 The `./plugins/*` export exposes the same artifact files; no new loader is required.
 The contribution remains `observability/sentry`, contract version 1.
 
-The provider implements `@jini-ai/diagnostics/observability`. Hosts supply DSN and optional
+The provider implements `@jini-ai/observability`. Hosts supply DSN and optional
 environment configuration through the existing provider factory. This server-only plugin
 has no browser consent adapter.
 
+## What is sent
+
+An error goes as its type, its code, its message and its source file positions. Message and stack are
+masked first: keys, emails, phone numbers and home folders are hidden. A library that quotes something
+a person typed inside its own error message still has that text sent. No prompt, reply or cost is
+sent, attribute names are a fixed list, and the computer's name is not sent.
+
+Native crash upload is off. Pass `nativeCrashUpload: true` in the factory options, with
+`exportEnabled: true`, to get `port.crashUpload`, the address a desktop app uploads minidumps to. A
+minidump holds process memory, so it can contain text a person typed, and nothing masks it.
+
 Sources remain in `packages/provider-plugins/src/observability-sentry`.
 Both `build` and `prepack` call the existing single-plugin builder, using this package's
-version for the generated artifact. The npm release is **0.7.8** in Jini's fixed
-Changesets release group. Build output under `plugins/` is generated and uncommitted.
+version for the generated artifact. Build output under `plugins/` is generated and uncommitted.
 Reviewed LICENSE and NOTICE files belong to this distribution; the builder retains them
 and bundled dependency licenses inside the artifact before computing its integrity.
 
 
 The host must pass `exportEnabled: true` in provider factory options to permit outbound
 observability. Missing permission denies export while preserving local admission. Resolve the
-boolean using `observabilityExportAllowed` from `@jini-ai/diagnostics/observability`; runtime
+boolean using `observabilityExportAllowed` from `@jini-ai/observability`; runtime
 eligibility remains separate from configuration and consent. Rebuild this standalone artifact
 when its provider implementation changes; installed bundles do not read workspace sources.

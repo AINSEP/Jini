@@ -10,7 +10,7 @@ it('memory composition runs from the packed server with no SQLite, pg, PGlite or
   const copied = new Set<string>();
   copyRuntimeTree(dir,'@jini-ai/server',join(packages,'server'),copied);
   // The host chooses these optional engine peers; memory boot still installs no DB driver or React.
-  for (const name of ['daemon', 'agent-runtime', 'http-kit', 'sidecar', 'db', 'chat', 'registry', 'oauth', 'platform', 'diagnostics', 'integrations']) {
+  for (const name of ['daemon', 'agent-runtime', 'http-kit', 'sidecar', 'db', 'chat', 'registry', 'oauth', 'platform', 'observability', 'integrations']) {
    copyRuntimeTree(dir, `@jini-ai/${name}`, join(packages, name), copied);
   }
   copyRuntimeTree(dir, 'express', join(packages, 'server/node_modules/express'), copied);

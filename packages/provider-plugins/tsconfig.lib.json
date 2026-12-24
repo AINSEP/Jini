@@ -12,6 +12,7 @@
   "files": [
     "src/charts-recharts/runtime/index.ts",
     "src/observability-opentelemetry/otel-port.ts",
+    "src/observability-opentelemetry/exporter.ts",
     "src/observability-sqlite-trace/reader.ts",
     "src/observability-sqlite-trace/index.ts",
     "src/observability-sqlite-trace/load.ts",

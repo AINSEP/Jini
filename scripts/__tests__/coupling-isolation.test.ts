@@ -33,8 +33,9 @@ describe('platform OS helper import isolation', () => {
     ...['model-facing-tool-errors', 'tool-input-errors'].map(core),
     // df0b3c89f made tool-input-errors mask the values it quotes: the redactor and its pure rule files.
     // The streaming redactor and the redaction barrel stay out.
-    ...['redact', 'redaction-collectors', 'redaction-exact-secrets', 'redaction-label-names', 'redaction-labels',
-      'redaction-patterns', 'redaction-spans', 'private-key-shape', 'secret-shapes', 'text/escape'].map(core),
+    ...['redact', 'redaction-collectors', 'redaction-escaped', 'redaction-exact-secrets', 'redaction-label-names',
+      'redaction-labels', 'redaction-patterns', 'redaction-spans', 'private-key-shape', 'secret-shapes',
+      'text/escape'].map(core),
     // 5f12a2970 added the process runtime contract (pure process-tree helpers, no imports).
     core('contracts/runtime/process'),
     // 8f3093376 added the named error idioms (no imports), used by child-stop.

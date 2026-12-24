@@ -6,7 +6,7 @@ import { createSiteImportBackend, parseSiteImportInput, type SiteImportBackendOp
 import type { ImportHttpClient } from "../import-backend-steps.js";
 import { createNoopObservabilityPort, type OperationTrackingOutcome } from "@jini-ai/core/contracts/observability";
 import { createRecordingReporter } from "@jini-ai/core/errors/testing";
-import { createTracker } from "@jini-ai/diagnostics/observability/node";
+import { createTracker } from "@jini-ai/observability/node";
 import type { SiteImportRecord } from "@jini-ai/core/contracts/site/site-import-history";
 import { SiteShareRefusal } from "../share-refusal.js";
 import Database from "better-sqlite3";

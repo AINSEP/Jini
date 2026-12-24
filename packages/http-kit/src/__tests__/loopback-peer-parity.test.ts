@@ -2,10 +2,11 @@ import { isIP } from 'node:net';
 import { describe, expect, it } from 'vitest';
 import { isLoopbackPeerAddress } from '@jini-ai/core/net';
 
-/** The decision http-kit's own gates used before core owned it: Node's `net.isIP` as the IPv4 test. */
+/** The decision http-kit's own gates used before core owned it: Node's `net.isIP` as the IPv4 test.
+ * Core now takes brackets off only as a pair, so an address with one bracket missing is not a peer. */
 function viaNodeIsIp(address: unknown): boolean {
   if (typeof address !== 'string') return false;
-  const normalized = address.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  const normalized = address.trim().toLowerCase().replace(/^\[(.*)\]$/, '$1');
   if (!normalized) return false;
   if (normalized.startsWith('::ffff:')) return viaNodeIsIp(normalized.slice('::ffff:'.length));
   if (normalized === '::1' || normalized === '0:0:0:0:0:0:0:1') return true;

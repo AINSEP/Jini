@@ -141,7 +141,7 @@ it.each([
   ['integrations', '@cfworker/json-schema'],
   ['chat', '@jini-ai/agent-runtime'],
   ['cms', 'dompurify'], ['cms', '@cfworker/json-schema'],
-  ['devops', 'parse5'], ['diagnostics', 'parse5'], ['file-processor', 'yauzl'],
+  ['devops', 'parse5'], ['observability', 'parse5'], ['file-processor', 'yauzl'],
   ['integrations', '@jini-ai/platform'], ['platform', 'parse5'], ['platform', 'hast-util-from-parse5'],
   ['platform', 'hast-util-to-mdast'], ['platform', 'mdast-util-to-markdown'], ['platform', 'mdast-util-gfm-table'],
   ['plugins', 'semver'], ['ui', 'class-variance-authority'],

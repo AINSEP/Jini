@@ -1,7 +1,7 @@
 {
   "name": "@jini-ai/diagnostics",
   "version": "0.7.50",
-  "description": "Diagnostics-bundle tooling: JSON/text secret redaction, log-source collection, manifest building, and zip packaging for support exports.",
+  "description": "Deprecated: every entry forwards to @jini-ai/observability.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -10,7 +10,7 @@
   },
   "jini": {
     "domain": "tooling",
-    "kind": "diagnostics",
+    "kind": "forwarder",
     "entries": {
       "./web-evidence/testing": "universal",
       "./redaction/repo-secret-scan": "universal",
@@ -53,7 +53,9 @@
       }
     },
     "optionalPeerEntries": {
-      "kysely": ["./tool-audit/repo"]
+      "kysely": [
+        "./tool-audit/repo"
+      ]
     },
     "optionalPeers": {
       "kysely": "opt-in: sql storage adapters; import @jini-ai/diagnostics/tool-audit/repo — SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries."
@@ -248,17 +250,11 @@
     "test:coverage": "vitest run --coverage"
   },
   "devDependencies": {
-    "@jini-ai/analytics": "workspace:^",
-    "@jini-ai/core": "workspace:^",
     "@vitest/coverage-v8": "^3.2.6",
-    "jszip": "^3.10.1",
     "kysely": "^0.29.6"
   },
   "dependencies": {
-    "@jini-ai/core": "workspace:^",
-    "js-tokens": "^9.0.1",
-    "jszip": "^3.10.1",
-    "parse5": "8.1.1"
+    "@jini-ai/observability": "workspace:^"
   },
   "peerDependencies": {
     "kysely": "^0.29.6"

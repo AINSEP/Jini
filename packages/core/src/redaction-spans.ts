@@ -29,21 +29,29 @@ interface MergedSpan extends Span {
  * @complexity O(k) time and space for k spans (string offsets fit in unsigned 32 bits). */
 export function mergeSpans(spans: readonly Span[], { keepAdjacent = false } = {}): Span[] {
   const merged: MergedSpan[] = [];
+  // Most text has none; the sort below allocates even for an empty list.
+  if (spans.length === 0) return merged;
   for (const rank of orderedSpanRanks({ spans })) {
     const span = spans[rank]!;
-    const length = span.end - span.start;
     const last = merged.at(-1);
     if (!last || startsSeparateSpan({ start: span.start, end: last.end, keepAdjacent })) {
-      merged.push({ start: span.start, end: span.end, category: span.category, suffix: span.suffix, rank, categoryLength: length });
+      merged.push({ start: span.start, end: span.end, category: span.category, suffix: span.suffix, rank, categoryLength: span.end - span.start });
       continue;
     }
-    if (span.end >= last.end) last.suffix = span.suffix;
-    last.end = Math.max(last.end, span.end);
-    if (length > last.categoryLength || (length === last.categoryLength && rank < last.rank)) {
-      Object.assign(last, { category: span.category, rank, categoryLength: length });
-    }
+    absorbSpan(last, span, rank);
   }
   return merged;
+}
+
+/** Folds an overlapping span into the run before it. The longer of the two names the run, or on a tie
+ * the earlier rule. Positional arguments: an object per span would add to the churn the sort avoids. */
+function absorbSpan(run: MergedSpan, span: Span, rank: number): void {
+  const length = span.end - span.start;
+  if (span.end >= run.end) run.suffix = span.suffix;
+  run.end = Math.max(run.end, span.end);
+  if (length > run.categoryLength || (length === run.categoryLength && rank < run.rank)) {
+    Object.assign(run, { category: span.category, rank, categoryLength: length });
+  }
 }
 
 /** Literal-only replacements preserve adjacent occurrences as distinct markers and counts. */
@@ -91,13 +99,29 @@ export function collectMatches(
   },
   _optional: Record<string, never> = {},
 ): void {
-  // Clone so a caller-owned or shared regex never carries lastIndex state across requests;
-  // non-global extra patterns use the same every-occurrence contract as the built-ins.
-  const flags = regex.flags.includes('g') ? regex.flags : `${regex.flags}g`;
-  for (const match of text.matchAll(new RegExp(regex.source, flags))) {
+  const scan = scannerFor(regex);
+  // Most text matches no rule; one test costs far less than setting up a walk over the matches.
+  scan.lastIndex = 0;
+  if (!scan.test(text)) return;
+  scan.lastIndex = 0;
+  // `matchAll` walks its own copy, so the shared scanner keeps no position.
+  for (const match of text.matchAll(scan)) {
     const span = spanOf(match, match.index ?? 0);
     if (span) add(span.start, span.end, span.category);
   }
+}
+
+const scanners = new WeakMap<RegExp, RegExp>();
+
+/** A private global copy of `regex`, made once: a caller-owned or shared regex never carries
+ * lastIndex state across requests, and non-global extra patterns match every occurrence too. */
+function scannerFor(regex: RegExp): RegExp {
+  let scan = scanners.get(regex);
+  if (scan === undefined) {
+    scan = new RegExp(regex.source, regex.flags.includes('g') ? regex.flags : `${regex.flags}g`);
+    scanners.set(regex, scan);
+  }
+  return scan;
 }
 
 /** Span of the match's trailing capture `group`, unless that value is already a generated marker

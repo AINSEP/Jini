@@ -43,7 +43,7 @@ it("distinguishes checking, failure and disabled status without offering an unau
   expect(screen.getByRole("link", { name: "Read the OpenTelemetry documentation" }))
     .toHaveAttribute("href", "https://opentelemetry.io/docs/");
   expect(screen.getByRole("region", { name: "Observability Overview" }).closest(".host-section")).toHaveAttribute("data-theme", "dark");
-  expect(screen.queryByRole("button", { name: "Send test error" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Run self-test" })).toBeNull();
 
   rerender(<Observability {...props} useObservabilityStatusHook={() => ({
     status: null, error: "Status request denied", locale: "en", t,
@@ -52,30 +52,30 @@ it("distinguishes checking, failure and disabled status without offering an unau
   expect(screen.queryByText("Checking current status…")).toBeNull();
 
   rerender(<Observability {...props} useObservabilityStatusHook={() => ({
-    status: { enabled: false, serviceName: null, canSendTestError: false }, error: null, locale: "en", t,
+    status: { enabled: false, serviceName: null, canRunSelfTest: false }, error: null, locale: "en", t,
   })} />);
   expect(screen.getByRole("status")).toHaveTextContent("OpenTelemetry is OFF (the default) — nothing is being recorded.");
   expect(screen.getByRole("status")).toHaveTextContent("Orchard is running its safe, no-op default");
-  expect(screen.queryByRole("button", { name: "Send test error" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Run self-test" })).toBeNull();
   expect(useRecentServerErrorsHook.mock.calls).toEqual([]);
   expect(readToolGaps.mock.calls).toEqual([]);
 });
 
-it("shows each provider's own delivery evidence, forwards refresh/test clicks and distinguishes local acceptance from export", async () => {
+it("shows each provider's own delivery evidence, forwards refresh/self-test clicks and shows each self-test check", async () => {
   const user = userEvent.setup();
-  const sendTestError = vi.fn(async () => {});
+  const runSelfTest = vi.fn(async () => {});
   const refresh = vi.fn();
   const lastExport = { phase: "export" as const, outcome: "failed" as const, host: "collector.test", at };
   const { props } = setup({
-    status: { enabled: true, serviceName: "orchard-api", canSendTestError: true, providers: [
+    status: { enabled: true, serviceName: "orchard-api", canRunSelfTest: true, providers: [
       { providerId: "off", exportEnabled: false, lastExport: { ...lastExport, errorClass: "hidden" }, lastShutdown: null },
       { providerId: "waiting", lastExport: null, lastShutdown: null },
       { providerId: "ok", lastExport: { ...lastExport, outcome: "ok" }, lastShutdown: null },
       { providerId: "retrying", lastExport: { ...lastExport, errorClass: "Transport", statusCode: 503 }, lastShutdown: null },
       { providerId: "denied", lastExport: { ...lastExport, errorClass: "CollectorDenied" }, lastShutdown: null },
     ] },
-    sendTestError, refresh,
-    testResult: { providers: [{ providerId: "ok", signals: ["error", "span"] }, { providerId: "retrying", signals: ["metric"] }] },
+    runSelfTest, refresh,
+    selfTestResult: { errorId: "ERR-1111-2222-3333-4444", saved: "pass", readBack: "pass", secretMasked: "fail", emailMasked: "not_checked" },
   });
   render(<Observability {...props} />);
   expect(screen.getByText('Reporting under the service name "orchard-api".')).toBeVisible();
@@ -87,31 +87,34 @@ it("shows each provider's own delivery evidence, forwards refresh/test clicks an
   expect(ok.querySelector("time")).toHaveAttribute("datetime", at);
   expect(screen.getByText(/^retrying:/)).toHaveTextContent(/Last export failed.*\(Transport, HTTP 503\)$/);
   expect(screen.getByText(/^denied:/)).toHaveTextContent(/Last export failed.*\(CollectorDenied\)$/);
-  expect(screen.getByText(/Accepted locally by:/)).toHaveTextContent("Accepted locally by: ok (error, span); retrying (metric).");
-  expect(screen.getByText(/Accepted locally by:/)).toHaveTextContent("Remote delivery is confirmed by export status and your provider.");
-  await user.click(screen.getByRole("button", { name: "Send test error" }));
+  expect(screen.getByText("ERR-1111-2222-3333-4444")).toBeVisible();
+  expect(screen.getAllByRole("listitem").map(item => item.textContent)).toEqual(expect.arrayContaining([
+    "Error saved: Passed", "Read back by its ID: Passed", "Made-up secret masked: Failed", "Made-up email masked: Not checked",
+  ]));
+  expect(screen.getByText("Nothing was sent outside this server.")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Run self-test" }));
   await user.click(screen.getByRole("button", { name: "Refresh" }));
-  expect(sendTestError.mock.calls).toEqual([[]]);
+  expect(runSelfTest.mock.calls).toEqual([[]]);
   expect(refresh).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: "click" }));
 });
 
 it("shows pending and empty diagnostic feedback, then hides the action if the host supplies no sender", async () => {
   const user = userEvent.setup();
-  const sendTestError = vi.fn(async () => {});
-  const status = { enabled: true, serviceName: "orchard-api", canSendTestError: true };
-  const { props } = setup({ status, sendTestError, sendingTestError: true, testResult: { providers: [] } });
+  const runSelfTest = vi.fn(async () => {});
+  const status = { enabled: true, serviceName: "orchard-api", canRunSelfTest: true };
+  const { props } = setup({ status, runSelfTest, runningSelfTest: true });
   const { rerender } = render(<Observability {...props} />);
-  const pending = screen.getByRole("button", { name: "Sending test error…" });
+  const pending = screen.getByRole("button", { name: "Running self-test…" });
   expect(pending).toBeDisabled();
   await user.click(pending);
-  expect(sendTestError.mock.calls).toEqual([]);
-  expect(screen.getByText(/No provider accepted the diagnostic yet/)).toBeVisible();
+  expect(runSelfTest.mock.calls).toEqual([]);
+  expect(screen.queryByText("Nothing was sent outside this server.")).toBeNull();
 
   rerender(<Observability {...props} useObservabilityStatusHook={() => ({
-    status, error: null, t, locale: "en", testError: "Diagnostic access revoked",
+    status, error: null, t, locale: "en", selfTestError: "Diagnostic access revoked",
   })} />);
   expect(screen.getByRole("alert")).toHaveTextContent("Diagnostic access revoked");
-  expect(screen.queryByRole("button", { name: /test error/i })).toBeNull();
+  expect(screen.queryByRole("button", { name: /self-test/i })).toBeNull();
 });
 
 it("mounts only the selected tab and forwards tab navigation with its own subtitle", async () => {

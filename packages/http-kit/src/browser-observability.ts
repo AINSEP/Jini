@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import express, { type Express } from 'express';
 import { z } from 'zod';
-import { browserObservabilityBatchBytes, browserObservabilityBatchSize, recordFinishedOperation, type AgentRunTrackingOptions, type AgentRunTrackingOutcome, type ObservabilityPort } from '@jini-ai/core/contracts/observability';
+import { browserObservabilityBatchBytes, browserObservabilityBatchSize, QUIET_REQUEST_HEADER, recordFinishedOperation, type AgentRunTrackingOptions, type AgentRunTrackingOutcome, type ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { jsonRoute, ok, type JsonRouteSpec, type RouteHostContext } from '@jini-ai/core/contracts/server';
 import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import { redactSecrets } from '@jini-ai/core/redaction';
@@ -108,7 +108,8 @@ function deliverAgent(port: ObservabilityPort, event: EventOf<'agent'>): void {
   port.trackAgentRun(event.input, options).end(outcome);
 }
 
-/** The IDs of one stored browser error. `errorId` is the incident ID the port was given. */
+/** The IDs of one stored browser error. `errorId` is the incident ID the port was given.
+ * @deprecated Use `BrowserErrorReceipt` from `@jini-ai/observability/routes`. */
 export type BrowserErrorReceipt = { ingressId: string; errorId: string };
 
 async function deliverError(port: ObservabilityPort, event: EventOf<'error'>): Promise<BrowserErrorReceipt | undefined> {
@@ -198,12 +199,14 @@ function ingressSpec({ path, observability }: { path: string; observability: Obs
   };
 }
 
-/** Mounts the browser port's ingress with the usual HTTP route policy and a bounded body. */
+/** Mounts the browser port's ingress with the usual HTTP route policy and a bounded body.
+ * @deprecated Use the `ingest` option of `mountObservabilityRoutes` from `@jini-ai/observability/routes`. */
 export function registerBrowserObservabilityRoute(
   { app, path, observability, adapter }: { app: Express; path: string; observability: ObservabilityPort; adapter: RouteHostContext },
 ): void {
   mountJsonRoute(
-    { app, deps: {}, adapter, spec: ingressSpec({ path, observability }) },
+    // A page posts here all day; a fast, successful post is not worth a row of its own.
+    { app, deps: {}, adapter, spec: { ...ingressSpec({ path, observability }), responseHeaders: { [QUIET_REQUEST_HEADER]: '1' } } },
     { bodyParsers: [express.json({ limit: browserObservabilityBatchBytes })] },
   );
 }
@@ -211,12 +214,18 @@ export function registerBrowserObservabilityRoute(
 /**
  * The same ingress for a plain `node:http` server: call the result with each request and response.
  * A request for another route goes to `next` when given, else it is answered 404.
+ * @deprecated Use the `ingest` option of `mountObservabilityRoutes` from `@jini-ai/observability/routes`.
  */
 export function createBrowserObservabilityHandler(
   { path, observability, adapter }: { path: string; observability: ObservabilityPort; adapter: RouteHostContext },
 ): NodeDispatcher['handle'] {
   const dispatcher = createNodeDispatcher({}, adapter.errors ? { reporter: adapter.errors.reporter } : {});
   const route = jsonRoute({ spec: ingressSpec({ path, observability }), deps: {}, reportInternalError: reportRouteInternalError }, { host: adapter });
-  dispatcher.server.route({ ...route, maxBodyBytes: browserObservabilityBatchBytes });
+  const handler: typeof route.handler = async call => {
+    const response = await route.handler(call);
+    response.headers.set(QUIET_REQUEST_HEADER, '1');
+    return response;
+  };
+  dispatcher.server.route({ ...route, handler, maxBodyBytes: browserObservabilityBatchBytes });
   return dispatcher.handle;
 }

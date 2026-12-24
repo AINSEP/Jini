@@ -1670,34 +1670,34 @@ For Canvas-specific guidance, see [Canvas host composition](packages/canvas/docs
 | `ExportMediaUrlDeps` | deps | interface | `packages/devops/src/static-export/site/media-original-urls.ts:4` |
 | `ExportSiteRouteDeps` | deps | interface | `packages/devops/src/static-export/site/site-exporter.ts:23` |
 
-## @jini-ai/diagnostics
+## @jini-ai/observability
 
 | Name | Category | Kind | Where |
 |---|---|---|---|
-| `BrowserDiagnosticsDeps` | deps | interface | `packages/diagnostics/src/browser-diagnostics.ts:17` |
-| `createHookObservabilityPort` | port | function | `packages/diagnostics/src/observability/hooks.ts:15` |
-| `RequestLogPort` | port | interface | `packages/diagnostics/src/observability/ports.ts:8` |
-| `RequestMetricsPort` | port | interface | `packages/diagnostics/src/observability/ports.ts:9` |
-| `TraceSpanPort` | port | interface | `packages/diagnostics/src/observability/ports.ts:13` |
-| `SpanScopePort` | port | interface | `packages/diagnostics/src/observability/ports.ts:23` |
-| `ObservabilityToolDeps` | deps | interface | `packages/diagnostics/src/observability/tool-registrations.ts:7` |
-| `contributeObservabilityTools` | registry | function | `packages/diagnostics/src/observability/tool-registrations.ts:46` |
-| `DiagnosticsFilesystemPort` | port | interface | `packages/diagnostics/src/ports.ts:5` |
-| `DiagnosticsSystemPort` | port | interface | `packages/diagnostics/src/ports.ts:12` |
-| `DiagnosticsArchivePort` | port | interface | `packages/diagnostics/src/ports.ts:17` |
-| `DiagnosticsArchiveFactoryPort` | port | interface | `packages/diagnostics/src/ports.ts:22` |
-| `ServerLogSourcePort` | port | interface | `packages/diagnostics/src/server-logs/read-server-logs.ts:20` |
-| `ServerLogsToolDeps` | deps | interface | `packages/diagnostics/src/server-logs/tool-registrations.ts:8` |
-| `contributeServerLogsTools` | registry | function | `packages/diagnostics/src/server-logs/tool-registrations.ts:50` |
-| `SiteEvidenceBrowserPort` | port | interface | `packages/diagnostics/src/web-evidence/browser-port.ts:162` |
-| `CollectPageEvidenceDeps` | deps | interface | `packages/diagnostics/src/web-evidence/collect-page-evidence.ts:133` |
-| `LiveOriginSourceDeps` | deps | interface | `packages/diagnostics/src/web-evidence/live-url.ts:32` |
-| `FetchLiveUrlDeps` | deps | interface | `packages/diagnostics/src/web-evidence/live-url.ts:38` |
-| `PlaywrightPageCaptureDeps` | deps | interface | `packages/diagnostics/src/web-evidence/playwright-page-capture.ts:93` |
-| `FetchPublishedPageDeps` | deps | interface | `packages/diagnostics/src/web-evidence/published-page.ts:77` |
-| `VerifiedOriginPort` | port | interface | `packages/diagnostics/src/web-evidence/same-origin.ts:37` |
-| `WebScreenshotToolDeps` | deps | interface | `packages/diagnostics/src/web-evidence/web-screenshot/tool-registrations.ts:38` |
-| `contributeWebScreenshotTools` | registry | function | `packages/diagnostics/src/web-evidence/web-screenshot/tool-registrations.ts:63` |
+| `BrowserDiagnosticsDeps` | deps | interface | `packages/observability/src/browser-diagnostics.ts:17` |
+| `createHookObservabilityPort` | port | function | `packages/observability/src/hooks.ts:15` |
+| `RequestLogPort` | port | interface | `packages/observability/src/ports.ts:8` |
+| `RequestMetricsPort` | port | interface | `packages/observability/src/ports.ts:9` |
+| `TraceSpanPort` | port | interface | `packages/observability/src/ports.ts:13` |
+| `SpanScopePort` | port | interface | `packages/observability/src/ports.ts:23` |
+| `ObservabilityToolDeps` | deps | interface | `packages/observability/src/tool-registrations.ts:7` |
+| `contributeObservabilityTools` | registry | function | `packages/observability/src/tool-registrations.ts:46` |
+| `DiagnosticsFilesystemPort` | port | interface | `packages/observability/src/ports.ts:5` |
+| `DiagnosticsSystemPort` | port | interface | `packages/observability/src/ports.ts:12` |
+| `DiagnosticsArchivePort` | port | interface | `packages/observability/src/ports.ts:17` |
+| `DiagnosticsArchiveFactoryPort` | port | interface | `packages/observability/src/ports.ts:22` |
+| `ServerLogSourcePort` | port | interface | `packages/observability/src/server-logs/read-server-logs.ts:20` |
+| `ServerLogsToolDeps` | deps | interface | `packages/observability/src/server-logs/tool-registrations.ts:8` |
+| `contributeServerLogsTools` | registry | function | `packages/observability/src/server-logs/tool-registrations.ts:50` |
+| `SiteEvidenceBrowserPort` | port | interface | `packages/observability/src/web-evidence/browser-port.ts:162` |
+| `CollectPageEvidenceDeps` | deps | interface | `packages/observability/src/web-evidence/collect-page-evidence.ts:133` |
+| `LiveOriginSourceDeps` | deps | interface | `packages/observability/src/web-evidence/live-url.ts:32` |
+| `FetchLiveUrlDeps` | deps | interface | `packages/observability/src/web-evidence/live-url.ts:38` |
+| `PlaywrightPageCaptureDeps` | deps | interface | `packages/observability/src/web-evidence/playwright-page-capture.ts:93` |
+| `FetchPublishedPageDeps` | deps | interface | `packages/observability/src/web-evidence/published-page.ts:77` |
+| `VerifiedOriginPort` | port | interface | `packages/observability/src/web-evidence/same-origin.ts:37` |
+| `WebScreenshotToolDeps` | deps | interface | `packages/observability/src/web-evidence/web-screenshot/tool-registrations.ts:38` |
+| `contributeWebScreenshotTools` | registry | function | `packages/observability/src/web-evidence/web-screenshot/tool-registrations.ts:63` |
 
 ## @jini-ai/http-kit
 

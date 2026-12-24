@@ -1,6 +1,6 @@
-import { observabilityProviderContract } from "@jini-ai/diagnostics/observability";
-import type { ObservabilityConfigEnabled, SpanScopePort, TraceSpanPort } from "@jini-ai/diagnostics/observability";
-import { createAsyncLocalSpanScope } from "@jini-ai/diagnostics/observability/node";
+import { observabilityProviderContract } from "@jini-ai/observability";
+import type { ObservabilityConfigEnabled, SpanScopePort, TraceSpanPort } from "@jini-ai/observability";
+import { createAsyncLocalSpanScope } from "@jini-ai/observability/node";
 import { createOtelObservabilityPort } from "../observability-opentelemetry/otel-port.js";
 
 /** Local recording fakes for the OpenTelemetry adapter tests (a package never imports another package's tests). */
@@ -18,7 +18,7 @@ export class InMemorySpanExporter {
 export function createAsyncScope(): SpanScopePort {
  return createAsyncLocalSpanScope({});
 }
-export function createPort(config: ObservabilityConfigEnabled, exporter: InMemorySpanExporter, options: { scope?: SpanScopePort } = {}) {
+export function createPort(config: ObservabilityConfigEnabled, exporter: InMemorySpanExporter, options: { scope?: SpanScopePort; aiFields?: { model?: boolean; toolNames?: boolean; tokens?: boolean } } = {}) {
  const records = new WeakMap<TraceSpanPort, FinishedSpan>();
  const { errorType, redactOperationAttributes, redactLabel } = observabilityProviderContract.context;
  return createOtelObservabilityPort({ config,

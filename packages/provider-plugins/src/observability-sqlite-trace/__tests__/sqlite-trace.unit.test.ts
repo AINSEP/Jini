@@ -10,7 +10,7 @@ import { createNoopObservabilityPort, type ObservabilityPort } from '@jini-ai/co
 import { createErrorCatalog } from '@jini-ai/core/errors/catalog';
 import { createErrorReporter } from '@jini-ai/core/errors/reporter';
 import { createFixedClock, createRecordingLogger, createSequenceIds } from '@jini-ai/core/errors/testing';
-import { combineObservabilityPorts } from '@jini-ai/diagnostics/observability';
+import { combineObservabilityPorts } from '@jini-ai/observability';
 import { readTraceTimeline } from '../reader.js';
 import { openTestTraceDatabase, V1_SCHEMA } from './trace-database.js';
 
@@ -141,7 +141,8 @@ describe('sqlite trace store', () => {
     expect(open).toHaveBeenCalledTimes(2);
     expect(working.writes()).toHaveLength(2);
     expect(working.writes()[0]?.params).toContain('r2');
-    expect(working.writes()[1]?.params).toEqual([1]);
+    // The record offered while closing is counted with the one the failed open lost.
+    expect(working.writes()[1]?.params).toEqual([2]);
     expect(working.closed()).toBe(1);
   });
 });
@@ -159,7 +160,7 @@ describe('sqlite trace observability port', () => {
     await store.flush({});
     const spans = fake.writes().filter(entry => entry.sql.startsWith('INSERT INTO "spans"'));
     expect(spans).toHaveLength(3);
-    expect(spans[0]?.params).toEqual(expect.arrayContaining(['http.request', 'GET /api/thing']));
+    expect(spans[0]?.params).toEqual(expect.arrayContaining(['http.request', 'GET']));
     expect(spans[1]?.params).toEqual(expect.arrayContaining(['db.query']));
     const errors = fake.writes().filter(entry => entry.sql.startsWith('INSERT INTO "errors"'));
     expect(errors[0]?.params).toEqual(expect.arrayContaining(['tool.call', 'boom']));

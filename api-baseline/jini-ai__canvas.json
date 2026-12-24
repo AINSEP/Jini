@@ -70,6 +70,7 @@
    "CanvasVectorPath": "interface:52395f9b7f",
    "DesignCanvas": "interface:6a300e3455",
    "DesignCanvasDependencies": "interface:bb18cf5e7a",
+   "DesignCanvasOptions": "interface:2e60cbbe7f",
    "DesignCommandId": "type:096b15ec56",
    "DesignCommandInput": "type:e22d871111",
    "DesignMutation": "type:b85897f4d3",
@@ -78,7 +79,7 @@
    "ScreenRef": "interface:974ff3f75b",
    "SketchMark": "type:bb99105a63",
    "arrangeBoard": "function:1e4fe989d7",
-   "bindCanvasDesignCommands": "function:f434e317c2",
+   "bindCanvasDesignCommands": "function:e538c7f859",
    "createCanvasHtmlPort": "function:b97562b72c",
    "createDesignCanvas": "function:3b1431975b",
    "designCommandSchemas": "variable:f3b5eaa991",
@@ -199,6 +200,12 @@
    "useSketchTheme": "function:d649bf5852",
    "useWiredSketchSaveWorkflow": "function:7d08dd46b7",
    "validateSketchEmbeddableUrl": "function:e0b8f8db3d"
+  }
+ },
+ "./adapters/excalidraw/fonts": {
+  "types": "./dist/adapters/excalidraw/fonts.d.ts",
+  "symbols": {
+   "copyExcalidrawFonts": "function:62525ed7c3"
   }
  },
  "./adapters/grapesjs": {
@@ -361,8 +368,8 @@
    "EditorTranslate": "type:1109a6ac37",
    "MenuAction": "function:432b31c1c6",
    "RichTextEditor": "function:a452128636",
-   "RichTextEditorProps": "type:86525f8414",
-   "ToolMenu": "function:b45b844653",
+   "RichTextEditorProps": "type:faac536b2c",
+   "ToolMenu": "function:61ff0ddfef",
    "WordProcessor": "function:526273b5f2",
    "WordProcessorHandle": "type:7f5152e142"
   }
@@ -433,6 +440,24 @@
    "PrototypePlayer": "function:676ff63bc3",
    "PrototypePlayerError": "interface:c649ae3821",
    "PrototypePlayerProps": "interface:8f696e031e"
+  }
+ },
+ "./settings-form": {
+  "types": "./dist/settings-form/index.d.ts",
+  "symbols": {
+   "JsonSchema": "type:9c1db2cba6",
+   "SchemaBinding": "interface:3c7cca1266",
+   "SchemaBindingPort": "interface:d09888bbeb",
+   "SchemaDataOption": "interface:1b9afd37c3",
+   "SchemaForNode": "type:103783ff8e",
+   "SchemaForm": "function:18cdaaa0db",
+   "SchemaFormProps": "interface:02692adf99",
+   "SchemaPath": "type:d6a08bd654",
+   "SchemaProblem": "interface:a217f8349e",
+   "SchemaTranslate": "type:cf4ede30d8",
+   "SchemaValue": "type:767be9faa2",
+   "hasUnparsedInput": "function:d3cbf9bea3",
+   "schemaProblems": "function:3b9cef1296"
   }
  },
  "./sketch-editor": {
@@ -537,15 +562,19 @@
   "types": "./dist/views/index.d.ts",
   "symbols": {
    "CanvasActionRequest": "interface:798e882e2c",
+   "CanvasDataOptions": "type:7c8863fe03",
    "CanvasEditor": "function:c6cb3ec015",
-   "CanvasEditorPorts": "interface:2d5331a9e2",
+   "CanvasEditorPorts": "interface:1c6b05ac89",
    "CanvasEditorProps": "interface:2ad8d3a382",
    "CanvasIncomingRevisionPort": "interface:de140cf27d",
+   "CanvasNodeSettings": "function:220c853817",
+   "CanvasNodeSettingsProps": "interface:20db53e86a",
    "CanvasPageRevision": "interface:308f97164f",
    "CanvasPageStorePort": "interface:f9fc080f2d",
    "CanvasPaletteItem": "interface:82097fe269",
    "CanvasRenderProps": "interface:6c79e1c022",
    "CanvasSaveResult": "type:c1c0932c0e",
+   "CanvasSchemaFor": "type:eb76f43e98",
    "CanvasSettingsProps": "interface:0e61666b7f",
    "CanvasViewPorts": "interface:e7d17e2a25",
    "GridLimits": "type:3ff8ed94d6",
@@ -577,8 +606,12 @@
    "CanvasIssueCode": "type:a796a88d23",
    "CanvasJsonObject": "type:42d36ce15d",
    "CanvasNode": "interface:e867963338",
+   "CanvasPropsProblem": "interface:c63a40d4bb",
+   "CanvasPropsSchema": "interface:b255c03680",
    "CanvasResult": "type:c00fec7419",
    "canvasParent": "function:4fd72b2ccd",
+   "canvasPropsProblems": "function:ec4cc35702",
+   "canvasPropsSchema": "function:4a3f2955e4",
    "compileCanvas": "function:56a90c11f8",
    "createCanvasCatalog": "function:5eaecfd658",
    "editCanvas": "function:33b40e85f8",

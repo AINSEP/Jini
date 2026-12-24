@@ -244,7 +244,7 @@ describe('runOllamaToolTurn', () => {
     vi.mocked(pinnedFetch).mockImplementation(vi.fn().mockResolvedValue({ ok: false, status: 502, body: null, text: async () => '<html>Bad Gateway</html>' }));
     const events: OllamaTurnEvent[] = [];
     await runOllamaToolTurn({ apiKey, model: 'llama3', messages: baseMessages, onEvent: (e) => events.push(e) });
-    expect(events).toContainEqual({ type: 'error', message: '<html>Bad Gateway</html>', code: '502' });
+    expect(events).toContainEqual({ type: 'error', message: '<html>Bad Gateway</html>', messageIsOutput: true, code: '502' });
   });
 
   it('truncates an overlong non-JSON error body to 500 characters', async () => {
@@ -259,7 +259,7 @@ describe('runOllamaToolTurn', () => {
     vi.mocked(pinnedFetch).mockImplementation(vi.fn().mockResolvedValue({ ok: false, status: 400, body: null, text: async () => '{"detail":"nope"}' }));
     const events: OllamaTurnEvent[] = [];
     await runOllamaToolTurn({ apiKey, model: 'llama3', messages: baseMessages, onEvent: (e) => events.push(e) });
-    expect(events).toContainEqual({ type: 'error', message: '{"detail":"nope"}', code: '400' });
+    expect(events).toContainEqual({ type: 'error', message: '{"detail":"nope"}', messageIsOutput: true, code: '400' });
   });
 
   it('decodes a body delivered as Uint8Array chunks, which is what a real fetch stream yields', async () => {

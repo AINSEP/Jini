@@ -4,8 +4,8 @@ import type { ToolApprovalPolicy } from "../contracts/site/tool-metadata-approva
 /** A fixed, safe diagnostic; authorization is mandatory, additional confirmation is unnecessary.
  * The exception is clearing the trace history, which needs a person's approval. */
 export const toolMetadata = {
-  observability_send_test_error: {
-    search: { keywords: "observability telemetry test error analytics delivery" },
+  observability_run_self_test: {
+    search: { keywords: "observability self-test verify error saving masking secrets" },
     approval: { class: "edit", confirmation: "direct" },
   },
   observability_read_timings: {
@@ -23,5 +23,81 @@ export const toolMetadata = {
     // The registration itself sets `requiresConfirmation`, so no host wrapper is needed. A host
     // whose `applyApprovalPolicy` asks for deletes shows its own card in place of that gate.
     approval: { class: "delete", confirmation: "policy" },
+  },
+  observability_read_examples: {
+    search: { keywords: "examples occurrences samples of a request or query" },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  observability_read_trace_spans: {
+    search: { keywords: "trace spans waterfall steps" },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  observability_read_launches: {
+    search: { keywords: "launches restarts versions ended unexpectedly" },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  observability_read_ai_runs: {
+    search: { keywords: "ai runs agent model tokens retries slow reply" },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  observability_read_ai_totals: {
+    search: { keywords: "ai totals usage by model token" },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  observability_read_error_groups: {
+    search: { keywords: "errors failures exceptions what is broken" },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  observability_read_error_occurrences: {
+    search: { keywords: "error occurrences stack when did it fail" },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  observability_read_error: {
+    search: { keywords: "error id reference look up one error" },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  observability_read_crashes: {
+    search: { keywords: "crash crashed closed by itself killed" },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  observability_read_resource_samples: {
+    search: { keywords: "memory processor cpu readings" },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  observability_read_resource_series: {
+    search: { keywords: "memory over time cpu usage leak growing" },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  observability_read_freezes: {
+    search: { keywords: "freeze hang unresponsive stuck" },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  observability_read_jobs: {
+    search: { keywords: "jobs queue background work stuck job" },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  observability_read_job_totals: {
+    search: { keywords: "queue size backlog job counts" },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  observability_read_startup_steps: {
+    search: { keywords: "startup launch time slow to start" },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  observability_read_page_paints: {
+    search: { keywords: "page views paint layout shift" },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  observability_read_page_paint_totals: {
+    search: { keywords: "page speed slow first contentful paint interaction" },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  observability_read_export_status: {
+    search: { keywords: "export sentry opentelemetry sending monitoring service" },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  observability_read_losses: {
+    search: { keywords: "lost records dropped records missing data incomplete counts" },
+    approval: { class: "read", confirmation: "direct" },
   },
 } as const satisfies ToolMetadataById<ToolApprovalPolicy>;

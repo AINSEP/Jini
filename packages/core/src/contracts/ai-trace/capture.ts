@@ -11,6 +11,9 @@ import type { AiCapturedText, AiContentCapture } from './types.js';
 
 export const DEFAULT_MAX_CAPTURED_CHARS = 16_000;
 
+/** Longest error message kept without full capture: one can quote what it failed on. */
+export const ERROR_TEXT_LIMIT = 512;
+
 export interface CaptureTextOptions {
   readonly mode?: AiContentCapture | undefined;
   readonly maxChars?: number | undefined;

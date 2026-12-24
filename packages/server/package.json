@@ -127,7 +127,7 @@
   },
   "dependencies": {
     "@jini-ai/analytics": "workspace:^",
-    "@jini-ai/diagnostics": "workspace:^",
+    "@jini-ai/observability": "workspace:^",
     "@jini-ai/plugins": "workspace:^",
     "@jini-ai/core": "workspace:^",
     "@jini-ai/agent-runtime": "workspace:^",

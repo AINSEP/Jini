@@ -1,0 +1,97 @@
+{
+ ".": {
+  "types": "./dist/index.d.ts",
+  "symbols": {
+   "ComputerAction": "type:f8b9373ef3",
+   "ComputerActionTarget": "type:4624b6941f",
+   "ComputerApp": "type:39b4fc9cae",
+   "ComputerAuditPort": "interface:0aee6ffe8f",
+   "ComputerCallContext": "type:5682a4af3d",
+   "ComputerCallDeps": "type:fac9d16f6b",
+   "ComputerControls": "type:ff101fea54",
+   "ComputerDirection": "type:9c09155384",
+   "ComputerElement": "type:f62ccf8df4",
+   "ComputerElementTarget": "type:6bca496aa1",
+   "ComputerImage": "type:2956468570",
+   "ComputerKey": "type:0f21bf31fb",
+   "ComputerLoginInput": "type:e4a5e4ed57",
+   "ComputerLoginView": "type:7f2fb29a07",
+   "ComputerPoint": "type:460a29eb40",
+   "ComputerPointTarget": "type:a753de55d5",
+   "ComputerProviderApp": "type:e3bcf093de",
+   "ComputerProviderEntry": "type:3521d7dc7b",
+   "ComputerSession": "type:e6d51aff83",
+   "ComputerSettingsPort": "interface:6905f2c897",
+   "ComputerSnapshot": "type:88bb593352",
+   "ComputerTarget": "type:da6d85475a",
+   "ComputerTool": "type:b243feea3e",
+   "ComputerUseAudit": "type:2a5bce7894",
+   "ComputerUseCapabilities": "type:15a7e874ae",
+   "ComputerUseDriver": "interface:4f3fda8be4",
+   "ComputerUseMessages": "type:40e3ef7cf0",
+   "ComputerUseOptions": "type:09654a6187",
+   "ComputerUsePorts": "interface:9763fba353",
+   "ComputerUseProviderOption": "type:b6c4a0376f",
+   "ComputerUseRefusal": "class:087b1ef7f5",
+   "ComputerUseService": "type:64de5b0c51",
+   "ComputerUseState": "type:0b8fe89710",
+   "ComputerWindow": "type:86660976f9",
+   "LoginCredentials": "type:9439079c99",
+   "LoginFillResult": "type:c3301c6574",
+   "LoginTarget": "type:5476ae403b",
+   "SessionTool": "type:3805a592bf",
+   "assertRestrictedPatterns": "function:e45000b4a4",
+   "bindComputerCall": "function:3f6f3e0253",
+   "computerCommandId": "variable:3443d332c2",
+   "computerMcpTools": "variable:3371417b5b",
+   "computerThumbnail": "function:7ed9eebcbc",
+   "computerToolEntries": "variable:fbc2c036aa",
+   "computerTools": "variable:60dd331b1c",
+   "createComputerUseService": "function:b69053c3a5",
+   "isComputerTool": "function:478e1c8be2",
+   "mayGrantComputerApp": "variable:c4b753d7bb",
+   "requiresComputerHandoff": "function:b8c07df4e1",
+   "targetElement": "function:d86b9dcc5b",
+   "validateComputerImage": "function:521e968308",
+   "waitForLabel": "function:82eb2abe67"
+  }
+ },
+ "./cua": {
+  "types": "./dist/cua/index.d.ts",
+  "symbols": {
+   "CuaDriverOptions": "type:2396e3d0b4",
+   "CuaOptions": "type:e42bdfc00a",
+   "createCuaDriver": "function:1c4863a82d",
+   "cuaCapabilities": "variable:d88e87b574",
+   "cuaProviderEntry": "variable:9b0a5a5f37",
+   "driver": "variable:268b70ab4e",
+   "driverEnv": "function:abe21142a2",
+   "install": "function:6091774a41",
+   "supported": "variable:9654dc2dbd"
+  }
+ },
+ "./sqlite": {
+  "types": "./dist/sqlite/index.d.ts",
+  "symbols": {
+   "createSqliteComputerAudit": "function:bb69794438",
+   "createSqliteComputerSettings": "function:c1cc5c3884"
+  }
+ },
+ "./testing": {
+  "types": "./dist/testing/index.d.ts",
+  "symbols": {
+   "ComputerUseDriverConformance": "interface:e66e99bfd9",
+   "FakeComputerDriver": "type:c45bbaa826",
+   "FakeComputerPorts": "type:dade914929",
+   "FakeDriverCall": "type:588ab68566",
+   "FakeScreen": "type:16774974fb",
+   "createFakeComputerDriver": "function:71ab3d0da6",
+   "createFakeComputerPorts": "function:17bb548b37",
+   "createMemoryComputerAudit": "function:d3f5c0e1c2",
+   "fakeCapabilities": "variable:5d66a3c3b5",
+   "fakeElement": "variable:6ea4a811d4",
+   "fakeScreen": "function:9e072bc559",
+   "runComputerUseDriverConformance": "function:7218079235"
+  }
+ }
+}

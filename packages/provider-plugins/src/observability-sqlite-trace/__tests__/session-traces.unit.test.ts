@@ -1,3 +1,4 @@
+import { createHash, createHmac } from 'node:crypto';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { SqliteTraceDatabase } from '../contract.js';
 import { listSessionTraces, pruneCompletedTraces, readTraceMemory, readTraceTimeline } from '../reader.js';
@@ -132,6 +133,8 @@ test('a queued writer on the same connection stays outside a failed maintenance 
   record('before');
   await store.flush({});
   await runs(1, 1);
+  await db.exec({ sql: `INSERT INTO turns(app,scenario,"commit",trace_id,turn_id,ended_at)
+    VALUES ('a','s','c','0001','turn',1)` });
   const run = db.run;
   db.run = async statement => {
     if (statement.sql.startsWith('DELETE FROM turns')) {
@@ -164,4 +167,58 @@ test('timeline and memory queries wait for a same-connection retention rollback'
   };
   await expect(pruneCompletedTraces(retention())).rejects.toThrow('rollback');
   await expect(during).resolves.toEqual(before);
+});
+
+test('joins conversation evidence by a stable alias and supports older session rows', async () => {
+  const conversation = 'conversation-1';
+  const prior = { ...tags, commit: 'prior' };
+  for (const scope of [prior, tags]) {
+    const store = createSqliteTraceStore({ tags: scope, path: ':memory:', open: () => db });
+    store.recordAiTrace({ event: { kind: 'run_started', traceId: 'current', runId: 'run-1', at: 100,
+      agentId: 'agent', provider: null, model: null, sessionId: conversation, input: null, tags: [] } });
+    store.recordSpan({ traceId: 'trace-1', parentSpanId: null, spanId: 'span-1', kind: 'agent.run', name: 'invoke_agent', startedAt: 100,
+      attributes: { 'gen_ai.conversation.id': conversation } });
+    await store.flush({});
+  }
+  const [{ session_id: alias } = {}, second] = await db.query({ sql: 'SELECT session_id FROM runs' });
+  expect(alias).toMatch(/^~[A-Za-z0-9_-]{43}$/);
+  expect(second?.session_id).toBe(alias);
+  const spans = await db.query({ sql: 'SELECT attributes FROM spans' });
+  expect(spans.map(row => JSON.parse(String(row.attributes))['gen_ai.conversation.id'])).toEqual([alias, alias]);
+  await db.run({ sql: 'INSERT INTO runs(app,scenario,"commit",trace_id,session_id) VALUES (?,?,?,?,?)',
+    params: [tags.app, tags.scenario, tags.commit, 'legacy', conversation] });
+  expect((await listSessionTraces({ db, tags, sessionId: conversation })).map(row => row.traceId)).toEqual(['current', 'legacy']);
+  expect((await listSessionTraces({ db, tags, sessionId: String(alias) })).map(row => row.traceId)).toEqual(['current']);
+});
+
+
+test('looks up a formerly protected session when its original secret settings are available', async () => {
+  const original = 'formerly-protected-session';
+  const key = createHash('sha256').update(JSON.stringify([
+    'jini.sqlite-trace.identifiers.v1', tags.app, tags.scenario, tags.commit, [original],
+  ])).digest();
+  const oldId = `~${createHmac('sha256', key).update(original).digest('base64url')}`;
+  await db.run({ sql: 'INSERT INTO runs(app,scenario,"commit",trace_id,session_id) VALUES (?,?,?,?,?)',
+    params: [tags.app, tags.scenario, tags.commit, 'legacy', oldId] });
+  const input = { db, tags, sessionId: original };
+  expect(await listSessionTraces(input)).toEqual([]);
+  expect((await listSessionTraces(input, { exactSecrets: [original] })).map(row => row.traceId)).toEqual(['legacy']);
+});
+
+test('resumes deleting a large trace after a bounded transaction', async () => {
+  await runs(1, 1);
+  await db.exec({ sql: `WITH RECURSIVE ids(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM ids WHERE i < 130)
+    INSERT INTO turns(app,scenario,"commit",trace_id,turn_id,ended_at)
+    SELECT 'a','s','c','0001',printf('%04d',i),1 FROM ids;
+    INSERT INTO tool_calls(app,scenario,"commit",trace_id,turn_id,tool_call_id,name,started_at,ended_at)
+    VALUES ('a','s','c','0001','turn','tool','work',0,1)` });
+  const input = retention();
+  const interrupted = await pruneCompletedTraces({ ...input, keepGoing: () => false });
+  expect(interrupted.removed).toBe(0);
+  expect(await ids('runs')).toEqual(['0001']);
+  expect(await ids('turns')).toHaveLength(30);
+  expect(await ids('tool_calls')).toHaveLength(1);
+  await expect(pruneCompletedTraces(input)).resolves.toEqual({ removed: 1, overBudget: false });
+  expect(await ids('turns')).toEqual([]);
+  expect(await ids('tool_calls')).toEqual([]);
 });

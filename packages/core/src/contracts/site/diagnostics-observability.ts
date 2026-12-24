@@ -1,5 +1,5 @@
 /**
- * @file The tracker facade contract. Moved from `@jini-ai/diagnostics/observability`
+ * @file The tracker facade contract. Moved from `@jini-ai/observability`
  * (`tracker-types.ts`); diagnostics keeps the implementation (`createTracker`, `createNoopTracker`)
  * and its provider/option types, and imports these declarations from here.
  */

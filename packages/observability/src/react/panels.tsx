@@ -1,0 +1,131 @@
+/** @file The module's tabs, and the AI and errors panels. Each panel has the shape a host's panel
+ * has, and shows only what the reader returns. */
+import { useState, type ReactNode } from 'react';
+import type { ObservabilityPageData, ObservabilityPanel } from '@jini-ai/core/contracts/observability-module';
+import type { ErrorOrigin } from '@jini-ai/core/contracts/observability';
+import { AiRuns } from './ai-run-panels.js';
+import { FailingNowList } from './failing-now.js';
+import { NOTHING_MATCHES } from './filters.js';
+import { ServerLogs, ToolGaps } from './log-panels.js';
+import { AiTotals } from './ai-totals.js';
+import { ENDED_UNEXPECTEDLY, aiModelColumns, crashColumns, errorColumns, tokenColumns } from './columns.js';
+import { JobCounts, JobRuns } from './job-panels.js';
+import type { PageTab } from './model.js';
+import { LatestErrors, OVERVIEW_READS, OverviewCounts, Slowest } from './overview-panels.js';
+import { Pages } from './page-panels.js';
+import { ErrorList, FindError } from './error-panels.js';
+import { ExportStatus } from './export-panels.js';
+import { ExportSettingsPanel } from './export-settings.js';
+import { ProcessChoice, roleQuery } from './process-choice.js';
+import { Freezes, Memory, Startup } from './process-panels.js';
+import { RowList, columnContext, timeQuery, type Context } from './row-list.js';
+import { OutsideCalls, Queries, Requests, Tools } from './timing-panels.js';
+import { useRead, type ReadHooked } from './use-read.js';
+
+const Models = (context: Context) => <AiTotals {...context} list="ai/models" specs={aiModelColumns(columnContext(context))} caption="AI models" />;
+const Tokens = (context: Context) => <AiTotals {...context} specs={tokenColumns()} caption="Tokens by model" />;
+
+/** Errors thrown in the app's own pages. Every other origin, or none, is the server's side. */
+const BROWSER_ORIGINS: readonly ErrorOrigin[] = ['page', 'window'];
+
+/** Each list asks for its own side, so the row limit and "there are more rows" are about that list. */
+function Errors({ context, browser, useReadHook = useRead }: ReadHooked & { context: Context; browser: boolean }) {
+  const side = browser ? { origins: BROWSER_ORIGINS } : { excludeOrigins: BROWSER_ORIGINS };
+  const state = useReadHook(() => context.data.readErrorGroups!({ ...timeQuery(context.scope), ...side }), context.scope);
+  return <ErrorList state={state} context={context}
+    specs={errorColumns(columnContext(context), { origin: !browser })}
+    text={{ caption: browser ? 'Browser errors' : 'Server errors', empty: browser ? 'No browser errors in this time range.' : 'No server errors in this time range.' }} />;
+}
+
+const BrowserErrors = (context: Context) => <Errors context={context} browser />;
+const ServerErrors = (context: Context) => <Errors context={context} browser={false} />;
+
+function Crashes(context: Context & ReadHooked) {
+  const { useReadHook = useRead } = context;
+  const [role, setRole] = useState('');
+  const state = useReadHook(() => context.data.readCrashes!({ ...timeQuery(context.scope), ...roleQuery(role) }),
+    context.scope, role);
+  const ended = state.value?.rows.some(row => row.reason === ENDED_UNEXPECTEDLY) ?? false;
+  return (
+    <>
+      <ProcessChoice role={role} pick={setRole} state={state} translate={context.slots.translate} />
+      <RowList state={state} context={context} specs={crashColumns(columnContext(context))} rowKey={row => row.crashId}
+        text={{ caption: 'Crashes', empty: role === '' ? 'No crashes in this time range.' : NOTHING_MATCHES }} />
+      {ended ? <p className="jini-obs-note">{context.slots.translate('A forced quit or a killed development server also counts as ended unexpectedly.')}</p> : null}
+    </>
+  );
+}
+
+interface ModulePanel extends ObservabilityPanel<ReactNode> {
+  /** Absent for a panel that reads nothing. */
+  readonly read?: keyof ObservabilityPageData | undefined;
+}
+
+interface ModuleTab {
+  readonly id: string;
+  readonly label: string;
+  readonly split?: boolean;
+  /** Reads the tab is about. Absent shows it when any of its panels has something to read. */
+  readonly needs?: readonly (keyof ObservabilityPageData)[];
+  readonly panels: readonly ModulePanel[];
+}
+
+/** The module's tabs, holding only the panels whose read the host has. */
+export function moduleTabs({ data, translate, settings = false }: {
+  data: ObservabilityPageData;
+  translate: (key: string) => string;
+  /** The host offers export settings. */
+  settings?: boolean;
+}): readonly PageTab<ReactNode>[] {
+  const panel = (id: string, title: string, read: keyof ObservabilityPageData, Panel: ObservabilityPanel<ReactNode>['Panel']): ModulePanel =>
+    ({ id, title: translate(title), read, Panel });
+  const areas = OVERVIEW_READS.filter(read => data[read] !== undefined);
+  // An overview of one area would only repeat that area's tab, except that only it shows lost records.
+  const overview = areas.length < 2 && data.readLosses === undefined ? [] : [
+    panel('failing', 'Failing now', areas[0] ?? 'readLosses', FailingNowList),
+    panel('counts', 'Counts', areas[0] ?? 'readLosses', OverviewCounts),
+    panel('slowest', 'Slowest operations', 'readTimings', Slowest),
+    panel('errors', 'Latest errors', 'readErrorGroups', LatestErrors),
+  ];
+  const tabs: readonly ModuleTab[] = [
+    { id: 'overview', label: translate('Overview'), panels: overview },
+    { id: 'pages', label: translate('Pages'), panels: [panel('speed', 'Speed', 'readPagePaintTotals', Pages)] },
+    { id: 'server', label: translate('Server'), split: true, panels: [
+      panel('requests', 'Requests', 'readTimings', Requests),
+      panel('logs', 'Logs', 'readServerLogs', ServerLogs),
+    ] },
+    { id: 'database', label: translate('Database'), panels: [panel('queries', 'Queries', 'readTimings', Queries)] },
+    // Timings alone are not an AI tab, so this one names the reads it is about.
+    { id: 'ai', label: translate('AI'), split: true, needs: ['readAiTotals', 'readAiRuns', 'readToolGaps'], panels: [
+      panel('models', 'Models', 'readAiTotals', Models),
+      panel('runs', 'Runs', 'readAiRuns', AiRuns),
+      panel('tools', 'Tools', 'readTimings', Tools),
+      panel('tokens', 'Tokens', 'readAiTotals', Tokens),
+      panel('gaps', 'Missing tools', 'readToolGaps', ToolGaps),
+    ] },
+    { id: 'outside', label: translate('Outside services'), panels: [panel('calls', 'Calls', 'readTimings', OutsideCalls)] },
+    { id: 'jobs', label: translate('Jobs'), panels: [
+      panel('counts', 'Counts', 'readJobTotals', JobCounts),
+      panel('runs', 'Runs', 'readJobs', JobRuns),
+    ] },
+    { id: 'errors', label: translate('Errors'), split: true, panels: [
+      panel('browser', 'Browser', 'readErrorGroups', BrowserErrors),
+      panel('server', 'Server', 'readErrorGroups', ServerErrors),
+      panel('crashes', 'Crashes', 'readCrashes', Crashes),
+      panel('find', 'Find by id', 'readError', FindError),
+    ] },
+    { id: 'resources', label: translate('Resources'), split: true, panels: [
+      panel('memory', 'Memory', 'readResourceSeries', Memory),
+      panel('freezes', 'Freezes', 'readFreezes', Freezes),
+    ] },
+    { id: 'startup', label: translate('Start-up'), panels: [panel('steps', 'Steps', 'readStartupSteps', Startup)] },
+    { id: 'export', label: translate('Export'), panels: [
+      ...(settings ? [{ id: 'settings', title: translate('Settings'), Panel: ExportSettingsPanel }] : []),
+      panel('status', 'Status', 'readExportStatus', ExportStatus),
+    ] },
+  ];
+  const offered = (read: keyof ObservabilityPageData) => data[read] !== undefined;
+  return tabs.filter(tab => tab.needs?.some(offered) ?? true)
+    .map(({ id, label, split = false, panels }) => ({ id, label, split, panels: panels.filter(entry => entry.read === undefined || offered(entry.read)) }))
+    .filter(tab => tab.panels.length > 0);
+}

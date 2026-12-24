@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const groups = [
   ['agent-runtime', 'core'], ['daemon', 'platform'], ['chat', 'user-management'],
   ['devops', 'integrations'], ['agent-plugins', 'desktop-host'], ['db', 'http-kit', 'mcp'],
-  ['agentic', 'diagnostics', 'cli'],
+  ['agentic', 'observability', 'diagnostics', 'cli'],
   ['provider-plugins', 'plugins', 'plugin-catalog', 'plugin-fixture-provider'],
   ['server', 'sidecar', 'node-adapters', 'integration-tests'],
   ['capability-providers', 'artifacts', 'memory', 'protocol', 'registry', 'sandbox'],

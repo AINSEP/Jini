@@ -64,8 +64,8 @@ describe('withAiTracing(RunLifecycle)', () => {
 it.each([
   { status: 'failed', code: 137, signal: null, expected: 'AGENT_EXIT_137' },
   { status: 'failed', code: null, signal: 'SIGTERM', expected: 'AGENT_SIGNAL_SIGTERM' },
-  { status: 'failed', code: 0, signal: null, expected: null },
-  { status: 'failed', code: null, signal: 'SIGPRIVATE', expected: null },
+  { status: 'failed', code: 0, signal: null, expected: 'AGENT_TERMINATED_UNKNOWN' },
+  { status: 'failed', code: null, signal: 'SIGPRIVATE', expected: 'AGENT_TERMINATED_UNKNOWN' },
   { status: 'cancelled', code: 137, signal: 'SIGTERM', expected: null },
   { status: 'succeeded', code: 0, signal: null, expected: null },
 ] as const)('records only observed failing process outcomes ($status, $code, $signal)', async ({ status, code, signal, expected }) => {
@@ -74,7 +74,8 @@ it.each([
   await traced.finish({ runId: run.id, status, code, signal, resumable: false });
   expect(sink.events.map(event => event.kind)).toEqual(['run_started', 'run_finished']);
   expect(sink.events.at(-1)).toMatchObject({
-    outcome: status, error: expected ? { message: 'run_error', code: expected, content: null } : null,
+    // With no text and no known reason, the code is the only message there is.
+    outcome: status, error: expected ? { message: expected === 'AGENT_TERMINATED_UNKNOWN' ? expected : 'run_error', code: expected, content: null } : null,
   });
   expect(JSON.stringify(sink.events)).not.toContain('SIGPRIVATE');
 });

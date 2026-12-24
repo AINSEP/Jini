@@ -79,6 +79,20 @@ it('does not persist query text supplied where a label belongs', async () => {
   await store.close({});
 });
 
+it('stores an error name only when it reads as a fixed label', async () => {
+  using database = openTestTraceDatabase();
+  const { db } = database;
+  const store = createSqliteTraceStore({ open: () => db, path: ':memory:', tags: { app: 'test', scenario: 'names', commit: 'one' } });
+  const port = createSqliteTraceObservabilityPort({ store });
+  const call = { method: 'GET', url: 'https://example.invalid/' };
+  port.trackOutboundCall(call).end({ error: Object.assign(new Error('failed'), { name: 'a sentence written by a user' }) });
+  port.trackOutboundCall(call).end({ error: new TypeError('failed') });
+  await store.flush({});
+  const rows = await db.query({ sql: 'SELECT error_type FROM spans' });
+  expect(rows.map(row => row.error_type).sort()).toEqual(['TypeError', null]);
+  await store.close({});
+});
+
 it('writes only failed or slow database queries when asked to', async () => {
   using database = openTestTraceDatabase();
   const { db } = database;

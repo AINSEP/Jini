@@ -1,100 +1,40 @@
 # `@jini-ai/diagnostics`
 
-The Node `./web-evidence/page-body` entry gets `parse5` from Diagnostics dependencies.
+Deprecated. The code moved to [`@jini-ai/observability`](https://github.com/AINSEP/Jini/tree/main/packages/observability).
+Every entry here only forwards to its new path, with the same names. Switch your imports; new entries are added
+to `@jini-ai/observability` alone.
 
-Local text redaction, process-memory diagnostics, observability, browser diagnostics, and bounded web evidence over injected host ports.
-
-The root exports `redactText`, `maskLocalPaths`, `RedactionOptions`, `aggregateProcessMemory`, `createMemoryGrowthDetector`, and their memory reading, summary and warning types. See [API.md](API.md) for the current entry points.
-
-Support ZIP assembly, log-source discovery, machine manifests, download constants, and the old request-hook adapter were retired after both checkouts had no production consumers. [The cut log](../../development/cut-log/w2-117.md) records each removed operation and how to restore it. Shared redaction and live telemetry remain.
-
-## Wiring
-
-`@jini-ai/diagnostics/console-tee` (architecture: [`extraction-plan.md`](../../ADS-memory/reports/jini-port/extraction-plan.md)).
-
-- **Needs injected:** a `ConsoleTeeBuffer` (for `installConsoleTee`); for `createRedactedOutputSink`, the parent
-  sink (`Pick<Writable, "write">`), the host's `redact` function, and optionally a shared
-  `RetainedOutputTail` record plus `tailKeepChars`, `maxLength` and `maxLineLength`.
-- **Provides:** a line-framed child-output writable that redacts before anything is mirrored or retained, and keeps
-  a bounded, interleaved tail of all of one child's streams for a boot-failure message.
-- **Never imports:** a host logger or console formatter, product names or CLI wording, or any other `@jini-ai/*`
-  implementation. Failure copy (what to call the child, how to parse its error line) stays in the host.
-
-```ts
-import { createRedactedOutputSink } from "@jini-ai/diagnostics/console-tee";
-
-const state = { outputTail: "" }; // read by the host's failure message
-for (const stream of ["stdout", "stderr"] as const) {
-  child[stream].pipe(createRedactedOutputSink(
-    { sink: process[stream], redact: ({ text }) => hostRedact({ text }) },
-    { maxLength: 2_000, retain: state, tailKeepChars: 16_384 },
-  ));
-}
-```
-
-## Local log capture
-
-```ts
-import { installConsoleLogFile, readLogFileTail } from "@jini-ai/diagnostics/log-file";
-
-const filePath = "/path/to/private/logs/server.log";
-const { buffer, file, uninstall } = installConsoleLogFile({ filePath }, {
-  source: "server",
-  buffer: { maxEntries: 2_000, maxBytes: 2_000_000 },
-  file: { maxBytes: 5_000_000, keepFiles: 3 },
-});
-
-const recentEntries = buffer.entries();
-const recentLines = readLogFileTail({ filePath }, { maxLines: 50, keepFiles: 3 });
-const diskHealthy = file.isHealthy();
-uninstall();
-```
-
-Install once per console target and use one writer per file path. The helper redacts credentials
-with `redactSecretShapes` before the original console call, the ring, or disk. Each console call
-produces one JSONL record, with embedded newlines escaped. The ring evicts oldest entries first
-and counts the full UTF-8 record, including metadata and the newline. Each destination drops a
-record that exceeds its own byte cap.
-
-Rotation renames archives in descending order. `keepFiles` counts the active file and its
-numbered archives. Appends are synchronous and rely on the OS to flush. A filesystem error
-disables that file sink while the console and ring continue. The tail returns raw lines oldest
-first and skips missing files. A reader in another process can observe rotation in progress.
-
-Use `createLogBuffer` and `createRotatingLogFileSink` for standalone capture. Both redact their
-own inputs. Pass the same `keepFiles` to the sink and the tail reader when overriding the default.
-
-## Runtime
-
-The root has Node runtime metadata; universal observability and redaction entry points remain separately available.
-ESM only — ships `"type": "module"` with no CommonJS `require` build.
-
-## Provenance
-
-See the archived provenance ledger for per-file provenance and scope decisions. Apache-2.0,
-inherited from Open Design — see the repo `NOTICE`.
-
-See [API.md](https://github.com/AINSEP/Jini/blob/main/packages/diagnostics/API.md) for the additive redaction, observability, web-evidence and domain-dns subpaths and host adapter contracts.
-
-## Design decisions
-
-- [Build evidence URLs from verified host configuration](docs/decisions/DR-001-trusted-evidence-addresses.md).
-
-Web evidence uses `Clock` from `@jini-ai/core/primitives` (`nowMs()` with no empty argument). Credential regexes come only from core's eleven-entry `SECRET_SHAPE_PATTERNS`; diagnostics keeps its own redaction policies and existing scanner/redactor export names. See [API.md](https://github.com/AINSEP/Jini/blob/main/packages/diagnostics/API.md) for migration details.
-
-## Wiring (site browser diagnostics)
-
-`@jini-ai/diagnostics/browser-diagnostics`: the host injects `consentSetting` (the settings
-`{ namespace, key }` whose explicit `true` is the operator's telemetry consent) into
-`browserDiagnosticsEnabled`'s first arg and `receiveBrowserDiagnostics`'s `deps`, plus its settings repo,
-workspace id and observability port; it serves `siteBrowserDiagnosticsModule` at the bridge's `src` and
-mounts the intake route itself.
-
-## Wiring
-
-**Global error reporting** (`installGlobalErrorReporting` from `./observability`). The host injects
-`target` (its `window`) and `report` — its own sink that maps `{ message, stack }` onto its telemetry
-vocabulary (payload kind, IPC channel, bridge) and swallows bridge failures. Optional
-`maxMessageLength`/`maxStackLength`/`rejectionFallback` override the 1000/8000/"Unhandled rejection"
-defaults. The host's renderer boot module calls it once before the UI mounts and keeps the teardown
-for tests.
+| Old | New |
+|---|---|
+| `@jini-ai/diagnostics/web-evidence/testing` | `@jini-ai/observability/web-evidence/testing` |
+| `@jini-ai/diagnostics/redaction/repo-secret-scan` | `@jini-ai/observability/redaction/repo-secret-scan` |
+| `@jini-ai/diagnostics` | `@jini-ai/observability/support-bundle` |
+| `@jini-ai/diagnostics/redaction/secrets-only` | `@jini-ai/observability/redaction/secrets-only` |
+| `@jini-ai/diagnostics/observability` | `@jini-ai/observability` |
+| `@jini-ai/diagnostics/observability/node` | `@jini-ai/observability/node` |
+| `@jini-ai/diagnostics/web-evidence` | `@jini-ai/observability/web-evidence` |
+| `@jini-ai/diagnostics/web-evidence/playwright` | `@jini-ai/observability/web-evidence/playwright` |
+| `@jini-ai/diagnostics/web-evidence/page-body` | `@jini-ai/observability/web-evidence/page-body` |
+| `@jini-ai/diagnostics/web-evidence/site-path-policy` | `@jini-ai/observability/web-evidence/site-path-policy` |
+| `@jini-ai/diagnostics/web-evidence/published-page` | `@jini-ai/observability/web-evidence/published-page` |
+| `@jini-ai/diagnostics/web-evidence/live-url` | `@jini-ai/observability/web-evidence/live-url` |
+| `@jini-ai/diagnostics/web-evidence/capture-budget` | `@jini-ai/observability/web-evidence/capture-budget` |
+| `@jini-ai/diagnostics/web-evidence/capture-clock` | `@jini-ai/observability/web-evidence/capture-clock` |
+| `@jini-ai/diagnostics/web-evidence/playwright-page-capture` | `@jini-ai/observability/web-evidence/playwright-page-capture` |
+| `@jini-ai/diagnostics/domain-dns` | `@jini-ai/observability/domain-dns` |
+| `@jini-ai/diagnostics/local-text` | `@jini-ai/observability/local-text` |
+| `@jini-ai/diagnostics/console-tee` | `@jini-ai/observability/console-tee` |
+| `@jini-ai/diagnostics/log-file` | `@jini-ai/observability/log-file` |
+| `@jini-ai/diagnostics/browser-diagnostics` | `@jini-ai/observability/browser-diagnostics` |
+| `@jini-ai/diagnostics/server-logs/read-server-logs` | `@jini-ai/observability/server-logs/read-server-logs` |
+| `@jini-ai/diagnostics/server-logs/agent-tools` | `@jini-ai/observability/server-logs/agent-tools` |
+| `@jini-ai/diagnostics/server-logs/tool-registrations` | `@jini-ai/observability/server-logs/tool-registrations` |
+| `@jini-ai/diagnostics/observability/tool-registrations` | `@jini-ai/observability/tool-registrations` |
+| `@jini-ai/diagnostics/tool-audit/repo.memory` | `@jini-ai/observability/tool-audit/repo.memory` |
+| `@jini-ai/diagnostics/tool-audit/repo` | `@jini-ai/observability/tool-audit/repo` |
+| `@jini-ai/diagnostics/tool-audit/tool-gaps.repo` | `@jini-ai/observability/tool-audit/tool-gaps.repo` |
+| `@jini-ai/diagnostics/tool-audit/tool-registrations` | `@jini-ai/observability/tool-audit/tool-registrations` |
+| `@jini-ai/diagnostics/web-evidence/agent-tools` | `@jini-ai/observability/web-evidence/agent-tools` |
+| `@jini-ai/diagnostics/web-evidence/web-screenshot/agent-tools` | `@jini-ai/observability/web-evidence/web-screenshot/agent-tools` |
+| `@jini-ai/diagnostics/web-evidence/web-screenshot/tool-registrations` | `@jini-ai/observability/web-evidence/web-screenshot/tool-registrations` |
+| `@jini-ai/diagnostics/redaction/repo-secret-scan.node` | `@jini-ai/observability/redaction/repo-secret-scan.node` |

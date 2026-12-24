@@ -7,7 +7,7 @@ import { recordedToolIncident, ReportedToolError, stampToolIncident, isToolIncid
  * them all without touching a single tool handler or route.
  *
  * The port type comes from `@jini-ai/core/contracts/observability`, which keeps this package free of
- * `@jini-ai/diagnostics`. That keeps the daemon free of any observability vendor AND of the diagnostics
+ * `@jini-ai/observability`. That keeps the daemon free of any observability vendor AND of the diagnostics
  * package; the host composes them.
  * A host whose telemetry is off should still wrap (diagnostics' `isNoopObservabilityPort` no longer
  * decides it), so a disabled install keeps the wrapper frame: the observation predicate decides spans

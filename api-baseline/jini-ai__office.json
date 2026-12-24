@@ -2,13 +2,67 @@
  "./docs": {
   "types": "./dist/docs.d.ts",
   "symbols": {
-   "Doc": "type:bfc56a480f"
+   "Doc": "type:bfc56a480f",
+   "DocCommandHost": "interface:7de5163f8d",
+   "DocCreate": "type:a2f727388f",
+   "DocEdit": "type:74371a6083",
+   "DocExport": "type:4528ead868",
+   "DocPort": "interface:0bf37381b5",
+   "DocRead": "type:dec27b790c",
+   "DocRef": "type:40f180b43b",
+   "DocSave": "type:6358ef1d50",
+   "DocSelection": "type:7f945ef58a",
+   "DocSnapshot": "type:496136edb6",
+   "DocumentContent": "type:525fe220c6",
+   "DocumentPatch": "type:61a2ac2ec1",
+   "DocumentRead": "type:64c15dd9ae",
+   "EditorTarget": "type:4badcbefd2",
+   "LiveDocOperation": "type:10edb1c875",
+   "LiveDocRequest": "type:6fb525856e",
+   "LiveDocSnapshot": "type:14ff068776",
+   "OfficeError": "class:de62fa3f00",
+   "RevisionTarget": "type:4651acb93a",
+   "cleanDocument": "function:df9e15021c",
+   "createDocCommands": "function:4d09f5f18e",
+   "fromMarkdown": "function:aae1a9e31d",
+   "patchDocument": "function:76106d6000",
+   "readDocument": "function:cf09ec20b1",
+   "toMarkdown": "function:f59c4b55fe",
+   "updateLiveDocument": "function:c4b858ee10"
+  }
+ },
+ "./docs/docx": {
+  "types": "./dist/docs/docx.d.ts",
+  "symbols": {
+   "DocxProcessor": "interface:ea6a185301",
+   "bindDocx": "function:d36611e613"
+  }
+ },
+ "./docs/print": {
+  "types": "./dist/docs/print.d.ts",
+  "symbols": {
+   "bindPrint": "function:f2d0fa4db3"
+  }
+ },
+ "./docs/styles.css": {
+  "types": null,
+  "symbols": {}
+ },
+ "./docs/tiptap": {
+  "types": "./dist/docs/tiptap.d.ts",
+  "symbols": {
+   "EditorIcon": "type:b6ddd1a65c",
+   "EditorImageSource": "type:d6d468cd65",
+   "WordProcessor": "function:4067dd9033",
+   "WordProcessorHandle": "type:7f5152e142",
+   "mountEditor": "function:c6c1fb4301"
   }
  },
  "./export": {
   "types": "./dist/export.d.ts",
   "symbols": {
    "Artifact": "interface:beeb025d48",
+   "ArtifactDestination": "type:7b4151d06a",
    "ArtifactLinkRef": "type:931321bb3c",
    "ArtifactPage": "type:aa4e9fce8f",
    "ArtifactPreconditions": "interface:85df036094",
@@ -18,40 +72,679 @@
    "ArtifactShare": "interface:01557fdf80",
    "ArtifactTrash": "interface:bfb6cd4c2d",
    "ArtifactWrite": "interface:ccd84a6c29",
+   "ExportArtifact": "type:e59ee6158b",
+   "ExportFormat": "type:0cd86b7320",
    "FileDelivery": "interface:0fb394751d",
-   "OfficeArtifacts": "interface:1b063f05d4",
+   "OfficeArtifacts": "interface:57a9c8251f",
    "OfficeChartImage": "interface:d9c3ee2072",
-   "OfficeFile": "interface:a5fa13c46c"
+   "OfficeFile": "interface:a5fa13c46c",
+   "SavedExportAdapter": "type:31212d2ea0",
+   "SavedExportHost": "interface:830391480b",
+   "SavedExportRequest": "type:5cf3f69ead",
+   "SavedExportSource": "type:4242a22c8c",
+   "createSavedExporter": "function:0d42288532",
+   "editorExportInput": "variable:176c849ef7",
+   "officeExportAction": "function:b722efa9a2"
   }
+ },
+ "./export/styles.css": {
+  "types": null,
+  "symbols": {}
  },
  "./notes": {
   "types": "./dist/notes.d.ts",
   "symbols": {
-   "Note": "type:a6e9e42bf7"
+   "Note": "type:723918e814",
+   "NoteDraft": "type:3a0e8d6189",
+   "NoteLink": "type:e1a30f0dfb",
+   "NotePage": "type:d9d53465b3",
+   "NoteStorage": "type:8444ca6c4c",
+   "NoteSummary": "type:6f1ea91c1e",
+   "Notes": "type:77f7ffaa8d",
+   "bindNoteSourceWriteback": "function:4154896aaf",
+   "createNotes": "function:13a2fdf1a0",
+   "ftsTerms": "function:2400b7f00d",
+   "notesAr": "variable:3928d9bf22",
+   "notesBn": "variable:87e21cc694",
+   "notesDe": "variable:09d34a2093",
+   "notesEs": "variable:1746ea6cbe",
+   "notesFa": "variable:ac0c4ffea0",
+   "notesFr": "variable:4c6f308a21",
+   "notesHi": "variable:fdab00f788",
+   "notesHu": "variable:465515498a",
+   "notesI18n": "variable:33d7d7d5b2",
+   "notesId": "variable:c68a65f9f7",
+   "notesIt": "variable:2f265a81c1",
+   "notesJa": "variable:a9dda84963",
+   "notesKo": "variable:e54747d0c4",
+   "notesPl": "variable:121cbb8dfa",
+   "notesPtBr": "variable:c19e38c183",
+   "notesRu": "variable:8dd7b9e1e0",
+   "notesTh": "variable:a78c6ecdbf",
+   "notesTr": "variable:71f5800075",
+   "notesUk": "variable:9d93a1b62a",
+   "notesUr": "variable:dbbc675ac6",
+   "notesZhCn": "variable:17a768eddb",
+   "notesZhTw": "variable:d27cab05b8"
+  }
+ },
+ "./notes/react": {
+  "types": "./dist/notes/react/index.d.ts",
+  "symbols": {
+   "Backlinks": "function:85edc38983",
+   "NoteEditor": "function:43964e1cf1",
+   "NoteLinks": "function:b858609092",
+   "NotesOperations": "interface:b72932beed",
+   "NotesPage": "function:d2689d886c",
+   "NotesUi": "type:1d8e9b17b8",
+   "QuickNoteDetails": "function:798e353b5a",
+   "TaskArtifactDraft": "function:006b30dd75",
+   "mountNotes": "function:ba0d8d0724"
+  }
+ },
+ "./notes/sqlite": {
+  "types": "./dist/notes/sqlite.d.ts",
+  "symbols": {
+   "createSqliteNotesStorage": "function:4374666a95",
+   "migrateStickies": "function:5b3ed1faf9",
+   "notesSchemaV1": "variable:1135e30363"
+  }
+ },
+ "./notes/styles.css": {
+  "types": null,
+  "symbols": {}
+ },
+ "./notes/wire": {
+  "types": "./dist/notes/wire.d.ts",
+  "symbols": {
+   "DocumentSourceRef": "type:a9c7bdd6d5",
+   "LibraryEntry": "type:9d8f661748",
+   "LinkOption": "type:939bd3c062",
+   "Note": "type:723918e814",
+   "NoteDraft": "type:3a0e8d6189",
+   "NoteLink": "type:e1a30f0dfb",
+   "NotePage": "type:d9d53465b3",
+   "NoteSummary": "type:6f1ea91c1e",
+   "NotesLibraryPreview": "type:f5cbb52704",
+   "NotesMutation": "type:f46f864666",
+   "NotesOperations": "interface:b72932beed",
+   "OfficeNotesReader": "interface:c298f6d977",
+   "SourceRef": "type:02a184275a",
+   "documentSourceRef": "variable:2c09ed8275",
+   "editTaskDraftInput": "variable:1673132ce5",
+   "noteBody": "variable:010e28b59a",
+   "noteDraft": "variable:cb3c7f86c0",
+   "noteId": "variable:599e3bd127",
+   "noteLink": "variable:d5d5dfaa55",
+   "noteQuery": "variable:b3f4b98abc",
+   "noteUpdate": "variable:c202e98965",
+   "notesMutation": "variable:55728ca59d",
+   "sourceRef": "variable:906d0bd6b6",
+   "sourceReference": "variable:0f5ee53044"
   }
  },
  "./pdf": {
   "types": "./dist/pdf.d.ts",
   "symbols": {
-   "Pdf": "type:dfcc15f18b"
+   "FileDetailsTab": "type:c10b8603b5",
+   "InvalidPdfSigningDate": "class:4cd6cb48da",
+   "Pdf": "type:dfcc15f18b",
+   "PdfApi": "interface:e7ad4be7e4",
+   "PdfAssetRequest": "interface:45d50e6dfa",
+   "PdfBridge": "interface:36e1007362",
+   "PdfBytes": "type:3f3e92b41b",
+   "PdfDocumentPort": "interface:4025cdc3cf",
+   "PdfEditPort": "interface:05a25d2589",
+   "PdfEdits": "type:ccc78e460d",
+   "PdfFailure": "type:6319bb0451",
+   "PdfField": "interface:0bbb2ee74b",
+   "PdfFillDraftInput": "type:44d32b5b29",
+   "PdfFillDraftResult": "type:e7d7c348f2",
+   "PdfFillInput": "interface:4f9691c0e6",
+   "PdfFindInput": "type:e764c9b849",
+   "PdfFindMatch": "type:70dfe7c067",
+   "PdfFormTarget": "type:1d1e50220f",
+   "PdfFormWidget": "interface:f850248ba8",
+   "PdfImageInput": "interface:141a06fde0",
+   "PdfInspection": "interface:90fe122833",
+   "PdfLayoutInput": "interface:035da68d56",
+   "PdfLayoutLine": "interface:8ca646895b",
+   "PdfLayoutText": "interface:fa7cbd3b3e",
+   "PdfLibraryEntry": "interface:04b4f2d7db",
+   "PdfListEntry": "interface:abf6b2c520",
+   "PdfMergeInput": "interface:7144354202",
+   "PdfPageEdit": "type:5c25c9f80c",
+   "PdfPageInput": "interface:dd5e99c554",
+   "PdfPageLayout": "interface:13a94b01a2",
+   "PdfPageObservation": "type:ee34840c5d",
+   "PdfPageText": "interface:3a25ddc003",
+   "PdfRange": "interface:3b718a2201",
+   "PdfRef": "type:395d3460c0",
+   "PdfResult": "type:25eae3b012",
+   "PdfRevisionTarget": "type:ee531308e6",
+   "PdfRotateInput": "interface:b6bab6fb33",
+   "PdfSignInput": "interface:d38454b98b",
+   "PdfSignatureAppearance": "type:ac4f7572b5",
+   "PdfSignatureFont": "type:15155f5d2a",
+   "PdfSignatureImage": "type:b2d2ebf4d4",
+   "PdfSignatureRequest": "type:c99a650fd7",
+   "PdfSignatureResponse": "type:75d9479e10",
+   "PdfSigningBridge": "interface:1e8035b3f5",
+   "PdfSigningCertificate": "interface:d7ce52398d",
+   "PdfSigningChange": "type:64e77559df",
+   "PdfSigningDateFormat": "type:96cac87c07",
+   "PdfSigningDraft": "interface:4b59570f92",
+   "PdfSigningField": "interface:58f3a8f24c",
+   "PdfSigningFieldInput": "interface:16f6e14c1c",
+   "PdfSigningFillValue": "type:f5fd48ab86",
+   "PdfSigningKind": "type:beb886bc26",
+   "PdfSigningPanel": "type:413f4b20bb",
+   "PdfSigningPort": "interface:e4a02b6fbb",
+   "PdfSigningPosition": "interface:492694c5a9",
+   "PdfSigningRect": "interface:36c45859e5",
+   "PdfSigningSuggestion": "interface:fab0276132",
+   "PdfSigningTarget": "type:c0fa2c16fe",
+   "PdfSigningValue": "type:0317ccd40c",
+   "PdfSplitInput": "interface:848a4edac9",
+   "PdfStructure": "interface:a6b520aa8a",
+   "PdfTarget": "interface:2793afacbc",
+   "PdfTextInput": "interface:33db76787a",
+   "PdfTextPort": "interface:686a3a1bba",
+   "PdfUnsupportedReason": "type:95289c87ca",
+   "PdfValue": "type:3cb364d989",
+   "PdfViewChanges": "type:1e3f9c6040",
+   "PdfViewDocument": "interface:76b58f9e57",
+   "PdfViewState": "type:584ed43a09",
+   "PdfViewerPort": "interface:b3c852757d",
+   "PdfViewerState": "interface:3a2e76e785",
+   "PdfViewerTab": "type:a8eff9b31f",
+   "ViewerFileSheet": "type:17e0972683",
+   "avoidPrintedText": "function:beaf288f53",
+   "createPdf": "function:5bec3251bd",
+   "createPdfDocumentPort": "function:a3c3114bf9",
+   "fileDetailsTabs": "variable:027e223acb",
+   "formatPdfSigningDate": "function:7ebd92d468",
+   "initialPdfView": "variable:9196c22e6b",
+   "maxSignatureImageLength": "variable:7662c9aad7",
+   "maxSigningFields": "variable:545e5d43d7",
+   "pdfFileIdPattern": "variable:21395d415c",
+   "pdfIdFromHash": "function:2575041447",
+   "pdfIdsInMessage": "function:6fb3852278",
+   "pdfSignatureFonts": "variable:5da1ca7e2f",
+   "pdfSigningDateFormats": "variable:db206ef9d8",
+   "pdfSigningKinds": "variable:22126d2098",
+   "pdfSigningLabels": "variable:a96c9d3136",
+   "pdfSigningPanels": "variable:d992f657ad",
+   "pdfViewerTabs": "variable:865ba80980",
+   "pdfsHash": "variable:bc4bf3ab74",
+   "selectedPdfSigner": "function:8b3ed782ac",
+   "unsupported": "function:ca64492d72",
+   "viewerSheetSizing": "variable:ab22136413"
   }
+ },
+ "./pdf/fonts": {
+  "types": "./dist/pdf/fonts.d.ts",
+  "symbols": {
+   "pdfSignatureFontFiles": "variable:b54f8e26b6"
+  }
+ },
+ "./pdf/fonts/*": {
+  "types": null,
+  "symbols": {}
+ },
+ "./pdf/pdf-lib": {
+  "types": "./dist/pdf/adapters/pdf-lib.d.ts",
+  "symbols": {
+   "createPdfLibEdits": "function:7cf3a37d17"
+  }
+ },
+ "./pdf/pdfjs-browser": {
+  "types": "./dist/pdf/adapters/browser.d.ts",
+  "symbols": {
+   "PdfAssetRequest": "interface:45d50e6dfa",
+   "createBrowserPdf": "function:d75f92973b"
+  }
+ },
+ "./pdf/pdfjs-node": {
+  "types": "./dist/pdf/adapters/node.d.ts",
+  "symbols": {
+   "adaptPdfMerger": "function:3d5e45ecc4",
+   "createNodePdf": "function:bcfae621f5",
+   "createTextPdf": "function:120418eaf1",
+   "openPdfRaster": "function:990843f502",
+   "readPdfViewerAsset": "function:a1eb8ca652"
+  }
+ },
+ "./pdf/signing": {
+  "types": "./dist/pdf/signing/index.d.ts",
+  "symbols": {
+   "AsyncPdfSigningService": "type:d040623511",
+   "AsyncPdfSigningStore": "type:eaf4347296",
+   "CommandRefusal": "class:3eca14d47c",
+   "DocumentLibrary": "type:ddeeb0de5f",
+   "PdfLibrary": "type:bfc5ff7878",
+   "PdfSigningAudit": "type:da9d8c55b0",
+   "PdfSigningLibraryIdError": "class:84808db0de",
+   "PdfSigningPublication": "type:67d4c03f23",
+   "PdfSigningRepository": "type:42b551d75d",
+   "PdfSigningScope": "type:ceb18b84f9",
+   "PdfSigningService": "type:e5217b9666",
+   "PdfSigningSource": "type:dee26b2089",
+   "SigningBatchTarget": "type:536116464f",
+   "createAsyncPdfSigning": "function:1f30e20edf",
+   "createPdfLibrary": "function:1ae5a0d085",
+   "createPdfSigning": "function:6cdb7e1cb5",
+   "createPdfSigningPort": "function:d917202ec3"
+  }
+ },
+ "./pdf/signing-sqlite": {
+  "types": "./dist/pdf/signing/signing-store.d.ts",
+  "symbols": {
+   "PdfSigningRepository": "type:42b551d75d",
+   "signingStore": "function:fb313e8b98"
+  }
+ },
+ "./pdf/styles.css": {
+  "types": null,
+  "symbols": {}
+ },
+ "./pdf/tools": {
+  "types": "./dist/pdf/tools/index.d.ts",
+  "symbols": {
+   "CommandCaller": "type:be2c70dbf2",
+   "PdfCommandDefinition": "interface:90fbe3ec74",
+   "PdfCommandPorts": "interface:bffde53018",
+   "PdfToolHost": "interface:a8fb8e3405",
+   "PdfToolLibrary": "type:7ba31d9a83",
+   "PdfToolRegistry": "interface:d56622f229",
+   "bindPdfToolCommands": "function:59cdb69a6d",
+   "createPdfPageReader": "function:30c783ccc0",
+   "createViews": "function:ae6459b3f1",
+   "registerPdfAgentCommands": "function:770730c39f",
+   "registerPdfCommands": "function:30970c6058",
+   "registerSigningCommands": "function:b87f7970ca",
+   "runPdfCommand": "function:e680da390c"
+  }
+ },
+ "./pdf/worker": {
+  "types": "./dist/pdf/adapters/worker.d.ts",
+  "symbols": {}
  },
  "./slides": {
   "types": "./dist/slides.d.ts",
   "symbols": {
-   "Deck": "type:1be275d9bf"
+   "ChartData": "type:52fc80ea66",
+   "ChartSource": "type:b7a758a30a",
+   "ChartType": "type:004b846464",
+   "Deck": "type:689b9a7fdb",
+   "DeckDeleteRequest": "type:d6cc9fac25",
+   "DeckDownload": "type:6f34f66e57",
+   "DeckDraft": "type:a6fb57bcce",
+   "DeckEditRequest": "type:4cfed6a8c5",
+   "DeckExportFormat": "type:d22c74a210",
+   "DeckPersistence": "interface:837af059ed",
+   "DeckPort": "interface:3c6b343ae7",
+   "DeckPresentation": "type:49a4a8cbe9",
+   "DeckPresenterState": "interface:d19721476c",
+   "DeckRecord": "type:705e3d44be",
+   "DeckRef": "type:d2668d6b52",
+   "DeckRequest": "type:d059262c92",
+   "DeckSanitizer": "type:9f229a947b",
+   "DeckSelector": "type:8c3cb14d6f",
+   "DeckSlide": "type:9ba264fa11",
+   "DeckSlideSelector": "type:c19bba943a",
+   "DeckSnapshot": "type:cbdb11a268",
+   "DeckStore": "type:93086f9d99",
+   "DeckStyle": "type:afe01a685a",
+   "DeckSummary": "type:1a764feb3d",
+   "DeckTarget": "type:aab100e106",
+   "DeckTheme": "type:9fbffb9faa",
+   "DecksBridge": "interface:b7008365f9",
+   "OpenSlideCapture": "type:42cd8ee0ab",
+   "PdfMerger": "type:a2575689d7",
+   "PptxSummary": "type:d0c4c81787",
+   "SlideAssets": "type:32e4af3c27",
+   "SlideCapture": "type:4f25301231",
+   "SlideCellValue": "type:0c1a255d77",
+   "SlideContent": "type:6c6f159fd3",
+   "SlideDeck": "type:689b9a7fdb",
+   "SlideDocuments": "type:7aa4fd92ca",
+   "SlideFailure": "type:84532261f0",
+   "SlideLayout": "type:a0db251275",
+   "SlideMarkups": "type:c59bdadae6",
+   "SlidePatch": "type:a243507fd8",
+   "SlideRenderOptions": "type:d92ddea474",
+   "SlideRenderer": "type:b9f6670da8",
+   "SlideScreenshot": "type:33d3d2d7ba",
+   "SlideWorksheet": "interface:7269fbdeff",
+   "StyleGuide": "type:461bc651bb",
+   "allocateRecordSlug": "function:d7209bcd24",
+   "blankSlide": "function:0ede5cf020",
+   "chartSource": "variable:bc3fcbf1b9",
+   "chartType": "variable:dd69b23cdd",
+   "createDeckPort": "function:889468eaf2",
+   "createDeckStore": "function:d879d614ba",
+   "createMemoryDeckPersistence": "function:fb65885074",
+   "deckAddSlide": "variable:9747f73159",
+   "deckAddress": "variable:7b497ba540",
+   "deckApplyTheme": "variable:a4e0ab0690",
+   "deckCapture": "variable:b5979617df",
+   "deckCreate": "variable:a352d367bb",
+   "deckDuplicateSlide": "variable:ef56054455",
+   "deckExport": "variable:e8e1b433e6",
+   "deckExportMime": "variable:b56c8754aa",
+   "deckExportName": "function:e03acae267",
+   "deckGet": "variable:c87478c868",
+   "deckIdFromHash": "function:4fa68d6314",
+   "deckMarkupSave": "variable:ff6c4cb931",
+   "deckMoveSlide": "variable:8fe69751b1",
+   "deckMoveTo": "variable:6ff431b02e",
+   "deckPresent": "variable:90afd061a0",
+   "deckPreview": "variable:69e12185df",
+   "deckRemoveSlide": "variable:84e40ae375",
+   "deckRename": "variable:94af877904",
+   "deckRequest": "variable:89a5bead34",
+   "deckSaved": "variable:1eefa56245",
+   "deckSetStyle": "variable:f46cd9e18c",
+   "deckStyle": "variable:e39081c455",
+   "deckStylePatch": "variable:1f3a07c30f",
+   "deckTheme": "variable:7ccc71f4d0",
+   "deckTitle": "variable:1abfe8eccb",
+   "deckUndo": "variable:381f26da15",
+   "deckUpdateSlide": "variable:91614b9fb7",
+   "defaultDeckStyle": "variable:f8dfd1101a",
+   "defaultStyleGuide": "variable:be9530c396",
+   "designFonts": "variable:0af6884388",
+   "escapeHtml": "function:ecba57d198",
+   "htmlSlide": "variable:56e92bcb2f",
+   "isHtmlDeck": "variable:6f1dd27b76",
+   "libraryAsset": "variable:7f941ec46e",
+   "libraryRefs": "variable:26f1e12a17",
+   "maxChromeHtml": "variable:197650a259",
+   "maxSlideHtml": "variable:6e04a6d7c7",
+   "pointsFrom": "function:b27f7ccd3f",
+   "presentationFromHash": "function:655528260f",
+   "recordSlugBase": "function:eaa8c0c974",
+   "slideContent": "variable:17dae08139",
+   "slideDocument": "function:e62c42edfa",
+   "slideLayout": "variable:8993655c0f",
+   "slidePatch": "variable:1ea499920a",
+   "slideSize": "variable:163933b0ac",
+   "slidesHash": "variable:47bb5642b4",
+   "styleColors": "variable:07591f1fd4",
+   "styleGuide": "variable:d200b6d0c6",
+   "stylePatch": "variable:13accdb6b8"
+  }
+ },
+ "./slides/capture": {
+  "types": "./dist/slides/capture.d.ts",
+  "symbols": {
+   "SlideText": "type:5af72f0dce",
+   "SlideTextBox": "type:40464ffc5b",
+   "SlideTextRun": "type:cca4239ef8",
+   "createBrowserSlideCapture": "variable:d8348a11f6",
+   "readSlideText": "variable:29531da1ea",
+   "slideTextScript": "variable:9b28caa88a"
+  }
+ },
+ "./slides/capture-electron": {
+  "types": "./dist/slides/capture-electron.d.ts",
+  "symbols": {
+   "createElectronSlideCapture": "variable:6640e9b6c4"
+  }
+ },
+ "./slides/compatibility": {
+  "types": "./dist/slides/compatibility.d.ts",
+  "symbols": {
+   "SlideIds": "type:79196645c1",
+   "chatDeckComponentId": "variable:1a57faaceb",
+   "deckChannels": "variable:2bac0cc827",
+   "resolveSlideIds": "function:cc10e5a59b"
+  }
+ },
+ "./slides/html": {
+  "types": "./dist/slides/html.d.ts",
+  "symbols": {
+   "SlideDocuments": "type:86595193cc",
+   "compileSlideCss": "function:c66d9116d5",
+   "createSlideDocuments": "function:2562519f92",
+   "sanitizeSlide": "variable:6c371bb980",
+   "sanitizeSlideHtml": "function:a0d1a1bf0f",
+   "sanitizeStyle": "variable:8b045201a0"
+  }
+ },
+ "./slides/pptx": {
+  "types": "./dist/slides/pptx.d.ts",
+  "symbols": {
+   "createSlideRenderer": "function:97f64d7ff2"
+  }
+ },
+ "./slides/react": {
+  "types": "./dist/slides/react/index.d.ts",
+  "symbols": {
+   "DeckActionId": "type:30cd646581",
+   "DeckEditor": "function:d9fc79b41a",
+   "DeckEditorApi": "interface:4c382b963f",
+   "DeckEmbed": "function:b9c6df3962",
+   "DeckExportMenu": "function:345267f84d",
+   "DeckFilmstrip": "function:3e8e54eefa",
+   "DeckInspector": "function:599c7abb36",
+   "DeckStage": "function:87711b725b",
+   "DeckStatus": "function:fd8fab7f17",
+   "DeckThemeControl": "function:5a9c5b42b8",
+   "DeckTitle": "function:e3c49c8969",
+   "DeckToolbar": "function:ed2a91223e",
+   "DocumentsUi": "interface:e3099d9582",
+   "OfficeBridge": "type:07c789ccad",
+   "Presenter": "function:cfa2be3dcb",
+   "SlideAssetReader": "type:b0669e9362",
+   "SlideExportControls": "interface:5478daabd5",
+   "SlideSorterProps": "interface:a7ac447c92",
+   "SlidesPage": "function:a9d5560ae4",
+   "chatDeckSpec": "variable:ac5571d944",
+   "createChatDeckSpec": "function:4944342b1a",
+   "createDocumentsUi": "function:87f2a5629f",
+   "renderDeck": "function:a656779cb3",
+   "slidesEs": "variable:bb048d2648",
+   "useDeckEditor": "function:5aaa2f73a4"
+  }
+ },
+ "./slides/sqlite": {
+  "types": "./dist/slides/sqlite.d.ts",
+  "symbols": {
+   "SlidesSqlitePort": "type:4b84daba43",
+   "ensureSchema": "function:49d76d6185",
+   "openSlideDecks": "function:74b1191470",
+   "openSlideMarkups": "function:caeb7c6ae7",
+   "slidesMigrations": "variable:8d5cdbce92",
+   "sqliteDeckPersistence": "function:37a9c1a27b"
+  }
+ },
+ "./slides/styles.css": {
+  "types": null,
+  "symbols": {}
+ },
+ "./slides/tools": {
+  "types": "./dist/slides/tools.d.ts",
+  "symbols": {
+   "CommandCaller": "interface:b7fb3888a4",
+   "SlideTool": "interface:677ba91e48",
+   "SlideToolRegistry": "interface:ea0bc4ed5d",
+   "deckGuidance": "variable:3ad7e9f6cb",
+   "registerDeckCommands": "function:7ad6fa2a0b",
+   "registerSlideReview": "function:691a460f36",
+   "registerSlidesTools": "function:c2f263112e"
   }
  },
  "./spreadsheets": {
   "types": "./dist/spreadsheets.d.ts",
   "symbols": {
-   "Workbook": "type:7f271c8502"
+   "ColumnType": "type:e2df8258cb",
+   "EditorTarget": "type:852f4b8004",
+   "Matrix": "type:21992830ea",
+   "RangeResult": "type:334ba0183b",
+   "RevisionTarget": "type:ab0eab0f71",
+   "SheetAnalysis": "interface:2fa4909ef0",
+   "SheetCell": "interface:c1663bd38d",
+   "SheetCellStyle": "interface:cabd27bc4a",
+   "SheetChart": "interface:afc74ae547",
+   "SheetCodec": "interface:62e9aa6d1f",
+   "SheetDescription": "type:872f3ee11a",
+   "SheetDocument": "type:4adc180c53",
+   "SheetEdit": "interface:ab454fa8c1",
+   "SheetFormat": "type:866619bf66",
+   "SheetInspect": "type:a9d97531c9",
+   "SheetLimits": "interface:369c519b10",
+   "SheetPatch": "type:7b4358c0d1",
+   "SheetQuery": "type:2e8d16df3b",
+   "SheetQueryResult": "type:baad2659e4",
+   "SheetResult": "interface:419a71d284",
+   "SheetTable": "interface:036c1a9def",
+   "SheetValue": "type:d9a7f5eb29",
+   "SpreadsheetLibraryHost": "interface:afe7ebb13d",
+   "SpreadsheetLibrarySource": "interface:2d273a4c3a",
+   "Workbook": "type:4adc180c53",
+   "WorkbookAdapters": "interface:47fd23ee8c",
+   "WorkbookContent": "interface:32e09fcd10",
+   "WorkbookCreate": "type:8ff1c419b6",
+   "WorkbookEdit": "type:2de7517b88",
+   "WorkbookExport": "type:80f94416af",
+   "WorkbookImport": "type:8e33da421b",
+   "WorkbookPort": "interface:fb2a430e6e",
+   "WorkbookRange": "type:204313d795",
+   "WorkbookRef": "type:9f35304b8a",
+   "WorkbookReveal": "interface:c2b87e1b76",
+   "WorkbookRow": "interface:69fd963662",
+   "WorkbookSnapshot": "type:600b47cf84",
+   "Worksheet": "interface:b7632666ad",
+   "bounds": "function:1605aed2bd",
+   "createSheets": "function:3a38077c71",
+   "createSpreadsheetLibrary": "function:cab622aa7c",
+   "createWorkbookPort": "function:9083683715",
+   "emptyWorksheet": "function:63bbdfc4f1",
+   "patchWorkbook": "function:39434b61bb",
+   "readRange": "function:24a7111ff4",
+   "sheetFormat": "function:b5f8ec3961",
+   "sheetLimits": "variable:f5ccc52da9"
+  }
+ },
+ "./spreadsheets/sql": {
+  "types": "./dist/spreadsheets/sql.d.ts",
+  "symbols": {
+   "WorkbookSqlEngine": "interface:2fa4909ef0",
+   "WorkbookSqlQuery": "interface:1a8cda880b"
+  }
+ },
+ "./spreadsheets/sqlite": {
+  "types": "./dist/spreadsheets/sqlite.d.ts",
+  "symbols": {
+   "createWorkbookSqliteAnalysis": "function:9e993307e7"
+  }
+ },
+ "./spreadsheets/styles.css": {
+  "types": null,
+  "symbols": {}
+ },
+ "./spreadsheets/tools": {
+  "types": "./dist/spreadsheets/tools.d.ts",
+  "symbols": {
+   "SpreadsheetCaller": "interface:604b889b99",
+   "SpreadsheetTool": "type:f4be49766c",
+   "SpreadsheetToolHost": "interface:90f0a68bd6",
+   "a1Range": "variable:f60d0b0833",
+   "buildSpreadsheetTools": "function:54f14e56c7",
+   "chartInput": "variable:350f2d9a90",
+   "editorAddress": "variable:f61ceee0d7",
+   "rangeInput": "variable:bbf3f7ac01",
+   "registerSpreadsheetTools": "function:450c39f7d4",
+   "sheetName": "variable:60e5935316",
+   "sheetPatchSchema": "variable:77f735831e",
+   "sheetRequest": "variable:246404c95e"
+  }
+ },
+ "./spreadsheets/univer": {
+  "types": "./dist/spreadsheets/univer.d.ts",
+  "symbols": {
+   "mountSheetGrid": "function:6ac7da448a"
+  }
+ },
+ "./spreadsheets/univer-calc": {
+  "types": "./dist/spreadsheets/calculate.d.ts",
+  "symbols": {
+   "calculateWorkbook": "function:5e269abbf6"
+  }
+ },
+ "./spreadsheets/univer.css": {
+  "types": null,
+  "symbols": {}
+ },
+ "./spreadsheets/xlsx": {
+  "types": "./dist/spreadsheets/node.d.ts",
+  "symbols": {
+   "WorkbookFileProcessor": "interface:5e8f288187",
+   "createNodeSheetCodec": "function:42a5b76712",
+   "encodeWorkbook": "variable:1ee2347cc7"
   }
  },
  "./stickies": {
   "types": "./dist/stickies.d.ts",
   "symbols": {
-   "Sticky": "type:65740a0616"
+   "Stickies": "type:d3bd12183c",
+   "StickiesPage": "type:7d489e3624",
+   "Sticky": "type:468c4528f6",
+   "StickyBounds": "type:f29e5894ab",
+   "StickyMetadata": "type:0630537d29",
+   "StickyMutation": "type:7ce8d9094a",
+   "StickyNote": "type:468c4528f6",
+   "StickyQuery": "type:6044e5cff1",
+   "StickyStorage": "type:b7d0e88088",
+   "StickyWindows": "interface:646f54036c",
+   "createStickies": "function:0af120915f",
+   "stickiesEs": "variable:e9f7d041aa"
+  }
+ },
+ "./stickies/react": {
+  "types": "./dist/stickies/react/index.d.ts",
+  "symbols": {
+   "StickiesBoard": "function:7b3bdf2604",
+   "StickyBoardUi": "type:84408dcad8",
+   "StickyWindow": "function:72f9d37a64",
+   "StickyWindowPort": "type:cc5fe7113f",
+   "mountStickies": "function:78241bbf87"
+  }
+ },
+ "./stickies/sqlite": {
+  "types": "./dist/stickies/sqlite.d.ts",
+  "symbols": {
+   "createSqliteStickies": "function:c5150878cf"
+  }
+ },
+ "./stickies/styles.css": {
+  "types": null,
+  "symbols": {}
+ },
+ "./stickies/wire": {
+  "types": "./dist/stickies/wire.d.ts",
+  "symbols": {
+   "StickiesPage": "type:7d489e3624",
+   "StickyBounds": "type:f29e5894ab",
+   "StickyMetadata": "type:0630537d29",
+   "StickyNote": "type:468c4528f6",
+   "StickyWindowBridge": "type:3ad1d66f8b",
+   "stickiesListInput": "variable:b37c5d658f",
+   "stickiesPage": "variable:8a37b1125e",
+   "stickyBounds": "variable:8b92815b61",
+   "stickyColor": "variable:e04dade656",
+   "stickyCreateInput": "variable:0aebc46057",
+   "stickyEdit": "variable:ac6b20b421",
+   "stickyId": "variable:34e3524853",
+   "stickyMetadata": "variable:9a85239e45",
+   "stickyMoveInput": "variable:9c390a1a53",
+   "stickyNote": "variable:2001d04323",
+   "stickyPatch": "variable:b24177c960",
+   "stickyText": "variable:5f2340ded3",
+   "stickyTextLimit": "variable:7e125e34c0",
+   "stickyWindowBounds": "variable:d32991d88c"
   }
  },
  "./storage": {
@@ -62,7 +755,7 @@
    "OfficeAbortSignal": "interface:1317d0e2db",
    "OfficeBlobStore": "interface:4876435864",
    "OfficeError": "class:de62fa3f00",
-   "OfficeErrorCode": "type:aa4532053a",
+   "OfficeErrorCode": "type:b425b0492a",
    "OfficeRef": "type:937ed38a63",
    "OfficeTransaction": "interface:ff7ade89ab",
    "OfficeUnitOfWork": "interface:895ca6efed",
@@ -70,7 +763,7 @@
    "PageQuery": "interface:110a3b2521",
    "RevisionMatch": "type:e9873cb70b",
    "RevisionedStore": "interface:c9091cf5b2",
-   "RevisionedTransaction": "interface:5e11d4f332",
+   "RevisionedTransaction": "interface:494b8c96b9",
    "RowQuery": "interface:0c60f5d8a6",
    "SourceRef": "type:427cb3d15b",
    "SourceWriteback": "interface:9486010a0a",
@@ -79,16 +772,31 @@
    "Versioned": "type:48f0e3a388"
   }
  },
+ "./storage/sqlite": {
+  "types": "./dist/storage/sqlite.d.ts",
+  "symbols": {
+   "OfficeSqliteKernel": "interface:156cf7ae92",
+   "SqliteUnitOfWork": "interface:59dc3fad64",
+   "createSqliteOffice": "function:da94c473a6",
+   "createSqliteUnitOfWork": "function:fd4b166709"
+  }
+ },
  "./testing": {
   "types": "./dist/testing.d.ts",
   "symbols": {
    "MemoryFileDelivery": "interface:b432669d62",
    "MemoryUnitOfWork": "interface:cffb905cc4",
+   "OfficeArtifactsConformanceFixture": "interface:37fdebf7c8",
+   "OfficeConformanceRunner": "interface:08c6335680",
+   "RevisionedStoreConformanceFixture": "interface:d24f3bc757",
    "bindMemorySourceWriteback": "function:283ffe143e",
    "createMemoryBlobStore": "function:c904b717d1",
    "createMemoryFileDelivery": "function:27f81d75b8",
    "createMemoryOffice": "function:2236f2e580",
-   "createMemoryUnitOfWork": "function:8d7dd88e30"
+   "createMemoryUnitOfWork": "function:8d7dd88e30",
+   "testOfficeArtifactsConformance": "function:5e63bd0c46",
+   "testOfficeBlobStoreConformance": "function:7e0cf40613",
+   "testRevisionedStoreConformance": "function:7969e3432a"
   }
  }
 }

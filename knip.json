@@ -477,10 +477,19 @@
     },
     "packages/diagnostics": {
       "entry": [
+        "src/**/*.{ts,tsx}"
+      ],
+      "project": [
+        "src/**/*.{ts,tsx}",
+        "*.{config,setup}.{ts,js,mjs,cjs}"
+      ]
+    },
+    "packages/observability": {
+      "entry": [
         "src/index.ts",
+        "src/support-bundle/index.ts",
         "src/redaction/secrets-only.ts",
-        "src/observability/index.ts",
-        "src/observability/node.ts",
+        "src/node.ts",
         "src/web-evidence/index.ts",
         "src/web-evidence/playwright-browser.ts",
         "src/domain-dns/index.ts",

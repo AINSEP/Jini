@@ -14,7 +14,40 @@ export interface RequestTrackingInput { method: string; path: string; }
 export interface RequestTrackingOptions { requestId?: string; /** The caller's W3C parent, when the request carried one. */ traceparent?: string; }
 /** The mount-aware pattern is available only after routing; raw paths are known at request start.
  * Use a fixed 'unmatched' label for misses: attacker-controlled paths would make grouping unbounded. */
-export interface RequestTrackingOutcome { statusCode: number; routePattern: string; }
+export interface RequestTrackingOutcome {
+ statusCode: number; routePattern: string; attributes?: RequestSpanAttributes;
+ /** Set for a post to the telemetry package's own ingress. See {@link leavesNoRecord}. */
+ quietWhenFast?: boolean | undefined;
+}
+/** The telemetry package's own ingress sets this response header, and request tracking reads it, so
+ * the route is recognised wherever a host mounts it. */
+export const QUIET_REQUEST_HEADER = 'x-jini-quiet-request';
+/** Work that took longer than this many milliseconds is slow. */
+export const SLOW_WORK_MS = 50;
+/** True for a request that asked to be quiet, succeeded and was not slow. It leaves no record, so a
+ * page's own telemetry posts do not push useful rows out of a capped store. */
+export function leavesNoRecord({ outcome, durationMs }: { outcome: RequestTrackingOutcome; durationMs: number }): boolean {
+ return outcome.quietWhenFast === true && outcome.statusCode < 400 && durationMs <= SLOW_WORK_MS;
+}
+/** Two standard numbers on a request span: the database work that request did. A host that measures
+ * them sets them when the request ends; its values replace any a port counted itself. */
+export interface RequestSpanAttributes { readonly 'db.query_count'?: number; readonly 'db.query_time_ms'?: number; }
+export const REQUEST_DB_CALLS_ATTRIBUTE = 'db.query_count';
+export const REQUEST_DB_TIME_ATTRIBUTE = 'db.query_time_ms';
+/** A span's database work, or nothing when it was not measured. Zero of both is left out too: a port
+ * that counts queries writes zero for an app that never reports any. */
+export function requestDatabaseWork(attributes: Readonly<Record<string, unknown>> | undefined): {
+ dbCalls?: number; dbTimeMs?: number;
+} {
+ const read = (name: string) => {
+  const value = attributes?.[name];
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
+ };
+ const calls = read(REQUEST_DB_CALLS_ATTRIBUTE);
+ const time = read(REQUEST_DB_TIME_ATTRIBUTE);
+ if (!calls && !time) return {};
+ return { ...(calls === undefined ? {} : { dbCalls: calls }), ...(time === undefined ? {} : { dbTimeMs: time }) };
+}
 /** Runs work inside a tracker's scope, so signals that work starts are attributed to it. */
 export interface TrackerScope { run<T>(fn: () => T): T; }
 export interface RequestTracker {
@@ -35,12 +68,19 @@ export interface OutboundCallTrackingInput { method: string; url: string; }
 export interface OutboundCallTrackingOutcome { statusCode?: number; error?: unknown; }
 export interface OutboundCallTracker extends TrackerScope { end(outcome: OutboundCallTrackingOutcome): void; }
 export interface AgentRunTrackingInput { runId: string; }
-export interface AgentRunTrackingOptions { conversationId?: string; agentName?: string; traceparent?: string; }
+export interface AgentRunTrackingOptions {
+  /** Local correlation only. SQLite stores an alias and browser events and exports omit it. */
+  conversationId?: string;
+  agentName?: string;
+  traceparent?: string;
+}
 /** `interrupted`: the run vanished (its process restarted). `abandoned`: the watcher gave up unproven. */
 export type AgentRunStatus = 'succeeded' | 'failed' | 'canceled' | 'interrupted' | 'abandoned';
 export interface AgentRunTrackingOutcome { status: AgentRunStatus; error?: unknown; usage?: { inputTokens?: number; outputTokens?: number; costUsd?: number }; }
 export interface AgentRunTracker extends TrackerScope { end(outcome: AgentRunTrackingOutcome): void; }
 /** Fixed labels and ids only (a tool id, a run id): never user text, paths, or values a caller sent. */
+export { admitTelemetryAttributes, createTelemetryAttributeDiagnostic, isTelemetryAlias, telemetryAliasScope } from './telemetry-attributes.js';
+
 export type OperationAttributes = Readonly<Record<string, string | number>>;
 /**
  * A feature-level unit of work (one tool call, one publish, one backup) that no transport signal
@@ -74,7 +114,12 @@ export interface FinishedOperation {
  failed: boolean;
  attributes?: OperationAttributes;
  traceparent?: string;
+ /** The trace to save it under when there is no `traceparent`, for work whose trace id is the app's
+  * own (a run's id). Optional to honor: a port that only understands `traceparent` ignores it. */
+ traceId?: string;
 }
+/** Which part of the app an error came from. */
+export type ErrorOrigin = 'server' | 'page' | 'window' | 'ai' | 'job' | 'outside' | (string & {});
 /**
  * An error worth an incident report (an error tracker's issue; a trace's exception event), as
  * opposed to an expected failure a tracker's outcome already records. `error` is handed over raw:
@@ -82,8 +127,16 @@ export interface FinishedOperation {
  */
 export interface ErrorReport { error: unknown; context: {
  operation: string; attributes?: OperationAttributes; level?: 'warning' | 'error'; trace?: TraceIds; incidentId?: string; label?: string;
+ /** Absent is stored as not known. A server that accepts a browser's reports sets this itself. */
+ origin?: ErrorOrigin;
  /** The producer has an incident ID but only a placeholder for its underlying cause. */
  synthetic?: boolean;
+ /** `incidentId` came from outside, such as a page: the report is saved only when nothing is saved under it,
+  * and the saved row gives way to a later report without this flag. */
+ keepExisting?: boolean;
+ /** A self-test's own made-up error. A store saves it marked, leaves it out of lists, counts and export,
+  * and still returns it to a lookup by its id. */
+ selfTest?: boolean;
  /** Private, in-process redaction input: exact values (a token the request carried) the adapter
   * blanks from the error before export. An adapter consumes it before projecting provider-bound
   * context and never serializes, logs or forwards the array itself. */
@@ -224,7 +277,34 @@ export interface TraceTimingFilter extends TraceLaunchFilter {
  /** Bounded by the reader. */
  limit?: number;
 }
-export interface TraceTimingsQuery extends TraceTimingFilter { sort?: TraceTimingSort; }
+export interface TraceTimingsQuery extends TraceTimingFilter {
+ sort?: TraceTimingSort;
+ /** Limit the result to names whose latest settled operation failed. */
+ activeFailures?: boolean;
+ /** Minimum recorded samples per group, applied before the limit. */
+ minCount?: number;
+}
+/** One thing a failure said went wrong. */
+export interface FailureReason {
+  /** The stored error text, masked when it was saved. */
+  readonly text: string;
+  readonly count: number;
+  readonly lastAt: number;
+  /** Masked stack of the newest failure that gave this text, when one was recorded. */
+  readonly stack?: string;
+}
+
+/** Why the runs of one name failed, and whether they still do. */
+export interface FailureFacts {
+  readonly lastFailedAt: number;
+  /** The newest run of the name that succeeded or failed, failed. */
+  readonly stillFailing: boolean;
+  /** The app version of the newest failure, when recorded. */
+  readonly appVersion?: string;
+  /** Most frequent first; only the first few. Empty when nothing says why. */
+  readonly reasons: readonly FailureReason[];
+}
+
 /** One kind and name. Percentiles are nearest-rank: the smallest recorded duration that at least
  * that share of the rows does not exceed. */
 export interface TraceTimingRow {
@@ -232,6 +312,8 @@ export interface TraceTimingRow {
  name: string;
  count: number;
  failed: number;
+  /** Counts, percentiles and reasons are from the newest sample when this is true. */
+  readonly sampled?: true;
  p50Ms: number;
  p90Ms: number;
  p95Ms: number;
@@ -240,6 +322,8 @@ export interface TraceTimingRow {
  totalMs: number;
  /** Start of the newest row, epoch milliseconds. */
  lastSeenAt: number;
+  /** Present when `failed` is above zero and the store can say more. */
+  readonly failure?: FailureFacts;
 }
 export interface TraceTimingsReport {
  rows: readonly TraceTimingRow[];
@@ -257,6 +341,9 @@ export interface TimedTraceSpan {
  /** Null while the work is still running. */
  durationMs: number | null;
  failed: boolean;
+ /** A request span's database work. Absent when it was not measured. */
+ dbCalls?: number;
+ dbTimeMs?: number;
 }
 /** One slow span with what ran under it (its queries and calls), oldest first. */
 export interface SlowTrace {
@@ -377,8 +464,9 @@ export interface LocalTraceOpenOptions {
  /** Tags stored with every record; the store defaults them to `default` and `unknown`. */
  scenario?: string;
  commit?: string;
- /** `'metadata'` keeps names, times and outcomes but no prompt, result or message text. The store's
-  * default is `'full'`. The host decides; Jini reads no environment variable for it. */
+ /** `'metadata'` keeps names, times and outcomes but no prompt, result or message text. It does not
+  * govern error messages. The store's default is `'full'`. The host decides; Jini reads no
+  * environment variable for it. */
  capture?: 'full' | 'metadata';
 }
 

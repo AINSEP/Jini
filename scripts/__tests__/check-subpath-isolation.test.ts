@@ -156,7 +156,7 @@ describe('source subpath and installation isolation', () => {
   });
 
   it.each([
-    ['@jini-ai/oauth', 'openid-client'], ['@jini-ai/oauth', 'oauth4webapi'], ['@jini-ai/diagnostics', 'js-tokens'],
+    ['@jini-ai/oauth', 'openid-client'], ['@jini-ai/oauth', 'oauth4webapi'], ['@jini-ai/observability', 'js-tokens'],
   ])('keeps %s root dependency %s mandatory without a hand-kept exception', (name, dependency) => {
     manifest({ name, dependencies: { [dependency]: '*', driver: '*' } });
     write({ file: 'packages/sample/src/beta/index.ts', content: `import '${dependency}'; import 'driver'; export const beta = true;` });

@@ -1,8 +1,8 @@
 /** Real SDK and recording transports: runtime eligibility never changes local admission. */
 import { expect, test, vi } from 'vitest';
 import { NodeClient, createTransport } from '@sentry/node';
-import { observabilityExportAllowed } from '@jini-ai/diagnostics/observability';
-import { reportErrorOnce, runWithErrorReportScope } from '@jini-ai/diagnostics/observability/node';
+import { observabilityExportAllowed } from '@jini-ai/observability';
+import { reportErrorOnce, runWithErrorReportScope } from '@jini-ai/observability/node';
 import { createSentryObservabilityAdapter } from '../observability-sentry/sentry.js';
 import { createSentryProvider } from '../observability-sentry/index.js';
 import { OBSERVABILITY_CONTEXT, hostScope, withHost } from "./observability-host.js";
@@ -34,7 +34,7 @@ test.each([
     expect(resource.port.reportError({ error: browserError, context: { operation: 'admin.browser.error' } })).toBeUndefined();
     resource.port.reportError({ error: new Error('manual test'), context: { operation: 'telemetry.test' } });
     resource.port.trackOperation({ name: 'site.publish' }).end({ outcome: 'completed', failed: false });
-    expect(Boolean(resource.port.crashUpload)).toBe(allowed);
+    expect(resource.port.crashUpload).toBeUndefined();
   } finally { await resource.dispose({}); }
   expect(recording.sends.length > 0).toBe(allowed);
 });

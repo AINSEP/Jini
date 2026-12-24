@@ -4,8 +4,8 @@ import { createServer } from "node:http";
 import { test } from "vitest";
 import { metrics } from "@opentelemetry/api";
 import { AggregationTemporality, DataPointType, InMemoryMetricExporter, PeriodicExportingMetricReader } from "@opentelemetry/sdk-metrics";
-import { createTracker } from "@jini-ai/diagnostics/observability/node";
-import type { ProviderTelemetryReport } from "@jini-ai/diagnostics/observability";
+import { createTracker } from "@jini-ai/observability/node";
+import type { ProviderTelemetryReport } from "@jini-ai/observability";
 import { withHost } from "./observability-host.js";
 import { createOpenTelemetryProvider as openTelemetryProvider } from "../observability-opentelemetry/index.js";
 
@@ -38,7 +38,7 @@ test('revocation drops queued OTLP traces and metrics; a fresh factory still flu
   } finally { await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
 });
 
-test("the SDK aggregates counter increments, defaults to last-value gauge, and exports histogram units and safe attributes", async () => {
+test("the SDK aggregates counter increments, defaults to last-value gauge, and exports histogram units and only listed attributes", async () => {
   const exporter = new InMemoryMetricExporter(AggregationTemporality.CUMULATIVE);
   const reader = new PeriodicExportingMetricReader({ exporter, exportIntervalMillis: 60_000, exportTimeoutMillis: 5000 });
   const before = metrics.getMeterProvider();
@@ -50,8 +50,8 @@ test("the SDK aggregates counter increments, defaults to last-value gauge, and e
     tracker.metric({ name: "jobs", value: 3 }, { kind: "counter", unit: "{job}" });
     tracker.metric({ name: "queue", value: 7 });
     tracker.metric({ name: "queue", value: 4 });
-    tracker.metric({ name: "latency", value: 10 }, { kind: "histogram", unit: "ms", attributes: { credential: "AKIA" + "A".repeat(16), queue: "publish" } });
-    tracker.metric({ name: "latency", value: 30 }, { kind: "histogram", unit: "ms", attributes: { credential: "AKIA" + "A".repeat(16), queue: "publish" } });
+    tracker.metric({ name: "latency", value: 10 }, { kind: "histogram", unit: "ms", attributes: { credential: "AKIA" + "A".repeat(16), queue: "publish", jobName: "publish" } });
+    tracker.metric({ name: "latency", value: 30 }, { kind: "histogram", unit: "ms", attributes: { credential: "AKIA" + "A".repeat(16), queue: "publish", jobName: "publish" } });
     await reader.forceFlush();
     const [batch] = exporter.getMetrics();
     assert.ok(batch);
@@ -70,7 +70,7 @@ test("the SDK aggregates counter increments, defaults to last-value gauge, and e
     assert.equal(queue.dataPoints[0]!.value, 4);
     assert.ok(latency.dataPointType === DataPointType.HISTOGRAM);
     assert.equal(latency.descriptor.unit, "ms");
-    assert.deepEqual(latency.dataPoints[0]!.attributes, { credential: "[REDACTED:credential]", queue: "publish" });
+    assert.deepEqual(latency.dataPoints[0]!.attributes, { jobName: "publish" });
     assert.equal(latency.dataPoints[0]!.value.count, 2);
     assert.equal(latency.dataPoints[0]!.value.sum, 40);
     assert.equal(metrics.getMeterProvider(), before);
@@ -154,12 +154,14 @@ test("metrics reject overlong names and bound attributes before aggregation", as
   try {
     port.metric({ name: "x".repeat(256), value: 99 });
     const name = "x".repeat(255);
-    port.metric({ name, value: 1 }, { attributes: Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`label${i}`, "x".repeat(2000)])) });
+    port.metric({ name, value: 1 }, { attributes: {
+      ...Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`label${i}`, "x".repeat(2000)])),
+      jobName: "nightly", surface: "x".repeat(2000),
+    } });
     await reader.forceFlush();
     const measurements = exporter.getMetrics()[0]!.scopeMetrics[0]!.metrics;
     assert.deepEqual(measurements.map(metric => metric.descriptor.name), [name]);
     const attributes = measurements[0]!.dataPoints[0]!.attributes;
-    assert.equal(Object.keys(attributes).length, 64);
-    assert.ok(Object.values(attributes).every(value => String(value).length <= 256));
+    assert.deepEqual(attributes, { jobName: "nightly" }, "only listed names with values shaped like names");
   } finally { await dispose({}); }
 });

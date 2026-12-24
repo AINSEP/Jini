@@ -93,6 +93,33 @@ export function isCodeValue({ text, start }: { text: string; start: number }): b
   return call.test(text) && closesNearby(text, call.lastIndex - 1);
 }
 
+// A literal that is no credential, ending where its value does.
+// The rest of a `==` or `===` comparison is no value either.
+const LITERAL_RE = /(?:(?:true|false|null|undefined)(?=[)\].,;}]*(?:[\s"'&]|$))|={1,2}(?=\s))/y;
+// `const token = getToken(x)`: a declaration whose value is a whole call of a name without digits.
+const DECLARATION_RE = /\b(?:const|let|var)\s{1,4}[\w$]{0,64}$/;
+const DECLARED_CALL_RE = /(?:await\s{1,4})?[A-Za-z_$]{1,64}(?:\.[A-Za-z_$]{1,64}){0,8}\([\w$ .,]{0,64}\)(?![^\s;,)\]}])/y;
+// The word a sentence starts with after a prefix such as a tool's own name (`set_access_token: the ...`).
+const SENTENCE_START_RE = /(?:the|an?|is|was|no|not|this|that|there|it|could|cannot|can|must|should|will|has|have|did|does|failed|expected|missing|unknown|invalid|required|nothing|please)(?= [A-Za-z'"<(])/iy;
+
+function matchesAt(pattern: RegExp, text: string, start: number): boolean {
+  const at = new RegExp(pattern.source, pattern.flags);
+  at.lastIndex = start;
+  return at.test(text);
+}
+
+/** True when the unquoted text at `start`, after the label at `labelStart`, is `true`, `false`,
+ * `null`, `undefined`, or the call that a declared variable is set from. */
+export function isLiteralOrDeclaredCall({ text, labelStart, start }: { text: string; labelStart: number; start: number }): boolean {
+  if (matchesAt(LITERAL_RE, text, start)) return true;
+  return DECLARATION_RE.test(text.slice(Math.max(0, labelStart - 80), labelStart)) && matchesAt(DECLARED_CALL_RE, text, start);
+}
+
+/** True when the unquoted text at `start` is the first word of a sentence. */
+export function startsSentence({ text, start }: { text: string; start: number }): boolean {
+  return /\s/.test(text.charAt(start - 1)) && matchesAt(SENTENCE_START_RE, text, start);
+}
+
 /** True when the name that ends at `labelEnd` is a paging or tokenizer `token`. */
 export function isPlainTokenName({ text, labelEnd }: { text: string; labelEnd: number }): boolean {
   const from = Math.max(0, labelEnd - 24);

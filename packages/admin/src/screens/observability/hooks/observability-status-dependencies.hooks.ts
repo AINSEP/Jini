@@ -15,12 +15,12 @@ import type { ObservabilityStatusPort } from "./observability-status-port.hooks.
  * time, so a host test that spies on its client sees every call.
  */
 export function createObservabilityStatusPort(
-  { api }: { api: Pick<ObservabilityApi, "getObservabilityStatus" | "sendObservabilityTestError"> },
+  { api }: { api: Pick<ObservabilityApi, "getObservabilityStatus" | "runObservabilitySelfTest"> },
   _optional: Record<string, never> = {},
 ): ObservabilityStatusPort {
   return {
     getObservabilityStatus: () => api.getObservabilityStatus(),
-    sendTestError: () => api.sendObservabilityTestError(),
+    runSelfTest: () => api.runObservabilitySelfTest(),
   };
 }
 

@@ -1,6 +1,6 @@
 import type { ToolResultMediaBlock } from "@jini-ai/core/contracts/site/chat-core";
 import { isNonArrayRecord } from "@jini-ai/core/records";
-import { batchOutcomeFor, redactValue } from '@jini-ai/core';
+import { batchOutcomeFor, redactValueInTurns } from '@jini-ai/core';
 import type { ToolInputFailureStage } from '@jini-ai/protocol';
 import type { ToolExecutionResult } from "./tool-executor-types.js";
 import { APPROVAL_TIMEOUT_MESSAGE } from './tool-executor-approval.js';
@@ -130,23 +130,35 @@ export function resultContent({ result }: { readonly result: ToolExecutionResult
  * Masks credentials in a tool result before it is recorded. Personal data such as email addresses
  * stays, because it is what many tools are asked to return.
  */
-function redactToolOutput({ output }: { readonly output: unknown }): unknown {
-  return output === undefined ? output : redactValue({ value: output }, { redactPii: false });
+async function redactToolOutput({ output }: { readonly output: unknown }): Promise<unknown> {
+  // In turns: a result can hold thousands of records, and the host's event loop waits on this.
+  return output === undefined ? output : redactValueInTurns({ value: output }, { redactPii: false, turn });
+}
+
+function turn(): Promise<void> {
+  return new Promise((resolve) => setImmediate(resolve));
+}
+
+/** The call failed, a batch in it did not complete, or its output says it is an error. */
+function isFailedResult({ result }: { result: ToolExecutionResult }): boolean {
+  if (result.status !== 'completed') return true;
+  if ((batchOutcomeFor({ output: result.output }) ?? 'completed') !== 'completed') return true;
+  const output = { value: result.output };
+  return isNonArrayRecord(output) && output.value.isError === true;
 }
 
 /** Projects a model-safe result into the saved event: pixels occur only in `media`.
+ * `errorMessage` is set only from the executor's own error: an output flagged `isError`, or a
+ * failed batch, is the tool's output and not an error message.
  * Uses the existing serializer and status mapping; callers keep the original for the model.
  * @complexity O(n) output bytes, with O(n) transient serialization space. */
-export function projectToolResultEvent({ result }: { result: ToolExecutionResult }, _options = {}): { content: string; isError?: true; media?: readonly ToolResultMediaBlock[]; failureStage?: ToolInputFailureStage } {
+export async function projectToolResultEvent({ result }: { result: ToolExecutionResult }, _options = {}): Promise<{ content: string; isError?: true; media?: readonly ToolResultMediaBlock[]; failureStage?: ToolInputFailureStage; errorMessage?: string }> {
   const { remainder, media } = extractResultMedia({ output: result.output });
-  const output = { value: result.output };
-  const outputFlagsError = isNonArrayRecord(output) && output.value.isError === true;
-  const isError = result.status !== 'completed'
-    || (batchOutcomeFor({ output: result.output }) ?? 'completed') !== 'completed'
-    || outputFlagsError;
+  const isError = isFailedResult({ result });
   return {
-    content: resultContent({ result: { ...result, output: redactToolOutput({ output: remainder }) } }),
+    content: resultContent({ result: { ...result, output: await redactToolOutput({ output: remainder }) } }),
     ...(isError ? { isError: true } : {}),
+    ...(result.status !== 'completed' && result.error ? { errorMessage: result.error } : {}),
     ...(isError && result.failureStage ? { failureStage: result.failureStage } : {}),
     ...(media.length > 0 ? { media } : {}),
   };

@@ -35,7 +35,7 @@ const domainSchema = arg.string({
   description: "Public DNS hostname, such as example.com or www.example.com. Supply the hostname alone.",
 }, { minLength: 1, maxLength: 254 });
 
-// Diagnostic evidence: packages/diagnostics/src/domain-dns/index.ts, createDomainDnsChecks and checkHost.
+// Diagnostic evidence: packages/observability/src/domain-dns/index.ts, createDomainDnsChecks and checkHost.
 // This file's checksForPrincipal and toolInputBoundary supply the agent permissions and error boundary.
 export const domainDnsAgentToolCatalog: AgentToolDefinition[] = [
   defineTool({

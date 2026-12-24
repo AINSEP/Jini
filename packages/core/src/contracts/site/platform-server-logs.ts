@@ -17,11 +17,17 @@ export type ServerLogLevel = "debug" | "info" | "warn" | "error";
 /** Which process logged the line: the main server, or the agent daemon it supervises. */
 export type ServerLogSource = "server" | "daemon";
 
+/** What a line belongs to, when the code that logged it knows: the keys a reader narrows by. */
+export interface ServerLogCorrelation {
+  readonly errorId?: string;
+  readonly runId?: string;
+  readonly traceId?: string;
+}
+
 /** Captured with each line so rotation and later async work cannot change its attribution. */
-export interface ServerLogMetadata {
+export interface ServerLogMetadata extends ServerLogCorrelation {
   readonly release?: string;
   readonly environment?: string;
-  readonly traceId?: string;
   readonly spanId?: string;
 }
 
@@ -41,8 +47,16 @@ export interface ServerLogFilters {
   /** Minimum severity: "warn" returns warn and error. */
   readonly level?: ServerLogLevel | undefined;
   readonly sinceIso?: string | undefined;
+  /** The end of the range; a line logged at this time is in it. */
+  readonly untilIso?: string | undefined;
   /** Case-insensitive substring of the message. */
   readonly contains?: string | undefined;
+  /** Lines carrying this error id, or naming it in their message. */
+  readonly errorId?: string | undefined;
+  /** Lines carrying this run id. */
+  readonly runId?: string | undefined;
+  /** Lines carrying this trace id. */
+  readonly traceId?: string | undefined;
   readonly limit?: number | undefined;
 }
 

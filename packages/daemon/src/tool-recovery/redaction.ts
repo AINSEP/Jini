@@ -26,7 +26,7 @@ import { recordedToolIncident, ReportedToolError } from '../core/tool-incident.j
  *
  * Architectural role: `src/assistant` composition-layer adapter, same layer as
  * `packages/daemon/src/core/tool-audit.ts` and `packages/daemon/src/tool-recovery/recovery.ts`. Depends only on the host policy
- * adapter over `@jini-ai/diagnostics/redaction/secrets-only` and `@jini-ai/daemon`'s `ToolExecutor` shape.
+ * adapter over `@jini-ai/observability/redaction/secrets-only` and `@jini-ai/daemon`'s `ToolExecutor` shape.
  */
 
 

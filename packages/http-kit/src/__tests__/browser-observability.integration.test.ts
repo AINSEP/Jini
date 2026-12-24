@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { expect, it, vi } from 'vitest';
 import { createNoopObservabilityPort, type ObservabilityPort } from '@jini-ai/core/contracts/observability';
-import { createBrowserObservabilityPort } from '@jini-ai/diagnostics/observability';
+import { createBrowserObservabilityPort } from '@jini-ai/observability';
 import { createBrowserObservabilityHandler, registerBrowserObservabilityRoute } from '../browser-observability.js';
 
 it('batches browser signals, redacts exact secrets and refuses malformed batches', async () => {

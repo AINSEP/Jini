@@ -9,7 +9,7 @@ useDefault = true
 [[allowlists]]
 description = "Known runtime-built redaction fixtures, exact source lines only"
 condition = "AND"
-paths = ['''^packages/diagnostics/src/__tests__/secrets-only\.test\.ts$''']
+paths = ['''^packages/observability/src/__tests__/secrets-only\.test\.ts$''']
 regexTarget = "line"
 regexes = [
   '''^\s*"GitHub classic PAT \(ghp_\)": \["ghp_" \+ "a1"\.repeat\(18\), "\[REDACTED:credential\]", "a1"\.repeat\(18\)\],\s*$''',

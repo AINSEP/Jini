@@ -66,7 +66,8 @@ describe('Langfuse mapping', () => {
     expect(client.calls).toEqual(recording.events.map((event) => toLangfuseCall({ event })));
     expect(client.calls.map((c) => c.method)).toEqual(['trace', 'span', 'span', 'generation', 'trace']);
     const [trace, failedSpan, okSpan, generation, final] = client.calls.map((c) => c.body);
-    expect(trace).toMatchObject({ id: 'run-1', name: 'agent:claude', sessionId: 'chat-9', tags: ['provider:anthropic'] });
+    expect(trace).toMatchObject({ id: 'run-1', name: 'agent:claude', tags: ['provider:anthropic'] });
+    expect(trace).not.toHaveProperty('sessionId');
     expect(failedSpan).toMatchObject({ traceId: 'run-1', parentObservationId: generation!.id, name: 'tool:content_post_create', level: 'ERROR', statusMessage: 'input_validation' });
     expect(okSpan).toMatchObject({ level: 'DEFAULT', statusMessage: undefined });
     expect(generation).toMatchObject({ traceId: 'run-1', model: 'claude-sonnet-4-5', usageDetails: { input: 1800, output: 75, cache_read_input_tokens: 500 }, costDetails: { total: 0.0123 }, level: 'DEFAULT' });
@@ -128,7 +129,8 @@ describe('Langfuse mapping edges (pure, no client)', () => {
   const tool = { kind: 'tool_call', traceId: 't', toolCallId: 'c', turnId: 'u', name: 'n', input: null, output: null, isError: false, errorClass: null, startedAt: 1, endedAt: 2 } as const;
 
   it('run_started without session, input or provider omits them; captured metadata carries truncation and redactions', () => {
-    expect(toLangfuseCall({ event: started }).body).toMatchObject({ sessionId: undefined, input: null, tags: ['x'], metadata: { provider: null } });
+    expect(toLangfuseCall({ event: started }).body).toMatchObject({ input: null, tags: ['x'], metadata: { provider: null } });
+    expect(toLangfuseCall({ event: started }).body).not.toHaveProperty('sessionId');
     const body = toLangfuseCall({ event: { ...started, input: { chars: 9, text: 'redacted…', truncated: true, redactions: { secret: 1 } } } }).body;
     expect(body).toMatchObject({ input: 'redacted…', metadata: { inputChars: 9, inputTruncated: true, inputRedactions: { secret: 1 } } });
     expect(toLangfuseCall({ event: { ...started, input: { chars: 3 } } }).body.metadata).toEqual({ runId: 'r', agentId: 'codex', provider: null, model: null, inputChars: 3 });
@@ -154,6 +156,18 @@ describe('Langfuse mapping edges (pure, no client)', () => {
       level: 'ERROR', statusMessage: 'input_validation', metadata: { errorClass: 'input_validation', failureStage: 'invalid_envelope' },
     });
     expect(toLangfuseCall({ event: tool }).body.metadata).not.toHaveProperty('failureStage');
+  });
+
+  it('a failed turn or run sends the captured error text, masked, and the label without it', () => {
+    const errorContent = { chars: 30, text: 'no reply for someone@example.com' };
+    const failed = toLangfuseCall({ event: { ...turn, error: 'model_error', errorContent } }).body;
+    expect(failed.statusMessage).toContain('no reply for');
+    expect(failed.statusMessage).not.toContain('someone@example.com');
+    expect(toLangfuseCall({ event: { ...turn, error: 'model_error', errorContent: { chars: 30 } } }).body.statusMessage).toBe('model_error');
+    const finished = { kind: 'run_finished', traceId: 't', at: 0, outcome: 'failed', error: { message: 'run_error', code: 'E_RUN', content: errorContent }, totals: { turns: 1, toolCalls: 0, toolErrors: 0, inputTokens: null, outputTokens: null, costUsd: null } } as const;
+    const output = toLangfuseCall({ event: finished }).body.output as { error: string };
+    expect(output.error).toContain('no reply for');
+    expect(output.error).not.toContain('someone@example.com');
   });
 
   it('run_finished carries the policy-applied error message and code as output', () => {
@@ -259,4 +273,11 @@ it('reports flush and shutdown failures once with the factory ownership of both 
       [{ phase: 'shutdown', outcome: 'failed', host: 'langfuse.invalid', errorClass: 'shutdown' }],
     ]);
   } finally { ownedShutdown.mockRestore(); }
+});
+
+it('masks an exported error label when no error text was captured', () => {
+  const call = toLangfuseCall({ event: { kind: 'run_finished', traceId: 't', at: 0, outcome: 'failed',
+    error: { message: 'Service unavailable for reader@example.test', code: 'E_RUN' },
+    totals: { turns: 0, toolCalls: 0, toolErrors: 0, inputTokens: null, outputTokens: null, costUsd: null } } });
+  expect(call.body.output).toEqual({ error: expect.stringMatching(/^Service unavailable for \[REDACTED/), code: 'E_RUN' });
 });

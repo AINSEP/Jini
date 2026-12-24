@@ -89,9 +89,16 @@ function adapterReason(required: { edge: Edge; presets: ReadonlySet<string>; ada
   return edge.target === 'platform' || TYPE_ONLY_KINDS.has(edge.kind) ? undefined : null;
 }
 
+/** The base packages, plus one forwarding package: `@jini-ai/diagnostics` is deprecated and every entry of it
+ * re-exports `@jini-ai/observability`, the package it was renamed to. Forwarding cannot be injected.
+ * Only that owner and target; remove this with the forwarder. */
+function isAlwaysAllowed({ edge }: { edge: Edge }): boolean {
+  return BASE_PACKAGES.has(edge.target) || (edge.owner === 'diagnostics' && edge.target === 'observability');
+}
+
 function l5Reason(required: { edge: Edge; exceptions: readonly InjectionException[]; presets: ReadonlySet<string>; adapters: ReadonlySet<string> }): string | undefined {
   const { edge, exceptions, presets, adapters } = required;
-  if (BASE_PACKAGES.has(edge.target)) return undefined;
+  if (isAlwaysAllowed({ edge })) return undefined;
   // Platform/process is the single owner of process supervision and environment reads.
   // Sharing it is a layer dependency, independent of the host's composition.
   if (edge.spec === '@jini-ai/platform/process') return undefined;

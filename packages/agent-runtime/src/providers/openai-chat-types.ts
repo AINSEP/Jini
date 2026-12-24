@@ -66,7 +66,7 @@ export type OpenAiTurnEvent =
   | { readonly type: 'tool_result'; readonly toolUseId: string; readonly content: string | readonly OpenAiContentPart[]; readonly isError: boolean }
   | { readonly type: 'usage'; readonly usage: Record<string, unknown> | null }
   | { readonly type: 'fabricated_role_marker'; readonly marker: string; readonly messageId: string }
-  | { readonly type: 'error'; readonly message: string; readonly code?: string }
+  | { readonly type: 'error'; readonly message: string; readonly messageIsOutput?: true; readonly code?: string }
   | { readonly type: 'end'; readonly reason: OpenAiTurnEndReason; readonly status?: 'succeeded' };
 
 export interface OpenAiTurnOptions {

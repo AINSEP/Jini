@@ -236,7 +236,7 @@ async function emitExecutedResult({ lifecycle, runId, toolUseId, delegatedResult
   }
 
   // The return keeps model-visible images; only the stored event removes their duplicate.
-  const projection = projectToolResultEvent({ result });
+  const projection = await projectToolResultEvent({ result });
   await lifecycle.emit({ runId: runId, input: {
     event: 'agent',
     data: {
@@ -309,9 +309,10 @@ export function createDelegatedToolBridge(requiredArgs: Pick<CreateDelegatedTool
         return await emitExecutedResult(call, { executed });
       } catch (error) {
         seam.settle();
+        const failed = failedResult({ error }, {});
         await lifecycle.emit({ runId: runId, input: {
           event: 'agent',
-          data: { type: 'tool_result', toolUseId, ...failedResult({ error }, {}), isError: true },
+          data: { type: 'tool_result', toolUseId, ...failed, errorMessage: failed.content, isError: true },
         } });
         throw error;
       }

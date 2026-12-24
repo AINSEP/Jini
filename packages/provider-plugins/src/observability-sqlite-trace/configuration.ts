@@ -2,13 +2,14 @@ import { PluginProviderStartupError } from '@jini-ai/core/contracts/plugin-sdk';
 import type { AiContentCapture } from '@jini-ai/core/contracts/ai-trace';
 import type { TraceRetention } from './retention.js';
 import type { SqliteTraceTags } from './contract.js';
-import type { TraceErrorText } from './error-evidence.js';
+import type { TraceErrorText } from '@jini-ai/core/errors/group';
 
 /** The settings shared by both provider entries of this plugin. */
 export interface SqliteTraceSettings extends SqliteTraceTags {
   readonly path: string;
   readonly capture: AiContentCapture;
-  readonly errorText: TraceErrorText;
+  /** Absent follows `capture`. */
+  readonly errorText?: TraceErrorText;
   readonly retention?: TraceRetention;
   /** Read by the observability entry only. Absent records every query. */
   readonly recordDbQueries?: 'failed' | number;
@@ -36,10 +37,13 @@ function captureOf({ value }: { value: unknown }): AiContentCapture {
   throw new TypeError("capture must be 'off', 'metadata' or 'full'");
 }
 
-function errorTextOf({ value }: { value: unknown }): TraceErrorText {
-  if (value === undefined || value === '') return 'type';
+/** Unset or empty stays unset, so the store keeps its default, the masked message. `'capture'` is the
+ * settings form's choice to follow the capture level instead. */
+function errorTextOf({ value, capture }: { value: unknown; capture: AiContentCapture }): TraceErrorText | undefined {
+  if (value === undefined || value === '') return undefined;
+  if (value === 'capture') return capture === 'full' ? 'redacted' : 'type';
   if (value === 'type' || value === 'redacted') return value;
-  throw new TypeError("errorText must be 'type' or 'redacted'");
+  throw new TypeError("errorText must be 'capture', 'type' or 'redacted'");
 }
 
 class SqliteTraceDbFilterConfigError extends RangeError {
@@ -88,6 +92,8 @@ export function readSqliteTraceConfiguration(required: { readonly settings: Read
   const path = textOf({ value: settings.path, name: 'path' });
   const retention = readRetention(settings);
   const recordDbQueries = recordDbQueriesOf({ value: settings.recordDbQueries });
+  const capture = captureOf({ value: settings.capture });
+  const errorText = errorTextOf({ value: settings.errorText, capture });
   return {
     path,
     ...(retention === undefined ? {} : { retention }),
@@ -95,7 +101,7 @@ export function readSqliteTraceConfiguration(required: { readonly settings: Read
     app: textOf({ value: settings.app, name: 'app' }, { fallback: 'jini' }),
     scenario: textOf({ value: settings.scenario, name: 'scenario' }, { fallback: 'default' }),
     commit: textOf({ value: settings.commit, name: 'commit' }, { fallback: 'unknown' }),
-    capture: captureOf({ value: settings.capture }),
-    errorText: errorTextOf({ value: settings.errorText }),
+    capture,
+    ...(errorText === undefined ? {} : { errorText }),
   };
 }

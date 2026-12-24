@@ -42,6 +42,7 @@ import {
 } from "@jini-ai/core/contracts/observability";
 import type { ObservabilityConfigEnabled, ObservabilityProviderContext, SpanScopePort, TraceSpanPort } from "./contract.js";
 import { createOtelObservabilityPort, type ExporterFactory, type TraceSpanKind, type TracerPort, type TracerProviderFactory } from "./otel-port.js";
+import { exportAttributes, type AllowedAiFields } from "../export-attributes.js";
 import { createProviderTelemetryReporter, type DescribeTelemetryFailure, type ProviderTelemetryOptions } from "../telemetry-reporter.js";
 import { trimCharsEnd } from '@jini-ai/core/text';
 
@@ -58,6 +59,8 @@ export interface OtelAdapterOptions extends ProviderTelemetryOptions {
   endpoint?: string | undefined;
   /** Host attribution (e.g. which site sent the span), added to the resource; `service.name` stays the host's. */
   resourceAttributes?: Readonly<Record<string, string>>;
+  /** What may be sent about AI work: model, tool names, tokens. Absent sends none of them. */
+  aiFields?: AllowedAiFields | undefined;
 }
 
 /**
@@ -275,6 +278,11 @@ const RECORD_METRIC: Readonly<Record<NonNullable<MetricOptions["kind"]>, (measur
   histogram: ({ meter, name, value, settings, attributes }) => meter.createHistogram(name, settings).record(value, attributes),
 };
 
+/** Cost is never sent, and token counts only when the host allows them. */
+function sendableMetric({ name }: { name: string }, { aiFields }: OtelAdapterOptions): boolean {
+  return !/cost/i.test(name) && (aiFields?.tokens === true || !/token/i.test(name));
+}
+
 /** Lazily owns one private SDK meter; the SDK reuses instruments and bounds attribute cardinality.
  * No global provider registration. Readers export cumulative counter sums, last-value gauges and histograms.
  * @param required Configured service identity and trace route.
@@ -291,10 +299,11 @@ function createMetrics({ config, context }: { config: ObservabilityConfigEnabled
     metric({ name, value }: MetricInput, { kind = "gauge", unit, attributes = {} }: MetricOptions = {}) {
       if (closed || !Number.isFinite(value)) return;
       // Reject rather than truncate: distinct dynamic names must never alias one instrument.
-      if (name.length > 255) return;
+      if (name.length > 255 || !sendableMetric({ name }, options)) return;
       provider ??= createMetricProvider({ config, describeTelemetryFailure: context.describeTelemetryFailure }, options);
       RECORD_METRIC[kind]({ meter: provider.getMeter(config.tracerName), name, value,
-        settings: unit === undefined ? {} : { unit }, attributes: context.redactOperationAttributes({ attributes }) });
+        settings: unit === undefined ? {} : { unit },
+        attributes: context.redactOperationAttributes({ attributes: exportAttributes(attributes, { aiFields: options.aiFields }) }) });
     },
     async shutdown() { closed = true; await provider?.shutdown(); },
   };
@@ -313,7 +322,7 @@ export function createOtelObservabilityAdapter({ config, context, scope }: { con
   const reporter = createProviderTelemetryReporter({ endpoint: config.endpoint, describeTelemetryFailure: context.describeTelemetryFailure }, options);
   const { shutdown, ...factories } = createOtelFactories({ describeTelemetryFailure: context.describeTelemetryFailure }, options);
   const metrics = createMetrics({ config, context }, options);
-  const port = { ...createOtelObservabilityPort({ config, ...factories }, { scope, helpers: { errorType: context.errorType, redactOperationAttributes: context.redactOperationAttributes, redactLabel: context.redactLabel }, ...(options.exportEnabled === true ? { metric: metrics.metric } : {}) }), metric: metrics.metric, supportsMetric: true };
+  const port = { ...createOtelObservabilityPort({ config, ...factories }, { scope, aiFields: options.aiFields, helpers: { errorType: context.errorType, redactOperationAttributes: context.redactOperationAttributes, redactLabel: context.redactLabel }, ...(options.exportEnabled === true ? { metric: metrics.metric } : {}) }), metric: metrics.metric, supportsMetric: true };
   reporter.initialized({ message: options.exportEnabled === true ? "OpenTelemetry exporting" : "OpenTelemetry export disabled" });
   return { port, dispose: async () => {
     try { await Promise.all([shutdown(), metrics.shutdown()]); reporter.result({ phase: "shutdown", outcome: "ok" }); }

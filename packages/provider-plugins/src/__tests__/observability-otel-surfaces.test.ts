@@ -6,22 +6,23 @@ import {
   createNoopObservabilityPort,
   isNoopObservabilityPort,
 } from "@jini-ai/core/contracts/observability";
-import { combineObservabilityPorts, observabilityProviderContract } from "@jini-ai/diagnostics/observability";
-import type { ObservabilityConfigEnabled } from "@jini-ai/diagnostics/observability";
+import { combineObservabilityPorts, observabilityProviderContract } from "@jini-ai/observability";
+import type { ObservabilityConfigEnabled } from "@jini-ai/observability";
 import { createOtelObservabilityPort } from "../observability-opentelemetry/otel-port.js";
 
 /**
  * @file The three signals beyond inbound requests — DB queries, outbound HTTP calls and agent runs —
  * through injected tracer fakes. Each case pins span name, kind, attributes and error status, plus
- * the redaction rules: no SQL text, no URL path/query/userinfo, no error messages.
+ * the redaction rules: no SQL text or URL path/query/userinfo in names and attributes, and error
+ * messages masked.
  */
 
 const CONFIG: ObservabilityConfigEnabled = { enabled: true, serviceName: "svc", tracerName: "svc.tracer", endpoint: "http://collector/v1/traces" };
 
-function setup() {
+function setup({ aiFields }: { aiFields?: { tokens?: boolean } } = {}) {
  const exporter = new InMemorySpanExporter();
  const scope = createAsyncScope();
- return { exporter, port: createPort(CONFIG, exporter, { scope }) };
+ return { exporter, port: createPort(CONFIG, exporter, { scope, ...(aiFields ? { aiFields } : {}) }) };
 }
 
 describe("trackDbQuery", () => {
@@ -37,16 +38,18 @@ describe("trackDbQuery", () => {
   expect(span!.status.code).toBe(SpanStatusCode.UNSET);
  });
 
- it("omits the table when unknown and records a failure as ERROR status plus an exception event carrying only the error type", () => {
+ it("omits the table when unknown and records a failure as ERROR status plus an exception event with the masked message", () => {
   const { exporter, port } = setup();
-  const failure = Object.assign(new Error("UNIQUE constraint failed: users.email = 'a@b.c' token=abc123"), { code: "SQLITE_CONSTRAINT" });
+  const failure = Object.assign(new Error("UNIQUE constraint failed: users.email = 'a@b.co' token=abc123"), { code: "SQLITE_CONSTRAINT" });
   port.trackDbQuery({ system: "postgresql" }).end({ operation: "transaction", error: failure });
   const [span] = exporter.getFinishedSpans();
   expect(span!.name).toBe("TRANSACTION");
   expect(span!.attributes).toEqual({ "db.system.name": "postgresql", "db.operation.name": "TRANSACTION", "error.type": "SQLITE_CONSTRAINT" });
   expect(span!.status).toEqual({ code: SpanStatusCode.ERROR, description: "SQLITE_CONSTRAINT" });
-  expect(span!.events).toEqual([{ name: "exception", attributes: { "exception.type": "SQLITE_CONSTRAINT" } }]);
-  expect(JSON.stringify(span)).not.toContain("a@b.c");
+  expect(span!.events).toEqual([{ name: "exception", attributes: expect.objectContaining({
+    "exception.type": "SQLITE_CONSTRAINT", "error.code": "SQLITE_CONSTRAINT", "exception.message": expect.stringMatching(/^UNIQUE constraint failed/),
+  }) }]);
+  expect(JSON.stringify(span)).not.toContain("a@b.co");
   expect(JSON.stringify(span)).not.toContain("abc123");
  });
 
@@ -95,18 +98,18 @@ describe("trackOutboundCall", () => {
   expect(notFound!.attributes["error.type"]).toBe("404");
   expect(failed!.status).toEqual({ code: SpanStatusCode.ERROR, description: "TypeError" });
   expect(failed!.attributes).not.toHaveProperty("http.response.status_code");
-  expect(failed!.events).toEqual([{ name: "exception", attributes: { "exception.type": "TypeError" } }]);
+  expect(failed!.events).toEqual([{ name: "exception", attributes: expect.objectContaining({ "exception.type": "TypeError" }) }]);
   expect(odd!.attributes["error.type"]).toBe("string");
  });
 });
 
 describe("trackAgentRun", () => {
- it('exports only provider-reported usage on the finished agent span', () => {
-  const { exporter, port } = setup();
+ it('exports only provider-reported token counts, never cost, when tokens are allowed', () => {
+  const { exporter, port } = setup({ aiFields: { tokens: true } });
   for (const [usage, attributes] of [
-   [{ inputTokens: 12, outputTokens: 7, costUsd: 0.125 }, { 'gen_ai.usage.input_tokens': 12, 'gen_ai.usage.output_tokens': 7, 'gen_ai.usage.cost_usd': 0.125 }],
+   [{ inputTokens: 12, outputTokens: 7, costUsd: 0.125 }, { 'gen_ai.usage.input_tokens': 12, 'gen_ai.usage.output_tokens': 7 }],
    [{ inputTokens: 0, outputTokens: 0 }, { 'gen_ai.usage.input_tokens': 0, 'gen_ai.usage.output_tokens': 0 }],
-   [{ costUsd: 0 }, { 'gen_ai.usage.cost_usd': 0 }],
+   [{ costUsd: 0 }, {}],
    [{ inputTokens: -1, outputTokens: NaN, costUsd: -1 }, {}],
    [{ inputTokens: 1.5, outputTokens: Infinity, costUsd: Infinity }, {}],
    [undefined, {}],
@@ -149,7 +152,7 @@ describe("trackAgentRun", () => {
   expect(exporter.getFinishedSpans()).toHaveLength(1);
  });
 
- it("is a root INTERNAL span named invoke_agent with run/conversation ids and the terminal status", () => {
+ it("is a root INTERNAL span named invoke_agent with the run id, no conversation id, and the terminal status", () => {
   const { exporter, port } = setup();
   const request = port.trackRequest({ method: "PUT", path: "/chats/1" });
   request.run!(() => port.trackAgentRun({ runId: "run_1" }, { conversationId: "conv_1", agentName: "writer" }).end({ status: "succeeded" }));
@@ -159,7 +162,7 @@ describe("trackAgentRun", () => {
   expect(run!.kind).toBe(SpanKind.INTERNAL);
   expect(run!.parent).toBeUndefined();
   expect(run!.attributes).toEqual({
-   "gen_ai.operation.name": "invoke_agent", "gen_ai.agent.name": "writer", "gen_ai.conversation.id": "conv_1", "agent.run.id": "run_1", "agent.run.status": "succeeded",
+   "gen_ai.operation.name": "invoke_agent", "gen_ai.agent.name": "writer", "agent.run.id": "run_1", "agent.run.status": "succeeded",
   });
   expect(run!.status.code).toBe(SpanStatusCode.UNSET);
  });
@@ -172,11 +175,11 @@ describe("trackAgentRun", () => {
   ]);
  });
 
- it("an error outcome adds the exception event with its type only", () => {
+ it("an error outcome adds the exception event, its message masked", () => {
   const { exporter, port } = setup();
   port.trackAgentRun({ runId: "r" }).end({ status: "failed", error: new RangeError("api_key=sk-secret") });
   const [span] = exporter.getFinishedSpans();
-  expect(span!.events).toEqual([{ name: "exception", attributes: { "exception.type": "RangeError" } }]);
+  expect(span!.events).toEqual([{ name: "exception", attributes: expect.objectContaining({ "exception.type": "RangeError" }) }]);
   expect(JSON.stringify(span)).not.toContain("sk-secret");
  });
 });

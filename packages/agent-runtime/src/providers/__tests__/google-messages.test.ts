@@ -135,7 +135,7 @@ describe('runGoogleToolTurn', () => {
     vi.mocked(pinnedFetch).mockImplementation(vi.fn().mockResolvedValue({ ok: false, status: 500, body: null, text: async () => 'gateway exploded' }));
     const events: GoogleTurnEvent[] = [];
     await runGoogleToolTurn({ apiKey: 'k', model: 'gemini-2.5-flash', contents: baseContents, onEvent: (e) => events.push(e) });
-    expect(events[0]).toEqual({ type: 'error', message: 'gateway exploded', code: '500' });
+    expect(events[0]).toEqual({ type: 'error', message: 'gateway exploded', messageIsOutput: true, code: '500' });
   });
 
   it('reports a missing response body as an error', async () => {

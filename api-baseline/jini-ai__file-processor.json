@@ -36,7 +36,8 @@
   "symbols": {
    "CaptionCue": "type:7483772b58",
    "CaptionFormat": "type:73b66a9c68",
-   "ParseCaptionsOptions": "type:c71c1a1fe8",
+   "CaptionMarkupError": "class:ad88197732",
+   "ParseCaptionsOptions": "type:cd101f022d",
    "parseCaptions": "function:b04ccd0241",
    "writeCaptions": "function:afed9e2f25"
   }
@@ -74,7 +75,7 @@
  "./read/docx": {
   "types": "./dist/read/docx.d.ts",
   "symbols": {
-   "DocxHtmlReadOptions": "interface:e898ac9cda",
+   "DocxHtmlReadOptions": "interface:c447fedd3b",
    "docxExtractor": "variable:92ea351f2c",
    "preflightDocxArchive": "variable:355ccf976e",
    "readDocxHtml": "function:f615cb42df",
@@ -106,14 +107,31 @@
    "PdfViewerBounds": "interface:75cf42769e",
    "PdfViewerDocument": "type:d62dcfe14b",
    "PdfViewerFailure": "interface:54bb1ceed6",
-   "PdfViewerLine": "interface:1c5b9d7c39",
+   "PdfViewerLine": "interface:695781395c",
    "PdfViewerLoader": "type:b850d186c7",
-   "PdfViewerPathOperators": "interface:81bdc94c0a",
+   "PdfViewerPathOperators": "interface:725b4b7135",
    "createPdfViewerReader": "function:dc1fc6cc10",
    "findPdfSignatureLines": "function:71ec27893a",
    "pdfViewerFailure": "function:27b3fd9f25",
    "readPdfViewerLayout": "function:d0ce55cabb",
    "viewerPdfText": "function:5d63493022"
+  }
+ },
+ "./read/pptx": {
+  "types": "./dist/read/pptx.d.ts",
+  "symbols": {
+   "PptxBox": "interface:37b150eb76",
+   "PptxImage": "interface:7b6680bd27",
+   "PptxLayout": "interface:9099738859",
+   "PptxPresentation": "interface:384deeb132",
+   "PptxShape": "interface:491064c51d",
+   "PptxSlideContent": "interface:c3a6334679",
+   "PptxSurface": "interface:9228f5b8e5",
+   "PptxTextAlign": "type:dec0986898",
+   "PptxTextStyle": "interface:823633e7a5",
+   "PptxTheme": "interface:105190a38a",
+   "pptxExtractor": "variable:82fa57e44e",
+   "readPptx": "function:627eafc503"
   }
  },
  "./read/xlsx": {
@@ -153,16 +171,16 @@
    "PdfSigningField": "interface:a7f3c21eb5",
    "PdfText": "interface:b0baf7ae1f",
    "TextPdfInput": "interface:f32cda7bb4",
-   "createTextPdf": "function:6ac2d4598b",
-   "editPdfPages": "function:fca20cf2c9",
-   "fillPdfForm": "function:1d8005d69f",
-   "findPdfSignatureWidgets": "function:6af2237444",
-   "flattenPdf": "function:41d3b91428",
-   "inspectPdfForm": "function:f2f6d643ab",
-   "mergePdfs": "function:8ea2f87daf",
-   "pdfExporter": "variable:dd4d53d1f3",
-   "signPdfCopy": "function:e3f61a6dd2",
-   "splitPdf": "function:4542eab443"
+   "createTextPdf": "function:c1062ec8b8",
+   "editPdfPages": "function:d1188206c8",
+   "fillPdfForm": "function:d9bc1a2f2a",
+   "findPdfSignatureWidgets": "function:eb3449c3dd",
+   "flattenPdf": "function:ca7a66d826",
+   "inspectPdfForm": "function:336651d71f",
+   "mergePdfs": "function:7617cdf25b",
+   "pdfExporter": "variable:01a337b9d6",
+   "signPdfCopy": "function:ad9c79a475",
+   "splitPdf": "function:99dfca7446"
   }
  },
  "./write/pdf/browser": {
@@ -172,7 +190,7 @@
    "PdfGraphic": "type:1d7cc98004",
    "PdfPage": "interface:dfc59e74e6",
    "PdfText": "interface:b0baf7ae1f",
-   "pdfExporter": "variable:dd4d53d1f3"
+   "pdfExporter": "variable:6a5bad5199"
   }
  },
  "./write/pdf/html": {

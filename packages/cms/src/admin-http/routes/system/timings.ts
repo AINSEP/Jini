@@ -75,7 +75,8 @@ function sortOrder(query: Record<string, unknown>): TraceTimingSort {
   return sort ?? invalid(`'sort' must be one of ${SORTS.join(', ')}`);
 }
 
-/** `GET .../system/timings`: `system.read`-gated. */
+/** `GET .../system/timings`: `system.read`-gated.
+ * @deprecated Use `mountObservabilityRoutes` from `@jini-ai/observability/routes`. */
 export const timingsRoute = defineJsonRoute<TimingsInput, TimingsResult, TimingsRouteDeps, TimingsPrincipal>({
   method: 'get',
   path: '/api/admin/v1/workspaces/:workspaceId/system/timings',
@@ -92,7 +93,8 @@ export const timingsRoute = defineJsonRoute<TimingsInput, TimingsResult, Timings
   },
 });
 
-/** `GET .../system/timings/examples`: `system.read`-gated. */
+/** `GET .../system/timings/examples`: `system.read`-gated.
+ * @deprecated Use `mountObservabilityRoutes` from `@jini-ai/observability/routes`. */
 export const timingExamplesRoute = defineJsonRoute<TimingsInput, { examples: readonly TraceTimingExample[] }, TimingsRouteDeps, TimingsPrincipal>({
   method: 'get',
   path: '/api/admin/v1/workspaces/:workspaceId/system/timings/examples',
@@ -108,7 +110,8 @@ export const timingExamplesRoute = defineJsonRoute<TimingsInput, { examples: rea
   },
 });
 
-/** `GET .../system/timings/spans`: `system.read`-gated. */
+/** `GET .../system/timings/spans`: `system.read`-gated.
+ * @deprecated Use `mountObservabilityRoutes` from `@jini-ai/observability/routes`. */
 export const timingSpansRoute = defineJsonRoute<TimingsInput, TraceSpans, TimingsRouteDeps, TimingsPrincipal>({
   method: 'get',
   path: '/api/admin/v1/workspaces/:workspaceId/system/timings/spans',
@@ -123,7 +126,8 @@ export const timingSpansRoute = defineJsonRoute<TimingsInput, TraceSpans, Timing
   },
 });
 
-/** `GET .../system/timings/launches`: `system.read`-gated. */
+/** `GET .../system/timings/launches`: `system.read`-gated.
+ * @deprecated Use `mountObservabilityRoutes` from `@jini-ai/observability/routes`. */
 export const timingLaunchesRoute = defineJsonRoute<TimingsInput, TraceLaunches, TimingsRouteDeps, TimingsPrincipal>({
   method: 'get',
   path: '/api/admin/v1/workspaces/:workspaceId/system/timings/launches',
@@ -137,7 +141,9 @@ export const timingLaunchesRoute = defineJsonRoute<TimingsInput, TraceLaunches, 
   },
 });
 
-/** `POST .../system/timings/clear`: `system.write`-gated, because it cannot be undone. */
+/** `POST .../system/timings/clear`: `system.write`-gated, because it cannot be undone.
+ * @deprecated Use the `clear` option of
+ * `mountObservabilityRoutes` from `@jini-ai/observability/routes`. */
 export const timingsClearRoute = defineJsonRoute<Record<string, never>, TraceClearResult, TimingsRouteDeps, TimingsPrincipal>({
   method: 'post',
   path: '/api/admin/v1/workspaces/:workspaceId/system/timings/clear',

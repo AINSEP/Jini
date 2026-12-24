@@ -1,0 +1,237 @@
+/* Observability page. Every colour comes from the host's theme tokens; the fallbacks follow the
+ * text colour and the system colours, so no colour is fixed here. */
+
+.jini-obs {
+  --jini-observability-border: var(--jini-border, color-mix(in srgb, currentColor 18%, transparent));
+  --jini-observability-muted: var(--jini-muted, var(--jini-text-muted, color-mix(in srgb, currentColor 65%, transparent)));
+  --jini-observability-back: var(--jini-bg, Canvas);
+  --jini-observability-radius: var(--jini-radius, 8px);
+  container-type: inline-size;
+  min-width: 0;
+  color: var(--jini-text, inherit);
+  font-family: var(--jini-font-body, inherit);
+  font-size: 0.875rem;
+}
+
+.jini-obs button,
+.jini-obs select { font: inherit; color: inherit; }
+.jini-obs input { color: inherit; }
+/* A browser's own grey is too faint to read. */
+.jini-obs input::placeholder { color: var(--jini-observability-muted); opacity: 1; }
+.jini-obs button { cursor: pointer; }
+.jini-obs :focus-visible { outline: 2px solid var(--jini-primary, Highlight); outline-offset: -2px; }
+
+.jini-obs-bar-row {
+  display: flex;
+  /* Controls that do not fit beside the tabs take their own row above them. Wrapping upwards also
+     turns the cross axis round, so flex-start is the bottom edge. */
+  flex-wrap: wrap-reverse;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0 1rem;
+  border-block-end: 1px solid var(--jini-observability-border);
+}
+.jini-obs-bar-row > .jini-obs-tabs { flex: 1 1 auto; }
+.jini-obs-controls { display: flex; gap: 0.5rem; margin-inline-start: auto; padding-block: 0.25rem; }
+.jini-obs-controls select,
+.jini-obs-filters select,
+.jini-obs-filters input,
+.jini-obs-button {
+  min-height: 2rem;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--jini-observability-border);
+  border-radius: var(--jini-observability-radius);
+  background: var(--jini-surface, transparent);
+}
+
+.jini-obs-button[aria-disabled='true'] { opacity: 0.6; cursor: default; }
+
+.jini-obs-tabs { display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+/* Fades the edge, to show there are more tabs than fit. */
+.jini-obs-bar-row > .jini-obs-tabs {
+  padding-inline-end: 1.5rem;
+  -webkit-mask-image: linear-gradient(to right, black calc(100% - 1.5rem), transparent);
+  mask-image: linear-gradient(to right, black calc(100% - 1.5rem), transparent);
+}
+.jini-obs-tabs > button {
+  flex: none;
+  padding: 0.625rem 0.75rem;
+  border: 0;
+  border-block-end: 2px solid transparent;
+  background: none;
+  white-space: nowrap;
+}
+.jini-obs .jini-obs-tabs > button { color: var(--jini-observability-muted); }
+.jini-obs .jini-obs-tabs > button[aria-selected='true'] {
+  border-block-end-color: var(--jini-primary, currentColor);
+  color: var(--jini-text, inherit);
+}
+.jini-obs-tabs--second { gap: 0.25rem; padding-block: 0.5rem; }
+.jini-obs-tabs--second > button { padding: 0.25rem 0.625rem; border-block-end: 0; border-radius: var(--jini-observability-radius); }
+.jini-obs .jini-obs-tabs--second > button[aria-selected='true'] { background: var(--jini-surface, color-mix(in srgb, currentColor 8%, transparent)); }
+
+.jini-obs-scroll { max-block-size: var(--jini-observability-table-height, 70vh); overflow: auto; }
+.jini-obs-table { inline-size: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.jini-obs-table caption { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+.jini-obs-table th,
+.jini-obs-table td {
+  block-size: 2.5rem;
+  padding: 0.25rem 0.75rem;
+  border-block-end: 1px solid var(--jini-observability-border);
+  text-align: start;
+  vertical-align: middle;
+}
+.jini-obs-table thead th {
+  position: sticky;
+  inset-block-start: 0;
+  background: var(--jini-observability-back);
+  color: var(--jini-observability-muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.jini-obs-table tbody th { font-weight: 500; overflow-wrap: anywhere; }
+.jini-obs-table .jini-obs-num { text-align: end; white-space: nowrap; }
+.jini-obs-unit { font-weight: 400; }
+/* A host theme may keep button text on one line, which would stop a heading from wrapping. */
+.jini-obs .jini-obs-table .jini-obs-sort { padding: 0; border: 0; background: none; color: inherit; font-weight: inherit; text-align: inherit; white-space: inherit; min-block-size: 24px; }
+.jini-obs-arrow { display: inline-block; min-inline-size: 1em; }
+.jini-obs-table .jini-obs-problem { color: var(--jini-danger, var(--jini-text, inherit)); font-weight: 600; }
+.jini-obs-table .jini-obs-warning { color: var(--jini-warning, var(--jini-text, inherit)); font-weight: 600; }
+.jini-obs-table .jini-obs-muted,
+.jini-obs-detail .jini-obs-muted { color: var(--jini-observability-muted); font-weight: 400; }
+.jini-obs-flag { margin-inline-end: 0.25rem; }
+.jini-obs-under { display: none; color: var(--jini-observability-muted); font-size: 0.8125rem; font-weight: 400; }
+.jini-obs-wide { white-space: nowrap; }
+.jini-obs-narrow { display: none; }
+.jini-obs-bar {
+  display: inline-block;
+  block-size: 6px;
+  margin-inline-end: 0.5rem;
+  vertical-align: middle;
+  border-radius: 2px;
+  background: var(--jini-warning, currentColor);
+}
+
+.jini-obs-name { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; min-inline-size: 9.5rem; }
+.jini-obs .jini-obs-link { padding: 0; border: 0; background: none; text-align: start; text-decoration: underline; }
+.jini-obs .jini-obs-more { display: none; flex: none; inline-size: 2rem; block-size: 2rem; border: 0; background: none; color: var(--jini-observability-muted); }
+
+.jini-obs-status,
+.jini-obs-note { margin: 0.5rem 0.75rem; color: var(--jini-observability-muted); font-size: 0.8125rem; }
+/* Away from Refresh, so that what cannot be undone is not pressed by mistake. */
+.jini-obs-actions { display: flex; flex-direction: column; align-items: flex-end; margin-block-start: 1.5rem; }
+.jini-obs-empty { margin: 0; padding: 2rem 0.75rem; color: var(--jini-observability-muted); }
+.jini-obs-failure { margin-block: 1rem; padding: 0.75rem 1rem; border-inline-start: 3px solid var(--jini-danger, currentColor); }
+.jini-obs-failure p { margin: 0 0 0.5rem; overflow-wrap: anywhere; }
+.jini-obs-failure dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.125rem 0.75rem; margin: 0 0 0.75rem; color: var(--jini-observability-muted); }
+.jini-obs-failure dd { margin: 0; font-family: var(--jini-font-mono, monospace); overflow-wrap: anywhere; }
+.jini-obs-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: 0 1rem; padding-inline: 0.75rem; }
+.jini-obs-cards h3 { color: var(--jini-observability-muted); font-size: 0.8125rem; font-weight: 500; }
+.jini-obs-cards .jini-obs-note { margin-inline: 0; }
+.jini-obs-card { padding-block: 0.75rem; }
+.jini-obs-card-failed { grid-column: 1 / -1; order: 1; }
+.jini-obs-still,
+.jini-obs-recovered { margin: 0.75rem 0.75rem 0; }
+.jini-obs-still { color: var(--jini-danger, var(--jini-text, inherit)); font-weight: 600; }
+.jini-obs-report { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.75rem; }
+.jini-obs-report pre { flex-basis: 100%; overflow: auto; user-select: all; }
+a.jini-obs-button { display: inline-flex; align-items: center; text-decoration: none; color: inherit; }
+.jini-obs-failing ul { list-style: none; margin: 0; padding: 0 0.75rem; }
+.jini-obs-failing li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding-block: 0.25rem; }
+.jini-obs-occurrences { padding-block: 0.75rem; }
+.jini-obs-occurrences > .jini-obs-button { margin-inline: 0.75rem; }
+.jini-obs-occurrences .jini-obs-heading { overflow-wrap: anywhere; }
+.jini-obs-occurrence { padding: 0.5rem 0.75rem; border-block-end: 1px solid var(--jini-observability-border); }
+.jini-obs-occurrence summary { cursor: pointer; font-variant-numeric: tabular-nums; }
+.jini-obs-occurrence summary span { margin-inline-end: 1rem; }
+.jini-obs-occurrence p { overflow-wrap: anywhere; }
+.jini-obs-occurrence pre { overflow-x: auto; margin: 0.5rem 0; font-family: var(--jini-font-mono, monospace); font-size: 0.8125rem; line-height: 1.6; }
+.jini-obs-occurrence dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.125rem 0.75rem; margin: 0; color: var(--jini-observability-muted); font-size: 0.8125rem; }
+.jini-obs-occurrence dd { margin: 0; overflow-wrap: anywhere; }
+.jini-obs-filters { display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0.5rem 0.75rem 0; }
+.jini-obs-filters:empty { display: none; }
+.jini-obs-filters > * { min-inline-size: 0; max-inline-size: 100%; }
+/* Wide enough for a whole error id and the search field's clear button. */
+.jini-obs-filters .jini-obs-id { inline-size: 32ch; }
+.jini-obs-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(10rem, 100%), 1fr)); gap: 0.5rem 1rem; margin: 0.75rem; }
+.jini-obs-facts dt { color: var(--jini-observability-muted); font-size: 0.8125rem; }
+.jini-obs-facts dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.jini-obs-example { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 0 0 0.5rem; font-variant-numeric: tabular-nums; }
+.jini-obs-fact { display: contents; }
+.jini-obs-toggle { margin-block-start: 0.5rem; }
+.jini-obs-steps { margin: 0.5rem 0 0; padding: 0; list-style: none; }
+.jini-obs-step { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.125rem 0.75rem; padding-block: 0.375rem; padding-inline-end: 0.75rem; border-block-end: 1px solid var(--jini-observability-border); }
+.jini-obs-step-name { overflow-wrap: anywhere; }
+.jini-obs-step-kind { color: var(--jini-observability-muted); font-size: 0.8125rem; }
+.jini-obs-step-database { display: block; }
+.jini-obs-step-time { white-space: nowrap; text-align: end; font-variant-numeric: tabular-nums; }
+.jini-obs-step-failed { color: var(--jini-danger, var(--jini-text, inherit)); font-weight: 600; }
+.jini-obs-step-track { display: block; grid-column: 1 / -1; block-size: 4px; overflow: hidden; border-radius: 2px; background: color-mix(in srgb, currentColor 8%, transparent); }
+.jini-obs-step-track > span { display: block; block-size: 100%; min-inline-size: 2px; border-radius: 2px; background: var(--jini-primary, currentColor); }
+.jini-obs-step-track--failed > span { background: var(--jini-danger, currentColor); }
+.jini-obs-heading { margin: 1rem 0 0; padding-inline: 0.75rem; font-size: 0.9375rem; font-weight: 600; }
+.jini-obs-card h3 { margin: 0; font-size: 1rem; }
+.jini-obs-figure { margin: 0.25rem 0 0; font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.jini-obs-card--warning .jini-obs-figure { color: var(--jini-warning, inherit); }
+.jini-obs-card--problem .jini-obs-figure { color: var(--jini-danger, inherit); }
+.jini-obs-figure--zero { color: var(--jini-observability-muted); }
+
+.jini-obs-detail,
+.jini-obs-detail .jini-obs-phone-item { display: none; }
+.jini-obs-fitted .jini-obs-detail { display: table-row; }
+.jini-obs .jini-obs-fitted .jini-obs-more { display: inline-block; }
+.jini-obs-under.jini-obs-under--shown { display: block; }
+.jini-obs-detail dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.25rem 1rem; margin: 0.25rem 0; }
+.jini-obs-detail dt { color: var(--jini-observability-muted); }
+.jini-obs-detail dd { margin: 0; text-align: end; overflow-wrap: anywhere; }
+
+.jini-obs-chart { margin: 0; padding: 0.75rem; }
+.jini-obs-chart figcaption { margin-block-end: 1rem; font-size: 0.9375rem; font-weight: 600; }
+.jini-obs-plot { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: 10rem auto; gap: 0.25rem 0.5rem; }
+.jini-obs-axis,
+.jini-obs-times { color: var(--jini-observability-muted); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+.jini-obs-axis { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; margin-block: -0.6em; }
+.jini-obs-plot svg { inline-size: 100%; block-size: 100%; overflow: visible; border-block-end: 1px solid var(--jini-observability-border); border-inline-start: 1px solid var(--jini-observability-border); }
+.jini-obs-line { fill: none; stroke: currentColor; stroke-width: 1.5px; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.jini-obs-names { display: grid; grid-template-rows: 100%; }
+.jini-obs-names span { grid-area: 1 / 1; align-self: start; position: relative; transform: translateY(-50%); font-size: 0.8125rem; white-space: nowrap; }
+.jini-obs-times { grid-column: 2; display: flex; justify-content: space-between; gap: 1rem; margin: 0; }
+.jini-obs-series-0 { color: var(--jini-observability-chart-1, var(--jini-chart-default-1, var(--jini-primary, currentColor))); }
+.jini-obs-series-1 { color: var(--jini-observability-chart-2, var(--jini-chart-default-2, var(--jini-warning, currentColor))); stroke-dasharray: 6 4; }
+.jini-obs-series-2 { color: var(--jini-observability-chart-3, var(--jini-chart-default-3, var(--jini-success, currentColor))); stroke-dasharray: 2 4; }
+.jini-obs-series-3 { color: var(--jini-observability-chart-4, var(--jini-chart-default-4, var(--jini-observability-muted))); stroke-dasharray: 10 4 2 4; }
+/* A reading with no neighbour has no line to show it by. */
+.jini-obs-dot { fill: none; stroke: currentColor; stroke-width: 7px; stroke-linecap: round; stroke-dasharray: none; vector-effect: non-scaling-stroke; }
+.jini-obs-chart summary { margin-block-start: 0.75rem; color: var(--jini-observability-muted); font-size: 0.8125rem; cursor: pointer; }
+
+/* A phone: the name and one time column; the rest when a row is opened. The time range moves above
+ * the tabs, so the tabs stay on their line. */
+@container (max-width: 600px) {
+  .jini-obs-controls { flex-basis: 100%; justify-content: flex-end; }
+  .jini-obs-table .jini-obs-extra { display: none; }
+  /* Number columns too, or one long heading pushes the table off the screen. */
+  .jini-obs-table thead th,
+  .jini-obs-table thead .jini-obs-num { white-space: normal; }
+  .jini-obs .jini-obs-more { display: inline-block; }
+  .jini-obs-detail { display: table-row; }
+  .jini-obs-detail .jini-obs-phone-item { display: block; }
+  .jini-obs-under { display: block; }
+  .jini-obs-wide { display: none; }
+  .jini-obs-narrow { display: inline; white-space: nowrap; }
+}
+
+.jini-obs-form { display: flex; flex-direction: column; align-items: flex-start; gap: 0.75rem; max-inline-size: 32rem; padding: 0.75rem; }
+.jini-obs-form fieldset { display: flex; flex-direction: column; gap: 0.25rem; margin: 0; padding: 0; border: 0; }
+.jini-obs-form legend { margin-block-end: 0.25rem; padding: 0; font-weight: 600; }
+.jini-obs-form .jini-obs-note { margin: 0; }
+.jini-obs-field { display: flex; flex-direction: column; gap: 0.25rem; align-self: stretch; }
+.jini-obs-field input {
+  min-height: 2rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--jini-observability-border);
+  border-radius: var(--jini-observability-radius);
+  background: var(--jini-surface, transparent);
+  color: inherit;
+  font: inherit;
+}
+.jini-obs-check { display: flex; align-items: center; gap: 0.5rem; min-height: 1.75rem; }

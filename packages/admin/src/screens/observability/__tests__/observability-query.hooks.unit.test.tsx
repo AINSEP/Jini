@@ -6,7 +6,7 @@ import { FetchQueryProvider, useFetchQuery } from "@jini-ai/ui/fetch-query";
 import type { ServerLogEntry } from "@jini-ai/core/contracts/site/platform-server-logs";
 import { AdminKitProvider } from "../../../react/kit.js";
 import { fakeAdminKit } from "../../../react/testing-kit.js";
-import type { AdminTelemetryTestResult } from "../api/observability-api.types.js";
+import type { AdminObservabilitySelfTestResult } from "../api/observability-api.types.js";
 import { useObservabilityStatus } from "../hooks/use-observability-status.hooks.js";
 import { useQueriesTab, type QueriesIdentityPort } from "../hooks/use-queries-tab.hooks.js";
 import { createFakeRecentServerErrorsPort } from "../hooks/recent-server-errors-dependencies.hooks.js";
@@ -21,6 +21,9 @@ const wrapper = ObservabilityQueryHarness;
 const t = (key: string) => key;
 const describeError = ({ fallback }: { fallback: string }) => fallback;
 
+const selfTest = (errorId: string): AdminObservabilitySelfTestResult =>
+  ({ errorId, saved: "pass", readBack: "pass", secretMasked: "pass", emailMasked: "not_checked" });
+
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => { resolve = done; });
@@ -31,10 +34,10 @@ it("loads status once and refreshes after one in-flight diagnostic with no dupli
   const initial = { enabled: true, serviceName: "initial-worker" };
   const refreshed = { enabled: true, serviceName: "refreshed-worker" };
   const firstRead = deferred<typeof initial>();
-  const test = deferred<AdminTelemetryTestResult>();
+  const test = deferred<AdminObservabilitySelfTestResult>();
   const getObservabilityStatus = vi.fn(async () => refreshed).mockReturnValueOnce(firstRead.promise);
-  const sendTestError = vi.fn(() => test.promise);
-  const { result } = renderHook(() => useObservabilityStatus({ port: { getObservabilityStatus, sendTestError }, locale: "es", t, describeError }), { wrapper });
+  const runSelfTest = vi.fn(() => test.promise);
+  const { result } = renderHook(() => useObservabilityStatus({ port: { getObservabilityStatus, runSelfTest }, locale: "es", t, describeError }), { wrapper });
   expect(result.current.status).toBeNull();
   expect(result.current.error).toBeNull();
   expect(result.current.locale).toBe("es");
@@ -44,18 +47,18 @@ it("loads status once and refreshes after one in-flight diagnostic with no dupli
   expect(getObservabilityStatus).toHaveBeenCalledExactlyOnceWith();
 
   let pending: Promise<void> | undefined;
-  act(() => { pending = result.current.sendTestError?.(); });
-  expect(result.current.sendingTestError).toBe(true);
-  expect(result.current.testResult).toBeNull();
+  act(() => { pending = result.current.runSelfTest?.(); });
+  expect(result.current.runningSelfTest).toBe(true);
+  expect(result.current.selfTestResult).toBeNull();
   let duplicate: Promise<void> | undefined;
-  act(() => { duplicate = result.current.sendTestError?.(); });
-  expect(sendTestError).toHaveBeenCalledExactlyOnceWith();
+  act(() => { duplicate = result.current.runSelfTest?.(); });
+  expect(runSelfTest).toHaveBeenCalledExactlyOnceWith();
 
-  const report: AdminTelemetryTestResult = { providers: [{ providerId: "local-log", signals: ["error", "metric"] }] };
+  const report = selfTest("ERR-1111-2222-3333-4444");
   await act(async () => { test.resolve(report); await Promise.all([pending, duplicate]); });
-  expect(result.current.testResult).toEqual(report);
-  expect(result.current.testError).toBeNull();
-  expect(result.current.sendingTestError).toBe(false);
+  expect(result.current.selfTestResult).toEqual(report);
+  expect(result.current.selfTestError).toBeNull();
+  expect(result.current.runningSelfTest).toBe(false);
   await waitFor(() => expect(result.current.status).toEqual(refreshed));
   expect(getObservabilityStatus.mock.calls).toEqual([[], []]);
 });
@@ -65,11 +68,11 @@ it("describes failed status and diagnostic calls separately and clears errors on
   const sendFailure = new Error("diagnostic refused");
   const initial = { enabled: true, serviceName: "site-worker" };
   const getObservabilityStatus = vi.fn(async () => initial).mockRejectedValueOnce(readFailure);
-  const report: AdminTelemetryTestResult = { providers: [{ providerId: "local-log", signals: ["error"] }] };
-  const retry = deferred<AdminTelemetryTestResult>();
-  const sendTestError = vi.fn(async () => report).mockRejectedValueOnce(sendFailure);
+  const report = selfTest("ERR-1111-2222-3333-4444");
+  const retry = deferred<AdminObservabilitySelfTestResult>();
+  const runSelfTest = vi.fn(async () => report).mockRejectedValueOnce(sendFailure);
   const describe = vi.fn(({ fallback }: { fallback: string }) => `Shown: ${fallback}`);
-  const { result } = renderHook(() => useObservabilityStatus({ port: { getObservabilityStatus, sendTestError }, locale: "es", t, describeError: describe }), { wrapper });
+  const { result } = renderHook(() => useObservabilityStatus({ port: { getObservabilityStatus, runSelfTest }, locale: "es", t, describeError: describe }), { wrapper });
 
   await waitFor(() => expect(result.current.error).toBe("Shown: no se pudo cargar el estado de observabilidad"));
   expect(result.current.status).toBeNull();
@@ -78,23 +81,23 @@ it("describes failed status and diagnostic calls separately and clears errors on
   await waitFor(() => expect(result.current.status).toEqual(initial));
   expect(result.current.error).toBeNull();
 
-  await act(async () => { await result.current.sendTestError?.(); });
-  expect(result.current.testError).toBe("Shown: Failed to send test error");
-  expect(result.current.testResult).toBeNull();
-  expect(result.current.sendingTestError).toBe(false);
-  expect(describe).toHaveBeenLastCalledWith({ e: sendFailure, fallback: "Failed to send test error" });
+  await act(async () => { await result.current.runSelfTest?.(); });
+  expect(result.current.selfTestError).toBe("Shown: Failed to run the self-test");
+  expect(result.current.selfTestResult).toBeNull();
+  expect(result.current.runningSelfTest).toBe(false);
+  expect(describe).toHaveBeenLastCalledWith({ e: sendFailure, fallback: "Failed to run the self-test" });
   expect(getObservabilityStatus.mock.calls).toEqual([[], []]);
-  await act(async () => { await result.current.sendTestError?.(); });
-  expect(result.current.testError).toBeNull();
-  expect(result.current.testResult).toEqual(report);
-  sendTestError.mockReturnValueOnce(retry.promise);
+  await act(async () => { await result.current.runSelfTest?.(); });
+  expect(result.current.selfTestError).toBeNull();
+  expect(result.current.selfTestResult).toEqual(report);
+  runSelfTest.mockReturnValueOnce(retry.promise);
   let pending: Promise<void> | undefined;
-  act(() => { pending = result.current.sendTestError?.(); });
-  expect(result.current.testResult).toBeNull();
-  expect(result.current.sendingTestError).toBe(true);
-  const nextReport: AdminTelemetryTestResult = { providers: [{ providerId: "disk-log", signals: ["span"] }] };
+  act(() => { pending = result.current.runSelfTest?.(); });
+  expect(result.current.selfTestResult).toBeNull();
+  expect(result.current.runningSelfTest).toBe(true);
+  const nextReport = selfTest("ERR-5555-6666-7777-8888");
   await act(async () => { retry.resolve(nextReport); await pending; });
-  expect(result.current.testResult).toEqual(nextReport);
+  expect(result.current.selfTestResult).toEqual(nextReport);
 });
 
 it("does not refresh or show a failure when the port has no diagnostic action", async () => {
@@ -102,10 +105,10 @@ it("does not refresh or show a failure when the port has no diagnostic action", 
   const getObservabilityStatus = vi.fn(async () => status);
   const { result } = renderHook(() => useObservabilityStatus({ port: { getObservabilityStatus }, locale: "en", t, describeError }), { wrapper });
   await waitFor(() => expect(result.current.status).toEqual(status));
-  await act(async () => { await result.current.sendTestError?.(); });
+  await act(async () => { await result.current.runSelfTest?.(); });
   expect(getObservabilityStatus).toHaveBeenCalledExactlyOnceWith();
-  expect(result.current.testError).toBeNull();
-  expect(result.current.sendingTestError).toBe(false);
+  expect(result.current.selfTestError).toBeNull();
+  expect(result.current.runningSelfTest).toBe(false);
 });
 
 it.each(["builtin", null] as const)("never reads identity for the %s adapter and keeps tools hidden", async (adapter) => {

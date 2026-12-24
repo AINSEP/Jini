@@ -90,6 +90,15 @@ export const PATTERNS: readonly SecretRedactionPattern[] = [
   },
 ];
 
+// A bare run of 10, 13, 16 or 19 digits starting with 1 is a current-era Unix time in seconds,
+// milliseconds, microseconds or nanoseconds (2001 to 2033), which the phone and card rules would
+// otherwise mask. No North American number starts with 1 in its ten-digit form, and no card
+// network issues 13, 16 or 19 digits starting with 1.
+export const EPOCH_TIME_RE = /^1\d{9}(?:\d{3}){0,3}$/;
+// Eleven bare digits starting 10 or 11 are no phone number: `+1` is followed by an area code, and
+// no area code starts with 0 or 1.
+export const NO_AREA_CODE_RE = /^1[01]\d{9}$/;
+
 // Categories the pipeline names directly; pattern rules carry their own names. Masked-value
 // checks and exact-secret masking derive the set of markers redact can generate from these
 // plus the pattern names.
@@ -236,7 +245,29 @@ export const PROVIDER_API_KEY_QUERY = /([?&]key=)([^&\s"']+)/gi;
 // (`'a.'.repeat(20000)` blocked ~3.6 s), trying a bounded scheme at every position cost ~2 s on
 // 10 MiB of `'eyJ-'`, and a 32-character scheme lookbehind missed longer schemes.
 // The same authority syntax also appears in scheme-relative URLs (`//user:pw@host`).
-export const URL_CREDENTIALS_RE = /\/\/([^/\s?#]+)@/g;
+// Either slash may be written `\/`, as JSON encoders write it.
+export const URL_CREDENTIALS_RE = /(?:\\?\/){2}([^/\s?#]+)@/g;
+// The same userinfo in a percent-encoded URL (`https%3A%2F%2Fuser%3Apw%40host`), read up to the
+// last `%40` before the next encoded delimiter; a scan never passes the next `%2F`.
+export const ENCODED_URL_CREDENTIALS_RE = /%2F%2F((?:(?!%(?:2F|3F|23))[^/\s?#&"'<>,{}])+)%40/gi;
+// `URL_CREDENTIALS_RE` runs to the last `@`, which can belong to the text after the URL
+// (`"https://a.example","email":"b@c.example"`). A password may hold quotes, commas and braces, so
+// the URL counts as ended only at a quote that closes a JSON string or a group (a quote and comma
+// must be followed by the next value), or at `,` `{` `}` after a host without a port
+// (`name:12345,rest@host` is a user and a password). What cannot be told apart is masked.
+export const CLOSED_STRING_RE = /["'](?:[}\]);>]|,(?=\\{0,8}["'{[]))/;
+export const BARE_DELIMITER_RE = /[,{}]/;
+export const COMPLETE_HOST_RE = /^(?:[\w-]+(?:\.[\w-]+)+|localhost|\[[\dA-Fa-f:.]+\])$/;
+export const COMPLETE_AUTHORITY_RE = /^(?:[\w-]+(?:\.[\w-]+)+|localhost|\[[\dA-Fa-f:.]+\])(?::\d{1,5})?$/;
+// A `/`, `?` or `#` typed raw into a password ends the userinfo `URL_CREDENTIALS_RE` can read, and
+// error messages quote such strings. A port is only digits, so `//user:` followed by anything else
+// with a later `@` is a password. Groups: slashes, user, the text up to the next `/`, `?` or `#`.
+// Not after a third slash, where the authority is empty (`file:///C:/...`).
+export const USER_AND_PORT_RE = /(?<![/\\])((?:\\?\/){2})([^/\s?#:@[\]"'<>]*):([^/\s?#]*)/g;
+// Anchored at the start, so the trailing `\` of an escaped `\/` cannot make it rescan.
+export const PORT_RE = /^\d{1,5}\\*$/;
+export const HOST_PREFIX_RE = /^[^/?#,;"'<>{}()\\]*/;
+export const HOST_WITH_PORT_RE = /^[\w-]+:\d{1,5}$/;
 // A labeled path segment can carry credentials as well. Scan the URL path independently so
 // ordinary file paths and query values do not acquire the path's credential labels.
 // Consume the authority even without a path so successive candidates cannot rescan it.

@@ -23,7 +23,7 @@
    "DeviceClass": "type:a2597defc2",
    "HitKind": "type:d94ff48f18",
    "IngestBeacon": "interface:f374c36196",
-   "IngestContext": "interface:da6c927ad2",
+   "IngestContext": "interface:cb1b7d874a",
    "IngestDeps": "interface:5b051193d5",
    "IngestHitDeps": "interface:18271022fe",
    "IngestHitOptional": "interface:40351c1e46",
@@ -44,6 +44,7 @@
    "ingestHit": "function:e1c80cb2a5",
    "normalizeIngestContext": "function:c524d2ba8b",
    "redactPiiPathSegments": "function:3717d46e20",
+   "selectAnalyticsForwarder": "function:136e4d47df",
    "validateEventProps": "function:aa8cf92456"
   }
  },
@@ -56,30 +57,34 @@
  "./product": {
   "types": "./dist/product/index.d.ts",
   "symbols": {
+   "ANONYMOUS_PRODUCT_USER": "variable:db9c3428d0",
    "ProductAnalyticsConsent": "type:d7d3edc463",
    "ProductAnalyticsConsentRevision": "type:d9e95ff6c1",
    "ProductEventCatalog": "type:d85ca08bb3",
    "createAiGenerationSink": "function:c0560e10ae",
+   "createAnonymousProductAnalytics": "function:2f23a7b0c2",
    "createNoopProductAnalytics": "function:b4ac19a1aa",
    "fanOutProductAnalytics": "function:34600b04d5",
    "freezeProductEventCatalog": "function:99a8a43edf",
    "injectBrowserAnalytics": "function:b1618b5652",
    "isNoopProductAnalytics": "function:7c32a5c20f",
    "projectDeclaredProductEvent": "function:2b1be177bd",
+   "renderBrowserAnalytics": "function:4ed8604294",
+   "resolveBrowserAnalyticsMode": "function:9e4f9205a7",
    "withProductAnalyticsGuards": "function:434c5b091a"
   }
  },
  "./public-http/routes/analytics-ingest": {
   "types": "./dist/public-http/routes/analytics-ingest.d.ts",
   "symbols": {
-   "AnalyticsIngestBeaconRouteDeps": "interface:4342d1613c",
+   "AnalyticsIngestBeaconRouteDeps": "interface:b0dff06671",
    "analyticsIngestRoute": "variable:245e404a3a"
   }
  },
  "./site/agent-tools": {
   "types": "./dist/site/agent-tools.d.ts",
   "symbols": {
-   "analyticsAgentToolCatalog": "variable:5a6f63b088"
+   "analyticsAgentToolCatalog": "variable:d1b3ee02b4"
   }
  },
  "./site/config.settings": {
@@ -87,7 +92,7 @@
   "symbols": {
    "ANALYTICS_NAMESPACE": "variable:29fa6262ed",
    "createSettingsAnalyticsConfig": "function:b6ba0a7cee",
-   "ensureAnalyticsSettingDefinitions": "function:ad26d0032c"
+   "ensureAnalyticsSettingDefinitions": "function:3cbc111f01"
   }
  },
  "./site/contracts": {
@@ -112,6 +117,7 @@
   "types": "./dist/site/jini-adapters.d.ts",
   "symbols": {
    "AnalyticsIngestRouteDeps": "interface:dec181e711",
+   "analyticsPrivacyPolicy": "variable:e0bdd6193c",
    "createAnalyticsIngestBinding": "function:baf1116608",
    "createLocalAnalyticsSink": "function:29fc5a0650"
   }
@@ -119,7 +125,7 @@
  "./site/ports": {
   "types": "./dist/site/ports.d.ts",
   "symbols": {
-   "AnalyticsConfigPort": "interface:dae3103921",
+   "AnalyticsConfigPort": "interface:fb6e37621b",
    "AnalyticsDisabledError": "class:06e5a5db7d",
    "AnalyticsHooks": "interface:bd901c5efd",
    "AnalyticsPiiRejectedError": "class:5e8ae41b9b",
@@ -148,7 +154,7 @@
  "./site/visitor-analytics": {
   "types": "./dist/site/visitor-analytics.d.ts",
   "symbols": {
-   "VisitorAnalyticsProvenance": "interface:af53ffd341",
+   "VisitorAnalyticsProvenance": "interface:84503415f2",
    "captureVisitorEvent": "function:cefb33b35b",
    "visitorAnalyticsProvenance": "function:89d0fb9260"
   }
