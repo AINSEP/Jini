@@ -40,9 +40,37 @@ const workspaceIndexes = `CREATE INDEX IF NOT EXISTS office_slide_decks_workspac
     DELETE FROM office_slide_review_markups WHERE workspace_id = OLD.workspace_id AND deck_id = OLD.id;
   END;`;
 
+const addSlug = 'ALTER TABLE office_slide_decks ADD COLUMN slug TEXT;';
+const scopeAliases = `DROP TRIGGER IF EXISTS office_slide_deck_delete;
+  ALTER TABLE office_slide_deck_aliases RENAME TO office_slide_deck_aliases_legacy;
+  CREATE TABLE office_slide_deck_aliases (
+    workspace_id TEXT NOT NULL DEFAULT 'default', slug TEXT NOT NULL, deck_id TEXT NOT NULL,
+    PRIMARY KEY(workspace_id, slug)
+  ) STRICT;
+  INSERT INTO office_slide_deck_aliases (workspace_id, slug, deck_id)
+    SELECT workspace_id, slug, deck_id FROM office_slide_deck_aliases_legacy;
+  DROP TABLE office_slide_deck_aliases_legacy;`;
+const rememberSlug = `CREATE TRIGGER IF NOT EXISTS office_slide_remember_slug AFTER UPDATE OF slug ON office_slide_decks
+  WHEN OLD.slug IS NOT NULL AND NEW.slug IS NOT OLD.slug BEGIN
+    INSERT INTO office_slide_deck_aliases (workspace_id, slug, deck_id) VALUES (OLD.workspace_id, OLD.slug, OLD.id)
+      ON CONFLICT (workspace_id, slug) DO NOTHING;
+  END;`;
+
+function ensureSlug(db: SlidesSqlitePort) {
+  if (!hasSlideColumn(db, 'office_slide_decks', 'slug')) db.exec(addSlug);
+  const aliases = db.prepare('PRAGMA table_info(office_slide_deck_aliases)').all() as Array<{ name: string; pk: number | bigint }>;
+  if (!aliases.some(column => column.name === 'workspace_id' && Number(column.pk) > 0)) db.exec(scopeAliases);
+  db.exec(workspaceIndexes + rememberSlug);
+}
+
 export const slidesMigrations = [base, {
   id: 'office-slides-002-workspaces',
   sql: [...workspaceTables.map(addWorkspace), scopeMarkups, workspaceIndexes].join('\n'),
+}, {
+  id: 'office-slides-003-slugs',
+  sql: [addSlug, scopeAliases, workspaceIndexes, rememberSlug].join('\n'),
+  /** Run this in the migration transaction for databases with a pre-existing slug column. */
+  apply: ensureSlug,
 }] as const;
 
 export function hasSlideColumn(db: SlidesSqlitePort, table: typeof workspaceTables[number] | typeof markupTable, name: string): boolean {
@@ -61,7 +89,7 @@ export function ensureSchema(db: SlidesSqlitePort): void {
     }
     // Both the host migration and this convenience runner install the workspace markup key.
     if (!hasSlideColumn(db, markupTable, 'workspace_id')) db.exec(scopeMarkups);
-    db.exec(workspaceIndexes);
+    ensureSlug(db);
     db.exec(`RELEASE ${savepoint}`);
   } catch (error) {
     db.exec(`ROLLBACK TO ${savepoint}; RELEASE ${savepoint}`);

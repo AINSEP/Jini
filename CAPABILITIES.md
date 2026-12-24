@@ -329,6 +329,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/core/primitives/errors` | Read the code and a readable message from an unknown thrown value. | `errorCodeOf`, `errorMessageOf` |
 | `@jini-ai/core/primitives/logger` | Log through a host-independent contract; the console adapter prints safe metadata and hands full records to a host sink. | `Logger`, `LogDiagnosticRecord`, `LogDiagnosticsSink`, `describeLogMeta`, `createConsoleLogger` |
 | `@jini-ai/core/text/line-tail` | Capture the rest of a line in linear time, without a backtracking regex. | `captureLineTail` |
+| `@jini-ai/core/text/escape` | Escape HTML, XML or regular-expression text without loading the other text helpers. | `escapeHtml`, `escapeXml`, `escapeRegExp`, `EscapeMarkupOptions` |
 | `@jini-ai/core/tool-description` | Check a tool's purpose and sectioned description when declaring it. | `checkToolDescription`, `defineTool` |
 | `@jini-ai/core/tool-arguments` | Build described JSON Schema tool arguments, required unless marked optional. | `arg` |
 | `@jini-ai/core/contracts/diagrams` | Diagram provider resource port and indexed referential validation shared across hosts. | `diagramPort`, `validateDiagramSpec`, `DiagramSpec`, `DiagramProvider` |

@@ -32,12 +32,14 @@ class FeedSource {
   }
 }
 
-function subscribe(open: Parameters<typeof subscribeToSettingsChanges>[0]["open"], { reporter }: { reporter?: Pick<ErrorReporter, "record"> } = {}) {
+function subscribe(open: Parameters<typeof subscribeToSettingsChanges>[0]["open"], { reporter, schedule }: {
+  reporter?: Pick<ErrorReporter, "record">; schedule?: BrowserStreamPorts["schedule"];
+} = {}) {
   const page = new EventTarget();
   const visibility = Object.assign(new EventTarget(), { visibilityState: "visible" as const });
   const ports: BrowserStreamPorts = {
     visibility, page, now: () => 0,
-    schedule: () => { throw new Error("Visible streams must not schedule an idle timer"); },
+    schedule: schedule ?? (() => { throw new Error("Visible streams must not schedule an idle timer"); }),
     orFallbackSync: ({ work }) => work(),
   };
   const publishSettings = vi.fn();
@@ -118,6 +120,34 @@ it("reports construction failure and attaches normally when the page returns", (
       ["[admin] Could not start the settings change feed. (error ERR-1111-1111-1111-0001)"],
       ["[admin] settings change feed closed by the server; no further updates on this connection"],
     ]);
+  } finally {
+    stop();
+  }
+});
+
+it("reloads after a reconnect only when the server does not say it replays from the cursor", () => {
+  const source = new FeedSource();
+  const held: Array<() => void> = [];
+  const { stop, publishSettings } = subscribe(() => source, { schedule: ({ work }) => { held.push(work); return () => {}; } });
+  const reconnect = (replayed: boolean) => {
+    source.emit("open");
+    source.emit("settings-resume", { data: JSON.stringify({ replayed }), lastEventId: "12" });
+  };
+  try {
+    reconnect(false);
+    reconnect(true);
+    expect(publishSettings.mock.calls).toEqual([]);
+
+    reconnect(true);
+    source.settings('{"namespaces":["identity"]}', "15");
+    expect(publishSettings.mock.calls).toEqual([[["identity"]]]);
+
+    reconnect(false);
+    expect(publishSettings.mock.calls).toEqual([[["identity"]], []]);
+
+    source.emit("open");
+    held.at(-1)?.();
+    expect(publishSettings.mock.calls).toEqual([[["identity"]], [], []]);
   } finally {
     stop();
   }

@@ -82,7 +82,7 @@ export function StickyEditor({ note, save, close, convert, draftControls = !!con
     <textarea aria-label={t('Sticky text')} placeholder={t('Write a quick reminder…')}
       {...(draftControls ? draftControl?.('text', note, t('Sticky text')) : {})}
       ref={(el) => { if (close && el && el.ownerDocument.activeElement === el.ownerDocument.body) el.focus(); }}
-      value={draft.text} readOnly={draft.busy}
+      value={draft.text} readOnly={draft.busy} maxLength={ui.maxTextLength}
       onChange={(event) => draft.update(event.target.value)} onKeyDown={(event) => editorKeys(event, draft)} />
     <EditActions ui={ui} draft={draft} convert={convert} draftControls={draftControls} note={note} />
   </div>;

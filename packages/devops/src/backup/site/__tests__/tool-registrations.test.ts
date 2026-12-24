@@ -185,3 +185,8 @@ it("dispatches valid create, revoke and import inputs with the caller scope and 
   expect(revoke.mock.calls).toEqual([[{ shareId: "share" }]]);
   expect(importBackup.mock.calls).toEqual([[{ source: { url: "https://share.example/a.zip" }, requestId: "request-1", principalId: "site-owner" }, { signal }]]);
 });
+
+it("names no particular Git host, since the host comes from a plugin", () => {
+  const catalog = createSiteBackupCatalog({ importDescription: "Import", commitDescription: "Commit", shareDescription: "Share" });
+  expect(catalog.filter((tool) => /github|gitlab|bitbucket/i.test(tool.description)).map((tool) => tool.name)).toEqual([]);
+});

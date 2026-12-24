@@ -3,7 +3,7 @@ import type { DocNodeHost, DocRenderOptions, WidgetDocRendering } from "./doc/do
 import { renderDocNodeWith, renderNodes, MAX_RENDER_DEPTH } from "./doc/doc-nodes.js";
 import { renderDocWithManagedMarkers } from "../../../../widgets/document-markers.js";
 import type { WidgetRenderIR } from "../../../../widgets/index.js";
-import { escapeHtml } from "@jini-ai/core/text";
+import { escapeHtml } from "@jini-ai/core/text/escape";
 import { isObject } from "../../../../core/value-readers.js";
 import { str } from "../../../../core/value-readers.js";
 import { renderWidgetSocialLinks, renderWidgetRecentEntries, renderWidgetEntrySummary } from "./widgets/social-entries.js";

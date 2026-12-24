@@ -15,7 +15,7 @@ function invalid(message: string): never {
   throw new OfficeError('invalid-range', message);
 }
 
-function gridTab(grid: Grid, name: string) {
+export function gridTab(grid: Grid, name: string) {
   const id = grid.sheetOrder?.find(value => grid.sheets?.[value]?.name === name);
   const tab = id && grid.sheets?.[id];
   if (!tab) invalid('Choose an existing worksheet.');
@@ -128,7 +128,7 @@ function mapReferences(formula: string, map: (name: string, match: string) => st
       (match, quoted: string | undefined, bare: string | undefined) => map(quoted?.replaceAll("''", "'") ?? bare!, match))).join('');
 }
 
-function eachFormula(grid: Grid, map: (formula: string, sheetId: string) => string) {
+export function eachFormula(grid: Grid, map: (formula: string, sheetId: string) => string) {
   for (const [id, tab] of Object.entries(grid.sheets ?? {})) {
     for (const row of Object.values(tab.cellData ?? {})) {
       for (const cell of Object.values(row as Record<string, { f?: string | null }>)) {
@@ -138,7 +138,7 @@ function eachFormula(grid: Grid, map: (formula: string, sheetId: string) => stri
   }
 }
 
-const sameName = (left: string, right: string) => left.toLowerCase() === right.toLowerCase();
+export const sameName = (left: string, right: string) => left.toLowerCase() === right.toLowerCase();
 
 function renameSheet(content: WorkbookContent, grid: Grid, from: string, to: string | undefined) {
   if (!to) invalid('Supply the new worksheet name.');

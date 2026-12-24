@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { closeHistory } from '@tiptap/pm/history';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { generateJSON, Mark } from '@tiptap/core';
@@ -6,10 +6,11 @@ import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/r
 import { TableKit } from '@tiptap/extension-table';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import StarterKit from '@tiptap/starter-kit';
-import { libraryImage, type EditorImageSource } from './images.js';
+import { imageSizeVars, imageTooLarge, maxDocumentImageBytes } from '../asset-ref.js';
+import { embeddedImage, libraryImage, type EditorImageSource } from './images.js';
 import { safeLink, type EditorIcon } from './toolbar.js';
 import { SimpleMenus, SimpleToolbar } from './simple-controls.js';
-import { EditorCopy } from './copy.js';
+import { EditorCopy, english } from './copy.js';
 import type { EditorTranslate } from './presentation-types.js';
 import { ToolMenu } from './tool-primitives.js';
 
@@ -41,6 +42,8 @@ type Selection = { from: number; to: number; text: string };
 type Props = {
   html: string; readOnly?: boolean; label: string; imageSource?: EditorImageSource | undefined; Glyph: EditorIcon;
   handle?: Ref<WordProcessorHandle | null>;
+  /** The largest image a person can add from a file or a link. */
+  maxImageBytes?: number | undefined;
   translate?: EditorTranslate;
   useWordEditorHook?: typeof useWordEditor;
   useDocumentHandleHook?: typeof useDocumentHandle;
@@ -70,7 +73,8 @@ function browserSelection(editor: Editor) {
 function FindReplace({ editor, Glyph }: { editor: Editor; Glyph: EditorIcon }) {
   const [query, find] = useState('');
   const [replacement, replace] = useState('');
-  const [status, report] = useState('');
+  const [status, report] = useState<{ key: string; vars?: Record<string, number> }>();
+  const t = useContext(EditorCopy);
   const next = (edit: boolean) => {
     const matches: number[] = [];
     if (query) editor.state.doc.descendants((node, pos) => {
@@ -79,55 +83,56 @@ function FindReplace({ editor, Glyph }: { editor: Editor; Glyph: EditorIcon }) {
       for (let i = text.indexOf(query); i >= 0; i = text.indexOf(query, i + query.length)) matches.push(pos + i + 1);
       return false;
     });
-    if (!matches.length) return report(query ? 'No matches.' : 'Enter text to find.');
+    if (!matches.length) return report({ key: query ? 'No matches.' : 'Enter text to find.' });
     const selection = editor.state.selection;
     const matchingSelection = matches.includes(selection.from) && selection.to === selection.from + query.length;
     const from = edit && matchingSelection ? selection.from : (matches.find((position) => position >= selection.to) ?? matches[0]!);
     if (edit) editor.view.dispatch(editor.state.tr.insertText(replacement, from, from + query.length));
     else editor.chain().focus().setTextSelection({ from, to: from + query.length }).run();
-    report(edit ? 'Replaced match.' : `Match ${matches.indexOf(from) + 1} of ${matches.length}.`);
+    report(edit ? { key: 'Replaced match.' } : { key: 'Match {index} of {total}.', vars: { index: matches.indexOf(from) + 1, total: matches.length } });
   };
   return <ToolMenu label="Find and replace" icon={<Glyph name="search-line" />}>
-    <div className="jini-office-docs-simple-fields" role="group" aria-label="Find and replace">
-      <label>Find <input value={query} onChange={(event) => find(event.target.value)} /></label>
-      <label>Replace with <input value={replacement} onChange={(event) => replace(event.target.value)} /></label>
-      <div><button type="button" onClick={() => next(false)}>Find next</button>
-        <button type="button" onClick={() => next(true)}>Replace</button></div>
-      {status && <span role="status">{status}</span>}
+    <div className="jini-office-docs-simple-fields" role="group" aria-label={t('Find and replace')}>
+      <label>{t('Find')} <input value={query} onChange={(event) => find(event.target.value)} /></label>
+      <label>{t('Replace with')} <input value={replacement} onChange={(event) => replace(event.target.value)} /></label>
+      <div><button type="button" onClick={() => next(false)}>{t('Find next')}</button>
+        <button type="button" onClick={() => next(true)}>{t('Replace')}</button></div>
+      {status && <span role="status">{t(status.key, status.vars)}</span>}
     </div>
   </ToolMenu>;
 }
 
-function ImageUpload({ editor, input }: { editor: Editor; input: React.RefObject<HTMLInputElement | null> }) {
-  const [issue, report] = useState('');
-  const insert = (image?: File) => {
+function ImageUpload({ editor, input, t, maxBytes }: { editor: Editor; t: EditorTranslate; maxBytes: number; input: React.RefObject<HTMLInputElement | null> }) {
+  const [issue, showIssue] = useState('');
+  const insert = async (image?: File) => {
     if (!image) return;
-    if (!/^image\/(?:png|jpeg|gif|webp)$/u.test(image.type)) {
-      report('Choose a PNG, JPEG, GIF, or WebP image.');
-      return;
-    }
+    if (image.size > maxBytes) return showIssue(imageTooLarge);
     const field = input.current;
     const isCurrent = () => field !== null && input.current === field && !editor.isDestroyed;
-    const reader = new FileReader();
-    reader.onload = () => {
+    try {
+      const src = await embeddedImage(image, maxBytes);
       if (!isCurrent()) return;
-      editor.chain().focus().setImage({ src: String(reader.result), alt: image.name }).run();
-      report('');
-    };
-    reader.onerror = () => { if (isCurrent()) report('Could not read the image.'); };
-    reader.readAsDataURL(image);
+      editor.chain().focus().setImage({ src, alt: image.name }).run();
+      showIssue('');
+    } catch (error) {
+      // Only our typed errors carry a message meant for people; platform errors have numeric codes or none.
+      const typed = error instanceof Error && 'code' in error && typeof error.code === 'string';
+      if (isCurrent()) showIssue(typed ? error.message : 'Could not read the image.');
+    }
   };
   return <>
-    <input hidden ref={input} type="file" accept="image/png,image/jpeg,image/gif,image/webp" aria-label="Choose image"
-      onChange={(event) => { insert(event.currentTarget.files?.[0]); event.currentTarget.value = ''; }} />
-    {issue && <span role="alert">{issue}</span>}
+    <input hidden ref={input} type="file" accept="image/png,image/jpeg,image/gif,image/webp" aria-label={t('Choose image')}
+      onChange={(event) => { void insert(event.currentTarget.files?.[0]); event.currentTarget.value = ''; }} />
+    {issue && <span role="alert">{t(issue, imageSizeVars(maxBytes))}</span>}
   </>;
 }
 
 function WordCount({ editor, useEditorStateHook = useEditorState }: { editor: Editor; useEditorStateHook?: typeof useEditorState }) {
   const text = useEditorStateHook({ editor, selector: ({ editor: current }) => current.getText().trim() });
   const words = text.match(/\S+/gu)?.length ?? 0;
-  return <span>{words} {words === 1 ? 'word' : 'words'} · {[...text].length} characters</span>;
+  const characters = [...text].length;
+  const t = useContext(EditorCopy);
+  return <span>{t(words === 1 ? '{count} word' : '{count} words', { count: words })} · {t(characters === 1 ? '{count} character' : '{count} characters', { count: characters })}</span>;
 }
 
 function useWordEditor({ html, label, imageSource, allowLocalLink, onChange, onSelection, revision }:
@@ -169,9 +174,11 @@ function toolbarImageProps(source: Props['imageSource']) {
 
 export function WordProcessor({
   html, label, readOnly, imageSource, Glyph, handle, allowLocalLink, onChange, onSelection,
-  translate = text => text, useWordEditorHook = useWordEditor,
+  translate: hostTranslate = english, maxImageBytes = maxDocumentImageBytes, useWordEditorHook = useWordEditor,
   useDocumentHandleHook = useDocumentHandle, useEditorStateHook = useEditorState,
 }: Props) {
+  // A host's function may take only the key, so the names it leaves in its result are filled here.
+  const translate = useMemo<EditorTranslate>(() => (key, vars) => english(hostTranslate(key, vars), vars), [hostTranslate]);
   const [paged, setPaged] = useState(true);
   const [zoom, setZoom] = useState(100);
   const [spellcheck, setSpellcheck] = useState(true);
@@ -200,14 +207,15 @@ export function WordProcessor({
     return node?.type.name === 'pageProperties' ? node.attrs : defaultPage;
   } }) ?? defaultPage;
   return <EditorCopy.Provider value={translate}><div className="jini-office-docs jini-office-docs-editor jini-office-docs-word-processor" data-paged={paged}
-    data-paper={setup.size} data-orientation={setup.orientation} data-margin={setup.margin}>
+    data-paper={setup.size} data-orientation={setup.orientation} data-margin={setup.margin}
+    style={{ '--jini-office-docs-page-break-label': JSON.stringify(translate('Page break')) } as React.CSSProperties}>
     {editor && !readOnly && <>
-      <SimpleToolbar editor={editor} {...toolbarImageProps(imageSource)} upload={() => upload.current?.click()} Glyph={Glyph}
+      <SimpleToolbar editor={editor} {...toolbarImageProps(imageSource)} upload={() => upload.current?.click()} Glyph={Glyph} maxImageBytes={maxImageBytes}
         extras={<><FindReplace editor={editor} Glyph={Glyph} />
           <PageTools editor={editor} Glyph={Glyph} zoom={zoom} setZoom={setZoom} spellcheck={spellcheck} setSpellcheck={setSpellcheck} />
         </>} />
       <SimpleMenus editor={editor} />
-      <ImageUpload editor={editor} input={upload} />
+      <ImageUpload editor={editor} input={upload} t={translate} maxBytes={maxImageBytes} />
     </>}
     <div className="jini-office-docs-word-canvas"><div className="jini-office-docs-word-zoom" style={{ "--jini-office-docs-zoom": zoom / 100 } as React.CSSProperties}><EditorContent className="jini-office-docs-editable" editor={editor} /></div></div>
     <footer className="jini-office-docs-word-status">

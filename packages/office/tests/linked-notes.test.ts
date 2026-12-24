@@ -10,7 +10,8 @@ import type { SourceRef } from '../src/storage.js';
 const open: ReturnType<typeof openNodeSqlite>[] = [];
 afterEach(() => { for (const db of open.splice(0)) db.close(); });
 
-function fixture() {
+function fixture(options: { taskLimits?: { text: number; links: number }; noteLimits?: { body: number; results: number } } = {}) {
+  const tasks: unknown[] = [];
   const db = openNodeSqlite(':memory:');
   open.push(db);
   db.exec(notesSchemaV1);
@@ -20,10 +21,10 @@ function fixture() {
   const transaction = ({ work }: { work: () => void }) => withSyncSqliteTransaction({ db, work }, { mode: 'savepoint' });
   let sequence = 0;
   const makeId = () => `00000000-0000-4000-8000-${String(++sequence).padStart(12, '0')}`;
-  const notes = createNotes({ storage: createSqliteNotesStorage({ db, live, transaction }), now: () => sequence, newId: makeId });
+  const notes = createNotes({ storage: createSqliteNotesStorage({ db, live, transaction }), now: () => sequence, newId: makeId, limits: options.noteLimits });
   const storage = createSqliteStickies({ db, live });
   const stickies = createStickies({
-    storage, notes, transaction, changed() {}, desktopAvailable: true,
+    taskLimits: options.taskLimits, storage, notes, transaction, changed() {}, desktopAvailable: true,
     moveToTrash(id) {
       transaction({ work() {
         const { color, order, bounds } = stickies.get(id);
@@ -31,13 +32,14 @@ function fixture() {
         db.prepare('INSERT INTO trash VALUES (?)').run(id);
       } });
     },
-    createTask({ record }) {
+    createTask({ input, record }) {
+      tasks.push(input);
       const task = { id: makeId() };
       transaction({ work: () => record({ task }) });
       return task;
     },
   });
-  return { db, notes, stickies };
+  return { db, notes, stickies, tasks };
 }
 
 it('keeps persisted note links, uncapped search and stale writeback consistent', async () => {
@@ -74,6 +76,27 @@ it('retains sticky window bounds through trash and restore and preserves convert
   expect(stickies.find(first.id)).toBeUndefined();
   expect(notes.get({ id: first.id })).toMatchObject({ body: 'First', links: [{ kind: 'task', id: task.id }] });
   expect(notes.backlinks({ kind: 'task', id: task.id })).toMatchObject([{ id: first.id }]);
+});
+
+it('shortens the to-do text and holds the note link limit on conversion', () => {
+  const { notes, stickies, tasks } = fixture({ taskLimits: { text: 3, links: 1 } });
+  const { id } = stickies.create({ text: 'Buy milk', color: 'yellow' });
+  const other = notes.create({ title: 'Other', body: '', tags: [], links: [] });
+  const links = [{ kind: 'note' as const, id: other.id }];
+  notes.update({ id, revision: 1, title: 'Buy milk', body: 'Buy milk', tags: [], links });
+  stickies.toTodo({ id }, { actor: 'user' });
+  expect(tasks).toMatchObject([{ title: 'Buy milk', fields: { notes: 'Buy' } }]);
+  expect(notes.get({ id }).links).toEqual(links);
+});
+
+it('holds optional note length limits and caps results', () => {
+  const { notes } = fixture({ noteLimits: { body: 5, results: 1 } });
+  const first = notes.create({ title: 'One', body: 'plan', tags: [], links: [] });
+  notes.create({ title: 'Two', body: 'plan', tags: [], links: [] });
+  expect(() => notes.append({ id: first.id, revision: 1, markdown: 'more' })).toThrow(
+    expect.objectContaining({ code: 'invalid-data', message: 'A note can have at most 5 body characters. This one has 10.' }),
+  );
+  expect(notes.find({ query: 'plan' })).toMatchObject({ truncated: true, notes: [expect.anything()] });
 });
 
 it('refuses To-do conversion with a coded error and keeps the sticky when tasks are not connected', () => {

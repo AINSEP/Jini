@@ -1,3 +1,4 @@
+import { describePdfError, pdfErrorText } from './pdf-errors.js';
 import { PdfLink } from './PdfLink.js';
 import type { DocumentsUi } from '../ports.js';
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
@@ -11,17 +12,13 @@ import { usePdfView, type PdfView } from './view-state.js';
 
 type PdfSource = Awaited<ReturnType<PdfBridge['read']>>;
 
-function displayError({ error }: { error: unknown }) {
-  return error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': Error: /u, '') : 'The PDF operation failed.';
-}
-
 function usePdfFile({ bridge, id }: { bridge: PdfBridge; id: string }) {
   const [file, setFile] = useState<PdfSource>();
   const [error, setError] = useState('');
   useEffect(() => {
     let active = true;
     void bridge.read({ id }).then((result) => { if (active) setFile(result); })
-      .catch((error: unknown) => { if (active) setError(displayError({ error })); });
+      .catch((error: unknown) => { if (active) setError(describePdfError(error, 'The PDF operation failed.')); });
     return () => { active = false; };
   }, [bridge, id]);
   return { file, error };
@@ -64,7 +61,7 @@ function useFormEdits({ bridge, id, invoke }: { bridge: PdfBridge; id: string; i
           setStatus('PDF draft saved. The original was kept.');
         }
       }
-    } catch (error) { setStatus(displayError({ error })); }
+    } catch (error) { setStatus(describePdfError(error, 'The PDF operation failed.')); }
     finally { setBusy(false); }
   };
   return { values, preview, busy, status, savedId, change, run };
@@ -151,7 +148,7 @@ function PdfDocumentContent(props: DocumentProps & { ui: DocumentsUi }) {
   const notice = file.electronicSigned ? 'Signed copy with flattened fields.' : pdfNotice({ inspection });
   return <>
     {notice && <p className="jini-office-pdf-notice" role="status">{t(notice)}</p>}
-    {edits.status && <p className="jini-office-pdf-notice" role="status">{diagnostic(edits.status, t)}</p>}
+    {edits.status && <p className="jini-office-pdf-notice" role="status">{pdfErrorText(edits.status, t, value => diagnostic(value, t))}</p>}
     <div className="jini-office-pdf-workspace">
       {inspection.kind === 'ok' ? <PdfDocumentViewer {...props} info={inspection.value} />
         : <PdfSheet ui={props.ui} view={props.view} onClose={props.onClose} title={props.title} fileSheet={props.fileSheet}><div className="jini-office-pdf-viewer" /></PdfSheet>}
@@ -193,12 +190,12 @@ export default function PdfFile({ ui, usePdfViewHook = usePdfView, usePdfFileHoo
   const viewer = useMemo(() => ui.bindPdfViewer({ bridge }), [bridge, ui]);
   if (!file) return <div className="jini-office-pdf-document">
     <PdfSheet ui={ui} view={view} onClose={closeSheet} title={title} fileSheet={linkedSheet}>
-      <div className="jini-office-pdf-viewer">{error ? <p role="alert">{diagnostic(error, t)}</p> : <p role="status">{t('Reading PDF…')}</p>}</div>
+      <div className="jini-office-pdf-viewer">{error ? <p role="alert">{pdfErrorText(error, t)}</p> : <p role="status">{t('Reading PDF…')}</p>}</div>
     </PdfSheet>
   </div>;
   return <section className="jini-office-pdf-document">
     <FormEditActions edits={edits} t={t} ui={ui} />
-    {view.error && <p className="jini-office-pdf-notice" role="alert">{diagnostic(view.error, t)}</p>}
+    {view.error && <p className="jini-office-pdf-notice" role="alert">{pdfErrorText(view.error, t, value => diagnostic(value, t))}</p>}
     <PdfDocumentContent ui={ui} key={id} file={file} edits={edits} viewer={viewer} id={id} bridge={bridge} view={view} title={title} fileSheet={linkedSheet} onClose={closeSheet} />
     {!fileSheet && <RecordBacklinks kind="pdf" id={id} />}
   </section>;

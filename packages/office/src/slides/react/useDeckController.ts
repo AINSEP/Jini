@@ -213,10 +213,12 @@ export function useDeckController(input: DeckControllerInput, {
     pending: action.pending, error: action.error, fullscreen: input.fullscreen,
     ...createDraftControls(latest, run),
     canRun: (id) => actionAllowed(latest.current, id),
-    actions: createActions(latest, run, () => setRenaming(latest.current.deck.revision)),
+    actions: createActions(latest, run, () => { setTool(undefined); setRenaming(latest.current.deck.revision); }),
   };
   return {
     editor, action, state, root, run, tool, renaming,
-    openTool: setTool, closeTool: () => setTool(undefined), closeRename: () => setRenaming(undefined),
+    // One side panel at a time, so Escape and focus have one place to act on.
+    openTool: (next: DeckTool) => { if (next === 'style') setRenaming(undefined); setTool(next); },
+    closeTool: () => setTool(undefined), closeRename: () => setRenaming(undefined),
   };
 }

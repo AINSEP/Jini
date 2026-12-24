@@ -95,6 +95,8 @@ export interface PdfSigningFieldInput extends PdfSigningPosition {
   signer: string;
   required: boolean;
   blank?: { id: string; fontSize: number } | undefined;
+  /** The printed text beside the blank this field was placed on. Read from the page; no tool input accepts it. */
+  caption?: string | undefined;
 }
 export interface PdfSigningField extends PdfSigningFieldInput {
   id: string;

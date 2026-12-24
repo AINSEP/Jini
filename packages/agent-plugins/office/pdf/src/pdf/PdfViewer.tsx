@@ -2,6 +2,7 @@ import type { DocumentsUi } from '../ports.js';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEventHandler, type ReactNode } from 'react';
 import type { PdfResult, PdfSigningRect, PdfViewDocument, PdfViewerPort } from '@jini-ai/office/pdf';
 import type { PdfBridge, PdfFindMatch } from '@jini-ai/office/pdf';
+import { pdfErrorText } from './pdf-errors.js';
 import { signingError } from './signing-state.js';
 import { pdfScrollWindow } from './scroll-pages.js';
 import type { PdfView } from './view-state.js';
@@ -50,7 +51,7 @@ function PdfCanvas({ ui, doc, page, interactiveForms, children }: {
     return () => controller.abort();
   }, [doc, page, interactiveForms]);
   return <>
-    {error && <p className="jini-office-pdf-render-error" role="alert">{ui.diagnostic(error, t)}</p>}
+    {error && <p className="jini-office-pdf-render-error" role="alert">{pdfErrorText(error, t, value => ui.diagnostic(value, t))}</p>}
     <canvas ref={canvas} hidden={Boolean(error)} aria-label={t('PDF page {v1}', { v1: number(page) })} />
     {!error && children}
   </>;
@@ -115,7 +116,7 @@ function PdfSearch({ ui, search, onKeyDown }: { search: ReturnType<typeof useFin
       </>}
     </form>
     <div className="jini-office-pdf-find-result" role="status">
-      {status ? diagnostic(status, t, number) : (match && t('Page {v1} · {v2} matches · {v3}',
+      {status ? pdfErrorText(status, t, value => diagnostic(value, t, number)) : (match && t('Page {v1} · {v2} matches · {v3}',
         { v1: number(match.page), v2: number(match.items.length), v3: match.items[0]!.text.slice(0, 100) }))}
     </div>
   </div>;

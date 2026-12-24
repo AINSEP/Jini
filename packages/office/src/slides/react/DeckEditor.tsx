@@ -9,7 +9,7 @@ import { DeckStatus } from './DeckStatus.js';
 import { DeckTitleDialog } from './DeckTitleDialog.js';
 import { DeckToolbar } from './DeckToolbar.js';
 import { useEditorFullscreen } from './fullscreen.js';
-import { HtmlDeckToolDialog } from './HtmlDeckTools.js';
+import { DeckStyleForm, SlideMarkupDialog } from './HtmlDeckTools.js';
 import { useDeck } from './live-decks.js';
 import type { DocumentsUi, OfficeBridge } from './ports.js';
 import { Presenter } from './Presenter.js';
@@ -52,21 +52,39 @@ function withNotices(layout: ReactNode, notices: ReactNode) {
   return <>{parts.slice(0, lead)}{notices}{parts.slice(lead)}</>;
 }
 
-/** Dialogs and the presenter live outside the layout, so every arrangement has them. */
-function DeckOverlays({ ui, deck, bridge, write, presentation, controller }: Pick<SessionProps, 'ui' | 'deck' | 'bridge' | 'write' | 'presentation'> & {
-  controller: ReturnType<typeof useDeckController>;
-}) {
-  const { renaming, tool, run } = controller;
-  return <>
+/** The panel works with the default layout and with host-arranged editor parts. */
+function DeckForms({ ui, deck, write, controller }: Pick<SessionProps, 'ui' | 'deck' | 'write'> & { controller: ReturnType<typeof useDeckController> }) {
+  const { renaming, tool } = controller;
+  return <div className="jini-office-slide-side-forms">
     {renaming !== undefined && <DeckTitleDialog ui={ui} title={deck.title} onClose={controller.closeRename}
       onSave={async (title) => { await write({ type: 'rename', id: deck.id, revision: renaming, title }); }} />}
-    {tool && <HtmlDeckToolDialog ui={ui} tool={tool} deck={deck} bridge={bridge.decks} write={write}
+    {tool === 'style' && <DeckStyleForm ui={ui} deck={deck} write={write} onClose={controller.closeTool} />}
+  </div>;
+}
+
+/** Dialogs and the presenter live outside the layout, so every arrangement has them. */
+function DeckOverlays({ ui, deck, bridge, presentation, controller }: Pick<SessionProps, 'ui' | 'deck' | 'bridge' | 'presentation'> & {
+  controller: ReturnType<typeof useDeckController>;
+}) {
+  const { tool, run } = controller;
+  return <>
+    {tool === 'markup' && <SlideMarkupDialog ui={ui} deck={deck} bridge={bridge.decks}
       slideId={controller.editor.slide.id} onClose={controller.closeTool} />}
     {presentation && <Presenter ui={ui} deck={deck} bridge={bridge.decks}
       startIndex={Math.max(0, deck.slides.findIndex(({ id }) => id === presentation.slideId))}
       audience={presentation.mode === 'audience'} onMode={(slideId, mode) => void run(() => presentDeck({ ui, deck }, slideId, mode))}
       onClose={() => { location.hash = slidesHash(deck.slug ?? deck.id); }} />}
   </>;
+}
+
+function DeckContent({ ui, deck, write, controller, children, notices }: Pick<SessionProps, 'ui' | 'deck' | 'write' | 'children'> & {
+  controller: ReturnType<typeof useDeckController>; notices: ReactNode;
+}) {
+  const panels = controller.renaming !== undefined || controller.tool === 'style';
+  return <div className="jini-office-slide-session" data-forms={panels || undefined}>
+    <div className="jini-office-slide-session-content">{withNotices(children === undefined ? defaultLayout : children, notices)}</div>
+    {panels && <DeckForms ui={ui} deck={deck} write={write} controller={controller} />}
+  </div>;
 }
 
 function DeckSession({ ui, deck, bridge, write, presentation, onRequestDelete, children, headingLevel, useDeckControllerHook = useDeckController,
@@ -86,8 +104,8 @@ function DeckSession({ ui, deck, bridge, write, presentation, onRequestDelete, c
     <section className="jini-office-slides-editor" ref={root} tabIndex={-1} data-fullscreen={fullscreen ? 'true' : undefined}
       data-fullscreen-fallback={fullscreen && fallback ? '' : undefined}
       {...drop.handlers}>
-      {withNotices(children === undefined ? defaultLayout : children, notices)}
-      <DeckOverlays ui={ui} deck={deck} bridge={bridge} write={write} presentation={presentation} controller={controller} />
+      <DeckContent ui={ui} deck={deck} write={write} controller={controller} notices={notices}>{children}</DeckContent>
+      <DeckOverlays ui={ui} deck={deck} bridge={bridge} presentation={presentation} controller={controller} />
     </section>
   </DeckContext.Provider>;
 }

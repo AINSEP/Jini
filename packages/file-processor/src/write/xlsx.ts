@@ -134,7 +134,7 @@ function putCell(worksheet: Worksheet, source: XlsxCell, dateFormat?: string): v
   cell.value = excelValue(source);
   const numFmt = source.numberFormat ?? dateNumberFormat(source, cell.numFmt, dateFormat);
   // Imported cells can share a style object. Copy it before applying a format to one cell.
-  if (numFmt !== undefined) cell.style = { ...cell.style, numFmt };
+  if (numFmt !== undefined) cell.style = { ...structuredClone(cell.style), numFmt };
 }
 
 function applySheet(worksheet: Worksheet, sheet: XlsxSheet, { signal, dateFormat }: XlsxWriteOptions): void {
@@ -155,7 +155,7 @@ async function loadTemplate(original: Uint8Array | undefined, signal?: AbortSign
   // Workbooks without a template use the existing blank-workbook path.
   if (original === undefined) return workbook;
   const checked = await preflightXlsxArchive({
-    bytes: original, limits: resolveLimits({ maxInputBytes: original.byteLength }), xlsxByteBudget: true, signal,
+    bytes: original, limits: resolveLimits({ maxInputBytes: original.byteLength }), xlsxByteBudget: true, signal, includeColumns: true,
   });
   await workbook.xlsx.load(new Uint8Array(checked).buffer);
   return workbook;

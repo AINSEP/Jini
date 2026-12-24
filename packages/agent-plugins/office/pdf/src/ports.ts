@@ -59,6 +59,7 @@ export interface DocumentsUi {
   importMessage(result: LibraryImport, t: Translate, locale: string): string;
   formatSize(input: { size: number }, locale: string): string;
   libraryError(input: { error: unknown }): string;
+  maxPdfBytes?: number;
   dropLibraryFiles(library: LibraryBridge, files: File[]): Promise<LibraryImport>;
   signatureInitialsFont: string;
   signatureInk: string;

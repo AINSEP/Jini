@@ -14,6 +14,34 @@ export function wallClock({ timeZone }) {
   return (instant) => clock.format(new Date(instant)).replace(' ', 'T');
 }
 
+const dayMs = 86_400_000;
+
+// The instant a wall time names in the zone of `wall`, refusing one that a clock change skips or repeats.
+export function instantOf(local, wall) {
+  const naive = Date.parse(`${local}Z`);
+  const offset = (ms) => Date.parse(`${wall(ms)}Z`) - ms;
+  const offsets = new Set([-dayMs, 0, dayMs].map((delta) => offset(naive + delta)));
+  const matches = [...offsets].map((value) => naive - value).filter((ms) => ms + offset(ms) === naive);
+  if (matches.length === 1) return { instant: new Date(matches[0]).toISOString() };
+  return { error: matches.length ? 'TIME_AMBIGUOUS' : 'TIME_GAP' };
+}
+
+// An event with its own zone keeps it. Times typed or dropped here are wall times in the calendar's
+// zone, so they are sent as the instants they name, which need no zone. All-day dates stay as they are.
+export function keepZone({ patch, own, timeZone }) {
+  const times = ['start', 'end'].filter((key) => patch[key] !== undefined);
+  if (!own || own === timeZone || times.some((key) => patch[key].length === 10)) return patch;
+  const wall = wallClock({ timeZone });
+  const kept = { ...patch };
+  delete kept.timeZone;
+  for (const key of times) {
+    const { instant, error } = instantOf(patch[key], wall);
+    if (error) return { error };
+    kept[key] = instant;
+  }
+  return kept;
+}
+
 // Find the first instant of the requested day, including zones that skip midnight.
 function dayStart(date, wall) {
   let lower = Date.parse(date) - 86_400_000;
@@ -57,21 +85,33 @@ export function visibleRange({ date, view, timeZone, locale, weekStart = localeW
   return { days, range: { start, end, timeZone } };
 }
 
+// The exclusive dates that cover the typed times. The times are kept on the form for the way back.
+function wholeDays(form, { start, end }) {
+  const day = start.slice(0, 10);
+  const last = end.slice(0, 10);
+  form.dataset.startTime = start.slice(10);
+  form.dataset.endTime = end.slice(10);
+  if (last > day && end.slice(11) === '00:00') return [day, last];
+  return [day, shiftDate({ date: last > day ? last : day, days: 1 })];
+}
+
+function timedSpan(form, { start, end }) {
+  const day = start.slice(0, 10);
+  const past = end.slice(0, 10);
+  const startTime = form.dataset.startTime || 'T09:00';
+  const endTime = form.dataset.endTime || 'T10:00';
+  // An end at midnight is already the exclusive date.
+  const last = past > day && endTime !== 'T00:00' ? shiftDate({ date: past, days: -1 }) : past;
+  return [day + startTime, (last > day ? last : day) + endTime];
+}
+
 export function toggleAllDay({ form }) {
   const { allDay, start, end } = form.elements;
-  const day = start.value.slice(0, 10);
-  const last = end.value.slice(0, 10);
-  const midnight = end.value.slice(11) === '00:00';
+  // Changing an input's type clears it, so read both values first.
+  const typed = { start: start.value, end: end.value };
   start.type = end.type = allDay.checked ? 'date' : 'datetime-local';
-  if (!day) return;
-  const inclusive = last > day ? last : day;
-  if (allDay.checked) {
-    start.value = day;
-    end.value = last > day && midnight ? last : shiftDate({ date: inclusive, days: 1 });
-  } else {
-    start.value = day + 'T09:00';
-    end.value = (last > day ? shiftDate({ date: last, days: -1 }) : day) + 'T10:00';
-  }
+  if (!typed.start) return;
+  [start.value, end.value] = (allDay.checked ? wholeDays : timedSpan)(form, typed);
 }
 
 export function readDraft({ form, timeZone }) {

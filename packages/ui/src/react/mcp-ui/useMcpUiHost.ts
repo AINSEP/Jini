@@ -57,6 +57,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { AppRendererHandle, AppRendererProps } from '@mcp-ui/client';
 import type { McpUiToolCall, McpUiToolCallHandler } from '@jini-ai/protocol/mcp-ui';
+import { hasTimerLimit } from './timer-limit.js';
 
 /** How long {@link useMcpUiHost} waits for the View's first size report before giving up — see {@link McpUiHostState}. */
 export const DEFAULT_INITIALIZED_TIMEOUT_MS = 4_000;
@@ -105,7 +106,9 @@ export interface McpUiHostOptions {
   readonly hostInfo?: { readonly name: string; readonly version: string };
   readonly hostContext?: Readonly<Record<string, unknown>>;
   /** How long to wait for the View's first size report before {@link McpUiHostState} becomes `'timed-out'`.
-   *  A non-finite value, such as `Infinity`, sets no limit. */
+   *  A non-finite value, such as `Infinity`, or one past a timer's maximum (2147483647) sets no limit.
+   *  It cannot lift `@mcp-ui/client`'s own fixed 10 s wait for the sandbox proxy page to report ready:
+   *  a proxy that takes longer ends in `'errored'`. */
   readonly initializedTimeoutMs?: number;
   /** Pause the handshake timer until a host has loaded its renderer. */
   readonly rendererPending?: boolean;
@@ -221,8 +224,7 @@ function useMcpUiReadyWatchdog(
     settledRef.current = false;
     setStateBoth('awaiting-ready');
     setSize(null);
-    // A timer reads Infinity or NaN as no delay at all.
-    if (rendererPending || !Number.isFinite(initializedTimeoutMs)) return;
+    if (rendererPending || !hasTimerLimit(initializedTimeoutMs)) return;
     const timer = setTimeout(() => {
       if (settledRef.current) return;
       settledRef.current = true;

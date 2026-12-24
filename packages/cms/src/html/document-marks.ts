@@ -1,6 +1,6 @@
 import type { JsonObject, JsonValue } from "@jini-ai/core/primitives";
 import { safeCssColor, safeCssFontFamily, safeCssLength } from "./style-values.js";
-import { escapeHtml } from "@jini-ai/core/text";
+import { escapeHtml } from "@jini-ai/core/text/escape";
 import { isNonArrayRecord } from "@jini-ai/core/records";
 
 // ---------------------------------------------------------------------------
