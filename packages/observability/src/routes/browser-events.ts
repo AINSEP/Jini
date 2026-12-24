@@ -1,5 +1,6 @@
 /** @file What a page may send, and the check that accepts it. Text is redacted as it is accepted and
  * fields not named here are dropped, including any `origin`: the server says where a report is from. */
+import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { createHash, createHmac } from 'node:crypto';
 import {
   admitTelemetryAttributes, createTelemetryAttributeDiagnostic, isTelemetryAlias, telemetryAliasScope, browserObservabilityBatchSize, type AgentRunStatus, type OperationAttributes,
@@ -9,6 +10,8 @@ import { isIncidentId, UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporte
 import { redactSecrets } from '@jini-ai/core/redaction';
 import { ERROR_CODE, ERROR_NAME, MAX_CAUSE_DEPTH, MAX_LINKED_ERRORS, type BrowserError } from '../browser-error.js';
 import { fields, finite, flag, nullable, oneOf, optional, plainObject, refuse, textUpTo, type Check } from './check.js';
+
+const attributeLogger = createConsoleLogger({ prefix: '[observability]' });
 
 const MAX_DURATION_MS = 60 * 60 * 1000;
 const MAX_CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
@@ -51,7 +54,7 @@ function matching(pattern: RegExp, what: string): Check<string> {
 
 function checkedAttributes(app: string): Check<OperationAttributes> {
   let key: Buffer | undefined;
-  const onDrop = createTelemetryAttributeDiagnostic(globalThis, name => console.warn('Observability dropped an attribute:', name));
+  const onDrop = createTelemetryAttributeDiagnostic(globalThis, name => attributeLogger.warn({ message: 'Dropped an attribute.' }, { meta: { name } }));
   const alias = (raw: string): string => {
     if (isTelemetryAlias(raw)) return raw;
     key ??= createHash('sha256').update(telemetryAliasScope(app)).digest();

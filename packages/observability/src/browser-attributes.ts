@@ -1,7 +1,10 @@
+import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { admitTelemetryAttributes, createTelemetryAttributeDiagnostic, telemetryAliasScope, type OperationAttributes } from '@jini-ai/core/contracts/observability';
 import { redactSecrets } from '@jini-ai/core/redaction';
 import type { BrowserObservabilityEvent } from './browser.js';
 import { redactLabel } from './otel.js';
+
+const attributeLogger = createConsoleLogger({ prefix: '[observability]' });
 
 const MAX_PENDING = 256;
 const MAX_FIELDS = 64;
@@ -37,7 +40,7 @@ function aliasWith(app: string) {
 
 export function browserAttributes(app: string) {
   const alias = aliasWith(app);
-  const onDrop = createTelemetryAttributeDiagnostic(globalThis, name => console.warn('Observability dropped an attribute:', name));
+  const onDrop = createTelemetryAttributeDiagnostic(globalThis, name => attributeLogger.warn({ message: 'Dropped an attribute.' }, { meta: { name } }));
   const awaiting = new WeakMap<OperationAttributes, Promise<void>>();
   return {
     admit(attributes: OperationAttributes = {}, exactSecrets: readonly string[] = []): OperationAttributes {

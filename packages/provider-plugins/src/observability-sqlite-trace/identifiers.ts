@@ -1,9 +1,12 @@
+import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { createHash, createHmac } from 'node:crypto';
 import type { AiTraceEvent, AiTraceRunStarted } from '@jini-ai/core/contracts/ai-trace';
 import { admitTelemetryAttributes, createTelemetryAttributeDiagnostic, isTelemetryAlias, telemetryAliasScope, type OperationAttributes } from '@jini-ai/core/contracts/observability';
 import type { ObservabilitySignal } from '@jini-ai/core/contracts/observability-module';
 import type { ResourceSampleRecord, SqliteTraceTags, SpanEnd, SpanStart, TraceErrorRecord } from './contract.js';
 import { isIdentityAttribute, isTracePseudonym, mask } from './redaction.js';
+
+const attributeLogger = createConsoleLogger({ prefix: '[observability]' });
 
 const MAX_ID_LENGTH = 4096;
 const NON_OPAQUE = /[\s\p{Cc}\p{Cf}\p{Cs}]/u;
@@ -166,7 +169,7 @@ export function createTraceIdentifiers(settings: { tags: SqliteTraceTags; secret
   const conversation = conversationAlias(settings.tags.app);
   // Browser events may already carry a protected alias. Re-keying it would break their joins.
   const alias = (value: string) => isTelemetryAlias(value) ? value : conversation(value);
-  const onDrop = createTelemetryAttributeDiagnostic(globalThis, name => console.warn('Observability dropped an attribute:', name));
+  const onDrop = createTelemetryAttributeDiagnostic(globalThis, name => attributeLogger.warn({ message: 'Dropped an attribute.' }, { meta: { name } }));
   const policy = { alias, onDrop, maskName: (text: string) => mask({ text, secrets: settings.secrets }) };
   return {
     event: (event: AiTraceEvent) => aiEvent(event, protect),
