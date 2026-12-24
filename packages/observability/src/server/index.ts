@@ -83,7 +83,7 @@ export interface ObservabilityServer {
   /** How many records were lost before saving, since this server was made. */
   readLosses(): Promise<ObservabilityLosses>;
   /** Changes what is sent while running. Throws, and changes nothing, when the settings are refused.
-   * Absent without an exporter. */
+   * Ignored after closing starts. Absent without an exporter. */
   readonly applyExportSettings?: (settings: ObservabilityExportSettings) => void;
   /** Stops sampling, sends what is waiting and closes the store. */
   close(): Promise<void>;
@@ -202,10 +202,15 @@ function exportFor(options: ObservabilityServerOptions, saved: () => boolean): S
   }, { settings: exportSettings, onFailure: store?.onFailure });
 }
 
-function exportAccess(sending: ServerExport | undefined): Pick<ObservabilityServer, 'exportStatus' | 'applyExportSettings'> {
+function exportAccess(sending: ServerExport | undefined, isClosing: () => boolean): Pick<ObservabilityServer, 'exportStatus' | 'applyExportSettings'> {
   return {
     exportStatus: async () => sending?.pipeline.status() ?? [],
-    ...(sending === undefined ? {} : { applyExportSettings: (settings: ObservabilityExportSettings) => sending.pipeline.apply(settings) }),
+    ...(sending === undefined ? {} : {
+      applyExportSettings: (settings: ObservabilityExportSettings) => {
+        // The pipeline can still be flushing while the server is already closing.
+        if (!isClosing()) sending.pipeline.apply(settings);
+      },
+    }),
   };
 }
 
@@ -281,7 +286,7 @@ function liveServer({ store, watch, sending }: {
     recorder: recorderOver({ store, watch, sending }, losses, onFailure),
     readLosses: losses.readLosses,
     ...storeAccess(store),
-    ...exportAccess(sending),
+    ...exportAccess(sending, () => closing !== undefined),
     ...selfTestAccess(store),
     close: () => closing ??= Promise.resolve().then(close),
   };

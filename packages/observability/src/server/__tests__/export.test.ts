@@ -300,6 +300,23 @@ describe('export', () => {
     expect(pipeline.status()).toEqual([expect.objectContaining({ dropped: 100 })]);
   });
 
+  it('ignores settings changes from the moment the server starts closing', async () => {
+    const shutdown = vi.fn(async () => {});
+    const exporter = vi.fn(() => ({ providerId: 'test', export: async () => {}, shutdown }));
+    const server = createObservabilityServer(
+      { appName: 'app', dataDir: '/data', openStore: () => undefined },
+      { exporter, exportSettings: on(), sampling: false, freezes: false },
+    );
+    const closing = server.close();
+    server.applyExportSettings?.(on());
+    await closing;
+    server.applyExportSettings?.(on());
+    await server.close();
+    expect(exporter).toHaveBeenCalledOnce();
+    expect(shutdown).toHaveBeenCalledOnce();
+    await expect(server.exportStatus()).resolves.toEqual([expect.objectContaining({ enabled: false })]);
+  });
+
   it('keeps the secret off the wire and out of saved settings', async () => {
     const { server } = setup(async () => {});
     const apply = (target: object) => () => server.applyExportSettings?.(
