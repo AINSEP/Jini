@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-vi.mock('node:timers/promises', () => ({ setTimeout: vi.fn().mockResolvedValue(undefined) }));
+const clock = vi.hoisted(() => ({ sleep: vi.fn() }));
+vi.mock('node:timers/promises', () => ({ setTimeout: clock.sleep }));
 
 const release = vi.hoisted(() => ({ check: vi.fn(), registry: vi.fn(), registryView: vi.fn(), pack: vi.fn(), upload: vi.fn() }));
 vi.mock('node:child_process', async importOriginal => ({
@@ -35,8 +36,12 @@ beforeEach(() => {
   release.registryView.mockReset();
   release.pack.mockReset();
   release.upload.mockReset();
+  // A pause takes no real time but moves the clock that the registry deadline reads.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  clock.sleep.mockReset().mockImplementation(async (ms: number) => { vi.setSystemTime(Date.now() + ms); });
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   process.argv = argv;
   if (previousSummary === undefined) delete process.env.GITHUB_STEP_SUMMARY;
@@ -191,12 +196,16 @@ function registryVersion(value: unknown) {
   return value === undefined ? { status: 1, stderr: 'npm error code E404' } : { status: 0, stdout: JSON.stringify(value) };
 }
 
-function fixtureRelease({ packedDependencyOnly = false }: { packedDependencyOnly?: boolean } = {}) {
+function fixtureRelease(
+  { packedDependencyOnly = false, secondDependency = false }: { packedDependencyOnly?: boolean; secondDependency?: boolean } = {},
+) {
   const base = '@jini-ai/base';
+  const other = '@jini-ai/other';
   const consumer = '@jini-ai/consumer';
-  const manifests = new Map([
-    [base, { name: base, version: '1.0.1' }],
-    [consumer, { name: consumer, version: '1.0.1', dependencies: { [base]: '^1.0.0' } }],
+  const dependencies = secondDependency ? [base, other] : [base];
+  const manifests = new Map<string, { name: string; version: string; dependencies?: Record<string, string> }>([
+    ...dependencies.map(name => [name, { name, version: '1.0.1' }] as const),
+    [consumer, { name: consumer, version: '1.0.1', dependencies: Object.fromEntries(dependencies.map(name => [name, '^1.0.0'])) }],
   ]);
   vi.stubEnv('TMPDIR', scratch);
   release.registry.mockReturnValue(new Map([...manifests].map(([name, pkg]) => [
@@ -209,8 +218,10 @@ function fixtureRelease({ packedDependencyOnly = false }: { packedDependencyOnly
     throw new Error('Unexpected command');
   });
   release.upload.mockImplementation(() => fakeUpload());
-  return { base, consumer };
+  return { base, other, consumer };
 }
+
+const slept = () => clock.sleep.mock.calls.map(([ms]) => ms as number);
 
 function fakeUpload(error?: { code?: string; summary?: string }) {
   const child = Object.assign(new EventEmitter(), { stdout: Object.assign(new EventEmitter(), { setEncoding: () => child.stdout }) });
@@ -237,6 +248,52 @@ it('waits for the exact selected dependency version before issuing the dependent
   });
   await main();
   expect(events).toEqual([base, 'registry', 'registry', 'registry', consumer]);
+});
+
+it('waits several minutes, with capped pauses, for a version it has just published', async () => {
+  const { base, consumer } = fixtureRelease();
+  const start = Date.now();
+  const uploads: string[] = [];
+  release.registryView.mockImplementation((_cmd, [, spec]) => {
+    if (spec.endsWith('@latest')) return registryVersion({ versions: ['1.0.0'] });
+    return registryVersion(Date.now() - start >= 5 * 60_000 ? '1.0.1' : undefined);
+  });
+  release.upload.mockImplementation((_cmd, args) => {
+    uploads.push(readFileSync(args[1], 'utf8'));
+    return fakeUpload();
+  });
+  await main();
+  expect(uploads).toEqual([base, consumer]);
+  expect(slept().slice(0, 7)).toEqual([1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000]);
+  expect(Math.max(...slept())).toBe(30_000);
+});
+
+it('gives up after ten minutes and names every published version npm does not show', async () => {
+  const { base, other } = fixtureRelease({ secondDependency: true });
+  release.registryView.mockImplementation((_cmd, [, spec]) =>
+    registryVersion(spec.endsWith('@latest') ? { versions: ['1.0.0'] } : undefined));
+  const message = await main().then(() => '', (error: Error) => error.message);
+  expect(message).toContain(`${base}@1.0.1`);
+  expect(message).toContain(`${other}@1.0.1`);
+  expect(message).toContain('after 10 minutes. The publish itself went through, so a rerun is safe');
+  expect(release.upload).toHaveBeenCalledTimes(2);
+  expect(slept().reduce((total, ms) => total + ms, 0)).toBe(10 * 60_000);
+  // Both are read in every round, on one shared deadline.
+  const reads = (name: string) => release.registryView.mock.calls.filter(([, args]) => args[1] === `${name}@1.0.1`).length;
+  expect(reads(base)).toBe(slept().length + 1);
+  expect(reads(other)).toBe(slept().length + 1);
+});
+
+it('confirms duplicate publications together and names all that stay hidden', async () => {
+  const { base, other } = fixtureRelease({ secondDependency: true });
+  process.argv.push('--only', `${base},${other}`);
+  release.registryView.mockImplementation((_cmd, [, spec]) =>
+    registryVersion(spec.endsWith('@latest') ? { versions: ['1.0.0'] } : undefined));
+  release.upload.mockImplementation(() => fakeUpload({ code: 'EPUBLISHCONFLICT' }));
+  const message = await main().then(() => '', (error: Error) => error.message);
+  expect(message).toContain(`${base}@1.0.1`);
+  expect(message).toContain(`${other}@1.0.1`);
+  expect(slept().reduce((total, ms) => total + ms, 0)).toBe(10 * 60_000);
 });
 
 it.each([undefined, '1.0.0'])('preflights a required dependency excluded by the filter (%s)', async version => {

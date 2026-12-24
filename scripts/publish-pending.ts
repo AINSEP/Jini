@@ -254,26 +254,48 @@ function packageRequirements(registry: Registry, tarballs: ReadonlyMap<string, s
   });
 }
 
-async function waitForRegistry<T>(specifier: string, lookup: () => T | undefined): Promise<T> {
-  for (let attempt = 0; attempt < 6; attempt++) {
-    if (attempt > 0) await delay(1_000 * 2 ** (attempt - 1));
-    const result = lookup();
-    if (result !== undefined) return result;
+// npm can take several minutes to show a version it has just accepted.
+const publishedWaitMs = 10 * 60_000;
+// Before any upload there is nothing of ours to wait for; this only rides out a brief registry lag.
+const excludedWaitMs = 31_000;
+const longestPauseMs = 30_000;
+
+/** Checks every missing item in each round under one deadline, so no package waits for another's turn.
+ * @returns The items still missing when time runs out. */
+async function waitForRegistry<T>(items: readonly T[], isVisible: (item: T) => boolean, timeoutMs: number): Promise<T[]> {
+  const deadline = Date.now() + timeoutMs;
+  let missing = [...items];
+  for (let pause = 1_000; ; pause = Math.min(pause * 2, longestPauseMs)) {
+    missing = missing.filter(item => !isVisible(item));
+    const remaining = deadline - Date.now();
+    if (missing.length === 0 || remaining <= 0) return missing;
+    await delay(Math.min(pause, remaining));
   }
-  throw new Error(`${specifier}: required publication is not visible in the registry`);
 }
 
-async function requireRegistryVersions(requirements: readonly Requirement[], visible: Set<string>): Promise<void> {
-  const unique = new Map(requirements.map(requirement => [`${requirement.name}@${requirement.range}`, requirement]));
-  await forEachLimited([...unique], 4, async ([specifier, { range }]) => {
-    if (visible.has(specifier)) return;
+function notShownAfterPublish(specifiers: readonly string[]): Error {
+  return new Error(`npm still does not show ${specifiers.join(', ')} after ${publishedWaitMs / 60_000} minutes. `
+    + 'The publish itself went through, so a rerun is safe: versions already on npm are skipped.');
+}
+
+async function requireRegistryVersions(
+  requirements: readonly Requirement[], visible: Set<string>, { uploaded }: { uploaded: boolean },
+): Promise<void> {
+  const unique = new Map(requirements.map(requirement => [`${requirement.name}@${requirement.range}`, requirement.range]));
+  const unseen = [...unique].filter(([specifier]) => !visible.has(specifier));
+  for (const [specifier, range] of unseen) {
     if (!semver.validRange(range)) throw new Error(`${specifier}: invalid packed dependency range`);
-    await waitForRegistry(specifier, () => {
-      const versions = npmView<string | string[]>({ specifier, fields: ['version'] }, { fresh: true });
-      return [versions].flat().find(version => typeof version === 'string' && semver.satisfies(version, range));
-    });
-    visible.add(specifier);
-  });
+  }
+  const missing = await waitForRegistry(unseen, ([specifier, range]) => {
+    const versions = npmView<string | string[]>({ specifier, fields: ['version'] }, { fresh: true });
+    const found = [versions].flat().some(version => typeof version === 'string' && semver.satisfies(version, range));
+    if (found) visible.add(specifier);
+    return found;
+  }, uploaded ? publishedWaitMs : excludedWaitMs);
+  if (missing.length === 0) return;
+  const specifiers = missing.map(([specifier]) => specifier);
+  if (uploaded) throw notShownAfterPublish(specifiers);
+  throw new Error(`${specifiers.join(', ')}: required publication is not visible in the registry; nothing was uploaded`);
 }
 
 function isDuplicatePublish(output: string): boolean {
@@ -285,7 +307,7 @@ function isDuplicatePublish(output: string): boolean {
   } catch { return false; }
 }
 
-type UploadResult = 'published' | 'skipped: matching version already on npm';
+type Upload = { name: string; version: string; tarball: string };
 
 function upload(name: string, version: string, tarball: string): Promise<'published' | 'duplicate'> {
   return new Promise((resolve, reject) => {
@@ -301,17 +323,21 @@ function upload(name: string, version: string, tarball: string): Promise<'publis
   });
 }
 
-async function uploadAndConfirm(name: string, version: string, tarball: string): Promise<UploadResult> {
-  if (await upload(name, version, tarball) === 'published') return 'published';
-  const specifier = `${name}@${version}`;
-  const integrity = `sha512-${createHash('sha512').update(readFileSync(tarball)).digest('base64')}`;
-  const published = await waitForRegistry(specifier, () => npmView<{ version?: string; 'dist.integrity'?: string }>(
-    { specifier, fields: ['version', 'dist.integrity'] }, { fresh: true },
-  ));
-  if (published.version !== version || published['dist.integrity'] !== integrity) {
-    throw new Error(`${specifier}: duplicate publication does not match the release archive`);
-  }
-  return 'skipped: matching version already on npm';
+/** npm refused these as already published; accept each only if npm holds this exact archive. */
+async function confirmDuplicates(duplicates: readonly Upload[]): Promise<void> {
+  const missing = await waitForRegistry(duplicates, ({ name, version, tarball }) => {
+    const specifier = `${name}@${version}`;
+    const published = npmView<{ version?: string; 'dist.integrity'?: string }>(
+      { specifier, fields: ['version', 'dist.integrity'] }, { fresh: true },
+    );
+    if (published === undefined) return false;
+    const integrity = `sha512-${createHash('sha512').update(readFileSync(tarball)).digest('base64')}`;
+    if (published.version !== version || published['dist.integrity'] !== integrity) {
+      throw new Error(`${specifier}: duplicate publication does not match the release archive`);
+    }
+    return true;
+  }, publishedWaitMs);
+  if (missing.length > 0) throw notShownAfterPublish(missing.map(({ name, version }) => `${name}@${version}`));
 }
 
 async function uploadLevels(workspace: Registry, tarballs: ReadonlyMap<string, string>, rows: Array<[string, string]>) {
@@ -319,14 +345,18 @@ async function uploadLevels(workspace: Registry, tarballs: ReadonlyMap<string, s
   const requirements = new Map([...tarballs.keys()].map(name => [name, packageRequirements(registry, tarballs, name)]));
   const visible = new Set<string>();
   // Resolve excluded dependencies before any upload can leave a partial release.
-  await requireRegistryVersions([...requirements.values()].flat().filter(requirement => !requirement.pending), visible);
+  await requireRegistryVersions([...requirements.values()].flat().filter(requirement => !requirement.pending), visible, { uploaded: false });
   for (const level of publicationLevels(registry, [...tarballs.keys()])) {
-    await requireRegistryVersions(level.flatMap(name => requirements.get(name)!).filter(requirement => requirement.pending), visible);
+    await requireRegistryVersions(level.flatMap(name => requirements.get(name)!).filter(requirement => requirement.pending), visible, { uploaded: true });
+    const duplicates: Upload[] = [];
     await forEachLimited(level, 4, async name => {
       const version = registry.get(name)!.pkg.version!;
-      const result = await uploadAndConfirm(name, version, tarballs.get(name)!);
-      rows.push([`${name}@${version}`, result]);
+      const tarball = tarballs.get(name)!;
+      if (await upload(name, version, tarball) === 'published') rows.push([`${name}@${version}`, 'published']);
+      else duplicates.push({ name, version, tarball });
     });
+    await confirmDuplicates(duplicates);
+    for (const { name, version } of duplicates) rows.push([`${name}@${version}`, 'skipped: matching version already on npm']);
   }
 }
 
