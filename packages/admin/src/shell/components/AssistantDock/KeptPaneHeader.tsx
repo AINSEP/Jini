@@ -22,7 +22,9 @@ export function useKeptHeaderElement(_required = {}, _optional = {}) {
         focused = active instanceof HTMLElement && host.contains(active) ? active : null;
         return;
       }
-      slot.appendChild(host);
+      // StrictMode runs this ref twice. Appending again moves a focused field, which blurs it, and the
+      // title editor saves on blur.
+      if (host.parentNode !== slot) slot.appendChild(host);
       if (document.activeElement === document.body) focused?.focus();
       focused = null;
     };

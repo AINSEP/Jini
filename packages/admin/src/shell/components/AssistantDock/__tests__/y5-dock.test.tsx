@@ -3,7 +3,7 @@ import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { AdminRecoveryProvider } from '../../../../core/react/bind-react.js';
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { useChatPaneNewTabLinks } from "@jini-ai/chat/react";
-import { useContext, useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import { StrictMode, useContext, useEffect, useState, type ComponentProps, type ReactNode } from "react";
 
 import { bindAssistantDock } from "../AssistantDock.js";
 import type { KitChatPaneProps } from "../../../../react/kit.js";
@@ -299,6 +299,28 @@ test("a link to another website in the kept header opens in a new tab", () => {
   // `false` means the click's default (leaving this tab) was cancelled.
   expect(fireEvent.click(screen.getByRole("link", { name: "Docs" }))).toBe(false);
   expect(openInNewTab).toHaveBeenCalledExactlyOnceWith("https://elsewhere.example/docs");
+});
+
+test("StrictMode moves the kept header once per rebuild, so a half-typed rename is not saved", () => {
+  const { result } = renderHook(() => useAssistantDockState(input));
+  const saved = vi.fn();
+  const dock = { ...result.current, ChatPaneView: ({ header }: ComponentProps<typeof result.current.ChatPaneView>) => <section>{header}</section> };
+  const PaneView = bindDockChatPane({ ...paneInput,
+    kit: { ...paneInput.kit, DockCleanupHeader: () => <input aria-label="Chat title" onBlur={event => saved(event.target.value)} /> },
+  });
+  const view = render(<StrictMode><PaneView dock={dock} /></StrictMode>);
+  const title = screen.getByRole<HTMLInputElement>("textbox", { name: "Chat title" });
+  act(() => title.focus());
+  fireEvent.change(title, { target: { value: "half typed" } });
+  // jsdom fires no blur when a focused field moves, so count the moves themselves.
+  const host = title.closest("section")!.firstElementChild!.firstElementChild!;
+  const appendChild = vi.spyOn(Node.prototype, "appendChild");
+  view.rerender(<StrictMode><PaneView dock={{ ...dock, chats: { ...dock.chats, activeId: "saved", paneKey: "saved" } }} /></StrictMode>);
+  expect(appendChild.mock.calls.filter(([node]) => node === host)).toHaveLength(1);
+  appendChild.mockRestore();
+  expect(document.activeElement).toBe(title);
+  expect(title.value).toBe("half typed");
+  expect(saved).not.toHaveBeenCalled();
 });
 
 test("execution binding forwards persisted mode changes with host failure copy and override ports and hooks", () => {
