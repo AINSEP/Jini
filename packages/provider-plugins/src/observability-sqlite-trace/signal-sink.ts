@@ -3,6 +3,7 @@
  * waits: a signal it cannot keep is reported, and the work that sent it carries on.
  */
 import type { ObservabilitySignal, ObservabilitySignalSink } from '@jini-ai/core/contracts/observability-module';
+import type { createEvidenceMasking } from './evidence-masking.js';
 import { announce, writeCrashes, type CrashImported } from './crash-import.js';
 import { buildCrashRecord, type CrashSettings } from './crash-record.js';
 import { signalStatements, type SignalSettings } from './signal-rows.js';
@@ -15,10 +16,11 @@ export interface SignalQueue {
   countLost(count?: number): void;
 }
 
-export function createSignalSink({ queue, settings, crash, normalize, report, imported }: {
+export function createSignalSink({ queue, settings, crash, normalize, report, imported, evidence }: {
   queue: SignalQueue; settings: SignalSettings; crash: CrashSettings;
   /** Protects the ids a signal is joined by, as the rows it joins had theirs protected. */
   normalize: (signal: ObservabilitySignal) => ObservabilitySignal;
+  evidence?: ReturnType<typeof createEvidenceMasking>;
   report: (input: { error: unknown }) => void;
   imported?: CrashImported | undefined;
 }): ObservabilitySignalSink {
@@ -38,7 +40,9 @@ export function createSignalSink({ queue, settings, crash, normalize, report, im
     record(signal) {
       try {
         if (signal.kind === 'process_crash') return saveCrash(signal);
-        const statements = signalStatements(normalize(signal), settings);
+        const normalized = normalize(signal);
+        const scoped = 'traceId' in normalized ? evidence?.settings(normalized.traceId, settings) ?? settings : settings;
+        const statements = signalStatements(normalized, scoped);
         if (statements.length > 0) queue.writeGroup(() => statements);
       } catch (error) {
         queue.countLost();

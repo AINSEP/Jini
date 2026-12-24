@@ -76,7 +76,7 @@ function runStart({ event, settings }: { event: AiTraceRunStarted; settings: AiT
   const input = captured({ value: event.input, settings });
   return upsert({ table: 'runs', conflictOn: RUN_KEY, row: {
     ...settings.tags, trace_id: event.traceId, run_id: event.runId, agent_id: event.agentId,
-    provider: event.provider, model: reportedModel({ event, settings }), session_id: event.sessionId,
+    provider: event.provider === null ? null : mask({ text: event.provider, secrets: settings.secrets }), model: reportedModel({ event, settings }), session_id: event.sessionId,
     started_at: whole(event.at), input_chars: input.chars, input_text: input.text,
     tags: JSON.stringify((event.tags ?? []).map(text => mask({ text, secrets: settings.secrets }))),
     parent_trace_id: event.parentTrace?.traceId ?? null, parent_span_id: event.parentTrace?.spanId ?? null,
@@ -126,7 +126,8 @@ function toolCall({ event, settings }: { event: AiTraceToolCall; settings: AiTra
     output_text: output.text ?? diagnostic, diagnostic_message: diagnostic,
     image_count: event.imageCount ?? null, image_bytes: event.imageBytes ?? null,
     is_error: event.isError ? 1 : 0, abandoned: Number(event.abandoned === true),
-    error_class: event.errorClass, failure_stage: event.failureStage ?? null,
+    error_class: errorCode({ code: event.errorClass, settings }),
+    failure_stage: errorCode({ code: event.failureStage, settings }),
     bridge_tool_use_id: event.bridgeToolUseId === undefined ? null : safeToolLink(event.bridgeToolUseId, settings),
     delegated_tool_use_id: event.delegatedToolUseId === undefined ? null : safeToolLink(event.delegatedToolUseId, settings),
     started_at: whole(event.startedAt), ended_at: whole(event.endedAt),

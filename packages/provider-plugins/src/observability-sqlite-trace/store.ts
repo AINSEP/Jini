@@ -20,6 +20,8 @@ import { clearTrace } from './clear.js';
 import { crashDirectory, removeCrashFiles } from './crash-files.js';
 import { importCrashes, removeCrashRows, type CrashImported } from './crash-import.js';
 import { createFatalCrashReporter } from './fatal.js';
+import { createEvidenceMasking, maskLinkedEvidence } from './evidence-masking.js';
+import { SAME_TAGS, scopeValues } from './scope.js';
 import { reportedErrorFacts, supersededFactStatements } from './error-facts.js';
 import { createSignalSink } from './signal-sink.js';
 import { noticeUnexpectedEnds } from './unexpected-end.js';
@@ -231,12 +233,14 @@ function openSampler(sampling: ResourceSamplerOptions | undefined, { record, onF
 
 interface AiRecording {
   queue: ReturnType<typeof createWriteQueue>; settings: AiTraceRowSettings & { launchId: string | null }; sampler: ResourceSampler | undefined;
+  evidence: ReturnType<typeof createEvidenceMasking>;
 }
 
 /** Writes one AI event's rows, then tells the sampler about the run boundary it marks. */
-function aiEventRecorder({ queue, settings, sampler }: AiRecording) {
+function aiEventRecorder({ queue, settings: defaults, sampler, evidence }: AiRecording) {
   return (event: AiTraceEvent): void => {
     queue.writeGroup(() => {
+      const settings = evidence.settings(event.traceId, defaults);
       const row = aiTraceStatement({ event, settings });
       // A failed run is also an error, listed beside the ones hosts report.
       if (event.kind === 'run_finished' && event.outcome === 'failed') return [row, ...runFailureStatements({ event, settings })];
@@ -252,22 +256,32 @@ function aiEventRecorder({ queue, settings, sampler }: AiRecording) {
 }
 
 /** The store's span half: the start of a span, its end, and taking back one not worth keeping. */
-function spanPorts({ queue, settings, ids, admit }: {
+function spanPorts({ queue, settings, ids, admit, evidence }: {
   queue: ReturnType<typeof createWriteQueue>; settings: Parameters<typeof spanStartStatement>[0]['settings'];
   ids: ReturnType<typeof createTraceIdentifiers>; admit: ReturnType<typeof admitIdentifiers>;
+  evidence: ReturnType<typeof createEvidenceMasking>;
 }): Pick<SqliteTraceStore, 'recordSpan' | 'finishSpan' | 'discardSpan'> {
   return {
-    recordSpan: admit(ids.span, input => queue.write(() => spanStartStatement({ input, settings }))),
-    finishSpan: admit(ids.spanEnd, input => queue.write(() => spanEndStatement({ input, settings }))),
+    recordSpan: admit(ids.span, input => queue.write(() =>
+      spanStartStatement({ input, settings: evidence.settings(input.traceId, settings) }))),
+    finishSpan: admit(ids.spanEnd, input => queue.writeRecord(async db => {
+      // Span ends name only the span. Read its trace after earlier writes in this batch have landed.
+      const trace = evidence.any() ? await db.query({
+        sql: `SELECT trace_id FROM spans WHERE ${SAME_TAGS} AND span_id = ?`,
+        params: [...scopeValues(settings.tags), input.spanId],
+      }) : [];
+      const traceId = trace[0]?.trace_id;
+      await db.run(spanEndStatement({ input, settings: evidence.settings(typeof traceId === 'string' ? traceId : null, settings) }));
+    }, false)),
     discardSpan: admit(ids.spanRef, input => queue.write(() => spanDiscardStatement({ input, settings }))),
   };
 }
 
 /** The store's AI-run half: events, turn starts and the payload sizes reported for a turn. */
-function aiRecordingPorts({ queue, settings, sampler, ids, admit, report }: AiRecording & {
+function aiRecordingPorts({ queue, settings, sampler, ids, admit, report, evidence }: AiRecording & {
   ids: ReturnType<typeof createTraceIdentifiers>; admit: ReturnType<typeof admitIdentifiers>; report: FailureReporter;
 }): Pick<SqliteTraceStore, 'recordAiTrace' | 'turnStarted' | 'recordTurnPayload'> {
-  const recordEvent = admit(ids.event, aiEventRecorder({ queue, settings, sampler }));
+  const recordEvent = admit(ids.event, aiEventRecorder({ queue, settings, sampler, evidence }));
   return {
     recordAiTrace: ({ event }) => recordEvent(event),
     turnStarted: admit(ids.turn<{ traceId: string; turnId: string }>, input => sampler?.turnStarted(input)),
@@ -336,6 +350,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
   const settings = { tags: { ...required.tags }, capture, errorText, secrets, homeDir: required.homeDir };
   const { report, shutdown } = createFailureDiagnostics(optional.onFailure, optional.failureObservability);
   const ids = createTraceIdentifiers(settings);
+  const evidence = createEvidenceMasking();
   const launch = optional.launch === undefined ? undefined : createLaunchRecorder({ tags: settings.tags }, optional.launch);
   const maintenance = required.retention === undefined ? undefined : createRetentionMaintenance({
     tags: settings.tags, retention: required.retention,
@@ -363,13 +378,18 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
   const signalSettings = { ...settings, launchId };
   const factSettings = { ...signalSettings, appRoot: required.appRoot, minifiedOrigins: required.minifiedOrigins };
   const writeError = admit((input: TraceErrorRecord) => ids.error(ownErrorId(input)), input => {
+    evidence.remember(input.traceId, input.exactSecrets);
     // Read before queueing: the thrown value may change by the time the batch is written.
     // A self-test's row is never grouped, so it stores no facts.
-    const facts = input.selfTest ? [] : reportedErrorFacts(input, factSettings);
-    return queue.writeGroup(() => {
-      const row = errorStatement({ input, settings });
+    const facts = input.selfTest ? [] : reportedErrorFacts(input, evidence.settings(input.traceId, factSettings));
+    return queue.writeRecord(async db => {
+      const scoped = evidence.settings(input.traceId, settings);
+      if (input.traceId != null && input.exactSecrets?.length) await maskLinkedEvidence(db, input.traceId, scoped);
+      const row = errorStatement({ input, settings: scoped });
       // The facts of a report that must not replace a row look for that row, so they run first.
-      return input.keepExisting ? [...facts, row] : [...supersededFactStatements({ errorId: input.errorId, tags: settings.tags }), row, ...facts];
+      const statements = input.keepExisting ? [...facts, row]
+        : [...supersededFactStatements({ errorId: input.errorId, tags: settings.tags }), row, ...facts];
+      for (const statement of statements) await db.run(statement);
     }, true);
   });
   launch?.start(queue.write);
@@ -377,7 +397,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     ...settings, path: required.path, appRoot: required.appRoot, launch: crashLaunch(optional.launch),
   });
   const signals = createSignalSink({
-    queue, settings: signalSettings, normalize: ids.signal, report, imported: optional.onCrashImported,
+    queue, settings: signalSettings, normalize: ids.signal, evidence, report, imported: optional.onCrashImported,
     crash: { ...settings, appRoot: required.appRoot, launch: crashLaunch(optional.launch) },
   });
   return {
@@ -387,8 +407,8 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     capture,
     errorText,
     tags: settings.tags,
-    ...aiRecordingPorts({ queue, settings: signalSettings, sampler, ids, admit, report }),
-    ...spanPorts({ queue, settings, ids, admit }),
+    ...aiRecordingPorts({ queue, settings: signalSettings, sampler, ids, admit, report, evidence }),
+    ...spanPorts({ queue, settings, ids, admit, evidence }),
     recordError: input => writeError(input) ?? false,
     recordResourceSample: admit(ids.sample, input => queue.write(() => resourceSampleStatement({ input, settings }))),
     flush: queue.flush,
