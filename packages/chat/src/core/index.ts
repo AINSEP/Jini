@@ -64,4 +64,6 @@ export { checkpointIntervalMs, checkpointProgress } from './checkpoint-interval.
 
 export { persistableMessages } from "./assistant-client/messages.js";
 
+export { historyForTranscript } from "./assistant-client/transport-prompt.js";
+
 export { buildForkSeed, ForkMessageError, isForkSeed, planMessageFork, type ForkSummaryPort } from './fork-from-message.js';

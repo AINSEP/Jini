@@ -23,6 +23,23 @@ test('create stamps a master, and missing or stale writes cannot replace or remo
   assert.deepEqual(await store.listByRange({ ...range, timeZone: 'America/Los_Angeles' }), []);
 });
 
+test('null in an update removes the zone, place or notes without moving the event', async () => {
+  const store = createCalendarStore();
+  const start = '2026-03-10T09:00:00.000Z';
+  const end = '2026-03-10T10:00:00.000Z';
+  const saved = { title: 'Talk', start, end, allDay: false, timeZone: 'America/Chicago', location: 'Hall', notes: 'Bring slides' };
+  let event = await store.create({ event: saved });
+  for (const key of ['timeZone', 'location', 'notes']) {
+    const { id, etag } = event;
+    await assert.rejects(store.update({ id, etag, event: { [key]: undefined } }), { code: 'INVALID_INPUT' });
+    event = await store.update({ id, etag, event: { [key]: null } });
+    assert.equal(Object.hasOwn(event, key), false, key);
+    assert.deepEqual([event.start, event.end], [start, end]);
+    await assert.rejects(store.create({ event: { ...saved, [key]: null } }));
+  }
+  assert.deepEqual(await store.get({ id: event.id }), event);
+});
+
 test('only one concurrent edit wins with a given revision', async () => {
   const store = createCalendarStore();
   const { id, etag } = await store.create({ event: day });

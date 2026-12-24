@@ -8,7 +8,8 @@ function isAllDayUpdate(event) {
 }
 
 function needsTimeZone(event) {
-  return !event.timeZone && [event.start, event.end].some((v) => v && timeKind(v) === 'wall');
+  // A null zone asks to remove it, so none is filled in: a wall time sent with it is refused.
+  return event.timeZone !== null && !event.timeZone && [event.start, event.end].some((v) => v && timeKind(v) === 'wall');
 }
 
 function movedException(master, current, event, occurrenceStart) {
@@ -30,7 +31,8 @@ export default calendarTool(
     if (isAllDayUpdate(event)) delete event.timeZone;
     if (needsTimeZone(event)) event.timeZone = master.timeZone ?? zone;
     if (scope === 'occurrence') {
-      check(event.recurrence === undefined);
+      // One moved date only overrides the series. It cannot remove a field.
+      check(event.recurrence === undefined && !Object.values(event).includes(null));
       const exception = movedException(master, current, event, occurrenceStart);
       const saved = await store.addException({ id, etag, exception, signal });
       return { event: getOccurrence({ event: saved, originalStart: occurrenceStart }) };
