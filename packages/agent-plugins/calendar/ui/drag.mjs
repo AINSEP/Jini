@@ -165,13 +165,17 @@ function bindPointerDrag({ root, listen, state, text }, { cardItem, local, apply
     event.dataTransfer?.setData('text/plain', text.dragged);
   });
   listen('dragend', finish);
-  listen('dragover', (event) => {
+  function accept(event) {
     if (!source) return;
     const cell = dropCell(event);
     if (!cell.day || (source.resizing && !takesEnd(source.grab, cell))) return preview.clear();
     event.preventDefault();
     if (source.resizing) preview.over(source, cell);
-  });
+  }
+  // Both must accept: until the next dragover, a browser holds a drop refused on an element whose
+  // dragenter was not, and loses a drag let go just after crossing into it.
+  listen('dragenter', accept);
+  listen('dragover', accept);
   // No dragover arrives from outside the calendar, so leaving it is what clears the preview.
   listen('dragleave', (event) => {
     if (!root.contains(event.relatedTarget)) preview.clear();

@@ -277,6 +277,27 @@ test('the date row is no drop target for a timed end, and a drop there saves not
   assert.notEqual(find('[role="status"]').textContent, 'Event saved.');
 });
 
+// A drop let go before the next dragover is lost where dragenter was not accepted.
+test('dragenter takes the same places as dragover, for moving and resizing', async (t) => {
+  const offsite = { id: 'offsite', title: 'offsite', start: '2026-03-03', end: '2026-03-04', allDay: true, etag: '1' };
+  const { find, fire } = await mount(t, { events: [offsite, meeting] });
+  // False: the event was taken, so the browser offers a drop.
+  const taken = (selector) => ['dragenter', 'dragover'].map((type) => !fire(find(selector), type, 480));
+  const hour = '[data-day="2026-03-04"] [data-hour="0"]';
+  const allDay = '[data-day="2026-03-04"] .jini-calendar__allday';
+  const date = '[data-day="2026-03-04"] > button[data-action="new"]';
+  const off = '.jini-calendar__weekdays';
+  assert.deepEqual(taken(hour), [false, false]);
+  fire(find('[data-action="select"][data-index="1"]'), 'dragstart', 400);
+  for (const place of [hour, allDay, date]) assert.deepEqual(taken(place), [true, true], place);
+  assert.deepEqual(taken(off), [false, false]);
+  fire(find('[data-action="select"][data-index="1"]'), 'dragend', 0);
+  // A timed end has no place on the date or all-day rows.
+  fire(find('[data-resize="1"]'), 'dragstart', 480);
+  assert.deepEqual(taken(hour), [true, true]);
+  for (const place of [allDay, date, off]) assert.deepEqual(taken(place), [false, false], place);
+});
+
 test('the new end is not drawn while the pointer is outside every day, and is again on return', async (t) => {
   const { find, root, fire } = await mount(t, { events: [meeting] });
   const boxes = () => root.querySelectorAll('.jini-calendar__draft').length;
@@ -366,6 +387,12 @@ test('dragging the second day of an overnight event moves the whole event by the
   fire(find('[data-day="2026-03-04"] [data-action="select"]'), 'dragstart', 1.5 * 40);
   fire(find('[data-day="2026-03-05"] [data-hour="1"]'), 'drop', 1.5 * 40);
   assert.equal(calls[1].input.start, '2026-03-04T22:00:00');
+});
+
+test('dragenter is taken on a month cell', async (t) => {
+  const { find, fire } = await mount(t, { view: 'month', events: [meeting] });
+  fire(find('[data-resize]'), 'dragstart', 0);
+  assert.equal(fire(find('[data-day="2026-03-05"]'), 'dragenter', 0), false);
 });
 
 test('dragging a later day of an all-day event moves it by the days dragged', async (t) => {
