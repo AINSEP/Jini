@@ -396,3 +396,21 @@ it('exports finished work with its trace correlation and safe route names', asyn
     expect.objectContaining({ traceId, parentSpanId: null, name: '/records/:id' }),
   ]);
 });
+
+it('advertises AI error text only while the store keeps it', async () => {
+  let errorText: 'type' | 'redacted' = 'type';
+  const server = createObservabilityServer({
+    appName: 'app', dataDir: '', openStore: () => ({
+      observability: createNoopObservabilityPort({}), aiTraceSink: { record() {} },
+      close: async () => {}, get errorText() { return errorText; },
+    }),
+  }, { sampling: false, freezes: false, exportSettings: on(),
+    exporter: () => ({ providerId: 'test', export: async () => {}, shutdown: async () => {} }) });
+  const { aiTraceSink } = server.recorder;
+  expect(aiTraceSink.keepsErrorText).toBe(false);
+  errorText = 'redacted';
+  expect(aiTraceSink.keepsErrorText).toBe(true);
+  errorText = 'type';
+  expect(aiTraceSink.keepsErrorText).toBe(false);
+  await server.close();
+});

@@ -99,7 +99,7 @@ export function createExportingAiTraceSink(required: AiSinkDependencies): AiTrac
   const runs: Runs = new Map();
   return {
     capture: 'off',
-    keepsErrorText: true,
+    get keepsErrorText() { return required.text.saved(); },
     record: (event) => handle(runs, required, event),
   };
 }
