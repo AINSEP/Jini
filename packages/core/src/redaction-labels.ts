@@ -1,12 +1,28 @@
-import { CATEGORY, EMPTY_QUOTED_ASSIGNMENT_RE, MASK_AWARE_LABELED_SECRET_RE, CHAINED_LABEL_RE, CHAINED_ENDING_RE, URL_SECRET_PARAM_RE, isMaskedValue, looksLikeKeySecret } from './redaction-patterns.js';
+import { CATEGORY, EMPTY_QUOTED_ASSIGNMENT_RE, MASK_AWARE_LABELED_SECRET_RE, CHAINED_LABEL_RE, CHAINED_ENDING_RE, URL_SECRET_PARAM_RE, VALUE_OPENERS, isMaskedValue, looksLikeKeySecret } from './redaction-patterns.js';
 import { isCodeValue, isLiteralOrDeclaredCall, isOrdinaryValue, isPlainTokenName, secretNamePosition, startsSentence, type SecretNamePosition } from './redaction-label-names.js';
 import type { Span, SpanPass } from './redaction-spans.js';
+
+// After a separator: the brackets of a wrapped value, up to its quote.
+const OPENERS_RE = new RegExp(`${VALUE_OPENERS}(?=\\\\?["'])`, 'y');
+// A quoted string that a colon follows is an object's key (`{"type": ...}`), not a wrapped value.
+const KEY_COLON_RE = /\s{0,8}:/y;
+// The comma between two strings of a wrapped list.
+const NEXT_STRING_RE = /\s{0,8},\s{0,8}(?=\\?["'])/y;
+const LINE_BREAK_RE = /[\r\n]/g;
+// A quoted string from its opening quote to before the closing one. None can fail after the quote.
+const STRING_BODIES: ReadonlyMap<string, RegExp> = new Map([
+  ['"', /"(?:\\[^\r\n]|[^"\\\r\n])*/y], ["'", /'(?:\\[^\r\n]|[^'\\\r\n])*/y],
+  ['\\"', /\\"(?:\\\\(?:\\["'])?|\\(?![\\"])[^\r\n]|[^\\\r\n])*/y],
+  ["\\'", /\\'(?:\\\\(?:\\["'])?|\\(?![\\'])[^\r\n]|[^\\\r\n])*/y],
+]);
 
 /** Label values (`password=...`): only the value is masked, so the label stays readable
  * even when no whitespace separates it; a glued credential suffix fails the complete-marker check.
  * A label whose value an earlier rule already masks (see {@link isCoveredField}) is skipped and the
  * scan resumes at the value, so `api-key=x;password=y` and `?password=x&page=2` keep the following
  * field instead of masking it beside the first value. A masked value resumes the scan past its end.
+ * A quoted value inside brackets (`={"a b"}`, `=["a", "b"]`) is read as if the quote followed the
+ * separator, and so is every further string of its list.
  * @complexity O(n + k) for n chars and k earlier spans; each skip resumes past the label and value
  * ends come from forward-only finders, so no run is rescanned. */
 export function collectLabeledSecrets({ text, add, hints, earlier }: SpanPass & { hints: ReadonlySet<number>; earlier: readonly Span[] }, _options = {}): void {
@@ -30,13 +46,58 @@ export function collectLabeledSecrets({ text, add, hints, earlier }: SpanPass & 
       regex.lastIndex = resume;
       continue;
     }
-    const value = extentOf(start);
-    if (skipLabelValue({ match, position, text, start, value, covered, trimClosers })) {
-      regex.lastIndex = start;
-      continue;
-    }
-    addLabelValue({ text, add, start, value });
-    regex.lastIndex = value.end;
+    const wrapped = wrappedQuote(text, start);
+    const at = wrapped ?? start;
+    const value = extentOf(at);
+    // An empty string in a list holds nothing to mask.
+    const skips = (from: number, found: LabelValue): boolean => (wrapped !== undefined && isEmptyString(from, found))
+      || skipLabelValue({ match, position, text, start: from, value: found, covered, trimClosers });
+    const skipped = skips(at, value);
+    if (!skipped) addLabelValue({ text, add, start: at, value });
+    const end = wrapped === undefined ? value.end : maskListedValues({ text, add, after: value.end, skips });
+    regex.lastIndex = skipped ? at : end;
+  }
+}
+
+/** The quote of a value that opens with brackets at `start`, unless that string is an object's key. */
+function wrappedQuote(text: string, start: number): number | undefined {
+  OPENERS_RE.lastIndex = start;
+  if (!OPENERS_RE.test(text)) return undefined;
+  const quote = OPENERS_RE.lastIndex;
+  KEY_COLON_RE.lastIndex = quotedStringAt(text, quote).end;
+  return KEY_COLON_RE.test(text) ? undefined : quote;
+}
+
+/** The quoted string opening at `start`; one that never closes runs to the end of its line. */
+function quotedStringAt(text: string, start: number): LabelValue {
+  const quote = text.slice(start, start + (text[start] === '\\' ? 2 : 1));
+  const open = quote.length;
+  const body = STRING_BODIES.get(quote) as RegExp;
+  body.lastIndex = start;
+  body.test(text);
+  const stop = body.lastIndex;
+  if (text.startsWith(quote, stop)) return { end: stop + open, closingQuote: stop, open };
+  LINE_BREAK_RE.lastIndex = stop;
+  return { end: LINE_BREAK_RE.exec(text)?.index ?? text.length, closingQuote: -1, open };
+}
+
+function isEmptyString(start: number, { closingQuote, open }: LabelValue): boolean {
+  return open > 0 && closingQuote === start + open;
+}
+
+/** Masks the strings listed after a wrapped one and returns where the last ends.
+ * Each starts past the one before, so a list is read once. */
+function maskListedValues({ text, add, after, skips }: SpanPass & {
+  after: number; skips: (start: number, value: LabelValue) => boolean;
+}): number {
+  let end = after;
+  for (;;) {
+    NEXT_STRING_RE.lastIndex = end;
+    if (!NEXT_STRING_RE.test(text)) return end;
+    const start = NEXT_STRING_RE.lastIndex;
+    const value = quotedStringAt(text, start);
+    if (!skips(start, value)) addLabelValue({ text, add, start, value });
+    end = value.end;
   }
 }
 
