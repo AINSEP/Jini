@@ -1,5 +1,5 @@
 {
   "extends": "../../../tsconfig.base.json",
-  "compilerOptions": { "noEmit": true, "module": "ESNext", "moduleResolution": "Bundler" },
+  "compilerOptions": { "noEmit": true, "types": ["node", "jsdom"], "module": "ESNext", "moduleResolution": "Bundler" },
   "include": ["lib/**/*.ts"]
 }

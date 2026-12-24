@@ -33,6 +33,30 @@ it.each(["import 'driver';", "export * from 'driver';", "export const enable = (
   write('packages/sample/src/feature.ts', source);
   expect(checkSubpathIsolation({ repoRoot: root })).toEqual([]);
 });
+it.each([
+  ['declared', ['./opt-in'], "import './deep.js';", false],
+  ['undeclared', [], "import './deep.js';", true],
+  ['reached only through import()', [], "export const enable = () => import('./deep.js'); await import('driver');", false],
+])('an entry that loads a per-entry peer, %s', (_name, entries, source, rejected) => {
+  fixture({ jini: { optionalPeers: { driver: 'opt-in: extra driver — This feature needs driver.' }, optionalPeerEntries: { driver: entries } } });
+  write('packages/sample/src/feature.ts', source);
+  write('packages/sample/src/deep.ts', "import 'driver';");
+  const findings = checkSubpathIsolation({ repoRoot: root }).filter(v => v.rule === 'SI-optional-peer');
+  expect(findings).toEqual(rejected ? [expect.objectContaining({ file: 'packages/sample/src/deep.ts',
+    reason: expect.stringContaining('@jini-ai/sample/opt-in loads optional peer driver') })] : []);
+});
+it("leaves a sibling's own dependency and unimported payload files to the packed install", () => {
+  const jini = { kind: 'plugin-packaging', optionalPeers: { driver: 'opt-in: extra driver — This feature needs driver.' },
+    optionalPeerEntries: { driver: [] } };
+  fixture({ jini, dependencies: { '@jini-ai/sibling': '^1.0.0' },
+    exports: { './opt-in': './dist/feature.js', './payload/*': './payload/*' } });
+  write('packages/sample/src/feature.ts', "import '@jini-ai/sibling';");
+  write('packages/sample/payload/view.js', "import 'driver';");
+  write('packages/sibling/package.json', { name: '@jini-ai/sibling', version: '1.0.0', sideEffects: false,
+    exports: { '.': './dist/index.js' }, dependencies: { driver: '^1.0.0' } });
+  write('packages/sibling/src/index.ts', "import 'driver';");
+  expect(checkSubpathIsolation({ repoRoot: root }).filter(v => v.rule === 'SI-optional-peer')).toEqual([]);
+});
 it('checks published packages even without an exports map', () => {
   fixture({ exports: undefined });
   expect(checkSubpathIsolation({ repoRoot: root }).some(v => v.rule === 'SI-optional-peer')).toBe(true);

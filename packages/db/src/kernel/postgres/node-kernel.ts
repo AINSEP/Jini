@@ -1,4 +1,4 @@
-import { Kysely, PostgresDialect } from "kysely";
+import { Kysely, PostgresDialect, type PostgresPool } from "kysely";
 
 import type { PgPool } from "../../core/pg-types.js";
 import { buildKernel } from "../kernel-core.js";
@@ -10,7 +10,17 @@ export function nodePostgresKernel<DB>(
   { pool, transport, oneConnection }: { pool: PgPool; transport: "node-postgres" | "pglite-socket"; oneConnection: boolean },
   optional: { poolMax?: number } = {}
 ): KyselyKernel<DB> {
-  const base = new Kysely<DB>({ dialect: new PostgresDialect({ pool }) });
+  // Kysely only ends a pool once its lazy driver has initialized. Both paths share the same end.
+  let ended: Promise<void> | undefined;
+  const endPool = () => ended ??= Promise.resolve().then(() => pool.end());
+  const { Client } = pool as PostgresPool;
+  const adapter: PostgresPool = {
+    connect: () => pool.connect(),
+    end: endPool,
+    options: pool.options,
+    ...(Client ? { Client } : {}),
+  };
+  const base = new Kysely<DB>({ dialect: new PostgresDialect({ pool: adapter }) });
   return buildKernel<DB>({ driver: {
     dialect: "postgres",
     transport,
@@ -21,6 +31,6 @@ export function nodePostgresKernel<DB>(
     ...optional,
     begin: (body) => base.transaction().execute((tx) => body(tx)),
     lockKey: postgresLockKey,
-    close: () => base.destroy(),
-  } });
+    close: () => base.destroy().finally(endPool),
+  } }, { drainBeforeClose: true });
 }

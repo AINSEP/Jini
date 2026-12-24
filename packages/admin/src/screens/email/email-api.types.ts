@@ -196,7 +196,7 @@ export interface EmailApi {
    */
   clearCaptured?: (options?: { confirm?: { revision: string } }) => Promise<MailCaptureClearAnswer>;
   readFeedback: () => Promise<MailFeedbackSetupReport>;
-  listTemplates: () => Promise<{ templates: EmailTemplateSummary[]; nextCursor?: string }>;
+  listTemplates: (options?: { cursor?: string }) => Promise<{ templates: EmailTemplateSummary[]; nextCursor?: string }>;
   createTemplate: (required: { name: string }) => Promise<EmailTemplateDetail>;
   getTemplate: (required: { id: string }) => Promise<EmailTemplateDetail>;
   saveTemplateHtml: (required: { id: string; html: string; expectedVersion: number }) => Promise<EmailTemplateDetail>;

@@ -74,7 +74,7 @@ function deferred(): { promise: Promise<void>; resolve: () => void } {
   return { promise, resolve };
 }
 
-const abortError = new McpProtocolError({ message: "mcp-federation: the request was aborted" });
+const abortError = { message: "Stopped waiting for the server: the request was aborted", code: "MCP_HTTP_REQUEST_ABORTED" };
 
 it.each([false, true])("cancels a stalled body reader (guarded: %s)", async guarded => {
   const controller = new AbortController();
@@ -91,10 +91,11 @@ it.each([false, true])("cancels a stalled body reader (guarded: %s)", async guar
   const exchange = createFetchMcpHttpExchange({ fetch: async () => response },
     guarded ? { strictUtf8: true, readResponseText } : {});
   const result = exchange.send(request, { signal: controller.signal });
-  const rejected = expect(result).rejects.toThrow(abortError);
+  const rejected = expect(result).rejects.toMatchObject(abortError);
   await reading.promise;
   controller.abort();
   await rejected;
+  await expect(result).rejects.toBeInstanceOf(McpProtocolError);
   expect(cancel.mock.calls).toEqual([[controller.signal.reason]]);
 });
 
@@ -106,10 +107,11 @@ it("reports a typed abort before headers arrive", async () => {
     started.resolve();
   });
   const result = createFetchMcpHttpExchange({ fetch }).send(request, { signal: controller.signal });
-  const rejected = expect(result).rejects.toThrow(abortError);
+  const rejected = expect(result).rejects.toMatchObject(abortError);
   await started.promise;
   controller.abort();
   await rejected;
+  await expect(result).rejects.toBeInstanceOf(McpProtocolError);
 });
 
 it("does not cancel a body after a completed exchange", async () => {
@@ -144,8 +146,10 @@ it("passes the abort signal to the injected reader and normalizes its rejection"
       });
     },
   });
-  const pending = expect(exchange.send(request, { signal: controller.signal })).rejects.toThrow(abortError);
+  const result = exchange.send(request, { signal: controller.signal });
+  const pending = expect(result).rejects.toMatchObject(abortError);
   await readStarted;
   controller.abort(reason);
   await pending;
+  await expect(result).rejects.toBeInstanceOf(McpProtocolError);
 });

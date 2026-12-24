@@ -21,6 +21,8 @@ export interface ImportRef {
   /** True for explicit type clauses and all-inline-type clauses; false for value imports. */
   readonly typeOnly: boolean;
   readonly deferred?: boolean;
+  /** `'dynamic'` for `import()`, which is not deferred when written at a module's top level. */
+  readonly syntax?: string;
 }
 
 const REPO_ROOT = new URL('../../', import.meta.url).pathname;

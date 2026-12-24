@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { admitProjectedDocuments, applyShareProjection, type DocumentAdmission, type ProjectionDeps } from '../import-verifier-projection.js';
 
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
@@ -18,12 +18,14 @@ const files = (entries: Record<string, string>) => new Map(Object.entries(entrie
 
 describe('applyShareProjection', () => {
   it('places archive media at its uploads key, once per key, and validates each destination path', async () => {
-    const deps = makeDeps();
+    const sha256Hex = vi.fn(({ bytes }: { bytes: Buffer }) => sha(bytes.toString()));
+    const deps = makeDeps({ sha256Hex });
     const map = files({ 'media/one.bin': 'AAA' });
     await applyShareProjection({ files: map, projection: { media: [{ storageKey: 'k1', sha256: sha('AAA') }, { storageKey: 'k2', sha256: sha('AAA') }] }, manifest: { media: [{ path: 'media/one.bin', sha256: sha('AAA') }] }, deps });
     expect([...map.keys()].sort()).toEqual(['uploads/k1', 'uploads/k2']);
     expect(deps.paths).toContain('uploads/k1');
     expect(deps.paths).toContain('uploads/k2');
+    expect(sha256Hex).toHaveBeenCalledOnce();
   });
 
   it('refuses archive media the database does not reference, unreferenced uploads, and corrupt blobs', async () => {
@@ -76,4 +78,34 @@ it('keeps a rendition whose media reference has no checksum and preserves its by
     deps, files: map, projection: { media: [{ storageKey: 'rendition' }] }, manifest: { media: [] },
   });
   expect(map).toEqual(new Map([['uploads/rendition', Buffer.from('derivative byte fixture')]]));
+});
+
+it("stops while checking the projected work and preserves the original archive paths", async () => {
+  const controller = new AbortController();
+  const reason = new Error("stopped");
+  const map = files({ "media/file": "bytes" });
+  const sha256 = sha("bytes");
+  const deps = makeDeps({ sha256Hex: () => { controller.abort(reason); return sha256; } });
+  await expect(applyShareProjection({
+    files: map, projection: { media: [{ storageKey: "file", sha256 }] },
+    manifest: { media: [{ path: "media/file", sha256 }] }, deps,
+  }, { signal: controller.signal })).rejects.toBe(reason);
+  expect(map).toEqual(files({ "media/file": "bytes" }));
+});
+
+it("lets a timer cancel a projected import before committing any changes", async () => {
+  const controller = new AbortController();
+  const canceled = new Error("canceled by timer");
+  const map = files({ "media/blob": "bytes" });
+  const sha256 = sha("bytes");
+  const projection = { media: Array.from({ length: 24 }, (_, i) => ({ storageKey: `copy-${i}`, sha256 })) };
+  const hash = vi.fn(() => {
+    setTimeout(() => controller.abort(canceled), 0);
+    return sha256;
+  });
+  const manifest = { media: [{ path: "media/blob", sha256 }] };
+  await expect(applyShareProjection({ files: map, projection, manifest, deps: makeDeps({ sha256Hex: hash }) },
+    { signal: controller.signal })).rejects.toBe(canceled);
+  expect(hash).toHaveBeenCalledOnce();
+  expect(map).toEqual(files({ "media/blob": "bytes" }));
 });

@@ -3,6 +3,7 @@ export const EN = {
   "Approve: {target}": "Approve: {target}",
   "Deny: {target}": "Deny: {target}",
   "Could not send your decision for {target}.": "Could not send your decision for {target}.",
+  "The agent continued with its current model because the chosen model could not be applied.": "The agent continued with its current model because the chosen model could not be applied.",
   "Reply length limit reached": "Reply length limit reached",
   "Use memory": "Use memory",
   "Applies to the next message in this chat.": "Applies to the next message in this chat.",

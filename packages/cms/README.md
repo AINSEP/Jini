@@ -711,3 +711,12 @@ ships no product-branded name. The host also injects `names` (`MemberAuthNames`:
 (`FormPresentationNames`: `formClass`, `errorClass`, `fieldClass`, `fieldHelpClass`, `fieldCheckboxClass`, `fieldErrorClass`, `formAttr`, `errorAttr`, `rangeValueClass`, `rangeMarkerAttr`,
 `dangerFallbackProp`, `successFallbackProp`), the class/attribute/custom-property names its themes already select; the engine ships no
 product-branded name and interpolates each verbatim. `FORM_SUCCESS_CLASS` is the generic success class; form hooks use `data-form-slug`.
+
+### Previewing an unsaved post byline or cover image
+
+Pass changed `author`, `showAuthor` and `featuredMediaId` values to
+`PostPreview` as `pendingFields` and include them in the host's preview
+resubmit dependencies. Omit unchanged fields. The preview POST accepts
+the same optional fields in JSON or form data. Mount the form body parser
+and render the supplied post snapshot so its draft values reach the
+template. The preview only renders the snapshot.

@@ -101,6 +101,9 @@ function forwardAbort(controller: AbortController, callerSignal: AbortSignal | u
   return onCallerAbort;
 }
 
+const REQUEST_ABORTED = "Stopped waiting for the server: the request was aborted";
+const REQUEST_ABORTED_CODE = "MCP_HTTP_REQUEST_ABORTED";
+
 /** Formats the message for the final {@link McpProtocolError} for a failed POST — distinguishing "the caller
  *  cancelled" from "the request timed out" from "the network/transport itself failed". Split out
  *  of {@link McpHttpSession.postWithTimeout} purely to keep that method under the shop complexity
@@ -109,9 +112,14 @@ function buildPostFailureMessage(params: { error: unknown; timedOut: boolean; ca
   if (params.sessionClosed) return "mcp-federation: session is closed";
   if (params.timedOut) {
     // Operators read these. Callers classify them by the "timed out" / "was aborted" wording.
-    return params.callerAborted ? "Stopped waiting for the server: the request was aborted" : `The server did not answer: the request timed out after ${params.requestTimeoutMs}ms`;
+    return params.callerAborted ? REQUEST_ABORTED : `The server did not answer: the request timed out after ${params.requestTimeoutMs}ms`;
   }
   return `Could not reach the server: the request failed — ${describeFailureCause(params.error)}`;
+}
+
+function exchangeFailureCode({ error }: { error: unknown }): string | undefined {
+  if (error instanceof McpProtocolError && error.code !== REQUEST_ABORTED_CODE) return error.code;
+  return undefined;
 }
 
 /** `fetch` reports only "fetch failed" and keeps the reason (refused, unknown host, TLS) on `cause`. */
@@ -285,7 +293,8 @@ class McpHttpSession implements McpSessionPort {
         sessionClosed: this.closing.signal.aborted,
         requestTimeoutMs: this.deps.requestTimeoutMs,
       });
-      throw new McpProtocolError({ message: redactSecrets({ input: failure }, { exactSecrets: secrets, policy: "exact-only" }), ...(error instanceof McpProtocolError && error.code !== undefined ? { code: error.code } : {}) });
+      const code = callerSignal?.aborted ? REQUEST_ABORTED_CODE : exchangeFailureCode({ error });
+      throw new McpProtocolError({ message: redactSecrets({ input: failure }, { exactSecrets: secrets, policy: "exact-only" }), code });
     } finally {
       clearTimeout(timer);
       callerSignal?.removeEventListener("abort", onCallerAbort);
@@ -547,7 +556,7 @@ export function createFetchMcpHttpExchange(
         return toMcpHttpResponse(response, text);
       } catch (error) {
         // Normalize fetch and stream aborts even when a custom fetch rejects with its own reason.
-        if (signal?.aborted) throw new McpProtocolError({ message: "mcp-federation: the request was aborted" });
+        if (signal?.aborted) throw new McpProtocolError({ message: REQUEST_ABORTED, code: REQUEST_ABORTED_CODE });
         throw error;
       }
     },

@@ -155,13 +155,14 @@ it.each([
   [new InstallRefusal(409, "PLUGIN_ENABLED"), "Turn this plugin off in every workspace before installing."],
   [new InstallRefusal(400, "PLUGIN_PACKAGE_TOO_LARGE"), "ZIP exceeds the upload or expanded package size limit."],
   [new InstallRefusal(413), "ZIP exceeds the upload or expanded package size limit."],
-  [new InstallRefusal(409, "UNKNOWN"), "untranslated server error"],
-  [new InstallRefusal(500, "PLUGIN_INSTALL_RECOVERY_REQUIRED"), "untranslated server error"],
+  [new InstallRefusal(409, "UNKNOWN", "untranslated server error"), "untranslated server error (UNKNOWN)"],
+  [new InstallRefusal(500, "PLUGIN_INSTALL_RECOVERY_REQUIRED", "untranslated server error"), "untranslated server error (PLUGIN_INSTALL_RECOVERY_REQUIRED)"],
   [new InstallRefusal(409), "Installation conflicts with an existing plugin. Check its version and replacement option."],
   [new InstallRefusal(400), "Invalid plugin package. Check its manifest, integrity and folder."],
   [new InstallRefusal(500), "Failed to preview plugin."],
-  [new InstallRefusal(400, "toString"), "untranslated server error"],
+  [new InstallRefusal(400, "toString", "untranslated server error"), "untranslated server error (toString)"],
   ["offline", "Failed to preview plugin."],
+  [new InstallRefusal(409, "NO_DETAIL"), "Installation conflicts with an existing plugin. Check its version and replacement option. (NO_DETAIL)"],
 ] as const)("localizes a failed preview (%#) and leaves no reviewed install", async (failure, message) => {
   const preview = vi.fn<PluginInstallPort["preview"]>().mockRejectedValue(failure);
   const install = vi.fn<PluginInstallPort["install"]>();

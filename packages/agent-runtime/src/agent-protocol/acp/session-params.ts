@@ -17,6 +17,8 @@ export interface AcpMcpServerInput {
   command?: unknown;
   args?: unknown;
   env?: unknown;
+  url?: unknown;
+  headers?: unknown;
 }
 /**
  * Options accepted by `buildAcpSessionNewParams` controlling optional MCP
@@ -68,12 +70,18 @@ function normalizeMcpServer({
   server: AcpMcpServerInput | null | undefined;
   wantsMap: boolean;
 }) {
+  const server = s ?? {};
+  const type = stringOr({ value: server.type, fallback: 'stdio' });
+  const name = stringOr({ value: server.name, fallback: '' });
+  if ((type === 'http' || type === 'sse') && typeof server.url === 'string') {
+    return { type, name, url: server.url, headers: Array.isArray(server.headers) ? server.headers : [] };
+  }
   return {
-    type: stringOr({ value: s?.type, fallback: 'stdio' }),
-    name: stringOr({ value: s?.name, fallback: '' }),
-    command: stringOr({ value: s?.command, fallback: '' }),
-    args: Array.isArray(s?.args) ? s.args : [],
-    env: normalizeMcpEnv({ rawEnv: s?.env, wantsMap }),
+    type,
+    name,
+    command: stringOr({ value: server.command, fallback: '' }),
+    args: Array.isArray(server.args) ? server.args : [],
+    env: normalizeMcpEnv({ rawEnv: server.env, wantsMap }),
   };
 }
 /** Converts an MCP server `env` value to the requested wire format. */
@@ -98,7 +106,7 @@ function normalizeMcpEnv({ rawEnv, wantsMap }: { rawEnv: unknown; wantsMap: bool
 /**
  * Assembles the `prompt` array for a `session/prompt` ACP call. Always
  * includes a leading `{ type: 'text', text: prompt }` block, followed by
- * one `{ type: 'resource_link', uri: imagePath }` block per non-empty image
+ * one baseline ACP resource link, `{ type: 'resource_link', uri: imagePath }` block per non-empty image
  * path. Empty or non-string paths are silently skipped.
  *
  * @param prompt - The text prompt to send as the first block.

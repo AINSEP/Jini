@@ -31,6 +31,7 @@ export function EmailTemplatesTab(props: { controller: EmailTemplatesController;
       <p className="jini-field-hint">{t({ locale, key: "HTML emails with {{fields}} filled in when they send. You or the assistant can edit them." })}</p>
       {controller.error ? <div className="notice error" role="alert">{t({ locale, key: controller.error })}</div> : null}
       {renderEmailTemplatesTable({ controller, locale })}
+      <TemplatePageControl controller={controller} locale={locale} />
       <ConfirmDialog
         open={renaming !== null}
         agentHandle="email-template-rename"
@@ -61,6 +62,16 @@ export function EmailTemplatesTab(props: { controller: EmailTemplatesController;
         onCancel={() => controller.setPendingTrash(null)}
       />
     </Section>
+  );
+}
+
+function TemplatePageControl({ controller, locale }: { controller: EmailTemplatesController; locale: string }) {
+  const { view, loadMore, loadingMore } = controller;
+  if (view.kind !== "loaded" || !view.data.nextCursor || !loadMore) return null;
+  return (
+    <button type="button" className="btn-secondary" disabled={loadingMore} onClick={() => void loadMore()}>
+      {t({ locale, key: loadingMore ? "Loading…" : "Load more" })}
+    </button>
   );
 }
 

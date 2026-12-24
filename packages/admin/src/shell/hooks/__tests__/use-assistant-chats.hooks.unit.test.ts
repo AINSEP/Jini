@@ -47,7 +47,7 @@ it("keeps the pane state and action identities while forwarding action arguments
   };
   const { result, rerender } = renderHook(() => useAssistantChats({ port, client: { useAssistantChats: useAssistantChatsClient }, lastConversation }));
   expect(result.current).toMatchObject({ activeId: "c7", paneKey: "pane-3", initialMessages: [message] });
-  expect(useAssistantChatsClient).toHaveBeenLastCalledWith({ port: expect.objectContaining({ listConversations: expect.any(Function) }) }, { lastConversation });
+  expect(useAssistantChatsClient).toHaveBeenLastCalledWith({ port: expect.objectContaining({ listConversations: expect.any(Function) }) }, { lastConversation, keepPaneOnRestore: true });
   const first = result.current;
   rerender();
   expect(result.current.select).toBe(first.select);

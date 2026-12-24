@@ -87,6 +87,8 @@ jobs:
       - name: knip (report-only)
         # The scheduled/manual Nightly already reports this without spending release runner memory.
         if: ${{ !cancelled() && github.workflow == 'Nightly' }}
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
         run: pnpm quality:knip
         continue-on-error: true
 

@@ -1,3 +1,4 @@
+import { createAcpServerNotices } from './acp-server-notices.js';
 import { applyCliIsolationEnv, applyCliIsolationPolicy, createCliIsolationRoot, prepareCliWorkspace, reportCliIsolationCapabilities } from './cli-isolation.js';
 import { legacyWarmOption } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { replyLengthGuidance } from '@jini-ai/core/contracts/agents/reply-length';
@@ -151,6 +152,7 @@ export interface ExecutorScope {
   readonly chatAttachments: ReturnType<typeof createChatAttachments>;
   readonly liveRunInputs: Map<string, StdinCloseHandle['sendUserMessage']>;
   readonly liveRunRelays: Map<string, RunMessageRelay>;
+  readonly shouldWarnAcpMcpServer: ReturnType<typeof createAcpServerNotices>;
   readonly shouldWarnAcpModelControl: (agentId: string, sessionId: string) => boolean;
   readonly processTree: ReturnType<typeof createProcessTreeDeps>;
   readonly createCommandInvocation: ReturnType<typeof createCommandPlanner>;
@@ -642,6 +644,7 @@ function createExecutorScope({ options }: { options: CreateAgentExecutorOptions 
       logger, supportsLiveWire: def => Boolean(agentRuntime.strategies.for({ def }).liveChatWire),
     }) } : {}),
     filesystemTemps, chatAttachments: createChatAttachments(), liveRunInputs, liveRunRelays,
+    shouldWarnAcpMcpServer: createAcpServerNotices(),
     shouldWarnAcpModelControl: (agentId, sessionId) => {
       const key = JSON.stringify([agentId, sessionId]);
       if (warnedAcpSessions.has(key)) return false;

@@ -4,6 +4,7 @@ export const HI: ChatDictionary = {
   "Approve: {target}": "मंज़ूर करें: {target}",
   "Deny: {target}": "अस्वीकार करें: {target}",
   "Could not send your decision for {target}.": "{target} पर आपका निर्णय नहीं भेजा जा सका।",
+  "The agent continued with its current model because the chosen model could not be applied.": "चुना गया मॉडल लागू नहीं हो सका, इसलिए एजेंट ने मौजूदा मॉडल के साथ काम जारी रखा।",
   "Reply length limit reached": "जवाब की लंबाई की सीमा पूरी हुई",
   "Use memory": "मेमोरी का उपयोग करें",
   "Applies to the next message in this chat.": "इस चैट के अगले संदेश से लागू होगा।",

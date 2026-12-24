@@ -89,6 +89,7 @@ describe('handleRpcError', () => {
     const state = createAcpSessionState();
     state.expectedId = 5;
     state.setModelRequestId = 5;
+    state.modelConfigId = 'model';
     const effects = fakeEffects({ model: 'chosen-model-41' });
     handleRpcError({ state, effects, obj: { id: 5 }, error: { code: -32001 }, rpcErr: 'refused marker 53' });
     expect(effects.fail).toHaveBeenCalledExactlyOnceWith(
@@ -96,6 +97,78 @@ describe('handleRpcError', () => {
       { details: { kind: 'model_unsupported', model: 'chosen-model-41' }, retryable: false },
     );
     expect(effects.failWithPayload).not.toHaveBeenCalled();
+  });
+
+  it('prompts with the session model after the agent refuses legacy model selection', () => {
+    const state = createAcpSessionState();
+    state.expectedId = 5;
+    state.setModelRequestId = 5;
+    state.activeModel = 'session-default';
+    const effects = fakeEffects({ model: 'chosen-model' });
+    handleRpcError({ state, effects, obj: { id: 5 }, error: { code: -32602 }, rpcErr: 'unknown model "chosen-model"' });
+    expect(state.setModelRequestId).toBeNull();
+    expect(effects.sendPrompt).toHaveBeenCalledOnce();
+    expect(effects.send).toHaveBeenCalledWith({ event: 'agent', payload: { type: 'status', label: 'model_selection_unapplied',
+      detail: 'The agent did not apply the chosen model. Continuing with its current model.' } });
+    expect(effects.send).toHaveBeenCalledWith({ event: 'agent', payload: { type: 'status', label: 'model', model: 'session-default' } });
+    expect(effects.fail).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['gpt-5', 'Unknown model gpt-5.'],
+    ['gpt-5', 'Unknown model: gpt-5'],
+    ['gpt-5', 'Unknown model: "gpt-5".'],
+    ['gpt-5', 'invalid model id gpt-5'],
+    ['gpt-5', 'invalid model name "gpt-5"'],
+    ['gpt-5', 'Unknown model `gpt-5`'],
+    ['gpt-5', 'Model `gpt-5` not found'],
+    ['gpt-5', 'Invalid model: model gpt-5 was rejected'],
+    ['gpt-5.1', 'Unknown model gpt-5.1.'],
+    ['llama3:8b', 'Unknown model: llama3:8b'],
+    ['org/model', 'Unknown model org/model: pick another'],
+  ])('continues with the current model when a legacy reply refuses %s (%s)', (model, rpcErr) => {
+    const state = createAcpSessionState();
+    state.expectedId = 5;
+    state.setModelRequestId = 5;
+    const effects = fakeEffects({ model });
+    handleRpcError({ state, effects, obj: { id: 5 }, error: { code: -32602 }, rpcErr });
+    expect(effects.sendPrompt).toHaveBeenCalledOnce();
+    expect(effects.fail).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [-32603, 'Internal error'],
+    [-32603, 'Internal service unavailable for chosen-model'],
+    [-32602, 'Unknown model "chosen-model-other"'],
+    [-32602, 'Unknown model "other-model"; request also mentioned chosen-model'],
+    [-32602, 'Model other-model was refused; try "chosen-model" instead'],
+    [-32602, 'Unknown model chosen-model.1'],
+    [-32602, 'Unknown model: chosen-model.1.'],
+    [-32602, 'invalid model id chosen-model-mini'],
+    [-32602, 'Unknown model: other-model. Try chosen-model.'],
+  ])(
+    'fails a legacy model RPC with its own error when the chosen model was not refused (%s)',
+    (code, rpcErr) => {
+      const state = createAcpSessionState();
+      state.expectedId = 5;
+      state.setModelRequestId = 5;
+      const effects = fakeEffects({ model: 'chosen-model' });
+      handleRpcError({ state, effects, obj: { id: 5 }, error: { code }, rpcErr });
+      expect(effects.fail).toHaveBeenCalledWith(rpcErr, { details: undefined });
+      expect(effects.sendPrompt).not.toHaveBeenCalled();
+    },
+  );
+
+  it('recognizes the sign-in code without relying on English authentication wording', () => {
+    const state = createAcpSessionState();
+    state.expectedId = 5;
+    state.setModelRequestId = 5;
+    const effects = fakeEffects({ model: 'chosen-model' });
+    handleRpcError({ state, effects, obj: { id: 5 }, error: { code: -32000 }, rpcErr: 'Sign in required' });
+    expect(effects.failWithPayload).toHaveBeenCalledWith(expect.objectContaining({
+      message: expect.stringContaining('Sign in required'), error: expect.objectContaining({ code: 'AUTH_REQUIRED' }),
+    }));
+    expect(effects.sendPrompt).not.toHaveBeenCalled();
   });
 
   it('reports an RPC failure for a late model-selection error once a prompt is in flight', () => {
@@ -622,7 +695,7 @@ describe('triggerSetModelIfNeeded', () => {
     state.sessionId = 'sess-1';
     const effects = fakeEffects({ model: 'gpt-5' });
     expect(triggerSetModelIfNeeded({ state, effects })).toBe(false);
-    expect(effects.send).toHaveBeenCalledWith({ event: 'agent', payload: { type: 'status', label: 'warning',
+    expect(effects.send).toHaveBeenCalledWith({ event: 'agent', payload: { type: 'status', label: 'model_selection_unapplied',
       detail: 'This agent does not support changing models. Using its default model.' } });
     expect(effects.writeRpc).not.toHaveBeenCalled();
     expect(state.setModelRequestId).toBeNull();
@@ -835,4 +908,38 @@ describe('routeResultById', () => {
     expect(effects.sendPrompt).not.toHaveBeenCalled();
     expect(state.activeModel).toBeNull();
   });
+});
+
+it('offers an advertised MCP transport and leaves an unsupported transport out of session startup', () => {
+  const state = createAcpSessionState();
+  state.nextId = 2;
+  const http = { type: 'http', name: 'remote', url: 'https://example.test/mcp', headers: [{ name: 'Accept', value: 'application/json' }] };
+  const effects = fakeEffects({ mcpServers: [
+    { type: 'stdio', name: 'local', command: 'tool' }, http,
+    { type: 'sse', name: 'events', url: 'https://example.test/events' },
+  ] });
+  handleInitializeAck({ state, effects, result: { agentCapabilities: { mcpCapabilities: { http: true } } } });
+  expect(effects.writeRpc).toHaveBeenCalledExactlyOnceWith(2, 'session/new', {
+    cwd: effects.effectiveCwd,
+    mcpServers: [{ type: 'stdio', name: 'local', command: 'tool', args: [], env: [] }, http],
+  }, 'session/new');
+  // The server it left out is named, without its URL.
+  expect(effects.send).toHaveBeenCalledExactlyOnceWith({ event: 'agent', payload: { type: 'status', label: 'mcp_server_unavailable',
+    detail: 'This agent cannot connect to these tool servers, so their tools are not available in this chat: "events".' } });
+});
+
+it('checks tool server warning state only for an acknowledged session', () => {
+  const state = createAcpSessionState();
+  const shouldWarnMcpServer = vi.fn(() => false);
+  const effects = fakeEffects({ shouldWarnMcpServer, mcpServers: [
+    { type: 'http', name: 'online', url: 'https://example.test/mcp' },
+    { type: 'sse', name: 'offline', url: 'https://example.test/events' },
+  ] });
+  handleInitializeAck({ state, effects, result: { agentCapabilities: { mcpCapabilities: { http: true } } } });
+  expect(shouldWarnMcpServer).not.toHaveBeenCalled();
+  handleSessionNewAck({ state, effects, result: { sessionId: 'session' }, rawLine: '' });
+  expect(shouldWarnMcpServer.mock.calls).toEqual([['session', 'online', false], ['session', 'offline', true]]);
+  expect(effects.send).not.toHaveBeenCalledWith(expect.objectContaining({
+    payload: expect.objectContaining({ label: 'mcp_server_unavailable' }),
+  }));
 });

@@ -56,7 +56,10 @@ export interface KitChatQueueMemory {
 /** The chat pane's props the admin dock passes (a structural subset of the chat library's own). */
 export interface KitChatPaneProps {
   transport: ChatTransport; sendingLabel?: string; nativeToolPolicy?: NativeToolPolicyInput; agents?: readonly ChatPaneAgent[];
-  runtimeAccess?: ChatPaneRuntimeAccess; title?: string; initialMessages?: ChatMessage[];
+  runtimeAccess?: ChatPaneRuntimeAccess; title?: string; initialMessages?: ChatMessage[]; hydrateInitialMessages?: boolean;
+  openingDraft?: { id: string; text?: { draft: string; origin: 'composer' | 'programmatic'; typed: string };
+    folders?: string[]; attachments?: ChatAttachment[]; batchId?: string; boundConversationId?: string } | undefined;
+  conversationLoading?: boolean;
   refreshSignal?: { loadMessages: () => Promise<ChatMessage[]>; visibility: EventTarget & { readonly visibilityState: string }; focus: EventTarget };
   conversationId?: string | null; queueMemory?: KitChatQueueMemory; selection?: ChatPaneAgentSelection; onSelectionChange?: (selection: ChatPaneAgentSelection) => void;
   runContext?: KitChatPaneRunContext; agentControl?: KitChatPaneAgentControlOptions; onMessagesChange?: (messages: ChatMessage[]) => void;

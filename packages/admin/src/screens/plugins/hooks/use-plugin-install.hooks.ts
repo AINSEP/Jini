@@ -6,6 +6,7 @@ import { useZipDrop } from "../../../shell/components/InstallTabCard/use-zip-dro
 import { useFolderUpload, type FolderZipPort } from "../../../shell/components/InstallTabCard/use-folder-upload.hooks.js";
 import { formatByteSize } from "@jini-ai/core/text";
 import { publisherChangeNotice } from "../publisher-change.js";
+import { withErrorCode } from "../../../core/load-error.js";
 
 import { type Translate } from '@jini-ai/core/text';
 const ZIP_MAX_BYTES = 32 * 1024 * 1024;
@@ -33,14 +34,15 @@ interface InstallApiError { readonly code?: string | undefined; readonly status:
 export type IsInstallApiError = (error: unknown) => error is InstallApiError;
 
 /** The line to show for a failed run: our translation of a known code; else, for any other server
- *  code, the server's own reason (a status-wide line would hide what to do next). Only an API error
- *  is quoted: any other exception may carry private values and keeps the fallback. */
+ *  code, the server's own reason (a status-wide line would hide what to do next) followed by the
+ *  code, so the person can quote it. Only an API error is quoted: any other exception may carry
+ *  private values and keeps the fallback. */
 function errorText({ error, fallback, isApiError, t }: { error: unknown; fallback: string; isApiError: IsInstallApiError; t: Translate }, _optional = {}): string {
   if (!isApiError(error)) return t(fallback);
   const { code, message, status } = error;
   if (code && Object.hasOwn(ERROR_CODE_KEYS, code)) return t(ERROR_CODE_KEYS[code]!);
-  if (code && message) return message;
-  return t(ERROR_STATUS_KEYS[status] ?? fallback);
+  const text = code && message ? message : t(ERROR_STATUS_KEYS[status] ?? fallback);
+  return withErrorCode({ text, e: error });
 }
 
 /**

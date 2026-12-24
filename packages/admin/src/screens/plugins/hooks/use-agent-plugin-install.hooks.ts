@@ -20,6 +20,8 @@ const RETRY = "Could not install the plugin. Try again.";
 const RETRY_UPDATE = "Could not update the plugin. Try again.";
 const NOT_ZIP = "This file is not a readable .zip.";
 const ONE_ZIP = "Choose one .zip file.";
+const INSTALL_REFUSED = "This plugin could not be installed";
+const ARCHIVE_CONTENTS = "This .zip contains files or links that plugins may not include.";
 
 /** Server refusal code → dictionary key. Same plain words the route sends, translatable here. */
 function errorKeys(productName: string): Readonly<Record<string, string>> {
@@ -36,7 +38,12 @@ function errorKeys(productName: string): Readonly<Record<string, string>> {
   AGENT_PLUGIN_FILE_TOO_LARGE: UNPACKED_TOO_LARGE,
   AGENT_PLUGIN_DECOMPRESSION_BOMB: UNPACKED_TOO_LARGE,
   AGENT_PLUGIN_TOTAL_SIZE_EXCEEDED: UNPACKED_TOO_LARGE,
-  AGENT_PLUGIN_ACTIVATIONS_BUSY: RETRY,
+  FORBIDDEN: "You don't have permission to install plugins.",
+  AGENT_PLUGIN_UNSAFE_ENTRY_PATH: ARCHIVE_CONTENTS,
+  AGENT_PLUGIN_SYMLINK_ENTRY_REJECTED: ARCHIVE_CONTENTS,
+  AGENT_PLUGIN_UNSUPPORTED_ENTRY_KIND: ARCHIVE_CONTENTS,
+  AGENT_PLUGIN_DUPLICATE_ENTRY: "The .zip contains duplicate entries.",
+  AGENT_PLUGIN_PLUGIN_ID_CONFLICT: "This plugin ID conflicts with an installed plugin.",
   // Update refusals (`AGENT_PLUGIN_UPDATE_ZIP`, 2026-10-21) carry the lifecycle owner's own codes.
   PLUGIN_CHANGED: "This plugin changed since this page loaded. Reload the page and try again.",
   PLUGIN_DOWNGRADE_REFUSED: "This package is an older version than the one installed.",
@@ -48,18 +55,32 @@ function errorKeys(productName: string): Readonly<Record<string, string>> {
   };
 }
 
+// These route codes already carry caller-facing text, so they use the same path as a new code:
+// VALIDATION_ERROR, AGENT_PLUGIN_IDENTITY_UNVERIFIABLE, AGENT_PLUGIN_ACTIVATIONS_UNREADABLE,
+// AGENT_PLUGIN_ACTIVATIONS_BUSY, AGENT_PLUGIN_PUBLISH_FAILED, PLUGIN_ACTIVATION_UNKNOWN,
+// PLUGIN_UPDATE_NOT_RUN, PLUGIN_UPDATE_PATH_UNSAFE, UPDATE_JOURNAL_INVALID,
+// PLUGIN_ROLLBACK_INCOMPLETE, PLUGIN_ROLLBACK_MISSING, UNAUTHENTICATED, NOT_FOUND, INTERNAL_ERROR.
+
 /** A refusal's dictionary key; `retry` is the install's or the update's own try-again line, used
- *  for anything unrecognised (an unknown 409 never shows the server's untranslated text).
- *  @complexity O(1). */
-function errorKey(required: { error: unknown; retry: string; host: Pick<AgentPluginInstallHost, "isApiError" | "productName"> }, _optional: Record<string, never> = {}): string {
-  const { error, retry, host } = required;
-  if (!host.isApiError(error)) return retry;
+ * for anything unrecognised outside the API error contract. An unknown 409 never shows the server's
+ * untranslated text through the generic retry path. A typed refusal can supply caller-facing text
+ * through its own path, while other failures can include private diagnostic text.
+ * @complexity O(1). */
+function installErrorText(
+  { error, retry, host, t }: { error: unknown; retry: string; host: Pick<AgentPluginInstallHost, "isApiError" | "productName">; t: Translate },
+): string {
+  if (!host.isApiError(error)) return t(retry);
   const keys = errorKeys(host.productName);
   const known = error.code && Object.hasOwn(keys, error.code) ? keys[error.code] : undefined;
-  if (known) return known;
-  if (error.status === 403) return "You don't have permission to install plugins.";
-  if (error.status === 400) return "This .zip contains files or links that plugins may not include.";
-  return retry;
+  if (known) return t(known);
+  if (error.status === 400 || error.code) return refusedInstallText({ error, t });
+  if (error.status === 403) return t("You don't have permission to install plugins.");
+  return t(retry);
+}
+
+function refusedInstallText({ error, t }: { error: { message?: string | undefined; code?: string | undefined }; t: Translate }): string {
+  const message = t(error.message?.trim() ? error.message : INSTALL_REFUSED);
+  return error.code ? `${message} (${error.code})` : message;
 }
 
 /** The success line: same bytes again, an update, or an install. A first install is switched on;
@@ -206,7 +227,7 @@ function createAgentPluginInstaller(
       setFile(null);
       setReplace(false);
     } catch (e) {
-      setError(t(errorKey({ error: e, retry: options.update ? RETRY_UPDATE : RETRY, host })));
+      setError(installErrorText({ error: e, retry: options.update ? RETRY_UPDATE : RETRY, host, t }));
     } finally {
       locked.current = false;
       setBusy(false);
