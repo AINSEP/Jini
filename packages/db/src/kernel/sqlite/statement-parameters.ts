@@ -44,6 +44,21 @@ function hasName(values: object | undefined, name: string): boolean {
   return values !== undefined && [name, name.slice(1)].some((key) => Object.prototype.propertyIsEnumerable.call(values, key));
 }
 
+/** Whether the parameter can take a positional value: a plain `?`, a `?N` or a skipped number. */
+const isPositional = (name: string | undefined): boolean => name === undefined || name.startsWith("?");
+
+function namedValues([first]: readonly unknown[]): object | undefined {
+  return typeof first === "object" && first !== null && !ArrayBuffer.isView(first) ? first : undefined;
+}
+
+function missingParameter(name: string | undefined, position: number, count: number): SqliteMissingParameterError {
+  if (name === undefined || isPositional(name)) {
+    return new SqliteMissingParameterError(position,
+      `Too few parameter values were provided: parameter ${position} of ${count} has no value`);
+  }
+  return new SqliteMissingParameterError(name.slice(1), `Missing named parameter "${name.slice(1)}"`);
+}
+
 /**
  * Check `values` as `node:sqlite` will read them: an optional leading object of named values, then
  * positional values for the `?` and `?N` parameters in order. Newer Node versions give a `?N` the
@@ -53,20 +68,10 @@ function hasName(values: object | undefined, name: string): boolean {
  * @throws {SqliteMissingParameterError} for the first parameter left without a value.
  */
 export function assertParametersBound(parameters: StatementParameters, values: readonly unknown[]): void {
-  const [first] = values;
-  const named = typeof first === "object" && first !== null && !ArrayBuffer.isView(first) ? first : undefined;
-  let next = named === undefined ? 0 : 1;
-  for (let index = 0; index < parameters.length; index += 1) {
-    const name = parameters[index];
-    if (name === undefined || name.startsWith("?")) {
-      if (next < values.length) {
-        next += 1;
-      } else if (name === undefined || !hasName(named, name)) {
-        throw new SqliteMissingParameterError(index + 1,
-          `Too few parameter values were provided: parameter ${index + 1} of ${parameters.length} has no value`);
-      }
-    } else if (!hasName(named, name)) {
-      throw new SqliteMissingParameterError(name.slice(1), `Missing named parameter "${name.slice(1)}"`);
-    }
+  const named = namedValues(values);
+  let positionalLeft = values.length - (named === undefined ? 0 : 1);
+  for (const [index, name] of parameters.entries()) {
+    if (positionalLeft > 0 && isPositional(name)) positionalLeft -= 1;
+    else if (name === undefined || !hasName(named, name)) throw missingParameter(name, index + 1, parameters.length);
   }
 }
