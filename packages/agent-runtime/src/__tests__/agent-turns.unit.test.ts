@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { agentMayStart, inAgentScope, withAgentTurn } from '../agent-turns.js';
+import { agentMayStart, createAgentTurns, inAgentScope, withAgentTurn } from '../agent-turns.js';
 import { withCatalogPlace } from '../catalog-place.js';
 import { withModelProbeTimeout } from '../probe-clock.js';
 import { createProbeScheduler } from '../probe-scheduler.js';
@@ -54,24 +54,35 @@ it('promotes an agent that already waits in both queues when its turn starts', a
   expect(started[3]).toBe('process:y');
 });
 
+it('keeps each instance\'s turns to itself', async () => {
+  const own = createAgentTurns({});
+  const holder = gate();
+  const turn = own.withAgentTurn({ agentId: 'y', work: () => holder.closed });
+  expect(own.agentMayStart({ agentId: 'other' })).toBe(false);
+  expect(agentMayStart({ agentId: 'other' })).toBe(true);
+  holder.open();
+  await turn;
+});
+
 it('leaves no turn behind after overlapping turns, an abort or a thrown job', async () => {
+  const turns = createAgentTurns({});
   const first = gate();
   const second = gate();
   const caller = new AbortController();
-  const othersWait = () => !agentMayStart({ agentId: 'other' });
-  const early = withAgentTurn({ agentId: 'y', work: () => first.closed });
-  const late = withAgentTurn({ agentId: 'y', work: () => second.closed }, { signal: caller.signal });
+  const othersWait = () => !turns.agentMayStart({ agentId: 'other' });
+  const early = turns.withAgentTurn({ agentId: 'y', work: () => first.closed });
+  const late = turns.withAgentTurn({ agentId: 'y', work: () => second.closed }, { signal: caller.signal });
   first.open();
   await early;
   expect(othersWait()).toBe(true);
   caller.abort();
   expect(othersWait()).toBe(false);
-  const next = withAgentTurn({ agentId: 'y', work: () => second.closed });
+  const next = turns.withAgentTurn({ agentId: 'y', work: () => second.closed });
   second.open();
   await late;
   // Ending the aborted call must not release the turn a second time.
   await next;
-  await expect(withAgentTurn({ agentId: 'y', work: async () => { throw new Error('boom'); } })).rejects.toThrow('boom');
+  await expect(turns.withAgentTurn({ agentId: 'y', work: async () => { throw new Error('boom'); } })).rejects.toThrow('boom');
   expect(othersWait()).toBe(false);
 });
 
