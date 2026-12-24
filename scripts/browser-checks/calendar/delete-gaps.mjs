@@ -8,10 +8,11 @@ const daily = { ...standUp, recurrence: { timing: { kind: 'daily', time: '10:00'
 const kinds = {
   'a single event': { event: standUp, lead: [], twice: 'delete' },
   'one occurrence': { event: daily, lead: ['delete'], twice: 'occurrence' },
+  'the whole series': { event: daily, lead: ['delete'], twice: 'series' },
 };
 
-async function openEvent(open, view, event) {
-  const calendar = await open({ view, events: [event] });
+async function openEvent(open, { view, event, width }) {
+  const calendar = await open({ view, width, events: [event] });
   await card(calendar.page, 'Stand-up').click();
   return calendar;
 }
@@ -32,10 +33,10 @@ async function clicks(page, button, { count, gap }) {
   await page.waitForTimeout(200);
 }
 
-function keeps({ view, kind, count, gap }) {
+function keeps({ view, kind, width, count, gap }) {
   return async (open) => {
     const { event, lead, twice } = kinds[kind];
-    const { page, writes } = await openEvent(open, view, event);
+    const { page, writes } = await openEvent(open, { view, event, width });
     for (const action of lead) await panelButton(page, action).click();
     await clicks(page, panelButton(page, twice), { count, gap });
     expect('deletes', writes.length, 0);
@@ -43,17 +44,21 @@ function keeps({ view, kind, count, gap }) {
 }
 
 const cases = {};
-for (const view of ['week', 'month', 'list']) {
-  for (const kind of Object.keys(kinds)) {
-    for (const gap of [100, 450, 700]) {
-      cases[`${view}, ${kind}, two clicks ${gap} ms apart`] = keeps({ view, kind, count: 2, gap });
+// What comes up under the pointer depends on the window's width, and earlier faults each showed at
+// one width only.
+for (const width of [880, 1280]) {
+  for (const view of ['week', 'month', 'list']) {
+    for (const kind of Object.keys(kinds)) {
+      for (const gap of [100, 450, 700]) {
+        cases[`${view} at ${width} px, ${kind}, two clicks ${gap} ms apart`] = keeps({ view, kind, width, count: 2, gap });
+      }
     }
   }
 }
-cases['week, a single event, three quick clicks'] = keeps({ view: 'week', kind: 'a single event', count: 3, gap: 100 });
+cases['week, a single event, three quick clicks'] = keeps({ view: 'week', kind: 'a single event', width: 1280, count: 3, gap: 100 });
 // So that the cases above cannot pass because nothing deletes at all.
 cases['a deliberate click on the question deletes once'] = async (open) => {
-  const { page, writes } = await openEvent(open, 'week', standUp);
+  const { page, writes } = await openEvent(open, { view: 'week', event: standUp });
   await panelButton(page, 'delete').click();
   await page.waitForTimeout(700);
   await panelButton(page, 'confirm-delete').click();
