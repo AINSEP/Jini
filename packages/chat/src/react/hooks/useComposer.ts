@@ -45,7 +45,7 @@ import {
   writeCachedAttachments,
   writeCachedDraft,
 } from './composer-draft-cache.js';
-import type { OpeningComposerDraft } from './opening-composer-draft.js';
+import { preserveOpeningComposer, type OpeningComposerDraft } from './opening-composer-draft.js';
 import { openingAttachmentRestore, rememberOpeningText, useAdoptOpeningDraft, useOpeningAttachments } from './opening-composer-draft.hooks.js';
 import { cacheAttachmentPreviewSource } from './attachment-preview-cache.js';
 import type { AgentSelection, ComposerSlots, MentionResult, ProjectContextValue } from '../slots.js';
@@ -455,15 +455,6 @@ function useComposerConversationSwitch({
     setMention(EMPTY_MENTION);
   }, [conversationId, deferredWrite]);
 
-}
-
-function preserveOpeningComposer({ opening, keepDraftOnInitialRestore, edited, restored, draft }: {
-  opening: boolean; keepDraftOnInitialRestore: boolean | undefined; edited: boolean; restored: string | null; draft: string;
-}) {
-  if (!opening) return { keepDraft: false, keepAttachments: false };
-  if (keepDraftOnInitialRestore) return { keepDraft: edited, keepAttachments: true };
-  const keepDraft = restored === null && draft.trim() !== '';
-  return { keepDraft, keepAttachments: keepDraft };
 }
 
 function useRestoreComposerAttachments({

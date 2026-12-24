@@ -36,7 +36,7 @@ export function useOpeningAttachments({ conversationId, openingDraft }: {
     }
     set(next);
   }, [conversationId, openingDraft]);
-  return { attachments, attachmentsRef, setAttachments };
+  return { attachments, attachmentsRef, setAttachments: openingDraft ? setAttachments : set };
 }
 
 /** A pending first upload owns the opening batch until it settles. Restore the saved batch if it failed. */

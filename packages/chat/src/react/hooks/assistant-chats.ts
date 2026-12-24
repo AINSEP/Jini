@@ -1,6 +1,5 @@
-import { failureReason, fromThrown } from '@jini-ai/core/redaction';
 import { createChatLocalId } from '../features/chat-pane/hooks/chat-pane-local-id.js';
-import type { OpeningComposerDraft } from './opening-composer-draft.js';
+import { describeOpeningLoadFailure, type OpeningComposerDraft } from './opening-composer-draft.js';
 import { useBackgroundRunFinish } from './background-run-finish.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createConsoleLogger } from "@jini-ai/core/primitives";
@@ -469,7 +468,7 @@ function useAssistantChatSelection({ activeIdRef, adoptingRef, switchSeqRef, wri
         .catch(error => {
           // A failed transcript never owns the pane or the saved draft, even if it was the newest selection.
           if (switchSeqRef.current !== seq) return;
-          const detail = failureReason({ failure: fromThrown({ error }, { code: 'CONVERSATION_LOAD_FAILED' }) });
+          const detail = describeOpeningLoadFailure(error);
           setLoad({ seq, detail, retry: () => selectConversation(id, { restoreInPlace }) });
         });
     },
@@ -1035,15 +1034,21 @@ function useAssistantChats(
 function openingView({ activeId, paneKey, keepPaneOnRestore, selection }: {
   activeId: string | null; paneKey: string; keepPaneOnRestore: boolean; selection: ReturnType<typeof useAssistantChatSelection>;
 }): Pick<UseAssistantChats, 'hydrateInitialMessages' | 'openingDraft' | 'conversationLoading' | 'loadFailure'> {
-  const { openingDraft, boundOpeningId, load } = selection;
+  const { openingDraft, boundOpeningId } = selection;
   const inPlace = keepPaneOnRestore && paneKey === "new";
   const bound = activeId !== null && activeId === boundOpeningId;
   return {
     ...(inPlace && activeId !== null ? { hydrateInitialMessages: true } : {}),
     ...(inPlace || bound ? { openingDraft } : {}),
-    ...(load ? { conversationLoading: true } : {}),
-    ...(load?.retry && load.detail ? { loadFailure: { detail: load.detail, retry: load.retry } } : {}),
+    ...openingLoadView(selection.load),
   };
+}
+
+
+function openingLoadView(load: ReturnType<typeof useAssistantChatSelection>['load']): Pick<UseAssistantChats, 'conversationLoading' | 'loadFailure'> {
+  if (!load) return {};
+  const { detail, retry } = load;
+  return { conversationLoading: true, ...(retry && detail !== undefined ? { loadFailure: { detail, retry } } : {}) };
 }
 
 

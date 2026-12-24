@@ -1,3 +1,4 @@
+import { fromThrown } from '@jini-ai/core/redaction';
 import type { ChatAttachment } from '../../core/messages.js';
 import type { ChatMessageOrigin } from '../../core/message-origin.js';
 
@@ -9,4 +10,23 @@ export interface OpeningComposerDraft {
   attachments?: ChatAttachment[];
   batchId?: string;
   boundConversationId?: string;
+}
+
+/** Show the typed refusal without process diagnostics, stack frames, or filesystem locations. */
+export function describeOpeningLoadFailure(error: unknown): string {
+  const { code, vendorMessage } = fromThrown({ error }, { code: 'CONVERSATION_LOAD_FAILED' });
+  const message = vendorMessage?.split(/\r?\n[ \t]+at /, 1)[0] ?? '';
+  const redactPaths = (text: string) => text
+    .replace(/(['"])(?:[a-z]:[\\/]|\/)[^'"\r\n]*\1/gi, '$1[redacted]$1')
+    .replace(/(^|[\s(=])(?:[a-z]:[\\/]|\/)[^\s'"<>),;]+/gi, '$1[redacted]');
+  return [redactPaths(message), redactPaths(code)].filter(Boolean).join(' · ');
+}
+
+export function preserveOpeningComposer({ opening, keepDraftOnInitialRestore, edited, restored, draft }: {
+  opening: boolean; keepDraftOnInitialRestore: boolean | undefined; edited: boolean; restored: string | null; draft: string;
+}) {
+  if (!opening) return { keepDraft: false, keepAttachments: false };
+  if (keepDraftOnInitialRestore) return { keepDraft: edited, keepAttachments: true };
+  const keepDraft = restored === null && draft.trim() !== '';
+  return { keepDraft, keepAttachments: keepDraft };
 }
