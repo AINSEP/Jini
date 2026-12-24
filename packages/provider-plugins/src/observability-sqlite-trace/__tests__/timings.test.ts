@@ -48,3 +48,14 @@ it('reports nearest-rank percentiles that match a hand-worked list', async () =>
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+it('identifies missing files by base name', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'trace-missing-'));
+  try {
+    await expect(readTraceTimings({ path: join(directory, 'trace.sqlite') })).rejects.toMatchObject({
+      code: 'sqlite_trace_file_not_found', message: 'Trace file not found: trace.sqlite',
+    });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});

@@ -9,6 +9,7 @@
  * locks and the file can be corrupted.
  */
 import { existsSync } from 'node:fs';
+import { basename } from 'node:path';
 import {
   requestDatabaseWork,
   type OperationAttributes, type SlowTrace, type TimedTraceSpan, type TraceLaunch, type TraceLaunches,
@@ -161,14 +162,14 @@ export async function withTraceFile<T>(
   { path, open = openWithNodeSqlite, beforeRead }: TraceTimingSource, work: (query: Query, shape: FileShape) => T,
 ): Promise<T> {
   await beforeRead?.();
-  if (!existsSync(path)) throw new TraceTimingError('sqlite_trace_file_not_found', `Trace file not found: ${path}`);
+  if (!existsSync(path)) throw new TraceTimingError('sqlite_trace_file_not_found', `Trace file not found: ${basename(path)}`);
   const sqlite = open({ path });
   try {
     sqlite.exec('PRAGMA busy_timeout = 5000; PRAGMA temp_store = FILE; BEGIN');
     checkTraceSchema(sqlite);
     const query: Query = (sql, params = []) => sqlite.prepare(sql).all(...params) as SqliteTraceRow[];
     const columns = query(`SELECT name FROM pragma_table_info('tool_calls')`).map(row => row.name);
-    if (!columns.length) throw new TraceTimingError('sqlite_trace_not_a_trace_file', `File holds no trace tables: ${path}`);
+    if (!columns.length) throw new TraceTimingError('sqlite_trace_not_a_trace_file', `File holds no trace tables: ${basename(path)}`);
     const hasLaunches = query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'launches'").length > 0;
     return work(query, { hasAbandoned: columns.includes('abandoned'), hasLaunches });
   } finally {

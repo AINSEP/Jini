@@ -1,6 +1,7 @@
 /** @file One route as data, with the answers every route shares. */
 import { jsonResponse, readJsonBody, sameOriginRefusal, statusForError, type OriginContext, type ServerApiError } from '@jini-ai/core/contracts/server';
 import { QUIET_REQUEST_HEADER } from '@jini-ai/core/contracts/observability';
+import { redactErrorText } from '@jini-ai/core/redaction';
 import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import type { ObservabilityRoute, ObservabilityRouteAccess } from '@jini-ai/core/contracts/observability-module';
 
@@ -50,9 +51,9 @@ function typedCode(error: unknown): string | undefined {
 }
 
 function failureAnswer({ error, route, onError }: { error: unknown; route: RouteDefinition; onError: ObservabilityRouteFailure | undefined }): Response {
-  if (error instanceof RouteRefusal) return refusal({ status: error.status, error: error.answer });
+  if (error instanceof RouteRefusal) return refusal({ status: error.status, error: { ...error.answer, message: redactErrorText({ text: error.answer.message }) } });
   const code = typedCode(error);
-  const message = error instanceof Error && code !== undefined ? error.message : `The observability route '${route.id}' failed.`;
+  const message = error instanceof Error && code !== undefined ? redactErrorText({ text: error.message }) : `The observability route '${route.id}' failed.`;
   // A store that refuses a value it was asked for (a limit over its own maximum) is the caller's to fix.
   if (code !== undefined && BAD_QUERY_CODES.has(code)) return refusal({ status: 400, error: { code, message } });
   const errorId = newErrorId();
