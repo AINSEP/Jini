@@ -88,8 +88,8 @@ describe('codex startup trace (createJsonEventStreamHandler)', () => {
     expect(traced.filter((event) => event.type === 'text_delta').map((event) => event.delta))
       .toEqual([sentinels.textOne, sentinels.textTwo]);
     expect(traced.filter((event) => event.type === 'usage')).toStrictEqual([
-      { type: 'usage', usage: { input_tokens: sentinels.tokens, output_tokens: 7, cached_read_tokens: 3 } },
-      { type: 'usage', usage: { input_tokens: 1, output_tokens: 1, cached_read_tokens: 1 } },
+      { type: 'usage', usage: { input_tokens: sentinels.tokens, output_tokens: 7, cached_read_tokens: 3 }, inputSumsModelCalls: true },
+      { type: 'usage', usage: { input_tokens: 1, output_tokens: 1, cached_read_tokens: 1 }, inputSumsModelCalls: true },
     ]);
     expect(traced).toStrictEqual(untraced);
 
