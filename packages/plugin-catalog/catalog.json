@@ -202,9 +202,9 @@
       "ui/actions.mjs": "sha256-f603400b81704c9778f59814b5c19d4ac29c8eceafe17f34c27678e60df365c2",
       "ui/calendar.css": "sha256-cd86acb1a7a33da48aa11ba8a8e0bc3a66c0602821e3165e0758233b5a0fca7f",
       "ui/calendar.html": "sha256-e67bfdc107083239f850f27c80b75c73e147cf8c382b85ce4320fd1e51992185",
-      "ui/calendar.mjs": "sha256-3c374c34e3e775dab74d418a6abe9f900492c86d9d19c37095e1e1cca056f94e",
+      "ui/calendar.mjs": "sha256-f2e408976db4b08fad11831c9229d0c6b060543944637bbdf22ed6dad975092a",
       "ui/copy.mjs": "sha256-0f04a932b7e522b623e0d9514c52c07ebd3700cfe95a216905f2d14287456ea5",
-      "ui/drag.mjs": "sha256-6902bdeda31cde0e3bfb9ec5672c0755272b8365d98bc21569f2469e20152e44",
+      "ui/drag.mjs": "sha256-2fc59192a0a9a33c3a815da9858d8b5afeaa4baa13c70c28c499e84f29349825",
       "ui/fragment.mjs": "sha256-98d6ef9896d42feee60a3f6c33c4e126fbb333228bb7219d0821d346be7b5303",
       "ui/pickers.mjs": "sha256-c5f849dd5b1296f2eef0a74a63af08ccb5bd92d783372c63fe2d945a044eefad",
       "ui/timeline.mjs": "sha256-51897bc674d1089572961fb8453d3cf7c8087b1d5185b1bbaf483cc5360b505c"

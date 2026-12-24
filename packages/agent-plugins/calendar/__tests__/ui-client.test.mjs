@@ -1044,3 +1044,65 @@ test('a saved form returns the focus to what opened it, and a refused one leaves
   assert.equal(focused(), outside);
 });
 
+
+// Presses a key on the focused control and lets it up wherever the focus has got to, as a person does.
+function tap(window, name) {
+  const down = { key: name, bubbles: true, cancelable: true };
+  window.document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', down));
+  window.document.activeElement.dispatchEvent(new window.KeyboardEvent('keyup', down));
+}
+
+const date = '[data-day="2026-03-04"] > button[data-action="new"]';
+// The presses before the one under test, that one, and where it has to leave the focus.
+const panelPresses = [
+  ['Edit', [], ['select'], '[data-action="edit"]', 'form input[name="title"]'],
+  ['Close', [], ['select'], 'aside [data-action="cancel"]', '[data-action="select"]'],
+  ['Cancel of a new event', [], [date], 'form [data-action="cancel"]', date],
+  ['Cancel of an edit', [], ['select', '[data-action="edit"]'], 'form [data-action="cancel"]', '[data-action="select"]'],
+  ['Cancel of a delete question', [], ['select', '[data-action="delete"]'], 'aside [data-action="cancel"]', '[data-action="select"]'],
+  ['Delete of a repeating event', [{ ...item, originalStart: item.start }], ['select'], '[data-action="delete"]',
+    '[data-action="occurrence"]'],
+];
+
+for (const [name, events, before, pressed, lands] of panelPresses) {
+  test(`${name}: Space leaves the focus where Enter does`, async (t) => {
+    for (const name of ['Enter', ' ']) {
+      const { find, window } = await mount(t, () => ({ events: events.length ? events : [item] }));
+      for (const step of before) find(step === 'select' ? '[data-action="select"]' : step).click();
+      find(pressed).focus();
+      tap(window, name);
+      await released();
+      assert.equal(window.document.activeElement, find(lands), JSON.stringify(name));
+    }
+  });
+}
+
+test('Escape while a panel button is held closes the panel at once', async (t) => {
+  for (const type of ['pointerdown', 'keydown']) {
+    const { action, find, window } = await mount(t);
+    action('select').click();
+    const close = action('cancel');
+    close.focus();
+    if (type === 'keydown') key(window, close, type);
+    else pointer(window, close, type);
+    close.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    assert.equal(find('.jini-calendar__panel'), null, type);
+    assert.equal(window.document.activeElement, action('select'), type);
+  }
+});
+
+test('the reply that ends a delete is drawn while Space is still down', async (t) => {
+  let events = [item];
+  const { action, find, window } = await mount(t, (name) => {
+    if (name !== 'calendar_delete_event') return { events };
+    events = [];
+    return {};
+  });
+  action('select').click();
+  action('delete').click();
+  action('confirm-delete').focus();
+  key(window, action('confirm-delete'), 'keydown');
+  await setImmediate();
+  assert.equal(find('.jini-calendar__panel'), null);
+  assert.equal(window.document.activeElement, find('select[data-view]'));
+});

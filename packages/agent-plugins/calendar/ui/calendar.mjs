@@ -34,7 +34,9 @@ export function mountCalendar(
   const state = { timeZone, locale, weekStart, viewLabels, messages, today, ...startingPlace({ root, today, date, view }), selected: root.dataset.selected, events: [], hostEvents: [], sources, hiddenSources,
     canOpenHost: Boolean(host.openHostEvent), canMoveHost: Boolean(host.moveHostEvent) };
   const listeners = new root.ownerDocument.defaultView.AbortController();
-  const held = holdWhilePressed({ root, signal: listeners.signal, redraw });
+  // What the open panel shows: a drawing that changes one of these opens, changes or closes it.
+  const panel = () => [state.mode, state.editing, state.selected, state.originalStart, state.hostSelected];
+  const held = holdWhilePressed({ root, signal: listeners.signal, redraw, panel });
   // The range whose opening scroll position has been set; redraws of it keep the reader's place.
   let shown;
   // False while that position could not be set, as in a calendar mounted in a hidden tab.
@@ -173,8 +175,10 @@ function holdForm(root, same) {
 }
 
 // A drawing replaces the panel's buttons, and a button replaced between its press and its release is
-// never clicked. So drawing waits while the pointer or Space is down in the panel.
-function holdWhilePressed({ root, signal, redraw }) {
+// never clicked. So one that leaves the same panel open waits while the pointer or Space is down in the
+// panel. One that opens, changes or closes it, often at the press's own asking, is made at once, so
+// that the focus it is given lands on the new page.
+function holdWhilePressed({ root, signal, redraw, panel }) {
   const view = root.ownerDocument.defaultView;
   let pressed = false;
   let waiting = false;
@@ -197,9 +201,12 @@ function holdWhilePressed({ root, signal, redraw }) {
   view.addEventListener('keyup', (event) => {
     if (event.key === ' ') release();
   }, { signal });
+  let drawn = [];
   // True while a drawing has to wait. One that goes ahead leaves none waiting.
   return () => {
-    waiting = pressed;
+    const next = panel();
+    waiting = pressed && next.every((part, index) => part === drawn[index]);
+    if (!waiting) drawn = next;
     return waiting;
   };
 }
@@ -399,6 +406,8 @@ function requests({ root, listeners, state, invoke, host, render, notify, text }
   async function saveStep(name, input) {
     const outcome = await hold(async () => {
       const code = await write(name, input);
+      // The panel stays open over the read-back, so a press held on it still holds that drawing.
+      if (!code) state.mode = 'details';
       return { code, done: !code && await readBack() };
     }, { inert: false, evenIfRemoved: true });
     if (!outcome || removed()) return outcome;

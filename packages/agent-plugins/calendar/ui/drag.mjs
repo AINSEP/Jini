@@ -102,10 +102,9 @@ function nudged(value, { days = 0, minutes = 0 }, allDay) {
 // The buttons of an open event that move its end by one step, for a screen that cannot drag.
 const endSteps = { 'end-earlier': -1, 'end-later': 1 };
 
-// A save closes the event; it opens again so that the button can be pressed again.
-function reopen({ root, state, render }, action) {
+// The drawing after a save replaces the pressed button, which takes the focus again for the next press.
+function reopen({ root, render }, action) {
   const said = root.querySelector('[role="status"]').textContent;
-  state.mode = 'details';
   render();
   root.querySelector('[role="status"]').textContent = said;
   root.querySelector(`[data-action="${action}"]`)?.focus();
