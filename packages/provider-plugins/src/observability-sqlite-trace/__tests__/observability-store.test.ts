@@ -351,3 +351,13 @@ it('discloses when a large legacy run has more steps than the AI read counts', a
     truncated: true, rows: [{ runId: 'run', stepsSampled: true, turns: 1_000 }],
   });
 });
+
+it('drops invalid identity attributes while keeping the rest of a span', async () => {
+  const { store } = open();
+  store.recordSpan({ spanId: 'existing-span', traceId: 'trace', parentSpanId: null, kind: 'operation', name: 'save',
+    attributes: { 'agent.run.id': '', 'gen_ai.conversation.id': ' ', good: 5 }, startedAt: 1_000 });
+  await store.flush({});
+  using trace = openTestTraceDatabase(path);
+  expect(await trace.db.query({ sql: 'SELECT attributes FROM spans' })).toEqual([{ attributes: '{"good":5}' }]);
+  expect(store.droppedWrites({})).toBe(0);
+});

@@ -13,6 +13,7 @@ const CONTENT_WORDS: ReadonlySet<string> = new Set([
 ]);
 const KEY = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
 const ALIAS = /^~[A-Za-z0-9_-]{43}$/;
+const NOT_AN_IDENTIFIER = /[\s\p{Cc}\p{Cf}\p{Cs}]/u;
 const NOT_A_LABEL = /[\s@\p{Cc}\p{Cf}]/u;
 const REPORTED = Symbol.for('jini.observability.droppedAttributeNames');
 
@@ -76,8 +77,9 @@ interface AttributeAdmission<T extends Alias> {
 
 function protectedId<T extends Alias>(value: unknown, alias: AttributeAdmission<T>['alias']): T | undefined {
   if (typeof value !== 'string' && typeof value !== 'number') return undefined;
+  if (typeof value === 'number' && !Number.isFinite(value)) return undefined;
   const id = String(value);
-  return id.length > 0 && id.length <= 4_096 ? alias(id) : undefined;
+  return id.length > 0 && id.length <= 4_096 && !NOT_AN_IDENTIFIER.test(id) ? alias(id) : undefined;
 }
 
 function valueOf<T extends Alias>(name: string, value: unknown, options: AttributeAdmission<T>): string | number | T | undefined {

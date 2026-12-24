@@ -8,6 +8,10 @@ import { isIdentityAttribute, isTracePseudonym, mask } from './redaction.js';
 const MAX_ID_LENGTH = 4096;
 const NON_OPAQUE = /[\s\p{Cc}\p{Cf}\p{Cs}]/u;
 
+function isOpaqueId(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= MAX_ID_LENGTH && !NON_OPAQUE.test(value);
+}
+
 class InvalidTraceIdentifierError extends TypeError {
   readonly code = 'sqlite_trace_invalid_identifier' as const;
 
@@ -48,8 +52,7 @@ function protectId({ tags, secrets }: { tags: SqliteTraceTags; secrets: readonly
   const hidden = [...secrets, ...extra];
   const alias = conversationAlias(tags.app);
   return (field, value) => {
-    if (typeof value !== 'string' || value.length === 0 || value.length > MAX_ID_LENGTH
-      || NON_OPAQUE.test(value)) {
+    if (!isOpaqueId(value)) {
       throw new InvalidTraceIdentifierError(field);
     }
     // Reserve the pseudonym namespace so an input cannot collide with a stored alias.
@@ -102,10 +105,17 @@ function attributes(input: OperationAttributes | undefined, protect: ProtectId, 
   if (input === undefined) return undefined;
   const admitted = admitTelemetryAttributes(input, { ...policy, mask: text => text });
   // Only well-known identity fields participate in non-conversation joins.
-  return Object.fromEntries(Object.entries(admitted).map(([name, value]) => [
-    name, isIdentityAttribute(name) && typeof value === 'string' && !isTracePseudonym(value)
-      ? protect(name, value) : value,
-  ]));
+  const result: Record<string, OperationAttributes[string]> = Object.create(null);
+  for (const [name, value] of Object.entries(admitted)) {
+    if (!isIdentityAttribute(name) || typeof value !== 'string' || isTracePseudonym(value)) {
+      result[name] = value;
+    } else if (isOpaqueId(value)) {
+      result[name] = protect(name, value);
+    } else {
+      policy.onDrop(name);
+    }
+  }
+  return result;
 }
 
 function traceError(input: TraceErrorRecord, protect: ProtectId, policy: AttributePolicy): TraceErrorRecord {
