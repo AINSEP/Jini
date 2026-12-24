@@ -4,13 +4,13 @@ import { isLoopbackPeerAddress } from '../index.js';
 describe('isLoopbackPeerAddress', () => {
   it.each([
     '127.0.0.1', '127.255.255.254', '127.0.0.2', '::1', '0:0:0:0:0:0:0:1', '[::1]', '::ffff:127.0.0.1', '::FFFF:127.0.0.9',
-    ' 127.0.0.1 ', '[::1', '::1]',
+    ' 127.0.0.1 ',
   ])('trusts %j', (address) => {
     expect(isLoopbackPeerAddress({ address })).toBe(true);
   });
   it.each([
     '10.0.0.127', '1.127.0.0', '128.0.0.1', '126.255.255.255', '127.0.0.1.evil.com', '127.0.0.1x', 'x127.0.0.1', '127.1',
-    '::2', '::', '::ffff:10.0.0.1', '::ffff:', 'localhost', '', '   ', '[]', '12[7.0.0.1', '::]1', '[[::1]]', '0.0.0.0',
+    '::2', '::', '::ffff:10.0.0.1', '::ffff:', 'localhost', '', '   ', '[]', '12[7.0.0.1', '::]1', '[[::1]]', '0.0.0.0', '[::1', '::1]',
   ])('refuses look-alike %j', (address) => {
     expect(isLoopbackPeerAddress({ address })).toBe(false);
   });
@@ -30,4 +30,21 @@ describe('isLoopbackPeerAddress: the bare and mapped forms', () => {
     expect(isLoopbackPeerAddress({ address: '0127.0.0.1' })).toBe(false);
     expect(isLoopbackPeerAddress({ address: '127.000.000.001' })).toBe(false);
   });
+});
+
+it.each([
+  ['0:0::0:0001', true],
+  ['::ffff:7f01:203', true],
+  ['0:0:0:0:0:ffff:127.1.2.3', true],
+  ['[0:0:0:0:0:FFFF:7fff:ffff%lo.0]', true],
+  ['::1%lo', true],
+  ['::0.0.0.1', true],
+  ['::ffff:::1', false],
+  ['::ffff:127.00.0.1', false],
+  ['::ffff:7f00:1%', false],
+  ['::1%lo%other', false],
+  ['::127.1.2.3', false],
+  ['::ffff:0:127.1.2.3', false],
+] as const)('classifies the complete literal %j as loopback=%s', (address, expected) => {
+  expect(isLoopbackPeerAddress({ address })).toBe(expected);
 });

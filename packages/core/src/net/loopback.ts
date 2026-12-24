@@ -17,15 +17,26 @@ export function isLoopbackHostname({ hostname }: { readonly hostname: unknown },
   return normalized === 'localhost' || isLoopbackLiteral({ address: normalized });
 }
 
-/**
- * True when `address` (typically `req.socket.remoteAddress`) is a loopback peer, unwrapping an IPv4-mapped
- * IPv6 prefix first. IPv4 is judged by the same strict dotted-quad pattern `isLoopbackHostname` uses, which
- * rejects leading-zero octets and trailing text exactly as the runtime's own IPv4 check does.
- */
+function canonicalPeerIpv6(address: string): string | undefined {
+  const zoneStart = address.indexOf('%');
+  const literal = zoneStart < 0 ? address : address.slice(0, zoneStart);
+  // URL does not handle zone IDs, so validate the zone separately and use only the literal.
+  if (zoneStart >= 0 && !/^[a-zA-Z0-9.:-]+$/.test(address.slice(zoneStart + 1))) return undefined;
+  // Restrict the parser to a literal so it cannot accept URL syntax or normalize embedded whitespace.
+  if (literal.length > 45 || /[^0-9a-fA-F:.]/.test(literal)) return undefined;
+  try {
+    return new URL(`http://[${literal}]`).hostname;
+  } catch {
+    return undefined;
+  }
+}
+
+/** True for native IPv6 loopback, strict dotted IPv4 loopback, or an IPv4-mapped IPv6 loopback peer. */
 export function isLoopbackPeerAddress({ address }: { readonly address: unknown }, _optional: Record<string, never> = {}): boolean {
   if (typeof address !== 'string') return false;
-  const normalized = address.trim().toLowerCase().replace(/^\[|\]$/g, '');
-  if (!normalized) return false;
-  if (normalized.startsWith('::ffff:')) return isLoopbackPeerAddress({ address: normalized.slice('::ffff:'.length) });
-  return isLoopbackLiteral({ address: normalized });
+  const normalized = address.trim().replace(/^\[(.*)\]$/, '$1');
+  if (STRICT_IPV4.test(normalized)) return normalized.startsWith('127.');
+  const ipv6 = canonicalPeerIpv6(normalized);
+  // URL serializes the two mapped IPv4 groups in hex, with no leading zeros.
+  return ipv6 === '[::1]' || (ipv6 !== undefined && /^\[::ffff:7f[0-9a-f]{2}:/.test(ipv6));
 }
