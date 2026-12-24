@@ -61,6 +61,19 @@ describe('@jini-ai/core — redact — a quoted value inside brackets', () => {
     { input: `token=[\\"${made}\\",\\"correct horse\\"]`, expected: `token=[\\"${mask}\\",\\"${mask}\\"]` },
     { input: `/a?token=["${made}"]&x=1`, expected: `/a?token=["${mask}"]&x=1` },
     { input: `api-key={"${made}"} x-api-key={ "${made}" }`, expected: `api-key={"${mask}"} x-api-key={ "${mask}" }` },
+    { input: `password={\n${' '.repeat(20)}"${made}"}`, expected: `password={\n${' '.repeat(20)}"${mask}"}` },
+    {
+      input: `token = [\n        "${made}",\n        "correct horse"\n]`,
+      expected: `token = [\n        "${mask}",\n        "${mask}"\n]`,
+    },
+    {
+      input: `{"token": [\n          "${made}",\n          "correct horse"]}`,
+      expected: `{"token": [\n          "${mask}",\n          "${mask}"]}`,
+    },
+    {
+      input: `token=["${made}"${' '.repeat(40)},${' '.repeat(40)}"correct horse"]`,
+      expected: `token=["${mask}"${' '.repeat(40)},${' '.repeat(40)}"${mask}"]`,
+    },
   ])('masks the strings and keeps the wrapping: $input', ({ input, expected }) => {
     expect(run(input)).toBe(expected);
     expect(run(expected)).toBe(expected);
@@ -76,7 +89,8 @@ describe('@jini-ai/core — redact — a quoted value inside brackets', () => {
     expect(run(input)).toBe(expected);
   });
 
-  it.each(['password={', 'password=[ [ [', '{ "', 'password={"', 'password=["a",', 'password={"a\\'])(
+  it.each(['password={', 'password=[ [ [', '{ "', 'password={"', 'password=["a",', 'password={"a\\', ' ',
+    `password=[${' '.repeat(64)}`, `", ${' '.repeat(64)}`])(
     'costs about as much as plain text of the same length: %j', (unit) => {
       const size = 200_000;
       const hostile = unit.repeat(Math.ceil(size / unit.length)).slice(0, size);
