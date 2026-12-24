@@ -15,7 +15,6 @@ import {
 import type { DbTransport } from "./port.js";
 import { TurnLock } from "./turn-lock.js";
 import { registerKernelControls } from "./owned-transaction.js";
-import { createKernelLifetime } from "./kernel-lifetime.js";
 import type { IdleTurnControl } from "./idle-turn.js";
 
 /** An owned transaction's hook that runs before its turn is released. */
@@ -164,6 +163,40 @@ async function kernelBackup<DB>({ rt, destPath }: { rt: KernelRuntime<DB>; destP
   await driver.ready;
   // A copy must wait for unrelated work to commit or roll back on the shared connection.
   await takingTurn(lock, "exclusive", () => driver.backup!(destPath));
+}
+
+/** Drain admitted work even if it has not reached the driver's connection pool yet. */
+function createKernelLifetime({ close: closeDriver }: { close: () => Promise<void> }) {
+  const pending = new Set<Promise<unknown>>();
+  const admission = new AsyncLocalStorage<{ active: boolean }>();
+  let closing: Promise<void> | undefined;
+
+  function admit<T>(work: () => Promise<T>): Promise<T> {
+    // A submitted transaction still needs its nested calls to finish after shutdown begins.
+    if (closing && !admission.getStore()?.active) return Promise.reject(new Error("The database is closing."));
+    const turn = { active: true };
+    const operation = admission.run(turn, () => Promise.resolve().then(work));
+    pending.add(operation);
+    const settle = () => {
+      turn.active = false;
+      pending.delete(operation);
+    };
+    void operation.then(settle, settle);
+    return operation;
+  }
+
+  async function drain(): Promise<void> {
+    // Nested work may be admitted while earlier operations are draining.
+    while (pending.size > 0) await Promise.allSettled(pending);
+    await closeDriver();
+  }
+
+  function close(): Promise<void> {
+    if (admission.getStore()?.active) return Promise.reject(new Error("The database cannot close inside an active operation."));
+    return closing ??= Promise.resolve().then(drain);
+  }
+
+  return { admit, close };
 }
 
 function kernelDriverLifetime<DB>(driver: KernelDriver<DB>, { drainBeforeClose = false }: { drainBeforeClose?: boolean }) {
