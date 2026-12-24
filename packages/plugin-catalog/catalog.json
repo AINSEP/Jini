@@ -1618,7 +1618,7 @@
       "pdf/src/pdf/PdfViewer.tsx": "sha256-2b1057f41f3160a3850c1b39e7f75991b4b5c3245c7594bd398babd5fed6fb80",
       "pdf/src/pdf/SignatureDialog.tsx": "sha256-4f453f396e62608c87688c3224b1f0e981ac93529a34b0011b486e59ea0c6256",
       "pdf/src/pdf/SigningControls.tsx": "sha256-2bd789e8d302100daadfff935f7b1e15bf32d6d95856e78954638aca10b6baf2",
-      "pdf/src/pdf/SigningFieldDialogs.tsx": "sha256-1b4f8777a00179de50f845622361867f3cc803e33870b27ba30163ec435e9d88",
+      "pdf/src/pdf/SigningFieldDialogs.tsx": "sha256-5af6c0327392299c775931d9c33fa92c0a282b0a0b756f9d83e482d6f948e4d3",
       "pdf/src/pdf/field-geometry.ts": "sha256-7faa976a9586e357063f342ce6100e906143ba1a9d06b5c879a9c211a4280604",
       "pdf/src/pdf/page-order.ts": "sha256-42b101d09566ff9edc2197de332db2de43f99abb6d12a5aeb2401772e5ca3998",
       "pdf/src/pdf/pdf-errors.ts": "sha256-67d879f2d79083069c719caeb9b471a05c1e5adfd2b7d05f4b2a1e613e688c53",

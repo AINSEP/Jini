@@ -76,7 +76,7 @@ function ApplyInput({ ui, field, appearance, adopt, text, checked, setText, setC
       return <label className="jini-office-sign-check"><input type="checkbox" checked={checked} onChange={(event) => setChecked(event.currentTarget.checked)} /> {t('Checked')}</label>;
     case 'date':
       return <>
-        <label>{t('Choose a date')} <input type="date" value={date} disabled={busy} onChange={event => pickDate(event.currentTarget.value)} /></label>
+        <label>{t('Choose a date')} <input type="date" max="9999-12-31" value={date} disabled={busy} onChange={event => pickDate(event.currentTarget.value)} /></label>
         <label>{t('Date signed')} <input required maxLength={100} value={text} disabled={busy} onChange={event => {
           pickDate('');
           setText(event.currentTarget.value);
@@ -112,7 +112,7 @@ export function ApplySigningField(props: ApplyProps & { ui: DocumentsUi }) {
   const [text, setText] = useState(() => date ? formatPdfSigningDate(date, field.dateFormat) : '');
   const pickDate = (value: string) => {
     setDate(value);
-    setText(value);
+    setText(value ? formatPdfSigningDate(value, field.dateFormat) : '');
   };
   const [checked, setChecked] = useState(false);
   const mark = field.kind === 'signature' || field.kind === 'initials';
