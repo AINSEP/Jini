@@ -12,7 +12,7 @@ export const pdfFonts = {
 export const pdfFontKey = (name: string): string => name.replaceAll(' ', '');
 
 // A map, so a font named like a property every object has is not taken for one of these.
-const knownPdfFonts = new Map(Object.keys(pdfFonts).map(name => [pdfFontKey(name).toLowerCase(), name]));
+const knownPdfFonts: ReadonlyMap<string, string> = new Map(Object.keys(pdfFonts).map(name => [pdfFontKey(name).toLowerCase(), name]));
 
 /** The names in a `font-family` value, first choice first, without their quotes. */
 function names(value: string): string[] {
