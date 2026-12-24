@@ -300,6 +300,7 @@ export function sendPrompt(run: AcpRun): void {
     method: 'session/prompt',
     params: {
       sessionId: state.sessionId,
+      // Text and resource links are baseline ACP content. No optional image blocks are sent.
       prompt: buildPromptBlocks({ prompt: state.fallbackPrompt ?? run.options.prompt, imagePaths: run.resolved.imagePaths }),
     },
     timeoutLabel: 'session/prompt',

@@ -22,7 +22,7 @@ function asOptionalString(value: unknown): string | null {
  * Handles a JSON-RPC error frame from the agent.
  *
  * -32603 unexpected-id errors are cleanup noise. A missing model control
- * is non-fatal, but a refusal of a specific model is still reported as an error.
+ * is non-fatal. Legacy model refusals also fall back to the running session model.
  */
 export function handleRpcError({
   state,
@@ -42,9 +42,11 @@ export function handleRpcError({
   }
   if (isAuthRequiredError({ error, rpcErr })) { failAuthRequired({ effects, rpcErr }); return; }
   if (isRejectedModelReply({ state, obj, effects })) {
-    if (error?.code === -32601) {
+    if (error?.code === -32601 || state.modelConfigId === null) {
       state.setModelRequestId = null;
-      warnUnsupportedModel({ state, effects });
+      if (error?.code === -32601) warnUnsupportedModel({ state, effects });
+      else effects.send({ event: 'agent', payload: { type: 'status', label: 'warning',
+        detail: 'The agent did not apply the chosen model. Continuing with its current model.' } });
       if (state.activeModel) effects.send({ event: 'agent', payload: { type: 'status', label: 'model', model: state.activeModel } });
       sendEffortOrPrompt({ state, effects });
       return;
@@ -143,30 +145,23 @@ export function handleInitializeAck({ state, effects, result }: { state: AcpSess
   state.agentCapabilities = asObject({ value: result.agentCapabilities });
   const restoreMethod = sessionRestoreMethod({ capabilities: state.agentCapabilities });
   if (!prepareSessionRestore({ state, effects, restoreMethod })) return;
+  const mcpServers = compatibleMcpServers({ state, effects });
+  const params = buildAcpSessionNewParams({ cwd: effects.effectiveCwd }, { mcpServers, envFormat: effects.envFormat });
+  const method = state.resumeSessionId && restoreMethod ? restoreMethod : 'session/new';
   state.expectedId = state.nextId;
-  if (state.resumeSessionId && restoreMethod) {
-    // Resume the prior upstream session instead of creating a fresh one.
-    effects.writeRpc(
-      state.nextId,
-      restoreMethod,
-      {
-        ...buildAcpSessionNewParams({ cwd: effects.effectiveCwd }, effects.mcpServers
-          ? { mcpServers: effects.mcpServers, envFormat: effects.envFormat }
-          : { envFormat: effects.envFormat }),
-        sessionId: state.resumeSessionId,
-      },
-      restoreMethod,
-    );
-  } else {
-    effects.writeRpc(
-      state.nextId,
-      'session/new',
-      buildAcpSessionNewParams({ cwd: effects.effectiveCwd }, effects.mcpServers ? { mcpServers: effects.mcpServers, envFormat: effects.envFormat } : { envFormat: effects.envFormat }
-      ),
-      'session/new',
-    );
-  }
+  effects.writeRpc(state.nextId, method, method === 'session/new' ? params : { ...params, sessionId: state.resumeSessionId }, method);
   state.nextId += 1;
+}
+
+/** ACP requires stdio support. HTTP and SSE must be offered by the agent during initialize. */
+function compatibleMcpServers({ state, effects }: { state: AcpSessionState; effects: AcpSessionEffects }) {
+  const transports = asObject({ value: state.agentCapabilities?.mcpCapabilities });
+  return (effects.mcpServers ?? []).filter((server) => {
+    if (server?.type === 'http' || server?.type === 'sse') {
+      return transports?.[server.type] === true && typeof server.url === 'string' && server.url.length > 0;
+    }
+    return server?.type === undefined || server.type === 'stdio';
+  });
 }
 
 /** Sends an advertised model selection request if needed. Returns true while the reply is pending. */

@@ -17,6 +17,8 @@ export interface AcpMcpServerInput {
   command?: unknown;
   args?: unknown;
   env?: unknown;
+  url?: unknown;
+  headers?: unknown;
 }
 /**
  * Options accepted by `buildAcpSessionNewParams` controlling optional MCP
@@ -68,8 +70,12 @@ function normalizeMcpServer({
   server: AcpMcpServerInput | null | undefined;
   wantsMap: boolean;
 }) {
+  const type = stringOr({ value: s?.type, fallback: 'stdio' });
+  if ((type === 'http' || type === 'sse') && typeof s?.url === 'string') {
+    return { type, name: stringOr({ value: s.name, fallback: '' }), url: s.url, headers: Array.isArray(s.headers) ? s.headers : [] };
+  }
   return {
-    type: stringOr({ value: s?.type, fallback: 'stdio' }),
+    type,
     name: stringOr({ value: s?.name, fallback: '' }),
     command: stringOr({ value: s?.command, fallback: '' }),
     args: Array.isArray(s?.args) ? s.args : [],
@@ -98,7 +104,7 @@ function normalizeMcpEnv({ rawEnv, wantsMap }: { rawEnv: unknown; wantsMap: bool
 /**
  * Assembles the `prompt` array for a `session/prompt` ACP call. Always
  * includes a leading `{ type: 'text', text: prompt }` block, followed by
- * one `{ type: 'resource_link', uri: imagePath }` block per non-empty image
+ * one baseline ACP resource link, `{ type: 'resource_link', uri: imagePath }` block per non-empty image
  * path. Empty or non-string paths are silently skipped.
  *
  * @param prompt - The text prompt to send as the first block.

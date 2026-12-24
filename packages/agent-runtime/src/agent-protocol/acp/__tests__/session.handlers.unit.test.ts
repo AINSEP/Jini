@@ -89,6 +89,7 @@ describe('handleRpcError', () => {
     const state = createAcpSessionState();
     state.expectedId = 5;
     state.setModelRequestId = 5;
+    state.modelConfigId = 'model';
     const effects = fakeEffects({ model: 'chosen-model-41' });
     handleRpcError({ state, effects, obj: { id: 5 }, error: { code: -32001 }, rpcErr: 'refused marker 53' });
     expect(effects.fail).toHaveBeenCalledExactlyOnceWith(
@@ -96,6 +97,21 @@ describe('handleRpcError', () => {
       { details: { kind: 'model_unsupported', model: 'chosen-model-41' }, retryable: false },
     );
     expect(effects.failWithPayload).not.toHaveBeenCalled();
+  });
+
+  it('prompts with the session model after the agent refuses legacy model selection', () => {
+    const state = createAcpSessionState();
+    state.expectedId = 5;
+    state.setModelRequestId = 5;
+    state.activeModel = 'session-default';
+    const effects = fakeEffects({ model: 'chosen-model' });
+    handleRpcError({ state, effects, obj: { id: 5 }, error: { code: -32602 }, rpcErr: 'unknown model' });
+    expect(state.setModelRequestId).toBeNull();
+    expect(effects.sendPrompt).toHaveBeenCalledOnce();
+    expect(effects.send).toHaveBeenCalledWith({ event: 'agent', payload: { type: 'status', label: 'warning',
+      detail: 'The agent did not apply the chosen model. Continuing with its current model.' } });
+    expect(effects.send).toHaveBeenCalledWith({ event: 'agent', payload: { type: 'status', label: 'model', model: 'session-default' } });
+    expect(effects.fail).not.toHaveBeenCalled();
   });
 
   it('reports an RPC failure for a late model-selection error once a prompt is in flight', () => {
@@ -835,4 +851,19 @@ describe('routeResultById', () => {
     expect(effects.sendPrompt).not.toHaveBeenCalled();
     expect(state.activeModel).toBeNull();
   });
+});
+
+it('offers an advertised MCP transport and leaves an unsupported transport out of session startup', () => {
+  const state = createAcpSessionState();
+  state.nextId = 2;
+  const http = { type: 'http', name: 'remote', url: 'https://example.test/mcp', headers: [{ name: 'Accept', value: 'application/json' }] };
+  const effects = fakeEffects({ mcpServers: [
+    { type: 'stdio', name: 'local', command: 'tool' }, http,
+    { type: 'sse', name: 'events', url: 'https://example.test/events' },
+  ] });
+  handleInitializeAck({ state, effects, result: { agentCapabilities: { mcpCapabilities: { http: true } } } });
+  expect(effects.writeRpc).toHaveBeenCalledExactlyOnceWith(2, 'session/new', {
+    cwd: effects.effectiveCwd,
+    mcpServers: [{ type: 'stdio', name: 'local', command: 'tool', args: [], env: [] }, http],
+  }, 'session/new');
 });
