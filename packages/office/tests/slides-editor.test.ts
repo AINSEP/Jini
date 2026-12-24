@@ -3,7 +3,7 @@ import type { JSDOM } from 'jsdom';
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { blankSlide, slidesHash, type DeckRequest, type DecksBridge, type SlideDeck } from '../src/slides.js';
+import { blankSlide, defaultDeckStyle, slidesHash, type DeckRequest, type DecksBridge, type SlideDeck } from '../src/slides.js';
 import {
   createDocumentsUi, DeckEditor, DeckExportMenu, DeckFilmstrip, DeckInspector, DeckStatus, DeckToolbar, SlidesPage,
   useDeckEditor, type DeckActionId, type DeckEditorApi, type DocumentsUi, type OfficeBridge, type SlideSorterProps,
@@ -354,7 +354,10 @@ it('closes the rename panel on Escape and returns focus to its button', async ()
 });
 
 it('keeps one side panel open at a time', async () => {
-  await render(editor(fakeHost()));
+  const fake = fakeHost();
+  // Only an HTML deck has a style guide button.
+  fake.decks.set(uuid(1), { ...fake.decks.get(uuid(1))!, style: defaultDeckStyle });
+  await render(editor(fake));
   await press(button('Rename'));
   await press(button('Style guide'));
   expect(host.querySelectorAll('aside.jini-office-slide-side-form')).toHaveLength(1);

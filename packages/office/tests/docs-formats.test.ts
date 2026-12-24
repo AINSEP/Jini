@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { JSDOM } from 'jsdom';
 import JSZip from 'jszip';
 import { expect, it } from 'vitest';
 import { readDocxHtml, readWordText } from '@jini-ai/file-processor/read/docx';
@@ -51,8 +52,15 @@ it('keeps every line of a header in the header through Word export and import', 
   const file = await exportDocx({ title: 'Lines', html: header + '<p>Body text</p>' });
   const zip = await JSZip.loadAsync(file.bytes);
   const part = await zip.file('word/header1.xml')!.async('string');
-  expect(part.match(/<w:p[ >]/gu)).toHaveLength(1);
-  expect(part).toMatch(/First line[\s\S]*<w:br[\s\S]*Second line/u);
+  // The writer may emit the namespace with or without a prefix, so count by namespace and local name.
+  const xml = new (new JSDOM('').window.DOMParser)().parseFromString(part, 'application/xml');
+  const word = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const paragraphs = xml.getElementsByTagNameNS(word, 'p');
+  expect(paragraphs).toHaveLength(1);
+  const content = [...paragraphs[0]!.getElementsByTagNameNS(word, '*')]
+    .filter((node) => node.localName === 't' || node.localName === 'br')
+    .map((node) => node.localName === 'br' ? '\n' : node.textContent).join('');
+  expect(content).toBe('First line\nSecond line');
   const reopened = await importWord(file);
   expect(reopened).toHaveProperty('html', expect.stringContaining('data-page-region="header">First line<br />Second line</div>'));
 });
