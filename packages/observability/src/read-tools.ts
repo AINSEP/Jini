@@ -256,11 +256,11 @@ Keywords: export, sentry, opentelemetry, sending, monitoring service. Example re
 const LOSSES: ToolText = {
   name: "observability_read_losses", sideEffects: "none", authorization: READ,
   purpose: "Report how many records were made and then lost before they could be saved.",
-  description: `Returns one count for this app since it started. It does not include records an outside service missed.
+  description: `Returns how many records this app lost before saving them, since it started and as written in the store. It does not include records an outside service missed.
 Use when: Figures look short, or the user asks whether anything went unrecorded.
 Don't use when: You want what an outside service missed (use observability_read_export_status).
 Arguments: Takes no arguments.
-Returns: { notSaved, note }. note says what the count cannot include.
+Returns: { notSaved, note, inStore? }. notSaved counts since the app started. inStore, when the store keeps it, counts every run since the store was last cleared and can overlap notSaved. note says what a count cannot include.
 Side effects: None; read-only.
 Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
 Keywords: lost records, dropped records, missing data, incomplete counts. Example requests: "did we lose any records?"`,

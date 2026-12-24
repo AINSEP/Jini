@@ -134,6 +134,9 @@ export interface ObservabilityStore {
   /** How many records this process made and then lost before saving them. Absent on a store that
    * does not count them. */
   readonly droppedWrites?: () => number;
+  /** The same count as written in the store, from every run since it was last cleared, so it is
+   * still there after a restart. */
+  readonly storedLosses?: () => Promise<number>;
   /** Opens the store now rather than on first use. Rejects when it cannot. */
   readonly open?: () => Promise<void>;
   /** Whether the store has really opened. Absent on a store that is open once it is returned. */
@@ -147,6 +150,9 @@ export interface ObservabilityLosses {
   readonly notSaved: number;
   /** What the count cannot include. */
   readonly note?: string | undefined;
+  /** The count written in the store, from every run since it was last cleared. It is not part of
+   * `notSaved` and can overlap it. Absent when the store does not keep or cannot read one. */
+  readonly inStore?: number | undefined;
 }
 
 /** How much of an error is saved. `'type'` keeps its type, code and location and no message text;

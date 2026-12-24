@@ -34,6 +34,12 @@ function sliceMs(waiting: number): number {
   return waiting >= LONG_QUEUE ? Infinity : SLICE_MS * Math.max(1, waiting / BATCH_SIZE);
 }
 
+/** The records counted as lost in this file, from every run since it was last cleared. */
+export async function readStoredLosses(db: SqliteTraceDatabase): Promise<number> {
+  const [row] = await db.query({ sql: `SELECT value FROM trace_counters WHERE name = 'dropped'` });
+  return Number(row?.value ?? 0);
+}
+
 /** Commits as many of the records as fit the time, at least one, and returns how many. */
 async function commitBatch(db: SqliteTraceDatabase, batch: readonly CreateStatements[], dropped: number, budgetMs = Infinity): Promise<number> {
   let written = 0;

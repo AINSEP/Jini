@@ -179,6 +179,13 @@ describe('ObservabilityPage', () => {
     expect(screen.getByText('of 31 At least this many.')).toBeDefined();
   });
 
+  it('shows the losses written in the store when this run has lost nothing', async () => {
+    const readLosses = async () => ({ notSaved: 0, inStore: 4 });
+    render(<ObservabilityPage data={{ readErrorGroups: answer([]), readLosses }} locale="en-US" />);
+    expect(await screen.findByText('Records not saved, all runs')).toBeDefined();
+    expect(screen.queryByText('Records not saved')).toBeNull();
+  });
+
   it('opens an error group to its stored errors and stacks, and goes back', async () => {
     const group = {
       groupId: 'g1', origin: null, type: 'TypeError', code: null, location: null, message: 'no title',

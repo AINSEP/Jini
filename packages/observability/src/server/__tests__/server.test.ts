@@ -91,6 +91,20 @@ describe('createObservabilityServer', () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 
+  it('gives the losses written in the store beside this run\'s, and says when they cannot be read', async () => {
+    const { store } = fakeStore({ droppedWrites: () => 2, storedLosses: async () => 7 });
+    const server = createObservabilityServer({ ...app, openStore: () => store }, { host: fakeHost().host });
+    await expect(server.readLosses()).resolves.toMatchObject({ notSaved: 2, inStore: 7 });
+    await server.close();
+
+    const broken = fakeStore({ storedLosses: async () => { throw new Error('closed'); } });
+    const unread = createObservabilityServer({ ...app, openStore: () => broken.store }, { host: fakeHost().host });
+    const losses = await unread.readLosses();
+    expect(losses.inStore).toBeUndefined();
+    expect(losses.note).toContain('could not be read');
+    await unread.close();
+  });
+
   it('takes no samples of its own when the store samples by itself', async () => {
     const { store } = fakeStore({ samplesResources: true });
     const { host, works } = fakeHost();

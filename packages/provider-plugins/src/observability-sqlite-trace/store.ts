@@ -26,7 +26,7 @@ import { removeSignalRows } from './signal-tables.js';
 import { noticeUnexpectedEnds } from './unexpected-end.js';
 import { createLaunchRecorder, currentLaunchId, label, pruneLaunches, type LaunchOptions, type LaunchRecorder } from './launch.js';
 import { assertTraceFile, migrate } from './schema.js';
-import { createWriteQueue } from './write-queue.js';
+import { createWriteQueue, readStoredLosses } from './write-queue.js';
 import type { TraceErrorText } from '@jini-ai/core/errors/group';
 import { createTraceIdentifiers } from './identifiers.js';
 import { createFailureDiagnostics, SqliteTraceFailure, type SqliteTraceDiagnostic, type SqliteTraceFailureObservability } from './failures.js';
@@ -51,6 +51,8 @@ export interface SqliteTraceStore {
   recordResourceSample(required: ResourceSampleRecord): void;
   recordTurnPayload(required: AiTracePayloadSizes): void;
   droppedWrites(required: Record<string, never>): number;
+  /** The losses written in the file, so those of earlier runs are included. */
+  storedLosses(required: Record<string, never>): Promise<number>;
   flush(required: Record<string, never>): Promise<void>;
   /** Removes rows, all or those from before a time, and returns the space. Writes may continue.
    * Rejects when the file cannot be opened or written, or the store is closed. */
@@ -374,6 +376,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     flush: queue.flush,
     clear: request => queue.use(db => clearEverything(db, { request, path: required.path, report })),
     droppedWrites: queue.droppedWrites,
+    storedLosses: () => queue.use(readStoredLosses),
     open: () => queue.use(async () => {}),
     opened: queue.opened,
     close: () => {

@@ -24,6 +24,7 @@ it('bounds ordinary writes and reserves capacity for incident causes', async () 
   expect(await db.query({ sql: 'SELECT count(*) AS count FROM resource_samples' })).toEqual([{ count: 1_920 }]);
   expect(await db.query({ sql: 'SELECT count(*) AS count FROM errors' })).toEqual([{ count: 128 }]);
   expect(await db.query({ sql: 'SELECT value FROM trace_counters WHERE name = ?', params: ['dropped'] })).toEqual([{ value: 132 }]);
+  await expect(store.storedLosses({})).resolves.toBe(132);
   await store.close({});
 });
 

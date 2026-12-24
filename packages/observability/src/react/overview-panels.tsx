@@ -87,15 +87,18 @@ const CARDS = [
   }) },
 ] as const;
 
-/** Not an area of its own, and shown only above zero: it warns that the other counts are short. */
-function lossCard({ title, load }: { title: string; load: (data: ObservabilityPageData) => Promise<number> }) {
+/** Not an area of its own, and shown only above zero: it warns that the other counts are short. A
+ * second card of one read is `quiet` when that read fails, which the first card already shows. */
+function lossCard({ title, load, note = 'Since the app started.', quiet = false }: {
+  title: string; load: (data: ObservabilityPageData) => Promise<number>; note?: string; quiet?: boolean;
+}) {
   return function LossCard(context: Context & ReadHooked) {
     const { useReadHook = useRead } = context;
     const { translate, Card } = context.slots;
     const { value, error, retry } = useReadHook(() => load(context.data), context.scope);
-    if (error !== undefined) return <FailedCard title={title} failure={error} retry={retry} translate={translate} />;
+    if (error !== undefined) return quiet ? null : <FailedCard title={title} failure={error} retry={retry} translate={translate} />;
     if (value === undefined || value === 0) return null;
-    return <Card title={translate(title)} figure={{ value, unit: 'count' }} note={translate('Since the app started.')} tone="problem" />;
+    return <Card title={translate(title)} figure={{ value, unit: 'count' }} note={translate(note)} tone="problem" />;
   };
 }
 
@@ -103,6 +106,12 @@ const LOSS_CARDS = [
   { read: 'readLosses', Card: lossCard({
     title: 'Records not saved',
     load: async data => (await data.readLosses!()).notSaved,
+  }) },
+  { read: 'readLosses', id: 'storedLosses', Card: lossCard({
+    title: 'Records not saved, all runs',
+    note: 'Written in the store since it was last cleared.',
+    quiet: true,
+    load: async data => (await data.readLosses!()).inStore ?? 0,
   }) },
   { read: 'readExportStatus', Card: lossCard({
     title: 'Records not sent',
@@ -115,7 +124,8 @@ export const OVERVIEW_READS: readonly (keyof ObservabilityPageData)[] = CARDS.ma
 export function OverviewCounts(context: Context) {
   return (
     <div className="jini-obs-cards">
-      {[...CARDS, ...LOSS_CARDS].filter(card => context.data[card.read] !== undefined).map(({ read, Card }) => <Card key={read} {...context} />)}
+      {[...CARDS, ...LOSS_CARDS].filter(card => context.data[card.read] !== undefined)
+        .map(card => <card.Card key={'id' in card ? card.id : card.read} {...context} />)}
     </div>
   );
 }
