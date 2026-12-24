@@ -182,7 +182,8 @@ it('publishes Antigravity native shell receipts through the real executor lifecy
       rawInput: { command: 'echo receipt' }, rawOutput: 'receipt' } } });
     run.child.stdout.write(receipt.slice(0, 90));
     await new Promise(resolve => setImmediate(resolve));
-    // Nothing is published from a line until all of it has arrived and can be redacted.
+    // Buffered stdout is intentionally held until close to retain sign-in URL redaction.
+    // That was print mode. Over ACP nothing is published from a line until all of it has arrived.
     expect(events).not.toContainEqual(expect.objectContaining({ kind: 'agent', payload: expect.objectContaining({ type: 'tool_use' }) }));
     run.child.stdout.write(receipt.slice(90));
     run.child.stdout.write(agy.frame({ id: promptId, result: { stopReason: 'end_turn' } }));
