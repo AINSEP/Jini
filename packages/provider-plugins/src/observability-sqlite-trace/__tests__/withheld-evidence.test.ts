@@ -263,3 +263,52 @@ it('carries forward the privacy of a legacy marker without scanning its rows at 
   expect(JSON.stringify(evidence)).not.toContain(secret);
   await second.store.close({});
 }));
+
+it('retains an aged marker when a second writer first creates a linked table during maintenance', inFile(async path => {
+  using first = writer(path);
+  using second = writer(path);
+  report(first.store);
+  await first.store.flush({});
+  await first.db.exec({ sql: 'DELETE FROM errors; UPDATE withheld_traces SET created_at = 0' });
+  await second.store.open();
+  const transaction = first.db.transaction;
+  vi.spyOn(first.db, 'transaction').mockImplementationOnce(async request => {
+    second.store.signals.record({
+      kind: 'ai_run_timing', traceId: target, runId: 'later',
+      waitedMs: 1, firstReplyMs: null, approvalWaitMs: null,
+    });
+    await second.store.flush({});
+    return transaction(request);
+  });
+  const { createWithheldMaintenance } = await import('../withheld-maintenance.js');
+  await createWithheldMaintenance()(first.db, { before: Date.now(), keepGoing: () => true });
+  expect(await first.db.query({ sql: 'SELECT trace_id FROM run_timings' })).toEqual([{ trace_id: target }]);
+  expect(await first.db.query({ sql: 'SELECT trace_id FROM withheld_traces' })).toEqual([{ trace_id: target }]);
+  await first.store.close({});
+  await second.store.close({});
+}));
+
+it('keeps protection when a second writer creates a linked table after the clear fence', inFile(async path => {
+  using first = writer(path);
+  using second = writer(path);
+  report(first.store);
+  await first.store.flush({});
+  await second.store.open();
+  const transaction = first.db.transaction;
+  let calls = 0;
+  vi.spyOn(first.db, 'transaction').mockImplementation(async request => {
+    calls += 1;
+    if (calls === 2) {
+      second.store.signals.record({ kind: 'ai_run_timing', traceId: target, runId: 'later',
+        waitedMs: 1, firstReplyMs: null, approvalWaitMs: null });
+      await second.store.flush({});
+    }
+    return transaction(request);
+  });
+  await first.store.clear({});
+  expect(await first.db.query({ sql: 'SELECT error_id FROM errors' })).toEqual([]);
+  expect(await first.db.query({ sql: 'SELECT trace_id FROM run_timings' })).toEqual([{ trace_id: target }]);
+  expect(await first.db.query({ sql: 'SELECT trace_id FROM withheld_traces' })).toEqual([{ trace_id: target }]);
+  await first.store.close({});
+  await second.store.close({});
+}));

@@ -62,7 +62,7 @@ async function sweepSlice(db: SqliteTraceDatabase, present: ReadonlySet<string>)
 
 interface AgeCursor { readonly at: number; readonly id: SqlValue }
 
-async function trimSlice(db: SqliteTraceDatabase, before: number, present: ReadonlySet<string>, after: AgeCursor | undefined) {
+async function trimSlice(db: SqliteTraceDatabase, before: number, after: AgeCursor | undefined) {
   const start = after === undefined ? '' : 'AND (created_at, rowid) > (?, ?)';
   const cutoff = `min(?, ? - coalesce((SELECT value FROM trace_counters WHERE name = '${WITHHELD_AGE}'), ?))`;
   const rows = await db.query({
@@ -73,7 +73,7 @@ async function trimSlice(db: SqliteTraceDatabase, before: number, present: Reado
   if (rows.length === 0) return undefined;
   const ids = rows.map(row => row.rowid as SqlValue);
   // The emptiness check and deletion share the write lock, so another writer cannot refill in between.
-  await db.run({ sql: `DELETE FROM ${WITHHELD} AS marker WHERE rowid IN (${marks(ids)}) AND ${noLinkedRows(present, 'marker')}`,
+  await db.run({ sql: `DELETE FROM ${WITHHELD} AS marker WHERE rowid IN (${marks(ids)}) AND ${await noLinkedRows(db, 'marker')}`,
     params: ids });
   return ids.length === SLICE_ROWS ? { at: Number(rows.at(-1)!.created_at), id: ids.at(-1)! } : undefined;
 }
@@ -93,7 +93,7 @@ export function createWithheldMaintenance() {
     const present = await tableNames(db);
     if (!present.has(WITHHELD) || !await hasMaintenanceWork(db, before)) return false;
     // Use fixed windows, including when every selected marker is still tied to evidence.
-    after = await db.transaction({ work: () => trimSlice(db, before, present, after) });
+    after = await db.transaction({ work: () => trimSlice(db, before, after) });
     for (let i = 0; i < MAX_SLICES; i++) {
       if (!await db.transaction({ work: () => sweepSlice(db, present) })) return after !== undefined;
       if (!keepGoing()) break;

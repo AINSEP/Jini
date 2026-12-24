@@ -126,7 +126,9 @@ export async function maskStoredTrace(db: SqliteTraceDatabase, tags: SqliteTrace
   return true;
 }
 
-export function noLinkedRows(tables: ReadonlySet<string>, alias: string): string {
+/** Build this check while holding the deletion lock. A second writer can create a signal table lazily. */
+export async function noLinkedRows(db: SqliteTraceDatabase, alias: string): Promise<string> {
+  const tables = await tableNames(db);
   return LINKED_TABLES.filter(table => tables.has(table)).map(table => `NOT EXISTS (SELECT 1 FROM ${table} kept
     WHERE kept.app = ${alias}.app AND kept.scenario = ${alias}.scenario AND kept."commit" = ${alias}."commit"
     AND kept.trace_id = ${alias}.trace_id)`).join(' AND ');

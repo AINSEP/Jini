@@ -61,7 +61,7 @@ async function snapshot(db: SqliteTraceDatabase, before: number | undefined): Pr
     const generation = await advanceClearGeneration(db);
     const present = await tableNames(db);
     // The fence includes writes from other processes that committed while this store drained its queue.
-    const withheld = { table: WITHHELD, where: noLinkedRows(present, WITHHELD), params: [], counted: false };
+    const withheld = { table: WITHHELD, where: '1', params: [], counted: false };
     for (const target of [...targets(before), withheld]) {
       if (!present.has(target.table)) continue;
       await installClearGeneration(db, target.table);
@@ -80,8 +80,10 @@ async function removeSlice(db: SqliteTraceDatabase, target: Fence, after: SqlVal
   const rows = await db.query({ sql: `SELECT rowid FROM ${target.table} WHERE rowid <= ?${older} ORDER BY rowid LIMIT ?`,
     params: [...params, SLICE_ROWS] });
   const ids = rows.map(row => row.rowid as number | bigint);
-  const removed = ids.length === 0 ? 0 : await db.run({
-    sql: `DELETE FROM ${target.table} WHERE rowid IN (${ids.map(() => '?').join(',')}) AND clear_generation < ? AND (${target.where})`,
+  if (ids.length === 0) return { removed: 0, next: undefined };
+  const where = target.table === WITHHELD ? await noLinkedRows(db, WITHHELD) : target.where;
+  const removed = await db.run({
+    sql: `DELETE FROM ${target.table} WHERE rowid IN (${ids.map(() => '?').join(',')}) AND clear_generation < ? AND (${where})`,
     params: [...ids, target.generation, ...target.params],
   });
   return { removed, next: ids.length === SLICE_ROWS ? ids.at(-1) : undefined };
