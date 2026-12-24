@@ -1,3 +1,9 @@
+## 0.7.50
+
+- Adding a note, arrow or box now accepts as much text as editing one does. It was capped at 240 characters.
+
+- Export the HTML editor source range adapter from the lightweight parse5 entry so hosts can find opening tags before loading the editor.
+
 ## 0.7.48
 
 - Keep each settings field associated with its own label, hint and validation message.

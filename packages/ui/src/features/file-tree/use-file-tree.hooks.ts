@@ -18,7 +18,7 @@ export function useFileTree({ paths, selectedPath, onOpen }: FileTreeInput, { lo
   const nodes = useMemo(() => buildFileTree({ paths }, locale === undefined ? {} : { locale }), [paths, locale]);
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [focused, setFocused] = useState<string | null>(null);
-  const focusWithin = useRef<HTMLElement | null>(null);
+  const focusRequest = useRef<{ tree: HTMLElement; key: string } | null>(null);
   const ancestors = new Set(selectedPath ? ancestorFolderPaths({ filePath: selectedPath }) : []);
   const isExpanded = ({ path }: { path: string }) => toggled.get(path) ?? ancestors.has(path);
   const rows = visibleFileRows({ nodes, isExpanded });
@@ -27,9 +27,17 @@ export function useFileTree({ paths, selectedPath, onOpen }: FileTreeInput, { lo
 
   // Move focus only after keyboard navigation. Search inside the originating tree, never by a path selector.
   useEffect(() => {
-    const tree = focusWithin.current;
-    if (!tree) return;
-    focusWithin.current = null;
+    const request = focusRequest.current;
+    if (!request) return;
+    // An effect still waiting from an earlier render can run before the key's own render: keep the request for that one.
+    if (request.key !== activeKey && rows.some(row => row.key === request.key)) return;
+    focusRequest.current = null;
+    // The row vanished before it became active.
+    if (request.key !== activeKey) return;
+    const { tree } = request;
+    // The tree's own root also answers inside a shadow root. Never pull focus back once it has moved elsewhere.
+    const holder = (tree.getRootNode() as Document | ShadowRoot).activeElement;
+    if (!tree.contains(holder) && holder !== tree.ownerDocument.body) return;
     tree.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]')?.focus();
   });
 
@@ -60,7 +68,8 @@ export function useFileTree({ paths, selectedPath, onOpen }: FileTreeInput, { lo
       if (action.open) onOpen({ path: action.open });
       if (action.focus) {
         setFocused(action.focus);
-        focusWithin.current = event.currentTarget;
+        // A key that stays on its row has nothing to move, and may cause no render to consume a request.
+        if (action.focus !== activeKey) focusRequest.current = { tree: event.currentTarget, key: action.focus };
       }
     },
   };

@@ -1,3 +1,13 @@
+## 0.7.50
+
+- The mail page and template editor are styled again. `@jini-ai/user-management/react/mail/email.css` now covers the `email-*` classes those views render, so hosts that mount them should import it. In `@jini-ai/admin`'s `screens/email/email.css`, the flat-panel, field-width, error and disabled-button rules no longer depend on a wrapper class that was never rendered, and rules for classes the screen does not render are gone.
+
+- A two-step sign-in attempt whose saved secret cannot be read now counts toward the attempt limit, like any other failed attempt.
+
+- Attaching a key that would pass the per-site limit is now refused, so a site can no longer reach a state where none of its keys can be listed. The `list` failure passed to `attachedPolicy.report` now carries its `error`.
+
+- Carry attribution from trusted write channels into post and taxonomy history, member removal, and content events. Older writes with no attribution stay unknown.
+
 ## 0.7.49
 
 - Report attached key read failures separately from missing grants, and retain safe credential storage errors and their causes.

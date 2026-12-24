@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.7.50
+
+- Show a labelled New deck button and a visible PowerPoint drop area. Hosts can choose the heading level of an embedded deck editor.
+
+- Deck tools can now check Library references: give `SlideAssets` an `authorize(reference, kind, caller)` method and it is asked before `deck.create`, `deck.add_slide`, `deck.update_slide` or `deck.set_style` puts a new image or spreadsheet into a deck for a caller other than the person. The check must be synchronous. `SlideAssets.chart` also receives the caller.
+
+- `deck.chart` and `deck.preview` are now marked for the screen only, like `deck.image`, and calls to all three by the assistant are refused. Hosts must report the person as the caller for calls made by the Slides page.
+
+- A deck now keeps the 20 latest earlier versions for undo instead of every version, so its stored row stops growing with each edit.
+
+- Inserting a document image from a web address is now limited to 10 MB. A host can provide `imageSource.readLink(url)` to read the address itself and decide which ones are allowed. The form's labels and status messages go through the editor's `translate`.
+
+- Saving or exporting a document no longer saves unsaved editor text when the host's `ownsDraft` says it is not the caller's. A host that does not provide `ownsDraft` behaves as before.
+
+- After saving note tags and links, the fields follow the note again, so a tag added by someone else is no longer dropped by the next save.
+
+- Signing or finishing a PDF now also dates the owner's empty "Date signed" boxes that were already on the page. Another signer's date box and other dates, such as a date of birth, stay empty. A date box added at a printed blank without a label now takes the printed words beside it as its label.
+
+- The approval card for `pdf.finish_signing` now lists each filled field with its page and value.
+
+- `pdf.import` with a path now asks for approval when the assistant calls it, and refuses the import if the file changed while the approval was open. Imports that the person starts run without a card, as before.
+
+- The quick note details form keeps tags and links that are being typed when the note's own text saves, and pressing Save again while a save is running does nothing.
+
+- Writing a value into a cell hidden under a merged range is now refused with the range named, instead of failing later at export. Appended rows land below a merge that reaches past the last filled row.
+
 ## 0.7.49
 
 - Allow PDF approval callbacks to distinguish expired requests from explicit declines.

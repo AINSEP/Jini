@@ -433,9 +433,21 @@ export function createApprovalProposalStore<TDescription>(
   return { ...store, request, getAgentResponse };
 }
 
+/** True when the policy's card stands in for the executor's own gate: the tool declares `'policy'`
+ * and the host asks for its declared class. Both at once would put two questions to one person. */
+function replacesExecutorGate(
+  { descriptor, asks }: { descriptor: ToolRegistration['descriptor']; asks(required: { class: string }): boolean },
+): boolean {
+  const approval = descriptor.metadata?.approval;
+  return descriptor.requiresConfirmation === true && approval?.confirmation === 'policy' && asks({ class: approval.class });
+}
+
 /** Apply a host classification through the same handler owner used by domain plans.
  * A host description's string `rememberKey` opts into reusable grants; descriptions remain opaque.
  * Optional context is captured only for asking actions and prepared only after approval.
+ * A descriptor's `requiresConfirmation` is left off only when the tool declares `'policy'` and
+ * `asks` is true for its declared class; such a call always asks, whatever `classify` returns for
+ * the input. In every other case the flag is kept, and the executor's gate applies as well.
  * @returns The registration with one approval handler; authorization policy is preserved.
  * @complexity O(input bytes) snapshot plus bounded injected ports; no retained cross-call state.
  * @overallScore 100
@@ -458,10 +470,13 @@ export function applyApprovalPolicy<TDescription>(
 ): ToolRegistration {
   type PreparedPolicy = { actionClass: string; ask: boolean; snapshot?: unknown; precondition?: ApprovalPrecondition | undefined };
   const preconditionPort = optional?.precondition;
-  return markApprovalPolicyApplied({ registration: { ...registration, handler: createApprovalHandler({
+  const replacesGate = replacesExecutorGate({ descriptor: registration.descriptor, asks });
+  const { requiresConfirmation: _replaced, ...ungated } = registration.descriptor;
+  const descriptor = replacesGate ? ungated : registration.descriptor;
+  return markApprovalPolicyApplied({ registration: { ...registration, descriptor, handler: createApprovalHandler({
     prepare: async ({ ctx }): Promise<PreparedPolicy> => {
       const actionClass = classify({ input: ctx.input });
-      const ask = asks({ class: actionClass });
+      const ask = replacesGate || asks({ class: actionClass });
       if (!ask) return { actionClass, ask };
       const binding = await snapshotApprovalPrecondition({ ctx, port: preconditionPort });
       if (!optional.context) return { actionClass, ask, precondition: binding };

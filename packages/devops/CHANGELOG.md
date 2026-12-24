@@ -1,3 +1,13 @@
+## 0.7.50
+
+- Report the total number of unique dropped references in static exports alongside the existing capped array.
+
+- DNS mail requirements no longer keep the previous mail provider's records after a provider change. Records added from the mail provider are now marked when saved; requirements you supplied yourself are kept. Entries saved by an earlier version carry no mark and are not removed automatically.
+
+- Offer server-side reuse of a saved publish credential when the host exposes it for a source control provider.
+
+- The downloadable static copy now reports a sign-in link as needing a server when the site is published under a base path.
+
 ## 0.7.49
 
 - Show the provider message and a warning for a partial static publish.

@@ -1,3 +1,11 @@
+## 0.7.50
+
+- A saved connector that is signed out keeps its sign-in button after a reload. Only a connector with a catalog name is looked up in the catalog; a connection id is never sent. To keep that name in the hosted store, add a nullable `catalog_listing_id` text column to the external MCP servers table and pass `keepsListingId: true`; without it, the button is built from the saved address.
+
+- Editing a saved server's address or transport clears its catalog name, so sign-in uses the edited address. Editing only the label keeps the name.
+
+- The roster change bus now passes `{ cause, timedOut }` to `createLoweringError`, so a host can log why lowering tool access failed and tell a deadline from a listener error. Factories that take no argument keep working.
+
 ## 0.7.49
 
 - Return typed version conflicts to delegated tool callers with instructions to read the latest record before retrying.

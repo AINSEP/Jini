@@ -1,3 +1,39 @@
+## 0.7.50
+
+- Background run notifications: a run that finished before the page loaded is no longer reported, one that finished while its chat was hidden is reported even if the person returns before the next status check, and known runs survive the host removing and restoring the `backgroundRuns` option.
+
+- Translate per-action approval labels and the decision delivery failure message.
+
+- Let hosts receive a completion signal for a known run when its conversation is off screen, including after a dropped connection recovers.
+
+- A send that starts after you switched chats can no longer take the other chat's identity. The run keeps the conversation it was composed in, a send whose run context names a different conversation is refused before anything is dispatched, and `ensureConversationId` from a superseded pane resolves `null`.
+
+- Expose whether the leading slash command was typed and whether all text was the person's own through the composer, queued sends, and retries.
+
+- A stored queue no longer offers messages for a second send after they went out as one joined message and the storage cleanup failed. Recovery now reads the accepted input receipts in the transcript.
+
+- Let hosts offer a per-chat memory switch with its pending and failed save states.
+
+- A message submitted while a host's `conversation.cancelAndWait()` is still waiting for the server is now sent once the reply stops, instead of waiting behind "Continue queue". Messages queued before the stop stay held, and hold everything queued after them.
+
+- Export `joinInputProvenance`, `acceptedInputsFromMessages` and `ChatInputProvenance` from `@jini-ai/chat/react`, so a host that rebuilds the chat pane can keep accepted inputs and their origin.
+
+- A message queued behind a running reply is no longer lost when you switch chats and come back, even without a queue storage port. A message whose attachment was still uploading comes back held until the file is added again. Hosts that remount `ChatPane` per chat pass `queueMemory` (created with `createChatQueueMemory`; `useAssistantChats` and `useStoredConversations` return one).
+
+- A queued message or draft restored from storage, and a retried message, no longer claims that its command was typed or that all its text is the person's own. Only live input sets `leadingCommandTyped` and `allTextOwn`.
+
+- Show when a reply reached its length limit, including saved replies with older provider stop reasons.
+
+- Keep following a streaming reply when browser scroll anchoring adjusts the position after a row shrinks.
+
+- Ignore transcript callbacks from a pane that has been replaced during a chat switch.
+
+- A tool call the person declined now shows as cancelled instead of done, and an older batch item that recorded a refusal as successful is no longer counted as completed.
+
+- The buttons on a failed turn (Retry turn, Continue queue, Copy details, Switch agent) have their own `jini-` classes and a quiet, icon-height style, so they no longer take the host's filled button look.
+
+- A small scroll up near the bottom of the transcript now stops it from following the newest output. Following resumes once you scroll back to the bottom.
+
 ## 0.7.49
 
 - The approved, denied and answered lines of an approval card are now translated in every chat language.

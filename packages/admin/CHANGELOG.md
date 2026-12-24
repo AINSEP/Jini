@@ -1,3 +1,49 @@
+## 0.7.50
+
+- The media edit panel takes the saved asset as its new baseline after a save, so a host that keeps it open can save a second time without a version conflict.
+
+- When the assistant cannot start, the dock line, the page-wide notice and the agent list error keep the server's sentence, next step and error ID. Extra keys in a refusal body no longer hide it; only known fields are shown.
+
+- A message queued behind a running reply is no longer lost when you switch chats and come back, even without a queue storage port. A message whose attachment was still uploading comes back held until the file is added again. Hosts that remount `ChatPane` per chat pass `queueMemory` (created with `createChatQueueMemory`; `useAssistantChats` and `useStoredConversations` return one).
+
+- Drag menu items to reorder them or move them into another item. The existing move buttons remain available for keyboard use.
+
+- The page and post editors no longer offer a public "view" link for a draft or a not-yet-due scheduled entry, which answered 404.
+
+- The mail page and template editor are styled again. `@jini-ai/user-management/react/mail/email.css` now covers the `email-*` classes those views render, so hosts that mount them should import it. In `@jini-ai/admin`'s `screens/email/email.css`, the flat-panel, field-width, error and disabled-button rules no longer depend on a wrapper class that was never rendered, and rules for classes the screen does not render are gone.
+
+- The buttons on a failed turn (Retry turn, Continue queue, Copy details, Switch agent) have their own `jini-` classes and a quiet, icon-height style, so they no longer take the host's filled button look.
+
+- A refused turn is headlined with the server's own sentence; the error code and HTTP status follow in the details. `failureReason` now puts that sentence on the first line, and keeps the code line first when there is no sentence.
+
+- Guard redirect and media changes with the loaded version. If someone else saves first, keep the draft and show a conflict.
+
+- While a document rename is saving, its editor stays on that row: the name is read-only, Escape does not close it, and no other rename can be started until the save answers.
+
+- Translate post save conflicts, slug refusals, preview prompts, and draft discard failures. Disable the conflict overwrite button while its save is pending.
+
+- `McpUiHost` marks its wrapper `data-mcpui-capped` while `maxHeight` cuts the View's reported height, and the assistant dock now offers "Show in modal" for such a surface.
+
+- Bulk "Move to Trash" in the media library acts only on ticked items that the current grid shows.
+
+- `AgentPluginMemoryPanel` no longer asks for `dirty` on its controller, so a host can put it in the kit of the agent-plugins details modal without a type error.
+
+- The menu editor no longer builds trees deeper than the server saves: drags and "+ child" stop at the nesting limit (5 by default, `maxDepth` on `useMenuEditor` when the server's limit differs). Menu items can now be moved under another item, or to the top level, from the keyboard. An empty `children` list no longer counts as a level in the menu depth check.
+
+- Without trace reads, the Observability Database tab shows only the queries panel, and its subtitle now says so instead of promising query timings.
+
+- Send only changed plugin provider settings so saving one field preserves newer values in untouched fields.
+
+- A post editor conflict choice that fails ("Save anyway" or "Load latest") now says so beside the notice, with the error's own message, and keeps the conflict and the draft.
+
+- A provider settings save made from an out-of-date card is now refused instead of merged. The card carries a `revision` of its saved public values; a save that sends it back gets 409 `PROVIDER_SETTINGS_CONFLICT` when they changed, and the form keeps your entries and shows the latest values. A save without `revision` works as before. Hosts with their own `PluginsPort` adapter need to forward `revision`; a save rule that can lock its store can compare `expectedRevision` again inside the write. A field saved as empty now reopens empty instead of showing its default.
+
+- Select multiple media files to move them to Trash. Files that could not be moved stay selected, with an error next to each name.
+
+- Offer server-side reuse of a saved publish credential when the host exposes it for a source control provider.
+
+- Use the host’s primary button fill and text colors for primary actions in the workspace integration panels.
+
 ## 0.7.49
 
 - An open Agent Plugin uninstall confirmation now stays bound to the port and plugin it was opened for. It closes when the host port changes or the plugin stops being removable.
