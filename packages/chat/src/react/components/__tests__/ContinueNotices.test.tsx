@@ -62,3 +62,21 @@ describe('ContinueNotices', () => {
     }
   });
 });
+
+it('restores the highest dismissal only for the same conversation after remounting', async () => {
+  const notice = (conversationId: string, count: number) => (
+    <ContinueNotices conversationId={conversationId} messages={[reply(count)]} onFork={vi.fn()} />
+  );
+  const first = render(notice('dismissed-chat', 250_000));
+  await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+  first.unmount();
+
+  const second = render(notice('other-chat', 200_000));
+  expect(screen.getByRole('button', { name: 'Dismiss' })).toBeInTheDocument();
+  second.unmount();
+
+  const returned = render(notice('dismissed-chat', 260_000));
+  expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull();
+  returned.rerender(notice('dismissed-chat', 300_000));
+  expect(screen.getByRole('button', { name: 'Dismiss' })).toBeInTheDocument();
+});
