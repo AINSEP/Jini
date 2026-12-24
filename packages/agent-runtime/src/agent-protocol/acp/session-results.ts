@@ -79,9 +79,18 @@ function isModelRefusal(message: string): boolean {
   return /\bmodel(?:\s+["']?[^\s"'(),;]+["']?)?\s+(?:was rejected|was refused|is invalid|is unavailable|not found|not available|not supported)\b/i.test(message);
 }
 
+const REFUSED_MODEL_NAME = /"[^"\r\n]+"|'[^'\r\n]+'|[^\s"'(),;!?]+/;
+const NAMED_MODEL_REFUSALS = [
+  new RegExp('\\b(?:unknown|invalid|unsupported|unavailable|unrecognized|no such) model\\s+(' + REFUSED_MODEL_NAME.source + ')', 'gi'),
+  new RegExp('\\bmodel\\s+(' + REFUSED_MODEL_NAME.source + ')\\s+(?:was rejected|was refused|is invalid|is unavailable|not found|not available|not supported)\\b', 'gi'),
+] as const;
+
 /** A legacy RPC often returns a generic error; a different model or a substring is not a refusal of this one. */
 function namesRequestedModel(message: string, model: string | null | undefined): boolean {
-  return !!model && message.split(/[^A-Za-z0-9_.:@/-]+/).some(word => word === model || word === model + '.');
+  if (!model) return false;
+  // Only names in a refusal count. A suggestion elsewhere in the message can mention any model.
+  const matches = NAMED_MODEL_REFUSALS.flatMap(pattern => [...message.matchAll(pattern)]);
+  return matches.length > 0 && matches.every(match => match[1]?.replace(/^["']|["']$/g, '') === model);
 }
 
 function continueAfterModelRefusal({ state, effects, unsupported }: { state: AcpSessionState; effects: AcpSessionEffects; unsupported: boolean }): void {

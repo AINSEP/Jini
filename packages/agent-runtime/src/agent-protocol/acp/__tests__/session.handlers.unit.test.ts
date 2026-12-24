@@ -118,6 +118,8 @@ describe('handleRpcError', () => {
     [-32603, 'Internal error'],
     [-32603, 'Internal service unavailable for chosen-model'],
     [-32602, 'Unknown model "chosen-model-other"'],
+    [-32602, 'Unknown model "other-model"; request also mentioned chosen-model'],
+    [-32602, 'Model other-model was refused; try "chosen-model" instead'],
   ])(
     'fails a legacy model RPC with its own error when the chosen model was not refused (%s)',
     (code, rpcErr) => {
