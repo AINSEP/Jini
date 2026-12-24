@@ -37,7 +37,11 @@ export function useDockHeaderTip({ useTip }: { useTip: DockHeaderTipControllerHo
     handlers: {
       onMouseEnter: showFrom,
       onMouseLeave: tip.leave,
-      onFocus: showFrom,
+      // A script can put focus here too (the dock restores it after a rebuild). The browser marks focus
+      // as visible only when it would draw a ring, so a pointer user gets no tip from that.
+      onFocus: (event: FocusEvent<HTMLSpanElement>) => {
+        if (event.target.matches(":focus-visible")) showFrom(event);
+      },
       onBlur: tip.hide,
       // The click is the button's own action; the tip would otherwise sit over the menu it opened.
       onClick: tip.hide,

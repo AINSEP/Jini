@@ -303,6 +303,12 @@ select.jini-input {
   min-width: 0;
 }
 
+/* Narrow: a caption that does not fit beside its title takes its own line. Sharing one row, a long
+   title left it too little width to read. */
+@media (max-width: 640px) {
+  .jini-seg-btn { flex-wrap: wrap; }
+}
+
 /* ============================================================
    Execution tab
    ============================================================ */

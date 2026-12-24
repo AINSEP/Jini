@@ -190,6 +190,7 @@ export const SETTINGS_DIALOG_FA: TranslationDict = {
   'Type': 'نوع',
   'Uninstall': 'حذف نصب',
   'Unsaved': 'ذخیره‌نشده',
+  'Use a code-agent CLI': 'از یک CLI عامل کد استفاده کنید',
   'Use default, safe tool permissions': 'استفاده از مجوزهای ایمن و پیش‌فرض ابزار',
   'Use detected path': 'استفاده از مسیر شناسایی‌شده',
   'Use your own API credentials': 'از اطلاعات ورودی API خودتان استفاده کنید',

@@ -191,6 +191,7 @@ export const SETTINGS_DIALOG_JA: TranslationDict = {
   'Type': '種類',
   'Uninstall': 'アンインストール',
   'Unsaved': '未保存',
+  'Use a code-agent CLI': 'コードエージェントCLIを使用',
   'Use default, safe tool permissions': '既定の安全なツール権限を使用',
   'Use detected path': '検出されたパスを使用',
   'Use your own API credentials': '自分のAPI認証情報を使用',

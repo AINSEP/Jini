@@ -190,6 +190,7 @@ export const SETTINGS_DIALOG_BN: TranslationDict = {
   'Type': 'ধরন',
   'Uninstall': 'আনইনস্টল করুন',
   'Unsaved': 'অসংরক্ষিত',
+  'Use a code-agent CLI': 'একটি কোড-এজেন্ট CLI ব্যবহার করুন',
   'Use default, safe tool permissions': 'ডিফল্ট, নিরাপদ টুল অনুমতি ব্যবহার করুন',
   'Use detected path': 'শনাক্ত করা পাথ ব্যবহার করুন',
   'Use your own API credentials': 'আপনার নিজস্ব API ক্রেডেনশিয়াল ব্যবহার করুন',
