@@ -97,7 +97,7 @@ describe('createClaudeSegmentUsage finish cost (run basis)', () => {
   it('never attaches session fields on the run basis', () => {
     const segment = run();
     segment.setSession({ id: 's' });
-    expect(segment.finish({ result: { total_cost_usd: 1 }, interrupted: false })).toEqual({ usage: null, costUsd: 1, durationMs: null });
+    expect(segment.finish({ result: { total_cost_usd: 1 }, interrupted: false })).toEqual({ usage: null, inputSumsModelCalls: true, costUsd: 1, durationMs: null });
   });
 });
 
@@ -106,20 +106,20 @@ describe('createClaudeSegmentUsage finish cost (session basis)', () => {
     const segment = createClaudeSegmentUsage({}, { nowMs: clock(0) });
     segment.setSession({ id: '' });
     segment.setSession({ id: 42 });
-    expect(segment.finish({ result: { total_cost_usd: 1 }, interrupted: false })).toEqual({ usage: null, costUsd: 1, durationMs: null });
+    expect(segment.finish({ result: { total_cost_usd: 1 }, interrupted: false })).toEqual({ usage: null, inputSumsModelCalls: true, costUsd: 1, durationMs: null });
   });
 
   it('reports a finite non-negative cost as cumulative for the session', () => {
     const segment = createClaudeSegmentUsage({}, { nowMs: clock(0) });
     segment.setSession({ id: 's' });
     expect(segment.finish({ result: { total_cost_usd: 1 }, interrupted: false }))
-      .toEqual({ usage: null, costUsd: null, durationMs: null, costSessionId: 's', cumulativeCostUsd: 1 });
+      .toEqual({ usage: null, inputSumsModelCalls: true, costUsd: null, durationMs: null, costSessionId: 's', cumulativeCostUsd: 1 });
   });
 
   it('keeps a null cost per-run while still naming the session', () => {
     const segment = createClaudeSegmentUsage({}, { nowMs: clock(0) });
     segment.setSession({ id: 's' });
-    expect(segment.finish({ result: {}, interrupted: false })).toEqual({ usage: null, costUsd: null, durationMs: null, costSessionId: 's' });
+    expect(segment.finish({ result: {}, interrupted: false })).toEqual({ usage: null, inputSumsModelCalls: true, costUsd: null, durationMs: null, costSessionId: 's' });
   });
 
   it('keeps a negative or non-finite cost per-run', () => {
@@ -133,7 +133,7 @@ describe('createClaudeSegmentUsage finish cost (session basis)', () => {
     const segment = createClaudeSegmentUsage({}, { nowMs: clock(0) });
     segment.setSession({ id: 's' });
     expect(segment.finish({ result: { total_cost_usd: 0 }, interrupted: true }))
-      .toEqual({ usage: null, costUsd: 0, durationMs: 0, costSessionId: 's' });
+      .toEqual({ usage: null, inputSumsModelCalls: true, costUsd: 0, durationMs: 0, costSessionId: 's' });
   });
 
   it('treats an interrupted non-zero result as cumulative', () => {
@@ -182,4 +182,15 @@ describe('createClaudeSegmentUsage finish duration', () => {
     expect(out.durationMs).toBeGreaterThanOrEqual(0);
     expect(out.durationMs).toBeLessThan(5000);
   });
+});
+
+it('marks its totals as a sum and reports the last main-thread call, cache included', () => {
+  const segment = createClaudeSegmentUsage({});
+  segment.observe({ messageId: 'a', usage: { input_tokens: 10, cache_read_input_tokens: 1_000 } });
+  segment.observe({ messageId: 'b', usage: { input_tokens: 20, cache_read_input_tokens: 2_000, cache_creation_input_tokens: 300 } });
+  segment.observe({ messageId: 'sub', usage: { input_tokens: 9_000 } }, { subagent: true });
+  const first = segment.finish({ result: {}, interrupted: false });
+  expect(first).toMatchObject({ inputSumsModelCalls: true, lastCallInputTokens: 2_320 });
+  expect(first.usage).toMatchObject({ input_tokens: 9_030 });
+  expect(segment.finish({ result: {}, interrupted: false })).not.toHaveProperty('lastCallInputTokens');
 });

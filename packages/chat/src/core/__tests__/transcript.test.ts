@@ -111,7 +111,7 @@ describe('buildTranscript', () => {
 
   it('prepends a compact-turn warning when a prior run reported a very high input-token count', () => {
     const history: ChatMessage[] = [
-      { id: '1', role: 'assistant', content: 'done', events: [{ kind: 'usage', inputTokens: 250_000 }] },
+      { id: '1', role: 'assistant', content: 'done', events: [{ kind: 'usage', inputSumsModelCalls: false, inputTokens: 250_000 }] },
     ];
     const transcript = buildTranscript({ history: history }, { highInputTokenWarningThreshold: 200_000 });
     expect(transcript.startsWith('## context warning')).toBe(true);
@@ -175,7 +175,7 @@ describe('buildTranscript', () => {
 });
 
 describe('buildTranscript context-warning boundaries', () => {
-  const usage = (inputTokens: number): ChatMessage => ({ id: `u${inputTokens}`, role: 'assistant', content: 'a', events: [{ kind: 'usage', inputTokens }] });
+  const usage = (inputTokens: number): ChatMessage => ({ id: `u${inputTokens}`, role: 'assistant', content: 'a', events: [{ kind: 'usage', inputSumsModelCalls: false, inputTokens }] });
   const result = (chars: number): ChatMessage => ({ id: `r${chars}`, role: 'assistant', content: 'b', events: [{ kind: 'tool_result', toolUseId: 't', content: 'x'.repeat(chars), isError: false }] });
 
   it('places a single omission notice between the context warning and the first turn', () => {

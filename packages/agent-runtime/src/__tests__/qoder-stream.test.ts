@@ -124,7 +124,7 @@ describe('createQoderStreamHandler', () => {
     handler.feed({ chunk: '\n\n' });
     handler.feed({ chunk: `${JSON.stringify({ type: 'result' })}\n` });
     handler.flush();
-    expect(events).toEqual([{ type: 'usage', usage: null, modelUsage: undefined, costUsd: null, durationMs: null, stopReason: null, isError: false }]);
+    expect(events).toEqual([{ type: 'usage', inputSumsModelCalls: true, usage: null, modelUsage: undefined, costUsd: null, durationMs: null, stopReason: null, isError: false }]);
   });
 
   it('flush() is a no-op when the buffer is empty', () => {
@@ -139,7 +139,7 @@ describe('createQoderStreamHandler', () => {
     const handler = createQoderStreamHandler({ onEvent: (event) => events.push(event) });
     handler.feed({ chunk: JSON.stringify({ type: 'result', stop_reason: 'stop' }) });
     handler.flush();
-    expect(events).toEqual([{ type: 'usage', usage: null, modelUsage: undefined, costUsd: null, durationMs: null, stopReason: 'stop', isError: false }]);
+    expect(events).toEqual([{ type: 'usage', inputSumsModelCalls: true, usage: null, modelUsage: undefined, costUsd: null, durationMs: null, stopReason: 'stop', isError: false }]);
   });
 
   it('ignores a non-record content block (e.g. a bare string element)', () => {
@@ -230,7 +230,7 @@ describe('createQoderStreamHandler', () => {
 
   it('carries every result field into the usage event', () => {
     const events = feed([{ type: 'result', usage: { a: 1 }, modelUsage: { m: {} }, total_cost_usd: 2, duration_ms: 5, stop_reason: 'end' }]);
-    expect(events).toEqual([{ type: 'usage', usage: { a: 1 }, modelUsage: { m: {} }, costUsd: 2, durationMs: 5, stopReason: 'end', isError: false }]);
+    expect(events).toEqual([{ type: 'usage', inputSumsModelCalls: true, usage: { a: 1 }, modelUsage: { m: {} }, costUsd: 2, durationMs: 5, stopReason: 'end', isError: false }]);
   });
 
   it('marks the usage event as an error for a failed result', () => {
@@ -291,7 +291,7 @@ describe('createQoderStreamHandler', () => {
       const handler = createQoderStreamHandler({ onEvent: (event) => events.push(event) });
       const line = `${JSON.stringify({ type: 'result', stop_reason: 'stop' })}\n`;
       handler.feed({ chunk: Buffer.from(line, 'utf8') });
-      expect(events).toEqual([{ type: 'usage', usage: null, modelUsage: undefined, costUsd: null, durationMs: null, stopReason: 'stop', isError: false }]);
+      expect(events).toEqual([{ type: 'usage', inputSumsModelCalls: true, usage: null, modelUsage: undefined, costUsd: null, durationMs: null, stopReason: 'stop', isError: false }]);
     });
 
     it('treats a null/undefined chunk as empty content', () => {

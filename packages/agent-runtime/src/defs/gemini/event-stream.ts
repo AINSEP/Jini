@@ -109,6 +109,8 @@ function handleGoogleResult(obj: JsonObject, onEvent: StreamEventHandler): boole
   onEvent({
     type: 'usage',
     usage: pickUsage({ source: stats, fields: GOOGLE_USAGE_FIELDS }),
+    // The result's stats cover every model call of the turn.
+    inputSumsModelCalls: true,
     durationMs: optionalNumber({ value: stats.duration_ms }),
   });
   return true;
